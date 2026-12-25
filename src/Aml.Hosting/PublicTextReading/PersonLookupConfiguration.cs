@@ -1,6 +1,5 @@
 using Aml.Core.PublicTextReading.Lookups;
 using Aml.Core.SharedKernel.Ids;
-using Aml.Infra.GoogleCloud;
 using Aml.Infra.PublicTextReading.GoogleCloud.Facts;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Pages;
@@ -13,7 +12,6 @@ namespace Aml.Hosting.PublicTextReading;
 
 public static class PersonLookupConfiguration
 {
-    /// <summary>The host registers <see cref="GoogleApi"/>, <see cref="IPageStore"/> and <see cref="IJudgmentCoverage"/>. A missing or bad setting stops the start.</summary>
     public static void AddPersonLookup(this IServiceCollection services, IConfiguration configuration)
     {
         var section = configuration.GetSection("GoogleCloud");
@@ -25,15 +23,12 @@ public static class PersonLookupConfiguration
     }
 }
 
-/// <summary>The index as read at most <see cref="MaxAge"/> ago, else read anew by the lookup that needs it, which waits: a service with
-/// no processor time between requests can keep none fresh in the background.</summary>
 public sealed partial class FreshPersonIndex(PersonIndex table, IJudgmentCoverage coverage, TimeProvider clock, ILogger<FreshPersonIndex> log) : IPersonIndex, IDisposable
 {
     private sealed record Read(KeyedPages Pages, DateTimeOffset At, JudgmentCoverage? Judgments);
 
     public static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(5);
 
-    /// <summary>Of one read, below the 100 seconds the bank waits for its answer (deploy/onprem/bank.yaml).</summary>
     public static readonly TimeSpan Limit = TimeSpan.FromSeconds(60);
 
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -46,7 +41,6 @@ public sealed partial class FreshPersonIndex(PersonIndex table, IJudgmentCoverag
         return new(pages.Find(keys, sources), pages.Skipped == 0, at, judgments);
     }
 
-    // One read for all who wait, and none of them can end it.
     private Task<Read> Current()
     {
         _gate.Wait();
@@ -60,10 +54,8 @@ public sealed partial class FreshPersonIndex(PersonIndex table, IJudgmentCoverag
         }
     }
 
-    // An unfinished read past its limit stood still while no request was served, and ends as failed once it goes on.
     private bool StillServes(Task<Read> read) => clock.GetUtcNow() - _readAt <= (read.IsCompleted ? MaxAge : Limit) && !read.IsFaulted;
 
-    // Its age counts from its start: a row written since may be missing.
     private Task<Read> Started()
     {
         var at = _readAt = clock.GetUtcNow();
@@ -75,7 +67,6 @@ public sealed partial class FreshPersonIndex(PersonIndex table, IJudgmentCoverag
         using var limit = new CancellationTokenSource(Limit, clock);
         try
         {
-            // The coverage first: read after, it could count a collection whose names this index was read too early to hold.
             var judgments = await coverage.GetAsync(limit.Token).ConfigureAwait(false);
             var pages = await table.ReadAsync(limit.Token).ConfigureAwait(false);
             WasRead(log, pages.Skipped == 0 ? LogLevel.Information : LogLevel.Warning, pages.Rows, pages.Skipped);

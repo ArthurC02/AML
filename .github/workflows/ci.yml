@@ -38,8 +38,27 @@ jobs:
       - name: Test
         run: dotnet test --solution Aml.slnx --no-build -c Release
 
+  models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      AML_TLA_JAR: ${{ github.workspace }}/tla2tools.jar
+      SINCE: ${{ github.event.pull_request.base.sha || github.event.before }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+
+      - name: TLA+ tools
+        run: |
+          curl -sSfL -o "$AML_TLA_JAR" https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
+          echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  $AML_TLA_JAR" | sha256sum --check
+
+      - name: TLA+ models whose sources changed
+        shell: pwsh
+        run: ./harness/check-models.ps1 -Since $env:SINCE -TimeoutSeconds 1800
+
   images:
-    # The context leaves files out that the solution's build has, so only building them shows that they build.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -49,7 +68,6 @@ jobs:
         run: docker build -f deploy/Dockerfile --target bank . && docker build -f deploy/Dockerfile --target platform .
 
   deploy-definitions:
-    # The infrastructure definitions (deploy/cloud, deploy/onprem), checked offline: nothing is applied.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -13,10 +13,8 @@ public static class PageReceiving
         return [.. read.Select(r => r.Canonical is null ? new ReceivedUrl(null, r.Broken) : new ReceivedUrl(submitted.Dequeue(), null))];
     }
 
-    /// <summary>The longest wait of the platform's getDocuments (platform-contract.md), so the setting means the same in both modes.</summary>
     public static readonly TimeSpan MaxPageWait = TimeSpan.FromSeconds(300);
 
-    /// <summary>PageWaitSeconds at most half of Batch:Timeout, so the attempt keeps time for its re-analysis; 0 turns the wait off.</summary>
     public static void ValidateWaits(TimeSpan maxWait, TimeSpan pageWait, TimeSpan batchTimeout, string section)
     {
         if (maxWait <= TimeSpan.Zero) throw new InvalidOperationException($"{section}:MaxWaitMinutes must be above zero.");
@@ -24,7 +22,6 @@ public static class PageReceiving
             throw new InvalidOperationException($"{section}:PageWaitSeconds must be whole seconds, not negative, and at most half of Batch:Timeout and at most 300.");
     }
 
-    /// <summary>An id missing is still PENDING; null names no page. Nothing is returned unless the read ended whole.</summary>
     public static async Task<Dictionary<PageId, PageRecord?>> SettleAsync(this IReceivedPages pages, IEnumerable<PageId> pageIds, TimeSpan wait, CancellationToken ct)
     {
         var found = new Dictionary<PageId, PageRecord?>();
@@ -34,21 +31,15 @@ public static class PageReceiving
     }
 }
 
-/// <summary>Pages waited for are not all settled: its message is the waiting job's error code.</summary>
 public sealed class PagesPendingException : Exception
 {
     public PagesPendingException(string errorCode) : base(errorCode) { }
 }
 
-/// <summary>Pages by URL, in process (external-sources.md#received-url-source-2).</summary>
 public sealed class PageReceiver(IPageStore store, TimeProvider clock) : IReceivedPages
 {
-    /// <summary>Reuse of an outcome other than a kept page's READ; the job key holds the UTC date, so a stored page has at most
-    /// one job a day.</summary>
     public static readonly TimeSpan MaxAge = TimeSpan.FromDays(1);
 
-    /// <summary>How long after its latest request a page only searches submitted is held: a search run's longest life by its
-    /// defaults and room to raise them, checked at the start (platform-contract.md#transient-bound).</summary>
     public static readonly TimeSpan TransientFor = TimeSpan.FromHours(2);
 
     public Task<IReadOnlyList<PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, CancellationToken ct) => SubmitAsync(canonicalUrls, transient: false, ct);
@@ -62,7 +53,6 @@ public sealed class PageReceiver(IPageStore store, TimeProvider clock) : IReceiv
         var pageIds = canonicalUrls.Select(PageId.Of).ToList();
         var urls = canonicalUrls.Zip(pageIds).DistinctBy(u => u.Second).ToList();
         var stored = await StoredAsync(urls.Select(u => u.Second), transient, now, ct).ConfigureAwait(false);
-        // Keyed by page id, never by URL: a lookup that misses names no URL.
         var answers = urls.Where(u => Reused(stored.GetValueOrDefault(u.Second), now)).ToDictionary(u => u.Second, u => stored[u.Second].Page);
         foreach (var page in await QueueAsync(urls.Where(u => !answers.ContainsKey(u.Second)).Select(u => u.First), transient, now, ct).ConfigureAwait(false))
             answers[page.PageId] = page;
@@ -78,8 +68,6 @@ public sealed class PageReceiver(IPageStore store, TimeProvider clock) : IReceiv
         return fetches.Count == 0 ? [] : await store.QueueAsync(fetches, transient, ct).ConfigureAwait(false);
     }
 
-    // A kept READ page is reused whatever its age: a published article rarely changes, and its reading names the versions
-    // that made it (decisions.md#sources-and-list-types).
     private static bool Reused(StoredPage? stored, DateTimeOffset now) =>
         stored is { Page: { Status: not PageStatus.Pending, FetchedAt: { } at } page } && ((stored.Kept && page.Status == PageStatus.Read) || now - at < MaxAge);
 
@@ -87,12 +75,10 @@ public sealed class PageReceiver(IPageStore store, TimeProvider clock) : IReceiv
 
     public Task<PageUnderJob?> GetWithJobAsync(PageId pageId, CancellationToken ct) => store.GetAsync(pageId, ct);
 
-    /// <summary>Bounds the memory of a many-page read (a page's text is at most 5,242,880 characters).</summary>
     public const int PagesPerRead = 20;
 
     public static readonly TimeSpan SettlePoll = TimeSpan.FromSeconds(1);
 
-    /// <summary>Nothing here starts or stops a fetch: a reader that goes away leaves every fetch to its job.</summary>
     public async IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<PageId> pageIds, TimeSpan wait,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
@@ -101,12 +87,10 @@ public sealed class PageReceiver(IPageStore store, TimeProvider clock) : IReceiv
         var until = clock.GetUtcNow() + wait;
         var pending = new List<PageId>();
         await foreach (var settled in SettledAsync(ids, pending, ct).ConfigureAwait(false)) yield return settled;
-        // A page queued again between its receipt and its read is PENDING again: back to waiting.
         var later = MovedAsync(pending, until, ct).SelectMany(moved => SettledAsync(moved, pending, ct));
         await foreach (var settled in later.ConfigureAwait(false)) yield return settled;
     }
 
-    // Each poll's pages that left PENDING; the next poll waits until the caller has read them (and put back any queued again).
     private async IAsyncEnumerable<List<PageId>> MovedAsync(List<PageId> pending, DateTimeOffset until,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {

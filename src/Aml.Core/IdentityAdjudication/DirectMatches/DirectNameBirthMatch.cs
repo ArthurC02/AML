@@ -9,13 +9,11 @@ using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Core.IdentityAdjudication.DirectMatches;
 
-/// <summary>docs/domain/identity-rules.md#direct-name-and-birth-match. Nothing here is a country: the statistics are parameters.</summary>
 internal static class DirectNameBirthMatch
 {
     public const string Reason = "DIRECT_NAME_BIRTH_MATCH";
     public const string CommonName = "COMMON_NAME_NO_DIRECT_MATCH";
 
-    /// <summary>The rule applied but another of its conditions failed, and the match weight would otherwise have concluded MATCH.</summary>
     public const string NotMet = "DIRECT_NAME_BIRTH_NOT_MET";
 
     internal enum Verdict
@@ -30,11 +28,9 @@ internal static class DirectNameBirthMatch
         internal bool Match => Verdict == Verdict.Match;
     }
 
-    // Every name a reader or RealDates gives a birth-date field in a finding.
     private static readonly string[] BirthDateFields = ["出生日期", RealDates.CustomerBirthField, "Date of Birth", RealDates.ProfileBirthField];
     private const string ProfileCitizenshipField = "Citizenship";
 
-    /// <summary>Null when the rule does not apply: an entity, no full birth date on both sides, or no agreeing name.</summary>
     internal static Outcome? Read(CandidatePair pair, IReadOnlyDictionary<EvidenceGroup, Evidence> e, IReadOnlyList<string> recorded, NameFrequencyPolicy names)
     {
         var (s, p) = (pair.Subject, pair.Profile);
@@ -47,8 +43,6 @@ internal static class DirectNameBirthMatch
             || EvidenceBuilder.IsUnsettled(e.GetValueOrDefault(EvidenceGroup.Document))
             || DirectDocumentMatch.Against(e, recorded).Count > 0) return new(Verdict.Declined);
 
-        // A full-name-table name counts as the most common, so the verdict never calls it uncommon. NameEstimateOf
-        // takes the largest estimate instead, for the weight's u: each is the cautious choice for its use.
         var source = DirectMatchWords.NameStatistics(country.Profile.Country);
         var judged = agreeing.Select(n => country.Judge(n, s.Gender)).ToList();
         if (judged.Any(x => x is null)) return new(Verdict.Common, source + DirectMatchWords.NameNotSplit);
@@ -56,7 +50,6 @@ internal static class DirectNameBirthMatch
         return new(worst.Common ? Verdict.Common : Verdict.Match, source + worst.Note());
     }
 
-    /// <summary>For the weight's u: without this rule's other conditions, so the term never exceeds what the commonest agreeing name allows.</summary>
     internal static (NameEstimate Estimate, NameFrequencyCountry Country)? NameEstimateOf(ScreenedSubject s, SourceProfile p, NameFrequencyPolicy names)
     {
         if (s.IsEntity || Country(s, p, names) is not { } country) return null;
@@ -64,17 +57,14 @@ internal static class DirectNameBirthMatch
         return estimates.Count == 0 || estimates.Any(x => x is null) ? null : (estimates.OfType<NameEstimate>().MaxBy(x => x.Namesakes)!, country);
     }
 
-    /// <summary>Checks the dates as supplied too, so a date RealDates dropped cannot leave one agreeing date behind.</summary>
     internal static bool BirthAgrees(ScreenedSubject s, SourceProfile p, SuppliedBirth supplied) =>
         s.DateOfBirth is { Precision: DatePrecision.Day } dob && !FirstOfJanuary(dob) && supplied.Customer == dob
         && supplied.Profile.Distinct().ToList() is [{ Precision: DatePrecision.Day } only] && only == dob
         && p.DatesOfBirth.Distinct().ToList() is [var kept] && kept == dob
         && !s.Findings.Concat(p.Findings).Any(f => BirthDateFields.Contains(FieldOf(f)));
 
-    /// <summary>The likely placeholder of a year-only value (docs/domain/identity-rules.md#direct-name-and-birth-match).</summary>
     private static bool FirstOfJanuary(PartialDate? d) => d is { Precision: DatePrecision.Day, Month: 1, Day: 1 };
 
-    /// <summary>The birth evidence is a full date on 1 January: it closes the weight's MATCH also where this rule does not apply.</summary>
     internal static bool RestsOnFirstOfJanuary(ScreenedSubject s, Evidence? birth) =>
         birth is { IsSupport: true, Strength: Strength.High } && FirstOfJanuary(s.DateOfBirth);
 
@@ -83,7 +73,6 @@ internal static class DirectNameBirthMatch
 
     private static string FieldOf(string finding) => finding.IndexOf(':', StringComparison.Ordinal) is var at and >= 0 ? finding[(at + 1)..] : "";
 
-    /// <summary>Only when every country value on either side was read wholly as countries.</summary>
     private static NameFrequencyCountry? Country(ScreenedSubject s, SourceProfile p, NameFrequencyPolicy names) =>
         !Unreadable(s.Findings, FieldLabels.Nationality) && !Unreadable(p.Findings, ProfileCitizenshipField)
         && s.Nationalities.All(EvidenceBuilder.ReadAsCountries) && p.Citizenship.All(EvidenceBuilder.ReadAsCountries)

@@ -1,6 +1,5 @@
 namespace Aml.Infra.PublicTextReading.Onnx.NewsModels.Tagging;
 
-// The source document as the NER encoder read it once, and each mention's contexts in it.
 internal sealed class EncodedDocument(string normalized, List<BertWordPiece.Token> tokens, float[,] probabilities, float[,] hidden)
 {
     private readonly Dictionary<string, float[,]> contexts = new(StringComparer.Ordinal);

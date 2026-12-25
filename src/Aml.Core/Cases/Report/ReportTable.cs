@@ -2,10 +2,6 @@ using Aml.Core.Cases.Codes;
 
 namespace Aml.Core.Cases.Report;
 
-/// <summary>
-/// One table of a Case report: a row a value list, each cell text, a number, a time or null. Codes: for 代碼, the entries of its
-/// typed values by column header (a column left out takes its codes), as a worded or bare cell may name no single kind.
-/// </summary>
 public sealed record ReportTable
 {
     public ReportTable(string name, IReadOnlyList<ReportColumn> columns, IEnumerable<IReadOnlyList<object?>> rows,

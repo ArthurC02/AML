@@ -5,13 +5,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Aml.Analyzers;
 
-/// <summary>
-/// AML0012: the score explains and never decides (docs/decisions.md#identity-and-identification): only the
-/// files of Rules/analysis-reads-no-score.txt, which build, carry, store or print the account, name anything of the score,
-/// every other file under src/ names none, every listed file names it, and the analysis neither takes nor returns a score
-/// (its parameters, and its result's records through their public properties, down to the Core types they hold). The names
-/// are read over the text with comments and literals masked; a score passed on under another name is not seen.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class AnalysisReadsNoScoreAnalyzer : DiagnosticAnalyzer
 {
@@ -73,10 +66,8 @@ public sealed class AnalysisReadsNoScoreAnalyzer : DiagnosticAnalyzer
     private static string FullName(ITypeSymbol type) => $"{type.ContainingNamespace?.ToDisplayString()}.{type.Name}";
 }
 
-/// <summary>The type walks the analysis rules share, written as reflection's GetMethods and GetProperties read them.</summary>
 public static class Members
 {
-    /// <summary>The analysis row's type and method, both required to exist in the compilation that declares the analysis.</summary>
     public static (INamedTypeSymbol Type, string Method, RuleRow Row) Analysis(Compilation compilation, RuleFile rules)
     {
         var (row, value) = rules.One("analysis");
@@ -88,7 +79,6 @@ public static class Members
     public static IEnumerable<IMethodSymbol> PublicStaticMethods(INamedTypeSymbol type, string name) =>
         type.GetMembers(name).OfType<IMethodSymbol>().Where(m => m.IsStatic && m.DeclaredAccessibility == Accessibility.Public && m.MethodKind == MethodKind.Ordinary);
 
-    /// <summary>The type, and its type arguments and element types, recursively.</summary>
     public static IEnumerable<ITypeSymbol> Within(ITypeSymbol type) => type switch
     {
         INamedTypeSymbol { IsGenericType: true } named => named.TypeArguments.SelectMany(Within).Prepend(type),
@@ -97,7 +87,6 @@ public static class Members
         _ => [type],
     };
 
-    /// <summary>The Aml.Core types reached from the roots through public properties, each with the types within it.</summary>
     public static HashSet<ITypeSymbol> Reached(IEnumerable<ITypeSymbol> roots)
     {
         var seen = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);

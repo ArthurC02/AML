@@ -8,7 +8,6 @@ using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
-/// <summary>Normalization, tokens, windows and decoding follow the Python training code, so .NET gives the same spans.</summary>
 public sealed class OnnxNewsModel : INewsModel, IDisposable
 {
     private readonly InferenceSession ner, ev;
@@ -19,13 +18,11 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
     private readonly OnnxEventEvidence? evidence;
     private readonly int eventHiddenSize, eventContextVersion, eventCaptionVersion;
 
-    /// <param name="evidenceDirectory">The opt-in paired evidence's models (watchlist-and-adverse-information.md#paired-evidence-opt-in).</param>
     public OnnxNewsModel(string directory, string? evidenceDirectory = null)
     {
         using var eventConfig = JsonDocument.Parse(File.ReadAllText(NewsModelDirectory.EventFile(directory, "config.json")));
         var evRoot = eventConfig.RootElement;
         eventCaptionVersion = NewsModelDirectory.CaptionVersion(evRoot);
-        // Refused from the configuration alone (it is what RequiresDocumentContext reads once loaded), before any session opens.
         if (evidenceDirectory is not null && (eventCaptionVersion != 0 || NewsModelDirectory.Enabled(evRoot, "aml_event_document_context")))
             throw new InvalidDataException("Paired evidence needs an event model that reads sentences alone");
         var options = EncoderSession.Options();
@@ -54,7 +51,6 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
         }
         catch
         {
-            // Whatever opened before the failure is closed.
             Dispose();
             throw;
         }
@@ -77,7 +73,6 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
             .Select(x => new TaggedSpan(tokens[x.From].Start, tokens[x.To - 1].End - tokens[x.From].Start, x.Role)).ToList();
     }
 
-    // One pair per run: padded batches are slower on a CPU (watchlist-and-adverse-information.md#news-models).
     public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs)
     {
         if (RequiresDocumentContext) throw new InvalidOperationException("This event model requires the source document");
@@ -104,7 +99,6 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
     private List<IReadOnlyDictionary<string, float>> EventsInDocument(string text, IReadOnlyList<(string Mention, string Sentence)> pairs)
     {
         if (pairs.Count == 0) return [];
-        // ponytail: the document is encoded again for every event batch; share one immutable encoding if latency matters.
         var (tokens, probabilities, hidden) = reader.Read(text, true);
         var document = new EncodedDocument(TextFolding.NfkcKeepingLength(text), tokens, probabilities, hidden!);
         return pairs.Select(pair => (IReadOnlyDictionary<string, float>)EventInDocument(pair.Mention, pair.Sentence, document)).ToList();

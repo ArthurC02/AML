@@ -1,25 +1,14 @@
 ------------------------------ MODULE PageMarkers ------------------------------
-(* One page of the Cloud Storage page store (docs/plan/cloud-platform.md#state): the page object, changed only under its
-   generation; the marker pending/<id>, whose generation is the work and names the task; the transient/ markers; the tasks,
-   whose names stay taken for a day after they ended. Each action is ONE request to storage or to the queue. A process may stop
-   (Crash) or stand still (Tick) between any two, and an answer may be lost and the request sent again. Time is a few whole
-   steps: Grace, Day, the marker's wait with no page, and the longest a process lives. What is left out, and what the checks
-   show: docs/plan/poc-delivery-plan.md#model-of-the-page-store.
-
-   A world is a sequence of processes, each [k |-> kind]:
-     "QT" a search's submit   "QK" a submit by URL       "KP" keep a page that is there   "OM" a submit that stopped at its marker
-     "RA" a search asks again for a page that is there   "EX" the bound (repeats)         "SW" the sweep (repeats)
-     "TK" one task delivery at a time *)
 EXTENDS Integers, Sequences, FiniteSets, TLC
 
-CONSTANTS Specs, Grace, Day, Abandoned, ProcLife, TMax, \* Day is the transient bound too
-          Tries,       \* of a change (CloudPageStore.Tries)
-          MaxAttempts, \* of a task
-          MaxFaults,   \* stops and failed outside calls in all
-          MaxLost,     \* lost answers in all
-          Remark,      \* a write that stood still for the grace marks its work again
-          Naming,      \* a task whose marker the page does not name makes the page name it
-          GenDelete    \* a marker is deleted only at the generation it was read by
+CONSTANTS Specs, Grace, Day, Abandoned, ProcLife, TMax,
+          Tries,
+          MaxAttempts,
+          MaxFaults,
+          MaxLost,
+          Remark,
+          Naming,
+          GenDelete
 
 NoPage == [none |-> 1]
 NoMarker == [nomk |-> 1]
@@ -29,13 +18,12 @@ Procs == 1..Len(Specs)
 Kind(p) == Specs[p].k
 
 VARIABLES
-  page, marker, transient, \* the bucket: the page's req is the request its fetch is of, its lr the latest; transient holds the
-                           \* requests whose transient/ object is there
-  tasks,                   \* [g |-> marker generation, att |-> attempts, en |-> when ended or -1]
-  askedAt, nreq,           \* when each request was made, and how many
+  page, marker, transient,
+  tasks,
+  askedAt, nreq,
   gen, t, faults, lost,
-  L,                       \* each process: where it is, and what it has read
-  kept, bad                \* a kept page was written; facts were written for a transient page
+  L,
+  kept, bad
 vars == <<page, marker, transient, tasks, askedAt, nreq, gen, t, faults, lost, L, kept, bad>>
 
 Pending(o) == o.st = "PEND"
@@ -45,7 +33,6 @@ Unfinished(o) == Pending(o) \/ FactsDue(o)
 NewPage(r, tr) == [st |-> "PEND", req |-> r, lr |-> IF tr THEN r ELSE 0, tr |-> tr, mk |-> 0, fa |-> FALSE, fx |-> 0]
 KeptOf(c) == IF c # NoPage /\ c.tr THEN [c EXCEPT !.tr = FALSE, !.lr = 0, !.mk = IF Pending(c) THEN c.mk ELSE 0] ELSE Null
 
-(* The change functions of CloudPageStore, on the page as read; Null: no change. All submits are under one day's job. *)
 Apply(f, c) ==
   CASE f.f = "Queued" -> IF c = NoPage THEN NewPage(f.r, f.tr) ELSE IF f.tr THEN Null ELSE KeptOf(c)
     [] f.f = "Kept"   -> KeptOf(c)
@@ -72,7 +59,6 @@ Init ==
   /\ kept = FALSE /\ bad = FALSE
   /\ L = [p \in Procs |-> [Blank EXCEPT !.pc = IF Repeats(p) THEN "idle" ELSE "start"]]
 
-(* Every action is Do: the locals u of process p (0: none), and the shared variables ch changes. *)
 Do(p, u, ch) ==
   /\ L' = IF p = 0 THEN L ELSE [L EXCEPT ![p] = IF "pc" \in DOMAIN u /\ u.pc \in {"idle", "done", "dead"} THEN [Blank EXCEPT !.pc = u.pc] ELSE u @@ L[p]]
   /\ page' = IF "page" \in DOMAIN ch THEN ch["page"] ELSE page
@@ -92,7 +78,6 @@ Alive(p) == t - L[p].t0 <= IF Kind(p) = "TK" THEN 1 ELSE ProcLife
 At(p, c) == L[p].pc = c /\ Alive(p)
 Marked == [marker |-> [g |-> gen + 1, at |-> t], gen |-> gen + 1]
 
-(* TryChangeAsync: read, change, the transient marker, the marker, the page under its generation, the marker again. *)
 Refused(p, back) == Do(p, IF L[p].tries + 1 < Tries THEN [tries |-> L[p].tries + 1, pc |-> back] ELSE [pc |-> "gave_up"], Nil)
 
 CRead(p) == At(p, "c_read") /\
@@ -119,7 +104,6 @@ CWrite(p) == At(p, "c_write") /\
        \/ (lost < MaxLost /\ Do(p, [mg |-> gen + 1, pc |-> "c_resend"], [page |-> w, gen |-> gen + 1, lost |-> lost + 1]))
   ELSE Refused(p, "c_read")
 
-\* Sent again it is refused by its own landing, and read back.
 CResend(p) == At(p, "c_resend") /\
   IF page # NoPage /\ page.gen = L[p].mg THEN Do(p, [hd |-> page, wr |-> TRUE, pc |-> "c_check"], Nil) ELSE Refused(p, "c_read")
 
@@ -131,14 +115,12 @@ CCheck(p) == At(p, "c_check") /\
 
 CRemark(p) == At(p, "c_remark") /\ Do(p, [hd |-> [L[p].hd EXCEPT !.mk = gen + 1], pc |-> L[p].ret], Marked)
 
-(* A submit (QueueAsync, or KeepAsync of a page that is there) and its task. *)
 QStart(p) == Kind(p) \in {"QT", "QK"} /\ L[p].pc = "start" /\
   Do(p, [r |-> nreq + 1, t0 |-> t, ret |-> "q_made", pc |-> "c_read", F |-> [f |-> "Queued", r |-> nreq + 1, tr |-> (Kind(p) = "QT")]],
      [nreq |-> nreq + 1, askedAt |-> [askedAt EXCEPT ![nreq + 1] = t]])
 
 KStart(p) == Kind(p) = "KP" /\ L[p].pc = "start" /\ Do(p, [t0 |-> t, ret |-> "kp_made", pc |-> "c_read", F |-> [f |-> "Kept"]], Nil)
 
-\* SubmittedAsync of a search's submit: a new request of the page, and no new work.
 AStart(p) == Kind(p) = "RA" /\ L[p].pc = "start" /\
   Do(p, [t0 |-> t, ret |-> "ra_made", pc |-> "c_read", F |-> [f |-> "Again", r |-> nreq + 1]],
      [nreq |-> nreq + 1, askedAt |-> [askedAt EXCEPT ![nreq + 1] = t]])
@@ -153,7 +135,6 @@ KMade(p) == At(p, "kp_made") /\ Do(p, [pc |-> IF L[p].wr /\ L[p].hd # NoPage /\ 
 
 QTask(p) == At(p, "q_task") /\ Do(p, [pc |-> "done"], [tasks |-> WithTask(L[p].hd.mk)])
 
-(* RemoveExpiredAsync, the transient bound: each transient marker listed past it; the page, then its own marker. *)
 EStart(p) == Kind(p) = "EX" /\ L[p].pc = "idle" /\
   Do(p, [t0 |-> t, bef |-> t - Day, todo |-> {r \in transient : askedAt[r] <= t - Day}, pc |-> "x_pick"], Nil)
 
@@ -170,7 +151,6 @@ XPage(p) == At(p, "x_page") /\ IF Same(L[p].cur) THEN Do(p, [pc |-> "x_transient
 XTransient(p) == At(p, "x_transient") /\ Do(p, [pc |-> "x_pick"], [transient |-> transient \ {L[p].cur.lr}])
 XNotDue(p) == At(p, "x_not_due") /\ Do(p, [pc |-> "x_pick"], [transient |-> transient \ {L[p].x}])
 
-(* SweepAsync: the marker's task made again; a day old, claimed and given up. *)
 SStart(p) == Kind(p) = "SW" /\ L[p].pc = "idle" /\ Do(p, [t0 |-> t, now |-> t, pc |-> "s_list"], Nil)
 
 SList(p) == At(p, "s_list") /\
@@ -181,7 +161,6 @@ SList(p) == At(p, "s_list") /\
 
 STask(p) == At(p, "s_task") /\ Do(p, [pc |-> "idle"], [tasks |-> WithTask(L[p].a)])
 
-(* ClaimAsync, FinishAsync and between them a task's work (PageWork) or the sweep's giving up (GiveUpAsync). *)
 TDeliver(p) == Kind(p) = "TK" /\ L[p].pc = "idle" /\
   \E x \in tasks : x.en = -1 /\ x.att < MaxAttempts /\
     Do(p, [a |-> x.g, last |-> (x.att + 1 >= MaxAttempts), mode |-> "task", t0 |-> t, pc |-> "k_read"], [tasks |-> (tasks \ {x}) \cup {[x EXCEPT !.att = @ + 1]}])
@@ -236,7 +215,6 @@ KDone(p) == At(p, "k_done") /\ Do(p, [pc |-> "idle"], IF L[p].mode = "task" THEN
 
 KRetry(p) == At(p, "k_retry") /\ Do(p, [pc |-> "idle"], [tasks |-> EndTask(L[p].a, FALSE)])
 
-\* The end of a process that threw, stopped or outlived its time: a delivery is attempted again, a scheduled run comes again.
 Ended(p) == [pc |-> IF Kind(p) = "TK" THEN "k_retry" ELSE IF Repeats(p) THEN "idle" ELSE "dead"]
 Running(p) == L[p].pc \notin {"idle", "start", "dead", "done"}
 
@@ -262,7 +240,6 @@ Next == (\E p \in Procs : Step(p) \/ Crash(p)) \/ Tick \/ FreeName
 
 Spec == Init /\ [][Next]_vars /\ (\A p \in Procs : WF_vars(Step(p))) /\ WF_vars(Tick) /\ WF_vars(FreeName)
 
-(* The worlds; a configuration names one (harness/check-models.ps1). *)
 W(k) == [k |-> k]
 SubmitSweepTask == <<W("QT"), W("SW"), W("TK")>>
 TwoSubmitsTask == <<W("QT"), W("QK"), W("TK")>>
@@ -273,19 +250,13 @@ BoundTask == <<W("QT"), W("RA"), W("EX"), W("TK")>>
 BoundSweep == <<W("QT"), W("RA"), W("EX"), W("SW")>>
 MarkerOverSweep == <<W("QT"), W("OM"), W("SW")>>
 
-(* What must hold. *)
-\* A page with a step left has a marker listed.
 Listed == page # NoPage /\ Unfinished(page) => marker # NoMarker
-\* No kept page is deleted.
 KeptStays == kept => page # NoPage /\ ~page.tr
 NoTransientFacts == ~bad
-\* A fetch is stored only for the request it was begun for.
 NoOlderFetch == page # NoPage /\ page.fx # 0 => page.fx = page.req
 
-\* A page goes only once its latest request is as old as the bound, and never while its fetch is due.
 HeldToItsBound == [][page # NoPage /\ page' = NoPage => page.tr /\ ~Pending(page) /\ askedAt[page.lr] <= t - Day]_vars
 
-\* No page stays PENDING for ever behind a marker over a day old.
 Stale == page # NoPage /\ Pending(page) /\ marker # NoMarker /\ t - marker.at > Day
 PendingEnds == Stale ~> ~Stale
 =============================================================================

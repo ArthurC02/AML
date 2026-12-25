@@ -11,11 +11,6 @@ using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Stages;
 namespace Aml.Tests.Architecture.Cases;
 
-/// <summary>
-/// The stage models' budget and retries on one Case through the service and the store
-/// (watchlist-and-adverse-information.md#three-readers): one language-model budget per analysis, and a batch job
-/// retrying a missing stage answer until its last attempt writes.
-/// </summary>
 [Architecture(typeof(CaseService))]
 public class StageReaderCaseBudgetTests : ServiceTestBase
 {
@@ -25,7 +20,6 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
         public StageAnswer? Read(string text, IReadOnlyList<string> names) => new(stage);
     }
 
-    // GC-02's indicted Case with its one adverse hit three times, under three Profile ids, each with the news attached.
     private static Core.Cases.CaseInput ThreeHits()
     {
         var files = GoldenCaseFiles.Read("GC-02");
@@ -42,12 +36,10 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
         };
     }
 
-    // A language model that takes all the time it is given, then answers CONVICTED (the rules read INDICTED), or nothing.
     private static BudgetedStageReader Slow(ManualTimeProvider clock, List<TimeSpan> given, bool answers) =>
         new("llm", (_, _, timeout) => { given.Add(timeout); clock.Advance(timeout); return answers ? new(LegalStage.Convicted) : null; },
             TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90));
 
-    /// <summary>One budget for every language-model call of one analysis (docs/decisions.md#sources-and-list-types): timeout 60 s, budget 90 s, three hits.</summary>
     [Fact]
     public async Task A_slow_language_model_spends_one_budget_per_analysis_and_the_hits_past_it_go_without_its_answer()
     {
@@ -58,26 +50,18 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
         var created = await service.CreateAsync("s-budget", new TriggerEventId("e-budget"), ThreeHits(), ct);
 
         Assert.Equal(1, created.CurrentRevision);
-        Assert.Equal([TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(30)], given); // the third hit's model is not asked
+        Assert.Equal([TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(30)], given);
         var conditions = (await _cases.GetAnalysisAsync(created.CaseId, 1, ct))!.Result.Hits.Select(h => Assert.Single(h.Conditions)).ToList();
         Assert.Equal([[StageVote.ReadersDisagree], [StageVote.ReadersDisagree], [StageVote.ReaderNoAnswer]], conditions.Select(c => c.ReasonCodes));
         Assert.Equal([LegalStage.Convicted, LegalStage.Convicted, null], conditions.Select(c => c.StageReaders![1].Stage));
-        // The rules and one model that answered: the rules' stage; the hit whose answer is missing: UNKNOWN, no basis.
         Assert.Equal([(LegalStage.Indicted, StageBasis.Keyword), (LegalStage.Indicted, StageBasis.Keyword), (LegalStage.Unknown, (string?)null)],
             conditions.Select(c => (c.LegalStage, c.LegalStageBasis)));
 
-        // A re-analysis has a budget of its own.
         given.Clear();
         Assert.Equal(2, (await service.ReanalyzeAsync(created.CaseId, ThreeHits(), ct))!.CurrentRevision);
         Assert.Equal([TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(30)], given);
     }
 
-    /// <summary>
-    /// A batch job whose language model's answers are missing is retried before it writes (pipeline-api-and-batch.md#durable-batch-execution):
-    /// attempts 1 and 2 fail with STAGE_NO_ANSWER and write nothing. On attempt 3 the model answers and the revision has the
-    /// voted stage; or it never answers, and the last attempt writes UNKNOWN with STAGE_READER_NO_ANSWER and the job succeeds,
-    /// not DEAD_LETTER. The slow model's time stays within the budget, below the job's deadline, so no attempt is TIMEOUT.
-    /// </summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -87,7 +71,6 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
         var clock = new ManualTimeProvider(T0);
         var attempt = 0;
         var options = new BatchOptions();
-        // Silent: takes all the time it is given, then no answer. Answering: INDICTED at once, as the rules and the classifier.
         var llm = new BudgetedStageReader("llm", (_, _, timeout) =>
         {
             if (answersOnAttempt3 && attempt == 3) return new(LegalStage.Indicted);
@@ -107,14 +90,13 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
             var failed = Assert.Single((await batch.GetAsync(b.BatchId, ct))!.Items);
             Assert.Equal((JobStatus.Pending, StageAnswerMissingException.Code, attempt, (CaseId?)null, (int?)null),
                 (failed.Status, failed.ErrorCode, failed.AttemptCount, failed.CaseId, failed.AnalysisRevision));
-            // While the job retries, its Case (the job's id) exists unanalysed: what GET /api/v1/cases/{caseId} and its revisions show.
             var caseId = new CaseId(failed.JobId.Value);
             var summary = (await _storedCases.GetSummaryAsync(caseId, ct))!;
             Assert.Equal((CaseStatus.Open, 0, (int?)null, (ScreeningAssessment?)null, "尚未分析", (IReadOnlyList<HitLine>?)null, (string?)null),
                 (summary.Status, summary.CurrentRevision, summary.EffectiveRevision, summary.Result, summary.Conclusion, summary.Hits, summary.Revision));
             Assert.Null((await _storedCases.GetDetailAsync(caseId, ct))!.Effective);
             Assert.Empty((await _storedCases.GetRevisionsAsync(caseId, ct))!);
-            clock.Advance(TimeSpan.FromMinutes(1)); // past the backoff (10 s, then 20 s)
+            clock.Advance(TimeSpan.FromMinutes(1));
         }
         Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
 

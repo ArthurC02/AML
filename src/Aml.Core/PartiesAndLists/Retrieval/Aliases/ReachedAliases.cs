@@ -2,7 +2,6 @@ using Aml.Core.PartiesAndLists.Retrieval.Terms;
 
 namespace Aml.Core.PartiesAndLists.Retrieval.Aliases;
 
-/// <summary>Each alias once, in the order first posted, none of a Profile a tier already holds.</summary>
 internal ref struct ReachedAliases
 {
     private readonly Span<bool> _seen;

@@ -22,7 +22,7 @@ internal static class CasesEndpoints
 {
     public static void MapCases(this IEndpointRouteBuilder app)
     {
-        var cases = app.MapGroup("/cases").DisableAntiforgery(); // token-based API, no cookies
+        var cases = app.MapGroup("/cases").DisableAntiforgery();
 
         cases.MapPost("/", CreateCaseAsync)
         .WithRequestBody(typeof(CaseUploadForm), typeof(BatchItemRequest))
@@ -128,7 +128,6 @@ internal static class CasesEndpoints
     {
         if (view is not (null or "full" or "summary"))
             return Problems.Of(Problems.InvalidRequest, $"Unknown view '{view}'.", "Send view=full or view=summary.", new { parameter = "view" });
-        // The job before the Case: a job read as done has written its revision, which the Case read after it holds.
         var job = await casePages.JobAsync(caseId, ct);
         if (view == "summary")
             return await stored.GetSummaryAsync(caseId, ct) is { } s ? View(s with { PageReading = job }) : TypedResults.NotFound();
@@ -158,7 +157,6 @@ internal static class CasesEndpoints
             op.RequestBody = new OpenApiRequestBody { Required = true, Content = content };
         });
 
-    // Each schema is referenced, not registered: registering one here inlines its nested types. ContractTests fails if a reference dangles.
     private static RouteHandlerBuilder WithOkOneOfByView(this RouteHandlerBuilder builder, string defaultViewSchema, string summaryViewSchema) =>
         builder.AddOpenApiOperationTransformer((op, ctx, ct) =>
         {
@@ -182,8 +180,6 @@ internal static class CasesEndpoints
         {
             form = await request.ReadFormAsync(ct);
         }
-        // A body over the size limit or too slow is a BadHttpRequestException, itself an IOException: the exception handler
-        // answers it with its own status (413, 408), not as a malformed form.
         catch (Exception e) when (e is InvalidDataException or IOException and not BadHttpRequestException)
         {
             return (null, Problems.Of(Problems.InvalidRequest, "The body is not a readable multipart form.", ItemFix, new { parameter = "body" }));
@@ -202,7 +198,6 @@ internal static class CasesEndpoints
         return taken.Match<(CaseTaken?, ProblemHttpResult?)>(t => (t, null), refusal => (null, CaseProblems.Refused(refusal, upload.Problem)));
     }
 
-    // The JSON files are text, hashed as their UTF-8 encoding.
     private static async Task<(CaseTaken? Taken, ProblemHttpResult? Error)> CreateFromJsonAsync(HttpRequest request, CaseIntake intake, CancellationToken ct)
     {
         if (!request.HasJsonContentType())
@@ -220,7 +215,6 @@ internal static class CasesEndpoints
         {
             return (null, Problems.Of(Problems.InvalidRequest, "The body is not a JSON object with subjectRef, triggerEventId and files.", ItemFix, new { parameter = "body" }));
         }
-        // The same rules as the multipart form: a missing or malformed ref is INVALID_REQUEST, an unreadable file UNSUPPORTED_FILE.
         var validation = CaseUploads.ValidateItem(item);
         if (item is null || validation.ReferenceErrorCount > 0 || !validation.HasFiles)
             return (null, Problems.Of(Problems.InvalidRequest, $"subjectRef and triggerEventId (up to {MaxRefLength} characters) and files are required.", ItemFix, [.. validation.Errors]));
@@ -234,11 +228,9 @@ internal static class CasesEndpoints
     private static JsonHttpResult<T> View<T>(T value, int status = StatusCodes.Status200OK) => TypedResults.Json(value, AmlJson.Options, statusCode: status);
 }
 
-/// <summary>The fields of the form: for the OpenAPI document and <see cref="RequestFields"/>, never bound.</summary>
 internal sealed record CaseUploadForm(string SubjectRef, string TriggerEventId, IFormFileCollection Files, IReadOnlyList<string>? PageIds, bool? SearchList,
     IReadOnlyList<string>? PageUrls);
 
 internal sealed record FindCasesRequest(string? SubjectRef, string? TriggerEventId, int? PageSize, string? PageToken);
 
-/// <summary>As <see cref="CaseUploadForm"/>.</summary>
 internal sealed record ReanalysisForm(IFormFileCollection Files, IReadOnlyList<string>? PageIds, bool? SearchList);

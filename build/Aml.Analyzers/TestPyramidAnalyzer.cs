@@ -4,12 +4,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Aml.Analyzers;
 
-/// <summary>
-/// AML0017: each kind of the pyramid has fewer tests than the one under it, by the ratios of Rules/test-pyramid.txt: E2E
-/// drives a host, Integration runs components together or a real resource, Unit one rule or type in memory; Architecture
-/// and Performance stand outside it. A test is a [Fact] or [Theory] method, counted once whatever its rows, by its class's
-/// namespace segment Aml.Tests.&lt;Kind&gt;; every kind named has a test. A subset build of the test project skips the counts.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class TestPyramidAnalyzer : DiagnosticAnalyzer
 {

@@ -6,8 +6,6 @@ using Dapper;
 
 namespace Aml.Tests.Integration.Search;
 
-/// <summary>The one orchestration of a Grounding Search over a page store (external-sources.md#grounding-search-source-3): the
-/// provider asked, the allowlist applied, the pages of the kept results submitted as transient. Invented queries.</summary>
 [Integration(typeof(GroundingSearch))]
 public sealed class GroundingSearchTests : IDisposable
 {
@@ -31,8 +29,6 @@ public sealed class GroundingSearchTests : IDisposable
     private static GroundingSearch Search(PageStore store, params WebSearchResult[] results) =>
         new(new Provider(results), new PageReceiver(store, new ManualTimeProvider(T0)), ["news.example.test"], new ManualTimeProvider(T0));
 
-    // Of six results asked for five: the page kept twice is one page, a host off the list and a link unresolved are none, and the
-    // sixth is over what was asked for. Nothing of the query is stored.
     [Fact]
     public async Task The_kept_results_pages_alone_are_submitted_transient_and_nothing_of_the_query_is_stored()
     {

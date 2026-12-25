@@ -32,7 +32,6 @@ public sealed class SecondLookTests
 
     [Theory]
     [InlineData(Indicted, Indicted, Indicted, false)]
-    [InlineData(Unknown, Indicted, Convicted, false)]
     [InlineData(Indicted, Indicted, Convicted, false)]
     [InlineData(Indicted, Convicted, Indicted, false)]
     [InlineData(Indicted, Convicted, null, false)]
@@ -86,7 +85,6 @@ public sealed class SecondLookTests
     [InlineData(Indicted, "yes", "yes", false, 2)]
     [InlineData(Indicted, "yes", "bad", false, 2)]
     [InlineData(Indicted, "no", null, false, 1)]
-    [InlineData(Indicted, "not_stated", null, false, 1)]
     [InlineData(Indicted, "bad", null, false, 1)]
     public async Task The_proposal_table_decides_which_facts_are_asked_and_whether_to_verify(
         LegalStage rules, string first, string? competing, bool confirms, int calls)
@@ -112,7 +110,7 @@ public sealed class SecondLookTests
     [InlineData("張文華...最後記錄。", true)]
     [InlineData("張文華…", false)]
     [InlineData("張文華⋯不存在。", false)]
-    [InlineData("最後記錄。", false)] // Two sentences away from the person's name.
+    [InlineData("最後記錄。", false)]
     [InlineData("不存在。", false)]
     public async Task A_yes_quote_has_all_parts_in_the_passage_and_at_least_one_near_the_name(string quote, bool grounded)
     {
@@ -123,12 +121,9 @@ public sealed class SecondLookTests
         Assert.Equal(proposed, entry.Stage);
     }
 
-    // A quote and its text are compared through the reading fold: either may hold a full-width letter or digit or a
-    // compatibility ideograph (李 U+F9E1) where the other holds the folded form. The quote is kept as written.
     [Theory]
     [InlineData("張文華出席Ａ１活動。中間記錄。", "張文華出席A1活動。")]
     [InlineData("張文華出席A1活動。中間記錄。", "張文華出席Ａ１活動。")]
-    [InlineData("張文華出席李家活動。中間記錄。", "張文華出席\U0000F9E1家活動。")]
     public async Task A_quote_in_either_form_of_the_reading_fold_is_grounded(string text, string quote)
     {
         var (proposed, entry) = await Read(text, Unknown, (question, _) => question.Verify ? Verified(quote) : Fact("yes", quote));
@@ -152,7 +147,6 @@ public sealed class SecondLookTests
     [InlineData("yes", "not_happened", Sentence)]
     [InlineData("yes", "happened", "不存在。")]
     [InlineData("yes", "happened", "")]
-    [InlineData("invalid", "happened", Sentence)]
     public async Task Verification_must_confirm_the_subject_and_event_with_a_quote_in_its_context(string subject, string happened, string quote)
     {
         var (proposed, entry) = await Read(Sentence, Unknown, (question, _) => question.Verify

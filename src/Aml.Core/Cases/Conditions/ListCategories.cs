@@ -2,7 +2,6 @@ using Aml.Core.PartiesAndLists.Profiles;
 
 namespace Aml.Core.Cases.Conditions;
 
-/// <summary>Which list type and risk categories the vendor's source categories and keywords name.</summary>
 internal static class ListCategories
 {
     internal const string PepCategory = "Politically Exposed";

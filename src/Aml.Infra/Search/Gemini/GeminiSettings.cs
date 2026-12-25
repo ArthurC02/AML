@@ -2,7 +2,6 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Aml.Infra.Search.Gemini;
 
-/// <summary>Its text never shows the key. <paramref name="ApiKey"/> null: Vertex AI, called as this host's own Google identity.</summary>
 public sealed record GeminiSettings(string? ApiKey, string Model, Uri BaseUrl, TimeSpan Timeout)
 {
     public const string DefaultBaseUrl = "https://generativelanguage.googleapis.com/";
@@ -11,13 +10,10 @@ public sealed record GeminiSettings(string? ApiKey, string Model, Uri BaseUrl, T
 
     public Uri GenerateContentUrl => new(BaseUrl, $"{(OnVertex ? "" : "v1beta/")}models/{Model}:generateContent");
 
-    /// <summary>The redirect links' resolution included.</summary>
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(10);
 
     public override string ToString() => $"GeminiSettings {{ Model = {Model}, BaseUrl = {BaseUrl}, Timeout = {Timeout} }}";
 
-    /// <summary>Null when no provider is set. A bad setting stops the start, the key never in the message; a key is refused,
-    /// never trimmed, even without a provider.</summary>
     public static GeminiSettings? Read(string? provider, string? apiKey, string? model, string? baseUrl, TimeSpan? timeout = null)
     {
         if (apiKey is not null && string.IsNullOrWhiteSpace(apiKey)) throw new InvalidOperationException("Search:Gemini:ApiKey is set but empty.");
@@ -30,14 +26,12 @@ public sealed record GeminiSettings(string? ApiKey, string Model, Uri BaseUrl, T
         if (!Uri.TryCreate(string.IsNullOrEmpty(baseUrl) ? DefaultBaseUrl : baseUrl, UriKind.Absolute, out var root) || root.Scheme != Uri.UriSchemeHttps
             || root.UserInfo.Length > 0 || root.Query.Length > 0 || root.Fragment.Length > 0)
             throw new InvalidOperationException("Search:Gemini:BaseUrl must be an absolute https URL without user info, query or fragment.");
-        // The operation's path is resolved under the root, so the root ends with '/'.
         if (!root.AbsolutePath.EndsWith('/')) root = new Uri(root.GetLeftPart(UriPartial.Path) + "/");
         return new GeminiSettings(apiKey, model, root, Checked(timeout));
     }
 
     public static bool NamesVertex(string? provider) => string.Equals(provider, "vertex", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The location is where the query, which holds a customer's name, is asked: it is required and has no default.</summary>
     public static GeminiSettings ReadVertex(string? project, string? location, string? model, TimeSpan? timeout = null)
     {
         if (string.IsNullOrWhiteSpace(project)) throw new InvalidOperationException("Search:Provider is vertex but GoogleCloud:Project is not set.");

@@ -7,20 +7,12 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Synthetic;
 
-/// <summary>What a candidate Profile is: a list record, or an adverse-information record whose attached text is of this kind.</summary>
 public enum RecordKind { Sanction, Pep, Rca, WantedList, News, PressRelease, CourtRuling }
 
-/// <summary>How complete a Profile of one kind is: the share with each field, and the precision of its birth date.</summary>
 public sealed record ProfileCompleteness(double Dob, double DobDay, double DobMonth, double Gender, double Citizenship, double Document, double Address);
 
-/// <summary>What an attached text states next to the person's name: age, birth date (民國, full), gender.</summary>
 public sealed record TextCompleteness(double Age, double BirthDate, double Gender);
 
-/// <summary>
-/// THE ASSUMPTIONS of the synthetic end-to-end set (docs/plan/poc-delivery-plan.md#synthetic-end-to-end-set), in one
-/// place. Every rate is an assumption, not a measurement of real data, except where the doc cites the repo for it. A
-/// precision measured on this set holds only under these numbers.
-/// </summary>
 public sealed record SyntheticAssumptions
 {
     public static readonly SyntheticAssumptions Default = new();
@@ -28,7 +20,6 @@ public sealed record SyntheticAssumptions
     public int Seed { get; init; } = 20261126;
     public DateOnly AsOf { get; init; } = new(2026, 11, 26);
 
-    /// <summary>Cases per kind of the first candidate Profile, generated in this order.</summary>
     public IReadOnlyList<(RecordKind Kind, int Count)> Cases { get; init; } =
     [
         (RecordKind.Sanction, 40),
@@ -40,44 +31,39 @@ public sealed record SyntheticAssumptions
         (RecordKind.CourtRuling, 50),
     ];
 
-    public double SamePerson { get; init; } = 0.5;               // the first Profile is the customer
-    public double SecondStrangerProfile { get; init; } = 0.2;    // the Case also lists a same-name stranger's Profile
-    public double StrangerSameFullName { get; init; } = 0.7;     // else a near name: one given character differs
+    public double SamePerson { get; init; } = 0.5;
+    public double SecondStrangerProfile { get; init; } = 0.2;
+    public double StrangerSameFullName { get; init; } = 0.7;
 
-    // A different person with the same name agrees by chance on:
     public double StrangerSameGender { get; init; } = 0.9;
     public double StrangerSameBirthYear { get; init; } = 0.1;
-    public double StrangerSameBirthDay { get; init; } = 0.01;    // the whole date, given the same year
+    public double StrangerSameBirthDay { get; init; } = 0.01;
 
-    // The same person, written differently on the Profile:
-    public double NameRomanizedOnly { get; init; } = 0.15;       // list records only: no Chinese name
-    public double NamePinyin { get; init; } = 0.05;              // list records only: Hanyu Pinyin instead of the passport form
+    public double NameRomanizedOnly { get; init; } = 0.15;
+    public double NamePinyin { get; init; } = 0.05;
     public double NameSimplified { get; init; } = 0.10;
-    public double NameAlias { get; init; } = 0.10;               // the primary name is another, the customer's is an alias
-    public double ProfileDobTypo { get; init; } = 0.03;          // a recording error in the Profile's birth date
+    public double NameAlias { get; init; } = 0.10;
+    public double ProfileDobTypo { get; init; } = 0.03;
     public double OldAddress { get; init; } = 0.5;
-    public double CustomerPassport { get; init; } = 0.1;         // else a national ID
-    public double PassportRenewed { get; init; } = 0.3;          // the Profile holds the old passport number
+    public double CustomerPassport { get; init; } = 0.1;
+    public double PassportRenewed { get; init; } = 0.3;
     public double CustomerDobMissing { get; init; } = 0.02;
     public double CustomerGenderMissing { get; init; } = 0.02;
     public double CustomerDocumentMissing { get; init; } = 0.02;
 
-    // Source condition:
-    public double SanctionDelisted { get; init; } = 0.25;        // the condition does not hold
-    public double FormerPep { get; init; } = 0.25;               // still holds (認定標準第 5 條)
-    public double RcaRelatedParty { get; init; } = 0.5;          // an RCA Case screens the customer's related party
-    public double FlagsSet { get; init; } = 0.2;                 // candidate flags filled, consistent with the truth; else empty
+    public double SanctionDelisted { get; init; } = 0.25;
+    public double FormerPep { get; init; } = 0.25;
+    public double RcaRelatedParty { get; init; } = 0.5;
+    public double FlagsSet { get; init; } = 0.2;
 
-    // Text:
-    public double MultiPersonText { get; init; } = 0.3;          // the text names a second person with another outcome
-    public double OtherInSameSentence { get; init; } = 0.5;      // of those: the other's outcome in the person's sentence
-    public double MaskedNameInRelease { get; init; } = 0.3;      // a press release writes 張姓男子
+    public double MultiPersonText { get; init; } = 0.3;
+    public double OtherInSameSentence { get; init; } = 0.5;
+    public double MaskedNameInRelease { get; init; } = 0.3;
     public double StatedAgeOffByOne { get; init; } = 0.1;
-    public double Html { get; init; } = 0.2;                     // customer and Profile files as HTML pages
+    public double Html { get; init; } = 0.2;
 
-    // Received pages stating an age (scenario 2, ReceivedPages): where the page states its publication date.
-    public double PagePublishedInMetadata { get; init; } = 0.5;  // meta article:published_time
-    public double PagePublishedInText { get; init; } = 0.3;      // else a date line under the title (half 民國); the rest state none
+    public double PagePublishedInMetadata { get; init; } = 0.5;
+    public double PagePublishedInText { get; init; } = 0.3;
 
     public IReadOnlyDictionary<RecordKind, ProfileCompleteness> Profile { get; init; } = new Dictionary<RecordKind, ProfileCompleteness>
     {
@@ -97,7 +83,6 @@ public sealed record SyntheticAssumptions
         [RecordKind.CourtRuling] = new(0.0, 0.9, 0.9),
     };
 
-    /// <summary>The legal stages an attached text of each kind tells, equally often.</summary>
     public IReadOnlyDictionary<RecordKind, LegalStage[]> Stages { get; init; } = new Dictionary<RecordKind, LegalStage[]>
     {
         [RecordKind.News] = [LegalStage.Alleged, LegalStage.Indicted, LegalStage.Convicted, LegalStage.Acquitted],
@@ -106,45 +91,30 @@ public sealed record SyntheticAssumptions
     };
 }
 
-/// <summary>The values a reader must extract from the files, as the generator wrote them.</summary>
 public sealed record ExpectedSubject(IReadOnlyList<string> Names, Gender? Gender, PartialDate? Dob, string Nationality, string? DocumentNumber);
 
 public sealed record ExpectedProfile(IReadOnlyList<string> Names, Gender? Gender, IReadOnlyList<PartialDate> Dobs, IReadOnlyList<string> Citizenship,
     IReadOnlyList<string> DocumentNumbers, string? OfficialListStatus, PartialDate? NewsPublished);
 
-/// <summary>
-/// The truth of one candidate: identity (same person or not), the source condition (list type, whether it holds, the
-/// legal stage the record tells), the variations applied, and the fields the readers must get.
-/// </summary>
 public sealed record CandidateTruth(string ProfileId, RecordKind Kind, bool SamePerson, ListType ListType, bool ConditionHolds, LegalStage? Stage,
     IReadOnlyList<string> Tags, ExpectedProfile Fields, int CandidateRows)
 {
     public string ProfileKey => "DJ:" + ProfileId;
 
-    /// <summary>The combination-matrix cell the truth gives: NOT_APPLICABLE, NO_HIT for another person, HIT for the customer.</summary>
     public ScreeningAssessment Expected => !ConditionHolds ? ScreeningAssessment.NotApplicable : SamePerson ? ScreeningAssessment.Hit : ScreeningAssessment.NoHit;
 }
 
 public sealed record SyntheticCase(string Id, bool Html, IReadOnlyDictionary<string, string> Files, ExpectedSubject Subject, IReadOnlyList<CandidateTruth> Candidates);
 
-/// <summary>A source document of an external path (a received URL, a grounding-search result, or a periodic judgment, the last not built), with its truth.</summary>
 public sealed record ExternalFixture(string Scenario, string CustomerCase, string Kind, string Url, string Content, IReadOnlyList<(string WrittenName, bool IsCustomer, LegalStage Stage)> Persons);
 
-/// <summary>One person a received page names: the Case's customer or another person, a suspect or not, and the legal stage the page tells.</summary>
 public sealed record PagePersonTruth(string WrittenName, bool IsCustomer, bool Suspect, LegalStage Stage)
 {
-    /// <summary>The combination-matrix cell the truth gives: NOT_APPLICABLE for a non-suspect, NO_HIT for another person, HIT for the customer.</summary>
     public ScreeningAssessment Expected => !Suspect ? ScreeningAssessment.NotApplicable : IsCustomer ? ScreeningAssessment.Hit : ScreeningAssessment.NoHit;
 }
 
-/// <summary>A page received by URL for a Case's customer, of one variant, with the truth of every person it names.</summary>
 public sealed record ReceivedPage(string CustomerCase, string Variant, string Url, string Content, IReadOnlyList<PagePersonTruth> Persons, PartialDate? PublishedOn = null);
 
-/// <summary>
-/// Deterministic generator of the synthetic end-to-end set: invented persons only (names from a fixed table of common
-/// characters, made-up numbers and places), written as the bank's .txt / .html export the readers parse. Nothing is read
-/// from samples/ or any real data. Same assumptions, same seed: the same files byte for byte.
-/// </summary>
 public sealed partial class SyntheticCaseGenerator
 {
     private readonly SyntheticAssumptions a;
@@ -166,9 +136,6 @@ public sealed partial class SyntheticCaseGenerator
         return cases;
     }
 
-    // ---- Invented persons ----
-
-    // Character, simplified form, Wade-Giles (passport form), Hanyu Pinyin.
     private static readonly (string Hant, string Hans, string Wg, string Py)[] Surnames =
     [
         ("陳", "陈", "CHEN", "CHEN"), ("林", "林", "LIN", "LIN"), ("黃", "黄", "HUANG", "HUANG"), ("張", "张", "CHANG", "ZHANG"),
@@ -190,7 +157,6 @@ public sealed partial class SyntheticCaseGenerator
         ("惠", "惠", "HUI", "HUI"), ("萍", "萍", "PING", "PING"),
     ];
 
-    // Full names used in the repo's own tests and examples are never generated, so no synthetic person shares one.
     private static readonly HashSet<string> Reserved = ["張文華", "林美玲", "許雅婷", "王大明", "鐘仁聲", "陳建宏"];
 
     private static readonly (string City, string Letter, string[] Districts)[] Places =
@@ -241,7 +207,6 @@ public sealed partial class SyntheticCaseGenerator
 
     private PartialDate RandomDob(int year) => new(year, r.Next(1, 13), r.Next(1, 29));
 
-    /// <summary>A different person with the same name (or a near one), agreeing by chance at the assumed rates.</summary>
     private Person Stranger(Person c)
     {
         var other = NewPerson();
@@ -252,8 +217,6 @@ public sealed partial class SyntheticCaseGenerator
         var dob = P(a.StrangerSameBirthYear) ? (P(a.StrangerSameBirthDay) ? c.Dob : RandomDob(c.Dob.Year)) : other.Dob;
         return other with { Surname = c.Surname, Given = given, Gender = gender, Dob = dob };
     }
-
-    // ---- One Case ----
 
     private SyntheticCase Case(string id, RecordKind kind)
     {
@@ -279,7 +242,6 @@ public sealed partial class SyntheticCaseGenerator
         return new SyntheticCase(id, html, files, subject, candidates.Select(c => c.Truth).ToList());
     }
 
-    // The related party's 參考號碼: its block in the related-party file and its case-table row carry the same one.
     private const string RelatedPartyRef = "R0000001";
 
     private (string File, ExpectedSubject Subject) SubjectFile(Person c, bool relatedParty, bool html)
@@ -333,15 +295,12 @@ public sealed partial class SyntheticCaseGenerator
         return sb.ToString();
     }
 
-    // Consistent with the truth: the record's own type YES (a delisted sanction NO), the others NO.
     private static string Flags(CandidateTruth c)
     {
         string F(bool yes) => yes ? "是" : "否";
         var blacklist = c.Kind is RecordKind.Sanction or RecordKind.WantedList && c.ConditionHolds;
         return $"{F(c.Kind == RecordKind.Pep)}\t{F(blacklist)}\t{F(c.Kind is RecordKind.News or RecordKind.PressRelease or RecordKind.CourtRuling)}";
     }
-
-    // ---- One candidate Profile ----
 
     private (CandidateTruth, string File, string? News) Candidate(RecordKind kind, Person customer, Person p, bool same, bool html)
     {
@@ -351,7 +310,6 @@ public sealed partial class SyntheticCaseGenerator
         var c = a.Profile[kind];
         var list = kind is RecordKind.Sanction or RecordKind.Pep or RecordKind.Rca or RecordKind.WantedList;
 
-        // Names: the person's, written the way this record writes them.
         var chinese = new List<string>();
         var roman = new List<(string Given, string Surname)>();
         var alias = new List<string>();
@@ -371,7 +329,6 @@ public sealed partial class SyntheticCaseGenerator
         }
         else if (tag is not ("name:romanized-only" or "name:pinyin")) chinese.Add(p.Hant);
 
-        // Birth date, at the record's precision; a recording error on the same person's record.
         var dobs = new List<PartialDate>();
         if (P(c.Dob))
         {
@@ -384,7 +341,6 @@ public sealed partial class SyntheticCaseGenerator
         var gender = P(c.Gender) ? p.Gender : (Gender?)null;
         var citizenship = P(c.Citizenship) ? new List<string> { "Taiwan" } : [];
 
-        // Document: national ID, or a passport, which a renewal replaces with a new number.
         var documents = new List<(string Type, string Number)>();
         if (P(c.Document))
         {
@@ -398,7 +354,6 @@ public sealed partial class SyntheticCaseGenerator
         }
         var address = P(c.Address) ? (same && P(a.OldAddress) ? $"{Pick(Roads)}{r.Next(1, 300)}號" : $"{p.Road}{p.No}號") : null;
 
-        // Source condition.
         var (category, sub) = kind switch
         {
             RecordKind.Sanction => ("Sanctions Lists", (string?)null),
@@ -487,8 +442,6 @@ public sealed partial class SyntheticCaseGenerator
             + "</body></html>";
     }
 
-    // ---- Attached texts: templated prose of a news report, a prosecutors' press release, a court release or judgment ----
-
     private static readonly string[] Numerals = ["一", "二", "三", "四", "五"];
 
     private string NewsFile(RecordKind kind, Person p, LegalStage stage, PartialDate published, List<string> tags)
@@ -559,18 +512,9 @@ public sealed partial class SyntheticCaseGenerator
         return $"{r.Next(1, 99)}\n社會\n{city}詐欺案進度\n本報訊\n{body.Length} 字\n{published.Year} 年 {published.Month} 月 {published.Day} 日\n{publisher}\n{body}\n文件 SYN{r.Next(100000, 999999)}\n";
     }
 
-    // Age on a day, both dates full: one year less while the birthday is still to come. Computed here, not by the product.
     private static int AgeAt(PartialDate dob, PartialDate at) =>
         at.Year - dob.Year - ((at.Month!.Value, at.Day!.Value).CompareTo((dob.Month!.Value, dob.Day!.Value)) < 0 ? 1 : 0);
 
-    // ---- The external paths: their source documents with truth ----
-
-    /// <summary>
-    /// For the first <paramref name="customers"/> Cases' customers: a news page received by URL (HTML), a published
-    /// judgment with masked names (王○明), and a grounding-search result set (relevant pages, same-name strangers, pages
-    /// about nobody), each with the persons it names and the truth. The received pages are run (<see cref="ReceivedPages"/>); the
-    /// judgments and search results are generated only: court judgments are not built, and these results do not go through the grounding search.
-    /// </summary>
     public static IReadOnlyList<ExternalFixture> External(IReadOnlyList<SyntheticCase> cases, int customers = 20, int seed = 20261126)
     {
         var g = new SyntheticCaseGenerator(SyntheticAssumptions.Default with { Seed = seed });
@@ -587,7 +531,7 @@ public sealed partial class SyntheticCaseGenerator
             var verdict = stage == LegalStage.Convicted ? $"{masked}犯詐欺取財罪，處有期徒刑一年。" : $"{masked}無罪。";
             var judgment = $"臺灣臺北地方法院刑事判決\n114年度易字第{g.r.Next(100, 999)}號\n公訴人 臺灣臺北地方檢察署檢察官\n被告 {masked} 男 民國70年1月1日生\n住臺北市○○區○○路○號\n上列被告因詐欺案件，經檢察官提起公訴，本院判決如下：\n主 文\n{verdict}\n";
             result.Add(new("PERIODIC_JUDGMENT", c.Id, "JUDGMENT", $"https://judgment.example.test/JY/{g.r.Next(100000, 999999)}", judgment,
-                [(masked, false, stage == LegalStage.Convicted ? LegalStage.Convicted : LegalStage.Acquitted)])); // masked: never a candidate by itself
+                [(masked, false, stage == LegalStage.Convicted ? LegalStage.Convicted : LegalStage.Acquitted)]));
             result.Add(new("GROUNDING_SEARCH", c.Id, "SEARCH_RESULT", $"https://news.example.test/search/{c.Id}/1",
                 $"{name}涉詐欺遭起訴 | 範例日報", [(name, true, LegalStage.Indicted)]));
             result.Add(new("GROUNDING_SEARCH", c.Id, "SEARCH_RESULT", $"https://news.example.test/search/{c.Id}/2",
@@ -598,17 +542,6 @@ public sealed partial class SyntheticCaseGenerator
         return result;
     }
 
-    /// <summary>
-    /// Every received page of scenario 2 with the truth of each person it names: the pages of <see cref="External"/>
-    /// (the customer after the dateline, another person after 同案的, both suspects), and more written for what those
-    /// cannot show, for customers of the Cases after the first 20 that have a full birth date and a gender
-    /// (a generator of their own, seed 20261127, so the set and <see cref="External"/> do not depend on them):
-    /// VICTIM and WITNESS (the customer named by 被害人 or 證人 beside another person who is the suspect),
-    /// STRANGER_DOB_FAR and STRANGER_DOB_NEAR (a suspect with the customer's very name and gender whose birth date, written
-    /// next to the name as 民國, is 3 to 15 years, or exactly one year, from the customer's), and CUSTOMER_DOB (the customer
-    /// as a suspect, the birth date written next to the name being the customer's own); then the pages stating an age
-    /// (<see cref="AgePages"/>).
-    /// </summary>
     public static IReadOnlyList<ReceivedPage> ReceivedPages(IReadOnlyList<SyntheticCase> cases)
     {
         var pages = External(cases).Where(f => f.Scenario == "RECEIVED_URL")
@@ -640,14 +573,6 @@ public sealed partial class SyntheticCaseGenerator
         return pages;
     }
 
-    /// <summary>
-    /// Pages stating an age next to the name for the next customers of the same kind (a generator of
-    /// its own, seed 20261128, so the pages above do not depend on them): AGE_CUSTOMER (the customer as a suspect, the age at the
-    /// publication date, one year off at <see cref="SyntheticAssumptions.StatedAgeOffByOne"/>), AGE_STRANGER_NEAR and
-    /// AGE_STRANGER_FAR (a suspect with the customer's very name whose age differs by 1 to 2, or 3 to 15, years). The
-    /// publication date (within three years before AsOf) is in the metadata, on a date line under the title, or nowhere, at
-    /// <see cref="SyntheticAssumptions.PagePublishedInMetadata"/> and <see cref="SyntheticAssumptions.PagePublishedInText"/>.
-    /// </summary>
     private static List<ReceivedPage> AgePages(int skip, IReadOnlyList<SyntheticCase> cases)
     {
         var g = new SyntheticCaseGenerator(SyntheticAssumptions.Default with { Seed = 20261128 });
@@ -680,7 +605,6 @@ public sealed partial class SyntheticCaseGenerator
         return pages;
     }
 
-    /// <summary>A short stable digest of the whole set, for the determinism test.</summary>
     public static string Digest(IReadOnlyList<SyntheticCase> cases)
     {
         var sb = new StringBuilder();

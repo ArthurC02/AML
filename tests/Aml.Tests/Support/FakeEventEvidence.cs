@@ -3,7 +3,6 @@ using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 
 namespace Aml.Tests;
 
-/// <summary>Stands in for the paired-evidence models: each member answers through a settable delegate and counts its calls.</summary>
 internal sealed class FakeEventEvidence : IEventEvidenceModels
 {
     public string Version { get; set; } = "evidence:test";
@@ -22,7 +21,6 @@ internal sealed class FakeEventEvidence : IEventEvidenceModels
     public Func<float[], int, float[]> OnOwner { get; set; } = (_, n) => new float[n];
     public Func<float[], float> OnAddition { get; set; } = _ => 0f;
 
-    // Counted safely when a test drives the members from several threads.
     private readonly ConcurrentDictionary<string, int> calls = new(StringComparer.Ordinal);
 
     public IReadOnlyDictionary<string, int> Calls => calls;

@@ -14,21 +14,17 @@ using Aml.Services.PublicTextReading.Pages;
 
 namespace Aml.Services.Cases.CaseJobs;
 
-/// <summary>The PIN_CASE_PAGES job's payload: never a URL, a name or anything else of the customer.</summary>
 public sealed record CasePagesJob(CaseId CaseId, IReadOnlyList<PageId> PageIds, DateTimeOffset RequestedAt);
 
 public sealed record CasePagesOptions
 {
-    /// <summary>CasePages:MaxWaitMinutes; past it the pages still PENDING are PAGE_NOT_SETTLED.</summary>
     public TimeSpan MaxWait { get; init; } = TimeSpan.FromMinutes(60);
 
-    /// <summary>CasePages:PageWaitSeconds, 30 s as the search's: most fetches end within it.</summary>
     public TimeSpan PageWait { get; init; } = TimeSpan.FromSeconds(30);
 
     public void Validate(TimeSpan batchTimeout) => PageReceiving.ValidateWaits(MaxWait, PageWait, batchTimeout, "CasePages");
 }
 
-/// <summary>A Case's pageUrls (external-sources.md#received-url-source-2): the request never waits for a fetch.</summary>
 public sealed class CasePagesService(IJobStore jobs, ICaseStore cases, CaseService analyses, IReceivedPages pages,
     ICaseInputFiles caseFiles, CasePagesOptions options, TimeProvider clock) : IJobHandler
 {
@@ -41,7 +37,6 @@ public sealed class CasePagesService(IJobStore jobs, ICaseStore cases, CaseServi
     public static PageUrlCounts? Counts(IReadOnlyDictionary<string, string> files) =>
         RequestedPages.In(files) is { Count: > 0 } requested ? PageUrlCounts.Of(requested) : null;
 
-    /// <summary>All URLs of one request submitted in one call; nothing of a Case reaches the pages' host.</summary>
     public async Task<IReadOnlyList<IReadOnlyDictionary<string, string>>> ReceiveAsync(IReadOnlyList<PageUrls> urls, CancellationToken ct)
     {
         var all = urls.SelectMany(u => u.Canonical).ToList();
@@ -93,12 +88,9 @@ public sealed class CasePagesService(IJobStore jobs, ICaseStore cases, CaseServi
 
     public JobOutcome? Outcome(Exception e) => CasePageReanalysis.Outcome(e);
 
-    // One job a Case (IdempotencyKey) settles its pages, no client file can (Uploads.Accepted refuses .json): all settled, it wrote.
     private static bool Settled(IReadOnlyList<RequestedPage>? requested, IReadOnlyList<PageId> pageIds) =>
         requested is not null && pageIds.All(id => requested.Any(p => p.PageId == id && p.Use is not null));
 
-    // The revision an earlier attempt wrote, its pages settled in the latest input: the earliest of the latest revisions that all settle them.
-    // ponytail: one whole-analysis read a revision walked back, as ICaseStore has nothing lighter; few, as a retry is prompt.
     private async Task<int> RevisionWrittenAsync(CasePagesJob job, int current, CancellationToken ct)
     {
         var revision = current;
@@ -107,7 +99,6 @@ public sealed class CasePagesService(IJobStore jobs, ICaseStore cases, CaseServi
         return revision;
     }
 
-    // An id missing from found is still PENDING.
     private static Dictionary<string, string> Files(IEnumerable<PageId> pageIds, Dictionary<PageId, PageRecord?> found, bool waitOver,
         Dictionary<string, string> files, IReadOnlyList<RequestedPage>? current)
     {

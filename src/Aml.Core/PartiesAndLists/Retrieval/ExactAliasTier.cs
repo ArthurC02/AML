@@ -3,7 +3,6 @@ using Aml.Core.PartiesAndLists.Retrieval.Terms;
 
 namespace Aml.Core.PartiesAndLists.Retrieval;
 
-/// <summary>The aliases sharing a key under which the name comparison rates the pair EXACT (identity-adjudication.md#retrieval-modes).</summary>
 internal sealed class ExactAliasTier
 {
     private readonly FrozenDictionary<string, int[]> _aliasPositionsByKey;

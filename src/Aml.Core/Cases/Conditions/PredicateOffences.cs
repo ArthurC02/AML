@@ -3,7 +3,6 @@ using Aml.Core.PublicTextReading;
 
 namespace Aml.Core.Cases.Conditions;
 
-/// <summary>Article 22 ② (watchlist-and-adverse-information.md#aml-relevance-of-adverse-news).</summary>
 internal static class PredicateOffences
 {
     internal static AmlRelevance Relevance(IReadOnlyList<string> risks, AmlRelevanceStated? stated, SourceProfile p) =>

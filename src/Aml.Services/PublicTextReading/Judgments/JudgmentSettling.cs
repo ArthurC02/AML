@@ -5,10 +5,8 @@ using Aml.Services.PublicTextReading.Pages;
 
 namespace Aml.Services.PublicTextReading.Judgments;
 
-/// <summary>When a day submitted counts as covered, and what becomes of a judgment given up (external-sources.md#court-judgments-source-1).</summary>
 public static class JudgmentSettling
 {
-    /// <summary>Above the week after which a judgment waiting for its source fails, so only work that never ends is given up by it.</summary>
     public static readonly TimeSpan WaitedFor = TimeSpan.FromDays(8);
 
     public const int MostAgain = 3;
@@ -43,7 +41,6 @@ public static class JudgmentSettling
         };
     }
 
-    // A day missed can no longer be asked for: what is covered begins again after it.
     private static JudgmentCoverage Joined(JudgmentCoverage? covered, DateOnly day, JudgmentScope scope) =>
         new(covered is not null && covered.Through.AddDays(1) == day ? covered.From : day, day, 0, scope.Kinds, scope.Courts);
 }

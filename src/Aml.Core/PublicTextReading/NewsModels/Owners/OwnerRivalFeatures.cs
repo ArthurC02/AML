@@ -4,8 +4,6 @@ using static Aml.Core.PublicTextReading.NewsModels.EvidenceTerms.FeatureScales;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Owners;
 
-/// <summary>The features of the rivals that have the label (the reading listed it for them) and of the target's own answers
-/// (watchlist-and-adverse-information.md#owners).</summary>
 internal static class OwnerRivalFeatures
 {
     private const double Listed = EventAnswers.EventThreshold, High = .90;
@@ -52,6 +50,5 @@ internal static class OwnerRivalFeatures
             co > 0 ? b.Original[k] : 0f, b.Original[k]);
     }
 
-    // The running maximum from 0, so no rival gives 0.
     private static float Max(IEnumerable<float> values) => values.Aggregate(0f, (m, x) => Math.Max(m, x));
 }

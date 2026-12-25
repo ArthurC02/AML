@@ -40,7 +40,6 @@ public sealed record NewsEvent(
     [property: Description("報導寫明判決確定或定讞")] bool Final,
     [property: Description("事件所在句子的原文，最多 200 字")][property: Sensitivity(Sensitivity.Personal)] string Quote);
 
-// Restates what the attached news says, by fixed rules; it adds no finding and decides nothing (docs/decisions.md#sources-and-list-types).
 public sealed record NewsDigest(
     [property: Description("新聞在來源中的引用編號（S#）")] string SourceRef,
     [property: Description("報導中的人物；名單人物在前")] IReadOnlyList<NewsPerson> People,
@@ -48,20 +47,16 @@ public sealed record NewsDigest(
     [property: Description("由人物與事件依固定句型組成的摘要；每句都來自上列人物與事件")][property: Sensitivity(Sensitivity.Personal)] IReadOnlyList<string> Summary,
     [property: Description("新聞模型讀出的人物、機構與事件，與上列規則結果分開，不參與任何判斷；未設定模型時為 null")] NewsModelReadout? Model = null);
 
-/// <summary>Without the citation and summary, which the Case adds; the platform carries it as JSON (platform-contract.md#operations).</summary>
 public sealed record NewsDigestReading(IReadOnlyList<NewsPerson> People, IReadOnlyList<NewsEvent> Events, NewsModelReadout? Model = null);
 
-/// <summary>Reads people, roles and legal events of one news item by rules (watchlist-and-adverse-information.md#news-digest).</summary>
 public static partial class NewsDigests
 {
     private const string ProfileKey = "#profile";
     private const int MaxFound = 50_000, MaxPeople = 50, MaxEvents = 100, MaxQuote = 200, MaxPhrases = 8;
 
-    /// <param name="asOf">The analysis date: bounds a written year when the news item has no publication date.</param>
     public static NewsDigest? Build(NewsItem? news, IReadOnlyList<string> profileNames, string sourceRef, INewsModel? model = null, DateOnly? asOf = null) =>
         news is null ? null : Cite(news, ReadDigest(news.Text, profileNames, model, news.PublishedOn, asOf), sourceRef);
 
-    /// <summary>All of the digest that depends on the text, read where the text is read (the platform, or this host).</summary>
     public static NewsDigestReading ReadDigest(string text, IReadOnlyList<string> profileNames, INewsModel? model = null, PartialDate? publishedOn = null, DateOnly? asOf = null)
     {
         var (people, events, _, readout, _) = Read(text, profileNames, model, publishedOn: publishedOn, asOf: asOf);
@@ -71,7 +66,6 @@ public static partial class NewsDigests
     public static NewsDigest Cite(NewsItem news, NewsDigestReading reading, string sourceRef) =>
         new(sourceRef, reading.People, reading.Events, Summary(news, sourceRef, reading.People, reading.Events), reading.Model);
 
-    // EventsAt holds each event's own quote place, so two equal quotes keep their own places.
     internal static (List<NewsPerson> People, List<NewsEvent> Events, IReadOnlyList<int> EventsAt, NewsModelReadout? Model,
         IReadOnlyList<IReadOnlyList<(int At, int Length)>> Mentions) Read(string text, IReadOnlyList<string> profileNames,
         INewsModel? model, IReadOnlyList<DefendantRow>? tableRows = null, PartialDate? publishedOn = null, DateOnly? asOf = null)
@@ -80,11 +74,9 @@ public static partial class NewsDigests
         var names = profileNames.Take(100).Where(n => n.Length > 1).Select(TextFolding.ForReading).ToList();
         var surnames = names.Where(n => CjkText.IsCjk(n[0])).Select(NativeNameForms.Surname).ToHashSet(StringComparer.Ordinal);
         var mentions = Mentions(text, names, surnames);
-        // Quoted speech is a claim: no event is read inside it, but names are.
         var blanked = SentencePatterns.Quoted().Replace(text, m => TextSpacing.Blank(m.Length));
         var grouped = People(text, mentions);
         var people = grouped.Select(g => g.Person).ToList();
-        // An event names its person as the people list does: by the first full name, else the first form.
         var shownAs = mentions.GroupBy(m => m.Key, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => (g.FirstOrDefault(m => !m.Anonymous) ?? g.First()).Name, StringComparer.Ordinal);
         var eventsAt = new List<int>();

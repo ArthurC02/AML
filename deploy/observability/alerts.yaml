@@ -1,14 +1,6 @@
-# Prometheus alerting rules on the signals the hosts emit; how the metric names and the job label arrive, and why the
-# expressions are written as they are: deploy/README.md#alerts. Every threshold and window is a placeholder, to be measured.
 groups:
   - name: aml-bank
     rules:
-      # 1. The platform cannot answer: requests the bank host answered 503 PLATFORM_UNAVAILABLE
-      # (src/Aml.Api/Host/PlatformUnavailableProblemHandler.cs), or batch attempts that failed with it
-      # (src/Aml.Services/Jobs/JobOutcomeRecorder.cs, FailAsync). Each failure is in one of the two, never both. A batch attempt is
-      # counted here only when Platform__TimeoutSeconds is below Batch:Timeout (deploy/onprem/bank.yaml); a hung platform
-      # is otherwise recorded as TIMEOUT. Fires on at least two failures within 15 minutes (2: to be measured), not on one;
-      # the first failure after a process start may not be counted. Stays firing until 15 minutes after the last.
       - alert: AmlPlatformUnavailable
         expr: |
           (sum(increase(aml_platform_unavailable_total{job="aml-api"}[15m])) or vector(0))
@@ -20,10 +12,6 @@ groups:
         annotations:
           summary: Analyses or page requests fail because the public-data platform cannot answer (PLATFORM_UNAVAILABLE).
 
-      # 2. Any job reaching DEAD_LETTER, a single event that matters: through a failed attempt (JobOutcomeRecorder.FailAsync, its
-      # error code), a lease reclaimed past its attempts (LEASE_EXPIRED) or a release past the limit (RELEASE_LIMIT).
-      # The first part counts an increase of an existing series; the second fires on a series that exists now and did not
-      # 15 minutes ago, the first dead letter of its kind since the process started, which increase() reads as 0.
       - alert: AmlJobsDeadLettered
         expr: |
           sum by (job, error_code) (increase(aml_job_attempts_total{outcome="DEAD_LETTER"}[15m])) > 0
@@ -38,11 +26,6 @@ groups:
         annotations:
           summary: Jobs reached DEAD_LETTER with {{ $labels.error_code }} on {{ $labels.job }}.
 
-      # 3. Missing model answers: per host and stage reader, the share of calls without an answer (outcome other than
-      # ANSWERED; src/Aml.Hosting/PublicTextReading/LoggingStageReader.cs, which sees every call of a voting stage reader on both hosts,
-      # synchronous analyses, batch attempts and page readings alike). The second look after the vote is not counted.
-      # Fires when over 5% of at least 20 calls in the last hour (20: to be measured) gave no answer, held for 30 minutes,
-      # so a few failures in a quiet hour do not; it can still fire after the failures stopped, while the hour holds them.
       - alert: AmlStageAnswersMissing
         expr: |
           (
@@ -57,8 +40,6 @@ groups:
         annotations:
           summary: Over 5% of the calls of stage reader {{ $labels.reader }} on {{ $labels.job }} gave no answer.
 
-      # 4. Case analysis duration (src/Aml.Services/Cases/CaseService.cs, CaseTelemetry.AnalysisDuration): the share of analyses
-      # over 10 s, the highest default bucket bound, over 5% in 15 minutes and held for 15 minutes.
       - alert: AmlAnalysisSlow
         expr: |
           1 - sum(rate(aml_analysis_duration_milliseconds_bucket{job="aml-api", le=~"10000|10000\\.0"}[15m]))
@@ -70,10 +51,6 @@ groups:
         annotations:
           summary: Over 5% of Case analyses took longer than 10 s.
 
-      # 5. A job reclaimed after its lease expired and put back (src/Aml.Services/Jobs/JobDispatcher.cs, ReportReclaimed): its
-      # worker died, was killed or lost its lease. One whose attempts are spent is rule 2's instead (LEASE_EXPIRED). Fires on one,
-      # the first of a process included, by the two parts of rule 2. The process that reclaims is often the one started after
-      # the crash, so its count starts again: a crash within 15 minutes of an equal count before it can go unseen here.
       - alert: AmlJobsReclaimed
         expr: |
           sum by (job) (increase(aml_job_attempts_total{outcome="RECLAIMED"}[15m])) > 0
@@ -88,10 +65,6 @@ groups:
         annotations:
           summary: Jobs on {{ $labels.job }} were reclaimed after their worker died or lost its lease.
 
-      # 6. The job worker's rounds keep failing (src/Aml.Hosting/Host/JobWorker.cs, RoundAsync; a round claims the due jobs, and
-      # fails when the job table cannot be read or written, say): no job starts, and no job's own outcome shows it. A failed
-      # round is tried again after Batch:PollInterval (2 s), up to 150 in 5 minutes, fewer when each waits on a lock. Fires on at
-      # least 10 in 5 minutes (10: to be measured), held for 5 minutes, so one database hiccup does not.
       - alert: AmlJobRoundsFailing
         expr: sum by (job) (increase(aml_job_rounds_failed_total[5m])) >= 10
         for: 5m
@@ -100,10 +73,6 @@ groups:
         annotations:
           summary: The job worker on {{ $labels.job }} keeps failing to claim jobs; no batch, page or search job starts.
 
-      # 7. The queue is behind: the share of claimed jobs that had been due for over 500 s (src/Aml.Services/Jobs/JobDispatcher.cs),
-      # over 5% of at least 20 in 15 minutes and held for 15 minutes (all three: to be measured). It fires on waiting, whatever
-      # the cause: a large batch waits by its own size, and so do the jobs left over from an outage while they drain. It sees
-      # only jobs that are claimed: a worker that claims none is rule 6's.
       - alert: AmlJobsWaiting
         expr: |
           (

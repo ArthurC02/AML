@@ -7,15 +7,10 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>
-/// The news condition's stage and AML relevance read from RAW text holding a full-width name or a compatibility ideograph
-/// (李 U+F9E1) are those read from its reading fold (extraction-and-normalization.md#text-cleaning). The readers called
-/// directly: Unit/PublicTextReading.
-/// </summary>
 [Unit(typeof(SourceConditions), typeof(PredicateOffences))]
 public class ReadingFoldConditionTests
 {
-    private const string Li = "\U0000F9E1"; // the compatibility form of 李
+    private const string Li = "\U0000F9E1";
 
     private static SourceProfile Person(string name) =>
         new(ProfileKey.Of("DJ:1"), null, [name], [], [], [], [new("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);

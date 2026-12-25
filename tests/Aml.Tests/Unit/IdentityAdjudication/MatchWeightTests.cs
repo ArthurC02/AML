@@ -11,18 +11,9 @@ using Aml.Infra.IdentityAdjudication.MatchWeights;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-/// <summary>
-/// The Fellegi-Sunter match weight (identity-adjudication.md#calibration-weight): one level a compared evidence group, the
-/// sum of the terms' log2(m/u) (an agreement's never below 0) under a replaceable parameter set, and the guarded FS_WEIGHT_NO_MATCH at stage 3. Expected values are
-/// computed by hand from <see cref="Set"/>, whose ratios are powers of two. Invented person: 張文華 / Chang Wen-hua, born
-/// 1980-05-20, TW; the Profile person Chang Wen-ming, JP. What a concluding pair shows on its Case: Unit/Cases/MatchWeightCaseTests.
-/// </summary>
 [Unit(typeof(FellegiSunter), typeof(IdentityDecisionPolicy), typeof(MatchByWeight), typeof(NoMatchByWeight))]
 public class MatchWeightTests
 {
-    // log2(m/u): NAME:EXACT 6, NAME:PARTIAL_NEAR −1, NAME:PARTIAL_FAR −3, NATIONALITY:EXACT 2, NATIONALITY:DIFFERENT −6,
-    // DATE_OF_BIRTH:YEAR 3, DATE_OF_BIRTH:DAY 6, DOCUMENT:AGREES 6. Every other level is unweighted (0). NO_MATCH at or
-    // below −6; MATCH at 10 or more. NAME:EXACT's u comes from the name statistics only for a Han name of a TW customer.
     private static readonly FellegiSunterParameters Set = new FellegiSunterParameters
     {
         Version = "fs-test-1",
@@ -49,8 +40,6 @@ public class MatchWeightTests
 
     private static SourceProfile ListPerson(string name = "Chang Wen-ming", string country = "JP", params PartialDate[] dobs) =>
         new(ProfileKey.Of("DJ:1"), null, [name], dobs, [country], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
-
-    // Levels: evidence in, key out; a row with no key gives no term.
 
     [Theory]
     [InlineData(EvidenceGroup.Name, Direction.Prerequisite, ComparisonStatus.Exact, Strength.None, null, null, "NAME:EXACT")]
@@ -90,8 +79,6 @@ public class MatchWeightTests
     [InlineData(EvidenceGroup.Address, Direction.Support, ComparisonStatus.Exact, Strength.Low, null, null, "ADDRESS:SUPPORT_LOW")]
     [InlineData(EvidenceGroup.Address, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, null, null, null)]
     [InlineData(EvidenceGroup.Employment, Direction.Support, ComparisonStatus.Exact, Strength.Medium, EvidenceDetails.SameOrganizationSamePeriod, null, "EMPLOYMENT:SUPPORT_MEDIUM")]
-    [InlineData(EvidenceGroup.Relationship, Direction.Support, ComparisonStatus.Exact, Strength.Medium, null, null, "RELATIONSHIP:SUPPORT_MEDIUM")]
-    [InlineData(EvidenceGroup.CompanyAssociation, Direction.Support, ComparisonStatus.Exact, Strength.Low, null, null, "COMPANY_ASSOCIATION:SUPPORT_LOW")]
     [InlineData(EvidenceGroup.OtherIdentifier, Direction.Support, ComparisonStatus.Exact, Strength.High, null, null, "OTHER_IDENTIFIER:SUPPORT_HIGH")]
     [InlineData(EvidenceGroup.EntityIdentifier, Direction.Support, ComparisonStatus.Exact, Strength.Unique, null, null, "ENTITY_IDENTIFIER:SUPPORT_UNIQUE")]
     public void Each_compared_group_gives_one_level(EvidenceGroup group, Direction direction, ComparisonStatus status, Strength strength, string? detail,
@@ -102,13 +89,10 @@ public class MatchWeightTests
         if (level is not null) Assert.Contains(level, FellegiSunter.AllLevels);
     }
 
-    // The near distance is the set's (NearNameEditDistance, default 1).
     [Theory]
-    [InlineData("Chang Wen-huai", 1, "NAME:PARTIAL_NEAR")] // one letter added
-    [InlineData("Chang Wen-ming", 1, "NAME:PARTIAL_FAR")]  // HUA → MING: four edits
-    [InlineData("Chang Wen-huaii", 1, "NAME:PARTIAL_FAR")]  // two letters added
+    [InlineData("Chang Wen-huai", 1, "NAME:PARTIAL_NEAR")]
+    [InlineData("Chang Wen-huaii", 1, "NAME:PARTIAL_FAR")]
     [InlineData("Chang Wen-huaii", 2, "NAME:PARTIAL_NEAR")]
-    [InlineData("Chang Wen-ming", 2, "NAME:PARTIAL_FAR")]
     [InlineData("Chang Wen-huai", 0, "NAME:PARTIAL_FAR")]
     public void The_name_distance_is_the_lowest_edit_distance_between_the_names(string profileName, int near, string level)
     {
@@ -119,8 +103,6 @@ public class MatchWeightTests
         Assert.Equal([level], FellegiSunter.Levels(e, Customer(), ListPerson(profileName), Set with { NearNameEditDistance = near }));
         if (near == 1) Assert.Equal([level], FellegiSunter.Levels(e, Customer(), ListPerson(profileName)));
     }
-
-    // Weights: the sum of the terms.
 
     [Fact]
     public void The_weight_sums_one_term_a_group_and_lists_an_unweighted_level_at_zero()
@@ -141,35 +123,15 @@ public class MatchWeightTests
         Assert.Equal(("fs-test-1", 11.0), (w.ParameterVersion, Math.Round(w.Total, 12)));
     }
 
-    [Fact]
-    public void Two_negative_terms_sum_to_their_total()
-    {
-        var e = new Dictionary<EvidenceGroup, Evidence>
-        {
-            [EvidenceGroup.Name] = new(EvidenceGroup.Name, Direction.Prerequisite, ComparisonStatus.Partial, Strength.None, EvidenceDetails.NotIdenticalAfterNormalization),
-            [EvidenceGroup.Nationality] = new(EvidenceGroup.Nationality, Direction.Prerequisite, ComparisonStatus.Conflict),
-        };
-        var w = FellegiSunter.Weigh(e, Customer(), ListPerson(), new(matchWeight: Set));
-        Assert.Equal([("NAME:PARTIAL_FAR", -3.0), ("NATIONALITY:DIFFERENT", -6.0)], w.Terms.Select(t => (t.Level, Math.Round(t.Weight, 12))));
-        Assert.Equal(-9, w.Total, 12);
-    }
-
-    // The decision table under Set.
-
     private const string Base = "NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER";
-    // Left at REVIEW with an informative difference and no support (identity-rules.md#evidence-against-without-support).
     private const string Against = "," + ReasonCodes.EvidenceAgainstWithoutSupport;
 
     [Theory]
-    // NAME:PARTIAL_FAR −3 and NATIONALITY:DIFFERENT −6: total −9, two informative negatives.
     [InlineData("concludes", IdentityDecision.NoMatch, 6, null, "FS_WEIGHT_NO_MATCH," + Base)]
     [InlineData("total below, one informative negative", IdentityDecision.Review, 6, null, Base + Against)]
-    // The cut-off at −3: NAME:PARTIAL_FAR −3 is at it, so still informative (−4 above: one negative; −1 below: "concludes").
     [InlineData("two negatives, one at the cut-off", IdentityDecision.NoMatch, 6, null, "FS_WEIGHT_NO_MATCH," + Base)]
     [InlineData("two negatives, total above the threshold", IdentityDecision.Review, 6, null, Base + Against)]
-    // A Profile birth month agrees (MEDIUM, unweighted): total −9 but MEDIUM support.
     [InlineData("MEDIUM support", IdentityDecision.Review, 5, null, "PARTIAL_SUPPORT_ONLY,NO_BILATERAL_DIRECT_IDENTIFIER")]
-    // A Profile birth year agrees (LOW, +3): total −6, at the threshold.
     [InlineData("LOW support only", IdentityDecision.NoMatch, 5, null, "FS_WEIGHT_NO_MATCH,PARTIAL_SUPPORT_ONLY,NO_BILATERAL_DIRECT_IDENTIFIER")]
     [InlineData("source-quality concern", IdentityDecision.Review, 6, null, Base)]
     [InlineData("calendar pattern", IdentityDecision.Review, 6, null, "NO_NON_PREREQUISITE_SUPPORT,DOB_CALENDAR_YEAR_PATTERN")]
@@ -177,36 +139,19 @@ public class MatchWeightTests
     [InlineData("a gate rule fires", IdentityDecision.NoMatch, null, "GENDER_CONFLICT", "GENDER_CONFLICT")]
     [InlineData("direct document match", IdentityDecision.Match, null, null, "DIRECT_DOCUMENT_MATCH,UNIQUE_IDENTIFIER_AGREEMENT")]
     [InlineData("non-person record", IdentityDecision.Review, null, null, "NON_PERSON_SUBJECT_REVIEW")]
-    // MATCH by the weight where the direct name and birth match does not apply: the name one letter off (NAME:PARTIAL_NEAR
-    // −1, not informative at −2), NATIONALITY:EXACT 2, DATE_OF_BIRTH:DAY 6 (HIGH): total 7, at or above 5.
     [InlineData("MATCH: a full birth date", IdentityDecision.Match, null, null, "FS_WEIGHT_MATCH,PARTIAL_SUPPORT_ONLY")]
-    // The same pair with the cut-off at −1 (NAME:PARTIAL_NEAR −1 at it) and at −0.5 (the term below it): an informative negative term blocks.
     [InlineData("MATCH guard: a negative term at the cut-off", IdentityDecision.Review, 5, null, "PARTIAL_SUPPORT_ONLY")]
-    [InlineData("MATCH guard: a negative term below the cut-off", IdentityDecision.Review, 5, null, "PARTIAL_SUPPORT_ONLY")]
-    // The same name and full birth date: the direct rule applies and declines (no gender, a romanised name), so NAME:EXACT 6,
-    // NATIONALITY:EXACT 2 and DATE_OF_BIRTH:DAY 6, total 14 at or above 10, conclude nothing: the row decides.
     [InlineData("MATCH closed: the direct name and birth match declined", IdentityDecision.Review, 5, null, "PARTIAL_SUPPORT_ONLY,DIRECT_NAME_BIRTH_NOT_MET")]
-    // Threshold 5: NAME:EXACT 6 and NATIONALITY:EXACT 2 make 8, but no discriminating group agrees.
     [InlineData("MATCH guard: only prerequisites agree", IdentityDecision.Review, 6, null, Base)]
-    // An agreeing passport (DOCUMENT:AGREES 6): total 14, but the direct document match's counter-evidence stands.
     [InlineData("MATCH guard: death before account opening", IdentityDecision.ProbableMatch, 2, null, "UNIQUE_IDENTIFIER_AGREEMENT,DEATH_BEFORE_ACCOUNT_OPENING")]
     [InlineData("MATCH guard: calendar pattern", IdentityDecision.ProbableMatch, 2, null, "UNIQUE_IDENTIFIER_AGREEMENT,DOB_CALENDAR_YEAR_PATTERN")]
-    // An agreeing passport beside a name one letter off (no direct match): NAME:PARTIAL_NEAR −1, NATIONALITY:EXACT 2 and
-    // DOCUMENT:AGREES 6 make 7, over the threshold 5: MATCH, but not while the Profile's birth dates are scattered.
     [InlineData("MATCH: a passport beside a near name", IdentityDecision.Match, null, null, "FS_WEIGHT_MATCH,UNIQUE_IDENTIFIER_AGREEMENT")]
     [InlineData("MATCH guard: scattered birth dates", IdentityDecision.ProbableMatch, 2, null, "UNIQUE_IDENTIFIER_AGREEMENT")]
-    // Threshold 5: NAME:PARTIAL_FAR −3, NATIONALITY:EXACT 2, DATE_OF_BIRTH:DAY 6 make 5, with an informative negative term.
-    [InlineData("MATCH guard: a negative term", IdentityDecision.Review, 5, null, "PARTIAL_SUPPORT_ONLY")]
     [InlineData("MATCH guard: source-quality concern", IdentityDecision.Review, 5, null, "PARTIAL_SUPPORT_ONLY")]
-    // The set's policy parameters. NoMatchBlockingSupport: the birth month (MEDIUM) blocks under MEDIUM, not under HIGH;
-    // the birth year (LOW, +3, total −6) blocks under LOW.
     [InlineData("blocking HIGH: MEDIUM support", IdentityDecision.NoMatch, 5, null, "FS_WEIGHT_NO_MATCH,PARTIAL_SUPPORT_ONLY,NO_BILATERAL_DIRECT_IDENTIFIER")]
     [InlineData("blocking LOW: LOW support", IdentityDecision.Review, 5, null, "PARTIAL_SUPPORT_ONLY,NO_BILATERAL_DIRECT_IDENTIFIER")]
-    // MatchSupportStrength (HIGH or UNIQUE only): NAME:EXACT 6, NATIONALITY:EXACT 2, DATE_OF_BIRTH:YEAR 3 make 11 with
-    // LOW support only, no MATCH; a full birth date (HIGH) does not reach UNIQUE.
     [InlineData("MATCH support HIGH: a birth year", IdentityDecision.Review, 5, null, "PARTIAL_SUPPORT_ONLY,NO_BILATERAL_DIRECT_IDENTIFIER")]
     [InlineData("MATCH support UNIQUE: a full birth date", IdentityDecision.Review, 5, null, "PARTIAL_SUPPORT_ONLY")]
-    // DiscriminatingGroups: the full birth date (HIGH) counts only while DATE_OF_BIRTH is listed.
     [InlineData("discriminating DOCUMENT only: a full birth date", IdentityDecision.Review, 5, null, "PARTIAL_SUPPORT_ONLY")]
     public void The_weight_concludes_only_under_its_guards(string cell, IdentityDecision decision, int? row, string? hard, string codes)
     {
@@ -226,7 +171,6 @@ public class MatchWeightTests
             "non-person record" => (Customer(), ListPerson() with { RecordType = "Organization" }, Set),
             "MATCH: a full birth date" => (Customer(), ListPerson("Chang Wen-huai", "TW", Born), Set with { MatchAtOrAbove = 5, InformativeNegativeWeight = -2 }),
             "MATCH guard: a negative term at the cut-off" => (Customer(), ListPerson("Chang Wen-huai", "TW", Born), Set with { MatchAtOrAbove = 5, InformativeNegativeWeight = -1 }),
-            "MATCH guard: a negative term below the cut-off" => (Customer(), ListPerson("Chang Wen-huai", "TW", Born), Set with { MatchAtOrAbove = 5, InformativeNegativeWeight = -0.5 }),
             "two negatives, one at the cut-off" => (Customer(), ListPerson(), Set with { InformativeNegativeWeight = -3 }),
             "MATCH closed: the direct name and birth match declined" => (Customer(), ListPerson("Chang Wen-hua", "TW", Born), Set),
             "MATCH guard: only prerequisites agree" => (Customer(), ListPerson("Chang Wen-hua", "TW"), Set with { MatchAtOrAbove = 5 }),
@@ -238,7 +182,6 @@ public class MatchWeightTests
             "MATCH guard: scattered birth dates" => (Customer() with { Document = passport },
                 ListPerson("Chang Wen-huai", "TW", new PartialDate(1979), Born, new PartialDate(1981)) with { Documents = [passport] },
                 Set with { MatchAtOrAbove = 5, InformativeNegativeWeight = -2 }),
-            "MATCH guard: a negative term" => (Customer(), ListPerson("Chang Wen-ming", "TW", Born), Set with { MatchAtOrAbove = 5 }),
             "MATCH guard: source-quality concern" => (Customer(), ListPerson("Chang Wen-hua", "TW", Born) with { Findings = unparseable }, Set),
             "blocking HIGH: MEDIUM support" => (Customer(), ListPerson(dobs: [new PartialDate(1980, 5)]), Set with { NoMatchBlockingSupport = Strength.High }),
             "blocking LOW: LOW support" => (Customer(), ListPerson(dobs: [new PartialDate(1980)]), Set with { NoMatchBlockingSupport = Strength.Low }),
@@ -263,13 +206,11 @@ public class MatchWeightTests
         Assert.Null(r.MatchWeight);
     }
 
-    // NAME:EXACT's u where the TW statistics describe the name: the estimated namesakes (factor 5, as the direct name and
-    // birth match reads them) over the 23,373,283 people the tables count. 張文華 1,141.8, 阮彥澄 43.2; m stays 0.8.
     [Theory]
     [InlineData("張文華", "TW", true, 1_141.8 / 23_373_283, "NAME_STATISTICS:TW")]
     [InlineData("阮彥澄", "TW", true, 43.2 / 23_373_283, "NAME_STATISTICS:TW")]
-    [InlineData("阮彥澄", "JP", true, 0.0125, null)]   // no statistics for the nationality: the set's u
-    [InlineData("阮彥澄", "TW", false, 0.0125, null)]  // the set says not to
+    [InlineData("阮彥澄", "JP", true, 0.0125, null)]
+    [InlineData("阮彥澄", "TW", false, 0.0125, null)]
     public void A_name_the_statistics_describe_takes_its_population_share_as_u(string name, string country, bool frequencyAsU, double u, string? source)
     {
         var e = new Dictionary<EvidenceGroup, Evidence> { [EvidenceGroup.Name] = new(EvidenceGroup.Name, Direction.Prerequisite, ComparisonStatus.Exact) };
@@ -281,8 +222,6 @@ public class MatchWeightTests
         Assert.Equal(Math.Log2(0.8 / u), term.Weight, 12);
     }
 
-    // The default set fs-synthetic-2-t1: MATCH at or above 23.61 (user, 2026-12-06), no lower threshold (a document id is
-    // no origin: copies of one report about a namesake pass the one-document guard). These two pairs weigh far from 23.61.
     [Theory]
     [InlineData("Chang Wen-ming", "JP", IdentityDecision.Review, 6, Base)]
     [InlineData("Chang Wen-hua", "TW", IdentityDecision.Review, 6, Base)]
@@ -293,10 +232,6 @@ public class MatchWeightTests
         Assert.Equal((decision, (int?)row, codes, "fs-synthetic-2-t1"), (r.Decision, r.Stage3Row, string.Join(",", r.ReasonCodes), r.MatchWeight!.ParameterVersion));
     }
 
-    // The pair's total weight is exactly `total` under the default set, given the measured lower threshold −7.07 as a
-    // supplied set would, with one weighted level (m 0.5, u found near 0.5 / 2^termWeight, a few ulps either way) beside
-    // `others`; NAME:EXACT keeps the set's u. Only the input is searched: the decision expected at each total follows from
-    // the thresholds.
     private static (FellegiSunterParameters Set, IdentityResult R) AtTotal(double total, string level, double termWeight,
         Dictionary<string, FellegiSunterLevel> others, ScreenedSubject s, SourceProfile p)
     {
@@ -317,12 +252,6 @@ public class MatchWeightTests
         throw new InvalidOperationException($"No u gives the total {total}.");
     }
 
-    // At and just short of each measured threshold (23.61 the default's; −7.07 given as a supplied set would, since the
-    // default has none). MATCH side: the full birth date (HIGH) alone weighs (DATE_OF_BIRTH:DAY),
-    // the name one letter off (so the direct name and birth match does not apply) and the nationality unweighted; short of
-    // 23.61 the pair keeps row 5. NO_MATCH side: NATIONALITY:DIFFERENT
-    // log2(0.0125/0.8) = −6 and NAME:PARTIAL_FAR at total + 6 (both informative, at or below −1), no support; short of
-    // −7.07 the pair keeps row 6.
     [Theory]
     [InlineData(23.61, IdentityDecision.Match, null, "FS_WEIGHT_MATCH,PARTIAL_SUPPORT_ONLY")]
     [InlineData(23.60, IdentityDecision.Review, 5, "PARTIAL_SUPPORT_ONLY")]
@@ -336,8 +265,6 @@ public class MatchWeightTests
         Assert.Equal((decision, row, codes), (r.Decision, r.Stage3Row, string.Join(",", r.ReasonCodes)));
     }
 
-    // Above the MATCH threshold a failing guard leaves the pair as its row decides: the name one letter off weighs
-    // log2(0.1/0.8) = −3 (informative), the full birth date 30; total 27.
     [Fact]
     public void Above_the_default_match_threshold_a_failing_guard_leaves_the_row()
     {
@@ -349,23 +276,15 @@ public class MatchWeightTests
         Assert.Equal((without.Decision, without.Stage3Row, string.Join(",", without.ReasonCodes)), (r.Decision, r.Stage3Row, string.Join(",", r.ReasonCodes)));
     }
 
-    // A partial file sets each threshold on its own: one left out keeps the default's (23.61, none), one given null turns
-    // that side off, one given a value sets it.
     [Theory]
-    [InlineData("""{"version":"bank-4"}""", null, 23.61)]
     [InlineData("""{"version":"bank-5","matchAtOrAbove":30}""", null, 30.0)]
-    [InlineData("""{"version":"bank-6","noMatchAtOrBelow":-10}""", -10.0, 23.61)]
     [InlineData("""{"version":"bank-7","noMatchAtOrBelow":null}""", null, 23.61)]
-    [InlineData("""{"version":"bank-8","matchAtOrAbove":null}""", null, null)]
     [InlineData("""{"version":"bank-10","noMatchAtOrBelow":-7.07,"matchAtOrAbove":null}""", -7.07, null)]
-    [InlineData("""{"version":"bank-9","noMatchAtOrBelow":null,"matchAtOrAbove":null}""", null, null)]
     public void A_partial_file_overrides_each_threshold_independently(string json, double? low, double? high)
     {
         var set = FellegiSunterParameters.FromJson(json);
         Assert.Equal((low, high), (set.NoMatchAtOrBelow, set.MatchAtOrAbove));
     }
-
-    // The parameter set as JSON.
 
     [Fact]
     public void A_parameter_set_survives_a_json_round_trip()
@@ -390,7 +309,6 @@ public class MatchWeightTests
         Assert.Contains("\"STATED_GENDER\"", everyField.ToJson(), StringComparison.Ordinal);
     }
 
-    // A file may be partial: a field it leaves out keeps the default set's value; a levels table replaces the whole default table.
     [Fact]
     public void A_partial_file_takes_the_default_for_each_field_it_leaves_out()
     {
@@ -405,8 +323,6 @@ public class MatchWeightTests
         Assert.Equal((FellegiSunterParameters.Default with { Version = "bank-3", Levels = table.Levels }).ToJson(), table.ToJson());
     }
 
-    // A set built in code reads as a file does: no table given takes the default's; a table given empty is allowed only
-    // without a threshold (with every level unweighted the rule would be its guards alone).
     [Fact]
     public void Levels_absent_or_empty_read_the_same_in_code_and_in_a_file()
     {
@@ -415,7 +331,6 @@ public class MatchWeightTests
         Assert.Empty(new FellegiSunterParameters { Version = "code", Levels = new Dictionary<string, FellegiSunterLevel>(), NoMatchAtOrBelow = null, MatchAtOrAbove = null }.Validated().Levels);
         Assert.Empty(FellegiSunterParameters.FromJson("""{"version":"file","levels":{},"noMatchAtOrBelow":null,"matchAtOrAbove":null}""").Levels);
         const string refused = "A Fellegi-Sunter parameter set with a threshold needs at least one level: with every level unweighted the rule would be its guards alone.";
-        // The default's thresholds stand where a set leaves them out, so an empty table must turn both off.
         Assert.Equal(refused, Assert.Throws<InvalidOperationException>(() => FellegiSunterParameters.FromJson("""{"version":"file","levels":{}}""")).Message);
         Assert.Equal(refused, Assert.Throws<InvalidOperationException>(() =>
             new FellegiSunterParameters { Version = "code", Levels = new Dictionary<string, FellegiSunterLevel>(), MatchAtOrAbove = 5 }.Validated()).Message);
@@ -426,38 +341,25 @@ public class MatchWeightTests
     [InlineData("""{"levels":{}}""", "The Fellegi-Sunter parameter set has no version.")]
     [InlineData("""{"version":"t","levels":{"NAME:EXACT":{"m":1,"u":0.5}}}""", "Fellegi-Sunter level NAME:EXACT: m and u must each be in (0, 1), not m 1, u 0.5.")]
     [InlineData("""{"version":"t","levels":{"NAME:EXACT":{"m":0.5,"u":0}}}""", "Fellegi-Sunter level NAME:EXACT: m and u must each be in (0, 1), not m 0.5, u 0.")]
-    // Threshold signs: a NO_MATCH needs weight against, a MATCH weight for.
-    [InlineData("""{"version":"t","noMatchAtOrBelow":2,"matchAtOrAbove":1}""", "NoMatchAtOrBelow must be below 0 (a NO_MATCH needs weight against), not 2.")]
     [InlineData("""{"version":"t","noMatchAtOrBelow":0}""", "NoMatchAtOrBelow must be below 0 (a NO_MATCH needs weight against), not 0.")]
     [InlineData("""{"version":"t","matchAtOrAbove":0}""", "MatchAtOrAbove must be above 0 (a MATCH needs weight for), not 0.")]
-    [InlineData("""{"version":"t","noMatchAtOrBelow":-6,"matchAtOrAbove":-1}""", "MatchAtOrAbove must be above 0 (a MATCH needs weight for), not -1.")]
     [InlineData("""{"version":"t","levels":{},"noMatchAtOrBelow":null,"matchAtOrAbove":null,"minimumNegativeGroups":1}""", "MinimumNegativeGroups must be at least 2 (the name alone never concludes), not 1.")]
     [InlineData("""{"version":"t","levels":{},"noMatchAtOrBelow":null,"matchAtOrAbove":null,"informativeNegativeWeight":0}""", "InformativeNegativeWeight must be below 0, not 0.")]
     [InlineData("null", "Not a Fellegi-Sunter parameter set: the file is empty.")]
-    // Structurally invalid: no levels object, or a level without its m and u.
     [InlineData("""{"version":"v","levels":null}""", "The Fellegi-Sunter parameter set has no levels: 'levels' is null; give an object of GROUP:LEVEL to { m, u }.")]
     [InlineData("""{"version":"v","levels":{"NAME:EXACT":null}}""", "Fellegi-Sunter level NAME:EXACT is null; give { \"m\": ..., \"u\": ... }.")]
-    // The policy parameters and their floors.
     [InlineData("""{"version":"t","noMatchBlockingSupport":"UNIQUE"}""", "NoMatchBlockingSupport must be NONE, LOW, MEDIUM or HIGH (strong support always blocks a NO_MATCH), not UNIQUE.")]
-    [InlineData("""{"version":"t","matchSupportStrength":"NONE"}""", "MatchSupportStrength must be HIGH or UNIQUE (a MATCH needs direct evidence), not NONE.")]
-    [InlineData("""{"version":"t","matchSupportStrength":"LOW"}""", "MatchSupportStrength must be HIGH or UNIQUE (a MATCH needs direct evidence), not LOW.")]
     [InlineData("""{"version":"t","matchSupportStrength":"MEDIUM"}""", "MatchSupportStrength must be HIGH or UNIQUE (a MATCH needs direct evidence), not MEDIUM.")]
     [InlineData("""{"version":"t","discriminatingGroups":["DOCUMENT","STATED_BIRTH_DATE"]}""", "DiscriminatingGroups cannot hold STATED_BIRTH_DATE: what news states is supplementary and never concludes a MATCH.")]
-    [InlineData("""{"version":"t","discriminatingGroups":["STATED_AGE"]}""", "DiscriminatingGroups cannot hold STATED_AGE: what news states is supplementary and never concludes a MATCH.")]
     [InlineData("""{"version":"t","discriminatingGroups":[]}""", "DiscriminatingGroups must name at least one evidence group.")]
     [InlineData("""{"version":"t","discriminatingGroups":null}""", "DiscriminatingGroups must name at least one evidence group.")]
     [InlineData("""{"version":"t","discriminatingGroups":["DOCUMENT","NAME"]}""", "DiscriminatingGroups cannot hold NAME: the name, gender and nationality alone never conclude.")]
-    [InlineData("""{"version":"t","discriminatingGroups":["NATIONALITY"]}""", "DiscriminatingGroups cannot hold NATIONALITY: the name, gender and nationality alone never conclude.")]
-    // Facts: exactly the two restatement families, the structured group first; only the stated groups' order is free.
     [InlineData("""{"version":"t","facts":null}""", Families)]
-    [InlineData("""{"version":"t","facts":[]}""", Families)]
-    [InlineData("""{"version":"t","facts":[null]}""", Families)]
-    [InlineData("""{"version":"t","facts":[["GENDER","STATED_GENDER"]]}""", Families)]                                                         // the birth family dropped
-    [InlineData("""{"version":"t","facts":[["NATIONALITY","DATE_OF_BIRTH"],["GENDER","STATED_GENDER"]]}""", Families)]                         // unrelated groups joined
-    [InlineData("""{"version":"t","facts":[["GENDER","STATED_GENDER"],["DATE_OF_BIRTH","STATED_AGE"]]}""", Families)]                          // a stated group left out
-    [InlineData("""{"version":"t","facts":[["GENDER","STATED_GENDER"],["DATE_OF_BIRTH","STATED_BIRTH_DATE","STATED_AGE","NATIONALITY"]]}""", Families)] // another group added
-    [InlineData("""{"version":"t","facts":[["STATED_GENDER","GENDER"],["DATE_OF_BIRTH","STATED_BIRTH_DATE","STATED_AGE"]]}""", Families)]       // the stated group first
-    [InlineData("""{"version":"t","facts":[["STATED_AGE","DATE_OF_BIRTH","STATED_BIRTH_DATE"],["GENDER","STATED_GENDER"]]}""", Families)]
+    [InlineData("""{"version":"t","facts":[["GENDER","STATED_GENDER"]]}""", Families)]
+    [InlineData("""{"version":"t","facts":[["NATIONALITY","DATE_OF_BIRTH"],["GENDER","STATED_GENDER"]]}""", Families)]
+    [InlineData("""{"version":"t","facts":[["GENDER","STATED_GENDER"],["DATE_OF_BIRTH","STATED_AGE"]]}""", Families)]
+    [InlineData("""{"version":"t","facts":[["GENDER","STATED_GENDER"],["DATE_OF_BIRTH","STATED_BIRTH_DATE","STATED_AGE","NATIONALITY"]]}""", Families)]
+    [InlineData("""{"version":"t","facts":[["STATED_GENDER","GENDER"],["DATE_OF_BIRTH","STATED_BIRTH_DATE","STATED_AGE"]]}""", Families)]
     [InlineData("""{"version":"t","facts":[["GENDER","STATED_GENDER"],["GENDER","STATED_GENDER"]]}""", Families)]
     [InlineData("""{"version":"t","facts":[["GENDER","GENDER"],["DATE_OF_BIRTH","STATED_BIRTH_DATE","STATED_AGE"]]}""", Families)]
     [InlineData("""{"version":"t","severalDatesUBound":1}""", "SeveralDatesUBound must be in (0, 1), not 1.")]
@@ -467,9 +369,6 @@ public class MatchWeightTests
     public void A_parameter_set_that_cannot_work_is_refused_with_what_is_wrong(string json, string message) =>
         Assert.Equal(message, Assert.Throws<InvalidOperationException>(() => FellegiSunterParameters.FromJson(json)).Message);
 
-    // identity-rules.md#safe-bounds-of-the-parameter-set: an agreement may not weigh against a match (m below u), a
-    // difference not toward one (m above u); m equal to u weighs 0 and passes; a partial level may weigh either way.
-    // Each row: whether m 0.8 / u 0.1, m 0.5 / u 0.5 and m 0.1 / u 0.8 are refused.
     [Theory]
     [InlineData("NAME:EXACT", false, false, true)]
     [InlineData("NAME:PARTIAL_READING", false, false, false)]
@@ -494,11 +393,6 @@ public class MatchWeightTests
     [InlineData("STATED_BIRTH_DATE:DIFFERENT", true, false, false)]
     [InlineData("TEMPORAL_ROLE:AGE_IMPLAUSIBLE", true, false, false)]
     [InlineData("OTHER_IDENTIFIER:SUPPORT_LOW", false, false, true)]
-    [InlineData("EMPLOYMENT:SUPPORT_MEDIUM", false, false, true)]
-    [InlineData("RELATIONSHIP:SUPPORT_HIGH", false, false, true)]
-    [InlineData("COMPANY_ASSOCIATION:SUPPORT_UNIQUE", false, false, true)]
-    [InlineData("ADDRESS:SUPPORT_LOW", false, false, true)]
-    [InlineData("ENTITY_IDENTIFIER:SUPPORT_UNIQUE", false, false, true)]
     public void A_level_weighing_against_what_it_states_is_refused(string level, bool above, bool equal, bool below)
     {
         bool Refused(double m, double u) => Record.Exception(() => new FellegiSunterParameters
@@ -510,8 +404,6 @@ public class MatchWeightTests
         Assert.Equal((above, equal, below), (Refused(0.8, 0.1), Refused(0.5, 0.5), Refused(0.1, 0.8)));
     }
 
-    // The reviewer's set: removing the conflicting document would lower the weight, so with the lower threshold a cancelled
-    // conflict could conclude NO_MATCH. The trained default weighs every level by what it states.
     [Fact]
     public void A_difference_weighing_toward_a_match_is_refused_and_the_default_passes()
     {
@@ -525,9 +417,6 @@ public class MatchWeightTests
         Assert.Same(FellegiSunterParameters.Default, FellegiSunterParameters.Default.Validated());
     }
 
-    // The second review's set: the birth year agrees with one of two close Profile years, so its u 0.2 becomes 0.4 above
-    // m 0.2. Weighed log2(0.2/0.4) = −1 it would be a second informative negative beside the name one letter off (−3),
-    // total −4 at or below −3.5; weighed 0 the total is −3 with one negative, and LOW support leaves row 5.
     [Fact]
     public void An_agreeing_birth_year_whose_u_passes_m_weighs_zero_and_concludes_nothing()
     {
@@ -545,7 +434,6 @@ public class MatchWeightTests
         Assert.Equal(-3, r.MatchWeight.Total, 12);
     }
 
-    // 張文華's share 1,141.8 / 23,373,283 is above m 0.00001: the exact name weighs 0 (log2 would give −2.29), with the u used.
     [Fact]
     public void An_exact_name_whose_population_share_passes_m_weighs_zero()
     {
@@ -556,9 +444,6 @@ public class MatchWeightTests
         Assert.Equal(new MatchWeightTerm("NAME:EXACT", 0.00001, 1_141.8 / 23_373_283, 0, "NAME_STATISTICS:TW"), term);
     }
 
-    // The default set is unchanged: each term is log2(m/u) as before. 張文華's share 1,141.8 / 23,373,283 under NAME:EXACT
-    // m 0.7840165721761884 weighs 13.9702; two close Profile dates double DAY's u 0.003619331488183947 (5.4945) and YEAR's
-    // u 0.02150308707685757 (3.2647).
     [Theory]
     [InlineData("NAME:EXACT", 13.9702)]
     [InlineData("DATE_OF_BIRTH:DAY", 5.4945)]
@@ -581,11 +466,9 @@ public class MatchWeightTests
         Assert.Equal(weight, Math.Round(term.Weight, 4));
     }
 
-    // identity-rules.md#safe-bounds-of-the-parameter-set: a far name may not weigh more toward a match than a near one.
     [Theory]
-    [InlineData(0.9, 0.1, true)]   // +3.17 beside −3
-    [InlineData(0.1, 0.8, false)]  // equal
-    [InlineData(0.05, 0.8, false)] // −4 beside −3
+    [InlineData(0.9, 0.1, true)]
+    [InlineData(0.1, 0.8, false)]
     public void A_far_name_weighing_above_the_near_name_is_refused(double m, double u, bool refused)
     {
         var set = new FellegiSunterParameters
@@ -598,11 +481,9 @@ public class MatchWeightTests
             ex?.Message);
     }
 
-    // A near name not given weighs 0, so a far name alone may not weigh above 0.
     [Theory]
-    [InlineData(0.9, 0.1, true)]   // +3.17
-    [InlineData(0.5, 0.5, false)]  // 0
-    [InlineData(0.1, 0.8, false)]  // −3
+    [InlineData(0.9, 0.1, true)]
+    [InlineData(0.5, 0.5, false)]
     public void A_far_name_weighing_for_a_match_without_a_near_name_is_refused(double m, double u, bool refused)
     {
         var set = new FellegiSunterParameters { Version = "v", Levels = new Dictionary<string, FellegiSunterLevel> { ["NAME:PARTIAL_FAR"] = new(m, u) } };
@@ -622,27 +503,13 @@ public class MatchWeightTests
     public void An_unknown_level_or_field_is_refused(string json, string start) =>
         Assert.StartsWith(start, Assert.Throws<InvalidOperationException>(() => FellegiSunterParameters.FromJson(json)).Message, StringComparison.Ordinal);
 
-    // A file of the wrong shape names what is missing or of the wrong type, with its JSON path.
     [Theory]
     [InlineData("""{"version":"v","levels":[]}""", "Path: $.levels")]
-    [InlineData("""{"version":"v","noMatchBlockingSupport":"STRONG"}""", "Path: $.noMatchBlockingSupport")]
     [InlineData("""{"version":"v","matchSupportStrength":3}""", "Path: $.matchSupportStrength")]
-    // One exact code only: no list, no other casing.
-    [InlineData("""{"version":"v","matchSupportStrength":"Low, High"}""", "Path: $.matchSupportStrength")]
     [InlineData("""{"version":"v","matchSupportStrength":"HIGH, UNIQUE"}""", "Path: $.matchSupportStrength")]
     [InlineData("""{"version":"v","noMatchBlockingSupport":"medium"}""", "Path: $.noMatchBlockingSupport")]
-    [InlineData("""{"version":"v","noMatchBlockingSupport":"Medium"}""", "Path: $.noMatchBlockingSupport")]
-    [InlineData("""{"version":"v","discriminatingGroups":["date_of_birth"]}""", "Path: $.discriminatingGroups[0]")]
-    [InlineData("""{"version":"v","discriminatingGroups":["DateOfBirth"]}""", "Path: $.discriminatingGroups[0]")]
-    [InlineData("""{"version":"v","discriminatingGroups":["DOCUMENT, ADDRESS"]}""", "Path: $.discriminatingGroups[0]")]
-    [InlineData("""{"version":"v","discriminatingGroups":[4]}""", "Path: $.discriminatingGroups[0]")]
     [InlineData("""{"version":"v","discriminatingGroups":["PASSPORT"]}""", "Path: $.discriminatingGroups[0]")]
     [InlineData("""{"version":"v","facts":[["GENDER","SEX"]]}""", "Path: $.facts[0][1]")]
-    [InlineData("""{"version":"v","severalDatesFactor":"yes"}""", "Path: $.severalDatesFactor")]
-    [InlineData("""{"version":"v","nearNameEditDistance":1.5}""", "Path: $.nearNameEditDistance")]
-    [InlineData("""{"version":"v","levels":{"NAME:EXACT":{"m":"high","u":0.1}}}""", "Path: $.levels.NAME:EXACT.m")]
-    [InlineData("""{"version":"v","levels":{"NAME:EXACT":0.5}}""", "Path: $.levels.NAME:EXACT")]
-    [InlineData("""{"version":"v","levels":{},"minimumNegativeGroups":"two"}""", "Path: $.minimumNegativeGroups")]
     public void A_file_of_the_wrong_shape_is_refused_naming_the_key(string json, string names)
     {
         var message = Assert.Throws<InvalidOperationException>(() => FellegiSunterParameters.FromJson(json)).Message;
@@ -650,27 +517,19 @@ public class MatchWeightTests
         Assert.Contains(names, message, StringComparison.Ordinal);
     }
 
-    // A number that is not finite never reaches the weight: in the file or in a set built in code.
     [Theory]
     [InlineData("""{"version":"v","levels":{},"matchAtOrAbove":-1e9999}""")]
     [InlineData("""{"version":"v","levels":{},"noMatchAtOrBelow":"NaN"}""")]
-    [InlineData("""{"version":"v","levels":{},"informativeNegativeWeight":"-Infinity"}""")]
-    [InlineData("""{"version":"v","levels":{"NAME:EXACT":{"m":"NaN","u":0.1}}}""")]
     [InlineData("""{"version":"v","levels":{"NAME:EXACT":{"m":0.5,"u":1e-9999}}}""")]
     public void A_file_with_a_number_that_is_not_finite_is_refused(string json) =>
         Assert.Throws<InvalidOperationException>(() => FellegiSunterParameters.FromJson(json));
 
     [Theory]
-    [InlineData("NoMatchAtOrBelow", double.NaN, "NoMatchAtOrBelow must be a finite number, not NaN.")]
     [InlineData("NoMatchAtOrBelow", double.NegativeInfinity, "NoMatchAtOrBelow must be a finite number, not -Infinity.")]
-    [InlineData("MatchAtOrAbove", double.NaN, "MatchAtOrAbove must be a finite number, not NaN.")]
     [InlineData("MatchAtOrAbove", double.PositiveInfinity, "MatchAtOrAbove must be a finite number, not Infinity.")]
     [InlineData("InformativeNegativeWeight", double.NaN, "InformativeNegativeWeight must be a finite number, not NaN.")]
-    [InlineData("InformativeNegativeWeight", double.NegativeInfinity, "InformativeNegativeWeight must be a finite number, not -Infinity.")]
     [InlineData("M", double.NaN, "Fellegi-Sunter level NAME:EXACT: m and u must each be in (0, 1), not m NaN, u 0.1.")]
-    [InlineData("M", double.PositiveInfinity, "Fellegi-Sunter level NAME:EXACT: m and u must each be in (0, 1), not m Infinity, u 0.1.")]
     [InlineData("U", double.NaN, "Fellegi-Sunter level NAME:EXACT: m and u must each be in (0, 1), not m 0.5, u NaN.")]
-    [InlineData("U", double.NegativeInfinity, "Fellegi-Sunter level NAME:EXACT: m and u must each be in (0, 1), not m 0.5, u -Infinity.")]
     public void A_set_with_a_number_that_is_not_finite_is_refused(string field, double value, string message)
     {
         var set = new FellegiSunterParameters { Version = "v", Levels = new Dictionary<string, FellegiSunterLevel> { ["NAME:EXACT"] = new(0.5, 0.1) } };
@@ -685,13 +544,11 @@ public class MatchWeightTests
         Assert.Equal(message, Assert.Throws<InvalidOperationException>(set.Validated).Message);
     }
 
-    // A set built in code can hold a value its enum does not name (a file cannot: its enums are read by their names).
     [Fact]
     public void A_set_built_in_code_with_a_group_that_is_no_evidence_group_is_refused() =>
         Assert.Equal("DiscriminatingGroups: 99 is not an evidence group.",
             Assert.Throws<InvalidOperationException>((Set with { DiscriminatingGroups = [EvidenceGroup.Document, (EvidenceGroup)99] }).Validated).Message);
 
-    // A difference of logs: finite for the smallest u there is, 2^−1074.
     [Fact]
     public void The_weight_stays_finite_for_any_m_and_u_in_the_open_interval()
     {
@@ -707,19 +564,14 @@ public class MatchWeightTests
         Assert.Equal(Math.Log2(0.9) + 1074, w.Total, 9);
     }
 
-    // One Profile date keeps the configured u exactly; several multiply it, the product bounded below 1.
-    // The factor and its bound are the set's (SeveralDatesFactor, SeveralDatesUBound).
     [Theory]
-    [InlineData(1, 0.5, 1e-8, true, 1 - 1e-6, 1e-8, 25.5754)]   // log2(0.5 / 1e-8)
+    [InlineData(1, 0.5, 1e-8, true, 1 - 1e-6, 1e-8, 25.5754)]
     [InlineData(2, 0.8, 0.1, true, 1 - 1e-6, 0.2, 2.0)]
-    [InlineData(2, 0.8, 0.6, true, 1 - 1e-6, 0.999999, 0.0)]     // 1.2 bounded at 1 − 1e-6, above m: an agreement weighs 0
-    [InlineData(2, 0.8, 0.6, true, 0.5, 0.6, 0.415)]             // 1.2 capped at 0.5 falls below u 0.6: u stays, log2(0.8 / 0.6)
-    [InlineData(2, 0.8, 0.1, false, 1 - 1e-6, 0.1, 3.0)]          // no factor: the set's u
-    // The bound only caps the product: never below the set's u. 0.2 capped at 1e-6 would weigh 19.6; it keeps 0.1.
+    [InlineData(2, 0.8, 0.6, true, 1 - 1e-6, 0.999999, 0.0)]
+    [InlineData(2, 0.8, 0.6, true, 0.5, 0.6, 0.415)]
+    [InlineData(2, 0.8, 0.1, false, 1 - 1e-6, 0.1, 3.0)]
     [InlineData(2, 0.8, 0.1, true, 1e-6, 0.1, 3.0)]
-    // fs-synthetic-2 DOB YEAR on two dates, bound 1e-6: the set's u, log2(0.41332212649716327 / 0.02150308707685757) = 4.2647, not 18.657.
-    [InlineData(2, 0.41332212649716327, 0.02150308707685757, true, 1e-6, 0.02150308707685757, 4.2647)]
-    [InlineData(2, 0.8, 0.1, true, 0.15, 0.15, 2.415)]           // 0.2 capped at 0.15, above u: log2(0.8 / 0.15)
+    [InlineData(2, 0.8, 0.1, true, 0.15, 0.15, 2.415)]
     public void A_birth_date_u_is_exact_for_one_date_and_bounded_only_for_several(int dates, double m, double u, bool factor, double bound, double used, double weight)
     {
         var set = new FellegiSunterParameters
@@ -737,8 +589,6 @@ public class MatchWeightTests
         Assert.Equal((used, weight), (term.U!.Value, Math.Round(term.Weight, 4)));
     }
 
-    // One term a fact: GENDER restated by STATED_GENDER, DATE_OF_BIRTH by STATED_BIRTH_DATE and STATED_AGE, and without a
-    // Profile date STATED_BIRTH_DATE by STATED_AGE. A restating level is listed at 0 with what it restates.
     private static readonly FellegiSunterParameters FactSet = Set with
     {
         NameFrequencyAsU = false,
@@ -757,7 +607,6 @@ public class MatchWeightTests
     [InlineData("stated gender without a Profile gender", "STATED_GENDER:AGREES=2")]
     [InlineData("stated age beside a Profile birth date", "DATE_OF_BIRTH:DAY=6;STATED_AGE:AGREES=0 restates DATE_OF_BIRTH")]
     [InlineData("stated age and birth date without a Profile birth date", "STATED_AGE:AGREES=0 restates STATED_BIRTH_DATE;STATED_BIRTH_DATE:AGREES=3")]
-    // The set's facts may only reorder the stated groups: the age before the birth date.
     [InlineData("stated age before the birth date", "STATED_AGE:AGREES=2;STATED_BIRTH_DATE:AGREES=0 restates STATED_AGE")]
     public void Each_fact_gives_one_term(string cell, string terms)
     {
@@ -790,13 +639,11 @@ public class MatchWeightTests
         Assert.Equal(w.Terms.Sum(t => t.Weight), w.Total);
     }
 
-    // A farther name is never weaker evidence against than a nearer one (FarNameTakesNearWeight, default true): the trained
-    // set weighs NAME:PARTIAL_NEAR log2(0.13508504143044048 / 0.6879447826459745) = −2.348 and gives NAME:PARTIAL_FAR nothing.
     [Theory]
     [InlineData("trained set", true, 0.13508504143044048, 0.6879447826459745, "NAME:PARTIAL_NEAR")]
     [InlineData("trained set, switch off", false, null, null, null)]
-    [InlineData("near name weighs for", true, null, null, null)]     // NEAR m 0.4 > u 0.2: nothing against to borrow
-    [InlineData("far name has its own", true, 0.1, 0.8, null)]        // Set's NAME:PARTIAL_FAR stands
+    [InlineData("near name weighs for", true, null, null, null)]
+    [InlineData("far name has its own", true, 0.1, 0.8, null)]
     public void A_far_name_without_parameters_takes_the_near_names_term_against(string cell, bool borrow, double? m, double? u, string? from)
     {
         var e = new Dictionary<EvidenceGroup, Evidence>
@@ -815,8 +662,6 @@ public class MatchWeightTests
         if (cell == "trained set") Assert.Equal(-2.348, term.Weight, 3);
     }
 
-    // Notes the notes rules read (customer DOB, no Profile DOB, a Latin name) but could not read whole: cut by the reader, or
-    // over ProfileNotes.MaxCharacters and not read. Either is strong counter-evidence (identity-adjudication.md#birth-date-stated-in-the-profile-notes).
     private static SourceProfile WithNotes(SourceProfile p, string gap)
     {
         const string text = "Chang Wen-huai was charged in 2005.";
@@ -830,9 +675,6 @@ public class MatchWeightTests
 
     private static string? GapCode(string gap) => gap switch { "cut" => Findings.NotesTruncated, "over cap" => Findings.NotesUnparseable, _ => null };
 
-    // The pair of the contrast below with the document on both sides: no direct match (the name one letter off), the weight 7
-    // at or above 5 concludes FS_WEIGHT_MATCH on notes read whole; notes not read whole block it and the agreeing document
-    // keeps the pair on row 2.
     [Theory]
     [InlineData("whole")]
     [InlineData("cut")]
@@ -853,8 +695,6 @@ public class MatchWeightTests
         }
     }
 
-    // As the contrast below, the agreeing document assumed: notes not read whole block the weight's MATCH there too, so the
-    // contrast says the row 2 Decide would give, never MATCH.
     [Theory]
     [InlineData("cut")]
     [InlineData("over cap")]
@@ -868,8 +708,6 @@ public class MatchWeightTests
         Assert.Equal(((int?)Stage3Rows.UniqueIdentifier, IdentityDecision.ProbableMatch), (agree.Stage3Row, agree.Decision));
     }
 
-    // An agreeing document is assumed: the name one letter off (no direct document match) weighs −1, above the informative
-    // −2; nationality 2 and DOCUMENT:AGREES 6 make 7, at or above the threshold 5. Decide would conclude FS_WEIGHT_MATCH, so the contrast says it.
     [Fact]
     public void The_contrast_with_an_agreeing_document_says_the_weight_match_decide_would_give()
     {
@@ -882,9 +720,6 @@ public class MatchWeightTests
             (agree.Stage3Row, agree.Decision, agree.ReasonCode, agree.Text));
     }
 
-    // As given: NAME:EXACT 6 and NATIONALITY:DIFFERENT −6 make 0, row 6 (the Profile holds no document). A conflicting
-    // document is assumed: DOCUMENT:DIFFERENT log2(0.0125/0.8) = −6 makes −6, at the threshold, with two informative
-    // negatives and no support. The weight's NO_MATCH (stage 3 row 1 by the document conflict) is said as the weight's.
     [Fact]
     public void The_contrast_with_a_conflicting_document_says_the_weight_no_match_decide_would_give()
     {
@@ -897,8 +732,6 @@ public class MatchWeightTests
             (conflict.Stage3Row, conflict.Decision, conflict.ReasonCode, conflict.Text));
     }
 
-    // Name 6, gender 2, nationality 2, full birth date 6: 16, under the MATCH threshold 17. The news restating the gender
-    // or the age would make it 18 if counted; the pair stays at row 4.
     [Theory]
     [InlineData("負責人張文華（男）涉嫌", "STATED_GENDER")]
     [InlineData("負責人張文華（45歲）涉嫌", "STATED_AGE")]

@@ -2,18 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace Aml.Analyzers;
 
-/// <summary>
-/// The deepest nesting of control statements (if, for, foreach, while, do, switch statement, try, using with a resource, lock)
-/// in each member body: else if is its if's level, catch and finally the try's, a case section's statements one below the
-/// switch, a brace-less body like a block. A lambda body or local function adds no level: its statements continue from the
-/// statement that holds it. Switch expressions, conditional operators and queries are expressions, not control statements.
-/// Top-level statements are one member, "&lt;top-level statements&gt;". Read over tokens of the masked text, not the syntax
-/// tree, so that it measures what the rule measured when its ratchet was set.
-/// Not seen: preprocessor branches (all are read, as if active); a labelled statement (the label hides the statement after
-/// it); a conditional operator inside a case label's when clause; a local function with attributes or a generic constraint
-/// list; a user-defined operator's name (every operator is named "operator", the symbol not kept). A construct it misreads
-/// can only lower or raise a member's count, never stop the scan.
-/// </summary>
 public static class NestingDepth
 {
     public sealed class Member(string name, int line)
@@ -51,7 +39,6 @@ public static class NestingDepth
         private static readonly HashSet<string> MemberModifiers =
             ["public", "private", "protected", "internal", "file", "static", "async", "unsafe", "extern", "readonly", "override", "virtual",
              "abstract", "sealed", "new", "partial", "required", "ref", "implicit", "explicit"];
-        // Words that start a statement or an expression, never a local function's return type.
         private static readonly HashSet<string> NotATypeName =
             ["return", "throw", "yield", "await", "new", "goto", "break", "continue", "else", "case", "default", "typeof", "nameof", "sizeof", "is", "as", "var"];
 
@@ -123,8 +110,6 @@ public static class NestingDepth
             }
         }
 
-        // From p to the token that ends a member's head (; { = => or an unmatched }): the first ( at its level, the first type
-        // keyword before it, and the member's name, the last identifier outside type arguments before the ( or the end.
         private (int End, int FirstParen, string? Kind, int Name) Head()
         {
             var (i, firstParen, name, angle) = (p, -1, -1, 0);
@@ -148,7 +133,6 @@ public static class NestingDepth
             return (i, firstParen, kind, name);
         }
 
-        // A ( after a name, type arguments or an operator's symbol opens the parameters; one after a modifier, < or , is a tuple type.
         private bool OpensParameters(int i, int angle) =>
             At(i - 2) == "operator" || (angle == 0 && (At(i - 1) == ">" || (Identifier.IsMatch(At(i - 1)) && !MemberModifiers.Contains(At(i - 1)))));
 
@@ -198,7 +182,6 @@ public static class NestingDepth
             p++;
         }
 
-        // A statement that always moves on, even over a token it cannot read (a stray closing bracket).
         private void Step(int level)
         {
             var before = p;
@@ -233,7 +216,6 @@ public static class NestingDepth
                     p++;
                     Group(level);
                     Reach(level + 1);
-                    // Stacked usings share one level.
                     Statement(Current == "using" && At(p + 1) == "(" ? level : level + 1);
                     return;
                 case "await" when At(p + 1) is "foreach" || (At(p + 1) == "using" && At(p + 2) == "("):
@@ -325,7 +307,6 @@ public static class NestingDepth
             p++;
         }
 
-        // A local function: modifiers, a return type, a name, a parameter list, then a block or an arrow.
         private bool LocalFunction(int level)
         {
             var i = p;
@@ -344,7 +325,6 @@ public static class NestingDepth
             return false;
         }
 
-        // The index after a return type's qualified parts, type arguments, nullable marks and array ranks.
         private int TypeSuffix(int i)
         {
             while (true)
@@ -357,7 +337,6 @@ public static class NestingDepth
             }
         }
 
-        // The index after the > that closes the < at i, or -1 where it cannot be a type argument list.
         private int TypeArguments(int i)
         {
             var open = 0;
@@ -381,7 +360,6 @@ public static class NestingDepth
 
         private void Expression(string close) => Expression(close, 0);
 
-        // Tokens up to close at this level; a block after => or delegate is a body, read as statements at the same level.
         private void Expression(string close, int level)
         {
             while (!AtEnd)
@@ -402,7 +380,6 @@ public static class NestingDepth
             }
         }
 
-        // The index of the bracket that closes the one at i, or the last token.
         private int Close(int i)
         {
             var open = 0;

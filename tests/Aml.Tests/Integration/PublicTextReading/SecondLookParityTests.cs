@@ -34,7 +34,6 @@ public sealed class SecondLookParityTests
         Assert.True(tokenDiffs == 0 && vectorDiffs == 0, $"{examples.Length} rows, {tokenDiffs} token differences and {vectorDiffs} vector differences.");
     }
 
-    // Reviewers point this at development rows only: text, names, rules, classifier, llm, proposed, standing.
     [Fact]
     public async Task The_live_second_look_matches_the_measured_proposals_and_standing_stages()
     {

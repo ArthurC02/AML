@@ -37,8 +37,6 @@ public sealed record NameFrequencyUse(
             .Select(c => new NameFrequencyUse(c.Profile.Country, c.Profile.Source, c.Settings.DependenceFactor, c.Settings.MaxNamesakes))];
 }
 
-// Records only what ran: the rule sets, the match weight's parameter set, and the news models when they read an attached
-// article (docs/decisions.md#business-api-data-and-case-report).
 public sealed record AnalysisLineage(
     [property: Description("輸入檔與其雜湊")] IReadOnlyList<InputFile> InputFiles,
     [property: Description("分析用到的每一筆名單與其來源版本")] IReadOnlyList<ProfileUse> Profiles,
@@ -56,7 +54,6 @@ public sealed record AnalysisLineage(
     public const string ListDatabase = "LIST_DATABASE";
     public const string CaseFiles = "CASE_FILES";
 
-    /// <param name="appVersion">The entry assembly's informational version.</param>
     public static AnalysisLineage Of(CaseInput input, IReadOnlyList<ProfileUse> profiles, DateOnly asOf, string appVersion,
         IdentityRules? rules = null) => new(
         InputFilesByName(input), profiles, SourceConditions.PolicyVersion, CodeCatalog.Version, StoredFormat.Version, appVersion, asOf,

@@ -16,8 +16,6 @@ using Aml.Services.PublicTextReading.Stages;
 
 namespace Aml.Services.Cases;
 
-/// <summary>Sole writer of Case state.</summary>
-/// <remarks>ponytail: POST /api/v1/cases analyzes inline; high-volume callers use POST /api/v1/batches.</remarks>
 public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneInfo timeZone, string appVersion, ProfileLineage profiles,
     INewsModel? newsModel = null, IEnumerable<IStageReader>? stageReaders = null,
     StageReaderObserver? observeStageReader = null, StageCallObserver? observeStageCall = null, NameFrequencyPolicy? nameFrequency = null,
@@ -33,7 +31,6 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
 
     public const int MaxRevisionAttempts = 3;
 
-    /// <summary>Idempotent on (trigger, subject); a Case left at revision 0 by an interrupted attempt gets its first analysis.</summary>
     public async Task<CaseRecord> CreateAsync(string subjectRef, TriggerEventId triggerEventId, CaseInput input, CancellationToken ct,
         IReadOnlyDictionary<string, string>? files = null, RevisionWrite? write = null, CaseId? caseId = null) =>
         (await CreateOrGetAsync(subjectRef, triggerEventId, input, ct, files, write, caseId).ConfigureAwait(false)).Case;
@@ -55,14 +52,12 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
         return existing is null ? null : (await AnalyzeAsync(existing, input, files, RevisionWrite.Unguarded, RevisionTaken.Retry, ct).ConfigureAwait(false)).Case;
     }
 
-    /// <summary>Another analysis that took <paramref name="basis"/>'s next revision may hold newer input: nothing is written.</summary>
     public async Task<CaseRecord> ReanalyzeOnAsync(CaseRecord basis, CaseInput input, IReadOnlyDictionary<string, string> files, RevisionWrite write, CancellationToken ct) =>
         (await AnalyzeAsync(basis, input, files, write, RevisionTaken.Superseded, ct).ConfigureAwait(false)).Case;
 
     private async Task<IReadOnlyList<PairSnapshot>> SnapshotAsync(CaseId caseId, int revision, CancellationToken ct) =>
         await store.GetAnalysisAsync(caseId, revision, ct).ConfigureAwait(false) is { } stored ? RevisionChanges.Snapshot(stored.Result) : [];
 
-    // What an analysis does when another took the revision it was to write.
     private enum RevisionTaken { Retry, YieldToFirstRevision, Superseded }
 
     private async Task<(CaseRecord Case, bool Wrote)> AnalyzeAsync(CaseRecord current, CaseInput input, IReadOnlyDictionary<string, string>? files, RevisionWrite write,
@@ -72,18 +67,15 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
         using var activity = AmlTelemetry.Source.StartActivity("AnalyzeCase");
         activity?.SetTag("aml.case_id", current.CaseId.ToString());
         var started = Stopwatch.GetTimestamp();
-        // The bank's local day, not UTC: an account opened today is not after the analysis date at 02:00 in Taipei.
         var asOf = AnalysisDate(clock.GetUtcNow(), timeZone);
         var digestsRead = readings.ReadsDigests;
         var requests = digestsRead ? CaseAnalyzer.NewsReadingRequests(input) : CaseAnalyzer.StageReadingRequests(input);
-        // The warm-up, the explanation's repeated questions and a retried write meet one answer (a model's exception included).
         var memo = newsModel is null || digestsRead ? null : new NewsModelMemo(newsModel);
         INewsModel? model = memo;
         var (analysis, made) = await ReadAndAnalyzeAsync(input, asOf, requests, memo, writeIfStageAnswerMissing, ct).ConfigureAwait(false);
         var lineage = AnalysisLineage.Of(input, await profiles.UsesAsync(input, files, ct).ConfigureAwait(false), asOf, appVersion, rules);
         var read = digestsRead ? made.ToDictionary(r => r.Key, r => r.Value.Digests!, StringComparer.Ordinal) : null;
 
-        // Wrote is null while the revision was taken by another analysis and the next attempt is due.
         (CaseRecord Case, bool? Wrote) outcome = (current, null);
         for (var attempt = 1; outcome.Wrote is null; attempt++)
             outcome = await AttemptAsync(outcome.Case, attempt).ConfigureAwait(false);
@@ -94,7 +86,6 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
             var status = CaseLifecycle.AfterAnalysis(analysis, basis.Status);
             var changes = await ChangesSinceEffectiveRevisionAsync(basis, analysis, ct).ConfigureAwait(false);
             var record = Record(basis, input, analysis, changes, CaseNews.Digests(input, analysis, model, asOf, read), asOf, lineage);
-            // CaseAnalyzer ignores the token: a run that overran its deadline is not written.
             ct.ThrowIfCancellationRequested();
             if (beforeWrite is not null) await beforeWrite().ConfigureAwait(false);
             if (await store.AcceptAnalysisAsync(record, status, files, ct).ConfigureAwait(false)) return (Written(basis, record, status, started, activity), true);
@@ -136,8 +127,6 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
         return analysis;
     }
 
-    // The warm-up never outlives the analysis. Its exception is not thrown here: the memo keeps it for the real
-    // explanation to meet at the same call.
     private static async Task EndWarmUpAsync(Task? warmUp, CancellationTokenSource stop, bool explained)
     {
         if (!explained) await stop.CancelAsync().ConfigureAwait(false);
@@ -169,7 +158,6 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
         };
     }
 
-    // While the readings are awaited, the news models fill the memo. A digest does not depend on the decision, so no analysis runs for it.
     private static Task? WarmUp(NewsModelMemo? memo, Task pending, CaseInput input, DateOnly asOf, CancellationTokenSource stop) =>
         memo is not null && !pending.IsCompleted
             ? Task.Run(() => { _ = CaseNews.Digests(input, CaseAnalyzer.HitProfiles(input), memo.Until(stop.Token), asOf); }, CancellationToken.None)
@@ -186,7 +174,6 @@ public sealed class CaseInputSupersededException : Exception
     public CaseInputSupersededException(string message) : base(message) { }
 }
 
-/// <summary>Other analyses took the revision number at every attempt: nothing was written.</summary>
 public sealed class RevisionConflictException : Exception
 {
     public RevisionConflictException(string message) : base(message) { }

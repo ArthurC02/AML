@@ -4,12 +4,8 @@ using Aml.Core.PublicTextReading.Stages;
 
 namespace Aml.Infra.PublicTextReading.Ollama;
 
-/// <summary>The language model reader (watchlist-and-adverse-information.md#three-readers). Only the news text and the
-/// Profile's names are sent (system-overview.md#security-and-privacy). A failure throws one exception type per kind; the
-/// host's stage-reader logging writes its type name, never its message, which may quote the reply.</summary>
 public sealed class OllamaStageReader(HttpClient http, string model, TimeProvider? time = null) : IStageReader
 {
-    // As the measured run sent them (watchlist-and-adverse-information.md#three-readers).
     internal const int LongText = 16000, Head = 10000, Tail = 6000;
     internal const string CutMark = "\n（中間省略）\n";
     private const string PersonId = "1";
@@ -22,7 +18,6 @@ public sealed class OllamaStageReader(HttpClient http, string model, TimeProvide
 
     public StageAnswer? Read(string text, IReadOnlyList<string> names) => Read(text, names, Timeout.InfiniteTimeSpan);
 
-    /// <summary><paramref name="timeout"/>: what is left of a Case's language-model budget (BudgetedStageReader).</summary>
     public StageAnswer? Read(string text, IReadOnlyList<string> names, TimeSpan timeout)
     {
         string reply;
@@ -31,19 +26,17 @@ public sealed class OllamaStageReader(HttpClient http, string model, TimeProvide
             using var limit = new CancellationTokenSource(timeout, time ?? TimeProvider.System);
             using var request = Request(text, names);
             using var response = http.Send(request, limit.Token);
-            response.EnsureSuccessStatusCode(); // HttpRequestException, as a transport error
+            response.EnsureSuccessStatusCode();
             using var reader = new StreamReader(response.Content.ReadAsStream(limit.Token));
             reply = reader.ReadToEnd();
         }
         catch (OperationCanceledException)
         {
-            // No caller token reaches here: a cancellation is the client's Timeout or the call's own limit.
             throw TimedOut();
         }
         return Parse(reply);
     }
 
-    /// <summary>The caller's cancellation throws <see cref="OperationCanceledException"/>, not a <see cref="TimeoutException"/>.</summary>
     public async Task<StageAnswer?> ReadAsync(string text, IReadOnlyList<string> names, TimeSpan timeout, CancellationToken ct) =>
         Parse(await OllamaChat.PostAsync(http, Body(text, names), timeout, TimeoutMessage, ct).ConfigureAwait(false));
 
@@ -97,7 +90,6 @@ public sealed class OllamaStageReader(HttpClient http, string model, TimeProvide
         },
     };
 
-    // No entry for person 1 is the model's answer UNKNOWN; only a stage outside the schema is unreadable, and so missing.
     private static StageAnswer Answer(string content)
     {
         using var inner = JsonDocument.Parse(content);

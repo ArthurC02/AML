@@ -41,6 +41,9 @@ A transient page (flow C) never reaches BigQuery. Its object goes by the [transi
 
 **The last attempt** (the task's retry count at the queue's limit) stores the page `FAILED` with the code of [received URL](../feature/external-sources.md#received-url-source-2), as a dead-lettered job does. An attempt ends at `Batch:Timeout` (`TIMEOUT`), at least 30 seconds before the 10 minutes the queue waits for it. Facts that fail never fail their page: it stays `READ` with its marker. The endpoint (`PageWorkEndpoints`) answers the queue by the status alone: `503` for an attempt to be made again, `200` for work done or given up, and `200` with a warning for a body that is no order, which would only come again. An attempt cut off because the instance stops answers `503`: the queue counts it, unlike the job table, and the next one goes on from the step the last one ended.
 
+- A request to a Google API is sent again after a transport failure, 408, 429 or 5xx, so a write that did land can be sent twice: every write made through `GoogleApi` must be one whose repeat is harmless or refused.
+- A transient page past its bound is deleted before its `transient/` object, so that a stop between the two leaves only the empty marker, and an object of an earlier request of the page is left to its own turn.
+
 ## Collection
 
 How [court judgments](../feature/external-sources.md#court-judgments-source-1) are collected on GCP. Built and defined, never run: there is no account.
@@ -68,6 +71,7 @@ A judgment is due when it is new, `FAILED`, or was fetched before the end of the
 - **The index in memory holds for criminal judgments.** About 241,000 criminal cases are closed a year (three levels, 2024, from the courts' published summaries); at 0.66 full names a document, as in the project's own labelled texts, that is an estimated 160,000 to 500,000 rows a year. All kinds together: an estimated 600,000 to 1,900,000.
 - **At about 2,000,000 rows it gives way to a keyed store.** With the network's estimated 5 to 15 s a million rows, the 60 s a lookup may wait are near at 2,500,000; the service's 1 GiB is passed only at 5,000,000 to 6,000,000. The candidate is Firestore keyed by an HMAC of the name key, its secret in Secret Manager, so no name is stored or sent as such. Not decided, not built; how its writes would stay whole with the fact store's transaction is open. The network's time decides the number and is to be measured first in a real project.
 - **Reading keeps up.** An estimated 660 criminal judgments a day (2,600 of all kinds), against about 16,900 a day one after another at the times recorded for the models (5.1 s a document: an estimate from recorded times, not a run). A night's six hours are the narrower bound.
+- A judgment's task at a closed source is answered `429` and not `503`, because the alert on 5xx answers would take the source's closed hours for a failure of the service.
 
 ## Packages of work
 

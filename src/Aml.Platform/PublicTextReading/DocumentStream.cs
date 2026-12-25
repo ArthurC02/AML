@@ -6,12 +6,9 @@ using Aml.Services.PublicTextReading.Pages;
 
 namespace Aml.Platform.PublicTextReading;
 
-/// <summary>The status and headers sent at once, then the head line where the operation has one, then the pages' lines
-/// (<see cref="DocumentLines"/>). Holds no rule.</summary>
 internal sealed class DocumentStream(IReadOnlyList<string> pageIds, IAsyncEnumerable<SettledPage> pages, TimeProvider clock, Func<Stream, CancellationToken, Task>? head = null)
     : IResult, Microsoft.AspNetCore.Http.Metadata.IEndpointMetadataProvider
 {
-    /// <summary>What an operation has submitted, under its own first line: that line is the caller's to resume by, should the rest be cut off.</summary>
     public static DocumentStream Under<T>(T head, IEnumerable<PageId> submitted, PageReceiver pages, TimeProvider clock, int? waitSeconds, bool? includeText, CancellationToken ct)
     {
         List<PageId> ids = [.. submitted.Distinct()];
@@ -21,7 +18,6 @@ internal sealed class DocumentStream(IReadOnlyList<string> pageIds, IAsyncEnumer
     public static IAsyncEnumerable<SettledPage> Pages(PageReceiver pages, IReadOnlyList<PageId> ids, int? waitSeconds, bool? includeText, CancellationToken ct) =>
         pages.GetAllAsync(ids, TimeSpan.FromSeconds(waitSeconds ?? 0), ct).Select(settled => includeText == true ? settled : settled with { Page = Evidence(settled.Page) });
 
-    /// <summary>A page without its text: who asked for no text is handed nothing untrusted but the quotes the evidence rests on.</summary>
     public static PageRecord? Evidence(PageRecord? page) => page is null ? null : page with { Text = null };
 
     public async Task ExecuteAsync(HttpContext httpContext)
@@ -36,12 +32,9 @@ internal sealed class DocumentStream(IReadOnlyList<string> pageIds, IAsyncEnumer
 
     private const string Json = "application/json";
 
-    // Said by the request, since a caller that hangs up after the head line is seen gone only once pages were read for it, or, behind
-    // a proxy, not at all.
     private static bool HeadAlone(HttpRequest request) =>
         request.GetTypedHeaders().Accept is { Count: > 0 } accepted && accepted.All(a => a.MediaType.Equals(Json, StringComparison.OrdinalIgnoreCase));
 
-    // The media type; its schema, one of the line shapes, is set by AddDocumentLinesSchema.
     public static void PopulateMetadata(System.Reflection.MethodInfo method, EndpointBuilder builder) =>
         builder.Metadata.Add(new Microsoft.AspNetCore.Http.ProducesResponseTypeMetadata(StatusCodes.Status200OK, typeof(DocumentLine), [GetDocumentsRequest.MediaType]));
 
@@ -60,7 +53,6 @@ internal sealed class DocumentStream(IReadOnlyList<string> pageIds, IAsyncEnumer
             if (!Lines.TryGetValue(operation.OperationId ?? "", out var lines) || operation.Responses is null || !operation.Responses.TryGetValue("200", out var answer)
                 || answer.Content is null || !answer.Content.TryGetValue(GetDocumentsRequest.MediaType, out var media))
                 return;
-            // Each shape a component, the answer one of them: the page line's page is the getDocument answer's PageRecord.
             var document = context.Document!;
             var shapes = new List<Microsoft.OpenApi.IOpenApiSchema>();
             foreach (var type in lines) shapes.Add(await LineShapeAsync(context, document, type, ct));

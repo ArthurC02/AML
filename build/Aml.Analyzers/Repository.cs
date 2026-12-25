@@ -6,8 +6,6 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Aml.Analyzers;
 
-/// <summary>The repository as one compilation sees it (Directory.Build.props): its root, the project's folder, the source
-/// files under a path, and the rule files under build/Aml.Analyzers/Rules. Paths are relative to the root, with '/'.</summary>
 public sealed class Repository
 {
     public const string RulesFolder = "build/Aml.Analyzers/Rules/";
@@ -49,7 +47,6 @@ public sealed class Repository
         return new Repository(root, project.Substring(root.Length), compilation, analyzerOptions.AdditionalFiles, cancellationToken);
     }
 
-    /// <summary>A subset build of the test project, as Aml.Tests.csproj alone decides it: no whole-project count judges its tests.</summary>
     public static bool IsTestSubset(AnalyzerOptions analyzerOptions) =>
         analyzerOptions.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue(TestSubsetProperty, out var value)
         && string.Equals(value.Trim(), "true", StringComparison.OrdinalIgnoreCase);
@@ -73,7 +70,6 @@ public sealed class Repository
             .Where(f => f.Path.StartsWith(prefix, StringComparison.Ordinal) && f.Path.EndsWith(suffix, StringComparison.Ordinal) && !IsBuildOutput(f.Path))
             .OrderBy(f => f.Path, StringComparer.Ordinal);
 
-    /// <summary>A rule's data file; missing or without a row, it is an error where the rule applies, never a silent pass.</summary>
     public RuleFile Rules(string name) =>
         Files(RulesFolder + name, "").Select(f => f.File.GetText(_cancellationToken) is { } text ? new RuleFile(f.File.Path, text) : null)
             .FirstOrDefault() is { Rows.Count: > 0 } rules
@@ -85,11 +81,9 @@ public sealed class Repository
 
     public IEnumerable<string> SourceProjects() => Projects("src/");
 
-    /// <summary>A rule row naming a file of this project that is not compiled, or, read in Aml.Core, of no source project.</summary>
     public bool Missing(string path, ISet<string> compiled) =>
         InProject(path) ? !compiled.Contains(path) : IsCore && !SourceProjects().Any(p => path.StartsWith(p, StringComparison.Ordinal));
 
-    /// <summary>A rule row naming a folder of this project without a compiled file, or, read in Aml.Core, of no source project.</summary>
     public bool MissingFolder(string folder) =>
         InProject(folder) ? !Sources(folder).Any() : IsCore && !SourceProjects().Any(p => folder.StartsWith(p, StringComparison.Ordinal));
 
@@ -97,7 +91,6 @@ public sealed class Repository
         name.Split('.').Aggregate((INamespaceSymbol?)_compilation.Assembly.GlobalNamespace,
             (ns, part) => ns?.GetNamespaceMembers().FirstOrDefault(n => n.Name == part)) is not null;
 
-    /// <summary>Every name the compilation declares: namespace segments, types (nested ones too) and members.</summary>
     public bool Declares(string name) => (_names ??= Names(_compilation.Assembly.GlobalNamespace)).Contains(name);
 
     private static HashSet<string> Names(INamespaceSymbol root)
@@ -116,7 +109,6 @@ public sealed class Repository
     private static string Slashes(string path) => path.Replace('\\', '/');
 }
 
-/// <summary>A rule's data: one row a line, blank lines and lines starting with # skipped.</summary>
 public sealed class RuleFile
 {
     private readonly string _path;
@@ -127,18 +119,16 @@ public sealed class RuleFile
         _path = path;
         _text = text;
         Rows = text.Lines.Select(l => new RuleRow(l.LineNumber, l.Span, text.ToString(l.Span).Trim()))
-            .Where(r => r.Text.Length > 0 && r.Text[0] != '#').ToList();
+            .Where(r => r.Text.Length > 0).ToList();
     }
 
     public IReadOnlyList<RuleRow> Rows { get; }
 
-    /// <summary>The rows starting with the key and a space, each with the text after it.</summary>
     public IEnumerable<(RuleRow Row, string Value)> Keyed(string key) =>
         Rows.Where(r => r.Text.StartsWith(key + " ", StringComparison.Ordinal)).Select(r => (r, r.Text.Substring(key.Length + 1).Trim()));
 
     public IEnumerable<string> Values(string key) => Keyed(key).Select(k => k.Value);
 
-    /// <summary>The value of the one row with the key: a missing or a second row is an error of the data.</summary>
     public (RuleRow Row, string Value) One(string key)
     {
         var rows = Keyed(key).ToList();
@@ -147,7 +137,6 @@ public sealed class RuleFile
         return rows[0];
     }
 
-    /// <summary>A row's value cut at the first separator, both parts non-empty.</summary>
     public (string Before, string After) Split(RuleRow row, string value, string separator)
     {
         var at = value.IndexOf(separator, StringComparison.Ordinal);
@@ -155,7 +144,6 @@ public sealed class RuleFile
         return (value.Substring(0, at), value.Substring(at + separator.Length).Trim());
     }
 
-    /// <summary>A row's fields, exactly as many as the rule reads.</summary>
     public string[] Fields(RuleRow row, int count) =>
         row.Fields is { } fields && fields.Length == count ? fields : throw Error(At(row), $"expected {count} fields: {row.Text}");
 
@@ -167,7 +155,6 @@ public sealed class RuleFile
     public int Number(RuleRow row, string value) =>
         int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : throw Error(At(row), $"expected a number, not \"{value}\"");
 
-    /// <summary>Every row starts with one of the keys: a row of no key would read as nothing.</summary>
     public void OnlyKeys(params string[] keys)
     {
         if (Rows.FirstOrDefault(r => !keys.Contains(r.Fields[0]) || r.Fields.Length < 2) is { } row)
@@ -195,7 +182,6 @@ public sealed class RuleRow(int line, TextSpan span, string text)
     public string[] Fields => Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 }
 
-/// <summary>Rule data that cannot be read as the rule needs it, reported at its row instead of failing the analyzer.</summary>
 public sealed class RuleDataException(Location location, string message) : Exception(message)
 {
     public Location Location { get; } = location;
@@ -203,16 +189,10 @@ public sealed class RuleDataException(Location location, string message) : Excep
 
 internal static class Report
 {
-    // NotConfigurable: no #pragma, .editorconfig severity or NoWarn turns a rule off. The compiler still honours a
-    // suppression attribute; RepositoryFilesTests allows only those of build-switches.txt.
     public static DiagnosticDescriptor Rule(string id, string title) =>
         new(id, title, "{0}", "Design", DiagnosticSeverity.Error, isEnabledByDefault: true,
             customTags: [WellKnownDiagnosticTags.CompilationEnd, WellKnownDiagnosticTags.NotConfigurable]);
 
-    /// <summary>
-    /// The rule in a project with the repository's properties (without them AML0019 reports): a data error at its row, any
-    /// other failure as the rule's error at the project, never a silent pass or an analyzer crash.
-    /// </summary>
     public static Action<CompilationAnalysisContext> Guarded(DiagnosticDescriptor rule, Action<CompilationAnalysisContext, Repository> analyze) =>
         context =>
         {

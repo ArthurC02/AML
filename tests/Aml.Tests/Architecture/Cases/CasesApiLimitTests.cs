@@ -14,7 +14,6 @@ public sealed class CasesApiLimitTests(ApiHost api) : IClassFixture<ApiHost>
     public async Task Reports_past_the_concurrency_limit_are_refused_with_429_and_other_endpoints_are_not()
     {
         var ct = TestContext.Current.CancellationToken;
-        // One permit and no queue; the Case store holds the first request until the test opens it.
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var open = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var limited = api.WithWebHostBuilder(b => b
@@ -43,7 +42,7 @@ public sealed class CasesApiLimitTests(ApiHost api) : IClassFixture<ApiHost>
         }
         finally
         {
-            open.TrySetResult(); // a failed assertion must not leave the held request hanging the host's disposal
+            open.TrySetResult();
         }
         using var first = await held;
         Assert.Equal(HttpStatusCode.NotFound, first.StatusCode);
@@ -51,7 +50,6 @@ public sealed class CasesApiLimitTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
     }
 
-    // pipeline-api-and-batch.md#errors: an analysis whose revision number is taken at every attempt is 409, not 500.
     [Fact]
     public async Task A_re_analysis_whose_revision_is_taken_at_every_attempt_answers_409_revision_conflict()
     {
@@ -78,7 +76,6 @@ public sealed class CasesApiLimitTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Contains("again", problem.GetProperty("fix").GetString(), StringComparison.Ordinal);
     }
 
-    /// <summary>A Case store where another analysis takes the revision of every write after the first.</summary>
     public class TakenAfterFirst : System.Reflection.DispatchProxy
     {
         private int _writes;
@@ -91,7 +88,6 @@ public sealed class CasesApiLimitTests(ApiHost api) : IClassFixture<ApiHost>
                 : targetMethod.Invoke(Inner, args);
     }
 
-    /// <summary>A Case store whose GetAsync says it was entered, then waits until <see cref="Open"/> is set.</summary>
     public class Gated : System.Reflection.DispatchProxy
     {
         internal Services.Ports.ICaseStore Inner { get; set; } = null!;

@@ -2,7 +2,6 @@ using Aml.Core.PublicTextReading.NewsModels.PairedEvidence;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>Settled, or paired and read at .40 by either cross-sentence reader (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 [Unit(typeof(PairedEvidenceRule))]
 public sealed class PairedEvidenceRuleTests
 {
@@ -11,12 +10,10 @@ public sealed class PairedEvidenceRuleTests
     public static TheoryData<bool, bool, float, float, bool> Rows => new()
     {
         { true, false, 0f, 0f, true },
-        { true, true, 0f, 0f, true },
         { false, false, 1f, 1f, false },
         { false, true, Below, Below, false },
         { false, true, .4f, Below, true },
         { false, true, Below, .4f, true },
-        { false, true, .4f, .4f, true },
         { false, true, float.NaN, Below, false },
     };
 

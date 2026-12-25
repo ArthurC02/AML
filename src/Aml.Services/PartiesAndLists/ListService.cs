@@ -14,7 +14,6 @@ public sealed record ProfileImport(ProfileId ProfileId, ProfileKey ProfileKey, i
 
 public sealed record ProfileView(ProfileId ProfileId, ProfileKey ProfileKey, int Version, int LatestVersion, string ContentHash, DateTimeOffset CapturedAt, SourceProfile Profile);
 
-/// <summary>No identifier values and, of personal data, only names (docs/decisions.md#business-api-data-and-case-report); the whole Profile is at the full link.</summary>
 public sealed record ProfileSummary(
     [property: Description("名單編號（不含 DJ: 前綴）")] ProfileId ProfileId,
     [property: Description("名單鍵（DJ:<名單編號>）")] ProfileKey ProfileKey,
@@ -39,18 +38,13 @@ public sealed record ProfileSummary(
         v.Profile.Roles, v.Profile.OfficialList, v.Profile.FurtherOfficialLists, v.Profile.Findings, $"{BusinessApi.Root}/profiles/{v.ProfileId}?version={v.Version}&view=full");
 }
 
-/// <param name="Texts">By Profile id, the texts of the candidates evaluated.</param>
 public sealed record SubjectSearch(ListSearchSnapshot Snapshot, IReadOnlyDictionary<ProfileId, string> Texts);
 
 public sealed record ImportReport(IReadOnlyList<ProfileImport> Profiles, IReadOnlyList<string> Rejected,
     [property: Description("不是 UTF-8、改以 CP950（Big5）讀取的檔名，請檢查內容是否為亂碼")] IReadOnlyList<string> EncodingFallback);
 
-/// <summary>List database and retrieval; customer data stays in the Cases, and history is never overwritten.</summary>
-/// <param name="exports">What it throws beyond <see cref="IProfileExports.IsUnreadable"/> is a fault and is not caught.</param>
 public sealed class ListService(IListStore lists, IProfileExports exports, TimeProvider clock)
 {
-    // ponytail: the texts of the whole list are kept with the index so a search pins the version it searched; a store
-    // read of one version's texts by id is the upgrade when list volumes make this too large.
     private sealed record CachedIndex(long Version, ProfileIndex Index, FrozenDictionary<ProfileId, string> Texts);
 
     private CachedIndex? _index;
@@ -82,8 +76,6 @@ public sealed class ListService(IListStore lists, IProfileExports exports, TimeP
     public async Task<IReadOnlyList<RetrievedCandidate>> SearchAsync(string name, int top, CancellationToken ct) =>
         (await IndexForCurrentListVersionAsync(ct).ConfigureAwait(false)).Index.Search(name, top);
 
-    /// <summary>The version stamped, the index searched and the texts of the candidates evaluated (at most
-    /// <see cref="ProfileIndex.MaxCandidates"/>) come from one list version.</summary>
     public async Task<SubjectSearch> SearchAsync(ScreenedSubject subject, IReadOnlyCollection<Document> searchDocuments, CancellationToken ct)
     {
         var (version, index, texts) = await IndexForCurrentListVersionAsync(ct).ConfigureAwait(false);
@@ -104,8 +96,6 @@ public sealed class ListService(IListStore lists, IProfileExports exports, TimeP
     public async Task<MergeResult> MergesAsync(CancellationToken ct) =>
         ProfileMerge.Resolve(ParseInListOrder(await lists.LatestAsync(ct).ConfigureAwait(false)));
 
-    // The version is read before and after the Profiles: a capture in between means they may be of a later version, so they
-    // are read again, never cached under the earlier label.
     private async Task<CachedIndex> IndexForCurrentListVersionAsync(CancellationToken ct)
     {
         CachedIndex? index = null;
@@ -114,7 +104,6 @@ public sealed class ListService(IListStore lists, IProfileExports exports, TimeP
         return index ?? throw new ListChangingException($"The list database changed during each of {SnapshotAttempts} reads; retry the request.");
     }
 
-    // Null when a capture came between the two version reads.
     private async Task<CachedIndex?> IndexOfOneVersionAsync(CancellationToken ct)
     {
         var version = await lists.VersionAsync(ct).ConfigureAwait(false);
@@ -127,10 +116,8 @@ public sealed class ListService(IListStore lists, IProfileExports exports, TimeP
         return index;
     }
 
-    // ponytail: three reads of a quiet list is a judgement call; an import storm longer than that fails the request (retry later).
     private const int SnapshotAttempts = 3;
 
-    // On a failure it parses again in order, so the first failing record surfaces, the same one every time.
     private List<SourceProfile> ParseInListOrder(IReadOnlyList<ListProfileRecord> records)
     {
         try

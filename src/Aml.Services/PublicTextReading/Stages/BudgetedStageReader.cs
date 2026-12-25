@@ -3,9 +3,6 @@ using Aml.Core.PublicTextReading.Stages.SecondLooks;
 
 namespace Aml.Services.PublicTextReading.Stages;
 
-/// <summary>One time budget for all the language model's calls in one analysis or page reading
-/// (watchlist-and-adverse-information.md#three-readers): a spent budget is a missing answer, so a slow model costs a Case
-/// its answers, never its revision.</summary>
 public sealed class BudgetedStageReader(string name, Func<string, IReadOnlyList<string>, TimeSpan, StageAnswer?> read, TimeSpan timeout, TimeSpan budget,
     Func<string, IReadOnlyList<string>, TimeSpan, CancellationToken, Task<StageAnswer?>>? readAsync = null, StageSecondLookModel? secondLook = null)
     : IStageReader
@@ -18,12 +15,10 @@ public sealed class BudgetedStageReader(string name, Func<string, IReadOnlyList<
 
     internal bool Revisits => ReadsAsync && secondLook is not null;
 
-    /// <summary>Outside an analysis: no budget.</summary>
     public StageAnswer? Read(string text, IReadOnlyList<string> names) => read(text, names, timeout);
 
     public IStageReader ForAnalysis(TimeProvider clock) => new Spending(name, read, timeout, budget, clock);
 
-    /// <summary>The replayed answers give each question its answer once; a question not asked here is a missing answer, never a call.</summary>
     internal async Task<ReadAheadSession> ReadAheadSessionAsync(IReadOnlyList<(string Text, IReadOnlyList<string> Names)> questions, TimeProvider clock,
         StageCallObserver? observe, CancellationToken ct)
     {
@@ -55,7 +50,7 @@ public sealed class BudgetedStageReader(string name, Func<string, IReadOnlyList<
         {
             return await (observe is null ? Call() : observe(name, Call, ct)).ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // as StageVote: a call that throws is a missing answer; only a cancellation by the caller stops the analysis
+#pragma warning disable CA1031
         catch (Exception e) when (e is not OutOfMemoryException && !ct.IsCancellationRequested)
 #pragma warning restore CA1031
         {
@@ -75,7 +70,7 @@ public sealed class BudgetedStageReader(string name, Func<string, IReadOnlyList<
         public StageAnswer? Read(string text, IReadOnlyList<string> names)
         {
             var limit = Limit();
-            var started = clock.GetTimestamp(); // monotonic: a system clock jump does not move the budget
+            var started = clock.GetTimestamp();
             try
             {
                 return read(text, names, limit);
@@ -144,7 +139,6 @@ internal sealed class StageAnswers(string name)
             answers.TryGetValue(Question.Of(text, names), out var queue) && queue.TryDequeue(out var answer) ? answer : null;
     }
 
-    // Each name prefixed by its length, so no two lists of names make the same key.
     private readonly record struct Question(string Text, string Names)
     {
         public static Question Of(string text, IReadOnlyList<string> names) => new(text, string.Concat(names.Select(n => $"{n.Length}:{n}")));

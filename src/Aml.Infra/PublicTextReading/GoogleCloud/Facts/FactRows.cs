@@ -6,7 +6,6 @@ using Aml.Core.PublicTextReading.Pages;
 
 namespace Aml.Infra.PublicTextReading.GoogleCloud.Facts;
 
-/// <summary>A row as JSON, every column of its table present; Key: its value of the table's RowKey.</summary>
 internal sealed record FactRow(FactTable Table, string Key, string Json)
 {
     public int Bytes { get; } = Encoding.UTF8.GetByteCount(Json);
@@ -14,13 +13,10 @@ internal sealed record FactRow(FactTable Table, string Key, string Json)
 
 internal static class FactRows
 {
-    /// <summary>A request may be 10 MB, and escaping a row's JSON inside the request's at most doubles it.</summary>
     public const int MaxRequestRowBytes = 4 * 1024 * 1024;
 
-    /// <summary>Escapes what JSON must and leaves the rest as written.</summary>
     public static readonly JsonSerializerOptions Json = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    /// <summary>The document first and the extraction last: a reading with no extraction row is not whole. A page not READ has no reading.</summary>
     public static IReadOnlyList<FactRow> Of(FactReading reading)
     {
         var document = Row(FactTables.Document, reading);
@@ -33,7 +29,6 @@ internal static class FactRows
             .. NameKeyFact.Of(reading).Select(k => Row(FactTables.NameKey, k)), Row(FactTables.Extraction, reading)];
     }
 
-    /// <summary>In order, each part within the bound; a row over it alone is a part of its own, for the API to refuse.</summary>
     public static IReadOnlyList<IReadOnlyList<FactRow>> Parts(IReadOnlyList<FactRow> rows)
     {
         var (part, bytes) = (0, 0);

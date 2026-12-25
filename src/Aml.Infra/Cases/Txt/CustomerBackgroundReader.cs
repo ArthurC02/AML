@@ -9,7 +9,6 @@ using static Aml.Infra.PartiesAndLists.Txt.ExportValues;
 
 namespace Aml.Infra.Cases.Txt;
 
-/// <summary>The customer as subject: the background file 客戶-背景資料.txt, with the addresses and relatives the customer's other files give.</summary>
 internal static partial class CustomerBackgroundReader
 {
     internal const string FileName = "客戶-背景資料.txt";
@@ -32,7 +31,6 @@ internal static partial class CustomerBackgroundReader
     {
         var background = new BackgroundFile(export.Lines(FileName).Select(l => l.Trim()).ToArray());
         var findings = FieldFindings(background);
-        // 客戶別名 is a name form of the customer, compared with the Profile's names like the others; "-" is no alias.
         var aliases = new[] { Name("客戶別名", background.Value("客戶別名"), findings) }.OfType<string>().ToList();
         var names = new[] { Name("本地名稱", background.Value("本地名稱"), findings), Name("客戶名稱", background.Value("客戶名稱"), findings) }
             .OfType<string>().Concat(aliases).Distinct().ToList();
@@ -55,7 +53,6 @@ internal static partial class CustomerBackgroundReader
         };
     }
 
-    // Customer files: label line followed by value line; a blank value shows as the next label.
     private sealed class BackgroundFile(string[] lines)
     {
         public bool Has(string label) => Array.IndexOf(lines, label) >= 0;

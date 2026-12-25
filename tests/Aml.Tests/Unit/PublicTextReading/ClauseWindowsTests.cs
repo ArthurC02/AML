@@ -3,7 +3,6 @@ using Aml.Core.PublicTextReading.NewsModels.SuspectClauses;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>A suspect's own clause, asked alone (watchlist-and-adverse-information.md#clauses).</summary>
 [Unit(typeof(ClauseWindows))]
 public sealed class ClauseWindowsTests
 {

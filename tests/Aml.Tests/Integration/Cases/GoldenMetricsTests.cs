@@ -9,15 +9,9 @@ using Aml.Infra.Cases.Txt;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// PoC metrics over the Golden Cases (docs/plan/poc-delivery-plan.md#metrics). Prints the numbers, fails on the safety
-/// invariants, and pins Review Rate and Probable-Match Yield on this set; no target percentage is committed before
-/// representative data exists.
-/// </summary>
 [Integration(typeof(CaseAnalyzer))]
 public class GoldenMetricsTests
 {
-    // Identity truth from each expected.yaml finalDisposition.humanDecision (or disposition basis IDENTITY); null = UNRESOLVED.
     private static readonly Dictionary<string, bool?> SamePerson = new()
     {
         ["GC-01"] = false,
@@ -65,14 +59,12 @@ public class GoldenMetricsTests
         foreach (var (name, value) in metrics)
             TestContext.Current.TestOutputHelper?.WriteLine($"{name}: {(double.IsNaN(value) ? "n/a" : value.ToString("P0", System.Globalization.CultureInfo.InvariantCulture))}");
 
-        // Safety invariants.
         Assert.All(autoNoMatch, p => Assert.False(p.Truth, $"{p.Gc} auto-closed a confirmed match"));
         Assert.All(pairs, p => Assert.Equal(9, p.Explanation.Comparison.Count));
         Assert.All(pairs, p => Assert.NotEmpty(p.Explanation.ReasonCodes));
         Assert.Equal(pairs.Count, pairs.Select(p => (p.Gc, p.Hit.Profile.ProfileKey)).Distinct().Count());
         Assert.Equal(SamePerson.Count, stableCases);
 
-        // Review Rate and Probable-Match Yield on this set, as counts so a moved pair shows which way it went.
         Assert.Equal((4, 6), (pairs.Count(p => p.Hit.PairResult == ScreeningAssessment.Review), pairs.Count));
         Assert.Equal((2, 2), (probable.Count(p => p.Truth == true), probable.Count));
     }
@@ -81,12 +73,11 @@ public class GoldenMetricsTests
         SamePerson.Keys.SelectMany(gc => CaseAnalyzer.Analyze(TxtCaseReader.Read(GoldenCaseFiles.Folder(gc)), TestDates.AsOf).Hits
             .Select(h => (gc, h, ScoringRule.Identity(h.Identity, !h.Profile.IsPersonRecord)))).ToList();
 
-    /// <summary>The golden-case lines of docs/feature/scoring-rule.md#identity-score: the sum and the notes beside the rules' decision.</summary>
     [Theory]
-    [InlineData("GC-01", "0", IdentityDecision.NoMatch)]   // the veto listed, both Profiles
+    [InlineData("GC-01", "0", IdentityDecision.NoMatch)]
     [InlineData("GC-02", "0", IdentityDecision.Review)]
     [InlineData("GC-12", "0", IdentityDecision.Review)]
-    [InlineData("GC-03", "8", IdentityDecision.ProbableMatch)]   // birth year +8
+    [InlineData("GC-03", "8", IdentityDecision.ProbableMatch)]
     [InlineData("GC-11", "8", IdentityDecision.ProbableMatch)]
     public void Golden_case_scores(string gc, string total, IdentityDecision decision)
     {
@@ -104,7 +95,6 @@ public class GoldenMetricsTests
         var a = CaseAnalyzer.Analyze(input, TestDates.AsOf);
         var q = AnalysisQuality.Of(ExplanationBuilder.Build(input, a).Hits, input.Subject.Findings, a.NotEvaluatedProfiles.Count);
 
-        // Nine rows: four with a side missing, the address UNCERTAIN, no conflict; one placeholder dash in the customer data.
         Assert.Equal((1, 9, 4, 1, 0, 0), (q.Hits, q.ComparisonCells, q.MissingCells, q.UncertainCells, q.ConflictCells, q.NotEvaluatedProfiles));
         Assert.Equal((4 / 9.0, 1 / 9.0, 0.0), (q.MissingRate!.Value, q.UncertainRate!.Value, q.ConflictRate!.Value));
         Assert.Equal(new Dictionary<string, int> { ["PLACEHOLDER_DASH"] = 1 }, q.FindingCounts);

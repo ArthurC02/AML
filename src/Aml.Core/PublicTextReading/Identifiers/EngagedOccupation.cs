@@ -8,8 +8,6 @@ internal static partial class EngagedOccupation
 {
     private const int MaxEngaged = 300;
 
-    // A judgment's sentencing reasons (從事水電工作), in the clause naming the person; a role in the offence (車手) or a
-    // relative's job is not an occupation.
     internal static void Engaged(string text, int end, CollectedIdentifiers found)
     {
         var sentence = text.AsSpan(end, Math.Min(MaxEngaged, text.Length - end));
@@ -17,7 +15,6 @@ internal static partial class EngagedOccupation
         if (Relative().IsMatch(sentence)) return;
         if (EngagedIn().Match(sentence.ToString()) is not { Success: true } m || CrimeRole().IsMatch(m.Groups["o"].Value)) return;
         var job = m.Groups["o"].Value;
-        // 從事虛擬貨幣買賣 is conduct, 從事水電工作 and 擔任營業員 an occupation.
         if (!m.Groups["work"].Success && !IdentifierItem.Occupations.Any(o => job.EndsWith(o, StringComparison.Ordinal)) && !TradeEnd().IsMatch(job)) return;
         found.Add(IdentifierItem.EmployerItem().IsMatch(job) ? NewsIdentifierKind.Employer : NewsIdentifierKind.Occupation, job);
     }

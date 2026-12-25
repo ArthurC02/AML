@@ -4,14 +4,12 @@ using Aml.Infra.PublicTextReading.GoogleCloud.Facts;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-// The columns and what each holds: platform-contract.md#the-fact-store-bigquery.
 [Unit(typeof(FactRows), typeof(FactTables), typeof(FactColumn), typeof(FactReading))]
 public class FactRowsTests
 {
     private static readonly string Document = $"\"WEB:{FactPages.Id}\"";
     private static readonly string Extraction = $"\"WEB:{FactPages.Id}@{FactPages.ReadAtText}\"";
 
-    // The name keys have their own tests (NameKeyRowsTests).
     private static IReadOnlyList<FactRow> Rows(PageRecord page) => [.. FactRows.Of(new FactReading(page, FactPages.ReadAt)).Where(r => r.Table != FactTables.NameKey)];
 
     private static void Holds(FactRow row, string column, string expected) =>
@@ -19,7 +17,6 @@ public class FactRowsTests
 
     private static string Quoted(string expected) => expected.Replace('\'', '"').Replace("$document", Document, StringComparison.Ordinal).Replace("$extraction", Extraction, StringComparison.Ordinal);
 
-    // Rows of the full page: 0 the document, 1 and 2 the persons, 3 to 5 the events, 6 the extraction.
     [Theory]
     [InlineData(0, "document_key", "$document")]
     [InlineData(0, "kind", "null")]
@@ -82,7 +79,6 @@ public class FactRowsTests
     [InlineData(6, "findings", "[]")]
     public void A_column_holds_what_the_contract_says(int row, string column, string expected) => Holds(Rows(FactPages.Full())[row], column, Quoted(expected));
 
-    // Never a default: no age 0, no UNKNOWN party, no invented date.
     [Theory]
     [InlineData(2, "party", "null")]
     [InlineData(2, "stated_age", "null")]

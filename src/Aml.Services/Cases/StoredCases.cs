@@ -6,7 +6,6 @@ using Aml.Services.Ports;
 
 namespace Aml.Services.Cases;
 
-/// <summary>The read side of Case state: Cases, their revisions and hits as stored.</summary>
 public sealed class StoredCases(ICaseStore store, IJudgmentLookupStore lookups, ISearchStore searches)
 {
     public Task<CaseRecord?> GetAsync(CaseId caseId, CancellationToken ct) => store.GetAsync(caseId, ct);
@@ -15,7 +14,6 @@ public sealed class StoredCases(ICaseStore store, IJudgmentLookupStore lookups, 
 
     public async Task<CaseSummary?> GetSummaryAsync(CaseId caseId, CancellationToken ct)
     {
-        // The runs before the Case: one read as completed has written its revision, which the Case read after it holds.
         var lookup = await lookups.LatestAsync(caseId, ct).ConfigureAwait(false);
         var search = await searches.LatestAsync(caseId, ct).ConfigureAwait(false);
         return await GetDetailAsync(caseId, ct).ConfigureAwait(false) is { } d

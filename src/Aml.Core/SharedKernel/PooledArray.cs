@@ -2,7 +2,6 @@ using System.Buffers;
 
 namespace Aml.Core.SharedKernel;
 
-/// <summary>A rented array's tail holds a former renter's values; slots start stale unless rented with <c>clear: true</c>.</summary>
 internal sealed class PooledArray<T> : IDisposable
 {
     private T[]? _rented;

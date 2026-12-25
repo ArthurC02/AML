@@ -5,19 +5,15 @@ using static Aml.Tests.OllamaStandIn;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 
-/// <summary>The large language model reader's failures, its time limit and the caller's cancellation, against a stand-in Ollama server (no network).</summary>
 [Architecture(typeof(OllamaStageReader))]
 public class OllamaStageReaderLimitTests
 {
-    private static (StageAnswer? Answer, Server Server) Read(Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> reply, string text = "檢方今日起訴張文華。",
-        TimeSpan? timeout = null)
+    private static StageAnswer? Read(Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> reply, TimeSpan? timeout = null)
     {
-        var server = new Server(reply);
-        using var http = new HttpClient(server) { BaseAddress = new Uri("http://ollama.test:11434"), Timeout = timeout ?? TimeSpan.FromSeconds(120) };
-        return (new OllamaStageReader(http, "gemma4:12b-it-q4_K_M").Read(text, ["張文華", "張男"]), server);
+        using var http = new HttpClient(new Server(reply)) { BaseAddress = new Uri("http://ollama.test:11434"), Timeout = timeout ?? TimeSpan.FromSeconds(120) };
+        return new OllamaStageReader(http, "gemma4").Read("檢方今日起訴張文華。", ["張文華", "張男"]);
     }
 
-    // Each failure throws its own exception type, which the host logs (LoggingStageReader); the vote takes any as missing.
     [Fact]
     public void A_server_error_a_transport_error_and_a_timeout_each_throw_their_own_type()
     {
@@ -26,7 +22,6 @@ public class OllamaStageReaderLimitTests
         Assert.Throws<TimeoutException>(() => Read((_, ct) => Held(ct), timeout: TimeSpan.FromMilliseconds(50)));
     }
 
-    /// <summary>Awaited, a call reads and fails as the synchronous one does; the caller's own cancellation is not a timeout.</summary>
     [Fact]
     public async Task An_awaited_call_answers_and_fails_as_the_synchronous_one_and_a_cancelled_caller_is_not_a_timeout()
     {
@@ -44,8 +39,6 @@ public class OllamaStageReaderLimitTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ReadAsync((_, _) => Reply("{}"), new CancellationToken(canceled: true)));
     }
 
-    /// <summary>A call's own limit (what is left of a Case's budget) cuts off a held answer; an answer within it counts. The
-    /// limit runs on a manual clock: nothing here waits on real time but the safety bounds, which only end a hang.</summary>
     [Fact]
     public void A_call_past_its_own_limit_times_out_and_one_within_it_gives_the_stage()
     {
@@ -63,14 +56,13 @@ public class OllamaStageReaderLimitTests
         var reader = new OllamaStageReader(http, "gemma4:12b-it-q4_K_M", clock);
         try
         {
-            // Its own thread, so a loaded thread pool cannot delay the call.
             var held = Task.Factory.StartNew(() => reader.Read("檢方今日起訴張文華。", ["張文華"], TimeSpan.FromSeconds(50)),
                 TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
-            Assert.True(arrived.Wait(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken)); // safety bound only
+            Assert.True(arrived.Wait(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken));
             clock.Advance(TimeSpan.FromSeconds(49));
-            Assert.False(held.IsCompleted); // the server holds the answer and the limit has not passed
+            Assert.False(held.IsCompleted);
             clock.Advance(TimeSpan.FromSeconds(1));
-            Assert.True(((IAsyncResult)held).AsyncWaitHandle.WaitOne(TimeSpan.FromMinutes(1))); // safety bound only
+            Assert.True(((IAsyncResult)held).AsyncWaitHandle.WaitOne(TimeSpan.FromMinutes(1)));
             Assert.IsType<TimeoutException>(held.Exception?.InnerException);
         }
         finally

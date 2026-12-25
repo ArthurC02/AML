@@ -3,10 +3,6 @@ using Aml.Infra.PartiesAndLists.Txt;
 
 namespace Aml.Tests.Integration.PartiesAndLists;
 
-/// <summary>
-/// Golden Case Profiles read by ProfileExportReader: unreadable dates of birth, name order, role dates and full-width
-/// row numbers.
-/// </summary>
 [Integration(typeof(ProfileExportReader))]
 public class ProfileExportGoldenTests
 {
@@ -36,7 +32,6 @@ public class ProfileExportGoldenTests
         var bad = ProfileExportReader.ParseProfile(text.Replace("\t1990/7\t1995/12", "\t1990/13\t1995/12", StringComparison.Ordinal));
         Assert.Contains("UNPARSEABLE:職位", bad.Findings);
 
-        // The reader does not read the clock: the end is kept, and identity reads an end after the analysis date as an open term.
         var future = ProfileExportReader.ParseProfile(text.Replace("\t1990/7\t1995/12", "\t1990/7\t2099/12", StringComparison.Ordinal));
         Assert.DoesNotContain("UNPARSEABLE:職位", future.Findings);
         Assert.Equal(new PartialDate(2099, 12), future.Roles[0].To);

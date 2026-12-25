@@ -22,11 +22,9 @@ internal static partial class CaseReportEndpoints
     {
         var concurrency = configuration.GetValue<int?>("Api:ReportConcurrency") ?? 16;
         var queue = configuration.GetValue<int?>("Api:ReportQueue") ?? 64;
-        // Checked at the start: a limit that cannot work would turn every report request into a 500.
         if (concurrency < 1 || queue < 0)
             throw new InvalidOperationException("Api:ReportConcurrency must be at least 1 and Api:ReportQueue at least 0.");
         services.AddSingleton<ICaseReportSink, XlsxReportSink>();
-        // Per instance, not per user: a per-user limit needs authentication.
         services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -47,7 +45,6 @@ internal static partial class CaseReportEndpoints
     public static void MapCaseReport(this RouteGroupBuilder cases, IEndpointRouteBuilder app)
     {
         var reportLog = app.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Aml.Api.Report");
-        // A format has one sink: a second of the same name fails the start.
         var sinks = app.ServiceProvider.GetServices<ICaseReportSink>().ToDictionary(s => s.Format.Name, StringComparer.Ordinal);
         cases.MapGet("/{caseId}/report", (CaseId caseId, string? view, string? format, int? revision, StoredCases stored, CancellationToken ct) =>
             GetCaseReportAsync(caseId, view, format, revision, stored, sinks, reportLog, ct))
@@ -70,15 +67,13 @@ internal static partial class CaseReportEndpoints
         var shown = view ?? "summary";
         using var activity = AmlTelemetry.Source.StartActivity("BuildCaseReport");
         activity?.SetTag("aml.view", shown);
-        // Measured from the reads on; time waiting for a permit is in aspnetcore.rate_limiting.request.time_in_queue.
         var started = Stopwatch.GetTimestamp();
         if (await stored.GetAsync(caseId, ct) is not { } c || (revision ?? c.EffectiveRevision) is not { } rev
             || await stored.GetAnalysisAsync(c.CaseId, rev, ct) is not { } a)
             return TypedResults.NotFound();
-        activity?.SetTag("aml.case_id", c.CaseId.ToString()); // only an id that exists, never a probed one
+        activity?.SetTag("aml.case_id", c.CaseId.ToString());
         using var bytes = new MemoryStream();
         sink.Emit(CaseReport.Of(c, a, view == "full" ? ReportView.Full : ReportView.Summary), bytes);
-        // A report is a copy outside the system: record which Case, revision and view left, never its content.
         ReportIssued(reportLog, caseId.Value, rev, shown);
         KeyValuePair<string, object?> tag = new("view", shown);
         CaseTelemetry.Reports.Add(1, tag);

@@ -2,14 +2,6 @@ using Aml.Core.PublicTextReading.Stages.Forms;
 
 namespace Aml.Core.PublicTextReading.Stages.Rules;
 
-/// <summary>
-/// What a judgment, or a court's press release of its ruling, says of one person: <see cref="RulingForm.Parse"/> reads the
-/// text once; the first of <see cref="Readers"/> that speaks gives the stage.
-/// </summary>
-/// <remarks>
-/// ponytail: not read: a co-defendant's clause after the person's in the same sentence (read as the person's), and
-/// anything after the order that overturns it (the order wins).
-/// </remarks>
 internal static class RulingReading
 {
     internal static RulingResult Read(string news, IReadOnlyList<string> names) =>
@@ -17,7 +9,6 @@ internal static class RulingReading
             ? new(true, first?.Stage, text.Defendant, first?.Code)
             : default;
 
-    // The order of this list is the precedence.
     private static readonly StageRule<RulingText>[] Readers =
     [
         new(StageBasis.OrderUnderHeading, RulingRules.OrderUnderHeading), new(StageBasis.ReleaseWholeText, RulingRules.WholeRelease), new(StageBasis.ProceedsConfiscated, RulingRules.ProceedsConfiscated),

@@ -10,7 +10,6 @@ using static Aml.Api.Host.Uploads;
 
 namespace Aml.Api.PartiesAndLists;
 
-/// <summary>Routes take the Profile ID; responses add the profileKey (DJ:&lt;id&gt;).</summary>
 internal static class ProfilesEndpoints
 {
     public const int DefaultTop = 10;
@@ -95,7 +94,6 @@ internal static class ProfilesEndpoints
             ? TypedResults.Ok<IReadOnlyList<ProfileVersionResponse>>(history.Select(v => new ProfileVersionResponse(v.ProfileId, ProfileKey.Of(v.ProfileId), v.Version, v.ContentHash, v.CapturedAt)).ToList())
             : TypedResults.NotFound();
 
-    // ProfileView is registered here so its profile refers to the SourceProfile component; ContractTests fails if a reference dangles.
     private static RouteHandlerBuilder WithOkOneOfProfileViews(this RouteHandlerBuilder builder) =>
         builder.AddOpenApiOperationTransformer(async (op, ctx, ct) =>
         {
@@ -109,7 +107,6 @@ internal static class ProfilesEndpoints
         });
 }
 
-/// <summary>The fields of the import's form (<see cref="RequestFields"/>), never bound.</summary>
 internal sealed record ProfileUploadForm(IFormFileCollection Files);
 
 internal sealed record SearchProfilesRequest(string? Name, int? Top);

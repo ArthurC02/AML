@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Aml.Api.Host;
 
-/// <summary>The bank host's problems every Context's endpoints share; the part shared with the platform is <see cref="ProblemResponses"/>.</summary>
 internal static class Problems
 {
     public const string InvalidRequest = ProblemResponses.InvalidRequest;

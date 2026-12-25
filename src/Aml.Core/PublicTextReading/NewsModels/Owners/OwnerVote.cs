@@ -4,14 +4,10 @@ using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Owners;
 
-/// <summary>Per subject the labels kept and the labels the owner model is confident of, with each scored cell's score
-/// (watchlist-and-adverse-information.md#owners).</summary>
 internal sealed record OwnerVote(HashSet<string>[] Kept, HashSet<string>[] Confident, Dictionary<(int Subject, int Label), float> Scores)
 {
     internal const double Listed = EventAnswers.EventThreshold, KeepListed = .15, KeepUnlisted = .70, Sure = .40;
 
-    /// <summary>A target's active label is kept at .15 when the reading listed it, else at .70; any other cell keeps what the
-    /// reading listed. Null when the model does not give one score a row.</summary>
     internal static OwnerVote? Of(SubjectOptions[] options, IEventEvidenceModels models)
     {
         var labels = EventLabels.All;

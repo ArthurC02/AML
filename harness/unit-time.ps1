@@ -1,14 +1,5 @@
-<#
-  unit-time.ps1: the unit time guard both runners dot-source (docs/plan/poc-delivery-plan.md#speed-and-determinism). A Unit
-  case is judged warm: one over $UnitTimeLimit seconds in an xunit result file has its class run once more, in one
-  process with only those classes, one test at a time, warmed first by the assembly fixture UnitWarmUp under the switch
-  AML_UNIT_WARM_UP. A case is cleared only if it passes on that rerun within the limit, and each one cleared is printed
-  cold and warm; one over the limit, failed, skipped or not run there fails the guard, as does a run without a report.
-  Windows PowerShell 5.1 or PowerShell 7.
-#>
 $UnitTimeLimit = 0.2
 
-# The Unit cases of xunit v3 result files (-result-xml, --report-xunit-xml) over the limit: class, method, name and seconds.
 function Get-SlowUnitCases([string[]]$resultFiles) {
   foreach ($file in $resultFiles) {
     $tests = @(([xml](Get-Content -Raw -Encoding UTF8 $file)).assemblies.assembly.collection.test)
@@ -18,8 +9,6 @@ function Get-SlowUnitCases([string[]]$resultFiles) {
   }
 }
 
-# Returns $true when the reports exist and no Unit case is over the limit, or every one that was passes within it on the
-# warm rerun of its classes.
 function Test-UnitTime([string[]]$resultFiles, [string]$testDll, [string]$workDir) {
   $missing = @($resultFiles | Where-Object { -not $_ -or -not (Test-Path $_) })
   if (@($resultFiles).Count -eq 0 -or $missing.Count -gt 0) {

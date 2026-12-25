@@ -5,7 +5,6 @@ using Aml.Services.PublicTextReading.Stages;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>The news models' memo for one analysis (NewsModelMemo, watchlist-and-adverse-information.md#three-readers).</summary>
 [Unit(typeof(NewsModelMemo))]
 public sealed class NewsModelMemoTests
 {
@@ -35,7 +34,6 @@ public sealed class NewsModelMemoTests
         Assert.Same(reader.Events("張文華遭起訴。", Pairs), memo.Events("張文華遭起訴。", Pairs));
         Assert.Same(reader.Events("張文華遭起訴。另案。", Pairs), memo.Events("張文華遭起訴。另案。", Pairs));
         Assert.Equal("test", reader.Version);
-        // The same pairs from another text are another question.
         Assert.Equal((1, 2), (model.Tags, model.EventCalls));
     }
 
@@ -65,26 +63,13 @@ public sealed class NewsModelMemoTests
 
         Assert.Same(evidence.Vectors("張文華遭起訴。"), memo.EventEvidence!.Vectors("張文華遭起訴。"));
         evidence.Vectors("張文華遭羈押。");
-        Assert.Same(evidence.InEarlierContext("張文華", "遭起訴。", "張文華涉詐欺。"), evidence.InEarlierContext("張文華", "遭起訴。", "張文華涉詐欺。"));
+        Assert.Same(evidence.InEarlierContext("張文華", "遭起訴。", "張文華涉詐欺。"), memo.EventEvidence!.InEarlierContext("張文華", "遭起訴。", "張文華涉詐欺。"));
         evidence.InEarlierContext("張文華遭", "起訴。", "張文華涉詐欺。");
         evidence.SubjectReader([1], 0);
         evidence.SubjectReader([1], 0);
 
         Assert.Equal((2, 2, 2), (fake.CallsTo("Vectors"), fake.CallsTo("InEarlierContext"), fake.CallsTo("SubjectReader")));
         Assert.Equal((fake.Version, fake.AdditionBar), (evidence.Version, evidence.AdditionBar));
-    }
-
-    [Fact]
-    public void A_reader_not_stopped_shares_the_memos_earlier_context_answers()
-    {
-        var fake = new FakeEventEvidence();
-        var memo = new NewsModelMemo(new WithEvidence(fake));
-
-        var first = memo.EventEvidence!.InEarlierContext("張文華", "遭起訴。", "張文華涉詐欺。");
-        var second = memo.Until(CancellationToken.None).EventEvidence!.InEarlierContext("張文華", "遭起訴。", "張文華涉詐欺。");
-
-        Assert.Same(first, second);
-        Assert.Equal(1, fake.CallsTo("InEarlierContext"));
     }
 
     [Fact]

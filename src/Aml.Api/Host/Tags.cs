@@ -1,6 +1,5 @@
 namespace Aml.Api.Host;
 
-/// <summary>OpenAPI tags: one per business area (docs/decisions.md#business-api-data-and-case-report).</summary>
 internal static class Tags
 {
     public const string Cases = "Cases";

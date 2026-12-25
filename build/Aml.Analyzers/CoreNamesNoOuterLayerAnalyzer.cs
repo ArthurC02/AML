@@ -5,10 +5,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Aml.Analyzers;
 
-/// <summary>
-/// AML0006: no Aml.Core file names Aml.Services or Aml.Infra. Read over the text with comments and literals masked,
-/// interpolation holes read as code; a type reached through an alias, a var or a generic argument is not seen.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class CoreNamesNoOuterLayerAnalyzer : DiagnosticAnalyzer
 {

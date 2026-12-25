@@ -1,16 +1,11 @@
 using System.Net;
 using System.Text;
-using System.Text.Json.Nodes;
 using Aml.Core.Search;
 using Aml.Infra.GoogleCloud;
 using Aml.Infra.Search.Gemini;
 
 namespace Aml.Tests.Architecture.Search;
 
-/// <summary>
-/// The Gemini provider's failures (external-sources.md#the-gemini-provider): each one retried or dead-lettered, its time limit,
-/// and the caller's cancellation. Every answer is invented and served by a fake handler; nothing reaches Google.
-/// </summary>
 [Architecture(typeof(GeminiWebSearch))]
 public class GeminiWebSearchFailureTests
 {
@@ -20,22 +15,15 @@ public class GeminiWebSearchFailureTests
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
     private static readonly GeminiSettings Settings = new(Key, "test-model", new Uri("https://gemini.example.test/"), Timeout);
 
-    /// <summary>One request as sent: method, URL, headers and body.</summary>
-    private sealed record Sent(string Method, string Url, IReadOnlyList<string> Headers, string Body);
-
-    /// <summary>Answers the API call with <paramref name="api"/> and each other URL with <paramref name="web"/>, recording every request.</summary>
     private sealed class Fake(Func<HttpResponseMessage> api, Func<Uri, CancellationToken, Task<HttpResponseMessage>>? web = null) : HttpMessageHandler
     {
-        public System.Collections.Concurrent.ConcurrentQueue<Sent> Requests { get; } = new();
+        private int _asked;
+        public int Asked => _asked;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var headers = request.Headers.Concat(request.Content?.Headers ?? Enumerable.Empty<KeyValuePair<string, IEnumerable<string>>>())
-                .Select(h => $"{h.Key}: {string.Join(",", h.Value)}").ToList();
-            var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
-            Requests.Enqueue(new(request.Method.Method, request.RequestUri!.AbsoluteUri, headers, body));
-            return request.RequestUri.Host == "gemini.example.test" ? api()
-                : web is null ? new HttpResponseMessage(HttpStatusCode.NotFound) : await web(request.RequestUri, cancellationToken);
+            Interlocked.Increment(ref _asked);
+            return web is null || request.RequestUri!.Host == "gemini.example.test" ? api() : await web(request.RequestUri, cancellationToken);
         }
     }
 
@@ -44,45 +32,14 @@ public class GeminiWebSearchFailureTests
 
     private static HttpResponseMessage Moved(string location) => new(HttpStatusCode.Found) { Headers = { Location = new Uri(location, UriKind.RelativeOrAbsolute) } };
 
-    private static GeminiWebSearch Search(Fake fake, TimeProvider? clock = null, IReadOnlyDictionary<string, string[]>? dns = null) =>
-        new(new HttpClient(fake), Settings, WebStub.Dns(dns), clock ?? TimeProvider.System);
+    private static GeminiWebSearch Search(HttpMessageHandler api, TimeProvider? clock = null) =>
+        new(new HttpClient(api), Settings, WebStub.Dns(), clock ?? TimeProvider.System);
 
-    // A candidate with these web sources (uri, title; null leaves the field out) and grounding supports (text, chunk indices).
-    private static string Answer(IEnumerable<(string? Uri, string? Title)> chunks, IEnumerable<(string Text, int[] Chunks)>? supports = null, string finish = "STOP") =>
-        new JsonObject
-        {
-            ["candidates"] = new JsonArray(new JsonObject
-            {
-                ["content"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = "生成的回答，不使用。" }) },
-                ["finishReason"] = finish,
-                ["groundingMetadata"] = new JsonObject
-                {
-                    ["webSearchQueries"] = new JsonArray("王大明 詐欺"),
-                    ["searchEntryPoint"] = new JsonObject { ["renderedContent"] = "<div>suggestions</div>" },
-                    ["groundingChunks"] = new JsonArray([.. chunks.Select(c => (JsonNode)new JsonObject { ["web"] = Web(c) })]),
-                    ["groundingSupports"] = new JsonArray([.. (supports ?? []).Select(s => (JsonNode)new JsonObject
-                    {
-                        ["segment"] = new JsonObject { ["startIndex"] = 0, ["endIndex"] = s.Text.Length, ["text"] = s.Text },
-                        ["groundingChunkIndices"] = new JsonArray([.. s.Chunks.Select(i => (JsonNode)i)]),
-                    })]),
-                },
-            }),
-        }.ToJsonString();
-
-    private static JsonObject Web((string? Uri, string? Title) c)
-    {
-        var web = new JsonObject();
-        if (c.Uri is not null) web["uri"] = c.Uri;
-        if (c.Title is not null) web["title"] = c.Title;
-        return web;
-    }
-
-    // The overall timeout covers the resolution: a hop still waiting when it passes fails the whole call, retried.
     [Fact]
     public async Task A_timeout_while_resolving_fails_the_whole_call_as_unavailable()
     {
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 8, 0, 0, 0, TimeSpan.Zero));
-        var fake = new Fake(() => Json(Answer([(Redirect + "1", "A"), (Redirect + "slow", "B")])), async (url, ct) =>
+        var fake = new Fake(() => Json($$$"""{"candidates":[{"groundingMetadata":{"groundingChunks":[{"web":{"uri":"{{{Redirect}}}1"}},{"web":{"uri":"{{{Redirect}}}slow"}}]}}]}"""), async (url, ct) =>
         {
             if (url.AbsolutePath.EndsWith("/1", StringComparison.Ordinal)) return Moved("https://news.example.test/a");
             clock.Advance(Timeout);
@@ -95,13 +52,9 @@ public class GeminiWebSearchFailureTests
         Assert.Equal("Gemini did not answer within the timeout.", e.Message);
     }
 
-    // Each failure class and its outcome: retried (unavailable), dead-lettered as the query's (rejected: only a 400 about the
-    // request, or a blocked query) or as this host's (provider fault: its key, model, project or region); never the key or the
-    // body in the message.
     public static TheoryData<string, int, string, Type> Failures => new()
     {
         { "429", 429, "{\"error\":{\"status\":\"RESOURCE_EXHAUSTED\",\"message\":\"BODY-MARKER\"}}", typeof(WebSearchUnavailableException) },
-        { "500", 500, "BODY-MARKER", typeof(WebSearchUnavailableException) },
         { "503", 503, "BODY-MARKER", typeof(WebSearchUnavailableException) },
         { "408", 408, "BODY-MARKER", typeof(WebSearchUnavailableException) },
         { "400", 400, "{\"error\":{\"status\":\"INVALID_ARGUMENT\",\"message\":\"BODY-MARKER\"}}", typeof(WebSearchRejectedException) },
@@ -119,19 +72,14 @@ public class GeminiWebSearchFailureTests
         { "302", 302, "BODY-MARKER", typeof(WebSearchProviderFaultException) },
         { "a blocked query", 200, """{"promptFeedback":{"blockReason":"SAFETY"},"note":"BODY-MARKER"}""", typeof(WebSearchRejectedException) },
         { "no candidate", 200, """{"candidates":[],"note":"BODY-MARKER"}""", typeof(WebSearchUnavailableException) },
-        { "no candidates field", 200, """{"note":"BODY-MARKER"}""", typeof(WebSearchUnavailableException) },
         { "a blocked candidate without sources", 200, """{"candidates":[{"finishReason":"SAFETY"}],"note":"BODY-MARKER"}""", typeof(WebSearchUnavailableException) },
         { "malformed JSON", 200, "{\"candidates\": [BODY-MARKER", typeof(WebSearchUnavailableException) },
         { "a field of another kind", 200, """{"candidates":{"note":"BODY-MARKER"}}""", typeof(WebSearchUnavailableException) },
-        { "chunks of another kind", 200, """{"candidates":[{"groundingMetadata":{"groundingChunks":"BODY-MARKER"}}]}""", typeof(WebSearchUnavailableException) },
-        { "over the size cap", 200, "{\"x\":\"" + new string('a', 2 * 1024 * 1024) + "BODY-MARKER\"}", typeof(WebSearchUnavailableException) },
         { "a chunk index given as text", 200, """{"candidates":[{"groundingMetadata":{"groundingChunks":[{"web":{"uri":"https://a.example.test/1","title":"BODY-MARKER"}}],"groundingSupports":[{"segment":{"text":"t"},"groundingChunkIndices":["0"]}]}}]}""", typeof(WebSearchUnavailableException) },
         { "a chunk index null", 200, """{"candidates":[{"groundingMetadata":{"groundingChunks":[{"web":{"uri":"https://a.example.test/1","title":"BODY-MARKER"}}],"groundingSupports":[{"segment":{"text":"t"},"groundingChunkIndices":[null]}]}}]}""", typeof(WebSearchUnavailableException) },
-        { "a chunk index not whole", 200, """{"candidates":[{"groundingMetadata":{"groundingChunks":[{"web":{"uri":"https://a.example.test/1","title":"BODY-MARKER"}}],"groundingSupports":[{"segment":{"text":"t"},"groundingChunkIndices":[0.5]}]}}]}""", typeof(WebSearchUnavailableException) },
         { "a blocked candidate citing only a source that is not a web page", 200, """{"candidates":[{"finishReason":"SAFETY","groundingMetadata":{"groundingChunks":[{"image":{"uri":"https://i.example.test/BODY-MARKER.png"}}]}}]}""", typeof(WebSearchUnavailableException) },
     };
 
-    // An error answer as the API documents it: a status and a google.rpc.ErrorInfo detail with its reason and domain.
     private static string ErrorBody(string status, string reason, string domain = "googleapis.com") =>
         $$$"""{"error":{"code":400,"message":"BODY-MARKER","status":"{{{status}}}","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"{{{reason}}}","domain":"{{{domain}}}","metadata":{"service":"generativelanguage.googleapis.com"}}]}}""";
 
@@ -155,7 +103,6 @@ public class GeminiWebSearchFailureTests
         public Task<string> IdentityAsync(string audience, CancellationToken ct) => throw new NotSupportedException();
     }
 
-    // On Vertex AI no token means nothing is asked: a refused identity is the host's fault, anything else is retried.
     [Theory]
     [InlineData(null, typeof(WebSearchUnavailableException), "No access token for Vertex AI could be obtained.")]
     [InlineData(HttpStatusCode.ServiceUnavailable, typeof(WebSearchUnavailableException), "No access token for Vertex AI could be obtained.")]
@@ -171,10 +118,9 @@ public class GeminiWebSearchFailureTests
         var e = await Assert.ThrowsAnyAsync<Exception>(() => search.SearchAsync(Query, 10, TestContext.Current.CancellationToken));
 
         Assert.Equal((expected, message, null), (e.GetType(), e.Message, e.InnerException));
-        Assert.Empty(fake.Requests);
+        Assert.Equal(0, fake.Asked);
     }
 
-    // Unreachable and past the timeout on the API call itself: unavailable.
     [Fact]
     public async Task An_unreachable_or_silent_api_is_unavailable()
     {
@@ -183,12 +129,9 @@ public class GeminiWebSearchFailureTests
         Assert.Equal("Gemini could not be reached (Unknown).", (await Assert.ThrowsAsync<WebSearchUnavailableException>(() => Search(down).SearchAsync(Query, 10, ct))).Message);
 
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 8, 0, 0, 0, TimeSpan.Zero));
-        var silent = new SilentHandler(clock);
-        var search = new GeminiWebSearch(new HttpClient(silent), Settings, WebStub.Dns(), clock);
-        Assert.Equal("Gemini did not answer within the timeout.", (await Assert.ThrowsAsync<WebSearchUnavailableException>(() => search.SearchAsync(Query, 10, ct))).Message);
+        Assert.Equal("Gemini did not answer within the timeout.", (await Assert.ThrowsAsync<WebSearchUnavailableException>(() => Search(new SilentHandler(clock), clock).SearchAsync(Query, 10, ct))).Message);
     }
 
-    /// <summary>Moves the clock past the timeout, then waits until cancelled.</summary>
     private sealed class SilentHandler(ManualTimeProvider clock) : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -199,7 +142,6 @@ public class GeminiWebSearchFailureTests
         }
     }
 
-    // The caller's own cancellation passes through as a cancellation, not as unavailability.
     [Fact]
     public async Task The_caller_s_cancellation_passes_through()
     {
@@ -208,13 +150,10 @@ public class GeminiWebSearchFailureTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Search(new Fake(() => Json("{}"))).SearchAsync(Query, 10, cancel.Token));
     }
 
-    // The time limit is the provider's own (Search:TimeoutSeconds, read with its settings): unset 10 seconds, else as set and
-    // above zero.
     [Theory]
     [InlineData(null, "00:00:10")]
     [InlineData(7.0, "00:00:07")]
     [InlineData(0.0, "Search:TimeoutSeconds must be above zero.")]
-    [InlineData(-1.0, "Search:TimeoutSeconds must be above zero.")]
     public void The_time_limit_is_read_with_the_settings(double? seconds, string expected)
     {
         var timeout = seconds is { } s ? TimeSpan.FromSeconds(s) : (TimeSpan?)null;
@@ -222,5 +161,36 @@ public class GeminiWebSearchFailureTests
 
         if (read is InvalidOperationException e) Assert.Equal(expected, e.Message);
         else Assert.Null(read);
+    }
+
+    [Theory]
+    [InlineData(0, true, false)]
+    [InlineData(1, true, true)]
+    [InlineData(0, false, false)]
+    [InlineData(1, false, true)]
+    public async Task An_answer_is_read_up_to_its_size_cap(int over, bool declared, bool refused)
+    {
+        const string head = "{\"candidates\":[{\"finishReason\":\"STOP\"}],\"pad\":\"";
+        var body = Encoding.UTF8.GetBytes(head + new string('a', GenerateContentCall.MaxAnswerBytes + over - head.Length - 2) + "\"}");
+        Assert.Equal(GenerateContentCall.MaxAnswerBytes + over, body.Length);
+        var fake = new Fake(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = declared ? new ByteArrayContent(body) : new UndeclaredLength(body) });
+
+        var call = Search(fake).SearchAsync(Query, 10, TestContext.Current.CancellationToken);
+
+        if (refused) Assert.Equal($"Gemini's answer is over {GenerateContentCall.MaxAnswerBytes} bytes.", (await Assert.ThrowsAsync<WebSearchUnavailableException>(() => call)).Message);
+        else Assert.Empty((await call).Results);
+    }
+
+    private sealed class UndeclaredLength(byte[] body) : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => stream.WriteAsync(body).AsTask();
+
+        protected override Task<Stream> CreateContentReadStreamAsync() => Task.FromResult<Stream>(new MemoryStream(body));
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
     }
 }

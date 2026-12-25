@@ -148,6 +148,10 @@ Both readings are decision lists, of which the first rule that speaks wins (`Dec
   - Someone the text names only as a counterpart in the facts (李小四曾將股票售予張文華) stays UNKNOWN.
   - A text that never writes one of the Profile's names is about them as a whole and keeps ALLEGED.
   - Otherwise the stage is UNKNOWN.
+- The patterns `DefendantLine` and `OrderSubject` of `StagePatterns` must stay non-backtracking, because their parts overlap (上訴人即 is also 上訴人 + 即; 及 and 與 are also ideographs of a name) and a backtracking engine tries every split of a long run (2^n); that engine takes no lookaround, so `OrderSubject` lets a bare item number take its own space.
+- A word added to the glossary's `ConvictionWords` must not also stand for a request or a penalty range, and one added to `AcquittalRulingVerbs` must not be a verb of claiming (堅稱), or a request reads as CONVICTED and a claim of innocence as ACQUITTED.
+- The glossary words that bound a judgment's defendants each fail their own way: a counsel kind left out of `CounselKinds` lets the counsel's names run on as defendants, a role in `OtherPartyRoles` that is the defendant's own cuts their block short, and a word in `OpeningGoesOnWords` that may begin a name drops that defendant.
+- No word of the glossary's `Penalties` may begin another, because some patterns use the list in another order, while in `DefendantLinePrefixes` a longer word stands before the word it begins with (上訴人即 before 上訴人).
 
 #### Why the rules are few
 
@@ -247,6 +251,11 @@ One part differs from the measured run. There, one call per annotated suspect li
   - With the classifier and the news models it is the larger part of a Case, growing with the news text and with concurrent Cases (the models share the cores; throughput stops rising at about a third of the cores in concurrent Cases). On 12 cores, one Case alone: about 0.3 s for a short item, 1.3 s for 1 KB, 8 s for 5 KB; several times that under a full batch, which on long news can pass the deadline.
   - A job past the deadline is not written and fails with `TIMEOUT`, retried up to `Batch:MaxAttempts` (3) attempts in all, then `DEAD_LETTER` ([pipeline](pipeline-api-and-batch.md)).
 - Neither model's version is recorded in the revision, only the reader names on the condition (a known limit).
+- `NamedPersons/Surnames` is also an input of the stage classifier, which finds an accused's name by the same list as its training script, so a change to the list changes what the trained classifier is given.
+- `StageVote` takes every exception of a reader but running out of memory, a cancellation included, as a missing answer, which is right only because no caller's token reaches it: a token passed in would turn the caller's stop into a missing answer.
+- The second look's verification window is cropped as the measured run cropped it: the quote's midpoint is counted in the window before its ends are trimmed but applied to the trimmed window (700 code points before it), an offset kept on purpose, so correcting it changes the measured input.
+- The second look's sizes count code points, not UTF-16 units, and its sizes (6 passages, 2 near a name to keep only those) and the embedding model's prompt forms are the measured run's, so a change to any of them needs a new measurement.
+- A prompt file is read with its line ends made LF, so that a Windows checkout sends the model the prompt that was measured.
 
 #### Several news items
 
@@ -341,6 +350,9 @@ What a digest is, and that it decides nothing: [case and explanation: the news d
   - two people sentenced in one sentence share its penalties
   - several cases in one article are not told apart
 - **Caps.** At most 100 Profile names are searched, 500 occurrences of each name and 2,000 mentions kept, 1,000 event keywords looked at, 50 people and 100 events listed; slots are read from the first 2,000 characters of a sentence or clause. The reading is linear in the text: slots are read once per clause and sentence, and patterns holding an open run (dates, amounts, penalties) are non-backtracking.
+- In the word lists matched at the end of the text before a keyword or a name, the first word that fits is taken, so a longer word stands before one it ends with or begins with (`NewsRoles.Roles`: 共同被告 before 被告; `ImplausibleAgeWords.Qualifying`: 實際負責人 before 負責人; `SentenceWords.PassiveWords`: 遭到 before 遭).
+- The quoted-speech pattern (`SentencePatterns.Quoted`) is non-backtracking too, because a backtracking engine rescans to the text's end from every unclosed opening quote, which is quadratic in a text of many such marks.
+- A person's name that holds 可 before an event keyword still reads as a modal and makes the event `HEDGED`, a known limit on the safe side; only the listed neighbours (許可, 恐嚇 and the like) are skipped.
 
 ### News models
 
@@ -406,6 +418,9 @@ The reading's entry is `Core/PublicTextReading/NewsModels/NewsModelReading`, and
 - **Lineage.** `newsModelVersion` in the revision's lineage names both model files by the first 12 hex digits of their SHA-256, each followed by the input options in force (such as `:ascii-lower`), when the models read an article of a hit; else it is null.
 - **On a Case.** With and without the models the same Case is equal in every stored value except the readout and `newsModelVersion`, even when the model says something the text does not ([NewsModelCaseTests](../../tests/Aml.Tests/Integration/Cases/NewsModelCaseTests.cs), which also reads made-up reports with the trained models when `AML_NEWS_MODELS` is set).
 - **Measured.** The repository ships no news models and sets no `NewsModels:Directory`; a deployment supplies the pair. The retained pair against the three acceptance gates: [news model training](../plan/model-training.md#current-candidate-choice).
+- The steps that map a tagged name to the entity it is a form of run in a fixed order, each reading the map the steps before it left (well-formed names, pieces, other shapes, masked forms, anonymised forms, organisations, bare role words), so reordering them changes who is joined.
+- A parsed defendant row reuses the words the text's questions already asked about, so its answer replaces a listed label only when it is stronger and is never added to the sentences' probability; a row whose name is only a form merged into a different name is not asked.
+- A form's places are searched in three ways that are not interchangeable: the event questions match case and look on one character further, the name lists ignore case and look on one character further, and the participants' `FormPlaces.Apart` ignores case and looks on after the whole form.
 
 #### Paired evidence (opt-in)
 
@@ -453,6 +468,7 @@ An optional second reading of the events, off by default: it runs only when the 
 - **Re-read.** Where the frame is not the whole sentence and the person's name and frame fit the event model, the model is asked on (name, frame) alone: joint frames first, then crossed ones, then answers under 0.4, then by sentence, trigger and name; each pair once, at most 12, and no more than the classification limit (1,200) leaves after the reading's questions. The value is the label's answer, 0 when a contrary certainty label of it reaches 0.4.
 - **Models.** Occurrences go to the models 128 at a time. The current model reads 2,430 values a person: the 117 features, the three vectors and the frame's first nine values; the earlier model reads the 117 features. A person at an occurrence is evidence when either model gives 0.40 or more; it is **paired** when both do. It is **lost** when another person in the trigger's clause has a smaller of the two scores at 0.40 or more and above this person's smaller one. It is **shared** when the clause has joint words or the sentence names a group; **local** when the re-read reaches 0.40.
 - **Supported** (`SupportedEvents`): a person's label is supported when (the reading's answer is at least 0.40 or the evidence is paired) and (it is not lost, or shared, or in the trigger's clause) and (the answer is at least 0.40, or in the trigger's clause, or the smaller score at least 0.70); or when the person is named in the frame and the re-read reaches 0.40, the frame neither crossing nor holding several triggers unless the evidence is paired.
+- The order of the groups in `WordClasses.Lexical` is the trained class numbering (the first group is class 9), so a group may be neither moved, inserted nor removed without a new participant model.
 
 ##### Owners
 
@@ -500,6 +516,7 @@ An optional second reading of the events, off by default: it runs only when the 
 - **Person codes** (`PersonCodes`). Every person a code [31 + n mod 60, 31 + n div 60], n numbering the document's tagged names in order (as tagged, before a Profile name is written in), then any roster name not among them. Past 3,600 names, or with two roster entities of one name, the cast reader is not asked.
 - **Cast reader input** (`CastMarkedInput`). The subject's code between 1 and 2, another person 27 and their code, a place two persons share 27 alone; question segment: [CLS] code [SEP]. Where the sentence does not name the subject: the nearest earlier sentence naming it, 68 tokens if it is the sentence before else 36 (a third before the subject's last mark), then 28; when that is not the sentence before, 26 if a word of time or a change of subject or of phase lies between, else 28, then the last 32 tokens of the sentence before (60 when no earlier sentence names the subject); then [SEP]. An input whose subject mark, named here or earlier, is cut away is not asked.
 - **Bag score** (`BagScore`). Over a person's distinct inputs, a reader's logits per label: top the highest; p = sigmoid(0.7 · top + 0.3 · Σ wᵢ sᵢ / Σ wᵢ), wᵢ = exp((sᵢ − top) / 0.75), in double; an empty bag gives 0.
+- The word groups of `SentenceMarks.Words` that give no mark are not dead: a word they match keeps a marking word that overlaps it from being read (不服 in 不服刑事判決 keeps 服刑 from marking an earlier case).
 
 ##### Decision
 
@@ -526,4 +543,4 @@ An optional second reading of the events, off by default: it runs only when the 
 
 ## Disposition recommendation
 
-`Cases/Assessment/DispositionPolicy` makes the recommendation by [the Article 22 rules](../domain/screening-and-sources.md#disposition-recommendation). Its result (`recommendation`, reason codes, and each triggered check as a code in `pendingChecks`) is on every hit and in the explanation's conclusion, with `advisory: true` ([DispositionRecommendation](pipeline-api-and-batch.md#dispositionrecommendation)). ① is exercised by AUG-03-01 and AUG-03-02, ② by AUG-02-13 ([augmented cases](../plan/poc-delivery-plan.md#augmented-cases)), the 2026-10-14 flag by GC-12; what awaits the bank is [open](../plan/open-questions.md#article-22).
+`Cases/Assessment/DispositionPolicy` makes the recommendation by [the Article 22 rules](../domain/screening-and-sources.md#disposition-recommendation). Its result (`recommendation`, reason codes, and each triggered check as a code in `pendingChecks`) is on every hit and in the explanation's conclusion, with `advisory: true` ([DispositionRecommendation](pipeline-api-and-batch.md#dispositionrecommendation)). ① is exercised by AUG-03-01, ② by AUG-02-13 ([augmented cases](../plan/poc-delivery-plan.md#augmented-cases)), the 2026-10-14 flag by GC-12; what awaits the bank is [open](../plan/open-questions.md#article-22).

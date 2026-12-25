@@ -8,7 +8,6 @@ namespace Aml.Hosting.PublicTextReading;
 
 public static class FactStoreConfiguration
 {
-    /// <summary>The host registers GoogleApi. A missing or bad setting stops the start.</summary>
     public static void AddFactStore(this IServiceCollection services, IConfiguration configuration)
     {
         var section = configuration.GetSection("GoogleCloud");

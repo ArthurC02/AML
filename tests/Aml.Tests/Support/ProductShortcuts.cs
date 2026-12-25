@@ -19,7 +19,6 @@ internal static class ProductShortcuts
 
     extension(CaseAnalyzer)
     {
-        /// <summary>The stage readings made here, one reader's answers after another's.</summary>
         public static CaseAnalysis Analyze(CaseInput input, DateOnly asOf, IReadOnlyList<IStageReader>? stageReaders = null, IdentityRules? rules = null) =>
             CaseAnalyzer.Analyze(input, asOf, CaseAnalyzer.StageReadingRequests(input)
                 .ToDictionary(r => r.ReadingKey, r => NewsStageReading.Read(r.Texts, r.Names, stageReaders ?? [])!), rules);
@@ -34,7 +33,6 @@ internal static class ProductShortcuts
 
     extension(MainText)
     {
-        /// <summary>Through the bytes a fetch reads, as UTF-8.</summary>
         public static PageText FromHtml(string html) => MainText.FromHtml(Encoding.UTF8.GetBytes(html));
     }
 }

@@ -5,7 +5,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aml.Tests.Architecture.Host;
 
-/// <summary>An empty queue is polled every Batch:PollInterval, 2 s (pipeline-api-and-batch.md#controls), on the host's clock; a round that fails is counted.</summary>
 [Architecture(typeof(JobWorker))]
 public sealed class JobWorkerPollTests
 {
@@ -29,7 +28,6 @@ public sealed class JobWorkerPollTests
         Assert.Equal(1, beforeTheInterval);
     }
 
-    // poc-delivery-plan.md#service: aml.job.rounds.failed counts each round that failed, and the worker tries the next.
     [Fact]
     public async Task Each_round_that_fails_is_counted_and_the_next_one_runs()
     {

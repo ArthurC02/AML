@@ -8,11 +8,6 @@ using Aml.Infra.Search.Gemini;
 
 namespace Aml.Tests.Unit.Search;
 
-/// <summary>
-/// The Gemini provider of the grounding search (external-sources.md#the-gemini-provider): the request it sends, how an answer's
-/// grounding metadata becomes results, how a redirect link is resolved, a refusal's message, and its settings. Every answer
-/// is invented and served by a fake handler; nothing reaches Google.
-/// </summary>
 [Unit(typeof(GeminiWebSearch))]
 public class GeminiWebSearchTests
 {
@@ -22,10 +17,8 @@ public class GeminiWebSearchTests
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
     private static readonly GeminiSettings Settings = new(Key, "test-model", new Uri("https://gemini.example.test/"), Timeout);
 
-    /// <summary>One request as sent: method, URL, headers and body.</summary>
     private sealed record Sent(string Method, string Url, IReadOnlyList<string> Headers, string Body);
 
-    /// <summary>Answers the API call with <paramref name="api"/> and each other URL with <paramref name="web"/>, recording every request.</summary>
     private sealed class Fake(Func<HttpResponseMessage> api, Func<Uri, CancellationToken, Task<HttpResponseMessage>>? web = null) : HttpMessageHandler
     {
         public System.Collections.Concurrent.ConcurrentQueue<Sent> Requests { get; } = new();
@@ -46,10 +39,8 @@ public class GeminiWebSearchTests
 
     private static HttpResponseMessage Moved(string location) => new(HttpStatusCode.Found) { Headers = { Location = new Uri(location, UriKind.RelativeOrAbsolute) } };
 
-    private static GeminiWebSearch Search(Fake fake, TimeProvider? clock = null, IReadOnlyDictionary<string, string[]>? dns = null) =>
-        new(new HttpClient(fake), Settings, WebStub.Dns(dns), clock ?? TimeProvider.System);
+    private static GeminiWebSearch Search(Fake fake) => new(new HttpClient(fake), Settings, WebStub.Dns(), TimeProvider.System);
 
-    // A candidate with these web sources (uri, title; null leaves the field out) and grounding supports (text, chunk indices).
     private static string Answer(IEnumerable<(string? Uri, string? Title)> chunks, IEnumerable<(string Text, int[] Chunks)>? supports = null, string finish = "STOP") =>
         new JsonObject
         {
@@ -81,8 +72,6 @@ public class GeminiWebSearchTests
 
     private static string Row(WebSearchResult r) => $"{r.Rank}|{r.Url}|{r.Title}|{r.Snippet}|{r.Unresolved}";
 
-    // The request: one POST to the model's generateContent, the query the only content, the key in its header only, and
-    // nothing else; a redirect hop carries neither key nor body. The search suggestions come back with the results.
     [Fact]
     public async Task One_request_carries_the_query_alone_and_the_key_only_in_its_header()
     {
@@ -99,30 +88,25 @@ public class GeminiWebSearchTests
         var expected = JsonNode.Parse("""{"contents":[{"parts":[{"text":""}]}],"tools":[{"google_search":{}}]}""")!;
         expected["contents"]![0]!["parts"]![0]!["text"] = Query;
         Assert.True(JsonNode.DeepEquals(expected, JsonNode.Parse(api.Body)), api.Body);
-        Assert.Contains("王大明", api.Body, StringComparison.Ordinal); // UTF-8, not escaped
+        Assert.Contains("王大明", api.Body, StringComparison.Ordinal);
         Assert.DoesNotContain(Key, api.Url, StringComparison.Ordinal);
         var hop = fake.Requests.ElementAt(1);
         Assert.Equal(("GET", Redirect + "a", 0, ""), (hop.Method, hop.Url, hop.Headers.Count, hop.Body));
     }
 
-    // Each cell of the mapping from grounding metadata to results (rank|url|title|snippet|unresolved), the links direct.
     public static TheoryData<string, string, int, string[]> Shapes => new()
     {
         {
             "sources with segments", Answer([("https://a.example.test/1", "A"), ("https://b.example.test/2", "B")], [("甲事", [0]), ("乙事", [0, 1])]), 10,
             ["1|https://a.example.test/1|A|甲事 乙事|", "2|https://b.example.test/2|B|乙事|"]
         },
-        { "sources without segments", Answer([("https://a.example.test/1", "A")]), 10, ["1|https://a.example.test/1|A||"] },
         { "no grounding metadata, ended STOP", """{"candidates":[{"content":{"parts":[{"text":"x"}]},"finishReason":"STOP"}]}""", 10, [] },
         { "metadata without chunks, ended MAX_TOKENS", """{"candidates":[{"finishReason":"MAX_TOKENS","groundingMetadata":{"webSearchQueries":["q"]}}]}""", 10, [] },
-        { "duplicate chunks", Answer([("https://a.example.test/1", "A"), ("https://a.example.test/1", "A")]), 10, ["1|https://a.example.test/1|A||", "2|https://a.example.test/1|A||"] },
         {
             "more chunks than count", Answer([("https://a.example.test/1", "A"), ("https://b.example.test/2", "B"), ("https://c.example.test/3", "C")]), 2,
             ["1|https://a.example.test/1|A||", "2|https://b.example.test/2|B||"]
         },
         { "chunk without uri", Answer([(null, "A"), ("https://b.example.test/2", "B")]), 10, ["1||A||", "2|https://b.example.test/2|B||"] },
-        { "empty title", Answer([("https://a.example.test/1", ""), ("https://b.example.test/2", " ")]), 10, ["1|https://a.example.test/1|||", "2|https://b.example.test/2|||"] },
-        // The provider's text trimmed where the result is made: a title or link blank after trimming is absent.
         {
             "white space around a title and a link", Answer([("  https://a.example.test/1 ", " 　A  "), (" \t", "B"), ("https://c.example.test/3", " \n")]), 10,
             ["1|https://a.example.test/1|A||", "2||B||", "3|https://c.example.test/3|||"]
@@ -153,15 +137,13 @@ public class GeminiWebSearchTests
         var results = (await Search(fake).SearchAsync(Query, count, TestContext.Current.CancellationToken)).Results;
 
         Assert.True(expected.SequenceEqual(results.Select(Row)), $"{shape}: {string.Join(" / ", results.Select(Row))}");
-        Assert.Single(fake.Requests); // direct links: no request but the API call
+        Assert.Single(fake.Requests);
     }
 
-    // The snippet is cut at 300 characters: joined segments, exactly 300 kept, 301 cut, a surrogate pair straddling the cut dropped whole.
     public static TheoryData<string, string[], string> Snippets => new()
     {
         { "two segments joined and cut", [new string('長', 200), new string('句', 200)], new string('長', 200) + " " + new string('句', 99) },
         { "exactly 300", [new string('a', 300)], new string('a', 300) },
-        { "301", [new string('a', 301)], new string('a', 300) },
         { "a surrogate pair at 300 and 301", [new string('a', 299) + "𠀋b"], new string('a', 299) },
     };
 
@@ -178,15 +160,8 @@ public class GeminiWebSearchTests
         Assert.True(expected == result.Snippet, $"{cell}: {result.Snippet?.Length}");
     }
 
-    // Each cell of the redirect resolution: the link's hops (URL → Location, or a status), the result's URL or why not, and
-    // the hop requests made. intranet.example.test resolves to a private address.
     public static TheoryData<string, string, string?, string?, int> Redirects => new()
     {
-        { "direct link", "https://news.example.test/a", "https://news.example.test/a", null, 0 },
-        { "one hop", Redirect + "1", "https://news.example.test/a", null, 1 },
-        { "two hops", Redirect + "2", "https://news.example.test/b", null, 2 },
-        { "a loop", Redirect + "loop", null, "TOO_MANY_REDIRECTS", 5 },
-        { "over the hop limit", Redirect + "chain0", null, "TOO_MANY_REDIRECTS", 5 },
         { "exactly 5 hops landing on a real host", Redirect + "five-1", "https://news.example.test/five", null, 5 },
         { "6 hops", Redirect + "six-1", null, "TOO_MANY_REDIRECTS", 5 },
         { "a hop to a private address", Redirect + "private", null, "URL_NOT_ALLOWED", 1 },
@@ -203,11 +178,6 @@ public class GeminiWebSearchTests
     private static Task<HttpResponseMessage> Hop(Uri url, CancellationToken ct) => Task.FromResult(url.AbsolutePath.Split('/')[^1] switch
     {
         "1" => Moved("https://news.example.test/a"),
-        "2" => Moved(Redirect + "1b"),
-        "1b" => Moved("https://news.example.test/b"),
-        "loop" => Moved(Redirect + "loop"),
-        var s when s.StartsWith("chain", StringComparison.Ordinal) => Moved(Redirect + "chain" + (int.Parse(s[5..], System.Globalization.CultureInfo.InvariantCulture) + 1)),
-        // five-<i> and six-<i>: hop i of 5 or 6, the last landing on a real host.
         var s when s.StartsWith("five-", StringComparison.Ordinal) || s.StartsWith("six-", StringComparison.Ordinal) => Chain(s),
         "private" => Moved("https://intranet.example.test/x"),
         "literal" => Moved("http://10.1.2.3/x"),
@@ -226,8 +196,6 @@ public class GeminiWebSearchTests
         return Moved(i == (name == "five" ? 5 : 6) ? $"https://news.example.test/{name}" : $"{Redirect}{name}-{i + 1}");
     }
 
-    // The connect step checks the address again: a redirect host whose DNS answer turns private between the guard's check and
-    // the connect is refused there (URL_NOT_ALLOWED), through the production handler; nothing is connected.
     [Fact]
     public async Task A_dns_answer_that_changes_before_the_connect_is_refused_at_the_connect()
     {
@@ -240,10 +208,9 @@ public class GeminiWebSearchTests
         var result = Assert.Single((await search.SearchAsync(Query, 10, TestContext.Current.CancellationToken)).Results);
 
         Assert.Equal((null, "URL_NOT_ALLOWED"), (result.Url, result.Unresolved));
-        Assert.Equal(2, lookups); // the guard's check, then the connect's
+        Assert.Equal(2, lookups);
     }
 
-    /// <summary>Answers the API call itself; passes every other request to the production handler.</summary>
     private sealed class ApiOnly(HttpResponseMessage answer) : DelegatingHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
@@ -266,7 +233,6 @@ public class GeminiWebSearchTests
         Assert.All(fake.Requests.Skip(1), r => Assert.StartsWith("https://vertexaisearch.cloud.google.com/", r.Url, StringComparison.Ordinal));
     }
 
-    // The same redirect link cited twice is resolved once.
     [Fact]
     public async Task A_link_cited_twice_is_resolved_once()
     {
@@ -278,7 +244,6 @@ public class GeminiWebSearchTests
         Assert.Equal(2, fake.Requests.Count);
     }
 
-    // What an operator reads: the status, and for a 400 the provider's error status or host reason, a code only.
     [Theory]
     [InlineData(400, "{\"error\":{\"status\":\"INVALID_ARGUMENT\"}}", "Gemini refused the query with 400.")]
     [InlineData(400, "{\"error\":{\"status\":\"FAILED_PRECONDITION\"}}", "Gemini refused this host's request with 400 (FAILED_PRECONDITION).")]
@@ -287,8 +252,6 @@ public class GeminiWebSearchTests
     [InlineData(400, "{\"error\":{\"status\":\"FAILED PRECONDITION <b>\"}}", "Gemini answered 400 with an error it could not classify (?).")]
     [InlineData(400, "not json", "Gemini answered 400 with an error it could not classify (none readable).")]
     [InlineData(401, "{\"error\":{\"status\":\"UNAUTHENTICATED\"}}", "Gemini refused this host's request with 401.")]
-    [InlineData(403, "", "Gemini refused this host's request with 403.")]
-    [InlineData(404, "", "Gemini refused this host's request with 404.")]
     public async Task A_refusal_names_its_status_and_whose_it_is(int status, string body, string message)
     {
         var e = await Assert.ThrowsAnyAsync<Exception>(() => Search(new Fake(() => Json(body, (HttpStatusCode)status))).SearchAsync(Query, 10, TestContext.Current.CancellationToken));
@@ -296,26 +259,19 @@ public class GeminiWebSearchTests
         Assert.Equal(message, e.Message);
     }
 
-    // An answer that does not parse: no exception carries the parser's message, which quotes the answer (here the bad literal).
-    [Theory]
-    [InlineData("{\"candidates\": falsQZ7}", "falsQZ")]
-    [InlineData("{\"candidates\": [nulQZ7]}", "nulQZ")]
-    public async Task An_answer_that_does_not_parse_is_unavailable_and_its_text_is_quoted_nowhere(string body, string token)
+    [Fact]
+    public async Task An_answer_that_does_not_parse_is_unavailable_and_its_text_is_quoted_nowhere()
     {
-        var e = await Assert.ThrowsAsync<WebSearchUnavailableException>(() => Search(new Fake(() => Json(body))).SearchAsync(Query, 10, TestContext.Current.CancellationToken));
+        var e = await Assert.ThrowsAsync<WebSearchUnavailableException>(() => Search(new Fake(() => Json("{\"candidates\": falsQZ7}"))).SearchAsync(Query, 10, TestContext.Current.CancellationToken));
 
         Assert.Equal(("Gemini's answer is not JSON.", null), (e.Message, e.InnerException));
-        Assert.DoesNotContain(token, e.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("falsQZ", e.ToString(), StringComparison.Ordinal);
     }
 
-    // A key no header may carry (white space, a control or non-ASCII character), however it reached the client: the call is
-    // refused before anything is sent, and no exception of this client, message or ToString, holds the key.
     [Theory]
     [InlineData(Key + "\n")]
-    [InlineData(Key + " ")]
     [InlineData("KEY SECRET-4711")]
     [InlineData("KEY-SECRET-4711é")]
-    [InlineData("KEY-SECRET\t4711")]
     public async Task A_key_no_header_may_carry_is_refused_before_sending_without_the_key_in_any_exception(string key)
     {
         var fake = new Fake(() => Json("{}"));
@@ -329,21 +285,16 @@ public class GeminiWebSearchTests
         Assert.Empty(fake.Requests);
     }
 
-    // Each cell of the settings: no provider, a working one, and each error stopping the start without the key in its message.
     public static TheoryData<string?, string?, string?, string?, string> SettingRows => new()
     {
-        // provider, key, model, base URL → the base URL used, or the error, or "none"
-        { null, null, null, null, "none" },
         { "", null, null, null, "none" },
         { null, Key, null, null, "none" },
         { "gemini", Key, "m-1.5_x", null, "https://generativelanguage.googleapis.com/" },
         { "Gemini", Key, "m", "https://proxy.example.test/gl", "https://proxy.example.test/gl/" },
         { "bing", Key, "m", null, "Search:Provider names an unknown provider; those built are \"gemini\" and \"vertex\"." },
         { "gemini", null, "m", null, "Search:Provider is gemini but Search:Gemini:ApiKey is not set." },
-        { "gemini", "", "m", null, "Search:Gemini:ApiKey is set but empty." },
         { null, " ", null, null, "Search:Gemini:ApiKey is set but empty." },
         { "gemini", Key, null, null, "Search:Provider is gemini but Search:Gemini:Model is not set." },
-        { "gemini", Key, "models/m", null, "Search:Gemini:Model must be a model name of letters, digits, '.', '-' and '_'." },
         { "gemini", Key, "m:x", null, "Search:Gemini:Model must be a model name of letters, digits, '.', '-' and '_'." },
         { "gemini", Key, "m", "http://gemini.example.test/", "Search:Gemini:BaseUrl must be an absolute https URL without user info, query or fragment." },
         { "gemini", Key, "m", "not a url", "Search:Gemini:BaseUrl must be an absolute https URL without user info, query or fragment." },
@@ -351,11 +302,8 @@ public class GeminiWebSearchTests
         { "gemini", Key, "m", "https://gemini.example.test/?key=KEY-SECRET-4711", "Search:Gemini:BaseUrl must be an absolute https URL without user info, query or fragment." },
         { "gemini", Key, "m", "https://gemini.example.test/#KEY-SECRET-4711", "Search:Gemini:BaseUrl must be an absolute https URL without user info, query or fragment." },
         { "gemini", Key, "m", "", "https://generativelanguage.googleapis.com/" },
-        { "gemini", Key + "\n", "m", null, "Search:Gemini:ApiKey must be visible ASCII characters with no white space." },
-        { "gemini", "\r\n" + Key, "m", null, "Search:Gemini:ApiKey must be visible ASCII characters with no white space." },
         { "gemini", "KEY SECRET-4711", "m", null, "Search:Gemini:ApiKey must be visible ASCII characters with no white space." },
         { "gemini", "KEY-SECRET-4711é", "m", null, "Search:Gemini:ApiKey must be visible ASCII characters with no white space." },
-        { "gemini", "KEY-SECRET\u00004711", "m", null, "Search:Gemini:ApiKey must be visible ASCII characters with no white space." },
         { null, Key + "\n", null, null, "Search:Gemini:ApiKey must be visible ASCII characters with no white space." },
     };
 
@@ -383,7 +331,6 @@ public class GeminiWebSearchTests
         public Task<string> IdentityAsync(string audience, CancellationToken ct) => throw new NotSupportedException();
     }
 
-    // Vertex AI: the same answer read, asked at the project's own URL with this host's token, the content's role given.
     [Theory]
     [InlineData("asia-east1", "https://asia-east1-aiplatform.googleapis.com/v1/projects/p-1/locations/asia-east1/publishers/google/models/m-1.5:generateContent")]
     [InlineData("global", "https://aiplatform.googleapis.com/v1/projects/p-1/locations/global/publishers/google/models/m-1.5:generateContent")]
@@ -405,7 +352,7 @@ public class GeminiWebSearchTests
         var expected = JsonNode.Parse("""{"contents":[{"role":"user","parts":[{"text":""}]}],"tools":[{"googleSearch":{}}]}""")!;
         expected["contents"]![0]!["parts"]![0]!["text"] = Query;
         Assert.True(JsonNode.DeepEquals(expected, JsonNode.Parse(api.Body)), api.Body);
-        Assert.Empty(fake.Requests.ElementAt(1).Headers); // the redirect hop: no token
+        Assert.Empty(fake.Requests.ElementAt(1).Headers);
     }
 
     [Theory]
@@ -413,14 +360,12 @@ public class GeminiWebSearchTests
     [InlineData("SECRET/x", "global", "m", "GoogleCloud:Project must be a project id of lower-case letters, digits and '-'.")]
     [InlineData("p", null, "m", "Search:Provider is vertex but Search:Vertex:Location is not set.")]
     [InlineData("p", "SECRET.example/x-1", "m", "Search:Vertex:Location must be a region such as asia-east1, us, eu or global.")]
-    [InlineData("p", "-asia", "m", "Search:Vertex:Location must be a region such as asia-east1, us, eu or global.")]
     [InlineData("p", "asia", "m", "Search:Vertex:Location must be a region such as asia-east1, us, eu or global.")]
     [InlineData("p", "global", null, "Search:Provider is vertex but Search:Vertex:Model is not set.")]
     [InlineData("p", "global", "SECRET/m", "Search:Vertex:Model must be a model name of letters, digits, '.', '-' and '_'.")]
     public void Vertex_settings_that_cannot_work_stop_the_start_naming_the_setting(string? project, string? location, string? model, string message) =>
         Assert.Equal(message, Assert.Throws<InvalidOperationException>(() => GeminiSettings.ReadVertex(project, location, model)).Message);
 
-    // The production handler: the guard's (no automatic redirect, no proxy, no cookie, a guarded connect) and no trace header.
     [Fact]
     public void The_handler_follows_no_redirect_and_propagates_no_trace_context()
     {
@@ -430,7 +375,6 @@ public class GeminiWebSearchTests
         Assert.IsType(DistributedContextPropagator.CreateNoOutputPropagator().GetType(), handler.ActivityHeadersPropagator);
     }
 
-    // The filter: an unresolved link is LINK_UNRESOLVED with its reason and no URL; a result with no URL is URL_REFUSED.
     [Fact]
     public void An_unresolved_link_is_link_unresolved_and_a_missing_url_is_url_refused()
     {

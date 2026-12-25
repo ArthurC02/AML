@@ -6,17 +6,14 @@ namespace Aml.Services.Jobs;
 
 public sealed record BatchSubmitted(BatchId BatchId, int Queued, IReadOnlyList<BatchDuplicate> Duplicates);
 
-/// <summary>An item not queued, and the job that holds its key.</summary>
 public sealed record BatchDuplicate(IdempotencyKey IdempotencyKey, BatchId? BatchId, JobId JobId, JobStatus Status);
 
 public enum BatchView { NotYetSucceeded, Every }
 
 public sealed record BatchStatus(BatchId BatchId, int Pending, int Running, int Succeeded, int DeadLetter, IReadOnlyList<JobItem> Items, string? NextPageToken = null);
 
-/// <summary>A batch as its caller sees it: queued, read back, run again; the <see cref="JobDispatcher"/> runs its jobs.</summary>
 public sealed class BatchService(IJobStore queue, TimeProvider clock)
 {
-    /// <param name="jobsOfBatch">The jobs to queue, given the new batch's id.</param>
     public async Task<BatchSubmitted> SubmitAsync(Func<BatchId, IReadOnlyList<NewJob>> jobsOfBatch, CancellationToken ct)
     {
         var batchId = new BatchId(Guid.CreateVersion7().ToString());

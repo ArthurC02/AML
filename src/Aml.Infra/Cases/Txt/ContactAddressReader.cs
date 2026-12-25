@@ -5,15 +5,12 @@ using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
 
 namespace Aml.Infra.Cases.Txt;
 
-/// <summary>The customer's addresses in the contact file 客戶-聯絡資料.txt.</summary>
 internal static class ContactAddressReader
 {
     internal const string FileName = "客戶-聯絡資料.txt";
 
     private static bool IsCountryHeading(string line) => line.EndsWith(CountryHeadingSuffix, StringComparison.Ordinal);
 
-    // Contact file: a "<role>(國家)" heading, then "地址" and the address, then the block's own "國家" label and value; a
-    // blank address shows as that label.
     internal static List<Address> Read(string[] lines, List<string> findings)
     {
         var contact = lines.Select(l => l.Trim()).ToArray();

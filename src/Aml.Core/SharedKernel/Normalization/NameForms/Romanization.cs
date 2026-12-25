@@ -4,7 +4,6 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.SharedKernel.Normalization.NameForms;
 
-/// <summary>A search variant only: never converted back to Chinese and never a new source name.</summary>
 public static class Romanization
 {
     private const int MinSyllables = 2;
@@ -20,7 +19,6 @@ public static class Romanization
         return x.Any(o => o.Length == sourceOrder.Length && o.Zip(sourceOrder).All(t => t.First.Set.Overlaps(t.Second.Set)));
     }
 
-    /// <summary>Hanyu Pinyin keys (ü as V) for retrieval across scripts; capped per word order so every word order is kept.</summary>
     public static IReadOnlyList<string> ReadingKeys(string name)
     {
         var n = TextFolding.Nfkc(name);
@@ -28,8 +26,6 @@ public static class Romanization
         return SyllableReadingsPerWordOrder(name)?.SelectMany(o => Product(Array.ConvertAll(o, r => r.InOrder)).Take(MaxReadingKeys)).Distinct().ToList() ?? [];
     }
 
-    // ponytail: a fixed cap keeps the index small; a name past it may miss a reading match (identity-adjudication.md#retrieval-modes).
-    // Three syllables of four readings each (4 × 4 × 4) fit whole.
     public const int MaxReadingKeys = 64;
 
     private static bool HasHanzi(string name)
@@ -50,7 +46,6 @@ public static class Romanization
         return readable ? Product(sets).Take(MaxReadingKeys).ToList() : [];
     }
 
-    // White space and punctuation add nothing; false for a character that leaves the name unread.
     private static bool AddReadings(Rune r, List<string[]> sets)
     {
         if (!HanziReadings.TryGetValue(r.Value, out var readings)) return !IsUnreadUnknownOrOtherScript(r);
@@ -76,7 +71,6 @@ public static class Romanization
         return string.Concat(parts);
     }
 
-    // Counts the picks on like an odometer, the last option fastest; false once every pick has wrapped.
     private static bool NextPick(IReadOnlyList<string[]> options, int[] pick)
     {
         var last = options.Count - 1;
@@ -88,8 +82,6 @@ public static class Romanization
     {
         var words = NameComparison.NameTokens(name).SelectMany(w => w.Split([',', '.'], StringSplitOptions.RemoveEmptyEntries)).ToArray();
         if (words.Length == 0) return null;
-        // ponytail: a hyphen marks Taiwanese passport style (Chi-Hung is ji/qi, not chi); a name-level system detector is
-        // the upgrade if reviewed cases show misses.
         var taiwanStyle = words.Any(w => w.Contains('-', StringComparison.Ordinal));
         var readingsPerWord = new List<SyllableReadings[]>();
         var read = 0;
@@ -125,10 +117,8 @@ public static class Romanization
         return key.Length is > 0 and <= MaxWordLetters && key.All(char.IsAsciiLetter) && Split(key, 0, acc, new bool[key.Length]);
     }
 
-    /// <summary>A longer word is no romanized Chinese name, and the split recurses once per syllable.</summary>
     public const int MaxWordLetters = 48;
 
-    // ponytail: longest syllable first (XIAN, not XI'AN). A failed position is not retried, so the split is linear.
     private static bool Split(string s, int i, List<string> acc, bool[] failed)
     {
         if (i == s.Length) return true;
@@ -140,7 +130,6 @@ public static class Romanization
         return false;
     }
 
-    // The n letters at i are a syllable and the rest of the word splits after it.
     private static bool SplitAfterSyllable(string s, int i, int n, List<string> acc, bool[] failed)
     {
         var candidate = s.AsSpan(i, n);
@@ -170,7 +159,6 @@ public static class Romanization
     private static readonly string[][] Rows = EmbeddedTables.Lines("romanization.txt").Select(l => l.Split('\t')).ToArray();
     private static readonly HashSet<string> Pinyin = Rows.Select(r => r[PinyinColumn]).ToHashSet();
 
-    // ponytail: the passport list is controlled and grows from reviewed cases.
     private static readonly (string Spelling, string Pinyin)[] PassportSpellings = [("LEE", "LI"), ("JENN", "REN"), ("JONG", "ZHONG"), ("SOONG", "SONG")];
 
     private static readonly Dictionary<string, HashSet<string>> Spellings = Rows
@@ -181,12 +169,10 @@ public static class Romanization
     private static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> PinyinBySpan = Pinyin.GetAlternateLookup<ReadOnlySpan<char>>();
     private static readonly Dictionary<string, HashSet<string>>.AlternateLookup<ReadOnlySpan<char>> SpellingsBySpan = Spellings.GetAlternateLookup<ReadOnlySpan<char>>();
 
-    // Worked out once for every syllable and shared read-only, not per name.
     private static readonly FrozenDictionary<string, (SyllableReadings Pinyin, SyllableReadings TaiwanStyle)> ReadingsOf =
         Pinyin.Concat(Spellings.Keys).Distinct(StringComparer.Ordinal)
             .ToFrozenDictionary(s => s, s => (SyllableReadings.Of(Readings(s, false)), SyllableReadings.Of(Readings(s, true))), StringComparer.Ordinal);
 
-    // Data/hanzi-pinyin.txt rows: Pinyin, then every character with that reading.
     private static readonly Dictionary<int, string[]> HanziReadings = BuildHanzi();
 
     private static Dictionary<int, string[]> BuildHanzi() =>

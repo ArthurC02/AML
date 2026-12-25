@@ -4,15 +4,6 @@ using Aml.Core.PublicTextReading.Ages;
 
 namespace Aml.Tests.Integration.PublicTextReading;
 
-/// <summary>
-/// A generated set: two to four numbers in every accepted form, joined by link material alone, in every marker form before
-/// and after the name, English and Chinese, with short aliases found inside link words and names ending in 之 or 周,
-/// sometimes with a four-digit year among them. The numbers on the marker's side of the year are a chain: no age is certain,
-/// the item is not read completely, and exactly their ages are read, uncertain, neither widened nor at the event, with those
-/// past the year only where an English marker's reach takes them. One number beside a year, a duration or a weekday is read
-/// certain where a closed form holds it (age N and (aged N, …) are none) (identity-rules.md#age-stated-in-a-source). The
-/// expected ages come from the generator, not from the reading.
-/// </summary>
 [Integration(typeof(NewsStated), typeof(NumberChains))]
 public sealed class LinkedAgeSweepTests
 {
@@ -25,14 +16,12 @@ public sealed class LinkedAgeSweepTests
         ("五", 5), ("一", 1), ("九", 9), ("五六十", null),
     ];
 
-    // A number every closed form reads alone, in English forms and in Chinese ones.
     private static readonly (string Text, int Age)[] EnglishPlain = [("45", 45), ("60", 60), ("７", 7), ("３０", 30)];
     private static readonly (string Text, int Age)[] ChinesePlain = [.. EnglishPlain, ("四十五", 45), ("六十", 60), ("五", 5), ("九", 9)];
 
     private static readonly string[] Neighbours = [Year, "6-month", "6 months", "90 days", "2 weeks", "3.5 months"];
     private static readonly string[] Ordinals = ["星期五", "上週三", "禮拜六", "之一", "周三", "周一"];
 
-    // Link material: only the comma, first, ends a closed form on either side; after the others the number is read uncertain.
     private static readonly string[] EnglishSeparators = [", ", " to ", " and ", " or ", "-", "/"], ChineseSeparators = ["，", "、", "至", "和", "/"];
 
     private static readonly string[] Pieces =
@@ -44,9 +33,6 @@ public sealed class LinkedAgeSweepTests
     private static readonly string[] NameLast = [", was indicted.", ", the court said.", "; he denied it."];
     private static readonly string[] NameFirst = [" was indicted.", ", a trader, was indicted.", " was named on Friday."];
 
-    // Names (the full name and its alias), form, the marker word (null in Chinese), whether the marker follows the numbers,
-    // whether a year or a neighbour may stand beside them (only on the side away from the name), and whether a closed form
-    // reads one number alone (age N, (aged N, …) and an approximation word are none).
     private static readonly (string Names, string Form, string? Marker, bool MarkerAfter, bool Beside, bool Closed, string[] Suffixes)[] Forms =
     [
         ("Chang Wen-hua", "{0}-year-old Chang Wen-hua{1}", "year", true, true, true, NameFirst),
@@ -120,7 +106,6 @@ public sealed class LinkedAgeSweepTests
         var neighbour = marker is null && random.Next(2) == 0 ? Ordinals[random.Next(Ordinals.Length)] : Neighbours[random.Next(Neighbours.Length)];
         var separators = marker is null ? ChineseSeparators : EnglishSeparators;
         var separator = separators[random.Next(separators.Length)];
-        // A duration nearest an unread English marker states an age in months: no age at all (aged 6 months, 45).
         var durationFirst = marker is not null && !markerAfter && neighbour != Year && random.Next(2) == 0;
         var certain = closed && separator == separators[0] && !durationFirst;
         var numbers = markerAfter ? $"{neighbour}{separator}{number}" : durationFirst ? $"{neighbour}{separator}{number}" : $"{number}{separator}{neighbour}";
@@ -128,15 +113,12 @@ public sealed class LinkedAgeSweepTests
         var r = NewsStated.Read(text, names.Split('|'));
         Assert.True(certain == r.ReadsCompletely, text);
         Assert.True(r.Ages.Concat(r.FullFormAges).All(a => !a.StatedAtEventTime && (a.Upper ?? a.Age) == a.Age), text);
-        // One stated number is one age, however many of the Profile's forms read it (45-year-old Ou Wen-hua is 45 once).
         Assert.Equal($"{text} {(durationFirst ? "" : $"{age}{(certain ? "" : "?")}")}", $"{text} {Show(r.Ages)}");
         Assert.Equal($"{text} {(certain ? $"{age}" : "")}", $"{text} {Show(r.FullFormAges)}");
     }
 
     private static string Show(IEnumerable<StatedAge> ages) => string.Join(",", ages.Select(a => $"{a.Age}{(a.Uncertain ? "?" : "")}"));
 
-    // An English marker reads every number on its side within its reach, short of a mention: the far chain is read whole when
-    // its number nearest the marker lies inside. A Latin form touching a letter, or one lower-case word, is no mention.
     private static bool FarInReach(string text, string[] names, string marker, bool markerAfter, int at, List<(string Text, int? Age)> written, int farCount)
     {
         var starts = written.Select(n => at = text.IndexOf(n.Text, at, StringComparison.Ordinal) + n.Text.Length).Select((end, k) => end - written[k].Text.Length).ToList();
@@ -162,7 +144,6 @@ public sealed class LinkedAgeSweepTests
         !(start > 0 && Latin(text[start - 1])) && !(end < text.Length && Latin(text[end]))
         && text[start..end] is var form && (form.Any(char.IsUpper) || form.Any(c => c is ' ' or '-'));
 
-    // Latin script: Basic Latin to Latin Extended-B, and Latin Extended Additional (Nguyễn); a Chinese character is none.
     private static bool Latin(char c) => char.IsLetter(c) && c is <= 'ɏ' or >= 'Ḁ' and <= 'ỿ';
 
     private static List<(string Text, int? Age)> Draw(Random random, int count) =>
@@ -170,7 +151,6 @@ public sealed class LinkedAgeSweepTests
 
     private static List<int> Ages(List<(string Text, int? Age)> numbers) => [.. numbers.Where(n => n.Age is not null).Select(n => n.Age!.Value)];
 
-    // English link words are words: two of them meet across a space.
     private static string Link(Random random) =>
         Enumerable.Range(0, random.Next(1, 4)).Select(_ => Pieces[random.Next(Pieces.Length)])
             .Aggregate("", (link, piece) => link.Length > 0 && char.IsAsciiLetter(link[^1]) && char.IsAsciiLetter(piece[0]) ? $"{link} {piece}" : link + piece);

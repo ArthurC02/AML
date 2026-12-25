@@ -4,7 +4,6 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>Who may be left out of a lookup by the birth year (system-overview.md#the-flow-a-lookup), a condition a row.</summary>
 [Unit(typeof(StatedBirthYears))]
 public class StatedBirthYearsTests
 {
@@ -15,7 +14,6 @@ public class StatedBirthYearsTests
     private static bool LeftOut(PageRecord page, string name, int? year, DateOnly? today = null) =>
         StatedBirthYears.LeaveOut(page, LookupPages.Person(page, name), year, today ?? Today);
 
-    // Each page is of 15 June 2026; 1980 is 46 years before it.
     [Theory]
     [InlineData("no birth year is sent", Far, "張文華", null, false)]
     [InlineData("a birth year three years off", "被告張文華（1977年12月31日生）遭起訴。", "張文華", 1980, true)]
@@ -40,7 +38,6 @@ public class StatedBirthYearsTests
     public void A_person_is_left_out_only_where_every_stated_value_is_far(string condition, string text, string name, int? year, bool leftOut) =>
         Assert.True(leftOut == LeftOut(LookupPages.Of(text, LookupPages.Day), name, year), condition);
 
-    // The bank takes 1899-12-31 and 1900-01-01 for no date, and a day to come for a mistake: nothing is concluded on either.
     [Theory]
     [InlineData(1898, true)]
     [InlineData(1899, false)]
@@ -54,7 +51,6 @@ public class StatedBirthYearsTests
     [Fact]
     public void This_year_leaves_out_again_once_it_is_over() => Assert.True(LeftOut(LookupPages.Of(Far), "張文華", 2026, new(2026, 12, 31)));
 
-    // 76 years before 2026 is 1949 or 1950, far from 1980, wherever the age may count at all.
     [Theory]
     [InlineData("a publication day", 2026, 6, 15, PublicationSource.Metadata, true)]
     [InlineData("a day read from the text", 2026, 6, 15, PublicationSource.Text, true)]
@@ -69,11 +65,9 @@ public class StatedBirthYearsTests
         PartialDate? on = year is { } y ? new PartialDate(y, month, day) : null;
 
         Assert.True(leftOut == LeftOut(LookupPages.Of("被告張文華（76歲）遭起訴。", on, source), "張文華", 1980), condition);
-        // A birth date needs no publication date.
         Assert.True(LeftOut(LookupPages.Of(Far, on, source), "張文華", 1980), condition);
     }
 
-    // Dated a day ahead: the bank counts the age from the next day on, and the person is then in doubt.
     [Fact]
     public void An_age_that_will_count_later_holds_the_person_already() =>
         Assert.False(LeftOut(LookupPages.Of(Far + "張文華（46歲）否認。", new(2026, 12, 5)), "張文華", 1980));
@@ -83,7 +77,6 @@ public class StatedBirthYearsTests
     {
         var page = LookupPages.Of("被告張文華（1950年3月1日生）遭起訴。張文華（70歲）否認。", LookupPages.Day);
 
-        // 70 on 15 June 2026: born from 16 June 1955 to 15 June 1956.
         Assert.Equal(new StatedBirthYears(1950, 1956), StatedBirthYears.Of(page, LookupPages.Person(page, "張文華"), Today));
     }
 

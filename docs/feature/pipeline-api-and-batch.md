@@ -33,6 +33,8 @@ NOT_EVALUATED > HIT > REVIEW > NO_HIT > NOT_APPLICABLE
 - Any candidate not evaluated (`notEvaluatedProfiles`) and any candidate row not read (`unreadCandidateRows`, 1-based lines of 案件資訊) makes the revision incomplete and its Case result NOT_EVALUATED: stored, not published. No pair result is ever NOT_EVALUATED, so the Case result alone says whether a revision is complete.
 - HIT and REVIEW pairs are listed individually; aggregation never hides a pair.
 - A Case without candidates after a completed retrieval is NO_HIT; the retrieval scope is not recorded ([explainability](identity-adjudication.md#explainability)).
+- The enum `ScreeningAssessment` is declared in the precedence order, lowest first, and the Case result is the maximum of the pair results, so reordering its values or adding one out of place changes Case results.
+- `ResultLabels.Of` has no discard arm on purpose, so a new `ScreeningAssessment` value without a label fails the build (CS8509).
 
 ### Decision records
 
@@ -138,6 +140,8 @@ Every route is in the group `/api/v1` (`BusinessApi.Root`, the prefix's one home
 
 `POST /api/v1/batches` returns `202` with `Location` and `batchId`, `queued` and `duplicates`: the items whose idempotency key a job not dead-lettered already holds, each naming that job. When every item is a duplicate the new `batchId` has no job and reads as `404`. A body over `Api:MaxRequestBytes` (100 MB) is `413`.
 
+- `no-store` and `nosniff` are set as the response starts, because the exception handler clears headers set before it and an error answer would go out without them.
+
 ### Profile import
 
 `POST /api/v1/profiles/import` takes `名單資料_<id>.txt`, `.html` or `.htm` files, decoded as Case files are, and returns:
@@ -158,6 +162,7 @@ encodingFallback[]  file names that are not UTF-8 and were read as CP950, import
 - `POST /api/v1/profiles/search` (`INDEX_SEARCH`) and `GET /api/v1/cases/{caseId}/candidates` (`source=table`, the default: the Case's own candidate table, `CONTROLLED_SET`; `source=search`: the list search kept with its latest input) return candidates with `profileId`, `profileKey`, `matchedName`, `route`, `score`, `mode` and `truncated`, at most `top` (1 to 100, default 10). `truncated` is true on every candidate when the result holds fewer Profiles than matched, or more than `top` because exact alias and reading matches are never cut. The index is built from one list version (read before and after its Profiles; a list still changing after three reads is `503 LIST_CHANGING`) and rebuilt on the first search after a capture.
 - `GET /api/v1/profiles/{profileId}` returns one captured Profile, at its latest version unless `?version=` names another, with or without the `DJ:` prefix. `view=summary` leaves out dates of birth and death, documents, other identifiers, addresses, relationships and sources.
 - `GET /api/v1/profiles/merges` returns `{ groups, rejected }`. Each group has `profileIds`, `profileKeys`, `edges` (each accepted merge with `a`, `b`, `basis` and `documentKey`) and `basis`; `rejected` lists every link of a would-be group that merges nothing, with `conflict`: `MERGE_GENDER_CONFLICT(a,b)`, `MERGE_DOB_CONFLICT(a,b)` or `OVERSIZED_GROUP` ([Profile-level deduplication](identity-adjudication.md#profile-level-deduplication)).
+- The texts of the whole list are kept in memory with the index, so that a search returns texts of the version it searched; when the list grows too large for that, the texts are to be read from the store by id and version.
 
 ## Views
 
@@ -171,6 +176,8 @@ A Case, a hit and a Profile are returned whole by default; `view=summary` leaves
 - **Revision**: the full record of one revision, the explanation and audit view: result, explanation, lineage and data quality. `GET …/revisions` lists every revision with its time, case result, whether it is effective and how many changes it made.
 
 The hit views read the effective revision unless `?revision=` names another; any other `view` is `INVALID_REQUEST`. Views and revision records leave out null fields; the summaries also leave out empty lists.
+
+- A Case summary reads the latest lookup and search runs before it reads the Case, so that a run shown as completed has its revision in the Case shown with it.
 
 ## Pagination
 
@@ -365,6 +372,7 @@ How it is sent:
 - A concurrency limit lets `Api:ReportConcurrency` (default 16) build at once and `Api:ReportQueue` (default 64) wait, oldest first; past both, `429` with `Retry-After: 1` before the Case is read. The limit is per instance, not per user; values that cannot work stop the start. A report takes about 1 ms of CPU and 13 KB for a Golden Case, so the limit mainly bounds the database reads and memory a burst takes.
 - Telemetry: `aml.reports`, `aml.report.duration` (ms, reads included, the wait for a permit not) and `aml.report.size` (bytes), each tagged with `view`; a `BuildCaseReport` span; rejected requests in `aspnetcore.rate_limiting.*`.
 - When a deployment adds compression, output caching or CORS: leave the report out of compression (compressing a response that holds secrets over HTTPS invites BREACH) and out of output caching, which ignores `no-store`; a browser client on another origin reads the file name only if CORS exposes `Content-Disposition`. Limits per user and alerts on bulk downloads wait for authentication ([open questions](../plan/open-questions.md#case-and-execution)).
+- The report names the name statistics by their source file, not by the country code, because a country code is also a customer's value and is kept out of the default view.
 
 ## Durable batch execution
 
@@ -496,9 +504,14 @@ Whenever one of these dead-letters a job, each [job owner](#sql-catalog) runs it
 
 Ceiling: many concurrent workers cause wasted attempts; upgrade to `UPDLOCK, READPAST` (SQL Server) or `FOR UPDATE SKIP LOCKED` (Oracle) when measured.
 
+- The claim and the writes of a job's outcome take no cancellation token: a claim cancelled after its commit would leave jobs `RUNNING` with no task to run or release them, and a stopping host must still record work already stored.
+- A reclaimed job waits `Batch:RetryDelay` before it is due, because it may be the job that crashed its worker and would else take the next one down at once.
+
 ## Persistence
 
 SQLite for the PoC, replaced later by Microsoft SQL Server or Oracle; Dapper + DbUp, no EF Core ([decisions: application, persistence and batch](../decisions.md#application-persistence-and-batch)).
+
+- A stored `PartialDate` is read through setters compiled once per member (`AmlJson`), because setting the fields by reflection made a stored Case's dates 1.6 times slower to read.
 
 ### Structure
 
@@ -516,7 +529,26 @@ SQLite for the PoC, replaced later by Microsoft SQL Server or Oracle; Dapper + D
 | `list_profile` | every captured Profile version with the SHA-256 of its normalized export text; rows are never updated or deleted |
 | `web_page` | one row per page, its latest fetch, its reading as JSON, the job it is queued under and whether it is `transient`; a fetch overwrites the previous one. With `Platform:Url` set it stays empty on the bank host |
 
-The schema is one script, `0001_baseline.sql`, whose comments say what each column and index is for. The PoC database is disposable ([decisions: business API, data and case report](../decisions.md#business-api-data-and-case-report)): a change to the script or to the stored JSON format raises `StoredFormat.Version` (Core, `SharedKernel`) and the same number in the script, its `PRAGMA user_version`. Startup refuses a database of another version, naming both and saying to delete the file (with its `-wal` and `-shm`). Old formats are never read; a stored record that does not read as its type fails, and so does one missing an enum its record's constructor takes without a default, which would otherwise read as the enum's first value, NO_MATCH or EXACT (`AmlJson`). From the first production database on, every change is an add-only script after this one.
+What the names of the columns and indexes do not say:
+
+| Column or index | What it is |
+|---|---|
+| `case_input.files_json` | of the latest revision, what a search job re-analyzes and what the Case's candidates are read from |
+| `analysis_lineage.pages_json` | the received pages used, each with its text hash; the text is in `case_input` |
+| `analysis_quality` | cell counts; a rate is a count over `comparison_cells` |
+| `hit_reason.reason_kind`, `seq` | `IDENTITY`, `PAIR` or `DISPOSITION`, and the order the reasons were emitted in |
+| `job.payload`; `web_page.main_text`, `reading_json` | the long columns, kept last because SQLite reads a row's columns in order and a query for the others then never reads them |
+| `ix_job_batch_order` | a batch's items in page order, so `Job.ListItems` does not sort the batch |
+| `web_page.status`, `problem` | `PENDING`, `READ`, `REFUSED` or `FAILED`, the last two with a `PAGE_PROBLEM` code |
+| `web_page.requested_at`, `job_id` | the request its fetch belongs to, and the `FETCH_PAGE` job it is queued under; an outcome of any other job is not stored |
+| `web_page.published_on`, `published_on_source` | ISO at its precision (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`), null when the source is `MISSING`; else `METADATA`, `TEXT` or `UPDATE_DATE` |
+| `web_page.last_requested_at`, `ix_web_page_last_request` | a transient page's latest request, from which its [bound](platform-contract.md#transient-bound) counts, null on a kept page; the index holds the transient pages alone, so the bound, which runs with every submit, reads no kept row |
+| `ix_web_page_pending` | the `PENDING` pages alone with every column the job worker's upkeep reads, so each round reads no page row |
+| `search_run.status`, `judgment_lookup_run.status` | `QUEUED`, `WAITING`, `COMPLETED` or `FAILED`; `QUEUED`, `COMPLETED`, `NOT_SUPPORTED` or `FAILED`. `problem` is the dead job's error code; these and `completed_at` are columns beside the JSON, so that the job store fails a run in the transaction that dead-letters its job |
+| `search_run.write_intent` | what its job set out to write before it wrote a Case revision, as JSON ([controls](#controls)); null when it never wrote |
+| `ix_search_case`, `ix_judgment_lookup_case` | a [Case summary](#views)'s read of the Case's latest run |
+
+The schema is one script, `0001_baseline.sql`. The PoC database is disposable ([decisions: business API, data and case report](../decisions.md#business-api-data-and-case-report)): a change to the script or to the stored JSON format raises `StoredFormat.Version` (Core, `SharedKernel`) and the same number in the script, its `PRAGMA user_version`. Startup refuses a database of another version, naming both and saying to delete the file (with its `-wal` and `-shm`). Old formats are never read; a stored record that does not read as its type fails, and so does one missing an enum its record's constructor takes without a default, which would otherwise read as the enum's first value, NO_MATCH or EXACT (`AmlJson`). From the first production database on, every change is an add-only script after this one.
 
 The JSON in `case_analysis` is the full record; the fact tables are an index of it for calibration and monitoring queries, written in the same transaction.
 
@@ -564,6 +596,8 @@ Multilingual names on SQL Server require `nvarchar`; `varchar` without a UTF-8 c
 | `SearchStore.QueueAsync`, `JudgmentLookupStore.QueueAsync` | the job and the run `QUEUED` under it (transactional outbox) |
 | `JobStore.ClaimAsync` | the claim of every job taken in one round |
 
+- A replayed batch item breaks both the primary key and the unique key of `aml_case`, and SQLite does not say which it reports first, so both violations mean "already exists".
+
 ### The page store's writes
 
 The page store's port (`Services/Ports/IPageStore`) assumes no transaction, so that a store without one shared with the job queue can take its place: each operation writes in an order whose every prefix is harmless, and the same operation run again completes it and then changes nothing.
@@ -593,6 +627,9 @@ Every write goes through `SqliteDatabase.WriteAsync`. Each write runs as its own
 Measured on golden cases with a scratch database: submitting 500 jobs takes about 0.15 s. The analysis is about 0.6 ms of CPU per case, so throughput is set by the single writer: with every commit synced, about 90 jobs/s with 4 workers, 230 with 16, 390 with 32 (the default) and 470 with 64; without a sync, as batch jobs commit, about 230 with one worker and 480 with 32 or more. Storing one analysis takes about 1.3 ms without the commit, a claim about 2.7 ms with one worker. This document holds the throughput figures; others link here.
 
 `temp_store = MEMORY` keeps a savepoint's sub-journal in memory for the whole write, so memory peaks at the largest single write: a rerun or lease reclaim of very many jobs, since every row it updates carries its payload. In the job table the payload is the last column, so the claim and status queries never read it; the claim index follows the claim order and holds `next_attempt_at`, so a claim neither sorts the queue nor reads the rows of jobs still waiting.
+
+- `synchronous` is set at the start of every batch, because a pooled connection keeps the value of its last batch and a durable write could else commit without a sync.
+- A write once queued cannot be cancelled: it runs in some batch whatever its caller does, so the caller waits for its outcome.
 
 ### SQL catalog
 

@@ -11,7 +11,6 @@ using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Aml.Platform.Search;
 
-/// <summary>The query may hold a customer's name form: it is never logged, traced, stored or answered back.</summary>
 internal static class SearchesEndpoints
 {
     public const string Tag = "Searches";
@@ -52,13 +51,11 @@ internal static class SearchesEndpoints
         .WithTags(Tag);
     }
 
-    /// <summary>What evidence-api asks of search (platform-contract.md#three-services): the head line's JSON at once.</summary>
     public static void MapInternalSearch(this IEndpointRouteBuilder app) =>
         app.MapPost("/" + PlatformSearch.Internal, SearchAsync).WithName("searchAndSubmit").ExcludeFromDescription();
 
     private static async Task<Results<DocumentStream, ProblemHttpResult>> SearchWebAsync(IGroundingSearch? search, HttpRequest http, PageReceiver pages, TimeProvider clock, CancellationToken ct)
     {
-        // Without a provider the body is not even read.
         if (search is null)
             return ProblemResponses.Of(StatusCodes.Status501NotImplemented, NotConfigured, "This host has no web search provider configured, so it searches nothing.",
                 "Set Search:Provider with the provider's settings on the platform (docs/feature/external-sources.md#grounding-search-source-3).", new { problem = NotConfigured });
@@ -80,7 +77,6 @@ internal static class SearchesEndpoints
             refused = ProblemResponses.Of(ProblemResponses.InvalidRequest, "The request cannot be searched.", Fix, [.. errors]);
         refused ??= DocumentsEndpoints.WaitRefused(request!.WaitSeconds, Fix);
         if (refused is not null) return (null, null, refused);
-        // The provider's exceptions are neither passed on nor logged.
         try
         {
             return (request, SearchWebResponse.Of(await search.SearchAsync(request!.Query!, request.Count!.Value, ct)), null);
@@ -102,7 +98,6 @@ internal static class SearchesEndpoints
         _ => null,
     };
 
-    // Never a value of the request.
     private static List<object> Errors(SearchWebRequest? request)
     {
         var errors = new List<object>();

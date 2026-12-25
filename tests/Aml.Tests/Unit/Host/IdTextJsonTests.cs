@@ -5,11 +5,6 @@ using Aml.Core.Search;
 
 namespace Aml.Tests.Unit.Host;
 
-/// <summary>
-/// An id that checks nothing but null text (CaseId, JobId, BatchId, IdempotencyKey, SearchId, LookupId, TriggerEventId, ProfileId) is in the
-/// stored and wire JSON exactly the string it replaced: its text as a value or a dictionary key, a null id left out when
-/// written and read back as null, and any other token refused.
-/// </summary>
 [Unit(typeof(AmlJson))]
 public class IdTextJsonTests
 {
@@ -36,7 +31,6 @@ public class IdTextJsonTests
     public void A_null_id_is_left_out_when_written() =>
         Assert.Equal("""{"batchId":"b-1"}""", JsonSerializer.Serialize(new Payload(null!, new BatchId("b-1")), AmlJson.Options));
 
-    // A payload's null or missing id reads as null, as the string did, so the handler's check can dead-letter it.
     [Theory]
     [InlineData("""{"jobId":null,"batchId":"b-1"}""")]
     [InlineData("""{"batchId":"b-1"}""")]

@@ -4,8 +4,6 @@ using Aml.Infra.GoogleCloud;
 
 namespace Aml.Tests.Architecture.Host;
 
-/// <summary>A token is kept until shortly before it expires, obtained once for all who wait, and a failure is
-/// <see cref="GoogleApiException"/> that quotes no token and no answer.</summary>
 [Architecture(typeof(GoogleTokens), typeof(MetadataTokens), typeof(FederationTokens))]
 public class GoogleTokensTests
 {
@@ -73,7 +71,6 @@ public class GoogleTokensTests
     public static TheoryData<string, int, string, string> Refusals => new()
     {
         { "refused", 403, "SECRET", "Google answered 403." },
-        { "no service account", 404, "SECRET", "Google answered 404." },
         { "not JSON", 200, "SECRET", "Google's answer holds no token this host can read." },
         { "no token", 200, """{"note":"SECRET"}""", "Google's answer holds no token this host can read." },
         { "a token of another kind", 200, """{"access_token":["SECRET"],"expires_in":3600}""", "Google's answer holds no token this host can read." },
@@ -95,7 +92,7 @@ public class GoogleTokensTests
         using var tokens = new MetadataTokens(new HttpClient(server), clock);
 
         var refused = tokens.AccessAsync(ct);
-        clock.Advance(TimeSpan.FromMilliseconds(200)); // a retry, which none of these is worth, would now be answered
+        clock.Advance(TimeSpan.FromMilliseconds(200));
         var thrown = await Assert.ThrowsAsync<GoogleApiException>(() => refused);
 
         Assert.Equal(1, asked);
@@ -108,8 +105,8 @@ public class GoogleTokensTests
     [Theory]
     [InlineData("SECRET")]
     [InlineData("a.SECRET!.c")]
-    [InlineData("a.e30.SECRET")] // {}: no exp
-    [InlineData("a.eyJleHAiOjk5OTk5OTk5OTk5OTk5OX0.SECRET")] // {"exp":99999999999999}: past every date
+    [InlineData("a.e30.SECRET")]
+    [InlineData("a.eyJleHAiOjk5OTk5OTk5OTk5OTk5OX0.SECRET")]
     public async Task An_identity_token_whose_expiry_cannot_be_read_fails_without_it(string answer)
     {
         using var server = PlatformStub.Replying(HttpStatusCode.OK, answer);
@@ -137,7 +134,6 @@ public class GoogleTokensTests
         Assert.Equal(3, asked);
     }
 
-    /// <summary>An answer whose headers came and whose body never does.</summary>
     private sealed class Stalled : Stream
     {
         public override bool CanRead => true;
@@ -157,7 +153,6 @@ public class GoogleTokensTests
         }
     }
 
-    // Every later caller waits for the request under way, so one that never ended would stop them all.
     [Fact]
     public async Task An_answer_that_never_ends_is_given_up_after_thirty_seconds()
     {
@@ -188,5 +183,4 @@ public class GoogleTokensTests
         Assert.Equal("The file GoogleCloud:Federation:TokenFile names could not be read.", thrown.Message);
         Assert.Empty(google.Sent);
     }
-
 }

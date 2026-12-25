@@ -7,7 +7,6 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Infra.PartiesAndLists.Txt;
 
-/// <summary>A Profile's attached news file: a media article or a court press release, its header read and its text folded.</summary>
 internal static partial class ProfileNewsReader
 {
     private const int MaxProviderLine = 60;
@@ -15,46 +14,31 @@ internal static partial class ProfileNewsReader
     private static bool IsProviderLine(string line) =>
         line.Length is > 0 and <= MaxProviderLine && line.Any(char.IsLetter) && !line.Any(CjkText.IsCjk);
 
-    // The media header: id, section, headline, author, word count, then the date line (the sixth line); two spare lines
-    // for a headline or section that wraps. Past it the text is body.
     private const int MediaHeaderLines = 8;
 
     internal static NewsItem Read(ProfileId profileId, string[] rawLines)
     {
         var lines = rawLines.Select(l => l.Trim()).ToArray();
-        // The media date line is read in the header block only, so a body line that is just a date never becomes the
-        // header date; the court shape only when that block has none, so a "公告日：…" line in an article's body cannot flip it.
         var dateIndex = Array.FindIndex(lines, 0, Math.Min(lines.Length, MediaHeaderLines), l => NewsDate().IsMatch(l));
         var item = (dateIndex < 0 ? ReadCourtRelease(profileId, lines) : null) ?? ReadArticle(profileId, lines, dateIndex);
-        // The text the rules read is the reading fold of the text (extraction-and-normalization.md#text-cleaning); it keeps length.
         return item with { Text = TextFolding.ForReading(item.Text) };
     }
 
-    // Media article: id line, section, headline, author, "522 字", "2017 年 5 月 9 日" (or "2017年5月9日"), publication,
-    // then optionally a source code (only when a language line follows it), a language and a copyright line; the body; the
-    // provider line, "文件 <id>" and a UI version line. The text the readers see is the headline and the body.
     private static NewsItem ReadArticle(ProfileId profileId, string[] lines, int dateIndex)
     {
-        // The document line is the trailer only in trailer position: the last such line, followed by nothing but blank
-        // lines and the UI version line. A body line such as "文件 A123" stays body.
         var docIndex = Array.FindLastIndex(lines, l => NewsDocument().IsMatch(l));
         if (docIndex >= 0 && lines[(docIndex + 1)..].Any(l => l.Length > 0 && !VersionLine().IsMatch(l))) docIndex = -1;
         var title = lines.ElementAtOrDefault(2) ?? "";
         var docId = docIndex >= 0 ? NewsDocument().Match(lines[docIndex]).Groups[1].Value : null;
         if (dateIndex < 0) return new NewsItem(profileId, docId, title, null, null, string.Join('\n', lines));
 
-        // Through the date parser, which half-widths full-width digits and refuses 13月 or 2月30日: an impossible date is no date;
-        // nor is a placeholder or a date before the earliest publication year a received page may have.
         var g = NewsDate().Match(lines[dateIndex]).Groups;
         var published = Publication(PartialDate.Parse($"{g[1].Value}/{g[2].Value}/{g[3].Value}"));
-        var start = Math.Min(dateIndex + 2, lines.Length); // a file cut after its date line has no body
+        var start = Math.Min(dateIndex + 2, lines.Length);
         bool At(int i, Regex r) => i < lines.Length && r.IsMatch(lines[i]);
-        if (At(start, SourceCodeLine()) && At(start + 1, LanguageLine())) start++; // the source code is known by its place
+        if (At(start, SourceCodeLine()) && At(start + 1, LanguageLine())) start++;
         if (At(start, LanguageLine())) start++;
         if (At(start, CopyrightLine())) start++;
-        // In the full trailer (provider, 文件 <id>, UI <version>) the provider line stands before 文件: a short line without a
-        // CJK character after a Chinese body. Without the version line, or when that line is CJK text or the body is not
-        // Chinese (an English body's last line cannot be told from a company name), it is body.
         var fullTrailer = docIndex > start && At(docIndex + 1, VersionLine()) && IsProviderLine(lines[docIndex - 1])
             && lines[start..(docIndex - 1)].Any(l => l.Any(CjkText.IsCjk));
         var end = docIndex >= start ? Math.Max(start, fullTrailer ? docIndex - 1 : docIndex) : lines.Length;
@@ -62,9 +46,6 @@ internal static partial class ProfileNewsReader
         return new NewsItem(profileId, docId, title, lines.ElementAtOrDefault(dateIndex + 1), published, Body(title, lines[start..end]));
     }
 
-    // Court press release: "公 告 日：106.05.09" (a dotted 民國 date; share-link text may follow), "發布單位：<court>",
-    // "標 題：<title>", "檔案下載：" and the file name; then the body. The header is the leading block only: a label after
-    // the body is body. Null when that block has no dated 公告日 label.
     private static NewsItem? ReadCourtRelease(ProfileId profileId, string[] lines)
     {
         var headerEnd = -1;
@@ -86,7 +67,6 @@ internal static partial class ProfileNewsReader
             || (i > 0 && ReleaseDownload().IsMatch(lines[i - 1]) && AttachmentName().IsMatch(l));
     }
 
-    // A dotted three-part date is read as 民國 only here, after the 公告日 label; a four-digit year is a Gregorian one.
     private static PartialDate? ReleaseDateOf(Match m)
     {
         var (y, mo, d) = (m.Groups["y"].Value, m.Groups["m"].Value, m.Groups["d"].Value);
@@ -104,7 +84,6 @@ internal static partial class ProfileNewsReader
     [GeneratedRegex("^文件 (\\S+)$")]
     private static partial Regex NewsDocument();
 
-    // After the publication: a source code (SMPL), a language (中文(繁體)) and a copyright line, in that order.
     [GeneratedRegex("^[A-Z][A-Z0-9]{1,11}$")]
     private static partial Regex SourceCodeLine();
 

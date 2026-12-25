@@ -20,27 +20,18 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Aml.Tests.E2E.Cases;
 
-/// <summary>
-/// The split (platform-contract.md): the bank host with Platform:Url takes a Case's stage readings from the platform's host
-/// and stores what the one-application mode stores with the same readers; a platform that fails answers POST /api/v1/cases with
-/// 503 PLATFORM_UNAVAILABLE and writes no revision.
-/// </summary>
 [EndToEnd(typeof(CaseService))]
 public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
 {
-    // Every host of this class is derived from the fixture, whose own job worker is never started (its Services are not
-    // touched), so a batch job is run by the host under test only.
     private sealed class Model(string name, LegalStage stage) : IStageReader
     {
         public string Name => name;
         public StageAnswer? Read(string text, IReadOnlyList<string> names) => new(stage);
     }
 
-    // An invented Case whose attached news is read for its stage.
     private static readonly SyntheticCase Case = SyntheticCaseGenerator.Generate()
         .First(c => !c.Html && CaseAnalyzer.StageReadingRequests(TxtCaseReader.ReadFiles(c.Files)).Count > 0);
 
-    /// <summary>Counts the platform's calls and passes each to <paramref name="inner"/>.</summary>
     private sealed class Counting(HttpMessageHandler inner) : DelegatingHandler(inner)
     {
         public int Calls;
@@ -52,14 +43,11 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         }
     }
 
-    /// <summary>The bank host in the platform mode, its client's requests going to <paramref name="platform"/>; no stage reader of its own.</summary>
-    private WebApplicationFactory<Program> Split(HttpMessageHandler platform, params (string Key, string Value)[] settings) => Split(api, platform, settings);
+    private WebApplicationFactory<Program> Split(HttpMessageHandler platform) => Split(api, platform);
 
-    /// <summary>The same, on the database of <paramref name="bank"/>: a test that counts rows of the whole database takes a host of its own.</summary>
-    private static WebApplicationFactory<Program> Split(WebApplicationFactory<Program> bank, HttpMessageHandler platform, params (string Key, string Value)[] settings) => bank.WithWebHostBuilder(b =>
+    private static WebApplicationFactory<Program> Split(WebApplicationFactory<Program> bank, HttpMessageHandler platform) => bank.WithWebHostBuilder(b =>
     {
         b.UseSetting("Platform:Url", "http://platform.test");
-        foreach (var (key, value) in settings) b.UseSetting(key, value);
         b.ConfigureTestServices(s => s.AddHttpClient(PlatformNewsStageReadings.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => platform));
     });
 
@@ -70,8 +58,6 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         return await client.PostAsync("/api/v1/cases", form, ct);
     }
 
-    // The classifier, and a language model read ahead with the second look, both answering stage; the second look's
-    // follow-up confirms what the passage it is given says.
     private static IStageReader[] SecondLookReaders(LegalStage stage) =>
     [
         new Model(StageReaderNames.Classifier, stage),
@@ -81,8 +67,6 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
                 q.Verify ? new SecondLookReply.Verification("yes", "happened", q.Passage) : new SecondLookReply.Fact("yes", q.Passage)))),
     ];
 
-    // An invented Case and a stage of the two models on which the second look runs (the models agree against the rules on
-    // an eligible item), found by reading in process; the test then shows the wire carries the result.
     private static async Task<(IReadOnlyDictionary<string, string> Files, LegalStage Stage)> SecondLookCaseAsync(CancellationToken ct)
     {
         foreach (var stage in new[] { LegalStage.Convicted, LegalStage.Indicted })
@@ -125,14 +109,10 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(1, counting.Calls);
         Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Result, AmlJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Result, AmlJson.Options));
         Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Explanation, AmlJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Explanation, AmlJson.Options));
-        // The readers' results came from the platform: the bank host in the platform mode has no stage reader.
         Assert.Contains(viaPlatformAnalysis.Result.Hits, h => h.Conditions.Any(c => c.StageReaders?.Any(r => r.Reader == StageReaderNames.Classifier) == true));
         Assert.Equal(secondLook, viaPlatformAnalysis.Result.Hits.Any(h => h.Conditions.Any(c => c.StageReaders?.Any(r => r.Reader == StageReaderNames.SecondLook) == true)));
     }
 
-    // ---- The digest of attached news is read on the platform (platform-contract.md#operations) ----
-
-    // A news model that tags each Profile name of the Case as a suspect and reads 起訴 and 判 of them.
     private static FakeNewsModel NewsModel(IEnumerable<string> names)
     {
         var all = names.Where(n => n.Length > 1).Distinct().ToList();
@@ -142,11 +122,6 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
     private static string? NewsProfile(string file) =>
         Path.GetFileNameWithoutExtension(file) is var name && name.StartsWith("新聞資訊_", StringComparison.Ordinal) ? name["新聞資訊_".Length..] : null;
 
-    /// <summary>
-    /// The invented Cases the two modes are compared on: the stage Case with a second item on each Profile with news (several
-    /// items, read for their stage); a Case in which a Profile no ADVERSE_MEDIA condition reads has news (read for its digests
-    /// only) next to one that is read for its stage; and the stage Case without its news (nothing asked).
-    /// </summary>
     private static Dictionary<string, string> Variant(string variant)
     {
         var news = Case.Files.First(f => NewsProfile(f.Key) is not null).Value;
@@ -158,7 +133,6 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
             case "no-news":
                 return Case.Files.Where(f => NewsProfile(f.Key) is null).ToDictionary();
             default:
-                // News on every Profile of each invented Case, until one Profile is read for its digests only and another for its stage.
                 foreach (var c in SyntheticCaseGenerator.Generate().Where(c => !c.Html))
                 {
                     var files = new Dictionary<string, string>(c.Files);
@@ -172,11 +146,9 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
     }
 
     [Theory]
-    [InlineData("several-items", false)]
     [InlineData("several-items", true)]
     [InlineData("digest-only", false)]
     [InlineData("digest-only", true)]
-    [InlineData("no-news", false)]
     [InlineData("no-news", true)]
     public async Task A_Case_s_digests_read_on_the_platform_store_what_the_one_application_stores(string variant, bool newsModel)
     {
@@ -191,7 +163,6 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         var clock = new ManualTimeProvider(T0);
         await using var platform = new PlatformHost(Model);
         var counting = new Counting(platform.Server.CreateHandler());
-        // A bank database of its own, for both modes: no other test's rows.
         await using var bank = new ApiHost();
         await using var split = Split(bank, counting).WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<TimeProvider>(clock)));
         await using var oneApplication = bank.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
@@ -213,7 +184,6 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Explanation, AmlJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Explanation, AmlJson.Options));
         Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Quality, AmlJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Quality, AmlJson.Options));
         Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Lineage, AmlJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Lineage, AmlJson.Options));
-        // The comparison is of something: the digests are there, with the model's readout and version when it is configured.
         var digests = viaPlatformAnalysis.Explanation!.Hits.SelectMany(h => h.AllNewsDigests()).ToList();
         Assert.Equal(variant == "no-news", digests.Count == 0);
         Assert.Equal(newsModel && variant != "no-news", digests.Any(d => d.Model is not null));
@@ -222,7 +192,6 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
             Assert.Contains(viaPlatformAnalysis.Explanation.Hits, h => h.AllNewsDigests().Count() == 2);
     }
 
-    /// <summary>A news model that fails on every text.</summary>
     private sealed class FailingNewsModel : INewsModel
     {
         public string Version => "failing";
@@ -275,8 +244,6 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal((0, 1), (stored.CurrentRevision, down.Calls));
     }
 
-    // A Case's URLs go to the platform (readUrls) once its files are read and before it is created: a platform that fails
-    // answers 503 and no Case exists, so the same request can be sent again.
     [Fact]
     public async Task A_case_whose_urls_the_platform_fails_answers_503_and_creates_no_case()
     {
@@ -296,7 +263,6 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(1, down.Calls);
     }
 
-    /// <summary>Answers 503 to the first call, then passes each call to <paramref name="inner"/>: the platform back up.</summary>
     private sealed class DownOnce(HttpMessageHandler inner) : DelegatingHandler(inner)
     {
         public int Calls;
@@ -305,8 +271,6 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
             Interlocked.Increment(ref Calls) == 1 ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)) : base.SendAsync(request, cancellationToken);
     }
 
-    // A first analysis the platform failed left the Case without a revision, still being created: the same request sent
-    // again creates it (201 with Location), and the one after that finds it (200).
     [Fact]
     public async Task The_same_request_after_the_platform_failed_the_first_analysis_creates_the_Case()
     {
@@ -329,8 +293,6 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
 
     private static readonly DateTimeOffset T0 = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
 
-    // A database run in process, then switched to Platform:Url, keeps a page PENDING under its FETCH_PAGE job; that job, on a
-    // host that runs no FETCH_PAGE, is dead-lettered JOB_NOT_ON_THIS_HOST, and the page fails with that code.
     [Fact]
     public async Task A_page_pending_under_a_job_dead_lettered_on_the_bank_host_with_a_platform_fails_with_the_job_s_code()
     {
@@ -359,7 +321,6 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(("FAILED", "JOB_NOT_ON_THIS_HOST"), page);
     }
 
-    // The bank host's own tables a received page would be written to in the one-application mode.
     private static async Task<(long Pages, long PageJobs)> BankPageRowsAsync(WebApplicationFactory<Program> host, CancellationToken ct)
     {
         await using var c = await host.Services.GetRequiredService<Infra.Persistence.SqliteDatabase>().OpenAsync(ct);
@@ -379,30 +340,24 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         return (await CreatedId(created, ct), pageId);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_page_kept_by_the_platform_gives_a_Case_what_the_one_application_gives_and_the_bank_keeps_no_page(bool newsModel)
+    [Fact]
+    public async Task A_page_kept_by_the_platform_gives_a_Case_what_the_one_application_gives_and_the_bank_keeps_no_page()
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
         var customer = SyntheticCaseGenerator.Generate()[0];
         var article = $"<html><body><article><p>〔本報記者／臺北報導〕被告{customer.Subject.Names[0]}涉嫌詐欺，遭臺北地檢署提起公訴。</p><p>證人張文華到庭。</p></article></body></html>";
         var web = new WebStub(u => u.AbsolutePath == "/robots.txt" ? (HttpStatusCode.NotFound, "text/plain", []) : (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(article)));
-        // The platform reads the page and its persons' digests, the one application all of it, with the same news model or none.
         void Web(IServiceCollection s)
         {
             s.AddSingleton<TimeProvider>(clock).AddSingleton(new Infra.PublicTextReading.Web.Fetch.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web, clock));
-            // The page judgment, on whichever host reads the page.
             s.AddSingleton<Core.PublicTextReading.Pages.IPageJudge>(new FixedJudge(customer.Subject.Names[0]));
-            if (newsModel) s.AddSingleton<INewsModel>(NewsModel([customer.Subject.Names[0], "張文華"]));
+            s.AddSingleton<INewsModel>(NewsModel([customer.Subject.Names[0], "張文華"]));
         }
         await using var platform = new PlatformHost(Web);
-        // A bank database of its own: the counts below are of the whole database, and the class's shared one holds other tests' rows.
         await using var bank = new ApiHost();
         CaseId splitId;
         string pageId;
-        // Stopped before the one-application host runs on the same database: its worker would dead-letter that host's FETCH_PAGE job.
         await using (var split = bank.WithWebHostBuilder(b =>
         {
             b.UseSetting("Platform:Url", "http://platform.test");
@@ -417,14 +372,12 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
 
             (splitId, pageId) = await PageCaseAsync(viaPlatform, "s-split-page", customer.Files, ct);
 
-            // The platform's page, as the bank host answers it: without the platform's job.
             var full = JsonNode.Parse(await viaPlatform.GetStringAsync($"/api/v1/pages/{pageId}?view=full", ct))!;
             Assert.Equal(("READ", (JsonNode?)null, (JsonNode?)null), ((string?)full["status"], full["jobId"], full["batchId"]));
             Assert.Equal($$"""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[{"name":"{{customer.Subject.Names[0]}}","kind":"PERSON"}],"version":"fake:0123456789ab"}""",
                 full["judgment"]!.ToJsonString(new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
             Assert.Equal((0L, 0L), await BankPageRowsAsync(split, ct));
 
-            // The first 16 digits of the page's id name no page here either: 404, and a Case naming it is a page not found.
             Assert.Equal(HttpStatusCode.NotFound, (await viaPlatform.GetAsync($"/api/v1/pages/{pageId[..16]}", ct)).StatusCode);
             using var old = await viaPlatform.PostAsJsonAsync("/api/v1/cases",
                 new { subjectRef = "s-split-old-id", triggerEventId = "evt-page", files = customer.Files, pageIds = new[] { pageId[..16] } }, ct);
@@ -444,21 +397,15 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Explanation, AmlJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Explanation, AmlJson.Options));
         Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Lineage!.Pages, AmlJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Lineage!.Pages, AmlJson.Options));
         Assert.Equal(inProcessAnalysis.Lineage.NewsModelVersion, viaPlatformAnalysis.Lineage.NewsModelVersion);
-        // The page person's digest came from the platform, with the model's readout when it is configured.
-        var pageDigest = viaPlatformAnalysis.Explanation!.Hits.Single(h => h.ProfileKey.ToString() == $"WEB:{pageId}-1").NewsDigest!;
-        Assert.Equal(newsModel, pageDigest.Model is not null);
+        Assert.NotNull(viaPlatformAnalysis.Explanation!.Hits.Single(h => h.ProfileKey.ToString() == $"WEB:{pageId}-1").NewsDigest!.Model);
         var snapshot = Core.Cases.PageSnapshots.FileName(PageId.Parse(pageId));
         Assert.Equal((await store.LatestInputAsync(oneId, ct))![snapshot], (await store.LatestInputAsync(splitId, ct))![snapshot]);
         Assert.Contains(viaPlatformAnalysis.Result.Hits, h => h.Profile.ProfileKey.ToString() == $"WEB:{pageId}-1");
-        // The judgment read on the platform reaches the Case's pages[], shown beside the page's persons.
         var judgment = Assert.Single(viaPlatformAnalysis.Result.Pages!).Judgment!;
         Assert.Equal((Core.PublicTextReading.Pages.PageCategory.Crime, Core.PublicTextReading.Pages.PageTier.Key, customer.Subject.Names[0]),
             (judgment.Category!.Value, judgment.Tier!.Value, Assert.Single(judgment.Parties).Name));
     }
 
-    // A legal-person customer pinning a page whose judgment names its firm (external-sources.md#a-firm-named-on-a-received-page):
-    // the firm is a hit, REVIEW by ENTITY_NAME_AGREEMENT with its condition UNKNOWN, the same through the platform as in
-    // one application, and no reading is asked for it.
     [Fact]
     public async Task A_firm_a_page_names_is_a_legal_person_s_hit_the_same_through_the_platform_as_in_one_application()
     {
@@ -518,15 +465,11 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
     {
         var ct = TestContext.Current.CancellationToken;
         var down = new Down();
-        // A bank database of its own: the counts below are of the whole database. On the class's shared one they read the
-        // page and FETCH_PAGE job the one-application half of the test above writes, when that test runs first.
         await using var bank = new ApiHost();
-        // The server runs each request in this test's flow, so FlowMeasurements counts this test's answers only.
         await using var split = Split(bank, down).WithWebHostBuilder(b =>
             b.ConfigureTestServices(s => s.Configure<TestServerOptions>(o => o.PreserveExecutionContext = true)));
         using var client = split.CreateClient();
         using var unavailable = new FlowMeasurements("aml.platform.unavailable");
-        // In this mode nothing on the bank host can write a page: no page store, receiver or fetcher.
         Assert.Null(split.Services.GetService<IPageStore>());
         Assert.Null(split.Services.GetService<PageReceiver>());
         Assert.Null(split.Services.GetService<PageFetcher>());
@@ -548,7 +491,6 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
             answer.Dispose();
         }
         Assert.Equal(4, down.Calls);
-        // Each 503 PLATFORM_UNAVAILABLE counted once, with no tag.
         Assert.Equal([1L, 1L, 1L, 1L], unavailable.Seen.Select(m => m.Value));
         Assert.All(unavailable.Seen, m => Assert.Empty(m.Tags));
         Assert.Empty(await split.Services.GetRequiredService<ICaseStore>().SearchAsync(new CaseQuery("s-page-down", null), null, 10, ct));

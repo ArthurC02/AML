@@ -7,10 +7,6 @@ using Microsoft.Data.Sqlite;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 
-/// <summary>
-/// The page store's upkeep (external-sources.md#where-the-page-lives): a page left without its job is queued once and
-/// only after the grace, and fetched by the worker with no submit.
-/// </summary>
 [Architecture(typeof(PageStore), typeof(PageReceiver))]
 public sealed class PageStopGraceTests : IDisposable
 {
@@ -30,7 +26,6 @@ public sealed class PageStopGraceTests : IDisposable
     private static LocalPages Pages(TestDatabase db, TimeProvider clock) => new(new PageStore(db.Db),
         (u, _) => Task.FromResult(new PageFetch(u.AbsoluteUri, "text/html", "h", "標題", "被告王大明涉嫌詐欺，遭臺北地檢署提起公訴。")), clock);
 
-    // Every column the operations write, of the page rows and of the FETCH_PAGE job rows.
     private static async Task<string[]> StateAsync(TestDatabase db, CancellationToken ct)
     {
         await using var c = await db.Db.OpenAsync(ct);
@@ -52,8 +47,6 @@ public sealed class PageStopGraceTests : IDisposable
         await c.ExecuteAsync("DROP TRIGGER stop");
     }
 
-    // Run before PageFetcher.StrandedAfter, the upkeep queues nothing (a live submit may be between its two writes); after it,
-    // the job of the uninterrupted submit; run again, nothing more.
     [Fact]
     public async Task The_upkeep_queues_a_stranded_page_s_job_once_and_only_after_the_grace()
     {
@@ -76,8 +69,6 @@ public sealed class PageStopGraceTests : IDisposable
         Assert.Equal(await StateAsync(_uninterrupted, ct), await StateAsync(_stopped, ct));
     }
 
-    // The same stop with no submit after it: the job worker's next round past PageFetcher.StrandedAfter queues the job under
-    // the id the page names and runs it, and a read waiting on the page receives it settled.
     [Fact]
     public async Task A_page_marked_without_its_job_is_queued_and_fetched_by_the_worker_with_no_submit()
     {
@@ -97,7 +88,6 @@ public sealed class PageStopGraceTests : IDisposable
         await worker.RunOnceAsync(ct);
         clock.Advance(PageReceiver.SettlePoll);
 
-        // Real time bounds only a failure: a page that never arrives would otherwise leave the read polling the manual clock.
         var settled = Assert.Single(await reading.WaitAsync(TimeSpan.FromSeconds(10), TimeProvider.System, ct));
         Assert.Equal((PageId, PageStatus.Read, jobId), (settled.PageId, settled.Page?.Status, (await stopped.StoredAsync(PageId, ct)).JobId));
         await using var c = await _stopped.Db.OpenAsync(ct);

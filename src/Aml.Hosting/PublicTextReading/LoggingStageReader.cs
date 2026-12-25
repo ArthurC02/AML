@@ -5,8 +5,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Aml.Hosting.PublicTextReading;
 
-/// <summary>Logs the kind of failure only (the exception's type name), never the text, the names or an exception message,
-/// which may quote the reply or the request.</summary>
 public sealed partial class LoggingStageReader(IStageReader inner, ILogger logger, TimeProvider clock) : IStageReader
 {
     public string Name => inner.Name;
@@ -27,7 +25,6 @@ public sealed partial class LoggingStageReader(IStageReader inner, ILogger logge
         }
     }
 
-    /// <summary>A call that fails once the caller's token is cancelled is neither logged nor counted: that analysis is discarded.</summary>
     public static StageCallObserver ObserveCalls(ILogger logger, TimeProvider clock) => async (reader, call, ct) =>
     {
         var started = clock.GetTimestamp();
@@ -44,7 +41,6 @@ public sealed partial class LoggingStageReader(IStageReader inner, ILogger logge
         }
     };
 
-    // A discarded analysis's missing answer is neither logged nor counted.
     private static void Settled(ILogger logger, TimeProvider clock, long started, string reader, StageAnswer? answer, bool discarded)
     {
         if (answer is not null) Answered(reader);

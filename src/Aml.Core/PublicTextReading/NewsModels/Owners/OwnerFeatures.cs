@@ -6,8 +6,6 @@ using static Aml.Core.PublicTextReading.NewsModels.EvidenceTerms.FeatureScales;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Owners;
 
-/// <summary>The owner model's features of a subject and label, read from the reading's logged answers
-/// (watchlist-and-adverse-information.md#owners).</summary>
 internal sealed class OwnerFeatures
 {
     internal const int Width = 122;
@@ -47,8 +45,6 @@ internal sealed class OwnerFeatures
     internal float[] High { get; }
     internal Dictionary<EventSubject, HashSet<string>> Buckets { get; }
 
-    /// <summary>A subject's options in subject order; targets are the Profile's subject with Profile names, else each suspect
-    /// that is not an organisation.</summary>
     internal static SubjectOptions[] Of(string text, IReadOnlyList<OwnerEntity> entities, bool profileMode, IReadOnlyList<LoggedAnswer> answers, bool tableRows)
     {
         var reading = new OwnerFeatures(text, EventSubject.Of(entities, profileMode, answers), answers, profileMode, tableRows);
@@ -78,7 +74,6 @@ internal sealed class OwnerFeatures
         return new(a, peers, mine, direct, carried, checks, places, flags);
     }
 
-    // Active when the reading listed it, any first answer reached FirstAnswered, a rival has it, or a later asking gave it CheckedAgain.
     private float[]? Row(OwnerView v, int k)
     {
         var orig = v.Who.Original;

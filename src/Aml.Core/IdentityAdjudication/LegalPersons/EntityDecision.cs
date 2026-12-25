@@ -10,13 +10,8 @@ using Aml.Core.SharedKernel.Normalization.NameForms;
 
 namespace Aml.Core.IdentityAdjudication.LegalPersons;
 
-/// <summary>
-/// docs/domain/identity-rules.md#legal-persons-organisations-and-ships: a record that is not a Person record, decided by its
-/// identifiers before the gate.
-/// </summary>
 internal static class EntityDecision
 {
-    /// <summary>docs/domain/identity-rules.md#direct-entity-identifier-match; nothing here is automatic NO_MATCH.</summary>
     internal static IdentityResult Decide(CandidatePair pair, Dictionary<EvidenceGroup, Evidence> e)
     {
         var (s, p) = (pair.Subject, pair.Profile);
@@ -44,10 +39,8 @@ internal static class EntityDecision
     {
         const EvidenceGroup g = EvidenceGroup.EntityIdentifier;
         e[g] = new(g, Direction.Neutral, subject.Count == 0 ? ComparisonStatus.SubjectMissing : profile.Count == 0 ? ComparisonStatus.ProfileMissing : ComparisonStatus.Uncertain);
-        // A senior manager of the same name on both sides is partial support: a person still decides, but sooner.
         if (e.GetValueOrDefault(EvidenceGroup.Relationship)?.Detail == EvidenceDetails.SameNamedSeniorManager)
             return new IdentityResult(e, null, Stage3Rows.PartialSupport, IdentityDecision.Review, [ReasonCodes.EntitySeniorManagerAgreement]);
-        // A name alone concludes nothing until measured; differing names are no NO_MATCH.
         return e[EvidenceGroup.Name].OrganisationNames?.Names is { Agrees: true } names
             ? new IdentityResult(e, null, names.Level == OrganisationNameLevel.ShortStem ? null : Stage3Rows.PartialSupport, IdentityDecision.Review,
                 [ReasonCodes.EntityNameAgreement])
@@ -63,7 +56,6 @@ internal static class EntityDecision
             .Select(g => (g.Key.Type, g.Key.Key, g.Key.Country,
                 Labelled: g.Any(x => DocumentNumbers.IsUniformNumberLabel(x.a.TypeAsWritten) && DocumentNumbers.IsUniformNumberLabel(x.b.TypeAsWritten)),
                 Other: OtherNumberOfKind(g.Key.Type, g.Key.Key, g.Key.Country, subject, profile, p) ?? OtherKindDiffers(g.Key.Type, comparable))).ToList();
-        // A record is never both a vessel and an organisation, so one kind decides; anything else is UNIQUE support on row 2.
         var deciding = identifiers.Where(i => i.Other is null && (i.Type.IsImo
             ? s.IsVessel && p.IsVesselRecord && RegistrationNumbers.IsValidImo(i.Key)
             : s.IsLegalPerson && p.IsOrganisationRecord && RegistrationNumbers.IsValid(i.Key, i.Country)
@@ -80,7 +72,6 @@ internal static class EntityDecision
         return new IdentityResult(e, null, null, IdentityDecision.Match, [ReasonCodes.DirectEntityIdentifierMatch, ReasonCodes.EntityIdentifierAgreement]);
     }
 
-    // A note beside the MATCH; it blocks nothing.
     private static string? NamesDiffer(CandidatePair pair, Evidence name, string identifier)
     {
         if (name.Status is not (ComparisonStatus.Partial or ComparisonStatus.Conflict) || name.Detail == EvidenceDetails.NotComparableCrossScript) return null;
@@ -110,7 +101,6 @@ internal static class EntityDecision
         ? new Document(DocumentType.RegistrationNumber, tax, TaxJurisdiction(s)) { TypeAsWritten = TaxFieldLabel }
         : null;
 
-    /// <summary>A nationality naming no real country is not filled in.</summary>
     private static string? TaxJurisdiction(ScreenedSubject s)
     {
         var countries = EvidenceBuilder.ComparedCountries(s.Nationalities);
@@ -123,6 +113,5 @@ internal static class EntityDecision
 
     private const string TaxFieldLabel = "稅號/統一編號";
 
-    // The findings on a nationality cell that holds something but no one country: a value not mapped to a single country, or placeholder text.
     private static readonly string[] NationalityUnread = [$"{Findings.Ambiguous}:{FieldLabels.Nationality}", $"PLACEHOLDER_TEXT:{FieldLabels.Nationality}"];
 }

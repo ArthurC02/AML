@@ -4,15 +4,9 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Tests.Integration.SharedKernel;
 
-/// <summary>
-/// The text cleaning module (extraction-and-normalization.md#text-cleaning) swept over every BMP code point: the
-/// reading fold per character, the models' input unchanged by it, and NFKC keeping length never throwing.
-/// </summary>
 [Integration(typeof(TextFolding), typeof(TextCharacters), typeof(TextSpacing))]
 public class TextCleaningSweepTests
 {
-    // The fold is per character: a full-width letter or digit to ASCII, a compatibility ideograph to its NFKC when that is
-    // one BMP character; everything else as written.
     private static string ReadingFoldReference(string s) => string.Concat(s.Select(c =>
         c is (>= '０' and <= '９') or (>= 'Ａ' and <= 'Ｚ') or (>= 'ａ' and <= 'ｚ') ? (char)(c - 0xFEE0)
         : c is >= (char)0xF900 and <= (char)0xFAFF && c.ToString().Normalize(NormalizationForm.FormKC) is { Length: 1 } n ? n[0]
@@ -26,7 +20,6 @@ public class TextCleaningSweepTests
         for (var c = 0; c <= 0xFFFF; c++)
             foreach (var s in new[] { ((char)c).ToString(), prefix + (char)c })
                 Assert.Equal(ReadingFoldReference(s), TextFolding.ForReading(s));
-        // Seeded random strings drawn mostly from the characters the fold looks at, and their neighbours.
         string[] pools = ["０９ＡＺａｚ＠［｀｛，：；？！（）　", Chars("{F900}{F967}{F9E1}{FA0E}{FA0F}{FA11}{FA6C}{FAD9}{FAFF}{F8FF}{FB00}"), "張文華李小明不起訴", "A1 ,.-"];
         var random = new Random(138);
         for (var i = 0; i < 20_000; i++)
@@ -37,7 +30,6 @@ public class TextCleaningSweepTests
         }
     }
 
-    // The models read the same input whether or not the reading fold came first (both flags, every BMP code point).
     [Fact]
     public void For_reading_leaves_the_models_input_unchanged()
     {
@@ -49,9 +41,6 @@ public class TextCleaningSweepTests
         }
     }
 
-    // The models' input never fails on a character normalization refuses: every BMP code point (lone surrogates and
-    // noncharacters among them) and the noncharacters at the end of every supplementary plane keep their length, and a lone
-    // surrogate or a noncharacter stays as written, with both flags.
     [Fact]
     public void Nfkc_keeping_length_never_throws_and_keeps_what_normalization_refuses()
     {

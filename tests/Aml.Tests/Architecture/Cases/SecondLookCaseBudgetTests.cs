@@ -34,7 +34,6 @@ public sealed class SecondLookCaseBudgetTests : ServiceTestBase
         var asked = 0;
         var embedded = 0;
         var failures = new List<Type>();
-        // Two first votes at 45 seconds each leave no time for either follow-up.
         var (llm, classifier) = Readers(clock, _ => Convicted, (_, _, _) =>
         {
             asked++;

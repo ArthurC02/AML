@@ -10,12 +10,6 @@ using Aml.Services.PublicTextReading.Stages;
 
 namespace Aml.Tests.Integration.PublicTextReading;
 
-/// <summary>
-/// A received page's language-model calls awaited before its pure reading (LocalPages, BudgetedStageReader.ReadAheadSessionAsync,
-/// watchlist-and-adverse-information.md#three-readers): the stored page and the calls are those of the same model read
-/// synchronously inside the reading, and the news models run once for both passes. The awaited second look as the source
-/// condition reads it: Integration/Cases/StageReadAheadPageConditionTests.
-/// </summary>
 [Integration(typeof(BudgetedStageReader))]
 public sealed class StageReadAheadPageTests : ServiceTestBase
 {
@@ -38,14 +32,12 @@ public sealed class StageReadAheadPageTests : ServiceTestBase
         return (await pages.GetAsync(queued.PageId, ct))!;
     }
 
-    // Each call of the model, by how it was made: synchronously inside the reading, or awaited before it.
     private sealed class Calls
     {
         public List<string> Sync { get; } = [];
         public List<string> Awaited { get; } = [];
     }
 
-    // C answers CONVICTED, N gives no answer; each call noted with its limit. ahead: the model can also be awaited.
     private static BudgetedStageReader Llm(string step, Calls calls, bool ahead)
     {
         StageAnswer? Answer(List<string> made, string text, IReadOnlyList<string> names, TimeSpan limit)
@@ -68,14 +60,12 @@ public sealed class StageReadAheadPageTests : ServiceTestBase
         var inline = await Fetch(Pages(new ManualTimeProvider(T0), null, null, new Classifier(), Llm(step, inlineCalls, ahead: false)), true, ct, Url + "0");
         var page = await Fetch(Pages(new ManualTimeProvider(T0), null, null, new Classifier(), Llm(step, aheadCalls, ahead: true)), true, ct);
 
-        // The two pages differ only in their ids (two URLs, one text).
         Assert.Equal(JsonSerializer.Serialize(inline.Persons, AmlJson.Options).Replace(inline.PageId.ToString(), page.PageId.ToString(), StringComparison.Ordinal),
             JsonSerializer.Serialize(page.Persons, AmlJson.Options));
-        // The page read ahead awaits every call and makes none inside the reading; the inline one the reverse.
         Assert.Equal((0, 1), (aheadCalls.Sync.Count, aheadCalls.Awaited.Count));
         Assert.Equal((1, 0), (inlineCalls.Sync.Count, inlineCalls.Awaited.Count));
         Assert.Equal(inlineCalls.Sync, aheadCalls.Awaited);
-        Assert.Equal("60", aheadCalls.Awaited[0].Split(':')[^1]); // one person, asked once
+        Assert.Equal("60", aheadCalls.Awaited[0].Split(':')[^1]);
         var person = Assert.Single(page.Persons!);
         Assert.Equal((stage, code), (EnumCodes.Code(person.Stage), Assert.Single(person.StageReasonCodes)));
     }

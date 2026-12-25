@@ -4,8 +4,6 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.Stages.Rules;
 
-/// <summary>A ruling's order wins over the clauses (watchlist-and-adverse-information.md#stage-from-attached-news).</summary>
-/// <remarks>ponytail: keyword heuristic, kept to the rules the vote with the stage models needs.</remarks>
 internal static class LegalStageReading
 {
     internal static StageReading FromNews(string? news, IReadOnlyList<string> names)
@@ -17,7 +15,7 @@ internal static class LegalStageReading
         var suspected = false;
         var bystander = ReportRules.Bystander(ruling);
         var unnamed = !SentenceText.MentionsAnyName(news, names);
-        (LegalStage Stage, string? Basis) last = (LegalStage.Unknown, null); // the stage and code of the transition that last set it
+        (LegalStage Stage, string? Basis) last = (LegalStage.Unknown, null);
         foreach (var (start, length) in SentenceText.Spans(news, 0, news.Length, SentenceText.SentenceEnds))
         {
             var sentence = ReportForm.Scope(news, start, length, names, bystander);
@@ -29,11 +27,10 @@ internal static class LegalStageReading
 
     private readonly record struct SentenceContext(SentenceScope Sentence, bool Bystander, bool Unnamed);
 
-    // The transition the sentence's last speaking clause makes, else the one before the sentence.
     private static (LegalStage Stage, string? Basis) LastTransition(string news, int start, int length, IReadOnlyList<string> names,
         SentenceContext context, (LegalStage Stage, string? Basis) last)
     {
-        var other = false; // from a clause opening on a co-defendant to the next naming the person
+        var other = false;
         foreach (var (clause, written) in ReportForm.Clauses(news, start, length))
         {
             var mine = SentenceText.MentionsAnyName(clause, names);

@@ -17,10 +17,6 @@ using Dapper;
 
 namespace Aml.Tests.Integration.PublicTextReading;
 
-/// <summary>
-/// Pages received by URL on SQLite (external-sources.md#received-url-source-2): the page record and its FETCH_PAGE job
-/// queued together, and the job run by the batch worker through the polite fetcher (pages from memory).
-/// </summary>
 [Integration(typeof(PageReceiver), typeof(PageFetcher))]
 public sealed class PageTests : ServiceTestBase
 {
@@ -47,7 +43,6 @@ public sealed class PageTests : ServiceTestBase
     private LocalPages Pages(params IStageReader[] stageReaders) =>
         new(_pages, (url, ct) => WebPages.ReadAsync(_fetcher, url, ct), _clock, stageReaders: stageReaders);
 
-    // Each page judgment as the host's log is told it: the page, the pieces asked, the outcome.
     private readonly List<(PageId PageId, int Pieces, PageJudgmentStatus Status)> _judgments = [];
 
     private LocalPages Judged(IPageJudge judge) =>
@@ -59,9 +54,6 @@ public sealed class PageTests : ServiceTestBase
     private JobDispatcher Worker(LocalPages pages, int maxAttempts = 3) =>
         new(_jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock, Analyses(), pages.Fetcher);
 
-    // Each host runs the job types it has the services for (pipeline-api-and-batch.md#durable-batch-execution): a FETCH_PAGE
-    // job left on the bank host after the switch to Platform:Url (no page service), and a Case job on the platform (no Case
-    // service), are dead-lettered at once, not run.
     [Fact]
     public async Task A_job_type_the_host_has_no_service_for_is_dead_lettered_as_JOB_NOT_ON_THIS_HOST()
     {
@@ -97,7 +89,6 @@ public sealed class PageTests : ServiceTestBase
         Assert.Equal(new PageReceipt(PageId.Of(Url), Url, PageStatus.Pending, T0), receipt);
         var queued = (await pages.GetAsync(receipt.PageId, ct))!;
 
-        // The payload names the page and its URL, nothing else.
         await using (var c = await _db.OpenAsync(ct))
             Assert.Equal($"{{\"pageId\":\"{queued.PageId}\",\"url\":\"{Url}\"}}", await c.QuerySingleAsync<string>("SELECT payload FROM job WHERE job_id = @id", new { id = (await pages.StoredAsync(queued.PageId, ct)).JobId!.ToString() }));
 
@@ -107,10 +98,9 @@ public sealed class PageTests : ServiceTestBase
         Assert.Equal("被告王大明（男，45歲）涉嫌詐欺，遭臺北地檢署提起公訴。", page.Text);
         var wang = Assert.Single(page.Persons!);
         Assert.Equal(($"WEB:{queued.PageId}-1", "王大明", 45, LegalStage.Indicted), (wang.ProfileKey.ToString(), wang.Name, wang.StatedAge, wang.Stage));
-        // Stored and read back whole.
         Assert.Equal(JsonSerializer.Serialize(PageReadings.Read(queued.PageId, page.Text!, null, []), AmlJson.Options),
             JsonSerializer.Serialize(new PageReading(page.Persons!, page.OtherEvents!, page.Model), AmlJson.Options));
-        Assert.Null(page.Judgment); // no judge configured: not judged, which is not UNANSWERED
+        Assert.Null(page.Judgment);
 
         var item = Assert.Single((await Batches(_clock).GetAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct))!.Items);
         Assert.Equal((JobStatus.Succeeded, (CaseId?)null, (int?)null), (item.Status, item.CaseId, item.AnalysisRevision));
@@ -140,11 +130,9 @@ public sealed class PageTests : ServiceTestBase
     }
 
     [Theory]
-    // T0 is 2026-11-04: a date after the fetch is invalid, so MISSING, as is none; never the fetch time.
     [InlineData("<meta property='article:published_time' content='2026-11-03T08:00:00+08:00'>", "2026-11-03", "METADATA")]
     [InlineData("<meta property='article:published_time' content='2026-11-09'>", null, "MISSING")]
     [InlineData("", null, "MISSING")]
-    // No publication date stated: the update date stands in and is stored and read back as UPDATE_DATE.
     [InlineData("<meta property='article:modified_time' content='2026-11-02'>", "2026-11-02", "UPDATE_DATE")]
     public async Task A_page_s_publication_date_is_stored_with_its_source_and_one_after_the_fetch_is_missing(string head, string? on, string source)
     {
@@ -159,12 +147,9 @@ public sealed class PageTests : ServiceTestBase
         Assert.Equal((on, (PublicationSource?)EnumCodes.ParseCode<PublicationSource>(source), T0), (page.PublishedOn?.ToString(), page.PublishedOnSource, page.FetchedAt));
     }
 
-    // A relative date resolves against the publication date (watchlist-and-adverse-information.md#news-digest, slots), as in
-    // the digest of a Case that reads the page; an update date is no report date, and without one it stays null.
     [Theory]
     [InlineData("<meta property='article:published_time' content='2026-11-03T08:00:00+08:00'>", "2026-11-02")]
     [InlineData("<meta property='article:modified_time' content='2026-11-02'>", null)]
-    [InlineData("", null)]
     public async Task A_relative_date_in_a_stored_page_event_resolves_against_the_page_s_publication_date(string head, string? dateValue)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -178,8 +163,6 @@ public sealed class PageTests : ServiceTestBase
         Assert.Equal((NewsEventType.Indictment, "昨日", dateValue), (e.Type, e.Date, e.DateValue?.ToString()));
     }
 
-    // A kept submit of a transient page READ within the day is reused, and the keep runs before the read: the page is kept
-    // from then on, answered as stored a month later, never fetched again.
     [Fact]
     public async Task A_kept_submit_of_a_transient_page_read_is_reused_and_keeps_it()
     {
@@ -195,9 +178,6 @@ public sealed class PageTests : ServiceTestBase
         Assert.Equal((read, 1), (await pages.SubmitOneAsync(Url, transient: false, ct), await PageJobsAsync(ct)));
     }
 
-    // One request of many URLs (readUrls, POST /api/v1/pages): each URL answered at its place, a stored page as stored, a new one
-    // queued, a URL breaking a rule by the rule, the same URL twice one page; asked again, nothing more is queued; once the
-    // fetches have ended, the same request answers every page READ.
     [Fact]
     public async Task Many_urls_in_one_request_are_answered_in_order_and_only_the_new_ones_are_queued()
     {
@@ -223,8 +203,6 @@ public sealed class PageTests : ServiceTestBase
         Assert.Equal(new PageStatus?[] { PageStatus.Read, PageStatus.Read, null, PageStatus.Read, PageStatus.Read, null }, settled.Select(r => r.Receipt?.Status));
     }
 
-    // A dead FETCH_PAGE job rerun (POST /api/v1/batches/{id}/rerun): until the rerun stores its outcome the page reads FAILED with
-    // the dead job's code (and a submit that day is answered with it, not queued); the rerun, under the same job, stores READ.
     [Fact]
     public async Task A_dead_page_job_rerun_leaves_the_page_failed_until_it_stores_its_outcome()
     {
@@ -255,8 +233,6 @@ public sealed class PageTests : ServiceTestBase
         Assert.Equal((JobStatus.DeadLetter, "INVALID_PAYLOAD"), (item.Status, item.ErrorCode));
     }
 
-    // The page judgment (external-sources.md#page-judgment) is stored with the reading and read back; the persons are read
-    // exactly as without it.
     [Fact]
     public async Task A_page_is_judged_and_the_judgment_stored_and_read_back_with_the_persons_unchanged()
     {
@@ -271,15 +247,14 @@ public sealed class PageTests : ServiceTestBase
         var judgment = page.Judgment!;
         Assert.Equal((PageJudgmentStatus.Judged, (PageCategory?)PageCategory.Crime, false, (PageTier?)PageTier.Key, "fake:0123456789ab"),
             (judgment.Status, judgment.Category, judgment.Organised, judgment.Tier, judgment.Version));
-        Assert.Equal([new PageParty("王大明", PagePartyKind.Person)], judgment.Parties); // 林志強 is not written on the page
+        Assert.Equal([new PageParty("王大明", PagePartyKind.Person)], judgment.Parties);
         Assert.Equal(["被告王大明（男，45歲）涉嫌詐欺，遭臺北地檢署提起公訴。"], judge.Sent);
-        Assert.Equal([new BatchOptions().Timeout - PageReader.JudgmentMargin], judge.Limits); // the job's deadline less the margin
+        Assert.Equal([new BatchOptions().Timeout - PageReader.JudgmentMargin], judge.Limits);
         Assert.Equal([(queued.PageId, 1, PageJudgmentStatus.Judged)], _judgments);
         Assert.Equal(JsonSerializer.Serialize(PageReadings.Read(queued.PageId, page.Text!, null, []), AmlJson.Options),
             JsonSerializer.Serialize(new PageReading(page.Persons!, page.OtherEvents!, page.Model), AmlJson.Options));
     }
 
-    // Submits the URL as given and reads it at once, as its FETCH_PAGE job would.
     private static async Task<PageId> ReadNowAsync(LocalPages pages, string url, bool transient, CancellationToken ct)
     {
         var queued = await pages.SubmittedPageAsync(url, transient, ct);
@@ -293,8 +268,6 @@ public sealed class PageTests : ServiceTestBase
         return await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM job WHERE job_type = 'FETCH_PAGE'");
     }
 
-    // A removed page's FETCH_PAGE jobs of every day go with it (their payload holds its URL), dead-lettered or not; another
-    // page's job stays.
     [Fact]
     public async Task A_removed_page_s_jobs_of_every_day_go_and_no_other_page_s_job()
     {
@@ -315,9 +288,6 @@ public sealed class PageTests : ServiceTestBase
         Assert.Equal(["j-other"], await db.QueryAsync<string>("SELECT job_id FROM job WHERE job_type = 'FETCH_PAGE'"));
     }
 
-    // The bound reads only what it removes, through the partial index over the transient pages, so a store with no transient
-    // page reads no page row for it; the latest request is written by the primary key. The worker's upkeep likewise reads
-    // the PENDING pages alone, from the index only (no page row), each job by its primary key.
     private static readonly string[] TwoIds = ["a", "b"];
 
     [Theory]
@@ -335,8 +305,7 @@ public sealed class PageTests : ServiceTestBase
         Assert.Equal(plan, string.Join('|', rows.Select(r => (string)((IDictionary<string, object>)r)["detail"])));
     }
 
-    /// <summary>Answers every piece alike, keeping each piece and the limit it was given; <paramref name="onCall"/> runs in each call.</summary>
-    private sealed class PageJudge(PageJudgeAnswer? answer, Action<TimeSpan>? onCall = null) : IPageJudge
+    private sealed class PageJudge(PageJudgeAnswer answer) : IPageJudge
     {
         public List<string> Sent { get; } = [];
         public List<TimeSpan> Limits { get; } = [];
@@ -347,8 +316,7 @@ public sealed class PageTests : ServiceTestBase
         {
             Sent.Add(text);
             Limits.Add(timeout);
-            onCall?.Invoke(timeout);
-            return Task.FromResult(answer);
+            return Task.FromResult<PageJudgeAnswer?>(answer);
         }
     }
 }

@@ -4,7 +4,6 @@ using Aml.Core.Cases.State;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>A Case without an effective revision leaves effective out of its detail.</summary>
 [Unit(typeof(CaseViews))]
 public class CaseViewTests
 {

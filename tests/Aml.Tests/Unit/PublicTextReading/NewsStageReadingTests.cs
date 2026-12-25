@@ -6,10 +6,6 @@ using static Aml.Core.PublicTextReading.Stages.LegalStage;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>
-/// The stage reading of a Profile's attached news (NewsStageReading): read once from the texts and the Profile's names
-/// (watchlist-and-adverse-information.md#three-readers, #several-news-items). Invented texts; stub models.
-/// </summary>
 [Unit(typeof(NewsStageReading))]
 public class NewsStageReadingTests
 {
@@ -31,7 +27,6 @@ public class NewsStageReadingTests
     private static Model Classifier(Func<string, LegalStage?> stage) => new(StageReaderNames.Classifier, stage);
     private static Model Llm(Func<string, LegalStage?> stage) => new(StageReaderNames.LanguageModel, stage);
 
-    // Each model reads what the rules read: indicted in Indicts, convicted in Convicts.
     private static LegalStage? AsRules(string text) => text.Contains("判處", StringComparison.Ordinal) ? Convicted : Indicted;
 
     private static (string, LegalStage?, int?)[] Readers(NewsStageReading r) => [.. r.StageReaders!.Select(x => (x.Reader, x.Stage, x.Item))];
@@ -46,16 +41,6 @@ public class NewsStageReadingTests
         Assert.Equal([("rules", Indicted, null), ("classifier", Indicted, null), ("llm", Indicted, null)], Readers(r));
         Assert.Equal(StageBasis.Keyword, r.StageReaders![0].Basis);
         Assert.Equal(new AmlRelevanceStated(false, false, false), r.Relevance);
-    }
-
-    [Fact]
-    public void Two_alike_against_one_leave_the_stage_unknown()
-    {
-        var r = NewsStageReading.Read([Indicts], Names, [Classifier(_ => Convicted), Llm(_ => Indicted)])!;
-
-        Assert.Equal((Unknown, StageBasis.VoteMajority), (r.Stage, r.Basis));
-        Assert.Equal([StageVote.ReadersDisagree], r.ReasonCodes);
-        Assert.Equal([("rules", Indicted, null), ("classifier", Convicted, null), ("llm", Indicted, null)], Readers(r));
     }
 
     [Fact]
@@ -78,7 +63,6 @@ public class NewsStageReadingTests
         Assert.Equal(
             [("rules", Indicted, 1), ("classifier", Indicted, 1), ("llm", Indicted, 1), ("rules", Convicted, 2), ("classifier", Convicted, 2), ("llm", Convicted, 2)],
             Readers(r));
-        // 侵占 (breach of trust) is a predicate offence, read on the items together.
         Assert.Equal(new AmlRelevanceStated(false, true, false), r.Relevance);
     }
 

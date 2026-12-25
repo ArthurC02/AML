@@ -1,8 +1,3 @@
-# Extraction and evidence, the stores: the page objects (Cloud Storage) and the facts of kept pages (BigQuery), as
-# docs/plan/cloud-platform.md#state designs them. Who may do what to them is in identity.tf.
-
-# No versioning and no soft delete: a withdrawn text (a takedown) must be gone when its object is deleted, not kept as a
-# noncurrent version or for the service's default 7-day soft-delete window.
 resource "google_storage_bucket" "documents" {
   name                        = "${var.project_id}-aml-documents"
   location                    = upper(local.region)
@@ -21,11 +16,6 @@ resource "google_storage_bucket" "documents" {
     retention_duration_seconds = 0
   }
 
-  # The backstop of a search's pages' bound, which the code keeps by the transient/ markers. Kept and transient
-  # pages share the prefix pages/, so age alone would delete both: this rule matches only an object carrying a Custom-Time,
-  # which a transient page has (its latest request) and a kept one has not. Two days, so that the code's bound comes first and
-  # no page still waiting for its fetch is deleted. It is also the only cleanup of the sites' turns, whose Custom-Time is
-  # the last turn's and which mean nothing once a site's delay (a minute at most) has passed.
   lifecycle_rule {
     condition {
       days_since_custom_time = 2
@@ -36,7 +26,6 @@ resource "google_storage_bucket" "documents" {
     }
   }
 
-  # How long kept pages are held is the user's open decision (docs/plan/open-questions.md#external-sources). Unset, no rule.
   dynamic "lifecycle_rule" {
     for_each = var.kept_page_retention_days[*]
     content {
@@ -63,13 +52,6 @@ resource "google_bigquery_dataset" "facts" {
 
   depends_on = [google_kms_crypto_key_iam_member.agents]
 }
-
-# The six tables of docs/feature/platform-contract.md#the-fact-store-bigquery: the same columns in the same order, with the
-# types, modes, partitioning and clustering the contract states; what each column holds is said there, not here. No
-# default value and no policy tag: whether the name and stated-value columns get one is open in the contract. Not yet
-# columns, as the contract says: extraction.status and the status of person.stage_readers (no field holds them). A query of
-# a partitioned table must name the days it reads (require_partition_filter), so none scans a whole table by accident. Each
-# names the key itself: the provider reads a table with none beside an encrypted one as a difference that replaces it.
 
 resource "google_bigquery_table" "document" {
   dataset_id               = google_bigquery_dataset.facts.dataset_id
@@ -262,7 +244,6 @@ resource "google_bigquery_table" "event" {
   ])
 }
 
-# No partition: the contract states none for name_key, which a lookup's index reads whole.
 resource "google_bigquery_table" "name_key" {
   dataset_id          = google_bigquery_dataset.facts.dataset_id
   table_id            = "name_key"
@@ -279,7 +260,6 @@ resource "google_bigquery_table" "name_key" {
   ])
 }
 
-# No partition and no clustering: the contract states none for tombstone.
 resource "google_bigquery_table" "tombstone" {
   dataset_id          = google_bigquery_dataset.facts.dataset_id
   table_id            = "tombstone"

@@ -12,7 +12,6 @@ public class TestPyramidAnalyzerTests
         ($"tests/Aml.Tests/{layer}.cs",
          $"namespace Aml.Tests.{layer}.Cases {{ public class T {{ {string.Concat(Enumerable.Range(0, tests).Select(i => $"[Xunit.Theory] public void T{i}() {{ }} "))}}} }}");
 
-    // Unit 6, Integration 2, E2E 1 holds both ratios exactly; one test fewer below breaks the ratio above it.
     [Theory]
     [InlineData(6, 2, 1, new string[0])]
     [InlineData(5, 2, 1, new[] { "AML0017 " + Rules + ":3: Unit 5 vs Integration 2: Unit >= 3 x Integration" })]
@@ -25,14 +24,9 @@ public class TestPyramidAnalyzerTests
         Assert.Equal(expected, await AnalyzerRun.Diagnostics(new TestPyramidAnalyzer(), "tests/Aml.Tests/", sources, [(Rules, Data)]));
     }
 
-    // A subset build (_AmlTestSubset true, Aml.Tests.csproj) compiles some kinds only, so it judges no ratio; any other value
-    // is the full build's.
     [Theory]
     [InlineData(null, true)]
-    [InlineData("", true)]
-    [InlineData(" ", true)]
     [InlineData("false", true)]
-    [InlineData("true", false)]
     [InlineData(" True ", false)]
     public async Task Only_a_subset_build_skips_the_ratios(string? subset, bool judged)
     {

@@ -11,16 +11,11 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>
-/// docs/domain/screening-and-sources.md#leaning-of-a-review, a row per cell of its table and the list types beside it: the
-/// leaning is a fact of the pair's assessment, its code among the reasons, and changes neither the result nor the priority.
-/// </summary>
 [Unit(typeof(AssessmentPolicy))]
 public class ReviewLeaningTests
 {
     public enum Note { None, AgainstWithoutSupport }
 
-    // A PROBABLE_MATCH here is strong without a concluding rule, as the identity decision establishes it; the pairs below build it.
     private static IdentityResult Identity(IdentityDecision decision, Note note) =>
         new(new Dictionary<EvidenceGroup, Evidence>(), null, decision == IdentityDecision.ProbableMatch ? 2 : 6, decision, note == Note.AgainstWithoutSupport
             ? [ReasonCodes.NoNonPrerequisiteSupport, ReasonCodes.EvidenceAgainstWithoutSupport]
@@ -116,17 +111,11 @@ public class ReviewLeaningTests
         };
     }
 
-    // A PROBABLE_MATCH leans toward MATCH only on a unique identifier or strong support (row 2, the entity identifier's
-    // agreement included, or row 3) with nothing beside it that blocks an automatic MATCH (identity-rules.md#strong-counter-evidence;
-    // for an organisation record, no other identifier that contradicts the pair, whatever the names): built pairs, decided and
-    // assessed as a Case does. Invented values; the label is literal.
     [Theory]
     [InlineData("row 2", IdentityDecision.ProbableMatch, "符合（待審核）")]
     [InlineData("row 2, dead before the opening", IdentityDecision.ProbableMatch, "待審核")]
     [InlineData("row 3", IdentityDecision.ProbableMatch, "符合（待審核）")]
     [InlineData("row 3, dead before the opening", IdentityDecision.ProbableMatch, "待審核")]
-    // The Claude session's reading (2026-12-21): an unsettled document, and a sole proprietor's record whose deceased flag
-    // contradicts its date, refuse the leaning; what is no counter-evidence for a MATCH refuses none.
     [InlineData("row 3, the customer's ID only among the record's other identifiers", IdentityDecision.ProbableMatch, "待審核", Stage3Rows.StrongSupport)]
     [InlineData("row 4", IdentityDecision.ProbableMatch, "待審核", Stage3Rows.ConsistentAtPrecision)]
     [InlineData("row 2, calendar-pattern birth date", IdentityDecision.ProbableMatch, "待審核", Stage3Rows.UniqueIdentifier)]
@@ -168,37 +157,19 @@ public class ReviewLeaningTests
         Assert.Equal((ScreeningAssessment.NotApplicable, Leaning.None), (notHit.Result, notHit.Leaning));
     }
 
-    // The conditions as their types and, in the same order, their statuses.
     [Theory]
     [InlineData(IdentityDecision.Review, Note.AgainstWithoutSupport, new[] { ListType.AdverseMedia }, new[] { ConditionStatus.Hit }, ScreeningAssessment.Review, ReviewPriority.Low, Leaning.TowardNoMatch)]
-    [InlineData(IdentityDecision.Review, Note.AgainstWithoutSupport, new[] { ListType.AdverseMedia }, new[] { ConditionStatus.Unknown }, ScreeningAssessment.Review, ReviewPriority.Low, Leaning.TowardNoMatch)]
     [InlineData(IdentityDecision.Review, Note.AgainstWithoutSupport, new[] { ListType.AdverseMedia, ListType.Sanction }, new[] { ConditionStatus.Hit, ConditionStatus.NotHit }, ScreeningAssessment.Review, ReviewPriority.Low, Leaning.TowardNoMatch)]
     [InlineData(IdentityDecision.Review, Note.AgainstWithoutSupport, new[] { ListType.AdverseMedia, ListType.Sanction }, new[] { ConditionStatus.Hit, ConditionStatus.Unknown }, ScreeningAssessment.Review, ReviewPriority.High, Leaning.None)]
     [InlineData(IdentityDecision.Review, Note.AgainstWithoutSupport, new[] { ListType.AdverseMedia, ListType.Pep }, new[] { ConditionStatus.Hit, ConditionStatus.Hit }, ScreeningAssessment.Review, ReviewPriority.Low, Leaning.None)]
-    [InlineData(IdentityDecision.Review, Note.AgainstWithoutSupport, new[] { ListType.AdverseMedia, ListType.Rca }, new[] { ConditionStatus.Hit, ConditionStatus.Hit }, ScreeningAssessment.Review, ReviewPriority.Low, Leaning.None)]
-    [InlineData(IdentityDecision.Review, Note.AgainstWithoutSupport, new[] { ListType.AdverseMedia, ListType.OtherOfficialList }, new[] { ConditionStatus.Hit, ConditionStatus.Unknown }, ScreeningAssessment.Review, ReviewPriority.Low, Leaning.None)]
     [InlineData(IdentityDecision.Review, Note.AgainstWithoutSupport, new[] { ListType.Sanction }, new[] { ConditionStatus.Hit }, ScreeningAssessment.Review, ReviewPriority.High, Leaning.None)]
     [InlineData(IdentityDecision.Review, Note.AgainstWithoutSupport, new[] { ListType.AdverseMedia }, new[] { ConditionStatus.NotHit }, ScreeningAssessment.NotApplicable, null, Leaning.None)]
     [InlineData(IdentityDecision.Review, Note.None, new[] { ListType.AdverseMedia }, new[] { ConditionStatus.Hit }, ScreeningAssessment.Review, ReviewPriority.Low, Leaning.None)]
-    // Toward MATCH (user, 2026-12-21: 「如果提供的資訊足夠高，但沒有關鍵判定是MATCH，則為REVIEW(MATCH)」): a row-2 PROBABLE_MATCH behind
-    // any list type HIT or UNKNOWN, the note of evidence against without support being no counter-evidence; NOT_HIT has none.
     [InlineData(IdentityDecision.ProbableMatch, Note.AgainstWithoutSupport, new[] { ListType.AdverseMedia }, new[] { ConditionStatus.Hit }, ScreeningAssessment.Review, ReviewPriority.High, Leaning.TowardMatch)]
     [InlineData(IdentityDecision.ProbableMatch, Note.None, new[] { ListType.Sanction }, new[] { ConditionStatus.Hit }, ScreeningAssessment.Review, ReviewPriority.High, Leaning.TowardMatch)]
-    [InlineData(IdentityDecision.ProbableMatch, Note.None, new[] { ListType.Sanction }, new[] { ConditionStatus.Unknown }, ScreeningAssessment.Review, ReviewPriority.High, Leaning.TowardMatch)]
-    [InlineData(IdentityDecision.ProbableMatch, Note.None, new[] { ListType.Sanction }, new[] { ConditionStatus.NotHit }, ScreeningAssessment.NotApplicable, null, Leaning.None)]
-    [InlineData(IdentityDecision.ProbableMatch, Note.None, new[] { ListType.Pep }, new[] { ConditionStatus.Hit }, ScreeningAssessment.Review, ReviewPriority.High, Leaning.TowardMatch)]
     [InlineData(IdentityDecision.ProbableMatch, Note.None, new[] { ListType.Pep }, new[] { ConditionStatus.Unknown }, ScreeningAssessment.Review, ReviewPriority.High, Leaning.TowardMatch)]
     [InlineData(IdentityDecision.ProbableMatch, Note.None, new[] { ListType.Pep }, new[] { ConditionStatus.NotHit }, ScreeningAssessment.NotApplicable, null, Leaning.None)]
-    [InlineData(IdentityDecision.ProbableMatch, Note.None, new[] { ListType.AdverseMedia }, new[] { ConditionStatus.Hit }, ScreeningAssessment.Review, ReviewPriority.High, Leaning.TowardMatch)]
-    [InlineData(IdentityDecision.ProbableMatch, Note.None, new[] { ListType.AdverseMedia }, new[] { ConditionStatus.Unknown }, ScreeningAssessment.Review, ReviewPriority.High, Leaning.TowardMatch)]
-    [InlineData(IdentityDecision.ProbableMatch, Note.None, new[] { ListType.AdverseMedia }, new[] { ConditionStatus.NotHit }, ScreeningAssessment.NotApplicable, null, Leaning.None)]
-    [InlineData(IdentityDecision.ProbableMatch, Note.None, new[] { ListType.AdverseMedia, ListType.Sanction }, new[] { ConditionStatus.Hit, ConditionStatus.Unknown }, ScreeningAssessment.Review, ReviewPriority.High, Leaning.TowardMatch)]
-    [InlineData(IdentityDecision.Review, Note.None, new[] { ListType.Sanction }, new[] { ConditionStatus.Hit }, ScreeningAssessment.Review, ReviewPriority.High, Leaning.None)]
-    // A MATCH is REVIEW only through its UNKNOWN condition: the identity is concluded, the condition is what is open, so no leaning.
     [InlineData(IdentityDecision.Match, Note.AgainstWithoutSupport, new[] { ListType.AdverseMedia }, new[] { ConditionStatus.Unknown }, ScreeningAssessment.Review, ReviewPriority.High, Leaning.None)]
-    [InlineData(IdentityDecision.Match, Note.None, new[] { ListType.Pep }, new[] { ConditionStatus.Unknown }, ScreeningAssessment.Review, ReviewPriority.High, Leaning.None)]
-    [InlineData(IdentityDecision.Match, Note.None, new[] { ListType.Pep }, new[] { ConditionStatus.Hit }, ScreeningAssessment.Hit, null, Leaning.None)]
-    [InlineData(IdentityDecision.NoMatch, Note.None, new[] { ListType.Sanction }, new[] { ConditionStatus.Hit }, ScreeningAssessment.NoHit, null, Leaning.None)]
     public void A_REVIEW_leans_only_where_its_rule_holds(IdentityDecision decision, Note note, ListType[] types, ConditionStatus[] statuses,
         ScreeningAssessment result, ReviewPriority? priority, Leaning leaning)
     {

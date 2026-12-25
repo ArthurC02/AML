@@ -1,13 +1,10 @@
 namespace Aml.Infra.PublicTextReading.Web.Fetch;
 
-/// <summary>Each site's robots.txt rules and next request time, kept in memory (external-sources.md#fetching).</summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "The gates never create a wait handle; a fetch still in flight leaves its site through the hosts gate.")]
 internal sealed class Sites
 {
     private readonly TimeSpan _delay;
     private readonly TimeProvider _clock;
-    // _hosts and every Site field are read and written holding this gate, never across an await; it is not re-entrant, so
-    // nothing called while holding it takes it again.
     private readonly SemaphoreSlim _hostsGate = new(1, 1);
     private readonly Dictionary<string, Site> _hosts = new(StringComparer.OrdinalIgnoreCase);
 
@@ -20,7 +17,6 @@ internal sealed class Sites
     public void Remember(Site host, Robots robots)
     {
         using var held = HoldHosts();
-        // The site's Crawl-delay holds from the robots.txt request on.
         if (robots.CrawlDelay is { } d && d > _delay) Later(host, _clock.GetUtcNow() + d);
         (host.Robots, host.RobotsUntil) = (robots, _clock.GetUtcNow() + PoliteFetcher.RobotsMaxAge);
     }
@@ -37,12 +33,8 @@ internal sealed class Sites
         return Fresh(host);
     }
 
-    // Holding the hosts gate.
     private Robots? Fresh(Site? host) => host?.Robots is { } robots && _clock.GetUtcNow() < host.RobotsUntil ? robots : null;
 
-    // Called, as SiteRequests.SendAsync is, with the request gate of the url's site held: the wait and the request are that
-    // site's only one, and a process waits for one turn of a site at a time among the others. False: nothing may be sent.
-    // `robots` is null for the request that reads them.
     public async Task<bool> WaitTurnAsync(Site host, Robots? robots, CancellationToken ct)
     {
         var wait = Until(host);
@@ -62,7 +54,6 @@ internal sealed class Sites
         Later(host, _clock.GetUtcNow() + Gap(robots));
     }
 
-    // A site's next request time only moves later (a robots.txt Crawl-delay and a request may set it in either order).
     private static void Later(Site host, DateTimeOffset next)
     {
         if (next > host.Next) host.Next = next;
@@ -104,7 +95,6 @@ internal sealed class Sites
         return new Held(_hostsGate);
     }
 
-    // Holding the hosts gate.
     private Site HostOf(string authority)
     {
         if (_hosts.TryGetValue(authority, out var host)) return host;
@@ -112,7 +102,6 @@ internal sealed class Sites
         return _hosts[authority] = new Site(authority);
     }
 
-    // Holding the hosts gate. Only sites past their next request time, so a dropped site's next request still keeps the delay.
     private void Evict()
     {
         var now = _clock.GetUtcNow();

@@ -3,7 +3,6 @@ using Aml.Core.Cases.Explanation;
 
 namespace Aml.Tests;
 
-/// <summary>The codes an analysis and its explanation actually emit, each reduced to its catalog key.</summary>
 internal static class EmittedCodes
 {
     public static IEnumerable<string> Of(CaseInput input, CaseAnalysis a)

@@ -3,7 +3,6 @@ using System.Text;
 
 namespace Aml.Tests;
 
-/// <summary>An identity token as Google writes one: a JWT whose payload carries its expiry; the signature is invented.</summary>
 public static class TestJwt
 {
     public static string Expiring(DateTimeOffset at, string mark = "SECRET")

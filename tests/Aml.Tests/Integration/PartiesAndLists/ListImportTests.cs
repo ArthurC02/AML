@@ -3,12 +3,9 @@ using Aml.Services.PartiesAndLists;
 
 namespace Aml.Tests.Integration.PartiesAndLists;
 
-/// <summary>Profile import: hashing across formats, rejected files and the retrieval cache.</summary>
 [Integration(typeof(ListService))]
 public sealed class ListImportTests : ServiceTestBase
 {
-    // The lineage's one query over a Case's Profiles: per Profile asked for, each distinct content with the latest version
-    // holding it (a content that came back is its later version); a Profile not asked for is left out.
     [Fact]
     public async Task Content_versions_give_the_latest_version_of_each_content_of_several_profiles()
     {
@@ -37,8 +34,6 @@ public sealed class ListImportTests : ServiceTestBase
         Assert.Single(await _listService.HistoryAsync(new("123"), ct));
     }
 
-    // A file the Profile reader cannot read (ProfileExportReader.IsUnreadable) is rejected; a reader that fails otherwise has a
-    // bug, and the import fails instead of hiding it as a rejected file.
     [Fact]
     public async Task An_unreadable_profile_file_is_rejected_and_a_reader_fault_is_not_hidden_as_one()
     {

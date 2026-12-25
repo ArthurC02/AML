@@ -1,27 +1,20 @@
-# The bank's API: evidence-api behind a regional internal load balancer, reached from the bank over HA VPN.
-
 locals {
   platform_url = "https://${var.platform_host}"
 }
 
-# Every operation of the platform contract (docs/feature/platform-contract.md). Invoked by the bank host only.
 resource "google_cloud_run_v2_service" "evidence_api" {
   name                = "aml-evidence-api"
   location            = local.region
   deletion_protection = var.services_deletion_protection
 
-  # Internal: this network and the internal load balancer below, never the internet.
   ingress = "INGRESS_TRAFFIC_INTERNAL_ONLY"
 
-  # The audience the bank's identity token names; the service's own run.app URL is not reachable from the bank.
   custom_audiences = [local.platform_url]
 
   template {
     service_account = local.emails["evidence-api"]
     encryption_key  = google_kms_crypto_key.keys["run"].id
 
-    # A stream's longest: search's answer (Platform__TimeoutSeconds below), the wait a caller may ask for (300 s), and the last
-    # pages. The load balancer's serverless backend has no timeout to set; that it holds a stream this long is to be measured.
     timeout = "450s"
 
     scaling {
@@ -54,7 +47,7 @@ resource "google_cloud_run_v2_service" "evidence_api" {
           Platform__Role           = "evidence-api"
           Platform__SearchUrl      = google_cloud_run_v2_service.search.uri
           Platform__Audience       = google_cloud_run_v2_service.search.uri
-          Platform__TimeoutSeconds = "90" # for search's answer; below the bank host's own, so it hears 503 before it gives up
+          Platform__TimeoutSeconds = "90"
         })
         content {
           name  = env.key
@@ -70,7 +63,6 @@ resource "google_cloud_run_v2_service" "evidence_api" {
         }
       }
 
-      # Long enough to load the models before the first answer; a placeholder.
       startup_probe {
         failure_threshold = 24
         http_get {
@@ -99,9 +91,6 @@ resource "google_cloud_run_v2_service" "evidence_api" {
   depends_on = [google_kms_crypto_key_iam_member.agents, google_storage_bucket_iam_member.models]
 }
 
-# ---- The regional internal Application Load Balancer: the one address the bank calls ----
-
-# The load balancer's own proxies (Google's); one such subnet serves the network and region.
 resource "google_compute_subnetwork" "proxies" {
   name          = "aml-platform-proxies"
   region        = local.region
@@ -139,7 +128,7 @@ resource "google_compute_region_backend_service" "evidence_api" {
   name                  = "aml-evidence-api"
   region                = local.region
   load_balancing_scheme = "INTERNAL_MANAGED"
-  protocol              = "HTTPS" # required and ignored for a serverless backend
+  protocol              = "HTTPS"
 
   backend {
     group           = google_compute_region_network_endpoint_group.evidence_api.id
@@ -183,8 +172,6 @@ resource "google_compute_forwarding_rule" "platform" {
   depends_on            = [google_compute_subnetwork.proxies]
 }
 
-# ---- HA VPN to the bank: two tunnels, routes by BGP. Cloud Interconnect is not defined. ----
-
 resource "google_compute_ha_vpn_gateway" "bank" {
   name    = "aml-bank"
   region  = local.region
@@ -206,8 +193,6 @@ resource "google_compute_external_vpn_gateway" "bank" {
   depends_on = [google_project_service.apis]
 }
 
-# The bank learns one route, the load balancer's address. What it advertises here should be its callers' ranges only, never a
-# default route, which could draw the page fetches into the bank.
 resource "google_compute_router" "bank" {
   name    = "aml-bank"
   region  = local.region
@@ -224,8 +209,6 @@ resource "google_compute_router" "bank" {
   }
 }
 
-# The provider keeps each shared secret in the state (this version has no write-only argument): the state's store must be
-# encrypted and as closed as the secret itself.
 resource "google_compute_vpn_tunnel" "bank" {
   count                           = 2
   name                            = "aml-bank-${count.index}"

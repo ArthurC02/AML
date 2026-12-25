@@ -7,8 +7,6 @@ using Aml.Services.PublicTextReading.Pages;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 
-/// <summary>A page task's attempts and the sweep (cloud-platform.md#state): what is retried and under which code, what the last
-/// attempt stores, a delivery repeated or at the same time, and the markers left behind.</summary>
 [Architecture(typeof(PageWork), typeof(PageSweeper))]
 public sealed class PageWorkTests : IDisposable, IFactStore
 {
@@ -59,7 +57,6 @@ public sealed class PageWorkTests : IDisposable, IFactStore
 
     private bool Marked => _cloud.Names.Contains("pending/" + Id);
 
-    // Told fewer than the queue makes, a judgment would be failed too early; told more, never.
     [Fact]
     public void The_attempts_of_a_judgment_are_its_queue_s()
     {
@@ -70,7 +67,6 @@ public sealed class PageWorkTests : IDisposable, IFactStore
         Assert.Matches($@"\smax_attempts\s*=\s*{PageWork.JudgmentAttempts}\s", queue);
     }
 
-    // Every step once, the facts after the page and before the marker goes; delivered again, nothing is done or changed.
     [Theory]
     [InlineData(false, 1)]
     [InlineData(true, 0)]
@@ -90,7 +86,6 @@ public sealed class PageWorkTests : IDisposable, IFactStore
         Assert.All(_facts, f => Assert.Equal((Id, Article.Text, T0), f));
     }
 
-    // The second delivery comes while the first fetches: both fetch, one reading is stored, and the facts are that reading's.
     [Fact]
     public async Task Two_deliveries_at_once_store_one_reading_and_its_facts()
     {
@@ -112,9 +107,6 @@ public sealed class PageWorkTests : IDisposable, IFactStore
         Assert.False(Marked);
     }
 
-    // The codes are the dead-lettered job's (external-sources.md#received-url-source-2). Before the last attempt the page stays
-    // PENDING; the last one stores it FAILED and ends the task. A last fetch's own answer is stored as PageFetcher stores it.
-    // Each attempt is counted as the job table's worker counts one.
     [Theory]
     [InlineData("HTTP_STATUS:503", "SUCCEEDED ")]
     [InlineData("TIMEOUT", "DEAD_LETTER TIMEOUT")]
@@ -163,8 +155,6 @@ public sealed class PageWorkTests : IDisposable, IFactStore
         Assert.Equal(PageStatus.Read, (await _pages.GetAsync(Id, Ct))!.Status);
     }
 
-    // The page is stored; only its facts are owed. No attempt fetches again, and the last one leaves the page READ and its marker,
-    // by which the sweep comes back.
     [Fact]
     public async Task Facts_that_fail_are_retried_without_another_fetch_and_never_fail_the_page()
     {
@@ -179,14 +169,13 @@ public sealed class PageWorkTests : IDisposable, IFactStore
 
         _factsFail = null;
         _clock.Advance(IPageTasks.StrandedAfter);
-        Assert.Equal(new PageSweep(0, 0, 0), await _sweeper.SweepAsync(Ct)); // the spent task's name is taken for a day
+        Assert.Equal(new PageSweep(0, 0, 0), await _sweeper.SweepAsync(Ct));
         _clock.Advance(PageReceiver.MaxAge);
         Assert.Equal(new PageSweep(1, 0, 0), await _sweeper.SweepAsync(Ct));
         Assert.Equal(new JobOutcome.Done(), await _work.RunAsync(order, 0, 2, Ct));
         Assert.Equal((1, 1, false), (_fetches, _facts.Count, Marked));
     }
 
-    // A task of the day before, delivered after the page was submitted again, leaves the page to the new day's task.
     [Fact]
     public async Task A_task_of_earlier_work_does_nothing_and_one_with_no_page_yet_is_tried_again()
     {
@@ -200,7 +189,6 @@ public sealed class PageWorkTests : IDisposable, IFactStore
         Assert.Equal((0, PageStatus.Pending), (_fetches, (await _pages.GetAsync(Id, Ct))!.Status));
     }
 
-    // The host stops: no outcome is stored, even on the last attempt.
     [Fact]
     public async Task The_caller_s_own_cancellation_passes_and_stores_nothing()
     {
@@ -220,8 +208,6 @@ public sealed class PageWorkTests : IDisposable, IFactStore
         Assert.Equal((PageStatus.Pending, true), ((await _pages.GetAsync(Id, Ct))!.Status, Marked));
     }
 
-    // Five minutes' grace; then a task that exists is not made again, one that is missing is, no page read for it; a page over a
-    // day PENDING is FAILED.
     [Fact]
     public async Task The_sweep_makes_a_missing_task_after_the_grace_from_its_listing_alone_and_fails_a_page_pending_over_a_day()
     {
@@ -247,7 +233,6 @@ public sealed class PageWorkTests : IDisposable, IFactStore
         Assert.False(Marked);
     }
 
-    // Three markers with nothing behind them (more than one listing page): a page that ended, and two never written.
     [Fact]
     public async Task The_sweep_deletes_a_marker_whose_page_is_finished_after_a_day_and_one_with_no_page_after_a_week()
     {
@@ -263,7 +248,7 @@ public sealed class PageWorkTests : IDisposable, IFactStore
         Assert.Equal(3, _cloud.Names.Count(n => n.StartsWith("pending/", StringComparison.Ordinal)));
 
         _clock.Advance(PageReceiver.MaxAge - TimeSpan.FromTicks(1));
-        Assert.Equal(new PageSweep(2, 0, 0), await _sweeper.SweepAsync(Ct)); // no page is read, so the two with none get a task
+        Assert.Equal(new PageSweep(2, 0, 0), await _sweeper.SweepAsync(Ct));
         _clock.Advance(TimeSpan.FromTicks(2));
         Assert.Equal(new PageSweep(0, 0, 1), await _sweeper.SweepAsync(Ct));
         _clock.Advance(CloudPageStore.AbandonedAfter - TimeSpan.FromTicks(1));
@@ -274,7 +259,6 @@ public sealed class PageWorkTests : IDisposable, IFactStore
         Assert.Equal([$"pages/{Id}.json"], _cloud.Names);
     }
 
-    // Objects no page wrote, under the names the listings read: left alone and counted, and the rest is done.
     [Fact]
     public async Task A_stray_object_is_counted_and_stops_no_sweep_and_no_submit()
     {

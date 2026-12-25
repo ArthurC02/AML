@@ -9,7 +9,6 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Tests;
 
-/// <summary>One-news and no-text forms of the identity steps, each built on the overload the decision policy calls.</summary>
 internal static class IdentityShortcuts
 {
     extension(IdentityDecisionPolicy)
@@ -20,7 +19,6 @@ internal static class IdentityShortcuts
 
     extension(EvidenceBuilder)
     {
-        /// <summary>Through the prepared pair, as the policy does: unreal dates are dropped and the notes read before the evidence is built.</summary>
         public static IReadOnlyDictionary<EvidenceGroup, Evidence> Build(ScreenedSubject s, SourceProfile p, NewsItem? news = null)
         {
             IReadOnlyList<NewsItem> items = news is null ? [] : [news];
@@ -34,7 +32,6 @@ internal static class IdentityShortcuts
 
     extension(HardConflictGate)
     {
-        /// <summary>Through the prepared pair, as the policy does: unreal dates are dropped and the notes read before the gate sees them.</summary>
         public static string? Check(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence = null, NewsItem? news = null)
         {
             IReadOnlyList<NewsItem> items = news is null ? [] : [news];
@@ -53,7 +50,6 @@ internal static class IdentityShortcuts
 
     extension(FellegiSunter)
     {
-        /// <summary>The levels that weigh, restating ones left out.</summary>
         public static IReadOnlyList<string> Levels(IReadOnlyDictionary<EvidenceGroup, Evidence> evidence, ScreenedSubject s, SourceProfile p,
             FellegiSunterParameters? parameters = null) =>
             [.. FellegiSunter.Weigh(evidence, s, p, new(matchWeight: parameters)).Terms.Where(t => t.Restates is null).Select(t => t.Level)];

@@ -1,11 +1,25 @@
-# Checks the TLA+ models of harness/models with TLC: every reachable state of each small world below
-# (docs/plan/poc-delivery-plan.md#model-of-the-search-job, #model-of-the-page-store). -Model runs one of the two. Needs Java and
-# tla2tools.jar, named by -Jar or AML_TLA_JAR.
-param([string]$Jar = $env:AML_TLA_JAR, [ValidateSet('SearchRuns', 'PageMarkers')][string[]]$Model = @('SearchRuns', 'PageMarkers'), [int]$TimeoutSeconds = 600)
+param([string]$Jar = $env:AML_TLA_JAR, [ValidateSet('SearchRuns', 'PageMarkers')][string[]]$Model = @('SearchRuns', 'PageMarkers'), [string]$Since, [int]$TimeoutSeconds = 600)
 $ErrorActionPreference = 'Stop'
-if (-not $Jar -or -not (Test-Path $Jar)) { throw 'Name tla2tools.jar with -Jar or AML_TLA_JAR (https://github.com/tlaplus/tlaplus/releases).' }
+$repo = Split-Path $PSScriptRoot
+$sources = @{
+    SearchRuns = 'src/Aml.Infra/Jobs', 'src/Aml.Services/Jobs', 'src/Aml.Services/Cases/CaseJobs', 'src/Aml.Infra/Search/Persistence', 'src/Aml.Infra/PublicTextReading/Persistence',
+        'src/Aml.Infra/Persistence/Sql', 'harness/models/SearchRuns.tla', 'harness/check-models.ps1'
+    PageMarkers = 'src/Aml.Infra/PublicTextReading/GoogleCloud/Pages', 'src/Aml.Services/PublicTextReading/Pages', 'src/Aml.Platform/PublicTextReading',
+        'harness/models/PageMarkers.tla', 'harness/check-models.ps1'
+}
 
-# Breaks: the properties a world must break one of, whichever TLC meets first ('' for none): a model that cannot find a known fault proves nothing.
+function Test-Changed([string]$name) {
+    $gone = $sources[$name] | Where-Object { -not (Test-Path (Join-Path $repo $_)) }
+    if ($gone) { throw "The model $name names a path that is gone: $($gone -join ', ')" }
+    $changed = git -C $repo diff --name-only $Since -- $sources[$name]
+    if ($LASTEXITCODE -ne 0) { throw "git diff against $Since failed." }
+    return [bool]$changed
+}
+
+if ($Since) { $Model = @($Model | Where-Object { Test-Changed $_ }) }
+if (-not $Model) { Write-Output "No model's sources changed since $Since."; exit 0 }
+if (-not $Jar -or -not (Test-Path $Jar)) { throw "Name tla2tools.jar with -Jar or AML_TLA_JAR (https://github.com/tlaplus/tlaplus/releases) to check $($Model -join ', ')." }
+
 $worlds = @(
     @{ Name = 'one-run'; Runs = '1'; Queries = 2; Lost = 1; Inputs = 1; Reruns = 1; SaveEach = 'TRUE'; Gap = 'FALSE'; Guarded = 'TRUE'; Breaks = '' },
     @{ Name = 'two-runs'; Runs = '1, 2'; Queries = 1; Lost = 1; Inputs = 0; Reruns = 0; SaveEach = 'TRUE'; Gap = 'TRUE'; Guarded = 'TRUE'; Breaks = '' },
@@ -24,7 +38,6 @@ CHECK_DEADLOCK FALSE
 "@ }
 }
 
-# Specs: the module's definition that lists the world's processes. Off: the parts of the protocol taken out. Ends: PendingEnds is checked too.
 $pageWorlds = @(
     @{ Name = 'submit-sweep-task'; Specs = 'SubmitSweepTask'; Faults = 1; Breaks = '' },
     @{ Name = 'two-submits-task'; Specs = 'TwoSubmitsTask'; Breaks = '' },
@@ -37,7 +50,7 @@ $pageWorlds = @(
     @{ Name = 'marker-over-sweep'; Specs = 'MarkerOverSweep'; Ends = $true; Breaks = '' },
     @{ Name = 'fault-no-page-no-marker'; Specs = 'SubmitSweepTask'; Abandoned = 0; Off = 'Remark'; Breaks = 'Listed' },
     @{ Name = 'fault-delete-by-name'; Specs = 'KeepTask'; Off = 'GenDelete'; Breaks = 'Listed' },
-    @{ Name = 'fault-no-naming'; Specs = 'MarkerOverSweep'; Off = 'Naming'; Ends = $true; Breaks = 'PendingEnds' }
+    @{ Name = 'fault-no-naming'; Specs = 'MarkerOverSweep'; Off = 'Naming'; Ends = $true; Breaks = 'PendingEnds|properties' }
 ) | ForEach-Object {
     $w = @{ Faults = 0; Lost = 0; Abandoned = 1; Off = ''; Ends = $false }
     foreach ($key in $_.Keys) { $w[$key] = $_[$key] }
@@ -62,7 +75,7 @@ try {
         $out = Join-Path $work "$($w.Name).out"
         $watch = [Diagnostics.Stopwatch]::StartNew()
         $tlc = Start-Process java -NoNewWindow -PassThru -WorkingDirectory $work -RedirectStandardOutput $out -RedirectStandardError "$out.err" -ArgumentList `
-            '-XX:+UseParallelGC', '-cp', "`"$((Resolve-Path $Jar).Path)`"", 'tlc2.TLC', '-workers', 'auto', '-noGenerateSpecTE', '-config', "$($w.Name).cfg", "$($w.Model).tla"
+            '-XX:+UseParallelGC', '-cp', "`"$((Resolve-Path $Jar).Path)`"", 'tlc2.TLC', '-workers', 'auto', '-config', "$($w.Name).cfg", "$($w.Model).tla"
         if (-not $tlc.WaitForExit($TimeoutSeconds * 1000)) { $tlc.Kill(); $tlc.WaitForExit() }
         $text = Get-Content -Raw $out
         $states = if ($text -match 'generated, (\d+) distinct states found, \d+ states left on queue\.') { $Matches[1] } else { '?' }

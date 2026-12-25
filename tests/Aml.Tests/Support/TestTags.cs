@@ -2,10 +2,6 @@ using Xunit.v3;
 
 namespace Aml.Tests;
 
-/// <summary>
-/// A test class's kind, module and object as the traits <c>Kind</c>, <c>Module</c> and <c>Object</c>
-/// (docs/plan/poc-delivery-plan.md#modules); the module is the objects' Context, never typed by hand.
-/// </summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public abstract class TestTagAttribute : Attribute, ITraitAttribute
 {
@@ -37,7 +33,6 @@ public sealed class ArchitectureAttribute(params Type[] objects) : TestTagAttrib
 
 public sealed class PerformanceAttribute(params Type[] objects) : TestTagAttribute("Performance", objects);
 
-/// <summary>A product namespace's test module; the same rule as AML0016 reads from test-layout.txt (TestLayoutAnalyzerTests).</summary>
 public static class TestModules
 {
     public static readonly string[] Contexts = ["SharedKernel", "PartiesAndLists", "PublicTextReading", "Search", "IdentityAdjudication", "Cases"];

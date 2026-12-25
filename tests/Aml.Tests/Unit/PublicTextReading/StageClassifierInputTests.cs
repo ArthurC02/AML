@@ -2,15 +2,11 @@ using Aml.Infra.PublicTextReading.Onnx.StageModels;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>
-/// The person-stage classifier's evidence text, built as the training code built it (prep_stage.py row(); expectations
-/// worked out by hand from that code), on made-up news.
-/// </summary>
 [Unit(typeof(OnnxStageClassifier))]
 public class StageClassifierInputTests
 {
     private const string M = OnnxStageClassifier.Open + "張文華" + OnnxStageClassifier.Close;
-    private static readonly string Head = new string('甲', 59) + "。"; // the first 60 characters, a sentence of no one
+    private static readonly string Head = new string('甲', 59) + "。";
 
     private static string Evidence(string text, string[] forms, int budget = 509, int tokensPerPiece = 1) =>
         OnnxStageClassifier.Evidence(text, forms, budget, _ => tokensPerPiece, s => OnnxStageClassifier.NamesAPerson(s, forms));
@@ -33,7 +29,6 @@ public class StageClassifierInputTests
     public void Over_the_budget_the_head_the_first_pieces_to_60_percent_and_the_last_that_fit()
     {
         var text = Head + "張文華一。張文華二。張文華三。張文華四。張文華五。";
-        // Six pieces of 10 tokens each (9 and the joint) against 45: head and 一 (20 ≤ 27), then 五 and 四 from the end (40 ≤ 45).
         Assert.Equal(Head + M + "一。…" + M + "四。" + M + "五。", Evidence(text, ["張文華"], budget: 45, tokensPerPiece: 9));
     }
 

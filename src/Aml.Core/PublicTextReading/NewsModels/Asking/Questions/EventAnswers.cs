@@ -12,11 +12,9 @@ internal static class EventAnswers
 
     internal static bool Strong(double p) => p >= EventThreshold;
 
-    /// <summary>A certainty label of the type (Detention-Requested …) at the bar contradicts its plain stated reading.</summary>
     internal static bool Contrary(IReadOnlyDictionary<string, float> answer, string type) =>
         answer.Any(x => x.Key.StartsWith(type + "-", StringComparison.Ordinal) && Strong(x.Value));
 
-    // A whole-case sentence counts only for a suspect already given an event of their own, or a defendant a judgment lists.
     internal static List<SaidOverSentences> Said(List<TaggedEntity> entities, List<Question> asked, IReadOnlyList<IReadOnlyDictionary<string, float>> answers,
         List<int> defendants, bool release)
     {
@@ -40,7 +38,6 @@ internal static class EventAnswers
             && !(Release && type == NewsEventType.PriorRecord && RulingBelow.IsMatch(q.Sentence));
     }
 
-    /// <summary>Noisy-or over the sentences (1 − Π(1 − p)): several weak sentences together can list a label.</summary>
     internal sealed class SaidOverSentences
     {
         private readonly Dictionary<(NewsEventType, NewsCertainty), (double None, double Top, string Quote)> _labels = [];
@@ -80,7 +77,6 @@ internal static class EventAnswers
         internal void AddStated(NewsEventType type, float probability, string quote) =>
             events.Add((type, NewsCertainty.Stated), (probability, quote));
 
-        /// <summary>A table row reuses the text questions' words, so it replaces a listed label only when stronger.</summary>
         public void KeepStronger(IReadOnlyDictionary<string, float> answer, string quote)
         {
             foreach (var (label, p) in answer) KeepStronger(label, p, quote);
@@ -95,18 +91,15 @@ internal static class EventAnswers
             .Select(v => new NewsModelEvent(v.Key.Item1, v.Key.Item2, Math.Round(v.Value.P, 2), v.Value.Quote)).ToList();
     }
 
-    // An organisation is not arrested, questioned, detained or bailed.
     private static readonly HashSet<NewsEventType> OrganisationSteps =
     [
         NewsEventType.Investigation, NewsEventType.Search, NewsEventType.Indictment, NewsEventType.Conviction, NewsEventType.Fine,
         NewsEventType.RegulatoryPenalty, NewsEventType.AssetRestraint, NewsEventType.Confiscation,
     ];
 
-    // With more suspects an unnamed sentence gives only the whole-case steps: an unnamed arrest is about some of them.
     private const int ManySuspects = 5;
     private static readonly HashSet<NewsEventType> WholeCaseSteps = [NewsEventType.Investigation, NewsEventType.Referral];
 
-    // A release's sentence on the ruling below is this case's earlier instance, not a prior record.
     private static readonly System.Text.RegularExpressions.Regex RulingBelow = new("前經[^，。；,;]{0,12}法院");
 
     internal static string Quote(string s) => TextCharacters.Head(s, MaxQuote);

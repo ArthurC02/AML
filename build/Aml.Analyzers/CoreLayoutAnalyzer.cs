@@ -5,12 +5,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Aml.Analyzers;
 
-/// <summary>
-/// AML0002: every file of a project under src/ has exactly one file-scoped Aml.&lt;Root&gt;.&lt;Name&gt; namespace, no using after
-/// it, and that namespace is its folder (Aml.Services/Cases/X.cs declares Aml.Services.Cases); every #if branch is checked. A
-/// type of the root namespace would be visible to every file of the project by its simple name, so no file declares it. A
-/// host's composition root (Program.cs at its root) names every folder: top-level statements, no namespace, no type but public partial class Program.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class CoreLayoutAnalyzer : DiagnosticAnalyzer
 {
@@ -73,7 +67,6 @@ public sealed class CoreLayoutAnalyzer : DiagnosticAnalyzer
             : null;
     }
 
-    /// <summary>The one namespace a valid layout declares, against the file's folder under the project.</summary>
     public static (string Message, int Index)? Folder(string code, string root, string pathInProject)
     {
         var slash = pathInProject.LastIndexOf('/');
@@ -88,7 +81,6 @@ public sealed class CoreLayoutAnalyzer : DiagnosticAnalyzer
         var namespaceError = $"expected exactly one file-scoped Aml.{root}.<Name> namespace.";
         var seenNamespace = false;
         var depth = 0;
-        // Each branch is read from the same depth; the shallowest path is kept after the join.
         var branches = new Stack<(int Start, int Min, bool HasElse)>();
         foreach (Match token in LayoutToken.Matches(code))
         {
@@ -104,7 +96,6 @@ public sealed class CoreLayoutAnalyzer : DiagnosticAnalyzer
             var keyword = token.Groups["keyword"].Value;
             if (keyword == "namespace" && (seenNamespace || !FileScopedNamespace[root].IsMatch(code, token.Index))) return (namespaceError, token.Index);
             if (keyword == "namespace") seenNamespace = true;
-            // Inside a member body, using can be a resource statement; at file scope it is an import.
             if (keyword == "using" && seenNamespace) return ("using directives must precede the namespace.", token.Index);
         }
         return seenNamespace ? null : (namespaceError, 0);

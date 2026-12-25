@@ -8,8 +8,6 @@ using Aml.Services.PartiesAndLists;
 
 namespace Aml.Services.Cases.Intake;
 
-/// <summary>A Case's list search, kept as input files (identity-adjudication.md#retrieval-modes): a Profile file the caller
-/// sent wins; nothing leaves.</summary>
 public static class CaseListSearch
 {
     public static async Task<IReadOnlyDictionary<string, string>> FilesAsync(ListService lists, ScreenedSubject subject, IEnumerable<string> sentFileNames,

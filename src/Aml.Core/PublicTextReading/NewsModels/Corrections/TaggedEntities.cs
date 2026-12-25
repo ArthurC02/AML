@@ -16,7 +16,6 @@ internal static class TaggedEntities
             .Where(s => s.Name.Length > 1 && !(IsOrganisation(s.Role) && s.Name.EndsWith(CorrectionText.HouseholdMark)))
             .ToList();
         var canonical = Canonical(found);
-        // The role is the majority over all mentions of all forms.
         string Named(string key, IEnumerable<string> forms) => forms.Distinct(StringComparer.Ordinal).Count(f => CjkText.MaskedForm(f) == CjkText.MaskedForm(key)) > 1 ? CjkText.MaskedForm(key) : key;
         return found.Where(s => canonical[s.Name] is not null)
             .GroupBy(s => canonical[s.Name]!, StringComparer.Ordinal)
@@ -25,7 +24,6 @@ internal static class TaggedEntities
             .ToList();
     }
 
-    // Each name maps to the entity it is a form of; null drops it. The steps run in this order, each reading the map so far.
     private static Dictionary<string, string?> Canonical(List<(string Name, string Role)> found)
     {
         var names = found.Select(s => s.Name).Distinct(StringComparer.Ordinal).ToList();
@@ -45,7 +43,6 @@ internal static class TaggedEntities
         return canonical;
     }
 
-    // 王明 in 王明華 is usually another reading, unless the third character is one the rule digest cuts after a name, or 犯.
     private static void MapShorterReadings(List<string> wellFormed, Dictionary<string, string?> canonical)
     {
         foreach (var n in wellFormed)
@@ -56,7 +53,6 @@ internal static class TaggedEntities
         }
     }
 
-    // A two-character piece of a longer span (莫伊 in 阿莫伊斯達) is not its name.
     private static void MapPieces(List<string> people, List<string> wellFormed, Dictionary<string, string?> canonical)
     {
         foreach (var n in people.Except(wellFormed))
@@ -67,8 +63,6 @@ internal static class TaggedEntities
         }
     }
 
-    // A name of another shape (transliterated, lettered, Latin) anchors a shorter span inside exactly one such name. The
-    // names are chosen before the first is mapped, each still its own then.
     private static void MapOtherShapes(List<string> people, List<string> wellFormed, Dictionary<string, string?> canonical)
     {
         foreach (var n in people.Where(n => canonical[n] == n).OrderBy(n => n.Length))
@@ -78,7 +72,6 @@ internal static class TaggedEntities
         }
     }
 
-    // 王男, 王嫌 are the one person of that surname and role written by name, as the rule digest links them.
     private static void MapAnonymised(List<(string Name, string Role)> found, List<string> people, Dictionary<string, string?> canonical)
     {
         foreach (var n in people.Where(n => canonical[n] == n && NativeNameForms.AnonymisedSurname(n) is not null).ToList())
@@ -89,7 +82,6 @@ internal static class TaggedEntities
         }
     }
 
-    // A bare role word (被告) is the one person of that party, else dropped.
     private static void MapBareRoles(List<(string Name, string Role)> found, List<string> people, Dictionary<string, string?> canonical)
     {
         foreach (var n in people.Where(n => BareRoles.TryGetValue(n, out _)))
@@ -103,7 +95,6 @@ internal static class TaggedEntities
     private static string MajorityRole(List<(string Name, string Role)> found, string n) =>
         found.Where(s => s.Name == n).GroupBy(s => s.Role, StringComparer.Ordinal).OrderByDescending(r => r.Count()).First().Key;
 
-    // The end of the name's chain of forms; a chain that comes back to the name ends at it.
     private static string? Root(Dictionary<string, string?> canonical, string n)
     {
         var c = canonical[n];
@@ -124,7 +115,6 @@ internal static class TaggedEntities
         return i < RoleWords.Length ? name[RoleWords[i].Length..] : name;
     }
 
-    // A role word written before a name of at least two characters.
     private static bool LeadsName(string role, string name) => name.Length - role.Length >= 2 && name.StartsWith(role, StringComparison.Ordinal);
 
     private static readonly char[] Enclosing = ['「', '」', '『', '』', '“', '”', '"', '\'', '(', ')', '（', '）', '〈', '〉', '《', '》', '[', ']', '【', '】'];
@@ -157,8 +147,6 @@ internal static class TaggedEntities
     private static bool WellFormed(string n) =>
         n.Length is >= 2 and <= 4 && n.All(CjkText.IsCjk) && Surnames.IsCommonSurname(n[0]);
 
-    // No tagged person has a Profile name, but exactly one has a form holding or held by one written in the text (the
-    // tagger cut it short or took a word too many): that person is the Profile person, the written names their forms.
     internal static void TakeWrittenProfileName(string text, List<TaggedEntity> tagged, IReadOnlyList<string> profileNames)
     {
         var written = profileNames.Where(n => n.Length > 1 && text.Contains(n, StringComparison.Ordinal)).Distinct().OrderByDescending(n => n.Length).ToList();
@@ -168,6 +156,5 @@ internal static class TaggedEntities
         tagged[tagged.IndexOf(close[0])] = close[0] with { Name = written[0].Length > close[0].Name.Length ? written[0] : close[0].Name, Forms = [.. written.Union(close[0].Forms)] };
     }
 
-    // One holds the other, but a two-character name is not the same as a three-character one holding it.
     private static bool Same(string a, string b) => a.Length <= b.Length ? b.Contains(a, StringComparison.Ordinal) && !(a.Length == 2 && b.Length == 3) : Same(b, a);
 }

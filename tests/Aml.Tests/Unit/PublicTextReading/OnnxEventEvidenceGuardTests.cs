@@ -2,8 +2,6 @@ using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>A failed run or output reading reaches the reading as the port's one exception, the cause kept inside; running out of
-/// memory and a stop pass as they are (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 [Unit(typeof(OnnxEventEvidence))]
 public sealed class OnnxEventEvidenceGuardTests
 {

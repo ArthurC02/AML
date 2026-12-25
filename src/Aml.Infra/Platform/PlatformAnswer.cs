@@ -3,10 +3,8 @@ using System.Text.Json;
 
 namespace Aml.Infra.Platform;
 
-/// <summary>A platform answer read with the strict reading and walked for the first value it lacks (platform-contract.md#operations).</summary>
 internal static class PlatformAnswer
 {
-    /// <summary>A defect is named by its path only: a parser's message may quote the text.</summary>
     public static T? Read<T>(JsonDocument answer, string operation)
     {
         try
@@ -19,13 +17,10 @@ internal static class PlatformAnswer
         }
         catch (ArgumentOutOfRangeException)
         {
-            // A value its type refuses to hold (a date with month 13): its constructor's message may quote the value.
             throw new InvalidDataException($"The platform's answer is not the {operation} JSON (a value out of its range).");
         }
     }
 
-    /// <summary>The path of the first non-nullable value absent or null (which <see cref="Read{T}"/> would fill with a default),
-    /// or a key given twice in different casings (of which the case-exact reading would take one silently).</summary>
     public static string? Absent(JsonElement element, Type type, string path = "$")
     {
         if (element.ValueKind == JsonValueKind.Array)
@@ -36,7 +31,6 @@ internal static class PlatformAnswer
         if (element.EnumerateObject().GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice)
             return $"{path}.{twice.Key}";
         var nullability = new System.Reflection.NullabilityInfoContext();
-        // Only what is read: a property set by its constructor or a setter, not one computed from them (a date's precision).
         return info.Properties.Where(p => p.AssociatedParameter is not null || p.Set is not null)
             .Select(property => Absent(element, property, nullability, path)).FirstOrDefault(at => at is not null);
     }
@@ -59,7 +53,6 @@ internal static class PlatformAnswer
         type.IsArray ? type.GetElementType()
         : type.GetInterfaces().Append(type).FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>))?.GetGenericArguments()[0];
 
-    /// <summary>The path of the first null entry of a list or map, which the rules would meet later.</summary>
     public static string? Invalid(object? value, string path = "$")
     {
         switch (value)
@@ -71,7 +64,6 @@ internal static class PlatformAnswer
             case System.Collections.IEnumerable items:
                 return items.Cast<object?>().Select((item, i) => InvalidEntry(item, $"{path}[{N(i)}]")).FirstOrDefault(at => at is not null);
         }
-        // Only the properties the wire carries, by their wire names; a type read by a converter of its own (a date) has none.
         var info = PlatformJson.Wire.GetTypeInfo(value.GetType());
         if (info.Kind != System.Text.Json.Serialization.Metadata.JsonTypeInfoKind.Object) return null;
         return info.Properties.Where(property => property.Get is not null)
@@ -80,16 +72,13 @@ internal static class PlatformAnswer
 
     private static string? InvalidEntry(object? entry, string path) => entry is null ? path : Invalid(entry, path);
 
-    // Through IDictionary's own enumerator: a generic dictionary's plain one gives key-value pairs, not entries.
     private static IEnumerable<System.Collections.DictionaryEntry> Entries(System.Collections.IDictionary map)
     {
         foreach (System.Collections.DictionaryEntry entry in map) yield return entry;
     }
 
-    /// <summary>A newer version is not half-read.</summary>
     public static void RequireSchemaVersion(JsonElement root, int current)
     {
-        // TryGetInt32 would throw on a string, not refuse it.
         var version = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("schemaVersion", out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) ? n : 0;
         if (version != current)
             throw new InvalidDataException(version > current

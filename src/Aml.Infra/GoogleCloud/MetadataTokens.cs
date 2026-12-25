@@ -1,9 +1,7 @@
 namespace Aml.Infra.GoogleCloud;
 
-/// <summary>On Google Cloud: the tokens of the service account the process runs as, from the metadata server.</summary>
 public sealed class MetadataTokens(HttpClient http, TimeProvider clock) : GoogleTokens(http, clock)
 {
-    /// <summary>A client of its own: the server is link-local, and a proxy would be given the token.</summary>
     public const string HttpClientName = "aml-google-metadata";
 
     private const string Account = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/";

@@ -7,7 +7,6 @@ using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>The adapter's model shapes are the widths Core builds (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 [Unit(typeof(OnnxEventEvidence), typeof(AdditionNetwork))]
 public sealed class EventEvidenceShapeTests
 {

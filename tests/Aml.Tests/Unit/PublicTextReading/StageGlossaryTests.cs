@@ -4,7 +4,6 @@ using Aml.Core.PublicTextReading.Stages.Wording;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>The glossaries stay glossaries: their word lists are plain words, so they can be kept outside the code.</summary>
 [Unit(typeof(StageGlossary), typeof(SentenceWords))]
 public class StageGlossaryTests
 {

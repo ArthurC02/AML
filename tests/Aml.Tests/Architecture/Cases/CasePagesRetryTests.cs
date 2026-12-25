@@ -15,11 +15,6 @@ using Dapper;
 
 namespace Aml.Tests.Architecture.Cases;
 
-/// <summary>
-/// A Case's URLs (pageUrls, external-sources.md#received-url-source-2) on SQLite under retries and races: three hundred
-/// URLs in one submit and one read, a retry after a failed completion write, and an input replaced or a revision
-/// written while the PIN_CASE_PAGES job waited. Pages served from memory; invented names.
-/// </summary>
 [Architecture(typeof(CasePagesService))]
 public sealed class CasePagesRetryTests : ServiceTestBase
 {
@@ -36,7 +31,6 @@ public sealed class CasePagesRetryTests : ServiceTestBase
 
     private static PageId Id(int n) => PageId.Of(Url(n));
 
-    // A page naming the subject as indicted; a URL not served is refused by robots.txt.
     private void Serve(params int[] pages)
     {
         foreach (var n in pages)
@@ -52,11 +46,10 @@ public sealed class CasePagesRetryTests : ServiceTestBase
     private CasePagesService CasePages(IReceivedPages pages, ICaseStore? cases = null) =>
         new(_jobs, cases ?? _cases, _caseService, pages, new TxtCaseReader(), new CasePagesOptions { PageWait = TimeSpan.Zero }, _clock);
 
-    private JobDispatcher Worker(LocalPages pages, CasePagesService casePages, int maxAttempts = 3, IJobStore? queue = null) =>
-        new(queue ?? _jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock,
+    private JobDispatcher Worker(LocalPages pages, CasePagesService casePages, IJobStore? queue = null) =>
+        new(queue ?? _jobs, new BatchOptions { MaxAttempts = 3, RetryDelay = TimeSpan.Zero }, _clock,
             new CaseAnalysisJob(_caseService, new TxtCaseReader(), casePages), pages.Fetcher, casePages);
 
-    // What POST /api/v1/cases does with pageUrls: the URLs received, the Case created with what they gave, its job queued.
     private async Task<CaseId> CreateAsync(CasePagesService casePages, IReadOnlyList<string> urls, CancellationToken ct)
     {
         var received = (await casePages.ReceiveAsync([PageUrls.Read(urls)], ct))[0];
@@ -74,12 +67,10 @@ public sealed class CasePagesRetryTests : ServiceTestBase
         return (await JobAsync(caseId, ct))!;
     }
 
-    // Every PENDING job of a type due at the time given (a fetch held back, or let go).
-    private async Task DueAsync(string jobType, DateTimeOffset at, string? urlPart = null, CancellationToken ct = default)
+    private async Task DueAsync(string jobType, DateTimeOffset at, CancellationToken ct = default)
     {
         await using var c = await _db.OpenAsync(ct);
-        await c.ExecuteAsync("UPDATE job SET next_attempt_at = @at WHERE job_type = @jobType AND status = 'PENDING' AND (@urlPart IS NULL OR payload LIKE '%' || @urlPart || '%')",
-            new { at = SqliteValues.FormatTime(at), jobType, urlPart });
+        await c.ExecuteAsync("UPDATE job SET next_attempt_at = @at WHERE job_type = @jobType AND status = 'PENDING'", new { at = SqliteValues.FormatTime(at), jobType });
     }
 
     private async Task<CasePagesJob> PayloadAsync(CancellationToken ct)
@@ -92,7 +83,6 @@ public sealed class CasePagesRetryTests : ServiceTestBase
 
     private async Task<AnalysisRecord> RevisionAsync(CaseId caseId, int revision, CancellationToken ct) => (await _cases.GetAnalysisAsync(caseId, revision, ct))!;
 
-    /// <summary>The pages of <paramref name="inner"/>, counting each submit's URLs and each many-page read's ids and wait.</summary>
     private sealed class Counted(IReceivedPages inner) : IReceivedPages
     {
         public List<int> Submits { get; } = [];
@@ -119,7 +109,6 @@ public sealed class CasePagesRetryTests : ServiceTestBase
 
     }
 
-    // 300 URLs are one submit and one read as they stand; the job's attempt is one read of its 300 ids: never a call a URL.
     [Fact]
     public async Task Three_hundred_urls_are_one_submit_and_one_read_never_a_call_a_url()
     {
@@ -146,9 +135,6 @@ public sealed class CasePagesRetryTests : ServiceTestBase
         Assert.Equal(1, (await _cases.GetAsync(caseId, ct))!.CurrentRevision);
     }
 
-    // The first completion write fails after revision 2 (pipeline-api-and-batch.md#controls, checkpoint): the retry writes no
-    // revision and names revision 2, whether the pages stand as they did or a page the first attempt found unsettled has
-    // settled since.
     [Theory]
     [InlineData(false, "READ", "PINNED")]
     [InlineData(true, "PENDING", "PAGE_NOT_SETTLED")]
@@ -183,8 +169,6 @@ public sealed class CasePagesRetryTests : ServiceTestBase
         Assert.Equal(2, (await casePages.JobAsync(caseId, ct))!.Revision);
     }
 
-    // While the job waits, a re-analysis with new files replaces the Case's input: the job then pins its page into that latest
-    // input (the rule the search job follows), as revision 3, with 網頁網址.json naming the page.
     [Fact]
     public async Task A_case_whose_input_was_replaced_while_the_job_waited_takes_the_pages_into_its_latest_input()
     {
@@ -209,8 +193,6 @@ public sealed class CasePagesRetryTests : ServiceTestBase
         Assert.Equal(expected.Order(StringComparer.Ordinal), input.Keys.Order(StringComparer.Ordinal));
     }
 
-    /// <summary>The Case store, writing once right after the first read of the Case once armed: so the write lands between the
-    /// job's read of the Case and its read of the latest input.</summary>
     private sealed class WriteAfterCaseRead(ICaseStore inner) : ICaseStore
     {
         private Func<Task>? _pending;
@@ -234,8 +216,6 @@ public sealed class CasePagesRetryTests : ServiceTestBase
             inner.SearchAsync(query, after, limit, ct);
     }
 
-    // A revision written between the job's two reads takes the number it would write: its write is refused
-    // (INPUT_SUPERSEDED, the job runs again) and the next attempt writes on the newer input.
     [Fact]
     public async Task A_revision_written_between_the_jobs_reads_refuses_its_write_and_the_next_attempt_writes_on_the_newer_input()
     {

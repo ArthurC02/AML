@@ -6,7 +6,6 @@ using Aml.Services.PublicTextReading.Pages;
 
 namespace Aml.Tests;
 
-/// <summary>One bucket and queue with the services' pieces over them, and the facts written.</summary>
 public sealed class CloudPageWorld : IDisposable, IFactStore
 {
     public const string Url = "https://news.example.test/a/1";
@@ -23,7 +22,6 @@ public sealed class CloudPageWorld : IDisposable, IFactStore
     public PageSweeper Sweeper { get; }
     public HashSet<(PageId, DateTimeOffset)> Facts { get; } = [];
 
-    /// <summary>How often facts came for a page that was not there as a kept one.</summary>
     public int FactsOfNoKeptPage { get; private set; }
 
     public CloudPageWorld()
@@ -48,14 +46,12 @@ public sealed class CloudPageWorld : IDisposable, IFactStore
 
     public bool Marked => Cloud.Names.Contains("pending/" + Id);
 
-    /// <summary>Every task made delivered once more, whether it ended or not.</summary>
     public async Task DeliverAsync(CancellationToken ct)
     {
         foreach (var task in Cloud.Tasks.Values.ToList())
             await Work.RunAsync(CloudStandIn.OrderOf(task), 0, 3, ct);
     }
 
-    /// <summary>The queue: each task that has not ended attempted until it is done, three times at most.</summary>
     public async Task RunQueueAsync(CancellationToken ct)
     {
         foreach (var (name, task) in Cloud.Tasks.Where(t => _ended.Add((t.Key, Cloud.MadeAt(t.Key)))).ToList())
@@ -68,7 +64,6 @@ public sealed class CloudPageWorld : IDisposable, IFactStore
         for (var retries = 0; retries < 3 && outcome is not JobOutcome.Done; retries++) outcome = await Work.RunAsync(order, retries, 3, ct);
     }
 
-    /// <summary>The tasks not run yet are never run; their names stay taken.</summary>
     public void LoseTasks()
     {
         foreach (var name in Cloud.Tasks.Keys) _ended.Add((name, Cloud.MadeAt(name)));

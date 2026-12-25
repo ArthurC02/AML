@@ -4,10 +4,8 @@ using Aml.Core.PublicTextReading.NewsModels.Asking;
 
 namespace Aml.Services.PublicTextReading.Stages;
 
-/// <summary>The stage readings and the digests of attached news, read together for the platform's readText (platform-contract.md#operations).</summary>
 public sealed class AttachedNewsReadings(INewsStageReadings readings, INewsModel? model = null)
 {
-    // The digests are read while the stage readings are awaited; a cancelled request or a failed stage reading stops them.
     public async Task<(IReadOnlyDictionary<string, NewsReading> Read, List<IReadOnlyList<NewsDigestReading>> Digests)> ReadAsync(
         List<NewsStageRequest> requests, DateOnly? asOf, CancellationToken ct)
     {

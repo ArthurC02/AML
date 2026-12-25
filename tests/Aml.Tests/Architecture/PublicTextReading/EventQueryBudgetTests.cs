@@ -23,7 +23,6 @@ public sealed class EventQueryBudgetTests
         }
     }
 
-    // The opening asks three questions; the unnamed arrest is confirmed with three more where three are left.
     [Theory]
     [InlineData(1194, 0, 1200, true)]
     [InlineData(1195, 0, 1198, false)]

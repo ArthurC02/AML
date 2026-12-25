@@ -1,6 +1,5 @@
 namespace Aml.Core.PublicTextReading.Pages;
 
-/// <summary>Whether the host may be reached is the fetcher's URL guard, on every hop (external-sources.md#received-url-source-2).</summary>
 public static class PageUrl
 {
     public const int MaxLength = 2048;
@@ -9,7 +8,6 @@ public static class PageUrl
     {
         if (string.IsNullOrWhiteSpace(text)) return (null, "no URL");
         if (text.Length > MaxLength) return (null, $"over {MaxLength} characters");
-        // On Unix a path such as "/a/b" parses as an absolute file URI; it is a path, on every platform.
         if (text.StartsWith('/') || !Uri.TryCreate(text, UriKind.Absolute, out var url)) return (null, "not an absolute URL");
         return Broken(url) is { } broken ? (null, broken) : (Canonical(url), null);
     }
@@ -23,8 +21,6 @@ public static class PageUrl
         : Math.Max(url.AbsoluteUri.Length, canonical.Length) > MaxLength ? $"over {MaxLength} characters"
         : null;
 
-    // Mapping a host to ASCII may give what no host can hold (a full-width space, slash or per cent sign): the canonical text
-    // must be a URL that gives itself again.
     private static string? Held(Uri url)
     {
         try
@@ -47,7 +43,6 @@ public static class PageUrl
     }
 }
 
-/// <summary>Kind PAGE_PROBLEM in /api/v1/codes.</summary>
 public static class PageProblems
 {
     public const string UrlNotAllowed = "URL_NOT_ALLOWED";

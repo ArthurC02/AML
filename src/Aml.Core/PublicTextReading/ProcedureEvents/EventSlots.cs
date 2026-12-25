@@ -6,7 +6,6 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.ProcedureEvents;
 
-/// <summary>What a sentence or clause says beside its events: date, agency, amount, penalties, finality and offences.</summary>
 internal sealed partial record EventSlots(string? Date, PartialDate? DateValue, string? Agency, string? Amount, string? Penalty, string? RequestedPenalty,
     bool Final, IReadOnlyList<string> Offences, IReadOnlyList<string> Categories)
 {
@@ -15,7 +14,6 @@ internal sealed partial record EventSlots(string? Date, PartialDate? DateValue, 
     public static EventSlots Of(string text, PartialDate? published, int? latestYear, bool withOffences)
     {
         var date = DatePattern().Matches(text).Take(MaxDates).FirstOrDefault(m => !IsTerm(text, m))?.Value;
-        // 求處有期徒刑10年 is the prosecutor's request, not the sentence.
         var sentenced = RequestedPenaltyPattern().Replace(text, m => TextSpacing.Blank(m.Length));
         var penalties = PenaltyPattern().Matches(sentenced).Take(5).Select(Years).Distinct(StringComparer.Ordinal).ToList();
         var offences = withOffences ? OffenceWords.Read(text) : [];
@@ -26,14 +24,12 @@ internal sealed partial record EventSlots(string? Date, PartialDate? DateValue, 
             offences.Select(o => o.Word).ToList(), offences.Select(o => o.Category).OfType<string>().Distinct(StringComparer.Ordinal).ToList());
     }
 
-    // A real sentence is far shorter; a run-on text of millions of characters is then read once, not once per slot pattern.
     public static string Head(string s) => TextCharacters.Head(s, MaxSlotText);
 
-    // 有期徒刑3年6月, 拘役30日, 羈押2月: a term, not a date.
     private static bool IsTerm(string text, Match m)
     {
         var before = text.AsSpan(0, m.Index);
-        if (before.Length >= 2 && before[^1] == IdentifierWords.YearMark && char.IsAsciiDigit(before[^2])) return true; // the text is read folded: no full-width digit
+        if (before.Length >= 2 && before[^1] == IdentifierWords.YearMark && char.IsAsciiDigit(before[^2])) return true;
         return SentenceText.EndsWithAny(before, TermWords);
     }
 
@@ -44,8 +40,6 @@ internal sealed partial record EventSlots(string? Date, PartialDate? DateValue, 
 
     private static string Years(Match m) => m.Groups["years"].Success ? m.Groups["years"].Value : m.Value;
 
-    // Non-backtracking, as AmountPattern: a long digit run with no 年, 月 or 日 (for an amount no 元) is read once, not once
-    // from every digit in it.
     [GeneratedRegex(@"(?:民國)?\d{2,4}年\d{1,2}月(?:\d{1,2}日)?|(?:去|今)年\d{1,2}月(?:\d{1,2}日)?|\d{1,2}月(?:\d{1,2}日)?|[昨今前][（(]\d{1,2}[）)]日|\d{1,2}日|昨天|昨日|今天|今日|前天|前日|日前|去年|今年|上月|本月|上週", RegexOptions.NonBacktracking)]
     private static partial Regex DatePattern();
 
@@ -55,11 +49,9 @@ internal sealed partial record EventSlots(string? Date, PartialDate? DateValue, 
     [GeneratedRegex(@"(?:逾|超過|近|約|高達|上看)?(?:新[台臺]幣|台幣|NT\$|美金|美元|人民幣|港幣|日圓)?[\d,.一二三四五六七八九十兩百千]+(?:多|餘)?[萬億]*(?:多|餘)?(?:美元|元)", RegexOptions.NonBacktracking)]
     private static partial Regex AmountPattern();
 
-    // 判處3年 keeps only 3年 (group years): non-backtracking takes no lookbehind.
     [GeneratedRegex(@"有期徒刑[\d一二三四五六七八九十兩]+年(?:[\d一二三四五六七八九十兩]+個?月)?|(?:判處|判刑)(?<years>[\d一二三四五六七八九十兩]+年(?:[\d一二三四五六七八九十兩]+個?月)?)|無期徒刑|死刑|拘役[\d一二三四五六七八九十兩]+日|緩刑[\d一二三四五六七八九十兩]+年|併科罰金(?:新[台臺]幣)?[\d,.一二三四五六七八九十兩百千萬億]+元|得易科罰金|易科罰金|褫奪公權[\d一二三四五六七八九十兩]+年", RegexOptions.NonBacktracking)]
     private static partial Regex PenaltyPattern();
 
-    // 求刑 is what the prosecutor asks, not a sentence; 各 asks the same term of each defendant (求處各5年, 求刑有期徒刑各5年).
     [GeneratedRegex(@"(?:具體)?求(?:刑|處)各?(?:有期徒刑)?各?(?<years>[\d一二三四五六七八九十兩]+年(?:[\d一二三四五六七八九十兩]+個?月)?)|求處無期徒刑|求處死刑", RegexOptions.NonBacktracking)]
     private static partial Regex RequestedPenaltyPattern();
 

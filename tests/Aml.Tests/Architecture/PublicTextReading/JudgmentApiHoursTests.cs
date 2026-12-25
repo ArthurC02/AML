@@ -3,7 +3,6 @@ using Aml.Infra.PublicTextReading.JudicialYuan;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 
-/// <summary>The source's hours and its tokens (external-sources.md#court-judgments-source-1).</summary>
 [Architecture(typeof(JudgmentApi))]
 public sealed class JudgmentApiHoursTests : IDisposable
 {
@@ -39,7 +38,6 @@ public sealed class JudgmentApiHoursTests : IDisposable
         await FetchAsync(api);
         Assert.Equal(["Auth", "JDoc", "JDoc"], _server.Asked.Select(a => a.Operation));
 
-        // Another service took a token since, if the source keeps only the last one.
         _server.Tokens++;
         _server.Asked.Clear();
         Assert.Null((await FetchAsync(api)).Problem);
@@ -51,7 +49,6 @@ public sealed class JudgmentApiHoursTests : IDisposable
         Assert.Equal(["Auth", "JDoc"], _server.Asked.Select(a => a.Operation));
     }
 
-    // Twenty tasks at once and one later: the password is tried once an hour.
     [Fact]
     public async Task A_refused_account_is_tried_once_an_hour_by_however_many_tasks()
     {

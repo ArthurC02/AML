@@ -25,7 +25,6 @@ public class BigQueryFactStoreFailureTests
         using var server = new FactStoreStub(course);
         await server.AppendAsync(FactPages.Full());
 
-        // One ask finds no job yet; after the insert, one a state.
         Assert.Equal((1, 1 + course.Split('|').Length), (server.Bodies.Count, server.Requests.Count(r => r.StartsWith("GET", StringComparison.Ordinal))));
     }
 
@@ -45,7 +44,6 @@ public class BigQueryFactStoreFailureTests
         Assert.DoesNotContain("張文華", thrown.ToString(), StringComparison.Ordinal);
     }
 
-    // The queue's five attempts: a failed job stays failed for whoever asks again, so each delivery runs the next one.
     [Fact]
     public async Task Each_delivery_after_a_failed_job_really_tries_once_more()
     {
@@ -61,7 +59,6 @@ public class BigQueryFactStoreFailureTests
         Assert.Single(server.Made.Select(id => id[..id.LastIndexOf('-')]).Distinct());
     }
 
-    // The first ask finds no job; then the insert (twice when its answer was lost, the second a 409) and the asks for the job.
     [Theory]
     [InlineData(FactStoreStub.Unknown, false, 3)]
     [InlineData(FactStoreStub.Unknown, true, 4)]
@@ -85,7 +82,6 @@ public class BigQueryFactStoreFailureTests
         Assert.Equal((1, lost ? 2 : 1), (server.Made.Count, server.Bodies.Count));
     }
 
-    // 10 minutes at 2 s: no job yet, the new job, then one ask after each of 300 waits. The next delivery follows the same job.
     [Fact]
     public async Task A_job_that_does_not_end_is_given_up_and_no_second_one_is_started_beside_it()
     {
@@ -100,7 +96,6 @@ public class BigQueryFactStoreFailureTests
     [Fact]
     public async Task A_reading_over_one_request_is_sent_in_parts_the_extraction_in_the_last()
     {
-        // Quotes and backslashes double when the row is written inside the request: the worst case for its size.
         var page = FactPages.Read([.. Enumerable.Range(1, 3).Select(n => FactPages.Person(n, new string('"', 1_000_000)))]);
         using var server = new FactStoreStub(Done);
         await server.AppendAsync(page);
@@ -123,7 +118,6 @@ public class BigQueryFactStoreFailureTests
         Assert.Equal(2, server.Bodies.Count);
         Assert.All(server.Bodies, b => Assert.DoesNotContain("extraction", FactStoreStub.Parameters(b).Keys));
 
-        // The next delivery sends the failed part again and goes on; the part written stands.
         await server.AppendAsync(page);
         Assert.Equal(["1", "1", "2", "1"], server.Made.Select(Number));
     }

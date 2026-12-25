@@ -10,10 +10,8 @@ public enum ComparisonStatus { Exact, Partial, Conflict, Uncertain, SubjectMissi
 
 public enum Strength { None, Low, Medium, High, Unique }
 
-/// <summary>identity-adjudication.md#organisation-name-comparison.</summary>
 public enum OrganisationNameLevel { Full, Stem, ShortStem, Different, CrossScript, SubjectUnnamed, ProfileUnnamed }
 
-/// <summary>Decided only by <c>Normalization.NameForms.OrganisationNames.Compare</c>.</summary>
 public sealed record OrganisationNameComparison(
     [property: Description("比對層級")] OrganisationNameLevel Level,
     [property: Description("相同名稱主體的字數（STEM、SHORT_STEM）")] int? StemLength = null,
@@ -22,7 +20,6 @@ public sealed record OrganisationNameComparison(
 {
     public bool Agrees => Level is OrganisationNameLevel.Full or OrganisationNameLevel.Stem or OrganisationNameLevel.ShortStem;
 
-    /// <summary>DIFFERENT is CONFLICT without a detail: never an agreement, never a ground of NO_MATCH.</summary>
     public (ComparisonStatus Status, string? Detail) AsEvidence => Level switch
     {
         OrganisationNameLevel.Full => (ComparisonStatus.Exact, EvidenceDetails.OrgNameFull),
@@ -35,7 +32,6 @@ public sealed record OrganisationNameComparison(
     };
 }
 
-/// <summary>Cjk and Other: each script's names, for the explanation's two name rows.</summary>
 public sealed record OrganisationNameEvidence(OrganisationNameComparison Names, OrganisationNameComparison Cjk, OrganisationNameComparison Other);
 
 public sealed record Evidence(
@@ -50,10 +46,8 @@ public sealed record Evidence(
     [property: Description("是否為支持同一人的證據")]
     public bool IsSupport => Direction == Direction.Support;
 
-    /// <summary>On the NAME evidence of an organisation pair only; read in the process, not stored or compared.</summary>
     public OrganisationNameEvidence? OrganisationNames { get; init; }
 
-    // The sources compared as a sequence: a list compares by reference.
     public bool Equals(Evidence? other) =>
         other is not null && (Group, Direction, Status, Strength, Detail, Note) == (other.Group, other.Direction, other.Status, other.Strength, other.Detail, other.Note)
         && (Sources is null ? other.Sources is null : other.Sources is not null && Sources.SequenceEqual(other.Sources, StringComparer.Ordinal));
@@ -117,7 +111,6 @@ public static class EvidenceDetails
     public const string SameOrganizationSamePeriod = "SAME_ORGANIZATION_SAME_PERIOD";
     public const string SameOrganizationPossiblePeriod = "SAME_ORGANIZATION_POSSIBLE_PERIOD";
     public const string SameOrganizationNoCommonPeriod = "SAME_ORGANIZATION_NO_COMMON_PERIOD";
-    // Written with the relation: SAME_NAMED_RELATIVE:SPOUSE.
     public const string SameNamedRelative = "SAME_NAMED_RELATIVE";
     public const string SameNamedSeniorManager = "SAME_NAMED_SENIOR_MANAGER";
     public const string SoftDifference = "SOFT_DIFFERENCE";
@@ -151,7 +144,6 @@ public static class Findings
     public const string ProfileMultipleDob = "PROFILE_MULTIPLE_DOB";
     public const string VariantCharacters = "VARIANT_CHARACTERS";
     public const string RomanizationVariant = "ROMANIZATION_VARIANT";
-    // UNPARSEABLE, AMBIGUOUS, DATE_AFTER_ANALYSIS_DATE and FIELD_TRUNCATED are written with the field: UNPARSEABLE:<field>.
     public const string Unparseable = "UNPARSEABLE";
     public const string FieldConflict = "FIELD_CONFLICT";
     public const string Ambiguous = "AMBIGUOUS";
@@ -159,7 +151,6 @@ public static class Findings
     public const string DateOfDeathField = "Date of Death";
     public const string FieldTruncated = "FIELD_TRUNCATED";
     public const string NotesTruncated = FieldTruncated + ":ProfileNotes";
-    // Notes not read: what they say is unknown, so the pair is not concluded MATCH as if they said nothing.
     public const string NotesUnparseable = Unparseable + ":ProfileNotes";
     public const string ModelRead = "MODEL_READ";
 }

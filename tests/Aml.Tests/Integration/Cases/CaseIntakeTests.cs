@@ -8,10 +8,6 @@ using Aml.Services.Jobs;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// A batch's named pages are pinned at submission for the whole batch (pipeline-api-and-batch.md#rest-resources): one page
-/// that cannot be pinned refuses every item, before any URL is submitted or any job queued. SQLite; invented names.
-/// </summary>
 [Integration(typeof(CaseIntake))]
 public sealed class CaseIntakeTests : ServiceTestBase
 {

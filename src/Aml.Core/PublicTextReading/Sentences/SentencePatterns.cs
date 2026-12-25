@@ -2,10 +2,8 @@ using System.Text.RegularExpressions;
 
 namespace Aml.Core.PublicTextReading.Sentences;
 
-/// <summary>The structure of a sentence's quotes and relations; its words come from <see cref="SentenceWords"/>.</summary>
 internal static partial class SentencePatterns
 {
-    // Non-backtracking: a backtracking engine rescans to the end from every unclosed opening quote (1M 「 is quadratic).
     [GeneratedRegex("「[^」]*」|『[^』]*』|“[^”]*”", RegexOptions.NonBacktracking)]
     internal static partial Regex Quoted();
 

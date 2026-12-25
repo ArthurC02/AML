@@ -1,7 +1,5 @@
 namespace Aml.Services.Ports;
 
-/// <summary>Durable by default; a replayable write may be lost in a power loss and is replayed by its job
-/// (decisions.md#application-persistence-and-batch). A durable write's sync keeps every write committed before it.</summary>
 public static class WriteDurability
 {
     private static readonly AsyncLocal<bool> ReplayableFlow = new();

@@ -7,17 +7,14 @@ namespace Aml.Services.PublicTextReading.Pages;
 
 public sealed class PersonLookup(IPersonIndex index, IPageStore store, TimeProvider clock)
 {
-    /// <summary>Of documents read for one answer.</summary>
     public const int MaxPages = 500;
 
-    /// <summary>Returns once the index can answer, else throws as the lookup would.</summary>
     public Task ReadyAsync(CancellationToken ct) => index.FindAsync([], [], ct);
 
     public async Task<PersonsFound> FindAsync(PersonsSought sought, CancellationToken ct)
     {
         var keys = PersonKeys.Of(sought.NameForms).ToHashSet(StringComparer.Ordinal);
         var found = await index.FindAsync([.. keys], sought.Sources, ct).ConfigureAwait(false);
-        // By id: a document keeps its place whatever is added, removed or read again between two answers.
         var pages = found.Pages.Where(p => sought.From?.IsPast(p) != true).OrderBy(p => p.ToString(), StringComparer.Ordinal).ToList();
         var answer = new Answer(sought, keys, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
         foreach (var part in pages.Take(MaxPages).Chunk(PageReceiver.PagesPerRead).TakeWhile(_ => answer.Next is null))
@@ -36,7 +33,6 @@ public sealed class PersonLookup(IPersonIndex index, IPageStore store, TimeProvi
     private async Task<Dictionary<PageId, PageRecord>> ReadAsync(PageId[] pages, CancellationToken ct) =>
         (await store.GetAllAsync(pages, ct).ConfigureAwait(false)).Select(p => p.Page).Where(p => p.Status == PageStatus.Read).ToDictionary(p => p.PageId);
 
-    /// <summary>Goes on past its last person to the first it has no place for, so what it counts lies before Next and no answer counts it again.</summary>
     private sealed class Answer(PersonsSought sought, HashSet<string> keys, DateOnly today)
     {
         public List<LookedUpPerson> Persons { get; } = [];
@@ -52,7 +48,6 @@ public sealed class PersonLookup(IPersonIndex index, IPageStore store, TimeProvi
             foreach (var page in pages.TakeWhile(_ => Next is null).Select(read.GetValueOrDefault)) Add(page);
         }
 
-        // By the names of the reading the page holds now, not of the one that wrote its keys.
         private void Add(PageRecord? page)
         {
             NotRead |= page is null;

@@ -35,7 +35,6 @@ internal static partial class IdentifiersAfterName
         foreach (var item in items.Take(MaxBracketItems)) found.AddItem(item);
     }
 
-    // Only items that are identifiers by themselves: the first other clause ends the list, and then no bound was met.
     private static void Listed(string rest, bool cut, CollectedIdentifiers found, Action? bounded)
     {
         var list = rest[0] is '，' or ',' ? rest[1..] : rest;
@@ -67,7 +66,6 @@ internal static partial class IdentifiersAfterName
     [GeneratedRegex($@"^(?:位於|位在)(?<p>(?:{IdentifierItem.Places})[\p{{IsCJKUnifiedIdeographs}}\d０-９{TextCharacters.AddressMasks}之\-]{{0,30}}?)(?:之|的)?(?:住處|住所|居所|住居所|租屋處|戶籍地)")]
     private static partial Regex HomeAt();
 
-    // 位於臺中市之公司及住處 names two places, the first not a home.
     [GeneratedRegex("公司|辦公|工廠|銀行|商行|店|及|與|和")]
     private static partial Regex NotAHome();
 }

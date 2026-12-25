@@ -2,12 +2,6 @@ using static Aml.Infra.Cases.Report.Xlsx.OpenXmlNamespaces;
 
 namespace Aml.Infra.Cases.Report.Xlsx;
 
-/// <summary>
-/// An .xlsx workbook (ECMA-376) written with the standard library, one plain table per sheet so it reads as data. Text is
-/// always a Text (@) cell, never a formula (formula injection, CWE-1236), and literal <c>_xHHHH_</c> text is escaped so
-/// Excel does not read it as a character. The same sheets and stamp give the same bytes (fixed part order and zip times).
-/// ponytail: inline strings and no table parts; shared strings or Excel tables when files grow or users ask for them.
-/// </summary>
 public static class Xlsx
 {
     public const string ContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";

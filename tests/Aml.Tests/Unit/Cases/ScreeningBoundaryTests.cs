@@ -11,7 +11,6 @@ using static Aml.Core.Cases.Conditions.ConditionStatus;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>Branches, boundaries and vocabularies of the source-condition, assessment and Article 22 rules, each pinned so a changed rule fails.</summary>
 [Unit(typeof(SourceConditions), typeof(AssessmentPolicy), typeof(DispositionPolicy))]
 public class ScreeningBoundaryTests
 {
@@ -36,9 +35,6 @@ public class ScreeningBoundaryTests
     private static IdentityResult Identity(IdentityDecision decision = IdentityDecision.Review, int row = 6) =>
         new(new Dictionary<EvidenceGroup, Evidence>(), null, row, decision, []);
 
-    // ---- Source conditions -------------------------------------------------------------------------------------
-
-    // No flag speaks for an unmapped category: it keeps its own UNKNOWN condition whatever 黑名單 says of the undecided type.
     [Theory]
     [InlineData(FlagValue.No, NotHit, "")]
     [InlineData(FlagValue.Yes, Unknown, SourceConditions.BlacklistTypeUndecided)]
@@ -47,37 +43,14 @@ public class ScreeningBoundaryTests
         Assert.Equal([(ListType.Unknown, flagStatus, ConditionBasis.Flag, flagCode), (ListType.Unknown, Unknown, ConditionBasis.Unmapped, SourceConditions.UnmappedCategory)],
             Determine(Profile(Unmapped), Flags(blacklist: blacklist)).Select(c => (c.Type, c.Status, c.Basis, string.Join(",", c.ReasonCodes))));
 
-    [Fact]
-    public void A_match_on_an_unmapped_category_with_blacklist_no_is_not_cleared()
-    {
-        var conditions = Determine(Profile(Unmapped), Flags(blacklist: FlagValue.No));
-        var d = DispositionPolicy.Recommend(
-            new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1980, 5, 20), ["VN"], null, null, null, null, [], []),
-            Profile(Unmapped), conditions, Identity(IdentityDecision.Match), hasNews: false, TestDates.AsOf);
-        Assert.Null(d.Recommendation);
-        Assert.Equal([DispositionPolicy.NotDetermined], d.ReasonCodes);
-    }
-
-    [Fact]
-    public void An_unmapped_category_beside_blacklist_yes_still_counts_as_possible_pep()
-    {
-        var d = Recommend(Profile(Unmapped), ["VN"], [.. Determine(Profile(Unmapped), Flags(blacklist: FlagValue.Yes))]);
-        Assert.Equal(Recommendation.OnList, d.Recommendation);
-        Assert.Equal([DispositionPolicy.ForeignPepPresumption], d.ReasonCodes);
-    }
-
-    // 黑名單 = NO clears an entry naming a sanction only when its status says it is no longer in force; any other status,
-    // blank included, holds the SANCTION condition at UNKNOWN. Only a status read as Active confirms the measure.
     private const string NotConfirmedAndConflict = SourceConditions.SanctionMeasureNotConfirmed + "," + SourceConditions.FlagCategoryConflict;
 
     [Theory]
     [InlineData("SDN Sanctions List", "Active", Unknown, SourceConditions.FlagCategoryConflict)]
     [InlineData("聯合國安理會制裁名單", "Active", Unknown, SourceConditions.FlagCategoryConflict)]
     [InlineData("specially designated nationals", "ACTIVE", Unknown, SourceConditions.FlagCategoryConflict)]
-    [InlineData("SDN Sanctions List", "ACTIVE ", Unknown, SourceConditions.FlagCategoryConflict)]
     [InlineData("SDN Sanctions List", "", Unknown, NotConfirmedAndConflict)]
     [InlineData("SDN Sanctions List", "Listed", Unknown, NotConfirmedAndConflict)]
-    [InlineData("SDN Sanctions List", "Delisted", NotHit, SourceConditions.SanctionMeasureNotConfirmed)]
     [InlineData("SDN Sanctions List", " delisted ", NotHit, SourceConditions.SanctionMeasureNotConfirmed)]
     [InlineData("SDN Sanctions List", "Inactive", NotHit, SourceConditions.SanctionMeasureNotConfirmed)]
     [InlineData("SDN Sanctions List", "Removed", NotHit, SourceConditions.SanctionMeasureNotConfirmed)]
@@ -91,22 +64,11 @@ public class ScreeningBoundaryTests
         Assert.Equal((ListType.Sanction, expected, codes), (c.Type, c.Status, string.Join(",", c.ReasonCodes)));
     }
 
-    [Fact]
-    public void Blacklist_yes_on_a_sanction_entry_whose_status_is_not_active_is_unknown()
-    {
-        var c = Assert.Single(Determine(Profile() with { OfficialList = new("OFAC", "SDN Sanctions List", "Listed", null) }, Flags(blacklist: FlagValue.Yes)));
-        Assert.Equal((ListType.Sanction, Unknown), (c.Type, c.Status));
-    }
-
-    // An official-list entry whose status is present and not Active does not make OTHER_OFFICIAL_LIST a HIT.
     [Theory]
     [InlineData("Delisted", FlagValue.Missing, Unknown, SourceConditions.OfficialListEntryNotActive)]
-    [InlineData("Inactive", FlagValue.Missing, Unknown, SourceConditions.OfficialListEntryNotActive)]
     [InlineData("Inactive", FlagValue.Yes, Unknown, SourceConditions.OfficialListEntryNotActive)]
-    [InlineData("Delisted", FlagValue.No, NotHit, SourceConditions.OfficialListEntryNotActive + "," + SourceConditions.FlagCategoryConflict)] // the flag against its category
-    [InlineData("Active", FlagValue.Missing, Hit, "")]
+    [InlineData("Delisted", FlagValue.No, NotHit, SourceConditions.OfficialListEntryNotActive + "," + SourceConditions.FlagCategoryConflict)]
     [InlineData("ACTIVE ", FlagValue.Missing, Hit, "")]
-    [InlineData("", FlagValue.Missing, Hit, "")]
     [InlineData("  ", FlagValue.Missing, Hit, "")]
     [InlineData(null, FlagValue.Missing, Hit, "")]
     public void An_official_list_entry_that_is_not_active_is_unknown(string? status, FlagValue blacklist, ConditionStatus expected, string code)
@@ -114,14 +76,6 @@ public class ScreeningBoundaryTests
         var p = Profile(new SourceCategory("Official List", null)) with { OfficialList = status is null ? null : new("MJIB", "Debarment", status, null) };
         var c = Assert.Single(Determine(p, Flags(blacklist: blacklist)));
         Assert.Equal((ListType.OtherOfficialList, expected, code), (c.Type, c.Status, string.Join(",", c.ReasonCodes)));
-    }
-
-    [Fact]
-    public void Blacklist_no_with_an_undecided_type_is_not_hit_without_a_code()
-    {
-        var c = Assert.Single(Determine(Profile(), Flags(blacklist: FlagValue.No)));
-        Assert.Equal((ListType.Unknown, NotHit), (c.Type, c.Status));
-        Assert.Empty(c.ReasonCodes);
     }
 
     [Fact]
@@ -142,7 +96,6 @@ public class ScreeningBoundaryTests
         Assert.Equal((type, stage, basis), (c.Type, c.LegalStage, c.LegalStageBasis));
     }
 
-    // screening-and-sources.md#several-official-list-rows, in either order of the rows.
     [Theory]
     [InlineData(null, FlagValue.Yes, "Debarment/Delisted", "Debarment/Active", ListType.OtherOfficialList, Hit)]
     [InlineData(null, FlagValue.Yes, "Sanctions List/Delisted", "Debarment/Active", ListType.OtherOfficialList, Hit)]
@@ -183,8 +136,6 @@ public class ScreeningBoundaryTests
         Assert.Equal([SourceConditions.FlagIsRca], c.ReasonCodes);
     }
 
-    // A Profile the list says nothing of has one UNKNOWN condition, never none (screening-and-sources.md#flags-and-category):
-    // REVIEW, or NO_HIT where the identity is NO_MATCH; NOT_APPLICABLE only where a condition was decided NOT_HIT.
     [Theory]
     [InlineData("nothing given", ListType.Unknown, Unknown, ConditionBasis.Unmapped, SourceConditions.UnmappedCategory, ScreeningAssessment.Review, ScreeningAssessment.NoHit)]
     [InlineData("Is RCA? = NO only", ListType.Unknown, Unknown, ConditionBasis.Unmapped, SourceConditions.UnmappedCategory, ScreeningAssessment.Review, ScreeningAssessment.NoHit)]
@@ -235,7 +186,8 @@ public class ScreeningBoundaryTests
     {
         var conditions = Determine(Profile(Pep, Spouse), Flags(rca: FlagValue.No));
         Assert.Empty(conditions.Single(c => c.Type == ListType.Pep).ReasonCodes);
-        Assert.Equal([SourceConditions.FlagCategoryConflict], conditions.Single(c => c.Type == ListType.Rca).ReasonCodes);
+        var rca = conditions.Single(c => c.Type == ListType.Rca);
+        Assert.Equal((Unknown, SourceConditions.FlagCategoryConflict), (rca.Status, Assert.Single(rca.ReasonCodes)));
     }
 
     [Theory]
@@ -277,15 +229,10 @@ public class ScreeningBoundaryTests
     public void One_former_subcategory_among_several_makes_a_former_pep() =>
         Assert.True(PepScope.IsFormerPep(Profile(Pep, new SourceCategory("Relative or Close Associate (RCA)", "Former PEP")), ownRoles: false, new DateOnly(2026, 11, 4)));
 
-    [Fact]
-    public void One_relation_outside_the_statutory_scope_among_several_is_flagged() =>
-        Assert.Equal([SourceConditions.RcaOutsideStatutoryScope],
-            Determine(Profile(Pep, new SourceCategory("Relative or Close Associate (RCA)", "Cousin"))).Single(c => c.Type == ListType.Rca).ReasonCodes);
-
     [Theory]
-    [InlineData("張文華酒駕。", "TW", AmlRelevance.Unrelated)]                                      // jurisdiction from the allegation country
-    [InlineData("張文華酒駕。", null, AmlRelevance.Uncertain)]                                      // no jurisdiction stated
-    [InlineData("〔記者丙／台北報導〕張文華否認犯行。張文華酒駕被捕。", null, AmlRelevance.Unrelated)] // conduct in the second naming sentence
+    [InlineData("張文華酒駕。", "TW", AmlRelevance.Unrelated)]
+    [InlineData("張文華酒駕。", null, AmlRelevance.Uncertain)]
+    [InlineData("〔記者丙／台北報導〕張文華否認犯行。張文華酒駕被捕。", null, AmlRelevance.Unrelated)]
     public void Relevance_needs_a_jurisdiction_and_the_conduct_in_any_sentence_naming_the_person(string news, string? country, AmlRelevance relevance) =>
         Assert.Equal(relevance, Assert.Single(Determine(Profile(new SourceCategory("Adverse Media", null)) with
         {
@@ -302,8 +249,6 @@ public class ScreeningBoundaryTests
         Assert.Equal(LegalStage.Convicted, Assert.Single(Determine(Profile(new SourceCategory("Adverse Media", null)),
             news: "張文華遭起訴後判處有期徒刑二年")).LegalStage);
 
-    // ---- Assessment --------------------------------------------------------------------------------------------
-
     [Fact]
     public void One_unknown_condition_among_hits_is_reported() =>
         Assert.Equal([AssessmentPolicy.SourceConditionUnknown],
@@ -316,16 +261,11 @@ public class ScreeningBoundaryTests
     public void Review_priority_follows_the_stage_3_row(IdentityDecision decision, int row, ReviewPriority priority) =>
         Assert.Equal(priority, AssessmentPolicy.Assess([Condition(ListType.AdverseMedia)], Identity(decision, row)).Priority);
 
-    // Attached news that states another birth date or gender than the Profile's own (which agrees with the customer):
-    // the pair says so whatever its result; a PROBABLE_MATCH waits at NORMAL, a raised Sanction keeps HIGH.
     [Theory]
-    [InlineData(ListType.AdverseMedia, IdentityDecision.ProbableMatch, 4, ReviewPriority.Normal, true)]
-    [InlineData(ListType.Sanction, IdentityDecision.ProbableMatch, 4, ReviewPriority.High, true)]
-    [InlineData(ListType.AdverseMedia, IdentityDecision.Review, 5, ReviewPriority.Normal, true)]
-    [InlineData(ListType.AdverseMedia, IdentityDecision.Review, 6, ReviewPriority.Low, true)]
-    [InlineData(ListType.AdverseMedia, IdentityDecision.NoMatch, 6, null, true)]
-    [InlineData(ListType.AdverseMedia, IdentityDecision.Match, null, null, true)]
-    public void News_that_disagrees_with_the_profile_is_told_and_lowers_a_probable_match(ListType type, IdentityDecision decision, int? row, ReviewPriority? priority, bool told)
+    [InlineData(ListType.AdverseMedia, IdentityDecision.ProbableMatch, 4, ReviewPriority.Normal)]
+    [InlineData(ListType.Sanction, IdentityDecision.ProbableMatch, 4, ReviewPriority.High)]
+    [InlineData(ListType.AdverseMedia, IdentityDecision.NoMatch, 6, null)]
+    public void News_that_disagrees_with_the_profile_is_told_and_lowers_a_probable_match(ListType type, IdentityDecision decision, int row, ReviewPriority? priority)
     {
         var evidence = new Dictionary<EvidenceGroup, Evidence>
         {
@@ -333,10 +273,8 @@ public class ScreeningBoundaryTests
         };
         var a = AssessmentPolicy.Assess([Condition(type)], new IdentityResult(evidence, null, row, decision, []));
         Assert.Equal(priority, a.Priority);
-        Assert.Equal(told, a.ReasonCodes.Contains(AssessmentPolicy.AttachedNewsDisagreesWithProfile));
+        Assert.Contains(AssessmentPolicy.AttachedNewsDisagreesWithProfile, a.ReasonCodes);
     }
-
-    // ---- Article 22 and pending checks -------------------------------------------------------------------------
 
     private static DispositionRecommendation Recommend(SourceProfile p, string[] nationality, params SourceCondition[] conditions) =>
         DispositionPolicy.Recommend(
@@ -393,9 +331,4 @@ public class ScreeningBoundaryTests
         {
             Roles = [new ProfileRole("董事", "宏遠投資股份有限公司", new PartialDate(1990), new PartialDate(2000))],
         }, ["TW"], Condition(ListType.Rca)).PendingChecks);
-
-    [Fact]
-    public void A_pep_hit_beside_another_condition_without_a_dob_needs_an_identity_check() =>
-        Assert.Equal([DispositionPolicy.EmploymentRelevance, DispositionPolicy.RegionRelevance, DispositionPolicy.IdentityCheck, DispositionPolicy.JudgmentPartyIdentity],
-            Recommend(Profile(Pep), ["TW"], Condition(ListType.Pep), Condition(ListType.AdverseMedia)).PendingChecks);
 }

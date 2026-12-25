@@ -1,6 +1,5 @@
 namespace Aml.Api.Cases;
 
-/// <summary>identity-adjudication.md#real-dates. An unknown zone stops the start, so another date is never silently in force.</summary>
 internal static class AnalysisConfiguration
 {
     public const string Key = "Analysis:TimeZone";

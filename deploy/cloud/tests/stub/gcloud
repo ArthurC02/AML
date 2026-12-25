@@ -1,5 +1,4 @@
 #!/bin/sh
-# Canned gcloud: answers in the documented formats; FAIL=<id> makes one check fail.
 f() { case " ${FAIL:-} " in *" $1 "*) return 0;; esac; return 1; }
 cnt() { n=$(($(cat "$STUB_DIR/$1" 2>/dev/null || echo 0)+1)); echo $n >"$STUB_DIR/$1"; [ $n -gt "$2" ]; }
 P=aml-prod-1

@@ -7,8 +7,6 @@ internal static class CourtOrder
     internal static int Heading(List<string> sentences) =>
         sentences.FindIndex(s => TextSpacing.RemoveWhiteSpace(s) == CourtOrderWords.Heading);
 
-    // A judgment lists its defendants before 主文; a court's release has no such list, so its defendants are the suspects
-    // it writes as 被告 and the name (never 同案被告 or 另案被告, tried elsewhere).
     internal static List<int> Defendants(List<string> sentences, List<TaggedEntity> entities, bool release)
     {
         var order = Heading(sentences);

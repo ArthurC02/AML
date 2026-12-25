@@ -13,14 +13,6 @@ using Aml.Services.PublicTextReading.Stages;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>
-/// The stage readings a Case's analysis takes (CaseAnalyzer.StageReadingRequests): one request per list Profile with attached
-/// news and an ADVERSE_MEDIA condition, in the analysis's order (the table's Profiles, then the list search's other candidates
-/// up to the limit), the same Profile once, so the models are asked exactly what the analysis given the readers asks
-/// (watchlist-and-adverse-information.md#flags-and-category, #three-readers; identity-adjudication.md#retrieval-modes). A
-/// received page's person is not asked: its stage is stored with the page (external-sources.md#common-path). Invented
-/// Profiles and texts.
-/// </summary>
 [Unit(typeof(CaseAnalyzer))]
 public class StageReadingRequestsTests
 {
@@ -33,8 +25,6 @@ public class StageReadingRequestsTests
 
     private static RetrievedProfile Found(string id) => new(new(id), ProfileKey.Of("DJ:" + id), "張文華", ProfileIndex.ExactAlias);
 
-    // 2: Sanction only, with news; 3: an adverse-news flag NO (ADVERSE_MEDIA NOT_HIT still reads the stage), with news;
-    // 1: an adverse category with two items; 4: an adverse category without news. Table order 2, 3, 1, 4.
     private static CaseInput Input()
     {
         var sanction = Fraud with { ProfileKey = ProfileKey.Of("DJ:2"), Names = ["陳志明"], Categories = [new SourceCategory("Sanctions Lists", "")], OfficialList = new("OFAC", "SDN List", "Active", null) };
@@ -62,7 +52,6 @@ public class StageReadingRequestsTests
         }
     }
 
-    // The requests are what the unchanged analysis given a reader asks it, text by text in order.
     private static IReadOnlyList<NewsStageRequest> AskedAsTheAnalysisAsks(CaseInput input)
     {
         var requests = CaseAnalyzer.StageReadingRequests(input);
@@ -85,13 +74,6 @@ public class StageReadingRequestsTests
             requests.Select(r => (r.ReadingKey, string.Join('|', r.Texts), string.Join('|', r.Names))));
     }
 
-    /// <summary>
-    /// Table rows: B an adverse category with blank flags (the category keeps its condition), U no category and an
-    /// unparseable 負面新聞 (ADVERSE_MEDIA UNKNOWN), R RCA only (Is RCA? YES, no category: an RCA condition alone). The list
-    /// search: T (in the table, its table hit), C1 at place 1, N at place 2 without its Profile file, fillers without news,
-    /// P at place 100 = ProfileIndex.MaxCandidates (not evaluated). A received page names the customer. All but the fillers
-    /// have news.
-    /// </summary>
     private static readonly string[] WithNews = ["B", "U", "R", "T", "C1", "N", "P"];
 
     private static readonly PageId PageId = PageId.Parse("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
@@ -110,13 +92,6 @@ public class StageReadingRequestsTests
         Assert.Equal([ListType.Rca], analysis.Hits.Single(h => h.Profile.ProfileKey.ToString() == "DJ:R").Conditions.Select(c => c.Type));
     }
 
-    /// <summary>
-    /// A port that reads the digests too (the platform's) is asked for every hit Profile with news (CaseAnalyzer.NewsReadingRequests,
-    /// platform-contract.md#operations): the stage requests first, unchanged, then each other hit Profile with news, read for its
-    /// digests only, in hit order: a list Profile no ADVERSE_MEDIA condition reads (Sanction only; RCA only) and a received
-    /// page's person (its page as its text, under its WEB: key). A Profile without news, one not evaluated and one the list
-    /// search gives twice are not asked, nor asked twice; every request carries its texts' publication dates.
-    /// </summary>
     [Fact]
     public void A_port_that_reads_the_digests_is_asked_for_every_hit_Profile_with_news_once()
     {
@@ -136,11 +111,6 @@ public class StageReadingRequestsTests
         Assert.Equal([("D", false)], twice.Select(r => (r.ReadingKey, r.DigestOnly)));
     }
 
-    /// <summary>
-    /// The pages' requests (platform-contract.md#operations, readText): a person written only in masked forms has no name to
-    /// send and is not asked; a page with no persons read asks nothing; no Profile is asked twice, so a page pinned twice asks
-    /// each of its persons once. A Case without pages asks for its list Profiles only.
-    /// </summary>
     [Fact]
     public void A_masked_page_person_is_not_asked_and_no_page_person_is_asked_twice()
     {

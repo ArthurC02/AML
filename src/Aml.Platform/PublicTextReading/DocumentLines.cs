@@ -6,12 +6,10 @@ using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Platform.PublicTextReading;
 
-/// <summary>The heartbeat is the wire's, written here, so <c>PageReceiver.GetAllAsync</c> knows nothing of a connection.</summary>
 public static class DocumentLines
 {
     private static readonly byte[] NewLine = "\n"u8.ToArray();
 
-    /// <summary>A failure ends the stream without its last line; a client gone stops the enumeration and the writing only.</summary>
     public static async Task WriteAsync(Stream body, IReadOnlyList<string> pageIds, IAsyncEnumerable<SettledPage> pages, TimeProvider clock, CancellationToken ct)
     {
         var answer = new Answer(body, pageIds.Distinct(StringComparer.Ordinal).ToList(), clock, ct);
@@ -22,7 +20,6 @@ public static class DocumentLines
 
     private static async Task SettledPagesAsync(Answer answer, IAsyncEnumerable<SettledPage> pages, CancellationToken ct)
     {
-        // Disposed after the settling, and also when the settling's construction throws.
         using var reading = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var settling = new Settling(pages, reading);
         await using var scope = settling.ConfigureAwait(false);
@@ -33,7 +30,6 @@ public static class DocumentLines
         }
     }
 
-    /// <summary>The enumeration is cancelled on any way out, a failed write too, so it never holds the request to its wait.</summary>
     private sealed class Settling : IAsyncDisposable
     {
         private readonly CancellationTokenSource _reading;
@@ -54,7 +50,6 @@ public static class DocumentLines
 
         public async ValueTask DisposeAsync()
         {
-            // The enumeration may still be running: cancelled and let finish before it is disposed.
             await _reading.CancelAsync().ConfigureAwait(false);
             await Next.ContinueWith(static _ => { }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default).ConfigureAwait(false);
             await _settled.DisposeAsync().ConfigureAwait(false);
@@ -77,7 +72,7 @@ public static class DocumentLines
             var heartbeat = Task.Delay(GetDocumentsRequest.HeartbeatInterval, clock, beat.Token);
             if (await Task.WhenAny(next, heartbeat).ConfigureAwait(false) == heartbeat)
             {
-                await heartbeat.ConfigureAwait(false); // a cancellation (the client gone) ends the writing here
+                await heartbeat.ConfigureAwait(false);
                 await LineAsync(body, new DocumentsWaiting(DocumentResponse.CurrentSchemaVersion, Unanswered()), ct).ConfigureAwait(false);
                 return false;
             }
@@ -91,7 +86,6 @@ public static class DocumentLines
             await LineAsync(body, DocumentLine.Of(page), ct).ConfigureAwait(false);
         }
 
-        /// <summary>The ids of another shape, which no page has: answered first, as asked.</summary>
         public async Task NoPagesAsync()
         {
             foreach (var id in asked.Where(id => !PageId.TryParse(id, out _)).ToList())

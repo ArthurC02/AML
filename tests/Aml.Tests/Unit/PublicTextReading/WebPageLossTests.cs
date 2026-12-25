@@ -7,8 +7,6 @@ using Aml.Infra.PublicTextReading.Web.Html;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>A made-up page keeps its article, its names and its date beside comments, hidden text, another article's card, a
-/// charset named only in the HTTP header (external-sources.md#main-text-of-a-web-page).</summary>
 [Unit(typeof(MainText), typeof(WebPages), typeof(PublishedDates))]
 public class WebPageLossTests
 {
@@ -28,7 +26,6 @@ public class WebPageLossTests
     [InlineData($"<div class='story'>{First}<br>{Second}<div class='comments'>@</div></div>")]
     [InlineData($"<div class='story'>{Story}</div><section class='comments'><article>@</article></section>")]
     [InlineData($"<div class='story'>{Story}</div><aside>@</aside>")]
-    // Both named: the wrapper around the article is judged once the comments are gone.
     [InlineData($"<div class='no-sidebar'><article>{Story}</article></div><div class='comments'>@</div>")]
     [InlineData($"<div class='print-area'><article>{Story}</article><div class='related'>@</div></div>")]
     public void A_longer_boilerplate_block_beside_a_short_article_does_not_replace_it(string body) =>
@@ -64,7 +61,6 @@ public class WebPageLossTests
     [InlineData("<div id='comments'><div class='comment-header'><time datetime='2026-11-18'>11/18</time></div></div>", null)]
     [InlineData("<div><h3><a href='/b'>另一則新聞</a></h3><time datetime='2026-11-18'>11/18</time></div>", null)]
     [InlineData("<a href='/b'><h3>另一則新聞</h3><time datetime='2026-11-18'>11/18</time></a>", null)]
-    // The article's own, in the blocks themes put it in.
     [InlineData("<header class='entry-header'><time datetime='2026-11-20'>11/20</time></header>", "2026-11-20", true)]
     [InlineData("<div class='article-header'><time datetime='2026-11-20'>11/20</time></div>", "2026-11-20", true)]
     [InlineData("<span class='posted-on'><a href='/a' rel='bookmark'><time datetime='2026-11-20'>11/20</time></a></span>", "2026-11-20", true)]
@@ -96,7 +92,6 @@ public class WebPageLossTests
     [InlineData("text/html; charset=\"Big5\"", 950, "<meta charset='utf-8'>")]
     [InlineData("text/html; charset=no-such-charset", 950, "<meta charset='big5'>")]
     [InlineData("text/html", 950, "<meta charset='big5'>")]
-    // A byte order mark goes before the header, and so does a body that is valid UTF-8: servers name a charset by default.
     [InlineData("text/html; charset=big5", 65001, "", true)]
     [InlineData("text/html; charset=iso-8859-1", 65001, "<meta charset='utf-8'>")]
     [InlineData("text/html; charset=utf-8", 950, "<meta charset='big5'>")]

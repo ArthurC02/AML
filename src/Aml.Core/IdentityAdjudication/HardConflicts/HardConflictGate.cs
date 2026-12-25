@@ -10,14 +10,12 @@ using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Core.IdentityAdjudication.HardConflicts;
 
-/// <summary>docs/domain/identity-rules.md#hard-conflict-gate: a pending rule fires and records its code, but the pair stays REVIEW.</summary>
 public static class HardConflictGate
 {
     public static readonly IReadOnlySet<string> ValidatedReasonCodes = new HashSet<string>
         { ReasonCodes.ImpossibleAgeAtReportedEvent, ReasonCodes.FullDobConflict, ReasonCodes.DobConflict, ReasonCodes.StatedDobConflict, ReasonCodes.GenderConflict,
           ReasonCodes.DeathBeforeCustomerBirth, ReasonCodes.NationalIdConflict };
 
-    /// <summary>docs/domain/identity-rules.md#source-quality-downgrade. ponytail: criteria pending business approval; they only make the result more cautious.</summary>
     public static bool SourceQualityConcern(SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence = null, string? rule = null,
         bool suspectNationalIds = false) =>
         (rule switch
@@ -52,7 +50,6 @@ public static class HardConflictGate
         || from.Precision == DatePrecision.Year
         || p.DatesOfBirth.Any(d => d.MaxAgeAt(from) < TemporalConsistency.MinimumRoleAge);
 
-    /// <summary>The first rule that fires, in the gate's order; the pending impossible role last, so it never hides a validated one.</summary>
     internal static string? Check(CandidatePair pair, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence)
     {
         var (s, p) = (pair.Subject, pair.Profile);
@@ -79,7 +76,6 @@ public static class HardConflictGate
         SourceValues.ComparedGender(pair.Subject.Gender) is { } g && SourceValues.ComparedGender(pair.Profile.Gender) is { } h
         && g != h && pair.Profile.IsPersonRecord ? ReasonCodes.GenderConflict : null;
 
-    /// <summary>docs/domain/identity-rules.md#birth-date-stated-in-the-profile-notes; asked only once the gate found no rule.</summary>
     internal static NotesEvents.Event? NotesBirthFacts(CandidatePair pair, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence)
     {
         var p = pair.Profile;
@@ -90,28 +86,22 @@ public static class HardConflictGate
         if (pair.Texts.Notes is not { PersonBirths.Count: > 0, StatesAge: false } r
             || r.Years.Any(y => Math.Abs(y - dob.Year) <= EvidenceBuilder.DobToleranceYears)) return null;
         bool Far(PartialDate d) => dob.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears);
-        // Redundant with the r.Years check for notes ProfileNotesReader built; the only check for a part whose text holds a date its Raw does not.
         return r.BirthDates.All(Far) && r.PersonBirths.All(b => Far(b.On)) ? r.PersonBirths[0] : null;
     }
 
-    /// <summary>Recorded, never concluding: a note until real Cases measure it.</summary>
     internal static bool DeathBeforeAccountOpening(ScreenedSubject s, SourceProfile p) =>
         s is { Role: SubjectRole.Customer, IsEntity: false, AccountOpenedOn: { } opened } && p.DateOfDeath is { } death && RealDates.Before(death, opened)
         && p.IsPersonRecord;
 
-    /// <summary>docs/domain/identity-rules.md#two-year-conflict-on-stated-values: a short alias may stand inside another person's name.</summary>
     private static string? StatedConflict(CandidatePair pair, PartialDate dob, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence)
     {
         var (s, p, news, texts) = (pair.Subject, pair.Profile, pair.News, pair.Texts);
-        // HIGH or UNIQUE support outranks what a text states next to a name (identity-rules.md#two-year-conflict-on-stated-values).
         if (evidence is null || p.DatesOfBirth.Count > 0 || HasStrongSupport(evidence)) return null;
         var compared = new[] { EvidenceGroup.StatedAge, EvidenceGroup.StatedBirthDate }.Select(evidence.GetValueOrDefault)
             .OfType<Evidence>().Where(v => v.Status is not (ComparisonStatus.Uncertain or ComparisonStatus.SubjectMissing)).ToList();
         bool FarDates(List<PartialDate> dates) => dates.Count > 0 && dates.TrueForAll(d => dob.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears));
-        // A news birth date is a CONFLICT whenever none agrees; it closes only when every one is more than two years off.
         bool Far(Evidence v) => v.Status == ComparisonStatus.Conflict && (v.Group != EvidenceGroup.StatedBirthDate || FarDates(NewsStatedCheck.StatedBirthDates(texts.Stated)));
         if (compared.Count == 0 || !compared.All(Far)) return null;
-        // A reader that stopped at a bound (a name form or an occurrence left unsearched) may have missed a compatible value.
         if (!StatedAges.SearchesEveryName(p.Names) || !texts.News.All(r => r.ReadsCompletely)) return null;
 
         if (StatedAgeCheck.HoldsOpen(s, news, texts.News)) return null;

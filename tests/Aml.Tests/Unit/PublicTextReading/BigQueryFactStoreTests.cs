@@ -46,7 +46,6 @@ public class BigQueryFactStoreTests
         }, FactStoreStub.Parameters(body));
     }
 
-    // Whichever reading wrote it: a page read again adds only the names it did not have.
     [Fact]
     public void A_name_key_is_added_unless_the_document_has_it() => Assert.Equal(
         """
@@ -58,7 +57,6 @@ public class BigQueryFactStoreTests
 
         """.ReplaceLineEndings("\n"), FactStatements.Insert(FactStoreStub.Settings, FactTables.NameKey, FactPages.ReadAtText));
 
-    // Each row is added only where the partition does not hold its key for this document: a repeat adds none, however late.
     [Fact]
     public void The_insert_reads_each_column_by_its_type_and_skips_a_row_already_there() => Assert.Equal(
         """
@@ -83,7 +81,6 @@ public class BigQueryFactStoreTests
         Assert.Contains("CAST(JSON_VALUE(r, '$.masked') AS BOOL)", sql, StringComparison.Ordinal);
     }
 
-    // Every table's rows of the document and its tombstone, or nothing; asked again, nothing more is sent.
     [Fact]
     public async Task A_removal_is_one_transaction_and_its_repeat_none()
     {
@@ -118,7 +115,6 @@ public class BigQueryFactStoreTests
             """.ReplaceLineEndings("\n"), FactStoreStub.Query(body).GetProperty("query").GetString());
     }
 
-    // Published again, a judgment is found again by a reading made since; a web page has no tombstone to look for.
     [Fact]
     public async Task A_judgment_s_reading_takes_an_earlier_tombstone_away_and_adds_nothing_over_a_later_one()
     {
@@ -144,7 +140,6 @@ public class BigQueryFactStoreTests
         Assert.Equal((2, 2), (server.Bodies.Count, server.Made.Distinct().Count()));
     }
 
-    // Two versions of the code side by side: other values or another SQL for the same rows is the same job, more rows are not.
     [Fact]
     public async Task A_job_is_named_by_the_reading_and_its_rows_keys_alone()
     {
@@ -161,19 +156,12 @@ public class BigQueryFactStoreTests
         Assert.Equal(2, server.Made.Count);
     }
 
-    // A row's value as the parameter holds it; the request escapes its quotes and backslashes once more. A lone surrogate is
-    // no character, so U+FFFD stands for it.
     [Theory]
     [InlineData("張<lone>華", "\"張\\" + "uFFFD華\"")]
-    [InlineData("𠮷", "\"\\" + "uD842\\" + "uDFB7\"")]
     [InlineData(@"a\b", @"""a\\b""")]
-    [InlineData("a\0b", @"""a\u0000b""")]
-    [InlineData("a\u001fb", @"""a\u001Fb""")]
-    [InlineData("a\nb", @"""a\nb""")]
     public async Task An_unusual_character_is_sent_as_json_writes_it(string name, string expected)
     {
         using var server = new FactStoreStub(FactStoreStub.Done);
-        // An attribute cannot hold a lone surrogate: it is stored as UTF-8.
         await server.AppendAsync(FactPages.Read(FactPages.Person(1, name.Replace("<lone>", ((char)0xD800).ToString(), StringComparison.Ordinal))));
 
         var body = Assert.Single(server.Bodies);

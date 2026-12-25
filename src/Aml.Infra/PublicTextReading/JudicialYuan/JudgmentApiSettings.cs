@@ -1,6 +1,5 @@
 namespace Aml.Infra.PublicTextReading.JudicialYuan;
 
-/// <summary>The account the Judicial Yuan gives for its judgment API. Never logged, never in a message.</summary>
 public sealed class JudgmentApiSettings
 {
     private JudgmentApiSettings(string user, string password) => (User, Password) = (user, password);
@@ -9,7 +8,6 @@ public sealed class JudgmentApiSettings
 
     internal string Password { get; }
 
-    /// <summary>Null when neither is set: this deployment has no account. One without the other stops the start.</summary>
     public static JudgmentApiSettings? Read(string? user, string? password) => (string.IsNullOrWhiteSpace(user), string.IsNullOrWhiteSpace(password)) switch
     {
         (true, true) => null,

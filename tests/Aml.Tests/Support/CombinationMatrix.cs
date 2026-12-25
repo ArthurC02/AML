@@ -4,7 +4,6 @@ using Aml.Core.IdentityAdjudication;
 
 namespace Aml.Tests;
 
-/// <summary>docs/domain/screening-and-sources.md#combination-matrix, one row per cell.</summary>
 public static class CombinationMatrix
 {
     public static readonly IReadOnlyList<(ConditionStatus Condition, IdentityDecision Identity, ScreeningAssessment Pair)> Table =

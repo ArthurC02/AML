@@ -4,20 +4,14 @@ using Aml.Infra.PublicTextReading.Web.Fetch;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 
-/// <summary>
-/// Politeness is per site (external-sources.md#fetching, #common-path): one request at a time to a site, the
-/// delay between its requests, its robots.txt fetched once; different sites do not wait on each other. Replies are held
-/// and released by the test; time moves only by <see cref="ManualTimeProvider.Advance"/>.
-/// </summary>
 [Architecture(typeof(PoliteFetcher))]
 public class PoliteFetcherSiteTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 11, 28, 0, 0, 0, TimeSpan.Zero);
-    private static readonly TimeSpan Hang = TimeSpan.FromSeconds(10); // only so that a broken lock fails instead of hanging
+    private static readonly TimeSpan Hang = TimeSpan.FromSeconds(10);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    // robots.txt missing (allows everything) unless the test answers it; a path starting "/held" waits for Release.
     private static (HttpStatusCode, string, string)? Default(Uri u) => u.AbsolutePath switch
     {
         "/robots.txt" => (HttpStatusCode.NotFound, "text/plain", ""),
@@ -48,7 +42,7 @@ public class PoliteFetcherSiteTests
         var web = new Web(Default);
         using var fetcher = new PoliteFetcher("test-agent", TimeSpan.FromSeconds(1), WebStub.Dns(), web, clock);
         var first = fetcher.GetAsync(new Uri("https://a.example.test/held/1"), Ct);
-        await clock.Timers.WaitAsync(Hang, Ct);                 // the page waits out the delay after its robots.txt
+        await clock.Timers.WaitAsync(Hang, Ct);
         var second = fetcher.GetAsync(new Uri("https://a.example.test/held/2"), Ct);
         clock.Advance(TimeSpan.FromSeconds(1));
         await web.Arrived("https://a.example.test/held/1").WaitAsync(Hang, Ct);
@@ -56,7 +50,7 @@ public class PoliteFetcherSiteTests
 
         web.Release("https://a.example.test/held/1");
         Assert.NotNull((await first.WaitAsync(Hang, Ct)).Page);
-        await clock.Timers.WaitAsync(Hang, Ct);                 // the second request waits its delay from the first
+        await clock.Timers.WaitAsync(Hang, Ct);
         clock.Advance(TimeSpan.FromMilliseconds(999));
         Assert.False(web.HasArrived("https://a.example.test/held/2"));
         clock.Advance(TimeSpan.FromMilliseconds(1));
@@ -78,7 +72,7 @@ public class PoliteFetcherSiteTests
         });
         using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web, clock);
         var a = fetcher.GetAsync(new Uri("https://a.example.test/page"), Ct);
-        await clock.Timers.WaitAsync(Hang, Ct);                 // a's page waits out its 60 s Crawl-delay
+        await clock.Timers.WaitAsync(Hang, Ct);
 
         var b = await fetcher.GetAsync(new Uri("https://b.example.test/page"), Ct).WaitAsync(Hang, Ct);
 
@@ -100,7 +94,7 @@ public class PoliteFetcherSiteTests
         });
         using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web, clock);
         var got = fetcher.GetAsync(new Uri("https://a.example.test/go"), Ct);
-        await clock.Timers.WaitAsync(Hang, Ct);                 // the hop to b waits b's Crawl-delay from b's robots.txt
+        await clock.Timers.WaitAsync(Hang, Ct);
         clock.Advance(TimeSpan.FromSeconds(5) - TimeSpan.FromTicks(1));
         Assert.False(web.HasArrived("https://b.example.test/land"));
         clock.Advance(TimeSpan.FromTicks(1));
@@ -167,8 +161,6 @@ public class PoliteFetcherSiteTests
         Assert.Equal(["https://a.example.test/robots.txt", "https://a.example.test/after"], web.Requested);
     }
 
-    // The request's time limit covers its body: a body that drips (a page's, or a robots.txt's while the site's robots
-    // gate is held) ends at the limit as a connection that timed out, not at the job's deadline.
     [Theory]
     [InlineData("/page", "UNREACHABLE")]
     [InlineData("/robots.txt", "ROBOTS_UNAVAILABLE")]
@@ -203,10 +195,6 @@ public class PoliteFetcherSiteTests
         Assert.Single(web.Requested, "https://a.example.test/robots.txt");
     }
 
-    /// <summary>
-    /// At the cap the sites no fetch uses and whose delay has passed are dropped (their robots.txt is fetched again);
-    /// a site still inside its Crawl-delay is kept with its rules. Below the cap an idle site past its delay is kept.
-    /// </summary>
     [Fact]
     public async Task At_the_cap_idle_sites_are_dropped_and_a_site_inside_its_delay_is_kept()
     {
@@ -236,7 +224,6 @@ public class PoliteFetcherSiteTests
         Assert.Equal(2 * (PoliteFetcher.MaxHosts - 1) + 2, web.Requested.Count(u => u.EndsWith("/robots.txt", StringComparison.Ordinal)));
     }
 
-    /// <summary>The web from memory: a reply given by the function, or, where it gives none, held until the test releases it.</summary>
     private sealed class Web(Func<Uri, (HttpStatusCode Status, string Type, string Body)?> reply) : HttpMessageHandler
     {
         private readonly ConcurrentDictionary<string, TaskCompletionSource> _arrived = new();
@@ -270,8 +257,6 @@ public class PoliteFetcherSiteTests
             _held.GetOrAdd(url, _ => new(TaskCreationOptions.RunContinuationsAsynchronously));
     }
 
-    /// <summary>The manual clock, counting the delay timers made on it (not a request's time limit), so a test knows a
-    /// delay is being waited out.</summary>
     private sealed class Clock(ManualTimeProvider inner) : TimeProvider
     {
         public SemaphoreSlim Timers { get; } = new(0);
@@ -289,7 +274,6 @@ public class PoliteFetcherSiteTests
         }
     }
 
-    /// <summary>A body that sends nothing and never ends: it waits until its read is cancelled.</summary>
     private sealed class DrippingBody : Stream
     {
         public TaskCompletionSource Reading { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -313,7 +297,6 @@ public class PoliteFetcherSiteTests
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
-    /// <summary>robots.txt missing and every page a short HTML reply, except the path given, whose body drips.</summary>
     private sealed class DripWeb(string drippingPath, DrippingBody body) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

@@ -4,7 +4,6 @@ using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
 
 namespace Aml.Infra.PartiesAndLists.Txt;
 
-/// <summary>A Profile file's lines as sections: "key:\tvalue" scalars, "key:" tables, and the notes.</summary>
 internal sealed partial class ProfileSections
 {
     internal const string ProfileIdKey = "Profile_ID";
@@ -12,7 +11,6 @@ internal sealed partial class ProfileSections
 
     internal sealed record NotesLines(int FirstLine, List<string> Lines);
 
-    // Where the reading stands: in a key's table (section), in the notes, or between them.
     private string? _section;
     private bool _inNotes;
 
@@ -31,7 +29,6 @@ internal sealed partial class ProfileSections
     private void ReadLine(string[] all, int i)
     {
         var line = all[i];
-        // A second notes heading continues the same notes: nothing written under either is dropped.
         if (NotesStart().Match(line) is { Success: true } start)
         {
             (Notes ??= new NotesLines(i + 1, [])).Lines.Add(start.Groups[1].Value.Trim());
@@ -49,7 +46,6 @@ internal sealed partial class ProfileSections
         else if (_section is not null && line.Contains('\t', StringComparison.Ordinal)) Tables[_section].Add(Cells(line));
     }
 
-    // One Profile a file: a second, different Profile_ID would mix another record's tables into this one.
     private static string? ReadKey(Match m, Dictionary<string, string> scalars, Dictionary<string, List<string[]>> tables)
     {
         var key = m.Groups[1].Value.Trim();
@@ -71,12 +67,10 @@ internal sealed partial class ProfileSections
     private static readonly HashSet<string> KnownProfileKeys =
         [ProfileIdKey, "記錄類型", "性別", DeceasedKey, "狀態", "關鍵字", "主要名稱", "拼寫變化", "國家資料", "日期", "職位", "地址", "身分證明", "其他識別碼", "名單資訊", "類別", "來源"];
 
-    // Any other key line (備註：…, https:, Charges:) is notes text: an unknown scalar key after the notes is kept in them.
     private static bool EndsNotes(Match key, string? next) =>
         KnownProfileKeys.Contains(key.Groups[1].Value.Trim())
         || (key.Groups[2].Value.Trim().Length == 0 && next?.Contains('\t', StringComparison.Ordinal) == true);
 
-    // "Profile_ID: 1", "性別:\tMale", "類別:"; excludes free text such as "Watchlist ProfileNotes: ..." (key has a space).
     [GeneratedRegex("^([^\\s:：]+\\??)[:：]\\s*(.*)$")]
     private static partial Regex KeyLine();
 }

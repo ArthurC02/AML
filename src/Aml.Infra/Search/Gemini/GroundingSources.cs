@@ -7,8 +7,6 @@ internal static class GroundingSources
 {
     public const int MaxSnippetLength = 300;
 
-    // Every value is read only after its kind is checked (Field), so an answer of another shape is unavailable, never
-    // another exception.
     public static (List<(string? Link, string? Title, string? Snippet)> Sources, string? Suggestions) Read(JsonElement root, int count)
     {
         if (root.ValueKind != JsonValueKind.Object) throw Malformed();
@@ -26,12 +24,9 @@ internal static class GroundingSources
             return finish is null or "STOP" or "MAX_TOKENS" ? ([], suggestions) : throw new WebSearchUnavailableException($"Gemini's answer ended {GeminiFailures.Code(finish)} without sources.");
         var cited = new Dictionary<int, List<string>>();
         foreach (var support in Items(Field(metadata, "groundingSupports", JsonValueKind.Array))) Cite(support, cited);
-        // count 0 or below: none
         return ([.. webChunks.Take(count).Select(c => Source(c.Web, cited.GetValueOrDefault(c.Index)))], suggestions);
     }
 
-    // By their index among all chunks: the index the supports cite. A source that is not a web page (an image, a map place)
-    // is no result.
     private static List<(int Index, JsonElement Web)> WebChunks(JsonElement? metadata) =>
         [.. Items(Field(metadata, "groundingChunks", JsonValueKind.Array)).Select((chunk, i) => (Index: i, Web: Web(chunk)))
             .Where(c => c.Web is not null).Select(c => (c.Index, c.Web!.Value))];
@@ -49,7 +44,6 @@ internal static class GroundingSources
         foreach (var chunk in Items(Field(support, "groundingChunkIndices", JsonValueKind.Array)).Select(ChunkIndex)) Cite(cited, chunk, text);
     }
 
-    // An index must be a whole number; one that names no chunk cites nothing.
     private static int ChunkIndex(JsonElement index) =>
         index.ValueKind == JsonValueKind.Number && index.TryGetInt32(out var i) ? i : throw Malformed();
 
@@ -66,7 +60,6 @@ internal static class GroundingSources
 
     private static IEnumerable<JsonElement> Items(JsonElement? array) => array?.EnumerateArray() ?? Enumerable.Empty<JsonElement>();
 
-    // Absent when nothing is left, so no cut of it is ever blank.
     private static string? Text(JsonElement? value) => value?.GetString()?.Trim() is { Length: > 0 } s ? s : null;
 
     private static WebSearchUnavailableException Malformed() => new("Gemini's answer is not of its documented shape.");

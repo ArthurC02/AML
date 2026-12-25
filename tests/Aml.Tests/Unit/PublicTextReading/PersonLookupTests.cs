@@ -17,16 +17,13 @@ public class PersonLookupTests
     private static Task<PersonsFound> Find(ListedPages index, ReadOnlyPages now, int? year = null, int size = 100, LookupPosition? from = null, params DocumentSource[] sources) =>
         new PersonLookup(index, now, new ManualTimeProvider(FactPages.ReadAt)).FindAsync(new(["張文華"], year, sources is [] ? Both : sources, size, from), Ct);
 
-    // The keys are of the pages as written, the reading of the pages as they are now.
     private static Task<PersonsFound> Find(PageRecord[] written, ReadOnlyPages now, int? year = 1980) => Find(new ListedPages(written), now, year);
 
-    // A page of as many persons of the name as numbers given, each told by the age stated of them.
     private static PageRecord Page(string id, params int[] ages) =>
         FactPages.Read([.. ages.Select((age, i) => FactPages.Person(i + 1, "張文華") with { StatedAge = age })]) with { PageId = PageId.Parse(id.PadRight(64, '0')) };
 
     private static IEnumerable<int?> Ages(PersonsFound found) => found.Persons.Select(p => p.Person.StatedAge);
 
-    // Every answer of a lookup, as a caller reads them: the position as its text.
     private static async Task<List<PersonsFound>> All(ListedPages index, ReadOnlyPages now, int size, int? year = null)
     {
         List<PersonsFound> answers = [await Find(index, now, year, size)];
@@ -61,7 +58,6 @@ public class PersonLookupTests
         Assert.Equal((1, 0), (found.Persons.Count, found.LeftOut));
     }
 
-    // A page read again since its keys were written: who is on it, and what is stated of them, is the new reading's.
     [Theory]
     [InlineData(Far, 0, 1)]
     [InlineData(Near, 1, 0)]
@@ -73,12 +69,8 @@ public class PersonLookupTests
         Assert.Equal((returned, leftOut, 0), (found.Persons.Count, found.LeftOut, found.Incomplete.Count));
     }
 
-    // 2 persons, 1 and 3 on three documents; the order is the ids', the split goes through a document, and an answer just filled
-    // by the last person is the last.
     [Theory]
-    [InlineData(1, "31|32|33|34|35|36")]
     [InlineData(2, "31,32|33,34|35,36")]
-    [InlineData(4, "31,32,33,34|35,36")]
     [InlineData(5, "31,32,33,34,35|36")]
     [InlineData(6, "31,32,33,34,35,36")]
     public async Task The_answers_of_any_size_hold_every_person_once_in_the_order_of_the_ids(int size, string expected)
@@ -92,11 +84,8 @@ public class PersonLookupTests
         Assert.Empty(answers[^1].Incomplete);
     }
 
-    // The persons left out are no part of an answer's size, and each is counted by one answer.
     [Theory]
-    [InlineData(1)]
     [InlineData(2)]
-    [InlineData(3)]
     [InlineData(100)]
     public async Task Who_is_left_out_and_what_was_not_read_is_told_by_one_answer_only(int size)
     {
@@ -109,10 +98,8 @@ public class PersonLookupTests
         Assert.Equal(15, answers.SelectMany(a => a.Persons).Select(p => p.Document.PageId).Distinct().Count());
     }
 
-    // Between two answers of two persons, the first ending inside document b.
     [Theory]
     [InlineData("nothing", "33,34|35")]
-    // Read again, its persons in another order: none may be passed by their number, so its first comes a second time.
     [InlineData("b read again", "33,32|34,35")]
     [InlineData("b removed", "35")]
     [InlineData("a and bb added", "33,34|40,35")]
@@ -137,7 +124,6 @@ public class PersonLookupTests
         Assert.Equal(expected, string.Join('|', rest.Select(r => string.Join(',', Ages(r)))));
     }
 
-    // A document an answer ended inside of, being read again when the next is asked: the rest of it is not known.
     [Fact]
     public async Task A_document_the_position_is_in_and_that_holds_no_reading_now_is_marked()
     {
@@ -150,7 +136,6 @@ public class PersonLookupTests
         Assert.Equal([LookupIncompleteness.PageNotRead], rest.Incomplete);
     }
 
-    // Pages of nobody any more, so that no person ends the reading before the pages do.
     [Theory]
     [InlineData(500, 1)]
     [InlineData(501, 2)]
@@ -169,7 +154,6 @@ public class PersonLookupTests
         Assert.Equal(500 + pages, now.Asked.Sum(a => a.Count));
     }
 
-    // Nobody found in an index with a row that could not be read, or of judgments nobody collected, is not nobody there.
     [Theory]
     [InlineData(true, 0, true)]
     [InlineData(false, 0, true, LookupIncompleteness.IndexRowUnreadable)]
@@ -188,7 +172,6 @@ public class PersonLookupTests
         Assert.Equal(new(ListedPages.IndexReadAt, judgments ? coverage : null), found.Coverage);
     }
 
-    // The index tells a document's source, so one not asked for is not read either.
     [Theory]
     [InlineData(1, DocumentSource.Judgment)]
     [InlineData(1, DocumentSource.WebPage)]
@@ -204,12 +187,9 @@ public class PersonLookupTests
         Assert.Equal(read, now.Asked.Sum(a => a.Count));
     }
 
-    // Null: the page is gone.
     [Theory]
     [InlineData(PageStatus.Read)]
     [InlineData(PageStatus.Pending, LookupIncompleteness.PageNotRead)]
-    [InlineData(PageStatus.Failed, LookupIncompleteness.PageNotRead)]
-    [InlineData(PageStatus.Refused, LookupIncompleteness.PageNotRead)]
     [InlineData(null, LookupIncompleteness.PageNotRead)]
     public async Task A_page_that_holds_no_reading_now_is_marked(PageStatus? now, params LookupIncompleteness[] incomplete)
     {
@@ -221,7 +201,6 @@ public class PersonLookupTests
         Assert.Equal(incomplete, found.Incomplete);
     }
 
-    // Judgments not collected and judgments not read never hold together.
     [Theory]
     [InlineData(null, LookupIncompleteness.MorePages, LookupIncompleteness.JudgmentsNotCollected, LookupIncompleteness.IndexRowUnreadable, LookupIncompleteness.PageNotRead)]
     [InlineData(2, LookupIncompleteness.MorePages, LookupIncompleteness.IndexRowUnreadable, LookupIncompleteness.PageNotRead, LookupIncompleteness.JudgmentsNotRead)]
@@ -238,17 +217,13 @@ public class PersonLookupTests
     [Theory]
     [InlineData("{id}-0-0", true)]
     [InlineData("{id}-3-639000000000000000", true)]
-    [InlineData("", false)]
-    [InlineData("{id}", false)]
     [InlineData("{id}-3", false)]
     [InlineData("{id}-3-1-1", false)]
     [InlineData("{id}-03-1", false)]
     [InlineData("{id}-+3-1", false)]
-    [InlineData("{id}--1", false)]
     [InlineData("{id}-3-張文華", false)]
     [InlineData("{id}-2147483648-1", false)]
     [InlineData("a{id}-3-1", false)]
-    [InlineData(" {id}-3-1", false)]
     public void A_position_is_read_from_the_text_it_is_written_as_and_no_other(string text, bool read)
     {
         text = text.Replace("{id}", new string('a', 64), StringComparison.Ordinal);

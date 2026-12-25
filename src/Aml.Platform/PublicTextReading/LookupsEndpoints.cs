@@ -10,7 +10,6 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Aml.Platform.PublicTextReading;
 
-/// <summary>The body holds a customer's name forms and birth year: never logged, traced, stored or answered back.</summary>
 public static class LookupsEndpoints
 {
     public const string Tag = "Lookups";
@@ -21,7 +20,6 @@ public static class LookupsEndpoints
         + $"{LookupPersonsRequest.EarliestBirthYear} to this year, or none, sources of {LookupPersonsRequest.Judgment} and {LookupPersonsRequest.WebPage}, or none for both, a pageSize of 1 to {LookupPersonsRequest.MaxPageSize}, "
         + $"or none for {LookupPersonsRequest.MaxPageSize}, a pageToken only as the nextPageToken of the answer before, and no other field.";
 
-    /// <summary>For a host with AddPersonLookup.</summary>
     public static void MapLookups(this IEndpointRouteBuilder app) => app.MapPost("/v1/lookups", LookupPersonsAsync)
         .Accepts<LookupPersonsRequest>("application/json")
         .WithSummary("Look up the persons of the public documents the platform holds by name; nothing of the request kept")
@@ -61,7 +59,6 @@ public static class LookupsEndpoints
     {
         try
         {
-            // First, so that the body is not held while the index is read.
             await lookup.ReadyAsync(ct);
             return await AnswerAsync(lookup, clock, http, ct);
         }
@@ -97,7 +94,6 @@ public static class LookupsEndpoints
 
     private static LookupPosition? Position(string? token) => token is not null && LookupPosition.TryParse(token, out var position) ? position : null;
 
-    // Never a value of the request.
     private static List<object> Errors(LookupPersonsRequest? request, int thisYear)
     {
         List<object> errors = [.. Listed("nameForms", request?.NameForms ?? [], LookupPersonsRequest.MaxNameForms, Broken)];

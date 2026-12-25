@@ -1,5 +1,3 @@
-# What every layer stands on: the APIs, the image repository, the network the services leave through.
-
 resource "google_project_service" "apis" {
   for_each = toset([
     "aiplatform.googleapis.com",
@@ -25,7 +23,6 @@ resource "google_project_service" "apis" {
   disable_on_destroy = false
 }
 
-# Read at plan, so the plan names the members made from the project's number. The APIs are on by then (deploy/README.md, step 3).
 data "google_project" "this" {}
 
 resource "google_artifact_registry_repository" "aml" {
@@ -41,8 +38,6 @@ resource "google_compute_network" "platform" {
   depends_on              = [google_project_service.apis]
 }
 
-# The three services' egress (Direct VPC egress). Private Google Access is also what makes evidence-api's call to search
-# count as internal traffic.
 resource "google_compute_subnetwork" "platform" {
   name                     = "aml-platform"
   region                   = local.region
@@ -50,8 +45,6 @@ resource "google_compute_subnetwork" "platform" {
   ip_cidr_range            = cidrsubnet(var.network_range, 3, 0)
   private_ip_google_access = true
 }
-
-# ---- Egress: the page fetches leave from one reserved address (Cloud NAT) ----
 
 resource "google_compute_address" "egress" {
   name       = "aml-platform-egress"
@@ -79,13 +72,6 @@ resource "google_compute_router_nat" "platform" {
   }
 }
 
-# ---- Egress firewall: web servers on the internet, the Gemma server for the services that read, nothing else ----
-# The page fetcher's own SSRF guard (src/Aml.Infra/Net/UrlGuard.cs, every hop) is the first line; these rules are the second,
-# for a defect or a bypass of it. A received URL on any port but 80 or 443 cannot be fetched. Google always lets an instance
-# reach its metadata server (169.254.169.254, which also answers DNS), whatever these rules say. The VPN brings routes to
-# the bank's private ranges into this network: the deny below keeps every service from using them.
-
-# Only a revision carrying the tag local.gemma_client (evidence-api and acquisition, never search).
 resource "google_compute_firewall" "allow_gemma_egress" {
   name               = "aml-platform-allow-gemma-egress"
   network            = google_compute_network.platform.id
@@ -100,7 +86,6 @@ resource "google_compute_firewall" "allow_gemma_egress" {
   }
 }
 
-# RFC 1918, shared address space (RFC 6598) and link-local.
 resource "google_compute_firewall" "deny_private_egress" {
   name               = "aml-platform-deny-private-egress"
   network            = google_compute_network.platform.id
@@ -126,7 +111,6 @@ resource "google_compute_firewall" "allow_web_egress" {
   }
 }
 
-# Everything else; ranked above only the network's implied allow-all egress (65535).
 resource "google_compute_firewall" "deny_other_egress" {
   name               = "aml-platform-deny-other-egress"
   network            = google_compute_network.platform.id

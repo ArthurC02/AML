@@ -12,14 +12,6 @@ using Aml.Services.Cases;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// The personal data boundary for a firm a pinned page names (contexts-and-boundaries.md#list-data-that-leaves-with-a-case):
-/// a legal-person subject is compared with the firms of the page's judgment inside the bank, so what the bank asks of the
-/// platform for the analysis is the same whether the subject's name agrees with a firm on the page or with none, and carries
-/// no field of the subject. The analysis runs through the platform's readText client over a recording stub. Invented names.
-/// It covers the analysis's readText request only: a search's keeping and releasing of found pages, and the pinning of
-/// pages, are not exercised here (neither reads the comparison, by the code as read).
-/// </summary>
 [Integration(typeof(CaseService))]
 public sealed class PageFirmBoundaryTests : ServiceTestBase
 {
@@ -39,7 +31,6 @@ public sealed class PageFirmBoundaryTests : ServiceTestBase
         new(new ScreenedSubject(SubjectRole.Customer, null, [company], null, null, ["TW"], null, Reference, null, null, [], [], PartyType: "法人"),
             [], new Dictionary<ProfileId, SourceProfile>(), new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), [], Pages: [Page]);
 
-    // Answers readText with no stage reading and one empty digest per text of every item (each is read for its digests only).
     private static PlatformStub Platform() => new((request, ct) =>
     {
         var items = JsonNode.Parse(request.Content!.ReadAsStringAsync(ct).GetAwaiter().GetResult())!["items"]!.AsArray();
@@ -72,13 +63,10 @@ public sealed class PageFirmBoundaryTests : ServiceTestBase
         var (resembled, firmHits) = await AnalyseAsync(Agrees, new CaseId("c-firm"));
         var (none, noHits) = await AnalyseAsync(AgreesWithNone, new CaseId("c-none"));
 
-        // The comparison ran in the bank: one firm of the page is a hit of the first subject, none of the second.
         Assert.Equal([$"WEB:{PageId}-F1"], firmHits);
         Assert.Empty(noHits);
-        // The one request of each analysis is the same, every byte of it, and carries no field of either subject.
         Assert.Equal(resembled, none);
         Assert.All(new[] { Agrees, AgreesWithNone, "永泰", Reference }, marker => Assert.DoesNotContain(marker, resembled, StringComparison.Ordinal));
-        // Exactly the pinned page's one person, with the page's text: the firms are not asked for.
         var body = resembled[(resembled.IndexOf('{', StringComparison.Ordinal))..];
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse($$"""{"items":[{"texts":["{{Text}}"],"names":["王大明"],"digestOnly":true}],"asOf":"2026-11-04"}"""), JsonNode.Parse(body)), body);
     }

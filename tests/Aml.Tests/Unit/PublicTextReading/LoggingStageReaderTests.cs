@@ -4,7 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>A stage reader's missing answer is logged for operations, without the text or names it was given.</summary>
 [Unit(typeof(LoggingStageReader))]
 public class LoggingStageReaderTests
 {
@@ -19,7 +18,6 @@ public class LoggingStageReaderTests
             Entries.Add((logLevel, formatter(state, exception) + (exception is null ? "" : " " + exception)));
     }
 
-    // Takes 1.5 s, then gives no answer or throws an exception whose message quotes the request (as a failing client's may).
     private sealed class Failing(ManualTimeProvider clock, bool throws) : IStageReader
     {
         public string Name => "llm";
@@ -55,8 +53,6 @@ public class LoggingStageReaderTests
         public StageAnswer? Read(string text, IReadOnlyList<string> names) => new(LegalStage.Indicted);
     }
 
-    /// <summary>Every call is counted in aml.stage.reader.calls by reader and outcome only: ANSWERED, or the failure the
-    /// warning names; a call whose caller was cancelled is not counted. Measurements of this test's flow only (FlowMeasurements).</summary>
     [Fact]
     public async Task Each_call_is_counted_by_reader_and_outcome_and_nothing_else()
     {

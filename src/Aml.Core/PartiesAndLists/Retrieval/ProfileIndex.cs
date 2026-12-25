@@ -5,7 +5,6 @@ using Aml.Core.SharedKernel.Normalization.NameForms;
 
 namespace Aml.Core.PartiesAndLists.Retrieval;
 
-/// <summary>The exact and Pinyin reading tiers are never cut; BM25 and n-gram Dice rank the rest. Counted by Profile, not alias.</summary>
 public sealed class ProfileIndex
 {
     public const string ExactAlias = "EXACT_ALIAS";
@@ -15,16 +14,12 @@ public sealed class ProfileIndex
     public const string Document = "DOCUMENT";
     public const string OrganisationStem = "ORG_STEM";
 
-    // ponytail: the n-gram floors are starting values; tune from Recall@K on labelled data.
-    // Lower for Chinese, so a two- or three-character name with one differing character still passes.
     public const double NGramFloorCjk = 0.3;
     private const double LatinJaccardFloor = 0.3;
     public const double NGramFloorLatin = 2 * LatinJaccardFloor / (1 + LatinJaccardFloor);
 
-    /// <summary>The rest are listed as not evaluated. ponytail: a judgement call pending real list volumes.</summary>
     public const int MaxCandidates = 100;
 
-    // Built once and never changed: concurrent searches share it without locks.
     private readonly Alias[] _aliases;
     private readonly AliasProfiles _aliasProfiles;
     private readonly ExactAliasTier _exact;
@@ -33,7 +28,6 @@ public sealed class ProfileIndex
     private readonly DocumentRoute _documents;
     private readonly OrganisationStemRoute _organisations;
 
-    /// <param name="profiles">A ProfileKey given twice keeps its last Profile only.</param>
     public ProfileIndex(IEnumerable<SourceProfile> profiles)
     {
         var unique = profiles.GroupBy(p => p.ProfileKey).Select(g => g.Last()).ToList();
@@ -56,7 +50,6 @@ public sealed class ProfileIndex
         return Search([name], top);
     }
 
-    /// <summary>The fused rest is ranked per name and merged by each Profile's best fused score.</summary>
     public IReadOnlyList<RetrievedCandidate> Search(IReadOnlyCollection<string> names, int top = 10)
     {
         ArgumentNullException.ThrowIfNull(names);
@@ -73,7 +66,6 @@ public sealed class ProfileIndex
             .ToList();
     }
 
-    // The exact tier is the name comparison's EXACT, the same keys on both sides.
     private (List<string> Queries, List<RetrievedCandidate> Exact, List<RetrievedCandidate> Reading, HashSet<int> Tiered) Tiers(IReadOnlyCollection<string> names, bool confirmReadings)
     {
         var queries = names.OfType<string>().Distinct(StringComparer.Ordinal).Where(n => NameTerms.Key(n).Length > 0 && NameComparison.IsName(n)).ToList();
@@ -92,7 +84,6 @@ public sealed class ProfileIndex
             .Select(a => new RetrievedCandidate(a.ProfileKey.Id, a.ProfileKey, a.Name, route, 1, RetrievalMode.IndexSearch))
             .ToList();
 
-    /// <summary>The fused BM25 and NGRAM results are never a Case's candidates (identity-adjudication.md#retrieval-modes).</summary>
     public IReadOnlyList<RetrievedCandidate> Candidates(IReadOnlyCollection<string> names, IReadOnlyCollection<PartiesAndLists.Document> documents, bool organisations = false)
     {
         ArgumentNullException.ThrowIfNull(names);
@@ -107,7 +98,6 @@ public sealed class ProfileIndex
         return [.. result, .. _organisations.Candidates(names, found)];
     }
 
-    /// <summary>Same type, issuing country and number, as the direct document match compares them.</summary>
     public IReadOnlyList<RetrievedCandidate> ByDocument(PartiesAndLists.Document document)
     {
         ArgumentNullException.ThrowIfNull(document);

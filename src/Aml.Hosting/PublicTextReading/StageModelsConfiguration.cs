@@ -12,10 +12,8 @@ using Microsoft.Extensions.Logging;
 
 namespace Aml.Hosting.PublicTextReading;
 
-/// <summary>StageModels:* (watchlist-and-adverse-information.md#three-readers), composed alike by both hosts.</summary>
 public static class StageModelsConfiguration
 {
-    /// <param name="servesJudgments">True on the platform host, whose page judgments the bank reads back.</param>
     public static void AddStageModels(this IServiceCollection services, IConfiguration configuration, BatchOptions batchOptions, bool servesJudgments = false)
     {
         AddObservers(services);
@@ -50,7 +48,6 @@ public static class StageModelsConfiguration
         services.AddSingleton(sp => LoggingStageReader.ObservePageJudgments(sp.GetRequiredService<ILogger<LoggingStageReader>>()));
     }
 
-    // Below the batch deadline: a slow server costs the Case its answers instead of timing out the job.
     private static (TimeSpan Timeout, TimeSpan Budget) LlmLimits(IConfigurationSection stageModels, BatchOptions batchOptions)
     {
         var llmTimeout = TimeSpan.FromSeconds(stageModels.GetValue<double?>("LlmTimeoutSeconds") ?? 60);
@@ -65,7 +62,6 @@ public static class StageModelsConfiguration
     private static void AddPageJudge(IServiceCollection services, IConfigurationSection stageModels, HttpClient http, string llmModel, bool servesJudgments)
     {
         if (stageModels.GetValue<bool?>("PageJudgment") == false) return;
-        // The bank refuses a longer judgment version from the platform: here it stops the start, not every page.
         if (servesJudgments && OllamaPageJudge.VersionOf(llmModel).Length > PageJudgments.MaxVersionLength)
             throw new InvalidOperationException($"StageModels:LlmModel gives a page judgment version over {PageJudgments.MaxVersionLength} characters; name the model by a shorter tag, or set StageModels:PageJudgment to false.");
         services.AddSingleton<IPageJudge>(sp =>

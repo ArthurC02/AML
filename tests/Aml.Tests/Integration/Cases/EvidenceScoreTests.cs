@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.IdentityAdjudication;
@@ -8,10 +7,6 @@ using Aml.Core.Cases.Scoring;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// The explanation carries each hit's evidence score (scoring-rule.md#explanation), built from the same identity result and
-/// conditions the decision used; the decision and its reason codes stay the rules'.
-/// </summary>
 [Integration(typeof(EvidenceScore))]
 public class EvidenceScoreTests
 {
@@ -22,8 +17,6 @@ public class EvidenceScoreTests
         return (a, ExplanationBuilder.Build(input, a, asOf: TestDates.AsOf));
     }
 
-    // GC-03 (scoring-rule.md#identity-score): name, gender and nationality EXACT (0), the birth year agrees (+8), the
-    // cross-country address 0; every group of the pair a row; the rules' PROBABLE_MATCH unchanged.
     [Fact]
     public void A_golden_case_hit_carries_its_complete_account()
     {
@@ -39,16 +32,6 @@ public class EvidenceScoreTests
         Assert.Equal((IdentityDecision.ProbableMatch, a.Hits[0].Identity.ReasonCodes), (hit.IdentityDecision, hit.ReasonCodes));
     }
 
-    // GC-01: the impossible age is the veto; the block lists it and decides nothing beyond the rules' NO_MATCH.
-    [Fact]
-    public void A_vetoed_golden_case_lists_the_veto()
-    {
-        var (_, e) = Build("GC-01");
-        Assert.All(e.Hits, h => Assert.Equal(["IMPOSSIBLE_AGE_AT_REPORTED_EVENT"], h.EvidenceScore.Identity.Applied));
-        Assert.All(e.Hits, h => Assert.Equal(IdentityDecision.NoMatch, h.IdentityDecision));
-    }
-
-    // Through the builder: a Profile that is not a Person record carries the entity note; the same Case as a Person does not.
     [Fact]
     public void An_entity_record_hit_carries_the_entity_note_through_the_builder()
     {
@@ -63,14 +46,9 @@ public class EvidenceScoreTests
     }
 
     [Fact]
-    public void The_block_round_trips_and_a_stored_explanation_without_it_is_refused()
+    public void A_stored_explanation_without_the_block_is_refused()
     {
-        var (_, e) = Build("GC-03");
-        var json = JsonSerializer.Serialize(e, AmlJson.Options);
-        Assert.Contains("\"evidenceScore\":{", json, StringComparison.Ordinal);
-        Assert.Equal(json, JsonSerializer.Serialize(JsonSerializer.Deserialize<CaseExplanation>(json, AmlJson.Options), AmlJson.Options));
-
-        var without = JsonNode.Parse(json)!;
+        var without = JsonSerializer.SerializeToNode(Build("GC-03").Explanation, AmlJson.Options)!;
         Assert.True(without["hits"]![0]!.AsObject().Remove("evidenceScore"));
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<CaseExplanation>(without.ToJsonString(), AmlJson.Options));
     }

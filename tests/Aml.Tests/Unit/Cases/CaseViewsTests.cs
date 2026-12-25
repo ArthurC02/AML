@@ -3,7 +3,6 @@ using Aml.Core.Cases.State;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>Case and hit summaries without an effective revision.</summary>
 [Unit(typeof(CaseViews))]
 public class CaseViewsTests
 {

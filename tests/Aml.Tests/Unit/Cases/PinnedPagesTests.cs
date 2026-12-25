@@ -27,31 +27,17 @@ public class PinnedPagesTests
         Assert.Same(files, Pinned().Join(files, nullPageIds ? null : []));
     }
 
-    [Theory]
-    [InlineData(1)]
-    [InlineData(2)]
-    public void Join_only_adds_the_requested_snapshot_once(int requests)
-    {
-        var files = new Dictionary<string, string> { ["x.txt"] = "case input" };
-
-        var joined = Pinned().Join(files, Enumerable.Repeat(Id1, requests));
-
-        Assert.Equal(2, joined.Count);
-        Assert.Equal("case input", joined["x.txt"]);
-        Assert.Equal("first page", joined[File(Id1)]);
-    }
-
     [Fact]
-    public void Join_preserves_request_order()
+    public void Join_adds_each_requested_snapshot_once_in_request_order()
     {
         var files = new Dictionary<string, string> { ["x.txt"] = "case input" };
 
         var joined = Pinned().Join(files, [Id2, Id1, Id2]);
 
-        Assert.Equal(new[] { "x.txt", File(Id2), File(Id1) }, joined.Keys);
+        Assert.Equal([new("x.txt", "case input"), new(File(Id2), "second page"), new KeyValuePair<string, string>(File(Id1), "first page")], joined);
+        Assert.Equal([File(Id1)], Pinned().Join(new Dictionary<string, string>(), [Id1]).Keys);
     }
 
-    // Only text that is a page id names a pinned page: an upper-case or otherwise altered form is no id.
     [Theory]
     [InlineData("1111111111111111111111111111111111111111111111111111111111111111­")]
     [InlineData("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")]
@@ -69,7 +55,6 @@ public class PinnedPagesTests
     private static PageRecord Read(string id) =>
         new(PageId.Parse(id), "https://news.example.test/" + id[..1], PageStatus.Read, DateTimeOffset.UnixEpoch, null, null, Text: "x", Persons: []);
 
-    /// <summary>A page host that yields the pages given, whatever was asked, then ends, or throws <paramref name="failure"/>.</summary>
     private sealed class Yielding(Exception? failure, params SettledPage[] pages) : IReceivedPages
     {
         public TimeSpan? Wait { get; private set; }
@@ -91,8 +76,6 @@ public class PinnedPagesTests
 
     private static SettledPage Settled(string id, PageRecord? page) => new(PageId.Parse(id), page);
 
-    // The pinning reads with no wait: a page yielded READ is pinned, one yielded null or REFUSED unusable, an id never yielded
-    // (still PENDING) not ready, each list in the order asked.
     [Fact]
     public async Task Pages_are_pinned_by_what_the_read_yielded_and_an_id_never_yielded_is_not_ready()
     {
@@ -107,7 +90,6 @@ public class PinnedPagesTests
         Assert.Equal([new UnusablePage(Id3, "NOT_FOUND", null), new UnusablePage(Id4, "REFUSED", "ROBOTS_DISALLOWED")], pinned.Unusable);
     }
 
-    // Text that is no page id is unusable as an unknown page is, named as sent and in the order asked, and never asked of the host.
     [Fact]
     public async Task Text_that_is_no_page_id_is_unusable_as_sent_and_not_asked_for()
     {
@@ -119,7 +101,6 @@ public class PinnedPagesTests
         Assert.Equal([new UnusablePage("QZMARK7", "NOT_FOUND", null), new UnusablePage(Id1, "NOT_FOUND", null), new UnusablePage("", "NOT_FOUND", null)], pinned.Unusable);
     }
 
-    // A null entry (JSON "pageIds":[null]) is unusable under the empty id, so the refusal holds no null.
     [Fact]
     public async Task A_null_entry_is_unusable_under_the_empty_id()
     {
@@ -128,8 +109,6 @@ public class PinnedPagesTests
         Assert.Equal([new UnusablePage("", "NOT_FOUND", null)], pinned.Unusable);
     }
 
-    // A read that fails after yielding a page pins nothing: the failure passes as it is, never a partial set read as whole
-    // (the ids not yielded taken as PENDING).
     [Fact]
     public async Task A_read_that_fails_part_way_pins_nothing()
     {

@@ -12,7 +12,6 @@ using static Aml.Infra.PartiesAndLists.Txt.ExportValues;
 
 namespace Aml.Infra.Cases.Txt;
 
-/// <summary>The subject's values both subject files hold alike: name, date, address and identity document.</summary>
 internal static partial class SubjectFields
 {
     internal const string CountryHeadingSuffix = "(國家)";
@@ -26,8 +25,6 @@ internal static partial class SubjectFields
         return d;
     }
 
-    // A name is kept as written, a label before it or a second name in its cell not split off; a cell failing
-    // NameComparison.IsName is dropped with an UNPARSEABLE finding.
     internal static string? Name(string field, string? value, List<string> findings)
     {
         if (value is null || NameComparison.IsName(value)) return value;
@@ -63,8 +60,6 @@ internal static partial class SubjectFields
         return result;
     }
 
-    // The export's document labels; whether a party's label names a registration number is Core's question
-    // (ScreenedSubject.IsRegistrationNumber), asked with the party type as read. The customer's document is never one here.
     internal static string? DocumentType(string? raw, string? partyType = null) => raw switch
     {
         "身分證統一編號" => "TW_NATIONAL_ID",
@@ -74,7 +69,6 @@ internal static partial class SubjectFields
         _ => raw,
     };
 
-    // An identifier's issuing country is read strictly (SourceValues.CountryValues).
     internal static Document? ReadDocument(string? type, string? rawNumber, string? rawCountry, string countryField, List<string> findings, string? written)
     {
         var (countries, ambiguous) = ReadCountryCell(countryField, rawCountry, findings, single: true, strict: true);

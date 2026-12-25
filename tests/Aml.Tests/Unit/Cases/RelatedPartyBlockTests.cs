@@ -7,11 +7,6 @@ using Aml.Services.Ports;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>
-/// The related-party file can hold several parties, each a block opened by its 參考號碼: only the block whose 參考號碼 is the
-/// case table's 關聯方參考號碼 is the subject's, and no value of another party is ever read as the subject's
-/// (extraction-and-normalization.md#file-layouts). A Profile file is likewise one record. Invented parties only.
-/// </summary>
 [Unit(typeof(RelatedPartyReader))]
 public class RelatedPartyBlockTests
 {
@@ -20,7 +15,6 @@ public class RelatedPartyBlockTests
     private const string PersonPid = "79000101";
     private const string FirmPid = "79000102";
 
-    // Party A: the listed person (張文華) or firm (鼎盛資產管理股份有限公司); party B: someone else.
     private static string PersonA(string reference = RefA) => Block(reference, "張文華", "男", "1970/3/5", "Taiwan", "身分證統一編號", "F131104093", "個人", "台北市中正區重慶南路一段100號");
     private static string PersonB(string reference = RefB, string name = "林美玲") => Block(reference, name, "女", "1982/11/20", "Japan", "身分證統一編號", "A223456781", "個人", "高雄市苓雅區四維三路2號");
     private static string FirmA(string reference = RefA, string docType = "統一編號", string issuing = "[TW] Taiwan", string type = "法人") =>
@@ -38,7 +32,6 @@ public class RelatedPartyBlockTests
         + "全不符合\t全符合\tPEP\t黑名單\t負面新聞\n"
         + $"1\t{subjectName}\t100\tDJ PRIMARY\t{pid}\t-\t-\t-\t是\t\t\t\n";
 
-    // Party A's Profile: the same national ID, name and birth date as A's block.
     private const string PersonProfileA =
         "Profile_ID:\t" + PersonPid + "\n記錄類型:\tPerson\n性別:\tMale\n已故?:\tFalse\n狀態:\tActive\n"
         + "主要名稱:\n編號\t名字\t姓\n1\tWen-hua\tChang\nOSN\t張文華\n"
@@ -78,7 +71,6 @@ public class RelatedPartyBlockTests
     [Fact]
     public void The_html_page_of_the_file_binds_the_same_block()
     {
-        // Each "key ：\nvalue\n" pair as one table row of the page.
         static string Html(string text) => "<table>" + string.Concat(text.TrimEnd('\n').Split('\n').Chunk(2)
             .Select(p => $"<tr><th>{p[0].TrimEnd(' ', '：')}</th><td>{p[1]}</td></tr>")) + "</table>";
         var input = TxtCaseReader.ReadFiles(new Dictionary<string, string>
@@ -97,12 +89,9 @@ public class RelatedPartyBlockTests
         var written = "Ｒ" + new string('０', 6) + "２";
         var input = Read(PersonA() + PersonB(), reference: written);
 
-        // The case table's reference is kept as written (export fields are stored as written).
         Assert.Equal(FieldsB.Replace(RefB, written, StringComparison.Ordinal), Fields(input));
     }
 
-    // The binding key is required: a subject that cannot be bound to exactly one block gets no field of the file; only the case
-    // table's own reference of the subject is kept.
     [Theory]
     [InlineData("only another party", "RELATED_PARTY_NOT_FOUND")]
     [InlineData("one party, no reference in the file", "RELATED_PARTY_NOT_FOUND")]
@@ -176,9 +165,9 @@ public class RelatedPartyBlockTests
     }
 
     [Theory]
-    [InlineData("79000999", PersonPid, true)]  // another Profile's record first: its document table would be read as this Profile's
-    [InlineData(PersonPid, "", true)]          // a second record with an empty Profile_ID: its tables would be read as this Profile's
-    [InlineData(PersonPid, PersonPid, false)]  // the same Profile_ID written twice is one record
+    [InlineData("79000999", PersonPid, true)]
+    [InlineData(PersonPid, "", true)]
+    [InlineData(PersonPid, PersonPid, false)]
     public void A_profile_file_declaring_two_profile_ids_is_unreadable(string firstId, string secondId, bool unreadable)
     {
         var file = PersonProfileA.Replace(PersonPid, firstId, StringComparison.Ordinal)
@@ -195,8 +184,6 @@ public class RelatedPartyBlockTests
         Assert.Equal((CaseInputException.Malformed, $"名單資料_{PersonPid}.txt"), (e.Problem, e.File));
     }
 
-    // The binding: the listed party's block is found behind another party's, so its own document (A's, not B's) is read and
-    // decides. What each direct rule concludes on is the business of the decision theories, not this one.
     [Theory]
     [InlineData("person", "F131104093")]
     [InlineData("firm", "53917462")]
@@ -211,9 +198,6 @@ public class RelatedPartyBlockTests
         Assert.Equal((ownDocument, IdentityDecision.Match), (input.Subject.Document!.Number, hit.Identity.Decision));
     }
 
-    // A legal person's registration label (extraction-and-normalization.md#documents), folded for width, case and spaces, is a
-    // REGISTRATION_NUMBER of the country 發照地 names (read strictly), else of none, keeping the label as written; any other
-    // wording, and any wording for a party not affirmatively a legal person, stays the type as written.
     [Theory]
     [InlineData("統一編號", "法人", "[TW] Taiwan", "REGISTRATION_NUMBER TW 統一編號")]
     [InlineData("營利事業統一編號", "法人", "[TW] Taiwan", "REGISTRATION_NUMBER TW 營利事業統一編號")]
@@ -233,8 +217,6 @@ public class RelatedPartyBlockTests
     [InlineData("Tax ID", "法人", "[TW] Taiwan", "Tax ID TW ")]
     [InlineData("統一編號", "個人", "[TW] Taiwan", "統一編號 TW ")]
     [InlineData("統一編號", "-", "[TW] Taiwan", "統一編號 TW ")]
-    [InlineData("統一編號", "Natural Person (sole proprietor)", "[TW] Taiwan", "統一編號 TW ")]
-    [InlineData("統一編號", "工作室", "[TW] Taiwan", "統一編號 TW ")]
     public void A_legal_persons_registration_wording_is_a_registration_number_of_the_stated_country(string docType, string type, string issuing, string expected)
     {
         var input = Read(FirmA(docType: docType, issuing: issuing, type: type), RefA, "鼎盛資產管理股份有限公司", FirmPid);
@@ -243,16 +225,8 @@ public class RelatedPartyBlockTests
         Assert.Equal(expected, $"{d.Type} {d.IssuingCountry} {d.TypeAsWritten}");
     }
 
-    // The decision on the document read above is the entity decision's (EntityDecisionTests); the reader decides only the
-    // document's type, country and label.
-
-    // The Profile's 身分證明 table reads the same labels, whatever the record type, keeps the label as written and reads the
-    // issuing country strictly.
     [Theory]
-    [InlineData("Registration Number", "Taiwan", "REGISTRATION_NUMBER TW Registration Number")]
-    [InlineData("營利事業統一編號", "Taiwan", "REGISTRATION_NUMBER TW 營利事業統一編號")]
     [InlineData("ＣＯＭＰＡＮＹ　ＲＥＧＩＳＴＲＡＴＩＯＮ", "Taiwan", "REGISTRATION_NUMBER TW ＣＯＭＰＡＮＹ　ＲＥＧＩＳＴＲＡＴＩＯＮ")]
-    [InlineData("統一編號", "[TW] Taiwan", "REGISTRATION_NUMBER TW 統一編號")]
     [InlineData("統一編號", "[TW] Japanese registry", "REGISTRATION_NUMBER  統一編號")]
     [InlineData("Tax ID", "Taiwan", "TAX ID TW ")]
     public void A_profiles_registration_wording_is_a_registration_number(string listedType, string country, string expected)

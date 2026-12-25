@@ -5,10 +5,6 @@ using Aml.Core.SharedKernel.Normalization.NameForms;
 
 namespace Aml.Core.IdentityAdjudication.PairEvidence;
 
-/// <summary>
-/// docs/domain/identity-rules.md#native-script-name-conflict: a signal on the NAME evidence, never a conclusion; silent
-/// wherever the two native names are not comparable.
-/// </summary>
 public static class NativeNames
 {
     public static (string Customer, string Profile)? Find(IReadOnlyList<string> subject, IReadOnlyList<string> profile, ComparisonStatus nameStatus, string? nameDetail)
@@ -21,7 +17,6 @@ public static class NativeNames
         return s.SelectMany(a => p.Where(b => Length(a) == Length(b)), (a, b) => ((string, string)?)(a, b)).FirstOrDefault();
     }
 
-    /// <summary>Wider than name equality (IdentityAdjudication/Data/possibly-same-characters.txt joins variants transitively), and used only to silence.</summary>
     private static bool MayBeSame(string a, string b) =>
         NameComparison.NameKeys(a).Any(x => NameComparison.NameKeys(b).Any(y => x.EnumerateRunes().Select(Class).SequenceEqual(y.EnumerateRunes().Select(Class))));
 
@@ -60,7 +55,6 @@ public static class NativeNames
 
     private static int Length(string name) => NameComparison.NameKey(name).EnumerateRunes().Count();
 
-    // An omitted or added character (張偉 against 張文偉) is a data-entry difference, not another name: silent.
     private static bool OneApart(string a, string b) =>
         NameComparison.NameKeys(a, true).Any(x => NameComparison.NameKeys(b, true).Any(y => DropsOne(x, y) || DropsOne(y, x)));
 

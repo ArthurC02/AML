@@ -5,11 +5,6 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.Host;
 
-/// <summary>
-/// A stored result read back (pipeline-api-and-batch.md#persistence): an enum it must hold (an identity decision, an
-/// evidence's comparison status or direction) that is missing fails the read instead of reading as the enum's first value
-/// (NO_MATCH, EXACT, PREREQUISITE); an evidence's sources written and read back.
-/// </summary>
 [Unit(typeof(AmlJson))]
 public class StoredEnumTests
 {
@@ -30,7 +25,6 @@ public class StoredEnumTests
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<IdentityResult>(node.ToJsonString(), AmlJson.Options));
     }
 
-    // The stored and returned JSON: sources as an array of ids, left out when null.
     [Fact]
     public void An_evidence_round_trips_with_and_without_its_sources()
     {

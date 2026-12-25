@@ -5,8 +5,6 @@ using static Aml.Core.PublicTextReading.NewsModels.EvidenceTerms.FeatureScales;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Owners;
 
-/// <summary>The features of the sentence where a set of calls gave the label its highest answer; zeros without a call
-/// (watchlist-and-adverse-information.md#owners).</summary>
 internal static class OwnerSentenceFeatures
 {
     private const int Width = 13, NoTrigger = 9999, NearTrigger = 12, FarTrigger = 40;

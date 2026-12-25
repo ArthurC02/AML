@@ -5,14 +5,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Aml.Analyzers;
 
-/// <summary>
-/// AML0013: a news digest is explanation only and reaches no decision (watchlist-and-adverse-information.md#news-digest,
-/// platform-contract.md#operations). From Rules/analysis-reads-no-digest.txt: the deciding folders and inputs name no
-/// digest, no digest reading and no news model readout; the analysis takes none of the parameter types; and the case
-/// service gives the analysis the stage readings alone (its <c>var stages = …;</c> takes <c>.Stage</c> and no digest, and
-/// <c>CaseAnalyzer.Analyze(input, asOf, stages, …)</c>). Read over the text with comments and literals masked; a digest
-/// passed under another name or a deciding file added elsewhere is not seen.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class AnalysisReadsNoDigestAnalyzer : DiagnosticAnalyzer
 {

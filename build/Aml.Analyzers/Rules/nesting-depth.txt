@@ -1,5 +1,1 @@
-# AML0010. No control statement nests deeper than the limit.
 limit 1
-
-# The ratchet: one row a file that today has a method deeper than the limit, its count of methods one level over it and
-# two or more over ("<file> <one over> <two or more over>"). A row may only be lowered.

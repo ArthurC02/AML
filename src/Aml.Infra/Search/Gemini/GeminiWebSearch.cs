@@ -6,7 +6,6 @@ using Aml.Infra.Net;
 
 namespace Aml.Infra.Search.Gemini;
 
-/// <summary>The grounding search's provider (external-sources.md#the-gemini-provider); <paramref name="tokens"/> on Vertex AI only.</summary>
 public sealed class GeminiWebSearch(HttpClient http, GeminiSettings settings, Func<string, CancellationToken, Task<IPAddress[]>> resolve, TimeProvider clock,
     IGoogleTokens? tokens = null) : IWebSearch
 {
@@ -20,7 +19,6 @@ public sealed class GeminiWebSearch(HttpClient http, GeminiSettings settings, Fu
 
     public string Provider { get; } = settings.OnVertex ? "vertex" : "gemini";
 
-    /// <summary>The URL guard's, and no trace context or baggage leaves with a request.</summary>
     public static HttpMessageHandler Handler(Func<string, CancellationToken, Task<IPAddress[]>> resolve)
     {
         var handler = UrlGuard.Handler(resolve);
@@ -39,7 +37,6 @@ public sealed class GeminiWebSearch(HttpClient http, GeminiSettings settings, Fu
             var (sources, suggestions) = GroundingSources.Read(answer.RootElement, count);
             return new WebSearchAnswer(await links.ResultsAsync(sources, linked.Token).ConfigureAwait(false), suggestions);
         }
-        // No inner exception is kept: a handler's message may name a header or quote what it read.
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             throw new WebSearchUnavailableException("Gemini did not answer within the timeout.");

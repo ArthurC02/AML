@@ -5,7 +5,6 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>Every published schema describes every field, and marks names, dates and identifiers with x-sensitivity.</summary>
 [Unit(typeof(CaseSchemas))]
 public class SchemaDescriptionTests
 {

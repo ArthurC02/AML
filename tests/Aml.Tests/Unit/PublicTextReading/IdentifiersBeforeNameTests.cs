@@ -2,7 +2,6 @@ using Aml.Core.PublicTextReading.Identifiers;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>A range's second age before the name is no age (watchlist-and-adverse-information.md#news-digest); each range mark the age wording knows.</summary>
 [Unit(typeof(IdentifiersBeforeName))]
 public class IdentifiersBeforeNameTests
 {

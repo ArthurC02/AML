@@ -6,7 +6,6 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests;
 
-/// <summary>The customer born 2002-06-15 and the Profile 張文華 / Chang Wen-hua with notes, of the implausible age in the notes.</summary>
 internal static class NotesAgeInputs
 {
     internal static readonly PartialDate Child = new(2002, 6, 15);

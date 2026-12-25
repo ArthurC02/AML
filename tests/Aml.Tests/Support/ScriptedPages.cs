@@ -2,7 +2,6 @@ using Aml.Core.PublicTextReading.Pages;
 
 namespace Aml.Tests;
 
-/// <summary>Received pages in memory: an id not in <see cref="Pages"/> names no page, and a PENDING page is never yielded as settled.</summary>
 public sealed class ScriptedPages : IReceivedPages
 {
     public Dictionary<PageId, PageRecord> Pages { get; } = [];

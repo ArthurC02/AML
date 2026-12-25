@@ -2,17 +2,14 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.ProcedureEvents;
 
-/// <summary>The offence words of a sentence and their risk categories; Article 22 ② reads the same table.</summary>
 internal static class OffenceWords
 {
     private const int MaxOffences = 5;
 
-    // A shorter word inside a longer one found (吸金 in 違法吸金) is not counted again.
     public static List<(string Word, string? Category)> Read(string sentence)
     {
         sentence = WithoutInnocentCompounds(sentence);
         var covered = new bool[sentence.Length];
-        // Every word covers its places in the table's order, before the found ones are ordered by place.
         return Table.Select(w => (At: Cover(sentence, w.Word, covered), w.Word, w.Category)).Where(f => f.At >= 0)
             .DistinctBy(f => f.Word, StringComparer.Ordinal).OrderBy(f => f.At).Take(MaxOffences).Select(f => (f.Word, f.Category)).ToList();
     }
@@ -25,7 +22,6 @@ internal static class OffenceWords
         return first;
     }
 
-    // A place already covered by a longer word is not claimed again.
     private static bool Claim(bool[] covered, int at, int length)
     {
         var place = covered.AsSpan(at, length);
@@ -34,18 +30,15 @@ internal static class OffenceWords
         return true;
     }
 
-    // Blanked, same length, before the table's words match, so places in the text stay where they were.
     private static readonly (string Phrase, string Blank)[] InnocentCompounds =
         [.. new[] { "企圖利用", "意圖利用", "自行車手", "賽車手", "情緒勒索", "道德綁架" }.Select(p => (p, TextSpacing.Blank(p.Length)))];
 
-    // Replace returns the same string where the phrase is absent.
     internal static string WithoutInnocentCompounds(string text)
     {
         foreach (var (phrase, blank) in InnocentCompounds) text = text.Replace(phrase, blank, StringComparison.Ordinal);
         return text;
     }
 
-    // FATF categories and 洗錢防制法第 3 條 predicates; null: no predicate by itself.
     internal static readonly (string Word, string? Category)[] Table = new (string, string?)[]
     {
         ("違反證券交易法", "MARKET_ABUSE"), ("違反期貨交易法", "MARKET_ABUSE"), ("操縱股價", "MARKET_ABUSE"), ("內線交易", "MARKET_ABUSE"), ("炒股", "MARKET_ABUSE"),

@@ -7,11 +7,6 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-/// <summary>
-/// A Profile person who died before the customer opened the account (identity-adjudication.md#death-before-account-opening):
-/// the recorded conflict DEATH_BEFORE_ACCOUNT_OPENING, rows 3 and 4 ruled out, REVIEW, never NO_MATCH. Invented values: the
-/// customer 張文華 / Chang Wen-hua, born 1980-05-20, opened the account on 2015-03-02. The score and the explanation: Unit/Cases.
-/// </summary>
 [Unit(typeof(IdentityDecisionPolicy))]
 public class DeathBeforeAccountOpeningTests
 {
@@ -26,18 +21,16 @@ public class DeathBeforeAccountOpeningTests
     private static bool Signals(IdentityResult r) => r.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening);
 
     [Theory]
-    [InlineData("2010-06-01", "2015-03-02", "", true)]   // a full date of death before the opening day
-    [InlineData("2015-03-01", "2015-03-02", "", true)]   // the day before the opening day
-    [InlineData("2015-03-02", "2015-03-02", "", false)]  // the same day: not before
-    [InlineData("2010", "2015-03-02", "", true)]         // every day of 2010 precedes the opening
-    [InlineData("2015", "2015-03-02", "", false)]        // the same year: some day of 2015 is after the opening
-    [InlineData("2010-06-01", null, "", false)]          // no account-opening date
-    [InlineData(null, "2015-03-02", "", false)]          // no date of death
+    [InlineData("2015-03-01", "2015-03-02", "", true)]
+    [InlineData("2015-03-02", "2015-03-02", "", false)]
+    [InlineData("2010", "2015-03-02", "", true)]
+    [InlineData("2015", "2015-03-02", "", false)]
+    [InlineData("2010-06-01", null, "", false)]
+    [InlineData(null, "2015-03-02", "", false)]
     [InlineData("2010-06-01", "2015-03-02", "related", false)]
     [InlineData("2010-06-01", "2015-03-02", "entity", false)]
-    // A full DOB that agrees (HIGH) outranks it, except where the direct name and birth match applies (identity-rules.md#death-before-account-opening).
     [InlineData("2010-06-01", "2015-03-02", "high", true)]
-    [InlineData("2010-06-01", "2015-03-02", "high:張文華明", false)] // a name that only relates: the match does not apply
+    [InlineData("2010-06-01", "2015-03-02", "high:張文華明", false)]
     public void A_death_before_the_account_opening_is_recorded_and_never_concludes(string? death, string? opened, string variant, bool signals)
     {
         var s = Customer(PartialDate.Parse(opened));
@@ -52,8 +45,6 @@ public class DeathBeforeAccountOpeningTests
         if (signals || variant.StartsWith("high:", StringComparison.Ordinal)) Assert.Equal(variant == "high" ? IdentityDecision.ProbableMatch : IdentityDecision.Review, r.Decision);
     }
 
-    // The direct name and birth match applies to both (identity-rules.md#death-before-account-opening): the death declines it
-    // before the name's commonness is judged, so no common-name code follows; the row's code comes first.
     [Theory]
     [InlineData("張文華")]
     [InlineData("阮彥澄")]

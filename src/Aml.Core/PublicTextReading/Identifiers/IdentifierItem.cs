@@ -9,7 +9,7 @@ internal static partial class IdentifierItem
 {
     internal static NewsIdentifierKind? Kind(string item)
     {
-        var h = item.Trim(); // cut from the folded text: its digits are ASCII
+        var h = item.Trim();
         if (h.Length == 0) return null;
         if (GenderItem().IsMatch(h)) return NewsIdentifierKind.Gender;
         if (AgeItem().IsMatch(h)) return NewsIdentifierKind.Age;
@@ -21,7 +21,6 @@ internal static partial class IdentifierItem
         return h.Length <= 12 && (Occupations.Any(o => h.EndsWith(o, StringComparison.Ordinal)) || TradeItem().IsMatch(h)) ? NewsIdentifierKind.Occupation : null;
     }
 
-    // Not party words (被告, 證人): those are roles, read by the digest.
     internal static readonly string[] Occupations =
     [
         "副董事長", "董事長", "總經理", "副總經理", "負責人", "執行長", "監察人", "業務員", "董事", "會計", "立法委員", "立委", "議員", "議長",
@@ -52,7 +51,6 @@ internal static partial class IdentifierItem
     [GeneratedRegex(@"^(?:民國)?\s?\d{2,4}\s?年(?:\s?\d{1,2}\s?月(?:\s?\d{1,2}\s?日)?)?\s?出?生$|^\d{2,3}\s?年次$")]
     private static partial Regex BirthItem();
 
-    // A national ID's shape only (TaiwanNationalId's letters, also full width; its gender digits half width only), no check digit: a masked one is read too.
     [GeneratedRegex(@"^(?:(?:國民)?身分證(?:統一編號|字號|號碼)?\s?[:：]?\s?)?[" + TaiwanNationalId.Letters + "Ａ-Ｚ][" + TaiwanNationalId.GenderDigits + TextCharacters.IdNumberMasks + @"][\d" + TextCharacters.IdNumberMasks + "]{8}號?$")]
     private static partial Regex IdItem();
 
@@ -62,11 +60,9 @@ internal static partial class IdentifierItem
     [GeneratedRegex(@"^\p{IsCJKUnifiedIdeographs}{1,8}籍(?:人士|男子|女子|勞工|移工|配偶|人)?$")]
     private static partial Regex NationalityItem();
 
-    // Opens with a city or county (not 住院治療); a published judgment masks parts of it.
     [GeneratedRegex($@"^(?:住|居住|住居|設籍|戶籍)?(?:在|於)?(?:{Places})[\p{{IsCJKUnifiedIdeographs}}\d{TextCharacters.AddressMasks}之\-]{{0,30}}$")]
     private static partial Regex ResidenceItem();
 
-    // Never a clause about one (涉嫌詐欺某某銀行款項).
     [GeneratedRegex(@"^(?:任職於?|受僱於?)?(?!.*(?:涉|款|詐|騙|前往|向))[\p{IsCJKUnifiedIdeographs}A-Za-z0-9]{0,20}?(?:股份有限公司|有限公司|公司|銀行|證券|集團|企業社|企業|商行|工作室|事務所|診所|醫院|協會|基金會|農會)\p{IsCJKUnifiedIdeographs}{0,8}$")]
     internal static partial Regex EmployerItem();
 }

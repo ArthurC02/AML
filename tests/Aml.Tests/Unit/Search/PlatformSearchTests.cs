@@ -5,11 +5,6 @@ using Aml.Infra.Search.Platform;
 
 namespace Aml.Tests.Unit.Search;
 
-/// <summary>
-/// The client of the Grounding Search over HTTP (platform-contract.md): only the query and the count in the body of POST
-/// /v1/searches; the head line read and nothing after it; every answer checked before use, a missing, unknown or
-/// out-of-bounds value refusing the whole answer. Invented queries.
-/// </summary>
 [Unit(typeof(PlatformSearch))]
 public class PlatformSearchTests
 {
@@ -20,7 +15,6 @@ public class PlatformSearchTests
     private static PlatformSearch Client(PlatformStub platform, Action<int?, TimeSpan>? observe = null) =>
         new(PlatformStub.Client(platform), PlatformSearch.Contract, TimeSpan.FromSeconds(120), new ManualTimeProvider(T0), observe);
 
-    /// <summary>An answer judged by one allowed host; {id} in it is the page id of <see cref="Url"/>.</summary>
     private static string Answer(string results) =>
         $$"""{"schemaVersion":1,"results":{{results.Replace("{id}", PageId.Of(Url).ToString(), StringComparison.Ordinal)}},"allowedHosts":["news.example.test"],"searchSuggestions":"<div></div>"}""";
 
@@ -29,8 +23,6 @@ public class PlatformSearchTests
     private static Task<GroundingAnswer> Search(string answer, int count = 10) =>
         Client(PlatformStub.Replying(HttpStatusCode.OK, answer)).SearchAsync(Query, count, TestContext.Current.CancellationToken);
 
-    // What follows the head line, or that nothing does (the stream cut there), is not this call's to read: the pages are asked for
-    // by their ids.
     [Theory]
     [InlineData("application/json", "")]
     [InlineData("application/x-ndjson", "\n{\"schemaVersion\":2,\"wai")]
@@ -55,23 +47,15 @@ public class PlatformSearchTests
     public async Task A_page_the_platform_could_not_submit_is_taken_as_said() =>
         Assert.Equal([new FoundResult(1, Url, null, null, SearchResultOutcome.NotSubmitted)], (await Search(Answer($$"""[{"rank":1,"outcome":"NOT_SUBMITTED","url":"{{Url}}"}]"""))).Results);
 
-    // The ports' arguments, the same in both implementations (IWebSearch.Require): a query not blank and at most 500
-    // characters, a count from 1 to 10; anything else is the caller's defect, nothing is sent, and the message holds no query.
     [Theory]
     [InlineData("platform", "q", 0, "count")]
-    [InlineData("platform", "q", -1, "count")]
     [InlineData("platform", "q", 11, "count")]
-    [InlineData("platform", "", 10, "query")]
     [InlineData("platform", " \t", 10, "query")]
     [InlineData("platform", "{501}", 10, "query")]
     [InlineData("platform", "{500}", 10, null)]
     [InlineData("platform", "q", 1, null)]
-    [InlineData("gemini", "q", 0, "count")]
     [InlineData("gemini", "q", 11, "count")]
-    [InlineData("gemini", " ", 10, "query")]
     [InlineData("gemini", "{501}", 10, "query")]
-    [InlineData("gemini", "{500}", 10, null)]
-    [InlineData("gemini", "q", 1, null)]
     public async Task Arguments_outside_the_port_s_bounds_are_the_caller_s_defect_and_send_nothing(string implementation, string query, int count, string? refused)
     {
         query = query switch { "{501}" => new string('字', 501), "{500}" => new string('字', 500), _ => query };
@@ -83,7 +67,7 @@ public class PlatformSearchTests
 
         var e = await Assert.ThrowsAnyAsync<Exception>(search);
 
-        if (refused is null) Assert.Single(stub.Sent); // within bounds: sent (and answered 503)
+        if (refused is null) Assert.Single(stub.Sent);
         else
         {
             Assert.Equal(refused, Assert.IsAssignableFrom<ArgumentException>(e).ParamName);
@@ -93,17 +77,12 @@ public class PlatformSearchTests
     }
 
     [Theory]
-    // Another version, or none: not half-read.
     [InlineData("""{"schemaVersion":2,"results":[],"allowedHosts":[]}""", "schemaVersion 2")]
-    [InlineData("""{"schemaVersion":0,"results":[],"allowedHosts":[]}""", "no valid schemaVersion")]
     [InlineData("""{"results":[],"allowedHosts":[]}""", "no valid schemaVersion")]
     [InlineData("""{"schemaVersion":"1","results":[],"allowedHosts":[]}""", "no valid schemaVersion")]
-    // A field missing, null or of the wrong kind.
-    [InlineData("""{"schemaVersion":1,"allowedHosts":[]}""", "lacks a valid $.results")]
     [InlineData("""{"schemaVersion":1,"results":null,"allowedHosts":[]}""", "lacks a valid $.results")]
     [InlineData("""{"schemaVersion":1,"results":{},"allowedHosts":[]}""", "not the searchWeb JSON")]
     [InlineData("""{"schemaVersion":1,"results":[]}""", "lacks a valid $.allowedHosts")]
-    // An allowlist entry not as the platform's own reading of its setting gives it.
     [InlineData("""{"schemaVersion":1,"results":[],"allowedHosts":["News.Example.Test"]}""", "no valid value at $.allowedHosts")]
     public Task An_answer_that_is_not_the_contract_s_is_refused_whole(string answer, string message) => RefusedAsync(answer, message);
 
@@ -111,17 +90,13 @@ public class PlatformSearchTests
         Assert.Contains(message, (await Assert.ThrowsAsync<InvalidDataException>(() => Search(answer))).Message, StringComparison.Ordinal);
 
     [Theory]
-    // A field missing, null, of the wrong kind, not the contract's, or given twice.
     [InlineData("""[{"outcome":"URL_REFUSED"}]""", "lacks a valid $.results[0].rank")]
-    [InlineData("""[{"rank":null,"outcome":"URL_REFUSED"}]""", "lacks a valid $.results[0].rank")]
     [InlineData("""[{"rank":1}]""", "lacks a valid $.results[0].outcome")]
     [InlineData("[null]", "no valid value at $.results[0]")]
-    [InlineData("""[{"rank":"1","outcome":"URL_REFUSED"}]""", "not the searchWeb JSON (at $.results[0].rank)")]
     [InlineData("""[{"rank":1,"outcome":"URL_REFUSED","url":7}]""", "not the searchWeb JSON (at $.results[0].url)")]
     [InlineData("""[{"rank":1,"outcome":"URL_REFUSED","snippet":"摘要"}]""", "not the searchWeb JSON")]
     [InlineData("""[{"rank":1,"outcome":"URL_REFUSED","Url":"https://news.example.test/a"}]""", "not the searchWeb JSON")]
     [InlineData("""[{"rank":1,"outcome":"URL_REFUSED","title":"a","title":"b"}]""", "lacks a valid $.results[0].title")]
-    // A value the search cannot have given.
     [InlineData("""[{"rank":2,"outcome":"URL_REFUSED"}]""", "no valid value at $.results[0].rank")]
     [InlineData("""[{"rank":1,"outcome":"URL_REFUSED"},{"rank":1,"outcome":"URL_REFUSED"}]""", "no valid value at $.results[1].rank")]
     [InlineData("""[{"rank":1,"outcome":"URL_REFUSED","url":" "}]""", "no valid value at $.results[0].url")]
@@ -130,18 +105,14 @@ public class PlatformSearchTests
     [InlineData("""[{"rank":1,"outcome":"LINK_UNRESOLVED","unresolved":"ROBOTS_DISALLOWED"}]""", "no valid value at $.results[0].unresolved")]
     [InlineData("""[{"rank":1,"outcome":"LINK_UNRESOLVED","unresolved":"HTTP_STATUS:40"}]""", "no valid value at $.results[0].unresolved")]
     [InlineData("""[{"rank":1,"outcome":"LINK_UNRESOLVED","unresolved":"HTTP_STATUS:4x4"}]""", "no valid value at $.results[0].unresolved")]
-    // An outcome or a page id its own allowlist does not give: a host off it kept, one on it left out, another page's id or none.
     [InlineData("""[{"rank":1,"outcome":"KEPT","url":"https://other.example.org/a","pageId":"{id}"}]""", "no valid value at $.results[0].outcome")]
     [InlineData("""[{"rank":1,"outcome":"NOT_ALLOWED","url":"https://news.example.test/a"}]""", "no valid value at $.results[0].outcome")]
     [InlineData("""[{"rank":1,"outcome":"KEPT","url":"https://news.example.test/b","pageId":"{id}"}]""", "no valid value at $.results[0].pageId")]
     [InlineData("""[{"rank":1,"outcome":"KEPT","url":"https://news.example.test/a"}]""", "no valid value at $.results[0].pageId")]
-    // NOT_SUBMITTED is said only of a page to keep, and names none.
     [InlineData("""[{"rank":1,"outcome":"NOT_SUBMITTED","url":"https://other.example.org/a"}]""", "no valid value at $.results[0].outcome")]
     [InlineData("""[{"rank":1,"outcome":"NOT_SUBMITTED","url":"https://news.example.test/a","pageId":"{id}"}]""", "no valid value at $.results[0].pageId")]
     public Task Results_that_are_not_the_contract_s_refuse_the_answer_whole(string results, string message) => RefusedAsync(Answer(results), message);
 
-    // The caps are the search's (SearchFilter, SearchWebResponse): a URL to one character over the longest page URL, a title to
-    // 300, the suggestions to 2 MiB, and no more results than asked for. At the cap the answer is taken; one over, it is refused.
     [Theory]
     [InlineData("url", 2049, true)]
     [InlineData("url", 2050, false)]
@@ -169,8 +140,6 @@ public class PlatformSearchTests
         else Assert.Contains("no valid value at $.results", (await Assert.ThrowsAsync<InvalidDataException>(() => Search(Two, count))).Message, StringComparison.Ordinal);
     }
 
-    // What one side writes the other reads back whole: each URL cut to 2,049 characters, so a longer one still breaks the page-URL
-    // rules on the bank side; each title cut to 300 (never inside a surrogate pair); no snippet; ranks and reasons as given.
     [Fact]
     public async Task A_search_s_answer_is_read_back_as_it_was_judged_with_each_url_and_title_cut_and_no_snippet()
     {

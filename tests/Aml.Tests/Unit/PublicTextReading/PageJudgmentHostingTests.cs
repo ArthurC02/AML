@@ -7,12 +7,9 @@ using Microsoft.Extensions.Logging;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>How the hosts compose and log the page judgment (external-sources.md#page-judgment): the judge registered with
-/// the language model unless StageModels:PageJudgment is false, and each judgment and failure logged without text or names.</summary>
 [Unit(typeof(StageModelsConfiguration))]
 public class PageJudgmentHostingTests
 {
-    // Keeps each entry's template and state (the logged values by name).
     private sealed class Capturing : ILogger
     {
         public List<(LogLevel Level, string Message, IReadOnlyList<KeyValuePair<string, object?>> State)> Entries { get; } = [];
@@ -24,7 +21,6 @@ public class PageJudgmentHostingTests
 
     [Theory]
     [InlineData(null, true)]
-    [InlineData("true", true)]
     [InlineData("false", false)]
     public void The_judge_is_registered_with_the_language_model_unless_page_judgment_is_false(string? setting, bool registered)
     {

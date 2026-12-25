@@ -2,10 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace Aml.Analyzers;
 
-/// <summary>
-/// C# source read as text, comments and literals masked to spaces (line breaks kept), as the rules were first written. The
-/// masking is lexical: it masks interpolation holes as part of the literal, approximating nested strings.
-/// </summary>
 public static class CSharpText
 {
     private const string Comments = """ //[^\r\n]* | /\*[\s\S]*?\*/ """;
@@ -27,10 +23,6 @@ public static class CSharpText
 
     public static string Mask(string text) => NonCode.Replace(text, m => LinePart.Replace(m.Value, part => new string(' ', part.Length)));
 
-    /// <summary>
-    /// The text masked, but each hole of an interpolated string put back (itself masked) at its place: a hole is code. Escaped
-    /// {{ }} are not holes; a raw string with $$ is read as one $.
-    /// </summary>
     public static string MaskKeepingHoles(string text)
     {
         var code = Mask(text).ToCharArray();

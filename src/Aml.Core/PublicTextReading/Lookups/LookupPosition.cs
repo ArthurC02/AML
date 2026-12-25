@@ -4,9 +4,6 @@ using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.PublicTextReading.Lookups;
 
-/// <summary>Where a lookup's next answer goes on: at a document, past its first persons if it still holds the reading they were
-/// counted in, else from its first. It holds nothing of what was asked (platform-contract.md#operations).</summary>
-/// <param name="Reading">The instant that reading was fetched, in ticks.</param>
 public sealed record LookupPosition(PageId Page, int Passed = 0, long Reading = 0)
 {
     private const char Separator = '-';
@@ -21,7 +18,6 @@ public sealed record LookupPosition(PageId Page, int Passed = 0, long Reading = 
 
     public override string ToString() => string.Create(CultureInfo.InvariantCulture, $"{Page}{Separator}{Passed}{Separator}{Reading}");
 
-    /// <summary>True only for text a position is written as.</summary>
     public static bool TryParse(string text, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out LookupPosition? position)
     {
         position = text.Split(Separator) is [var page, var passed, var reading] && PageId.TryParse(page, out var id)

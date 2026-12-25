@@ -16,7 +16,6 @@ public sealed class JudgmentLookupStore(SqliteDatabase db) : IJudgmentLookupStor
 {
     private sealed record Row(string Status, string? Problem, string? CompletedAt, string RunJson);
 
-    // Transactional outbox: the run and its job commit together, or neither does.
     public Task QueueAsync(JudgmentLookupRun run, NewJob job, CancellationToken ct) =>
         db.WriteAsync(async (c, tx) =>
         {
@@ -34,7 +33,6 @@ public sealed class JudgmentLookupStore(SqliteDatabase db) : IJudgmentLookupStor
     {
         await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
         var row = await c.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(db.Sql[statement], args, cancellationToken: ct)).ConfigureAwait(false);
-        // The columns win over the JSON: the job store fails a run behind a dead job in them alone.
         return row is null ? null : JsonSerializer.Deserialize<JudgmentLookupRun>(row.RunJson, AmlJson.Options)! with
         {
             Status = EnumCodes.ParseCode<LookupRunStatus>(row.Status),

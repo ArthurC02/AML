@@ -1,39 +1,23 @@
-# The non-secret settings (docs/feature/pipeline-api-and-batch.md#platform-settings). Every .invalid address, project
-# number and account is a placeholder; none of them is a secret.
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: aml-bank
 data:
-  # To be filled: the platform's load balancer by the name on its certificate (deploy/cloud output platform_url), which the
-  # bank's DNS answers with its address (output platform_address). The audience of the identity token is the same URL.
   Platform__Url: https://platform.example.invalid
   Platform__Audience: https://platform.example.invalid
-  # The bank host's Google identity, with no key: the cluster's token below, exchanged at Google (sts.googleapis.com,
-  # iamcredentials.googleapis.com). To be filled: outputs federation_audience and federation_service_account.
   GoogleCloud__Federation__Audience: //iam.googleapis.com/projects/000000000000/locations/global/workloadIdentityPools/aml-bank/providers/bank-cluster
   GoogleCloud__Federation__TokenFile: /var/run/secrets/google/token
   GoogleCloud__Federation__ServiceAccount: aml-bank-host@your-project-id.iam.gserviceaccount.com
-  # Below Batch:Timeout (120 s, the default kept here), so a platform that hangs inside a batch job ends the attempt as
-  # PLATFORM_UNAVAILABLE, which the alert counts, rather than TIMEOUT, as long as the call starts within the job's first 20 s;
-  # above the platform's StageModels:LlmBudgetSeconds (90), so a slow model stays a missing answer, not an unavailable
-  # platform (docs/feature/pipeline-api-and-batch.md#platform-settings). To be measured.
   Platform__TimeoutSeconds: "100"
   Database__ConnectionString: Data Source=/data/aml.db
-  # Plain OTLP/gRPC inside the cluster, no TLS: the spans carry Case ids (url.path, aml.case_id;
-  # docs/feature/platform-contract.md#what-does-not-cross), readable on the path to the collector and by the collector,
-  # which decides where they go next.
-  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observability.svc:4317    # to be filled: the cluster's collector
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observability.svc:4317
 ---
-# The identity Google knows the bank host by, system:serviceaccount:aml:aml-bank (deploy/cloud/identity.tf). It has no right in
-# the cluster, and its token for the cluster's own API is not mounted.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: aml-bank
 automountServiceAccountToken: false
 ---
-# The Case database. SQLite is one file on this volume: one replica, never two.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -42,15 +26,15 @@ spec:
   accessModes: [ReadWriteOnce]
   resources:
     requests:
-      storage: 10Gi               # to be measured
+      storage: 10Gi
 ---
 apiVersion: apps/v1
-kind: StatefulSet                 # not a Deployment, which starts the next pod while a deleted or drained one still writes
+kind: StatefulSet
 metadata:
   name: aml-bank
 spec:
   serviceName: aml-bank
-  replicas: 1                     # SQLite: one file, one writer
+  replicas: 1
   selector:
     matchLabels:
       app: aml-bank
@@ -61,12 +45,12 @@ spec:
     spec:
       serviceAccountName: aml-bank
       automountServiceAccountToken: false
-      terminationGracePeriodSeconds: 180   # above Batch:ShutdownTimeout (150 s), the job worker's wait for its jobs to settle
-      securityContext:            # as deploy/compose.yaml: non-root, read-only, no capabilities
+      terminationGracePeriodSeconds: 180
+      securityContext:
         runAsNonRoot: true
-        runAsUser: 1654           # the .NET image's APP_UID
+        runAsUser: 1654
         runAsGroup: 1654
-        fsGroup: 1654             # so the volume is writable by it
+        fsGroup: 1654
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -100,30 +84,25 @@ spec:
               path: /health
               port: http
             periodSeconds: 30
-          resources:              # to be measured
+          resources:
             requests:
               cpu: 500m
               memory: 1Gi
             limits:
-              memory: 2304Mi      # 2Gi for the process, plus the in-memory /tmp below, which counts against it
+              memory: 2304Mi
       volumes:
         - name: data
           persistentVolumeClaim:
             claimName: aml-bank-data
-        # In memory, as deploy/compose.yaml's tmpfs: an upload file over 5 MB is buffered here until it is refused
-        # (src/Aml.Api/Program.cs), and it is customer data, never to touch the node's disk. One request is at most
-        # Api:MaxRequestBytes (100 MB by default); 256Mi holds two such at once. Past it the write fails, not the node.
         - name: tmp
           emptyDir:
             medium: Memory
             sizeLimit: 256Mi
-        # A token for Google only: its audience is the identity provider, so the cluster's own API refuses it. The kubelet
-        # renews the file before it expires, so it is read at each exchange, not once.
         - name: google-token
           projected:
             sources:
               - serviceAccountToken:
-                  audience: //iam.googleapis.com/projects/000000000000/locations/global/workloadIdentityPools/aml-bank/providers/bank-cluster   # to be filled: as GoogleCloud__Federation__Audience
+                  audience: //iam.googleapis.com/projects/000000000000/locations/global/workloadIdentityPools/aml-bank/providers/bank-cluster
                   expirationSeconds: 3600
                   path: token
 ---

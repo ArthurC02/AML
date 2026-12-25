@@ -8,8 +8,6 @@ using static Aml.Core.PublicTextReading.NewsModels.EvidenceTerms.FeatureScales;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Participants.Frames;
 
-/// <summary>Each triggered occurrence's frame: the clause round its trigger, who is named there, and the event model asked again
-/// on that clause alone (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 internal static class EventFrames
 {
     internal const int Width = 10, Inside = 1, Crossed = 4, Multiple = 5, Again = 9;
@@ -21,7 +19,6 @@ internal static class EventFrames
 
     private sealed record Named(int Person, string Form, int At);
 
-    /// <summary>Per occurrence and person the frame values; null when the event model does not give one answer a question.</summary>
     internal static float[][][]? Read(EventRoster roster, IReadOnlyList<EventOccurrence> occurrences, INewsModel model, Func<string, string, bool> fits)
     {
         var frames = occurrences.Select(o => o.People.Select(_ => Unframed()).ToArray()).ToArray();
@@ -54,7 +51,6 @@ internal static class EventFrames
         var clause = Widen(roster, FrameClause.Around(roster.Sentences, j, at, end));
         var span = clause.Span;
         var mentions = Names(roster, span).ToArray();
-        // A name inside a longer name of another person is not a second person.
         var people = mentions.Where(t => !mentions.Any(b => b.Person != t.Person && b.At <= t.At && b.At + b.Form.Length >= t.At + t.Form.Length)).OrderBy(t => t.At).ToArray();
         var chain = people.Length > 1 && people.Zip(people.Skip(1)).All(p => Chained(span, p.First, p.Second));
         var joint = people.Length > 1 && (chain || Plural.IsMatch(span) || EventQuestions.NamesGroup(span));
@@ -76,8 +72,6 @@ internal static class EventFrames
         [1, Flag(index >= 0), Flag(joint && index >= 0), Flag(people == 1 && index >= 0), Flag(clause.Cross), Flag(multi), Count(people), clause.Depth / 2f,
             Flag(index >= 0 && index == people - 1), -1];
 
-    // The clauses the most persons share first, then across sentences, then the weaker answers; at most MaxRereads, and only what the
-    // reading's classification limit leaves.
     private static bool Reread(EventRoster roster, List<Plan> plans, float[][][] frames, INewsModel model)
     {
         var todo = plans.OrderByDescending(p => p.Shared).ThenByDescending(p => p.Cross).ThenBy(p => p.Probability >= EventAnswers.EventThresholdAsFloat)

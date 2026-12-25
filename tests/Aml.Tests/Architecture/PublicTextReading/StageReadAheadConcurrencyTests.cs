@@ -7,13 +7,11 @@ using Aml.Services.PublicTextReading.Stages;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 
-/// <summary>The language model's answers read ahead of an analysis (BudgetedStageReader.ReadAheadSessionAsync): how many calls wait at once.</summary>
 [Architecture(typeof(BudgetedStageReader))]
 public class StageReadAheadConcurrencyTests
 {
     private const string News = "臺北地檢署今日依詐欺罪嫌起訴張文華。";
 
-    // Answers every call once the gate opens; counts the calls that have reached it.
     private sealed class Gated(Task gate) : HttpMessageHandler
     {
         private int _waiting;
@@ -29,7 +27,6 @@ public class StageReadAheadConcurrencyTests
         }
     }
 
-    /// <summary>64 analyses' calls pending at once on the test's one thread: none holds a thread while it waits.</summary>
     [Fact]
     public async Task Sixty_four_calls_are_pending_at_once_from_one_thread()
     {

@@ -2,9 +2,6 @@ using Aml.Core.PublicTextReading.NewsModels.SuspectClauses;
 
 namespace Aml.Core.PublicTextReading.NewsModels.PairedEvidence;
 
-/// <summary>Whether a label is settled for a subject without the cross-sentence readers: found by the owners or the participants, or
-/// scored by the addition model over evidence; unless the subject's clauses give it to another person or contradict it
-/// (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 internal sealed record EventSettlement(bool Found, float Score, float AdditionBar, bool Evidenced, bool Paired, OwnClauseEvidence Own, RivalClauseEvidence Rival)
 {
     internal const float Low = .40f, High = .80f;

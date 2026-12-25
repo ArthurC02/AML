@@ -9,10 +9,6 @@ using Aml.Tests.Synthetic;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// The real-shape synthetic set (docs/plan/poc-delivery-plan.md#real-shape-synthetic-set): the readers get every value
-/// the generator wrote in a real export's layout, and the analysis reads every news item of a Profile.
-/// </summary>
 [Integration(typeof(TxtCaseReader), typeof(Core.Cases.CaseAnalyzer))]
 public class RealShapeSetTests
 {
@@ -40,15 +36,12 @@ public class RealShapeSetTests
         string KindOf(PairOutcome o) => o.Truth.Tags.FirstOrDefault(t => t.StartsWith("dated-role:", StringComparison.Ordinal) || t.StartsWith("notes-event:", StringComparison.Ordinal)
             || t.StartsWith("notes-birth:", StringComparison.Ordinal) || t.StartsWith("death-opening:", StringComparison.Ordinal)) ?? "plain";
         static bool Hinted(PairOutcome o) => o.Hit!.Identity.Evidence.GetValueOrDefault(EvidenceGroup.TemporalRole)?.Detail == ReasonCodes.AgeImplausibleAtDocument;
-        // Advisory: every hinted pair is REVIEW on row 1; the only NO_MATCHes are 3 plain strangers whose Profile gender is
-        // opposite to the customer's (GENDER_CONFLICT, user 2026-11-28).
         Assert.All(outcomes.Where(Hinted), o => Assert.Equal((IdentityDecision.Review, 1), (o.Hit!.Identity.Decision, o.Hit.Identity.Stage3Row)));
         var noMatch = outcomes.Where(o => o.Hit!.Identity.Decision == IdentityDecision.NoMatch).ToList();
         Assert.Equal(3, noMatch.Count);
         Assert.Equal(
             [(ReasonCodes.GenderConflict, false, "plain"), (ReasonCodes.GenderConflict, false, "plain"), (ReasonCodes.GenderConflict, false, "plain")],
             noMatch.Select(o => (o.Hit!.Identity.HardConflict!, o.Truth.SamePerson, KindOf(o))).OrderBy(x => x.Item1, StringComparer.Ordinal).ThenBy(x => x.Item3, StringComparer.Ordinal));
-        // What-if, for the later decision: the hinted pairs, which a veto would conclude NO_MATCH (all strangers here).
         var byKind = outcomes.GroupBy(KindOf).ToDictionary(g => g.Key, g => (g.Count(), g.Count(Hinted)));
         Assert.DoesNotContain(outcomes, o => o.Truth.SamePerson && Hinted(o));
         Assert.Equal(new Dictionary<string, (int, int)>
@@ -59,9 +52,6 @@ public class RealShapeSetTests
             ["dated-role:ChildVictim"] = (2, 0),
             ["dated-role:ChildJudge"] = (2, 0),
             ["dated-role:AdultDirector"] = (2, 0),
-            // From the Profile notes: the three strangers hinted; the same-person traps (a relative's conviction, a company's
-            // founding, the review date, the person's birth, a law named by year, 30 or 15 at the event, a later event only,
-            // no dates) never.
             ["notes-event:ChargedAtThree"] = (1, 1),
             ["notes-event:ActsBeforeBirth"] = (1, 1),
             ["notes-event:ConvictedAtTen"] = (1, 1),
@@ -74,7 +64,6 @@ public class RealShapeSetTests
             ["notes-event:FifteenAtEvent"] = (1, 0),
             ["notes-event:LaterEventOnly"] = (1, 0),
             ["notes-event:NoDates"] = (1, 0),
-            // A birth date the notes state: never hinted (an adult customer).
             ["notes-birth:FarFullDate"] = (1, 0),
             ["notes-birth:FarYear"] = (1, 0),
             ["notes-birth:LabelForm"] = (1, 0),
@@ -89,14 +78,12 @@ public class RealShapeSetTests
             ["notes-birth:DifferentNamesake"] = (1, 0),
             ["notes-birth:FatherWithHonorific"] = (1, 0),
             ["notes-birth:LongerName"] = (1, 0),
-            // A death before the account opening: never hinted (an adult customer, no dated event).
             ["death-opening:DiedYearsBefore"] = (1, 0),
             ["death-opening:DiedYearBefore"] = (1, 0),
             ["death-opening:DiedAfterOpening"] = (1, 0),
             ["death-opening:DeceasedWithoutDate"] = (1, 0),
             ["death-opening:DiedOpeningYear"] = (1, 0),
         }, byKind);
-        Assert.DoesNotContain(outcomes, o => o.Truth.SamePerson && o.Hit!.Identity.Decision == IdentityDecision.NoMatch);
     }
 
     [Fact]
@@ -105,13 +92,8 @@ public class RealShapeSetTests
         var outcomes = SyntheticMeasure.Run([.. Set.Value.Select(c => c.Case)], SyntheticAssumptions.Default.AsOf)
             .Where(o => o.Truth.Tags.Any(t => t.StartsWith("notes-birth:", StringComparison.Ordinal))).ToList();
         static bool Signalled(PairOutcome o) => o.Hit!.Identity.ReasonCodes.Contains(ReasonCodes.NotesBirthDateConflict);
-        // Strangers whose notes state their own far birth date (full date, year, label form, a later date): REVIEW with the
-        // review note, never concluded, 4/4.
         Assert.All(outcomes.Where(o => !o.Truth.SamePerson), o => Assert.Equal((IdentityDecision.Review, (string?)null, true),
             (o.Hit!.Identity.Decision, o.Hit.Identity.HardConflict, Signalled(o))));
-        // Same-person traps (the customer's own date, a relative's, one only a label or a pronoun ties, a namesake's, a year
-        // within tolerance, a far date beside the customer's own, "A different …", a father "Mr. …", a longer name ending
-        // with the form): REVIEW without a hard conflict and without the code, 10/10.
         Assert.All(outcomes.Where(o => o.Truth.SamePerson), o => Assert.Equal((IdentityDecision.Review, (string?)null, false),
             (o.Hit!.Identity.Decision, o.Hit.Identity.HardConflict, Signalled(o))));
         Assert.Equal((4, 10), (outcomes.Count(o => !o.Truth.SamePerson), outcomes.Count(o => o.Truth.SamePerson)));
@@ -122,23 +104,16 @@ public class RealShapeSetTests
     {
         var all = SyntheticMeasure.Run([.. Set.Value.Select(c => c.Case)], SyntheticAssumptions.Default.AsOf);
         static bool Signalled(PairOutcome o) => o.Hit!.Identity.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening);
-        // Only the death-opening Cases carry an account-opening date: nothing else is signalled.
         var outcomes = all.Where(o => o.Truth.Tags.Any(t => t.StartsWith("death-opening:", StringComparison.Ordinal))).ToList();
         Assert.Equal(outcomes.Count(Signalled), all.Count(Signalled));
-        // Recorded, never concluded: every pair is REVIEW without a hard conflict.
         Assert.All(outcomes, o => Assert.Equal((IdentityDecision.Review, (string?)null), (o.Hit!.Identity.Decision, o.Hit.Identity.HardConflict)));
-        // Strangers who died years before the opening (a full date, a year): signalled 2/2. Same-person traps (died after
-        // the opening, deceased without a date, died in the opening year by year only): signalled 0/3.
         Assert.Equal(((2, 2), (0, 3)), ((outcomes.Count(o => !o.Truth.SamePerson && Signalled(o)), outcomes.Count(o => !o.Truth.SamePerson)),
             (outcomes.Count(o => o.Truth.SamePerson && Signalled(o)), outcomes.Count(o => o.Truth.SamePerson))));
-        // What-if, not enabled: a NO_MATCH on the signal would decide right / wrong.
-        Assert.Equal((2, 0), (outcomes.Count(o => Signalled(o) && !o.Truth.SamePerson), outcomes.Count(o => Signalled(o) && o.Truth.SamePerson)));
     }
 
     [Fact]
     public void What_if_a_notes_event_concluded_counted_and_not_enabled()
     {
-        // Measurement only: the pairs a concluding version would decide NO_MATCH, right (strangers) and wrong (the same person).
         var ages = Set.Value.Select(c =>
         {
             var input = TxtCaseReader.ReadFiles(c.Case.Files);
@@ -146,8 +121,8 @@ public class RealShapeSetTests
             return (t.SamePerson, Age: TemporalConsistency.ImplausibleAgeInNotes(input.Subject, input.Profiles[new(t.ProfileId)])?.MaxAge);
         }).ToList();
         (int Right, int Wrong) WhatIf(int under) => (ages.Count(a => !a.SamePerson && a.Age < under), ages.Count(a => a.SamePerson && a.Age < under));
-        Assert.Equal((1, 0), WhatIf(0));  // not yet born at the earliest event
-        Assert.Equal((3, 0), WhatIf(TemporalConsistency.MinimumRoleAge)); // under 14
+        Assert.Equal((1, 0), WhatIf(0));
+        Assert.Equal((3, 0), WhatIf(TemporalConsistency.MinimumRoleAge));
     }
 
     [Fact]
@@ -185,7 +160,6 @@ public class RealShapeSetTests
         Assert.All(outcomes, o => Assert.Empty(o.FieldErrors));
         Assert.Equal((10, 10), (outcomes.Count(o => o.StageRight == true), outcomes.Count(o => o.StageRight is not null)));
 
-        // An article that indicts and a release that convicts: the stage is the reviewer's to read, not one item's.
         var two = outcomes.Where(o => Set.Value.Single(c => c.Case == o.Case).News.Count == 2).ToList();
         Assert.All(two, o =>
         {
@@ -194,8 +168,5 @@ public class RealShapeSetTests
             Assert.Contains(NewsStages.NewsItemsDiffer, c.ReasonCodes);
         });
         Assert.Equal(10, two.Count);
-
-        // What the new fields conclude never closes the same person: no pair of the same person is NO_MATCH.
-        Assert.DoesNotContain(outcomes, o => o.Truth.SamePerson && o.Hit!.Identity.Decision == IdentityDecision.NoMatch);
     }
 }

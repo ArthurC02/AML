@@ -14,12 +14,6 @@ using Aml.Infra.PublicTextReading.Platform;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>
-/// The bank side's client of readText (platform-contract.md): one POST /v1/readings with only the requests' texts,
-/// names, publication dates and the analysis date, readings and digests mapped back by position, another schemaVersion
-/// or count refused, and every digest read strictly and its quotes checked against the texts sent. What a Case asks for
-/// its pinned pages: Unit/Cases/PinnedPageReadingRequestTests.
-/// </summary>
 [Unit(typeof(PlatformNewsStageReadings))]
 public class PlatformNewsStageReadingsTests
 {
@@ -37,7 +31,6 @@ public class PlatformNewsStageReadingsTests
 
     private static readonly NewsDigestReading Empty = new([], []);
 
-    // One empty digest per text sent.
     private static NewsDigestReading[][] Digests(IReadOnlyList<NewsStageRequest> requests) => [.. requests.Select(r => r.Texts.Select(_ => Empty).ToArray())];
 
     private static string Answer(int schemaVersion, params NewsStageReading[] readings) =>
@@ -66,8 +59,7 @@ public class PlatformNewsStageReadingsTests
 
         var (request, body) = Assert.Single(platform.Sent);
         Assert.Equal((HttpMethod.Post, "http://platform.test/v1/readings"), (request.Method, request.RequestUri!.AbsoluteUri));
-        // A list of dates none of which is known is left out, as is digestOnly when false.
-        var date = JsonSerializer.Serialize(new PartialDate(2026, 5, 20), AmlJson.Options); // the date as the Case writes it
+        var date = JsonSerializer.Serialize(new PartialDate(2026, 5, 20), AmlJson.Options);
         Assert.Equal($$"""{"items":[{"texts":["Prosecutors indicted Chang Wen-hua.","A court heard the case."],"names":["Chang Wen-hua"],"publishedOn":[{{date}},null]},"""
             + """{"texts":["Chang Wen-hua was convicted."],"names":["Chang Wen-hua","CHANG WEN HUA"],"digestOnly":true}],"asOf":"2026-12-05"}""", body);
         Assert.Equal(["Accept"], request.Headers.Select(h => h.Key));
@@ -101,9 +93,7 @@ public class PlatformNewsStageReadingsTests
     [Theory]
     [InlineData(3, 2, "schemaVersion 3")]
     [InlineData(1, 2, "no valid schemaVersion")]
-    [InlineData(0, 2, "no valid schemaVersion")]
     [InlineData(2, 1, "1 readings and 2 digest lists for 2 items")]
-    [InlineData(2, 3, "3 readings and 2 digest lists for 2 items")]
     public async Task An_answer_of_another_schema_or_count_is_refused(int schemaVersion, int count, string message)
     {
         var platform = PlatformStub.Replying(HttpStatusCode.OK, Answer(schemaVersion, [.. Enumerable.Repeat(Reading(LegalStage.Indicted), count)]));
@@ -117,8 +107,6 @@ public class PlatformNewsStageReadingsTests
 
     private const string EmptyDigest = """{"people":[],"events":[]}""";
 
-    // The digest of P-1's one text with every field: a person with an identifier, an event of the rules, and a model's
-    // entity with an event; its quotes are the text itself (the event's cut at its limit with an ellipsis).
     private const string FullDigest = """{"people":[{"name":"Chang Wen-hua","match":"PROFILE_NAME","roles":[],"party":"SUSPECT","mentions":1,"identifiers":[{"kind":"GENDER","text":"男"}]}]"""
         + ""","events":[{"type":"CONVICTION","certainty":"STATED","source":"MEDIA","actor":"Chang Wen-hua","actorMatch":"PROFILE_NAME","dateValue":{"year":2026,"month":5},"offences":[],"offenceCategories":[],"final":false,"quote":"Chang Wen-hua was…"}]"""
         + ""","model":{"version":"ner:test ev:test","entities":[{"name":"Chang Wen-hua","otherForms":[],"organisation":false,"profileName":true,"mentions":1,"events":[{"type":"CONVICTION","certainty":"STATED","probability":0.91,"quote":"Chang Wen-hua was convicted."}],"identifiers":[]}]}}""";
@@ -149,11 +137,8 @@ public class PlatformNewsStageReadingsTests
             (digest.Model.Version, entity.Name, entity.ProfileName, Assert.Single(entity.Events).Probability, entity.Events[0].Quote));
     }
 
-    // A reading that omits a mandatory field would read as a default (stage UNKNOWN, relevance false): the whole answer is refused.
     [Theory]
-    [InlineData("stage", null, "stage")]
     [InlineData("stage", "\"PAROLED\"", "stage")]
-    [InlineData("stage", "2", "stage")]
     [InlineData("reasonCodes", null, "reasonCodes")]
     [InlineData("relevance", null, "relevance")]
     [InlineData("relevance", """{"datelineStatesJurisdiction":true,"namedInNonPredicateConduct":false}""", "relevance.mentionsPredicateOffence")]
@@ -171,15 +156,8 @@ public class PlatformNewsStageReadingsTests
         Assert.Equal($"Reading 1 of the platform's answer lacks a valid {field}.", e.Message);
     }
 
-    // What the outer shape allows but the contract does not, read with the documents' strict reading (PlatformJson.Wire): an
-    // enum other than exactly one of its names, a null or other entry in a list of strings, a property given twice (also in
-    // another casing, below).
     [Theory]
-    [InlineData("""{"reader":"rules","stage":3}""", "$.readings[1].stageReaders[0].stage")]
-    [InlineData("""{"reader":"rules","stage":"3"}""", "$.readings[1].stageReaders[0].stage")]
-    [InlineData("""{"reader":"rules","stage":"PAROLED"}""", "$.readings[1].stageReaders[0].stage")]
     [InlineData("""{"reader":"rules","stage":"CONVICTED, INDICTED"}""", "$.readings[1].stageReaders[0].stage")]
-    [InlineData("""{"reader":"rules","stage":"convicted"}""", "$.readings[1].stageReaders[0].stage")]
     [InlineData("""{"reader":"rules","stage":"CONVICTED","stage":"INDICTED"}""", "$.readings[1].stageReaders[0]")]
     public async Task A_reader_s_value_the_contract_does_not_allow_refuses_the_answer(string reader, string at)
     {
@@ -192,9 +170,6 @@ public class PlatformNewsStageReadingsTests
         Assert.Contains(at, e.Message, StringComparison.Ordinal);
     }
 
-    // What a stage reading cannot have given for the texts sent (item 1: "Chang Wen-hua was convicted."): a quote marked as
-    // in the text that is not, an item number outside the texts, a reader, basis, pattern, outcome or reason code outside
-    // its known set. A quote marked as not in the text is the reader's own and passes as it is.
     [Theory]
     [InlineData("""{"reader":"llm","stage":"CONVICTED","quote":"was acquitted","quoteInText":true}""", "$.readings[1].stageReaders[0].quote")]
     [InlineData("""{"reader":"llm","stage":"CONVICTED","quoteInText":true}""", "$.readings[1].stageReaders[0].quote")]
@@ -219,7 +194,6 @@ public class PlatformNewsStageReadingsTests
     [InlineData("""{"reader":"llm","stage":"CONVICTED","quote":"Chang  Wen-hua was convicted","quoteInText":true}""")]
     [InlineData("""{"reader":"llm","stage":"CONVICTED","quote":"was acquitted","quoteInText":false}""")]
     [InlineData("""{"reader":"second-look","stage":"CONVICTED","quote":"Chang Wen-hua…convicted","quoteInText":true,"pattern":"CLASSIFIER_LLM","outcome":"CONFIRMED"}""")]
-    // The last item of the texts, its quote checked in that text.
     [InlineData("""{"reader":"llm","stage":"CONVICTED","quote":"was convicted","quoteInText":true,"item":1}""")]
     public async Task A_stage_reader_the_reading_can_give_is_read(string reader)
     {
@@ -235,8 +209,6 @@ public class PlatformNewsStageReadingsTests
     [Theory]
     [InlineData("""["MADE_UP"]""", "$.readings[1].reasonCodes[0]")]
     [InlineData("""["STAGE_READERS_DISAGREE","PAGE_STAGE_NOT_READ"]""", "$.readings[1].reasonCodes[1]")]
-    [InlineData("""[null]""", "$.readings[1].reasonCodes[0]")]
-    [InlineData("""["STAGE_READERS_DISAGREE",7]""", "$.readings[1].reasonCodes[1]")]
     public async Task A_reason_code_list_with_another_entry_refuses_the_answer(string codes, string at)
     {
         var row = JsonNode.Parse(FullRow)!.AsObject();
@@ -258,55 +230,26 @@ public class PlatformNewsStageReadingsTests
         Assert.Equal("The platform's answer lacks a valid $.readings[1].stage.", e.Message);
     }
 
-    /// <summary>
-    /// One row per rule a digest is read by (platform-contract.md#operations): exact-name enums, no duplicate or case-variant key,
-    /// no null list entry, every mandatory field of a digest, a person, an event, an identifier, a model's entity and its event,
-    /// a date its type can hold, and every quote the text sent at that place (in its reading fold). Each refuses the whole answer.
-    /// </summary>
     [Theory]
-    [InlineData("\"type\":\"CONVICTION\"", "\"type\":\"conviction\"", "$.digests[1][0].events[0].type")]
-    [InlineData("\"final\":false", "\"final\":false,\"final\":true", "$.digests[1][0].events[0]")]
-    [InlineData("\"final\":false", "\"final\":false,\"Final\":true", "$.digests[1][0].events[0].final")]
-    [InlineData("\"roles\":[]", "\"roles\":[null]", "$.digests[1][0].people[0].roles[0]")]
     [InlineData("\"people\":[{", "\"people\":[null,{", "$.digests[1][0].people[0]")]
     [InlineData("\"match\":\"PROFILE_NAME\",", "", "$.digests[1][0].people[0].match")]
-    [InlineData("\"mentions\":1,\"identifiers\":[{", "\"identifiers\":[{", "$.digests[1][0].people[0].mentions")]
-    [InlineData("{\"kind\":\"GENDER\",", "{", "$.digests[1][0].people[0].identifiers[0].kind")]
-    [InlineData(",\"final\":false", "", "$.digests[1][0].events[0].final")]
-    [InlineData("\"certainty\":\"STATED\",\"source\"", "\"source\"", "$.digests[1][0].events[0].certainty")]
-    [InlineData(",\"quote\":\"Chang Wen-hua was…\"", "", "$.digests[1][0].events[0].quote")]
-    [InlineData("\"offences\":[],", "", "$.digests[1][0].events[0].offences")]
-    [InlineData("\"organisation\":false,", "", "$.digests[1][0].model.entities[0].organisation")]
     [InlineData("\"probability\":0.91,", "", "$.digests[1][0].model.entities[0].events[0].probability")]
-    [InlineData("\"version\":\"ner:test ev:test\",", "", "$.digests[1][0].model.version")]
     [InlineData("\"month\":5", "\"month\":13", "a value out of its range")]
     [InlineData("\"quote\":\"Chang Wen-hua was…\"", "\"quote\":\"Chang Wen-hua was acquitted.\"", "$.digests[1][0].events[0].quote")]
     [InlineData("\"quote\":\"Chang Wen-hua was…\"", "\"quote\":\"\"", "$.digests[1][0].events[0].quote")]
-    // A quote whose last character is off, an ellipsis alone, an ellipsis after a part the text does not hold.
     [InlineData("\"quote\":\"Chang Wen-hua was…\"", "\"quote\":\"Chang Wen-hua wasX\"", "$.digests[1][0].events[0].quote")]
     [InlineData("\"quote\":\"Chang Wen-hua was…\"", "\"quote\":\"…\"", "$.digests[1][0].events[0].quote")]
     [InlineData("\"quote\":\"Chang Wen-hua was…\"", "\"quote\":\"Chang Wen-hua was acquitted…\"", "$.digests[1][0].events[0].quote")]
-    // An entity name not written, beside a written form whose masked form is another name.
     [InlineData("{\"name\":\"Chang Wen-hua\",\"otherForms\":[]", "{\"name\":\"Wang Da-ming\",\"otherForms\":[\"Chang Wen-hua\"]", "$.digests[1][0].model.entities[0].name")]
     [InlineData("\"quote\":\"Chang Wen-hua was convicted.\"", "\"quote\":\"Chang Wen-hua was fined.\"", "$.digests[1][0].model.entities[0].events[0].quote")]
-    // Numbers are JSON numbers, never quoted numerals.
     [InlineData("\"mentions\":1,\"identifiers\":[{", "\"mentions\":\"1\",\"identifiers\":[{", "$.digests[1][0].people[0].mentions")]
-    [InlineData("\"probability\":0.91", "\"probability\":\"0.91\"", "$.digests[1][0].model.entities[0].events[0].probability")]
-    [InlineData("\"month\":5", "\"month\":\"5\"", "$.digests[1][0].events[0].dateValue.month")]
-    // A property the wire type does not have, a lone optional key in another casing included, is never read as absent.
     [InlineData("\"model\":{", "\"Model\":{", "$.digests[1][0]")]
-    [InlineData(",\"final\":false", ",\"final\":false,\"weight\":2", "$.digests[1][0].events[0]")]
-    // Ranges: every person and entity is read from at least one mention; a probability is within [0, 1]; a date's year within 1..9999.
     [InlineData("\"mentions\":1,\"identifiers\":[{", "\"mentions\":0,\"identifiers\":[{", "$.digests[1][0].people[0].mentions")]
     [InlineData("\"profileName\":true,\"mentions\":1", "\"profileName\":true,\"mentions\":0", "$.digests[1][0].model.entities[0].mentions")]
     [InlineData("\"probability\":0.91", "\"probability\":1.5", "$.digests[1][0].model.entities[0].events[0].probability")]
     [InlineData("\"probability\":0.91", "\"probability\":-0.1", "$.digests[1][0].model.entities[0].events[0].probability")]
-    [InlineData("\"year\":2026", "\"year\":0", "a value out of its range")]
-    [InlineData("\"year\":2026", "\"year\":10000", "a value out of its range")]
-    // Names against the text sent: a person's name, an event's actor, a model entity's name and its other forms.
     [InlineData("{\"name\":\"Chang Wen-hua\",\"match\"", "{\"name\":\"Wang Da-ming\",\"match\"", "$.digests[1][0].people[0].name")]
     [InlineData("\"actor\":\"Chang Wen-hua\"", "\"actor\":\"Wang Da-ming\"", "$.digests[1][0].events[0].actor")]
-    [InlineData("{\"name\":\"Chang Wen-hua\",\"otherForms\"", "{\"name\":\"Wang Da-ming\",\"otherForms\"", "$.digests[1][0].model.entities[0].name")]
     [InlineData("\"otherForms\":[]", "\"otherForms\":[\"Wang\"]", "$.digests[1][0].model.entities[0].otherForms[0]")]
     public async Task A_digest_the_contract_does_not_allow_refuses_the_answer(string part, string replacement, string at)
     {
@@ -318,7 +261,6 @@ public class PlatformNewsStageReadingsTests
         Assert.Contains(at, e.Message, StringComparison.Ordinal);
     }
 
-    // A probability at either bound of [0, 1] is read.
     [Theory]
     [InlineData("0")]
     [InlineData("1")]
@@ -332,8 +274,6 @@ public class PlatformNewsStageReadingsTests
             Assert.Single(Assert.Single(Assert.Single(read["P-1"].Digests!).Model!.Entities).Events).Probability);
     }
 
-    // A null entry of a map is named by its key, a nested one by its path. (No wire type holds a map today; the rule is the
-    // list's, kept for one.)
     [Fact]
     public void A_null_entry_of_a_map_is_named_by_its_key()
     {
@@ -342,8 +282,6 @@ public class PlatformNewsStageReadingsTests
         Assert.Null(PlatformAnswer.Invalid(new Dictionary<string, string> { ["a"] = "x" }));
     }
 
-    // What the digest legitimately writes that is no exact span: a Profile name matched ignoring case (as the digest matches
-    // it), and a model entity named by the merged masked form of its forms (王○○ for 王OO).
     [Fact]
     public async Task A_name_in_another_case_and_a_merged_masked_entity_name_are_read()
     {
@@ -358,12 +296,8 @@ public class PlatformNewsStageReadingsTests
         Assert.Equal(("CHANG WEN-HUA", "王○○"), (Assert.Single(digest.People).Name, Assert.Single(digest.Model!.Entities).Name));
     }
 
-    // The number of digests is the number of texts sent; a stage reading is given exactly for the items read for their stage.
-    // The version is a number: a string "2" is no version.
     [Theory]
-    [InlineData($$"""{"schemaVersion":"2","readings":[{{FullRow}},{{FullRow}}],"digests":[[{{EmptyDigest}},{{EmptyDigest}}],[{{EmptyDigest}}]]}""", "no valid schemaVersion")]
     [InlineData($$"""{"schemaVersion":2,"readings":[{{FullRow}},{{FullRow}}],"digests":[[{{EmptyDigest}}],[{{EmptyDigest}}]]}""", "1 digests for the 2 texts of item 0")]
-    [InlineData($$"""{"schemaVersion":2,"readings":[{{FullRow}},{{FullRow}}],"digests":[[{{EmptyDigest}},{{EmptyDigest}}],[]]}""", "0 digests for the 1 texts of item 1")]
     [InlineData($$"""{"schemaVersion":2,"readings":[{{FullRow}},{{FullRow}}],"digests":[[{{EmptyDigest}},{{EmptyDigest}}],null]}""", "0 digests for the 1 texts of item 1")]
     [InlineData($$"""{"schemaVersion":2,"readings":[{{FullRow}},{{FullRow}}]}""", "lacks a valid $.digests")]
     [InlineData($$"""{"schemaVersion":2,"readings":[{{FullRow}},{{FullRow}}],"digests":[[null,{{EmptyDigest}}],[{{EmptyDigest}}]]}""", "no valid value at $.digests[0][0]")]

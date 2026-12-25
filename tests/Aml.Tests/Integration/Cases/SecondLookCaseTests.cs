@@ -42,7 +42,7 @@ public sealed class SecondLookCaseTests : ServiceTestBase
         var transport = new OllamaSecondLookReader(http, "gemma4");
         var clock = new ManualTimeProvider(T0);
         var failures = new List<Exception>();
-        var (llm, classifier) = Readers(clock, _ => Convicted, transport.ReadAsync, failure: failures.Add);
+        var (llm, classifier) = Readers(_ => Convicted, transport.ReadAsync, failure: failures.Add);
         var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: [classifier, llm]);
         var c = await service.CreateAsync("bad-reply", new TriggerEventId("analyze"), Input(Indicts), ct);
         var condition = Assert.Single(Assert.Single((await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Hits).Conditions);
@@ -79,7 +79,6 @@ public sealed class SecondLookCaseTests : ServiceTestBase
         });
         await ollama.StartAsync(ct);
 
-        // A synthetic ONNX graph with the three BERT inputs and one constant logit, not a trained model.
         const string graph = "CAg6rgESD0Fsd2F5c0NvbnZpY3RlZCoSCAEQAUIGbG9naXRzSgQAAIA/WiEKCWlucHV0X2lkcxIUChIIBxIOCgIIAQoIEgZsZW5ndGhaJgoOYXR0ZW50aW9uX21hc2sSFAoSCAcSDgoCCAEKCBIGbGVuZ3RoWiYKDnRva2VuX3R5cGVfaWRzEhQKEggHEg4KAggBCggSBmxlbmd0aGIUCgZsb2dpdHMSCgoICAESBAoCCAFCAhAN";
         var directory = Directory.CreateTempSubdirectory("aml-stage-test-").FullName;
         var model = Path.Combine(directory, "model.onnx");
@@ -131,7 +130,7 @@ public sealed class SecondLookCaseTests : ServiceTestBase
         var clock = new ManualTimeProvider(T0);
         var first = scenario == "decided" ? Indicts : ItemOne;
         var seen = new List<string>();
-        var (llm, classifier) = Readers(clock, text => text == Indicts ? Indicted
+        var (llm, classifier) = Readers(text => text == Indicts ? Indicted
             : text == ItemTwo && scenario == "missing-first-vote" ? null
             : text == ItemTwo && scenario == "different" ? Wanted : Convicted, (q, _, _) =>
         {
@@ -163,16 +162,13 @@ public sealed class SecondLookCaseTests : ServiceTestBase
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [.. news.Select(t => new NewsItem(new("1"), null, "", null, new PartialDate(2026, 5, 20), t))] }, []);
     }
 
-    private static (BudgetedStageReader Llm, Reader Classifier) Readers(ManualTimeProvider clock, Func<string, LegalStage?> stages,
-        Func<SecondLookQuestion, TimeSpan, CancellationToken, Task<SecondLookReply?>> followUp, int firstSeconds = 0, Action<Exception>? failure = null,
-        IStageEmbedding? embedding = null)
+    private static (BudgetedStageReader Llm, Reader Classifier) Readers(Func<string, LegalStage?> stages,
+        Func<SecondLookQuestion, TimeSpan, CancellationToken, Task<SecondLookReply?>> followUp, Action<Exception>? failure = null)
     {
         var llm = new BudgetedStageReader("llm", (_, _, _) => throw new InvalidOperationException("The first vote must be awaited."),
-            TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90), (text, _, _, _) =>
-            {
-                clock.Advance(TimeSpan.FromSeconds(firstSeconds));
-                return Task.FromResult(stages(text) is { } stage ? new StageAnswer(stage) : null);
-            }, new(embedding ?? new Embedding(_ => 1f), followUp, (e, _) => failure?.Invoke(e)));
+            TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90),
+            (text, _, _, _) => Task.FromResult(stages(text) is { } stage ? new StageAnswer(stage) : null),
+            new(new Embedding(_ => 1f), followUp, (e, _) => failure?.Invoke(e)));
         return (llm, new Reader("classifier", text => stages(text) ?? Convicted));
     }
 

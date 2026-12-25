@@ -5,8 +5,6 @@ using Aml.Infra.Platform;
 
 namespace Aml.Tests.Unit.Host;
 
-/// <summary>The host's Google identity (platform-contract.md#operating-it): what the metadata server is asked, the federation's
-/// settings, and the header each platform call carries. Nothing reaches Google.</summary>
 [Unit(typeof(MetadataTokens), typeof(FederationSettings), typeof(PlatformIdentity))]
 public class GoogleIdentityTests
 {

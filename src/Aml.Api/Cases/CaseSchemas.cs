@@ -14,7 +14,6 @@ namespace Aml.Api.Cases;
 
 public static class CaseSchemas
 {
-    // Served at GET /api/v1/schemas/{name}.
     public static readonly IReadOnlyDictionary<string, Type> Schemas = new Dictionary<string, Type>(StringComparer.Ordinal)
     {
         ["case-analysis"] = typeof(CaseAnalysis),
@@ -38,7 +37,6 @@ public static class CaseSchemas
             var member = ctx.PropertyInfo?.AttributeProvider as MemberInfo;
             if (member?.GetCustomAttribute<DescriptionAttribute>() is { } d) o.Insert(0, "description", d.Description);
             if (member?.GetCustomAttribute<SensitivityAttribute>() is { } s) o["x-sensitivity"] = EnumCodes.Code(s.Level);
-            // Read without its constructor (AmlJson.CoreMembers), so the exporter sees no default of a PartialDate's optional parts.
             if (ctx.PropertyInfo is { DeclaringType: var t, PropertyType: var pt } && t == typeof(PartialDate) && pt == typeof(int?)) o["default"] = null;
             if (ctx.PropertyInfo is null && ctx.Path.IsEmpty) o.Insert(0, "$id", $"aml:{type.Name}:v{StoredFormat.Version}");
             IdProperties(o, ctx.TypeInfo);
@@ -51,8 +49,6 @@ public static class CaseSchemas
 
     private static JsonNode TypeOf(bool nullable) => nullable ? new JsonArray("string", "null") : "string";
 
-    // The exporter passes over what holds an id: a list's items are left out, and a property with a default value gets
-    // neither type nor description. A list's items are non-null strings: they list page ids and Profile keys, whose converters refuse a null.
     private static void IdProperties(JsonObject schema, JsonTypeInfo type)
     {
         if (schema["properties"] is not JsonObject props) return;
@@ -69,7 +65,6 @@ public static class CaseSchemas
         if ((p.AttributeProvider as MemberInfo)?.GetCustomAttribute<DescriptionAttribute>() is { } d) node.Insert(0, "description", d.Description);
     }
 
-    // Options leave nulls out when writing (WhenWritingNull), so a nullable field may be absent.
     private static void RequireOnlyNonNullable(JsonObject schema)
     {
         if (schema["required"] is not JsonArray required || schema["properties"] is not JsonObject props) return;

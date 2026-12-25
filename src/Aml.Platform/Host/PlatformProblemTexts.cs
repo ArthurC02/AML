@@ -4,7 +4,6 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Platform.Host;
 
-/// <summary>The texts of the platform's problem codes: the shared kernel's, the search's and the lookup's, never the Case's catalog.</summary>
 public static class PlatformProblemTexts
 {
     private static readonly Dictionary<string, (string Name, string Description)> Texts =

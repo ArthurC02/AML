@@ -1,5 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- What the two hosts (Aml.Api, Aml.Platform) compose alike: the stage models and their logging, problems, telemetry. -->
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>

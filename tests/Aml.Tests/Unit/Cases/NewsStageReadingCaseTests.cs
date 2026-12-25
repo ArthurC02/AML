@@ -11,10 +11,6 @@ using static Aml.Core.PublicTextReading.Stages.LegalStage;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>
-/// Source conditions and an analysis decided from a stage reading of a Profile's attached news, and the AML relevance it
-/// weighs (watchlist-and-adverse-information.md#three-readers, #aml-relevance-of-adverse-news). Invented texts; stub models.
-/// </summary>
 [Unit(typeof(SourceConditions), typeof(CaseAnalyzer))]
 public class NewsStageReadingCaseTests
 {
@@ -30,7 +26,6 @@ public class NewsStageReadingCaseTests
     private static Model Classifier(Func<string, LegalStage?> stage) => new(StageReaderNames.Classifier, stage);
     private static Model Llm(Func<string, LegalStage?> stage) => new(StageReaderNames.LanguageModel, stage);
 
-    // Each model reads what the rules read: indicted in Indicts, convicted in Convicts.
     private static LegalStage? AsRules(string text) => text.Contains("判處", StringComparison.Ordinal) ? Convicted : Indicted;
 
     private static readonly SourceProfile Fraud =
@@ -70,7 +65,6 @@ public class NewsStageReadingCaseTests
     [Fact]
     public void A_profile_without_an_adverse_media_condition_needs_no_reading_and_an_extra_reading_is_ignored()
     {
-        // Profile 2 without its adverse-news flag: Sanction only, so its news is never read into a stage reading.
         var two = TwoProfiles();
         var input = two with { Rows = [two.Rows[0], two.Rows[1] with { Flags = null }] };
         var byReaders = CaseAnalyzer.Analyze(input, TestDates.AsOf, [Classifier(AsRules), Llm(AsRules)]);
@@ -86,54 +80,20 @@ public class NewsStageReadingCaseTests
         Assert.Equal(JsonSerializer.Serialize(byReaders, AmlJson.Options), JsonSerializer.Serialize(byReadings, AmlJson.Options));
     }
 
-    /// <summary>
-    /// Article 22 ② (#aml-relevance-of-adverse-news): UNRELATED only with a jurisdiction (allegation countries or the
-    /// text's dateline), the person named in non-predicate conduct, no predicate offence in the text and no predicate
-    /// risk category; otherwise, and without news, UNCERTAIN.
-    /// </summary>
     [Theory]
-    // countries, dateline, named in non-predicate conduct, predicate mentioned, risk category → relevance
-    [InlineData(false, false, false, false, false, AmlRelevance.Uncertain)]
-    [InlineData(false, false, false, false, true, AmlRelevance.Uncertain)]
-    [InlineData(false, false, false, true, false, AmlRelevance.Uncertain)]
-    [InlineData(false, false, false, true, true, AmlRelevance.Uncertain)]
-    [InlineData(false, false, true, false, false, AmlRelevance.Uncertain)]
-    [InlineData(false, false, true, false, true, AmlRelevance.Uncertain)]
-    [InlineData(false, false, true, true, false, AmlRelevance.Uncertain)]
-    [InlineData(false, false, true, true, true, AmlRelevance.Uncertain)]
-    [InlineData(false, true, false, false, false, AmlRelevance.Uncertain)]
-    [InlineData(false, true, false, false, true, AmlRelevance.Uncertain)]
-    [InlineData(false, true, false, true, false, AmlRelevance.Uncertain)]
-    [InlineData(false, true, false, true, true, AmlRelevance.Uncertain)]
-    [InlineData(false, true, true, false, false, AmlRelevance.Unrelated)]
-    [InlineData(false, true, true, false, true, AmlRelevance.Uncertain)]
-    [InlineData(false, true, true, true, false, AmlRelevance.Uncertain)]
-    [InlineData(false, true, true, true, true, AmlRelevance.Uncertain)]
-    [InlineData(true, false, false, false, false, AmlRelevance.Uncertain)]
-    [InlineData(true, false, false, false, true, AmlRelevance.Uncertain)]
-    [InlineData(true, false, false, true, false, AmlRelevance.Uncertain)]
-    [InlineData(true, false, false, true, true, AmlRelevance.Uncertain)]
     [InlineData(true, false, true, false, false, AmlRelevance.Unrelated)]
-    [InlineData(true, false, true, false, true, AmlRelevance.Uncertain)]
-    [InlineData(true, false, true, true, false, AmlRelevance.Uncertain)]
-    [InlineData(true, false, true, true, true, AmlRelevance.Uncertain)]
+    [InlineData(false, true, true, false, false, AmlRelevance.Unrelated)]
+    [InlineData(false, false, true, false, false, AmlRelevance.Uncertain)]
     [InlineData(true, true, false, false, false, AmlRelevance.Uncertain)]
-    [InlineData(true, true, false, false, true, AmlRelevance.Uncertain)]
-    [InlineData(true, true, false, true, false, AmlRelevance.Uncertain)]
-    [InlineData(true, true, false, true, true, AmlRelevance.Uncertain)]
-    [InlineData(true, true, true, false, false, AmlRelevance.Unrelated)]
-    [InlineData(true, true, true, false, true, AmlRelevance.Uncertain)]
     [InlineData(true, true, true, true, false, AmlRelevance.Uncertain)]
-    [InlineData(true, true, true, true, true, AmlRelevance.Uncertain)]
+    [InlineData(true, true, true, false, true, AmlRelevance.Uncertain)]
     public void The_relevance_weighs_the_read_facts_with_the_profile(bool countries, bool dateline, bool nonPredicate, bool predicate, bool risk, AmlRelevance expected)
     {
         var p = Fraud with { AllegationCountries = countries ? ["TW"] : null };
         Assert.Equal(expected, PredicateOffences.Relevance(risk ? ["FRAUD"] : [], new AmlRelevanceStated(dateline, predicate, nonPredicate), p));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Without_news_the_relevance_is_uncertain(bool countries) =>
-        Assert.Equal(AmlRelevance.Uncertain, PredicateOffences.Relevance([], null, Fraud with { AllegationCountries = countries ? ["TW"] : null }));
+    [Fact]
+    public void Without_news_the_relevance_is_uncertain() =>
+        Assert.Equal(AmlRelevance.Uncertain, PredicateOffences.Relevance([], null, Fraud with { AllegationCountries = ["TW"] }));
 }

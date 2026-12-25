@@ -15,8 +15,6 @@ internal static class CourtOrderSteps
     ];
     private static readonly System.Text.RegularExpressions.Regex OrderEnd = new("^(?:犯罪)?(?:事實|理由).{0,12}$");
 
-    // The order (主文 to the 事實 / 理由 heading) has a fixed form, read by rule; it alone gives a sentenced defendant's fine
-    // and confiscation, as the event model gives those the reasons discuss to all.
     internal static Dictionary<int, HashSet<NewsEventType>> Order(List<string> sentences, List<TaggedEntity> entities, List<int> defendants)
     {
         var stated = new Dictionary<int, HashSet<NewsEventType>>();
@@ -43,7 +41,6 @@ internal static class CourtOrderSteps
 
     private static readonly NewsEventType[] OrderedOnly = [NewsEventType.Fine, NewsEventType.Confiscation];
 
-    /// <summary>A defendant the order sentences or acquits keeps a fine or confiscation only when the order gives it.</summary>
     internal static void KeepOrdered(EventAnswers.ListedEvents listed, HashSet<NewsEventType> steps)
     {
         if (!steps.Contains(NewsEventType.Conviction) && !steps.Contains(NewsEventType.Acquittal)) return;

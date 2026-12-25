@@ -10,9 +10,6 @@ internal static class LabelWitnesses
 {
     private const double Evidence = EventAnswers.EventThreshold;
 
-    /// <summary>Over the label's anchored occurrences and the subject's persons: <c>Evidenced</c> when the reading's answer, the
-    /// widest context answer (−1 for the label without a context head), a participant pair or the clause asked again reaches .40;
-    /// <c>Paired</c> when both participant models do.</summary>
     internal static (bool Evidenced, bool Paired) Of(int k, int[] actors, RosterReading read)
     {
         var (roster, reading, context) = read;

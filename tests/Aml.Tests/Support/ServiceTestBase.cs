@@ -15,7 +15,6 @@ using Aml.Services.PartiesAndLists;
 
 namespace Aml.Tests;
 
-/// <summary>Services on SQLite with real repositories: each test gets its own migrated database file.</summary>
 public abstract class ServiceTestBase : IDisposable
 {
     protected readonly TestDatabase _test = new();

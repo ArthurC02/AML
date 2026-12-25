@@ -5,7 +5,6 @@ using Aml.Services.Ports;
 
 namespace Aml.Infra.PartiesAndLists.Txt;
 
-/// <summary>Reads one list Profile in the bank's export layout, each section by its own reader.</summary>
 public sealed class ProfileExportReader : IProfileExports
 {
     private const char ByteOrderMark = '\uFEFF';
@@ -16,21 +15,16 @@ public sealed class ProfileExportReader : IProfileExports
 
     bool IProfileExports.IsUnreadable(Exception e) => IsUnreadable(e);
 
-    /// <summary>The text a Profile file's content hash is taken on: an HTML page converted, an export as it is.</summary>
     public static string ProfileExportText(string content) =>
         content.AsSpan().TrimStart([ByteOrderMark, ' ', '\t', '\r', '\n']).StartsWith('<') ? HtmlExport.ToExportText(content, ProfileDialect) : content;
 
-    /// <summary>A Profile export writes "label:\tvalue" and each headed table as a section.</summary>
     public static readonly HtmlExport.Dialect ProfileDialect = new(HtmlExport.PairLayout.Tab, HeadedSections: true);
 
-    /// <summary>Whether an export reader's exception is one a layout mismatch causes (<see cref="ParseProfile"/> does not
-    /// wrap them): the content is unreadable, not the reader at fault.</summary>
     public static bool IsUnreadable(Exception e) =>
         e is IndexOutOfRangeException or KeyNotFoundException or InvalidOperationException or FormatException or ArgumentException or IOException or System.Text.Json.JsonException;
 
     public const int MaxNotesCharacters = ProfileNotes.MaxCharacters;
 
-    /// <summary>One Profile file, as the export or as an HTML page: "key:\tvalue" lines, or "key:" followed by a tab-separated table.</summary>
     public static SourceProfile ParseProfile(string content)
     {
         var (scalars, tableMap, notesLines) = ProfileSections.Read(ProfileExportText(content));

@@ -5,7 +5,6 @@ namespace Aml.Core.SharedKernel.Normalization.Addresses;
 
 public static partial class AddressCompare
 {
-    // ponytail: placeholder threshold pending calibration (open question); it labels the detail only, never support.
     public const double JaccardThreshold = 0.5;
 
     public static double Jaccard(string a, string b)
@@ -22,7 +21,6 @@ public static partial class AddressCompare
         return tokens;
     }
 
-    // A CJK word of two or more characters as its character bigrams, any other word whole.
     private static void AddWordTokens(HashSet<string> tokens, string t)
     {
         if (t.Length == 0) return;

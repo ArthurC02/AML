@@ -2,16 +2,12 @@ using static Aml.Core.PublicTextReading.NewsModels.CrossSentence.SentenceMarks;
 
 namespace Aml.Core.PublicTextReading.NewsModels.CrossSentence;
 
-/// <summary>The cast reader's input: every person by their code, the subject between marks 1 and 2, another person after 27, a
-/// span two persons share as 27 alone; when the subject is not named in the sentence, the nearest earlier sentence naming it and
-/// the tail of the sentence before (watchlist-and-adverse-information.md#cross-sentence-inputs).</summary>
 internal sealed class CastMarkedInput(SentenceMarks marks, int[][] codes, Asking.EvidenceModels.IEventEvidenceModels models)
 {
     internal const int Adjacent = 68, Farther = 36, Tail = 32, NeverNamedTail = 60;
 
     private readonly Dictionary<(int, int), int[]> memo = [];
 
-    /// <summary>Null when the subject is named, here or earlier, but its mark does not fit in the input.</summary>
     internal (int[] Ids, int Segment)? Build(int a, int j)
     {
         var body = Words(j, a);
@@ -46,7 +42,6 @@ internal sealed class CastMarkedInput(SentenceMarks marks, int[][] codes, Asking
         return src.Skip(Math.Clamp(at - len / 3, 0, Math.Max(0, src.Length - len))).Take(len);
     }
 
-    // A word of time or a change of subject, or a change of case phase, from after the sentence naming the subject to this one.
     private bool Changed(int b, int j) =>
         Enumerable.Range(Math.Max(0, b + 1), j - Math.Max(0, b + 1) + 1).Any(t => marks.Tags[t].Values.Any(h => h >= Then && h <= Shift) || (t > 0 && marks.Phase[t] != marks.Phase[t - 1]));
 

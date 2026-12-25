@@ -5,19 +5,8 @@ using Aml.Core.SharedKernel.Normalization.Documents;
 
 namespace Aml.Tests.Synthetic;
 
-/// <summary>
-/// One kind of the adversarial set: a stranger a document rule could wrongly MATCH, or the customer in a hard form.
-/// Realistic: what real lists and customer records show. Otherwise a theoretical limit: built to probe the rule, not
-/// expected in real data (the description says why). The count is a probe size, not a frequency.
-/// </summary>
 public sealed record AdversarialKind(string Code, bool SamePerson, int Count, bool Realistic, string Description);
 
-/// <summary>
-/// The adversarial synthetic set (docs/plan/poc-delivery-plan.md#adversarial-synthetic-set): pairs built for the failure
-/// modes of an automatic MATCH on a document, one Sanction Profile per Case, written as the bank's .txt export, truth by
-/// construction. Its own seed and its own Cases, so the end-to-end set does not depend on it. Taiwan national
-/// IDs here are format-valid (letter, gender digit 1 or 2, seven digits, check digit); a Taiwan passport number is nine digits.
-/// </summary>
 public sealed partial class SyntheticCaseGenerator
 {
     public const int AdversarialSeed = 20261129;
@@ -53,7 +42,6 @@ public sealed partial class SyntheticCaseGenerator
 
     private static string WithCheckDigit(string id) => id[..9] + TaiwanNationalId.CheckDigit(id);
 
-    /// <summary>The adversarial Cases, kind by kind in <see cref="AdversarialKinds"/> order, one candidate each.</summary>
     public static IReadOnlyList<SyntheticCase> Adversarial()
     {
         var g = new SyntheticCaseGenerator(SyntheticAssumptions.Default with { Seed = AdversarialSeed });
@@ -68,7 +56,7 @@ public sealed partial class SyntheticCaseGenerator
 
     private SyntheticCase AdversarialCase(string id, AdversarialKind kind, int i)
     {
-        var form = i % 3; // C_NAME_FORM: Wade-Giles, Pinyin, simplified
+        var form = i % 3;
         var c = NewPerson();
         while (kind.Code == "JAN1_LIST_SIDE" && c.Dob is { Month: 1, Day: 1 }
             || kind.Code == "C_NAME_FORM" && (form < 2 && Spelled(c.PinyinSurname + c.PinyinGiven) == Spelled(c.RomanSurname + c.RomanGiven) || form == 2 && c.Hans == c.Hant))
@@ -98,7 +86,6 @@ public sealed partial class SyntheticCaseGenerator
                 break;
             case "RECYCLED_BARE": doc = passport; list = list with { Gender = null, Documents = [("Passport", c.Passport, "Taiwan")] }; break;
             case "RECYCLED_SAME_YEAR": doc = passport; list = list with { Dobs = [new(c.Dob.Year)], Documents = [("Passport", c.Passport, "Taiwan")] }; break;
-            // A parent 20 to 35 years older, or a sibling 3 to 8 years apart; a sibling one calendar year apart; a twin.
             case "RELATIVE_FAR": list = Related(new(c.Dob.Year + (P(0.5) ? -r.Next(20, 36) : Sign() * r.Next(3, 9)), r.Next(1, 13), r.Next(1, 29))); break;
             case "RELATIVE_NEAR": list = Related(new(c.Dob.Year + Sign(), r.Next(1, 13), r.Next(1, 29))); break;
             case "TWIN": list = Related(c.Dob); break;
@@ -107,7 +94,6 @@ public sealed partial class SyntheticCaseGenerator
             case "NUMBER_NO_COUNTRY": doc = ("護照", c.Passport, "-"); list = list with { Documents = [("Passport", c.Passport, "-")] }; break;
             case "C_NUMBER_TYPO":
                 tags.Add(i % 2 == 0 ? "typo:one-off" : "typo:transposed");
-                // An entry error: the list number fails the check digit (a typo giving another valid ID is the stranger kind).
                 var typo = c.NationalId;
                 while (TaiwanIds.IsNationalId(typo)) typo = i % 2 == 0 ? OneOff(c.NationalId, 2, 9) : Transposed(c.NationalId, 2, 9);
                 list = list with { Dobs = [c.Dob], Documents = [("National ID", typo, "Taiwan")] };
@@ -117,7 +103,6 @@ public sealed partial class SyntheticCaseGenerator
                 list = list with
                 {
                     Chinese = form == 2 ? [c.Hans] : [],
-                    // Wade-Giles as a list writes it, the syllables apart (Chien Hung), not the bank's hyphenated CHIEN-HUNG.
                     Roman = form switch { 0 => [(c.RomanGiven.Replace('-', ' '), c.RomanSurname)], 1 => [(c.PinyinGiven, c.PinyinSurname)], _ => [] },
                     Dobs = [c.Dob],
                     Documents = [("National ID", c.NationalId, "Taiwan")],
@@ -158,7 +143,6 @@ public sealed partial class SyntheticCaseGenerator
 
     private static string Spelled(string roman) => roman.Replace("-", "", StringComparison.Ordinal).ToUpperInvariant();
 
-    /// <summary>Same surname and gender, the first given character kept, another name.</summary>
     private Person Relative(Person c)
     {
         while (true)
@@ -168,14 +152,12 @@ public sealed partial class SyntheticCaseGenerator
         }
     }
 
-    // One digit at a position from..to replaced by another.
     private string OneOff(string n, int from, int to)
     {
         var i = r.Next(from, to + 1);
         return n[..i] + (char)('0' + (n[i] - '0' + 1 + r.Next(9)) % 10) + n[(i + 1)..];
     }
 
-    // Two adjacent different digits within positions from..to swapped.
     private string Transposed(string n, int from, int to)
     {
         while (true)

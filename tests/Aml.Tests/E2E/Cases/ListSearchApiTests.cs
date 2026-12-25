@@ -8,11 +8,6 @@ using static Aml.Tests.ListSearchFiles;
 
 namespace Aml.Tests.E2E.Cases;
 
-/// <summary>
-/// The list search through the API (identity-adjudication.md#retrieval-modes): searchList on POST /api/v1/cases (multipart and
-/// JSON) and on a batch item finds the subject's candidates in the list database; the candidate table is empty. Invented data.
-/// The tests share one list database (the class fixture), so each uses its own names, and only one test holds a document.
-/// </summary>
 [EndToEnd(typeof(CaseListSearch))]
 public sealed class ListSearchApiTests(ApiHost api) : IClassFixture<ApiHost>
 {
@@ -99,7 +94,6 @@ public sealed class ListSearchApiTests(ApiHost api) : IClassFixture<ApiHost>
         var caseId = await CaseIdAsync(created, ct);
         Assert.Equal(["DJ:821"], (await HitsAsync(http, caseId, ct)).Select(h => h.Key));
 
-        // A namesake enters the list: a re-analysis with searchList finds it, one without has no list search.
         await ImportAsync(http, "822", Profile("822", ["陳志明"], []), ct);
         using (var again = await http.PostAsync($"/api/v1/cases/{caseId}/analyses", Form(files, ("searchList", "true")), ct))
             Assert.Equal(HttpStatusCode.OK, again.StatusCode);

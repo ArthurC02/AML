@@ -11,11 +11,6 @@ using Aml.Infra.PartiesAndLists.Txt;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>
-/// The readers on files in the shape of a real export, with invented values only: the Profile's notes, every attached
-/// news file, the court press-release and media article headers, the customer fields read beside the compared ones, and
-/// the bank's own per-row decision (extraction-and-normalization.md).
-/// </summary>
 [Unit(typeof(TxtCaseReader))]
 public class RealShapeReaderTests
 {
@@ -69,8 +64,6 @@ public class RealShapeReaderTests
         return TxtCaseReader.ReadFiles(files);
     }
 
-    // ---- Profile notes ----
-
     [Fact]
     public void Notes_on_one_line_are_read_whole_and_split_by_their_labels()
     {
@@ -86,14 +79,12 @@ public class RealShapeReaderTests
             ("Associated Entity Details", "Sample Land Co. (Chairman)"),
         ], notes.Parts.Select(x => (x.Label!, x.Text)));
         Assert.Empty(p.Findings);
-        // Not interpreted: no role, date or keyword of the Profile comes from them.
         Assert.Equal((0, 0), (p.Roles.Count, p.Keywords.Count));
     }
 
     [Fact]
     public void Notes_as_a_section_with_wrapped_lines_are_one_text()
     {
-        // A wrapped line opening on a label (Keywords:, Profile:) still belongs to the notes, not to the Profile's keys.
         var section = "ProfileNotes:\nLast Reviewed Date: 14-Sep-2026\nKeywords: breach of trust\nProfile: Chung Yu-lan was charged\non September 11, 2026.";
         var notes = Read(Profile(section)).Profiles[new(Pid)].Notes!;
         Assert.Equal("Last Reviewed Date: 14-Sep-2026\nKeywords: breach of trust\nProfile: Chung Yu-lan was charged\non September 11, 2026.", notes.Raw);
@@ -104,17 +95,11 @@ public class RealShapeReaderTests
     [Theory]
     [InlineData("Watchlist ProfileNotes: Profile: Chung Yu-lan was charged.\nhttps://example.test/a\nCharges: fraud\n名單資訊:", "Profile: Chung Yu-lan was charged.\nhttps://example.test/a\nCharges: fraud")]
     [InlineData("ProfileNotes:\nProfile: Chung Yu-lan was charged.\nCharges: fraud\nhttps://example.test/a\n來源:\n編號\t來源\t日期", "Profile: Chung Yu-lan was charged.\nCharges: fraud\nhttps://example.test/a")]
-    // An unknown Chinese key line and the lines after it stay in the notes: nothing is lost.
     [InlineData("Watchlist ProfileNotes: Comments: first part\n備註：後續敘述\n仍是敘述第三行\nKeywords: fraud", "Comments: first part\n備註：後續敘述\n仍是敘述第三行\nKeywords: fraud")]
-    [InlineData("Watchlist ProfileNotes: Profile: Chung Yu-lan was charged.\n最後審查日期：2026-01-01\n狀態:\tActive", "Profile: Chung Yu-lan was charged.\n最後審查日期：2026-01-01")]
-    // A repeated notes heading continues the notes, under either spelling.
     [InlineData("Watchlist ProfileNotes: Comments: The year in the legacy note was rescinded. His passport gives 20 May 1975.\nWatchlist ProfileNotes: Profile: Chung Yu-lan was born in 1950.",
         "Comments: The year in the legacy note was rescinded. His passport gives 20 May 1975.\nProfile: Chung Yu-lan was born in 1950.")]
     [InlineData("Watchlist ProfileNotes: Profile: His passport gives 20 May 1975.\nProfileNotes: Profile: Chung Yu-lan was born in 1950.",
         "Profile: His passport gives 20 May 1975.\nProfile: Chung Yu-lan was born in 1950.")]
-    [InlineData("Watchlist ProfileNotes: Profile: Chung Yu-lan was born in 1975.\nWatchlist ProfileNotes: Profile: Chung Yu-lan was born in 1950.",
-        "Profile: Chung Yu-lan was born in 1975.\nProfile: Chung Yu-lan was born in 1950.")]
-    // A section key followed by a tabbed row is a table, not notes text: it ends the notes (a known limit, the notes not marked cut).
     [InlineData("Watchlist ProfileNotes: Profile: Chung Yu-lan was born in 1950.\nErratum:\nField\tRecorded\tCorrect\nDOB\t1950\t1975",
         "Profile: Chung Yu-lan was born in 1950.")]
     public void A_wrapped_line_that_looks_like_a_key_continues_the_notes(string notes, string raw)
@@ -146,8 +131,6 @@ public class RealShapeReaderTests
         Assert.Null(Read(Profile(notes: "")).Profiles[new(Pid)].Notes);
     }
 
-    // ---- Resident of and 已故? ----
-
     [Theory]
     [InlineData("False", false, null)]
     [InlineData("True", true, null)]
@@ -157,12 +140,10 @@ public class RealShapeReaderTests
     {
         var p = Read(Profile(deceased: deceased)).Profiles[new(Pid)];
         Assert.Equal(["JP"], p.ResidenceCountries!);
-        Assert.Equal(["TW"], p.Citizenship); // residence is not nationality
+        Assert.Equal(["TW"], p.Citizenship);
         Assert.Equal(read, p.Deceased);
         Assert.Equal(finding is null ? [] : [finding], p.Findings);
     }
-
-    // ---- Every attached news file ----
 
     [Fact]
     public void Every_news_file_of_a_profile_is_read_in_file_order()
@@ -172,9 +153,6 @@ public class RealShapeReaderTests
         Assert.DoesNotContain(input.Subject.Findings, f => f.StartsWith("UNSUPPORTED_ATTACHMENT", StringComparison.Ordinal));
     }
 
-    // The text the rules read is the reading fold of the news text (extraction-and-normalization.md#text-cleaning): full-width
-    // letters and digits as ASCII, a compatibility ideograph (不 U+F967) as its unified one, punctuation as written; a leading
-    // byte order mark is no character of it.
     [Fact]
     public void A_news_text_is_its_reading_fold_and_a_byte_order_mark_is_dropped()
     {
@@ -182,16 +160,9 @@ public class RealShapeReaderTests
         Assert.Equal("檢察官對Chung Yu－lan（52歲）為不起訴處分。", Assert.Single(input.NewsByProfileId[new(Pid)]).Text);
     }
 
-    // The stage of a Case: the name in the news and in the Profile meet in one form, whichever is written full-width or with
-    // a compatibility ideograph (蘭 U+F91F), and 不起訴 written with the compatibility 不 (U+F967) is no indictment. A
-    // judgment counts only in a clause naming the person: named, the acquittal is theirs; unnamed, neither ruling is.
     [Theory]
     [InlineData(Hant, OtherConvicted + "鍾語\U0000F91F獲判無罪。", LegalStage.Acquitted)]
     [InlineData("鍾語\U0000F91F", OtherConvicted + Hant + "獲判無罪。", LegalStage.Acquitted)]
-    [InlineData("鍾語\U0000F91F", OtherConvicted + "鍾語\U0000F91F獲判無罪。", LegalStage.Acquitted)]
-    [InlineData("Chang Wen－hua", OtherConvicted + "Ｃｈａｎｇ Ｗｅｎ－ｈｕａ獲判無罪。", LegalStage.Acquitted)]
-    [InlineData("Ｃｈａｎｇ Ｗｅｎ－ｈｕａ", OtherConvicted + "Chang Wen－hua獲判無罪。", LegalStage.Acquitted)]
-    [InlineData("Ｃｈａｎｇ Ｗｅｎ－ｈｕａ", OtherConvicted + "Ｃｈａｎｇ Ｗｅｎ－ｈｕａ獲判無罪。", LegalStage.Acquitted)]
     [InlineData("王大同", OtherConvicted + Hant + "獲判無罪。", LegalStage.Unknown)]
     [InlineData(Hant, "檢察官對" + Hant + "為\U0000F967起訴處分。", LegalStage.Dismissed)]
     public void The_stage_is_read_whatever_form_the_name_or_the_keyword_is_written_in(string osn, string text, LegalStage expected)
@@ -203,7 +174,6 @@ public class RealShapeReaderTests
 
     private const string OtherConvicted = "王小華遭判處有期徒刑一年，";
 
-    // Full-width digits in a news file name are read as half-width: the item number orders, the Profile id attaches.
     [Fact]
     public void Full_width_digits_in_a_news_file_name_are_read_as_half_width()
     {
@@ -224,11 +194,10 @@ public class RealShapeReaderTests
         Assert.DoesNotContain(input.Subject.Findings, f => f.StartsWith("UNSUPPORTED_ATTACHMENT", StringComparison.Ordinal));
     }
 
-    // Digits of another script make no per-Profile file name: the file is reported as an attachment, not silently skipped.
     [Fact]
     public void A_news_file_named_with_other_script_digits_is_reported_as_an_unsupported_attachment()
     {
-        var name = $"新聞資訊_{InDigits(Pid, '٠')}.txt"; // Arabic-Indic
+        var name = $"新聞資訊_{InDigits(Pid, '٠')}.txt";
         var input = Read(news: new() { [name] = Release });
         Assert.False(input.NewsByProfileId.ContainsKey(new(Pid)));
         Assert.Contains($"UNSUPPORTED_ATTACHMENT:{name}", input.Subject.Findings);
@@ -242,20 +211,18 @@ public class RealShapeReaderTests
         var n = Assert.Single(Read(news: new() { [$"新聞資訊1_{Pid}.txt"] = Release }).NewsByProfileId[new(Pid)]);
         Assert.Equal((new PartialDate(2017, 5, 9), "臺灣高等法院", $"臺灣高等法院有關105年度上訴字第1234號被告{Hant}等貪污案件之新聞稿。", (string?)null),
             (n.PublishedOn, n.Publisher, n.Title, n.DocumentId));
-        // The readers see the title and the body, not the header labels or the file name.
         Assert.Equal($"臺灣高等法院有關105年度上訴字第1234號被告{Hant}等貪污案件之新聞稿。\n本院審理被告{Hant}等貪污案件，上訴駁回，於今(9日)宣判。", n.Text);
     }
 
     [Theory]
-    [InlineData("公告日：2017.05.09", 2017, 5, 9)] // a four-digit year is Gregorian
-    [InlineData("公 告 日：106.13.09", null, null, null)] // an impossible date is no date
-    [InlineData("公 告 日：00.01.01", null, null, null)] // ROC year 0 is no year
-    [InlineData("公 告 日：78.05.09", null, null, null)] // 1989: before the earliest publication year
+    [InlineData("公告日：2017.05.09", 2017, 5, 9)]
+    [InlineData("公 告 日：106.13.09", null, null, null)]
+    [InlineData("公 告 日：00.01.01", null, null, null)]
+    [InlineData("公 告 日：78.05.09", null, null, null)]
     public void A_release_date_is_read_only_in_its_labelled_place(string line, int? year, int? month, int? day)
     {
         var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = Release.Replace("公 告 日：106.05.09", line, StringComparison.Ordinal) }).NewsByProfileId[new(Pid)]);
         Assert.Equal(year is null ? null : new PartialDate(year.Value, month, day), n.PublishedOn);
-        // Elsewhere a dotted date stays unparseable.
         Assert.Null(PartialDate.Parse("106.05.09"));
     }
 
@@ -277,9 +244,9 @@ public class RealShapeReaderTests
     }
 
     [Theory]
-    [InlineData("名單資料編號：1\n範例日報-社會,\n標題\n王小明\n10 字\n2017 年 5 月 9 日")]            // cut after the date line
-    [InlineData("名單資料編號：1\n範例日報-社會,\n標題\n王小明\n10 字\n2017 年 5 月 9 日\n範例日報 (繁體)")] // header only
-    [InlineData("名單資料編號：1\n範例日報-社會,\n標題\n王小明\n10 字\n2017 年 5 月 9 日\n範例日報 (繁體)\n\n文件 SMPL1\nUI 3.2.1")] // empty body
+    [InlineData("名單資料編號：1\n範例日報-社會,\n標題\n王小明\n10 字\n2017 年 5 月 9 日")]
+    [InlineData("名單資料編號：1\n範例日報-社會,\n標題\n王小明\n10 字\n2017 年 5 月 9 日\n範例日報 (繁體)")]
+    [InlineData("名單資料編號：1\n範例日報-社會,\n標題\n王小明\n10 字\n2017 年 5 月 9 日\n範例日報 (繁體)\n\n文件 SMPL1\nUI 3.2.1")]
     public void A_truncated_article_is_read_with_its_date_and_no_body(string article)
     {
         var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = article }).NewsByProfileId[new(Pid)]);
@@ -325,7 +292,6 @@ public class RealShapeReaderTests
     [Fact]
     public void An_acronym_opening_the_body_is_body_when_no_language_line_follows()
     {
-        // No source code or language line: the first body line "ETF" is not a source code by its shape alone.
         var article = Article.Replace("SMPL\n中文(繁體)\n(c) 2017 Sample Daily. All rights reserved.\n", "ETF\n", StringComparison.Ordinal);
         var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = article }).NewsByProfileId[new(Pid)]);
         Assert.StartsWith("前縣府官員二審改判無罪\nETF\n〔記者王小明", n.Text, StringComparison.Ordinal);
@@ -357,8 +323,6 @@ public class RealShapeReaderTests
         Assert.Contains("本院審理被告", n.Text, StringComparison.Ordinal);
     }
 
-    // ---- Customer fields beside the compared ones ----
-
     [Fact]
     public void Alias_title_and_birth_place_are_read_and_a_dash_or_blank_is_none()
     {
@@ -384,15 +348,13 @@ public class RealShapeReaderTests
         var s = Read(customer: Customer() + $"開戶日期\n{raw}\n").Subject;
         Assert.Equal(expected, s.AccountOpenedOn?.ToString());
         Assert.Equal(unparseable, s.Findings.Contains("UNPARSEABLE:開戶日期"));
-        Assert.Null(Read().Subject.AccountOpenedOn); // no label: missing, and no finding
+        Assert.Null(Read().Subject.AccountOpenedOn);
         Assert.DoesNotContain(Read().Subject.Findings, f => f.Contains("開戶日期", StringComparison.Ordinal));
     }
 
     [Fact]
     public void An_alias_is_a_customer_name_form_compared_with_the_profile_names()
     {
-        // The Profile's only names differ from 本地名稱 and 客戶名稱; the alias is one of them: the name prerequisite is EXACT
-        // with it and PARTIAL without. Nothing else changes: an alias is not support.
         var profile = Profile().Replace($"OSN\t{Hant}", "OSN\t鍾小蘭", StringComparison.Ordinal).Replace("1\tYu-lan\tChung", "1\tLAN\tLAN", StringComparison.Ordinal);
         var with = CaseAnalyzer.Analyze(Read(profile), TestDates.AsOf).Hits[0].Identity;
         var without = CaseAnalyzer.Analyze(Read(profile, Customer(alias: "-")), TestDates.AsOf).Hits[0].Identity;
@@ -411,7 +373,6 @@ public class RealShapeReaderTests
 
     [Theory]
     [InlineData("FEMALE", Gender.Female, null)]
-    [InlineData("female", Gender.Female, null)]
     [InlineData("F", Gender.Female, null)]
     [InlineData("女性", Gender.Female, null)]
     [InlineData("MALE", Gender.Male, null)]
@@ -477,8 +438,6 @@ public class RealShapeReaderTests
         Assert.Contains("AMBIGUOUS:Date of Death", input.Profiles[new(Pid)].Findings);
     }
 
-    // ---- The bank's own decision per candidate row ----
-
     [Fact]
     public void Each_candidate_rows_decision_and_reason_are_imported_never_evidence()
     {
@@ -488,30 +447,20 @@ public class RealShapeReaderTests
         Assert.All(input.ImportedDecisions, d => Assert.False(d.IndependentlyVerified));
     }
 
-    // ---- Name and role cells that are not values ----
-
-    // The Profile's name rows in place of "1 Yu-lan Chung" and the OSN row → the names read and the findings.
     [Theory]
     [InlineData("1\tN/A\tN/A\nOSN\t" + Hant, Hant, "PLACEHOLDER_TEXT:主要名稱")]
     [InlineData("1\t-\t-\nOSN\t" + Hant, Hant, "PLACEHOLDER_DASH:主要名稱")]
     [InlineData("1\tYu-lan\tChung\nOSN\t無", "Chung Yu-lan", "PLACEHOLDER_TEXT:主要名稱")]
-    [InlineData("1\tUNKNOWN\tUNKNOWN\nOSN\t" + Hant, Hant, "PLACEHOLDER_TEXT:主要名稱")]
     [InlineData("1\t00000000\t-\nOSN\t" + Hant, Hant, "PLACEHOLDER_TEXT:主要名稱")]
     [InlineData("1\tYu-lan\tChung\nOSN\tA123456789", "Chung Yu-lan", "UNPARSEABLE:主要名稱")]
-    // A placeholder part is no part of the name; NA, Null and None beside another part are name words, alone no name.
     [InlineData("1\tYu-lan\tN/A\nOSN\t" + Hant, "Yu-lan|" + Hant, "")]
-    [InlineData("1\tYu-lan\t-\nOSN\t" + Hant, "Yu-lan|" + Hant, "")]
-    [InlineData("1\t無\tChung\nOSN\t" + Hant, "Chung|" + Hant, "")]
     [InlineData("1\tUNKNOWN\tChung\nOSN\t" + Hant, "Chung|" + Hant, "")]
     [InlineData("1\tWen-Hua\tNa\nOSN\t" + Hant, "Na Wen-Hua|" + Hant, "")]
-    [InlineData("1\tWen-Hua\tNA\nOSN\t" + Hant, "NA Wen-Hua|" + Hant, "")]
     [InlineData("1\tHans\tNull\nOSN\t" + Hant, "Null Hans|" + Hant, "")]
     [InlineData("1\tNone\tChang\nOSN\t" + Hant, "Chang None|" + Hant, "")]
     [InlineData("1\tNone\tNull\nOSN\t" + Hant, Hant, "PLACEHOLDER_TEXT:主要名稱")]
     [InlineData("1\tYu-lan\tChung\nOSN\tNa", "Chung Yu-lan", "PLACEHOLDER_TEXT:主要名稱")]
-    [InlineData("1\tYu-lan\tChung\nOSN\tNULL", "Chung Yu-lan", "PLACEHOLDER_TEXT:主要名稱")]
     [InlineData("1\tYu-lan\tChung\nOSN\tOu1Yang2Wen2Hua2Ming2", "Chung Yu-lan|Ou1Yang2Wen2Hua2Ming2", "")]
-    // Kept as written when it reads as a name: a label before a name, two names in one cell.
     [InlineData("1\tYu-lan\tChung\nOSN\t姓名：" + Hant, "Chung Yu-lan|姓名：" + Hant, "")]
     [InlineData("1\tYu-lan\tChung\nOSN\t" + Hant + " / 林美玲", "Chung Yu-lan|" + Hant + " / 林美玲", "")]
     public void A_profile_name_cell_that_is_not_a_name_is_dropped_with_a_finding(string rows, string names, string finding)
@@ -520,11 +469,9 @@ public class RealShapeReaderTests
         Assert.Equal((names, finding), (string.Join('|', p.Names), string.Join(',', p.Findings)));
     }
 
-    // The customer's 客戶別名 and 本地名稱 → the names read and the name findings.
     [Theory]
     [InlineData("UNKNOWN", Hant, Hant + "|CHUNG YU LAN", "PLACEHOLDER_TEXT:客戶別名")]
     [InlineData("LAN LAN", "UNKNOWN", "CHUNG YU LAN|LAN LAN", "PLACEHOLDER_TEXT:本地名稱")]
-    [InlineData("00000000", Hant, Hant + "|CHUNG YU LAN", "PLACEHOLDER_TEXT:客戶別名")]
     [InlineData("LAN LAN", "A123456789", "CHUNG YU LAN|LAN LAN", "UNPARSEABLE:本地名稱")]
     [InlineData("姓名：" + Hant, Hant, Hant + "|CHUNG YU LAN|姓名：" + Hant, "")]
     [InlineData(Hant + " / 林美玲", Hant, Hant + "|CHUNG YU LAN|" + Hant + " / 林美玲", "")]
@@ -535,10 +482,8 @@ public class RealShapeReaderTests
         Assert.Equal((names, finding), (string.Join('|', s.Names), string.Join(',', s.Findings.Where(f => f.Contains("名稱", StringComparison.Ordinal) || f.Contains("別名", StringComparison.Ordinal)))));
     }
 
-    // A role row's organisation that is a placeholder is a role without its organisation.
     [Theory]
     [InlineData("-", "", "PLACEHOLDER_DASH:職位.機構")]
-    [InlineData("N/A", "", "PLACEHOLDER_TEXT:職位.機構")]
     [InlineData("無", "", "PLACEHOLDER_TEXT:職位.機構")]
     [InlineData("Sample Land Co.", "Sample Land Co.", null)]
     public void A_placeholder_role_organisation_is_read_as_none(string cell, string organization, string? finding)

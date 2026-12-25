@@ -5,8 +5,6 @@ using Aml.Infra.GoogleCloud;
 
 namespace Aml.Tests.Integration.Host;
 
-/// <summary>Workload identity federation (platform-contract.md#operating-it) over a real token file: the exchange, then the service
-/// account's token, each request exactly as Google's reference writes it. Nothing reaches Google.</summary>
 [Integration(typeof(FederationTokens))]
 public sealed class FederationTokensTests : IDisposable
 {
@@ -28,7 +26,7 @@ public sealed class FederationTokensTests : IDisposable
     private static void Exchanged((HttpRequestMessage Request, string Body) sent, string subjectToken)
     {
         Assert.Equal((HttpMethod.Post, "https://sts.googleapis.com/v1/token"), (sent.Request.Method, sent.Request.RequestUri!.AbsoluteUri));
-        Assert.Empty(sent.Request.Headers); // Google's reference: no Authorization on the exchange
+        Assert.Empty(sent.Request.Headers);
         Same($$"""
             {"grantType":"urn:ietf:params:oauth:grant-type:token-exchange","audience":"{{Provider}}","scope":"https://www.googleapis.com/auth/cloud-platform",
              "requestedTokenType":"urn:ietf:params:oauth:token-type:access_token","subjectToken":"{{subjectToken}}","subjectTokenType":"urn:ietf:params:oauth:token-type:jwt"}
@@ -60,7 +58,6 @@ public sealed class FederationTokensTests : IDisposable
         Impersonated(google.Sent[1], "generateIdToken", """{"audience":"https://platform.test","includeEmail":true}""");
     }
 
-    // The cluster replaces the file's token: the next exchange carries the one there then.
     [Fact]
     public async Task An_access_token_is_obtained_again_with_the_file_s_token_of_that_time()
     {

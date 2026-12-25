@@ -1,9 +1,4 @@
 #!/bin/sh
-# After the apply, from a machine that reaches the platform address, in the folder deploy.sh ran in (terraform.tfvars and the
-# initialised state). Reading the log needs roles/logging.privateLogViewer. Exit 1 if any FAIL.
-#   SMOKE_PAGE_URL=<a public page you control that names 張文華>  [SMOKE_TOKEN=<identity token of aml-bank-host>]  sh smoke.sh
-# The page stays: a kept page's facts are append-only (README). Without SMOKE_TOKEN the token comes from impersonating
-# aml-bank-host (needs roles/iam.serviceAccountTokenCreator on it; a right outside the definitions, remove it after).
 cd "$(dirname "$0")" || exit 1
 bad=0
 ok() { echo "OK   $1"; }
@@ -14,7 +9,6 @@ U=$(tofu output -raw platform_url) A=$(tofu output -raw platform_address) H=${U#
 BH="aml-bank-host@$P.iam.gserviceaccount.com"
 [ -n "$P" ] && [ -n "$U" ] && [ -n "$A" ] || { fail "no project_id in terraform.tfvars, or no outputs (tofu init)"; exit 1; }
 TOKEN=${SMOKE_TOKEN:-$(gcloud auth print-identity-token --impersonate-service-account="$BH" --audiences="$U" 2>/dev/null)}
-# api METHOD PATH [BODY] [TOKEN]: prints the body, then the status on the last line
 api() { curl -s -w '\n%{http_code}' --resolve "$H:443:$A" -X "$1" -H "${4:+Authorization: Bearer $4}" -H 'Content-Type: application/json' ${3:+-d "$3"} "$U$2"; }
 code() { printf '%s\n' "$1" | tail -n 1; }
 
@@ -30,7 +24,6 @@ r=$(api POST /v1/documents "{\"urls\":[\"${SMOKE_PAGE_URL:-}\"],\"waitSeconds\":
 i=0; while [ $i -lt 5 ] && ! printf '%s\n' "$r" | grep -q '"complete":true'; do r=$(api POST /v1/documents/lookup "{\"pageIds\":[\"$id\"],\"waitSeconds\":60}" "$TOKEN"); i=$((i+1)); done
 printf '%s\n' "$r" | grep -q '"status":"READ"' && ok "page READ" || fail "page not READ: $(printf '%s\n' "$r" | grep -o '"status":"[A-Z]*"\|"problem":"[^"]*"' | head -2 | tr '\n' ' ')"
 printf '%s\n' "$r" | grep -qE '張文華|[\]u5F35[\]u6587[\]u83EF' && ok "page names the person" || fail "page reading does not name 張文華"
-# Web pages alone: an answer about judgments is incomplete until their first collection has completed.
 i=0; f=; while [ $i -lt 16 ] && [ -z "$f" ]; do r=$(api POST /v1/lookups '{"nameForms":["張文華"],"subjectKind":"NATURAL_PERSON","sources":["WEB_PAGE"]}' "$TOKEN"); printf '%s\n' "$r" | grep '"complete":true' | grep -q "$id" && f=1 || { i=$((i+1)); sleep "${POLL:-30}"; }; done
 [ -n "$f" ] && ok "lookupPersons finds the page" || fail "lookupPersons does not find the page in a complete answer after $i polls (the name index reloads every 5 minutes; last incomplete: $(printf '%s\n' "$r" | grep -o '"incomplete":\[[^]]*\]' | head -1))"
 

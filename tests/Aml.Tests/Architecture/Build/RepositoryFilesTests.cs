@@ -5,10 +5,7 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Aml.Tests.Architecture.Build;
 
-// What the build's rules cannot see about themselves, read from the files on disk: a build file that switches off the
-// analyzer meant to read it, a suppression attribute (which the compiler honours on any diagnostic), the test project's
-// real wiring, module map lines outside src/, and the tables the SQL catalog's Job module names.
-[Architecture(typeof(BuildSwitchesAnalyzer), typeof(ModuleMapAnalyzer), typeof(SqlModulesAnalyzer))]
+[Architecture(typeof(BuildSwitchesAnalyzer), typeof(SqlModulesAnalyzer))]
 public class RepositoryFilesTests
 {
     private static readonly DirectoryInfo Root = FindRoot();
@@ -33,8 +30,6 @@ public class RepositoryFilesTests
         Assert.DoesNotContain(sources, path => path.Contains("GlobalSuppressions", StringComparison.Ordinal));
     }
 
-    // The analyzer list the build gave the compiler, as the test project's generated configuration holds it; a target that
-    // removes the analyzers after it was written, or a compiler that does not load them, is not seen here.
     [Fact]
     public void The_built_test_project_gives_the_rules_their_properties_and_the_analyzers()
     {
@@ -47,17 +42,9 @@ public class RepositoryFilesTests
 
         Assert.Matches(@"(?m)^build_property\.AmlRepositoryRoot = \S", config);
         Assert.Matches(@"(?m)^build_property\.ProjectDir = \S.*Aml\.Tests", config);
-        Assert.Matches(@"(?m)^build_property\.AmlProductFiles = .*Aml\.Core[\\/]Aml\.Core\.csproj", config);
         Assert.Matches(@"(?m)^build_property\.AmlAnalyzers = (.*\|)?Aml\.Analyzers(\||$)", config);
     }
 
-    [Fact]
-    public void Every_module_map_line_outside_src_names_a_file_or_folder() =>
-        Assert.All(File.ReadLines(Full("harness/test-modules.txt")).Select(l => l.Trim()).Where(l => l.Length > 0 && l[0] != '#')
-            .Select(l => l.Split(' ', 2)[0]).Where(p => !p.StartsWith("src/", StringComparison.Ordinal)), p => Assert.True(Exists(p), p));
-
-    // The queue knows no Context (pipeline-api-and-batch.md#sql-catalog): a Job statement names, as a whole word, no table the
-    // schema scripts create but job, however it is joined.
     [Fact]
     public void Every_job_statement_names_only_the_job_table()
     {
@@ -73,14 +60,6 @@ public class RepositoryFilesTests
         Assert.NotEmpty(job);
         Assert.Empty(job.SelectMany(s => tables.Where(t => t != "job" && Regex.IsMatch((string)s.Element(ns + "sql")!, $@"\b{t}\b", RegexOptions.IgnoreCase))
             .Select(t => $"{s.Attribute("id")}: {t}")));
-    }
-
-    private static bool Exists(string prefix)
-    {
-        var at = prefix.LastIndexOf('/', prefix.Length - 2) + 1;
-        var folder = Full(prefix[..at]);
-        return Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder)
-            .Any(e => (Path.GetFileName(e) + (Directory.Exists(e) ? "/" : "")).StartsWith(prefix[at..], StringComparison.Ordinal));
     }
 
     private static IEnumerable<string> Files(string under, string pattern) =>

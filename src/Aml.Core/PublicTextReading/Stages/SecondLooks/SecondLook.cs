@@ -3,7 +3,6 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.Stages.SecondLooks;
 
-/// <summary>After the vote: only the measured classifier/LLM split can be resolved by grounded facts and verification.</summary>
 public static class SecondLook
 {
     internal const string Pattern = "CLASSIFIER_LLM";
@@ -13,10 +12,8 @@ public static class SecondLook
     private const string Classifier = StageReaderNames.Classifier;
     private const string LanguageModel = StageReaderNames.LanguageModel;
 
-    /// <summary>Whether the configured models are the pair the second look resolves: two, the classifier among them.</summary>
     public static bool Applies(IReadOnlyList<IStageReader> models) => models.Count == 2 && models.Any(m => m.Name == Classifier);
 
-    /// <summary>Plan questions only after all of the person's first votes are in, preserving any already decided stage.</summary>
     public static IReadOnlyList<SecondLookRequest?> Plan(IReadOnlyList<SecondLookItem> items, IReadOnlyList<string> names)
     {
         var plan = new SecondLookRequest?[items.Count];
@@ -29,10 +26,9 @@ public static class SecondLook
         return plan;
     }
 
-    // Only the measured split: the two models agree on a stage with a fact, against the rules.
     private static SecondLookRequest? Question(SecondLookItem item, string[] forms) =>
         item is { Classifier: { } a } && item.LanguageModel == a && item.Rules != a && SecondLookGlossary.Fact(a) is not null
-            ? new(TextFolding.ForReading(item.Text), forms, a, item.Rules) // text and forms in their reading fold
+            ? new(TextFolding.ForReading(item.Text), forms, a, item.Rules)
             : null;
 
     internal static void Apply(StageVoteResult[] votes, IReadOnlyList<string> texts, IReadOnlyList<string> names, IReadOnlyList<IStageReader> models)
@@ -52,14 +48,13 @@ public static class SecondLook
         Readers = [.. vote.Readers, result],
     };
 
-    /// <summary>Read the proposed fact, rule out the competing fact if it can be asked, and verify on the original text.</summary>
     public static async Task<(LegalStage? Proposed, StageReaderResult Entry)> ReadAsync(SecondLookRequest request, IStageEmbedding embedding,
         Func<SecondLookQuestion, CancellationToken, Task<SecondLookReply?>> ask, CancellationToken ct, Action<Exception>? observeFailure = null)
     {
         var fact = SecondLookGlossary.Fact(request.Proposed) ?? throw new ArgumentException("The proposed stage has no fact.", nameof(request));
         var forms = NonBlankForms(request.Names);
         if (forms.Length == 0) return (null, Result(NotConfirmed));
-        var text = TextFolding.ForReading(request.Text); // with the forms, in their reading fold: a direct caller reads as the Case does
+        var text = TextFolding.ForReading(request.Text);
         var names = string.Join(SecondLookGlossary.NameSeparator, forms);
         LegalStage? proposed = null;
         try
@@ -68,7 +63,7 @@ public static class SecondLook
             proposed = factQuote is null ? null : request.Proposed;
             return factQuote is null ? (null, Result(NotConfirmed)) : (proposed, await SecondLookVerification.Verify(request.Proposed, fact, factQuote, text, names, ask, ct).ConfigureAwait(false));
         }
-#pragma warning disable CA1031 // An unavailable reader never decides a vote; caller cancellation still stops the entire analysis.
+#pragma warning disable CA1031
         catch (Exception e) when (e is not OutOfMemoryException && !ct.IsCancellationRequested)
 #pragma warning restore CA1031
         {
@@ -80,7 +75,6 @@ public static class SecondLook
     internal static StageReaderResult Result(string outcome, LegalStage? stage = null, string? quote = null, bool? grounded = null) =>
         new(StageReaderNames.SecondLook, stage, Quote: quote, QuoteInText: grounded, Pattern: Pattern, Outcome: outcome);
 
-    // The forms as searched in read text.
     private static string[] NonBlankForms(IReadOnlyList<string> names) =>
         [.. names.Where(n => n.Any(c => !TextCharacters.IsWhiteSpaceOrInformationSeparator(c))).Select(TextFolding.ForReading)];
 }

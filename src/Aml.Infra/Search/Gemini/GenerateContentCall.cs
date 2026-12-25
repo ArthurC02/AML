@@ -9,7 +9,6 @@ namespace Aml.Infra.Search.Gemini;
 
 internal sealed class GenerateContentCall(HttpClient http, GeminiSettings settings, IGoogleTokens? tokens)
 {
-    /// <summary>A larger answer is unavailable, not half-read.</summary>
     public const int MaxAnswerBytes = 2 * 1024 * 1024;
 
     private static readonly JsonSerializerOptions Outbound = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -27,7 +26,6 @@ internal sealed class GenerateContentCall(HttpClient http, GeminiSettings settin
         var status = (int)reply.StatusCode;
         if (status is 408 or 429 or >= 500) throw new WebSearchUnavailableException($"Gemini answered {status}.");
         if (status == 400) throw await GeminiFailures.BadRequestAsync(reply, ct).ConfigureAwait(false);
-        // Every other refusal (401, 403, 404, another 4xx, a 3xx) is about this host's key, model or project.
         if (!reply.IsSuccessStatusCode) throw new WebSearchProviderFaultException($"Gemini refused this host's request with {status}.");
         return Parsed(await AnswerAsync(reply, ct).ConfigureAwait(false));
     }
@@ -40,14 +38,12 @@ internal sealed class GenerateContentCall(HttpClient http, GeminiSettings settin
             : JsonSerializer.Serialize(new { contents = new[] { new { parts } }, tools = new[] { new { google_search = new { } } } }, Outbound);
     }
 
-    // Checked here too, so a key that reached the client another way never meets a header parser that would quote it.
     private static void AddKey(HttpRequestMessage request, string key)
     {
         if (!GeminiSettings.IsHeaderValue(key) || !request.Headers.TryAddWithoutValidation("x-goog-api-key", key))
             throw new WebSearchProviderFaultException("Search:Gemini:ApiKey is not a valid header value.");
     }
 
-    // A refusal is about this host's identity, as a refused key is; anything else may pass.
     private async Task<string> AccessTokenAsync(CancellationToken ct)
     {
         try
@@ -86,7 +82,6 @@ internal sealed class GenerateContentCall(HttpClient http, GeminiSettings settin
         }
         catch (JsonException)
         {
-            // The parser's message quotes the answer: neither it nor the exception is passed on.
             throw new WebSearchUnavailableException("Gemini's answer is not JSON.");
         }
     }

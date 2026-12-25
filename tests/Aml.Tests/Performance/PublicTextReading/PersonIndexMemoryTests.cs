@@ -6,8 +6,6 @@ namespace Aml.Tests.Performance.PublicTextReading;
 [Performance(typeof(KeyedPages))]
 public class PersonIndexMemoryTests
 {
-    // 12 bytes a row, 32 and a bit a page: with three rows a page, 22.71 bytes a row. Building allocates what is then held and nothing
-    // else, and is counted on this thread alone, whatever other tests allocate.
     [Fact]
     public void A_million_rows_are_held_in_under_23_bytes_each()
     {

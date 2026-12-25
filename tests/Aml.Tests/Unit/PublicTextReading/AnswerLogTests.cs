@@ -3,7 +3,6 @@ using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>The log of one reading's event answers (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 [Unit(typeof(AnswerLog))]
 public sealed class AnswerLogTests
 {

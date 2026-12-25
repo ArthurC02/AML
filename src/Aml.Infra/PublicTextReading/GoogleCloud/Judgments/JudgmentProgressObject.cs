@@ -7,8 +7,6 @@ using Aml.Services.Ports;
 
 namespace Aml.Infra.PublicTextReading.GoogleCloud.Judgments;
 
-/// <summary>How far the collection of judgments has come, one object of the pages' bucket (cloud-platform.md#collection),
-/// changed only under its generation: of two runs at once, one stops.</summary>
 public sealed class JudgmentProgressObject(GoogleApi api, CloudPageSettings settings) : IJudgmentProgress, IJudgmentCoverage
 {
     private const string Name = "judgments/progress.json";

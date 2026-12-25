@@ -5,11 +5,8 @@ using Aml.Core.PublicTextReading.NewsModels.SuspectClauses;
 
 namespace Aml.Core.PublicTextReading.NewsModels.PairedEvidence;
 
-/// <summary>One subject's decided labels, and for each the probability and quote it is listed with when no entity of the subject
-/// lists it yet (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 internal sealed record DecidedEvents(int[] Entities, HashSet<string> Labels, IReadOnlyDictionary<string, (double P, string Quote)> Admitted)
 {
-    /// <summary>Throws <see cref="InvalidDataException"/> when a model or an input does not have the expected shape.</summary>
     internal static DecidedEvents Of(int s, int[] actors, DocumentEvidence d, bool auto)
     {
         var who = d.Options[s].Who;
@@ -37,19 +34,15 @@ internal sealed record DecidedEvents(int[] Entities, HashSet<string> Labels, IRe
             var settled = new EventSettlement(found, score, d.Models.AdditionBar, evidenced, paired, OwnClauseEvidence.Of(k, actors, d.Views), rival).Settled;
             var listed = PairedEvidenceRule.Lists(settled, paired, () => subject.Value[k], () => cast.Value[k]);
             if (!listed) return (k, false, 0);
-            // The readers' scores are read only where the rule asked them, so reading them here asks nothing again.
             float[] readers = settled ? [] : subject.Value[k] >= PairedEvidenceRule.Bar ? [subject.Value[k]] : [cast.Value[k]];
             var scores = d.Vote.Scores.TryGetValue((s, k), out var vote) ? [vote, score] : new[] { score };
             var agreements = d.Reading.Evidence.Where(t => t.Site.Label == h && actors.Contains(t.Site.Who) && t.Site.Paired).Select(t => t.Site.Agreement);
             var clauses = actors.SelectMany(a => d.Views[a]).Select(r => r.Prob.GetValueOrDefault(h));
-            // Never under the listing threshold, which is not a measured probability (watchlist-and-adverse-information.md#decision).
             var p = scores.Concat(agreements).Concat(clauses).Concat(readers).Where(float.IsFinite).Append(EventAnswers.EventThresholdAsFloat).Max();
             return (k, true, p);
         }
     }
 
-    /// <summary>A sentence of the text for an added label: the subject's strongest participant evidence for it, else the subject's
-    /// question with the highest answer for it, else the subject's first evidence sentence.</summary>
     private static string? Quote(int k, int[] actors, DocumentEvidence d)
     {
         string h = EventLabels.All[k];

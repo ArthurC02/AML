@@ -8,11 +8,9 @@ obj/
 StrykerOutput/
 __pycache__/
 
-# Local secrets: never committed
 .env
 .env.*
 
-# Infrastructure definitions (deploy/cloud): local OpenTofu state and inputs
 .terraform/
 *.tfstate*
 *.tfvars

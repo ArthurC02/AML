@@ -2,7 +2,6 @@ using System.Net;
 
 namespace Aml.Infra.PublicTextReading.Web.Fetch;
 
-/// <summary>One request to a site under the generic agent name; the site's delay runs from its reply or its failure.</summary>
 internal sealed class SiteRequests : IDisposable
 {
     private readonly HttpClient _http;
@@ -11,7 +10,6 @@ internal sealed class SiteRequests : IDisposable
 
     public SiteRequests(string agent, HttpMessageHandler handler, Sites sites)
     {
-        // The time limit is RequestTimeout per request, body included; HttpClient's own would end at the headers.
         _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
         (_agent, _sites) = (agent, sites);
     }

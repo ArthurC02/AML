@@ -12,19 +12,11 @@ using Aml.Services.PublicTextReading.Stages;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// CaseService takes a Case's stage readings through its port (INewsStageReadings), awaited before one pure analysis
-/// (pipeline-api-and-batch.md, platform-contract.md): the stored analysis is the one those readings give, no stage reader is
-/// asked, the in-process port stores what a port giving the readers' readings stores, each attached text reaches the news
-/// model once per analysis, and a Case without a request does not call the port.
-/// </summary>
 [Integration(typeof(CaseService))]
 public sealed class StageReadingsPortTests : ServiceTestBase
 {
-    // The analysis date the services give at T0 (2026-11-04T00:00Z): the bank's local date, 08:00 in Taipei.
     private static readonly DateOnly AsOf = new(2026, 11, 4);
 
-    // GC-02: one Profile with attached news and an ADVERSE_MEDIA condition.
     private static CaseInput Input() => TxtCaseReader.ReadFiles(GoldenCaseFiles.Read("GC-02"));
 
     private sealed class Model(string name, LegalStage? stage) : IStageReader
@@ -88,7 +80,6 @@ public sealed class StageReadingsPortTests : ServiceTestBase
         Assert.Contains(inProcess.Result.Hits, h => h.Conditions.Any(c => c.StageReaders is { Count: > 0 }));
     }
 
-    // Counts each question to the news model by text; tags nothing.
     private sealed class CountingNewsModel : INewsModel
     {
         public System.Collections.Concurrent.ConcurrentDictionary<string, int> Tagged { get; } = new(StringComparer.Ordinal);
@@ -101,8 +92,6 @@ public sealed class StageReadingsPortTests : ServiceTestBase
         public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs) => [];
     }
 
-    // Two Sanction-only Profiles (no adverse category, no adverse-news flag) with the same two attached items: no
-    // stage-reading request, and each text is read for both hits' digests.
     private static CaseInput SanctionOnly()
     {
         static NewsItem Item(string id, string text) => new(new(id), null, "標題", "某報", new PartialDate(2026, 5, 20), text);

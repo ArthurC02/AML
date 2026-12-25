@@ -51,6 +51,8 @@ All under the service API, the platform's only door. JSON; errors as RFC 9457 wi
 
 **A request holds the operation's fields and no other** (`Platform/Host/RequestBody.cs`). Not `application/json` is `415`; over the operation's limit `413`; not readable JSON, a value of another type or a field given twice `400 INVALID_REQUEST` `{ parameter: "body", problem: "MALFORMED" }`; a field the request does not have, at any depth and matched by case, `UNKNOWN_FIELD`. Each is refused whole before anything is asked, kept or queued, with a detail that quotes nothing of the body; `fix` names every field the operation takes. A field ignored would mislead: with a misspelt `waitSeconds` a caller would take the pages still `PENDING` for ones that never settle. A query string on any operation is refused too.
 
+- The platform's endpoints read their request body themselves (`RequestBody`) and never let the framework bind it, because the framework logs the parser's message, which quotes the body.
+
 ### Reading pages
 
 `readUrls`, `getDocument` and `getDocuments` serve the bank's `POST /api/v1/pages` and `GET /api/v1/pages/{pageId}`, the pages a Case names, a Case's URLs with their job, and a search run's pages.
@@ -132,6 +134,8 @@ It follows [the flow A lookup](system-overview.md#the-flow-a-lookup): names find
 - **The index** (`PersonIndex`) is the whole `name_key` table in memory, read by `tabledata.list` a part at a time, never by a query, without the documents in `tombstone`. A lookup that finds it older than five minutes reads it anew and waits (`FreshPersonIndex`): nothing is read between requests, so `evidence-api` needs no processor there. All who wait share one read; it is given up after 60 s, below the bank's 100 s, and then the answer is `503`, never one from an index past its age. So a name written is found at the latest five minutes after its reading is stored. An unreadable row is skipped, counted in a Warning, and makes every answer from that index incomplete.
 - **Its size and wait.** **22.71 bytes a row measured** on 1,000,000 invented rows, three a page (`PersonIndexMemoryTests`); reading them took **10 to 11 s measured** on a developer's machine, the network left out. With the network estimated at 5 to 15 s more, about 15 to 25 s for the first lookup in five minutes on each instance; at about 2,500,000 rows the 60 s are near. To be measured in a real project.
 - *Open:* which Cases look up unasked.
+- A read of the person index still unfinished after its 60 s is replaced by the next lookup, because an instance has no processor time between requests and the read may have stood still.
+- The index in memory holds a 64-bit hash of each name key, so two keys can share one: a document it gives is only one to read, and a person counts only after the name is matched on the page itself.
 
 ### `searchWeb`
 
@@ -186,6 +190,7 @@ The rule, a fresh `X-Request-Id` on every request to the platform, derived from 
 - **Recorded by the bank before it is sent**: a log entry `Platform {Operation}: sending request {RequestId}` (never the path, which can hold a page id), and the tag `aml.platform.request_id` on the current span, which carries the Case id; so a call that times out after the platform did the work is still joined.
 - **Recorded by the platform**: one line a request when it ends, `Request {Operation}: status {Status}, request id {RequestId}` (`RequestLineLogging.UseRequestLine`), and the same tag on its request span. The header is untrusted input: anything but exactly 32 characters of `0-9a-f` given once is recorded as absent, never written to a log or tag, and refuses nothing (`RequestIdTests`).
 - Not in it: the id in a fetch job's payload, a caller identity, usage records, an echo in the answer.
+- The request id's handler stands inside the identity's, so that a request for which no token could be had is not logged as sent.
 
 ### What does not cross
 
@@ -233,6 +238,7 @@ One shape for every source, whichever operation produced it: the page record ([r
 
 - An enum is a `STRING` holding its code; a hash 64 lower-case hex digits; a date known only to its precision a `STRING` in ISO form at that precision, never a `DATE`, which would invent a month or a day.
 - `REQUIRED` only for keys, the row's own time and a value the code never leaves out. Nothing has a default: a value not read stays null. A `REPEATED` column cannot be null, so a list not read and an empty list are both empty.
+- A query of a partitioned table must name the days it reads (`require_partition_filter`), so none scans a whole table by accident.
 - `extraction_id` is `<document_key>@<read_at>`, the instant in UTC to the microsecond. `extraction.schema_version` is the shape of these rows, not the wire's `schemaVersion`. A `document` row has no `PENDING`, since a fetched version never is.
 - Written null or empty, since no field of the code holds them yet: `document.kind`, `publisher` and `text_uri`; `extraction.pipeline_version`, `rules_version`, `models`, `prompt_hash` and `findings`; `person.masked` and the evidence's `quote`; `event.court` (`NewsEvent.Agency` is any agency, not a court), `case_number` and `length`.
 - **Names of people in public documents are personal data**: access to the tables is by the processing service's identity only. The columns a policy tag would restrict further are `person`'s `name`, `forms`, `stated_age`, `stated_birth_dates`, `stated_gender`, `identifiers`, `residence` and `occupation`, and `name_key.name_key`.
@@ -271,6 +277,9 @@ Why this way, by [Google's documentation](https://docs.cloud.google.com/bigquery
 
 A known limit: a job keeps its query parameters in BigQuery's job history for six months. It is public data and no customer's, but a removal does not reach it; to whom it shows them is to be seen in a real project.
 
+- The reading's instant is written into the SQL as a constant and not as a parameter, because only then does BigQuery read one partition.
+- A tombstone is deleted only inside an `IF EXISTS`, because a `DELETE` that removes nothing still conflicts with another document's transaction.
+
 ## Operating it
 
 - **Time**: one overall timeout a call, `Platform:TimeoutSeconds`; its default, bounds and order against the platform's own limits: [platform settings](pipeline-api-and-batch.md#platform-settings).
@@ -286,6 +295,8 @@ A known limit: a job keeps its query parameters in BigQuery's job history for si
 - **Request size**: the platform's body limit is the bank API's (`Api:MaxRequestBytes`, 100 MB), lower for `lookupPersons`. A body over it is `413` and not logged as a server error.
 - **Telemetry**: the clients log the count of items or the operation, the HTTP status, the duration and the request id; the platform its request line, what the stage readers log of a missing answer (the reader, the kind of failure, the time), its job worker's ids, counts and error codes, and a news model's failure. Neither logs a request body, a name, a text, a quote, a digest, a query or a URL (`PlatformApiTests`, `PlatformDocumentsApiTests`, at Trace).
 - **Request-line logging is off on both hosts.** The framework categories that write a request's path, query or body are kept above the level they write it at, for every provider (`Hosting/Host/RequestLineLogging.cs`): `Microsoft.AspNetCore.Hosting.Diagnostics` is off, since while it is enabled at any level it also begins the log scope whose `RequestPath` every line would carry; `HttpLoggingMiddleware`, `DfaMatcher`, `Kestrel.BadRequests` and `RequestDelegateFactory` are at Warning. A setting that turns any of them back on stops the start with a message naming the categories (`RequestLineLogging.ThrowIfOn`). The check runs once, so neither host's logging settings are to be reloaded at run time.
+- Every named `HttpClient` that calls the platform, `search`, Google, Gemini or the judgment source is registered with `RemoveAllLoggers`, because the client factory's own log lines write the URL, which can name a page, an object, an audience or a redirect link; a new client needs the same.
+- The Windows event log provider has a filter rule of its own that outranks a rule for every provider, so each silenced category is silenced for it by name as well.
 
 ### Three services
 
@@ -308,3 +319,8 @@ With `Platform:Role` the platform is three services ([the plan](../plan/cloud-pl
   - *Checked.* Cloud Run checks the token before the request reaches the platform; the platform itself checks no caller. Where nothing in front of it does, `readUrls` makes the platform fetch any public URL any caller sends, so it must then be reachable by the bank host only: the compose file publishes no port for it.
 - **Versions**: the path carries the major version (`/v1`); once launched, a field is only ever added within it. A request field the platform does not know yet is refused, so the platform is deployed before a caller that sends a new one.
 - **Idempotency**: `readUrls` is idempotent by each page's key and day; `searchWeb` keeps nothing of the query, so asking it again asks the provider again.
+- An HTTP client that carries a credential (a Google token, the judgment source's account) follows no redirect, because a redirect would hand the credential to another host.
+- The three minutes a token is dropped before its expiry must stay under five, because the metadata server gives a new token only in the last five minutes and before that returns the one it holds.
+- The request to `sts.googleapis.com` carries no `Authorization` header, which the token exchange may refuse.
+- The cluster's projected token is read from its file at every exchange and never kept, because the cluster replaces the file before the token expires.
+- Work that several callers wait for (a Google token, the judgment source's `Auth`, the read of the person index) runs under its own time limit and under no caller's cancellation, so one caller that goes away does not fail the others.

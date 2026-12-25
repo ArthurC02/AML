@@ -6,7 +6,6 @@ using Aml.Infra.PublicTextReading.Web.Pdf;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>Main text of made-up web pages, PDF running lines, robots.txt rules and the polite fetcher.</summary>
 [Unit(typeof(MainText), typeof(PdfText), typeof(Robots), typeof(PoliteFetcher))]
 public class WebTextTests
 {
@@ -54,10 +53,8 @@ public class WebTextTests
     [Fact]
     public void A_wrapper_holding_most_of_the_page_is_kept_whatever_its_name()
     {
-        // ASP.NET WebForms wraps the whole page in a <form>; a theme names its wrapper "no-sidebar".
         var html = $"<html><body><form id='form1'><div id='page' class='site no-sidebar'><div class='entry'><p>{Article}</p><p>{Article}</p></div></div></form></body></html>";
         Assert.Contains("提起公訴", MainText.FromHtml(html).Text, StringComparison.Ordinal);
-        // Whole class tokens: "shareholder" is not "share".
         Assert.Contains("股東名冊", MainText.FromHtml($"<html><body><div><p>{Article}</p><p class='shareholder-info'>股東名冊：本公司董事會決議通過，相關資料如下，請參閱。</p></div></body></html>").Text, StringComparison.Ordinal);
     }
 
@@ -149,7 +146,6 @@ public class WebTextTests
         ];
         Assert.Equal(["發布日期：115年11月3日", "第一頁內文", "第二頁內文", "第三頁內文"], PdfText.WithoutRunningLines(pages));
         Assert.Equal(["標題", "內文"], PdfText.WithoutRunningLines(["標題\n內文"]));
-        // A number inside the text (a table cell, an amount) is not a page number.
         Assert.Equal(["金額", "30000000", "內文"], PdfText.WithoutRunningLines(["金額\n30000000\n內文\n1"]));
         Assert.Equal(["內文一", "內文二"], PdfText.WithoutRunningLines(["標題\n內文一", "標題\n內文二"]));
     }
@@ -172,15 +168,12 @@ public class WebTextTests
             PdfText.Unwrap(text));
         Assert.Equal("The suspects were indicted for money laundering under the Act and detained by the court.",
             PdfText.Unwrap("The suspects were indicted for money\nlaundering under the Act and detained\nby the court."));
-        // A sentence closed by a quote or bracket ends the paragraph; a word and a number join with a space.
         Assert.Equal("被告於偵查中供稱：「我只是依指示提領款項。」\n檢察官認被告涉犯洗錢防制法，於今日提起公訴並求刑有期徒刑1年。",
             PdfText.Unwrap("被告於偵查中供稱：「我只是依指示提領款項。」\n檢察官認被告涉犯洗錢防制法，於今日提起公訴並求刑\n有期徒刑1年。"));
         Assert.Equal("The bank said revenue rose sharply this year in 2026 and it filed its quarterly report with the regulator on time.",
             PdfText.Unwrap("The bank said revenue rose sharply this year in\n2026 and it filed its quarterly report\nwith the regulator on time."));
-        // Text that is not wrapped (most lines end a sentence, as a web page's) is kept as it is.
         const string paragraphs = "第一段說明被告擔任車手提領款項之經過。\n第二段說明檢察官偵查之經過與證據\n第三段說明法院審理後判決有罪之理由。\n第四段說明沒收犯罪所得之部分。";
         Assert.Equal(paragraphs, PdfText.Unwrap(paragraphs));
-        // A short text, or one too short to tell a full line, is kept as it is.
         Assert.Equal("標題\n內文", PdfText.Unwrap("標題\n內文"));
     }
 
@@ -211,7 +204,6 @@ public class WebTextTests
     {
         var robots = Robots.Parse("User-agent: amlpoc-research\nSitemap: /sitemap.xml\nUser-agent: other\nDisallow: /\n\nUser-agent: *\nAllow: /", "Mozilla/5.0 (compatible; AmlPoC-research/0.1)");
         Assert.False(robots.Allows("/news"));
-        // "Mozilla" in the agent string is not the crawler's name.
         Assert.True(Robots.Parse("User-agent: Mozilla\nDisallow: /", "Mozilla/5.0 (compatible; AmlPoC-research/0.1)").Allows("/news"));
     }
 
@@ -239,7 +231,6 @@ public class WebTextTests
         Assert.Equal("UNSUPPORTED_MEDIA_TYPE", (await fetcher.GetAsync(new Uri("https://example.test/image"), ct)).Problem);
         Assert.Equal("TOO_LARGE", (await fetcher.GetAsync(new Uri("https://example.test/huge"), ct)).Problem);
         Assert.Equal("HTTP_STATUS:404", (await fetcher.GetAsync(new Uri("https://example.test/missing"), ct)).Problem);
-        // A redirect is a new request: its target is checked against robots.txt too.
         Assert.Equal("ROBOTS_DISALLOWED", (await fetcher.GetAsync(new Uri("https://example.test/go-secret"), ct)).Problem);
         Assert.Equal("https://example.test/page", (await fetcher.GetAsync(new Uri("https://example.test/go-page"), ct)).Page!.Url.ToString());
         Assert.DoesNotContain(handler.Requested, p => p.StartsWith("/secret", StringComparison.Ordinal));

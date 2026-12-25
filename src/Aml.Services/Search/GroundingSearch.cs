@@ -4,14 +4,12 @@ using Aml.Services.PublicTextReading.Pages;
 
 namespace Aml.Services.Search;
 
-/// <summary>The one orchestration of a Grounding Search, wherever it runs (external-sources.md#grounding-search-source-3).</summary>
 public sealed class GroundingSearch(IWebSearch provider, PageReceiver pages, IReadOnlyList<string> allowedHosts, TimeProvider clock, Action<Exception>? submitFailed = null)
     : IGroundingSearch
 {
     private const int SubmitAttempts = 3;
     private static readonly TimeSpan BetweenSubmits = TimeSpan.FromSeconds(1);
 
-    /// <summary>For all of them: short beside the caller's own limit, past which the paid answer would be lost after all.</summary>
     private static readonly TimeSpan SubmitWithin = TimeSpan.FromSeconds(10);
 
     public string Provider => provider.Provider;
@@ -38,7 +36,6 @@ public sealed class GroundingSearch(IWebSearch provider, PageReceiver pages, IRe
         return submitted;
     }
 
-    // Whatever failed, the answer goes on; only a caller that is gone ends it.
     private async Task<bool> SubmittedOnceAsync(List<string> urls, TimeSpan after, CancellationToken within, CancellationToken ct)
     {
         try
@@ -54,7 +51,6 @@ public sealed class GroundingSearch(IWebSearch provider, PageReceiver pages, IRe
         }
     }
 
-    /// <summary>Search:AllowedHosts, each an exact host or a leading-dot entry for every host under it; none keeps nothing.</summary>
     public static IReadOnlyList<string> Hosts(IEnumerable<string> allowedHosts) =>
         [.. allowedHosts.Select(h => PageHosts.Entry(h) ?? throw new InvalidOperationException($"Search:AllowedHosts holds '{h}', which is no host name."))];
 }

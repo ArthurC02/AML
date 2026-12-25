@@ -2,8 +2,6 @@ using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Participants.Words;
 
-/// <summary>The path features: the word classes before the trigger and from it, and on each side the person's rank
-/// and distance among the mentions (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 internal static class WordPath
 {
     private const int Before = 16, After = 12;

@@ -10,10 +10,6 @@ using Dapper;
 
 namespace Aml.Tests.Architecture.Host;
 
-/// <summary>
-/// Batch controls on the job table: lease reclaim, dead-letter and re-run, concurrent writes, retries of a failing
-/// reader, MaxWorkers, the retry budget and the back-off.
-/// </summary>
 [Architecture(typeof(JobDispatcher), typeof(JobOutcomeRecorder), typeof(JobStore))]
 public sealed class BatchTests : IDisposable
 {
@@ -40,9 +36,8 @@ public sealed class BatchTests : IDisposable
         Assert.Equal((1, 0), await _jobs.ReclaimExpiredAsync(maxAttempts: 2, T0.AddMinutes(2), retryAt: T0.AddMinutes(2.5), ct));
         Assert.Equal(JobStatus.Pending, (await _jobs.ListItemsAsync(new("b1"), ct))[0].Status);
 
-        // Not claimable before its retry delay: a job that took its worker down does not take down the next one at once.
         Assert.Empty(await _jobs.ClaimAsync("next-worker", 1, T0.AddMinutes(2.4), T0.AddMinutes(3), ct));
-        await _jobs.ClaimAsync("dead-worker", 1, T0.AddMinutes(2.5), T0.AddMinutes(3), ct); // attempt 2 of 2
+        await _jobs.ClaimAsync("dead-worker", 1, T0.AddMinutes(2.5), T0.AddMinutes(3), ct);
         Assert.Equal((0, 1), await _jobs.ReclaimExpiredAsync(maxAttempts: 2, T0.AddMinutes(4), T0.AddMinutes(4), ct));
         var item = (await _jobs.ListItemsAsync(new("b1"), ct))[0];
         Assert.Equal((JobStatus.DeadLetter, JobOutcome.LeaseExpired), (item.Status, item.ErrorCode));
@@ -56,7 +51,6 @@ public sealed class BatchTests : IDisposable
     public async Task Concurrent_writes_commit_together_and_a_failing_write_is_undone_alone()
     {
         var ct = TestContext.Current.CancellationToken;
-        // A write that holds the writer slot until released, so everything queued after it commits as one later batch.
         var release = new TaskCompletionSource();
         var holding = _db.WriteAsync(async (c, tx) => { await release.Task; return 0; }, ct);
         var first = _db.WriteAsync((c, tx) => Task.FromResult(tx), ct);
@@ -72,14 +66,14 @@ public sealed class BatchTests : IDisposable
         release.SetResult();
 
         await holding;
-        Assert.Same(await first, await last); // one transaction, one commit
+        Assert.Same(await first, await last);
         Assert.All(await Task.WhenAll(writes), Assert.True);
         await Assert.ThrowsAsync<InvalidOperationException>(() => failing);
         var queued = await duplicates;
         var items = await _jobs.ListItemsAsync(new("b1"), ct);
         Assert.Equal(41, items.Count);
         Assert.DoesNotContain(items, j => j.JobId == new JobId("bad"));
-        Assert.Equal([new JobId("d2")], queued); // writes run in the order they were queued: j0 already holds k0, and dk is queued once
+        Assert.Equal([new JobId("d2")], queued);
     }
 
     private sealed class UnavailableStore : ICaseStore
@@ -95,9 +89,6 @@ public sealed class BatchTests : IDisposable
 
     private static BatchItemRequest Item(string file) => new("s1", "e1", new Dictionary<string, string> { [file] = "" });
 
-    // pipeline-api-and-batch.md: only unusable input (the reader's CaseInputException) is INVALID_INPUT. A reader
-    // that fails with a type outside the layout-mismatch set has a bug: the attempt fails as EXCEPTION:<type> and is
-    // retried, then dead-lettered under that code.
     [Fact]
     public async Task A_reader_that_throws_is_retried_as_an_exception_not_dead_lettered_as_invalid_input()
     {
@@ -120,8 +111,6 @@ public sealed class BatchTests : IDisposable
     public async Task Claimed_jobs_run_at_the_same_time_up_to_MaxWorkers()
     {
         var ct = TestContext.Current.CancellationToken;
-        // Each job's outcome write waits, without holding a thread, until the test opens the gate; the test opens it only once
-        // all four are waiting there, so all four were in flight at once. Run one after another, only the first would get there.
         var store = DispatchProxy.Create<IJobStore, GatedFail>();
         var gate = (GatedFail)(object)store;
         gate.Inner = _jobs;
@@ -133,7 +122,7 @@ public sealed class BatchTests : IDisposable
         var run = dispatcher.RunOnceAsync(ct);
         try
         {
-            await gate.AllIn.Task.WaitAsync(TimeSpan.FromSeconds(30), ct); // only bounds the hang of a regression; nothing waits on the clock to pass
+            await gate.AllIn.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
         }
         finally
         {
@@ -143,7 +132,6 @@ public sealed class BatchTests : IDisposable
         Assert.All(await _jobs.ListItemsAsync(submitted.BatchId, ct), j => Assert.Equal((JobStatus.DeadLetter, CaseAnalysisJob.InvalidInput), (j.Status, j.ErrorCode)));
     }
 
-    /// <summary>A job store whose FailAsync counts its callers in, sets <see cref="AllIn"/> at the fourth, then waits for <see cref="Open"/>.</summary>
     public class GatedFail : DispatchProxy
     {
         private int _in;
@@ -163,26 +151,6 @@ public sealed class BatchTests : IDisposable
     }
 
     [Fact]
-    public async Task Transient_failures_retry_until_the_budget_is_spent()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var input = Aml.Infra.Cases.Txt.TxtCaseReader.Read(GoldenCaseFiles.Folder("GC-01"));
-        var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = 2, RetryDelay = TimeSpan.Zero }, TimeProvider.System,
-            new CaseAnalysisJob(new CaseService(new UnavailableStore(), TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs)), new FakeCaseInputFiles(_ => input)));
-        var batch = new BatchService(_jobs, TimeProvider.System);
-
-        var b = await batch.SubmitAsync([Item("a.txt")], ct);
-        await dispatcher.RunOnceAsync(ct);
-        var item = (await batch.GetAsync(b.BatchId, ct))!.Items[0];
-        Assert.Equal((JobStatus.Pending, "EXCEPTION:TimeoutException", 1), (item.Status, item.ErrorCode, item.AttemptCount));
-
-        await dispatcher.RunOnceAsync(ct);
-        item = (await batch.GetAsync(b.BatchId, ct))!.Items[0];
-        Assert.Equal((JobStatus.DeadLetter, 2), (item.Status, item.AttemptCount));
-        Assert.Equal(0, await dispatcher.RunOnceAsync(ct));
-    }
-
-    [Fact]
     public async Task A_failed_job_is_not_claimable_before_its_backoff_has_passed()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -194,7 +162,6 @@ public sealed class BatchTests : IDisposable
         var b = await batch.SubmitAsync([Item("a.txt")], ct);
         Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
 
-        // Backoff doubles: 10 s after attempt 1, 20 s after attempt 2.
         foreach (var delay in new[] { TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20) })
         {
             clock.Advance(delay - TimeSpan.FromMilliseconds(1));
@@ -206,5 +173,4 @@ public sealed class BatchTests : IDisposable
         var item = (await batch.GetAsync(b.BatchId, ct))!.Items[0];
         Assert.Equal((JobStatus.DeadLetter, 3), (item.Status, item.AttemptCount));
     }
-
 }

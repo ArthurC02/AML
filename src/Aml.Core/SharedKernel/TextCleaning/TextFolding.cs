@@ -3,19 +3,10 @@ using System.Text;
 
 namespace Aml.Core.SharedKernel.TextCleaning;
 
-/// <summary>
-/// ForReading, HalfWidth* and NfkcKeepingLength keep length, so a folded offset is the stored offset; Nfkc, Nfd and Nfc
-/// may change it (extraction-and-normalization.md#text-cleaning).
-/// </summary>
 public static class TextFolding
 {
-    /// <summary>Keeps length; the same string when there is no full-width digit.</summary>
     public static string HalfWidthDigits(string s) => s.AsSpan().IndexOfAnyInRange('０', '９') < 0 ? s : Map(s, c => TextCharacters.IsFullWidthDigit(c) ? (char)(c - FullWidthOffset) : c);
 
-    /// <summary>
-    /// Keeps length, idempotent. Every reader that searches names folds its text and names with it at its entry, so they
-    /// meet in one form whoever calls the reader.
-    /// </summary>
     public static string ForReading(string s)
     {
         var first = FirstReadingFold(s);
@@ -27,7 +18,6 @@ public static class TextFolding
         });
     }
 
-    // Vectorised: a compatibility ideograph that maps to itself is passed over.
     private static int FirstReadingFold(string s)
     {
         var letter = s.AsSpan().IndexOfAny(FullWidthLettersAndDigits);
@@ -43,7 +33,6 @@ public static class TextFolding
         return at < 0 ? -1 : at + from;
     }
 
-    // The exact set: a range over the whole full-width block would stop at ，：；？ in every Chinese sentence.
     private static readonly SearchValues<char> FullWidthLettersAndDigits =
         SearchValues.Create([.. Enumerable.Range('０', 10).Concat(Enumerable.Range('Ａ', 26)).Concat(Enumerable.Range('ａ', 26)).Select(c => (char)c)]);
 
@@ -62,7 +51,6 @@ public static class TextFolding
     public static string HalfWidthAsciiAndSpace(string s) =>
         Map(s, c => IsFullWidthAscii(c) ? (char)(c - FullWidthOffset) : c == TextCharacters.IdeographicSpace ? ' ' : c);
 
-    /// <summary>Skipped for ASCII and CJK Unified Ideographs only, which no form changes. May change length (㈱ → (株)).</summary>
     public static string Nfkc(string s) => IsNormalizationInvariant(s) ? s : Normalize(s, NormalizationForm.FormKC);
 
     public static bool IsNormalizationInvariant(string s)
@@ -72,7 +60,6 @@ public static class TextFolding
         return i == s.Length;
     }
 
-    /// <summary>As the news models' training data was prepared; <paramref name="lowerAsciiLetters"/> lowers a one-letter result only.</summary>
     public static string NfkcKeepingLength(string text, bool lowerAsciiLetters = false)
     {
         var b = new StringBuilder(text.Length);
@@ -85,7 +72,6 @@ public static class TextFolding
         return b.ToString();
     }
 
-    // A rune whose form changes its length is kept as written.
     private static void AppendKeepingLength(StringBuilder b, string s, bool valid, bool lowerAsciiLetters)
     {
         var n = valid ? s.Normalize(NormalizationForm.FormKC) : s;
@@ -101,8 +87,6 @@ public static class TextFolding
 
     public static string Nfc(string s) => Normalize(s, NormalizationForm.FormC);
 
-    // string.Normalize refuses a lone surrogate and U+FFFE: each lone surrogate and noncharacter is kept as written and the
-    // text on either side normalized on its own (a noncharacter is a starter: nothing composes across it).
     private static string Normalize(string s, NormalizationForm form)
     {
         StringBuilder? b = null;
@@ -118,7 +102,6 @@ public static class TextFolding
         return b is null ? s.Normalize(form) : b.Append(s[start..].Normalize(form)).ToString();
     }
 
-    // The next lone surrogate or noncharacter at or after from, and its length; -1 when there is none.
     private static (int At, int Used) NextUnnormalizable(string s, int from)
     {
         var used = 0;

@@ -6,10 +6,6 @@ using Aml.Tests.Synthetic;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// A page snapshot pinned in a synthetic Case's files is read as the page with its hash, never as an attachment
-/// (external-sources.md#common-path).
-/// </summary>
 [Integration(typeof(PageCandidates))]
 public class PageCandidateSyntheticTests
 {
@@ -20,7 +16,6 @@ public class PageCandidateSyntheticTests
         new(PageId, Url, PageStatus.Read, new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero), null, Url, "text/html", "詐欺案起訴",
             new DateTimeOffset(2026, 11, 20, 8, 0, 0, TimeSpan.Zero), "C0FFEE", text, PageReadings.Read(PageId, text, null, []).Persons, []);
 
-    // A file pinned before the page lost its job ids may still name them, null: it reads as the same page.
     [Theory]
     [InlineData("")]
     [InlineData("\"jobId\":null,\"batchId\":null,")]

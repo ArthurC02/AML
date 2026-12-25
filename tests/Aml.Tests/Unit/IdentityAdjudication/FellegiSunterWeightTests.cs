@@ -6,7 +6,6 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-/// <summary>The Fellegi-Sunter match weight sums the weights of every group compared.</summary>
 [Unit(typeof(FellegiSunter))]
 public class FellegiSunterWeightTests
 {
@@ -29,11 +28,10 @@ public class FellegiSunterWeightTests
             [EvidenceGroup.Document] = new(EvidenceGroup.Document, Direction.Conflict, ComparisonStatus.Conflict),
             [EvidenceGroup.Address] = new(EvidenceGroup.Address, Direction.Neutral, ComparisonStatus.Uncertain),
         };
-        // The default set fs-synthetic-2-t1 holds the trained fs-synthetic-2 table: NATIONALITY:EXACT and DATE_OF_BIRTH:MONTH are not in it (0).
         var expected =
-            Math.Log2(0.7840165721761884 / 0.2805881848580983)        // NAME:EXACT: 1.482
-            + Math.Log2(0.004346926102256262 / 0.13647381178206344)   // GENDER:DIFFERENT: −4.972
-            + Math.Log2(0.5174506828528073 / 0.9956803455723542);     // DOCUMENT:DIFFERENT: −0.944
+            Math.Log2(0.7840165721761884 / 0.2805881848580983)
+            + Math.Log2(0.004346926102256262 / 0.13647381178206344)
+            + Math.Log2(0.5174506828528073 / 0.9956803455723542);
         var score = FellegiSunter.Weigh(evidence, Customer(), Profile("1", ["Chang Wen-hua"]));
         Assert.Equal(5, score.Terms.Count);
         Assert.Equal(expected, score.Total, 9);

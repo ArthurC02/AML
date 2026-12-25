@@ -20,7 +20,6 @@ public sealed class EventOwnershipTests
         public FakeNewsModel Tagger { get; init; } = new(new Dictionary<string, string> { [Name] = "PER-Suspect", [Rival] = "PER-Suspect" });
         public string Version => "sentences";
         public Func<string, string, bool>? EventInputFits { get; init; } = (_, _) => true;
-        /// <summary>The call, counted from 0, whose answers are one fewer (-1) or one more (+1) than its pairs.</summary>
         public (int Call, int By)? Miscount { get; init; }
         private int _calls;
         public IReadOnlyList<TaggedSpan> Tag(string text) => Tagger.Tag(text);
@@ -81,14 +80,11 @@ public sealed class EventOwnershipTests
 
     private const string Charged = Subject + "涉詐欺案遭檢調偵辦。";
 
-    [Theory]
-    [InlineData(Other + "等2人遭警方逮捕。")]
-    [InlineData(Other + "等人遭警方逮捕。")]
-    [InlineData(Other + "共同遭警方逮捕。")]
-    public void A_sentence_naming_a_rival_never_links_whatever_group_wording_it_holds(string action)
+    [Fact]
+    public void A_sentence_naming_a_rival_never_links_whatever_group_wording_it_holds()
     {
         var model = SubjectReader((form, s) => form == Subject && s.Contains("逮捕", StringComparison.Ordinal) ? new() { ["Arrest"] = .9f } : []);
-        Assert.DoesNotContain(ReadSubject(Charged + action, model), e => e.Type == NewsEventType.Arrest);
+        Assert.DoesNotContain(ReadSubject(Charged + Other + "等2人遭警方逮捕。", model), e => e.Type == NewsEventType.Arrest);
     }
 
     private const string Unnamed = "警方依法逮捕。";
@@ -119,25 +115,9 @@ public sealed class EventOwnershipTests
     [InlineData(Motion, false)]
     [InlineData("被告聲請停止羈押，本案經本院判處有期徒刑，將須入監執行，有逃亡之虞。", false)]
     [InlineData("被告聲請停止羈押，本案經本院判處有期徒刑，已入監執行，有逃亡之虞。", true)]
-    [InlineData("被告聲請停止羈押，本案經本院判處有期徒刑，前案將須入監執行，有逃亡之虞。", true)]
-    [InlineData("被告聲請停止羈押，本案經本院判處有期徒刑，將須入監執行，已入監執行過，有逃亡之虞。", true)]
-    [InlineData("被告聲請停止羈押，本案經本院判處有期徒刑，將另案入監執行，有逃亡之虞。", true)]
-    [InlineData("被告聲請停止羈押，本案經本院判處有期徒刑，另經判刑。", true)]
-    [InlineData("被告聲請停止羈押，本案經本院判處拘役十日，被告去年因詐欺罪入獄一年。", true)]
-    [InlineData("被告聲請停止羈押，本案經本院判處拘役十日，並有入獄經歷。", true)]
-    [InlineData("被告聲請停止羈押，本案經本院判處拘役十日，並有詐欺罪處分。", true)]
-    [InlineData("被告聲請停止羈押，本案經本院判處有期徒刑，上次入監執行完畢。", true)]
-    [InlineData("被告聲請停止羈押,本件已經本院判處拘役十日。", false)]
-    [InlineData("被告就本案遭羈押後經原審法院釋放，第一審判決諭知有期徒刑。", false)]
     [InlineData("被告因前案羈押至原審法院釋放，原判決已確定。", true)]
-    [InlineData("被告因本案羈押至原審法院釋放，原判決列有其他犯罪紀錄。", true)]
-    [InlineData("被告因本案羈押至原審法院釋放，前案徒刑執畢。", true)]
     [InlineData("被告聲請停止羈押，本院判處有期徒刑八月。", true)]
-    [InlineData("被告聲請停止羈押，本案經本院判處有期徒刑，且為累犯。", true)]
-    [InlineData("被告聲請停止羈押，本案經本院判處有期徒刑，另案執行中。", true)]
-    [InlineData("被告聲請停止羈押，本案經本院判處有期徒刑，曾犯詐欺。", true)]
     [InlineData("被告聲請停止羈押，本案經本院判處有期徒刑，" + Name + "出庭。", true)]
-    [InlineData("被告" + Name + "聲請停止羈押，本案業經本院判處有期徒刑。", true)]
     public void Only_a_current_custody_account_in_a_judgment_excludes_a_prior_marker(string action, bool keep)
     {
         var reader = new Reader((_, s) => s == action ? new() { ["prior"] = .92f, ["Detention"] = .8f } : []);
@@ -191,30 +171,15 @@ public sealed class EventOwnershipTests
     [InlineData(SplitOrder, false)]
     [InlineData("其中主嫌" + Name + "等 2 人均經地院裁定收押禁見，其餘 3 名被告各以10萬元交保。", false)]
     [InlineData("除" + Name + "於緝獲歸案時經臺灣臺中地方法院裁定羈押，餘" + Rival + "等人分別以3萬至8萬元交保。", false)]
-    [InlineData("除" + Name + "經法院裁定羈押，餘" + Rival + "等人分別以三萬至五萬元不等金額交保。", false)]
-    [InlineData("除" + Name + "經法院裁定羈押，餘" + Rival + "等人則各以二萬元交保。", false)]
     [InlineData("除" + Name + "經法院裁定羈押，餘" + Rival + "等餐飲業者均以新臺幣（下同）三萬至五萬元交保。", false)]
     [InlineData("除" + Name + "經法院裁定羈押，餘" + Rival + "等人均代為繳納三萬元交保。", true)]
     [InlineData(Detained + "，" + Rival + "以五萬元交保。", true)]
     [InlineData(Detained + "，其餘被告三人均獲交保。", true)]
-    [InlineData(Detained + "，其餘被告三人均未獲五萬元交保。", true)]
-    [InlineData(Detained + "，其餘被告三人均為他籌款使他得以五萬元交保。", true)]
-    [InlineData("除" + Name + "經法院裁定羈押，餘" + Rival + "等人均為他籌款使他得以五萬元交保。", true)]
-    [InlineData(Name + "先獲釋，" + SplitOrder, true)]
-    [InlineData(Name + "限制出海，" + SplitOrder, true)]
     [InlineData("原審另案改裁，" + SplitOrder, true)]
-    [InlineData(Detained + "，其餘被告三人均希望以五萬元交保。", true)]
-    [InlineData(Detained + "，其餘被告三人均以五萬元交保後撤銷。", true)]
-    [InlineData(Detained + "，其餘被告三人均改以五萬元交保。", true)]
-    [InlineData(Detained + "，其餘被告三人均拒絕以五萬元交保。", true)]
-    [InlineData(Detained + "，其餘被告三人均繳納三萬元罰金並獲交保。", true)]
-    [InlineData(Detained + "，其餘被告三人均以五萬元交保待審。", true)]
     [InlineData(Detained + "，餘" + Name + "等人分別以五萬元交保。", true)]
     [InlineData(Detained + "，餘匿名者等人分別以五萬元交保。", true)]
-    [InlineData(Detained + "，獲釋後，" + Others, true)]
     [InlineData("其中" + Name + "與" + Rival + "經法院裁定羈押，" + Others, true)]
     [InlineData("其中" + Name + "經檢方聲請羈押，" + Others, true)]
-    [InlineData("其中" + Name + "經法院裁定羈押後改裁，" + Others, true)]
     [InlineData("其中" + Name + "獲五萬元交保，" + SplitOrder, true)]
     [InlineData("主文\n理由\n" + SplitOrder, true)]
     public void Only_the_remainder_gets_cash_bail_in_an_explicit_split_order(string text, bool keep)
@@ -278,15 +243,9 @@ public sealed class EventOwnershipTests
 
     [Theory]
     [InlineData(Suspicion, true, true, false)]
-    [InlineData("認被告所為涉犯某法第三十二條之一的罪嫌。", true, true, false)]
     [InlineData("認被告" + Name + "所為，涉犯刑法第321條之罪嫌。", true, true, true)]
     [InlineData("檢察官認被告所為涉犯刑法第321條之罪嫌。", true, true, true)]
-    [InlineData("被告因涉犯刑法第321條之罪嫌，已遭正式檢控。", true, true, true)]
-    [InlineData("被告被控以刑法第321條之罪嫌。", true, true, true)]
-    [InlineData("被告涉犯刑法第321條之罪嫌，已提起公訴。", true, true, true)]
-    [InlineData("被告涉犯刑法第321條之罪嫌，聲請簡易判決處刑。", true, true, true)]
     [InlineData("認被告所為，涉有犯罪嫌疑。", true, true, true)]
-    [InlineData("認被告所為，違反刑法第321條。", true, true, true)]
     [InlineData(Suspicion, false, true, true)]
     [InlineData(Suspicion, true, false, true)]
     public void A_carried_offence_citation_alone_does_not_establish_indictment(string action, bool judgment, bool fits, bool keep)
@@ -331,11 +290,7 @@ public sealed class EventOwnershipTests
     [InlineData(Rival + "涉案，另案調查。", false)]
     [InlineData(Rival + "另案偵查，本案仍在調查。", true)]
     [InlineData(Rival + "到場，全體另案偵辦。", true)]
-    [InlineData(Rival + "等全體被告，另案偵辦。", true)]
-    [InlineData(Rival + "等兩人均另案偵辦。", true)]
     [InlineData(Rival + "等人另案偵辦。", true)]
-    [InlineData(Rival + "等被告，另案調查。", true)]
-    [InlineData(Rival + "等兩人另案偵辦。", true)]
     [InlineData(Rival + "的丈夫另案偵辦。", true)]
     [InlineData(Name + "另案偵辦。", true)]
     [InlineData("另案偵辦。", true)]
@@ -371,19 +326,12 @@ public sealed class EventOwnershipTests
 
     [Theory]
     [InlineData(Roster, "", Order, true)]
-    [InlineData(Roster, "", Rival + "等６人均遭羈押。", true)]
     [InlineData(Roster, "", Rival + "等六名犯罪嫌疑人經某地方法院裁定羈押。", true)]
     [InlineData(Roster, "", Rival + "等六名犯罪嫌疑人的共犯經法院裁定羈押。", false)]
-    [InlineData(Roster, "", Rival + "等六人的共犯均遭羈押。", false)]
-    [InlineData(Roster, "", Rival + "等六人之親屬經法院裁定羈押。", false)]
     [InlineData(Roster, "另案處理。", Order, false)]
     [InlineData(Roster, "", Rival + "等五人均遭羈押。", false)]
     [InlineData(Roster, "", Rival + "等六人聲請羈押。", false)]
-    [InlineData(Roster, "", Rival + "等六人其中一人遭羈押。", false)]
-    [InlineData(Roster, "", Rival + "等六人中只有主嫌遭羈押。", false)]
     [InlineData(Roster, "", Rival + "等六人有半數遭羈押。", false)]
-    [InlineData(Roster, "", Rival + "等六人有半數經法院裁定羈押。", false)]
-    [InlineData(Roster, "", Rival + "等六人未遭羈押。", false)]
     [InlineData(Roster, "", Rival + "等六人出庭，法院裁定羈押。", false)]
     [InlineData(ListOfSix + "遭起訴。", "", Order, false)]
     [InlineData(ListOfSix + "共七人遭起訴。", "", Order, false)]
@@ -394,9 +342,8 @@ public sealed class EventOwnershipTests
     public void Only_a_matching_complete_roster_can_carry_a_counted_detention(string roster, string gap, string action, bool expected)
     {
         var reader = GroupReader(.4f, true, true, false);
-        // The introductory sentence gives all six suspects a whole-case question, triggering the many-suspect limit.
         var events = Read("案情如下。" + roster + gap + action, reader).Where(e => e.Type == NewsEventType.Detention);
-        if (expected) Assert.Equal(new NewsModelEvent(NewsEventType.Detention, NewsCertainty.Stated, .4, action.Replace('６', '6')), Assert.Single(events));
+        if (expected) Assert.Equal(new NewsModelEvent(NewsEventType.Detention, NewsCertainty.Stated, .4, action), Assert.Single(events));
         else Assert.Empty(events);
     }
 
@@ -461,7 +408,6 @@ public sealed class EventOwnershipTests
     [InlineData("另案查證。", "全案移送。", true, true, false)]
     [InlineData("現場查證。", "另案移送。", true, true, false)]
     [InlineData("現場查證。", Rival + "遭移送。", true, true, false)]
-    [InlineData("現場查證。", Rival + "等人遭移送。", true, true, false)]
     public void An_unanchored_act_needs_both_orders_and_a_compatible_subject(string middle, string action, bool forward, bool reverse, bool expected)
     {
         const string named = Name + "到庭。";

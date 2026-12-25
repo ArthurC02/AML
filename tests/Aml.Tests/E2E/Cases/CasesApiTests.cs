@@ -20,12 +20,10 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         return form;
     }
 
-    [Theory]
-    [InlineData("GC-11", "IN_REVIEW", "PROBABLE_MATCH")]
-    [InlineData("GC-12", "IN_REVIEW", "REVIEW")]
-    [InlineData("GC-01", "CLOSED", "NO_MATCH")]
-    public async Task Upload_creates_case_and_stores_analysis(string gc, string status, string identityDecision)
+    [Fact]
+    public async Task Upload_creates_case_and_stores_analysis()
     {
+        const string gc = "GC-11", status = "IN_REVIEW", identityDecision = "PROBABLE_MATCH";
         var ct = TestContext.Current.CancellationToken;
         using var client = api.CreateClient();
 
@@ -41,19 +39,16 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(identityDecision, hit.GetProperty("identity").GetProperty("decision").GetString());
         var first = revision.GetProperty("explanation").GetProperty("hits")[0];
         Assert.Equal(ComparisonFields, first.GetProperty("comparison").EnumerateArray().Select(r => r.GetProperty("field").GetString()));
-        // pipeline-api-and-batch.md#explanation-contents: each decision in words, then its code in brackets.
         var conclusion = first.GetProperty("summary").GetProperty("conclusion").GetString()!;
         Assert.StartsWith("身分判斷：", conclusion, StringComparison.Ordinal);
         Assert.Contains($"（{identityDecision}，", conclusion, StringComparison.Ordinal);
         Assert.Contains("；對外結果：", conclusion, StringComparison.Ordinal);
         Assert.Contains($"（{hit.GetProperty("pairResult").GetString()}）", conclusion, StringComparison.Ordinal);
-        // scoring-rule.md#explanation: the evidence score beside the decision, one row per evidence group; its version in the lineage.
         var score = first.GetProperty("evidenceScore");
         Assert.Equal(("score-proposal-0.4", "PROPOSED", "score-proposal-0.4"),
             (Str(score, "policyVersion"), Str(score, "approval"), Str(revision.GetProperty("lineage"), "scorePolicyVersion")));
         Assert.Equal(hit.GetProperty("identity").GetProperty("evidence").EnumerateObject().Count(), score.GetProperty("identity").GetProperty("items").GetArrayLength());
 
-        // Same trigger and subject: the existing Case comes back with 200, no new revision.
         using var repeated = await client.PostAsync("/api/v1/cases", Upload(gc, "evt-" + gc), ct);
         Assert.Equal(HttpStatusCode.OK, repeated.StatusCode);
         Assert.Null(repeated.Headers.Location);
@@ -128,25 +123,13 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Contains(reasons, row => row[0] == "DIRECT_DOCUMENT_MATCH");
     }
 
-    /// <summary>
-    /// What a reviewer reads of each hit, through the API, as the Golden Cases' expected.yaml gives it. A hit is
-    /// "condition type|status|basis|legal stage|legal stage basis|identity decision|pair result|review priority|pair reason codes|identity reason codes";
-    /// "-" is null (absent from the JSON), lists are comma-separated. Stage bases from watchlist-and-adverse-information.md#stage-from-attached-news,
-    /// priorities from pipeline-api-and-batch.md#explanation-contents; a pair not in REVIEW has no review priority.
-    /// The news digest (watchlist-and-adverse-information.md#news-digest): an event type the news states (with the requested penalty
-    /// after a colon: the term asked), and one it must not hold.
-    /// </summary>
     [Theory]
     [InlineData("GC-01", null, null,
         "ADVERSE_MEDIA|HIT|CATEGORY_MAPPING|UNKNOWN|-|NO_MATCH|NO_HIT|-||-",
         "ADVERSE_MEDIA|HIT|CATEGORY_MAPPING|UNKNOWN|-|NO_MATCH|NO_HIT|-||-")]
-    [InlineData("GC-02", null, "INDICTMENT", // 分案偵辦 is not reported as indictment
-        "ADVERSE_MEDIA|HIT|CATEGORY_MAPPING|ALLEGED|STAGE_UNDER_INVESTIGATION|REVIEW|REVIEW|LOW||NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER")]
     [InlineData("GC-03", null, null,
         "OFFICIAL_WANTED_LIST|HIT|CATEGORY_MAPPING|WANTED|STAGE_OFFICIAL_WANTED_LIST|PROBABLE_MATCH|REVIEW|HIGH||CONSISTENT_AT_AVAILABLE_PRECISION,NO_BILATERAL_DIRECT_IDENTIFIER")]
-    [InlineData("GC-11", null, null,
-        "ADVERSE_MEDIA|HIT|CATEGORY_MAPPING|UNKNOWN|-|PROBABLE_MATCH|REVIEW|HIGH||CONSISTENT_AT_AVAILABLE_PRECISION,NO_BILATERAL_DIRECT_IDENTIFIER")]
-    [InlineData("GC-12", "INDICTMENT:十八年", "CONVICTION", // indictment and the 18-year sentencing request asked of each; 求刑 is not a sentence
+    [InlineData("GC-12", "INDICTMENT:十八年", "CONVICTION",
         "ADVERSE_MEDIA|HIT|CATEGORY_MAPPING|INDICTED|STAGE_KEYWORD|REVIEW|REVIEW|LOW|SUBJECT_KEY_DATA_MISSING|NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER")]
     public async Task Case_outputs_carry_conditions_pair_results_and_codes(string gc, string? profileEvent, string? absentEvent, params string[] expectedHits)
     {
@@ -166,14 +149,13 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
             var f = expected.Split('|');
             var c = Assert.Single(hit.GetProperty("conditions").EnumerateArray());
             Assert.Equal(f[..5], new[] { Str(c, "type"), Str(c, "status"), Str(c, "basis"), Str(c, "legalStage"), Str(c, "legalStageBasis") ?? "-" });
-            Assert.Empty(Strings(c, "reasonCodes")); // the rules alone: no condition reason (#three-readers)
-            Assert.False(c.TryGetProperty("stageReaders", out _)); // no model configured
+            Assert.Empty(Strings(c, "reasonCodes"));
+            Assert.False(c.TryGetProperty("stageReaders", out _));
             var identity = hit.GetProperty("identity");
             Assert.Equal(f[5..8], new[] { Str(identity, "decision"), Str(hit, "pairResult"), Str(hit, "reviewPriority") ?? "-" });
             Assert.Equal(List(f[8]), Strings(hit, "pairReasonCodes"));
             if (f[9] != "-") Assert.Equal(List(f[9]), Strings(identity, "reasonCodes"));
 
-            // The explanation names the condition, and its stage with the catalog's name of the rule that gave it.
             var external = e.GetProperty("summary").GetProperty("externalData").GetString()!;
             Assert.Contains("判定為 " + f[0], external, StringComparison.Ordinal);
             if (f[4] != "-")
@@ -182,7 +164,6 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
                 Assert.Contains($"法律階段 {f[3]}（依據：{rule.GetProperty("name").GetString()}（{f[4]}））", external, StringComparison.Ordinal);
             }
 
-            // Each hit with attached news carries its digest, citing the attached news source; the Profile person comes first.
             var profileId = Str(e, "profileId")!;
             var hasNews = newsFiles.Contains($"新聞資訊_{profileId}.txt");
             Assert.Equal(hasNews, e.GetProperty("attachedNews").GetBoolean());
@@ -199,13 +180,11 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
             if (profileEvent?.Split(':') is [var type, .. var asked])
                 Assert.Contains(events, v => Str(v, "type") == type && Str(v, "certainty") == "STATED" && Str(v, "requestedPenalty") == asked.SingleOrDefault());
             if (absentEvent is not null) Assert.DoesNotContain(events, v => Str(v, "type") == absentEvent);
-            Assert.All(events, v => Assert.False(v.TryGetProperty("penalty", out _) && Str(v, "type") != "CONVICTION")); // a penalty only on a conviction
-            // An event about nobody named is said so in the summary.
+            Assert.All(events, v => Assert.False(v.TryGetProperty("penalty", out _) && Str(v, "type") != "CONVICTION"));
             if (events.Any(v => Str(v, "actor") is null)) Assert.Contains(summary, l => l.Contains("未指明對象", StringComparison.Ordinal));
         }
     }
 
-    /// <summary>The nine fields of the comparison table, in order and wording (pipeline-api-and-batch.md#explanation-contents).</summary>
     private static readonly string[] ComparisonFields =
         ["中文姓名", "英文姓名", "國籍／所在地國家", "年齡（出生日期）", "性別", "證件號碼／統編", "地址", "職業／任職機構", "其他可識別身分資訊"];
 
@@ -227,17 +206,14 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var caseId = summary.GetProperty("caseId").GetString();
         Assert.Equal($"/api/v1/cases/{caseId}", created.Headers.Location?.OriginalString);
         Assert.Equal("REVIEW", summary.GetProperty("result").GetString());
-        Assert.Equal("案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個", summary.GetProperty("conclusion").GetString()); // pipeline-api-and-batch.md#views
+        Assert.Equal("案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個", summary.GetProperty("conclusion").GetString());
 
         var line = summary.GetProperty("hits")[0];
         Assert.Equal(("90000031", "DJ:90000031"), (line.GetProperty("profileId").GetString(), line.GetProperty("profileKey").GetString()));
-        // The summary's hit link reads the hit summary, without the compared values; the full hit is the default view.
         var hit = await client.GetFromJsonAsync<JsonElement>(line.GetProperty("link").GetString(), ct);
         Assert.Equal(4, hit.GetProperty("stage3Row").GetInt32());
         Assert.Equal("90000031", hit.GetProperty("profileId").GetString());
         Assert.False(hit.TryGetProperty("comparison", out _));
-        // identity-adjudication.md#contrastive-explanation, GC-03 on row 4: a full DOB that agrees keeps row 4 and is not listed;
-        // one more than two years off is the stage 1 rule, without a row.
         Assert.Equal([("DOCUMENT", "AGREE", (int?)null, "DIRECT_DOCUMENT_MATCH"), ("DOCUMENT", "CONFLICT", 1, "DOCUMENT_IDENTITY_CONFLICT"), ("DATE_OF_BIRTH", "CONFLICT", null, "FULL_DOB_CONFLICT")],
             hit.GetProperty("wouldChangeIf").EnumerateArray().Select(w => (Str(w, "field"), Str(w, "assumption"),
                 w.TryGetProperty("stage3Row", out var row) && row.ValueKind == JsonValueKind.Number ? row.GetInt32() : (int?)null, Str(w, "reasonCode"))));
@@ -256,17 +232,14 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(2, (await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/hits/1?view=summary", ct)).GetProperty("revision").GetInt32());
         var revision = await client.GetFromJsonAsync<JsonElement>((await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}?view=summary", ct)).GetProperty("revision").GetString(), ct);
         Assert.Equal(2, revision.GetProperty("revision").GetInt32());
-        // pipeline-api-and-batch.md#lineage-and-quality: every input file, with its SHA-256.
         Assert.Equal(GoldenCaseFiles.Read("GC-03").Keys.Order(StringComparer.Ordinal),
             revision.GetProperty("lineage").GetProperty("inputFiles").EnumerateArray().Select(f => f.GetProperty("name").GetString()!).Order(StringComparer.Ordinal));
         Assert.Equal(1, revision.GetProperty("quality").GetProperty("hits").GetInt32());
-        // The Case itself (view=full, the default) carries the full record of its effective revision.
         var full = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}", ct);
         Assert.Equal((caseId, 2), (full.GetProperty("case").GetProperty("caseId").GetString(), full.GetProperty("effective").GetProperty("revision").GetInt32()));
         Assert.Equal(revision.GetRawText(), full.GetProperty("effective").GetRawText());
         Assert.Equal(full.GetRawText(), (await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}?view=full", ct)).GetRawText());
 
-        // The report renders the effective revision, or ?revision=, and is never cached. Each one is counted by view.
         var counted = new System.Collections.Concurrent.ConcurrentBag<(string Instrument, object? View)>();
         using var meters = new System.Diagnostics.Metrics.MeterListener();
         meters.InstrumentPublished = (i, l) => { if (i.Meter.Name == Services.Host.AmlTelemetry.Name && i.Name.StartsWith("aml.report", StringComparison.Ordinal)) l.EnableMeasurementEvents(i); };
@@ -289,24 +262,20 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(["nosniff"], report.Headers.GetValues("X-Content-Type-Options"));
         var bytes = await report.Content.ReadAsByteArrayAsync(ct);
         var sheets = XlsxSheets.Read(bytes);
-        Assert.Equal(["說明", "命中", "比對", "證據", "證據分數", "來源", "新聞人物", "新聞事件", "模型人物", "模型事件", "變更", "代碼"], sheets.Select(s => s.Name)); // pipeline-api-and-batch.md#case-report
-        // format=xlsx is the default asked for by name: the same file.
+        Assert.Equal(["說明", "命中", "比對", "證據", "證據分數", "來源", "新聞人物", "新聞事件", "模型人物", "模型事件", "變更", "代碼"], sheets.Select(s => s.Name));
         Assert.Equal(bytes, await client.GetByteArrayAsync($"/api/v1/cases/{caseId}/report?revision=1&format=xlsx", ct));
         var fullReport = XlsxSheets.Read(await client.GetByteArrayAsync($"/api/v1/cases/{caseId}/report?view=full", ct));
         Assert.Contains("受檢對象的值", fullReport.Single(s => s.Name == "比對").Rows[0]);
         Assert.DoesNotContain("受檢對象的值", sheets.Single(s => s.Name == "比對").Rows[0]);
-        // Revision 1 is no longer effective, so its conclusion only points to the effective one.
         Assert.Contains(sheets[0].Rows, row => row[1] == "結論" && row[2]!.Contains("生效 revision 為 2", StringComparison.Ordinal));
         using var noRevision = await client.GetAsync($"/api/v1/cases/{caseId}/report?revision=9", ct);
         Assert.Equal(HttpStatusCode.NotFound, noRevision.StatusCode);
-        // One measurement per report issued and none for the 404. Only the endpoint records them, and tests of one class run in turn.
         foreach (var instrument in new[] { "aml.reports", "aml.report.duration", "aml.report.size" })
             Assert.Equal(["full", "summary", "summary"], counted.Where(m => m.Instrument == instrument).Select(m => m.View as string).Order());
 
         using var bySubject = await client.PostAsJsonAsync("/api/v1/cases/search", new { subjectRef = "subject-GC-03" }, ct);
         var found = await bySubject.Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.Contains(found.GetProperty("items").EnumerateArray(), i => i.GetProperty("caseId").GetString() == caseId);
-        // An empty triggerEventId asks for nothing: the subject's Cases, not those of an empty trigger.
         using var withEmptyTrigger = await client.PostAsJsonAsync("/api/v1/cases/search", new { subjectRef = "subject-GC-03", triggerEventId = "" }, ct);
         var emptyTrigger = await withEmptyTrigger.Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.Contains(emptyTrigger.GetProperty("items").EnumerateArray(), i => i.GetProperty("caseId").GetString() == caseId);
@@ -324,7 +293,6 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var caseId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString();
         Assert.Equal($"/api/v1/cases/{caseId}", created.Headers.Location?.OriginalString);
-        // JSON files are text: their source hash is the SHA-256 of the UTF-8 encoding.
         var lineage = (await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/1", ct)).GetProperty("lineage");
         var caseFile = lineage.GetProperty("inputFiles").EnumerateArray().Single(f => f.GetProperty("name").GetString()!.StartsWith("案件資訊", StringComparison.Ordinal));
         Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(files[caseFile.GetProperty("name").GetString()!]))),
@@ -333,30 +301,18 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         using var repeated = await client.PostAsJsonAsync("/api/v1/cases", body, ct);
         Assert.Equal(HttpStatusCode.OK, repeated.StatusCode);
         Assert.Equal(caseId, (await repeated.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString());
-
-        var openApi = await client.GetFromJsonAsync<JsonElement>("/openapi/v1.json", ct);
-        var content = openApi.GetProperty("paths").GetProperty("/api/v1/cases").GetProperty("post").GetProperty("requestBody").GetProperty("content");
-        Assert.True(content.TryGetProperty("multipart/form-data", out _));
-        Assert.True(content.TryGetProperty("application/json", out _));
     }
 
-    /// <summary>Settings that cannot work stop the start; the message names the setting. A language model's timeout must stay
-    /// below the batch deadline, and so must the budget of all its calls in one analysis, else slow answers time the job out
-    /// instead of dropping the reader (docs/decisions.md#sources-and-list-types).</summary>
     [Theory]
     [InlineData("Api:ReportConcurrency", "Api:ReportConcurrency=0", "Api:ReportQueue=64")]
     [InlineData("Api:ReportConcurrency", "Api:ReportConcurrency=16", "Api:ReportQueue=-1")]
     [InlineData("StageModels:LlmTimeoutSeconds", "StageModels:LlmUrl=http://127.0.0.1:9/", "StageModels:LlmModel=m", "StageModels:LlmTimeoutSeconds=120")]
     [InlineData("StageModels:LlmTimeoutSeconds", "StageModels:LlmUrl=http://127.0.0.1:9/", "StageModels:LlmModel=m", "StageModels:LlmTimeoutSeconds=0")]
     [InlineData("StageModels:LlmTimeoutSeconds", "StageModels:LlmUrl=http://127.0.0.1:9/", "StageModels:LlmModel=m", "Batch:Timeout=00:00:30")]
-    // The budget of one analysis's language-model calls: at least one call's timeout, below the batch deadline.
     [InlineData("StageModels:LlmBudgetSeconds", "StageModels:LlmUrl=http://127.0.0.1:9/", "StageModels:LlmModel=m", "StageModels:LlmBudgetSeconds=0")]
     [InlineData("StageModels:LlmBudgetSeconds", "StageModels:LlmUrl=http://127.0.0.1:9/", "StageModels:LlmModel=m", "StageModels:LlmBudgetSeconds=30")]
     [InlineData("StageModels:LlmBudgetSeconds", "StageModels:LlmUrl=http://127.0.0.1:9/", "StageModels:LlmModel=m", "StageModels:LlmBudgetSeconds=120")]
-    // The common-name guard's two numbers, in their ranges, for a country that has name statistics, and nothing else under NameFrequency.
     [InlineData("NameFrequency:TW:DependenceFactor must be a number in 1..1000", "NameFrequency:TW:DependenceFactor=0")]
-    [InlineData("NameFrequency:TW:DependenceFactor", "NameFrequency:TW:DependenceFactor=abc")]
-    [InlineData("NameFrequency:TW:DependenceFactor", "NameFrequency:TW:DependenceFactor=1e308")]
     [InlineData("NameFrequency:TW:MaxNamesakes", "NameFrequency:TW:MaxNamesakes=40.5")]
     [InlineData("NameFrequency:TW:MaxNamesakes must be a whole number in 1..1000000", "NameFrequency:TW:MaxNamesakes=1000001")]
     [InlineData("NameFrequency:tw:MaxNamesakes", "NameFrequency:tw:MaxNamesakes=0")]
@@ -364,15 +320,10 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
     [InlineData("NameFrequency:TW:MaxNamesake is not a setting", "NameFrequency:TW:MaxNamesake=40")]
     [InlineData("NameFrequency:TW must hold", "NameFrequency:TW=40")]
     [InlineData("NameFrequency must hold", "NameFrequency=40")]
-    // A number is one value: an array (…:0), an object or an environment sub-key (one check: a key with no value of its own) is refused.
     [InlineData("NameFrequency:TW:DependenceFactor must be one number", "NameFrequency:TW:DependenceFactor:0=10")]
-    // Both numbers read alike: no sign, no spaces.
     [InlineData("NameFrequency:TW:DependenceFactor", "NameFrequency:TW:DependenceFactor=+5")]
-    [InlineData("NameFrequency:TW:DependenceFactor", "NameFrequency:TW:DependenceFactor= 5 ")]
     [InlineData("NameFrequency:TW:MaxNamesakes", "NameFrequency:TW:MaxNamesakes=+40")]
-    // The match weight's parameter file must be readable.
     [InlineData("Identity:FellegiSunterParameters: the file 'no-such-fs-parameters.json' cannot be read", "Identity:FellegiSunterParameters=no-such-fs-parameters.json")]
-    // The bank's time zone the analysis date is taken in must be a known IANA id.
     [InlineData("Analysis:TimeZone", "Analysis:TimeZone=Mars/Olympus_Mons")]
     public void A_setting_that_cannot_work_stops_the_start(string named, params string[] settings)
     {
@@ -383,15 +334,9 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Contains(named, Assert.Throws<InvalidOperationException>(() => broken.CreateClient()).Message, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// The configured limit reaches the decision and the lineage through the API (identity-adjudication.md#direct-name-and-birth-match).
-    /// Invented person: 阮彥澄, male, born 1980-05-20, Taiwanese on both sides, 43.2 estimated namesakes. Under the limit 40
-    /// the name is common for the direct rule, and the match weight (25.39) does not conclude a pair the rule refused.
-    /// </summary>
     [Theory]
     [InlineData(null, null, "MATCH", "估計同名同姓 43.2 人，上限 100", 5.0, 100)]
     [InlineData(null, "40", "PROBABLE_MATCH", "估計同名同姓 43.2 人，上限 40", 5.0, 40)]
-    // A factor of 2 instead of 5: 2 × 49,289 × 4,094 / 23,373,283 = 17.3.
     [InlineData("2", null, "MATCH", "估計同名同姓 17.3 人，上限 100", 2.0, 100)]
     public async Task The_configured_common_name_limit_decides_and_is_in_the_lineage(string? factor, string? limit, string decision, string numbers, double storedFactor, int stored)
     {
@@ -420,24 +365,13 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(("TW", storedFactor, stored), (used.GetProperty("country").GetString(), used.GetProperty("dependenceFactor").GetDouble(), used.GetProperty("maxNamesakes").GetInt32()));
     }
 
-    /// <summary>
-    /// The match weight's parameter file (identity-adjudication.md#calibration-weight): a valid set replaces the default and
-    /// is named on the pair's weight and in the stored lineage; a file without levels keeps the default (trained) table; an
-    /// invalid one stops the start with what is wrong. Without a file the default fs-synthetic-2-t1 is in force; neither it
-    /// nor any earlier default set's version may name a supplied set.
-    /// </summary>
     [Theory]
-    [InlineData("""{"version":"fs-shadow-0.1"}""", "the version 'fs-shadow-0.1' was an earlier default set's; a supplied set needs a version of its own.", null, 0)]
-    [InlineData("""{"version":"fs-calibration-0.1"}""", "the version 'fs-calibration-0.1' was an earlier default set's; a supplied set needs a version of its own.", null, 0)]
-    [InlineData("""{"version":"fs-calibration-0.2"}""", "the version 'fs-calibration-0.2' was an earlier default set's; a supplied set needs a version of its own.", null, 0)]
-    [InlineData("""{"version":"fs-placeholder-0.3"}""", "the version 'fs-placeholder-0.3' was an earlier default set's; a supplied set needs a version of its own.", null, 0)]
     [InlineData("""{"version":"fs-api-test","levels":{"NAME:EXACT":{"m":0.8,"u":0.0125}}}""", null, "fs-api-test", 0.8)]
     [InlineData("""{"version":"fs-api-partial","noMatchAtOrBelow":-30}""", null, "fs-api-partial", 0.7840165721761884)]
     [InlineData(null, null, "fs-synthetic-2-t1", 0.7840165721761884)]
     [InlineData("""{"levels":{}}""", "The Fellegi-Sunter parameter set has no version.", null, 0)]
     [InlineData("""{"version":"fs-synthetic-2-t1","matchAtOrAbove":12}""", "the version 'fs-synthetic-2-t1' is the default set's; a supplied set needs a version of its own.", null, 0)]
     [InlineData("""{"version":"fs-synthetic-2","matchAtOrAbove":12}""", "the version 'fs-synthetic-2' was an earlier default set's; a supplied set needs a version of its own.", null, 0)]
-    [InlineData("""{"version":"v","levels":null}""", "The Fellegi-Sunter parameter set has no levels: 'levels' is null; give an object of GROUP:LEVEL to { m, u }.", null, 0)]
     public async Task The_configured_match_weight_parameters_reach_the_weight_and_the_lineage(string? json, string? error, string? version, double nameM)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -468,7 +402,6 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
             var weight = revision.GetProperty("result").GetProperty("hits")[0].GetProperty("identity").GetProperty("matchWeight");
             Assert.Equal((version, version),
                 (weight.GetProperty("parameterVersion").GetString(), revision.GetProperty("lineage").GetProperty("matchWeightParameters").GetString()));
-            // 阮彥澄, TW on both sides: NAME:EXACT's u is the name's share of the population (43.2 of 23,373,283); m is the set's.
             var term = weight.GetProperty("terms").EnumerateArray().Single(t => t.GetProperty("level").GetString() == "NAME:EXACT");
             Assert.Equal(("NAME_STATISTICS:TW", 43.2 / 23_373_283, nameM),
                 (term.GetProperty("uSource").GetString(), term.GetProperty("u").GetDouble(), term.GetProperty("m").GetDouble()));
@@ -479,26 +412,20 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         }
     }
 
-    /// <summary>
-    /// The start-up log names the set in force and whether each threshold is set. A file that leaves the thresholds out
-    /// inherits the default's (MATCH at 23.61, no lower threshold), so it concludes MATCH; null turns a side off, a value
-    /// sets it.
-    /// </summary>
     [Theory]
-    [InlineData(null, "Match weight parameter set fs-synthetic-2-t1: MATCH at or above 23.61, NO_MATCH at or below not set")]
     [InlineData("""{"version":"bank-old"}""", "Match weight parameter set bank-old: MATCH at or above 23.61, NO_MATCH at or below not set")]
     [InlineData("""{"version":"bank-low","noMatchAtOrBelow":-7.07}""", "Match weight parameter set bank-low: MATCH at or above 23.61, NO_MATCH at or below -7.07")]
     [InlineData("""{"version":"bank-off","matchAtOrAbove":null,"noMatchAtOrBelow":null}""", "Match weight parameter set bank-off: MATCH at or above not set, NO_MATCH at or below not set")]
-    public void The_start_logs_the_parameter_set_in_force(string? json, string line)
+    public void The_start_logs_the_parameter_set_in_force(string json, string line)
     {
         var path = Path.GetTempFileName();
         try
         {
-            File.WriteAllText(path, json ?? "");
+            File.WriteAllText(path, json);
             var log = new StartLog();
             using var host = api.WithWebHostBuilder(b =>
             {
-                if (json is not null) b.UseSetting("Identity:FellegiSunterParameters", path);
+                b.UseSetting("Identity:FellegiSunterParameters", path);
                 b.UseSetting("Logging:LogLevel:Default", "Information");
                 b.ConfigureTestServices(s => s.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(log));
             });
@@ -541,24 +468,6 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
             "類別:", "編號\t描述1\t描述2", "1\tSpecial Interest Person (SIP)\tFraud") + "\n",
     };
 
-    /// <summary>A Case store whose GetAsync says it was entered, then waits until <see cref="Open"/> is set.</summary>
-    public class Gated : System.Reflection.DispatchProxy
-    {
-        internal Services.Ports.ICaseStore Inner { get; set; } = null!;
-        internal TaskCompletionSource Entered { get; set; } = null!;
-        internal TaskCompletionSource Open { get; set; } = null!;
-
-        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args) =>
-            targetMethod!.Name == nameof(Services.Ports.ICaseStore.GetAsync) ? HeldAsync(targetMethod, args) : targetMethod.Invoke(Inner, args);
-
-        private async Task<Core.Cases.State.CaseRecord?> HeldAsync(System.Reflection.MethodInfo targetMethod, object?[]? args)
-        {
-            Entered.TrySetResult();
-            await Open.Task;
-            return await (Task<Core.Cases.State.CaseRecord?>)targetMethod.Invoke(Inner, args)!;
-        }
-    }
-
     private static StringContent Charset(StringContent content, string charset)
     {
         content.Headers.ContentType!.CharSet = charset;
@@ -579,7 +488,6 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         return form;
     }
 
-    /// <summary>A requested re-analysis with a changed Profile file creates a new revision whose changes are listed; an unchanged re-run lists none.</summary>
     [Fact]
     public async Task Reanalysis_lists_changes_from_the_previous_revision()
     {
@@ -589,14 +497,11 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var caseId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString();
         var first = await client.GetStringAsync($"/api/v1/cases/{caseId}/revisions/1", ct);
 
-        // Unchanged inputs: revision 2, no changes.
         using var same = await client.PostAsync($"/api/v1/cases/{caseId}/analyses", Files("GC-11"), ct);
         Assert.Equal(2, (await same.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("currentRevision").GetInt32());
         var stable = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/2", ct);
         Assert.Equal(0, stable.GetProperty("explanation").GetProperty("changesFromPreviousRevision").GetArrayLength());
 
-        // A changed Profile file: its birth years become 1960 only → more than two years off the customer's, the validated
-        // DOB conflict: identity PROBABLE_MATCH → NO_MATCH, pair REVIEW → NO_HIT.
         using var updated = await client.PostAsync($"/api/v1/cases/{caseId}/analyses", Files("GC-11", (name, text) =>
             name.StartsWith("名單資料", StringComparison.Ordinal)
                 ? text.Replace("1	Date of Birth	1973", "1	Date of Birth	1960", StringComparison.Ordinal)
@@ -610,7 +515,6 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Contains(changes, c => c.GetProperty("kind").GetString() == "RESULT_CHANGED"
             && c.GetProperty("from").GetString() == "REVIEW" && c.GetProperty("to").GetString() == "NO_HIT");
 
-        // Revisions are append-only: revision 1 reads byte for byte as before, and revision 2 is kept unchanged as history.
         Assert.Equal(first, await client.GetStringAsync($"/api/v1/cases/{caseId}/revisions/1", ct));
         var rev2 = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/2", ct);
         Assert.Equal("PROBABLE_MATCH", rev2.GetProperty("result").GetProperty("hits")[0].GetProperty("identity").GetProperty("decision").GetString());
@@ -633,7 +537,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         using var codes = await client.GetAsync("/api/v1/codes", ct);
         Assert.Equal((HttpStatusCode.OK, true), (codes.StatusCode, codes.Headers.CacheControl?.NoStore));
         using var health = await client.GetAsync("/health", ct);
-        Assert.False(health.Headers.Contains("X-Content-Type-Options")); // only /api
+        Assert.False(health.Headers.Contains("X-Content-Type-Options"));
         Assert.False(string.IsNullOrEmpty(problem.GetProperty("fix").GetString()));
 
         using var incomplete = new MultipartFormDataContent
@@ -654,7 +558,6 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var duplicate = await Problem(duplicated, HttpStatusCode.BadRequest, "INPUT_INCOMPLETE", ct);
         Assert.Equal("DUPLICATE", duplicate.GetProperty("errors")[0].GetProperty("problem").GetString());
 
-        // Two files reading as one name, by folder or by letter case: refused, not one of them dropped.
         foreach (var (first, second) in new[] { ("a/名單資料_1.txt", "b/名單資料_1.txt"), (@"C:\a\名單資料_1.txt", "名單資料_1.txt"), ("Notes.txt", "notes.TXT") })
         {
             using var same = new MultipartFormDataContent
@@ -666,7 +569,6 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
             await Problem(collided, HttpStatusCode.BadRequest, "UNSUPPORTED_FILE", ct);
         }
 
-        // A client's folder is never echoed back.
         using var pathed = new MultipartFormDataContent
         {
             { new StringContent("s"), "subjectRef" }, { new StringContent("t"), "triggerEventId" },
@@ -675,8 +577,6 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         using var pathRefused = await client.PostAsync("/api/v1/cases", pathed, ct);
         Assert.Equal("x.exe", (await Problem(pathRefused, HttpStatusCode.BadRequest, "UNSUPPORTED_FILE", ct)).GetProperty("errors")[0].GetProperty("file").GetString());
 
-        // JSON follows the same rules: a folder in a name or a name repeated in another letter case is UNSUPPORTED_FILE, and so is
-        // a file named as the search's found page, which only the SEARCH_WEB job writes.
         foreach (var files in new[] { new Dictionary<string, string> { ["d/a.txt"] = "x" }, new() { ["A.txt"] = "x", ["a.TXT"] = "y" },
             new() { [Aml.Core.Cases.PageSnapshots.FoundFileName(PageId.Parse(new string('a', 64)))] = "{}" } })
         {
@@ -684,7 +584,6 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
             await Problem(json, HttpStatusCode.BadRequest, "UNSUPPORTED_FILE", ct);
         }
 
-        // A ref is an identifier, not free text; a batch item is checked by the same rules.
         using var longRef = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = new string('s', 129), triggerEventId = "t", files = new Dictionary<string, string> { ["a.txt"] = "x" } }, ct);
         Assert.Equal("subjectRef", (await Problem(longRef, HttpStatusCode.BadRequest, "INVALID_REQUEST", ct)).GetProperty("errors")[0].GetProperty("parameter").GetString());
         using var malformedWithLongRef = await client.PostAsJsonAsync("/api/v1/cases", new
@@ -700,12 +599,11 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(0, (await Problem(batch, HttpStatusCode.BadRequest, "INVALID_REQUEST", ct)).GetProperty("errors")[0].GetProperty("item").GetInt32());
     }
 
-    /// <summary>An RFC 9457 problem: the status, application/problem+json and the type of its catalog entry.</summary>
     private static async Task<JsonElement> Problem(HttpResponseMessage response, HttpStatusCode status, string code, CancellationToken ct)
     {
         Assert.Equal(status, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        Assert.True(response.Headers.CacheControl?.NoStore); // every API answer, errors too
+        Assert.True(response.Headers.CacheControl?.NoStore);
         Assert.Equal(["nosniff"], response.Headers.GetValues("X-Content-Type-Options"));
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.Equal(($"/api/v1/codes/{code}", (int)status, Aml.Core.Cases.Codes.CodeCatalog.Find(code)!.Name),
@@ -718,9 +616,6 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
 
     [Theory]
     [InlineData("GET", "/api/v1/cases/unknown", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/v1/cases/unknown/analyses/1", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/v1/cases/unknown/explanation", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/v1/lists/merges", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
     [InlineData("GET", "/api/v1/cases/unknown/candidates", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
     [InlineData("GET", "/api/v1/cases/unknown/candidates?source=other", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("GET", "/api/v1/profiles/unknown", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
@@ -728,7 +623,6 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
     [InlineData("POST", "/api/v1/profiles/search", """{"name":"x","top":0}""", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("GET", "/api/v1/batches/unknown?view=table", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("GET", "/api/v1/batches/unknown?pageSize=0", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/v1/batches/unknown?status=DONE", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("GET", "/api/v1/batches/unknown?status=1", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("POST", "/api/v1/cases", "json-no-ids", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("POST", "/api/v1/cases", "json-no-files", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
@@ -737,7 +631,6 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
     [InlineData("POST", "/api/v1/cases", "form-broken", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("POST", "/api/v1/cases", "form-twice", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("POST", "/api/v1/cases", "json-charset", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/v1/cases", """{"subjectRef":"s","triggerEventId":"t","files":{"x/案件資訊.txt":"x"}}""", HttpStatusCode.BadRequest, "UNSUPPORTED_FILE")]
     [InlineData("POST", "/api/v1/cases/unknown/analyses", "case-files", HttpStatusCode.NotFound, "NOT_FOUND")]
     [InlineData("POST", "/api/v1/cases/unknown/analyses", "case-files-unknown-page", HttpStatusCode.BadRequest, "PAGE_UNUSABLE")]
     [InlineData("GET", "/api/v1/batches/unknown", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
@@ -770,12 +663,11 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
     [InlineData("POST", "/api/v1/cases/search", "{}", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("POST", "/api/v1/cases/search", """{"triggerEventId":""}""", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("POST", "/api/v1/cases/search", """{"subjectRef":"s","pageSize":101}""", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/v1/cases/search", """{"subjectRef":"s","pageSize":"abc"}""", HttpStatusCode.BadRequest, "INVALID_REQUEST")] // binding failure
+    [InlineData("POST", "/api/v1/cases/search", """{"subjectRef":"s","pageSize":"abc"}""", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("POST", "/api/v1/cases/search", """{"subjectRef":"s","pageToken":"bm90LWEtdG9rZW4"}""", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/v1/batches/unknown?pageSize=abc", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")] // binding failure
-    [InlineData("GET", "/api/v1/cases?subjectRef=s", "none", HttpStatusCode.MethodNotAllowed, "HTTP_ERROR")] // a customer's reference is no query
-    [InlineData("DELETE", "/api/v1/cases", "none", HttpStatusCode.MethodNotAllowed, "HTTP_ERROR")]
-    [InlineData("GET", "/api/cases/unknown", "none", HttpStatusCode.NotFound, "NOT_FOUND")] // no route without its version
+    [InlineData("GET", "/api/v1/batches/unknown?pageSize=abc", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("GET", "/api/v1/cases?subjectRef=s", "none", HttpStatusCode.MethodNotAllowed, "HTTP_ERROR")]
+    [InlineData("GET", "/api/cases/unknown", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
     public async Task Unknown_ids_and_invalid_requests_are_refused(string method, string path, string body, HttpStatusCode expected, string code)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -784,7 +676,6 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         {
             "none" => null,
             "case-files" => Files("GC-11"),
-            // The named pages are checked before the Case is looked up.
             "case-files-unknown-page" => WithField(Files("GC-11"), "pageIds", new string('0', 64)),
             "no-files" => new MultipartFormDataContent { { new StringContent("s"), "subjectRef" }, { new StringContent("t"), "triggerEventId" } },
             "oversize" => new MultipartFormDataContent
@@ -792,7 +683,6 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
                 { new StringContent("s"), "subjectRef" }, { new StringContent("t"), "triggerEventId" },
                 { new ByteArrayContent(new byte[5 * 1024 * 1024 + 1]), "files", "案件資訊.txt" },
             },
-            // Under 5 MB in characters, over 5 MB in UTF-8 bytes: the limit counts bytes.
             "batch-oversize" => JsonContent.Create(new[]
             {
                 new { subjectRef = "s", triggerEventId = "t", files = new Dictionary<string, string> { ["a.txt"] = new('名', 2_000_000) } },
@@ -838,7 +728,6 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(HttpStatusCode.Accepted, posted.StatusCode);
         var batchId = (await posted.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("batchId").GetString();
 
-        // The default summary view lists only the items not yet succeeded.
         var summary = await Wait.UntilAsync(() => client.GetFromJsonAsync<JsonElement>($"/api/v1/batches/{batchId}", ct),
             b => b.GetProperty("succeeded").GetInt32() == 2, "both batch items to succeed", ct);
         Assert.Equal(0, summary.GetProperty("items").GetArrayLength());

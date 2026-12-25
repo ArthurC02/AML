@@ -10,58 +10,43 @@ namespace Aml.Core.IdentityAdjudication.MatchWeights;
 
 public sealed record FellegiSunterLevel(double M, double U);
 
-/// <summary>A partial level may honestly weigh either way.</summary>
 internal enum LevelSense { Agrees, Differs, Partial }
 
-/// <summary>A supplied <see cref="Levels"/> table replaces the default's whole table; each initial value equals the trained set's file (a test keeps them equal).</summary>
 public sealed record FellegiSunterParameters
 {
-    // A levels table the file does not give: Validated puts the default set's table in its place.
     private static readonly Dictionary<string, FellegiSunterLevel> NoLevelsGiven = [];
 
     public string Version { get; init; } = "";
 
-    /// <summary>A level left out weighs 0 and is listed as unweighted.</summary>
     public IReadOnlyDictionary<string, FellegiSunterLevel> Levels { get; init; } = NoLevelsGiven;
 
-    /// <summary>Null in the default set: copies of one report about a namesake can pass the one-document guard.</summary>
     public double? NoMatchAtOrBelow { get; init; }
 
     public double? MatchAtOrAbove { get; init; } = 23.61;
 
     public bool NameFrequencyAsU { get; init; } = true;
 
-    /// <summary>At least 2, so the name alone never concludes.</summary>
     public int MinimumNegativeGroups { get; init; } = 2;
 
-    /// <summary>Below 0, so a zero-information term never counts.</summary>
     public double InformativeNegativeWeight { get; init; } = -1.0;
 
-    /// <summary>At most HIGH, so strong support always blocks a NO_MATCH.</summary>
     public Strength NoMatchBlockingSupport { get; init; } = Strength.Medium;
 
-    /// <summary>HIGH or UNIQUE only (direct evidence first).</summary>
     public Strength MatchSupportStrength { get; init; } = Strength.High;
 
-    /// <summary>Never the name, gender or nationality, which alone never conclude, nor what news states, which is supplementary.</summary>
     public IReadOnlyList<EvidenceGroup> DiscriminatingGroups { get; init; } =
         [.. Enum.GetValues<EvidenceGroup>().Except(FellegiSunter.PrerequisiteGroups).Except(FellegiSunter.StatedGroups)];
 
-    /// <summary>Within a fact the first group giving a level stands for it; the others restate it (weight 0). Only the stated groups may be reordered.</summary>
     public IReadOnlyList<IReadOnlyList<EvidenceGroup>> Facts { get; init; } = FellegiSunter.RestatementFamilies;
 
-    /// <summary>Agreeing with one of k Profile DOBs is k times as likely by chance, so a DATE_OF_BIRTH u is multiplied by k.</summary>
     public bool SeveralDatesFactor { get; init; } = true;
 
-    /// <summary>Caps k·u below 1; the u used is never below the set's u.</summary>
     public double SeveralDatesUBound { get; init; } = 1 - 1e-6;
 
     public int NearNameEditDistance { get; init; } = 1;
 
-    /// <summary>A farther name is never weaker evidence against than a nearer one: an unparameterised far name borrows the near name's term.</summary>
     public bool FarNameTakesNearWeight { get; init; } = true;
 
-    /// <summary>The trained set fs-synthetic-2 (tools/Aml.MatchEval/FS-SYNTHETIC-2.md, its file's table in its order) with MATCH at 23.61 and no lower threshold.</summary>
     public static FellegiSunterParameters Default { get; } = new FellegiSunterParameters
     {
         Version = "fs-synthetic-2-t1",
@@ -82,10 +67,8 @@ public sealed record FellegiSunterParameters
         },
     }.Validated();
 
-    /// <summary>Stored results may name these, so a supplied set may not; a new default set adds its predecessor here.</summary>
     public static IReadOnlyList<string> EarlierDefaultVersions { get; } = ["fs-shadow-0.1", "fs-calibration-0.1", "fs-calibration-0.2", "fs-placeholder-0.3", "fs-synthetic-2"];
 
-    /// <summary>A set without a levels table takes the default's whole table, never a merge; a table given empty stays empty.</summary>
     public FellegiSunterParameters Validated()
     {
         if (ReferenceEquals(Levels, NoLevelsGiven)) return (this with { Levels = Default.Levels }).Validated();
@@ -115,7 +98,6 @@ public sealed record FellegiSunterParameters
             throw new InvalidOperationException($"'{level}' is not a Fellegi-Sunter level; the levels are {string.Join(", ", FellegiSunter.AllLevels)}.");
         if (p is null)
             throw new InvalidOperationException($"Fellegi-Sunter level {level} is null; give {{ \"m\": ..., \"u\": ... }}.");
-        // The comparisons fail for NaN; the bounds keep out both infinities.
         if (!(p.M is > 0 and < 1) || !(p.U is > 0 and < 1))
             throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
                 $"Fellegi-Sunter level {level}: m and u must each be in (0, 1), not m {p.M}, u {p.U}."));
@@ -185,7 +167,6 @@ public sealed record FellegiSunterParameters
     }
 }
 
-/// <summary>docs/domain/identity-rules.md#match-weight; every number is in <see cref="FellegiSunterParameters"/>.</summary>
 public static class FellegiSunter
 {
     private static readonly string[] SupportStrengths = ["SUPPORT_LOW", "SUPPORT_MEDIUM", "SUPPORT_HIGH", "SUPPORT_UNIQUE"];
@@ -193,7 +174,6 @@ public static class FellegiSunter
     private static readonly EvidenceGroup[] SupportGroups =
         [EvidenceGroup.OtherIdentifier, EvidenceGroup.Employment, EvidenceGroup.Relationship, EvidenceGroup.CompanyAssociation, EvidenceGroup.Address, EvidenceGroup.EntityIdentifier];
 
-    /// <summary>Every level with what it states; a supplied set may not weigh an agreement against a match nor a difference toward one.</summary>
     internal static readonly IReadOnlyDictionary<string, LevelSense> Senses = new (string Level, LevelSense Sense)[]
     {
         ("NAME:EXACT", LevelSense.Agrees), ("NAME:PARTIAL_READING", LevelSense.Partial), ("NAME:PARTIAL_NEAR", LevelSense.Partial),
@@ -216,7 +196,6 @@ public static class FellegiSunter
 
     public static readonly IReadOnlySet<EvidenceGroup> StatedGroups = new HashSet<EvidenceGroup> { EvidenceGroup.StatedGender, EvidenceGroup.StatedAge, EvidenceGroup.StatedBirthDate };
 
-    /// <summary>The structured group first; a set's <see cref="FellegiSunterParameters.Facts"/> may only reorder the stated groups after it.</summary>
     public static readonly IReadOnlyList<IReadOnlyList<EvidenceGroup>> RestatementFamilies =
     [
         [EvidenceGroup.Gender, EvidenceGroup.StatedGender],
@@ -241,7 +220,6 @@ public static class FellegiSunter
         return new MatchWeight(set.Version, terms.Sum(t => t.Weight), terms);
     }
 
-    /// <summary>NAME:EXACT's u: the agreeing name's share of the population, at least one namesake.</summary>
     public static (double U, string Source)? NameFrequencyU(ScreenedSubject s, SourceProfile p, NameFrequencyPolicy? nameFrequency = null) =>
         DirectNameBirthMatch.NameEstimateOf(s, p, nameFrequency ?? NameFrequencyPolicy.Default) is var (estimate, country)
             ? (Math.Max(1, estimate.Namesakes) / country.Profile.Population, $"{NameStatisticsSource}:{country.Profile.Country}")
@@ -255,14 +233,11 @@ public static class FellegiSunter
                 ? new(level, near.M, near.U, Weight(level, near.M, near.U), ParametersFrom: NameNear)
                 : new(level, null, null, 0);
         if (level == NameExact && nameU() is var (share, source)) return new(level, p.M, share, Weight(level, p.M, share), source);
-        // One comparable date keeps the configured u exactly; only the product for several dates is bounded.
         var u = set.SeveralDatesFactor && level.StartsWith("DATE_OF_BIRTH:", StringComparison.Ordinal) && profileDobCount > 1
             ? Math.Max(p.U, Math.Min(p.U * profileDobCount, set.SeveralDatesUBound)) : p.U;
         return new(level, p.M, u, Weight(level, p.M, u));
     }
 
-    // An agreement never weighs below 0: Validated checks the set's u, but the name statistics and several dates can put in a
-    // larger one (identity-rules.md#safe-bounds-of-the-parameter-set).
     private static double Weight(string level, double m, double u) =>
         Senses[level] == LevelSense.Agrees ? Math.Max(0, AgreementWeight(m, u)) : AgreementWeight(m, u);
 
@@ -277,7 +252,6 @@ public static class FellegiSunter
         return [.. levels.Select(x => (x.Level!, Restates(x.Group)))];
     }
 
-    /// <param name="nameDistance">Asked only for a PARTIAL name.</param>
     internal static string? LevelOf(Evidence e, Func<int?> nameDistance, FellegiSunterParameters? parameters = null)
     {
         var group = EnumCodes.Code(e.Group);
@@ -285,11 +259,9 @@ public static class FellegiSunter
         {
             EvidenceGroup.Name => NameLevel(e, nameDistance, (parameters ?? FellegiSunterParameters.Default).NearNameEditDistance),
             EvidenceGroup.Gender or EvidenceGroup.Nationality => e.Status switch { ComparisonStatus.Exact => "EXACT", ComparisonStatus.Conflict => "DIFFERENT", _ => null },
-            // A DOB conflict is the gate's, and calendar-pattern or scattered DOBs are uncertain: no term.
             EvidenceGroup.DateOfBirth when e.IsSupport => e.Detail == ReasonCodes.DobAgreesWithinTolerance ? "WITHIN_TOLERANCE"
                 : e.Strength switch { Strength.High => "DAY", Strength.Medium => "MONTH", Strength.Low => "YEAR", _ => null },
             EvidenceGroup.Document or EvidenceGroup.StatedBirthDate => e.Direction switch { Direction.Support => "AGREES", Direction.Conflict => "DIFFERENT", _ => null },
-            // Agreeing news is neutral EXACT (the stated values never support); a news value beside an agreeing Profile field is UNCERTAIN: no term.
             EvidenceGroup.StatedGender or EvidenceGroup.StatedAge => e.Status switch { ComparisonStatus.Exact => "AGREES", ComparisonStatus.Conflict => "DIFFERENT", _ => null },
             EvidenceGroup.TemporalRole => e.Detail == ReasonCodes.AgeImplausibleAtDocument ? "AGE_IMPLAUSIBLE" : null,
             _ when e.IsSupport && e.Strength > Strength.None => SupportStrengths[(int)e.Strength - 1],
@@ -298,7 +270,6 @@ public static class FellegiSunter
         return level is null ? null : $"{group}:{level}";
     }
 
-    // A native-name conflict outranks the status; a name across scripts, or missing, gives no term.
     private static string? NameLevel(Evidence e, Func<int?> nameDistance, int near) =>
         NativeNames.In(e) ? "NATIVE_CONFLICT"
         : e.Status == ComparisonStatus.Exact ? "EXACT"
@@ -306,6 +277,5 @@ public static class FellegiSunter
         : e.Detail == Findings.RomanizationVariant ? "PARTIAL_READING"
         : nameDistance() is not { } distance ? null : distance <= near ? "PARTIAL_NEAR" : "PARTIAL_FAR";
 
-    // A difference of logs, not the log of a quotient: finite for every m and u in (0, 1), the smallest subnormal included.
     internal static double AgreementWeight(double m, double u) => Math.Log2(m) - Math.Log2(u);
 }

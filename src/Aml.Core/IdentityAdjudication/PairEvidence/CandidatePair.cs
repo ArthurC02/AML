@@ -5,10 +5,6 @@ using Aml.Core.PublicTextReading;
 
 namespace Aml.Core.IdentityAdjudication.PairEvidence;
 
-/// <summary>
-/// A subject and a candidate Profile prepared once for the rules: only real dates on or before the analysis date kept
-/// (<see cref="RealDates"/>); <see cref="Supplied"/> keeps the birth dates as supplied, before any was dropped.
-/// </summary>
 internal sealed class CandidatePair
 {
     private CandidatePair(RealDates.Pair real, DateOnly? asOf, PairTexts texts, NationalIds ids, SuppliedBirth supplied, List<string> findings) =>
@@ -20,7 +16,6 @@ internal sealed class CandidatePair
 
     internal IReadOnlyList<NewsItem> News { get; }
 
-    /// <summary>Null where no future bound applies.</summary>
     internal DateOnly? AsOf { get; }
 
     internal PairTexts Texts { get; }
@@ -31,7 +26,6 @@ internal sealed class CandidatePair
 
     internal List<string> Findings { get; }
 
-    /// <summary><paramref name="stated"/> holds one reading per item, in the order of <paramref name="news"/>.</summary>
     internal static CandidatePair Of(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated, DateOnly? asOf)
     {
         var real = RealDates.Keep(s, p, news, asOf);

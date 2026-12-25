@@ -29,12 +29,6 @@ public static class SourceConditions
     public static bool TakesNewsReading(SourceProfile profile, bool isRca, ListFlags? flags = null) =>
         Decide(profile, isRca, flags ?? ListFlags.None).Decided.Any(d => d.Type == ListType.AdverseMedia);
 
-    /// <summary>
-    /// A flag with a value (NO counts) wins over a contradicting category, recording the conflict, except that NO never
-    /// clears a Sanction or RCA category: that condition is UNKNOWN.
-    /// </summary>
-    /// <param name="reading">Null: no news. That it was read for the Profile's names is trusted, not checked.</param>
-    /// <param name="asOf">A Case's is the bank's local date (Analysis:TimeZone).</param>
     public static IReadOnlyList<SourceCondition> Determine(SourceProfile profile, bool isRca, NewsStageReading? reading, DateOnly asOf,
         ListFlags? flags = null)
     {
@@ -44,7 +38,6 @@ public static class SourceConditions
         return Conditions(decided, conflict, profile, reading, asOf);
     }
 
-    // Of several official-list rows, the one whose conditions are the most severe; the first of equals.
     private static SourceProfile WithMostSevereEntry(SourceProfile profile, bool isRca, ListFlags flags, DateOnly asOf) =>
         profile is { OfficialList: { } first, FurtherOfficialLists: { } further }
             ? further.Prepend(first).Select(e => profile with { OfficialList = e }).MinBy(p => ListSeverity(p, isRca, flags, asOf))!
@@ -66,7 +59,6 @@ public static class SourceConditions
         if (!flags.AllMissing) DecideFromFlags(decided, profile, mapped, flags);
         DecideFromUnflaggedCategories(decided, mapped, flags);
         DecideRca(decided, mapped, flags, isRca);
-        // Nothing the list gives says what the Profile is on it for: never "no condition", which would close the pair.
         if (decided.Count == 0) decided.Add(Unmapped);
         return (decided, !flags.AllMissing && FlagsContradictCategories(decided, mapped));
     }
@@ -77,8 +69,6 @@ public static class SourceConditions
         return [.. decided.Select(d => Condition(d, profile, risks, reading, conflict, asOf))];
     }
 
-    // 黑名單 = NO never clears a Sanction category, nor an entry naming a sanction unless its status says it is no longer in
-    // force: that condition is UNKNOWN.
     private static void DecideFromFlags(List<Decision> decided, SourceProfile profile, List<ListType> mapped, ListFlags flags)
     {
         var blacklist = BlacklistType(profile, mapped);
@@ -91,7 +81,6 @@ public static class SourceConditions
         FromFlag(decided, ListType.AdverseMedia, flags.AdverseNews, null);
     }
 
-    // No flag speaks for an unmapped category: it keeps its own UNKNOWN condition beside a 黑名單 decision of undecided type.
     private static void DecideFromUnflaggedCategories(List<Decision> decided, List<ListType> mapped, ListFlags flags)
     {
         foreach (var t in mapped.Where(t => FlagFor(t, flags) == FlagValue.Missing && (t == ListType.Unknown || !decided.Any(d => d.Type == t))
@@ -101,7 +90,6 @@ public static class SourceConditions
                 : new(t, ConditionStatus.Hit, ConditionBasis.CategoryMapping, null));
     }
 
-    // Is RCA? = NO never clears an RCA category: that condition is UNKNOWN.
     private static void DecideRca(List<Decision> decided, List<ListType> mapped, ListFlags flags, bool isRca)
     {
         if (mapped.Contains(ListType.Rca) && flags.Rca == FlagValue.No)
@@ -169,7 +157,6 @@ public static class SourceConditions
 
     public const string PageRoleAgainstConviction = "PAGE_ROLE_AGAINST_CONVICTION";
 
-    /// <summary>Only a rule-read victim or official not also read as convicted is NOT_HIT (screening-and-sources.md#a-received-pages-person).</summary>
     public static IReadOnlyList<SourceCondition> FromPage(PublicTextReading.Pages.PagePerson person, SourceProfile profile, AmlRelevanceStated stated)
     {
         var rulesReadNonSuspect = person.ReadBy == PublicTextReading.Pages.PersonReadBy.RuleRead
@@ -192,7 +179,6 @@ public static class SourceConditions
     public const string PageJudgedNotNegative = "PAGE_JUDGED_NOT_NEGATIVE";
     public const string PageFirmStageNotRead = "PAGE_FIRM_STAGE_NOT_READ";
 
-    /// <summary>Never HIT: a party the model names only proposes a candidate (external-sources.md#a-firm-named-on-a-received-page).</summary>
     public static IReadOnlyList<SourceCondition> FromPageJudgment(PublicTextReading.Pages.PageJudgment judgment)
     {
         var notNegative = judgment.Tier == PublicTextReading.Pages.PageTier.NotNegative;
@@ -211,7 +197,6 @@ public static class SourceConditions
     private static SourceCondition Hit(ListType t) =>
         new(t, ConditionStatus.Hit, ConditionBasis.CategoryMapping, [], LegalStage.Unknown, null, PolicyVersion, []);
 
-    /// <summary>A generic Active Profile is not an active sanction measure: HIT needs an active, named measure.</summary>
     private static SourceCondition Sanction(SourceProfile p) =>
         p.OfficialList is { } e && ConfirmsSanctionMeasure(e)
             ? Hit(ListType.Sanction) with { Program = e.List, Jurisdiction = e.Authority }
@@ -219,14 +204,12 @@ public static class SourceConditions
 
     private static bool ConfirmsSanctionMeasure(OfficialListEntry e) => IsActive(e) && !IsActiveWantedList(e);
 
-    // OFAC's Specially Designated Nationals list, and 制裁 as Taiwan's own lists write it.
     private static bool NamesSanction(OfficialListEntry e) =>
         e.List.Contains(OfficialListWords.Sanction, StringComparison.OrdinalIgnoreCase) || e.List.Contains(OfficialListWords.SpeciallyDesignated, StringComparison.OrdinalIgnoreCase)
         || e.List.Contains(OfficialListWords.SanctionInTaiwan, StringComparison.Ordinal);
 
     private static bool IsActive(OfficialListEntry e) => e.Status.Trim().Equals("Active", StringComparison.OrdinalIgnoreCase);
 
-    // The statuses that positively say an entry is no longer in force; any other, blank included, may still be.
     private static readonly string[] NotInForceStatuses = ["Delisted", "Inactive", "Removed", "Expired", "Revoked", "已除名", "解除"];
 
     private static bool NoLongerInForce(OfficialListEntry e) => NotInForceStatuses.Contains(e.Status.Trim(), StringComparer.OrdinalIgnoreCase);

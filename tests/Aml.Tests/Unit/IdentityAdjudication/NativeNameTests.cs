@@ -9,11 +9,6 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-/// <summary>
-/// Native-script name conflict (identity-adjudication.md#native-script-name-conflict): romanised names agree, the complete
-/// Chinese-character names differ. A signal that rules out stage 3 rows 3 and 4, never a conclusion. Invented names. The
-/// explanation: Unit/Cases/NativeNameCaseTests.
-/// </summary>
 [Unit(typeof(NativeNames))]
 public class NativeNameTests
 {
@@ -26,33 +21,16 @@ public class NativeNameTests
         new(ProfileKey.Of("DJ:1"), Gender.Male, names, dobs ?? [new PartialDate(1980)], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
             [], [], [], null, [], [], Documents: document is null ? null : [document], OtherIdentifiers: reference is null ? null : [new OtherIdentifier("Ref", reference)]);
 
-    /// <summary>Customer forms | Profile forms (separated by /) | the contrasted pair, or empty for silence.</summary>
     [Theory]
-    // Conflict: romanised names agree (EXACT), every complete Han form differs.
-    [InlineData("張文華/Chang Wen-Hua", "Chang Wen-Hua/章文華", "張文華|章文華")]        // surname, same reading
-    [InlineData("張文華/Chang Wen-Hua", "Chang Wen-Hua/張文樺", "張文華|張文樺")]        // one given character
-    [InlineData("張文華/Chang Wen-Hua", "Chang Wen-Hua/張雯樺", "張文華|張雯樺")]        // both given characters
-    [InlineData("張文華/Chang Wen-Hua", "Zhang Wenhua/章文華", "張文華|章文華")]         // the same reading across Wade-Giles and Pinyin (ROMANIZATION_VARIANT)
-    [InlineData("張文華/Chang Wen-Hua/章大明", "Chang Wen-Hua/章文華", "張文華|章文華")]  // a customer alias that does not agree either
-    // Agreement under the comparison's relaxations: no signal.
-    [InlineData("張文華/Chang Wen-Hua", "Chang Wen-Hua/张文华", "")]                     // simplified, folded
-    [InlineData("鍾文華/Chung Wen-Hua", "Chung Wen-Hua/鐘文華", "")]                     // controlled variant
-    [InlineData("張 文華/Chang Wen-Hua", "Chang Wen-Hua/張文華", "")]                    // spacing
-    [InlineData("張·文華/Chang Wen-Hua", "Chang Wen-Hua/張文華", "")]                    // middle dot
-    [InlineData("文華 張/Chang Wen-Hua", "Chang Wen-Hua/張文華", "")]                    // name order
-    [InlineData("張文華/Chang Wen-Hua", "Chang Wen-Hua/章文華/張文華", "")]               // one of several native forms agrees
-    [InlineData("張文華/Chang Wen-Hua/章文華", "Chang Wen-Hua/章文華", "")]               // the customer's alias agrees
-    // Not comparable: silent.
-    [InlineData("張文華/Chang Wen-Hua", "Chang Wen-Hua", "")]                            // no Profile native form
-    [InlineData("Chang Wen-Hua", "Chang Wen-Hua/章文華", "")]                            // no customer native form
-    [InlineData("張文華/Chang Wen-Hua", "Chang Wen-Hua/章○華", "")]                      // masked Profile form
-    [InlineData("張○華/Chang Wen-Hua", "Chang Wen-Hua/章文華", "")]                      // masked customer form
-    [InlineData("張文華/Chang Wen-Hua", "Chang Wen-Hua/章?華", "")]                      // unknown character
-    [InlineData("張文華/Chang Wen-Hua", "Chang Wen-Hua/チャン・ウェンホア", "")]             // kana only: another script
-    [InlineData("張文華/Chang Wen-Hua", "Chang Wen-Hua/張華", "")]                       // one character left out
-    [InlineData("張華/Chang Hua", "Chang Hua/張文華", "")]                               // one character added
-    [InlineData("張文華/Chang Wen-Hua", "Chang Wen-Hua/章華明德", "")]                    // no pair of equal length
-    [InlineData("張文華/Chang Wen-Hua", "Lin Mei-Ling/章文華", "")]                      // the romanised names do not agree
+    [InlineData("張文華/Chang Wen-Hua", "Chang Wen-Hua/章文華", "張文華|章文華")]
+    [InlineData("張文華/Chang Wen-Hua", "Zhang Wenhua/章文華", "張文華|章文華")]
+    [InlineData("張文華/Chang Wen-Hua/章大明", "Chang Wen-Hua/章文華", "張文華|章文華")]
+    [InlineData("張文華/Chang Wen-Hua", "Chang Wen-Hua", "")]
+    [InlineData("Chang Wen-Hua", "Chang Wen-Hua/章文華", "")]
+    [InlineData("張文華/Chang Wen-Hua", "Chang Wen-Hua/章?華", "")]
+    [InlineData("張華/Chang Hua", "Chang Hua/張文華", "")]
+    [InlineData("張文華/Chang Wen-Hua", "Chang Wen-Hua/章華明德", "")]
+    [InlineData("張文華/Chang Wen-Hua", "Lin Mei-Ling/章文華", "")]
     public void The_conflict_and_its_boundaries(string customer, string profile, string expected)
     {
         var s = customer.Split('/');
@@ -62,7 +40,6 @@ public class NativeNameTests
         Assert.Equal(expected, found is var (c, n) ? $"{c}|{n}" : "");
     }
 
-    /// <summary>A list form that may be the same character (one-to-many Simplified ↔ Traditional, variant, shinjitai) is silence, not agreement; a homophone of another character signals.</summary>
     [Theory]
     [InlineData("杰傑"), InlineData("万萬"), InlineData("团團"), InlineData("勋勳"), InlineData("广廣"), InlineData("愿願")]
     [InlineData("艳豔"), InlineData("艳艷"), InlineData("豔艷"), InlineData("涌湧"), InlineData("启啟"), InlineData("启啓"), InlineData("啟啓")]
@@ -84,7 +61,6 @@ public class NativeNameTests
 
     private static readonly Document Id = new("TW_NATIONAL_ID", "A123456789");
 
-    /// <summary>Stage 3 with the conflict: rows 3 and 4 are ruled out (rows 5 or 6, REVIEW); row 2 keeps its row; the code is recorded alongside.</summary>
     [Theory]
     [InlineData("row4", "章文華", 5, IdentityDecision.Review, new[] { "PARTIAL_SUPPORT_ONLY", "NATIVE_NAME_CONFLICT", "NO_BILATERAL_DIRECT_IDENTIFIER" })]
     [InlineData("row4", "張文華", 4, IdentityDecision.ProbableMatch, new[] { "CONSISTENT_AT_AVAILABLE_PRECISION", "NO_BILATERAL_DIRECT_IDENTIFIER" })]

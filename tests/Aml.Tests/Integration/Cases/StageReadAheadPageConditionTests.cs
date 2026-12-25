@@ -12,11 +12,6 @@ using Aml.Services.PublicTextReading.Stages;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// A received page's awaited second look as its source condition reads it (watchlist-and-adverse-information.md#three-readers):
-/// the condition takes the stored stage and readers and reads nothing again. The read-ahead itself:
-/// Integration/PublicTextReading/StageReadAheadPageTests.
-/// </summary>
 [Integration(typeof(SourceConditions), typeof(PageCandidates))]
 public sealed class StageReadAheadPageConditionTests : ServiceTestBase
 {

@@ -5,10 +5,8 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Core.IdentityAdjudication.PairEvidence;
 
-/// <summary>A Profile's notes, read for a pair whose Profile has no birth date; list data, so outside the news adapter's skip (AML0014).</summary>
 internal static class PairNotes
 {
-    /// <summary>Null where no notes rule can use the notes; notes that cannot be read add <see cref="Findings.NotesUnparseable"/>, which blocks the MATCH paths.</summary>
     internal static NotesEvents.Reading? ReadNotes(ScreenedSubject s, SourceProfile p, DateOnly? asOf = null, List<string>? findings = null)
     {
         if (!NotesRead(s, p)) return null;
@@ -22,7 +20,6 @@ internal static class PairNotes
 
     private static List<string> LatinNames(SourceProfile p) => [.. p.Names.Where(n => n.Any(char.IsAsciiLetter))];
 
-    /// <summary>Notes the rules read but could not read whole (fail closed): the unread part may state a far birth date.</summary>
     internal static List<string> NotesGaps(CandidatePair pair)
     {
         var gaps = new List<string>();

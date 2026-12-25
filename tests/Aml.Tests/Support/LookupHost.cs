@@ -18,8 +18,6 @@ using platform::Aml.Platform.PublicTextReading;
 
 namespace Aml.Tests;
 
-/// <summary>A platform host of lookupPersons alone, composed as the platform's Program.cs composes its operations: its page
-/// objects and its tables from memory at the HTTP boundary, every request that leaves it recorded.</summary>
 internal sealed class LookupHost : IAsyncDisposable
 {
     private readonly WebApplication _app;
@@ -30,15 +28,10 @@ internal sealed class LookupHost : IAsyncDisposable
 
     public CloudStandIn Objects { get; }
 
-    /// <summary>Each request to the cloud: its method, URL, headers and body.</summary>
     public ConcurrentQueue<string> Sent { get; }
 
     public HttpClient Client() => _app.Urls.FirstOrDefault() is { } url ? new HttpClient { BaseAddress = new Uri(url) } : _app.GetTestClient();
 
-    /// <param name="loaded">False: every read of the tables is refused, so the index is never read.</param>
-    /// <param name="onPort">A real server, whose limits the test server does not have.</param>
-    /// <param name="collected">False: no collection of judgments has completed.</param>
-    /// <param name="notRead">Of the judgments collected.</param>
     public static async Task<LookupHost> StartAsync(IReadOnlyList<PageRecord> pages, bool loaded = true, ILoggerProvider? log = null, bool onPort = false, bool collected = true, int notRead = 0)
     {
         var clock = TimeProvider.System;
@@ -55,7 +48,6 @@ internal sealed class LookupHost : IAsyncDisposable
         if (log is not null) builder.Logging.AddProvider(log);
         foreach (var (key, value) in new[] { ("Project", "aml-public"), ("Dataset", "aml_public"), ("Location", "asia-east1"), ("Bucket", "bucket-1") })
             builder.Configuration[$"GoogleCloud:{key}"] = value;
-        // Registered, so that AddCloudPages composes no identity of its own.
         builder.Services.AddSingleton<IGoogleTokens>(tables);
         builder.Services.AddSingleton(new GoogleApi(new HttpClient(new Cloud(tables, objects, sent)), tables, clock));
         builder.Services.AddCloudPages(builder.Configuration);
@@ -70,7 +62,6 @@ internal sealed class LookupHost : IAsyncDisposable
         return new(app, tables, objects, sent);
     }
 
-    // As the platform stores a page it has read: submitted, then saved under its job.
     private static async Task KeepAsync(CloudStandIn objects, PageRecord page)
     {
         var receipt = new PageReceipt(page.PageId, page.Url, PageStatus.Pending, page.RequestedAt);

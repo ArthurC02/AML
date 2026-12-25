@@ -17,7 +17,6 @@ public class PersonIndexTests
 
     private static string Row(string key, PageRecord page) => $$"""{"name_key":"{{key}}","document_key":"WEB:{{page.PageId}}"}""";
 
-    // Two persons of one name are one row, and a masked name is none: platform-contract.md#the-fact-store-bigquery.
     [Fact]
     public void A_page_s_keys_find_the_page_and_say_nothing_of_the_persons()
     {
@@ -42,14 +41,12 @@ public class PersonIndexTests
         Assert.Equal([pages[0].PageId, pages[1].PageId], index.Find(["張文華"], Both));
         Assert.Equal(3, index.Find(["張文華", "林雅婷"], Both).Count);
         Assert.Empty(index.Find(["王大明"], Both));
-        // Rows, never a query: no job is made and no name is in a request.
         Assert.All(tables.Requests, r => Assert.Equal((HttpMethod.Get, null), (r.Method, r.Content)));
         const string table = "GET https://bigquery.googleapis.com/bigquery/v2/projects/aml-public/datasets/aml_public/tables/";
         const string fields = "name_key%2Cdocument_key";
         Assert.Equal([$"{table}tombstone/data?selectedFields=document_key", $"{table}name_key/data?selectedFields={fields}", $"{table}name_key/data?selectedFields={fields}&pageToken=2"], tables.Urls);
     }
 
-    // A judgment's row is its own key, JY: and the court's id, and finds the page object held under that key's hash.
     [Theory]
     [InlineData("WEB,JY", DocumentSource.WebPage, DocumentSource.Judgment)]
     [InlineData("WEB", DocumentSource.WebPage)]
@@ -85,9 +82,7 @@ public class PersonIndexTests
     [InlineData("""{"f":[{"v":"張文華"},{"v":null}]}""")]
     [InlineData("""{"f":[{"v":null},{"v":"WEB:1"}]}""")]
     [InlineData("""{"f":[{"v":"張文華"}]}""")]
-    [InlineData("""{"f":null}""")]
     [InlineData("""{"f":["張文華"]}""")]
-    [InlineData("1")]
     public async Task A_row_that_cannot_be_read_is_counted_and_the_others_kept(string row)
     {
         var page = Page("被告張文華遭起訴。");

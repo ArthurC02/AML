@@ -39,7 +39,6 @@ public sealed class FreshPersonIndexTests : IDisposable
 
     private async Task<int> Found(string key = "張文華") => (await Find(key, Ct)).Pages.Count;
 
-    // Each read of the index reads the tombstones once.
     private int Reads => _tables.Urls.Count(u => u.Contains("/tombstone/", StringComparison.Ordinal));
 
     [Fact]
@@ -58,8 +57,6 @@ public sealed class FreshPersonIndexTests : IDisposable
         Assert.Equal(["Information", "Information"], _log.Entries.Select(e => e.Split(' ')[0]));
     }
 
-    // A collection that completes while the index is read, or after, may hold judgments whose names the index does not: it counts
-    // from the next read on, and the time told is when the read began, not when it is asked.
     [Fact]
     public async Task The_coverage_is_the_one_stored_before_the_index_was_read()
     {
@@ -100,7 +97,6 @@ public sealed class FreshPersonIndexTests : IDisposable
         Assert.Equal((1, 1, 1), (await second, await Found(), Reads));
     }
 
-    // Never the older index in its place.
     [Fact]
     public async Task A_read_that_fails_fails_the_lookup_and_the_next_lookup_reads_again()
     {
@@ -131,7 +127,6 @@ public sealed class FreshPersonIndexTests : IDisposable
         await Assert.ThrowsAsync<PersonIndexUnavailableException>(() => found);
     }
 
-    // Without processor time between requests, a read whose caller left stands still, its limit with it.
     [Fact]
     public async Task A_read_left_standing_past_its_limit_is_not_waited_for()
     {
@@ -165,7 +160,6 @@ public sealed class FreshPersonIndexTests : IDisposable
         Assert.Contains("1 rows, 2 skipped", Assert.Single(_log.Entries), StringComparison.Ordinal);
     }
 
-    /// <summary>A body that comes once <paramref name="until"/> is done, or not before its read is cancelled, which one that <paramref name="stands"/> does not hear.</summary>
     private sealed class Held(Task until, string body, bool stands = false) : MemoryStream(Encoding.UTF8.GetBytes(body))
     {
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)

@@ -4,7 +4,6 @@ namespace Aml.Core.Cases.Explanation;
 
 internal static class ComparisonWords
 {
-    /// <summary>The nine comparison fields of the bank's screening specification, in its order.</summary>
     public static readonly IReadOnlyList<string> Fields =
         ["中文姓名", "英文姓名", "國籍／所在地國家", "年齡（出生日期）", "性別", "證件號碼／統編", "地址", "職業／任職機構", "其他可識別身分資訊"];
 

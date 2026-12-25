@@ -7,11 +7,8 @@ using Aml.Infra.Platform;
 
 namespace Aml.Infra.PublicTextReading.Platform;
 
-/// <summary>One <c>getDocuments</c> answer read a line at a time: a page yielded once its line is checked, a heartbeat checked
-/// and yielding nothing, the last line ending it (platform-contract.md#operations).</summary>
 internal static class DocumentStream
 {
-    // A heartbeat is no page, and the last line ends the answer: no line is read after it.
     public static async IAsyncEnumerable<SettledPage> PagesAsync(HttpResponseMessage response, HashSet<string> asked, CancellationTokenSource idle,
         Func<string, string, bool> knownCode, CancellationToken bounded, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {

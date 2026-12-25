@@ -9,10 +9,6 @@ using Aml.Infra.Cases.Txt;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// Case and hit summaries of Golden Cases: hit order and limit, a newer incomplete revision, the decisive evidence by
-/// row and conflicts, and the conditions listed.
-/// </summary>
 [Integration(typeof(CaseViews))]
 public class CaseViewsGoldenTests
 {
@@ -35,35 +31,22 @@ public class CaseViewsGoldenTests
     }
 
     [Fact]
-    public void Hits_are_ordered_by_priority_then_number_and_the_eleventh_is_omitted()
+    public void A_hit_pair_comes_first_then_reviews_by_priority_and_number_and_the_eleventh_is_omitted()
     {
         var hit = Gc03.Value.Hit;
         var hits = Enumerable.Range(1, 11).Reverse()
-            .Select(n => hit with { HitNumber = n, ReviewPriority = n == 11 ? ReviewPriority.High : n % 2 == 0 ? ReviewPriority.Low : ReviewPriority.Normal }).ToList();
-
-        var s = CaseViews.Summary(Case(1, 1), Revision(1, hits));
-
-        Assert.Equal([11, 1, 3, 5, 7, 9, 2, 4, 6, 8], s.Hits!.Select(l => l.HitNumber));
-        Assert.Equal(1, s.Omitted);
-        Assert.Equal("/api/v1/cases/c1/hits/11?revision=1&view=summary", s.Hits![0].Link);
-        Assert.Equal("/api/v1/cases/c1/revisions/1", s.Revision);
-    }
-
-    [Fact]
-    public void A_hit_pair_comes_before_every_review_pair_and_is_never_omitted()
-    {
-        var hit = Gc03.Value.Hit;
-        var hits = Enumerable.Range(1, 11)
             .Select(n => n == 11
                 ? hit with { HitNumber = n, PairResult = ScreeningAssessment.Hit, ReviewPriority = null, IdentityDecision = IdentityDecision.Match }
-                : hit with { HitNumber = n, PairResult = ScreeningAssessment.Review, ReviewPriority = n % 2 == 1 ? ReviewPriority.High : ReviewPriority.Low })
+                : hit with { HitNumber = n, PairResult = ScreeningAssessment.Review, ReviewPriority = n == 10 ? ReviewPriority.High : n % 2 == 0 ? ReviewPriority.Low : ReviewPriority.Normal })
             .ToList();
 
         var s = CaseViews.Summary(Case(1, 1), Revision(1, hits));
 
-        Assert.Equal([11, 1, 3, 5, 7, 9, 2, 4, 6, 8], s.Hits!.Select(l => l.HitNumber));
+        Assert.Equal([11, 10, 1, 3, 5, 7, 9, 2, 4, 6], s.Hits!.Select(l => l.HitNumber));
         Assert.Equal((ScreeningAssessment.Hit, IdentityDecision.Match), (s.Hits![0].PairResult, s.Hits![0].IdentityDecision));
         Assert.Equal(1, s.Omitted);
+        Assert.Equal("/api/v1/cases/c1/hits/11?revision=1&view=summary", s.Hits![0].Link);
+        Assert.Equal("/api/v1/cases/c1/revisions/1", s.Revision);
     }
 
     [Fact]
@@ -104,8 +87,6 @@ public class CaseViewsGoldenTests
     public void Otherwise_the_conflicts_named_by_the_reason_codes_decide_in_their_order()
     {
         var hit = Gc03.Value.Hit;
-        // Row 1 by a full DOB conflict with a gender conflict too: the evidence is held in group order (gender first), the
-        // reason codes put the DOB first, and a conflict no reason code names is left out.
         var row1 = hit with
         {
             Stage3Row = 1,
@@ -115,7 +96,6 @@ public class CaseViewsGoldenTests
         };
         Assert.Equal([EvidenceGroup.DateOfBirth, EvidenceGroup.Gender], Decisive(row1));
 
-        // A hard conflict, even when downgraded for source quality, leads with the evidence carrying its code; the codes say why.
         var hard = hit with
         {
             Stage3Row = null,
@@ -130,7 +110,6 @@ public class CaseViewsGoldenTests
         Assert.Equal([ReasonCodes.ImpossibleAgeAtReportedEvent, ReasonCodes.SourceQualityDowngrade], h.ReasonCodes!);
         Assert.Null(h.EvidenceNote);
 
-        // Rules with no evidence of their own list none: a death before the subject's birth, a non-Person subject.
         var death = CaseViews.Hit(new CaseId("c1"), 1, hit with
         {
             Stage3Row = null,

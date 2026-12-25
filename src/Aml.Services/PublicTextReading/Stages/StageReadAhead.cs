@@ -3,9 +3,6 @@ using Aml.Core.PublicTextReading.Stages.SecondLooks;
 
 namespace Aml.Services.PublicTextReading.Stages;
 
-/// <summary>A recording pass of a pure reading notes the questions an async reader is asked; they follow from the input alone
-/// (StageVote asks every model for every item), so the real pass asks the same ones in the same order and replays the answers
-/// awaited here.</summary>
 internal static class StageReadAhead
 {
     public static async Task<List<IStageReader>> ReadersAsync(IReadOnlyList<IStageReader> stageModels, bool asksModels, Action<IReadOnlyList<IStageReader>> pass,
@@ -67,7 +64,7 @@ internal static class StageReadAhead
         {
             return reader.Read(text, names);
         }
-#pragma warning disable CA1031 // As the vote: a model failure is a missing answer, not an analysis failure.
+#pragma warning disable CA1031
         catch (Exception e) when (e is not OutOfMemoryException && !ct.IsCancellationRequested)
 #pragma warning restore CA1031
         {

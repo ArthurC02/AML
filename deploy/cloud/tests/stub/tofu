@@ -1,5 +1,4 @@
 #!/bin/sh
-# Canned tofu; PLAN1..PLAN4 = exit code of that stage's plan (2 = changes); STARTED = the three services are in the state, TAINTED = one failed.
 case "$1" in
 state) echo 'google_service_account.accounts["search"]'; [ -f "$STUB_DIR/state" ] && cat "$STUB_DIR/state"
        [ -n "${STARTED:-}" ] && printf 'google_cloud_run_v2_service.%s\n' search acquisition evidence_api ;;

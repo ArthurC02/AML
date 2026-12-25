@@ -3,8 +3,6 @@ using Microsoft.AspNetCore.Http;
 
 namespace Aml.Tests.Unit.Host;
 
-/// <summary>The caller's request id as the platform records it (platform-contract.md#request-id): given once and well
-/// formed, else absent.</summary>
 [Unit(typeof(RequestLineLogging))]
 public class RequestLineLoggingTests
 {

@@ -30,7 +30,6 @@ public class GoogleApiTests
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
         using var http = new HttpClient(server, disposeHandler: false);
         var call = new GoogleApi(http, new Tokens(), clock).SendAsync(() => new HttpRequestMessage(HttpMethod.Get, "https://storage.example.test/o"), CancellationToken.None, expects);
-        // Everything but the waits completes at once here, so one advance a wait ends the call.
         clock.Advance(TimeSpan.FromMilliseconds(200));
         clock.Advance(TimeSpan.FromSeconds(1));
         using var answer = await call;

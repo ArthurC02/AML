@@ -7,8 +7,6 @@ using Microsoft.OpenApi;
 
 namespace Aml.Hosting.Host;
 
-/// <summary>What the OpenAPI document says of a problem answer (pipeline-api-and-batch.md#errors), for either host: the
-/// statuses of an operation, and one schema of the shape <see cref="ProblemResponses"/> writes.</summary>
 public static class ProblemSchema
 {
     public static TBuilder ProducesProblems<TBuilder>(this TBuilder builder, params int[] statuses) where TBuilder : IEndpointConventionBuilder

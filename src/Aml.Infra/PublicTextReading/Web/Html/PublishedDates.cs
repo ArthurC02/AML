@@ -10,19 +10,13 @@ using AngleSharp.Html.Dom;
 
 namespace Aml.Infra.PublicTextReading.Web.Html;
 
-/// <summary>The publication date a page states (external-sources.md#common-path). Every date found must agree, else
-/// MISSING; the update date stands in only when the page states no publication date at all.</summary>
 public static partial class PublishedDates
 {
     private const int FirstLines = 3;
-    // A label may follow a letterhead of up to four lines (a PDF's office name, its English name split in two).
     private const int FirstLabelLines = 5;
     private const string RocEra = "民國";
 
-    // Each value is cut to this before any match. No pattern nests a repetition, so a match is linear and needs no timeout:
-    // a timer would only make a loaded machine read a date as MISSING.
     private const int MaxLine = 200;
-    // ponytail: a JSON-LD block is searched in its first 64K characters only; a datePublished past that is not read.
     private const int MaxJsonLd = 65536;
     private const int LabelLevels = 3;
     private const int MaxLabels = 20;
@@ -30,11 +24,9 @@ public static partial class PublishedDates
     private static readonly HashSet<string> MetaNames = new(
         ["article:published_time", "og:published_time", "og:article:published_time", "datePublished"], StringComparer.OrdinalIgnoreCase);
 
-    // Dublin Core's DC.Date is not read: it is an update date or years early (external-sources.md#publication-date).
     private static readonly HashSet<string> UpdateMetaNames = new(
         ["article:modified_time", "og:updated_time", "dateModified"], StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Null (MISSING) when a value is present but does not parse: the text is then not asked instead.</summary>
     internal static List<PartialDate>? Metadata(IHtmlDocument doc, OtherArticles others)
     {
         var values = new List<string?>();
@@ -43,7 +35,6 @@ public static partial class PublishedDates
         values.AddRange(MetaValues(doc, MetaNames));
         foreach (var e in doc.QuerySelectorAll("[itemprop='datePublished']:not(meta)"))
             values.Add(e.GetAttribute("datetime") ?? e.GetAttribute("content") ?? e.TextContent);
-        // A <time> written inside a sentence dates what the sentence tells.
         values.AddRange(doc.QuerySelectorAll("time[datetime]:not([itemprop])").Where(t => t.Closest("p") is null && !others.HoldTime(t))
             .Select(t => t.GetAttribute("datetime")));
         return Parsed(values);
@@ -59,15 +50,12 @@ public static partial class PublishedDates
     private static List<PartialDate>? Parsed(IEnumerable<string?> values) =>
         Readable(values.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => PartialDate.Parse(Cut(v!.Trim(), MaxLine))));
 
-    // Null (MISSING) when any date found is unreadable.
     private static List<PartialDate>? Readable(IEnumerable<PartialDate?> found)
     {
         var dates = found.ToList();
         return dates.Contains(null) ? null : [.. dates.OfType<PartialDate>()];
     }
 
-    /// <summary>A date in a sentence is the sentence's, not the page's, and is not read. Null (MISSING) when a date matched is
-    /// not a valid day, or one line holds both a publication and an update label (which is which is not guessed).</summary>
     public static List<PartialDate>? FromText(string text, bool update = false)
     {
         var written = text.Split('\n', FirstLabelLines + 1).Take(FirstLabelLines).Select(l => l.Trim()).ToList();
@@ -78,7 +66,6 @@ public static partial class PublishedDates
 
     private static bool BothLabels(string text) => PublishedLabel().IsMatch(text) && UpdateLabel().IsMatch(text);
 
-    // A label line is short: one cut from a longer paragraph could end on a date of the sentence.
     private static IEnumerable<Match> LineMatches(string written, string line, int i, bool update)
     {
         var labelled = written.Length > MaxLine ? Match.Empty : update ? UpdateLine().Match(line) : LabelledLine().Match(line);
@@ -97,7 +84,6 @@ public static partial class PublishedDates
         return stated.Exists(s => s.Unreadable) ? null : [.. stated.Select(s => s.Date).OfType<PartialDate>()];
     }
 
-    // The date in the shortest element holding the label and its date, up to the label's grandparent (the label in its own cell).
     private readonly record struct LabelDate(PartialDate? Date, bool Unreadable)
     {
         private static readonly LabelDate None = new(null, false);
@@ -110,7 +96,6 @@ public static partial class PublishedDates
             return stated ?? None;
         }
 
-        // Null when the element holds the label but not its date first: the next one up is read.
         private static LabelDate? In(IElement e, Regex line)
         {
             if (ShortText(e) is not { } s) return None;
@@ -132,7 +117,6 @@ public static partial class PublishedDates
         return s.Length > MaxLine ? null : s;
     }
 
-    /// <summary>An update date never papers over publication dates that disagree.</summary>
     public static (PartialDate? On, PublicationSource Source) Agreed(IReadOnlyList<PartialDate>? metadata, IReadOnlyList<PartialDate>? text,
         IReadOnlyList<PartialDate>? updated = null)
     {
@@ -148,7 +132,6 @@ public static partial class PublishedDates
 
     private static string Cut(string s, int max) => s.Length > max ? s[..max] : s;
 
-    // Every form read has a day: one that parses coarser (day or month 0) or not at all (30 Feb) is no date.
     private static PartialDate? Parse(Match m)
     {
         var (y, mo, d) = (m.Groups["y"].Value, m.Groups["m"].Value, m.Groups["d"].Value);
@@ -163,15 +146,12 @@ public static partial class PublishedDates
     [GeneratedRegex(@"""datePublished""\s*:\s*""(?<d>[^""]{1,100})""")]
     private static partial Regex JsonLdPublished();
 
-    // [0-9], not \d: \d also takes digits of other scripts, which int.Parse refuses.
     [GeneratedRegex(@"^(?:(?:發布|發佈|刊登|出刊)?(?:日期|時間)\s?[:：]\s?)?(?:" + Date + @")(?:\s*[0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?)?$")]
     private static partial Regex DateLine();
 
-    // Bounded on both sides of the date, so a long line without a closing bracket cannot backtrack quadratically.
     [GeneratedRegex(@"^[〔【\[][^〕】\]]{0,60}?(?:" + Date + @")[^〕】\]]{0,60}[〕】\]]")]
     private static partial Regex Dateline();
 
-    // Not after a CJK character (a PDF letterhead's English name may run into it), so 預定發布日期 or 資料更新日期 are other labels.
     private const string NotAfterCjk = @"(?<!\p{IsCJKUnifiedIdeographs})";
     private const string PublishedWord = @"(?:發布|發佈|發稿|上版|刊登|出刊)(?:日期|時間)";
     private const string UpdateWord = @"(?:最後更新|更新)(?:日期|時間)?";

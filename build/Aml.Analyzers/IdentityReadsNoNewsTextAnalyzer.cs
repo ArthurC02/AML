@@ -5,13 +5,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Aml.Analyzers;
 
-/// <summary>
-/// AML0014: the identity rules compare each attached item's stated reading and never read its text: only the adapter turns
-/// the items' texts into readings (identity-adjudication.md#real-dates, platform-contract.md#the-document-reading). Read
-/// over the text with comments and literals masked, deny by default: outside the adapter no file of the folder may call a
-/// text reader by name or touch a member <c>.Text</c> or a <c>Text:</c> property pattern at all, except the lines of
-/// Rules/identity-reads-no-news-text.txt, each a use on another type; a row no line matches fails.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class IdentityReadsNoNewsTextAnalyzer : DiagnosticAnalyzer
 {
@@ -59,7 +52,6 @@ public sealed class IdentityReadsNoNewsTextAnalyzer : DiagnosticAnalyzer
     }
 }
 
-/// <summary>The allow rows of a deny-by-default text rule: "allow File.cs: a fragment of the line as written".</summary>
 public sealed class AllowedLines
 {
     private readonly List<(RuleRow Row, string File, string Line)> _rows;

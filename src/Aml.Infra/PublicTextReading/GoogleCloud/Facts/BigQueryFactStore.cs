@@ -9,8 +9,6 @@ using Aml.Services.Ports;
 
 namespace Aml.Infra.PublicTextReading.GoogleCloud.Facts;
 
-/// <summary>Writes a reading by query jobs, one transaction a job; why, and how a whole reading is told:
-/// platform-contract.md#how-a-reading-is-written.</summary>
 public sealed class BigQueryFactStore(GoogleApi api, FactStoreSettings settings, TimeProvider clock) : IFactStore
 {
     internal static readonly TimeSpan Poll = TimeSpan.FromSeconds(2);
@@ -26,12 +24,10 @@ public sealed class BigQueryFactStore(GoogleApi api, FactStoreSettings settings,
     {
         if (page.Status == PageStatus.Pending) throw new ArgumentException("A page not yet fetched has no facts.", nameof(page));
         var reading = new FactReading(page, readAt);
-        // One after another: the extraction row is in the last part.
         foreach (var rows in FactRows.Parts(FactRows.Of(reading)))
             await WriteAsync(Series(reading, rows), Configuration(reading, rows), ct).ConfigureAwait(false);
     }
 
-    /// <summary>One transaction, so a document is never half gone.</summary>
     public Task RemoveAsync(PageRecord page, DateTimeOffset removedAt, CancellationToken ct)
     {
         var (key, at) = (page.DocumentKey, FactReading.Instant(removedAt));
@@ -44,7 +40,6 @@ public sealed class BigQueryFactStore(GoogleApi api, FactStoreSettings settings,
 
     private static string Digest(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
-    // From what is written, not how: two versions of this code writing the same rows share it.
     private static string Series(FactReading reading, IReadOnlyList<FactRow> rows) =>
         $"facts-{Digest(string.Join('\n', rows.Select(r => $"{r.Table.Name} {r.Key}").Prepend(reading.ExtractionId)))}";
 
@@ -52,14 +47,13 @@ public sealed class BigQueryFactStore(GoogleApi api, FactStoreSettings settings,
     {
         var tables = rows.GroupBy(r => r.Table).ToList();
         var inserts = tables.Select(t => FactStatements.Insert(settings, t.Key, At(t.Key, reading)));
-        // Only a judgment is ever withdrawn. Published again it must be found again, but not by a reading made before.
         return Configuration(reading.Page.JudgmentId is null ? inserts : FactStatements.UnlessRemovedSince(settings, reading.ReadAt, inserts.Prepend(FactStatements.Unbury(settings))),
             tables.Select(t => Parameter(t.Key.Name, $"[{string.Join(',', t.Select(r => r.Json))}]")).Prepend(Parameter(FactStatements.DocumentKey, reading.DocumentKey)));
     }
 
     private static string Configuration(IEnumerable<string> statements, IEnumerable<object> parameters) => JsonSerializer.Serialize(new
     {
-        jobTimeoutMs = $"{(long)JobTimeout.TotalMilliseconds}", // an int64 is a string in this API
+        jobTimeoutMs = $"{(long)JobTimeout.TotalMilliseconds}",
         query = new { query = FactStatements.Transaction(statements), useLegacySql = false, parameterMode = "NAMED", queryParameters = parameters },
     }, FactRows.Json);
 
@@ -68,7 +62,6 @@ public sealed class BigQueryFactStore(GoogleApi api, FactStoreSettings settings,
 
     private static object Parameter(string name, string value) => new { name, parameterType = new { type = "STRING" }, parameterValue = new { value } };
 
-    // Jobs …-1, …-2: the next is used only once the one before it has failed, so no two of a series ever run at once.
     private async Task WriteAsync(string series, string configuration, CancellationToken ct)
     {
         var run = 1;
@@ -81,7 +74,6 @@ public sealed class BigQueryFactStore(GoogleApi api, FactStoreSettings settings,
         if (state == JobState.Failed) throw new GoogleApiException(null, "BigQuery ended the write in an error; none of its rows were kept.");
     }
 
-    // A conflict: another delivery, or this request sent again, has started it.
     private async Task<JobState> StartAsync(string series, int run, string configuration, CancellationToken ct)
     {
         var reference = JsonSerializer.Serialize(new { projectId = settings.Project, jobId = $"{series}-{run}", location = settings.Location });
@@ -107,7 +99,6 @@ public sealed class BigQueryFactStore(GoogleApi api, FactStoreSettings settings,
         if (answer.StatusCode == HttpStatusCode.NotFound) return JobState.None;
         using var job = await ReadAsync(answer, ct).ConfigureAwait(false);
         var state = Find(job.RootElement, "status", "state") is { ValueKind: JsonValueKind.String } text ? text.GetString() : throw Unreadable();
-        // errors alone may be warnings; only errorResult says the job failed.
         return state != "DONE" ? JobState.Running : Find(job.RootElement, "status", "errorResult") is null ? JobState.Done : JobState.Failed;
     }
 
@@ -119,7 +110,6 @@ public sealed class BigQueryFactStore(GoogleApi api, FactStoreSettings settings,
         }
         catch (Exception e) when (e is JsonException or IOException or HttpRequestException)
         {
-            // Not passed on: the parser's message quotes the answer.
             throw Unreadable();
         }
     }

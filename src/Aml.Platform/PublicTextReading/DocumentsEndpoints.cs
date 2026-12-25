@@ -9,7 +9,6 @@ using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Aml.Platform.PublicTextReading;
 
-/// <summary>platform-contract.md#operations. A URL travels in the body, never in the platform's own URL.</summary>
 internal static class DocumentsEndpoints
 {
     public const string Tag = "Documents";
@@ -23,7 +22,6 @@ internal static class DocumentsEndpoints
 
     private static readonly string PageIdsFix = $"Send {{\"pageIds\": [\"…\"]}} with 1 to {GetDocumentsRequest.MaxPageIds} page ids; optionally {StreamFix}";
 
-    /// <summary>Of the lines after the head, the same for every operation that answers pages.</summary>
     public static readonly string LinesDescription = "a page line {schemaVersion: 2, pageId, document} for every page already settled (READ, REFUSED, FAILED: document as getDocument answers it, "
         + "with its text only when includeText is true: a page's text is untrusted and a caller that need not check quotes against it leaves it out); then, while waitSeconds (0 to "
         + $"{GetDocumentsRequest.MaxWaitSeconds}, absent: 0) has not passed, a page line for each page that settles meanwhile; whenever no line was written for "
@@ -33,7 +31,6 @@ internal static class DocumentsEndpoints
 
     public const string HeadAloneDescription = "A request that accepts application/json and nothing else is answered with the head line's object alone, and no page is read for it. ";
 
-    /// <summary>What reading the request's body may refuse, of every operation that answers pages.</summary>
     public const string RefusedDescription = "A waitSeconds out of its range is INVALID_REQUEST (RANGE); a body that is not readable JSON (MALFORMED) or has another field than these, matched by case "
         + "(UNKNOWN_FIELD), is INVALID_REQUEST with a fixed detail, and a body that is not application/json is HTTP_ERROR (415).";
 
@@ -80,7 +77,6 @@ internal static class DocumentsEndpoints
         .WithTags(Tag);
     }
 
-    /// <summary>What evidence-api asks of search (platform-contract.md#three-services): the head line's JSON at once.</summary>
     public static void MapSubmission(this IEndpointRouteBuilder app) =>
         app.MapPost("/" + PlatformSubmission.Internal, SubmitAsync).WithName("submitUrls").ExcludeFromDescription();
 
@@ -115,7 +111,6 @@ internal static class DocumentsEndpoints
         return new DocumentStream(ids, DocumentStream.Pages(pages, shaped, request.WaitSeconds, request.IncludeText, ct), clock);
     }
 
-    // Only a page id's shape is ever looked up; any other path segment is 404 as an unknown page is.
     private static async Task<Results<Ok<DocumentResponse>, NotFound>> GetDocumentAsync(string pageId, PageReceiver pages, CancellationToken ct) =>
         !PageId.TryParse(pageId, out var id) || DocumentStream.Evidence(await pages.GetAsync(id, ct)) is not { } page ? TypedResults.NotFound() : TypedResults.Ok(DocumentResponse.Of(page));
 

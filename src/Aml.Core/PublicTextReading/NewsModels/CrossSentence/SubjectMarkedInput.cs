@@ -2,9 +2,6 @@ using static Aml.Core.PublicTextReading.NewsModels.CrossSentence.SentenceMarks;
 
 namespace Aml.Core.PublicTextReading.NewsModels.CrossSentence;
 
-/// <summary>The subject reader's input: the subject written as a stand-in name between marks 1 and 2, any other person as 27, and,
-/// when the subject is not named in the sentence, the sentences before it back to one naming it, at most three
-/// (watchlist-and-adverse-information.md#cross-sentence-inputs).</summary>
 internal sealed class SubjectMarkedInput(SentenceMarks marks, Asking.EvidenceModels.IEventEvidenceModels models)
 {
     internal const string StandIn = "甲某";
@@ -36,7 +33,6 @@ internal sealed class SubjectMarkedInput(SentenceMarks marks, Asking.EvidenceMod
         return at < 0 ? prev[^MaxEarlier..] : [.. prev.Skip(Math.Clamp(at - Lead, 0, prev.Length - MaxEarlier)).Take(MaxEarlier)];
     }
 
-    // At one place the subject's own span comes first.
     private int[] Words(int j, int a)
     {
         if (memo.TryGetValue((j, a), out var existing)) return existing;

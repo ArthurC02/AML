@@ -5,13 +5,11 @@ namespace Aml.Core.PublicTextReading.Digest;
 
 public static partial class NewsDigests
 {
-    // Fixed sentence patterns (Reiter & Dale); nothing is reworded or added.
     private static List<string> Summary(NewsItem news, string sourceRef, IReadOnlyList<NewsPerson> people, IReadOnlyList<NewsEvent> events)
     {
         var cite = sourceRef.Length > 0 ? $"[{sourceRef}]" : "";
         var lines = new List<string> { NewsSummaryWords.Reported(news.Publisher, news.PublishedOn, news.Title, cite) };
         if (people.Count > 0) lines.Add(NewsSummaryWords.People(people.Select(PersonLabel)));
-        // The people in their order, then any actor past the people cap, then events with nobody named.
         var actors = people.Select(p => p.Name).Concat(events.Select(e => e.Actor).OfType<string>()).Distinct(StringComparer.Ordinal).Select(a => (string?)a).Append(null);
         lines.AddRange(actors.Select(actor => ActorLine(actor, events, cite)).OfType<string>());
         if (events.Count == 0) lines.Add(NewsSummaryWords.NoEvents);

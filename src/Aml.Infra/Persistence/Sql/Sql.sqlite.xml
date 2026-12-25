@@ -1,11 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  AML SQL catalog for SQLite. Validated against Sql.xsd at startup.
-  Keep SQL close to what SQL Server / Oracle accept so later Sql.<provider>.xml
-  files are mostly copies: @name parameters, no AS on table aliases,
-  snake_case identifiers (max 30 chars), app-supplied ids and UTC timestamps.
-  Wrap SQL in CDATA so < and > need no escaping.
--->
 <sqlCatalog xmlns="urn:aml:sql:v1" version="1">
 
   <module name="System">

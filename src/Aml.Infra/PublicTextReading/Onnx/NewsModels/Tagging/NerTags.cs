@@ -2,7 +2,6 @@ namespace Aml.Infra.PublicTextReading.Onnx.NewsModels.Tagging;
 
 internal static class NerTags
 {
-    /// <summary>The most probable tag sequence in which every I- follows a B- or I- of its role, not the best tag per token.</summary>
     internal static string[] Decode(float[,] probs, string[] tags)
     {
         int n = probs.GetLength(0), k = tags.Length;
@@ -17,7 +16,6 @@ internal static class NerTags
         return path;
     }
 
-    // The best score of each tag at token t, and in `back` the tag before it on that path.
     private static double[] ViterbiStep(double[] score, float[,] probs, int t, string[] tags, int[,] back)
     {
         var next = new double[tags.Length];
@@ -30,7 +28,6 @@ internal static class NerTags
         return next;
     }
 
-    // A tag may follow another (from: -1 at the start) unless it is an I- that does not continue a B- or I- of its role.
     private static bool Allowed(string[] tags, int from, int to) => !tags[to].StartsWith("I-", StringComparison.Ordinal)
         || (from >= 0 && tags[from] != "O" && tags[from][2..] == tags[to][2..]);
 
@@ -41,7 +38,6 @@ internal static class NerTags
         return (best, arg);
     }
 
-    // A span opens at a B- or at an I- that continues no span, and runs over the I- of its role that follow.
     internal static IEnumerable<(int From, int To, string Role)> Spans(IReadOnlyList<string> tags)
     {
         var spans = new List<(int From, int To, string Role)>();

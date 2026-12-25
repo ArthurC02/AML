@@ -3,13 +3,8 @@ using System.Text.RegularExpressions;
 
 namespace Aml.Infra.PublicTextReading.GoogleCloud.Pages;
 
-/// <summary>cloud-platform.md#settings, as much of them as this service has: every one the bucket, the one that receives URLs the
-/// queue, the one that does a task's work the queue's number of attempts, by which it knows its last.</summary>
 public sealed partial record CloudPageSettings(string Bucket, PageQueueSettings? Queue = null, int? MaxAttempts = null)
 {
-    /// <summary>Null when no bucket is set: the pages are in the database file. A bad setting stops the start, its value never in
-    /// the message.</summary>
-    /// <param name="setting">The value under GoogleCloud: of the key given.</param>
     public static CloudPageSettings? Read(Func<string, string?> setting) =>
         string.IsNullOrWhiteSpace(setting("Bucket")) ? null : new CloudPageSettings(Checked(setting, "Bucket", BucketName()), ReadQueue(setting), ReadAttempts(setting));
 
@@ -48,11 +43,7 @@ public sealed partial record CloudPageSettings(string Bucket, PageQueueSettings?
     private static partial Regex ServiceAccount();
 }
 
-/// <param name="JudgmentQueue">The court judgments' own: their source is open a few hours a day, so they wait longer and never before a page.</param>
-/// <param name="Url">The root of the service that does the work, also the audience of its token.</param>
-/// <param name="ServiceAccount">The identity the tasks carry.</param>
 public sealed record PageQueueSettings(string Project, string Location, string Queue, string JudgmentQueue, Uri Url, string ServiceAccount)
 {
-    /// <summary>How long the queue waits for one attempt's answer: the request timeout of the service that does the work.</summary>
     public static readonly TimeSpan DispatchDeadline = TimeSpan.FromMinutes(10);
 }

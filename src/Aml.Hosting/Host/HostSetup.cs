@@ -25,24 +25,17 @@ public static class HostSetup
 {
     private const int BytesPerMegabyte = 1024 * 1024;
 
-    /// <summary>The longest text readText reads (a decoded file never has more characters than bytes).</summary>
     public const int MaxFileBytes = Aml.Contracts.PublicTextReading.ReadTextItem.MaxTextLength;
 
-    /// <summary>Above Kestrel's 30 MB default: a batch carries many files as JSON text (CJK escapes to 6 bytes a character).</summary>
     public const long DefaultMaxRequestBytes = 100L * BytesPerMegabyte;
 
-    /// <summary>Read here only, so the domain code does not ask which assembly it ships in.</summary>
     public static string AppVersion { get; } =
         Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
 
-    /// <param name="codeTexts">The names and descriptions of the codes the host's problems carry.</param>
-    /// <param name="echoRequestPath">False on the platform, whose callers' URLs are not its data.</param>
-    /// <param name="recordRequestId">True on the platform: its operations take the bank's request id (platform-contract.md#request-id).</param>
     public static void AddHostDefaults(this WebApplicationBuilder builder, string serviceName, ProblemCodeTexts codeTexts, bool echoRequestPath = true,
         bool recordRequestId = false)
     {
         builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = builder.Configuration.GetValue<long?>("Api:MaxRequestBytes") ?? DefaultMaxRequestBytes);
-        // No operation takes personal data in a URL, but a caller may still send it there.
         RequestLineLogging.Silence(builder.Logging);
         builder.Services.AddOpenApi(o => o.AddSchemaTransformer(DescribeSchema).AddDocumentTransformer((document, _, _) =>
         {
@@ -62,7 +55,6 @@ public static class HostSetup
 
     private const string RequestIdParameter = "RequestId";
 
-    // One component, referenced by every operation.
     private static void DeclareRequestId(OpenApiDocument document)
     {
         document.Components ??= new OpenApiComponents();
@@ -79,7 +71,6 @@ public static class HostSetup
             (operation.Parameters ??= []).Add(new OpenApiParameterReference(RequestIdParameter, document));
     }
 
-    // A null field is left out of the JSON (AmlJson), so it is never required unless [JsonRequired].
     private static Task DescribeSchema(OpenApiSchema schema, OpenApiSchemaTransformerContext ctx, CancellationToken ct)
     {
         if (AmlJson.WritesAsString(ctx.JsonTypeInfo.Type)) AsString(schema, ctx);
@@ -87,12 +78,10 @@ public static class HostSetup
         foreach (var property in ctx.JsonTypeInfo.Properties.Where(p => p.IsGetNullable && !p.IsRequired)) schema.Required?.Remove(property.Name);
         foreach (var property in ctx.JsonTypeInfo.Properties) NullableItems.Mark(schema, property);
         foreach (var property in ctx.JsonTypeInfo.Properties) DeclareValues(schema, property);
-        // An enum component is shared: a parameter default of whichever record reached it first is not the enum's default.
         if (ctx.JsonTypeInfo.Type.IsEnum) schema.Default = null;
         return Task.CompletedTask;
     }
 
-    // A field kept as text, so that its operation refuses another value by the parameter's name; of a list, its items' values.
     private static void DeclareValues(OpenApiSchema schema, JsonPropertyInfo property)
     {
         if ((property.AttributeProvider as MemberInfo)?.GetCustomAttribute<AllowedValuesAttribute>() is not { } allowed
@@ -105,7 +94,6 @@ public static class HostSetup
     {
         var otel = builder.Services.AddOpenTelemetry()
             .ConfigureResource(r => r.AddService(serviceName))
-            // No HttpClient instrumentation: a call to the platform carries no trace context (PlatformCall).
             .WithTracing(t => t.AddAspNetCoreInstrumentation(o => o.EnrichWithHttpRequest = (activity, request) =>
             {
                 activity.SetTag("url.query", null);
@@ -117,15 +105,12 @@ public static class HostSetup
         if (!string.IsNullOrEmpty(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"])) otel.UseOtlpExporter();
     }
 
-    /// <summary>An id written as its text (AmlJson.Ids) is that string where it stands: the framework, seeing a converter, gives
-    /// it no type, and drops the property's description when it is nullable.</summary>
     private static void AsString(OpenApiSchema schema, OpenApiSchemaTransformerContext ctx)
     {
         schema.Type = ctx.JsonPropertyInfo?.IsGetNullable ?? Nullable.GetUnderlyingType(ctx.JsonTypeInfo.Type) is not null ? JsonSchemaType.String | JsonSchemaType.Null : JsonSchemaType.String;
         schema.Description ??= (ctx.JsonPropertyInfo?.AttributeProvider as MemberInfo)?.GetCustomAttribute<System.ComponentModel.DescriptionAttribute>()?.Description;
     }
 
-    /// <summary>A <see cref="BadHttpRequestException"/> is the client's, not a server error: its own status, no log entry.</summary>
     public static void UseProblemAnswers(this WebApplication app)
     {
         app.UseExceptionHandler(new ExceptionHandlerOptions
@@ -137,8 +122,6 @@ public static class HostSetup
     }
 }
 
-/// <summary>A list whose entries can be null says so, as the framework does not. An object's items are wrapped only once the
-/// components are built: earlier would put its schema there before its own transformer ran.</summary>
 internal static class NullableItems
 {
     private const string Key = "aml-nullable-items";

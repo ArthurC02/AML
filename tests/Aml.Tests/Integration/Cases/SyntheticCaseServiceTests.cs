@@ -6,11 +6,6 @@ using Aml.Tests.Synthetic;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// The synthetic set's in-process measurement is the product's path: one Case of each kind, and every HTML Case of the
-/// first kinds, imported through CaseService on SQLite and read back as the Case detail give the same hits as
-/// SyntheticMeasure computed (docs/plan/poc-delivery-plan.md#synthetic-end-to-end-set).
-/// </summary>
 [Integration(typeof(CaseService))]
 public sealed class SyntheticCaseServiceTests : ServiceTestBase
 {

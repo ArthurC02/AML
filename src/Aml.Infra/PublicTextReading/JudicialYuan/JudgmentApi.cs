@@ -11,31 +11,23 @@ using Aml.Services.Ports;
 
 namespace Aml.Infra.PublicTextReading.JudicialYuan;
 
-/// <summary>The Judicial Yuan's judgment API: Auth, JList and JDoc as its specification has them
-/// (external-sources.md#court-judgments-source-1). No text of an answer, and nothing of the account, is in a message or a log.</summary>
-/// <param name="http">Made by <see cref="Configure"/> over <see cref="Handler"/>.</param>
 public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, TimeProvider clock) : IPublicJudgments, IDisposable
 {
     public const string HttpClientName = "aml-judgments";
 
-    /// <summary>Changes are listed seven days after they were made.</summary>
     private const int ListedAfterDays = 7;
 
     private const string RefusedAccount = "驗證失敗";
     private const string NoSuchJudgment = "查無資料";
 
-    /// <summary>The published hours are 00:00 to 06:00: a margin at both ends for a clock that differs.</summary>
     private static readonly (TimeOnly Opens, TimeOnly Closes) Hours = (new(0, 5), new(5, 55));
 
     private static readonly TimeSpan Taipei = TimeSpan.FromHours(8);
 
-    /// <summary>A token holds for six hours.</summary>
     private static readonly TimeSpan TokenKept = TimeSpan.FromHours(5.5);
 
-    /// <summary>How long a refused account is not tried again: every queued judgment would, and the source may lock it.</summary>
     public static readonly TimeSpan RefusedFor = TimeSpan.FromHours(1);
 
-    /// <summary>What Auth answered, and until when it is not asked again: a token, or why there is none.</summary>
     private sealed record Grant(string? Token, string? Problem, DateTimeOffset Until);
 
     private sealed record Reply(JsonElement Json, string? Hash, string? Problem = null, bool Transient = true);
@@ -45,7 +37,6 @@ public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, T
 
     public void Dispose() => gate.Dispose();
 
-    /// <summary>No redirect is followed, which would hand the account on.</summary>
     public static HttpMessageHandler Handler() => new SocketsHttpHandler
     {
         AllowAutoRedirect = false,
@@ -61,7 +52,6 @@ public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, T
         client.MaxResponseContentBufferSize = 20 * 1024 * 1024;
     }
 
-    /// <summary>The page of the public judgment search. Its form is not in the API's specification.</summary>
     public string AddressOf(JudgmentId id) =>
         PageUrl.Read($"https://judgment.judicial.gov.tw/FJUD/data.aspx?ty=JD&id={Uri.EscapeDataString(id.Value)}").Canonical ?? throw new InvalidOperationException("A judgment's address is no URL.");
 
@@ -71,7 +61,6 @@ public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, T
     {
         var listedNow = DateOnly.FromDateTime(Now.DateTime).AddDays(-ListedAfterDays);
         var reply = await AskAsync("JList", t => new { token = t }, ct).ConfigureAwait(false);
-        // Of a list, no data is an empty one.
         if (reply.Problem is { } problem && problem != JudgmentProblems.Withdrawn) return new([], problem);
         return (reply.Problem is null ? Days(reply.Json) : []) is { } days ? new(days, AskedFor: listedNow) : new([], JudgmentProblems.AnswerUnreadable);
     }
@@ -96,7 +85,6 @@ public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, T
         if (reply.Problem is { } problem) return Without(problem, reply.Transient);
         if (!JudgmentId.TryParse(Text(reply.Json, "JID"), out var given) || given != id || !reply.Json.TryGetProperty("JFULLX", out var full) || Text(full, "JFULLCONTENT") is not { } text)
             return Without(JudgmentProblems.AnswerUnreadable, transient: true);
-        // The PDF and the attachments are not fetched: the specification gives the full text beside them.
         var refused = string.IsNullOrWhiteSpace(text) ? PageProblems.NoMainText : text.Length > ReadTextItem.MaxTextLength ? PageProblems.TextTooLong : null;
         var fetched = new PageFetch(AddressOf(id), "application/json", reply.Hash, Text(reply.Json, "JTITLE"), Text: null, refused);
         return refused is not null ? fetched
@@ -117,7 +105,6 @@ public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, T
         var first = await Current(but: null).WaitAsync(ct).ConfigureAwait(false);
         var reply = await AskWithAsync(first).ConfigureAwait(false);
         if (first.Token is null || reply.Problem != JudgmentProblems.AccountRefused) return reply;
-        // A token can end before its time; the refusal of the next one is the account's.
         var next = await Current(but: first).WaitAsync(ct).ConfigureAwait(false);
         reply = await AskWithAsync(next).ConfigureAwait(false);
         if (reply.Problem == JudgmentProblems.AccountRefused) _ = Current(but: next, instead: Task.FromResult(Refused()));
@@ -128,8 +115,6 @@ public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, T
 
     private Grant Refused() => new(null, JudgmentProblems.AccountRefused, clock.GetUtcNow() + RefusedFor);
 
-    /// <summary>One request to Auth for all who wait, however many, so that a wrong password is tried once.</summary>
-    /// <param name="but">One that no longer serves.</param>
     private Task<Grant> Current(Grant? but, Task<Grant>? instead = null)
     {
         gate.Wait();
@@ -144,7 +129,6 @@ public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, T
         }
     }
 
-    // Under no caller's cancellation, as others wait for it too: the client's own time limit ends it.
     private async Task<Grant> AuthenticateAsync()
     {
         var asked = clock.GetUtcNow();
@@ -167,14 +151,12 @@ public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, T
         {
             return Failed(PageProblems.TooLarge, transient: false);
         }
-        // A cancellation the caller did not ask for is the client's own time limit.
         catch (Exception e) when (e is HttpRequestException or IOException || (e is OperationCanceledException && !ct.IsCancellationRequested))
         {
             return Failed(PageProblems.Unreachable);
         }
     }
 
-    // The specification gives the error's text and no status for it, so the text is read whatever the status.
     private static Reply Read(byte[] body, int status, bool success)
     {
         JsonElement? json;

@@ -8,14 +8,11 @@ using Aml.Services.Ports;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>The read side over the store (pipeline-api-and-batch.md#views): a hit view reads the effective revision unless a
-/// revision is named; the Case view holds its effective revision's record, none while no revision is effective.</summary>
 [Unit(typeof(StoredCases))]
 public class StoredCasesTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
 
-    // "effective": revision 2 of 3 is effective; "none": revision 1 written, none effective. Each revision's hit 1 names its revision.
     private static readonly StoredCases Stored = new(new Store(), null!, null!);
 
     [Theory]

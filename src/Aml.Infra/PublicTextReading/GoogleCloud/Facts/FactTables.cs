@@ -7,17 +7,12 @@ using static Aml.Infra.PublicTextReading.GoogleCloud.Facts.FactColumn;
 
 namespace Aml.Infra.PublicTextReading.GoogleCloud.Facts;
 
-/// <summary>Partition and the document's key name one reading's rows (or one fetched version); RowKey tells them apart. With
-/// no partition it tells apart all the rows of a document, whichever reading wrote them.</summary>
 internal abstract record FactTable(string Name, string? Partition, string RowKey, IReadOnlyList<FactColumn> Columns);
 
 internal sealed record FactTable<T>(string Name, string? Partition, string RowKey, IReadOnlyList<FactColumn<T>> Cells) : FactTable(Name, Partition, RowKey, Cells);
 
-/// <summary>The rows of platform-contract.md#the-fact-store-bigquery. A column whose value no field of the code holds yet is
-/// written null, or empty when repeated.</summary>
 internal static class FactTables
 {
-    /// <summary>The shape of these rows, not the wire's.</summary>
     private const int SchemaVersion = 1;
 
     public static readonly FactTable<FactReading> Document = new("document", "fetched_at", "document_key",
@@ -99,7 +94,6 @@ internal static class FactTables
         new("person_n", Whole, Optional, e => e.PersonNumber),
         new("step", Text, Required, e => EnumCodes.Code(e.Event.Event.Type)),
         new("offence_category", Text, Repeated, e => e.Event.Event.OffenceCategories),
-        // NewsEvent.Agency is any agency, so it is not written as a court.
         new("court", Text, Optional, _ => null),
         new("case_number", Text, Optional, _ => null),
         Records("dates", (EventFact e) => Dates(e.Event.Event),
@@ -112,7 +106,6 @@ internal static class FactTables
         new("length", Whole, Optional, _ => null),
     ]);
 
-    /// <summary>Read back in this order by <see cref="PersonIndex"/>.</summary>
     public static readonly FactTable<NameKeyFact> NameKey = new("name_key", null, "name_key",
     [
         new("name_key", Text, Required, k => k.Key),
@@ -124,7 +117,6 @@ internal static class FactTables
     private static List<string> Written(PersonFact person, NewsIdentifierKind kind) =>
         [.. person.Person.Identifiers.Where(i => i.Kind == kind).Select(i => i.Text).OfType<string>()];
 
-    // The field is the column whose value stands there.
     private static IEnumerable<(string Field, int At, int? Length)> Places(PagePerson person) =>
         person.Mentions.Select(m => ("name", m.At, (int?)m.Length))
             .Concat(person.Identifiers.Where(i => i.At is not null).Select(i => ("identifiers", i.At!.Value, i.Text?.Length)));

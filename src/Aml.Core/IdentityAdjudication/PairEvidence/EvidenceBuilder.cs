@@ -37,7 +37,6 @@ public static class EvidenceBuilder
         Add(RelativeEvidence(EvidenceGroup.CompanyAssociation, SubjectRelatives(s, isEntity: true),
             p.Relationships.Where(r => r.IsEntity && !r.IsEmployer()).ToList(), Strength.Low));
         Add(AddressEvidence(s, p));
-        // Evidence read from a text carries the items it rests on (Evidence.Sources): NegativesRestOnOneDocument reads them.
         var sources = NewsItem.SourceIds(p.ProfileKey, news);
         Add(StatedAgeCheck.Check(s, news, texts.News, pair.Findings, sources));
         Add(NewsStatedCheck.CheckBirthDate(s, p, texts.Stated, e[EvidenceGroup.DateOfBirth], sources));
@@ -45,7 +44,6 @@ public static class EvidenceBuilder
         return e;
     }
 
-    /// <summary>The key fields the record holds a comparable value of and the subject none; null when there is none.</summary>
     internal static IReadOnlyList<EvidenceGroup>? MissingKeyFields(SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> e)
     {
         (EvidenceGroup Group, bool OnRecord)[] fields =
@@ -65,7 +63,6 @@ public static class EvidenceBuilder
         Note = EvidenceNoteWords.NotesBirth(born, s.DateOfBirth, DobToleranceYears),
     };
 
-    // Per script as well, for the explanation's two name rows.
     private static OrganisationNameEvidence OrganisationNamesOf(ScreenedSubject s, SourceProfile p) => new(
         OrganisationNames.Compare(s.Names, p.Names),
         OrganisationNames.Compare(s.Names.Where(CjkText.HasCjk), p.Names.Where(CjkText.HasCjk)),
@@ -80,7 +77,6 @@ public static class EvidenceBuilder
         var subjectCountries = ComparedCountries(s.Nationalities);
         var profileCountries = ComparedCountries(p.Citizenship);
         var nationality = Compare(subjectCountries.Count == 0, profileCountries.Count == 0, () => subjectCountries.Overlaps(profileCountries));
-        // A signal beside the status, never a conflict status (docs/domain/identity-rules.md#native-script-name-conflict).
         var native = organisation is not null ? null : NativeNames.Find(s.Names, p.Names, nameStatus, nameDetail);
         return
         [
@@ -125,14 +121,11 @@ public static class EvidenceBuilder
         if (comparable.Count == 0) return new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, NotComparable);
         if (comparable.All(d => d.Key != key))
             return new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.DocumentIdentityConflict);
-        // For a person only a type issued to one natural person identifies; another agreeing number is the weakest support.
         return !person || subject.DocumentType.IsPersonUnique
             ? new(g, Direction.Support, ComparisonStatus.Exact, Strength.Unique)
             : new(g, Direction.Support, ComparisonStatus.Exact, Strength.Low, EvidenceDetails.SameIdentifierNatureUnconfirmed);
     }
 
-    /// <summary>A different number is never a conflict: the identifier's nature is unconfirmed. A placeholder number never
-    /// supports (docs/domain/identity-rules.md#missing-ambiguous-and-real-values).</summary>
     public static Evidence? OtherIdentifierEvidence(string? subject, IReadOnlyList<OtherIdentifier> profile)
     {
         const EvidenceGroup g = EvidenceGroup.OtherIdentifier;
@@ -144,8 +137,6 @@ public static class EvidenceBuilder
             : new(g, Direction.Neutral, ComparisonStatus.Uncertain);
     }
 
-    /// <summary>Age at every dated event against the role constraints; TEMPORALLY_PLAUSIBLE is never support.</summary>
-    /// <param name="texts">Null leaves out the advisory AGE_IMPLAUSIBLE_AT_DOCUMENT (a pair a hard conflict decides).</param>
     internal static Evidence? TemporalEvidence(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, PairTexts? texts)
     {
         const EvidenceGroup g = EvidenceGroup.TemporalRole;
@@ -154,7 +145,6 @@ public static class EvidenceBuilder
         events.AddRange(news.Select(n => n.PublishedOn).OfType<PartialDate>());
         if (TemporalConsistency.RoleConflict(dob, p) is { } hard)
             return new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, hard);
-        // Advisory: never concludes; stage 3 gives row 1, or records it beside row 2.
         if (texts is not null && TemporalConsistency.ImplausibleAgeAtDocument(s, p, news, texts) is { } d)
             return new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.AgeImplausibleAtDocument,
                 EvidenceNoteWords.AgeAtNewsItem(d),
@@ -171,7 +161,6 @@ public static class EvidenceBuilder
             : new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, null, note);
     }
 
-    /// <summary>A different employer is never a conflict: people hold several roles.</summary>
     public static Evidence EmploymentEvidence(ScreenedSubject s, SourceProfile p)
     {
         const EvidenceGroup g = EvidenceGroup.Employment;
@@ -231,8 +220,6 @@ public static class EvidenceBuilder
     private static (DateOnly First, DateOnly Last) EndBounds(PartialDate? date) =>
         date is { } value ? DateBounds(value) : (DateOnly.MaxValue, DateOnly.MaxValue);
 
-    /// <summary>A relative or related company agrees on the same name and the same canonical relation.</summary>
-    /// <param name="seniorManagers">The same name is enough: the bank and the list name the post in their own words (負責人, Director).</param>
     public static Evidence? RelativeEvidence(EvidenceGroup g, IReadOnlyList<Relative> subject, IReadOnlyList<ProfileRelationship> profile, Strength strength,
         bool seniorManagers = false)
     {
@@ -248,7 +235,6 @@ public static class EvidenceBuilder
 
     private static string CanonicalRelation(string raw) => ProfileRelations.Of(raw);
 
-    /// <summary>Never a conflict, and never support without validity periods on both sides, which neither source supplies.</summary>
     public static Evidence AddressEvidence(ScreenedSubject s, SourceProfile p)
     {
         const EvidenceGroup g = EvidenceGroup.Address;
@@ -270,13 +256,10 @@ public static class EvidenceBuilder
             EvidenceDetails.SoftAddressDifference(jaccard, similarity));
     }
 
-    /// <inheritdoc cref="IdentityParameters.DobToleranceYears"/>
     public const int DobToleranceYears = IdentityParameters.DobToleranceYears;
 
-    /// <summary>Full birth dates this many years apart on the same month and day are no conflict.</summary>
     public static readonly IReadOnlyList<int> CalendarYearOffsets = [TaiwanIdentity.MinguoYearOffset];
 
-    /// <summary>docs/domain/identity-rules.md#birth-date-tolerance.</summary>
     public static Evidence DateOfBirthEvidence(ScreenedSubject s, SourceProfile p)
     {
         const EvidenceGroup g = EvidenceGroup.DateOfBirth;
@@ -287,7 +270,6 @@ public static class EvidenceBuilder
         if (AgreedPrecision(dob, dobs) is not { } precision)
             return WithinToleranceEvidence(dob, dobs) ?? CalendarYearPatternEvidence(dob, dobs) ?? DobConflictEvidence(dob, dobs);
         var status = precision == DatePrecision.Day ? ComparisonStatus.Exact : ComparisonStatus.Partial;
-        // Scattered DOBs are source ambiguity: agreeing with one of them is never support (never stage 3 row 4).
         if (AreScattered(dobs))
             return new(g, Direction.Neutral, status, Strength.None, Findings.ProfileMultipleDob);
         return new(g, Direction.Support, status, SupportStrength(precision),
@@ -311,7 +293,7 @@ public static class EvidenceBuilder
     private static Evidence? CalendarYearPatternEvidence(PartialDate dob, IReadOnlyList<PartialDate> profileDobs)
     {
         if (dob.Precision != DatePrecision.Day || profileDobs.Where(d => d.Precision == DatePrecision.Day && d.Month == dob.Month && d.Day == dob.Day
-            && CalendarYearOffsets.Contains(Math.Abs(d.Year - dob.Year))).OrderBy(d => d.Year).ToList() is not [var d, ..]) return null; // the earliest names the note
+            && CalendarYearOffsets.Contains(Math.Abs(d.Year - dob.Year))).OrderBy(d => d.Year).ToList() is not [var d, ..]) return null;
         return new(EvidenceGroup.DateOfBirth, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, ReasonCodes.DobCalendarYearPattern,
             EvidenceNoteWords.CalendarYearPattern(dob, d, Math.Abs(d.Year - dob.Year)));
     }
@@ -344,7 +326,6 @@ public static class EvidenceBuilder
 
     public static IReadOnlyList<PartialDate> ProfileDatesOfBirth(SourceProfile p) => WithoutCovered(p.DatesOfBirth);
 
-    /// <summary>Drops a coarser date a more precise one covers (1970 next to 1970-05-01).</summary>
     internal static List<PartialDate> WithoutCovered(IEnumerable<PartialDate> dates)
     {
         var distinct = dates.Distinct().ToList();

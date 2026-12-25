@@ -9,29 +9,18 @@ using Aml.Services.Ports;
 
 namespace Aml.Infra.PublicTextReading.GoogleCloud.Pages;
 
-/// <summary>The pages as objects of one bucket (cloud-platform.md#state): pages/&lt;id&gt;.json changed only under its
-/// generation; pending/&lt;id&gt;, the marker, whose generation is one piece of work of the page and names its task;
-/// transient/&lt;latest request&gt;-&lt;id&gt; for the transient bound. New work is marked before the page says so, and a marker is
-/// deleted only once claimed (ClaimAsync) and the page has no step left or is gone, or after a week with no page. A judgment's
-/// document is a page here too, its marker's name saying that its work waits in the judgments' queue.</summary>
 public sealed class CloudPageStore(GoogleApi api, CloudPageSettings settings, TimeProvider clock) : IPageStore, IPageTasks, IJudgmentPages
 {
-    /// <summary>How many objects one operation asks for at a time.</summary>
     public const int Parallel = 16;
 
-    /// <summary>Each lost try means another writer's change landed, and a page has only a few to come.</summary>
     public const int Tries = 5;
 
-    /// <summary>How long past the day a marker with no page is kept: nothing can refuse its page's write should that still come,
-    /// so the marker outlives any process that could make it. As long, too, a judgment waits for its source's hours.</summary>
     public static readonly TimeSpan AbandonedAfter = TimeSpan.FromDays(6);
 
     private const string PendingPrefix = "pending/";
     private const string JudgmentMark = "judgment-";
     private const string TransientPrefix = "transient/";
 
-    /// <param name="Marker">The generation of the marker of the page's latest work; kept when the work is done. 0: to be marked.</param>
-    /// <param name="LastRequestedAt">A transient page's latest request, a search's of a page already read included; a kept page has none.</param>
     private sealed record PageObject(PageRecord Page, bool Transient, JobId JobId, BatchId BatchId, long Marker = 0, DateTimeOffset? FactsAt = null, DateTimeOffset? LastRequestedAt = null);
 
     private sealed record Held(PageObject Object, long Generation);
@@ -40,7 +29,6 @@ public sealed class CloudPageStore(GoogleApi api, CloudPageSettings settings, Ti
 
     private enum Removal { Removed, StillPending, NotDue }
 
-    // A page's Chinese text as itself, not as escapes twice its length; the object is read by this store alone.
     private static readonly JsonSerializerOptions Json = new(AmlJson.Options) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly ObjectBucket bucket = new(api, settings.Bucket);
@@ -90,7 +78,6 @@ public sealed class CloudPageStore(GoogleApi api, CloudPageSettings settings, Ti
     private async Task<Held?> ReadAsync(PageId id, CancellationToken ct) => await bucket.ReadAsync(PageName(id), ct).ConfigureAwait(false) is { } stored
         ? new Held(JsonSerializer.Deserialize<PageObject>(stored.Content, Json) ?? throw new InvalidDataException("A page's object is empty."), stored.Generation) : null;
 
-    // Each page let go once its part is taken, so many pages never hold their texts at once.
     private static async Task<IReadOnlyList<T>> PartsAsync<T>(IReadOnlyList<PageId> pageIds, Func<PageId, Task<Held?>> page, Func<PageObject, T> part, CancellationToken ct) where T : class =>
         [.. (await EachAsync(pageIds.Distinct(), async id => await page(id).ConfigureAwait(false) is { } held ? part(held.Object) : null, ct).ConfigureAwait(false)).OfType<T>()];
 
@@ -100,8 +87,6 @@ public sealed class CloudPageStore(GoogleApi api, CloudPageSettings settings, Ti
 
     public Task<IReadOnlyList<PageReceipt>> GetReceiptsAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) => PartsAsync(pageIds, id => ReadAsync(id, ct), Receipt, ct);
 
-    /// <summary>The page as <paramref name="change"/> leaves it (null: as it is), and whether this call wrote it. A change refused
-    /// because another landed first is made again on the page that one left.</summary>
     private async Task<(Held? Page, bool Written)> ChangeAsync(PageId id, Func<PageObject?, PageObject?> change, CancellationToken ct)
     {
         (Held?, bool)? changed = null;
@@ -118,8 +103,6 @@ public sealed class CloudPageStore(GoogleApi api, CloudPageSettings settings, Ti
         var written = await bucket.WriteAsync(PageName(id), JsonSerializer.SerializeToUtf8Bytes(marked, Json), current?.Generation ?? 0, ct,
             customTime: marked.LastRequestedAt).ConfigureAwait(false);
         if (written is not { } generation) return null;
-        // This process stood still between the two, and the sweep's task may have spent its attempts on no page, its name taken
-        // for a day: a new marker is new work under a new name.
         if (marked.Marker != next.Marker && clock.GetUtcNow() - started >= IPageTasks.StrandedAfter) marked = await MarkAsync(next, current?.Object, ct).ConfigureAwait(false);
         return (new Held(marked, generation), true);
     }
@@ -148,7 +131,6 @@ public sealed class CloudPageStore(GoogleApi api, CloudPageSettings settings, Ti
     private async Task<Held?> KeepAsync(PageId id, CancellationToken ct)
     {
         var (page, written) = await ChangeAsync(id, Kept, ct).ConfigureAwait(false);
-        // Read while transient: its facts are new work. A page still PENDING keeps its marker, and with it its task.
         if (written && FactsDue(page!.Object)) await QueueTaskAsync(Order(page.Object), ct).ConfigureAwait(false);
         return page;
     }
@@ -161,7 +143,6 @@ public sealed class CloudPageStore(GoogleApi api, CloudPageSettings settings, Ti
         {
             var page = (await ChangeAsync(p.Page.PageId, current => Queued(current, p.Page, p.Job, transient), ct).ConfigureAwait(false)).Page!.Object;
             if (Unfinished(page)) await QueueTaskAsync(Order(page), ct).ConfigureAwait(false);
-            // As given: a page queued again still holds its earlier fetch, which is no part of the answer.
             return page.Page is { Status: PageStatus.Pending } marked && marked.RequestedAt == p.Page.RequestedAt ? p.Page : Receipt(page);
         }, ct);
 
@@ -181,7 +162,6 @@ public sealed class CloudPageStore(GoogleApi api, CloudPageSettings settings, Ti
             return Pending(page);
         }, ct).ConfigureAwait(false)).Count(pending => pending);
 
-    // One pending, for a change since or an earlier one, is fetched as the source now has it.
     private static PageObject? Queued(PageObject? current, JudgmentRequest judgment, DateTimeOffset changedBefore)
     {
         var (id, url, status, at) = (judgment.Page.PageId, judgment.Page.Url, PageStatus.Pending, judgment.Page.RequestedAt);
@@ -193,7 +173,6 @@ public sealed class CloudPageStore(GoogleApi api, CloudPageSettings settings, Ti
         };
     }
 
-    /// <summary>For judgments queued before: one with no page was withdrawn, though a stop left its marker.</summary>
     public async Task<IReadOnlyList<JudgmentStanding>> StandingAsync(IReadOnlyList<JudgmentId> judgments, CancellationToken ct)
     {
         var marked = (await bucket.ListAsync(PendingPrefix + JudgmentMark, endName: null, ct).ConfigureAwait(false)).ToDictionary(m => m.Name, m => m.CreatedAt, StringComparer.Ordinal);
@@ -212,23 +191,18 @@ public sealed class CloudPageStore(GoogleApi api, CloudPageSettings settings, Ti
         _ => new(id, JudgmentState.Unread, page.Page.FetchedAt!.Value),
     };
 
-    /// <summary>Refused too when the page was removed and requested again since it was read: its job, one a day, is the same.</summary>
     public async Task<bool> SaveAsync(PageUnderJob stored, CancellationToken ct) =>
         (await ChangeAsync(stored.Page.PageId, current => Saved(current, stored), ct).ConfigureAwait(false)).Written;
 
-    // A page FAILED has ended its work, so what it now still needs is new.
     private static PageObject? Saved(PageObject? current, PageUnderJob stored) =>
         current is null || current.JobId != stored.JobId || current.Page.RequestedAt != stored.Page.RequestedAt || current.Page.Status is PageStatus.Read or PageStatus.Refused ? null
             : current with { Page = stored.Page with { Url = current.Page.Url, FetchedAt = After(current, stored.Page.FetchedAt) }, Marker = Pending(current) ? current.Marker : 0 };
 
-    // Whatever the two instances' clocks: the fact store tells which of a reading and a withdrawal came last by these, to the microsecond.
     private static DateTimeOffset? After(PageObject earlier, DateTimeOffset? now) =>
         earlier.Page.FetchedAt?.AddMicroseconds(1) is { } next && next > now ? next : now;
 
     private static PageId? IdAtEnd(string marker) => marker.Length > 64 && PageId.TryParse(marker[^64..], out var id) ? id : null;
 
-    // The names begin with the time, so one listing gives the pages past the bound and no other, however many there are.
-    // Returns how many objects are no marker, which are left as they are.
     private async Task<int> RemoveExpiredAsync(DateTimeOffset before, CancellationToken ct)
     {
         var expired = await bucket.ListAsync(TransientPrefix, $"{TransientPrefix}{Time(before)}~", ct).ConfigureAwait(false);
@@ -249,7 +223,6 @@ public sealed class CloudPageStore(GoogleApi api, CloudPageSettings settings, Ti
         return removed ?? throw new InvalidOperationException($"Page {id} was changed by others at each of {Tries} tries.");
     }
 
-    // The page, then its own transient marker; one of an earlier request of the page is NotDue's to delete.
     private async Task<Removal?> TryRemoveAsync(PageId id, DateTimeOffset before, CancellationToken ct)
     {
         if (await ReadAsync(id, ct).ConfigureAwait(false) is not { Object: { Transient: true } page } held || page.LastRequestedAt > before) return Removal.NotDue;
@@ -262,9 +235,6 @@ public sealed class CloudPageStore(GoogleApi api, CloudPageSettings settings, Ti
     public async Task<int> QueueStrandedAsync(DateTimeOffset before, Func<PageReceipt, NewJob> job, CancellationToken ct) =>
         (await SweepAsync(before, DateTimeOffset.MinValue, DateTimeOffset.MinValue, "", ct).ConfigureAwait(false)).Queued;
 
-    /// <summary>What the marker's work has left to do. A marker the page does not name is one whose page write never came, or
-    /// came second: the page is made to name it, which refuses that write should it still come, so it marks its work anew.
-    /// Only then may the marker be deleted. With no page there is nothing to refuse it by: NotWritten, to be tried again.</summary>
     public async Task<PageProgress> ClaimAsync(PageTaskOrder order, CancellationToken ct)
     {
         var page = (await ReadAsync(order.PageId, ct).ConfigureAwait(false))?.Object;
@@ -274,7 +244,6 @@ public sealed class CloudPageStore(GoogleApi api, CloudPageSettings settings, Ti
             : new PageProgress(Pending(page) ? PageStep.Fetch : FactsDue(page) ? PageStep.Facts : Withdrawn(page) ? PageStep.Withdraw : PageStep.Finish, UnderJob(page));
     }
 
-    // Not when the marker is another by now, or the page has changed its own since it was read.
     private async Task<PageObject?> NamedAsync(PageTaskOrder order, PageObject read, CancellationToken ct) =>
         (await bucket.ReadAsync(MarkerName(order), ct).ConfigureAwait(false))?.Generation != order.Marker ? read
         : (await ChangeAsync(order.PageId, current => current?.Marker == read.Marker ? current with { Marker = order.Marker } : null, ct).ConfigureAwait(false)).Page?.Object;
@@ -282,30 +251,23 @@ public sealed class CloudPageStore(GoogleApi api, CloudPageSettings settings, Ti
     public Task FactsWrittenAsync(PageTaskOrder order, DateTimeOffset readAt, CancellationToken ct) =>
         ChangeAsync(order.PageId, current => current is not null && FactsDue(current) && current.Page.FetchedAt == readAt ? current with { FactsAt = clock.GetUtcNow() } : null, ct);
 
-    /// <summary>Refused under its generation when the judgment was requested again since: that work begins with its own fetch.</summary>
     public async Task WithdrawAsync(PageTaskOrder order, CancellationToken ct)
     {
         if (await ReadAsync(order.PageId, ct).ConfigureAwait(false) is { } held && Withdrawn(held.Object) && held.Object.Marker == order.Marker)
             await bucket.DeleteAsync(PageName(order.PageId), held.Generation, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Nothing of an earlier fetch kept, as a dead job leaves its page. False (nothing changed) unless the page is PENDING
-    /// for this work.</summary>
     public async Task<bool> FailAsync(PageTaskOrder order, string problem, CancellationToken ct) =>
         (await ChangeAsync(order.PageId, current => current is not null && Pending(current) && current.Marker == order.Marker
             ? current with { Page = new PageRecord(order.PageId, current.Page.Url, PageStatus.Failed, current.Page.RequestedAt, problem, FetchedAt: After(current, clock.GetUtcNow()), JudgmentId: current.Page.JudgmentId) }
             : null, ct).ConfigureAwait(false)).Written;
 
-    /// <summary>For work claimed before: a page gone by now was removed at its bound, so nothing writes it for this marker any more. Deleted
-    /// under its generation, so a marker written since, and with it newer work, stays.</summary>
     public async Task FinishAsync(PageTaskOrder order, CancellationToken ct)
     {
         if ((await ReadAsync(order.PageId, ct).ConfigureAwait(false))?.Object is not { } page || !Unfinished(page))
             await bucket.DeleteAsync(MarkerName(order), order.Marker, ct).ConfigureAwait(false);
     }
 
-    /// <summary>A marker's task needs only the listing; its page is read once the marker is a day old. The transient bound is run
-    /// too, so it holds where no submit comes.</summary>
     public async Task<PageSweep> SweepAsync(DateTimeOffset markedBefore, DateTimeOffset givenUpBefore, DateTimeOffset requestedBefore, string problem, CancellationToken ct)
     {
         var strays = await RemoveExpiredAsync(requestedBefore, ct).ConfigureAwait(false);

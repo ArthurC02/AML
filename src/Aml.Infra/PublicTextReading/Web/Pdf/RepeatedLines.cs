@@ -2,13 +2,8 @@ using System.Text.RegularExpressions;
 
 namespace Aml.Infra.PublicTextReading.Web.Pdf;
 
-/// <summary>
-/// Drops lines that repeat across the parts of a whole: a PDF's letterhead and footer across its pages (external-sources.md).
-/// Digits are ignored when lines are compared, so 第 2 頁 and a changing date still match. Linear in the text.
-/// </summary>
 public static partial class RepeatedLines
 {
-    /// <summary>Each part without the lines found in at least <paramref name="minParts"/> of the parts.</summary>
     public static List<List<string>> Strip(IReadOnlyList<string> parts, int minParts)
     {
         var lines = parts.Select(p => p.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList()).ToList();

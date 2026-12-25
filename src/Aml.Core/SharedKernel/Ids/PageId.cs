@@ -3,9 +3,6 @@ using System.Text;
 
 namespace Aml.Core.SharedKernel.Ids;
 
-/// <summary>The id a public document is held under: the SHA-256 of a page's canonical URL (external-sources.md#received-url-source-2)
-/// or of a judgment's key, as 64 lower-case hex digits.
-/// default(PageId) names no page: it equals no id made here, and writing it throws.</summary>
 public readonly record struct PageId
 {
     private const int Length = 64;
@@ -23,7 +20,6 @@ public readonly record struct PageId
         return shaped;
     }
 
-    /// <summary>For text that must already be an id (a stored row): anything else is a defect.</summary>
     public static PageId Parse(string text) => TryParse(text, out var id) ? id : throw new FormatException("Not a page id.");
 
     public override string ToString() => text ?? throw new InvalidOperationException("default(PageId) names no page.");

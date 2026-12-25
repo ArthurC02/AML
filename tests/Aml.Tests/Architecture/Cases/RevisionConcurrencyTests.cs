@@ -5,10 +5,6 @@ using Aml.Services.Cases;
 
 namespace Aml.Tests.Architecture.Cases;
 
-/// <summary>
-/// Revision numbering under concurrency and retries: concurrent analyses and creates, a Case left at revision 0, a
-/// taken revision number refused and retried up to the limit.
-/// </summary>
 [Architecture(typeof(CaseService))]
 public sealed class RevisionConcurrencyTests : ServiceTestBase
 {
@@ -38,24 +34,13 @@ public sealed class RevisionConcurrencyTests : ServiceTestBase
         var input = TxtCaseReader.ReadFiles(files);
 
         var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ =>
-            Task.Run(() => _caseService.CreateAsync("s", new TriggerEventId("evt-race"), input, ct, files), ct)));
+            Task.Run(() => _caseService.CreateOrGetAsync("s", new TriggerEventId("evt-race"), input, ct, files), ct)));
 
-        Assert.Single(results.Select(r => r.CaseId).Distinct());
-        Assert.All(results, r => Assert.Equal(1, r.CurrentRevision));
-        Assert.Equal(1, (await _cases.GetAsync(results[0].CaseId, ct))!.CurrentRevision);
-        Assert.Null(await _cases.GetAnalysisAsync(results[0].CaseId, 2, ct));
-    }
-
-    [Fact]
-    public async Task A_case_left_at_revision_0_gets_its_first_analysis_on_retry()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var files = CaseFiles();
-        var interrupted = await _cases.CreateAsync(new CaseRecord(new CaseId("case-r0"), "s", new TriggerEventId("evt-r0"), CaseStatus.Open, 0, null, T0, T0), ct);
-
-        var resumed = await _caseService.CreateAsync("s", new TriggerEventId("evt-r0"), TxtCaseReader.ReadFiles(files), ct, files);
-
-        Assert.Equal((interrupted.CaseId, 1), (resumed.CaseId, resumed.CurrentRevision));
+        Assert.Single(results, r => r.Inserted);
+        var caseId = Assert.Single(results.Select(r => r.Case.CaseId).Distinct());
+        Assert.All(results, r => Assert.Equal(1, r.Case.CurrentRevision));
+        Assert.Equal(1, (await _cases.GetAsync(caseId, ct))!.CurrentRevision);
+        Assert.Null(await _cases.GetAnalysisAsync(caseId, 2, ct));
     }
 
     [Fact]
@@ -68,8 +53,6 @@ public sealed class RevisionConcurrencyTests : ServiceTestBase
         Assert.Equal("first", (await _cases.LatestInputAsync(c.CaseId, ct))!["a"]);
     }
 
-    // CaseService takes a revision number at most MaxRevisionAttempts (3) times: two numbers taken by other analyses and the
-    // third free is written as revision 3; three taken fail the analysis, and nothing of it is stored.
     [Theory]
     [InlineData(2, 3)]
     [InlineData(3, null)]
@@ -88,7 +71,6 @@ public sealed class RevisionConcurrencyTests : ServiceTestBase
             ((await _cases.GetAsync(c.CaseId, ct))!.CurrentRevision, (await _cases.RevisionsAsync(c.CaseId, ct)).Count(r => r.CaseResult != Aml.Core.Cases.Assessment.ScreeningAssessment.NotEvaluated)));
     }
 
-    /// <summary>The Case store with another analysis writing the revision number each of the first <paramref name="times"/> writes takes.</summary>
     private sealed class TakenFirst(Aml.Services.Ports.ICaseStore inner, int times) : Aml.Services.Ports.ICaseStore
     {
         private int _taken;

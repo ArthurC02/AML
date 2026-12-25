@@ -5,8 +5,6 @@ using Aml.Services.Search;
 
 namespace Aml.Tests.Unit.Search;
 
-/// <summary>A run's kept pages (external-sources.md#grounding-search-source-3, #where-the-page-lives): settled through the
-/// found-page gate with the allowlist the search was judged by, a page gone told as not read.</summary>
 [Unit(typeof(KeptPages))]
 public class KeptPagesTests
 {
@@ -17,8 +15,6 @@ public class KeptPagesTests
         Results: [new SearchResult(1, 1, Url, "t", SearchResultOutcome.Kept, PageId: PageId.Of(Url)), new SearchResult(1, 2, "https://other.example.org/b", "u", SearchResultOutcome.NotAllowed)],
         AllowedHosts: ["news.example.com"]);
 
-    // A READ page on the run's allowlist is PINNED, one redirected off it PAGE_OFF_ALLOWLIST, a REFUSED one PAGE_NOT_READ; a page
-    // gone, removed at the transient bound, is PAGE_NOT_READ with no status, never taken as read.
     [Theory]
     [InlineData("READ", "https://news.example.com/a", "READ", "PINNED", 1)]
     [InlineData("READ", "https://other.example.org/b", "READ", "PAGE_OFF_ALLOWLIST", 0)]

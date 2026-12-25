@@ -3,8 +3,6 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Core.IdentityAdjudication.DirectMatches;
 
-/// <summary>TW: the limit 100 is approved, the factor 5 not yet (docs/plan/open-questions.md#identity-policy).</summary>
-/// <param name="DependenceFactor">TW: surname share × given-name holders underestimate the published full names by a median 2.6 male, 1.0 female, up to 8.1.</param>
 public sealed record NameFrequencySettings(double DependenceFactor, int MaxNamesakes)
 {
     public const double MinDependenceFactor = 1;
@@ -19,12 +17,10 @@ public sealed record NameFrequencySettings(double DependenceFactor, int MaxNames
 
 public sealed record NameFrequencyCountry(NameFrequencyProfile Profile, NameFrequencySettings Settings)
 {
-    /// <summary>Null when the name has no estimate (no reading, or no gender).</summary>
     public NamesakeJudgement? Judge(string name, Gender? gender) =>
         NameFrequency.Estimate(name, gender, Profile, Settings.DependenceFactor) is { } e ? new(e, Settings.MaxNamesakes) : null;
 }
 
-/// <summary>A name's estimate held against its country's namesake limit.</summary>
 public sealed record NamesakeJudgement(NameEstimate Estimate, int Limit)
 {
     public bool Common => Estimate.FullTableName is not null || Estimate.Namesakes > Limit;
@@ -33,7 +29,6 @@ public sealed record NamesakeJudgement(NameEstimate Estimate, int Limit)
         : DirectMatchWords.WithLimit(Estimate.Note(), Limit);
 }
 
-/// <summary>A nationality without a profile is outside the direct name and birth match. Travels into the analysis as a value.</summary>
 public sealed class NameFrequencyPolicy
 {
     private readonly Dictionary<string, NameFrequencyCountry> countries;

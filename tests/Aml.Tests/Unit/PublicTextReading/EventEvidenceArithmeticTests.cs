@@ -2,8 +2,6 @@ using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>The paired evidence's token vectors and addition scorer on made-up states and weights
-/// (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 [Unit(typeof(TokenEmbedding), typeof(AdditionNetwork))]
 public sealed class EventEvidenceArithmeticTests
 {
@@ -53,7 +51,6 @@ public sealed class EventEvidenceArithmeticTests
     {
         var vectors = TokenEmbedding.Smooth(Tokens(.125f, .25f, .25f));
 
-        // First: (.125 + .25 + 2·.125)·4 = 2.5 → 2; middle: (.125 + .25 + 2·.25)·4 = 3.5 → 4; last: (.25 + .25 + 2·.25)·4 = 4.
         Assert.All(Row(vectors, 0), v => Assert.Equal(2, v));
         Assert.All(Row(vectors, 1), v => Assert.Equal(4, v));
         Assert.All(Row(vectors, 2), v => Assert.Equal(4, v));

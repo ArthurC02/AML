@@ -4,15 +4,10 @@ using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Owners;
 
-/// <summary>An event shared along a list of names: each listed name asked again on the whole sentence and on its local scope,
-/// and a label the local scope gives added to a target where the list's other subject kept it, or where a separate subject is
-/// named and the owner model is confident of it (watchlist-and-adverse-information.md#owners).</summary>
 internal static class SharedListEvents
 {
     private sealed record Support(ListSite Site, HashSet<string> Full, HashSet<string> Part);
 
-    /// <summary>Per subject its core set; null past <paramref name="maxQuestions"/> questions, or when the event model does not give one
-    /// answer a question.</summary>
     internal static HashSet<string>[]? Of(string text, SubjectOptions[] options, OwnerVote vote, INewsModel model, Func<string, string, bool> fits,
         int maxQuestions = EvidenceBounds.MaxScopeQuestions)
     {

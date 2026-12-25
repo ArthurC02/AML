@@ -1,9 +1,7 @@
 namespace Aml.Core.PublicTextReading.ProcedureEvents;
 
-/// <summary>Whose claim an event is: the attribution cue before its keyword (watchlist-and-adverse-information.md#news-digest).</summary>
 internal static class EventAttribution
 {
-    // The nearest attribution cue before the keyword, unless a contrast comes after it; without one the report says it.
     public static NewsSource Source(string blanked, int sentence, int trigger)
     {
         var from = Math.Max(sentence, trigger - EventCertainty.CueWindow);
@@ -11,12 +9,10 @@ internal static class EventAttribution
         var (at, source) = (-1, NewsSource.Media);
         foreach (var (cue, kind) in AttributionCues) (at, source) = Nearer((at, source), (window.LastIndexOf(cue, StringComparison.Ordinal), kind));
         if (at < 0) return NewsSource.Media;
-        // A denial (否認犯行，…) is the defendant's own clause, not what the report goes on to say.
         if (source == NewsSource.Defence && window[at..].IndexOfAny('，', ',') >= 0) return NewsSource.Media;
         return ContrastAfter(window, at) ? NewsSource.Media : source;
     }
 
-    // On a tie the cue listed first stays.
     private static (int At, NewsSource Source) Nearer((int At, NewsSource Source) kept, (int At, NewsSource Source) cue) => cue.At > kept.At ? cue : kept;
 
     private static bool ContrastAfter(ReadOnlySpan<char> window, int at)
@@ -27,7 +23,6 @@ internal static class EventAttribution
         return i < contrasts.Length;
     }
 
-    // Source-introducing predicates (FactBank, PARC): whose claim the event is.
     private static readonly (string Cue, NewsSource Source)[] AttributionCues =
     [
         .. new[] { "檢方指控", "檢方認定", "檢方指出", "檢方調查", "檢方查出", "起訴書指出", "起訴書", "檢調", "檢警", "警方調查", "警方指出", "警方查出",

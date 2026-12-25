@@ -1,6 +1,4 @@
 #!/bin/sh
-# deploy.sh, preflight.sh and smoke.sh against canned gcloud, tofu and curl (./stub): each check once passing, once failing.
-#   sh deploy/cloud/tests/scripts.sh [preflight|deploy|smoke]
 here=$(cd "$(dirname "$0")" && pwd)
 src=$here/..
 fails=0
@@ -35,15 +33,12 @@ EOT
   case " ${FAIL:-} " in *" tag "*) sed -i 's|ollama@sha256:0123456789|ollama:v1|' "$d/terraform.tfvars";; esac
   echo "$d"; }
 
-# run SCRIPT [ARGS]: env for the stubs; the output goes to $out, the exit code to $rc
 run() { d=$(mk); s=$1; shift; case " ${FAIL:-} " in *" secrets "*) sec=;; *) sec='["a","b"]';; esac
   [ -n "${STATE:-}" ] && echo "$STATE" >"$d/state"
   out=$(cd "$d" && printf '%s' "${INPUT:-}" | env PATH="$here/stub:$PATH" STUB_DIR="$d" STATE_BUCKET=tfstate-aml POLL=0 TF_VAR_bank_vpn_shared_secrets="$sec" SMOKE_PAGE_URL=https://pages.test/a sh "./$s" "$@" 2>&1); rc=$?
   applied=$(cat "$d/applied" 2>/dev/null | wc -l); left=$([ -f "$d/tfplan.bin" ] && echo yes || echo no); rm -rf "$d"; }
 
 has() { echo "$out" | grep -qF -- "$1"; }
-# row ID SCRIPT PASSKEY FAILKEY [ARGS]: the key is shown on a clean run and the failing one shows its own
-# batch SCRIPT "ids": one clean run and one run with all the ids failing at once (the checks are independent)
 batch() { bscript=$1; bset=" $2 "; FAIL= run "$1"; bout=$out; brc=$rc; FAIL="$2" run "$1"; fout=$out; frc=$rc; }
 row() { id=$1; s=$2; pk=$3; fk=$4; shift 4
   case "$bset" in *" $id "*) [ "$bscript" = "$s" ] && { out=$bout; rc=$brc; } ;; *) out=; esac
@@ -90,7 +85,6 @@ FAIL=apis run preflight.sh early; has "OK   APIs: stage 1 enables run.googleapis
 }
 [ -z "$only" ] || [ "$only" = deploy ] && {
 echo "== deploy =="
-# case NAME CONDITION: the condition holds on the last run
 case_() { if eval "$2"; then echo "$1: shown"; else echo "$1: NOT SHOWN"; echo "$out" | tail -5; fails=$((fails+1)); fi; }
 Y='yes
 yes

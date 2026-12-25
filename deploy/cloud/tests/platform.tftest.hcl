@@ -1,7 +1,3 @@
-# Offline: the google provider is mocked, so no account is needed and nothing is created. It shows that the definitions
-# resolve with example values and who may do what (tests/access.sh: that no other resource gives a right); it does not show that Google accepts them.
-#   tofu -chdir=deploy/cloud init -backend=false && tofu -chdir=deploy/cloud test
-
 mock_provider "google" {
   mock_data "google_project" {
     defaults = { number = "123456789012" }
@@ -35,7 +31,7 @@ variables {
 }
 
 run "platform" {
-  command = plan # never apply: the mocked keys, which nothing may destroy, would be left in a state file
+  command = plan
 
   assert {
     condition = {
@@ -82,8 +78,6 @@ run "platform" {
     )
     error_message = "Gemma is reached by evidence-api and acquisition only and has no external address."
   }
-
-  # ---- What each account may do ----
 
   assert {
     condition = { for k, m in google_storage_bucket_iam_member.objects : k => [m.role, m.member, m.condition[0].expression] } == {
@@ -154,8 +148,6 @@ run "platform" {
     error_message = "The bank host's Kubernetes account becomes aml-bank-host only, and search may give a task aml-task only."
   }
 
-  # ---- What the network lets through ----
-
   assert {
     condition = (
       toset(google_compute_firewall.deny_private_egress.destination_ranges) == toset(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "169.254.0.0/16"])
@@ -199,7 +191,6 @@ run "platform" {
   }
 
   assert {
-    # Each key is the last part of its path, /internal/<key> on search.
     condition     = toset(keys(google_cloud_scheduler_job.schedules)) == toset(["sweep", "collection"])
     error_message = "The two scheduled calls."
   }
@@ -230,7 +221,6 @@ run "platform" {
 
 
   assert {
-    # The longest wait of the contract, 300 s, comes after search's own answer.
     condition = tonumber(trimsuffix(google_cloud_run_v2_service.evidence_api.template[0].timeout, "s")) > 300 + tonumber(
       one([for e in google_cloud_run_v2_service.evidence_api.template[0].containers[0].env : e.value if e.name == "Platform__TimeoutSeconds"])
     )

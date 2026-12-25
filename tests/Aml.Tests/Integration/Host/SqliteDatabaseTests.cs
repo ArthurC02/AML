@@ -5,7 +5,6 @@ using Microsoft.Data.Sqlite;
 
 namespace Aml.Tests.Integration.Host;
 
-/// <summary>The SQLite database itself: the stored format it accepts and its journal mode.</summary>
 [Integration(typeof(SqliteDatabase))]
 public sealed class SqliteDatabaseTests : IDisposable
 {
@@ -15,7 +14,7 @@ public sealed class SqliteDatabaseTests : IDisposable
     public void Dispose() => _test.Dispose();
 
     [Theory]
-    [InlineData(0)] // tables of no recorded format
+    [InlineData(0)]
     [InlineData(StoredFormat.Version + 1)]
     public void A_database_of_another_format_is_refused_and_this_format_upgrades_again(int other)
     {
@@ -31,7 +30,6 @@ public sealed class SqliteDatabaseTests : IDisposable
         Assert.Contains("Delete the database file", e.Message, StringComparison.Ordinal);
     }
 
-    // A database made by the scripts the baseline replaced, its journal naming them: refused with what to do, and left as it was.
     [Fact]
     public void A_database_of_the_scripts_before_the_baseline_is_refused_and_left_as_it_was()
     {

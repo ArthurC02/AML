@@ -4,20 +4,15 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Core.PartiesAndLists.Retrieval;
 
-/// <summary>BM25 and n-gram Dice, each on its own scale, fused by reciprocal rank (identity-adjudication.md#retrieval-modes).</summary>
 internal sealed class FusedRoutes
 {
-    // Below this many reached aliases, parallel scoring costs more than it saves.
     private const int MinAliasesForParallelScoring = 4096;
 
-    // Fusion order: on equal rank the earlier route names the match.
     private static readonly string[] RouteNames = [ProfileIndex.Bm25, ProfileIndex.NGram];
 
     private readonly Alias[] _aliases;
     private readonly AliasProfiles _aliasProfiles;
     private readonly Bm25Scorer _bm25;
-    // ponytail: a very common term (a frequent surname) reaches a large share of the list; add WAND / MaxScore pruning when
-    // list-scale latency demands it.
     private readonly TermPostings _tokens;
     private readonly TermPostings _grams;
 
@@ -30,7 +25,6 @@ internal sealed class FusedRoutes
     private double AverageTokenCount(bool cjk) =>
         _aliases.Where(a => a.Cjk == cjk).Select(a => (double)a.TokenIds.Length).DefaultIfEmpty(1).Average();
 
-    /// <summary>Ranked per name and merged by each Profile's best fused score; every fused Profile is added to <paramref name="fusedProfiles"/>.</summary>
     public List<RetrievedCandidate> Best(IEnumerable<string> queries, HashSet<int> tiered, int take, HashSet<int> fusedProfiles) =>
         queries.SelectMany(q => TopFusedProfiles(q, tiered, take, fusedProfiles))
             .GroupBy(f => _aliasProfiles.ProfileOf(f.Alias))
@@ -48,7 +42,6 @@ internal sealed class FusedRoutes
 
         using var bm25 = new PooledArray<double>(reachedCount);
         using var nGram = new PooledArray<double>(reachedCount);
-        // Pure functions of the query and one immutable alias: safe in parallel.
         ForEachIndex(reachedCount, parallel, i =>
         {
             var a = _aliases[reached[i]];
@@ -70,7 +63,6 @@ internal sealed class FusedRoutes
         return fusion.Best(take);
     }
 
-    // The bound only skips counting, never changes a result: a score below the floor is dropped either way.
     private static double NGramDice(Query query, Alias a)
     {
         var mostShared = TermOverlap.MaxSharedCount(query.GramCount, query.GramSignature, a.GramIds.Length, a.GramSignature);
@@ -78,7 +70,6 @@ internal sealed class FusedRoutes
         return TermOverlap.Dice(query.GramCount, a.GramIds.Length, TermOverlap.SharedCount(query.IsGram.Span, a.GramIds));
     }
 
-    // Terms no alias holds match nothing but still count in GramCount, the query's side of the Dice ratio.
     private sealed class Query : IDisposable
     {
         public Bm25Scorer.Query Bm25 { get; }
@@ -118,7 +109,6 @@ internal sealed class FusedRoutes
         return new RetrievedCandidate(a.ProfileKey.Id, a.ProfileKey, a.Name, RouteNames[fused.Route], fused.Score, RetrievalMode.IndexSearch);
     }
 
-    // Scoring only the posted aliases loses nothing: every route scores 0 on an alias sharing no term.
     private int CollectReached(Query query, HashSet<int> tiered, PooledArray<int> reached)
     {
         using var seen = new PooledArray<bool>(_aliases.Length, clear: true);

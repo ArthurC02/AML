@@ -11,10 +11,8 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Core.IdentityAdjudication.DecisionOrder;
 
-/// <summary>docs/feature/identity-adjudication.md#contrastive-explanation: the decision re-asked under each assumed document or birth date.</summary>
 internal static class DecisionContrast
 {
-    /// <param name="r">What Decide gave this pair with the same arguments: its codes are trusted, not read again.</param>
     internal static IReadOnlyList<WouldChangeIf> Of(IdentityResult r, ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, DateOnly? asOf = null,
         IdentityRules? rules = null)
     {
@@ -24,7 +22,6 @@ internal static class DecisionContrast
         if (dob?.Detail == Findings.ProfileMultipleDob) return [];
 
         var real = RealDates.Keep(s, p, news, asOf);
-        // Scattered DOBs give no contrast also when one fits the calendar pattern (its code then stands for the DOB evidence).
         if (EvidenceBuilder.ProfileDatesScattered(real.Profile)) return [];
         var decided = new DecidedPair(r, s, p, real.Subject, real.Profile, NationalIdComparison.CompareNationalIds(real.Subject, real.Profile), news, asOf, rules ?? IdentityRules.Default);
         return [.. Assumptions(dob).Select(decided.WouldChange).OfType<WouldChangeIf>()];
@@ -42,7 +39,6 @@ internal static class DecisionContrast
     {
         public WouldChangeIf? WouldChange(AssumedEvidence a) => a.Evidence switch
         {
-            // A conflicting full DOB is the validated stage 1 rule, not a stage 3 row.
             { Group: EvidenceGroup.DateOfBirth, Direction: Direction.Conflict } => a.Gives(null, IdentityDecision.NoMatch, a.Evidence.Detail!, a.Evidence.Detail),
             { Group: EvidenceGroup.DateOfBirth, Direction: Direction.Support } => UnderAgreeingBirth(a),
             { Group: EvidenceGroup.Document, Direction: Direction.Conflict } => UnderConflictingDocument(a),
@@ -52,7 +48,6 @@ internal static class DecisionContrast
 
         private Dictionary<EvidenceGroup, Evidence> EvidenceUnder(AssumedEvidence a) => new(Result.Evidence) { [a.Evidence.Group] = a.Evidence };
 
-        // The whole decision re-run with the date supplied, so every direct match is asked too.
         private WouldChangeIf? UnderAgreeingBirth(AssumedEvidence a)
         {
             var (customer, profile) = AssumedBirth(SuppliedSubject, SuppliedProfile);
@@ -71,7 +66,6 @@ internal static class DecisionContrast
                     : ContrastWords.NationalIdConflict(ReasonCodes.NationalIdConflict));
         }
 
-        // The assumed document is the customer's type: UNIQUE support only for a type issued to one natural person.
         private WouldChangeIf? UnderAgreeingDocument(AssumedEvidence a)
         {
             if (Subject.Document is { } held && !held.DocumentType.IsPersonUnique) return null;
@@ -84,8 +78,6 @@ internal static class DecisionContrast
             return AtStage3(a);
         }
 
-        // Of the direct name and birth match's refusals only the 1 January one can arise here: an agreeing document is already the direct match.
-        // The outcome always differs from the result's: the contrast runs on rows 3 to 6, an assumed document makes row 1 or 2.
         private WouldChangeIf AtStage3(AssumedEvidence a)
         {
             var e = EvidenceUnder(a);
@@ -101,7 +93,6 @@ internal static class DecisionContrast
         }
     }
 
-    // Any real date will do where neither side gives a real one, except a 1 January, on which no birth match concludes.
     private const int AssumedDay = 2;
     private static readonly PartialDate AnyFullBirthDate = new(1970, 1, AssumedDay);
 
@@ -134,7 +125,6 @@ internal static class DecisionContrast
         !s.IsEntity && DirectDocumentMatch.NameHolds(e) && DirectDocumentMatch.NothingAgainst(p, e, r.HardConflict, r.ReasonCodes)
         && DirectDocumentMatch.Against(e, CodesWithRecorded(r, s, p)).Count == 0;
 
-    // What IdentityDecisionPolicy.Decide hands the MATCH paths: r may lack DEATH_BEFORE_ACCOUNT_OPENING beside HIGH or UNIQUE support, so add it once.
     private static IReadOnlyList<string> CodesWithRecorded(IdentityResult r, ScreenedSubject s, SourceProfile p) =>
         HardConflictGate.DeathBeforeAccountOpening(s, p) && !r.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening)
             ? [.. r.ReasonCodes, ReasonCodes.DeathBeforeAccountOpening] : r.ReasonCodes;

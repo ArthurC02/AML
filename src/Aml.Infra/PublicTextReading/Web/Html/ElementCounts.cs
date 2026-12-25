@@ -2,10 +2,8 @@ using AngleSharp.Dom;
 
 namespace Aml.Infra.PublicTextReading.Web.Html;
 
-// An element missing from the counts counts nothing.
 internal readonly record struct ElementCounts(int Visible, int Links, int Commas)
 {
-    // Document order reversed visits every descendant before its ancestor.
     public static Dictionary<IElement, ElementCounts> Sum(IElement root)
     {
         var counts = new Dictionary<IElement, ElementCounts>();

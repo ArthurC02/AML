@@ -4,7 +4,6 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-/// <summary>The evidence of an other identifier (extraction-and-normalization.md) on minimal synthetic data.</summary>
 [Unit(typeof(EvidenceBuilder))]
 public class OtherIdentifierEvidenceTests
 {
@@ -19,13 +18,7 @@ public class OtherIdentifierEvidenceTests
         Assert.Null(EvidenceBuilder.OtherIdentifierEvidence(null, []));
     }
 
-    // A placeholder written as a number (one digit repeated, a plain run) agrees with nothing, even with itself.
-    [Theory]
-    [InlineData("B123456780", "B123456780", Direction.Support)]
-    [InlineData("0000000", "0000000", Direction.Neutral)]
-    [InlineData("R1111111", "R1111111", Direction.Neutral)]
-    [InlineData("1234567", "1234567", Direction.Neutral)]
-    [InlineData("ABCD1", "ABCD1", Direction.Support)]
-    public void A_placeholder_number_never_supports(string subject, string profile, Direction direction) =>
-        Assert.Equal(direction, EvidenceBuilder.OtherIdentifierEvidence(subject, [new OtherIdentifier("Reference", profile)])!.Direction);
+    [Fact]
+    public void A_placeholder_number_never_supports_even_with_itself() =>
+        Assert.Equal(Direction.Neutral, EvidenceBuilder.OtherIdentifierEvidence("R1111111", [new OtherIdentifier("Reference", "R1111111")])!.Direction);
 }

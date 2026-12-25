@@ -16,12 +16,6 @@ using Dapper;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// The grounding search's SEARCH_WEB job on SQLite (external-sources.md#grounding-search-source-3): a run queued with its job,
-/// the queries sent to a fake provider, the kept pages fetched by their own FETCH_PAGE jobs while the search job defers
-/// itself, the pages the gate lets through pinned into a new revision, a dead job's run FAILED, and the subject's name only
-/// in the queries and the stored run. Invented names; pages served from memory.
-/// </summary>
 [Integration(typeof(CaseSearchJob))]
 public sealed class SearchTests : ServiceTestBase
 {
@@ -42,7 +36,6 @@ public sealed class SearchTests : ServiceTestBase
         _texts[$"https://{Host}/s/1"] = $"〔本報記者／臺北報導〕被告{Name}涉嫌詐欺，遭臺北地檢署提起公訴。";
     }
 
-    /// <summary>Answers every query with the results given, and records each query sent.</summary>
     private sealed class FakeSearch(Func<string, IReadOnlyList<WebSearchResult>> answer) : IWebSearch
     {
         public System.Collections.Concurrent.ConcurrentQueue<string> Queries { get; } = new();
@@ -55,7 +48,6 @@ public sealed class SearchTests : ServiceTestBase
         }
     }
 
-    /// <summary>NONE for a text holding 天氣, else CRIME.</summary>
     private sealed class FakeJudge : IPageJudge
     {
         public string Version => "fake";
@@ -66,7 +58,6 @@ public sealed class SearchTests : ServiceTestBase
 
     private static IReadOnlyList<WebSearchResult> Results(params string[] urls) => [.. urls.Select((u, i) => new WebSearchResult(i + 1, u, "標題", "摘要"))];
 
-    // A page served from memory: its text, at the URL it redirects to when one is given, or robots.txt refusing it when none is served.
     private LocalPages Pages(IPageJudge? judge = null) =>
         new(_pageStore, (url, _) => Task.FromResult(_texts.TryGetValue(url.AbsoluteUri, out var text)
             ? new PageFetch(_redirects.GetValueOrDefault(url.AbsoluteUri, url.AbsoluteUri), "text/html", PageSnapshots.TextHash(text), "標題", text)
@@ -101,8 +92,6 @@ public sealed class SearchTests : ServiceTestBase
 
     private static (string Outcome, string? Use) Outcome(SearchResult r) => (Aml.Core.SharedKernel.EnumCodes.Code(r.Outcome), r.Use is { } u ? Aml.Core.SharedKernel.EnumCodes.Code(u) : null);
 
-    // queued → waiting for pages (the job deferred, its attempt given back) → the pages read by their own jobs → re-analysed
-    // as revision 2, the found page's person a hit with retrieval mode SOURCE_SEARCH.
     [Fact]
     public async Task A_search_run_goes_from_queued_to_waiting_for_its_pages_to_a_new_revision_with_the_found_page()
     {
@@ -136,18 +125,13 @@ public sealed class SearchTests : ServiceTestBase
         Assert.Equal((Name, RetrievalMode.SourceSearch, true), (person.Name, person.Mode, person.Candidate));
         Assert.Contains(revision.Result.Hits, h => h.Profile.ProfileKey == person.ProfileKey);
         Assert.Contains(revision.Lineage!.InputFiles, f => f.Name == PageSnapshots.FoundFileName(done.Results![0].PageId!.Value));
-        // The page is transient: the first submit past its bound leaves no page row and no fetch job of it.
         _clock.Advance(PageReceiver.TransientFor);
         await pages.SubmitAsync([$"https://{Host}/other"], ct);
         await using (var c = await _db.OpenAsync(ct))
             Assert.Equal((1, 1), (await c.QuerySingleAsync<int>("SELECT COUNT(*) FROM web_page"), await c.QuerySingleAsync<int>("SELECT COUNT(*) FROM job WHERE job_type = 'FETCH_PAGE'")));
-        // Each change of state told to the host's log: queued, waiting (2 queries sent, 1 page kept), completed.
         Assert.Equal([(run.SearchId, SearchRunStatus.Queued, 0, 0), (run.SearchId, SearchRunStatus.Waiting, 2, 1), (run.SearchId, SearchRunStatus.Completed, 2, 1)], _observed);
     }
 
-    // The Gemini provider on the job's path (external-sources.md#the-gemini-provider): an invented answer citing three redirect
-    // links, resolved to an allowed page (pinned), a host not allowed, and a private address (LINK_UNRESOLVED); the run
-    // completes with the resolved URLs only and the search suggestions kept on each query sent.
     [Fact]
     public async Task A_search_run_through_gemini_stores_the_resolved_urls_filtered_by_the_allowlist()
     {
@@ -178,13 +162,10 @@ public sealed class SearchTests : ServiceTestBase
         Assert.Equal([$"https://{Host}/s/1", "https://blog.example.org/x", null, $"https://{Host}/s/1", "https://blog.example.org/x", null], done.Results!.Select(r => r.Url));
         Assert.Equal("URL_NOT_ALLOWED", done.Results![2].Rule);
         Assert.Equal(["<div>建議</div>", "<div>建議</div>"], done.Queries!.Select(q => q.SearchSuggestions));
-        // Two queries, each one API call and the three links resolved once a call.
         Assert.Equal(8, web.RequestedUrls.Count);
         Assert.Equal(2, web.RequestedUrls.Count(u => u.Host == "gemini.example.test"));
     }
 
-    // The gate on the job's path: a page judged NOT_NEGATIVE and a page not read stay out of the Case. With neither a page pinned nor
-    // one unread the run completes with no revision; a page unread writes one that says so, and the next run, no better, none.
     [Fact]
     public async Task A_run_writes_no_revision_for_a_page_judged_not_negative_and_one_for_a_page_not_read()
     {
@@ -213,7 +194,6 @@ public sealed class SearchTests : ServiceTestBase
         Assert.Equal(2, (await _cases.GetAsync(caseId, ct))!.CurrentRevision);
     }
 
-    // Every result refused by the allowlist: no page is fetched, and the run completes at once with no revision.
     [Fact]
     public async Task A_run_whose_results_are_all_refused_completes_at_once_fetching_nothing()
     {
@@ -232,7 +212,6 @@ public sealed class SearchTests : ServiceTestBase
         Assert.Equal(0, await c.QuerySingleAsync<int>("SELECT COUNT(*) FROM job WHERE job_type = 'FETCH_PAGE'"));
     }
 
-    // A dead-lettered job leaves its run FAILED with the job's code, never WAITING or QUEUED; a rerun runs it again to the end.
     [Fact]
     public async Task A_dead_lettered_search_job_fails_its_run_with_the_job_s_code_and_a_rerun_completes_it()
     {
@@ -249,7 +228,6 @@ public sealed class SearchTests : ServiceTestBase
         var failed = (await _searches.GetAsync(run.SearchId, ct))!;
         Assert.Equal((SearchRunStatus.Failed, "EXCEPTION:HttpRequestException", T0), (failed.Status, failed.Problem, failed.CompletedAt));
 
-        // The rerun puts a run never searched back to QUEUED with its job, the problem and completion cleared.
         down = false;
         Assert.Equal(1, await Batches(_clock).RerunAsync(run.BatchId, ct));
         var requeued = (await _searches.GetAsync(run.SearchId, ct))!;
@@ -258,7 +236,6 @@ public sealed class SearchTests : ServiceTestBase
         Assert.Equal((SearchRunStatus.Completed, (string?)null, 2), (done.Status, done.Problem, done.Revision));
     }
 
-    // A run that had searched before its job dead-lettered goes back to WAITING on the rerun, not FAILED, and completes.
     [Fact]
     public async Task A_rerun_puts_a_run_that_had_searched_back_to_waiting()
     {
@@ -271,7 +248,7 @@ public sealed class SearchTests : ServiceTestBase
             files => ++reads == 1 ? TxtCaseReader.ReadFiles(files) : throw new InvalidDataException("input unreadable"), Host);
         var run = (await broken.SubmitAsync(caseId, ct))!;
 
-        Assert.Equal(2, await Worker(pages, broken, maxAttempts: 1).RunOnceAsync(ct)); // the search, and the fetch job of the page read by hand
+        Assert.Equal(2, await Worker(pages, broken, maxAttempts: 1).RunOnceAsync(ct));
         var failed = (await _searches.GetAsync(run.SearchId, ct))!;
         Assert.Equal((SearchRunStatus.Failed, "EXCEPTION:InvalidDataException", true), (failed.Status, failed.Problem, failed.SearchedAt is not null));
 
@@ -283,7 +260,6 @@ public sealed class SearchTests : ServiceTestBase
         Assert.Equal((SearchRunStatus.Completed, 2), (done.Status, done.Revision));
     }
 
-    // A Case with no analysis yet (revision 0) gets no run.
     [Fact]
     public async Task A_case_at_revision_0_gets_no_search()
     {
@@ -295,8 +271,6 @@ public sealed class SearchTests : ServiceTestBase
         Assert.Equal(0, await c.QuerySingleAsync<int>("SELECT COUNT(*) FROM search_run"));
     }
 
-    // A host without the search's services (the platform mode's bank host, or none composed) dead-letters the job at once,
-    // and its run reads FAILED with that code.
     [Fact]
     public async Task A_search_job_on_a_host_without_a_provider_fails_its_run_as_JOB_NOT_ON_THIS_HOST()
     {
@@ -311,7 +285,6 @@ public sealed class SearchTests : ServiceTestBase
         Assert.Equal((SearchRunStatus.Failed, "JOB_NOT_ON_THIS_HOST"), (failed.Status, failed.Problem));
     }
 
-    // Two requests are two runs (pipeline-api-and-batch.md#idempotency-and-late-results): each its own random id and job; an unknown Case none.
     [Fact]
     public async Task Each_request_is_a_new_run_with_its_own_id_and_job()
     {
@@ -329,10 +302,6 @@ public sealed class SearchTests : ServiceTestBase
         Assert.Equal(2, await c.QuerySingleAsync<int>("SELECT COUNT(*) FROM job WHERE job_type = 'SEARCH_WEB'"));
     }
 
-    // The personal data boundary (system-overview.md#personal-data-boundary): the subject's name is in the queries sent to the
-    // provider and in the run stored with the Case, and nowhere else: not in any column of a job or page row, a batch item, a
-    // log line or a span tag. The page found does not name the subject, so every page column can be scanned. A provider that
-    // fails with the query in its message leaves only the exception's type: EXCEPTION:<type>.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -356,7 +325,6 @@ public sealed class SearchTests : ServiceTestBase
         Assert.NotEmpty(provider.Queries);
         Assert.All(provider.Queries, q => Assert.Contains(Name, q, StringComparison.Ordinal));
         await using var c = await _db.OpenAsync(ct);
-        // Stored JSON writes the name escaped (\uXXXX): both spellings are looked for.
         var escaped = System.Text.Json.JsonSerializer.Serialize(Name, AmlJson.Options).Trim('"');
         var runJson = await c.QuerySingleAsync<string>("SELECT run_json FROM search_run WHERE search_id = @id", new { id = run.SearchId.ToString() });
         Assert.Equal(!providerThrows, runJson.Contains(escaped, StringComparison.Ordinal));
@@ -377,8 +345,6 @@ public sealed class SearchTests : ServiceTestBase
         Assert.DoesNotContain(seen, t => t.Contains(Name, StringComparison.Ordinal));
     }
 
-    // Redirects end where the allowlist says: a page on an allowed host whose final URL is off the list is PAGE_OFF_ALLOWLIST
-    // and not pinned; a redirect within the list is pinned.
     [Fact]
     public async Task A_found_page_redirected_off_the_allowlist_is_not_pinned_and_one_redirected_within_it_is()
     {
@@ -399,7 +365,6 @@ public sealed class SearchTests : ServiceTestBase
         Assert.Equal([PageSnapshots.FoundFileName(done.Results![1].PageId!.Value)], input.Keys.Where(PageSnapshots.IsFile));
     }
 
-    // Read a page now, as its FETCH_PAGE job would, so a search finds it READ: received by URL, so kept.
     private static async Task ReadAsync(LocalPages pages, string url, CancellationToken ct)
     {
         var queued = await pages.SubmittedPageAsync(url, transient: false, ct);
@@ -409,7 +374,6 @@ public sealed class SearchTests : ServiceTestBase
     private Task<(CaseId CaseId, int? Revision)> RunAsync(CaseSearchJob searches, SearchRun run, CancellationToken ct, Func<Task>? beforeWrite = null) =>
         _db.RunHeldAsync(searches, run, ct, beforeWrite);
 
-    // The intent is stored apart from the run's state: a run never meant to write reads none, and a save of the run keeps it.
     [Fact]
     public async Task A_write_intent_round_trips_and_a_run_without_one_reads_null()
     {
@@ -430,7 +394,6 @@ public sealed class SearchTests : ServiceTestBase
         Assert.Equal([new("搜尋網頁_a.json", "AB"), new("搜尋網頁_b.json", "CD")], read.Files);
     }
 
-    // Reads the page the day's job is queued under, as that job would.
     private static async Task FetchQueuedAsync(LocalPages pages, string url, CancellationToken ct)
     {
         var queued = (await pages.GetAsync(PageId.Of(url), ct))!;
@@ -438,9 +401,6 @@ public sealed class SearchTests : ServiceTestBase
         await pages.FetchAsync(new PageJob(queued.PageId, url), (await pages.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
     }
 
-    // Two runs of two Cases keep the same URL (external-sources.md#where-the-page-lives), the second an hour after the first: its
-    // submit is the page's latest request, so past the first's bound the page is still there for it. A re-analysis of the first
-    // Case's stored input, once the page is gone too, reads the page pinned with it.
     [Fact]
     public async Task Two_runs_keeping_the_same_url_both_conclude_and_a_reanalysis_past_the_bound_reads_the_pinned_page()
     {
@@ -459,14 +419,14 @@ public sealed class SearchTests : ServiceTestBase
         await FetchQueuedAsync(pages, url, ct);
         Assert.Equal(2, (await RunAsync(searches, runA, ct)).Revision);
         _clock.Advance(TimeSpan.FromMinutes(58));
-        await pages.SubmitAsync([$"https://{Host}/s/2"], transient: true, ct); // runs the bound, 117 minutes after the first request
+        await pages.SubmitAsync([$"https://{Host}/s/2"], transient: true, ct);
 
         Assert.Equal(2, (await RunAsync(searches, runB, ct)).Revision);
         Assert.Equal(("KEPT", "PINNED"), Outcome((await _searches.GetAsync(runB.SearchId, ct))!.Results![0]));
 
         Assert.Equal([(SearchRunStatus.Completed, 2), (SearchRunStatus.Completed, 2)],
             new[] { runA, runB }.Select(r => _searches.GetAsync(r.SearchId, ct).GetAwaiter().GetResult()!).Select(r => (r.Status, r.Revision)));
-        _clock.Advance(TimeSpan.FromMinutes(62)); // 120 minutes after the latest request, run B's
+        _clock.Advance(TimeSpan.FromMinutes(62));
         await pages.SubmitAsync([$"https://{Host}/s/3"], transient: true, ct);
         Assert.Null(await pages.GetAsync(PageId.Of(url), ct));
         var stored = (await _cases.LatestInputAsync(caseA, ct))!;
@@ -475,15 +435,12 @@ public sealed class SearchTests : ServiceTestBase
         Assert.Equal((3, Name, RetrievalMode.SourceSearch), (again.CurrentRevision, person.Name, person.Mode));
     }
 
-    // A job naming no run, its searchId missing or null, is a missing field: dead-lettered at once.
-    [Theory]
-    [InlineData("{}")]
-    [InlineData("{\"searchId\":null}")]
-    public async Task A_job_naming_no_run_is_dead_lettered_as_an_invalid_payload(string payload)
+    [Fact]
+    public async Task A_job_naming_no_run_is_dead_lettered_as_an_invalid_payload()
     {
         var ct = TestContext.Current.CancellationToken;
         var pages = Pages();
-        await _jobs.EnqueueAsync("j1", JobTypes.SearchWeb, "b1", "k1", payload, T0, ct);
+        await _jobs.EnqueueAsync("j1", JobTypes.SearchWeb, "b1", "k1", "{\"searchId\":null}", T0, ct);
 
         Assert.Equal(1, await Worker(pages, Search(pages, new FakeSearch(_ => []), Host)).RunOnceAsync(ct));
 

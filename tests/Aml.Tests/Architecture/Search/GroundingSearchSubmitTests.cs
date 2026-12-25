@@ -6,8 +6,6 @@ using Aml.Services.Search;
 
 namespace Aml.Tests.Architecture.Search;
 
-/// <summary>A submission failing after the provider has answered (external-sources.md#grounding-search-source-3): tried again briefly,
-/// and the paid answer given all the same.</summary>
 [Architecture(typeof(GroundingSearch))]
 public class GroundingSearchSubmitTests
 {
@@ -26,7 +24,6 @@ public class GroundingSearchSubmitTests
         }
     }
 
-    /// <summary>Its first <paramref name="failures"/> submissions fail, or, when <paramref name="hangs"/>, never end by themselves.</summary>
     private sealed class Store(int failures, bool hangs = false) : IPageStore
     {
         private int _submitted;
@@ -48,7 +45,6 @@ public class GroundingSearchSubmitTests
         public Task<bool> SaveAsync(PageUnderJob stored, CancellationToken ct) => throw new NotSupportedException();
     }
 
-    // Three submissions a second apart, within 10 seconds whatever each takes; the provider is asked once.
     [Theory]
     [InlineData(2, false, "KEPT", 2, 2)]
     [InlineData(3, false, "NOT_SUBMITTED", 3, 2)]

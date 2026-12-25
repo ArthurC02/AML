@@ -12,7 +12,6 @@ public sealed record SearchWebRequest(string? Query, int? Count, int? WaitSecond
 
 public sealed record SearchWebResult(int Rank, SearchResultOutcome Outcome, string? Url = null, string? Title = null, string? Unresolved = null, PageId? PageId = null);
 
-/// <summary>The answer's first line. AllowedHosts: what the outcomes were judged by. The suggestions are HTML, data never rendered here.</summary>
 public sealed record SearchWebResponse(int SchemaVersion, IReadOnlyList<SearchWebResult> Results, IReadOnlyList<string> AllowedHosts, string? SearchSuggestions = null)
 {
     public const int CurrentSchemaVersion = 1;

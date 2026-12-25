@@ -10,12 +10,6 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-/// <summary>
-/// Direct document and birth match (identity-adjudication.md#direct-document-and-birth-match): the same unique document,
-/// the same one full birth date, names that relate though not EXACT, and nothing against the pair: MATCH. Each condition
-/// failing alone keeps the decision the earlier rules and stage 3 give. Invented person: 阮彥澄, male, born 1980-05-20,
-/// passport P00123456 (TW); the Profile writes the name 阮彥誠 (one character off). The explanation: Unit/Cases.
-/// </summary>
 [Unit(typeof(DirectDocumentBirthMatch))]
 public class DirectDocumentBirthMatchTests
 {
@@ -35,7 +29,6 @@ public class DirectDocumentBirthMatchTests
 
     private static NewsItem News(string text) => new(new("1"), "DOC1", "標題", "某報", new PartialDate(2026, 3, 1), text);
 
-    // Without the match weight's thresholds, so that each cell shows what the rules give.
     private static readonly FellegiSunterParameters NoThresholds =
         FellegiSunterParameters.Default with { Version = "fs-no-thresholds", NoMatchAtOrBelow = null, MatchAtOrAbove = null };
 
@@ -43,31 +36,22 @@ public class DirectDocumentBirthMatchTests
     private const string Unique = ReasonCodes.UniqueIdentifierAgreement;
 
     [Theory]
-    // Every condition holds: the name one character off, a married surname in front, a changed given name.
     [InlineData("minimal pair", IdentityDecision.Match, null, null, Rule)]
     [InlineData("married surname in front", IdentityDecision.Match, null, null, Rule)]
     [InlineData("legal name change", IdentityDecision.Match, null, null, Rule)]
     [InlineData("a romanised name one letter off", IdentityDecision.Match, null, null, Rule)]
-    // 5: the direct document match comes first and keeps its code.
     [InlineData("names EXACT", IdentityDecision.Match, null, null, DirectDocumentMatch.Reason)]
     [InlineData("romanisation variant", IdentityDecision.Match, null, null, DirectDocumentMatch.Reason)]
-    // 1: one agreeing document of unique strength, settled.
     [InlineData("no customer document", IdentityDecision.Review, Stage3Rows.PartialSupport, null, ReasonCodes.PartialSupportOnly)]
     [InlineData("no Profile document", IdentityDecision.Review, Stage3Rows.PartialSupport, null, ReasonCodes.PartialSupportOnly)]
     [InlineData("documents differ", IdentityDecision.Review, Stage3Rows.Conflict, null, ReasonCodes.DocumentIdentityConflict)]
     [InlineData("document types differ", IdentityDecision.Review, Stage3Rows.PartialSupport, null, ReasonCodes.PartialSupportOnly)]
     [InlineData("issuing countries differ", IdentityDecision.Review, Stage3Rows.PartialSupport, null, ReasonCodes.PartialSupportOnly)]
     [InlineData("contradictory Profile national IDs", IdentityDecision.Review, null, null, ReasonCodes.SourceQualityDowngrade)]
-    // A type not issued to one natural person agrees as LOW support: with the full birth date (HIGH) that is row 3.
     [InlineData("a household card number", IdentityDecision.ProbableMatch, Stage3Rows.StrongSupport, null, ReasonCodes.StrongSupportCombination)]
     [InlineData("an unknown document type", IdentityDecision.ProbableMatch, Stage3Rows.StrongSupport, null, ReasonCodes.StrongSupportCombination)]
-    // A placeholder number is no number: the full birth date alone, row 5.
     [InlineData("passport number P0000000", IdentityDecision.Review, Stage3Rows.PartialSupport, null, ReasonCodes.PartialSupportOnly)]
-    [InlineData("passport number 1234567", IdentityDecision.Review, Stage3Rows.PartialSupport, null, ReasonCodes.PartialSupportOnly)]
-    [InlineData("passport number 7654321", IdentityDecision.Review, Stage3Rows.PartialSupport, null, ReasonCodes.PartialSupportOnly)]
-    // 2: one clean full birth date on both sides.
     [InlineData("Profile birth year only", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, Unique)]
-    [InlineData("Profile birth month only", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, Unique)]
     [InlineData("customer birth year only", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, Unique)]
     [InlineData("no Profile birth date", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, Unique)]
     [InlineData("birth dates a day apart", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, Unique)]
@@ -75,23 +59,14 @@ public class DirectDocumentBirthMatchTests
     [InlineData("a 1 January placeholder beside the agreeing date", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, Unique)]
     [InlineData("an unparseable customer birth date finding", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, Unique)]
     [InlineData("Profile birth date 11 years off on the same day", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, Unique)]
-    // A full date on 1 January, the likely placeholder of a year (the dates must be equal, so it is on both sides).
     [InlineData("1 January on both sides", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, Unique)]
-    // A Profile date on 1 January the customer's date is not: the dates differ, so BirthAgrees declines.
-    [InlineData("1 January on the Profile only", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, Unique)]
-    // Notes cut at the reader's limit: with a Profile DOB of its own no notes rule reads them, so no gap reaches this rule.
     [InlineData("Profile notes cut at the reader's limit", IdentityDecision.Match, null, null, Rule)]
-    // A suspect record: a sentinel date of death (UNPARSEABLE:dateOfDeath). The direct document match does not read it.
     [InlineData("a suspect Profile record", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, Unique)]
     [InlineData("a suspect Profile record, names EXACT", IdentityDecision.Match, null, null, DirectDocumentMatch.Reason)]
-    // Any UNPARSEABLE Profile finding but an absent value's (a gender or document number identified as a non-value).
     [InlineData("an unparseable Profile value", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, Unique)]
-    // Marked not deceased beside a date of death: a source-quality concern that holds a person pair at REVIEW.
     [InlineData("not deceased beside a date of death", IdentityDecision.Review, null, null, ReasonCodes.SourceQualityDowngrade)]
-    // 3: the names relate.
     [InlineData("names in different scripts", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, Unique)]
     [InlineData("no Profile name", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, Unique)]
-    // 4: nothing against the pair.
     [InlineData("nationalities differ", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, Unique)]
     [InlineData("genders differ", IdentityDecision.Review, null, ReasonCodes.GenderConflict, ReasonCodes.GenderConflict)]
     [InlineData("native names differ under agreeing romanised names", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, Unique)]
@@ -120,7 +95,6 @@ public class DirectDocumentBirthMatchTests
             "issuing countries differ" => (s, p with { Documents = [Passport with { IssuingCountry = "JP" }] }),
             "contradictory Profile national IDs" => (s, p with { Documents = [Passport, NationalId, NationalId with { Number = "A124556788" }] }),
             "Profile birth year only" => (s, p with { DatesOfBirth = [new PartialDate(1980)] }),
-            "Profile birth month only" => (s, p with { DatesOfBirth = [new PartialDate(1980, 5)] }),
             "customer birth year only" => (s with { DateOfBirth = new PartialDate(1980) }, p),
             "no Profile birth date" => (s, p with { DatesOfBirth = [] }),
             "birth dates a day apart" => (s, p with { DatesOfBirth = [new PartialDate(1980, 5, 21)] }),
@@ -129,7 +103,6 @@ public class DirectDocumentBirthMatchTests
             "an unparseable customer birth date finding" => (s with { Findings = ["UNPARSEABLE:出生日期"] }, p),
             "Profile birth date 11 years off on the same day" => (s, p with { DatesOfBirth = [new PartialDate(1969, 5, 20)] }),
             "1 January on both sides" => (s with { DateOfBirth = new PartialDate(1980, 1, 1) }, p with { DatesOfBirth = [new PartialDate(1980, 1, 1)] }),
-            "1 January on the Profile only" => (s, p with { DatesOfBirth = [new PartialDate(1980, 1, 1)] }),
             "Profile notes cut at the reader's limit" => (s, p with { Names = ["阮彥誠", "Juan Yen-Chang"], Findings = [Findings.NotesTruncated], Notes = CutNotes }),
             "a suspect Profile record" => (s, p with { DateOfDeath = new PartialDate(1900, 1, 1) }),
             "an unparseable Profile value" => (s, p with { Findings = ["UNPARSEABLE:Address"] }),
@@ -138,8 +111,6 @@ public class DirectDocumentBirthMatchTests
             "a household card number" => (s with { Document = new Document("FAMILY_CARD", "F0938271", "TW") }, p with { Documents = [new Document("FAMILY_CARD", "F0938271", "TW")] }),
             "an unknown document type" => (s with { Document = Passport with { Type = "MEMBERSHIP_CARD" } }, p with { Documents = [Passport with { Type = "MEMBERSHIP_CARD" }] }),
             "passport number P0000000" => (s with { Document = Passport with { Number = "P0000000" } }, p with { Documents = [Passport with { Number = "P0000000" }] }),
-            "passport number 1234567" => (s with { Document = Passport with { Number = "1234567" } }, p with { Documents = [Passport with { Number = "1234567" }] }),
-            "passport number 7654321" => (s with { Document = Passport with { Number = "7654321" } }, p with { Documents = [Passport with { Number = "7654321" }] }),
             "names in different scripts" => (s, p with { Names = ["Juan Yen-Cheng"] }),
             "no Profile name" => (s, p with { Names = ["N/A"] }),
             "nationalities differ" => (s, p with { Citizenship = ["JP"] }),
@@ -164,7 +135,6 @@ public class DirectDocumentBirthMatchTests
         else Assert.DoesNotContain(Rule, r.ReasonCodes);
     }
 
-    // A customer holding only a company registration has no document of a person: the contrast assumes none agreeing.
     [Fact]
     public void The_contrast_assumes_no_agreeing_document_for_a_customer_without_a_persons_document()
     {

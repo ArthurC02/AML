@@ -6,7 +6,6 @@ namespace Aml.Core.PartiesAndLists.Retrieval;
 
 public sealed record MergeEdge(ProfileKey A, ProfileKey B, string Basis, string? DocumentKey = null, string? Conflict = null);
 
-/// <summary>Each Profile keeps its own ID and sources; every merge edge is kept.</summary>
 public sealed record MergedProfile(IReadOnlyList<ProfileId> ProfileIds, IReadOnlyList<ProfileKey> ProfileKeys, IReadOnlyList<MergeEdge> Edges)
 {
     public IReadOnlyList<string> Basis => Edges.Select(e => e.Basis).Distinct().Order(StringComparer.Ordinal).ToList();
@@ -14,7 +13,6 @@ public sealed record MergedProfile(IReadOnlyList<ProfileId> ProfileIds, IReadOnl
 
 public sealed record MergeResult(IReadOnlyList<MergedProfile> Groups, IReadOnlyList<MergeEdge> Rejected);
 
-/// <summary>Never per Case; name similarity alone never merges; a contradicting group's links are left for a person to resolve.</summary>
 public static class ProfileMerge
 {
     public const string SharedDocument = "SHARED_DOCUMENT_KEY";
@@ -23,13 +21,10 @@ public static class ProfileMerge
     public const string GenderConflict = "MERGE_GENDER_CONFLICT";
     public const string DobConflict = "MERGE_DOB_CONFLICT";
 
-    // ponytail: a judgement call; revisit with real list volumes.
     private const int MaxGroupSize = 10;
 
-    // ponytail: relation labels that record "this is the same person" in the exports seen so far; extend with new sources.
     private static readonly HashSet<string> SameAs = new(StringComparer.OrdinalIgnoreCase) { "Same As", "Duplicate", "Duplicate Of", "Alias Profile", "同一人" };
 
-    /// <summary>The same for any input order; a ProfileKey given twice keeps its last Profile, as the list index does.</summary>
     public static MergeResult Resolve(IEnumerable<SourceProfile> profiles)
     {
         var byKey = new Dictionary<ProfileKey, SourceProfile>();
@@ -52,7 +47,6 @@ public static class ProfileMerge
         return new MergeResult(groups, rejected);
     }
 
-    /// <summary>Holders in key order; every edge runs from the first holder.</summary>
     private sealed record Link(string Basis, string? DocumentKey, List<ProfileKey> Holders)
     {
         public IEnumerable<MergeEdge> Edges() => Holders.Skip(1).Select(other => new MergeEdge(Holders[0], other, Basis, DocumentKey));
@@ -71,7 +65,6 @@ public static class ProfileMerge
         .Distinct().OrderBy(x => x.A).ThenBy(x => x.B)
         .Select(x => new Link(SourceLink, null, [x.A, x.B]));
 
-    // ponytail: every pair is compared, quadratic; MaxGroupSize, checked first, bounds it at 45 pairs.
     private static string? Refusal(List<ProfileKey> group, Dictionary<ProfileKey, SourceProfile> byKey) =>
         group.Count > MaxGroupSize ? OversizedGroup
         : Pairs(group).Select(pair => Conflict(byKey[pair.A], byKey[pair.B]) is { } c ? $"{c}({pair.A},{pair.B})" : null).FirstOrDefault(r => r is not null);
@@ -79,7 +72,6 @@ public static class ProfileMerge
     private static IEnumerable<(ProfileKey A, ProfileKey B)> Pairs(List<ProfileKey> group) =>
         group.SelectMany((a, i) => group.Skip(i + 1), (a, b) => (a, b));
 
-    // Union-find, union by size; the sets in key order, ordered by their first key.
     private static List<List<ProfileKey>> Components(IEnumerable<ProfileKey> keys, IEnumerable<List<ProfileKey>> links)
     {
         var all = keys.Order().ToList();
@@ -102,7 +94,6 @@ public static class ProfileMerge
         return [.. all.GroupBy(Find).Select(g => g.ToList())];
     }
 
-    // A free-text type (a household card, a membership number) gives no key.
     private static bool IsRecognisedType(DocumentType type) => type.IsPersonUnique || type.IsEntity;
 
     private static string? Conflict(SourceProfile x, SourceProfile y) =>

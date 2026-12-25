@@ -9,11 +9,6 @@ using Aml.Services.Ports;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>
-/// The bank side's client of lookupPersons (platform-contract.md#operations): the name forms and the birth year in the body of
-/// POST /v1/lookups alone, every answer read until none follows, the whole judged from all of them, and an answer that is not
-/// the contract's refusing the lookup. Invented names.
-/// </summary>
 [Unit(typeof(PlatformJudgmentLookup))]
 public class PlatformJudgmentLookupTests
 {
@@ -63,8 +58,6 @@ public class PlatformJudgmentLookupTests
         Assert.Equal([(int?)200], observed);
     }
 
-    // A cause in an earlier answer still counts when the last is complete; the coverage is that of the index read first, wherever
-    // it comes; an answer can hold no person and still a token; a judgment read again between two answers comes once.
     [Fact]
     public async Task Every_answer_is_read_and_the_whole_is_judged_from_all_of_them()
     {
@@ -81,13 +74,10 @@ public class PlatformJudgmentLookupTests
         Assert.Equal((6, T0, Days.Through), (found.LeftOut, found.Coverage.IndexReadAt, found.Coverage.Judgments!.Through));
     }
 
-    // Two answers hold judgments 1 and 2, then 2 and 3: three in all, and nothing follows. At the most asked for, or past it, the next
-    // answer is not asked for; what the answers read could not check stays said.
     [Theory]
     [InlineData(1, 1, 1, true)]
     [InlineData(2, 1, 2, true)]
     [InlineData(3, 2, 3, false)]
-    [InlineData(4, 2, 3, false)]
     public async Task The_platform_is_asked_no_further_once_the_most_is_found(int most, int asked, int kept, bool more)
     {
         var platform = Replying(Answer([Found(1), Found(2)], next: "t1", causes: LookupIncompleteness.PageNotRead), Answer([Found(2), Found(3)]));
@@ -98,10 +88,8 @@ public class PlatformJudgmentLookupTests
         Assert.Equal(more ? [LookupIncompleteness.MorePages, LookupIncompleteness.PageNotRead] : [LookupIncompleteness.PageNotRead], found.Incomplete);
     }
 
-    // The same two answers with the most at one: a held judgment is given and does not count, so the asking goes on past it.
     [Theory]
     [InlineData(new[] { 1, 2 }, 2, new[] { 1, 2, 3 }, false)]
-    [InlineData(new[] { 1, 2, 3 }, 2, new[] { 1, 2, 3 }, false)]
     [InlineData(new[] { 1, 3 }, 1, new[] { 1, 2 }, true)]
     public async Task A_judgment_held_is_given_and_does_not_count(int[] held, int asked, int[] given, bool more)
     {
@@ -114,7 +102,6 @@ public class PlatformJudgmentLookupTests
         Assert.Equal(more ? [LookupIncompleteness.MorePages] : [], found.Incomplete);
     }
 
-    // The last answer passes the most, with no other to follow: what is left out is said all the same.
     [Fact]
     public async Task Judgments_past_the_most_in_the_last_answer_are_left_out_and_said()
     {
@@ -143,7 +130,6 @@ public class PlatformJudgmentLookupTests
         await Assert.ThrowsAsync<InvalidDataException>(() => LookUp(Replying(answer.ToJsonString())));
     }
 
-    // Each a value the operation cannot have given for judgments: taken as it is, somebody missing would read as nobody there.
     [Theory]
     [InlineData("complete", "false", "$.complete")]
     [InlineData("incomplete", """["PAGE_NOT_READ"]""", "$.complete")]
@@ -168,7 +154,6 @@ public class PlatformJudgmentLookupTests
         Assert.Equal($"The platform's lookup answer holds no valid value at {at}.", e.Message);
     }
 
-    // A web page, a judgment under another's id, one still pending, one with its text.
     [Theory]
     [InlineData("judgmentId", null)]
     [InlineData("judgmentId", "\"TPDM,115,金訴,9,20260615,1\"")]

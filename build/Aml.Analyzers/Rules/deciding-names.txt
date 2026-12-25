@@ -1,6 +1,3 @@
-# AML0008. No file under the path (its project file included) names the Core namespace ("<path> <namespace of Aml.Core>"),
-# its nested namespaces included: the platform decides nothing about a customer, and the contracts carry Core's records
-# without its decisions.
 src/Aml.Platform/ IdentityAdjudication
 src/Aml.Platform/ Cases
 src/Aml.Contracts/ IdentityAdjudication
@@ -8,17 +5,12 @@ src/Aml.Contracts/ Cases.Assessment
 src/Aml.Contracts/ Cases.Scoring
 src/Aml.Contracts/ Cases.Explanation
 src/Aml.Contracts/ Cases.State
-# The platform's clients (public text reading's and the search's) and their shared transport: the code catalog their answer
-# checks need is the Case's, given to them by the composition root.
 src/Aml.Infra/Platform/ Cases.Codes
 src/Aml.Infra/PublicTextReading/Platform/ Cases.Codes
 src/Aml.Infra/Search/Platform/PlatformSearch.cs Cases.Codes
-# The shared hosting takes the problem texts as a delegate: the code catalog is the bank host's to give.
 src/Aml.Hosting/ Cases.Codes
-# The search is the Search Context's; the Case half of its job is CaseSearchJob.
 src/Aml.Services/Search/ Cases
 src/Aml.Api/Search/ Cases
-# The job dispatcher and its handler shape are cross-cutting: they name nothing of Core but SharedKernel.
 src/Aml.Services/Jobs/ SharedKernel.Normalization
 src/Aml.Services/Jobs/ PartiesAndLists
 src/Aml.Services/Jobs/ PublicTextReading

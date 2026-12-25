@@ -11,8 +11,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Aml.Tests.E2E.Host;
 
-/// <summary>How the host composes its Google identity from its settings (cloud-platform.md#settings), and what a caller sees when no
-/// token can be had. The tokens' server is a stub; nothing reaches Google.</summary>
 [EndToEnd(typeof(PlatformIdentity), typeof(GoogleTokens))]
 public sealed class BankIdentityTests
 {
@@ -56,8 +54,6 @@ public sealed class BankIdentityTests
         Assert.Equal(message, thrown.Message);
     }
 
-    // The clients as the host composes them: each ends in a handler that follows no redirect, keeps no cookie and sends no
-    // trace context. The system's proxy may carry a call to Google, never one to the link-local metadata server.
     [Theory]
     [InlineData(GoogleApi.HttpClientName, true)]
     [InlineData(MetadataTokens.HttpClientName, false)]
@@ -70,7 +66,6 @@ public sealed class BankIdentityTests
         Assert.IsType(System.Diagnostics.DistributedContextPropagator.CreateNoOutputPropagator().GetType(), primary.ActivityHeadersPropagator);
     });
 
-    // Every level logged, an identity token, an access token and an API call asked: no line of any category names them.
     [Fact]
     public async Task Asking_google_writes_nothing_to_the_log()
     {
@@ -95,7 +90,7 @@ public sealed class BankIdentityTests
         await host.Services.GetRequiredService<IGoogleTokens>().IdentityAsync("https://AUDIENCE.test", ct);
         using var answer = await host.Services.GetRequiredService<GoogleApi>().SendAsync(() => new HttpRequestMessage(HttpMethod.Get, "https://storage.googleapis.com/b/OBJECT"), ct);
 
-        Assert.NotEmpty(log.Entries); // the log was heard
+        Assert.NotEmpty(log.Entries);
         string[] unnamed = ["googleapis.com", "metadata.google.internal", "AUDIENCE", "OBJECT", "SECRET"];
         Assert.All(unnamed, word => Assert.DoesNotContain(log.Entries, e => e.Contains(word, StringComparison.OrdinalIgnoreCase)));
     }
@@ -113,7 +108,6 @@ public sealed class BankIdentityTests
         });
     });
 
-    // Each kind of client says it: a page's, and the attached news' (readText).
     [Theory]
     [InlineData(HttpStatusCode.Unauthorized)]
     [InlineData(HttpStatusCode.Forbidden)]

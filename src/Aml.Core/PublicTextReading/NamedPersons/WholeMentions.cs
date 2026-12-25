@@ -5,17 +5,14 @@ using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Core.PublicTextReading.NamedPersons;
 
-/// <summary>Whether a name's mention is whole on each side: identity-adjudication.md#age-stated-in-a-source.</summary>
 internal static class WholeMentions
 {
     internal static bool IsWholeMention(string text, int start, int end) => IsWholeOnLeft(text, start) && IsWholeOnRight(text, end);
 
     internal const string QuotationMarks = "「」『』“”\"＂";
 
-    // Beside a non-name character only white space or these bound a name; an apostrophe-like mark, hyphen or symbol may continue it.
     private const string Boundaries = ",.;:!?()[]{}，。、；：！？（）［］【】〔〕｛｝" + QuotationMarks;
 
-    /// <summary>A private-use (造字) character continues a name; format characters and variation selectors are skipped.</summary>
     internal static bool IsWholeOnRight(string text, int end)
     {
         Rune next = default;
@@ -25,7 +22,6 @@ internal static class WholeMentions
         return SafeFollowers.Any(f => text.AsSpan(end).StartsWith(f, StringComparison.Ordinal));
     }
 
-    /// <summary>As <see cref="IsWholeOnRight"/>; a role word of the news digest (被告張文華) also ends what comes before.</summary>
     internal static bool IsWholeOnLeft(string text, int start)
     {
         var before = text.AsSpan(0, start);
@@ -57,13 +53,11 @@ internal static class WholeMentions
 
     private static bool IsNameCharacter(Rune r) => Rune.IsLetterOrDigit(r) || Rune.GetUnicodeCategory(r) == UnicodeCategory.PrivateUse;
 
-    /// <summary>Surnames (和, 向) and given-name ends (為) left out; incomplete costs a REVIEW, never a conclusion.</summary>
     internal static readonly string[] SafePreceders =
     [
         "據了解", "據報", "據悉", "主嫌", "偵辦", "審理", "搜索", "與", "及", "跟", "的", "是", "對", "將", "被", "把", "給", "稱", "指", "即", "而", "並", "且",
     ];
 
-    /// <summary>Particles that never start a name or an organisation, and a court text's offence and penalty words; closed.</summary>
     internal static readonly string[] SafeFollowers =
     [
         "涉", "遭", "被", "與", "及", "等", "因", "已", "則", "也", "亦", "稱", "說", "並", "坦", "供", "否", "辯", "均", "獲", "未", "不", "的",

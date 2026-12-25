@@ -15,7 +15,6 @@ using platform::Aml.Platform.PublicTextReading;
 
 namespace Aml.Tests.Integration.PublicTextReading;
 
-/// <summary>A judgment from the schedule's call to the lookup's index and out of it again (external-sources.md#court-judgments-source-1).</summary>
 [Integration(typeof(JudgmentCollector), typeof(CollectionEndpoints), typeof(PageWork), typeof(BigQueryFactStore))]
 public sealed class CollectionEndpointTests : IDisposable
 {
@@ -72,8 +71,6 @@ public sealed class CollectionEndpointTests : IDisposable
         Assert.Empty(_world.Server.Asked);
     }
 
-    // Changed: read again, found by the new text. Withdrawn: its document and its facts gone, not found, and nothing left to do.
-    // Published again: found again.
     [Fact]
     public async Task A_judgment_is_found_by_its_persons_until_it_is_withdrawn_and_again_once_published_again()
     {
@@ -97,7 +94,6 @@ public sealed class CollectionEndpointTests : IDisposable
         Assert.Equal([id], await _world.FindAsync("張文華"));
         Assert.Equal("JY:" + JudgmentWorld.First, _world.Cloud.Facts[^1]["document_key"]);
 
-        // The day of the change is a week past: what was fetched since then holds it, and is not fetched again.
         await _world.CollectAsync();
         var fetches = _world.Server.Asked.Count(a => a.Operation == "JDoc");
         _world.Clock.Advance(TimeSpan.FromDays(7));
@@ -117,7 +113,6 @@ public sealed class CollectionEndpointTests : IDisposable
         Assert.Equal([id], await _world.FindAsync("張文華"));
     }
 
-    // Between the reading's save and its facts, another task finds the judgment withdrawn and removes all of it, by the same instant of its clock.
     [Fact]
     public async Task Facts_that_come_after_the_withdrawal_are_refused()
     {
@@ -142,7 +137,6 @@ public sealed class CollectionEndpointTests : IDisposable
         Assert.False(_world.Marked(JudgmentWorld.First));
     }
 
-    // The process stops at each write of a withdrawal: the task run again leaves no text and no fact, and no day waits for its marker.
     [Fact]
     public async Task A_withdrawal_stopped_anywhere_is_completed_by_the_next_attempt()
     {
@@ -155,7 +149,6 @@ public sealed class CollectionEndpointTests : IDisposable
             Assert.IsType<JobOutcome.Retry>(await world.RunAsync(JudgmentWorld.First));
             world.Cloud.ChangesLeft = null;
 
-            // Stopped between the document and its marker: the marker is the sweep's.
             var outcome = await world.RunAsync(JudgmentWorld.First, 1);
             Assert.Equal(stopped == 3 ? new JobOutcome.Retry("PAGE_NOT_WRITTEN") : new JobOutcome.Done(), outcome);
 

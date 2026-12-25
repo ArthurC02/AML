@@ -5,8 +5,6 @@ using AngleSharp.Html.Dom;
 
 namespace Aml.Infra.PublicTextReading.Web.Html;
 
-/// <summary>The text one line per block element and per br, spaces collapsed (external-sources.md#main-text-of-a-web-page),
-/// with each table row's range in it when asked. Walked with a stack, not recursion.</summary>
 internal sealed class TextLines(Dictionary<IHtmlTableRowElement, (int At, int Length)>? rowRanges)
 {
     private readonly StringBuilder _text = new();

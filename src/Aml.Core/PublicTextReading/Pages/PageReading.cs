@@ -16,8 +16,6 @@ namespace Aml.Core.PublicTextReading.Pages;
 
 public enum PageStatus { Pending, Read, Refused, Failed }
 
-/// <summary>A public document, whatever its source: a web page, or a court judgment, which alone has a <paramref name="JudgmentId"/>.</summary>
-/// <param name="Url">The page's canonical URL; a judgment's public address.</param>
 public record PageRecord(
     PageId PageId,
     string Url,
@@ -45,17 +43,13 @@ public record PageRecord(
     public string DocumentKey => DocumentKeys.Of(PageId, JudgmentId);
 }
 
-/// <summary>UPDATE_DATE: the page states no publication date, only an update date. Never the fetch time.</summary>
 public enum PublicationSource { Metadata, Text, Missing, UpdateDate }
 
-/// <summary>Transient: asking again later may help.</summary>
 public sealed record PageFetch(string? FinalUrl, string? MediaType, string? ContentHash, string? Title, string? Text, string? Problem = null, bool Transient = false,
     PartialDate? PublishedOn = null, PublicationSource PublishedOnSource = PublicationSource.Missing, IReadOnlyList<DefendantRow>? TableRows = null);
 
-/// <summary>OtherEvents: the events no listed person is the actor of.</summary>
 public sealed record PageReading(IReadOnlyList<PagePerson> Persons, IReadOnlyList<PageEvent> OtherEvents, NewsModelReadout? Model, PageJudgment? Judgment = null);
 
-/// <summary>Every value as stated on the page next to the name; nothing here compares it with anyone.</summary>
 public sealed record PagePerson(
     ProfileKey ProfileKey,
     string Name,
@@ -74,10 +68,8 @@ public sealed record PagePerson(
     IReadOnlyList<PageEvent> Events,
     PersonReadBy ReadBy)
 {
-    // The name key drops them, so 王○明 would read as 王明.
     private static readonly char[] MaskCharacters = TextCharacters.PageNameMasks.ToCharArray();
 
-    /// <summary>The names the person is compared by: each as written, the masked left out.</summary>
     public IReadOnlyList<string> UnmaskedNames() =>
         [.. Forms.Prepend(Name).Where(f => f.Length > 0 && f.IndexOfAny(MaskCharacters) < 0).Distinct(StringComparer.Ordinal)];
 }
@@ -86,25 +78,19 @@ public enum PersonReadBy { RuleRead, ModelRead }
 
 public sealed record PageMention(int At, int Length);
 
-/// <summary>At: the offset of its text nearest a mention; null when none is found.</summary>
 public sealed record PageIdentifier(NewsIdentifierKind Kind, string? Text, string? Number, int? At);
 
-/// <summary>At: null in a record stored without one.</summary>
 public sealed record PageEvent(NewsEvent Event, int? At);
 
-/// <summary>Reads a page's text as the Case path reads attached news (external-sources.md#persons); nothing is decided here.</summary>
 public static class PageReadings
 {
     private const int MaxOccurrences = 1000;
 
-    /// <param name="asOf">The fetch date: bounds a written year when the page has no report date.</param>
     public static PageReading Read(PageId pageId, string text, INewsModel? model, IReadOnlyList<IStageReader> stageReaders, IReadOnlyList<DefendantRow>? tableRows = null,
         PartialDate? publishedOn = null, DateOnly? asOf = null, JudgmentId? judgmentId = null)
     {
-        // The reading fold keeps length, so every offset here is one into the stored text.
         text = TextFolding.ForReading(text);
         var (people, digestEvents, eventsAt, readout, mentions) = NewsDigests.Read(text, [], model, tableRows, publishedOn, asOf);
-        // At the place the digest read it: two equal quotes keep their own places.
         var located = digestEvents.Select((e, i) => new PageEvent(e, eventsAt[i])).ToList();
         var found = people.Zip(mentions, (p, spans) => new FoundPerson(p.Name, spans, p.Roles, p.Party, p.Identifiers,
                 [.. located.Where(e => e.Event.Actor == p.Name)], PersonReadBy.RuleRead))
@@ -118,7 +104,6 @@ public static class PageReadings
     private sealed record FoundPerson(string Name, IReadOnlyList<(int At, int Length)> Spans, IReadOnlyList<string> Roles, NewsParty? Party,
         IReadOnlyList<NewsIdentifier> Identifiers, IReadOnlyList<PageEvent> Events, PersonReadBy ReadBy);
 
-    // Longer forms claim their places first, so 陳明 inside 陳明華 is skipped there rather than dropping the other person.
     private static List<FoundPerson> ModelPersons(string text, NewsModelReadout? readout, IEnumerable<IEnumerable<(int At, int Length)>> ruleMentions)
     {
         var taken = ruleMentions.SelectMany(s => s).ToList();
@@ -146,7 +131,6 @@ public static class PageReadings
     private static Gender? StatedGender(IReadOnlyList<NewsIdentifier> identifiers) =>
         Stated(identifiers, NewsIdentifierKind.Gender).Select(t => t[0]).Where(c => c is IdentifierWords.Male or IdentifierWords.Female).Distinct().ToList() is [var g] ? (g == IdentifierWords.Male ? Gender.Male : Gender.Female) : null;
 
-    // None at all when any place overlaps a rule person's: the rules read that person there.
     private static List<(int At, int Length)> Occurrences(string text, IEnumerable<string> forms, List<(int At, int Length)> taken, List<(int At, int Length)> skip)
     {
         static bool Overlaps((int At, int Length) a, (int At, int Length) b) => a.At < b.At + b.Length && b.At < a.At + a.Length;
@@ -155,7 +139,6 @@ public static class PageReadings
         if (places.Exists(place => taken.Exists(t => Overlaps(t, place)))) return [];
         var found = new List<(int At, int Length)>();
         bool Free((int At, int Length) place) => !skip.Exists(t => Overlaps(t, place)) && !found.Exists(f => Overlaps(f, place));
-        // Free reads found as it grows: a place overlapping one kept before it is dropped.
         foreach (var place in places.Where(Free))
             found.Add(place);
         return [.. found.OrderBy(f => f.At)];
@@ -167,14 +150,12 @@ public static class PageReadings
             yield return at;
     }
 
-    /// <summary>The bound is the latest calendar date anywhere at the fetch instant (UTC+14): a page's own time zone is not refused.</summary>
     public static (PartialDate? On, PublicationSource Source) Published(PageFetch fetched, DateTimeOffset fetchedAt) =>
         fetched is { PublishedOn: { } on, PublishedOnSource: not PublicationSource.Missing }
         && on.Year >= PartialDate.EarliestPublication
         && new DateOnly(on.Year, on.Month ?? 1, on.Day ?? 1) <= DateOnly.FromDateTime(fetchedAt.UtcDateTime.AddHours(14))
             ? (on, fetched.PublishedOnSource) : (null, PublicationSource.Missing);
 
-    /// <summary>A job retries before writing.</summary>
     public static bool StageAnswerMissing(PageReading reading) => reading.Persons.Any(p => p.StageReasonCodes.Contains(StageVote.ReaderNoAnswer));
 
     public static PageRecord Summary(PageRecord page) => page with
@@ -191,7 +172,6 @@ public static class PageReadings
     private static int? Locate(string text, string? value, IReadOnlyList<(int At, int Length)> spans) =>
         string.IsNullOrEmpty(value) ? null : NearestOccurrence(text, value, spans);
 
-    // ponytail: the first MaxOccurrences occurrences only (a gender 男 in a long text); an offset from the reader would be exact.
     private static int? NearestOccurrence(string text, string value, IReadOnlyList<(int At, int Length)> spans)
     {
         (int? At, int Distance) best = (null, int.MaxValue);

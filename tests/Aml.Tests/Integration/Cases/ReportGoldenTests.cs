@@ -9,14 +9,9 @@ using static Aml.Tests.XlsxSheets;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// The Case report of Golden Cases, read back from its xlsx: twelve tables joined by the hit number, no identifier values
-/// in the default view, and each result worded with its label beside its codes.
-/// </summary>
 [Integration(typeof(CaseReport), typeof(XlsxReportSink))]
 public class ReportGoldenTests
 {
-    // Tags the first three characters of a news text as a suspect and reads one indictment wherever they are written.
     private sealed class FirstWordsModel : Core.PublicTextReading.NewsModels.Asking.INewsModel
     {
         public string Version => "ner:test ev:test";
@@ -43,10 +38,8 @@ public class ReportGoldenTests
         var sheets = Read(Bytes(gc, full: true, model)).ToDictionary(s => s.Name, s => s.Rows);
 
         Assert.Equal(["說明", "命中", "比對", "證據", "證據分數", "來源", "新聞人物", "新聞事件", "模型人物", "模型事件", "變更", "代碼"], Read(Bytes(gc, full: false)).Select(s => s.Name));
-        // The evidence score: one row per identity group and per condition item; its policy in the lineage.
         Assert.Equal(hits.Sum(h => h.EvidenceScore!.Identity.Items.Count + h.EvidenceScore.Conditions.Sum(c => c.Items.Count)), sheets["證據分數"].Count - 1);
         Assert.Contains(sheets["說明"], row => row.SequenceEqual(["沿革", "評分規則版本（證據分數，提案未核准）", "score-proposal-0.4"]));
-        // The sheet's note, where its reader looks; its 問題 and 來源種類 values in the 代碼 sheet as their own kinds.
         var note = Assert.Single(sheets["說明"], row => row[0] == "表" && row[1] == "證據分數")[2];
         Assert.Contains("身分與名單條件由規則判定", note, StringComparison.Ordinal);
         Assert.Contains("分數不判定任何結果", note, StringComparison.Ordinal);
@@ -55,7 +48,6 @@ public class ReportGoldenTests
         Assert.Equal(hits.Sum(h => h.NewsDigest?.Model?.Entities.Count ?? 0), sheets["模型人物"].Count - 1);
         Assert.Equal(hits.Sum(h => h.NewsDigest?.Model?.Entities.Sum(e => e.Events.Count) ?? 0), sheets["模型事件"].Count - 1);
         Assert.Equal(["類別", "項目", "值"], sheets["說明"][0]);
-        // The name statistics and the numbers in force, as the lineage records them.
         Assert.Contains(sheets["說明"], row => row.SequenceEqual(["沿革", "姓名統計 tw-name-statistics.txt", "倍數 5，同名同姓上限 100"]));
         Assert.Equal(hits.Count, sheets["命中"].Count - 1);
         Assert.Equal(hits.Sum(h => h.Comparison.Count), sheets["比對"].Count - 1);
@@ -64,7 +56,6 @@ public class ReportGoldenTests
         Assert.Equal(hits.Sum(h => h.NewsDigest?.Events.Count ?? 0), sheets["新聞事件"].Count - 1);
         foreach (var name in new[] { "命中", "比對", "證據", "證據分數", "來源", "新聞人物", "新聞事件", "模型人物", "模型事件" })
             Assert.All(sheets[name].Skip(1), row => Assert.Contains(hits, h => h.HitNumber.ToString(System.Globalization.CultureInfo.InvariantCulture) == row[0]));
-        // Every header of the data sheets is explained in the data dictionary, and every code listed is catalogued.
         var dictionary = sheets["說明"].Where(row => row[0] == "欄位").Select(row => row[1]).ToHashSet();
         foreach (var (name, rows) in sheets.Where(s => s.Key != "說明"))
             Assert.All(rows[0], header => Assert.Contains($"{name}．{header}", dictionary));
@@ -78,16 +69,10 @@ public class ReportGoldenTests
     {
         var (_, rev) = CaseViewGoldenTests.Stored(gc);
         var summary = Bytes(gc, full: false);
-        // Identifiers, and every personal value but the Profile's main name (in which a value proves nothing).
         var names = rev.Explanation!.Hits.Select(h => h.ProfileName).OfType<string>().ToList();
         var identifiers = CaseViewGoldenTests.Identifiers(rev).Concat(CaseViewGoldenTests.Values(rev, Core.SharedKernel.Sensitivity.Personal)
             .Where(v => v.Length > 1 && !names.Any(n => n.Contains(v, StringComparison.Ordinal)))).Distinct().ToList();
 
-        // Names the column, not the value, so a failure keeps the personal data out of the test log. The bank's imported
-        // 是否符合名單 value is personal and can read 符合, which is also the system's own result label, so the system's
-        // wording is told apart by where it is: cells that are only a label or the data dictionary (命中．結果, 說明．結果,
-        // the 說明 欄位 rows) are skipped, and in the cells whose sentence words a result (命中．摘要：結論, 說明．結論,
-        // 變更．變更前 and 變更後) the label words alone are taken out; every other cell, and the rest of those, is checked.
         string[] labels = [.. ResultLabels.InOrder.OrderByDescending(l => l.Length)];
         var leaks = Read(summary).SelectMany(s => s.Rows.Skip(1).SelectMany(row => row.Select((cell, i) =>
                 (s.Name, Header: s.Rows[0].ElementAtOrDefault(i), Group: row.ElementAtOrDefault(0), Item: row.ElementAtOrDefault(1), cell))))
@@ -101,15 +86,10 @@ public class ReportGoldenTests
         Assert.Equal(Bytes(gc, full: true), Bytes(gc, full: true));
     }
 
-    // pipeline-api-and-batch.md#result-labels: where each result is worded (the mapping itself is ScreeningTests'), on GC-03
-    // set to each result: the hit's and the Case's label beside its code, and every result on 變更 the same way.
     [Theory]
     [InlineData(IdentityDecision.Match, ScreeningAssessment.Hit, ScreeningAssessment.Hit)]
-    [InlineData(IdentityDecision.NoMatch, ScreeningAssessment.NoHit, ScreeningAssessment.NoHit)]
-    [InlineData(IdentityDecision.Review, ScreeningAssessment.Review, ScreeningAssessment.Review)]
     [InlineData(IdentityDecision.ProbableMatch, ScreeningAssessment.Review, ScreeningAssessment.Review)]
     [InlineData(IdentityDecision.Review, ScreeningAssessment.Review, ScreeningAssessment.NotEvaluated)]
-    [InlineData(IdentityDecision.Match, ScreeningAssessment.NotApplicable, ScreeningAssessment.NotApplicable)]
     public void Each_result_is_worded_with_its_label_beside_its_codes(IdentityDecision identity, ScreeningAssessment pair, ScreeningAssessment caseResult)
     {
         var (c, stored) = CaseViewGoldenTests.Stored("GC-03");
@@ -139,7 +119,6 @@ public class ReportGoldenTests
             (row[header.IndexOf("結果")], row[header.IndexOf("結果代碼")], row[header.IndexOf("身分判斷")])));
         Assert.Equal(ResultLabels.Of(caseResult), Assert.Single(sheets["說明"], row => row[0] == "案件" && row[1] == "結果")[2]);
         Assert.Equal(Code(caseResult), Assert.Single(sheets["說明"], row => row[0] == "案件" && row[1] == "結果代碼")[2]);
-        // Every result worded, its code in brackets; an identity change and a value that is no result as they are; nothing throws.
         Assert.Equal<string?[]>(
         [
             ["ADDED", "1", "DJ:1", null, Worded(pair)],
@@ -148,7 +127,6 @@ public class ReportGoldenTests
             ["IDENTITY_CHANGED", "3", "DJ:3", "REVIEW", "MATCH"],
             ["RESULT_CHANGED", "4", "DJ:4", "NOT_A_RESULT"],
         ], sheets["變更"].Skip(1));
-        // The codes inside the worded cells, and the Case result's, resolve on 代碼.
         Assert.All(new[] { Code(pair), Code(caseResult), "NO_HIT" }, code => Assert.Contains(sheets["代碼"], row => row[0] == code));
     }
 

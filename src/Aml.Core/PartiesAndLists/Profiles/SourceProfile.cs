@@ -36,7 +36,6 @@ public sealed record SourceProfile(
     [Description("官方名單有多列時，第一列以外的各列；名單條件取最嚴重的一列")]
     public IReadOnlyList<OfficialListEntry>? FurtherOfficialLists { get; init; }
 
-    /// <summary>A blank type is not a person: the reader writes Person only when the field is absent, so an empty one says nothing.</summary>
     internal bool IsPersonRecord => !string.IsNullOrWhiteSpace(RecordType) && TypeWords.HoldsNaturalPerson(RecordType);
 
     internal bool IsVesselRecord => TypeWords.VesselTypes.Contains(FoldedRecordType);
@@ -47,6 +46,5 @@ public sealed record SourceProfile(
 
     internal bool IsOrganisationRecord => OrganisationRecordTypes.Contains(FoldedRecordType);
 
-    /// <summary>A vessel record's names are compared as a person's.</summary>
     internal bool ComparesNamesAsOrganisation(ScreenedSubject subject) => subject.IsEntity && IsOrganisationRecord;
 }

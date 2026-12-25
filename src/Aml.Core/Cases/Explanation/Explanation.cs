@@ -24,7 +24,6 @@ public sealed record RelatedParty(
     [property: Description("是否為公司或組織")] bool IsEntity,
     [property: Description("名單記載的關係人名單編號")] ProfileId? ProfileId = null);
 
-// Restates recorded facts only and adds none.
 public sealed record ExplanationSummary(
     [property: Description("內部資料：受檢對象的姓名、出生日期、國籍、性別與證件是否提供")][property: Sensitivity(Sensitivity.Personal)] string InternalData,
     [property: Description("外部資料：名單類別、條件、出生日期、國籍、性別與新聞，[S#] 引用來源")][property: Sensitivity(Sensitivity.Personal)] string ExternalData,
@@ -69,7 +68,6 @@ public sealed record HitExplanation(
     [property: Description("證據分數：此組合全部證據的完整說明，每個證據群組與名單條件一列與其分數（評分規則提案版，未核准）；分數不判定，身分與名單條件由規則判定")]
     public required EvidenceScore EvidenceScore { get; init; }
 
-    /// <summary>Every news digest of the hit, in item order.</summary>
     public IEnumerable<NewsDigest> AllNewsDigests() => new[] { NewsDigest }.OfType<NewsDigest>().Concat(MoreNewsDigests ?? []);
 }
 

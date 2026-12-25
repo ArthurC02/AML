@@ -9,11 +9,6 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-/// <summary>
-/// The identity decision compares each item's stated reading, not its text: a reading made elsewhere and carried as JSON
-/// decides as the text does, with the items' texts left empty (identity-adjudication.md#two-year-conflict-on-stated-values).
-/// Invented text; the customer is born 1980-05-20, so 46 on the report date, and the Profile has no birth date of its own.
-/// </summary>
 [Unit(typeof(IdentityDecisionPolicy))]
 public class StatedReadingDecisionTests
 {

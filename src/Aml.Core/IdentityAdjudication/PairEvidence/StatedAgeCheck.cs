@@ -7,10 +7,8 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Core.IdentityAdjudication.PairEvidence;
 
-/// <summary>docs/domain/identity-rules.md#age-stated-in-a-source: compared at the report date by the births the age allows.</summary>
 public static class StatedAgeCheck
 {
-    /// <summary>A difference when any age is far, else compatible when any is; whether the pair may close is <see cref="Concludes"/>.</summary>
     public static Evidence? Check(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, bool fullFormsOnly = false) =>
         Check(s, news, PairTexts.ReadNews(p, news), findings: null, NewsItem.SourceIds(p.ProfileKey, news), fullFormsOnly);
 
@@ -31,7 +29,6 @@ public static class StatedAgeCheck
     internal static bool HoldsOpen(ScreenedSubject s, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated) =>
         Compared(s, news, stated, fullFormsOnly: false).Any(a => a.Evidence.Status == ComparisonStatus.Exact);
 
-    /// <summary>An uncertain age (next to a mention that is not whole, or unread) blocks and holds open, but never closes.</summary>
     internal static bool Concludes(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated) =>
         StatedAges.SearchesEveryName(p.Names) && !HoldsOpen(s, news, stated)
         && Compared(s, news, stated, fullFormsOnly: true).Any(a => !a.Age.Uncertain && a.Evidence.Status == ComparisonStatus.Conflict);
@@ -53,14 +50,11 @@ public static class StatedAgeCheck
 
         var exactAge = dob.MaxAgeAt(at);
         var note = EvidenceNoteWords.AgeAtReport(stated, at, exactAge);
-        // The two-year rule of a birth date, on the births the age allows. Away from 29 February that is a ±2 age difference;
-        // at it the two differ by a day.
         return !BirthsMoreThanYearsFrom(dob, age.Age, age.Upper ?? age.Age, at, EvidenceBuilder.DobToleranceYears)
             ? new Evidence(EvidenceGroup.StatedAge, Direction.Neutral, ComparisonStatus.Exact, Strength.None, ReasonCodes.AgeCompatibleAtReport, note)
             : new Evidence(EvidenceGroup.StatedAge, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.AgeDifferenceAtReport, note);
     }
 
-    // An age reaching before year 1 is a misreading, never a conflict. An uncertain span allows the births of all its ages.
     private static bool BirthsMoreThanYearsFrom(PartialDate dob, int low, int high, PartialDate at, int years)
     {
         var (on, born) = (at.LatestDay, dob.LatestDay);

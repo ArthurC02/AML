@@ -20,7 +20,6 @@ public class NotesAgeWallClockTests
         Assert.True(took < TimeSpan.FromSeconds(1), $"took {took} of processor time");
     }
 
-    // A birth sentence on every line: each is read as a sentence, as a line and from its line start.
     private static ProfileNotes BirthLines(string line, int lines)
     {
         var text = string.Concat(Enumerable.Repeat(line, lines));
@@ -28,13 +27,11 @@ public class NotesAgeWallClockTests
     }
 
     [Theory]
-    [InlineData("Chang Wen-hua was born in 1960.\n")] // the person's own birth sentence
-    [InlineData("DOB 1960;\n")]                       // the shortest birth sentence: the most lines the cap admits
-    [InlineData("He was charged in 2001 ")]           // one sentence of dated acts: each date's look-ahead stays local
+    [InlineData("Chang Wen-hua was born in 1960.\n")]
+    [InlineData("DOB 1960;\n")]
+    [InlineData("He was charged in 2001 ")]
     public void Notes_up_to_the_cap_are_read_in_linear_work(string line)
     {
-        // n and 4n birth lines, 4n filling the cap: four times the lines must cost about four times the work (cycle count,
-        // least of interleaved passes), never the sixteen of quadratic work.
         var lines = (ProfileNotes.MaxCharacters - "Profile: ".Length) / line.Length / Times;
         var (single, doubled) = (BirthLines(line, lines), BirthLines(line, Times * lines));
         Assert.True(doubled.Raw.Length <= ProfileNotes.MaxCharacters);
@@ -54,9 +51,5 @@ public class NotesAgeWallClockTests
 
     private const int Times = 4;
 
-    // No count of work without time is at hand: the cycle count is the thread's own, but under machine load it still moves
-    // (cache, frequency). Linear measures about x4 and failed a bound of x5 under load; quadratic growth is x16. x8 leaves
-    // linear a margin of about two and fails quadratic by two; a per-sentence scan of the part's sentences (about x6)
-    // passes it (docs/plan/poc-delivery-plan.md#test-design).
     private const double MaxGrowth = 8;
 }

@@ -2,7 +2,6 @@ using Aml.Infra.PublicTextReading.Onnx;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>The news and evidence models' sessions open all or none: a failure disposes those opened before it once and passes on.</summary>
 [Unit(typeof(EncoderSession))]
 public sealed class EncoderSessionOpenAllTests
 {

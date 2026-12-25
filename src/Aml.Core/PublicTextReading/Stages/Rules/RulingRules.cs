@@ -5,23 +5,18 @@ using Aml.Core.PublicTextReading.Stages.Wording;
 
 namespace Aml.Core.PublicTextReading.Stages.Rules;
 
-/// <summary>The readers of <see cref="RulingReading"/>: each gives the stage, or null when it does not speak.</summary>
 internal static class RulingRules
 {
     internal static LegalStage? OrderUnderHeading(RulingText t) => Outcome(t, t.Block);
 
-    // A release also gives the outcome in its opening and reasons; one with no heading was read whole already.
     internal static LegalStage? WholeRelease(RulingText t) => t.Release && t.HasHeading ? Outcome(t, t.All) : null;
 
-    // Proceeds are taken from the person convicted, also where the order rules on nothing else of theirs.
     internal static LegalStage? ProceedsConfiscated(RulingText t) =>
         t.Release && t.HasHeading && SentenceText.Sentences(t.OrderText)
             .Any(s => SentenceText.ContainsAny(s, StageGlossary.Confiscation) && !StagePatterns.NotTheirProceeds().IsMatch(s)
                 && t.Own.Exists(n => n != StageGlossary.Defendant && ProceedsOf(s, n)))
             ? LegalStage.Convicted : null;
 
-    // A large case sentences its defendants by number (各處有期徒刑7年（編號1）); the person's number (李小四（編號2）) in a
-    // sentencing sentence of the order is their conviction, not in one that also acquits or speaks of an appeal.
     internal static LegalStage? SentencedByRowNumber(RulingText t)
     {
         if (!t.Release) return null;
@@ -34,7 +29,6 @@ internal static class RulingRules
         static int Number(Group g) => int.Parse(g.Value, System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    // A sentence in any part makes CONVICTED, else an acquittal ACQUITTED.
     private static LegalStage? Outcome(RulingText t, string[] rows)
     {
         LegalStage? read = null;
@@ -45,7 +39,6 @@ internal static class RulingRules
 
     private static LegalStage? SentenceOutcome(string said) =>
         StagePatterns.OrderSentence().IsMatch(said) ? LegalStage.Convicted
-        // 無罪部分…撤銷 names a part of the judgment below, not an outcome.
         : StagePatterns.RevokedAcquittal().Replace(said, "").Contains(StageGlossary.Acquitted, StringComparison.Ordinal) ? LegalStage.Acquitted
         : null;
 

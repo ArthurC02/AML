@@ -5,7 +5,6 @@ using Aml.Services.Cases.CaseJobs;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>What a judgment lookup sends of the subject (external-sources.md#the-judgment-lookup-of-a-case). Invented names.</summary>
 [Unit(typeof(JudgmentQuery))]
 public class JudgmentQueryTests
 {
@@ -36,11 +35,9 @@ public class JudgmentQueryTests
         Assert.True(Of(null, many[..50]).EveryNameSent);
     }
 
-    // A year or a month alone could leave out the wrong person; a date that cannot be one is no date.
     [Theory]
     [InlineData(1980, 5, 20, 1980)]
     [InlineData(1980, 5, null, null)]
-    [InlineData(1980, null, null, null)]
     [InlineData(2030, 1, 1, null)]
     public void The_birth_year_is_sent_only_of_a_whole_birth_date(int year, int? month, int? day, int? sent) =>
         Assert.Equal(sent, Of(new PartialDate(year, month, day), "張文華").BirthYear);

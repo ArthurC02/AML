@@ -9,7 +9,6 @@ namespace Aml.Services.Cases.Intake;
 
 public sealed record UnusablePage(string PageId, string Status, string? Problem);
 
-/// <summary>Named pages a Case cannot be given: unknown, REFUSED or FAILED ones, and those still PENDING.</summary>
 public sealed record PagesRefused(IReadOnlyList<UnusablePage> Unusable, IReadOnlyList<string> NotReady) : IntakeRefusal;
 
 public sealed record PinnedPages(IReadOnlyDictionary<string, string> Files, IReadOnlyList<UnusablePage> Unusable, IReadOnlyList<string> NotReady)

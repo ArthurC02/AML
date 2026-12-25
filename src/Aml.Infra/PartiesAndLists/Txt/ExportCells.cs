@@ -4,8 +4,6 @@ using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Infra.PartiesAndLists.Txt;
 
-/// <summary>The cells of the bank's export layout, in every file of it: a row's cells, a numbered row, and the findings
-/// on a field the file leaves out or leaves empty.</summary>
 internal static class ExportCells
 {
     internal const string Unparseable = Findings.Unparseable;

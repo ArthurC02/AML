@@ -8,10 +8,6 @@ using Dapper;
 
 namespace Aml.Tests.Integration.Host;
 
-/// <summary>
-/// Jobs on the job table: an unreadable payload dead-lettered at once, a batch item's Case taking its job's id, every
-/// write replayable, and a finished job taking no further outcome.
-/// </summary>
 [Integration(typeof(JobDispatcher), typeof(JobStore))]
 public sealed class JobControlTests : ServiceTestBase
 {
@@ -20,7 +16,6 @@ public sealed class JobControlTests : ServiceTestBase
     [InlineData(JobTypes.AnalyzeCase, "{}")]
     [InlineData(JobTypes.AnalyzeCase, "null")]
     [InlineData("UNKNOWN_KIND", "{}")]
-    // A stored row of a kind this build does not run (decisions.md#application-persistence-and-batch).
     [InlineData("REANALYZE_CASE", "{\"jobId\":\"j1\",\"caseId\":\"c1\",\"profileId\":\"90000011\",\"profileKey\":\"DJ:90000011\",\"version\":2}")]
     public async Task An_unreadable_payload_dead_letters_at_once(string jobType, string payload)
     {
@@ -28,7 +23,7 @@ public sealed class JobControlTests : ServiceTestBase
         await _jobs.EnqueueAsync("j1", jobType, "b1", "k1", payload, T0, ct);
         var dispatcher = Dispatcher();
         Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
-        Assert.Equal(0, await dispatcher.RunOnceAsync(ct)); // never claimed again
+        Assert.Equal(0, await dispatcher.RunOnceAsync(ct));
         var item = Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct));
         Assert.Equal((JobStatus.DeadLetter, JobOutcome.InvalidPayload, 1), (item.Status, item.ErrorCode, item.AttemptCount));
     }
@@ -45,7 +40,6 @@ public sealed class JobControlTests : ServiceTestBase
         var first = (await batch.GetAsync(b.BatchId, ct))!.Items[0];
         Assert.Equal((JobStatus.Succeeded, (CaseId?)new CaseId(first.JobId.Value)), (first.Status, first.CaseId));
 
-        // A power loss took the job's outcome, the clearing of its payload with it, but kept its Case: the job is due again and runs again.
         await conn.ExecuteAsync("UPDATE job SET status = 'PENDING', case_id = NULL, analysis_revision = NULL, completed_at = NULL, payload = @payload WHERE job_id = @id",
             new { id = first.JobId.ToString(), payload });
         await dispatcher.RunOnceAsync(ct);
@@ -79,7 +73,6 @@ public sealed class JobControlTests : ServiceTestBase
         return proxy;
     }
 
-    /// <summary>Records, for each call, whether it was made in a replayable flow.</summary>
     public class Recording<T> : System.Reflection.DispatchProxy where T : class
     {
         private T _inner = null!;
@@ -105,9 +98,4 @@ public sealed class JobControlTests : ServiceTestBase
         Assert.Null(await _jobs.ReleaseAsync(new("j1"), "a", 5, 3, T0, ct));
         Assert.Equal((JobStatus.Succeeded, (CaseId?)new CaseId("c")), Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct)) is var i ? (i.Status, i.CaseId) : default);
     }
-
-    // aml.job.attempts as the worker counts a job the store dead-letters itself: once, as DEAD_LETTER with the store's error
-    // code; a job it only puts back is RECLAIMED or RELEASED, with no error code. FlowMeasurements keeps the measurements of
-    // this test's flow only (the worker's job tasks inherit it), so other tests' jobs are never counted here.
-
 }

@@ -3,7 +3,6 @@ using Aml.Infra.PublicTextReading.GoogleCloud.Facts;
 
 namespace Aml.Tests.Integration.PublicTextReading;
 
-/// <summary>The rows written and the tables defined (deploy/cloud) are one schema.</summary>
 [Integration(typeof(FactTables), typeof(FactColumn))]
 public partial class FactTableSchemaTests
 {
@@ -29,7 +28,6 @@ public partial class FactTableSchemaTests
 
     private static string Line(string within, FactColumn column) => $"{within}{column.Name} {column.Type} {column.Mode}";
 
-    // A record's fields follow it, one level deep, until the list closes.
     private static List<string> Defined(string definition)
     {
         var within = "";

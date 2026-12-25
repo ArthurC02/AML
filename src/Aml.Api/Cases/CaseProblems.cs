@@ -17,7 +17,6 @@ internal static class CaseProblems
         Of(StatusCodes.Status409Conflict, RevisionConflictCode, "Other analyses of this Case took the revision number at every attempt; this analysis was not written.",
             "Send the same request again; the request need not change.", new { problem = RevisionConflictCode });
 
-    /// <param name="upload">The problem the upload's own reading gave, for <see cref="Aml.Services.Cases.Intake.UploadRefused"/>.</param>
     public static ProblemHttpResult Refused(Aml.Services.Cases.Intake.IntakeRefusal refusal, ProblemHttpResult? upload) => refusal switch
     {
         Aml.Services.Cases.Intake.PagesRefused pages => Pages(pages),
@@ -35,7 +34,6 @@ internal static class CaseProblems
     private static readonly string PageUrlsFix = $"Send pageUrls with at most {Core.Cases.PageUrls.Max} URLs, each an absolute http or https URL, without a user name or password, "
         + $"on port 80 or 443, of at most {Core.PublicTextReading.Pages.PageUrl.MaxLength} characters.";
 
-    /// <summary>Each URL by its index and rule, never the URL.</summary>
     public static IEnumerable<object> PageUrlErrors(Core.Cases.PageUrls urls, int? item = null) => urls.TooMany
         ? [Item(new { parameter = "pageUrls", problem = "COUNT" }, item)]
         : urls.Broken.Select(b => Item(new { parameter = "pageUrls", index = b.Index, rule = b.Rule }, item));

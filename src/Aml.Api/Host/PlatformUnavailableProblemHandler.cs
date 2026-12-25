@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Diagnostics;
 
 namespace Aml.Api.Host;
 
-/// <summary>Not an unexpected failure of this host: nothing analysed or queued, no revision written.</summary>
 internal sealed class PlatformUnavailableProblemHandler : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)

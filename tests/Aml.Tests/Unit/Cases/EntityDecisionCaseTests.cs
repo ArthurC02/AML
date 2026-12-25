@@ -9,18 +9,12 @@ using static Aml.Core.SharedKernel.ComparisonStatus;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>
-/// The entity decision (identity-adjudication.md#direct-entity-identifier-match) in the explanation and the Case view. The
-/// decision itself, with the check digits worked by hand: Unit/IdentityAdjudication/EntityDecisionTests. Invented firm
-/// 鼎盛資產管理股份有限公司.
-/// </summary>
 [Unit(typeof(ExplanationBuilder), typeof(CaseViews), typeof(CaseAnalyzer))]
 public class EntityDecisionCaseTests
 {
     private const string Firm = "鼎盛資產管理股份有限公司";
     private const string Number = "53917462";
 
-    // A registration number as the readers give it: labelled with the source's 證件種類 (a uniform number unless a row says otherwise).
     private static Document Registration(string number, string? country = "TW", string label = "統一編號") =>
         new("REGISTRATION_NUMBER", number, country) { TypeAsWritten = label };
 
@@ -32,10 +26,8 @@ public class EntityDecisionCaseTests
 
     private static Document ImoNumber(string number) => new("IMO_NUMBER", number);
 
-    // A subject that is itself a ship: its party type says so (船舶).
     private static ScreenedSubject Vessel(string number = "IMO" + Imo) => Company(null) with { Document = new("IMO_NUMBER", number, "PA"), PartyType = "船舶" };
 
-    // A legal person (法人, not a ship) holding a ship's IMO number: the company that operates it.
     private static ScreenedSubject Operator() => Company(Number) with { Document = new("IMO_NUMBER", "IMO" + Imo, "PA") };
 
     private static SourceProfile Ship(params Document[] documents) => Entity(documents) with { RecordType = "Vessel" };
@@ -44,8 +36,6 @@ public class EntityDecisionCaseTests
         new(ProfileKey.Of("DJ:9"), null, [Firm], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [],
             documents, RecordType: "Entity");
 
-    // A1: names that differ are never listed as agreeing. The explanation lists the Chinese name row under 不一致, never under
-    // 相符, beside an equal valid uniform number (MATCH, the names noted) and with no number (REVIEW).
     [Theory]
     [InlineData(Number, "身分判斷：是同一實體（MATCH）")]
     [InlineData(null, "身分判斷：無法確定是否同一實體")]
@@ -64,9 +54,6 @@ public class EntityDecisionCaseTests
         Assert.StartsWith(conclusion, hit.Summary.Conclusion, StringComparison.Ordinal);
     }
 
-    // A translated name (the subject's only form Chinese, the record's only form Latin) is not compared: neither name row is
-    // under 相符 or 不一致 (the 中文姓名 row has no record name, the 英文姓名 row no subject name), and beside an equal valid
-    // uniform number the MATCH carries no names-differ note.
     [Theory]
     [InlineData(Number, "身分判斷：是同一實體（MATCH）")]
     [InlineData(null, "身分判斷：無法確定是否同一實體")]
@@ -86,7 +73,6 @@ public class EntityDecisionCaseTests
         Assert.DoesNotContain("名稱不完全相同", hit.Summary.Conclusion + hit.Summary.AgreementsAndDifferences, StringComparison.Ordinal);
     }
 
-    // An entity pair the identifiers leave undecided is worded as an entity, not a person.
     [Fact]
     public void The_explanation_words_an_undecided_entity_pair_as_an_entity()
     {

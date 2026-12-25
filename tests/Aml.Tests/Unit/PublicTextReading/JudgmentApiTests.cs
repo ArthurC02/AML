@@ -7,7 +7,6 @@ using Aml.Infra.PublicTextReading.JudicialYuan;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>What each answer of the judgment API's specification is read as (external-sources.md#court-judgments-source-1).</summary>
 [Unit(typeof(JudgmentApi), typeof(JudgmentApiSettings))]
 public sealed class JudgmentApiTests : IDisposable
 {
@@ -23,7 +22,6 @@ public sealed class JudgmentApiTests : IDisposable
     private void Answer(string operation, string body, HttpStatusCode status = HttpStatusCode.OK) =>
         _server.Instead = asked => asked == operation ? new HttpResponseMessage(status) { Content = new StringContent(body) } : null;
 
-    // The day ends at midnight in Taipei. The ids are as the source writes them: which of them is an id is the collector's to say.
     [Fact]
     public async Task The_changed_ids_come_by_day_as_listed_with_the_day_asked_for()
     {
@@ -38,14 +36,12 @@ public sealed class JudgmentApiTests : IDisposable
 
         Assert.Equal(new DateOnly(2026, 12, 9), changes.AskedFor);
 
-        // The 9th not listed is not made a day of its own.
         _server.Changed.Clear();
         _server.Changed["2026-12-08"] = [JudgmentWorld.First];
         changes = await _server.Api(_clock).ChangedAsync(Ct);
         Assert.Equal((new DateOnly(2026, 12, 8), new DateOnly(2026, 12, 9)), (Assert.Single(changes.Days).Day, changes.AskedFor));
     }
 
-    // Only of a judgment does "no data" say that it is withdrawn: of the account it would delete what is held.
     [Fact]
     public async Task No_data_is_an_empty_list_and_of_the_account_an_answer_that_cannot_be_read()
     {
@@ -102,7 +98,6 @@ public sealed class JudgmentApiTests : IDisposable
         Assert.Equal(new PageFetch(null, null, null, null, null, problem, transient), await FetchAsync());
     }
 
-    // Another judgment's text under this one's key would be found by its persons' names.
     [Fact]
     public async Task Another_judgment_s_answer_is_not_this_one_s()
     {

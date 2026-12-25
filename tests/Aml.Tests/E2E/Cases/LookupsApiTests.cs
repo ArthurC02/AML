@@ -14,8 +14,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Aml.Tests.E2E.Cases;
 
-/// <summary>A Case's judgment lookup through the API (external-sources.md#the-judgment-lookup-of-a-case): the bank host with a
-/// platform in memory, and one with none. Invented names.</summary>
 [EndToEnd(typeof(CaseLookupJob))]
 public sealed class LookupsApiTests
 {
@@ -25,7 +23,6 @@ public sealed class LookupsApiTests
 
     private static PageRecord Read(PageRecord page) => page with { PublishedOnSource = PublicationSource.Missing };
 
-    // lookupPersons, then getDocuments: the one-process platform serves no lookup and holds no judgment.
     private static HttpResponseMessage? Collected(HttpRequestMessage request) => request.RequestUri!.AbsolutePath switch
     {
         "/v1/lookups" => Answer("application/json", Json(new LookupPersonsResponse(1, true, [], FakeJudgmentLookup.Covered,

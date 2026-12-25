@@ -5,8 +5,6 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Infra.IdentityAdjudication.MatchWeights;
 
-/// <summary>The match weight's parameter file (identity-adjudication.md#calibration-weight): a partial set, each field left
-/// out taking the default set's value, read strictly and validated.</summary>
 public static class FellegiSunterParameterJson
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -35,7 +33,6 @@ public static class FellegiSunterParameterJson
         }
     }
 
-    // One exact code a value (MEDIUM, DATE_OF_BIRTH): no number, no other casing, no comma-separated list.
     private sealed class ExactCode<T> : JsonConverter<T> where T : struct, Enum
     {
         public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)

@@ -7,8 +7,6 @@ using Aml.Core.PublicTextReading.NewsModels.Participants.Occurrences;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Participants;
 
-/// <summary>The occurrences, their frames and the evidence the two participant models give
-/// (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 internal sealed class ParticipantReading
 {
     internal const int Chunk = 128, VectorWidth = TokenVectors.Width;
@@ -27,9 +25,6 @@ internal sealed class ParticipantReading
     internal float[][][] Frames { get; }
     internal IReadOnlyList<FramedEvidence> Evidence { get; }
 
-    /// <summary>Null when a shape is not as expected: sentences that do not hold the text, answers not one a question, vectors not
-    /// one a token, more occurrence rows (occurrences × persons) than <paramref name="maxRows"/>, the event model not answering each
-    /// re-read, or the models' scores out of their range or length.</summary>
     internal static ParticipantReading? Read(EventRoster roster, INewsModel model, IEventEvidenceModels evidence, Func<string, string, bool> fits,
         int maxRows = EvidenceBounds.MaxOccurrenceRows)
     {
@@ -60,7 +55,6 @@ internal sealed class ParticipantReading
 
     private static bool InRange(float score, float none) => float.IsFinite(score) && score >= 0 && score <= Tolerance && score + none <= Tolerance;
 
-    /// <summary>The occurrence features, the three vectors and the frame values but the re-read.</summary>
     internal static IEnumerable<float> CurrentRow(OccurrenceRow row, float[] frame, TokenVectors vectors) =>
         row.Features.Concat(Vector(row.Centre, vectors)).Concat(Vector(row.Person, vectors)).Concat(Vector(row.Midpoint, vectors)).Concat(frame.Take(EventFrames.Width - 1));
 

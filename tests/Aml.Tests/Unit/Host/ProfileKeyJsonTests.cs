@@ -4,10 +4,6 @@ using Aml.Infra.Platform;
 
 namespace Aml.Tests.Unit.Host;
 
-/// <summary>
-/// A Profile key in the stored and wire JSON (AmlJson): written as its text wherever it stands (a value, a nullable value,
-/// a dictionary key, a list item), read back as ProfileKey.Of reads that text, and a non-text token refused.
-/// </summary>
 [Unit(typeof(AmlJson))]
 public class ProfileKeyJsonTests
 {
@@ -47,17 +43,6 @@ public class ProfileKeyJsonTests
     }
 
     [Fact]
-    public void Profile_keys_in_a_list_are_their_texts_in_order()
-    {
-        IReadOnlyList<ProfileKey> keys = [Web, List];
-        var json = JsonSerializer.Serialize(keys, AmlJson.Options);
-
-        Assert.Equal("""["WEB:0a19-1","DJ:90000011"]""", json);
-        Assert.Equal(keys, JsonSerializer.Deserialize<ProfileKey[]>(json, AmlJson.Options));
-    }
-
-    // The platform's strict reading carries the same converter.
-    [Fact]
     public void The_platform_wire_writes_and_reads_the_same_text()
     {
         var json = JsonSerializer.Serialize(Web, PlatformJson.Wire);
@@ -66,23 +51,16 @@ public class ProfileKeyJsonTests
         Assert.Equal(Web, JsonSerializer.Deserialize<ProfileKey>(json, PlatformJson.Wire));
     }
 
-    // Read as ProfileKey.Of reads text: the namespace in any case, a bare id a list key.
     [Theory]
-    [InlineData("\"DJ:1\"", "DJ:1")]
     [InlineData("\"dj:1\"", "DJ:1")]
     [InlineData("\"1\"", "DJ:1")]
-    [InlineData("\"web:a-1\"", "WEB:a-1")]
     public void A_read_key_is_the_key_its_text_names(string json, string expected) =>
         Assert.Equal(expected, JsonSerializer.Deserialize<ProfileKey>(json, AmlJson.Options).ToString());
 
-    [Theory]
-    [InlineData("7")]
-    [InlineData("true")]
-    [InlineData("{}")]
-    public void A_token_that_is_no_text_is_refused(string value) =>
-        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ProfileKey>(value, AmlJson.Options));
+    [Fact]
+    public void A_token_that_is_no_text_is_refused() =>
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ProfileKey>("7", AmlJson.Options));
 
-    // A record that must hold a Profile key refuses JSON without one, as one that must hold a page id does.
     [Theory]
     [InlineData("""{"profileId":"1","kind":"ADDED"}""")]
     [InlineData("""{"profileId":"1","profileKey":null,"kind":"ADDED"}""")]

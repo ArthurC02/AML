@@ -2,12 +2,10 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.Stages.SecondLooks;
 
-/// <summary>The second look's sentences and its lengths in code points, as the measured pipeline cut and counted them.</summary>
 internal static class SecondLookText
 {
     internal static IEnumerable<Range> Sentences(string text) => Pieces(text).Where(p => p.End.Value > p.Start.Value);
 
-    // A sentence end stays with its sentence, a line break with neither; blank pieces too.
     private static IEnumerable<Range> Pieces(string text)
     {
         for (var start = 0; start <= text.Length;)
@@ -18,7 +16,6 @@ internal static class SecondLookText
         }
     }
 
-    // The first line break or sentence end at or after start; the text's length when there is none.
     private static int PieceEnd(string text, int start)
     {
         while (start < text.Length && !TextCharacters.IsLineBreak(text[start]) && !TextCharacters.IsSentenceEnd(text[start])) start++;

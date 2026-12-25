@@ -13,28 +13,17 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Aml.Tests.Architecture.Cases;
 
-/// <summary>
-/// The split (platform-contract.md): a batch item the platform fails is retried under Batch:MaxAttempts and dead-lettered as
-/// PLATFORM_UNAVAILABLE, and one it fails once is retried into one Case with its first revision.
-/// </summary>
 [Architecture(typeof(CaseAnalysisJob))]
 public sealed class PlatformBatchRetryTests(ApiHost api) : IClassFixture<ApiHost>
 {
-    // Every host of this class is derived from the fixture, whose own job worker is never started (its Services are not
-    // touched), so a batch job is run by the host under test only.
-
-    // An invented Case whose attached news is read for its stage.
     private static readonly SyntheticCase Case = SyntheticCaseGenerator.Generate()
         .First(c => !c.Html && CaseAnalyzer.StageReadingRequests(TxtCaseReader.ReadFiles(c.Files)).Count > 0);
 
-    /// <summary>The bank host in the platform mode, its client's requests going to <paramref name="platform"/>; no stage reader of its own.</summary>
-    private WebApplicationFactory<Program> Split(HttpMessageHandler platform, params (string Key, string Value)[] settings) => Split(api, platform, settings);
-
-    /// <summary>The same, on the database of <paramref name="bank"/>: a test that counts rows of the whole database takes a host of its own.</summary>
-    private static WebApplicationFactory<Program> Split(WebApplicationFactory<Program> bank, HttpMessageHandler platform, params (string Key, string Value)[] settings) => bank.WithWebHostBuilder(b =>
+    private WebApplicationFactory<Program> Split(HttpMessageHandler platform) => api.WithWebHostBuilder(b =>
     {
         b.UseSetting("Platform:Url", "http://platform.test");
-        foreach (var (key, value) in settings) b.UseSetting(key, value);
+        b.UseSetting("Batch:MaxAttempts", "2");
+        b.UseSetting("Batch:RetryDelay", "00:00:00");
         b.ConfigureTestServices(s => s.AddHttpClient(PlatformNewsStageReadings.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => platform));
     });
 
@@ -54,7 +43,7 @@ public sealed class PlatformBatchRetryTests(ApiHost api) : IClassFixture<ApiHost
     {
         var ct = TestContext.Current.CancellationToken;
         var down = new Down();
-        await using var split = Split(down, ("Batch:MaxAttempts", "2"), ("Batch:RetryDelay", "00:00:00"));
+        await using var split = Split(down);
         using var client = split.CreateClient();
 
         using var submitted = await client.PostAsJsonAsync("/api/v1/batches", new[] { new { subjectRef = "s-batch-down", triggerEventId = "evt-split", files = Case.Files } }, ct);
@@ -66,7 +55,6 @@ public sealed class PlatformBatchRetryTests(ApiHost api) : IClassFixture<ApiHost
         Assert.Null(item["analysisRevision"]);
     }
 
-    /// <summary>Answers 503 to the first call, then passes each call to <paramref name="inner"/>: the platform back up.</summary>
     private sealed class DownOnce(HttpMessageHandler inner) : DelegatingHandler(inner)
     {
         public int Calls;
@@ -75,15 +63,13 @@ public sealed class PlatformBatchRetryTests(ApiHost api) : IClassFixture<ApiHost
             Interlocked.Increment(ref Calls) == 1 ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)) : base.SendAsync(request, cancellationToken);
     }
 
-    // The batch job alike: its first attempt fails on the platform and leaves the Case without a revision; the retry writes
-    // the first revision of that same Case.
     [Fact]
     public async Task A_batch_item_the_platform_failed_once_is_retried_into_one_Case_with_its_first_revision()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var platform = new PlatformHost();
         var flaky = new DownOnce(platform.Server.CreateHandler());
-        await using var split = Split(flaky, ("Batch:MaxAttempts", "2"), ("Batch:RetryDelay", "00:00:00"));
+        await using var split = Split(flaky);
         using var client = split.CreateClient();
 
         using var submitted = await client.PostAsJsonAsync("/api/v1/batches", new[] { new { subjectRef = "s-batch-retry", triggerEventId = "evt-split", files = Case.Files } }, ct);

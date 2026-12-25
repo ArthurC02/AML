@@ -8,11 +8,6 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-/// <summary>
-/// wouldChangeIf (identity-adjudication.md#contrastive-explanation): the date an agreeing full DOB is assumed to be where the
-/// customer gives none to the day, a re-run that stays REVIEW without a row, and an entity subject's document assumption,
-/// which no match weight decides. Invented person 張文華; the customer has no birth date unless a row gives one.
-/// </summary>
 [Unit(typeof(DecisionContrast), typeof(IdentityDecisionPolicy))]
 public class ContrastAssumptionTests
 {
@@ -30,9 +25,6 @@ public class ContrastAssumptionTests
         return Assert.Single(DecisionContrast.Of(r, s, p, news, rules: new(matchWeight: set)), c => c.Field == field && c.Assumption == assumption);
     }
 
-    // The Profile's one full date goes to the customer, who is then 13 at the start of the Profile's role on 1994-05-10 (14
-    // if born on the first of the month): the stage 1 conflict, held at REVIEW without a row by the source-quality
-    // downgrade, as the Profile's own date makes the role date suspect.
     [Fact]
     public void The_Profile_s_one_full_date_is_assumed_to_the_day()
     {
@@ -41,8 +33,6 @@ public class ContrastAssumptionTests
         Assert.Equal(((int?)null, IdentityDecision.Review, ReasonCodes.ImpossibleAgeAtReportedEvent), (agree.Stage3Row, agree.Decision, agree.ReasonCode));
     }
 
-    // The Profile's year only: both sides take 1990-01-01, so the age a news item states on 2005-06-01, 15, agrees and the
-    // pair is row 4; under 1970-01-01 it would differ (row 1, AGE_DIFFERENCE_AT_REPORT).
     [Fact]
     public void A_Profile_year_alone_is_assumed_as_its_first_day()
     {
@@ -51,8 +41,6 @@ public class ContrastAssumptionTests
         Assert.Equal((4, IdentityDecision.ProbableMatch, ReasonCodes.ConsistentAtAvailablePrecision), (agree.Stage3Row, agree.Decision, agree.ReasonCode));
     }
 
-    // Neither side gives a date, so any real one is assumed: under it the customer would be five at the Profile role's start,
-    // the stage 1 conflict, which the Profile's own assumed date makes a source-quality downgrade: REVIEW without a row.
     [Fact]
     public void A_re_run_that_stays_review_without_a_row_is_listed_as_review()
     {
@@ -62,8 +50,6 @@ public class ContrastAssumptionTests
             (agree.Stage3Row, agree.Decision, agree.ReasonCode, agree.Text));
     }
 
-    // A date with no year (a default value from a direct caller) is no real date: as with none, any real date is assumed on
-    // both sides, which agree, so the pair would be row 4.
     [Theory]
     [InlineData("customer")]
     [InlineData("Profile")]
@@ -74,8 +60,6 @@ public class ContrastAssumptionTests
         Assert.Equal((4, IdentityDecision.ProbableMatch, ReasonCodes.ConsistentAtAvailablePrecision), (agree.Stage3Row, agree.Decision, agree.ReasonCode));
     }
 
-    // An entity subject carries no match weight (identity-rules.md#match-weight), so an agreeing document is row 2 even under a
-    // set whose MATCH threshold the document and the name alone reach.
     [Fact]
     public void An_entity_subjects_agreeing_document_is_row_2_whatever_the_weight_would_say()
     {

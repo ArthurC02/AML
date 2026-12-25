@@ -6,7 +6,6 @@ using Aml.Services.PublicTextReading.Pages;
 
 namespace Aml.Platform.Roles;
 
-/// <summary>The whole contract, to the bank: pages and texts are read here, what submits or searches is asked of search.</summary>
 internal static class EvidenceApiRole
 {
     public static void Compose(WebApplicationBuilder builder)

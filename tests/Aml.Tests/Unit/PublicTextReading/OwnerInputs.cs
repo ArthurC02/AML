@@ -7,7 +7,6 @@ using Aml.Core.PublicTextReading.ProcedureEvents;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>Made-up entities and logged answers for the owner tests.</summary>
 internal static class OwnerInputs
 {
     internal static int Label(string label) => EventLabels.All.ToList().IndexOf(label);

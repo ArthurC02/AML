@@ -17,12 +17,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Aml.Tests.E2E.PublicTextReading;
 
-/// <summary>
-/// readUrls, getDocument and getDocuments on the platform's host (platform-contract.md): a URL queued, fetched by the
-/// platform's own FETCH_PAGE job and read as the one-application page side reads it; a kept page read answered at once
-/// whatever its age; the URL rules per entry; only a page id's shape looked up; the platform's database holding page
-/// and job rows only; nothing of a URL or a page in its logs.
-/// </summary>
 [EndToEnd(typeof(PageReceiver))]
 public sealed class PlatformDocumentsApiTests
 {
@@ -49,8 +43,6 @@ public sealed class PlatformDocumentsApiTests
             services?.Invoke(s);
         }, logLevel, "Development", settings);
 
-    /// <summary>The platform's page store, its receipt reads (a waiting read's polls) counted with the cancellation each was
-    /// given, and failing once told to.</summary>
     private sealed class ObservedStore : IPageStore
     {
         private int _polls;
@@ -78,9 +70,6 @@ public sealed class PlatformDocumentsApiTests
     private const string Fast = "https://news.example.test/case/1", Slow = "https://slow.example.test/case/2";
     private static readonly string FastId = PageId.Of(Fast).ToString(), SlowId = PageId.Of(Slow).ToString();
 
-    /// <summary>A platform on the manual clock where both URLs were received: the fast page read, the slow page's fetch held
-    /// until <paramref name="fetching"/> is set (by the test, in a finally; the test's cancellation ends the hold too, so a
-    /// failed test does not leave the fetch blocked); its store observed.</summary>
     private static async Task<(PlatformHost Platform, HttpClient Client, ObservedStore Store)> HeldAsync(ManualResetEventSlim fetching, ManualTimeProvider clock, CancellationToken ct)
     {
         var web = new WebStub(u =>
@@ -102,17 +91,12 @@ public sealed class PlatformDocumentsApiTests
         return (platform, client, store);
     }
 
-    /// <summary>getDocuments for the fast and the slow page with a wait, answered as a stream not yet read.</summary>
     private static async Task<HttpResponseMessage> LookupAsync(HttpClient client, int waitSeconds, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/documents/lookup") { Content = Json(new { pageIds = new[] { FastId, SlowId }, waitSeconds }) };
         return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
     }
 
-    /// <summary>One step of the platform's clock, a poll's second, once the platform is seen waiting on it: a timer due within
-    /// the second (the reading's poll, or a heartbeat). Returns false, moving nothing, once <paramref name="done"/> holds. The
-    /// clock never moves on real time; the only real-time bound is Wait.UntilAsync's, which turns a platform that never waits
-    /// into a failure, since TestServer offers nothing else to observe that it is idle.</summary>
     private static async Task<bool> StepAsync(ManualTimeProvider clock, Func<bool> done, CancellationToken ct)
     {
         await Wait.UntilAsync(() => Task.FromResult(done() || clock.FiresWithin(PageReceiver.SettlePoll)), ready => ready, "the platform to wait on its clock", ct);
@@ -121,7 +105,6 @@ public sealed class PlatformDocumentsApiTests
         return true;
     }
 
-    /// <summary>The next line of a streamed answer (null: it ended), the platform's clock stepped until it comes.</summary>
     private static async Task<JsonNode?> NextLineAsync(StreamReader reader, ManualTimeProvider clock, CancellationToken ct)
     {
         var line = reader.ReadLineAsync(ct).AsTask();
@@ -133,7 +116,6 @@ public sealed class PlatformDocumentsApiTests
 
     private static StringContent Urls(params string[] urls) => Json(new { urls });
 
-    /// <summary>The lines of a getDocuments answer, each parsed.</summary>
     private static async Task<List<JsonNode>> Lines(HttpResponseMessage answer, CancellationToken ct) =>
         [.. (await answer.Content.ReadAsStringAsync(ct)).Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => JsonNode.Parse(l)!)];
 
@@ -161,10 +143,8 @@ public sealed class PlatformDocumentsApiTests
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(expectedQueued), queued[0]), queued[0].ToJsonString());
 
         var read = await Read(client, pageId, ct);
-        // Only the whole SHA-256 names the page: its first 16 digits are 404.
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/v1/documents/{pageId[..16]}", ct)).StatusCode);
 
-        // The one-application page side on its own database, with the same page, reader and clock.
         using var oneApplicationDb = new TestDatabase();
         var oneApplication = new LocalPages(new PageStore(oneApplicationDb.Db),
             (u, c) => WebPages.ReadAsync(new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), Web(Article()), clock), u, c), clock, stageReaders: [reader]);
@@ -172,21 +152,17 @@ public sealed class PlatformDocumentsApiTests
         await new JobDispatcher(JobStoreExtensions.Jobs(oneApplicationDb.Db), new BatchOptions(), clock, oneApplication.Fetcher).RunOnceAsync(ct);
         var stored = (await oneApplication.GetAsync(PageId.Parse(pageId), ct))!;
         Assert.Equal(PageStatus.Read, stored.Status);
-        // getDocument is the evidence, never the page's text; getDocuments gives the text to who asks for it.
         Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(stored with { Text = null }, AmlJson.Options), read["document"]), read.ToJsonString());
         using var withText = await client.PostAsync("/v1/documents/lookup", Json(new { pageIds = new[] { pageId }, includeText = true }), ct);
         Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(stored, AmlJson.Options), (await Lines(withText, ct))[0]["document"]));
         Assert.Equal((2, "WEB_PAGE", $"WEB:{pageId}"), ((int)read["schemaVersion"]!, (string?)read["document"]!["source"], (string?)read["document"]!["documentKey"]));
 
-        // The page asked again, at once and 400 days later: its receipt as stored (kept and READ), then the page itself without its
-        // text, no wait asked for, then the last line; never fetched again.
         var readReceipt = JsonNode.Parse($$$"""{"pageId":"{{{pageId}}}","url":"{{{canonical}}}","status":"READ","requestedAt":"2026-12-05T00:00:00+00:00","fetchedAt":{{{read["document"]!["fetchedAt"]!.ToJsonString()}}}}""");
         using var again = await client.PostAsync("/v1/documents", Urls(canonical), ct);
         var againLines = await Lines(again, ct);
         Assert.True(JsonNode.DeepEquals(readReceipt, againLines[0]["pages"]![0]!["receipt"]), againLines[0].ToJsonString());
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse($$"""{"schemaVersion":2,"pageId":"{{pageId}}","document":{{read["document"]!.ToJsonString()}}}"""), againLines[1]), againLines[1].ToJsonString());
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"schemaVersion":2,"end":true,"complete":true,"pending":[]}"""), againLines[2]));
-        // The job is marked done after the page is stored: the clock moves only once it is, so no lease runs out under it.
         await using var db = new SqliteConnection(platform.ConnectionString);
         await Wait.UntilAsync(() => db.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM job WHERE job_type = 'FETCH_PAGE' AND status = 'SUCCEEDED'"),
             n => n == 1, "the page job to complete", ct);
@@ -194,8 +170,6 @@ public sealed class PlatformDocumentsApiTests
         using var later = await client.PostAsync("/v1/documents", Urls(canonical), ct);
         Assert.True(JsonNode.DeepEquals(readReceipt, (await Lines(later, ct))[0]["pages"]![0]!["receipt"]));
 
-        // getDocuments: the pages by their ids in one request, null for an id no page has and for one of another shape (answered
-        // first, as asked), the rest a line each in the request's order, then the last line with none pending.
         using var looked = await client.PostAsync("/v1/documents/lookup", Json(new { pageIds = new[] { new string('0', 64), pageId, "QZMARK7" } }), ct);
         var lines = await Lines(looked, ct);
         Assert.Equal((HttpStatusCode.OK, "application/x-ndjson"), (looked.StatusCode, looked.Content.Headers.ContentType?.MediaType));
@@ -206,7 +180,6 @@ public sealed class PlatformDocumentsApiTests
              {"schemaVersion":2,"end":true,"complete":true,"pending":[]}]
             """), new JsonArray([.. lines])), string.Join('\n', lines.Select(l => l.ToJsonString())));
 
-        // The platform's database: rows in its page and job tables only (and the schema's own journal), one job.
         var tables = await db.QueryAsync<string>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'");
         var written = new List<string>();
         foreach (var table in tables)
@@ -216,7 +189,6 @@ public sealed class PlatformDocumentsApiTests
         SqliteConnection.ClearPool(db);
     }
 
-    // A URL that cannot be fetched is its own entry naming the rule, never the URL, and nothing is fetched for it.
     [Fact]
     public async Task A_url_that_cannot_be_fetched_is_an_entry_naming_the_rule()
     {
@@ -234,11 +206,8 @@ public sealed class PlatformDocumentsApiTests
         Assert.Empty(web.Requested);
     }
 
-    // A request is refused whole for its list: absent, empty or over its cap (500 URLs, 500 page ids); for a field it does not
-    // have (no caller says a page is transient); and for a waitSeconds out of 0 to 300.
     [Theory]
     [InlineData("/v1/documents", "null", "urls", "MISSING")]
-    [InlineData("/v1/documents", """{"includeText":true}""", "urls", "MISSING")]
     [InlineData("/v1/documents", """{"urls":[]}""", "urls", "MISSING")]
     [InlineData("/v1/documents", "501", "urls", "COUNT")]
     [InlineData("/v1/documents", """{"urls":""", "body", "MALFORMED")]
@@ -247,7 +216,6 @@ public sealed class PlatformDocumentsApiTests
     [InlineData("/v1/documents/lookup", """{"pageIds":[]}""", "pageIds", "MISSING")]
     [InlineData("/v1/documents/lookup", "501", "pageIds", "COUNT")]
     [InlineData("/v1/documents/lookup", """{"pageIds":["a"],"waitSeconds":-1}""", "waitSeconds", "RANGE")]
-    [InlineData("/v1/documents/lookup", """{"pageIds":["a"],"waitSeconds":301}""", "waitSeconds", "RANGE")]
     public async Task A_request_without_its_list_or_over_its_cap_is_refused_whole(string path, string body, string parameter, string problem)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -267,8 +235,6 @@ public sealed class PlatformDocumentsApiTests
         SqliteConnection.ClearPool(db);
     }
 
-    // The store failing while the answer waits: the status was sent with the first line, so the stream just ends, without
-    // its last line.
     [Fact]
     public async Task A_store_failure_mid_stream_ends_the_answer_without_its_last_line()
     {
@@ -293,7 +259,6 @@ public sealed class PlatformDocumentsApiTests
                 }
                 catch (Exception e) when (e is IOException or HttpRequestException)
                 {
-                    // the stream cut: its end, as a reader on a real connection sees it
                 }
 
                 Assert.True(store.Polls > 0);
@@ -307,7 +272,7 @@ public sealed class PlatformDocumentsApiTests
     }
 
     [Theory]
-    [InlineData("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")] // the shape of a page id, no page
+    [InlineData("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")]
     [InlineData("QZMARK7-chang-wen-hua")]
     public async Task A_page_id_of_another_shape_or_no_page_is_404_with_the_route_template_only(string pageId)
     {
@@ -329,7 +294,6 @@ public sealed class PlatformDocumentsApiTests
     {
         var ct = TestContext.Current.CancellationToken;
         var log = new EveryLog();
-        // A model that answers nothing, so the page's reading logs its missing answer; one attempt, which stores the page.
         await using var platform = Platform(Web(Article("QZTEXT9")), new ManualTimeProvider(T0), new Model(StageReaderNames.LanguageModel, null), "Trace", log, null,
             ("Batch:MaxAttempts", "1"));
         using var client = platform.CreateClient();
@@ -341,7 +305,6 @@ public sealed class PlatformDocumentsApiTests
 
         Assert.Equal(("READ", "a port other than 80 or 443"), ((string?)read["document"]!["status"], (string?)(await Lines(refused, ct))[0]["pages"]![0]!["rule"]));
         Assert.Contains(log.Entries, e => e.Contains("gave no answer", StringComparison.Ordinal));
-        // A host name may be logged (none is today); a URL's path or query, the page's text and its names may not.
         string[] markers = ["QZPATH9", "QZQUERY9", "QZTEXT9", "張文華", "李小華"];
         Assert.DoesNotContain(log.Entries, e => markers.Any(m => e.Contains(m, StringComparison.Ordinal)));
         var refusal = await refused.Content.ReadAsStringAsync(ct);

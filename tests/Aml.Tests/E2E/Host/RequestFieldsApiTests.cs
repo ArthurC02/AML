@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Hosting;
 
 namespace Aml.Tests.E2E.Host;
 
-/// <summary>A request field its operation does not have is refused, never passed over (pipeline-api-and-batch.md#unknown-fields).</summary>
 [EndToEnd(typeof(HostSetup))]
 public sealed class RequestFieldsApiTests(ApiHost api) : IClassFixture<ApiHost>
 {
@@ -25,7 +24,7 @@ public sealed class RequestFieldsApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(errors, problem["errors"]!.ToJsonString());
         Assert.Equal(("The request has a field the operation does not take.", $"Send only the fields the operation takes: {fields}."),
             ((string?)problem["detail"], (string?)problem["fix"]));
-        Assert.DoesNotContain("Zhang", text, StringComparison.OrdinalIgnoreCase); // the name sent is the caller's text
+        Assert.DoesNotContain("Zhang", text, StringComparison.OrdinalIgnoreCase);
     }
 
     private static StringContent Json(string body) => new(body, Encoding.UTF8, "application/json");
@@ -43,7 +42,6 @@ public sealed class RequestFieldsApiTests(ApiHost api) : IClassFixture<ApiHost>
         await AssertRefusedAsync(client, path, Json(body), errors, fields);
     }
 
-    // Outside Development the framework answers a body it cannot bind without its reason, unless told to throw.
     [Fact]
     public async Task It_is_refused_in_production_too()
     {
@@ -54,9 +52,9 @@ public sealed class RequestFieldsApiTests(ApiHost api) : IClassFixture<ApiHost>
 
     [Theory]
     [InlineData("/api/v1/cases", "zhangPageId", false, CaseFields)]
-    [InlineData("/api/v1/cases/unknown/analyses", "pageUrls", false, "files, pageIds, searchList")] // a re-analysis takes no URLs
+    [InlineData("/api/v1/cases/unknown/analyses", "pageUrls", false, "files, pageIds, searchList")]
     [InlineData("/api/v1/profiles/import", "zhang", false, "files")]
-    [InlineData("/api/v1/profiles/import", "zhang", true, "files")] // a file part under another name
+    [InlineData("/api/v1/profiles/import", "zhang", true, "files")]
     public async Task A_form_field_the_operation_does_not_have_is_refused(string path, string name, bool file, string fields)
     {
         using var client = api.CreateClient();
@@ -66,10 +64,9 @@ public sealed class RequestFieldsApiTests(ApiHost api) : IClassFixture<ApiHost>
         await AssertRefusedAsync(client, path, form, Body, fields);
     }
 
-    // A body wrong in another way keeps the framework's problem.
     [Theory]
     [InlineData("[{")]
-    [InlineData("""[{"subjectRef":"s","triggerEventId":"t","files":{"a.txt":"x"},"pageIds":["p"],"pageids":[]}]""")] // a field twice, in any letter case
+    [InlineData("""[{"subjectRef":"s","triggerEventId":"t","files":{"a.txt":"x"},"pageIds":["p"],"pageids":[]}]""")]
     [InlineData("""[{"subjectRef":"s","triggerEventId":"t","files":{"a.txt":"x","a.txt":"y"}}]""")]
     public async Task A_body_that_is_not_readable_json_is_not_an_unknown_field(string body)
     {

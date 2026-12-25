@@ -3,12 +3,10 @@ using Aml.Core.PublicTextReading.Stages.Wording;
 
 namespace Aml.Core.PublicTextReading.ProcedureEvents;
 
-/// <summary>The keywords that name a news event, and the places they take in a clause.</summary>
 internal static partial class EventTriggers
 {
     internal const int MaxTriggers = 1000;
 
-    /// <summary>One event a place: 不起訴 is not also 起訴, and the 起訴 of 起訴書 is none.</summary>
     public static List<(NewsEventType Type, Match Match)> Placed(string clause)
     {
         var found = Triggers.SelectMany(t => t.Pattern.Matches(clause).Take(MaxTriggers).Select(m => (t.Type, m))).OrderBy(x => x.m.Index);
@@ -18,7 +16,6 @@ internal static partial class EventTriggers
         return placed;
     }
 
-    // The end of the place the trigger takes, or the place before it when the trigger falls inside that one.
     private static int Place(string clause, (NewsEventType Type, Match Match) trigger, int end, List<(NewsEventType Type, Match Match)> placed)
     {
         var (type, m) = trigger;
@@ -59,7 +56,6 @@ internal static partial class EventTriggers
     [GeneratedRegex("移送|函送|送辦")]
     private static partial Regex ReferralPattern();
 
-    // Listed before detention: 停止羈押 and 撤銷羈押 end a detention.
     internal const string BailWords = "交保|具保|責付|限制出境|限制出海|限制住居|停止羈押|撤銷羈押|獲釋|釋放|假釋|無保請回";
 
     [GeneratedRegex(BailWords)]
@@ -77,18 +73,15 @@ internal static partial class EventTriggers
     [GeneratedRegex("獲判無罪|判無罪|無罪確定|無罪定讞")]
     private static partial Regex AcquittalPattern();
 
-    // 可上訴 and 得上訴 say a ruling can still be appealed, not that anyone appealed; 不得上訴 stays, as a negated appeal.
     [GeneratedRegex("非常上訴|(?<!可|(?<!不)得|可提起|(?<!不)得提起)(?:提起)?上訴|(?<!可|(?<!不)得)抗告|聲請再審|發回更審|更[一二三四五]審")]
     private static partial Regex AppealPattern();
 
     [GeneratedRegex("沒收|追徵|追繳")]
     private static partial Regex ConfiscationPattern();
 
-    // 罰金 is the criminal court's; 易科罰金 converts a prison term and is no fine of its own.
     [GeneratedRegex("(?<!易科)罰金|罰款")]
     private static partial Regex FinePattern();
 
-    // 罰鍰 and the like are a regulator's or an exchange's, not a court's.
     [GeneratedRegex("罰鍰|裁罰|核處|糾正|違約金|過怠金|停止買賣|停業|解除[^，,]{0,6}職務|撤銷[^，,]{0,4}許可")]
     private static partial Regex RegulatoryPattern();
 

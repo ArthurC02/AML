@@ -3,7 +3,6 @@ using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventQuestio
 
 namespace Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 
-/// <summary>Answers pooled over repeated sentences (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 internal static class RepeatedSentences
 {
     private const int Kept = 2;

@@ -1,7 +1,5 @@
 namespace Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
-/// <summary>The earlier-context reader's input (watchlist-and-adverse-information.md#paired-evidence-opt-in): the earlier text, asked through
-/// <see cref="EventQuery.Input"/> and so first cut to <see cref="EventQuery.EventCrop"/> characters round its first form, between form and sentence.</summary>
 internal static class EarlierContextInput
 {
     private const int MaxQuestion = 280, MaxInput = 320, MaxEarlier = 120;
@@ -19,7 +17,6 @@ internal static class EarlierContextInput
         return ([.. ids.Take(cut).Concat(words).Append(tokenizer.Separator).Concat(ids.Skip(cut)).Select(x => (int)x)], cut + words.Length + 1);
     }
 
-    // A quarter of the room before the first marked form, else the end.
     private static long[] Crop(long[] words, int room)
     {
         if (words.Length <= room) return words;

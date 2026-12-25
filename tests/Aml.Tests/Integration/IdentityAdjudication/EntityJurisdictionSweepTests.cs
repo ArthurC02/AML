@@ -7,7 +7,6 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Integration.IdentityAdjudication;
 
-// docs/domain/identity-rules.md#direct-entity-identifier-match
 [Integration(typeof(IdentityDecisionPolicy))]
 public class EntityJurisdictionSweepTests
 {
@@ -16,8 +15,6 @@ public class EntityJurisdictionSweepTests
     private const string ValidNumber = "53917462";
     private const string OtherValidNumber = "24536817";
 
-    // Jurisdiction: the tax field's jurisdiction, Taiwan where the nationality names Taiwan or no real country (a value not read
-    // as a country is the field not filled in, user 2026-12-21); a real other country, alone or beside an unread value, is filled in.
     private static readonly (string Name, string[] Nationalities, string[] Findings, string? Jurisdiction)[] Nationalities =
     [
         ("none given", [], [], "TW"),
@@ -36,7 +33,6 @@ public class EntityJurisdictionSweepTests
 
     private static readonly bool[] Both = [true, false];
 
-    // The subject's one address and its country: none, in Taiwan, abroad; no address changes the decision.
     private static readonly string?[] AddressCountries = [null, "TW", "HK"];
 
     private enum Numbers { Equal, Different, SubjectMissing }

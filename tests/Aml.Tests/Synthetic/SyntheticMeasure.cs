@@ -13,14 +13,9 @@ using Aml.Services.Ports;
 
 namespace Aml.Tests.Synthetic;
 
-/// <summary>One candidate through the chain: what the product gave, the evidence score of the pair, and where it was lost.</summary>
 public sealed record PairOutcome(SyntheticCase Case, CandidateTruth Truth, HitResult? Hit, IdentityScore? Score, IReadOnlyList<string> FieldErrors,
     bool ConditionRight, bool? StageRight, string Loss, string DataCarried);
 
-/// <summary>
-/// Runs every synthetic Case through the product's readers (TxtCaseReader, HtmlExport) and CaseAnalyzer, as CaseService
-/// does, and scores it against the truth at each stage of the chain; the evidence score is kept beside it as a description.
-/// </summary>
 public static class SyntheticMeasure
 {
     public static IReadOnlyList<PairOutcome> Run(IReadOnlyList<SyntheticCase> cases, DateOnly asOf, IReadOnlyList<IStageReader>? stageReaders = null)
@@ -60,20 +55,11 @@ public static class SyntheticMeasure
         return outcomes;
     }
 
-    /// <summary>
-    /// The identity score the product's explanation gives the pair (ScoringRule.Account): one pair has one score. The product
-    /// does not record whether an attached item is a press release or a court text, so every stated value counts at the news
-    /// factor here too. The generated records are Person records.
-    /// </summary>
     public static IdentityScore Score(CandidateTruth t, IdentityResult identity) =>
         ScoringRule.Account(identity, [], entityRecord: false, fromPage: Aml.Core.SharedKernel.Ids.ProfileKey.Of(t.ProfileKey).IsOfDocument).Identity;
 
     public static bool IsAutomatic(ScreeningAssessment? r) => r is ScreeningAssessment.Hit or ScreeningAssessment.NoHit or ScreeningAssessment.NotApplicable;
 
-    /// <summary>
-    /// "right: …" for a correct automatic end result; otherwise the first stage of the chain that lost it: extraction,
-    /// candidate, condition, then identity (wrong, or undecided and why).
-    /// </summary>
     private static string Loss(CandidateTruth t, ScreeningAssessment actual, HitResult hit, List<string> errors, SourceCondition? condition, bool conditionRight)
     {
         var expected = t.Expected;
@@ -104,14 +90,11 @@ public static class SyntheticMeasure
         EvidenceGroup.CompanyAssociation, EvidenceGroup.OtherIdentifier, EvidenceGroup.StatedAge, EvidenceGroup.StatedBirthDate,
     ];
 
-    /// <summary>How many groups beyond the prerequisites both sides carry: 0, 1, 2+.</summary>
     public static string DataCarried(IdentityResult id)
     {
         var n = Carried.Count(g => id.Evidence.GetValueOrDefault(g)?.Status is { } s && s is not (ComparisonStatus.SubjectMissing or ComparisonStatus.ProfileMissing));
         return n >= 2 ? "2+" : n.ToString(CultureInfo.InvariantCulture);
     }
-
-    // ---- Extraction: what the readers got, against what the generator wrote ----
 
     private static List<string> SubjectErrors(ExpectedSubject e, CaseInput input)
     {
@@ -140,7 +123,6 @@ public static class SyntheticMeasure
         return errors;
     }
 
-    /// <summary>The comparison-cell rates of the Cases whose first Profile is of these kinds, as AnalysisQuality computes them for a revision.</summary>
     public static AnalysisQuality Quality(IReadOnlyList<SyntheticCase> cases, DateOnly asOf, params RecordKind[] kinds)
     {
         var hits = new List<Core.Cases.Explanation.HitExplanation>();

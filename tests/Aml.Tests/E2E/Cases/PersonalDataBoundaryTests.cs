@@ -11,23 +11,13 @@ using Microsoft.Extensions.Logging;
 
 namespace Aml.Tests.E2E.Cases;
 
-/// <summary>
-/// The personal data boundary over a whole Case (contexts-and-boundaries.md#personal-data-boundary): with Platform:Url set, a Case
-/// pinning a received page and holding a hit list Profile with attached news is analysed, and every customer and
-/// related-party field, the subject's and trigger's refs and the Case id are marker strings. No marker appears in any
-/// request the bank host sends to the platform (method, URL, headers, body) nor in any line the bank host logs: what may
-/// leave is the list Profile's names and news, the page's persons and text, and dates of public items and the analysis.
-/// Invented data.
-/// </summary>
 [EndToEnd(typeof(CaseService))]
 public sealed class PersonalDataBoundaryTests
 {
-    // Each customer and related-party field, and the refs, as a string found nowhere else.
     private const string Name = "司徒標記", EnglishName = "MARKERENGLISHNAME", CustomerNumber = "C7654321", NationalId = "Q298765432",
         Address = "標記市標記路九十九號", RelativeName = "歐陽記號", RelativeId = "R276543219", RelativeRef = "R7777777",
         SubjectRef = "subj-marker-31337", TriggerId = "evt-marker-31337";
 
-    // The birth dates, in every form a date can be written: a year alone is not looked for (the analysis date has one too).
     private static readonly string[] Dates = ["1971/3/14", "1971-03-14", "19710314", "1971年3月14日", "1965/7/9", "1965-07-09", "19650709"];
 
     private const string ProfileId = "7100001";
@@ -47,10 +37,8 @@ public sealed class PersonalDataBoundaryTests
         [$"新聞資訊_{ProfileId}.txt"] = $"檢方今日起訴{ListName}，指其涉嫌詐欺。",
     };
 
-    /// <summary>One request as sent: its method, its URL and headers unescaped, and its body.</summary>
     private sealed record Sent(string Method, string Url, IReadOnlyList<string> Headers, string Body);
 
-    /// <summary>Added to every HttpClient the host's factory builds, whatever its name: keeps each request, then passes it on.</summary>
     private sealed class Recording(ConcurrentQueue<Sent> sent) : DelegatingHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -63,17 +51,11 @@ public sealed class PersonalDataBoundaryTests
         }
     }
 
-    // What may leave (contexts-and-boundaries.md#personal-data-boundary), as the JSON property paths of every body the bank sends:
-    // readUrls takes the URLs; getDocuments the page ids and that the texts are wanted; readText, per hit list Profile with news, its texts, names, each
-    // text's publication date and whether it is read for its digests only, per pinned page each person's page text and names,
-    // and the analysis date once (no text here carries a publication date, so publishedOn is absent). getDocument has no body.
     private static readonly string[] BodyPaths =
         ["urls", "urls[]", "pageIds", "pageIds[]", "includeText", "asOf", "items", "items[]", "items[].texts", "items[].texts[]", "items[].names", "items[].names[]", "items[].digestOnly"];
 
-    // The only headers a request to the platform carries: no trace context, cookie or anything of the Case.
     private static readonly string[] Headers = ["Accept: application/json", "Content-Type: application/json; charset=utf-8"];
 
-    // Every property path of a JSON value, arrays as [], with each string value found.
     private static void Walk(JsonNode? node, string path, HashSet<string> paths, List<string> strings)
     {
         switch (node)
@@ -99,7 +81,6 @@ public sealed class PersonalDataBoundaryTests
         }
     }
 
-    /// <summary>Every log line of the bank host: its message, its values and its exception.</summary>
     private sealed class Lines : ILoggerProvider, ILogger
     {
         public ConcurrentQueue<string> Written { get; } = new();
@@ -129,14 +110,12 @@ public sealed class PersonalDataBoundaryTests
             b.UseSetting("Logging:LogLevel:Default", "Trace");
             b.ConfigureTestServices(s =>
             {
-                // Every client the factory builds, whatever its name, records its requests; the platform's reaches the platform.
                 s.ConfigureHttpClientDefaults(c => c.AddHttpMessageHandler(() => new Recording(recorded)));
                 s.AddHttpClient(PlatformNewsStageReadings.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => platform.Server.CreateHandler());
                 s.AddSingleton<ILoggerProvider>(log);
             });
         });
         using var client = split.CreateClient();
-        // No other way out: with Platform:Url the bank host composes no fetcher, page judge or stage model (each its own HttpClient).
         Assert.Null(split.Services.GetService<Infra.PublicTextReading.Web.Fetch.PoliteFetcher>());
         Assert.Null(split.Services.GetService<Core.PublicTextReading.Pages.IPageJudge>());
         Assert.Empty(split.Services.GetServices<Core.PublicTextReading.Stages.IStageReader>());
@@ -147,18 +126,12 @@ public sealed class PersonalDataBoundaryTests
         using var created = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = SubjectRef, triggerEventId = TriggerId, files = Files(relatedParty), pageIds = new[] { pageId } }, ct);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var caseId = (string)JsonNode.Parse(await created.Content.ReadAsStringAsync(ct))!["caseId"]!;
-        // A re-analysis, the Case id now known to the bank host, sends no more of the Case.
         using var form = new MultipartFormDataContent { { new StringContent(pageId), "pageIds" } };
         foreach (var (name, text) in Files(relatedParty)) form.Add(new StringContent(text), "files", name);
         using var again = await client.PostAsync($"/api/v1/cases/{caseId}/analyses", form, ct);
         Assert.Equal(HttpStatusCode.OK, again.StatusCode);
 
-        // The Case was analysed with the hit, its news and the page read on the platform: readUrls, getDocument, getDocuments
-        // and readText.
         var sent = recorded.ToList();
-        // Only the platform's four operations: readUrls once, getDocument (the page polled a varying number of times), getDocuments
-        // once for the text of the page found READ and once per analysis (the page pinned) and readText once per analysis; no header
-        // but the media types.
         var operations = sent.Select(s => $"{s.Method} {s.Url}").ToList();
         Assert.All(operations, o => Assert.Contains(o, new[] { "POST http://platform.test/v1/documents", $"GET http://platform.test/v1/documents/{pageId}",
             "POST http://platform.test/v1/documents/lookup", "POST http://platform.test/v1/readings" }));
@@ -166,8 +139,6 @@ public sealed class PersonalDataBoundaryTests
             operations.Count(o => o.EndsWith("/v1/readings", StringComparison.Ordinal))));
         Assert.All(sent.SelectMany(s => s.Headers), h => Assert.Contains(h, Headers));
 
-        // What leaves, exactly: the bodies hold only the boundary's properties, and every string in them is public input of
-        // this test (the list Profile's names and news, the page's URL, its id, text and persons, the analysis date).
         var paths = new HashSet<string>();
         var strings = new List<string>();
         foreach (var s in sent.Where(s => s.Body.Length > 0)) Walk(JsonNode.Parse(s.Body), "", paths, strings);
@@ -189,11 +160,9 @@ public sealed class PersonalDataBoundaryTests
             Assert.DoesNotContain(sent, s => $"{s.Url}\n{string.Join("\n", s.Headers)}\n{s.Body}\n{Uri.UnescapeDataString(s.Body)}".Contains(marker, StringComparison.OrdinalIgnoreCase));
             Assert.DoesNotContain(log.Written, l => l.Contains(marker, StringComparison.OrdinalIgnoreCase));
         }
-        Assert.NotEmpty(log.Written); // the log was heard
+        Assert.NotEmpty(log.Written);
     }
 
-    // With Platform:Audience each call also carries this host's identity token, and that is all it adds: the token is asked for
-    // once, for the audience alone, and reaches no log. Recorded inside every handler the host composes, as it leaves.
     [Fact]
     public async Task The_identity_header_holds_the_host_s_token_alone_and_asking_for_it_names_nothing_of_the_case()
     {
@@ -246,11 +215,6 @@ public sealed class PersonalDataBoundaryTests
         Assert.NotEmpty(log.Written);
     }
 
-    // The grounding search's exit (system-overview.md#personal-data-boundary): a search run through the Gemini provider the
-    // host composes from Search:* (its client from the host's factory, the answer and the redirect hops served from memory).
-    // Each API call's body holds the query string in contents[0].parts[0].text and the fixed tool, nothing else; its headers
-    // are the key, Accept and Content-Type; each redirect hop is a bare GET of the link. The only Case values that leave are
-    // the subject's name forms inside the query texts the run records; nothing of the Case reaches the log.
     [Fact]
     public async Task A_search_sends_only_its_query_text_to_gemini_and_bare_link_requests_to_google()
     {
@@ -279,7 +243,6 @@ public sealed class PersonalDataBoundaryTests
             {
                 s.ConfigureHttpClientDefaults(c => c.AddHttpMessageHandler(() => new Recording(recorded)));
                 s.AddHttpClient(Infra.Search.Gemini.GeminiWebSearch.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => gemini);
-                // The composed provider with the test's resolver in place of the system DNS; its client is the host's own.
                 s.AddSingleton<Core.Search.IWebSearch>(sp => new Infra.Search.Gemini.GeminiWebSearch(sp.GetRequiredService<IHttpClientFactory>().CreateClient(Infra.Search.Gemini.GeminiWebSearch.HttpClientName),
                     Infra.Search.Gemini.GeminiSettings.Read("gemini", key, "test-model", "https://gemini.example.test/")!, WebStub.Dns(), TimeProvider.System));
                 s.AddSingleton(new Infra.PublicTextReading.Web.Fetch.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), site));
@@ -295,7 +258,6 @@ public sealed class PersonalDataBoundaryTests
         var run = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/v1/cases/{caseId}/searches/{searchId}", ct))!,
             r => (string?)r["status"] is "COMPLETED" or "FAILED", "the search to complete", ct);
         Assert.Equal(("COMPLETED", "https://news.example.test/boundary/2"), ((string)run["status"]!, (string?)run["results"]![0]!["url"]));
-        // The run is stored before its change is logged (SearchService.CompleteAsync): the log is read once it holds the run's end.
         await Wait.UntilAsync(() => Task.FromResult(log.Written.Any(l => l.StartsWith($"Search {searchId}: Completed", StringComparison.Ordinal))),
             seen => seen, "the completed run to be logged", ct);
 
@@ -304,7 +266,6 @@ public sealed class PersonalDataBoundaryTests
         var calls = sent.Where(s => s.Method == "POST").ToList();
         var hops = sent.Where(s => s.Method == "GET").ToList();
         Assert.Equal(sent.Count, calls.Count + hops.Count);
-        // One API call per query sent, its body the query text and the tool, nothing else; its headers the key and media types.
         Assert.Equal(queries, calls.Select(c => (string)JsonNode.Parse(c.Body)!["contents"]![0]!["parts"]![0]!["text"]!));
         Assert.All(calls, c =>
         {
@@ -315,11 +276,9 @@ public sealed class PersonalDataBoundaryTests
             Assert.Equal(["contents", "contents[]", "contents[].parts", "contents[].parts[]", "contents[].parts[].text", "tools", "tools[]", "tools[].google_search"],
                 paths.Order(StringComparer.Ordinal));
         });
-        // Each redirect hop: a GET of the link as Google gave it, no header, no body.
         Assert.Equal(queries.Count, hops.Count);
         Assert.All(hops, h => Assert.Equal(("https://vertexaisearch.cloud.google.com/grounding-api-redirect/1", 0, ""), (h.Url, h.Headers.Count, h.Body)));
 
-        // The name forms leave inside the query texts only; no other Case value leaves, and none reaches the log.
         string[] markers = [Name, EnglishName, CustomerNumber, NationalId, Address, RelativeName, RelativeId, RelativeRef, SubjectRef, TriggerId, caseId, .. Dates];
         foreach (var marker in markers)
         {
@@ -334,11 +293,6 @@ public sealed class PersonalDataBoundaryTests
         Assert.NotEmpty(log.Written);
     }
 
-    // The same exit in the split (platform-contract.md, searchWeb): with Platform:Url the bank host builds the queries, sends
-    // each query string and the count alone to the platform, which asks its Gemini provider (served from memory, its redirect
-    // link resolved there), judges the results by its allowlist and reads the kept page; the bank asks for that page by its id and
-    // pins it into a new revision. Every request to the platform holds only the documented fields and no trace header; no Case value
-    // but the name forms inside the query strings leaves; neither host's log holds any of them.
     [Fact]
     public async Task A_search_through_the_platform_sends_only_each_query_and_its_count_and_pins_the_allowed_page()
     {
@@ -383,8 +337,6 @@ public sealed class PersonalDataBoundaryTests
         var run = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/v1/cases/{caseId}/searches/{searchId}", ct))!,
             r => (string?)r["status"] is "COMPLETED" or "FAILED", "the search to complete", ct);
 
-        // Completed through the platform: the redirect link resolved there, the page on its allowlist read and pinned into
-        // revision 2; the result off the allowlist kept nowhere.
         Assert.Equal(("COMPLETED", "platform", 2), ((string)run["status"]!, (string)run["provider"]!, (int)run["revision"]!));
         var results = run["results"]!.AsArray().Select(r => ((string?)r!["url"], (string)r["outcome"]!, (string?)r["use"])).ToList();
         Assert.Equal(("https://news.example.test/boundary/3", "KEPT", "PINNED"), results[0]);
@@ -392,8 +344,6 @@ public sealed class PersonalDataBoundaryTests
         var revision = (await split.Services.GetRequiredService<Services.Ports.ICaseStore>().GetAnalysisAsync(new CaseId(caseId), 2, ct))!;
         Assert.Contains(revision.Result.Pages!.Single().Persons, p => p.Name == Name && p.Mode == Core.PartiesAndLists.Retrieval.RetrievalMode.SourceSearch);
 
-        // Every request went to the platform; each searchWeb body holds the query and the count alone, the queries the run
-        // records as sent; no header but the media types.
         var sent = recorded.ToList();
         Assert.All(sent, s => Assert.StartsWith("http://platform.test/v1/", s.Url, StringComparison.Ordinal));
         Assert.All(sent.SelectMany(s => s.Headers), h => Assert.Contains(h, Headers));
@@ -408,8 +358,6 @@ public sealed class PersonalDataBoundaryTests
             Assert.Equal(10, (int)JsonNode.Parse(s.Body)!["count"]!);
         });
         Assert.Contains(queries, q => q.Contains(Name, StringComparison.Ordinal));
-        // No URL was sent back: the kept page is waited for by getDocuments with its page id and the job's wait
-        // (Search:PageWaitSeconds, 30) alone, and nothing tells the platform the run is over. The platform holds the one page, transient.
         var pageId = PageId.Of("https://news.example.test/boundary/3").ToString();
         var lookups = sent.Where(s => s.Url.StartsWith("http://platform.test/v1/documents", StringComparison.Ordinal)).ToList();
         Assert.NotEmpty(lookups);
@@ -421,13 +369,10 @@ public sealed class PersonalDataBoundaryTests
             Microsoft.Data.Sqlite.SqliteConnection.ClearPool(platformDb);
         }
 
-        // The name forms leave inside the query strings only; no other Case value leaves, and neither host logs any of them.
         string[] markers = [Name, EnglishName, CustomerNumber, NationalId, Address, RelativeName, RelativeId, RelativeRef, SubjectRef, TriggerId, caseId, .. Dates];
         foreach (var marker in markers)
         {
             Assert.DoesNotContain(sent, s => $"{s.Url}\n{string.Join("\n", s.Headers)}".Contains(marker, StringComparison.OrdinalIgnoreCase));
-            // The name forms leave in the queries; the page found writes the subject's name in its text (why it was pinned), so
-            // readText carries that name as the page's public text and person, never as a Case value.
             List<Sent> allowed = marker switch
             {
                 Name => [.. searches, .. sent.Where(s => s.Url == "http://platform.test/v1/readings")],
@@ -443,9 +388,6 @@ public sealed class PersonalDataBoundaryTests
         Assert.NotEmpty(platformLog.Entries);
     }
 
-    // A Case given URLs (pageUrls) through the platform: the URLs go in one readUrls, the pages are asked for by their ids in
-    // getDocuments (as they stand when the Case is created, then by the Case's PIN_CASE_PAGES job with its wait, 30 s), each
-    // body exactly as for POST /api/v1/pages and pageIds; nothing of the Case leaves and nothing of it reaches the bank's log.
     [Fact]
     public async Task A_case_with_urls_through_the_platform_sends_only_the_urls_and_their_page_ids()
     {
@@ -456,7 +398,7 @@ public sealed class PersonalDataBoundaryTests
         var web = new WebStub(u =>
         {
             if (u.AbsolutePath == "/robots.txt") return (HttpStatusCode.NotFound, "text/plain", []);
-            gate.Wait(TimeSpan.FromSeconds(30)); // the page stays PENDING until the Case is created
+            gate.Wait(TimeSpan.FromSeconds(30));
             return (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(article));
         });
         await using var platform = new PlatformHost(s => s.AddSingleton(new Infra.PublicTextReading.Web.Fetch.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web)));
@@ -487,8 +429,6 @@ public sealed class PersonalDataBoundaryTests
             s => (string?)s["pageReading"]!["status"] == "SUCCEEDED", "the Case's page job to succeed", ct);
         Assert.Equal(2, (int)summary["currentRevision"]!);
 
-        // readUrls once with the URL alone, getDocuments with the page id and its text asked for when the Case is created and
-        // with the job's wait after; readText for the analyses; no header but the media types.
         var pageId = PageId.Of(url).ToString();
         var sent = recorded.ToList();
         Assert.All(sent, s => Assert.StartsWith("http://platform.test/v1/", s.Url, StringComparison.Ordinal));

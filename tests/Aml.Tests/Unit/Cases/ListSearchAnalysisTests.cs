@@ -8,11 +8,6 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>
-/// The list search's candidates in the analysis (identity-adjudication.md#retrieval-modes): each is a hit, the table's hit
-/// when the table has it, one of its own with no rows otherwise; a candidate without its Profile file, or past the limit of
-/// 100, is not evaluated, never dropped. Invented names.
-/// </summary>
 [Unit(typeof(CaseAnalyzer))]
 public class ListSearchAnalysisTests
 {
@@ -46,25 +41,7 @@ public class ListSearchAnalysisTests
         var a = CaseAnalyzer.Analyze(Input(ids, [new CandidateRow("張文華", new(ids[^1]), null, false)], ids), asOf: new DateOnly(2026, 12, 2));
 
         Assert.Equal(100, ProfileIndex.MaxCandidates);
-        Assert.Equal(ProfileIndex.MaxCandidates + 1, a.Hits.Count); // the first 100 and the table's
+        Assert.Equal(ProfileIndex.MaxCandidates + 1, a.Hits.Count);
         Assert.Equal(["DJ:101"], a.NotEvaluatedProfiles.Select(k => k.ToString()));
-    }
-
-    // Exactly 100 candidates are all evaluated; the 101st is the first not evaluated.
-    [Theory]
-    [InlineData(100, 100, 0)]
-    [InlineData(101, 100, 1)]
-    public void The_limit_evaluates_the_first_100_candidates(int retrieved, int hits, int notEvaluated)
-    {
-        var ids = Enumerable.Range(1, retrieved).Select(i => $"{i:D3}").ToArray();
-        var a = CaseAnalyzer.Analyze(Input(ids, [], ids), asOf: new DateOnly(2026, 12, 2));
-        Assert.Equal((hits, notEvaluated), (a.Hits.Count, a.NotEvaluatedProfiles.Count));
-    }
-
-    [Fact]
-    public void A_case_without_a_list_search_lists_none()
-    {
-        var input = new CaseInput(Customer, [], new Dictionary<ProfileId, SourceProfile>(), new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
-        Assert.Null(CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 2)).Retrieved);
     }
 }

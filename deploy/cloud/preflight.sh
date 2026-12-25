@@ -1,6 +1,4 @@
 #!/bin/sh
-# Read-only checks before deploy.sh; each prints OK, or FIX and what to do. Exit 1 if any FIX.
-#   STATE_BUCKET=<bucket> sh deploy/cloud/preflight.sh [early]    early: without quotas and what is made by hand
 cd "$(dirname "$0")" || exit 1
 early=${1:-}
 bad=0
@@ -12,7 +10,6 @@ v() { sed -n "s/^$1[[:space:]]*=[[:space:]]*\"\(.*\)\"[[:space:]]*\$/\1/p" terra
 [ -f terraform.tfvars ] || { echo "FIX  tfvars: copy terraform.tfvars.example to terraform.tfvars and fill it"; exit 1; }
 P=$(v project_id); host=$(v platform_host)
 
-# tfvars: every variable without a default is set, no example value is left
 req=$(awk '/^variable /{n=$2;gsub(/"/,"",n);d=0} /^[[:space:]]*default[[:space:]]*=/{d=1} /^}/{if(n&&!d)print n;n=""}' variables.tf)
 miss=; for n in $req; do grep -q "^$n[[:space:]]*=" terraform.tfvars || miss="$miss $n"; done
 miss=$(echo "$miss" | sed 's/ bank_vpn_shared_secrets//')
@@ -29,7 +26,6 @@ on=$(gcloud services list --enabled --project="$P" --format='value(config.name)'
 off=; for a in $(sed -n 's/^[[:space:]]*"\([a-z]*\.googleapis\.com\)".*/\1/p' foundation.tf); do echo "$on" | grep -qx "$a" || off="$off $a"; done
 if [ -z "$off" ]; then ok "APIs: all enabled"; elif [ -n "$early" ]; then ok "APIs: stage 1 enables$off"; else fix "APIs: not enabled$off (deploy.sh stage 1)"; fi
 
-# a name a former deployment holds is a create that fails
 st=$(tofu state list 2>/dev/null)
 held() { a=$1; shift
   o=$("$@" 2>&1) || { echo "$o" | grep -qiE 'not.?found|SERVICE_DISABLED|has not been used' || fix "name $a: cannot tell whether it exists: $(echo "$o" | head -1)"; return; }
@@ -43,11 +39,9 @@ for b in documents models; do
   held "google_storage_bucket.$b" gcloud storage buckets describe "gs://$P-aml-$b" --raw --format='value(name)'; done
 ok "names: checked (key ring, 2 custom roles, pool and provider, 2 buckets)"
 
-# the state bucket holds the VPN secrets
 chk "state bucket ${STATE_BUCKET:-?} versioned, public access prevented" "make it so (README)" \
   sh -c "gcloud storage buckets describe gs://${STATE_BUCKET:-} --raw --format='value(versioning.enabled,iamConfiguration.publicAccessPrevention)' | grep -q '^True.*enforced'"
 
-# the applier's rights, as tofu (application default credentials) holds them
 perms="serviceusage.services.enable artifactregistry.repositories.create iam.serviceAccounts.create iam.serviceAccounts.actAs iam.roles.create iam.workloadIdentityPools.create resourcemanager.projects.setIamPolicy run.services.create run.services.setIamPolicy compute.instances.create compute.networks.create compute.vpnGateways.create compute.forwardingRules.create compute.snapshots.useReadOnly cloudkms.keyRings.create cloudkms.cryptoKeys.create storage.buckets.create bigquery.datasets.create cloudtasks.queues.create cloudscheduler.jobs.create secretmanager.secrets.create monitoring.alertPolicies.create"
 body="{\"permissions\":[$(echo $perms | sed 's/ /","/g; s/^/"/; s/$/"/')]}"
 got=$(curl -s -X POST -H "Authorization: Bearer $(gcloud auth application-default print-access-token 2>/dev/null)" -H 'Content-Type: application/json' -d "$body" "https://cloudresourcemanager.googleapis.com/v1/projects/$P:testIamPermissions")
@@ -56,7 +50,6 @@ lack=; for p in $perms; do echo "$got" | grep -q "\"$p\"" || lack="$lack $p"; do
 
 [ -n "$early" ] && { [ $bad = 0 ] && echo "preflight (early): all OK"; exit $bad; }
 
-# quotas of what is not in the state yet, as limit,usage per metric: a GPU needs the regional and the all-regions quota
 rq=$(gcloud compute regions describe asia-east1 --project="$P" --flatten='quotas[]' --format='csv[no-heading](quotas.metric,quotas.limit,quotas.usage)' 2>/dev/null)
 gq=$(gcloud compute project-info describe --project="$P" --flatten='quotas[]' --format='csv[no-heading](quotas.metric,quotas.limit,quotas.usage)' 2>/dev/null)
 quota() { echo "$st" | grep -qx "$4" && return; f=$(echo "$1" | grep "^$2," | awk -F, '{print $2-$3}'); if [ -n "$f" ] && awk "BEGIN{exit !($f>=$3)}"; then ok "quota $2: $f free, need $3"; else fix "quota $2: ${f:-not listed} free, need $3 (request an increase; GPUs take days)"; fi; }
@@ -67,7 +60,6 @@ quota "$gq" GPUS_ALL_REGIONS 1 google_compute_instance.gemma
 quota "$rq" STATIC_ADDRESSES 1 google_compute_address.egress
 quota "$rq" SSD_TOTAL_GB $((50 + $(echo "$ss" | cut -f2 | grep -o '[0-9]*' || echo 0))) google_compute_disk.gemma_weights
 
-# by-hand items (README)
 for var in platform_image gemma_image; do
   chk "image $var present" "build or copy and push it (README)" gcloud artifacts docker images describe "$(v $var)"; done
 case $(v gemma_image) in *@sha256:*) ok "gemma_image named by digest";; *) fix "gemma_image: name it by digest (@sha256:...)";; esac

@@ -7,13 +7,11 @@ using static Aml.Infra.PartiesAndLists.Txt.ExportValues;
 
 namespace Aml.Infra.PartiesAndLists.Txt;
 
-/// <summary>A Profile's identifiers: the documents of its 身分證明 table and the numbers of its 其他識別碼 table.</summary>
 internal static class ProfileDocumentReader
 {
     private const int DocumentRowCells = 4;
     private const int OtherIdentifierRowCells = 3;
 
-    // ponytail: the ID table layout (編號 類型 號碼 國家) is assumed until an export shows one; no sample has it yet.
     internal static List<Document> Documents(ProfileTables tables) =>
         tables.CompleteNumberedRows("身分證明", DocumentRowCells)
             .Select(r =>
@@ -35,7 +33,6 @@ internal static class ProfileDocumentReader
         var (other, _) => other,
     };
 
-    // ponytail: the 其他識別碼 table layout (編號 類型 號碼) is assumed; no sample has one yet.
     internal static List<OtherIdentifier> OtherIdentifiers(ProfileTables tables) =>
         tables.CompleteNumberedRows("其他識別碼", OtherIdentifierRowCells).Select(r => new OtherIdentifier(r[1], r[2])).ToList();
 }

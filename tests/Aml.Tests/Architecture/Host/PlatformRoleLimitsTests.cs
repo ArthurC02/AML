@@ -9,8 +9,6 @@ using platform::Aml.Platform.Roles;
 
 namespace Aml.Tests.Architecture.Host;
 
-/// <summary>The limits of the platform's services (platform-contract.md#operating-it): the time and size of what evidence-api asks
-/// of search, and a stop within the seconds Cloud Run gives.</summary>
 [Architecture(typeof(PlatformRole), typeof(SearchClients))]
 public sealed class PlatformRoleLimitsTests : IDisposable
 {
@@ -45,7 +43,6 @@ public sealed class PlatformRoleLimitsTests : IDisposable
             (answer.StatusCode, (string?)JsonNode.Parse(await answer.Content.ReadAsStringAsync(Ct))!["type"]));
     }
 
-    // On a real server, whose limit it is: the caller's own fault, not the platform unavailable, and nothing is passed on.
     [Fact]
     public async Task A_body_over_the_host_s_limit_is_the_caller_s_413_and_goes_no_further()
     {
@@ -60,7 +57,6 @@ public sealed class PlatformRoleLimitsTests : IDisposable
         Assert.Equal((HttpStatusCode.RequestEntityTooLarge, 0), (answer.StatusCode, search.Sent.Count));
     }
 
-    // The longest request of all, on a real server and on to search: 500 URLs of 2,048 characters.
     [Fact]
     public async Task The_longest_readUrls_request_is_taken_whole()
     {
@@ -77,7 +73,6 @@ public sealed class PlatformRoleLimitsTests : IDisposable
         Assert.Equal((HttpStatusCode.OK, 500), (answer.StatusCode, head["pages"]!.AsArray().Count(p => (string?)p!["receipt"]!["status"] == "PENDING")));
     }
 
-    /// <summary>An answer whose connection ends before its body does.</summary>
     private sealed class CutShort : MemoryStream
     {
         private bool _begun;
@@ -132,7 +127,6 @@ public sealed class PlatformRoleLimitsTests : IDisposable
         Assert.DoesNotContain(log.Entries, e => e.Contains("gave no answer", StringComparison.Ordinal));
     }
 
-    /// <summary>Holds the host's stop until the request under way is answered, as the real server does and the test server does not.</summary>
     private sealed class Draining : IHostedService
     {
         public TaskCompletionSource Answered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -142,7 +136,6 @@ public sealed class PlatformRoleLimitsTests : IDisposable
         public Task StopAsync(CancellationToken cancellationToken) => Answered.Task.WaitAsync(cancellationToken);
     }
 
-    // The page's work is cut off, its attempt given back to the queue: the page stays PENDING with its marker for the next one.
     [Fact]
     public async Task A_stopping_acquisition_leaves_the_page_to_the_next_attempt_and_answers_in_time()
     {

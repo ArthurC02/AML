@@ -1,6 +1,5 @@
 namespace Aml.Tests.Unit.SharedKernel;
 
-/// <summary>A public document's key and a judgment's id (platform-contract.md#document-keys, external-sources.md#court-judgments-source-1).</summary>
 [Unit(typeof(DocumentKeys), typeof(JudgmentId))]
 public class DocumentKeysTests
 {

@@ -21,9 +21,7 @@ internal static class ReadingsEndpoints
 
     public static void AddReadings(this IServiceCollection services, IConfiguration configuration, BatchOptions batchOptions)
     {
-        // Batch:Timeout also bounds the language-model budget: the bank's analysis awaits this answer within its own deadline.
         services.AddStageModels(configuration, batchOptions, servesJudgments: true);
-        // The items of one request are one analysis: one language-model budget, the questions in item order.
         services.AddSingleton<INewsStageReadings, InProcessNewsStageReadings>();
         services.AddNewsModel(configuration);
         services.AddSingleton<AttachedNewsReadings>();
@@ -62,7 +60,6 @@ internal static class ReadingsEndpoints
         return TypedResults.Ok(new ReadTextResponse(ReadTextResponse.CurrentSchemaVersion, [.. requests.Select(r => read[r.ReadingKey].Stage)], digests));
     }
 
-    // Never a value of the request.
     private static List<object> Errors(ReadTextRequest? request)
     {
         if (request?.Items is not { Count: > 0 } items) return [new { parameter = "items", problem = "MISSING" }];
@@ -79,7 +76,6 @@ internal static class ReadingsEndpoints
         else if (texts.Any(t => t!.Length > HostSetup.MaxFileBytes)) errors.Add(new { item = i, parameter = "texts", problem = "SIZE" });
         if (item.Names is not { } names || names.Any(string.IsNullOrWhiteSpace)) errors.Add(new { item = i, parameter = "names", problem = "MISSING" });
         if (item.PublishedOn is { } dates && dates.Count != (item.Texts?.Count ?? 0)) errors.Add(new { item = i, parameter = "publishedOn", problem = "COUNT" });
-        // A date the bank would never send (it drops them) is refused, not read.
         else if (item.PublishedOn?.Any(d => d is { } x && !x.IsRealPublicationDate()) == true) errors.Add(new { item = i, parameter = "publishedOn", problem = "RANGE" });
         return errors;
     }

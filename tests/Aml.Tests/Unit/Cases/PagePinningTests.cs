@@ -5,10 +5,6 @@ using Aml.Services.Cases.Intake;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>
-/// A Case's pages pinned through the platform's getDocuments (platform-contract.md). The client itself:
-/// Unit/PublicTextReading/PlatformDocumentsTests.
-/// </summary>
 [Unit(typeof(PagePinning))]
 public class PagePinningTests
 {
@@ -16,10 +12,9 @@ public class PagePinningTests
     private static readonly string Id = PageId.Of(Url).ToString();
     private static readonly DateTimeOffset T0 = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
 
-    private static PlatformDocuments Client(PlatformStub platform, Action<string, int?, TimeSpan>? observe = null) =>
-        new(PlatformStub.Client(platform), TimeSpan.FromSeconds(120), new ManualTimeProvider(T0), PlatformStub.KnownCode, observe);
+    private static PlatformDocuments Client(PlatformStub platform) =>
+        new(PlatformStub.Client(platform), TimeSpan.FromSeconds(120), new ManualTimeProvider(T0), PlatformStub.KnownCode, null);
 
-    // A Case naming two pages, the platform failing: the pinning fails as a whole (PLATFORM_UNAVAILABLE), after one request.
     [Fact]
     public async Task A_platform_failing_while_pinning_pins_nothing()
     {

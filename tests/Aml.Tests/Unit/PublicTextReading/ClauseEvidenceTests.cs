@@ -5,7 +5,6 @@ using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventQuestio
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>What a subject's own clauses and the other suspects' clauses say of a label (watchlist-and-adverse-information.md#clauses).</summary>
 [Unit(typeof(OwnClauseEvidence), typeof(RivalClauseEvidence))]
 public sealed class ClauseEvidenceTests
 {

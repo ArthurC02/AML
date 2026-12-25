@@ -1,9 +1,7 @@
 namespace Aml.Core.IdentityAdjudication.PairEvidence.Notes;
 
-/// <summary>Known to be incomplete; every list makes the hint rarer, except <see cref="Acts"/>, <see cref="Pronouns"/> and <see cref="ReadLabels"/>.</summary>
 internal static class NotesEventWords
 {
-    /// <summary>The narrative parts only (null: a part before the first label).</summary>
     public static readonly string?[] ReadLabels = [null, "Profile", "Comments"];
 
     public static readonly string[] Acts =
@@ -15,7 +13,6 @@ internal static class NotesEventWords
 
     public static readonly string[] Pronouns = ["he", "she"];
 
-    /// <summary>Anywhere in a sentence, its subject may be someone else: the sentence is skipped, for events and births alike.</summary>
     public static readonly string[] OtherPersons =
     [
         "company", "companies", "firm", "employer", "colleague", "colleagues", "Ltd", "Inc", "Corp", "LLC", "PLC", "Co.",
@@ -29,7 +26,6 @@ internal static class NotesEventWords
         "namesake", "namesakes", "another", "same name", "unrelated", "confused", "mistaken",
     ];
 
-    /// <summary>Only before the act word (a victim said he was defrauded); after it the word is the act's object.</summary>
     public static readonly string[] OtherSubjects =
         ["victim", "victims", "witness", "witnesses", "investor", "investors", "informant", "informants", "complainant", "complainants", "prosecutor", "prosecutors", "police"];
 
@@ -38,14 +34,11 @@ internal static class NotesEventWords
 
     public static readonly string[] Negations = ["not", "never", "no", "neither", "nor", "denied", "denies", "denying"];
 
-    /// <summary>An alleged act (allegedly) still counts.</summary>
     public static readonly string[] Hypotheses =
         ["if", "could", "might", "would", "will", "shall", "likely", "may be", "planned to", "plans to", "planning to", "expected to", "scheduled to", "due to be", "wanted to"];
 
-    /// <summary>Anywhere in the notes the sentence's dates, a bare year too, are birth dates for the guard, never events.</summary>
     public static readonly string[] Births = ["born", "birth", "DOB", "D.O.B."];
 
-    /// <summary>No narrative dates a person a hundred times; the birth dates still block the direct match.</summary>
     public const int MaxDates = 100;
 
     public static string Place(string location, string? label, int number) => $"{location} {label ?? "附註"} 第 {number} 句";

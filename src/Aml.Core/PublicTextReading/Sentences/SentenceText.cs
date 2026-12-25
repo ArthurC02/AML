@@ -2,12 +2,10 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.Sentences;
 
-/// <summary>A text's sentences and clauses, the names in them and the words that qualify a clause; the words are in <see cref="SentenceWords"/>.</summary>
 internal static class SentenceText
 {
     internal static readonly char[] SentenceEnds = TextCharacters.CjkSentenceOrLineEnds.ToCharArray(), ClauseEnds = ['，', ','];
 
-    // As string.Split cuts text[from..from+length], without allocating the pieces.
     internal static IEnumerable<(int Start, int Length)> Spans(string text, int from, int length, char[] separators)
     {
         var end = from + length;
@@ -40,7 +38,6 @@ internal static class SentenceText
 
     internal static bool EndsWithAny(ReadOnlySpan<char> text, string[] words) => EndingWord(text, words) is not null;
 
-    /// <summary>The first of the words that ends the text, in the words' order.</summary>
     internal static string? EndingWord(ReadOnlySpan<char> text, string[] words)
     {
         var i = 0;
@@ -48,11 +45,9 @@ internal static class SentenceText
         return i < words.Length ? words[i] : null;
     }
 
-    // ponytail: the first 100 names: every sentence and clause is searched for each name.
     internal static bool MentionsAnyName(string sentence, IReadOnlyList<string> names) =>
         names.Take(SentenceWords.MaxNames).Any(n => n.Length > 1 && sentence.Contains(n, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Every writing of the forms goes on with 的 / 之 and a relation word: the sentence speaks of the relative.</summary>
     internal static bool OnlyAsRelation(string sentence, IEnumerable<string> forms)
     {
         var writings = 0;
@@ -60,7 +55,6 @@ internal static class SentenceText
         return writings > 0;
     }
 
-    // The count of the form's writings, each going on with a relation; int.MinValue when one does not.
     private static int RelationWritings(string sentence, string form)
     {
         var count = 0;
@@ -72,7 +66,6 @@ internal static class SentenceText
     private static bool GoesOnWithRelation(string sentence, int at) =>
         SentencePatterns.Relation().Match(sentence, at) is { Success: true } m && m.Index == at;
 
-    // int.MaxValue when there is none.
     internal static int FirstModalEnd(string clause) => FirstModalEnd(clause, SentenceWords.Modals);
 
     internal static int FirstModalEnd(string clause, (string Modal, string NotBefore, string NotAfter)[] modals)
@@ -97,7 +90,6 @@ internal static class SentenceText
             || (next < clause.Length && modal.NotAfter.Contains(clause[next], StringComparison.Ordinal));
     }
 
-    // At most one passive is read past, the first that ends the text before the keyword.
     internal static bool Negated(string clause, int keyword) => EndsWithAny(WithoutPassive(clause.AsSpan(0, keyword)), SentenceWords.Negations);
 
     internal static ReadOnlySpan<char> WithoutPassive(ReadOnlySpan<char> before)

@@ -5,12 +5,10 @@ using Aml.Core.SharedKernel.Normalization.NameForms;
 
 namespace Aml.Core.PartiesAndLists.Retrieval;
 
-/// <summary>A legal person's route: organisation records sharing a name stem (identity-adjudication.md#the-list-search-of-a-case).</summary>
 internal sealed class OrganisationStemRoute
 {
     private readonly FrozenDictionary<string, (ProfileKey ProfileKey, string Name)[]> _organisationsByStem;
 
-    // A short stem is no key (identity-adjudication.md#organisation-name-comparison).
     public OrganisationStemRoute(IEnumerable<SourceProfile> profiles) =>
         _organisationsByStem = profiles.Where(p => p.IsOrganisationRecord)
             .SelectMany(p => p.Names.Distinct().Select(name => (Stem: OrganisationNames.Stem(name), p.ProfileKey, Name: name)))

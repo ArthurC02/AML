@@ -6,8 +6,6 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Infra.Platform;
 
-/// <summary>One call of the bank's clients to the platform (platform-contract.md). No trace context: a trace id shared by a
-/// Case's calls would tie them together on the platform.</summary>
 internal static class PlatformCall
 {
     public static HttpRequestMessage Request(HttpMethod method, string path, string? json = null)
@@ -18,9 +16,6 @@ internal static class PlatformCall
         return message;
     }
 
-    /// <summary><paramref name="bodilessAnswer"/> is an answer of its own, its body not read: a 404 on getDocument. Unreachable,
-    /// timeout, 5xx, 401, 403, 408, 429 or a non-JSON success is <see cref="PlatformUnavailableException"/>; any other failure
-    /// status <see cref="PlatformRequestRejectedException"/>.</summary>
     public static async Task<(HttpStatusCode Status, JsonDocument? Answer)> SendAsync(HttpClient http, HttpRequestMessage message, TimeSpan timeout, TimeProvider clock,
         Action<int?, TimeSpan>? observe, CancellationToken ct, HttpStatusCode? bodilessAnswer = null)
     {
@@ -36,8 +31,6 @@ internal static class PlatformCall
         return (response.StatusCode, Json(response.Content.Headers.ContentType?.MediaType, answer));
     }
 
-    /// <summary>The first line of a 200 answer, the rest left unread: the caller has no use for it, or asks for it by getDocuments.</summary>
-    /// <param name="refusal">The exception a failure's status and problem code mean; null leaves it to the reading of <see cref="SendAsync"/>.</param>
     public static async Task<JsonDocument> HeadAsync(HttpClient http, HttpRequestMessage message, string operation, TimeSpan timeout, TimeProvider clock,
         Action<int?, TimeSpan>? observe, CancellationToken ct, Func<HttpStatusCode, string?, Exception?>? refusal = null)
     {
@@ -61,7 +54,6 @@ internal static class PlatformCall
         return await reader.ReadLineAsync(ct).ConfigureAwait(false) ?? "";
     }
 
-    // A problem's type ends with its code; an answer of another shape has none.
     private static string? Code(string problem)
     {
         try
@@ -93,7 +85,6 @@ internal static class PlatformCall
         }
     }
 
-    // A refused identity may pass too: a right just granted takes minutes to reach what checks it.
     private static void RequireAvailable(HttpStatusCode status)
     {
         if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
@@ -102,7 +93,6 @@ internal static class PlatformCall
             throw new PlatformUnavailableException($"The platform answered {(int)status}.");
     }
 
-    /// <summary>A call's status, if one came, and its time, given to its observer however the call ends.</summary>
     public sealed class Observation(TimeProvider clock, Action<int?, TimeSpan>? observe) : IDisposable
     {
         private readonly long started = clock.GetTimestamp();
@@ -112,7 +102,6 @@ internal static class PlatformCall
         public void Dispose() => observe?.Invoke(Status, clock.GetElapsedTime(started));
     }
 
-    /// <summary>The body not read: the caller reads it under <paramref name="linked"/> and disposes the response.</summary>
     public static async Task<HttpResponseMessage> SendStreamedAsync(HttpClient http, HttpRequestMessage message, string mediaType, Observation observation,
         CancellationToken linked, CancellationToken ct)
     {
@@ -141,7 +130,6 @@ internal static class PlatformCall
             throw new PlatformUnavailableException($"Something other than the platform answered: the answer is not {mediaType}.");
     }
 
-    // The caller's cancellation passes as OperationCanceledException; everything else that kept the answer away is unavailability.
     private static async Task<HttpResponseMessage> Send(HttpClient http, HttpRequestMessage message, CancellationToken linked, CancellationToken ct,
         HttpCompletionOption completion = HttpCompletionOption.ResponseContentRead)
     {
@@ -161,7 +149,6 @@ internal static class PlatformCall
 
     private static readonly string[] JsonTypes = ["application/json", "application/x-ndjson"];
 
-    // A success that is not JSON (a proxy's page) did not come from the platform: unavailable, not a defect.
     private static JsonDocument Json(string? mediaType, string answer)
     {
         if (mediaType is null || !(JsonTypes.Contains(mediaType, StringComparer.OrdinalIgnoreCase) || mediaType.EndsWith("+json", StringComparison.OrdinalIgnoreCase)))

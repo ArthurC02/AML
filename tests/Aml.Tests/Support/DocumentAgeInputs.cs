@@ -6,11 +6,10 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests;
 
-/// <summary>The customer, the Profile 張文華 and the item dated 2017-05-09 of the implausible age at a dated document.</summary>
 internal static class DocumentAgeInputs
 {
     internal static readonly PartialDate On = new(2017, 5, 9);
-    internal static readonly PartialDate Child = new(2006, 7, 15); // 10 on 2017-05-09
+    internal static readonly PartialDate Child = new(2006, 7, 15);
 
     internal static ScreenedSubject Customer(PartialDate dob, Document? document = null) =>
         new(SubjectRole.Customer, null, ["張文華"], Gender.Male, dob, ["TW"], document, null, null, null, [], []);

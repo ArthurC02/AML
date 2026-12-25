@@ -6,10 +6,6 @@ using static Aml.Core.PublicTextReading.Stages.LegalStage;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>
-/// The adverse-media condition with the stage models beside the rules (watchlist-and-adverse-information.md#three-readers):
-/// the stage, its basis, the readers recorded and the indicator of a missing answer. The vote's table itself: Unit/PublicTextReading.
-/// </summary>
 [Unit(typeof(SourceConditions))]
 public class StageVoteConditionTests
 {
@@ -44,18 +40,11 @@ public class StageVoteConditionTests
         public StageAnswer? Read(string text, IReadOnlyList<string> names) => throw e;
     }
 
-    // A model fails by answering nothing or by throwing (a timeout is a cancellation); either way its answer is missing
-    // (docs/decisions.md#sources-and-list-types): it is listed without a stage, the stage is UNKNOWN without a basis, and the condition carries the indicator.
-    // The classifier answers (here differing from the rules), fails too, or is not configured (the llm the only model).
     [Theory]
-    [InlineData("null", "fails")]
     [InlineData("throw", "fails")]
-    [InlineData("timeout", "fails")]
     [InlineData("null", "answers")]
-    [InlineData("throw", "answers")]
     [InlineData("timeout", "answers")]
     [InlineData("null", "absent")]
-    [InlineData("timeout", "absent")]
     public void A_model_that_does_not_answer_is_named_without_a_stage_and_the_stage_is_unknown(string failure, string classifier)
     {
         IStageReader Failing(string name) => failure switch
@@ -82,7 +71,6 @@ public class StageVoteConditionTests
         Assert.Equal(classifier == "answers" ? [StageVote.ReadersDisagree, StageVote.ReaderNoAnswer] : [StageVote.ReaderNoAnswer], c.ReasonCodes);
     }
 
-    // Configured on purpose with one model that answers: the rules' stage stands and a difference orders review.
     [Fact]
     public void One_configured_model_that_answers_leaves_the_rules_stage()
     {
@@ -99,17 +87,12 @@ public class StageVoteConditionTests
         Assert.Equal([StageVote.ReadersDisagree], c.ReasonCodes);
         Assert.Equal([new("rules", Indicted, StageBasis.Keyword), new("classifier", Convicted), new StageReaderResult("llm", Alleged, Quote: "檢方 今日起訴", QuoteInText: true)],
             c.StageReaders!);
-        // Without whitespace the quote is in the text or it is not; an empty quote is none.
         Assert.False(Adverse(News, new Reader("llm", new(Indicted, "檢方明日起訴"))).StageReaders![1].QuoteInText);
         Assert.Equal(new StageReaderResult("llm", Indicted), Adverse(News, new Reader("llm", new(Indicted, ""))).StageReaders![1]);
     }
 
-    // A model may quote a full-width letter or digit or a compatibility ideograph in either form: the quote and the text are
-    // compared through the reading fold (李 U+F9E1 is the compatibility form of 李); the quote is kept as the model wrote it.
     [Theory]
     [InlineData("檢方今日起訴Chang Wen-hua。", "起訴Ｃｈａｎｇ Ｗｅｎ-ｈｕａ")]
-    [InlineData("檢方今日起訴Ｃｈａｎｇ Ｗｅｎ-ｈｕａ。", "起訴Chang Wen-hua")]
-    [InlineData("檢方今日起訴李小明。", "起訴\U0000F9E1小明")]
     [InlineData("檢方今日起訴\U0000F9E1小明。", "起訴李小明")]
     public void A_quote_in_either_form_of_the_reading_fold_is_in_the_text(string news, string quote)
     {

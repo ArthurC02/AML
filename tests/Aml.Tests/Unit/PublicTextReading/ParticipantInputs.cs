@@ -7,7 +7,6 @@ using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventQuestio
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>Made-up readings for the participant tests: one token a character other than white space.</summary>
 internal static class ParticipantInputs
 {
     internal static TaggedEntity Suspect(string name) => new(name, [name], "PER-Suspect", 1);

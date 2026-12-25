@@ -3,7 +3,6 @@ using static Aml.Tests.Unit.PublicTextReading.OwnerInputs;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>An event shared along a list of names (watchlist-and-adverse-information.md#owners).</summary>
 [Unit(typeof(SharedListEvents))]
 public sealed class SharedListEventsTests
 {
@@ -25,8 +24,8 @@ public sealed class SharedListEventsTests
     }
 
     [Theory]
-    [InlineData(.9f, .39f)]   // the partner's own scope does not give it
-    [InlineData(.39f, .9f)]   // the target's local scope does not give it
+    [InlineData(.9f, .39f)]
+    [InlineData(.39f, .9f)]
     public void Nothing_is_shared_unless_both_listed_names_scopes_give_it(float target, float partner)
     {
         var core = Core([[], ["Detention"], []], [[], [], []], ("張文華", "羈押", "Detention", target), ("李大明", "羈押", "Detention", partner))!;

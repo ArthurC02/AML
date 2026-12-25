@@ -7,7 +7,6 @@ public enum IdentityDecision { NoMatch, Review, ProbableMatch, Match }
 
 public enum Assumption { Agree, Conflict }
 
-/// <summary>The identity decision if one direct identifier became comparable on both sides, all other evidence fixed; never the external result.</summary>
 public sealed record WouldChangeIf(
     [property: Description("假設的項目：DOCUMENT 或 DATE_OF_BIRTH")] EvidenceGroup Field,
     [property: Description("假設相符（AGREE）或不一致（CONFLICT）")] Assumption Assumption,

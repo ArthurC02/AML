@@ -3,7 +3,6 @@ using Aml.Core.PublicTextReading.Stages;
 
 namespace Aml.Services.PublicTextReading.Stages;
 
-/// <summary>Reads no digest: a request for digests alone gets no stage reading and asks no model.</summary>
 public sealed class InProcessNewsStageReadings(IEnumerable<IStageReader> stageReaders, TimeProvider clock, StageReaderObserver? observeStageReader = null,
     StageCallObserver? observeStageCall = null) : INewsStageReadings
 {

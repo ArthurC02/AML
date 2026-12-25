@@ -8,13 +8,11 @@ using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Core.IdentityAdjudication.PairEvidence;
 
-/// <summary>docs/domain/identity-rules.md#values-stated-in-a-source.</summary>
 public static class NewsStatedCheck
 {
     public static Evidence? CheckBirthDate(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, Evidence? profileDateOfBirth) =>
         CheckBirthDate(s, p, PairTexts.Of(PairTexts.ReadNews(p, news)).Stated, profileDateOfBirth, NewsItem.SourceIds(p.ProfileKey, news));
 
-    /// <summary>A birth date that cannot be read or lies after <paramref name="asOf"/> is left out with its finding.</summary>
     internal static IReadOnlyList<IReadOnlyList<NewsIdentifier>> Stated(IReadOnlyList<NewsStated> read, DateOnly? asOf = null, List<string>? findings = null) =>
         [.. read.Select(r => (IReadOnlyList<NewsIdentifier>)[.. r.Identifiers.Where(i =>
             i.Kind != NewsIdentifierKind.BirthDate || KeepBirthDate(i.Text, asOf, findings))])];
@@ -28,7 +26,6 @@ public static class NewsStatedCheck
         return false;
     }
 
-    /// <param name="ids">In the order of <paramref name="read"/>; the Sources are the items stating the value the outcome rests on.</param>
     internal static Evidence? CheckBirthDate(ScreenedSubject s, SourceProfile p, IReadOnlyList<IReadOnlyList<NewsIdentifier>> read, Evidence? profileDateOfBirth,
         IReadOnlyList<string>? ids = null)
     {
@@ -42,9 +39,7 @@ public static class NewsStatedCheck
             return new(g, Direction.Neutral, ComparisonStatus.SubjectMissing, Strength.None, null, EvidenceNoteWords.NewsBirthDates(written), From(_ => true));
 
         var note = EvidenceNoteWords.NewsBirthDatesBeside(written, dob);
-        // When the Profile's own date agrees, the news adds no second support, and its difference is between two sources.
         var profileAgrees = profileDateOfBirth?.IsSupport == true;
-        // A web page's or a judgment's date within two years is neutral; attached news keeps its difference.
         if (EvidenceBuilder.AgreedPrecision(dob, stated) is not { } precision)
         {
             var differing = From(d => !dob.AgreesWith(d));
@@ -55,7 +50,6 @@ public static class NewsStatedCheck
                 : new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.NewsBirthDateDifference, note, differing);
         }
         var status = precision == DatePrecision.Day ? ComparisonStatus.Exact : ComparisonStatus.Partial;
-        // Scattered dates next to one name are several people written the same way (masked names): no support.
         if (EvidenceBuilder.AreScattered(stated))
             return new(g, Direction.Neutral, status, Strength.None, ReasonCodes.NewsBirthDateAmbiguous, note, From(_ => true));
         var agreeing = From(dob.AgreesWith);
@@ -67,7 +61,6 @@ public static class NewsStatedCheck
     internal static List<PartialDate> StatedBirthDates(IReadOnlyList<IReadOnlyList<NewsIdentifier>> read) =>
         MostPrecise(Values(read, NewsIdentifierKind.BirthDate));
 
-    /// <summary>The dates that may conclude: next to a whole mention of a full name form only.</summary>
     internal static List<PartialDate> FullFormBirthDates(IReadOnlyList<NewsStated> read, DateOnly? asOf) =>
         MostPrecise(read.SelectMany(r => r.FullFormBirthDates), asOf);
 
@@ -82,12 +75,12 @@ public static class NewsStatedCheck
         const EvidenceGroup g = EvidenceGroup.StatedGender;
         if (SourceValues.ComparedGender(s.Gender) is not { } gender) return null;
         var stated = Genders(read).Distinct().ToList();
-        if (stated.Count != 1) return null; // none, or both next to one written name: no reading
+        if (stated.Count != 1) return null;
         var note = EvidenceNoteWords.NewsGender(stated[0]);
         IReadOnlyList<string>? sources = ids is null ? null : [.. ids.Where((_, i) => Genders([read[i]]).Any()).Distinct(StringComparer.Ordinal)];
         if ((stated[0] == IdentifierWords.Male ? Gender.Male : Gender.Female) == gender)
             return new(g, Direction.Neutral, ComparisonStatus.Exact, Strength.None, ReasonCodes.NewsGenderAgrees, note, sources);
-        return p.Gender == gender // the Profile's own gender agrees: two sources disagree, not the customer
+        return p.Gender == gender
             ? new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, ReasonCodes.NewsGenderDifference, note, sources)
             : new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.NewsGenderDifference, note, sources);
     }

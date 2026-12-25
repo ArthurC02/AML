@@ -6,7 +6,6 @@ using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.Cases.JudgmentLookups;
 
-/// <summary>What of the subject was not asked for; what the platform could not check is its own <see cref="LookupIncompleteness"/>.</summary>
 public enum JudgmentLookupGap { SubjectKindNotSupported, NameNotSent }
 
 public sealed record LookedUpJudgment(
@@ -14,8 +13,6 @@ public sealed record LookedUpJudgment(
     [property: Description("裁判書在公開資料平台的文件編號")] PageId PageId,
     [property: Description("true：已固定為案件輸入（裁判書_<pageId>.json）並比對；false：目前沒有讀取結果，未比對")] bool Pinned);
 
-/// <summary>What a Case's judgment lookup came to, kept with its input (external-sources.md#the-judgment-lookup-of-a-case): no
-/// name, and what was not checked beside what was.</summary>
 public sealed record JudgmentLookup(
     [property: Description("查詢編號")] LookupId LookupId,
     [property: Description("true：沒有任何缺漏原因；false 時不得視為查無裁判書")] bool Complete,
@@ -31,24 +28,20 @@ public sealed record JudgmentLookup(
         return new(lookupId, each.Count == 0, each, coverage, leftOut, judgments);
     }
 
-    /// <summary>The run of a subject the platform is not asked about.</summary>
     public static JudgmentLookup NotAsked(LookupId lookupId, JudgmentLookupGap gap) => Of(lookupId, gap, [], null, 0, []);
 
     public bool IsBecause(JudgmentLookupGap gap) => Incomplete.Contains(EnumCodes.Code(gap));
 
-    /// <summary>Whether what this says still holds after a later lookup; when that one read the index, and a later last day, is no difference.</summary>
     public bool StillHoldsAfter(JudgmentLookup later) =>
         LeftOut == later.LeftOut && Covers(later.Coverage?.Judgments, Coverage?.Judgments)
         && Incomplete.SequenceEqual(later.Incomplete) && Judgments.SequenceEqual(later.Judgments);
 
-    // A record compares its lists by reference: they are compared by content, the rest as the record does.
     private static bool Covers(JudgmentCoverage? later, JudgmentCoverage? held) =>
         later is null || held is null ? later is null && held is null
         : later.Through >= held.Through && later with { Through = held.Through, Kinds = held.Kinds, Courts = held.Courts } == held
             && later.Kinds.SequenceEqual(held.Kinds) && later.Courts.SequenceEqual(held.Courts);
 }
 
-/// <summary>The Case input file of the latest lookup, never a client's upload.</summary>
 public static class JudgmentLookupFile
 {
     public const string FileName = "裁判書查詢.json";

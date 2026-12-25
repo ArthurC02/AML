@@ -1,6 +1,5 @@
 namespace Aml.Services.Ports;
 
-/// <summary>Files that are not a Case's input, as <see cref="ICaseInputFiles"/> reports them: which file, table and problem.</summary>
 public sealed class CaseInputException : Exception
 {
     public const string Missing = "MISSING";

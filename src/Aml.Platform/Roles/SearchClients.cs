@@ -10,8 +10,6 @@ using Microsoft.AspNetCore.Diagnostics;
 
 namespace Aml.Platform.Roles;
 
-/// <summary>What evidence-api asks of search, by the ports the one process composes in process (platform-contract.md#three-services). A
-/// body can hold a customer's name: nothing of it is logged.</summary>
 public static partial class SearchClients
 {
     public const string HttpClientName = "aml-search";
@@ -20,7 +18,6 @@ public static partial class SearchClients
     {
         PlatformRole.Require(configuration, "Platform:SearchUrl");
         PlatformRole.Require(configuration, "Platform:Audience");
-        // Its default, Batch:Timeout, is above the bank host's own limit (deploy/cloud/bank-api.tf).
         PlatformRole.Require(configuration, "Platform:TimeoutSeconds");
         var timeout = configuration.PlatformCallTimeout(batchOptions);
         services.AddHttpContextAccessor();
@@ -32,7 +29,6 @@ public static partial class SearchClients
 
     private static HttpClient Client(IServiceProvider services) => services.GetRequiredService<IHttpClientFactory>().CreateClient(HttpClientName);
 
-    /// <summary>One request id joins the lines of both services (platform-contract.md#request-id).</summary>
     private sealed class CallersRequestId(IHttpContextAccessor caller) : DelegatingHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -42,8 +38,6 @@ public static partial class SearchClients
         }
     }
 
-    /// <summary>Whatever was no answer of search's own (its caller check's 401 and 403, a 404, a proxy's page) is this platform's
-    /// fault, which the bank would otherwise take as its request refused and never send again.</summary>
     private sealed partial class SearchUnavailable(ILogger<SearchUnavailable> logger) : IExceptionHandler
     {
         public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
@@ -55,7 +49,6 @@ public static partial class SearchClients
             return true;
         }
 
-        // The message is the client's own, which holds no data.
         [LoggerMessage(Level = LogLevel.Warning, Message = "Platform {Operation}: search gave no answer of its own ({Reason})")]
         private static partial void NoAnswer(ILogger logger, string? operation, string reason);
     }

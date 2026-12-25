@@ -13,10 +13,6 @@ using static Aml.Tests.DocumentAgeInputs;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>
-/// Implausible age at a dated document, advisory (identity-adjudication.md#implausible-age-at-a-dated-document-advisory) in the
-/// score, the explanation and a Case's received pages. The hint itself: Unit/IdentityAdjudication/DocumentAgeTests.
-/// </summary>
 [Unit(typeof(ScoringRule), typeof(ExplanationBuilder), typeof(CaseAnalyzer))]
 public class DocumentAgeCaseTests
 {
@@ -38,8 +34,7 @@ public class DocumentAgeCaseTests
             var t = r.Evidence[EvidenceGroup.TemporalRole];
             Assert.Equal((Direction.Conflict, ReasonCodes.AgeImplausibleAtDocument), (t.Direction, t.Detail));
             Assert.Equal($"第 1 則附加新聞（報導日期 2017-05-09）稱名單人物為「{(text == Director ? "董事" : "被告")}」，當日客戶最多 10 歲；未自動判定，請覆核", t.Note);
-            Assert.Equal("DJ:1#news", Assert.Single(t.Sources!)); // the item the hint rests on
-            // The evidence score: the hint's row has 0 points, and no veto or note is listed.
+            Assert.Equal("DJ:1#news", Assert.Single(t.Sources!));
             var score = ScoringRule.Identity(r, entityRecord: false);
             Assert.Equal(0m, score.Items.Single(i => i.Of == "TEMPORAL_ROLE").Points);
             Assert.Empty(score.Applied);
@@ -56,14 +51,13 @@ public class DocumentAgeCaseTests
         var h = Assert.Single(ExplanationBuilder.Build(input, a).Hits);
         Assert.StartsWith("第 1 則附加新聞（報導日期 2017-05-09）稱名單人物為「董事」，當日客戶最多 10 歲；未自動判定，請覆核。相符：", h.Summary.AgreementsAndDifferences, StringComparison.Ordinal);
         Assert.Contains("不一致：附加新聞日期時的年齡", h.Summary.AgreementsAndDifferences, StringComparison.Ordinal);
-        // Row 1 REVIEW, as a stated difference: priority LOW (no raised Sanction here).
         Assert.Equal(ReviewPriority.Low, Assert.Single(a.Hits).ReviewPriority);
     }
 
     [Fact]
     public void A_pair_a_hard_conflict_decides_carries_no_hint()
     {
-        var item = Item("被告張文華（45歲）涉嫌詐欺。"); // the stated age concludes STATED_DOB_CONFLICT for a customer of ten
+        var item = Item("被告張文華（45歲）涉嫌詐欺。");
         var input = new CaseInput(Customer(Child), [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = Profile() },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [item] }, []);
         var a = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27));
@@ -72,11 +66,8 @@ public class DocumentAgeCaseTests
         Assert.False(Hints(hit.Identity));
         Assert.DoesNotContain(ReasonCodes.AgeImplausibleAtDocument, hit.Identity.ReasonCodes);
         Assert.DoesNotContain("請覆核", Assert.Single(ExplanationBuilder.Build(input, a).Hits).Summary.AgreementsAndDifferences, StringComparison.Ordinal);
-        // The same item without the age: the hint, on row 1.
         Assert.True(Hints(Decide(Child, Item("被告張文華涉嫌詐欺。"))));
     }
-
-    // ---- A received page: its publication date counts, an update date never ----
 
     private static readonly PageId PageId = PageId.Parse("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
 

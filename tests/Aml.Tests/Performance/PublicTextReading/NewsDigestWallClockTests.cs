@@ -15,7 +15,7 @@ public class NewsDigestWallClockTests
         const string start = "一旦罪證確鑿";
         const string end = "王大明即遭羈押，但王大明獲判無罪。";
         var text = start + string.Concat(Enumerable.Repeat("，,", 500)) + end;
-        Digest(start + "，" + end); // Warm up the same readers before counting allocations.
+        Digest(start + "，" + end);
 
         var before = GC.GetAllocatedBytesForCurrentThread();
         var digest = Digest(text);
@@ -42,7 +42,6 @@ public class NewsDigestWallClockTests
         };
         var started = ThreadTime.Now;
         Digest(news);
-        // Quadratic reading of two million characters would take hours.
         var took = ThreadTime.Now - started;
         Assert.True(took < TimeSpan.FromSeconds(15), $"{shape} took {took} of processor time");
     }

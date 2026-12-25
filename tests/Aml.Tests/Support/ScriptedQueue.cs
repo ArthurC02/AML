@@ -2,8 +2,6 @@ using Aml.Services.Ports;
 
 namespace Aml.Tests;
 
-/// <summary>The job table as a worker may meet it: its lease passed to another worker (renewing fails), or a write failing;
-/// the completion write fails the first <paramref name="completeFailures"/> times.</summary>
 internal sealed class ScriptedQueue(IJobStore inner, bool leaseLost = false, int completeFailures = 0, bool failThrows = false) : IJobStore
 {
     private int _completeFailures = completeFailures;

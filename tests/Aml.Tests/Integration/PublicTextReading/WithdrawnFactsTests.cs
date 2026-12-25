@@ -6,8 +6,6 @@ using Aml.Services.PublicTextReading.Pages;
 
 namespace Aml.Tests.Integration.PublicTextReading;
 
-/// <summary>Readings and removals of one judgment that reach the fact store in another order than they were made
-/// (platform-contract.md#the-fact-store-bigquery): the one made last holds.</summary>
 [Integration(typeof(BigQueryFactStore), typeof(FactStatements), typeof(CloudPageStore))]
 public sealed class WithdrawnFactsTests : IDisposable
 {
@@ -34,7 +32,6 @@ public sealed class WithdrawnFactsTests : IDisposable
 
     private static IEnumerable<int[]> Orders(int[] of) => of.Length == 0 ? [[]] : of.SelectMany(first => Orders([.. of.Where(n => n != first)]).Select(rest => (int[])[first, .. rest]));
 
-    // R: read, W: withdrawn, as made one microsecond after another.
     [Theory]
     [InlineData("RW", false)]
     [InlineData("WR", true)]
@@ -53,7 +50,6 @@ public sealed class WithdrawnFactsTests : IDisposable
         }
     }
 
-    // A worker stands still after its first part, or stops there and goes on later.
     [Theory]
     [InlineData(1, false, false)]
     [InlineData(1, true, false)]
@@ -83,7 +79,6 @@ public sealed class WithdrawnFactsTests : IDisposable
         Assert.Equal(found ? 0 : 1, _cloud.Facts.Count(f => f.ContainsKey("tombstone")));
     }
 
-    // The instance that found it withdrawn, or gave it up, has a clock a second behind the one that read it.
     [Theory]
     [InlineData(-1_000_000, 1)]
     [InlineData(0, 1)]

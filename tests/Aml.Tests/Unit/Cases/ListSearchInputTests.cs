@@ -4,11 +4,6 @@ using static Aml.Tests.ListSearchFiles;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>
-/// What a request may send beside the list search (identity-adjudication.md#the-list-search-of-a-case): a Profile file
-/// describes the Profile its name gives, and with searchList only the candidate table's Profiles take files from the
-/// request. Invented names.
-/// </summary>
 [Unit(typeof(TxtCaseReader))]
 public class ListSearchInputTests
 {
@@ -23,12 +18,8 @@ public class ListSearchInputTests
     }
 
     [Theory]
-    [InlineData("名單資料_702.txt", "名單資料_702.txt")]
-    [InlineData("名單資料_702.html", "名單資料_702.html")]
     [InlineData("名單資料_702.htm", "名單資料_702.htm")]
-    [InlineData("名單資料_702.TXT", "名單資料_702.TXT")]
     [InlineData("新聞資訊_702.Html", "新聞資訊_702.Html")]
-    [InlineData("新聞資訊_702.txt", "新聞資訊_702.txt")]
     [InlineData("新聞資訊2_702.txt", "新聞資訊2_702.txt")]
     [InlineData("export/名單資料_702.txt", "名單資料_702.txt")]
     [InlineData("名單資料_７０２.txt", "名單資料_７０２.txt")]

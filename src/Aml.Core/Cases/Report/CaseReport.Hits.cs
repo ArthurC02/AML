@@ -37,7 +37,6 @@ public sealed partial record CaseReport
 
     private static IEnumerable<SharedKernel.Evidence> EvidenceOf(HitExplanation h) => h.Support.Concat(h.Conflicts);
 
-    // The evidence score (scoring-rule.md#explanation): one row per item, identity then each condition; it decides nothing.
     private static ReportTable Score(IReadOnlyList<HitExplanation> hits) => new(ScoreTable.Name, ScoreTable.Columns,
         hits.SelectMany(h => h.EvidenceScore.Identity.Items.Select(i => (Of: IdentityRows, Item: i))
             .Concat(h.EvidenceScore.Conditions.SelectMany(c => c.Items.Select(i => (Of: Code(c.Type), Item: i))))

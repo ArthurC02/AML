@@ -5,7 +5,6 @@ using Aml.Infra.Cases.Txt;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>A Golden Case's analysis quality counts each finding key once per hit, by catalog key.</summary>
 [Integration(typeof(AnalysisQuality))]
 public class AnalysisQualityGoldenTests
 {

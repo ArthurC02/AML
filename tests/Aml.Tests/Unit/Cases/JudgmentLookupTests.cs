@@ -5,7 +5,6 @@ using Aml.Core.PublicTextReading.Lookups;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>What a Case says of its judgment lookup (external-sources.md#the-judgment-lookup-of-a-case).</summary>
 [Unit(typeof(JudgmentLookup), typeof(JudgmentLookupWords), typeof(NotCheckedWords))]
 public class JudgmentLookupTests
 {
@@ -31,7 +30,6 @@ public class JudgmentLookupTests
             JudgmentLookupWords.Said(Looked(Covered, 3, [])));
     }
 
-    // The count is of all the judgments collected, not of the name's.
     [Fact]
     public void The_kinds_the_courts_and_the_judgments_not_read_are_said_beside_the_days()
     {
@@ -42,7 +40,6 @@ public class JudgmentLookupTests
             + "（該期間收集的全部裁判書中有 4 份未能讀取，不知是否載有同名者）", JudgmentLookupWords.Said(lookup));
     }
 
-    // Never "no judgment": what was not checked comes first, and a judgment found but not read is not compared.
     [Theory]
     [InlineData(LookupIncompleteness.JudgmentsNotCollected, "裁判書尚未收集")]
     [InlineData(LookupIncompleteness.IndexRowUnreadable, "索引有無法讀取的資料")]
@@ -75,7 +72,6 @@ public class JudgmentLookupTests
         Assert.Equal(["NAME_NOT_SENT", "JUDGMENTS_NOT_COLLECTED", "PAGE_NOT_READ"], lookup.Incomplete);
     }
 
-    // The platform's causes pass through by their codes: a cause it adds is worded by its catalog entry alone.
     [Fact]
     public void Every_cause_the_platform_can_name_is_said_in_words()
     {
@@ -83,8 +79,6 @@ public class JudgmentLookupTests
             Assert.EndsWith($"（{CodeCatalog.Find(cause)!.Name}）", JudgmentLookupWords.Said(Looked(null, 0, [], cause)), StringComparison.Ordinal));
     }
 
-    // The next lookup reads the index at another time, covers more days and has its own id: none of these is a new answer; anything else
-    // is, fewer days too.
     [Fact]
     public void A_lookup_still_holds_after_another_unless_what_it_found_or_could_not_check_differs()
     {

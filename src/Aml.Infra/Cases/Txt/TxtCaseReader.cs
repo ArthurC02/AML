@@ -6,15 +6,11 @@ using Aml.Core.Cases.JudgmentLookups;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel.Ids;
-using Aml.Infra.PartiesAndLists.Txt;
 using Aml.Infra.SharedKernel.Html;
 using Aml.Services.Ports;
 
 namespace Aml.Infra.Cases.Txt;
 
-/// <summary>Reads one case folder in the bank's .txt export layout (samples/golden/README.md): the case table, the subject's
-/// files and each candidate's files, each by its own reader, each Profile by <see cref="ProfileExportReader"/> and its news by ProfileNewsReader;
-/// HTML pages arrive converted by HtmlExport.</summary>
 public sealed class TxtCaseReader : ICaseInputFiles
 {
     CaseInput ICaseInputFiles.Read(IReadOnlyDictionary<string, string> files) => ReadFiles(files);
@@ -33,7 +29,6 @@ public sealed class TxtCaseReader : ICaseInputFiles
     public static CaseInput ReadFiles(IReadOnlyDictionary<string, string> files) =>
         ReadFiles(files.ToDictionary(f => f.Key, f => Encoding.UTF8.GetBytes(f.Value)));
 
-    /// <summary>The files a Case was given, never a client's upload: these may hold its pages, URLs and list search.</summary>
     public static CaseInput ReadFiles(IReadOnlyDictionary<string, byte[]> files)
     {
         var pages = PageSnapshots.OnePerDocument(files.Keys).Order(StringComparer.Ordinal).Select(name => KeyValuePair.Create(name, files[name])).ToList();
@@ -67,11 +62,9 @@ public sealed class TxtCaseReader : ICaseInputFiles
     private static bool IsGiven(string name) =>
         PageSnapshots.IsFile(name) || ListSearchFile.IsFile(name) || RequestedPages.IsFile(name) || JudgmentLookupFile.IsFile(name) || LatestSearchFile.IsFile(name);
 
-    /// <summary>Reads a case folder; the source folder is never written.</summary>
     public static CaseInput Read(string folder) =>
         ReadExport(CaseExport.Of(Directory.GetFiles(folder).Select(f => (Path.GetFileName(f), File.ReadAllBytes(f)))));
 
-    /// <summary>A missing Profile file is not a problem here: that candidate is NOT_EVALUATED.</summary>
     public static (string File, string Problem)? RequiredFileProblem(IReadOnlyCollection<string> names, string? subjectCategory)
     {
         var caseFiles = names.Count(CaseTable.IsFile);
@@ -81,8 +74,6 @@ public sealed class TxtCaseReader : ICaseInputFiles
         return names.Contains(subjectFile) ? null : (subjectFile, CaseInputException.Missing);
     }
 
-    /// <summary>The text of a Profile only the search found always comes from the list database
-    /// (identity-adjudication.md#the-list-search-of-a-case).</summary>
     public static void RequireFilesOfTableRows(CaseInput input, IEnumerable<string> requestFileNames)
     {
         var rows = input.Rows.Select(r => r.ProfileId).ToHashSet();
@@ -104,7 +95,6 @@ public sealed class TxtCaseReader : ICaseInputFiles
 
     private static T ReadOrMalformed<T>(string file, Func<T> read) => CaseExport.ReadOrMalformed(file, read);
 
-    /// <param name="retrievedProfileIds">The list search's candidates: their Profile and news files are read like a table row's.</param>
     private static CaseInput ReadExport(CaseExport export, IEnumerable<ProfileId>? retrievedProfileIds = null)
     {
         Require(export, null);

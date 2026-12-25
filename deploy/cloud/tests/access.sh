@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# What tofu test cannot see: a resource it does not name. This is the whole list of the resources that let someone in, give
-# a right or open a way through the network; one more, or one less, fails until it is written here, and so read by someone.
-#   bash deploy/cloud/tests/access.sh [<folder of the .tf files>]
 set -euo pipefail
 cd "${1:-$(dirname "$0")/..}"
 
@@ -42,7 +39,6 @@ if ! diff <(echo "$expected") <(echo "$found"); then
   exit 1
 fi
 
-# A public or a whole-pool member, a service that checks no invoker, or a definition the list above cannot read.
 if grep -nE 'allUsers|allAuthenticatedUsers|principalSet:|invoker_iam_disabled|^[[:space:]]*module[[:space:]]' ./*.tf || compgen -G './*.tf.json' || compgen -G './*.tofu*'; then
   echo "None of these may appear in the definitions." >&2
   exit 1

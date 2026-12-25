@@ -7,16 +7,12 @@ using Aml.Services.PublicTextReading.Pages;
 
 namespace Aml.Services.PublicTextReading.Judgments;
 
-/// <summary>Unreadable: what of the listed is no id. Pending: of those submitted now, how many wait for their fetch. Completed: all submitted.</summary>
 public sealed record CollectedDay(DateOnly Day, int Listed, int Unreadable, int InScope, int Submitted, int Pending, bool Completed);
 
-/// <param name="Waiting">The judgments submitted, by this run or before, that a day not covered yet still waits for.</param>
 public sealed record JudgmentRun(IReadOnlyList<CollectedDay> Days, JudgmentCoverage? Coverage, int Waiting, string? Problem = null);
 
-/// <summary>One run of the scheduled collection (external-sources.md#court-judgments-source-1). Every part is safe to repeat, and the next run goes on from it.</summary>
 public sealed class JudgmentCollector(IJudgmentPages pages, IJudgmentProgress progress, JudgmentScope scope, TimeProvider clock, IPublicJudgments? source = null)
 {
-    /// <summary>Within the caller's own limit (cloud-platform.md#collection), a part being submitted when it passes included.</summary>
     public static readonly TimeSpan Budget = TimeSpan.FromMinutes(4);
 
     public const int PerPart = 200;
@@ -28,7 +24,6 @@ public sealed class JudgmentCollector(IJudgmentPages pages, IJudgmentProgress pr
         if (source is null) return new([], null, 0, JudgmentProblems.NotConfigured);
         var until = clock.GetUtcNow() + Budget;
         var (stored, version) = await progress.ReadAsync(ct).ConfigureAwait(false);
-        // Another scope's coverage says nothing of this one's.
         var kept = new Kept(stored?.Scope == scope.ToString() ? stored : new JudgmentProgress(scope.ToString()), version);
         var changes = await source.ChangedAsync(ct).ConfigureAwait(false);
         var days = new List<CollectedDay>();
@@ -46,7 +41,6 @@ public sealed class JudgmentCollector(IJudgmentPages pages, IJudgmentProgress pr
         return new(days, at?.Covered, at?.Unread.Count(u => !u.GivenUp) ?? 0, now is null ? null : clock.GetUtcNow() < until ? changes.Problem : JobOutcome.Timeout);
     }
 
-    // A day asked for and not listed had no change once a later one is listed.
     private static IOrderedEnumerable<ChangedDay> Due(IReadOnlyList<ChangedDay> listed, JudgmentProgress at)
     {
         var last = at.Submitted.Count > 0 ? at.Submitted[^1] : at.Covered?.Through;
@@ -54,7 +48,6 @@ public sealed class JudgmentCollector(IJudgmentPages pages, IJudgmentProgress pr
         return listed.Concat(unchanged).Where(d => !(d.Day <= last)).OrderBy(d => d.Day);
     }
 
-    // Kept null: another run has gone on from the same place, and this one leaves the rest to it.
     private async Task<(CollectedDay, Kept?)> CollectAsync(IPublicJudgments judgments, ChangedDay day, Kept from, DateTimeOffset until, CancellationToken ct)
     {
         var read = day.Ids.Select(text => JudgmentId.TryParse(text, out var id) ? id : null).ToList();
@@ -92,7 +85,6 @@ public sealed class JudgmentCollector(IJudgmentPages pages, IJudgmentProgress pr
         foreach (var part in from.At.Unread.OrderBy(u => u.GivenUp).Select(u => u.Id).Distinct().Chunk(PerPart).TakeWhile(_ => clock.GetUtcNow() < until))
             standings.AddRange(await pages.StandingAsync(part, ct).ConfigureAwait(false));
         var settled = JudgmentSettling.Of(from.At, standings, scope, clock.GetUtcNow(), PerPart, out var again);
-        // Kept first: a stop between the two costs a judgment one of its tries, never the bound on them.
         var kept = await KeepAsync(settled, from.Version, ct).ConfigureAwait(false);
         if (kept is not null && again.Count > 0) await pages.QueueAsync([.. again.Select(id => Request(judgments, id))], clock.GetUtcNow(), ct).ConfigureAwait(false);
         return kept;

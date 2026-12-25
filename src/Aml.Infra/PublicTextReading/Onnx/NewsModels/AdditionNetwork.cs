@@ -2,8 +2,6 @@ using System.Text.Json;
 
 namespace Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
-/// <summary>The addition scorer: the mean of two networks of 50 features, 24 tanh units and one sigmoid output
-/// (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 internal sealed class AdditionNetwork
 {
     internal const int Features = 50, Hidden = 24;

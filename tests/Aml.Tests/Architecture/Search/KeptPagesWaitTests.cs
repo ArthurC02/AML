@@ -7,16 +7,12 @@ using Aml.Services.Search;
 
 namespace Aml.Tests.Architecture.Search;
 
-/// <summary>The kept pages' wait bound (external-sources.md#grounding-search-source-3, #where-the-page-lives) and the transient
-/// bound it must stay below (platform-contract.md#transient-bound).</summary>
 [Architecture(typeof(KeptPages), typeof(SearchOptions))]
 public class KeptPagesWaitTests
 {
     private static readonly DateTimeOffset SearchedAt = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
     private const string Url = "https://news.example.com/a", Gone = "https://news.example.com/gone";
 
-    // Before Search:MaxWaitMinutes a PENDING page is waited for; from it on the pages are read with no wait and it is
-    // PAGE_NOT_SETTLED. A page gone is not waited for: it comes to nothing, whatever the time.
     [Theory]
     [InlineData(59, 30, null)]
     [InlineData(60, 0, "PAGE_NOT_SETTLED")]
@@ -37,9 +33,6 @@ public class KeptPagesWaitTests
         Assert.Equal([TimeSpan.FromSeconds(waitSeconds)], pages.Waits);
     }
 
-    // A run's longest life against the 120 minutes a transient page is held: the defaults come to 90 (60 of wait; 7 attempts of 2: the
-    // one that asks, the one begun as the wait ends, 5 released; 3 leases of 5; 40 s of back-offs; 10 polls of 2 s), and each setting
-    // raised to the bound starts, past it does not, unless the host runs no search.
     [Theory]
     [InlineData(60, 120, 300, 3, 5, 10, 2, 90.0, true)]
     [InlineData(90, 120, 300, 3, 5, 10, 2, 120.0, true)]

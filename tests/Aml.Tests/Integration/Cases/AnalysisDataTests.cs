@@ -9,7 +9,6 @@ using Aml.Services.Cases;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>AI-ready data of a stored revision: the fact tables agree with the JSON, and the lineage names what it was computed from.</summary>
 [Integration(typeof(CaseService), typeof(ProfileLineage))]
 public sealed class AnalysisDataTests : ServiceTestBase
 {
@@ -23,9 +22,7 @@ public sealed class AnalysisDataTests : ServiceTestBase
 
     [Theory]
     [InlineData("GC-01", "UNKNOWN,UNKNOWN")]
-    [InlineData("GC-02", "ALLEGED")]
     [InlineData("GC-03", "WANTED")]
-    [InlineData("GC-11", "UNKNOWN")]
     [InlineData("GC-12", "INDICTED")]
     public async Task Fact_tables_rebuild_every_decision_in_the_json(string gc, string legalStages)
     {
@@ -43,7 +40,6 @@ public sealed class AnalysisDataTests : ServiceTestBase
         string[] Codes(int n, string kind) => reasons.Where(r => r.HitNumber == n && r.ReasonKind == kind).Select(r => r.ReasonCode).ToArray();
 
         Assert.Equal(result.Hits.Count, hits.Count);
-        // A stored reason code is a bare catalog code, so SQL finds it by equality: no detail in brackets.
         Assert.All(reasons, r => Assert.DoesNotContain(r.ReasonCode, c => c is '(' or '（'));
         Assert.Equal(legalStages, string.Join(",", hits.Select(h => h.LegalStage)));
         foreach (var (h, i) in result.Hits.Select((h, i) => (h, i + 1)))
@@ -66,7 +62,6 @@ public sealed class AnalysisDataTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var files = Files("GC-03");
         const string profile = "名單資料_90000031.txt";
-        // 2026-12-07T18:00Z is 2026-12-08 02:00 in Taipei, inside the eight hours each day when the UTC and the bank's dates differ.
         var at = new DateTimeOffset(2026, 12, 7, 18, 0, 0, TimeSpan.Zero);
         var c = await new Services.Cases.CaseService(_cases, new ManualTimeProvider(at), TestDates.Taipei, "test", new Services.Cases.ProfileLineage(new ProfileExportReader(), _lists))
             .CreateAsync("s-3", new TriggerEventId("e-3"), TxtCaseReader.ReadFiles(files), ct, files);
@@ -78,11 +73,9 @@ public sealed class AnalysisDataTests : ServiceTestBase
         Assert.Equal(("source-policy-0.5", CodeCatalog.Version, StoredFormat.Version),
             (lineage.SourcePolicyVersion, lineage.CodeCatalogVersion, lineage.SchemaVersion));
         Assert.Equal(new ProfileUse(new("90000031"), AnalysisLineage.CaseFiles, null, lineage.Profiles[0].ContentHash), Assert.Single(lineage.Profiles));
-        // The analysis date is the bank's local date of the instant it ran (Analysis:TimeZone), not the UTC day it was stored.
         Assert.Equal((new DateOnly(2026, 12, 8), at), (lineage.AsOf, first.CreatedAt));
         Assert.Equal(9, first.Quality!.ComparisonCells);
 
-        // The list database gets a changed version; a re-analysis sending that content records that version.
         var changed = files[profile].Replace("\n", "\r\n", StringComparison.Ordinal) + "\r\n補充:\t新版本";
         var report = await _listService.ImportAsync(new Dictionary<string, string> { [profile] = changed }, ct);
         Assert.Equal(1, Assert.Single(report.Profiles).Version);

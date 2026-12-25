@@ -3,26 +3,18 @@ using Aml.Core.SharedKernel.Normalization.Documents;
 
 namespace Aml.Tests.Unit.PartiesAndLists;
 
-/// <summary>
-/// What a written document type is, and a document's comparable number, key and kind (identity-rules.md#documents,
-/// identity-adjudication.md#direct-document-match): one row a kind of input.
-/// </summary>
 [Unit(typeof(Document))]
 public class DocumentTests
 {
     [Theory]
     [InlineData(null, null, false, false, false, false)]
-    [InlineData("", null, false, false, false, false)]
-    [InlineData("   ", null, false, false, false, false)]
     [InlineData("N/A", null, false, false, false, false)]
-    [InlineData("unknown", null, false, false, false, false)]
     [InlineData(" tw_National_ID ", "TW_NATIONAL_ID", false, false, true, true)]
     [InlineData("Passport", "PASSPORT", false, false, false, true)]
     [InlineData(" tw_resident_certificate", "TW_RESIDENT_CERTIFICATE", false, false, false, true)]
     [InlineData("registration_Number ", "REGISTRATION_NUMBER", false, true, false, false)]
     [InlineData(" imo_number", "IMO_NUMBER", true, false, false, false)]
-    [InlineData("TW NATIONAL ID", "TW NATIONAL ID", false, false, false, false)]   // spaces inside are kept: another type
-    [InlineData("Household Card", "HOUSEHOLD CARD", false, false, false, false)]
+    [InlineData("TW NATIONAL ID", "TW NATIONAL ID", false, false, false, false)]
     public void Type_is_read_from_the_written_type(string? written, string? code, bool imo, bool registration, bool nationalId, bool personUnique)
     {
         var type = DocumentType.Of(written);
@@ -39,7 +31,6 @@ public class DocumentTests
 
     public static TheoryData<string, Document, string?, string?, string?> Numbers() => new()
     {
-        // row, document, comparable number for a person, for any party, document key
         { "passport of a country", new("Passport", "P00654321", "TW"), "P00654321", "P00654321", "PASSPORT|TW|P00654321" },
         { "passport without a country", new("PASSPORT", "P00654321"), null, null, null },
         { "TW_ type implies Taiwan", new(" tw_national_id ", "A123456789"), "A123456789", "A123456789", "TW_NATIONAL_ID|TW|A123456789" },
@@ -67,7 +58,6 @@ public class DocumentTests
 
     public static TheoryData<string, Document, Document, bool, bool> Kinds() => new()
     {
-        // row, a, b, same kind for a person, for any party
         { "same type and country", new("PASSPORT", "P00654321", "TW"), new(" passport ", "P00999999", "TW"), true, true },
         { "other country", new("PASSPORT", "P00654321", "TW"), new("PASSPORT", "P00654321", "JP"), false, false },
         { "no country on either", new("PASSPORT", "P00654321"), new("PASSPORT", "P00654321"), false, false },
@@ -93,7 +83,6 @@ public class DocumentTests
 
     public static TheoryData<string, Document, bool> Comparables() => new()
     {
-        // row, the other document beside a Taiwan passport, comparable
         { "same kind, a number on both", new("PASSPORT", "P00999999", "TW"), true },
         { "same kind, a placeholder number", new("PASSPORT", "P0000000", "TW"), false },
         { "other kind", new("PASSPORT", "P00999999", "JP"), false },

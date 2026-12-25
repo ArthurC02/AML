@@ -10,7 +10,6 @@ internal sealed class DefendantTable(List<IHtmlTableRowElement> rows, string[] h
 
     public List<DefendantRow> Confirmed { get; } = [];
 
-    // False when the table is not one after all.
     public bool Row(int i)
     {
         var cells = rows[i].Cells.ToList();

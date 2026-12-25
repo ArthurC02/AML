@@ -4,7 +4,6 @@ namespace Aml.Infra.PublicTextReading.Onnx.NewsModels.Tagging;
 
 internal static class QueryAnchors
 {
-    // From version 2 each context row carries the query sentence's anchor flags.
     internal static float[,] Anchored(int version, float[,] values, string normalized, string mention, string sentence)
     {
         if (version < 2) return values;
@@ -42,7 +41,6 @@ internal static class QueryAnchors
         : mention.Start >= end ? Placement.After
         : Placement.Across;
 
-    // Row i + 1 is mention i; columns: inside, last before, first after.
     internal static void MarkAnchors(float[,] flags, List<(int Start, int End)> mentions, int start, int end)
     {
         int before = 0, after = 0;

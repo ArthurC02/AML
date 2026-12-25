@@ -4,9 +4,6 @@ using Aml.Infra.Cases.Txt;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// Every code the Golden Cases emit is in the catalog, and every entry points at an existing doc section.
-/// </summary>
 [Integration(typeof(CodeCatalog))]
 public class CodeCatalogFileTests
 {
@@ -28,8 +25,6 @@ public class CodeCatalogFileTests
         AssertKnown(input, CaseAnalyzer.Analyze(input, TestDates.AsOf));
     }
 
-    // Every enum value the bank's and the platform's published contracts name is a catalogued code, each array under the
-    // kind of the enum type whose values it holds (HIT and UNKNOWN are the condition status's one entry).
     [Fact]
     public void Every_enum_value_of_the_published_contract_is_a_catalogued_code()
     {
@@ -39,7 +34,6 @@ public class CodeCatalogFileTests
             .SelectMany(f => EnumArrays(System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(f))))
             .Select(a => a.OfType<string>().Order(StringComparer.Ordinal).ToList())
             .Where(a => a.Count > 0).ToList();
-        // Core's namespace order keeps these types out of EnumKinds; their entries are by kind only.
         var byKind = CodeCatalog.EnumKinds.Concat(new Dictionary<Type, string>
         {
             [typeof(CaseStatus)] = "CASE_STATUS",
@@ -69,7 +63,6 @@ public class CodeCatalogFileTests
     public void Every_entry_points_at_an_existing_doc_section()
     {
         var root = Path.GetFullPath(Path.Combine(GoldenCaseFiles.Folder("GC-01"), "..", "..", ".."));
-        // GitHub heading anchors: lower case, punctuation dropped, spaces to hyphens.
         static string Slug(string heading) => string.Concat(heading.Trim().ToLowerInvariant()
             .Where(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_')).Replace(' ', '-');
         Assert.All(CodeCatalog.All.Values.Select(e => e.Doc).Distinct(), doc =>

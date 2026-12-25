@@ -6,7 +6,6 @@ using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
 
 namespace Aml.Infra.PartiesAndLists.Txt;
 
-/// <summary>The values every file of the export layout writes alike, a cell each: country, gender, identity document.</summary>
 internal static class ExportValues
 {
     internal const string RegistrationNumberType = "REGISTRATION_NUMBER";
@@ -20,8 +19,6 @@ internal static class ExportValues
     internal static IReadOnlyList<string> ReadCountries(string field, string? raw, List<string> findings, bool strict = false) =>
         ReadCountryCell(field, raw, findings, strict: strict).Codes;
 
-    // A raw cell: bare NA is a placeholder here, not Namibia (only a typed record reads it as a code). Strict for a
-    // country a deciding rule rests on (an identifier's jurisdiction, a nationality, a citizenship).
     internal static (IReadOnlyList<string> Codes, bool Ambiguous) ReadCountryCell(string field, string? raw, List<string> findings, bool single = false, bool strict = false)
     {
         var (codes, ambiguous) = SourceValues.CountryValues(raw, strict);
@@ -38,7 +35,6 @@ internal static class ExportValues
         return value;
     }
 
-    // A registration number keeps the label it came with (TypeAsWritten): only a uniform-number label lets it conclude.
     internal static Document? ReadDocument(string? type, string? rawNumber, string? country, bool ambiguous, List<string> findings, string? written)
     {
         if (SourceValues.NullIfPlaceholder(rawNumber) is not { } number) return null;

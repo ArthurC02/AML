@@ -21,12 +21,10 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore, IJobOwner
 
     private sealed record ReceiptRow(string PageId, string CanonicalUrl, string Status, string RequestedAt, string? Problem, string? FetchedAt, long Transient);
 
-    /// <summary>The ids of one IN list: any number of ids is read in statements of this many.</summary>
     public const int IdsPerStatement = 500;
 
     public async Task<PageUnderJob?> GetAsync(PageId pageId, CancellationToken ct) => (await GetAllAsync([pageId], ct).ConfigureAwait(false)).SingleOrDefault();
 
-    // The id is its text in SQL; a row whose id does not parse throws, as a row with an unknown status does.
     private static string[] Texts(IEnumerable<PageId> pageIds) => [.. pageIds.Select(id => id.ToString())];
 
     public async Task<IReadOnlyList<PageUnderJob>> GetAllAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct)
@@ -44,7 +42,6 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore, IJobOwner
         })];
     }
 
-    // The primary key, an IN list of at most IdsPerStatement ids a statement, so any number of ids is read.
     private async Task<List<T>> QueryAsync<T>(SqliteConnection c, SqliteTransaction? tx, string statement, IReadOnlyList<string> pageIds, CancellationToken ct)
     {
         var rows = new List<T>();
@@ -65,7 +62,6 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore, IJobOwner
             new StoredPage(new PageReceipt(PageId.Parse(row.PageId), row.CanonicalUrl, EnumCodes.ParseCode<PageStatus>(row.Status), ParseTime(row.RequestedAt), row.Problem,
                 row.FetchedAt is null ? null : ParseTime(row.FetchedAt)), row.Transient == 0))];
 
-    // Kept wins: whichever submit inserted a row, a kept one keeps it.
     private async Task KeepAsync(SqliteConnection c, SqliteTransaction tx, IReadOnlyList<string> pageIds, CancellationToken ct)
     {
         foreach (var chunk in pageIds.Chunk(IdsPerStatement))
@@ -92,7 +88,6 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore, IJobOwner
         }, ct).ConfigureAwait(false);
     }
 
-    // The pages first, then their jobs: a stop between leaves a page PENDING without its job, which QueueStrandedAsync queues.
     public async Task<IReadOnlyList<PageReceipt>> QueueAsync(IReadOnlyList<(PageReceipt Page, NewJob Job)> pages, bool transient, CancellationToken ct)
     {
         var answered = await MarkPendingAsync(pages, transient, ct).ConfigureAwait(false);
@@ -101,7 +96,6 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore, IJobOwner
         return answered;
     }
 
-    // Each page as it stands after the write: the one sent where it was marked or inserted, else the row already there.
     private Task<IReadOnlyList<PageReceipt>> MarkPendingAsync(IReadOnlyList<(PageReceipt Page, NewJob Job)> pages, bool transient, CancellationToken ct) =>
         db.WriteAsync<IReadOnlyList<PageReceipt>>(async (c, tx) =>
         {
@@ -126,7 +120,6 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore, IJobOwner
             return jobs.Count;
         }, ct);
 
-    // A plain INSERT whose key is already there reads as "already there" (only that statement is undone).
     private async Task<bool> InsertedAsync(SqliteConnection c, SqliteTransaction tx, string statement, object args, CancellationToken ct)
     {
         try
@@ -140,9 +133,6 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore, IJobOwner
         }
     }
 
-    // The transient pages past the bound (through the partial index ix_web_page_last_request, so a store with no transient page
-    // reads no page row), their fetch jobs deleted first (the jobs' payload holds the URL): a stop before the pages go leaves
-    // pages without jobs, which the next removal takes. Each delete checks the bound again.
     private async Task<IReadOnlyList<string>> ForgetJobsAsync(string before, CancellationToken ct)
     {
         List<string> expired;
@@ -174,7 +164,6 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore, IJobOwner
         }, ct).ConfigureAwait(false);
     }
 
-    // False when the job is already there: its id follows from its key.
     private Task<bool> QueueJobAsync(SqliteConnection c, SqliteTransaction tx, NewJob job, DateTimeOffset requestedAt, CancellationToken ct) =>
         JobStore.TryEnqueueAsync(db, c, tx, job with { CaseId = null }, FormatTime(requestedAt), ct);
 

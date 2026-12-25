@@ -5,15 +5,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Aml.Analyzers;
 
-/// <summary>
-/// AML0015: the source condition decides from the stage reading of a Profile's attached news and never reads a text or asks
-/// a stage reader: only the stage reading's reader and the relevance facts' reader read the texts
-/// (watchlist-and-adverse-information.md#three-readers, platform-contract.md#the-document-reading). Read over the deciding
-/// files of Rules/source-conditions-read-no-news-text.txt with comments and literals masked, deny by default: no stage
-/// reading, vote, second look, stage reader, text cleaning or text member, except the allow rows; a row no line matches
-/// fails. Not seen: a text read through a plain string method (Contains, IndexOf) on a value it does not recognise as text,
-/// a deciding file added under another name, or a second violation written on an allowed line.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class SourceConditionsReadNoNewsTextAnalyzer : DiagnosticAnalyzer
 {

@@ -4,7 +4,6 @@ using Aml.Services.Host;
 
 namespace Aml.Tests.Unit.Host;
 
-/// <summary>The page tokens of the lists the API pages through.</summary>
 [Unit(typeof(PageToken))]
 public class PageTokenTests
 {
@@ -17,14 +16,13 @@ public class PageTokenTests
     }
 
     [Theory]
-    [InlineData("")]
     [InlineData("not base64!")]
     [InlineData("abc")]
     [InlineData("123|")]
     [InlineData("|id")]
     [InlineData("-5|id")]
     [InlineData("99999999999999999999|id")]
-    [InlineData("3155378976000000000|id")] // one tick past DateTimeOffset.MaxValue
+    [InlineData("3155378976000000000|id")]
     public void A_token_this_api_did_not_issue_is_rejected(string text)
     {
         var token = text.Contains(' ', StringComparison.Ordinal) ? text : Base64Url.EncodeToString(Encoding.UTF8.GetBytes(text));

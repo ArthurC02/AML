@@ -3,7 +3,6 @@ using Aml.Core.PublicTextReading.Lookups;
 
 namespace Aml.Contracts.PublicTextReading;
 
-/// <summary>SubjectKind and Sources are text, so that a value that is none of theirs is refused by its parameter's name.</summary>
 public sealed record LookupPersonsRequest(IReadOnlyList<string?>? NameForms,
     [property: AllowedValues(LookupPersonsRequest.NaturalPerson, LookupPersonsRequest.LegalPerson)] string? SubjectKind = null,
     int? BirthYear = null,
@@ -28,12 +27,9 @@ public sealed record LookupPersonsRequest(IReadOnlyList<string?>? NameForms,
 
     public const int MaxPageSize = 100;
 
-    /// <summary>50 forms of 200 characters, each at most 6 bytes (an escape, 張), are 60,000; the rest is quotes, commas, names, the
-    /// sources and the token.</summary>
     public const int MaxBytes = 64 * 1024;
 }
 
-/// <summary>Unless Complete, which is Incomplete empty, nobody may be taken as not there.</summary>
 public sealed record LookupPersonsResponse(int SchemaVersion, bool Complete, IReadOnlyList<LookupIncompleteness> Incomplete, LookupCoverage Coverage,
     IReadOnlyList<LookedUpPerson> Persons, int LeftOut, string? NextPageToken = null)
 {

@@ -5,8 +5,6 @@ using Aml.Core.PublicTextReading.Stages;
 
 namespace Aml.Services.PublicTextReading.Stages;
 
-/// <summary>Tags, events, evidence vectors and earlier-context readings computed once per input for one analysis, page reading or readText
-/// request, the other evidence models asked each time; an answer that throws throws the same exception to every caller.</summary>
 public sealed class NewsModelMemo(INewsModel inner) : INewsModel
 {
     private readonly ConcurrentDictionary<string, Lazy<IReadOnlyList<TaggedSpan>>> _tags = new(StringComparer.Ordinal);
@@ -27,7 +25,6 @@ public sealed class NewsModelMemo(INewsModel inner) : INewsModel
     public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs) =>
         Cached($"{text.Length}:{text}", pairs, () => inner.Events(text, pairs));
 
-    /// <summary>Checked before the memo is asked, so a cancellation is never kept as an answer.</summary>
     public INewsModel Until(CancellationToken stop) => new Stoppable(this, stop);
 
     private sealed class Stoppable(NewsModelMemo memo, CancellationToken stop) : INewsModel
@@ -44,12 +41,10 @@ public sealed class NewsModelMemo(INewsModel inner) : INewsModel
     private IReadOnlyList<IReadOnlyDictionary<string, float>> Cached(string prefix, IReadOnlyList<(string Mention, string Sentence)> pairs,
         Func<IReadOnlyList<IReadOnlyDictionary<string, float>>> events)
     {
-        // Each part prefixed by its length, so no two lists of pairs make the same key.
         var key = prefix + string.Concat(pairs.Select(p => $"{p.Mention.Length}:{p.Mention}{p.Sentence.Length}:{p.Sentence}"));
         return _events.GetOrAdd(key, _ => new(events, LazyThreadSafetyMode.ExecutionAndPublication)).Value;
     }
 
-    // The memo's evidence and each stoppable reader's share one cache; every call is a point where a stop is taken, before the cache is asked.
     private sealed class Evidence(IEventEvidenceModels inner,
         ConcurrentDictionary<string, Lazy<TokenVectors>> vectors, ConcurrentDictionary<string, Lazy<float[]?>> contexts, CancellationToken stop) : IEventEvidenceModels
     {

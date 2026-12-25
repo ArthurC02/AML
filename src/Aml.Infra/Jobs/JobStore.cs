@@ -18,7 +18,6 @@ public sealed class JobStore(SqliteDatabase db, IEnumerable<IJobOwner> owners) :
     private sealed record ItemRow(string JobId, string? IdempotencyKey, string Status, long AttemptCount,
         string? CaseId, long? AnalysisRevision, string? ErrorCode, string? CompletedAt, string CreatedAt, string? BatchId);
 
-    // Settable properties: with no rows the COUNT column has no type a constructor match could use.
     private sealed class CountRow
     {
         public string Status { get; set; } = "";
@@ -39,8 +38,6 @@ public sealed class JobStore(SqliteDatabase db, IEnumerable<IJobOwner> owners) :
         || (await c.ExecuteAsync(new CommandDefinition(db.Sql["Job.GiveUpKey"], new { idempotencyKey = job.IdempotencyKey.ToString() }, tx, cancellationToken: ct)).ConfigureAwait(false) == 1
             && await TryEnqueueAsync(db, c, tx, job, at, ct).ConfigureAwait(false));
 
-    /// <summary>The one way any store enqueues: a pending job; false when one is already queued under its idempotency key or
-    /// its id (only this statement is rolled back).</summary>
     internal static async Task<bool> TryEnqueueAsync(SqliteDatabase db, SqliteConnection c, DbTransaction? tx, NewJob job, string now, CancellationToken ct)
     {
         try
@@ -72,7 +69,6 @@ public sealed class JobStore(SqliteDatabase db, IEnumerable<IJobOwner> owners) :
             return [.. claimed.OfType<ClaimedJob>()];
         }, ct);
 
-    // Optimistic claim: another process may have taken it since the list was read; null then.
     private async Task<ClaimedJob?> TryClaimAsync(SqliteConnection c, SqliteTransaction tx, string jobId, string leaseOwner, DateTimeOffset leaseExpiry, CancellationToken ct)
     {
         var won = await c.ExecuteAsync(new CommandDefinition(db.Sql["Job.Claim"],
@@ -107,7 +103,6 @@ public sealed class JobStore(SqliteDatabase db, IEnumerable<IJobOwner> owners) :
             return changed;
         }, ct);
 
-    // Every path that dead-letters a job calls this in its transaction, so no owner's row is left waiting behind a dead job.
     private async Task FailWorkOfDeadJobsAsync(SqliteConnection c, SqliteTransaction tx, CancellationToken ct)
     {
         foreach (var owner in _owners) await owner.FailDeadLetteredAsync(c, tx, ct).ConfigureAwait(false);
@@ -170,7 +165,6 @@ public sealed class JobStore(SqliteDatabase db, IEnumerable<IJobOwner> owners) :
         return rows.ToDictionary(r => ParseCode<JobStatus>(r.Status), r => (int)r.Items);
     }
 
-    // The owners before the jobs leave DEAD_LETTER, in the same transaction, so GET never shows FAILED for a search run being retried.
     public Task<int> RerunAsync(BatchId batchId, DateTimeOffset now, CancellationToken ct) =>
         db.WriteAsync(async (c, tx) =>
         {

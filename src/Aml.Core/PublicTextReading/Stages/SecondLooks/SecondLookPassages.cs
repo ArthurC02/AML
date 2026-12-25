@@ -3,7 +3,6 @@ using static Aml.Core.PublicTextReading.Stages.SecondLooks.SecondLookText;
 
 namespace Aml.Core.PublicTextReading.Stages.SecondLooks;
 
-/// <summary>A text's passages retrieved for a fact: sentences with their neighbours ranked by embedding, near a name first, cut to fit.</summary>
 internal sealed class SecondLookPassages(string text, IReadOnlyList<string> names, IStageEmbedding embedding)
 {
     private readonly Range[] _sentences = SecondLookText.Sentences(text).ToArray();
@@ -17,7 +16,6 @@ internal sealed class SecondLookPassages(string text, IReadOnlyList<string> name
         ct.ThrowIfCancellationRequested();
         var choices = Enumerable.Range(0, _sentences.Length).Where(i => !exclude.Contains(i)).ToArray();
         if (choices.Length == 0) return null;
-        // Exclusion affects selection and rendering, not the measured sentence vectors or name proximity.
         var neighbours = choices.ToDictionary(i => i, Neighbours);
         var inputs = choices.Select(i => Input(neighbours[i])).ToArray();
         var question = SecondLookGlossary.QueryPrompt + query.Replace(SecondLookGlossary.NamePlaceholder, queryNames, StringComparison.Ordinal);
@@ -45,7 +43,6 @@ internal sealed class SecondLookPassages(string text, IReadOnlyList<string> name
         for (var i = 0; i < missing.Length; i++) _embeddings.Add(missing[i], vectors[i]);
     }
 
-    // The first keep selected sentences with their neighbours, if they fit; the first alone is cut to fit.
     private Passage? Fitting(int[] selected, int keep, Dictionary<int, int[]> neighbours, HashSet<int> exclude)
     {
         var included = selected.Take(keep).SelectMany(i => neighbours[i]).Where(i => !exclude.Contains(i)).Distinct().Order().ToArray();
@@ -66,7 +63,6 @@ internal sealed class SecondLookPassages(string text, IReadOnlyList<string> name
         return passage.ToString();
     }
 
-    // Adjacent sentences with nothing between them join with a space; any other gap is marked.
     private string Gap(int previous, int next) =>
         previous == -1 ? ""
         : previous + 1 == next && Trim(text, _sentences[previous].End.Value, _sentences[next].Start.Value) is var gap && gap.Start.Value == gap.End.Value ? " "

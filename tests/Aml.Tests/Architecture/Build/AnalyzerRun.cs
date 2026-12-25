@@ -7,22 +7,18 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Aml.Tests.Architecture.Build;
 
-/// <summary>
-/// Runs one of the build's analyzers on files held in memory, as Directory.Build.props wires it: the repository root, the
-/// project's folder and the additional files (rule data, project files). Each diagnostic reads "id path:line: message".
-/// </summary>
 internal static class AnalyzerRun
 {
     private const string Root = "/repo/";
     private static readonly Lazy<MetadataReference> CoreLibrary = new(() => MetadataReference.CreateFromFile(typeof(object).Assembly.Location));
 
     public static async Task<string[]> Diagnostics(DiagnosticAnalyzer analyzer, string project, (string Path, string Text)[] sources,
-        (string Path, string Text)[] files, string? productFiles = null, bool wired = true, string? subset = null)
+        (string Path, string Text)[] files, bool wired = true, string? subset = null)
     {
         var ct = TestContext.Current.CancellationToken;
         var trees = sources.Select(s => CSharpSyntaxTree.ParseText(s.Text, path: Root + s.Path, cancellationToken: ct));
         var compilation = CSharpCompilation.Create("Sample", trees, [CoreLibrary.Value]);
-        var options = new AnalyzerOptions([.. files.Select(f => new Text(Root + f.Path, f.Text))], new Options(wired ? project : null, productFiles, subset));
+        var options = new AnalyzerOptions([.. files.Select(f => new Text(Root + f.Path, f.Text))], new Options(wired ? project : null, subset));
         var diagnostics = await compilation.WithAnalyzers([analyzer], options).GetAnalyzerDiagnosticsAsync(ct);
         return [.. diagnostics.Select(Format).Order(StringComparer.Ordinal)];
     }
@@ -40,13 +36,12 @@ internal static class AnalyzerRun
         public override SourceText GetText(CancellationToken cancellationToken = default) => SourceText.From(text);
     }
 
-    private sealed class Options(string? project, string? productFiles, string? subset) : AnalyzerConfigOptionsProvider
+    private sealed class Options(string? project, string? subset) : AnalyzerConfigOptionsProvider
     {
         private readonly Values _values = new(new Dictionary<string, string?>
         {
             ["build_property.AmlRepositoryRoot"] = project is null ? null : Root,
             ["build_property.ProjectDir"] = project is null ? null : Root + project,
-            ["build_property.AmlProductFiles"] = productFiles,
             [Repository.TestSubsetProperty] = subset,
         });
 

@@ -1,9 +1,7 @@
 namespace Aml.Core.PartiesAndLists.Retrieval.Terms;
 
-/// <summary>A separate average length for Chinese aliases, which have one token per character.</summary>
 internal sealed class Bm25Scorer
 {
-    // ponytail: k1 is the literature default; b 0.3 suits short name fields. Tune both from Recall@K on labelled data.
     private const double K1 = 1.2;
     private const double B = 0.3;
 
@@ -20,7 +18,6 @@ internal sealed class Bm25Scorer
         (_tokens, _documents, _averageLengthLatin, _averageLengthCjk) = (tokens, documents, averageLengthLatin, averageLengthCjk);
     }
 
-    /// <summary>The inverse document frequencies worked out once per query, not once per alias.</summary>
     public Query For(IEnumerable<string> distinctQueryTokens)
     {
         var ids = _tokens.KnownIds(distinctQueryTokens);
@@ -36,7 +33,6 @@ internal sealed class Bm25Scorer
     {
         public IReadOnlyList<int> TokenIds => ids;
 
-        /// <param name="tokenIds">Repeats kept: a repeat is term frequency.</param>
         public double Score(ReadOnlySpan<int> tokenIds, bool cjk)
         {
             var averageLength = cjk ? scorer._averageLengthCjk : scorer._averageLengthLatin;

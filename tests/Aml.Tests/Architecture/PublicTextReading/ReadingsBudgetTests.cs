@@ -8,7 +8,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 
-/// <summary>readText on the platform's host (platform-contract.md): the items of one request spend one language-model budget.</summary>
 [Architecture(typeof(BudgetedStageReader))]
 public sealed class ReadingsBudgetTests
 {
@@ -21,7 +20,6 @@ public sealed class ReadingsBudgetTests
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero));
         var calls = 0;
-        // The first call takes 89 of the 90 seconds: less than BudgetedStageReader.MinCall is left for the second item's.
         var llm = new BudgetedStageReader(StageReaderNames.LanguageModel, (_, _, _) => new(LegalStage.Indicted), TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90),
             (_, _, _, _) =>
             {

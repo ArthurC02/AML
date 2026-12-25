@@ -5,11 +5,8 @@ using Aml.Core.SharedKernel.Normalization.NameForms;
 
 namespace Aml.Core.PartiesAndLists.Retrieval;
 
-/// <summary>The aliases sharing a whole-name reading key with a query (identity-adjudication.md#retrieval-modes).</summary>
 internal sealed class ReadingTier(TermPostings readings, Alias[] aliases, AliasProfiles aliasProfiles)
 {
-    // With confirm, a Latin pair the name comparison rejects is dropped; a Han pair is kept for recall (a homophone written
-    // for the right character).
     public int[] Aliases(IEnumerable<string> names, HashSet<int> excluded, bool confirm)
     {
         var found = new HashSet<int>();

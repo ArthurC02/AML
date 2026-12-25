@@ -35,14 +35,12 @@ public sealed record PageScreening(
     [property: Description("文件判斷（類別、層級、當事人）；受檢對象是法人時，所列的公司（FIRM）比對為候選人並決定其條件，其餘只顯示；文件未判斷時省略")] PageJudgment? Judgment = null,
     [property: Description("受檢對象是法人且文件判斷為 JUDGED 時，文件判斷所列的每一個公司（FIRM）與比對結果，不是候選人的也列出；否則省略")] IReadOnlyList<PageFirmScreening>? Firms = null);
 
-/// <summary>A page's person matched like a list Profile, the page as its attached news (external-sources.md#common-path).</summary>
 public static class PageCandidates
 {
     public static PageScreening Screen(ScreenedSubject subject, PageRecord page, RetrievalMode mode = RetrievalMode.SourcePage) =>
         new(page.PageId, [.. (page.Persons ?? []).Select(p => Screen(subject, p, mode))], page.Judgment,
             subject.IsEntity && page.Judgment is { Status: PageJudgmentStatus.Judged } ? OneCandidate([.. Firms(page).Select(f => ScreenFirm(subject, f))]) : null);
 
-    // One firm, one hit a page: the other agreeing rows name the best in SameAs.
     private static List<PageFirmScreening> OneCandidate(List<PageFirmScreening> rows)
     {
         if (rows.Where(r => r.Candidate).OrderBy(r => r.NameStatus).ThenByDescending(r => r.StemLength ?? 0).FirstOrDefault() is not { } best) return rows;
@@ -56,12 +54,10 @@ public static class PageCandidates
         return new(p.ProfileKey, p.Name, p.ReadBy, status, detail, mode, status == ComparisonStatus.Exact);
     }
 
-    /// <summary>Its unmasked written names alone: nothing else is a field of the page.</summary>
     public static SourceProfile Profile(PagePerson p) =>
         new(p.ProfileKey, Gender: null, p.UnmaskedNames(), DatesOfBirth: [], Citizenship: [], AddressCountries: [], Categories: [], Keywords: [], Roles: [],
             Relationships: [], OfficialList: null, Findings: p.ReadBy == PersonReadBy.ModelRead ? [Findings.ModelRead] : [], Sources: []);
 
-    /// <summary>Never the fetch date; an update date is shown only, as it can lie years from the report.</summary>
     public static NewsItem News(PageRecord page, PagePerson p) => News(page, p.ProfileKey);
 
     public static NewsItem News(PageRecord page, ProfileKey profileKey)
@@ -93,21 +89,17 @@ public static class PageCandidates
         new(profileKey, Gender: null, names, DatesOfBirth: [], Citizenship: [], AddressCountries: [], Categories: [], Keywords: [], Roles: [],
             Relationships: [], OfficialList: null, Findings: [], Sources: [], RecordType: EntityRecordType);
 
-    /// <summary>As the vendor's export writes it.</summary>
     public const string EntityRecordType = "Entity";
 }
 
-/// <summary>Kept with the input files, never on the page record: a re-analysis reads the same text and persons.</summary>
 public static class PageSnapshots
 {
     private const string Prefix = "網頁_", FoundPrefix = "搜尋網頁_", JudgmentPrefix = "裁判書_", Extension = ".json";
 
     public static string FileName(PageId pageId) => Prefix + pageId + Extension;
 
-    /// <summary>Pinned by the SEARCH_WEB job; its persons are screened as SOURCE_SEARCH.</summary>
     public static string FoundFileName(PageId pageId) => FoundPrefix + pageId + Extension;
 
-    /// <summary>Pinned by the LOOK_UP_JUDGMENTS job.</summary>
     public static string JudgmentFileName(PageId pageId) => JudgmentPrefix + pageId + Extension;
 
     public static bool IsFile(string name) => IsReceived(name) || IsFound(name) || IsJudgment(name);
@@ -118,8 +110,6 @@ public static class PageSnapshots
 
     public static bool IsJudgment(string name) => IsFile(name, JudgmentPrefix);
 
-    /// <summary>The one file read of each document: the looked-up judgment before the same one named by its page id, which no lookup
-    /// reads again; a page received before the same one found.</summary>
     public static IEnumerable<string> OnePerDocument(IEnumerable<string> names)
     {
         string[] order = [JudgmentPrefix, Prefix, FoundPrefix];
@@ -130,6 +120,5 @@ public static class PageSnapshots
     private static bool IsFile(string name, string prefix) =>
         ProfileFileNames.LastSegment(name) is var n && n.StartsWith(prefix, StringComparison.Ordinal) && n.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The version of the text, whatever else of the body changed.</summary>
     public static string TextHash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 }

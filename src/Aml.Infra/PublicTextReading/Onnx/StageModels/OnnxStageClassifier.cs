@@ -7,12 +7,10 @@ using Microsoft.ML.OnnxRuntime;
 
 namespace Aml.Infra.PublicTextReading.Onnx.StageModels;
 
-/// <summary>The person-stage classifier (watchlist-and-adverse-information.md#three-readers). The input is built exactly as
-/// the training code built it (prep_stage.py row(), train_stage.py ids()).</summary>
 public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
 {
     private const int HeadChars = 60, MaxNameTokens = 32, MinFormChars = 2;
-    private const long OpenMark = 1, CloseMark = 2; // [unused1], [unused2]
+    private const long OpenMark = 1, CloseMark = 2;
     internal const string Open = "[unused1]", Close = "[unused2]";
     private readonly InferenceSession session;
     private readonly BertWordPiece tokenizer;
@@ -30,10 +28,8 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
 
     public string Name => StageReaderNames.Classifier;
 
-    /// <summary>Every run gives a label; a failure throws, and the vote takes it as a missing answer.</summary>
     public StageAnswer? Read(string text, IReadOnlyList<string> names)
     {
-        // The training text was NFKC-normalised per character (prep.normalise), as the news models' was.
         var normalized = TextFolding.NfkcKeepingLength(text, false);
         var forms = names.Select(n => TextFolding.NfkcKeepingLength(n, false)).Where(f => f.EnumerateRunes().Count() >= MinFormChars).Distinct(StringComparer.Ordinal).ToList();
         var name = forms.Count > 0 ? forms[0] : names.Count > 0 ? TextFolding.NfkcKeepingLength(names[0], false) : "";
@@ -52,7 +48,6 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
         return labels[best];
     }
 
-    /// <summary>train_stage.py ids(): the name at most 32 tokens, the evidence cut to the rest of max_length.</summary>
     internal (long[] Ids, long[] Types) Ids(string name, string evidence)
     {
         var nameIds = Encode(name).Take(MaxNameTokens).ToList();
@@ -63,7 +58,6 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
         return (ids, types);
     }
 
-    /// <summary>train_stage.py enc(): each marker one id, the text between markers tokenized piece by piece.</summary>
     internal List<long> Encode(string s)
     {
         var ids = new List<long>();
@@ -78,8 +72,6 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
         else if (piece.Length > 0) ids.AddRange(tokenizer.Encode(piece).Select(t => (long)t.Id));
     }
 
-    /// <summary>prep_stage.py row(). The one difference from training: whether the next sentence names a person was asked of
-    /// the annotated persons; at run time nobody is annotated, so <paramref name="namesAPerson"/> stands in.</summary>
     internal static string Evidence(string text, IReadOnlyList<string> forms, int budget, Func<string, int> tokens, Func<string, bool> namesAPerson)
     {
         var sentences = Sentences(text);
@@ -95,7 +87,6 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
         return Joined(text, units, pieces, chosen);
     }
 
-    // Each sentence naming a form, and the sentence after it unless that one names a person.
     private static SortedSet<int> KeptSentences(string text, List<(int Start, int End)> sentences, IReadOnlyList<string> forms, Func<string, bool> namesAPerson)
     {
         var own = sentences.Select(s => forms.Any(f => text.AsSpan(s.Start, s.End - s.Start).Contains(f, StringComparison.Ordinal))).ToList();
@@ -111,7 +102,6 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
         if (i + 1 < sentences.Count && !namesAPerson(text[sentences[i + 1].Start..sentences[i + 1].End])) keep.Add(i + 1);
     }
 
-    // The chosen pieces in order; a gap between units is a space where the text skipped is blank, else an ellipsis.
     private static string Joined(string text, List<(int Start, int End)> units, List<string> pieces, List<int> chosen)
     {
         var evidence = new StringBuilder();
@@ -144,7 +134,6 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
         return chosen;
     }
 
-    /// <summary>The run-time stand-in for "a form of an annotated person": a Profile form, or an accused's name (被告王大同).</summary>
     internal static bool NamesAPerson(string sentence, IReadOnlyList<string> forms) =>
         forms.Any(f => sentence.Contains(f, StringComparison.Ordinal))
         || Accused().Matches(sentence).Any(m => Aml.Core.PublicTextReading.NamedPersons.Surnames.IsCommonSurname(m.Groups["surname"].Value[0]));
@@ -157,7 +146,6 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
         return sentences;
     }
 
-    // The sentence from start up to a line end (not taken) or past a sentence end, added unless blank: where it ends.
     private static int ReadSentence(string text, int start, List<(int, int)> sentences)
     {
         var i = start;
@@ -199,7 +187,6 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
         return b.Append(text, at, unit.End - at).ToString();
     }
 
-    // The UTF-16 length of the first n code points (Python counts code points).
     private static int CharsOfRunes(string text, int n)
     {
         var at = 0;

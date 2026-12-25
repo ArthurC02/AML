@@ -2,7 +2,6 @@ using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Infra.PartiesAndLists.Txt;
 
-/// <summary>A Profile's 地址 table: each row's address line and, from its last cell, its country.</summary>
 internal static class ProfileAddressReader
 {
     private const int AddressRowCells = 3;

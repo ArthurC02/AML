@@ -10,7 +10,6 @@ using Aml.Services.Ports;
 
 namespace Aml.Infra.PublicTextReading.Web;
 
-/// <summary>A received URL's page as text (external-sources.md#common-path): fetched politely through the guard, HTML by <see cref="MainText"/>, PDF by <see cref="PdfText"/> then unwrapped.</summary>
 public sealed class WebPages(PoliteFetcher fetcher) : IPublicPages
 {
     public Task<PageFetch> FetchAsync(Uri url, CancellationToken ct) => ReadAsync(fetcher, url, ct);
@@ -32,14 +31,11 @@ public sealed class WebPages(PoliteFetcher fetcher) : IPublicPages
         {
             return Refused(page, IsPdf(page.Body, page.MediaType) ? PageProblems.PdfRefused : PageProblems.NoMainText);
         }
-        // ponytail: one page at a time, so a site's letterhead (RepeatedLines) is not stripped; it needs the site's other documents.
-        // A text longer than readText reads would be refused by the bank host from the platform: refused here, in either mode.
         return string.IsNullOrWhiteSpace(read.Text) || Undecoded(read.Text) ? Refused(page, PageProblems.NoMainText)
             : read.Text.Length > ReadTextItem.MaxTextLength ? Refused(page, PageProblems.TextTooLong)
             : new(page.Url.AbsoluteUri, page.MediaType, Hash(page.Body), read.Title, read.Text, PublishedOn: read.PublishedOn, PublishedOnSource: read.PublishedOnSource, TableRows: read.TableRows);
     }
 
-    /// <summary>Extracts text from fetched bytes. Offline evaluation uses the same extraction on archived pages.</summary>
     public static PageText ReadBody(byte[] body, string mediaType, string? charset = null)
     {
         if (!IsPdf(body, mediaType)) return MainText.FromHtml(body, charset);
@@ -48,10 +44,8 @@ public sealed class WebPages(PoliteFetcher fetcher) : IPublicPages
         return new PageText(null, pdf, on, source);
     }
 
-    // Some servers send a PDF as text/html.
     private static bool IsPdf(byte[] body, string mediaType) => mediaType == "application/pdf" || body.AsSpan().StartsWith("%PDF-"u8);
 
-    // Decoded by the wrong charset, no name in the text can match; a few stray characters do not make it so.
     private static bool Undecoded(string text) => text.Count(c => c == Rune.ReplacementChar.Value) > text.Length * MaxUndecoded;
 
     private const double MaxUndecoded = 0.05;

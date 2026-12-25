@@ -3,13 +3,11 @@ using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.PartiesAndLists.Retrieval.Aliases;
 
-/// <summary>Never changed after construction; shared by concurrent searches.</summary>
 internal sealed class AliasProfiles
 {
     private readonly int[] _profileOf;
     private readonly int[] _nameOrder;
 
-    /// <param name="nameOrder">Each alias's rank by (name, Profile key), the tie-break of every ranking.</param>
     public AliasProfiles(IReadOnlyList<int> profileOf, int profileCount, IReadOnlyList<int> nameOrder)
     {
         if (nameOrder.Count != profileOf.Count) throw new ArgumentException("One name order rank per alias is required.", nameof(nameOrder));
@@ -19,7 +17,6 @@ internal sealed class AliasProfiles
         if (_profileOf.Any(p => p < 0 || p >= profileCount)) throw new ArgumentOutOfRangeException(nameof(profileOf));
     }
 
-    /// <summary>Profiles numbered in the order their first alias comes.</summary>
     public static AliasProfiles Of(Alias[] aliases)
     {
         var (profileOf, profileCount) = ProfileNumbers(aliases);
@@ -48,7 +45,6 @@ internal sealed class AliasProfiles
 
     public bool NamedBefore(int x, int y) => _nameOrder[x] < _nameOrder[y];
 
-    /// <summary>One alias per Profile (its best) at or above <paramref name="floor"/>, written to the front of <paramref name="ranked"/>.</summary>
     public int BestAliasPerProfile(PooledArray<int> reached, int reachedCount, PooledArray<double> scores, double floor, Span<int> ranked)
     {
         using var bestOf = new PooledArray<int>(ProfileCount);
@@ -67,7 +63,6 @@ internal sealed class AliasProfiles
         return count;
     }
 
-    // The first scoring alias of a Profile makes it a winner; a later one replaces its best only when it ranks before it.
     private int Offer(int i, double floor, ReadOnlySpan<double> scores, ReadOnlySpan<int> reached, Span<int> best, Span<int> winner, int count)
     {
         var score = scores[i];
@@ -81,7 +76,6 @@ internal sealed class AliasProfiles
     private bool Before(ReadOnlySpan<double> scores, ReadOnlySpan<int> reached, int i, int j) =>
         scores[i] > scores[j] || (scores[i] == scores[j] && NamedBefore(reached[i], reached[j]));
 
-    // Two primitive key sorts instead of one through a comparer; name order is distinct, so the order equals Before.
     private void SortByScoreThenName(Span<int> order, ReadOnlySpan<double> scores, ReadOnlySpan<int> reached)
     {
         using var keyBuffer = new PooledArray<double>(order.Length);
@@ -93,7 +87,6 @@ internal sealed class AliasProfiles
         for (var start = 0; start < order.Length;) start = SortTieByName(start, order, byScore, byName, reached);
     }
 
-    /// <returns>Where the next run of equal scores starts.</returns>
     private int SortTieByName(int start, Span<int> order, ReadOnlySpan<double> byScore, Span<int> byName, ReadOnlySpan<int> reached)
     {
         var end = start + 1;

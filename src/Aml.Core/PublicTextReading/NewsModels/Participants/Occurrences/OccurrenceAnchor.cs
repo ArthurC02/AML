@@ -1,7 +1,5 @@
 namespace Aml.Core.PublicTextReading.NewsModels.Participants.Occurrences;
 
-/// <summary>One trigger of an occurrence: its end, the label's triggers in the sentence, the clause round it (the chunk), the
-/// cue words written there, and which persons are named in its clause (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 internal sealed record OccurrenceAnchor(int Anchor, int End, int[] Cues, string Chunk, bool[] Same)
 {
     private static readonly string[] PriorWords = ["曾經", "先前", "前案", "前科", "曾因", "刑滿", "前次", "前已", "曾遭"];

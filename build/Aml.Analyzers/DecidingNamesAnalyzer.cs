@@ -5,12 +5,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Aml.Analyzers;
 
-/// <summary>
-/// AML0008: a file may not name a Core namespace its part has no business with (the platform and the contracts decide
-/// nothing about a customer; the job dispatcher, the search and the hosts' shared project name no later Context): no file
-/// under a row's path (Rules/deciding-names.txt), its project file included, names the row's Core namespace by a using or a
-/// qualified name, its nested namespaces included. Read as AML0006 reads; the project file as written.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class DecidingNamesAnalyzer : DiagnosticAnalyzer
 {
@@ -31,7 +25,6 @@ public sealed class DecidingNamesAnalyzer : DiagnosticAnalyzer
 
     private static void Analyze(CompilationAnalysisContext context, Repository repo)
     {
-        // A row is read in the project holding its path; Aml.Core, which sees every project file, answers for the file and each row.
         if (!repo.IsCore && !repo.Files(Repository.RulesFolder + RuleFileName, "").Any()) return;
         var rules = repo.Rules(RuleFileName);
         rules.AllFields(2);

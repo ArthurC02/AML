@@ -5,7 +5,6 @@ namespace Aml.Infra.PublicTextReading.Onnx;
 
 internal static class EncoderSession
 {
-    /// Half the cores, idle threads sleeping: the fastest setting measured (watchlist-and-adverse-information.md#three-readers).
     internal static SessionOptions Options()
     {
         var options = new SessionOptions { IntraOpNumThreads = Math.Max(1, Environment.ProcessorCount / 2) };
@@ -13,7 +12,6 @@ internal static class EncoderSession
         return options;
     }
 
-    /// <summary>Each in order and checked as it opens; when one fails, those opened are disposed and the failure passes on.</summary>
     internal static T[] OpenAll<T>(IReadOnlyList<Func<T>> factories, Action<T, int>? check = null) where T : IDisposable
     {
         var opened = new List<T>(factories.Count);

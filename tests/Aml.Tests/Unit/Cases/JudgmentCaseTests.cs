@@ -9,8 +9,6 @@ using Aml.Services.Ports;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>A court judgment in a Case's input (external-sources.md#the-judgment-lookup-of-a-case): its persons compared as a
-/// web page's are, and named a judgment wherever a person reads of it. Invented names.</summary>
 [Unit(typeof(TxtCaseReader), typeof(CaseAnalyzer), typeof(ExplanationBuilder))]
 public class JudgmentCaseTests
 {
@@ -44,7 +42,6 @@ public class JudgmentCaseTests
         Assert.Equal($"裁判書_{judgment.PageId}.json", PageSnapshots.JudgmentFileName(judgment.PageId));
     }
 
-    // The same pair from the same text: only where it came from is worded otherwise.
     [Fact]
     public void A_judgment_is_decided_as_the_same_text_on_a_web_page_and_never_worded_a_web_page()
     {

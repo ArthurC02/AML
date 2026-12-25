@@ -2,7 +2,6 @@ using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
 
 namespace Aml.Infra.PartiesAndLists.Txt;
 
-/// <summary>A Profile's tables by key, and the findings its readers make on them.</summary>
 internal sealed class ProfileTables(Dictionary<string, List<string[]>> tables)
 {
     public List<string> Findings { get; } = [];

@@ -7,18 +7,12 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Aml.Analyzers;
 
-/// <summary>
-/// AML0020: no build file the analyzed projects read switches the build's rules off (Rules/build-switches.txt). Read in
-/// Aml.Core, which is given every project and build file of src/ and tests/ and the root's; RepositoryFilesTests reads the
-/// same files from disk, since Aml.Core's own project file could switch off the analyzer that reads it.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class BuildSwitchesAnalyzer : DiagnosticAnalyzer
 {
     public const string Id = "AML0020";
     public const string RuleFileName = "build-switches.txt";
 
-    // Spelt in two parts so that this file is not itself a source naming the attribute.
     public const string SuppressionName = "Suppress" + "Message";
     private static readonly DiagnosticDescriptor Rule = Report.Rule(Id, "Build files keep the rules on");
     private const string SubsetOnly = "only harness/mutate.ps1 chooses a subset build of the tests";
@@ -56,7 +50,6 @@ public sealed class BuildSwitchesAnalyzer : DiagnosticAnalyzer
             && (name.StartsWith("Directory.Build.", StringComparison.Ordinal) || name == ".editorconfig" || BuildExtensions.Any(e => name.EndsWith(e, StringComparison.Ordinal)));
     }
 
-    /// <summary>What in one build file can switch a rule off, each with its line.</summary>
     public static IEnumerable<(int Line, string Message)> Find(string path, string text, Switches switches)
     {
         if (path.EndsWith(".rsp", StringComparison.Ordinal)) return [(1, $"{path}: a response file can set any property: none is read")];
@@ -98,7 +91,6 @@ public sealed class BuildSwitchesAnalyzer : DiagnosticAnalyzer
     private static bool IsReference(XElement e, Switches switches) =>
         e.Name.LocalName == "ProjectReference" && e.Attributes().Any(a => a.Value.IndexOf(switches.ReferenceName, StringComparison.OrdinalIgnoreCase) >= 0);
 
-    /// <summary>Each place a text names the suppression attribute (an alias's declaration too), and the diagnostic it names right after, if any.</summary>
     public static IEnumerable<(int Line, string? Id)> Suppressions(string text)
     {
         for (var at = text.IndexOf(SuppressionName, StringComparison.Ordinal); at >= 0; at = text.IndexOf(SuppressionName, at + 1, StringComparison.Ordinal))
@@ -109,7 +101,6 @@ public sealed class BuildSwitchesAnalyzer : DiagnosticAnalyzer
     }
 }
 
-/// <summary>Rules/build-switches.txt read: the analyzers' reference and its one condition, the settings, the warning switches and the ids they may not name, the allowed suppressions.</summary>
 public sealed class Switches
 {
     private Switches(RuleFile rules)
@@ -133,7 +124,6 @@ public sealed class Switches
     public IReadOnlyList<string> Ids { get; }
     public IReadOnlyList<(RuleRow Row, string Path, string Id)> Attributes { get; }
 
-    /// <summary>The subset build's properties, each with the one build file that may set it, if any.</summary>
     public IReadOnlyList<(string Name, string? File)> Subset { get; }
 
     public static Switches Read(RuleFile rules) => new(rules);

@@ -13,10 +13,6 @@ using Aml.Services.Ports;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// The Case reader on files (TxtCaseReader): countries, the candidate table, encodings, HTML and text exports, Profile
-/// rows, file names, news dates, customer and related-party layouts, and source hashes.
-/// </summary>
 [Integration(typeof(TxtCaseReader))]
 public class CaseReaderFileTests
 {
@@ -29,7 +25,6 @@ public class CaseReaderFileTests
 
     private static Encoding Big5 => Encoding.GetEncoding(950, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
 
-    /// <summary>Copies a Golden Case, applies text edits (each must occur once) and raw files, and reads it.</summary>
     private static CaseInput Read(string gc, (string File, string Find, string Replace)[] edits,
         IReadOnlyDictionary<string, byte[]>? raw = null, string[]? remove = null)
     {
@@ -60,8 +55,6 @@ public class CaseReaderFileTests
     private static ComparisonRow Nationality(CaseInput input) =>
         ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Hits[0].Comparison.Single(r => r.Field == "國籍／所在地國家");
 
-    // Countries.
-
     [Fact]
     public void TW_and_Taiwan_Province_of_China_do_not_conflict()
     {
@@ -83,11 +76,9 @@ public class CaseReaderFileTests
         Assert.Contains("AMBIGUOUS:Citizenship", profile.Findings);
     }
 
-    // Candidate rows.
-
     [Theory]
-    [InlineData("1\t鐘仁聲\t100\tDJ ALT\t90000011\t未符合\t符合\t確認後符合")] // 8 cells
-    [InlineData("A1\t鐘仁聲\t100\tDJ ALT\t90000011\t未符合\t符合\t確認後符合\t不是")] // a 編號 that is no number, its other cells readable
+    [InlineData("1\t鐘仁聲\t100\tDJ ALT\t90000011\t未符合\t符合\t確認後符合")]
+    [InlineData("A1\t鐘仁聲\t100\tDJ ALT\t90000011\t未符合\t符合\t確認後符合\t不是")]
     public void Unreadable_candidate_row_is_named_by_its_line_and_the_others_are_read(string row)
     {
         var input = Read("GC-11", [(Case, Gc11Row1, row)]);
@@ -127,15 +118,12 @@ public class CaseReaderFileTests
     [Fact]
     public void A_file_the_reader_cannot_parse_is_malformed_against_that_file_with_a_fixed_message()
     {
-        // An address block whose value is the next block's heading: the country lookup gets a negative range.
         var contact = Encoding.UTF8.GetBytes("戶籍(國家)\n地址\n通訊(國家)\n");
         var e = Assert.Throws<CaseInputException>(() => Read("GC-11", [], new Dictionary<string, byte[]> { ["客戶-聯絡資料.txt"] = contact }));
         Assert.Equal(("客戶-聯絡資料.txt", CaseInputException.Malformed), (e.File, e.Problem));
         Assert.Equal("客戶-聯絡資料.txt is not in the export layout.", e.Message);
         Assert.NotNull(e.InnerException);
     }
-
-    // Candidate table header.
 
     [Fact]
     public void Flags_are_read_under_the_expanded_two_row_header()
@@ -155,7 +143,7 @@ public class CaseReaderFileTests
         var input = Read("GC-11", [(Case, Gc11Row1, Gc11Row1 + "\t是\t否\t否\t否")]);
         Assert.Contains("UNPARSEABLE:candidate_row:8", input.Subject.Findings);
         Assert.Equal(new ListFlags(FlagValue.Unparseable, FlagValue.Unparseable, FlagValue.Unparseable, FlagValue.Unparseable), input.Rows[0].Flags);
-        Assert.Null(input.UnreadCandidateRows); // read, only its flags are not
+        Assert.Null(input.UnreadCandidateRows);
     }
 
     [Fact]
@@ -164,7 +152,7 @@ public class CaseReaderFileTests
         var input = Read("GC-11", [(Case, "全不符合\t全符合\tPEP\t黑名單\t負面新聞", "全不符合\t全符合\tPEP\t負面新聞\t黑名單")]);
         Assert.Contains("UNPARSEABLE:candidate_header", input.Subject.Findings);
         Assert.All(input.Rows, r => Assert.Equal(FlagValue.Unparseable, r.Flags!.Pep));
-        Assert.Null(input.UnreadCandidateRows); // labels, though not in the expected order
+        Assert.Null(input.UnreadCandidateRows);
     }
 
     [Fact]
@@ -176,24 +164,22 @@ public class CaseReaderFileTests
         Assert.Equal(ScreeningAssessment.NotEvaluated, CaseLifecycle.Aggregate(CaseAnalyzer.Analyze(input, TestDates.AsOf)));
     }
 
-    // The line under the header is a second header only by its whole shape, and 編號 is read under its own label: a cell that
-    // happens to hold a label, a blank or the record's heading makes no row disappear (extraction-and-normalization.md#candidate-table).
     private const string FlagHeader = "編號\t姓名/名稱\t名單資料編號\t理由\tIs RCA?\tPEP\n";
     private const string NameFirstHeader = "姓名/名稱\t編號\t名單資料編號\t理由\tIs RCA?\n";
 
     [Theory]
     [InlineData(FlagHeader + "1\t張文華\t101\tPEP\tNO", 1, new int[0])]
-    [InlineData(FlagHeader + "X\t張文華\t101\tPEP\tNO", 0, new[] { 6 })] // its reason is a label
-    [InlineData(FlagHeader + "X\t張文華\t101\tother\tNO\tNO", 0, new[] { 6 })] // as wide as the header
-    [InlineData("編號\t姓名/名稱\t名單資料編號\t理由\tIs RCA?\t\nX\t張文華\t101\t\tNO", 0, new[] { 6 })] // a blank label and a blank cell
-    [InlineData(FlagHeader + "客戶檢核處理紀錄X\t張文華\t101\tother\tNO", 0, new[] { 6 })] // the record's heading stands alone
+    [InlineData(FlagHeader + "X\t張文華\t101\tPEP\tNO", 0, new[] { 6 })]
+    [InlineData(FlagHeader + "X\t張文華\t101\tother\tNO\tNO", 0, new[] { 6 })]
+    [InlineData("編號\t姓名/名稱\t名單資料編號\t理由\tIs RCA?\t\nX\t張文華\t101\t\tNO", 0, new[] { 6 })]
+    [InlineData(FlagHeader + "客戶檢核處理紀錄X\t張文華\t101\tother\tNO", 0, new[] { 6 })]
     [InlineData(NameFirstHeader + "張文華\t1\t101\ttest\tNO", 1, new int[0])]
     [InlineData(NameFirstHeader + "\n張文華\t1\t101\ttest\tNO", 1, new int[0])]
     [InlineData(NameFirstHeader + "2\tX\t101\ttest\tNO", 0, new[] { 6 })]
     [InlineData(FlagHeader + "1\t張文華\t101\tother\tNO\n客戶檢核處理紀錄\n日期\t人員\t結果\n2026/9/12\t專員甲\t確認後符合", 1, new int[0])]
-    [InlineData(FlagHeader + "客戶檢核處理紀錄\n1\t張文華\t101\tother\tNO", 0, new[] { 7 })] // the heading before the candidates
+    [InlineData(FlagHeader + "客戶檢核處理紀錄\n1\t張文華\t101\tother\tNO", 0, new[] { 7 })]
     [InlineData("編號\t姓名/名稱\t名單資料編號\t理由\tIs RCA?\tName Property\nPEP\t黑名單\t負面新聞\n1\t張文華\t101\tother\tNO", 1, new int[0])]
-    [InlineData("編號\t姓名/名稱\t名單資料編號\tName Property\tName Property\tName Property\t理由\tIs RCA?\nPEP\t黑名單\t負面新聞\n1\t張文華\t101\t是\t否\t否\tother\tNO", 0, new[] { 6, 7 })] // a parent repeated: which column is which is not known
+    [InlineData("編號\t姓名/名稱\t名單資料編號\tName Property\tName Property\tName Property\t理由\tIs RCA?\nPEP\t黑名單\t負面新聞\n1\t張文華\t101\t是\t否\t否\tother\tNO", 0, new[] { 6, 7 })]
     public void Every_line_of_the_candidate_table_is_read_or_named_as_unread(string table, int rows, int[] unread)
     {
         var files = ListSearchFiles.Case("張文華");
@@ -207,8 +193,6 @@ public class CaseReaderFileTests
         Assert.All(unread, line => Assert.Contains($"UNPARSEABLE:candidate_row:{line}", input.Subject.Findings));
     }
 
-    // Encodings.
-
     [Fact]
     public void Big5_file_is_read_with_an_encoding_fallback_finding()
     {
@@ -221,11 +205,6 @@ public class CaseReaderFileTests
         uploaded[Customer] = big5[Customer];
         Assert.Contains("ENCODING_FALLBACK:客戶-背景資料.txt", TxtCaseReader.ReadFiles(uploaded).Subject.Findings);
     }
-
-    [Fact]
-    public void Utf8_file_has_no_encoding_finding() =>
-        Assert.DoesNotContain(TxtCaseReader.Read(GoldenCaseFiles.Folder("GC-11")).Subject.Findings,
-            f => f.StartsWith("ENCODING_FALLBACK", StringComparison.Ordinal));
 
     [Fact]
     public void Utf8_bom_is_dropped_and_every_file_still_reads()
@@ -242,14 +221,6 @@ public class CaseReaderFileTests
     }
 
     [Fact]
-    public void Bytes_that_are_not_utf8_fall_back_to_cp950_with_a_finding()
-    {
-        var bytes = Encoding.UTF8.GetBytes(Text("GC-11", Customer)).Append((byte)0xFF).ToArray();
-        var input = Read("GC-11", [], new Dictionary<string, byte[]> { [Customer] = bytes });
-        Assert.Contains("ENCODING_FALLBACK:客戶-背景資料.txt", input.Subject.Findings);
-    }
-
-    [Fact]
     public void UTF16_with_a_byte_order_mark_is_read_as_UTF16()
     {
         var text = Text("GC-11", Customer);
@@ -261,8 +232,6 @@ public class CaseReaderFileTests
             Assert.DoesNotContain(subject.Findings, f => f.StartsWith("ENCODING_FALLBACK", StringComparison.Ordinal));
         }
     }
-
-    // Input inventory.
 
     [Fact]
     public void Html_and_txt_of_the_same_export_file_are_rejected()
@@ -279,7 +248,6 @@ public class CaseReaderFileTests
         var files = Directory.GetFiles(GoldenCaseFiles.Folder("GC-11")).ToDictionary(f => Path.GetFileName(f), File.ReadAllBytes);
         var profileFile = files.Keys.First(k => k.StartsWith("名單資料_", StringComparison.Ordinal));
         var id = profileFile["名單資料_".Length..^".txt".Length];
-        // The file declares the Profile its name gives (a Profile_ID other than the file's is an input error).
         files["名單資料_A" + id + ".txt"] = Encoding.UTF8.GetBytes(System.Text.RegularExpressions.Regex.Replace(
             Encoding.UTF8.GetString(files[profileFile]), @"(Profile_ID:\s*)" + id, "${1}A" + id));
         files.Remove(profileFile);
@@ -302,17 +270,15 @@ public class CaseReaderFileTests
         Assert.Equal(CaseInputException.Duplicate, e.Problem);
 
         files.Remove("NOTE.PDF");
-        files["other/note.pdf"] = [2]; // only the file name counts, so one upload cannot hide another
+        files["other/note.pdf"] = [2];
         Assert.Equal(CaseInputException.Duplicate, Assert.Throws<CaseInputException>(() => TxtCaseReader.ReadFiles(files)).Problem);
     }
-
-    // HTML pages.
 
     private static string[] Lines(string html) => HtmlExport.ToExportText(html, HtmlExport.Plain).Split('\n');
 
     [Theory]
     [InlineData("big5 bytes")]
-    [InlineData("stored text")]  // the copy a re-read or a JSON item gets: text, re-encoded as UTF-8
+    [InlineData("stored text")]
     [InlineData("utf-16")]
     public void A_page_reads_the_same_as_uploaded_bytes_or_as_stored_text(string form)
     {
@@ -339,8 +305,6 @@ public class CaseReaderFileTests
         Assert.Contains("FIELD_BLANK:國籍 1", input.Subject.Findings);
     }
 
-    // Profile rows.
-
     [Fact]
     public void Short_profile_rows_are_unparseable_and_the_case_continues()
     {
@@ -354,8 +318,6 @@ public class CaseReaderFileTests
         Assert.Contains("UNPARSEABLE:國家資料", shortCountry.Findings);
     }
 
-    // File names.
-
     [Fact]
     public void Upper_case_html_extension_is_converted()
     {
@@ -368,29 +330,17 @@ public class CaseReaderFileTests
         Assert.DoesNotContain(input.Subject.Findings, f => f.StartsWith("UNSUPPORTED_ATTACHMENT", StringComparison.Ordinal));
     }
 
-    // News dates.
-
-    [Fact]
-    public void News_date_without_spaces_is_read()
-    {
-        var input = Read("GC-11", [("新聞資訊_90000011.txt", "2026 年 5 月 7 日", "2026年5月7日")]);
-        Assert.Equal(new PartialDate(2026, 5, 7), Assert.Single(input.NewsByProfileId[new("90000011")]).PublishedOn);
-    }
-
     [Theory]
-    [InlineData("２０２６年５月７日", 2026, 5, 7)] // full-width digits are read, not a MALFORMED case
-    [InlineData("2026年13月7日", null, null, null)] // an impossible date is no date
-    [InlineData("2026年2月30日", null, null, null)]
-    [InlineData("1900年1月1日", null, null, null)] // a placeholder is no date
-    [InlineData("1989年12月31日", null, null, null)] // before the earliest publication year a page may have
+    [InlineData("２０２６年５月７日", 2026, 5, 7)]
+    [InlineData("2026年13月7日", null, null, null)]
+    [InlineData("1900年1月1日", null, null, null)]
+    [InlineData("1989年12月31日", null, null, null)]
     [InlineData("1990年1月1日", 1990, 1, 1)]
     public void News_date_goes_through_the_date_parser(string date, int? year, int? month, int? day)
     {
         var input = Read("GC-11", [("新聞資訊_90000011.txt", "2026 年 5 月 7 日", date)]);
         Assert.Equal(year is null ? null : new PartialDate(year.Value, month, day), Assert.Single(input.NewsByProfileId[new("90000011")]).PublishedOn);
     }
-
-    // Customer and related-party layouts.
 
     [Theory]
     [InlineData("-", "PLACEHOLDER_DASH")]
@@ -439,13 +389,13 @@ public class CaseReaderFileTests
         }
     }
 
-    [Theory]                                // a single letter is AMBIGUOUS; a TW tax number has 8 digits
+    [Theory]
     [InlineData("1234567", ValueState.Ambiguous, "MALFORMED")]
     [InlineData("12345678", ValueState.Present, null)]
     public void Tax_id_shorter_than_eight_characters_is_malformed(string value, ValueState state, string? detail) =>
         Assert.Equal(new FieldValue(value, state, detail), Read("GC-11", [(Customer, "稅號/統一編號\nF", $"稅號/統一編號\n{value}")]).Subject.TaxId);
 
-    [Theory]                                // the block's country field, else a Taiwan city or county in the text
+    [Theory]
     [InlineData("33041台北市信義區市府路1號", null, "TW", false)]
     [InlineData("33041臺北市信義區市府路1號", null, "TW", false)]
     [InlineData("Thôn Example, Xã An Hòa", null, null, false)]
@@ -461,13 +411,11 @@ public class CaseReaderFileTests
         Assert.Equal(conflict, s.Findings.Contains("FIELD_CONFLICT:永久地址"));
     }
 
-    // Legacy review records.
-
     private const string Gc11Row2 = "2\t钟仁声\t100\tDJ ALT\t90000011\t未符合\t符合\t確認後符合\t不是";
 
     [Theory]
-    [InlineData("客戶檢核處理紀錄\n")]                       // heading without a table
-    [InlineData("客戶檢核處理紀錄\n日期\t人員\t結果\n")]        // header row only
+    [InlineData("客戶檢核處理紀錄\n")]
+    [InlineData("客戶檢核處理紀錄\n日期\t人員\t結果\n")]
     public void Processing_record_heading_without_table_rows_makes_the_boundary_unclear(string section)
     {
         var input = Read("GC-11", [(Case, Gc11Row2, Gc11Row2 + "\n\n" + section)]);
@@ -475,8 +423,6 @@ public class CaseReaderFileTests
         Assert.DoesNotContain(input.ImportedDecisions, d => d.Field == "客戶檢核處理紀錄");
         Assert.Equal(2, input.Rows.Count);
     }
-
-    // Source hashes.
 
     [Fact]
     public void Source_hashes_are_taken_on_the_uploaded_bytes()

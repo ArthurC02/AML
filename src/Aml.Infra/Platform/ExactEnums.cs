@@ -3,7 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace Aml.Infra.Platform;
 
-/// <summary>The strict reading's enums (<see cref="PlatformJson.Wire"/>): a value is exactly one of its names.</summary>
 internal sealed class ExactEnums : JsonConverterFactory
 {
     public override bool CanConvert(Type typeToConvert) => typeToConvert.IsEnum;

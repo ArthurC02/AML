@@ -27,7 +27,6 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
     private sealed record LineageRow(string InputFilesJson, string ProfilesJson, string SourcePolicyVersion, string CodeCatalogVersion, long SchemaVersion, string AppVersion, string AsOf,
         string? NewsModelVersion, string? PagesJson, string NameFrequencyJson, string MatchWeightParameters, string ScorePolicyVersion);
 
-    // Settable properties, not a constructor: the change count is NULL on a first revision, which a constructor match cannot type.
     private sealed class RevisionRow
     {
         public long Revision { get; set; }
@@ -49,8 +48,6 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
                     tx, cancellationToken: ct)).ConfigureAwait(false);
                 return record;
             }
-            // The primary key too: a replayed batch item brings its job's id, already stored with the same trigger and subject,
-            // and which constraint SQLite reports first is not specified.
             catch (SqliteException e) when (e.SqliteExtendedErrorCode is SqliteDatabase.SqliteUniqueViolation or SqliteDatabase.SqlitePrimaryKeyViolation)
             {
                 return await ExistingCaseOfSameTriggerAndSubjectAsync(c, tx, record, ct).ConfigureAwait(false);
@@ -74,8 +71,6 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
     public Task<bool> AcceptAnalysisAsync(AnalysisRecord analysis, CaseStatus status, IReadOnlyDictionary<string, string>? files, CancellationToken ct) =>
         db.WriteAsync((c, tx) => AcceptAnalysisAsync(c, tx, analysis, status, files, ct), ct);
 
-    // One savepoint: the analysis, its facts and its input are stored together or not at all; a late revision is kept
-    // as history and only the Case's revision pointer is not moved.
     private async Task<bool> AcceptAnalysisAsync(SqliteConnection c, SqliteTransaction tx, AnalysisRecord analysis, CaseStatus status,
         IReadOnlyDictionary<string, string>? files, CancellationToken ct)
     {
@@ -94,13 +89,11 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
         }
         catch (SqliteException e) when (e.SqliteExtendedErrorCode is SqliteDatabase.SqlitePrimaryKeyViolation or SqliteDatabase.SqliteUniqueViolation)
         {
-            return false; // another analysis took this revision number; the caller re-reads and retries
+            return false;
         }
 
-        // Same transaction: the facts, lineage and quality never disagree with the JSON they index.
         await InsertFactsAsync(c, tx, analysis, ct).ConfigureAwait(false);
 
-        // Same transaction: a revision is never stored without the input it was run on.
         if (files is not null)
             await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.InsertInput"],
                 new { caseId = analysis.CaseId.ToString(), revision = analysis.Revision, filesJson = JsonSerializer.Serialize(files), now }, tx, cancellationToken: ct)).ConfigureAwait(false);
@@ -115,7 +108,7 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
             now,
         }, tx, cancellationToken: ct)).ConfigureAwait(false);
 
-        return moved == 1; // a late revision stays stored as history
+        return moved == 1;
     }
 
     public async Task<AnalysisRecord?> GetAnalysisAsync(CaseId caseId, int revision, CancellationToken ct)
@@ -148,7 +141,6 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
         return rows.Select(r => new RevisionLine((int)r.Revision, ParseTime(r.CreatedAt), ParseCode<ScreeningAssessment>(r.CaseResult), r.Effective, (int?)r.Changes)).ToList();
     }
 
-    // ponytail: "@x IS NULL OR" filters keep one statement; split per filter if the planner skips the indexes at volume.
     public async Task<IReadOnlyList<CaseRecord>> SearchAsync(CaseQuery query, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct)
     {
         await using var c = await db.OpenAsync(ct).ConfigureAwait(false);

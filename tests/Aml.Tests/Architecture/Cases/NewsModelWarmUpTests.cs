@@ -9,20 +9,11 @@ using Aml.Services.PublicTextReading.Stages;
 
 namespace Aml.Tests.Architecture.Cases;
 
-/// <summary>
-/// A Case's news models read the attached news while the language model's answers are awaited (CaseService,
-/// watchlist-and-adverse-information.md#three-readers): each question is computed once, the stored analysis and explanation
-/// are those of the same Case read without the wait, a failing model fails the Case as it would without it, and nothing of
-/// the reading outlives the call.
-/// </summary>
 [Architecture(typeof(CaseService))]
 public sealed class NewsModelWarmUpTests : ServiceTestBase
 {
-    // Only ends a hang: the order of events is set by the tests' gates. Long, as the warm-up is a task on the thread pool,
-    // which a loaded machine can leave unstarted for seconds.
     private static readonly TimeSpan Bound = TimeSpan.FromMinutes(1);
 
-    // GC-02 with one more sentence naming an invented defendant, whom the fake tagger tags as a suspect.
     private static CaseInput Input()
     {
         var files = GoldenCaseFiles.Read("GC-02");
@@ -37,7 +28,6 @@ public sealed class NewsModelWarmUpTests : ServiceTestBase
         public StageAnswer? Read(string text, IReadOnlyList<string> names) => new(LegalStage.Indicted);
     }
 
-    // The language model: answers CONVICTED synchronously (noting the call in order), and, with ahead, awaited.
     private static BudgetedStageReader Llm(ConcurrentQueue<string>? order = null, Func<CancellationToken, Task<StageAnswer?>>? ahead = null) =>
         new("llm", (_, _, _) =>
         {
@@ -45,7 +35,6 @@ public sealed class NewsModelWarmUpTests : ServiceTestBase
             return new(LegalStage.Convicted);
         }, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90), ahead is null ? null : (_, _, _, ct) => ahead(ct));
 
-    // Tags every 張文華 a suspect and gives each pair an indictment; counts each question, runs onTag inside Tag.
     private sealed class Model(Action? onTag = null, Exception? fail = null, ConcurrentQueue<string>? order = null) : INewsModel
     {
         private int _active;
@@ -184,7 +173,6 @@ public sealed class NewsModelWarmUpTests : ServiceTestBase
             inTag.TrySetResult();
             release.Task.Wait(ct);
         });
-        // The caller cancels once the news model is reading; the call then waits for the cancellation to reach it.
         var llm = Llm(ahead: async token =>
         {
             await inTag.Task.WaitAsync(Bound, ct);
@@ -200,7 +188,6 @@ public sealed class NewsModelWarmUpTests : ServiceTestBase
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => create);
         Assert.Equal(0, await activeAtEnd);
-        // The tagging in progress ended; whether the events were still asked depends on when the stop reached the reading.
         Assert.Equal(1, Assert.Single(model.Asked, a => a.Key.StartsWith('T')).Value);
         Assert.Equal(0, (await _cases.GetAsync(new CaseId("c-cancel"), ct))!.CurrentRevision);
     }

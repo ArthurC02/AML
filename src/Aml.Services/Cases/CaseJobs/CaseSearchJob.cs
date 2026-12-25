@@ -17,7 +17,6 @@ public sealed class CaseSearchJob(SearchService searches, KeptPages keptPages, I
 
     public bool Configured => searches.Configured;
 
-    /// <summary>Null for a Case unknown or without an analysis.</summary>
     public async Task<Core.Search.SearchRun?> SubmitAsync(CaseId caseId, CancellationToken ct) =>
         await cases.GetAsync(caseId, ct).ConfigureAwait(false) is { CurrentRevision: > 0 } ? await searches.QueueAsync(caseId, ct).ConfigureAwait(false) : null;
 
@@ -38,7 +37,6 @@ public sealed class CaseSearchJob(SearchService searches, KeptPages keptPages, I
         return (caseId, revision);
     }
 
-    // The intent in its own write before the Case's: a retry then knows what this attempt set out to write, and any before it.
     private async Task<int?> WriteAsync(SearchId searchId, SearchWriteIntent? earlier, Core.Cases.State.CaseRecord basis, IReadOnlyDictionary<string, string> files,
         Dictionary<string, string> updated, JobAttempt attempt, CancellationToken ct)
     {
@@ -49,15 +47,11 @@ public sealed class CaseSearchJob(SearchService searches, KeptPages keptPages, I
         return await CasePageReanalysis.ReanalyzeAsync(analyses, caseFiles, basis, files, updated, attempt.BeforeWrite, attempt.LastAttempt, ct).ConfigureAwait(false);
     }
 
-    // By one of the intent's files, each naming the run (no client file can: Uploads.Accepted refuses .json).
     private async Task<int?> WrittenAsync(CaseId caseId, SearchWriteIntent? intent, int current, CancellationToken ct) =>
         intent is null ? null
         : (await CasePageReanalysis.WrittenAsync(cases, caseId, intent.BasisRevision, current,
             a => a.Lineage?.InputFiles.Any(f => intent.Files.Contains(new WrittenFile(f.Name, f.Sha256))) == true, ct).ConfigureAwait(false))?.Revision;
 
-    // A page the Case already names as a received page stays that (SOURCE_PAGE); a found page held as it is keeps its file and
-    // the run that wrote it, so pages already in the input as they are, as many unread as it says, write no revision. Where an
-    // earlier attempt that announced its write on this same revision may still stand before it, one is always written: that write is then refused.
     private static Dictionary<string, string> Updated(IReadOnlyDictionary<string, string> files, SettledSearch settled, bool earlierMayWrite)
     {
         var updated = new Dictionary<string, string>(files);

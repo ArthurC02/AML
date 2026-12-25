@@ -5,7 +5,6 @@ using static Aml.Tests.Unit.PublicTextReading.ParticipantInputs;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>Occurrences and the 117 features of a person at one (watchlist-and-adverse-information.md#participants).</summary>
 [Unit(typeof(EventOccurrences), typeof(OccurrenceSentence), typeof(OccurrenceAnchor), typeof(OccurrenceRow), typeof(WordPath), typeof(WordClasses))]
 public sealed class EventOccurrencesTests
 {
@@ -16,7 +15,6 @@ public sealed class EventOccurrencesTests
 
     private static List<EventOccurrence> Read(string sentence, float first, float second) => Occurrences(Asked(sentence, first, second));
 
-    // Three occurrences (the Detention labels) of two persons are six rows.
     [Theory]
     [InlineData(6, 3)]
     [InlineData(5, null)]
@@ -30,7 +28,6 @@ public sealed class EventOccurrencesTests
     [Fact]
     public void One_trigger_gives_an_occurrence_to_each_label_of_its_kind_with_a_row_of_117_a_person()
     {
-        // 張0 文1 華2 與3 李4 大5 明6 共7 同8 遭9 羈10 押11 。12
         var occurrences = Read("張文華與李大明共同遭羈押。", .8f, .3f);
 
         Assert.Equal([Label("Detention"), Label("Detention-Negated"), Label("Detention-Requested")], occurrences.Select(o => o.Label));

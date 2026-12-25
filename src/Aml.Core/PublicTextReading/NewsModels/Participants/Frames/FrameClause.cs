@@ -4,8 +4,6 @@ using Aml.Core.PublicTextReading.ProcedureEvents;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Participants.Frames;
 
-/// <summary>The clause round a trigger, widened a clause at a time towards the persons it is about
-/// (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 internal sealed record FrameClause(IReadOnlyList<string> Sentences, int SentenceIndex, int Left, int Right, string Span, int Depth, bool Cross)
 {
     internal const int MaxDepth = 2, MaxEarlierSentence = 160;
@@ -20,8 +18,6 @@ internal sealed record FrameClause(IReadOnlyList<string> Sentences, int Sentence
         return new(sentences, j, left, right, line[left..right], 0, false);
     }
 
-    /// <summary>The clause before, joined; at a sentence's start the sentence before, of at most <see cref="MaxEarlierSentence"/> characters, after which it
-    /// widens no more; null where it stops: a sentence end, a stop word or a trigger in what would be added.</summary>
     internal FrameClause? Extend()
     {
         var line = Sentences[SentenceIndex];

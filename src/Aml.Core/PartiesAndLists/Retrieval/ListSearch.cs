@@ -19,8 +19,6 @@ public sealed record ListSearchSnapshot(
 
 public static class ListSearch
 {
-    /// <summary>identity-adjudication.md#the-list-search-of-a-case</summary>
-    /// <param name="searchDocuments">The subject's documents the search keys on (IdentityDecisionPolicy.SearchDocuments).</param>
     public static IReadOnlyList<RetrievedCandidate> Candidates(ProfileIndex index, ScreenedSubject subject, IReadOnlyCollection<Document> searchDocuments) =>
         index.Candidates(subject.Names, searchDocuments, organisations: subject.IsEntity);
 

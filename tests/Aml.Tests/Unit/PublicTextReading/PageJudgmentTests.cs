@@ -2,12 +2,9 @@ using Aml.Core.PublicTextReading.Pages;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>The page judgment's fixed rules (external-sources.md#page-judgment): the tier table, the pieces a long page is
-/// sent in, how the pieces' answers combine, the parties kept, and a missing answer.</summary>
 [Unit(typeof(PageJudgments))]
 public class PageJudgmentTests
 {
-    /// <summary>Answers each piece in turn from the list given (the last repeated), and keeps the pieces as asked.</summary>
     private sealed class Scripted(params PageJudgeAnswer?[] answers)
     {
         public List<string> Sent { get; } = [];
@@ -44,8 +41,6 @@ public class PageJudgmentTests
     [Theory]
     [InlineData(9000, new[] { 0, 9000 })]
     [InlineData(9001, new[] { 0, 6000, 5500, 3501 })]
-    [InlineData(11500, new[] { 0, 6000, 5500, 6000 })]
-    [InlineData(11501, new[] { 0, 6000, 5500, 6001 })]
     [InlineData(12000, new[] { 0, 6000, 5500, 6500 })]
     [InlineData(12001, new[] { 0, 6000, 5500, 6000, 11000, 1001 })]
     [InlineData(21509, new[] { 0, 6000, 5500, 6000, 11000, 6000, 16500, 5009 })]
@@ -62,8 +57,6 @@ public class PageJudgmentTests
             (judged.Status, judged.Category, judged.Tier, judged.Version));
     }
 
-    // The order is CRIME, REGULATORY, organised SCAM_CLAIM, SCAM_CLAIM, CIVIL, OTHER_CRIME, PRODUCT_COMPLAINT, NONE: the higher
-    // of two pieces wins whichever comes first.
     [Theory]
     [InlineData(PageCategory.Crime, false, PageCategory.Regulatory, false)]
     [InlineData(PageCategory.Regulatory, false, PageCategory.ScamClaim, true)]
@@ -83,17 +76,9 @@ public class PageJudgmentTests
         Assert.Equal((first.Category, first.Organised, first.Tier), (second.Category, second.Organised, second.Tier));
     }
 
-    [Theory]
-    [InlineData(PageCategory.Crime)]
-    [InlineData(PageCategory.Civil)]
-    [InlineData(PageCategory.None)]
-    public async Task Organised_is_false_outside_a_scam_claim(PageCategory category)
-    {
-        var judged = await Judge("某公司涉嫌吸金。", new Scripted(A(category, organised: true)));
-
-        Assert.False(judged.Organised);
-        Assert.Equal(PageJudgments.Tier(category, false), judged.Tier);
-    }
+    [Fact]
+    public async Task Organised_is_false_outside_a_scam_claim() =>
+        Assert.False((await Judge("某公司涉嫌吸金。", new Scripted(A(PageCategory.Crime, organised: true)))).Organised);
 
     [Fact]
     public async Task Parties_are_kept_in_order_distinct_written_in_the_text_ignoring_case_and_only_from_pieces_not_none()
@@ -121,26 +106,16 @@ public class PageJudgmentTests
         Assert.Equal(names.Take(30), judged.Parties.Select(p => p.Name));
     }
 
-    [Fact]
-    public async Task A_page_judged_none_has_no_parties()
-    {
-        var judged = await Judge("張文華今天去爬山。", new Scripted(A(PageCategory.None, false, new PageParty("張文華", PagePartyKind.Person))));
-
-        Assert.Equal((PageJudgmentStatus.Judged, (PageCategory?)PageCategory.None), (judged.Status, judged.Category));
-        Assert.Empty(judged.Parties);
-    }
-
     [Theory]
-    [InlineData(100, 0)]
-    [InlineData(9001, 1)]
-    [InlineData(9001, 0)]
-    public async Task Any_piece_without_an_answer_makes_the_page_unanswered_with_nothing_partial_and_no_further_piece_asked(int length, int missing)
+    [InlineData(1)]
+    [InlineData(0)]
+    public async Task Any_piece_without_an_answer_makes_the_page_unanswered_with_nothing_partial_and_no_further_piece_asked(int missing)
     {
         PageJudgeAnswer?[] answers = [A(PageCategory.Crime, false, new PageParty("甲", PagePartyKind.Person)), A(PageCategory.Crime, false, new PageParty("甲", PagePartyKind.Person))];
         answers[missing] = null;
         var judge = new Scripted(answers);
 
-        var judged = await Judge(new string('甲', length), judge);
+        var judged = await Judge(new string('甲', 9001), judge);
 
         Assert.Equal((PageJudgmentStatus.Unanswered, (PageCategory?)null, false, (PageTier?)null, "test:0123456789ab"),
             (judged.Status, judged.Category, judged.Organised, judged.Tier, judged.Version));

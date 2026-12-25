@@ -10,8 +10,6 @@ using Aml.Services.Ports;
 
 namespace Aml.Infra.PublicTextReading.Platform;
 
-/// <summary>The bank's client of the platform's <c>lookupPersons</c>, for judgments alone (platform-contract.md#operations): the name
-/// forms and the birth year leave in the body and nowhere else. An answer lacking a value refuses the whole lookup.</summary>
 public sealed class PlatformJudgmentLookup(HttpClient http, TimeSpan timeout, TimeProvider clock, Action<int?, TimeSpan>? observe = null) : IJudgmentLookup
 {
     public const string LookupPersons = "lookupPersons";
@@ -32,7 +30,6 @@ public sealed class PlatformJudgmentLookup(HttpClient http, TimeSpan timeout, Ti
             judgments.UnionWith(answers[^1].Persons.Select(p => p.Document.JudgmentId!));
         }
         while (next is not null && judgments.Count(NotHeld) < most && tokens.Add(next));
-        // A position answered twice would be read for ever.
         if (next is not null && judgments.Count(NotHeld) < most) throw Holds("$.nextPageToken");
         List<JudgmentId> ordered = [.. judgments.OrderBy(id => DocumentKeys.PageOf(id).ToString(), StringComparer.Ordinal)];
         List<JudgmentId> past = [.. ordered.Where(NotHeld).Skip(most)];
@@ -42,7 +39,6 @@ public sealed class PlatformJudgmentLookup(HttpClient http, TimeSpan timeout, Ti
             answers.Sum(a => a.LeftOut),
             [.. more ? [LookupIncompleteness.MorePages] : (LookupIncompleteness[])[],
                 .. answers.SelectMany(a => a.Incomplete).Where(c => c != LookupIncompleteness.MorePages).Distinct().Order()],
-            // The index read first: what came later may be on some answers only.
             answers.Select(a => a.Coverage).MinBy(c => c.IndexReadAt)!);
 
         bool NotHeld(JudgmentId id) => !held.Contains(id);
@@ -62,7 +58,6 @@ public sealed class PlatformJudgmentLookup(HttpClient http, TimeSpan timeout, Ti
 
     private static InvalidDataException Holds(string at) => new($"The platform's lookup answer holds no valid value at {at}.");
 
-    // The path of the first value the operation cannot have given for judgments.
     private static string? Unfaithful(LookupPersonsResponse a)
     {
         if (a.Complete != (a.Incomplete.Count == 0)) return "$.complete";

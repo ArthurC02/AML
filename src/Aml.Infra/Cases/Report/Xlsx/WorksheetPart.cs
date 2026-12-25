@@ -65,7 +65,6 @@ internal static class WorksheetPart
         x.WriteEndElement();
     }
 
-    // Ids such as 90000031 are text on purpose; without this Excel flags each one as a number stored as text.
     private static void IgnoredNumbersAsText(XmlWriter x, Sheet sheet)
     {
         x.WriteStartElement("ignoredErrors", Main);
@@ -84,7 +83,6 @@ internal static class WorksheetPart
         x.WriteEndElement();
     }
 
-    // A null value is no cell.
     private static void Cell(XmlWriter x, int row, int column, object? value, int? style)
     {
         if (value is null) return;
@@ -106,7 +104,6 @@ internal static class WorksheetPart
         x.WriteEndElement();
     }
 
-    // Approximate width in characters: a CJK or other wide character counts two.
     private static double Width(Sheet sheet, int column)
     {
         static int Display(object? v) => v switch

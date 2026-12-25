@@ -15,7 +15,6 @@ public sealed partial record CaseReport
         var rows = CaseItems(c, r, withIdentifierValues);
         if (r.Lineage is { } l) rows.AddRange(LineageItems(l));
         if (r.Quality is { } q) rows.AddRange(QualityItems(q));
-        // The evidence score table's own note, where a reader of that table looks for what it means.
         rows.Add(Item(DictionaryWords.TableGroup, ScoreTable.Name, ScoringRule.Note));
         rows.AddRange(tables.SelectMany(t => t.Columns.Select(col =>
             Item(DictionaryWords.ColumnGroup, DictionaryWords.Column(t.Name, col.Header), DictionaryWords.ColumnMeaning(col.Field, col.Meaning)))));
@@ -35,7 +34,6 @@ public sealed partial record CaseReport
             Item(CaseWords.Group, CaseWords.AnalysedAt, r.CreatedAt),
             Item(CaseWords.Group, CaseWords.Result, ResultLabels.Of(r.CaseResult)),
             Item(CaseWords.Group, CaseWords.ResultCode, Code(r.CaseResult)),
-            // The case conclusion speaks of the effective revision; another revision only says which one is effective.
             Item(CaseWords.Group, CaseWords.Conclusion, r.Revision == c.EffectiveRevision ? CaseViews.Summary(c, r).Conclusion : CaseWords.NotEffective(c.EffectiveRevision)),
             Item(CaseWords.Group, CaseWords.NotEvaluated, Joined(r.Result.NotEvaluatedProfiles.Select(k => k.ToString()))),
             .. UnseenItems(r.Result),
@@ -44,7 +42,6 @@ public sealed partial record CaseReport
                 r.Explanation?.ChangesFromPreviousRevision is { } changes ? CaseWords.ChangeCount(changes.Count) : CaseWords.FirstAnalysis),
         ];
 
-    // What was not read, all but the lookup's and the search's keeping the Case from closing beside its hits; a revision that is not effective has no conclusion to say it.
     private static IEnumerable<IReadOnlyList<object?>> UnseenItems(CaseAnalysis a)
     {
         if (a.UnreadCandidateRows is { Count: > 0 } rows)
@@ -68,7 +65,6 @@ public sealed partial record CaseReport
         yield return Item(LineageWords.Group, LineageWords.AsOf, l.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         if (l.NewsModelVersion is { } model) yield return Item(LineageWords.Group, LineageWords.NewsModelVersion, model);
         yield return Item(LineageWords.Group, LineageWords.ScorePolicyVersion, l.ScorePolicyVersion);
-        // Named by its statistics file, not by the country code: a country code is also a customer's value, kept out of the default view.
         foreach (var n in l.NameFrequency)
             yield return Item(LineageWords.Group, LineageWords.NameStatistics(n.Source), LineageWords.NameStatisticsSettings(n.DependenceFactor, n.MaxNamesakes));
     }

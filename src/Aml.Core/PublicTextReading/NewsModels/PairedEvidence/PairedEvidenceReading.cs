@@ -12,14 +12,11 @@ using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.TaggedEntity
 
 namespace Aml.Core.PublicTextReading.NewsModels.PairedEvidence;
 
-/// <summary>The opt-in decision of each subject's events over the reading's listed ones (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 internal static class PairedEvidenceReading
 {
     private static readonly Dictionary<(NewsEventType, NewsCertainty), string> Heads =
         EventLabels.All.ToDictionary(h => EventAnswers.Label(h)!.Value, h => h);
 
-    /// <summary>Replaces the listed events of each decided subject by its decided ones, a subject that cannot be decided keeping what
-    /// was listed; false, changing nothing, when the document cannot be read.</summary>
     internal static bool Revise(List<EventAnswers.ListedEvents> best, EventRoster roster, IReadOnlyList<LoggedAnswer> answers, IReadOnlyList<string> tagged,
         bool profileMode, PairedModels models)
     {
@@ -30,14 +27,11 @@ internal static class PairedEvidenceReading
         return decided is not null;
     }
 
-    /// <summary>Each subject decided once; a subject that cannot be decided is left out. Null for the whole document when a shared
-    /// input does not have the expected shape or passes a bound.</summary>
     private static List<DecidedEvents>? Decide(EventRoster roster, List<OwnerEntity> owners, IReadOnlyList<LoggedAnswer> answers, IReadOnlyList<string> tagged,
         bool profileMode, PairedModels models)
     {
         var d = Guarded(() => Document(roster, owners, answers, tagged, profileMode, models));
         if (d is null) return null;
-        // By reference: two entities read alike are still two.
         int Index(OwnerEntity e) => Enumerable.Range(0, owners.Count).First(i => ReferenceEquals(owners[i], e));
         var subjects = d.Options.Select((o, s) => (s, o.Target, Actors: o.Who.People.Select(Index).ToArray()))
             .Where(t => (t.Target || !profileMode) && t.Actors.Length > 0).ToList();
@@ -76,7 +70,6 @@ internal static class PairedEvidenceReading
         }
     }
 
-    // A listed head the subject did not decide is removed from each of its entities; a decided one none of them lists goes to the first.
     private static void Settle(List<EventAnswers.ListedEvents> best, DecidedEvents d)
     {
         var dropped = d.Entities.SelectMany(e => best[e].Keys.Where(key => Heads.TryGetValue(key, out var h) && !d.Labels.Contains(h)).Select(key => (e, key))).ToList();

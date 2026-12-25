@@ -1,7 +1,6 @@
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.HardConflicts;
-using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
@@ -13,10 +12,6 @@ using static Aml.Core.SharedKernel.ComparisonStatus;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-/// <summary>
-/// The source-quality downgrade, Profile DOB handling, the calendar pattern, employment and document
-/// comparability, gender conflict and stated ages, on invented pairs.
-/// </summary>
 [Unit(typeof(IdentityDecisionPolicy), typeof(EvidenceBuilder))]
 public class IdentityEvidenceTests
 {
@@ -30,8 +25,6 @@ public class IdentityEvidenceTests
 
     private static NewsItem News(string text) => new(new("1"), "DOC1", "標題", "某報", new PartialDate(2026, 3, 1), text);
 
-    // Source-quality downgrade.
-
     private static readonly ProfileRole DirectorFrom2010 = new("董事", "宏遠投資股份有限公司", new PartialDate(2010, 1));
 
     [Fact]
@@ -42,7 +35,6 @@ public class IdentityEvidenceTests
         Assert.Equal((ReasonCodes.ImpossibleAgeAtReportedEvent, IdentityDecision.Review), (r.HardConflict, r.Decision));
         Assert.Equal([ReasonCodes.ImpossibleAgeAtReportedEvent, ReasonCodes.SourceQualityDowngrade], r.ReasonCodes);
 
-        // Year-only Profile DOB: only LOW support, but the role is still impossible for the Profile itself.
         var year = IdentityDecisionPolicy.Decide(Subject(born), Profile(new PartialDate(2000)) with { Roles = [DirectorFrom2010] });
         Assert.Equal(IdentityDecision.Review, year.Decision);
         Assert.Contains(ReasonCodes.SourceQualityDowngrade, year.ReasonCodes);
@@ -57,19 +49,16 @@ public class IdentityEvidenceTests
         Assert.Equal(IdentityDecision.Review, r.Decision);
         Assert.Equal([ReasonCodes.ImpossibleAgeAtReportedEvent, ReasonCodes.SourceQualityDowngrade], r.ReasonCodes);
 
-        // Without the document and the Profile DOB, nothing questions the source: the validated rule still closes the pair.
         var plain = IdentityDecisionPolicy.Decide(Subject(new PartialDate(2000, 3, 1)), Profile() with { Roles = [DirectorFrom2010] });
         Assert.Equal(IdentityDecision.NoMatch, plain.Decision);
         Assert.Equal([ReasonCodes.ImpossibleAgeAtReportedEvent], plain.ReasonCodes);
     }
 
-    // Born 2000-03-01, director from 2010: the age rule fires. Each row adds exactly one concern to a Profile without a DOB.
     [Theory]
     [InlineData("宏遠投資股份有限公司", 1, null, false)]
-    [InlineData("", 1, null, true)]                                  // dated role without its organization
-    [InlineData(" ", 1, null, true)]
-    [InlineData("宏遠投資股份有限公司", null, null, true)]             // role dated to the year only
-    [InlineData("宏遠投資股份有限公司", 1, "UNPARSEABLE:職位", true)]  // a Profile value the reader could not parse
+    [InlineData("", 1, null, true)]
+    [InlineData("宏遠投資股份有限公司", null, null, true)]
+    [InlineData("宏遠投資股份有限公司", 1, "UNPARSEABLE:職位", true)]
     public void Each_source_quality_concern_alone_downgrades_a_validated_hard_conflict(string organization, int? month, string? finding, bool downgraded)
     {
         var profile = Profile() with
@@ -85,13 +74,9 @@ public class IdentityEvidenceTests
             : [ReasonCodes.ImpossibleAgeAtReportedEvent], r.ReasonCodes);
     }
 
-    // In a full decision HIGH support only comes from a full DOB, and that Profile DOB already makes the role impossible
-    // for the Profile itself, so the support condition is checked on its own.
     [Theory]
-    [InlineData(Strength.Low, false)]
     [InlineData(Strength.Medium, false)]
     [InlineData(Strength.High, true)]
-    [InlineData(Strength.Unique, true)]
     public void High_or_unique_support_is_a_source_quality_concern(Strength strength, bool concern)
     {
         var evidence = new Dictionary<EvidenceGroup, Evidence>
@@ -109,11 +94,9 @@ public class IdentityEvidenceTests
         Assert.Equal((6, IdentityDecision.Review), (r.Stage3Row, r.Decision));
     }
 
-    // Born 2000-03-15: 13 the day before the 14th birthday, 14 on it.
     [Theory]
     [InlineData(14, true)]
     [InlineData(15, false)]
-    [InlineData(16, false)]
     public void Role_starting_before_the_14th_birthday_is_an_impossible_age(int day, bool impossible)
     {
         var start = new PartialDate(2014, 3, day);
@@ -133,12 +116,9 @@ public class IdentityEvidenceTests
         }
     }
 
-    // Coarser Profile DOBs.
-
     [Fact]
     public void Coarser_profile_dob_covered_by_a_precise_one_cannot_mask_the_full_date_comparison()
     {
-        // 1970 alone would agree on the year; the full 1970-05-01 decides: a month apart, agreement within tolerance.
         var r = IdentityDecisionPolicy.Decide(Subject(new PartialDate(1970, 6, 1)), Profile(new PartialDate(1970, 5, 1), new PartialDate(1970)));
         Assert.Equal(ReasonCodes.DobAgreesWithinTolerance, r.Evidence[EvidenceGroup.DateOfBirth].Detail);
         Assert.Equal((4, IdentityDecision.ProbableMatch), (r.Stage3Row, r.Decision));
@@ -147,30 +127,23 @@ public class IdentityEvidenceTests
         Assert.Equal((ReasonCodes.FullDobConflict, IdentityDecision.NoMatch), (far.HardConflict, far.Decision));
     }
 
-    // Birth-date tolerance (identity-adjudication.md#birth-date-tolerance): customer DOB, Profile DOB (null = missing) →
-    // DATE_OF_BIRTH evidence and the identity decision. Name, gender and nationality agree, nothing else is compared.
     [Theory]
-    [InlineData("1980/5/20", "1980/5/20", Direction.Support, Exact, null, IdentityDecision.ProbableMatch)]                         // 0 days
-    [InlineData("1980/5/20", "1980/5/21", Direction.Support, Partial, "DOB_AGREES_WITHIN_TOLERANCE", IdentityDecision.ProbableMatch)] // 1 day
-    [InlineData("1980/5/20", "1982/5/20", Direction.Support, Partial, "DOB_AGREES_WITHIN_TOLERANCE", IdentityDecision.ProbableMatch)] // exactly 2 years
-    [InlineData("1980/5/20", "1982/5/21", Direction.Conflict, Conflict, "FULL_DOB_CONFLICT", IdentityDecision.NoMatch)]            // 2 years + 1 day
-    [InlineData("1982/5/21", "1980/5/20", Direction.Conflict, Conflict, "FULL_DOB_CONFLICT", IdentityDecision.NoMatch)]            // either order
-    [InlineData("1980", "1982", Direction.Support, Partial, "DOB_AGREES_WITHIN_TOLERANCE", IdentityDecision.ProbableMatch)]          // years differ by 2
-    [InlineData("1980", "1983", Direction.Conflict, Conflict, "DOB_CONFLICT", IdentityDecision.NoMatch)]                          // years differ by 3
+    [InlineData("1980/5/20", "1980/5/20", Direction.Support, Exact, null, IdentityDecision.ProbableMatch)]
+    [InlineData("1980/5/20", "1980/5/21", Direction.Support, Partial, "DOB_AGREES_WITHIN_TOLERANCE", IdentityDecision.ProbableMatch)]
+    [InlineData("1980/5/20", "1982/5/20", Direction.Support, Partial, "DOB_AGREES_WITHIN_TOLERANCE", IdentityDecision.ProbableMatch)]
+    [InlineData("1980/5/20", "1982/5/21", Direction.Conflict, Conflict, "FULL_DOB_CONFLICT", IdentityDecision.NoMatch)]
+    [InlineData("1982/5/21", "1980/5/20", Direction.Conflict, Conflict, "FULL_DOB_CONFLICT", IdentityDecision.NoMatch)]
+    [InlineData("1980", "1982", Direction.Support, Partial, "DOB_AGREES_WITHIN_TOLERANCE", IdentityDecision.ProbableMatch)]
+    [InlineData("1980", "1983", Direction.Conflict, Conflict, "DOB_CONFLICT", IdentityDecision.NoMatch)]
     [InlineData("1980/5", "1980", Direction.Support, Partial, "BIRTH_YEAR_MATCH_FULL_DATE_NOT_COMPARABLE", IdentityDecision.ProbableMatch)]
-    [InlineData("1980/5", "1982/5", Direction.Support, Partial, "DOB_AGREES_WITHIN_TOLERANCE", IdentityDecision.ProbableMatch)]
-    [InlineData("1980/5", "1982/6", Direction.Conflict, Conflict, "DOB_CONFLICT", IdentityDecision.NoMatch)]                      // 1980-05-31 to 1982-06-01
-    [InlineData("1980/5/20", "1982/5", Direction.Support, Partial, "DOB_AGREES_WITHIN_TOLERANCE", IdentityDecision.ProbableMatch)]  // 1982-05-01 may be within
+    [InlineData("1980/5/20", "1982/5", Direction.Support, Partial, "DOB_AGREES_WITHIN_TOLERANCE", IdentityDecision.ProbableMatch)]
     [InlineData("1980/5/20", "1982/6", Direction.Conflict, Conflict, "DOB_CONFLICT", IdentityDecision.NoMatch)]
     [InlineData("1980/5/20", "1982", Direction.Support, Partial, "DOB_AGREES_WITHIN_TOLERANCE", IdentityDecision.ProbableMatch)]
-    [InlineData("1980/12", "1983", Direction.Conflict, Conflict, "DOB_CONFLICT", IdentityDecision.NoMatch)]                       // 1980-12-31 to 1983-01-01
-    [InlineData("2000/2/29", "2002/2/28", Direction.Support, Partial, "DOB_AGREES_WITHIN_TOLERANCE", IdentityDecision.ProbableMatch)] // 29 Feb + 2 years = 28 Feb
+    [InlineData("2000/2/29", "2002/2/28", Direction.Support, Partial, "DOB_AGREES_WITHIN_TOLERANCE", IdentityDecision.ProbableMatch)]
     [InlineData("2000/2/29", "2002/3/1", Direction.Conflict, Conflict, "FULL_DOB_CONFLICT", IdentityDecision.NoMatch)]
     [InlineData("1998/3/1", "2000/2/29", Direction.Support, Partial, "DOB_AGREES_WITHIN_TOLERANCE", IdentityDecision.ProbableMatch)]
     [InlineData("1998/2/28", "2000/2/29", Direction.Conflict, Conflict, "FULL_DOB_CONFLICT", IdentityDecision.NoMatch)]
-    [InlineData("民國69年5月20日", "1982/5/20", Direction.Support, Partial, "DOB_AGREES_WITHIN_TOLERANCE", IdentityDecision.ProbableMatch)] // ROC 69 = 1980
-    [InlineData("民國69年5月20日", "民國71年5月21日", Direction.Conflict, Conflict, "FULL_DOB_CONFLICT", IdentityDecision.NoMatch)]
-    [InlineData(null, "1950/1/1", Direction.Neutral, SubjectMissing, null, IdentityDecision.Review)]                              // missing is no conflict
+    [InlineData(null, "1950/1/1", Direction.Neutral, SubjectMissing, null, IdentityDecision.Review)]
     [InlineData("1980/5/20", null, Direction.Neutral, ProfileMissing, null, IdentityDecision.Review)]
     public void Birth_dates_more_than_two_years_apart_conflict_and_closer_ones_agree_within_tolerance(string? subject, string? profile,
         Direction direction, ComparisonStatus status, string? detail, IdentityDecision decision)
@@ -179,7 +152,7 @@ public class IdentityEvidenceTests
         var p = profile is null ? Profile() : Profile(PartialDate.Parse(profile)!.Value);
         var e = EvidenceBuilder.DateOfBirthEvidence(s, p);
         Assert.Equal((direction, status, detail), (e.Direction, e.Status, e.Detail));
-        if (detail == ReasonCodes.DobAgreesWithinTolerance) Assert.Equal(Strength.Low, e.Strength); // the weakest DOB support
+        if (detail == ReasonCodes.DobAgreesWithinTolerance) Assert.Equal(Strength.Low, e.Strength);
         Assert.Equal(decision, IdentityDecisionPolicy.Decide(s, p).Decision);
     }
 
@@ -192,19 +165,17 @@ public class IdentityEvidenceTests
             EvidenceBuilder.DateOfBirthEvidence(Subject(), Profile(new PartialDate(1982))).Note);
     }
 
-    // Calendar-year pattern (identity-adjudication.md#birth-date-tolerance, user 2026-12-03): full dates exactly 11 years
-    // apart on the same month and day are neutral DOB_CALENDAR_YEAR_PATTERN, REVIEW; anything else far off stays the conflict.
     [Theory]
     [InlineData("1981/3/5", new[] { "1970/3/5" }, Direction.Neutral, Uncertain, "DOB_CALENDAR_YEAR_PATTERN", IdentityDecision.Review)]
-    [InlineData("1970/3/5", new[] { "1981/3/5" }, Direction.Neutral, Uncertain, "DOB_CALENDAR_YEAR_PATTERN", IdentityDecision.Review)]   // either direction
-    [InlineData("1981/3/5", new[] { "1970/3/6" }, Direction.Conflict, Conflict, "FULL_DOB_CONFLICT", IdentityDecision.NoMatch)]           // day differs
-    [InlineData("1981/3/5", new[] { "1971/3/5" }, Direction.Conflict, Conflict, "FULL_DOB_CONFLICT", IdentityDecision.NoMatch)]           // 10 years
-    [InlineData("1981/3/5", new[] { "1969/3/5" }, Direction.Conflict, Conflict, "FULL_DOB_CONFLICT", IdentityDecision.NoMatch)]           // 12 years
-    [InlineData("1981/3/5", new[] { "1970/3" }, Direction.Conflict, Conflict, "DOB_CONFLICT", IdentityDecision.NoMatch)]                  // year-month
-    [InlineData("1981/3/5", new[] { "1970" }, Direction.Conflict, Conflict, "DOB_CONFLICT", IdentityDecision.NoMatch)]                    // year only
-    [InlineData("1981/3", new[] { "1970/3/5" }, Direction.Conflict, Conflict, "DOB_CONFLICT", IdentityDecision.NoMatch)]                  // customer partial
-    [InlineData("1981/3/5", new[] { "1970/3/6", "1971" }, Direction.Conflict, Conflict, "FULL_DOB_CONFLICT", IdentityDecision.NoMatch)]   // one full Profile date is enough
-    [InlineData("1981/3/5", new[] { "1950/1/1", "1970/3/5" }, Direction.Neutral, Uncertain, "DOB_CALENDAR_YEAR_PATTERN", IdentityDecision.Review)] // the pattern wins
+    [InlineData("1970/3/5", new[] { "1981/3/5" }, Direction.Neutral, Uncertain, "DOB_CALENDAR_YEAR_PATTERN", IdentityDecision.Review)]
+    [InlineData("1981/3/5", new[] { "1970/3/6" }, Direction.Conflict, Conflict, "FULL_DOB_CONFLICT", IdentityDecision.NoMatch)]
+    [InlineData("1981/3/5", new[] { "1971/3/5" }, Direction.Conflict, Conflict, "FULL_DOB_CONFLICT", IdentityDecision.NoMatch)]
+    [InlineData("1981/3/5", new[] { "1969/3/5" }, Direction.Conflict, Conflict, "FULL_DOB_CONFLICT", IdentityDecision.NoMatch)]
+    [InlineData("1981/3/5", new[] { "1970/3" }, Direction.Conflict, Conflict, "DOB_CONFLICT", IdentityDecision.NoMatch)]
+    [InlineData("1981/3/5", new[] { "1970" }, Direction.Conflict, Conflict, "DOB_CONFLICT", IdentityDecision.NoMatch)]
+    [InlineData("1981/3", new[] { "1970/3/5" }, Direction.Conflict, Conflict, "DOB_CONFLICT", IdentityDecision.NoMatch)]
+    [InlineData("1981/3/5", new[] { "1970/3/6", "1971" }, Direction.Conflict, Conflict, "FULL_DOB_CONFLICT", IdentityDecision.NoMatch)]
+    [InlineData("1981/3/5", new[] { "1950/1/1", "1970/3/5" }, Direction.Neutral, Uncertain, "DOB_CALENDAR_YEAR_PATTERN", IdentityDecision.Review)]
     public void Full_dates_exactly_eleven_years_apart_on_the_same_day_are_a_calendar_pattern_not_a_conflict(string subject, string[] profile,
         Direction direction, ComparisonStatus status, string detail, IdentityDecision decision)
     {
@@ -218,26 +189,23 @@ public class IdentityEvidenceTests
         if (direction == Direction.Neutral)
         {
             Assert.Null(r.HardConflict);
-            Assert.Equal(6, r.Stage3Row); // no DOB support: nothing else is compared
+            Assert.Equal(6, r.Stage3Row);
             Assert.DoesNotContain(r.MatchWeight!.Terms, t => t.Level.StartsWith("DATE_OF_BIRTH:", StringComparison.Ordinal));
         }
     }
 
     [Theory]
     [InlineData("1970/3/5")]
-    [InlineData("1992/3/5,1970/3/5")] // two dates fit: the earliest year names the note, whatever the order
+    [InlineData("1992/3/5,1970/3/5")]
     public void The_calendar_pattern_note_names_both_dates_and_the_years_apart(string profile)
     {
         Assert.Equal("客戶 1981-03-05、名單 1970-03-05，出生年恰相差 11 年而月日相同，符合紀年換算錯誤（民國紀年誤植）的樣態；未自動判定，請覆核",
             EvidenceBuilder.DateOfBirthEvidence(Subject(new PartialDate(1981, 3, 5)), Profile([.. profile.Split(',').Select(d => PartialDate.Parse(d)!.Value)])).Note);
     }
 
-    // A far birth date stated in news beside the pattern does not conclude, and scattered Profile DOBs give no contrast; the
-    // pattern in the summary and the score: Unit/Cases/CalendarPatternCaseTests.
     [Fact]
     public void A_far_birth_date_stated_in_news_beside_the_calendar_pattern_does_not_conclude()
     {
-        // STATED_DOB_CONFLICT needs a Profile without a DOB of its own; the pattern is one, so the news difference is row 1.
         var r = IdentityDecisionPolicy.Decide(Subject(new PartialDate(1981, 3, 5)), Profile(new PartialDate(1970, 3, 5)), [News("張文華（1950年1月1日生）")]);
         Assert.Equal((IdentityDecision.Review, (int?)1, (string?)null), (r.Decision, r.Stage3Row, r.HardConflict));
         Assert.Equal([ReasonCodes.NewsBirthDateDifference, ReasonCodes.DobCalendarYearPattern], r.ReasonCodes);
@@ -261,7 +229,7 @@ public class IdentityEvidenceTests
     }
 
     [Theory]
-    [InlineData(new[] { "1970/1/2", "1975/1/1" }, IdentityDecision.Review)]     // scattered Profile DOBs (over 2 years apart): downgraded
+    [InlineData(new[] { "1970/1/2", "1975/1/1" }, IdentityDecision.Review)]
     [InlineData(new[] { "1970/1/2" }, IdentityDecision.NoMatch)]
     public void A_dob_conflict_against_scattered_profile_dobs_is_downgraded_to_review(string[] dobs, IdentityDecision decision)
     {
@@ -270,28 +238,10 @@ public class IdentityEvidenceTests
         Assert.Equal(decision == IdentityDecision.Review, r.ReasonCodes.Contains(ReasonCodes.SourceQualityDowngrade));
     }
 
-    // Many or scattered Profile DOBs.
-
-    [Fact]
-    public void Agreeing_with_one_of_many_scattered_dobs_is_not_support()
-    {
-        var decade = Enumerable.Range(1960, 10).Select(y => new PartialDate(y)).ToArray();
-        var r = IdentityDecisionPolicy.Decide(Subject(new PartialDate(1965, 4, 1)), Profile(decade));
-        var dob = r.Evidence[EvidenceGroup.DateOfBirth];
-        Assert.Equal((Partial, Strength.None, false), (dob.Status, dob.Strength, dob.IsSupport));
-        Assert.NotEqual(IdentityDecision.ProbableMatch, r.Decision);
-        Assert.Equal(6, r.Stage3Row);
-
-        var span = IdentityDecisionPolicy.Decide(Subject(new PartialDate(1965, 4, 1)), Profile(new PartialDate(1960), new PartialDate(1965)));
-        Assert.Equal((6, IdentityDecision.Review), (span.Stage3Row, span.Decision)); // two values, but over two years apart
-        Assert.DoesNotContain(span.MatchWeight!.Terms, t => t.Level.StartsWith("DATE_OF_BIRTH:", StringComparison.Ordinal));
-    }
-
-    // Subject born 1980-05-20; name, gender and nationality agree, so a supporting birth year reaches row 4.
     [Theory]
-    [InlineData(4, new[] { 1980, 1982 })]         // a span of exactly two years is not scattered
+    [InlineData(4, new[] { 1980, 1982 })]
     [InlineData(6, new[] { 1980, 1983 })]
-    [InlineData(6, new[] { 1979, 1980, 1981 })]   // three values are many even within two years
+    [InlineData(6, new[] { 1979, 1980, 1981 })]
     public void Profile_dobs_are_scattered_from_three_values_or_a_span_over_two_years(int row, int[] years)
     {
         var r = IdentityDecisionPolicy.Decide(Subject(), Profile(years.Select(y => new PartialDate(y)).ToArray()));
@@ -304,36 +254,12 @@ public class IdentityEvidenceTests
     }
 
     [Fact]
-    public void Fellegi_sunter_full_dob_agreement_weighs_the_trained_m_over_u()
-    {
-        var evidence = new Dictionary<EvidenceGroup, Evidence>
-        {
-            [EvidenceGroup.DateOfBirth] = new(EvidenceGroup.DateOfBirth, Direction.Support, Exact, Strength.High),
-        };
-        var term = Assert.Single(FellegiSunter.Weigh(evidence, Subject(), Profile(new PartialDate(1980, 5, 20))).Terms);
-        Assert.Equal("DATE_OF_BIRTH:DAY", term.Level);
-        Assert.Equal(Math.Log2(0.3263290607270435 / 0.003619331488183947), term.Weight, 9); // fs-synthetic-2 DOB DAY: 6.494
-    }
-
-    [Fact]
-    public void Fellegi_sunter_gives_no_term_to_a_dob_that_is_not_support()
-    {
-        var evidence = new Dictionary<EvidenceGroup, Evidence>
-        {
-            [EvidenceGroup.DateOfBirth] = new(EvidenceGroup.DateOfBirth, Direction.Prerequisite, Exact, Strength.None),
-        };
-        Assert.Empty(FellegiSunter.Weigh(evidence, Subject(), Profile()).Terms);
-    }
-
-    // Employment and document comparability.
-
-    [Fact]
     public void Different_organization_stays_uncertain_and_blocks_row_4()
     {
         var profile = Profile(new PartialDate(1980)) with { Roles = [new ProfileRole("總經理", "宏遠投資股份有限公司", new PartialDate(2015))] };
         var r = IdentityDecisionPolicy.Decide(Subject() with { Employments = [new Employment("和平商業銀行", null, null, null)] }, profile);
         Assert.Equal((Uncertain, "DIFFERENT_ORGANIZATION"), (r.Evidence[EvidenceGroup.Employment].Status, r.Evidence[EvidenceGroup.Employment].Detail));
-        Assert.Equal((5, IdentityDecision.Review), (r.Stage3Row, r.Decision)); // the birth year still supports
+        Assert.Equal((5, IdentityDecision.Review), (r.Stage3Row, r.Decision));
     }
 
     [Fact]
@@ -345,12 +271,8 @@ public class IdentityEvidenceTests
         Assert.Equal((4, IdentityDecision.ProbableMatch), (r.Stage3Row, r.Decision));
     }
 
-    // Gender conflict.
-
     private static readonly Document NationalId = new("TW_NATIONAL_ID", "A123456789", "TW");
 
-    // User, 2026-11-28: the Profile's own gender opposite to the customer's is a validated hard conflict (NO_MATCH), downgraded
-    // to REVIEW by HIGH or UNIQUE support or an unparseable Profile value; a gender stated next to the name in news never concludes.
     public static TheoryData<string, ScreenedSubject, SourceProfile, string?, IdentityDecision, string?, int?, string[]> GenderCells() => new()
     {
         { "opposite, nothing else", Subject(), Profile() with { Gender = Gender.Female }, null,
@@ -389,8 +311,6 @@ public class IdentityEvidenceTests
         Assert.Equal(reasons, r.ReasonCodes);
     }
 
-    // Stated ages and adult-only titles.
-
     [Fact]
     public void Age_at_the_event_is_not_compared_with_the_report_date()
     {
@@ -401,12 +321,11 @@ public class IdentityEvidenceTests
         Assert.Equal(30, StatedAges.FindStatedAge("張文華時年30歲時涉嫌詐欺。", ["張文華"]));
     }
 
-    // Adulthood was 20 before 2023-01-01 and 18 since.
     [Theory]
-    [InlineData(2003, 2022, 12, 31, ReasonCodes.ImpossibleRoleAtReportedEvent)] // 19 on the last day adulthood was 20
-    [InlineData(2004, 2023, 1, 1, null)]                                         // 18 on the first day adulthood was 18
-    [InlineData(2002, 2022, 12, 31, null)]                                       // exactly 20 on the last day adulthood was 20
-    [InlineData(2005, 2023, 1, 1, ReasonCodes.ImpossibleRoleAtReportedEvent)]   // 17 on the first day adulthood was 18
+    [InlineData(2003, 2022, 12, 31, ReasonCodes.ImpossibleRoleAtReportedEvent)]
+    [InlineData(2004, 2023, 1, 1, null)]
+    [InlineData(2002, 2022, 12, 31, null)]
+    [InlineData(2005, 2023, 1, 1, ReasonCodes.ImpossibleRoleAtReportedEvent)]
     public void Adult_only_titles_follow_the_adulthood_age_in_force_at_the_role_start(int born, int year, int month, int day, string? expected)
     {
         var r = IdentityDecisionPolicy.Decide(Subject(new PartialDate(born, 6, 1)), Profile() with

@@ -6,16 +6,6 @@ using Aml.Core.PublicTextReading.Pages;
 
 namespace Aml.Infra.PublicTextReading.Ollama;
 
-/// <summary>
-/// The page judgment's language model (external-sources.md#page-judgment): one /api/chat call on the stage reader's Ollama
-/// endpoint with the measured prompt (Ollama/page-judgment-prompt.txt) and a JSON schema the answer must follow. Only the
-/// page text is sent; the Core splits a long page (<see cref="PageJudgments.JudgeAsync"/>), nothing is cut here. A call that
-/// fails or times out (the client's Timeout or the call's own limit), and a reply that cannot be read or holds an unknown
-/// category or kind, is no answer: null, never a default label. Infra has no logger: <paramref name="failed"/> is told the
-/// kind of each failure (TimeoutException, HttpRequestException, IOException, InvalidDataException for a reply that cannot be read), never
-/// its message, which may quote the reply.
-/// </summary>
-/// <param name="http">A client whose BaseAddress is the Ollama endpoint and whose Timeout is one call's timeout.</param>
 public sealed class OllamaPageJudge(HttpClient http, string model, Action<string>? failed = null) : IPageJudge
 {
     internal static readonly string Prompt = OllamaChat.LoadPrompt("page-judgment-prompt.txt");
@@ -27,7 +17,6 @@ public sealed class OllamaPageJudge(HttpClient http, string model, Action<string
 
     public string Version { get; } = VersionOf(model);
 
-    /// <summary>A judgment's version with this model: its name and the first 12 hex digits of the prompt's SHA-256.</summary>
     public static string VersionOf(string model) => $"{model}:{PromptHash}";
 
     public async Task<PageJudgeAnswer?> JudgeAsync(string text, TimeSpan timeout, CancellationToken ct)
@@ -55,7 +44,6 @@ public sealed class OllamaPageJudge(HttpClient http, string model, Action<string
         return answer;
     }
 
-    // Every line of the page is marked, as the prompt says, so a line that claims to end the page still reads as the page's.
     internal JsonObject Body(string text) =>
         OllamaChat.Body(model, OllamaChat.Fill(Prompt, ("TEXT", "| " + text.ReplaceLineEndings("\n| "))), Schema(), contextTokens: 16384, answerTokens: 1024);
 
@@ -96,7 +84,6 @@ public sealed class OllamaPageJudge(HttpClient http, string model, Action<string
         return parties.Contains(null) ? null : new(category, o.GetBoolean(), parties.ConvertAll(p => p!));
     }
 
-    // The model's content as JSON; none when it is not JSON (no answer).
     private static JsonDocument? Json(string content)
     {
         try
@@ -109,14 +96,12 @@ public sealed class OllamaPageJudge(HttpClient http, string model, Action<string
         }
     }
 
-    // A party as the model names it: an object of a name and one of the kinds; none in any other form.
     private static PageParty? Party(JsonElement p) =>
         p.ValueKind != JsonValueKind.Object
         || !p.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String
         || !p.TryGetProperty("kind", out var k) || k.ValueKind != JsonValueKind.String || !Kinds.TryGetValue(k.GetString()!, out var kind)
             ? null : new(name.GetString()!, kind);
 
-    // The names as AmlJson writes them (SNAKE_CASE_UPPER), in the enum's order (the schema lists NONE last).
     private static Dictionary<string, T> Names<T>() where T : struct, Enum =>
         Enum.GetValues<T>().ToDictionary(v => JsonNamingPolicy.SnakeCaseUpper.ConvertName(v.ToString()), StringComparer.Ordinal);
 }

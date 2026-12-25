@@ -14,11 +14,9 @@ internal static class TermOverlap
         return signature;
     }
 
-    /// <summary>The bitmap filter of Sandes et al. (2017) with the length filter of Bayardo et al. (2007).</summary>
     public static int MaxSharedCount(int queryCount, ulong querySignature, int aliasCount, ulong aliasSignature) =>
         Math.Min(Math.Min(queryCount, aliasCount), (queryCount + aliasCount - BitOperations.PopCount(querySignature ^ aliasSignature)) / 2);
 
-    // One load per alias term, no hashing and no branchy merge.
     public static int SharedCount(ReadOnlySpan<bool> isQueryTerm, ReadOnlySpan<int> aliasTerms)
     {
         var shared = 0;

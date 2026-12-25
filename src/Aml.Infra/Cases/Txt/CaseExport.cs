@@ -7,12 +7,6 @@ using Aml.Services.Ports;
 
 namespace Aml.Infra.Cases.Txt;
 
-/// <summary>
-/// One case's input files as the .txt export layout reads them, held in memory: each export file under its export name as
-/// decoded text (an HTML page converted by HtmlExport), and every other file as an attachment, kept as it came. Files are
-/// taken in name order ignoring case, the order a Windows folder lists them in; two names that differ only by case are one
-/// file there, so here they are a duplicate on every platform.
-/// </summary>
 internal sealed partial class CaseExport
 {
     public const string UnsupportedAttachment = "UNSUPPORTED_ATTACHMENT";
@@ -26,13 +20,10 @@ internal sealed partial class CaseExport
     private readonly Dictionary<string, byte[]> _attachments = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _findings = [];
 
-    /// <summary>SHA-256 of each source file's bytes, by source file name.</summary>
     public IReadOnlyDictionary<string, string> SourceHashes { get; }
 
-    /// <summary>File-level findings, such as a file read in the Big5 fallback encoding.</summary>
     public IReadOnlyList<string> Findings => _findings;
 
-    /// <summary>Every file: export files by export name, attachments by their own name.</summary>
     public IReadOnlyCollection<string> Names { get; }
 
     private CaseExport(List<(string Name, byte[] Content)> ordered)
@@ -45,7 +36,6 @@ internal sealed partial class CaseExport
     public static CaseExport Of(IEnumerable<(string Name, byte[] Content)> sources)
     {
         var ordered = sources.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).ToList();
-        // In this order two names equal ignoring case stand side by side.
         if (ordered.Zip(ordered.Skip(1)).FirstOrDefault(p => string.Equals(p.First.Name, p.Second.Name, StringComparison.OrdinalIgnoreCase)).Second.Name is { } name)
             throw new CaseInputException(name, null, CaseInputException.Duplicate, $"Two input files named {name}");
         return new CaseExport(ordered);
@@ -62,9 +52,6 @@ internal sealed partial class CaseExport
             _attachments[target] = content;
             return;
         }
-        // A page is decoded by the same rules as a text file, not by its meta charset: the upload keeps the bytes, a
-        // stored or JSON copy is text re-encoded as UTF-8, and both must read the same (a Big5 page with
-        // <meta charset=big5>, re-encoded, would otherwise be read as Big5 again and garbled).
         var text = TextFiles.Decode(content, out var fallback);
         if (fallback) _findings.Add($"{EncodingFallback}:{name}");
         _exportTexts[target] = IsHtmlName(name) || LooksLikeMarkup(text)
@@ -72,7 +59,6 @@ internal sealed partial class CaseExport
             : text;
     }
 
-    /// <summary>Runs a read of <paramref name="file"/>, turning the failures a layout mismatch causes into a MALFORMED input problem.</summary>
     internal static T ReadOrMalformed<T>(string file, Func<T> read)
     {
         try
@@ -85,7 +71,6 @@ internal sealed partial class CaseExport
         }
     }
 
-    // The case table, customer and news exports share the plain layout.
     internal static HtmlExport.Dialect DialectOf(string stem) => stem switch
     {
         _ when stem.StartsWith("名單資料_", StringComparison.Ordinal) => ProfileExportReader.ProfileDialect,
@@ -95,11 +80,6 @@ internal sealed partial class CaseExport
 
     public bool Contains(string name) => _exportTexts.ContainsKey(name) || _attachments.ContainsKey(name);
 
-    /// <summary>
-    /// A file's text: an export file as decoded, an attachment as File.ReadAllText reads a file (UTF-8 unless a byte order
-    /// mark says otherwise), for a case table that names a file outside the export layout.
-    /// </summary>
-    /// <exception cref="KeyNotFoundException">No file has this name; check <see cref="Contains"/> first.</exception>
     public string Text(string name)
     {
         if (_exportTexts.TryGetValue(name, out var text)) return text;
@@ -107,7 +87,6 @@ internal sealed partial class CaseExport
         return reader.ReadToEnd();
     }
 
-    /// <summary>A file's lines as File.ReadAllLines splits them: on \r\n, \r or \n, with no empty line after a final break.</summary>
     public string[] Lines(string name)
     {
         var lines = new List<string>();
@@ -116,14 +95,12 @@ internal sealed partial class CaseExport
         return [.. lines];
     }
 
-    /// <summary>Attachments, and export files that still hold markup, in name order.</summary>
     public IEnumerable<string> UnsupportedAttachments() =>
         _attachments.Keys.Concat(_exportTexts.Where(f => LooksLikeMarkup(f.Value)).Select(f => f.Key))
             .Where(name => name != GoldenCaseLabelFile)
             .Order(StringComparer.OrdinalIgnoreCase)
             .Select(name => $"{UnsupportedAttachment}:{name}");
 
-    // Per-Profile files (名單資料_<id>, 新聞資訊<n>_<id>) are known through ProfileFileNames, under their half-width name.
     [GeneratedRegex("^(案件資訊.*|客戶-背景資料|客戶-聯絡資料|客戶-關聯人背景資料)\\.txt$")]
     private static partial Regex KnownFile();
 
@@ -131,8 +108,6 @@ internal sealed partial class CaseExport
 
     private static bool IsHtmlName(string path) => Path.GetExtension(path).ToLowerInvariant() is ".html" or ".htm";
 
-    // A per-Profile file's export name has half-width digits (名單資料_１２３.html → 名單資料_123.txt), so every reader finds
-    // it under one name, and a half-width and a full-width copy of one file are a duplicate.
     private static string ExportName(string path)
     {
         var name = IsHtmlName(path) || Path.GetExtension(path).Equals(".txt", StringComparison.OrdinalIgnoreCase)

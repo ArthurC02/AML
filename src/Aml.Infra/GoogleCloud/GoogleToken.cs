@@ -3,7 +3,6 @@ using System.Text.Json;
 
 namespace Aml.Infra.GoogleCloud;
 
-/// <summary>A token and when it expires, read from each answer that gives one. No record: a record's text would show the token.</summary>
 internal sealed class GoogleToken
 {
     private GoogleToken(string? value, DateTimeOffset expires) =>
@@ -13,18 +12,14 @@ internal sealed class GoogleToken
 
     public DateTimeOffset Expires { get; }
 
-    /// <summary>The metadata server's and the token exchange's.</summary>
     public static GoogleToken OAuth(string json, DateTimeOffset now) =>
         Read(json, answer => new GoogleToken(answer.GetProperty("access_token").GetString(), now.AddSeconds(answer.GetProperty("expires_in").GetInt32())));
 
-    /// <summary>generateAccessToken's.</summary>
     public static GoogleToken Impersonated(string json) =>
         Read(json, answer => new GoogleToken(answer.GetProperty("accessToken").GetString(), answer.GetProperty("expireTime").GetDateTimeOffset()));
 
-    /// <summary>generateIdToken's.</summary>
     public static GoogleToken ImpersonatedIdentity(string json) => Identity(Read(json, answer => answer.GetProperty("token").GetString() ?? ""));
 
-    /// <summary>A JWT, which carries its own expiry; its signature is its receiver's to check.</summary>
     public static GoogleToken Identity(string jwt) =>
         Read(Payload(jwt), claims => new GoogleToken(jwt, DateTimeOffset.FromUnixTimeSeconds(claims.GetProperty("exp").GetInt64())));
 
@@ -40,7 +35,6 @@ internal sealed class GoogleToken
         }
     }
 
-    // No inner exception: a parser's message can quote what it read.
     private static T Read<T>(string json, Func<JsonElement, T> read)
     {
         try

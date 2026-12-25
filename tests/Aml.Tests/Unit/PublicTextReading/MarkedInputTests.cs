@@ -5,8 +5,6 @@ using static Aml.Core.PublicTextReading.NewsModels.CrossSentence.SentenceMarks;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>The two cross-sentence readers' inputs, with a tokenizer giving one token a character other than white space
-/// (watchlist-and-adverse-information.md#cross-sentence-inputs).</summary>
 [Unit(typeof(SubjectMarkedInput), typeof(CastMarkedInput), typeof(SentenceMarks), typeof(PersonCodes))]
 public sealed class MarkedInputTests
 {
@@ -71,7 +69,6 @@ public sealed class MarkedInputTests
         Assert.Equal([[31, 31], [90, 31], [31, 32], [90, 90]], Enumerable.Range(0, 3600).Where(n => n is 0 or 59 or 60 or 3599).Select(PersonCodes.Code));
         Assert.NotNull(PersonCodes.Of(Enumerable.Range(0, 3600).Select(i => $"N{i}"), []));
         Assert.Null(PersonCodes.Of(Enumerable.Range(0, 3601).Select(i => $"N{i}"), []));
-        // A Profile name the reading wrote in comes after the tagged names.
         Assert.Equal([[32, 31], [31, 31]], PersonCodes.Of(["李大明"], People)!);
     }
 

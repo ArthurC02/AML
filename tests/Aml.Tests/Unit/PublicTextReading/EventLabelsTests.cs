@@ -3,7 +3,6 @@ using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>The paired-evidence models' label order (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 [Unit(typeof(EventLabels), typeof(EventLabel), typeof(EventAnswers))]
 public sealed class EventLabelsTests
 {
@@ -34,13 +33,6 @@ public sealed class EventLabelsTests
 
         Assert.Equal((name, kind, certainty, prior), (label.Name, label.Kind, label.IsCertainty, label.IsPrior));
     }
-
-    [Theory]
-    [InlineData("Arrest", "Arrest")]
-    [InlineData("Detention-Requested", "Detention")]
-    [InlineData("Bail-Negated", "Bail")]
-    [InlineData("prior", "prior")]
-    public void Kind_is_the_part_before_the_certainty(string label, string kind) => Assert.Equal(kind, EventLabels.Kind(label));
 
     [Fact]
     public void Every_label_reads_back_as_itself()

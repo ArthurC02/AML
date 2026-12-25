@@ -4,9 +4,6 @@ using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
-/// <summary>The paired-evidence models over ONNX Runtime, one input a run and no padding
-/// (watchlist-and-adverse-information.md#paired-evidence-opt-in). A run or an output that fails is the port's
-/// <see cref="InvalidDataException"/>.</summary>
 internal sealed class OnnxEventEvidence : IEventEvidenceModels, IDisposable
 {
     internal const int Probabilities = 25, Logits = 26, ParticipantWidth = 2430, EarlierParticipantWidth = 117, OwnerWidth = 122;
@@ -19,7 +16,6 @@ internal sealed class OnnxEventEvidence : IEventEvidenceModels, IDisposable
     private static readonly string[] EncoderInputs = ["input_ids", "attention_mask", "token_type_ids"], RowInputs = ["x", "valid"], OwnerInputs = ["features"],
         RowOutputs = [MemberOutput, EmptyOutput], EncoderOutputs = [LogitsOutput];
 
-    // Outputs are read by name; each model must declare exactly these, all float, in any order.
     internal static readonly ExpectedModel[] Models = [
         new(EventEvidenceDirectory.Embedding, EncoderInputs, [HiddenOutput]),
         new(EventEvidenceDirectory.EarlierContext, EncoderInputs, EncoderOutputs),
@@ -86,8 +82,6 @@ internal sealed class OnnxEventEvidence : IEventEvidenceModels, IDisposable
         owner.Dispose();
     }
 
-    /// <summary>Any failure of a run or of reading its outputs as <see cref="InvalidDataException"/>, the exception kept inside;
-    /// running out of memory and a cancellation pass as they are.</summary>
     internal static T Guarded<T>(Func<T> run)
     {
         try
@@ -100,7 +94,6 @@ internal sealed class OnnxEventEvidence : IEventEvidenceModels, IDisposable
         }
     }
 
-    // A model exported with other inputs or outputs fails the load, naming its file, rather than every reading.
     internal static void Expect(ExpectedModel model, IEnumerable<string> inputs, IReadOnlyList<KeyValuePair<string, Type>> outputs)
     {
         Refuse(model, "has no input", model.Inputs.Where(i => !inputs.Contains(i)));
@@ -129,7 +122,6 @@ internal sealed class OnnxEventEvidence : IEventEvidenceModels, IDisposable
         values.Length != length || !values.All(float.IsFinite)
             ? throw new InvalidDataException($"{name} gave {values.Length} values where {length} finite ones were expected") : values;
 
-    // The tokens of the text as given, not folded as the pair's readers fold theirs: what the models were measured on.
     private List<TextToken> TokensOf(string text) => [.. tokenizer.Encode(text).Select(t => new TextToken(t.Id, t.Start, t.End))];
 
     private TokenVectors VectorsOf(string text)
@@ -139,7 +131,6 @@ internal sealed class OnnxEventEvidence : IEventEvidenceModels, IDisposable
         return new TokenVectors(tokens, TokenEmbedding.Vectors(ids, Classification, Separator, x => Encode(embedding, x, x.Length, x.Length * TokenVectors.Width, HiddenOutput)));
     }
 
-    // Token types are 1 from the segment on.
     private static float[] Encode(InferenceSession session, int[] ids, int segment, int length, string output) =>
         EncoderSession.Run(session, [.. ids.Select(i => (long)i)], [.. Enumerable.Range(0, ids.Length).Select(j => j >= segment ? 1L : 0L)],
             results => Output(results, output, length));

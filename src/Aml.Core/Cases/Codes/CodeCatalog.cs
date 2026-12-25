@@ -23,7 +23,6 @@ namespace Aml.Core.Cases.Codes;
 
 public sealed record CodeEntry(string Code, string Kind, string Name, string Description, string Rule, string Doc);
 
-/// <summary>The single source of every emitted code's meaning (GET /api/v1/codes); values joined with "；" are looked up one by one.</summary>
 public static class CodeCatalog
 {
     public const string Version = "codes-75";
@@ -45,7 +44,6 @@ public static class CodeCatalog
     private const string DatesDoc = "docs/domain/identity-rules.md#dates";
     private const string LeaningDoc = "docs/domain/screening-and-sources.md#leaning-of-a-review";
 
-    /// <summary>Catalog key of an emitted value: SOFT_DIFFERENCE（Jaccard …） → SOFT_DIFFERENCE, ENCODING_FALLBACK:a.txt → ENCODING_FALLBACK.</summary>
     public static string Key(string value) => value.Split('（', ':')[0].Trim();
 
     public static IReadOnlyList<CodeEntry> Entries(string value) => [.. ByCode[Key(value)]];
@@ -59,11 +57,9 @@ public static class CodeCatalog
 
     public static CodeEntry? Find(string kind, string value) => All.GetValueOrDefault((kind, Key(value)));
 
-    /// <summary>The kind follows from the enum's type; HIT and UNKNOWN are one entry for several enums, found by the code alone.</summary>
     public static CodeEntry? Find<T>(T value) where T : struct, Enum =>
         (EnumKinds.TryGetValue(typeof(T), out var kind) ? Find(kind, EnumCodes.Code(value)) : null) ?? Find(EnumCodes.Code(value));
 
-    /// <summary>For a person: 在可得精度內一致（CONSISTENT_AT_AVAILABLE_PRECISION）; a value without an entry as it is.</summary>
     public static string Worded(string value) => Worded(Find(value), value);
 
     public static string Worded<T>(T value) where T : struct, Enum => Worded(Find(value), EnumCodes.Code(value));
@@ -259,7 +255,6 @@ public static class CodeCatalog
         ("RISK_CATEGORY", "COUNTERFEITING", "偽造貨幣或仿冒", "新聞罪名的風險類別：偽造貨幣、仿冒或侵害智慧財產。", "NewsDigests.Build", Screening + "#risk-categories"),
         ("RISK_CATEGORY", "SEXUAL_OFFENCE", "性犯罪", "新聞罪名的風險類別：妨害性自主、性剝削。", "NewsDigests.Build", Screening + "#risk-categories"),
 
-        // Evidence details: explain an evidence status, never change a row on their own.
         ("EVIDENCE_DETAIL", "NOT_COMPARABLE", "無法比對", "雙方都有值但無法比對（不同證件類型或發證國；只有職業類別）；不阻擋第 4 列。", "EvidenceBuilder", Identity + "#reason-code-registry"),
         ("EVIDENCE_DETAIL", "NOT_A_DOCUMENT", "非身分證件", "參考號碼不是身分證件，不作證件比對。", "ExplanationBuilder.Comparison", Identity + "#evidence-groups"),
         ("EVIDENCE_DETAIL", "SAME_IDENTIFIER_NATURE_UNCONFIRMED", "相同號碼，性質未確認", "雙方有相同的非證件識別碼，或自然人雙方有相同號碼但證件類型不是核發給單一自然人者（身分證、護照、居留證以外，例如戶口名簿）；性質未確認，僅 LOW 佐證，不會直接認定。", "EvidenceBuilder.OtherIdentifierEvidence / EvidenceBuilder.DocumentEvidence", Identity + "#evidence-groups"),
@@ -384,7 +379,6 @@ public static class CodeCatalog
         ("RETRIEVAL_MODE", "SOURCE_PAGE", "案件指名的收到網頁", "檢索方式：案件以 pageIds 指名的收到網頁上的人物或公司。", "PageCandidates", Identity + "#retrieval-modes"),
         ("RETRIEVAL_MODE", "SOURCE_SEARCH", "網路搜尋找到的網頁", "檢索方式：網路搜尋找到並固定為案件輸入的網頁上的人物或公司。", "PageCandidates", Identity + "#retrieval-modes"),
 
-        // API problems (RFC 9457 type /api/v1/codes/{code}) and the input problems listed in their errors[].
         ProblemCodes.InvalidRequestEntry,
         ("PROBLEM", "UNSUPPORTED_FILE", "不支援的檔案", "只接受 .txt、.html、.htm，每檔 5 MB 以內。", "Uploads", Api + "#errors"),
         ("PROBLEM", "INPUT_INCOMPLETE", "輸入檔不完整", "缺少必要檔案：恰好一份案件資訊，以及受檢對象自己的背景資料檔。缺名單檔不是錯誤（該名單為 NOT_EVALUATED）。", "TxtCaseReader.RequiredFileProblem", Api + "#errors"),
@@ -417,7 +411,6 @@ public static class CodeCatalog
         ("LIST_TYPE", "OFFICIAL_WANTED_LIST", "官方通緝名單", "官方通緝名單；通緝不是判決。", "SourceConditions.Determine", Screening + "#list-types"),
         ("LIST_TYPE", "OTHER_OFFICIAL_LIST", "其他官方名單", "其他官方名單；現行通緝名單由 SourceConditions.Shape 改為 OFFICIAL_WANTED_LIST。", "SourceConditions.Determine", Screening + "#list-types"),
         ("LIST_TYPE", "ADVERSE_MEDIA", "負面新聞", "負面新聞類名單。", "SourceConditions.Determine", Screening + "#list-types"),
-        // HIT is both a condition status and a result: one code, one entry, both meanings; the result's name is its label.
         ("CONDITION_STATUS", "HIT", $"條件成立／{ResultLabels.Of(ScreeningAssessment.Hit)}",
             $"作為名單條件狀態：名單條件成立。作為 pairResult 或 caseResult：{ResultLabels.Of(ScreeningAssessment.Hit)}，條件成立且身分為 MATCH。", "AssessmentPolicy.Combine", Api + "#result-labels"),
         ("SCREENING_RESULT", "NO_HIT", ResultLabels.Of(ScreeningAssessment.NoHit), "pairResult 或 caseResult：身分為 NO_MATCH，條件成立或未知；沒有候選名單的案件亦同。與 NOT_APPLICABLE 同一用語，以代碼區分：此處是身分不符（或沒有候選名單），NOT_APPLICABLE 是條件不成立。", "AssessmentPolicy.Combine", Api + "#result-labels"),
@@ -442,7 +435,6 @@ public static class CodeCatalog
         ("LEGAL_STAGE", "CONVICTED", "有罪判決", "已有罪判決。", "SourceConditions.Determine", Screening + "#legal-stage"),
         ("LEGAL_STAGE", "ACQUITTED", "無罪", "判決無罪。", "SourceConditions.Determine", Screening + "#legal-stage"),
         ("LEGAL_STAGE", "DISMISSED", "不起訴或撤回起訴", "不起訴、緩起訴或撤回起訴。", "SourceConditions.Determine", Screening + "#legal-stage"),
-        // Which rule gave the legal stage (SourceCondition.legalStageBasis): the ruling readers, the report transitions, the closing decision.
         ("LEGAL_STAGE_BASIS", StageBasis.OrderUnderHeading, "主文所載", "判決或法院新聞稿主文標題下，以此人為主詞的句子判處刑罰或諭知無罪，因此讀為有罪或無罪。", "RulingRules.OrderUnderHeading", Watchlist + "#stage-from-attached-news"),
         ("LEGAL_STAGE_BASIS", StageBasis.ReleaseWholeText, "新聞稿全文所載", "法院新聞稿主文標題下沒有寫到此人，但新聞稿其他段落以主文的句型判處此人刑罰或諭知無罪。", "RulingRules.WholeRelease", Watchlist + "#stage-from-attached-news"),
         ("LEGAL_STAGE_BASIS", StageBasis.ProceedsConfiscated, "主文沒收犯罪所得", "法院新聞稿的主文沒收此人的犯罪所得，因此讀為有罪。", "RulingRules.ProceedsConfiscated", Watchlist + "#stage-from-attached-news"),
@@ -450,7 +442,6 @@ public static class CodeCatalog
         ("LEGAL_STAGE_BASIS", StageBasis.Keyword, "階段關鍵詞", "報導中此人的子句寫到起訴、不起訴、判刑或無罪等階段用語，取子句中最後一個。", "ReportRules.KeywordStage", Watchlist + "#stage-from-attached-news"),
         ("LEGAL_STAGE_BASIS", StageBasis.UnderInvestigation, "偵辦或調查中", "沒有讀到其他階段，但報導寫到偵辦或調查，且寫到此人涉嫌，或全文未寫出此人姓名（整篇即在報導此人），因此讀為涉嫌。", "ReportRules.Closing", Watchlist + "#stage-from-attached-news"),
         ("LEGAL_STAGE_BASIS", StageBasis.OfficialWantedList, "官方通緝名單", "名單是現行有效的官方通緝名單，因此讀為通緝。", "SourceConditions.Shape", Watchlist + "#stage-from-attached-news"),
-        // The rules and the two stage models vote (StageVote): only when both models are configured and answered.
         ("LEGAL_STAGE_BASIS", StageBasis.VoteUnanimous, "三方一致", "規則、階段分類模型與大型語言模型讀出相同的法律階段，因此取該階段。", "StageVote.Decide", Watchlist + "#three-readers"),
         ("LEGAL_STAGE_BASIS", StageBasis.VoteMajority, "兩方相同", "規則、階段分類模型與大型語言模型中只有兩方讀出相同的法律階段，不足以自動判定，因此階段為 UNKNOWN，並以 STAGE_READERS_DISAGREE 交人工判讀；各方讀出的階段見 stageReaders。", "StageVote.Decide", Watchlist + "#three-readers"),
         ("LEGAL_STAGE_BASIS", StageBasis.VoteSplit, "三方各異", "規則、階段分類模型與大型語言模型讀出的法律階段各不相同，因此階段為 UNKNOWN，並以 STAGE_READERS_DISAGREE 交人工判讀。", "StageVote.Decide", Watchlist + "#three-readers"),
@@ -530,11 +521,8 @@ public static class CodeCatalog
         ("U_SOURCE", "NAME_STATISTICS", "姓名統計", "NAME_STATISTICS:<國家>（ISO 3166-1 alpha-2）：姓名相同（NAME:EXACT）的 u 取自該國姓名統計，為該姓名在人口中的比例（至少一位同名者）；冒號後為國家代碼。", "FellegiSunter.NameFrequencyU", Identity + "#calibration-weight"),
         ("RELATED_PARTY_SIDE", "SUBJECT", "銀行資料", "關係人記載於銀行的受檢對象資料。", "ExplanationBuilder", Api + "#explanation-contents"),
         ("RELATED_PARTY_SIDE", "PROFILE", "名單", "關係人記載於名單。", "ExplanationBuilder", Api + "#explanation-contents"),
-        // Who found a person on a received page (readBy); a finding, never a verdict.
         ("PAGE_PERSON_READ_BY", "RULE_READ", "規則讀出", "新聞摘要的規則讀出此人。", "PageReadings.Read", Sources + "#received-url-source-2"),
         ("PAGE_PERSON_READ_BY", "MODEL_READ", "模型讀出", "只有新聞模型讀出此人（規則未讀出）；其姓名寫法為模型所讀，不是識別證據。成為案件的 hit 時也是該文件人物的資料品質 finding：姓名只是前提條件，姓名旁所載的值仍由規則讀出。", "PageReadings.Read", Sources + "#received-url-source-2"),
-        // The page judgment of a received page (judgment): for a natural-person subject it decides nothing; for a legal-person
-        // subject its FIRM parties propose candidates and its tier gives a page firm's condition, never a HIT.
         ("PAGE_JUDGMENT_STATUS", "JUDGED", "已判斷", "判斷文件內容的模型對每一段都有回答；類別、層級與當事人如列。", "PageJudgments.JudgeAsync", Sources + "#page-judgment"),
         ("PAGE_JUDGMENT_STATUS", "UNANSWERED", "判斷模型回答缺值", "任何一段的呼叫失敗、逾時、回答無法讀取，或工作期限剩餘不足而未呼叫；沒有類別、層級與當事人，不補值、不留部分結果。非最後一次嘗試時工作重試（STAGE_NO_ANSWER），最後一次照此寫入。", "PageJudgments.JudgeAsync", Sources + "#page-judgment"),
         ("PAGE_CATEGORY", "CRIME", "金融犯罪與執法", "偵查、搜索、羈押、起訴、判決、通緝、凍結資產等金融犯罪（詐欺、洗錢、侵占、賄賂、背信、內線交易、操縱股價、違法吸金等）；層級 KEY。", "PageJudgments.JudgeAsync", Sources + "#page-judgment"),
@@ -550,7 +538,6 @@ public static class CodeCatalog
         ("PAGE_TIER", "NOT_NEGATIVE", "非負面", "類別為 NONE；固定規則。文件仍照常完整讀取。", "PageJudgments.Tier", Sources + "#page-judgment"),
         ("PAGE_PARTY_KIND", "PERSON", "自然人", "文件所載負面事件的當事人，自然人的全名，照原文。", "PageJudgments.JudgeAsync", Sources + "#page-judgment"),
         ("PAGE_PARTY_KIND", "FIRM", "公司或機構", "文件所載負面事件的當事人，公司、銀行、平台或機構的名稱，照原文。", "PageJudgments.JudgeAsync", Sources + "#page-judgment"),
-        // How a legal person's names compared with a firm a page's judgment names (firms[].nameStatus).
         ("PAGE_FIRM_NAME_STATUS", "FULL", "全名相同", "受檢對象名稱與文件所列公司名稱（照原文）的比對鍵相同；名稱相符。同一文件名稱相符的公司合為一個候選人（相符最好者），其餘列以 sameAs 指向它。", "PageCandidates.Screen", Identity + "#organisation-name-comparison"),
         ("PAGE_FIRM_NAME_STATUS", "STEM", "名稱主體相同", "全名不同，去除結尾的英文公司類型字、分支機構與一個中文公司類型後相同，且至少 4 字（stemLength 為字數）；名稱相符。同一文件名稱相符的公司合為一個候選人，其餘列以 sameAs 指向它。", "PageCandidates.Screen", Identity + "#organisation-name-comparison"),
         ("PAGE_FIRM_NAME_STATUS", "SHORT_STEM", "名稱主體相同（短）", "全名不同，名稱主體相同但只有 2 或 3 字（stemLength 為字數）；名稱相符，複核優先序 LOW。同一文件名稱相符的公司合為一個候選人，其餘列以 sameAs 指向它。", "PageCandidates.Screen", Identity + "#organisation-name-comparison"),
@@ -559,8 +546,6 @@ public static class CodeCatalog
         ("PAGE_FIRM_NAME_STATUS", "SUBJECT_UNNAMED", "受檢對象無可比對名稱", "受檢對象沒有可比對的名稱（空白或遮蔽）；不是候選人，仍列出。", "PageCandidates.Screen", Identity + "#organisation-name-comparison"),
         ("PAGE_FIRM_NAME_STATUS", "PROFILE_UNNAMED", "公司名稱無法比對", "文件所列的公司名稱沒有可比對的寫法（空白或遮蔽）；不是候選人，仍列出。", "PageCandidates.Screen", Identity + "#organisation-name-comparison"),
         ("PAGE_PARTY_KIND", "PRODUCT", "金融商品", "文件所載負面事件所涉的金融商品或方案名稱，照原文。", "PageJudgments.JudgeAsync", Sources + "#page-judgment"),
-        // The grounding search's run (GET /api/v1/cases/{caseId}/searches/{searchId}): each query's outcome, each result's outcome
-        // and what a kept result's page gave the Case.
         ("SEARCH_QUERY_OUTCOME", "SENT", "已送出", "查詢已送給搜尋服務。", "SearchQueries.Build", Sources + "#grounding-search-source-3"),
         ("SEARCH_QUERY_OUTCOME", "FORM_REFUSED", "姓名寫法不能送出", "清理後的姓名寫法含搜尋運算子（OR、AND、以減號開頭的詞、詞首去掉非字母字元後的 site:、inurl:、intitle:、filetype:、括號）、字母少於 2 個或超過 100 字（優先於 TOO_MANY_DIGITS）；不送出，只記錄；不改寫，也不以其他查詢遞補。", "SearchQueries.Build", Sources + "#grounding-search-source-3"),
         ("SEARCH_QUERY_OUTCOME", "TOO_MANY_DIGITS", "數字過多，拒絕送出", "姓名寫法共含四位以上數字（任何 Unicode 數字，不論是否相連）；不送出，只記錄；不改寫，也不以其他查詢遞補。", "SearchQueries.Build", Sources + "#grounding-search-source-3"),
@@ -568,7 +553,6 @@ public static class CodeCatalog
         ("SEARCH_RUN_STATUS", "WAITING", "等待頁面", "已搜尋，等待保留的網頁讀完。", "SearchService", Sources + "#grounding-search-source-3"),
         ("SEARCH_RUN_STATUS", "COMPLETED", "完成", "搜尋完成，找到的網頁已依規則讀入或不讀入案件。", "SearchService", Sources + "#grounding-search-source-3"),
         ("SEARCH_RUN_STATUS", "FAILED", "失敗", "搜尋工作進入 DEAD_LETTER，problem 為其錯誤碼；批次重跑時回到 WAITING 或 QUEUED。", "SearchService", Sources + "#grounding-search-source-3"),
-        // A Case's judgment lookup (GET /api/v1/cases/{caseId}/lookups/{lookupId}): its run and what it could not check.
         ("LOOKUP_RUN_STATUS", "QUEUED", "排隊中", "裁判書查詢工作已排入，尚未執行。", "CaseLookupJob", Lookup),
         ("LOOKUP_RUN_STATUS", "COMPLETED", "已查詢", "已向公開資料平台查詢並讀完各頁；是否完整見 result.complete。", "CaseLookupJob", Lookup),
         ("LOOKUP_RUN_STATUS", "NOT_SUPPORTED", "不支援", "受檢對象是法人，尚不支援查詢；未送出查詢，不表示查無裁判書。", "CaseLookupJob", Lookup),
@@ -594,7 +578,6 @@ public static class CodeCatalog
         ("PUBLICATION_SOURCE", "TEXT", "內文", "發布日期取自網頁的發布標籤或內文開頭。", "PublishedDates", Sources + "#publication-date"),
         ("PUBLICATION_SOURCE", "UPDATE_DATE", "更新日期", "網頁沒有載明發布日期，以更新日期代替；只顯示，不作報導日期，所載年齡不比對。", "PublishedDates", Sources + "#publication-date"),
         ("PUBLICATION_SOURCE", "MISSING", "無", "網頁沒有可讀的發布日期（找到的日期不一致或不是有效日期時亦同）；不以抓取時間代替。", "PublishedDates", Sources + "#publication-date"),
-        // Why a page received by URL was not read (the page's problem); a transient one is retried by its FETCH_PAGE job and is also that job's error code.
         ("PAGE_PROBLEM", PageProblems.UrlNotAllowed, "網址不允許", "網址或轉址目標不是 http／https、含帳號密碼、埠不是 80／443、主機不是有效的主機名稱，或主機解析到 loopback、私有、link-local、unique-local 等非公開位址（SSRF 防護）；不重試，網頁為 REFUSED。", "UrlGuard.RefusalAsync", Sources + "#received-url-source-2"),
         ("PAGE_PROBLEM", PageProblems.RobotsDisallowed, "robots.txt 不允許", "網站的 robots.txt 不允許讀取此網址或其轉址；不重試，網頁為 REFUSED。", "PoliteFetcher.GetAsync", Sources + "#received-url-source-2"),
         ("PAGE_PROBLEM", PageProblems.RobotsUnavailable, "robots.txt 無法取得", "網站的 robots.txt 回應 5xx、429 或無法連線，或等不到輪到讀取該網站的時間，暫不讀取；工作依重試預算重試，最後一次仍失敗時網頁為 FAILED。", "PoliteFetcher.GetAsync", Sources + "#received-url-source-2"),
@@ -607,7 +590,6 @@ public static class CodeCatalog
         ("PAGE_PROBLEM", PageProblems.PdfRefused, "PDF 無法讀取", "PDF 無法讀取、已加密、超過 200 頁或 2,000,000 字；不重試，網頁為 REFUSED。", "WebPages.ReadAsync", Sources + "#received-url-source-2"),
         ("PAGE_PROBLEM", PageProblems.TextTooLong, "內文過長", "讀出的內文超過 5,242,880 字（平台契約 readText 讀取的上限，銀行主機不接受更長的網頁內文）；不重試，網頁為 REFUSED。", "WebPages.ReadAsync", Sources + "#received-url-source-2"),
         ("PAGE_PROBLEM", PageProblems.Unreachable, "無法連線", "主機名稱查不到、連線失敗或逾時，或等不到輪到讀取該網站的時間；工作依重試預算重試，最後一次仍失敗時網頁為 FAILED。", "PoliteFetcher.GetAsync", Sources + "#received-url-source-2"),
-        // Why the collection of judgments, or one judgment's fetch, got nothing; the others are HTTP_STATUS, UNREACHABLE, TOO_LARGE, NO_MAIN_TEXT and TEXT_TOO_LONG, and a job's TIMEOUT.
         ("JUDGMENT_PROBLEM", JudgmentProblems.NotConfigured, "尚未設定裁判書來源帳號", "公開資料平台沒有設定裁判書來源的帳號密碼；不收集任何裁判書，查詢裁判書的答案為不完整。", "JudgmentCollector", Sources + "#court-judgments-source-1"),
         ("JUDGMENT_PROBLEM", JudgmentProblems.SourceClosed, "裁判書來源不在服務時間", "裁判書來源只在每日固定時段提供服務，此時未送出請求；讀取工作保留，於服務時間再讀，不因此失敗。", "PageWork", Sources + "#court-judgments-source-1"),
         ("JUDGMENT_PROBLEM", JudgmentProblems.AccountRefused, "裁判書來源帳號驗證失敗", "裁判書來源拒絕所設定的帳號密碼；應檢查帳號。同一程序一小時內不再嘗試，讀取工作依重試預算重試。", "JudgmentApi", Sources + "#court-judgments-source-1"),

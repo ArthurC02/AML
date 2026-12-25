@@ -3,14 +3,8 @@ using static Aml.Core.PublicTextReading.Ages.StatedAgeWording;
 
 namespace Aml.Core.PublicTextReading.Ages;
 
-/// <summary>
-/// The closed forms of a stated age (extraction-and-normalization.md#ages-in-source-text), composed from
-/// <see cref="StatedAgeWording"/>: an age is read only in one of these shapes; any other age-like expression next to the
-/// name is unread (<see cref="SentenceAges"/>).
-/// </summary>
 internal static partial class StatedAgeForms
 {
-    // [0-9] reads ASCII digits only; the \d lookarounds refuse a run touching any script's digit (extraction-and-normalization.md#text-cleaning).
     internal const string AsciiDigits = "(?<!\\d)[0-9]+(?!\\d)";
     internal const string CjkAgeNumber = $"[{CjkNumerals}]{{1,5}}";
     internal const string AgeNumber = $"(?<n>{AsciiDigits}|{CjkAgeNumber})";
@@ -19,13 +13,11 @@ internal static partial class StatedAgeForms
     internal const string AgeUnit = $"\\s?[{FullYearMarks}]?[{AgeUnits}]";
 
     private const string Terminator = $"[{AgeEnds}]|$";
-    // A full stop ends it, a decimal point (3.5) does not.
     private const string EnglishEnd = $"(?=\\s?(?:[{EnglishEnds}]|\\{FullStop}(?![0-9]))|\\s*$)";
     internal const string YearOld = $"[{Dashes}]{Year}[{Dashes}]{Old}";
 
     private const string GenderFirst = $"(?:[{Genders}][{GenderSeparators}]\\s?|(?<=[\\s{AfterNameOpeners}])[{Genders}]\\s?)?";
 
-    // Every age expression holds one of these; a decade (40s) not inside a year (1990s).
     [GeneratedRegex($"[{AgeUnits}]|\\b{Age}d?\\b|\\b{Year}s?[{Dashes}\\s]{Old}\\b|\\b{YearsOldShort}\\b|\\b(?:{Month}s?|{Week}s?|{Day}s?)[{Dashes}\\s]{Old}\\b|(?<![0-9])[1-9]0s\\b", RegexOptions.IgnoreCase)]
     internal static partial Regex AgeMarkers();
 
@@ -39,7 +31,6 @@ internal static partial class StatedAgeForms
             RegexOptions.IgnoreCase);
     }
 
-    /// <summary>The number of a Chinese form must start a clause: <see cref="SentenceAges"/> checks what stands before it.</summary>
     internal static Regex AgeBeforeName(string name)
     {
         var n = NamePattern(name);

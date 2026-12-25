@@ -3,7 +3,6 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.SharedKernel.Normalization;
 
-/// <summary>NO is a value, not unknown.</summary>
 public enum FlagValue { Missing, Yes, No, Unparseable }
 
 public static partial class SourceValues
@@ -24,15 +23,10 @@ public static partial class SourceValues
 
     public static string? Country(string raw) => CountryValues(raw) is ([var code], false) ? code : null;
 
-    /// <summary>
-    /// The whole cell first (Korea, Republic of), then its pieces; bare NA is a placeholder and bare NO ambiguous here.
-    /// <paramref name="strict"/> (a country a deciding rule rests on): [TW] followed by text naming no country is ambiguous.
-    /// </summary>
     public static (IReadOnlyList<string> Codes, bool Ambiguous) CountryValues(string? raw, bool strict = false)
     {
         if (NullIfPlaceholder(raw) is not { } value) return ([], false);
         value = CountryLabel().Replace(TextFolding.Nfkc(value.Replace('，', ';')), "").Trim();
-        // N/A is one placeholder, not two pieces split on /.
         value = NotAvailable().Replace(value, "NA");
         if (NullIfPlaceholder(value) is null) return ([], false);
         if (ReadCountry(value, strict) is (var whole, false)) return (whole is null ? [] : [whole], false);
@@ -42,7 +36,6 @@ public static partial class SourceValues
         return (codes, read.Exists(r => r.Ambiguous) || codes.Count == 0 && value.All(c => c is ',' or '、' or ';' or '/'));
     }
 
-    // Split on commas only when every part is a country or a placeholder and one is a country (Taiwan, Japan).
     private static List<(string? Code, bool Ambiguous)> ReadPiece(string piece, bool strict)
     {
         var whole = ReadCountry(piece, strict);
@@ -51,7 +44,6 @@ public static partial class SourceValues
         return parts.Count > 1 && parts.All(p => !p.Ambiguous) && parts.Any(p => p.Code is not null) ? parts : [whole];
     }
 
-    /// <summary>In a typed record an exact upper-case alpha-2 code is that country (NO Norway, NA Namibia).</summary>
     internal static IReadOnlyList<string> TypedCountries(string raw) =>
         Countries.IsAlpha2(raw.Trim()) ? [raw.Trim()] : CountryValues(raw).Codes;
 
@@ -67,7 +59,6 @@ public static partial class SourceValues
         return (country, country is null);
     }
 
-    // [TW] Japan is ambiguous; [TW] followed by a placeholder is no country.
     private static (string? Code, bool Ambiguous) ReadBracketed(string code, string name, bool strict)
     {
         if (Countries.IsoCode(code) is not { } bracketed) return (null, true);
@@ -97,15 +88,12 @@ public static partial class SourceValues
     public static string? NullIfPlaceholder(string? s) =>
         string.IsNullOrWhiteSpace(s) || IsPlaceholder(s) ? null : s.Trim();
 
-    /// <summary>Two placeholder organisations never agree.</summary>
     public static bool IsOrganization(string? s) => NullIfPlaceholder(s) is not null;
 
-    /// <summary>Only the whole value counts: 「未提供（居住國臺灣）」, 無錫市, 無業 and 無國籍 are values.</summary>
     public static bool IsPlaceholder(string s) => Placeholders.Contains(TextFolding.Nfkc(s).Trim());
 
     public static bool IsDash(string s) => s.Trim() is "-" or "–" or "—" or "－";
 
-    /// <summary>A name part beside another part, no name alone.</summary>
     public static bool IsPlaceholderNameWord(string s) =>
         TextFolding.Nfkc(s).Trim().ToUpperInvariant() is "NA" or "NULL" or "NONE";
 

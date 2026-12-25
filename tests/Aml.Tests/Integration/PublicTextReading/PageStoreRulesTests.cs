@@ -7,8 +7,6 @@ using Aml.Services.PublicTextReading.Pages;
 
 namespace Aml.Tests.Integration.PublicTextReading;
 
-/// <summary>The rules of the page store's port (platform-contract.md#operations), each row on both stores: the database's
-/// and the bucket's.</summary>
 [Integration(typeof(PageStore), typeof(CloudPageStore))]
 public sealed class PageStoreRulesTests : IDisposable
 {
@@ -74,7 +72,6 @@ public sealed class PageStoreRulesTests : IDisposable
         Assert.Null(await store.GetAsync(PageId.Of(Other), Ct));
     }
 
-    // Kept wins, whichever submit came first and whether the page was read between them.
     [Theory]
     [InlineData(Store.Database, false, true, false, true)]
     [InlineData(Store.Database, true, false, false, true)]
@@ -95,7 +92,6 @@ public sealed class PageStoreRulesTests : IDisposable
         Assert.Equal(kept, await KeptAsync(store));
     }
 
-    // Only the job the page is under stores an outcome; its READ or REFUSED is final, its FAILED is not.
     [Theory]
     [InlineData(Store.Database, PageStatus.Read, false)]
     [InlineData(Store.Database, PageStatus.Refused, false)]
@@ -119,8 +115,6 @@ public sealed class PageStoreRulesTests : IDisposable
         Assert.False(await store.SaveAsync(Ended(outcome, null) with { Page = Ended(outcome, null).Page with { PageId = PageId.Of(Other) } }, Ct));
     }
 
-    // Two searches share a page: the later one's submit is its latest request, the page read meanwhile answered as it is, so it is
-    // there until the bound counted from then; its own request time stays.
     [Theory]
     [InlineData(Store.Database)]
     [InlineData(Store.Bucket)]
@@ -142,7 +136,6 @@ public sealed class PageStoreRulesTests : IDisposable
         Assert.Equal(PageStatus.Pending, Assert.Single(await pages.SubmitAsync([Url], transient: true, Ct)).Status);
     }
 
-    // The transient bound, run by a submit of another URL: at the bound the page goes, a tick before it stays; never PENDING, never kept.
     [Theory]
     [InlineData(Store.Database, true, true, 0, true)]
     [InlineData(Store.Database, true, true, -1, false)]
@@ -164,8 +157,6 @@ public sealed class PageStoreRulesTests : IDisposable
         Assert.Equal(removed, await store.GetAsync(Id, Ct) is null);
     }
 
-    // PENDING a day, then submitted again: under the new day's job, its request time new, so the bound counts from it; what the
-    // earlier job then says is not stored.
     [Theory]
     [InlineData(Store.Database)]
     [InlineData(Store.Bucket)]

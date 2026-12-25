@@ -1,11 +1,9 @@
 namespace Aml.Infra.Net;
 
-/// <summary>The bounds every outbound request's replies are read under, the page fetch's and the search provider's alike.</summary>
 public static class Replies
 {
     public const int MaxRedirects = 5;
 
-    /// <summary>Null past <paramref name="max"/>, or cut at it with <paramref name="truncate"/>.</summary>
     internal static async Task<byte[]?> ReadAtMost(HttpResponseMessage reply, int max, CancellationToken ct, bool truncate = false)
     {
         await using var stream = await reply.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);

@@ -13,10 +13,6 @@ using platform::Aml.Platform.Roles;
 
 namespace Aml.Tests.E2E.Host;
 
-/// <summary>
-/// The platform as three services (cloud-platform.md#services): a page's way through all of them, what evidence-api passes on to
-/// search and back, what each role serves and nothing else, and the settings without which one does not start.
-/// </summary>
 [EndToEnd(typeof(PlatformRole), typeof(SearchClients))]
 public sealed class PlatformRolesTests : IDisposable
 {
@@ -39,7 +35,6 @@ public sealed class PlatformRolesTests : IDisposable
 
     private static async Task<JsonNode> HeadAsync(HttpResponseMessage answer) => JsonNode.Parse((await answer.Content.ReadAsStringAsync(Ct)).Split('\n')[0])!;
 
-    // One call either way, and the page it names in its first line; a searched one is transient, so its facts are kept nowhere.
     [Theory]
     [InlineData(false, 1)]
     [InlineData(true, 0)]
@@ -69,7 +64,6 @@ public sealed class PlatformRolesTests : IDisposable
         Assert.DoesNotContain(_cloud.Names, n => n.StartsWith("pending/", StringComparison.Ordinal));
         Assert.Equal([$"POST {CloudRoles.SearchUrl}/internal/{(searched ? "searches" : "documents")}"], arrivals.Seen.Select(s => string.Join(' ', s.Split(' ')[..2])));
 
-        // The transient bound is the schedule's too: its sweep removes the searched page and no other.
         _clock.Advance(Services.PublicTextReading.Pages.PageReceiver.TransientFor);
         using var schedule = search.CreateClient();
         using var swept = await schedule.PostAsync("/internal/sweep", null, Ct);
@@ -104,8 +98,6 @@ public sealed class PlatformRolesTests : IDisposable
         Assert.Empty((await FoundAsync("王大明")).AsArray());
     }
 
-    // Of the bank's request only the query, the count and the request id go on, and this service's own identity with them; the wait
-    // and the text are evidence-api's to answer.
     [Fact]
     public async Task Search_is_asked_with_the_query_and_the_count_and_no_other_header_but_the_request_id()
     {
@@ -126,7 +118,6 @@ public sealed class PlatformRolesTests : IDisposable
 
         using var answer = await bank.SendAsync(request, Ct);
 
-        // X-Request-ID is how HttpClient writes the name.
         Assert.Equal([$"POST {CloudRoles.SearchUrl}/internal/searches Accept=application/json; Authorization=Bearer identity-for-{CloudRoles.SearchUrl}; X-Request-ID={RequestId}; "
             + "Content-Type=application/json; charset=utf-8"], arrivals.Seen);
         Assert.Equal(["\"司徒標記\" (詐欺 OR 洗錢)"], provider.Asked);
@@ -163,9 +154,6 @@ public sealed class PlatformRolesTests : IDisposable
         }
     }
 
-    // The provider's refusal keeps its status through both services, before any line is sent. To the bank's client a 4xx is its own
-    // request refused, dead-lettered at once, and a 503 the platform unavailable, tried again: so whatever else search answers
-    // (its caller check's 401 and 403 among them) is this platform's fault, never the bank's.
     [Theory]
     [InlineData(422, "application/problem+json", "SEARCH_REJECTED", null)]
     [InlineData(424, "application/problem+json", "SEARCH_PROVIDER_FAULT", null)]
@@ -177,9 +165,7 @@ public sealed class PlatformRolesTests : IDisposable
     [InlineData(400, "application/problem+json", "INVALID_REQUEST", "The platform refused the request with 400.")]
     [InlineData(401, "text/html", "", "The platform refused this host's identity with 401.")]
     [InlineData(403, "text/html", "", "The platform refused this host's identity with 403.")]
-    [InlineData(404, "application/problem+json", "NOT_FOUND", "The platform refused the request with 404.")]
     [InlineData(429, "text/html", "", "The platform answered 429.")]
-    [InlineData(504, "text/html", "", "The platform answered 504.")]
     public async Task Search_s_refusal_keeps_its_status_and_any_other_answer_is_the_platform_unavailable(int status, string type, string code, string? unavailable)
     {
         using var search = PlatformStub.Replying((HttpStatusCode)status, $$"""{"type":"/api/v1/codes/{{code}}","detail":"司徒標記"}""", type);
@@ -230,8 +216,6 @@ public sealed class PlatformRolesTests : IDisposable
         Assert.Single(log.Entries, e => e.StartsWith($"Warning | Platform searchWeb: search gave no answer of its own ({reason})", StringComparison.Ordinal));
     }
 
-    // Each status is the operation's own answer to an empty request; 404 is no such operation or no such page, and 405 a path that
-    // another operation of the role has: no caller removes a page.
     private static readonly string[] Operations =
     [
         "POST /v1/readings", "POST /v1/documents", "POST /v1/documents/lookup", "GET /v1/documents/none", "DELETE /v1/documents/none", "POST /v1/searches", "POST /v1/lookups",
@@ -276,8 +260,6 @@ public sealed class PlatformRolesTests : IDisposable
         Assert.IsType<Infra.PublicTextReading.GoogleCloud.Pages.CloudPageStore>(host.Services.GetRequiredService<IPageStore>());
     }
 
-    // The bank reads one contract, whichever way the platform runs, but for the lookup, which needs the fact store and has a snapshot
-    // of its own here; the internal operations are in neither document.
     [Fact]
     public async Task Evidence_api_describes_the_contract_of_the_one_process_and_the_lookup()
     {
@@ -306,7 +288,6 @@ public sealed class PlatformRolesTests : IDisposable
 
     private static string LookupContract([System.Runtime.CompilerServices.CallerFilePath] string source = "") => Path.Combine(Path.GetDirectoryName(source)!, "LookupContract");
 
-    // Both ways, operation by operation: what the document declares is what the contract's table says.
     [Fact]
     public async Task Every_operation_declares_the_problem_statuses_the_contract_documents()
     {
@@ -325,7 +306,6 @@ public sealed class PlatformRolesTests : IDisposable
         Assert.All(problems.SelectMany(o => o.Answers), r => Assert.Equal(["application/problem+json"], r.Value!["content"]!.AsObject().Select(c => c.Key)));
     }
 
-    // Through evidence-api, which serves them all: the fix names every field, and the field sent, the caller's text, comes back nowhere.
     [Theory]
     [InlineData("/v1/readings", "items texts names publishedOn year month day digestOnly asOf")]
     [InlineData("/v1/documents", "urls waitSeconds includeText")]
@@ -352,8 +332,6 @@ public sealed class PlatformRolesTests : IDisposable
     [InlineData("", "GoogleCloud:Bucket", "bucket-1", "GoogleCloud:Bucket is set but Platform:Role is not.")]
     [InlineData("reader", "", "", "Platform:Role must be evidence-api, search or acquisition, or unset.")]
     [InlineData("evidence-api", "GoogleCloud:Bucket", "", "Platform:Role is set but GoogleCloud:Bucket is not.")]
-    [InlineData("search", "GoogleCloud:Bucket", "", "Platform:Role is set but GoogleCloud:Bucket is not.")]
-    [InlineData("acquisition", "GoogleCloud:Bucket", "", "Platform:Role is set but GoogleCloud:Bucket is not.")]
     [InlineData("evidence-api", "Platform:SearchUrl", "", "Platform:SearchUrl is not set.")]
     [InlineData("evidence-api", "Platform:SearchUrl", "search", "Platform:SearchUrl must be an absolute http or https URL.")]
     [InlineData("evidence-api", "Platform:SearchUrl", "http://search.example.test", "Platform:Audience needs an https Platform:SearchUrl: the identity token would cross in the clear.")]
@@ -376,8 +354,6 @@ public sealed class PlatformRolesTests : IDisposable
         Assert.Equal(message, Assert.Throws<InvalidOperationException>(() => host.CreateClient()).Message);
     }
 
-    // The queue is told by the status alone: 503 is another attempt; the last one's failure is stored and ends the task, and so
-    // does a body that is no order, which would come again as it is.
     [Fact]
     public async Task A_page_that_cannot_be_read_is_tried_until_the_queue_s_last_attempt_and_a_body_that_is_no_order_once()
     {

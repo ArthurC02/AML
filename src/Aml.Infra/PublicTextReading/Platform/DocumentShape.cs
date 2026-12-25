@@ -5,13 +5,10 @@ using Aml.Infra.Platform;
 
 namespace Aml.Infra.PublicTextReading.Platform;
 
-/// <summary>A documents answer's shape on the wire, checked before it is read: the first mandatory field it lacks is named
-/// (platform-contract.md#operations).</summary>
 internal static class DocumentShape
 {
     private static readonly HashSet<string> StatusNames = [.. Enum.GetNames<PageStatus>().Select(JsonNamingPolicy.SnakeCaseUpper.ConvertName)];
 
-    // Every mandatory value checked on the wire first: a value type left out would read as its default.
     public static T Strict<T>(JsonDocument answer, string operation, string field) where T : class =>
         PlatformAnswer.Absent(answer.RootElement, typeof(T)) is { } absent ? throw Lacks(absent) : PlatformAnswer.Read<T>(answer, operation) ?? throw Lacks(field);
 
@@ -41,7 +38,6 @@ internal static class DocumentShape
 
     private static readonly string[] PersonLists = ["forms", "roles", "mentions", "identifiers", "statedBirthDates", "stageReasonCodes", "events"];
 
-    // The first mandatory field the element lacks, or holds in another form (here and below).
     private static string? MissingFromReceipt(JsonElement page)
     {
         if (!Is(page, "url", JsonValueKind.String)) return "url";

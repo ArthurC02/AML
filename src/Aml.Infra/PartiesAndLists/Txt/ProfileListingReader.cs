@@ -7,7 +7,6 @@ using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
 
 namespace Aml.Infra.PartiesAndLists.Txt;
 
-/// <summary>What the list says of a Profile: its official list entries (名單資訊), its categories (類別) and its sources (來源).</summary>
 internal static partial class ProfileListingReader
 {
     private const string OfficialListHeaderCell = "機關";
@@ -31,7 +30,6 @@ internal static partial class ProfileListingReader
         tables.CompleteNumberedRows("來源", SourceRowCells)
             .Select(r => Source($"DJ:{scalars[ProfileSections.ProfileIdKey]}#source-{r[0]}", r[1], r.ElementAtOrDefault(2))).ToList();
 
-    // "Liberty Times (Chinese - Traditional), 06-Sep-2026, on Factiva.com (https://…)" + "2026/9/10 下午 01:00:15"
     private static SourceReference Source(string id, string text, string? retrieved)
     {
         var parts = text.Split(", ");
@@ -44,7 +42,6 @@ internal static partial class ProfileListingReader
         return new SourceReference(id, parts[0].Trim(), url, published, retrievedOn);
     }
 
-    // No '(' inside the URL: a run of "(http://a" does not rescan to the end from every '(' (quadratic in the cell).
     [GeneratedRegex("\\((https?://[^()\\s]+)\\)")]
     private static partial Regex SourceUrl();
 }

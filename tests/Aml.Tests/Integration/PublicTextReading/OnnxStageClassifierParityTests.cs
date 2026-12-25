@@ -7,12 +7,6 @@ namespace Aml.Tests.Integration.PublicTextReading;
 [Integration(typeof(OnnxStageClassifier))]
 public class OnnxStageClassifierParityTests
 {
-    /// <summary>
-    /// The trained classifier in .NET gives what it gave in training (tokens and ONNX graph): on each dev row's name and
-    /// evidence, the label of the final epoch's predictions. Set AML_STAGE_MODEL to the ONNX folder, AML_STAGE_PARITY_ROWS
-    /// to the dev rows (stage-clf data/dev.jsonl) and AML_STAGE_PARITY_PRED to their predictions (out/pred-dev-e4.jsonl);
-    /// skipped without them.
-    /// </summary>
     [Fact]
     public void The_classifier_gives_its_training_predictions_on_the_dev_rows()
     {
@@ -28,7 +22,6 @@ public class OnnxStageClassifierParityTests
 
         TestContext.Current.SendDiagnosticMessage($"same label {same} of {pairs.Count}");
         Assert.True(pairs.Count > 0 && same >= 0.99 * pairs.Count, $"same label {same} of {pairs.Count}");
-        // From a whole text too: the evidence is built and read (what a one-line made-up text gives is not the point here).
         Assert.NotNull(classifier.Read("臺北地檢署今日依詐欺罪嫌起訴張文華。", ["張文華"]));
     }
 }

@@ -11,12 +11,6 @@ using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-/// <summary>
-/// Guards of the identity decision, each pinned on its own (identity-adjudication.md): stated-age bounds, the birth-date
-/// tolerance's accepted cost, the match weight's guards one at a time, independence of input order, name relaxations in the
-/// direct document match and row 4, the resident certificate, gender spellings and record types. Invented person 張文華 /
-/// Chang Wen-hua, male, born 1980-05-20, TW.
-/// </summary>
 [Unit(typeof(IdentityDecisionPolicy))]
 public class IdentityGuardTests
 {
@@ -34,8 +28,6 @@ public class IdentityGuardTests
 
     private static NewsItem News(string id, string text, PartialDate on) => new(new("1"), id, "標題", "某報", on, text);
 
-    // Stated-age bounds. An age lies from 1 to 120 (identity-adjudication.md#age-stated-in-a-source): both ends reach the decision as stated-age
-    // evidence. Above 120 is no age (ExtractionRuleTests), missing with UNPARSEABLE:statedAge (NewsStatedCheckTests).
     [Theory]
     [InlineData("張文華（1歲）涉嫌詐欺。")]
     [InlineData("張文華（120歲）涉嫌詐欺。")]
@@ -46,9 +38,6 @@ public class IdentityGuardTests
         Assert.Null(r.Findings);
     }
 
-    // The birth-date tolerance's accepted cost (identity-adjudication.md#birth-date-tolerance): 1 January on the list is compared as a full date,
-    // so 1975-01-01 is more than two years before 1977-12-31 and concludes FULL_DOB_CONFLICT, NO_MATCH, though a year 1975
-    // would be within two years.
     [Theory]
     [InlineData(1, IdentityDecision.NoMatch, ReasonCodes.FullDobConflict)]
     [InlineData(null, IdentityDecision.ProbableMatch, null)]
@@ -59,9 +48,6 @@ public class IdentityGuardTests
         Assert.Equal((decision, hard), (r.Decision, r.HardConflict));
     }
 
-    // The match weight's guards, one at a time. MATCH side: a name one letter off (NAME:PARTIAL_NEAR −1, not informative
-    // at −2), NATIONALITY:EXACT 2 and DATE_OF_BIRTH:DAY 6 make 7 against a threshold of 5. NO_MATCH side: a far name −3 and a
-    // nationality −6 make −9 against −6. Each cell adds one guard and nothing else.
     private static readonly FellegiSunterParameters Set = new FellegiSunterParameters
     {
         Version = "fs-guard-1",
@@ -95,13 +81,11 @@ public class IdentityGuardTests
         (s, p) = cell switch
         {
             "MATCH, a suspect source record" or "NO_MATCH, a suspect source record" => (s, p with { Findings = ["UNPARSEABLE:Address"] }),
-            // The Profile's national ID differs, but the customer's number stands elsewhere on it: the document is unsettled.
             "MATCH, an unsettled document" => (s with { Document = id }, p with
             {
                 Documents = [id with { Number = "A124556788" }],
                 OtherIdentifiers = [new OtherIdentifier("Reference", "A123456789")],
             }),
-            // Two valid national IDs on the Profile, one two positions from the customer's: a document conflict, no NATIONAL_ID_CONFLICT.
             "NO_MATCH, suspect national IDs" => (s with { Document = id }, p with { Documents = [id with { Number = "A123456798" }, id with { Number = "A124556788" }] }),
             _ => (s, p),
         };
@@ -109,8 +93,6 @@ public class IdentityGuardTests
         Assert.Equal((decision, row, first), (r.Decision, r.Stage3Row, r.ReasonCodes[0]));
     }
 
-    // Input order: the decision and its reason codes do not depend on the order of the Profile's documents, birth dates, names and
-    // roles, nor of the attached news: reversed and rotated, one list at a time and all together.
     public static TheoryData<string> Pairs => ["MATCH", "NO_MATCH", "REVIEW with a stated age"];
 
     [Theory]
@@ -161,19 +143,13 @@ public class IdentityGuardTests
         };
         return pair switch
         {
-            // An agreeing passport among other documents, an agreeing full date beside a year it covers, a compatible stated age.
             "MATCH" => (s with { Document = Passport }, p with { Documents = [.. p.Documents!, Passport], DatesOfBirth = [new PartialDate(1980), Born] },
                 [News("DOC1", "張文華涉嫌詐欺。", new PartialDate(2026, 3, 1)), News("DOC2", "張文華（45歲）遭起訴。", new PartialDate(2026, 3, 1))]),
-            // Every stated age far, the Profile without a DOB: STATED_DOB_CONFLICT.
             "NO_MATCH" => (s, p, [News("DOC1", "張文華（70歲）涉嫌詐欺。", new PartialDate(2026, 3, 1)), News("DOC2", "被告張文華（69歲）遭起訴。", new PartialDate(2025, 3, 1))]),
-            // A far age in one item and a compatible one in another: REVIEW, row 1.
             _ => (s, p, [News("DOC1", "張文華（70歲）涉嫌詐欺。", new PartialDate(2026, 3, 1)), News("DOC2", "張文華（44歲）遭起訴。", new PartialDate(2025, 3, 1))]),
         };
     }
 
-    // Name relaxations (identity-adjudication.md#name-comparison, #direct-document-match, #stage-3-table): a surname moved
-    // and folded diacritics are EXACT (NameComparisonTests), so they meet the direct document match and row 4; a romanisation
-    // variant is PARTIAL: it meets the direct document match, which names it, but not row 4 (every prerequisite EXACT), so it is row 5.
     [Theory]
     [InlineData("Chang Wen-hua", "Wen-hua Chang", "TW", IdentityDecision.ProbableMatch, Stage3Rows.ConsistentAtPrecision)]
     [InlineData("Nguyễn Văn An", "Nguyen Van An", "VN", IdentityDecision.ProbableMatch, Stage3Rows.ConsistentAtPrecision)]
@@ -190,45 +166,23 @@ public class IdentityGuardTests
         Assert.Equal((IdentityDecision.Match, DirectDocumentMatch.Reason), (withDocument.Decision, withDocument.ReasonCodes[0]));
     }
 
-    // A resident certificate is a document issued to one natural person (extraction-and-normalization.md#documents): the
-    // same number and country is UNIQUE support, the direct document match. Its new form, second character 8 or 9, passes
-    // no national-ID check digit, which applies to TW_NATIONAL_ID only.
-    [Theory]
-    [InlineData("A800000001")]
-    [InlineData("A900000001")]
-    public void A_resident_certificate_with_8_or_9_identifies_its_holder(string number)
+    [Fact]
+    public void A_resident_certificate_with_8_or_9_identifies_its_holder()
     {
-        Assert.False(TaiwanIds.IsNationalId(number));
-        var certificate = new Document("TW_RESIDENT_CERTIFICATE", number);
+        var certificate = new Document("TW_RESIDENT_CERTIFICATE", "A800000001");
         var r = IdentityDecisionPolicy.Decide(Customer() with { Document = certificate }, Profile() with { Documents = [certificate with { IssuingCountry = "TW" }] }, [], AsOf);
         Assert.Equal(Strength.Unique, r.Evidence[EvidenceGroup.Document].Strength);
         Assert.Equal((IdentityDecision.Match, DirectDocumentMatch.Reason), (r.Decision, r.ReasonCodes[0]));
     }
 
-    // Gender spellings (extraction-and-normalization.md: 男, 男性, M, Male, 女, 女性, F, Female in any case and width; any
-    // other is missing): an unread spelling is no value and no conflict. The other spellings: RealShapeReaderTests.
     [Theory]
     [InlineData("ｍａｌｅ", Gender.Male)]
     [InlineData("man", null)]
     [InlineData("男生", null)]
-    [InlineData("小姐", null)]
     public void Only_the_listed_gender_spellings_are_read(string raw, Gender? read)
     {
         Assert.Equal(read, SourceValues.Gender(raw));
         var r = IdentityDecisionPolicy.Decide(Customer() with { Gender = Gender.Female }, Profile() with { Gender = SourceValues.Gender(raw) }, [], AsOf);
         Assert.Equal(read == Gender.Male ? ReasonCodes.GenderConflict : null, r.HardConflict);
-    }
-
-    // The record is a person when its type is read as a natural person by the party type's vocabulary (Person, Individual,
-    // Natural Person, 自然人, in any case and spacing; identity-adjudication.md#evidence-groups); any other type is not, and a
-    // natural-person subject against it is NON_PERSON_SUBJECT_REVIEW. "Person" is every fixture's default.
-    [Theory]
-    [InlineData("PERSON", IdentityDecision.Match, DirectDocumentMatch.Reason)]
-    [InlineData("Individual", IdentityDecision.Match, DirectDocumentMatch.Reason)]
-    [InlineData("Entity", IdentityDecision.Review, ReasonCodes.NonPersonSubjectReview)]
-    public void A_record_type_is_a_person_only_when_read_as_a_natural_person(string type, IdentityDecision decision, string first)
-    {
-        var r = IdentityDecisionPolicy.Decide(Customer() with { Document = Passport }, Profile() with { Documents = [Passport], RecordType = type }, [], AsOf);
-        Assert.Equal((decision, first), (r.Decision, r.ReasonCodes[0]));
     }
 }

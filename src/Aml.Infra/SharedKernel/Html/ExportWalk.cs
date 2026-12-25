@@ -31,7 +31,6 @@ internal sealed class ExportWalk
         foreach (var child in node.ChildNodes) heading = Visit(child, heading);
     }
 
-    // The heading that stands over the next sibling.
     private string? Visit(INode child, string? heading)
     {
         switch (child)
@@ -69,7 +68,6 @@ internal sealed class ExportWalk
 
     private void DescriptionList(IElement dl)
     {
-        // A dl may group its pairs in divs.
         var items = Shown(dl.Children).SelectMany(e => e.LocalName == "div" ? Shown(e.Children) : [e]);
         foreach (var dt in items.Where(e => e.LocalName == "dt"))
             _lines.Pair(_text.Value(dt), string.Join(' ', Shown(Definitions(dt)).Select(_text.Value)));
@@ -96,8 +94,6 @@ internal sealed class ExportWalk
         _tables++;
     }
 
-    // A row with a table or list in a cell lays out the page: its cells are read one after another, after the rows of values
-    // above it; the first table written takes the heading. Any other row waits among those; false then.
     private bool ReadLayoutRow(IHtmlTableRowElement row, List<IHtmlTableRowElement> values, ref string? heading)
     {
         if (!row.Cells.Any(_survey.HoldsTableOrList))

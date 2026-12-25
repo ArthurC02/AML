@@ -4,10 +4,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Aml.Analyzers;
 
-/// <summary>
-/// AML0019: the rules read the repository through the properties Directory.Build.props gives every project; without them each
-/// rule would pass unseen, so their absence fails the project.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class WiringAnalyzer : DiagnosticAnalyzer
 {

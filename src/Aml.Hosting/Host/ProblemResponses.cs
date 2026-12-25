@@ -8,12 +8,8 @@ using Microsoft.Extensions.Logging;
 
 namespace Aml.Hosting.Host;
 
-/// <summary>A code's name and description; null for a code the host does not know.</summary>
 public delegate (string Name, string Description)? ProblemCodeTexts(string code);
 
-/// <summary>RFC 9457 problem responses of both hosts (pipeline-api-and-batch.md#errors); every problem has a detail,
-/// errors[] (what is wrong where) and fix (what to send instead), its type names its code's catalog entry, and its title is
-/// the code's name in the texts its host composes.</summary>
 public static partial class ProblemResponses
 {
     public const string InvalidRequest = ProblemCodes.InvalidRequest;
@@ -47,16 +43,12 @@ public static partial class ProblemResponses
     public static ProblemHttpResult Of(string code, string detail, string fix, params object[] errors) =>
         Of(StatusCodes.Status400BadRequest, code, detail, fix, errors);
 
-    /// <summary>The title is set as the problem is written (<see cref="AddCodedProblemDetails"/>).</summary>
     public static ProblemHttpResult Of(int status, string code, string detail, string fix, params object[] errors) =>
         TypedResults.Problem(detail, type: Type(code), statusCode: status,
             extensions: new Dictionary<string, object?> { ["errors"] = errors, ["fix"] = fix });
 
-    /// <summary>The serializer has no exception of its own for a property the type does not have, only this message (RequestBodyTests
-    /// and RequestFieldsApiTests fail if a runtime words it otherwise).</summary>
     public static bool IsUnknownField(JsonException e) => e.Message.Contains("could not be mapped to any .NET member", StringComparison.Ordinal);
 
-    /// <summary>Without <paramref name="echoPath"/> only the matched route's template comes back, no part of a caller's URL.</summary>
     public static IServiceCollection AddCodedProblemDetails(this IServiceCollection services, ProblemCodeTexts texts, bool echoPath = true) =>
         services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
         {
@@ -81,7 +73,6 @@ public static partial class ProblemResponses
         if (!echoPath) problem.Instance = null;
     }
 
-    // A code without a text is a defect each host's text test finds; the response is still written, titled by the code.
     private static string Title(ProblemCodeTexts texts, string code, HttpContext http)
     {
         if (texts(code) is { } text) return text.Name;

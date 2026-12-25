@@ -3,11 +3,10 @@ using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Tests.Unit.PartiesAndLists;
 
-/// <summary>The list flags of a Profile's rows merged (extraction-and-normalization.md) on minimal synthetic data.</summary>
 [Unit(typeof(ListFlags))]
 public class ListFlagsTests
 {
-    [Theory]                                // two rows of one Profile, merged flag by flag, in either order
+    [Theory]
     [InlineData(FlagValue.Yes, FlagValue.Yes, FlagValue.Yes)]
     [InlineData(FlagValue.Yes, FlagValue.No, FlagValue.Yes)]
     [InlineData(FlagValue.Yes, FlagValue.Unparseable, FlagValue.Yes)]

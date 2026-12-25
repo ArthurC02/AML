@@ -4,8 +4,6 @@ using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventQuestio
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>Case phases, the earlier context of a question and the sentences the cross-sentence readers are asked about
-/// (watchlist-and-adverse-information.md#cross-sentence-inputs).</summary>
 [Unit(typeof(CasePhases), typeof(EarlierContext), typeof(EvidenceSentences))]
 public sealed class CrossSentenceContextTests
 {
@@ -20,12 +18,12 @@ public sealed class CrossSentenceContextTests
     }
 
     [Theory]
-    [InlineData("王小明", 2, null)]                    // the sentence names the form
-    [InlineData("文", 1, null)]                        // a form under two characters
-    [InlineData("李大明", 0, null)]                    // the first sentence
-    [InlineData("張文華", 2, "張文華在家。李大明到場")] // back to the sentence naming it
-    [InlineData("王小明", 1, "張文華在家")]            // named in none before: the sentence before
-    [InlineData("張文華", 3, null)]                    // the sentence is written twice
+    [InlineData("王小明", 2, null)]
+    [InlineData("文", 1, null)]
+    [InlineData("李大明", 0, null)]
+    [InlineData("張文華", 2, "張文華在家。李大明到場")]
+    [InlineData("王小明", 1, "張文華在家")]
+    [InlineData("張文華", 3, null)]
     public void The_earlier_text_of_a_question(string form, int j, string? earlier)
     {
         List<string> lines = ["張文華在家", "李大明到場", "王小明遭羈押", "隨後遭羈押", "隨後遭羈押"];
@@ -57,14 +55,13 @@ public sealed class CrossSentenceContextTests
     }
 
     [Theory]
-    [InlineData("張文華與王小明遭羈押", 0f, 0f, true)]   // a trigger of a label's kind
-    [InlineData("張文華與王小明在家", .01f, 0f, true)]   // an answer at .01
-    [InlineData("張文華與王小明在家", 0f, .01f, true)]   // a context answer at .01
-    [InlineData("張文華與王小明過去在家", 0f, 0f, true)] // an earlier time
+    [InlineData("張文華與王小明遭羈押", 0f, 0f, true)]
+    [InlineData("張文華與王小明在家", .01f, 0f, true)]
+    [InlineData("張文華與王小明在家", 0f, .01f, true)]
+    [InlineData("張文華與王小明過去在家", 0f, 0f, true)]
     [InlineData("張文華與王小明在家", .0099f, 0f, false)]
     public void A_sentence_is_read_for_its_pool_when_a_trigger_an_answer_or_an_earlier_time_is_there(string line, float raw, float context, bool read)
     {
-        // The pool: the suspects and the persons asked; of them the ones asked or named, ascending.
         Assert.Equal(read ? [(0, 0), (2, 0)] : [], Rows([line, "李大明在場"], raw, context));
     }
 

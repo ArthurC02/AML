@@ -1,13 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  Schema for the AML SQL catalogs: Sql.<provider>.xml, one file per database
-  (Sql.sqlite.xml now; Sql.sqlserver.xml / Sql.oracle.xml when those land).
-  The file name selects the provider. DML and connection settings (kind Pragma)
-  only; DDL lives in DbUp scripts.
-  Rules not expressible in XSD 1.0 are enforced by SqlCatalog at startup:
-    - statement id must start with "<module name>.";
-    - every Sql.*.xml must define the same set of statement ids.
--->
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
            xmlns="urn:aml:sql:v1"
            xmlns:a="urn:aml:sql:v1"
@@ -32,7 +23,6 @@
     </xs:unique>
   </xs:element>
 
-  <!-- System, Job, and one per store of a Context (docs/domain/contexts-and-boundaries.md#contexts): its statements' owner. -->
   <xs:simpleType name="ModuleName">
     <xs:restriction base="xs:string">
       <xs:enumeration value="System"/>
@@ -52,7 +42,6 @@
     <xs:attribute name="name" type="ModuleName" use="required"/>
   </xs:complexType>
 
-  <!-- Module.PascalCaseName, e.g. Case.GetById -->
   <xs:simpleType name="StatementId">
     <xs:restriction base="xs:string">
       <xs:pattern value="[A-Z][A-Za-z]*\.[A-Z][A-Za-z0-9]*"/>

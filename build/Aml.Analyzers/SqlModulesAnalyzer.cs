@@ -9,14 +9,6 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Aml.Analyzers;
 
-/// <summary>
-/// AML0021: a file uses only the SQL statements of the module it owns (Rules/sql-modules.txt). A use is a string literal (plain,
-/// verbatim, raw or UTF-8) or an interpolated string without holes whose text is a statement id of the catalog; a key built from
-/// a module's prefix ("Job." or $"Job.{x}") and a key kept in a field another file can read fail anywhere under src/. Not seen:
-/// a key assembled otherwise (from characters, by a concatenation not starting with the prefix, from configuration). The
-/// catalog is read as an additional file in every project under src/ (Directory.Build.props). A row's file is checked in its
-/// project (missing, or using no statement), its module in Aml.Core.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class SqlModulesAnalyzer : DiagnosticAnalyzer
 {
@@ -58,7 +50,6 @@ public sealed class SqlModulesAnalyzer : DiagnosticAnalyzer
             context.At(Rule, rules.At(row), $"{row.Fields[0]} uses no SQL statement: remove its row");
     }
 
-    /// <summary>A string's text known at compile time, whole, or only up to its first hole.</summary>
     private static (string Value, bool Whole)? Text(SyntaxNode node) => node switch
     {
         LiteralExpressionSyntax l when l.IsKind(SyntaxKind.StringLiteralExpression) || l.IsKind(SyntaxKind.Utf8StringLiteralExpression) => (l.Token.ValueText, true),

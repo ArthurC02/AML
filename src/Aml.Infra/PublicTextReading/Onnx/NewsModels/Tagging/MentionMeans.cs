@@ -2,8 +2,6 @@ namespace Aml.Infra.PublicTextReading.Onnx.NewsModels.Tagging;
 
 internal static class MentionMeans
 {
-    // Over tokens a to b, the means of the first `size` hidden states, of the O probability and of each role's B- plus I-
-    // probability, followed by `extra` zeros.
     internal static float[] Over(float[,] hidden, float[,] probabilities, int a, int b, int size, int roleCount, int extra)
     {
         var values = new float[size + 1 + roleCount + extra];

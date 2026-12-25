@@ -15,11 +15,6 @@ using Dapper;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// A Case naming a received page, on SQLite (external-sources.md#received-url-source-2): the page pinned into the Case's
-/// input when it is READ, its matching person a hit, the version used kept so a re-analysis of the stored input reads the
-/// same text, and a page fetched again used only when an analysis names it again. The page record holds nothing of the Case.
-/// </summary>
 [Integration(typeof(PagePinning), typeof(CaseService))]
 public sealed class PageCaseTests : ServiceTestBase
 {
@@ -45,8 +40,6 @@ public sealed class PageCaseTests : ServiceTestBase
     {
         _served = text;
         var queued = await _pageService.SubmittedPageAsync(Url, transient: false, ct);
-        // The page PENDING under the day's job: the submit queued it on a first fetch; a kept page READ, which a submit never
-        // fetches again, is queued again here on a later day. A second fetch the same day finds it READ and stops the test.
         var receipt = new PageReceipt(queued.PageId, Url, PageStatus.Pending, _clock.GetUtcNow());
         var job = PageFetcher.Job(receipt);
         Assert.Equal(PageStatus.Pending, Assert.Single(await _pages.QueueAsync([(receipt, job)], transient: false, ct)).Status);
@@ -82,7 +75,6 @@ public sealed class PageCaseTests : ServiceTestBase
         Assert.Equal([(Customer, true), ("張文華", false)], Assert.Single(Revision(1).Result.Pages!).Persons.Select(p => (p.Name, p.Candidate)));
         Assert.Contains(Revision(1).Lineage!.InputFiles, f => f.Name == PageSnapshots.FileName(page.PageId));
 
-        // Fetched again two days later with another text: a re-analysis of the stored input (as a changed list Profile queues) reads the first.
         _clock.Advance(TimeSpan.FromDays(2));
         var second = $"〔本報記者／臺北報導〕被告{Customer}詐欺案，臺北地方法院今日宣判，判處{Customer}有期徒刑一年。";
         Assert.Equal(second, (await FetchAsync(second, ct)).Text);
@@ -90,12 +82,10 @@ public sealed class PageCaseTests : ServiceTestBase
         await _caseService.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(stored), ct, stored);
         Assert.Equal(($"WEB:{page.PageId}-1", "INDICTED", "REVIEW", PageSnapshots.TextHash(first)), PageHit(2));
 
-        // An analysis naming the page again pins the version stored now.
         var again = With(stored, (await _pageService.PinAsync([page.PageId.ToString()], ct)).Files);
         await _caseService.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(again), ct, again);
         Assert.Equal(($"WEB:{page.PageId}-1", "CONVICTED", "REVIEW", PageSnapshots.TextHash(second)), PageHit(3));
 
-        // The page record holds nothing of the Case: no Case id, subjectRef or trigger in its row.
         await using var conn = await _db.OpenAsync(ct);
         var row = string.Join("|", (await conn.QuerySingleAsync("SELECT * FROM web_page WHERE page_id = @id", new { id = page.PageId.ToString() }) as IDictionary<string, object>)!.Values);
         Assert.DoesNotContain(c.CaseId.ToString(), row, StringComparison.Ordinal);
@@ -111,7 +101,6 @@ public sealed class PageCaseTests : ServiceTestBase
 
         var unknown = new string('0', 64);
         var (refusedId, pendingId) = (refused.PageId.ToString(), pending.PageId.ToString());
-        // The first 16 digits of the refused page's id are not its id: not found, though the page is stored.
         var pinned = await _pageService.PinAsync([unknown, refusedId, pendingId, refusedId[..16]], ct);
 
         Assert.Empty(pinned.Files);
@@ -129,11 +118,10 @@ public sealed class PageCaseTests : ServiceTestBase
         var batch = Batches();
         var submitted = await batch.SubmitAsync([new BatchItemRequest("s-batch", "e-batch", files, [page.PageId.ToString()])], ct);
 
-        Assert.Equal(2, await Dispatcher().RunOnceAsync(ct)); // this item, and the page's own FETCH_PAGE job, which was run by hand above
+        Assert.Equal(2, await Dispatcher().RunOnceAsync(ct));
 
         var item = Assert.Single((await batch.GetAsync(submitted.BatchId, ct))!.Items);
         var hit = (await _cases.GetAnalysisAsync(item.CaseId!, 1, ct))!.Result.Hits.Single(h => h.Profile.ProfileKey.IsOfDocument);
-        // The customer is the victim on this page: the rules read 被害人, so the condition does not hold.
         Assert.Equal((ConditionStatus.NotHit, ScreeningAssessment.NotApplicable), (hit.Conditions[0].Status, hit.PairResult));
     }
 }

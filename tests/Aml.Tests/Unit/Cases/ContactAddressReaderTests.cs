@@ -2,7 +2,6 @@ using Aml.Infra.Cases.Txt;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>The customer's addresses read from the contact file's lines; a blank value shows as the next label.</summary>
 [Unit(typeof(ContactAddressReader))]
 public class ContactAddressReaderTests
 {

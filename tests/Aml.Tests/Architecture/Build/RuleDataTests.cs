@@ -4,7 +4,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Aml.Tests.Architecture.Build;
 
-// A rule whose data is missing, malformed or names nothing fails where it applies; it never passes unseen.
 [Architecture(typeof(Repository), typeof(RuleFile))]
 public class RuleDataTests
 {
@@ -26,7 +25,6 @@ public class RuleDataTests
     [InlineData(typeof(SourceConditionsReadNoNewsTextAnalyzer), "AML0015", "source-conditions-read-no-news-text.txt")]
     [InlineData(typeof(TestLayoutAnalyzer), "AML0016", "test-layout.txt")]
     [InlineData(typeof(TestPyramidAnalyzer), "AML0017", "test-pyramid.txt")]
-    [InlineData(typeof(ModuleMapAnalyzer), "AML0018", "test-layout.txt")]
     [InlineData(typeof(BuildSwitchesAnalyzer), "AML0020", "build-switches.txt")]
     [InlineData(typeof(SqlModulesAnalyzer), "AML0021", "sql-modules.txt")]
     [InlineData(typeof(AdapterNamesAnalyzer), "AML0022", "adapter-names.txt")]

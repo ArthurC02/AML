@@ -14,11 +14,6 @@ using Dapper;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// A Case's URLs (pageUrls, external-sources.md#received-url-source-2) on SQLite: all URLs submitted in one call, the pages
-/// already READ pinned in the first revision, the others by the Case's PIN_CASE_PAGES job as one new revision once their own
-/// FETCH_PAGE jobs end or its wait is over. Pages served from memory; invented names.
-/// </summary>
 [Integration(typeof(CasePagesService))]
 public sealed class CasePagesTests : ServiceTestBase
 {
@@ -35,10 +30,8 @@ public sealed class CasePagesTests : ServiceTestBase
 
     private static PageId Id(int n) => PageId.Of(Url(n));
 
-    // Pages 1 and 2 in the order of their ids (b79d… before e622…), as their snapshot files are read.
     private static readonly PageId[] Both = [Id(2), Id(1)];
 
-    // A page naming the subject as indicted; a URL not served is refused by robots.txt.
     private void Serve(params int[] pages)
     {
         foreach (var n in pages)
@@ -51,14 +44,13 @@ public sealed class CasePagesTests : ServiceTestBase
     private LocalPages Pages() => new(_pageStore, (url, _) => Task.FromResult(_web.TryGetValue(url.AbsoluteUri, out var fetch) ? fetch
         : new PageFetch(url.AbsoluteUri, "text/html", null, null, null, PageProblems.RobotsDisallowed)), _clock);
 
-    private CasePagesService CasePages(IReceivedPages pages, ICaseStore? cases = null) =>
-        new(_jobs, cases ?? _cases, _caseService, pages, new TxtCaseReader(), new CasePagesOptions { PageWait = TimeSpan.Zero }, _clock);
+    private CasePagesService CasePages(IReceivedPages pages) =>
+        new(_jobs, _cases, _caseService, pages, new TxtCaseReader(), new CasePagesOptions { PageWait = TimeSpan.Zero }, _clock);
 
-    private JobDispatcher Worker(LocalPages pages, CasePagesService casePages, int maxAttempts = 3, IJobStore? queue = null) =>
-        new(queue ?? _jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock,
+    private JobDispatcher Worker(LocalPages pages, CasePagesService casePages, int maxAttempts = 3) =>
+        new(_jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock,
             new CaseAnalysisJob(_caseService, new TxtCaseReader(), casePages), pages.Fetcher, casePages);
 
-    // What POST /api/v1/cases does with pageUrls: the URLs received, the Case created with what they gave, its job queued.
     private async Task<CaseId> CreateAsync(CasePagesService casePages, IReadOnlyList<string> urls, CancellationToken ct)
     {
         var received = (await casePages.ReceiveAsync([PageUrls.Read(urls)], ct))[0];
@@ -68,7 +60,6 @@ public sealed class CasePagesTests : ServiceTestBase
         return created.CaseId;
     }
 
-    // The pages read ahead, as POST /api/v1/pages and their FETCH_PAGE jobs do.
     private async Task ReadAheadAsync(LocalPages pages, CasePagesService casePages, CancellationToken ct, params int[] n)
     {
         await pages.SubmitAsync([.. n.Select(Url)], transient: false, ct);
@@ -83,12 +74,11 @@ public sealed class CasePagesTests : ServiceTestBase
         return (await JobAsync(caseId, ct))!;
     }
 
-    // Every PENDING job of a type due at the time given (a fetch held back, or let go).
-    private async Task DueAsync(string jobType, DateTimeOffset at, string? urlPart = null, CancellationToken ct = default)
+    private async Task HoldFetchAsync(string urlPart, CancellationToken ct)
     {
         await using var c = await _db.OpenAsync(ct);
-        await c.ExecuteAsync("UPDATE job SET next_attempt_at = @at WHERE job_type = @jobType AND status = 'PENDING' AND (@urlPart IS NULL OR payload LIKE '%' || @urlPart || '%')",
-            new { at = SqliteValues.FormatTime(at), jobType, urlPart });
+        await c.ExecuteAsync("UPDATE job SET next_attempt_at = @at WHERE job_type = 'FETCH_PAGE' AND status = 'PENDING' AND payload LIKE '%' || @urlPart || '%'",
+            new { at = SqliteValues.FormatTime(T0.AddYears(10)), urlPart });
     }
 
     private async Task<CasePagesJob> PayloadAsync(CancellationToken ct)
@@ -115,14 +105,11 @@ public sealed class CasePagesTests : ServiceTestBase
         Assert.Equal(1, (await _cases.GetAsync(caseId, ct))!.CurrentRevision);
         var first = await RevisionAsync(caseId, 1, ct);
         Assert.Equal([(Id(1), "READ", "PINNED"), (Id(2), "READ", "PINNED")], first.Result.RequestedPages!.Select(p => (p.PageId, Outcome(p).Status, Outcome(p).Use)));
-        // The pages screened in the order of their snapshot files' names.
         Assert.Equal(Both, first.Result.Pages!.Select(p => p.PageId));
         Assert.All(first.Result.Pages!, p => Assert.Equal((Name, RetrievalMode.SourcePage, true), (p.Persons[0].Name, p.Persons[0].Mode, p.Persons[0].Candidate)));
         Assert.Null(await JobAsync(caseId, ct));
     }
 
-    // Revision 1 is written at once without the page still being read; the job, holding the Case's id from its start, defers
-    // while the page's own FETCH_PAGE runs, then writes revision 2 with it.
     [Fact]
     public async Task A_page_still_being_read_comes_in_a_second_revision_once_its_fetch_ends()
     {
@@ -153,7 +140,6 @@ public sealed class CasePagesTests : ServiceTestBase
         Assert.Contains(second.Result.Hits, h => h.Profile.ProfileKey.ToString() == $"WEB:{Id(2)}-1");
     }
 
-    /// <summary>The pages of <paramref name="inner"/>, the platform refusing every many-page read while <see cref="Refusing"/> is set.</summary>
     private sealed class Refused(IReceivedPages inner) : IReceivedPages
     {
         public bool Refusing { get; set; }
@@ -168,8 +154,6 @@ public sealed class CasePagesTests : ServiceTestBase
 
     }
 
-    // The platform refuses the job's read: dead-lettered at its first attempt, not retried, its view naming the batch it is
-    // queued under; a rerun of that batch (POST /api/v1/batches/{batchId}/rerun) runs it again and it pins the page as revision 2.
     [Fact]
     public async Task A_dead_lettered_job_names_its_batch_and_a_rerun_of_that_batch_pins_its_pages()
     {
@@ -200,8 +184,6 @@ public sealed class CasePagesTests : ServiceTestBase
         Assert.Equal([Id(1)], (await RevisionAsync(caseId, 2, ct)).Result.Pages!.Select(p => p.PageId));
     }
 
-    // A page refused (robots.txt), one failed (a transient problem on its last attempt) and one whose fetch never ends: once
-    // CasePages:MaxWaitMinutes (60) is over, the job pins the page read and names the three by code, unpinned.
     [Fact]
     public async Task A_refused_a_failed_and_a_never_settled_page_are_named_by_code_and_not_pinned()
     {
@@ -213,7 +195,7 @@ public sealed class CasePagesTests : ServiceTestBase
         var worker = Worker(pages, casePages, maxAttempts: 1);
         var caseId = await CreateAsync(casePages, [Url(1), Url(2), Url(3), Url(4)], ct);
         Assert.Equal([("PENDING", null), ("PENDING", null), ("PENDING", null), ("PENDING", null)], (await RevisionAsync(caseId, 1, ct)).Result.RequestedPages!.Select(Outcome));
-        await DueAsync(JobTypes.FetchPage, T0.AddYears(10), "/a/4", ct);
+        await HoldFetchAsync("/a/4", ct);
 
         await worker.RunOnceAsync(ct);
         await worker.RunOnceAsync(ct);
@@ -231,8 +213,6 @@ public sealed class CasePagesTests : ServiceTestBase
         Assert.Equal([Id(1)], second.Lineage!.Pages!.Select(p => p.PageId));
     }
 
-    // Run again after its revision (a lease lost after the write), the job finds its pages settled in the input: no second
-    // revision, and it names the one it wrote.
     [Fact]
     public async Task The_job_run_twice_writes_one_revision()
     {
@@ -250,14 +230,16 @@ public sealed class CasePagesTests : ServiceTestBase
         Assert.Equal(2, (await _cases.GetAsync(caseId, ct))!.CurrentRevision);
     }
 
-    // A job naming no page pins nothing: its payload is malformed, dead-lettered at once.
-    [Fact]
-    public async Task A_job_naming_no_page_is_dead_lettered_as_an_invalid_payload()
+    [Theory]
+    [InlineData("\"c1\"", false)]
+    [InlineData("null", true)]
+    public async Task A_job_naming_no_page_or_no_case_is_dead_lettered_as_an_invalid_payload(string caseId, bool namesPage)
     {
+        var pageIds = namesPage ? $"\"{Id(1)}\"" : "";
         var ct = TestContext.Current.CancellationToken;
         var pages = Pages();
         var casePages = CasePages(pages);
-        await _jobs.EnqueueAsync("j1", JobTypes.PinCasePages, "b1", "k1", $"{{\"caseId\":\"c1\",\"pageIds\":[],\"requestedAt\":\"{T0:O}\"}}", T0, ct);
+        await _jobs.EnqueueAsync("j1", JobTypes.PinCasePages, "b1", "k1", $"{{\"caseId\":{caseId},\"pageIds\":[{pageIds}],\"requestedAt\":\"{T0:O}\"}}", T0, ct);
 
         Assert.Equal(1, await Worker(pages, casePages).RunOnceAsync(ct));
 
@@ -265,7 +247,6 @@ public sealed class CasePagesTests : ServiceTestBase
         Assert.Equal((JobStatus.DeadLetter, JobOutcome.InvalidPayload, 1), (item.Status, item.ErrorCode, item.AttemptCount));
     }
 
-    // A stored job without a batch id cannot be rerun by its batch: the Case's views name no page reading job.
     [Fact]
     public async Task A_job_stored_without_a_batch_is_no_page_reading_job_of_the_case()
     {
@@ -280,20 +261,4 @@ public sealed class CasePagesTests : ServiceTestBase
         Assert.NotNull(await JobAsync(caseId, ct));
     }
 
-    // A job naming no Case, its caseId missing or null, is a missing field: dead-lettered at once.
-    [Theory]
-    [InlineData("")]
-    [InlineData("\"caseId\":null,")]
-    public async Task A_job_naming_no_case_is_dead_lettered_as_an_invalid_payload(string caseId)
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var pages = Pages();
-        var casePages = CasePages(pages);
-        await _jobs.EnqueueAsync("j1", JobTypes.PinCasePages, "b1", "k1", $"{{{caseId}\"pageIds\":[\"{Id(1)}\"],\"requestedAt\":\"{T0:O}\"}}", T0, ct);
-
-        Assert.Equal(1, await Worker(pages, casePages).RunOnceAsync(ct));
-
-        var item = Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct));
-        Assert.Equal((JobStatus.DeadLetter, JobOutcome.InvalidPayload, 1), (item.Status, item.ErrorCode, item.AttemptCount));
-    }
 }

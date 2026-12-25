@@ -5,13 +5,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Aml.Analyzers;
 
-/// <summary>
-/// AML0022: a technology meets the core through a port, so its name appears only in its adapter and where an adapter is
-/// chosen (Rules/adapter-names.txt). Read over each file's whole text, comments and literals included. A name is found
-/// case-insensitively where it starts and ends an identifier part: after and before a character that is no letter or digit,
-/// a change from lower case or digit to upper case, or between letters and digits; so SqliteDatabase, ONNX and Microsoft.Data.Sqlite
-/// hold a name, excellent and Bonnx do not, and a name of two parts (AngleSharp) is matched across its inner boundary.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class AdapterNamesAnalyzer : DiagnosticAnalyzer
 {
@@ -65,7 +58,6 @@ public sealed class AdapterNamesAnalyzer : DiagnosticAnalyzer
             yield return at;
     }
 
-    // A boundary between identifier parts at i: before i and at i stand no two characters of one part.
     private static bool Boundary(string t, int i)
     {
         if (i == 0 || i == t.Length || !char.IsLetterOrDigit(t[i - 1]) || !char.IsLetterOrDigit(t[i])) return true;
@@ -77,7 +69,6 @@ public sealed class AdapterNamesAnalyzer : DiagnosticAnalyzer
     private static Regex Pattern(string path) =>
         new("^" + Regex.Escape(path).Replace(@"\*", "[^/]+") + (path.EndsWith("/", StringComparison.Ordinal) ? "" : "$"));
 
-    // Read in the project holding the path; read in Aml.Core also when no source project holds it.
     private static bool NamesNothing(Repository repo, string path, List<string> compiled)
     {
         var head = path.Split('*')[0];

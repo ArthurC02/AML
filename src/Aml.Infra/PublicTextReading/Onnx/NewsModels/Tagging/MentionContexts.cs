@@ -13,7 +13,6 @@ internal static class MentionContexts
         return output;
     }
 
-    // The mention means of the seven roles, then whether the tokens are the document's head; zeros over no tokens.
     private static float[] ContextFeature(float[,] hidden, float[,] probabilities, int a, int b, bool header)
     {
         var values = MentionMeans.Over(hidden, probabilities, a, b, hidden.GetLength(1), 7, 2);

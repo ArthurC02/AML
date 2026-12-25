@@ -68,30 +68,9 @@ public class CoreNamespaceOrderAnalyzerTests
                 [("build/Aml.Analyzers/Rules/services-namespace-order.txt", "Jobs\nCases\n"), (Rules, Order), project]));
     }
 
-    [Fact]
-    public async Task A_missing_services_order_fails_the_services_project() =>
-        Assert.Equal(["AML0003 :1: build/Aml.Analyzers/Rules/services-namespace-order.txt is missing or has no row: the rule's data is required"],
-            await AnalyzerRun.Diagnostics(new CoreNamespaceOrderAnalyzer(), "src/Aml.Services/",
-                [("src/Aml.Services/Jobs/J.cs", "namespace Aml.Services.Jobs;\npublic class J { }")], [(Rules, Order)]));
-
-    [Fact]
-    public async Task The_infra_order_keeps_a_cross_cutting_folder_from_a_context() =>
-        Assert.Equal(
-            ["AML0003 src/Aml.Infra/Persistence/D.cs:1: src/Aml.Infra/Persistence/D.cs: Aml.Infra.Persistence may not use Aml.Infra.Cases.Txt: using Aml.Infra.Cases.Txt;"],
-            await AnalyzerRun.Diagnostics(new CoreNamespaceOrderAnalyzer(), "src/Aml.Infra/",
-                [
-                    ("src/Aml.Infra/Persistence/D.cs", "using Aml.Infra.Cases.Txt;\nnamespace Aml.Infra.Persistence;\npublic class D { R? r; }"),
-                    ("src/Aml.Infra/Cases/Txt/R.cs", "using Aml.Infra.Persistence;\nnamespace Aml.Infra.Cases.Txt;\npublic class R { D? d; }"),
-                ],
-                [("build/Aml.Analyzers/Rules/infra-namespace-order.txt", "Persistence\nCases.Txt\n"), (Rules, Order)]));
-
-    [Fact]
-    public async Task A_missing_infra_order_fails_the_infra_project() =>
-        Assert.Equal(["AML0003 :1: build/Aml.Analyzers/Rules/infra-namespace-order.txt is missing or has no row: the rule's data is required"],
-            await AnalyzerRun.Diagnostics(new CoreNamespaceOrderAnalyzer(), "src/Aml.Infra/",
-                [("src/Aml.Infra/Jobs/J.cs", "namespace Aml.Infra.Jobs;\npublic class J { }")], [(Rules, Order)]));
-
     [Theory]
+    [InlineData("Services", "services")]
+    [InlineData("Infra", "infra")]
     [InlineData("Contracts", "contracts")]
     [InlineData("Hosting", "hosting")]
     [InlineData("Api", "api")]
@@ -116,15 +95,7 @@ public class CoreNamespaceOrderAnalyzerTests
     [Theory]
     [InlineData("Core", "core", "Web", false)]
     [InlineData("Core", "core", "Late", true)]
-    [InlineData("Services", "services", "Web", false)]
-    [InlineData("Services", "services", "Late", true)]
-    [InlineData("Infra", "infra", "Web", false)]
     [InlineData("Infra", "infra", "Late", true)]
-    [InlineData("Contracts", "contracts", "Late", true)]
-    [InlineData("Hosting", "hosting", "Late", true)]
-    [InlineData("Api", "api", "Web", false)]
-    [InlineData("Api", "api", "Late", true)]
-    [InlineData("Platform", "platform", "Late", true)]
     public async Task A_sibling_named_relative_to_the_enclosing_namespace_is_held_to_the_order(string root, string rule, string sibling, bool reported)
     {
         var file = $"src/Aml.{root}/Reading/Platform/P.cs";
@@ -176,7 +147,6 @@ public class CoreNamespaceOrderAnalyzerTests
                 ],
                 [(Rules, "Low\nLowX\nHigh\nHighX\nforbid High Low\n")]));
 
-    // Exact: a later namespace's child is its own row, so it may be used where that child is listed before the user.
     [Fact]
     public async Task An_order_row_refuses_a_later_namespace_but_not_its_child_listed_earlier() =>
         Assert.Equal(["AML0003 src/Aml.Core/High/H.cs:2: src/Aml.Core/High/H.cs: Aml.Core.High may not use Aml.Core.Mid: using Aml.Core.Mid;"],

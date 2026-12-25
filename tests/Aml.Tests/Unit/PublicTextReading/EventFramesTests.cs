@@ -6,7 +6,6 @@ using static Aml.Tests.Unit.PublicTextReading.ParticipantInputs;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>The frame round a trigger and the clause asked again (watchlist-and-adverse-information.md#participants).</summary>
 [Unit(typeof(EventFrames), typeof(FrameClause))]
 public sealed class EventFramesTests
 {
@@ -36,7 +35,6 @@ public sealed class EventFramesTests
     {
         var (frames, model) = Read("張文華在家中，遭羈押。", [Suspect("張文華")]);
 
-        // Detention, Detention-Negated, Detention-Requested share the trigger; one question answers all three.
         Assert.Equal([1, 1, 0, 1, 0, 0, One, .5f, 1, .9f], frames[0][0]);
         Assert.Equal(0f, frames[1][0][EventFrames.Again]);
         Assert.Equal(1, model.Classifications);

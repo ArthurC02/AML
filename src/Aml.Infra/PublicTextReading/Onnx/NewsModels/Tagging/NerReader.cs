@@ -12,7 +12,6 @@ internal sealed class NerReader(InferenceSession ner, BertWordPiece tokenizer, i
     internal (List<BertWordPiece.Token> Tokens, float[,] Probabilities, float[,]? Hidden) Read(string text, bool needHidden)
     {
         var tokens = Tokens(text);
-        // Overlapping windows; each token's label probabilities are averaged over the windows that hold it.
         var probs = new float[tokens.Count, tagCount];
         var windows = new int[tokens.Count];
         var hidden = needHidden ? new float[tokens.Count, hiddenSize] : null;
@@ -23,7 +22,6 @@ internal sealed class NerReader(InferenceSession ner, BertWordPiece tokenizer, i
         return (tokens, probs, hidden);
     }
 
-    // Tokens s to e between [CLS] and [SEP]: their label probabilities and hidden states added to the sums.
     private void ReadWindow(List<BertWordPiece.Token> tokens, int s, int e, float[,] probs, int[] windows, float[,]? hidden)
     {
         var ids = new long[e - s + 2];

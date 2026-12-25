@@ -9,8 +9,6 @@ using Aml.Services.PublicTextReading.Pages;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 
-/// <summary>A run of the collection of judgments (external-sources.md#court-judgments-source-1): run twice, stopped half way,
-/// out of time, or two at once; when a day is covered, and what is not read of it; and a judgment's work outside its source's hours.</summary>
 [Architecture(typeof(JudgmentCollector), typeof(JudgmentSettling), typeof(JudgmentProgressObject), typeof(CloudPageStore), typeof(PageWork))]
 public sealed class JudgmentCollectorTests : IDisposable
 {
@@ -28,12 +26,10 @@ public sealed class JudgmentCollectorTests : IDisposable
 
     private static string Id(int n) => $"TPDM,115,金訴,{n},20261201,1";
 
-    /// <summary>The judgments given to the store, by part, and what happens at each.</summary>
     private sealed class Parts(IJudgmentPages store, Func<int, Task> each) : IJudgmentPages
     {
         public List<int> Given { get; } = [];
 
-        /// <summary>How many were asked after, by part, and what happens then.</summary>
         public List<int> Asked { get; } = [];
 
         public Action WhenAsked { get; init; } = () => { };
@@ -60,7 +56,6 @@ public sealed class JudgmentCollectorTests : IDisposable
         foreach (var id in ids) _world.Server.Texts[id] = JudgmentWorld.Text;
     }
 
-    // Civil, no id, and the same id twice; run again within the night, nothing is submitted. What is no id is counted as not read.
     [Fact]
     public async Task The_day_s_judgments_in_scope_are_submitted_once_and_the_day_is_covered_once_they_are_read()
     {
@@ -78,7 +73,6 @@ public sealed class JudgmentCollectorTests : IDisposable
         Assert.Equal(2, _world.Cloud.Tasks.Count);
         Assert.All(_world.Cloud.Tasks, t => Assert.Contains("/queues/judgments/tasks/", t.Key, StringComparison.Ordinal));
 
-        // One read; the other withdrawn, but only once its task has run.
         await _world.RunAsync(JudgmentWorld.First);
         run = await _world.CollectAsync();
         Assert.Equal((0, null, 1), (run.Days.Count, run.Coverage, run.Waiting));
@@ -89,7 +83,6 @@ public sealed class JudgmentCollectorTests : IDisposable
         Assert.Equal((Covered(9, 9, notRead: 1), "M", 0), (Of(kept), Assert.Single(kept.Kinds), kept.Courts.Count));
         Assert.Equal(2, _world.Cloud.Tasks.Count);
 
-        // Counted while its day is covered.
         _world.Clock.Advance(TimeSpan.FromDays(1));
         Assert.Equal(Covered(9, 10, notRead: 1), Of((await _world.CollectAsync()).Coverage));
         _world.Clock.Advance(TimeSpan.FromDays(2));
@@ -97,7 +90,6 @@ public sealed class JudgmentCollectorTests : IDisposable
         Assert.Empty((await _world.Progress.ReadAsync(Ct)).Progress!.Unparsed);
     }
 
-    // Asked again within the night, a day not listed can still come; a later one listed says it had no change.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -123,7 +115,6 @@ public sealed class JudgmentCollectorTests : IDisposable
         Assert.Empty((await _world.Progress.ReadAsync(Ct)).Progress!.Unlisted);
     }
 
-    // The later day read first waits for the earlier one, also while the source is closed, when nothing is asked of it.
     [Fact]
     public async Task A_day_is_covered_only_after_the_one_before_it()
     {
@@ -152,7 +143,6 @@ public sealed class JudgmentCollectorTests : IDisposable
         _world.Clock.Advance(TimeSpan.FromDays(2));
         Assert.Equal(Covered(12, 12), Of((await _world.CollectAsync()).Coverage));
 
-        // Another scope covers nothing of what this one did, and says which it is.
         _world.Clock.Advance(TimeSpan.FromDays(1));
         _world.Server.Changed.Clear();
         Changed(13);
@@ -161,7 +151,6 @@ public sealed class JudgmentCollectorTests : IDisposable
         Assert.Equal((Covered(13, 13), "V", "TPD"), (Of(other), Assert.Single(other.Kinds), Assert.Single(other.Courts)));
     }
 
-    // One read, one refused for its text: counted, submitted again a day later, and no more once it is read.
     [Fact]
     public async Task A_judgment_given_up_is_counted_until_a_later_run_has_it_read()
     {
@@ -186,7 +175,6 @@ public sealed class JudgmentCollectorTests : IDisposable
         Assert.Equal(Covered(9, 10), Of((await _world.CollectAsync()).Coverage));
     }
 
-    // A source that never answers it ends each time in FAILED.
     [Fact]
     public async Task A_judgment_given_up_is_submitted_again_three_times_a_day_apart_and_stays_counted()
     {
@@ -203,13 +191,11 @@ public sealed class JudgmentCollectorTests : IDisposable
             await _world.CollectAsync();
         }
 
-        // The run after a night missed begins the coverage again, and nothing is left to try or to count.
         _world.Clock.Advance(TimeSpan.FromDays(2));
         Assert.Equal(Covered(16, 16), Of((await _world.CollectAsync()).Coverage));
         Assert.Empty((await _world.Progress.ReadAsync(Ct)).Progress!.Unread);
     }
 
-    // Read, its facts never taken: no lookup finds its persons, so it holds its day, for eight days and no longer.
     [Fact]
     public async Task A_judgment_that_never_settles_is_given_up_after_eight_days()
     {
@@ -223,7 +209,6 @@ public sealed class JudgmentCollectorTests : IDisposable
         _world.Clock.Advance(JudgmentSettling.WaitedFor - TimeSpan.FromTicks(1));
         Assert.Equal((null, 1), await _world.CollectAsync() is var before ? (before.Coverage, before.Waiting) : default);
         _world.Clock.Advance(TimeSpan.FromTicks(1));
-        // Of the days between, no run asked: the coverage is that of the last day.
         Assert.Equal((Covered(17, 17), 0), await _world.CollectAsync() is var after ? (Of(after.Coverage), after.Waiting) : default);
         Assert.Equal(new UnreadJudgment(JudgmentId.Parse(JudgmentWorld.First), December(9), GivenUp: true), Assert.Single((await _world.Progress.ReadAsync(Ct)).Progress!.Unread));
     }
@@ -248,7 +233,6 @@ public sealed class JudgmentCollectorTests : IDisposable
         Assert.Equal(401, _world.Cloud.Tasks.Count);
     }
 
-    // What a run had no time to ask after still waits.
     [Fact]
     public async Task A_run_out_of_time_while_it_asks_what_was_read_covers_nothing_and_the_next_goes_on()
     {
@@ -264,7 +248,6 @@ public sealed class JudgmentCollectorTests : IDisposable
         Assert.Equal(Covered(9, 9), Of((await _world.CollectAsync()).Coverage));
     }
 
-    // At every write of a run the process stops there; the next run leaves the same objects and tasks as one never stopped.
     [Fact]
     public async Task A_run_stopped_anywhere_is_completed_by_the_next()
     {
@@ -291,7 +274,6 @@ public sealed class JudgmentCollectorTests : IDisposable
         }
     }
 
-    // Stopped after the try is kept: the judgment is as it was, and the next run submits it.
     [Fact]
     public async Task A_run_stopped_before_it_submits_again_leaves_that_to_the_next()
     {
@@ -331,8 +313,6 @@ public sealed class JudgmentCollectorTests : IDisposable
         Assert.Empty(_world.Server.Asked);
     }
 
-    // The queue spends most of a judgment's attempts by day. Its last one there stores nothing, and the sweep makes the task again
-    // until the week is over.
     [Fact]
     public async Task A_judgment_waits_a_week_for_its_source_s_hours_and_then_fails()
     {

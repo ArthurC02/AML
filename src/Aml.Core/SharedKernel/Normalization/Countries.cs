@@ -3,13 +3,8 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.SharedKernel.Normalization;
 
-/// <summary>
-/// The alpha-2 code is upper case only, so the words "in", "id" or "it" are not codes. ponytail: extend
-/// <see cref="Aliases"/> from reviewed cases; no transliteration or fuzzy match, a wrong country is worse than none.
-/// </summary>
 internal static class Countries
 {
-    // alpha-2|alpha-3|ISO 3166-1 English short name (ISO Online Browsing Platform).
     private const string Iso = """
         AD|AND|Andorra
         AE|ARE|United Arab Emirates
@@ -345,7 +340,6 @@ internal static class Countries
         ["俄羅斯"] = "RU",
     };
 
-    // Names that are not the ISO short name but name one country only. 韓國 and Korea are left out on purpose (two Koreas).
     private static readonly KeyValuePair<string, string>[] Aliases = [.. TaiwanAliases, .. EnglishCommonNames, .. ChineseCommonNames];
 
     private static readonly HashSet<string> Codes = new(StringComparer.Ordinal);
@@ -370,7 +364,6 @@ internal static class Countries
         return Codes.TryGetValue(s, out var code) ? code : Alpha3.TryGetValue(s, out var a) ? a : Names.GetValueOrDefault(s);
     }
 
-    /// <summary>A bracketed code ([tw] Taiwan): alpha-2 in any case, or alpha-3.</summary>
     internal static string? IsoCode(string code) =>
         Codes.TryGetValue(code.ToUpperInvariant(), out var a2) ? a2 : Alpha3.GetValueOrDefault(code);
 

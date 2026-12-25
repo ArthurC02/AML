@@ -7,10 +7,8 @@ namespace Aml.Infra.SharedKernel.Html;
 
 public static class HtmlParse
 {
-    static HtmlParse() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); // Big5 pages
+    static HtmlParse() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
-    /// <summary>The parsing thread's processor time, never elapsed time, so a busy machine does not refuse a page an idle one
-    /// reads; it bounds what no counted limit does (extraction-and-normalization.md#html-processing).</summary>
     public static readonly TimeSpan ParseBudget = TimeSpan.FromSeconds(5);
 
     private static readonly TimeSpan CheckEvery = TimeSpan.FromMilliseconds(10);
@@ -18,7 +16,6 @@ public static class HtmlParse
     internal static IHtmlDocument Parse(Func<HtmlParser, CancellationToken, Task<IHtmlDocument>> parse)
     {
         using var stop = new CancellationTokenSource();
-        // Should a part of the parse run on another thread, the time is counted per thread.
         var (thread, mark, spent, asked) = (Environment.CurrentManagedThreadId, ThreadTime.Now, TimeSpan.Zero, Stopwatch.GetTimestamp());
         var options = new HtmlParserOptions
         {

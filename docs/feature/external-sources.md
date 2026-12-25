@@ -51,6 +51,9 @@ Politeness is per site: the URL's host and port whatever the scheme. One fetcher
 
 The canonical URL is the page's key (`PageUrl.Canonical`): lower-case scheme and host (an international name as punycode, no trailing dot), no default port, no fragment, no `utm_*` parameter, no empty query part (`?&id=7&&x=1` is `?id=7&x=1`). It is itself a URL whose canonical URL it is, of at most 2,048 characters: a URL whose text would not be (a full-width space or slash in the host) breaks the rule "a host that is no host name".
 
+- The fetcher takes its gates in one order: a site's robots gate, then one site's request gate, held only around one request and its reply, then the gate over the site table, which is taken last and never held while waiting for another.
+- The 30 s of a request are the fetcher's own timer and `HttpClient.Timeout` is infinite, because `HttpClient`'s limit would end at the headers and leave a dripping body unbounded.
+
 #### Among instances
 
 With a bucket, a request that has waited out the process's own delay takes the site's turn (`ISiteTurns`; `BucketSiteTurns` on Cloud Storage), each `robots.txt` request and each hop included. A site is one object, `sites/<SHA-256 of its host and port>`, holding the last turn: the latest its request may be sent, the gap the next must keep from it, and a random id. The hash is unsalted, so who can list the bucket can check a guess; no log line names the site.
@@ -154,6 +157,8 @@ The page is untrusted: each of the first lines and each metadata value is cut to
 For every person: the forms written, each mention's offset and length, the roles and party; the identifiers next to a name with their offsets, an ID number masked; the stated age (`StatedAgeCheck`), birth dates and gender; the person's events (those whose actor the digest names as them; the rest are the page's `otherEvents`) with the offset of the sentence each was read from; and the legal stage by the person's forms, voted by `StageVote` with the stage models when configured, as an attached text's ([three readers](watchlist-and-adverse-information.md#three-readers)).
 
 The news models also add their whole reading (`model`), kept apart. Who found a person (`readBy`) is shown in the explanation and decides nothing here.
+
+- A page identifier's offset is the occurrence of its text nearest a mention among the first 1,000 occurrences in the page, not the place it was read at, so for a short value (男) in a long text it can be another occurrence.
 
 ### Source document and source Profiles
 
@@ -266,6 +271,8 @@ POST /api/v1/batches                    items + pageIds, pageUrls  submitBatch
 
 **The shared routine** (`Services/Cases/CaseJobs/CasePageReanalysis`), called by `PIN_CASE_PAGES`, `SEARCH_WEB` and `LOOK_UP_JUDGMENTS`: read the Case, then its latest input, in that order, so that a revision written between takes this attempt's number and its write is refused (`INPUT_SUPERSEDED`) rather than written over; read the pages as they settle (`GetAllAsync`); re-analyse once with the pages' files, or write nothing when the input already holds them. What a page gave the Case is one code set (`PageOutcome`, kind `PAGE_OUTCOME`).
 
+- A URL that starts with `/` is refused before it is parsed, because on Unix a path such as `/a/b` parses as an absolute file URI and the broken rule named would differ by platform.
+
 ### Where the page lives
 
 The bank side takes pages through one port, `Core/PublicTextReading/Pages/IReceivedPages` (submit URLs, `IPageSubmission`; get a page, or many by id).
@@ -285,6 +292,8 @@ Errors, RFC 9457 as elsewhere ([errors](pipeline-api-and-batch.md#errors)):
 | `PAGE_NOT_READY` | 409 | `pageIds` names a page still `PENDING` |
 | `PAGE_UNUSABLE` | 400 | `pageIds` names a page unknown (`status: NOT_FOUND`), `REFUSED` or `FAILED`; checked before `PAGE_NOT_READY` |
 | `PLATFORM_UNAVAILABLE` | 503 | with `Platform:Url` set, the platform did not answer |
+
+- A page id that `IReceivedPages.GetAllAsync` never yielded is `PENDING` only when the enumeration ended without an exception.
 
 #### Page problems
 
@@ -434,6 +443,7 @@ Flow A: the platform collects court judgments on a schedule from the Judicial Yu
 - one read, or withdrawn and gone, is settled;
 - one given up (`FAILED` or `REFUSED`) lets its day be covered and is counted in `notRead` until it is read. It is submitted again when given up a day ago or more, three times at most (`JudgmentSettling.MostAgain`), at most 200 a run; after that only when its source lists it changed;
 - one still waiting eight days after its work began (`WaitedFor`; a judgment's fetch fails after seven, so what is left is facts BigQuery keeps refusing) no longer holds its day and is counted too;
+- The collection's progress is stored before the judgments given up are submitted again, so a stop between the two costs a judgment one of its three tries and never lets it pass the bound.
 - an id listed that cannot be parsed is counted as long as its day is covered, whatever its kind and court, which it does not tell.
 
 What waits, retries and is deployed: [the collection on GCP](../plan/cloud-platform.md#collection).

@@ -6,8 +6,6 @@ using Aml.Infra.GoogleCloud;
 
 namespace Aml.Infra.PublicTextReading.GoogleCloud.Facts;
 
-/// <summary>The whole name_key table, read as rows and never by a query, whose parameters a job history would keep
-/// (cloud-platform.md#packages-of-work): no name looked up ever leaves this process.</summary>
 public sealed class PersonIndex(GoogleApi api, FactStoreSettings settings)
 {
     private static readonly string Fields = string.Join(',', FactTables.NameKey.Columns.Select(c => c.Name));
@@ -27,7 +25,6 @@ public sealed class PersonIndex(GoogleApi api, FactStoreSettings settings)
         else read.Skipped++;
     }
 
-    // One row this version cannot read must not cost every other: it is counted.
     private static void Add(KeyedPages.Builder read, JsonElement row, HashSet<string> removed)
     {
         var document = Text(row, 1);
@@ -36,7 +33,6 @@ public sealed class PersonIndex(GoogleApi api, FactStoreSettings settings)
         else read.Skipped++;
     }
 
-    // A row is {"f":[{"v":"…"},…]}, each value a string or null, in the table's column order.
     private static string? Text(JsonElement row, int column) =>
         Within(row, "f", JsonValueKind.Array) is { } cells && cells.GetArrayLength() > column && Within(cells[column], "v", JsonValueKind.String) is { } value ? value.GetString() : null;
 
@@ -67,7 +63,6 @@ public sealed class PersonIndex(GoogleApi api, FactStoreSettings settings)
         }
         catch (Exception e) when (!ct.IsCancellationRequested && e is not GoogleApiException)
         {
-            // Not passed on: a parser's message quotes the answer.
             throw new GoogleApiException(HttpStatusCode.OK, "BigQuery's rows could not be read.");
         }
     }

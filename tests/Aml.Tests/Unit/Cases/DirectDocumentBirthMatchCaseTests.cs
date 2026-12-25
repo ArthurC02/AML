@@ -9,10 +9,6 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>
-/// Direct document and birth match (identity-adjudication.md#direct-document-and-birth-match) in the explanation and the
-/// Case view. The rule: Unit/IdentityAdjudication/DirectDocumentBirthMatchTests.
-/// </summary>
 [Unit(typeof(ExplanationBuilder), typeof(CaseViews), typeof(CaseAnalyzer))]
 public class DirectDocumentBirthMatchCaseTests
 {
@@ -39,7 +35,6 @@ public class DirectDocumentBirthMatchCaseTests
         Assert.Contains("系統判定身分，由人員決定處置。", hit.Summary.Conclusion, StringComparison.Ordinal);
         Assert.Equal([new EvidenceLine(EvidenceGroup.Document, ComparisonStatus.Exact, Strength.Unique, null), new EvidenceLine(EvidenceGroup.DateOfBirth, ComparisonStatus.Exact, Strength.High, null)],
             CaseViews.Hit(new CaseId("C1"), 1, hit).DecisiveEvidence);
-        // The DOCUMENT evidence's note is said in the conclusion only: a person's document row carries no note.
         Assert.Null(Assert.Single(hit.Comparison, r => r.Field == "證件號碼／統編").Note);
     }
 }

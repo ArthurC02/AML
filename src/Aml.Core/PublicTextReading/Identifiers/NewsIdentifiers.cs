@@ -5,17 +5,13 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.Identifiers;
 
-/// <summary>Restates what is written next to a name and decides nothing (watchlist-and-adverse-information.md#news-digest).</summary>
 public static partial class NewsIdentifiers
 {
     private const int MaxForms = 20, MaxPerForm = 200, MaxBefore = 24;
 
-    /// <param name="wholeMentions">Not where a form may end another person's name (歐陽張文華): for a value that may conclude.</param>
-    /// <param name="bounded">Called when a bound stops the read, so something next to a name may go unread.</param>
     public static IReadOnlyList<NewsIdentifier> Read(string text, IEnumerable<string> forms, bool wholeWords = false, bool wholeMentions = false, Action? bounded = null,
         IEnumerable<string>? among = null)
     {
-        // The reading fold: every value below is cut from this text, so its digits are already ASCII.
         text = TextFolding.ForReading(text);
         var found = new CollectedIdentifiers(bounded);
         var distinct = Distinct(forms);

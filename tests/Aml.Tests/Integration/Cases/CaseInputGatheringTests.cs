@@ -6,10 +6,6 @@ using Aml.Services.Cases.Intake;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// An upload's named pages are pinned before its files are read (pipeline-api-and-batch.md#services): a page refused answers
-/// PAGE_UNUSABLE without the files read; with the pages pinned, files the upload's own reading refuses are UploadRefused. SQLite.
-/// </summary>
 [Integration(typeof(CaseInputGathering))]
 public sealed class CaseInputGatheringTests : ServiceTestBase
 {

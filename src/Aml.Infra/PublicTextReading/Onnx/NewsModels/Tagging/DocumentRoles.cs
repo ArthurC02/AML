@@ -3,7 +3,6 @@ using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace Aml.Infra.PublicTextReading.Onnx.NewsModels.Tagging;
 
-/// <summary>The encoder's hidden states and the tag probabilities of a text's tokens, with the count of roles the tags name.</summary>
 internal sealed record TokenStates(float[,] Hidden, float[,] Probabilities, int Roles)
 {
     internal int Size => Hidden.GetLength(1);
@@ -64,7 +63,6 @@ internal static class DocumentRoles
         foreach (var mention in group) ApplyRoleBias(probabilities, mention, biases, g, logits);
     }
 
-    // `logits` is the caller's buffer of one row.
     internal static void ApplyRoleBias(float[,] probabilities, (int From, int To) mention, float[] biases, int g, float[] logits)
     {
         for (var i = mention.From; i < mention.To; i++) ApplyTokenBias(probabilities, i, biases, g, logits);

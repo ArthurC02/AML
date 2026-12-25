@@ -10,10 +10,6 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>
-/// A Profile person who died before the customer opened the account (identity-adjudication.md#death-before-account-opening),
-/// in the score and the explanation. The identity rule: Unit/IdentityAdjudication/DeathBeforeAccountOpeningTests.
-/// </summary>
 [Unit(typeof(ScoringRule), typeof(ExplanationBuilder), typeof(CaseAnalyzer))]
 public class DeathBeforeAccountOpeningCaseTests
 {
@@ -28,7 +24,6 @@ public class DeathBeforeAccountOpeningCaseTests
     [Fact]
     public void It_rules_out_row_four_and_is_noted_beside_the_points()
     {
-        // A Profile DOB agreeing to the month (MEDIUM): row 4 without the code, row 5 with it.
         var p = Profile(new PartialDate(2010, 6, 1), new PartialDate(1980, 5));
         var without = IdentityDecisionPolicy.Decide(Customer(null), p, []);
         Assert.Equal((IdentityDecision.ProbableMatch, Stage3Rows.ConsistentAtPrecision), (without.Decision, without.Stage3Row));

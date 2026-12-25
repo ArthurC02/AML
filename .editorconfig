@@ -1,9 +1,27 @@
 root = true
 
+[*]
+charset = utf-8
+indent_style = space
+indent_size = 2
+trim_trailing_whitespace = true
+insert_final_newline = true
+
+[*.{cs,py}]
+indent_size = 4
+
 [*.cs]
 dotnet_diagnostic.AML0001.severity = error
-dotnet_diagnostic.IDE0005.severity = error
 
-# Directory.Build.props already leaves tools/ out of the build's check, but dotnet format reads this file, not that condition.
-[tools/**/*.cs]
-dotnet_diagnostic.IDE0005.severity = none
+[{src,tests,build}/**/*.cs]
+csharp_style_namespace_declarations = file_scoped
+dotnet_diagnostic.IDE0005.severity = error
+dotnet_diagnostic.IDE0035.severity = error
+dotnet_diagnostic.IDE0051.severity = error
+dotnet_diagnostic.IDE0052.severity = error
+dotnet_diagnostic.IDE0059.severity = error
+dotnet_diagnostic.IDE0060.severity = error
+dotnet_diagnostic.IDE0036.severity = error
+dotnet_diagnostic.IDE0044.severity = error
+dotnet_diagnostic.IDE0079.severity = error
+dotnet_diagnostic.IDE0161.severity = error

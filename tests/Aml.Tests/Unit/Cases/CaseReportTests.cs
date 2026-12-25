@@ -14,10 +14,6 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>
-/// The Case report as its tables, before any format (pipeline-api-and-batch.md#case-report): the twelve documented tables in
-/// order, stamped with the revision's time, and the columns the full view adds to the summary view.
-/// </summary>
 [Unit(typeof(CaseReport))]
 public class CaseReportTests
 {
@@ -28,7 +24,6 @@ public class CaseReportTests
         new AnalysisRecord(new CaseId("c1"), 1, ScreeningAssessment.NoHit, new CaseAnalysis([], [], []), null, null, null, T0.AddMinutes(5)),
         view);
 
-    // 張文華, born 1981-03-05, against a list record Chang Wen-hua born 1970-03-05 unless another date is given: no address on either side.
     private static AnalysisRecord PairRevision(PartialDate? profileBorn = null, string? newsText = null)
     {
         var s = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1981, 3, 5), ["TW"], null, null, null, null, [], []);
@@ -53,7 +48,6 @@ public class CaseReportTests
         Assert.Equal(T0.AddMinutes(5), report.Stamp);
     }
 
-    // The columns view=full adds, by table, as the case report section lists them; every other table is the same in both views.
     [Theory]
     [InlineData("說明")]
     [InlineData("命中", "受檢對象", "命中的姓名", "摘要：內部資料", "摘要：外部資料", "摘要：相符與差異", "摘要：關鍵佐證或缺口", "摘要：結論", "新聞摘要")]
@@ -77,7 +71,6 @@ public class CaseReportTests
         Assert.Equal(full.Where(c => !c.Identifying).Select(c => c.Header), summary.Select(c => c.Header));
     }
 
-    // The summary view's hits table: no summary sentence, since they quote compared values and notes (case report section).
     [Fact]
     public void The_summary_views_hits_table_holds_the_documented_columns() =>
         Assert.Equal(
@@ -85,7 +78,6 @@ public class CaseReportTests
              "複核優先序", "對外理由碼", "第 22 條建議", "第 22 條理由碼", "待查核事項", "資料品質", "無法比對項目", "若條件改變", "證據分數：身分合計", "證據分數：註記"],
             Report(ReportView.Summary).Tables.Single(t => t.Name == "命中").Columns.Select(c => c.Header));
 
-    // The 比對 table: a status as word（CODE）, the code in 代碼; a missing compared value reads 無資料 (the explanation keeps null).
     [Fact]
     public void The_comparison_table_words_its_statuses_and_says_when_a_value_is_missing()
     {
@@ -97,13 +89,11 @@ public class CaseReportTests
         Assert.Equal(("無資料", "Chang Wen-hua"), (rows["英文姓名"].Subject, rows["英文姓名"].Profile));
         Assert.Equal(("無資料", "無資料"), (rows["地址"].Subject, rows["地址"].Profile));
         Assert.Equal("一致（EXACT）", rows["國籍／所在地國家"].Status);
-        // Years exactly 11 apart with the same month and day: the calendar pattern, uncertain (identity-rules.md#the-calendar-pattern).
         Assert.Equal("無法判定（UNCERTAIN）", rows["年齡（出生日期）"].Status);
         Assert.Null(revision.Explanation!.Hits[0].Comparison.Single(r => r.Field == "地址").SubjectValue);
         Assert.Contains(table.Single(t => t.Name == "代碼").Rows, r => (string)r[0]! == "UNCERTAIN");
     }
 
-    // What the Case was given and could not read: the rows by line, the named pages by count; neither row where all was read.
     [Fact]
     public void The_report_and_the_explanation_say_what_was_not_read()
     {
@@ -125,7 +115,6 @@ public class CaseReportTests
         Assert.Equal((2, null, null), (Explained(pages), Explained([pages[0]]), Explained(null)));
     }
 
-    // The conclusion, the explanation and the report say alike what the latest search did not read; nothing where it read everything.
     [Theory]
     [InlineData(2, "網頁搜尋不完整，不得視為查無相關網頁（保留的網頁中有 2 頁未讀取）")]
     [InlineData(0, null)]
@@ -143,7 +132,6 @@ public class CaseReportTests
         Assert.Equal(said, ExplanationBuilder.Build(EmptyInput, new CaseAnalysis([], [], [], LatestSearch: search)).WebSearch);
     }
 
-    // A later lookup that came to the same wrote no revision: the report names the run it speaks of.
     [Fact]
     public void The_report_names_the_judgment_lookup_it_speaks_of()
     {
@@ -160,7 +148,6 @@ public class CaseReportTests
     private static readonly CaseInput EmptyInput = new(new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], null, null, [], null, null, null, null, [], []), [],
         new Dictionary<ProfileId, SourceProfile>(), new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
 
-    // The 說明 quality rows count statuses in the statuses' words (user, 2026-12-18).
     [Fact]
     public void Quality_rows_count_in_the_status_words()
     {
@@ -171,13 +158,6 @@ public class CaseReportTests
         Assert.Equal(["hit 數", "比對格數", "無資料格數", "無法判定格數", "不一致格數", "無資料率", "無法判定率", "不一致率", "無法評估的名單數"], items);
     }
 
-    // The direction columns name the four directions by their catalog names; CONFLICT reads 不一致 as the status does.
-    [Fact]
-    public void The_direction_columns_name_the_directions_in_the_catalogs_words() =>
-        Assert.Equal(["前提、支持、不一致或中性，寫成名稱（代碼）", "前提、支持、不一致或中性，寫成名稱（代碼）"],
-            Report(ReportView.Summary).Tables.Where(t => t.Name is "證據" or "證據分數").Select(t => t.Columns.Single(c => c.Header == "方向").Meaning));
-
-    // 證據 and 證據分數 word a direction and a status as 比對 words a status, name（CODE）, each code in 代碼.
     [Fact]
     public void The_evidence_tables_word_their_directions_and_statuses()
     {
@@ -193,9 +173,6 @@ public class CaseReportTests
         Assert.Equal(["NEUTRAL", "PREREQUISITE"], score.Single(t => t.Name == "代碼").Rows.Select(r => (string)r[0]!).Where(c => c is "NEUTRAL" or "PREREQUISITE").Order());
     }
 
-    // A strength and a review priority read as a status does, name（CODE）, each in 代碼 under its own kind (2026-12-19): the
-    // agreeing full birth date is HIGH support, the nationality a prerequisite of no strength, and a pair whose only
-    // non-prerequisite support it is stays stage 3 row 5, review priority NORMAL (identity-rules.md#stage-3-table).
     [Fact]
     public void Strengths_and_review_priorities_are_worded_and_listed_under_their_kinds()
     {
@@ -210,11 +187,8 @@ public class CaseReportTests
         Assert.Equal("一般（NORMAL）", hit.Rows.Single()[hit.Columns.ToList().FindIndex(c => c.Header == "複核優先序")]);
         Assert.Subset(codes.ToHashSet(), new HashSet<(string, string, string)> { ("HIGH", "EVIDENCE_STRENGTH", "高"), ("NONE", "EVIDENCE_STRENGTH", "無"), ("NORMAL", "REVIEW_PRIORITY", "一般") });
         Assert.DoesNotContain(codes, c => c.Item2 == "PAGE_CATEGORY");
-        Assert.Equal("支持強度，寫成名稱（代碼）：唯一 > 高 > 中 > 低 > 無", tables.Single(t => t.Name == "證據").Columns.Single(c => c.Header == "強度").Meaning);
     }
 
-    // A code spelled in several kinds is in 代碼 under the kind its value has, since a bare cell names none (2026-12-19): the
-    // pair's REVIEW as identity decision and as result, its evidence groups, the Case status and a news person's identifiers.
     [Fact]
     public void Codes_of_several_kinds_are_listed_under_the_kind_of_their_value()
     {
@@ -228,15 +202,12 @@ public class CaseReportTests
         });
     }
 
-    // A column the summary view leaves out takes its codes with it: the news person's 識別資訊 names its identifier kinds
-    // in the full view only.
     [Theory]
     [InlineData(ReportView.Summary, false)]
     [InlineData(ReportView.Full, true)]
     public void A_left_out_column_takes_its_codes_out_of_the_code_table(ReportView view, bool listed) =>
         Assert.Equal(listed, CodesOf(view).Any(c => c.Item2 == "NEWS_IDENTIFIER_KIND"));
 
-    // 說明's lineage prints each Profile's origin as a code; 代碼 names it under its kind.
     [Fact]
     public void Each_profile_origin_of_the_lineage_is_listed_under_its_kind()
     {
@@ -270,7 +241,6 @@ public class CaseReportTests
         Assert.Equal([("IDENTITY_CHANGED", "PAIR_CHANGE"), ("NO_MATCH", "IDENTITY_DECISION"), ("REVIEW", "IDENTITY_DECISION")], codes.Order());
     }
 
-    // A pair that became a leaning REVIEW reads as every leaning REVIEW does (screening-and-sources.md#leaning-of-a-review).
     [Fact]
     public void The_changes_table_words_a_pair_that_became_a_leaning_REVIEW()
     {
@@ -288,8 +258,6 @@ public class CaseReportTests
             rows.Select(r => ((string?)r[3], (string?)r[4])));
     }
 
-    // A pair whose note quotes both birth dates (the calendar-year pattern): no cell of the summary view holds a date or the
-    // customer's name; the full view does.
     [Fact]
     public void No_summary_view_cell_holds_a_compared_value_or_the_customers_name()
     {

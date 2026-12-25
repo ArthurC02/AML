@@ -1,6 +1,4 @@
 #cloud-config
-# The Gemma instance's start on Container-Optimized OS, at every boot: the GPU driver, the weights disk, the Ollama container.
-# Never run: only a real instance proves it.
 write_files:
   - path: /etc/systemd/system/gpu-driver.service
     content: |
@@ -27,10 +25,8 @@ write_files:
       ExecStartPre=/bin/mkdir -p /home/gemma /mnt/disks/weights
       ExecStartPre=/bin/sh -c 'mountpoint -q /mnt/disks/weights || mount -o ro,noload /dev/disk/by-id/google-weights /mnt/disks/weights'
       ExecStartPre=/bin/sh -c 'docker-credential-gcr configure-docker --registries=${registry}'
-      # The host's own firewall accepts nothing but SSH.
       ExecStartPre=/bin/sh -c 'iptables -w -C INPUT -p tcp --dport ${port} -j ACCEPT || iptables -w -A INPUT -p tcp --dport ${port} -j ACCEPT'
       ExecStartPre=-/usr/bin/docker rm -f gemma
-      # The weights are read-only, so nothing is pruned; the model stays loaded.
       ExecStart=/usr/bin/docker run --rm --name gemma --network host \
         --volume /mnt/disks/weights:/models:ro \
         --volume /var/lib/nvidia/lib64:/usr/local/nvidia/lib64:ro \

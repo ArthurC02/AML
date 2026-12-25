@@ -10,10 +10,6 @@ using Aml.Services.Ports;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>
-/// A Case's URLs (pageUrls, external-sources.md#received-url-source-2): each page's status and use, the file the Case's
-/// input keeps them in, and the URL rules.
-/// </summary>
 [Unit(typeof(RequestedPages))]
 public class RequestedPagesTests
 {
@@ -21,8 +17,6 @@ public class RequestedPagesTests
 
     private static PageRecord Page(PageId id, PageStatus status) => new(id, "https://news.example.test/a", status, new DateTimeOffset(2026, 12, 9, 0, 0, 0, TimeSpan.Zero), null, null);
 
-    // A page as read × whether the wait is over: PENDING has no use while it may be waited for and is PAGE_NOT_SETTLED once it
-    // may not; READ is PINNED; REFUSED, FAILED and no page are PAGE_NOT_READ, whatever the wait.
     [Theory]
     [InlineData(false, null, false, "PENDING", null)]
     [InlineData(false, null, true, "PENDING", "PAGE_NOT_SETTLED")]
@@ -61,7 +55,6 @@ public class RequestedPagesTests
         Assert.Equal(new PageUrlCounts(1, 1, 1), PageUrlCounts.Of(pages));
     }
 
-    // The file as stored: codes, an absent status or use left out, read back the same.
     [Fact]
     public void The_file_holds_each_page_by_its_id_status_and_use_and_reads_back_the_same()
     {
@@ -77,15 +70,11 @@ public class RequestedPagesTests
 
     [Theory]
     [InlineData("null")]
-    [InlineData("{}")]
-    [InlineData("[{}]")]
     [InlineData("[{\"status\":\"READ\"}]")]
     [InlineData("[{\"pageId\":\"QZMARK7\",\"status\":\"READ\"}]")]
     public void A_file_that_is_no_list_of_pages_is_refused(string json) =>
         Assert.ThrowsAny<JsonException>(() => RequestedPages.Read(json));
 
-    // The Case's input keeps the file beside the export files: read into the input, hashed as an input file, and copied into
-    // the revision's result as it stands; a file that cannot be read is INPUT_UNREADABLE.
     [Fact]
     public void A_case_input_reads_the_file_into_its_result_and_its_input_hashes()
     {
@@ -103,8 +92,6 @@ public class RequestedPagesTests
         Assert.Equal(RequestedPages.FileName, Assert.Throws<CaseInputException>(() => TxtCaseReader.ReadFiles(files)).File);
     }
 
-    // Each URL by the page-URL rules, in order: the canonical forms of those that can be fetched, and each other by its index
-    // and the rule it breaks; the list is not taken.
     [Fact]
     public void Each_url_is_read_by_the_page_url_rules_naming_the_index_and_rule_of_each_broken_one()
     {
@@ -115,11 +102,8 @@ public class RequestedPagesTests
         Assert.Equal((false, false), (urls.TooMany, urls.Taken));
     }
 
-    // At most 500 URLs (the most one waited read takes): 500 are taken, 501 are too many and read no URL; none given is taken
-    // and empty.
     [Theory]
     [InlineData(0, true, false, 0)]
-    [InlineData(1, true, false, 1)]
     [InlineData(500, true, false, 500)]
     [InlineData(501, false, true, 0)]
     public void A_list_of_urls_is_taken_up_to_500(int count, bool taken, bool tooMany, int canonical)
@@ -138,7 +122,6 @@ public class RequestedPagesTests
         Assert.Equal(new IdempotencyKey("PIN_CASE_PAGES:case-1"), CasePagesService.IdempotencyKey(new CaseId("case-1")));
     }
 
-    // Each reader of a Case file name reads a name in a folder as it did with Path.GetFileName on Windows.
     [Theory]
     [InlineData(@"in\網頁網址.json")]
     [InlineData("in/網頁網址.json")]

@@ -5,11 +5,6 @@ using Aml.Core.Cases.State;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// The OpenAPI response examples (src/Aml.Api/Examples) are the GC-03 Case and hit summaries as the API returns them, with
-/// a made-up Case id, subject reference, trigger event id and Profile name in place of the sample's. A rule change that changes GC-03 changes the examples with it:
-/// run with AML_UPDATE_SNAPSHOTS=1 and review the difference.
-/// </summary>
 [Integration(typeof(CaseViews))]
 public class ApiExampleTests
 {
@@ -35,7 +30,7 @@ public class ApiExampleTests
         foreach (var (file, value) in examples)
         {
             var actual = JsonSerializer.Serialize(value, value.GetType(), plain).ReplaceLineEndings("\n") + "\n";
-            Assert.DoesNotContain(hit.ProfileName!, actual, StringComparison.Ordinal); // the sample's name is never published
+            Assert.DoesNotContain(hit.ProfileName!, actual, StringComparison.Ordinal);
             var path = Path.Combine(Folder(), file);
             if (update) File.WriteAllText(path, actual);
             Assert.True(File.Exists(path), $"{file} has no example; run with AML_UPDATE_SNAPSHOTS=1.");
@@ -43,7 +38,6 @@ public class ApiExampleTests
         }
     }
 
-    // ponytail: examples are read from the source tree, so the test runs where the repository is checked out.
     private static string Folder([CallerFilePath] string source = "") =>
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "..", "..", "..", "..", "src", "Aml.Api", "Examples"));
 }

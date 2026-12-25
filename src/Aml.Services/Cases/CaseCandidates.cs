@@ -6,7 +6,6 @@ namespace Aml.Services.Cases;
 
 public enum CandidateSource { CaseTable, ListSearch }
 
-/// <summary>The candidate Profiles a Case was screened against, read from its latest input.</summary>
 public sealed class CaseCandidates(ICaseStore caseStore, ICaseInputFiles caseFiles)
 {
     public async Task<IReadOnlyList<RetrievedCandidate>?> GetAsync(CaseId caseId, CandidateSource source, int top, CancellationToken ct)

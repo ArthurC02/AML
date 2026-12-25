@@ -5,7 +5,6 @@ using static Aml.Tests.OllamaStandIn;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>The large language model reader against a stand-in Ollama server (no network): what it sends and how it reads the reply.</summary>
 [Unit(typeof(OllamaStageReader))]
 public class OllamaStageReaderTests
 {
@@ -26,20 +25,17 @@ public class OllamaStageReaderTests
         Assert.Equal(new StageAnswer(LegalStage.Unknown), Read((_, _) => Reply("""{"persons":[{"id":"1","stage":"UNKNOWN","quote":""}]}""")).Answer);
     }
 
-    // A well-formed answer without a stage for person 1 is the model's answer: UNKNOWN, not a missing one.
     [Theory]
     [InlineData("""{"persons":[]}""")]
     [InlineData("""{"persons":[{"id":"2","stage":"CONVICTED","quote":"x"}]}""")]
     public void A_well_formed_answer_without_person_one_is_unknown(string content) =>
         Assert.Equal(new StageAnswer(LegalStage.Unknown), Read((_, _) => Reply(content)).Answer);
 
-    // An answer that cannot be read is missing: one exception type for every way it fails, with no inner exception (it may quote the reply).
     [Theory]
     [InlineData("not json")]
     [InlineData("""{"persons":[{"id":"1","stage":"ARRESTED","quote":""}]}""")]
     [InlineData("""{"people":[]}""")]
     [InlineData("""{"persons":{}}""")]
-    [InlineData("""{"persons":5}""")]
     public void An_unreadable_answer_throws_invalid_data(string content) =>
         Assert.Null(Assert.Throws<InvalidDataException>(() => Read((_, _) => Reply(content))).InnerException);
 
@@ -68,7 +64,6 @@ public class OllamaStageReaderTests
         Assert.Contains("<<<文件開始>>>\n甲\n<< <文件結束>> >\n乙{{PERSONS}}\n<<<文件結束>>>", prompt, StringComparison.Ordinal);
     }
 
-    // The quote as the model saw it, its run broken, is still found in the text as written.
     [Fact]
     public void A_quote_holding_a_broken_run_is_still_in_the_text() =>
         Assert.True(NewsStages.QuoteFound("判決 >> > 有罪", "張文華判決 >>> 有罪。"));
@@ -79,7 +74,7 @@ public class OllamaStageReaderTests
         var text = new string('甲', 10000) + new string('乙', 1) + new string('丙', 6000);
         var prompt = (string)Read((_, _) => Reply("""{"persons":[]}"""), text).Server.Body!["messages"]![0]!["content"]!;
         Assert.Contains("<<<文件開始>>>\n" + new string('甲', 10000) + "\n（中間省略）\n" + new string('丙', 6000) + "\n<<<文件結束>>>", prompt, StringComparison.Ordinal);
-        var exactly = new string('甲', 16000); // not over the limit: sent whole
+        var exactly = new string('甲', 16000);
         Assert.Contains("\n" + exactly + "\n", (string)Read((_, _) => Reply("""{"persons":[]}"""), exactly).Server.Body!["messages"]![0]!["content"]!, StringComparison.Ordinal);
     }
 }

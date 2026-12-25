@@ -5,7 +5,6 @@ using AngleSharp.Html.Dom;
 
 namespace Aml.Infra.PublicTextReading.Web.Html;
 
-/// <summary>A court table's rows as the text holds them (external-sources.md#main-text-of-a-web-page).</summary>
 internal static class CourtTables
 {
     public static List<DefendantRow>? Rows(Dictionary<IHtmlTableRowElement, (int At, int Length)> ranges, string text)
@@ -16,11 +15,6 @@ internal static class CourtTables
         return result.Count == 0 ? null : result;
     }
 
-    // A ruling's table of defendants: 被告 first among 3 to 16 distinct header cells holding 宣告罪名 and 宣告刑, none of them
-    // spanning, no table inside. A row whose first cell is its own and whose sentence is written gives each name of that cell
-    // its quote, the row's place in the text; a row whose name cell is merged is skipped. None when the table is not one,
-    // or a cell spans columns or past the table, or a row's cells do not fill its free columns (no single physical owner
-    // and outcome column).
     private static List<DefendantRow> Defendants(IHtmlTableElement table, Dictionary<IHtmlTableRowElement, (int At, int Length)> ranges, string text)
     {
         var rows = table.Rows.ToList();

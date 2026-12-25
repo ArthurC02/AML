@@ -8,11 +8,6 @@ using Aml.Services.Ports;
 
 namespace Aml.Tests;
 
-/// <summary>
-/// Cloud Storage, Cloud Tasks and the fact store from memory, at the HTTP boundary: an object has a generation, given anew by each write and
-/// checked by ifGenerationMatch (412; 0 only for no object), its creation time by the test's clock; a task's name stays taken
-/// (409) for a day; a table's rows are those of the inserts taken. A test can stop the process before a write, lose a write's answer, or let another writer in first.
-/// </summary>
 public sealed class CloudStandIn(TimeProvider clock) : HttpMessageHandler, IGoogleTokens
 {
     private const string FactJobs = "https://bigquery.googleapis.com/bigquery/v2/projects/project-1/jobs";
@@ -23,25 +18,18 @@ public sealed class CloudStandIn(TimeProvider clock) : HttpMessageHandler, IGoog
     private readonly SortedDictionary<string, (long Generation, byte[] Content, DateTimeOffset CreatedAt, string? CustomTime)> _objects = new(StringComparer.Ordinal);
     private long _generation = 1000;
 
-    /// <summary>Every request that landed: "write pending/…", "delete …", "read …", "list …", "task …".</summary>
     public List<string> Landed { get; } = [];
 
-    /// <summary>The tasks made, by name, each with its request as sent; a test runs one by its body.</summary>
     public Dictionary<string, JsonElement> Tasks { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>The parameters of each write of facts, by table.</summary>
     public List<Dictionary<string, string>> Facts { get; } = [];
 
-    /// <summary>How many more changes land before the process stops; null: it does not.</summary>
     public int? ChangesLeft { get; set; }
 
-    /// <summary>The next change whose text contains this lands, and its answer is lost once.</summary>
     public string? LoseAnswerOf { get; set; }
 
-    /// <summary>Run once before the first change whose text contains the key.</summary>
     public (string Change, Func<Task> Other)? First { get; set; }
 
-    /// <summary>Run before every change, but for those it makes itself.</summary>
     public Func<Task>? BeforeChange { get; set; }
 
     private readonly Dictionary<string, DateTimeOffset> _madeAt = new(StringComparer.Ordinal);
@@ -51,7 +39,6 @@ public sealed class CloudStandIn(TimeProvider clock) : HttpMessageHandler, IGoog
     public static PageTaskOrder OrderOf(JsonElement task) =>
         JsonSerializer.Deserialize<PageTaskOrder>(task.GetProperty("httpRequest").GetProperty("body").GetBytesFromBase64(), AmlJson.Options)!;
 
-    /// <summary>The bucket's own rule (deploy/cloud/facts.tf): a page's object two days past its custom time is deleted.</summary>
     public void RunLifecycle()
     {
         foreach (var name in _objects.Where(o => o.Key.StartsWith("pages/", StringComparison.Ordinal) && o.Value.CustomTime is { } time
@@ -59,15 +46,12 @@ public sealed class CloudStandIn(TimeProvider clock) : HttpMessageHandler, IGoog
             _objects.Remove(name);
     }
 
-    /// <summary>An object written by neither the store nor a test's page.</summary>
     public void Put(string name) => Write(name, [], customTime: null).Dispose();
 
     public IReadOnlyList<string> Names => [.. _objects.Keys];
 
-    /// <summary>What the bucket's lifecycle rule counts from; null: the rule never deletes the object.</summary>
     public string? CustomTimeOf(string name) => _objects[name].CustomTime;
 
-    /// <summary>The objects as a reader would tell them apart, without what differs between two equal runs (generations).</summary>
     public string[] State() => [.. _objects.Select(o => o.Key.StartsWith("pages/", StringComparison.Ordinal) ? $"{o.Key} {o.Value.CustomTime} {WithoutMarker(o.Value.Content)}" : o.Key)];
 
     private static string WithoutMarker(byte[] content) =>
@@ -81,10 +65,8 @@ public sealed class CloudStandIn(TimeProvider clock) : HttpMessageHandler, IGoog
 
     public static PageQueueSettings Queue { get; } = new("project-1", "asia-east1", "pages", "judgments", new Uri("https://acquisition.example.test/"), "tasks@project-1.iam.gserviceaccount.com");
 
-    /// <summary>The store of the service that receives URLs.</summary>
     public CloudPageStore Store() => new(Api(), new CloudPageSettings("bucket-1", Queue), clock);
 
-    /// <summary>The store of the service that does the tasks' work, which has no queue.</summary>
     public CloudPageStore WorkStore() => new(Api(), new CloudPageSettings("bucket-1", MaxAttempts: 3), clock);
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -123,7 +105,6 @@ public sealed class CloudStandIn(TimeProvider clock) : HttpMessageHandler, IGoog
         }
     }
 
-    // multipart/related of two parts: the object's metadata, then its content.
     private static (string What, string? CustomTime, byte[] Content) Uploaded(System.Net.Http.Headers.MediaTypeHeaderValue type, byte[] body)
     {
         Assert.Equal("multipart/related", type.MediaType);
@@ -202,7 +183,6 @@ public sealed class CloudStandIn(TimeProvider clock) : HttpMessageHandler, IGoog
         return new(HttpStatusCode.NoContent);
     }
 
-    /// <summary>Two objects a page, so a caller that reads one page of a listing misses the rest.</summary>
     private HttpResponseMessage List(string prefix, Dictionary<string, string> query)
     {
         var after = query.GetValueOrDefault("pageToken", "");
@@ -228,7 +208,6 @@ public sealed class CloudStandIn(TimeProvider clock) : HttpMessageHandler, IGoog
         return new(HttpStatusCode.OK);
     }
 
-    // The instants a write's own conditions compare, taken from its SQL: without the condition the write lands.
     private static string? Instant(string sql, string condition) => sql.Split($"{condition} TIMESTAMP '") is [_, var rest, ..] ? rest.Split('\'')[0] : null;
 
     private string? RemovedAt(string document) => Facts.SingleOrDefault(f => f["document_key"] == document && f.ContainsKey("tombstone"))?["removed_at"];
@@ -246,7 +225,6 @@ public sealed class CloudStandIn(TimeProvider clock) : HttpMessageHandler, IGoog
 
     private int Forget(string document, Predicate<Dictionary<string, string>> which) => Facts.RemoveAll(f => f["document_key"] == document && which(f));
 
-    // Every column, whichever were asked for, in one answer.
     private HttpResponseMessage Table(string name)
     {
         var rows = Facts.Where(f => f.ContainsKey(name)).SelectMany(f => JsonDocument.Parse(f[name]).RootElement.EnumerateArray()).Select(r => TableStub.Cells(r.GetRawText())).ToList();

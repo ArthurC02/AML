@@ -11,8 +11,6 @@ internal sealed record StoredObject(long Generation, byte[] Content);
 
 internal sealed record ListedObject(string Name, long Generation, DateTimeOffset CreatedAt);
 
-/// <summary>One bucket through Cloud Storage's JSON API, strongly consistent for each object and for listings. A generation
-/// names one write of an object; 0 is no object.</summary>
 internal sealed class ObjectBucket(GoogleApi api, string bucket)
 {
     private const string Root = "https://storage.googleapis.com/";
@@ -27,11 +25,6 @@ internal sealed class ObjectBucket(GoogleApi api, string bucket)
         return new StoredObject(Number(generation), await answer.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false));
     }
 
-    /// <summary>The generation written, or null when the object is no longer at <paramref name="over"/> (null: whatever it is
-    /// at). A write sent twice is refused by its own first landing, so a refusal reads the object back: the same bytes there
-    /// are this write.</summary>
-    /// <param name="customTime">What the bucket's lifecycle rule counts from; each write is a whole object, so one without it
-    /// has none, whatever the object before it had.</param>
     public async Task<long?> WriteAsync(string name, byte[] content, long? over, CancellationToken ct, DateTimeOffset? customTime = null)
     {
         var condition = over is { } generation ? $"&ifGenerationMatch={generation.ToString(CultureInfo.InvariantCulture)}" : "";
@@ -51,7 +44,6 @@ internal sealed class ObjectBucket(GoogleApi api, string bucket)
         return Number(written.RootElement.GetProperty("generation").GetString());
     }
 
-    /// <summary>False when the object is there at another generation than <paramref name="generation"/> (null: any).</summary>
     public async Task<bool> DeleteAsync(string name, long? generation, CancellationToken ct)
     {
         var condition = generation is { } at ? $"?ifGenerationMatch={at.ToString(CultureInfo.InvariantCulture)}" : "";
@@ -60,7 +52,6 @@ internal sealed class ObjectBucket(GoogleApi api, string bucket)
         return answer.StatusCode != HttpStatusCode.PreconditionFailed;
     }
 
-    /// <summary>In the names' order, those before <paramref name="endName"/> when given; one request for up to 1000 objects.</summary>
     public async Task<IReadOnlyList<ListedObject>> ListAsync(string prefix, string? endName, CancellationToken ct)
     {
         var listed = new List<ListedObject>();

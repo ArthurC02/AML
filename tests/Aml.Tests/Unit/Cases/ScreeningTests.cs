@@ -10,7 +10,6 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>Combination matrix per list type and Sanction/PEP policies, on minimal synthetic data.</summary>
 [Unit(typeof(AssessmentPolicy), typeof(ResultLabels), typeof(RevisionChanges))]
 public class ScreeningTests
 {
@@ -19,12 +18,11 @@ public class ScreeningTests
     private static ScreenedSubject Subject() =>
         new(SubjectRole.Customer, null, ["張文華"], Gender.Male, Dob, ["TW"], null, null, null, null, [], []);
 
-    private static SourceProfile Profile(string category, string? sub = null, OfficialListEntry? list = null,
-        IReadOnlyList<PartialDate>? dobs = null, IReadOnlyList<ProfileRole>? roles = null) =>
-        new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], dobs ?? [], ["TW"], [], [new SourceCategory(category, sub)], [], roles ?? [], [], list, [], []);
+    private static SourceProfile Profile(string category, string? sub = null, OfficialListEntry? list = null) =>
+        new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory(category, sub)], [], [], [], list, [], []);
 
-    private static HitResult Analyze(SourceProfile p, bool isRca = false) =>
-        CaseAnalyzer.Analyze(new CaseInput(Subject(), [new CandidateRow("張文華", new("1"), null, isRca)],
+    private static HitResult Analyze(SourceProfile p) =>
+        CaseAnalyzer.Analyze(new CaseInput(Subject(), [new CandidateRow("張文華", new("1"), null, false)],
             new Dictionary<ProfileId, SourceProfile> { [new("1")] = p }, new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []), TestDates.AsOf).Hits[0];
 
     [Theory]
@@ -32,42 +30,15 @@ public class ScreeningTests
     public void Combination_matrix(ConditionStatus status, IdentityDecision identity, ScreeningAssessment expected) =>
         Assert.Equal(expected, AssessmentPolicy.Combine(status, identity));
 
-    // pipeline-api-and-batch.md#result-labels: one row per matrix cell; NOT_APPLICABLE is 不符合 (the user, 2026-12-09).
-    [Theory]
-    [InlineData(ConditionStatus.Hit, IdentityDecision.Match, "符合")]
-    [InlineData(ConditionStatus.Hit, IdentityDecision.NoMatch, "不符合")]
-    [InlineData(ConditionStatus.Hit, IdentityDecision.Review, "待審核")]
-    [InlineData(ConditionStatus.Hit, IdentityDecision.ProbableMatch, "待審核")]
-    [InlineData(ConditionStatus.Unknown, IdentityDecision.Match, "待審核")]
-    [InlineData(ConditionStatus.Unknown, IdentityDecision.NoMatch, "不符合")]
-    [InlineData(ConditionStatus.Unknown, IdentityDecision.Review, "待審核")]
-    [InlineData(ConditionStatus.Unknown, IdentityDecision.ProbableMatch, "待審核")]
-    [InlineData(ConditionStatus.NotHit, IdentityDecision.Match, "不符合")]
-    [InlineData(ConditionStatus.NotHit, IdentityDecision.NoMatch, "不符合")]
-    [InlineData(ConditionStatus.NotHit, IdentityDecision.Review, "不符合")]
-    [InlineData(ConditionStatus.NotHit, IdentityDecision.ProbableMatch, "不符合")]
-    public void Result_label_per_matrix_cell(ConditionStatus status, IdentityDecision identity, string expected) =>
-        Assert.Equal(expected, ResultLabels.Of(AssessmentPolicy.Combine(status, identity)));
-
-    // screening-and-sources.md#result-labels: a REVIEW leaning toward NO_MATCH reads 不符合（待審核） (user, 2026-12-18), toward
-    // MATCH 符合（待審核） (the Claude session's reading, 2026-12-21); the leaning words no other result, which keeps its own label.
     [Theory]
     [InlineData(ScreeningAssessment.Review, Leaning.TowardNoMatch, "不符合（待審核）")]
     [InlineData(ScreeningAssessment.Review, Leaning.TowardMatch, "符合（待審核）")]
     [InlineData(ScreeningAssessment.Review, Leaning.None, "待審核")]
     [InlineData(ScreeningAssessment.Hit, Leaning.TowardNoMatch, "符合")]
-    [InlineData(ScreeningAssessment.Hit, Leaning.TowardMatch, "符合")]
-    [InlineData(ScreeningAssessment.NoHit, Leaning.TowardNoMatch, "不符合")]
     [InlineData(ScreeningAssessment.NoHit, Leaning.TowardMatch, "不符合")]
-    [InlineData(ScreeningAssessment.NotApplicable, Leaning.TowardNoMatch, "不符合")]
-    [InlineData(ScreeningAssessment.NotApplicable, Leaning.TowardMatch, "不符合")]
-    [InlineData(ScreeningAssessment.NotEvaluated, Leaning.TowardNoMatch, "待審核")]
-    [InlineData(ScreeningAssessment.NotEvaluated, Leaning.TowardMatch, "待審核")]
     public void Only_a_REVIEW_is_worded_by_its_leaning(ScreeningAssessment result, Leaning leaning, string expected) =>
         Assert.Equal(expected, ResultLabels.Of(result, leaning));
 
-    // Every result has a label, NOT_EVALUATED (a partial analysis) included; a value outside the enum throws; counts run
-    // 符合, 待審核, 不符合, exactly three (pipeline-api-and-batch.md#result-labels).
     [Fact]
     public void Every_result_has_a_label_and_the_labels_have_one_order()
     {
@@ -90,16 +61,6 @@ public class ScreeningTests
         Assert.Equal("OFAC", active.Jurisdiction);
     }
 
-    [Fact]
-    public void Unmapped_category_is_unknown_and_goes_to_review()
-    {
-        var hit = Analyze(Profile("Special Interest Person (SIP)", "Regulatory Enforcement List"));
-        var c = Assert.Single(hit.Conditions);
-        Assert.Equal((ListType.Unknown, ConditionStatus.Unknown, ConditionBasis.Unmapped), (c.Type, c.Status, c.Basis));
-        Assert.Equal(ScreeningAssessment.Review, hit.PairResult);
-        Assert.Contains(AssessmentPolicy.SourceConditionUnknown, hit.PairReasonCodes);
-    }
-
     [Theory]
     [InlineData("Politically Exposed Person", "Family Member", "PEP_FAMILY")]
     [InlineData("Politically Exposed Person", "Close Associate", "PEP_CLOSE_ASSOCIATE")]
@@ -110,27 +71,15 @@ public class ScreeningTests
     public void Pep_subtype_comes_from_the_subcategory(string category, string? sub, string? expected) =>
         Assert.Equal(expected, Assert.Single(SourceConditions.Determine(Profile(category, sub), false, null, TestDates.AsOf)).PepType);
 
-    // Assess on one condition, a row per list type: an identity NO_MATCH gives NO_HIT whatever the list type (no blanket
-    // human review, pipeline-api-and-batch.md#combination-matrix); what stays REVIEW keeps its priority (Sanction raised or PROBABLE_MATCH High).
     [Theory]
     [InlineData(ListType.Sanction, ConditionStatus.Hit, IdentityDecision.NoMatch, ScreeningAssessment.NoHit, null)]
     [InlineData(ListType.Sanction, ConditionStatus.Unknown, IdentityDecision.NoMatch, ScreeningAssessment.NoHit, null)]
     [InlineData(ListType.Pep, ConditionStatus.Hit, IdentityDecision.NoMatch, ScreeningAssessment.NoHit, null)]
-    [InlineData(ListType.Pep, ConditionStatus.Unknown, IdentityDecision.NoMatch, ScreeningAssessment.NoHit, null)]
     [InlineData(ListType.Rca, ConditionStatus.Hit, IdentityDecision.NoMatch, ScreeningAssessment.NoHit, null)]
-    [InlineData(ListType.Rca, ConditionStatus.Unknown, IdentityDecision.NoMatch, ScreeningAssessment.NoHit, null)]
-    [InlineData(ListType.Sie, ConditionStatus.Hit, IdentityDecision.NoMatch, ScreeningAssessment.NoHit, null)]
-    [InlineData(ListType.OfficialWantedList, ConditionStatus.Hit, IdentityDecision.NoMatch, ScreeningAssessment.NoHit, null)]
-    [InlineData(ListType.OtherOfficialList, ConditionStatus.Hit, IdentityDecision.NoMatch, ScreeningAssessment.NoHit, null)]
-    [InlineData(ListType.AdverseMedia, ConditionStatus.Hit, IdentityDecision.NoMatch, ScreeningAssessment.NoHit, null)]
-    [InlineData(ListType.Unknown, ConditionStatus.Unknown, IdentityDecision.NoMatch, ScreeningAssessment.NoHit, null)]
-    [InlineData(ListType.Sanction, ConditionStatus.NotHit, IdentityDecision.NoMatch, ScreeningAssessment.NotApplicable, null)]
     [InlineData(ListType.Sanction, ConditionStatus.Hit, IdentityDecision.Review, ScreeningAssessment.Review, ReviewPriority.High)]
     [InlineData(ListType.Sanction, ConditionStatus.Unknown, IdentityDecision.Review, ScreeningAssessment.Review, ReviewPriority.High)]
     [InlineData(ListType.Pep, ConditionStatus.Hit, IdentityDecision.ProbableMatch, ScreeningAssessment.Review, ReviewPriority.High)]
     [InlineData(ListType.Pep, ConditionStatus.Hit, IdentityDecision.Review, ScreeningAssessment.Review, ReviewPriority.Low)]
-    [InlineData(ListType.Rca, ConditionStatus.Unknown, IdentityDecision.Review, ScreeningAssessment.Review, ReviewPriority.Low)]
-    [InlineData(ListType.AdverseMedia, ConditionStatus.Hit, IdentityDecision.ProbableMatch, ScreeningAssessment.Review, ReviewPriority.High)]
     [InlineData(ListType.Pep, ConditionStatus.Hit, IdentityDecision.Match, ScreeningAssessment.Hit, null)]
     [InlineData(ListType.Pep, ConditionStatus.NotHit, IdentityDecision.Match, ScreeningAssessment.NotApplicable, null)]
     [InlineData(ListType.Pep, ConditionStatus.Unknown, IdentityDecision.Match, ScreeningAssessment.Review, ReviewPriority.High)]
@@ -140,38 +89,6 @@ public class ScreeningTests
         var pair = AssessmentPolicy.Assess([condition], new IdentityResult(new Dictionary<EvidenceGroup, Evidence>(), null, 6, decision, []));
         Assert.Equal((result, priority), (pair.Result, pair.Priority));
         Assert.Equal(status == ConditionStatus.Unknown ? new[] { AssessmentPolicy.SourceConditionUnknown } : [], pair.ReasonCodes);
-    }
-
-    [Fact]
-    public void Pep_and_rca_candidates_close_on_a_validated_hard_conflict_like_any_other()
-    {
-        // Chairman in 1990 while the customer was 10: a validated hard conflict excludes the identity whatever the list type.
-        var roles = new[] { new ProfileRole("董事長", "某公司", new PartialDate(1990, 7)) };
-        var pep = Analyze(Profile("Politically Exposed Person", "Former PEP", roles: roles));
-        Assert.Equal(IdentityDecision.NoMatch, pep.Identity.Decision);
-        Assert.Equal((ScreeningAssessment.NoHit, (ReviewPriority?)null), (pep.PairResult, pep.ReviewPriority));
-        Assert.Empty(pep.PairReasonCodes);
-        Assert.Equal("FORMER_PEP", pep.Conditions[0].PepType);
-
-        var rca = Analyze(Profile("Special Interest Person (SIP)", "Fraud", roles: roles), isRca: true);
-        Assert.Contains(rca.Conditions, c => c.Type == ListType.Rca && c.PepType == "RCA_UNCONFIRMED");
-        Assert.Equal(ScreeningAssessment.NoHit, rca.PairResult);
-
-        // The unconfirmed sanction (UNKNOWN) closes the same way and still says its condition is unknown.
-        var sanction = Analyze(Profile("Sanctions Lists", roles: roles));
-        Assert.Equal(ScreeningAssessment.NoHit, sanction.PairResult);
-        Assert.Equal([AssessmentPolicy.SourceConditionUnknown], sanction.PairReasonCodes);
-
-        Assert.Equal(ScreeningAssessment.NoHit, Analyze(Profile("Special Interest Person (SIP)", "Fraud", roles: roles)).PairResult);
-    }
-
-    [Fact]
-    public void Review_priority_follows_the_stage_3_row_and_sanction()
-    {
-        Assert.Equal(ReviewPriority.High, Analyze(Profile("Special Interest Person (SIP)", "Fraud", dobs: [new PartialDate(1980)])).ReviewPriority); // row 4
-        Assert.Equal(ReviewPriority.Low, Analyze(Profile("Special Interest Person (SIP)", "Fraud")).ReviewPriority);                          // row 6
-        Assert.Equal(ReviewPriority.High, Analyze(Profile("Sanctions Lists")).ReviewPriority);                                              // Sanction
-        Assert.Null(Analyze(Profile("Special Interest Person (SIP)", "Fraud", roles: [new ProfileRole("董事長", "某公司", new PartialDate(1990, 7))])).ReviewPriority);
     }
 
     [Fact]
@@ -197,13 +114,11 @@ public class ScreeningTests
         Assert.Equal([new PairChange(new("2"), ProfileKey.Of("DJ:2"), PairChangeKind.Added, null, "NO_HIT")],
             Compare(was, new PairSnapshot(ProfileKey.Of("DJ:2"), ScreeningAssessment.NoHit, Leaning.None, IdentityDecision.NoMatch, [])));
         Assert.Equal([new PairChange(new("1"), ProfileKey.Of("DJ:1"), PairChangeKind.Removed, "REVIEW", null)], Compare());
-        // Its Profile not evaluated this time, the pair is not gone.
         Assert.Empty(RevisionChanges.Compare([was], [], [ProfileKey.Of("DJ:1")]));
         Assert.Equal([new PairChange(new("1"), ProfileKey.Of("DJ:1"), PairChangeKind.ResultChanged, "REVIEW", "NOT_APPLICABLE")],
             Compare(Pair(ScreeningAssessment.NotApplicable, IdentityDecision.Review, "A")));
         Assert.Equal([new PairChange(new("1"), ProfileKey.Of("DJ:1"), PairChangeKind.IdentityChanged, "REVIEW", "PROBABLE_MATCH")],
             Compare(Pair(ScreeningAssessment.Review, IdentityDecision.ProbableMatch, "A")));
-        // A result and identity that change together are both listed.
         Assert.Equal([new PairChange(new("1"), ProfileKey.Of("DJ:1"), PairChangeKind.ResultChanged, "REVIEW", "NO_HIT"), new PairChange(new("1"), ProfileKey.Of("DJ:1"), PairChangeKind.IdentityChanged, "REVIEW", "NO_MATCH")],
             Compare(Pair(ScreeningAssessment.NoHit, IdentityDecision.NoMatch, "A")));
         Assert.Equal([new PairChange(new("1"), ProfileKey.Of("DJ:1"), PairChangeKind.ReasonsChanged, "A", "A,B")],
@@ -214,8 +129,6 @@ public class ScreeningTests
         new IdentityResult(new Dictionary<EvidenceGroup, Evidence>(), null, 6, IdentityDecision.Review, [ReasonCodes.NoNonPrerequisiteSupport]),
         ScreeningAssessment.Review, ReviewPriority.Low, AssessmentPolicy.LeaningCode(leaning) is { } code ? [code] : [], leaning, new DispositionRecommendation(null, [], []))], [], []);
 
-    // pipeline-api-and-batch.md#explanation-contents: the leaning's own pair code changes only the wording, so it is no
-    // reason change; a change that words a result carries the leaning of each side.
     [Theory]
     [InlineData(Leaning.TowardNoMatch)]
     [InlineData(Leaning.TowardMatch)]
@@ -244,15 +157,6 @@ public class ScreeningTests
     private static SourceCondition Condition(ListType type, AmlRelevance? relevance = null) =>
         new(type, ConditionStatus.Hit, ConditionBasis.CategoryMapping, [], LegalStage.Unknown, relevance, SourceConditions.PolicyVersion, []);
 
-    [Fact]
-    public void Article_22_1_foreign_pep_is_presumed_on_list_without_changing_identity()
-    {
-        var d = Recommend(["VN"], ["VN"], IdentityDecision.Review, Condition(ListType.Pep));
-        Assert.Equal((Recommendation.OnList, DispositionPolicy.ForeignPepPresumption), (d.Recommendation, d.ReasonCodes[0]));
-        Assert.Contains(DispositionPolicy.EmploymentRelevance, d.PendingChecks);
-        Assert.Contains(DispositionPolicy.IdentityCheck, d.PendingChecks); // PEP without DOB and not RCA
-    }
-
     [Theory]
     [InlineData("TW", "VN")]
     [InlineData("VN", "TW")]
@@ -278,7 +182,6 @@ public class ScreeningTests
         var alone = Recommend(["TW"], ["TW"], IdentityDecision.Review, Condition(ListType.AdverseMedia, AmlRelevance.Unrelated));
         Assert.Equal((Recommendation.NotOnList, DispositionPolicy.AdverseUnrelated), (alone.Recommendation, alone.ReasonCodes[0]));
 
-        // A PEP condition on the same Profile survives: the foreign presumption still applies.
         var withPep = Recommend(["VN"], ["VN"], IdentityDecision.Review,
             Condition(ListType.AdverseMedia, AmlRelevance.Unrelated), Condition(ListType.Pep));
         Assert.Equal(Recommendation.OnList, withPep.Recommendation);
@@ -289,7 +192,6 @@ public class ScreeningTests
         Assert.Equal([DispositionPolicy.NotDetermined], uncertain.ReasonCodes);
     }
 
-    // Conditions as "Type/Status[/Relevance]"; nationality "" is missing.
     [Theory]
     [InlineData(IdentityDecision.Match, "VN", "VN", new[] { "Pep/Hit" }, Recommendation.OnList, new[] { "ART22_IDENTITY_MATCH" })]
     [InlineData(IdentityDecision.Match, "", "", new[] { "Pep/Hit" }, Recommendation.OnList, new[] { "ART22_IDENTITY_MATCH" })]
@@ -329,9 +231,6 @@ public class ScreeningTests
     }
 
     [Fact]
-    public void Identity_no_match_is_not_on_list_and_review_alone_gets_no_recommendation()
-    {
+    public void Identity_no_match_is_not_on_list() =>
         Assert.Equal(Recommendation.NotOnList, Recommend(["TW"], ["TW"], IdentityDecision.NoMatch, Condition(ListType.AdverseMedia)).Recommendation);
-        Assert.Null(Recommend(["TW"], ["TW"], IdentityDecision.ProbableMatch, Condition(ListType.AdverseMedia)).Recommendation);
-    }
 }

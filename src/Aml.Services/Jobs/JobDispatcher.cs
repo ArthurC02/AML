@@ -4,25 +4,21 @@ namespace Aml.Services.Jobs;
 
 public sealed record BatchOptions
 {
-    public int MaxWorkers { get; init; } = 32; // without the news and stage models an analysis is about 0.6 ms of CPU and the jobs mostly wait on commits, which group commit shares; with them see pipeline-api-and-batch.md (bounded workers)
+    public int MaxWorkers { get; init; } = 32;
     public int MaxAttempts { get; init; } = 3;
     public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(2);
     public TimeSpan Lease { get; init; } = TimeSpan.FromMinutes(5);
     public TimeSpan RetryDelay { get; init; } = TimeSpan.FromSeconds(10);
     public TimeSpan PollInterval { get; init; } = TimeSpan.FromSeconds(2);
 
-    /// <summary>Times the host may stop during one job and give its attempt back; past it, an interruption spends an attempt.</summary>
     public int MaxReleases { get; init; } = 5;
 
-    /// <summary>Above Timeout, so an analysis under way can finish; the container's terminationGracePeriodSeconds must be
-    /// longer still, or the jobs wait out their lease.</summary>
     public TimeSpan ShutdownTimeout { get; init; } = TimeSpan.FromMinutes(2.5);
 
     public void Validate()
     {
         if (MaxWorkers < 1 || MaxAttempts < 1 || MaxReleases < 0)
             throw new InvalidOperationException("Batch:MaxWorkers and Batch:MaxAttempts must be at least 1, Batch:MaxReleases at least 0.");
-        // A job past its lease is reclaimed and run again while it still runs: the deadline must come first.
         if (Timeout <= TimeSpan.Zero || Timeout >= Lease)
             throw new InvalidOperationException("Batch:Timeout must be above zero and below Batch:Lease.");
         if (RetryDelay < TimeSpan.Zero || PollInterval <= TimeSpan.Zero || ShutdownTimeout <= Timeout)
@@ -30,7 +26,6 @@ public sealed record BatchOptions
     }
 }
 
-/// <summary>The job dispatcher: a claimed job goes to the handler registered for its type (pipeline-api-and-batch.md#job-handlers).</summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "The slot semaphore holds no handle and must outlive a drain that overruns the host's shutdown timeout.")]
 public sealed class JobDispatcher
 {
@@ -49,7 +44,6 @@ public sealed class JobDispatcher
         _outcomes = new(queue, options, clock, message => Warn?.Invoke(message));
     }
 
-    // A new lease owner per claim: a job whose lease expired and that this process claims again is not the earlier attempt's.
     private static string NewLeaseOwner() => $"{Environment.MachineName}:{Guid.NewGuid():N}";
 
     public Action<string>? Warn { get; set; }
@@ -62,8 +56,6 @@ public sealed class JobDispatcher
         _slots.Release(_options.MaxWorkers);
     }
 
-    // Every write of a job is replayable (decisions.md#application-persistence-and-batch): a lost write leaves the job queued
-    // or leased, and it runs again. The task started for each job inherits the scope.
     private async Task<IReadOnlyList<Task>> StartAsync(CancellationToken ct)
     {
         using var replayable = WriteDurability.Replayable();
@@ -79,18 +71,15 @@ public sealed class JobDispatcher
             throw;
         }
         if (jobs.Count < free) _slots.Release(free - jobs.Count);
-        // Task.Run: CPU-bound work and the store's synchronous calls would otherwise run jobs one by one; no token, or an unstarted job keeps its slot.
         return jobs.Select(j => Task.Run(() => RunInSlotAsync(j, ct), CancellationToken.None)).ToList();
     }
 
     private async Task<IReadOnlyList<ClaimedJob>> ReclaimAndClaimAsync(int free, CancellationToken ct)
     {
         var now = _clock.GetUtcNow();
-        // A reclaimed job waits a retry delay: if it crashed its worker, the next one is not taken down at once with it.
         var (reclaimed, deadLettered) = await _queue.ReclaimExpiredAsync(_options.MaxAttempts, now, now + _options.RetryDelay, ct).ConfigureAwait(false);
         ReportReclaimed(reclaimed, deadLettered);
         await UpkeepAsync(ct).ConfigureAwait(false);
-        // No token: a claim cancelled after its commit would leave jobs RUNNING with no task to run or release them.
         var jobs = await _queue.ClaimAsync(NewLeaseOwner(), free, now, now + _options.Lease, CancellationToken.None).ConfigureAwait(false);
         foreach (var job in jobs) JobTelemetry.JobWait.Record((long)(now - job.DueAt).TotalSeconds);
         return jobs;
@@ -129,7 +118,7 @@ public sealed class JobDispatcher
         {
             await RunAsync(job, ct).ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // a database hiccup while recording the outcome (or the release, on shutdown) must not stop the worker; the lease expires and the job is retried
+#pragma warning disable CA1031
         catch (Exception e)
 #pragma warning restore CA1031
         {
@@ -148,7 +137,6 @@ public sealed class JobDispatcher
     private async Task RunGuardedAsync(ClaimedJob job, IJobHandler handler, CancellationToken ct)
     {
         var due = _clock.GetUtcNow() + _options.Timeout;
-        // The constructor, unlike CancelAfter, cancels at once for a zero timeout.
         using var deadline = new CancellationTokenSource(_options.Timeout, _clock);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
         JobOutcome outcome;
@@ -157,20 +145,19 @@ public sealed class JobDispatcher
             var attempt = new JobAttempt(job.JobId, job.Payload, job.AttemptCount >= _options.MaxAttempts, due, () => _outcomes.RenewLeaseBeforeWriteAsync(job, ct), job.LeaseOwner);
             outcome = await handler.RunAsync(attempt, linked.Token).ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // a cancellation, or an error wrapping only cancellations, is taken as the stop (pipeline-api-and-batch.md#job-handlers)
+#pragma warning disable CA1031
         catch (Exception e) when (ct.IsCancellationRequested && IsCancellation(e))
 #pragma warning restore CA1031
         {
             await _outcomes.ReleaseAsync(job).ConfigureAwait(false);
             return;
         }
-#pragma warning disable CA1031 // failure isolation: one item's error must not stop the batch
+#pragma warning disable CA1031
         catch (Exception e)
 #pragma warning restore CA1031
         {
             outcome = _outcomes.FailureOutcome(job, handler, ct.IsCancellationRequested ? FirstNotCancelled(e) : e);
         }
-        // Outside the stop's catch: the completion write takes no token, so its failure is an attempt failed, never the stop.
         await _outcomes.RecordAsync(job, handler, outcome).ConfigureAwait(false);
     }
 
@@ -182,7 +169,6 @@ public sealed class JobDispatcher
         _ => IsCancellation(e.InnerException),
     };
 
-    // Only while stopping: an aggregate's cancellations are the stop's, so its first other inner (flattened) is what failed.
     private static Exception FirstNotCancelled(Exception e) =>
         e is AggregateException a ? a.Flatten().InnerExceptions.FirstOrDefault(i => !IsCancellation(i)) ?? e : e;
 }

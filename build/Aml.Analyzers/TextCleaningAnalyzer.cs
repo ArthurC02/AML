@@ -6,20 +6,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Aml.Analyzers;
 
-/// <summary>
-/// AML0011: text cleaning has one home, the module files of Rules/text-cleaning.txt (extraction-and-normalization.md#text-cleaning);
-/// code elsewhere under src/ calls it. An approximation, not a proof; exactly what it catches outside the module:
-/// source (comments and literals masked): <c>.Normalize(NormalizationForm</c>; the hex numbers FEE0, FF01, FF10, FF19,
-/// FF21, FF3A, FF41, FF5A, FF5E, 3000, 2028, 2029 (full width, ideographic space, line separators); the ideograph range ends
-/// 3400, 4DBF, 4E00, 9FFF, F900, FAFF, 20000, 323AF, 3FFFF and FFFD; the white-space removal idiom
-/// <c>.Where(c =&gt; !char.IsWhiteSpace(c))</c> with nothing else in the predicate; <c>Split((char[]?)null</c>;
-/// char literals, written or escaped: the masks ○ 〇 ◯ ● ＊ Ｏ; NEL, LS, PS, zero-width space, ideographic space, no-break
-/// space, the information separators U+001C..U+001F, U+FFFD; ０ ９ Ａ Ｚ ａ ｚ; ！ ？; · ‧ ・ ･; the range ends 㐀 and 鿿.
-/// Not caught: anything inside a string or a regex (character classes such as [○Ｏ] or [。！？]); 一 as a range end (it is also
-/// the numeral one, which code may write); other spellings of the same idioms (string.Join over a Split, a Where with a second
-/// condition, as NameComparison.IsName strips - / . beside white space); sets made of characters not listed above.
-/// An allow row holds one rule (a source rule by its name, a character rule by the character) in one file.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class TextCleaningAnalyzer : DiagnosticAnalyzer
 {
@@ -36,7 +22,6 @@ public sealed class TextCleaningAnalyzer : DiagnosticAnalyzer
         ("white-space split", new(@"\.\s*Split\s*\(\s*\(\s*char\s*\[\s*\]\s*\?\s*\)\s*null")),
     ];
 
-    // Written as code points so no invisible character sits here.
     private static readonly HashSet<char> ForbiddenCharacters = new(new[]
     {
         0x25CB, 0x3007, 0x25EF, 0x25CF, 0xFF0A, 0xFF2F, 0x0085, 0x2028, 0x2029, 0x200B, 0x3000, 0x00A0,
@@ -90,7 +75,6 @@ public sealed class TextCleaningAnalyzer : DiagnosticAnalyzer
                 yield return (m.Index, $"{path}: {m.Value} (U+{(int)c:X4})");
     }
 
-    // The character of a char literal's body: one character, or an escape \uXXXX, \U0000XXXX or \x with one to four hex digits.
     private static char? Decode(string body)
     {
         if (body.Length == 1) return body[0];

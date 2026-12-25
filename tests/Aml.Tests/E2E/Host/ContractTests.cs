@@ -5,10 +5,6 @@ using Aml.Hosting.Host;
 
 namespace Aml.Tests.E2E.Host;
 
-/// <summary>
-/// The published contract equals its snapshot: the OpenAPI document and every JSON Schema. After an intended change,
-/// run with AML_UPDATE_SNAPSHOTS=1 to rewrite the snapshots and review their diff.
-/// </summary>
 [EndToEnd(typeof(HostSetup))]
 public sealed class ContractTests(ApiHost api) : IClassFixture<ApiHost>
 {
@@ -31,7 +27,6 @@ public sealed class ContractTests(ApiHost api) : IClassFixture<ApiHost>
             Assert.True(tags.Count == 1 && Tags.Contains(tags[0]), $"{o.Route} has tags [{string.Join(", ", tags)}]");
         });
         Assert.Equal(operations.Count, operations.Select(o => (string?)o.Op["operationId"]).Distinct().Count());
-        // getCase, getHit and getProfile return the full shape (default) or a summary depending on view; both are in the contract.
         foreach (var (operation, shapes) in new[] { ("getCase", new[] { "CaseDetail", "CaseSummary" }), ("getHit", ["HitExplanation", "HitSummary"]), ("getProfile", ["ProfileView", "ProfileSummary"]) })
         {
             var oneOf = operations.Single(o => (string?)o.Op["operationId"] == operation).Op["responses"]!["200"]!["content"]!["application/json"]!["schema"]!["oneOf"]!.AsArray();
@@ -39,14 +34,13 @@ public sealed class ContractTests(ApiHost api) : IClassFixture<ApiHost>
             Assert.All(shapes, name => Assert.NotNull(openApi["components"]!["schemas"]![name]));
         }
 
-        // Every response example has each property its schema requires, at every level; oneOf takes the first branch that fits.
         var media = operations.SelectMany(o => o.Op["responses"]!.AsObject().Select(r => r.Value!["content"]?["application/json"])).OfType<JsonNode>().ToList();
         var examples = media.Where(m => m["example"] is not null).Select(m => (Schema: m["schema"]!, Value: m["example"]!))
             .Concat(media.SelectMany(m => (m["examples"]?.AsObject() ?? []).Select(e => (Schema: m["schema"]!, Value: e.Value!["value"]!)))).ToList();
         Assert.Equal(6, examples.Count);
         Assert.All(examples, e => Assert.Empty(Missing(openApi, e.Schema, e.Value, "$")));
 
-        openApi.AsObject().Remove("servers"); // the host the document was served from, not part of the contract
+        openApi.AsObject().Remove("servers");
         var snapshots = new Dictionary<string, JsonNode> { ["openapi.json"] = openApi };
         var names = JsonNode.Parse(await client.GetStringAsync("/api/v1/schemas", ct))!["names"]!.AsArray().Select(n => (string)n!);
         foreach (var name in names)
@@ -55,8 +49,6 @@ public sealed class ContractTests(ApiHost api) : IClassFixture<ApiHost>
         await AssertSnapshotsAsync(Folder(), snapshots, ct);
     }
 
-    /// <summary>The problem statuses of every operation are those of pipeline-api-and-batch.md#declared-problems, none is without
-    /// one, and the one schema they share has the members of a real problem.</summary>
     [Fact]
     public async Task Every_operation_declares_the_problems_the_specification_lists()
     {
@@ -84,7 +76,6 @@ public sealed class ContractTests(ApiHost api) : IClassFixture<ApiHost>
             problem.Select(p => p.Key).Order(StringComparer.Ordinal));
     }
 
-    /// <summary>pipeline-api-and-batch.md#unknown-fields: a request type added without its refusal shows here.</summary>
     [Fact]
     public async Task Every_request_schema_refuses_a_property_it_does_not_have()
     {
@@ -93,12 +84,10 @@ public sealed class ContractTests(ApiHost api) : IClassFixture<ApiHost>
         var bodies = openApi["paths"]!.AsObject().SelectMany(p => p.Value!.AsObject()).SelectMany(o => o.Value!["requestBody"]?["content"]?.AsObject().Select(c => c.Value!["schema"]!) ?? [])
             .Select(s => s["items"] ?? s).Select(s => (string?)s["$ref"] is { } r ? openApi["components"]!["schemas"]![r.Split('/')[^1]]! : s).ToList();
 
-        Assert.Equal(8, bodies.Count); // five JSON bodies and three forms
+        Assert.Equal(8, bodies.Count);
         Assert.All(bodies, b => Assert.Equal("false", b["additionalProperties"]?.ToJsonString()));
     }
 
-    /// <summary>Each document equals its snapshot file under <paramref name="folder"/>, and no other snapshot is there;
-    /// AML_UPDATE_SNAPSHOTS=1 rewrites them instead.</summary>
     internal static async Task AssertSnapshotsAsync(string folder, Dictionary<string, JsonNode> snapshots, CancellationToken ct)
     {
         var update = Environment.GetEnvironmentVariable("AML_UPDATE_SNAPSHOTS") == "1";
@@ -122,7 +111,6 @@ public sealed class ContractTests(ApiHost api) : IClassFixture<ApiHost>
         }
     }
 
-    // The required properties a value lacks, as JSON paths. ponytail: checks presence only, not types; a validator when the contract needs one.
     private static List<string> Missing(JsonNode doc, JsonNode schema, JsonNode? value, string path)
     {
         if (schema["$ref"] is { } r) schema = doc["components"]!["schemas"]![((string)r!).Split('/')[^1]]!;
@@ -138,6 +126,5 @@ public sealed class ContractTests(ApiHost api) : IClassFixture<ApiHost>
         return missing;
     }
 
-    // ponytail: snapshots are read from the source tree, so the test runs where the repository is checked out.
     private static string Folder([CallerFilePath] string source = "") => Path.Combine(Path.GetDirectoryName(source)!, "Contracts");
 }

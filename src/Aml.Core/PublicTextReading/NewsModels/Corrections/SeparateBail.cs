@@ -5,7 +5,6 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Corrections;
 
-// A court detains one named suspect and grants cash bail to the remaining people.
 internal static class SeparateBail
 {
     private const string Number = "[0-9一二兩三四五六七八九十]+";

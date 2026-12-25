@@ -10,7 +10,6 @@ namespace Aml.Core.Cases.Assessment;
 
 public enum Recommendation { OnList, NotOnList }
 
-/// <summary>Advisory (docs/feature/watchlist-and-adverse-information.md#disposition-recommendation); it never changes a decision.</summary>
 public sealed record DispositionRecommendation(
     [property: Description("建議：ON_LIST 或 NOT_ON_LIST；無法判定時為 null")] Recommendation? Recommendation,
     [property: Description("第 22 條理由碼")] IReadOnlyList<string> ReasonCodes,
@@ -47,17 +46,14 @@ public static class DispositionPolicy
         var pending = PendingChecks(p, conditions, hasNews, asOf);
         var reasons = new List<string>();
 
-        // Article 22 ②
         var counted = conditions.Where(c => !PredicateOffences.IsUnrelatedAdverseMedia(c)).ToList();
         if (counted.Count < conditions.Count) reasons.Add(AdverseUnrelated);
 
         if (identity.Decision == IdentityDecision.NoMatch)
             return new(Recommendation.NotOnList, [.. reasons, IdentityNoMatch], pending);
 
-        // Default rows for a MATCH; ① is a presumption for insufficient data and never applies to one.
         if (identity.Decision == IdentityDecision.Match) return MatchRecommendation(counted, reasons, pending);
 
-        // Article 22 ①, on nationality-labelled fields only.
         PepNationalities? nationalities = RaisesPossiblePep(conditions, counted) ? PepNationalities.Of(s, p) : null;
         if (nationalities is { BothForeign: true }) return new(Recommendation.OnList, [.. reasons, ForeignPepPresumption], pending);
         if (nationalities is { NeitherTaiwan: true }) pending = [ConfirmNationality, .. pending];
@@ -67,7 +63,6 @@ public static class DispositionPolicy
 
         if (MayFallUnderRuling20261014(identity)) reasons.Add(Ruling20261014MayApply);
 
-        // Article 22 ③
         return new(null, [.. reasons, NotDetermined], pending);
     }
 
@@ -93,7 +88,6 @@ public static class DispositionPolicy
         return counted.Any(c => c.Status != ConditionStatus.NotHit && (c.Type == ListType.Pep || (IsUnmappedCategory(c) && !pepFlagSaysNo)));
     }
 
-    // Flagged, not applied: the 2026-10-14 ruling also needs a likelihood below 65%, and there is none (GC-12, open question).
     private static bool MayFallUnderRuling20261014(IdentityResult identity) =>
         identity.Stage3Row == Stage3Rows.NoSupport && identity.ReasonCodes.Contains(ReasonCodes.NoBilateralDirectIdentifier);
 
@@ -110,7 +104,6 @@ public static class DispositionPolicy
     {
         bool RaisedOrUnmapped(ListType t) => conditions.Any(c => c.Status != ConditionStatus.NotHit && (c.Type == t || c.Type == ListType.Unknown));
         bool Raised(ListType t) => conditions.Any(c => c.Type == t && c.Status != ConditionStatus.NotHit);
-        // 認定標準第 5、8 條: a former PEP's influence, also through family and associates, is assessed with no fixed period.
         var formerPepInfluence = (Raised(ListType.Pep) && PepScope.IsFormerPep(p, ownRoles: true, today))
             || (Raised(ListType.Rca) && PepScope.IsFormerPep(p, ownRoles: false, today));
         var pepHitWithoutBirthDate = conditions.Any(c => c.Type == ListType.Pep && c.Status == ConditionStatus.Hit)

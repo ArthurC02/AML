@@ -5,7 +5,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>The kinds and courts collected (external-sources.md#court-judgments-source-1), and the settings they come from.</summary>
 [Unit(typeof(JudgmentScope), typeof(JudgmentCollectionConfiguration))]
 public class JudgmentScopeTests
 {

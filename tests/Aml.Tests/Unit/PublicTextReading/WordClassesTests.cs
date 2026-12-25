@@ -2,7 +2,6 @@ using Aml.Core.PublicTextReading.NewsModels.Participants.Words;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>The participant models read each lexical group as a fixed class from 9 on (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 [Unit(typeof(WordClasses))]
 public sealed class WordClassesTests
 {

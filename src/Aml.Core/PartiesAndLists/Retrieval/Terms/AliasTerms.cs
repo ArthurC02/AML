@@ -4,10 +4,8 @@ using Aml.Core.SharedKernel.Normalization.NameForms;
 
 namespace Aml.Core.PartiesAndLists.Retrieval.Terms;
 
-/// <summary>One indexed name of a Profile and every term the routes post it under.</summary>
 internal sealed record AliasTerms(ProfileKey ProfileKey, string Name, string Key, bool Cjk, string[] Tokens, string[] Grams, string[] ReadingKeys, string[] ExactKeys)
 {
-    /// <summary>In Profile order, each Profile's distinct names in order; a name that is no name is left out.</summary>
     public static AliasTerms[] Of(IEnumerable<SourceProfile> profiles) =>
         profiles
             .SelectMany(p => p.Names.Distinct().Select(name => (p.ProfileKey, Name: name)))

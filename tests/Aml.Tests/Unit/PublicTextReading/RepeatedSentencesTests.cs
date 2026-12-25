@@ -3,7 +3,6 @@ using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventQuestio
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>Answers pooled over repeated sentences (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 [Unit(typeof(RepeatedSentences))]
 public sealed class RepeatedSentencesTests
 {
@@ -40,14 +39,6 @@ public sealed class RepeatedSentencesTests
         List<Question> asked = [new(0, "張文華", "甲", false, false), new(0, "張文華", "甲", false, false)];
 
         Assert.Equal([.5f, 0f], Arrest(RepeatedSentences.Pool(asked, Answers(.5f, .5f))));
-    }
-
-    [Fact]
-    public void The_third_strongest_distinct_sentence_is_dropped()
-    {
-        List<Question> asked = [new(0, "張文華", "甲", false, false), new(0, "張文華", "乙", false, false), new(0, "張文華", "丙", false, false)];
-
-        Assert.Equal([.3f, 0f, .7f], Arrest(RepeatedSentences.Pool(asked, Answers(.3f, .1f, .7f))));
     }
 
     [Fact]

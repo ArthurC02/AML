@@ -71,12 +71,8 @@ public class TestLayoutAnalyzerTests
         Assert.Empty(await AnalyzerRun.Diagnostics(new TestLayoutAnalyzer(), "src/Aml.Core/", sources, [(Rules, Data), ("tests/Aml.Tests/Aml.Tests.csproj", "<Project />")]));
     }
 
-    // A subset build (Aml.Tests.csproj) compiles Support, Synthetic and the folders chosen, so a folder's types, members and
-    // namespace are named only in its own namespace, in any build; a cref is not read, a same-name Support type is Support's.
-    // Data has test classes in Unit and E2E of Cases only, so a full build also finds no test class in Build and Host.
     [Theory]
     [InlineData(null, true)]
-    [InlineData("", true)]
     [InlineData("true", false)]
     public async Task A_test_folder_s_types_and_members_are_named_only_in_its_own_namespace(string? subset, bool counted)
     {

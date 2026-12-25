@@ -8,8 +8,6 @@ using Aml.Services.Ports;
 
 namespace Aml.Tests.Architecture.Cases;
 
-/// <summary>A Case's LOOK_UP_JUDGMENTS job under retries, a lost lease and dead-lettering (external-sources.md#the-judgment-lookup-of-a-case).
-/// Invented names.</summary>
 [Architecture(typeof(CaseLookupJob))]
 public sealed class LookupRetryTests : ServiceTestBase
 {
@@ -23,7 +21,6 @@ public sealed class LookupRetryTests : ServiceTestBase
         return (await _caseService.CreateAsync("s-lookup", new TriggerEventId("e-lookup"), TxtCaseReader.ReadFiles(files), Ct, files)).CaseId;
     }
 
-    /// <summary>The lookup store, whose first save fails as a full disk does.</summary>
     private sealed class SaveFailsOnce(IJudgmentLookupStore inner) : IJudgmentLookupStore
     {
         private int _failures = 1;
@@ -35,7 +32,6 @@ public sealed class LookupRetryTests : ServiceTestBase
             Interlocked.Decrement(ref _failures) >= 0 ? throw new IOException("disk") : inner.SaveAsync(run, leaseOwner, ct);
     }
 
-    // One read of getDocuments takes 500.
     [Theory]
     [InlineData(0, false)]
     [InlineData(1, true)]
@@ -44,8 +40,6 @@ public sealed class LookupRetryTests : ServiceTestBase
     public void The_judgments_of_one_lookup_are_as_many_as_one_read_takes(int most, bool taken) =>
         Assert.Equal(taken ? null : "JudgmentLookup:MaxJudgments must be 1 to 500.", Record.Exception(new JudgmentLookupOptions { MaxJudgments = most }.Validate)?.Message);
 
-    // The revision written, the run not saved: the retry finds its own revision, though a later one came since, and neither
-    // asks the platform again nor writes another.
     [Fact]
     public async Task A_retry_after_its_revision_was_written_records_it_and_asks_nothing_again()
     {
@@ -64,7 +58,6 @@ public sealed class LookupRetryTests : ServiceTestBase
         Assert.Single(lookups.Platform.Asked);
     }
 
-    // The retry records the 100 its revision holds; asking again it would have taken the 101st and named that batch its own.
     [Fact]
     public async Task A_retry_after_its_revision_was_written_leaves_the_next_judgments_to_the_next_lookup()
     {
@@ -108,8 +101,6 @@ public sealed class LookupRetryTests : ServiceTestBase
         Assert.Equal(LookupRunStatus.Queued, (await lookups.Store.GetAsync(run.LookupId, Ct))!.Status);
     }
 
-    // A platform that cannot answer is retried, then the run is FAILED with the job's code, no revision written; the operator's
-    // rerun queues it again and it completes.
     [Fact]
     public async Task A_platform_that_never_answers_fails_the_run_and_a_rerun_completes_it()
     {

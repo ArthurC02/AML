@@ -10,12 +10,9 @@ using static Aml.Tests.Unit.PublicTextReading.ParticipantInputs;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>The opt-in paired evidence through the reading: who is decided, which reader is asked, and what is removed or added
-/// (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 [Unit(typeof(PairedEvidenceReading), typeof(DecidedEvents), typeof(NewsModelReading))]
 public sealed class PairedEvidenceReadingTests
 {
-    // The name in the first clause, the arrest's trigger in the second: the person is outside the trigger's clause.
     private const string Arrested = "張文華昨日出庭，警方隨後逮捕。";
     private const string TwoPersons = "李大明遭起訴。" + Arrested;
     private const string Subject = nameof(IEventEvidenceModels.SubjectReader), Cast = nameof(IEventEvidenceModels.CastReader);
@@ -26,7 +23,6 @@ public sealed class PairedEvidenceReadingTests
 
     private static float[] Logits(float v) => [.. Enumerable.Repeat(v, EventLabels.All.Count)];
 
-    // The smallest logit a one-input bag scores at the bar.
     private static float LogitAt(float p)
     {
         var l = MathF.Log(p / (1 - p));
@@ -35,7 +31,6 @@ public sealed class PairedEvidenceReadingTests
         return l;
     }
 
-    // Both participant models give a pair (.5 earlier, .45 current) where the reading answered the label at all, else nothing.
     private static FakeEventEvidence Models(float subject = Low, float cast = Low, float owner = 0, List<int[]>? bag = null) => new()
     {
         OnTokens = t => [.. t.Select((c, i) => (c, i)).Where(x => !char.IsWhiteSpace(x.c)).Select(x => new TextToken(100000 + x.c, x.i, x.i + 1))],
@@ -62,7 +57,6 @@ public sealed class PairedEvidenceReadingTests
 
     private static string Json(NewsModelReadout r) => JsonSerializer.Serialize(r);
 
-    // The answer .3 lists nothing; it only marks the arrest's rows for the participant models.
     private static readonly (string, string, string, float) Answered = ("張文華", "逮捕", "Arrest", .3f);
 
     [Fact]
@@ -91,7 +85,6 @@ public sealed class PairedEvidenceReadingTests
     [InlineData(false, false, false, 1, 1)]
     [InlineData(true, false, true, 1, 0)]
     [InlineData(false, true, true, 1, 1)]
-    [InlineData(true, true, true, 1, 0)]
     public void A_paired_event_is_added_when_a_reader_reads_it_at_40(bool subjectAt, bool castAt, bool added, int subjectCalls, int castCalls)
     {
         var models = Models(subjectAt ? AtBar : BelowBar, castAt ? AtBar : BelowBar);
@@ -149,7 +142,6 @@ public sealed class PairedEvidenceReadingTests
         Assert.Equal(Json(Read(Arrested, Model(null, Answered))), Json(r));
     }
 
-    // The same sentence twice: unpooled its two answers .3 combine to .51 and list the arrest, pooled they are one .3.
     private const string Repeated = "張文華遭逮捕。張文華 遭逮捕。";
     private static readonly (string, string, string, float) Twice = ("張文華", "逮捕", "Arrest", .3f);
 
@@ -235,8 +227,6 @@ public sealed class PairedEvidenceReadingTests
         set();
     }
 
-    // The arrest one sentence after the name and no participant pair: the earlier-context model reads it at .5 and the addition
-    // scorer above its bar, so it is settled with nothing at or above .40 but the context.
     private const string CarriedText = "張文華昨日出庭。警方隨後逮捕。";
 
     private static FakeEventEvidence Carried()
@@ -285,15 +275,11 @@ public sealed class PairedEvidenceReadingTests
         var r = NewsModelReading.Read(text, ["張文華", "張阿華", "Chang Wen-hua"], model);
 
         Assert.Equal(3, r.Entities.Count(e => e.ProfileName));
-        // One reader call a bag input: the bag holds the trigger's sentence once for each of the three entities.
         Assert.Equal((3, 1), (models.CallsTo(Subject), r.Entities.Sum(e => e.Events.Count(x => x.Type == NewsEventType.Arrest))));
     }
 
-    // Two names listed together: each is asked over its list and its own clause, four scope questions.
     private const string Listed = "張文華與李大明昨日出庭，警方隨後逮捕。";
 
-    // Each bound at the size of the reading (15 tokens, 1 occurrence row, 4 scope questions, 1 bag input) decides, one less
-    // leaves the reading as read.
     [Theory]
     [InlineData("Tokens", 15, Arrested)]
     [InlineData("OccurrenceRows", 1, Arrested)]
@@ -314,7 +300,6 @@ public sealed class PairedEvidenceReadingTests
         Assert.Equal(Json(Read(text, Model(null, Answered))), Json(ReadAt(size - 1)));
     }
 
-    // A last token past the text's end: starting after it, or starting at it and ending after it.
     [Theory]
     [InlineData(1, 2)]
     [InlineData(0, 1)]

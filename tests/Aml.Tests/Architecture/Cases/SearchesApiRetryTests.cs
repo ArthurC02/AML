@@ -12,10 +12,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Aml.Tests.Architecture.Cases;
 
-/// <summary>
-/// The grounding search through the API (external-sources.md#grounding-search-source-3): a re-analysis on request
-/// between a search's attempts leaves its retry no revision to write. Invented names; the web is served from memory.
-/// </summary>
 [Architecture(typeof(CaseSearchJob))]
 public sealed class SearchesApiRetryTests(ApiHost api) : IClassFixture<ApiHost>
 {
@@ -29,7 +25,6 @@ public sealed class SearchesApiRetryTests(ApiHost api) : IClassFixture<ApiHost>
             Task.FromResult(new WebSearchAnswer([new(1, "https://news.example.test/s/1", "標題", "摘要")]));
     }
 
-    /// <summary>The search store, which runs <paramref name="hook"/> before the first save of a run COMPLETED, then fails it as a full disk does.</summary>
     private sealed class FailingCompletion(ISearchStore inner, Func<Task> hook) : ISearchStore
     {
         private Func<Task>? _hook = hook;
@@ -49,9 +44,6 @@ public sealed class SearchesApiRetryTests(ApiHost api) : IClassFixture<ApiHost>
         }
     }
 
-    // One revision a SEARCH_WEB job (pipeline-api-and-batch.md#controls, checkpoint): the run writes revision 2 and fails
-    // before its save; a re-analysis on request replaces the input without the found file (revision 3); the retry finds its
-    // file in revision 2 and writes nothing, so the run records 2 and the Case stays at 3.
     [Fact]
     public async Task A_reanalysis_on_request_between_a_search_s_attempts_leaves_its_retry_no_revision_to_write()
     {

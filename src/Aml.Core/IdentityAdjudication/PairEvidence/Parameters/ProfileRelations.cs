@@ -2,7 +2,6 @@ namespace Aml.Core.IdentityAdjudication.PairEvidence.Parameters;
 
 internal static class ProfileRelations
 {
-    // ponytail: relation names seen in DJ exports and bank data; extend as new labels appear.
     private static readonly (string Relation, string[] Words)[] Written =
     [
         ("SPOUSE", ["WIFE", "HUSBAND", "配偶", "妻", "夫"]),

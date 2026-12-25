@@ -9,11 +9,6 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-/// <summary>
-/// docs/domain/identity-rules.md#evidence-against-without-support, a row per cell of its table and the guards beside it.
-/// Invented persons: the customer 張文華, a man born 1980-05-20, Taiwanese; the Profile 張文華 (or 張文懷), no birth date
-/// unless the row gives one.
-/// </summary>
 [Unit(typeof(NoMatchByWeight), typeof(IdentityDecisionPolicy))]
 public class EvidenceAgainstWithoutSupportTests
 {
@@ -40,7 +35,6 @@ public class EvidenceAgainstWithoutSupportTests
         LegalPersonAgainstOrganisation, PersonAgainstOrganisation,
     }
 
-    // No discard arm: a row naming a pair this table lacks fails the build (CS8509).
 #pragma warning disable CS8524
     private static (ScreenedSubject Subject, SourceProfile Profile, NewsItem[] News, FellegiSunterParameters? Set) Of(Pair pair) => pair switch
     {
@@ -51,13 +45,10 @@ public class EvidenceAgainstWithoutSupportTests
         Pair.ProbableMatch => (Customer(), Profile("張文華", Born) with { Gender = Gender.Male }, [], null),
         Pair.OneDocumentGuard => (Customer(), Profile("張文懷"), [Item("張文懷（女，民國70年5月20日生）涉嫌詐欺。")], LowerThreshold),
         Pair.SourceQualityConcern => (Customer(), Profile() with { Findings = [$"{Findings.Unparseable}:Address"] }, Female, null),
-        // Two valid national IDs on the Profile, one two positions from the customer's: a document conflict, not the gate's.
         Pair.SuspectNationalIds => (Customer() with { Document = NationalId },
             Profile() with { Documents = [NationalId with { Number = "A123456798" }, NationalId with { Number = "A124556788" }] }, Female, null),
-        // Month and day agree, the year 11 apart: the ROC year read as 19xx.
         Pair.CalendarPattern => (Customer(), Profile("張文華", new PartialDate(1991, 5, 20)), Female, null),
         Pair.ScatteredBirthDates => (Customer(), Profile("張文華", new PartialDate(1979), new PartialDate(1980), new PartialDate(1981)), Female, null),
-        // The default set does not weigh a differing nationality: its term is 0.
         Pair.ZeroInformationDifference => (Customer(), Profile() with { Citizenship = ["JP"] }, [], null),
         Pair.DeathBeforeAccountOpening => (Customer() with { AccountOpenedOn = new PartialDate(2021, 1, 1) }, Profile() with { DateOfDeath = new PartialDate(2020, 1, 1) }, Female, null),
         Pair.HardConflict => (Customer(), Profile() with { Gender = Gender.Female }, [], null),
@@ -79,11 +70,9 @@ public class EvidenceAgainstWithoutSupportTests
     [InlineData(Pair.CalendarPattern, IdentityDecision.Review, false, false)]
     [InlineData(Pair.ScatteredBirthDates, IdentityDecision.Review, false, false)]
     [InlineData(Pair.ZeroInformationDifference, IdentityDecision.Review, false, false)]
-    // A death before account opening is a review note, not a source-quality concern.
     [InlineData(Pair.DeathBeforeAccountOpening, IdentityDecision.Review, true, false)]
     [InlineData(Pair.HardConflict, IdentityDecision.NoMatch, false, false)]
     [InlineData(Pair.Match, IdentityDecision.Match, false, false)]
-    // Only a person against a Person record carries the note; any other pair takes the entity decision, REVIEW without identifiers.
     [InlineData(Pair.LegalPersonAgainstOrganisation, IdentityDecision.Review, false, false)]
     [InlineData(Pair.PersonAgainstOrganisation, IdentityDecision.Review, false, false)]
     public void Only_a_REVIEW_with_a_difference_and_no_support_carries_the_note(Pair pair, IdentityDecision decision, bool noted, bool oneDocument)

@@ -8,14 +8,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Aml.Analyzers;
 
-/// <summary>
-/// AML0003: the namespaces of each project under src/ form one order (Rules/&lt;project&gt;-namespace-order.txt,
-/// poc-delivery-plan.md#namespace-order; a host's composition root, in no namespace, is outside it): every namespace under the
-/// project's root is listed once and the root holds no type, and each file uses only the namespaces before its own, by a using, a qualified name
-/// (Aml.Core.X.Type, Core.X.Type, or X.Type relative to the file's namespace or any namespace enclosing it), or, in a nested namespace, a type of its parent named
-/// without either; the forbid rows keep apart pairs the order allows, each side with the namespaces nested under it; project &lt;Using&gt; items name no namespace under the root.
-/// Read over the text with comments and literals masked and identifier escapes decoded.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class CoreNamespaceOrderAnalyzer : DiagnosticAnalyzer
 {
@@ -92,7 +84,6 @@ public sealed class CoreNamespaceOrderAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    // Every namespace under the root with a type is listed, and listed once; the root itself, seen from every file, holds none.
     private static IEnumerable<(Location, string)> Listed(Compilation compilation, RuleFile rules, string ruleFile, string root, Data data)
     {
         var prefix = $"Aml.{root}.";
@@ -113,7 +104,6 @@ public sealed class CoreNamespaceOrderAnalyzer : DiagnosticAnalyzer
     private static IEnumerable<INamespaceSymbol> Namespaces(INamespaceSymbol root) =>
         root.GetNamespaceMembers().SelectMany(n => Namespaces(n).Prepend(n)).Where(n => n.GetTypeMembers().Length > 0);
 
-    // The simple names of the top-level types of each namespace, as a nested namespace sees its parent's.
     private static ILookup<string, string> TypeNames(Compilation compilation) =>
         Namespaces(compilation.Assembly.GlobalNamespace)
             .SelectMany(n => n.GetTypeMembers().Where(t => !t.IsFileLocal).Select(t => (Namespace: n.ToDisplayString(), t.Name)))
@@ -143,10 +133,8 @@ public sealed class CoreNamespaceOrderAnalyzer : DiagnosticAnalyzer
         var enclosing = Enumerable.Range(0, parts.Length + 1).Select(i => string.Join(".", parts.Take(i)) + ".").ToList();
         var patterns = forbidden.Select(name =>
         {
-            // Aml.Core.Cases.Conditions is its own namespace, not a reference to Aml.Core.Cases.
             var children = order.Where(n => n.StartsWith(name + ".", StringComparison.Ordinal)).Select(n => Qualified(n.Substring(name.Length + 1))).ToList();
             var notChild = children.Count == 0 ? "" : $@"(?!\s*\.\s*(?:{string.Join("|", children)})\b)";
-            // Aml.<root>.X, global::Aml.<root>.X, or <root>.X, which inside any Aml.* namespace resolves to Aml.<root>.X.
             var absolute = $@"(?:\bglobal\s*::\s*@?Aml\s*\.\s*|(?<![\p{{L}}\p{{Nd}}_.@:])(?:@?Aml\s*\.\s*)?){Qualified($"{root}.{name}")}{notChild}";
             var relative = string.Join("|", enclosing.Where(e => e == "." || name.StartsWith(e, StringComparison.Ordinal))
                 .Select(e => Qualified(e == "." ? name : name.Substring(e.Length))));
@@ -173,7 +161,6 @@ public sealed class CoreNamespaceOrderAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    // A nested namespace sees its parent's types by their simple names; where the parent comes later, naming one is a reference.
     private static IEnumerable<(Location, string)> ParentLookups(IReadOnlyList<Source> sources, string root, string[] order, ILookup<string, string> typeNames)
     {
         for (var i = 0; i < order.Length; i++)
@@ -189,7 +176,6 @@ public sealed class CoreNamespaceOrderAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    // Project <Using> items, in the project file and the Directory.Build.props files that apply to it, may not name Aml.<root>.*.
     private static IEnumerable<(Location, string)> ProjectUsings(Repository repo, string root, System.Threading.CancellationToken cancellationToken)
     {
         var files = repo.Files($"{repo.Project}Aml.{root}.csproj", "")
@@ -213,7 +199,6 @@ public sealed class CoreNamespaceOrderAnalyzer : DiagnosticAnalyzer
 
     private static string Qualified(string name) => "@?" + name.Replace(".", @"\s*\.\s*@?");
 
-    /// <summary>A file of an ordered project: its text, its code with comments and literals masked and identifier escapes decoded, and the namespaces it declares.</summary>
     public sealed class Source
     {
         private readonly SyntaxTree? _tree;
@@ -246,7 +231,6 @@ public sealed class CoreNamespaceOrderAnalyzer : DiagnosticAnalyzer
         public Location At(int index) => _tree is null ? Location.None : Report.At(_tree, index);
     }
 
-    // Every namespace a file declares, nested ones by their full name; every #if branch is read.
     private static HashSet<string> Declared(string code)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);

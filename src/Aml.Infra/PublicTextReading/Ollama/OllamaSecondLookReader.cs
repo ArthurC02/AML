@@ -5,7 +5,6 @@ using Aml.Core.PublicTextReading.Stages.SecondLooks;
 
 namespace Aml.Infra.PublicTextReading.Ollama;
 
-/// <summary>The measured factual and verification questions, on the same Ollama endpoint as the stage reader.</summary>
 public sealed class OllamaSecondLookReader(HttpClient http, string model)
 {
     internal static readonly string FactPrompt = OllamaChat.LoadPrompt("second-look-prompt.txt");

@@ -14,8 +14,6 @@ public class PublishedDateWallClockTests
         + "檢察官調查發現，被告陸續向數十名投資人招攬，並將款項轉入人頭帳戶，再層轉至境外。";
 
     [Theory]
-    // A label inside 200 nested elements is read; a page nesting deeper than NestingDepth.Max is refused for its depth
-    // (a FormatException, not the parse budget's), with a thousand labels on it. Either within a bound of processor time.
     [InlineData(200, "2026-11-20")]
     [InlineData(5_000, null)]
     public void A_page_nested_past_the_limit_is_refused_by_its_depth_and_one_within_it_read_within_a_processor_time_bound(int depth, string? on)
@@ -24,7 +22,7 @@ public class PublishedDateWallClockTests
             + string.Concat(Enumerable.Repeat("<span>發布日期：115-11-20</span>", 1_000)) + $"<p>{Article}</p></body></html>";
         var started = ThreadTime.Now;
 
-        if (on is null) Assert.Throws<FormatException>(() => MainText.FromHtml(html)); // the exact type: not HtmlParse.ParseBudgetException
+        if (on is null) Assert.Throws<FormatException>(() => MainText.FromHtml(html));
         else Assert.Equal(on, MainText.FromHtml(html).PublishedOn?.ToString());
         var took = ThreadTime.Now - started;
         Assert.True(took < TimeSpan.FromSeconds(5), $"took {took} of processor time");
@@ -33,7 +31,6 @@ public class PublishedDateWallClockTests
     [Fact]
     public void A_long_line_opening_a_bracket_it_never_closes_is_read_quickly_and_states_no_date()
     {
-        // 1 MB of dates after an opening bracket: unbounded, the dateline pattern backtracked for seconds.
         var line = "[" + string.Concat(Enumerable.Repeat("2026-1-1 ", 1_000_000 / 9));
         var started = ThreadTime.Now;
 

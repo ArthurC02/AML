@@ -3,7 +3,6 @@ using static Aml.Infra.Cases.Report.Xlsx.OpenXmlNamespaces;
 
 namespace Aml.Infra.Cases.Report.Xlsx;
 
-// Style indexes: 0 default, 1 header (bold text), 2 time, 3 text (@).
 internal static class StylesPart
 {
     public const int HeaderStyle = 1, TimeStyle = 2, TextStyle = 3;

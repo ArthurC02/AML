@@ -3,11 +3,6 @@ using System.Text;
 
 namespace Aml.Infra.PublicTextReading.Onnx;
 
-/// <summary>
-/// The BERT tokenizer of bert-base-chinese as the training code ran it (Hugging Face BertNormalizer with clean_text and
-/// handle_chinese_chars, no lower-casing; BertPreTokenizer; WordPiece), keeping each token's offsets in the input.
-/// Written out because Microsoft.ML.Tokenizers drops characters this one keeps, such as ○ in 王○○.
-/// </summary>
 internal sealed class BertWordPiece
 {
     private const int MaxWordChars = 100;
@@ -25,8 +20,6 @@ internal sealed class BertWordPiece
 
     public readonly record struct Token(int Id, int Start, int End);
 
-    // Words: runs between whitespace, punctuation and CJK ideographs; each punctuation mark and each CJK ideograph is a
-    // word of its own. The word being read is its kept text and the index in the input of each kept UTF-16 unit.
     public List<Token> Encode(string text)
     {
         var tokens = new List<Token>();
@@ -38,7 +31,6 @@ internal sealed class BertWordPiece
         return tokens;
     }
 
-    // The rune at i, or a lone surrogate: the UTF-16 units it takes.
     private int ReadUnit(string text, int i, StringBuilder word, List<int> at, List<Token> tokens)
     {
         if (!Rune.TryGetRuneAt(text, i, out var rune)) return 1;
@@ -65,12 +57,9 @@ internal sealed class BertWordPiece
         at.Clear();
     }
 
-    // As clean_text does first, U+0000, U+FFFD and control characters other than \t \n \r are removed: they split nothing,
-    // so AB<U+200B>CD is one word ABCD. A lone surrogate is removed by ReadUnit.
     private static bool IsRemoved(Rune r) =>
         r.Value == 0 || r.Value == 0xFFFD || (r.Value is not ('\t' or '\n' or '\r') && IsControl(r));
 
-    // Greedy longest match from the left; a word with a part outside the vocabulary is one [UNK].
     private void Pieces(string word, List<int> at, List<Token> tokens)
     {
         var unknown = new Token(Unknown, at[0], at[^1] + 1);
@@ -87,8 +76,6 @@ internal sealed class BertWordPiece
         tokens.Add(unknown);
     }
 
-    // The longest piece of the word from `from` in the vocabulary (after the word's start written with ##), shortened a
-    // character at a time, a surrogate pair whole: its end and id; id -1 when none is.
     private (int To, int Id) LongestPiece(string word, int from)
     {
         var to = word.Length;

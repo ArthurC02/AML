@@ -7,7 +7,6 @@ using static Aml.Core.SharedKernel.ComparisonStatus;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>The explanation restates recorded facts per Golden Case; it never adds or hides one.</summary>
 [Integration(typeof(ExplanationBuilder))]
 public class ExplanationGoldenTests
 {
@@ -45,10 +44,8 @@ public class ExplanationGoldenTests
         Assert.Equal(Partial, dob.Status);
         Assert.Equal(ReasonCodes.BirthYearMatchFullDateNotComparable, dob.Difference);
 
-        // The document number is masked.
         Assert.Equal("TW_NATIONAL_ID A12*****89", Row(h, "證件號碼／統編").SubjectValue);
         Assert.Contains(Findings.HistoricalAdminDivision, h.DataQualityFindings);
-        // Words first, the code after them in brackets.
         Assert.Contains("出生日期（DATE_OF_BIRTH，強度 LOW，出生年相符", h.Summary.KeyEvidenceOrGaps, StringComparison.Ordinal);
         Assert.Contains("雙方沒有可共同比對的直接識別資料", h.Summary.KeyEvidenceOrGaps, StringComparison.Ordinal);
         Assert.StartsWith("身分判斷：很可能是同一人（PROBABLE_MATCH，第三階段第 4 列）；對外結果：待審核（REVIEW），複核優先序高（HIGH）；理由：在可得精度內一致（CONSISTENT_AT_AVAILABLE_PRECISION）",
@@ -91,8 +88,7 @@ public class ExplanationGoldenTests
                 Assert.Equal("LEGAL_STAGE", s.UsedFor);
                 Assert.True(s.AttachedToProfile);
             },
-            s => Assert.Equal(("DJ:90000012#notes", "Watchlist ProfileNotes", "PROFILE_RECORD"), (s.Id, s.Name, s.UsedFor))); // the Profile's notes, after the news
-        // No identifier from the source appears unmasked.
+            s => Assert.Equal(("DJ:90000012#notes", "Watchlist ProfileNotes", "PROFILE_RECORD"), (s.Id, s.Name, s.UsedFor)));
         Assert.DoesNotContain("B123456780", System.Text.Json.JsonSerializer.Serialize(h), StringComparison.Ordinal);
     }
 
@@ -103,7 +99,7 @@ public class ExplanationGoldenTests
 
         Assert.Equal(ReasonCodes.ImpossibleAgeAtReportedEvent, h.HardConflict);
         Assert.Null(h.Stage3Row);
-        Assert.Equal("DJ:90000001#notes", Assert.Single(h.Sources).Id); // GC-01 cites no source and has no attached news; its notes are its own
+        Assert.Equal("DJ:90000001#notes", Assert.Single(h.Sources).Id);
         Assert.Contains("董事長，宏遠投資股份有限公司（1990-07 起）", Row(h, "職業／任職機構").ProfileValue, StringComparison.Ordinal);
         Assert.Equal("硬衝突 IMPOSSIBLE_AGE_AT_REPORTED_EVENT，足以排除。除姓名、國籍、性別等前提條件外，沒有任何佐證。", h.Summary.KeyEvidenceOrGaps);
         Assert.Contains("身分判斷：不是同一人（NO_MATCH，第一階段硬衝突", h.Summary.Conclusion, StringComparison.Ordinal);
@@ -129,7 +125,6 @@ public class ExplanationGoldenTests
         var h = Hit("GC-03");
 
         Assert.Equal(4, h.Stage3Row);
-        // A full DOB that agrees keeps row 4, so it is not listed; one more than two years off is the stage 1 rule (no row).
         Assert.Equal(
             [
                 (EvidenceGroup.Document, Assumption.Agree, (int?)null, "DIRECT_DOCUMENT_MATCH"),
@@ -149,7 +144,7 @@ public class ExplanationGoldenTests
 
         Assert.Contains(h.ProfileName!, Row(h, "中文姓名").ProfileValue + Row(h, "英文姓名").ProfileValue, StringComparison.Ordinal);
         Assert.Equal(["S1", "S2", "S3"], h.Sources.Select(s => s.Ref));
-        Assert.Contains("）[S1][S3]判定為", h.Summary.ExternalData, StringComparison.Ordinal); // the Profile's source and its notes
+        Assert.Contains("）[S1][S3]判定為", h.Summary.ExternalData, StringComparison.Ordinal);
         Assert.EndsWith("附加新聞有[S2]。", h.Summary.ExternalData, StringComparison.Ordinal);
         Assert.Contains(h.RelatedParties, r => r is { Side: "PROFILE", Relation: "Employer" });
     }

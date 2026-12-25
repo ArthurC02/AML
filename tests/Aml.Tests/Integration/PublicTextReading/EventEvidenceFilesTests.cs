@@ -8,8 +8,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Aml.Tests.Integration.PublicTextReading;
 
-/// <summary>The paired evidence's directory, manifest, addition weights and earlier-context input, on tiny made-up files
-/// (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 [Integration(typeof(EventEvidenceDirectory), typeof(EarlierContextInput), typeof(AdditionNetwork), typeof(OnnxNewsModel), typeof(NewsModelConfiguration))]
 public sealed class EventEvidenceFilesTests : IDisposable
 {
@@ -150,7 +148,6 @@ public sealed class EventEvidenceFilesTests : IDisposable
         Assert.StartsWith(message, Assert.Throws<InvalidDataException>(() => EventEvidenceDirectory.Check(Evidence, PairHashes)).Message);
     }
 
-    // [PAD]0 [unused1]1 [unused2]2 [UNK]3 [CLS]4 [SEP]5 王6 大7 明8 遭9 起10 訴11 。12 案13
     [Fact]
     public void The_earlier_words_go_between_the_form_and_the_sentence_with_a_separator_after_them()
     {
@@ -163,7 +160,6 @@ public sealed class EventEvidenceFilesTests : IDisposable
     [Fact]
     public void A_cropped_earlier_text_ends_before_a_form_whose_closing_marker_was_cut()
     {
-        // A question of 280 tokens leaves 39 for the earlier text: 王大明, 33 × 案 and the open marker of the second 王大明.
         var input = EarlierContextInput.Assemble(tokenizer, "王大明", new string('案', 274), "王大明" + new string('案', 33) + "王大明");
 
         Assert.Equal([1, 6, 7, 8, 2, .. Enumerable.Repeat(13, 33)], input!.Value.Ids[5..43]);

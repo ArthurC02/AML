@@ -7,16 +7,12 @@ using Aml.Infra.Platform;
 
 namespace Aml.Infra.PublicTextReading.Platform;
 
-/// <summary>URLs submitted over HTTP: the bank's to <c>readUrls</c>, of whose answer it reads the receipts alone, and evidence-api's
-/// to its own search service (platform-contract.md#three-services).</summary>
 public sealed class PlatformSubmission(HttpClient http, string path, TimeSpan timeout, TimeProvider clock, Action<int?, TimeSpan>? observe = null) : IPageSubmission
 {
     public const string ReadUrls = "readUrls";
 
-    /// <summary>readUrls' own path, and the search service's.</summary>
     public const string Contract = "v1/documents", Internal = "internal/documents";
 
-    /// <summary>All chunks within one timeout: a call of many ends PLATFORM_UNAVAILABLE at one bound, not one a chunk.</summary>
     public async Task<IReadOnlyList<PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, CancellationToken ct)
     {
         using var deadline = new CancellationTokenSource(timeout, clock);

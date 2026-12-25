@@ -3,9 +3,6 @@ using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 
 namespace Aml.Core.PublicTextReading.NewsModels.SuspectClauses;
 
-/// <summary>What the subject's own clauses say of a label: <paramref name="Alone"/> a clause naming no other suspect answers it at
-/// .4; <paramref name="StatedTwiceAlone"/> such a clause within the sentence answers it at .9 without the label's own cue, and
-/// another such clause of the sentence at .8 (watchlist-and-adverse-information.md#clauses).</summary>
 internal sealed record OwnClauseEvidence(bool Alone, bool StatedTwiceAlone)
 {
     private const float StatedFirst = .9f, StatedAgain = .8f;

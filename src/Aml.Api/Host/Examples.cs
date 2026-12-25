@@ -3,10 +3,6 @@ using Microsoft.OpenApi;
 
 namespace Aml.Api.Host;
 
-/// <summary>
-/// The response examples (Examples/*.json): the GC-03 summaries, kept equal to the API's output by ApiExampleTests, and a
-/// search run, which no test compares; full views hold identifiers, so have none.
-/// </summary>
 internal static class Examples
 {
     public const string CaseSummary = "gc-03-case-summary.json";

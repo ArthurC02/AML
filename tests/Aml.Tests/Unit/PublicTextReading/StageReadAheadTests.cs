@@ -4,14 +4,11 @@ using Aml.Services.PublicTextReading.Stages;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>The language model's answers read ahead of an analysis (BudgetedStageReader.ReadAheadSessionAsync).</summary>
 [Unit(typeof(BudgetedStageReader))]
 public class StageReadAheadTests
 {
     private const string News = "臺北地檢署今日依詐欺罪嫌起訴張文華。";
 
-    /// <summary>A question the analysis asks that was not read ahead (other text, other names, or once more) is a missing
-    /// answer, and the model is not called for it.</summary>
     [Fact]
     public async Task A_question_not_read_ahead_is_a_missing_answer_and_no_call()
     {
@@ -33,8 +30,6 @@ public class StageReadAheadTests
         Assert.Equal(1, calls);
     }
 
-    /// <summary>Questions whose names would join to the same string (one name holding the separator, or the same characters
-    /// split differently) are told apart.</summary>
     [Fact]
     public async Task Questions_with_names_that_join_alike_get_their_own_answers()
     {

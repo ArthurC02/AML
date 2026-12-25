@@ -4,10 +4,6 @@ using Aml.Services.PublicTextReading.Stages;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 
-/// <summary>
-/// The news models' memo for one analysis (NewsModelMemo, watchlist-and-adverse-information.md#three-readers): a
-/// stopped reader asks nothing, and its stop is not kept as an answer.
-/// </summary>
 [Architecture(typeof(NewsModelMemo))]
 public sealed class NewsModelMemoCancellationTests
 {

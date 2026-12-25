@@ -1,3 +1,2 @@
-# AML0015. The deciding files of the source condition.
 file src/Aml.Core/Cases/Conditions/SourceConditions.cs
 file src/Aml.Core/Cases/Conditions/PredicateOffences.cs

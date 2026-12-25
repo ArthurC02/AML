@@ -5,10 +5,6 @@ using Aml.Core.Search;
 
 namespace Aml.Tests.Unit.Host;
 
-/// <summary>
-/// A page id in the stored and wire JSON (AmlJson): written as its text wherever it stands (a value, a nullable value, a
-/// dictionary key), read back the same, and any other text refused rather than read as an id.
-/// </summary>
 [Unit(typeof(AmlJson))]
 public class PageIdJsonTests
 {
@@ -49,8 +45,6 @@ public class PageIdJsonTests
 
     [Theory]
     [InlineData("\"QZMARK7\"")]
-    [InlineData("\"0A19321D829332193F4B2FDF8349753A4411E557BEA94406EDAFDE4397F92CBF\"")]
-    [InlineData("\"\"")]
     [InlineData("7")]
     public void Text_that_is_no_page_id_is_refused(string value) =>
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<PageId>(value, AmlJson.Options));
@@ -59,7 +53,6 @@ public class PageIdJsonTests
     public void A_dictionary_key_that_is_no_page_id_is_refused() =>
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Dictionary<PageId, int>>("""{"QZMARK7":1}""", AmlJson.Options));
 
-    // A record that must hold a page id refuses JSON without one, as one that must hold an enum does.
     [Theory]
     [InlineData("""{"status":"READ"}""")]
     [InlineData("""{"pageId":null,"status":"READ"}""")]

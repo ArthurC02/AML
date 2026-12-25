@@ -29,7 +29,6 @@ public sealed record CaseDetail(
     [property: Description("revision 清單的連結")] string Revisions,
     [property: Description("讀取案件網址（pageUrls）的工作；案件沒有此工作時省略")] PageReadingJob? PageReading = null);
 
-/// <summary>The pages of a Case's URLs (<see cref="RequestedPage"/>) by what they gave its first revision.</summary>
 public sealed record PageUrlCounts(
     [property: Description("已讀完並固定為案件輸入的網頁數（PINNED）")] int Pinned,
     [property: Description("仍在讀取的網頁數：PIN_CASE_PAGES 工作讀完後寫入新的 revision")] int Pending,
@@ -39,7 +38,6 @@ public sealed record PageUrlCounts(
         new(pages.Count(p => p.Use == PageOutcome.Pinned), pages.Count(p => p.Use is null), pages.Count(p => p.Use is not null and not PageOutcome.Pinned));
 }
 
-/// <summary>The Case's PIN_CASE_PAGES job (external-sources.md#received-url-source-2), as its job row stands.</summary>
 public sealed record PageReadingJob(
     [property: Description("工作編號")] JobId JobId,
     [property: Description("工作所在的批次編號：工作為 DEAD_LETTER 時，以 POST /api/v1/batches/{batchId}/rerun 重新執行")] BatchId BatchId,
@@ -68,7 +66,6 @@ public sealed record CaseSummary(
     [property: Description("案件最近一次裁判書查詢未查到什麼；complete 為 false 時不得將 result 視為查無裁判書；從未查詢時省略")] LatestLookupState? JudgmentLookup = null,
     [property: Description("案件最近一次網頁搜尋未讀取什麼；不是 COMPLETED 或 pagesNotRead 大於 0 時，不得將 result 視為查無相關網頁；從未搜尋時省略")] LatestSearchState? WebSearch = null);
 
-/// <summary>The Case's latest judgment lookup as its run stands: later than the effective revision's when it wrote none.</summary>
 public sealed record LatestLookupState(
     [property: Description("查詢編號（GET /api/v1/cases/{caseId}/lookups/{lookupId}）")] LookupId LookupId,
     [property: Description("QUEUED 尚未執行；COMPLETED 已查詢；NOT_SUPPORTED 受檢對象是法人，未送出查詢；FAILED 查詢失敗")] LookupRunStatus Status,
@@ -123,7 +120,6 @@ public sealed record CasePage(
     [property: Description("Case，依建立時間再依案件編號")] IReadOnlyList<CaseRecord> Items,
     [property: Description("下一頁的 pageToken；最後一頁為 null")] string? NextPageToken);
 
-// A summary only leaves detail out, never adds any, and never includes an Identifier field.
 public static class CaseViews
 {
     public const int MaxHits = 10;
@@ -157,7 +153,6 @@ public static class CaseViews
             null, null, null, neverAnalyzed ? null : RevisionLink(c.CaseId, c.CurrentRevision), RevisionsLink(c.CaseId));
     }
 
-    // A HIT pair first: it is never left out while a REVIEW or lower pair is shown.
     private static List<HitLine> HitLinesByPriority(CaseId caseId, int revision, IReadOnlyList<HitExplanation> hits) =>
         hits.OrderBy(h => h.PairResult != ScreeningAssessment.Hit).ThenBy(h => h.ReviewPriority ?? (ReviewPriority)int.MaxValue).ThenBy(h => h.HitNumber)
             .Select(h => new HitLine(h.HitNumber, h.ProfileKey.Id, h.ProfileKey, h.ProfileName, h.PairResult, h.ReviewPriority, h.IdentityDecision, HitLink(caseId, h.HitNumber, revision)))
@@ -165,7 +160,6 @@ public static class CaseViews
 
     private static string Conclusion(CaseRecord c, AnalysisRecord effective, IReadOnlyList<HitExplanation> hits, bool newerRevisionIncomplete)
     {
-        // The hits counted by label, in the labels' own order, each label once.
         var counts = hits.CountBy(h => ResultLabels.Of(h.PairResult)).ToDictionary();
         var byResult = ResultLabels.InOrder.Where(counts.ContainsKey).Select(label => CaseViewWords.LabelCount(label, counts[label]));
         return CaseViewWords.Conclusion(ResultLabels.Of(effective.CaseResult), EnumCodes.Code(effective.CaseResult), effective.Revision, hits.Count, string.Concat(byResult))
@@ -185,12 +179,10 @@ public static class CaseViews
             $"{BusinessApi.Root}/cases/{caseId}/hits/{h.HitNumber}?view=detail&revision={revision}");
     }
 
-    // A hard conflict, or a non-Person record without comparable entity identifiers, leaves no stage 3 row; a rule with no evidence of its own (death before birth) yields none.
     private static List<EvidenceLine> DecisiveEvidence(HitExplanation h) =>
         h.IdentityDecision == IdentityDecision.Match
             ? (h.ReasonCodes is [var first, ..] ? first : null) switch
             {
-                // The match weight's MATCH rests on its supports: the strongest, as a stage 3 row decided by support.
                 ReasonCodes.FsWeightMatch => StrongestSupport(h),
                 DirectNameBirthMatch.Reason => SupportIn(h, EvidenceGroup.DateOfBirth),
                 DirectDocumentMatch.Reason => SupportIn(h, EvidenceGroup.Document),

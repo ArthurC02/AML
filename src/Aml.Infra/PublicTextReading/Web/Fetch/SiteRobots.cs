@@ -5,7 +5,6 @@ using Aml.Infra.Net;
 
 namespace Aml.Infra.PublicTextReading.Web.Fetch;
 
-/// <summary>A site's robots.txt (RFC 9309): read through the guard, its redirects followed, remembered in <see cref="Sites"/>.</summary>
 internal sealed class SiteRobots
 {
     private readonly Sites _sites;
@@ -17,8 +16,6 @@ internal sealed class SiteRobots
     public SiteRobots(Sites sites, SiteRequests requests, string agent, Func<string, CancellationToken, Task<IPAddress[]>> resolve, TimeProvider clock) =>
         (_sites, _requests, _agent, _resolve, _clock) = (sites, requests, agent, resolve, clock);
 
-    // A robots.txt that cannot be read is not remembered, so the next request asks again. Concurrent first requests to a
-    // site wait on its robots gate, so its robots.txt is fetched once.
     public async Task<(Robots? Robots, string? Problem)> RobotsOf(Uri url, CancellationToken ct)
     {
         if (_sites.Known(url.Authority) is { } known) return (known, null);
@@ -41,7 +38,6 @@ internal sealed class SiteRobots
         return read;
     }
 
-    // RFC 9309 §2.3.1.2: up to five redirects are followed; a redirect left over counts as no robots.txt.
     private async Task<(Robots? Robots, string? Problem)> FetchRobotsAsync(Uri url, CancellationToken ct)
     {
         var at = new Uri(url, "/robots.txt");
@@ -52,7 +48,6 @@ internal sealed class SiteRobots
         return problem is not null ? (null, problem) : (robots ?? Robots.AllowAll, null);
     }
 
-    // A robots.txt redirect may lead to another site: that hop waits its turn there.
     private async Task<(Robots? Robots, string? Problem, Uri Next)> RobotsHopAsync(Uri at, int hop, CancellationToken ct)
     {
         if (await UrlGuard.RefusalAsync(at, _resolve, ct).ConfigureAwait(false) is { } refused) return (null, refused, at);

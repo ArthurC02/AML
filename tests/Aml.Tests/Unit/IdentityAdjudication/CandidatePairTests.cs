@@ -8,10 +8,6 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-/// <summary>
-/// The pair's preparation (<see cref="CandidatePair.Of"/>): the dates kept, a suspect death chronology noted, the notes and the
-/// stated birth dates read, the national IDs compared, in that order. Invented person 張文華, male; invented check-digit-valid numbers.
-/// </summary>
 [Unit(typeof(CandidatePair))]
 public class CandidatePairTests
 {
@@ -80,7 +76,6 @@ public class CandidatePairTests
     }
 
     [Theory]
-    // A person against a Person record compares the two national IDs; a legal-person subject or an organisation record compares none.
     [InlineData(null, "Person", true)]
     [InlineData("Company", "Person", false)]
     [InlineData(null, "Organisation", false)]

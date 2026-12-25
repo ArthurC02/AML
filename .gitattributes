@@ -1,9 +1,2 @@
-# Shell scripts and the Colab VM-side templates run under bash/Linux: keep LF on Windows checkouts (core.autocrlf).
-*.sh text eol=lf
-*.tmpl text eol=lf
-# The Domain Memory Registry is written and hashed by its own tool: keep its bytes as written.
+* text=auto eol=lf
 domain-memory/** -text
-# Cited by the Domain Memory Registry, whose hashes are over the working copy's bytes: the same bytes on every host.
-docs/domain/** text eol=lf
-# Run by name in the script tests, on Linux and on Windows alike.
-deploy/cloud/tests/stub/* text eol=lf

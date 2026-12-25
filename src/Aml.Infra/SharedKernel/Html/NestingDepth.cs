@@ -4,7 +4,6 @@ namespace Aml.Infra.SharedKernel.Html;
 
 public static class NestingDepth
 {
-    /// <summary>Reading recurses per level and a stack overflow cannot be caught, so a deeper page is refused before it is read.</summary>
     public const int Max = 256;
 
     internal static void Check(INode root)

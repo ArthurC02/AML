@@ -3,10 +3,6 @@ using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 
 namespace Aml.Tests;
 
-/// <summary>
-/// Stands in for the ONNX news models: tags every occurrence of the given strings with their role, and gives each event
-/// label the probability set for a (mention, sentence word) pair, else 0.
-/// </summary>
 internal sealed class FakeNewsModel(IReadOnlyDictionary<string, string> roles, params (string Mention, string Word, string Label, float P)[] events) : INewsModel
 {
     public string Version => "ner:test ev:test";
@@ -17,7 +13,6 @@ internal sealed class FakeNewsModel(IReadOnlyDictionary<string, string> roles, p
 
     public IEventEvidenceModels? EventEvidence { get; set; }
 
-    // Like a tagger, one span per place: the longest wins.
     public IReadOnlyList<TaggedSpan> Tag(string text)
     {
         var kept = new List<TaggedSpan>();

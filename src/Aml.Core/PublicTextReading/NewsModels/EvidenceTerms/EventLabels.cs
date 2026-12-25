@@ -3,7 +3,6 @@ using Aml.Core.PublicTextReading.ProcedureEvents;
 
 namespace Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 
-/// <summary>The paired-evidence models' label order (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 public static class EventLabels
 {
     public static readonly IReadOnlyList<string> All =

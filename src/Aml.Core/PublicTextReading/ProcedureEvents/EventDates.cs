@@ -4,15 +4,12 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Core.PublicTextReading.ProcedureEvents;
 
-/// <summary>An event's date as written, resolved to a day, month or year (watchlist-and-adverse-information.md#news-digest).</summary>
 internal static partial class EventDates
 {
-    // Against the publication date (HeidelTime's news strategy). With no bound the year is taken as written: the wall
-    // clock would make the same text read differently by the day it is run.
     public static PartialDate? Resolve(string? raw, PartialDate? published, int? latestYear)
     {
         if (raw is null) return null;
-        var t = raw.Replace('（', '(').Replace('）', ')'); // the text is read folded: its digits are ASCII
+        var t = raw.Replace('（', '(').Replace('）', ')');
         if (AbsoluteDate().Match(t) is { Success: true } a) return AbsoluteDay(a, latestYear);
         if (published is not { } p || p.Year < 1800) return null;
         if (MonthDay().Match(t) is { Success: true } md) return MonthDayBefore(md, p);
@@ -60,7 +57,6 @@ internal static partial class EventDates
 
     private static int Number(Group g) => int.Parse(g.Value, NumberStyles.None, CultureInfo.InvariantCulture);
 
-    // 2月29日 goes back to the last leap year.
     private static PartialDate? LatestYearWith(int year, int month, int? day)
     {
         PartialDate? found = null;
@@ -68,7 +64,6 @@ internal static partial class EventDates
         return found;
     }
 
-    // 31日 published on 1 March is 31 January.
     private static PartialDate? LatestMonthWith(DateOnly month, int day)
     {
         PartialDate? found = null;
@@ -81,7 +76,6 @@ internal static partial class EventDates
         : day is null ? new PartialDate(year, month)
         : day >= 1 && day <= DateTime.DaysInMonth(year, month) ? new PartialDate(year, month, day) : null;
 
-    // [0-9], not \d (the date is read half-width): extraction-and-normalization.md#text-cleaning.
     [GeneratedRegex(@"^(?<roc>民國)?(?<y>[0-9]{2,4})年(?<m>[0-9]{1,2})月(?:(?<d>[0-9]{1,2})日)?$")]
     private static partial Regex AbsoluteDate();
 

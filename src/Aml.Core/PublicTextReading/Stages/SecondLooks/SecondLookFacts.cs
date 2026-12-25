@@ -2,10 +2,8 @@ using static Aml.Core.PublicTextReading.Stages.SecondLooks.QuoteGrounding;
 
 namespace Aml.Core.PublicTextReading.Stages.SecondLooks;
 
-/// <summary>The factual questions: the proposed stage's fact, then the competing one's where it has a fact, each on retrieved passages.</summary>
 internal static class SecondLookFacts
 {
-    // The proposed fact's quote when it is read and the competing fact, where it can be asked, is ruled out; else null.
     internal static async Task<string?> ProposedFactQuote(SecondLookRequest request, StageFact fact, SecondLookPassages passages, string names,
         Func<SecondLookQuestion, CancellationToken, Task<SecondLookReply?>> ask, CancellationToken ct)
     {

@@ -46,7 +46,6 @@ internal static class CasesConfiguration
         services.AddSingleton<IJudgmentLookupStore>(sp => sp.GetRequiredService<JudgmentLookupStore>());
         services.AddSingleton<IJobOwner>(sp => sp.GetRequiredService<JudgmentLookupStore>());
 
-        // FETCH_PAGE's handler comes with AddPageReading, in process only.
         AddJob<CaseAnalysisJob>(services);
         AddJob<CaseSearchJob>(services);
         AddJob<CasePagesService>(services);

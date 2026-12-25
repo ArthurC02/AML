@@ -9,7 +9,6 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Integration.IdentityAdjudication;
 
-// docs/domain/identity-rules.md#outcomes (one of four decisions), docs/domain/case-and-explanation.md#codes (every code in the catalog)
 [Integration(typeof(IdentityDecisionPolicy))]
 public class DecisionTotalityTests
 {
@@ -70,7 +69,6 @@ public class DecisionTotalityTests
         return (r, !Enum.IsDefined(r.Decision) ? $"decision {(int)r.Decision}, expected one of {string.Join(", ", Enum.GetNames<IdentityDecision>())}"
             : r.ReasonCodes.Count == 0 ? $"{r.Decision} without a reason code, expected at least one"
             : unknown.Count > 0 ? $"{r.Decision} with reason codes not in CodeCatalog: {string.Join(", ", unknown)}"
-            // screening-and-sources.md#leaning-of-a-review: only a PROBABLE_MATCH is strong without a concluding rule.
             : r.StrongWithoutConcludingRule && r.Decision != IdentityDecision.ProbableMatch ? $"{r.Decision} strong without a concluding rule, expected only a PROBABLE_MATCH"
             : null);
     }

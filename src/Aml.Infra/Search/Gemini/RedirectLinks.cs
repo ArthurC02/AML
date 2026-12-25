@@ -5,13 +5,10 @@ using Aml.Infra.Net;
 
 namespace Aml.Infra.Search.Gemini;
 
-/// <summary>Each redirect link is resolved here, every hop through the <see cref="UrlGuard"/>, so everything after the provider
-/// sees real URLs only (external-sources.md#the-gemini-provider).</summary>
 internal sealed class RedirectLinks(HttpClient http, Func<string, CancellationToken, Task<IPAddress[]>> resolve)
 {
     public const string RedirectHost = "vertexaisearch.cloud.google.com";
 
-    // Each link resolved once, however many sources carry it.
     public async Task<List<WebSearchResult>> ResultsAsync(List<(string? Link, string? Title, string? Snippet)> sources, CancellationToken ct)
     {
         var resolved = new Dictionary<string, (string? Url, string? Unresolved)>(StringComparer.Ordinal);
@@ -22,7 +19,6 @@ internal sealed class RedirectLinks(HttpClient http, Func<string, CancellationTo
             : new WebSearchResult(i + 1, null, s.Title, s.Snippet, null))];
     }
 
-    // Hop by hop, each through the guard, and the URL reached is guarded too.
     private async Task<(string? Url, string? Unresolved)> ResolveAsync(string link, CancellationToken ct)
     {
         if (!Uri.TryCreate(link, UriKind.Absolute, out var url)) return (null, PageProblems.UrlNotAllowed);
@@ -31,7 +27,6 @@ internal sealed class RedirectLinks(HttpClient http, Func<string, CancellationTo
         return (hop.Url, hop.Unresolved);
     }
 
-    // The next URL to follow, or none and where the link ended.
     private async Task<(Uri? Next, string? Url, string? Unresolved)> HopAsync(Uri url, int hop, CancellationToken ct)
     {
         if (await UrlGuard.RefusalAsync(url, resolve, ct).ConfigureAwait(false) is { } refused) return (null, null, refused);

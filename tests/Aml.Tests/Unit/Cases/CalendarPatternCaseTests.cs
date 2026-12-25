@@ -10,19 +10,14 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>
-/// The calendar-year pattern (identity-adjudication.md#birth-date-tolerance) in the summary and the score: its note leads the
-/// summary and the score is capped at REVIEW. The pattern itself: Unit/IdentityAdjudication/IdentityEvidenceTests.
-/// </summary>
 [Unit(typeof(ScoringRule), typeof(Aml.Core.Cases.Explanation.ExplanationBuilder), typeof(CaseAnalyzer))]
 public class CalendarPatternCaseTests
 {
-    private static ScreenedSubject Subject(PartialDate? dob = null, Gender gender = Gender.Male) =>
-        new(SubjectRole.Customer, null, ["張文華"], gender, dob ?? new PartialDate(1980, 5, 20), ["TW"],
-            null, null, null, null, [], []);
+    private static ScreenedSubject Subject(PartialDate dob) =>
+        new(SubjectRole.Customer, null, ["張文華"], Gender.Male, dob, ["TW"], null, null, null, null, [], []);
 
-    private static SourceProfile Profile(params PartialDate[] dobs) =>
-        new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], dobs, ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
+    private static SourceProfile Profile(PartialDate dob) =>
+        new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [dob], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
             [], [], [], null, [], []);
 
     [Fact]

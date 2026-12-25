@@ -13,7 +13,6 @@ using Aml.Infra.PublicTextReading.GoogleCloud.Facts;
 
 namespace Aml.Tests;
 
-/// <summary>Invented pages whose facts are stored.</summary>
 public static class FactPages
 {
     public const string Url = "https://news.example.test/a";
@@ -32,7 +31,6 @@ public static class FactPages
     public static PageRecord Read(params PagePerson[] persons) =>
         new(Id, Url, PageStatus.Read, Fetched, FetchedAt: Fetched, ContentHash: Hash, Text: "內文", Persons: persons, OtherEvents: [], PublishedOnSource: PublicationSource.Missing);
 
-    /// <summary>A page with a value for every field a fact row takes.</summary>
     public static PageRecord Full() => Read(
         Person(1) with
         {
@@ -61,8 +59,6 @@ public static class FactPages
     };
 }
 
-/// <summary>The job collection as BigQuery documents it: an id is used once and its job is kept as it ended. Each new job takes the
-/// next course, the states it answers in turn with a bar between them, the last again after them; the last course again too.</summary>
 public sealed class FactStoreStub(params string[] courses) : HttpMessageHandler, IGoogleTokens
 {
     public const string Running = """{"status":{"state":"RUNNING"}}""";
@@ -73,10 +69,8 @@ public sealed class FactStoreStub(params string[] courses) : HttpMessageHandler,
 
     private readonly Dictionary<string, Queue<string>> _jobs = [];
 
-    /// <summary>The first insert is taken and its answer lost.</summary>
     public bool LosesFirstAnswer { get; set; }
 
-    /// <summary>Each job's id, in the order made.</summary>
     public List<string> Made { get; } = [];
     public List<string> Requests { get; } = [];
     public List<string> Bodies { get; } = [];
@@ -105,10 +99,8 @@ public sealed class FactStoreStub(params string[] courses) : HttpMessageHandler,
         return state == Unknown ? new(HttpStatusCode.NotFound) : new(HttpStatusCode.OK) { Content = new StringContent(state) };
     }
 
-    /// <summary>One delivery after another, each to its end.</summary>
     public Task AppendAsync(PageRecord page, DateTimeOffset? readAt = null) => AtOnceAsync(1, page, readAt ?? FactPages.ReadAt);
 
-    /// <summary>Deliveries side by side; steps the clock through the store's own waits.</summary>
     public async Task AtOnceAsync(int deliveries, PageRecord page, DateTimeOffset readAt)
     {
         var clock = new ManualTimeProvider(FactPages.ReadAt);

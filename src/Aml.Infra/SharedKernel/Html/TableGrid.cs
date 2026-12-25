@@ -2,8 +2,6 @@ using AngleSharp.Html.Dom;
 
 namespace Aml.Infra.SharedKernel.Html;
 
-// Spans repeat a cell's text; a few kilobytes of colspan and rowspan would otherwise spread into millions of cells.
-// Both counts run across the page's tables, so many tables under the limits cannot add up past them.
 internal sealed class TableGrid(VisibleText text)
 {
     public const int MaxCells = 200_000, MaxCellCharacters = 20_000_000;
@@ -51,7 +49,6 @@ internal sealed class TableGrid(VisibleText text)
             while (carried.TryGetValue(Cells.Count, out var c)) CarryDown(c);
         }
 
-        // A value spanning rows is carried into the rows below at the column it takes here.
         private void AddColumn(string value, int rowSpan)
         {
             if (rowSpan > 1) carried[Cells.Count] = (value, rowSpan - 1);

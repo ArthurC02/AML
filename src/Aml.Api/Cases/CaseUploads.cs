@@ -5,10 +5,8 @@ using static Aml.Api.Host.Uploads;
 
 namespace Aml.Api.Cases;
 
-/// <summary>A Case's request as uploaded: its references and files, checked by one rule for every intake.</summary>
 internal static class CaseUploads
 {
-    /// <summary>Longest subjectRef or triggerEventId: an identifier of the bank's systems, not free text.</summary>
     public const int MaxRefLength = 128;
 
     public static List<object> ItemErrors(BatchItemRequest? item) => ValidateItem(item).Errors;
@@ -24,7 +22,6 @@ internal static class CaseUploads
         return new ItemValidation(errors, references.Count, hasFiles);
     }
 
-    /// <summary>One rule for every intake.</summary>
     public static List<object> RefErrors(string? subjectRef, string? triggerEventId) =>
         new[] { ("subjectRef", subjectRef), ("triggerEventId", triggerEventId) }
             .Where(r => string.IsNullOrWhiteSpace(r.Item2) || r.Item2.Length > MaxRefLength || r.Item2.Trim() != r.Item2 || r.Item2.Any(IsInvisible))
@@ -42,7 +39,6 @@ internal static class CaseUploads
     }
 }
 
-/// <summary>A multipart upload's files, read when the Case's intake asks for them, with the host's file checks; a refusal keeps its problem.</summary>
 internal sealed class UploadedFiles(IFormFileCollection files)
 {
     public ProblemHttpResult? Problem { get; private set; }

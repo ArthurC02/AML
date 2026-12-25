@@ -24,7 +24,6 @@ public static class PageReadingConfiguration
         services.AddSingleton<IPageSubmission>(sp => sp.GetRequiredService<PageReceiver>());
     }
 
-    /// <summary>A page's fetch and reading, whatever keeps the page: the <see cref="IPageStore"/> is the caller's to register.</summary>
     public static void AddPageFetching(this IServiceCollection services)
     {
         services.AddSingleton(sp => new PoliteFetcher("Mozilla/5.0 (compatible; AmlPoC-research/0.1)", TimeSpan.FromSeconds(1), Dns.GetHostAddressesAsync,
@@ -34,8 +33,6 @@ public static class PageReadingConfiguration
         services.AddSingleton<PageFetcher>();
     }
 
-    /// <summary>The page store as the job store's owner alone: a host that keeps no page now may hold pages kept before, whose
-    /// dead FETCH_PAGE jobs still fail them (pipeline-api-and-batch.md#sql-catalog).</summary>
     public static void AddPageJobOwner(this IServiceCollection services)
     {
         services.AddSingleton<PageStore>();

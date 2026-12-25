@@ -4,17 +4,13 @@ internal sealed record StageFact(string FirstQuery, string SecondQuery, string Q
 
 internal static class SecondLookGlossary
 {
-    // The measured retrieval and verification sizes; lengths count code points.
     public const int TopPassages = 6;
-    /// <summary>Retrieved sentences near a name needed to keep only those; with fewer, the best ranked of all are kept.</summary>
     public const int MinNearName = 2;
     public const int MaxPassageChars = 1500;
     public const int ContextSentences = 4;
     public const int MaxContextChars = 1400;
-    /// <summary>Where the quote's midpoint sits in a context cropped to <see cref="MaxContextChars"/>.</summary>
     public const int ContextCentre = 700;
 
-    // The embedding model's measured prompt forms, the question's person line and how name forms are joined.
     public const string QueryPrompt = "task: search result | query: ";
     public const string PassagePrompt = "title: none | text: ";
     public const string NamePlaceholder = "{n}";

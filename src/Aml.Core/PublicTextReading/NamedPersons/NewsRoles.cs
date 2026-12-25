@@ -4,18 +4,14 @@ namespace Aml.Core.PublicTextReading.NamedPersons;
 
 public enum NewsParty { Suspect, Victim, Witness, Official }
 
-/// <summary>A person's role words in a news text and the party they give (watchlist-and-adverse-information.md#news-digest).</summary>
 internal static class NewsRoles
 {
     internal static string? RoleBefore(string text, int at) => WordBefore(text, at, Roles) ?? HeadingTitleBefore(text, at);
 
-    // 律師 is none of them: across a space it belongs to the name before it (李四律師　張三).
     internal static readonly string[] HeadingTitles = ["檢察官", "書記官", "辯護人", "被告", "法官"];
 
-    /// <summary>The white space between a heading title's characters and before the name, on one line.</summary>
     internal const string HeadingSpace = @"[^\S\r\n]{0,4}";
 
-    // A 前 and three characters, each with its white space.
     private const int HeadingLength = 4 * (1 + 4);
 
     private static string? HeadingTitleBefore(string text, int at)
@@ -25,7 +21,6 @@ internal static class NewsRoles
         return WordBefore(line, line.Length, HeadingTitles);
     }
 
-    /// <summary>The first of the words that ends the text before at, with a 前 written before it.</summary>
     internal static string? WordBefore(string text, int at, string[] words)
     {
         var before = text.AsSpan(0, at);
@@ -43,7 +38,6 @@ internal static class NewsRoles
     internal static readonly Dictionary<string, string> AnonymousRoles =
         AnonymousKinds.SelectMany(r => r.Kinds.Select(k => (Kind: k, r.Role))).ToDictionary(x => x.Kind, x => x.Role, StringComparer.Ordinal);
 
-    // Longest first.
     internal static readonly string[] Roles =
     [
         "主任檢察官", "共同被告", "立法委員", "副董事長", "嫌疑人", "檢察官", "書記官", "審判長", "辯護人", "董事長", "總經理", "負責人", "執行長",
@@ -57,10 +51,8 @@ internal static class NewsRoles
     private static readonly HashSet<string> VictimRoles = new(["被害人", "告訴人"], StringComparer.Ordinal);
     private static readonly HashSet<string> OfficialRoles = new(["主任檢察官", "檢察官", "書記官", "審判長", "法官", "律師", "辯護人", "警員", "員警", "警官"], StringComparer.Ordinal);
 
-    /// <summary>The strongest of the roles' parties, in <see cref="NewsParty"/>'s order; no one is a suspect by default.</summary>
     internal static NewsParty? Party(IReadOnlyList<string> roles) => roles.Min(PartyOf);
 
-    // A former judge or lawyer (前法官) is no official of the matter reported, and may be its suspect.
     internal static NewsParty? PartyOf(string role)
     {
         var plain = role.TrimStart(FormerMark);

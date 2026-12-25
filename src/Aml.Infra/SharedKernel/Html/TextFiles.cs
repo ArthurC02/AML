@@ -2,19 +2,15 @@ using System.Text;
 
 namespace Aml.Infra.SharedKernel.Html;
 
-/// <summary>An uploaded or supplied text file's bytes as text, the same for a Case's files and a list import
-/// (extraction-and-normalization.md#encoding).</summary>
 public static class TextFiles
 {
-    static TextFiles() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); // Big5 fallback
+    static TextFiles() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
     private const char ByteOrderMark = (char)0xFEFF;
     private const int Big5CodePage = 950;
 
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
-    /// <summary>UTF-16 after its byte order mark, else strict UTF-8 without a leading byte order mark, else Big5 with
-    /// <paramref name="fallback"/> set.</summary>
     public static string Decode(byte[] bytes, out bool fallback)
     {
         fallback = false;

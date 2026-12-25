@@ -24,7 +24,6 @@ public static class EnumCodes
         i > 0 && char.IsUpper(name[i])
         && (char.IsLower(name[i - 1]) || char.IsDigit(name[i - 1]) || (char.IsUpper(name[i - 1]) && i + 1 < name.Length && char.IsLower(name[i + 1])));
 
-    /// <summary>Accepts IN_REVIEW or InReview in any case; unlike Enum.TryParse, never a number.</summary>
     public static bool TryParseCode<T>(string code, out T value) where T : struct, Enum
     {
         var nameWithoutUnderscores = code.Replace("_", "", StringComparison.Ordinal);

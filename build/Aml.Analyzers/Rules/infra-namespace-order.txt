@@ -1,8 +1,3 @@
-# AML0003. The namespaces of Aml.Infra in their order, one a line (docs/plan/poc-delivery-plan.md#namespace-order): each
-# may use only those above it. First the cross-cutting folders: the outbound requests' guard, the database, the platform's
-# transport, the job store; then the Contexts in Core's order (SharedKernel, PartiesAndLists, PublicTextReading, Search,
-# IdentityAdjudication, Cases), each with its technology folders below it; a technology's own folders come before the folder they serve (Web)
-# and after the folder whose shared part they use (Onnx).
 Net
 GoogleCloud
 Persistence
@@ -35,7 +30,4 @@ Cases.Txt
 Cases.Report.Xlsx
 Cases.Persistence
 
-# Stricter than the order ("forbid <namespace> <namespace it may not use>", each side with the namespaces nested under it):
-# the news models and the stage models share only the runtime part at the Onnx root; the order keeps the news models
-# from the stage models, this row the stage models from the news models.
 forbid PublicTextReading.Onnx.StageModels PublicTextReading.Onnx.NewsModels

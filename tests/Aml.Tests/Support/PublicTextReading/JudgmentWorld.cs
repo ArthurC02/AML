@@ -15,22 +15,17 @@ using Aml.Services.PublicTextReading.Pages;
 
 namespace Aml.Tests;
 
-/// <summary>The judgment API as its specification describes it, on invented judgments: a token, the ids changed by day, each
-/// judgment's text, and the specification's own errors.</summary>
 public sealed class JudgmentServer : HttpMessageHandler
 {
     public const string Refused = """{"error":"驗證失敗"}""";
     public const string Withdrawn = """{"error":"查無資料，本裁判可能未公開或已從系統移除"}""";
 
-    /// <summary>JList's answer by day.</summary>
     public SortedDictionary<string, string[]> Changed { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>Each judgment's text; one with none is withdrawn.</summary>
     public Dictionary<string, string> Texts { get; } = new(StringComparer.Ordinal);
 
     public List<(string Operation, JsonNode Body)> Asked { get; } = [];
 
-    /// <summary>Tokens given, "t1", "t2"…; only the last holds.</summary>
     public int Tokens { get; set; }
 
     public Func<string, HttpResponseMessage?> Instead { get; set; } = _ => null;
@@ -73,14 +68,12 @@ public sealed class JudgmentServer : HttpMessageHandler
     }
 }
 
-/// <summary>The collection, the work of its tasks and the lookup's index over one bucket, queue and fact store, at 01:00 in Taipei.</summary>
 public sealed class JudgmentWorld : IDisposable
 {
     public const string First = "TPDM,115,金訴,7,20261201,1";
     public const string Second = "TPDM,115,金訴,8,20261201,1";
     public const string Text = "主文\r\n張文華犯三人以上共同詐欺取財罪，處有期徒刑一年二月。\r\n事實\r\n被告張文華與林雅婷共同詐欺。";
 
-    /// <summary>01:00 on the 16th in Taipei, when the source lists the changes of the 9th.</summary>
     public static readonly DateTimeOffset T0 = new(2026, 12, 15, 17, 0, 0, TimeSpan.Zero);
 
     public ManualTimeProvider Clock { get; } = new(T0);
@@ -111,7 +104,6 @@ public sealed class JudgmentWorld : IDisposable
     public JudgmentCollector Collector(IJudgmentPages? pages = null, IPublicJudgments? source = null) =>
         new(pages ?? Store, Progress, JudgmentScope.Default, Clock, source ?? Server.Api(Clock));
 
-    /// <summary>With the day the source answers for listed, empty unless a test gave it judgments.</summary>
     public Task<JudgmentRun> CollectAsync()
     {
         Server.Changed.TryAdd(DateOnly.FromDateTime(Clock.GetUtcNow().UtcDateTime.AddHours(8)).AddDays(-7).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), []);

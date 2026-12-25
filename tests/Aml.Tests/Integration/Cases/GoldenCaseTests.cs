@@ -11,10 +11,6 @@ using static Aml.Core.SharedKernel.ComparisonStatus;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// Golden Case regression. Expected values come from samples/golden/GC-xx/expected.yaml, which is authoritative:
-/// when a test fails, the policy changes, not the expectation.
-/// </summary>
 [Integration(typeof(CaseAnalyzer))]
 public class GoldenCaseTests
 {
@@ -44,7 +40,6 @@ public class GoldenCaseTests
             Assert.Equal(ReasonCodes.ImpossibleAgeAtReportedEvent, hit.Identity.HardConflict);
             Assert.Equal(IdentityDecision.NoMatch, hit.Identity.Decision);
             Assert.Equal(ScreeningAssessment.NoHit, hit.PairResult);
-            // Source condition stays independent of identity.
             var c = Assert.Single(hit.Conditions);
             Assert.Equal(ListType.AdverseMedia, c.Type);
             Assert.Equal(["FINANCIAL_CRIME"], c.RiskCategories);
@@ -71,10 +66,9 @@ public class GoldenCaseTests
         AssertEvidence(id, EvidenceGroup.Gender, Exact);
         AssertEvidence(id, EvidenceGroup.Nationality, Exact);
         AssertEvidence(id, EvidenceGroup.DateOfBirth, ProfileMissing);
-        AssertEvidence(id, EvidenceGroup.Document, SubjectMissing); // the subject number fails the Taiwan check digit
+        AssertEvidence(id, EvidenceGroup.Document, SubjectMissing);
         AssertEvidence(id, EvidenceGroup.Employment, ProfileMissing);
         AssertEvidence(id, EvidenceGroup.Address, ProfileMissing);
-        // temporal: TEMPORALLY_PLAUSIBLE (aged 49 at the 2025 report); compatible, never support.
         Assert.Equal((Direction.Neutral, ReasonCodes.TemporallyPlausible),
             (id.Evidence[EvidenceGroup.TemporalRole].Direction, id.Evidence[EvidenceGroup.TemporalRole].Detail));
         Assert.Null(id.HardConflict);
@@ -83,7 +77,6 @@ public class GoldenCaseTests
         Assert.Equal([ReasonCodes.NoNonPrerequisiteSupport, ReasonCodes.NoBilateralDirectIdentifier], id.ReasonCodes);
         Assert.Equal(ScreeningAssessment.Review, hit.PairResult);
 
-        // Legacy decision is imported only, never evidence.
         Assert.Contains(input.ImportedDecisions, d => d.Value == "確認後不符合" && !d.IndependentlyVerified);
     }
 
@@ -93,14 +86,14 @@ public class GoldenCaseTests
         var (input, a) = Run("GC-03");
 
         Assert.Equal(2, input.Rows.Count);
-        Assert.Contains("PLACEHOLDER_DASH:本地名稱", input.Subject.Findings); // localName MISSING, detail PLACEHOLDER_DASH
+        Assert.Contains("PLACEHOLDER_DASH:本地名稱", input.Subject.Findings);
         var hit = Assert.Single(a.Hits);
         var c = Assert.Single(hit.Conditions);
         Assert.Equal(ListType.OfficialWantedList, c.Type);
         Assert.Equal(LegalStage.Wanted, c.LegalStage);
 
         var id = hit.Identity;
-        Assert.Equal((Exact, (string?)null), (id.Evidence[EvidenceGroup.Name].Status, id.Evidence[EvidenceGroup.Name].Detail)); // same order, no relaxation
+        Assert.Equal((Exact, (string?)null), (id.Evidence[EvidenceGroup.Name].Status, id.Evidence[EvidenceGroup.Name].Detail));
         AssertEvidence(id, EvidenceGroup.Gender, Exact);
         AssertEvidence(id, EvidenceGroup.Nationality, Exact);
         AssertEvidence(id, EvidenceGroup.DateOfBirth, Partial);
@@ -137,7 +130,7 @@ public class GoldenCaseTests
         Assert.Equal(LegalStage.Unknown, c.LegalStage);
 
         var id = hit.Identity;
-        Assert.Equal((Exact, (string?)null), (id.Evidence[EvidenceGroup.Name].Status, id.Evidence[EvidenceGroup.Name].Detail)); // 鐘仁聲 is an OSN as written
+        Assert.Equal((Exact, (string?)null), (id.Evidence[EvidenceGroup.Name].Status, id.Evidence[EvidenceGroup.Name].Detail));
         AssertEvidence(id, EvidenceGroup.Gender, Exact);
         AssertEvidence(id, EvidenceGroup.Nationality, Exact);
         AssertEvidence(id, EvidenceGroup.DateOfBirth, Partial);
@@ -153,7 +146,6 @@ public class GoldenCaseTests
         Assert.Contains(input.ImportedDecisions, d => d.Value == "確認後符合" && !d.IndependentlyVerified);
     }
 
-    // Advisory Article 22 recommendation; GC-03 and GC-11 PROBABLE_MATCH stays undetermined because automatic MATCH is disabled.
     [Theory]
     [InlineData("GC-01", "NotOnList")]
     [InlineData("GC-02", null)]
@@ -177,7 +169,7 @@ public class GoldenCaseTests
         Assert.Equal("B123456780", s.ReferenceNumber);
         Assert.Null(s.Document);
         Assert.Null(s.Gender);
-        Assert.Contains("FIELD_ABSENT:性別", s.Findings); // the related-party file has no gender field at all
+        Assert.Contains("FIELD_ABSENT:性別", s.Findings);
         Assert.Contains(Findings.DuplicatedAddressLine, s.Findings);
         Assert.Contains(s.Addresses, x => x.State == ValueState.Ambiguous && x.Detail == Findings.PostalCodeOnly);
 

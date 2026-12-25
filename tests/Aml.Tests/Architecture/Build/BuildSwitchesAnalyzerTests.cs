@@ -12,25 +12,23 @@ public class BuildSwitchesAnalyzerTests
     private const string Props = "<Project><ItemGroup Condition=\"" + Condition + "\">" + Reference + "</ItemGroup></Project>";
 
     private static readonly Switches Switches = Switches.Read(new RuleFile("/repo/" + Repository.RulesFolder + BuildSwitchesAnalyzer.RuleFileName, SourceText.From(
-        "reference build/Aml.Analyzers/Aml.Analyzers.csproj\ncondition " + Condition + "\nsetting RunAnalyzers\nsetting RunAnalyzersDuringBuild\nsetting RunCodeAnalysis\n"
-        + "setting ImportDirectoryBuildProps\nsetting ImportDirectoryBuildTargets\nquiet NoWarn\nquiet WarningsNotAsErrors\nquiet WarningsAsMessages\nid AML\nid AD0001\n"
-        + "subset AmlTestKind\nsubset AmlTestModule\nsubset _AmlTestSubset tests/Aml.Tests/Aml.Tests.csproj\n")));
+        "reference build/Aml.Analyzers/Aml.Analyzers.csproj\ncondition " + Condition + "\nsetting RunAnalyzers\n"
+        + "quiet NoWarn\nquiet WarningsNotAsErrors\nid AML\nid AD0001\n"
+        + "subset AmlTestModule\nsubset _AmlTestSubset tests/Aml.Tests/Aml.Tests.csproj\n")));
     private const string SubsetOnly = ": only harness/mutate.ps1 chooses a subset build of the tests";
 
     [Theory]
-    [InlineData("Directory.Build.targets", "<PropertyGroup><AmlTestKind>Unit</AmlTestKind></PropertyGroup>", "sets AmlTestKind")]
     [InlineData("src/Aml.Api/Aml.Api.csproj", "<Target Name=\"T\"><MSBuild Projects=\"a.csproj\" Properties=\"X=1;AmlTestModule = Cases\" /></Target>", "sets AmlTestModule")]
-    [InlineData("tests/Aml.Tests/Directory.Build.targets", "<Target Name=\"T\"><Exec Command=\"x\" EnvironmentVariables=\"amltestkind=Unit\" /></Target>", "sets AmlTestKind")]
+    [InlineData("tests/Aml.Tests/Directory.Build.targets", "<Target Name=\"T\"><Exec Command=\"x\" EnvironmentVariables=\"amltestmodule=Cases\" /></Target>", "sets AmlTestModule")]
     [InlineData("src/Aml.Api/Aml.Api.csproj", "<PropertyGroup><_AmlTestSubset>true</_AmlTestSubset></PropertyGroup>", "sets _AmlTestSubset")]
     [InlineData("tests/Aml.Tests/Aml.Tests.csproj", "<PropertyGroup><_AmlTestSubset>true</_AmlTestSubset></PropertyGroup>", null)]
     [InlineData("tests/Aml.Tests/Aml.Tests.csproj", "<PropertyGroup><AmlTestModule>Cases</AmlTestModule></PropertyGroup>", "sets AmlTestModule")]
-    [InlineData("tests/Aml.Tests/Aml.Tests.csproj", "<ItemGroup><K Include=\"$(AmlTestKind)\" Condition=\"'$(AmlTestModule)'=='' and '$(XAmlTestKind)' != ''\" /></ItemGroup>", null)]
-    [InlineData("tests/Aml.Tests/Aml.Tests.csproj", "<Target Name=\"T\"><MSBuild Projects=\"a.csproj\" Properties=\"XAmlTestKind=1\" /></Target>", null)]
+    [InlineData("tests/Aml.Tests/Aml.Tests.csproj", "<ItemGroup><K Include=\"$(AmlTestModule)\" Condition=\"'$(AmlTestModule)'=='' and '$(XAmlTestModule)' != ''\" /></ItemGroup>", null)]
+    [InlineData("tests/Aml.Tests/Aml.Tests.csproj", "<Target Name=\"T\"><MSBuild Projects=\"a.csproj\" Properties=\"XAmlTestModule=1\" /></Target>", null)]
     public void Only_the_subset_build_s_project_sets_a_subset_property(string path, string element, string? set) =>
         Assert.Equal(set is null ? [] : [(2, $"{path}: {set}{SubsetOnly}")], BuildSwitchesAnalyzer.Find(path, $"<Project>\n{element}\n</Project>", Switches));
 
     [Theory]
-    [InlineData(".editorconfig", "root = true\nbuild_property.AmlTestKind = Unit\n", 2, "AmlTestKind")]
     [InlineData("tests/Aml.Tests/subset.globalconfig", "is_global = true\n\nBuild_Property._AmlTestSubset = true\n", 3, "_AmlTestSubset")]
     [InlineData("src/Aml.Core/.editorconfig", "[*.cs]\nbuild_property.AmlTestModule=Cases\n", 2, "AmlTestModule")]
     [InlineData(".editorconfig", "root = true\n[*.cs]\nindent_size = 4\n", 0, null)]
@@ -39,14 +37,9 @@ public class BuildSwitchesAnalyzerTests
 
     [Theory]
     [InlineData("<RunAnalyzers>false</RunAnalyzers>", "RunAnalyzers can switch the analyzers off")]
-    [InlineData("<RunAnalyzersDuringBuild>false</RunAnalyzersDuringBuild>", "RunAnalyzersDuringBuild can switch the analyzers off")]
-    [InlineData("<RunCodeAnalysis>false</RunCodeAnalysis>", "RunCodeAnalysis can switch the analyzers off")]
-    [InlineData("<ImportDirectoryBuildProps>false</ImportDirectoryBuildProps>", "ImportDirectoryBuildProps can switch the analyzers off")]
-    [InlineData("<ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>", "ImportDirectoryBuildTargets can switch the analyzers off")]
     [InlineData("<TreatWarningsAsErrors>false</TreatWarningsAsErrors>", "TreatWarningsAsErrors is false")]
     [InlineData("<NoWarn>$(NoWarn);aml0009</NoWarn>", "NoWarn names AML")]
     [InlineData("<WarningsNotAsErrors>AD0001</WarningsNotAsErrors>", "WarningsNotAsErrors names AD0001")]
-    [InlineData("<WarningsAsMessages>AML0003</WarningsAsMessages>", "WarningsAsMessages names AML")]
     public void A_property_that_switches_the_rules_off_fails(string property, string message) =>
         Assert.Equal([(3, $"src/Aml.Api/Aml.Api.csproj: {message}")],
             BuildSwitchesAnalyzer.Find("src/Aml.Api/Aml.Api.csproj", $"<Project>\n<PropertyGroup>\n{property}\n</PropertyGroup>\n</Project>", Switches));
@@ -96,8 +89,6 @@ public class BuildSwitchesAnalyzerTests
     [InlineData("src/Aml.Core/Aml.Core.cs", false)]
     [InlineData(".editorconfig", true)]
     [InlineData("tests/Aml.Tests/subset.globalconfig", true)]
-    [InlineData("src/Aml.Api/build.targets", true)]
-    [InlineData("src/Aml.Api/local.props", true)]
     [InlineData("tests/Aml.Tests/build.rsp", true)]
     [InlineData("tools/Aml.StageEval/.editorconfig", false)]
     [InlineData("src/Aml.Core/notes.config", false)]

@@ -3,8 +3,6 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Core.PartiesAndLists.NameStatistics;
 
-/// <summary>Surname and given names outside the published tables count as the table's last row.</summary>
-/// <param name="Namesakes">Rounded to one decimal: the number shown is the number compared.</param>
 public sealed record NameEstimate(string Surname, string Given, int SurnameHolders, bool SurnameListed, int SurnameTableRows, int GivenHolders, bool GivenListed,
     int GivenTableRows, string? FullTableName, double Namesakes)
 {
@@ -19,13 +17,10 @@ public sealed record NameEstimate(string Surname, string Given, int SurnameHolde
     }
 }
 
-/// <summary>The same arithmetic for every country (docs/feature/identity-adjudication.md#direct-name-and-birth-match).</summary>
 public static class NameFrequency
 {
     private const int ShownDecimals = 1;
 
-    /// <summary>Null without a reading or a gender.</summary>
-    /// <param name="dependenceFactor">How far surname and given name are not independent: a judgement number, the caller's.</param>
     public static NameEstimate? Estimate(string name, Gender? gender, NameFrequencyProfile profile, double dependenceFactor)
     {
         if (gender is not ({ } g and (Gender.Male or Gender.Female))) return null;

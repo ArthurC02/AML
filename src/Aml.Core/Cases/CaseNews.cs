@@ -13,13 +13,10 @@ public static class CaseNews
     public static string ReadingKey(SourceProfile profile) =>
         profile.ProfileKey.IsOfDocument ? profile.ProfileKey.ToString() : profile.ProfileKey.Id.Value;
 
-    /// <param name="read">Read elsewhere (the platform); null: read here with <paramref name="model"/>.</param>
     public static IReadOnlyList<IReadOnlyList<NewsDigest>> Digests(CaseInput input, CaseAnalysis analysis, INewsModel? model = null, DateOnly? asOf = null,
         IReadOnlyDictionary<string, IReadOnlyList<NewsDigestReading>>? read = null) =>
         Digests(input, [.. analysis.Hits.Select(h => h.Profile)], model, asOf, read);
 
-    /// <summary>A digest does not depend on the hit's decision.</summary>
-    /// <exception cref="KeyNotFoundException">A Profile with news has no digest reading: the request set left it out, a defect.</exception>
     public static IReadOnlyList<IReadOnlyList<NewsDigest>> Digests(CaseInput input, IReadOnlyList<SourceProfile> profiles, INewsModel? model = null, DateOnly? asOf = null,
         IReadOnlyDictionary<string, IReadOnlyList<NewsDigestReading>>? read = null)
     {
@@ -27,7 +24,6 @@ public static class CaseNews
         foreach (var profile in profiles)
         {
             var news = Of(input, profile);
-            // A page firm's page is cited, not read for it: no reading is asked for a firm.
             digests.Add(profile.ProfileKey.IsPageFirm
                 ? news.Select((item, i) => NewsDigests.Cite(item, NotRead, SourceRef(profile, i))).ToList()
                 : read is null || news.Count == 0

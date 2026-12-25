@@ -6,11 +6,8 @@ using static Aml.Core.PublicTextReading.NewsModels.EvidenceTerms.FeatureScales;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Participants.Occurrences;
 
-/// <summary>A trigger written in a sentence: its kind (the event type's name), start and end.</summary>
 internal readonly record struct PlacedTrigger(string Kind, int At, int End);
 
-/// <summary>What one sentence gives all its occurrences: words, questions, mentions, triggers, clauses, each person's answers
-/// and the features of the person in the sentence (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 internal sealed class OccurrenceSentence
 {
     internal const int Labels = EventLabels.WithoutLast;
@@ -61,10 +58,8 @@ internal sealed class OccurrenceSentence
     internal IEnumerable<EventOccurrence> Occurrences() =>
         Enumerable.Range(0, Labels).SelectMany(k => Anchors(k).Select(anchor => Occurrence(k, anchor)));
 
-    /// <summary>How many occurrences <see cref="Occurrences"/> gives, without building their rows.</summary>
     internal int Count => Enumerable.Range(0, Labels).Sum(k => Anchors(k).Count());
 
-    // The label's triggers in order, one each; without one, the whole sentence when any person has an answer for the label.
     private IEnumerable<int> Anchors(int k)
     {
         var cues = Cues(k);

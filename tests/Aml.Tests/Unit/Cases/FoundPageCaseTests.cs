@@ -5,13 +5,9 @@ using Aml.Infra.Cases.Txt;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>How a page the grounding search found enters a Case's input (external-sources.md#grounding-search-source-3). Invented names.</summary>
 [Unit(typeof(TxtCaseReader), typeof(CaseAnalyzer))]
 public class FoundPageCaseTests
 {
-    // One page in a Case's input both as a received page and as a found page, whichever came first: one page, read as
-    // received (SOURCE_PAGE), its persons screened once. Keys in a folder, split by / or \, read the same on every operating
-    // system (ProfileFileNames.LastSegment).
     [Theory]
     [InlineData(true, "")]
     [InlineData(false, "")]
@@ -38,8 +34,6 @@ public class FoundPageCaseTests
         Assert.DoesNotContain(read.SourceHashes.Keys, k => k.Contains('/', StringComparison.Ordinal) || k.Contains('\\', StringComparison.Ordinal));
     }
 
-    // A legal-person subject through a found page: the firm its judgment names is a candidate as on a received page. A firm
-    // row has no retrieval mode of its own; the page's mode is on its persons' rows (none here).
     [Fact]
     public void A_firm_named_on_a_found_page_is_a_candidate_of_a_legal_person()
     {

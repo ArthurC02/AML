@@ -5,12 +5,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Aml.Analyzers;
 
-/// <summary>
-/// AML0009: Aml.Core reaches no clock, chance, file, network, process, console or System.Text.Json beyond a ratchet of
-/// uses (Rules/core-ambient-uses.txt, one row an occurrence of a use in a file): a new use, one more of a listed use, or a
-/// listed use the code no longer has fails. Read as AML0006 reads. Not seen: a type reached through an alias, a var, a
-/// generic argument or a using static; a hole of a raw string with more than one $; a use spelled other than the patterns.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class CoreAmbientAnalyzer : DiagnosticAnalyzer
 {
@@ -18,15 +12,12 @@ public sealed class CoreAmbientAnalyzer : DiagnosticAnalyzer
     public const string RuleFileName = "core-ambient-uses.txt";
     private static readonly DiagnosticDescriptor Rule = Report.Rule(Id, "Core ambient resources");
 
-    // A static member of one of the types, written bare or qualified by its namespace, not as a member of something else.
     private static string Static(string types, string members) =>
         $@"(?:\bSystem(?:\s*\.\s*\w+)*\s*\.\s*|(?<![\w.@]))(?:{types})\s*\.\s*(?:{members})\b";
 
-    // A constructed or declared variable, parameter, field or property of one of the types.
     private static string Typed(string types) =>
         $@"\bnew\s+(?:System(?:\s*\.\s*\w+)*\s*\.\s*)?(?:{types})\b|(?<![\w.@])(?:{types})\s*\??\s+@?[\p{{L}}_]\w*\s*[=;,){{]";
 
-    // The rest of a qualified name, so a use names the member it reaches, not only its namespace.
     private const string QualifiedRest = @"(?:\s*\.\s*\w+)*";
 
     private const string IoTypes = "FileInfo|DirectoryInfo|DriveInfo|FileSystemWatcher|Stream|FileStream|MemoryStream|BufferedStream"
@@ -82,7 +73,6 @@ public sealed class CoreAmbientAnalyzer : DiagnosticAnalyzer
     {
         if (!repo.IsCore) return;
         var rules = repo.Rules(RuleFileName);
-        // Each row is one occurrence; a match takes the first row still left for its pattern, file and use.
         if (rules.Rows.FirstOrDefault(r => r.Fields.Length < 3 || !Patterns.ContainsKey(r.Fields[0])) is { } odd)
             throw rules.Error(rules.At(odd), $"expected \"<pattern> <file> <use>\" with a known pattern: {odd.Text}");
         var left = rules.Rows.ToList();

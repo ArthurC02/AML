@@ -2,7 +2,6 @@ using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 
 namespace Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
-/// <summary>A text's token vectors as the evidence models were trained on them (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 internal static class TokenEmbedding
 {
     internal const int Step = 192, Overlap = 24;
@@ -18,7 +17,6 @@ internal static class TokenEmbedding
         return Smooth(hidden);
     }
 
-    /// <summary>Each token's states from the window it is central in, rounded through half precision.</summary>
     internal static float[] Hidden(int[] ids, int classification, int separator, Func<int[], float[]> encode)
     {
         var h = new float[ids.Length * Width];
@@ -54,7 +52,6 @@ internal static class TokenEmbedding
         return vectors;
     }
 
-    // The token before and after, a text's first and last token standing in for their missing neighbour.
     private static void SmoothToken(float[] h, sbyte[] vectors, int i)
     {
         int before = Math.Max(0, i - Width), after = Math.Min(h.Length - Width, i + Width);

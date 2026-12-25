@@ -4,7 +4,6 @@ using Aml.Core.PublicTextReading.Sentences;
 
 namespace Aml.Core.PublicTextReading.ProcedureEvents;
 
-/// <summary>How sure the report is of an event: stated, negated, hedged or requested (watchlist-and-adverse-information.md#news-digest).</summary>
 internal static class EventCertainty
 {
     internal const int CueWindow = 200;
@@ -13,15 +12,12 @@ internal static class EventCertainty
 
     private static readonly string[] Conditions = ["若", "如果", "倘若", "假如", "一旦"];
 
-    // A condition (若…，) hedges its own clause and the clauses after it until a contrast (但, 然而 …) ends it.
     public static bool UnderCondition(bool before, string clause)
     {
         var opening = clause.AsSpan().TrimStart();
         return SentenceText.StartsWithAny(opening, Conditions) || (before && !SentenceText.StartsWithAny(opening, Contrasts));
     }
 
-    // 是否, 未必 and 不排除 ask rather than deny; a request to the court is REQUESTED until granted or refused. Within
-    // CueWindow characters, so a clause is not rescanned per keyword.
     public static NewsCertainty Of(string clause, Match m, int modalEnd, bool underCondition)
     {
         var from = Math.Max(0, m.Index - CueWindow);
@@ -41,7 +37,6 @@ internal static class EventCertainty
 
     private static readonly string[] Denials = ["不予", "不得", "免予", "無須", "不准"];
 
-    /// <summary>Words that leave a step doubtful (negated, refused, asked for, intended or conditional); a rule adds its own.</summary>
     internal const string DoubtWords = "不|未|無|非|否|沒|免|拒|請|擬|將|若|可能";
 
     private static readonly SearchValues<string> Granted = SearchValues.Create(["獲准", "裁准", "准予", "裁定羈押"], StringComparison.Ordinal);

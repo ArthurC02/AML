@@ -7,8 +7,6 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Core.IdentityAdjudication.PairEvidence;
 
-// The ages TEMPORAL_ROLE reads; the gate also reads RoleConflict. AGE_IMPLAUSIBLE_AT_DOCUMENT (docs/domain/identity-rules.md#implausible-age-at-a-dated-document):
-// no gate rule, an advisory hint on the TEMPORAL_ROLE evidence until real labelled Cases measure it.
 public static class TemporalConsistency
 {
     public const int MinimumRoleAge = IdentityParameters.MinimumRoleAge;
@@ -23,10 +21,8 @@ public static class TemporalConsistency
         return null;
     }
 
-    /// <summary>Item counts from 1; MaxAge is the customer's oldest age on that day.</summary>
     public sealed record DocumentAge(int Item, PartialDate On, string Role, int MaxAge);
 
-    /// <summary>Silent for an item whose stated age or birth date fits the customer's: the item may be about the customer.</summary>
     internal static DocumentAge? ImplausibleAgeAtDocument(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, PairTexts texts)
     {
         if (s.DateOfBirth is not { Precision: DatePrecision.Day } dob || p.DatesOfBirth.Count > 0) return null;
@@ -41,7 +37,6 @@ public static class TemporalConsistency
         return texts.News[i].ChildRole is { } role ? new(i + 1, on, role, dob.MaxAgeAt(on)) : null;
     }
 
-    /// <summary>The hint asks for a review that the hard conflict already settles.</summary>
     internal static IReadOnlyDictionary<EvidenceGroup, Evidence> WithoutAgeHint(CandidatePair pair, IReadOnlyDictionary<EvidenceGroup, Evidence> e)
     {
         if (e.GetValueOrDefault(EvidenceGroup.TemporalRole)?.Detail != ReasonCodes.AgeImplausibleAtDocument) return e;
@@ -51,10 +46,8 @@ public static class TemporalConsistency
         return without;
     }
 
-    /// <summary>MaxAge negative: the customer was not yet born.</summary>
     public sealed record NotesAge(PartialDate On, string Act, int MaxAge, string Location);
 
-    /// <summary>Silent when the notes state an age of the person: its reference date is not read.</summary>
     internal static NotesAge? ImplausibleAgeInNotes(ScreenedSubject s, SourceProfile p, NotesEvents.Reading? notes)
     {
         if (s.DateOfBirth is not { Precision: DatePrecision.Day } dob || p.DatesOfBirth.Count > 0 || p.Notes is null) return null;

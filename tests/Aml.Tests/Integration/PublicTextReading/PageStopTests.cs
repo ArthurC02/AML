@@ -6,13 +6,6 @@ using Microsoft.Data.Sqlite;
 
 namespace Aml.Tests.Integration.PublicTextReading;
 
-/// <summary>
-/// The page store's writes with no transaction between them (external-sources.md#where-the-page-lives): a host stopped
-/// between two writes of one operation, shown by a trigger that refuses the second, leaves a state the next request (or, for a
-/// page left without its job, the job worker's upkeep) completes to the state an uninterrupted run leaves; run again, each
-/// operation changes nothing more. The upkeep after its grace is PageStopGraceTests; a fetch stored before its job
-/// completed is PageRetryTests.A_job_replayed_after_its_page_was_stored_stores_one_page_with_the_same_result.
-/// </summary>
 [Integration(typeof(PageStore), typeof(PageReceiver))]
 public sealed class PageStopTests : IDisposable
 {
@@ -32,7 +25,6 @@ public sealed class PageStopTests : IDisposable
     private static LocalPages Pages(TestDatabase db, TimeProvider clock) => new(new PageStore(db.Db),
         (u, _) => Task.FromResult(new PageFetch(u.AbsoluteUri, "text/html", "h", "標題", "被告王大明涉嫌詐欺，遭臺北地檢署提起公訴。")), clock);
 
-    // Every column the operations write, of the page rows and of the FETCH_PAGE job rows.
     private static async Task<string[]> StateAsync(TestDatabase db, CancellationToken ct)
     {
         await using var c = await db.Db.OpenAsync(ct);
@@ -54,8 +46,6 @@ public sealed class PageStopTests : IDisposable
         await c.ExecuteAsync("DROP TRIGGER stop");
     }
 
-    // The page marked PENDING under its job, the job not queued: the page reads PENDING, and the same URL submitted again
-    // queues the job under the id the page names, answering as the first submit would have.
     [Fact]
     public async Task A_page_marked_without_its_job_is_queued_by_the_next_submit()
     {
@@ -69,7 +59,7 @@ public sealed class PageStopTests : IDisposable
         var receipt = Assert.Single(await stopped.SubmitAsync([Url], transient: false, ct));
         var uninterrupted = Assert.Single(await Pages(_uninterrupted, new ManualTimeProvider(T0)).SubmitAsync([Url], transient: false, ct));
 
-        Assert.Equal([$"{PageId}|PENDING"], half.Select(s => string.Join('|', s.Split('|')[..2]))); // the page, no job
+        Assert.Equal([$"{PageId}|PENDING"], half.Select(s => string.Join('|', s.Split('|')[..2])));
         Assert.Equal(await StateAsync(_uninterrupted, ct), await StateAsync(_stopped, ct));
         Assert.Equal((new PageReceipt(PageId, Url, PageStatus.Pending, T0), uninterrupted), (receipt, uninterrupted));
         var page = await stopped.StoredAsync(PageId, ct);
@@ -79,8 +69,6 @@ public sealed class PageStopTests : IDisposable
         Assert.Equal(await StateAsync(_uninterrupted, ct), await StateAsync(_stopped, ct));
     }
 
-    // A page PENDING under its job, a page READ with its job, and a page READ whose jobs went (a removal stopped before the
-    // page): the upkeep queues nothing and changes nothing.
     [Fact]
     public async Task The_upkeep_leaves_a_page_with_its_job_and_a_settled_page_alone()
     {
@@ -103,8 +91,6 @@ public sealed class PageStopTests : IDisposable
         Assert.Equal(before, await StateAsync(_stopped, ct));
     }
 
-    // Two transient pages past the bound, found by one removal; while it deletes the first page's job, the second is requested
-    // again (its latest request written) or submitted kept. The first page goes with its job; the second stays, with its job.
     [Theory]
     [InlineData("last_requested_at = '2026-11-05T00:00:02.0000000Z'")]
     [InlineData("transient = 0")]
@@ -130,13 +116,11 @@ public sealed class PageStopTests : IDisposable
         await pages.RunBoundAsync(ct);
 
         var left = await StateAsync(_stopped, ct);
-        Assert.Equal(2, left.Length); // the second page and its job
+        Assert.Equal(2, left.Length);
         Assert.All(left, s => Assert.Contains(secondId, s, StringComparison.Ordinal));
         Assert.Equal(second[1], left[1]);
     }
 
-    // A transient page READ removed at its bound, stopped with its jobs deleted, the page not: the next submit removes it, and the
-    // same URL is then queued anew as after an uninterrupted removal. Run again, the removal changes nothing.
     [Fact]
     public async Task A_page_whose_jobs_went_before_it_is_removed_by_the_next_removal()
     {
@@ -160,9 +144,9 @@ public sealed class PageStopTests : IDisposable
         await RemoveAsync(stopped);
         await RemoveAsync(uninterrupted);
 
-        Assert.Equal([$"{PageId}|READ"], half.Select(s => string.Join('|', s.Split('|')[..2]))); // the page, no job
+        Assert.Equal([$"{PageId}|READ"], half.Select(s => string.Join('|', s.Split('|')[..2])));
         var removed = await StateAsync(_uninterrupted, ct);
-        Assert.Equal(2, removed.Length); // the other page queued, and its job
+        Assert.Equal(2, removed.Length);
         Assert.Equal(removed, await StateAsync(_stopped, ct));
         await RemoveAsync(stopped);
         Assert.Equal(removed, await StateAsync(_stopped, ct));

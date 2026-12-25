@@ -8,27 +8,22 @@ using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Aml.Platform.PublicTextReading;
 
-/// <summary>What the queue and the schedule call (cloud-platform.md#state), in no contract with the bank. Cloud Run has checked by
-/// its IAM that the caller may invoke this service before a request arrives; nothing here checks it again.</summary>
 internal static partial class PageWorkEndpoints
 {
     public static void MapPageTask(this IEndpointRouteBuilder app) => app.MapPost("/internal/tasks/page", RunAsync).WithName("runPageTask").ExcludeFromDescription();
 
     public static void MapPageSweep(this IEndpointRouteBuilder app) => app.MapPost("/internal/sweep", SweepAsync).WithName("sweepPages").ExcludeFromDescription();
 
-    /// <summary>To the queue any 2xx ends the task, and any other status asks for another attempt while it has one.</summary>
     private static async Task<StatusCodeHttpResult> RunAsync(HttpRequest http, PageWork work, BatchOptions options, IHostApplicationLifetime host, ILoggerFactory loggers, CancellationToken ct)
     {
         var logger = loggers.CreateLogger(typeof(PageWorkEndpoints));
         using var body = new StreamReader(http.Body);
         if (JobPayload.Read<PageTaskOrder>(await body.ReadToEndAsync(ct)) is not { Marker: > 0 } order)
         {
-            // Done: the same body would come again.
             JobTelemetry.Failed(JobOutcome.InvalidPayload, deadLetter: true);
             NotAnOrder(logger);
             return TypedResults.StatusCode(StatusCodes.Status200OK);
         }
-        // A stopping instance has seconds, a page may take minutes: its work is cut off, and the next attempt goes on where it stood.
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct, host.ApplicationStopping);
         try
         {
@@ -44,12 +39,10 @@ internal static partial class PageWorkEndpoints
     {
         var code = outcome switch { JobOutcome.Retry r => r.Code, JobOutcome.DeadLetter d => d.Code, _ => null };
         if (code is not null) Failed(logger, order.PageId, code);
-        // A source outside its hours is no failure of this service, which the 5xx alert would take it for.
         return code == JudgmentProblems.SourceClosed ? StatusCodes.Status429TooManyRequests
             : outcome is JobOutcome.Retry ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status200OK;
     }
 
-    // Without the queue's header the attempt is no last one, so it cannot store the page FAILED.
     private static int Retries(HttpRequest http) =>
         int.TryParse(http.Headers["X-CloudTasks-TaskRetryCount"], NumberStyles.None, CultureInfo.InvariantCulture, out var retries) ? retries : 0;
 

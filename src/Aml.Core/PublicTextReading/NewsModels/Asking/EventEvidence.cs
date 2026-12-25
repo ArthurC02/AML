@@ -7,10 +7,6 @@ internal static class EventEvidence
 {
     private static readonly IReadOnlyDictionary<string, float> Missing = new Dictionary<string, float>();
 
-    /// <summary>
-    /// The model's answers as given. A model that checks its inputs is asked each distinct pair once.
-    /// An answer count other than the questions' leaves every question unanswered: answers are never paired by position.
-    /// </summary>
     internal static IReadOnlyList<IReadOnlyDictionary<string, float>> Read(INewsModel model, string text, List<Question> asked)
     {
         var pairs = asked.Select(q => (q.Form, q.Sentence)).ToList();

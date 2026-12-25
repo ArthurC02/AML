@@ -24,12 +24,10 @@ public sealed record NewsModelEntity(
     [property: Description("模型讀出此對象涉及的事件，依機率由高到低")] IReadOnlyList<NewsModelEvent> Events,
     [property: Description("報導緊接此對象的姓名或其他寫法寫出的識別資訊，以規則讀取（同 people 的 identifiers）")] IReadOnlyList<NewsIdentifier> Identifiers);
 
-// What the small models read; it restates the news and decides nothing.
 public sealed record NewsModelReadout(
     [property: Description("模型版本：人物模型與事件模型的檔案雜湊")] string Version,
     [property: Description("模型找到的人物與機構；名單人物在前，其餘依出現次數")] IReadOnlyList<NewsModelEntity> Entities);
 
-/// <summary>Fixed rules correct the models' known errors, each kept for what it gained (model-training.md#reader-rules).</summary>
 public static class NewsModelReading
 {
     private const int MaxEntities = 50;
@@ -42,7 +40,6 @@ public static class NewsModelReading
     {
         text = TextFolding.ForReading(text);
         profileNames = [.. profileNames.Select(TextFolding.ForReading)];
-        // Paired evidence is opt-in: without it the reading runs on the model as given.
         var evidence = model.EventInputFits is null ? null : model.EventEvidence;
         var log = evidence is null ? null : new AnswerLog(model);
         var reader = (INewsModel?)log ?? model;
@@ -55,7 +52,6 @@ public static class NewsModelReading
         var mentioned = entities.Select(x => x.e).ToList();
         List<bool> profile = [.. entities.Select(x => x.Profile)];
         var (best, roster) = Events(text, mentioned, profile, reader, tableRows, pooled: evidence is not null);
-        // A document the paired evidence cannot read gets the reading it would have without it.
         if (evidence is not null && !PairedEvidenceReading.Revise(best, roster, log!.Answers, taggedNames, profileNames.Count > 0, new(model, evidence, bounds)))
             best = Events(text, mentioned, profile, model, tableRows, pooled: false).Best;
         return new NewsModelReadout(model.Version, entities.Select((x, i) => new NewsModelEntity(x.e.Name, x.e.Forms.Where(f => f != x.e.Name).ToList(),
@@ -71,13 +67,10 @@ public static class NewsModelReading
         var asked = EventQuestions.Asked(sentences, mentioned, release).Take(EventQuestions.MaxClassifications).ToList();
         var table = EventQuestions.TableQuestions(text, mentioned, tableRows).Distinct().Take(EventQuestions.MaxClassifications - asked.Count).ToList();
         var defendants = CourtOrder.Defendants(sentences, mentioned, release);
-        // Every check needs a model that says whether a short input fits uncropped; the prose checks also skip a court's
-        // release and a text with parsed rows.
         var fits = model.EventInputFits;
         var proseFits = !release && tableRows is not { Count: > 0 } ? fits : null;
 
         var answers = EventEvidence.Read(model, text, asked);
-        // The paired evidence pools the answers of repeated sentences here only; the checks below read them unpooled.
         var best = EventAnswers.Said(mentioned, asked, pooled ? RepeatedSentences.Pool(asked, answers) : answers, defendants, release).Select(d => d.Listed()).ToList();
         var read = table.Count == 0 ? [] : model.Events(text, [.. table.Select(x => (x.Form, x.Quote))]);
         foreach (var (q, labels) in table.Zip(read).Take(read.Count == table.Count ? table.Count : 0)) best[q.Entity].KeepStronger(labels, q.Quote);
@@ -88,7 +81,6 @@ public static class NewsModelReading
         return (best, new EventRoster(text, mentioned, sentences, asked, answers, release, profile, tableRows is { Count: > 0 }));
     }
 
-    // Checks that ask the model nothing more; split bail is read in reports, not in judgments.
     private static void CheckProse(List<string> sentences, List<TaggedEntity> mentioned, List<EventQuestions.Question> asked,
         IReadOnlyList<IReadOnlyDictionary<string, float>> answers, List<EventAnswers.ListedEvents> best, Func<string, string, bool> fits)
     {

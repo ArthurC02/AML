@@ -3,17 +3,14 @@ using Aml.Core.PublicTextReading.NamedPersons;
 
 namespace Aml.Core.PublicTextReading.ProcedureEvents;
 
-/// <summary>Who an event is about: the mention nearest its keyword (watchlist-and-adverse-information.md#news-digest).</summary>
 internal static partial class EventActor
 {
-    // An official, witness or victim (檢察官陳志強起訴王明) is the actor only when nobody else is.
     public static Mention? Of(List<Mention> mentions, int sentence, int clause, int clauseLength, int trigger, bool pronoun) =>
         Of(mentions, sentence, clause, clauseLength, trigger, pronoun, skipBystanders: true)
         ?? Of(mentions, sentence, clause, clauseLength, trigger, pronoun, skipBystanders: false);
 
     private static Mention? Of(List<Mention> mentions, int sentence, int clause, int clauseLength, int trigger, bool pronoun, bool skipBystanders)
     {
-        // The last counted mention of the clause before the trigger, else the first at or after it.
         var first = FirstAtOrAfter(mentions, clause);
         var end = clause + clauseLength;
         var at = NextCounted(mentions, first, end, skipBystanders);
@@ -30,7 +27,6 @@ internal static partial class EventActor
 
     private static bool Counts(Mention m, bool skipBystanders) => !(skipBystanders && m.Role is { } role && NewsRoles.PartyOf(role) is NewsParty.Official or NewsParty.Witness or NewsParty.Victim);
 
-    // The index of the first counted mention from i that starts before end, or -1.
     private static int NextCounted(List<Mention> mentions, int i, int end, bool skipBystanders)
     {
         while (i < mentions.Count && mentions[i].At < end && !Counts(mentions[i], skipBystanders)) i++;

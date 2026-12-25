@@ -5,13 +5,11 @@ using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
 
 namespace Aml.Infra.PartiesAndLists.Txt;
 
-/// <summary>A Profile's ties: the positions of its 職位 table and the related Profiles of each table headed by a Profile_ID.</summary>
 internal static class ProfileRoleReader
 {
     private const int RoleRowCells = 3;
     private const int RelationshipRowCells = 5;
 
-    // A placeholder organisation (-, N/A) is a role without its organisation: kept empty (SourceValues.IsOrganization).
     internal static List<ProfileRole> Roles(ProfileTables tables) =>
         tables.CompleteNumberedRows("職位", RoleRowCells).Select(r =>
         {

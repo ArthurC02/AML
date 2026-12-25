@@ -8,7 +8,6 @@ public sealed class PageWork(IPageTasks tasks, PageFetcher fetcher, IFactStore f
 {
     public const string PageNotWritten = "PAGE_NOT_WRITTEN";
 
-    /// <summary>The attempts of the judgments' queue (cloud-platform.md#collection): several nights of them, as most are spent at a closed source.</summary>
     public const int JudgmentAttempts = 100;
 
     public async Task<JobOutcome> RunAsync(PageTaskOrder order, int retryCount, int attemptsAllowed, CancellationToken ct)
@@ -27,11 +26,9 @@ public sealed class PageWork(IPageTasks tasks, PageFetcher fetcher, IFactStore f
         }
     }
 
-    // As the job table counts one (JobOutcomeRecorder): an attempt that fails with none left is a dead letter.
     private static void Count(JobOutcome outcome, bool last)
     {
         if (outcome is JobOutcome.DeadLetter dead) JobTelemetry.Failed(dead.Code, deadLetter: true);
-        // The sweep queues a judgment's work again after a last attempt at a closed source.
         else if (outcome is JobOutcome.Retry retry) JobTelemetry.Failed(retry.Code, deadLetter: last && retry.Code != JudgmentProblems.SourceClosed);
         else JobTelemetry.Ended("SUCCEEDED");
     }
@@ -45,7 +42,7 @@ public sealed class PageWork(IPageTasks tasks, PageFetcher fetcher, IFactStore f
         {
             return await CompleteAsync(order, last, due, linked.Token).ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // any failure is the attempt's, told by its code; the caller's own cancellation passes
+#pragma warning disable CA1031
         catch (Exception e) when (!ct.IsCancellationRequested)
 #pragma warning restore CA1031
         {
@@ -67,7 +64,6 @@ public sealed class PageWork(IPageTasks tasks, PageFetcher fetcher, IFactStore f
             await facts.AppendAsync(page, readAt, ct).ConfigureAwait(false);
             await tasks.FactsWrittenAsync(order, readAt, ct).ConfigureAwait(false);
         }
-        // The facts first: a document gone would leave nothing that says whose facts are still to go.
         if (found is { Step: PageStep.Withdraw, Stored.Page: { FetchedAt: { } removedAt } withdrawn })
         {
             await facts.RemoveAsync(withdrawn, removedAt, ct).ConfigureAwait(false);

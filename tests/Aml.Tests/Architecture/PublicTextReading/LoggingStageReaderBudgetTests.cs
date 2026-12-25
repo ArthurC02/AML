@@ -5,10 +5,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 
-/// <summary>
-/// A stage reader's missing answer under cancellation and a spent budget, logged for operations without the text or
-/// names it was given.
-/// </summary>
 [Architecture(typeof(LoggingStageReader))]
 public class LoggingStageReaderBudgetTests
 {
@@ -23,8 +19,6 @@ public class LoggingStageReaderBudgetTests
             Entries.Add((logLevel, formatter(state, exception) + (exception is null ? "" : " " + exception)));
     }
 
-    /// <summary>An awaited call (a Case's language-model answers read ahead) gives the same warning, nothing when it answers,
-    /// and nothing when the caller's token is cancelled: that analysis is discarded, not missing an answer.</summary>
     [Fact]
     public async Task An_awaited_call_without_an_answer_is_the_same_warning_and_a_cancelled_caller_none()
     {
@@ -46,8 +40,6 @@ public class LoggingStageReaderBudgetTests
             (LogLevel.Warning, "Stage reader llm gave no answer (HttpRequestException) after 0 ms")], log.Entries);
     }
 
-    /// <summary>A spent budget is told apart from the model's own failures (TimeoutException, HttpRequestException,
-    /// InvalidDataException from OllamaStageReader): the model is not asked and the warning names the budget.</summary>
     [Fact]
     public void A_spent_budget_is_logged_as_such_and_the_model_is_not_asked()
     {

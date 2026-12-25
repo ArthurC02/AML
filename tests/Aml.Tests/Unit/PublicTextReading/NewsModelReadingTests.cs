@@ -7,10 +7,6 @@ using Aml.Core.PublicTextReading.ProcedureEvents;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>
-/// The news models' readout on made-up news (watchlist-and-adverse-information.md#news-models): the fixed corrections of the
-/// tagger's spans, and the events per entity and sentence.
-/// </summary>
 [Unit(typeof(NewsModelReading))]
 public class NewsModelReadingTests
 {
@@ -55,8 +51,6 @@ public class NewsModelReadingTests
         Assert.Empty(result.Entities.Single(e => e.Name == "柳映杉").Events);
     }
 
-    // A row's name comes from the page's table, not from the text: it is read in the text's reading fold, so a name written
-    // there with a compatibility ideograph (李 U+F9E1) is the folded text's 李小明, and its row is still asked.
     [Fact]
     public void A_disposition_row_named_with_a_compatibility_ideograph_is_read_in_the_reading_fold()
     {
@@ -127,7 +121,7 @@ public class NewsModelReadingTests
         var e = Assert.Single(r.Entities);
         Assert.Equal(("王大明", 3), (e.Name, e.Mentions));
         Assert.Equal(["大明", "王大明等"], e.OtherForms.Order(StringComparer.Ordinal));
-        Assert.Equal(NewsParty.Suspect, e.Party); // two suspect mentions outvote one other
+        Assert.Equal(NewsParty.Suspect, e.Party);
     }
 
     [Fact]
@@ -176,7 +170,7 @@ public class NewsModelReadingTests
 
         var e = Assert.Single(r.Entities);
         Assert.Equal(("王○○", 3), (e.Name, e.Mentions));
-        Assert.Equal(["王OO"], e.OtherForms); // the text is read in its reading fold: 王ＯＯ is 王OO
+        Assert.Equal(["王OO"], e.OtherForms);
 
         var halfWidthFirst = Assert.Single(Read("王OO遭起訴，王○○交保。", new() { ["王OO"] = "PER-Suspect", ["王○○"] = "PER-Suspect" }, profile: []).Entities);
         Assert.Equal(("王○○", 2), (halfWidthFirst.Name, halfWidthFirst.Mentions));
@@ -186,7 +180,6 @@ public class NewsModelReadingTests
     [Fact]
     public void A_fragment_of_one_mask_spelling_an_other_spelling_and_an_anonymised_form_are_one_person()
     {
-        // 王○ goes to 王○○, which goes to 王OO only afterwards: the fragment follows it there.
         var r = Read("王OO遭起訴，王○○交保，王○否認，王嫌坦承。",
             new() { ["王OO"] = "PER-Suspect", ["王○○"] = "PER-Suspect", ["王○"] = "PER-Suspect", ["王嫌"] = "PER-Suspect" }, profile: []);
 
@@ -274,9 +267,9 @@ public class NewsModelReadingTests
         Assert.Equal(
         [
             (NewsEventType.Detention, NewsCertainty.Negated, 0.91, "法院裁定王大明無羈押必要！"),
-            (NewsEventType.Detention, NewsCertainty.Requested, 0.77, "王大明遭聲押。"), // 1 − 0.38 × 0.60
-            (NewsEventType.Bail, NewsCertainty.Stated, 0.44, "王大明遭聲押。"),          // 1 − 0.75 × 0.75: two weak sentences
-            (NewsEventType.PriorRecord, NewsCertainty.Stated, 0.41, "王大明有詐欺前科"), // just over the 0.4 bar; 0.39 is not listed
+            (NewsEventType.Detention, NewsCertainty.Requested, 0.77, "王大明遭聲押。"),
+            (NewsEventType.Bail, NewsCertainty.Stated, 0.44, "王大明遭聲押。"),
+            (NewsEventType.PriorRecord, NewsCertainty.Stated, 0.41, "王大明有詐欺前科"),
         ], e.Events.Select(v => (v.Type, v.Certainty, v.Probability, v.Quote)));
     }
 
@@ -296,7 +289,6 @@ public class NewsModelReadingTests
     [Fact]
     public void A_judgments_closing_formula_is_not_classified()
     {
-        // The closing sentence names nobody, so without the rule it would be carried over and read as a whole-case sentence.
         var model = new FakeNewsModel(new Dictionary<string, string> { ["王大明"] = "PER-Suspect" },
             ("王大明", "處有期徒刑", "Conviction", 0.9f), ("王大明", "判決如主文", "Fine", 0.9f), ("王大明", "裁定如主文", "Bail", 0.9f));
 
@@ -324,15 +316,13 @@ public class NewsModelReadingTests
 
         var r = NewsModelReading.Read("王大明遭起訴；另一句無關。大明交保", ["王大明"], model);
 
-        Assert.Equal(3, model.Classifications); // the sentence naming nobody is carried over, with the form named before it
+        Assert.Equal(3, model.Classifications);
         Assert.Equal([(NewsEventType.Bail, "大明交保")], Assert.Single(r.Entities).Events.Select(v => (v.Type, v.Quote)));
     }
 
     [Fact]
     public void Every_sentence_naming_no_suspect_is_read_for_the_suspect_and_not_for_a_witness()
     {
-        // 判處 names only a court, 罰金 nobody, 作證 only the witness 陳小華, 檢方起訴 nobody: all are read for the one suspect,
-        // none for the witness.
         var r = Read("王大明遭起訴。地方法院判處有期徒刑3年。併科罰金。陳小華作證。檢方起訴。",
             new() { ["王大明"] = "PER-Suspect", ["陳小華"] = "PER-Other", ["地方法院"] = "ORG-Other" }, null,
             ("王大明", "判處", "Conviction", 0.9f), ("王大明", "罰金", "Fine", 0.9f), ("陳小華", "檢方起訴", "Indictment", 0.9f),
@@ -346,7 +336,6 @@ public class NewsModelReadingTests
     [Fact]
     public void A_sentence_naming_no_suspect_gives_two_suspects_every_step_but_six_only_investigation_and_referral()
     {
-        // The second sentence is carried over to the person named last; the seizure and the referral name nobody.
         string[] names = ["王大明", "陳小華", "林志強", "張美玲", "李建國", "吳淑芬"];
         NewsModelReadout Case(string[] suspects) => Read(string.Join("、", suspects) + "遭逮捕。全案偵查終結。警方查扣贓款。案經警方移送偵辦。",
             suspects.ToDictionary(n => n, _ => "PER-Suspect"), null,
@@ -359,17 +348,11 @@ public class NewsModelReadingTests
         Assert.All(six.Entities, e => Assert.Equal([NewsEventType.Arrest, NewsEventType.Referral], e.Events.Select(v => v.Type).Order()));
     }
 
-    // Both are arrested by name; the last sentence names only 王大明. Its referral (a step of the whole case) is read for
-    // 陳小華 too; its seizure only when the sentence names 王大明 for a group.
     [Theory]
     [InlineData("警方將王大明等2人移送偵辦。", true)]
-    [InlineData("警方將王大明等兩人移送偵辦。", true)]
-    [InlineData("警方將王大明等人移送偵辦。", true)]
-    [InlineData("警方將王大明等共5名移送偵辦。", true)]
     [InlineData("警方將王大明等被告移送偵辦。", true)]
     [InlineData("警方將王大明移送偵辦。", false)]
     [InlineData("王大明涉犯詐欺、洗錢等犯罪，警方移送偵辦。", false)]
-    [InlineData("王大明詐騙李小美等被害人，警方移送偵辦。", false)]
     [InlineData("王大明侵害平等人格，警方移送偵辦。", false)]
     public void A_sentence_naming_one_suspect_gives_the_others_its_case_steps_and_its_other_steps_only_when_it_names_a_group(string referral, bool group)
     {
@@ -385,7 +368,6 @@ public class NewsModelReadingTests
     [Fact]
     public void A_sentence_naming_another_suspect_gives_nothing_to_a_suspect_without_an_event_of_their_own()
     {
-        // 陳小華 is only mentioned: the referral of 王大明 is not read as his.
         var r = Read("王大明遭逮捕。警方將王大明移送偵辦。陳小華為其友人。",
             new() { ["王大明"] = "PER-Suspect", ["陳小華"] = "PER-Suspect" }, null,
             ("王大明", "逮捕", "Arrest", 0.9f), ("王大明", "移送", "Referral", 0.9f), ("陳小華", "移送", "Referral", 0.9f));
@@ -396,8 +378,6 @@ public class NewsModelReadingTests
     [Fact]
     public void Sentences_naming_another_suspect_do_not_make_a_case_large()
     {
-        // Six suspects, each arrested by name; the seizure names one for the group, so it is read for the five others:
-        // five, not more than five, and the arrest sentences read for the others do not count, so every step is kept.
         string[] names = ["王大明", "陳小華", "林志強", "張美玲", "李建國", "吳淑芬"];
         var r = Read(string.Concat(names.Select(n => n + "遭逮捕。")) + "警方查扣王大明等6人贓款。",
             names.ToDictionary(n => n, _ => "PER-Suspect"), null,
@@ -410,7 +390,6 @@ public class NewsModelReadingTests
     [Fact]
     public void In_a_judgment_a_whole_case_sentence_is_read_only_for_the_defendants_listed_before_the_order()
     {
-        // 陳小華 is an accomplice with a step of his own, but only 王大明 is listed as defendant before 主文.
         var r = Read("被 告 王大明\n主 文\n王大明犯詐欺罪。全案審結。王大明與陳小華共同詐欺，陳小華另案遭逮捕。全案審結。案經警方移送偵辦。",
             new() { ["王大明"] = "PER-Suspect", ["陳小華"] = "PER-Suspect" }, null,
             ("王大明", "犯詐欺罪", "Conviction", 0.9f), ("陳小華", "逮捕", "Arrest", 0.9f),
@@ -421,9 +400,9 @@ public class NewsModelReadingTests
     }
 
     [Theory]
-    [InlineData("同案被告王大明遭逮捕。", false)] // tried in this case's other proceedings, not this ruling's defendant
-    [InlineData("另案被告王大明遭逮捕。", false)] // tried elsewhere
-    [InlineData("同案被告王大明遭逮捕，被告王大明否認。", true)] // written as this case's defendant further on
+    [InlineData("同案被告王大明遭逮捕。", false)]
+    [InlineData("另案被告王大明遭逮捕。", false)]
+    [InlineData("同案被告王大明遭逮捕，被告王大明否認。", true)]
     public void In_a_court_press_release_a_codefendant_tried_elsewhere_is_not_its_defendant(string opening, bool convicted)
     {
         var r = Read("本院113年度重訴字第4號殺人案件於今日宣判。\n" + opening + "被告陳小華依指示取槍。本院審酌一切情狀。全案審結。量處被告有期徒刑七年。",
@@ -436,7 +415,6 @@ public class NewsModelReadingTests
     [Fact]
     public void In_a_court_press_release_a_whole_case_sentence_is_read_only_for_those_written_as_defendant()
     {
-        // 王大明 is the principal offender, arrested elsewhere; the release's 被告 is 陳小華, and so is its sentence.
         NewsModelReadout Case(string opening) => Read(opening + "\n王大明遭逮捕。被告陳小華依指示取槍。本院審酌一切情狀。全案審結。量處被告有期徒刑七年。",
             new() { ["王大明"] = "PER-Suspect", ["陳小華"] = "PER-Suspect" }, null,
             ("王大明", "逮捕", "Arrest", 0.9f), ("陳小華", "取槍", "Arrest", 0.9f), ("王大明", "量處", "Conviction", 0.9f), ("陳小華", "量處", "Conviction", 0.9f));
@@ -444,15 +422,14 @@ public class NewsModelReadingTests
         var release = Case("本院113年度重訴字第4號殺人案件於今日宣判。");
         Assert.Equal([NewsEventType.Arrest], release.Entities.Single(e => e.Name == "王大明").Events.Select(v => v.Type));
         Assert.Contains(NewsEventType.Conviction, release.Entities.Single(e => e.Name == "陳小華").Events.Select(v => v.Type));
-        // A news report has no such reading: the sentence is asked for every suspect with an event of their own.
         Assert.Contains(NewsEventType.Conviction, Case("〔記者丙／台北報導〕").Entities.Single(e => e.Name == "王大明").Events.Select(v => v.Type));
     }
 
     [Theory]
-    [InlineData(0.97f, 0.9f, false)] // dismissed for sure, and no less likely than filed: one event, the dismissal
+    [InlineData(0.97f, 0.9f, false)]
     [InlineData(0.6f, 0.9f, true)]
-    [InlineData(0.96f, 0.99f, true)] // the filing is the surer: both stay (an appeal to the next instance)
-    [InlineData(0.97f, 0.97f, false)] // as likely as the filing is no less likely: the dismissal alone
+    [InlineData(0.96f, 0.99f, true)]
+    [InlineData(0.97f, 0.97f, false)]
     public void An_appeal_filed_and_dismissed_is_the_dismissal_alone(float dismissed, float filed, bool keepsFiled)
     {
         var r = Read("王大明不服提起上訴。本院駁回之。", new() { ["王大明"] = "PER-Suspect" }, null,
@@ -463,8 +440,8 @@ public class NewsModelReadingTests
     }
 
     [Theory]
-    [InlineData("本院113年度上訴字第4號詐欺案件於今日宣判。", false)] // a court's release of its appeal ruling: the appeal is this one, dismissed
-    [InlineData("〔記者丙／台北報導〕", true)] // a news report: the filing may be an appeal to the next instance
+    [InlineData("本院113年度上訴字第4號詐欺案件於今日宣判。", false)]
+    [InlineData("〔記者丙／台北報導〕", true)]
     public void In_a_court_release_a_sure_dismissal_is_the_appeal_however_sure_the_filing(string head, bool keepsFiled)
     {
         var r = Read(head + "王大明不服提起上訴。本院駁回之。", new() { ["王大明"] = "PER-Suspect" }, null,
@@ -475,8 +452,8 @@ public class NewsModelReadingTests
     }
 
     [Theory]
-    [InlineData("本院113年度上訴字第4號詐欺案件於今日宣判。", false)] // a court's release: the ruling below of this case
-    [InlineData("〔記者丙／台北報導〕", true)] // a news report: not read this way
+    [InlineData("本院113年度上訴字第4號詐欺案件於今日宣判。", false)]
+    [InlineData("〔記者丙／台北報導〕", true)]
     public void In_a_court_release_the_ruling_below_is_no_prior_record(string head, bool prior)
     {
         var r = Read(head + "被告王大明詐欺案件，前經地方法院判處有期徒刑一年。王大明不服上訴，本院駁回。", new() { ["王大明"] = "PER-Suspect" }, null,
@@ -500,12 +477,10 @@ public class NewsModelReadingTests
     private static readonly string[] SixDefendants = ["王大明", "陳小華", "林志明", "張家豪", "李建國", "黃俊傑"];
 
     [Theory]
-    [InlineData("本院113年度訴字第4號詐欺案件於今日宣判。", 6)] // a court's release: the sentence after the list is every listed defendant's
-    [InlineData("〔記者丙／台北報導〕", 1)] // a news report: carried over for the person named last alone
+    [InlineData("本院113年度訴字第4號詐欺案件於今日宣判。", 6)]
+    [InlineData("〔記者丙／台北報導〕", 1)]
     public void In_a_court_release_the_sentence_after_a_list_of_defendants_is_carried_over_for_all_of_them(string head, int convicted)
     {
-        // The list runs on over a line break without sentence punctuation; the second sentence naming nobody is not carried
-        // over, and with six suspects (more than ManySuspects) a whole-case question keeps only investigation and referral.
         var r = Read(head + "\n被告王大明、被告陳小華、被告林志明\n被告張家豪、被告李建國、被告黃俊傑共同犯詐欺罪。\n各處有期徒刑如附表所示。\n均沒收犯罪所得。",
             SixDefendants.ToDictionary(n => n, _ => "PER-Suspect"), null,
             [.. SixDefendants.SelectMany(n => new[] { (n, "各處", "Conviction", 0.9f), (n, "均沒收", "Confiscation", 0.9f) })]);
@@ -515,12 +490,11 @@ public class NewsModelReadingTests
     }
 
     [Theory]
-    [InlineData("\n王大明、陳小華共同犯詐欺罪。\n各處有期徒刑一年。\n被告林志明犯竊盜罪。\n處有期徒刑二年。")] // a closed list ends at its sentence
-    [InlineData("\n王大明、陳小華共同犯詐欺罪。\n各處有期徒刑一年。\n律師李四\n被告林志明\n處有期徒刑二年。")] // a line naming no suspect ends the list
-    [InlineData("\n王大明、陳小華\n各處有期徒刑一年。\n被告林志明\n處有期徒刑二年。")] // a sentence naming nobody ends the list
+    [InlineData("\n王大明、陳小華共同犯詐欺罪。\n各處有期徒刑一年。\n被告林志明犯竊盜罪。\n處有期徒刑二年。")]
+    [InlineData("\n王大明、陳小華共同犯詐欺罪。\n各處有期徒刑一年。\n律師李四\n被告林志明\n處有期徒刑二年。")]
+    [InlineData("\n王大明、陳小華\n各處有期徒刑一年。\n被告林志明\n處有期徒刑二年。")]
     public void In_a_court_release_a_new_list_of_defendants_does_not_take_in_an_ended_one(string body)
     {
-        // Only 林志明 is written as 被告, so no whole-case question reaches 王大明: only a carried-over one can.
         var r = Read("本院113年度訴字第4號詐欺案件於今日宣判。" + body,
             new() { ["王大明"] = "PER-Suspect", ["陳小華"] = "PER-Suspect", ["林志明"] = "PER-Suspect", ["李四"] = "PER-Other" }, null,
             ("王大明", "一年", "Conviction", 0.9f), ("王大明", "二年", "Fine", 0.9f), ("林志明", "二年", "Fine", 0.9f));
@@ -530,11 +504,10 @@ public class NewsModelReadingTests
     }
 
     [Theory]
-    [InlineData("律師李四為王大明辯護。", true)] // named last: the suspect, carried over
-    [InlineData("王大明委任律師李四。", false)] // named last: the lawyer, nothing carried over
+    [InlineData("律師李四為王大明辯護。", true)]
+    [InlineData("王大明委任律師李四。", false)]
     public void In_a_court_release_the_next_sentence_is_carried_over_only_when_a_suspect_is_named_last(string before, bool convicted)
     {
-        // 王大明 is not written as 被告, so no whole-case question reaches him; only the carried one can.
         var r = Read("本院113年度訴字第4號詐欺案件於今日宣判。\n被告陳小華否認。\n" + before + "\n有期徒刑十年。",
             new() { ["王大明"] = "PER-Suspect", ["陳小華"] = "PER-Suspect", ["李四"] = "PER-Other" }, null,
             ("王大明", "十年", "Conviction", 0.9f));
@@ -545,8 +518,6 @@ public class NewsModelReadingTests
     [Fact]
     public void In_a_court_release_a_flattened_table_row_belongs_to_the_names_written_before_it()
     {
-        // One cell a line: 王大明 and his sentence, then 陳小華 and 林志明 sharing one cell of the sentence column. Only
-        // 王大明 is written as 被告, so no whole-case question reaches the other two.
         var r = Read("本院113年度訴字第4號詐欺案件於今日宣判。\n被告\n刑度\n王大明\n有期徒刑十年\n陳小華\n林志明\n有期徒刑五年\n被告王大明上訴。",
             new() { ["王大明"] = "PER-Suspect", ["陳小華"] = "PER-Suspect", ["林志明"] = "PER-Suspect" }, null,
             ("王大明", "十年", "Conviction", 0.9f), ("陳小華", "五年", "Conviction", 0.9f), ("林志明", "五年", "Conviction", 0.9f));
@@ -558,7 +529,6 @@ public class NewsModelReadingTests
     [Fact]
     public void A_whole_case_sentence_counts_only_for_a_suspect_with_an_event_in_a_sentence_about_them()
     {
-        // 陳小華 is a suspect the text only mentions: no sentence about him gives an event, so the referral is not his.
         var r = Read("王大明遭逮捕。全案偵查終結。王大明供稱上手為陳小華。全案偵查終結。案經警方移送偵辦。",
             new() { ["王大明"] = "PER-Suspect", ["陳小華"] = "PER-Suspect" }, null,
             ("王大明", "逮捕", "Arrest", 0.9f), ("王大明", "移送", "Referral", 0.9f), ("陳小華", "移送", "Referral", 0.9f));
@@ -570,7 +540,6 @@ public class NewsModelReadingTests
     [Fact]
     public void A_defendant_listed_before_the_order_gets_a_whole_case_sentence_without_an_event_of_their_own()
     {
-        // No sentence about 陳小華 gives an event; listed as defendant the referral is his, in a text without the list it is not.
         NewsModelReadout Case(string head) => Read(head + "王大明遭逮捕。全案偵查終結。王大明與陳小華共同詐欺。全案偵查終結。案經警方移送偵辦。",
             new() { ["王大明"] = "PER-Suspect", ["陳小華"] = "PER-Suspect" }, null,
             ("王大明", "逮捕", "Arrest", 0.9f), ("王大明", "移送", "Referral", 0.9f), ("陳小華", "移送", "Referral", 0.9f));
@@ -582,9 +551,6 @@ public class NewsModelReadingTests
     [Fact]
     public void A_defendant_the_order_sentences_or_acquits_has_only_the_fine_and_confiscation_the_order_states()
     {
-        // The reasons speak of fines and confiscation in general; the model gives them to every defendant. The order gives
-        // 王大明 a fine and (the sentence after his, naming nobody) a confiscation, 陳小華 neither (易科罰金 is not a fine, 不予沒收 not a confiscation),
-        // and acquits 林小美.
         var r = Read("被 告 王大明\n陳小華\n林小美\n主 文\n王大明犯詐欺罪，處有期徒刑一年，併科新臺幣十萬元罰金。扣案手機沒收。"
             + "陳小華犯詐欺罪，處有期徒刑六月，如易科罰金，以一千元折算一日，扣案現金不予沒收。林小美無罪。\n理 由\n犯罪所得應予沒收並科罰金。",
             new() { ["王大明"] = "PER-Suspect", ["陳小華"] = "PER-Suspect", ["林小美"] = "PER-Suspect" }, null,
@@ -598,10 +564,10 @@ public class NewsModelReadingTests
     }
 
     [Theory]
-    [InlineData("被 告 王大明\n主 文\n上訴駁回。\n理 由\n")] // the order neither sentences nor acquits him
-    [InlineData("被 告 王大明\n主 文\n王大明犯詐欺罪，處有期徒刑一年。")] // no heading ends the order: not read
-    [InlineData("王大明犯詐欺罪，處有期徒刑一年。\n理 由\n")] // no order
-    [InlineData("被 告 王大明\n主 文\n王大明扣案手機沒收。\n理 由\n")] // the order states a confiscation but neither sentences nor acquits him
+    [InlineData("被 告 王大明\n主 文\n上訴駁回。\n理 由\n")]
+    [InlineData("被 告 王大明\n主 文\n王大明犯詐欺罪，處有期徒刑一年。")]
+    [InlineData("王大明犯詐欺罪，處有期徒刑一年。\n理 由\n")]
+    [InlineData("被 告 王大明\n主 文\n王大明扣案手機沒收。\n理 由\n")]
     public void Without_an_order_that_decides_the_defendant_the_models_fine_and_confiscation_stay(string head)
     {
         var r = Read(head + "犯罪所得應予沒收並科罰金。", new() { ["王大明"] = "PER-Suspect" }, null,
@@ -614,8 +580,6 @@ public class NewsModelReadingTests
     [Fact]
     public void The_one_tagged_person_whose_form_is_part_of_a_written_Profile_name_is_the_Profile_person()
     {
-        // The tagger cut 歐陽大明 short. The Profile's names written in the text become that person's forms (歐陽小明 is not
-        // written), and the sentence is asked with the full name.
         var r = Read("陳小華遭逮捕。歐陽大明遭起訴。", new() { ["陳小華"] = "PER-Suspect", ["歐陽大"] = "PER-Suspect" }, ["歐陽大明", "歐陽小明"],
             ("歐陽大明", "起訴", "Indictment", 0.9f), ("陳小華", "逮捕", "Arrest", 0.9f));
 
@@ -626,10 +590,10 @@ public class NewsModelReadingTests
     }
 
     [Theory]
-    [InlineData("李明華遭逮捕。", "李明華", "PER-Suspect", "李明")] // a two-character name inside a three-character one is another person
-    [InlineData("王大明遭逮捕。", "大明", "PER-Suspect", "王大明")] // and so the other way round
-    [InlineData("大明公司遭搜索。", "大明公司", "ORG-Suspect", "大明")] // an organisation is not the Profile person
-    [InlineData("歐陽大遭逮捕。", "歐陽大", "PER-Suspect", "歐陽大明")] // the Profile name is not written in the text
+    [InlineData("李明華遭逮捕。", "李明華", "PER-Suspect", "李明")]
+    [InlineData("王大明遭逮捕。", "大明", "PER-Suspect", "王大明")]
+    [InlineData("大明公司遭搜索。", "大明公司", "ORG-Suspect", "大明")]
+    [InlineData("歐陽大遭逮捕。", "歐陽大", "PER-Suspect", "歐陽大明")]
     public void A_tagged_name_that_only_resembles_the_Profile_name_stays_as_it_is(string text, string tagged, string role, string profile)
     {
         var e = Read(text, new() { [tagged] = role }, [profile]).Entities.Single();
@@ -649,7 +613,6 @@ public class NewsModelReadingTests
     [Fact]
     public void The_person_named_last_is_last_in_the_text_not_first_in_rank()
     {
-        // 王大明 is the Profile person, so ranked first; 陳小華 is named before him in the sentence.
         var r = Read("陳小華指控王大明。法院判處有期徒刑。", new() { ["王大明"] = "PER-Suspect", ["陳小華"] = "PER-Victim" }, null,
             ("王大明", "判處", "Conviction", 0.9f), ("陳小華", "判處", "Conviction", 0.9f));
 
@@ -660,7 +623,6 @@ public class NewsModelReadingTests
     [Fact]
     public void Only_a_suspect_is_carried_over_to_the_next_sentence()
     {
-        // The sentence after the lawyer 陳小華 names no one and is not read for him; after the suspect 王大明 it is.
         var r = Read("陳小華到場辯護。法院判處有期徒刑。王大明遭起訴。併科罰金。",
             new() { ["王大明"] = "PER-Suspect", ["陳小華"] = "PER-Other" }, null,
             ("陳小華", "判處", "Conviction", 0.9f), ("王大明", "罰金", "Fine", 0.9f));

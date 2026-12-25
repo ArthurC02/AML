@@ -15,11 +15,6 @@ using Aml.Infra.PublicTextReading.Web.Html;
 
 namespace Aml.Tests;
 
-/// <summary>
-/// A Unit case is judged warm (poc-delivery-plan.md#speed-and-determinism): only when harness/unit-time.ps1 reruns the cases
-/// over the limit does it set this switch, and this hand-written list of the product's entry points then runs before any
-/// test. A first-use path it leaves out still lands on its test: add the entry point here or fix the cost in the product.
-/// </summary>
 public sealed class UnitWarmUp
 {
     public const string Switch = "AML_UNIT_WARM_UP";
@@ -53,7 +48,6 @@ public sealed class UnitWarmUp
         WarmPairedEvidence();
     }
 
-    // The opt-in news reading with every paired-evidence model answering, so each of its stages runs once.
     private static void WarmPairedEvidence()
     {
         static List<TextToken> Characters(string t) => [.. t.Select((c, i) => (c, i)).Where(x => !char.IsWhiteSpace(x.c)).Select(x => new TextToken(100000 + x.c, x.i, x.i + 1))];

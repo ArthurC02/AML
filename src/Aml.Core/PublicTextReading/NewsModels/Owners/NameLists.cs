@@ -2,13 +2,8 @@ using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Owners;
 
-/// <summary>A listed name in sentence <paramref name="J"/>: the roster subject named (<paramref name="Who"/>), the subjects of its
-/// list (<paramref name="Members"/>) and the sentence's other subjects (<paramref name="Peers"/>), with the whole sentence and the
-/// name's local scope.</summary>
 internal sealed record ListSite(int J, int Who, int[] Members, int[] Peers, string Name, string Whole, string Local);
 
-/// <summary>Names joined by list marks in a sentence naming two roster subjects or more, and the local scope of each: the list's
-/// clause with only that name in it (watchlist-and-adverse-information.md#owners).</summary>
 internal static class NameLists
 {
     internal const int MaxGap = 5;
@@ -17,7 +12,6 @@ internal static class NameLists
 
     private sealed record Placed(int Who, int Start, int End);
 
-    /// <summary>Each form of two characters or more, longest first, at every place no longer form starts at; by place.</summary>
     internal static int[][] Positions(string body, IEnumerable<string> forms)
     {
         var marked = new List<int[]>();
@@ -26,13 +20,11 @@ internal static class NameLists
         return [.. marked.OrderBy(q => q[0])];
     }
 
-    // Unlike FormPlaces.Apart, the next is looked for one character on, so places may overlap.
     private static IEnumerable<int> Places(string body, string name)
     {
         for (int p = 0; (p = body.IndexOf(name, p, StringComparison.OrdinalIgnoreCase)) >= 0; p++) yield return p;
     }
 
-    /// <summary>The sites of the roster subjects (by their forms) in each sentence of the text, with both texts fitting the model.</summary>
     internal static IEnumerable<ListSite> Sites(string text, IReadOnlyList<HashSet<string>> roster, Func<string, string, bool> fits) =>
         EventQuestions.Sentences(text).SelectMany((t, j) => Sentence(t, j, roster, fits));
 

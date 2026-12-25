@@ -41,13 +41,11 @@ internal static class PagesEndpoints
         return TypedResults.Ok(new PagesReceived(await service.ReceiveAsync(urls, ct)));
     }
 
-    // PageReceiver is composed only where this host keeps the pages; with Platform:Url the page comes without a job.
     private static async Task<Results<Ok<ReceivedPage>, NotFound, ProblemHttpResult>> GetPageAsync(string pageId, string? view, IReceivedPages service,
         [FromServices] PageReceiver? local, CancellationToken ct)
     {
         if (view is not (null or "summary" or "full"))
             return Problems.Of(Problems.InvalidRequest, $"Unknown view '{view}'.", "Send view=summary (default) or view=full.", new { parameter = "view" });
-        // Bound as text, so an id of another shape is the unknown page's 404, not a binding failure.
         if (!PageId.TryParse(pageId, out var id)) return TypedResults.NotFound();
         var found = local is not null ? await local.GetWithJobAsync(id, ct)
             : await service.GetAsync(id, ct) is { } platformPage ? new PageUnderJob(platformPage, null, null) : null;
@@ -56,14 +54,12 @@ internal static class PagesEndpoints
     }
 }
 
-/// <summary>The page with the job it is queued under, which the page record does not hold (external-sources.md#received-url-source-2).</summary>
 internal sealed record ReceivedPage : PageRecord
 {
     public ReceivedPage(PageRecord page, JobId? jobId, BatchId? batchId) : base(page) => (JobId, BatchId) = (jobId, batchId);
 
-    // How JSON reads it: its parameters are the page's positional ones, so the schema requires what PageRecord's does.
     [JsonConstructor]
-    private ReceivedPage(PageId pageId, string url, PageStatus status, DateTimeOffset requestedAt, JobId? jobId, BatchId? batchId)
+    internal ReceivedPage(PageId pageId, string url, PageStatus status, DateTimeOffset requestedAt, JobId? jobId, BatchId? batchId)
         : this(new PageRecord(pageId, url, status, requestedAt), jobId, batchId) { }
 
     public JobId? JobId { get; init; }
@@ -71,11 +67,9 @@ internal sealed record ReceivedPage : PageRecord
     public BatchId? BatchId { get; init; }
 }
 
-/// <summary>The URLs of one request; at most <see cref="MaxUrls"/>, what the platform's readUrls takes in one request.</summary>
 internal sealed record PageRequest(IReadOnlyList<string?>? Urls)
 {
     public const int MaxUrls = ReadUrlsRequest.MaxUrls;
 }
 
-/// <summary>One entry per URL of the request, in its order.</summary>
 internal sealed record PagesReceived(IReadOnlyList<ReceivedUrl> Pages);

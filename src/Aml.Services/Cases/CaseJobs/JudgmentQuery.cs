@@ -6,7 +6,6 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Services.Cases.CaseJobs;
 
-/// <param name="EveryNameSent">False when a name of the subject is not among the forms, so not finding it says nothing.</param>
 public sealed record JudgmentQuery(IReadOnlyList<string> NameForms, int? BirthYear, bool EveryNameSent)
 {
     public static JudgmentQuery Of(ScreenedSubject subject, DateOnly today)
@@ -16,7 +15,6 @@ public sealed record JudgmentQuery(IReadOnlyList<string> NameForms, int? BirthYe
         return new(sent, BirthYearOf(subject.DateOfBirth, today), sent.Count > 0 && sent.Count == names.Count);
     }
 
-    // A masked name's key is of no person: nobody would be found under it.
     private static bool IsWhole(string name) => name.Length <= LookupPersonsRequest.MaxNameFormLength && !TextFolding.Nfkc(name).Any(c => TextCharacters.IsMaskSymbol(c) || c == '*');
 
     private static int? BirthYearOf(PartialDate? birth, DateOnly today) =>

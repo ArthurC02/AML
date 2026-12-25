@@ -10,10 +10,6 @@ using static Aml.Tests.ListSearchFiles;
 
 namespace Aml.Tests.Architecture.Cases;
 
-/// <summary>
-/// The list search through the API (identity-adjudication.md#retrieval-modes) on a list that changes on every read:
-/// each search endpoint answers 503 LIST_CHANGING with Retry-After and logs no failure. Invented data.
-/// </summary>
 [Architecture(typeof(CaseListSearch))]
 public sealed class ListSearchApiRetryTests(ApiHost api) : IClassFixture<ApiHost>
 {
@@ -36,7 +32,6 @@ public sealed class ListSearchApiRetryTests(ApiHost api) : IClassFixture<ApiHost
     {
         var ct = TestContext.Current.CancellationToken;
         var logs = new ErrorLogs();
-        // The server runs each request in this test's flow, so FlowMeasurements hears this test's answers only.
         await using var changing = api.WithWebHostBuilder(b => b
             .ConfigureTestServices(s => s.AddSingleton<ILoggerProvider>(logs).AddSingleton<Services.Ports.IListStore>(sp =>
                 new AlwaysChangingStore(ActivatorUtilities.CreateInstance<Infra.PartiesAndLists.Persistence.ListStore>(sp)))
@@ -62,13 +57,10 @@ public sealed class ListSearchApiRetryTests(ApiHost api) : IClassFixture<ApiHost
         using (var r = await http.PostAsJsonAsync("/api/v1/batches", new[] { new { subjectRef = "s-changing", triggerEventId = "e-batch", files, searchList = true } }, ct))
             await Unavailable(r);
         Assert.Empty(logs.Errors);
-        // A 503 LIST_CHANGING is not the platform's: not counted as PLATFORM_UNAVAILABLE. The one analysis stored above is
-        // heard, so this test's requests do reach the listener.
         Assert.Empty(platformUnavailable.Seen);
         Assert.Single(analyses.Seen);
     }
 
-    /// <summary>The real list store whose version moves on every read, as during a long import.</summary>
     private sealed class AlwaysChangingStore(Services.Ports.IListStore inner) : Services.Ports.IListStore
     {
         private long _version;
@@ -86,7 +78,6 @@ public sealed class ListSearchApiRetryTests(ApiHost api) : IClassFixture<ApiHost
         public Task<long> VersionAsync(CancellationToken ct) => Task.FromResult(Interlocked.Increment(ref _version));
     }
 
-    /// <summary>Every log entry at Error or above, whatever its category.</summary>
     private sealed class ErrorLogs : ILoggerProvider, ILogger
     {
         public System.Collections.Concurrent.ConcurrentQueue<string> Errors { get; } = new();

@@ -8,7 +8,6 @@ using Aml.Services.Search;
 
 namespace Aml.Api.Search;
 
-/// <summary>Over the <see cref="IGroundingSearch"/> composed before it; none: POST /api/v1/cases/{caseId}/searches answers SEARCH_NOT_CONFIGURED.</summary>
 internal static partial class SearchRunConfiguration
 {
     public static void AddSearchRuns(this IServiceCollection services, IConfiguration configuration, BatchOptions batchOptions)

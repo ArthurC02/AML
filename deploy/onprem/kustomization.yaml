@@ -1,5 +1,3 @@
-# The bank host on the bank's cluster (docs/feature/system-overview.md#infrastructure-definitions). Definitions only:
-# rendered in CI (kubectl kustomize deploy/onprem), never applied by this repository.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: aml
@@ -8,6 +6,6 @@ resources:
   - bank.yaml
   - networkpolicy.yaml
 images:
-  - name: aml-bank            # the bank image (deploy/Dockerfile, target bank)
-    newName: aml-bank         # to be set: the bank's registry path (edit here, or kustomize edit set image, deploy/README.md)
+  - name: aml-bank
+    newName: aml-bank
     newTag: to-be-set

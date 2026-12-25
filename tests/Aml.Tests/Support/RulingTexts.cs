@@ -1,6 +1,5 @@
 namespace Aml.Tests;
 
-/// <summary>Invented rulings, one for each ruling reader that gives a stage, read by the stage readers' tests and the news condition's.</summary>
 public static class RulingTexts
 {
     public const string OrderedJudgment = "被告 張文華\n上列被告因詐欺案件，經檢察官提起公訴，本院判決如下：\n主 文\n張文華犯詐欺取財罪，處有期徒刑一年。\n理 由\n被告張文華坦承犯行。";

@@ -2,11 +2,6 @@ using System.Runtime.InteropServices;
 
 namespace Aml.Infra.SharedKernel.Html;
 
-/// <summary>
-/// The processor time the calling thread has used: the work it has done, to which other work on a busy machine does not
-/// add as it adds to the elapsed time. A budget counted in it gives a page the same answer on a loaded machine as on an
-/// idle one. On Windows it moves a scheduler tick (15.6 ms) at a time.
-/// </summary>
 internal static class ThreadTime
 {
     public static TimeSpan Now
@@ -15,7 +10,7 @@ internal static class ThreadTime
         {
             if (OperatingSystem.IsWindows())
                 return GetThreadTimes(GetCurrentThread(), out _, out _, out var kernel, out var user)
-                    ? TimeSpan.FromTicks(kernel + user) // 100 ns units, as a TimeSpan's ticks
+                    ? TimeSpan.FromTicks(kernel + user)
                     : throw new InvalidOperationException("GetThreadTimes failed");
             return clock_gettime(OperatingSystem.IsMacOS() ? MacThreadClock : LinuxThreadClock, out var t) == 0
                 ? TimeSpan.FromTicks(t.Seconds * TimeSpan.TicksPerSecond + t.Nanoseconds / 100)
@@ -23,7 +18,6 @@ internal static class ThreadTime
         }
     }
 
-    // CLOCK_THREAD_CPUTIME_ID
     private const int LinuxThreadClock = 3, MacThreadClock = 16;
 
     [StructLayout(LayoutKind.Sequential)]

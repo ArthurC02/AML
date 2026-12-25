@@ -7,7 +7,7 @@ internal static class EventQuery
 {
     private const int EventMaxTokens = 512;
     internal const int EventCrop = 460;
-    internal const long MentionOpen = 1, MentionClose = 2; // [unused1], [unused2]
+    internal const long MentionOpen = 1, MentionClose = 2;
 
     internal static bool Fits(BertWordPiece tokenizer, string form, string sentence)
     {
@@ -18,7 +18,6 @@ internal static class EventQuery
             .SequenceEqual(sentence.Split(form, StringSplitOptions.None).Select(s => s.Length));
     }
 
-    // The markers say which of the people named the question is about.
     internal static (long[] Ids, long[] Types) Input(BertWordPiece tokenizer, string mention, string sentence)
     {
         mention = TextFolding.NfkcKeepingLength(mention, false); sentence = TextFolding.NfkcKeepingLength(sentence, false);

@@ -11,7 +11,6 @@ internal sealed class XlsxPackage : IDisposable
 
     public XlsxPackage(Stream output, DateTimeOffset stamp)
     {
-        // Zip entry times are DOS times (1980-2107), local to no zone; the stamp keeps the bytes reproducible.
         entryTime = new DateTimeOffset(Math.Clamp(stamp.UtcDateTime.Ticks, new DateTime(1980, 1, 2).Ticks, new DateTime(2107, 12, 31).Ticks), TimeSpan.Zero);
         zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
     }

@@ -13,8 +13,6 @@ using platform::Aml.Platform.Roles;
 
 namespace Aml.Tests;
 
-/// <summary>The platform's services (cloud-platform.md#services), one host a role with the settings the infrastructure gives it, over
-/// one <see cref="CloudStandIn"/>.</summary>
 public static class CloudRoles
 {
     public const string SearchUrl = "https://search.example.test";
@@ -38,8 +36,6 @@ public static class CloudRoles
     private static readonly (string, string)[] Reader =
         [("GoogleCloud:Dataset", "facts"), ("StageModels:LlmUrl", "http://gemma.example.test:11434"), ("StageModels:LlmModel", "gemma-test")];
 
-    /// <summary>With no language model, whatever the settings name: its client is its own, and would call out.</summary>
-    /// <param name="web">What acquisition fetches from.</param>
     public static PlatformHost Host(string role, CloudStandIn cloud, TimeProvider clock, HttpMessageHandler? search = null, WebStub? web = null, ILoggerProvider? log = null,
         Action<IServiceCollection>? services = null, params (string Key, string Value)[] settings) =>
         new(s =>
@@ -55,7 +51,6 @@ public static class CloudRoles
 
     public static WebStub Web(Func<(HttpStatusCode, string, byte[])> article) => new(u => u.AbsolutePath == "/robots.txt" ? (HttpStatusCode.NotFound, "text/plain", []) : article());
 
-    /// <summary>A task as the queue delivers it, to the path it was made for.</summary>
     public static HttpRequestMessage Delivery(System.Text.Json.JsonElement task, int retries)
     {
         var http = task.GetProperty("httpRequest");
@@ -69,7 +64,6 @@ public static class CloudRoles
     public static StringContent Json(string body) => new(body, Encoding.UTF8, "application/json");
 }
 
-/// <summary>Another host's requests as they arrive: each one's line and headers, then its answer.</summary>
 public sealed class Arrivals(HttpMessageHandler host) : DelegatingHandler(host)
 {
     public List<string> Seen { get; } = [];

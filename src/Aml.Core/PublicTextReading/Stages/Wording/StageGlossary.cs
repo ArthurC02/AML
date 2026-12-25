@@ -1,12 +1,7 @@
 namespace Aml.Core.PublicTextReading.Stages.Wording;
 
-/// <summary>
-/// The words and limits of the stage rules (the procedure events read their patterns too). Each word list is plain words
-/// separated by |, no regex syntax; <see cref="StagePatterns"/> composes its patterns from them.
-/// </summary>
 internal static class StageGlossary
 {
-    /// <summary>Read before an indictment, so 不起訴 is never INDICTED.</summary>
     internal const string DismissalWords = "不起訴|緩起訴|撤回起訴|撤回公訴|不予起訴|免予起訴";
 
     internal const string NotProsecutedBefore = "不|不予|未|未經";
@@ -15,17 +10,14 @@ internal static class StageGlossary
 
     internal const string IndictmentNouns = "罪名|法條";
 
-    /// <summary>A word that may also stand for a request or a penalty range would read those as convictions.</summary>
     internal const string ConvictionWords = "判處|判刑|判決有罪|有罪確定";
 
-    /// <summary>No word may begin another: some patterns use the list in another order.</summary>
     internal const string Penalties = "有期徒刑|無期徒刑|死刑|拘役|罰金";
 
     internal const string CombinedPenalties = "有期徒刑|拘役|罰金";
 
     internal const string TermUnits = "年|個月|月";
 
-    /// <summary>A verb of claiming (堅稱) added here would read a claim of innocence as ACQUITTED.</summary>
     internal const string AcquittalRulingVerbs = "判決|改判|宣判|獲判";
 
     internal const string NotAcquittalAfter = "推定|判決";
@@ -44,7 +36,6 @@ internal static class StageGlossary
 
     internal const string TriedElsewhereNotes = "審理中|另案審理";
 
-    /// <summary>With no stage read, these make the person ALLEGED.</summary>
     internal const string InvestigationWords = "偵辦|調查";
 
     internal static readonly string[] Investigation = InvestigationWords.Split('|');
@@ -57,23 +48,18 @@ internal static class StageGlossary
 
     internal const string NotThisOrderWords = "無罪|原審|第一審|上訴|前經";
 
-    /// <summary>The only defendant's names carry it: a one-defendant order may say 被告無罪 without the name.</summary>
     internal const string Defendant = "被告";
 
-    /// <summary>A longer word stands before the word it begins with (上訴人即 before 上訴人).</summary>
     internal const string DefendantLinePrefixes = "上訴人即|上訴人|聲請人即|抗告人即|即";
 
-    /// <summary>A kind left out lets the counsel's names run on as defendants.</summary>
     internal const string CounselKinds = "選任|指定|公設|義務|共同選任|共同指定";
 
     internal const string AgentKinds = "訴訟|法定|告訴";
 
     internal const string OtherPartyHeads = "上列|輔佐人";
 
-    /// <summary>A role that is the defendant's own would cut their block short.</summary>
     internal const string OtherPartyRoles = "公訴人|上訴人|告訴人|參與人|被害人|具保人|聲請人|受刑人|抗告人|檢察官";
 
-    /// <summary>A word that may begin a name would drop that defendant.</summary>
     internal const string OpeningGoesOnWords = "提起|不服|上訴";
 
     internal static readonly string[] OpeningGoesOn = OpeningGoesOnWords.Split('|');
@@ -84,7 +70,6 @@ internal static class StageGlossary
 
     internal static readonly string[] ListGoesOn = ListGoesOnWords.Split('|');
 
-    /// <summary>From such a clause to the next naming the person, in its sentence, the stage keywords are not theirs.</summary>
     internal const string OtherPersonOpenerWords = "同案";
 
     internal static readonly string[] OtherPersonOpeners = OtherPersonOpenerWords.Split('|');
@@ -107,7 +92,6 @@ internal static class StageGlossary
 
     internal const int MaxOpeningDefendants = 100;
 
-    /// <summary>An order with no 事實 / 理由 heading is read for this many lines; also the lines looked at for a release's heading.</summary>
     internal const int MaxOrderLines = 40;
 
     internal const int MaxReleaseLines = 400;

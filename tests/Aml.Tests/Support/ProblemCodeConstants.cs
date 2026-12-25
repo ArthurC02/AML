@@ -3,7 +3,6 @@ using System.Text.RegularExpressions;
 
 namespace Aml.Tests;
 
-/// <summary>Test helper: the code-shaped (upper snake case) string constants of the given assemblies' types.</summary>
 public static partial class ProblemCodeConstants
 {
     public static IEnumerable<string> Of(params Assembly[] assemblies) =>

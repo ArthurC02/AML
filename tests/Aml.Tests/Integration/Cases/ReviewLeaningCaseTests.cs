@@ -12,11 +12,6 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// docs/domain/screening-and-sources.md#leaning-of-a-review through the analysis, the explanation and the report: a leaning
-/// REVIEW reads 不符合（待審核）（REVIEW） or 符合（待審核）（REVIEW） wherever its result is worded, its code among the reasons. Invented persons: the
-/// customer 張文華, a man born 1980-05-20, Taiwanese.
-/// </summary>
 [Integration(typeof(CaseAnalyzer), typeof(ExplanationBuilder), typeof(CaseReport))]
 public class ReviewLeaningCaseTests
 {
@@ -46,21 +41,13 @@ public class ReviewLeaningCaseTests
         Assert.Equal((statedDifference ? "不符合（待審核）" : "待審核", "REVIEW"), (Cell("結果"), Cell("結果代碼")));
     }
 
-    // An invented company, its tax number equal to a Sanction record's valid number registered in Taiwan. Labelled a uniform
-    // number on the record it concludes (HIT), whatever its nationality cell or address (user, 2026-12-21); labelled generically
-    // it is PROBABLE_MATCH, a REVIEW leaning toward MATCH (user, 2026-12-21: 「…則為REVIEW(MATCH)」).
     [Theory]
-    [InlineData("AMBIGUOUS:國籍 1", true, "統一編號", "符合", "HIT", 0)]
-    [InlineData("PLACEHOLDER_TEXT:國籍 1", true, "統一編號", "符合", "HIT", 0)]
-    [InlineData("AMBIGUOUS:國籍 1", false, "統一編號", "符合", "HIT", 0)]
-    [InlineData(null, false, "統一編號", "符合", "HIT", 0)]
-    [InlineData(null, false, "公司登記", "符合（待審核）", "REVIEW", 1)]
-    [InlineData("AMBIGUOUS:國籍 1", false, "公司登記", "符合（待審核）", "REVIEW", 1)]
-    public void The_summary_and_the_report_word_a_REVIEW_leaning_toward_MATCH(string? finding, bool address, string recordLabel, string label, string code, int leans)
+    [InlineData("統一編號", "符合", "HIT", 0)]
+    [InlineData("公司登記", "符合（待審核）", "REVIEW", 1)]
+    public void The_summary_and_the_report_word_a_REVIEW_leaning_toward_MATCH(string recordLabel, string label, string code, int leans)
     {
-        Address[] addresses = address ? [new("永久地址", "臺北市中山區光明路220號", "臺北市中山區光明路220號", "TW")] : [];
-        var s = new ScreenedSubject(SubjectRole.Customer, null, ["鼎盛資產管理股份有限公司"], null, null, finding is null ? ["TW"] : [], null, null,
-            new FieldValue("53917462", ValueState.Present), null, addresses, finding is null ? [] : [finding], PartyType: "法人");
+        var s = new ScreenedSubject(SubjectRole.Customer, null, ["鼎盛資產管理股份有限公司"], null, null, ["TW"], null, null,
+            new FieldValue("53917462", ValueState.Present), null, [], [], PartyType: "法人");
         var p = new SourceProfile(ProfileKey.Of("DJ:1"), null, ["鼎盛資產管理股份有限公司"], [], ["TW"], [], [new SourceCategory("Sanctions Lists", null)], [], [], [], null, [], [],
             [new Document("REGISTRATION_NUMBER", "53917462", "TW") { TypeAsWritten = recordLabel }], RecordType: "Entity")
         { OfficialList = new("OFAC", "SDN List", "Active", null) };

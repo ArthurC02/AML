@@ -4,15 +4,11 @@ using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventQuestio
 
 namespace Aml.Core.PublicTextReading.NewsModels.CrossSentence;
 
-/// <summary>A question asked again with the sentences before it (watchlist-and-adverse-information.md#cross-sentence-inputs).</summary>
 internal static class EarlierContext
 {
     internal const int MinForm = 2, MaxBack = 4, Labels = EventLabels.WithoutLast;
     private const string Joint = "。";
 
-    /// <summary>The earlier text of (form, sentence): back to the nearest of the four sentences before naming the form, else the
-    /// one before; null for a sentence written more than once, a form under two characters, a sentence naming the form, or the
-    /// first sentence.</summary>
     internal static string? Earlier(IReadOnlyList<string> lines, IReadOnlyDictionary<string, int> once, string form, string line)
     {
         int j = once.GetValueOrDefault(line, -1);
@@ -24,8 +20,6 @@ internal static class EarlierContext
         return string.Join(Joint, lines.Skip(begin).Take(j - begin));
     }
 
-    /// <summary>The context answers of each distinct (form, sentence) asked, the model asked once each; null when an answer is not
-    /// <see cref="Labels"/> wide.</summary>
     internal static Dictionary<(string Form, string Sentence), float[]>? Read(IReadOnlyList<string> lines, IEnumerable<Question> questions, IEventEvidenceModels models)
     {
         var once = lines.Select((s, j) => (s, j)).GroupBy(x => x.s).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.First().j);

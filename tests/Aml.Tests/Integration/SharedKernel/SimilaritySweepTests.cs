@@ -3,10 +3,6 @@ using Aml.Core.SharedKernel.Normalization.NameForms;
 
 namespace Aml.Tests.Integration.SharedKernel;
 
-/// <summary>
-/// The bit-parallel similarity equals the textbook algorithms exactly on 4,000 seeded random pairs; the textbook
-/// versions live here as the oracle.
-/// </summary>
 [Integration(typeof(Similarity))]
 public class SimilaritySweepTests
 {
@@ -55,7 +51,6 @@ public class SimilaritySweepTests
         return jaro + prefix * 0.1 * (1 - jaro);
     }
 
-    // Small alphabets make matches, repeats and transpositions common; the CJK extension B characters are surrogate pairs.
     private static readonly string[][] Alphabets = [["A", "B", "C"], ["陳", "志", "明", "𥕢"], ["A", "B", "陳", "𥕢", "?"]];
 
     private static string RandomString(Random random, string[] alphabet, int codePoints)

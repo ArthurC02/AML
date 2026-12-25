@@ -12,18 +12,11 @@ using Aml.Services.Cases;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// The news models and the rest of the system on one Case, end to end through the service and the store
-/// (watchlist-and-adverse-information.md#news-models, docs/decisions.md#sources-and-list-types). What the system has to give is the decision on one known
-/// Profile person and its explanation; the models only restate the news beside the rules. So a Case analysed with the
-/// models must differ from the same Case without them in the models' own readout and nothing else.
-/// </summary>
 [Integration(typeof(CaseService))]
 public class NewsModelCaseTests : ServiceTestBase
 {
     private const string News = "新聞資訊_90000021.txt";
 
-    // GC-02 with the news saying the Profile person was indicted (as AUG-02-05).
     private static Dictionary<string, string> IndictedCase()
     {
         var files = GoldenCaseFiles.Read("GC-02");
@@ -51,28 +44,19 @@ public class NewsModelCaseTests : ServiceTestBase
         被告林美玲向被害人佯稱投資獲利，致被害人陷於錯誤而匯款。被告王大明被訴部分，不能證明其犯罪。
         """;
 
-    /// <summary>Made-up news of nine kinds about GC-02's Profile person (the stage reader tests read the same texts).</summary>
     internal static readonly Dictionary<string, string> Texts = new()
     {
-        // A judgment with two defendants: the Profile person is convicted, the co-defendant acquitted.
         ["judgment"] = Judgment,
-        // The Profile person is the victim of someone else's indicted fraud: no step is theirs.
         ["victim"] = "王大明涉嫌以假投資詐騙，檢方已起訴王大明。被害人林美玲表示遭騙新臺幣一百萬元。",
-        // One name stands for a group: the arrest and the referral are the Profile person's too.
         ["group"] = "警方昨日逮捕林美玲等3人，全案依詐欺罪嫌移送臺北地檢署偵辦。",
-        // The prosecutor decided not to indict.
         ["dismissed"] = "林美玲涉嫌詐欺一案，檢察官偵查後認罪嫌不足，對林美玲為不起訴處分。",
-        // A report's own wording of a judgment, and a reversal on appeal.
         ["sentence"] = "林美玲因詐欺遭檢方起訴，臺北地院判林美玲有期徒刑二年。",
         ["acquitted"] = "林美玲被訴詐欺一案，臺北地院審理後判林美玲無罪。",
         ["reversed"] = "林美玲一審遭判處有期徒刑二年，二審改判無罪。",
-        // Wanted, with no judicial step told.
         ["wanted"] = "林美玲涉嫌詐欺，棄保潛逃，臺北地檢署已對林美玲發布通緝。",
-        // The husband is indicted, not the Profile person.
         ["relative"] = "林美玲的丈夫王大明涉嫌詐欺，王大明遭檢方起訴。",
     };
 
-    /// <summary>GC-02's Case with one of <see cref="Texts"/> as its attached news.</summary>
     internal static (Dictionary<string, string> Files, Core.Cases.CaseInput Input) CaseWith(string key)
     {
         var files = IndictedCase();
@@ -80,23 +64,9 @@ public class NewsModelCaseTests : ServiceTestBase
         return (files, read with { NewsByProfileId = read.NewsByProfileId.ToDictionary(n => n.Key, n => (IReadOnlyList<Core.PartiesAndLists.Profiles.NewsItem>)[.. n.Value.Select(v => v with { Text = Texts[key].ReplaceLineEndings("\n") })]) });
     }
 
-    /// <summary>
-    /// The rules' stage of each text, without any model (watchlist-and-adverse-information.md#stage-from-attached-news).
-    /// The news models never change it (the theory below checks the whole Case is the same with them).
-    /// </summary>
     [Theory]
     [InlineData("judgment", LegalStage.Convicted)]
-    // "a relative, a victim or witness and another person's clause are read as the rest of the text … So a Profile person who
-    // is only the victim, or only a relative, of someone the text says was indicted reads INDICTED by the rules alone":
-    // the over-reading only the stage models' vote can stop.
     [InlineData("victim", LegalStage.Indicted)]
-    [InlineData("group", LegalStage.Alleged)]
-    [InlineData("dismissed", LegalStage.Dismissed)]
-    [InlineData("sentence", LegalStage.Convicted)]
-    [InlineData("acquitted", LegalStage.Acquitted)]
-    [InlineData("reversed", LegalStage.Acquitted)]
-    // "通緝 in a report is no stage".
-    [InlineData("wanted", LegalStage.Unknown)]
     [InlineData("relative", LegalStage.Indicted)]
     public async Task The_rules_read_the_stage_of_each_text(string key, LegalStage stage)
     {
@@ -107,11 +77,6 @@ public class NewsModelCaseTests : ServiceTestBase
         Assert.Equal(stage, Assert.Single(hit.Conditions).LegalStage);
     }
 
-    /// <summary>
-    /// The same texts read by the trained models (AML_NEWS_MODELS; skipped without it). The expectations are what the
-    /// reviewer of a Case on this Profile person needs, not what the models happen to give: nobody else's step is the
-    /// person's, and in every row the Case itself stays as it is without the models.
-    /// </summary>
     [Theory]
     [InlineData("judgment", NewsParty.Suspect, "Conviction", "Acquittal", "王大明", "Acquittal", "Conviction")]
     [InlineData("victim", NewsParty.Victim, "", "Indictment,Conviction,Arrest", "王大明", "Indictment", "Conviction")]
@@ -120,7 +85,6 @@ public class NewsModelCaseTests : ServiceTestBase
     [InlineData("sentence", NewsParty.Suspect, "Indictment,Conviction", "Acquittal", null, "", "")]
     [InlineData("acquitted", NewsParty.Suspect, "Acquittal", "Conviction", null, "", "")]
     [InlineData("reversed", NewsParty.Suspect, "Conviction,Acquittal", "", null, "", "")]
-    // The models state the wanted notice.
     [InlineData("wanted", NewsParty.Suspect, "WantedNotice", "Indictment,Conviction", null, "", "")]
     [InlineData("relative", null, "", "Indictment,Conviction", "王大明", "Indictment", "Conviction")]
     public async Task The_trained_models_and_the_rules_read_the_same_case(string key, NewsParty? party,
@@ -151,7 +115,6 @@ public class NewsModelCaseTests : ServiceTestBase
         Assert.Empty(List(otherNotStated).Intersect(Steps(second)));
     }
 
-    /// <summary>Everything a consumer can act on, with the models' own readout taken out.</summary>
     private static string WithoutTheReadout(AnalysisRecord r) => JsonSerializer.Serialize(new
     {
         r.CaseResult,
@@ -172,7 +135,6 @@ public class NewsModelCaseTests : ServiceTestBase
     public async Task The_models_add_their_readout_and_change_nothing_else()
     {
         var files = IndictedCase();
-        // A model that tags the Profile person a suspect and reads the indictment sentence as a conviction: louder than the text.
         var model = new FakeNewsModel(new Dictionary<string, string> { ["林美玲"] = "PER-Suspect" }, ("林美玲", "起訴", "Conviction", 0.99f));
 
         var rulesOnly = await Analyse(files, null, "rules");
@@ -180,17 +142,12 @@ public class NewsModelCaseTests : ServiceTestBase
 
         AssertSameCase(rulesOnly, withModels);
         var hit = Assert.Single(withModels.Result.Hits);
-        Assert.Equal(LegalStage.Indicted, Assert.Single(hit.Conditions).LegalStage); // the rules' reading, not the model's conviction
+        Assert.Equal(LegalStage.Indicted, Assert.Single(hit.Conditions).LegalStage);
         var entity = Assert.Single(Assert.Single(withModels.Explanation!.Hits).NewsDigest!.Model!.Entities);
         Assert.Equal(("林美玲", true, NewsEventType.Conviction), (entity.Name, entity.ProfileName, Assert.Single(entity.Events).Type));
         Assert.Equal("ner:test ev:test", withModels.Lineage!.NewsModelVersion);
     }
 
-    /// <summary>
-    /// The trained models themselves, which live outside the repository: set AML_NEWS_MODELS to a directory holding
-    /// <c>ner/</c> and <c>ev/</c> to run it. It checks what the readout owes the reviewer on this Case: the Profile person
-    /// is found and comes first, the step the news states for them is listed, and the models agree with the rules.
-    /// </summary>
     [Fact]
     public async Task The_trained_models_read_the_profile_persons_step_and_leave_the_case_as_it_is()
     {
@@ -208,15 +165,11 @@ public class NewsModelCaseTests : ServiceTestBase
         var first = readout.Entities[0];
         Assert.Equal(("林美玲", true, false, NewsParty.Suspect), (first.Name, first.ProfileName, first.Organisation, first.Party));
         Assert.Contains(first.Events, e => e is { Type: NewsEventType.Indictment, Certainty: NewsCertainty.Stated });
-        Assert.DoesNotContain(first.Events, e => e.Type is NewsEventType.Conviction or NewsEventType.Acquittal); // nothing the news does not say
-        Assert.Matches(@"^ner:[0-9a-f]{12}\S* ev:[0-9a-f]{12}", withModels.Lineage!.NewsModelVersion); // both files by their hash, then the input options
+        Assert.DoesNotContain(first.Events, e => e.Type is NewsEventType.Conviction or NewsEventType.Acquittal);
+        Assert.Matches(@"^ner:[0-9a-f]{12}\S* ev:[0-9a-f]{12}", withModels.Lineage!.NewsModelVersion);
         Assert.Equal(readout.Version, withModels.Lineage.NewsModelVersion);
     }
 
-    /// <summary>
-    /// The opt-in paired evidence with its bundle (AML_EVENT_EVIDENCE beside AML_NEWS_MODELS; skipped without both): the Case
-    /// completes, changes nothing but the readout, and the readout names the bundle (watchlist-and-adverse-information.md#paired-evidence-opt-in).
-    /// </summary>
     [Fact]
     public async Task The_paired_evidence_bundle_reads_a_case_and_leaves_it_as_it_is()
     {

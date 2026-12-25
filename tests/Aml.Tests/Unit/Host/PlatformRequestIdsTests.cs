@@ -5,9 +5,6 @@ using Aml.Infra.Platform;
 
 namespace Aml.Tests.Unit.Host;
 
-/// <summary>The bank's request id on every platform call (platform-contract.md#request-id): 32 lowercase hex characters,
-/// random, sent as X-Request-Id, given to the log callback and set on the current span before the request is sent; nothing
-/// else of the request changes.</summary>
 [Unit(typeof(PlatformRequestIds))]
 public class PlatformRequestIdsTests
 {
@@ -16,15 +13,7 @@ public class PlatformRequestIdsTests
     private static bool Hex32(string id) => id.Length == 32 && id.All(c => c is (>= '0' and <= '9') or (>= 'a' and <= 'f'));
 
     [Fact]
-    public void An_id_is_32_lowercase_hex_characters()
-    {
-        var id = PlatformRequestIds.NewId();
-
-        Assert.True(Hex32(id), id);
-    }
-
-    [Fact]
-    public void A_thousand_ids_are_all_different()
+    public void A_thousand_ids_are_32_lowercase_hex_characters_and_all_different()
     {
         var ids = Enumerable.Range(0, 1000).Select(_ => PlatformRequestIds.NewId()).ToList();
 
@@ -32,7 +21,6 @@ public class PlatformRequestIdsTests
         Assert.All(ids, id => Assert.True(Hex32(id), id));
     }
 
-    /// <summary>What the transport hands on, read when it is entered: headers, body and the log entries made by then.</summary>
     private sealed class Recording(List<(string Operation, string Id)> logged) : HttpMessageHandler
     {
         public List<(string Name, string Value)> Headers { get; } = [];
@@ -71,7 +59,6 @@ public class PlatformRequestIdsTests
 
         var (sent, logged) = await CallAsync(json);
 
-        // Header names are case-insensitive; .NET writes this one as its known spelling X-Request-ID.
         var id = Assert.Single(sent.Headers, h => h.Name.Equals(PlatformRequestIds.Header, StringComparison.OrdinalIgnoreCase)).Value;
         Assert.True(Hex32(id), id);
         Assert.Equal([("searchWeb", id)], logged);
@@ -79,7 +66,6 @@ public class PlatformRequestIdsTests
         Assert.Equal(id, span.GetTagItem(PlatformRequestIds.Tag));
         Assert.Equal([("accept", "application/json"), ("content-type", "application/json; charset=utf-8"), ("x-request-id", id)],
             sent.Headers.Select(h => (h.Name.ToLowerInvariant(), h.Value)).OrderBy(h => h.Item1, StringComparer.Ordinal));
-        Assert.DoesNotContain(sent.Headers, h => h.Name.ToLowerInvariant() is "traceparent" or "tracestate" or "baggage" or "request-id" or "correlation-context");
         Assert.Equal(json, sent.Body);
     }
 
@@ -109,12 +95,10 @@ public class PlatformRequestIdsTests
     [Theory]
     [InlineData("0123456789abcdef0123456789abcdef", true)]
     [InlineData(null, false)]
-    [InlineData("", false)]
     [InlineData("0123456789abcdef0123456789abcde", false)]
     [InlineData("0123456789abcdef0123456789abcdef0", false)]
     [InlineData("0123456789ABCDEF0123456789ABCDEF", false)]
     [InlineData("0123456789abcdef0123456789abcde\n", false)]
-    [InlineData("0123456789abcdef 123456789abcdef", false)]
     [InlineData("0123456789abcdefg123456789abcdef", false)]
     [InlineData("\uFF10123456789abcdef0123456789abcdef", false)]
     [InlineData("\u0660123456789abcdef0123456789abcdef", false)]

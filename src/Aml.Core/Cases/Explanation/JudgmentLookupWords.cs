@@ -7,7 +7,6 @@ namespace Aml.Core.Cases.Explanation;
 
 public static class JudgmentLookupWords
 {
-    /// <summary>What the lookup did and did not check, for the conclusion, the explanation and the report alike.</summary>
     public static string? Said(JudgmentLookup? lookup) => lookup is null ? null
         : (lookup.Complete ? "裁判書查詢完整" : NotCheckedWords.Said("裁判書查詢", "裁判書", lookup.Incomplete.Select(Cause)))
         + Namesakes(lookup)

@@ -8,7 +8,6 @@ using Aml.Services.Ports;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>Repository contract: the same suite must pass on SQL Server or Oracle before either replaces SQLite.</summary>
 [Integration(typeof(CaseStore))]
 public sealed class CaseStoreTests : IDisposable
 {
@@ -54,7 +53,6 @@ public sealed class CaseStoreTests : IDisposable
         Assert.Equal(2, loaded.CurrentRevision);
         Assert.Equal(2, loaded.EffectiveRevision);
         Assert.Equal(CaseStatus.InReview, loaded.Status);
-        // The late revision is kept as history.
         Assert.NotNull(await _store.GetAnalysisAsync(c.CaseId, 1, ct));
         Assert.Equal(ScreeningAssessment.Review, (await _store.GetAnalysisAsync(c.CaseId, 2, ct))!.CaseResult);
     }

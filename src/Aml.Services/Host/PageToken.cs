@@ -11,7 +11,6 @@ public static class PageToken
 
     private const char Separator = '|';
 
-    /// <summary>Expects the rows read one past the page: that extra row only signals a next page.</summary>
     public static (List<T> Page, string? Next) Page<T>(IReadOnlyList<T> rows, int size, Func<T, (DateTimeOffset At, string Id)> key)
     {
         var page = rows.Take(size).ToList();

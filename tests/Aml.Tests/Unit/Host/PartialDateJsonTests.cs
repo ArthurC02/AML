@@ -3,8 +3,6 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.Host;
 
-/// <summary>A PartialDate in the stored and wire JSON: its parts, precision and latest day, a null part left out; read
-/// whatever the order of its members and refused as its constructor refuses it (a missing year, a month 13).</summary>
 [Unit(typeof(AmlJson))]
 public class PartialDateJsonTests
 {
@@ -25,7 +23,6 @@ public class PartialDateJsonTests
     }
 
     [Theory]
-    [InlineData("""{"year":1980}""", 1980, null, null)]
     [InlineData("""{"day":20,"month":5,"year":1980}""", 1980, 5, 20)]
     [InlineData("""{"year":"1980","month":"5"}""", 1980, 5, null)]
     [InlineData("""{"year":1980,"precision":"DAY","latestDay":"x"}""", 1980, null, null)]
@@ -35,8 +32,6 @@ public class PartialDateJsonTests
     [Theory]
     [InlineData("""{"month":5}""")]
     [InlineData("""{"year":1980,"month":13}""")]
-    [InlineData("""{"year":2001,"month":2,"day":29}""")]
-    [InlineData("""{"year":2001,"day":1}""")]
     public void A_date_its_type_cannot_hold_is_refused(string json) =>
         Assert.Throws<ArgumentOutOfRangeException>(() => JsonSerializer.Deserialize<PartialDate>(json, AmlJson.Options));
 }

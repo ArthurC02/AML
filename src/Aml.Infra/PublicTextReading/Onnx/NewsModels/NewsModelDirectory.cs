@@ -5,7 +5,6 @@ using Microsoft.ML.OnnxRuntime;
 
 namespace Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
-/// <summary>The opened pair: its directory, the two configurations, the tag order, the two sessions and the models' hashes.</summary>
 internal sealed record ModelPair(string Directory, JsonElement NerRoot, JsonElement EvRoot, string[] Tags, InferenceSession Ner, InferenceSession Ev,
     SessionOptions Options, (string Ner, string Event) Hashes);
 
@@ -60,7 +59,6 @@ internal static class NewsModelDirectory
 
     private static int ContextVersion(JsonElement evRoot) => evRoot.GetProperty("aml_event_context_version").GetInt32();
 
-    // Read from the configurations the models were loaded by, so a part is named exactly when its model was loaded.
     internal static string ModelVersion(ModelPair pair)
     {
         var (directory, hashes) = (pair.Directory, pair.Hashes);

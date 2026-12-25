@@ -6,11 +6,6 @@ using Aml.Infra.PublicTextReading.Web.Fetch;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 
-/// <summary>
-/// The fetcher's limits on both sides of each boundary (external-sources.md#fetching): redirects, the body, the URL, the
-/// robots.txt limits and its age, and the longest text a page may hold. Pages come from memory; hosts resolve from a table;
-/// time moves only by <see cref="ManualTimeProvider.Advance"/>.
-/// </summary>
 [Architecture(typeof(PoliteFetcher))]
 public class FetchBoundaryTests
 {
@@ -20,8 +15,6 @@ public class FetchBoundaryTests
     private static (HttpStatusCode, string, byte[]) Html(string body) => (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(body));
     private static (HttpStatusCode, string, byte[]) RobotsTxt(string body) => (HttpStatusCode.OK, "text/plain", Encoding.UTF8.GetBytes(body));
     private static (HttpStatusCode, string, byte[]) NoRobots => (HttpStatusCode.NotFound, "text/plain", []);
-
-    // ---- Redirects: at most 5, for a page and for its robots.txt ----
 
     [Theory]
     [InlineData(5, null)]
@@ -43,7 +36,6 @@ public class FetchBoundaryTests
         Assert.Equal(Math.Min(redirects, Aml.Infra.Net.Replies.MaxRedirects) + 1, stub.Requested.Count(p => p.StartsWith("/hop/", StringComparison.Ordinal)));
     }
 
-    // RFC 9309 §2.3.1.2: five redirects of a robots.txt are followed; one left over counts as no robots.txt (§2.3.1.3, unavailable: all allowed).
     [Theory]
     [InlineData(5, "ROBOTS_DISALLOWED")]
     [InlineData(6, null)]
@@ -63,10 +55,6 @@ public class FetchBoundaryTests
         Assert.Equal((problem, problem is null), (got.Problem, got.Page is not null));
     }
 
-    // ---- The body: at most PoliteFetcher.MaxBytes, also when no Content-Length says so ----
-    // A Content-Length over the limit is refused before the body is read (PageFetchTests "/huge"); this body has none, so the
-    // limit is the read's own (ReadAtMost).
-
     [Theory]
     [InlineData(0, true)]
     [InlineData(1, false)]
@@ -79,7 +67,6 @@ public class FetchBoundaryTests
         Assert.Equal(taken ? (PoliteFetcher.MaxBytes, null) : (0, "TOO_LARGE"), (got.Page?.Body.Length ?? 0, got.Problem));
     }
 
-    /// <summary>No robots.txt, and every page an HTML body of the given length sent without a Content-Length.</summary>
     private sealed class Chunked(int length) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -92,13 +79,10 @@ public class FetchBoundaryTests
         }
     }
 
-    /// <summary>A stream whose length cannot be known in advance, as a chunked reply's.</summary>
     private sealed class Unseekable(byte[] bytes) : MemoryStream(bytes)
     {
         public override bool CanSeek => false;
     }
-
-    // ---- The URL: at most 2,048 characters as sent (escaped) ----
 
     [Fact]
     public void A_url_of_exactly_2048_characters_is_taken()
@@ -108,19 +92,14 @@ public class FetchBoundaryTests
         Assert.Equal((url, null), PageUrl.Read(url));
     }
 
-    // 300 CJK characters are 326 characters as written and 2,726 once escaped (9 a character).
     [Fact]
     public void A_url_short_as_written_but_over_the_limit_once_escaped_is_refused() =>
         Assert.Equal((null, "over 2048 characters"), PageUrl.Read("https://news.example.test/" + new string('文', 300)));
 
-    // 2,044 characters as sent, its host as written; the canonical text writes the host's three characters as xn--tfr62nq6g.
     [Fact]
     public void A_url_over_the_limit_only_in_its_canonical_text_is_refused() =>
         Assert.Equal((null, "over 2048 characters"), PageUrl.Read("https://新聞網.test/" + new string('a', 2044 - "https://新聞網.test/".Length)));
 
-    // ---- robots.txt limits ----
-
-    // Robots.MaxBytes of it is read: a rule whose last character lies past it is read without that character.
     [Theory]
     [InlineData(0, true)]
     [InlineData(1, false)]
@@ -137,7 +116,6 @@ public class FetchBoundaryTests
         Assert.Equal(allowed ? null : "ROBOTS_DISALLOWED", got.Problem);
     }
 
-    // At most 1,000 rules a group and 10,000 lines are read: the last rule within them holds, one past them is not read.
     [Theory]
     [InlineData(999, false)]
     [InlineData(1_000, true)]
@@ -153,7 +131,6 @@ public class FetchBoundaryTests
     [InlineData(9_999, true)]
     public void A_robots_txt_is_read_up_to_10000_lines(int before, bool allowed)
     {
-        // Line 1 names the group; the rule is line before + 2.
         var text = "User-agent: *\n" + string.Concat(Enumerable.Repeat("#\n", before)) + "Disallow: /last";
 
         Assert.Equal(allowed, Aml.Infra.PublicTextReading.Web.Fetch.Robots.Parse(text, Agent).Allows("/last"));
@@ -167,7 +144,6 @@ public class FetchBoundaryTests
     public void A_crawl_delay_is_at_most_a_minute_and_one_not_a_number_of_seconds_is_ignored(string value, int? seconds) =>
         Assert.Equal(seconds is { } s ? TimeSpan.FromSeconds(s) : null, Aml.Infra.PublicTextReading.Web.Fetch.Robots.Parse($"User-agent: *\nCrawl-delay: {value}", Agent).CrawlDelay);
 
-    // RFC 9309 §2.4: a robots.txt is not used for more than 24 hours; past that it is read again and its new rules obeyed.
     [Theory]
     [InlineData(23 * 60 + 59, 1, null)]
     [InlineData(24 * 60 + 1, 2, "ROBOTS_DISALLOWED")]
@@ -186,8 +162,6 @@ public class FetchBoundaryTests
         Assert.Equal((robotsRequests, problem), (stub.Requested.Count(p => p == "/robots.txt"), got.Problem));
     }
 
-    // ---- The longest text a page may hold: the text readText reads (ReadTextItem.MaxTextLength) ----
-
     [Theory]
     [InlineData(0, null)]
     [InlineData(1, "TEXT_TOO_LONG")]
@@ -200,6 +174,6 @@ public class FetchBoundaryTests
         var page = await WebPages.ReadAsync(fetcher, new Uri("https://news.example.test/long"), Ct);
 
         Assert.Equal((problem, false, problem is null ? ReadTextItem.MaxTextLength : -1), (page.Problem, page.Transient, page.Text?.Length ?? -1));
-        Assert.NotNull(page.ContentHash); // refused with what was fetched, as a page with no main text is
+        Assert.NotNull(page.ContentHash);
     }
 }

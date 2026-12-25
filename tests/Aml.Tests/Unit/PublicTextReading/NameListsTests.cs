@@ -2,7 +2,6 @@ using Aml.Core.PublicTextReading.NewsModels.Owners;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>Names joined in a list and the local scope of each (watchlist-and-adverse-information.md#owners).</summary>
 [Unit(typeof(NameLists))]
 public sealed class NameListsTests
 {
@@ -15,7 +14,6 @@ public sealed class NameListsTests
     [Fact]
     public void A_list_and_a_name_apart_give_each_name_its_own_scope()
     {
-        // 張0文1華2、3李4大5明6遭7羈8押9，10王11小12明13到14庭15。16
         const string Text = "張文華、李大明遭羈押，王小明到庭。";
 
         var sites = NameLists.Sites(Text, Roster, (_, _) => true).ToList();
@@ -34,7 +32,6 @@ public sealed class NameListsTests
     [InlineData("張文華遭羈押。", 0)]
     public void Names_are_listed_when_only_list_marks_and_at_most_five_characters_part_them(string text, int listed)
     {
-        // Names apart without a clause mark between them give no scope that leaves the other out.
         Assert.Equal(listed, NameLists.Sites(text, Roster, (_, _) => true).Count(s => s.Members.Length == 2));
     }
 

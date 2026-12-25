@@ -16,9 +16,6 @@ using static Aml.Tests.Unit.PublicTextReading.ParticipantInputs;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>Pins, on one invented document, every input the paired evidence gives its models in the order given, every question
-/// it asks the event model, and what it decides; the fakes answer from their inputs, so a changed input also changes what follows
-/// (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 [Unit(typeof(PairedEvidenceReading), typeof(OccurrenceRow), typeof(EventFrames), typeof(OwnerFeatures), typeof(AdditionFeatures), typeof(EventSettlement),
     typeof(DecidedEvents), typeof(SentenceMarks), typeof(SubjectMarkedInput), typeof(CastMarkedInput), typeof(BagScore))]
 public sealed class PairedEvidenceCharacterisationTests

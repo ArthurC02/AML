@@ -32,7 +32,6 @@ public static partial class TaiwanAddresses
         ["桃園縣"] = "桃園市",
     };
 
-    // 平鎮, 新市 and 左鎮 hold 市 or 鎮 in their own name, so they are tried first.
     [GeneratedRegex("(?<county>[台臺]北縣|[台臺]中縣|[台臺]南縣|高雄縣|桃園縣)(?<town>平鎮|新市|左鎮|\\p{IsCJKUnifiedIdeographs}{1,3}?)[市鄉鎮]")]
     private static partial Regex OldCounty();
 
@@ -44,7 +43,6 @@ public static partial class TaiwanAddresses
     [GeneratedRegex("^\\d{3,6}$")]
     private static partial Regex PostalCode();
 
-    /// <summary>Null when the text does not parse down to the house number; village and neighborhood are left out.</summary>
     public static string? Key(string address)
     {
         var m = KeyPattern().Match(Normalize(address).Normalized.Replace(OldTai, Tai));

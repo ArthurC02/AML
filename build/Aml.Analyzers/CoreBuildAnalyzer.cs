@@ -7,11 +7,6 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Aml.Analyzers;
 
-/// <summary>
-/// AML0005: Aml.Core takes no package and no framework reference, in its project file or the build files at the root (the
-/// only ones that apply to it), builds on the plain SDK, and no Directory.Build file under src/ adds to it (read in Aml.Core
-/// and in the projects outside src/).
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class CoreBuildAnalyzer : DiagnosticAnalyzer
 {
@@ -30,7 +25,6 @@ public sealed class CoreBuildAnalyzer : DiagnosticAnalyzer
 
     private static void Analyze(CompilationAnalysisContext context, Repository repo)
     {
-        // A build file under src/ that does not import the root one also drops these analyzers there; the test project still reads it.
         if (repo.Project == CoreLayoutAnalyzer.Core || !repo.IsProduct)
             foreach (var (path, file) in repo.Files("src/", "").Where(f => System.IO.Path.GetFileName(f.Path).StartsWith("Directory.Build.", System.StringComparison.Ordinal)))
                 context.At(Rule, Location.Create(file.Path, default, default), $"{path}: no build file under src/");

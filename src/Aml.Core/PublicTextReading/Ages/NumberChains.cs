@@ -11,8 +11,6 @@ internal enum NumberKind { Number, Year, Duration, Link, Other }
 
 internal readonly record struct NumberToken(NumberKind Kind, int Index, int End, int? Age);
 
-/// <summary>One sentence's numbers and what stands between each two, each given its kind in <see cref="Classify"/> alone, and
-/// the chains the kinds make (identity-rules.md#age-stated-in-a-source).</summary>
 internal sealed partial class NumberChains
 {
     private const int FirstYear = 1900, LastYear = 2100, YearDigits = 4;
@@ -32,7 +30,6 @@ internal sealed partial class NumberChains
     [GeneratedRegex($@"\G\s*[{VagueWords}{Plus}{FullYearMarks}]?\s*[{AgeUnits}]")]
     private static partial Regex AgeUnitAfter();
 
-    // Numbers at the even positions, what stands between two at the odd ones.
     private readonly List<NumberToken> _tokens;
     private readonly List<int> _numberStarts;
     private readonly int[] _chainStart, _chainEnd;
@@ -70,7 +67,6 @@ internal sealed partial class NumberChains
     internal IEnumerable<int> Chain(int position) =>
         Enumerable.Range(0, (_chainEnd[position] - _chainStart[position]) / 2 + 1).Select(i => _chainStart[position] + 2 * i);
 
-    /// <summary>A closed form's number in a chain of two or more, or inside a longer number, is not read.</summary>
     internal bool IsLinked(Group n)
     {
         var k = _numberStarts.BinarySearch(n.Index);
@@ -96,15 +92,12 @@ internal sealed partial class NumberChains
     private bool Joins(int p) =>
         p + 2 < _tokens.Count && _tokens[p].Kind == NumberKind.Number && _tokens[p + 1].Kind == NumberKind.Link && _tokens[p + 2].Kind == NumberKind.Number;
 
-    // Every exception is decided here alone, each as narrow as it can be: a four-digit year, a duration, a weekday or a part
-    // (之一), a numeral inside a mention. When in doubt a number is a Number; a mention never decides a gap.
     private static List<NumberToken> Classify(string sentence, bool[] inMention)
     {
         var numbers = NumberRun().Matches(sentence).SelectMany(r => Numbers(sentence, r, inMention)).Where(t => !inMention.AsSpan(t.Index, t.End - t.Index).Contains(true)).ToList();
         return [.. numbers.SelectMany((t, i) => i == 0 ? new[] { t } : new[] { Between(sentence, numbers[i - 1].End, t.Index), t })];
     }
 
-    // A dotted run holding a year (2024.05.01) is its groups apart, the dots between them no link.
     private static IEnumerable<NumberToken> Numbers(string sentence, Match run, bool[] inMention) =>
         !char.IsAsciiDigit(run.Value[0]) ? Numeral(sentence, run, inMention)
         : DigitGroup().Matches(run.Value).Any(g => IsYear(sentence, run.Index + g.Index, g.Value)) ? DigitGroup().Matches(run.Value).Select(g => Digits(sentence, run.Index + g.Index, g.Value))
@@ -122,7 +115,6 @@ internal sealed partial class NumberChains
     private static IEnumerable<NumberToken> Numeral(string sentence, Match run, bool[] inMention) =>
         IsOrdinal(sentence, run, inMention) ? [] : [Number(sentence, run.Index, run.Length, ChineseNumerals.Parse(run.Value))];
 
-    // 週三, 星期五, 之一; never after a word inside a mention (林文周八) nor before an age unit (之五歲).
     private static bool IsOrdinal(string sentence, Match run, bool[] inMention) =>
         run.Length == 1 && !AgeUnitAfter().IsMatch(sentence, run.Index + 1)
         && (Weekdays.Contains(run.Value[0], StringComparison.Ordinal) && WeekWords.Any(w => After(sentence, run.Index, w, inMention))

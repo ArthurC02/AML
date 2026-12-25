@@ -4,7 +4,6 @@ using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.PartiesAndLists.Retrieval;
 
-/// <summary>Same type, issuing country and number, as the direct document match compares them (identity-adjudication.md#retrieval-modes).</summary>
 internal sealed class DocumentRoute
 {
     private readonly FrozenDictionary<string, (ProfileKey ProfileKey, string Name)[]> _profilesByDocumentKey;

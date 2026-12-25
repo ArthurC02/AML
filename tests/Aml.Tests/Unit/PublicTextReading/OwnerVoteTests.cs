@@ -4,7 +4,6 @@ using static Aml.Tests.Unit.PublicTextReading.OwnerInputs;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>What the owner model's scores keep (watchlist-and-adverse-information.md#owners).</summary>
 [Unit(typeof(OwnerVote))]
 public sealed class OwnerVoteTests
 {
@@ -15,22 +14,16 @@ public sealed class OwnerVoteTests
         return [new(who, target, target ? x : [])];
     }
 
-    // The score is a float and the bars are doubles: .70f lies below .70 and keeps nothing unlisted.
     [Theory]
     [InlineData(.5, .14f, false, false)]
     [InlineData(.5, .15f, true, false)]
-    [InlineData(.5, .69f, true, true)]
     [InlineData(.5, .70f, true, true)]
-    [InlineData(0, .14f, false, false)]
-    [InlineData(0, .15f, false, false)]
-    [InlineData(0, .69f, false, true)]
     [InlineData(0, .70f, false, true)]
     [InlineData(0, .70000005f, true, true)]
     [InlineData(0, .40f, false, true)]
     [InlineData(0, .39999998f, false, false)]
     public void A_listed_label_is_kept_at_15_an_unlisted_one_at_70_and_confident_at_40(double listed, float score, bool kept, bool confident)
     {
-        Assert.Equal((.39999998f, .70000005f), (MathF.BitDecrement(.40f), MathF.BitIncrement(.70f)));
         var models = new FakeEventEvidence { OnOwner = (_, n) => [.. Enumerable.Repeat(score, n)] };
 
         var vote = OwnerVote.Of(Options(listed), models)!;

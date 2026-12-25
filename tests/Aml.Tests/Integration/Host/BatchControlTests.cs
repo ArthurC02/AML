@@ -1,4 +1,3 @@
-using System.Reflection;
 using Aml.Infra.Jobs;
 using Aml.Infra.Persistence;
 using Aml.Services.Jobs;
@@ -7,11 +6,6 @@ using Dapper;
 
 namespace Aml.Tests.Integration.Host;
 
-/// <summary>
-/// The job table and batch controls on SQLite: exclusive claim and a unique idempotency key, replayable writes and
-/// their log sync, and a re-run of the dead-lettered items. The ANALYZE_CASE job's invalid input dead-lettered at once:
-/// Integration/Cases/CaseAnalysisJobTests.
-/// </summary>
 [Integration(typeof(BatchService), typeof(JobStore))]
 public sealed class BatchControlTests : IDisposable
 {
@@ -40,7 +34,6 @@ public sealed class BatchControlTests : IDisposable
         Assert.Equal(1, (await _jobs.ListItemsAsync(new("b1"), ct))[0].AttemptCount);
     }
 
-    // The columns allow NULL; a row holding one reads back as no id, as the string did, not as an exception.
     [Fact]
     public async Task A_job_stored_without_a_key_or_a_batch_reads_back_with_none()
     {
@@ -75,27 +68,6 @@ public sealed class BatchControlTests : IDisposable
         Assert.Equal((Full, Full), (await replayable, await durable));
     }
 
-    /// <summary>A job store whose FailAsync counts its callers in, sets <see cref="AllIn"/> at the fourth, then waits for <see cref="Open"/>.</summary>
-    public class GatedFail : DispatchProxy
-    {
-        private int _in;
-        internal IJobStore Inner { get; set; } = null!;
-        internal TaskCompletionSource AllIn { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        internal TaskCompletionSource Open { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
-            targetMethod!.Name == nameof(IJobStore.FailAsync) ? HeldAsync(targetMethod, args) : targetMethod.Invoke(Inner, args);
-
-        private async Task<bool> HeldAsync(MethodInfo targetMethod, object?[]? args)
-        {
-            if (Interlocked.Increment(ref _in) == 4) AllIn.TrySetResult();
-            await Open.Task;
-            return await (Task<bool>)targetMethod.Invoke(Inner, args)!;
-        }
-    }
-
-    // pipeline-api-and-batch.md#durable-batch-execution: a succeeded ANALYZE_CASE keeps no second copy of the customer's input;
-    // a dead letter keeps its payload for the rerun, and a succeeded FETCH_PAGE its own, for the page store to queue it again.
     [Theory]
     [InlineData(JobTypes.AnalyzeCase, true, null)]
     [InlineData(JobTypes.AnalyzeCase, false, "{}")]
@@ -118,11 +90,11 @@ public sealed class BatchControlTests : IDisposable
         var ct = TestContext.Current.CancellationToken;
         for (var i = 1; i <= 4; i++) await _jobs.EnqueueAsync($"j{i}", "T", "b1", $"k{i}", "{}", T0.AddSeconds(i), ct);
         await _jobs.EnqueueAsync("other", "T", "b2", "k-other", "{}", T0, ct);
-        await _jobs.ClaimAsync("a", 3, T0.AddMinutes(1), T0.AddMinutes(5), ct); // "other", j1, j2
+        await _jobs.ClaimAsync("a", 3, T0.AddMinutes(1), T0.AddMinutes(5), ct);
         await _jobs.FailAsync(new("other"), "a", true, "X", T0, T0.AddMinutes(1), ct);
         await _jobs.CompleteAsync(new("j1"), "a", new CaseId("c1"), 1, T0.AddMinutes(1), ct);
         await _jobs.FailAsync(new("j2"), "a", true, "X", T0, T0.AddMinutes(1), ct);
-        await _jobs.ClaimAsync("a", 1, T0.AddMinutes(1), T0.AddMinutes(5), ct); // j3 stays RUNNING, j4 PENDING
+        await _jobs.ClaimAsync("a", 1, T0.AddMinutes(1), T0.AddMinutes(5), ct);
 
         Assert.Equal(1, await _jobs.RerunAsync(new("b1"), T0.AddMinutes(2), ct));
 

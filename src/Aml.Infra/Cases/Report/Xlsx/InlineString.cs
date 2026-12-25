@@ -22,7 +22,6 @@ internal static partial class InlineString
         x.WriteEndElement();
     }
 
-    /// <summary>The text as a cell holds it: without characters XML cannot carry, and within Excel's length per cell.</summary>
     public static string CellText(string text)
     {
         var kept = new StringBuilder(text.Length);
@@ -30,11 +29,10 @@ internal static partial class InlineString
         while (i < text.Length) i += KeepXmlChar(text, i, kept);
         if (kept.Length <= MaxCellText) return kept.ToString();
         var cut = MaxCellText - CutNote.Length;
-        if (char.IsHighSurrogate(kept[cut - 1])) cut--; // never split a pair
+        if (char.IsHighSurrogate(kept[cut - 1])) cut--;
         return kept.ToString(0, cut) + CutNote;
     }
 
-    // Keeps a surrogate pair whole, drops a lone surrogate and any other character XML cannot carry; returns the characters read.
     private static int KeepXmlChar(string text, int i, StringBuilder kept)
     {
         var ch = text[i];
@@ -47,10 +45,6 @@ internal static partial class InlineString
         return 1;
     }
 
-    /// <summary>
-    /// Excel reads <c>_xHHHH_</c> in cell text as an escaped character (ST_Xstring), so text that holds one literally
-    /// escapes its underscore as <c>_x005F_</c>; the cell then shows the text as given.
-    /// </summary>
     public static string Escaped(string text) => EscapeLike().Replace(text, "_x005F_$1");
 
     [System.Text.RegularExpressions.GeneratedRegex("_(x[0-9A-Fa-f]{4}_)")]

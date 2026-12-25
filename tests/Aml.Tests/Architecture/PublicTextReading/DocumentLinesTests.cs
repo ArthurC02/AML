@@ -7,19 +7,12 @@ using platform::Aml.Platform.PublicTextReading;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 
-/// <summary>
-/// The getDocuments answer as the platform writes it (platform-contract.md, getDocuments; <see cref="DocumentLines"/>): a line
-/// a page as the enumeration yields it, a heartbeat after every <see cref="GetDocumentsRequest.HeartbeatInterval"/> without a line,
-/// the last line naming the ids never yielded; a failure or a cancellation ends the stream without its last line. The clock is
-/// a <see cref="ManualTimeProvider"/>.
-/// </summary>
 [Architecture(typeof(DocumentLines))]
 public class DocumentLinesTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
     private static readonly string A = new('a', 64), B = new('b', 64);
 
-    /// <summary>A body keeping what was written; only whole lines are read back.</summary>
     private sealed class Sink : Stream
     {
         private readonly ConcurrentQueue<string> _text = new();
@@ -62,7 +55,6 @@ public class DocumentLinesTests
     private static Task<string[]> LinesAsync(Sink sink, int count, CancellationToken ct) =>
         Wait.UntilAsync(() => Task.FromResult(sink.Lines), l => l.Length >= count, $"{count} lines to be written", ct);
 
-    // Once the timer of the next heartbeat is set, the clock moves by the given time.
     private static async Task AdvanceAsync(ManualTimeProvider clock, TimeSpan by, CancellationToken ct)
     {
         await Wait.UntilAsync(() => Task.FromResult(clock.TimersPending), n => n > 0, "the heartbeat's timer", ct);
@@ -73,7 +65,6 @@ public class DocumentLinesTests
 
     private static SettledPage None(string id) => new(PageId.Parse(id), null);
 
-    // An id of another shape, which no page has, is answered first and as asked, never pending; then the pages as they come.
     [Fact]
     public async Task An_id_of_another_shape_is_answered_first_as_asked()
     {
@@ -88,8 +79,6 @@ public class DocumentLinesTests
         Assert.Equal([Page("QZMARK7"), Page(""), Page(A), """{"schemaVersion":2,"end":true,"complete":true,"pending":[]}"""], sink.Lines);
     }
 
-    // A page at once, then nothing: a heartbeat at 10 s and at 20 s naming the id not yet answered (none at 19 s), then the
-    // second page as it comes and the last line with none pending.
     [Fact]
     public async Task A_heartbeat_is_written_every_interval_without_a_line()
     {
@@ -115,7 +104,6 @@ public class DocumentLinesTests
         Assert.Equal([Page(A), waiting, waiting, Page(B), """{"schemaVersion":2,"end":true,"complete":true,"pending":[]}"""], sink.Lines);
     }
 
-    // The enumeration ending with an id never yielded: the last line names it pending, each distinct id once, and is not complete.
     [Fact]
     public async Task The_last_line_names_the_ids_never_yielded()
     {
@@ -130,7 +118,6 @@ public class DocumentLinesTests
         Assert.Equal([Page(A), $$"""{"schemaVersion":2,"end":true,"complete":false,"pending":["{{B}}"]}"""], sink.Lines);
     }
 
-    /// <summary>A body whose every write fails, as a connection gone without the request's abort.</summary>
     private sealed class Broken : Stream
     {
         public override void Write(byte[] buffer, int offset, int count) => throw new IOException("the connection broke");
@@ -147,23 +134,18 @@ public class DocumentLinesTests
         public override void SetLength(long value) => throw new NotSupportedException();
     }
 
-    // No page yet, as PageReceiver waits: a delay on the clock until a 300 s wait is over.
     private static async IAsyncEnumerable<SettledPage> Waiting(TimeProvider clock, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
     {
         await Task.Delay(TimeSpan.FromSeconds(300), clock, ct);
         yield break;
     }
 
-    // A write failing while the enumeration waits (the heartbeat's, at 10 s) ends the writing at once: the enumeration is
-    // cancelled, not left to run out its 300 s wait, and the clock is not moved again. The real-time bound below only turns
-    // a hang into a failure; it is no part of what is shown.
     [Fact]
     public async Task A_failed_write_during_the_wait_ends_the_writing_at_once()
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
 
-        // ct is the test's, never cancelled here: only the writer's own cancellation can end the enumeration's wait.
         var writing = DocumentLines.WriteAsync(new Broken(), [A], Waiting(clock, ct), clock, ct);
         await Wait.UntilAsync(() => Task.FromResult(clock.TimersPending), n => n >= 2, "the wait's and the heartbeat's timers", ct);
         clock.Advance(GetDocumentsRequest.HeartbeatInterval);
@@ -171,7 +153,6 @@ public class DocumentLinesTests
         await Assert.ThrowsAsync<IOException>(() => writing.WaitAsync(TimeSpan.FromSeconds(10), ct));
     }
 
-    // A failure of the enumeration, or the caller's cancellation (a client gone), ends the stream without its last line.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

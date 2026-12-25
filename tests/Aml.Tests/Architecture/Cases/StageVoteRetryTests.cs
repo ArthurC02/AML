@@ -9,10 +9,6 @@ using static Aml.Core.PublicTextReading.Stages.LegalStage;
 
 namespace Aml.Tests.Architecture.Cases;
 
-/// <summary>
-/// The vote of the rules and the stage models on a Case (watchlist-and-adverse-information.md#three-readers): only a missing
-/// answer on a raised condition holds a batch write back.
-/// </summary>
 [Architecture(typeof(CaseLifecycle))]
 public class StageVoteRetryTests
 {
@@ -29,9 +25,6 @@ public class StageVoteRetryTests
     private static readonly SourceProfile Person =
         new(ProfileKey.Of("DJ:1"), null, ["張文華"], [], [], [], [new("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
-    // The 負面新聞 flag sets the adverse-media condition's status; the model is asked whatever it is, and a missing answer is
-    // marked on the condition every time. Only a raised condition (HIT or UNKNOWN) makes a batch job retry: a NOT_HIT
-    // condition's stage is one no reviewer acts on (pipeline-api-and-batch.md#durable-batch-execution).
     [Theory]
     [InlineData(FlagValue.Yes, ConditionStatus.Hit, new[] { StageVote.ReaderNoAnswer }, true)]
     [InlineData(FlagValue.Unparseable, ConditionStatus.Unknown, new[] { StageVote.ReaderNoAnswer, SourceConditions.FlagUnparseable, SourceConditions.FlagCategoryConflict }, true)]

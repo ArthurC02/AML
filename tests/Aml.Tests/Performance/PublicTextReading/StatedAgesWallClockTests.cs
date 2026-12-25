@@ -21,8 +21,6 @@ public class StatedAgesWallClockTests
         Assert.Equal(45, StatedAges.FindStatedAge("Alias7, aged 45", aliases));
     }
 
-    // A long run of digits or Chinese numerals in every age-like form next to the name: each form tries a number only where a
-    // run starts, so the cost stays linear.
     [Theory]
     [InlineData("張文華{0}歲", '1')]
     [InlineData("張文華，{0}歲左右", '1')]
@@ -46,8 +44,6 @@ public class StatedAgesWallClockTests
         Assert.True(took < TimeSpan.FromSeconds(5), $"the stated reading took {took} of processor time");
     }
 
-    // One sentence of 25,000 repeats: the name and an age in every one, so every mention has ages within reach; a unit
-    // followed by a range or choice mark is crossed by the walk of the next (30歲至), each walked once.
     [Theory]
     [InlineData("張文華30歲至")]
     [InlineData("30歲或")]
@@ -58,7 +54,7 @@ public class StatedAgesWallClockTests
     [InlineData("張文華，約45歲")]
     [InlineData("王大同、張文華為七八十歲、45歲到")]
     [InlineData("Chang Wen-hua y/o in his 40s 3 months old ")]
-    [InlineData("Chang Wen-hua aged ")]   // no digit after any marker: each search stays inside its window
+    [InlineData("Chang Wen-hua aged ")]
     [InlineData("Chang Wen-hua y/o ")]
     [InlineData("30-to-40-year-old Chang Wen-hua, aged about 45 ")]
     public void Repeated_mentions_and_ages_cost_linear_time(string unit)
@@ -70,7 +66,6 @@ public class StatedAgesWallClockTests
         Assert.True(took < TimeSpan.FromSeconds(5), $"the stated reading took {took} of processor time");
     }
 
-    // The sentence-wide scan: 100,000 unread markers, each looked up against the mentions of 101 name forms.
     [Fact]
     public void Many_unread_markers_and_name_forms_cost_linear_time()
     {

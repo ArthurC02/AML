@@ -5,10 +5,6 @@ using Aml.Infra.Search.Platform;
 
 namespace Aml.Tests.Architecture.Search;
 
-/// <summary>
-/// The client of the Grounding Search over HTTP (platform-contract.md) on failure: each status mapped to its failure class, and
-/// an answer that is not JSON, cut in its head line or never come the platform unavailable.
-/// </summary>
 [Architecture(typeof(PlatformSearch))]
 public class PlatformSearchFailureTests
 {
@@ -18,10 +14,6 @@ public class PlatformSearchFailureTests
     private static PlatformSearch Client(PlatformStub platform) =>
         new(PlatformStub.Client(platform), PlatformSearch.Contract, TimeSpan.FromSeconds(120), new ManualTimeProvider(T0));
 
-    // The provider's failures are those of the one-application mode, by the status the platform gives each: unavailable is retried
-    // by the SEARCH_WEB job, the query refused and this host refused dead-lettered at once. Of a 503 only the one that says
-    // SEARCH_UNAVAILABLE is the provider's; every other failure is a platform call's (PlatformCall); a 2xx other than 200 is not
-    // the contract's.
     [Theory]
     [InlineData(HttpStatusCode.ServiceUnavailable, "SEARCH_UNAVAILABLE", typeof(WebSearchUnavailableException), "The platform's search provider could not answer now (503).")]
     [InlineData(HttpStatusCode.ServiceUnavailable, "PLATFORM_UNAVAILABLE", typeof(PlatformUnavailableException), "The platform answered 503.")]

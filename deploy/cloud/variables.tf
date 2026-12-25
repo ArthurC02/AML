@@ -1,5 +1,3 @@
-# A variable without a default is one only the project or the bank can answer.
-
 variable "project_id" {
   description = "The GCP project the platform runs in."
   type        = string
@@ -20,8 +18,6 @@ variable "network_range" {
     error_message = "network_range must be a /21."
   }
 }
-
-# ---- Collection and search ----
 
 variable "acquisition_max_instances" {
   description = "The most instances of acquisition the pages' queue fills, sending as many tasks at once as they take. One more is made for the judgments' queue, and all share the one Gemma instance. More of them contend more for the turns of one site; a fetch that gets none is tried again by its task. A placeholder, to be measured."
@@ -82,8 +78,6 @@ variable "judgment_courts" {
   }
 }
 
-# ---- Gemma ----
-
 variable "gemma_zone" {
   description = "A zone of asia-east1 with L4 quota and stock."
   type        = string
@@ -114,8 +108,6 @@ variable "models_version" {
     error_message = "models_version names one fixed version, in small letters, digits, dots and hyphens with at least one digit; never a moving name such as latest."
   }
 }
-
-# ---- The bank ----
 
 variable "evidence_api_instances" {
   description = "The least and most instances of evidence-api. A least of 1 or more bills with no traffic. Placeholders, to be measured."
@@ -169,8 +161,6 @@ variable "bank_vpn_shared_secrets" {
     error_message = "Two shared secrets, one a tunnel."
   }
 }
-
-# ---- Governance ----
 
 variable "services_deletion_protection" {
   description = "Whether the three Cloud Run services refuse to be destroyed. deploy.sh gives false until all three have started once, because a service whose first start fails has to be replaced, and a protected one cannot be."

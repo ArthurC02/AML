@@ -5,12 +5,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Aml.Analyzers;
 
-/// <summary>
-/// AML0004: the project order of AGENTS.md "Projects and dependency rules" (Rules/project-references.txt): each project
-/// under src/ references, in its own project file, exactly the projects its row lists, every project has a row, and the
-/// hosts of a never row reach each other through no chain of references. Read once, in Aml.Core's compilation, from the
-/// project files given as additional files. Not seen: a reference added through a Directory.Build file.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ProjectReferencesAnalyzer : DiagnosticAnalyzer
 {

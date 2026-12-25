@@ -1,6 +1,5 @@
 namespace Aml.Core.SharedKernel;
 
-/// <summary>The problems both hosts answer (RFC 9457, pipeline-api-and-batch.md#errors), listed in the code catalog.</summary>
 public static class ProblemCodes
 {
     public const string InvalidRequest = "INVALID_REQUEST";

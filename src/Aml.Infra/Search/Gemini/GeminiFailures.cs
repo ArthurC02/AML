@@ -8,8 +8,6 @@ internal static class GeminiFailures
 {
     private const int MaxErrorBytes = 64 * 1024;
 
-    // The query's only for INVALID_ARGUMENT without a host reason (an invalid key is INVALID_ARGUMENT with
-    // API_KEY_INVALID); a 400 not known to be either is retried, never blamed on the query or the settings.
     public static async Task<Exception> BadRequestAsync(HttpResponseMessage reply, CancellationToken ct)
     {
         var (error, reason) = await ErrorAsync(reply, ct).ConfigureAwait(false);
@@ -19,10 +17,8 @@ internal static class GeminiFailures
         return new WebSearchUnavailableException($"Gemini answered 400 with an error it could not classify ({error ?? "none readable"}).");
     }
 
-    // So a message never carries free text.
     public static string Code(string? value) => value is { Length: > 0 and <= 40 } && value.All(c => char.IsAsciiLetterOrDigit(c) || c == '_') ? value : "?";
 
-    // google/api/error_reason.proto (googleapis/googleapis): each about the caller, none about the request's content.
     private static readonly HashSet<string> HostReasons = new(StringComparer.Ordinal)
     {
         "SERVICE_DISABLED", "BILLING_DISABLED", "API_KEY_INVALID", "API_KEY_SERVICE_BLOCKED", "RATE_LIMIT_EXCEEDED",
@@ -37,7 +33,6 @@ internal static class GeminiFailures
         "ACCOUNT_TYPE_UNSUPPORTED", "ENDPOINT_USAGE_RESTRICTION_VIOLATED", "TLS_CIPHER_RESTRICTION_VIOLATED", "MCP_SERVER_DISABLED",
     };
 
-    // Nothing of the body but the codes is passed on.
     private static async Task<(string? Status, string? Reason)> ErrorAsync(HttpResponseMessage reply, CancellationToken ct)
     {
         try

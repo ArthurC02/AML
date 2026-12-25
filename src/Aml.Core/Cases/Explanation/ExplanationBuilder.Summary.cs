@@ -37,17 +37,14 @@ public static partial class ExplanationBuilder
             hasNews ? Cite(sources.Where(x => x.UsedFor != SourceUse.ProfileRecord)) : null);
     }
 
-    // What attached news states next to the name has no row of its own: a conflict there is named in the summary.
     private static readonly (EvidenceGroup Group, string Label)[] NewsStated =
         [.. new[] { EvidenceGroup.StatedAge, EvidenceGroup.StatedBirthDate, EvidenceGroup.StatedGender }.Select(g => (g, GroupWords(g)))];
 
     private static string AgreementsAndDifferences(List<ComparisonRow> rows, List<string> unknown, IReadOnlyDictionary<EvidenceGroup, Evidence> e, string notesSource, bool newsDisagrees, string? deathFirst,
         bool commonName = false)
     {
-        // The signals said in full, each with its code, before the lists; the conflicts some of them also lead or join.
         var said = new List<string>();
         var conflicts = new List<string>();
-        // The advisory age hint leads: nothing concluded on it, so it is the one thing a person must read.
         if (e.GetValueOrDefault(EvidenceGroup.TemporalRole) is { Detail: ReasonCodes.AgeImplausibleAtDocument, Note: { } hint } age)
         {
             said.Add(hint);
@@ -60,7 +57,6 @@ public static partial class ExplanationBuilder
         if (EvidenceBuilder.NotesBirthDiffers(e))
         {
             said.Add(SummarySentences.Noted(e[EvidenceGroup.DateOfBirth].Note, ReasonCodes.NotesBirthDateConflict));
-            // Noted on the DOB row, whose status stays PROFILE_MISSING.
             conflicts.Add(SummarySentences.NotesBirthDate);
         }
         if (EvidenceBuilder.CalendarYearPattern(e))
@@ -73,7 +69,6 @@ public static partial class ExplanationBuilder
         if (commonName && e.GetValueOrDefault(EvidenceGroup.Name)?.Note is { } numbers)
             said.Add(SummarySentences.CommonName(numbers, DirectNameBirthMatch.CommonName));
 
-        // The rows show no conflict, so news disagreeing with an agreeing field is said in words, only with its reason code.
         var disagreeing = !newsDisagrees ? "" : Join(NewsStated
             .Where(n => e.GetValueOrDefault(n.Group) is { Status: ComparisonStatus.Uncertain, Detail: ReasonCodes.NewsBirthDateDifference or ReasonCodes.NewsGenderDifference })
             .Select(n => n.Label));
@@ -85,7 +80,6 @@ public static partial class ExplanationBuilder
             + (disagreeing.Length > 0 ? SummarySentences.SourcesDisagree(disagreeing) : "");
     }
 
-    // Said in words first; every code stays, in brackets, so the sentence can still be traced to /api/v1/codes.
     private static string Conclusion(HitResult h) =>
         (h.Identity.Decision == IdentityDecision.Match
             ? (h.Identity.ReasonCodes is [var first, ..] ? first : null) switch
@@ -112,7 +106,6 @@ public static partial class ExplanationBuilder
         + (h.Identity.Decision == IdentityDecision.Match ? SummarySentences.HumansDispose : "")
         + Disposition(h.Disposition);
 
-    // An entity record (the entity decision) is worded as an entity, a Person record as a person.
     private static string IdentityWords(IdentityDecision d, bool entity)
     {
         var same = entity ? SummarySentences.SameEntity : SummarySentences.SamePerson;
@@ -129,7 +122,6 @@ public static partial class ExplanationBuilder
 
     private static string Cite(IEnumerable<ExplanationSource> sources) => string.Concat(sources.Select(x => $"[{x.Ref}]"));
 
-    /// <summary>As a reader checks it: each deciding group's level and weight, the total against the threshold, the version.</summary>
     private static string? WeightConclusion(IdentityResult r, FellegiSunterParameters weights)
     {
         if (r.MatchWeight is not { } w || r.ReasonCodes.Count == 0) return null;
@@ -165,7 +157,6 @@ public static partial class ExplanationBuilder
         return sb.ToString();
     }
 
-    // Advisory only: the final selection happens outside the system (docs/decisions.md#identity-and-identification).
     private static string Disposition(DispositionRecommendation d) =>
         (d.Recommendation is { } r
             ? SummarySentences.Recommended(CodeCatalog.Name(r), EnumCodes.Code(r), Join(d.ReasonCodes.Select(CodeCatalog.Worded)))
@@ -185,7 +176,6 @@ public static partial class ExplanationBuilder
                 r.Stage is { } s ? EnumCodes.Code(s) : r.Outcome is { } outcome ? CodeCatalog.Worded(outcome) : SummarySentences.NoAnswer,
                 r.Quote, r.QuoteInText == true)))));
         }
-        // Every reason code, by its catalog name: nothing is left out. A code already named as the stage basis is not repeated.
         var codes = c.ReasonCodes.Where(code => !(stageShown && code == c.LegalStageBasis)).Select(CodeCatalog.Worded).ToList();
         if (c.Status != ConditionStatus.Hit) parts.Add(SummarySentences.ConditionStatus(EnumCodes.Code(c.Status), codes.Count > 0 ? Join(codes) : null));
         else parts.AddRange(codes);

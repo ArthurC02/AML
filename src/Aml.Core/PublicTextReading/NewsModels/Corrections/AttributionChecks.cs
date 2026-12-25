@@ -13,14 +13,11 @@ internal static class AttributionChecks
 {
     private static readonly Regex SeparateInquiry = new("另案(?:" + EventTriggers.InquiryWords + ")");
 
-    // A custody ruling can recount the lower court's sentence or the
-    // current prison term without describing a separate prosecution.
     private static readonly Regex CustodyHistory = new(
         @"^被告(?:於|因|就)本(?:案|件)[^，,]{0,24}羈押[^，,]{0,24}原審法院[^，,]{0,12}釋放.*(?:原判決|原審判決|一審判決|第一審判決)",
         RegexOptions.NonBacktracking);
     private static readonly Regex ReleaseMotion = new(
         @"^[^，,]{0,4}被告[^，,]{0,12}聲請(?:具保)?停止羈押[，,]本(?:案|件)(?:業經|已經|經)本院判處(?:有期徒刑|無期徒刑|拘役)");
-    // Prospective imprisonment can be part of a flight-risk assessment.
     private static readonly Regex FutureTerm = new("(?<=將[^，,曾已前舊]{0,2})入監(?=執行[^，,]*[，,][^，,]*(?:逃匿|逃亡|逃避|規避)[^，,]*(?:之虞|可能|風險))");
     private static readonly Regex SeparateRecord = new(
         "罪|犯|另|他件|他人|其他|它案|前案|前件|前次|上次|他案|別案|舊案|上案|該案|新案|各案|兩案|數案|案號|字第|案外|案底|無關|" +
@@ -35,11 +32,9 @@ internal static class AttributionChecks
     private static bool NamesPerson(string text, List<TaggedEntity> entities) =>
         entities.Any(e => !IsOrganisation(e.Role) && e.Forms.Any(text.Contains));
 
-    // A judgment may list the suspected offences without reporting that charges were filed.
     private static readonly Regex SuspectedOffence = new("被告.*第[0-9０-９零一二三四五六七八九十百千之]+條.*罪嫌", RegexOptions.NonBacktracking);
     private static readonly Regex Prosecution = new("[訴檢控]|提告|聲請|簡易判決|求刑|移送");
 
-    // Runs after every model question, so it spends no classification.
     internal static void CheckAttribution(List<TaggedEntity> entities, List<Question> asked,
         IReadOnlyList<IReadOnlyDictionary<string, float>> answers, List<ListedEvents> listed,
         Func<string, string, bool> fits, bool judgment)

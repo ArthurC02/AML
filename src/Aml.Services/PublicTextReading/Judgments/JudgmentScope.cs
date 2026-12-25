@@ -6,7 +6,6 @@ public sealed record JudgmentScope(IReadOnlyList<string> Kinds, IReadOnlyList<st
 {
     public static readonly JudgmentScope Default = new(["M"], []);
 
-    /// <summary>Null when a value is no kind letter or no court's three letters: a scope that would silently collect nothing.</summary>
     public static JudgmentScope? Of(IReadOnlyList<string> kinds, IReadOnlyList<string> courts) =>
         kinds.All(k => Letters(k, 1)) && courts.All(c => Letters(c, 3)) ? new(kinds.Count == 0 ? Default.Kinds : kinds, courts) : null;
 

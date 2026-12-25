@@ -2,14 +2,11 @@ using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 
 namespace Aml.Core.PublicTextReading.NewsModels.CrossSentence;
 
-/// <summary>One probability a label over a bag of a reader's logits: sigmoid(.7 · top + .3 · the mean weighted by
-/// exp((logit − top) / .75)) (watchlist-and-adverse-information.md#cross-sentence-inputs).</summary>
 internal static class BagScore
 {
     internal const int Labels = EventLabels.Count;
     private const double TopShare = .7, MeanShare = .3, Softness = .75;
 
-    /// <summary>Each distinct input read once; null when an input is missing or a reader's answer is not <see cref="Labels"/> wide.</summary>
     internal static float[]? Read(IEnumerable<(int[] Ids, int Segment)?> inputs, Func<int[], int, float[]> reader)
     {
         var all = inputs.ToArray();

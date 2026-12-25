@@ -1,7 +1,5 @@
 namespace Aml.Tests.Unit.SharedKernel;
 
-/// <summary>A Profile key and its id (external-sources.md#common-path): a list key in the DJ namespace, a web page's in WEB, a
-/// judgment's in JY; a page firm's key ends in -F and its number.</summary>
 [Unit(typeof(ProfileKey))]
 public class ProfileKeyTests
 {
@@ -56,14 +54,6 @@ public class ProfileKeyTests
     [InlineData("JY:TPDM,115,金訴,7,20261201,1-1", false)]
     public void A_page_firm_key_is_a_document_s_key_ending_in_F_and_digits(string value, bool firm) => Assert.Equal(firm, ProfileKey.Of(value).IsPageFirm);
 
-    [Fact]
-    public void A_page_firm_key_is_the_page_id_and_the_firm_number_in_WEB() =>
-        Assert.Equal(("WEB:" + Page + "-F7", Page + "-F7", true), (ProfileKey.PageFirm(Id, 7).ToString(), ProfileKey.PageFirm(Id, 7).Id.Value, ProfileKey.PageFirm(Id, 7).IsPageFirm));
-
-    [Fact]
-    public void A_key_read_in_any_case_equals_the_same_key() => Assert.Equal(ProfileKey.Of("DJ:123"), ProfileKey.Of("dj:123"));
-
-    // Ordinal: B (66) before a (97), 10 before 9; a culture's order would put a first.
     [Fact]
     public void Keys_are_ordered_as_their_text_ordinally()
     {

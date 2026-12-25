@@ -3,46 +3,24 @@ using Aml.Infra.SharedKernel.Html;
 
 namespace Aml.Tests.Performance.PublicTextReading;
 
-/// <summary>
-/// The cost of the rule-based legal-stage reading on made-up documents of the three kinds its rules treat differently
-/// (watchlist-and-adverse-information.md, Stage from attached news, Cost): it grows linearly with the text, and stays far
-/// below a generous per-character budget. A guard against a new rule quietly making the reading much slower.
-/// </summary>
-/// <remarks>
-/// Measured by the processor work of the test's thread (<see cref="ThreadWork"/>, <see cref="ThreadTime"/>), not by elapsed time: this is a performance
-/// bound, not business time, so <c>ManualTimeProvider</c> does not apply, and on a loaded machine a preempted reading's
-/// elapsed time grows with its length faster than its work (a doubled body reads as quadratic). The growth compares each
-/// reading's least work over <see cref="Repetitions"/> passes after <see cref="WarmUps"/> warm-up passes: a core shared
-/// with other work can only add to it. The budget is the base corpus's processor time over all its passes.
-/// </remarks>
 [Performance(typeof(LegalStageReading))]
 public class LegalStageCostTests
 {
-    // Its conditions: watchlist-and-adverse-information.md, Stage from attached news, Cost.
     private const double MeasuredMsPer10kChars = 2.7;
 
-    // A tripwire for a gross regression (about nine times the measure), not a target. The made-up corpus below is denser
-    // in names and stage words than real text and read in a Debug build: about 4 to 5 ms per 10,000 characters.
     private const double BudgetMsPer10kChars = 25;
 
-    // Linear code takes about 2 times as long on a body twice as long (a little less, as the head is read once);
-    // quadratic code takes about 4 times (3.85 with a head of a few hundred characters; per-reading overhead brings it
-    // nearer 3.5). 3 lies between them with room either side for what noise survives the minimum.
-    // What this does not catch: a quadratic part under about half of the reading's time at this size (growth 2 + 2 × its
-    // share), and growth in a release's ruling readers past StageGlossary.MaxReleaseLines, which the doubled release exceeds.
     private const double MaxGrowthOnDoubledBody = 3;
 
     private const int WarmUps = 3;
     private const int Repetitions = 15;
     private const int TargetChars = 5_000;
 
-    // 林美玲 is named only in the bodies, so no order speaks of her and every ruling reader is tried; 周無名 is never named.
     private static readonly string[] Persons = ["張文華", "李小四", "林美玲", "周無名"];
     private static readonly string[] Named = ["張文華", "李小四", "王大同"];
 
     private static string N(int i) => Named[i % Named.Length];
 
-    // A prosecutors' report about many suspects.
     private const string ReportHead = "臺灣臺北地方檢察署新聞稿\n本署偵辦跨境詐欺集團案，偵查終結，起訴張文華等12人。\n";
 
     private static string ReportSentence(int i) => (i % 8) switch
@@ -53,12 +31,10 @@ public class LegalStageCostTests
         3 => $"{N(i + 2)}則因罪證不足，獲不起訴處分。",
         4 => $"被告{N(i)}到庭稱「我只是幫朋友領錢，不知道是詐騙」，檢方認其所辯不可採。",
         5 => $"另同案被告{N(i + 1)}所涉洗錢部分，檢察官為緩起訴處分，緩起訴期間{i % 3 + 1}年。",
-        // 起訴 right before a name: whether it indicts someone else is looked up in the whole text.
         6 => $"警方於{i % 20 + 1}處據點查扣手機{i % 50 + 5}支，檢方已起訴林美玲，林美玲另涉洗錢部分依法偵辦。",
         _ => $"檢方指出，{N(i)}擔任車手，負責提領款項，嫌疑重大，現由法院審理中。",
     };
 
-    // A judgment with a party header, the order and reasons, anonymised with court codes in the order and the reasons.
     private const string JudgmentHead = "臺灣臺北地方法院刑事判決\n公 訴 人 臺灣臺北地方檢察署檢察官\n被 告 張文華\n      李小四\n      王大同\n"
         + "上列被告因詐欺等案件，經檢察官提起公訴，本院判決如下：\n主 文\nA03犯三人以上共同詐欺取財罪，處有期徒刑一年。\nA07無罪。\nA12犯幫助洗錢罪，處有期徒刑六月。\n理 由\n";
 
@@ -74,7 +50,6 @@ public class LegalStageCostTests
         _ => $"檢察官請求從重量刑，判處有期徒刑{i % 5 + 2}年，本院認尚屬過重。\n",
     };
 
-    // A court's press release with its order heading and a table-like block of defendants.
     private const string ReleaseHead = "臺灣臺北地方法院新聞稿\n本院114年度訴字第1號被告張文華等3人詐欺案件，於今日宣判。\n壹、判決主文：\n"
         + "㈠張文華犯三人以上共同詐欺取財罪，處有期徒刑2年。\n㈡李小四無罪。\n㈢王大同處如附表所示之刑。\n貳、理由摘要：\n";
 
@@ -91,7 +66,6 @@ public class LegalStageCostTests
     private static readonly (string Head, Func<int, string> Sentence)[] Kinds =
         [(ReportHead, ReportSentence), (JudgmentHead, JudgmentSentence), (ReleaseHead, ReleaseSentence)];
 
-    // The head, then as many sentences as bring each document of the base corpus to about TargetChars; doubled, twice as many.
     private static string[] Corpus(int bodies) => Kinds.Select(k =>
     {
         var count = 0;
@@ -99,7 +73,6 @@ public class LegalStageCostTests
         return k.Head + string.Concat(Enumerable.Range(0, count * bodies).Select(k.Sentence));
     }).ToArray();
 
-    // Reads every (document, person) pair once, keeping in best the least work seen for each; the pass's processor time.
     private static TimeSpan Read(string[] corpus, long[] best)
     {
         var (i, started) = (0, ThreadTime.Now);
@@ -120,14 +93,14 @@ public class LegalStageCostTests
         var (single, doubled) = (Corpus(1), Corpus(2));
         var readings = Kinds.Length * Persons.Length;
         var (bests, bestsDoubled) = (Enumerable.Repeat(long.MaxValue, readings).ToArray(), Enumerable.Repeat(long.MaxValue, readings).ToArray());
-        for (var w = 0; w < WarmUps; w++) // past the JIT's first tier, which would favour whichever corpus is measured later
+        for (var w = 0; w < WarmUps; w++)
         {
             Read(single, new long[readings]);
             Read(doubled, new long[readings]);
         }
 
         var spent = TimeSpan.Zero;
-        for (var r = 0; r < Repetitions; r++) // interleaved, so a stretch of a shared core falls on both corpora alike
+        for (var r = 0; r < Repetitions; r++)
         {
             spent += Read(single, bests);
             Read(doubled, bestsDoubled);

@@ -5,12 +5,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Aml.Analyzers;
 
-/// <summary>
-/// AML0016: every test class lives in <c>Aml.Tests.&lt;Kind&gt;.&lt;Module&gt;</c> of Rules/test-layout.txt and carries exactly one
-/// tag attribute of that kind whose objects are product types of that module (<see cref="TestModuleRule"/>), so one kind,
-/// module or object runs alone (harness/test.ps1); any other type of the test project lives there or in a support namespace.
-/// A folder's types and members are named only in its namespace; a subset build skips "every kind and module has tests".
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class TestLayoutAnalyzer : DiagnosticAnalyzer
 {
@@ -47,7 +41,6 @@ public sealed class TestLayoutAnalyzer : DiagnosticAnalyzer
         catch (RuleDataException) { return null; }
     }
 
-    // A subset build compiles Support, Synthetic and its folders; generated code (a project <Using>) is read, a cref is not.
     private static void OtherFolderUses(SemanticModelAnalysisContext context, (TestModuleRule Layout, HashSet<string> Names) folders)
     {
         var (model, ct) = (context.SemanticModel, context.CancellationToken);
@@ -63,8 +56,6 @@ public sealed class TestLayoutAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    /// <summary>The type or member a name uses with its namespace, or the namespace a using directive names: a namespace inside a
-    /// qualified name is reported by the type at its end.</summary>
     private static (string Used, string Owner)? Used(ISymbol? symbol, SimpleNameSyntax name) => symbol switch
     {
         INamespaceSymbol ns when name.Parent is UsingDirectiveSyntax || name.Parent is QualifiedNameSyntax { Parent: UsingDirectiveSyntax } q && q.Right == name
@@ -105,10 +96,6 @@ public sealed class TestLayoutAnalyzer : DiagnosticAnalyzer
             context.At(Rule, rules.At(support.Row), $"{RuleFileName}: {name} is no namespace of the test project: update its row");
     }
 
-    /// <summary>
-    /// The rule data of a test project rule where it applies: in the project its "project" row names. Aml.Core, which sees every
-    /// project file, answers for a missing file and for a row naming no project; elsewhere the rule is silent but there.
-    /// </summary>
     public static RuleFile? TestProject(Repository repo, string ruleFileName)
     {
         if (!repo.IsCore && !repo.Files(Repository.RulesFolder + ruleFileName, "").Any()) return null;
@@ -119,10 +106,6 @@ public sealed class TestLayoutAnalyzer : DiagnosticAnalyzer
     }
 }
 
-/// <summary>
-/// The kinds and modules of test-layout.txt. A product namespace's module: Aml.&lt;Project&gt;.&lt;Context&gt;… is that Context,
-/// Aml.&lt;Project&gt;.&lt;a "host" segment&gt;… is Host, the "build" namespace and those under it are Build.
-/// </summary>
 public sealed class TestModuleRule
 {
     public const string HostModule = "Host";
@@ -172,7 +155,6 @@ public sealed class TestModuleRule
             ? (parts[2], parts[3])
             : null;
 
-    /// <summary>What is wrong with a test class's tag attributes in its kind and module, or null.</summary>
     public string? TagProblem(INamedTypeSymbol type, string kind, string module)
     {
         var tags = type.GetAttributes().Where(a => Kinds.Any(k => k.Tag == a.AttributeClass?.ToDisplayString())).ToList();
@@ -193,7 +175,6 @@ public sealed class TestModuleRule
             .Select(v => v.Value).OfType<ITypeSymbol>();
 }
 
-/// <summary>Test classes as reflection saw them: a type with a public method, its own or inherited, marked [Fact] or a kind of it.</summary>
 public static class TestClasses
 {
     public static IEnumerable<INamedTypeSymbol> TopLevelTypes(INamespaceSymbol ns) =>

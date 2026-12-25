@@ -6,11 +6,9 @@ using Dapper;
 
 namespace Aml.Tests.Integration.Host;
 
-/// <summary>A batch's items read a page at a time from the job table, oldest first, by an index.</summary>
 [Integration(typeof(BatchService), typeof(JobStore))]
 public sealed class JobPagingTests : ServiceTestBase
 {
-    // A page of a batch's items reads them in (created_at, job_id) order from ix_job_batch_order: no sort of the whole batch.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -38,7 +36,7 @@ public sealed class JobPagingTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var batch = Batches();
         string[] ids = ["j0", "j1", "j2", "j3", "j4"];
-        int[] seconds = [0, 1, 2, 2, 3]; // j2 and j3 tie on created_at: the job id breaks it
+        int[] seconds = [0, 1, 2, 2, 3];
         foreach (var (id, s) in ids.Zip(seconds))
             await _jobs.EnqueueAsync(id, "T", "b1", id, "{}", T0.AddSeconds(s), ct);
         await using (var conn = await _db.OpenAsync(ct))

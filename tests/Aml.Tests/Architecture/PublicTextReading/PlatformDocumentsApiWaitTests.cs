@@ -13,11 +13,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 
-/// <summary>
-/// getDocuments and readUrls on the platform's host (platform-contract.md) under its caps and waits: up to 500 ids and
-/// 300 seconds, a caller gone mid-stream, the wait passing or a page settling during it, and a body over the limit
-/// answered 413 without a server error.
-/// </summary>
 [Architecture(typeof(PageReceiver))]
 public sealed class PlatformDocumentsApiWaitTests
 {
@@ -44,8 +39,6 @@ public sealed class PlatformDocumentsApiWaitTests
             services?.Invoke(s);
         }, logLevel, "Development", settings);
 
-    /// <summary>The platform's page store, its receipt reads (a waiting read's polls) counted with the cancellation each was
-    /// given, and failing once told to.</summary>
     private sealed class ObservedStore : IPageStore
     {
         private int _polls;
@@ -73,9 +66,6 @@ public sealed class PlatformDocumentsApiWaitTests
     private const string Fast = "https://news.example.test/case/1", Slow = "https://slow.example.test/case/2";
     private static readonly string FastId = PageId.Of(Fast).ToString(), SlowId = PageId.Of(Slow).ToString();
 
-    /// <summary>A platform on the manual clock where both URLs were received: the fast page read, the slow page's fetch held
-    /// until <paramref name="fetching"/> is set (by the test, in a finally; the test's cancellation ends the hold too, so a
-    /// failed test does not leave the fetch blocked); its store observed.</summary>
     private static async Task<(PlatformHost Platform, HttpClient Client, ObservedStore Store)> HeldAsync(ManualResetEventSlim fetching, ManualTimeProvider clock, CancellationToken ct)
     {
         var web = new WebStub(u =>
@@ -97,17 +87,12 @@ public sealed class PlatformDocumentsApiWaitTests
         return (platform, client, store);
     }
 
-    /// <summary>getDocuments for the fast and the slow page with a wait, answered as a stream not yet read.</summary>
     private static async Task<HttpResponseMessage> LookupAsync(HttpClient client, int waitSeconds, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/documents/lookup") { Content = Json(new { pageIds = new[] { FastId, SlowId }, waitSeconds }) };
         return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
     }
 
-    /// <summary>One step of the platform's clock, a poll's second, once the platform is seen waiting on it: a timer due within
-    /// the second (the reading's poll, or a heartbeat). Returns false, moving nothing, once <paramref name="done"/> holds. The
-    /// clock never moves on real time; the only real-time bound is Wait.UntilAsync's, which turns a platform that never waits
-    /// into a failure, since TestServer offers nothing else to observe that it is idle.</summary>
     private static async Task<bool> StepAsync(ManualTimeProvider clock, Func<bool> done, CancellationToken ct)
     {
         await Wait.UntilAsync(() => Task.FromResult(done() || clock.FiresWithin(PageReceiver.SettlePoll)), ready => ready, "the platform to wait on its clock", ct);
@@ -116,7 +101,6 @@ public sealed class PlatformDocumentsApiWaitTests
         return true;
     }
 
-    /// <summary>The next line of a streamed answer (null: it ended), the platform's clock stepped until it comes.</summary>
     private static async Task<JsonNode?> NextLineAsync(StreamReader reader, ManualTimeProvider clock, CancellationToken ct)
     {
         var line = reader.ReadLineAsync(ct).AsTask();
@@ -124,7 +108,6 @@ public sealed class PlatformDocumentsApiWaitTests
         return await line is { } text ? JsonNode.Parse(text) : null;
     }
 
-    /// <summary>The lines of a streamed answer up to its last line, read as the clock moves.</summary>
     private static async Task<List<JsonNode>> LinesToTheEndAsync(StreamReader reader, ManualTimeProvider clock, CancellationToken ct)
     {
         var lines = new List<JsonNode>();
@@ -140,7 +123,6 @@ public sealed class PlatformDocumentsApiWaitTests
 
     private static StringContent Urls(params string[] urls) => Json(new { urls });
 
-    /// <summary>The lines of a getDocuments answer, each parsed.</summary>
     private static async Task<List<JsonNode>> Lines(HttpResponseMessage answer, CancellationToken ct) =>
         [.. (await answer.Content.ReadAsStringAsync(ct)).Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => JsonNode.Parse(l)!)];
 
@@ -148,8 +130,6 @@ public sealed class PlatformDocumentsApiWaitTests
         await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/v1/documents/{pageId}", ct))!,
             d => (string?)d["document"]!["status"] != "PENDING", "the page to be read", ct);
 
-    // getDocuments takes 1 to 500 page ids and a wait of 0 to 300 s (absent: 0): ids no page has are answered at once, a line
-    // each, and the last line names none pending, whatever the wait.
     [Theory]
     [InlineData(1, null)]
     [InlineData(500, 0)]
@@ -170,11 +150,6 @@ public sealed class PlatformDocumentsApiWaitTests
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"schemaVersion":2,"end":true,"complete":true,"pending":[]}"""), lines[^1]));
     }
 
-    // The fetches are jobs queued by readUrls, never tied to a getDocuments answer: a caller that goes away mid-stream, while
-    // the answer waits for a page still fetching, cancels the platform's reading (its polls see the request's cancellation:
-    // RequestAborted fired), leaves every fetch to finish, and asking again answers every page at once. What TestServer does
-    // not show: a real TCP disconnect, Kestrel's own flushing and abort detection, and what a proxy in between does with the
-    // stream; those are seen only against a real host.
     [Fact]
     public async Task A_caller_gone_mid_stream_leaves_every_fetch_to_finish_and_asking_again_answers_all_at_once()
     {
@@ -193,7 +168,7 @@ public sealed class PlatformDocumentsApiWaitTests
                     Assert.Equal(FastId, (string?)(await NextLineAsync(reader, clock, ct))!["pageId"]);
                     while (await StepAsync(clock, () => store.Polls > 0, ct)) { }
                     Assert.False(store.LastPoll.IsCancellationRequested);
-                } // gone: the answer disposed while it waits for the slow page
+                }
                 await Wait.UntilAsync(() => Task.FromResult(store.LastPoll.IsCancellationRequested), cancelled => cancelled, "the reading to be cancelled", ct);
             }
             finally
@@ -209,8 +184,6 @@ public sealed class PlatformDocumentsApiWaitTests
         }
     }
 
-    // The wait passing with the slow page still fetching: the status at once, the fast page, a heartbeat every 10 s naming the
-    // slow page, and at the wait's end (30 s on the platform's clock, not before) the last line naming it pending.
     [Fact]
     public async Task The_wait_passing_ends_the_answer_with_the_page_still_fetching_pending()
     {
@@ -244,8 +217,6 @@ public sealed class PlatformDocumentsApiWaitTests
         }
     }
 
-    // The slow page's fetch released during the wait: its line comes as it settles, then the last line with none pending,
-    // before the wait is over (the page settles while the clock stands; one step later it is answered).
     [Fact]
     public async Task A_page_that_settles_during_the_wait_comes_in_the_same_answer()
     {
@@ -261,7 +232,7 @@ public sealed class PlatformDocumentsApiWaitTests
             using var reader = new StreamReader(await answer.Content.ReadAsStreamAsync(ct));
             Assert.Equal(FastId, (string?)(await NextLineAsync(reader, clock, ct))!["pageId"]);
             fetching.Set();
-            await Read(client, SlowId, ct); // settled in the store before the clock moves on: the next poll finds it
+            await Read(client, SlowId, ct);
 
             var lines = (await LinesToTheEndAsync(reader, clock, ct)).Where(l => l["waiting"] is null).ToList();
 
@@ -271,8 +242,6 @@ public sealed class PlatformDocumentsApiWaitTests
         }
     }
 
-    // One call by URL: the head line names every page before any of them is waited for, then the pages settled, with their texts
-    // when asked. Cut off there, while the slow page is still being fetched, the caller goes on by the page ids the head gave.
     [Fact]
     public async Task ReadUrls_names_every_page_first_and_a_caller_cut_off_goes_on_by_the_page_ids()
     {
@@ -315,7 +284,6 @@ public sealed class PlatformDocumentsApiWaitTests
     {
         var ct = TestContext.Current.CancellationToken;
         var log = new EveryLog();
-        // The body limit is Kestrel's: a real server on a dynamic port (RequestLimitTests).
         await using var platform = Platform(Web(Article()), new ManualTimeProvider(T0), new Model(StageReaderNames.Classifier, LegalStage.Indicted), "Information", log, null,
             ("Api:MaxRequestBytes", "1024"), ("urls", "http://127.0.0.1:0"));
         platform.UseKestrel();

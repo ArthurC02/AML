@@ -1,6 +1,3 @@
-# AML0016. The test project; each kind with its tag attribute; the modules: the Contexts, the namespace segments that are
-# the cross-cutting module Host, and the namespace that is the module Build. A test class is in Aml.Tests.<Kind>.<Module>
-# and carries one tag attribute of that kind naming objects of that module. The other types' namespaces are the support's.
 project tests/Aml.Tests/
 kind Unit Aml.Tests.UnitAttribute
 kind Integration Aml.Tests.IntegrationAttribute

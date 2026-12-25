@@ -8,7 +8,6 @@ internal static class XlsxSheets
     internal static readonly XNamespace Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private static readonly XNamespace R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
-    /// <summary>Each sheet by name, in workbook order, as rows of cell text (null where no cell); every part must be well-formed XML.</summary>
     internal static List<(string Name, List<string?[]> Rows)> Read(byte[] xlsx)
     {
         using var zip = new ZipArchive(new MemoryStream(xlsx), ZipArchiveMode.Read);

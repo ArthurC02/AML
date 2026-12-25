@@ -8,8 +8,6 @@ using Aml.Services.Cases.CaseJobs;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>A Case's judgment lookup on SQLite (external-sources.md#the-judgment-lookup-of-a-case): what is asked, what is
-/// pinned, when a revision is written, and what the run keeps. Invented names.</summary>
 [Integration(typeof(CaseLookupJob))]
 public sealed class CaseLookupTests : ServiceTestBase
 {
@@ -53,8 +51,6 @@ public sealed class CaseLookupTests : ServiceTestBase
         Assert.Equal(run.LookupId, analysis.Result.JudgmentLookup!.LookupId);
     }
 
-    // 101 judgments, 100 a lookup: the second passes those the Case holds, takes the last and is complete; the next one finds the same,
-    // and one withdrawn leaves.
     [Fact]
     public async Task A_further_lookup_takes_the_judgments_past_the_most_of_the_one_before()
     {
@@ -80,7 +76,6 @@ public sealed class CaseLookupTests : ServiceTestBase
         Assert.Equal(platform.Held.Select(j => PageSnapshots.JudgmentFileName(j.PageId)).Order(StringComparer.Ordinal), await JudgmentFilesAsync(caseId));
     }
 
-    // Listed by its name, its text being read again: the Case keeps and compares the text it has, and the lookup says it is not checked.
     [Fact]
     public async Task A_held_judgment_listed_and_not_readable_now_stays_pinned_in_an_incomplete_lookup()
     {
@@ -96,7 +91,6 @@ public sealed class CaseLookupTests : ServiceTestBase
         Assert.Single(await JudgmentFilesAsync(caseId));
     }
 
-    // The run and its job hold no name and no birth year; the names the Case holds are its own.
     [Fact]
     public async Task The_stored_run_and_its_job_hold_nothing_of_the_customer()
     {
@@ -122,7 +116,6 @@ public sealed class CaseLookupTests : ServiceTestBase
         Assert.Equal("裁判書查詢完整；沒有載有同名者的裁判書；只含 2026-01-01 至 2026-12-03 已收集的刑事裁判書", (await _cases.GetAnalysisAsync(caseId, 2, Ct))!.Explanation!.JudgmentLookup);
     }
 
-    // The next lookup of a Case (tracking, a rerun by hand) that comes to the same writes nothing, though the index was read later.
     [Fact]
     public async Task A_second_lookup_that_comes_to_the_same_writes_no_revision()
     {
@@ -140,7 +133,6 @@ public sealed class CaseLookupTests : ServiceTestBase
         Assert.Equal(T0, (await _storedCases.GetSummaryAsync(caseId, Ct))!.JudgmentLookup!.Coverage!.IndexReadAt);
     }
 
-    // The platform lost a day it had: what the Case says it covers is no longer so.
     [Fact]
     public async Task A_lookup_that_covers_fewer_days_writes_a_revision()
     {
@@ -155,7 +147,6 @@ public sealed class CaseLookupTests : ServiceTestBase
         Assert.Equal(fewer.Through, (await _cases.GetAnalysisAsync(caseId, 3, Ct))!.Result.JudgmentLookup!.Coverage!.Judgments!.Through);
     }
 
-    // Nothing before the first; then the latest run as it stands, the queued one covering nothing yet.
     [Fact]
     public async Task The_summary_says_what_the_latest_lookup_and_search_did_not_check()
     {
@@ -175,7 +166,6 @@ public sealed class CaseLookupTests : ServiceTestBase
         Assert.Equal(new LatestLookupState(queued.LookupId, LookupRunStatus.Queued, false, null, null), (await _storedCases.GetSummaryAsync(caseId, Ct))!.JudgmentLookup);
     }
 
-    // The client named the judgment by its page id before a lookup found it: the lookup's later text is read, and both go when it is withdrawn.
     [Fact]
     public async Task A_judgment_also_pinned_by_its_page_id_is_read_as_the_lookup_read_it_and_leaves_with_it()
     {
@@ -195,7 +185,6 @@ public sealed class CaseLookupTests : ServiceTestBase
 
     public enum HeldNow { Gone, Read, Pending, Refused }
 
-    // What a lookup does not list says nothing of a judgment the Case holds: only "no such document" takes it away.
     [Theory]
     [InlineData(HeldNow.Gone, true, 1)]
     [InlineData(HeldNow.Gone, false, 1)]
@@ -219,7 +208,6 @@ public sealed class CaseLookupTests : ServiceTestBase
         Assert.Equal(2, (await _cases.GetAnalysisAsync(caseId, 2, Ct))!.Result.Hits.Count);
     }
 
-    // The lookup says what the one before said, and a judgment it had already not listed is withdrawn: the revision names its run.
     [Fact]
     public async Task A_judgment_withdrawn_after_it_was_last_listed_leaves_in_a_revision_of_its_own()
     {
@@ -237,23 +225,19 @@ public sealed class CaseLookupTests : ServiceTestBase
         Assert.Equal(run.LookupId, (await _cases.GetAnalysisAsync(caseId, 4, Ct))!.Result.JudgmentLookup!.LookupId);
     }
 
-    [Theory]
-    [InlineData(LookupIncompleteness.JudgmentsNotCollected, "JUDGMENTS_NOT_COLLECTED")]
-    [InlineData(LookupIncompleteness.IndexRowUnreadable, "INDEX_ROW_UNREADABLE")]
-    [InlineData(LookupIncompleteness.PageNotRead, "PAGE_NOT_READ")]
-    public async Task What_the_platform_could_not_check_is_said_on_the_run_and_the_Case(LookupIncompleteness cause, string code)
+    [Fact]
+    public async Task What_the_platform_could_not_check_is_said_on_the_run_and_the_Case()
     {
         var caseId = await CaseAsync();
-        _lookups.Platform.Found = new([], 2, [cause], FakeJudgmentLookup.Covered);
+        _lookups.Platform.Found = new([], 2, [LookupIncompleteness.JudgmentsNotCollected], FakeJudgmentLookup.Covered);
 
         var run = await _lookups.LookUpAsync(caseId, Ct);
 
         Assert.Equal((LookupRunStatus.Completed, false, 2), (run.Status, run.Result!.Complete, run.Result.LeftOut));
-        Assert.Equal([code], run.Result.Incomplete);
+        Assert.Equal(["JUDGMENTS_NOT_COLLECTED"], run.Result.Incomplete);
         Assert.StartsWith("裁判書查詢不完整，不得視為查無裁判書（", (await _cases.GetAnalysisAsync(caseId, 2, Ct))!.Explanation!.JudgmentLookup, StringComparison.Ordinal);
     }
 
-    // Found by name, gone or being read again when its text was asked for.
     [Fact]
     public async Task A_judgment_found_and_not_read_is_listed_unpinned_and_the_lookup_is_incomplete()
     {

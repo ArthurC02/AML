@@ -6,7 +6,6 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Integration.Cases;
 
-// docs/domain/screening-and-sources.md#combination-matrix
 [Integration(typeof(AssessmentPolicy))]
 public class CombinationMatrixSweepTests
 {
@@ -21,9 +20,6 @@ public class CombinationMatrixSweepTests
         Assert.Equal(Enum.GetValues<ListType>().Length * CombinationMatrix.Table.Count, space.Count);
     }
 
-    // docs/domain/screening-and-sources.md#leaning-of-a-review: in every cell of every list type the leaning is the table's (a row-2
-    // PROBABLE_MATCH REVIEW toward MATCH, a noted REVIEW identity on adverse media toward NO_MATCH, nothing else), and a leaning's
-    // reason changes neither the result nor the priority.
     [Fact]
     public void A_leaning_is_the_tables_and_never_changes_the_pair_result_or_priority()
     {
@@ -50,7 +46,6 @@ public class CombinationMatrixSweepTests
     private static PairAssessment Assess(ListType type, ConditionStatus status, IdentityDecision decision, string? note)
     {
         var condition = new SourceCondition(type, status, ConditionBasis.CategoryMapping, [], LegalStage.Unknown, null, "test", []);
-        // A PROBABLE_MATCH on an agreeing unique identifier (row 2), nothing against it.
         var row = decision == IdentityDecision.ProbableMatch ? Stage3Rows.UniqueIdentifier : (int?)null;
         var identity = new IdentityResult(new Dictionary<EvidenceGroup, Evidence>(), null, row, decision, note is null ? [] : [note])
         { StrongWithoutConcludingRule = decision == IdentityDecision.ProbableMatch };

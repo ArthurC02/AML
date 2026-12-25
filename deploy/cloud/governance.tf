@@ -1,7 +1,3 @@
-# Governance over the three layers: the encryption keys, the audit log, the alerts.
-# The secrets: the judgment source's account, its values in Secret Manager alone (collection.tf), and the VPN's shared
-# secrets, which go to Google at apply.
-
 resource "google_kms_key_ring" "aml" {
   name       = "aml-platform"
   location   = local.region
@@ -13,9 +9,8 @@ resource "google_kms_crypto_key" "keys" {
 
   name            = each.value
   key_ring        = google_kms_key_ring.aml.id
-  rotation_period = "7776000s" # 90 days, a placeholder; what an older version encrypted stays readable
+  rotation_period = "7776000s"
 
-  # A destroyed key takes what it encrypted with it.
   lifecycle {
     prevent_destroy = true
   }
@@ -29,9 +24,6 @@ data "google_bigquery_default_service_account" "agent" {
   depends_on = [google_project_service.apis]
 }
 
-# Google's own agents encrypt and decrypt; the services above need no right to a key. Cloud Run's and Compute Engine's may not
-# exist in a new project until a first service or disk does, and both wait for this grant: deploy.sh makes the two agents
-# before it, because this provider has no resource for them (google_project_service_identity is google-beta's).
 resource "google_kms_crypto_key_iam_member" "agents" {
   for_each = {
     storage  = data.google_storage_project_service_account.agent.email_address
@@ -45,7 +37,6 @@ resource "google_kms_crypto_key_iam_member" "agents" {
   member        = "serviceAccount:${each.value}"
 }
 
-# Every read and write of a page object is logged with who made it. BigQuery's data access log is always on.
 resource "google_project_iam_audit_config" "storage" {
   project = var.project_id
   service = "storage.googleapis.com"
@@ -59,8 +50,6 @@ resource "google_project_iam_audit_config" "storage" {
 
   depends_on = [google_project_service.apis]
 }
-
-# ---- Alerts: every threshold a placeholder, to be measured ----
 
 locals {
   queue_filter = "resource.type = \"cloud_tasks_queue\" AND resource.labels.queue_id = \"${google_cloud_tasks_queue.pages.name}\""
@@ -84,7 +73,6 @@ locals {
       threshold = 100
       duration  = "1800s"
     }
-    # Milliseconds between when an attempt was due and when it was made.
     "tasks waiting" = {
       filter    = "${local.queue_filter} AND metric.type = \"cloudtasks.googleapis.com/queue/task_attempt_delays\""
       aligner   = "ALIGN_PERCENTILE_95"
@@ -121,7 +109,6 @@ resource "google_monitoring_alert_policy" "over_threshold" {
   depends_on = [google_project_service.apis]
 }
 
-# Says the instance is not running; an Ollama that does not answer on a running one shows as readings without an answer.
 resource "google_monitoring_alert_policy" "gemma_down" {
   display_name          = "AML platform: Gemma instance down"
   combiner              = "OR"

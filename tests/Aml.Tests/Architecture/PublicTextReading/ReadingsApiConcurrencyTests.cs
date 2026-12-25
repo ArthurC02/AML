@@ -12,16 +12,12 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 
-/// <summary>
-/// readText on the platform's host (platform-contract.md): the digests are read while the stage readings are awaited.
-/// </summary>
 [Architecture(typeof(NewsStageReading))]
 public sealed class ReadingsApiConcurrencyTests
 {
     private static StringContent Body(IEnumerable<(string[] Texts, string[] Names)> items) =>
         new(JsonSerializer.Serialize(new { items = items.Select(i => new { texts = i.Texts, names = i.Names }) }), Encoding.UTF8, "application/json");
 
-    /// <summary>Tags nothing; tells the test it was asked.</summary>
     private sealed class Signalling(TaskCompletionSource asked) : INewsModel
     {
         public string Version => "signalling";
@@ -33,9 +29,6 @@ public sealed class ReadingsApiConcurrencyTests
         public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs) => [];
     }
 
-    // The news model reads the digests while the stage readings are awaited, as the one application's warm-up does: the
-    // language model's answer is held until the news model has been asked. Read one after the other, the answer would wait
-    // for a question not yet asked, and the language model's answer would go missing.
     [Fact]
     public async Task The_digests_are_read_while_the_stage_readings_are_awaited()
     {

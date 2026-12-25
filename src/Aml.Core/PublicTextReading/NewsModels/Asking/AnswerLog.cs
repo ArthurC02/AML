@@ -3,7 +3,6 @@ using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Asking;
 
-/// <summary>Records each event answer of one reading and passes everything through.</summary>
 internal sealed class AnswerLog(INewsModel inner) : INewsModel
 {
     private readonly List<LoggedAnswer> _answers = [];
@@ -18,7 +17,6 @@ internal sealed class AnswerLog(INewsModel inner) : INewsModel
 
     public IReadOnlyList<TaggedSpan> Tag(string text) => inner.Tag(text);
 
-    // Answers not paired one to one with the questions are not paired by position, as the reading treats them.
     public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs)
     {
         var answers = inner.Events(text, pairs);

@@ -536,6 +536,7 @@ The product only weighs; it estimates nothing. A parameter set is estimated outs
 - **Generated Cases.** Its m and u are the generator's assumptions; the independent verification found a measured "zero wrong" untested. That is why both rules carry guards.
 - **A threshold above the error bound.** No wrong pair in 74 concluded MATCH, counted before the refusal guard above, bounds the error rate at 4.1 %, above the 1 % limit `fs-train` holds a cut to; the upper threshold is in force by the user's ruling, not by that bound.
 - **Little is left to its MATCH side.** Re-measured with the guard it concludes 0 pairs on every set. Without the name statistics' u its weighted levels sum to about 8.6 at most, so 23.61 needs a rare exact name with a HIGH support other than a shared full birth date.
+- A level's weight is computed as log2 m minus log2 u, never as the log of m / u, so it stays finite for every m and u in (0, 1), the smallest included.
 
 ## Reason code registry
 

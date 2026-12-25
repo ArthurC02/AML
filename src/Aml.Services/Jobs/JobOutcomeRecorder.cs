@@ -3,7 +3,6 @@ using Aml.Services.Ports;
 
 namespace Aml.Services.Jobs;
 
-/// <summary>Writes what a claimed attempt came to under its lease (pipeline-api-and-batch.md#job-handlers).</summary>
 internal sealed class JobOutcomeRecorder(IJobStore queue, BatchOptions options, TimeProvider clock, Action<string> warn)
 {
     public async Task RecordAsync(ClaimedJob job, IJobHandler handler, JobOutcome outcome)
@@ -14,7 +13,6 @@ internal sealed class JobOutcomeRecorder(IJobStore queue, BatchOptions options, 
 
     public Task RefuseAsync(ClaimedJob job, string code) => WriteAsync(job, new JobOutcome.DeadLetter(code));
 
-    // Every case of JobOutcome, whose constructor is private: no outcome passes unrecorded.
     private async Task WriteAsync(ClaimedJob job, JobOutcome outcome)
     {
         switch (outcome)
@@ -50,7 +48,6 @@ internal sealed class JobOutcomeRecorder(IJobStore queue, BatchOptions options, 
             throw new InvalidOperationException($"Job {job.JobId} lost its lease");
     }
 
-    // A handler's mapping that throws, or calls a failed attempt done, is its defect: the job's own exception is recorded.
     public JobOutcome FailureOutcome(ClaimedJob job, IJobHandler handler, Exception e)
     {
         JobOutcome? outcome;
@@ -58,7 +55,7 @@ internal sealed class JobOutcomeRecorder(IJobStore queue, BatchOptions options, 
         {
             outcome = handler.Outcome(e);
         }
-#pragma warning disable CA1031 // the mapping's own failure must not leave the job RUNNING until its lease expires
+#pragma warning disable CA1031
         catch (Exception second)
 #pragma warning restore CA1031
         {
@@ -76,7 +73,7 @@ internal sealed class JobOutcomeRecorder(IJobStore queue, BatchOptions options, 
             await WriteAsync(job, done).ConfigureAwait(false);
             return null;
         }
-#pragma warning disable CA1031 // failure isolation, as for the attempt itself
+#pragma warning disable CA1031
         catch (Exception e)
 #pragma warning restore CA1031
         {
@@ -94,13 +91,11 @@ internal sealed class JobOutcomeRecorder(IJobStore queue, BatchOptions options, 
 
     private async Task CompleteAsync(ClaimedJob job, JobOutcome.Done done)
     {
-        // Outcome writes take no token: once the analysis is stored, a stopping host still records it.
         if (!await queue.CompleteAsync(job.JobId, job.LeaseOwner, done.CaseId, done.Revision, clock.GetUtcNow(), CancellationToken.None).ConfigureAwait(false))
             warn($"Job {job.JobId}: completed, but its lease had passed to another worker; the job state was left to that worker");
         JobTelemetry.Ended("SUCCEEDED");
     }
 
-    // Never spends the attempt budget or dead-letters.
     private async Task DeferAsync(ClaimedJob job, JobOutcome.Defer d)
     {
         JobTelemetry.Deferred(d.Code);

@@ -9,12 +9,9 @@ using Aml.Infra.Platform;
 
 namespace Aml.Infra.PublicTextReading.Platform;
 
-/// <summary>The bank's client of the platform's <c>readText</c> (platform-contract.md#operations): all requests of one
-/// analysis in one call. No trace context or baggage leaves (<see cref="Handler"/>).</summary>
 public sealed class PlatformNewsStageReadings(HttpClient http, TimeSpan timeout, TimeProvider clock, Func<string, string, bool> knownCode,
     Action<int, int?, TimeSpan>? observe = null) : INewsStageReadings
 {
-    /// <summary>Shared by every client of the platform.</summary>
     public const string HttpClientName = "aml-platform";
 
     private const string Path = "v1/readings";
@@ -23,13 +20,11 @@ public sealed class PlatformNewsStageReadings(HttpClient http, TimeSpan timeout,
 
     public bool ReadsDigests => true;
 
-    /// <summary>No redirect followed: a request is never sent on to another location. Connections renewed so a long-lived
-    /// client follows a change of the platform's address.</summary>
     public static HttpMessageHandler Handler() => new SocketsHttpHandler
     {
         ActivityHeadersPropagator = DistributedContextPropagator.CreateNoOutputPropagator(),
         AllowAutoRedirect = false,
-        UseCookies = false, // a cookie set by anything in front of the platform would tie later Cases' requests together
+        UseCookies = false,
         PooledConnectionLifetime = TimeSpan.FromMinutes(2),
     };
 
@@ -52,7 +47,6 @@ public sealed class PlatformNewsStageReadings(HttpClient http, TimeSpan timeout,
     {
         var root = document.RootElement;
         PlatformAnswer.RequireSchemaVersion(root, ReadTextResponse.CurrentSchemaVersion);
-        // An omitted field would deserialise to a default (stage UNKNOWN, relevance false) the Case would take as read.
         if (Incomplete(root) is { } gap)
             throw new InvalidDataException($"Reading {gap.Index.ToString(CultureInfo.InvariantCulture)} of the platform's answer lacks a valid {gap.Field}.");
         if (PlatformAnswer.Absent(root, typeof(ReadTextResponse)) is { } absent)
@@ -66,7 +60,6 @@ public sealed class PlatformNewsStageReadings(HttpClient http, TimeSpan timeout,
         return byKey;
     }
 
-    // The item's reading and digests, checked against what was sent for it.
     private static NewsReading Reading(NewsStageRequest request, NewsStageReading? reading, IReadOnlyList<NewsDigestReading>? digests, int i, Func<string, string, bool> knownCode)
     {
         var at = $"$.readings[{N(i)}]";
@@ -82,7 +75,6 @@ public sealed class PlatformNewsStageReadings(HttpClient http, TimeSpan timeout,
         return new NewsReading(reading, own);
     }
 
-    // What a value cannot be checked against: platform-contract.md#operations.
     private static string? Unfaithful(IReadOnlyList<NewsDigestReading> digests, IReadOnlyList<string> texts, int item) =>
         Enumerable.Range(0, digests.Count).Select(t => Unfaithful(digests[t], TextFolding.ForReading(texts[t]), $"$.digests[{N(item)}][{N(t)}]")).FirstOrDefault(path => path is not null);
 
@@ -95,7 +87,6 @@ public sealed class PlatformNewsStageReadings(HttpClient http, TimeSpan timeout,
 
     private static string N(int i) => i.ToString(CultureInfo.InvariantCulture);
 
-    // A null reading is checked later, against its item.
     private static (int Index, string Field)? Incomplete(JsonElement root)
     {
         if (!root.TryGetProperty("readings", out var rows) || rows.ValueKind != JsonValueKind.Array) return null;

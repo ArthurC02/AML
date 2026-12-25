@@ -4,7 +4,6 @@ using Aml.Core.SharedKernel.Normalization.NameForms;
 
 namespace Aml.Core.PartiesAndLists.NameStatistics;
 
-/// <summary>No judgement number is here (they are Identity's NameFrequencySettings); a country is one profile and one data file.</summary>
 public sealed record NameFrequencyProfile(string Country, Func<string, bool> Qualifies, Func<string, string, bool> Agree,
     Func<string, IReadOnlyList<(string Surname, string Given)>> Readings, Func<string, string, string> Join, string Source,
     Func<IEnumerable<string>> Lines, int Population, Func<int, string> GivenTable)
@@ -14,7 +13,6 @@ public sealed record NameFrequencyProfile(string Country, Func<string, bool> Qua
     public NameTables Tables => tables.Value;
 }
 
-/// <summary>Forms that fold to one key are one name and their holders add up; a name outside a table counts as its fewest holders.</summary>
 public sealed class NameTables
 {
     public const string Surname = "SURNAME";
@@ -49,7 +47,6 @@ public static class NameFrequencyProfiles
 {
     private const int LongestSurname = 2;
 
-    /// <summary>內政部戶政司《全國姓名統計分析》(2023-10, reference date 2023-06-30); 阮陳淑芬 is read at its own surname too.</summary>
     public static readonly NameFrequencyProfile Taiwan = new("TW",
         Qualifies: n => NameComparison.IsName(n) && n.Trim().EnumerateRunes().All(CjkText.IsHanIdeograph) && NativeNameForms.IsCompleteNativeName(n) && NameTables.Key(n).Length > 0,
         Agree: (a, b) => string.Equals(NameTables.Key(a), NameTables.Key(b), StringComparison.Ordinal),

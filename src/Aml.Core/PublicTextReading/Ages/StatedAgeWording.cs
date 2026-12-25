@@ -1,6 +1,5 @@
 namespace Aml.Core.PublicTextReading.Ages;
 
-/// <summary>The age reading's words and marks, its language part; reading folds no punctuation, so a fullwidth mark stands beside its ASCII twin.</summary>
 internal static class StatedAgeWording
 {
     internal const string AgeUnits = "歲岁";
@@ -18,7 +17,6 @@ internal static class StatedAgeWording
 
     internal static readonly string[] QuotePairs = ["“”", "\"\"", "「」", "『』", "＂＂"];
 
-    /// <summary>What may follow the unit of an age read after the name: a clause end or a bracket (regex class content).</summary>
     internal const string AgeEnds = "（(）)，,、；;！？!?\\r\\n";
 
     internal const string ClauseStarts = "，,。；;：:！？!?（(「『【[《〈“‘\"";
@@ -26,7 +24,6 @@ internal static class StatedAgeWording
     internal const string RangeWords = "至到", ChoiceWords = "和或及與跟";
     internal const string Plus = "+＋";
 
-    /// <summary>Every hyphen, minus and dash; the hyphen first, so a character class reads it literally.</summary>
     internal const string Hyphens = "-‐‑", Dashes = Hyphens + "‒–—―−－";
 
     internal const string RangeSymbols = Dashes + "～〜~";
@@ -36,7 +33,6 @@ internal static class StatedAgeWording
     internal const string RangeCharacters = RangeWords + RangeSymbols + Plus;
     internal const string ChoiceCharacters = ChoiceWords + ChoiceSymbols;
 
-    /// <summary>Letters that join numbers, so no age before the name follows them (30及40歲的, 30歲至40歲的).</summary>
     internal const string NotBeforeAge = RangeWords + ChoiceWords + AgeUnits;
 
     internal const string VagueWords = "多餘余幾數";

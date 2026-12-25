@@ -1,6 +1,5 @@
 namespace Aml.Core.PublicTextReading.Stages;
 
-/// <summary>The stage readers' names as the vote lists them (stageReaders) and the host logs them.</summary>
 public static class StageReaderNames
 {
     public const string Rules = "rules";

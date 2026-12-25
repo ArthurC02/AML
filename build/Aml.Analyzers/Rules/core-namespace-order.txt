@@ -1,6 +1,3 @@
-# AML0003. The namespaces of Aml.Core in their order, one a line (docs/plan/poc-delivery-plan.md#namespace-order): each may
-# use only those above it. A new namespace is placed here, inside its Context. The Contexts in their order: SharedKernel,
-# PartiesAndLists, PublicTextReading, Search, IdentityAdjudication, Cases.
 SharedKernel.TextCleaning
 SharedKernel
 SharedKernel.Dates
@@ -68,7 +65,5 @@ Cases.Explanation
 Cases.State
 Cases.Report
 
-# Stricter than the order: pairs the order allows but the design keeps apart ("forbid <namespace> <namespace it may not use>"),
-# each side with the namespaces nested under it.
 forbid PublicTextReading PartiesAndLists.Retrieval
 forbid PublicTextReading.Pages PartiesAndLists

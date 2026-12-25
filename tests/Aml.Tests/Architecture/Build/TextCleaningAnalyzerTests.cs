@@ -12,10 +12,8 @@ public class TextCleaningAnalyzerTests
         ("src/Aml.Core/SharedKernel/Normalization/Documents/DocumentNumbers.cs", "white-space split"),
     ];
 
-    // Each forbidden form is found, and the same text in a comment or a string is not.
     [Theory]
     [InlineData("var n = s.Normalize(NormalizationForm.FormKC);", 1)]
-    [InlineData("var n = s.Normalize( System.Text.NormalizationForm.FormD);", 1)]
     [InlineData("var c = (char)(x - 0xFEE0);", 1)]
     [InlineData("var c = x is >= 0xff10 and <= 0xFF19;", 2)]
     [InlineData("var h = r.Value is >= 0x3400 and <= 0x4DBF or >= 0x4E00 and <= 0x9FFF;", 4)]

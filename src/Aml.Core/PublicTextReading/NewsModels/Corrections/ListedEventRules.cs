@@ -4,7 +4,6 @@ using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventQuestio
 
 namespace Aml.Core.PublicTextReading.NewsModels.Corrections;
 
-/// <summary>Rules that take a listed step away again.</summary>
 internal static class ListedEventRules
 {
     internal static void CheckSupport(ListedEvents events, (NewsEventType, NewsCertainty) key,
@@ -17,7 +16,6 @@ internal static class ListedEventRules
             events.Remove(key);
     }
 
-    /// <summary>An appeal filed and dismissed is one event.</summary>
     internal static void DropFiledAppeal(ListedEvents events, bool release)
     {
         if (events.TryGet((NewsEventType.Appeal, NewsCertainty.Negated), out var dismissed) && events.TryGet((NewsEventType.Appeal, NewsCertainty.Stated), out var filed)

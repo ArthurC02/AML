@@ -3,10 +3,6 @@ using static Aml.Tests.NewsDigestInputs;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>
-/// Every risk category the news digest gives an offence is a code of the catalog. The digest itself:
-/// Unit/PublicTextReading/NewsDigestTests. Made-up news.
-/// </summary>
 [Unit(typeof(CodeCatalog))]
 public class NewsDigestCatalogTests
 {

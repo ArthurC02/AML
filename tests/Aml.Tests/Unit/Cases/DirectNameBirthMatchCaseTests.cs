@@ -10,11 +10,6 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>
-/// Direct name and birth match (identity-adjudication.md#direct-name-and-birth-match) in the explanation and the Case view:
-/// the Case a document match leaves. The rule itself: Unit/IdentityAdjudication/DirectNameBirthMatchTests. Invented person:
-/// 阮彥澄 / Juan Yen-cheng, male, born 1980-05-20.
-/// </summary>
 [Unit(typeof(ExplanationBuilder), typeof(CaseViews), typeof(CaseAnalyzer))]
 public class DirectNameBirthMatchCaseTests
 {
@@ -23,7 +18,6 @@ public class DirectNameBirthMatchCaseTests
     private static readonly PartialDate Born = new(1980, 5, 20);
     private static readonly Document Passport = new("PASSPORT", "P00123456", "TW");
 
-    // The NAME evidence's note, which the conclusion quotes.
     private const string MatchNote = "依 TW 姓名統計，讀法 阮＋彥澄：姓氏 49,289 人，名字在前 100 名外（以 4,094 人計），估計同名同姓 43.2 人，上限 100";
 
     private static ScreenedSubject Customer() =>

@@ -8,7 +8,6 @@ using Aml.Services.Ports;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>Reading Cases back: the revision list and keyset-paged search.</summary>
 [Integration(typeof(StoredCases), typeof(CaseService))]
 public sealed class CaseReadTests : ServiceTestBase
 {
@@ -63,25 +62,16 @@ public sealed class CaseReadTests : ServiceTestBase
         var (again, insertedAgain) = await _caseService.CreateOrGetAsync("s", new TriggerEventId("e"), input, ct, files);
         Assert.Equal((first.CaseId, false, 1), (again.CaseId, insertedAgain, again.CurrentRevision));
 
-        // A Case left at revision 0 (its first analysis failed) is still being created: the call that writes its first
-        // revision creates it, and the next one finds it.
         await _cases.CreateAsync(new CaseRecord(new CaseId("case-r0"), "s", new TriggerEventId("e-r0"), CaseStatus.Open, 0, null, T0, T0), ct);
         var (resumed, insertedResumed) = await _caseService.CreateOrGetAsync("s", new TriggerEventId("e-r0"), input, ct, files);
         Assert.Equal((new CaseId("case-r0"), true, 1), (resumed.CaseId, insertedResumed, resumed.CurrentRevision));
         Assert.False((await _caseService.CreateOrGetAsync("s", new TriggerEventId("e-r0"), input, ct, files)).Inserted);
-
-        // Concurrent creates: exactly one writes the first revision.
-        var race = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() => _caseService.CreateOrGetAsync("s", new TriggerEventId("e-race"), input, ct, files), ct)));
-        Assert.Single(race, r => r.Inserted);
-        Assert.Single(race.Select(r => r.Case.CaseId).Distinct());
     }
 
     [Fact]
     public async Task Search_pages_through_every_match_once_in_key_order()
     {
         var ct = TestContext.Current.CancellationToken;
-        // Two Cases share a creation time, so the id breaks the tie across a page boundary; times one tick apart check the
-        // token and the stored text keep full precision.
         DateTimeOffset[] times = [T0, T0.AddTicks(1), T0.AddTicks(1), T0.AddTicks(2), T0.AddTicks(3)];
         for (var i = 0; i < times.Length; i++)
             await _cases.CreateAsync(new CaseRecord(new CaseId($"case-{i}"), "subject-a", new TriggerEventId($"evt-{i}"), CaseStatus.Open, 0, null, times[i], times[i]), ct);

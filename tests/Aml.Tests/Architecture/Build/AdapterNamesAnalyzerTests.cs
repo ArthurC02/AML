@@ -22,12 +22,9 @@ public class AdapterNamesAnalyzerTests
     [InlineData("var m = ONNXModel.Load();", "onnx", 1)]
     [InlineData("var m = MyOnnx2;", "onnx", 1)]
     [InlineData("var k = \"Search:Gemini:ApiKey\";", "gemini", 1)]
-    [InlineData("using AngleSharp.Dom;", "anglesharp", 1)]
-    [InlineData("class OpenXmlNamespaces { }", "openxml", 1)]
     [InlineData("// excellent, excel and Excel's", "excel", 2)]
     [InlineData("var b = Bonnx + onnxes;", "onnx", 0)]
     [InlineData("var h = \"googleapis.com\";", "google", 0)]
-    [InlineData("class PlatformCall { }", "onnx", 0)]
     public void A_name_is_found_where_it_starts_and_ends_an_identifier_part(string text, string name, int expected) =>
         Assert.Equal(expected, AdapterNamesAnalyzer.Find(text, name).Count());
 

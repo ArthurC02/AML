@@ -34,7 +34,6 @@ public sealed record ConditionScore(
     [property: Description("適用的規則註記，以代碼列出")] IReadOnlyList<string> Applied,
     [property: Description("各項分數的總和")] decimal Total);
 
-/// <summary>The complete account of a hit's evidence for the reader; it concludes nothing (docs/feature/scoring-rule.md#explanation).</summary>
 public sealed record EvidenceScore(
     [property: Description("說明：分數只說明證據，判定由規則作成")] string Note,
     [property: Description("評分規則版本")] string PolicyVersion,
@@ -42,7 +41,6 @@ public sealed record EvidenceScore(
     [property: Description("身分的證據分數")] IdentityScore Identity,
     [property: Description("每一個名單條件的分數")] IReadOnlyList<ConditionScore> Conditions);
 
-/// <summary>docs/feature/scoring-rule.md#proposal-table: proposed, not approved by the user.</summary>
 public sealed record ScoringPolicy
 {
     public static readonly ScoringPolicy Proposed = new();
@@ -86,7 +84,6 @@ public sealed record ScoringPolicy
     };
 }
 
-/// <summary>It decides nothing: no deciding code reads it (the build's AML0012).</summary>
 public static class ScoringRule
 {
     private static readonly ScoringPolicy p = ScoringPolicy.Proposed;
@@ -115,20 +112,16 @@ public static class ScoringRule
     public const string Note = "分數完整說明這組比對的證據：每個證據群組一列，支持、不一致與無資料（0 分）都列出，並以代碼列出分數未顯示的規則註記（作成結論的規則、否決、上限與暫停）；"
         + "身分與名單條件由規則判定，結論與理由碼見上方，分數不判定任何結果。評分權重為提案，未經核准。";
 
-    /// <param name="fromPage">A person read from a received page: its own fields count at the news factor.</param>
     public static EvidenceScore Account(IdentityResult identity, IReadOnlyList<SourceCondition> conditions, bool entityRecord, bool fromPage) =>
         new(Note, p.Version, p.Approval, Identity(identity, entityRecord, fromPage ? SourceKind.AllowlistedNews : SourceKind.OfficialList), [.. conditions.Select(Condition)]);
 
-    /// <summary>A validated hard conflict is listed alone; a pending or downgraded one with <see cref="HeldPendingValidation"/> and the caps.</summary>
     public static IdentityScore Identity(IdentityResult r, bool entityRecord, SourceKind record = SourceKind.OfficialList)
     {
         var e = r.Evidence;
         var veto = r.Decision == IdentityDecision.NoMatch ? r.HardConflict : null;
-        // A veto's own group, the one whose evidence carries its code, is a row at 0 (docs/feature/scoring-rule.md#how-todays-pieces-map).
         var items = e.Values.OrderBy(v => v.Group)
             .Select(v => veto is not null && v.Detail == veto ? Item(v, record) with { Code = null, Points = 0m } : Item(v, record)).ToList();
         if (veto is not null) return new(items, new List<string> { veto }, items.Sum(i => i.Points));
-        // The concluding rule is named: its points alone may look small or large.
         IEnumerable<string> concluding = r.Decision is IdentityDecision.Match or IdentityDecision.NoMatch ? r.ReasonCodes.Where(Concluding.Contains) : [];
         return new(items, [.. HeldHardConflict(r), .. concluding, .. Caps(r, entityRecord)], items.Sum(i => i.Points));
     }
@@ -144,7 +137,6 @@ public static class ScoringRule
         if (entityRecord) applied.Add(CappedEntityRecord);
         if (Is(Document, ComparisonStatus.Conflict)) applied.Add(CappedProfileConflict);
         if (Is(EvidenceGroup.Gender, ComparisonStatus.Conflict) || Is(StatedGender, ComparisonStatus.Conflict)) applied.Add(CappedGenderConflict);
-        // As stage 3: an agreeing document keeps its row (row 2), the conflict then only listed as its item.
         if (NativeNames.In(e.GetValueOrDefault(Name)) && e.GetValueOrDefault(Document)?.IsSupport != true) applied.Add(CappedNativeNameConflict);
         if (EvidenceBuilder.NotesBirthDiffers(e)) applied.Add(CappedNotesBirthDateConflict);
         if (r.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening)) applied.Add(CappedDeathBeforeAccountOpening);
@@ -152,8 +144,6 @@ public static class ScoringRule
         return applied;
     }
 
-    // A DOB conflict is a veto outside the sum. AGE_IMPLAUSIBLE_AT_DOCUMENT gives 0: a weight for it would be a new
-    // unapproved weight, and it is a hint for the reviewer, not evidence to sum.
     private static ScoreItem Item(Evidence v, SourceKind field)
     {
         const SourceKind news = SourceKind.AllowlistedNews;
@@ -185,7 +175,6 @@ public static class ScoringRule
     {
         if (c.Basis == Cases.Conditions.ConditionBasis.PageReading)
             return SourcePerson(c.LegalStage, !c.ReasonCodes.Contains(SourceConditions.PagePersonNotSuspect), SourceKind.AllowlistedNews, c.Type);
-        // A firm a page's judgment names: no stage is read, so no stage points; NOT_HIT (a page judged not negative) scores 0.
         if (c.Basis == Cases.Conditions.ConditionBasis.PageJudgment)
             return c.Status == ConditionStatus.NotHit
                 ? new(c.Type, [new ScoreItem(EnumCodes.Code(c.Type), ConditionBasis, 0m, SourceKind.AllowlistedNews, p.Reliability[SourceKind.AllowlistedNews])], [], 0m)
@@ -201,7 +190,6 @@ public static class ScoringRule
         return new(c.Type, [item], [], item.Points);
     }
 
-    /// <summary>A stage UNKNOWN or no answer is UNKNOWN by rule, outside the sum.</summary>
     public static ConditionScore SourcePerson(LegalStage? stage, bool suspect, SourceKind source, ListType type = ListType.AdverseMedia)
     {
         if (stage is not { } s || !p.Stage.TryGetValue(s, out var points))

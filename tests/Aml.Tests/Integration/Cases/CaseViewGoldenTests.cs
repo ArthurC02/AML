@@ -9,9 +9,6 @@ using Aml.Infra.Cases.Txt;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// The Case and hit summaries of every Golden Case restate the full record, leave identifiers out and stay small.
-/// </summary>
 [Integration(typeof(CaseViews))]
 public class CaseViewGoldenTests
 {
@@ -37,7 +34,6 @@ public class CaseViewGoldenTests
         var hits = rev.Explanation!.Hits;
 
         Assert.Equal(rev.CaseResult, summary.Result);
-        // Each result worded in its one wording (pipeline-api-and-batch.md#result-labels), the code beside it.
         Assert.StartsWith($"案件結果 {Core.Cases.Assessment.ResultLabels.Of(rev.CaseResult)}（{EnumCodes.Code(rev.CaseResult)}，", summary.Conclusion, StringComparison.Ordinal);
         Assert.Equal(hits.Select(h => h.HitNumber).Order(), (summary.Hits ?? []).Select(l => l.HitNumber).Order());
         foreach (var h in hits)
@@ -58,7 +54,6 @@ public class CaseViewGoldenTests
     {
         var (c, rev) = Stored(gc);
         var summary = CaseViews.Summary(c, rev);
-        // Not escaped, so a Chinese name or address in a view reads as itself rather than as escape sequences.
         var plain = new JsonSerializerOptions(AmlJson.Options) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
         var views = JsonSerializer.Serialize(summary, plain)
             + string.Concat(rev.Explanation!.Hits.Select(h => JsonSerializer.Serialize(CaseViews.Hit(c.CaseId, 1, h), plain)));
@@ -69,10 +64,6 @@ public class CaseViewGoldenTests
         Assert.True(JsonSerializer.Serialize(summary, AmlJson.Options).Length <= 0.3 * JsonSerializer.Serialize(rev, AmlJson.Options).Length);
     }
 
-    // A comparison cell is IDENTIFIER whatever it compares. Each whole cell over one character (男, 女) is checked, and
-    // so is each joined value (、) and a masked number without its label ("PASSPORT ", "參考號碼 "): a part with a
-    // character from U+3400 up (CJK) from 2 characters, any other part from 4 (TW, VN or a 3-digit number is no
-    // identifier on its own). The views show the Profile's main name, so a value inside it proves nothing.
     internal static List<string> Identifiers(AnalysisRecord rev)
     {
         var shown = rev.Explanation!.Hits.Select(h => h.ProfileName).OfType<string>().ToList();
@@ -81,11 +72,9 @@ public class CaseViewGoldenTests
             .Where(v => !shown.Any(n => n.Contains(v, StringComparison.Ordinal))).Distinct()];
     }
 
-    // A cell's joined values; a masked number ("{Type} A12*****89") loses its label.
     internal static IEnumerable<string> Parts(string cell) =>
         cell.Split('、').Select(p => p.Contains('*') && p.LastIndexOf(' ') is var at and > 0 ? p[(at + 1)..] : p);
 
-    // Every non-empty value of the fields marked with the level, masked or not.
     internal static IEnumerable<string> Values(object? o, Sensitivity level)
     {
         if (o is null or string or ValueType) yield break;

@@ -8,10 +8,8 @@ using Aml.Services.Ports;
 
 namespace Aml.Services.Search;
 
-/// <summary>The SEARCH_WEB job's payload: never a name or anything else of the customer.</summary>
 public sealed record SearchJob(SearchId SearchId);
 
-/// <summary>Never a query text or a name.</summary>
 public delegate void SearchObserver(SearchId searchId, SearchRunStatus status, int queriesSent, int pagesKept);
 
 public sealed class SearchService(ISearchStore store, SearchOptions options, TimeProvider clock,
@@ -34,8 +32,6 @@ public sealed class SearchService(ISearchStore store, SearchOptions options, Tim
     public async Task<SearchRun> GetAsync(SearchId searchId, CancellationToken ct) =>
         await store.GetAsync(searchId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Search {searchId} is not stored");
 
-    /// <summary>Stored after each query, so a failed attempt repeats no answered one: a query is paid for, and carries the subject's
-    /// name. SearchedAt, from which the wait for the pages counts, is set once none is left.</summary>
     public async Task<SearchRun> SearchOnceAsync(SearchRun run, Func<ScreenedSubject> subject, JobAttempt attempt, CancellationToken ct)
     {
         if (run.SearchedAt is not null) return run;
@@ -59,7 +55,6 @@ public sealed class SearchService(ISearchStore store, SearchOptions options, Tim
         var answer = await search!.SearchAsync(query.Text, SearchQueries.ResultsPerQuery, ct).ConfigureAwait(false);
         return run with
         {
-            // The suggestions are kept with the query for display beside its results, as the provider requires.
             Queries = [.. run.Queries!, query with { SearchSuggestions = answer.SearchSuggestions }],
             Results = SearchFilter.Joined(run.Results!, run.Queries!.Count + 1, answer.Results),
             AllowedHosts = [.. run.AllowedHosts!.Union(answer.AllowedHosts, StringComparer.Ordinal)],

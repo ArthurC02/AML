@@ -2,7 +2,6 @@ using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Core.PartiesAndLists.Profiles;
 
-// Is RCA? is kept as read, so a NO can be told from a blank, but it is not one of the three list flags.
 public sealed record ListFlags(FlagValue Pep, FlagValue Blacklist, FlagValue AdverseNews, FlagValue Rca = FlagValue.Missing)
 {
     public static readonly ListFlags None = new(FlagValue.Missing, FlagValue.Missing, FlagValue.Missing);

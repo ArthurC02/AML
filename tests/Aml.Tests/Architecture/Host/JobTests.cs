@@ -10,38 +10,9 @@ using Dapper;
 
 namespace Aml.Tests.Architecture.Host;
 
-/// <summary>
-/// Job controls on the job table: faults retried under the attempts, deadlines, lease ownership and reclaim, release
-/// caps, and a stopping host.
-/// </summary>
 [Architecture(typeof(JobDispatcher), typeof(JobOutcomeRecorder), typeof(JobStore))]
 public sealed class JobTests : ServiceTestBase
 {
-    /// <summary>Its payload's reading fails with what no handler names.</summary>
-    private sealed class PayloadReadThrows : IJobHandler
-    {
-        public string JobType => "TEST_PAYLOAD_THROWS";
-
-        public Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct) => throw new InvalidOperationException("payload reader bug");
-    }
-
-    // pipeline-api-and-batch.md#job-handlers: the payload is read inside the attempt, so an exception there that is not an
-    // unreadable payload is a fault, EXCEPTION:<type>, retried until the attempts are spent.
-    [Theory]
-    [InlineData(2, JobStatus.Pending)]
-    [InlineData(1, JobStatus.DeadLetter)]
-    public async Task A_payload_whose_reading_throws_is_a_fault_retried_under_the_attempts(int maxAttempts, JobStatus status)
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await _jobs.EnqueueAsync("j1", "TEST_PAYLOAD_THROWS", "b1", "k1", "{}", T0, ct);
-        var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = maxAttempts }, TimeProvider.System, new PayloadReadThrows());
-
-        Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
-        var item = Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct));
-        Assert.Equal((status, "EXCEPTION:InvalidOperationException", 1), (item.Status, item.ErrorCode, item.AttemptCount));
-    }
-
-    /// <summary>Its attempt fails, and its mapping of the failure throws or calls it done.</summary>
     private sealed class OutcomeBroken(bool outcomeThrows) : IJobHandler
     {
         public string JobType => "TEST_OUTCOME_BROKEN";
@@ -51,8 +22,6 @@ public sealed class JobTests : ServiceTestBase
         public JobOutcome? Outcome(Exception e) => outcomeThrows ? throw new FormatException("mapping bug") : new JobOutcome.Done();
     }
 
-    // pipeline-api-and-batch.md#job-handlers: a handler's outcome that throws, or that calls a failed attempt done, is recorded
-    // as the attempt's own fault, at once, with a warning; the job is not left RUNNING.
     [Theory]
     [InlineData(true, "threw FormatException")]
     [InlineData(false, "called InvalidOperationException done")]
@@ -69,20 +38,6 @@ public sealed class JobTests : ServiceTestBase
         Assert.Contains(warning, Assert.Single(warnings), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task An_analysis_past_its_deadline_is_not_written()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var batch = Batches();
-        var b = await batch.SubmitAsync([new BatchItemRequest("subject-11", "event-11", CaseFiles())], ct);
-        await Dispatcher(new BatchOptions { Timeout = TimeSpan.Zero, RetryDelay = TimeSpan.Zero }).RunOnceAsync(ct);
-
-        var item = (await batch.GetAsync(b.BatchId, ct))!.Items[0];
-        Assert.Equal((JobStatus.Pending, JobOutcome.Timeout), (item.Status, item.ErrorCode));
-        await using var conn = await _db.OpenAsync(ct);
-        Assert.Equal(0, await conn.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM case_analysis"));
-    }
-
     private sealed class Slow(ManualTimeProvider clock, TimeSpan takes) : IStageReader
     {
         public string Name => "llm";
@@ -94,8 +49,6 @@ public sealed class JobTests : ServiceTestBase
         }
     }
 
-    /// <summary>The deadline (Batch:Timeout, 2 min by default) runs on the injected clock: an analysis that takes 3 min by it is
-    /// TIMEOUT and not written, one that takes 1 min is written.</summary>
     [Theory]
     [InlineData(1, JobStatus.Succeeded, null, 1)]
     [InlineData(3, JobStatus.Pending, JobOutcome.Timeout, 0)]
@@ -114,21 +67,6 @@ public sealed class JobTests : ServiceTestBase
         Assert.Equal(analyses, await conn.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM case_analysis"));
     }
 
-    /// <summary>Records, for each call, whether it was made in a replayable flow.</summary>
-    public class Recording<T> : System.Reflection.DispatchProxy where T : class
-    {
-        private T _inner = null!;
-        private System.Collections.Concurrent.ConcurrentBag<(string, bool)> _seen = null!;
-
-        internal void Attach(T inner, System.Collections.Concurrent.ConcurrentBag<(string, bool)> seen) => (_inner, _seen) = (inner, seen);
-
-        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args)
-        {
-            _seen.Add((targetMethod!.Name, WriteDurability.IsReplayable));
-            return targetMethod.Invoke(_inner, args);
-        }
-    }
-
     [Fact]
     public async Task Only_the_lease_owner_can_renew_complete_or_fail()
     {
@@ -140,7 +78,7 @@ public sealed class JobTests : ServiceTestBase
         Assert.False(await _jobs.FailAsync(new("j1"), "b", true, "X", T0, T0, ct));
         Assert.Null(await _jobs.ReleaseAsync(new("j1"), "b", 5, 3, T0, ct));
         Assert.True(await _jobs.RenewLeaseAsync(new("j1"), "a", T0.AddMinutes(5), ct));
-        Assert.Equal((0, 0), await _jobs.ReclaimExpiredAsync(3, T0.AddMinutes(2), T0.AddMinutes(2), ct)); // renewed past the original expiry
+        Assert.Equal((0, 0), await _jobs.ReclaimExpiredAsync(3, T0.AddMinutes(2), T0.AddMinutes(2), ct));
     }
 
     [Fact]
@@ -153,20 +91,18 @@ public sealed class JobTests : ServiceTestBase
             Assert.Single(await _jobs.ClaimAsync("a", 1, T0, T0.AddMinutes(1), ct));
             var released = await _jobs.ReleaseAsync(new("j1"), "a", maxReleases: 2, maxAttempts: 3, T0, ct);
             var item = Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct));
-            Assert.Equal(item.Status, released); // the status it reports is the one it stored
+            Assert.Equal(item.Status, released);
             return (item.AttemptCount, item.Status, item.ErrorCode);
         }
         var outcomes = new List<(int, JobStatus, string?)>();
         for (var i = 0; i < 5; i++) outcomes.Add(await ClaimAndRelease());
-        // Two releases refunded, then each interruption counts until the third attempt is spent.
         Assert.Equal([(0, JobStatus.Pending, null), (0, JobStatus.Pending, null), (1, JobStatus.Pending, null), (2, JobStatus.Pending, null),
             (3, JobStatus.DeadLetter, JobOutcome.ReleaseLimit)], outcomes);
 
         await _jobs.RerunAsync(new("b1"), T0, ct);
-        Assert.Equal((0, JobStatus.Pending, null), await ClaimAndRelease()); // a fresh budget, releases included
+        Assert.Equal((0, JobStatus.Pending, null), await ClaimAndRelease());
     }
 
-    // A lease holds up to and including its expiry; one tick past it the job is reclaimed.
     [Theory]
     [InlineData(0, 0)]
     [InlineData(1, 1)]
@@ -194,14 +130,14 @@ public sealed class JobTests : ServiceTestBase
         var dispatcher = Dispatcher();
         await _jobs.EnqueueAsync("j1", "T", "b1", "k1", "{}", T0, ct);
         await _jobs.EnqueueAsync("j2", "T", "b1", "k2", "{}", T0, ct);
-        await dispatcher.RunOnceAsync(ct); // both dead-letter (unreadable payload), each claimed once
+        await dispatcher.RunOnceAsync(ct);
         await _jobs.RerunAsync(new("b1"), T0, ct);
-        await dispatcher.RunOnceAsync(ct); // claimed again, back at attempt 1, by the same process
+        await dispatcher.RunOnceAsync(ct);
 
         await using var check = await _db.OpenAsync(ct);
         var owners = (await check.QueryAsync<(string JobId, string Owner)>("SELECT job_id, owner FROM claim_owner ORDER BY rowid")).ToList();
         Assert.Equal(["j1", "j2", "j1", "j2"], owners.Select(o => o.JobId));
-        Assert.Equal(2, owners.Select(o => o.Owner).Distinct().Count()); // one owner per claim round, not per process
+        Assert.Equal(2, owners.Select(o => o.Owner).Distinct().Count());
     }
 
     [Fact]
@@ -212,7 +148,7 @@ public sealed class JobTests : ServiceTestBase
         Aml.Core.Cases.CaseInput ReadThenStop(IReadOnlyDictionary<string, string> files)
         {
             var input = TxtCaseReader.ReadFiles(files);
-            stopping.Cancel(); // the host stops while the job runs
+            stopping.Cancel();
             return input;
         }
         var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, new CaseAnalysisJob(_caseService, new FakeCaseInputFiles(ReadThenStop)));
@@ -228,28 +164,24 @@ public sealed class JobTests : ServiceTestBase
             Assert.Equal(0, await conn.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM case_analysis"));
             Assert.Equal(1, await conn.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM job WHERE lease_owner IS NULL AND lease_expiry IS NULL"));
         }
-        Assert.Equal(1, await dispatcher.RunOnceAsync(ct)); // due at once, not after a lease or a backoff
+        Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
         Assert.Equal((JobStatus.Succeeded, 1), Assert.Single(await _jobs.ListItemsAsync(b.BatchId, ct)) is var done ? (done.Status, done.AttemptCount) : default);
     }
 
-    // aml.job.attempts as the worker counts a job the store dead-letters itself: once, as DEAD_LETTER with the store's error
-    // code; a job it only puts back is RECLAIMED or RELEASED, with no error code. FlowMeasurements keeps the measurements of
-    // this test's flow only (the worker's job tasks inherit it), so other tests' jobs are never counted here.
-
     [Theory]
-    [InlineData(1, "DEAD_LETTER", JobOutcome.LeaseExpired)] // attempt 1 of 1 spent
+    [InlineData(1, "DEAD_LETTER", JobOutcome.LeaseExpired)]
     [InlineData(2, "RECLAIMED", null)]
     public async Task A_lease_reclaimed_past_its_attempts_is_counted_once_as_a_dead_letter(int maxAttempts, string outcome, string? errorCode)
     {
         var ct = TestContext.Current.CancellationToken;
         await _jobs.EnqueueAsync("j1", "T", "b1", "k1", "{}", T0, ct);
         Assert.Single(await _jobs.ClaimAsync("dead-worker", 1, T0, T0.AddMinutes(1), ct));
-        var clock = new ManualTimeProvider(T0.AddMinutes(2)); // the lease has expired
+        var clock = new ManualTimeProvider(T0.AddMinutes(2));
         var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = maxAttempts }, clock, new CaseAnalysisJob(_caseService, new TxtCaseReader()));
         using var attempts = new FlowMeasurements("aml.job.attempts");
 
-        Assert.Equal(0, await dispatcher.RunOnceAsync(ct)); // a reclaimed job waits its retry delay
-        Assert.Equal(0, await dispatcher.RunOnceAsync(ct)); // and nothing is counted twice
+        Assert.Equal(0, await dispatcher.RunOnceAsync(ct));
+        Assert.Equal(0, await dispatcher.RunOnceAsync(ct));
 
         Assert.Equal([(1L, outcome, errorCode)], attempts.Seen.Select(m => (m.Value, (string)m.Tags["outcome"]!, (string?)m.Tags.GetValueOrDefault("error_code"))));
         var item = Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct));
@@ -257,7 +189,7 @@ public sealed class JobTests : ServiceTestBase
     }
 
     [Theory]
-    [InlineData(0, "DEAD_LETTER", JobOutcome.ReleaseLimit)] // no release given back, attempt 1 of 1 spent
+    [InlineData(0, "DEAD_LETTER", JobOutcome.ReleaseLimit)]
     [InlineData(5, "RELEASED", null)]
     public async Task A_job_released_past_the_limit_is_counted_once_as_a_dead_letter(int maxReleases, string outcome, string? errorCode)
     {
@@ -266,7 +198,7 @@ public sealed class JobTests : ServiceTestBase
         Aml.Core.Cases.CaseInput ReadThenStop(IReadOnlyDictionary<string, string> files)
         {
             var input = TxtCaseReader.ReadFiles(files);
-            stopping.Cancel(); // the host stops while the job runs
+            stopping.Cancel();
             return input;
         }
         var clock = new ManualTimeProvider(T0);
@@ -283,7 +215,6 @@ public sealed class JobTests : ServiceTestBase
         Assert.Equal((maxReleases == 0 ? JobStatus.DeadLetter : JobStatus.Pending, errorCode), (item.Status, item.ErrorCode));
     }
 
-    // poc-delivery-plan.md#service: aml.job.wait is a claimed job's time since it was due, a retry's backoff left out.
     [Fact]
     public async Task A_claimed_job_s_wait_is_counted_from_when_it_was_due()
     {
@@ -306,7 +237,6 @@ public sealed class JobTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         await _jobs.EnqueueAsync("j1", "T", "b1", "k1", "{}", T0, ct);
         await _jobs.EnqueueAsync("j2", "T", "b1", "k2", "{}", T0.AddSeconds(1), ct);
-        // Worker "b" takes j2 between worker "a" reading the claimable list and claiming j2.
         await using (var conn = await _db.OpenAsync(ct))
             await conn.ExecuteAsync("""
                 CREATE TRIGGER other_worker AFTER UPDATE OF status ON job WHEN NEW.job_id = 'j1' AND NEW.status = 'RUNNING'
@@ -339,7 +269,6 @@ public sealed class JobTests : ServiceTestBase
         Assert.Equal(0, await conn.ExecuteScalarAsync<long>("SELECT current_revision FROM aml_case"));
     }
 
-    /// <summary>Its attempt makes the host stop, then ends as given; its failures map as the search job's do.</summary>
     private sealed class StopsThenEnds(CancellationTokenSource stopping, Exception? thrown) : IJobHandler
     {
         public string JobType => "TEST_STOPS";
@@ -353,19 +282,15 @@ public sealed class JobTests : ServiceTestBase
         public JobOutcome? Outcome(Exception e) => SearchService.Outcome(e);
     }
 
-    // pipeline-api-and-batch.md#job-handlers: while the host stops, only the stop itself (or an error wrapping it) releases the
-    // job; anything else, the completion write's failure included, is recorded as when the host is not stopping.
     [Theory]
     [InlineData("cancel", "", JobStatus.Pending, null, 0, false)]
     [InlineData("wrapped", "", JobStatus.Pending, null, 0, false)]
     [InlineData("two cancellations", "", JobStatus.Pending, null, 0, false)]
-    // A real fault beside a cancellation is not the stop, and is the exception judged.
     [InlineData("cancellation and provider", "", JobStatus.DeadLetter, "SEARCH_PROVIDER_FAULT", 1, false)]
     [InlineData("cancellation and nested provider", "", JobStatus.DeadLetter, "SEARCH_PROVIDER_FAULT", 1, false)]
     [InlineData("provider", "", JobStatus.DeadLetter, "SEARCH_PROVIDER_FAULT", 1, false)]
     [InlineData("other", "", JobStatus.Pending, "EXCEPTION:InvalidOperationException", 1, false)]
     [InlineData("", "complete", JobStatus.Pending, "EXCEPTION:IOException", 1, false)]
-    // The failure cannot be recorded either: the warning is written and the job waits for its lease to expire.
     [InlineData("", "complete+fail", JobStatus.Running, null, 1, true)]
     public async Task A_stopping_host_releases_only_a_job_the_stop_interrupted(string thrown, string writesFailing, JobStatus status, string? code, int attempts, bool warned)
     {

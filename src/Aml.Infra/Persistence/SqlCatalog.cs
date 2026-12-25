@@ -53,7 +53,6 @@ public sealed class SqlCatalog
         return result;
     }
 
-    // A module's statements in document order, each id prefixed by the module's name.
     private static IEnumerable<(string Id, string Sql)> Statements(XElement module, string name) =>
         module.Elements(Ns + "statement").Select(st => Statement(st, (string)module.Attribute("name")!, name));
 

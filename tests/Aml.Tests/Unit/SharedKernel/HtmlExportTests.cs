@@ -2,7 +2,6 @@ using Aml.Infra.SharedKernel.Html;
 
 namespace Aml.Tests.Unit.SharedKernel;
 
-/// <summary>An HTML export page as the readers' text: cells, breaks and hidden content.</summary>
 [Unit(typeof(HtmlExport), typeof(VisibleText), typeof(HiddenContent), typeof(TableGrid))]
 public class HtmlExportTests
 {
@@ -46,7 +45,6 @@ public class HtmlExportTests
     public void Html_rows_of_a_hidden_section_are_not_read(string hidden) =>
         Assert.Equal(["姓名:\t張文華", ""], TabLines($"<table>{hidden}<tbody><tr><td>姓名</td><td>張文華</td></tr></tbody></table>"));
 
-    // A row whose cell holds a table or list lays out the page; the rows around it stay label and value.
     [Theory]
     [InlineData("<table><tr><td>生日</td><td>1990/01/01</td></tr></table>")]
     [InlineData("<dl><dt>生日</dt><dd>1990/01/01</dd></dl>")]
@@ -65,7 +63,6 @@ public class HtmlExportTests
     public void Html_a_description_list_gives_a_pair_a_term_wherever_it_stands(string html) =>
         Assert.Equal(["姓名:\t張文華", "性別:\t男", ""], TabLines(html));
 
-    // A list inside a definition is that definition's text; hidden, it is not read.
     [Theory]
     [InlineData("<dl><dt>國籍</dt><dd>TW</dd></dl>", "男 國籍 TW")]
     [InlineData("<div hidden><dl><dt>國籍</dt><dd>TW</dd></dl></div>", "男")]

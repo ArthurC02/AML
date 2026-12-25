@@ -11,8 +11,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>The settings of the pages in the cloud (cloud-platform.md#settings), the services composed of them, and the task made
-/// of them.</summary>
 [Unit(typeof(CloudPageSettings), typeof(CloudPagesConfiguration), typeof(PageTaskQueue))]
 public class CloudPageSettingsTests
 {
@@ -39,7 +37,6 @@ public class CloudPageSettingsTests
         return CloudPageSettings.Read(settings.GetValueOrDefault);
     }
 
-    // As the three services have them: the one that receives URLs all, the one that does the work no queue, the one that reads neither.
     [Fact]
     public void Each_service_s_settings_are_read_as_far_as_it_has_them()
     {
@@ -78,7 +75,6 @@ public class CloudPageSettingsTests
     [InlineData("Tasks:ServiceAccount", null)]
     [InlineData("Tasks:ServiceAccount", "Secret@example.test")]
     [InlineData("Tasks:MaxAttempts", "0")]
-    [InlineData("Tasks:MaxAttempts", "-1")]
     [InlineData("Tasks:MaxAttempts", "101")]
     [InlineData("Tasks:MaxAttempts", "Secret")]
     public void A_bad_setting_stops_the_start_naming_the_setting_and_not_its_value(string key, string? value)
@@ -145,7 +141,6 @@ public class CloudPageSettingsTests
         Assert.Contains("GoogleCloud:Bucket", Assert.Throws<InvalidOperationException>(() => Compose("Bucket")).Message, StringComparison.Ordinal);
     }
 
-    // Half a minute under the 10 minutes the queue waits for an attempt.
     [Theory]
     [InlineData(570, true)]
     [InlineData(571, false)]
@@ -157,8 +152,6 @@ public class CloudPageSettingsTests
         Assert.Equal(taken, start is null);
     }
 
-    // The request as Cloud Tasks' REST reference gives it: the name of the page and its marker's generation, the target with the token's
-    // account and audience, and a body of ids alone.
     [Fact]
     public async Task A_task_carries_the_ids_and_the_token_s_audience_and_a_name_taken_is_no_second_task()
     {

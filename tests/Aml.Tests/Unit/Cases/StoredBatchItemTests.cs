@@ -6,7 +6,6 @@ namespace Aml.Tests.Unit.Cases;
 [Unit(typeof(CaseAnalysisJob))]
 public sealed class StoredBatchItemTests
 {
-    // The refusal is a request's (pipeline-api-and-batch.md#unknown-fields): a stored job is read past a field this build does not know.
     [Fact]
     public void A_stored_item_with_an_unknown_field_is_read()
     {

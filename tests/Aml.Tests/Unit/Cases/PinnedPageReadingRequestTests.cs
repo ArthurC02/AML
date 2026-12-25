@@ -9,10 +9,6 @@ using Aml.Infra.PublicTextReading.Platform;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>
-/// What a Case asks readText for its pinned pages (platform-contract.md, system-overview.md#personal-data-boundary), as
-/// the bank side's client sends it. The client itself: Unit/PublicTextReading/PlatformNewsStageReadingsTests.
-/// </summary>
 [Unit(typeof(CaseAnalyzer))]
 public class PinnedPageReadingRequestTests
 {
@@ -20,15 +16,14 @@ public class PinnedPageReadingRequestTests
     private static readonly DateTimeOffset T0 = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
     private static readonly DateOnly AsOf = new(2026, 12, 5);
 
-    private static PlatformNewsStageReadings Client(PlatformStub platform, TimeProvider? clock = null, Action<int, int?, TimeSpan>? observe = null) =>
-        new(PlatformStub.Client(platform), Timeout, clock ?? new ManualTimeProvider(T0), PlatformStub.KnownCode, observe);
+    private static PlatformNewsStageReadings Client(PlatformStub platform) =>
+        new(PlatformStub.Client(platform), Timeout, new ManualTimeProvider(T0), PlatformStub.KnownCode, null);
 
     private static PageRecord Pinned(char id, string text, params string[] names) =>
         new(PageId.Parse(new string(id, 64)), $"https://news.example.test/a/{id}", PageStatus.Read, T0, null, $"https://news.example.test/a/{id}", "text/html", "詐欺案起訴",
             T0, "C0FFEE", text, [.. names.Select((name, i) => new PagePerson(ProfileKey.Of($"WEB:{new string(id, 64)}-{i + 1}"), name, [name], [], null, [], [], null, [], null,
                 LegalStage.Indicted, StageBasis.Keyword, null, [], [], PersonReadBy.RuleRead))], []);
 
-    // The body readText receives for a Case whose subject is written as names, with these pinned pages and nothing else.
     private static async Task<string> PagesBody(IReadOnlyList<PageRecord> pages, params string[] names)
     {
         var input = new CaseInput(new ScreenedSubject(SubjectRole.Customer, null, names, null, null, ["TW"], null, null, null, null, [], []),
@@ -39,9 +34,6 @@ public class PinnedPageReadingRequestTests
         return Assert.Single(platform.Sent).Body;
     }
 
-    // Pinned pages (system-overview.md#personal-data-boundary): whom the customer resembles, on which page, or whether anyone,
-    // decides nothing that is sent. Every pinned page is asked, every person of it alike, with the page's text and their own
-    // names, in the Case's page order and each page's person order.
     [Fact]
     public async Task A_pinned_page_s_request_is_the_same_whichever_of_its_persons_the_customer_resembles_or_none()
     {

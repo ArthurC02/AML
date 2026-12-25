@@ -4,9 +4,6 @@ using Aml.Core.PublicTextReading.NewsModels.Participants.Words;
 
 namespace Aml.Core.PublicTextReading.NewsModels.CrossSentence;
 
-/// <summary>Per sentence which case it speaks of: −2 this case, −1 an earlier hearing of it, 0 none said, 1 an earlier time, 2 an
-/// earlier case; a sentence saying nothing keeps 1 after an earlier case for two sentences while the same suspects or none are
-/// named (watchlist-and-adverse-information.md#cross-sentence-inputs).</summary>
 internal static class CasePhases
 {
     internal const int ThisCase = -2, EarlierHearing = -1, Unsaid = 0, EarlierTime = 1, EarlierCase = 2;
@@ -31,7 +28,6 @@ internal static class CasePhases
         return [.. lines.Select(s => Step(s, Named(s, unique, people), carry))];
     }
 
-    // The suspects among the names placed left to right, a name never inside an earlier one.
     private static HashSet<int> Named(string s, (int i, string f)[] unique, IReadOnlyList<TaggedEntity> people) =>
         unique.SelectMany(t => FormPlaces.Apart(s, t.f).Select(b => (a: t.i, b, e: b + t.f.Length))).OrderBy(r => r.b).ThenByDescending(r => r.e)
             .Aggregate(new List<(int a, int b, int e)>(), KeepApart).Select(t => t.a).Where(a => people[a].Role == Suspect).ToHashSet();

@@ -7,7 +7,6 @@ internal static class ListProblems
 {
     public const string ListChangingCode = "LIST_CHANGING";
 
-    /// <summary>Retry-After is set by the caller.</summary>
     public static ProblemHttpResult ListChanging() =>
         Of(StatusCodes.Status503ServiceUnavailable, ListChangingCode, "The list database is being imported and changed on every read of the list search.",
             "Send the same request again after the seconds in Retry-After; the request need not change.", new { problem = ListChangingCode });

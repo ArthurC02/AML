@@ -4,14 +4,8 @@ using System.Text.RegularExpressions;
 
 namespace Aml.Infra.PublicTextReading.Web.Fetch;
 
-/// <summary>
-/// A site's robots.txt rules for one crawler (RFC 9309): the groups naming the crawler's product token, else the * groups;
-/// the longest matching Allow or Disallow wins, Allow on a tie; * matches any characters and a final $ ends the path.
-/// Paths are compared percent-encoded (UTF-8, upper-case hex), as a URL's path is sent.
-/// </summary>
 public sealed partial class Robots
 {
-    /// <summary>The most of a robots.txt read (RFC 9309 asks for at least 500 KiB).</summary>
     public const int MaxBytes = 512 * 1024;
 
     public static readonly Robots AllowAll = new([], null);
@@ -20,7 +14,6 @@ public sealed partial class Robots
     {
         private Regex? _pattern;
 
-        // Longer than the best match so far, or as long and Allow; only then is the pattern run.
         public bool Beats((int Length, bool Allow) best, string path) =>
             (Path.Length > best.Length || Path.Length == best.Length && Allow) && Matches(path);
 
@@ -36,8 +29,6 @@ public sealed partial class Robots
         public TimeSpan? Delay { get; set; }
     }
 
-    // The groups of a robots.txt as its lines are read: user-agent lines in a row open one group, a rule or delay ends the
-    // run; a rule or delay before any user-agent belongs to no group.
     private sealed class GroupsRead
     {
         private Group? _current;
@@ -69,7 +60,6 @@ public sealed partial class Robots
                     Delay(value);
                     break;
                 default:
-                    // Sitemap, Host and the like belong to no group and do not end one.
                     break;
             }
         }
@@ -98,14 +88,11 @@ public sealed partial class Robots
 
     private Robots(List<Rule> rules, TimeSpan? crawlDelay) => (_rules, CrawlDelay) = (rules, crawlDelay);
 
-    /// <summary>The site's Crawl-delay, at most a minute.</summary>
     public TimeSpan? CrawlDelay { get; }
 
-    /// <param name="agent">The crawler's User-Agent; its product tokens (AmlPoC-research in "Mozilla/5.0 (compatible; AmlPoC-research/0.1)") name it.</param>
     public static Robots Parse(string text, string agent)
     {
         var read = new GroupsRead();
-        // A byte order mark before the first line is not part of it (RFC 9309 §2.2: UTF-8).
         foreach (var raw in text.TrimStart((char)0xFEFF).Split('\n').Take(10_000)) read.Line(raw);
         var groups = read.Groups;
         var tokens = ProductToken().Matches(agent).Select(m => m.Value.ToLowerInvariant()).Where(t => t is not ("mozilla" or "compatible")).ToHashSet();
@@ -114,7 +101,6 @@ public sealed partial class Robots
         return new Robots(chosen.SelectMany(g => g.Rules).ToList(), chosen.Select(g => g.Delay).FirstOrDefault(d => d is not null));
     }
 
-    /// <param name="pathAndQuery">As sent: percent-encoded (Uri.PathAndQuery).</param>
     public bool Allows(string pathAndQuery)
     {
         var path = UpperHex(pathAndQuery);
@@ -123,7 +109,6 @@ public sealed partial class Robots
         return best.Allow;
     }
 
-    // A rule written with non-ASCII characters (Disallow: /政策/) matches the percent-encoded path the URL sends.
     private static string Encoded(string rule)
     {
         var sb = new StringBuilder();
@@ -132,7 +117,6 @@ public sealed partial class Robots
         return UpperHex(sb.ToString());
     }
 
-    // An ASCII character as it is, any other as its UTF-8 bytes, each %XX; `bytes` holds the encoding (four bytes).
     private static void AppendEncoded(StringBuilder sb, Rune rune, Span<byte> bytes)
     {
         if (rune.IsAscii)

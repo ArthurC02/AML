@@ -7,7 +7,6 @@ namespace Aml.Tests;
 
 public sealed class FakeCaseInputFiles(Func<IReadOnlyDictionary<string, string>, CaseInput> read) : ICaseInputFiles
 {
-    /// <summary>Files read as not a Case's input.</summary>
     public static FakeCaseInputFiles Unusable { get; } = new(_ => throw new CaseInputException("案件資訊.txt", null, CaseInputException.Missing, "unusable"));
 
     public CaseInput Read(IReadOnlyDictionary<string, string> files) => read(files);
@@ -19,10 +18,8 @@ public sealed class FakeCaseInputFiles(Func<IReadOnlyDictionary<string, string>,
     public void RequireFilesOfTableRows(CaseInput input, IEnumerable<string> requestFileNames) { }
 }
 
-/// <summary>Hashes the content as it is, and takes every exception of <paramref name="read"/> for a fault.</summary>
 public sealed class FakeProfileExports(Func<string, SourceProfile> read) : IProfileExports
 {
-    /// <summary>For a lineage without the reader: never read, the content hashed as it is.</summary>
     public static FakeProfileExports AsIs { get; } = new(_ => throw new NotSupportedException("not read"));
 
     public SourceProfile Read(string export) => read(export);

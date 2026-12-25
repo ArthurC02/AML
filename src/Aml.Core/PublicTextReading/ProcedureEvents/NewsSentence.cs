@@ -3,7 +3,6 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Core.PublicTextReading.ProcedureEvents;
 
-/// <summary>Slots read once, when an event first needs them; one event per type, actor and certainty.</summary>
 internal sealed class NewsSentence(string text, string blanked, int start, int length, PartialDate? published, int? latestYear)
 {
     private string? _text;

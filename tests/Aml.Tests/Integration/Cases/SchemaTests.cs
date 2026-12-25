@@ -7,7 +7,6 @@ using Aml.Infra.Cases.Txt;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>The stored result and explanation of every Golden Case match their published JSON Schema and read back unchanged.</summary>
 [Integration(typeof(CaseSchemas))]
 public class SchemaTests
 {
@@ -30,10 +29,6 @@ public class SchemaTests
     }
 }
 
-/// <summary>
-/// The JSON Schema keywords the exporter emits (type, enum, properties, required, items, additionalProperties and local
-/// $ref), checked recursively. ponytail: a subset validator; use a full one if the schemas grow oneOf or formats.
-/// </summary>
 internal static class SchemaCheck
 {
     public static List<string> Errors(JsonNode? schema, JsonNode? value, string path, JsonNode? root = null)

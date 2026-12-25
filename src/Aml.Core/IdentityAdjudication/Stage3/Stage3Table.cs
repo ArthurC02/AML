@@ -8,15 +8,11 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Core.IdentityAdjudication.Stage3;
 
-/// <summary>docs/domain/identity-rules.md#stage-3-table: the row, and the codes recorded beside it.</summary>
 internal static class Stage3Table
 {
-    // A DOB or Profile gender conflict never reaches stage 3: the gate closes it (HardConflictGate.Check).
     private static readonly EvidenceGroup[] ProfileGroupsWithConflictCode = [EvidenceGroup.Document];
-    // A TEMPORAL_ROLE conflict reaching stage 3 is only the advisory age hint: a role-table one stops at the gate.
     private static readonly EvidenceGroup[] NewsGroupsWithConflictCode = [EvidenceGroup.TemporalRole, EvidenceGroup.StatedAge, EvidenceGroup.StatedBirthDate];
 
-    /// <param name="deathFirst">The contrast leaves it false: each of its assumptions is HIGH or UNIQUE support or a conflict, under which it never holds.</param>
     internal static (int, IdentityDecision, string) Row(IReadOnlyDictionary<EvidenceGroup, Evidence> e, bool deathFirst = false)
     {
         var supports = e.Values.Where(v => v.IsSupport).ToArray();
@@ -25,14 +21,12 @@ internal static class Stage3Table
         if (ConflictIn(ProfileGroupsWithConflictCode) is { } conflict)
             return (Stage3Rows.Conflict, IdentityDecision.Review, conflict.Detail!);
 
-        // An agreeing document outranks what news states next to a name: that conflict is recorded beside row 2.
         if (supports.Any(v => v.Strength == Strength.Unique))
             return (Stage3Rows.UniqueIdentifier, IdentityDecision.ProbableMatch, ReasonCodes.UniqueIdentifierAgreement);
 
         if (ConflictIn(NewsGroupsWithConflictCode) is { } stated)
             return (Stage3Rows.Conflict, IdentityDecision.Review, stated.Detail!);
 
-        // These rule out rows 3 and 4 without concluding; the notes' far birth date blocks only the automatic MATCH.
         var oppositeGenders = e.GetValueOrDefault(EvidenceGroup.StatedGender)?.Status == ComparisonStatus.Conflict;
         var recordedConflict = NativeNames.In(e.GetValueOrDefault(EvidenceGroup.Name)) || deathFirst;
         if (!oppositeGenders && !recordedConflict && supports.Any(v => v.Strength == Strength.High) && supports.Length >= IdentityParameters.StrongSupportMinimumCount)
@@ -68,7 +62,6 @@ internal static class Stage3Table
         new[] { EvidenceGroup.Name, EvidenceGroup.Gender, EvidenceGroup.Nationality }.All(g => e.GetValueOrDefault(g)?.Status == ComparisonStatus.Exact)
         && !new[] { EvidenceGroup.Document, EvidenceGroup.Employment }.Any(g => EvidenceBuilder.IsUnsettled(e.GetValueOrDefault(g)));
 
-    /// <summary>docs/domain/identity-rules.md#hit-prerequisites-and-direct-identifiers.</summary>
     private static bool NoBilateralDirectIdentifier(CandidatePair pair) =>
         !BothHaveFullDob(pair.Subject, pair.Profile) && !BothHaveComparableDocument(pair.Subject, pair.Profile);
 

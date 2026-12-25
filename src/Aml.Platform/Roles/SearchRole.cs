@@ -6,7 +6,6 @@ using Aml.Services.PublicTextReading.Pages;
 
 namespace Aml.Platform.Roles;
 
-/// <summary>Search orchestration: what evidence-api asks of it, submits and Grounding Searches, and what the schedule calls.</summary>
 internal static class SearchRole
 {
     public static void Compose(WebApplicationBuilder builder)
@@ -20,10 +19,8 @@ internal static class SearchRole
 
     public static void Map(WebApplication app)
     {
-        // evidence-api's.
         app.MapSubmission();
         app.MapInternalSearch();
-        // The schedule's.
         app.MapPageSweep();
         app.MapCollection();
     }

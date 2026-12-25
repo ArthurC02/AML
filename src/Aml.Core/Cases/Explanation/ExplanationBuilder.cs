@@ -15,11 +15,8 @@ using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.Cases.Explanation;
 
-/// <summary>The audit view (pipeline-api-and-batch.md, explanation contents).</summary>
 public static partial class ExplanationBuilder
 {
-    /// <param name="asOf">Without it the age row says only the birth date.</param>
-    /// <param name="rules">As the analysis ran with: the contrast re-asks the direct name and birth match.</param>
     public static CaseExplanation Build(CaseInput input, CaseAnalysis analysis, IReadOnlyList<PairChange>? changes = null,
         IReadOnlyList<IReadOnlyList<NewsDigest>>? digests = null, DateOnly? asOf = null, IdentityRules? rules = null)
     {
@@ -81,7 +78,6 @@ public static partial class ExplanationBuilder
             NewsDigest: digests.Count > 0 ? digests[0] : null)
         {
             MoreNewsDigests = digests.Count > 1 ? digests.Skip(1).ToList() : null,
-            // From the same identity result and conditions the decision used; it decides nothing.
             EvidenceScore = ScoringRule.Account(h.Identity, h.Conditions, entityRecord: !p.IsPersonRecord, fromPage: p.ProfileKey.IsOfDocument),
         };
     }
@@ -114,7 +110,6 @@ public static partial class ExplanationBuilder
             Conclusion: Conclusion(h));
     }
 
-    /// <summary>The DEATH_BEFORE_ACCOUNT_OPENING sentence, when the pair carries that code; else null.</summary>
     private static string? DeathBeforeAccountOpening(IdentityResult identity, RealDates.Pair real) =>
         identity.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening)
             ? SummarySentences.DeathBeforeAccountOpening(real.Profile.DateOfDeath, real.Subject.AccountOpenedOn)
@@ -136,7 +131,6 @@ public static partial class ExplanationBuilder
         (s.Relatives ?? []).Select(r => new RelatedParty(RelatedPartySide.Subject, r.Name, r.Relation, r.IsEntity))
             .Concat(p.Relationships.Select(r => new RelatedParty(RelatedPartySide.Profile, r.Name, r.Relation, r.IsEntity, r.ProfileId))).ToList();
 
-    // Text-read evidence names the same news source ids; the notes are part of the record itself.
     private static List<ExplanationSource> Sources(SourceProfile p, IReadOnlyList<NewsItem> news, IReadOnlyList<SourceCondition> conditions)
     {
         var sources = p.Sources.Select((x, i) => new ExplanationSource($"S{i + 1}", x.Id, x.Name, x.Url, x.PublishedOn, x.RetrievedOn, SourceUse.ProfileRecord, true)).ToList();

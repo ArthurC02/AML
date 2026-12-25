@@ -12,13 +12,11 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Core.IdentityAdjudication.DecisionOrder;
 
-/// <summary>The identity decision, in the order of docs/domain/identity-rules.md#order-of-the-decision.</summary>
 public static class IdentityDecisionPolicy
 {
     public static IdentityResult Decide(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, DateOnly? asOf = null, IdentityRules? rules = null) =>
         Decide(s, p, news, PairTexts.ReadNews(p, news), asOf, rules);
 
-    /// <summary>From stated readings made elsewhere, one per item; that each was read for the Profile's names is trusted, not checked.</summary>
     internal static IdentityResult Decide(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated, DateOnly? asOf = null,
         IdentityRules? rules = null)
     {
@@ -43,7 +41,6 @@ public static class IdentityDecisionPolicy
         var e = EvidenceBuilder.Build(pair);
         if (!p.IsPersonRecord)
             return EntityDecision.Decide(pair, new Dictionary<EvidenceGroup, Evidence>(e));
-        // A far birth date the notes state stays PROFILE_MISSING, so no rule reads it as a DOB; it blocks every automatic MATCH.
         var gate = HardConflictGate.Check(pair, e);
         if (gate is { } hard)
             return HardConflictGate.Decision(pair, TemporalConsistency.WithoutAgeHint(pair, e), hard);
@@ -58,15 +55,12 @@ public static class IdentityDecisionPolicy
 
         var deathBeforeOpening = HardConflictGate.DeathBeforeAccountOpening(s, p);
         List<string> recorded = deathBeforeOpening ? [ReasonCodes.DeathBeforeAccountOpening] : [];
-        // Not handed to the two direct birth matches: they need a Profile DOB of its own, where the notes rules give no gap.
         var notesGaps = PairNotes.NotesGaps(pair);
         List<string> againstMatch = [.. recorded, .. notesGaps];
-        // identity-rules.md#strong-counter-evidence, and screening-and-sources.md#leaning-of-a-review: what refuses the document match and the leaning.
         var againstAnyMatch = !DirectDocumentMatch.NothingAgainst(p, e, hardConflict: null, reasonCodes: []) || DirectDocumentMatch.Against(e, againstMatch).Count > 0
             || EvidenceBuilder.IsUnsettled(e[EvidenceGroup.Document]) || HardConflictGate.DeathFlagContradictsDate(p);
 
         var documentMatch = !s.IsEntity && DirectDocumentMatch.Holds(p, e, hardConflict: null, reasonCodes: []);
-        // Strong counter-evidence the rules record without a conflict status keeps the pair on stage 3, said in its codes.
         List<string> blockedBy = documentMatch ? DirectDocumentMatch.Against(e, againstMatch) : [];
         if (documentMatch && !againstAnyMatch)
             return new IdentityResult(e, null, null, IdentityDecision.Match, [DirectDocumentMatch.Reason, ReasonCodes.UniqueIdentifierAgreement]);
@@ -85,13 +79,11 @@ public static class IdentityDecisionPolicy
         var deathFirst = deathBeforeOpening && !HardConflictGate.HasStrongSupport(e);
         var (row, decision, code) = Stage3Table.Row(e, deathFirst);
         var strong = !againstAnyMatch && decision == IdentityDecision.ProbableMatch && row is Stage3Rows.UniqueIdentifier or Stage3Rows.StrongSupport;
-        // Where the name and birth match applies, a death before the opening is read whatever the support (identity-rules.md#death-before-account-opening).
         var reasons = Stage3Table.Reasons(pair, e, row, code, deathFirst, [.. blockedBy, .. notesCode, .. nameBirth is null ? [] : recorded], nameBirth);
         if (s.IsEntity) return new IdentityResult(e, null, row, decision, reasons) { StrongWithoutConcludingRule = strong };
 
         var weight = FellegiSunter.Weigh(e, s, p, rules);
         var weightMatch = MatchByWeight.Holds(weight, e, p, ids.Suspect, weights, [.. reasons, .. againstMatch]);
-        // The direct name and birth match applied and refused the pair, or its birth date is a 1 January: either closes the weight's MATCH; the row decides.
         var birthRefused = DirectNameBirthMatch.RestsOnFirstOfJanuary(s, e.GetValueOrDefault(EvidenceGroup.DateOfBirth));
         if (weightMatch && nameBirth is null && !birthRefused)
             return new IdentityResult(e, null, null, IdentityDecision.Match, [ReasonCodes.FsWeightMatch, .. reasons]) { MatchWeight = weight };
@@ -107,7 +99,6 @@ public static class IdentityDecisionPolicy
         return new IdentityResult(e, null, row, decision, reasons) { MatchWeight = weight, StrongWithoutConcludingRule = strong };
     }
 
-    /// <summary>docs/feature/identity-adjudication.md#the-list-search-of-a-case.</summary>
     public static IReadOnlyList<Document> SearchDocuments(ScreenedSubject s) =>
         [.. new[] { s.Document, s.IsEntity ? EntityDecision.TaxRegistration(s) : null }.OfType<Document>()];
 }

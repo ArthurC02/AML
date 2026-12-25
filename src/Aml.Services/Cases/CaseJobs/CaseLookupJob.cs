@@ -12,12 +12,10 @@ using Aml.Services.Ports;
 
 namespace Aml.Services.Cases.CaseJobs;
 
-/// <summary>The LOOK_UP_JUDGMENTS job's payload: never a name or anything else of the customer.</summary>
 public sealed record LookupJob(LookupId LookupId);
 
 public sealed record JudgmentLookupOptions
 {
-    /// <summary>JudgmentLookup:MaxJudgments; the judgments one lookup adds to a Case at most, the next ones left to the next lookup.</summary>
     public int MaxJudgments { get; init; } = 100;
 
     public void Validate()
@@ -34,7 +32,6 @@ public sealed class CaseLookupJob(IJudgmentLookupStore store, IReceivedPages doc
 
     public bool Configured => judgments is not null;
 
-    /// <summary>Null for a Case unknown or without an analysis.</summary>
     public async Task<JudgmentLookupRun?> SubmitAsync(CaseId caseId, CancellationToken ct)
     {
         if (!Configured) throw new InvalidOperationException("No judgment lookup is configured.");
@@ -92,21 +89,18 @@ public sealed class CaseLookupJob(IJudgmentLookupStore store, IReceivedPages doc
     {
         var heldIds = (input.Pages ?? []).Select(p => p.JudgmentId).OfType<JudgmentId>().ToHashSet();
         HashSet<PageId> held = [.. heldIds.Select(DocumentKeys.PageOf)];
-        // The platform refuses a legal person (422): nothing of one is sent.
         var query = input.Subject.IsEntity ? null : JudgmentQuery.Of(input.Subject, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
         if (query is not { NameForms.Count: > 0 })
             return (JudgmentLookup.NotAsked(lookupId, query is null ? JudgmentLookupGap.SubjectKindNotSupported : JudgmentLookupGap.NameNotSent),
                 await ReadAsync([], held, ct).ConfigureAwait(false));
         var found = await judgments!.FindAsync(query.NameForms, query.BirthYear, heldIds, options.MaxJudgments, ct).ConfigureAwait(false);
         var read = await ReadAsync([.. found.Judgments.Select(DocumentKeys.PageOf)], held, ct).ConfigureAwait(false);
-        // One held and not readable now stays pinned as the Case has it.
         List<LookedUpJudgment> looked = [.. found.Judgments.Select(id => (Id: id, Page: DocumentKeys.PageOf(id)))
             .Select(j => new LookedUpJudgment(j.Id, j.Page, read.TryGetValue(j.Page, out var file) ? file is not null : held.Contains(j.Page)))];
         var notChecked = looked.Exists(j => read.GetValueOrDefault(j.PageId) is null) ? found.Incomplete.Append(LookupIncompleteness.PageNotRead) : found.Incomplete;
         return (JudgmentLookup.Of(lookupId, query.EveryNameSent ? null : JudgmentLookupGap.NameNotSent, notChecked, found.Coverage, found.LeftOut, looked), read);
     }
 
-    // The file of each judgment found and read, made as it comes so that no text is held twice; null for a document, found or held, that is gone.
     private async Task<Dictionary<PageId, string?>> ReadAsync(HashSet<PageId> found, IEnumerable<PageId> held, CancellationToken ct)
     {
         var read = new Dictionary<PageId, string?>();
@@ -115,8 +109,6 @@ public sealed class CaseLookupJob(IJudgmentLookupStore store, IReceivedPages doc
         return read;
     }
 
-    // A judgment gone leaves under a received page's name too: the client can name a judgment by its page id.
-    // The lookup's file names the run that wrote the revision, so it is kept only when nothing else changed either.
     private static Dictionary<string, string> Updated(IReadOnlyDictionary<string, string> files, JudgmentLookup result, Dictionary<PageId, string?> read)
     {
         var gone = read.Where(r => r.Value is null).SelectMany(r => new[] { PageSnapshots.JudgmentFileName(r.Key), PageSnapshots.FileName(r.Key) }).ToHashSet(StringComparer.Ordinal);

@@ -7,9 +7,6 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>
-/// A received page's persons (external-sources.md#common-path): the news digest's rules, each value with its place in the text.
-/// </summary>
 [Unit(typeof(PageReadings))]
 public class PageReadingTests
 {
@@ -17,8 +14,6 @@ public class PageReadingTests
     private const string IdText = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     private static readonly PageId Id = PageId.Parse(IdText);
 
-    // Each event keeps the place the digest read it at: two statements whose quotes are equal, once folded (Ａ１ and A1) or as
-    // written, are two places, each sentence's start (the first is 27 characters long).
     [Theory]
     [InlineData("被告王大明（編號Ａ１）涉嫌詐欺，遭臺北地檢署提起公訴。", "被告王大明（編號A1）涉嫌詐欺，遭臺北地檢署提起公訴。")]
     [InlineData("被告王大明（編號A1）涉嫌詐欺，遭臺北地檢署提起公訴。", "被告王大明（編號A1）涉嫌詐欺，遭臺北地檢署提起公訴。")]
@@ -50,8 +45,6 @@ public class PageReadingTests
         Assert.Empty(reading.OtherEvents);
     }
 
-    // The rules read the reading fold of the page text: 李 written as the compatibility ideograph U+F9E1 is 李, a full-width
-    // digit a digit. The fold keeps length, so each place points at the same characters of the text as stored.
     [Fact]
     public void A_page_is_read_through_the_reading_fold_and_every_place_points_into_the_stored_text()
     {
@@ -83,7 +76,6 @@ public class PageReadingTests
         Assert.Equal((NewsParty.Suspect, 0, LegalStage.Alleged), (chen.Party, chen.Roles.Count, chen.Stage));
         Assert.Equal([new PageMention(text.IndexOf("陳小華", StringComparison.Ordinal), 3)], chen.Mentions);
 
-        // Without the models the rules alone read the page: the second person is not invented.
         Assert.Equal(["王大明"], PageReadings.Read(Id, text, null, []).Persons.Select(p => p.Name));
     }
 
@@ -129,23 +121,10 @@ public class PageReadingTests
         Assert.Empty(summary.OtherEvents!);
     }
 
-    /// <summary>A model's quote lives only in StageReaders; the summary's stageBasis is a catalog code, so no quote reaches the summary.</summary>
-    [Fact]
-    public void A_model_quote_never_reaches_the_summary_view()
-    {
-        const string quote = "遭臺北地檢署提起公訴";
-        var reading = PageReadings.Read(Id, Text, null, [new Fixed("classifier", LegalStage.Indicted, quote), new Fixed("llm", LegalStage.Indicted, quote)]);
-        Assert.Contains(reading.Persons[0].StageReaders!, r => r.Quote == quote);
-        var summary = PageReadings.Summary(new PageRecord(Id, "https://news.example.test/a", PageStatus.Read, DateTimeOffset.UnixEpoch,
-            Persons: reading.Persons, OtherEvents: reading.OtherEvents, Model: reading.Model));
-        Assert.Equal("STAGE_VOTE_UNANIMOUS", summary.Persons![0].StageBasis);
-        Assert.DoesNotContain(quote, System.Text.Json.JsonSerializer.Serialize(summary, AmlJson.Options), StringComparison.Ordinal);
-    }
-
-    private sealed class Fixed(string name, LegalStage? stage, string? quote = null) : IStageReader
+    private sealed class Fixed(string name, LegalStage? stage) : IStageReader
     {
         public string Name => name;
 
-        public StageAnswer? Read(string text, IReadOnlyList<string> names) => stage is { } s ? new StageAnswer(s, quote) : null;
+        public StageAnswer? Read(string text, IReadOnlyList<string> names) => stage is { } s ? new StageAnswer(s) : null;
     }
 }

@@ -3,7 +3,6 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.Stages.SecondLooks;
 
-/// <summary>Whether a model's quote is in the text: every part split at an ellipsis, and for a yes one part near a name.</summary>
 internal static partial class QuoteGrounding
 {
     internal static bool Grounded(string quote, string text, IReadOnlyList<string>? names = null)
@@ -18,7 +17,6 @@ internal static partial class QuoteGrounding
             return keys.All(k => content.Contains(k, StringComparison.Ordinal));
         }
 
-        // Every part is in the text, and one of them near a name.
         var (compact, offsets) = TextSpacing.RemoveWhiteSpaceAndInformationSeparatorsWithOffsets(TextFolding.ForReading(text));
         var matches = Array.ConvertAll(keys, k => compact.IndexOf(k, StringComparison.Ordinal));
         return Array.IndexOf(matches, -1) < 0
@@ -47,7 +45,6 @@ internal static partial class QuoteGrounding
 
     internal static string[] Parts(string quote) => [.. Ellipsis().Split(quote).Where(p => p.Any(c => !TextCharacters.IsWhiteSpaceOrInformationSeparator(c)))];
 
-    // A quote and the text it is grounded in are compared through the reading fold: a model may quote either form.
     internal static string Compact(string s) => TextSpacing.RemoveWhiteSpaceAndInformationSeparators(TextFolding.ForReading(s));
 
     private static bool IsPassageEnd(char c) => TextCharacters.IsSentenceOrLineEnd(c) || c == '…';

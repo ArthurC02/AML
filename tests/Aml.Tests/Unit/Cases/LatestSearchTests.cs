@@ -5,7 +5,6 @@ using Aml.Infra.Cases.Txt;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>The Case input file that says what its latest search left unread (external-sources.md#grounding-search-source-3).</summary>
 [Unit(typeof(LatestSearch))]
 public class LatestSearchTests
 {

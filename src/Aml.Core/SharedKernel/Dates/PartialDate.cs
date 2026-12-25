@@ -5,7 +5,6 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.SharedKernel.Dates;
 
-/// <summary>A month or a day that does not exist throws; whether it is a real date is <see cref="IsRealDate"/>.</summary>
 public readonly partial record struct PartialDate(int Year, int? Month = null, int? Day = null)
 {
     internal const string RocEraMarker = "民國";
@@ -15,7 +14,6 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
     private const int SentinelYear = 9999;
     private const int LastMonth = 12;
 
-    // The spreadsheet epochs and a default 1900-01-01, also written coarser. 1970-01-01 is a real date: people are born on it.
     private bool IsSentinel =>
         (Year == 1900 && Month is null or 1 && Day is null or 1)
         || (Year == 1899 && (Month is null || (Month == LastMonth && Day is null or 30 or 31)));
@@ -51,7 +49,6 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
     [property: Description("精度：YEAR、MONTH 或 DAY")]
     public DatePrecision Precision => Day is not null ? DatePrecision.Day : Month is not null ? DatePrecision.Month : DatePrecision.Year;
 
-    /// <summary>The one check every comparison of a date uses; a date that fails is missing. No <paramref name="asOf"/>: no future bound.</summary>
     public bool IsRealDate(DateOnly? asOf = null) =>
         Year is >= EarliestYear and < SentinelYear
         && Month is null or (>= 1 and <= LastMonth)
@@ -59,15 +56,12 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
         && !IsSentinel
         && (asOf is not { } today || EarliestDay <= today);
 
-    /// <summary>An earlier publication year is taken as misread.</summary>
     public const int EarliestPublication = 1990;
 
     public bool IsRealPublicationDate(DateOnly? asOf = null) => Year >= EarliestPublication && IsRealDate(asOf);
 
-    /// <summary>Null means UNPARSEABLE (extraction-and-normalization.md#date-precision); the wall clock is never read.</summary>
     public static PartialDate? Parse(string? s) => ParseAll(s) is [var one] ? one : null;
 
-    /// <summary>Null when the cell is blank or anything in it is not such a date.</summary>
     public static IReadOnlyList<PartialDate>? ParseAll(string? s)
     {
         if (string.IsNullOrWhiteSpace(s)) return null;
@@ -78,7 +72,6 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
         return at < 0 ? null : dates;
     }
 
-    // Adds the date at at; the next date's start, the text's length after the last date, -1 when anything else is there.
     private static int ReadDate(string text, int at, List<PartialDate> dates)
     {
         var m = OneDate().Match(text, at);
@@ -88,7 +81,6 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
         return end == text.Length ? end : NextDateStart(text, end);
     }
 
-    // After a separator, or after the white space the date's own match took; -1 when neither is there or nothing follows.
     private static int NextDateStart(string text, int at)
     {
         var separator = DateSeparator().Match(text, at);
@@ -103,7 +95,6 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
         if (YearOf(m) is not { } year) return null;
         var day = Number(m, "d");
         if (year < EarliestYear || year >= SentinelYear) return null;
-        // Only the numeric form with - or / writes an unknown month or day as 00.
         if ((month == 0 || day == 0) && !(m.Groups["s"].Value is "-" or "/" && PaddedOrNonZero(m.Groups["m"].Value) && PaddedOrNonZero(m.Groups["d"].Value)))
             return null;
         return FromParts(year, month, day) is { } real && real.IsRealDate() ? real : null;
@@ -112,7 +103,6 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
     private static int? Number(Match m, string group) =>
         m.Groups[group].Success ? int.Parse(m.Groups[group].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture) : null;
 
-    // ROC year 0 does not exist.
     private static int? YearOf(Match m) => Number(m, "roc") switch
     {
         0 => null,
@@ -132,7 +122,6 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
         return i < 0 ? null : i + 1;
     }
 
-    // A part written 00 or as a number other than zero; a single 0 is not the zero-padded unknown.
     private static bool PaddedOrNonZero(string part) => part is "00" || part.Any(c => c is not '0');
 
     private static PartialDate? FromParts(int year, int? month, int? day)
@@ -144,7 +133,6 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
         return day <= DateTime.DaysInMonth(year, month.Value) ? new PartialDate(year, month, day) : null;
     }
 
-    // [0-9], not \d: extraction-and-normalization.md#text-cleaning.
     private const string RocDate = RocEraMarker + @"\s*(?<roc>[0-9]{1,3})\s*年(?:\s*(?<m>[0-9]{1,2})\s*月(?:\s*(?<d>[0-9]{1,2})\s*日)?)?";
     private const string WesternCjkDate = @"(?<y>[0-9]{4})\s*年(?:\s*(?<m>[0-9]{1,2})\s*月(?:\s*(?<d>[0-9]{1,2})\s*日)?)?";
     private const string NumericDate = @"(?<y>[0-9]{4})(?<s>[-/.])(?<m>[0-9]{1,2})(?:\k<s>(?<d>[0-9]{1,2}))?(?![0-9])";
@@ -192,7 +180,6 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
     private bool BirthdaySurelyCome(PartialDate at) =>
         at.Month > Month || (at.Month == Month && at.Day >= Day);
 
-    /// <summary>Every day either value can stand for is that far apart: an imprecise value is never further than it may be.</summary>
     public bool IsMoreThanYearsApart(PartialDate other, int years)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(years);

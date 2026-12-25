@@ -8,24 +8,14 @@ internal static class DirectDocumentMatch
 {
     public const string Reason = "DIRECT_DOCUMENT_MATCH";
 
-    /// <summary>
-    /// Evidence against the pair recorded without a conflict status: on the reason codes or an evidence detail, it blocks
-    /// every direct match (docs/domain/identity-rules.md#strong-counter-evidence).
-    /// </summary>
     internal static readonly string[] StrongCounterEvidence =
     [
         ReasonCodes.DeathBeforeAccountOpening, ReasonCodes.NotesBirthDateConflict, ReasonCodes.NewsBirthDateDifference,
-        // Notes not read whole: the unread part is unknown, so fail closed.
         Findings.NotesUnparseable, Findings.NotesTruncated,
         ReasonCodes.NewsGenderDifference, ReasonCodes.AgeDifferenceAtReport,
-        // A recycled document number's only brake.
         ReasonCodes.DobCalendarYearPattern,
     ];
 
-    /// <summary>
-    /// The document agrees, the name holds and nothing stands against the pair; the strong counter-evidence
-    /// (<see cref="Against"/>) is the caller's to check (docs/domain/identity-rules.md#direct-document-match).
-    /// </summary>
     internal static bool Holds(SourceProfile profile, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence,
         string? hardConflict, IReadOnlyList<string> reasonCodes) =>
         DocumentAgrees(evidence) && NameHolds(evidence) && NothingAgainst(profile, evidence, hardConflict, reasonCodes);

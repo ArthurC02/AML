@@ -11,17 +11,13 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 
-/// <summary>
-/// A site's delay among instances (external-sources.md#among-instances): each "instance" is a turn-taker or a fetcher of its
-/// own, sharing only the bucket from memory. Time moves only by <see cref="ManualTimeProvider.Advance"/>.
-/// </summary>
 [Architecture(typeof(BucketSiteTurns), typeof(PoliteFetcher))]
 public sealed class BucketSiteTurnsTests : IDisposable
 {
     private const string Site = "news.example.test";
     private static readonly DateTimeOffset T0 = new(2026, 12, 24, 0, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan Second = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan Hang = TimeSpan.FromSeconds(10); // only so that a broken turn fails instead of hanging
+    private static readonly TimeSpan Hang = TimeSpan.FromSeconds(10);
 
     private readonly ManualTimeProvider _clock = new(T0);
     private readonly CloudStandIn _cloud;
@@ -36,7 +32,6 @@ public sealed class BucketSiteTurnsTests : IDisposable
 
     private BucketSiteTurns Instance() => new(_cloud.Api(), Settings, _clock);
 
-    // The work is stopped when each part of it has ended or waits on the clock; only then does the clock move.
     private async Task RunAsync(TimeSpan step, params Task[] work)
     {
         while (work.Any(w => !w.IsCompleted))
@@ -47,10 +42,6 @@ public sealed class BucketSiteTurnsTests : IDisposable
         await Task.WhenAll(work);
     }
 
-    // ---- The turns ----
-
-    // Two instances taking two turns each. A step lets one instance's next bucket request through, or moves the clock 0.3 s
-    // (twice is past a turn's slack), so a turn is read, written and used in every order of the first six steps.
     [Fact]
     public async Task In_every_interleaving_two_instances_requests_are_a_gap_apart()
     {
@@ -58,7 +49,6 @@ public sealed class BucketSiteTurnsTests : IDisposable
         for (var schedule = 0; schedule < Math.Pow(3, Steps); schedule++)
         {
             int[] steps = [.. Enumerable.Range(0, Steps).Select(i => schedule / (int)Math.Pow(3, i) % 3)];
-            // On a thread with no synchronization context each step runs through to the next wait before it returns.
             var sent = await Task.Run(() => InterleavedAsync(steps), Ct);
 
             Assert.Equal(4, sent.Count);
@@ -101,7 +91,6 @@ public sealed class BucketSiteTurnsTests : IDisposable
         return sent;
     }
 
-    /// <summary>One instance's way to the bucket, each request held until the test lets it through.</summary>
     private sealed class Stepped(CloudStandIn cloud) : HttpMessageHandler
     {
         private readonly HttpMessageInvoker _cloud = new(cloud, disposeHandler: false);
@@ -113,7 +102,7 @@ public sealed class BucketSiteTurnsTests : IDisposable
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var held = new TaskCompletionSource(); // its continuation runs in Let
+            var held = new TaskCompletionSource();
             Volatile.Write(ref _held, held);
             await held.Task;
             return await _cloud.SendAsync(request, cancellationToken);
@@ -126,7 +115,6 @@ public sealed class BucketSiteTurnsTests : IDisposable
         }
     }
 
-    // Others' writes land before this one's: with one try left it still gets its turn, behind all of theirs.
     [Theory]
     [InlineData(BucketSiteTurns.Tries - 1, true)]
     [InlineData(BucketSiteTurns.Tries, false)]
@@ -143,13 +131,12 @@ public sealed class BucketSiteTurnsTests : IDisposable
         _cloud.First = ("write sites/", AnotherAsync);
 
         var took = Instance().TakeAsync(Site, Second, gapKnown: true, Ct);
-        if (taken) await WaitedOutAsync(took, lost * 1.5 * Second, waiting: lost); // the first of the others had its turn at once
+        if (taken) await WaitedOutAsync(took, lost * 1.5 * Second, waiting: lost);
 
         Assert.Equal((taken, lost), (await took.WaitAsync(Hang, Ct), others.Count));
         await end.CancelAsync();
     }
 
-    // Not taken a millisecond before `wait` has passed, and taken then; `waiting` turns are being waited for, this one included.
     private async Task WaitedOutAsync(Task<bool> took, TimeSpan wait, int waiting)
     {
         Assert.True(SpinWait.SpinUntil(() => _clock.TimersPending == waiting, Hang));
@@ -159,7 +146,6 @@ public sealed class BucketSiteTurnsTests : IDisposable
         Assert.True(await took.WaitAsync(Hang, Ct));
     }
 
-    // Robots requests, which do not know the 5 s, hand it on; the first request that knows the site asks for less ends it.
     [Fact]
     public async Task A_gap_the_site_asked_for_holds_until_a_request_that_knows_another()
     {
@@ -168,7 +154,6 @@ public sealed class BucketSiteTurnsTests : IDisposable
             await WaitedOutAsync(Instance().TakeAsync(Site, Second, known, Ct), wait * Second, waiting: 1);
     }
 
-    // The far turn is refused before anything is written, so those who can wait are not put behind it.
     [Theory]
     [InlineData(0, true)]
     [InlineData(1, false)]
@@ -196,7 +181,6 @@ public sealed class BucketSiteTurnsTests : IDisposable
         TurnOf(T0, "10675199.02:48:05.4775807"),
     };
 
-    // Written over, so the site is asked at once and its next turn is a gap after this one.
     [Theory]
     [MemberData(nameof(NoTurns))]
     public async Task An_object_that_no_instance_can_have_written_does_not_block_its_site(string stored)
@@ -207,7 +191,6 @@ public sealed class BucketSiteTurnsTests : IDisposable
         await WaitedOutAsync(Instance().TakeAsync(Site, Second, gapKnown: true, Ct), 1.5 * Second, waiting: 1);
     }
 
-    // Up to three minutes ahead it may be a turn by a clock that is ahead: refused as any far turn is, and left as it stands.
     [Theory]
     [InlineData(0, false)]
     [InlineData(1, true)]
@@ -224,7 +207,7 @@ public sealed class BucketSiteTurnsTests : IDisposable
     {
         Assert.True(await Instance().TakeAsync(Site, Second, gapKnown: true, Ct));
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        var stopped = Instance().TakeAsync(Site, Second, gapKnown: true, stop.Token); // its turn is at 1.5 s
+        var stopped = Instance().TakeAsync(Site, Second, gapKnown: true, stop.Token);
         await stop.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stopped);
 
@@ -240,8 +223,6 @@ public sealed class BucketSiteTurnsTests : IDisposable
         Assert.Equal("sites/" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("news.example.test:8080"))), name);
         Assert.Equal(T0 + BucketSiteTurns.Slack, DateTimeOffset.Parse(_cloud.CustomTimeOf(name)!, System.Globalization.CultureInfo.InvariantCulture));
     }
-
-    // ---- The bucket answers nothing, or refuses ----
 
     private sealed class Answers(HttpStatusCode? status) : HttpMessageHandler
     {
@@ -277,8 +258,6 @@ public sealed class BucketSiteTurnsTests : IDisposable
         Assert.Equal(HttpStatusCode.Forbidden, (await Assert.ThrowsAsync<GoogleApiException>(() => turns.TakeAsync(Site, Second, gapKnown: true, Ct))).Status);
     }
 
-    // ---- The fetcher ----
-
     private PoliteFetcher Fetcher(Web web, ISiteTurns turns) => new("test-agent", Second, WebStub.Dns(), web, new DelaysOnly(_clock), turns);
 
     [Fact]
@@ -293,7 +272,6 @@ public sealed class BucketSiteTurnsTests : IDisposable
         Assert.Equal([("/robots.txt", 0), ("/robots.txt", 1.5), ("/a", 3), ("/b", 4.5)], web.Sent);
     }
 
-    // b's robots.txt request comes before b can know the Crawl-delay; it keeps it from a's request, and a's next from it.
     [Fact]
     public async Task A_crawl_delay_one_fetcher_knows_holds_for_another_s_robots_request_too()
     {
@@ -304,7 +282,6 @@ public sealed class BucketSiteTurnsTests : IDisposable
         foreach (var (fetcher, path) in new[] { (a, "/1"), (b, "/2"), (a, "/3") })
             await RunAsync(TimeSpan.FromMilliseconds(500), fetcher.GetAsync(new Uri($"https://{Site}{path}"), Ct));
 
-        // Each turn 5 s after the end of the last one's half second of slack.
         Assert.Equal([("/robots.txt", 0), ("/1", 5.5), ("/robots.txt", 11), ("/2", 16.5), ("/3", 22)], web.Sent);
     }
 
@@ -325,7 +302,6 @@ public sealed class BucketSiteTurnsTests : IDisposable
         Assert.Equal(new[] { (Site, 1.0, false), (Site, 5.0, true) }.Take(granted + 1), turns.Asked);
     }
 
-    // The composed fetcher asks the registered turns: refused here, so no request leaves the process.
     [Fact]
     public async Task The_composed_fetcher_takes_the_registered_turns()
     {
@@ -350,7 +326,6 @@ public sealed class BucketSiteTurnsTests : IDisposable
         }
     }
 
-    /// <summary>One site's web, noting when each request came.</summary>
     private sealed class Web(ManualTimeProvider clock, string robots) : HttpMessageHandler
     {
         public ConcurrentQueue<(string Path, double At)> Sent { get; } = new();
@@ -363,7 +338,6 @@ public sealed class BucketSiteTurnsTests : IDisposable
         }
     }
 
-    /// <summary>The manual clock without the requests' time limits, so a pending timer is a delay being waited out.</summary>
     private sealed class DelaysOnly(ManualTimeProvider inner) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => inner.GetUtcNow();

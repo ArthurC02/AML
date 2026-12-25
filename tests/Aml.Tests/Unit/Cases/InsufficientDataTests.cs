@@ -12,7 +12,6 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>docs/domain/screening-and-sources.md#insufficient-data-of-a-review. Invented persons.</summary>
 [Unit(typeof(AssessmentPolicy), typeof(ExplanationBuilder))]
 public class InsufficientDataTests
 {
@@ -22,7 +21,6 @@ public class InsufficientDataTests
     private static readonly ScreenedSubject Complete =
         new(SubjectRole.Customer, null, ["張文華"], Gender.Male, Born, ["TW"], Passport, null, null, null, [], []);
 
-    // Gender and nationality agree with the customer's and settle nothing.
     private static readonly SourceProfile Listed =
         new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
@@ -54,7 +52,6 @@ public class InsufficientDataTests
         _ => throw new ArgumentOutOfRangeException(nameof(input), input, null),
     };
 
-    // The input names what the customer lacks; the record holds it unless said otherwise.
     [Theory]
     [InlineData("complete", ConditionStatus.Hit, ScreeningAssessment.Review, ReviewPriority.Low, Leaning.None, false)]
     [InlineData("birth date", ConditionStatus.Hit, ScreeningAssessment.Review, ReviewPriority.Low, Leaning.None, true)]

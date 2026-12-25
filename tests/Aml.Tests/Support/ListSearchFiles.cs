@@ -1,20 +1,11 @@
 namespace Aml.Tests;
 
-/// <summary>
-/// Invented export files for the list search (identity-adjudication.md#retrieval-modes): a customer with an EMPTY candidate
-/// table, so every hit comes from the list database, and list Profiles in the vendor's .txt layout. House example 張文華.
-/// </summary>
 internal static class ListSearchFiles
 {
-    /// <summary>A Taiwan national ID with a valid check digit.</summary>
     public const string NationalId = "A123456789";
 
     public const string Dob = "1980/5/20";
 
-    /// <summary>
-    /// Case information with the screened name and the candidate rows given (none by default), the customer file and the
-    /// contact file. A legal person (<paramref name="taxId"/> given) is 法人 with that 稅號/統一編號.
-    /// </summary>
     public static Dictionary<string, string> Case(string localName, string englishName = "-", string? nationalId = null, string[]? tableRows = null,
         string? taxId = null) => new()
         {
@@ -30,8 +21,6 @@ internal static class ListSearchFiles
             + string.Concat((tableRows ?? []).Select((id, i) => $"{i + 1}\t{localName}\t100\tDJ PRIMARY\t{id}\t-\t-\t-\t不是\t\t\t\n")),
         };
 
-    /// <summary>An entity Profile holding a Taiwan registration number, labelled a uniform number unless <paramref name="label"/>
-    /// says otherwise; none when <paramref name="registrationNumber"/> is null.</summary>
     public static string EntityProfile(string id, string name, string? registrationNumber, string label = "統一編號", string country = "Taiwan") =>
         $"Profile_ID:\t{id}\n記錄類型:\tEntity\n狀態:\tActive\n關鍵字:\tFraud\n"
         + $"主要名稱:\n編號\t名字\t姓\nOSN\t{name}\n"
@@ -40,7 +29,6 @@ internal static class ListSearchFiles
 
     public static string FileName(string id) => $"名單資料_{id}.txt";
 
-    /// <summary>A person Profile: Chinese names, romanized names as "Given|Surname", an optional Taiwan national ID, the customer's DOB.</summary>
     public static string Profile(string id, string[] chinese, string[] roman, string? nationalId = null, string dob = Dob)
     {
         var names = roman.Select((n, i) => $"{i + 1}\t{n.Split('|')[0]}\t{n.Split('|')[1]}").Concat(chinese.Select(n => $"OSN\t{n}"));

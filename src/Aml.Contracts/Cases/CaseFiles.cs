@@ -8,14 +8,12 @@ using Aml.Core.Search;
 
 namespace Aml.Contracts.Cases;
 
-// The JSON of the Case input files Core names, one class each (ListSearchJson too): their Read methods share a signature.
 public static class PageSnapshotJson
 {
     extension(PageSnapshots)
     {
         public static string Write(PageRecord page) => JsonSerializer.Serialize(page, AmlJson.Options);
 
-        /// <summary>A found page's file, naming the search run that pinned it; null names none.</summary>
         public static string Write(PageRecord page, SearchId? searchId)
         {
             if (searchId is not { } run) return PageSnapshots.Write(page);
@@ -24,8 +22,6 @@ public static class PageSnapshotJson
             return json.ToJsonString(AmlJson.Options);
         }
 
-        /// <summary>Null for a file naming no run, a malformed one or one not an object included: never throws, so the Case
-        /// reader still reports a broken file.</summary>
         public static SearchId? SearchId(string json)
         {
             try

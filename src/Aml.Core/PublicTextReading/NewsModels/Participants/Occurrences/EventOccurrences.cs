@@ -3,8 +3,6 @@ using Aml.Core.PublicTextReading.NewsModels.Participants.Words;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Participants.Occurrences;
 
-/// <summary>Every occurrence of the reading: the asked sentences in the order first asked, then the others once each
-/// (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 internal sealed class EventOccurrences
 {
     private readonly EventRoster roster;
@@ -27,8 +25,6 @@ internal sealed class EventOccurrences
         words = [.. sentences.Select(l => WordClasses.Of(l, roster.Entities).ToArray())];
     }
 
-    /// <summary>Null when the answers are not one a question, or when the occurrence rows (occurrences × persons) would pass
-    /// <paramref name="maxRows"/>, counted before any row is built.</summary>
     internal static List<EventOccurrence>? Of(EventRoster roster, SentencePositions positions, int maxRows = EvidenceBounds.MaxOccurrenceRows)
     {
         if (roster.Questions.Count != roster.Answers.Count) return null;
@@ -47,7 +43,6 @@ internal sealed class EventOccurrences
         return new(roster, positions, places, s, j, part, Words(s, j));
     }
 
-    // The sentence's words with the sentence before and after, each across a boundary word.
     private Word[] Words(string s, int j)
     {
         var sentences = roster.Sentences;

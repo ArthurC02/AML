@@ -4,10 +4,6 @@ using Aml.Infra.PublicTextReading.Web.Html;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 
-/// <summary>
-/// The web reader's limits: a page nested too deep is refused, not overflowed, and a site whose robots.txt fails is not
-/// crawled and asked again later.
-/// </summary>
 [Architecture(typeof(MainText), typeof(PoliteFetcher))]
 public class WebTextLimitTests
 {

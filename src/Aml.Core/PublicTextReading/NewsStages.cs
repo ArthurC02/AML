@@ -5,18 +5,15 @@ using Aml.Core.PublicTextReading.Stages.Vote;
 
 namespace Aml.Core.PublicTextReading;
 
-/// <summary>The legal stage of a person in one or more news texts: attached news items, or a received page's text.</summary>
 public static class NewsStages
 {
     public const string NewsItemsDiffer = "STAGE_NEWS_ITEMS_DIFFER";
 
-    /// <summary>What a stage reading made elsewhere may carry.</summary>
     public static readonly IReadOnlySet<string> ReasonCodes =
         new HashSet<string>([StageVote.ReadersDisagree, StageVote.ReaderNoAnswer, NewsItemsDiffer, StageBasis.SecondLookConfirmed], StringComparer.Ordinal);
 
     public static bool QuoteFound(string quote, string text) => QuoteGrounding.Grounded(quote, text);
 
-    /// <summary>Items that read a stage must agree; a missing answer in any item is UNKNOWN. Texts come in their reading fold.</summary>
     internal static (StageReading Reading, IReadOnlyList<string> Codes, IReadOnlyList<StageReaderResult>? Readers) Read(
         IReadOnlyList<string> news, IReadOnlyList<string> names, IReadOnlyList<IStageReader> stageReaders)
     {

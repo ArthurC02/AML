@@ -5,24 +5,11 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Synthetic;
 
-/// <summary>One attached news file of a real-shape Case as the generator wrote it: the file, its kind and its header values.</summary>
 public sealed record RealShapeNews(string File, bool CourtRelease, PartialDate Published, string Publisher, string Title, LegalStage Stage);
 
-/// <summary>
-/// A real-shape Case with the values the readers must get beside <see cref="SyntheticCase"/>'s: the customer's alias,
-/// title and birth place ("-" or blank: none), the Profile's notes (their labelled parts) and every news file in order,
-/// and the bank's own decision of the candidate row.
-/// </summary>
 public sealed record RealShapeCase(SyntheticCase Case, string? Alias, string? Title, string? BirthPlace, IReadOnlyList<string> NoteLabels,
     IReadOnlyList<RealShapeNews> News, string Decision, string Reason, PartialDate? Opened = null, bool Deceased = false);
 
-/// <summary>
-/// The real-shape synthetic set (docs/plan/poc-delivery-plan.md#real-shape-synthetic-set): Cases written in the layout of
-/// a real export where the end-to-end set uses a plain one: a customer file with 客戶別名, 職稱 and 出生地點, a Profile
-/// with 已故?, a Resident of row and the vendor's notes (on one line or as a section), news files numbered 新聞資訊1_,
-/// 新聞資訊2_ (a media article with its full header and trailer, and for every other Case a court press release), and
-/// the bank's decision per candidate row. Invented values only; its own seed and Cases, apart from the other sets.
-/// </summary>
 public sealed partial class SyntheticCaseGenerator
 {
     public const int RealShapeSeed = 20261130;
@@ -30,23 +17,12 @@ public sealed partial class SyntheticCaseGenerator
 
     private static readonly string[] Courts = ["臺灣高等法院", "臺灣臺北地方法院", "臺灣高雄地方法院"];
 
-    /// <summary>
-    /// The Cases after the first <see cref="RealShapeCount"/>, one per entry: a customer born 2005 to 2008 (under 14 on any
-    /// date of the item, 2016 to 2018) against a same-named stranger read in the item as a sentenced director in a list, a
-    /// defendant in a court release, a victim or a judge; and an adult customer who is the sentenced director.
-    /// </summary>
     public static readonly DatedRole[] DatedRoleCases =
         [DatedRole.ChildDirector, DatedRole.ChildDirector, DatedRole.ChildDirector, DatedRole.ChildDirector, DatedRole.ChildDefendant, DatedRole.ChildDefendant,
          DatedRole.ChildVictim, DatedRole.ChildVictim, DatedRole.ChildJudge, DatedRole.ChildJudge, DatedRole.AdultDirector, DatedRole.AdultDirector];
 
     public enum DatedRole { ChildDirector, ChildDefendant, ChildVictim, ChildJudge, AdultDirector }
 
-    /// <summary>
-    /// The Cases after the dated-role ones, one per entry: English notes dating events. The first three are strangers the
-    /// advisory hint should reach (a customer born 2000 to 2009 against a namesake charged when the customer was 3, acting
-    /// in years before the customer's birth, convicted when the customer was 10); the rest are the same person, an adult
-    /// customer (or 15 at the event), whose notes hold a year a naive reader would take for the person's event.
-    /// </summary>
     public static readonly NotesEvent[] NotesEventCases =
         [NotesEvent.ChargedAtThree, NotesEvent.ActsBeforeBirth, NotesEvent.ConvictedAtTen, NotesEvent.RelativeConviction, NotesEvent.CompanyFounded,
          NotesEvent.ReviewDate, NotesEvent.PersonsBirth, NotesEvent.LawByYear, NotesEvent.ThirtyAtEvent, NotesEvent.FifteenAtEvent,
@@ -58,13 +34,6 @@ public sealed partial class SyntheticCaseGenerator
         RelativeConviction, CompanyFounded, ReviewDate, PersonsBirth, LawByYear, ThirtyAtEvent, FifteenAtEvent, LaterEventOnly, NoDates,
     }
 
-    /// <summary>
-    /// The Cases after the notes-event ones, one per entry: English notes stating a birth date, an adult customer (born 1960
-    /// to 1979) and a Profile of the customer's very name without a DOB. The first four are strangers whose notes state their
-    /// own birth date far from the customer's (NOTES_BIRTH_DATE_CONFLICT should be recorded); the rest are the customer, whose notes
-    /// state the customer's own birth date, a relative's or a namesake's far one, a far one only a label or a pronoun ties to
-    /// anyone, a year within tolerance, or a far one beside the customer's own.
-    /// </summary>
     public static readonly NotesBirth[] NotesBirthCases =
         [NotesBirth.FarFullDate, NotesBirth.FarYear, NotesBirth.LabelForm, NotesBirth.BornLater, NotesBirth.OwnBirthDate, NotesBirth.RelativeBirth,
          NotesBirth.RelativeLabelLine, NotesBirth.PronounAfterRelative, NotesBirth.Namesake, NotesBirth.YearTypo, NotesBirth.FarAndNear,
@@ -76,12 +45,6 @@ public sealed partial class SyntheticCaseGenerator
         OwnBirthDate, RelativeBirth, RelativeLabelLine, PronounAfterRelative, Namesake, YearTypo, FarAndNear, DifferentNamesake, FatherWithHonorific, LongerName,
     }
 
-    /// <summary>
-    /// The Cases after the notes-birth ones, one per entry: an adult customer with an account-opening date (開戶日期) and a
-    /// Profile of the customer's very name without a DOB, marked deceased (已故? True). The first two are strangers who died
-    /// years before the account was opened (a full date, a year), where DEATH_BEFORE_ACCOUNT_OPENING should be recorded; the
-    /// rest are the customer: died after the opening, deceased without a date of death, died in the opening year (year only).
-    /// </summary>
     public static readonly DeathOpening[] DeathOpeningCases =
         [DeathOpening.DiedYearsBefore, DeathOpening.DiedYearBefore, DeathOpening.DiedAfterOpening, DeathOpening.DeceasedWithoutDate, DeathOpening.DiedOpeningYear];
 
@@ -109,16 +72,13 @@ public sealed partial class SyntheticCaseGenerator
         else if (notesEvent is not null || notesBirth is not null || deathOpening is not null) customer = customer with { Dob = RandomDob(r.Next(1960, 1980)) };
         var deathStranger = deathOpening is DeathOpening.DiedYearsBefore or DeathOpening.DiedYearBefore;
         var same = deathOpening is not null ? !deathStranger : notesBirth is not null ? !birthStranger : notesEvent is not null ? !notesStranger : dated is null ? i % 2 == 0 : dated == DatedRole.AdultDirector;
-        // A dated-role stranger has the customer's very name and gender: only the item's date and role tell them apart.
         var p = same ? customer : dated is null && notesEvent is null && notesBirth is null && deathOpening is null ? Stranger(customer) : NewPerson() with { Surname = customer.Surname, Given = customer.Given, Gender = customer.Gender };
         var pid = $"79{++profileSeq:000000}";
 
-        // Customer: the export's labels in its order; "-" is its empty marker, a blank title an empty line.
         var alias = P(0.5) ? customer.RomanGiven.Replace('-', ' ').ToUpperInvariant() : null;
         var title = P(0.5) ? "經理" : null;
         var birthPlace = P(0.7) ? customer.City : null;
         string D(PartialDate d) => $"{d.Year}/{d.Month}/{d.Day}";
-        // The account-opening date and the Profile's date of death, drawn only for the death-opening Cases.
         var opened = deathOpening is null ? (PartialDate?)null : new PartialDate(r.Next(2012, 2020), r.Next(1, 13), r.Next(1, 29));
         PartialDate? death = deathOpening switch
         {
@@ -135,7 +95,6 @@ public sealed partial class SyntheticCaseGenerator
             "詳細資料", "客戶類型", "個人", "職業", "服務業(7)", "職稱", title ?? "", "稅號/統一編號", "-", "年收入", "0") + "\n"
             + (opened is { } o ? $"開戶日期\n{D(o)}\n" : "");
 
-        // The bank's own decision of the row, never evidence.
         var (decision, reason) = same ? ("符合", "確認後符合") : ("未符合", "年齡不符");
         var caseTable = "編號\t被偵測到的名字\t資料類別\t關聯方參考號碼\t資料來源\t是否符合名單？\n"
             + $"1\t{customer.Hant}\t客戶\t-\t客戶名稱\t-\n\n疑似符合的名單資料\n"
@@ -143,7 +102,6 @@ public sealed partial class SyntheticCaseGenerator
             + "全不符合\t全符合\tPEP\t黑名單\t負面新聞\n"
             + $"1\t{p.Hant}\t100\tDJ PRIMARY\t{pid}\t{(same ? "-" : decision)}\t{(same ? decision : "-")}\t{reason}\t不是\t\t\t\n";
 
-        // Profile, with the vendor's notes: on one line after "Watchlist ProfileNotes:", or as a section with wrapped lines.
         var reviewed = new DateOnly(2026, r.Next(1, 11), r.Next(1, 28));
         var n = $"{p.RomanSurname} {p.RomanGiven}";
         var y = customer.Dob.Year;
@@ -199,7 +157,6 @@ public sealed partial class SyntheticCaseGenerator
         var files = new Dictionary<string, string> { ["客戶-背景資料.txt"] = customerFile, ["案件資訊.txt"] = caseTable, [$"名單資料_{pid}.txt"] = profileFile };
         var news = new List<RealShapeNews>();
 
-        // 新聞資訊1_: a media article, header and trailer as a news database exports it.
         var on = new PartialDate(dated is null ? r.Next(2016, 2026) : r.Next(2016, 2019), r.Next(1, 13), r.Next(1, 29));
         var headline = $"{p.City[..2]}詐欺案起訴";
         var body = dated switch
@@ -226,7 +183,6 @@ public sealed partial class SyntheticCaseGenerator
             news.Add(new($"新聞資訊1_{pid}.txt", false, on, "範例日報 (繁體)", headline, LegalStage.Indicted));
         }
 
-        // 新聞資訊2_ for every other Case: the court's press release a year later, header labels with spaces inside.
         if (i % 2 == 1)
         {
             var at = new PartialDate(on.Year + 1 > 2026 ? 2026 : on.Year + 1, on.Month, on.Day);

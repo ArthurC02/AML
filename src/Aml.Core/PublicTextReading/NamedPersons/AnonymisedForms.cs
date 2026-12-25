@@ -5,7 +5,6 @@ using Aml.Core.SharedKernel.Normalization.NameForms;
 
 namespace Aml.Core.PublicTextReading.NamedPersons;
 
-/// <summary>The anonymised forms of a surname and the one full name each stands for (watchlist-and-adverse-information.md#news-digest).</summary>
 internal static class AnonymisedForms
 {
     internal static void AddAnonymous(List<Mention> found, string text, Match m, HashSet<string> surnames)
@@ -17,7 +16,6 @@ internal static class AnonymisedForms
             AnonymousRole(m.Groups["kind"].Value), Anonymous: true));
     }
 
-    // 王男 is the person named in full with that surname only when exactly one is, as Taiwanese reporting splits them.
     internal static List<Mention> LinkAliases(List<Mention> kept)
     {
         var fullBySurname = kept.Where(m => !m.Anonymous && CjkText.IsCjk(m.Name[0]) && !m.Name.AsSpan().ContainsAny(Dots))
@@ -32,7 +30,6 @@ internal static class AnonymisedForms
 
     private static string? AnonymousRole(string kind) => NewsRoles.AnonymousRoles.GetValueOrDefault(kind);
 
-    // 王男 and 王嫌 are names only standing alone: not inside a word (主張男女), followed by what follows a name.
     private static bool StandsAlone(string text, Match m)
     {
         var before = m.Index > 0 ? text[m.Index - 1] : ' ';

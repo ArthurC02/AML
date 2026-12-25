@@ -5,7 +5,6 @@ using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
 namespace Aml.Tests.Integration.PublicTextReading;
 
-/// <summary>Holds the pair with its evidence models once for the parity tests, loaded on first use.</summary>
 public sealed class EventEvidenceBundle : IDisposable
 {
     internal static readonly (string? Pair, string? Evidence, string? Parity) Settings = (Environment.GetEnvironmentVariable("AML_NEWS_MODELS"),
@@ -23,19 +22,11 @@ public sealed class EventEvidenceBundle : IDisposable
     }
 }
 
-/// <summary>
-/// The evidence models in .NET give what they gave where they were exported (watchlist-and-adverse-information.md#paired-evidence-opt-in).
-/// Set AML_NEWS_MODELS to the pair, AML_EVENT_EVIDENCE to the evidence directory and AML_EVENT_EVIDENCE_PARITY to the folder of
-/// parity files: participants.bin, owner.bin, addition.bin, subject-reader.bin/.jsonl, cast-reader.bin/.jsonl,
-/// earlier-context.bin/.jsonl; skipped without them.
-/// </summary>
 [Integration(typeof(OnnxEventEvidence), typeof(OnnxNewsModel))]
 public sealed class OnnxEventEvidenceParityTests(EventEvidenceBundle bundle) : IClassFixture<EventEvidenceBundle>
 {
-    // Largest difference allowed: a participant or owner score; an addition score; a reader's logit; an earlier-context probability.
     private const float ScoreTolerance = 2e-5f, AdditionTolerance = 1e-4f, LogitTolerance = .003f, EarlierContextTolerance = .05f;
 
-    // Earlier-context probabilities allowed on the other side of the 0.40 cut from where they were exported.
     private const int EarlierContextSideChanges = 2;
 
     private static void RequireModels()

@@ -3,7 +3,6 @@ using System.Text.Json;
 
 namespace Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
-/// <summary>The paired-evidence directory and its manifest (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 internal static class EventEvidenceDirectory
 {
     internal const string Embedding = "embedding.onnx", EarlierContext = "earlier-context.onnx", SubjectReader = "subject-reader.onnx",
@@ -12,7 +11,6 @@ internal static class EventEvidenceDirectory
 
     internal static readonly string[] Files = [Embedding, EarlierContext, SubjectReader, CastReader, Participants, EarlierParticipants, Owner, Addition];
 
-    /// <summary>Every file, and the pair's two models' complete SHA-256, against the manifest's hashes; the manifest's digest.</summary>
     internal static string Check(string directory, (string Ner, string Event) pair)
     {
         var manifestPath = Path.Combine(directory, Manifest);

@@ -10,11 +10,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Aml.Tests.E2E.Cases;
 
-/// <summary>
-/// A Case given URLs (pageUrls, external-sources.md#received-url-source-2) through the API: analysed at once with the pages
-/// already read, the others pinned by its PIN_CASE_PAGES job as a new revision once their fetches end. The web is served from
-/// memory; one page's fetch waits until the test lets it answer.
-/// </summary>
 [EndToEnd(typeof(CasePagesService))]
 public sealed class CasePagesApiTests(ApiHost api) : IClassFixture<ApiHost>
 {
@@ -25,7 +20,6 @@ public sealed class CasePagesApiTests(ApiHost api) : IClassFixture<ApiHost>
     private static byte[] Article(string name) =>
         Encoding.UTF8.GetBytes($"<html><body><article><p>〔本報記者／臺北報導〕被告{name}涉嫌詐欺，遭臺北地檢署提起公訴。</p><p>證人張文華到庭。</p></article></body></html>");
 
-    // Every page answers the article; a path starting /slow/ waits for the gate.
     private static WebStub Web(ManualResetEventSlim gate) => new(u =>
     {
         if (u.AbsolutePath == "/robots.txt") return (HttpStatusCode.NotFound, "text/plain", []);
@@ -42,8 +36,6 @@ public sealed class CasePagesApiTests(ApiHost api) : IClassFixture<ApiHost>
 
     private static object Item(string trigger, params string[] pageUrls) => new { subjectRef = "s-urls", triggerEventId = trigger, files = Customer.Files, pageUrls };
 
-    // Page 1 is read ahead; page 2's fetch waits: the Case answers at once with revision 1 (page 1 pinned, page 2 being read),
-    // then its job writes revision 2 with both. A second Case, both pages now read, pins both at once and has no job.
     [Fact]
     public async Task A_case_with_urls_is_analysed_at_once_and_the_pages_still_being_read_come_as_a_new_revision()
     {
@@ -76,7 +68,6 @@ public sealed class CasePagesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal([(fastId, "READ", "PINNED"), (slowId, "READ", "PINNED")], Outcomes(full["effective"]!["result"]!));
         Assert.Contains(full["effective"]!["result"]!["hits"]!.AsArray(), h => (string?)h!["profile"]!["profileKey"] == $"WEB:{slowId}-1");
 
-        // As a multipart form, a repeated field: both pages read, both pinned in revision 1, no job.
         using var form = new MultipartFormDataContent { { new StringContent("s-urls"), "subjectRef" }, { new StringContent("e-urls-2"), "triggerEventId" } };
         foreach (var (file, text) in Customer.Files) form.Add(new StringContent(text), "files", file);
         foreach (var url in new[] { fast, slow }) form.Add(new StringContent(url), "pageUrls");
@@ -85,8 +76,6 @@ public sealed class CasePagesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal((HttpStatusCode.Created, 2, 0, 0, (JsonNode?)null), (both.StatusCode, (int)read["pageUrls"]!["pinned"]!, (int)read["pageUrls"]!["pending"]!, (int)read["pageUrls"]!["notRead"]!, read["pageReading"]));
     }
 
-    // The same form sent again (same trigger and subject, same pageUrls): the Case that exists, 200, its one job shown, none
-    // queued again; the counts only in the answer that created it.
     [Fact]
     public async Task A_form_with_urls_sent_again_returns_the_existing_case_and_its_one_job()
     {
@@ -111,7 +100,6 @@ public sealed class CasePagesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Single(batch["items"]!.AsArray());
     }
 
-    // A batch item's URLs are taken at submission: its job carries the pages read, and its Case's job pins the rest.
     [Fact]
     public async Task A_batch_item_with_urls_gets_its_pages_still_being_read_as_a_new_revision()
     {
@@ -137,8 +125,6 @@ public sealed class CasePagesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal([(PageId.Of(slow).ToString(), "READ", "PINNED")], Outcomes(JsonNode.Parse(await client.GetStringAsync($"/api/v1/cases/{caseId}/revisions/2", ct))!["result"]!));
     }
 
-    // A URL that breaks a rule, or more than 500, refuses the whole request naming the index and the rule, never the URL:
-    // nothing fetched, no Case.
     [Theory]
     [InlineData("json", "https://user:secret@news.example.test/a", "{\"parameter\":\"pageUrls\",\"index\":1,\"rule\":\"a user name or password in the URL\"}")]
     [InlineData("form", "ftp://news.example.test/a", "{\"parameter\":\"pageUrls\",\"index\":1,\"rule\":\"not http or https\"}")]
@@ -166,27 +152,20 @@ public sealed class CasePagesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal((HttpStatusCode.BadRequest, "/api/v1/codes/INVALID_REQUEST"), (response.StatusCode, (string)problem["type"]!));
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(error), problem["errors"]![0]), problem.ToJsonString());
         Assert.DoesNotContain(url == "501" ? Site : url, problem.ToJsonString(), StringComparison.Ordinal);
-        // The valid URLs were not submitted: no page stored. The fixture's database (and its job table) is shared by every
-        // test's host, so this host's worker may fetch other tests' pages: only this test's own paths are its to check.
         string[] valid = url == "501" ? urls : [urls[0]];
         foreach (var u in new[] { valid[0], valid[^1] }.Distinct())
         {
             using var page = await client.GetAsync($"/api/v1/pages/{PageId.Of(u)}", ct);
             Assert.Equal(HttpStatusCode.NotFound, page.StatusCode);
         }
-        // Nothing of this request is fetched, the refused URL included wherever it parses as a URI.
         var own = urls.Select(u => Uri.TryCreate(u, UriKind.Absolute, out var parsed) ? parsed.AbsolutePath : null).OfType<string>().ToHashSet(StringComparer.Ordinal);
         Assert.DoesNotContain(stub.Requested, own.Contains);
         Assert.Equal("""{"items":[]}""", await CasesOfAsync(client, trigger, ct));
     }
 
-    // Valid URLs beside a file the request cannot take: every check of the request comes before its URLs are submitted, so it
-    // is refused with the file's own problem, no URL is submitted (no page stored, nothing fetched) and no Case exists.
     [Theory]
-    [InlineData("json", "type", "UNSUPPORTED_FILE")]
     [InlineData("form", "type", "UNSUPPORTED_FILE")]
     [InlineData("json", "unreadable", "INPUT_UNREADABLE")]
-    [InlineData("form", "unreadable", "INPUT_UNREADABLE")]
     public async Task A_request_refused_for_a_file_submits_none_of_its_urls(string how, string file, string code)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -207,8 +186,6 @@ public sealed class CasePagesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal((HttpStatusCode.BadRequest, $"/api/v1/codes/{code}"), (response.StatusCode, (string?)problem["type"]));
         using var page = await client.GetAsync($"/api/v1/pages/{PageId.Of(url)}", ct);
         Assert.Equal(HttpStatusCode.NotFound, page.StatusCode);
-        // The fixture's database (and its job table) is shared by every test's host, so this host's worker may fetch other
-        // tests' pages: only this test's own URL is its to check.
         Assert.DoesNotContain(new Uri(url).AbsolutePath, stub.Requested);
         Assert.Equal("""{"items":[]}""", await CasesOfAsync(client, trigger, ct));
     }

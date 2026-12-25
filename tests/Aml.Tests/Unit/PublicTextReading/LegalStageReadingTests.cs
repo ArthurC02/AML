@@ -4,20 +4,15 @@ using static Aml.Tests.RulingTexts;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>
-/// The legal stage read from a news text or a ruling for one Profile name (watchlist-and-adverse-information.md#stage-from-attached-news):
-/// a person other than the first named, and the ruling readers in their order. The stage as the news condition carries it is tested in Cases.
-/// </summary>
 [Unit(typeof(LegalStageReading), typeof(RulingReading))]
 public class LegalStageReadingTests
 {
-    // A Profile person other than 張文華 in a text that names several.
     [Theory]
     [InlineData("檢方偵結，張文華、李小四依法提起公訴，王大同則為緩起訴處分。緩起訴部分：王大同緩起訴期間為二年。", "王大同", LegalStage.Dismissed)]
     [InlineData("張文華、李小四、王大同分別加入該集團（按李小四、王大同參與犯罪組織部分，業經另案起訴）。", "李小四", LegalStage.Indicted)]
-    [InlineData(CodedJudgment + "A03犯三人以上共同詐欺取財罪，處有期徒刑一年。\nA07無罪。" + CodedFacts, "王大同", LegalStage.Unknown)] // the defence lawyer is no defendant
-    [InlineData(CodedHeader + "A03與A12共同犯詐欺罪，處有期徒刑一年。李小四無罪。", "李小四", LegalStage.Acquitted)] // a real name in the order
-    [InlineData(CounselOnTwoLines, "王大同", LegalStage.Unknown)] // the counsel's second line
+    [InlineData(CodedJudgment + "A03犯三人以上共同詐欺取財罪，處有期徒刑一年。\nA07無罪。" + CodedFacts, "王大同", LegalStage.Unknown)]
+    [InlineData(CodedHeader + "A03與A12共同犯詐欺罪，處有期徒刑一年。李小四無罪。", "李小四", LegalStage.Acquitted)]
+    [InlineData(CounselOnTwoLines, "王大同", LegalStage.Unknown)]
     public void legal_stage_from_news_of(string news, string name, LegalStage expected)
     {
         var reading = LegalStageReading.FromNews(news, [name]);
@@ -48,8 +43,6 @@ public class LegalStageReadingTests
     private const string RowInAcquittingSentence = RowsOpening + "㈠李小四處有期徒刑7年（編號1），其餘被告無罪（編號2至3）。" + RowsFacts;
     private const string RowAtRangeEdges = RowsOpening + "㈠李小四等15人各犯發展組織罪，各處有期徒刑7年（編號3）、5年（編號4至5）。" + RowsFacts;
 
-    // The ruling readers in their order (watchlist-and-adverse-information.md#stage-from-attached-news): the first that speaks
-    // gives the stage and its code; an appeal dismissed, or a person tried elsewhere, gives none.
     [Theory]
     [InlineData(OrderedJudgment, LegalStage.Convicted, StageBasis.OrderUnderHeading)]
     [InlineData(OutsideTheHeading, LegalStage.Convicted, StageBasis.ReleaseWholeText)]
@@ -61,14 +54,14 @@ public class LegalStageReadingTests
     [InlineData(TriedInAnotherCase, null, null)]
     [InlineData(ProsecutorAppealed, null, null)]
     [InlineData(SentencedAndProceedsTaken, LegalStage.Convicted, StageBasis.OrderUnderHeading)]
-    [InlineData(SentenceOnlyInReasons, null, null)] // a judgment is read in its order only
-    [InlineData(AcquittedThenSentenced, LegalStage.Convicted, StageBasis.OrderUnderHeading)] // a sentence after an acquittal still convicts
-    [InlineData(JudgmentTakesProceeds, null, null)] // proceeds count only in a release
+    [InlineData(SentenceOnlyInReasons, null, null)]
+    [InlineData(AcquittedThenSentenced, LegalStage.Convicted, StageBasis.OrderUnderHeading)]
+    [InlineData(JudgmentTakesProceeds, null, null)]
     [InlineData(ProceedsReturned, null, null)]
-    [InlineData(ObjectConfiscated, null, null)] // not their proceeds
-    [InlineData(RowOnlyInRequest, null, null)] // the numbered sentence is outside the order
+    [InlineData(ObjectConfiscated, null, null)]
+    [InlineData(RowOnlyInRequest, null, null)]
     [InlineData(RowInAcquittingSentence, null, null)]
-    [InlineData(RowAtRangeEdges, LegalStage.Convicted, StageBasis.SentencedByRowNumber)] // the number is a row's low and high end
+    [InlineData(RowAtRangeEdges, LegalStage.Convicted, StageBasis.SentencedByRowNumber)]
     public void ruling_reading_takes_the_first_reader_that_speaks(string news, LegalStage? expectedStage, string? expectedBasis)
     {
         string[] names = ["張文華"];

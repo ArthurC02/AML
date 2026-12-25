@@ -5,11 +5,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Aml.Analyzers;
 
-/// <summary>
-/// AML0007: Aml.Infra references Aml.Services only to implement its storage ports: a using or a qualified name of
-/// Aml.Services, absolute or relative to Aml (Services.X inside an Aml.* namespace), other than Aml.Services.Ports, is a call
-/// into the application layer. Read as AML0006 reads.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class InfraNamesOnlyPortsAnalyzer : DiagnosticAnalyzer
 {

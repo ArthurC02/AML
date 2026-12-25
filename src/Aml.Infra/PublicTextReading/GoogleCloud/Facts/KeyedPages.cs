@@ -6,8 +6,6 @@ using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Infra.PublicTextReading.GoogleCloud.Facts;
 
-/// <summary>The rows of name_key as read once, 12 bytes each, and 32 and a bit a document: sorted by a 64-bit hash of the key, so two
-/// keys of one hash would at worst have a document read for nothing.</summary>
 public sealed class KeyedPages
 {
     private readonly record struct Digest(UInt128 High, UInt128 Low);
@@ -25,7 +23,6 @@ public sealed class KeyedPages
 
     public int Rows => _rows.Length;
 
-    /// <summary>The rows no name or document could be read from.</summary>
     public int Skipped { get; }
 
     public IReadOnlyList<PageId> Find(IEnumerable<string> keys, IReadOnlyCollection<DocumentSource> sources) =>
@@ -35,7 +32,6 @@ public sealed class KeyedPages
 
     private IEnumerable<int> Matches(ulong hash)
     {
-        // The least place not below the hash: every row of the hash follows it.
         var (from, to) = (0, _hashes.Length);
         while (from < to) (from, to) = _hashes[(from + to) / 2] < hash ? ((from + to) / 2 + 1, to) : (from, (from + to) / 2);
         for (; from < _hashes.Length && _hashes[from] == hash; from++) yield return _rows[from];

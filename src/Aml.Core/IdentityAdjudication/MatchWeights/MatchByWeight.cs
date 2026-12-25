@@ -6,7 +6,6 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Core.IdentityAdjudication.MatchWeights;
 
-/// <summary>docs/domain/identity-rules.md#match-by-the-weight; the refusal of the direct name and birth match is the caller's to check.</summary>
 internal static class MatchByWeight
 {
     internal static bool Holds(MatchWeight w, IReadOnlyDictionary<EvidenceGroup, Evidence> e, SourceProfile p, bool suspectNationalIds,

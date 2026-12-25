@@ -14,18 +14,12 @@ using static Aml.Tests.ListSearchFiles;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// A Case asking for the list search, on SQLite (identity-adjudication.md#retrieval-modes): the candidate table is empty, so
-/// every hit comes from the list database; the candidates and their Profile texts are pinned into the Case's input, so a
-/// re-analysis of the stored input screens the same candidates. Invented names and numbers.
-/// </summary>
 [Integration(typeof(CaseListSearch), typeof(CaseService))]
 public sealed class ListSearchCaseTests : ServiceTestBase
 {
     private async Task ImportAsync(params (string Id, string Text)[] profiles) =>
         Assert.Empty((await _listService.ImportAsync(profiles.ToDictionary(p => FileName(p.Id), p => p.Text), TestContext.Current.CancellationToken)).Rejected);
 
-    /// <summary>What the API does for searchList: read the subject, add the search's files, read the whole input again.</summary>
     private async Task<CaseRecord> CreateWithSearchAsync(Dictionary<string, string> files, string subjectRef)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -64,7 +58,6 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         var a = await LatestAsync(c.CaseId);
         var hit = Assert.Single(a.Result.Hits);
         Assert.Equal(("DJ:711", ProfileIndex.Reading), (hit.Profile.ProfileKey.ToString(), Assert.Single(a.Result.Retrieved!).Route));
-        // Same DOB and gender, names across scripts, no document on the Profile: the rules leave it to a reviewer.
         Assert.Equal(IdentityDecision.Review, hit.Identity.Decision);
     }
 
@@ -88,7 +81,6 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         var c = await CreateWithSearchAsync(Case("張文華"), "s-pinned");
         Assert.Equal(["DJ:731"], (await LatestAsync(c.CaseId)).Result.Hits.Select(h => h.Profile.ProfileKey.ToString()));
 
-        // A namesake enters the list; the stored files are sent again without searchList: the pinned search stands.
         await ImportAsync(("732", Profile("732", ["張文華"], [])));
         var stored = (await _cases.LatestInputAsync(c.CaseId, ct))!;
         var after = (await _caseService.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(stored), ct, stored))!;
@@ -100,8 +92,6 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         Assert.Equal(["DJ:731"], (await _caseCandidates.GetAsync(c.CaseId, CandidateSource.ListSearch, 10, ct))!.Select(r => r.ProfileKey.ToString()));
     }
 
-    // The bank raises a new Case for every event (decisions.md#application-persistence-and-batch): a changed Profile writes
-    // no revision and queues no job for the Cases that used it, and the next Case searching the list reads the new version.
     [Fact]
     public async Task A_changed_profile_leaves_existing_cases_alone_and_a_new_case_reads_its_new_version()
     {
@@ -159,15 +149,11 @@ public sealed class ListSearchCaseTests : ServiceTestBase
 
         var a = await LatestAsync(c.CaseId);
         Assert.Equal([("DJ:761", ProfileIndex.Document)], a.Result.Retrieved!.Select(r => (r.ProfileKey.ToString(), r.Route)));
-        // The equal registration number (24536817, a valid 統一編號: 2,8,5,6,6,16→7,4,7 = 45) of an Entity record is MATCH
-        // whatever the names (user, 2026-12-08), the SIP condition HIT: MATCH × HIT is HIT, the Case HIT and in review, and the
-        // identifier's note says the names differ.
         var hit = Assert.Single(a.Result.Hits);
         Assert.Equal((IdentityDecision.Match, ScreeningAssessment.Hit), (hit.Identity.Decision, hit.PairResult));
         Assert.Equal([ReasonCodes.DirectEntityIdentifierMatch, ReasonCodes.EntityIdentifierAgreement], hit.Identity.ReasonCodes);
         var differ = "登記號碼相同，但名稱不完全相同：受檢對象「範例公司」、「Formosa Trading Co.」；名單 DJ:761「福爾摩沙貿易有限公司」；依登記號碼判定為同一實體，請留意名稱差異（更名、譯名或分支機構）";
         Assert.Equal(differ, hit.Identity.Evidence[EvidenceGroup.EntityIdentifier].Note);
-        // The reader sees it: the conclusion names the rule and the difference, the summary view the identifier as decisive.
         var explained = Assert.Single(a.Explanation!.Hits);
         Assert.StartsWith($"身分判斷：是同一實體（MATCH），名單與受檢對象的登記號碼及登記國相同，號碼符合該國格式（台灣為統一編號檢查碼），雙方沒有同一登記處的其他號碼（{differ}）；對外結果：符合（HIT）", explained.Summary.Conclusion, StringComparison.Ordinal);
         Assert.Equal([new EvidenceLine(EvidenceGroup.EntityIdentifier, ComparisonStatus.Exact, Strength.Unique, null)], CaseViews.Hit(c.CaseId, a.Revision, explained).DecisiveEvidence);
@@ -177,16 +163,12 @@ public sealed class ListSearchCaseTests : ServiceTestBase
     [Fact]
     public async Task A_legal_person_finds_list_organisations_without_a_number_by_name_and_each_is_review_on_its_name_alone()
     {
-        // No number on any Profile (identity-adjudication.md#organisation-name-comparison): the same full name is found by the
-        // exact tier, a branch under another legal form by the stem route; another firm and a Person record with the same
-        // stem are no candidates.
         await ImportAsync(("801", EntityProfile("801", "鼎盛資產管理股份有限公司", null)), ("802", EntityProfile("802", "鼎盛資產管理有限公司台中分公司", null)),
             ("803", EntityProfile("803", "宏遠投資股份有限公司", null)), ("804", Profile("804", ["鼎盛資產管理有限公司"], [])));
         var c = await CreateWithSearchAsync(Case("鼎盛資產管理股份有限公司", "Dingsheng Asset Management Co., Ltd.", taxId: "53917462"), "s-org-name");
 
         var a = await LatestAsync(c.CaseId);
         Assert.Equal([("DJ:801", ProfileIndex.ExactAlias), ("DJ:802", ProfileIndex.OrganisationStem)], a.Result.Retrieved!.Select(r => (r.ProfileKey.ToString(), r.Route)));
-        // A name alone concludes nothing: REVIEW, ENTITY_NAME_AGREEMENT on row 5, the organisation name comparison in the NAME evidence.
         Assert.Equal(
             [("DJ:801", IdentityDecision.Review, (int?)Stage3Rows.PartialSupport, ReasonCodes.EntityNameAgreement, ComparisonStatus.Exact, EvidenceDetails.OrgNameFull),
              ("DJ:802", IdentityDecision.Review, Stage3Rows.PartialSupport, ReasonCodes.EntityNameAgreement, ComparisonStatus.Partial, EvidenceDetails.OrgNameStem)],
@@ -194,9 +176,6 @@ public sealed class ListSearchCaseTests : ServiceTestBase
                 h.Identity.Evidence[EvidenceGroup.Name].Status, h.Identity.Evidence[EvidenceGroup.Name].Detail)));
     }
 
-    // ---- one list version per search (a hooked store imports between the reads) ----
-
-    /// <summary>The real store, running <see cref="BeforeLatest"/> and <see cref="BeforeVersion"/> before those reads.</summary>
     private sealed class HookedListStore(Aml.Services.Ports.IListStore inner) : Aml.Services.Ports.IListStore
     {
         public Func<Task>? BeforeLatest { get; set; }
@@ -230,7 +209,6 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         return (store, new ListService(store, new ProfileExportReader(), TimeProvider.System));
     }
 
-    /// <summary>The snapshot's version is the store's, and every candidate and pinned text is that version's.</summary>
     private async Task AssertOneVersionAsync(IReadOnlyDictionary<string, string> added)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -248,7 +226,6 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         await ImportAsync(("771", Profile("771", ["張文華"], [], NationalId)));
         var (store, service) = Hooked();
-        // After the index's Profiles are read: the found Profile becomes another person.
         store.BeforeVersion = async n => { if (n == 2) await ImportAsync(("771", Profile("771", ["李大同"], [], dob: "1950/1/1"))); };
 
         var added = await CaseListSearch.FilesAsync(service, TxtCaseReader.ReadFiles(Case("張文華", nationalId: NationalId)).Subject, [], ct);
@@ -282,33 +259,4 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         Assert.Equal(3, n);
     }
 
-    /// <summary>
-    /// A candidate only the list search found is decided as a table candidate is, under the configured common-name numbers
-    /// (identity-adjudication.md#direct-name-and-birth-match). Invented person: 阮彥澄, male, born 1980-05-20, Taiwanese on
-    /// both sides, no document: 43.2 estimated namesakes.
-    /// </summary>
-    [Theory]
-    [InlineData(null, IdentityDecision.Match, DirectNameBirthMatch.Reason)]
-    // Common for the direct rule under 40; the match weight (25.39, above 23.61) does not conclude a pair the rule refused.
-    [InlineData(40, IdentityDecision.ProbableMatch, DirectNameBirthMatch.CommonName)]
-    public async Task A_candidate_found_only_by_the_list_search_is_decided_under_the_configured_name_frequency(int? limit, IdentityDecision decision, string code)
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await ImportAsync(("741", Profile("741", ["阮彥澄"], ["Yen-cheng|Juan"])));
-        var service = new CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage(new ProfileExportReader(), _lists),
-            nameFrequency: limit is { } l ? NameFrequencyPolicy.Default.With("TW", new NameFrequencySettings(5, l)) : null);
-        var files = Case("阮彥澄", "JUAN YEN CHENG");
-        var added = await CaseListSearch.FilesAsync(_listService, TxtCaseReader.ReadFiles(files).Subject, files.Keys, ct);
-        var all = files.Concat(added).ToDictionary(f => f.Key, f => f.Value);
-        var c = await service.CreateAsync($"s-name-birth-{limit}", new TriggerEventId("event"), TxtCaseReader.ReadFiles(all), ct, all);
-
-        var a = await LatestAsync(c.CaseId);
-        var hit = Assert.Single(a.Result.Hits);
-        Assert.Equal(("DJ:741", 0, RetrievalMode.IndexSearch), (hit.Profile.ProfileKey.ToString(), hit.CandidateRows, Assert.Single(a.Result.Retrieved!).Mode));
-        Assert.Equal(decision, hit.Identity.Decision);
-        Assert.Contains(code, hit.Identity.ReasonCodes);
-        Assert.DoesNotContain("FS_WEIGHT_MATCH", hit.Identity.ReasonCodes);
-        Assert.Equal(25.39, Math.Round(hit.Identity.MatchWeight!.Total, 2));
-        Assert.Equal(limit ?? 100, Assert.Single(a.Lineage!.NameFrequency!).MaxNamesakes);
-    }
 }

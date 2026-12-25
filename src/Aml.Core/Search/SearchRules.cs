@@ -8,15 +8,12 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.Search;
 
-/// <summary>Nothing but the subject's names enters a query (external-sources.md#grounding-search-source-3).</summary>
 public static class SearchQueries
 {
-    /// <summary>The bank specification's 「搜尋引擎結果前 10 筆」.</summary>
     public const int ResultsPerQuery = 10;
 
     public const int MaxRomanisations = 2;
 
-    /// <summary>One more digit and the form is not sent (contexts-and-boundaries.md#queries, external-sources.md#grounding-search-source-3).</summary>
     public const int MaxDigits = 3;
 
     public const int MaxFormLength = 100;
@@ -26,10 +23,8 @@ public static class SearchQueries
     private static readonly string[] OperatorWords = ["OR", "AND"];
     private static readonly string[] OperatorPrefixes = ["site:", "inurl:", "intitle:", "filetype:"];
 
-    // CJK corner brackets (「」『』) are kept: they quote nothing in a query and are part of how a name may be written.
     private const string Quotes = "\"'`“”„‟‘’‚‛″‶〝〞〟«»‹›";
 
-    /// <summary>Another country profile passes its own.</summary>
     public static readonly IReadOnlyList<KeywordList> Taiwan =
     [
         new("OFFENCES", ["詐欺", "洗錢", "貪污", "賄賂", "背信"]),
@@ -37,11 +32,9 @@ public static class SearchQueries
         new("REGULATORY", ["裁罰", "警示", "撤照", "停業"], LegalPersonOnly: true),
     ];
 
-    // OpenCC's one-to-one table alone: a search form, never a comparison key (the name key's fold also merges 鍾/鐘, which a query must not).
     private static readonly Lazy<Dictionary<int, int>> HansHant = new(() =>
         EmbeddedTables.Lines("hans-hant.txt").Select(l => l.EnumerateRunes().ToArray()).ToDictionary(r => r[0].Value, r => r[1].Value));
 
-    /// <summary>The names not in Latin script, then their Traditional forms, then a few Latin-script names; distinct.</summary>
     public static IReadOnlyList<string> NameForms(IEnumerable<string> names)
     {
         var usable = names.Select(Clean)
@@ -50,7 +43,6 @@ public static class SearchQueries
         return [.. written.Concat(written.Select(Traditional)).Concat(usable.Where(IsLatin).Take(MaxRomanisations)).Distinct(StringComparer.Ordinal)];
     }
 
-    /// <summary>A refused query is recorded, not sent, not rewritten, not replaced.</summary>
     public static IReadOnlyList<SearchQuery> Build(IEnumerable<string> names, bool legalPerson, int maxQueries, IReadOnlyList<KeywordList>? lists = null)
     {
         var used = (lists ?? Taiwan).Where(l => legalPerson || !l.LegalPersonOnly).ToList();
@@ -69,7 +61,6 @@ public static class SearchQueries
         return TextSpacing.CollapseWhiteSpace(new string(TextFolding.Nfkc(visible).Where(MayStandInQuery).ToArray()));
     }
 
-    // An ill-formed code unit is skipped alone, never replaced.
     private static IEnumerable<(bool WellFormed, Rune Rune)> Decoded(string text)
     {
         for (var i = 0; i < text.Length;)
@@ -84,7 +75,6 @@ public static class SearchQueries
 
     private static bool MayStandInQuery(char c) => !Quotes.Contains(c, StringComparison.Ordinal) && c is not ('\\' or '|') && !char.IsControl(c) && !TextCharacters.IsLineBreak(c);
 
-    /// <summary>A search operator as a word (an operator prefix after leading non-letters such as 「) or a parenthesis refuses it.</summary>
     public static bool Refused(string form) =>
         form.Length > MaxFormLength || form.EnumerateRunes().Count(Rune.IsLetter) < MinLetters
         || form.Contains('(', StringComparison.Ordinal) || form.Contains(')', StringComparison.Ordinal)
@@ -100,7 +90,6 @@ public static class SearchQueries
         return s.ToString();
     }
 
-    // Basic Latin to Latin Extended-B.
     private static bool IsLatin(string name) => name.Any(char.IsLetter) && name.Where(char.IsLetter).All(c => c < 'ɐ');
 }
 
@@ -108,10 +97,8 @@ public static class SearchFilter
 {
     public const int MaxTitleLength = 300;
 
-    /// <summary>One over the longest page URL: a longer one breaks the page-URL rules either way.</summary>
     public const int MaxUrlLength = PageUrl.MaxLength + 1;
 
-    /// <summary>One query's results in rank order, each with what the allowlist and the page-URL rules make of it.</summary>
     public static IReadOnlyList<FoundResult> Judge(IEnumerable<WebSearchResult> found, IReadOnlyCollection<string> entries)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -120,7 +107,6 @@ public static class SearchFilter
         return results;
     }
 
-    /// <param name="seen">The canonical URLs kept so far: a later result for one of them is a duplicate.</param>
     private static FoundResult Judged(WebSearchResult r, IReadOnlyCollection<string> entries, HashSet<string> seen)
     {
         var result = new FoundResult(r.Rank, r.Url is null ? null : TextCharacters.Head(r.Url, MaxUrlLength), r.Title is null ? null : TextCharacters.Head(r.Title, MaxTitleLength),
@@ -132,7 +118,6 @@ public static class SearchFilter
             : result with { Outcome = SearchResultOutcome.Kept, PageId = PageId.Of(canonical) };
     }
 
-    /// <summary>A run's results with those of one more query: a page an earlier query kept is a duplicate in a later one.</summary>
     public static IReadOnlyList<SearchResult> Joined(IReadOnlyList<SearchResult> earlier, int query, IReadOnlyList<FoundResult> found)
     {
         var kept = earlier.Select(r => r.PageId).OfType<PageId>().ToHashSet();
@@ -147,7 +132,6 @@ public static class SearchFilter
     }
 }
 
-/// <summary>A page judged UNANSWERED or not judged is read: an unread adverse page is the costlier miss.</summary>
 public static class FoundPages
 {
     public static PageOutcome Use(PageRecord page, IReadOnlyCollection<string> entries) => page switch
@@ -158,7 +142,6 @@ public static class FoundPages
         _ => PageOutcome.Pinned,
     };
 
-    /// <summary>Page null: no page has the id, so it is past the transient bound. It was not read, and has no status to give.</summary>
     public static SearchResult Settle(SearchResult result, PageRecord? page, IReadOnlyCollection<string> entries) => result with
     {
         PageStatus = page?.Status,
@@ -167,8 +150,6 @@ public static class FoundPages
         Use = page is null ? PageOutcome.PageNotRead : Use(page, entries),
     };
 
-    /// <summary>The pages of a settled run that should have been read and were not, each once: the run must not look as if it had found
-    /// nothing. One another query submitted counts by what became of it there.</summary>
     public static int NotRead(IReadOnlyList<SearchResult> results)
     {
         var kept = results.Select(r => r.PageId).OfType<PageId>().ToHashSet();
@@ -176,6 +157,5 @@ public static class FoundPages
             + results.Where(r => r.Outcome == SearchResultOutcome.NotSubmitted).Select(r => PageId.Of(PageUrl.Read(r.Url).Canonical!)).Distinct().Count(id => !kept.Contains(id));
     }
 
-    /// <summary>Still PENDING once the run may wait no longer.</summary>
     public static SearchResult NotSettled(SearchResult result) => result with { PageStatus = PageStatus.Pending, Use = PageOutcome.PageNotSettled };
 }

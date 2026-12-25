@@ -12,11 +12,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Aml.Tests.E2E.Cases;
 
-/// <summary>
-/// The grounding search through the API (external-sources.md#grounding-search-source-3): a host with no provider and no
-/// platform answers SEARCH_NOT_CONFIGURED; with a fake provider composed, POST queues the run, the job worker searches, reads the page
-/// found and re-analyses the Case, and GET returns the run. Invented names; the web is served from memory.
-/// </summary>
 [EndToEnd(typeof(CaseSearchJob))]
 public sealed class SearchesApiTests(ApiHost api) : IClassFixture<ApiHost>
 {
@@ -41,8 +36,6 @@ public sealed class SearchesApiTests(ApiHost api) : IClassFixture<ApiHost>
         public void Dispose() { }
     }
 
-    // No provider (Search:Provider unset) and no platform: the host answers 501 and queues nothing. With Platform:Url the
-    // platform searches (PlatformSearchApiTests).
     [Fact]
     public async Task A_search_on_a_host_without_a_provider_is_SEARCH_NOT_CONFIGURED()
     {
@@ -56,14 +49,10 @@ public sealed class SearchesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal("/api/v1/codes/SEARCH_NOT_CONFIGURED", (string?)JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!["type"]);
     }
 
-    // getSearch's description names every code a run can carry, so it cannot go stale behind the enums; neither operation
-    // names a code the enums do not hold.
     [Fact]
     public async Task The_search_operations_describe_every_code_a_run_carries()
     {
         var ct = TestContext.Current.CancellationToken;
-        // A host of its own, stopped at the end: the fixture's hosts share one database, and a host left running without a
-        // provider would take another test's SEARCH_WEB job and dead-letter it.
         await using var host = api.WithWebHostBuilder(_ => { });
         using var client = host.CreateClient();
         var paths = JsonNode.Parse(await client.GetStringAsync("/openapi/v1.json", ct))!["paths"]!;
@@ -79,8 +68,6 @@ public sealed class SearchesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Contains("Search:MaxWaitMinutes", post, StringComparison.Ordinal);
     }
 
-    // What HTTP adds to the flow the Integration tests hold (SearchTests): the 202 body and its Location, the GET body's shape,
-    // the 404s, and the production log line naming the run by its id, never by the name searched.
     [Fact]
     public async Task A_search_is_queued_and_read_back_over_http_and_logged_without_the_name()
     {
@@ -120,9 +107,7 @@ public sealed class SearchesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(["query", "rank", "url", "title", "outcome", "rule", "pageId", "pageStatus", "judgmentStatus", "tier", "use"],
             run["results"]![0]!.AsObject().Select(p => p.Key));
 
-        // A run is read only under its own Case; the log names the run by its id, never by the name searched.
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/v1/cases/other-case/searches/{searchId}", ct)).StatusCode);
-        // The run is stored before its change is logged (SearchService.CompleteAsync), so COMPLETED can be read first.
         await Wait.UntilAsync(() => Task.FromResult(log.Written.Any(l => l.StartsWith($"Search {searchId}: Completed", StringComparison.Ordinal))),
             seen => seen, "the completed run to be logged", ct);
         Assert.DoesNotContain(log.Written, l => l.Contains(Name, StringComparison.Ordinal));

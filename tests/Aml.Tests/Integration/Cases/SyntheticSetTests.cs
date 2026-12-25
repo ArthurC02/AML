@@ -10,11 +10,6 @@ using static Aml.Tests.SyntheticEndToEndSet;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// The synthetic end-to-end set (docs/plan/poc-delivery-plan.md#synthetic-end-to-end-set): generated Cases through the
-/// product's readers and CaseAnalyzer, scored against their truth. Measurement only; without models the rules give the
-/// stage. Set AML_SYNTHETIC_REPORT to a file path to write the full report there.
-/// </summary>
 [Integration(typeof(Core.Cases.CaseAnalyzer))]
 public class SyntheticSetTests
 {
@@ -31,7 +26,6 @@ public class SyntheticSetTests
         Assert.NotEqual(SyntheticCaseGenerator.Digest(cases), SyntheticCaseGenerator.Digest(SyntheticCaseGenerator.Generate(SyntheticAssumptions.Default with { Seed = 1 })));
     }
 
-    /// <summary>The headline figures the plan states, as counts so a moved pair shows which way it went.</summary>
     [Fact]
     public void Headline_figures_as_the_plan_states()
     {
@@ -39,15 +33,10 @@ public class SyntheticSetTests
         var hits = o.Where(x => x.Hit is not null).ToList();
         int Id(IdentityDecision d, bool? same = null) => hits.Count(x => x.Hit!.Identity.Decision == d && (same is null || x.Truth.SamePerson == same));
 
-        // Chain stages.
         Assert.Equal((359, 359, 359), (hits.Count, o.Count(x => x.FieldErrors.Count == 0), hits.Count(x => x.Hit!.CandidateRows == x.Truth.CandidateRows)));
         Assert.Equal((350, 9), (hits.Count(x => x.ConditionRight), hits.Count(x => x.Hit!.Conditions.Any(c => c.Type == ListType.Sanction && c.Status == ConditionStatus.Unknown))));
         Assert.Equal((224, 224), (hits.Count(x => x.StageRight == true), hits.Count(x => x.StageRight is not null)));
 
-        // End: decided and right; the rest of the decided are NO_HIT on a delisted sanction of another person, whose truth
-        // cell is NOT_APPLICABLE. A stated age or birth date in the attached text more than two years off (STATED_DOB_CONFLICT,
-        // user 2026-11-27) and the Profile's gender opposite to the customer's (GENDER_CONFLICT, user 2026-11-28) decide
-        // only for another person.
         Assert.Equal((133, 128), (o.Count(x => SyntheticMeasure.IsAutomatic(x.Hit?.PairResult)), o.Count(x => x.Loss.StartsWith("right", StringComparison.Ordinal))));
         var differentIds = Assert.Single(hits, x => x.Hit!.Identity.HardConflict == ReasonCodes.NationalIdConflict);
         Assert.Equal((RecordKind.WantedList, false, ScreeningAssessment.Review, "2+"),
@@ -61,23 +50,19 @@ public class SyntheticSetTests
         Assert.Equal(new Dictionary<RecordKind, int> { [RecordKind.News] = 13, [RecordKind.PressRelease] = 13, [RecordKind.CourtRuling] = 8 },
             hits.Where(x => x.Hit!.Identity.HardConflict == ReasonCodes.StatedDobConflict).GroupBy(x => x.Truth.Kind).ToDictionary(g => g.Key, g => g.Count()));
         Assert.Equal(226, o.Count(x => x.Hit?.PairResult == ScreeningAssessment.Review));
-        // Court strangers (scorecard row 6): concluded NO_HIT, the rest in REVIEW at LOW or NORMAL.
         Assert.Equal((20, 8, 3), (hits.Count(x => x.Truth.Kind == RecordKind.CourtRuling && !x.Truth.SamePerson && x.Hit!.PairResult == ScreeningAssessment.NoHit),
             hits.Count(x => x.Truth.Kind == RecordKind.CourtRuling && !x.Truth.SamePerson && x.Hit!.ReviewPriority == ReviewPriority.Low),
             hits.Count(x => x.Truth.Kind == RecordKind.CourtRuling && !x.Truth.SamePerson && x.Hit!.ReviewPriority == ReviewPriority.Normal)));
-        // Sanction, PEP and RCA pairs close like any other list type: their NO_HIT pairs are all another person, and no NO_HIT is the same person.
         int NoHit(RecordKind k) => o.Count(x => x.Truth.Kind == k && x.Hit?.PairResult == ScreeningAssessment.NoHit && !x.Truth.SamePerson);
         Assert.Equal((23, 15, 12, 0), (NoHit(RecordKind.Sanction), NoHit(RecordKind.Pep), NoHit(RecordKind.Rca), o.Count(x => x.Hit?.PairResult == ScreeningAssessment.NoHit && x.Truth.SamePerson)));
         Assert.Equal((126, 126, 50, 44), (Id(IdentityDecision.NoMatch), Id(IdentityDecision.NoMatch, false), Id(IdentityDecision.ProbableMatch), Id(IdentityDecision.ProbableMatch, true)));
 
-        // Stated next to the name: an age after the gender in one bracket is read as one alone is; no stated age of the customer differs.
         var ageAfterGender = hits.Where(x => x.Truth.Tags.Contains("text:age") && x.Truth.Tags.Contains("text:gender") && !x.Truth.Tags.Contains("text:masked-name")).ToList();
         Assert.Equal((50, 50), (ageAfterGender.Count(x => x.Hit!.Identity.Evidence.ContainsKey(EvidenceGroup.StatedAge)), ageAfterGender.Count));
         Assert.Equal((38, 0), (hits.Count(x => x.Hit!.Identity.Evidence.GetValueOrDefault(EvidenceGroup.StatedAge)?.Status == ComparisonStatus.Conflict),
             hits.Count(x => x.Truth.SamePerson && x.Hit!.Identity.Evidence.GetValueOrDefault(EvidenceGroup.StatedAge)?.Status == ComparisonStatus.Conflict)));
     }
 
-    /// <summary>The plan's legal-stage split: right / read, per kind of record (rules only).</summary>
     [Fact]
     public void Legal_stage_split_as_the_plan_states()
     {
@@ -99,7 +84,6 @@ public class SyntheticSetTests
         }, staged.GroupBy(Kind).ToDictionary(g => g.Key, g => (g.Count(x => x.StageRight == true), g.Count())));
     }
 
-    /// <summary>The plan's table of where each end result was lost, first stage of the chain.</summary>
     [Fact]
     public void Losses_as_the_plan_states()
     {
@@ -117,11 +101,8 @@ public class SyntheticSetTests
             ["identity: PROBABLE_MATCH for another person"] = 5,
             ["condition: Sanction Unknown, truth does not hold"] = 4,
         }, o.GroupBy(x => x.Loss).ToDictionary(g => g.Key, g => g.Count()));
-        // The WRONG cells are delisted sanctions of another person: identity rightly NO_MATCH, so NO_HIT where the
-        // truth's cell is NOT_APPLICABLE (the condition UNKNOWN, never NOT_HIT); no reviewer would act on them.
     }
 
-    /// <summary>The plan's identity table, per row: n; NO_MATCH (right), PROBABLE_MATCH or MATCH (same person).</summary>
     [Fact]
     public void Identity_per_kind_as_the_plan_states()
     {
@@ -149,18 +130,15 @@ public class SyntheticSetTests
         }, hits.GroupBy(x => x.Truth.Kind.ToString()).Concat(hits.GroupBy(x => "carries " + x.DataCarried)).ToDictionary(g => g.Key, Row));
     }
 
-    /// <summary>The plan's birth-date tolerance figures: who the two-year tolerance lets through under the product.</summary>
     [Fact]
     public void Birth_date_tolerance_as_the_plan_states()
     {
         var hits = Set.Value.Outcomes.Where(x => x.Hit is not null).ToList();
         bool Tolerant(PairOutcome x) => x.Hit!.Identity.Evidence[EvidenceGroup.DateOfBirth].Detail == ReasonCodes.DobAgreesWithinTolerance;
 
-        // Strangers with a DOB on both sides, and those born within two years of the customer (truth; implied by the generator).
         var strangers = hits.Where(x => !x.Truth.SamePerson && x.Case.Subject.Dob is not null && x.Truth.Fields.Dobs.Count > 0).ToList();
         Assert.Equal((95, 14), (strangers.Count, strangers.Count(x => x.Truth.Fields.Dobs.Any(d => !x.Case.Subject.Dob!.Value.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears)))));
 
-        // Agreement within tolerance: the customer's is the one-day typo on a full date; none MATCH.
         foreach (var same in new[] { false, true })
         {
             var t = hits.Where(x => Tolerant(x) && x.Truth.SamePerson == same).ToList();
@@ -168,11 +146,9 @@ public class SyntheticSetTests
                 (t.Count, t.Count(x => x.Hit!.Identity.Decision == IdentityDecision.ProbableMatch), t.Count(x => x.Hit!.Identity.Decision == IdentityDecision.Match)));
         }
 
-        // The one-day typos on the customer's Profile: none concludes NO_MATCH.
         var typos = hits.Where(x => x.Truth.Tags.Contains("dob:typo")).ToList();
         Assert.Equal((2, 0), (typos.Count, typos.Count(x => x.Hit!.Identity.Decision == IdentityDecision.NoMatch)));
 
-        // Wrong automatic identity decisions: none.
         Assert.Equal(0, hits.Count(x => x.Hit!.Identity.Decision == IdentityDecision.NoMatch && x.Truth.SamePerson || x.Hit!.Identity.Decision == IdentityDecision.Match && !x.Truth.SamePerson));
     }
 
@@ -183,10 +159,6 @@ public class SyntheticSetTests
         Write(SyntheticReport.Write(cases, outcomes, SyntheticCaseGenerator.External(cases)));
     }
 
-    /// <summary>
-    /// The same set with both stage models voting (docs/decisions.md#sources-and-list-types). Skipped unless AML_STAGE_MODEL names the classifier's ONNX
-    /// folder and AML_STAGE_LLM_URL / AML_STAGE_LLM_MODEL a language-model server; the report shows what the vote changes.
-    /// </summary>
     [Fact]
     public void Report_with_the_stage_models()
     {

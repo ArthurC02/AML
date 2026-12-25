@@ -4,8 +4,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Aml.Tests.E2E.PublicTextReading;
 
-/// <summary>The news model's settings on the bank host and the platform (watchlist-and-adverse-information.md#paired-evidence-opt-in): without
-/// them no model is composed; the evidence directory without the pair fails the start.</summary>
 [EndToEnd(typeof(NewsModelConfiguration))]
 public sealed class NewsModelCompositionTests(ApiHost api) : IClassFixture<ApiHost>
 {

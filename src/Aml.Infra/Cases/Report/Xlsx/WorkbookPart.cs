@@ -20,7 +20,6 @@ internal static class WorkbookPart
             x.WriteEndElement();
         }
         x.WriteEndElement();
-        // The range Excel itself records for a sheet's filter.
         x.WriteStartElement("definedNames", Main);
         for (var i = 0; i < sheets.Count; i++)
         {

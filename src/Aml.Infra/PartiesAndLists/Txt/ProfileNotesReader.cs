@@ -6,13 +6,11 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Infra.PartiesAndLists.Txt;
 
-/// <summary>A Profile's notes: the text under its ProfileNotes heading, capped, and its labelled parts.</summary>
 internal static partial class ProfileNotesReader
 {
     [GeneratedRegex("(?<![^\\s])(Last Reviewed Date|Record Status|Comments|Keywords|People mentioned|Companies mentioned|Associated Entity Details|Profile)\\s*[:：]")]
     private static partial Regex NoteLabel();
 
-    // Compacted before the cap, so blank lines, indentation and padding cost nothing against it.
     internal static ProfileNotes? Read(ProfileSections.NotesLines? lines, ProfileId profileId, List<string> findings)
     {
         var raw = TextSpacing.CompactNotes(string.Join('\n', lines?.Lines ?? []));
@@ -22,7 +20,6 @@ internal static partial class ProfileNotesReader
             raw = TextCharacters.Head(raw, ProfileExportReader.MaxNotesCharacters);
             findings.Add(Findings.NotesTruncated);
         }
-        // Wrapped lines are one text: the parts are read on the lines joined with a space.
         var flat = raw.Replace('\n', ' ');
         var labels = NoteLabel().Matches(flat);
         var parts = new List<ProfileNotePart>();

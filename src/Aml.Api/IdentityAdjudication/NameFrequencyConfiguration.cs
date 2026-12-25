@@ -3,8 +3,6 @@ using Aml.Core.IdentityAdjudication.DirectMatches;
 
 namespace Aml.Api.IdentityAdjudication;
 
-/// <summary>NameFrequency:* (identity-adjudication.md#direct-name-and-birth-match). Anything else under NameFrequency is
-/// refused, so a mistyped key cannot leave the defaults silently in force.</summary>
 internal static class NameFrequencyConfiguration
 {
     public static NameFrequencyPolicy Read(IConfiguration configuration)
@@ -42,7 +40,6 @@ internal static class NameFrequencyConfiguration
             throw new InvalidOperationException($"NameFrequency:{country.Key} must hold {string.Join(" and ", Keys)}, not the value '{value}'.");
         if (country.GetChildren().FirstOrDefault(k => !Keys.Contains(k.Key, StringComparer.OrdinalIgnoreCase)) is { } unknown)
             throw new InvalidOperationException($"NameFrequency:{country.Key}:{unknown.Key} is not a setting; the settings are {string.Join(" and ", Keys)}.");
-        // An array, an object or a sub-key holds no value of its own and would leave the number unread.
         if (country.GetChildren().FirstOrDefault(k => k.Value is null || k.GetChildren().Any()) is { } nested)
             throw new InvalidOperationException($"NameFrequency:{country.Key}:{nested.Key} must be one number, not a section.");
     }

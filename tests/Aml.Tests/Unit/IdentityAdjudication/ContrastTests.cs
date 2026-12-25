@@ -9,7 +9,6 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-/// <summary>wouldChangeIf: stage 3 re-run with a document or full DOB assumed to agree or conflict.</summary>
 [Unit(typeof(DecisionContrast), typeof(IdentityDecisionPolicy))]
 public class ContrastTests
 {
@@ -29,10 +28,10 @@ public class ContrastTests
         Assert.Equal(expected, DecisionContrast.Of(r, s, p, []).Select(c => $"{c.Field}:{c.Assumption}→{c.Stage3Row}:{c.ReasonCode}"));
     }
 
-    private const string DocAgree = $"Document:Agree→:{DirectDocumentMatch.Reason}"; // the direct match, no row
+    private const string DocAgree = $"Document:Agree→:{DirectDocumentMatch.Reason}";
     private const string DocConflict = $"Document:Conflict→1:{ReasonCodes.DocumentIdentityConflict}";
     private const string DobAgreeRow4 = $"DateOfBirth:Agree→4:{ReasonCodes.ConsistentAtAvailablePrecision}";
-    private const string DobConflict = $"DateOfBirth:Conflict→:{ReasonCodes.FullDobConflict}"; // stage 1, no row
+    private const string DobConflict = $"DateOfBirth:Conflict→:{ReasonCodes.FullDobConflict}";
 
     [Fact]
     public void Row_6_lists_all_four_assumptions()
@@ -60,7 +59,6 @@ public class ContrastTests
         Check(3, [DocAgree, DocConflict], Subject(jobs: jobs), p);
     }
 
-    // Where the direct match would not hold on the rest of the evidence, an agreeing document is row 2.
     [Theory]
     [InlineData("model-read person")]
     [InlineData("death before account opening")]
@@ -75,7 +73,6 @@ public class ContrastTests
         Assert.Equal((2, IdentityDecision.ProbableMatch, ReasonCodes.UniqueIdentifierAgreement), (agree.Stage3Row, agree.Decision, agree.ReasonCode));
     }
 
-    // The stage 1 contrast explicitly assumes a valid Profile ID at least three positions away.
     [Theory]
     [InlineData("valid, country not stated, row 6", "A123456789", false, 6, IdentityDecision.NoMatch, ReasonCodes.NationalIdConflict, false)]
     [InlineData("valid, agreeing full DOB (row 3) downgrades it", "A123456789", true, 3, IdentityDecision.Review, ReasonCodes.NationalIdConflict, false)]
@@ -116,7 +113,7 @@ public class ContrastTests
         { "row 1", Subject(), Profile([new(1970, 1, 2)]) },
         { "row 2", Subject(document: new("PASSPORT", "P00123456", "TW")), Profile() with { Documents = [new("PASSPORT", "P00123456", "TW")] } },
         { "hard conflict", Subject(new PartialDate(2000, 3, 1)), Profile() with { Roles = [new ProfileRole("經理", "宏遠投資", new PartialDate(2010, 1, 5))] } },
-        { "opposite genders", Subject(), Profile([new(1980)], Gender.Female) }, // GENDER_CONFLICT closes it at stage 1
+        { "opposite genders", Subject(), Profile([new(1980)], Gender.Female) },
         { "non-Person", Subject(), Profile() with { RecordType = "Entity" } },
         { "scattered DOBs", Subject(), Profile([new(1980), new(1985), new(1990)]) },
     };

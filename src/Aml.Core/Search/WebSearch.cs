@@ -5,13 +5,10 @@ using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.Search;
 
-/// <summary>The title and snippet are the provider's: never evidence, never read by a model; the snippet is not even kept.</summary>
 public sealed record WebSearchResult(int Rank, string? Url, string? Title, string? Snippet, string? Unresolved = null);
 
-/// <summary>SearchSuggestions: the provider's HTML block to be shown with the results.</summary>
 public sealed record WebSearchAnswer(IReadOnlyList<WebSearchResult> Results, string? SearchSuggestions = null);
 
-/// <summary>Never a generated answer; the query holds name forms and fixed keywords only (contexts-and-boundaries.md#personal-data-boundary).</summary>
 public interface IWebSearch
 {
     string Provider { get; }
@@ -20,10 +17,8 @@ public interface IWebSearch
 
     const int MaxQueryLength = 500;
 
-    /// <summary>Every implementation first calls <see cref="Require"/>, so a caller's defect is the same in every mode.</summary>
     Task<WebSearchAnswer> SearchAsync(string query, int count, CancellationToken ct);
 
-    /// <summary>Never clamped; the message never holds the query.</summary>
     static void Require(string query, int count)
     {
         if (string.IsNullOrWhiteSpace(query) || query.Length > MaxQueryLength)
@@ -32,15 +27,10 @@ public interface IWebSearch
     }
 }
 
-/// <summary>One result and what the search made of it; PageId: the page of a KEPT result, submitted for reading already. NOT_SUBMITTED:
-/// a page to keep whose submission failed after the provider had answered, a paid answer that must not be lost with it.</summary>
 public sealed record FoundResult(int Rank, string? Url, string? Title, string? Unresolved, SearchResultOutcome Outcome, PageId? PageId = null);
 
-/// <param name="AllowedHosts">The allowlist the results were judged by: a page redirected off it is no source either.</param>
 public sealed record GroundingAnswer(IReadOnlyList<FoundResult> Results, IReadOnlyList<string> AllowedHosts, string? SearchSuggestions = null);
 
-/// <summary>One call of the Grounding Search (external-sources.md#grounding-search-source-3): the provider asked, its results judged by
-/// the allowlist, the pages of the kept ones submitted. Arguments and failures are <see cref="IWebSearch"/>'s.</summary>
 public interface IGroundingSearch
 {
     string Provider { get; }
@@ -48,25 +38,21 @@ public interface IGroundingSearch
     Task<GroundingAnswer> SearchAsync(string query, int count, CancellationToken ct);
 }
 
-/// <summary>The provider could not answer now: retried. The message never holds the query, a key or the answer.</summary>
 public sealed class WebSearchUnavailableException : Exception
 {
     public WebSearchUnavailableException(string message) : base(message) { }
 }
 
-/// <summary>The provider refused the query itself: the same query meets it again, so the job is dead-lettered, not retried.</summary>
 public sealed class WebSearchRejectedException : Exception
 {
     public WebSearchRejectedException(string message) : base(message) { }
 }
 
-/// <summary>The provider refused this host's settings, not the query: dead-lettered as SEARCH_PROVIDER_FAULT, never blamed on the query.</summary>
 public sealed class WebSearchProviderFaultException : Exception
 {
     public WebSearchProviderFaultException(string message) : base(message) { }
 }
 
-/// <summary>The search's failure codes, the platform's searchWeb answers among them; listed in the code catalog.</summary>
 public static class WebSearchCodes
 {
     public const string NotConfigured = "SEARCH_NOT_CONFIGURED";

@@ -15,7 +15,6 @@ public sealed partial class JobWorker(JobDispatcher dispatcher, BatchOptions opt
         }
         finally
         {
-            // Before the database closes. A drain logged as started but never as done outlived Batch:ShutdownTimeout.
             DrainStarted(log);
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
             await dispatcher.DrainAsync(CancellationToken.None).ConfigureAwait(false);
@@ -36,7 +35,7 @@ public sealed partial class JobWorker(JobDispatcher dispatcher, BatchOptions opt
         {
             started = await dispatcher.FillAsync(stoppingToken).ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // a database hiccup must not stop the worker; the next round retries
+#pragma warning disable CA1031
         catch (Exception e) when (!stoppingToken.IsCancellationRequested)
 #pragma warning restore CA1031
         {

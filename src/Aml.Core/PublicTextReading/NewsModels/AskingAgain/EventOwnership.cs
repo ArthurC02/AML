@@ -8,7 +8,6 @@ using static Aml.Core.PublicTextReading.NewsModels.Corrections.CorrectionText;
 
 namespace Aml.Core.PublicTextReading.NewsModels.AskingAgain;
 
-/// <summary>A step written without the suspect's name, confirmed by asking the model again with the nearest naming sentence.</summary>
 internal sealed class EventOwnership(string text, INewsModel model, Func<string, string, bool> fits, int remaining)
 {
     private static string? Nearest(List<string> sentences, string form, string action, Func<string, bool> changesSubject)
@@ -35,7 +34,6 @@ internal sealed class EventOwnership(string text, INewsModel model, Func<string,
     private static bool Rival(TaggedEntity owner, List<TaggedEntity> entities, string sentence) =>
         entities.Any(e => e.Role == "PER-Suspect" && !ReferenceEquals(owner, e) && HasForm(e, sentence));
 
-    /// <summary>Spends only the classifications left after every question, three a confirmation.</summary>
     internal void Check(List<string> sentences, List<TaggedEntity> entities, List<Question> asked,
         IReadOnlyList<IReadOnlyDictionary<string, float>> answers, List<ListedEvents> listed)
     {
@@ -61,8 +59,6 @@ internal sealed class EventOwnership(string text, INewsModel model, Func<string,
             TryPair(sentences, entities, owner, q, label, score, listed);
     }
 
-    // A sentence naming a rival suspect never links. Investigation and referral are whole-case steps
-    // (EventAnswers.WholeCaseSteps), so a rival named between the two sentences does not block them.
     private void TryPair(List<string> sentences, List<TaggedEntity> entities, TaggedEntity owner, Question q, string label, float score, ListedEvents listed)
     {
         var type = Enum.Parse<NewsEventType>(label);

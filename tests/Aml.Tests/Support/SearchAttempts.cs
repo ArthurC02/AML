@@ -7,7 +7,6 @@ using Dapper;
 
 namespace Aml.Tests;
 
-/// <summary>A run's SEARCH_WEB job run without a worker, its job held as a claim holds it.</summary>
 internal static class SearchAttempts
 {
     public const string Owner = "test-worker";

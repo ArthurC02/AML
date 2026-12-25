@@ -7,7 +7,6 @@ using Aml.Core.IdentityAdjudication;
 
 namespace Aml.Tests.Synthetic;
 
-/// <summary>The tables of docs/plan/poc-delivery-plan.md#synthetic-end-to-end-set, computed from the outcomes.</summary>
 public static class SyntheticReport
 {
     public static string Pct(int n, int d) => d == 0 ? "n/a" : string.Create(CultureInfo.InvariantCulture, $"{100.0 * n / d:0.0}% ({n}/{d})");
@@ -128,7 +127,6 @@ public static class SyntheticReport
     {
         if (x.Count == 0) return;
         int Id(IdentityDecision d, bool? same = null) => x.Count(p => p.Hit!.Identity.Decision == d && (same is null || p.Truth.SamePerson == same));
-        // The evidence score as a description: its median sum for the same person and for another person.
         string Median(bool same) => x.Where(p => p.Truth.SamePerson == same).Select(p => p.Score!.Total).Order().ToList() is { Count: > 0 } s
             ? s[s.Count / 2].ToString(CultureInfo.InvariantCulture) : "n/a";
         line($"| {label} | {x.Count} | product: decided {Pct(Id(IdentityDecision.Match) + Id(IdentityDecision.NoMatch), x.Count)}, MATCH right {Pct(Id(IdentityDecision.Match, true), Id(IdentityDecision.Match))}, NO_MATCH right {Pct(Id(IdentityDecision.NoMatch, false), Id(IdentityDecision.NoMatch))}, PROBABLE {Id(IdentityDecision.ProbableMatch)} (same {Id(IdentityDecision.ProbableMatch, true)}), REVIEW {Id(IdentityDecision.Review)} "

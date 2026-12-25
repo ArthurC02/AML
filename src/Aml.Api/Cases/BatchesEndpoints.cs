@@ -39,7 +39,6 @@ internal static class BatchesEndpoints
         .ProducesProblems(404);
     }
 
-    // A platform that cannot answer for the named pages (Platform:Url) is 503 PLATFORM_UNAVAILABLE for the whole batch, nothing queued.
     private static async Task<Results<Accepted<BatchSubmitted>, ProblemHttpResult>> SubmitBatchAsync(BatchItemRequest[] items, CaseIntake intake, CancellationToken ct)
     {
         if (ItemsProblem(items) is { } itemsProblem) return itemsProblem;
@@ -63,7 +62,6 @@ internal static class BatchesEndpoints
     private static async Task<Results<Ok<RerunResponse>, NotFound>> RerunBatchAsync(BatchId batchId, BatchService service, CancellationToken ct) =>
         await service.GetAsync(batchId, ct, pageSize: 1) is null ? TypedResults.NotFound() : TypedResults.Ok(new RerunResponse(await service.RerunAsync(batchId, ct)));
 
-    // The rules of POST /api/v1/cases, so an item accepted here does not dead-letter later on its names.
     private static ProblemHttpResult? ItemsProblem(BatchItemRequest[] items)
     {
         var fix = $"Give every item subjectRef, triggerEventId and files: file name → text of a .txt, .html or .htm file up to {Uploads.MaxSizeText}.";

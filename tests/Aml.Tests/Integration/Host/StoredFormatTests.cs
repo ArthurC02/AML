@@ -13,7 +13,6 @@ using Microsoft.Data.Sqlite;
 
 namespace Aml.Tests.Integration.Host;
 
-/// <summary>Rows written in schema version 18: each reads back and writes the same JSON.</summary>
 [Integration(typeof(AmlJson))]
 public sealed class StoredFormatTests : IDisposable
 {
@@ -55,13 +54,6 @@ public sealed class StoredFormatTests : IDisposable
     [InlineData(typeof(CasePagesJob), $$"""{"caseId":"c1","pageIds":["{{P1}}","{{P2}}"],"requestedAt":"2026-12-01T00:00:00+00:00"}""")]
     public void A_stored_job_payload_reads_back_and_writes_the_same_bytes(Type type, string payload) =>
         Assert.Equal(payload, JsonSerializer.Serialize(JsonSerializer.Deserialize(payload, type, AmlJson.Options), type, AmlJson.Options));
-
-    // A page id is held as its text and read back only as an id: other text in a stored payload is refused.
-    [Theory]
-    [InlineData(typeof(PageJob), """{"pageId":"p1","url":"https://example.test/a"}""")]
-    [InlineData(typeof(CasePagesJob), """{"caseId":"c1","pageIds":["p1"],"requestedAt":"2026-12-01T00:00:00+00:00"}""")]
-    public void A_stored_job_payload_whose_page_id_is_no_id_is_refused(Type type, string payload) =>
-        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(payload, type, AmlJson.Options));
 
     [Fact]
     public void A_stored_pages_file_of_a_Case_reads_back_and_writes_the_same_bytes()

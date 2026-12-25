@@ -8,7 +8,6 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Integration.IdentityAdjudication;
 
-// docs/domain/identity-rules.md#birth-date-stated-in-the-profile-notes
 [Integration(typeof(IdentityDecisionPolicy))]
 public class NotesBirthSweepTests
 {
@@ -45,7 +44,6 @@ public class NotesBirthSweepTests
     private static string? Problem(bool noted, bool withId, IdentityResult r, IdentityDecision withoutNotes)
     {
         if (noted != r.ReasonCodes.Contains(ReasonCodes.NotesBirthDateConflict)) return noted ? ReasonCodes.NotesBirthDateConflict : $"no {ReasonCodes.NotesBirthDateConflict}";
-        // A date not recorded adds nothing: the pair decides as it does without the notes.
         var expected = !noted ? withoutNotes : withId ? IdentityDecision.ProbableMatch : IdentityDecision.Review;
         return r.Decision == expected ? null : $"{expected}{(noted ? "" : ", as without the notes")}";
     }

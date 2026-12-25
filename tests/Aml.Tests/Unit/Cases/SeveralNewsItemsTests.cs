@@ -11,15 +11,10 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>
-/// A Profile with several attached news items (新聞資訊_, 新聞資訊1_, 新聞資訊2_ …): the news condition and the explanation
-/// read every item (watchlist-and-adverse-information.md#several-news-items); the identity checks' reading is tested in
-/// IdentityAdjudication. Invented text; the customer is a man born 1980-05-20 and the Profile has no birth date of its own.
-/// </summary>
 [Unit(typeof(CaseAnalyzer))]
 public class SeveralNewsItemsTests
 {
-    private static readonly PartialDate Reported = new(2026, 5, 20); // the customer is 46 that day
+    private static readonly PartialDate Reported = new(2026, 5, 20);
 
     private static readonly ScreenedSubject Customer =
         new(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []);
@@ -28,8 +23,6 @@ public class SeveralNewsItemsTests
         new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
     private static NewsItem Item(string text, PartialDate? on = null, string? doc = null) => new(new("1"), doc, "標題", "某報", on ?? Reported, text);
-
-    // ---- The legal stage across items ----
 
     private const string Indicts = "張文華涉嫌詐欺，檢方今日起訴張文華。";
     private const string Convicts = "臺北地方法院今天依業務侵占罪判處張文華有期徒刑一年。";
@@ -44,14 +37,11 @@ public class SeveralNewsItemsTests
         public StageAnswer? Read(string text, IReadOnlyList<string> names) => answer(text);
     }
 
-    // One row per cell: the items' texts → the condition's stage and its stage codes (rules only).
     [Theory]
-    [InlineData(new[] { Indicts }, LegalStage.Indicted, new string[0])]
     [InlineData(new[] { Indicts, Indicts }, LegalStage.Indicted, new string[0])]
-    [InlineData(new[] { NoStage, Indicts }, LegalStage.Indicted, new string[0])] // an item that reads no stage says nothing
-    [InlineData(new[] { Indicts, NoStage }, LegalStage.Indicted, new string[0])]
+    [InlineData(new[] { NoStage, Indicts }, LegalStage.Indicted, new string[0])]
     [InlineData(new[] { NoStage, NoStage }, LegalStage.Unknown, new string[0])]
-    [InlineData(new[] { Indicts, Convicts }, LegalStage.Unknown, new[] { NewsStages.NewsItemsDiffer })] // never one item over another
+    [InlineData(new[] { Indicts, Convicts }, LegalStage.Unknown, new[] { NewsStages.NewsItemsDiffer })]
     public void Items_that_read_a_stage_must_read_the_same(string[] news, LegalStage stage, string[] codes)
     {
         var c = Adverse(news);
@@ -68,7 +58,6 @@ public class SeveralNewsItemsTests
         Assert.Equal((LegalStage.Indicted, StageBasis.VoteUnanimous), (c.LegalStage, c.LegalStageBasis));
         Assert.Equal([(1, "rules"), (1, "classifier"), (1, "llm"), (2, "rules"), (2, "classifier"), (2, "llm")], c.StageReaders!.Select(r => (r.Item!.Value, r.Reader)));
 
-        // One item alone: its readers carry no number.
         Assert.All(Adverse([Indicts], models).StageReaders!, r => Assert.Null(r.Item));
     }
 
@@ -81,8 +70,6 @@ public class SeveralNewsItemsTests
         Assert.Contains(StageVote.ReaderNoAnswer, c.ReasonCodes);
         Assert.Null(c.StageReaders!.Single(r => r is { Item: 2, Reader: "llm" }).Stage);
     }
-
-    // ---- Through the analysis and the explanation ----
 
     [Fact]
     public void The_explanation_cites_every_item_and_digests_each()

@@ -7,18 +7,11 @@ using Microsoft.Extensions.Logging;
 
 namespace Aml.Hosting.Host;
 
-/// <summary>The framework categories that write a request's path, query or body, and the lowest level they write it at: a
-/// bank body holds customer data, a caller may put some in a query, and its URL is not the platform's to keep. The platform's
-/// own request line names the operation instead (<see cref="UseRequestLine"/>).</summary>
 public static partial class RequestLineLogging
 {
-    /// <summary>The caller's request id, or null when it is absent, given twice or not exactly <see cref="PlatformRequestIds.IsWellFormed"/>:
-    /// untrusted text is never written to a log or tag.</summary>
     public static string? RequestId(HttpRequest request) =>
         request.Headers.TryGetValue(PlatformRequestIds.Header, out var values) && values is [var id] && PlatformRequestIds.IsWellFormed(id) ? id : null;
 
-    /// <summary>One line a request, written when it ends: its operation (the endpoint's name), status and the caller's request
-    /// id (platform-contract.md#request-id); never its path.</summary>
     public static void UseRequestLine(this WebApplication app)
     {
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(RequestLineLogging).FullName!);
@@ -48,20 +41,17 @@ public static partial class RequestLineLogging
 
     public static readonly IReadOnlyList<(string Category, LogLevel Level)> Categories =
     [
-        // "Request starting": enabled at any level it begins the request's scope, whose RequestPath every line carries.
         ("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Critical),
-        ("Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware", LogLevel.Information), // the request line, when HTTP logging is added
-        ("Microsoft.AspNetCore.Routing.Matching.DfaMatcher", LogLevel.Debug), // "candidate(s) found for the request path '…'"
-        ("Microsoft.AspNetCore.Server.Kestrel.BadRequests", LogLevel.Debug), // a bad request's data, which may hold the request target
-        ("Microsoft.AspNetCore.Http.RequestDelegateFactory", LogLevel.Debug), // a body that does not bind, with the parser's message
+        ("Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware", LogLevel.Information),
+        ("Microsoft.AspNetCore.Routing.Matching.DfaMatcher", LogLevel.Debug),
+        ("Microsoft.AspNetCore.Server.Kestrel.BadRequests", LogLevel.Debug),
+        ("Microsoft.AspNetCore.Http.RequestDelegateFactory", LogLevel.Debug),
     ];
 
     private static LogLevel Floor(LogLevel level) => level >= LogLevel.Warning ? LogLevel.None : LogLevel.Warning;
 
-    // The Windows event log has a rule of its own (WebApplication.CreateBuilder), which outranks a rule for every provider.
     private const string EventLog = "Microsoft.Extensions.Logging.EventLog.EventLogLoggerProvider";
 
-    /// <summary>Only a provider's own setting can lower it, and <see cref="ThrowIfOn"/> then stops the start.</summary>
     public static void Silence(ILoggingBuilder logging)
     {
         foreach (var (category, level) in Categories) logging.AddFilter(category, Floor(level));

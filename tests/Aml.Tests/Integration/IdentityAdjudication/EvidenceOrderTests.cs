@@ -8,12 +8,9 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Integration.IdentityAdjudication;
 
-/// <summary>What holds over every combination of a person pair's values, whatever rule decides it
-/// (identity-rules.md#outcomes, #what-decides-and-what-does-not).</summary>
 [Integration(typeof(IdentityDecisionPolicy))]
 public class EvidenceOrderTests
 {
-    // Best to worst for "the same person"; a value outside its axis's order (null) is compared with no other.
     private static readonly string[] Names = ["same", "similar", "other"];
     private static readonly string[] Fields = ["agrees", "missing", "differs"];
     private static readonly string[] ProfileBirths = ["agrees", "missing", "differs", "within two years", "1 January", "scattered"];
@@ -50,7 +47,6 @@ public class EvidenceOrderTests
          select new Pair(type, beside, customerBirth, name, gender, birth, nationality, document, age))
         .AsParallel().Select(p => (Pair: p, Result: Decide(p))).ToDictionary(x => x.Pair, x => x.Result));
 
-    // A value that turns missing, or from missing to differing, never brings the decision nearer "the same person".
     [Fact]
     public void Worse_evidence_never_brings_the_decision_nearer_a_match()
     {
@@ -60,17 +56,14 @@ public class EvidenceOrderTests
         Assert.Equal((43740, 240570), (Decided.Value.Count, steps.Count));
     }
 
-    // identity-rules.md#hard-conflict-gate and #strong-counter-evidence: a differing document, a pending conflict (a passport) too, bars a MATCH.
     [Fact]
     public void A_pair_with_a_conflict_is_never_a_match() =>
         None(p => p.Gender == 2 || (p.CustomerBirth == CustomerBirth.Full && p.ProfileBirth == 2) || p.Document == 2, IdentityDecision.Match);
 
-    // Names, genders and nationalities are shared by many people.
     [Fact]
     public void Name_gender_and_nationality_alone_are_never_a_match() =>
         None(p => p.Document != 0 && p.Beside != Beside.NewsBirthAgrees && (p.CustomerBirth != CustomerBirth.Full || p.ProfileBirth is 1 or 2), IdentityDecision.Match);
 
-    // identity-rules.md#outcomes: a missing value never counts against a pair.
     [Fact]
     public void A_pair_with_nothing_against_it_is_never_a_no_match() =>
         None(p => p.NothingDiffers && p.Beside is Beside.Nothing or Beside.NewsBirthAgrees, IdentityDecision.NoMatch);

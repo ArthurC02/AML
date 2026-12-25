@@ -8,10 +8,6 @@ using Microsoft.Data.Sqlite;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// Revision writes on SQLite: one-transaction writes, the comparison with the effective revision
-/// after a partial one, and the schema upgrade run again.
-/// </summary>
 [Integration(typeof(CaseService))]
 public sealed class RevisionTests : ServiceTestBase
 {
@@ -43,7 +39,7 @@ public sealed class RevisionTests : ServiceTestBase
 
         Assert.Equal((3, 3), (after!.CurrentRevision, after.EffectiveRevision));
         var explanation = (await _cases.GetAnalysisAsync(c.CaseId, 3, ct))!.Explanation!;
-        Assert.Empty(explanation.ChangesFromPreviousRevision!); // same input as revision 1
+        Assert.Empty(explanation.ChangesFromPreviousRevision!);
     }
 
     [Fact]
@@ -64,7 +60,7 @@ public sealed class RevisionTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var files = CaseFiles();
         var c = await _caseService.CreateAsync("subject-11", new TriggerEventId("event-11"), TxtCaseReader.ReadFiles(files), ct, files);
-        files.Remove(ProfileName); // the candidate Profile cannot be evaluated
+        files.Remove(ProfileName);
 
         var after = await _caseService.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(files), ct, files);
 
@@ -73,7 +69,7 @@ public sealed class RevisionTests : ServiceTestBase
         Assert.Equal((2, 1), (stored.CurrentRevision, stored.EffectiveRevision));
         var partial = (await _cases.GetAnalysisAsync(c.CaseId, 2, ct))!;
         Assert.Equal(ScreeningAssessment.NotEvaluated, partial.CaseResult);
-        Assert.Empty(partial.Explanation!.ChangesFromPreviousRevision!); // the pair could not be evaluated: it is not removed
+        Assert.Empty(partial.Explanation!.ChangesFromPreviousRevision!);
     }
 
     [Fact]

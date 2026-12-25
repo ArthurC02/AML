@@ -4,8 +4,6 @@ using System.Text.Json;
 
 namespace Aml.Infra.GoogleCloud;
 
-/// <summary>On the bank's cluster (workload identity federation): the cluster's own token is exchanged for a federated one, which
-/// may act as one service account; no key is stored anywhere.</summary>
 public sealed class FederationTokens(HttpClient http, TimeProvider clock, FederationSettings settings) : GoogleTokens(http, clock)
 {
     private const string CloudPlatform = "https://www.googleapis.com/auth/cloud-platform";
@@ -27,7 +25,6 @@ public sealed class FederationTokens(HttpClient http, TimeProvider clock, Federa
         }).ConfigureAwait(false);
     }
 
-    // Without an Authorization header, which the exchange may refuse.
     private async Task<GoogleToken> ExchangeAsync()
     {
         var subjectToken = await SubjectTokenAsync().ConfigureAwait(false);
@@ -42,7 +39,6 @@ public sealed class FederationTokens(HttpClient http, TimeProvider clock, Federa
         })).ConfigureAwait(false), Now);
     }
 
-    // Read each time: the cluster replaces the file's token before it expires.
     private async Task<string> SubjectTokenAsync()
     {
         try

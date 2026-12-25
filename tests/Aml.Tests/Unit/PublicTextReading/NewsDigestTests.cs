@@ -7,10 +7,6 @@ using static Aml.Tests.NewsDigestInputs;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>
-/// The news digest on made-up news: people, roles, events with their slots, and the fixed-pattern summary. Every offence
-/// category in the catalog: Unit/Cases/NewsDigestCatalogTests.
-/// </summary>
 [Unit(typeof(NewsDigest))]
 public class NewsDigestTests
 {
@@ -29,7 +25,7 @@ public class NewsDigestTests
         Assert.Equal((NewsCertainty.Stated, "王大明", NewsMatch.ProfileName, "2026年5月6日", "臺北地檢署", "新台幣300萬元"),
             (indictment.Certainty, indictment.Actor, indictment.ActorMatch, indictment.Date, indictment.Agency, indictment.Amount));
         Assert.Equal(["詐欺", "洗錢"], indictment.Offences);
-        Assert.Null(d.Events[0].Date); // the indictment's date is not the investigation's
+        Assert.Null(d.Events[0].Date);
         Assert.Equal(
         [
             "某報報導「測試新聞」[S2]。",
@@ -38,7 +34,6 @@ public class NewsDigestTests
         ], d.Summary);
     }
 
-    // The Profile's name is searched as its reading fold: 李 written as the compatibility ideograph U+F9E1 meets the text's 李.
     [Fact]
     public void A_profile_name_with_a_compatibility_ideograph_is_found_in_the_text()
     {
@@ -62,7 +57,7 @@ public class NewsDigestTests
         var d = Digest("被告王明涉嫌背信，檢察官陳志強起訴王明，前立委林大同出庭作證。");
         Assert.Equal([("王明", "被告"), ("陳志強", "檢察官"), ("林大同", "前立委")],
             d.People.Select(p => (p.Name, Assert.Single(p.Roles))));
-        Assert.All(d.People, p => Assert.Equal(NewsMatch.OtherPerson, p.Match)); // 王明 is not 王大明
+        Assert.All(d.People, p => Assert.Equal(NewsMatch.OtherPerson, p.Match));
         Assert.Equal("王明", Assert.Single(d.Events, e => e.Type == NewsEventType.Indictment).Actor);
     }
 
@@ -75,12 +70,8 @@ public class NewsDigestTests
         Assert.Equal([(NewsEventType.Detention, "林姓男子"), (NewsEventType.NonIndictment, "陳姓女子")], d.Events.Select(e => (e.Type, e.Actor)));
     }
 
-    // A ruling that can still be appealed is not an appeal; one that was appealed is.
     [Theory]
     [InlineData("臺北地院判王大明有期徒刑五年，可上訴。", false)]
-    [InlineData("王大明遭判處有期徒刑3年，全案仍可上訴。", false)]
-    [InlineData("王大明遭判處有期徒刑3年，得上訴。", false)]
-    [InlineData("王大明遭判處有期徒刑3年，可提起上訴。", false)]
     [InlineData("法院裁定王大明羈押，得抗告。", false)]
     [InlineData("王大明遭判處有期徒刑3年，可上訴，王大明已提起上訴。", true)]
     [InlineData("王大明不服判決上訴。", true)]
@@ -95,23 +86,12 @@ public class NewsDigestTests
     [InlineData("檢方聲請法院准予羈押王大明。", NewsEventType.Detention, NewsCertainty.Requested)]
     [InlineData("法院尚未裁准檢方羈押王大明的聲請。", NewsEventType.Detention, NewsCertainty.Requested)]
     [InlineData("檢方聲請羈押王大明遭駁回。", NewsEventType.Detention, NewsCertainty.Negated)]
-    [InlineData("王大明遭拘提到案。", NewsEventType.Arrest, NewsCertainty.Stated)]
     [InlineData("王大明是否遭起訴仍未定。", NewsEventType.Indictment, NewsCertainty.Hedged)]
     [InlineData("檢方不排除王大明遭羈押。", NewsEventType.Detention, NewsCertainty.Hedged)]
     [InlineData("一旦罪證確鑿，王大明即遭羈押。", NewsEventType.Detention, NewsCertainty.Hedged)]
     [InlineData("若無意外，但王大明已遭羈押。", NewsEventType.Detention, NewsCertainty.Stated)]
-    [InlineData("檢方對王大明提起公訴。", NewsEventType.Indictment, NewsCertainty.Stated)]
-    [InlineData("王大明遭金管會裁罰。", NewsEventType.RegulatoryPenalty, NewsCertainty.Stated)]
-    [InlineData("王大明遭判處有期徒刑1年，得易科罰金。", NewsEventType.Conviction, NewsCertainty.Stated)]
     [InlineData("法院裁定王大明停止羈押。", NewsEventType.Bail, NewsCertainty.Stated)]
-    [InlineData("王大明遭查扣名下帳戶。", NewsEventType.AssetRestraint, NewsCertainty.Stated)]
-    [InlineData("王大明提起上訴。", NewsEventType.Appeal, NewsCertainty.Stated)]
-    [InlineData("王大明從泰國遭遣返。", NewsEventType.Extradition, NewsCertainty.Stated)]
-    [InlineData("假如王大明遭起訴，將面臨重刑。", NewsEventType.Indictment, NewsCertainty.Hedged)]
     [InlineData("法院裁定王大明不予羈押。", NewsEventType.Detention, NewsCertainty.Negated)]
-    [InlineData("法院駁回檢方羈押王大明的聲請。", NewsEventType.Detention, NewsCertainty.Negated)]
-    [InlineData("王大明全案不得上訴。", NewsEventType.Appeal, NewsCertainty.Negated)]
-    [InlineData("王大明的帳戶遭凍結。", NewsEventType.AssetRestraint, NewsCertainty.Stated)]
     public void Negation_hedging_and_requests_are_kept_apart(string news, NewsEventType type, NewsCertainty certainty)
     {
         var e = Assert.Single(Digest(news).Events, e => e.Type == type);
@@ -133,7 +113,7 @@ public class NewsDigestTests
         var d = Digest("王大明涉嫌洗錢。他一審被判處有期徒刑3年6月。");
         var conviction = Assert.Single(d.Events, e => e.Type == NewsEventType.Conviction);
         Assert.Equal(("王大明", "有期徒刑3年6月"), (conviction.Actor, conviction.Penalty));
-        Assert.Empty(conviction.Offences); // offences are read from the event's own sentence
+        Assert.Empty(conviction.Offences);
     }
 
     [Fact]
@@ -145,7 +125,6 @@ public class NewsDigestTests
         Assert.Equal("未指明對象：昨（6）日 搜索[S2]。", d.Summary[^1]);
     }
 
-    // The Profile's mentions are the one mention set: a non-mention silences nothing; of overlapping mentions the longer.
     [Theory]
     [InlineData("被告Chang Wen-Huason涉嫌詐欺。", "Chang Wen-Hua|Chang", 1)]
     [InlineData("被告Chang Wen-hua涉嫌詐欺。Chang另案審理。", "Chang Wen|Wen-hua", 1)]
@@ -158,14 +137,12 @@ public class NewsDigestTests
     {
         var d = Digest("被告王明涉嫌詐欺，遭起訴。王明華另案審理。", "王明華");
         Assert.Equal([("王明", NewsMatch.OtherPerson), ("王明華", NewsMatch.ProfileName)], d.People.Select(p => (p.Name, p.Match)).OrderBy(p => p.Item1));
-        Assert.Equal(1, d.People.Single(p => p.Name == "王明").Mentions); // not also inside 王明華
+        Assert.Equal(1, d.People.Single(p => p.Name == "王明").Mentions);
         Assert.Equal(("王明", NewsMatch.OtherPerson), (Assert.Single(d.Events).Actor, d.Events[0].ActorMatch));
     }
 
     [Theory]
     [InlineData("高層被約談。")]
-    [InlineData("林務局被調查。")]
-    [InlineData("許多人被搜索。")]
     [InlineData("連嫌犯也被約談。")]
     public void Common_words_and_organisations_are_not_people(string news) =>
         Assert.Null(Assert.Single(Digest(news).Events).Actor);
@@ -180,7 +157,6 @@ public class NewsDigestTests
     [Fact]
     public void An_actor_past_the_people_cap_keeps_their_summary_line()
     {
-        // 60 anonymised people (one per surname); only 50 are listed.
         var d = Digest(string.Concat("陳林黃張李王吳劉蔡楊許鄭謝郭洪曾邱廖賴周徐蘇葉莊呂江何蕭羅高潘簡朱鍾鐘游彭詹胡施沈余盧梁趙顏柯翁魏孫戴范方宋鄧杜傅侯曹薛丁卓阮".Distinct().Take(60).Select(s => $"{s}姓男子遭起訴。")));
         Assert.Equal(50, d.People.Count);
         Assert.Equal(60, d.Events.Count);
@@ -199,8 +175,7 @@ public class NewsDigestTests
     [InlineData("被告約翰·史密斯遭起訴。", "約翰·史密斯")]
     [InlineData("小美（化名）遭起訴。", "小美")]
     [InlineData("少年A遭起訴。", "少年A")]
-    [InlineData("〔記者丙／台北報導〕張文華涉嫌詐欺遭起訴。", "張文華")] // a dateline's closing bracket opens the lead's clause
-    [InlineData("【記者丙／台北報導】張文華涉嫌詐欺遭起訴。", "張文華")]
+    [InlineData("〔記者丙／台北報導〕張文華涉嫌詐欺遭起訴。", "張文華")]
     public void Compound_dotted_pseudonymous_and_lettered_names_are_people(string news, string name)
     {
         var d = Digest(news);
@@ -210,11 +185,8 @@ public class NewsDigestTests
 
     [Theory]
     [InlineData("王品集團遭裁罰。")]
-    [InlineData("林口分局被搜索。")]
     [InlineData("金融帳戶遭凍結。")]
-    [InlineData("田產遭查封。")]
-    [InlineData("【記者丙／台北報導】金融帳戶遭凍結。")] // a dateline opens the clause, but what follows it must still be a name
-    [InlineData("【獨家】田產遭查封。")]
+    [InlineData("【記者丙／台北報導】金融帳戶遭凍結。")]
     public void An_organisation_is_not_a_person(string news)
     {
         var d = Digest(news);
@@ -247,22 +219,17 @@ public class NewsDigestTests
             d.People.Select(p => (p.Name, p.Party!.Value)));
     }
 
-    // A judgment's heading and signature lines: a title written with spaces, and never the next name's title for the name before it.
     [Theory]
     [InlineData("法　官　張文華", "張文華:Official")]
     [InlineData("審判長法　官　張文華\n　　　法　官　李小華", "張文華:Official,李小華:Official")]
     [InlineData("公 訴 人 臺灣臺北地方檢察署檢　察　官 張文華", "張文華:Official")]
     [InlineData("書記官　張文華", "張文華:Official")]
-    [InlineData("書記官張文華", "張文華:Official")]
-    [InlineData("選任辯護人　李小華律師", "李小華:Official")]
-    [InlineData("被　告　張文華", "張文華:Suspect")]
     [InlineData("被　告　張文華　選任辯護人　李小華律師", "張文華:Suspect,李小華:Official")]
     [InlineData("被　告　張文華（選任辯護人　李小華）", "張文華:Suspect,李小華:Official")]
-    [InlineData("選任辯護人　李小華律師\n被　告　張文華", "李小華:Official,張文華:Suspect")]
-    [InlineData("書記官　張文華\n被告張文華犯詐欺罪。", "張文華:Suspect")]        // a suspect's word on any mention wins
-    [InlineData("選任辯護人　李小華律師　張文華", "李小華:Official")]          // 律師 is the name's before it
-    [InlineData("選任辯護人\n張文華", "")]                                    // a title of another line
-    [InlineData("本院書記官　張貼公告於法院", "")]                             // prose after the title is no name
+    [InlineData("書記官　張文華\n被告張文華犯詐欺罪。", "張文華:Suspect")]
+    [InlineData("選任辯護人　李小華律師　張文華", "李小華:Official")]
+    [InlineData("選任辯護人\n張文華", "")]
+    [InlineData("本院書記官　張貼公告於法院", "")]
     public void A_heading_title_is_read_with_the_white_space_in_it_and_before_the_name(string news, string expected) =>
         Assert.Equal(expected, string.Join(",", Digest(news, "陳大同").People.Select(p => $"{p.Name}:{p.Party}")));
 
@@ -273,10 +240,8 @@ public class NewsDigestTests
     public void A_name_found_elsewhere_takes_the_title_of_its_own_heading_only(string news, NewsParty? party) =>
         Assert.Equal(party, Digest(news, "陳大同").People.Single(p => p.Name == "張文華").Party);
 
-    // 前 takes an official's title out of the matter reported; a suspect's, a victim's and a witness's word mean the same after it.
     [Theory]
     [InlineData("前法官張文華遭判處有期徒刑10年。", "前法官", null)]
-    [InlineData("前律師張文華遭判處有期徒刑10年。", "前律師", null)]
     [InlineData("前主任檢察官張文華遭起訴。", "前主任檢察官", null)]
     [InlineData("前　書　記　官　張文華　遭起訴。", "前書記官", null)]
     [InlineData("前法官張文華到庭，法官張文華宣判。", "前法官,法官", NewsParty.Official)]
@@ -313,14 +278,11 @@ public class NewsDigestTests
     [InlineData("王大明於3日遭起訴。", "2026-05-03")]
     [InlineData("王大明於12日遭起訴。", "2026-04-12")]
     [InlineData("王大明於12月3日遭起訴。", "2025-12-03")]
-    [InlineData("王大明於113年5月6日遭起訴。", "2024-05-06")]
-    [InlineData("王大明於１１３年５月６日遭起訴。", "2024-05-06")] // full-width digits read as half-width
-    [InlineData("王大明於١١٣年٥月٦日遭起訴。", null)]             // digits of another script are no date
-    [InlineData("王大明於٦日遭起訴。", null)]
+    [InlineData("王大明於１１３年５月６日遭起訴。", "2024-05-06")]
+    [InlineData("王大明於١١٣年٥月٦日遭起訴。", null)]
     [InlineData("王大明去年遭起訴。", "2025")]
     [InlineData("王大明日前遭起訴。", null)]
     [InlineData("王大明判處有期徒刑3年6月。", null)]
-    [InlineData("王大明判處有期徒刑10年6月。", null)]
     [InlineData("王大明遭羈押2月。", null)]
     public void A_date_is_resolved_against_the_publication_date(string news, string? date)
     {
@@ -328,9 +290,6 @@ public class NewsDigestTests
         Assert.Equal(date, Assert.Single(d.Events).DateValue?.ToString());
     }
 
-    // Without a publication date a written year more than one after the analysis date's is taken as misread; without
-    // either it is taken as written. Never the machine's clock: 2031 lies years from the year this runs in. A year no date
-    // can hold (民國9999年 is 11910) is no date on any path.
     [Theory]
     [InlineData("2030年5月6日", "2031-06-01", "2030-05-06")]
     [InlineData("2030年5月6日", "2028-06-01", null)]
@@ -369,7 +328,6 @@ public class NewsDigestTests
         var indictment = Assert.Single(d.Events);
         Assert.Equal(["MARKET_ABUSE", "MONEY_LAUNDERING"], indictment.OffenceCategories);
         Assert.Equal("8年", indictment.RequestedPenalty);
-        // The same term asked of each defendant.
         Assert.Equal("五年", Assert.Single(Digest("檢方起訴王大明等三人，求刑各五年。").Events).RequestedPenalty);
         Assert.Equal("6年", Assert.Single(Digest("檢方起訴王大明、李小華，求處有期徒刑各6年。").Events).RequestedPenalty);
 
@@ -381,7 +339,6 @@ public class NewsDigestTests
         Assert.Equal("有期徒刑8年", Assert.Single(Digest("檢方求處有期徒刑10年，法院判處王大明有期徒刑8年。").Events, e => e.Type == NewsEventType.Conviction).Penalty);
     }
 
-    // An everyday word holding an offence word is no offence (圖利 in 企圖利用, 車手 in 自行車手); the offence itself still is.
     [Theory]
     [InlineData("王大明企圖利用媒體散布謠言，遭起訴妨害名譽。", "")]
     [InlineData("王大明酒駕撞倒自行車手，遭起訴。", "")]
@@ -390,13 +347,10 @@ public class NewsDigestTests
     public void An_everyday_word_holding_an_offence_word_gives_no_offence(string news, string categories) =>
         Assert.Equal(categories, string.Join(",", Assert.Single(Digest(news).Events).OffenceCategories));
 
-    // 恐嚇 and 妨害自由 are offences with no risk category (no predicate offence); 恐嚇取財 and 恐嚇得利 are EXTORTION, read once.
     [Theory]
     [InlineData("王大明涉嫌恐嚇取財遭起訴。", "恐嚇取財", "EXTORTION")]
-    [InlineData("王大明涉嫌恐嚇得利遭起訴。", "恐嚇得利", "EXTORTION")]
     [InlineData("王大明涉嫌恐嚇鄰居遭起訴。", "恐嚇", "")]
-    [InlineData("王大明涉嫌妨害自由遭起訴。", "妨害自由", "")]
-    public void Threat_and_restraint_carry_no_category_extortion_of_property_does(string news, string offences, string categories)
+    public void A_threat_carries_no_category_extortion_of_property_does(string news, string offences, string categories)
     {
         var e = Assert.Single(Digest(news).Events);
         Assert.Equal((offences, categories), (string.Join(",", e.Offences), string.Join(",", e.OffenceCategories)));

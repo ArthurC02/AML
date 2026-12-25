@@ -6,7 +6,6 @@ namespace Aml.Core.PublicTextReading.Digest;
 
 public static partial class NewsDigests
 {
-    // Every other occurrence of a name found so is a mention too.
     private static List<Mention> Mentions(string text, List<string> names, HashSet<string> surnames)
     {
         var found = new List<Mention>();
@@ -16,16 +15,13 @@ public static partial class NewsDigests
         found.AddRange(own.Select(o => new Mention(o.Start, o.End - o.Start, ProfileKey, shown ?? text[o.Start..o.End], NewsMatch.ProfileName, null)));
         foreach (var name in NewsNames.OtherNames(text).Distinct(StringComparer.Ordinal).Take(MaxPeople))
         {
-            // Only the Profile's own name is theirs: 王明 is not 王明華.
             var profile = names.Contains(name, StringComparer.OrdinalIgnoreCase);
             NameOccurrences.AddAll(found, text, name, profile ? ProfileKey : name, profile ? shown ?? name : name, profile ? NewsMatch.ProfileName : NewsMatch.OtherPerson);
         }
-        // The count is checked after the next match is read, as a loop that breaks at the bound reads it.
         foreach (var m in NativeNameForms.Anonymised().Matches(text).TakeWhile(_ => found.Count < MaxFound)) AnonymisedForms.AddAnonymous(found, text, m, surnames);
         return AnonymisedForms.LinkAliases(OnePerPlace(text, found));
     }
 
-    // Of overlapping mentions the longest alone, the earlier of equal ones (the mention set keeps both); then the role before it.
     private static List<Mention> OnePerPlace(string text, List<Mention> found)
     {
         var covered = new bool[text.Length];

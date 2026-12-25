@@ -2,13 +2,11 @@ using System.Collections.Frozen;
 
 namespace Aml.Core.PartiesAndLists.Retrieval.Terms;
 
-/// <summary>Scoring compares term numbers, so no term is hashed per alias. Immutable; shared by concurrent searches.</summary>
 internal sealed class TermPostings
 {
     private readonly FrozenDictionary<string, int> _ids;
     private readonly int[][] _aliasesWith;
 
-    /// <param name="idsPerAlias">In the order given, repeats kept.</param>
     public TermPostings(IReadOnlyList<string[]> termsPerAlias, out int[][] idsPerAlias)
     {
         var ids = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -35,10 +33,8 @@ internal sealed class TermPostings
 
     public int[] KnownIds(IEnumerable<string> terms) => [.. terms.Select(t => _ids.GetValueOrDefault(t, -1)).Where(id => id >= 0)];
 
-    /// <summary>Ascending, each once.</summary>
     public ReadOnlySpan<int> AliasesWith(int id) => _aliasesWith[id];
 
-    /// <summary>An alias holding two of the terms comes twice.</summary>
     public IEnumerable<int> AliasesWithAny(IEnumerable<string> terms) => KnownIds(terms).SelectMany(id => _aliasesWith[id]);
 
     public int DocumentFrequency(int id) => _aliasesWith[id].Length;

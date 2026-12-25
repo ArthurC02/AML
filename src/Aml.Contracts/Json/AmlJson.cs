@@ -16,7 +16,6 @@ namespace Aml.Contracts.Json;
 
 public static class AmlJson
 {
-    /// <summary>Each id type written as its text, also as a map key; every options instance that can meet one carries these.</summary>
     public static readonly IReadOnlyList<JsonConverter> Ids = [new PageIdText(), new ProfileKeyText(), new Text<CaseId>(t => new(t)), new Text<SearchId>(t => new(t)),
         new Text<TriggerEventId>(t => new(t)), new Text<JobId>(t => new(t)), new Text<BatchId>(t => new(t)), new Text<IdempotencyKey>(t => new(t)),
         new Text<ProfileId>(t => new(t)), new Text<LookupId>(t => new(t)),
@@ -24,10 +23,8 @@ public static class AmlJson
 
     public static readonly JsonSerializerOptions Options = Create();
 
-    /// <summary>For schema generators, which see a type with its own converter as any value.</summary>
     public static bool WritesAsString(Type type) => Ids.Any(c => c.CanConvert(Nullable.GetUnderlyingType(type) ?? type));
 
-    /// <summary>A list of such ids, whose items the generators leave out altogether.</summary>
     public static bool ListsAsStrings(Type type) =>
         type.GetInterfaces().Append(type).FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>)) is { } list
         && WritesAsString(list.GetGenericArguments()[0]);
@@ -51,8 +48,6 @@ public static class AmlJson
     private static readonly (Type Type, string Member)[] DefaultLeftOut =
         [(typeof(Document), nameof(Document.IssuingCountryAmbiguous)), (typeof(Document), nameof(Document.TypeAsWritten))];
 
-    /// <summary>The members of Core's records that are never written or read, those left out at their default (false, null),
-    /// and how a PartialDate is read; every options instance that meets them carries it, the hosts' HTTP options included.</summary>
     public static void CoreMembers(JsonTypeInfo type)
     {
         foreach (var p in type.Properties.Where(p => Names(InProcessOnly, p)).ToList()) type.Properties.Remove(p);
@@ -60,7 +55,6 @@ public static class AmlJson
         if (type.Type == typeof(PartialDate)) DateReadWhole(type);
     }
 
-    // Parts kept as read, the whole checked as the constructor checks it (a missing year throws there first); IsRequired serves the schemas only.
     private static void DateReadWhole(JsonTypeInfo type)
     {
         foreach (var p in type.Properties)
@@ -72,7 +66,6 @@ public static class AmlJson
     private static FieldInfo? BackingField(JsonPropertyInfo p) =>
         typeof(PartialDate).GetField($"<{Member(p)}>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance);
 
-    // Compiled once a member, as FieldInfo.SetValue made a stored Case's dates 1.6 times slower to read.
     private static Action<object, object?> Setter(FieldInfo field)
     {
         var method = new DynamicMethod(field.Name, null, [typeof(object), typeof(object)], typeof(AmlJson).Module, skipVisibility: true);
@@ -91,7 +84,6 @@ public static class AmlJson
     private static bool Names((Type Type, string Member)[] members, JsonPropertyInfo p) =>
         p.AttributeProvider is MemberInfo { DeclaringType: { } type } member && members.Contains((type, member.Name));
 
-    // A required enum or id missing fails the read instead of reading as its default (an enum's first value, NO_MATCH; no page or Profile).
     private static void RequireValues(JsonTypeInfo type)
     {
         foreach (var p in type.Properties.Where(RequiresValue))
@@ -115,7 +107,6 @@ public static class AmlJson
         private static PageId Parse(string? text) => PageId.TryParse(text, out var id) ? id : throw new JsonException("Not a page id.");
     }
 
-    // An id that checks nothing reads and writes as the string it replaced: any text, and a null left to the serializer as a null string was.
     private sealed class Text<T>(Func<string, T> of) : JsonConverter<T> where T : class
     {
         public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
@@ -128,7 +119,6 @@ public static class AmlJson
         public override void WriteAsPropertyName(Utf8JsonWriter writer, T value, JsonSerializerOptions options) => writer.WritePropertyName(value.ToString()!);
     }
 
-    // Read as ProfileKey.Of reads any text: a stored key of today's shape reads back as the same text.
     private sealed class ProfileKeyText : JsonConverter<ProfileKey>
     {
         public override ProfileKey Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>

@@ -15,7 +15,6 @@ internal static class NameTerms
 
     public static string Key(string name) => NameComparison.NameKey(name, true);
 
-    /// <summary>A Chinese word becomes one term per character.</summary>
     public static string[] Tokens(string name) =>
         [.. name.Split(WordSeparators, StringSplitOptions.RemoveEmptyEntries).Select(Key).Where(key => key.Length > 0).SelectMany(WordTerms)];
 
@@ -23,10 +22,6 @@ internal static class NameTerms
 
     private static readonly char[] WordSeparators = TextCharacters.NameTermSeparators.ToCharArray();
 
-    /// <summary>
-    /// The key's n-grams with start and end marks (two characters for Chinese, three otherwise), plus single characters for a
-    /// short Chinese name; each gram costs one string slice and nothing else.
-    /// </summary>
     public static HashSet<string> Grams(string key)
     {
         var grams = new HashSet<string>(StringComparer.Ordinal);

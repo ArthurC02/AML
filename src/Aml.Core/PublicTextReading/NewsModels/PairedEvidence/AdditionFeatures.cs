@@ -8,7 +8,6 @@ using static Aml.Core.PublicTextReading.NewsModels.EvidenceTerms.FeatureScales;
 
 namespace Aml.Core.PublicTextReading.NewsModels.PairedEvidence;
 
-/// <summary>The features the addition model scores for one subject and label (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 internal static class AdditionFeatures
 {
     internal const int Width = 50;
@@ -17,11 +16,8 @@ internal static class AdditionFeatures
     private const float Faint = .001f, Answered = EventAnswers.EventThresholdAsFloat;
     private const double Listed = EventAnswers.EventThreshold;
 
-    // A frame value is read at FrameStart + its index; the columns below OccurrenceRow.Width are the occurrence features.
     private static readonly int[] TopColumns = [2, 3, 4, 5, 11, 13, 15, 17, 18, 24, 28, 29, 30, 121, 122, 123, 124, 125];
 
-    /// <summary>Null when nothing speaks for the label: not found, no owner score, no answer, no context answer, no occurrence and no
-    /// participant evidence. Throws <see cref="InvalidDataException"/> on a value that is not finite.</summary>
     internal static float[]? Of(int k, int[] actors, EventSubject who, RosterReading read, LabelStanding standing, bool auto)
     {
         var (roster, reading, context) = read;

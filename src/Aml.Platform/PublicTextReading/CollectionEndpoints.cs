@@ -2,8 +2,6 @@ using Aml.Services.PublicTextReading.Judgments;
 
 namespace Aml.Platform.PublicTextReading;
 
-/// <summary>The schedule's call (external-sources.md#court-judgments-source-1). It is no operation of the bank's contract, so the
-/// API description leaves it out; it takes no body, and answers and logs counts, days and codes, never a judgment's id.</summary>
 public static partial class CollectionEndpoints
 {
     public static void MapCollection(this IEndpointRouteBuilder app) =>

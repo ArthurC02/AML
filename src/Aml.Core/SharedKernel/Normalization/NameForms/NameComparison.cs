@@ -7,7 +7,6 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.SharedKernel.Normalization.NameForms;
 
-/// <summary>A struct's static rule, so the word scan calls it directly per character.</summary>
 internal interface IWordSeparator
 {
     static abstract bool IsSeparator(char c);
@@ -19,10 +18,8 @@ public static partial class NameComparison
     public const string NameOrderVariant = "NAME_ORDER_VARIANT";
     public const string NotComparableCrossScript = SharedKernel.EvidenceDetails.NotComparableCrossScript;
 
-    /// <summary>A key holding it is never EXACT.</summary>
     public const char UnknownCharacter = '?';
 
-    /// <summary>The one validity check of a name field; numbered romanisation such as Ou1Yang2 is a name, A123456789 is not.</summary>
     public static bool IsName(string? value)
     {
         if (string.IsNullOrWhiteSpace(value) || SourceValues.IsPlaceholder(value)) return false;
@@ -35,21 +32,16 @@ public static partial class NameComparison
     [GeneratedRegex(@"^[A-Za-z]{1,2}[0-9]{6,}(?:[A-Za-z]|\([A-Za-z0-9]\))?$")]
     private static partial Regex DocumentNumberForm();
 
-    /// <summary>Private-use (造字) characters are kept; unrenderable ones become <see cref="UnknownCharacter"/>.</summary>
     public static string NameKey(string name, bool foldVariants = false) => Key(name, new(Order: false, Strip: true, Fold: foldVariants), masks: false);
 
     private const int MaxStackallocChars = 512;
 
-    /// <param name="masks">The equality test reads masks as unknown characters; retrieval keys (NameKey, NameKeys) drop a
-    /// mask symbol and keep a letter mask as a letter.</param>
     private static string Key(string name, Relaxation x, bool masks)
     {
         var (fold, keepDiacritics) = (x.Fold, !x.Strip);
         var d = TextFolding.Nfkc(name);
-        // Masks are read on the characters as written, before a fold could turn Ô beside an ideograph into the mask letter O.
         if (masks) d = MarkMasks(d);
         if (!keepDiacritics && !TextFolding.IsNormalizationInvariant(d)) d = FoldDiacritics(d);
-        // Each rune (one or two chars) becomes at most one rune of at most two chars: twice the length always fits.
         var capacity = d.Length * 2;
         char[]? rented = null;
         var key = capacity <= MaxStackallocChars ? stackalloc char[capacity] : (rented = ArrayPool<char>.Shared.Rent(capacity));
@@ -62,13 +54,10 @@ public static partial class NameComparison
             i += used;
         }
         var result = new string(key[..length]);
-        // No finally: a buffer an exception leaves unreturned is only collected, and a try around the loop would nest it.
         if (rented is not null) ArrayPool<char>.Shared.Return(rented);
         return result;
     }
 
-    // An unrenderable rune is unknown, a rune outside the key is dropped (U+0000, never a key character), a key rune
-    // upper-cased or folded.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Rune KeyRune(Rune r, bool fold, bool keepDiacritics)
     {
@@ -96,18 +85,14 @@ public static partial class NameComparison
         else marked.Append(d, at, used);
     }
 
-    // đ has no canonical decomposition. A kana voicing mark (ゴ is コ + U+3099, パ is ハ + U+309A) is no accent: it makes
-    // another sound, so the kana is composed again and keeps it.
     private static string FoldDiacritics(string s) =>
         KanaWithVoicingMark().Replace(TextFolding.Nfd(s.Replace('đ', 'd').Replace('Đ', 'D')), m => TextFolding.Nfc(m.Value));
 
-    // Kana and the iteration marks ゝ ヽ (ゞ is ゝ + U+3099, ヾ is ヽ + U+3099).
     [GeneratedRegex("[ぁ-ゖゝァ-ヺヽ][゙゚]")]
     private static partial Regex KanaWithVoicingMark();
 
     private static bool IsMask(Rune r) => r.IsBmp && TextCharacters.IsMaskSymbol((char)r.Value);
 
-    /// <summary>張O華 or 陳XX is masked; 王大明Oscar or 張文華Xu is a Latin word beside the characters.</summary>
     private static bool IsLetterMaskBetweenIdeographs(string s, int at)
     {
         if (!TextCharacters.IsLetterMask(s[at])) return false;
@@ -120,7 +105,6 @@ public static partial class NameComparison
         return (cjkBefore && !latinAfter) || (cjkAfter && !latinBefore);
     }
 
-    // Basic Latin to Latin Extended-B, and Latin Extended Additional.
     private static bool IsLatinLetter(char c) => char.IsLetter(c) && (c < 'ɐ' || c is >= 'Ḁ' and <= 'ỿ');
 
     private static bool IsIdeographOrMaskAt(string s, int at, bool backward)
@@ -130,7 +114,6 @@ public static partial class NameComparison
         return TextCharacters.IsCjkOrSupplementaryIdeograph(r) || TextCharacters.IsUnrenderable(r) || IsMask(r);
     }
 
-    // The one mark whose upper case is a letter: kept, it would equal a name written with that letter.
     private const int CombiningIotaSubscript = 0x0345;
 
     private static bool IsKeyCharacter(Rune r, bool keepDiacritics) =>
@@ -144,7 +127,6 @@ public static partial class NameComparison
         public static bool IsSeparator(char c) => TextCharacters.IsNameSeparator(c);
     }
 
-    /// <summary>The runs of <paramref name="text"/> between separators, none empty.</summary>
     internal static List<string> Words<TSeparator>(string text) where TSeparator : struct, IWordSeparator
     {
         var words = new List<string>();
@@ -172,7 +154,6 @@ public static partial class NameComparison
 
     public static IEnumerable<string> NameKeys(string name, bool foldVariants = false) => Keys(name, new(Order: true, Strip: true, Fold: foldVariants), masks: false);
 
-    /// <summary>Two names share one exactly when <see cref="CompareNames"/> finds them EXACT; a masked name has none.</summary>
     public static IEnumerable<string> ExactKeys(string name) =>
         Keys(name, new(Order: true, Strip: true, Fold: true), masks: true).Where(k => k.Length > 0 && !k.Contains(UnknownCharacter, StringComparison.Ordinal));
 
@@ -196,7 +177,6 @@ public static partial class NameComparison
         [new(false, false, false), new(true, false, false), new(false, true, false), new(false, false, true),
          new(true, true, false), new(true, false, true), new(false, true, true), new(true, true, true)];
 
-    /// <summary>docs/feature/identity-adjudication.md#name-comparison. Similarity only grades PARTIAL; it is never support.</summary>
     public static (ComparisonStatus Status, string? Detail) CompareNames(IEnumerable<string> subject, IEnumerable<string> profile)
     {
         var s = subject.Where(IsName).ToList();
@@ -247,8 +227,6 @@ public static partial class NameComparison
         return EvidenceDetails.NameNotIdentical(jw, lev, jw >= threshold ? "SIMILAR" : "DISSIMILAR");
     }
 
-    // ponytail: placeholder thresholds, one per script, pending calibration from labelled cases (open question); they only
-    // label the PARTIAL detail and never make the name support, a conflict or a hit.
     public const double NameSimilarityThresholdCjk = 0.90;
     public const double NameSimilarityThresholdLatin = 0.90;
 
@@ -280,8 +258,6 @@ public static partial class NameComparison
 
     private const string DistinctSurnamesNeverFolded = "涂塗云雲余餘后後";
 
-    // ponytail: the controlled list holds same-reading variants seen in name data (鍾/鐘) and simplified forms that OpenCC
-    // maps one-to-many; it needs business approval and grows from reviewed cases.
     private static readonly Dictionary<char, char> ControlledVariants = new()
     {
         ['鍾'] = '鐘',
@@ -324,8 +300,6 @@ public static partial class NameComparison
         ['凤'] = '鳳',
         ['兰'] = '蘭',
         ['颖'] = '穎',
-        // Old, Kangxi or Hong Kong forms fold to the Taiwan standard form. Kept apart on purpose, as distinct name
-        // characters: 哲/喆, 梁/樑, 凌/淩, 岡/崗, 著/着, 妝/粧, and 涂/塗 (DistinctSurnamesNeverFolded).
         ['杰'] = '傑',
         ['啓'] = '啟',
         ['启'] = '啟',
@@ -360,8 +334,6 @@ public static partial class NameComparison
         ['须'] = '須',
     };
 
-    // OpenCC one-to-one (Data/hans-hant.txt) overridden by the controlled list; the distinct surnames leave OpenCC's table
-    // first, and a character OpenCC maps to a controlled variant (启 → 啓) follows it on to the target (啟).
     private static readonly Dictionary<int, int> CjkVariants = BuildVariants();
 
     private static Dictionary<int, int> BuildVariants()

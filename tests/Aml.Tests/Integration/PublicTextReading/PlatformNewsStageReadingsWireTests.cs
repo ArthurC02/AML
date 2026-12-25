@@ -5,17 +5,11 @@ using Aml.Infra.PublicTextReading.Platform;
 
 namespace Aml.Tests.Integration.PublicTextReading;
 
-/// <summary>
-/// The bank side's client of readText (platform-contract.md) on a real socket: no trace context leaves with an activity
-/// current.
-/// </summary>
 [Integration(typeof(PlatformNewsStageReadings))]
 public class PlatformNewsStageReadingsWireTests
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(120);
 
-    /// <summary>The bytes the composed handler writes to the wire, with a sampled activity and baggage current: a loopback
-    /// listener reads the request head as sent; no traceparent, tracestate or baggage is in it.</summary>
     [Fact]
     public async Task On_the_wire_no_trace_context_leaves_with_an_activity_current()
     {
@@ -37,7 +31,7 @@ public class PlatformNewsStageReadingsWireTests
                 return Encoding.ASCII.GetString([.. read]);
             }, ct);
             using var source = new ActivitySource("platform-wire-test");
-            using var listener = new StoppedActivities(source: null, keep: _ => false); // every source, HttpClient's own included
+            using var listener = new StoppedActivities(source: null, keep: _ => false);
             using var activity = source.StartActivity("analysis")!;
             activity.SetBaggage("aml.case_id", "c-1");
             activity.TraceStateString = "aml=c-1";

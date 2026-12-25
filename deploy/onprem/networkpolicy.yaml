@@ -1,10 +1,3 @@
-# What the bank host may talk to, enforced by the cluster (docs/feature/system-overview.md#infrastructure-definitions).
-# It limits destinations by address and port, not content: what is sent to an allowed destination is the code's rule
-# (personal data boundary). Not covered here: DNS queries (a name can carry data), what a proxy or Google's shared
-# address behind the token endpoints forwards to, and where the collector exports to. A cluster whose network plugin does not enforce
-# NetworkPolicy accepts these objects and ignores them.
-
-# Nothing in or out of the namespace unless a policy below allows it.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -23,7 +16,6 @@ spec:
       app: aml-bank
   policyTypes: [Ingress, Egress]
   ingress:
-    # The API only from namespaces the bank labels as callers.
     - from:
         - namespaceSelector:
             matchLabels:
@@ -32,9 +24,6 @@ spec:
         - port: 8080
           protocol: TCP
   egress:
-    # DNS: the cluster's resolver, which forwards any name outward. The labels are to be filled for the cluster: kube-dns in
-    # kube-system as here, or OpenShift's resolver in openshift-dns (dns.operator.openshift.io/daemonset-dns: default),
-    # whose pods listen on 5353, the port a policy matches; check both on the cluster.
     - to:
         - namespaceSelector:
             matchLabels:
@@ -47,26 +36,18 @@ spec:
           protocol: UDP
         - port: 53
           protocol: TCP
-    # The public-data platform's load balancer over the VPN. To be filled: deploy/cloud output platform_address.
-    # 192.0.2.1/32 is a documentation address, a placeholder.
     - to:
         - ipBlock:
             cidr: 192.0.2.1/32
       ports:
         - port: 443
           protocol: TCP
-    # Google's token endpoints, sts.googleapis.com and iamcredentials.googleapis.com. 192.0.2.2/32 is a placeholder. To be
-    # filled by the bank's network team: its egress proxy, or 199.36.153.8/30 (private.googleapis.com) if the bank reaches
-    # Google's APIs over the VPN (deploy/README.md). A standard NetworkPolicy matches addresses, not host names, and either
-    # address leads to every Google API, or further: this rule allows the first hop only, and the two hosts alone must be
-    # allowlisted at the proxy, or by the CNI's own FQDN policy or an egress gateway, not built here.
     - to:
         - ipBlock:
             cidr: 192.0.2.2/32
       ports:
         - port: 443
           protocol: TCP
-    # The telemetry collector inside the cluster (labels to be filled to match the bank's collector).
     - to:
         - namespaceSelector:
             matchLabels:

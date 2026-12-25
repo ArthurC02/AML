@@ -7,7 +7,6 @@ namespace Aml.Hosting.Host;
 
 public static class DatabaseConfiguration
 {
-    /// <summary>Both hosts use the one schema; on the platform only the page and job tables ever get a row.</summary>
     public static SqliteDatabase AddDatabase(this IServiceCollection services, IConfiguration configuration, string defaultFile)
     {
         var db = new SqliteDatabase(configuration["Database:ConnectionString"] ?? $"Data Source={defaultFile}");

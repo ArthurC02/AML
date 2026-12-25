@@ -5,10 +5,6 @@ using Aml.Infra.PublicTextReading.Onnx.NewsModels.Tagging;
 
 namespace Aml.Tests.Integration.PublicTextReading;
 
-/// <summary>
-/// Tokens, windows and spans of the ONNX news models, as the training code made them (Hugging Face BertNormalizer,
-/// BertPreTokenizer and WordPiece; 510-token windows every 384; BIO decoding), on a made-up vocabulary.
-/// </summary>
 [Integration(typeof(BertWordPiece), typeof(OnnxNewsModel), typeof(NerReader), typeof(NerTags), typeof(EventQuery), typeof(DocumentRoles),
     typeof(MentionContexts), typeof(QueryAnchors))]
 public sealed class NewsModelTokensTests : IDisposable
@@ -38,15 +34,14 @@ public sealed class NewsModelTokensTests : IDisposable
     [Fact]
     public void Each_ideograph_and_punctuation_mark_is_a_word_and_other_runs_are_word_pieces()
     {
-        // ○ is a symbol, not punctuation or an ideograph, so ○○ stays one word, as in 王○○.
         Assert.Equal([(4, 0, 1), (7, 1, 3), (10, 3, 4), (8, 4, 6), (9, 6, 7), (11, 7, 8)], Encode("王○○，abc。"));
     }
 
     [Theory]
     [InlineData("xyz", 0, 3)]
-    [InlineData("abzz", 0, 4)]   // a word with a part outside the vocabulary is one [UNK]
+    [InlineData("abzz", 0, 4)]
     [InlineData("⑴", 0, 1)]
-    [InlineData("\U00020000", 0, 2)] // an ideograph outside the BMP keeps both UTF-16 units
+    [InlineData("\U00020000", 0, 2)]
     public void A_word_outside_the_vocabulary_is_one_unknown_token(string text, int start, int end) =>
         Assert.Equal([(1, start, end)], Encode(text));
 
@@ -55,16 +50,15 @@ public sealed class NewsModelTokensTests : IDisposable
         Assert.Equal([(4, 0, 1), (6, 2, 3), (5, 4, 5)], Encode("王\t明 大"));
 
     [Theory]
-    [InlineData("a​bc")]  // zero-width space: format character
-    [InlineData("a\u0085bc")]  // next line: a control character, though .NET counts it as whitespace
+    [InlineData("a​bc")]
+    [InlineData("a\u0085bc")]
     [InlineData("a\u0001bc")]
     public void A_removed_character_splits_no_word_and_offsets_skip_it(string text) =>
-        Assert.Equal([(8, 0, 3), (9, 3, 4)], Encode(text)); // ab ##c, as for abc
+        Assert.Equal([(8, 0, 3), (9, 3, 4)], Encode(text));
 
     [Fact]
     public void A_lone_surrogate_left_by_a_crop_is_removed()
     {
-        // Built in code: test data would not carry a lone surrogate through intact.
         var text = "a" + (char)0xD800 + "bc" + (char)0xDC00;
         Assert.Equal([(8, 0, 3), (9, 3, 4)], Encode(text));
     }
@@ -118,7 +112,6 @@ public sealed class NewsModelTokensTests : IDisposable
     public void Decoding_never_puts_an_I_after_O_or_after_another_role()
     {
         string[] tags = ["O", "B-PER-Suspect", "I-PER-Suspect", "B-ORG-Other", "I-ORG-Other"];
-        // Per token the most probable tags are O then I-PER-Suspect, which no valid sequence has.
         var probs = new float[,] { { 0.55f, 0.45f, 0, 0, 0 }, { 0.01f, 0.05f, 0.9f, 0.02f, 0.02f }, { 0.3f, 0.1f, 0.1f, 0.1f, 0.4f } };
 
         Assert.Equal(["B-PER-Suspect", "I-PER-Suspect", "O"], NerTags.Decode(probs, tags));

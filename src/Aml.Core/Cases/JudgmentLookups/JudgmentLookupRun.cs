@@ -5,7 +5,6 @@ namespace Aml.Core.Cases.JudgmentLookups;
 
 public enum LookupRunStatus { Queued, Completed, NotSupported, Failed }
 
-/// <summary>Never a name or a birth year.</summary>
 public sealed record JudgmentLookupRun(
     [property: Description("查詢編號（隨機）")] LookupId LookupId,
     [property: Description("案件編號")] CaseId CaseId,

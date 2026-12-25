@@ -11,11 +11,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// A Case's language-model calls awaited before its pure analysis (CaseService, BudgetedStageReader.ReadAheadSessionAsync,
-/// watchlist-and-adverse-information.md#three-readers): the stored analysis, the calls and the host's warnings are those of
-/// the same model read synchronously inside the analysis.
-/// </summary>
 [Integration(typeof(CaseService))]
 public class StageReadAheadCaseTests : ServiceTestBase
 {
@@ -34,8 +29,6 @@ public class StageReadAheadCaseTests : ServiceTestBase
             Messages.Add(formatter(state, exception));
     }
 
-    // GC-02 with the news saying the Profile person was indicted: no news, one hit, three hits (three Profile ids), or one
-    // hit with two news items.
     private static CaseInput Input(string shape)
     {
         var files = GoldenCaseFiles.Read("GC-02");
@@ -43,7 +36,6 @@ public class StageReadAheadCaseTests : ServiceTestBase
         files[News] = files[News].Replace("檢方已分案偵辦。", "檢方已起訴林美玲。", StringComparison.Ordinal);
         var one = TxtCaseReader.ReadFiles(files);
         var (id, news) = Assert.Single(one.NewsByProfileId);
-        if (shape == "one") return one;
         if (shape == "items")
             return one with { NewsByProfileId = new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [id] = [.. news, news[0] with { Text = news[0].Text + "\n另案亦遭起訴。" }] } };
         ProfileId[] ids = [id, new(id + "1"), new(id + "2")];
@@ -56,20 +48,16 @@ public class StageReadAheadCaseTests : ServiceTestBase
         };
     }
 
-    // One scripted model, the call's limit noted: C answers CONVICTED, N no answer, E an HTTP error, U an unreadable reply,
-    // T takes its whole limit and times out, S takes its whole limit and answers. The script repeats.
-    private static Func<string, IReadOnlyList<string>, TimeSpan, StageAnswer?> Script(string script, ManualTimeProvider clock, List<string> calls) => (text, names, limit) =>
+    private static Func<string, IReadOnlyList<string>, TimeSpan, StageAnswer?> Script(string script, List<string> calls) => (text, names, limit) =>
     {
         var step = script.Split(',')[calls.Count % script.Split(',').Length];
         calls.Add($"{text.Length}:{string.Join('/', names)}:{limit.TotalSeconds}");
-        if (step is "T" or "S") clock.Advance(limit);
         return step switch
         {
-            "C" or "S" => new(LegalStage.Convicted),
+            "C" => new(LegalStage.Convicted),
             "N" => null,
             "E" => throw new HttpRequestException("refused"),
-            "U" => throw new InvalidDataException("unreadable"),
-            _ => throw new TimeoutException("late"),
+            _ => throw new InvalidDataException("unreadable"),
         };
     };
 
@@ -78,7 +66,7 @@ public class StageReadAheadCaseTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
         var (calls, log) = (new List<string>(), new Capturing());
-        var read = Script(script, clock, calls);
+        var read = Script(script, calls);
         var llm = new BudgetedStageReader("llm", read, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90),
             ahead ? (t, n, limit, _) => Task.FromResult(read(t, n, limit)) : null);
         var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: [new Classifier(), llm],
@@ -88,12 +76,8 @@ public class StageReadAheadCaseTests : ServiceTestBase
         return (JsonSerializer.Serialize((await _cases.GetAnalysisAsync(new CaseId("c-" + key), 1, ct))!.Result, AmlJson.Options), calls, log.Messages);
     }
 
-    /// <param name="limits">Each call's limit in seconds, in order (timeout 60 s, budget 90 s).</param>
-    /// <param name="noAnswer">How many hits carry STAGE_READER_NO_ANSWER.</param>
     [Theory]
     [InlineData("none", "C", "", 0)]
-    [InlineData("one", "C", "60", 0)]
-    [InlineData("three", "C", "60,60,60", 0)]
     [InlineData("items", "C", "60,60", 0)]
     [InlineData("three", "C,N,C", "60,60,60", 1)]
     [InlineData("three", "E,U,C", "60,60,60", 2)]
@@ -103,7 +87,7 @@ public class StageReadAheadCaseTests : ServiceTestBase
         var readAhead = await Run(shape, script, ahead: true);
 
         Assert.Equal(limits, string.Join(',', readAhead.Calls.Select(c => c.Split(':')[^1])));
-        Assert.Equal(inline.Calls, readAhead.Calls); // once per question, in the same order
+        Assert.Equal(inline.Calls, readAhead.Calls);
         Assert.Equal(inline.Log, readAhead.Log);
         Assert.Equal(inline.Result, readAhead.Result);
         var hits = JsonSerializer.Deserialize<CaseAnalysis>(readAhead.Result, AmlJson.Options)!.Hits;

@@ -11,16 +11,13 @@ public class PersonKeysTests
     [Theory]
     [InlineData("張文華", "張文華")]
     [InlineData("张文华", "張文華")]
-    // Each order of its words; the last two are one here.
     [InlineData("Wen-hua Chang", "WENHUACHANG", "CHANGWENHUA")]
     [InlineData("José García", "JOSEGARCIA", "GARCIAJOSE")]
-    // What hides part of the name, and what is no name, finds nobody.
     [InlineData("張○華")]
     [InlineData("A123456789")]
     [InlineData("")]
     public void A_name_gives_each_of_its_keys_once(string name, params string[] expected) => Assert.Equal(expected, PersonKeys.Of([name, name]));
 
-    // The bank makes a page's person a candidate only on an EXACT name: whom a lookup finds, and whom it does not, is the same.
     [Fact]
     public void Two_names_share_a_key_exactly_where_the_bank_would_have_a_candidate()
     {

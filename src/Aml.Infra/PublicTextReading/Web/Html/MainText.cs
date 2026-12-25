@@ -7,25 +7,17 @@ using AngleSharp.Text;
 
 namespace Aml.Infra.PublicTextReading.Web.Html;
 
-/// <summary>After Readability and boilerpipe (external-sources.md#main-text-of-a-web-page). Counts are summed once, bottom
-/// up, so the work is linear in the page; nothing recurses, so nesting depth cannot overflow.</summary>
 public static class MainText
 {
-    // The HTML standard asks for the meta charset within the first 1024 bytes; some pages put it a little later.
     private const int MetaWithin = 4096;
 
-    /// <summary>Decoded by its byte order mark, else as UTF-8 where it is valid UTF-8, else by <paramref name="charset"/> (the HTTP
-    /// header's) where that decodes it, else by its meta charset.</summary>
     public static PageText FromHtml(byte[] html, string? charset = null)
     {
         using var stream = new MemoryStream(html, writable: false);
-        // Decoded inside Parse: its class registers the code pages, and TextEncoding looks each one up once a process, at its first use.
         return From(HtmlParse.Parse((parser, ct) => Decoded(html, Utf8.IsValid(html) ? "utf-8" : charset) is { } decoded
             ? parser.ParseDocumentAsync(decoded, ct) : parser.ParseDocumentAsync(stream, ct)));
     }
 
-    // Servers name a charset by default. Null when it names no encoding, a single-byte one, by which any bytes decode, where the page
-    // names its own, or one by which most of what is not ASCII does not decode.
     private static string? Decoded(byte[] html, string? charset)
     {
         if (charset is null || !TextEncoding.IsSupported(charset)) return null;
@@ -40,7 +32,6 @@ public static class MainText
     {
         if (doc.Body is not { } body) return new PageText(TextLines.Clean(doc.Title), "");
         NestingDepth.Check(body);
-        // Dates the template states are read before scripts (JSON-LD) and boilerplate are removed.
         var stated = TemplateDates.Of(doc);
         foreach (var e in body.QuerySelectorAll("*").Where(HiddenContent.Is).ToList()) e.Remove();
         var pageH1 = body.QuerySelectorAll("h1").FirstOrDefault(h => h.Closest("header,nav") is null);

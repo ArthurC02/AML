@@ -3,11 +3,8 @@ using Aml.Core.PublicTextReading.Pages;
 
 namespace Aml.Infra.PublicTextReading.Platform;
 
-/// <summary>Whether the platform can have given a document's values from its text (platform-contract.md#operations).</summary>
 internal static class DocumentFaithfulness
 {
-    // The path of the first value of a READ page its reading cannot have given from its text (in its reading fold); a name
-    // may be the merged masked form of one of the forms, as a models' entity is named.
     public static string? Unfaithful(PageRecord page, string path, Func<string, string, bool> knownCode)
     {
         if (page.Status != PageStatus.Read) return null;
@@ -21,7 +18,6 @@ internal static class DocumentFaithfulness
             ?? ReadingFaithfulness.ModelUnfaithful(page.Model, text, $"{path}.model");
     }
 
-    // pageText as sent, text in its reading fold.
     private static string? PersonUnfaithful(PagePerson p, string pageText, string text, string at, Func<string, string, bool> knownCode)
     {
         if (p.Forms.Select((f, k) => (f, k)).FirstOrDefault(x => string.IsNullOrWhiteSpace(x.f) || !ReadingFaithfulness.Written(x.f, text)) is { f: not null } form)
@@ -45,7 +41,6 @@ internal static class DocumentFaithfulness
 
     private static string N(int i) => i.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    // The path of the first value PageJudgments.JudgeAsync cannot have given (external-sources.md#page-judgment).
     public static string? JudgmentUnfaithful(PageRecord page, string path)
     {
         var at = $"{path}.judgment";

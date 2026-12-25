@@ -5,10 +5,6 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Core.IdentityAdjudication.PairEvidence.PairDates;
 
-/// <summary>
-/// docs/domain/identity-rules.md#dates: a date that is not real, or after the analysis date, is missing with a finding and
-/// then never agrees, conflicts, supports or blocks. A record built directly (not read from an export) gets the first check here.
-/// </summary>
 internal static class RealDates
 {
     internal const string CustomerBirthField = "dateOfBirth";
@@ -58,8 +54,6 @@ internal static class RealDates
     private static SourceProfile ProfileWithRealDates(SourceProfile p, Func<PartialDate?, string, PartialDate?> real)
     {
         var deaths = p.DeathDateCandidates?.Select(d => real(d, "dateOfDeath")).OfType<PartialDate>().ToList();
-        // Two different death dates that are real dates are a suspect death table, even when one is after the analysis
-        // date; only a placeholder beside a real date is no second date.
         var differingDeaths = p.DeathDateCandidates?.Where(d => d.IsRealDate()).Distinct().Count() > 1;
         return p with
         {
@@ -75,7 +69,6 @@ internal static class RealDates
     internal static bool SuspectDeathChronology(SourceProfile p) =>
         p.DateOfDeath is { } death && p.DatesOfBirth.Any(b => Before(death, b));
 
-    /// <summary>A missing month or day compares false (lifted operators), so an unknown part never orders two dates.</summary>
     public static bool Before(PartialDate a, PartialDate b) =>
         a.Year != b.Year ? a.Year < b.Year
         : a.Month != b.Month ? a.Month < b.Month

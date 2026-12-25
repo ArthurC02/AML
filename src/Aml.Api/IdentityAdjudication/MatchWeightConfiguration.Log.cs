@@ -2,7 +2,6 @@ using Aml.Core.IdentityAdjudication.MatchWeights;
 
 namespace Aml.Api.IdentityAdjudication;
 
-// Apart from the reading (MatchWeightConfiguration.cs), which tools/Aml.MatchEval compiles without logging.
 internal static partial class MatchWeightConfiguration
 {
     public static void LogInForce(ILogger logger, FellegiSunterParameters set)

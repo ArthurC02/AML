@@ -4,10 +4,6 @@ namespace Aml.Core.SharedKernel.Normalization;
 
 public static class ChineseNumerals
 {
-    /// <summary>
-    /// Arabic or Chinese numerals: 四十四, 廿二, 卅一, 一百零二, 十. Null for anything that is not one number,
-    /// so approximations such as 七八十 are rejected.
-    /// </summary>
     public static int? Parse(string s)
     {
         if (int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var n)) return n;

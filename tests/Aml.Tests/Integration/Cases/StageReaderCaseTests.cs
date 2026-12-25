@@ -10,10 +10,6 @@ using Aml.Infra.PublicTextReading.Onnx.StageModels;
 using Aml.Services.Cases;
 namespace Aml.Tests.Integration.Cases;
 
-/// <summary>
-/// The rules and the stage models voting on one Case, through the service and the store
-/// (watchlist-and-adverse-information.md#three-readers). The trained classifier against its training run: Integration/PublicTextReading.
-/// </summary>
 [Integration(typeof(CaseService))]
 public class StageReaderCaseTests : ServiceTestBase
 {
@@ -23,7 +19,6 @@ public class StageReaderCaseTests : ServiceTestBase
         public StageAnswer? Read(string text, IReadOnlyList<string> names) => new(stage);
     }
 
-    // GC-02 with the news saying the Profile person was indicted (as AUG-02-05): the rules read INDICTED.
     private async Task<AnalysisRecord> Analyse(string key, params IStageReader[] readers)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -47,14 +42,12 @@ public class StageReaderCaseTests : ServiceTestBase
         Assert.Equal([StageVote.ReadersDisagree], after.ReasonCodes);
         Assert.Equal([new("rules", LegalStage.Indicted, StageBasis.Keyword), new("classifier", LegalStage.Convicted), new StageReaderResult("llm", LegalStage.Convicted)],
             after.StageReaders!);
-        // The stage and its disagreement are the only things the vote changes: the pair, its review and the identity stand.
         Assert.Empty(before.ReasonCodes);
         Assert.Equal(JsonSerializer.Serialize(before with { LegalStage = after.LegalStage, LegalStageBasis = after.LegalStageBasis, StageReaders = after.StageReaders, ReasonCodes = after.ReasonCodes }),
             JsonSerializer.Serialize(after));
         Assert.Equal(JsonSerializer.Serialize(Assert.Single(rulesOnly.Result.Hits) with { Conditions = [] }), JsonSerializer.Serialize(Assert.Single(voted.Result.Hits) with { Conditions = [] }));
         Assert.Equal(rulesOnly.CaseResult, voted.CaseResult);
         Assert.Contains("各讀取者：rules INDICTED、classifier CONVICTED、llm CONVICTED", Assert.Single(voted.Explanation!.Hits).Summary.ExternalData, StringComparison.Ordinal);
-        // The stored record still meets its published schema.
         var json = JsonSerializer.Serialize(voted.Result, AmlJson.Options);
         Assert.Empty(SchemaCheck.Errors(CaseSchemas.Schema(typeof(CaseAnalysis)), JsonNode.Parse(json), "$"));
     }
@@ -71,7 +64,6 @@ public class StageReaderCaseTests : ServiceTestBase
         }
     }
 
-    /// <summary>A model is given the attached news and the Profile's names, and no customer field (system-overview.md#security-and-privacy: customer data stays in the bank).</summary>
     [Fact]
     public async Task A_stage_reader_receives_only_the_news_and_the_profile_names()
     {
@@ -86,7 +78,6 @@ public class StageReaderCaseTests : ServiceTestBase
         Assert.Equal(Assert.Single(news).Text, text);
         Assert.Equal(input.Profiles[profileId].Names, names);
 
-        // Every customer value that is not also one of the Profile's names: identifiers, birth date as written in Taiwan, addresses, work, relatives.
         var s = input.Subject;
         var customer = new List<string?> { s.Document?.Number, s.ReferenceNumber, s.TaxId?.Value, s.Occupation, s.Title, s.BirthPlace };
         customer.AddRange(s.Names.Except(names));
@@ -100,18 +91,12 @@ public class StageReaderCaseTests : ServiceTestBase
         Assert.All(values, v => Assert.False(text.Contains(v, StringComparison.Ordinal) || names.Any(n => n.Contains(v, StringComparison.Ordinal)), "a customer value reached the stage reader"));
     }
 
-    /// <summary>A reader that answers what another one answered: the third vote agreeing with the classifier.</summary>
     private sealed class Echo(IStageReader of) : IStageReader
     {
         public string Name => "llm";
         public StageAnswer? Read(string text, IReadOnlyList<string> names) => of.Read(text, names);
     }
 
-    /// <summary>
-    /// The guard against the rules' over-reading (watchlist-and-adverse-information.md#stage-from-attached-news): the rules
-    /// read INDICTED for a Profile person who is only the victim or a relative of the indicted person; the trained classifier
-    /// (AML_STAGE_MODEL; skipped without it) does not, so with a third reader agreeing with it the vote leaves the stage UNKNOWN.
-    /// </summary>
     [Theory]
     [InlineData("victim")]
     [InlineData("relative")]

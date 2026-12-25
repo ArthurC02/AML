@@ -6,7 +6,6 @@ using Tokenizers.HuggingFace.Tokenizer;
 
 namespace Aml.Infra.PublicTextReading.Onnx.StageModels;
 
-/// <summary>The measured EmbeddingGemma ONNX export and its Hugging Face tokenizer (THIRD-PARTY-NOTICES.md).</summary>
 public sealed class OnnxStageEmbedding : IStageEmbedding, IDisposable
 {
     private const int MaxTokens = 256, Dimensions = 768, BatchSize = 16;
@@ -59,8 +58,6 @@ public sealed class OnnxStageEmbedding : IStageEmbedding, IDisposable
         }
     }
 
-    // A batch's input: each input's token ids in its row, padded with zeros to the longest, and the attention mask marking the
-    // ids written.
     internal static (DenseTensor<long> Ids, DenseTensor<long> Mask) Inputs(long[][] tokens)
     {
         var length = tokens.Max(t => t.Length);
@@ -80,7 +77,6 @@ public sealed class OnnxStageEmbedding : IStageEmbedding, IDisposable
         }
     }
 
-    // The batch's output, one embedding a row of `count`, each scaled to unit length and appended to `result` in order.
     internal static void AddEmbeddings(Tensor<float> vectors, int count, List<float[]> result)
     {
         if (!vectors.Dimensions.SequenceEqual([count, Dimensions]))
@@ -88,7 +84,6 @@ public sealed class OnnxStageEmbedding : IStageEmbedding, IDisposable
         for (var i = 0; i < count; i++) result.Add(UnitVector(vectors, i));
     }
 
-    // One row of the output scaled to unit length; a row of no length, or not finite, is refused.
     internal static float[] UnitVector(Tensor<float> vectors, int row)
     {
         var vector = new float[Dimensions];
@@ -102,7 +97,6 @@ public sealed class OnnxStageEmbedding : IStageEmbedding, IDisposable
     internal long[] TokenIds(string input)
     {
         var ids = _tokenizer.Encode(input, true).Single().Ids;
-        // The measured template has one leading and one trailing special token. The 256-token limit includes both.
         return ids.Count <= MaxTokens ? [.. ids.Select(id => (long)id)] : [.. ids.Take(MaxTokens - 1).Select(id => (long)id), ids[^1]];
     }
 

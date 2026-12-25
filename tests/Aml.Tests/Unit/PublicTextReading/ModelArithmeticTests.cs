@@ -5,13 +5,6 @@ using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-/// <summary>
-/// The pieces of the model readers' arithmetic and decoding, each on invented tensors and labels: the encoder windows' states
-/// and their average (NerReader), the Viterbi step (NerTags), a mention's features and its role biases (DocumentRoles), the
-/// event contexts' anchors (QueryAnchors) and token cover (MentionContexts); a batch's input and unit embeddings
-/// (OnnxStageEmbedding); the evidence kept within the token budget (OnnxStageClassifier). The models are absent here;
-/// these pin what runs around them.
-/// </summary>
 [Unit(typeof(NerReader), typeof(NerTags), typeof(DocumentRoles), typeof(QueryAnchors), typeof(MentionContexts), typeof(OnnxStageEmbedding),
     typeof(OnnxStageClassifier))]
 public class ModelArithmeticTests
@@ -20,7 +13,6 @@ public class ModelArithmeticTests
     public void A_windows_states_add_to_the_rows_of_the_tokens_it_holds_after_its_classification_token()
     {
         var hidden = new float[4, 2];
-        // Window of tokens 1 to 3 ([CLS] t1 t2 [SEP]), two states a position.
         float[] states = [9, 9, 1, 2, 3, 4, 9, 9];
 
         NerReader.AddWindowStates(hidden, states, 1, 3, 4, 2);
@@ -46,8 +38,8 @@ public class ModelArithmeticTests
     }
 
     [Theory]
-    [InlineData(2, 2.0, 2)] // I-X follows B-X or I-X, not O or B-Y
-    [InlineData(1, 3.0, 3)] // B-X follows anything
+    [InlineData(2, 2.0, 2)]
+    [InlineData(1, 3.0, 3)]
     [InlineData(0, 3.0, 3)]
     public void The_best_tag_before_is_the_best_scoring_tag_the_next_may_follow(int to, double best, int arg)
     {
@@ -70,7 +62,6 @@ public class ModelArithmeticTests
     {
         var features = new float[2, 2, 3];
         var hidden = new float[,] { { 2 }, { 4 }, { 8 } };
-        // O, B-X, I-X.
         var probabilities = new float[,] { { 0.5f, 0.25f, 0.25f }, { 1, 0, 0 }, { 0, 1, 0 } };
 
         DocumentRoles.AddMentionFeatures(features, 1, 0, (0, 2), new(hidden, probabilities, Roles: 1));
@@ -81,7 +72,6 @@ public class ModelArithmeticTests
     [Fact]
     public void A_role_bias_reweights_the_mentions_tokens_B_and_I_and_leaves_the_others()
     {
-        // O, B-X, I-X; group 1's biases start at 1 * (1 + 3 / 2) = 2: O 0, role X ln 2.
         var probabilities = new float[,] { { 0.5f, 0.25f, 0.25f }, { 0.2f, 0.3f, 0.5f } };
         float[] biases = [9, 9, 0, MathF.Log(2)];
 
@@ -102,8 +92,8 @@ public class ModelArithmeticTests
     [Theory]
     [InlineData(4, 7, 2, 4)]
     [InlineData(0, 1, 0, 1)]
-    [InlineData(3, 4, 2, 2)]   // a gap between tokens covers none
-    [InlineData(10, 11, 5, 5)] // past the last token
+    [InlineData(3, 4, 2, 2)]
+    [InlineData(10, 11, 5, 5)]
     public void A_character_range_covers_the_tokens_from_the_first_ending_after_it_to_the_first_starting_at_its_end(int start, int end, int from, int to)
     {
         var tokens = new List<BertWordPiece.Token> { new(1, 0, 1), new(1, 1, 3), new(1, 4, 5), new(1, 6, 7), new(1, 7, 9) };
@@ -173,9 +163,9 @@ public class ModelArithmeticTests
     }
 
     [Theory]
-    [InlineData(new[] { 10, 5, 5, 5, 5 }, 20, new[] { 0, 3, 4 })]    // nothing in order fits 60 %: the head, then the last that fit
-    [InlineData(new[] { 2, 3, 3, 3, 3 }, 12, new[] { 0, 1, 3, 4 })]  // in order up to 60 % (7.2), then from the end
-    [InlineData(new[] { 30, 1 }, 20, new[] { 0 })]                  // the head is kept even over the budget
+    [InlineData(new[] { 10, 5, 5, 5, 5 }, 20, new[] { 0, 3, 4 })]
+    [InlineData(new[] { 2, 3, 3, 3, 3 }, 12, new[] { 0, 1, 3, 4 })]
+    [InlineData(new[] { 30, 1 }, 20, new[] { 0 })]
     public void Over_the_budget_the_head_the_pieces_up_to_60_percent_and_the_last_that_fit_are_kept(int[] lengths, int budget, int[] kept) =>
         Assert.Equal(kept, OnnxStageClassifier.WithinBudget([.. lengths], budget));
 }

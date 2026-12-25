@@ -1,22 +1,24 @@
 using System.Diagnostics;
 using System.Net;
 using Aml.Core.Search;
+using Aml.Infra.GoogleCloud;
 using Aml.Infra.Net;
 
 namespace Aml.Infra.Search.Gemini;
 
-/// <summary>The grounding search's provider (external-sources.md#the-gemini-provider).</summary>
-public sealed class GeminiWebSearch(HttpClient http, GeminiSettings settings, Func<string, CancellationToken, Task<IPAddress[]>> resolve, TimeProvider clock) : IWebSearch
+/// <summary>The grounding search's provider (external-sources.md#the-gemini-provider); <paramref name="tokens"/> on Vertex AI only.</summary>
+public sealed class GeminiWebSearch(HttpClient http, GeminiSettings settings, Func<string, CancellationToken, Task<IPAddress[]>> resolve, TimeProvider clock,
+    IGoogleTokens? tokens = null) : IWebSearch
 {
     public const string HttpClientName = "aml-gemini";
 
-    private readonly GenerateContentCall call = new(http, settings);
+    private readonly GenerateContentCall call = new(http, settings, tokens);
 
     private readonly RedirectLinks links = new(http, resolve);
 
     private readonly TimeSpan timeout = settings.Timeout;
 
-    public string Provider => "gemini";
+    public string Provider { get; } = settings.OnVertex ? "vertex" : "gemini";
 
     /// <summary>The URL guard's, and no trace context or baggage leaves with a request.</summary>
     public static HttpMessageHandler Handler(Func<string, CancellationToken, Task<IPAddress[]>> resolve)

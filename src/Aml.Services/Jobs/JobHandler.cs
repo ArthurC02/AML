@@ -11,11 +11,12 @@ public static class JobTypes
     public const string FetchPage = "FETCH_PAGE";
     public const string SearchWeb = "SEARCH_WEB";
     public const string PinCasePages = "PIN_CASE_PAGES";
+    public const string LookUpJudgments = "LOOK_UP_JUDGMENTS";
 
-    public static readonly IReadOnlySet<string> All = new HashSet<string>([AnalyzeCase, FetchPage, SearchWeb, PinCasePages], StringComparer.Ordinal);
+    public static readonly IReadOnlySet<string> All = new HashSet<string>([AnalyzeCase, FetchPage, SearchWeb, PinCasePages, LookUpJudgments], StringComparer.Ordinal);
 }
 
-/// <summary>Due: when Batch:Timeout passes. BeforeWrite renews the lease, so an attempt that lost it writes nothing.</summary>
+/// <summary>Due: when Batch:Timeout passes. BeforeWrite renews the lease, so an attempt that lost it writes nothing and sends no paid query.</summary>
 public sealed record JobAttempt(JobId JobId, string Payload, bool LastAttempt, DateTimeOffset Due, Func<Task> BeforeWrite, string LeaseOwner);
 
 /// <summary>What one attempt came to (pipeline-api-and-batch.md#job-handlers): Done; DeadLetter, since running it again cannot

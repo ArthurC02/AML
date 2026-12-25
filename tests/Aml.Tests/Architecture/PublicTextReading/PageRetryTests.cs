@@ -126,7 +126,7 @@ public sealed class PageRetryTests : ServiceTestBase
         Assert.Equal((new PageReceipt(PageId.Of(Url), Url, PageStatus.Read, T0, FetchedAt: T0), 1), (again, await PageJobsAsync(ct)));
     }
 
-    // A transient page READ past the one-day bound is removed by the next submit and queued anew; its new fetch failing
+    // A transient page READ past its bound is removed by the next submit and queued anew; its new fetch failing
     // (the job dead-lettered here) leaves nothing of the earlier one.
     [Fact]
     public async Task A_transient_page_read_past_the_bound_is_queued_anew_and_a_failed_fetch_keeps_nothing_of_it()
@@ -134,7 +134,7 @@ public sealed class PageRetryTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var pages = Pages();
         var pageId = await ReadNowAsync(pages, Url, transient: true, ct);
-        _clock.Advance(PageReceiver.MaxAge);
+        _clock.Advance(PageReceiver.TransientFor);
 
         var receipt = await pages.SubmitOneAsync(Url, transient: true, ct);
         var requeued = await pages.StoredAsync(pageId, ct);
@@ -153,10 +153,10 @@ public sealed class PageRetryTests : ServiceTestBase
         public Task<PageUnderJob?> GetAsync(PageId pageId, CancellationToken ct) { Calls.Add(nameof(GetAsync)); return inner.GetAsync(pageId, ct); }
         public Task<IReadOnlyList<PageUnderJob>> GetAllAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) { Calls.Add(nameof(GetAllAsync)); return inner.GetAllAsync(pageIds, ct); }
         public Task<IReadOnlyList<PageReceipt>> GetReceiptsAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) { Calls.Add(nameof(GetReceiptsAsync)); return inner.GetReceiptsAsync(pageIds, ct); }
-        public Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<PageId> pageIds, bool transient, DateTimeOffset before, CancellationToken ct)
+        public Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<PageId> pageIds, bool transient, DateTimeOffset now, DateTimeOffset before, CancellationToken ct)
         {
             Calls.Add(nameof(SubmittedAsync));
-            return inner.SubmittedAsync(pageIds, transient, before, ct);
+            return inner.SubmittedAsync(pageIds, transient, now, before, ct);
         }
         public Task<IReadOnlyList<PageReceipt>> QueueAsync(IReadOnlyList<(PageReceipt Page, NewJob Job)> pages, bool transient, CancellationToken ct)
         {
@@ -165,10 +165,9 @@ public sealed class PageRetryTests : ServiceTestBase
         }
         public Task<bool> SaveAsync(PageUnderJob stored, CancellationToken ct) { Calls.Add(nameof(SaveAsync)); return inner.SaveAsync(stored, ct); }
         public Task<int> QueueStrandedAsync(DateTimeOffset before, Func<PageReceipt, NewJob> job, CancellationToken ct) { Calls.Add(nameof(QueueStrandedAsync)); return inner.QueueStrandedAsync(before, job, ct); }
-        public Task ReleaseAsync(IReadOnlyList<PageId> pageIds, DateTimeOffset before, CancellationToken ct) { Calls.Add(nameof(ReleaseAsync)); return inner.ReleaseAsync(pageIds, before, ct); }
     }
 
-    // The store cost of one request of 500 stored kept pages READ: one store call, SubmittedAsync (the one-day bound's read
+    // The store cost of one request of 500 stored kept pages READ: one store call, SubmittedAsync (the transient bound's read
     // through the partial index, then one write of the keep and the receipts' read: PageStore.SubmittedAsync); no queueing.
     [Fact]
     public async Task One_request_of_500_stored_kept_pages_costs_one_store_call()
@@ -508,13 +507,13 @@ public sealed class PageRetryTests : ServiceTestBase
         return await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM job WHERE job_type = 'FETCH_PAGE'");
     }
 
-    // The one-day bound, run by the next submit of any page: a transient page requested a day ago or more is gone, one just
-    // under a day still there, a kept page of any age still there.
+    // The transient bound (2 hours), run by the next submit of any page: a transient page last requested that long ago is gone,
+    // one just under it still there, a kept page of any age still there.
     [Theory]
-    [InlineData(true, 86_400, false)]
-    [InlineData(true, 86_399, true)]
+    [InlineData(true, 7_200, false)]
+    [InlineData(true, 7_199, true)]
     [InlineData(false, 864_000, true)]
-    public async Task A_transient_page_a_day_old_is_removed_by_the_next_submit(bool transient, int secondsLater, bool stays)
+    public async Task A_transient_page_past_its_bound_is_removed_by_the_next_submit(bool transient, int secondsLater, bool stays)
     {
         var ct = TestContext.Current.CancellationToken;
         Serve("https://news.example.test/a/2", HttpStatusCode.OK, Article);
@@ -527,24 +526,9 @@ public sealed class PageRetryTests : ServiceTestBase
         Assert.Equal(stays, (await pages.GetAsync(pageId, ct)) is not null);
     }
 
-    // The bound runs with a release too, not only with a submit: a transient page a day old is gone after a release naming
-    // another page.
+    // A transient page still PENDING past its bound stays: its fetch must end first.
     [Fact]
-    public async Task The_one_day_bound_runs_with_a_release()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var pages = Pages();
-        var pageId = await ReadNowAsync(pages, Url, transient: true, ct);
-        _clock.Advance(PageReceiver.MaxAge);
-
-        await pages.ReleaseAsync([PageId.Parse(new string('0', 64))], ct);
-
-        Assert.Equal((false, 0), ((await pages.GetAsync(pageId, ct)) is not null, await PageJobsAsync(ct)));
-    }
-
-    // A transient page still PENDING a day or more after it was requested stays: its fetch must end first.
-    [Fact]
-    public async Task A_pending_transient_page_older_than_a_day_stays()
+    public async Task A_pending_transient_page_past_its_bound_stays()
     {
         var ct = TestContext.Current.CancellationToken;
         Serve("https://news.example.test/a/2", HttpStatusCode.OK, Article);
@@ -553,8 +537,6 @@ public sealed class PageRetryTests : ServiceTestBase
         _clock.Advance(TimeSpan.FromDays(2));
 
         await pages.SubmitOneAsync("https://news.example.test/a/2", transient: false, ct);
-        await pages.ReleaseAsync([queued.PageId], ct);
-
         Assert.Equal(PageStatus.Pending, (await pages.GetAsync(queued.PageId, ct))!.Status);
     }
 

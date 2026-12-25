@@ -28,7 +28,7 @@ internal static partial class EventActor
         return pronoun ? earlier : earlier is { } e && e.At >= sentence ? e : null;
     }
 
-    private static bool Counts(Mention m, bool skipBystanders) => !(skipBystanders && m.Role is { } role && Bystanders.Contains(role.TrimStart(NewsRoles.FormerMark)));
+    private static bool Counts(Mention m, bool skipBystanders) => !(skipBystanders && m.Role is { } role && NewsRoles.PartyOf(role) is NewsParty.Official or NewsParty.Witness or NewsParty.Victim);
 
     // The index of the first counted mention from i that starts before end, or -1.
     private static int NextCounted(List<Mention> mentions, int i, int end, bool skipBystanders)
@@ -53,8 +53,6 @@ internal static partial class EventActor
         }
         return lo;
     }
-
-    private static readonly HashSet<string> Bystanders = new(["主任檢察官", "檢察官", "審判長", "法官", "律師", "辯護人", "警員", "員警", "警官", "證人", "告訴人", "被害人"], StringComparer.Ordinal);
 
     [GeneratedRegex("(?<!其)他(?![們人])|她(?!們)|該男|該女|渠(?!道)|(?<![尤極])其(?![他中餘實後次])")]
     internal static partial Regex Pronoun();

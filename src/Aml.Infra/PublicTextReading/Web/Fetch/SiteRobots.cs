@@ -57,7 +57,7 @@ internal sealed class SiteRobots
     {
         if (await UrlGuard.RefusalAsync(at, _resolve, ct).ConfigureAwait(false) is { } refused) return (null, refused, at);
         using var site = await _sites.EnterAsync(at.Authority, robotsGate: false, ct).ConfigureAwait(false);
-        await _sites.WaitTurnAsync(site.Site, ct).ConfigureAwait(false);
+        if (!await _sites.WaitTurnAsync(site.Site, robots: null, ct).ConfigureAwait(false)) return (null, PageProblems.RobotsUnavailable, at);
         using var limit = new CancellationTokenSource(PoliteFetcher.RequestTimeout, _clock);
         using var request = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
         using var reply = await _requests.SendAsync(at, site.Site, Robots.AllowAll, request.Token).ConfigureAwait(false);

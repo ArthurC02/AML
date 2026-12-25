@@ -113,6 +113,11 @@ public class FetchBoundaryTests
     public void A_url_short_as_written_but_over_the_limit_once_escaped_is_refused() =>
         Assert.Equal((null, "over 2048 characters"), PageUrl.Read("https://news.example.test/" + new string('文', 300)));
 
+    // 2,044 characters as sent, its host as written; the canonical text writes the host's three characters as xn--tfr62nq6g.
+    [Fact]
+    public void A_url_over_the_limit_only_in_its_canonical_text_is_refused() =>
+        Assert.Equal((null, "over 2048 characters"), PageUrl.Read("https://新聞網.test/" + new string('a', 2044 - "https://新聞網.test/".Length)));
+
     // ---- robots.txt limits ----
 
     // Robots.MaxBytes of it is read: a rule whose last character lies past it is read without that character.

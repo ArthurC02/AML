@@ -29,14 +29,14 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var ct = TestContext.Current.CancellationToken;
         using var client = api.CreateClient();
 
-        using var created = await client.PostAsync("/api/cases", Upload(gc, "evt-" + gc), ct);
+        using var created = await client.PostAsync("/api/v1/cases", Upload(gc, "evt-" + gc), ct);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var c = await created.Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.Equal(status, c.GetProperty("status").GetString());
         Assert.Equal(1, c.GetProperty("currentRevision").GetInt32());
 
         var caseId = c.GetProperty("caseId").GetString();
-        var revision = await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}/revisions/1", ct);
+        var revision = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/1", ct);
         var hit = revision.GetProperty("result").GetProperty("hits")[0];
         Assert.Equal(identityDecision, hit.GetProperty("identity").GetProperty("decision").GetString());
         var first = revision.GetProperty("explanation").GetProperty("hits")[0];
@@ -54,7 +54,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(hit.GetProperty("identity").GetProperty("evidence").EnumerateObject().Count(), score.GetProperty("identity").GetProperty("items").GetArrayLength());
 
         // Same trigger and subject: the existing Case comes back with 200, no new revision.
-        using var repeated = await client.PostAsync("/api/cases", Upload(gc, "evt-" + gc), ct);
+        using var repeated = await client.PostAsync("/api/v1/cases", Upload(gc, "evt-" + gc), ct);
         Assert.Equal(HttpStatusCode.OK, repeated.StatusCode);
         Assert.Null(repeated.Headers.Location);
         var again = await repeated.Content.ReadFromJsonAsync<JsonElement>(ct);
@@ -74,12 +74,12 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
                 .Replace($"\t{number}\t", "\t...\t", StringComparison.Ordinal));
         Assert.Single(files.Values, v => v.Contains("證件號碼\n///\n", StringComparison.Ordinal));
         Assert.Single(files.Values, v => v.Contains("\t...\t", StringComparison.Ordinal));
-        using var created = await client.PostAsJsonAsync("/api/cases", new { subjectRef = "empty-document-key", triggerEventId = "empty-document-key", files }, ct);
+        using var created = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "empty-document-key", triggerEventId = "empty-document-key", files }, ct);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
 
         var summary = await created.Content.ReadFromJsonAsync<JsonElement>(ct);
         var caseId = Str(summary, "caseId");
-        var revision = await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}/revisions/1", ct);
+        var revision = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/1", ct);
         var hit = Assert.Single(revision.GetProperty("result").GetProperty("hits").EnumerateArray());
         Assert.Equal(("REVIEW", "REVIEW"), (Str(hit.GetProperty("identity"), "decision"), Str(hit, "pairResult")));
     }
@@ -90,13 +90,13 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var ct = TestContext.Current.CancellationToken;
         using var client = api.CreateClient();
         var files = SyntheticCaseGenerator.Adversarial().First(c => c.Candidates[0].Tags.Contains("adv:C_NO_LIST_DOB")).Files;
-        using var created = await client.PostAsJsonAsync("/api/cases", new { subjectRef = "direct-match", triggerEventId = "direct-match", files }, ct);
+        using var created = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "direct-match", triggerEventId = "direct-match", files }, ct);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
 
         var summary = await created.Content.ReadFromJsonAsync<JsonElement>(ct);
         var caseId = Str(summary, "caseId");
         Assert.Equal(("HIT", "IN_REVIEW"), (Str(summary, "result"), Str(summary, "status")));
-        var revision = await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}/revisions/1", ct);
+        var revision = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/1", ct);
         var result = revision.GetProperty("result");
         var hit = Assert.Single(result.GetProperty("hits").EnumerateArray());
         var identity = hit.GetProperty("identity");
@@ -115,11 +115,11 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var conclusion = Str(explained.GetProperty("summary"), "conclusion");
         Assert.Contains("是同一人（MATCH），名單與受檢對象的證件號碼、類型及發證國相符", conclusion, StringComparison.Ordinal);
         Assert.Contains("系統判定身分，由人員決定處置。", conclusion, StringComparison.Ordinal);
-        var view = await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}/hits/1?view=summary", ct);
+        var view = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/hits/1?view=summary", ct);
         var evidence = Assert.Single(view.GetProperty("decisiveEvidence").EnumerateArray());
         Assert.Equal(("DOCUMENT", "EXACT", "UNIQUE"), (Str(evidence, "group"), Str(evidence, "status"), Str(evidence, "strength")));
 
-        var report = XlsxSheets.Read(await client.GetByteArrayAsync($"/api/cases/{caseId}/report", ct));
+        var report = XlsxSheets.Read(await client.GetByteArrayAsync($"/api/v1/cases/{caseId}/report", ct));
         var rows = report.Single(sheet => sheet.Name == "命中").Rows;
         var exported = Assert.Single(rows.Skip(1));
         Assert.Equal("MATCH", exported[Array.IndexOf(rows[0], "身分判斷")]);
@@ -152,10 +152,10 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
     {
         var ct = TestContext.Current.CancellationToken;
         using var client = api.CreateClient();
-        using var created = await client.PostAsync("/api/cases", Upload(gc, "evt-outputs-" + gc, "subject-outputs-" + gc), ct);
+        using var created = await client.PostAsync("/api/v1/cases", Upload(gc, "evt-outputs-" + gc, "subject-outputs-" + gc), ct);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var caseId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString();
-        var revision = await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}/revisions/1", ct);
+        var revision = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/1", ct);
         var hits = revision.GetProperty("result").GetProperty("hits").EnumerateArray().ToList();
         var explained = revision.GetProperty("explanation").GetProperty("hits").EnumerateArray().ToList();
         var newsFiles = GoldenCaseFiles.Read(gc).Keys.Where(n => n.StartsWith("新聞資訊_", StringComparison.Ordinal)).ToList();
@@ -178,7 +178,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
             Assert.Contains("判定為 " + f[0], external, StringComparison.Ordinal);
             if (f[4] != "-")
             {
-                var rule = await client.GetFromJsonAsync<JsonElement>("/api/codes/" + f[4], ct);
+                var rule = await client.GetFromJsonAsync<JsonElement>("/api/v1/codes/" + f[4], ct);
                 Assert.Contains($"法律階段 {f[3]}（依據：{rule.GetProperty("name").GetString()}（{f[4]}））", external, StringComparison.Ordinal);
             }
 
@@ -222,10 +222,10 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var ct = TestContext.Current.CancellationToken;
         using var client = api.CreateClient();
 
-        using var created = await client.PostAsync("/api/cases", Upload("GC-03", "evt-views"), ct);
+        using var created = await client.PostAsync("/api/v1/cases", Upload("GC-03", "evt-views"), ct);
         var summary = await created.Content.ReadFromJsonAsync<JsonElement>(ct);
         var caseId = summary.GetProperty("caseId").GetString();
-        Assert.Equal($"/api/cases/{caseId}", created.Headers.Location?.OriginalString);
+        Assert.Equal($"/api/v1/cases/{caseId}", created.Headers.Location?.OriginalString);
         Assert.Equal("REVIEW", summary.GetProperty("result").GetString());
         Assert.Equal("案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個", summary.GetProperty("conclusion").GetString()); // pipeline-api-and-batch.md#views
 
@@ -243,28 +243,28 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
                 w.TryGetProperty("stage3Row", out var row) && row.ValueKind == JsonValueKind.Number ? row.GetInt32() : (int?)null, Str(w, "reasonCode"))));
         var detail = await client.GetFromJsonAsync<JsonElement>(hit.GetProperty("detail").GetString(), ct);
         Assert.Equal(ComparisonFields, detail.GetProperty("comparison").EnumerateArray().Select(r => r.GetProperty("field").GetString()));
-        Assert.Equal(detail.GetRawText(), (await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}/hits/1", ct)).GetRawText());
-        using var missing = await client.GetAsync($"/api/cases/{caseId}/hits/99", ct);
+        Assert.Equal(detail.GetRawText(), (await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/hits/1", ct)).GetRawText());
+        using var missing = await client.GetAsync($"/api/v1/cases/{caseId}/hits/99", ct);
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
 
-        using var again = await client.PostAsync($"/api/cases/{caseId}/analyses", Files("GC-03"), ct);
+        using var again = await client.PostAsync($"/api/v1/cases/{caseId}/analyses", Files("GC-03"), ct);
         Assert.Equal(2, (await again.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("effectiveRevision").GetInt32());
-        var revisions = await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}/revisions", ct);
+        var revisions = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions", ct);
         Assert.Equal(2, revisions.GetArrayLength());
         Assert.True(revisions[1].GetProperty("effective").GetBoolean());
-        Assert.Equal(1, (await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}/hits/1?revision=1&view=summary", ct)).GetProperty("revision").GetInt32());
-        Assert.Equal(2, (await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}/hits/1?view=summary", ct)).GetProperty("revision").GetInt32());
-        var revision = await client.GetFromJsonAsync<JsonElement>((await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}?view=summary", ct)).GetProperty("revision").GetString(), ct);
+        Assert.Equal(1, (await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/hits/1?revision=1&view=summary", ct)).GetProperty("revision").GetInt32());
+        Assert.Equal(2, (await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/hits/1?view=summary", ct)).GetProperty("revision").GetInt32());
+        var revision = await client.GetFromJsonAsync<JsonElement>((await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}?view=summary", ct)).GetProperty("revision").GetString(), ct);
         Assert.Equal(2, revision.GetProperty("revision").GetInt32());
         // pipeline-api-and-batch.md#lineage-and-quality: every input file, with its SHA-256.
         Assert.Equal(GoldenCaseFiles.Read("GC-03").Keys.Order(StringComparer.Ordinal),
             revision.GetProperty("lineage").GetProperty("inputFiles").EnumerateArray().Select(f => f.GetProperty("name").GetString()!).Order(StringComparer.Ordinal));
         Assert.Equal(1, revision.GetProperty("quality").GetProperty("hits").GetInt32());
         // The Case itself (view=full, the default) carries the full record of its effective revision.
-        var full = await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}", ct);
+        var full = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}", ct);
         Assert.Equal((caseId, 2), (full.GetProperty("case").GetProperty("caseId").GetString(), full.GetProperty("effective").GetProperty("revision").GetInt32()));
         Assert.Equal(revision.GetRawText(), full.GetProperty("effective").GetRawText());
-        Assert.Equal(full.GetRawText(), (await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}?view=full", ct)).GetRawText());
+        Assert.Equal(full.GetRawText(), (await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}?view=full", ct)).GetRawText());
 
         // The report renders the effective revision, or ?revision=, and is never cached. Each one is counted by view.
         var counted = new System.Collections.Concurrent.ConcurrentBag<(string Instrument, object? View)>();
@@ -277,7 +277,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         meters.SetMeasurementEventCallback<long>(Seen);
         meters.SetMeasurementEventCallback<double>(Seen);
         meters.Start();
-        using var report = await client.GetAsync($"/api/cases/{caseId}/report?revision=1", ct);
+        using var report = await client.GetAsync($"/api/v1/cases/{caseId}/report?revision=1", ct);
         Assert.Equal(HttpStatusCode.OK, report.StatusCode);
         Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", report.Content.Headers.ContentType?.MediaType);
         Assert.Equal(("attachment", $"case-{caseId}-revision-1.xlsx"), (report.Content.Headers.ContentDisposition?.DispositionType, report.Content.Headers.ContentDisposition?.FileName));
@@ -291,22 +291,24 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var sheets = XlsxSheets.Read(bytes);
         Assert.Equal(["說明", "命中", "比對", "證據", "證據分數", "來源", "新聞人物", "新聞事件", "模型人物", "模型事件", "變更", "代碼"], sheets.Select(s => s.Name)); // pipeline-api-and-batch.md#case-report
         // format=xlsx is the default asked for by name: the same file.
-        Assert.Equal(bytes, await client.GetByteArrayAsync($"/api/cases/{caseId}/report?revision=1&format=xlsx", ct));
-        var fullReport = XlsxSheets.Read(await client.GetByteArrayAsync($"/api/cases/{caseId}/report?view=full", ct));
+        Assert.Equal(bytes, await client.GetByteArrayAsync($"/api/v1/cases/{caseId}/report?revision=1&format=xlsx", ct));
+        var fullReport = XlsxSheets.Read(await client.GetByteArrayAsync($"/api/v1/cases/{caseId}/report?view=full", ct));
         Assert.Contains("受檢對象的值", fullReport.Single(s => s.Name == "比對").Rows[0]);
         Assert.DoesNotContain("受檢對象的值", sheets.Single(s => s.Name == "比對").Rows[0]);
         // Revision 1 is no longer effective, so its conclusion only points to the effective one.
         Assert.Contains(sheets[0].Rows, row => row[1] == "結論" && row[2]!.Contains("生效 revision 為 2", StringComparison.Ordinal));
-        using var noRevision = await client.GetAsync($"/api/cases/{caseId}/report?revision=9", ct);
+        using var noRevision = await client.GetAsync($"/api/v1/cases/{caseId}/report?revision=9", ct);
         Assert.Equal(HttpStatusCode.NotFound, noRevision.StatusCode);
         // One measurement per report issued and none for the 404. Only the endpoint records them, and tests of one class run in turn.
         foreach (var instrument in new[] { "aml.reports", "aml.report.duration", "aml.report.size" })
             Assert.Equal(["full", "summary", "summary"], counted.Where(m => m.Instrument == instrument).Select(m => m.View as string).Order());
 
-        var found = await client.GetFromJsonAsync<JsonElement>("/api/cases?subjectRef=subject-GC-03", ct);
+        using var bySubject = await client.PostAsJsonAsync("/api/v1/cases/search", new { subjectRef = "subject-GC-03" }, ct);
+        var found = await bySubject.Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.Contains(found.GetProperty("items").EnumerateArray(), i => i.GetProperty("caseId").GetString() == caseId);
         // An empty triggerEventId asks for nothing: the subject's Cases, not those of an empty trigger.
-        var emptyTrigger = await client.GetFromJsonAsync<JsonElement>("/api/cases?subjectRef=subject-GC-03&triggerEventId=", ct);
+        using var withEmptyTrigger = await client.PostAsJsonAsync("/api/v1/cases/search", new { subjectRef = "subject-GC-03", triggerEventId = "" }, ct);
+        var emptyTrigger = await withEmptyTrigger.Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.Contains(emptyTrigger.GetProperty("items").EnumerateArray(), i => i.GetProperty("caseId").GetString() == caseId);
     }
 
@@ -318,22 +320,22 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var files = GoldenCaseFiles.Read("GC-11");
         var body = new { subjectRef = "subject-json", triggerEventId = "evt-json", files };
 
-        using var created = await client.PostAsJsonAsync("/api/cases", body, ct);
+        using var created = await client.PostAsJsonAsync("/api/v1/cases", body, ct);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var caseId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString();
-        Assert.Equal($"/api/cases/{caseId}", created.Headers.Location?.OriginalString);
+        Assert.Equal($"/api/v1/cases/{caseId}", created.Headers.Location?.OriginalString);
         // JSON files are text: their source hash is the SHA-256 of the UTF-8 encoding.
-        var lineage = (await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}/revisions/1", ct)).GetProperty("lineage");
+        var lineage = (await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/1", ct)).GetProperty("lineage");
         var caseFile = lineage.GetProperty("inputFiles").EnumerateArray().Single(f => f.GetProperty("name").GetString()!.StartsWith("案件資訊", StringComparison.Ordinal));
         Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(files[caseFile.GetProperty("name").GetString()!]))),
             caseFile.GetProperty("sha256").GetString());
 
-        using var repeated = await client.PostAsJsonAsync("/api/cases", body, ct);
+        using var repeated = await client.PostAsJsonAsync("/api/v1/cases", body, ct);
         Assert.Equal(HttpStatusCode.OK, repeated.StatusCode);
         Assert.Equal(caseId, (await repeated.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString());
 
         var openApi = await client.GetFromJsonAsync<JsonElement>("/openapi/v1.json", ct);
-        var content = openApi.GetProperty("paths").GetProperty("/api/cases").GetProperty("post").GetProperty("requestBody").GetProperty("content");
+        var content = openApi.GetProperty("paths").GetProperty("/api/v1/cases").GetProperty("post").GetProperty("requestBody").GetProperty("content");
         Assert.True(content.TryGetProperty("multipart/form-data", out _));
         Assert.True(content.TryGetProperty("application/json", out _));
     }
@@ -406,10 +408,10 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         form.Add(new StringContent("subject-name-birth"), "subjectRef");
         form.Add(new StringContent($"evt-name-birth-{factor}-{limit}"), "triggerEventId");
 
-        using var created = await client.PostAsync("/api/cases", form, ct);
+        using var created = await client.PostAsync("/api/v1/cases", form, ct);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var caseId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString();
-        var revision = await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}/revisions/1", ct);
+        var revision = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/1", ct);
         var identity = revision.GetProperty("result").GetProperty("hits")[0].GetProperty("identity");
         Assert.Equal(decision, identity.GetProperty("decision").GetString());
         Assert.Equal(limit is null ? "DIRECT_NAME_BIRTH_MATCH" : "CONSISTENT_AT_AVAILABLE_PRECISION", identity.GetProperty("reasonCodes")[0].GetString());
@@ -459,10 +461,10 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
                 form.Add(new StringContent(text), "files", name);
             form.Add(new StringContent("subject-match-weight"), "subjectRef");
             form.Add(new StringContent($"evt-match-weight-{version}"), "triggerEventId");
-            using var created = await client.PostAsync("/api/cases", form, ct);
+            using var created = await client.PostAsync("/api/v1/cases", form, ct);
             Assert.Equal(HttpStatusCode.Created, created.StatusCode);
             var caseId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString();
-            var revision = await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}/revisions/1", ct);
+            var revision = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/1", ct);
             var weight = revision.GetProperty("result").GetProperty("hits")[0].GetProperty("identity").GetProperty("matchWeight");
             Assert.Equal((version, version),
                 (weight.GetProperty("parameterVersion").GetString(), revision.GetProperty("lineage").GetProperty("matchWeightParameters").GetString()));
@@ -583,25 +585,25 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
     {
         var ct = TestContext.Current.CancellationToken;
         using var client = api.CreateClient();
-        using var created = await client.PostAsync("/api/cases", Upload("GC-11", "evt-reanalysis"), ct);
+        using var created = await client.PostAsync("/api/v1/cases", Upload("GC-11", "evt-reanalysis"), ct);
         var caseId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString();
-        var first = await client.GetStringAsync($"/api/cases/{caseId}/revisions/1", ct);
+        var first = await client.GetStringAsync($"/api/v1/cases/{caseId}/revisions/1", ct);
 
         // Unchanged inputs: revision 2, no changes.
-        using var same = await client.PostAsync($"/api/cases/{caseId}/analyses", Files("GC-11"), ct);
+        using var same = await client.PostAsync($"/api/v1/cases/{caseId}/analyses", Files("GC-11"), ct);
         Assert.Equal(2, (await same.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("currentRevision").GetInt32());
-        var stable = await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}/revisions/2", ct);
+        var stable = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/2", ct);
         Assert.Equal(0, stable.GetProperty("explanation").GetProperty("changesFromPreviousRevision").GetArrayLength());
 
         // A changed Profile file: its birth years become 1960 only → more than two years off the customer's, the validated
         // DOB conflict: identity PROBABLE_MATCH → NO_MATCH, pair REVIEW → NO_HIT.
-        using var updated = await client.PostAsync($"/api/cases/{caseId}/analyses", Files("GC-11", (name, text) =>
+        using var updated = await client.PostAsync($"/api/v1/cases/{caseId}/analyses", Files("GC-11", (name, text) =>
             name.StartsWith("名單資料", StringComparison.Ordinal)
                 ? text.Replace("1	Date of Birth	1973", "1	Date of Birth	1960", StringComparison.Ordinal)
                       .Replace("2	Date of Birth	1972", "2	Date of Birth	1960", StringComparison.Ordinal)
                 : text), ct);
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
-        var changed = await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}/revisions/3", ct);
+        var changed = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/3", ct);
         var changes = changed.GetProperty("explanation").GetProperty("changesFromPreviousRevision").EnumerateArray().ToList();
         Assert.Contains(changes, c => c.GetProperty("kind").GetString() == "IDENTITY_CHANGED"
             && c.GetProperty("from").GetString() == "PROBABLE_MATCH" && c.GetProperty("to").GetString() == "NO_MATCH");
@@ -609,8 +611,8 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
             && c.GetProperty("from").GetString() == "REVIEW" && c.GetProperty("to").GetString() == "NO_HIT");
 
         // Revisions are append-only: revision 1 reads byte for byte as before, and revision 2 is kept unchanged as history.
-        Assert.Equal(first, await client.GetStringAsync($"/api/cases/{caseId}/revisions/1", ct));
-        var rev2 = await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}/revisions/2", ct);
+        Assert.Equal(first, await client.GetStringAsync($"/api/v1/cases/{caseId}/revisions/1", ct));
+        var rev2 = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/2", ct);
         Assert.Equal("PROBABLE_MATCH", rev2.GetProperty("result").GetProperty("hits")[0].GetProperty("identity").GetProperty("decision").GetString());
     }
 
@@ -625,10 +627,10 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
             { new StringContent("s"), "subjectRef" }, { new StringContent("t"), "triggerEventId" },
             { new ByteArrayContent([1, 2, 3]), "files", "evil.exe" },
         };
-        using var refused = await client.PostAsync("/api/cases", exe, ct);
+        using var refused = await client.PostAsync("/api/v1/cases", exe, ct);
         var problem = await Problem(refused, HttpStatusCode.BadRequest, "UNSUPPORTED_FILE", ct);
         Assert.Equal("evil.exe", problem.GetProperty("errors")[0].GetProperty("file").GetString());
-        using var codes = await client.GetAsync("/api/codes", ct);
+        using var codes = await client.GetAsync("/api/v1/codes", ct);
         Assert.Equal((HttpStatusCode.OK, true), (codes.StatusCode, codes.Headers.CacheControl?.NoStore));
         using var health = await client.GetAsync("/health", ct);
         Assert.False(health.Headers.Contains("X-Content-Type-Options")); // only /api
@@ -639,7 +641,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
             { new StringContent("s"), "subjectRef" }, { new StringContent("t"), "triggerEventId" },
             { new StringContent("x"), "files", "notes.txt" },
         };
-        using var unreadable = await client.PostAsync("/api/cases", incomplete, ct);
+        using var unreadable = await client.PostAsync("/api/v1/cases", incomplete, ct);
         var missing = await Problem(unreadable, HttpStatusCode.BadRequest, "INPUT_INCOMPLETE", ct);
         Assert.Equal(("案件資訊.txt", "MISSING"), (missing.GetProperty("errors")[0].GetProperty("file").GetString(), missing.GetProperty("errors")[0].GetProperty("problem").GetString()));
 
@@ -648,7 +650,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
             { new StringContent("s"), "subjectRef" }, { new StringContent("t"), "triggerEventId" },
             { new StringContent("x"), "files", "案件資訊.txt" }, { new StringContent("x"), "files", "案件資訊_2.txt" },
         };
-        using var duplicated = await client.PostAsync("/api/cases", twice, ct);
+        using var duplicated = await client.PostAsync("/api/v1/cases", twice, ct);
         var duplicate = await Problem(duplicated, HttpStatusCode.BadRequest, "INPUT_INCOMPLETE", ct);
         Assert.Equal("DUPLICATE", duplicate.GetProperty("errors")[0].GetProperty("problem").GetString());
 
@@ -660,7 +662,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
                 { new StringContent("s"), "subjectRef" }, { new StringContent("t"), "triggerEventId" },
                 { new StringContent("x"), "files", first }, { new StringContent("y"), "files", second },
             };
-            using var collided = await client.PostAsync("/api/cases", same, ct);
+            using var collided = await client.PostAsync("/api/v1/cases", same, ct);
             await Problem(collided, HttpStatusCode.BadRequest, "UNSUPPORTED_FILE", ct);
         }
 
@@ -670,7 +672,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
             { new StringContent("s"), "subjectRef" }, { new StringContent("t"), "triggerEventId" },
             { new ByteArrayContent([1]), "files", @"C:\Users\someone\Desktop\x.exe" },
         };
-        using var pathRefused = await client.PostAsync("/api/cases", pathed, ct);
+        using var pathRefused = await client.PostAsync("/api/v1/cases", pathed, ct);
         Assert.Equal("x.exe", (await Problem(pathRefused, HttpStatusCode.BadRequest, "UNSUPPORTED_FILE", ct)).GetProperty("errors")[0].GetProperty("file").GetString());
 
         // JSON follows the same rules: a folder in a name or a name repeated in another letter case is UNSUPPORTED_FILE, and so is
@@ -678,14 +680,14 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         foreach (var files in new[] { new Dictionary<string, string> { ["d/a.txt"] = "x" }, new() { ["A.txt"] = "x", ["a.TXT"] = "y" },
             new() { [Aml.Core.Cases.PageSnapshots.FoundFileName(PageId.Parse(new string('a', 64)))] = "{}" } })
         {
-            using var json = await client.PostAsJsonAsync("/api/cases", new { subjectRef = "s", triggerEventId = "t", files }, ct);
+            using var json = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s", triggerEventId = "t", files }, ct);
             await Problem(json, HttpStatusCode.BadRequest, "UNSUPPORTED_FILE", ct);
         }
 
         // A ref is an identifier, not free text; a batch item is checked by the same rules.
-        using var longRef = await client.PostAsJsonAsync("/api/cases", new { subjectRef = new string('s', 129), triggerEventId = "t", files = new Dictionary<string, string> { ["a.txt"] = "x" } }, ct);
+        using var longRef = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = new string('s', 129), triggerEventId = "t", files = new Dictionary<string, string> { ["a.txt"] = "x" } }, ct);
         Assert.Equal("subjectRef", (await Problem(longRef, HttpStatusCode.BadRequest, "INVALID_REQUEST", ct)).GetProperty("errors")[0].GetProperty("parameter").GetString());
-        using var malformedWithLongRef = await client.PostAsJsonAsync("/api/cases", new
+        using var malformedWithLongRef = await client.PostAsJsonAsync("/api/v1/cases", new
         {
             subjectRef = new string('s', 129),
             triggerEventId = "t",
@@ -694,7 +696,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var mixedErrors = (await Problem(malformedWithLongRef, HttpStatusCode.BadRequest, "INVALID_REQUEST", ct)).GetProperty("errors");
         Assert.Equal(("subjectRef", "a.exe", "TYPE"),
             (mixedErrors[0].GetProperty("parameter").GetString(), mixedErrors[1].GetProperty("file").GetString(), mixedErrors[1].GetProperty("problem").GetString()));
-        using var batch = await client.PostAsJsonAsync("/api/batches", new[] { new { subjectRef = "s", triggerEventId = "t", files = new Dictionary<string, string> { ["A.txt"] = "x", ["a.txt"] = "y" } } }, ct);
+        using var batch = await client.PostAsJsonAsync("/api/v1/batches", new[] { new { subjectRef = "s", triggerEventId = "t", files = new Dictionary<string, string> { ["A.txt"] = "x", ["a.txt"] = "y" } } }, ct);
         Assert.Equal(0, (await Problem(batch, HttpStatusCode.BadRequest, "INVALID_REQUEST", ct)).GetProperty("errors")[0].GetProperty("item").GetInt32());
     }
 
@@ -706,7 +708,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.True(response.Headers.CacheControl?.NoStore); // every API answer, errors too
         Assert.Equal(["nosniff"], response.Headers.GetValues("X-Content-Type-Options"));
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
-        Assert.Equal(($"/api/codes/{code}", (int)status, Aml.Core.Cases.Codes.CodeCatalog.Find(code)!.Name),
+        Assert.Equal(($"/api/v1/codes/{code}", (int)status, Aml.Core.Cases.Codes.CodeCatalog.Find(code)!.Name),
             (problem.GetProperty("type").GetString(), problem.GetProperty("status").GetInt32(), problem.GetProperty("title").GetString()));
         Assert.False(string.IsNullOrEmpty(problem.GetProperty("detail").GetString()));
         Assert.Equal(JsonValueKind.Array, problem.GetProperty("errors").ValueKind);
@@ -715,62 +717,65 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
     }
 
     [Theory]
-    [InlineData("GET", "/api/cases/unknown", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/cases/unknown/analyses/1", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/cases/unknown/explanation", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/lists/merges", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/cases/unknown/candidates", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/cases/unknown/candidates?source=other", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/profiles/unknown", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/profiles/unknown?view=detail", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/profiles/search?name=x&top=0", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/batches/unknown?view=table", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/batches/unknown?pageSize=0", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/batches/unknown?status=DONE", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/batches/unknown?status=1", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/cases", "json-no-ids", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/cases", "json-no-files", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/cases", "json-broken", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/cases", "form-no-ids", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/cases", "form-broken", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/cases", "form-twice", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/cases", "json-charset", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/cases", """{"subjectRef":"s","triggerEventId":"t","files":{"x/案件資訊.txt":"x"}}""", HttpStatusCode.BadRequest, "UNSUPPORTED_FILE")]
-    [InlineData("POST", "/api/cases/unknown/analyses", "case-files", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("POST", "/api/cases/unknown/analyses", "case-files-unknown-page", HttpStatusCode.BadRequest, "PAGE_UNUSABLE")]
-    [InlineData("GET", "/api/batches/unknown", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("POST", "/api/batches/unknown/rerun", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/profiles/unknown/versions", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("POST", "/api/cases", "no-files", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/cases", "oversize", HttpStatusCode.BadRequest, "UNSUPPORTED_FILE")]
-    [InlineData("POST", "/api/cases", """{"subjectRef":"s","triggerEventId":"t","files":{"notes.txt":"x"}}""", HttpStatusCode.BadRequest, "INPUT_INCOMPLETE")]
-    [InlineData("POST", "/api/batches", "[]", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/batches", """[{"subjectRef":"s","triggerEventId":"t","files":{}}]""", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/batches", """[{"subjectRef":"s","triggerEventId":"t","files":{"a.exe":"x"}}]""", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/batches", "batch-oversize", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/batches", "batch-null-file", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/batches", "batch-null-item", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/batches", "batch-no-ids", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/batches", """[{"subjectRef":" ","triggerEventId":"t","files":{"a.txt":"x"}}]""", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/profiles/search", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/no-such-route", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/codes/NO_SUCH_CODE", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/schemas/no-such-schema", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/cases/unknown/hits/1", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/cases/unknown/hits/1?view=table", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/cases/unknown?view=summary", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/cases/unknown?view=table", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/cases/unknown/revisions", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/cases/unknown/revisions/1", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/cases/unknown/report", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/cases/unknown/report?view=table", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/cases/unknown/report?format=docx", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/cases", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/cases?triggerEventId=", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/cases?subjectRef=s&pageSize=101", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/cases?subjectRef=s&pageSize=abc", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")] // binding failure
-    [InlineData("DELETE", "/api/cases", "none", HttpStatusCode.MethodNotAllowed, "HTTP_ERROR")]
-    [InlineData("GET", "/api/cases?subjectRef=s&pageToken=bm90LWEtdG9rZW4", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("GET", "/api/v1/cases/unknown", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
+    [InlineData("GET", "/api/v1/cases/unknown/analyses/1", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
+    [InlineData("GET", "/api/v1/cases/unknown/explanation", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
+    [InlineData("GET", "/api/v1/lists/merges", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
+    [InlineData("GET", "/api/v1/cases/unknown/candidates", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
+    [InlineData("GET", "/api/v1/cases/unknown/candidates?source=other", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("GET", "/api/v1/profiles/unknown", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
+    [InlineData("GET", "/api/v1/profiles/unknown?view=detail", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("POST", "/api/v1/profiles/search", """{"name":"x","top":0}""", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("GET", "/api/v1/batches/unknown?view=table", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("GET", "/api/v1/batches/unknown?pageSize=0", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("GET", "/api/v1/batches/unknown?status=DONE", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("GET", "/api/v1/batches/unknown?status=1", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("POST", "/api/v1/cases", "json-no-ids", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("POST", "/api/v1/cases", "json-no-files", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("POST", "/api/v1/cases", "json-broken", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("POST", "/api/v1/cases", "form-no-ids", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("POST", "/api/v1/cases", "form-broken", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("POST", "/api/v1/cases", "form-twice", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("POST", "/api/v1/cases", "json-charset", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("POST", "/api/v1/cases", """{"subjectRef":"s","triggerEventId":"t","files":{"x/案件資訊.txt":"x"}}""", HttpStatusCode.BadRequest, "UNSUPPORTED_FILE")]
+    [InlineData("POST", "/api/v1/cases/unknown/analyses", "case-files", HttpStatusCode.NotFound, "NOT_FOUND")]
+    [InlineData("POST", "/api/v1/cases/unknown/analyses", "case-files-unknown-page", HttpStatusCode.BadRequest, "PAGE_UNUSABLE")]
+    [InlineData("GET", "/api/v1/batches/unknown", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
+    [InlineData("POST", "/api/v1/batches/unknown/rerun", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
+    [InlineData("GET", "/api/v1/profiles/unknown/versions", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
+    [InlineData("POST", "/api/v1/cases", "no-files", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("POST", "/api/v1/cases", "oversize", HttpStatusCode.BadRequest, "UNSUPPORTED_FILE")]
+    [InlineData("POST", "/api/v1/cases", """{"subjectRef":"s","triggerEventId":"t","files":{"notes.txt":"x"}}""", HttpStatusCode.BadRequest, "INPUT_INCOMPLETE")]
+    [InlineData("POST", "/api/v1/batches", "[]", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("POST", "/api/v1/batches", """[{"subjectRef":"s","triggerEventId":"t","files":{}}]""", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("POST", "/api/v1/batches", """[{"subjectRef":"s","triggerEventId":"t","files":{"a.exe":"x"}}]""", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("POST", "/api/v1/batches", "batch-oversize", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("POST", "/api/v1/batches", "batch-null-file", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("POST", "/api/v1/batches", "batch-null-item", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("POST", "/api/v1/batches", "batch-no-ids", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("POST", "/api/v1/batches", """[{"subjectRef":" ","triggerEventId":"t","files":{"a.txt":"x"}}]""", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("POST", "/api/v1/profiles/search", "{}", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("GET", "/api/v1/no-such-route", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
+    [InlineData("GET", "/api/v1/codes/NO_SUCH_CODE", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
+    [InlineData("GET", "/api/v1/schemas/no-such-schema", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
+    [InlineData("GET", "/api/v1/cases/unknown/hits/1", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
+    [InlineData("GET", "/api/v1/cases/unknown/hits/1?view=table", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("GET", "/api/v1/cases/unknown?view=summary", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
+    [InlineData("GET", "/api/v1/cases/unknown?view=table", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("GET", "/api/v1/cases/unknown/revisions", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
+    [InlineData("GET", "/api/v1/cases/unknown/revisions/1", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
+    [InlineData("GET", "/api/v1/cases/unknown/report", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
+    [InlineData("GET", "/api/v1/cases/unknown/report?view=table", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("GET", "/api/v1/cases/unknown/report?format=docx", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("POST", "/api/v1/cases/search", "{}", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("POST", "/api/v1/cases/search", """{"triggerEventId":""}""", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("POST", "/api/v1/cases/search", """{"subjectRef":"s","pageSize":101}""", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("POST", "/api/v1/cases/search", """{"subjectRef":"s","pageSize":"abc"}""", HttpStatusCode.BadRequest, "INVALID_REQUEST")] // binding failure
+    [InlineData("POST", "/api/v1/cases/search", """{"subjectRef":"s","pageToken":"bm90LWEtdG9rZW4"}""", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("GET", "/api/v1/batches/unknown?pageSize=abc", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")] // binding failure
+    [InlineData("GET", "/api/v1/cases?subjectRef=s", "none", HttpStatusCode.MethodNotAllowed, "HTTP_ERROR")] // a customer's reference is no query
+    [InlineData("DELETE", "/api/v1/cases", "none", HttpStatusCode.MethodNotAllowed, "HTTP_ERROR")]
+    [InlineData("GET", "/api/cases/unknown", "none", HttpStatusCode.NotFound, "NOT_FOUND")] // no route without its version
     public async Task Unknown_ids_and_invalid_requests_are_refused(string method, string path, string body, HttpStatusCode expected, string code)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -829,25 +834,25 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
             files = GoldenCaseFiles.Read(gc),
         };
 
-        using var posted = await client.PostAsJsonAsync("/api/batches", new[] { Item("GC-11"), Item("GC-12") }, ct);
+        using var posted = await client.PostAsJsonAsync("/api/v1/batches", new[] { Item("GC-11"), Item("GC-12") }, ct);
         Assert.Equal(HttpStatusCode.Accepted, posted.StatusCode);
         var batchId = (await posted.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("batchId").GetString();
 
         // The default summary view lists only the items not yet succeeded.
-        var summary = await Wait.UntilAsync(() => client.GetFromJsonAsync<JsonElement>($"/api/batches/{batchId}", ct),
+        var summary = await Wait.UntilAsync(() => client.GetFromJsonAsync<JsonElement>($"/api/v1/batches/{batchId}", ct),
             b => b.GetProperty("succeeded").GetInt32() == 2, "both batch items to succeed", ct);
         Assert.Equal(0, summary.GetProperty("items").GetArrayLength());
-        var batch = await client.GetFromJsonAsync<JsonElement>($"/api/batches/{batchId}?view=full&pageSize=1", ct);
+        var batch = await client.GetFromJsonAsync<JsonElement>($"/api/v1/batches/{batchId}?view=full&pageSize=1", ct);
         Assert.Equal(1, batch.GetProperty("items").GetArrayLength());
-        var rest = await client.GetFromJsonAsync<JsonElement>($"/api/batches/{batchId}?view=full&pageSize=1&pageToken={batch.GetProperty("nextPageToken").GetString()}", ct);
+        var rest = await client.GetFromJsonAsync<JsonElement>($"/api/v1/batches/{batchId}?view=full&pageSize=1&pageToken={batch.GetProperty("nextPageToken").GetString()}", ct);
         Assert.Equal(JsonValueKind.Null, rest.GetProperty("nextPageToken").ValueKind);
         Assert.NotEqual(batch.GetProperty("items")[0].GetProperty("jobId").GetString(), rest.GetProperty("items")[0].GetProperty("jobId").GetString());
-        var succeeded = await client.GetFromJsonAsync<JsonElement>($"/api/batches/{batchId}?status=SUCCEEDED", ct);
+        var succeeded = await client.GetFromJsonAsync<JsonElement>($"/api/v1/batches/{batchId}?status=SUCCEEDED", ct);
         Assert.Equal(2, succeeded.GetProperty("items").GetArrayLength());
         foreach (var item in batch.GetProperty("items").EnumerateArray().Concat(rest.GetProperty("items").EnumerateArray()))
         {
             Assert.Equal(1, item.GetProperty("analysisRevision").GetInt32());
-            var c = await client.GetFromJsonAsync<JsonElement>($"/api/cases/{item.GetProperty("caseId").GetString()}", ct);
+            var c = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{item.GetProperty("caseId").GetString()}", ct);
             Assert.Equal("IN_REVIEW", c.GetProperty("case").GetProperty("status").GetString());
         }
     }

@@ -26,7 +26,7 @@ public class PageReceiverDayBoundTests
 
         public Task<IReadOnlyList<PageReceipt>> GetReceiptsAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) => throw new NotSupportedException();
 
-        public Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<PageId> pageIds, bool transient, DateTimeOffset before, CancellationToken ct) =>
+        public Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<PageId> pageIds, bool transient, DateTimeOffset now, DateTimeOffset before, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<StoredPage>>(stored is null ? [] : [stored]);
 
         public Task<IReadOnlyList<PageReceipt>> QueueAsync(IReadOnlyList<(PageReceipt Page, NewJob Job)> pages, bool transient, CancellationToken ct)
@@ -38,13 +38,11 @@ public class PageReceiverDayBoundTests
         public Task<bool> SaveAsync(PageUnderJob stored, CancellationToken ct) => throw new NotSupportedException();
 
         public Task<int> QueueStrandedAsync(DateTimeOffset before, Func<PageReceipt, NewJob> job, CancellationToken ct) => throw new NotSupportedException();
-
-        public Task ReleaseAsync(IReadOnlyList<PageId> pageIds, DateTimeOffset before, CancellationToken ct) => throw new NotSupportedException();
     }
 
     // A kept page READ is answered as stored whatever its age (decisions.md, sources and list types: the platform keeps what it
     // read of a news URL so that the same URL is answered at once); a kept page REFUSED or FAILED, and a transient page READ,
-    // only within a day (the one-day bound is the transient page's), else queued again; whether the submit is transient does
+    // only within a day, else queued again; whether the submit is transient does
     // not change it. A page PENDING, or one with no fetch time, is queued (today's job, or a new one). Seconds old -1: no fetch time.
     [Theory]
     [InlineData(true, false, PageStatus.Read, 86_400, false)]

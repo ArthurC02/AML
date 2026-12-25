@@ -21,6 +21,15 @@ public class FoundPageFileTests
     [Theory]
     [InlineData(@"in\搜尋網頁_ab.json")]
     [InlineData("in/搜尋網頁_ab.json")]
-    public void A_found_page_in_a_folder_is_a_page_file_and_names_its_received_file(string name) =>
-        Assert.Equal((true, true, "網頁_ab.json"), (PageSnapshots.IsFile(name), PageSnapshots.IsFound(name), PageSnapshots.ReceivedFileName(name)));
+    public void A_found_page_in_a_folder_is_a_page_file(string name) =>
+        Assert.Equal((true, true), (PageSnapshots.IsFile(name), PageSnapshots.IsFound(name)));
+
+    // Each pair of files one document can have, and a document with one file; a file that is no page's is none.
+    [Theory]
+    [InlineData("裁判書_ab.json", "裁判書_ab.json", "網頁_ab.json")]
+    [InlineData("in/網頁_ab.json", "in/搜尋網頁_ab.json", "in/網頁_ab.json")]
+    [InlineData("裁判書_ab.json", "搜尋網頁_ab.json", "裁判書_ab.json")]
+    [InlineData("搜尋網頁_ab.json", "搜尋網頁_ab.json", "裁判書查詢.json")]
+    public void One_file_of_each_document_is_read(string read, string one, string other) =>
+        Assert.Equal([read, "網頁_cd.json"], PageSnapshots.OnePerDocument([one, "網頁_cd.json", other]).OrderBy(n => n.Contains("cd", StringComparison.Ordinal)));
 }

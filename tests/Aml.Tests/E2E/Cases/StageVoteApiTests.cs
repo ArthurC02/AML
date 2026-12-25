@@ -83,10 +83,10 @@ public sealed class StageVoteApiTests(ApiHost api) : IClassFixture<ApiHost>
         var form = new MultipartFormDataContent { { new StringContent($"subject-vote-{classifier}-{llm}"), "subjectRef" }, { new StringContent("evt-vote"), "triggerEventId" } };
         foreach (var (name, text) in GoldenCaseFiles.Read("GC-12")) form.Add(new StringContent(text), "files", name);
 
-        using var created = await client.PostAsync("/api/cases", form, ct);
+        using var created = await client.PostAsync("/api/v1/cases", form, ct);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var caseId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString();
-        var revision = await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}/revisions/1", ct);
+        var revision = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/1", ct);
         var hit = Assert.Single(revision.GetProperty("result").GetProperty("hits").EnumerateArray());
         var c = Assert.Single(hit.GetProperty("conditions").EnumerateArray());
 
@@ -114,8 +114,8 @@ public sealed class StageVoteApiTests(ApiHost api) : IClassFixture<ApiHost>
         if (basis != "-") Assert.Contains(basis, codes);
         foreach (var code in codes)
         {
-            using var entry = await client.GetAsync("/api/codes/" + Uri.EscapeDataString(code), ct);
-            Assert.True(entry.StatusCode == HttpStatusCode.OK, $"{code} is not in /api/codes");
+            using var entry = await client.GetAsync("/api/v1/codes/" + Uri.EscapeDataString(code), ct);
+            Assert.True(entry.StatusCode == HttpStatusCode.OK, $"{code} is not in /api/v1/codes");
         }
     }
 

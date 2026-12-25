@@ -1,4 +1,40 @@
-# Copy to terraform.tfvars (ignored by git) and fill in. Placeholders only.
+# Copy to terraform.tfvars (ignored by git) and fill in. Placeholders only; the addresses are documentation ranges.
+# The VPN's shared secrets are not set here: give them as TF_VAR_bank_vpn_shared_secrets='["…","…"]'.
 project_id     = "your-project-id"
 platform_image = "asia-east1-docker.pkg.dev/your-project-id/aml/platform:your-tag"
-bank_invoker   = "serviceAccount:your-bank-caller@your-project-id.iam.gserviceaccount.com"
+# network_range = "10.8.0.0/21"   # a /21 the bank's callers do not use
+
+# acquisition_max_instances = 2
+
+vertex_model    = "your-gemini-model"
+vertex_location = "your-vertex-location"
+search_allowed_hosts = ["news.example", ".court.example"]   # the hosts whose pages a search keeps, at least one
+# judgments_account = true    # once both secrets have a value; unset: no judgment is collected
+# judgment_kinds    = ["M"]   # criminal
+# judgment_courts   = ["TPD"] # unset: every court
+
+gemma_zone             = "asia-east1-a"
+gemma_image            = "asia-east1-docker.pkg.dev/your-project-id/aml/ollama@sha256:your-digest"
+gemma_model            = "your-gemma-model:your-tag"
+gemma_weights_snapshot = "projects/your-project-id/global/snapshots/your-weights-snapshot"
+# models_version = "2026-12-24.1"   # a folder of the models bucket; unset: rules and Gemma alone
+
+# evidence_api_instances = { min = 1, max = 4 }
+platform_host        = "platform.bank.example"
+platform_certificate = "projects/your-project-id/locations/asia-east1/certificates/your-certificate"
+
+bank_cluster_issuer = "https://cluster.bank.example"
+# bank_cluster_jwks = "{\"keys\":[…]}"   # when Google cannot reach the issuer; or -var "bank_cluster_jwks=$(cat cluster-jwks.json)"
+
+bank_vpn = {
+  peer_addresses = ["192.0.2.10", "192.0.2.11"]
+  peer_asn       = 64520
+  platform_asn   = 64514
+  tunnels = [
+    { platform_range = "169.254.10.1/30", peer_address = "169.254.10.2" },
+    { platform_range = "169.254.10.5/30", peer_address = "169.254.10.6" },
+  ]
+}
+
+alert_channels = ["projects/your-project-id/notificationChannels/your-channel-id"]
+# kept_page_retention_days = 365   # unset: nothing expires

@@ -3,7 +3,8 @@ using Aml.Core.PublicTextReading.Pages;
 
 namespace Aml.Contracts.PublicTextReading;
 
-public sealed record ReadUrlsRequest(IReadOnlyList<string?>? Urls, bool? Transient = null)
+/// <summary>IncludeText, here and below: absent or false, a page comes without its text, which is untrusted.</summary>
+public sealed record ReadUrlsRequest(IReadOnlyList<string?>? Urls, int? WaitSeconds = null, bool? IncludeText = null)
 {
     /// <summary>A public figure's news by the hundred in one request or two.</summary>
     public const int MaxUrls = 500;
@@ -11,7 +12,7 @@ public sealed record ReadUrlsRequest(IReadOnlyList<string?>? Urls, bool? Transie
 
 public sealed record ReadUrlsResponse(int SchemaVersion, IReadOnlyList<ReceivedUrl> Pages);
 
-public sealed record GetDocumentsRequest(IReadOnlyList<string?>? PageIds, int? WaitSeconds = null)
+public sealed record GetDocumentsRequest(IReadOnlyList<string?>? PageIds, int? WaitSeconds = null, bool? IncludeText = null)
 {
     /// <summary>The answer is a stream of one page a line, so this bounds no memory.</summary>
     public const int MaxPageIds = 500;
@@ -44,4 +45,7 @@ public sealed record DocumentLine(int SchemaVersion, string PageId,
 
 public sealed record DocumentsWaiting(int SchemaVersion, IReadOnlyList<string> Waiting);
 
-public sealed record DocumentsEnd(int SchemaVersion, bool Complete, IReadOnlyList<string> Pending);
+public sealed record DocumentsEnd(int SchemaVersion, bool End, bool Complete, IReadOnlyList<string> Pending)
+{
+    public static DocumentsEnd Of(IReadOnlyList<string> pending) => new(DocumentResponse.CurrentSchemaVersion, true, pending.Count == 0, pending);
+}

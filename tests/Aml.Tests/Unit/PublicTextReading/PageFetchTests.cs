@@ -77,6 +77,8 @@ public class PageFetchTests
     [InlineData("http://mixed.example.test/", "URL_NOT_ALLOWED")]         // every address must be public, not one
     [InlineData("http://mapped.example.test/", "URL_NOT_ALLOWED")]
     [InlineData("http://v6.example.test/", null)]
+    [InlineData("http://news　x.example.test/", "URL_NOT_ALLOWED")]   // a host that maps to no host name
+    [InlineData(Allowed + "/redirect?to=http://news%E3%80%80x.example.test/", "URL_NOT_ALLOWED")]
     [InlineData("http://nowhere.example.test/", "UNREACHABLE")]
     [InlineData(Allowed + "/redirect?to=http://127.0.0.1/", "URL_NOT_ALLOWED")]      // a redirect hop to a private address
     [InlineData(Allowed + "/redirect?to=http://[::1]/admin", "URL_NOT_ALLOWED")]
@@ -114,6 +116,10 @@ public class PageFetchTests
     [InlineData("https://news.example.test/a?&id=7&&x=1", "https://news.example.test/a?id=7&x=1")]
     [InlineData("https://news.example.test", "https://news.example.test/")]
     [InlineData("https://news.example.test/文章", "https://news.example.test/%E6%96%87%E7%AB%A0")]
+    // Only the query's own question mark is dropped, so the text gives itself again.
+    [InlineData("https://news.example.test/a?utm_source=x&?b=2", "https://news.example.test/a??b=2")]
+    [InlineData("https://news.example.test./a", "https://news.example.test/a")]
+    [InlineData("https://NEWS。example。test。/a", "https://news.example.test/a")]
     public void The_canonical_url_drops_the_fragment_tracking_parameters_and_default_port(string url, string canonical)
     {
         Assert.Equal((canonical, null), PageUrl.Read(url));
@@ -129,6 +135,18 @@ public class PageFetchTests
     [InlineData("ftp://news.example.test/a", "not http or https")]
     [InlineData("https://u:p@news.example.test/a", "a user name or password in the URL")]
     [InlineData("https://news.example.test:8080/a", "a port other than 80 or 443")]
+    // Full-width characters that map to a space and to %, <, /, ?, #, @, : and \; an invisible joiner; hex numbers left once the last dot is gone.
+    [InlineData("https://news　x.example.test/a", "a host that is no host name")]
+    [InlineData("https://news％41.example.test/a", "a host that is no host name")]
+    [InlineData("https://news＜x.example.test/a", "a host that is no host name")]
+    [InlineData("https://news.example.test／.evil.test/a", "a host that is no host name")]
+    [InlineData("https://news.example.test？.evil.test/a", "a host that is no host name")]
+    [InlineData("https://news.example.test＃.evil.test/a", "a host that is no host name")]
+    [InlineData("https://news＠evil.test/a", "a host that is no host name")]
+    [InlineData("https://news.example.test：8443/a", "a host that is no host name")]
+    [InlineData("https://news.example.test＼.evil.test/a", "a host that is no host name")]
+    [InlineData("https://news‍x.example.test/a", "a host that is no host name")]
+    [InlineData("https://0x7f.1./a", "a host that is no host name")]
     public void A_url_that_cannot_be_fetched_says_which_rule_it_breaks(string? url, string broken) =>
         Assert.Equal((null, broken), PageUrl.Read(url));
 

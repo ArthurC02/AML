@@ -147,6 +147,8 @@ public sealed class ReadingsApiTests
     [InlineData("""{"items":[{"texts":["檢方起訴。","法院判決。"],"names":["張文華"],"publishedOn":[null]}]}""", """[{"item":0,"parameter":"publishedOn","problem":"COUNT"}]""")]
     [InlineData("""{"items":[{"texts":["檢方起訴。"],"names":["張文華"],"publishedOn":[{"year":2026,"month":13}]}]}""", """[{"parameter":"body","problem":"MALFORMED"}]""")]
     [InlineData("""{"items":[{"texts":["檢方起訴。"],"names":["張文華"]}],"asOf":"2026-13-01"}""", """[{"parameter":"body","problem":"MALFORMED"}]""")]
+    // A field of an item that no item has: a misspelt digestOnly would have the stage read.
+    [InlineData("""{"items":[{"texts":["檢方起訴。"],"names":["張文華"],"digestonly":true}]}""", """[{"parameter":"body","problem":"UNKNOWN_FIELD"}]""")]
     // A date the bank never sends: a publication before 1990 (year 1 with 去年 would count back to no year), an analysis date before 1990.
     [InlineData("""{"items":[{"texts":["張文華去年遭起訴。"],"names":["張文華"],"publishedOn":[{"year":1,"month":1,"day":1}]}]}""", """[{"item":0,"parameter":"publishedOn","problem":"RANGE"}]""")]
     [InlineData("""{"items":[{"texts":["檢方起訴。"],"names":["張文華"],"publishedOn":[{"year":1985}]}]}""", """[{"item":0,"parameter":"publishedOn","problem":"RANGE"}]""")]
@@ -163,7 +165,7 @@ public sealed class ReadingsApiTests
 
         Assert.Equal(HttpStatusCode.BadRequest, answer.StatusCode);
         var problem = JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!;
-        Assert.Equal(("/api/codes/INVALID_REQUEST", Aml.Core.SharedKernel.ProblemCodes.InvalidRequestEntry.Name), ((string?)problem["type"], (string?)problem["title"]));
+        Assert.Equal(("/api/v1/codes/INVALID_REQUEST", Aml.Core.SharedKernel.ProblemCodes.InvalidRequestEntry.Name), ((string?)problem["type"], (string?)problem["title"]));
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(errors), problem["errors"]), problem["errors"]!.ToJsonString());
     }
 }

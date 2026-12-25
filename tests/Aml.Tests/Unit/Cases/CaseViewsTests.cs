@@ -17,7 +17,7 @@ public class CaseViewsTests
         var partial = CaseViews.Summary(Case(2, null), null);
         Assert.Null(partial.Result);
         Assert.Null(partial.Hits);
-        Assert.Equal("/api/cases/c1/revisions/2", partial.Revision);
+        Assert.Equal("/api/v1/cases/c1/revisions/2", partial.Revision);
         Assert.Contains("revision 2 未完成", partial.Conclusion, StringComparison.Ordinal);
 
         var never = CaseViews.Summary(Case(0, null), null);

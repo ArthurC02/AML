@@ -123,6 +123,19 @@ public class NewsStatedCheckTests
         Assert.DoesNotContain(r.Evidence.Values, e => e.IsSupport && e.Group is EvidenceGroup.StatedAge or EvidenceGroup.StatedBirthDate);
     }
 
+    // A judgment's values are compared as a page's (briefing, 2026-12-25): exactly two years neutral, one day more the conflict.
+    [Theory]
+    [InlineData("71年5月20日", ReasonCodes.PageBirthDateWithinTolerance, null, IdentityDecision.Review)]
+    [InlineData("71年5月21日", ReasonCodes.NewsBirthDateDifference, ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch)]
+    [InlineData("67年5月20日", ReasonCodes.PageBirthDateWithinTolerance, null, IdentityDecision.Review)]
+    [InlineData("67年5月19日", ReasonCodes.NewsBirthDateDifference, ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch)]
+    public void A_judgment_s_stated_birth_date_is_compared_as_a_page_s(string born, string detail, string? hard, IdentityDecision decision)
+    {
+        var r = IdentityDecisionPolicy.Decide(Subject(Born), PageProfile with { ProfileKey = ProfileKey.Of("JY:TPDM,115,金訴,1,20260615,1-1") }, News($"張文華（男，民國{born}生）涉嫌詐欺。"));
+
+        Assert.Equal((detail, hard, decision), (r.Evidence[EvidenceGroup.StatedBirthDate].Detail, r.HardConflict, r.Decision));
+    }
+
     // Numbers that are not ages: a bare number after the name, or an age outside 1 to 120, is no stated age.
     // The page then holds no comparable value: nothing concludes, never NO_MATCH (row 6). Published 2026-01-10, the
     // customer is 45.

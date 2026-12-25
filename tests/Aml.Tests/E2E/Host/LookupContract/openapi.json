@@ -1,0 +1,328 @@
+{
+  "paths": {
+    "/v1/lookups": {
+      "post": {
+        "tags": [
+          "Lookups"
+        ],
+        "summary": "Look up the persons of the public documents the platform holds by name; nothing of the request kept",
+        "description": "The documents are court judgments (JUDGMENT), collected on a schedule, and web pages (WEB_PAGE), the news submitted before by its URL and kept. The body is {nameForms, subjectKind, birthYear?, sources?, pageSize?, pageToken?}: 1 to 50 name forms of at most 200 characters each, whether they are of a NATURAL_PERSON or a LEGAL_PERSON, optionally a birth year (the year only, sent only for a customer whose full date of birth is known), the sources to look in (absent: both), how many persons one answer holds (1 to 100, absent 100) and the nextPageToken of the answer before; nothing else is sent but the request id. A person is found when one of the names the document writes of them, none masked, is one of the request's but for case, accents, word order and variant characters (simplified as Traditional). Legal persons are not looked up yet: a valid request for one is 422 LOOKUP_KIND_NOT_SUPPORTED, nothing searched, which is not an answer that nothing was found. The answer, with schemaVersion 1, gives complete, true exactly when incomplete is empty; incomplete, why a person missing from the answer is not known to be absent, each code once, in this order: MORE_PAGES (nextPageToken is given), JUDGMENTS_NOT_COLLECTED (judgments were asked for and no day's have all been collected and read), INDEX_ROW_UNREADABLE (a row of the index could not be read), PAGE_NOT_READ (a document the name was found on holds no reading now: being read again, failed, refused or gone) and JUDGMENTS_NOT_READ (coverage counts judgments not read); coverage, when the read of the index began (indexReadAt) and, left out when judgments were not asked for or no day's have all been collected and read by then, judgments: the days collected (from, through), how many judgments of those days could not be read (notRead), whom they name not being found, and which kinds (V civil, M criminal, A administrative, P disciplinary, C constitutional) and courts (three letters each, an empty list being every court) are collected: whoever is named only in a judgment of another kind or court was not looked for; persons, each with its document's facts (no text; a judgment's with its judgmentId) and the person as read there (stated values, identifiers with an ID number masked, legal stage with each reader's answer and quote), in the order of the documents' ids, which shows nothing of a comparison; leftOut, how many persons of the documents this answer covers were not returned because every value stated of them is three or more years from the birth year; and nextPageToken, absent on the last answer. A person in doubt is returned: no full name form, a published ID number, nothing stated, an age with no publication day to count from. Without a birth year nobody is left out. The next answer comes for the same request with pageToken set to nextPageToken, a position among the documents that holds nothing of the request. One answer reads at most 500 documents, so it can hold fewer persons than pageSize, or none, and still give a nextPageToken. The lookup is complete when its last answer is and no answer before it names another cause than MORE_PAGES; it then misses nobody who was on a document held from the earliest indexReadAt of its answers to the last of them; one of a document read again between two answers can come twice, or count twice in leftOut, whose sum over the answers is so an upper bound. Of web pages it speaks only of those submitted and read before, never of the news there is. The index of names is read anew when it is over five minutes old, so a document stored in the last five minutes may be missing; nothing of the request is kept, logged or traced but the request id. A missing or empty list, a blank or too long form, too many forms, a missing subjectKind, a subjectKind or source that is no such value, a year or pageSize out of range, or a pageToken of another shape is INVALID_REQUEST naming the parameter, never its value; a body that is not readable JSON (MALFORMED) or has another field than these, matched by case (UNKNOWN_FIELD), is INVALID_REQUEST with a fixed detail, a body over 65536 bytes is HTTP_ERROR (413), and a body that is not application/json is HTTP_ERROR (415). When the index cannot be read the answer is 503 LOOKUP_NOT_READY, before the body is read, whatever it holds, and never from an older index.",
+        "operationId": "lookupPersons",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LookupPersonsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupPersonsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "Request Timeout",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "JudgmentCoverage": {
+      "required": [
+        "from",
+        "through",
+        "notRead",
+        "kinds",
+        "courts"
+      ],
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string",
+          "description": "已收集裁判書的起始日",
+          "format": "date"
+        },
+        "through": {
+          "type": "string",
+          "description": "已收集裁判書的最後一日；此日以前（含）的裁判書都已讀取、撤下或放棄讀取，仍在等候讀取的日子不計入",
+          "format": "date"
+        },
+        "notRead": {
+          "pattern": "^-?(?:0|[1-9]\\d*)$",
+          "type": [
+            "integer",
+            "string"
+          ],
+          "description": "上述期間內未能讀取的裁判書件數，含來源所列但無法解析的編號；其中所載的人物不在索引中，不為 0 時 incomplete 含 JUDGMENTS_NOT_READ",
+          "format": "int32"
+        },
+        "kinds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "所收集的裁判書種類：V 民事、M 刑事、A 行政、P 懲戒、C 憲法；只載於其他種類裁判書的人物不在查詢之列"
+        },
+        "courts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "所收集的法院，各以三碼代號表示；空陣列表示所有法院，否則只載於其他法院裁判書的人物不在查詢之列"
+        }
+      }
+    },
+    "LookedUpPerson": {
+      "required": [
+        "document",
+        "person"
+      ],
+      "type": "object",
+      "properties": {
+        "document": {
+          "description": "人物所在的公開文件（裁判書或網頁）：網址、標題、擷取與發布日期、內容雜湊，裁判書另有 judgmentId；不含內文與其他人物",
+          "$ref": "#/components/schemas/PageRecord"
+        },
+        "person": {
+          "description": "文件所載的此人：姓名寫法、位置、所載年齡與出生日期、識別資料、法律階段與各讀取者的答案及引文、事件",
+          "$ref": "#/components/schemas/PagePerson"
+        }
+      }
+    },
+    "LookupCoverage": {
+      "required": [
+        "indexReadAt"
+      ],
+      "type": "object",
+      "properties": {
+        "indexReadAt": {
+          "type": "string",
+          "description": "人物索引開始讀取的時間；此後才寫入的文件可能不在回答中",
+          "format": "date-time"
+        },
+        "judgments": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "description": "索引讀取時裁判書的收集範圍；未查裁判書，或尚無完成的收集時省略",
+              "$ref": "#/components/schemas/JudgmentCoverage"
+            }
+          ]
+        }
+      }
+    },
+    "LookupIncompleteness": {
+      "enum": [
+        "MORE_PAGES",
+        "JUDGMENTS_NOT_COLLECTED",
+        "INDEX_ROW_UNREADABLE",
+        "PAGE_NOT_READ",
+        "JUDGMENTS_NOT_READ"
+      ]
+    },
+    "LookupPersonsRequest": {
+      "type": "object",
+      "properties": {
+        "nameForms": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "subjectKind": {
+          "enum": [
+            "NATURAL_PERSON",
+            "LEGAL_PERSON"
+          ],
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "birthYear": {
+          "pattern": "^-?(?:0|[1-9]\\d*)$",
+          "type": [
+            "null",
+            "integer",
+            "string"
+          ],
+          "format": "int32"
+        },
+        "sources": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "enum": [
+              "JUDGMENT",
+              "WEB_PAGE"
+            ],
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "pageSize": {
+          "pattern": "^-?(?:0|[1-9]\\d*)$",
+          "type": [
+            "null",
+            "integer",
+            "string"
+          ],
+          "format": "int32"
+        },
+        "pageToken": {
+          "type": [
+            "null",
+            "string"
+          ]
+        }
+      }
+    },
+    "LookupPersonsResponse": {
+      "required": [
+        "schemaVersion",
+        "complete",
+        "incomplete",
+        "coverage",
+        "persons",
+        "leftOut"
+      ],
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "pattern": "^-?(?:0|[1-9]\\d*)$",
+          "type": [
+            "integer",
+            "string"
+          ],
+          "format": "int32"
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "incomplete": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/LookupIncompleteness"
+          }
+        },
+        "coverage": {
+          "$ref": "#/components/schemas/LookupCoverage"
+        },
+        "persons": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/LookedUpPerson"
+          }
+        },
+        "leftOut": {
+          "pattern": "^-?(?:0|[1-9]\\d*)$",
+          "type": [
+            "integer",
+            "string"
+          ],
+          "format": "int32"
+        },
+        "nextPageToken": {
+          "type": [
+            "null",
+            "string"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -6,10 +6,10 @@ namespace Aml.Services.PublicTextReading.Pages;
 
 public static class PageReceiving
 {
-    public static async Task<IReadOnlyList<ReceivedUrl>> ReceiveAsync(this IReceivedPages pages, IReadOnlyList<string?> urls, bool transient, CancellationToken ct)
+    public static async Task<IReadOnlyList<ReceivedUrl>> ReceiveAsync(this IPageSubmission pages, IReadOnlyList<string?> urls, CancellationToken ct)
     {
         var read = urls.Select(PageUrl.Read).ToList();
-        var submitted = new Queue<PageReceipt>(await pages.SubmitAsync([.. read.Where(r => r.Canonical is not null).Select(r => r.Canonical!)], transient, ct).ConfigureAwait(false));
+        var submitted = new Queue<PageReceipt>(await pages.SubmitAsync([.. read.Where(r => r.Canonical is not null).Select(r => r.Canonical!)], ct).ConfigureAwait(false));
         return [.. read.Select(r => r.Canonical is null ? new ReceivedUrl(null, r.Broken) : new ReceivedUrl(submitted.Dequeue(), null))];
     }
 
@@ -40,43 +40,51 @@ public sealed class PagesPendingException : Exception
     public PagesPendingException(string errorCode) : base(errorCode) { }
 }
 
-/// <summary>Pages received by URL, in process (external-sources.md#received-url-source-2): the receipts, the stored pages
-/// and their release; <see cref="PageFetcher"/> runs the fetches queued here.</summary>
+/// <summary>Pages by URL, in process (external-sources.md#received-url-source-2).</summary>
 public sealed class PageReceiver(IPageStore store, TimeProvider clock) : IReceivedPages
 {
-    /// <summary>Reuse of an outcome other than a kept page's READ, and the one-day bound of a transient page; the job key holds
-    /// the date, so a stored page is fetched at most once a day.</summary>
+    /// <summary>Reuse of an outcome other than a kept page's READ; the job key holds the UTC date, so a stored page has at most
+    /// one job a day.</summary>
     public static readonly TimeSpan MaxAge = TimeSpan.FromDays(1);
 
-    public async Task<IReadOnlyList<PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct)
+    /// <summary>How long after its latest request a page only searches submitted is held: a search run's longest life by its
+    /// defaults and room to raise them, checked at the start (platform-contract.md#transient-bound).</summary>
+    public static readonly TimeSpan TransientFor = TimeSpan.FromHours(2);
+
+    public Task<IReadOnlyList<PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, CancellationToken ct) => SubmitAsync(canonicalUrls, transient: false, ct);
+
+    public Task<IReadOnlyList<PageReceipt>> SubmitTransientAsync(IReadOnlyList<string> canonicalUrls, CancellationToken ct) => SubmitAsync(canonicalUrls, transient: true, ct);
+
+    private async Task<IReadOnlyList<PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct)
     {
         if (canonicalUrls.Count == 0) return [];
         var now = clock.GetUtcNow();
         var pageIds = canonicalUrls.Select(PageId.Of).ToList();
         var urls = canonicalUrls.Zip(pageIds).DistinctBy(u => u.Second).ToList();
-        var stored = (await store.SubmittedAsync([.. urls.Select(u => u.Second)], transient, now - MaxAge, ct).ConfigureAwait(false))
-            .ToDictionary(s => s.Page.PageId);
+        var stored = await StoredAsync(urls.Select(u => u.Second), transient, now, ct).ConfigureAwait(false);
         // Keyed by page id, never by URL: a lookup that misses names no URL.
-        var answers = urls.Where(u => stored.TryGetValue(u.Second, out var page) && Reused(page, now)).ToDictionary(u => u.Second, u => stored[u.Second].Page);
-        List<(PageReceipt, NewJob)> fetches = [.. urls.Where(u => !answers.ContainsKey(u.Second))
-            .Select(u => new PageReceipt(u.Second, u.First, PageStatus.Pending, now)).Select(receipt => (receipt, PageFetcher.Job(receipt)))];
-        foreach (var page in await QueueAsync(fetches, transient, ct).ConfigureAwait(false)) answers[page.PageId] = page;
+        var answers = urls.Where(u => Reused(stored.GetValueOrDefault(u.Second), now)).ToDictionary(u => u.Second, u => stored[u.Second].Page);
+        foreach (var page in await QueueAsync(urls.Where(u => !answers.ContainsKey(u.Second)).Select(u => u.First), transient, now, ct).ConfigureAwait(false))
+            answers[page.PageId] = page;
         return [.. pageIds.Select(id => answers[id])];
     }
 
-    private async Task<IReadOnlyList<PageReceipt>> QueueAsync(List<(PageReceipt, NewJob)> fetches, bool transient, CancellationToken ct) =>
-        fetches.Count == 0 ? [] : await store.QueueAsync(fetches, transient, ct).ConfigureAwait(false);
+    private async Task<Dictionary<PageId, StoredPage>> StoredAsync(IEnumerable<PageId> pageIds, bool transient, DateTimeOffset now, CancellationToken ct) =>
+        (await store.SubmittedAsync([.. pageIds], transient, now, now - TransientFor, ct).ConfigureAwait(false)).ToDictionary(s => s.Page.PageId);
+
+    private async Task<IReadOnlyList<PageReceipt>> QueueAsync(IEnumerable<string> urls, bool transient, DateTimeOffset now, CancellationToken ct)
+    {
+        List<(PageReceipt, NewJob)> fetches = [.. urls.Select(u => new PageReceipt(PageId.Of(u), u, PageStatus.Pending, now)).Select(receipt => (receipt, PageFetcher.Job(receipt)))];
+        return fetches.Count == 0 ? [] : await store.QueueAsync(fetches, transient, ct).ConfigureAwait(false);
+    }
 
     // A kept READ page is reused whatever its age: a published article rarely changes, and its reading names the versions
     // that made it (decisions.md#sources-and-list-types).
-    private static bool Reused(StoredPage stored, DateTimeOffset now) =>
-        stored.Page is { Status: not PageStatus.Pending, FetchedAt: { } at } page && ((stored.Kept && page.Status == PageStatus.Read) || now - at < MaxAge);
-
-    public Task ReleaseAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) => store.ReleaseAsync(pageIds, clock.GetUtcNow() - MaxAge, ct);
+    private static bool Reused(StoredPage? stored, DateTimeOffset now) =>
+        stored is { Page: { Status: not PageStatus.Pending, FetchedAt: { } at } page } && ((stored.Kept && page.Status == PageStatus.Read) || now - at < MaxAge);
 
     public async Task<PageRecord?> GetAsync(PageId pageId, CancellationToken ct) => (await GetWithJobAsync(pageId, ct).ConfigureAwait(false))?.Page;
 
-    /// <summary>With the FETCH_PAGE job it is queued under: only this host's own store knows it, the platform's client does not.</summary>
     public Task<PageUnderJob?> GetWithJobAsync(PageId pageId, CancellationToken ct) => store.GetAsync(pageId, ct);
 
     /// <summary>Bounds the memory of a many-page read (a page's text is at most 5,242,880 characters).</summary>

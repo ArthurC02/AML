@@ -122,7 +122,8 @@ public class PageCandidateTests
     // 證人 does not show the person is no suspect (a co-defendant testifying is written so): the stage decides.
     [InlineData(PersonReadBy.RuleRead, NewsParty.Witness, LegalStage.Indicted, "", "HIT", "")]
     [InlineData(PersonReadBy.RuleRead, NewsParty.Witness, LegalStage.Unknown, "", "UNKNOWN", "PAGE_STAGE_NOT_READ")]
-    [InlineData(PersonReadBy.RuleRead, NewsParty.Official, LegalStage.Convicted, "", "NOT_HIT", "PAGE_PERSON_NOT_SUSPECT")]
+    [InlineData(PersonReadBy.RuleRead, NewsParty.Official, LegalStage.Convicted, "STAGE_SECOND_LOOK_CONFIRMED", "UNKNOWN", "STAGE_SECOND_LOOK_CONFIRMED,PAGE_ROLE_AGAINST_CONVICTION")]
+    [InlineData(PersonReadBy.ModelRead, NewsParty.Official, LegalStage.Convicted, "", "HIT", "")]
     [InlineData(PersonReadBy.ModelRead, NewsParty.Victim, LegalStage.Alleged, "", "HIT", "")]
     [InlineData(PersonReadBy.ModelRead, NewsParty.Witness, LegalStage.Unknown, "", "UNKNOWN", "PAGE_STAGE_NOT_READ")]
     [InlineData(PersonReadBy.RuleRead, null, LegalStage.Unknown, "", "UNKNOWN", "PAGE_STAGE_NOT_READ")]
@@ -137,6 +138,31 @@ public class PageCandidateTests
 
         Assert.Equal((ListType.AdverseMedia, status, ConditionBasis.PageReading, stage, person.StageBasis, codes),
             (c.Type, EnumCodes.Code(c.Status), c.Basis, c.LegalStage, c.LegalStageBasis, string.Join(",", c.ReasonCodes)));
+    }
+
+    private const string NotHit = "NOT_HIT PAGE_PERSON_NOT_SUSPECT", Hit = "HIT ", NotRead = "UNKNOWN PAGE_STAGE_NOT_READ", Against = "UNKNOWN PAGE_ROLE_AGAINST_CONVICTION";
+
+    // A person the rules read, every stage by every party.
+    [Theory]
+    [InlineData(LegalStage.Unknown, NotRead, NotHit, NotRead, NotHit, NotRead)]
+    [InlineData(LegalStage.Alleged, Hit, NotHit, Hit, NotHit, Hit)]
+    [InlineData(LegalStage.Indicted, Hit, NotHit, Hit, NotHit, Hit)]
+    [InlineData(LegalStage.Wanted, Hit, NotHit, Hit, NotHit, Hit)]
+    [InlineData(LegalStage.Convicted, Hit, Against, Hit, Against, Hit)]
+    [InlineData(LegalStage.Acquitted, Hit, NotHit, Hit, NotHit, Hit)]
+    [InlineData(LegalStage.Dismissed, Hit, NotHit, Hit, NotHit, Hit)]
+    public void A_victim_s_or_an_official_s_word_concludes_not_hit_at_every_stage_but_a_conviction(
+        LegalStage stage, string suspect, string victim, string witness, string official, string noParty)
+    {
+        string Read(NewsParty? party)
+        {
+            var person = Person("張文華", ["張文華"], party, stage, PersonReadBy.RuleRead, []);
+            var profile = PageCandidates.Profile(person);
+            var c = Assert.Single(SourceConditions.FromPage(person, profile, AmlRelevanceStated.Read("張文華出席。", profile.Names)));
+            return $"{EnumCodes.Code(c.Status)} {string.Join(",", c.ReasonCodes)}";
+        }
+        Assert.Equal([suspect, victim, witness, official, noParty],
+            new[] { Read(NewsParty.Suspect), Read(NewsParty.Victim), Read(NewsParty.Witness), Read(NewsParty.Official), Read(null) });
     }
 
     [Theory]
@@ -278,11 +304,14 @@ public class PageCandidateTests
 
     // 證人 concludes nothing (a co-defendant testifying is written so): with no stage read for the witness the condition is
     // UNKNOWN; a stage the rules read for the name (here the indictment in the witness's own sentence) gives HIT. Either way
-    // the pair waits on review, never NOT_APPLICABLE.
+    // the pair waits on review, never NOT_APPLICABLE. A former official's title, or an official's beside a conviction, concludes nothing either.
     [Theory]
     [InlineData("〔本報記者／臺北報導〕林小華涉嫌詐欺，遭臺北地檢署提起公訴。證人王大明出庭作證。", ConditionStatus.Unknown, LegalStage.Unknown, "PAGE_STAGE_NOT_READ")]
     [InlineData("〔本報記者／臺北報導〕林小華涉嫌詐欺，遭臺北地檢署提起公訴，證人王大明出庭作證。", ConditionStatus.Hit, LegalStage.Indicted, "")]
-    public void The_customer_named_on_a_page_as_a_witness_is_not_concluded_no_suspect(string text, ConditionStatus status, LegalStage stage, string codes)
+    [InlineData("前法官王大明因收賄遭判處有期徒刑10年。", ConditionStatus.Hit, LegalStage.Convicted, "")]
+    [InlineData("律師王大明因詐欺遭判處有期徒刑10年。", ConditionStatus.Unknown, LegalStage.Convicted, "PAGE_ROLE_AGAINST_CONVICTION")]
+    [InlineData("前書記官王大明出席活動。", ConditionStatus.Unknown, LegalStage.Unknown, "PAGE_STAGE_NOT_READ")]
+    public void The_customer_named_on_a_page_as_a_witness_a_former_official_or_a_convicted_one_is_not_concluded_no_suspect(string text, ConditionStatus status, LegalStage stage, string codes)
     {
         var hit = Assert.Single(CaseAnalyzer.Analyze(Input(Page(text)), asOf: new DateOnly(2026, 11, 27)).Hits);
 

@@ -1,0 +1,49 @@
+#cloud-config
+# The Gemma instance's start on Container-Optimized OS, at every boot: the GPU driver, the weights disk, the Ollama container.
+# Never run: only a real instance proves it.
+write_files:
+  - path: /etc/systemd/system/gpu-driver.service
+    content: |
+      [Unit]
+      Description=Install the GPU driver
+      Wants=gcr-online.target docker.socket
+      After=gcr-online.target docker.socket
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=true
+      ExecStart=cos-extensions install gpu
+      ExecStart=/bin/mount --bind /var/lib/nvidia /var/lib/nvidia
+      ExecStart=/bin/mount -o remount,exec /var/lib/nvidia
+  - path: /etc/systemd/system/gemma.service
+    content: |
+      [Unit]
+      Description=Ollama serving Gemma
+      Requires=gpu-driver.service
+      After=gpu-driver.service
+
+      [Service]
+      Environment=HOME=/home/gemma
+      ExecStartPre=/bin/mkdir -p /home/gemma /mnt/disks/weights
+      ExecStartPre=/bin/sh -c 'mountpoint -q /mnt/disks/weights || mount -o ro,noload /dev/disk/by-id/google-weights /mnt/disks/weights'
+      ExecStartPre=/bin/sh -c 'docker-credential-gcr configure-docker --registries=${registry}'
+      # The host's own firewall accepts nothing but SSH.
+      ExecStartPre=/bin/sh -c 'iptables -w -C INPUT -p tcp --dport ${port} -j ACCEPT || iptables -w -A INPUT -p tcp --dport ${port} -j ACCEPT'
+      ExecStartPre=-/usr/bin/docker rm -f gemma
+      # The weights are read-only, so nothing is pruned; the model stays loaded.
+      ExecStart=/usr/bin/docker run --rm --name gemma --network host \
+        --volume /mnt/disks/weights:/models:ro \
+        --volume /var/lib/nvidia/lib64:/usr/local/nvidia/lib64:ro \
+        --volume /var/lib/nvidia/bin:/usr/local/nvidia/bin:ro \
+        --device /dev/nvidia0 --device /dev/nvidia-uvm --device /dev/nvidiactl \
+        --env LD_LIBRARY_PATH=/usr/local/nvidia/lib64 \
+        --env OLLAMA_HOST=0.0.0.0:${port} --env OLLAMA_MODELS=/models \
+        --env OLLAMA_NOPRUNE=1 --env OLLAMA_KEEP_ALIVE=-1 \
+        ${image}
+      ExecStop=/usr/bin/docker stop gemma
+      TimeoutStartSec=0
+      Restart=always
+      RestartSec=10
+runcmd:
+  - systemctl daemon-reload
+  - systemctl start --no-block gemma.service

@@ -7,6 +7,7 @@ using Aml.Api.PublicTextReading;
 using Aml.Api.Search;
 using Aml.Contracts.Json;
 using Aml.Core.PublicTextReading;
+using Aml.Core.SharedKernel;
 using Aml.Hosting.Host;
 using Aml.Hosting.PublicTextReading;
 using Aml.Hosting.Search;
@@ -46,24 +47,27 @@ builder.Services.AddSingleton(NameFrequencyConfiguration.Read(builder.Configurat
 builder.Services.AddSingleton(MatchWeightConfiguration.Read(builder.Configuration));
 builder.Services.AddSingleton(AnalysisConfiguration.Read(builder.Configuration));
 // With Platform:Url the platform reads, keeps the pages and searches, and this host composes no model, keeps no page and
-// reads no StageModels:*, NewsModels:* or Search:Provider setting (platform-contract.md).
+// reads no StageModels:* or NewsModels:* setting, nor the search's provider and allowlist (platform-contract.md).
 if (!builder.Services.AddPlatformReadings(builder.Configuration, batchOptions))
 {
     builder.Services.AddNewsModel(builder.Configuration);
     builder.Services.AddStageModels(builder.Configuration, batchOptions);
     builder.Services.AddSingleton<INewsStageReadings, InProcessNewsStageReadings>();
     builder.Services.AddPageReading();
-    builder.Services.AddWebSearchProvider(builder.Configuration);
+    builder.Services.AddGroundingSearch(builder.Configuration);
 }
 else
 {
     builder.Services.AddPageJobOwner();
 }
-// The search run and a Case's PIN_CASE_PAGES job are this host's in either mode.
+// The search run, the judgment lookup and a Case's PIN_CASE_PAGES job are this host's in either mode.
 builder.Services.AddSearchRuns(builder.Configuration, batchOptions);
 builder.Services.AddSingleton<SearchStore>();
 builder.Services.AddSingleton<ISearchStore>(sp => sp.GetRequiredService<SearchStore>());
 builder.Services.AddSingleton<IJobOwner>(sp => sp.GetRequiredService<SearchStore>());
+builder.Services.AddSingleton<JudgmentLookupStore>();
+builder.Services.AddSingleton<IJudgmentLookupStore>(sp => sp.GetRequiredService<JudgmentLookupStore>());
+builder.Services.AddSingleton<IJobOwner>(sp => sp.GetRequiredService<JudgmentLookupStore>());
 var casePages = builder.Configuration.GetSection("CasePages");
 var casePagesOptions = new CasePagesOptions
 {
@@ -73,7 +77,11 @@ var casePagesOptions = new CasePagesOptions
 casePagesOptions.Validate(batchOptions.Timeout);
 builder.Services.AddSingleton(casePagesOptions);
 builder.Services.AddSingleton<CasePagesService>();
+var lookupOptions = builder.Configuration.GetSection("JudgmentLookup").Get<JudgmentLookupOptions>() ?? new JudgmentLookupOptions();
+lookupOptions.Validate();
+builder.Services.AddSingleton(lookupOptions);
 builder.Services.AddSingleton<CaseSearchJob>();
+builder.Services.AddSingleton<CaseLookupJob>();
 builder.Services.AddSingleton<ProfileLineage>();
 builder.Services.AddSingleton(sp => ActivatorUtilities.CreateInstance<CaseService>(sp, HostSetup.AppVersion));
 builder.Services.AddSingleton<StoredCases>();
@@ -85,13 +93,14 @@ builder.Services.AddSingleton<CaseAnalysisJob>();
 builder.Services.AddSingleton<IJobHandler>(sp => sp.GetRequiredService<CaseAnalysisJob>());
 builder.Services.AddSingleton<IJobHandler>(sp => sp.GetRequiredService<CaseSearchJob>());
 builder.Services.AddSingleton<IJobHandler>(sp => sp.GetRequiredService<CasePagesService>());
+builder.Services.AddSingleton<IJobHandler>(sp => sp.GetRequiredService<CaseLookupJob>());
 builder.Services.AddSingleton<IListStore, ListStore>();
 builder.Services.AddSingleton<IProfileExports, ProfileExportReader>();
 builder.Services.AddSingleton<ListService>();
 builder.Services.AddSingleton<CaseCandidates>();
 builder.Services.AddSingleton<CaseInputGathering>();
 builder.Services.AddSingleton<CaseIntake>();
-// The Case report's sinks, a format each (GET /api/cases/{caseId}/report?format=).
+// The Case report's sinks, a format each (GET /api/v1/cases/{caseId}/report?format=).
 builder.Services.AddSingleton<ICaseReportSink, XlsxReportSink>();
 builder.Services.AddExceptionHandler<CaseInputProblemHandler>();
 builder.Services.AddExceptionHandler<RevisionConflictProblemHandler>();
@@ -117,8 +126,16 @@ builder.Services.AddRateLimiter(o =>
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
     foreach (var c in AmlJson.Options.Converters) o.SerializerOptions.Converters.Add(c);
-    o.SerializerOptions.TypeInfoResolver = o.SerializerOptions.TypeInfoResolver?.WithAddedModifier(AmlJson.CoreMembers);
+    o.SerializerOptions.TypeInfoResolver = o.SerializerOptions.TypeInfoResolver?.WithAddedModifier(AmlJson.CoreMembers)
+        .WithAddedModifier(RequestFields.RefuseUnknown(typeof(BatchItemRequest), typeof(FindCasesRequest), typeof(SearchProfilesRequest), typeof(PageRequest),
+            typeof(CaseUploadForm), typeof(ReanalysisForm)));
+    // Else the last of a repeated field wins, and an earlier pageIds is dropped without a word.
+    o.SerializerOptions.AllowDuplicateProperties = false;
 });
+// Else a body that does not bind is answered without its reason, which UnknownFieldProblemHandler reads.
+builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
+builder.Services.AddExceptionHandler<UnknownFieldProblemHandler>();
+builder.Services.AddProblemSchema();
 
 var app = builder.Build();
 RequestLineLogging.ThrowIfOn(app.Services.GetRequiredService<ILoggerFactory>());
@@ -141,13 +158,15 @@ app.MapHealthChecks("/health");
 app.MapOpenApi();
 app.UseSwaggerUI(o => o.SwaggerEndpoint("/openapi/v1.json", "AML PoC"));
 
-app.MapCases();
-app.MapBatches();
-app.MapProfiles();
-app.MapPages();
-app.MapCaseSearches();
-app.MapSearches();
-app.MapCodes();
+var api = app.MapGroup(BusinessApi.Root).ProducesProblems(StatusCodes.Status500InternalServerError);
+api.MapCases();
+api.MapBatches();
+api.MapProfiles();
+api.MapPages();
+api.MapCaseSearches();
+api.MapSearches();
+api.MapCaseLookups();
+api.MapCodes();
 
 app.Run();
 

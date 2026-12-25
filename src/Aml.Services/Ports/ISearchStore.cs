@@ -1,4 +1,5 @@
 using Aml.Core.Search;
+using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Services.Ports;
 
@@ -16,10 +17,12 @@ public interface ISearchStore
     /// <summary>A run whose job was dead-lettered reads FAILED with the job's error code.</summary>
     Task<SearchRun?> GetAsync(SearchId searchId, CancellationToken ct);
 
-    /// <summary>False, writing nothing, when <paramref name="leaseOwner"/> no longer holds the run's job.</summary>
+    /// <summary>The run asked for last, whatever became of it; null when the Case has none.</summary>
+    Task<SearchRun?> LatestAsync(CaseId caseId, CancellationToken ct);
+
+    /// <summary>False, writing nothing, when <paramref name="leaseOwner"/> no longer holds the run's job (below too).</summary>
     Task<bool> SaveAsync(SearchRun run, string leaseOwner, CancellationToken ct);
 
-    /// <inheritdoc cref="SaveAsync"/>
     Task<bool> SaveIntentAsync(SearchId searchId, SearchWriteIntent intent, string leaseOwner, CancellationToken ct);
 
     Task<SearchWriteIntent?> GetIntentAsync(SearchId searchId, CancellationToken ct);

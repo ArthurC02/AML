@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Aml.Core.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -20,7 +21,7 @@ public static partial class ProblemResponses
     public const string HttpError = ProblemCodes.HttpError;
     public const string InternalError = ProblemCodes.InternalError;
 
-    private const string TypePrefix = "/api/codes/";
+    private const string TypePrefix = BusinessApi.Root + "/codes/";
 
     public static string Type(string code) => TypePrefix + code;
 
@@ -38,7 +39,7 @@ public static partial class ProblemResponses
         StatusCodes.Status404NotFound => "Check the route in /openapi/v1.json and the id, taken unchanged from the response that created or listed the resource.",
         StatusCodes.Status408RequestTimeout => "Send the whole request body without pausing; the server stops waiting for a body that arrives too slowly.",
         StatusCodes.Status429TooManyRequests => "Retry after the seconds in Retry-After: the server builds only a few reports at a time (Api:ReportConcurrency, Api:ReportQueue).",
-        StatusCodes.Status413PayloadTooLarge => "Send fewer or smaller files per request: the request body is over the server's limit (Api:MaxRequestBytes).",
+        StatusCodes.Status413PayloadTooLarge => "Send fewer or smaller files per request: the request body is over the operation's limit, at most Api:MaxRequestBytes.",
         >= 500 => "Retry later; if it persists, report the traceId of this response.",
         _ => "Use the method and content type the operation declares in /openapi/v1.json.",
     };
@@ -50,6 +51,10 @@ public static partial class ProblemResponses
     public static ProblemHttpResult Of(int status, string code, string detail, string fix, params object[] errors) =>
         TypedResults.Problem(detail, type: Type(code), statusCode: status,
             extensions: new Dictionary<string, object?> { ["errors"] = errors, ["fix"] = fix });
+
+    /// <summary>The serializer has no exception of its own for a property the type does not have, only this message (RequestBodyTests
+    /// and RequestFieldsApiTests fail if a runtime words it otherwise).</summary>
+    public static bool IsUnknownField(JsonException e) => e.Message.Contains("could not be mapped to any .NET member", StringComparison.Ordinal);
 
     /// <summary>Without <paramref name="echoPath"/> only the matched route's template comes back, no part of a caller's URL.</summary>
     public static IServiceCollection AddCodedProblemDetails(this IServiceCollection services, ProblemCodeTexts texts, bool echoPath = true) =>

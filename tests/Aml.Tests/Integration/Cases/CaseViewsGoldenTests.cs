@@ -45,8 +45,8 @@ public class CaseViewsGoldenTests
 
         Assert.Equal([11, 1, 3, 5, 7, 9, 2, 4, 6, 8], s.Hits!.Select(l => l.HitNumber));
         Assert.Equal(1, s.Omitted);
-        Assert.Equal("/api/cases/c1/hits/11?revision=1&view=summary", s.Hits![0].Link);
-        Assert.Equal("/api/cases/c1/revisions/1", s.Revision);
+        Assert.Equal("/api/v1/cases/c1/hits/11?revision=1&view=summary", s.Hits![0].Link);
+        Assert.Equal("/api/v1/cases/c1/revisions/1", s.Revision);
     }
 
     [Fact]
@@ -169,7 +169,7 @@ public class CaseViewsGoldenTests
         var none = CaseViews.Hit(new CaseId("c1"), 1, Gc03.Value.Hit with { Stage3Row = 6, Support = [], Conflicts = [] });
         Assert.Null(none.DecisiveEvidence);
         Assert.Equal("僅前提條件相符", none.EvidenceNote);
-        Assert.Equal("/api/cases/c1/hits/1?view=detail&revision=1", none.Detail);
+        Assert.Equal("/api/v1/cases/c1/hits/1?view=detail&revision=1", none.Detail);
     }
 
     [Fact]

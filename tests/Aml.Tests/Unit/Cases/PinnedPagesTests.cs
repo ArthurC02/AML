@@ -74,8 +74,7 @@ public class PinnedPagesTests
     {
         public TimeSpan? Wait { get; private set; }
         public IReadOnlyList<PageId>? Asked { get; private set; }
-        public Task<IReadOnlyList<PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct) => throw new NotSupportedException();
-        public Task ReleaseAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, CancellationToken ct) => throw new NotSupportedException();
         public Task<PageRecord?> GetAsync(PageId pageId, CancellationToken ct) => throw new NotSupportedException();
         public async IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<PageId> pageIds, TimeSpan wait,
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)

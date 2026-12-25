@@ -16,3 +16,4 @@ __pycache__/
 .terraform/
 *.tfstate*
 *.tfvars
+tfplan.bin

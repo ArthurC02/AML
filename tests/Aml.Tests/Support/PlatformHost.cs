@@ -51,7 +51,9 @@ public static class RealTimeJobWorker
 {
     public static void Use(IServiceCollection s)
     {
-        foreach (var d in s.Where(d => !d.IsKeyedService && d.ImplementationType == typeof(JobWorker)).ToList()) s.Remove(d);
+        // A role of the platform has no worker, and gets none here.
+        if (s.FirstOrDefault(d => !d.IsKeyedService && d.ImplementationType == typeof(JobWorker)) is not { } worker) return;
+        s.Remove(worker);
         s.AddHostedService(sp => new JobWorker(sp.GetRequiredService<JobDispatcher>(), sp.GetRequiredService<BatchOptions>(), TimeProvider.System,
             sp.GetRequiredService<ILogger<JobWorker>>()));
     }

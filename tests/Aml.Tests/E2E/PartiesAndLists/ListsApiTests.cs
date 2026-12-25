@@ -35,7 +35,7 @@ public sealed class ListsApiTests(ApiHost api) : IClassFixture<ApiHost>
         var form = Files(("名單資料_90000501.txt", Profile("90000501")));
         form.Add(new ByteArrayContent(Encoding.GetEncoding(950).GetBytes(Profile("90000502"))), "files", "名單資料_90000502.txt");
 
-        var report = await Json(await api.CreateClient().PostAsync("/api/profiles/import", form, ct), ct);
+        var report = await Json(await api.CreateClient().PostAsync("/api/v1/profiles/import", form, ct), ct);
 
         Assert.Equal((2, "[\"名單資料_90000502.txt\"]"), (report.GetProperty("profiles").GetArrayLength(), report.GetProperty("encodingFallback").GetRawText()));
     }
@@ -49,60 +49,60 @@ public sealed class ListsApiTests(ApiHost api) : IClassFixture<ApiHost>
         var create = Files(caseFiles);
         create.Add(new StringContent("subject-11"), "subjectRef");
         create.Add(new StringContent("event-11"), "triggerEventId");
-        var created = await http.PostAsync("/api/cases", create, ct);
+        var created = await http.PostAsync("/api/v1/cases", create, ct);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var caseId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString();
 
         // First capture of the same text the Case used: version 1.
         var original = caseFiles.Single(f => f.Item1 == ProfileName).Item2;
-        var first = await Json(await http.PostAsync("/api/profiles/import", Files((ProfileName, original)), ct), ct);
+        var first = await Json(await http.PostAsync("/api/v1/profiles/import", Files((ProfileName, original)), ct), ct);
         Assert.Equal(1, first.GetProperty("profiles")[0].GetProperty("version").GetInt32());
         Assert.Equal(("90000011", "DJ:90000011"), (first.GetProperty("profiles")[0].GetProperty("profileId").GetString(), first.GetProperty("profiles")[0].GetProperty("profileKey").GetString()));
         Assert.Equal(["profiles", "rejected", "encodingFallback"], first.EnumerateObject().Select(p => p.Name));
 
         // Same content again: unchanged.
-        var again = await Json(await http.PostAsync("/api/profiles/import", Files((ProfileName, original)), ct), ct);
+        var again = await Json(await http.PostAsync("/api/v1/profiles/import", Files((ProfileName, original)), ct), ct);
         Assert.False(again.GetProperty("profiles")[0].GetProperty("changed").GetBoolean());
 
         // A changed Profile: full DOB. New version, the old one kept; the Case that used the Profile stays at revision 1.
         var updated = original.Replace("Date of Birth\t1973", "Date of Birth\t1973/6/12", StringComparison.Ordinal);
-        var refresh = await Json(await http.PostAsync("/api/profiles/import", Files((ProfileName, updated)), ct), ct);
+        var refresh = await Json(await http.PostAsync("/api/v1/profiles/import", Files((ProfileName, updated)), ct), ct);
         Assert.Equal(2, refresh.GetProperty("profiles")[0].GetProperty("version").GetInt32());
-        var c = await Json(await http.GetAsync($"/api/cases/{caseId}", ct), ct);
+        var c = await Json(await http.GetAsync($"/api/v1/cases/{caseId}", ct), ct);
         Assert.Equal(1, c.GetProperty("case").GetProperty("currentRevision").GetInt32());
-        var versions = await Json(await http.GetAsync("/api/profiles/DJ:90000011/versions", ct), ct);
+        var versions = await Json(await http.GetAsync("/api/v1/profiles/DJ:90000011/versions", ct), ct);
         Assert.Equal(2, versions.GetArrayLength());
 
         // Retrieval: search, direct reference, and a Case's own candidates.
-        var search = await Json(await http.GetAsync("/api/profiles/search?name=" + Uri.EscapeDataString("鍾仁聲"), ct), ct);
+        var search = await Json(await http.PostAsJsonAsync("/api/v1/profiles/search", new { name = "鍾仁聲" }, ct), ct);
         Assert.Equal(("DJ:90000011", "90000011", "EXACT_ALIAS"), (search[0].GetProperty("profileKey").GetString(), search[0].GetProperty("profileId").GetString(), search[0].GetProperty("route").GetString()));
-        var direct = await Json(await http.GetAsync("/api/profiles/DJ:90000011?view=summary", ct), ct);
+        var direct = await Json(await http.GetAsync("/api/v1/profiles/DJ:90000011?view=summary", ct), ct);
         Assert.Equal((2, "DJ:90000011"), (direct.GetProperty("version").GetInt32(), direct.GetProperty("profileKey").GetString()));
         // The summary holds no identifier values; the full view, the default, is the Profile as read.
-        Assert.Equal("/api/profiles/90000011?version=2&view=full", direct.GetProperty("full").GetString());
+        Assert.Equal("/api/v1/profiles/90000011?version=2&view=full", direct.GetProperty("full").GetString());
         Assert.Equal(
             ["profileId", "profileKey", "version", "latestVersion", "contentHash", "capturedAt", "recordType", "gender", "names",
                 "citizenship", "categories", "keywords", "roles", "officialList", "furtherOfficialLists", "findings", "full"],
             direct.EnumerateObject().Select(p => p.Name));
         var full = await Json(await http.GetAsync(direct.GetProperty("full").GetString(), ct), ct);
-        Assert.Equal(full.GetRawText(), (await Json(await http.GetAsync("/api/profiles/DJ:90000011", ct), ct)).GetRawText());
+        Assert.Equal(full.GetRawText(), (await Json(await http.GetAsync("/api/v1/profiles/DJ:90000011", ct), ct)).GetRawText());
         Assert.Equal(direct.GetProperty("names").GetRawText(), full.GetProperty("profile").GetProperty("names").GetRawText());
         Assert.Equal(1973, full.GetProperty("profile").GetProperty("datesOfBirth")[0].GetProperty("year").GetInt32());
-        Assert.Equal(1, (await Json(await http.GetAsync("/api/profiles/90000011?version=1", ct), ct)).GetProperty("version").GetInt32());
-        var controlled = await Json(await http.GetAsync($"/api/cases/{caseId}/candidates", ct), ct);
+        Assert.Equal(1, (await Json(await http.GetAsync("/api/v1/profiles/90000011?version=1", ct), ct)).GetProperty("version").GetInt32());
+        var controlled = await Json(await http.GetAsync($"/api/v1/cases/{caseId}/candidates", ct), ct);
         Assert.Equal(1, controlled.GetArrayLength()); // two candidate rows, one Profile
         Assert.Equal(("DJ:90000011", "90000011"), (controlled[0].GetProperty("profileKey").GetString(), controlled[0].GetProperty("profileId").GetString()));
 
-        var missing = await http.GetAsync("/api/profiles/search", ct);
+        var missing = await http.PostAsJsonAsync("/api/v1/profiles/search", new { }, ct);
         Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
-        Assert.Equal("/api/codes/INVALID_REQUEST", (await missing.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("type").GetString());
+        Assert.Equal("/api/v1/codes/INVALID_REQUEST", (await missing.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("type").GetString());
 
         // Wiring: an HTML page and its .txt export hash to one Profile version; merges list refused merges apart.
-        await http.PostAsync("/api/profiles/import", Files(("名單資料_123.txt", "Profile_ID:\t123\nGender:\tMale\n")), ct);
-        var html = await Json(await http.PostAsync("/api/profiles/import", Files(("名單資料_123.html",
+        await http.PostAsync("/api/v1/profiles/import", Files(("名單資料_123.txt", "Profile_ID:\t123\nGender:\tMale\n")), ct);
+        var html = await Json(await http.PostAsync("/api/v1/profiles/import", Files(("名單資料_123.html",
             "<html><body><table><tr><td>Profile_ID</td><td>123</td></tr><tr><td>Gender</td><td>Male</td></tr></table></body></html>")), ct), ct);
         Assert.Equal(1, html.GetProperty("profiles")[0].GetProperty("version").GetInt32());
-        var merges = await Json(await http.GetAsync("/api/profiles/merges", ct), ct);
+        var merges = await Json(await http.GetAsync("/api/v1/profiles/merges", ct), ct);
         Assert.Equal(JsonValueKind.Array, merges.GetProperty("rejected").ValueKind);
     }
 }

@@ -50,11 +50,10 @@ public class PageReceiverWaitTests
         }
 
         public Task<PageUnderJob?> GetAsync(PageId pageId, CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<PageId> pageIds, bool transient, DateTimeOffset before, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<PageId> pageIds, bool transient, DateTimeOffset now, DateTimeOffset before, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<PageReceipt>> QueueAsync(IReadOnlyList<(PageReceipt Page, NewJob Job)> pages, bool transient, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> SaveAsync(PageUnderJob stored, CancellationToken ct) => throw new NotSupportedException();
         public Task<int> QueueStrandedAsync(DateTimeOffset before, Func<PageReceipt, NewJob> job, CancellationToken ct) => throw new NotSupportedException();
-        public Task ReleaseAsync(IReadOnlyList<PageId> pageIds, DateTimeOffset before, CancellationToken ct) => throw new NotSupportedException();
     }
 
     private static PageReceiver Service(Store store, ManualTimeProvider clock) => new(store, clock);
@@ -221,7 +220,7 @@ public class PageReceiverWaitTests
         Assert.Equal(0, store.Polls);
     }
 
-    // A page released (or past the one-day bound) while the read waits has no receipt: it is yielded null.
+    // A page removed at the transient bound while the read waits has no receipt: it is yielded null.
     [Fact]
     public async Task A_page_gone_while_waiting_is_yielded_null()
     {

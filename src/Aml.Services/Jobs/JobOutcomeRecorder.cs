@@ -40,8 +40,8 @@ internal sealed class JobOutcomeRecorder(IJobStore queue, BatchOptions options, 
     {
         var released = await queue.ReleaseAsync(job.JobId, job.LeaseOwner, options.MaxReleases, options.MaxAttempts, clock.GetUtcNow(), CancellationToken.None).ConfigureAwait(false);
         if (released is null) warn($"Job {job.JobId}: not released on shutdown, its lease had passed to another worker");
-        if (released == JobStatus.DeadLetter) JobTelemetry.JobAttempts.Add(1, new("outcome", "DEAD_LETTER"), new("error_code", JobOutcome.ReleaseLimit));
-        else JobTelemetry.JobAttempts.Add(1, new KeyValuePair<string, object?>("outcome", "RELEASED"));
+        if (released == JobStatus.DeadLetter) JobTelemetry.Failed(JobOutcome.ReleaseLimit, deadLetter: true);
+        else JobTelemetry.Ended("RELEASED");
     }
 
     public async Task RenewLeaseBeforeWriteAsync(ClaimedJob job, CancellationToken ct)
@@ -97,13 +97,13 @@ internal sealed class JobOutcomeRecorder(IJobStore queue, BatchOptions options, 
         // Outcome writes take no token: once the analysis is stored, a stopping host still records it.
         if (!await queue.CompleteAsync(job.JobId, job.LeaseOwner, done.CaseId, done.Revision, clock.GetUtcNow(), CancellationToken.None).ConfigureAwait(false))
             warn($"Job {job.JobId}: completed, but its lease had passed to another worker; the job state was left to that worker");
-        JobTelemetry.JobAttempts.Add(1, new KeyValuePair<string, object?>("outcome", "SUCCEEDED"));
+        JobTelemetry.Ended("SUCCEEDED");
     }
 
     // Never spends the attempt budget or dead-letters.
     private async Task DeferAsync(ClaimedJob job, JobOutcome.Defer d)
     {
-        JobTelemetry.JobAttempts.Add(1, new("outcome", "DEFERRED"), new("error_code", d.Code));
+        JobTelemetry.Deferred(d.Code);
         var after = d.Backoff ? ExponentialBackoff(job.AttemptCount) : options.RetryDelay;
         if (!await queue.DeferAsync(job.JobId, job.LeaseOwner, d.Code, clock.GetUtcNow() + after, CancellationToken.None).ConfigureAwait(false))
             warn($"Job {job.JobId}: deferral not recorded, its lease had passed to another worker");
@@ -113,7 +113,7 @@ internal sealed class JobOutcomeRecorder(IJobStore queue, BatchOptions options, 
 
     private async Task FailAsync(ClaimedJob job, string errorCode, bool deadLetter)
     {
-        JobTelemetry.JobAttempts.Add(1, new("outcome", deadLetter ? "DEAD_LETTER" : "RETRY"), new("error_code", errorCode));
+        JobTelemetry.Failed(errorCode, deadLetter);
         var now = clock.GetUtcNow();
         var next = now + ExponentialBackoff(job.AttemptCount);
         if (!await queue.FailAsync(job.JobId, job.LeaseOwner, deadLetter, errorCode, next, now, CancellationToken.None).ConfigureAwait(false))

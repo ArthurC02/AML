@@ -1,10 +1,11 @@
 using System.Globalization;
-using System.Text.Json;
-using Aml.Contracts.Json;
 using Aml.Contracts.PublicTextReading;
 using Aml.Core.PublicTextReading;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Hosting.Host;
+using Aml.Hosting.PublicTextReading;
+using Aml.Platform.Host;
+using Aml.Services.Jobs;
 using Aml.Services.PublicTextReading.Stages;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -14,9 +15,19 @@ internal static class ReadingsEndpoints
 {
     public const string Tag = "Readings";
 
-    private const string Fix = "Send {\"items\": [{\"texts\": [\"…\"], \"names\": [\"…\"]}], \"asOf\": \"2026-12-01\"}: at least one item, each with at least one text, "
-        + "no text over 5,242,880 characters, its names (possibly none), none of them blank, and, if given, one publication date per text (null where it has none), "
-        + "each a real publication date (1990 or later), and an asOf of 1990 or later.";
+    private const string Fix = "Send {\"items\": [{\"texts\": [\"…\"], \"names\": [\"…\"], \"publishedOn\": [{\"year\": 2026, \"month\": 12, \"day\": 1}], \"digestOnly\": false}], \"asOf\": \"2026-12-01\"}: "
+        + "at least one item, each with at least one text, no text over 5,242,880 characters, its names (possibly none), none of them blank, and, if given, one publication date per text "
+        + "(null where it has none), each a real publication date (1990 or later), and an asOf of 1990 or later; publishedOn, digestOnly and asOf may be left out, and there is no other field.";
+
+    public static void AddReadings(this IServiceCollection services, IConfiguration configuration, BatchOptions batchOptions)
+    {
+        // Batch:Timeout also bounds the language-model budget: the bank's analysis awaits this answer within its own deadline.
+        services.AddStageModels(configuration, batchOptions, servesJudgments: true);
+        // The items of one request are one analysis: one language-model budget, the questions in item order.
+        services.AddSingleton<INewsStageReadings, InProcessNewsStageReadings>();
+        services.AddNewsModel(configuration);
+        services.AddSingleton<AttachedNewsReadings>();
+    }
 
     public static void MapReadings(this IEndpointRouteBuilder app)
     {
@@ -33,14 +44,15 @@ internal static class ReadingsEndpoints
             + "The items of one request are read as one analysis: the language model's single time budget is spent across them and its questions are asked "
             + "in item order. Answered synchronously; nothing of the request is kept, logged or traced but its request id; a news model that fails answers 500. No items, an item without a text, without "
             + "its names, with a blank name, with a text over 5,242,880 characters, with a publishedOn list of another length than its texts or with a publication date that is not a "
-            + "real one (before 1990, a placeholder) is INVALID_REQUEST, errors[] naming the item by index, and so is an asOf before 1990; a body that is not readable JSON is INVALID_REQUEST with a fixed detail that quotes nothing of it, and a body that is not application/json is HTTP_ERROR (415).")
+            + "real one (before 1990, a placeholder) is INVALID_REQUEST, errors[] naming the item by index, and so is an asOf before 1990; a body that is not readable JSON (MALFORMED) or has another field than these, matched by case (UNKNOWN_FIELD), is INVALID_REQUEST with a fixed detail that quotes nothing of it, and a body that is not application/json is HTTP_ERROR (415).")
+        .ProducesBodyProblems()
         .WithName("readText")
         .WithTags(Tag);
     }
 
     private static async Task<Results<Ok<ReadTextResponse>, ProblemHttpResult>> ReadTextAsync(HttpRequest http, AttachedNewsReadings readings, CancellationToken ct)
     {
-        var (request, refused) = await ReadBodyAsync(http, ct);
+        var (request, refused) = await RequestBody.ReadAsync<ReadTextRequest>(http, Fix, ct);
         if (refused is not null) return refused;
         if (Errors(request) is { Count: > 0 } errors)
             return ProblemResponses.Of(ProblemResponses.InvalidRequest, "Some items cannot be read.", Fix, [.. errors]);
@@ -48,22 +60,6 @@ internal static class ReadingsEndpoints
             [.. item.Names!.Select(n => n!)], item.PublishedOn, item.DigestOnly == true)).ToList();
         var (read, digests) = await readings.ReadAsync(requests, request.AsOf, ct);
         return TypedResults.Ok(new ReadTextResponse(ReadTextResponse.CurrentSchemaVersion, [.. requests.Select(r => read[r.ReadingKey].Stage)], digests));
-    }
-
-    // Not bound by the framework, which logs a parser's message quoting the character it stopped at.
-    private static async Task<(ReadTextRequest? Request, ProblemHttpResult? Refused)> ReadBodyAsync(HttpRequest http, CancellationToken ct)
-    {
-        if (!http.HasJsonContentType())
-            return (null, ProblemResponses.Of(StatusCodes.Status415UnsupportedMediaType, ProblemResponses.HttpError, "The body is not JSON.",
-                "Send the body as application/json.", new { parameter = "body", problem = "TYPE" }));
-        try
-        {
-            return (await JsonSerializer.DeserializeAsync<ReadTextRequest>(http.Body, AmlJson.Options, ct), null);
-        }
-        catch (Exception e) when (e is JsonException or ArgumentOutOfRangeException) // a date its type cannot hold (month 13)
-        {
-            return (null, ProblemResponses.Of(ProblemResponses.InvalidRequest, "The body is not readable JSON.", Fix, new { parameter = "body", problem = "MALFORMED" }));
-        }
     }
 
     // Never a value of the request.

@@ -29,7 +29,7 @@ public static partial class ExplanationBuilder
         if (p.ProfileKey.IsPageFirm)
             return SummarySentences.PageFirmData(p.ProfileKey, Cite(sources), OrMissing(judgment?.Category is { } c ? EnumCodes.Code(c) : null),
                 OrMissing(judgment?.Tier is { } t ? EnumCodes.Code(t) : null), conditions);
-        if (p.ProfileKey.IsWeb)
+        if (p.ProfileKey.IsOfDocument)
             return SummarySentences.PagePersonData(p.ProfileKey, Cite(sources), conditions, hasNews ? news[0].UpdatedOn : null,
                 p.Findings.Contains(Findings.ModelRead) ? Findings.ModelRead : null);
         return SummarySentences.ProfileData(p.ProfileKey, Join(categories), Cite(sources.Where(x => x.UsedFor == SourceUse.ProfileRecord)), conditions,
@@ -85,7 +85,7 @@ public static partial class ExplanationBuilder
             + (disagreeing.Length > 0 ? SummarySentences.SourcesDisagree(disagreeing) : "");
     }
 
-    // Said in words first; every code stays, in brackets, so the sentence can still be traced to /api/codes.
+    // Said in words first; every code stays, in brackets, so the sentence can still be traced to /api/v1/codes.
     private static string Conclusion(HitResult h) =>
         (h.Identity.Decision == IdentityDecision.Match
             ? (h.Identity.ReasonCodes is [var first, ..] ? first : null) switch

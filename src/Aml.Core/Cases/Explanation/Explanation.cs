@@ -13,8 +13,8 @@ public sealed record ComparisonRow(
     [property: Description("比對項目（固定順序：中文姓名、英文姓名、國籍／所在地國家、年齡（出生日期）、性別、證件號碼／統編、地址、職業／任職機構、其他可識別身分資訊）")] string Field,
     [property: Description("受檢對象的值；證件與參考號碼已遮罩")][property: Sensitivity(Sensitivity.Identifier)] string? SubjectValue,
     [property: Description("名單的值；證件已遮罩")][property: Sensitivity(Sensitivity.Identifier)] string? ProfileValue,
-    [property: Description("比對狀態，見 /api/codes")] ComparisonStatus Status,
-    [property: Description("差異代碼，多個以「；」連接，見 /api/codes")] string? Difference,
+    [property: Description("比對狀態，見 /api/v1/codes")] ComparisonStatus Status,
+    [property: Description("差異代碼，多個以「；」連接，見 /api/v1/codes")] string? Difference,
     [property: Description("給複核人員的說明文字，例如報導年齡的推算")][property: Sensitivity(Sensitivity.Personal)] string? Note = null);
 
 public sealed record RelatedParty(
@@ -35,7 +35,7 @@ public sealed record ExplanationSummary(
 public sealed record HitExplanation(
     [property: Description("hit 編號，從 1 開始")] int HitNumber,
     [property: Description("受檢對象：客戶或關聯人（關係）與姓名")][property: Sensitivity(Sensitivity.Personal)] string ScreenedSubject,
-    [property: Description("名單編號（/api/profiles 路由使用）")] ProfileId ProfileId,
+    [property: Description("名單編號（/api/v1/profiles 路由使用）")] ProfileId ProfileId,
     [property: Description("名單鍵（DJ:<名單編號>）")] ProfileKey ProfileKey,
     [property: Description("名單主要姓名")][property: Sensitivity(Sensitivity.Personal)] string? ProfileName,
     [property: Description("疑似名單表中命中的姓名")][property: Sensitivity(Sensitivity.Personal)] IReadOnlyList<string> MatchedNames,
@@ -58,7 +58,7 @@ public sealed record HitExplanation(
     [property: Description("待審核組合的傾向（只在 REVIEW 旁）：TOWARD_NO_MATCH 寫成不符合（待審核）、TOWARD_MATCH 寫成符合（待審核），結果仍為 REVIEW；其餘為 NONE")] Leaning Leaning,
     [property: Description("第 22 條建議，僅供參考")] DispositionRecommendation Disposition,
     [property: Description("身分判斷的理由碼")] IReadOnlyList<string> ReasonCodes,
-    [property: Description("資料品質 finding，見 /api/codes")] IReadOnlyList<string> DataQualityFindings,
+    [property: Description("資料品質 finding，見 /api/v1/codes")] IReadOnlyList<string> DataQualityFindings,
     [property: Description("來源；Ref 在摘要中以 [S#] 引用")] IReadOnlyList<ExplanationSource> Sources,
     [property: Description("五段式摘要")] ExplanationSummary Summary,
     [property: Description("附加新聞的人物、事件與固定句型摘要，依規則讀出；不影響任何判斷。沒有附加新聞時為 null；有多則時為第一則的")] NewsDigest? NewsDigest = null)
@@ -89,7 +89,9 @@ public sealed record CaseExplanation(
     [property: Description("缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵")] IReadOnlyList<ProfileKey> NotEvaluatedProfiles,
     [property: Description("自輸入檔讀入的舊決定，從不成為系統判斷")] IReadOnlyList<ImportedDecision> ImportedDecisions,
     [property: Description("與前一個生效 revision 的差異；之前沒有生效的 revision 時為 null")] IReadOnlyList<PairChange>? ChangesFromPreviousRevision,
-    [property: Description("案件網址（pageUrls）中未讀入的網頁數，仍在讀取的也計入；大於 0 時案件不結案，沒有時省略；各頁見 result.requestedPages")] int? RequestedPagesNotRead = null)
+    [property: Description("案件網址（pageUrls）中未讀入的網頁數，仍在讀取的也計入；大於 0 時案件不結案，沒有時省略；各頁見 result.requestedPages")] int? RequestedPagesNotRead = null,
+    [property: Description("裁判書查詢的說明：是否完整、缺漏原因、收集範圍與未比對的人數；案件未查詢裁判書時省略，結構化內容見 result.judgmentLookup")] string? JudgmentLookup = null,
+    [property: Description("網頁搜尋的說明：最近一次搜尋保留的網頁有未讀取的頁數，不得視為查無相關網頁；都已讀取或沒有搜尋時省略，結構化內容見 result.latestSearch")] string? WebSearch = null)
 {
     [property: Description("儲存格式版本")]
     public int SchemaVersion { get; init; } = StoredFormat.Version;

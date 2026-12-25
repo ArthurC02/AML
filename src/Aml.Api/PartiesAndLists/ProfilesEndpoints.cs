@@ -2,6 +2,7 @@ using Aml.Api.Host;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel.Ids;
+using Aml.Hosting.Host;
 using Aml.Services.PartiesAndLists;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.OpenApi;
@@ -17,19 +18,26 @@ internal static class ProfilesEndpoints
 
     public static void MapProfiles(this IEndpointRouteBuilder app)
     {
-        var profiles = app.MapGroup("/api/profiles").DisableAntiforgery();
+        var profiles = app.MapGroup("/profiles").DisableAntiforgery();
 
         profiles.MapPost("/import", ImportProfilesAsync)
         .WithSummary("Capture Profiles into the list database")
-        .WithDescription("Upload 名單資料_<id>.txt (or .html). An unchanged file keeps its version; a changed one becomes a new version and the old one is kept. No existing Case changes. A file whose name and Profile_ID differ, or one Profile in two formats, is rejected. A Case's own files are sent with POST /api/cases.")
+        .WithDescription("Upload 名單資料_<id>.txt (or .html). An unchanged file keeps its version; a changed one becomes a new version and the old one is kept. No existing Case changes. A file whose name and Profile_ID differ, or one Profile in two formats, is rejected. A Case's own files are sent with POST /api/v1/cases.")
         .WithName("importProfiles")
-        .WithTags(Tags.Profiles);
+        .WithTags(Tags.Profiles)
+        .AddOpenApiOperationTransformer((op, _, _) =>
+        {
+            ((OpenApiSchema)op.RequestBody!.Content!["multipart/form-data"].Schema!).AdditionalPropertiesAllowed = false;
+            return Task.CompletedTask;
+        })
+        .ProducesProblems(400, 408, 413, 415);
 
-        profiles.MapGet("/search", SearchProfilesAsync)
+        profiles.MapPost("/search", SearchProfilesAsync)
         .WithSummary("Search the list database by name (INDEX_SEARCH)")
-        .WithDescription("Counted by Profile, not alias row; exact alias matches come first, then whole-name reading matches, and neither is cut. The score ranks candidates only; it is never an identity probability. A list still being imported answers 503 LIST_CHANGING with Retry-After.")
+        .WithDescription("Send JSON {name, top}: the name travels in the body because URLs are logged; top is 1 to 100, 10 when left out. Counted by Profile, not alias row; exact alias matches come first, then whole-name reading matches, and neither is cut. The score ranks candidates only; it is never an identity probability. A list still being imported answers 503 LIST_CHANGING with Retry-After.")
         .WithName("searchProfiles")
-        .WithTags(Tags.Profiles);
+        .WithTags(Tags.Profiles)
+        .ProducesProblems(400, 408, 413, 415, 503);
 
         profiles.MapGet("/merges", ListProfileMergesAsync)
         .WithSummary("Profiles that describe the same person: shared document key or recorded source link, never name similarity")
@@ -43,29 +51,32 @@ internal static class ProfilesEndpoints
         .WithSummary("One captured Profile (DIRECT_REFERENCE): view=full (default) as read, view=summary without identifier values; the latest version, or ?version=; the ID may carry the DJ: prefix")
         .WithDescription("view=full returns the Profile as read, with dates of birth, documents, addresses and sources. view=summary gives who a Profile is and why it is listed: names, gender, citizenship, categories, roles and the official-list entry. Both carry the version, latest version and content hash.")
         .WithName("getProfile")
-        .WithTags(Tags.Profiles);
+        .WithTags(Tags.Profiles)
+        .ProducesProblems(400, 404);
 
         profiles.MapGet("/{profileId}/versions", ListProfileVersionsAsync)
         .WithSummary("Every captured version of one Profile, with its content hash")
-        .WithDescription("When a Profile changed; the content of a version is at GET /api/profiles/{profileId}?version=.")
+        .WithDescription("When a Profile changed; the content of a version is at GET /api/v1/profiles/{profileId}?version=.")
         .WithName("listProfileVersions")
-        .WithTags(Tags.Profiles);
+        .WithTags(Tags.Profiles)
+        .ProducesProblems(404);
     }
 
-    private static async Task<Results<Ok<ImportReport>, ProblemHttpResult>> ImportProfilesAsync(IFormFileCollection files, ListService service, CancellationToken ct)
+    private static async Task<Results<Ok<ImportReport>, ProblemHttpResult>> ImportProfilesAsync(IFormFileCollection files, HttpRequest request, ListService service, CancellationToken ct)
     {
+        if (RequestFields.Unknown<ProfileUploadForm>(await request.ReadFormAsync(ct)) is { } unknown) return unknown;
         var (bytes, error) = await ReadBytesAsync(files, ct);
         if (bytes is null) return error!;
         var (contents, fallback) = DecodeAll(bytes);
         return TypedResults.Ok(await service.ImportAsync(contents, ct, fallback));
     }
 
-    private static async Task<Results<Ok<IReadOnlyList<RetrievedCandidate>>, ProblemHttpResult>> SearchProfilesAsync(string? name, int? top, ListService service, CancellationToken ct)
+    private static async Task<Results<Ok<IReadOnlyList<RetrievedCandidate>>, ProblemHttpResult>> SearchProfilesAsync(SearchProfilesRequest request, ListService service, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(name))
-            return Problems.Of(Problems.InvalidRequest, "name is required.", "Add ?name= with the name to search for.", new { parameter = "name" });
-        if (ListProblems.Top(top) is { } invalid) return invalid;
-        return TypedResults.Ok(await service.SearchAsync(name, top ?? DefaultTop, ct));
+        if (string.IsNullOrWhiteSpace(request.Name))
+            return Problems.Of(Problems.InvalidRequest, "name is required.", "Send {\"name\": \"…\"} with the name to search for.", new { parameter = "name" });
+        if (ListProblems.Top(request.Top) is { } invalid) return invalid;
+        return TypedResults.Ok(await service.SearchAsync(request.Name, request.Top ?? DefaultTop, ct));
     }
 
     private static async Task<Ok<MergeResult>> ListProfileMergesAsync(ListService service, CancellationToken ct) => TypedResults.Ok(await service.MergesAsync(ct));
@@ -97,5 +108,10 @@ internal static class ProfilesEndpoints
             };
         });
 }
+
+/// <summary>The fields of the import's form (<see cref="RequestFields"/>), never bound.</summary>
+internal sealed record ProfileUploadForm(IFormFileCollection Files);
+
+internal sealed record SearchProfilesRequest(string? Name, int? Top);
 
 internal sealed record ProfileVersionResponse(ProfileId ProfileId, ProfileKey ProfileKey, int Version, string ContentHash, DateTimeOffset CapturedAt);

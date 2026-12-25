@@ -16,7 +16,7 @@ public class StoredCasesTests
     private static readonly DateTimeOffset T0 = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
 
     // "effective": revision 2 of 3 is effective; "none": revision 1 written, none effective. Each revision's hit 1 names its revision.
-    private static readonly StoredCases Stored = new(new Store());
+    private static readonly StoredCases Stored = new(new Store(), null!, null!);
 
     [Theory]
     [InlineData("effective", 1, null, 2)]

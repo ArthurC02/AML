@@ -17,7 +17,7 @@ using Aml.Services.PublicTextReading.Stages;
 namespace Aml.Services.Cases;
 
 /// <summary>Sole writer of Case state.</summary>
-/// <remarks>ponytail: POST /api/cases analyzes inline; high-volume callers use POST /api/batches.</remarks>
+/// <remarks>ponytail: POST /api/v1/cases analyzes inline; high-volume callers use POST /api/v1/batches.</remarks>
 public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneInfo timeZone, string appVersion, ProfileLineage profiles,
     INewsModel? newsModel = null, IEnumerable<IStageReader>? stageReaders = null,
     StageReaderObserver? observeStageReader = null, StageCallObserver? observeStageCall = null, NameFrequencyPolicy? nameFrequency = null,

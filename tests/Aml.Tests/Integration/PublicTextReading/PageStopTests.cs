@@ -135,9 +135,9 @@ public sealed class PageStopTests : IDisposable
     }
 
     // Two transient pages past the bound, found by one removal; while it deletes the first page's job, the second is requested
-    // again (its request time refreshed) or submitted kept. The first page goes with its job; the second stays, with its job.
+    // again (its latest request written) or submitted kept. The first page goes with its job; the second stays, with its job.
     [Theory]
-    [InlineData("requested_at = '2026-11-05T00:00:02.0000000Z'")]
+    [InlineData("last_requested_at = '2026-11-05T00:00:02.0000000Z'")]
     [InlineData("transient = 0")]
     public async Task A_page_requested_again_or_kept_after_the_removal_found_it_stays_with_its_job(string meanwhile)
     {
@@ -158,7 +158,7 @@ public sealed class PageStopTests : IDisposable
                 $"BEGIN UPDATE web_page SET {meanwhile} WHERE page_id = '{secondId}'; END;");
         var second = (await StateAsync(_stopped, ct)).Where(s => s.Contains(secondId, StringComparison.Ordinal)).ToList();
 
-        await pages.ReleaseAsync([], ct);
+        await pages.RunBoundAsync(ct);
 
         var left = await StateAsync(_stopped, ct);
         Assert.Equal(2, left.Length); // the second page and its job
@@ -166,13 +166,10 @@ public sealed class PageStopTests : IDisposable
         Assert.Equal(second[1], left[1]);
     }
 
-    // A transient page READ removed, by its release or by the one-day bound: its jobs deleted, the page not. Meanwhile the page
-    // is answered as stored; the next release or submit removes it, and the same URL is then queued anew as after an
-    // uninterrupted removal. Run again, the removal changes nothing.
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task A_page_whose_jobs_went_before_it_is_removed_by_the_next_removal(bool released)
+    // A transient page READ removed at its bound, stopped with its jobs deleted, the page not: the next submit removes it, and the
+    // same URL is then queued anew as after an uninterrupted removal. Run again, the removal changes nothing.
+    [Fact]
+    public async Task A_page_whose_jobs_went_before_it_is_removed_by_the_next_removal()
     {
         var ct = TestContext.Current.CancellationToken;
         const string Other = "https://news.example.test/a/2";
@@ -183,24 +180,20 @@ public sealed class PageStopTests : IDisposable
             var queued = await pages.SubmittedPageAsync(Url, transient: true, ct);
             await pages.FetchAsync(new PageJob(PageId, Url), (await pages.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
         }
-        if (!released)
-        {
-            clocks.Stopped.Advance(PageReceiver.MaxAge);
-            clocks.Uninterrupted.Advance(PageReceiver.MaxAge);
-        }
-        Task RemoveAsync(LocalPages pages) => released ? pages.ReleaseAsync([PageId], ct) : pages.SubmitAsync([Other], transient: false, ct);
+        clocks.Stopped.Advance(PageReceiver.TransientFor);
+        clocks.Uninterrupted.Advance(PageReceiver.TransientFor);
+        Task RemoveAsync(LocalPages pages) => pages.SubmitAsync([Other], transient: false, ct);
 
         await StopBeforeAsync(_stopped, "DELETE ON web_page", ct);
         await Assert.ThrowsAsync<SqliteException>(() => RemoveAsync(stopped));
         var half = await StateAsync(_stopped, ct);
         await RestartAsync(_stopped, ct);
-        if (released) Assert.Equal(PageStatus.Read, (await stopped.SubmitOneAsync(Url, transient: true, ct)).Status);
         await RemoveAsync(stopped);
         await RemoveAsync(uninterrupted);
 
         Assert.Equal([$"{PageId}|READ"], half.Select(s => string.Join('|', s.Split('|')[..2]))); // the page, no job
         var removed = await StateAsync(_uninterrupted, ct);
-        Assert.Equal(released ? 0 : 2, removed.Length); // after the bound: the other page queued, and its job
+        Assert.Equal(2, removed.Length); // the other page queued, and its job
         Assert.Equal(removed, await StateAsync(_stopped, ct));
         await RemoveAsync(stopped);
         Assert.Equal(removed, await StateAsync(_stopped, ct));

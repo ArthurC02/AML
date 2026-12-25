@@ -15,6 +15,7 @@ public class PlatformProblemTextsTests
         var codes = ProblemCodeConstants.Of(typeof(PlatformProblemTexts).Assembly, typeof(ProblemResponses).Assembly)
             .Concat(Enumerable.Range(400, 200).Select(ProblemResponses.CodeOf)).Distinct().ToList();
         Assert.Contains("SEARCH_REJECTED", codes);
-        Assert.All(codes, c => Assert.True(PlatformProblemTexts.Of(c) is not null, c));
+        // The lookup's codes are constants of Core, which the endpoints name.
+        Assert.All(codes.Append("LOOKUP_NOT_READY").Append("LOOKUP_KIND_NOT_SUPPORTED"), c => Assert.True(PlatformProblemTexts.Of(c) is not null, c));
     }
 }

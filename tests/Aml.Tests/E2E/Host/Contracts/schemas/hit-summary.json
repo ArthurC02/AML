@@ -22,7 +22,7 @@
       "pattern": "^-?(?:0|[1-9]\\d*)$"
     },
     "profileId": {
-      "description": "名單編號（/api/profiles 路由使用）",
+      "description": "名單編號（/api/v1/profiles 路由使用）",
       "type": "string"
     },
     "profileKey": {
@@ -102,7 +102,7 @@
       ]
     },
     "reasonCodes": {
-      "description": "身分判斷的理由碼，見 /api/codes",
+      "description": "身分判斷的理由碼，見 /api/v1/codes",
       "type": [
         "array",
         "null"
@@ -168,7 +168,7 @@
             ]
           },
           "detail": {
-            "description": "細節代碼，見 /api/codes",
+            "description": "細節代碼，見 /api/v1/codes",
             "type": [
               "string",
               "null"

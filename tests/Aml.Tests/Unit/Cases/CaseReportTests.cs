@@ -2,6 +2,7 @@ using System.Globalization;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Explanation;
+using Aml.Core.Cases.JudgmentLookups;
 using Aml.Core.Cases.Report;
 using Aml.Core.Cases.State;
 using Aml.Core.PartiesAndLists.Parties;
@@ -122,6 +123,38 @@ public class CaseReportTests
 
         int? Explained(IReadOnlyList<RequestedPage>? named) => ExplanationBuilder.Build(EmptyInput, new CaseAnalysis([], [], [], RequestedPages: named)).RequestedPagesNotRead;
         Assert.Equal((2, null, null), (Explained(pages), Explained([pages[0]]), Explained(null)));
+    }
+
+    // The conclusion, the explanation and the report say alike what the latest search did not read; nothing where it read everything.
+    [Theory]
+    [InlineData(2, "網頁搜尋不完整，不得視為查無相關網頁（保留的網頁中有 2 頁未讀取）")]
+    [InlineData(0, null)]
+    [InlineData(null, null)]
+    public void A_search_s_unread_pages_are_said_in_the_conclusion_the_explanation_and_the_report(int? notRead, string? said)
+    {
+        var search = notRead is { } n ? new LatestSearch(new SearchId("s-1"), n) : null;
+        var record = new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.InReview, 1, 1, T0, T0);
+        var revision = PairRevision();
+        var about = CaseReport.Of(record, revision with { Result = revision.Result with { LatestSearch = search } }, ReportView.Summary).Tables[0].Rows
+            .Where(r => (string?)r[0] == "案件").ToDictionary(r => (string)r[1]!, r => r[2]);
+
+        Assert.Equal("案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個" + (said is null ? "" : $"；{said}"), about["結論"]);
+        Assert.Equal((said, said is not null), (about.GetValueOrDefault("網頁搜尋"), about.ContainsKey("網頁搜尋")));
+        Assert.Equal(said, ExplanationBuilder.Build(EmptyInput, new CaseAnalysis([], [], [], LatestSearch: search)).WebSearch);
+    }
+
+    // A later lookup that came to the same wrote no revision: the report names the run it speaks of.
+    [Fact]
+    public void The_report_names_the_judgment_lookup_it_speaks_of()
+    {
+        var revision = PairRevision();
+        var record = new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.InReview, 1, 1, T0, T0);
+        IReadOnlyList<object?> Named(JudgmentLookup? lookup) =>
+            [.. CaseReport.Of(record, revision with { Result = revision.Result with { JudgmentLookup = lookup } }, ReportView.Summary).Tables[0].Rows.Where(r => (string?)r[1] == "裁判書查詢編號").Select(r => r[2])];
+
+        Assert.Equal(["l-1（此 revision 所載的查詢；之後的查詢若結果相同，不另寫 revision，最近一次見案件摘要的 judgmentLookup）"],
+            Named(JudgmentLookup.NotAsked(new LookupId("l-1"), JudgmentLookupGap.NameNotSent)));
+        Assert.Empty(Named(null));
     }
 
     private static readonly CaseInput EmptyInput = new(new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], null, null, [], null, null, null, null, [], []), [],

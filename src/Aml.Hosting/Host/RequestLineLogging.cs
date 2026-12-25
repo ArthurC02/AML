@@ -8,8 +8,8 @@ using Microsoft.Extensions.Logging;
 namespace Aml.Hosting.Host;
 
 /// <summary>The framework categories that write a request's path, query or body, and the lowest level they write it at: a
-/// bank query holds a searched name or a subjectRef, and a caller's URL is not the platform's to keep. The platform's own
-/// request line names the operation instead (<see cref="UseRequestLine"/>).</summary>
+/// bank body holds customer data, a caller may put some in a query, and its URL is not the platform's to keep. The platform's
+/// own request line names the operation instead (<see cref="UseRequestLine"/>).</summary>
 public static partial class RequestLineLogging
 {
     /// <summary>The caller's request id, or null when it is absent, given twice or not exactly <see cref="PlatformRequestIds.IsWellFormed"/>:

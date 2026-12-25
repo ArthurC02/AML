@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
 using Aml.Core.Search;
+using Aml.Infra.GoogleCloud;
 using Aml.Infra.Search.Gemini;
 
 namespace Aml.Tests.Unit.Search;
@@ -337,7 +338,7 @@ public class GeminiWebSearchTests
         { null, Key, null, null, "none" },
         { "gemini", Key, "m-1.5_x", null, "https://generativelanguage.googleapis.com/" },
         { "Gemini", Key, "m", "https://proxy.example.test/gl", "https://proxy.example.test/gl/" },
-        { "bing", Key, "m", null, "Search:Provider names an unknown provider; the one built is \"gemini\"." },
+        { "bing", Key, "m", null, "Search:Provider names an unknown provider; those built are \"gemini\" and \"vertex\"." },
         { "gemini", null, "m", null, "Search:Provider is gemini but Search:Gemini:ApiKey is not set." },
         { "gemini", "", "m", null, "Search:Gemini:ApiKey is set but empty." },
         { null, " ", null, null, "Search:Gemini:ApiKey is set but empty." },
@@ -376,6 +377,49 @@ public class GeminiWebSearchTests
         }
     }
 
+    private sealed class Tokens : IGoogleTokens
+    {
+        public Task<string> AccessAsync(CancellationToken ct) => Task.FromResult("ya29.x");
+        public Task<string> IdentityAsync(string audience, CancellationToken ct) => throw new NotSupportedException();
+    }
+
+    // Vertex AI: the same answer read, asked at the project's own URL with this host's token, the content's role given.
+    [Theory]
+    [InlineData("asia-east1", "https://asia-east1-aiplatform.googleapis.com/v1/projects/p-1/locations/asia-east1/publishers/google/models/m-1.5:generateContent")]
+    [InlineData("global", "https://aiplatform.googleapis.com/v1/projects/p-1/locations/global/publishers/google/models/m-1.5:generateContent")]
+    [InlineData("us", "https://aiplatform.us.rep.googleapis.com/v1/projects/p-1/locations/us/publishers/google/models/m-1.5:generateContent")]
+    [InlineData("eu", "https://aiplatform.eu.rep.googleapis.com/v1/projects/p-1/locations/eu/publishers/google/models/m-1.5:generateContent")]
+    public async Task On_vertex_the_query_alone_is_sent_with_the_host_s_token(string location, string url)
+    {
+        var fake = new Fake(() => new HttpResponseMessage(HttpStatusCode.OK), (asked, _) => Task.FromResult(
+            asked.AbsoluteUri == url ? Json(Answer([(Redirect + "a", "news.example.test")])) : Moved("https://news.example.test/a")));
+        var search = new GeminiWebSearch(new HttpClient(fake), GeminiSettings.ReadVertex("p-1", location, "m-1.5"), WebStub.Dns(), TimeProvider.System, new Tokens());
+
+        var answer = await search.SearchAsync(Query, 10, TestContext.Current.CancellationToken);
+
+        Assert.Equal("vertex", search.Provider);
+        Assert.Equal(["1|https://news.example.test/a|news.example.test||"], answer.Results.Select(Row));
+        var api = fake.Requests.ElementAt(0);
+        Assert.Equal(("POST", url), (api.Method, api.Url));
+        Assert.Equal(["Authorization: Bearer ya29.x", "Accept: application/json", "Content-Type: application/json; charset=utf-8"], api.Headers);
+        var expected = JsonNode.Parse("""{"contents":[{"role":"user","parts":[{"text":""}]}],"tools":[{"googleSearch":{}}]}""")!;
+        expected["contents"]![0]!["parts"]![0]!["text"] = Query;
+        Assert.True(JsonNode.DeepEquals(expected, JsonNode.Parse(api.Body)), api.Body);
+        Assert.Empty(fake.Requests.ElementAt(1).Headers); // the redirect hop: no token
+    }
+
+    [Theory]
+    [InlineData(null, "global", "m", "Search:Provider is vertex but GoogleCloud:Project is not set.")]
+    [InlineData("SECRET/x", "global", "m", "GoogleCloud:Project must be a project id of lower-case letters, digits and '-'.")]
+    [InlineData("p", null, "m", "Search:Provider is vertex but Search:Vertex:Location is not set.")]
+    [InlineData("p", "SECRET.example/x-1", "m", "Search:Vertex:Location must be a region such as asia-east1, us, eu or global.")]
+    [InlineData("p", "-asia", "m", "Search:Vertex:Location must be a region such as asia-east1, us, eu or global.")]
+    [InlineData("p", "asia", "m", "Search:Vertex:Location must be a region such as asia-east1, us, eu or global.")]
+    [InlineData("p", "global", null, "Search:Provider is vertex but Search:Vertex:Model is not set.")]
+    [InlineData("p", "global", "SECRET/m", "Search:Vertex:Model must be a model name of letters, digits, '.', '-' and '_'.")]
+    public void Vertex_settings_that_cannot_work_stop_the_start_naming_the_setting(string? project, string? location, string? model, string message) =>
+        Assert.Equal(message, Assert.Throws<InvalidOperationException>(() => GeminiSettings.ReadVertex(project, location, model)).Message);
+
     // The production handler: the guard's (no automatic redirect, no proxy, no cookie, a guarded connect) and no trace header.
     [Fact]
     public void The_handler_follows_no_redirect_and_propagates_no_trace_context()
@@ -390,7 +434,7 @@ public class GeminiWebSearchTests
     [Fact]
     public void An_unresolved_link_is_link_unresolved_and_a_missing_url_is_url_refused()
     {
-        var results = SearchFilter.Filter([(1, [new WebSearchResult(1, null, "A", null, "TOO_MANY_REDIRECTS"), new WebSearchResult(2, null, "B", null)])], ["news.example.test"]);
+        var results = SearchFilter.Joined([], 1, SearchFilter.Judge([new WebSearchResult(1, null, "A", null, "TOO_MANY_REDIRECTS"), new WebSearchResult(2, null, "B", null)], ["news.example.test"]));
 
         Assert.Equal([(null, SearchResultOutcome.LinkUnresolved, "TOO_MANY_REDIRECTS"), (null, SearchResultOutcome.UrlRefused, "no URL")],
             results.Select(r => (r.Url, r.Outcome, r.Rule)));

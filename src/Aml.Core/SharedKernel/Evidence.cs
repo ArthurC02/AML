@@ -43,9 +43,9 @@ public sealed record Evidence(
     [property: Description("方向：前提、支持、不一致或中性")] Direction Direction,
     [property: Description("比對狀態")] ComparisonStatus Status,
     [property: Description("支持強度（UNIQUE > HIGH > MEDIUM > LOW > NONE）")] Strength Strength = Strength.None,
-    [property: Description("細節代碼，見 /api/codes")] string? Detail = null,
+    [property: Description("細節代碼，見 /api/v1/codes")] string? Detail = null,
     [property: Description("給複核人員的說明文字")][property: Sensitivity(Sensitivity.Personal)] string? Note = null,
-    [property: Description("此證據所依據的文件（讀自附加新聞、收到網頁或名單附註文字的證據：STATED_GENDER、STATED_AGE、STATED_BIRTH_DATE，以及 TEMPORAL_ROLE 的 AGE_IMPLAUSIBLE_AT_DOCUMENT）：與說明來源（sources）的 id 相同，附加新聞為其文件編號，沒有時為 <名單鍵>#news、<名單鍵>#news-<n>；收到網頁為網頁編號；名單附註為 <名單鍵>#notes。不符時為記載不同值的文件，相符時為記載相符值的文件；不是讀自文字的證據為 null")] IReadOnlyList<string>? Sources = null)
+    [property: Description("此證據所依據的文件（讀自附加新聞、收到網頁、裁判書或名單附註文字的證據：STATED_GENDER、STATED_AGE、STATED_BIRTH_DATE，以及 TEMPORAL_ROLE 的 AGE_IMPLAUSIBLE_AT_DOCUMENT）：與說明來源（sources）的 id 相同，附加新聞為其文件編號，沒有時為 <名單鍵>#news、<名單鍵>#news-<n>；收到網頁為網頁編號；裁判書為 JY:<judgmentId>；名單附註為 <名單鍵>#notes。不符時為記載不同值的文件，相符時為記載相符值的文件；不是讀自文字的證據為 null")] IReadOnlyList<string>? Sources = null)
 {
     [property: Description("是否為支持同一人的證據")]
     public bool IsSupport => Direction == Direction.Support;

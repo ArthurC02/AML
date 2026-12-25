@@ -50,10 +50,10 @@ public sealed class SearchesApiTests(ApiHost api) : IClassFixture<ApiHost>
         await using var host = api.WithWebHostBuilder(_ => { });
         using var client = host.CreateClient();
 
-        using var response = await client.PostAsync("/api/cases/any-case/searches", null, ct);
+        using var response = await client.PostAsync("/api/v1/cases/any-case/searches", null, ct);
 
         Assert.Equal(HttpStatusCode.NotImplemented, response.StatusCode);
-        Assert.Equal("/api/codes/SEARCH_NOT_CONFIGURED", (string?)JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!["type"]);
+        Assert.Equal("/api/v1/codes/SEARCH_NOT_CONFIGURED", (string?)JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!["type"]);
     }
 
     // getSearch's description names every code a run can carry, so it cannot go stale behind the enums; neither operation
@@ -67,8 +67,8 @@ public sealed class SearchesApiTests(ApiHost api) : IClassFixture<ApiHost>
         await using var host = api.WithWebHostBuilder(_ => { });
         using var client = host.CreateClient();
         var paths = JsonNode.Parse(await client.GetStringAsync("/openapi/v1.json", ct))!["paths"]!;
-        var get = (string)paths["/api/cases/{caseId}/searches/{searchId}"]!["get"]!["description"]!;
-        var post = (string)paths["/api/cases/{caseId}/searches"]!["post"]!["description"]!;
+        var get = (string)paths["/api/v1/cases/{caseId}/searches/{searchId}"]!["get"]!["description"]!;
+        var post = (string)paths["/api/v1/cases/{caseId}/searches"]!["post"]!["description"]!;
 
         var codes = Enum.GetValues<SearchQueryOutcome>().Select(Aml.Core.SharedKernel.EnumCodes.Code)
             .Concat(Enum.GetValues<SearchResultOutcome>().Select(Aml.Core.SharedKernel.EnumCodes.Code))
@@ -100,19 +100,19 @@ public sealed class SearchesApiTests(ApiHost api) : IClassFixture<ApiHost>
             });
         });
         using var client = host.CreateClient();
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync("/api/cases/no-such-case/searches", null, ct)).StatusCode);
-        using var created = await client.PostAsJsonAsync("/api/cases", new { subjectRef = "s-search", triggerEventId = "e-search", files = ListSearchFiles.Case(Name) }, ct);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync("/api/v1/cases/no-such-case/searches", null, ct)).StatusCode);
+        using var created = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-search", triggerEventId = "e-search", files = ListSearchFiles.Case(Name) }, ct);
         var caseId = (string)JsonNode.Parse(await created.Content.ReadAsStringAsync(ct))!["caseId"]!;
 
-        using var posted = await client.PostAsync($"/api/cases/{caseId}/searches", null, ct);
+        using var posted = await client.PostAsync($"/api/v1/cases/{caseId}/searches", null, ct);
 
         Assert.Equal(HttpStatusCode.Accepted, posted.StatusCode);
         var queued = JsonNode.Parse(await posted.Content.ReadAsStringAsync(ct))!;
         var searchId = (string)queued["searchId"]!;
-        Assert.Equal(("QUEUED", caseId, $"/api/cases/{caseId}/searches/{searchId}"), ((string)queued["status"]!, (string)queued["caseId"]!, posted.Headers.Location!.ToString()));
-        string[] runKeys = ["searchId", "caseId", "status", "problem", "jobId", "batchId", "requestedAt", "provider", "searchedAt", "completedAt", "revision", "queries", "results"];
+        Assert.Equal(("QUEUED", caseId, $"/api/v1/cases/{caseId}/searches/{searchId}"), ((string)queued["status"]!, (string)queued["caseId"]!, posted.Headers.Location!.ToString()));
+        string[] runKeys = ["searchId", "caseId", "status", "problem", "jobId", "batchId", "requestedAt", "provider", "searchedAt", "completedAt", "revision", "queries", "results", "allowedHosts", "pagesNotRead"];
         Assert.Equal(runKeys, queued.AsObject().Select(p => p.Key));
-        var run = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/cases/{caseId}/searches/{searchId}", ct))!,
+        var run = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/v1/cases/{caseId}/searches/{searchId}", ct))!,
             r => (string?)r["status"] is "COMPLETED" or "FAILED", "the search to complete", ct);
         Assert.Equal(("COMPLETED", (string?)null), ((string)run["status"]!, (string?)run["problem"]));
         Assert.Equal(runKeys, run.AsObject().Select(p => p.Key));
@@ -121,7 +121,7 @@ public sealed class SearchesApiTests(ApiHost api) : IClassFixture<ApiHost>
             run["results"]![0]!.AsObject().Select(p => p.Key));
 
         // A run is read only under its own Case; the log names the run by its id, never by the name searched.
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/cases/other-case/searches/{searchId}", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/v1/cases/other-case/searches/{searchId}", ct)).StatusCode);
         // The run is stored before its change is logged (SearchService.CompleteAsync), so COMPLETED can be read first.
         await Wait.UntilAsync(() => Task.FromResult(log.Written.Any(l => l.StartsWith($"Search {searchId}: Completed", StringComparison.Ordinal))),
             seen => seen, "the completed run to be logged", ct);

@@ -32,7 +32,7 @@ public class PlatformDocumentsTests
     private const string Person = """{"profileKey":"WEB:{id}-1","name":"張文華","forms":["張文華"],"roles":["被告"],"mentions":[{"at":2,"length":3}],"identifiers":[],"statedBirthDates":[],"stage":"INDICTED","stageReasonCodes":[],"events":[],"readBy":"RULE_READ"}""";
 
     private static string ReadPage(string? id = null) =>
-        """{"pageId":"{id}","url":"https://news.example.test/case/7","status":"READ","requestedAt":"2026-12-05T00:00:00+00:00","fetchedAt":"2026-12-05T00:00:00+00:00","contentHash":"{hash}","text":"被告張文華涉嫌詐欺，遭起訴。","persons":[{person}],"otherEvents":[],"publishedOn":{"year":2026,"month":12,"day":4},"publishedOnSource":"METADATA"}"""
+        """{"pageId":"{id}","url":"https://news.example.test/case/7","status":"READ","requestedAt":"2026-12-05T00:00:00+00:00","fetchedAt":"2026-12-05T00:00:00+00:00","contentHash":"{hash}","text":"被告張文華涉嫌詐欺，遭起訴。","persons":[{person}],"otherEvents":[],"publishedOn":{"year":2026,"month":12,"day":4},"publishedOnSource":"METADATA","source":"WEB_PAGE","documentKey":"WEB:{id}"}"""
             .Replace("{person}", Person, StringComparison.Ordinal).Replace("{id}", id ?? PageId.ToString(), StringComparison.Ordinal).Replace("{hash}", Hash, StringComparison.Ordinal);
 
     private static readonly string Hash = new('a', 64);
@@ -40,14 +40,15 @@ public class PlatformDocumentsTests
     private static readonly string PendingReceipt =
         $$"""{"pageId":"{{PageId}}","url":"{{Url}}","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00"}""";
 
-    private static string Answer(string document, int schemaVersion = 2) => $$"""{"schemaVersion":{{schemaVersion}},"document":{{document}}}""";
-
     /// <summary>A getDocuments page line: the page id and its document's JSON, or null.</summary>
     private static string Line(PageId pageId, string? document) => $$"""{"schemaVersion":2,"pageId":"{{pageId}}","document":{{document ?? "null"}}}""";
 
     /// <summary>The last line of a getDocuments answer, naming the ids still pending.</summary>
     private static string End(params string[] pending) =>
-        $$"""{"schemaVersion":2,"complete":true,"pending":[{{string.Join(',', pending.Select(p => $"\"{p}\""))}}]}""";
+        End("\"end\":true,", pending.Length == 0 ? "\"complete\":true," : "\"complete\":false,", pending);
+
+    private static string End(string end, string complete, string[] pending) =>
+        $$"""{"schemaVersion":2,{{end}}{{complete}}"pending":[{{string.Join(',', pending.Select(p => $"\"{p}\""))}}]}""";
 
     /// <summary>A getDocuments answer: the lines given, each ended by a line feed.</summary>
     private static HttpResponseMessage Streamed(params string[] lines) =>
@@ -60,25 +61,25 @@ public class PlatformDocumentsTests
     private static PlatformDocuments Client(PlatformStub platform, Action<string, int?, TimeSpan>? observe = null) =>
         new(PlatformStub.Client(platform), TimeSpan.FromSeconds(120), new ManualTimeProvider(T0), PlatformStub.KnownCode, observe);
 
-    // Received URLs send the URLs alone; pages the grounding search kept add transient: true.
+    // The URLs alone: no wait, no text asked for. Of the answer the head line is read, and what comes after it is left.
     [Theory]
-    [InlineData(false, """{"urls":["https://news.example.test/case/7"]}""")]
-    [InlineData(true, """{"urls":["https://news.example.test/case/7"],"transient":true}""")]
-    public async Task ReadUrls_posts_only_the_urls_without_trace_context_and_a_pending_page_s_receipt_comes_back(bool transient, string expected)
+    [InlineData("application/json", "")]
+    [InlineData("application/x-ndjson", "\n<html>never read</html>\n")]
+    public async Task ReadUrls_posts_only_the_urls_without_trace_context_and_a_pending_page_s_receipt_comes_back(string mediaType, string rest)
     {
         var ct = TestContext.Current.CancellationToken;
         var observed = new List<(string, int?)>();
-        var platform = PlatformStub.Replying(HttpStatusCode.OK, Receipts(PendingReceipt));
+        var platform = PlatformStub.Replying(HttpStatusCode.OK, Receipts(PendingReceipt) + rest, mediaType);
         using var source = new ActivitySource("platform-documents-test");
         using var listener = new StoppedActivities(source.Name);
         using var activity = source.StartActivity("submit")!;
         activity.SetBaggage("aml.case_id", "c-1");
 
-        var page = Assert.Single(await Client(platform, (operation, status, _) => observed.Add((operation, status))).SubmitAsync([Url], transient, ct));
+        var page = Assert.Single(await Client(platform, (operation, status, _) => observed.Add((operation, status))).SubmitAsync([Url], ct));
 
         var (request, body) = Assert.Single(platform.Sent);
         Assert.Equal((HttpMethod.Post, "http://platform.test/v1/documents"), (request.Method, request.RequestUri!.AbsoluteUri));
-        Assert.Equal(expected, body);
+        Assert.Equal("""{"urls":["https://news.example.test/case/7"]}""", body);
         Assert.Equal(["Accept"], request.Headers.Select(h => h.Key));
         Assert.Equal(["Content-Type"], request.Content!.Headers.Where(h => h.Key != "Content-Length").Select(h => h.Key));
         Assert.Equal(new PageReceipt(PageId, Url, PageStatus.Pending, T0), page);
@@ -98,54 +99,37 @@ public class PlatformDocumentsTests
         Assert.Equal(new PageReceipt(PageId, Url, Enum.Parse<PageStatus>(status, ignoreCase: true), T0.AddDays(-1), problem, T0), page);
     }
 
+    // getDocument tells the status alone; a READ page's text, which every quote is checked against, is getDocuments'.
     [Fact]
-    public async Task GetDocument_sends_only_the_page_id_in_the_path_and_is_observed()
+    public async Task A_read_page_is_asked_for_by_its_id_in_the_path_then_with_its_text_by_getDocuments()
     {
         var observed = new List<(string, int?)>();
-        var platform = PlatformStub.Replying(HttpStatusCode.OK, Answer(ReadPage()));
+        var platform = PlatformStub.Page(PageId, ReadPage());
 
         var page = await Client(platform, (operation, status, _) => observed.Add((operation, status))).GetAsync(PageId, TestContext.Current.CancellationToken);
 
-        var (request, body) = Assert.Single(platform.Sent);
-        Assert.Equal((HttpMethod.Get, $"http://platform.test/v1/documents/{PageId}", ""), (request.Method, request.RequestUri!.AbsoluteUri, body));
-        Assert.Equal(["Accept"], request.Headers.Select(h => h.Key));
-        Assert.Equal(PageStatus.Read, page!.Status);
-        Assert.Equal([("getDocument", (int?)200)], observed);
-    }
-
-    // releaseDocument: one DELETE a page id, the id in the path, no body.
-    [Fact]
-    public async Task ReleaseDocument_deletes_each_page_by_its_id_alone_and_is_observed()
-    {
-        var observed = new List<(string, int?)>();
-        var platform = PlatformStub.Replying(HttpStatusCode.NoContent);
-        var other = PageId.Parse(new string('b', 64));
-
-        await Client(platform, (operation, status, _) => observed.Add((operation, status))).ReleaseAsync([PageId, other], TestContext.Current.CancellationToken);
-
-        Assert.Equal([(HttpMethod.Delete, $"http://platform.test/v1/documents/{PageId}", ""), (HttpMethod.Delete, $"http://platform.test/v1/documents/{other}", "")],
+        Assert.Equal([(HttpMethod.Get, $"http://platform.test/v1/documents/{PageId}", ""),
+            (HttpMethod.Post, "http://platform.test/v1/documents/lookup", $$"""{"pageIds":["{{PageId}}"],"includeText":true}""")],
             platform.Sent.Select(s => (s.Request.Method, s.Request.RequestUri!.AbsoluteUri, s.Body)));
         Assert.All(platform.Sent, s => Assert.Equal(["Accept"], s.Request.Headers.Select(h => h.Key)));
-        Assert.Equal([("releaseDocument", (int?)204), ("releaseDocument", (int?)204)], observed);
+        Assert.Equal((PageStatus.Read, "被告張文華涉嫌詐欺，遭起訴。"), (page!.Status, page.Text));
+        Assert.Equal([("getDocument", (int?)200), ("getDocuments", (int?)200)], observed);
     }
 
-    // One page failing leaves none of the others unreleased: every page is tried, then the first failure is thrown.
     [Fact]
-    public async Task ReleaseDocument_tries_every_page_and_throws_the_first_failure_after()
+    public async Task A_page_still_pending_is_one_getDocument_request()
     {
-        var other = PageId.Parse(new string('b', 64));
-        var platform = new PlatformStub(r => new HttpResponseMessage(r.RequestUri!.AbsolutePath.EndsWith(PageId.ToString(), StringComparison.Ordinal) ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.NoContent));
+        var platform = PlatformStub.Page(PageId, PendingReceipt);
 
-        var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() => Client(platform).ReleaseAsync([PageId, other], TestContext.Current.CancellationToken));
+        var page = await Client(platform).GetAsync(PageId, TestContext.Current.CancellationToken);
 
-        Assert.Equal(("The platform answered 503.", 2), (e.Message, platform.Sent.Count));
-        Assert.Equal($"http://platform.test/v1/documents/{other}", platform.Sent[1].Request.RequestUri!.AbsoluteUri);
+        Assert.Equal((PageStatus.Pending, HttpMethod.Get), (page!.Status, Assert.Single(platform.Sent).Request.Method));
     }
 
     [Fact]
     public async Task GetDocument_answered_404_is_no_such_page()
     {
-        var platform = PlatformStub.Replying(HttpStatusCode.NotFound, """{"type":"/api/codes/NOT_FOUND"}""", "application/problem+json");
+        var platform = PlatformStub.Replying(HttpStatusCode.NotFound, """{"type":"/api/v1/codes/NOT_FOUND"}""", "application/problem+json");
 
         Assert.Null(await Client(platform).GetAsync(PageId, TestContext.Current.CancellationToken));
     }
@@ -176,7 +160,7 @@ public class PlatformDocumentsTests
         if (value is not null) target[property] = JsonNode.Parse(value);
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            Client(PlatformStub.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken));
+            Client(PlatformStub.Page(PageId, document.ToJsonString())).GetAsync(PageId, TestContext.Current.CancellationToken));
 
         Assert.Equal($"The platform's document lacks a valid {field}.", e.Message);
     }
@@ -212,10 +196,34 @@ public class PlatformDocumentsTests
         if (value is not null) target[property] = JsonNode.Parse(value);
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            Client(PlatformStub.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken));
+            Client(PlatformStub.Page(PageId, document.ToJsonString())).GetAsync(PageId, TestContext.Current.CancellationToken));
 
         Assert.Contains(at, e.Message, StringComparison.Ordinal);
     }
+
+    private const string Judgment = "TPDM,115,金訴,101,20261130,1";
+
+    private static Task<PageRecord?> GetJudgment(PageId pageId)
+    {
+        var document = JsonNode.Parse(ReadPage(pageId.ToString()))!.AsObject();
+        document["judgmentId"] = Judgment;
+        document["source"] = "JUDGMENT";
+        document["documentKey"] = $"JY:{Judgment}";
+        return Client(PlatformStub.Page(pageId, document.ToJsonString())).GetAsync(pageId, TestContext.Current.CancellationToken);
+    }
+
+    // Its address is its source's, never what its id is made from.
+    [Fact]
+    public async Task A_court_judgment_is_taken_under_its_own_id_and_so_are_its_persons()
+    {
+        var page = await GetJudgment(PageId.Of($"JY:{Judgment}"));
+
+        Assert.Equal(($"JY:{Judgment}", $"JY:{Judgment}-1"), (page!.DocumentKey, Assert.Single(page.Persons!).ProfileKey.ToString()));
+    }
+
+    [Fact]
+    public async Task A_judgment_answered_under_a_web_page_s_id_refuses_the_answer() =>
+        Assert.Equal("The platform's document lacks a valid judgmentId.", (await Assert.ThrowsAsync<InvalidDataException>(() => GetJudgment(PageId))).Message);
 
     // The value checked is the value used: a property repeated refuses the answer, and so does a key in another casing (a
     // property the wire type does not have), so neither can be read silently.
@@ -223,8 +231,7 @@ public class PlatformDocumentsTests
     [InlineData("\"readBy\":\"RULE_READ\",\"readBy\":\"MODEL_READ\"", "$.document.persons[0].readBy")]
     public async Task A_property_repeated_or_in_another_casing_refuses_the_answer(string pair, string at)
     {
-        var json = Answer(ReadPage()).Replace("\"readBy\":\"RULE_READ\"", pair, StringComparison.Ordinal);
-        var client = Client(PlatformStub.Replying(HttpStatusCode.OK, json));
+        var client = Client(PlatformStub.Page(PageId, ReadPage().Replace("\"readBy\":\"RULE_READ\"", pair, StringComparison.Ordinal)));
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() => client.GetAsync(PageId, TestContext.Current.CancellationToken));
 
@@ -240,7 +247,7 @@ public class PlatformDocumentsTests
         document[property] = JsonNode.Parse(value);
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            Client(PlatformStub.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken));
+            Client(PlatformStub.Page(PageId, document.ToJsonString())).GetAsync(PageId, TestContext.Current.CancellationToken));
 
         Assert.Equal("The platform's document lacks a valid publishedOn.", e.Message);
     }
@@ -252,7 +259,7 @@ public class PlatformDocumentsTests
         document.Remove("publishedOn");
         document["publishedOnSource"] = "MISSING";
 
-        var page = await Client(PlatformStub.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken);
+        var page = await Client(PlatformStub.Page(PageId, document.ToJsonString())).GetAsync(PageId, TestContext.Current.CancellationToken);
 
         Assert.Equal(((PartialDate?)null, (PublicationSource?)PublicationSource.Missing), (page!.PublishedOn, page.PublishedOnSource));
     }
@@ -276,7 +283,7 @@ public class PlatformDocumentsTests
     }
 
     private static Task<PageRecord?> GetRich(JsonObject document) =>
-        Client(PlatformStub.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken);
+        Client(PlatformStub.Page(PageId, document.ToJsonString())).GetAsync(PageId, TestContext.Current.CancellationToken);
 
     [Fact]
     public async Task A_rich_read_page_maps_and_each_person_s_key_is_the_bank_s_own()
@@ -364,8 +371,8 @@ public class PlatformDocumentsTests
         Assert.Contains(at, e.Message, StringComparison.Ordinal);
     }
 
-    // The pages of one Case or batch in one getDocuments request, the distinct page ids alone in its body (waitSeconds only
-    // when there is a wait), then each line as the platform gives it, an unknown page null.
+    // The pages of one Case or batch in one getDocuments request, the distinct page ids in its body with includeText (waitSeconds
+    // only when there is a wait), then each line as the platform gives it, an unknown page null.
     [Theory]
     [InlineData(0, "")]
     [InlineData(30, ",\"waitSeconds\":30")]
@@ -381,7 +388,7 @@ public class PlatformDocumentsTests
 
         Assert.Equal([(unknown, (PageId?)null), (PageId, PageId)], pages.Select(p => (p.PageId, p.Page?.PageId)));
         var (request, body) = Assert.Single(platform.Sent);
-        Assert.Equal((HttpMethod.Post, "http://platform.test/v1/documents/lookup", $$"""{"pageIds":["{{unknown}}","{{PageId}}"]{{waitField}}}"""), (request.Method, request.RequestUri!.AbsoluteUri, body));
+        Assert.Equal((HttpMethod.Post, "http://platform.test/v1/documents/lookup", $$"""{"pageIds":["{{unknown}}","{{PageId}}"]{{waitField}},"includeText":true}"""), (request.Method, request.RequestUri!.AbsoluteUri, body));
         Assert.Equal(["Accept"], request.Headers.Select(h => h.Key));
         Assert.Equal([("getDocuments", (int?)200)], observed);
     }
@@ -430,6 +437,27 @@ public class PlatformDocumentsTests
         Assert.Equal([other], yielded);
     }
 
+    // The last line says the stream ended (end), and complete exactly when no id is pending: any other pair is refused, and so
+    // is a line without one of them.
+    [Theory]
+    [InlineData("\"end\":true,", "\"complete\":true,", false, null)]
+    [InlineData("\"end\":true,", "\"complete\":false,", true, null)]
+    [InlineData("\"end\":true,", "\"complete\":true,", true, "The platform's last line contradicts itself: its end or its complete is not what its pending says.")]
+    [InlineData("\"end\":true,", "\"complete\":false,", false, "The platform's last line contradicts itself: its end or its complete is not what its pending says.")]
+    [InlineData("\"end\":false,", "\"complete\":true,", false, "The platform's last line contradicts itself: its end or its complete is not what its pending says.")]
+    [InlineData("\"end\":false,", "\"complete\":false,", true, "The platform's last line contradicts itself: its end or its complete is not what its pending says.")]
+    [InlineData("\"end\":true,", "", true, "The platform's document lacks a valid $.complete.")]
+    [InlineData("", "\"complete\":true,", false, "The platform's document lacks a valid pageId.")]
+    public async Task The_last_line_s_end_and_complete_agree_with_its_pending(string end, string complete, bool pending, string? message)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        string[] lines = pending ? [End(end, complete, [PageId.ToString()])] : [Line(PageId, null), End(end, complete, [])];
+        var client = Client(new PlatformStub(_ => Streamed(lines)));
+
+        if (message is null) Assert.Equal(pending ? 0 : 1, (await client.GetAllAsync([PageId], TimeSpan.Zero, ct).ToListAsync(ct)).Count);
+        else Assert.Equal(message, (await Assert.ThrowsAsync<InvalidDataException>(async () => await client.GetAllAsync([PageId], TimeSpan.Zero, ct).ToListAsync(ct))).Message);
+    }
+
     [Theory]
     [InlineData("REFUSED", "problem", "problem")]
     [InlineData("FAILED", "problem", "problem")]
@@ -437,12 +465,12 @@ public class PlatformDocumentsTests
     public async Task A_page_not_read_without_its_problem_or_fetch_time_refuses_the_answer(string status, string property, string field)
     {
         var document = JsonNode.Parse($$"""{"pageId":"{{PageId}}","url":"{{Url}}","status":"{{status}}","requestedAt":"2026-12-05T00:00:00+00:00","fetchedAt":"2026-12-05T00:00:00+00:00","problem":"ROBOTS_DISALLOWED"}""")!.AsObject();
-        var whole = (await Client(PlatformStub.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken))!;
+        var whole = (await Client(PlatformStub.Page(PageId, document.ToJsonString())).GetAsync(PageId, TestContext.Current.CancellationToken))!;
         Assert.Equal((Enum.Parse<PageStatus>(status, ignoreCase: true), "ROBOTS_DISALLOWED"), (whole.Status, whole.Problem));
         document.Remove(property);
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            Client(PlatformStub.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken));
+            Client(PlatformStub.Page(PageId, document.ToJsonString())).GetAsync(PageId, TestContext.Current.CancellationToken));
 
         Assert.Equal($"The platform's document lacks a valid {field}.", e.Message);
     }
@@ -512,7 +540,7 @@ public class PlatformDocumentsTests
         var document = JsonNode.Parse(ReadPage())!.AsObject();
         document["judgment"] = WithVersion(judgment.Replace("{wang}", Wang, StringComparison.Ordinal));
 
-        var page = await Client(PlatformStub.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken);
+        var page = await Client(PlatformStub.Page(PageId, document.ToJsonString())).GetAsync(PageId, TestContext.Current.CancellationToken);
 
         Assert.Equal((status, category, tier, parties), (page!.Judgment!.Status, page.Judgment.Category, page.Judgment.Tier, page.Judgment.Parties.Count));
     }
@@ -556,7 +584,7 @@ public class PlatformDocumentsTests
             .Replace("{wang}", Wang, StringComparison.Ordinal).Replace("{long}", new string('v', 201), StringComparison.Ordinal));
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            Client(PlatformStub.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken));
+            Client(PlatformStub.Page(PageId, document.ToJsonString())).GetAsync(PageId, TestContext.Current.CancellationToken));
 
         Assert.Contains(at, e.Message, StringComparison.Ordinal);
     }
@@ -569,7 +597,7 @@ public class PlatformDocumentsTests
     {
         var document = JsonNode.Parse(ReadPage())!.AsObject();
         document["judgment"] = WithVersion($$"""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[{{Wang}},{"name":"張文華","kind":"{{secondKind}}"}]}""");
-        var client = Client(PlatformStub.Replying(HttpStatusCode.OK, Answer(document.ToJsonString())));
+        var client = Client(PlatformStub.Page(PageId, document.ToJsonString()));
 
         if (message is null) Assert.Equal(2, (await client.GetAsync(PageId, TestContext.Current.CancellationToken))!.Judgment!.Parties.Count);
         else Assert.Equal(message, (await Assert.ThrowsAsync<InvalidDataException>(() => client.GetAsync(PageId, TestContext.Current.CancellationToken))).Message);
@@ -582,7 +610,7 @@ public class PlatformDocumentsTests
         document["judgment"] = WithVersion("""{"status":"UNANSWERED","organised":false,"parties":[]}""");
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            Client(PlatformStub.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken));
+            Client(PlatformStub.Page(PageId, document.ToJsonString())).GetAsync(PageId, TestContext.Current.CancellationToken));
 
         Assert.Equal("The platform's document holds no valid value at $.document.judgment.", e.Message);
     }

@@ -1,35 +1,21 @@
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Aml.Contracts.Json;
-using Aml.Core.PublicTextReading;
 using Aml.Hosting.Host;
-using Aml.Hosting.PublicTextReading;
-using Aml.Hosting.Search;
 using Aml.Platform.Host;
 using Aml.Platform.PublicTextReading;
-using Aml.Platform.Search;
-using Aml.Services.Jobs;
-using Aml.Services.PublicTextReading.Stages;
+using Aml.Platform.Roles;
 
 var builder = WebApplication.CreateBuilder(args);
+var role = PlatformRole.Of(builder.Configuration);
 builder.AddHostDefaults("aml-platform", PlatformProblemTexts.Of, echoRequestPath: false, recordRequestId: true);
 DocumentStream.AddDocumentLinesSchema(builder.Services);
+builder.Services.AddProblemSchema();
 builder.Services.AddSingleton(TimeProvider.System);
-// Batch:Timeout also bounds the language-model budget: the bank's analysis awaits this answer within its own deadline.
-var batchOptions = builder.Configuration.GetSection("Batch").Get<BatchOptions>() ?? new BatchOptions();
-batchOptions.Validate();
-builder.Services.AddStageModels(builder.Configuration, batchOptions, servesJudgments: true);
-// The items of one request are one analysis: one language-model budget, the questions in item order.
-builder.Services.AddSingleton<INewsStageReadings, InProcessNewsStageReadings>();
-// The bank's schema, but only the page and job tables are ever written: no Case, list or customer reaches it.
-builder.Services.AddDatabase(builder.Configuration, "aml-platform.db");
-builder.Services.AddNewsModel(builder.Configuration);
-builder.Services.AddSingleton<AttachedNewsReadings>();
-builder.Services.AddPageReading();
-// Nothing of a search is kept: the bank keeps the run, and fetches the pages it keeps by readUrls.
-builder.Services.AddWebSearchProvider(builder.Configuration);
-builder.Services.AddJobWorker(batchOptions);
-// FETCH_PAGE's handler alone (AddPageReading): the other job types are dead-lettered JOB_NOT_ON_THIS_HOST, an unknown type INVALID_PAYLOAD.
+// Only the database adds a check: a service of the cloud answers whenever it can serve, its bucket not asked, since an outage of
+// the storage is not mended by restarting every instance.
+builder.Services.AddHealthChecks();
+role.Compose(builder);
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
     foreach (var c in AmlJson.Options.Converters) o.SerializerOptions.Converters.Add(c);
@@ -57,12 +43,9 @@ app.Use((context, next) =>
     return next(context);
 });
 app.UseProblemAnswers();
-// Nothing authenticates the caller (docs/plan/architecture-review.md#identity-and-authorization).
+// Nothing here authenticates the caller (docs/plan/architecture-review.md#identity-and-authorization).
 app.MapHealthChecks("/health");
-app.MapOpenApi();
-app.MapReadings();
-app.MapDocuments();
-app.MapSearches();
+role.Map(app);
 
 app.Run();
 

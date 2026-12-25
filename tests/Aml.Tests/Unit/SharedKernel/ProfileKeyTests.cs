@@ -1,7 +1,7 @@
 namespace Aml.Tests.Unit.SharedKernel;
 
-/// <summary>A Profile key and its id (external-sources.md#common-path): a list key in the DJ namespace, a received page's in
-/// WEB; a page firm's key ends in -F and its number.</summary>
+/// <summary>A Profile key and its id (external-sources.md#common-path): a list key in the DJ namespace, a web page's in WEB, a
+/// judgment's in JY; a page firm's key ends in -F and its number.</summary>
 [Unit(typeof(ProfileKey))]
 public class ProfileKeyTests
 {
@@ -13,7 +13,7 @@ public class ProfileKeyTests
     {
         Assert.Equal($"WEB:{Page}-F1", ProfileKey.PageFirm(Id, 1).ToString());
         Assert.NotEqual(ProfileKey.PagePerson(Id, 1), ProfileKey.PageFirm(Id, 1));
-        Assert.Equal((true, true, false, false, false), (ProfileKey.PageFirm(Id, 12).IsPageFirm, ProfileKey.PageFirm(Id, 1).IsWeb,
+        Assert.Equal((true, true, false, false, false), (ProfileKey.PageFirm(Id, 12).IsPageFirm, ProfileKey.PageFirm(Id, 1).IsOfDocument,
             ProfileKey.PagePerson(Id, 1).IsPageFirm, ProfileKey.PagePerson(Id, 12).IsPageFirm, ProfileKey.Of("DJ:1-F1").IsPageFirm));
         Assert.Equal($"{Page}-F1", ProfileKey.PageFirm(Id, 1).Id.Value);
     }
@@ -22,7 +22,7 @@ public class ProfileKeyTests
     public void A_profile_key_reads_back_the_key_a_page_person_was_written_with()
     {
         var key = ProfileKey.PagePerson(Id, 3);
-        Assert.Equal(($"WEB:{Page}-3", true, $"{Page}-3", key), (key.ToString(), key.IsWeb, key.Id.Value, ProfileKey.Of(key.ToString())));
+        Assert.Equal(($"WEB:{Page}-3", true, $"{Page}-3", key), (key.ToString(), key.IsOfDocument, key.Id.Value, ProfileKey.Of(key.ToString())));
     }
 
     [Theory]
@@ -31,14 +31,17 @@ public class ProfileKeyTests
     [InlineData("123", "123", "DJ:123")]
     [InlineData("WEB:" + Page + "-2", Page + "-2", "WEB:" + Page + "-2")]
     [InlineData("web:" + Page + "-2", Page + "-2", "WEB:" + Page + "-2")]
-    public void A_web_key_keeps_its_namespace_where_a_list_key_takes_DJ(string value, string id, string key) =>
+    [InlineData("JY:TPDM,115,金訴,7,20261201,1-2", "TPDM,115,金訴,7,20261201,1-2", "JY:TPDM,115,金訴,7,20261201,1-2")]
+    [InlineData("jy:TPDM,115,金訴,7,20261201,1-2", "TPDM,115,金訴,7,20261201,1-2", "JY:TPDM,115,金訴,7,20261201,1-2")]
+    public void A_document_s_key_keeps_its_namespace_where_a_list_key_takes_DJ(string value, string id, string key) =>
         Assert.Equal((id, key), (ProfileKey.Of(value).Id.Value, ProfileKey.Of(value).ToString()));
 
     [Theory]
     [InlineData("DJ:123", false)]
     [InlineData("web:" + Page + "-2", true)]
+    [InlineData("JY:TPDM,115,金訴,7,20261201,1-2", true)]
     [InlineData("123", false)]
-    public void Only_the_WEB_namespace_is_a_web_key(string value, bool web) => Assert.Equal(web, ProfileKey.Of(value).IsWeb);
+    public void Only_a_web_page_s_and_a_judgment_s_namespace_is_a_document_s(string value, bool ofDocument) => Assert.Equal(ofDocument, ProfileKey.Of(value).IsOfDocument);
 
     [Theory]
     [InlineData("WEB:" + Page + "-F12", true)]
@@ -49,7 +52,9 @@ public class ProfileKeyTests
     [InlineData("WEB:" + Page + "-Fx1", false)]
     [InlineData("WEB:-F1", false)]
     [InlineData("DJ:1-F1", false)]
-    public void A_page_firm_key_is_a_web_key_ending_in_F_and_digits(string value, bool firm) => Assert.Equal(firm, ProfileKey.Of(value).IsPageFirm);
+    [InlineData("JY:TPDM,115,金訴,7,20261201,1-F1", true)]
+    [InlineData("JY:TPDM,115,金訴,7,20261201,1-1", false)]
+    public void A_page_firm_key_is_a_document_s_key_ending_in_F_and_digits(string value, bool firm) => Assert.Equal(firm, ProfileKey.Of(value).IsPageFirm);
 
     [Fact]
     public void A_page_firm_key_is_the_page_id_and_the_firm_number_in_WEB() =>

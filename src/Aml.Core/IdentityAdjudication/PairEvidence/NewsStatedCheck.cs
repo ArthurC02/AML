@@ -49,13 +49,13 @@ public static class NewsStatedCheck
         var note = EvidenceNoteWords.NewsBirthDatesBeside(written, dob);
         // When the Profile's own date agrees, the news adds no second support, and its difference is between two sources.
         var profileAgrees = profileDateOfBirth?.IsSupport == true;
-        // A received page's date within two years is neutral (user, 2026-11-27); attached news keeps its difference.
+        // A web page's date within two years is neutral (user, 2026-11-27), a judgment's alike (briefing, 2026-12-25); attached news keeps its difference.
         if (EvidenceBuilder.AgreedPrecision(dob, stated) is not { } precision)
         {
             var differing = From(d => !dob.AgreesWith(d));
             return profileAgrees
                 ? new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, ReasonCodes.NewsBirthDateDifference, note, differing)
-                : p.ProfileKey.IsWeb && stated.Exists(d => !dob.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears))
+                : p.ProfileKey.IsOfDocument && stated.Exists(d => !dob.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears))
                 ? new(g, Direction.Neutral, ComparisonStatus.Partial, Strength.None, ReasonCodes.PageBirthDateWithinTolerance, note, differing)
                 : new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.NewsBirthDateDifference, note, differing);
         }

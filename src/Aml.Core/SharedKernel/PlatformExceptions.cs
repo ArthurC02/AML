@@ -10,7 +10,7 @@ public sealed class PlatformUnavailableException : Exception
     public PlatformUnavailableException(string message, Exception inner) : base(message, inner) { }
 }
 
-/// <summary>A 4xx: a defect of the client or its configuration, not retried.</summary>
+/// <summary>A 4xx about the request, not the caller: a defect of the client, not retried.</summary>
 public sealed class PlatformRequestRejectedException : Exception
 {
     public PlatformRequestRejectedException(string message) : base(message) { }

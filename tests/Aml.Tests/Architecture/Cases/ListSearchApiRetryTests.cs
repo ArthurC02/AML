@@ -45,21 +45,21 @@ public sealed class ListSearchApiRetryTests(ApiHost api) : IClassFixture<ApiHost
         using var platformUnavailable = new FlowMeasurements("aml.platform.unavailable");
         using var analyses = new FlowMeasurements("aml.analyses");
         var files = Case("林志豪");
-        using var created = await http.PostAsJsonAsync("/api/cases", new { subjectRef = "s-changing", triggerEventId = "e-plain", files }, ct);
+        using var created = await http.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-changing", triggerEventId = "e-plain", files }, ct);
         var caseId = await CaseIdAsync(created, ct);
 
         async Task Unavailable(HttpResponseMessage r)
         {
             Assert.Equal(HttpStatusCode.ServiceUnavailable, r.StatusCode);
             Assert.Equal(["1"], r.Headers.GetValues("Retry-After"));
-            Assert.Equal("/api/codes/LIST_CHANGING", (await r.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("type").GetString());
+            Assert.Equal("/api/v1/codes/LIST_CHANGING", (await r.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("type").GetString());
         }
 
-        using (var r = await http.GetAsync("/api/profiles/search?name=林志豪", ct)) await Unavailable(r);
-        using (var r = await http.PostAsync("/api/cases", Form(files, ("subjectRef", "s-changing"), ("triggerEventId", "e-form"), ("searchList", "true")), ct)) await Unavailable(r);
-        using (var r = await http.PostAsJsonAsync("/api/cases", new { subjectRef = "s-changing", triggerEventId = "e-json", files, searchList = true }, ct)) await Unavailable(r);
-        using (var r = await http.PostAsync($"/api/cases/{caseId}/analyses", Form(files, ("searchList", "true")), ct)) await Unavailable(r);
-        using (var r = await http.PostAsJsonAsync("/api/batches", new[] { new { subjectRef = "s-changing", triggerEventId = "e-batch", files, searchList = true } }, ct))
+        using (var r = await http.PostAsJsonAsync("/api/v1/profiles/search", new { name = "林志豪" }, ct)) await Unavailable(r);
+        using (var r = await http.PostAsync("/api/v1/cases", Form(files, ("subjectRef", "s-changing"), ("triggerEventId", "e-form"), ("searchList", "true")), ct)) await Unavailable(r);
+        using (var r = await http.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-changing", triggerEventId = "e-json", files, searchList = true }, ct)) await Unavailable(r);
+        using (var r = await http.PostAsync($"/api/v1/cases/{caseId}/analyses", Form(files, ("searchList", "true")), ct)) await Unavailable(r);
+        using (var r = await http.PostAsJsonAsync("/api/v1/batches", new[] { new { subjectRef = "s-changing", triggerEventId = "e-batch", files, searchList = true } }, ct))
             await Unavailable(r);
         Assert.Empty(logs.Errors);
         // A 503 LIST_CHANGING is not the platform's: not counted as PLATFORM_UNAVAILABLE. The one analysis stored above is

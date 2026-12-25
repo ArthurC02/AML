@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
 using Aml.Core.Search;
+using Aml.Infra.GoogleCloud;
 using Aml.Infra.Search.Gemini;
 
 namespace Aml.Tests.Architecture.Search;
@@ -146,6 +147,31 @@ public class GeminiWebSearchFailureTests
         Assert.DoesNotContain(Key, e.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("BODY-MARKER", e.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("王大明", e.ToString(), StringComparison.Ordinal);
+    }
+
+    private sealed class NoToken(HttpStatusCode? status) : IGoogleTokens
+    {
+        public Task<string> AccessAsync(CancellationToken ct) => throw new GoogleApiException(status, "TOKEN-MARKER");
+        public Task<string> IdentityAsync(string audience, CancellationToken ct) => throw new NotSupportedException();
+    }
+
+    // On Vertex AI no token means nothing is asked: a refused identity is the host's fault, anything else is retried.
+    [Theory]
+    [InlineData(null, typeof(WebSearchUnavailableException), "No access token for Vertex AI could be obtained.")]
+    [InlineData(HttpStatusCode.ServiceUnavailable, typeof(WebSearchUnavailableException), "No access token for Vertex AI could be obtained.")]
+    [InlineData(HttpStatusCode.TooManyRequests, typeof(WebSearchUnavailableException), "No access token for Vertex AI could be obtained.")]
+    [InlineData(HttpStatusCode.RequestTimeout, typeof(WebSearchUnavailableException), "No access token for Vertex AI could be obtained.")]
+    [InlineData(HttpStatusCode.Forbidden, typeof(WebSearchProviderFaultException), "Google refused this host's identity with 403.")]
+    [InlineData(HttpStatusCode.BadRequest, typeof(WebSearchProviderFaultException), "Google refused this host's identity with 400.")]
+    public async Task Without_an_access_token_vertex_is_asked_nothing(HttpStatusCode? status, Type expected, string message)
+    {
+        var fake = new Fake(() => Json("{}"));
+        var search = new GeminiWebSearch(new HttpClient(fake), GeminiSettings.ReadVertex("p", "global", "m"), WebStub.Dns(), TimeProvider.System, new NoToken(status));
+
+        var e = await Assert.ThrowsAnyAsync<Exception>(() => search.SearchAsync(Query, 10, TestContext.Current.CancellationToken));
+
+        Assert.Equal((expected, message, null), (e.GetType(), e.Message, e.InnerException));
+        Assert.Empty(fake.Requests);
     }
 
     // Unreachable and past the timeout on the API call itself: unavailable.

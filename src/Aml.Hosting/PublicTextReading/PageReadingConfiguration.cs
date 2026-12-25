@@ -17,13 +17,21 @@ public static class PageReadingConfiguration
     {
         services.AddPageJobOwner();
         services.AddSingleton<IPageStore>(sp => sp.GetRequiredService<PageStore>());
-        services.AddSingleton(_ => new PoliteFetcher("Mozilla/5.0 (compatible; AmlPoC-research/0.1)", TimeSpan.FromSeconds(1), Dns.GetHostAddressesAsync));
-        services.AddSingleton<IPublicPages, WebPages>();
-        services.AddSingleton<PageReader>();
-        services.AddSingleton<PageFetcher>();
+        services.AddPageFetching();
         services.AddSingleton<IJobHandler>(sp => sp.GetRequiredService<PageFetcher>());
         services.AddSingleton<PageReceiver>();
         services.AddSingleton<IReceivedPages>(sp => sp.GetRequiredService<PageReceiver>());
+        services.AddSingleton<IPageSubmission>(sp => sp.GetRequiredService<PageReceiver>());
+    }
+
+    /// <summary>A page's fetch and reading, whatever keeps the page: the <see cref="IPageStore"/> is the caller's to register.</summary>
+    public static void AddPageFetching(this IServiceCollection services)
+    {
+        services.AddSingleton(sp => new PoliteFetcher("Mozilla/5.0 (compatible; AmlPoC-research/0.1)", TimeSpan.FromSeconds(1), Dns.GetHostAddressesAsync,
+            turns: sp.GetService<ISiteTurns>()));
+        services.AddSingleton<IPublicPages, WebPages>();
+        services.AddSingleton<PageReader>();
+        services.AddSingleton<PageFetcher>();
     }
 
     /// <summary>The page store as the job store's owner alone: a host that keeps no page now may hold pages kept before, whose

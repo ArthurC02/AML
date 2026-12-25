@@ -18,7 +18,7 @@ internal static class DocumentAnswers
         if (!root.TryGetProperty("pages", out var list) || list.ValueKind != JsonValueKind.Array) throw DocumentShape.Lacks("pages");
         if (list.GetArrayLength() != pageIds.Length) throw new InvalidDataException("The platform answered readUrls for another number of pages than asked.");
         foreach (var (entry, pageId) in list.EnumerateArray().Zip(pageIds)) DocumentShape.RequireReceipt(entry, pageId);
-        var read = DocumentShape.Strict<ReadUrlsResponse>(answer, PlatformDocuments.ReadUrls, "pages");
+        var read = DocumentShape.Strict<ReadUrlsResponse>(answer, PlatformSubmission.ReadUrls, "pages");
         return [.. read.Pages.Select((entry, i) => entry.Receipt is { } receipt && receipt.PageId == pageIds[i]
             && PageUrl.Read(receipt.Url).Canonical == receipt.Url && PageId.Of(receipt.Url) == pageIds[i] ? receipt : throw DocumentShape.Lacks("url"))];
     }
@@ -27,11 +27,17 @@ internal static class DocumentAnswers
     // from the platform.
     public static PageRecord Document(JsonDocument answer, PageId pageId, Func<string, string, bool> knownCode)
     {
-        PlatformAnswer.RequireSchemaVersion(answer.RootElement, DocumentResponse.CurrentSchemaVersion);
-        if (!answer.RootElement.TryGetProperty("document", out var document) || document.ValueKind != JsonValueKind.Object) throw DocumentShape.Lacks("document");
-        DocumentShape.Shape(document, pageId, DocumentShape.Missing);
+        DocumentShape.Shape(DocumentOf(answer), pageId, DocumentShape.Missing);
         var page = DocumentShape.Strict<DocumentResponse>(answer, "document", "document").Document ?? throw DocumentShape.Lacks("document");
         return Checked(page, pageId, "$.document", knownCode);
+    }
+
+    public static PageStatus StatusOf(JsonDocument answer, PageId pageId) => DocumentShape.Status(DocumentOf(answer), pageId);
+
+    private static JsonElement DocumentOf(JsonDocument answer)
+    {
+        PlatformAnswer.RequireSchemaVersion(answer.RootElement, DocumentResponse.CurrentSchemaVersion);
+        return answer.RootElement.TryGetProperty("document", out var document) && document.ValueKind == JsonValueKind.Object ? document : throw DocumentShape.Lacks("document");
     }
 
     public static PageRecord Checked(PageRecord page, PageId pageId, string path, Func<string, string, bool> knownCode)
@@ -39,11 +45,13 @@ internal static class DocumentAnswers
         if (page.PageId != pageId) throw new InvalidDataException("The platform answered with another page than the one asked for.");
         if ((PlatformAnswer.Invalid(page, path) ?? DocumentFaithfulness.Unfaithful(page, path, knownCode) ?? DocumentFaithfulness.JudgmentUnfaithful(page, path)) is { } at)
             throw new InvalidDataException($"The platform's document holds no valid value at {at}.");
-        if (PageUrl.Read(page.Url).Canonical != page.Url || PageId.Of(page.Url) != pageId) throw DocumentShape.Lacks("url");
+        // A web page is the page of its URL, a judgment of the court's own id.
+        if (PageUrl.Read(page.Url).Canonical != page.Url || (page.JudgmentId is null && PageId.Of(page.Url) != pageId)) throw DocumentShape.Lacks("url");
+        if (page.JudgmentId is { } judgment && DocumentKeys.PageOf(judgment) != pageId) throw DocumentShape.Lacks("judgmentId");
         // A SHA-256 of the fetched body, as the fetcher writes it; the bank cannot recompute it, it never sees those bytes.
         if (page.ContentHash is { } hash && !(hash.Length == 64 && hash.All(char.IsAsciiHexDigitLower))) throw DocumentShape.Lacks("contentHash");
         if (!PublishedAsRead(page)) throw DocumentShape.Lacks("publishedOn");
-        return page with { Persons = page.Persons?.Select((p, i) => p with { ProfileKey = ProfileKey.PagePerson(pageId, i + 1) }).ToList() };
+        return page with { Persons = page.Persons?.Select((p, i) => p with { ProfileKey = ProfileKey.PagePerson(pageId, i + 1, page.JudgmentId) }).ToList() };
     }
 
     // As PageReadings.Published gives them: a date without its source would be weighed as a publication the platform never read.

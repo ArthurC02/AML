@@ -1,0 +1,37 @@
+#!/bin/sh
+# Canned curl for the platform's answers; FAIL=<id> makes one answer wrong.
+f() { case " ${FAIL:-} " in *" $1 "*) return 0;; esac; return 1; }
+cnt() { n=$(($(cat "$STUB_DIR/$1" 2>/dev/null || echo 0)+1)); echo $n >"$STUB_DIR/$1"; [ $n -gt "$2" ]; }
+for url; do :; done
+auth=; body=; fmt=
+while [ $# -gt 0 ]; do case $1 in
+  -H) shift; case $1 in "Authorization: Bearer "*) auth=${1#Authorization: Bearer };; esac ;;
+  -d) shift; body=$1 ;; -w) shift; fmt=$1 ;; -o|-X|--resolve) shift ;; esac; shift; done
+id=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+bs=$(printf '\134'); name="${bs}u5F35${bs}u6587${bs}u83EF" # JSON escapes, as the serializer writes them
+out() { if [ "$fmt" = '%{http_code}' ]; then echo "$2"; else printf '%s\n%s' "$1" "$2"; fi; }
+case "$url" in
+*cloudresourcemanager*) printf '{"permissions": %s}\n' "$(echo "$body" | sed 's/^{"permissions"://; s/}$//' | { if f perms; then sed 's/"run.services.create",//'; else cat; fi; })"; exit 0 ;;
+*run.app*) out '' "$(f ingress && echo 200 || echo 404)"; exit 0 ;;
+esac
+path=${url#https://platform.bank.test}
+case "$auth" in
+  "") out forbidden "$(f noauth && echo 200 || echo 403)" ;;
+  *) case "$path" in
+    /health) if f health; then out unhealthy 503; else out Healthy 200; fi ;;
+    /v1/documents) if f receive; then out '{"schemaVersion":2,"pages":[{"rule":"no URL"}]}' 200; else out "{\"schemaVersion\":2,\"pages\":[{\"receipt\":{\"pageId\":\"$id\",\"status\":\"PENDING\"}}]}
+{\"schemaVersion\":2,\"end\":true,\"complete\":false,\"pending\":[\"$id\"]}" 200; fi ;;
+    /v1/documents/lookup) if ! cnt lk 1; then out "{\"schemaVersion\":2,\"end\":true,\"complete\":false,\"pending\":[\"$id\"]}" 200; else
+        if f read; then st='"status":"FAILED","problem":"TIMEOUT"'; else st='"status":"READ"'; fi
+        pn=$name; f name && pn=nobody
+        out "{\"pageId\":\"$id\",\"document\":{$st,\"persons\":[{\"name\":\"$pn\"}]}}
+{\"schemaVersion\":2,\"end\":true,\"complete\":true,\"pending\":[]}" 200; fi ;;
+    # The page in an answer that is not complete does not count as found.
+    /v1/lookups) p="\"coverage\":{\"indexReadAt\":\"2026-12-24T00:00:00+00:00\"},\"persons\":[{\"document\":{\"pageId\":\"$id\"}}],\"leftOut\":0}"
+        case "$body" in *'"subjectKind":"NATURAL_PERSON"'*) ;; *) out '{"type":"/api/v1/codes/INVALID_REQUEST"}' 400; exit 0 ;; esac
+        case "$body" in *'"sources":["WEB_PAGE"]'*) ;; *) out "{\"schemaVersion\":1,\"complete\":false,\"incomplete\":[\"JUDGMENTS_NOT_COLLECTED\"],$p" 200; exit 0 ;; esac
+        if f lookup || ! cnt lu 1; then out "{\"schemaVersion\":1,\"complete\":false,\"incomplete\":[\"PAGE_NOT_READ\"],$p" 200; else out "{\"schemaVersion\":1,\"complete\":true,\"incomplete\":[],$p" 200; fi ;;
+    /v1/readings) if f llm; then out '{"readings":[{"stageReaders":[{"reader":"llm"}],"reasonCodes":["STAGE_READER_NO_ANSWER"]}]}' 200; else out '{"readings":[{"stageReaders":[{"reader":"llm"}]}]}' 200; fi ;;
+    *) out notfound 404 ;; esac ;;
+esac
+exit 0

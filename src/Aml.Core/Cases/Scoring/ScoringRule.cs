@@ -14,7 +14,7 @@ public enum SourceKind { OfficialList, CourtJudgment, PressRelease, AllowlistedN
 
 public sealed record ScoreItem(
     [property: Description("項目：身分為證據群組（DATE_OF_BIRTH …），名單條件為名單類型（PEP …），網頁人物為法律階段（INDICTED …）")] string Of,
-    [property: Description("此項的代碼，見 /api/codes；提案表不給分的項目（前提條件、無資料、否決本身的群組）為 null")] string? Code,
+    [property: Description("此項的代碼，見 /api/v1/codes；提案表不給分的項目（前提條件、無資料、否決本身的群組）為 null")] string? Code,
     [property: Description("分數，已乘來源可信度；不給分為 0")] decimal Points,
     [property: Description("值的來源種類：OFFICIAL_LIST、COURT_JUDGMENT、PRESS_RELEASE、ALLOWLISTED_NEWS")] SourceKind Source,
     [property: Description("來源可信度（提案表），分數已乘上")] decimal Reliability,
@@ -25,7 +25,7 @@ public sealed record ScoreItem(
 
 public sealed record IdentityScore(
     [property: Description("此組合的每一個證據群組一列，支持、不一致與無資料都列出")] IReadOnlyList<ScoreItem> Items,
-    [property: Description("規則所做而分數未顯示的事，各以代碼列出，見 /api/codes：作成結論的規則（直接相符、比對權重）、否決、上限與暫停註記；分數不因此改變")] IReadOnlyList<string> Applied,
+    [property: Description("規則所做而分數未顯示的事，各以代碼列出，見 /api/v1/codes：作成結論的規則（直接相符、比對權重）、否決、上限與暫停註記；分數不因此改變")] IReadOnlyList<string> Applied,
     [property: Description("各項分數的總和")] decimal Total);
 
 public sealed record ConditionScore(

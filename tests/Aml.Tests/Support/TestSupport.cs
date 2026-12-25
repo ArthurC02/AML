@@ -98,6 +98,17 @@ public sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
         foreach (var t in Due(by)) t.Fire();
     }
 
+    /// <summary>What <paramref name="running"/> comes to, a second passing at a time while it waits for no more than <paramref name="seconds"/>.</summary>
+    public async Task<T> PassUntilAsync<T>(Task<T> running, int seconds = 1)
+    {
+        while (!running.IsCompleted)
+        {
+            if (FiresWithin(TimeSpan.FromSeconds(seconds))) Advance(TimeSpan.FromSeconds(1));
+            await Task.Yield();
+        }
+        return await running;
+    }
+
     private List<ManualTimer> Due(TimeSpan by)
     {
         using var held = Hold();
@@ -205,6 +216,15 @@ public sealed class PlatformStub(Func<HttpRequestMessage, CancellationToken, Tas
     public static PlatformStub Replying(HttpStatusCode status, string body = "", string mediaType = "application/json") =>
         new(_ => new HttpResponseMessage(status) { Content = new StringContent(body, System.Text.Encoding.UTF8, mediaType) });
 
+    /// <summary>A platform with one page: getDocument's answer, and getDocuments' line of it and end.</summary>
+    public static PlatformStub Page(PageId pageId, string document) => new(r => new HttpResponseMessage(HttpStatusCode.OK)
+    {
+        Content = r.Method == HttpMethod.Get
+            ? new StringContent($$"""{"schemaVersion":2,"document":{{document}}}""", System.Text.Encoding.UTF8, "application/json")
+            : new StringContent($$"""{"schemaVersion":2,"pageId":"{{pageId}}","document":{{document}}}""" + "\n" + """{"schemaVersion":2,"end":true,"complete":true,"pending":[]}""" + "\n",
+                System.Text.Encoding.UTF8, GetDocumentsRequest.MediaType),
+    });
+
     /// <summary>A client of <paramref name="stub"/> under the platform's root, as the hosts give one.</summary>
     public static HttpClient Client(PlatformStub stub) => new(stub) { BaseAddress = new Uri("http://platform.test/") };
 
@@ -220,6 +240,11 @@ public sealed class PlatformStub(Func<HttpRequestMessage, CancellationToken, Tas
 
 public static class ReceivedPagesTestExtensions
 {
+    /// <summary>Test helper: as a submit by URL, or, transient, as the grounding search's.</summary>
+    public static Task<IReadOnlyList<Aml.Core.PublicTextReading.Pages.PageReceipt>> SubmitAsync(this Aml.Core.PublicTextReading.Pages.IReceivedPages pages, IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct) =>
+        !transient ? pages.SubmitAsync(canonicalUrls, ct)
+        : ((pages as LocalPages)?.Receiver ?? (Aml.Services.PublicTextReading.Pages.PageReceiver)pages).SubmitTransientAsync(canonicalUrls, ct);
+
     /// <summary>Test helper: one URL through the many-URL submit, its receipt.</summary>
     public static async Task<Aml.Core.PublicTextReading.Pages.PageReceipt> SubmitOneAsync(this Aml.Core.PublicTextReading.Pages.IReceivedPages pages, string canonicalUrl, bool transient, CancellationToken ct) =>
         Assert.Single(await pages.SubmitAsync([canonicalUrl], transient, ct));
@@ -240,10 +265,8 @@ public sealed class LocalPages(Aml.Services.Ports.IPageStore store, Func<Uri, Ca
     public Aml.Services.PublicTextReading.Pages.PageFetcher Fetcher { get; } = new(store, new FakePublicPages(fetch),
         new Aml.Services.PublicTextReading.Pages.PageReader(clock, newsModel, stageReaders, observeStageReader, observeStageCall, pageJudge, observeJudgment), clock);
 
-    public Task<IReadOnlyList<Aml.Core.PublicTextReading.Pages.PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct) =>
-        Receiver.SubmitAsync(canonicalUrls, transient, ct);
-
-    public Task ReleaseAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) => Receiver.ReleaseAsync(pageIds, ct);
+    public Task<IReadOnlyList<Aml.Core.PublicTextReading.Pages.PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, CancellationToken ct) =>
+        Receiver.SubmitAsync(canonicalUrls, ct);
 
     public Task<Aml.Core.PublicTextReading.Pages.PageRecord?> GetAsync(PageId pageId, CancellationToken ct) => Receiver.GetAsync(pageId, ct);
 
@@ -252,6 +275,10 @@ public sealed class LocalPages(Aml.Services.Ports.IPageStore store, Func<Uri, Ca
 
     public IAsyncEnumerable<Aml.Core.PublicTextReading.Pages.SettledPage> GetAllAsync(IReadOnlyList<PageId> pageIds, TimeSpan wait, CancellationToken ct) =>
         Receiver.GetAllAsync(pageIds, wait, ct);
+
+    /// <summary>The transient bound as any submit runs it, with no page submitted.</summary>
+    public Task RunBoundAsync(CancellationToken ct) =>
+        store.SubmittedAsync([], transient: true, clock.GetUtcNow(), clock.GetUtcNow() - Aml.Services.PublicTextReading.Pages.PageReceiver.TransientFor, ct);
 
     public Task FetchAsync(Aml.Services.PublicTextReading.Pages.PageJob job, JobId? jobId, bool lastAttempt, Func<Task> beforeWrite, CancellationToken ct, DateTimeOffset? deadline = null) =>
         Fetcher.FetchAsync(job, jobId!, lastAttempt, beforeWrite, ct, deadline);

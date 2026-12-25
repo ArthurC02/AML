@@ -53,25 +53,25 @@ public sealed class CasePagesApiTests(ApiHost api) : IClassFixture<ApiHost>
         using var client = host.CreateClient();
         var (fast, slow) = ($"{Site}/fast/1", $"{Site}/slow/2");
         var (fastId, slowId) = (PageId.Of(fast).ToString(), PageId.Of(slow).ToString());
-        await client.PostAsJsonAsync("/api/pages", new { urls = new[] { fast } }, ct);
-        await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/pages/{fastId}", ct))!, p => (string?)p["status"] == "READ", "page 1 to be read", ct);
+        await client.PostAsJsonAsync("/api/v1/pages", new { urls = new[] { fast } }, ct);
+        await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/v1/pages/{fastId}", ct))!, p => (string?)p["status"] == "READ", "page 1 to be read", ct);
 
-        using var created = await client.PostAsJsonAsync("/api/cases", Item("e-urls-1", fast, slow), ct);
+        using var created = await client.PostAsJsonAsync("/api/v1/cases", Item("e-urls-1", fast, slow), ct);
 
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var answer = JsonNode.Parse(await created.Content.ReadAsStringAsync(ct))!;
         Assert.Equal((1, 1, 1, 0), ((int)answer["currentRevision"]!, (int)answer["pageUrls"]!["pinned"]!, (int)answer["pageUrls"]!["pending"]!, (int)answer["pageUrls"]!["notRead"]!));
         Assert.True((string?)answer["pageReading"]!["status"] is "PENDING" or "RUNNING", answer.ToJsonString());
         var caseId = (string)answer["caseId"]!;
-        var first = JsonNode.Parse(await client.GetStringAsync($"/api/cases/{caseId}/revisions/1", ct))!["result"]!;
+        var first = JsonNode.Parse(await client.GetStringAsync($"/api/v1/cases/{caseId}/revisions/1", ct))!["result"]!;
         Assert.Equal([(fastId, "READ", "PINNED"), (slowId, "PENDING", null)], Outcomes(first));
 
         gate.Set();
-        var summary = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/cases/{caseId}?view=summary", ct))!,
+        var summary = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/v1/cases/{caseId}?view=summary", ct))!,
             s => (string?)s["pageReading"]!["status"] == "SUCCEEDED", "the Case's page job to succeed", ct);
 
         Assert.Equal((2, 2, (JsonNode?)null), ((int)summary["currentRevision"]!, (int)summary["pageReading"]!["revision"]!, summary["pageUrls"]));
-        var full = JsonNode.Parse(await client.GetStringAsync($"/api/cases/{caseId}", ct))!;
+        var full = JsonNode.Parse(await client.GetStringAsync($"/api/v1/cases/{caseId}", ct))!;
         Assert.Equal("SUCCEEDED", (string)full["pageReading"]!["status"]!);
         Assert.Equal([(fastId, "READ", "PINNED"), (slowId, "READ", "PINNED")], Outcomes(full["effective"]!["result"]!));
         Assert.Contains(full["effective"]!["result"]!["hits"]!.AsArray(), h => (string?)h!["profile"]!["profileKey"] == $"WEB:{slowId}-1");
@@ -80,7 +80,7 @@ public sealed class CasePagesApiTests(ApiHost api) : IClassFixture<ApiHost>
         using var form = new MultipartFormDataContent { { new StringContent("s-urls"), "subjectRef" }, { new StringContent("e-urls-2"), "triggerEventId" } };
         foreach (var (file, text) in Customer.Files) form.Add(new StringContent(text), "files", file);
         foreach (var url in new[] { fast, slow }) form.Add(new StringContent(url), "pageUrls");
-        using var both = await client.PostAsync("/api/cases", form, ct);
+        using var both = await client.PostAsync("/api/v1/cases", form, ct);
         var read = JsonNode.Parse(await both.Content.ReadAsStringAsync(ct))!;
         Assert.Equal((HttpStatusCode.Created, 2, 0, 0, (JsonNode?)null), (both.StatusCode, (int)read["pageUrls"]!["pinned"]!, (int)read["pageUrls"]!["pending"]!, (int)read["pageUrls"]!["notRead"]!, read["pageReading"]));
     }
@@ -96,8 +96,8 @@ public sealed class CasePagesApiTests(ApiHost api) : IClassFixture<ApiHost>
         using var client = host.CreateClient();
         var slow = $"{Site}/slow/again";
 
-        using var created = await client.PostAsync("/api/cases", Form("e-urls-again", [slow]), ct);
-        using var again = await client.PostAsync("/api/cases", Form("e-urls-again", [slow]), ct);
+        using var created = await client.PostAsync("/api/v1/cases", Form("e-urls-again", [slow]), ct);
+        using var again = await client.PostAsync("/api/v1/cases", Form("e-urls-again", [slow]), ct);
 
         var (first, second) = (JsonNode.Parse(await created.Content.ReadAsStringAsync(ct))!, JsonNode.Parse(await again.Content.ReadAsStringAsync(ct))!);
         gate.Set();
@@ -107,7 +107,7 @@ public sealed class CasePagesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Null(second["pageUrls"]);
         Assert.Equal((string?)first["pageReading"]!["jobId"], (string?)second["pageReading"]!["jobId"]);
         Assert.Equal((string?)first["pageReading"]!["batchId"], (string?)second["pageReading"]!["batchId"]);
-        var batch = JsonNode.Parse(await client.GetStringAsync($"/api/batches/{(string)second["pageReading"]!["batchId"]!}?view=full", ct))!;
+        var batch = JsonNode.Parse(await client.GetStringAsync($"/api/v1/batches/{(string)second["pageReading"]!["batchId"]!}?view=full", ct))!;
         Assert.Single(batch["items"]!.AsArray());
     }
 
@@ -121,20 +121,20 @@ public sealed class CasePagesApiTests(ApiHost api) : IClassFixture<ApiHost>
         using var client = host.CreateClient();
         var slow = $"{Site}/slow/batch";
 
-        using var submitted = await client.PostAsJsonAsync("/api/batches", new[] { Item("e-urls-batch", slow) }, ct);
+        using var submitted = await client.PostAsJsonAsync("/api/v1/batches", new[] { Item("e-urls-batch", slow) }, ct);
         Assert.Equal(HttpStatusCode.Accepted, submitted.StatusCode);
         var batchId = (string)JsonNode.Parse(await submitted.Content.ReadAsStringAsync(ct))!["batchId"]!;
-        var item = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/batches/{batchId}?view=full", ct))!["items"]![0]!,
+        var item = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/v1/batches/{batchId}?view=full", ct))!["items"]![0]!,
             i => (string?)i["status"] == "SUCCEEDED", "the batch item to succeed", ct);
         var caseId = (string)item["caseId"]!;
-        Assert.Equal([(PageId.Of(slow).ToString(), "PENDING", null)], Outcomes(JsonNode.Parse(await client.GetStringAsync($"/api/cases/{caseId}/revisions/1", ct))!["result"]!));
+        Assert.Equal([(PageId.Of(slow).ToString(), "PENDING", null)], Outcomes(JsonNode.Parse(await client.GetStringAsync($"/api/v1/cases/{caseId}/revisions/1", ct))!["result"]!));
 
         gate.Set();
-        var summary = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/cases/{caseId}?view=summary", ct))!,
+        var summary = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/v1/cases/{caseId}?view=summary", ct))!,
             s => (string?)s["pageReading"]?["status"] == "SUCCEEDED", "the Case's page job to succeed", ct);
 
         Assert.Equal(2, (int)summary["pageReading"]!["revision"]!);
-        Assert.Equal([(PageId.Of(slow).ToString(), "READ", "PINNED")], Outcomes(JsonNode.Parse(await client.GetStringAsync($"/api/cases/{caseId}/revisions/2", ct))!["result"]!));
+        Assert.Equal([(PageId.Of(slow).ToString(), "READ", "PINNED")], Outcomes(JsonNode.Parse(await client.GetStringAsync($"/api/v1/cases/{caseId}/revisions/2", ct))!["result"]!));
     }
 
     // A URL that breaks a rule, or more than 500, refuses the whole request naming the index and the rule, never the URL:
@@ -160,10 +160,10 @@ public sealed class CasePagesApiTests(ApiHost api) : IClassFixture<ApiHost>
             "batch" => JsonContent.Create(new[] { Item(trigger, urls) }),
             _ => JsonContent.Create(Item(trigger, urls)),
         };
-        using var response = await client.PostAsync(how == "batch" ? "/api/batches" : "/api/cases", body, ct);
+        using var response = await client.PostAsync(how == "batch" ? "/api/v1/batches" : "/api/v1/cases", body, ct);
 
         var problem = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!;
-        Assert.Equal((HttpStatusCode.BadRequest, "/api/codes/INVALID_REQUEST"), (response.StatusCode, (string)problem["type"]!));
+        Assert.Equal((HttpStatusCode.BadRequest, "/api/v1/codes/INVALID_REQUEST"), (response.StatusCode, (string)problem["type"]!));
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(error), problem["errors"]![0]), problem.ToJsonString());
         Assert.DoesNotContain(url == "501" ? Site : url, problem.ToJsonString(), StringComparison.Ordinal);
         // The valid URLs were not submitted: no page stored. The fixture's database (and its job table) is shared by every
@@ -171,13 +171,13 @@ public sealed class CasePagesApiTests(ApiHost api) : IClassFixture<ApiHost>
         string[] valid = url == "501" ? urls : [urls[0]];
         foreach (var u in new[] { valid[0], valid[^1] }.Distinct())
         {
-            using var page = await client.GetAsync($"/api/pages/{PageId.Of(u)}", ct);
+            using var page = await client.GetAsync($"/api/v1/pages/{PageId.Of(u)}", ct);
             Assert.Equal(HttpStatusCode.NotFound, page.StatusCode);
         }
         // Nothing of this request is fetched, the refused URL included wherever it parses as a URI.
         var own = urls.Select(u => Uri.TryCreate(u, UriKind.Absolute, out var parsed) ? parsed.AbsolutePath : null).OfType<string>().ToHashSet(StringComparer.Ordinal);
         Assert.DoesNotContain(stub.Requested, own.Contains);
-        Assert.Empty(JsonNode.Parse(await client.GetStringAsync($"/api/cases?triggerEventId={trigger}", ct))!["items"]!.AsArray());
+        Assert.Equal("""{"items":[]}""", await CasesOfAsync(client, trigger, ct));
     }
 
     // Valid URLs beside a file the request cannot take: every check of the request comes before its URLs are submitted, so it
@@ -201,16 +201,22 @@ public sealed class CasePagesApiTests(ApiHost api) : IClassFixture<ApiHost>
         else files[files.Keys.Single(k => k.StartsWith("案件資訊", StringComparison.Ordinal))] = "no table";
 
         using HttpContent body = how == "form" ? Form(trigger, [url], files) : JsonContent.Create(new { subjectRef = "s-urls", triggerEventId = trigger, files, pageUrls = new[] { url } });
-        using var response = await client.PostAsync("/api/cases", body, ct);
+        using var response = await client.PostAsync("/api/v1/cases", body, ct);
 
         var problem = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!;
-        Assert.Equal((HttpStatusCode.BadRequest, $"/api/codes/{code}"), (response.StatusCode, (string?)problem["type"]));
-        using var page = await client.GetAsync($"/api/pages/{PageId.Of(url)}", ct);
+        Assert.Equal((HttpStatusCode.BadRequest, $"/api/v1/codes/{code}"), (response.StatusCode, (string?)problem["type"]));
+        using var page = await client.GetAsync($"/api/v1/pages/{PageId.Of(url)}", ct);
         Assert.Equal(HttpStatusCode.NotFound, page.StatusCode);
         // The fixture's database (and its job table) is shared by every test's host, so this host's worker may fetch other
         // tests' pages: only this test's own URL is its to check.
         Assert.DoesNotContain(new Uri(url).AbsolutePath, stub.Requested);
-        Assert.Empty(JsonNode.Parse(await client.GetStringAsync($"/api/cases?triggerEventId={trigger}", ct))!["items"]!.AsArray());
+        Assert.Equal("""{"items":[]}""", await CasesOfAsync(client, trigger, ct));
+    }
+
+    private static async Task<string> CasesOfAsync(HttpClient client, string trigger, CancellationToken ct)
+    {
+        using var found = await client.PostAsJsonAsync("/api/v1/cases/search", new { triggerEventId = trigger }, ct);
+        return await found.Content.ReadAsStringAsync(ct);
     }
 
     private static MultipartFormDataContent Form(string trigger, IEnumerable<string> urls, IReadOnlyDictionary<string, string>? files = null)

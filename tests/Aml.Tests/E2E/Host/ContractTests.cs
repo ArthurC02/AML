@@ -43,16 +43,58 @@ public sealed class ContractTests(ApiHost api) : IClassFixture<ApiHost>
         var media = operations.SelectMany(o => o.Op["responses"]!.AsObject().Select(r => r.Value!["content"]?["application/json"])).OfType<JsonNode>().ToList();
         var examples = media.Where(m => m["example"] is not null).Select(m => (Schema: m["schema"]!, Value: m["example"]!))
             .Concat(media.SelectMany(m => (m["examples"]?.AsObject() ?? []).Select(e => (Schema: m["schema"]!, Value: e.Value!["value"]!)))).ToList();
-        Assert.Equal(5, examples.Count);
+        Assert.Equal(6, examples.Count);
         Assert.All(examples, e => Assert.Empty(Missing(openApi, e.Schema, e.Value, "$")));
 
         openApi.AsObject().Remove("servers"); // the host the document was served from, not part of the contract
         var snapshots = new Dictionary<string, JsonNode> { ["openapi.json"] = openApi };
-        var names = JsonNode.Parse(await client.GetStringAsync("/api/schemas", ct))!["names"]!.AsArray().Select(n => (string)n!);
+        var names = JsonNode.Parse(await client.GetStringAsync("/api/v1/schemas", ct))!["names"]!.AsArray().Select(n => (string)n!);
         foreach (var name in names)
-            snapshots[$"schemas/{name}.json"] = JsonNode.Parse(await client.GetStringAsync($"/api/schemas/{name}", ct))!;
+            snapshots[$"schemas/{name}.json"] = JsonNode.Parse(await client.GetStringAsync($"/api/v1/schemas/{name}", ct))!;
 
         await AssertSnapshotsAsync(Folder(), snapshots, ct);
+    }
+
+    /// <summary>The problem statuses of every operation are those of pipeline-api-and-batch.md#declared-problems, none is without
+    /// one, and the one schema they share has the members of a real problem.</summary>
+    [Fact]
+    public async Task Every_operation_declares_the_problems_the_specification_lists()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var client = api.CreateClient();
+        var openApi = JsonNode.Parse(await client.GetStringAsync("/openapi/v1.json", ct))!;
+        var operations = openApi["paths"]!.AsObject().SelectMany(p => p.Value!.AsObject().Select(o => o.Value!)).ToList();
+        var problems = operations.ToDictionary(o => (string)o["operationId"]!, o => o["responses"]!.AsObject().Where(r => r.Key[0] is '4' or '5').OrderBy(r => r.Key, StringComparer.Ordinal).ToList());
+
+        var specification = await File.ReadAllLinesAsync(Path.Combine(Folder(), "../../../../../docs/feature/pipeline-api-and-batch.md"), ct);
+        var listed = specification.SkipWhile(l => l != "### Declared problems").TakeWhile(l => l != "### Unknown fields")
+            .Where(l => l.StartsWith("| `", StringComparison.Ordinal)).Select(l => l.Trim('|', ' ').Replace("`", "", StringComparison.Ordinal)).Order(StringComparer.Ordinal);
+
+        Assert.Equal(listed, problems.Select(p => $"{p.Key} | {string.Join(", ", p.Value.Select(r => r.Key))}").Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(problems.Values, p => p.Count == 0);
+        Assert.All(problems.Values.SelectMany(p => p), r =>
+        {
+            var (type, media) = Assert.Single(r.Value!["content"]!.AsObject());
+            Assert.Equal(("application/problem+json", "#/components/schemas/ProblemDetails"), (type, (string?)media!["schema"]!["$ref"]));
+        });
+
+        using var unknown = await client.GetAsync("/api/v1/codes/NO_SUCH_CODE", ct);
+        var problem = JsonNode.Parse(await unknown.Content.ReadAsStringAsync(ct))!.AsObject();
+        Assert.Equal(openApi["components"]!["schemas"]!["ProblemDetails"]!["properties"]!.AsObject().Select(p => p.Key).Order(StringComparer.Ordinal),
+            problem.Select(p => p.Key).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>pipeline-api-and-batch.md#unknown-fields: a request type added without its refusal shows here.</summary>
+    [Fact]
+    public async Task Every_request_schema_refuses_a_property_it_does_not_have()
+    {
+        using var client = api.CreateClient();
+        var openApi = JsonNode.Parse(await client.GetStringAsync("/openapi/v1.json", TestContext.Current.CancellationToken))!;
+        var bodies = openApi["paths"]!.AsObject().SelectMany(p => p.Value!.AsObject()).SelectMany(o => o.Value!["requestBody"]?["content"]?.AsObject().Select(c => c.Value!["schema"]!) ?? [])
+            .Select(s => s["items"] ?? s).Select(s => (string?)s["$ref"] is { } r ? openApi["components"]!["schemas"]![r.Split('/')[^1]]! : s).ToList();
+
+        Assert.Equal(8, bodies.Count); // five JSON bodies and three forms
+        Assert.All(bodies, b => Assert.Equal("false", b["additionalProperties"]?.ToJsonString()));
     }
 
     /// <summary>Each document equals its snapshot file under <paramref name="folder"/>, and no other snapshot is there;

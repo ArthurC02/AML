@@ -2,6 +2,7 @@ using Aml.Api.Host;
 using Aml.Api.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel.Ids;
+using Aml.Hosting.Host;
 using Aml.Services.Cases;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -14,7 +15,8 @@ internal static class CaseCandidatesEndpoints
         .WithSummary("A Case's candidate Profiles: source=table (CONTROLLED_SET, its own candidate table, the default) or source=search (INDEX_SEARCH, the list search kept with its latest input; empty when it asked for none)")
         .WithDescription("The Profiles a Case was screened against. truncated marks a list cut by top.")
         .WithName("listCaseCandidates")
-        .WithTags(Tags.Cases);
+        .WithTags(Tags.Cases)
+        .ProducesProblems(400, 404);
 
     private static async Task<Results<Ok<IReadOnlyList<RetrievedCandidate>>, NotFound, ProblemHttpResult>> ListCaseCandidatesAsync(
         CaseId caseId, string? source, int? top, CaseCandidates candidates, CancellationToken ct)

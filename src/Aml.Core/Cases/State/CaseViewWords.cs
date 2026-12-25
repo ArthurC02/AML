@@ -13,6 +13,8 @@ internal static class CaseViewWords
 
     public static string PagesNotRead(int named, int notRead) => $"；案件網址 {named} 頁中有 {notRead} 頁未讀入";
 
+    public static string Added(string? said) => said is null ? "" : $"；{said}";
+
     public static string NewerIncomplete(int currentRevision) => $"；revision {currentRevision} 未完成，未取代此結果";
 
     public const string PrerequisitesOnly = "僅前提條件相符";

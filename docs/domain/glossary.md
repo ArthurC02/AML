@@ -5,7 +5,7 @@ The words of the domain and the values its states take, one statement a line or 
 ## Terms
 
 - **CandidateHit**: one retrieval occurrence from a name or route.
-- **Code catalog**: the meaning of every code the system emits (reason codes, evidence details, findings, problem types), served by `GET /api/codes`; it is the reference for codes, ahead of any list in these documents.
+- **Code catalog**: the meaning of every code the system emits (reason codes, evidence details, findings, problem types), served by `GET /api/v1/codes`; it is the reference for codes, ahead of any list in these documents.
 - **Lineage**: what an analysis revision was computed from: input file hashes, Profile list versions and rule-set versions.
 - **CandidateProfile**: a unique source Profile after hit deduplication.
 - **EvidenceGroup**: correlated evidence for one identity dimension.
@@ -31,7 +31,7 @@ The words of the domain and the values its states take, one statement a line or 
 - **Delivered judgment (已宣判)**: any instance has ruled, final or not; indictment, procedural rulings and investigation do not count.
 - **Case report (案件報告)**: one analysis revision of a Case restated as named tables for a person to read, joined by the hit number; it adds nothing and decides nothing. The summary view holds no identifying column, the full view holds them. It knows no file format.
 - **Report sink**: what writes a Case report in one format (xlsx today). The report is built once; each sink writes it its own way, and a new format is one more sink.
-- **Query** and **lookup**: [contexts and boundaries: terms](contexts-and-boundaries.md#terms).
+- **Query**, **court judgment**, **lookup** and **judgment coverage**: [contexts and boundaries: terms](contexts-and-boundaries.md#terms).
 
 ## States
 

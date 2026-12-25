@@ -10,7 +10,7 @@ internal static class ComparisonWords
 
     public const string SameLocationCountry = "所在地國家相符";
     public const string DifferentLocationCountry = "所在地國家不同";
-    public const string PageFirmFieldNotRead = "網頁只列公司名稱，沒有此欄位，網頁的公司不讀取此欄位";
+    public const string PageFirmFieldNotRead = "來源文件只列公司名稱，沒有此欄位，文件所列公司不讀取此欄位";
 
     public static string Located(string countries) => $"所在地 {countries}";
 

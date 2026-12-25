@@ -68,12 +68,11 @@ public sealed class PlatformDocumentsApiTests
 
         public Task<PageUnderJob?> GetAsync(PageId pageId, CancellationToken ct) => Inner.GetAsync(pageId, ct);
         public Task<IReadOnlyList<PageUnderJob>> GetAllAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) => Inner.GetAllAsync(pageIds, ct);
-        public Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<PageId> pageIds, bool transient, DateTimeOffset before, CancellationToken ct) =>
-            Inner.SubmittedAsync(pageIds, transient, before, ct);
+        public Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<PageId> pageIds, bool transient, DateTimeOffset now, DateTimeOffset before, CancellationToken ct) =>
+            Inner.SubmittedAsync(pageIds, transient, now, before, ct);
         public Task<IReadOnlyList<PageReceipt>> QueueAsync(IReadOnlyList<(PageReceipt Page, NewJob Job)> pages, bool transient, CancellationToken ct) => Inner.QueueAsync(pages, transient, ct);
         public Task<bool> SaveAsync(PageUnderJob stored, CancellationToken ct) => Inner.SaveAsync(stored, ct);
         public Task<int> QueueStrandedAsync(DateTimeOffset before, Func<PageReceipt, NewJob> job, CancellationToken ct) => Inner.QueueStrandedAsync(before, job, ct);
-        public Task ReleaseAsync(IReadOnlyList<PageId> pageIds, DateTimeOffset before, CancellationToken ct) => Inner.ReleaseAsync(pageIds, before, ct);
     }
 
     private const string Fast = "https://news.example.test/case/1", Slow = "https://slow.example.test/case/2";
@@ -157,7 +156,9 @@ public sealed class PlatformDocumentsApiTests
         var pageId = PageId.Of(canonical).ToString();
         Assert.Equal(HttpStatusCode.OK, posted.StatusCode);
         var expectedQueued = $$$"""{"schemaVersion":2,"pages":[{"receipt":{"pageId":"{{{pageId}}}","url":"{{{canonical}}}","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00"}}]}""";
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(expectedQueued), JsonNode.Parse(await posted.Content.ReadAsStringAsync(ct))), await posted.Content.ReadAsStringAsync(ct));
+        var queued = await Lines(posted, ct);
+        Assert.Equal("application/x-ndjson", posted.Content.Headers.ContentType?.MediaType);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(expectedQueued), queued[0]), queued[0].ToJsonString());
 
         var read = await Read(client, pageId, ct);
         // Only the whole SHA-256 names the page: its first 16 digits are 404.
@@ -171,22 +172,27 @@ public sealed class PlatformDocumentsApiTests
         await new JobDispatcher(JobStoreExtensions.Jobs(oneApplicationDb.Db), new BatchOptions(), clock, oneApplication.Fetcher).RunOnceAsync(ct);
         var stored = (await oneApplication.GetAsync(PageId.Parse(pageId), ct))!;
         Assert.Equal(PageStatus.Read, stored.Status);
-        Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(stored, AmlJson.Options), read["document"]), read.ToJsonString());
-        Assert.Equal(2, (int)read["schemaVersion"]!);
+        // getDocument is the evidence, never the page's text; getDocuments gives the text to who asks for it.
+        Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(stored with { Text = null }, AmlJson.Options), read["document"]), read.ToJsonString());
+        using var withText = await client.PostAsync("/v1/documents/lookup", Json(new { pageIds = new[] { pageId }, includeText = true }), ct);
+        Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(stored, AmlJson.Options), (await Lines(withText, ct))[0]["document"]));
+        Assert.Equal((2, "WEB_PAGE", $"WEB:{pageId}"), ((int)read["schemaVersion"]!, (string?)read["document"]!["source"], (string?)read["document"]!["documentKey"]));
 
-        // The page asked again, at once and 400 days later: 200 with its receipt as stored (kept and READ, nothing of its text
-        // or reading), never fetched again.
+        // The page asked again, at once and 400 days later: its receipt as stored (kept and READ), then the page itself without its
+        // text, no wait asked for, then the last line; never fetched again.
         var readReceipt = JsonNode.Parse($$$"""{"pageId":"{{{pageId}}}","url":"{{{canonical}}}","status":"READ","requestedAt":"2026-12-05T00:00:00+00:00","fetchedAt":{{{read["document"]!["fetchedAt"]!.ToJsonString()}}}}""");
         using var again = await client.PostAsync("/v1/documents", Urls(canonical), ct);
-        var againBody = await again.Content.ReadAsStringAsync(ct);
-        Assert.True(JsonNode.DeepEquals(readReceipt, JsonNode.Parse(againBody)!["pages"]![0]!["receipt"]), againBody);
+        var againLines = await Lines(again, ct);
+        Assert.True(JsonNode.DeepEquals(readReceipt, againLines[0]["pages"]![0]!["receipt"]), againLines[0].ToJsonString());
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse($$"""{"schemaVersion":2,"pageId":"{{pageId}}","document":{{read["document"]!.ToJsonString()}}}"""), againLines[1]), againLines[1].ToJsonString());
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"schemaVersion":2,"end":true,"complete":true,"pending":[]}"""), againLines[2]));
         // The job is marked done after the page is stored: the clock moves only once it is, so no lease runs out under it.
         await using var db = new SqliteConnection(platform.ConnectionString);
         await Wait.UntilAsync(() => db.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM job WHERE job_type = 'FETCH_PAGE' AND status = 'SUCCEEDED'"),
             n => n == 1, "the page job to complete", ct);
         clock.Advance(TimeSpan.FromDays(400));
         using var later = await client.PostAsync("/v1/documents", Urls(canonical), ct);
-        Assert.True(JsonNode.DeepEquals(readReceipt, JsonNode.Parse(await later.Content.ReadAsStringAsync(ct))!["pages"]![0]!["receipt"]));
+        Assert.True(JsonNode.DeepEquals(readReceipt, (await Lines(later, ct))[0]["pages"]![0]!["receipt"]));
 
         // getDocuments: the pages by their ids in one request, null for an id no page has and for one of another shape (answered
         // first, as asked), the rest a line each in the request's order, then the last line with none pending.
@@ -197,7 +203,7 @@ public sealed class PlatformDocumentsApiTests
             [{"schemaVersion":2,"pageId":"QZMARK7","document":null},
              {"schemaVersion":2,"pageId":"{{new string('0', 64)}}","document":null},
              {"schemaVersion":2,"pageId":"{{pageId}}","document":{{read["document"]!.ToJsonString()}}},
-             {"schemaVersion":2,"complete":true,"pending":[]}]
+             {"schemaVersion":2,"end":true,"complete":true,"pending":[]}]
             """), new JsonArray([.. lines])), string.Join('\n', lines.Select(l => l.ToJsonString())));
 
         // The platform's database: rows in its page and job tables only (and the schema's own journal), one job.
@@ -208,32 +214,6 @@ public sealed class PlatformDocumentsApiTests
         Assert.Equal(["job", "schemaversions", "web_page"], written.Select(t => t.ToLowerInvariant()).Order(StringComparer.Ordinal));
         Assert.Equal(1, await db.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM job"));
         SqliteConnection.ClearPool(db);
-    }
-
-    // releaseDocument (platform-contract.md): 204 whatever is there; only a page submitted transient is removed, a kept page
-    // (a received URL) is still served, and an unknown or ill-shaped id is no error.
-    [Theory]
-    [InlineData(true, true, HttpStatusCode.NotFound)]
-    [InlineData(false, true, HttpStatusCode.OK)]
-    [InlineData(false, false, HttpStatusCode.NotFound)]
-    public async Task Release_answers_204_and_removes_only_a_transient_page(bool transient, bool submitted, HttpStatusCode after)
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await using var platform = Platform(Web(Article()), new ManualTimeProvider(T0), new Model(StageReaderNames.Classifier, LegalStage.Indicted));
-        using var client = platform.CreateClient();
-        const string url = "https://news.example.test/case/8";
-        var pageId = PageId.Of(url).ToString();
-        if (submitted)
-        {
-            using var posted = await client.PostAsync("/v1/documents", new StringContent($$"""{"urls":["{{url}}"],"transient":{{(transient ? "true" : "false")}}}""", Encoding.UTF8, "application/json"), ct);
-            await Read(client, pageId, ct);
-        }
-
-        using var released = await client.DeleteAsync($"/v1/documents/{pageId}", ct);
-        using var odd = await client.DeleteAsync("/v1/documents/QZMARK7-chang-wen-hua", ct);
-
-        Assert.Equal((HttpStatusCode.NoContent, "", HttpStatusCode.NoContent), (released.StatusCode, await released.Content.ReadAsStringAsync(ct), odd.StatusCode));
-        Assert.Equal(after, (await client.GetAsync($"/v1/documents/{pageId}", ct)).StatusCode);
     }
 
     // A URL that cannot be fetched is its own entry naming the rule, never the URL, and nothing is fetched for it.
@@ -248,19 +228,22 @@ public sealed class PlatformDocumentsApiTests
         using var answer = await client.PostAsync("/v1/documents", new StringContent("""{"urls":["https://user:secret@news.example.test/a",null]}""", Encoding.UTF8, "application/json"), ct);
 
         Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
-        var body = await answer.Content.ReadAsStringAsync(ct);
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"schemaVersion":2,"pages":[{"rule":"a user name or password in the URL"},{"rule":"no URL"}]}"""), JsonNode.Parse(body)), body);
+        var lines = await Lines(answer, ct);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""[{"schemaVersion":2,"pages":[{"rule":"a user name or password in the URL"},{"rule":"no URL"}]},{"schemaVersion":2,"end":true,"complete":true,"pending":[]}]"""),
+            new JsonArray([.. lines])), string.Join('\n', lines.Select(l => l.ToJsonString())));
         Assert.Empty(web.Requested);
     }
 
-    // A request is refused whole for its list alone: absent, empty or over its cap (500 URLs, 500 page ids), and getDocuments
-    // for a waitSeconds out of 0 to 300.
+    // A request is refused whole for its list: absent, empty or over its cap (500 URLs, 500 page ids); for a field it does not
+    // have (no caller says a page is transient); and for a waitSeconds out of 0 to 300.
     [Theory]
     [InlineData("/v1/documents", "null", "urls", "MISSING")]
-    [InlineData("/v1/documents", """{"transient":true}""", "urls", "MISSING")]
+    [InlineData("/v1/documents", """{"includeText":true}""", "urls", "MISSING")]
     [InlineData("/v1/documents", """{"urls":[]}""", "urls", "MISSING")]
     [InlineData("/v1/documents", "501", "urls", "COUNT")]
     [InlineData("/v1/documents", """{"urls":""", "body", "MALFORMED")]
+    [InlineData("/v1/documents", """{"urls":["https://news.example.test/1"],"transient":true}""", "body", "UNKNOWN_FIELD")]
+    [InlineData("/v1/documents", """{"urls":["https://news.example.test/1"],"waitSeconds":301}""", "waitSeconds", "RANGE")]
     [InlineData("/v1/documents/lookup", """{"pageIds":[]}""", "pageIds", "MISSING")]
     [InlineData("/v1/documents/lookup", "501", "pageIds", "COUNT")]
     [InlineData("/v1/documents/lookup", """{"pageIds":["a"],"waitSeconds":-1}""", "waitSeconds", "RANGE")]
@@ -277,7 +260,7 @@ public sealed class PlatformDocumentsApiTests
         using var answer = await client.PostAsync(path, new StringContent(body, Encoding.UTF8, "application/json"), ct);
 
         var refusal = JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!;
-        Assert.Equal((HttpStatusCode.BadRequest, "/api/codes/INVALID_REQUEST", parameter, problem),
+        Assert.Equal((HttpStatusCode.BadRequest, "/api/v1/codes/INVALID_REQUEST", parameter, problem),
             (answer.StatusCode, (string?)refusal["type"], (string?)refusal["errors"]![0]!["parameter"], (string?)refusal["errors"]![0]!["problem"]));
         await using var db = new SqliteConnection(platform.ConnectionString);
         Assert.Equal((0, 0L), (web.Requested.Count, await db.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM job")));
@@ -314,7 +297,7 @@ public sealed class PlatformDocumentsApiTests
                 }
 
                 Assert.True(store.Polls > 0);
-                Assert.All(rest, l => Assert.Null(l["complete"]));
+                Assert.All(rest, l => Assert.Null(l["end"]));
             }
             finally
             {
@@ -336,7 +319,7 @@ public sealed class PlatformDocumentsApiTests
 
         Assert.Equal(HttpStatusCode.NotFound, answer.StatusCode);
         var problem = JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!;
-        Assert.Equal(("/api/codes/NOT_FOUND", "GET", "/v1/documents/{pageId}"),
+        Assert.Equal(("/api/v1/codes/NOT_FOUND", "GET", "/v1/documents/{pageId}"),
             ((string?)problem["type"], (string?)problem["errors"]![0]!["method"], (string?)problem["errors"]![0]!["route"]));
         Assert.DoesNotContain(pageId, problem.ToJsonString(), StringComparison.Ordinal);
     }
@@ -352,11 +335,11 @@ public sealed class PlatformDocumentsApiTests
         using var client = platform.CreateClient();
 
         using var posted = await client.PostAsync("/v1/documents", Urls("https://news.example.test/QZPATH9/story?id=QZQUERY9"), ct);
-        var pageId = (string)JsonNode.Parse(await posted.Content.ReadAsStringAsync(ct))!["pages"]![0]!["receipt"]!["pageId"]!;
+        var pageId = (string)(await Lines(posted, ct))[0]["pages"]![0]!["receipt"]!["pageId"]!;
         var read = await Read(client, pageId, ct);
         using var refused = await client.PostAsync("/v1/documents", Urls("https://QZHOST9.example.test:8443/QZPATH9"), ct);
 
-        Assert.Equal(("READ", "a port other than 80 or 443"), ((string?)read["document"]!["status"], (string?)JsonNode.Parse(await refused.Content.ReadAsStringAsync(ct))!["pages"]![0]!["rule"]));
+        Assert.Equal(("READ", "a port other than 80 or 443"), ((string?)read["document"]!["status"], (string?)(await Lines(refused, ct))[0]["pages"]![0]!["rule"]));
         Assert.Contains(log.Entries, e => e.Contains("gave no answer", StringComparison.Ordinal));
         // A host name may be logged (none is today); a URL's path or query, the page's text and its names may not.
         string[] markers = ["QZPATH9", "QZQUERY9", "QZTEXT9", "張文華", "李小華"];

@@ -88,10 +88,10 @@ public sealed class PlatformCompositionTests(ApiHost api) : IClassFixture<ApiHos
 
     // The job store's owners are the stores whose table can hold rows behind its jobs (pipeline-api-and-batch.md#sql-catalog):
     // the bank host has the page store in either mode, as pages kept before a switch to Platform:Url stay in its database;
-    // the platform's host composes no search store and never holds a run.
+    // the platform's host composes no search or lookup store and never holds a run.
     [Theory]
-    [InlineData("bank", "PageStore,SearchStore")]
-    [InlineData("bank with Platform:Url", "PageStore,SearchStore")]
+    [InlineData("bank", "PageStore,SearchStore,JudgmentLookupStore")]
+    [InlineData("bank with Platform:Url", "PageStore,SearchStore,JudgmentLookupStore")]
     [InlineData("platform", "PageStore")]
     public async Task The_job_store_of_each_host_is_given_the_owners_of_the_tables_it_holds(string composition, string owners)
     {
@@ -114,5 +114,17 @@ public sealed class PlatformCompositionTests(ApiHost api) : IClassFixture<ApiHos
         var e = Assert.Throws<InvalidOperationException>(() => host.CreateClient());
 
         Assert.Equal("Platform:Url must be an absolute http or https URL.", e.Message);
+    }
+
+    // An allowlist nobody would read, a provider whose every result would be dropped, and waits a search's pages do not outlast.
+    [Theory]
+    [InlineData("Platform:Url", "http://platform.test", "Search:AllowedHosts:0", "news.example.test", "Search:AllowedHosts is the platform's setting")]
+    [InlineData("Search:Provider", "gemini", "Search:Gemini:ApiKey", "test-key", "Search:AllowedHosts names no host")]
+    [InlineData("Platform:Url", "http://platform.test", "Search:MaxWaitMinutes", "91", "can need its pages for 120.7 minutes")]
+    public void Search_settings_that_would_be_ignored_or_find_nothing_fail_the_start(string setting, string value, string other, string otherValue, string message)
+    {
+        using var host = api.WithWebHostBuilder(b => b.UseSetting(setting, value).UseSetting(other, otherValue).UseSetting("Search:Gemini:Model", "test-model"));
+
+        Assert.Contains(message, Assert.Throws<InvalidOperationException>(() => host.CreateClient()).Message, StringComparison.Ordinal);
     }
 }

@@ -15,11 +15,12 @@
 | [Watchlist and adverse information](feature/watchlist-and-adverse-information.md) | Whether a source condition holds per list type (Sanction, PEP/RCA, official lists, adverse news, legal stage) and what the advisory disposition is |
 | [Scoring rule](feature/scoring-rule.md) | The evidence score: how each pair's evidence is laid out with its points in the explanation (it decides nothing), and the points proposed for it |
 | [External sources](feature/external-sources.md) | How web pages, PDFs, received URLs (with their [page judgment](feature/external-sources.md#page-judgment)), grounding search and judgments become source Profiles |
-| [Platform contract](feature/platform-contract.md) | What the bank asks the cloud public-data platform and by which key, the shape of a document reading, and the platform's fact store (`readText`, `readUrls`, `getDocument`, `getDocuments`, `releaseDocument` and `searchWeb` built, the rest designed) |
+| [Platform contract](feature/platform-contract.md) | What the bank asks the cloud public-data platform and by which key, the shape of a document reading, and the platform's fact store |
 | [Pipeline, API and batch](feature/pipeline-api-and-batch.md) | How a Case is analysed, served and batched: REST resources, job table, data contracts, Case versions, persistence |
 | [PoC delivery plan](plan/poc-delivery-plan.md) | What is built, how it is validated and measured, the Golden Cases, the implementation baseline and operations |
 | [Screening funnel](plan/funnel-experiments.md) | The funnel under experiment (wide screening, then accumulated evidence concludes): its layers and gates, the scoring formulas compared, what the measurements established, what is open |
 | [Model training](plan/model-training.md) | How the news models and the stage readers are trained and measured, and the open work on them |
 | [Architecture review](plan/architecture-review.md) | The system as built against C4, the context map, how plain Core is, the requirements that shape it, and what identity, observability and cost allocation still need (proposals, not built) |
+| [The platform on GCP](plan/cloud-platform.md) | How the public-data platform becomes three Cloud Run services with their state in Cloud Storage and BigQuery: roles, state, settings, the packages of work and their state |
 | [Open questions](plan/open-questions.md) | Which decisions wait on the bank, and which questions are answered |
 | [Domain Memory adoption](plan/domain-memory.md) | Which sources the Registry of domain facts may cite, the dedicated domain documents planned, the order of extraction, and what is built and open |

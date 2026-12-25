@@ -45,6 +45,7 @@ PublicTextReading.NewsModels
 PublicTextReading.Digest
 PublicTextReading
 PublicTextReading.Pages
+PublicTextReading.Lookups
 Search
 IdentityAdjudication
 IdentityAdjudication.PairEvidence.Parameters
@@ -60,6 +61,7 @@ IdentityAdjudication.DecisionOrder
 Cases.Conditions
 Cases.Assessment
 Cases.Scoring
+Cases.JudgmentLookups
 Cases.Codes
 Cases
 Cases.Explanation

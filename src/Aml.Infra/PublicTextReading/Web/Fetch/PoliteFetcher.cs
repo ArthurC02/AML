@@ -33,16 +33,18 @@ public sealed class PoliteFetcher : IDisposable
     private readonly SiteRobots _robots;
 
     public PoliteFetcher(string agent, TimeSpan delay, Func<string, CancellationToken, Task<IPAddress[]>> resolve, HttpMessageHandler? handler = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null, ISiteTurns? turns = null)
     {
         (_resolve, _clock) = (resolve, clock ?? TimeProvider.System);
-        _sites = new Sites(delay, _clock);
+        _sites = new Sites(delay, _clock, turns);
         _requests = new SiteRequests(agent, handler ?? UrlGuard.Handler(resolve), _sites);
         _robots = new SiteRobots(_sites, _requests, agent, resolve, _clock);
     }
 
     // The hosts gate is not disposed: a fetch still in flight leaves its site through it, and it holds no wait handle.
     public void Dispose() => _requests.Dispose();
+
+    private static readonly string[] PageTypes = ["text/html", "application/xhtml+xml", "application/pdf"];
 
     public async Task<FetchResult> GetAsync(Uri url, CancellationToken ct = default)
     {
@@ -76,7 +78,7 @@ public sealed class PoliteFetcher : IDisposable
         if (!robots.Allows(url.PathAndQuery)) return (Problem(PageProblems.RobotsDisallowed), url);
         // This hop's own site; released at the end of the hop, before the next hop's site is entered.
         using var site = await _sites.EnterAsync(url.Authority, robotsGate: false, ct).ConfigureAwait(false);
-        await _sites.WaitTurnAsync(site.Site, ct).ConfigureAwait(false);
+        if (!await _sites.WaitTurnAsync(site.Site, robots, ct).ConfigureAwait(false)) return (Problem(PageProblems.Unreachable), url);
         using var limit = new CancellationTokenSource(RequestTimeout, _clock);
         using var request = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
         using var reply = await _requests.SendAsync(url, site.Site, robots, request.Token).ConfigureAwait(false);
@@ -85,7 +87,7 @@ public sealed class PoliteFetcher : IDisposable
         if (!reply.IsSuccessStatusCode) return (new FetchResult(null, PageProblems.HttpStatus(status), status is 408 or 429 or >= 500), url);
         var type = (reply.Content.Headers.ContentType?.MediaType ?? "").ToLowerInvariant();
         if (type == "application/x-pdf") type = "application/pdf";
-        if (type is not ("text/html" or "application/xhtml+xml" or "application/pdf")) return (Problem(PageProblems.UnsupportedMediaType), url);
+        if (!PageTypes.Contains(type)) return (Problem(PageProblems.UnsupportedMediaType), url);
         if (reply.Content.Headers.ContentLength > MaxBytes) return (Problem(PageProblems.TooLarge), url);
         var body = await Replies.ReadAtMost(reply, MaxBytes, request.Token).ConfigureAwait(false);
         return (body is null ? Problem(PageProblems.TooLarge) : new FetchResult(new Fetched(url, type, body, reply.Content.Headers.ContentType?.CharSet?.Trim('"', ' '))), url);

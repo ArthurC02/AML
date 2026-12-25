@@ -20,8 +20,8 @@ public sealed record ProfileUse(
     [property: Description("正規化匯出文字的 SHA-256，與名單庫的內容雜湊同一算法")] string? ContentHash);
 
 public sealed record PageUse(
-    [property: Description("網頁編號")] PageId PageId,
-    [property: Description("正規化網址")] string Url,
+    [property: Description("文件編號")] PageId PageId,
+    [property: Description("網頁的正規化網址，或裁判書的公開網址")] string Url,
     [property: Description("取得時間")] DateTimeOffset? FetchedAt,
     [property: Description("回應內容的 SHA-256")] string? ContentHash,
     [property: Description("內文（UTF-8）的 SHA-256：此 revision 所用的內文版本")] string TextHash);
@@ -48,7 +48,7 @@ public sealed record AnalysisLineage(
     [property: Description("應用程式版本（組件 informational version）")] string AppVersion,
     [property: Description("分析基準日（銀行時區 Analysis:TimeZone 的當地日期，預設 Asia/Taipei）：PEP 職務是否都已結束、日期是否晚於分析日以此日判斷")] DateOnly AsOf,
     [property: Description("讀了附加新聞的新聞模型版本；未設定模型或沒有命中附有新聞時為 null")] string? NewsModelVersion = null,
-    [property: Description("分析所用的收到網頁與其內文版本；網頁固定在案件輸入檔中，重新分析讀同一版本；沒有網頁時省略")] IReadOnlyList<PageUse>? Pages = null,
+    [property: Description("分析所用的網頁與裁判書及其內文版本；固定在案件輸入檔中，重新分析讀同一版本；都沒有時省略")] IReadOnlyList<PageUse>? Pages = null,
     [property: Description("姓名與出生日期直接相符所用的各國姓名統計與當時生效的設定值；此欄位加入前的 revision 為 null")] IReadOnlyList<NameFrequencyUse>? NameFrequency = null,
     [property: Description("比對權重（Fellegi-Sunter）參數集版本（Identity:FellegiSunterParameters）；此欄位加入前的 revision 為 null")] string? MatchWeightParameters = null,
     [property: Description("說明中證據分數所用的評分規則版本（提案，未核准；只說明證據，不判定）；此欄位加入前的 revision 為 null")] string? ScorePolicyVersion = null)

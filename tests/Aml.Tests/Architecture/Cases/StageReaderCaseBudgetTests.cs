@@ -95,7 +95,6 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
             return null;
         }, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90));
         var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: [new Reader("classifier", LegalStage.Indicted), llm]);
-        var stored = new StoredCases(_cases);
         var dispatcher = new JobDispatcher(_jobs, options, clock, new CaseAnalysisJob(service, new FakeCaseInputFiles(_ => ThreeHits())));
         var batch = new BatchService(_jobs, clock);
         var b = await batch.SubmitAsync([new BatchItemRequest("s-retry-" + answersOnAttempt3, "e-retry", new Dictionary<string, string>())], ct);
@@ -108,13 +107,13 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
             var failed = Assert.Single((await batch.GetAsync(b.BatchId, ct))!.Items);
             Assert.Equal((JobStatus.Pending, StageAnswerMissingException.Code, attempt, (CaseId?)null, (int?)null),
                 (failed.Status, failed.ErrorCode, failed.AttemptCount, failed.CaseId, failed.AnalysisRevision));
-            // While the job retries, its Case (the job's id) exists unanalysed: what GET /api/cases/{caseId} and its revisions show.
+            // While the job retries, its Case (the job's id) exists unanalysed: what GET /api/v1/cases/{caseId} and its revisions show.
             var caseId = new CaseId(failed.JobId.Value);
-            var summary = (await stored.GetSummaryAsync(caseId, ct))!;
+            var summary = (await _storedCases.GetSummaryAsync(caseId, ct))!;
             Assert.Equal((CaseStatus.Open, 0, (int?)null, (ScreeningAssessment?)null, "尚未分析", (IReadOnlyList<HitLine>?)null, (string?)null),
                 (summary.Status, summary.CurrentRevision, summary.EffectiveRevision, summary.Result, summary.Conclusion, summary.Hits, summary.Revision));
-            Assert.Null((await stored.GetDetailAsync(caseId, ct))!.Effective);
-            Assert.Empty((await stored.GetRevisionsAsync(caseId, ct))!);
+            Assert.Null((await _storedCases.GetDetailAsync(caseId, ct))!.Effective);
+            Assert.Empty((await _storedCases.GetRevisionsAsync(caseId, ct))!);
             clock.Advance(TimeSpan.FromMinutes(1)); // past the backoff (10 s, then 20 s)
         }
         Assert.Equal(1, await dispatcher.RunOnceAsync(ct));

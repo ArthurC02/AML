@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Aml.Core.Cases;
+using Aml.Core.Cases.JudgmentLookups;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.Search;
@@ -18,7 +19,8 @@ public static class AmlJson
     /// <summary>Each id type written as its text, also as a map key; every options instance that can meet one carries these.</summary>
     public static readonly IReadOnlyList<JsonConverter> Ids = [new PageIdText(), new ProfileKeyText(), new Text<CaseId>(t => new(t)), new Text<SearchId>(t => new(t)),
         new Text<TriggerEventId>(t => new(t)), new Text<JobId>(t => new(t)), new Text<BatchId>(t => new(t)), new Text<IdempotencyKey>(t => new(t)),
-        new Text<ProfileId>(t => new(t))];
+        new Text<ProfileId>(t => new(t)), new Text<LookupId>(t => new(t)),
+        new Text<JudgmentId>(t => JudgmentId.TryParse(t, out var id) ? id! : throw new JsonException("Not a judgment id."))];
 
     public static readonly JsonSerializerOptions Options = Create();
 
@@ -53,8 +55,8 @@ public static class AmlJson
     /// and how a PartialDate is read; every options instance that meets them carries it, the hosts' HTTP options included.</summary>
     public static void CoreMembers(JsonTypeInfo type)
     {
-        foreach (var p in type.Properties.Where(p => Names(InProcessOnly, type, p)).ToList()) type.Properties.Remove(p);
-        foreach (var p in type.Properties.Where(p => Names(DefaultLeftOut, type, p))) p.ShouldSerialize = (_, value) => value is not (null or false);
+        foreach (var p in type.Properties.Where(p => Names(InProcessOnly, p)).ToList()) type.Properties.Remove(p);
+        foreach (var p in type.Properties.Where(p => Names(DefaultLeftOut, p))) p.ShouldSerialize = (_, value) => value is not (null or false);
         if (type.Type == typeof(PartialDate)) DateReadWhole(type);
     }
 
@@ -86,8 +88,8 @@ public static class AmlJson
 
     private static string Member(JsonPropertyInfo p) => (p.AttributeProvider as MemberInfo)?.Name ?? "";
 
-    private static bool Names((Type Type, string Member)[] members, JsonTypeInfo type, JsonPropertyInfo p) =>
-        members.Contains((type.Type, Member(p)));
+    private static bool Names((Type Type, string Member)[] members, JsonPropertyInfo p) =>
+        p.AttributeProvider is MemberInfo { DeclaringType: { } type } member && members.Contains((type, member.Name));
 
     // A required enum or id missing fails the read instead of reading as its default (an enum's first value, NO_MATCH; no page or Profile).
     private static void RequireValues(JsonTypeInfo type)

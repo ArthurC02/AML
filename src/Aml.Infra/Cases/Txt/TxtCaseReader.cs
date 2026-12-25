@@ -2,6 +2,7 @@ using System.Text;
 using Aml.Contracts.Cases;
 using Aml.Contracts.PartiesAndLists;
 using Aml.Core.Cases;
+using Aml.Core.Cases.JudgmentLookups;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel.Ids;
@@ -35,19 +36,21 @@ public sealed class TxtCaseReader : ICaseInputFiles
     /// <summary>The files a Case was given, never a client's upload: these may hold its pages, URLs and list search.</summary>
     public static CaseInput ReadFiles(IReadOnlyDictionary<string, byte[]> files)
     {
-        // A page held both as received and as found is one received page (SOURCE_PAGE): its found file is not read.
-        var received = files.Keys.Where(k => PageSnapshots.IsFile(k) && !PageSnapshots.IsFound(k)).Select(ProfileFileNames.LastSegment).ToHashSet(StringComparer.Ordinal);
-        var pages = files.Where(f => PageSnapshots.IsFile(f.Key) && !(PageSnapshots.IsFound(f.Key) && received.Contains(PageSnapshots.ReceivedFileName(f.Key))))
-            .OrderBy(f => f.Key, StringComparer.Ordinal).ToList();
+        var pages = PageSnapshots.OnePerDocument(files.Keys).Order(StringComparer.Ordinal).Select(name => KeyValuePair.Create(name, files[name])).ToList();
         var search = files.Where(f => ListSearchFile.IsFile(f.Key)).ToList();
         var retrieved = search.Count == 0 ? null : ReadOrMalformed(ListSearchFile.FileName, () => ListSearch.Read(Encoding.UTF8.GetString(search[0].Value)));
         var urls = files.Where(f => RequestedPages.IsFile(f.Key)).ToList();
         var requested = urls.Count == 0 ? null : ReadOrMalformed(RequestedPages.FileName, () => RequestedPages.Read(Encoding.UTF8.GetString(urls[0].Value)));
-        var input = ReadExport(CaseExport.Of(files.Where(f => !PageSnapshots.IsFile(f.Key) && !ListSearchFile.IsFile(f.Key) && !RequestedPages.IsFile(f.Key))
-            .Select(f => (ProfileFileNames.LastSegment(f.Key), f.Value))), retrieved?.Candidates.Select(c => c.ProfileId) ?? []);
-        if (pages.Count == 0 && search.Count == 0 && urls.Count == 0) return input;
+        var lookups = files.Where(f => JudgmentLookupFile.IsFile(f.Key)).ToList();
+        var lookup = lookups.Count == 0 ? null : ReadOrMalformed(JudgmentLookupFile.FileName, () => JudgmentLookupFile.Read(Encoding.UTF8.GetString(lookups[0].Value)));
+        var searched = files.Where(f => LatestSearchFile.IsFile(f.Key)).ToList();
+        var latest = searched.Count == 0 ? null : ReadOrMalformed(LatestSearchFile.FileName, () => LatestSearchFile.Read(Encoding.UTF8.GetString(searched[0].Value)));
+        var input = ReadExport(CaseExport.Of(files.Where(f => !IsGiven(f.Key)).Select(f => (ProfileFileNames.LastSegment(f.Key), f.Value))),
+            retrieved?.Candidates.Select(c => c.ProfileId) ?? []);
+        if (!files.Keys.Any(IsGiven)) return input;
         var hashes = new Dictionary<string, string>(input.SourceHashes!);
-        foreach (var (name, bytes) in pages.Concat(search).Concat(urls)) hashes[ProfileFileNames.LastSegment(name)] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+        foreach (var (name, bytes) in pages.Concat(search).Concat(urls).Concat(lookups).Concat(searched))
+            hashes[ProfileFileNames.LastSegment(name)] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
         var read = pages.Select(p => (Found: PageSnapshots.IsFound(p.Key), Page: ReadOrMalformed(ProfileFileNames.LastSegment(p.Key), () => PageSnapshots.Read(Encoding.UTF8.GetString(p.Value))))).ToList();
         return input with
         {
@@ -56,8 +59,13 @@ public sealed class TxtCaseReader : ICaseInputFiles
             Retrieved = retrieved,
             FoundPageIds = read.Any(r => r.Found) ? [.. read.Where(r => r.Found).Select(r => r.Page.PageId)] : null,
             RequestedPages = requested,
+            JudgmentLookup = lookup,
+            LatestSearch = latest,
         };
     }
+
+    private static bool IsGiven(string name) =>
+        PageSnapshots.IsFile(name) || ListSearchFile.IsFile(name) || RequestedPages.IsFile(name) || JudgmentLookupFile.IsFile(name) || LatestSearchFile.IsFile(name);
 
     /// <summary>Reads a case folder; the source folder is never written.</summary>
     public static CaseInput Read(string folder) =>

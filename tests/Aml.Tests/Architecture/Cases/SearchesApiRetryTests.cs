@@ -36,6 +36,7 @@ public sealed class SearchesApiRetryTests(ApiHost api) : IClassFixture<ApiHost>
 
         public Task QueueAsync(SearchRun run, NewJob job, CancellationToken ct) => inner.QueueAsync(run, job, ct);
         public Task<SearchRun?> GetAsync(SearchId searchId, CancellationToken ct) => inner.GetAsync(searchId, ct);
+        public Task<SearchRun?> LatestAsync(CaseId caseId, CancellationToken ct) => inner.LatestAsync(caseId, ct);
         public Task<bool> SaveAsync(SearchRun run, string leaseOwner, CancellationToken ct) =>
             run.Status == SearchRunStatus.Completed && Interlocked.Exchange(ref _hook, null) is { } once ? FailAfterAsync(once) : inner.SaveAsync(run, leaseOwner, ct);
         public Task<bool> SaveIntentAsync(SearchId searchId, SearchWriteIntent intent, string leaseOwner, CancellationToken ct) => inner.SaveIntentAsync(searchId, intent, leaseOwner, ct);
@@ -63,10 +64,10 @@ public sealed class SearchesApiRetryTests(ApiHost api) : IClassFixture<ApiHost>
         var revisions = new List<int>();
         async Task ReanalyseOnRequest()
         {
-            revisions.Add((int)JsonNode.Parse(await client!.GetStringAsync($"/api/cases/{caseId}?view=summary", ct))!["currentRevision"]!);
+            revisions.Add((int)JsonNode.Parse(await client!.GetStringAsync($"/api/v1/cases/{caseId}?view=summary", ct))!["currentRevision"]!);
             using var form = new MultipartFormDataContent();
             foreach (var (file, text) in files) form.Add(new StringContent(text), "files", file);
-            using var reanalysed = await client.PostAsync($"/api/cases/{caseId}/analyses", form, ct);
+            using var reanalysed = await client.PostAsync($"/api/v1/cases/{caseId}/analyses", form, ct);
             revisions.Add((int)JsonNode.Parse(await reanalysed.Content.ReadAsStringAsync(ct))!["currentRevision"]!);
         }
         await using var host = api.WithWebHostBuilder(b =>
@@ -81,15 +82,15 @@ public sealed class SearchesApiRetryTests(ApiHost api) : IClassFixture<ApiHost>
             });
         });
         client = host.CreateClient();
-        using var created = await client.PostAsJsonAsync("/api/cases", new { subjectRef = "s-search-limit", triggerEventId = "e-search-limit", files }, ct);
+        using var created = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-search-limit", triggerEventId = "e-search-limit", files }, ct);
         caseId = (string)JsonNode.Parse(await created.Content.ReadAsStringAsync(ct))!["caseId"]!;
 
-        using var posted = await client.PostAsync($"/api/cases/{caseId}/searches", null, ct);
+        using var posted = await client.PostAsync($"/api/v1/cases/{caseId}/searches", null, ct);
         var searchId = (string)JsonNode.Parse(await posted.Content.ReadAsStringAsync(ct))!["searchId"]!;
-        var run = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/cases/{caseId}/searches/{searchId}", ct))!,
+        var run = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/v1/cases/{caseId}/searches/{searchId}", ct))!,
             r => (string?)r["status"] is "COMPLETED" or "FAILED", "the search to complete", ct);
 
-        revisions.Add((int)JsonNode.Parse(await client.GetStringAsync($"/api/cases/{caseId}?view=summary", ct))!["currentRevision"]!);
+        revisions.Add((int)JsonNode.Parse(await client.GetStringAsync($"/api/v1/cases/{caseId}?view=summary", ct))!["currentRevision"]!);
         Assert.Equal(("COMPLETED", 2), ((string)run["status"]!, (int)run["revision"]!));
         Assert.Equal([2, 3, 3], revisions);
         client.Dispose();

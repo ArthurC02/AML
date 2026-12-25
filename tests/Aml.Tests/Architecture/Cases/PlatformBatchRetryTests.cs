@@ -57,9 +57,9 @@ public sealed class PlatformBatchRetryTests(ApiHost api) : IClassFixture<ApiHost
         await using var split = Split(down, ("Batch:MaxAttempts", "2"), ("Batch:RetryDelay", "00:00:00"));
         using var client = split.CreateClient();
 
-        using var submitted = await client.PostAsJsonAsync("/api/batches", new[] { new { subjectRef = "s-batch-down", triggerEventId = "evt-split", files = Case.Files } }, ct);
+        using var submitted = await client.PostAsJsonAsync("/api/v1/batches", new[] { new { subjectRef = "s-batch-down", triggerEventId = "evt-split", files = Case.Files } }, ct);
         var batchId = (string)JsonNode.Parse(await submitted.Content.ReadAsStringAsync(ct))!["batchId"]!;
-        var item = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/batches/{batchId}?view=full", ct))!["items"]![0]!,
+        var item = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/v1/batches/{batchId}?view=full", ct))!["items"]![0]!,
             i => (string?)i["status"] == "DEAD_LETTER", "the batch item to be dead-lettered", ct);
 
         Assert.Equal(("PLATFORM_UNAVAILABLE", 2, 2), ((string?)item["errorCode"], (int)item["attemptCount"]!, down.Calls));
@@ -86,9 +86,9 @@ public sealed class PlatformBatchRetryTests(ApiHost api) : IClassFixture<ApiHost
         await using var split = Split(flaky, ("Batch:MaxAttempts", "2"), ("Batch:RetryDelay", "00:00:00"));
         using var client = split.CreateClient();
 
-        using var submitted = await client.PostAsJsonAsync("/api/batches", new[] { new { subjectRef = "s-batch-retry", triggerEventId = "evt-split", files = Case.Files } }, ct);
+        using var submitted = await client.PostAsJsonAsync("/api/v1/batches", new[] { new { subjectRef = "s-batch-retry", triggerEventId = "evt-split", files = Case.Files } }, ct);
         var batchId = (string)JsonNode.Parse(await submitted.Content.ReadAsStringAsync(ct))!["batchId"]!;
-        var item = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/batches/{batchId}?view=full", ct))!["items"]![0]!,
+        var item = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/v1/batches/{batchId}?view=full", ct))!["items"]![0]!,
             i => (string?)i["status"] is "SUCCEEDED" or "DEAD_LETTER", "the batch item to finish", ct);
 
         Assert.Equal(("SUCCEEDED", 2, 1), ((string?)item["status"], (int)item["attemptCount"]!, (int?)item["analysisRevision"]));

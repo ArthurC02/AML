@@ -3,7 +3,8 @@ using System.Text;
 
 namespace Aml.Core.SharedKernel.Ids;
 
-/// <summary>A received page's id: the SHA-256 of its canonical URL as 64 lower-case hex digits (external-sources.md#received-url-source-2).
+/// <summary>The id a public document is held under: the SHA-256 of a page's canonical URL (external-sources.md#received-url-source-2)
+/// or of a judgment's key, as 64 lower-case hex digits.
 /// default(PageId) names no page: it equals no id made here, and writing it throws.</summary>
 public readonly record struct PageId
 {

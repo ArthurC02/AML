@@ -66,14 +66,17 @@ public sealed class SearchRetryTests : ServiceTestBase
     private CaseSearchJob Search(LocalPages pages, IWebSearch? search, params string[] allowed) => Search(pages, search, _cases, TxtCaseReader.ReadFiles, allowed);
 
     private CaseSearchJob Search(LocalPages pages, IWebSearch? search, ICaseStore cases, Func<IReadOnlyDictionary<string, string>, CaseInput> readCase, params string[] allowed) =>
-        Job(_searches, pages, new SearchOptions { PageWait = TimeSpan.Zero, AllowedHosts = allowed }, search,
-            (id, status, sent, kept) => _observed.Enqueue((id, status, sent, kept)), cases, readCase);
+        Job(_searches, pages, search, allowed, NoWait, (id, status, sent, kept) => _observed.Enqueue((id, status, sent, kept)), cases, readCase);
 
-    private CaseSearchJob Job(ISearchStore store, IReceivedPages pages, SearchOptions options, IWebSearch? search, SearchObserver? observe = null,
+    private static readonly SearchOptions NoWait = new() { PageWait = TimeSpan.Zero };
+
+    private CaseSearchJob Job(ISearchStore store, IReceivedPages pages, IWebSearch? provider, string[] allowed, SearchOptions? options = null, SearchObserver? observe = null,
         ICaseStore? cases = null, Func<IReadOnlyDictionary<string, string>, CaseInput>? readCase = null)
     {
-        var kept = new KeptPages(pages, options, _clock);
-        return new(new SearchService(store, kept, options, _clock, search, observe), kept, cases ?? _cases, _caseService, new FakeCaseInputFiles(readCase ?? TxtCaseReader.ReadFiles));
+        options ??= new SearchOptions();
+        var search = provider is null ? null : new GroundingSearch(provider, new PageReceiver(_pageStore, _clock), allowed, _clock);
+        return new(new SearchService(store, options, _clock, search, observe), new KeptPages(pages, options, _clock), cases ?? _cases, _caseService,
+            new FakeCaseInputFiles(readCase ?? TxtCaseReader.ReadFiles));
     }
 
     /// <summary>
@@ -127,78 +130,32 @@ public sealed class SearchRetryTests : ServiceTestBase
 
     private static (string Outcome, string? Use) Outcome(SearchResult r) => (Aml.Core.SharedKernel.EnumCodes.Code(r.Outcome), r.Use is { } u ? Aml.Core.SharedKernel.EnumCodes.Code(u) : null);
 
-    /// <summary>The pages of <paramref name="inner"/>, recording each submit's URLs.</summary>
-    private sealed class SubmitsRecorded(IReceivedPages inner) : IReceivedPages
-    {
-        public List<(IReadOnlyList<string> Urls, bool Transient)> Submits { get; } = [];
-        public Task<IReadOnlyList<PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct)
-        {
-            Submits.Add((canonicalUrls, transient));
-            return inner.SubmitAsync(canonicalUrls, transient, ct);
-        }
-        public Task<PageRecord?> GetAsync(PageId pageId, CancellationToken ct) => inner.GetAsync(pageId, ct);
-        public IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<PageId> pageIds, TimeSpan wait, CancellationToken ct) => inner.GetAllAsync(pageIds, wait, ct);
-        public Task ReleaseAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) => inner.ReleaseAsync(pageIds, ct);
-    }
-
-    // The kept pages of one search are submitted in one call (one readUrls request in the split), transient, in the results'
-    // order; a result not kept is not submitted.
+    // The second query fails twice, the last retry past Search:MaxWaitMinutes: the first, answered and stored, is not asked again;
+    // the wait counts from the last answer, so the page is waited for and pinned, and in the second query it is a duplicate.
     [Fact]
-    public async Task The_kept_pages_of_a_search_are_submitted_in_one_call()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var caseId = await CaseAsync(ct);
-        var pages = Pages();
-        var recorded = new SubmitsRecorded(pages);
-        var searches = Job(_searches, recorded, new SearchOptions { PageWait = TimeSpan.Zero, AllowedHosts = [Host] },
-            new FakeSearch(_ => Results($"https://{Host}/s/1", "https://blog.example.org/x", $"https://{Host}/s/2", $"https://{Host}/s/3")));
-        var run = (await searches.SubmitAsync(caseId, ct))!;
-
-        Assert.Equal(1, await Worker(pages, searches).RunOnceAsync(ct));
-
-        // (The pages gone since are submitted again in a second call: here none, which asks nothing.)
-        var (urls, transient) = Assert.Single(recorded.Submits, s => s.Urls.Count > 0);
-        Assert.Equal([$"https://{Host}/s/1", $"https://{Host}/s/2", $"https://{Host}/s/3"], urls);
-        Assert.True(transient);
-        var waiting = (await _searches.GetAsync(run.SearchId, ct))!;
-        Assert.Equal([PageStatus.Pending, null, PageStatus.Pending, PageStatus.Pending], waiting.Results!.Take(4).Select(r => r.PageStatus));
-    }
-
-    /// <summary>The pages of <paramref name="inner"/>, whose first submits fail as a platform down does.</summary>
-    private sealed class SubmitFails(IReceivedPages inner, int failures) : IReceivedPages
-    {
-        private int _failures = failures;
-
-        public Task<IReadOnlyList<PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct) =>
-            Interlocked.Decrement(ref _failures) >= 0 ? throw new Aml.Core.SharedKernel.PlatformUnavailableException("The platform answered 503.") : inner.SubmitAsync(canonicalUrls, transient, ct);
-        public Task<PageRecord?> GetAsync(PageId pageId, CancellationToken ct) => inner.GetAsync(pageId, ct);
-        public IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<PageId> pageIds, TimeSpan wait, CancellationToken ct) => inner.GetAllAsync(pageIds, wait, ct);
-        public Task ReleaseAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) => inner.ReleaseAsync(pageIds, ct);
-    }
-
-    // The pages' submit fails twice after the search, the last retry past Search:MaxWaitMinutes: each query went out once, and
-    // the wait counts from the submit that succeeded, so the page is waited for and pinned.
-    [Fact]
-    public async Task A_failed_submit_of_the_pages_is_retried_without_searching_again()
+    public async Task A_failed_query_is_retried_without_repeating_one_already_answered()
     {
         var ct = TestContext.Current.CancellationToken;
         var caseId = await CaseAsync(ct);
         var pages = Pages();
         var url = $"https://{Host}/s/1";
-        var provider = new FakeSearch(_ => Results(url));
-        var searches = Job(_searches, new SubmitFails(pages, 2), new SearchOptions { PageWait = TimeSpan.Zero, AllowedHosts = [Host] }, provider);
+        var failures = 2;
+        var provider = new FakeSearch(query => query.Contains("起訴", StringComparison.Ordinal) && failures-- > 0 ? throw new WebSearchUnavailableException("down") : Results(url));
+        var searches = Job(_searches, pages, provider, [Host], NoWait);
         var run = (await searches.SubmitAsync(caseId, ct))!;
 
-        await Assert.ThrowsAsync<Aml.Core.SharedKernel.PlatformUnavailableException>(() => RunAsync(searches, run, ct));
-        await Assert.ThrowsAsync<Aml.Core.SharedKernel.PlatformUnavailableException>(() => RunAsync(searches, run, ct));
+        await Assert.ThrowsAsync<WebSearchUnavailableException>(() => RunAsync(searches, run, ct));
+        var stored = (await _searches.GetAsync(run.SearchId, ct))!;
+        Assert.Equal((SearchRunStatus.Queued, null, 1, 1), (stored.Status, stored.SearchedAt, stored.Queries!.Count, stored.Results!.Count));
+        await Assert.ThrowsAsync<WebSearchUnavailableException>(() => RunAsync(searches, run, ct));
         _clock.Advance(TimeSpan.FromMinutes(61));
         await Assert.ThrowsAsync<PagesPendingException>(() => RunAsync(searches, run, ct));
         Assert.Equal(_clock.GetUtcNow(), (await _searches.GetAsync(run.SearchId, ct))!.SearchedAt);
         await FetchQueuedAsync(pages, url, ct);
 
         Assert.Equal(2, (await RunAsync(searches, run, ct)).Revision);
-        Assert.Equal(provider.Queries.Distinct(), provider.Queries);
-        Assert.Equal(("KEPT", "PINNED"), Outcome((await _searches.GetAsync(run.SearchId, ct))!.Results![0]));
+        Assert.Equal([1, 3], provider.Queries.GroupBy(q => q).Select(q => q.Count()));
+        Assert.Equal([(1, ("KEPT", "PINNED")), (2, ("DUPLICATE_URL", null))], (await _searches.GetAsync(run.SearchId, ct))!.Results!.Select(r => (r.Query, Outcome(r))));
     }
 
     // Each failure of the search call, in either mode (the provider's own, or the platform's searchWeb client), under 3 attempts:
@@ -297,7 +254,25 @@ public sealed class SearchRetryTests : ServiceTestBase
     private Task<(CaseId CaseId, int? Revision)> RunAsync(CaseSearchJob searches, SearchRun run, CancellationToken ct, Func<Task>? beforeWrite = null) =>
         _db.RunHeldAsync(searches, run, ct, beforeWrite);
 
-    // An attempt pauses past its lease after renewing it for its first save; another takes the job and completes the run.
+    // The lease is checked before each query, a paid call: lost after the first one's answer was stored, the second is not sent.
+    [Fact]
+    public async Task An_attempt_that_lost_its_lease_sends_no_further_query()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var caseId = await CaseAsync(ct);
+        var provider = new FakeSearch(_ => Results($"https://{Host}/s/1"));
+        var searches = Search(Pages(), provider, Host);
+        var run = (await searches.SubmitAsync(caseId, ct))!;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => RunAsync(searches, run, ct, async () =>
+        {
+            if ((await _searches.GetAsync(run.SearchId, ct))!.Queries is { Count: 1 }) throw new InvalidOperationException("lease lost");
+        }));
+
+        Assert.Single(provider.Queries);
+    }
+
+    // An attempt pauses past its lease after renewing it for its first query; another takes the job and completes the run.
     [Fact]
     public async Task An_attempt_paused_past_its_lease_does_not_write_over_the_run_another_completed()
     {
@@ -473,7 +448,7 @@ public sealed class SearchRetryTests : ServiceTestBase
         var url = $"https://{Host}/s/1";
         await ReadAsync(pages, url, ct);
         var store = new CompletionFailsOnce(_searches);
-        var searches = Job(store, pages, new SearchOptions { PageWait = TimeSpan.Zero, AllowedHosts = [Host] }, new FakeSearch(_ => Results(url)));
+        var searches = Job(store, pages, new FakeSearch(_ => Results(url)), [Host], NoWait);
         var run = (await searches.SubmitAsync(caseId, ct))!;
         var worker = Worker(pages, searches);
 
@@ -641,8 +616,7 @@ public sealed class SearchRetryTests : ServiceTestBase
         var pages = Pages();
         var url = $"https://{Host}/s/1";
         await ReadAsync(pages, url, ct);
-        var searches = Job(new CompletionFailsOnce(_searches), pages, new SearchOptions { PageWait = TimeSpan.Zero, AllowedHosts = [Host] },
-            new FakeSearch(_ => Results(url)));
+        var searches = Job(new CompletionFailsOnce(_searches), pages, new FakeSearch(_ => Results(url)), [Host], NoWait);
         var run = (await searches.SubmitAsync(caseId, ct))!;
         var worker = Worker(pages, searches, maxAttempts: 1);
         await worker.RunOnceAsync(ct);
@@ -663,6 +637,7 @@ public sealed class SearchRetryTests : ServiceTestBase
 
         public Task QueueAsync(SearchRun run, NewJob job, CancellationToken ct) => inner.QueueAsync(run, job, ct);
         public Task<SearchRun?> GetAsync(SearchId searchId, CancellationToken ct) => inner.GetAsync(searchId, ct);
+        public Task<SearchRun?> LatestAsync(CaseId caseId, CancellationToken ct) => inner.LatestAsync(caseId, ct);
         public Task<bool> SaveAsync(SearchRun run, string leaseOwner, CancellationToken ct) =>
             run.Status == SearchRunStatus.Completed && Interlocked.Decrement(ref _failures) >= 0 ? throw new IOException("disk") : inner.SaveAsync(run, leaseOwner, ct);
         public Task<bool> SaveIntentAsync(SearchId searchId, SearchWriteIntent intent, string leaseOwner, CancellationToken ct) => inner.SaveIntentAsync(searchId, intent, leaseOwner, ct);
@@ -678,21 +653,14 @@ public sealed class SearchRetryTests : ServiceTestBase
     }
 
     /// <summary>The pages of <paramref name="inner"/>: a read with a wait records it and runs <see cref="DuringWait"/> (what
-    /// settles meanwhile), then reads the store as the wait's end finds it; every submit recorded.</summary>
+    /// settles meanwhile), then reads the store as the wait's end finds it.</summary>
     private sealed class Waiting(LocalPages inner) : IReceivedPages
     {
         public Func<Task>? DuringWait { get; set; }
         public List<TimeSpan> Waits { get; } = [];
-        public List<IReadOnlyList<string>> Submits { get; } = [];
 
-        public Task<IReadOnlyList<PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct)
-        {
-            Submits.Add(canonicalUrls);
-            return inner.SubmitAsync(canonicalUrls, transient, ct);
-        }
-
+        public Task<IReadOnlyList<PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, CancellationToken ct) => inner.SubmitAsync(canonicalUrls, ct);
         public Task<PageRecord?> GetAsync(PageId pageId, CancellationToken ct) => inner.GetAsync(pageId, ct);
-        public Task ReleaseAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) => inner.ReleaseAsync(pageIds, ct);
 
         public async IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<PageId> pageIds, TimeSpan wait,
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
@@ -704,7 +672,7 @@ public sealed class SearchRetryTests : ServiceTestBase
     }
 
     private CaseSearchJob WaitingSearch(Waiting pages, params string[] urls) =>
-        Job(_searches, pages, new SearchOptions { AllowedHosts = [Host] }, new FakeSearch(_ => Results(urls)));
+        Job(_searches, pages, new FakeSearch(_ => Results(urls)), [Host]);
 
     // The job reads its kept pages with the wait (Search:PageWaitSeconds, 30 s by default): a page that settles within it is
     // pinned in the same attempt, which completes the run.
@@ -760,29 +728,84 @@ public sealed class SearchRetryTests : ServiceTestBase
         Assert.Equal(("KEPT", "PAGE_NOT_SETTLED"), Outcome((await _searches.GetAsync(run.SearchId, ct))!.Results![0]));
     }
 
-    // Two kept pages gone at once (released after they were read) are submitted again in one call, in the results' order,
-    // and the job defers; the next attempt, the two read within its wait, completes without another submit.
-    [Fact]
-    public async Task Two_pages_gone_at_once_are_submitted_again_in_one_call_and_the_next_attempt_completes()
+    // An attempt stands still between its announced write and the write itself, past its lease and its page's bound; another finds the
+    // page gone and ends the run with a revision, also where the Case says one page unread already, an earlier run's: on it the
+    // first's write, made after all, is refused.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_attempt_standing_still_before_its_write_past_the_bound_writes_no_revision_no_run_names(bool saidAlready)
     {
         var ct = TestContext.Current.CancellationToken;
         var caseId = await CaseAsync(ct);
-        string[] urls = [$"https://{Host}/s/1", $"https://{Host}/s/2"];
-        _texts[urls[1]] = _texts[urls[0]];
+        var unsent = Unsent(new FakeSearch(_ => Results($"https://{Host}/s/1")));
+        if (saidAlready) Assert.Equal(2, (await _clock.PassUntilAsync(RunAsync(unsent, (await unsent.SubmitAsync(caseId, ct))!, ct))).Revision);
+        var written = saidAlready ? 3 : 2;
+        var pages = Pages();
+        await ReadAsync(pages, $"https://{Host}/s/1", ct);
+        var searches = Search(pages, new FakeSearch(_ => Results($"https://{Host}/s/1")), Host);
+        var run = (await searches.SubmitAsync(caseId, ct))!;
+        var ended = 0;
+
+        await Assert.ThrowsAsync<CaseInputSupersededException>(() => RunAsync(searches, run, ct, async () =>
+        {
+            if (await _searches.GetIntentAsync(run.SearchId, ct) is null || ended++ > 0) return;
+            await using (var c = await _db.OpenAsync(ct)) await c.ExecuteAsync("DELETE FROM web_page");
+            Assert.Equal(written, (await _db.RunHeldAsync(searches, run, ct, owner: "another")).Revision);
+        }));
+
+        var stored = (await _searches.GetAsync(run.SearchId, ct))!;
+        Assert.Equal((SearchRunStatus.Completed, (int?)written, (int?)1, written), (stored.Status, stored.Revision, stored.PagesNotRead, (await _cases.GetAsync(caseId, ct))!.CurrentRevision));
+        Assert.Equal(new LatestSearch(run.SearchId, 1), (await _cases.GetAnalysisAsync(caseId, written, ct))!.Result.LatestSearch);
+    }
+
+    /// <summary>Its page store fails every submission.</summary>
+    private CaseSearchJob Unsent(FakeSearch provider) =>
+        new(new SearchService(_searches, NoWait, _clock, new GroundingSearch(provider, new PageReceiver(new ReadOnlyPages(), _clock), [Host], _clock)), new KeptPages(Pages(), NoWait, _clock),
+            _cases, _caseService, new FakeCaseInputFiles(TxtCaseReader.ReadFiles));
+
+    // The provider has answered and the page store fails: each query is asked once, the answer is kept, and the Case says the page
+    // was not read.
+    [Fact]
+    public async Task A_submission_failing_after_the_provider_s_answer_repeats_no_query_and_is_said_as_not_read()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var caseId = await CaseAsync(ct);
+        var provider = new FakeSearch(_ => Results($"https://{Host}/s/1"));
+        var searches = Unsent(provider);
+        var run = (await searches.SubmitAsync(caseId, ct))!;
+
+        Assert.Equal(2, (await _clock.PassUntilAsync(RunAsync(searches, run, ct))).Revision);
+
+        var done = (await _searches.GetAsync(run.SearchId, ct))!;
+        Assert.Equal((SearchRunStatus.Completed, (int?)1), (done.Status, done.PagesNotRead));
+        Assert.Equal([("NOT_SUBMITTED", null), ("NOT_SUBMITTED", null)], done.Results!.Select(Outcome));
+        Assert.Equal([1, 1], provider.Queries.GroupBy(q => q).Select(q => q.Count()));
+        Assert.Equal(new LatestSearch(run.SearchId, 1), (await _cases.GetAnalysisAsync(caseId, 2, ct))!.Result.LatestSearch);
+    }
+
+    // A job held off past the transient bound (its host down) finds its page gone, another search's submit having run the bound:
+    // no query is asked again, and the run ends with the page PAGE_NOT_READ and no status, its revision saying one page was not read.
+    [Fact]
+    public async Task A_page_past_the_transient_bound_ends_the_run_as_not_read_and_repeats_no_query()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var caseId = await CaseAsync(ct);
+        var url = $"https://{Host}/s/1";
         var inner = Pages();
-        var pages = new Waiting(inner);
-        var searches = WaitingSearch(pages, urls);
+        var provider = new FakeSearch(_ => Results(url));
+        var searches = Job(_searches, new Waiting(inner), provider, [Host]);
         var run = (await searches.SubmitAsync(caseId, ct))!;
         await Assert.ThrowsAsync<PagesPendingException>(() => RunAsync(searches, run, ct));
-        foreach (var url in urls) await FetchQueuedAsync(inner, url, ct);
-        await inner.ReleaseAsync([.. urls.Select(PageId.Of)], ct);
+        await FetchQueuedAsync(inner, url, ct);
+        var asked = provider.Queries.Count;
+        _clock.Advance(PageReceiver.TransientFor);
+        await inner.SubmitAsync([$"https://{Host}/s/2"], transient: true, ct);
 
-        await Assert.ThrowsAsync<PagesPendingException>(() => RunAsync(searches, run, ct));
-        Assert.Equal([urls, urls], pages.Submits);
-        pages.DuringWait = async () => { foreach (var url in urls) await FetchQueuedAsync(inner, url, ct); };
         Assert.Equal(2, (await RunAsync(searches, run, ct)).Revision);
 
-        Assert.Equal(2, pages.Submits.Count);
-        Assert.Equal([("KEPT", "PINNED"), ("KEPT", "PINNED")], (await _searches.GetAsync(run.SearchId, ct))!.Results!.Take(2).Select(Outcome));
+        Assert.Equal(new LatestSearch(run.SearchId, 1), (await _cases.GetAnalysisAsync(caseId, 2, ct))!.Result.LatestSearch);
+        var done = (await _searches.GetAsync(run.SearchId, ct))!;
+        Assert.Equal((SearchRunStatus.Completed, ("KEPT", "PAGE_NOT_READ"), (PageStatus?)null, asked), (done.Status, Outcome(done.Results![0]), done.Results[0].PageStatus, provider.Queries.Count));
     }
 }

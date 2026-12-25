@@ -38,7 +38,7 @@
             "x-sensitivity": "PERSONAL"
           },
           "profileId": {
-            "description": "名單編號（/api/profiles 路由使用）",
+            "description": "名單編號（/api/v1/profiles 路由使用）",
             "type": "string"
           },
           "profileKey": {
@@ -120,7 +120,7 @@
                   ]
                 },
                 "riskCategories": {
-                  "description": "風險類別，見 /api/codes",
+                  "description": "風險類別，見 /api/v1/codes",
                   "type": "array",
                   "items": {
                     "type": [
@@ -165,7 +165,7 @@
                   }
                 },
                 "pepType": {
-                  "description": "PEP 子類型，見 /api/codes",
+                  "description": "PEP 子類型，見 /api/v1/codes",
                   "type": [
                     "string",
                     "null"
@@ -189,7 +189,7 @@
                   "default": null
                 },
                 "legalStageBasis": {
-                  "description": "法律階段的依據規則，見 /api/codes",
+                  "description": "法律階段的依據規則，見 /api/v1/codes",
                   "type": [
                     "string",
                     "null"
@@ -226,7 +226,7 @@
                         ]
                       },
                       "basis": {
-                        "description": "規則的依據，見 /api/codes；僅 rules 有",
+                        "description": "規則的依據，見 /api/v1/codes；僅 rules 有",
                         "type": [
                           "string",
                           "null"
@@ -260,7 +260,7 @@
                         "default": null
                       },
                       "pattern": {
-                        "description": "第二次判讀適用的不一致類型；僅 second-look 有，見 /api/codes",
+                        "description": "第二次判讀適用的不一致類型；僅 second-look 有，見 /api/v1/codes",
                         "type": [
                           "string",
                           "null"
@@ -268,7 +268,7 @@
                         "default": null
                       },
                       "outcome": {
-                        "description": "第二次判讀的原文查核結果；僅 second-look 有，見 /api/codes",
+                        "description": "第二次判讀的原文查核結果；僅 second-look 有，見 /api/v1/codes",
                         "type": [
                           "string",
                           "null"
@@ -328,7 +328,7 @@
                   "x-sensitivity": "IDENTIFIER"
                 },
                 "status": {
-                  "description": "比對狀態，見 /api/codes",
+                  "description": "比對狀態，見 /api/v1/codes",
                   "enum": [
                     "EXACT",
                     "PARTIAL",
@@ -339,7 +339,7 @@
                   ]
                 },
                 "difference": {
-                  "description": "差異代碼，多個以「；」連接，見 /api/codes",
+                  "description": "差異代碼，多個以「；」連接，見 /api/v1/codes",
                   "type": [
                     "string",
                     "null"
@@ -465,7 +465,7 @@
                   "default": "NONE"
                 },
                 "detail": {
-                  "description": "細節代碼，見 /api/codes",
+                  "description": "細節代碼，見 /api/v1/codes",
                   "type": [
                     "string",
                     "null"
@@ -482,7 +482,7 @@
                   "x-sensitivity": "PERSONAL"
                 },
                 "sources": {
-                  "description": "此證據所依據的文件（讀自附加新聞、收到網頁或名單附註文字的證據：STATED_GENDER、STATED_AGE、STATED_BIRTH_DATE，以及 TEMPORAL_ROLE 的 AGE_IMPLAUSIBLE_AT_DOCUMENT）：與說明來源（sources）的 id 相同，附加新聞為其文件編號，沒有時為 <名單鍵>#news、<名單鍵>#news-<n>；收到網頁為網頁編號；名單附註為 <名單鍵>#notes。不符時為記載不同值的文件，相符時為記載相符值的文件；不是讀自文字的證據為 null",
+                  "description": "此證據所依據的文件（讀自附加新聞、收到網頁、裁判書或名單附註文字的證據：STATED_GENDER、STATED_AGE、STATED_BIRTH_DATE，以及 TEMPORAL_ROLE 的 AGE_IMPLAUSIBLE_AT_DOCUMENT）：與說明來源（sources）的 id 相同，附加新聞為其文件編號，沒有時為 <名單鍵>#news、<名單鍵>#news-<n>；收到網頁為網頁編號；裁判書為 JY:<judgmentId>；名單附註為 <名單鍵>#notes。不符時為記載不同值的文件，相符時為記載相符值的文件；不是讀自文字的證據為 null",
                   "type": [
                     "array",
                     "null"
@@ -711,7 +711,7 @@
             }
           },
           "dataQualityFindings": {
-            "description": "資料品質 finding，見 /api/codes",
+            "description": "資料品質 finding，見 /api/v1/codes",
             "type": "array",
             "items": {
               "type": [
@@ -941,7 +941,7 @@
                   ],
                   "properties": {
                     "type": {
-                      "description": "事件類型，見 /api/codes",
+                      "description": "事件類型，見 /api/v1/codes",
                       "enum": [
                         "INVESTIGATION",
                         "SEARCH",
@@ -1212,7 +1212,7 @@
                             ],
                             "properties": {
                               "type": {
-                                "description": "事件類型，見 /api/codes",
+                                "description": "事件類型，見 /api/v1/codes",
                                 "enum": [
                                   "INVESTIGATION",
                                   "SEARCH",
@@ -1381,7 +1381,7 @@
                           "type": "string"
                         },
                         "code": {
-                          "description": "此項的代碼，見 /api/codes；提案表不給分的項目（前提條件、無資料、否決本身的群組）為 null",
+                          "description": "此項的代碼，見 /api/v1/codes；提案表不給分的項目（前提條件、無資料、否決本身的群組）為 null",
                           "type": [
                             "string",
                             "null"
@@ -1472,7 +1472,7 @@
                     }
                   },
                   "applied": {
-                    "description": "規則所做而分數未顯示的事，各以代碼列出，見 /api/codes：作成結論的規則（直接相符、比對權重）、否決、上限與暫停註記；分數不因此改變",
+                    "description": "規則所做而分數未顯示的事，各以代碼列出，見 /api/v1/codes：作成結論的規則（直接相符、比對權重）、否決、上限與暫停註記；分數不因此改變",
                     "type": "array",
                     "items": {
                       "type": [
@@ -1714,6 +1714,22 @@
         "null"
       ],
       "pattern": "^-?(?:0|[1-9]\\d*)$",
+      "default": null
+    },
+    "judgmentLookup": {
+      "description": "裁判書查詢的說明：是否完整、缺漏原因、收集範圍與未比對的人數；案件未查詢裁判書時省略，結構化內容見 result.judgmentLookup",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "webSearch": {
+      "description": "網頁搜尋的說明：最近一次搜尋保留的網頁有未讀取的頁數，不得視為查無相關網頁；都已讀取或沒有搜尋時省略，結構化內容見 result.latestSearch",
+      "type": [
+        "string",
+        "null"
+      ],
       "default": null
     },
     "schemaVersion": {

@@ -10,7 +10,6 @@ using Aml.Services.Search;
 
 namespace Aml.Services.Cases.CaseJobs;
 
-/// <summary>The SEARCH_WEB job's Case half (external-sources.md#grounding-search-source-3).</summary>
 public sealed class CaseSearchJob(SearchService searches, KeptPages keptPages, ICaseStore cases, CaseService analyses,
     ICaseInputFiles caseFiles) : IJobHandler
 {
@@ -32,44 +31,41 @@ public sealed class CaseSearchJob(SearchService searches, KeptPages keptPages, I
         var (basis, files) = await CasePageReanalysis.ReadCaseAsync(cases, caseId, ct).ConfigureAwait(false);
         run = await searches.SearchOnceAsync(run, () => caseFiles.Read(files).Subject, attempt, ct).ConfigureAwait(false);
         var settled = await keptPages.SettleAsync(run, ct).ConfigureAwait(false);
-        var revision = await WrittenAsync(caseId, run.SearchId, basis.CurrentRevision, ct).ConfigureAwait(false)
-            ?? await WriteAsync(run.SearchId, basis, files, Found(files, settled.Pinned, run.SearchId), attempt, ct).ConfigureAwait(false);
+        var intent = await searches.IntentAsync(run.SearchId, ct).ConfigureAwait(false);
+        var revision = await WrittenAsync(caseId, intent, basis.CurrentRevision, ct).ConfigureAwait(false)
+            ?? await WriteAsync(run.SearchId, intent, basis, files, Updated(files, settled, earlierMayWrite: intent?.BasisRevision == basis.CurrentRevision), attempt, ct).ConfigureAwait(false);
         await searches.CompleteAsync(settled, revision, attempt, ct).ConfigureAwait(false);
         return (caseId, revision);
     }
 
-    // The intent in its own write before the Case's: a retry then knows what this attempt set out to write.
-    private async Task<int?> WriteAsync(SearchId searchId, Core.Cases.State.CaseRecord basis, IReadOnlyDictionary<string, string> files,
+    // The intent in its own write before the Case's: a retry then knows what this attempt set out to write, and any before it.
+    private async Task<int?> WriteAsync(SearchId searchId, SearchWriteIntent? earlier, Core.Cases.State.CaseRecord basis, IReadOnlyDictionary<string, string> files,
         Dictionary<string, string> updated, JobAttempt attempt, CancellationToken ct)
     {
         List<WrittenFile> written = [.. updated.Where(f => !files.TryGetValue(f.Key, out var held) || held != f.Value)
             .Select(f => new WrittenFile(f.Key, PageSnapshots.TextHash(f.Value)))];
-        if (written.Count > 0) await searches.SaveIntentAsync(searchId, new SearchWriteIntent(basis.CurrentRevision, written), attempt, ct).ConfigureAwait(false);
-        return await CasePageReanalysis.ReanalyzeAsync(analyses, caseFiles, basis, files, updated, new RevisionWrite(attempt.BeforeWrite, IfStageAnswerMissing: attempt.LastAttempt), ct)
-            .ConfigureAwait(false);
+        if (written.Count > 0)
+            await searches.SaveIntentAsync(searchId, new SearchWriteIntent(basis.CurrentRevision, [.. written.Union(earlier?.Files ?? [])]), attempt, ct).ConfigureAwait(false);
+        return await CasePageReanalysis.ReanalyzeAsync(analyses, caseFiles, basis, files, updated, attempt.BeforeWrite, attempt.LastAttempt, ct).ConfigureAwait(false);
     }
 
-    // The earliest revision after the intent's basis holding one of its files, each naming the run (no client file can:
-    // Uploads.Accepted refuses .json); none, the intended write never happened.
-    // ponytail: one whole-analysis read a revision after the basis, as ICaseStore has nothing lighter.
-    private async Task<int?> WrittenAsync(CaseId caseId, SearchId searchId, int current, CancellationToken ct)
-    {
-        if (await searches.IntentAsync(searchId, ct).ConfigureAwait(false) is not { } intent) return null;
-        var revision = intent.BasisRevision + 1;
-        while (revision <= current && !await HoldsIntendedFileAsync(caseId, revision, intent, ct).ConfigureAwait(false)) revision++;
-        return revision <= current ? revision : null;
-    }
-
-    private async Task<bool> HoldsIntendedFileAsync(CaseId caseId, int revision, SearchWriteIntent intent, CancellationToken ct) =>
-        (await cases.GetAnalysisAsync(caseId, revision, ct).ConfigureAwait(false))?.Lineage?.InputFiles.Any(f => intent.Files.Contains(new WrittenFile(f.Name, f.Sha256))) == true;
+    // By one of the intent's files, each naming the run (no client file can: Uploads.Accepted refuses .json).
+    private async Task<int?> WrittenAsync(CaseId caseId, SearchWriteIntent? intent, int current, CancellationToken ct) =>
+        intent is null ? null
+        : (await CasePageReanalysis.WrittenAsync(cases, caseId, intent.BasisRevision, current,
+            a => a.Lineage?.InputFiles.Any(f => intent.Files.Contains(new WrittenFile(f.Name, f.Sha256))) == true, ct).ConfigureAwait(false))?.Revision;
 
     // A page the Case already names as a received page stays that (SOURCE_PAGE); a found page held as it is keeps its file and
-    // the run that wrote it, so pages already in the input as they are write no revision.
-    private static Dictionary<string, string> Found(IReadOnlyDictionary<string, string> files, IReadOnlyList<PageRecord> pinned, SearchId searchId)
+    // the run that wrote it, so pages already in the input as they are, as many unread as it says, write no revision. Where an
+    // earlier attempt that announced its write on this same revision may still stand before it, one is always written: that write is then refused.
+    private static Dictionary<string, string> Updated(IReadOnlyDictionary<string, string> files, SettledSearch settled, bool earlierMayWrite)
     {
         var updated = new Dictionary<string, string>(files);
-        foreach (var page in pinned.Where(p => !files.ContainsKey(PageSnapshots.FileName(p.PageId)) && !HeldAsItIs(files, p)))
+        var (searchId, notRead) = (settled.Run.SearchId, settled.Run.PagesNotRead ?? 0);
+        foreach (var page in settled.Pinned.Where(p => !files.ContainsKey(PageSnapshots.FileName(p.PageId)) && !HeldAsItIs(files, p)))
             updated[PageSnapshots.FoundFileName(page.PageId)] = PageSnapshots.Write(page, searchId);
+        if (earlierMayWrite || (LatestSearchFile.In(files)?.PagesNotRead ?? 0) != notRead)
+            updated[LatestSearchFile.FileName] = LatestSearchFile.Write(new LatestSearch(searchId, notRead));
         return updated;
     }
 

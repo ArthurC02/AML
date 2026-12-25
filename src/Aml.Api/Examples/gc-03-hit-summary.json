@@ -47,5 +47,5 @@
       "text": "若完整出生日期相差逾 2 年：身分判斷為第一階段硬衝突 FULL_DOB_CONFLICT"
     }
   ],
-  "detail": "/api/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/hits/1?view=detail&revision=1"
+  "detail": "/api/v1/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/hits/1?view=detail&revision=1"
 }

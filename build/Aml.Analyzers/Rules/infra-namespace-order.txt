@@ -4,6 +4,7 @@
 # IdentityAdjudication, Cases), each with its technology folders below it; a technology's own folders come before the folder they serve (Web)
 # and after the folder whose shared part they use (Onnx).
 Net
+GoogleCloud
 Persistence
 Platform
 Jobs
@@ -19,8 +20,13 @@ PublicTextReading.Web.Fetch
 PublicTextReading.Web.Html
 PublicTextReading.Web.Pdf
 PublicTextReading.Web
+PublicTextReading.JudicialYuan
 PublicTextReading.Platform
 PublicTextReading.Persistence
+PublicTextReading.GoogleCloud.Pages
+PublicTextReading.GoogleCloud.Judgments
+PublicTextReading.GoogleCloud.Fetch
+PublicTextReading.GoogleCloud.Facts
 Search.Gemini
 Search.Platform
 Search.Persistence

@@ -13,7 +13,7 @@ internal static class Problems
 
     public static ProblemHttpResult PlatformUnavailable() =>
         Of(StatusCodes.Status503ServiceUnavailable, PlatformUnavailableException.Code,
-            "The public-data platform that reads the attached news and keeps the received pages could not be reached or did not answer in time; this host analysed and queued nothing.",
+            "The public-data platform that reads the attached news and keeps the received pages could not be reached, did not answer in time or refused this host's identity; this host analysed and queued nothing.",
             "Send the same request again later; the request need not change.", new { problem = PlatformUnavailableException.Code });
 
     public static ProblemHttpResult Of(string code, string detail, string fix, params object[] errors) => ProblemResponses.Of(code, detail, fix, errors);

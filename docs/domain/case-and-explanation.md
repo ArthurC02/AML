@@ -14,7 +14,7 @@ What a Case is, how its analyses are kept, who may change it, and what its answe
 ## What starts an analysis
 
 - Every trigger is an event.
-- A new revision of a Case comes from an analysis request (the Case's creation, an authorized re-analysis, a batch item), from the pages a grounding search the Case asked for found, or from the pages of the Case's own URLs that were still being read when it was created.
+- A new revision of a Case comes from an analysis request (the Case's creation, an authorized re-analysis, a batch item), from the pages a grounding search the Case asked for found or could not read, from what a judgment lookup of the Case found, could not check or found withdrawn, or from the pages of the Case's own URLs that were still being read when it was created.
 - A re-analysis with identical inputs and policies makes a new revision.
 - A watchlist or source Profile's addition, change, removal or correction, a change of customer or related-party data or of a policy version starts nothing by itself.
 - The bank raises a new Case for such an event.
@@ -46,7 +46,7 @@ What a Case is, how its analyses are kept, who may change it, and what its answe
 | `IN_REVIEW` | the published result contains at least one REVIEW or HIT pair, or lacks something else that `CLOSED` needs |
 | `CLOSED` | the published result has no REVIEW or HIT pair, and every NO_HIT relies on a validated automatic rule of the hard conflict gate or on the match weight's guarded NO_MATCH (`FS_WEIGHT_NO_MATCH`), and every page the Case named by URL was read into it |
 
-- A page the Case named by URL that was not read into it (refused, failed, not there, not settled in time, or still being read) keeps the Case `IN_REVIEW` (user, 2026-12-23): the results do not change and the revision is complete and effective, and the Case's conclusion, explanation and report say how many of the named pages were not read. A page found by the grounding search has no such effect.
+- A page the Case named by URL that was not read into it (refused, failed, not there, not settled in time, or still being read) keeps the Case `IN_REVIEW` (user, 2026-12-23): the results do not change and the revision is complete and effective, and the Case's conclusion, explanation and report say how many of the named pages were not read. A page the grounding search found and did not read does not keep the Case open, but the conclusion, explanation and report say how many there were ([the found-page gate](screening-and-sources.md#the-found-page-gate)). Nor does an incomplete judgment lookup (*briefing*), and they say what it did not check ([judgments found by a lookup](screening-and-sources.md#judgments-found-by-a-lookup)).
 - A new analysis revision recomputes the status; an incomplete one leaves it as it was.
 - Every change of status records the analysis revision it is based on.
 

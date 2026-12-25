@@ -85,7 +85,7 @@ public class DocumentLinesTests
 
         await DocumentLines.WriteAsync(sink, [A, "QZMARK7", ""], pages.Reader.ReadAllAsync(ct), new ManualTimeProvider(T0), ct);
 
-        Assert.Equal([Page("QZMARK7"), Page(""), Page(A), """{"schemaVersion":2,"complete":true,"pending":[]}"""], sink.Lines);
+        Assert.Equal([Page("QZMARK7"), Page(""), Page(A), """{"schemaVersion":2,"end":true,"complete":true,"pending":[]}"""], sink.Lines);
     }
 
     // A page at once, then nothing: a heartbeat at 10 s and at 20 s naming the id not yet answered (none at 19 s), then the
@@ -112,10 +112,10 @@ public class DocumentLinesTests
         await writing;
 
         string waiting = $$"""{"schemaVersion":2,"waiting":["{{B}}"]}""";
-        Assert.Equal([Page(A), waiting, waiting, Page(B), """{"schemaVersion":2,"complete":true,"pending":[]}"""], sink.Lines);
+        Assert.Equal([Page(A), waiting, waiting, Page(B), """{"schemaVersion":2,"end":true,"complete":true,"pending":[]}"""], sink.Lines);
     }
 
-    // The enumeration ending with an id never yielded: the last line names it pending, each distinct id once.
+    // The enumeration ending with an id never yielded: the last line names it pending, each distinct id once, and is not complete.
     [Fact]
     public async Task The_last_line_names_the_ids_never_yielded()
     {
@@ -127,7 +127,7 @@ public class DocumentLinesTests
 
         await DocumentLines.WriteAsync(sink, [A, B, B], pages.Reader.ReadAllAsync(ct), new ManualTimeProvider(T0), ct);
 
-        Assert.Equal([Page(A), $$"""{"schemaVersion":2,"complete":true,"pending":["{{B}}"]}"""], sink.Lines);
+        Assert.Equal([Page(A), $$"""{"schemaVersion":2,"end":true,"complete":false,"pending":["{{B}}"]}"""], sink.Lines);
     }
 
     /// <summary>A body whose every write fails, as a connection gone without the request's abort.</summary>

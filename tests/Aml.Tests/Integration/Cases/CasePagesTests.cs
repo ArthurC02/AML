@@ -58,7 +58,7 @@ public sealed class CasePagesTests : ServiceTestBase
         new(queue ?? _jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock,
             new CaseAnalysisJob(_caseService, new TxtCaseReader(), casePages), pages.Fetcher, casePages);
 
-    // What POST /api/cases does with pageUrls: the URLs received, the Case created with what they gave, its job queued.
+    // What POST /api/v1/cases does with pageUrls: the URLs received, the Case created with what they gave, its job queued.
     private async Task<CaseId> CreateAsync(CasePagesService casePages, IReadOnlyList<string> urls, CancellationToken ct)
     {
         var received = (await casePages.ReceiveAsync([PageUrls.Read(urls)], ct))[0];
@@ -68,7 +68,7 @@ public sealed class CasePagesTests : ServiceTestBase
         return created.CaseId;
     }
 
-    // The pages read ahead, as POST /api/pages and their FETCH_PAGE jobs do.
+    // The pages read ahead, as POST /api/v1/pages and their FETCH_PAGE jobs do.
     private async Task ReadAheadAsync(LocalPages pages, CasePagesService casePages, CancellationToken ct, params int[] n)
     {
         await pages.SubmitAsync([.. n.Select(Url)], transient: false, ct);
@@ -158,19 +158,18 @@ public sealed class CasePagesTests : ServiceTestBase
     {
         public bool Refusing { get; set; }
 
-        public Task<IReadOnlyList<PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct) =>
-            inner.SubmitAsync(canonicalUrls, transient, ct);
+        public Task<IReadOnlyList<PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, CancellationToken ct) =>
+            inner.SubmitAsync(canonicalUrls, ct);
 
         public IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<PageId> pageIds, TimeSpan wait, CancellationToken ct) =>
             Refusing ? throw new Aml.Core.SharedKernel.PlatformRequestRejectedException("HTTP 400") : inner.GetAllAsync(pageIds, wait, ct);
 
         public Task<PageRecord?> GetAsync(PageId pageId, CancellationToken ct) => inner.GetAsync(pageId, ct);
 
-        public Task ReleaseAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) => inner.ReleaseAsync(pageIds, ct);
     }
 
     // The platform refuses the job's read: dead-lettered at its first attempt, not retried, its view naming the batch it is
-    // queued under; a rerun of that batch (POST /api/batches/{batchId}/rerun) runs it again and it pins the page as revision 2.
+    // queued under; a rerun of that batch (POST /api/v1/batches/{batchId}/rerun) runs it again and it pins the page as revision 2.
     [Fact]
     public async Task A_dead_lettered_job_names_its_batch_and_a_rerun_of_that_batch_pins_its_pages()
     {

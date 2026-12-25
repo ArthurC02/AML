@@ -183,7 +183,7 @@ public class GeminiWebSearchCapTests
         { null, Key, null, null, "none" },
         { "gemini", Key, "m-1.5_x", null, "https://generativelanguage.googleapis.com/" },
         { "Gemini", Key, "m", "https://proxy.example.test/gl", "https://proxy.example.test/gl/" },
-        { "bing", Key, "m", null, "Search:Provider names an unknown provider; the one built is \"gemini\"." },
+        { "bing", Key, "m", null, "Search:Provider names an unknown provider; those built are \"gemini\" and \"vertex\"." },
         { "gemini", null, "m", null, "Search:Provider is gemini but Search:Gemini:ApiKey is not set." },
         { "gemini", "", "m", null, "Search:Gemini:ApiKey is set but empty." },
         { null, " ", null, null, "Search:Gemini:ApiKey is set but empty." },

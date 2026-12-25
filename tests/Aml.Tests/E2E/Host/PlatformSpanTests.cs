@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
 using Aml.Hosting.Host;
@@ -94,7 +95,7 @@ public sealed class PlatformSpanTests
         Assert.Equal(1, own.Spans.Count(s => s.Contains("aml.platform.request_id", StringComparison.Ordinal)));
     }
 
-    // The bank host's query holds a searched name or a subjectRef: no request span records it (url.query), not even redacted.
+    // A caller may put a customer's reference in a query: no request span records it (url.query), not even redacted.
     [Fact]
     public async Task The_bank_host_s_request_spans_carry_no_query()
     {
@@ -104,14 +105,14 @@ public sealed class PlatformSpanTests
         using var client = host.CreateClient();
         own.Send(client);
 
-        using var search = await client.GetAsync($"/api/profiles/search?name={Marker}", ct);
-        using var cases = await client.GetAsync($"/api/cases?subjectRef={Marker}", ct);
+        using var search = await client.PostAsJsonAsync("/api/v1/profiles/search", new { name = Marker }, ct);
+        using var cases = await client.GetAsync($"/api/v1/cases?subjectRef={Marker}", ct);
 
-        Assert.Equal(HttpStatusCode.OK, cases.StatusCode);
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.MethodNotAllowed), (search.StatusCode, cases.StatusCode));
         await own.WaitAsync(2, ct);
         var spans = own.Spans;
         Assert.Equal(2, spans.Count);
-        Assert.Contains(spans, s => s.Contains("/api/cases", StringComparison.Ordinal)); // the spans were seen, with their path
+        Assert.Contains(spans, s => s.Contains("/api/v1/cases", StringComparison.Ordinal)); // the spans were seen, with their path
         Assert.False(spans.Any(s => s.Contains(Marker, StringComparison.Ordinal) || s.Contains("url.query", StringComparison.Ordinal)), string.Join("\n", spans));
     }
 }

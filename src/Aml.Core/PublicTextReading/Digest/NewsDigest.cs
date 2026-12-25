@@ -24,7 +24,7 @@ public sealed record NewsPerson(
     [property: Description("報導緊接姓名寫出的識別資訊（性別、年齡、出生日期、身分證字號、國籍、住居地、職業、任職機構），依出現順序")] IReadOnlyList<NewsIdentifier> Identifiers);
 
 public sealed record NewsEvent(
-    [property: Description("事件類型，見 /api/codes")] NewsEventType Type,
+    [property: Description("事件類型，見 /api/v1/codes")] NewsEventType Type,
     [property: Description("STATED：報導陳述；NEGATED：否定或遭駁回；HEDGED：推測、條件或疑問；REQUESTED：已聲請、尚未裁定")] NewsCertainty Certainty,
     [property: Description("說法來源：MEDIA（報導本身）、INVESTIGATORS（檢警調）、COURT（法院）、DEFENCE（被告方）、UNNAMED_SOURCE（不具名消息）")] NewsSource Source,
     [property: Description("事件當事人；報導未指明時為 null")][property: Sensitivity(Sensitivity.Personal)] string? Actor,

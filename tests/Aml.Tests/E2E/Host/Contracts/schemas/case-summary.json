@@ -90,7 +90,7 @@
             "pattern": "^-?(?:0|[1-9]\\d*)$"
           },
           "profileId": {
-            "description": "名單編號（/api/profiles 路由使用）",
+            "description": "名單編號（/api/v1/profiles 路由使用）",
             "type": "string"
           },
           "profileKey": {
@@ -229,7 +229,7 @@
           "type": "string"
         },
         "batchId": {
-          "description": "工作所在的批次編號：工作為 DEAD_LETTER 時，以 POST /api/batches/{batchId}/rerun 重新執行",
+          "description": "工作所在的批次編號：工作為 DEAD_LETTER 時，以 POST /api/v1/batches/{batchId}/rerun 重新執行",
           "type": "string"
         },
         "status": {
@@ -246,7 +246,7 @@
           "pattern": "^-?(?:0|[1-9]\\d*)$"
         },
         "errorCode": {
-          "description": "最近一次的錯誤或延後代碼（如 CASE_PAGES_PENDING），見 /api/codes；完成時為 null",
+          "description": "最近一次的錯誤或延後代碼（如 CASE_PAGES_PENDING），見 /api/v1/codes；完成時為 null",
           "type": [
             "string",
             "null"
@@ -256,6 +256,158 @@
       "required": [
         "jobId",
         "batchId",
+        "status"
+      ],
+      "default": null
+    },
+    "judgmentLookup": {
+      "description": "案件最近一次裁判書查詢未查到什麼；complete 為 false 時不得將 result 視為查無裁判書；從未查詢時省略",
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "lookupId": {
+          "description": "查詢編號（GET /api/v1/cases/{caseId}/lookups/{lookupId}）",
+          "type": "string"
+        },
+        "status": {
+          "description": "QUEUED 尚未執行；COMPLETED 已查詢；NOT_SUPPORTED 受檢對象是法人，未送出查詢；FAILED 查詢失敗",
+          "enum": [
+            "QUEUED",
+            "COMPLETED",
+            "NOT_SUPPORTED",
+            "FAILED"
+          ]
+        },
+        "complete": {
+          "description": "true：已查詢且沒有任何缺漏原因；尚未執行或失敗時為 false",
+          "type": "boolean"
+        },
+        "incomplete": {
+          "description": "缺漏原因代碼（JUDGMENT_LOOKUP_GAP、LOOKUP_INCOMPLETE）；完整時為空，QUEUED、FAILED 時省略",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "coverage": {
+          "description": "姓名索引的讀取時間與裁判書的收集範圍；未送出查詢、QUEUED、FAILED 時省略",
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "indexReadAt": {
+              "description": "人物索引開始讀取的時間；此後才寫入的文件可能不在回答中",
+              "type": "string",
+              "format": "date-time"
+            },
+            "judgments": {
+              "description": "索引讀取時裁判書的收集範圍；未查裁判書，或尚無完成的收集時省略",
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "from": {
+                  "description": "已收集裁判書的起始日",
+                  "type": "string",
+                  "format": "date"
+                },
+                "through": {
+                  "description": "已收集裁判書的最後一日；此日以前（含）的裁判書都已讀取、撤下或放棄讀取，仍在等候讀取的日子不計入",
+                  "type": "string",
+                  "format": "date"
+                },
+                "notRead": {
+                  "description": "上述期間內未能讀取的裁判書件數，含來源所列但無法解析的編號；其中所載的人物不在索引中，不為 0 時 incomplete 含 JUDGMENTS_NOT_READ",
+                  "type": [
+                    "string",
+                    "integer"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)$"
+                },
+                "kinds": {
+                  "description": "所收集的裁判書種類：V 民事、M 刑事、A 行政、P 懲戒、C 憲法；只載於其他種類裁判書的人物不在查詢之列",
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "courts": {
+                  "description": "所收集的法院，各以三碼代號表示；空陣列表示所有法院，否則只載於其他法院裁判書的人物不在查詢之列",
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "from",
+                "through",
+                "notRead",
+                "kinds",
+                "courts"
+              ]
+            }
+          },
+          "required": [
+            "indexReadAt"
+          ]
+        }
+      },
+      "required": [
+        "lookupId",
+        "status",
+        "complete"
+      ],
+      "default": null
+    },
+    "webSearch": {
+      "description": "案件最近一次網頁搜尋未讀取什麼；不是 COMPLETED 或 pagesNotRead 大於 0 時，不得將 result 視為查無相關網頁；從未搜尋時省略",
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "searchId": {
+          "description": "搜尋編號（GET /api/v1/cases/{caseId}/searches/{searchId}）",
+          "type": "string"
+        },
+        "status": {
+          "description": "QUEUED 尚未執行；WAITING 等待網頁讀完；COMPLETED 完成；FAILED 搜尋失敗",
+          "enum": [
+            "QUEUED",
+            "WAITING",
+            "COMPLETED",
+            "FAILED"
+          ]
+        },
+        "pagesNotRead": {
+          "description": "應讀而未讀取的網頁數；大於 0 時不得視為查無相關網頁；完成前省略",
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        }
+      },
+      "required": [
+        "searchId",
         "status"
       ],
       "default": null

@@ -443,52 +443,51 @@
     </statement>
 
     <statement id="Page.InsertPage" kind="Insert">
-      <description>A page received for the first time, queued under its fetch job; transient (1) when the grounding search submitted it. A primary key violation: the page is already there.</description>
+      <description>A page received for the first time, queued under its fetch job; transient (1) when a grounding search submitted it, with its latest request, from which its bound counts. A primary key violation: the page is already there.</description>
       <sql><![CDATA[
-        INSERT INTO web_page (page_id, canonical_url, status, requested_at, job_id, batch_id, transient)
-        VALUES (@pageId, @canonicalUrl, 'PENDING', @now, @jobId, @batchId, @transient)
+        INSERT INTO web_page (page_id, canonical_url, status, requested_at, job_id, batch_id, transient, last_requested_at)
+        VALUES (@pageId, @canonicalUrl, 'PENDING', @now, @jobId, @batchId, @transient, CASE WHEN @transient THEN @now END)
       ]]></sql>
     </statement>
 
     <statement id="Page.KeepPages" kind="Update">
       <description>The pages of the given ids submitted as kept stay kept, whatever was submitted before or after them: kept wins over transient.</description>
       <sql><![CDATA[
-        UPDATE web_page SET transient = 0 WHERE page_id IN @pageIds AND transient = 1
+        UPDATE web_page SET transient = 0, last_requested_at = NULL WHERE page_id IN @pageIds AND transient = 1
       ]]></sql>
     </statement>
 
-    <statement id="Page.ReleasablePages" kind="Select">
-      <description>Of the given ids, by the primary key, the transient pages a release removes: never a kept page, nor one still PENDING (its fetch job would find no page to store).</description>
+    <statement id="Page.RequestAgain" kind="Update">
+      <description>Of the given ids, by the primary key, the transient pages a search submits again: @now is their latest request. A kept page is left as it is.</description>
       <sql><![CDATA[
-        SELECT page_id FROM web_page
-        WHERE page_id IN @pageIds AND transient = 1 AND status <> 'PENDING'
+        UPDATE web_page SET last_requested_at = @now WHERE page_id IN @pageIds AND transient = 1 AND last_requested_at < @now
       ]]></sql>
     </statement>
 
     <statement id="Page.ExpiredTransientPages" kind="Select">
-      <description>The one-day bound: every transient page requested at or before @before, read through the partial index ix_web_page_transient (transient pages only, 0010); never one still PENDING.</description>
+      <description>The transient bound: every transient page whose latest request is at or before @before, read through the partial index ix_web_page_last_request (transient pages only, 0013); never one still PENDING (its fetch job would find no page to store).</description>
       <sql><![CDATA[
         SELECT page_id FROM web_page
-        WHERE transient = 1 AND requested_at <= @before AND status <> 'PENDING'
+        WHERE transient = 1 AND last_requested_at <= @before AND status <> 'PENDING'
       ]]></sql>
     </statement>
 
     <statement id="Page.DeleteFetchJobs" kind="Delete">
-      <description>The page store's own FETCH_PAGE jobs of a page being removed (their payload holds its URL), by their idempotency key FETCH_PAGE:&lt;pageId&gt;:&lt;day&gt;, so the page submitted again the same day is queued anew; only while the page is still removable as it was found (transient, not PENDING, and with @before, past the bound): a submit since then keeps them.</description>
+      <description>The page store's own FETCH_PAGE jobs of a page being removed (their payload holds its URL), by their idempotency key FETCH_PAGE:&lt;pageId&gt;:&lt;day&gt;, so the page submitted again the same day is queued anew; only while the page is still removable as it was found (transient, not PENDING, past the bound): a submit since then keeps them.</description>
       <sql><![CDATA[
         DELETE FROM job
         WHERE job_type = 'FETCH_PAGE'
           AND idempotency_key > 'FETCH_PAGE:' || @pageId || ':' AND idempotency_key < 'FETCH_PAGE:' || @pageId || ';'
           AND EXISTS (SELECT 1 FROM web_page p WHERE p.page_id = @pageId AND p.transient = 1 AND p.status <> 'PENDING'
-                        AND (@before IS NULL OR p.requested_at <= @before))
+                        AND p.last_requested_at <= @before)
       ]]></sql>
     </statement>
 
-    <statement id="Page.ReleasePages" kind="Delete">
+    <statement id="Page.RemoveExpiredPages" kind="Delete">
       <description>The pages of the given ids removed, by the primary key, after their jobs, when still as Page.DeleteFetchJobs found them.</description>
       <sql><![CDATA[
         DELETE FROM web_page
-        WHERE page_id IN @pageIds AND transient = 1 AND status <> 'PENDING' AND (@before IS NULL OR requested_at <= @before)
+        WHERE page_id IN @pageIds AND transient = 1 AND status <> 'PENDING' AND last_requested_at <= @before
       ]]></sql>
     </statement>
 
@@ -576,6 +575,17 @@
       ]]></sql>
     </statement>
 
+    <statement id="Search.LatestRun" kind="Select">
+      <description>The grounding search run a Case asked for last, by its index.</description>
+      <sql><![CDATA[
+        SELECT s.status, s.problem, s.completed_at, s.run_json
+        FROM search_run s
+        WHERE s.case_id = @caseId
+        ORDER BY s.requested_at DESC, s.search_id DESC
+        LIMIT 1
+      ]]></sql>
+    </statement>
+
     <statement id="Search.SaveRun" kind="Update">
       <description>A grounding search run's new state, written by its SEARCH_WEB job; no row when the attempt no longer holds the job, so one paused past its lease writes over nothing another attempt wrote.</description>
       <sql><![CDATA[
@@ -626,6 +636,68 @@
             completed_at = NULL
         WHERE status = 'FAILED'
           AND job_id IN (SELECT j.job_id FROM job j WHERE j.batch_id = @batchId AND j.job_type = 'SEARCH_WEB' AND j.status = 'DEAD_LETTER')
+      ]]></sql>
+    </statement>
+  </module>
+
+  <module name="JudgmentLookup">
+    <statement id="JudgmentLookup.InsertRun" kind="Insert">
+      <description>A Case's judgment lookup, queued with its LOOK_UP_JUDGMENTS job.</description>
+      <sql><![CDATA[
+        INSERT INTO judgment_lookup_run (lookup_id, case_id, status, problem, job_id, requested_at, completed_at, run_json)
+        VALUES (@lookupId, @caseId, @status, @problem, @jobId, @requestedAt, @completedAt, @runJson)
+      ]]></sql>
+    </statement>
+
+    <statement id="JudgmentLookup.GetRun" kind="Select">
+      <description>One judgment lookup.</description>
+      <sql><![CDATA[
+        SELECT l.status, l.problem, l.completed_at, l.run_json
+        FROM judgment_lookup_run l
+        WHERE l.lookup_id = @lookupId
+      ]]></sql>
+    </statement>
+
+    <statement id="JudgmentLookup.LatestRun" kind="Select">
+      <description>The judgment lookup a Case asked for last, by its index.</description>
+      <sql><![CDATA[
+        SELECT l.status, l.problem, l.completed_at, l.run_json
+        FROM judgment_lookup_run l
+        WHERE l.case_id = @caseId
+        ORDER BY l.requested_at DESC, l.lookup_id DESC
+        LIMIT 1
+      ]]></sql>
+    </statement>
+
+    <statement id="JudgmentLookup.SaveRun" kind="Update">
+      <description>A judgment lookup's outcome, written by its LOOK_UP_JUDGMENTS job; no row when the attempt no longer holds the job.</description>
+      <sql><![CDATA[
+        UPDATE judgment_lookup_run
+        SET status = @status, problem = @problem, completed_at = @completedAt, run_json = @runJson
+        WHERE lookup_id = @lookupId
+          AND EXISTS (SELECT 1 FROM job j WHERE j.job_id = judgment_lookup_run.job_id AND j.lease_owner = @leaseOwner AND j.status = 'RUNNING')
+      ]]></sql>
+    </statement>
+
+    <statement id="JudgmentLookup.FailDeadLettered" kind="Update">
+      <description>Every judgment lookup still QUEUED whose LOOK_UP_JUDGMENTS job is in DEAD_LETTER becomes FAILED with the job's error code and dead-letter time; run by the lookup store, as a job owner, in the job store's write of each statement that can dead-letter a job.</description>
+      <sql><![CDATA[
+        UPDATE judgment_lookup_run
+        SET status = 'FAILED',
+            problem = (SELECT j.error_code FROM job j WHERE j.job_id = judgment_lookup_run.job_id),
+            completed_at = (SELECT j.completed_at FROM job j WHERE j.job_id = judgment_lookup_run.job_id)
+        WHERE status = 'QUEUED'
+          AND job_id IN (SELECT j.job_id FROM job j WHERE j.job_type = 'LOOK_UP_JUDGMENTS' AND j.status = 'DEAD_LETTER')
+      ]]></sql>
+    </statement>
+
+    <statement id="JudgmentLookup.RequeueRerun" kind="Update">
+      <description>Run by the lookup store, as a job owner, in the job store's rerun write, before Job.Rerun: each FAILED lookup of a dead-lettered LOOK_UP_JUDGMENTS job of the batch goes back to QUEUED, its problem and completion cleared.</description>
+      <sql><![CDATA[
+        UPDATE judgment_lookup_run
+        SET status = 'QUEUED', problem = NULL, completed_at = NULL
+        WHERE status = 'FAILED'
+          AND job_id IN (SELECT j.job_id FROM job j WHERE j.batch_id = @batchId AND j.job_type = 'LOOK_UP_JUDGMENTS' AND j.status = 'DEAD_LETTER')
       ]]></sql>
     </statement>
   </module>

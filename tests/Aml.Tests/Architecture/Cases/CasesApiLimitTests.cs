@@ -28,17 +28,17 @@ public sealed class CasesApiLimitTests(ApiHost api) : IClassFixture<ApiHost>
             })));
         using var client = limited.CreateClient();
 
-        var held = client.GetAsync("/api/cases/unknown/report", ct);
+        var held = client.GetAsync("/api/v1/cases/unknown/report", ct);
         try
         {
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
-            using var refused = await client.GetAsync("/api/cases/unknown/report", ct);
+            using var refused = await client.GetAsync("/api/v1/cases/unknown/report", ct);
             Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
             Assert.Equal(["1"], refused.Headers.GetValues("Retry-After"));
             var problem = await refused.Content.ReadFromJsonAsync<JsonElement>(ct);
-            Assert.Equal(("/api/codes/HTTP_ERROR", 429), (problem.GetProperty("type").GetString(), problem.GetProperty("status").GetInt32()));
+            Assert.Equal(("/api/v1/codes/HTTP_ERROR", 429), (problem.GetProperty("type").GetString(), problem.GetProperty("status").GetInt32()));
             Assert.Contains("Retry-After", problem.GetProperty("fix").GetString(), StringComparison.Ordinal);
-            using var other = await client.GetAsync("/api/codes/HTTP_ERROR", ct);
+            using var other = await client.GetAsync("/api/v1/codes/HTTP_ERROR", ct);
             Assert.Equal(HttpStatusCode.OK, other.StatusCode);
         }
         finally
@@ -47,7 +47,7 @@ public sealed class CasesApiLimitTests(ApiHost api) : IClassFixture<ApiHost>
         }
         using var first = await held;
         Assert.Equal(HttpStatusCode.NotFound, first.StatusCode);
-        using var again = await client.GetAsync("/api/cases/unknown/report", ct);
+        using var again = await client.GetAsync("/api/v1/cases/unknown/report", ct);
         Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
     }
 
@@ -65,15 +65,15 @@ public sealed class CasesApiLimitTests(ApiHost api) : IClassFixture<ApiHost>
             })));
         using var client = contended.CreateClient();
         var files = GoldenCaseFiles.Read("GC-11");
-        using var created = await client.PostAsJsonAsync("/api/cases", new { subjectRef = "s-contended", triggerEventId = "e-contended", files }, ct);
+        using var created = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-contended", triggerEventId = "e-contended", files }, ct);
         var caseId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString();
         using var form = new MultipartFormDataContent();
         foreach (var (name, text) in files) form.Add(new StringContent(text), "files", name);
 
-        using var refused = await client.PostAsync($"/api/cases/{caseId}/analyses", form, ct);
+        using var refused = await client.PostAsync($"/api/v1/cases/{caseId}/analyses", form, ct);
 
         var problem = await refused.Content.ReadFromJsonAsync<JsonElement>(ct);
-        Assert.Equal((HttpStatusCode.Conflict, "/api/codes/REVISION_CONFLICT", "案件版次衝突"),
+        Assert.Equal((HttpStatusCode.Conflict, "/api/v1/codes/REVISION_CONFLICT", "案件版次衝突"),
             (refused.StatusCode, problem.GetProperty("type").GetString(), problem.GetProperty("title").GetString()));
         Assert.Contains("again", problem.GetProperty("fix").GetString(), StringComparison.Ordinal);
     }

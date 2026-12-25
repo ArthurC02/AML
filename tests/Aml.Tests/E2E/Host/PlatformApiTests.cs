@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
@@ -75,7 +76,7 @@ public sealed class PlatformApiTests
 
         var problem = JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!;
         var entry = Aml.Core.SharedKernel.ProblemCodes.NotFoundEntry;
-        Assert.Equal((HttpStatusCode.NotFound, "/api/codes/NOT_FOUND", entry.Name, entry.Description),
+        Assert.Equal((HttpStatusCode.NotFound, "/api/v1/codes/NOT_FOUND", entry.Name, entry.Description),
             (answer.StatusCode, (string?)problem["type"], (string?)problem["title"], (string?)problem["detail"]));
     }
 
@@ -113,7 +114,7 @@ public sealed class PlatformApiTests
             var problem = await refused.Content.ReadAsStringAsync(ct);
 
             Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
-            Assert.Equal(("/api/codes/INVALID_REQUEST", "The body is not readable JSON.", "MALFORMED"),
+            Assert.Equal(("/api/v1/codes/INVALID_REQUEST", "The body is not readable JSON.", "MALFORMED"),
                 ((string?)JsonNode.Parse(problem)!["type"], (string?)JsonNode.Parse(problem)!["detail"], (string?)JsonNode.Parse(problem)!["errors"]![0]!["problem"]));
             Assert.DoesNotContain(quoted, q => problem.Contains(q, StringComparison.Ordinal));
         }
@@ -196,7 +197,7 @@ public sealed class PlatformApiTests
         using var toBank = api.CreateClient();
 
         await PlatformSpanTests.AssertNoMarkerAnsweredAsync(toPlatform, ct);
-        using var cases = await toBank.GetAsync($"/api/cases?subjectRef={PlatformSpanTests.Marker}", ct);
+        using var cases = await toBank.PostAsJsonAsync("/api/v1/cases/search", new { subjectRef = PlatformSpanTests.Marker }, ct);
 
         Assert.Equal(HttpStatusCode.OK, cases.StatusCode);
         Assert.DoesNotContain(scopes.Begun, s => s.Contains("RequestPath", StringComparison.Ordinal) || s.Contains(PlatformSpanTests.Marker, StringComparison.Ordinal));
@@ -224,7 +225,7 @@ public sealed class PlatformApiTests
         var openApi = JsonNode.Parse(await client.GetStringAsync("/openapi/v1.json", ct))!;
         var operations = openApi["paths"]!.AsObject().SelectMany(p => p.Value!.AsObject().Select(o => (Route: $"{o.Key} {p.Key}", Op: o.Value!))).ToList();
         Assert.Equal([("post /v1/readings", "readText", "Readings"), ("post /v1/documents", "readUrls", "Documents"), ("post /v1/documents/lookup", "getDocuments", "Documents"),
-            ("get /v1/documents/{pageid}", "getDocument", "Documents"), ("delete /v1/documents/{pageid}", "releaseDocument", "Documents"), ("post /v1/searches", "searchWeb", "Searches")],
+            ("get /v1/documents/{pageid}", "getDocument", "Documents"), ("post /v1/searches", "searchWeb", "Searches")],
             operations.Select(o => (o.Route.ToLowerInvariant(), (string?)o.Op["operationId"], (string?)o.Op["tags"]!.AsArray().Single())));
         Assert.All(operations, o => Assert.False(string.IsNullOrEmpty((string?)o.Op["description"])));
 

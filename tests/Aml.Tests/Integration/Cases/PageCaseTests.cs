@@ -75,7 +75,7 @@ public sealed class PageCaseTests : ServiceTestBase
         (string Key, string Stage, string Result, string TextHash) PageHit(int n)
         {
             var r = Revision(n);
-            var hit = r.Result.Hits.Single(h => h.Profile.ProfileKey.IsWeb);
+            var hit = r.Result.Hits.Single(h => h.Profile.ProfileKey.IsOfDocument);
             return (hit.Profile.ProfileKey.ToString(), EnumCodes.Code(hit.Conditions[0].LegalStage), EnumCodes.Code(hit.PairResult), Assert.Single(r.Lineage!.Pages!).TextHash);
         }
         Assert.Equal(($"WEB:{page.PageId}-1", "INDICTED", "REVIEW", PageSnapshots.TextHash(first)), PageHit(1));
@@ -132,7 +132,7 @@ public sealed class PageCaseTests : ServiceTestBase
         Assert.Equal(2, await Dispatcher().RunOnceAsync(ct)); // this item, and the page's own FETCH_PAGE job, which was run by hand above
 
         var item = Assert.Single((await batch.GetAsync(submitted.BatchId, ct))!.Items);
-        var hit = (await _cases.GetAnalysisAsync(item.CaseId!, 1, ct))!.Result.Hits.Single(h => h.Profile.ProfileKey.IsWeb);
+        var hit = (await _cases.GetAnalysisAsync(item.CaseId!, 1, ct))!.Result.Hits.Single(h => h.Profile.ProfileKey.IsOfDocument);
         // The customer is the victim on this page: the rules read 被害人, so the condition does not hold.
         Assert.Equal((ConditionStatus.NotHit, ScreeningAssessment.NotApplicable), (hit.Conditions[0].Status, hit.PairResult));
     }

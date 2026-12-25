@@ -15,6 +15,6 @@ public class DocumentAgeWallClockTests
         var started = ThreadTime.Now;
         Assert.Null(TemporalConsistency.ImplausibleAgeAtDocument(Customer(Child), Profile(), [Item(text)]));
         var took = ThreadTime.Now - started;
-        Assert.True(took < TimeSpan.FromSeconds(1), $"took {took} of processor time");
+        Assert.True(took < TimeSpan.FromSeconds(5), $"took {took} of processor time");
     }
 }

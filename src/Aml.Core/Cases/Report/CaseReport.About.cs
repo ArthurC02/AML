@@ -1,5 +1,6 @@
 using System.Globalization;
 using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.Cases.State;
 using Aml.Core.SharedKernel;
@@ -43,13 +44,16 @@ public sealed partial record CaseReport
                 r.Explanation?.ChangesFromPreviousRevision is { } changes ? CaseWords.ChangeCount(changes.Count) : CaseWords.FirstAnalysis),
         ];
 
-    // What keeps the Case from closing beside its hits; a revision that is not effective has no conclusion to say it.
+    // What was not read, all but the lookup's and the search's keeping the Case from closing beside its hits; a revision that is not effective has no conclusion to say it.
     private static IEnumerable<IReadOnlyList<object?>> UnseenItems(CaseAnalysis a)
     {
         if (a.UnreadCandidateRows is { Count: > 0 } rows)
             yield return Item(CaseWords.Group, CaseWords.UnreadRows, Joined(rows.Select(line => line.ToString(CultureInfo.InvariantCulture))));
         if (RequestedPages.NotRead(a.RequestedPages) is > 0 and var pages)
             yield return Item(CaseWords.Group, CaseWords.PagesNotRead, pages);
+        if (JudgmentLookupWords.Said(a.JudgmentLookup) is { } lookup) yield return Item(CaseWords.Group, CaseWords.JudgmentLookup, lookup);
+        if (a.JudgmentLookup is { } run) yield return Item(CaseWords.Group, CaseWords.JudgmentLookupRun, CaseWords.LookupOfRevision(run.LookupId.ToString()));
+        if (SearchWords.Said(a.LatestSearch) is { } search) yield return Item(CaseWords.Group, CaseWords.WebSearch, search);
     }
 
     private static IEnumerable<IReadOnlyList<object?>> LineageItems(AnalysisLineage l)

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Contracts.Json;
 using Aml.Core.Cases;
+using Aml.Core.Cases.JudgmentLookups;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.Search;
 
@@ -40,6 +41,35 @@ public static class PageSnapshotJson
         public static PageRecord Read(string json) =>
             JsonSerializer.Deserialize<PageRecord>(json, AmlJson.Options) is { Status: PageStatus.Read, Text: not null } page
                 ? page : throw new JsonException("Not a page read with its text");
+    }
+}
+
+public static class JudgmentLookupJson
+{
+    extension(JudgmentLookupFile)
+    {
+        public static string Write(JudgmentLookup lookup) => JsonSerializer.Serialize(lookup, AmlJson.Options);
+
+        public static JudgmentLookup Read(string json) =>
+            JsonSerializer.Deserialize<JudgmentLookup>(json, AmlJson.Options) is { LookupId: not null, Incomplete: not null, Judgments: not null } lookup
+                ? lookup : throw new JsonException("Not a Case's judgment lookup");
+
+        public static JudgmentLookup? In(IReadOnlyDictionary<string, string> files) =>
+            files.FirstOrDefault(f => JudgmentLookupFile.IsFile(f.Key)).Value is { } json ? JudgmentLookupFile.Read(json) : null;
+    }
+}
+
+public static class LatestSearchJson
+{
+    extension(LatestSearchFile)
+    {
+        public static string Write(LatestSearch search) => JsonSerializer.Serialize(search, AmlJson.Options);
+
+        public static LatestSearch Read(string json) =>
+            JsonSerializer.Deserialize<LatestSearch>(json, AmlJson.Options) is { SearchId: not null, PagesNotRead: >= 0 } search ? search : throw new JsonException("Not a Case's latest search");
+
+        public static LatestSearch? In(IReadOnlyDictionary<string, string> files) =>
+            files.FirstOrDefault(f => LatestSearchFile.IsFile(f.Key)).Value is { } json ? LatestSearchFile.Read(json) : null;
     }
 }
 

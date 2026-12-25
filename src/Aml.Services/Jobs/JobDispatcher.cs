@@ -100,8 +100,8 @@ public sealed class JobDispatcher
     {
         if (reclaimed + deadLettered > 0)
             Warn?.Invoke($"{reclaimed + deadLettered} job(s) whose worker stopped without a word were reclaimed ({JobOutcome.LeaseExpired})");
-        if (reclaimed > 0) JobTelemetry.JobAttempts.Add(reclaimed, new KeyValuePair<string, object?>("outcome", "RECLAIMED"));
-        if (deadLettered > 0) JobTelemetry.JobAttempts.Add(deadLettered, new("outcome", "DEAD_LETTER"), new("error_code", JobOutcome.LeaseExpired));
+        if (reclaimed > 0) JobTelemetry.Ended("RECLAIMED", reclaimed);
+        if (deadLettered > 0) JobTelemetry.Failed(JobOutcome.LeaseExpired, deadLetter: true, deadLettered);
     }
 
     private async Task UpkeepAsync(CancellationToken ct)

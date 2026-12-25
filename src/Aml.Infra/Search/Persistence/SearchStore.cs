@@ -26,10 +26,14 @@ public sealed class SearchStore(SqliteDatabase db) : ISearchStore, IJobOwner
             return 0;
         }, ct);
 
-    public async Task<SearchRun?> GetAsync(SearchId searchId, CancellationToken ct)
+    public Task<SearchRun?> GetAsync(SearchId searchId, CancellationToken ct) => ReadAsync("Search.GetRun", new { searchId = searchId.ToString() }, ct);
+
+    public Task<SearchRun?> LatestAsync(CaseId caseId, CancellationToken ct) => ReadAsync("Search.LatestRun", new { caseId = caseId.ToString() }, ct);
+
+    private async Task<SearchRun?> ReadAsync(string statement, object args, CancellationToken ct)
     {
         await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
-        var row = await c.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(db.Sql["Search.GetRun"], new { searchId = searchId.ToString() }, cancellationToken: ct)).ConfigureAwait(false);
+        var row = await c.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(db.Sql[statement], args, cancellationToken: ct)).ConfigureAwait(false);
         if (row is null) return null;
         // The columns win over the JSON: the job store fails a run behind a dead job in them alone.
         return JsonSerializer.Deserialize<SearchRun>(row.RunJson, AmlJson.Options)! with

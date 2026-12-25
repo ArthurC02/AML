@@ -141,9 +141,9 @@ public class PageFirmCandidateTests
         Assert.DoesNotContain("45歲", json, StringComparison.Ordinal);
         Assert.DoesNotContain("年齡 45", json, StringComparison.Ordinal);
         Assert.DoesNotContain("1980", json, StringComparison.Ordinal);
-        Assert.All(e.Comparison.Skip(2), r => Assert.Equal((ComparisonStatus.ProfileMissing, (string?)null, (string?)"網頁只列公司名稱，沒有此欄位，網頁的公司不讀取此欄位"),
+        Assert.All(e.Comparison.Skip(2), r => Assert.Equal((ComparisonStatus.ProfileMissing, (string?)null, (string?)"來源文件只列公司名稱，沒有此欄位，文件所列公司不讀取此欄位"),
             (r.Status, r.ProfileValue, r.Note)));
-        Assert.Equal("網頁只列公司名稱，沒有識別碼或其他欄位；除名稱外，沒有任何佐證。", e.Summary.KeyEvidenceOrGaps);
+        Assert.Equal("來源文件只列公司名稱，沒有識別碼或其他欄位；除名稱外，沒有任何佐證。", e.Summary.KeyEvidenceOrGaps);
         var agreeing = e.Summary.AgreementsAndDifferences.Split('；')[0];
         Assert.Equal("相符：中文姓名", agreeing);
     }

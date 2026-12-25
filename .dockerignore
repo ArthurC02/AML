@@ -1,7 +1,9 @@
 # The build context holds the product's sources only. samples/ is supplied personal data and must never enter an image.
+# The test project's file alone is here because the build's own checks refuse a repository without it.
 **
 !src/**
 !build/**
+!tests/Aml.Tests/Aml.Tests.csproj
 !.editorconfig
 !Directory.Build.props
 !Directory.Packages.props

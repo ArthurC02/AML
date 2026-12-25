@@ -103,7 +103,7 @@
       "default": null
     },
     "pages": {
-      "description": "分析所用的收到網頁與其內文版本；網頁固定在案件輸入檔中，重新分析讀同一版本；沒有網頁時省略",
+      "description": "分析所用的網頁與裁判書及其內文版本；固定在案件輸入檔中，重新分析讀同一版本；都沒有時省略",
       "type": [
         "array",
         "null"
@@ -115,11 +115,11 @@
         ],
         "properties": {
           "pageId": {
-            "description": "網頁編號",
+            "description": "文件編號",
             "type": "string"
           },
           "url": {
-            "description": "正規化網址",
+            "description": "網頁的正規化網址，或裁判書的公開網址",
             "type": "string"
           },
           "fetchedAt": {

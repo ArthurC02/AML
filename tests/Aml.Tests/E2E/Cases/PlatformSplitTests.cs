@@ -22,7 +22,7 @@ namespace Aml.Tests.E2E.Cases;
 
 /// <summary>
 /// The split (platform-contract.md): the bank host with Platform:Url takes a Case's stage readings from the platform's host
-/// and stores what the one-application mode stores with the same readers; a platform that fails answers POST /api/cases with
+/// and stores what the one-application mode stores with the same readers; a platform that fails answers POST /api/v1/cases with
 /// 503 PLATFORM_UNAVAILABLE and writes no revision.
 /// </summary>
 [EndToEnd(typeof(CaseService))]
@@ -67,7 +67,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
     {
         var form = new MultipartFormDataContent { { new StringContent(subjectRef), "subjectRef" }, { new StringContent("evt-split"), "triggerEventId" } };
         foreach (var (name, text) in files ?? Case.Files) form.Add(new StringContent(text), "files", name);
-        return await client.PostAsync("/api/cases", form, ct);
+        return await client.PostAsync("/api/v1/cases", form, ct);
     }
 
     // The classifier, and a language model read ahead with the second look, both answering stage; the second look's
@@ -242,7 +242,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         using var answer = await Post(client, "s-model-fails", ct);
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, answer.StatusCode);
-        Assert.Equal("/api/codes/PLATFORM_UNAVAILABLE", (string?)JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!["type"]);
+        Assert.Equal("/api/v1/codes/PLATFORM_UNAVAILABLE", (string?)JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!["type"]);
         var stored = Assert.Single(await split.Services.GetRequiredService<ICaseStore>().SearchAsync(new CaseQuery("s-model-fails", new Core.Cases.TriggerEventId("evt-split")), null, 10, ct));
         Assert.Equal(0, stored.CurrentRevision);
     }
@@ -270,7 +270,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, answer.StatusCode);
         var problem = JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!;
-        Assert.Equal(("/api/codes/PLATFORM_UNAVAILABLE", "PLATFORM_UNAVAILABLE"), ((string?)problem["type"], (string?)problem["errors"]![0]!["problem"]));
+        Assert.Equal(("/api/v1/codes/PLATFORM_UNAVAILABLE", "PLATFORM_UNAVAILABLE"), ((string?)problem["type"], (string?)problem["errors"]![0]!["problem"]));
         var stored = Assert.Single(await split.Services.GetRequiredService<ICaseStore>().SearchAsync(new CaseQuery("s-down", new Core.Cases.TriggerEventId("evt-split")), null, 10, ct));
         Assert.Equal((0, 1), (stored.CurrentRevision, down.Calls));
     }
@@ -288,10 +288,10 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         foreach (var (name, text) in Case.Files) form.Add(new StringContent(text), "files", name);
         form.Add(new StringContent("https://news.example.test/a"), "pageUrls");
 
-        using var answer = await client.PostAsync("/api/cases", form, ct);
+        using var answer = await client.PostAsync("/api/v1/cases", form, ct);
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, answer.StatusCode);
-        Assert.Equal("/api/codes/PLATFORM_UNAVAILABLE", (string?)JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!["type"]);
+        Assert.Equal("/api/v1/codes/PLATFORM_UNAVAILABLE", (string?)JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!["type"]);
         Assert.Empty(await split.Services.GetRequiredService<ICaseStore>().SearchAsync(new CaseQuery("s-urls-down", new Core.Cases.TriggerEventId("evt-split")), null, 10, ct));
         Assert.Equal(1, down.Calls);
     }
@@ -322,7 +322,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
 
         Assert.Equal((HttpStatusCode.ServiceUnavailable, HttpStatusCode.Created, HttpStatusCode.OK), (failed.StatusCode, created.StatusCode, found.StatusCode));
         var id = await CreatedId(created, ct);
-        Assert.Equal(($"/api/cases/{id}", (Uri?)null), (created.Headers.Location?.OriginalString, found.Headers.Location));
+        Assert.Equal(($"/api/v1/cases/{id}", (Uri?)null), (created.Headers.Location?.OriginalString, found.Headers.Location));
         var stored = Assert.Single(await split.Services.GetRequiredService<ICaseStore>().SearchAsync(new CaseQuery("s-retry", new Core.Cases.TriggerEventId("evt-split")), null, 10, ct));
         Assert.Equal((id, 1), (stored.CaseId, stored.CurrentRevision));
     }
@@ -369,13 +369,13 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
 
     private static async Task<(CaseId CaseId, string PageId)> PageCaseAsync(HttpClient client, string subjectRef, IReadOnlyDictionary<string, string> files, CancellationToken ct)
     {
-        using var posted = await client.PostAsJsonAsync("/api/pages", new { urls = new List<string> { "https://news.example.test/split/1" } }, ct);
+        using var posted = await client.PostAsJsonAsync("/api/v1/pages", new { urls = new List<string> { "https://news.example.test/split/1" } }, ct);
         Assert.Equal(HttpStatusCode.OK, posted.StatusCode);
         var queued = JsonNode.Parse(await posted.Content.ReadAsStringAsync(ct))!["pages"]![0]!["receipt"]!;
         Assert.Equal("PENDING", (string?)queued["status"]);
         var pageId = (string)queued["pageId"]!;
-        await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/pages/{pageId}", ct))!, p => (string?)p["status"] == "READ", "the page to be read", ct);
-        using var created = await client.PostAsJsonAsync("/api/cases", new { subjectRef, triggerEventId = "evt-page", files, pageIds = new[] { pageId } }, ct);
+        await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/v1/pages/{pageId}", ct))!, p => (string?)p["status"] == "READ", "the page to be read", ct);
+        using var created = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef, triggerEventId = "evt-page", files, pageIds = new[] { pageId } }, ct);
         return (await CreatedId(created, ct), pageId);
     }
 
@@ -418,18 +418,18 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
             (splitId, pageId) = await PageCaseAsync(viaPlatform, "s-split-page", customer.Files, ct);
 
             // The platform's page, as the bank host answers it: without the platform's job.
-            var full = JsonNode.Parse(await viaPlatform.GetStringAsync($"/api/pages/{pageId}?view=full", ct))!;
+            var full = JsonNode.Parse(await viaPlatform.GetStringAsync($"/api/v1/pages/{pageId}?view=full", ct))!;
             Assert.Equal(("READ", (JsonNode?)null, (JsonNode?)null), ((string?)full["status"], full["jobId"], full["batchId"]));
             Assert.Equal($$"""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[{"name":"{{customer.Subject.Names[0]}}","kind":"PERSON"}],"version":"fake:0123456789ab"}""",
                 full["judgment"]!.ToJsonString(new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
             Assert.Equal((0L, 0L), await BankPageRowsAsync(split, ct));
 
             // The first 16 digits of the page's id name no page here either: 404, and a Case naming it is a page not found.
-            Assert.Equal(HttpStatusCode.NotFound, (await viaPlatform.GetAsync($"/api/pages/{pageId[..16]}", ct)).StatusCode);
-            using var old = await viaPlatform.PostAsJsonAsync("/api/cases",
+            Assert.Equal(HttpStatusCode.NotFound, (await viaPlatform.GetAsync($"/api/v1/pages/{pageId[..16]}", ct)).StatusCode);
+            using var old = await viaPlatform.PostAsJsonAsync("/api/v1/cases",
                 new { subjectRef = "s-split-old-id", triggerEventId = "evt-page", files = customer.Files, pageIds = new[] { pageId[..16] } }, ct);
             var unusable = JsonNode.Parse(await old.Content.ReadAsStringAsync(ct))!;
-            Assert.Equal((HttpStatusCode.BadRequest, "/api/codes/PAGE_UNUSABLE", pageId[..16], "NOT_FOUND"),
+            Assert.Equal((HttpStatusCode.BadRequest, "/api/v1/codes/PAGE_UNUSABLE", pageId[..16], "NOT_FOUND"),
                 (old.StatusCode, (string?)unusable["type"], (string?)unusable["errors"]![0]!["pageId"], (string?)unusable["errors"]![0]!["status"]));
         }
 
@@ -535,16 +535,16 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
 
         HttpResponseMessage[] answers =
         [
-            await client.PostAsJsonAsync("/api/pages", new { urls = new List<string> { "https://news.example.test/split/2" } }, ct),
-            await client.GetAsync($"/api/pages/{pageId}", ct),
-            await client.PostAsJsonAsync("/api/cases", item, ct),
-            await client.PostAsJsonAsync("/api/batches", new[] { item }, ct),
+            await client.PostAsJsonAsync("/api/v1/pages", new { urls = new List<string> { "https://news.example.test/split/2" } }, ct),
+            await client.GetAsync($"/api/v1/pages/{pageId}", ct),
+            await client.PostAsJsonAsync("/api/v1/cases", item, ct),
+            await client.PostAsJsonAsync("/api/v1/batches", new[] { item }, ct),
         ];
 
         foreach (var answer in answers)
         {
             Assert.Equal(HttpStatusCode.ServiceUnavailable, answer.StatusCode);
-            Assert.Equal("/api/codes/PLATFORM_UNAVAILABLE", (string?)JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!["type"]);
+            Assert.Equal("/api/v1/codes/PLATFORM_UNAVAILABLE", (string?)JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!["type"]);
             answer.Dispose();
         }
         Assert.Equal(4, down.Calls);

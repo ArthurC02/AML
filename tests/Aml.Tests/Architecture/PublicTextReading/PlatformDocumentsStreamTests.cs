@@ -29,7 +29,7 @@ public class PlatformDocumentsStreamTests
 
     /// <summary>The last line of a getDocuments answer, naming the ids still pending.</summary>
     private static string End(params string[] pending) =>
-        $$"""{"schemaVersion":2,"complete":true,"pending":[{{string.Join(',', pending.Select(p => $"\"{p}\""))}}]}""";
+        $$"""{"schemaVersion":2,"end":true,"complete":{{(pending.Length == 0 ? "true" : "false")}},"pending":[{{string.Join(',', pending.Select(p => $"\"{p}\""))}}]}""";
 
     private static PageId Id(int n) => PageId.Parse(n.ToString("x64", System.Globalization.CultureInfo.InvariantCulture));
 

@@ -14,7 +14,7 @@ namespace Aml.Api.Cases;
 
 public static class CaseSchemas
 {
-    // Served at GET /api/schemas/{name}.
+    // Served at GET /api/v1/schemas/{name}.
     public static readonly IReadOnlyDictionary<string, Type> Schemas = new Dictionary<string, Type>(StringComparer.Ordinal)
     {
         ["case-analysis"] = typeof(CaseAnalysis),

@@ -33,7 +33,9 @@ public static partial class ExplanationBuilder
             analysis.NotEvaluatedProfiles,
             input.ImportedDecisions,
             changes,
-            RequestedPages.NotRead(analysis.RequestedPages) is > 0 and var notRead ? notRead : null);
+            RequestedPages.NotRead(analysis.RequestedPages) is > 0 and var notRead ? notRead : null,
+            JudgmentLookupWords.Said(analysis.JudgmentLookup),
+            SearchWords.Said(analysis.LatestSearch));
     }
 
     private sealed record ExplainedCase(CaseInput Input, ILookup<ProfileKey, CandidateRow> RowsByProfile, DateOnly? AsOf, IdentityRules Rules);
@@ -80,7 +82,7 @@ public static partial class ExplanationBuilder
         {
             MoreNewsDigests = digests.Count > 1 ? digests.Skip(1).ToList() : null,
             // From the same identity result and conditions the decision used; it decides nothing.
-            EvidenceScore = ScoringRule.Account(h.Identity, h.Conditions, entityRecord: !p.IsPersonRecord, fromPage: p.ProfileKey.IsWeb),
+            EvidenceScore = ScoringRule.Account(h.Identity, h.Conditions, entityRecord: !p.IsPersonRecord, fromPage: p.ProfileKey.IsOfDocument),
         };
     }
 

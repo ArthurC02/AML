@@ -189,128 +189,72 @@ public class SearchRulesTests
     [InlineData("https://news.example.com/a", null, "NOT_ALLOWED", null)]
     public void A_result_is_kept_only_when_its_canonical_host_is_allowed(string url, string? entry, string outcome, string? rule)
     {
-        var result = Assert.Single(SearchFilter.Filter([(1, [new WebSearchResult(1, url, "t", "snippet")])], entry is null ? [] : [SearchFilter.Entry(entry)!]));
+        var result = Assert.Single(Filtered([[new WebSearchResult(1, url, "t", "snippet")]], entry is null ? [] : [PageHosts.Entry(entry)!]));
         Assert.Equal((outcome, rule), (EnumCodes.Code(result.Outcome), result.Rule));
         Assert.Equal(outcome == "KEPT" ? PageId.Of(PageUrl.Read(url).Canonical!) : null, result.PageId);
     }
 
-    // Queries in order; each query's first ten results as the provider gave them, then by rank; one result per canonical
-    // URL across queries, the first kept; a result not allowed stays NOT_ALLOWED however often it comes.
+    // A run's results, one query after another as the job joins them.
+    private static IReadOnlyList<SearchResult> Filtered(IReadOnlyList<IReadOnlyList<WebSearchResult>> queries, string[] entries) =>
+        queries.Select((found, i) => (Query: i + 1, Found: SearchFilter.Judge(found, entries)))
+            .Aggregate((IReadOnlyList<SearchResult>)[], (earlier, next) => SearchFilter.Joined(earlier, next.Query, next.Found));
+
+    // Queries in order, each query's results by rank; one result per canonical URL within a query and across queries, the first
+    // kept; a result not allowed stays NOT_ALLOWED however often it comes.
     [Fact]
-    public void Results_are_taken_ten_a_query_by_rank_and_deduplicated_by_canonical_url_first_kept()
+    public void Results_are_ordered_by_rank_and_deduplicated_by_canonical_url_first_kept()
     {
         IReadOnlyList<WebSearchResult> first = [new(2, "https://news.example.com/b", null, null), new(1, "https://news.example.com/a#top", null, null),
-            .. Enumerable.Range(3, 8).Select(i => new WebSearchResult(i, $"https://news.example.com/r{i}", null, null)),
-            new(0, "https://news.example.com/eleventh", null, null), new(-1, "https://news.example.com/twelfth", null, null)];
+            new(3, "https://news.example.com/b?utm_source=feed", null, null)];
         IReadOnlyList<WebSearchResult> second = [new(1, "https://NEWS.example.com/a?utm_source=feed", null, null), new(2, "https://other.example.org/x", null, null),
-            new(3, "https://other.example.org/x", null, null)];
+            new(3, "https://other.example.org/x", null, null), new(4, "https://news.example.com/c", null, null)];
 
-        var results = SearchFilter.Filter([(1, first), (2, second)], ["news.example.com"]);
+        var results = Filtered([first, second], ["news.example.com"]);
 
-        Assert.Equal(13, results.Count);
-        Assert.Equal([(1, 1, "KEPT"), (1, 2, "KEPT")], results.Take(2).Select(r => (r.Query, r.Rank, EnumCodes.Code(r.Outcome))));
-        Assert.Equal(Enumerable.Range(1, 10), results.Where(r => r.Query == 1).Select(r => r.Rank));
-        Assert.Equal([(2, 1, "DUPLICATE_URL"), (2, 2, "NOT_ALLOWED"), (2, 3, "NOT_ALLOWED")], results.Skip(10).Select(r => (r.Query, r.Rank, EnumCodes.Code(r.Outcome))));
-        Assert.Equal(PageId.Of("https://news.example.com/a"), results[0].PageId);
+        Assert.Equal([(1, 1, "KEPT"), (1, 2, "KEPT"), (1, 3, "DUPLICATE_URL"), (2, 1, "DUPLICATE_URL"), (2, 2, "NOT_ALLOWED"), (2, 3, "NOT_ALLOWED"), (2, 4, "KEPT")],
+            results.Select(r => (r.Query, r.Rank, EnumCodes.Code(r.Outcome))));
+        Assert.Equal([PageId.Of("https://news.example.com/a"), PageId.Of("https://news.example.com/b"), PageId.Of("https://news.example.com/c")], results.Select(r => r.PageId).OfType<PageId>());
     }
 
-    [Theory]
-    [InlineData("news.example.com", "news.example.com")]
-    [InlineData(" .Example.COM. ", ".example.com")]
-    [InlineData("例子.台灣", "xn--fsqu00a.xn--kpry57d")]
-    [InlineData("", null)]
-    [InlineData(".", null)]
-    [InlineData("example.com/news", null)]
-    [InlineData("example.com:443", null)]
-    [InlineData("*.example.com", null)]
-    [InlineData("user@example.com", null)]
-    // A suffix entry needs two labels or more and must not be a generic public suffix (a short list kept as data).
-    [InlineData(".com", null)]
-    [InlineData(".tw", null)]
-    [InlineData(".34", null)]
-    [InlineData(".com.tw", null)]
-    [InlineData(".co.uk", null)]
-    [InlineData(".com.cn", null)]
-    [InlineData(".com.hk", null)]
-    [InlineData(".co.jp", null)]
-    [InlineData(".gov.tw", ".gov.tw")]
-    [InlineData(".judicial.gov.tw", ".judicial.gov.tw")]
-    // An IP literal is no host name.
-    [InlineData("10.0.0.1", null)]
-    [InlineData(".10.0.0.1", null)]
-    [InlineData("[::1]", null)]
-    [InlineData("::1", null)]
-    [InlineData("10。0。0。1", null)] // ideographic full stops: an IP literal once mapped to ASCII
-    // Characters and lengths a host name cannot have (IDN with STD3 rules).
-    [InlineData("a?b.example.com", null)]
-    [InlineData("a#b.example.com", null)]
-    [InlineData("a\\b.example.com", null)]
-    [InlineData("a%b.example.com", null)]
-    [InlineData("_a.example.com", null)]
-    [InlineData("a..example.com", null)]
-    [InlineData("-a.example.com", null)]
-    public void An_allowlist_entry_is_a_host_name_in_its_matched_form_or_none(string entry, string? matched) =>
-        Assert.Equal(matched, SearchFilter.Entry(entry));
-
-    // A label of 63 characters is kept, 64 not; a name of 253 characters is kept, 254 not.
-    [Theory]
-    [InlineData("63", true)]
-    [InlineData("64", false)]
-    [InlineData("63.63.63.58", true)]
-    [InlineData("63.63.63.59", false)]
-    public void An_allowlist_entry_keeps_to_63_characters_a_label_and_253_a_name(string labelLengths, bool kept)
+    // What a settled run did not read, each page once: a (kept, not read), b (not submitted by either query), c (not settled); d, which
+    // one query submitted and read, does not count for the query that could not submit it, nor does a page read and left out.
+    [Fact]
+    public void A_run_counts_the_pages_it_should_have_read_and_did_not()
     {
-        var entry = string.Join('.', labelLengths.Split('.').Select(n => new string('a', int.Parse(n, System.Globalization.CultureInfo.InvariantCulture)))) + ".tw";
-        Assert.Equal(kept ? entry : null, SearchFilter.Entry(entry));
+        static string Url(string page) => $"https://news.example.com/{page}";
+        static SearchResult Kept(string page, PageOutcome use) => new(1, 1, Url(page), null, SearchResultOutcome.Kept, PageId: PageId.Of(Url(page)), Use: use);
+        static SearchResult Unsent(int query, string page) => new(query, 1, Url(page), null, SearchResultOutcome.NotSubmitted);
+        IReadOnlyList<SearchResult> read = [Kept("d", PageOutcome.Pinned), Unsent(2, "d"), Kept("e", PageOutcome.JudgedNotNegative), Kept("f", PageOutcome.PageOffAllowlist),
+            new(1, 5, "https://other.example.org/x", null, SearchResultOutcome.NotAllowed)];
+
+        Assert.Equal(0, FoundPages.NotRead(read));
+        Assert.Equal(3, FoundPages.NotRead([.. read, Kept("a", PageOutcome.PageNotRead), Unsent(1, "b"), Unsent(2, "b#top"), Kept("c", PageOutcome.PageNotSettled)]));
     }
 
-    // An IP-literal host is never allowed, whatever the entries say.
+    // The found-page gate, page status × final URL × judgment: only a page read, on an allowed host after its redirects, and not
+    // judged NOT_NEGATIVE is pinned; a missing judgment (no judge, UNANSWERED) is read further. A null final URL (the rows with
+    // none) is the page's own URL, the one the result was kept for. No page, or one PENDING past the wait: KeptPagesTests,
+    // KeptPagesWaitTests.
     [Theory]
-    [InlineData("https://10.0.0.1/a", ".0.0.1")]
-    [InlineData("https://10.0.0.1/a", "10.0.0.1")]
-    [InlineData("https://[::1]/a", "[::1]")]
-    public void An_ip_literal_host_is_never_allowed(string url, string entry) =>
-        Assert.False(SearchFilter.Allowed(url, [entry]));
-
-    // The one test for a result's URL and a found page's final URL: a host on the list, or under a leading-dot entry, is
-    // allowed; any other is not, and neither is a URL breaking a page-URL rule, whatever its host.
-    [Theory]
-    [InlineData("https://news.example.com/a", true)]
-    [InlineData("https://x.judicial.gov.tw/a", true)]
-    [InlineData("https://other.example.com/a", false)]
-    [InlineData("ftp://news.example.com/a", false)]
-    [InlineData("https://news.example.com:8443/a", false)]
-    [InlineData("/a/b", false)]
-    public void A_url_is_allowed_only_on_a_listed_host_and_within_the_page_url_rules(string url, bool allowed) =>
-        Assert.Equal(allowed, SearchFilter.Allowed(url, ["news.example.com", ".judicial.gov.tw"]));
-
-    // The found-page gate, page status × final URL × judgment × wait: only a page read, on an allowed host after its
-    // redirects, and not judged NOT_NEGATIVE is pinned; a missing judgment (no judge, UNANSWERED) is read further. A PENDING
-    // page has no use while the run may wait, and is PAGE_NOT_SETTLED once it may not. A null final URL (the rows with none)
-    // is the page's own URL, the one the result was kept for.
-    [Theory]
-    [InlineData("READ", null, null, null, false, "PINNED")]
-    [InlineData("READ", "UNANSWERED", null, null, false, "PINNED")]
-    [InlineData("READ", "JUDGED", "KEY", null, false, "PINNED")]
-    [InlineData("READ", "JUDGED", "REFERENCE", null, false, "PINNED")]
-    [InlineData("READ", "JUDGED", "COUNTED", null, false, "PINNED")]
-    [InlineData("READ", "JUDGED", "NOT_NEGATIVE", null, false, "JUDGED_NOT_NEGATIVE")]
-    [InlineData("READ", "JUDGED", "KEY", "https://news.example.com/moved", false, "PINNED")]
-    [InlineData("READ", "JUDGED", "KEY", "https://a.news.example.com/moved", false, "PAGE_OFF_ALLOWLIST")]
-    [InlineData("READ", null, null, "https://evil.example.org/x", false, "PAGE_OFF_ALLOWLIST")]
-    [InlineData("READ", "JUDGED", "NOT_NEGATIVE", "https://evil.example.org/x", false, "PAGE_OFF_ALLOWLIST")]
-    [InlineData("REFUSED", null, null, null, false, "PAGE_NOT_READ")]
-    [InlineData("FAILED", null, null, null, false, "PAGE_NOT_READ")]
-    [InlineData("PENDING", null, null, null, false, null)]
-    [InlineData("PENDING", null, null, null, true, "PAGE_NOT_SETTLED")]
-    public void A_found_page_is_pinned_only_when_read_on_an_allowed_host_and_not_judged_not_negative(string status, string? judged, string? tier, string? finalUrl,
-        bool waitOver, string? use)
+    [InlineData("READ", null, null, null, "PINNED")]
+    [InlineData("READ", "UNANSWERED", null, null, "PINNED")]
+    [InlineData("READ", "JUDGED", "KEY", null, "PINNED")]
+    [InlineData("READ", "JUDGED", "REFERENCE", null, "PINNED")]
+    [InlineData("READ", "JUDGED", "COUNTED", null, "PINNED")]
+    [InlineData("READ", "JUDGED", "NOT_NEGATIVE", null, "JUDGED_NOT_NEGATIVE")]
+    [InlineData("READ", "JUDGED", "KEY", "https://news.example.com/moved", "PINNED")]
+    [InlineData("READ", "JUDGED", "KEY", "https://a.news.example.com/moved", "PAGE_OFF_ALLOWLIST")]
+    [InlineData("READ", null, null, "https://evil.example.org/x", "PAGE_OFF_ALLOWLIST")]
+    [InlineData("READ", "JUDGED", "NOT_NEGATIVE", "https://evil.example.org/x", "PAGE_OFF_ALLOWLIST")]
+    [InlineData("REFUSED", null, null, null, "PAGE_NOT_READ")]
+    [InlineData("FAILED", null, null, null, "PAGE_NOT_READ")]
+    public void A_found_page_is_pinned_only_when_read_on_an_allowed_host_and_not_judged_not_negative(string status, string? judged, string? tier, string? finalUrl, string use)
     {
         var judgment = judged is null ? null : new PageJudgment(EnumCodes.ParseCode<PageJudgmentStatus>(judged), null, false,
             tier is null ? null : EnumCodes.ParseCode<PageTier>(tier), [], "v");
         var page = new PageRecord(PageId.Parse(new string('a', 64)), "https://news.example.com/a", EnumCodes.ParseCode<PageStatus>(status), DateTimeOffset.UnixEpoch,
             FinalUrl: finalUrl, Judgment: judgment);
-        var settled = FoundPages.Settle(new SearchResult(1, 1, page.Url, null, SearchResultOutcome.Kept, PageId: page.PageId), page, ["news.example.com"], waitOver);
+        var settled = FoundPages.Settle(new SearchResult(1, 1, page.Url, null, SearchResultOutcome.Kept, PageId: page.PageId), page, ["news.example.com"]);
         Assert.Equal((status, judged, tier, use), (EnumCodes.Code(settled.PageStatus!.Value), settled.JudgmentStatus is { } j ? EnumCodes.Code(j) : null,
             settled.Tier is { } t ? EnumCodes.Code(t) : null, settled.Use is { } u ? EnumCodes.Code(u) : null));
     }

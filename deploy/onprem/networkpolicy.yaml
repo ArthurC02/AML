@@ -1,7 +1,7 @@
 # What the bank host may talk to, enforced by the cluster (docs/feature/system-overview.md#infrastructure-definitions).
 # It limits destinations by address and port, not content: what is sent to an allowed destination is the code's rule
-# (personal data boundary). Not covered here: DNS queries (a name can carry data), what a proxy or bundle endpoint at the
-# platform's address forwards to, and where the collector exports to. A cluster whose network plugin does not enforce
+# (personal data boundary). Not covered here: DNS queries (a name can carry data), what a proxy or Google's shared
+# address behind the token endpoints forwards to, and where the collector exports to. A cluster whose network plugin does not enforce
 # NetworkPolicy accepts these objects and ignores them.
 
 # Nothing in or out of the namespace unless a policy below allows it.
@@ -47,15 +47,22 @@ spec:
           protocol: UDP
         - port: 53
           protocol: TCP
-    # The public-data platform. To be filled by the bank's network team: the address the platform is reached at (the
-    # Private Service Connect endpoint, or the bank's egress proxy). 192.0.2.1/32 is a documentation address, a placeholder.
-    # A standard NetworkPolicy matches addresses, not host names; matching the platform by name needs the CNI's own FQDN
-    # policy or an egress gateway, not built here. If this address is a shared egress proxy or a Private Service Connect
-    # endpoint for a bundle of Google APIs, this rule allows the first hop only: the platform's host alone must be
-    # allowlisted there.
+    # The public-data platform's load balancer over the VPN. To be filled: deploy/cloud output platform_address.
+    # 192.0.2.1/32 is a documentation address, a placeholder.
     - to:
         - ipBlock:
             cidr: 192.0.2.1/32
+      ports:
+        - port: 443
+          protocol: TCP
+    # Google's token endpoints, sts.googleapis.com and iamcredentials.googleapis.com. 192.0.2.2/32 is a placeholder. To be
+    # filled by the bank's network team: its egress proxy, or 199.36.153.8/30 (private.googleapis.com) if the bank reaches
+    # Google's APIs over the VPN (deploy/README.md). A standard NetworkPolicy matches addresses, not host names, and either
+    # address leads to every Google API, or further: this rule allows the first hop only, and the two hosts alone must be
+    # allowlisted at the proxy, or by the CNI's own FQDN policy or an egress gateway, not built here.
+    - to:
+        - ipBlock:
+            cidr: 192.0.2.2/32
       ports:
         - port: 443
           protocol: TCP

@@ -7,6 +7,7 @@ using Aml.Infra.Cases.Persistence;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.PartiesAndLists.Persistence;
 using Aml.Infra.PartiesAndLists.Txt;
+using Aml.Infra.Search.Persistence;
 using Aml.Services.Cases;
 using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
@@ -37,7 +38,7 @@ public abstract class ServiceTestBase : IDisposable
         _lists = new ListStore(_db);
         _jobs = JobStoreExtensions.Jobs(_db);
         _caseService = new CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage(new ProfileExportReader(), _lists));
-        _storedCases = new StoredCases(_cases);
+        _storedCases = new StoredCases(_cases, new JudgmentLookupStore(_db), new SearchStore(_db));
         _listService = new ListService(_lists, new ProfileExportReader(), TimeProvider.System);
         _caseCandidates = new CaseCandidates(_cases, new TxtCaseReader());
     }

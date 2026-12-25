@@ -1,4 +1,6 @@
+using System.ComponentModel.DataAnnotations;
 using System.Reflection;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using Aml.Contracts.Json;
 using Aml.Infra.Platform;
@@ -40,7 +42,7 @@ public static class HostSetup
         bool recordRequestId = false)
     {
         builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = builder.Configuration.GetValue<long?>("Api:MaxRequestBytes") ?? DefaultMaxRequestBytes);
-        // A query holds a searched name or a subjectRef: personal data.
+        // No operation takes personal data in a URL, but a caller may still send it there.
         RequestLineLogging.Silence(builder.Logging);
         builder.Services.AddOpenApi(o => o.AddSchemaTransformer(DescribeSchema).AddDocumentTransformer((document, _, _) =>
         {
@@ -78,9 +80,19 @@ public static class HostSetup
         if (AmlJson.ListsAsStrings(ctx.JsonTypeInfo.Type)) schema.Items ??= new OpenApiSchema { Type = JsonSchemaType.String };
         foreach (var property in ctx.JsonTypeInfo.Properties.Where(p => p.IsGetNullable && !p.IsRequired)) schema.Required?.Remove(property.Name);
         foreach (var property in ctx.JsonTypeInfo.Properties) NullableItems.Mark(schema, property);
+        foreach (var property in ctx.JsonTypeInfo.Properties) DeclareValues(schema, property);
         // An enum component is shared: a parameter default of whichever record reached it first is not the enum's default.
         if (ctx.JsonTypeInfo.Type.IsEnum) schema.Default = null;
         return Task.CompletedTask;
+    }
+
+    // A field kept as text, so that its operation refuses another value by the parameter's name; of a list, its items' values.
+    private static void DeclareValues(OpenApiSchema schema, JsonPropertyInfo property)
+    {
+        if ((property.AttributeProvider as MemberInfo)?.GetCustomAttribute<AllowedValuesAttribute>() is not { } allowed
+            || schema.Properties is null || !schema.Properties.TryGetValue(property.Name, out var declared) || declared is not OpenApiSchema value)
+            return;
+        (value.Items as OpenApiSchema ?? value).Enum = [.. allowed.Values.Select(v => (JsonNode)JsonValue.Create((string)v!))];
     }
 
     private static void AddTelemetry(WebApplicationBuilder builder, string serviceName, bool echoRequestPath, bool recordRequestId)

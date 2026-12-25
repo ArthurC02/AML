@@ -97,9 +97,10 @@ public class PlatformRequestIdsTests
     [InlineData("POST", "/v1/documents", "readUrls")]
     [InlineData("POST", "/v1/documents/lookup", "getDocuments")]
     [InlineData("GET", "/v1/documents/0a1b", "getDocument")]
-    [InlineData("DELETE", "/v1/documents/0a1b", "releaseDocument")]
+    [InlineData("DELETE", "/v1/documents/0a1b", "other")]
     [InlineData("POST", "/v1/searches", "searchWeb")]
     [InlineData("POST", "/root/v1/searches", "searchWeb")]
+    [InlineData("POST", "/v1/lookups", "lookupPersons")]
     [InlineData("GET", "/v1/searches", "other")]
     [InlineData("GET", "/health", "other")]
     public void The_operation_is_named_by_method_and_path(string method, string path, string operation) =>

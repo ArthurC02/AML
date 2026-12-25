@@ -19,19 +19,35 @@ public static class PageUrl
         : url.Scheme is not ("http" or "https") ? "not http or https"
         : url.UserInfo.Length > 0 ? "a user name or password in the URL"
         : url.Port is not (80 or 443) ? "a port other than 80 or 443"
-        : url.AbsoluteUri.Length > MaxLength ? $"over {MaxLength} characters"
+        : Held(url) is not { } canonical ? "a host that is no host name"
+        : Math.Max(url.AbsoluteUri.Length, canonical.Length) > MaxLength ? $"over {MaxLength} characters"
         : null;
+
+    // Mapping a host to ASCII may give what no host can hold (a full-width space, slash or per cent sign): the canonical text
+    // must be a URL that gives itself again.
+    private static string? Held(Uri url)
+    {
+        try
+        {
+            var canonical = Canonical(url);
+            return Uri.TryCreate(canonical, UriKind.Absolute, out var again) && Canonical(again) == canonical ? canonical : null;
+        }
+        catch (UriFormatException)
+        {
+            return null;
+        }
+    }
 
     public static string Canonical(Uri url)
     {
-        var query = string.Join('&', url.Query.TrimStart('?').Split('&')
+        var query = string.Join('&', (url.Query.Length > 0 ? url.Query[1..] : "").Split('&')
             .Where(p => p.Length > 0 && !p.StartsWith("utm_", StringComparison.OrdinalIgnoreCase)));
-        var host = url.HostNameType == UriHostNameType.IPv6 ? url.Host : url.IdnHost;
+        var host = url.HostNameType == UriHostNameType.IPv6 ? url.Host : url.IdnHost.TrimEnd('.');
         return $"{url.Scheme}://{host}{(url.IsDefaultPort ? "" : ":" + url.Port)}{url.AbsolutePath}{(query.Length > 0 ? "?" + query : "")}";
     }
 }
 
-/// <summary>Kind PAGE_PROBLEM in /api/codes.</summary>
+/// <summary>Kind PAGE_PROBLEM in /api/v1/codes.</summary>
 public static class PageProblems
 {
     public const string UrlNotAllowed = "URL_NOT_ALLOWED";

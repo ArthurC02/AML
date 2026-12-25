@@ -35,18 +35,18 @@ public sealed class RequestLimitTests
             { new StringContent(new string('x', 4096)), "files", "案件資訊.txt" },
         };
         using var response = multipart
-            ? await client.PostAsync("/api/cases", form, ct)
-            : await client.PostAsJsonAsync("/api/cases",
+            ? await client.PostAsync("/api/v1/cases", form, ct)
+            : await client.PostAsJsonAsync("/api/v1/cases",
                 new { subjectRef = "S1", triggerEventId = "T1", files = new Dictionary<string, string> { ["案件資訊.txt"] = new('x', 4096) } }, ct);
 
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
-        Assert.Equal(("/api/codes/HTTP_ERROR", 413), (problem.GetProperty("type").GetString(), problem.GetProperty("status").GetInt32()));
+        Assert.Equal(("/api/v1/codes/HTTP_ERROR", 413), (problem.GetProperty("type").GetString(), problem.GetProperty("status").GetInt32()));
         var error = Assert.Single(problem.GetProperty("errors").EnumerateArray());
-        Assert.Equal(("POST", "/api/cases"), (error.GetProperty("method").GetString(), error.GetProperty("path").GetString()));
+        Assert.Equal(("POST", "/api/v1/cases"), (error.GetProperty("method").GetString(), error.GetProperty("path").GetString()));
         // Problems.Fix(413); Problems is internal to the API.
-        Assert.Equal("Send fewer or smaller files per request: the request body is over the server's limit (Api:MaxRequestBytes).",
+        Assert.Equal("Send fewer or smaller files per request: the request body is over the operation's limit, at most Api:MaxRequestBytes.",
             problem.GetProperty("fix").GetString());
         // The client's oversize request is no server error: nothing logged at Error, no stack trace (HostSetup.UseProblemAnswers).
         Assert.DoesNotContain(log.Entries, e => e.StartsWith("Error", StringComparison.Ordinal) || e.Contains("BadHttpRequestException", StringComparison.Ordinal));

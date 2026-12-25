@@ -2,7 +2,6 @@ using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Services.Ports;
 
-/// <summary>One captured version of a Profile's source text. Earlier versions are kept, never overwritten.</summary>
 public sealed record ListProfileRecord(ProfileId ProfileId, int Version, string ContentHash, string SourceText, DateTimeOffset CapturedAt);
 
 public sealed record ListContentVersion(ProfileId ProfileId, string ContentHash, int Version);

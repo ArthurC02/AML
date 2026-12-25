@@ -1,0 +1,46 @@
+#!/bin/sh
+# Canned gcloud: answers in the documented formats; FAIL=<id> makes one check fail.
+f() { case " ${FAIL:-} " in *" $1 "*) return 0;; esac; return 1; }
+cnt() { n=$(($(cat "$STUB_DIR/$1" 2>/dev/null || echo 0)+1)); echo $n >"$STUB_DIR/$1"; [ $n -gt "$2" ]; }
+P=aml-prod-1
+nf() { echo "ERROR: NOT_FOUND: it was not found" >&2; exit 1; }
+echo "$*" >>"$STUB_DIR/calls"
+case "$*" in
+"auth list"*) f auth || echo ops@bank.test ;;
+"auth application-default print-access-token") f adc && exit 1; echo adc-token ;;
+"auth print-identity-token"*) f token && exit 1; echo id-token ;;
+"projects get-iam-policy"*) cnt agent "${AGENT_AFTER:-0}" && echo roles/run.serviceAgent ;;
+"billing projects describe"*) f billing && echo False || echo True ;;
+"beta services identity create"*) echo "email: service-1@serverless-robot-prod.iam.gserviceaccount.com" ;;
+"services enable"*) ;;
+"services list"*) cnt apis "${APIS_AFTER:-0}" && ran=1
+  for a in $(sed -n 's/^[[:space:]]*"\([a-z]*\.googleapis\.com\)".*/\1/p' foundation.tf); do
+    [ "$a" = run.googleapis.com ] && { f apis || [ -z "${ran:-}" ]; } && continue; echo "$a"; done ;;
+"iam service-accounts describe"*) f sa && exit 1; echo ok ;;
+"kms keyrings describe"*) f unreadable && { echo "ERROR: PERMISSION_DENIED" >&2; exit 1; }; f ring && echo projects/$P/locations/asia-east1/keyRings/aml-platform || nf ;;
+"iam roles describe"*) f role && echo True || nf ;;
+"iam workload-identity-pools providers"*) nf ;;
+"iam workload-identity-pools describe"*) f pool && echo DELETED || nf ;;
+"storage buckets describe gs://tfstate"*) if f state_ver; then printf 'False\tenforced\n'; else printf 'True\tenforced\n'; fi ;;
+"storage buckets describe"*) f held && echo $P-aml-documents || nf ;;
+"compute regions describe"*) printf 'CPUS,24.0,0.0\nNVIDIA_L4_GPUS,%s,0.0\nSTATIC_ADDRESSES,%s,0.0\nSSD_TOTAL_GB,%s,0.0\n' \
+    "$(f l4 && echo 0.0 || echo 1.0)" "$(f addr && echo 0.0 || echo 8.0)" "$(f ssd && echo 100.0 || echo 500.0)" ;;
+"compute project-info describe"*) printf 'GPUS_ALL_REGIONS,%s,0.0\n' "$(f gpuall && echo 0.0 || echo 1.0)" ;;
+"compute snapshots describe"*) case "$*" in *"--project=$P "*) ;; *) nf ;; esac; if f snap; then printf 'CREATING\t100\n'; else printf 'READY\t100\n'; fi ;;
+"secrets versions describe latest"*) f secret && nf; echo enabled ;;
+"artifacts docker images describe"*) f image && case "$*" in *platform*) exit 1;; esac; echo ok ;;
+"certificate-manager certificates describe"*)
+  if f cert_exp; then printf '%s\tplatform.bank.test\n' "$(date -u -d '+3 days' +%Y-%m-%dT%H:%M:%SZ)"
+  elif f wildcard; then printf '2099-01-01T00:00:00Z\t*.bank.test\n'
+  elif f cert_name; then printf '2099-01-01T00:00:00Z\tother.bank.test\n'
+  else printf '2099-01-01T00:00:00Z\tplatform.bank.test\n'; fi ;;
+"run services describe"*status.url*) echo "https://${4}-abc-de.a.run.app" ;;
+"run services describe"*) if f ready && [ "$4" = aml-search ]; then printf 'Ready\tFalse\n'; else printf 'Ready\tTrue\n'; fi ;;
+"run services get-iam-policy"*) if f public && [ "$4" = aml-search ]; then echo "allUsers;serviceAccount:x"; else echo "serviceAccount:aml-bank-host@$P.iam.gserviceaccount.com"; fi ;;
+"compute instances describe"*accessConfigs*) f extip && echo "{'natIP': '34.0.0.1'}" ;;
+"compute instances describe"*) f gemma_state && echo TERMINATED || echo RUNNING ;;
+"monitoring policies list"*) if f alerts; then printf 'True\nTrue\nTrue\nFalse\nTrue\n'; else printf 'True\nTrue\nTrue\nTrue\nTrue\n'; fi ;;
+"logging read"*) f log || echo aml-acquisition@$P.iam.gserviceaccount.com ;;
+*) echo "stub gcloud: unexpected: $*" >&2; exit 9 ;;
+esac
+exit 0

@@ -18,9 +18,9 @@ internal static class PlatformCall
         return message;
     }
 
-    /// <summary><paramref name="bodilessAnswer"/> is an answer of its own, its body not read: a 404 on getDocument, a 424 on
-    /// searchWeb. Unreachable, timeout, 5xx, 408, 429 or a non-JSON success is <see cref="PlatformUnavailableException"/>;
-    /// any other failure status <see cref="PlatformRequestRejectedException"/>.</summary>
+    /// <summary><paramref name="bodilessAnswer"/> is an answer of its own, its body not read: a 404 on getDocument. Unreachable,
+    /// timeout, 5xx, 401, 403, 408, 429 or a non-JSON success is <see cref="PlatformUnavailableException"/>; any other failure
+    /// status <see cref="PlatformRequestRejectedException"/>.</summary>
     public static async Task<(HttpStatusCode Status, JsonDocument? Answer)> SendAsync(HttpClient http, HttpRequestMessage message, TimeSpan timeout, TimeProvider clock,
         Action<int?, TimeSpan>? observe, CancellationToken ct, HttpStatusCode? bodilessAnswer = null)
     {
@@ -28,21 +28,64 @@ internal static class PlatformCall
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
         using var observation = new Observation(clock, observe);
         using var response = await Send(http, message, linked.Token, ct).ConfigureAwait(false);
-        var status = (int)response.StatusCode;
-        observation.Status = status;
-        if (Unavailable(response.StatusCode)) throw new PlatformUnavailableException($"The platform answered {status}.");
+        observation.Status = (int)response.StatusCode;
+        RequireAvailable(response.StatusCode);
         if (response.StatusCode == bodilessAnswer) return (response.StatusCode, null);
-        if (!response.IsSuccessStatusCode)
-            throw new PlatformRequestRejectedException($"The platform refused the request with {status}.");
-        var answer = await BodyAsync(response, linked.Token, ct).ConfigureAwait(false);
+        RequireAccepted(response);
+        var answer = await BodyAsync(() => response.Content.ReadAsStringAsync(linked.Token), ct).ConfigureAwait(false);
         return (response.StatusCode, Json(response.Content.Headers.ContentType?.MediaType, answer));
     }
 
-    private static async Task<string> BodyAsync(HttpResponseMessage response, CancellationToken linked, CancellationToken ct)
+    /// <summary>The first line of a 200 answer, the rest left unread: the caller has no use for it, or asks for it by getDocuments.</summary>
+    /// <param name="refusal">The exception a failure's status and problem code mean; null leaves it to the reading of <see cref="SendAsync"/>.</param>
+    public static async Task<JsonDocument> HeadAsync(HttpClient http, HttpRequestMessage message, string operation, TimeSpan timeout, TimeProvider clock,
+        Action<int?, TimeSpan>? observe, CancellationToken ct, Func<HttpStatusCode, string?, Exception?>? refusal = null)
+    {
+        using var deadline = new CancellationTokenSource(timeout, clock);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
+        using var observation = new Observation(clock, observe);
+        using var response = await Send(http, message, linked.Token, ct, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+        observation.Status = (int)response.StatusCode;
+        if (!response.IsSuccessStatusCode && refusal is not null
+            && refusal(response.StatusCode, Code(await BodyAsync(() => response.Content.ReadAsStringAsync(linked.Token), ct).ConfigureAwait(false))) is { } refused) throw refused;
+        RequireAvailable(response.StatusCode);
+        RequireAccepted(response);
+        if (response.StatusCode != HttpStatusCode.OK) throw new InvalidDataException($"The platform answered {operation} with {(int)response.StatusCode}; the contract answers 200.");
+        var head = await BodyAsync(() => FirstLineAsync(response, linked.Token), ct).ConfigureAwait(false);
+        return Json(response.Content.Headers.ContentType?.MediaType, head);
+    }
+
+    private static async Task<string> FirstLineAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false), Encoding.UTF8);
+        return await reader.ReadLineAsync(ct).ConfigureAwait(false) ?? "";
+    }
+
+    // A problem's type ends with its code; an answer of another shape has none.
+    private static string? Code(string problem)
     {
         try
         {
-            return await response.Content.ReadAsStringAsync(linked).ConfigureAwait(false);
+            using var read = JsonDocument.Parse(problem);
+            return read.RootElement.ValueKind == JsonValueKind.Object && read.RootElement.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String
+                ? type.GetString()!.Split('/')[^1] : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static void RequireAccepted(HttpResponseMessage response)
+    {
+        if (!response.IsSuccessStatusCode) throw new PlatformRequestRejectedException($"The platform refused the request with {(int)response.StatusCode}.");
+    }
+
+    private static async Task<string> BodyAsync(Func<Task<string>> read, CancellationToken ct)
+    {
+        try
+        {
+            return await read().ConfigureAwait(false);
         }
         catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or IOException or OperationCanceledException)
         {
@@ -50,8 +93,14 @@ internal static class PlatformCall
         }
     }
 
-    private static bool Unavailable(HttpStatusCode status) =>
-        status is >= HttpStatusCode.InternalServerError or HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests;
+    // A refused identity may pass too: a right just granted takes minutes to reach what checks it.
+    private static void RequireAvailable(HttpStatusCode status)
+    {
+        if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            throw new PlatformUnavailableException($"The platform refused this host's identity with {(int)status}.");
+        if (status is >= HttpStatusCode.InternalServerError or HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests)
+            throw new PlatformUnavailableException($"The platform answered {(int)status}.");
+    }
 
     /// <summary>A call's status, if one came, and its time, given to its observer however the call ends.</summary>
     public sealed class Observation(TimeProvider clock, Action<int?, TimeSpan>? observe) : IDisposable
@@ -84,9 +133,8 @@ internal static class PlatformCall
     {
         var status = (int)response.StatusCode;
         observation.Status = status;
-        if (Unavailable(response.StatusCode)) throw new PlatformUnavailableException($"The platform answered {status}.");
-        if (!response.IsSuccessStatusCode)
-            throw new PlatformRequestRejectedException($"The platform refused the request with {status}.");
+        RequireAvailable(response.StatusCode);
+        RequireAccepted(response);
         if (response.StatusCode != HttpStatusCode.OK)
             throw new InvalidDataException($"The platform answered with {status}; the contract answers 200.");
         if (!string.Equals(response.Content.Headers.ContentType?.MediaType, mediaType, StringComparison.OrdinalIgnoreCase))
@@ -111,10 +159,12 @@ internal static class PlatformCall
         }
     }
 
+    private static readonly string[] JsonTypes = ["application/json", "application/x-ndjson"];
+
     // A success that is not JSON (a proxy's page) did not come from the platform: unavailable, not a defect.
     private static JsonDocument Json(string? mediaType, string answer)
     {
-        if (mediaType is null || !(mediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase) || mediaType.EndsWith("+json", StringComparison.OrdinalIgnoreCase)))
+        if (mediaType is null || !(JsonTypes.Contains(mediaType, StringComparer.OrdinalIgnoreCase) || mediaType.EndsWith("+json", StringComparison.OrdinalIgnoreCase)))
             throw new PlatformUnavailableException("Something other than the platform answered: the answer is not JSON.");
         try
         {

@@ -195,7 +195,7 @@ public sealed class PageTests : ServiceTestBase
         Assert.Equal((read, 1), (await pages.SubmitOneAsync(Url, transient: false, ct), await PageJobsAsync(ct)));
     }
 
-    // One request of many URLs (readUrls, POST /api/pages): each URL answered at its place, a stored page as stored, a new one
+    // One request of many URLs (readUrls, POST /api/v1/pages): each URL answered at its place, a stored page as stored, a new one
     // queued, a URL breaking a rule by the rule, the same URL twice one page; asked again, nothing more is queued; once the
     // fetches have ended, the same request answers every page READ.
     [Fact]
@@ -209,21 +209,21 @@ public sealed class PageTests : ServiceTestBase
         await ReadNowAsync(pages, Url, transient: false, ct);
         string?[] urls = [Second, Url, "ftp://news.example.test/x", Third, Second + "#top", null];
 
-        var first = await pages.ReceiveAsync(urls, transient: false, ct);
+        var first = await pages.ReceiveAsync(urls, ct);
 
         Assert.Equal(new (PageStatus?, string?)[] { (PageStatus.Pending, null), (PageStatus.Read, null), (null, "not http or https"), (PageStatus.Pending, null), (PageStatus.Pending, null), (null, "no URL") },
             first.Select(r => (r.Receipt?.Status, r.Rule)));
         Assert.Equal((first[0].Receipt, PageId.Of(Second), 3), (first[4].Receipt, first[4].Receipt!.PageId, await PageJobsAsync(ct)));
-        var again = await pages.ReceiveAsync(urls, transient: false, ct);
+        var again = await pages.ReceiveAsync(urls, ct);
         Assert.Equal(first, again);
         Assert.Equal(3, await PageJobsAsync(ct));
 
         while (await Worker(pages).RunOnceAsync(ct) > 0) { }
-        var settled = await pages.ReceiveAsync(urls, transient: false, ct);
+        var settled = await pages.ReceiveAsync(urls, ct);
         Assert.Equal(new PageStatus?[] { PageStatus.Read, PageStatus.Read, null, PageStatus.Read, PageStatus.Read, null }, settled.Select(r => r.Receipt?.Status));
     }
 
-    // A dead FETCH_PAGE job rerun (POST /api/batches/{id}/rerun): until the rerun stores its outcome the page reads FAILED with
+    // A dead FETCH_PAGE job rerun (POST /api/v1/batches/{id}/rerun): until the rerun stores its outcome the page reads FAILED with
     // the dead job's code (and a submit that day is answered with it, not queued); the rerun, under the same job, stores READ.
     [Fact]
     public async Task A_dead_page_job_rerun_leaves_the_page_failed_until_it_stores_its_outcome()
@@ -315,72 +315,10 @@ public sealed class PageTests : ServiceTestBase
         return await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM job WHERE job_type = 'FETCH_PAGE'");
     }
 
-    // A page the grounding search kept is transient (external-sources.md#where-the-page-lives): released, it is gone with its
-    // fetch job, and the same URL submitted again that day is queued anew; a kept page released stays, and an unknown id is no error.
-    [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public async Task A_released_transient_page_is_gone_with_its_job_and_a_kept_one_stays(bool transient, bool stays)
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var pages = Pages();
-        var pageId = await ReadNowAsync(pages, Url, transient, ct);
-
-        await pages.ReleaseAsync([pageId, PageId.Parse(new string('0', 64))], ct);
-
-        Assert.Equal((stays, stays ? 1 : 0), ((await pages.GetAsync(pageId, ct)) is not null, await PageJobsAsync(ct)));
-        Assert.Equal(stays ? PageStatus.Read : PageStatus.Pending, (await pages.SubmitOneAsync(Url, transient, ct)).Status);
-    }
-
-    // Kept wins: a kept submit of the page, before or after a transient one, keeps it; two transient submits leave it transient.
-    [Theory]
-    [InlineData(true, false, true)]
-    [InlineData(false, true, true)]
-    [InlineData(true, true, false)]
-    public async Task A_kept_submit_before_or_after_a_transient_one_keeps_the_page(bool firstTransient, bool secondTransient, bool stays)
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var pages = Pages();
-        var pageId = await ReadNowAsync(pages, Url, firstTransient, ct);
-        await pages.SubmitOneAsync(Url, secondTransient, ct);
-
-        await pages.ReleaseAsync([pageId], ct);
-
-        Assert.Equal(stays, (await pages.GetAsync(pageId, ct)) is not null);
-    }
-
-    // A kept submit while the transient page's fetch is still queued (the day's job already holds the key) keeps it too.
-    [Fact]
-    public async Task A_kept_submit_while_the_transient_page_is_queued_keeps_it()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var pages = Pages();
-        var queued = await pages.SubmittedPageAsync(Url, transient: true, ct);
-        Assert.Equal(PageStatus.Pending, (await pages.SubmitOneAsync(Url, transient: false, ct)).Status);
-        await pages.FetchAsync(new PageJob(queued.PageId, Url), (await pages.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
-
-        await pages.ReleaseAsync([queued.PageId], ct);
-
-        Assert.Equal(PageStatus.Read, (await pages.GetAsync(queued.PageId, ct))!.Status);
-    }
-
-    // A transient page still PENDING is not released (its fetch job would find no page to store); the bound removes it later.
-    [Fact]
-    public async Task A_transient_page_still_pending_is_not_released()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var pages = Pages();
-        var queued = await pages.SubmittedPageAsync(Url, transient: true, ct);
-
-        await pages.ReleaseAsync([queued.PageId], ct);
-
-        Assert.Equal((PageStatus.Pending, 1), ((await pages.GetAsync(queued.PageId, ct))!.Status, await PageJobsAsync(ct)));
-    }
-
     // A removed page's FETCH_PAGE jobs of every day go with it (their payload holds its URL), dead-lettered or not; another
     // page's job stays.
     [Fact]
-    public async Task A_released_page_s_jobs_of_every_day_go_and_no_other_page_s_job()
+    public async Task A_removed_page_s_jobs_of_every_day_go_and_no_other_page_s_job()
     {
         var ct = TestContext.Current.CancellationToken;
         var pages = Pages();
@@ -392,28 +330,29 @@ public sealed class PageTests : ServiceTestBase
             await c.ExecuteAsync("UPDATE job SET status = 'DEAD_LETTER' WHERE job_id = 'j-earlier'");
         Assert.Equal(3, await PageJobsAsync(ct));
 
-        await pages.ReleaseAsync([pageId], ct);
+        _clock.Advance(PageReceiver.TransientFor);
+        await pages.RunBoundAsync(ct);
 
         await using var db = await _db.OpenAsync(ct);
         Assert.Equal(["j-other"], await db.QueryAsync<string>("SELECT job_id FROM job WHERE job_type = 'FETCH_PAGE'"));
     }
 
-    // Both removals read only what they remove: the release by the primary key, the bound through the partial index over the
-    // transient pages (0010), so a store with no transient page reads no page row for it. The worker's upkeep likewise reads
+    // The bound reads only what it removes, through the partial index over the transient pages (0013), so a store with no transient
+    // page reads no page row for it; the latest request is written by the primary key. The worker's upkeep likewise reads
     // the PENDING pages alone (0011), from the index only (no page row), each job by its primary key.
     private static readonly string[] TwoIds = ["a", "b"];
 
     [Theory]
-    [InlineData("Page.ReleasablePages", "SEARCH web_page USING INDEX sqlite_autoindex_web_page_1 (page_id=?)")]
-    [InlineData("Page.ReleasePages", "SEARCH web_page USING INDEX sqlite_autoindex_web_page_1 (page_id=?)")]
-    [InlineData("Page.ExpiredTransientPages", "SEARCH web_page USING INDEX ix_web_page_transient (requested_at<?)")]
+    [InlineData("Page.RequestAgain", "SEARCH web_page USING INDEX sqlite_autoindex_web_page_1 (page_id=?)")]
+    [InlineData("Page.RemoveExpiredPages", "SEARCH web_page USING INDEX sqlite_autoindex_web_page_1 (page_id=?)")]
+    [InlineData("Page.ExpiredTransientPages", "SEARCH web_page USING INDEX ix_web_page_last_request (last_requested_at<?)")]
     [InlineData("Page.StrandedPages", "SEARCH p USING COVERING INDEX ix_web_page_pending (requested_at<?)|CORRELATED SCALAR SUBQUERY 1|SEARCH j USING COVERING INDEX sqlite_autoindex_job_1 (job_id=?)")]
     public async Task Each_removal_and_the_upkeep_read_web_page_through_an_index(string statement, string plan)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var c = await _db.OpenAsync(ct);
 
-        var rows = await c.QueryAsync("EXPLAIN QUERY PLAN " + _db.Sql[statement], new { pageIds = TwoIds, before = "x" });
+        var rows = await c.QueryAsync("EXPLAIN QUERY PLAN " + _db.Sql[statement], new { pageIds = TwoIds, before = "x", now = "x" });
 
         Assert.Equal(plan, string.Join('|', rows.Select(r => (string)((IDictionary<string, object>)r)["detail"])));
     }

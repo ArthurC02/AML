@@ -11,7 +11,11 @@ internal sealed class Sites
     private readonly SemaphoreSlim _hostsGate = new(1, 1);
     private readonly Dictionary<string, Site> _hosts = new(StringComparer.OrdinalIgnoreCase);
 
-    public Sites(TimeSpan delay, TimeProvider clock) => (_delay, _clock) = (delay, clock);
+    private readonly ISiteTurns? _turns;
+
+    public Sites(TimeSpan delay, TimeProvider clock, ISiteTurns? turns) => (_delay, _clock, _turns) = (delay, clock, turns);
+
+    private TimeSpan Gap(Robots? robots) => robots?.CrawlDelay is { } d && d > _delay ? d : _delay;
 
     public void Remember(Site host, Robots robots)
     {
@@ -37,11 +41,13 @@ internal sealed class Sites
     private Robots? Fresh(Site? host) => host?.Robots is { } robots && _clock.GetUtcNow() < host.RobotsUntil ? robots : null;
 
     // Called, as SiteRequests.SendAsync is, with the request gate of the url's site held: the wait and the request are that
-    // site's only one.
-    public async Task WaitTurnAsync(Site host, CancellationToken ct)
+    // site's only one, and a process waits for one turn of a site at a time among the others. False: nothing may be sent.
+    // `robots` is null for the request that reads them.
+    public async Task<bool> WaitTurnAsync(Site host, Robots? robots, CancellationToken ct)
     {
         var wait = Until(host);
         if (wait > TimeSpan.Zero) await Task.Delay(wait, _clock, ct).ConfigureAwait(false);
+        return _turns is null || await _turns.TakeAsync(host.Authority, Gap(robots), robots is not null, ct).ConfigureAwait(false);
     }
 
     private TimeSpan Until(Site host)
@@ -52,9 +58,8 @@ internal sealed class Sites
 
     public void Paced(Site host, Robots robots)
     {
-        var gap = robots.CrawlDelay is { } d && d > _delay ? d : _delay;
         using var held = HoldHosts();
-        Later(host, _clock.GetUtcNow() + gap);
+        Later(host, _clock.GetUtcNow() + Gap(robots));
     }
 
     // A site's next request time only moves later (a robots.txt Crawl-delay and a request may set it in either order).
@@ -104,7 +109,7 @@ internal sealed class Sites
     {
         if (_hosts.TryGetValue(authority, out var host)) return host;
         if (_hosts.Count >= PoliteFetcher.MaxHosts) Evict();
-        return _hosts[authority] = new Site();
+        return _hosts[authority] = new Site(authority);
     }
 
     // Holding the hosts gate. Only sites past their next request time, so a dropped site's next request still keeps the delay.

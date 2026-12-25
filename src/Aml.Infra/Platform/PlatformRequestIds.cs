@@ -41,8 +41,8 @@ public sealed class PlatformRequestIds(Action<string, string> sending) : Delegat
             ("POST", "documents") => "readUrls",
             ("POST", "documents/lookup") => "getDocuments",
             ("GET", _) when document => "getDocument",
-            ("DELETE", _) when document => "releaseDocument",
             ("POST", "searches") => "searchWeb",
+            ("POST", "lookups") => "lookupPersons",
             _ => "other",
         };
     }

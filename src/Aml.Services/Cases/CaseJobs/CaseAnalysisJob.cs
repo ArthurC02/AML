@@ -11,7 +11,6 @@ namespace Aml.Services.Cases.CaseJobs;
 public sealed record BatchItemRequest(string SubjectRef, string TriggerEventId, IReadOnlyDictionary<string, string> Files, IReadOnlyList<string>? PageIds = null,
     bool SearchList = false, IReadOnlyList<string?>? PageUrls = null);
 
-/// <summary>The ANALYZE_CASE job: one Case's first analysis, run by the job worker.</summary>
 public sealed class CaseAnalysisJob(CaseService cases, ICaseInputFiles caseFiles, CasePagesService? casePages = null) : IJobHandler
 {
     public const string InvalidInput = "INVALID_INPUT";

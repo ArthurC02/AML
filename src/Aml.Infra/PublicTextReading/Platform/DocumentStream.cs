@@ -51,9 +51,9 @@ internal static class DocumentStream
         using var line = ParsedLine(text);
         var root = line.RootElement;
         PlatformAnswer.RequireSchemaVersion(root, DocumentResponse.CurrentSchemaVersion);
-        if (root.TryGetProperty("complete", out _))
+        if (root.TryGetProperty("end", out _))
         {
-            RequireEnd(DocumentShape.Strict<DocumentsEnd>(line, PlatformDocuments.GetDocuments, "complete"), asked, yielded);
+            RequireEnd(DocumentShape.Strict<DocumentsEnd>(line, PlatformDocuments.GetDocuments, "end"), asked, yielded);
             return (true, null);
         }
         if (root.TryGetProperty("waiting", out _))
@@ -66,7 +66,8 @@ internal static class DocumentStream
 
     private static void RequireEnd(DocumentsEnd end, HashSet<string> asked, HashSet<string> yielded)
     {
-        if (!end.Complete || end.Pending.Count != end.Pending.Distinct(StringComparer.Ordinal).Count()
+        if (!end.End || end.Complete != (end.Pending.Count == 0)) throw new InvalidDataException("The platform's last line contradicts itself: its end or its complete is not what its pending says.");
+        if (end.Pending.Count != end.Pending.Distinct(StringComparer.Ordinal).Count()
             || end.Pending.Any(id => !asked.Contains(id) || yielded.Contains(id)) || end.Pending.Count + yielded.Count != asked.Count)
             throw new InvalidDataException("The platform's last line does not name every page asked for and not answered.");
     }

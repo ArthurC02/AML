@@ -84,7 +84,7 @@ public sealed class RequestIdTests
         });
         using var client = split.CreateClient();
 
-        using var page = await client.GetAsync($"/api/pages/{UnknownPage}", ct);
+        using var page = await client.GetAsync($"/api/v1/pages/{UnknownPage}", ct);
 
         Assert.Equal(HttpStatusCode.NotFound, page.StatusCode);
         var sent = Assert.Single(bankLog.Entries, e => e.Contains("| Platform getDocument: sending request ", StringComparison.Ordinal));

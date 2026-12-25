@@ -2,15 +2,15 @@ using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.PublicTextReading.Pages;
 
-/// <summary>The source of a page, no store of the bank's, so not a storage port (platform-contract.md#operations).</summary>
-public interface IReceivedPages
+/// <summary>News by URL: the pages submitted are kept (platform-contract.md#operations).</summary>
+public interface IPageSubmission
 {
-    /// <summary><paramref name="transient"/>: held until released or a day, unless a kept submit of the same page keeps it.</summary>
-    Task<IReadOnlyList<PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct);
+    Task<IReadOnlyList<PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, CancellationToken ct);
+}
 
-    /// <summary>A page kept or still PENDING is not removed; an unknown id is no error.</summary>
-    Task ReleaseAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct);
-
+/// <summary>The source of a page, no store of the bank's, so not a storage port (platform-contract.md#operations).</summary>
+public interface IReceivedPages : IPageSubmission
+{
     Task<PageRecord?> GetAsync(PageId pageId, CancellationToken ct);
 
     /// <summary>Ids never yielded are PENDING only when the enumeration ended without an exception.</summary>

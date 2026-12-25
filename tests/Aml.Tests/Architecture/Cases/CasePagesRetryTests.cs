@@ -56,7 +56,7 @@ public sealed class CasePagesRetryTests : ServiceTestBase
         new(queue ?? _jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock,
             new CaseAnalysisJob(_caseService, new TxtCaseReader(), casePages), pages.Fetcher, casePages);
 
-    // What POST /api/cases does with pageUrls: the URLs received, the Case created with what they gave, its job queued.
+    // What POST /api/v1/cases does with pageUrls: the URLs received, the Case created with what they gave, its job queued.
     private async Task<CaseId> CreateAsync(CasePagesService casePages, IReadOnlyList<string> urls, CancellationToken ct)
     {
         var received = (await casePages.ReceiveAsync([PageUrls.Read(urls)], ct))[0];
@@ -99,10 +99,10 @@ public sealed class CasePagesRetryTests : ServiceTestBase
         public List<(int Ids, TimeSpan Wait)> Reads { get; } = [];
         public int Gets { get; private set; }
 
-        public Task<IReadOnlyList<PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct)
+        public Task<IReadOnlyList<PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, CancellationToken ct)
         {
             Submits.Add(canonicalUrls.Count);
-            return inner.SubmitAsync(canonicalUrls, transient, ct);
+            return inner.SubmitAsync(canonicalUrls, ct);
         }
 
         public IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<PageId> pageIds, TimeSpan wait, CancellationToken ct)
@@ -117,7 +117,6 @@ public sealed class CasePagesRetryTests : ServiceTestBase
             return inner.GetAsync(pageId, ct);
         }
 
-        public Task ReleaseAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) => inner.ReleaseAsync(pageIds, ct);
     }
 
     // 300 URLs are one submit and one read as they stand; the job's attempt is one read of its 300 ids: never a call a URL.

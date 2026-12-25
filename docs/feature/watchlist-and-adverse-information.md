@@ -42,7 +42,8 @@ The conditions of a received page's person and of a firm its judgment names have
 
 | Code | Meaning |
 |---|---|
-| `PAGE_PERSON_NOT_SUSPECT` | a received page's person read as a victim or official (not a witness), with no suspect's word; NOT_HIT |
+| `PAGE_PERSON_NOT_SUSPECT` | a received page's person read as a victim or official (not a witness), with no suspect's word and no conviction read; NOT_HIT |
+| `PAGE_ROLE_AGAINST_CONVICTION` | a received page's person read as a victim or official for whom a conviction was read too; UNKNOWN |
 | `PAGE_STAGE_NOT_READ` | a received page's suspect with no stage read and no stage code saying why; UNKNOWN |
 | `PAGE_FIRM_STAGE_NOT_READ` | a firm a received page's judgment names, on a page judged negative; its stage is not read; UNKNOWN |
 | `PAGE_JUDGED_NOT_NEGATIVE` | a firm on a page judged `NOT_NEGATIVE` (a guard: the judgment gives such a page no parties); NOT_HIT |
@@ -144,7 +145,7 @@ Both readings are decision lists: a text read once into a context value, then an
 - *A ruling* (`RulingReading`): `RulingForm.Parse` reads the text once into what every rule needs: judgment or court's release, the lines under the order's heading, the whole text, the person's names (with 被告 when they are the only defendant), and whether they are a defendant. A text that is neither gives no reading. Then the readers in `Readers` order, each one way a ruling tells a person's outcome: the order under its heading, the whole release, proceeds confiscated, sentenced by row number. The first that speaks gives the stage; the readers do not know of each other.
 - *A report* (`LegalStageReading`) is read sentence by sentence (`SentenceScope`: does it name the person, may its steps be theirs) and clause by clause. In each clause the `Transitions` are the rules (one is left, the stage keyword); the last stage read stands. The closing decision puts the ruling's order first, then ALLEGED.
 
-**Which rule gave the stage.** Every rule has a code (kind `LEGAL_STAGE_BASIS` in `/api/codes`, constants in `StageBasis`), and so do the closing decisions. The condition carries the code of the rule that gave its stage as `legalStageBasis`: the ruling reader that spoke first when the order wins, else the transition that last set the stage, else the closing decision. It is null exactly when the stage is UNKNOWN, save a vote of the [three readers](#three-readers). The explanation shows it beside the stage: `法律階段 CONVICTED（依據：主文沒收犯罪所得（STAGE_PROCEEDS_CONFISCATED））`. Decisions use only `DecisionList.FirstOf`.
+**Which rule gave the stage.** Every rule has a code (kind `LEGAL_STAGE_BASIS` in `/api/v1/codes`, constants in `StageBasis`), and so do the closing decisions. The condition carries the code of the rule that gave its stage as `legalStageBasis`: the ruling reader that spoke first when the order wins, else the transition that last set the stage, else the closing decision. It is null exactly when the stage is UNKNOWN, save a vote of the [three readers](#three-readers). The explanation shows it beside the stage: `法律階段 CONVICTED（依據：主文沒收犯罪所得（STAGE_PROCEEDS_CONFISCATED））`. Decisions use only `DecisionList.FirstOf`.
 
 | Code | The stage comes from |
 |---|---|
@@ -352,6 +353,7 @@ What a hit's digest is, that it decides nothing and how its summary cites, have 
   - Which mentions count:
     - the Profile's own names (of two or more characters)
     - a name right after a role word (被告王大明, 董事長李四, 前立委林大同)
+    - a name after one of the titles a judgment's heading and signature lines write with white space, 被告, 檢察官, 法官, 書記官 or 辯護人 (法　官　王大明, 書記官　李四, 選任辯護人　李小華律師): up to four blanks between the title's characters and before the name, on one line, the name ending at white space, punctuation, 律師 or the end
     - a 2 or 3 character name of a common Taiwanese surname, or a 3 or 4 character name of a compound one (歐陽, 張簡, 范姜 …), that opens a clause before 遭, 遭到, 被, 獲, 涉嫌, 涉及, 坦承, 供稱 or 否認 (a clause opens after punctuation, a line start, a connective, or a dateline's closing bracket: 〔記者／臺北報導〕王大明涉嫌)
     - a dotted foreign or indigenous name (約翰·史密斯, 瓦歷斯·諾幹), its first part starting at a transliteration character
     - a name marked 化名 (小美（化名）) and a lettered party (少年A, 證人甲)
@@ -362,7 +364,7 @@ What a hit's digest is, that it decides nothing and how its summary cites, have 
   - An anonymised form is the person named in full with that surname when the news names exactly one (王大明 … 王男); with two or more (王大明 and 王小華) it stays a person of its own.
   - `match` is `PROFILE_NAME` for the Profile's own names, and for an anonymised form linked so to one; a name that only starts like one (王明 for 王明華) is `OTHER_PERSON`.
   - `match` is `PROFILE_SURNAME` for an unlinked anonymised form sharing the person's surname, which is left to the reviewer. Anyone else is `OTHER_PERSON`.
-  - The role is the word written just before the name, and `party` follows from it: `SUSPECT` (被告, 嫌犯, 嫌疑人), `VICTIM` (被害人, 告訴人), `WITNESS` (證人) or `OFFICIAL` (檢察官, 法官, 律師, 員警). Without such a word the party is null ([the rule](../domain/case-and-explanation.md#the-news-digest)). A page person's `WITNESS` concludes nothing on the condition ([received page](#received-page)).
+  - The role is the word written just before the name, and `party` follows from it: `SUSPECT` (被告, 嫌犯, 嫌疑人), `VICTIM` (被害人, 告訴人), `WITNESS` (證人) or `OFFICIAL` (檢察官, 法官, 書記官, 律師, 辯護人, 員警). The five titles above are read with the white space in them and before the name; any other word stands right against it, 律師 above all, which across a space belongs to the name before it (李四律師　張三). 選任辯護人 and the other kinds of 辯護人 end in it; 告訴代理人 and 訴訟代理人 are no role words, since no measured judgment writes one before a name ([measured](../plan/poc-delivery-plan.md#court-titles-before-a-name-measured)). A title with 前 right before it (前法官, also spaced) is kept as the role and gives no `OFFICIAL`; before a suspect's, a victim's or a witness's word 前 changes nothing. 日前 before a title reads the same way (日前檢察官張三), which costs that mention its `OFFICIAL` only. Without such a word the party is null ([the rule](../domain/case-and-explanation.md#the-news-digest)). A page person's `WITNESS` concludes nothing on the condition ([received page](#received-page)).
 - **Identifiers** (`identifiers`, `Core/PublicTextReading/Identifiers/NewsIdentifiers`): what the news writes about a person right next to one of their forms, so the reviewer can set it against the customer.
   - They are shown for every person. For the Profile person the birth date and gender are also compared with the customer's as identity evidence ([birth date and gender stated in a source](identity-adjudication.md#birth-date-and-gender-stated-in-a-source)). Nationality, residence, occupation and employer are shown only, and the stated age keeps its own reading.
   - Kinds: `GENDER`, `AGE`, `BIRTH_DATE` (a date or 年次 with 生), `ID_NUMBER`, `NATIONALITY`, `RESIDENCE`, `OCCUPATION` and `EMPLOYER`. Each keeps the text as read (the [reading fold](extraction-and-normalization.md#text-cleaning) of the source: a full-width digit shows as a digit).
@@ -386,7 +388,7 @@ What a hit's digest is, that it decides nothing and how its summary cites, have 
     - published judgments are de-identified: no ID number and few birth dates are written in them, so those kinds are untested on real text.
   - Known limits: a place before a title is read as the person's (高雄市長 gives 高雄); an employer is read only inside a bracket or after 任職 and the like, not before the name; a name that is a prefix of a longer one (王明 in 王明華) is read at the longer one's places too.
 - **Events.**
-  - The event types (`/api/codes`, kind `NEWS_EVENT`) follow the ACE / Rich ERE Justice events, narrowed to Taiwanese procedure: investigation, search, questioning, arrest, referral (移送, 函送), detention, bail or release (交保, 停止羈押, 釋放), asset restraint (扣押, 凍結, 警示帳戶), indictment (起訴, 提起公訴, 聲請簡易判決處刑), non-indictment, conviction, acquittal, appeal or retrial (上訴, 抗告, 更一審), confiscation (沒收, 追徵), the court's fine (罰金, not 易科罰金), a regulator's penalty (罰鍰, 裁罰, 停止買賣), wanted notice, and extradition or repatriation (引渡, 遣返).
+  - The event types (`/api/v1/codes`, kind `NEWS_EVENT`) follow the ACE / Rich ERE Justice events, narrowed to Taiwanese procedure: investigation, search, questioning, arrest, referral (移送, 函送), detention, bail or release (交保, 停止羈押, 釋放), asset restraint (扣押, 凍結, 警示帳戶), indictment (起訴, 提起公訴, 聲請簡易判決處刑), non-indictment, conviction, acquittal, appeal or retrial (上訴, 抗告, 更一審), confiscation (沒收, 追徵), the court's fine (罰金, not 易科罰金), a regulator's penalty (罰鍰, 裁罰, 停止買賣), wanted notice, and extradition or repatriation (引渡, 遣返).
   - They are read clause by clause, outside quoted speech, with the legal stage's own keywords for indictment, dismissal, conviction and acquittal. 起訴書 is a document, not an indictment.
   - `certainty` (after NegEx / ConText and FactBank) is:
     - `NEGATED` after a negation or denial (尚未被起訴, 不予羈押, 不得上訴, 免予), or for a request the court refused (駁回, 未獲准, 無保請回)
@@ -403,7 +405,7 @@ What a hit's digest is, that it decides nothing and how its summary cites, have 
     2. the first name after it (檢方起訴王大明)
     3. for a pronoun (他, 她, 其, 該男), the person named last before the clause
     4. the person named last earlier in the sentence
-  - A person introduced as a prosecutor, judge, lawyer, police officer, witness or victim is the actor only when nobody else is.
+  - A person introduced as a prosecutor, judge, court clerk, lawyer, police officer, witness or victim is the actor only when nobody else is; a former official (前法官) is no such person and is the actor as anyone is.
   - Otherwise the actor is null, and the summary says 未指明對象.
 - **Slots.**
   - The date comes from the event's own clause, as written, and `dateValue` resolves it against the publication date (TimeML's document time, as HeidelTime does for news):

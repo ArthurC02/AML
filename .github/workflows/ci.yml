@@ -38,6 +38,16 @@ jobs:
       - name: Test
         run: dotnet test --solution Aml.slnx --no-build -c Release
 
+  images:
+    # The context leaves files out that the solution's build has, so only building them shows that they build.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Both images
+        run: docker build -f deploy/Dockerfile --target bank . && docker build -f deploy/Dockerfile --target platform .
+
   deploy-definitions:
     # The infrastructure definitions (deploy/cloud, deploy/onprem), checked offline: nothing is applied.
     runs-on: ubuntu-latest
@@ -55,6 +65,15 @@ jobs:
 
       - name: OpenTofu validate
         run: tofu -chdir=deploy/cloud init -backend=false -input=false && tofu -chdir=deploy/cloud validate
+
+      - name: OpenTofu test (mocked provider, no account)
+        run: tofu -chdir=deploy/cloud test
+
+      - name: Access list (no public member, no resource giving a right that is not listed)
+        run: bash deploy/cloud/tests/access.sh
+
+      - name: Deployment scripts (canned gcloud, tofu and curl)
+        run: sh deploy/cloud/tests/scripts.sh
 
       - name: Kustomize render
         run: kubectl kustomize deploy/onprem > /dev/null

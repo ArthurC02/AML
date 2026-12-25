@@ -22,7 +22,7 @@ public class PlatformDocumentsBoundTests
 
     /// <summary>The last line of a getDocuments answer, naming the ids still pending.</summary>
     private static string End(params string[] pending) =>
-        $$"""{"schemaVersion":2,"complete":true,"pending":[{{string.Join(',', pending.Select(p => $"\"{p}\""))}}]}""";
+        $$"""{"schemaVersion":2,"end":true,"complete":{{(pending.Length == 0 ? "true" : "false")}},"pending":[{{string.Join(',', pending.Select(p => $"\"{p}\""))}}]}""";
 
     /// <summary>A getDocuments answer: the lines given, each ended by a line feed.</summary>
     private static HttpResponseMessage Streamed(params string[] lines) =>

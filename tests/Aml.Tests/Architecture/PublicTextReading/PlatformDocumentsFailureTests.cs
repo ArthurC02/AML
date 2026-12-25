@@ -15,7 +15,7 @@ using Aml.Infra.PublicTextReading.Platform;
 namespace Aml.Tests.Architecture.PublicTextReading;
 
 /// <summary>
-/// The bank side's client of readUrls, getDocument, getDocuments and releaseDocument (platform-contract.md) on failure:
+/// The bank side's client of readUrls, getDocument and getDocuments (platform-contract.md) on failure:
 /// the errors mapped as readText's, an answer that is not JSON or not NDJSON, and a page text over what readText reads
 /// refusing the whole answer.
 /// </summary>
@@ -28,15 +28,13 @@ public class PlatformDocumentsFailureTests
 
     /// <summary>The last line of a getDocuments answer, naming the ids still pending.</summary>
     private static string End(params string[] pending) =>
-        $$"""{"schemaVersion":2,"complete":true,"pending":[{{string.Join(',', pending.Select(p => $"\"{p}\""))}}]}""";
+        $$"""{"schemaVersion":2,"end":true,"complete":{{(pending.Length == 0 ? "true" : "false")}},"pending":[{{string.Join(',', pending.Select(p => $"\"{p}\""))}}]}""";
 
     private static PlatformDocuments Client(PlatformStub platform, Action<string, int?, TimeSpan>? observe = null) =>
         new(PlatformStub.Client(platform), TimeSpan.FromSeconds(120), new ManualTimeProvider(T0), PlatformStub.KnownCode, observe);
 
     private static readonly string Hash = new('a', 64);
     private const string RichText = "被告張文華（男，45歲）涉嫌詐欺，遭起訴。";
-
-    private static string Answer(string document, int schemaVersion = 2) => $$"""{"schemaVersion":{{schemaVersion}},"document":{{document}}}""";
 
     /// <summary>A READ page with every nested member a reading gives: a person with an identifier, stage readers with a quote,
     /// an event, and the news models' readout; as the platform stores it (AmlJson).</summary>
@@ -55,7 +53,7 @@ public class PlatformDocumentsFailureTests
     }
 
     private static Task<PageRecord?> GetRich(JsonObject document) =>
-        Client(PlatformStub.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken);
+        Client(PlatformStub.Page(PageId, document.ToJsonString())).GetAsync(PageId, TestContext.Current.CancellationToken);
 
     // A page text one character over what readText reads (ReadTextItem.MaxTextLength) refuses the whole answer.
     [Fact]
@@ -69,18 +67,31 @@ public class PlatformDocumentsFailureTests
         Assert.Contains("$.document.text", e.Message, StringComparison.Ordinal);
     }
 
-    // The contract answers 204 alone: another success is a defect of the platform, the errors are mapped as the other calls'.
-    [Theory]
-    [InlineData(HttpStatusCode.OK, "InvalidDataException")]
-    [InlineData(HttpStatusCode.ServiceUnavailable, "PlatformUnavailableException")]
-    [InlineData(HttpStatusCode.BadRequest, "PlatformRequestRejectedException")]
-    public async Task ReleaseDocument_answered_other_than_204_throws_by_kind(HttpStatusCode status, string thrown)
+    // A page read when getDocument answered and queued again (its URL submitted by another, a day on) before its text was asked for.
+    [Fact]
+    public async Task A_page_queued_again_between_its_status_and_its_text_is_the_platform_unavailable()
     {
-        var platform = PlatformStub.Replying(status, "{}");
+        var document = RichPage().ToJsonString();
+        var platform = new PlatformStub(r => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = r.Method == HttpMethod.Get ? new StringContent($$"""{"schemaVersion":2,"document":{{document}}}""", System.Text.Encoding.UTF8, "application/json")
+                : new StringContent(End(PageId.ToString()) + "\n", System.Text.Encoding.UTF8, GetDocumentsRequest.MediaType),
+        });
 
-        var e = await Assert.ThrowsAnyAsync<Exception>(() => Client(platform).ReleaseAsync([PageId], TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<PlatformUnavailableException>(() => Client(platform).GetAsync(PageId, TestContext.Current.CancellationToken));
+    }
 
-        Assert.Equal(thrown, e.GetType().Name);
+    // The streamed answer maps a refused identity as the other calls do: unavailable, retried.
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task A_getDocuments_that_refuses_this_host_s_identity_is_unavailability(HttpStatusCode status)
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        var e = await Assert.ThrowsAsync<PlatformUnavailableException>(async () => await Client(PlatformStub.Replying(status)).GetAllAsync([PageId], TimeSpan.Zero, ct).ToListAsync(ct));
+
+        Assert.Equal($"The platform refused this host's identity with {(int)status}.", e.Message);
     }
 
     // A success that is not a stream of lines did not come from the platform: unavailable.

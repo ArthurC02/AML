@@ -7,14 +7,20 @@ using Aml.Services.Ports;
 namespace Aml.Services.Cases;
 
 /// <summary>The read side of Case state: Cases, their revisions and hits as stored.</summary>
-public sealed class StoredCases(ICaseStore store)
+public sealed class StoredCases(ICaseStore store, IJudgmentLookupStore lookups, ISearchStore searches)
 {
     public Task<CaseRecord?> GetAsync(CaseId caseId, CancellationToken ct) => store.GetAsync(caseId, ct);
 
     public Task<AnalysisRecord?> GetAnalysisAsync(CaseId caseId, int revision, CancellationToken ct) => store.GetAnalysisAsync(caseId, revision, ct);
 
-    public async Task<CaseSummary?> GetSummaryAsync(CaseId caseId, CancellationToken ct) =>
-        await GetDetailAsync(caseId, ct).ConfigureAwait(false) is { } d ? CaseViews.Summary(d.Case, d.Effective) : null;
+    public async Task<CaseSummary?> GetSummaryAsync(CaseId caseId, CancellationToken ct)
+    {
+        // The runs before the Case: one read as completed has written its revision, which the Case read after it holds.
+        var lookup = await lookups.LatestAsync(caseId, ct).ConfigureAwait(false);
+        var search = await searches.LatestAsync(caseId, ct).ConfigureAwait(false);
+        return await GetDetailAsync(caseId, ct).ConfigureAwait(false) is { } d
+            ? CaseViews.Summary(d.Case, d.Effective) with { JudgmentLookup = LatestLookupState.Of(lookup), WebSearch = LatestSearchState.Of(search) } : null;
+    }
 
     public async Task<CaseDetail?> GetDetailAsync(CaseId caseId, CancellationToken ct)
     {

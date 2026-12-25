@@ -47,6 +47,8 @@ public class CodeCatalogTests
         { "SCORE_APPROVAL", [Core.Cases.Scoring.ScoringPolicy.ProposedApproval] },
         { "U_SOURCE", [Core.IdentityAdjudication.MatchWeights.FellegiSunter.NameStatisticsSource] },
         { "RELATED_PARTY_SIDE", [Core.Cases.Explanation.RelatedPartySide.Subject, Core.Cases.Explanation.RelatedPartySide.Profile] },
+        { "JUDGMENT_PROBLEM", [.. typeof(Core.PublicTextReading.Pages.JudgmentProblems).GetFields().Select(f => (string)f.GetRawConstantValue()!)] },
+        { "PAGE_PROBLEM", ["HTTP_STATUS", .. typeof(Core.PublicTextReading.Pages.PageProblems).GetFields().Select(f => (string)f.GetRawConstantValue()!)] },
         { "SOURCE_USE", [Core.Cases.Explanation.SourceUse.ProfileRecord, Core.Cases.Explanation.SourceUse.LegalStage, Core.Cases.Explanation.SourceUse.Context] },
     };
 
@@ -113,7 +115,7 @@ public class CodeCatalogTests
         Assert.Equal(("REVIEW_PRIORITY", expected), (CodeCatalog.Find(p)?.Kind, CodeCatalog.Find(p)?.Name));
 
     // Each enum the catalog covers: every value has an entry under the enum's kind and the kind holds nothing else; HIT and
-    // UNKNOWN are one entry, the condition status's, for every enum that has them (GET /api/codes).
+    // UNKNOWN are one entry, the condition status's, for every enum that has them (GET /api/v1/codes).
     [Fact]
     public void Every_value_of_a_catalogued_enum_has_an_entry_under_its_kind_and_nothing_else_is_of_it()
     {
@@ -124,7 +126,8 @@ public class CodeCatalogTests
             typeof(Core.PublicTextReading.Pages.PageStatus), typeof(Core.PublicTextReading.Pages.PublicationSource), typeof(Core.Search.SearchRunStatus),
             typeof(Core.PublicTextReading.Identifiers.NewsIdentifierKind), typeof(Core.SharedKernel.Sensitivity),
             typeof(Core.IdentityAdjudication.Assumption), typeof(Core.Cases.Conditions.AmlRelevance), typeof(Core.PartiesAndLists.Retrieval.RetrievalMode),
-            typeof(Core.SharedKernel.Dates.DatePrecision), typeof(Core.SharedKernel.Gender),
+            typeof(Core.SharedKernel.Dates.DatePrecision), typeof(Core.SharedKernel.Gender), typeof(Core.PublicTextReading.Lookups.LookupIncompleteness),
+            typeof(Core.SharedKernel.Ids.DocumentSource),
         });
         Assert.All(CodeCatalog.EnumKinds, x =>
         {
@@ -196,10 +199,13 @@ public class CodeCatalogTests
     [InlineData("REVIEW", "IDENTITY_DECISION", "SCREENING_RESULT")]
     [InlineData("MISSING", "INPUT_PROBLEM", "PUBLICATION_SOURCE")]
     [InlineData("PENDING", "JOB_STATUS", "PAGE_STATUS")]
-    [InlineData("FAILED", "PAGE_STATUS", "SEARCH_RUN_STATUS")]
+    [InlineData("FAILED", "LOOKUP_RUN_STATUS", "PAGE_STATUS", "SEARCH_RUN_STATUS")]
+    [InlineData("COMPLETED", "LOOKUP_RUN_STATUS", "SEARCH_RUN_STATUS")]
+    [InlineData("QUEUED", "LOOKUP_RUN_STATUS", "SEARCH_RUN_STATUS")]
     [InlineData("GENDER", "EVIDENCE_GROUP", "NEWS_IDENTIFIER_KIND")]
     [InlineData("NATIONALITY", "EVIDENCE_GROUP", "NEWS_IDENTIFIER_KIND")]
     [InlineData("DOCUMENT", "EVIDENCE_GROUP", "RETRIEVAL_ROUTE")]
+    [InlineData("PAGE_NOT_READ", "LOOKUP_INCOMPLETE", "PAGE_OUTCOME")]
     public void A_code_of_several_kinds_is_found_under_each_and_refused_alone(string code, params string[] kinds)
     {
         Assert.Equal(kinds, CodeCatalog.Entries(code).Select(e => e.Kind).Order());
@@ -214,9 +220,10 @@ public class CodeCatalogTests
     [Fact]
     public void Only_these_codes_are_spelled_in_several_kinds() =>
         Assert.Equal(
-            ["CONFLICT: ASSUMPTION, COMPARISON_STATUS, EVIDENCE_DIRECTION", "DOCUMENT: EVIDENCE_GROUP, RETRIEVAL_ROUTE", "FAILED: PAGE_STATUS, SEARCH_RUN_STATUS", "GENDER: EVIDENCE_GROUP, NEWS_IDENTIFIER_KIND",
+            ["COMPLETED: LOOKUP_RUN_STATUS, SEARCH_RUN_STATUS", "CONFLICT: ASSUMPTION, COMPARISON_STATUS, EVIDENCE_DIRECTION", "DOCUMENT: EVIDENCE_GROUP, RETRIEVAL_ROUTE",
+                "FAILED: LOOKUP_RUN_STATUS, PAGE_STATUS, SEARCH_RUN_STATUS", "GENDER: EVIDENCE_GROUP, NEWS_IDENTIFIER_KIND",
                 "HIGH: EVIDENCE_STRENGTH, REVIEW_PRIORITY", "LOW: EVIDENCE_STRENGTH, REVIEW_PRIORITY", "MISSING: INPUT_PROBLEM, PUBLICATION_SOURCE",
-                "NATIONALITY: EVIDENCE_GROUP, NEWS_IDENTIFIER_KIND", "NONE: EVIDENCE_STRENGTH, PAGE_CATEGORY, REVIEW_LEANING", "PENDING: JOB_STATUS, PAGE_STATUS",
+                "NATIONALITY: EVIDENCE_GROUP, NEWS_IDENTIFIER_KIND", "NONE: EVIDENCE_STRENGTH, PAGE_CATEGORY, REVIEW_LEANING", "PAGE_NOT_READ: LOOKUP_INCOMPLETE, PAGE_OUTCOME", "PENDING: JOB_STATUS, PAGE_STATUS", "QUEUED: LOOKUP_RUN_STATUS, SEARCH_RUN_STATUS",
                 "REVIEW: IDENTITY_DECISION, SCREENING_RESULT", "UNCERTAIN: AML_RELEVANCE, COMPARISON_STATUS"],
             CodeCatalog.All.Values.GroupBy(e => e.Code).Where(g => g.Count() > 1)
                 .Select(g => $"{g.Key}: {string.Join(", ", g.Select(e => e.Kind).Order())}").Order());

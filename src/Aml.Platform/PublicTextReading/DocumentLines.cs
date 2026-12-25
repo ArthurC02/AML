@@ -101,12 +101,12 @@ public static class DocumentLines
             }
         }
 
-        public Task EndAsync() => LineAsync(body, new DocumentsEnd(DocumentResponse.CurrentSchemaVersion, true, Unanswered()), ct);
+        public Task EndAsync() => LineAsync(body, DocumentsEnd.Of(Unanswered()), ct);
 
         private List<string> Unanswered() => [.. asked.Where(id => !_yielded.Contains(id))];
     }
 
-    private static async Task LineAsync<T>(Stream body, T line, CancellationToken ct)
+    public static async Task LineAsync<T>(Stream body, T line, CancellationToken ct)
     {
         await JsonSerializer.SerializeAsync(body, line, AmlJson.Options, ct).ConfigureAwait(false);
         await body.WriteAsync(NewLine, ct).ConfigureAwait(false);

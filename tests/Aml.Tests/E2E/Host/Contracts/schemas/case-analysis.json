@@ -708,7 +708,7 @@
             ]
           },
           "candidateRows": {
-            "description": "疑似名單表中合併為此 hit 的列數；收到網頁的人物（WEB:）與只由名單搜尋找到的名單為 0",
+            "description": "疑似名單表中合併為此 hit 的列數；網頁（WEB:）與裁判書（JY:）的人物、只由名單搜尋找到的名單為 0",
             "type": [
               "string",
               "integer"
@@ -757,7 +757,7 @@
                   ]
                 },
                 "riskCategories": {
-                  "description": "風險類別，見 /api/codes",
+                  "description": "風險類別，見 /api/v1/codes",
                   "type": "array",
                   "items": {
                     "type": [
@@ -802,7 +802,7 @@
                   }
                 },
                 "pepType": {
-                  "description": "PEP 子類型，見 /api/codes",
+                  "description": "PEP 子類型，見 /api/v1/codes",
                   "type": [
                     "string",
                     "null"
@@ -826,7 +826,7 @@
                   "default": null
                 },
                 "legalStageBasis": {
-                  "description": "法律階段的依據規則，見 /api/codes",
+                  "description": "法律階段的依據規則，見 /api/v1/codes",
                   "type": [
                     "string",
                     "null"
@@ -863,7 +863,7 @@
                         ]
                       },
                       "basis": {
-                        "description": "規則的依據，見 /api/codes；僅 rules 有",
+                        "description": "規則的依據，見 /api/v1/codes；僅 rules 有",
                         "type": [
                           "string",
                           "null"
@@ -897,7 +897,7 @@
                         "default": null
                       },
                       "pattern": {
-                        "description": "第二次判讀適用的不一致類型；僅 second-look 有，見 /api/codes",
+                        "description": "第二次判讀適用的不一致類型；僅 second-look 有，見 /api/v1/codes",
                         "type": [
                           "string",
                           "null"
@@ -905,7 +905,7 @@
                         "default": null
                       },
                       "outcome": {
-                        "description": "第二次判讀的原文查核結果；僅 second-look 有，見 /api/codes",
+                        "description": "第二次判讀的原文查核結果；僅 second-look 有，見 /api/v1/codes",
                         "type": [
                           "string",
                           "null"
@@ -996,7 +996,7 @@
                       "default": "NONE"
                     },
                     "detail": {
-                      "description": "細節代碼，見 /api/codes",
+                      "description": "細節代碼，見 /api/v1/codes",
                       "type": [
                         "string",
                         "null"
@@ -1013,7 +1013,7 @@
                       "x-sensitivity": "PERSONAL"
                     },
                     "sources": {
-                      "description": "此證據所依據的文件（讀自附加新聞、收到網頁或名單附註文字的證據：STATED_GENDER、STATED_AGE、STATED_BIRTH_DATE，以及 TEMPORAL_ROLE 的 AGE_IMPLAUSIBLE_AT_DOCUMENT）：與說明來源（sources）的 id 相同，附加新聞為其文件編號，沒有時為 <名單鍵>#news、<名單鍵>#news-<n>；收到網頁為網頁編號；名單附註為 <名單鍵>#notes。不符時為記載不同值的文件，相符時為記載相符值的文件；不是讀自文字的證據為 null",
+                      "description": "此證據所依據的文件（讀自附加新聞、收到網頁、裁判書或名單附註文字的證據：STATED_GENDER、STATED_AGE、STATED_BIRTH_DATE，以及 TEMPORAL_ROLE 的 AGE_IMPLAUSIBLE_AT_DOCUMENT）：與說明來源（sources）的 id 相同，附加新聞為其文件編號，沒有時為 <名單鍵>#news、<名單鍵>#news-<n>；收到網頁為網頁編號；裁判書為 JY:<judgmentId>；名單附註為 <名單鍵>#notes。不符時為記載不同值的文件，相符時為記載相符值的文件；不是讀自文字的證據為 null",
                       "type": [
                         "array",
                         "null"
@@ -1357,7 +1357,7 @@
       }
     },
     "pages": {
-      "description": "分析所用的收到網頁：每頁每個人與受檢對象姓名的比對，候選人與非候選人都列出；沒有網頁時省略",
+      "description": "分析所用的網頁與裁判書：每份文件每個人與受檢對象姓名的比對，候選人與非候選人都列出；都沒有時省略",
       "type": [
         "array",
         "null"
@@ -1369,11 +1369,11 @@
         ],
         "properties": {
           "pageId": {
-            "description": "網頁編號",
+            "description": "文件編號：網頁為正規化網址的 SHA-256，裁判書為其文件鍵的 SHA-256",
             "type": "string"
           },
           "persons": {
-            "description": "網頁上的每一個人與比對結果；不是候選人的人也列出，不會靜默略過",
+            "description": "文件上的每一個人與比對結果；不是候選人的人也列出，不會靜默略過",
             "type": "array",
             "items": {
               "type": [
@@ -1382,11 +1382,11 @@
               ],
               "properties": {
                 "profileKey": {
-                  "description": "網頁人物鍵（WEB:<pageId>-<n>）",
+                  "description": "來源文件人物鍵：網頁為 WEB:<pageId>-<n>，裁判書為 JY:<judgmentId>-<n>",
                   "type": "string"
                 },
                 "name": {
-                  "description": "網頁所寫的姓名",
+                  "description": "來源文件所寫的姓名",
                   "type": "string",
                   "x-sensitivity": "PERSONAL"
                 },
@@ -1409,20 +1409,21 @@
                   ]
                 },
                 "nameDetail": {
-                  "description": "比對細節，見 /api/codes；遮蔽的姓名為 REDACTED_NAME",
+                  "description": "比對細節，見 /api/v1/codes；遮蔽的姓名為 REDACTED_NAME",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "mode": {
-                  "description": "檢索方式：SOURCE_PAGE（案件指名的收到網頁）或 SOURCE_SEARCH（網路搜尋找到的網頁）",
+                  "description": "檢索方式：SOURCE_PAGE（案件指名的收到網頁）、SOURCE_SEARCH（網路搜尋找到的網頁）或 SOURCE_JUDGMENT（法院裁判書）",
                   "enum": [
                     "DIRECT_REFERENCE",
                     "CONTROLLED_SET",
                     "INDEX_SEARCH",
                     "SOURCE_PAGE",
-                    "SOURCE_SEARCH"
+                    "SOURCE_SEARCH",
+                    "SOURCE_JUDGMENT"
                   ]
                 },
                 "candidate": {
@@ -1441,7 +1442,7 @@
             }
           },
           "judgment": {
-            "description": "網頁判斷（類別、層級、當事人）；受檢對象是法人時，所列的公司（FIRM）比對為候選人並決定其條件，其餘只顯示；網頁未判斷時省略",
+            "description": "文件判斷（類別、層級、當事人）；受檢對象是法人時，所列的公司（FIRM）比對為候選人並決定其條件，其餘只顯示；文件未判斷時省略",
             "type": [
               "object",
               "null"
@@ -1526,7 +1527,7 @@
             "default": null
           },
           "firms": {
-            "description": "受檢對象是法人且網頁判斷為 JUDGED 時，網頁判斷所列的每一個公司（FIRM）與比對結果，不是候選人的也列出；否則省略",
+            "description": "受檢對象是法人且文件判斷為 JUDGED 時，文件判斷所列的每一個公司（FIRM）與比對結果，不是候選人的也列出；否則省略",
             "type": [
               "array",
               "null"
@@ -1538,16 +1539,16 @@
               ],
               "properties": {
                 "profileKey": {
-                  "description": "網頁公司鍵（WEB:<pageId>-F<n>，n 為網頁判斷中第幾個 FIRM 當事人）",
+                  "description": "來源文件公司鍵：網頁為 WEB:<pageId>-F<n>，裁判書為 JY:<judgmentId>-F<n>，n 為文件判斷中第幾個 FIRM 當事人",
                   "type": "string"
                 },
                 "name": {
-                  "description": "網頁判斷所列的公司名稱，照網頁原文",
+                  "description": "文件判斷所列的公司名稱，照原文",
                   "type": "string",
                   "x-sensitivity": "PERSONAL"
                 },
                 "nameStatus": {
-                  "description": "受檢對象名稱與此公司名稱的比對：FULL 全名相同、STEM 去除分支機構與一個公司類型後相同（4 字以上）、SHORT_STEM 同上但 2 或 3 字、DIFFERENT 不同、CROSS_SCRIPT 沒有共同的文字系統（未比對）、SUBJECT_UNNAMED 或 PROFILE_UNNAMED 一方沒有可比對的名稱；見 /api/codes",
+                  "description": "受檢對象名稱與此公司名稱的比對：FULL 全名相同、STEM 去除分支機構與一個公司類型後相同（4 字以上）、SHORT_STEM 同上但 2 或 3 字、DIFFERENT 不同、CROSS_SCRIPT 沒有共同的文字系統（未比對）、SUBJECT_UNNAMED 或 PROFILE_UNNAMED 一方沒有可比對的名稱；見 /api/v1/codes",
                   "enum": [
                     "FULL",
                     "STEM",
@@ -1568,11 +1569,11 @@
                   "pattern": "^-?(?:0|[1-9]\\d*)$"
                 },
                 "candidate": {
-                  "description": "是否成為候選人（此公司是一個 hit）：同一網頁名稱相符（FULL、STEM 或 SHORT_STEM）的公司合為一個候選人，取相符最好的一個（FULL 先於 STEM，STEM 先於 SHORT_STEM，同層取名稱主體較長者，同等取先列者）",
+                  "description": "是否成為候選人（此公司是一個 hit）：同一文件名稱相符（FULL、STEM 或 SHORT_STEM）的公司合為一個候選人，取相符最好的一個（FULL 先於 STEM，STEM 先於 SHORT_STEM，同層取名稱主體較長者，同等取先列者）",
                   "type": "boolean"
                 },
                 "sameAs": {
-                  "description": "名稱相符但併入同一網頁另一列候選人時，該候選人的 profileKey；其他時省略",
+                  "description": "名稱相符但併入同一文件另一列候選人時，該候選人的 profileKey；其他時省略",
                   "type": [
                     "string",
                     "null"
@@ -1633,7 +1634,8 @@
               "CONTROLLED_SET",
               "INDEX_SEARCH",
               "SOURCE_PAGE",
-              "SOURCE_SEARCH"
+              "SOURCE_SEARCH",
+              "SOURCE_JUDGMENT"
             ],
             "default": "INDEX_SEARCH"
           },
@@ -1710,6 +1712,175 @@
         ],
         "pattern": "^-?(?:0|[1-9]\\d*)$"
       },
+      "default": null
+    },
+    "judgmentLookup": {
+      "description": "案件最近一次裁判書查詢的結果：是否完整、缺漏原因、收集範圍、未比對的人數與裁判書；案件未查詢裁判書時省略",
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "lookupId": {
+          "description": "查詢編號",
+          "type": "string"
+        },
+        "complete": {
+          "description": "true：沒有任何缺漏原因；false 時不得視為查無裁判書",
+          "type": "boolean"
+        },
+        "incomplete": {
+          "description": "缺漏原因：未送出查詢的部分（JUDGMENT_LOOKUP_GAP），其後為未能查到的部分（LOOKUP_INCOMPLETE；MORE_PAGES 為尚有案件未持有的裁判書，再查詢一次會接著取得），每項一次；完整時為空",
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "coverage": {
+          "description": "姓名索引的讀取時間與裁判書的收集範圍；未送出查詢時省略",
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "indexReadAt": {
+              "description": "人物索引開始讀取的時間；此後才寫入的文件可能不在回答中",
+              "type": "string",
+              "format": "date-time"
+            },
+            "judgments": {
+              "description": "索引讀取時裁判書的收集範圍；未查裁判書，或尚無完成的收集時省略",
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "from": {
+                  "description": "已收集裁判書的起始日",
+                  "type": "string",
+                  "format": "date"
+                },
+                "through": {
+                  "description": "已收集裁判書的最後一日；此日以前（含）的裁判書都已讀取、撤下或放棄讀取，仍在等候讀取的日子不計入",
+                  "type": "string",
+                  "format": "date"
+                },
+                "notRead": {
+                  "description": "上述期間內未能讀取的裁判書件數，含來源所列但無法解析的編號；其中所載的人物不在索引中，不為 0 時 incomplete 含 JUDGMENTS_NOT_READ",
+                  "type": [
+                    "string",
+                    "integer"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)$"
+                },
+                "kinds": {
+                  "description": "所收集的裁判書種類：V 民事、M 刑事、A 行政、P 懲戒、C 憲法；只載於其他種類裁判書的人物不在查詢之列",
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "courts": {
+                  "description": "所收集的法院，各以三碼代號表示；空陣列表示所有法院，否則只載於其他法院裁判書的人物不在查詢之列",
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "from",
+                "through",
+                "notRead",
+                "kinds",
+                "courts"
+              ]
+            }
+          },
+          "required": [
+            "indexReadAt"
+          ]
+        },
+        "leftOut": {
+          "description": "裁判書上的同名者中，因所載年齡或出生日期都與受檢對象的出生年相差三年以上而未列出的人數；查詢期間重新讀取的裁判書可能重複計入，故為上限",
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "judgments": {
+          "description": "載有同名者的裁判書，依文件編號的順序",
+          "type": "array",
+          "items": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "judgmentId": {
+                "description": "裁判書的識別碼（法院自己的 id）",
+                "type": "string"
+              },
+              "pageId": {
+                "description": "裁判書在公開資料平台的文件編號",
+                "type": "string"
+              },
+              "pinned": {
+                "description": "true：已固定為案件輸入（裁判書_<pageId>.json）並比對；false：目前沒有讀取結果，未比對",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "judgmentId",
+              "pageId",
+              "pinned"
+            ]
+          }
+        }
+      },
+      "required": [
+        "lookupId",
+        "complete",
+        "incomplete",
+        "leftOut",
+        "judgments"
+      ],
+      "default": null
+    },
+    "latestSearch": {
+      "description": "案件最近一次寫入 revision 的網頁搜尋與其未讀取的網頁數；沒有時省略",
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "searchId": {
+          "description": "搜尋編號",
+          "type": "string"
+        },
+        "pagesNotRead": {
+          "description": "應讀而未讀取的網頁數；大於 0 時不得視為查無相關網頁",
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        }
+      },
+      "required": [
+        "searchId",
+        "pagesNotRead"
+      ],
       "default": null
     },
     "schemaVersion": {

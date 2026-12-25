@@ -1,7 +1,7 @@
 # AML0003. The namespaces of Aml.Services in their order, one a line (docs/plan/poc-delivery-plan.md#namespace-order): each
 # may use only those above it. First the cross-cutting folders: the storage ports, the hosts' shared pieces, the job
 # dispatcher and its handler shape; then the Contexts in Core's order (PartiesAndLists, PublicTextReading, Search, Cases);
-# public text reading's observation first, then its stage readings, then the received pages that use both.
+# public text reading's observation first, then its stage readings, then the received pages that use both, then the collection of court judgments, which submits them as documents.
 Ports
 Host
 Jobs
@@ -9,6 +9,7 @@ PartiesAndLists
 PublicTextReading
 PublicTextReading.Stages
 PublicTextReading.Pages
+PublicTextReading.Judgments
 Search
 Cases
 Cases.CaseJobs

@@ -1,0 +1,12 @@
+#!/bin/sh
+# Canned tofu; PLAN1..PLAN4 = exit code of that stage's plan (2 = changes); STARTED = the three services are in the state, TAINTED = one failed.
+case "$1" in
+state) echo 'google_service_account.accounts["search"]'; [ -f "$STUB_DIR/state" ] && cat "$STUB_DIR/state"
+       [ -n "${STARTED:-}" ] && printf 'google_cloud_run_v2_service.%s\n' search acquisition evidence_api ;;
+output) case "${3:-}" in platform_url) echo https://platform.bank.test ;; platform_address) echo 10.8.4.2 ;; esac ;;
+plan) w=protected; case "$*" in *google_project_service*) s=1; r=${PLAN1:-2};; *accounts*) s=2; r=${PLAN2:-2};; *services_deletion_protection=false*) s=3; r=${PLAN3:-2}; w=unprotected;; *) s=4; r=${PLAN4:-2};; esac
+      echo "plan of stage $s (exit $r) $w"; echo $s >tfplan.bin; exit $r ;;
+show) echo "{\"tainted\":${TAINTED:+true}}" ;;
+apply) [ -f tfplan.bin ] || exit 1; echo "stage $(cat tfplan.bin)" >>"$STUB_DIR/applied" ;;
+esac
+exit 0

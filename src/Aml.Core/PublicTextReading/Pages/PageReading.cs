@@ -16,6 +16,8 @@ namespace Aml.Core.PublicTextReading.Pages;
 
 public enum PageStatus { Pending, Read, Refused, Failed }
 
+/// <summary>A public document, whatever its source: a web page, or a court judgment, which alone has a <paramref name="JudgmentId"/>.</summary>
+/// <param name="Url">The page's canonical URL; a judgment's public address.</param>
 public record PageRecord(
     PageId PageId,
     string Url,
@@ -33,7 +35,15 @@ public record PageRecord(
     NewsModelReadout? Model = null,
     PartialDate? PublishedOn = null,
     PublicationSource? PublishedOnSource = null,
-    [property: System.ComponentModel.Description("網頁判斷（只顯示；受檢對象是法人時，所列公司成為候選人並依層級決定其條件）；此主機未設定判斷模型時省略")] PageJudgment? Judgment = null);
+    [property: System.ComponentModel.Description("網頁判斷（只顯示；受檢對象是法人時，所列公司成為候選人並依層級決定其條件）；此主機未設定判斷模型時省略")] PageJudgment? Judgment = null,
+    [property: System.ComponentModel.Description("裁判書的裁判字號識別碼（法院自己的 id）；網頁省略")] JudgmentId? JudgmentId = null)
+{
+    [System.ComponentModel.Description("文件來源：WEB_PAGE 網頁，JUDGMENT 裁判書")]
+    public DocumentSource Source => JudgmentId is null ? DocumentSource.WebPage : DocumentSource.Judgment;
+
+    [System.ComponentModel.Description("文件鍵，引用此文件時使用：網頁為 WEB:<pageId>，裁判書為 JY:<judgmentId>")]
+    public string DocumentKey => DocumentKeys.Of(PageId, JudgmentId);
+}
 
 /// <summary>UPDATE_DATE: the page states no publication date, only an update date. Never the fetch time.</summary>
 public enum PublicationSource { Metadata, Text, Missing, UpdateDate }
@@ -62,7 +72,15 @@ public sealed record PagePerson(
     IReadOnlyList<StageReaderResult>? StageReaders,
     IReadOnlyList<string> StageReasonCodes,
     IReadOnlyList<PageEvent> Events,
-    PersonReadBy ReadBy);
+    PersonReadBy ReadBy)
+{
+    // The name key drops them, so 王○明 would read as 王明.
+    private static readonly char[] MaskCharacters = TextCharacters.PageNameMasks.ToCharArray();
+
+    /// <summary>The names the person is compared by: each as written, the masked left out.</summary>
+    public IReadOnlyList<string> UnmaskedNames() =>
+        [.. Forms.Prepend(Name).Where(f => f.Length > 0 && f.IndexOfAny(MaskCharacters) < 0).Distinct(StringComparer.Ordinal)];
+}
 
 public enum PersonReadBy { RuleRead, ModelRead }
 
@@ -81,7 +99,7 @@ public static class PageReadings
 
     /// <param name="asOf">The fetch date: bounds a written year when the page has no report date.</param>
     public static PageReading Read(PageId pageId, string text, INewsModel? model, IReadOnlyList<IStageReader> stageReaders, IReadOnlyList<DefendantRow>? tableRows = null,
-        PartialDate? publishedOn = null, DateOnly? asOf = null)
+        PartialDate? publishedOn = null, DateOnly? asOf = null, JudgmentId? judgmentId = null)
     {
         // The reading fold keeps length, so every offset here is one into the stored text.
         text = TextFolding.ForReading(text);
@@ -92,7 +110,7 @@ public static class PageReadings
                 [.. located.Where(e => e.Event.Actor == p.Name)], PersonReadBy.RuleRead))
             .Concat(ModelPersons(text, readout, mentions))
             .ToList();
-        var persons = found.Select((f, i) => ReadPerson(pageId, text, stageReaders, f, i + 1)).ToList();
+        var persons = found.Select((f, i) => ReadPerson(ProfileKey.PagePerson(pageId, i + 1, judgmentId), text, stageReaders, f)).ToList();
         var named = persons.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
         return new PageReading(persons, [.. located.Where(e => e.Event.Actor is null || !named.Contains(e.Event.Actor))], readout);
     }
@@ -113,12 +131,12 @@ public static class PageReadings
             .Select(i => new FoundPerson(entities[i].Name, spansOf[i], [], entities[i].Party, entities[i].Identifiers, [], PersonReadBy.ModelRead))];
     }
 
-    private static PagePerson ReadPerson(PageId pageId, string text, IReadOnlyList<IStageReader> stageReaders, FoundPerson found, int n)
+    private static PagePerson ReadPerson(ProfileKey key, string text, IReadOnlyList<IStageReader> stageReaders, FoundPerson found)
     {
         var spans = found.Spans;
         var forms = spans.Select(m => text.Substring(m.At, m.Length)).Distinct(StringComparer.Ordinal).ToList();
         var ((stage, basis), codes, readers) = NewsStages.Read([text], forms, stageReaders);
-        return new PagePerson(ProfileKey.PagePerson(pageId, n), found.Name, forms, found.Roles, found.Party, [.. spans.Select(m => new PageMention(m.At, m.Length))],
+        return new PagePerson(key, found.Name, forms, found.Roles, found.Party, [.. spans.Select(m => new PageMention(m.At, m.Length))],
             [.. found.Identifiers.Select(id => new PageIdentifier(id.Kind, id.Text, id.Number, Locate(text, id.Text, spans)))],
             StatedAges.FindStatedAge(text, forms),
             [.. Stated(found.Identifiers, NewsIdentifierKind.BirthDate).Select(NewsBirthDates.Parse).OfType<PartialDate>().Distinct()],

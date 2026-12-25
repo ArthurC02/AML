@@ -14,8 +14,8 @@ public sealed record JobItem(JobId JobId, IdempotencyKey? IdempotencyKey, JobSta
     CaseId? CaseId, int? AnalysisRevision, string? ErrorCode, DateTimeOffset? CompletedAt, DateTimeOffset CreatedAt);
 
 /// <summary>Durable job table (decisions.md#application-persistence-and-batch). Every change after the claim requires the
-/// caller to own the lease; a new owner per claim shuts out an earlier attempt. A change that dead-letters a FETCH_PAGE or
-/// SEARCH_WEB job stores its page or search run FAILED in the same transaction.</summary>
+/// caller to own the lease; a new owner per claim shuts out an earlier attempt. A change that dead-letters a FETCH_PAGE,
+/// SEARCH_WEB or LOOK_UP_JUDGMENTS job stores its page or run FAILED in the same transaction.</summary>
 public interface IJobStore
 {
     /// <summary>One transaction; the ids queued, skipping keys already queued (a dead-lettered ANALYZE_CASE gives its key up).</summary>

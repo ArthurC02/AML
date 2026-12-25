@@ -31,6 +31,12 @@ internal static class DocumentShape
         if (missing(page) is { } field) throw Lacks(field);
     }
 
+    public static PageStatus Status(JsonElement page, PageId pageId)
+    {
+        Shape(page, pageId, MissingFromReceipt);
+        return Aml.Core.SharedKernel.EnumCodes.ParseCode<PageStatus>(page.GetProperty("status").GetString()!);
+    }
+
     public static InvalidDataException Lacks(string field) => new($"The platform's document lacks a valid {field}.");
 
     private static readonly string[] PersonLists = ["forms", "roles", "mentions", "identifiers", "statedBirthDates", "stageReasonCodes", "events"];

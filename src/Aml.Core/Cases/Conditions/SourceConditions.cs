@@ -185,21 +185,24 @@ public static class SourceConditions
     public const string PagePersonNotSuspect = "PAGE_PERSON_NOT_SUSPECT";
     public const string PageStageNotRead = "PAGE_STAGE_NOT_READ";
 
-    /// <summary>Only a rule-read victim or official is NOT_HIT; 證人 is not, measured (external-sources.md#matched-against-the-customer).</summary>
+    public const string PageRoleAgainstConviction = "PAGE_ROLE_AGAINST_CONVICTION";
+
+    /// <summary>Only a rule-read victim or official not also read as convicted is NOT_HIT (screening-and-sources.md#a-received-pages-person).</summary>
     public static IReadOnlyList<SourceCondition> FromPage(PublicTextReading.Pages.PagePerson person, SourceProfile profile, AmlRelevanceStated stated)
     {
         var rulesReadNonSuspect = person.ReadBy == PublicTextReading.Pages.PersonReadBy.RuleRead
             && person.Party is PublicTextReading.NamedPersons.NewsParty.Victim or PublicTextReading.NamedPersons.NewsParty.Official;
-        var status = rulesReadNonSuspect ? ConditionStatus.NotHit : person.Stage == LegalStage.Unknown ? ConditionStatus.Unknown : ConditionStatus.Hit;
-        var codes = person.StageReasonCodes.Append(status switch
+        (ConditionStatus Status, string? Code) read = (rulesReadNonSuspect, person.Stage) switch
         {
-            ConditionStatus.NotHit => PagePersonNotSuspect,
-            ConditionStatus.Unknown when person.StageReasonCodes.Count == 0 => PageStageNotRead,
-            _ => null,
-        }).OfType<string>().ToList();
+            (true, LegalStage.Convicted) => (ConditionStatus.Unknown, PageRoleAgainstConviction),
+            (true, _) => (ConditionStatus.NotHit, PagePersonNotSuspect),
+            (false, LegalStage.Unknown) => (ConditionStatus.Unknown, person.StageReasonCodes.Count == 0 ? PageStageNotRead : null),
+            (false, _) => (ConditionStatus.Hit, null),
+        };
+        IReadOnlyList<string> codes = read.Code is { } code ? [.. person.StageReasonCodes, code] : person.StageReasonCodes;
         return
         [
-            new(ListType.AdverseMedia, status, ConditionBasis.PageReading, [], person.Stage, PredicateOffences.Relevance([], stated, profile), PolicyVersion, codes,
+            new(ListType.AdverseMedia, read.Status, ConditionBasis.PageReading, [], person.Stage, PredicateOffences.Relevance([], stated, profile), PolicyVersion, codes,
                 LegalStageBasis: person.StageBasis, StageReaders: person.StageReaders),
         ];
     }

@@ -1,0 +1,25 @@
+{
+  "lookupId": "7c1e4b5a-90d2-4f3b-8a6e-2d5f7b9c1e33",
+  "caseId": "0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03",
+  "status": "COMPLETED",
+  "jobId": "0199a3c2-6a10-7d2e-8b4f-1c3e5a7b9d03",
+  "batchId": "0199a3c2-6a10-7d2e-8b4f-1c3e5a7b9d04",
+  "requestedAt": "2026-12-24T00:00:00+00:00",
+  "basisRevision": 1,
+  "completedAt": "2026-12-24T00:00:04+00:00",
+  "revision": 2,
+  "result": {
+    "lookupId": "7c1e4b5a-90d2-4f3b-8a6e-2d5f7b9c1e33",
+    "complete": false,
+    "incomplete": ["PAGE_NOT_READ", "JUDGMENTS_NOT_READ"],
+    "coverage": {
+      "indexReadAt": "2026-12-23T23:57:00+00:00",
+      "judgments": { "from": "2026-06-01", "through": "2026-12-22", "notRead": 1, "kinds": ["M"], "courts": [] }
+    },
+    "leftOut": 2,
+    "judgments": [
+      { "judgmentId": "TEST,115,example,1,20260601,1", "pageId": "3ad8ee6ea713f7475a18e8e06d69b87d61829dac132b4e59398dadd5b5161055", "pinned": true },
+      { "judgmentId": "TEST,115,example,2,20260715,1", "pageId": "3ce195ec704508be898b2632a62ffb4598be076ee5a0361a44b3b38684ef5a4f", "pinned": false }
+    ]
+  }
+}

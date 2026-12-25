@@ -27,9 +27,9 @@ internal static class CaseProblems
 
     public static ProblemHttpResult Pages(Aml.Services.Cases.Intake.PagesRefused refused) =>
         refused.Unusable.Count > 0
-            ? Of(PageUnusable, "Some named pages cannot be used.", "Name only pages that GET /api/pages/{pageId} returns READ; a REFUSED or FAILED page can be sent to POST /api/pages again on a later day.",
+            ? Of(PageUnusable, "Some named pages cannot be used.", "Name only pages that GET /api/v1/pages/{pageId} returns READ; a REFUSED or FAILED page can be sent to POST /api/v1/pages again on a later day.",
                 [.. refused.Unusable.Select(p => (object)new { parameter = "pageIds", pageId = p.PageId, status = p.Status, problem = p.Problem })])
-            : Of(StatusCodes.Status409Conflict, PageNotReady, "Some named pages are still being fetched.", "Wait until GET /api/pages/{pageId} returns READ, then send the request again.",
+            : Of(StatusCodes.Status409Conflict, PageNotReady, "Some named pages are still being fetched.", "Wait until GET /api/v1/pages/{pageId} returns READ, then send the request again.",
                 [.. refused.NotReady.Select(id => (object)new { parameter = "pageIds", pageId = id, status = "PENDING" })]);
 
     private static readonly string PageUrlsFix = $"Send pageUrls with at most {Core.Cases.PageUrls.Max} URLs, each an absolute http or https URL, without a user name or password, "

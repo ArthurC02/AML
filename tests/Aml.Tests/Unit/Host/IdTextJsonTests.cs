@@ -1,11 +1,12 @@
 using System.Text.Json;
 using Aml.Core.Cases;
+using Aml.Core.Cases.JudgmentLookups;
 using Aml.Core.Search;
 
 namespace Aml.Tests.Unit.Host;
 
 /// <summary>
-/// An id that checks nothing but null text (CaseId, JobId, BatchId, IdempotencyKey, SearchId, TriggerEventId, ProfileId) is in the
+/// An id that checks nothing but null text (CaseId, JobId, BatchId, IdempotencyKey, SearchId, LookupId, TriggerEventId, ProfileId) is in the
 /// stored and wire JSON exactly the string it replaced: its text as a value or a dictionary key, a null id left out when
 /// written and read back as null, and any other token refused.
 /// </summary>
@@ -25,6 +26,8 @@ public class IdTextJsonTests
         Assert.Equal(new IdempotencyKey("k-1"), JsonSerializer.Deserialize<IdempotencyKey>("\"k-1\"", AmlJson.Options));
         Assert.Equal("\"p-1\"", JsonSerializer.Serialize(new ProfileId("p-1"), AmlJson.Options));
         Assert.Equal(new ProfileId("p-1"), JsonSerializer.Deserialize<ProfileId>("\"p-1\"", AmlJson.Options));
+        Assert.Equal("\"l-1\"", JsonSerializer.Serialize(new LookupId("l-1"), AmlJson.Options));
+        Assert.Equal(new LookupId("l-1"), JsonSerializer.Deserialize<LookupId>("\"l-1\"", AmlJson.Options));
     }
 
     private sealed record Payload(JobId JobId, BatchId BatchId);
@@ -50,6 +53,7 @@ public class IdTextJsonTests
         Assert.Throws<ArgumentNullException>(() => new SearchId(null!));
         Assert.Throws<ArgumentNullException>(() => new TriggerEventId(null!));
         Assert.Throws<ArgumentNullException>(() => new ProfileId(null!));
+        Assert.Throws<ArgumentNullException>(() => new LookupId(null!));
     }
 
     [Fact]

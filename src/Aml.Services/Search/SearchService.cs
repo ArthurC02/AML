@@ -14,9 +14,8 @@ public sealed record SearchJob(SearchId SearchId);
 /// <summary>Never a query text or a name.</summary>
 public delegate void SearchObserver(SearchId searchId, SearchRunStatus status, int queriesSent, int pagesKept);
 
-/// <summary>The grounding search, on the bank host in either mode (external-sources.md#grounding-search-source-3).</summary>
-public sealed class SearchService(ISearchStore store, KeptPages pages, SearchOptions options, TimeProvider clock,
-    IWebSearch? search = null, SearchObserver? observe = null)
+public sealed class SearchService(ISearchStore store, SearchOptions options, TimeProvider clock,
+    IGroundingSearch? search = null, SearchObserver? observe = null)
 {
     public bool Configured => search is not null;
 
@@ -35,36 +34,35 @@ public sealed class SearchService(ISearchStore store, KeptPages pages, SearchOpt
     public async Task<SearchRun> GetAsync(SearchId searchId, CancellationToken ct) =>
         await store.GetAsync(searchId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Search {searchId} is not stored");
 
-    /// <summary>Stored before its pages are submitted, so a failed submit repeats no paid query carrying the subject's name.</summary>
+    /// <summary>Stored after each query, so a failed attempt repeats no answered one: a query is paid for, and carries the subject's
+    /// name. SearchedAt, from which the wait for the pages counts, is set once none is left.</summary>
     public async Task<SearchRun> SearchOnceAsync(SearchRun run, Func<ScreenedSubject> subject, JobAttempt attempt, CancellationToken ct)
     {
-        if (run.SearchedAt is null)
+        if (run.SearchedAt is not null) return run;
+        var screened = subject();
+        run = run with { Problem = null, CompletedAt = null, Provider = search!.Provider, Queries = run.Queries ?? [], Results = run.Results ?? [], AllowedHosts = run.AllowedHosts ?? [] };
+        foreach (var query in SearchQueries.Build(screened.Names, screened.IsEntity, options.MaxQueries).ExceptBy(run.Queries!.Select(q => q.Text), q => q.Text).ToList())
         {
-            run = await SearchedAsync(run, subject(), ct).ConfigureAwait(false);
+            run = await AskedAsync(run, query, attempt, ct).ConfigureAwait(false);
             await SaveAsync(run, attempt, ct).ConfigureAwait(false);
-            Observe(run);
         }
-        if (KeptPages.Submitted(run)) return run;
-        var results = await pages.SubmitAsync(run.Results!, ct).ConfigureAwait(false);
-        // The wait for the pages counts from their submit: a page requested after SearchedAt is one queued again.
-        run = run with { Status = SearchRunStatus.Waiting, Problem = null, CompletedAt = null, SearchedAt = clock.GetUtcNow(), Results = results };
+        run = run with { Status = SearchRunStatus.Waiting, SearchedAt = clock.GetUtcNow() };
         await SaveAsync(run, attempt, ct).ConfigureAwait(false);
+        Observe(run);
         return run;
     }
 
-    private async Task<SearchRun> SearchedAsync(SearchRun run, ScreenedSubject screened, CancellationToken ct)
+    private async Task<SearchRun> AskedAsync(SearchRun run, SearchQuery query, JobAttempt attempt, CancellationToken ct)
     {
-        var queries = SearchQueries.Build(screened.Names, screened.IsEntity, options.MaxQueries).ToList();
-        var found = await SendAsync(queries, ct).ConfigureAwait(false);
+        if (query.Outcome != SearchQueryOutcome.Sent) return run with { Queries = [.. run.Queries!, query] };
+        await attempt.BeforeWrite().ConfigureAwait(false);
+        var answer = await search!.SearchAsync(query.Text, SearchQueries.ResultsPerQuery, ct).ConfigureAwait(false);
         return run with
         {
-            Status = SearchRunStatus.Waiting,
-            Problem = null,
-            CompletedAt = null,
-            Provider = search!.Provider,
-            SearchedAt = clock.GetUtcNow(),
-            Queries = queries,
-            Results = pages.Filter(found),
+            // The suggestions are kept with the query for display beside its results, as the provider requires.
+            Queries = [.. run.Queries!, query with { SearchSuggestions = answer.SearchSuggestions }],
+            Results = SearchFilter.Joined(run.Results!, run.Queries!.Count + 1, answer.Results),
+            AllowedHosts = [.. run.AllowedHosts!.Union(answer.AllowedHosts, StringComparer.Ordinal)],
         };
     }
 
@@ -72,20 +70,6 @@ public sealed class SearchService(ISearchStore store, KeptPages pages, SearchOpt
     {
         await attempt.BeforeWrite().ConfigureAwait(false);
         if (!await store.SaveAsync(run, attempt.LeaseOwner, ct).ConfigureAwait(false)) throw LeaseLost(run.SearchId);
-    }
-
-    // Each query sent, in order, numbered from 1 among all the queries built.
-    private async Task<List<(int, IReadOnlyList<WebSearchResult>)>> SendAsync(List<SearchQuery> queries, CancellationToken ct)
-    {
-        var found = new List<(int, IReadOnlyList<WebSearchResult>)>();
-        foreach (var i in Enumerable.Range(0, queries.Count).Where(i => queries[i].Outcome == SearchQueryOutcome.Sent))
-        {
-            var answer = await search!.SearchAsync(queries[i].Text, SearchQueries.ResultsPerQuery, ct).ConfigureAwait(false);
-            found.Add((i + 1, answer.Results));
-            // Kept with the query for display beside its results, as the provider requires.
-            queries[i] = queries[i] with { SearchSuggestions = answer.SearchSuggestions };
-        }
-        return found;
     }
 
     public async Task SaveIntentAsync(SearchId searchId, SearchWriteIntent intent, JobAttempt attempt, CancellationToken ct)
@@ -106,11 +90,9 @@ public sealed class SearchService(ISearchStore store, KeptPages pages, SearchOpt
             Problem = null,
             CompletedAt = clock.GetUtcNow(),
             Revision = revision,
-            Results = [.. settled.Run.Results!.Select(r => settled.Settled.TryGetValue(r, out var s) ? s : r)],
         };
         await SaveAsync(run, attempt, ct).ConfigureAwait(false);
         Observe(run);
-        await pages.ReleaseAsync(run.SearchId, settled.Kept, ct).ConfigureAwait(false);
     }
 
     public static JobOutcome? Outcome(Exception e) => e switch

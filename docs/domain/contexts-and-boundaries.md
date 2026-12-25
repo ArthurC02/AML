@@ -14,10 +14,10 @@ The parts the domain is cut into, the side of the bank's boundary each runs on, 
 
 | Context | Responsibility | Side |
 |---|---|---|
-| Shared kernel | the values every other Context shares: evidence, dates known to the year, month or day, the codes evidence carries, text cleaning, the reading and comparing of names, countries, document numbers and addresses, the ways a call through the platform contract fails, and the identifiers passed between Contexts (a Case's, a job's, a batch's and an idempotency key, each its text and never null; a received page's id; a Profile's key, a list's or a page person's or firm's) | both |
+| Shared kernel | the values every other Context shares: evidence, dates known to the year, month or day, the codes evidence carries, text cleaning, the reading and comparing of names, countries, document numbers and addresses, the ways a call through the platform contract fails, and the identifiers passed between Contexts (a Case's, a job's, a batch's and an idempotency key, each its text and never null; a public document's id, a court judgment's own id and the document key; a Profile's key, a list's or that of a person or firm of a public document) | both |
 | Parties and lists | the screened subject and the list Profiles as read, with their documents' comparable keys; finding a subject's candidate Profiles in the list; merging Profiles that describe the same person when the list is built; each country's published name statistics and the estimate of how many people bear a name | the bank |
-| Public text reading | reading public text (attached news, received pages; not a Profile's notes) into the persons it names, their legal stage, the events and the values stated next to a name, and judging a page's finance-related negative content; it decides nothing | the platform reads attached news for the legal stage and the digests, and reads and judges received pages; the bank reads the values attached news states next to a Profile person's name, and cites and summarises each digest |
-| Search | the grounding search's rules: the queries built from the screened subject's names, the filtering of results by the allowlist, and whether a found page may enter the Case | the bank; the platform only runs a query on the search service |
+| Public text reading | collecting court judgments; reading public text (attached news, received pages, court judgments; not a Profile's notes) into the persons it names, their legal stage, the events and the values stated next to a name, and judging a page's finance-related negative content; it decides nothing | the platform reads attached news for the legal stage and the digests, reads and judges received pages, and collects and reads court judgments; the bank reads the values attached news states next to a Profile person's name, and cites and summarises each digest |
+| Search | the grounding search's rules: the queries built from the screened subject's names, the judging of results by the allowlist, and whether a found page may enter the Case | the bank builds the queries and lets a found page into the Case; the platform runs a query on the search service, judges its results by the allowlist and reads the pages of those kept |
 | Identity adjudication | whether a screened subject and a candidate Profile are the same person: `NO_MATCH`, `REVIEW`, `PROBABLE_MATCH` or `MATCH`, each on its evidence; reading a Profile's notes for the birth dates and events the identity rules weigh; the judgement numbers applied to a name's estimate (dependence factor, namesake limit) | the bank |
 | Case | one Case analysed: the Case's own received URLs; a page person or firm taken as a candidate; each candidate's source condition, its combination with identity, the advisory disposition recommendation, the score's account of the evidence, the explanation, the code catalog, and the Case's append-only revisions | the bank |
 
@@ -47,7 +47,10 @@ So a technology's or vendor's name appears only in its adapter and at the compos
 ### Terms
 
 - **Query**: what the system sends to a search service: name forms and fixed keywords, under the [query rules](#queries).
-- **Lookup**: the bank's system asking the platform for the public data it collected, as the [flow A lookup](../feature/system-overview.md#the-flow-a-lookup) describes.
+- **Court judgment**: a public document of its own kind, known by the id the Judicial Yuan gives it and not by a web address. The platform collects judgments on a schedule from the source that publishes them, knowing no customer; nobody submits one by its URL. One its source withdraws is removed, with every fact read from it.
+- **Lookup**: the bank's system asking the platform, by a name, for the persons of the public documents it holds: court judgments, which it collects on a schedule, and news, only what was submitted to it before by its URL and kept. As the [flow A lookup](../feature/system-overview.md#the-flow-a-lookup) describes.
+- **Judgment lookup of a Case**: the lookup asked for one Case and for judgments alone. The judgments it finds are kept with the Case; an incomplete one is said on the Case as such, never as nothing found.
+- **Judgment coverage**: the first and the last of an unbroken run of days whose judgments, those its source lists as changed that day for the kinds and courts collected, have each been read, withdrawn or given up; how many of them are not read, one listed under an id that cannot be parsed included; and those kinds and courts, since a judgment of another was never looked for. While any is not read a lookup is not complete. A day with a judgment still waiting to be read is not covered, nor is any after it. A day its source does not list is covered only once a later day is listed. A day missed begins the coverage anew. Without one a lookup says that judgments are not collected, never that there is none.
 
 ### What stays inside the bank
 
@@ -60,7 +63,7 @@ So a technology's or vendor's name appears only in its adapter and at the compos
 ### Exits for customer data
 
 - **The keyword search** (the grounding search): the screened subject's name forms (as written, Traditional, romanized) with fixed keyword lists, to the search service ([queries](#queries)).
-- **The lookup of collected public data**: the name forms and the customer's birth year, the year only, and only for a customer whose full date of birth is known ([the lookup](../feature/system-overview.md#the-flow-a-lookup)).
+- **The lookup of the judgments and news the platform holds**: the name forms and the customer's birth year, the year only, and only for a customer whose full date of birth is known, and whether the customer is a natural or a legal person ([the lookup](../feature/system-overview.md#the-flow-a-lookup)). The name forms are the screened subject's own, as screened. A legal person is not looked up, so nothing of one leaves here.
 
 ### List data that leaves with a Case
 
@@ -109,9 +112,12 @@ What is sent and what it shows:
 
 ### What the platform keeps
 
-- Of a keyword search: nothing, its results included; it keeps and logs nothing of a query, its request line holding the operation, the status and the request id (keeping the results would be a new decision).
-- Of the pages the bank kept from a search's results: they carry no query and no name of the customer, and the platform never learns which of them, or which person or firm on them, resembled the customer.
+- Of a page received by its URL: the page and what was read of it. It is public data, named by its URL alone.
+- Of a keyword search: nothing of the query and nothing of its results as an answer; it logs nothing of a query, its request line holding the operation, the status and the request id (keeping the results would be a new decision).
+- Of the pages a search's results named and the allowlist kept: the page is held only as long as the run that searched for it can still need it, then removed by the platform itself. No caller says how long a page is held, and none can remove a page. Such a page carries no query and no name of the customer, and the platform never learns which of them, or which person or firm on them, resembled the customer.
+- A page both received by its URL and found by a search is kept as received.
 - Of a lookup: nothing.
+- Of the collection of court judgments: the judgments and how far the collection has come, public data alone.
 - Of a request carrying list data with a Case: [nothing that ties it to a Case](#list-data-that-leaves-with-a-case).
 
 ### Models that read for the bank

@@ -155,6 +155,8 @@ The mapping applies to every mapped category whose flag is `MISSING`, and so to 
 
 - A person read from a page the Case names has no flags and no category. Its one condition is ADVERSE_MEDIA, from the page reading, with the stage the page reading voted for that person ([external sources](../feature/external-sources.md#matched-against-the-customer)).
 - A victim's or an official's role word the rules read next to the name, with no suspect's, gives `NOT_HIT` with `PAGE_PERSON_NOT_SUSPECT`; a suspect's word on any mention wins.
+- The same person with a stage read as CONVICTED is `UNKNOWN` with `PAGE_ROLE_AGAINST_CONVICTION`, neither `NOT_HIT` nor `HIT`: the role and the conviction contradict each other, and a lawyer or a judge can be the one convicted (律師張文華遭判刑). Any other stage leaves `NOT_HIT`: the sentence saying whom a prosecutor indicted often gives the prosecutor or the victim that stage too ([measured](../plan/poc-delivery-plan.md#a-stage-read-for-a-victim-or-an-official-measured)).
+- A former official's title (前法官, 前檢察官, 前律師) is no official's word and gives no `NOT_HIT`: the title names a past post, not a part in the matter reported, and such a person may be its suspect. 前 before a suspect's, a victim's or a witness's word changes nothing.
 - 證人 (witness) concludes nothing: a judgment cites a co-defendant's or an accomplice's testimony as 證人, so a witness is treated as any person with no role word.
 - A witness's word ranks above an official's across a person's mentions, so a person written once as 證人 and once with an official's title is treated as a witness and is not concluded `NOT_HIT`.
 - The news models' party is not used for this, since a model's role is not measured.
@@ -476,8 +478,21 @@ A pair whose result is REVIEW carries `SUBJECT_KEY_DATA_MISSING`, 資料不足, 
 
 ## Sources that may enter a Case
 
-- Besides the Sanction / PEP list Profiles, the customer is matched against three external sources: court judgments from the Judicial Yuan open data, a news page whose URL is received, and a grounding search.
+- Besides the Sanction / PEP list Profiles, the customer is matched against three external sources:
+  - court judgments, collected on a schedule from the Judicial Yuan's open data and looked up by name;
+  - news, read on demand when its URL is submitted, and kept. No news is collected on a schedule;
+  - a grounding search, run on demand by its query, of which the platform keeps nothing.
 - Each external source ends as source Profiles matched like a list Profile, so identity, source condition, scoring rule and explanation do not change per source.
+- A judgment is not a web page: it is the court's own document, cited by the court's id. Its persons and firms enter a Case, are compared and raise a condition by the rules for a page's below.
+
+### Judgments found by a lookup
+
+- A judgment the [lookup](contexts-and-boundaries.md#terms) finds is taken into the Case whatever its page judgment says: the [found-page gate](#the-found-page-gate) is for what a search engine returned from anywhere, and a judgment comes from the court alone, found by a name it states. (*briefing*, 2026-12-24, not a user ruling).
+- A lookup is complete only when nothing could have been missed; otherwise the Case says why, and that no judgment found is not that none exists.
+- What a lookup does not list says nothing of a judgment the Case holds. Each judgment held is asked for by its own id at every lookup, and leaves the Case's input only when the platform answers that it has no such document, whatever the lookup's completeness; one found, still waiting to be read or not answered for stays. Earlier revisions keep it (*briefing*, 2026-12-25, not a user ruling).
+- An incomplete lookup does not hold a Case open (*briefing*, not a user ruling; [open](../plan/open-questions.md#target-architecture)).
+- Persons of the same name left out because every value stated of them is far from the birth year are counted on the Case, not shown.
+- A legal person is not looked up yet, and the Case says so.
 
 ### The domain allowlist
 
@@ -539,7 +554,7 @@ A pair whose result is REVIEW carries `SUBJECT_KEY_DATA_MISSING`, 資料不足, 
 ### The found-page gate
 
 - A page the grounding search found is read further into the Case only when judged negative or not judged; the others are recorded with their outcome, and nothing of them reaches the Case.
-- A found page not read (refused or failed) gives the Case nothing.
+- A found page not read (refused, failed, gone, not settled in time, or never submitted for reading) gives the Case no evidence, and the Case says how many there were: a search with pages not read is not a search that found nothing.
 - A found page whose final URL, after its redirects, is off the allowlist is recorded and not taken into the Case.
 - A found page judged `NOT_NEGATIVE` is recorded with that outcome and not taken into the Case.
 - Every other found page read is taken into the Case: judged negative, judged without an answer, or not judged, the missing judgment shown.

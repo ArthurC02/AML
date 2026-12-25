@@ -46,7 +46,7 @@ public sealed class CasePagesService(IJobStore jobs, ICaseStore cases, CaseServi
     {
         var all = urls.SelectMany(u => u.Canonical).ToList();
         if (all.Count == 0) return [.. urls.Select(_ => new Dictionary<string, string>())];
-        await pages.SubmitAsync(all, transient: false, ct).ConfigureAwait(false);
+        await pages.SubmitAsync(all, ct).ConfigureAwait(false);
         var found = await pages.SettleAsync(all.Select(PageId.Of), TimeSpan.Zero, ct).ConfigureAwait(false);
         return [.. urls.Select(u => u.Canonical.Count == 0 ? new Dictionary<string, string>()
             : Files(u.Canonical.Select(PageId.Of), found, waitOver: false, new Dictionary<string, string>(StringComparer.Ordinal), null))];
@@ -81,7 +81,7 @@ public sealed class CasePagesService(IJobStore jobs, ICaseStore cases, CaseServi
         var updated = Files(job.PageIds.Distinct(), found, waitOver: true, new Dictionary<string, string>(files),
             files.Any(f => RequestedPages.IsFile(f.Key)) ? RequestedPages.In(files) : null);
         return (job.CaseId, await CasePageReanalysis.ReanalyzeAsync(analyses, caseFiles, basis, files, updated,
-            new RevisionWrite(beforeWrite, IfStageAnswerMissing: lastAttempt), ct).ConfigureAwait(false));
+            beforeWrite, lastAttempt, ct).ConfigureAwait(false));
     }
 
     public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)

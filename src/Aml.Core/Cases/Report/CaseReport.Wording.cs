@@ -60,6 +60,9 @@ public sealed partial record CaseReport
         public const string NotEvaluated = "無法評估的名單";
         public const string UnreadRows = "無法讀取的疑似名單列（案件資訊行號）";
         public const string PagesNotRead = "案件網址中未讀入的網頁數";
+        public const string JudgmentLookup = "裁判書查詢";
+        public const string JudgmentLookupRun = "裁判書查詢編號";
+        public const string WebSearch = "網頁搜尋";
         public const string Content = "內容";
         public const string FullContent = "完整：含識別值與比對值，依個人資料規定保管";
         public const string SummaryContent = "摘要：不含識別值與比對值，個人資料只含姓名";
@@ -68,6 +71,8 @@ public sealed partial record CaseReport
 
         public static string NotEffective(int? effective) =>
             $"此 revision 不是生效 revision；{(effective is { } e ? $"生效 revision 為 {e}" : "尚無生效 revision")}";
+
+        public static string LookupOfRevision(string lookupId) => $"{lookupId}（此 revision 所載的查詢；之後的查詢若結果相同，不另寫 revision，最近一次見案件摘要的 judgmentLookup）";
 
         public static string ChangeCount(int count) => $"{count} 項，見「變更」";
     }
@@ -270,7 +275,7 @@ public sealed partial record CaseReport
 
     private static readonly (string Name, IReadOnlyList<ReportColumn> Columns) CodesTable = ("代碼",
     [
-        new("代碼", "code", "代碼（/api/codes/{code}）"),
+        new("代碼", "code", "代碼（/api/v1/codes/{code}）"),
         new("類別", "kind", "代碼類別"),
         new("中文名稱", "name", "中文名稱"),
         new("說明", "description", "一行說明"),

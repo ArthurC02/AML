@@ -14,7 +14,7 @@ namespace Aml.Services.PublicTextReading.Pages;
 /// <summary>The FETCH_PAGE job's payload: never customer data.</summary>
 public sealed record PageJob(PageId PageId, string Url);
 
-public sealed class PageFetcher(IPageStore store, IPublicPages pages, PageReader reader, TimeProvider clock) : IJobHandler
+public sealed class PageFetcher(IPageStore store, IPublicPages pages, PageReader reader, TimeProvider clock, IPublicJudgments? judgments = null) : IJobHandler
 {
     public string JobType => JobTypes.FetchPage;
 
@@ -55,11 +55,12 @@ public sealed class PageFetcher(IPageStore store, IPublicPages pages, PageReader
     {
         var stored = await store.GetAsync(job.PageId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Page {job.PageId} is not stored");
         if (StoredByJob(stored, jobId)) return;
-        var fetched = await pages.FetchAsync(new Uri(job.Url), ct).ConfigureAwait(false);
-        if (fetched.Transient && !lastAttempt) throw new PageFetchRetryException(fetched.Problem!);
+        var fetched = stored.Page.JudgmentId is { } judgment ? await FetchAsync(judgment, ct).ConfigureAwait(false) : await pages.FetchAsync(new Uri(job.Url), ct).ConfigureAwait(false);
+        // A closed source was not asked, so even the last attempt learnt nothing of the judgment.
+        if (fetched.Transient && (!lastAttempt || fetched.Problem == JudgmentProblems.SourceClosed)) throw new PageFetchRetryException(fetched.Problem!);
         var fetchedAt = clock.GetUtcNow();
         var published = PageReadings.Published(fetched, fetchedAt);
-        var reading = await reader.ReadAsync(job.PageId, fetched, fetchedAt, published, lastAttempt, deadline, ct).ConfigureAwait(false);
+        var reading = await reader.ReadAsync(stored.Page, fetched, fetchedAt, published, lastAttempt, deadline, ct).ConfigureAwait(false);
         // The read before the fetch is not stale here: the save writes only the columns set below, by page and job id.
         var outcome = stored.Page with
         {
@@ -83,6 +84,9 @@ public sealed class PageFetcher(IPageStore store, IPublicPages pages, PageReader
         // False when the page was queued again under another job since; that job stores its own outcome.
         await store.SaveAsync(stored with { Page = outcome, JobId = jobId }, ct).ConfigureAwait(false);
     }
+
+    private Task<PageFetch> FetchAsync(JudgmentId judgment, CancellationToken ct) =>
+        judgments?.FetchAsync(judgment, ct) ?? Task.FromResult(new PageFetch(null, null, null, null, null, JudgmentProblems.NotConfigured, Transient: true));
 
     // A retry's replay (pipeline-api-and-batch.md#controls): FAILED comes only from a last attempt or a dead job, so a rerun refetches it.
     private static bool StoredByJob(PageUnderJob stored, JobId jobId) =>

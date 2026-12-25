@@ -18,7 +18,7 @@ public sealed class PageReader(TimeProvider clock, INewsModel? newsModel = null,
 
     private readonly IStageReader[] stageModels = [.. stageReaders ?? []];
 
-    public async Task<PageReading?> ReadAsync(PageId pageId, PageFetch fetched, DateTimeOffset fetchedAt, (PartialDate? On, PublicationSource Source) published,
+    public async Task<PageReading?> ReadAsync(PageRecord page, PageFetch fetched, DateTimeOffset fetchedAt, (PartialDate? On, PublicationSource Source) published,
         bool lastAttempt, DateTimeOffset? deadline, CancellationToken ct)
     {
         if (fetched.Text is not { } text) return null;
@@ -27,13 +27,13 @@ public sealed class PageReader(TimeProvider clock, INewsModel? newsModel = null,
         var fetchedOn = DateOnly.FromDateTime(fetchedAt.UtcDateTime);
         var model = NewsModelMemo.ForReading(newsModel, stageModels, asksModels: true);
         var readers = await StageReadAhead.ReadersAsync(stageModels, asksModels: true,
-            r => PageReadings.Read(pageId, text, model, r, fetched.TableRows, reportDate, fetchedOn),
+            r => PageReadings.Read(page.PageId, text, model, r, fetched.TableRows, reportDate, fetchedOn, page.JudgmentId),
             clock, observeStageReader, observeStageCall, ct).ConfigureAwait(false);
-        var reading = PageReadings.Read(pageId, text, model, readers, fetched.TableRows, reportDate, fetchedOn);
+        var reading = PageReadings.Read(page.PageId, text, model, readers, fetched.TableRows, reportDate, fetchedOn, page.JudgmentId);
         if (!lastAttempt && PageReadings.StageAnswerMissing(reading)) throw new StageAnswerMissingException();
         // The persons above are read whatever the judgment says.
         if (pageJudge is null) return reading;
-        var judgment = await JudgeAsync(pageJudge, pageId, text, deadline, ct).ConfigureAwait(false);
+        var judgment = await JudgeAsync(pageJudge, page.PageId, text, deadline, ct).ConfigureAwait(false);
         if (!lastAttempt && judgment.Status == PageJudgmentStatus.Unanswered) throw new StageAnswerMissingException();
         return reading with { Judgment = judgment };
     }

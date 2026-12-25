@@ -3,8 +3,10 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Explanation;
+using Aml.Core.Cases.JudgmentLookups;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DirectMatches;
+using Aml.Core.PublicTextReading.Lookups;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Ids;
@@ -13,7 +15,7 @@ namespace Aml.Core.Cases.State;
 
 public sealed record HitLine(
     [property: Description("hit 編號")] int HitNumber,
-    [property: Description("名單編號（/api/profiles 路由使用）")] ProfileId ProfileId,
+    [property: Description("名單編號（/api/v1/profiles 路由使用）")] ProfileId ProfileId,
     [property: Description("名單鍵（DJ:<名單編號>）")] ProfileKey ProfileKey,
     [property: Description("名單主要姓名")][property: Sensitivity(Sensitivity.Personal)] string? ProfileName,
     [property: Description("此組合的對外結果")] ScreeningAssessment PairResult,
@@ -40,10 +42,10 @@ public sealed record PageUrlCounts(
 /// <summary>The Case's PIN_CASE_PAGES job (external-sources.md#received-url-source-2), as its job row stands.</summary>
 public sealed record PageReadingJob(
     [property: Description("工作編號")] JobId JobId,
-    [property: Description("工作所在的批次編號：工作為 DEAD_LETTER 時，以 POST /api/batches/{batchId}/rerun 重新執行")] BatchId BatchId,
+    [property: Description("工作所在的批次編號：工作為 DEAD_LETTER 時，以 POST /api/v1/batches/{batchId}/rerun 重新執行")] BatchId BatchId,
     [property: Description("工作狀態：PENDING（等待執行，或網頁仍在讀取而延後）、RUNNING、SUCCEEDED、DEAD_LETTER；PENDING 與 RUNNING 表示仍有網頁在讀取")] string Status,
     [property: Description("工作寫入的 revision；尚未完成或未寫入時為 null")] int? Revision,
-    [property: Description("最近一次的錯誤或延後代碼（如 CASE_PAGES_PENDING），見 /api/codes；完成時為 null")] string? ErrorCode);
+    [property: Description("最近一次的錯誤或延後代碼（如 CASE_PAGES_PENDING），見 /api/v1/codes；完成時為 null")] string? ErrorCode);
 
 public sealed record CaseSummary(
     [property: Description("案件編號")] CaseId CaseId,
@@ -62,18 +64,41 @@ public sealed record CaseSummary(
     [property: Description("完整紀錄：生效 revision，沒有時為最新 revision")] string? Revision,
     [property: Description("revision 清單的連結")] string Revisions,
     [property: Description("建立案件時收到的網址（pageUrls）：已固定、仍在讀取與未讀入的網頁數；只在建立案件的回應中")] PageUrlCounts? PageUrls = null,
-    [property: Description("讀取案件網址的工作；案件沒有此工作時省略")] PageReadingJob? PageReading = null);
+    [property: Description("讀取案件網址的工作；案件沒有此工作時省略")] PageReadingJob? PageReading = null,
+    [property: Description("案件最近一次裁判書查詢未查到什麼；complete 為 false 時不得將 result 視為查無裁判書；從未查詢時省略")] LatestLookupState? JudgmentLookup = null,
+    [property: Description("案件最近一次網頁搜尋未讀取什麼；不是 COMPLETED 或 pagesNotRead 大於 0 時，不得將 result 視為查無相關網頁；從未搜尋時省略")] LatestSearchState? WebSearch = null);
+
+/// <summary>The Case's latest judgment lookup as its run stands: later than the effective revision's when it wrote none.</summary>
+public sealed record LatestLookupState(
+    [property: Description("查詢編號（GET /api/v1/cases/{caseId}/lookups/{lookupId}）")] LookupId LookupId,
+    [property: Description("QUEUED 尚未執行；COMPLETED 已查詢；NOT_SUPPORTED 受檢對象是法人，未送出查詢；FAILED 查詢失敗")] LookupRunStatus Status,
+    [property: Description("true：已查詢且沒有任何缺漏原因；尚未執行或失敗時為 false")] bool Complete,
+    [property: Description("缺漏原因代碼（JUDGMENT_LOOKUP_GAP、LOOKUP_INCOMPLETE）；完整時為空，QUEUED、FAILED 時省略")] IReadOnlyList<string>? Incomplete,
+    [property: Description("姓名索引的讀取時間與裁判書的收集範圍；未送出查詢、QUEUED、FAILED 時省略")] LookupCoverage? Coverage)
+{
+    public static LatestLookupState? Of(JudgmentLookupRun? run) =>
+        run is null ? null : new(run.LookupId, run.Status, run.Result is { Complete: true }, run.Result?.Incomplete, run.Result?.Coverage);
+}
+
+/// <summary>The Case's latest grounding search as its run stands.</summary>
+public sealed record LatestSearchState(
+    [property: Description("搜尋編號（GET /api/v1/cases/{caseId}/searches/{searchId}）")] SearchId SearchId,
+    [property: Description("QUEUED 尚未執行；WAITING 等待網頁讀完；COMPLETED 完成；FAILED 搜尋失敗")] SearchRunStatus Status,
+    [property: Description("應讀而未讀取的網頁數；大於 0 時不得視為查無相關網頁；完成前省略")] int? PagesNotRead)
+{
+    public static LatestSearchState? Of(SearchRun? run) => run is null ? null : new(run.SearchId, run.Status, run.PagesNotRead);
+}
 
 public sealed record EvidenceLine(
     [property: Description("證據群組")] EvidenceGroup Group,
     [property: Description("比對狀態")] ComparisonStatus Status,
     [property: Description("強度")] Strength Strength,
-    [property: Description("細節代碼，見 /api/codes")] string? Detail);
+    [property: Description("細節代碼，見 /api/v1/codes")] string? Detail);
 
 public sealed record HitSummary(
     [property: Description("hit 編號")] int HitNumber,
     [property: Description("所屬 revision")] int Revision,
-    [property: Description("名單編號（/api/profiles 路由使用）")] ProfileId ProfileId,
+    [property: Description("名單編號（/api/v1/profiles 路由使用）")] ProfileId ProfileId,
     [property: Description("名單鍵（DJ:<名單編號>）")] ProfileKey ProfileKey,
     [property: Description("名單主要姓名")][property: Sensitivity(Sensitivity.Personal)] string? ProfileName,
     [property: Description("成立（HIT）的名單條件類型")] IReadOnlyList<ListType>? SourceConditions,
@@ -82,7 +107,7 @@ public sealed record HitSummary(
     [property: Description("第三階段決策表列號")] int? Stage3Row,
     [property: Description("此組合的對外結果")] ScreeningAssessment PairResult,
     [property: Description("複核優先序")] ReviewPriority? ReviewPriority,
-    [property: Description("身分判斷的理由碼，見 /api/codes")] IReadOnlyList<string>? ReasonCodes,
+    [property: Description("身分判斷的理由碼，見 /api/v1/codes")] IReadOnlyList<string>? ReasonCodes,
     [property: Description("決定性證據，最多 3 筆：直接證件相符為證件；姓名與出生日期直接相符為出生日期；比對權重判定是同一人與第三階段第 2～5 列為依強度排序的支持；其他情況為細節代碼列在理由碼中的衝突，依理由碼順序")] IReadOnlyList<EvidenceLine>? DecisiveEvidence,
     [property: Description("第三階段第 6 列且沒有不一致時的說明")] string? EvidenceNote,
     [property: Description("對比式解釋，見 hit 明細")] IReadOnlyList<WouldChangeIf>? WouldChangeIf,
@@ -105,9 +130,9 @@ public static class CaseViews
     public const int MaxHits = 10;
     public const int MaxEvidence = 3;
 
-    public static string HitLink(CaseId caseId, int hit, int revision) => $"/api/cases/{caseId}/hits/{hit}?revision={revision}&view=summary";
+    public static string HitLink(CaseId caseId, int hit, int revision) => $"{BusinessApi.Root}/cases/{caseId}/hits/{hit}?revision={revision}&view=summary";
 
-    public static string RevisionsLink(CaseId caseId) => $"/api/cases/{caseId}/revisions";
+    public static string RevisionsLink(CaseId caseId) => $"{BusinessApi.Root}/cases/{caseId}/revisions";
 
     public static string RevisionLink(CaseId caseId, int revision) => $"{RevisionsLink(caseId)}/{revision}";
 
@@ -146,6 +171,8 @@ public static class CaseViews
         var byResult = ResultLabels.InOrder.Where(counts.ContainsKey).Select(label => CaseViewWords.LabelCount(label, counts[label]));
         return CaseViewWords.Conclusion(ResultLabels.Of(effective.CaseResult), EnumCodes.Code(effective.CaseResult), effective.Revision, hits.Count, string.Concat(byResult))
             + (RequestedPages.NotRead(effective.Result.RequestedPages) is > 0 and var notRead ? CaseViewWords.PagesNotRead(effective.Result.RequestedPages!.Count, notRead) : "")
+            + CaseViewWords.Added(JudgmentLookupWords.Said(effective.Result.JudgmentLookup))
+            + CaseViewWords.Added(SearchWords.Said(effective.Result.LatestSearch))
             + (newerRevisionIncomplete ? CaseViewWords.NewerIncomplete(c.CurrentRevision) : "");
     }
 
@@ -156,7 +183,7 @@ public static class CaseViews
             NullIfEmpty(h.SourceConditions.Where(s => s.Status == ConditionStatus.Hit).Select(s => s.Type).ToList()),
             h.IdentityDecision, h.HardConflict, h.Stage3Row, h.PairResult, h.ReviewPriority, NullIfEmpty(h.ReasonCodes), NullIfEmpty(decisive),
             decisive.Count == 0 && h.Stage3Row == Stage3Rows.NoSupport ? CaseViewWords.PrerequisitesOnly : null, NullIfEmpty(h.WouldChangeIf),
-            $"/api/cases/{caseId}/hits/{h.HitNumber}?view=detail&revision={revision}");
+            $"{BusinessApi.Root}/cases/{caseId}/hits/{h.HitNumber}?view=detail&revision={revision}");
     }
 
     // A hard conflict, or a non-Person record without comparable entity identifiers, leaves no stage 3 row; a rule with no evidence of its own (death before birth) yields none.

@@ -63,12 +63,11 @@ public sealed class PlatformDocumentsApiWaitTests
 
         public Task<PageUnderJob?> GetAsync(PageId pageId, CancellationToken ct) => Inner.GetAsync(pageId, ct);
         public Task<IReadOnlyList<PageUnderJob>> GetAllAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) => Inner.GetAllAsync(pageIds, ct);
-        public Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<PageId> pageIds, bool transient, DateTimeOffset before, CancellationToken ct) =>
-            Inner.SubmittedAsync(pageIds, transient, before, ct);
+        public Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<PageId> pageIds, bool transient, DateTimeOffset now, DateTimeOffset before, CancellationToken ct) =>
+            Inner.SubmittedAsync(pageIds, transient, now, before, ct);
         public Task<IReadOnlyList<PageReceipt>> QueueAsync(IReadOnlyList<(PageReceipt Page, NewJob Job)> pages, bool transient, CancellationToken ct) => Inner.QueueAsync(pages, transient, ct);
         public Task<bool> SaveAsync(PageUnderJob stored, CancellationToken ct) => Inner.SaveAsync(stored, ct);
         public Task<int> QueueStrandedAsync(DateTimeOffset before, Func<PageReceipt, NewJob> job, CancellationToken ct) => Inner.QueueStrandedAsync(before, job, ct);
-        public Task ReleaseAsync(IReadOnlyList<PageId> pageIds, DateTimeOffset before, CancellationToken ct) => Inner.ReleaseAsync(pageIds, before, ct);
     }
 
     private const string Fast = "https://news.example.test/case/1", Slow = "https://slow.example.test/case/2";
@@ -168,7 +167,7 @@ public sealed class PlatformDocumentsApiWaitTests
         Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
         Assert.Equal(ids, lines.SkipLast(1).Select(l => (string)l["pageId"]!));
         Assert.All(lines.SkipLast(1), l => Assert.Null(l["document"]));
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"schemaVersion":2,"complete":true,"pending":[]}"""), lines[^1]));
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"schemaVersion":2,"end":true,"complete":true,"pending":[]}"""), lines[^1]));
     }
 
     // The fetches are jobs queued by readUrls, never tied to a getDocuments answer: a caller that goes away mid-stream, while
@@ -206,7 +205,7 @@ public sealed class PlatformDocumentsApiWaitTests
             using var again = await client.PostAsync("/v1/documents/lookup", Json(new { pageIds = new[] { FastId, SlowId } }), ct);
             var lines = await Lines(again, ct);
             Assert.Equal([(FastId, "READ"), (SlowId, "READ")], lines.SkipLast(1).Select(l => ((string)l["pageId"]!, (string)l["document"]!["status"]!)));
-            Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"schemaVersion":2,"complete":true,"pending":[]}"""), lines[^1]));
+            Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"schemaVersion":2,"end":true,"complete":true,"pending":[]}"""), lines[^1]));
         }
     }
 
@@ -235,7 +234,7 @@ public sealed class PlatformDocumentsApiWaitTests
                 var heartbeats = lines.Skip(1).SkipLast(1).ToList();
                 Assert.NotEmpty(heartbeats);
                 Assert.All(heartbeats, h => Assert.True(JsonNode.DeepEquals(JsonNode.Parse($$"""{"schemaVersion":2,"waiting":["{{SlowId}}"]}"""), h)));
-                Assert.True(JsonNode.DeepEquals(JsonNode.Parse($$"""{"schemaVersion":2,"complete":true,"pending":["{{SlowId}}"]}"""), lines[^1]));
+                Assert.True(JsonNode.DeepEquals(JsonNode.Parse($$"""{"schemaVersion":2,"end":true,"complete":false,"pending":["{{SlowId}}"]}"""), lines[^1]));
                 Assert.True(clock.GetUtcNow() - asked >= TimeSpan.FromSeconds(30));
             }
             finally
@@ -267,8 +266,45 @@ public sealed class PlatformDocumentsApiWaitTests
             var lines = (await LinesToTheEndAsync(reader, clock, ct)).Where(l => l["waiting"] is null).ToList();
 
             Assert.Equal((SlowId, "READ"), ((string)lines[0]["pageId"]!, (string)lines[0]["document"]!["status"]!));
-            Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"schemaVersion":2,"complete":true,"pending":[]}"""), lines[1]));
+            Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"schemaVersion":2,"end":true,"complete":true,"pending":[]}"""), lines[1]));
             Assert.True(clock.GetUtcNow() - asked < TimeSpan.FromSeconds(30));
+        }
+    }
+
+    // One call by URL: the head line names every page before any of them is waited for, then the pages settled, with their texts
+    // when asked. Cut off there, while the slow page is still being fetched, the caller goes on by the page ids the head gave.
+    [Fact]
+    public async Task ReadUrls_names_every_page_first_and_a_caller_cut_off_goes_on_by_the_page_ids()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var fetching = new ManualResetEventSlim();
+        var clock = new ManualTimeProvider(T0);
+        var (platform, client, _) = await HeldAsync(fetching, clock, ct);
+        await using (platform)
+        using (client)
+        {
+            string[] ids;
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/documents") { Content = Json(new { urls = new[] { Slow, Fast }, waitSeconds = 300, includeText = true }) };
+                using var answer = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+                using var reader = new StreamReader(await answer.Content.ReadAsStreamAsync(ct));
+                var pages = (await NextLineAsync(reader, clock, ct))!["pages"]!.AsArray().Select(p => p!["receipt"]!).ToList();
+                Assert.Equal([(SlowId, "PENDING"), (FastId, "READ")], pages.Select(p => ((string)p["pageId"]!, (string)p["status"]!)));
+                ids = [.. pages.Select(p => (string)p["pageId"]!)];
+                var fast = (await NextLineAsync(reader, clock, ct))!;
+                Assert.Equal(FastId, (string?)fast["pageId"]);
+                Assert.Contains("被告張文華（男，45歲）涉嫌詐欺", (string?)fast["document"]!["text"], StringComparison.Ordinal);
+            }
+            finally
+            {
+                fetching.Set();
+            }
+            await Read(client, SlowId, ct);
+
+            using var resumed = await client.PostAsync("/v1/documents/lookup", Json(new { pageIds = ids, waitSeconds = 300 }), ct);
+
+            Assert.Equal([(SlowId, "READ"), (FastId, "READ")], (await Lines(resumed, ct)).SkipLast(1).Select(l => ((string)l["pageId"]!, (string)l["document"]!["status"]!)));
         }
     }
 
@@ -290,8 +326,8 @@ public sealed class PlatformDocumentsApiWaitTests
 
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, answer.StatusCode);
         var problem = JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!;
-        // The exception handler answers after the endpoint is left: no route, and never the path.
-        Assert.Equal(("/api/codes/HTTP_ERROR", "POST", (string?)null), ((string?)problem["type"], (string?)problem["errors"]![0]!["method"], (string?)problem["errors"]![0]!["route"]));
+        Assert.Equal(("/api/v1/codes/HTTP_ERROR", "The body is over 1024 bytes.", "body", "SIZE"),
+            ((string?)problem["type"], (string?)problem["detail"], (string?)problem["errors"]![0]!["parameter"], (string?)problem["errors"]![0]!["problem"]));
         Assert.DoesNotContain(path, problem.ToJsonString(), StringComparison.Ordinal);
         Assert.DoesNotContain(log.Entries, e => e.StartsWith("Error", StringComparison.Ordinal) || e.StartsWith("Critical", StringComparison.Ordinal));
         Assert.DoesNotContain(log.Entries, e => e.Contains("BadHttpRequestException", StringComparison.Ordinal));

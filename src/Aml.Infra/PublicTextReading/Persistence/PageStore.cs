@@ -72,15 +72,22 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore, IJobOwner
             await c.ExecuteAsync(new CommandDefinition(db.Sql["Page.KeepPages"], new { pageIds = chunk }, tx, cancellationToken: ct)).ConfigureAwait(false);
     }
 
-    public async Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<PageId> pageIds, bool transient, DateTimeOffset before, CancellationToken ct)
+    private async Task RequestAgainAsync(SqliteConnection c, SqliteTransaction tx, IReadOnlyList<string> pageIds, DateTimeOffset now, CancellationToken ct)
     {
-        var removed = await ForgetJobsAsync([], before, ct).ConfigureAwait(false);
+        foreach (var chunk in pageIds.Chunk(IdsPerStatement))
+            await c.ExecuteAsync(new CommandDefinition(db.Sql["Page.RequestAgain"], new { pageIds = chunk, now = FormatTime(now) }, tx, cancellationToken: ct)).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<PageId> pageIds, bool transient, DateTimeOffset now, DateTimeOffset before, CancellationToken ct)
+    {
+        var expired = await ForgetJobsAsync(FormatTime(before), ct).ConfigureAwait(false);
         var ids = Texts(pageIds);
         return await db.WriteAsync(async (c, tx) =>
         {
-            await RemoveAsync(c, tx, removed, ct).ConfigureAwait(false);
+            foreach (var chunk in expired.Chunk(IdsPerStatement))
+                await c.ExecuteAsync(new CommandDefinition(db.Sql["Page.RemoveExpiredPages"], new { pageIds = chunk, before = FormatTime(before) }, tx, cancellationToken: ct)).ConfigureAwait(false);
             if (ids.Length == 0) return (IReadOnlyList<StoredPage>)[];
-            if (!transient) await KeepAsync(c, tx, ids, ct).ConfigureAwait(false);
+            await (transient ? RequestAgainAsync(c, tx, ids, now, ct) : KeepAsync(c, tx, ids, ct)).ConfigureAwait(false);
             return await ReceiptsAsync(c, tx, ids, ct).ConfigureAwait(false);
         }, ct).ConfigureAwait(false);
     }
@@ -133,44 +140,18 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore, IJobOwner
         }
     }
 
-    public async Task ReleaseAsync(IReadOnlyList<PageId> pageIds, DateTimeOffset before, CancellationToken ct)
+    // The transient pages past the bound (through the partial index ix_web_page_last_request, so a store with no transient page
+    // reads no page row), their fetch jobs deleted first (the jobs' payload holds the URL): a stop before the pages go leaves
+    // pages without jobs, which the next removal takes. Each delete checks the bound again.
+    private async Task<IReadOnlyList<string>> ForgetJobsAsync(string before, CancellationToken ct)
     {
-        var removed = await ForgetJobsAsync(Texts(pageIds), before, ct).ConfigureAwait(false);
-        if (removed.Count > 0)
-            await db.WriteAsync(async (c, tx) => await RemoveAsync(c, tx, removed, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
-    }
-
-    // Before: null for a page released by name, else the bound, which each delete checks again.
-    private sealed record Removal(string PageId, string? Before);
-
-    // The transient pages named (by the primary key) and those past the bound (through the partial index ix_web_page_transient,
-    // so a store with no transient page reads no page row), their fetch jobs deleted first (the jobs' payload holds the URL):
-    // a stop before the pages go leaves pages without jobs, which the next removal takes.
-    private async Task<IReadOnlyList<Removal>> ForgetJobsAsync(string[] pageIds, DateTimeOffset before, CancellationToken ct)
-    {
-        List<string> released, expired;
+        List<string> expired;
         await using (var c = await db.OpenAsync(ct).ConfigureAwait(false))
-        {
-            released = pageIds.Length == 0 ? [] : await QueryAsync<string>(c, null, "Page.ReleasablePages", pageIds, ct).ConfigureAwait(false);
-            expired = [.. await c.QueryAsync<string>(new CommandDefinition(db.Sql["Page.ExpiredTransientPages"],
-                new { before = FormatTime(before) }, cancellationToken: ct)).ConfigureAwait(false)];
-        }
-        var bound = FormatTime(before);
-        List<Removal> removable = [.. released.Distinct(StringComparer.Ordinal).Select(id => new Removal(id, null)),
-            .. expired.Except(released, StringComparer.Ordinal).Select(id => new Removal(id, bound))];
-        if (removable.Count > 0)
+            expired = [.. await c.QueryAsync<string>(new CommandDefinition(db.Sql["Page.ExpiredTransientPages"], new { before }, cancellationToken: ct)).ConfigureAwait(false)];
+        if (expired.Count > 0)
             await db.WriteAsync((c, tx) => c.ExecuteAsync(new CommandDefinition(db.Sql["Page.DeleteFetchJobs"],
-                removable.Select(r => new { pageId = r.PageId, before = r.Before }), tx, cancellationToken: ct)), ct).ConfigureAwait(false);
-        return removable;
-    }
-
-    private async Task<int> RemoveAsync(SqliteConnection c, SqliteTransaction tx, IReadOnlyList<Removal> pages, CancellationToken ct)
-    {
-        var removed = 0;
-        var statements = pages.GroupBy(r => r.Before).SelectMany(group => group.Select(r => r.PageId).Chunk(IdsPerStatement).Select(chunk => (Chunk: chunk, Before: group.Key)));
-        foreach (var (chunk, before) in statements)
-            removed += await c.ExecuteAsync(new CommandDefinition(db.Sql["Page.ReleasePages"], new { pageIds = chunk, before }, tx, cancellationToken: ct)).ConfigureAwait(false);
-        return removed;
+                expired.Select(pageId => new { pageId, before }), tx, cancellationToken: ct)), ct).ConfigureAwait(false);
+        return expired;
     }
 
     public async Task<int> QueueStrandedAsync(DateTimeOffset before, Func<PageReceipt, NewJob> job, CancellationToken ct)

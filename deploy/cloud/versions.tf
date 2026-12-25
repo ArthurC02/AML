@@ -1,5 +1,6 @@
 # The public-data platform's cloud side (docs/feature/system-overview.md#infrastructure-definitions). Definitions only:
-# validated for syntax in CI, never applied by this repository.
+# validated and planned against a mocked provider in CI, never applied by this repository. The files follow the layers of
+# docs/plan/cloud-platform.md: collection, extraction and facts, bank-api, governance; under them foundation and identity.
 terraform {
   required_version = ">= 1.9.0, < 2.0.0" # OpenTofu
 
@@ -10,7 +11,10 @@ terraform {
     }
   }
 
-  # State stays local: whoever applies this chooses a remote backend (a Cloud Storage bucket with versioning) and adds it here.
+  # The bucket is named at init (deploy.sh). Never a local file: the state holds the VPN's shared secrets.
+  backend "gcs" {
+    prefix = "aml-platform"
+  }
 }
 
 provider "google" {

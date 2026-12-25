@@ -1,4 +1,4 @@
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel;
 using Aml.Hosting.Host;
@@ -22,7 +22,7 @@ public static partial class SearchClients
         var timeout = configuration.PlatformCallTimeout(batchOptions);
         services.AddHttpContextAccessor();
         services.AddPlatformClient(configuration, HttpClientName, "SearchUrl").AddHttpMessageHandler(sp => new CallersRequestId(sp.GetRequiredService<IHttpContextAccessor>()));
-        services.AddSingleton<IPageSubmission>(sp => new PlatformSubmission(Client(sp), PlatformSubmission.Internal, timeout, sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IDocumentSubmission>(sp => new PlatformSubmission(Client(sp), PlatformSubmission.Internal, timeout, sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<IGroundingSearch>(sp => new PlatformSearch(Client(sp), PlatformSearch.Internal, timeout, sp.GetRequiredService<TimeProvider>()));
         services.AddExceptionHandler<SearchUnavailable>();
     }

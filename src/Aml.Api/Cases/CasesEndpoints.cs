@@ -29,7 +29,7 @@ internal static class CasesEndpoints
         .Produces<CaseSummary>(StatusCodes.Status201Created)
         .Produces<CaseSummary>()
         .WithSummary("Create a Case from the export files and run the first analysis; 201 when created, 200 when it already existed")
-        .WithDescription("Send multipart form fields subjectRef, triggerEventId and files (案件資訊*.txt, 名單資料_<id>.txt, the customer or related-party files and any 新聞資訊_<id>.txt or 新聞資訊<n>_<id>.txt, or the same pages as HTML), or JSON {subjectRef, triggerEventId, files: {name: text}} as one batch item. pageIds (a repeated form field, or a JSON array) names received pages (POST /api/v1/pages) to screen the subject against as well: each person on a page whose name is EXACT against the subject's becomes a hit with profileKey WEB:<pageId>-<n> (retrieval mode SOURCE_PAGE); every person is listed in the revision's pages, candidate or not. The page version used is kept with the Case's input, so a re-analysis reads the same text. A page still PENDING is PAGE_NOT_READY (409); an unknown, REFUSED or FAILED page is PAGE_UNUSABLE (400). pageUrls (a repeated form field, or a JSON array, at most 500) gives the URLs of pages to screen the subject against without waiting for them: all are submitted in one call as POST /api/v1/pages submits them, each page already READ is pinned in the first revision as a pageIds page is, and the Case is analysed at once; the pages still being read are pinned by the Case's PIN_CASE_PAGES job once they settle (or CasePages:MaxWaitMinutes has passed), as one new revision. A URL that breaks a rule, or more than 500, refuses the request with 400 INVALID_REQUEST, errors[] giving each URL's index and the rule, never the URL. The answer's pageUrls counts the pages pinned, still being read and not read; pageReading is the Case's job (status PENDING or RUNNING while pages are being read); each URL's outcome is the revision's result.requestedPages (page id, status, use). searchList=true (a form field, or a JSON boolean) also searches the list database for the subject: every Profile holding the subject's document, or with an alias whose name key or whole-name reading equals one of the subject's names, becomes a hit (retrieval mode INDEX_SEARCH), at most 100, the rest listed as not evaluated; the candidates found and each one's Profile text are kept with the Case's input (名單搜尋.json, 名單資料_<id>.txt; the bank's file of a candidate-table row wins; a Profile or news file for a Profile outside the table is INPUT_UNREADABLE, NOT_IN_CASE_TABLE), so a re-analysis screens the same candidates. A 名單資料_<id> file whose body declares another Profile_ID is INPUT_UNREADABLE, PROFILE_ID_MISMATCH. With searchList, a list still being imported answers 503 LIST_CHANGING with Retry-After; the same request can be sent again. With Platform:Url set, a public-data platform that cannot read the attached news or answer for a named page (unreachable, past its timeout, a server error) answers 503 PLATFORM_UNAVAILABLE and writes no revision; the same request can be sent again. The Case information and subject files stay required. One Case per alert (trigger event and subject): repeating the same triggerEventId and subjectRef returns the existing Case with 200; a Case whose first analysis failed has no revision yet and is still being created, so the request that writes its first revision answers 201 with Location. Returns the Case summary with links to its hits and its full revision. Example: GC-03 gives result REVIEW with one hit, DJ:90000031, identityDecision PROBABLE_MATCH.")
+        .WithDescription("Send multipart form fields subjectRef, triggerEventId and files (案件資訊*.txt, 名單資料_<id>.txt, the customer or related-party files and any 新聞資訊_<id>.txt or 新聞資訊<n>_<id>.txt, or the same pages as HTML), or JSON {subjectRef, triggerEventId, files: {name: text}} as one batch item. documentIds (a repeated form field, or a JSON array) names received pages (POST /api/v1/documents) to screen the subject against as well: each person on a page whose name is EXACT against the subject's becomes a hit with profileKey WEB:<documentId>-<n> (retrieval mode SOURCE_PAGE); every person is listed in the revision's pages, candidate or not. The page version used is kept with the Case's input, so a re-analysis reads the same text. A page still PENDING is DOCUMENT_NOT_READY (409); an unknown, REFUSED or FAILED page is DOCUMENT_UNUSABLE (400). pageUrls (a repeated form field, or a JSON array, at most 500) gives the URLs of pages to screen the subject against without waiting for them: all are submitted in one call as POST /api/v1/documents submits them, each page already READ is pinned in the first revision as a documentIds page is, and the Case is analysed at once; the pages still being read are pinned by the Case's PIN_CASE_DOCUMENTS job once they settle (or CaseDocuments:MaxWaitMinutes has passed), as one new revision. A URL that breaks a rule, or more than 500, refuses the request with 400 INVALID_REQUEST, errors[] giving each URL's index and the rule, never the URL. The answer's pageUrls counts the pages pinned, still being read and not read; documentPinning is the Case's job (status PENDING or RUNNING while pages are being read); each URL's outcome is the revision's result.requestedDocuments (page id, status, use). searchList=true (a form field, or a JSON boolean) also searches the list database for the subject: every Profile holding the subject's document, or with an alias whose name key or whole-name reading equals one of the subject's names, becomes a hit (retrieval mode INDEX_SEARCH), at most 100, the rest listed as not evaluated; the candidates found and each one's Profile text are kept with the Case's input (名單搜尋.json, 名單資料_<id>.txt; the bank's file of a candidate-table row wins; a Profile or news file for a Profile outside the table is INPUT_UNREADABLE, NOT_IN_CASE_TABLE), so a re-analysis screens the same candidates. A 名單資料_<id> file whose body declares another Profile_ID is INPUT_UNREADABLE, PROFILE_ID_MISMATCH. With searchList, a list still being imported answers 503 LIST_CHANGING with Retry-After; the same request can be sent again. With Platform:Url set, a public-data platform that cannot read the attached news or answer for a named page (unreachable, past its timeout, a server error) answers 503 PLATFORM_UNAVAILABLE and writes no revision; the same request can be sent again. The Case information and subject files stay required. One Case per alert (trigger event and subject): repeating the same triggerEventId and subjectRef returns the existing Case with 200; a Case whose first analysis failed has no revision yet and is still being created, so the request that writes its first revision answers 201 with Location. Returns the Case summary with links to its hits and its full revision. Example: GC-03 gives result REVIEW with one hit, DJ:90000031, identityDecision PROBABLE_MATCH.")
         .WithExample(Examples.CaseSummary, "201", "200")
         .WithName("createCase")
         .WithTags(Tags.Cases)
@@ -39,7 +39,7 @@ internal static class CasesEndpoints
         .WithRequestBody(typeof(ReanalysisForm))
         .Produces<CaseSummary>()
         .WithSummary("Run a new analysis revision with updated input files; returns the Case summary")
-        .WithDescription("Send the full set of export files again, as multipart, as for POST /api/v1/cases, when the bank files of an existing Case changed, with pageIds again for every received page the revision is to use: a page is read as it is stored now, so a page fetched again since the last revision is used only here. searchList=true searches the list database again as it is now, as for POST /api/v1/cases; without it the revision has no list search; a list still being imported answers 503 LIST_CHANGING with Retry-After. With Platform:Url set, a public-data platform that cannot read the attached news answers 503 PLATFORM_UNAVAILABLE and writes no revision. When other analyses of the Case take its revision number at every attempt, the answer is 409 REVISION_CONFLICT and no revision is written; the same request can be sent again. A revision that is not complete does not replace the effective result.")
+        .WithDescription("Send the full set of export files again, as multipart, as for POST /api/v1/cases, when the bank files of an existing Case changed, with documentIds again for every received page the revision is to use: a page is read as it is stored now, so a page fetched again since the last revision is used only here. searchList=true searches the list database again as it is now, as for POST /api/v1/cases; without it the revision has no list search; a list still being imported answers 503 LIST_CHANGING with Retry-After. With Platform:Url set, a public-data platform that cannot read the attached news answers 503 PLATFORM_UNAVAILABLE and writes no revision. When other analyses of the Case take its revision number at every attempt, the answer is 409 REVISION_CONFLICT and no revision is written; the same request can be sent again. A revision that is not complete does not replace the effective result.")
         .WithName("reanalyzeCase")
         .WithTags(Tags.Cases)
         .ProducesProblems(400, 404, 408, 409, 413, 415, 503);
@@ -56,7 +56,7 @@ internal static class CasesEndpoints
         .Produces<CaseDetail>()
         .WithOkOneOfByView(nameof(CaseDetail), nameof(CaseSummary))
         .WithSummary("One Case: view=full (default) with the full record of its effective revision, view=summary with the result, a conclusion and one line per hit")
-        .WithDescription("view=full returns the Case and the full record of its effective revision: result, explanation, lineage and data quality, with identifier values. Both views give pageReading, the Case's PIN_CASE_PAGES job, when it was given pageUrls still being read. view=summary holds no identifier values and, of personal data, only names; hits are ordered by review priority, at most 10 are listed and the rest counted in omitted. A result with no hit is not nobody found while judgmentLookup, the latest judgment lookup's status, complete, incomplete codes and coverage, is not complete, or webSearch, the latest search's status and pagesNotRead, is not COMPLETED with 0; each is absent when the Case never asked for one. Example (view=summary): GC-03 gives result REVIEW with one hit, DJ:90000031, identityDecision PROBABLE_MATCH.")
+        .WithDescription("view=full returns the Case and the full record of its effective revision: result, explanation, lineage and data quality, with identifier values. Both views give documentPinning, the Case's PIN_CASE_DOCUMENTS job, when it was given pageUrls still being read. view=summary holds no identifier values and, of personal data, only names; hits are ordered by review priority, at most 10 are listed and the rest counted in omitted. A result with no hit is not nobody found while judgmentLookup, the latest judgment lookup's status, complete, incomplete codes and coverage, is not complete, or webSearch, the latest search's status and documentsNotRead, is not COMPLETED with 0; each is absent when the Case never asked for one. Example (view=summary): GC-03 gives result REVIEW with one hit, DJ:90000031, identityDecision PROBABLE_MATCH.")
         .WithViewExample(Examples.CaseSummary, "summary")
         .WithName("getCase")
         .WithTags(Tags.Cases)
@@ -109,7 +109,7 @@ internal static class CasesEndpoints
         if (RequestFields.Unknown<ReanalysisForm>(form) is { } unknown) return unknown;
         if (SearchListField(form, out var searchList) is { } searchError) return searchError;
         var upload = new UploadedFiles(files);
-        return (await intake.ReanalyzeAsync(caseId, new CaseUpload(upload.ReadAsync, [.. form["pageIds"].OfType<string>()], searchList, PageUrls.None), ct))
+        return (await intake.ReanalyzeAsync(caseId, new CaseUpload(upload.ReadAsync, [.. form["documentIds"].OfType<string>()], searchList, PageUrls.None), ct))
             .Match<Results<JsonHttpResult<CaseSummary>, NotFound, ProblemHttpResult>>(
                 summary => summary is null ? TypedResults.NotFound() : View(summary), refusal => CaseProblems.Refused(refusal, upload.Problem));
     }
@@ -124,14 +124,14 @@ internal static class CasesEndpoints
     }
 
     private static async Task<Results<JsonHttpResult<CaseDetail>, JsonHttpResult<CaseSummary>, NotFound, ProblemHttpResult>> GetCaseAsync(
-        CaseId caseId, string? view, StoredCases stored, CasePagesService casePages, CancellationToken ct)
+        CaseId caseId, string? view, StoredCases stored, CaseDocumentsService caseDocuments, CancellationToken ct)
     {
         if (view is not (null or "full" or "summary"))
             return Problems.Of(Problems.InvalidRequest, $"Unknown view '{view}'.", "Send view=full or view=summary.", new { parameter = "view" });
-        var job = await casePages.JobAsync(caseId, ct);
+        var job = await caseDocuments.JobAsync(caseId, ct);
         if (view == "summary")
-            return await stored.GetSummaryAsync(caseId, ct) is { } s ? View(s with { PageReading = job }) : TypedResults.NotFound();
-        return await stored.GetDetailAsync(caseId, ct) is { } d ? View(d with { PageReading = job }) : TypedResults.NotFound();
+            return await stored.GetSummaryAsync(caseId, ct) is { } s ? View(s with { DocumentPinning = job }) : TypedResults.NotFound();
+        return await stored.GetDetailAsync(caseId, ct) is { } d ? View(d with { DocumentPinning = job }) : TypedResults.NotFound();
     }
 
     private static async Task<Results<JsonHttpResult<HitExplanation>, JsonHttpResult<HitSummary>, NotFound, ProblemHttpResult>> GetHitAsync(
@@ -194,7 +194,7 @@ internal static class CasesEndpoints
         var urls = PageUrls.Read(form["pageUrls"].ToArray());
         if (!urls.Taken) return (null, CaseProblems.PageUrlsRefused(CaseProblems.PageUrlErrors(urls)));
         var upload = new UploadedFiles(form.Files);
-        var taken = await intake.CreateAsync(subjectRef, new TriggerEventId(triggerEventId), new CaseUpload(upload.ReadAsync, [.. form["pageIds"].OfType<string>()], searchList, urls), ct);
+        var taken = await intake.CreateAsync(subjectRef, new TriggerEventId(triggerEventId), new CaseUpload(upload.ReadAsync, [.. form["documentIds"].OfType<string>()], searchList, urls), ct);
         return taken.Match<(CaseTaken?, ProblemHttpResult?)>(t => (t, null), refusal => (null, CaseProblems.Refused(refusal, upload.Problem)));
     }
 
@@ -222,15 +222,15 @@ internal static class CasesEndpoints
             return (null, Problems.Of(Problems.UnsupportedFile, "Some files cannot be read", FileFix, [.. validation.Errors]));
         var urls = PageUrls.Read(item.PageUrls);
         if (!urls.Taken) return (null, CaseProblems.PageUrlsRefused(CaseProblems.PageUrlErrors(urls)));
-        return (await intake.CreateAsync(item, urls, ct)).Match<(CaseTaken?, ProblemHttpResult?)>(t => (t, null), refused => (null, CaseProblems.Pages(refused)));
+        return (await intake.CreateAsync(item, urls, ct)).Match<(CaseTaken?, ProblemHttpResult?)>(t => (t, null), refused => (null, CaseProblems.Documents(refused)));
     }
 
     private static JsonHttpResult<T> View<T>(T value, int status = StatusCodes.Status200OK) => TypedResults.Json(value, AmlJson.Options, statusCode: status);
 }
 
-internal sealed record CaseUploadForm(string SubjectRef, string TriggerEventId, IFormFileCollection Files, IReadOnlyList<string>? PageIds, bool? SearchList,
+internal sealed record CaseUploadForm(string SubjectRef, string TriggerEventId, IFormFileCollection Files, IReadOnlyList<string>? DocumentIds, bool? SearchList,
     IReadOnlyList<string>? PageUrls);
 
 internal sealed record FindCasesRequest(string? SubjectRef, string? TriggerEventId, int? PageSize, string? PageToken);
 
-internal sealed record ReanalysisForm(IFormFileCollection Files, IReadOnlyList<string>? PageIds, bool? SearchList);
+internal sealed record ReanalysisForm(IFormFileCollection Files, IReadOnlyList<string>? DocumentIds, bool? SearchList);

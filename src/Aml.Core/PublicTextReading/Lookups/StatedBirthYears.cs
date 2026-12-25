@@ -1,6 +1,6 @@
 using Aml.Core.PublicTextReading.Ages;
 using Aml.Core.PublicTextReading.Identifiers;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.TextCleaning;
 
@@ -10,21 +10,21 @@ public readonly record struct StatedBirthYears(int Min, int Max)
 {
     public const int ToleranceYears = 2;
 
-    public static bool LeaveOut(PageRecord page, PagePerson person, int? birthYear, DateOnly today) =>
+    public static bool LeaveOut(DocumentRecord document, DocumentPerson person, int? birthYear, DateOnly today) =>
         birthYear is { } year && EveryDayIsReal(year, today) && !person.Identifiers.Any(i => i.Kind == NewsIdentifierKind.IdNumber)
-        && Of(page, person, today) is { } stated && stated.AllFarFrom(year);
+        && Of(document, person, today) is { } stated && stated.AllFarFrom(year);
 
     private bool AllFarFrom(int birthYear) => birthYear - Max > ToleranceYears || Min - birthYear > ToleranceYears;
 
     private static bool EveryDayIsReal(int year, DateOnly today) => new PartialDate(year, 1, 1).IsRealDate(today) && new PartialDate(year, 12, 31).IsRealDate(today);
 
-    public static StatedBirthYears? Of(PageRecord page, PagePerson person, DateOnly today)
+    public static StatedBirthYears? Of(DocumentRecord document, DocumentPerson person, DateOnly today)
     {
         var names = person.UnmaskedNames();
-        if (page.Text is null || !StatedAges.SearchesEveryName(names)) return null;
-        var stated = NewsStated.Read(TextFolding.ForReading(page.Text), names);
+        if (document.Text is null || !StatedAges.SearchesEveryName(names)) return null;
+        var stated = NewsStated.Read(TextFolding.ForReading(document.Text), names);
         if (!stated.ReadsCompletely) return null;
-        var reported = page is { PublishedOnSource: not PublicationSource.UpdateDate, PublishedOn: { Precision: DatePrecision.Day } on } && on.IsRealPublicationDate()
+        var reported = document is { PublishedOnSource: not PublicationSource.UpdateDate, PublishedOn: { Precision: DatePrecision.Day } on } && on.IsRealPublicationDate()
             ? on.LatestDay : (DateOnly?)null;
         var fullFormDates = Dates(stated.FullFormBirthDates).ToList();
         if (!fullFormDates.Exists(d => d.IsRealDate(today)) && (reported is null || reported > today || stated.FullFormAges.All(a => a.StatedAtEventTime || a.Uncertain))) return null;

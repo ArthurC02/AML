@@ -27,23 +27,23 @@ public sealed record CaseDetail(
     [property: Description("案件")] CaseRecord Case,
     [property: Description("生效 revision 的完整紀錄；尚無生效 revision 時為 null")] AnalysisRecord? Effective,
     [property: Description("revision 清單的連結")] string Revisions,
-    [property: Description("讀取案件網址（pageUrls）的工作；案件沒有此工作時省略")] PageReadingJob? PageReading = null);
+    [property: Description("讀取案件網址（pageUrls）的工作；案件沒有此工作時省略")] DocumentPinningJob? DocumentPinning = null);
 
 public sealed record PageUrlCounts(
     [property: Description("已讀完並固定為案件輸入的網頁數（PINNED）")] int Pinned,
-    [property: Description("仍在讀取的網頁數：PIN_CASE_PAGES 工作讀完後寫入新的 revision")] int Pending,
-    [property: Description("未讀入案件的網頁數（PAGE_NOT_READ）")] int NotRead)
+    [property: Description("仍在讀取的網頁數：PIN_CASE_DOCUMENTS 工作讀完後寫入新的 revision")] int Pending,
+    [property: Description("未讀入案件的網頁數（DOCUMENT_NOT_READ）")] int NotRead)
 {
-    public static PageUrlCounts Of(IReadOnlyList<RequestedPage> pages) =>
-        new(pages.Count(p => p.Use == PageOutcome.Pinned), pages.Count(p => p.Use is null), pages.Count(p => p.Use is not null and not PageOutcome.Pinned));
+    public static PageUrlCounts Of(IReadOnlyList<RequestedDocument> documents) =>
+        new(documents.Count(p => p.Use == DocumentOutcome.Pinned), documents.Count(p => p.Use is null), documents.Count(p => p.Use is not null and not DocumentOutcome.Pinned));
 }
 
-public sealed record PageReadingJob(
+public sealed record DocumentPinningJob(
     [property: Description("工作編號")] JobId JobId,
     [property: Description("工作所在的批次編號：工作為 DEAD_LETTER 時，以 POST /api/v1/batches/{batchId}/rerun 重新執行")] BatchId BatchId,
     [property: Description("工作狀態：PENDING（等待執行，或網頁仍在讀取而延後）、RUNNING、SUCCEEDED、DEAD_LETTER；PENDING 與 RUNNING 表示仍有網頁在讀取")] string Status,
     [property: Description("工作寫入的 revision；尚未完成或未寫入時為 null")] int? Revision,
-    [property: Description("最近一次的錯誤或延後代碼（如 CASE_PAGES_PENDING），見 /api/v1/codes；完成時為 null")] string? ErrorCode);
+    [property: Description("最近一次的錯誤或延後代碼（如 CASE_DOCUMENTS_PENDING），見 /api/v1/codes；完成時為 null")] string? ErrorCode);
 
 public sealed record CaseSummary(
     [property: Description("案件編號")] CaseId CaseId,
@@ -62,9 +62,9 @@ public sealed record CaseSummary(
     [property: Description("完整紀錄：生效 revision，沒有時為最新 revision")] string? Revision,
     [property: Description("revision 清單的連結")] string Revisions,
     [property: Description("建立案件時收到的網址（pageUrls）：已固定、仍在讀取與未讀入的網頁數；只在建立案件的回應中")] PageUrlCounts? PageUrls = null,
-    [property: Description("讀取案件網址的工作；案件沒有此工作時省略")] PageReadingJob? PageReading = null,
+    [property: Description("讀取案件網址的工作；案件沒有此工作時省略")] DocumentPinningJob? DocumentPinning = null,
     [property: Description("案件最近一次裁判書查詢未查到什麼；complete 為 false 時不得將 result 視為查無裁判書；從未查詢時省略")] LatestLookupState? JudgmentLookup = null,
-    [property: Description("案件最近一次網頁搜尋未讀取什麼；不是 COMPLETED 或 pagesNotRead 大於 0 時，不得將 result 視為查無相關網頁；從未搜尋時省略")] LatestSearchState? WebSearch = null);
+    [property: Description("案件最近一次網頁搜尋未讀取什麼；不是 COMPLETED 或 documentsNotRead 大於 0 時，不得將 result 視為查無相關網頁；從未搜尋時省略")] LatestSearchState? WebSearch = null);
 
 public sealed record LatestLookupState(
     [property: Description("查詢編號（GET /api/v1/cases/{caseId}/lookups/{lookupId}）")] LookupId LookupId,
@@ -80,9 +80,9 @@ public sealed record LatestLookupState(
 public sealed record LatestSearchState(
     [property: Description("搜尋編號（GET /api/v1/cases/{caseId}/searches/{searchId}）")] SearchId SearchId,
     [property: Description("QUEUED 尚未執行；WAITING 等待網頁讀完；COMPLETED 完成；FAILED 搜尋失敗")] SearchRunStatus Status,
-    [property: Description("應讀而未讀取的網頁數；大於 0 時不得視為查無相關網頁；完成前省略")] int? PagesNotRead)
+    [property: Description("應讀而未讀取的網頁數；大於 0 時不得視為查無相關網頁；完成前省略")] int? DocumentsNotRead)
 {
-    public static LatestSearchState? Of(SearchRun? run) => run is null ? null : new(run.SearchId, run.Status, run.PagesNotRead);
+    public static LatestSearchState? Of(SearchRun? run) => run is null ? null : new(run.SearchId, run.Status, run.DocumentsNotRead);
 }
 
 public sealed record EvidenceLine(
@@ -163,7 +163,7 @@ public static class CaseViews
         var counts = hits.CountBy(h => ResultLabels.Of(h.PairResult)).ToDictionary();
         var byResult = ResultLabels.InOrder.Where(counts.ContainsKey).Select(label => CaseViewWords.LabelCount(label, counts[label]));
         return CaseViewWords.Conclusion(ResultLabels.Of(effective.CaseResult), EnumCodes.Code(effective.CaseResult), effective.Revision, hits.Count, string.Concat(byResult))
-            + (RequestedPages.NotRead(effective.Result.RequestedPages) is > 0 and var notRead ? CaseViewWords.PagesNotRead(effective.Result.RequestedPages!.Count, notRead) : "")
+            + (RequestedDocuments.NotRead(effective.Result.RequestedDocuments) is > 0 and var notRead ? CaseViewWords.DocumentsNotRead(effective.Result.RequestedDocuments!.Count, notRead) : "")
             + CaseViewWords.Added(JudgmentLookupWords.Said(effective.Result.JudgmentLookup))
             + CaseViewWords.Added(SearchWords.Said(effective.Result.LatestSearch))
             + (newerRevisionIncomplete ? CaseViewWords.NewerIncomplete(c.CurrentRevision) : "");

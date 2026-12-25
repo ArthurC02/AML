@@ -2,7 +2,7 @@ using Aml.Core.PublicTextReading.Lookups;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.PublicTextReading.GoogleCloud.Facts;
 using Aml.Services.Ports;
-using Aml.Services.PublicTextReading.Pages;
+using Aml.Services.PublicTextReading.Lookups;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -25,7 +25,7 @@ public static class PersonLookupConfiguration
 
 public sealed partial class FreshPersonIndex(PersonIndex table, IJudgmentCoverage coverage, TimeProvider clock, ILogger<FreshPersonIndex> log) : IPersonIndex, IDisposable
 {
-    private sealed record Read(KeyedPages Pages, DateTimeOffset At, JudgmentCoverage? Judgments);
+    private sealed record Read(KeyedDocuments Documents, DateTimeOffset At, JudgmentCoverage? Judgments);
 
     public static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(5);
 
@@ -37,8 +37,8 @@ public sealed partial class FreshPersonIndex(PersonIndex table, IJudgmentCoverag
 
     public async Task<FoundPages> FindAsync(IReadOnlyList<string> keys, IReadOnlyCollection<DocumentSource> sources, CancellationToken ct)
     {
-        var (pages, at, judgments) = await Current().WaitAsync(ct).ConfigureAwait(false);
-        return new(pages.Find(keys, sources), pages.Skipped == 0, at, judgments);
+        var (documents, at, judgments) = await Current().WaitAsync(ct).ConfigureAwait(false);
+        return new(documents.Find(keys, sources), documents.Skipped == 0, at, judgments);
     }
 
     private Task<Read> Current()
@@ -68,9 +68,9 @@ public sealed partial class FreshPersonIndex(PersonIndex table, IJudgmentCoverag
         try
         {
             var judgments = await coverage.GetAsync(limit.Token).ConfigureAwait(false);
-            var pages = await table.ReadAsync(limit.Token).ConfigureAwait(false);
-            WasRead(log, pages.Skipped == 0 ? LogLevel.Information : LogLevel.Warning, pages.Rows, pages.Skipped);
-            return new(pages, at, judgments);
+            var documents = await table.ReadAsync(limit.Token).ConfigureAwait(false);
+            WasRead(log, documents.Skipped == 0 ? LogLevel.Information : LogLevel.Warning, documents.Rows, documents.Skipped);
+            return new(documents, at, judgments);
         }
         catch (Exception e)
         {

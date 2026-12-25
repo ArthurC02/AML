@@ -3,21 +3,21 @@ using System.Text.Json.Nodes;
 using Aml.Contracts.Json;
 using Aml.Core.Cases;
 using Aml.Core.Cases.JudgmentLookups;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.Search;
 
 namespace Aml.Contracts.Cases;
 
-public static class PageSnapshotJson
+public static class DocumentSnapshotJson
 {
-    extension(PageSnapshots)
+    extension(DocumentSnapshots)
     {
-        public static string Write(PageRecord page) => JsonSerializer.Serialize(page, AmlJson.Options);
+        public static string Write(DocumentRecord document) => JsonSerializer.Serialize(document, AmlJson.Options);
 
-        public static string Write(PageRecord page, SearchId? searchId)
+        public static string Write(DocumentRecord document, SearchId? searchId)
         {
-            if (searchId is not { } run) return PageSnapshots.Write(page);
-            var json = JsonSerializer.SerializeToNode(page, AmlJson.Options)!.AsObject();
+            if (searchId is not { } run) return DocumentSnapshots.Write(document);
+            var json = JsonSerializer.SerializeToNode(document, AmlJson.Options)!.AsObject();
             json["searchId"] = run.ToString();
             return json.ToJsonString(AmlJson.Options);
         }
@@ -26,7 +26,7 @@ public static class PageSnapshotJson
         {
             try
             {
-                return JsonNode.Parse(json) is JsonObject page && page["searchId"] is JsonValue id && id.TryGetValue<string>(out var searchId) ? new SearchId(searchId) : null;
+                return JsonNode.Parse(json) is JsonObject document && document["searchId"] is JsonValue id && id.TryGetValue<string>(out var searchId) ? new SearchId(searchId) : null;
             }
             catch (JsonException)
             {
@@ -34,9 +34,9 @@ public static class PageSnapshotJson
             }
         }
 
-        public static PageRecord Read(string json) =>
-            JsonSerializer.Deserialize<PageRecord>(json, AmlJson.Options) is { Status: PageStatus.Read, Text: not null } page
-                ? page : throw new JsonException("Not a page read with its text");
+        public static DocumentRecord Read(string json) =>
+            JsonSerializer.Deserialize<DocumentRecord>(json, AmlJson.Options) is { Status: DocumentStatus.Read, Text: not null } document
+                ? document : throw new JsonException("Not a page read with its text");
     }
 }
 
@@ -62,24 +62,24 @@ public static class LatestSearchJson
         public static string Write(LatestSearch search) => JsonSerializer.Serialize(search, AmlJson.Options);
 
         public static LatestSearch Read(string json) =>
-            JsonSerializer.Deserialize<LatestSearch>(json, AmlJson.Options) is { SearchId: not null, PagesNotRead: >= 0 } search ? search : throw new JsonException("Not a Case's latest search");
+            JsonSerializer.Deserialize<LatestSearch>(json, AmlJson.Options) is { SearchId: not null, DocumentsNotRead: >= 0 } search ? search : throw new JsonException("Not a Case's latest search");
 
         public static LatestSearch? In(IReadOnlyDictionary<string, string> files) =>
             files.FirstOrDefault(f => LatestSearchFile.IsFile(f.Key)).Value is { } json ? LatestSearchFile.Read(json) : null;
     }
 }
 
-public static class RequestedPagesJson
+public static class RequestedDocumentsJson
 {
-    extension(RequestedPages)
+    extension(RequestedDocuments)
     {
-        public static string Write(IReadOnlyList<RequestedPage> pages) => JsonSerializer.Serialize(pages, AmlJson.Options);
+        public static string Write(IReadOnlyList<RequestedDocument> documents) => JsonSerializer.Serialize(documents, AmlJson.Options);
 
-        public static IReadOnlyList<RequestedPage> Read(string json) =>
-            JsonSerializer.Deserialize<List<RequestedPage>>(json, AmlJson.Options) is { } pages && pages.All(p => p is not null)
-                ? pages : throw new JsonException("Not the pages of a Case's URLs");
+        public static IReadOnlyList<RequestedDocument> Read(string json) =>
+            JsonSerializer.Deserialize<List<RequestedDocument>>(json, AmlJson.Options) is { } documents && documents.All(p => p is not null)
+                ? documents : throw new JsonException("Not the pages of a Case's URLs");
 
-        public static IReadOnlyList<RequestedPage> In(IReadOnlyDictionary<string, string> files) =>
-            files.FirstOrDefault(f => RequestedPages.IsFile(f.Key)).Value is { } json ? RequestedPages.Read(json) : [];
+        public static IReadOnlyList<RequestedDocument> In(IReadOnlyDictionary<string, string> files) =>
+            files.FirstOrDefault(f => RequestedDocuments.IsFile(f.Key)).Value is { } json ? RequestedDocuments.Read(json) : [];
     }
 }

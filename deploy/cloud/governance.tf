@@ -67,7 +67,7 @@ locals {
       threshold = 10
       duration  = "0s"
     }
-    "page backlog" = {
+    "document backlog" = {
       filter    = "${local.queue_filter} AND metric.type = \"cloudtasks.googleapis.com/queue/depth\""
       aligner   = "ALIGN_MIN"
       threshold = 100

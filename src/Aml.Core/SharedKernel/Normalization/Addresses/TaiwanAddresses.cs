@@ -5,6 +5,21 @@ namespace Aml.Core.SharedKernel.Normalization.Addresses;
 
 public static partial class TaiwanAddresses
 {
+    private const char OldTai = '台';
+    private const char Tai = '臺';
+    private const string District = "區";
+
+    private static readonly Dictionary<string, string> MergedCounties = new()
+    {
+        ["臺北縣"] = "新北市",
+        ["臺中縣"] = "臺中市",
+        ["臺南縣"] = "臺南市",
+        ["高雄縣"] = "高雄市",
+        ["桃園縣"] = "桃園市",
+    };
+
+    private static readonly string[] KeyParts = ["city", "district", "road", "section", "lane", "alley", "number", "floor"];
+
     public static (string Normalized, string? Finding) Normalize(string raw)
     {
         var s = WithArabicAddressNumerals(CjkText.HalfWidth(raw.Trim()));
@@ -18,19 +33,6 @@ public static partial class TaiwanAddresses
 
     private static string CurrentCityAndDistrict(Match oldCounty) =>
         MergedCounties[oldCounty.Groups["county"].Value.Replace(OldTai, Tai)] + oldCounty.Groups["town"].Value + District;
-
-    private const char OldTai = '台';
-    private const char Tai = '臺';
-    private const string District = "區";
-
-    private static readonly Dictionary<string, string> MergedCounties = new()
-    {
-        ["臺北縣"] = "新北市",
-        ["臺中縣"] = "臺中市",
-        ["臺南縣"] = "臺南市",
-        ["高雄縣"] = "高雄市",
-        ["桃園縣"] = "桃園市",
-    };
 
     [GeneratedRegex("(?<county>[台臺]北縣|[台臺]中縣|[台臺]南縣|高雄縣|桃園縣)(?<town>平鎮|新市|左鎮|\\p{IsCJKUnifiedIdeographs}{1,3}?)[市鄉鎮]")]
     private static partial Regex OldCounty();
@@ -49,8 +51,6 @@ public static partial class TaiwanAddresses
         if (!m.Success) return null;
         return string.Concat(KeyParts.Select(g => m.Groups[g].Value + "|"));
     }
-
-    private static readonly string[] KeyParts = ["city", "district", "road", "section", "lane", "alley", "number", "floor"];
 
     [GeneratedRegex(@"^\d{0,6}(?<city>\p{IsCJKUnifiedIdeographs}{2}[市縣])(?<district>(?:平鎮|新市|左鎮)區|\p{IsCJKUnifiedIdeographs}{1,3}?[區鄉鎮市])?"
         + @"(?:\p{IsCJKUnifiedIdeographs}{1,3}?[里村])?(?:\d+鄰)?(?<road>\p{IsCJKUnifiedIdeographs}+?(?:路|街|大道))"

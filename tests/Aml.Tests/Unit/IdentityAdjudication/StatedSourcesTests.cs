@@ -20,7 +20,7 @@ public class StatedSourcesTests
     private static SourceProfile Profile(string name = "張文華", Gender? gender = null) =>
         new(ProfileKey.Of("DJ:1"), gender, [name], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
-    private static NewsItem Item(string text, string? documentId = null) => new(new("1"), documentId, "標題", "某報", Reported, text);
+    private static NewsItem Item(string text, string? itemId = null) => new(new("1"), itemId, "標題", "某報", Reported, text);
 
     [Theory]
     [InlineData("STATED_GENDER", "NEWS_GENDER_DIFFERENCE", "DJ:1#news", "張文華（女）涉嫌詐欺。")]

@@ -42,7 +42,7 @@ CREATE TABLE analysis_lineage (
     input_files_json        TEXT    NOT NULL,
     profiles_json           TEXT    NOT NULL,
     news_model_version      TEXT    NULL,
-    pages_json              TEXT    NULL,
+    documents_json          TEXT    NULL,
     name_frequency_json     TEXT    NOT NULL,
     match_weight_parameters TEXT    NOT NULL,
     score_policy_version    TEXT    NOT NULL,
@@ -138,8 +138,8 @@ CREATE TABLE list_profile (
     CONSTRAINT pk_list_profile PRIMARY KEY (profile_id, version)
 );
 
-CREATE TABLE web_page (
-    page_id             TEXT    NOT NULL PRIMARY KEY,
+CREATE TABLE document (
+    document_id         TEXT    NOT NULL PRIMARY KEY,
     canonical_url       TEXT    NOT NULL,
     status              TEXT    NOT NULL,
     problem             TEXT    NULL,
@@ -158,8 +158,8 @@ CREATE TABLE web_page (
     main_text           TEXT    NULL,
     reading_json        TEXT    NULL
 );
-CREATE INDEX ix_web_page_last_request ON web_page (last_requested_at) WHERE transient = 1;
-CREATE INDEX ix_web_page_pending ON web_page (requested_at, job_id, page_id) WHERE status = 'PENDING';
+CREATE INDEX ix_document_last_request ON document (last_requested_at) WHERE transient = 1;
+CREATE INDEX ix_document_pending ON document (requested_at, job_id, document_id) WHERE status = 'PENDING';
 
 CREATE TABLE search_run (
     search_id    TEXT NOT NULL PRIMARY KEY,
@@ -190,4 +190,4 @@ CREATE TABLE judgment_lookup_run (
 CREATE INDEX ix_judgment_lookup_job ON judgment_lookup_run (job_id);
 CREATE INDEX ix_judgment_lookup_case ON judgment_lookup_run (case_id, requested_at, lookup_id);
 
-PRAGMA user_version = 18;
+PRAGMA user_version = 19;

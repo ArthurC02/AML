@@ -12,7 +12,7 @@ public class LatestSearchTests
     public void A_case_input_reads_the_file_into_its_result_and_its_input_hashes()
     {
         var files = ListSearchFiles.Case("張文華");
-        files["網頁搜尋.json"] = """{"searchId":"s-1","pagesNotRead":2}""";
+        files["網頁搜尋.json"] = """{"searchId":"s-1","documentsNotRead":2}""";
 
         var input = TxtCaseReader.ReadFiles(files);
 
@@ -26,7 +26,7 @@ public class LatestSearchTests
     [Theory]
     [InlineData("null")]
     [InlineData("[]")]
-    [InlineData("""{"pagesNotRead":2}""")]
-    [InlineData("""{"searchId":"s-1","pagesNotRead":-1}""")]
+    [InlineData("""{"documentsNotRead":2}""")]
+    [InlineData("""{"searchId":"s-1","documentsNotRead":-1}""")]
     public void A_file_that_is_no_search_is_refused(string json) => Assert.ThrowsAny<JsonException>(() => LatestSearchFile.Read(json));
 }

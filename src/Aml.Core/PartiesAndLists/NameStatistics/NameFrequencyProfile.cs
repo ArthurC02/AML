@@ -1,4 +1,5 @@
 using System.Globalization;
+using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.Normalization.NameForms;
 
@@ -8,9 +9,31 @@ public sealed record NameFrequencyProfile(string Country, Func<string, bool> Qua
     Func<string, IReadOnlyList<(string Surname, string Given)>> Readings, Func<string, string, string> Join, string Source,
     Func<IEnumerable<string>> Lines, int Population, Func<int, string> GivenTable)
 {
+    private const int ShownDecimals = 1;
+
     private readonly Lazy<NameTables> tables = new(() => NameTables.Parse(Lines()));
 
     public NameTables Tables => tables.Value;
+
+    public NameEstimate? Estimate(string name, Gender? gender, double dependenceFactor)
+    {
+        var sex = gender switch { Gender.Male => 'M', Gender.Female => 'F', _ => NameTables.NoGender };
+        var readings = sex == NameTables.NoGender ? [] : Readings(name);
+        var most = readings.Select(r => Estimate(r, sex, dependenceFactor)).MaxBy(e => e.Namesakes);
+        return most is null ? null : most with
+        {
+            FullTableName = readings.Select(r => Join(r.Surname, r.Given)).Prepend(name).Select(NameTables.Key).FirstOrDefault(k => Tables.Contains(NameTables.Full, sex, k)),
+        };
+    }
+
+    private NameEstimate Estimate((string Surname, string Given) reading, char sex, double dependenceFactor)
+    {
+        var givenKey = NameTables.Key(reading.Given);
+        var (surname, surnameListed, surnameRows) = Tables.Holders(NameTables.Surname, NameTables.NoGender, NameTables.Key(reading.Surname));
+        var (given, givenListed, givenRows) = Tables.Holders(GivenTable(givenKey.EnumerateRunes().Count()), sex, givenKey);
+        return new(reading.Surname, reading.Given, surname, surnameListed, surnameRows, given, givenListed, givenRows, FullTableName: null,
+            Math.Round(dependenceFactor * surname * given / Population, ShownDecimals, MidpointRounding.AwayFromZero));
+    }
 }
 
 public sealed class NameTables
@@ -64,5 +87,4 @@ public static class NameFrequencyProfiles
             .Where(length => at + length < r.Length)
             .Select(length => (string.Concat(r[at..(at + length)]), string.Concat(r[(at + length)..]))))];
     }
-
 }

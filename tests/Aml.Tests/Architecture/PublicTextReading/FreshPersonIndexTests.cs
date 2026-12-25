@@ -12,7 +12,7 @@ public sealed class FreshPersonIndexTests : IDisposable
 {
     private static readonly TimeSpan Second = TimeSpan.FromSeconds(1);
 
-    private readonly ManualTimeProvider _clock = new(FactPages.ReadAt);
+    private readonly ManualTimeProvider _clock = new(FactDocuments.ReadAt);
     private readonly TableStub _tables = new();
     private readonly StoredCoverage _coverage = new(null);
     private readonly EveryLog _log = new();
@@ -37,18 +37,18 @@ public sealed class FreshPersonIndexTests : IDisposable
 
     private Task<FoundPages> Find(string key, CancellationToken ct) => _index.FindAsync([key], [DocumentSource.Judgment, DocumentSource.WebPage], ct);
 
-    private async Task<int> Found(string key = "張文華") => (await Find(key, Ct)).Pages.Count;
+    private async Task<int> Found(string key = "張文華") => (await Find(key, Ct)).Documents.Count;
 
     private int Reads => _tables.Urls.Count(u => u.Contains("/tombstone/", StringComparison.Ordinal));
 
     [Fact]
     public async Task An_index_is_read_by_the_first_lookup_and_anew_by_the_first_over_five_minutes_later()
     {
-        _tables.Hold(LookupPages.Of("被告張文華遭起訴。"));
+        _tables.Hold(DocumentLookups.Of("被告張文華遭起訴。"));
         Assert.Equal(0, Reads);
         Assert.Equal((1, 1), (await Found(), Reads));
 
-        _tables.Hold(LookupPages.Of("被告林雅婷遭起訴。", url: "https://news.example.test/2"));
+        _tables.Hold(DocumentLookups.Of("被告林雅婷遭起訴。", url: "https://news.example.test/2"));
         _clock.Advance(FreshPersonIndex.MaxAge);
         Assert.Equal((0, 1), (await Found("林雅婷"), Reads));
 
@@ -63,7 +63,7 @@ public sealed class FreshPersonIndexTests : IDisposable
         var started = _clock.GetUtcNow();
         _tables.Instead = _ =>
         {
-            _coverage.Judgments = LookupPages.Collected;
+            _coverage.Judgments = DocumentLookups.Collected;
             _clock.Advance(Second);
             return null;
         };
@@ -75,14 +75,14 @@ public sealed class FreshPersonIndexTests : IDisposable
         _clock.Advance(Second);
         var third = await Find("張文華", Ct);
 
-        Assert.Equal([(started, null), (started, null), (started + FreshPersonIndex.MaxAge + Second, LookupPages.Collected)],
+        Assert.Equal([(started, null), (started, null), (started + FreshPersonIndex.MaxAge + Second, DocumentLookups.Collected)],
             new[] { first, second, third }.Select(f => (f.ReadAt, f.Judgments)));
     }
 
     [Fact]
     public async Task Those_who_wait_share_one_read_and_one_who_leaves_does_not_end_it()
     {
-        _tables.Hold(LookupPages.Of("被告張文華遭起訴。"));
+        _tables.Hold(DocumentLookups.Of("被告張文華遭起訴。"));
         var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _tables.Instead = table => table == "tombstone" ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new Held(held.Task, """{"totalRows":"0"}""")) } : null;
         using var leaving = new CancellationTokenSource();
@@ -100,7 +100,7 @@ public sealed class FreshPersonIndexTests : IDisposable
     [Fact]
     public async Task A_read_that_fails_fails_the_lookup_and_the_next_lookup_reads_again()
     {
-        _tables.Hold(LookupPages.Of("被告張文華遭起訴。"));
+        _tables.Hold(DocumentLookups.Of("被告張文華遭起訴。"));
         Assert.Equal(1, await Found());
         _clock.Advance(FreshPersonIndex.MaxAge + Second);
         _tables.Instead = _ => new HttpResponseMessage(HttpStatusCode.Forbidden);
@@ -130,7 +130,7 @@ public sealed class FreshPersonIndexTests : IDisposable
     [Fact]
     public async Task A_read_left_standing_past_its_limit_is_not_waited_for()
     {
-        _tables.Hold(LookupPages.Of("被告張文華遭起訴。"));
+        _tables.Hold(DocumentLookups.Of("被告張文華遭起訴。"));
         var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _tables.Instead = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new Held(held.Task, "", stands: true)) };
         var standing = Found();
@@ -151,11 +151,11 @@ public sealed class FreshPersonIndexTests : IDisposable
     public async Task Rows_that_cannot_be_read_are_a_warning_with_their_count()
     {
         _tables.Tables["name_key"].AddRange(["1", "2"]);
-        _tables.Hold(LookupPages.Of("被告張文華遭起訴。"));
+        _tables.Hold(DocumentLookups.Of("被告張文華遭起訴。"));
 
         var found = await Find("張文華", Ct);
 
-        Assert.Equal((1, false), (found.Pages.Count, found.Whole));
+        Assert.Equal((1, false), (found.Documents.Count, found.Whole));
         Assert.StartsWith("Warning", Assert.Single(_log.Entries), StringComparison.Ordinal);
         Assert.Contains("1 rows, 2 skipped", Assert.Single(_log.Entries), StringComparison.Ordinal);
     }

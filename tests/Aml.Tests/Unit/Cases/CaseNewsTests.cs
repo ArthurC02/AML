@@ -5,7 +5,7 @@ using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.PublicTextReading.Stages;
 
 namespace Aml.Tests.Unit.Cases;
@@ -72,7 +72,7 @@ public sealed class CaseNewsTests
     [Fact]
     public void The_model_reads_each_item_once_in_hit_order_and_the_builder_uses_its_digests()
     {
-        var (input, analysis) = CaseWithNews(includePage: true);
+        var (input, analysis) = CaseWithNews(includeDocument: true);
         var model = new CountingModel();
 
         var digests = CaseNews.Digests(input, analysis, model);
@@ -83,7 +83,7 @@ public sealed class CaseNewsTests
         Assert.All(explanation.Hits.SelectMany(h => h.AllNewsDigests()), d => Assert.Equal(model.Version, d.Model?.Version));
     }
 
-    private static (CaseInput Input, CaseAnalysis Analysis) CaseWithNews(bool includePage = false)
+    private static (CaseInput Input, CaseAnalysis Analysis) CaseWithNews(bool includeDocument = false)
     {
         var subject = new ScreenedSubject(SubjectRole.Customer, null, [Name], null, null, [], null, null, null, null, [], []);
         var profile = new SourceProfile(ProfileKey.Of("DJ:9"), null, [Name], [], [], [], [], [], [], [], null, [],
@@ -95,12 +95,12 @@ public sealed class CaseNewsTests
         };
         var input = new CaseInput(subject, [new(Name, new("9"), null, false), new(Name, new("1"), null, false)],
             new Dictionary<ProfileId, SourceProfile> { [new("1")] = profile with { ProfileKey = ProfileKey.Of("DJ:1"), Sources = [], Notes = null }, [new("9")] = profile },
-            news, [], Pages: includePage ? [Page()] : null);
+            news, [], Documents: includeDocument ? [Document()] : null);
         return (input, CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27)));
     }
 
-    private static PageRecord Page() =>
-        new(PageId.Parse(new string('7', 64)), "https://example.test/article", PageStatus.Read, DateTimeOffset.UnixEpoch, null, null, Text: Third,
+    private static DocumentRecord Document() =>
+        new(DocumentId.Parse(new string('7', 64)), "https://example.test/article", DocumentStatus.Read, DateTimeOffset.UnixEpoch, null, null, Text: Third,
             Persons: [new(ProfileKey.Of($"WEB:{new string('7', 64)}-1"), Name, [Name], [], null, [], [], null, [], null, LegalStage.Unknown, null, null, [], [], PersonReadBy.RuleRead)]);
 
     private sealed class CountingModel : INewsModel

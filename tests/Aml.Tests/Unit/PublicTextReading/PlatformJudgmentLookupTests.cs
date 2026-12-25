@@ -2,7 +2,7 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Core.PublicTextReading.Lookups;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel;
 using Aml.Infra.PublicTextReading.Platform;
 using Aml.Services.Ports;
@@ -14,14 +14,14 @@ public class PlatformJudgmentLookupTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 24, 0, 0, 0, TimeSpan.Zero);
     private static readonly JudgmentCoverage Days = new(new(2026, 1, 1), new(2026, 12, 3), 0, ["M"], []), Later = new(new(2026, 1, 1), new(2026, 12, 23), 0, ["M"], []);
-    private static readonly PageRecord Court = LookupPages.Judgment("被告張文華涉嫌詐欺，遭起訴。");
+    private static readonly DocumentRecord Court = DocumentLookups.Judgment("被告張文華涉嫌詐欺，遭起訴。");
 
     private static JudgmentId Id(int number) => JudgmentId.Parse($"TPDM,115,金訴,{number},20260615,1");
 
     private static LookedUpPerson Found(int number)
     {
         var court = Id(number);
-        return new(Court with { PageId = DocumentKeys.PageOf(court), JudgmentId = court, Text = null, Persons = null, OtherEvents = null, Model = null }, Court.Persons![0]);
+        return new(Court with { DocumentId = DocumentKeys.IdOf(court), JudgmentId = court, Text = null, Persons = null, OtherEvents = null, Model = null }, Court.Persons![0]);
     }
 
     private static string Answer(IReadOnlyList<LookedUpPerson> persons, int leftOut = 0, string? next = null, JudgmentCoverage? days = null, int minute = 0, params LookupIncompleteness[] causes)
@@ -62,15 +62,15 @@ public class PlatformJudgmentLookupTests
     public async Task Every_answer_is_read_and_the_whole_is_judged_from_all_of_them()
     {
         var platform = Replying(
-            Answer([Found(1), Found(2)], leftOut: 2, next: "t1", days: Later, minute: 5, causes: LookupIncompleteness.PageNotRead),
+            Answer([Found(1), Found(2)], leftOut: 2, next: "t1", days: Later, minute: 5, causes: LookupIncompleteness.DocumentNotRead),
             Answer([], leftOut: 1, next: "t2"),
             Answer([Found(2), Found(3)], leftOut: 3, days: Later, minute: 5));
 
         var found = await LookUp(platform);
 
         Assert.Equal([null, "t1", "t2"], platform.Sent.Select(s => (string?)JsonNode.Parse(s.Body)!["pageToken"]));
-        Assert.Equal(new[] { Id(1), Id(2), Id(3) }.OrderBy(j => DocumentKeys.PageOf(j).ToString(), StringComparer.Ordinal), found.Judgments);
-        Assert.Equal([LookupIncompleteness.PageNotRead], found.Incomplete);
+        Assert.Equal(new[] { Id(1), Id(2), Id(3) }.OrderBy(j => DocumentKeys.IdOf(j).ToString(), StringComparer.Ordinal), found.Judgments);
+        Assert.Equal([LookupIncompleteness.DocumentNotRead], found.Incomplete);
         Assert.Equal((6, T0, Days.Through), (found.LeftOut, found.Coverage.IndexReadAt, found.Coverage.Judgments!.Through));
     }
 
@@ -80,12 +80,12 @@ public class PlatformJudgmentLookupTests
     [InlineData(3, 2, 3, false)]
     public async Task The_platform_is_asked_no_further_once_the_most_is_found(int most, int asked, int kept, bool more)
     {
-        var platform = Replying(Answer([Found(1), Found(2)], next: "t1", causes: LookupIncompleteness.PageNotRead), Answer([Found(2), Found(3)]));
+        var platform = Replying(Answer([Found(1), Found(2)], next: "t1", causes: LookupIncompleteness.DocumentNotRead), Answer([Found(2), Found(3)]));
 
         var found = await LookUp(platform, most: most);
 
         Assert.Equal((asked, kept), (platform.Sent.Count, found.Judgments.Count));
-        Assert.Equal(more ? [LookupIncompleteness.MorePages, LookupIncompleteness.PageNotRead] : [LookupIncompleteness.PageNotRead], found.Incomplete);
+        Assert.Equal(more ? [LookupIncompleteness.MorePages, LookupIncompleteness.DocumentNotRead] : [LookupIncompleteness.DocumentNotRead], found.Incomplete);
     }
 
     [Theory]
@@ -132,9 +132,9 @@ public class PlatformJudgmentLookupTests
 
     [Theory]
     [InlineData("complete", "false", "$.complete")]
-    [InlineData("incomplete", """["PAGE_NOT_READ"]""", "$.complete")]
+    [InlineData("incomplete", """["DOCUMENT_NOT_READ"]""", "$.complete")]
     [InlineData("incomplete", """["MORE_PAGES"]""", "$.nextPageToken", "false")]
-    [InlineData("incomplete", """["PAGE_NOT_READ","PAGE_NOT_READ"]""", "$.incomplete", "false")]
+    [InlineData("incomplete", """["DOCUMENT_NOT_READ","DOCUMENT_NOT_READ"]""", "$.incomplete", "false")]
     [InlineData("nextPageToken", "\"t1\"", "$.nextPageToken")]
     [InlineData("leftOut", "-1", "$.leftOut")]
     [InlineData("coverage", """{"indexReadAt":"2026-12-24T00:00:00+00:00"}""", "$.coverage.judgments")]

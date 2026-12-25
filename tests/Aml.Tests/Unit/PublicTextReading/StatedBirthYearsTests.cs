@@ -1,5 +1,5 @@
 using Aml.Core.PublicTextReading.Lookups;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.PublicTextReading;
@@ -11,8 +11,8 @@ public class StatedBirthYearsTests
 
     private static readonly DateOnly Today = new(2026, 12, 4);
 
-    private static bool LeftOut(PageRecord page, string name, int? year, DateOnly? today = null) =>
-        StatedBirthYears.LeaveOut(page, LookupPages.Person(page, name), year, today ?? Today);
+    private static bool LeftOut(DocumentRecord document, string name, int? year, DateOnly? today = null) =>
+        StatedBirthYears.LeaveOut(document, DocumentLookups.Person(document, name), year, today ?? Today);
 
     [Theory]
     [InlineData("no birth year is sent", Far, "張文華", null, false)]
@@ -36,7 +36,7 @@ public class StatedBirthYearsTests
     [InlineData("a published ID number", "被告張文華（1950年3月1日生，身分證字號A12****789）遭起訴。", "張文華", 1980, false)]
     [InlineData("an age no closed form reads", "被告張文華（1950年3月1日生）遭起訴。張文華約莫三十好幾歲。", "張文華", 1980, false)]
     public void A_person_is_left_out_only_where_every_stated_value_is_far(string condition, string text, string name, int? year, bool leftOut) =>
-        Assert.True(leftOut == LeftOut(LookupPages.Of(text, LookupPages.Day), name, year), condition);
+        Assert.True(leftOut == LeftOut(DocumentLookups.Of(text, DocumentLookups.Day), name, year), condition);
 
     [Theory]
     [InlineData(1898, true)]
@@ -46,10 +46,10 @@ public class StatedBirthYearsTests
     [InlineData(2025, true)]
     [InlineData(2026, false)]
     public void A_year_that_holds_a_date_the_bank_does_not_take_as_real_leaves_nobody_out(int year, bool leftOut) =>
-        Assert.Equal(leftOut, LeftOut(LookupPages.Of(Far), "張文華", year));
+        Assert.Equal(leftOut, LeftOut(DocumentLookups.Of(Far), "張文華", year));
 
     [Fact]
-    public void This_year_leaves_out_again_once_it_is_over() => Assert.True(LeftOut(LookupPages.Of(Far), "張文華", 2026, new(2026, 12, 31)));
+    public void This_year_leaves_out_again_once_it_is_over() => Assert.True(LeftOut(DocumentLookups.Of(Far), "張文華", 2026, new(2026, 12, 31)));
 
     [Theory]
     [InlineData("a publication day", 2026, 6, 15, PublicationSource.Metadata, true)]
@@ -64,22 +64,22 @@ public class StatedBirthYearsTests
     {
         PartialDate? on = year is { } y ? new PartialDate(y, month, day) : null;
 
-        Assert.True(leftOut == LeftOut(LookupPages.Of("被告張文華（76歲）遭起訴。", on, source), "張文華", 1980), condition);
-        Assert.True(LeftOut(LookupPages.Of(Far, on, source), "張文華", 1980), condition);
+        Assert.True(leftOut == LeftOut(DocumentLookups.Of("被告張文華（76歲）遭起訴。", on, source), "張文華", 1980), condition);
+        Assert.True(LeftOut(DocumentLookups.Of(Far, on, source), "張文華", 1980), condition);
     }
 
     [Fact]
     public void An_age_that_will_count_later_holds_the_person_already() =>
-        Assert.False(LeftOut(LookupPages.Of(Far + "張文華（46歲）否認。", new(2026, 12, 5)), "張文華", 1980));
+        Assert.False(LeftOut(DocumentLookups.Of(Far + "張文華（46歲）否認。", new(2026, 12, 5)), "張文華", 1980));
 
     [Fact]
     public void The_years_run_from_the_earliest_to_the_latest_any_value_allows()
     {
-        var page = LookupPages.Of("被告張文華（1950年3月1日生）遭起訴。張文華（70歲）否認。", LookupPages.Day);
+        var document = DocumentLookups.Of("被告張文華（1950年3月1日生）遭起訴。張文華（70歲）否認。", DocumentLookups.Day);
 
-        Assert.Equal(new StatedBirthYears(1950, 1956), StatedBirthYears.Of(page, LookupPages.Person(page, "張文華"), Today));
+        Assert.Equal(new StatedBirthYears(1950, 1956), StatedBirthYears.Of(document, DocumentLookups.Person(document, "張文華"), Today));
     }
 
     [Fact]
-    public void A_page_without_its_text_leaves_nobody_out() => Assert.False(LeftOut(LookupPages.Of(Far) with { Text = null }, "張文華", 1980));
+    public void A_document_without_its_text_leaves_nobody_out() => Assert.False(LeftOut(DocumentLookups.Of(Far) with { Text = null }, "張文華", 1980));
 }

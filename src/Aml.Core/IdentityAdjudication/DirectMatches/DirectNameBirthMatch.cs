@@ -53,7 +53,7 @@ internal static class DirectNameBirthMatch
     internal static (NameEstimate Estimate, NameFrequencyCountry Country)? NameEstimateOf(ScreenedSubject s, SourceProfile p, NameFrequencyPolicy names)
     {
         if (s.IsEntity || Country(s, p, names) is not { } country) return null;
-        var estimates = AgreeingNames(s, p, country.Profile).Select(n => NameFrequency.Estimate(n, s.Gender, country.Profile, country.Settings.DependenceFactor)).ToList();
+        var estimates = AgreeingNames(s, p, country.Profile).Select(n => country.Profile.Estimate(n, s.Gender, country.Settings.DependenceFactor)).ToList();
         return estimates.Count == 0 || estimates.Any(x => x is null) ? null : (estimates.OfType<NameEstimate>().MaxBy(x => x.Namesakes)!, country);
     }
 

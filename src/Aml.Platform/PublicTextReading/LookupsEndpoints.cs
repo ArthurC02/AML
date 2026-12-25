@@ -4,7 +4,7 @@ using Aml.Core.SharedKernel.Ids;
 using Aml.Hosting.Host;
 using Aml.Platform.Host;
 using Aml.Services.Ports;
-using Aml.Services.PublicTextReading.Pages;
+using Aml.Services.PublicTextReading.Lookups;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 
@@ -32,7 +32,7 @@ public static class LookupsEndpoints
             + $"Legal persons are not looked up yet: a valid request for one is 422 {PersonLookupCodes.KindNotSupported}, nothing searched, which is not an answer that nothing was found. "
             + "The answer, with schemaVersion 1, gives complete, true exactly when incomplete is empty; incomplete, why a person missing from the answer is not known to be absent, each code "
             + "once, in this order: MORE_PAGES (nextPageToken is given), JUDGMENTS_NOT_COLLECTED (judgments were asked for and no day's have all been collected and read), INDEX_ROW_UNREADABLE (a row of the "
-            + "index could not be read), PAGE_NOT_READ (a document the name was found on holds no reading now: being read again, failed, refused or gone) and JUDGMENTS_NOT_READ (coverage counts judgments not read); "
+            + "index could not be read), DOCUMENT_NOT_READ (a document the name was found on holds no reading now: being read again, failed, refused or gone) and JUDGMENTS_NOT_READ (coverage counts judgments not read); "
             + "coverage, when the read of the index began (indexReadAt) and, left out when judgments were not asked for or no day's have all been collected and read by then, judgments: the days collected (from, through), "
             + "how many judgments of those days could not be read (notRead), whom they name not being found, and which kinds (V civil, M criminal, A administrative, P disciplinary, C constitutional) and "
             + "courts (three letters each, an empty list being every court) are collected: whoever is named only in a judgment of another kind or court was not looked for; persons, each with its "
@@ -41,7 +41,7 @@ public static class LookupsEndpoints
             + "were not returned because every value stated of them is three or more years from the birth year; and nextPageToken, absent on the last answer. "
             + "A person in doubt is returned: no full name form, a published ID number, nothing stated, an age with no publication day to count from. Without a birth year nobody is "
             + "left out. The next answer comes for the same request with pageToken set to nextPageToken, a position among the documents that holds nothing of the request. "
-            + $"One answer reads at most {PersonLookup.MaxPages} documents, so it can hold fewer persons than pageSize, or none, and still give a nextPageToken. "
+            + $"One answer reads at most {PersonLookup.MaxDocuments} documents, so it can hold fewer persons than pageSize, or none, and still give a nextPageToken. "
             + "The lookup is complete when its last answer is and no answer before it names another cause than MORE_PAGES; it then misses nobody who was on a document held from the earliest indexReadAt of its answers "
             + "to the last of them; one of a document read again between two answers can come twice, or count twice in leftOut, whose sum over the answers is so an upper bound. Of web pages it speaks only of those submitted and read before, never of the news there is. "
             + "The index of names is read anew when it is over five minutes old, so a document stored in the last five minutes may be missing; "

@@ -171,7 +171,7 @@ Decisions:
   - The platform's `/v1` follows the same rule. Its answers' `schemaVersion` rises with any change of their shape, since its client refuses fields it does not know.
   - Before the first deployment neither rises: there is no caller to break.
 - **A customer's name or reference never travels in a URL** (user, 2026-12-24; the reason *briefing*): proxies and servers log URLs, so a search by one is a `POST` with a body.
-- **A request with a field the operation does not have is refused** (user, 2026-12-24; the reason *briefing*): a misspelt `pageIds` would analyse a Case without the page, silently ([unknown fields](feature/pipeline-api-and-batch.md#unknown-fields)).
+- **A request with a field the operation does not have is refused** (user, 2026-12-24; the reason *briefing*): a misspelt `documentIds` would analyse a Case without the page, silently ([unknown fields](feature/pipeline-api-and-batch.md#unknown-fields)).
 - **Contracts.** The OpenAPI document and every published JSON Schema are snapshots in `tests/Aml.Tests/E2E/Host/Contracts`; any difference fails a test, and a change updates them in the same commit.
 - **AI-ready data**, each condition checked by a test:
 

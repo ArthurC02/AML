@@ -1,4 +1,4 @@
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 

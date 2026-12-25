@@ -31,6 +31,8 @@ public sealed record SourceProfile(
     [property: Description("名單記載是否已故（已故?）；未記載或無法讀取時為 null")] bool? Deceased = null,
     [property: Description("名單的英文附註（Watchlist ProfileNotes），依原文保存並依標籤分段；只讀其中名單人物事件的日期，作身分的年齡提示（AGE_IMPLAUSIBLE_AT_DOCUMENT，不自動判定），以及為名單人物所載的出生日期，作覆核提示（NOTES_BIRTH_DATE_CONFLICT，相差逾 2 年時提示並阻止證件直接相符，不自動判定）；其餘不參與判斷。沒有附註時為 null")] ProfileNotes? Notes = null)
 {
+    private static readonly HashSet<string> OrganisationRecordTypes = new(StringComparer.OrdinalIgnoreCase) { "Entity", "Organization", "Organisation", "Company" };
+
     public IReadOnlyList<PartialDate>? DeathDateCandidates { get; init; }
 
     [Description("官方名單有多列時，第一列以外的各列；名單條件取最嚴重的一列")]
@@ -41,8 +43,6 @@ public sealed record SourceProfile(
     internal bool IsVesselRecord => TypeWords.VesselTypes.Contains(FoldedRecordType);
 
     private string FoldedRecordType => TextFolding.Nfkc(RecordType).Trim();
-
-    private static readonly HashSet<string> OrganisationRecordTypes = new(StringComparer.OrdinalIgnoreCase) { "Entity", "Organization", "Organisation", "Company" };
 
     internal bool IsOrganisationRecord => OrganisationRecordTypes.Contains(FoldedRecordType);
 

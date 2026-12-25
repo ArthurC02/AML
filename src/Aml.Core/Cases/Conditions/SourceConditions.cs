@@ -152,40 +152,40 @@ public static class SourceConditions
             : c with { LegalStage = reading.Stage, LegalStageBasis = reading.Basis, StageReaders = reading.StageReaders, ReasonCodes = reading.ReasonCodes };
     }
 
-    public const string PagePersonNotSuspect = "PAGE_PERSON_NOT_SUSPECT";
-    public const string PageStageNotRead = "PAGE_STAGE_NOT_READ";
+    public const string DocumentPersonNotSuspect = "DOCUMENT_PERSON_NOT_SUSPECT";
+    public const string DocumentStageNotRead = "DOCUMENT_STAGE_NOT_READ";
 
-    public const string PageRoleAgainstConviction = "PAGE_ROLE_AGAINST_CONVICTION";
+    public const string DocumentRoleAgainstConviction = "DOCUMENT_ROLE_AGAINST_CONVICTION";
 
-    public static IReadOnlyList<SourceCondition> FromPage(PublicTextReading.Pages.PagePerson person, SourceProfile profile, AmlRelevanceStated stated)
+    public static IReadOnlyList<SourceCondition> FromDocument(PublicTextReading.Documents.DocumentPerson person, SourceProfile profile, AmlRelevanceStated stated)
     {
-        var rulesReadNonSuspect = person.ReadBy == PublicTextReading.Pages.PersonReadBy.RuleRead
+        var rulesReadNonSuspect = person.ReadBy == PublicTextReading.Documents.PersonReadBy.RuleRead
             && person.Party is PublicTextReading.NamedPersons.NewsParty.Victim or PublicTextReading.NamedPersons.NewsParty.Official;
         (ConditionStatus Status, string? Code) read = (rulesReadNonSuspect, person.Stage) switch
         {
-            (true, LegalStage.Convicted) => (ConditionStatus.Unknown, PageRoleAgainstConviction),
-            (true, _) => (ConditionStatus.NotHit, PagePersonNotSuspect),
-            (false, LegalStage.Unknown) => (ConditionStatus.Unknown, person.StageReasonCodes.Count == 0 ? PageStageNotRead : null),
+            (true, LegalStage.Convicted) => (ConditionStatus.Unknown, DocumentRoleAgainstConviction),
+            (true, _) => (ConditionStatus.NotHit, DocumentPersonNotSuspect),
+            (false, LegalStage.Unknown) => (ConditionStatus.Unknown, person.StageReasonCodes.Count == 0 ? DocumentStageNotRead : null),
             (false, _) => (ConditionStatus.Hit, null),
         };
         IReadOnlyList<string> codes = read.Code is { } code ? [.. person.StageReasonCodes, code] : person.StageReasonCodes;
         return
         [
-            new(ListType.AdverseMedia, read.Status, ConditionBasis.PageReading, [], person.Stage, PredicateOffences.Relevance([], stated, profile), PolicyVersion, codes,
+            new(ListType.AdverseMedia, read.Status, ConditionBasis.DocumentReading, [], person.Stage, PredicateOffences.Relevance([], stated, profile), PolicyVersion, codes,
                 LegalStageBasis: person.StageBasis, StageReaders: person.StageReaders),
         ];
     }
 
     public const string PageJudgedNotNegative = "PAGE_JUDGED_NOT_NEGATIVE";
-    public const string PageFirmStageNotRead = "PAGE_FIRM_STAGE_NOT_READ";
+    public const string DocumentFirmStageNotRead = "DOCUMENT_FIRM_STAGE_NOT_READ";
 
-    public static IReadOnlyList<SourceCondition> FromPageJudgment(PublicTextReading.Pages.PageJudgment judgment)
+    public static IReadOnlyList<SourceCondition> FromPageJudgment(PublicTextReading.Documents.PageJudgment judgment)
     {
-        var notNegative = judgment.Tier == PublicTextReading.Pages.PageTier.NotNegative;
+        var notNegative = judgment.Tier == PublicTextReading.Documents.PageTier.NotNegative;
         return
         [
             new(ListType.AdverseMedia, notNegative ? ConditionStatus.NotHit : ConditionStatus.Unknown, ConditionBasis.PageJudgment, [], LegalStage.Unknown, null,
-                PolicyVersion, [notNegative ? PageJudgedNotNegative : PageFirmStageNotRead]),
+                PolicyVersion, [notNegative ? PageJudgedNotNegative : DocumentFirmStageNotRead]),
         ];
     }
 

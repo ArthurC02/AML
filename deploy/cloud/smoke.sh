@@ -19,9 +19,9 @@ for s in search acquisition evidence-api; do
 
 c=$(code "$(api GET /health)"); case $c in 401|403) ok "no credentials refused ($c)";; *) fail "no credentials answered $c";; esac
 
-r=$(api POST /v1/documents "{\"urls\":[\"${SMOKE_PAGE_URL:-}\"],\"waitSeconds\":60}" "$TOKEN"); id=$(printf '%s\n' "$r" | grep -o '"pageId":"[0-9a-f]\{64\}"' | head -1 | cut -d'"' -f4)
-[ -n "$id" ] && ok "page received ($id)" || { fail "readUrls: no page id (SMOKE_PAGE_URL set? status $(code "$r"))"; exit 1; }
-i=0; while [ $i -lt 5 ] && ! printf '%s\n' "$r" | grep -q '"complete":true'; do r=$(api POST /v1/documents/lookup "{\"pageIds\":[\"$id\"],\"waitSeconds\":60}" "$TOKEN"); i=$((i+1)); done
+r=$(api POST /v1/documents "{\"urls\":[\"${SMOKE_PAGE_URL:-}\"],\"waitSeconds\":60}" "$TOKEN"); id=$(printf '%s\n' "$r" | grep -o '"documentId":"[0-9a-f]\{64\}"' | head -1 | cut -d'"' -f4)
+[ -n "$id" ] && ok "page received ($id)" || { fail "readUrls: no document id (SMOKE_PAGE_URL set? status $(code "$r"))"; exit 1; }
+i=0; while [ $i -lt 5 ] && ! printf '%s\n' "$r" | grep -q '"complete":true'; do r=$(api POST /v1/documents/lookup "{\"documentIds\":[\"$id\"],\"waitSeconds\":60}" "$TOKEN"); i=$((i+1)); done
 printf '%s\n' "$r" | grep -q '"status":"READ"' && ok "page READ" || fail "page not READ: $(printf '%s\n' "$r" | grep -o '"status":"[A-Z]*"\|"problem":"[^"]*"' | head -2 | tr '\n' ' ')"
 printf '%s\n' "$r" | grep -qE '張文華|[\]u5F35[\]u6587[\]u83EF' && ok "page names the person" || fail "page reading does not name 張文華"
 i=0; f=; while [ $i -lt 16 ] && [ -z "$f" ]; do r=$(api POST /v1/lookups '{"nameForms":["張文華"],"subjectKind":"NATURAL_PERSON","sources":["WEB_PAGE"]}' "$TOKEN"); printf '%s\n' "$r" | grep '"complete":true' | grep -q "$id" && f=1 || { i=$((i+1)); sleep "${POLL:-30}"; }; done
@@ -33,7 +33,7 @@ t=$(api POST /v1/readings '{"items":[{"texts":["張文華被檢察官起訴。"]
 
 n=$(gcloud monitoring policies list --project="$P" --filter='displayName:"AML platform"' --format='value(enabled)' | grep -c True)
 [ "$n" = 5 ] && ok "5 alert policies enabled" || fail "alert policies enabled: $n of 5"
-i=0; w=; while [ $i -lt 6 ] && [ -z "$w" ]; do w=$(gcloud logging read "protoPayload.serviceName=\"storage.googleapis.com\" AND protoPayload.methodName=\"storage.objects.create\" AND protoPayload.resourceName:\"pages/$id\"" --project="$P" --freshness=30d --limit=1 --format='value(protoPayload.authenticationInfo.principalEmail)'); [ -z "$w" ] && { i=$((i+1)); sleep "${POLL:-30}"; }; done
+i=0; w=; while [ $i -lt 6 ] && [ -z "$w" ]; do w=$(gcloud logging read "protoPayload.serviceName=\"storage.googleapis.com\" AND protoPayload.methodName=\"storage.objects.create\" AND protoPayload.resourceName:\"documents/$id\"" --project="$P" --freshness=30d --limit=1 --format='value(protoPayload.authenticationInfo.principalEmail)'); [ -z "$w" ] && { i=$((i+1)); sleep "${POLL:-30}"; }; done
 [ -n "$w" ] && ok "audit log received the page write by $w" || fail "no audit log entry for the page write"
 
 for s in search acquisition evidence-api; do

@@ -13,7 +13,7 @@ public sealed class RequestIdTests
 {
     private const string Id = "0123456789abcdef0123456789abcdef";
 
-    private static readonly string UnknownPage = new('a', 64);
+    private static readonly string UnknownDocument = new('a', 64);
 
     private static PlatformHost Platform(EveryLog log) =>
         new(s => s.AddSingleton<ILoggerProvider>(log), settings: ("Logging:LogLevel:" + typeof(RequestLineLogging).FullName, "Information"));
@@ -24,7 +24,7 @@ public sealed class RequestIdTests
 
     private static async Task<HttpStatusCode> GetAsync(HttpClient client, string? requestId, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"/v1/documents/{UnknownPage}");
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/v1/documents/{UnknownDocument}");
         if (requestId is not null) Assert.True(request.Headers.TryAddWithoutValidation(PlatformRequestIds.Header, requestId));
         using var response = await client.SendAsync(request, ct);
         return response.StatusCode;
@@ -76,7 +76,7 @@ public sealed class RequestIdTests
         });
         using var client = split.CreateClient();
 
-        using var page = await client.GetAsync($"/api/v1/pages/{UnknownPage}", ct);
+        using var page = await client.GetAsync($"/api/v1/documents/{UnknownDocument}", ct);
 
         Assert.Equal(HttpStatusCode.NotFound, page.StatusCode);
         var sent = Assert.Single(bankLog.Entries, e => e.Contains("| Platform getDocument: sending request ", StringComparison.Ordinal));

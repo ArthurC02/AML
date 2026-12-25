@@ -10,8 +10,8 @@ public enum JudgmentLookupGap { SubjectKindNotSupported, NameNotSent }
 
 public sealed record LookedUpJudgment(
     [property: Description("裁判書的識別碼（法院自己的 id）")] JudgmentId JudgmentId,
-    [property: Description("裁判書在公開資料平台的文件編號")] PageId PageId,
-    [property: Description("true：已固定為案件輸入（裁判書_<pageId>.json）並比對；false：目前沒有讀取結果，未比對")] bool Pinned);
+    [property: Description("裁判書在公開資料平台的文件編號")] DocumentId DocumentId,
+    [property: Description("true：已固定為案件輸入（裁判書_<documentId>.json）並比對；false：目前沒有讀取結果，未比對")] bool Pinned);
 
 public sealed record JudgmentLookup(
     [property: Description("查詢編號")] LookupId LookupId,

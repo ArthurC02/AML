@@ -7,7 +7,7 @@ namespace Aml.Core.Cases;
 public static class CaseNews
 {
     public static IReadOnlyList<NewsItem> Of(CaseInput input, SourceProfile profile) =>
-        PageCandidates.Find(input, profile.ProfileKey) is { } page ? [PageCandidates.News(page, profile.ProfileKey)]
+        DocumentCandidates.Find(input, profile.ProfileKey) is { } document ? [DocumentCandidates.News(document, profile.ProfileKey)]
         : input.NewsByProfileId.GetValueOrDefault(profile.ProfileKey.Id) ?? [];
 
     public static string ReadingKey(SourceProfile profile) =>
@@ -24,7 +24,7 @@ public static class CaseNews
         foreach (var profile in profiles)
         {
             var news = Of(input, profile);
-            digests.Add(profile.ProfileKey.IsPageFirm
+            digests.Add(profile.ProfileKey.IsDocumentFirm
                 ? news.Select((item, i) => NewsDigests.Cite(item, NotRead, SourceRef(profile, i))).ToList()
                 : read is null || news.Count == 0
                 ? news.Select((item, i) => NewsDigests.Build(item, profile.Names, SourceRef(profile, i), model, asOf)!).ToList()

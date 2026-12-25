@@ -1,3 +1,3 @@
 System.IO src/Aml.Core/SharedKernel/Normalization/EmbeddedTables.cs new StreamReader
-System.Net src/Aml.Core/PublicTextReading/Pages/PageHosts.cs System.Net.IPAddress.TryParse
-System.Net src/Aml.Core/PublicTextReading/Pages/PageHosts.cs System.Net.IPAddress.TryParse
+System.Net src/Aml.Core/PublicTextReading/Documents/PageHosts.cs System.Net.IPAddress.TryParse
+System.Net src/Aml.Core/PublicTextReading/Documents/PageHosts.cs System.Net.IPAddress.TryParse

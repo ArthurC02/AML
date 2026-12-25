@@ -22,7 +22,7 @@ public sealed record PlatformRole(Action<WebApplicationBuilder> Compose, Action<
 
     private static PlatformRole OneProcess(IConfiguration configuration)
     {
-        configuration.RequireNoCloudPages();
+        configuration.RequireNoCloudDocuments();
         return new(OneProcessRole.Compose, OneProcessRole.Map);
     }
 

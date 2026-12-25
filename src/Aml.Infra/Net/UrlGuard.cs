@@ -1,6 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 
 namespace Aml.Infra.Net;
 
@@ -8,7 +8,7 @@ public static class UrlGuard
 {
     public static async Task<string?> RefusalAsync(Uri url, Func<string, CancellationToken, Task<IPAddress[]>> resolve, CancellationToken ct)
     {
-        if (PageUrl.Broken(url) is not null) return PageProblems.UrlNotAllowed;
+        if (PageUrl.Broken(url) is not null) return DocumentProblems.UrlNotAllowed;
         IPAddress[] addresses;
         try
         {
@@ -18,7 +18,7 @@ public static class UrlGuard
         {
             addresses = [];
         }
-        return addresses.Length == 0 ? PageProblems.Unreachable : addresses.All(IsPublic) ? null : PageProblems.UrlNotAllowed;
+        return addresses.Length == 0 ? DocumentProblems.Unreachable : addresses.All(IsPublic) ? null : DocumentProblems.UrlNotAllowed;
     }
 
     private static async Task<IPAddress[]> AddressesAsync(string host, Func<string, CancellationToken, Task<IPAddress[]>> resolve, CancellationToken ct) =>

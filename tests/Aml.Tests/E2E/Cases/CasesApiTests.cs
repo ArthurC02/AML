@@ -95,7 +95,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var result = revision.GetProperty("result");
         var hit = Assert.Single(result.GetProperty("hits").EnumerateArray());
         var identity = hit.GetProperty("identity");
-        Assert.Equal(("MATCH", "HIT", 18), (Str(identity, "decision"), Str(hit, "pairResult"), result.GetProperty("schemaVersion").GetInt32()));
+        Assert.Equal(("MATCH", "HIT", 19), (Str(identity, "decision"), Str(hit, "pairResult"), result.GetProperty("schemaVersion").GetInt32()));
         Assert.False(identity.TryGetProperty("stage3Row", out _));
         Assert.False(hit.TryGetProperty("reviewPriority", out _));
         Assert.Equal(["DIRECT_DOCUMENT_MATCH", "UNIQUE_IDENTIFIER_AGREEMENT"], Strings(identity, "reasonCodes"));
@@ -578,7 +578,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal("x.exe", (await Problem(pathRefused, HttpStatusCode.BadRequest, "UNSUPPORTED_FILE", ct)).GetProperty("errors")[0].GetProperty("file").GetString());
 
         foreach (var files in new[] { new Dictionary<string, string> { ["d/a.txt"] = "x" }, new() { ["A.txt"] = "x", ["a.TXT"] = "y" },
-            new() { [Aml.Core.Cases.PageSnapshots.FoundFileName(PageId.Parse(new string('a', 64)))] = "{}" } })
+            new() { [Aml.Core.Cases.DocumentSnapshots.FoundFileName(DocumentId.Parse(new string('a', 64)))] = "{}" } })
         {
             using var json = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s", triggerEventId = "t", files }, ct);
             await Problem(json, HttpStatusCode.BadRequest, "UNSUPPORTED_FILE", ct);
@@ -632,7 +632,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
     [InlineData("POST", "/api/v1/cases", "form-twice", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("POST", "/api/v1/cases", "json-charset", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("POST", "/api/v1/cases/unknown/analyses", "case-files", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("POST", "/api/v1/cases/unknown/analyses", "case-files-unknown-page", HttpStatusCode.BadRequest, "PAGE_UNUSABLE")]
+    [InlineData("POST", "/api/v1/cases/unknown/analyses", "case-files-unknown-page", HttpStatusCode.BadRequest, "DOCUMENT_UNUSABLE")]
     [InlineData("GET", "/api/v1/batches/unknown", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
     [InlineData("POST", "/api/v1/batches/unknown/rerun", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
     [InlineData("GET", "/api/v1/profiles/unknown/versions", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
@@ -676,7 +676,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         {
             "none" => null,
             "case-files" => Files("GC-11"),
-            "case-files-unknown-page" => WithField(Files("GC-11"), "pageIds", new string('0', 64)),
+            "case-files-unknown-page" => WithField(Files("GC-11"), "documentIds", new string('0', 64)),
             "no-files" => new MultipartFormDataContent { { new StringContent("s"), "subjectRef" }, { new StringContent("t"), "triggerEventId" } },
             "oversize" => new MultipartFormDataContent
             {

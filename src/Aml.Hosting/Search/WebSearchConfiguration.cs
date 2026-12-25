@@ -3,7 +3,7 @@ using Aml.Core.Search;
 using Aml.Hosting.Host;
 using Aml.Infra.GoogleCloud;
 using Aml.Infra.Search.Gemini;
-using Aml.Services.PublicTextReading.Pages;
+using Aml.Services.PublicTextReading.Documents;
 using Aml.Services.Search;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,7 +25,7 @@ public static partial class WebSearchConfiguration
     private static GroundingSearch Search(IServiceProvider services, IWebSearch provider, IReadOnlyList<string> hosts)
     {
         var logger = services.GetRequiredService<ILogger<GroundingSearch>>();
-        return new(provider, services.GetRequiredService<PageReceiver>(), hosts, services.GetRequiredService<TimeProvider>(), e => SubmitFailed(logger, e.GetType().Name));
+        return new(provider, services.GetRequiredService<DocumentReceiver>(), hosts, services.GetRequiredService<TimeProvider>(), e => SubmitFailed(logger, e.GetType().Name));
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Grounding Search: the pages kept were not submitted ({Reason})")]

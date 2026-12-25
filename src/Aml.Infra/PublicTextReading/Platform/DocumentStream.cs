@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Aml.Contracts.PublicTextReading;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.Platform;
@@ -9,16 +9,16 @@ namespace Aml.Infra.PublicTextReading.Platform;
 
 internal static class DocumentStream
 {
-    public static async IAsyncEnumerable<SettledPage> PagesAsync(HttpResponseMessage response, HashSet<string> asked, CancellationTokenSource idle,
+    public static async IAsyncEnumerable<SettledDocument> DocumentsAsync(HttpResponseMessage response, HashSet<string> asked, CancellationTokenSource idle,
         Func<string, string, bool> knownCode, CancellationToken bounded, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         using var reader = new StreamReader(await ReadingAsync(() => response.Content.ReadAsStreamAsync(bounded), ct).ConfigureAwait(false), System.Text.Encoding.UTF8);
-        var pages = LinesAsync(reader, asked, idle, knownCode, bounded, ct).TakeWhile(line => !line.Ended).Where(line => line.Page is not null).Select(line => line.Page!);
-        await foreach (var page in pages.ConfigureAwait(false))
-            yield return page;
+        var documents = LinesAsync(reader, asked, idle, knownCode, bounded, ct).TakeWhile(line => !line.Ended).Where(line => line.Document is not null).Select(line => line.Document!);
+        await foreach (var document in documents.ConfigureAwait(false))
+            yield return document;
     }
 
-    private static async IAsyncEnumerable<(bool Ended, SettledPage? Page)> LinesAsync(StreamReader reader, HashSet<string> asked, CancellationTokenSource idle,
+    private static async IAsyncEnumerable<(bool Ended, SettledDocument? Document)> LinesAsync(StreamReader reader, HashSet<string> asked, CancellationTokenSource idle,
         Func<string, string, bool> knownCode, CancellationToken bounded, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         var yielded = new HashSet<string>(StringComparer.Ordinal);
@@ -43,7 +43,7 @@ internal static class DocumentStream
         }
     }
 
-    private static (bool Ended, SettledPage? Page) Line(string? text, HashSet<string> asked, HashSet<string> yielded, Func<string, string, bool> knownCode)
+    private static (bool Ended, SettledDocument? Document) Line(string? text, HashSet<string> asked, HashSet<string> yielded, Func<string, string, bool> knownCode)
     {
         using var line = ParsedLine(text);
         var root = line.RootElement;
@@ -66,28 +66,28 @@ internal static class DocumentStream
         if (!end.End || end.Complete != (end.Pending.Count == 0)) throw new InvalidDataException("The platform's last line contradicts itself: its end or its complete is not what its pending says.");
         if (end.Pending.Count != end.Pending.Distinct(StringComparer.Ordinal).Count()
             || end.Pending.Any(id => !asked.Contains(id) || yielded.Contains(id)) || end.Pending.Count + yielded.Count != asked.Count)
-            throw new InvalidDataException("The platform's last line does not name every page asked for and not answered.");
+            throw new InvalidDataException("The platform's last line does not name every document asked for and not answered.");
     }
 
     private static void RequireHeartbeat(DocumentsWaiting beat, HashSet<string> asked, HashSet<string> yielded)
     {
         if (beat.Waiting.Any(id => !asked.Contains(id) || yielded.Contains(id)))
-            throw new InvalidDataException("The platform's heartbeat names a page not asked for or already answered.");
+            throw new InvalidDataException("The platform's heartbeat names a document not asked for or already answered.");
     }
 
-    private static SettledPage Settled(JsonDocument line, HashSet<string> asked, HashSet<string> yielded, Func<string, string, bool> knownCode)
+    private static SettledDocument Settled(JsonDocument line, HashSet<string> asked, HashSet<string> yielded, Func<string, string, bool> knownCode)
     {
         var root = line.RootElement;
-        if (!root.TryGetProperty("pageId", out var id) || id.ValueKind != JsonValueKind.String) throw DocumentShape.Lacks("pageId");
-        var pageId = id.GetString()!;
-        if (!asked.Contains(pageId)) throw new InvalidDataException("The platform answered with another page than the one asked for.");
-        if (!yielded.Add(pageId)) throw new InvalidDataException("The platform answered a page twice.");
-        var asId = PageId.Parse(pageId);
+        if (!root.TryGetProperty("documentId", out var id) || id.ValueKind != JsonValueKind.String) throw DocumentShape.Lacks("documentId");
+        var documentId = id.GetString()!;
+        if (!asked.Contains(documentId)) throw new InvalidDataException("The platform answered with another document than the one asked for.");
+        if (!yielded.Add(documentId)) throw new InvalidDataException("The platform answered a document twice.");
+        var asId = DocumentId.Parse(documentId);
         if (!root.TryGetProperty("document", out var document)) throw DocumentShape.Lacks("document");
         if (document.ValueKind != JsonValueKind.Null) DocumentShape.Shape(document, asId, DocumentShape.Missing);
         var read = DocumentShape.Strict<DocumentLine>(line, PlatformDocuments.GetDocuments, "document");
-        if (read.Document is { Status: PageStatus.Pending }) throw new InvalidDataException("The platform answered a page still PENDING as settled.");
-        return new(asId, read.Document is { } page ? DocumentAnswers.Checked(page, asId, "$.document", knownCode) : null);
+        if (read.Document is { Status: DocumentStatus.Pending }) throw new InvalidDataException("The platform answered a document still PENDING as settled.");
+        return new(asId, read.Document is { } settled ? DocumentAnswers.Checked(settled, asId, "$.document", knownCode) : null);
     }
 
     private static JsonDocument ParsedLine(string? text)

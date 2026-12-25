@@ -3,7 +3,7 @@ using System.Net;
 using System.Text.Json;
 using Aml.Contracts.PublicTextReading;
 using Aml.Core.PublicTextReading.Lookups;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.Platform;
 using Aml.Services.Ports;
@@ -31,7 +31,7 @@ public sealed class PlatformJudgmentLookup(HttpClient http, TimeSpan timeout, Ti
         }
         while (next is not null && judgments.Count(NotHeld) < most && tokens.Add(next));
         if (next is not null && judgments.Count(NotHeld) < most) throw Holds("$.nextPageToken");
-        List<JudgmentId> ordered = [.. judgments.OrderBy(id => DocumentKeys.PageOf(id).ToString(), StringComparer.Ordinal)];
+        List<JudgmentId> ordered = [.. judgments.OrderBy(id => DocumentKeys.IdOf(id).ToString(), StringComparer.Ordinal)];
         List<JudgmentId> past = [.. ordered.Where(NotHeld).Skip(most)];
         var more = next is not null || past.Count > 0;
         return new(
@@ -71,6 +71,6 @@ public sealed class PlatformJudgmentLookup(HttpClient http, TimeSpan timeout, Ti
         return a.Persons.Select((p, i) => IsJudgmentRead(p.Document) ? null : $"$.persons[{i.ToString(CultureInfo.InvariantCulture)}].document").FirstOrDefault(at => at is not null);
     }
 
-    private static bool IsJudgmentRead(PageRecord document) => document.Status == PageStatus.Read && document.Text is null
-        && document.JudgmentId is { } judgment && DocumentKeys.PageOf(judgment) == document.PageId;
+    private static bool IsJudgmentRead(DocumentRecord document) => document.Status == DocumentStatus.Read && document.Text is null
+        && document.JudgmentId is { } judgment && DocumentKeys.IdOf(judgment) == document.DocumentId;
 }

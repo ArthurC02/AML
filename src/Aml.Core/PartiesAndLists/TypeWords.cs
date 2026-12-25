@@ -48,16 +48,10 @@ internal static partial class TypeWords
     {
         var best = new bool?[run.Length + 1];
         best[run.Length] = false;
-        for (var i = run.Length - 1; i >= 0; i--) best[i] = SplitFrom(run, i, marked, best);
+        for (var i = run.Length - 1; i >= 0; i--)
+            best[i] = marked.Concat(AllowedCjkWords).Where(w => run.AsSpan(i).StartsWith(w, StringComparison.Ordinal))
+                .Max(w => best[i + w.Length] is { } rest ? rest || marked.Contains(w) : (bool?)null);
         return best[0];
-    }
-
-    private static bool? SplitFrom(string run, int at, string[] marked, bool?[] best)
-    {
-        bool? split = null;
-        foreach (var w in marked.Concat(AllowedCjkWords).Where(w => at + w.Length <= run.Length && string.CompareOrdinal(run, at, w, 0, w.Length) == 0))
-            split = best[at + w.Length] is { } rest ? (split ?? false) || rest || marked.Contains(w) : split;
-        return split;
     }
 
     [GeneratedRegex(@"[\s()（）\[\]【】,，、/／:：.\-]+", RegexOptions.CultureInvariant)]

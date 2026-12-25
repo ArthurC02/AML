@@ -2,7 +2,7 @@ extern alias platform;
 
 using System.Net;
 using System.Text;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.GoogleCloud;
 using Aml.Infra.PublicTextReading.Web.Fetch;

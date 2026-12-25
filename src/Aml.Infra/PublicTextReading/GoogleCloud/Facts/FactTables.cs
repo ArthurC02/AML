@@ -1,6 +1,6 @@
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.Identifiers;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using static Aml.Infra.PublicTextReading.GoogleCloud.Facts.FactColumn;
@@ -19,25 +19,25 @@ internal static class FactTables
     [
         new("document_key", Text, Required, r => r.DocumentKey),
         new("kind", Text, Optional, _ => null),
-        new("url", Text, Optional, r => r.Page.Url),
-        new("final_url", Text, Optional, r => r.Page.FinalUrl),
+        new("url", Text, Optional, r => r.Record.Url),
+        new("final_url", Text, Optional, r => r.Record.FinalUrl),
         new("publisher", Text, Optional, _ => null),
-        new("title", Text, Optional, r => r.Page.Title),
-        new("fetched_at", Instant, Required, r => r.Page.FetchedAt is { } at ? FactReading.Instant(at) : null),
-        new("content_hash", Text, Optional, r => r.Page.ContentHash),
+        new("title", Text, Optional, r => r.Record.Title),
+        new("fetched_at", Instant, Required, r => r.Record.FetchedAt is { } at ? FactReading.Instant(at) : null),
+        new("content_hash", Text, Optional, r => r.Record.ContentHash),
         new("text_uri", Text, Optional, _ => null),
-        new("published_on", Text, Optional, r => r.Page.PublishedOn?.ToString()),
-        new("published_on_precision", Text, Optional, r => Code(r.Page.PublishedOn?.Precision)),
-        new("published_on_source", Text, Optional, r => Code(r.Page.PublishedOnSource)),
-        new("status", Text, Required, r => EnumCodes.Code(r.Page.Status)),
-        new("problem", Text, Optional, r => r.Page.Problem),
+        new("published_on", Text, Optional, r => r.Record.PublishedOn?.ToString()),
+        new("published_on_precision", Text, Optional, r => Code(r.Record.PublishedOn?.Precision)),
+        new("published_on_source", Text, Optional, r => Code(r.Record.PublishedOnSource)),
+        new("status", Text, Required, r => EnumCodes.Code(r.Record.Status)),
+        new("problem", Text, Optional, r => r.Record.Problem),
     ]);
 
     public static readonly FactTable<FactReading> Extraction = new("extraction", "read_at", "extraction_id",
     [
         new("extraction_id", Text, Required, r => r.ExtractionId),
         new("document_key", Text, Required, r => r.DocumentKey),
-        new("content_hash", Text, Required, r => r.Page.ContentHash),
+        new("content_hash", Text, Required, r => r.Record.ContentHash),
         new("schema_version", Whole, Required, _ => SchemaVersion),
         new("pipeline_version", Text, Optional, _ => null),
         new("rules_version", Text, Optional, _ => null),
@@ -117,7 +117,7 @@ internal static class FactTables
     private static List<string> Written(PersonFact person, NewsIdentifierKind kind) =>
         [.. person.Person.Identifiers.Where(i => i.Kind == kind).Select(i => i.Text).OfType<string>()];
 
-    private static IEnumerable<(string Field, int At, int? Length)> Places(PagePerson person) =>
+    private static IEnumerable<(string Field, int At, int? Length)> Places(DocumentPerson person) =>
         person.Mentions.Select(m => ("name", m.At, (int?)m.Length))
             .Concat(person.Identifiers.Where(i => i.At is not null).Select(i => ("identifiers", i.At!.Value, i.Text?.Length)));
 

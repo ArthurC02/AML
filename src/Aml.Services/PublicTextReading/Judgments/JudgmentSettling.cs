@@ -1,7 +1,7 @@
 using Aml.Core.PublicTextReading.Lookups;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Ports;
-using Aml.Services.PublicTextReading.Pages;
+using Aml.Services.PublicTextReading.Documents;
 
 namespace Aml.Services.PublicTextReading.Judgments;
 
@@ -15,7 +15,7 @@ public static class JudgmentSettling
     {
         var at = standings.ToDictionary(s => s.Id);
         var unread = progress.Unread.Select(u => at.TryGetValue(u.Id, out var standing) ? Seen(u, standing, now) : u).OfType<UnreadJudgment>().ToList();
-        var due = again = [.. unread.Where(u => u.Again < MostAgain && at.TryGetValue(u.Id, out var s) && s.State == JudgmentState.Unread && now - s.Since >= PageReceiver.MaxAge)
+        var due = again = [.. unread.Where(u => u.Again < MostAgain && at.TryGetValue(u.Id, out var s) && s.State == JudgmentState.Unread && now - s.Since >= DocumentReceiver.MaxAge)
             .Select(u => u.Id).Distinct().Take(mostNow)];
         return Covered(progress with { Unread = [.. unread.Select(u => due.Contains(u.Id) ? u with { Again = u.Again + 1 } : u)] }, scope);
     }

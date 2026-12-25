@@ -58,7 +58,7 @@ public sealed partial record CaseReport
         public const string Conclusion = "結論";
         public const string NotEvaluated = "無法評估的名單";
         public const string UnreadRows = "無法讀取的疑似名單列（案件資訊行號）";
-        public const string PagesNotRead = "案件網址中未讀入的網頁數";
+        public const string DocumentsNotRead = "案件網址中未讀入的網頁數";
         public const string JudgmentLookup = "裁判書查詢";
         public const string JudgmentLookupRun = "裁判書查詢編號";
         public const string WebSearch = "網頁搜尋";

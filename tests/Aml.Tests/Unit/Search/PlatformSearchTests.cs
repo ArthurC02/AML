@@ -1,5 +1,5 @@
 using System.Net;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.Search;
 using Aml.Infra.Search.Platform;
 
@@ -16,9 +16,9 @@ public class PlatformSearchTests
         new(PlatformStub.Client(platform), PlatformSearch.Contract, TimeSpan.FromSeconds(120), new ManualTimeProvider(T0), observe);
 
     private static string Answer(string results) =>
-        $$"""{"schemaVersion":1,"results":{{results.Replace("{id}", PageId.Of(Url).ToString(), StringComparison.Ordinal)}},"allowedHosts":["news.example.test"],"searchSuggestions":"<div></div>"}""";
+        $$"""{"schemaVersion":1,"results":{{results.Replace("{id}", DocumentId.Of(Url).ToString(), StringComparison.Ordinal)}},"allowedHosts":["news.example.test"],"searchSuggestions":"<div></div>"}""";
 
-    private static readonly string Two = Answer("""[{"rank":1,"outcome":"KEPT","url":"https://news.example.test/a","title":"標題","pageId":"{id}"},{"rank":2,"outcome":"LINK_UNRESOLVED","unresolved":"HTTP_STATUS:404"}]""");
+    private static readonly string Two = Answer("""[{"rank":1,"outcome":"ALLOWED","url":"https://news.example.test/a","title":"標題","documentId":"{id}"},{"rank":2,"outcome":"LINK_UNRESOLVED","unresolved":"HTTP_STATUS:404"}]""");
 
     private static Task<GroundingAnswer> Search(string answer, int count = 10) =>
         Client(PlatformStub.Replying(HttpStatusCode.OK, answer)).SearchAsync(Query, count, TestContext.Current.CancellationToken);
@@ -37,14 +37,14 @@ public class PlatformSearchTests
         Assert.Equal((HttpMethod.Post, "http://platform.test/v1/searches"), (request.Method, request.RequestUri!.AbsoluteUri));
         Assert.Equal($$"""{"query":"{{Query.Replace("\"", "\\\"", StringComparison.Ordinal)}}","count":10}""", body);
         Assert.Equal(["Accept"], request.Headers.Select(h => h.Key));
-        Assert.Equal([new FoundResult(1, Url, "標題", null, SearchResultOutcome.Kept, PageId.Of(Url)), new FoundResult(2, null, null, "HTTP_STATUS:404", SearchResultOutcome.LinkUnresolved)], answer.Results);
+        Assert.Equal([new FoundResult(1, Url, "標題", null, SearchResultOutcome.Allowed, DocumentId.Of(Url)), new FoundResult(2, null, null, "HTTP_STATUS:404", SearchResultOutcome.LinkUnresolved)], answer.Results);
         Assert.Equal("news.example.test", Assert.Single(answer.AllowedHosts));
         Assert.Equal("<div></div>", answer.SearchSuggestions);
         Assert.Equal([(int?)200], observed);
     }
 
     [Fact]
-    public async Task A_page_the_platform_could_not_submit_is_taken_as_said() =>
+    public async Task A_document_the_platform_could_not_submit_is_taken_as_said() =>
         Assert.Equal([new FoundResult(1, Url, null, null, SearchResultOutcome.NotSubmitted)], (await Search(Answer($$"""[{"rank":1,"outcome":"NOT_SUBMITTED","url":"{{Url}}"}]"""))).Results);
 
     [Theory]
@@ -105,12 +105,12 @@ public class PlatformSearchTests
     [InlineData("""[{"rank":1,"outcome":"LINK_UNRESOLVED","unresolved":"ROBOTS_DISALLOWED"}]""", "no valid value at $.results[0].unresolved")]
     [InlineData("""[{"rank":1,"outcome":"LINK_UNRESOLVED","unresolved":"HTTP_STATUS:40"}]""", "no valid value at $.results[0].unresolved")]
     [InlineData("""[{"rank":1,"outcome":"LINK_UNRESOLVED","unresolved":"HTTP_STATUS:4x4"}]""", "no valid value at $.results[0].unresolved")]
-    [InlineData("""[{"rank":1,"outcome":"KEPT","url":"https://other.example.org/a","pageId":"{id}"}]""", "no valid value at $.results[0].outcome")]
+    [InlineData("""[{"rank":1,"outcome":"ALLOWED","url":"https://other.example.org/a","documentId":"{id}"}]""", "no valid value at $.results[0].outcome")]
     [InlineData("""[{"rank":1,"outcome":"NOT_ALLOWED","url":"https://news.example.test/a"}]""", "no valid value at $.results[0].outcome")]
-    [InlineData("""[{"rank":1,"outcome":"KEPT","url":"https://news.example.test/b","pageId":"{id}"}]""", "no valid value at $.results[0].pageId")]
-    [InlineData("""[{"rank":1,"outcome":"KEPT","url":"https://news.example.test/a"}]""", "no valid value at $.results[0].pageId")]
+    [InlineData("""[{"rank":1,"outcome":"ALLOWED","url":"https://news.example.test/b","documentId":"{id}"}]""", "no valid value at $.results[0].documentId")]
+    [InlineData("""[{"rank":1,"outcome":"ALLOWED","url":"https://news.example.test/a"}]""", "no valid value at $.results[0].documentId")]
     [InlineData("""[{"rank":1,"outcome":"NOT_SUBMITTED","url":"https://other.example.org/a"}]""", "no valid value at $.results[0].outcome")]
-    [InlineData("""[{"rank":1,"outcome":"NOT_SUBMITTED","url":"https://news.example.test/a","pageId":"{id}"}]""", "no valid value at $.results[0].pageId")]
+    [InlineData("""[{"rank":1,"outcome":"NOT_SUBMITTED","url":"https://news.example.test/a","documentId":"{id}"}]""", "no valid value at $.results[0].documentId")]
     public Task Results_that_are_not_the_contract_s_refuse_the_answer_whole(string results, string message) => RefusedAsync(Answer(results), message);
 
     [Theory]
@@ -146,14 +146,14 @@ public class PlatformSearchTests
         var url = "https://news.example.test/" + new string('a', 3000);
         var title = new string('題', 299) + "\U00020000";
         string[] hosts = ["news.example.test"];
-        var judged = new GroundingAnswer(SearchFilter.Judge([new(1, url, new string('題', 400), "摘要"), new(2, null, title, null, PageProblems.TooManyRedirects), new(3, Url, null, null)], hosts), hosts, "<div></div>");
+        var judged = new GroundingAnswer(SearchFilter.Judge([new(1, url, new string('題', 400), "摘要"), new(2, null, title, null, DocumentProblems.TooManyRedirects), new(3, Url, null, null)], hosts), hosts, "<div></div>");
 
         var written = System.Text.Json.JsonSerializer.Serialize(SearchWebResponse.Of(judged), AmlJson.Options);
         var read = await Search(written);
 
         Assert.DoesNotContain("摘要", written, StringComparison.Ordinal);
         Assert.Equal([new FoundResult(1, url[..2049], new string('題', 300), null, SearchResultOutcome.UrlRefused), new FoundResult(2, null, new string('題', 299), "TOO_MANY_REDIRECTS", SearchResultOutcome.LinkUnresolved),
-            new FoundResult(3, Url, null, null, SearchResultOutcome.Kept, PageId.Of(Url))], read.Results);
+            new FoundResult(3, Url, null, null, SearchResultOutcome.Allowed, DocumentId.Of(Url))], read.Results);
         Assert.Equal(hosts, read.AllowedHosts);
         Assert.Equal("<div></div>", read.SearchSuggestions);
         Assert.Equal("over 2048 characters", PageUrl.Read(read.Results[0].Url).Broken);

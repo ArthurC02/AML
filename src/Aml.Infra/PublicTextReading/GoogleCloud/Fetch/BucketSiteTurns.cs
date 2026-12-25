@@ -3,12 +3,12 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Aml.Infra.GoogleCloud;
-using Aml.Infra.PublicTextReading.GoogleCloud.Pages;
+using Aml.Infra.PublicTextReading.GoogleCloud.Documents;
 using Aml.Infra.PublicTextReading.Web.Fetch;
 
 namespace Aml.Infra.PublicTextReading.GoogleCloud.Fetch;
 
-public sealed class BucketSiteTurns(GoogleApi api, CloudPageSettings settings, TimeProvider clock) : ISiteTurns
+public sealed class BucketSiteTurns(GoogleApi api, CloudDocumentSettings settings, TimeProvider clock) : ISiteTurns
 {
     public static readonly TimeSpan Slack = TimeSpan.FromMilliseconds(500);
 

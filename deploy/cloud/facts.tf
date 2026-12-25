@@ -19,7 +19,7 @@ resource "google_storage_bucket" "documents" {
   lifecycle_rule {
     condition {
       days_since_custom_time = 2
-      matches_prefix         = ["pages/", "sites/"]
+      matches_prefix         = ["documents/", "sites/"]
     }
     action {
       type = "Delete"
@@ -27,11 +27,11 @@ resource "google_storage_bucket" "documents" {
   }
 
   dynamic "lifecycle_rule" {
-    for_each = var.kept_page_retention_days[*]
+    for_each = var.kept_document_retention_days[*]
     content {
       condition {
         age            = lifecycle_rule.value
-        matches_prefix = ["pages/"]
+        matches_prefix = ["documents/"]
       }
       action {
         type = "Delete"

@@ -1,9 +1,9 @@
 using Aml.Core.PublicTextReading.Lookups;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
-using Aml.Services.PublicTextReading.Pages;
+using Aml.Services.PublicTextReading.Documents;
 
 namespace Aml.Services.PublicTextReading.Judgments;
 
@@ -11,7 +11,7 @@ public sealed record CollectedDay(DateOnly Day, int Listed, int Unreadable, int 
 
 public sealed record JudgmentRun(IReadOnlyList<CollectedDay> Days, JudgmentCoverage? Coverage, int Waiting, string? Problem = null);
 
-public sealed class JudgmentCollector(IJudgmentPages pages, IJudgmentProgress progress, JudgmentScope scope, TimeProvider clock, IPublicJudgments? source = null)
+public sealed class JudgmentCollector(IJudgmentDocuments documents, IJudgmentProgress progress, JudgmentScope scope, TimeProvider clock, IPublicJudgments? source = null)
 {
     public static readonly TimeSpan Budget = TimeSpan.FromMinutes(4);
 
@@ -58,7 +58,7 @@ public sealed class JudgmentCollector(IJudgmentPages pages, IJudgmentProgress pr
         for (; done < parts.Count && kept is not null && clock.GetUtcNow() < until; done++)
         {
             var part = parts[done];
-            pending += await pages.QueueAsync([.. part.Select(id => Request(judgments, id))], day.EndsAt, ct).ConfigureAwait(false);
+            pending += await documents.QueueAsync([.. part.Select(id => Request(judgments, id))], day.EndsAt, ct).ConfigureAwait(false);
             submitted += part.Length;
             kept = await KeepAsync(kept.At with { Day = day.Day, After = part[^1].Value, Unread = [.. kept.At.Unread, .. part.Select(id => new UnreadJudgment(id, day.Day))] }, kept.Version, ct)
                 .ConfigureAwait(false);
@@ -83,10 +83,10 @@ public sealed class JudgmentCollector(IJudgmentPages pages, IJudgmentProgress pr
         if (from.At is { Submitted.Count: 0, Unread.Count: 0 }) return from;
         var standings = new List<JudgmentStanding>();
         foreach (var part in from.At.Unread.OrderBy(u => u.GivenUp).Select(u => u.Id).Distinct().Chunk(PerPart).TakeWhile(_ => clock.GetUtcNow() < until))
-            standings.AddRange(await pages.StandingAsync(part, ct).ConfigureAwait(false));
+            standings.AddRange(await documents.StandingAsync(part, ct).ConfigureAwait(false));
         var settled = JudgmentSettling.Of(from.At, standings, scope, clock.GetUtcNow(), PerPart, out var again);
         var kept = await KeepAsync(settled, from.Version, ct).ConfigureAwait(false);
-        if (kept is not null && again.Count > 0) await pages.QueueAsync([.. again.Select(id => Request(judgments, id))], clock.GetUtcNow(), ct).ConfigureAwait(false);
+        if (kept is not null && again.Count > 0) await documents.QueueAsync([.. again.Select(id => Request(judgments, id))], clock.GetUtcNow(), ct).ConfigureAwait(false);
         return kept;
     }
 
@@ -95,7 +95,7 @@ public sealed class JudgmentCollector(IJudgmentPages pages, IJudgmentProgress pr
 
     private JudgmentRequest Request(IPublicJudgments judgments, JudgmentId id)
     {
-        var page = new PageReceipt(DocumentKeys.PageOf(id), judgments.AddressOf(id), PageStatus.Pending, clock.GetUtcNow());
-        return new(id, page, PageFetcher.Job(page));
+        var document = new DocumentReceipt(DocumentKeys.IdOf(id), judgments.AddressOf(id), DocumentStatus.Pending, clock.GetUtcNow());
+        return new(id, document, PageFetcher.Job(document));
     }
 }

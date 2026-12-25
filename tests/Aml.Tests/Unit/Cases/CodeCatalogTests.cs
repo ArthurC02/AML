@@ -16,7 +16,7 @@ public class CodeCatalogTests
     {
         string[] codes = [CaseAnalysisJob.InvalidInput, JobOutcome.InvalidPayload, JobOutcome.Timeout, JobOutcome.LeaseExpired,
             JobOutcome.ReleaseLimit, JobOutcome.JobNotOnThisHost, StageAnswerMissingException.Code,
-            CasePageReanalysis.InputSuperseded, KeptPages.PagesPending, CasePagesService.PagesPending, Core.Search.WebSearchCodes.ProviderFault,
+            CaseDocumentReanalysis.InputSuperseded, HeldDocuments.DocumentsPending, CaseDocumentsService.DocumentsPending, Core.Search.WebSearchCodes.ProviderFault,
             JobOutcome.ExceptionCode(new InvalidOperationException())];
         Assert.All(codes, c => Assert.Equal("JOB_ERROR", CodeCatalog.Find(c)?.Kind));
     }
@@ -34,8 +34,8 @@ public class CodeCatalogTests
         { "SCORE_APPROVAL", [Core.Cases.Scoring.ScoringPolicy.ProposedApproval] },
         { "U_SOURCE", [Core.IdentityAdjudication.MatchWeights.FellegiSunter.NameStatisticsSource] },
         { "RELATED_PARTY_SIDE", [Core.Cases.Explanation.RelatedPartySide.Subject, Core.Cases.Explanation.RelatedPartySide.Profile] },
-        { "JUDGMENT_PROBLEM", [.. typeof(Core.PublicTextReading.Pages.JudgmentProblems).GetFields().Select(f => (string)f.GetRawConstantValue()!)] },
-        { "PAGE_PROBLEM", ["HTTP_STATUS", .. typeof(Core.PublicTextReading.Pages.PageProblems).GetFields().Select(f => (string)f.GetRawConstantValue()!)] },
+        { "JUDGMENT_PROBLEM", [.. typeof(Core.PublicTextReading.Documents.JudgmentProblems).GetFields().Select(f => (string)f.GetRawConstantValue()!)] },
+        { "DOCUMENT_PROBLEM", ["HTTP_STATUS", .. typeof(Core.PublicTextReading.Documents.DocumentProblems).GetFields().Select(f => (string)f.GetRawConstantValue()!)] },
         { "SOURCE_USE", [Core.Cases.Explanation.SourceUse.ProfileRecord, Core.Cases.Explanation.SourceUse.LegalStage, Core.Cases.Explanation.SourceUse.Context] },
     };
 
@@ -44,7 +44,7 @@ public class CodeCatalogTests
     {
         var codes = ProblemCodeConstants.Of(typeof(Program).Assembly, typeof(Aml.Hosting.Host.ProblemResponses).Assembly)
             .Concat(Enumerable.Range(400, 200).Select(Aml.Hosting.Host.ProblemResponses.CodeOf)).Distinct().ToList();
-        Assert.Contains("PAGE_UNUSABLE", codes);
+        Assert.Contains("DOCUMENT_UNUSABLE", codes);
         Assert.All(codes, c => Assert.True(CodeCatalog.Find("PROBLEM", c) is not null, c));
     }
 
@@ -67,7 +67,7 @@ public class CodeCatalogTests
         {
             typeof(Core.SharedKernel.Direction), typeof(Core.SharedKernel.Strength), typeof(Core.Cases.Assessment.ReviewPriority), typeof(Core.Cases.Assessment.Leaning),
             typeof(Core.IdentityAdjudication.IdentityDecision), typeof(Core.SharedKernel.EvidenceGroup), typeof(Core.Cases.Assessment.Recommendation),
-            typeof(Core.PublicTextReading.Pages.PageStatus), typeof(Core.PublicTextReading.Pages.PublicationSource), typeof(Core.Search.SearchRunStatus),
+            typeof(Core.PublicTextReading.Documents.DocumentStatus), typeof(Core.PublicTextReading.Documents.PublicationSource), typeof(Core.Search.SearchRunStatus),
             typeof(Core.PublicTextReading.Identifiers.NewsIdentifierKind), typeof(Core.SharedKernel.Sensitivity),
             typeof(Core.IdentityAdjudication.Assumption), typeof(Core.Cases.Conditions.AmlRelevance), typeof(Core.PartiesAndLists.Retrieval.RetrievalMode),
             typeof(Core.SharedKernel.Dates.DatePrecision), typeof(Core.SharedKernel.Gender), typeof(Core.PublicTextReading.Lookups.LookupIncompleteness),
@@ -107,10 +107,11 @@ public class CodeCatalogTests
     [Fact]
     public void Only_these_codes_are_spelled_in_several_kinds() =>
         Assert.Equal(
-            ["COMPLETED: LOOKUP_RUN_STATUS, SEARCH_RUN_STATUS", "CONFLICT: ASSUMPTION, COMPARISON_STATUS, EVIDENCE_DIRECTION", "DOCUMENT: EVIDENCE_GROUP, RETRIEVAL_ROUTE",
-                "FAILED: LOOKUP_RUN_STATUS, PAGE_STATUS, SEARCH_RUN_STATUS", "GENDER: EVIDENCE_GROUP, NEWS_IDENTIFIER_KIND",
+            ["COMPLETED: LOOKUP_RUN_STATUS, SEARCH_RUN_STATUS", "CONFLICT: ASSUMPTION, COMPARISON_STATUS, EVIDENCE_DIRECTION",
+                "DOCUMENT_NOT_READ: DOCUMENT_OUTCOME, LOOKUP_INCOMPLETE", "DOCUMENT: EVIDENCE_GROUP, RETRIEVAL_ROUTE",
+                "FAILED: DOCUMENT_STATUS, LOOKUP_RUN_STATUS, SEARCH_RUN_STATUS", "GENDER: EVIDENCE_GROUP, NEWS_IDENTIFIER_KIND",
                 "HIGH: EVIDENCE_STRENGTH, REVIEW_PRIORITY", "LOW: EVIDENCE_STRENGTH, REVIEW_PRIORITY", "MISSING: INPUT_PROBLEM, PUBLICATION_SOURCE",
-                "NATIONALITY: EVIDENCE_GROUP, NEWS_IDENTIFIER_KIND", "NONE: EVIDENCE_STRENGTH, PAGE_CATEGORY, REVIEW_LEANING", "PAGE_NOT_READ: LOOKUP_INCOMPLETE, PAGE_OUTCOME", "PENDING: JOB_STATUS, PAGE_STATUS", "QUEUED: LOOKUP_RUN_STATUS, SEARCH_RUN_STATUS",
+                "NATIONALITY: EVIDENCE_GROUP, NEWS_IDENTIFIER_KIND", "NONE: EVIDENCE_STRENGTH, PAGE_CATEGORY, REVIEW_LEANING", "PENDING: DOCUMENT_STATUS, JOB_STATUS", "QUEUED: LOOKUP_RUN_STATUS, SEARCH_RUN_STATUS",
                 "REVIEW: IDENTITY_DECISION, SCREENING_RESULT", "UNCERTAIN: AML_RELEVANCE, COMPARISON_STATUS"],
             CodeCatalog.All.Values.GroupBy(e => e.Code).Where(g => g.Count() > 1)
                 .Select(g => $"{g.Key}: {string.Join(", ", g.Select(e => e.Kind).Order())}").Order());

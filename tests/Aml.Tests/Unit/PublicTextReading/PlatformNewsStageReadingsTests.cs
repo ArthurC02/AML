@@ -208,7 +208,7 @@ public class PlatformNewsStageReadingsTests
 
     [Theory]
     [InlineData("""["MADE_UP"]""", "$.readings[1].reasonCodes[0]")]
-    [InlineData("""["STAGE_READERS_DISAGREE","PAGE_STAGE_NOT_READ"]""", "$.readings[1].reasonCodes[1]")]
+    [InlineData("""["STAGE_READERS_DISAGREE","DOCUMENT_STAGE_NOT_READ"]""", "$.readings[1].reasonCodes[1]")]
     public async Task A_reason_code_list_with_another_entry_refuses_the_answer(string codes, string at)
     {
         var row = JsonNode.Parse(FullRow)!.AsObject();

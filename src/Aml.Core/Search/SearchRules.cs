@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.Normalization.NameForms;
@@ -115,47 +115,47 @@ public static class SearchFilter
             : PageUrl.Read(r.Url).Canonical is not { } canonical ? result with { Outcome = SearchResultOutcome.UrlRefused }
             : !PageHosts.Allowed(canonical, entries) ? result with { Outcome = SearchResultOutcome.NotAllowed }
             : !seen.Add(canonical) ? result with { Outcome = SearchResultOutcome.DuplicateUrl }
-            : result with { Outcome = SearchResultOutcome.Kept, PageId = PageId.Of(canonical) };
+            : result with { Outcome = SearchResultOutcome.Allowed, DocumentId = DocumentId.Of(canonical) };
     }
 
     public static IReadOnlyList<SearchResult> Joined(IReadOnlyList<SearchResult> earlier, int query, IReadOnlyList<FoundResult> found)
     {
-        var kept = earlier.Select(r => r.PageId).OfType<PageId>().ToHashSet();
-        return [.. earlier, .. found.Select(r => Recorded(query, r, twice: r.PageId is { } id && kept.Contains(id)))];
+        var kept = earlier.Select(r => r.DocumentId).OfType<DocumentId>().ToHashSet();
+        return [.. earlier, .. found.Select(r => Recorded(query, r, twice: r.DocumentId is { } id && kept.Contains(id)))];
     }
 
     private static SearchResult Recorded(int query, FoundResult r, bool twice)
     {
         return new SearchResult(query, r.Rank, r.Url is null ? null : TextCharacters.Head(r.Url, PageUrl.MaxLength), r.Title,
             twice ? SearchResultOutcome.DuplicateUrl : r.Outcome,
-            r.Outcome == SearchResultOutcome.UrlRefused ? PageUrl.Read(r.Url).Broken : r.Unresolved, twice ? null : r.PageId);
+            r.Outcome == SearchResultOutcome.UrlRefused ? PageUrl.Read(r.Url).Broken : r.Unresolved, twice ? null : r.DocumentId);
     }
 }
 
 public static class FoundPages
 {
-    public static PageOutcome Use(PageRecord page, IReadOnlyCollection<string> entries) => page switch
+    public static DocumentOutcome Use(DocumentRecord document, IReadOnlyCollection<string> entries) => document switch
     {
-        { Status: not PageStatus.Read } => PageOutcome.PageNotRead,
-        _ when !PageHosts.Allowed(page.FinalUrl ?? page.Url, entries) => PageOutcome.PageOffAllowlist,
-        { Judgment: { Status: PageJudgmentStatus.Judged, Tier: PageTier.NotNegative } } => PageOutcome.JudgedNotNegative,
-        _ => PageOutcome.Pinned,
+        { Status: not DocumentStatus.Read } => DocumentOutcome.DocumentNotRead,
+        _ when !PageHosts.Allowed(document.FinalUrl ?? document.Url, entries) => DocumentOutcome.PageOffAllowlist,
+        { PageJudgment: { Status: PageJudgmentStatus.Judged, Tier: PageTier.NotNegative } } => DocumentOutcome.JudgedNotNegative,
+        _ => DocumentOutcome.Pinned,
     };
 
-    public static SearchResult Settle(SearchResult result, PageRecord? page, IReadOnlyCollection<string> entries) => result with
+    public static SearchResult Settle(SearchResult result, DocumentRecord? document, IReadOnlyCollection<string> entries) => result with
     {
-        PageStatus = page?.Status,
-        JudgmentStatus = page?.Judgment?.Status,
-        Tier = page?.Judgment?.Tier,
-        Use = page is null ? PageOutcome.PageNotRead : Use(page, entries),
+        DocumentStatus = document?.Status,
+        JudgmentStatus = document?.PageJudgment?.Status,
+        Tier = document?.PageJudgment?.Tier,
+        Use = document is null ? DocumentOutcome.DocumentNotRead : Use(document, entries),
     };
 
     public static int NotRead(IReadOnlyList<SearchResult> results)
     {
-        var kept = results.Select(r => r.PageId).OfType<PageId>().ToHashSet();
-        return results.Count(r => r.Use is PageOutcome.PageNotRead or PageOutcome.PageNotSettled)
-            + results.Where(r => r.Outcome == SearchResultOutcome.NotSubmitted).Select(r => PageId.Of(PageUrl.Read(r.Url).Canonical!)).Distinct().Count(id => !kept.Contains(id));
+        var kept = results.Select(r => r.DocumentId).OfType<DocumentId>().ToHashSet();
+        return results.Count(r => r.Use is DocumentOutcome.DocumentNotRead or DocumentOutcome.DocumentNotSettled)
+            + results.Where(r => r.Outcome == SearchResultOutcome.NotSubmitted).Select(r => DocumentId.Of(PageUrl.Read(r.Url).Canonical!)).Distinct().Count(id => !kept.Contains(id));
     }
 
-    public static SearchResult NotSettled(SearchResult result) => result with { PageStatus = PageStatus.Pending, Use = PageOutcome.PageNotSettled };
+    public static SearchResult NotSettled(SearchResult result) => result with { DocumentStatus = DocumentStatus.Pending, Use = DocumentOutcome.DocumentNotSettled };
 }

@@ -3,7 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Aml.Infra.GoogleCloud;
-using Aml.Infra.PublicTextReading.GoogleCloud.Pages;
+using Aml.Infra.PublicTextReading.GoogleCloud.Documents;
 using Aml.Services.Ports;
 
 namespace Aml.Tests;
@@ -36,12 +36,12 @@ public sealed class CloudStandIn(TimeProvider clock) : HttpMessageHandler, IGoog
 
     public DateTimeOffset MadeAt(string task) => _madeAt[task];
 
-    public static PageTaskOrder OrderOf(JsonElement task) =>
-        JsonSerializer.Deserialize<PageTaskOrder>(task.GetProperty("httpRequest").GetProperty("body").GetBytesFromBase64(), AmlJson.Options)!;
+    public static DocumentTaskOrder OrderOf(JsonElement task) =>
+        JsonSerializer.Deserialize<DocumentTaskOrder>(task.GetProperty("httpRequest").GetProperty("body").GetBytesFromBase64(), AmlJson.Options)!;
 
     public void RunLifecycle()
     {
-        foreach (var name in _objects.Where(o => o.Key.StartsWith("pages/", StringComparison.Ordinal) && o.Value.CustomTime is { } time
+        foreach (var name in _objects.Where(o => o.Key.StartsWith("documents/", StringComparison.Ordinal) && o.Value.CustomTime is { } time
             && clock.GetUtcNow() - DateTimeOffset.Parse(time, CultureInfo.InvariantCulture) >= TimeSpan.FromDays(2)).Select(o => o.Key).ToList())
             _objects.Remove(name);
     }
@@ -52,7 +52,7 @@ public sealed class CloudStandIn(TimeProvider clock) : HttpMessageHandler, IGoog
 
     public string? CustomTimeOf(string name) => _objects[name].CustomTime;
 
-    public string[] State() => [.. _objects.Select(o => o.Key.StartsWith("pages/", StringComparison.Ordinal) ? $"{o.Key} {o.Value.CustomTime} {WithoutMarker(o.Value.Content)}" : o.Key)];
+    public string[] State() => [.. _objects.Select(o => o.Key.StartsWith("documents/", StringComparison.Ordinal) ? $"{o.Key} {o.Value.CustomTime} {WithoutMarker(o.Value.Content)}" : o.Key)];
 
     private static string WithoutMarker(byte[] content) =>
         string.Join(',', JsonDocument.Parse(content).RootElement.EnumerateObject().Where(p => p.Name != "marker").Select(p => p.ToString()));
@@ -63,11 +63,11 @@ public sealed class CloudStandIn(TimeProvider clock) : HttpMessageHandler, IGoog
 
     public GoogleApi Api() => new(new HttpClient(this, disposeHandler: false), this, clock);
 
-    public static PageQueueSettings Queue { get; } = new("project-1", "asia-east1", "pages", "judgments", new Uri("https://acquisition.example.test/"), "tasks@project-1.iam.gserviceaccount.com");
+    public static DocumentQueueSettings Queue { get; } = new("project-1", "asia-east1", "pages", "judgments", new Uri("https://acquisition.example.test/"), "tasks@project-1.iam.gserviceaccount.com");
 
-    public CloudPageStore Store() => new(Api(), new CloudPageSettings("bucket-1", Queue), clock);
+    public CloudDocumentStore Store() => new(Api(), new CloudDocumentSettings("bucket-1", Queue), clock);
 
-    public CloudPageStore WorkStore() => new(Api(), new CloudPageSettings("bucket-1", MaxAttempts: 3), clock);
+    public CloudDocumentStore WorkStore() => new(Api(), new CloudDocumentSettings("bucket-1", MaxAttempts: 3), clock);
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {

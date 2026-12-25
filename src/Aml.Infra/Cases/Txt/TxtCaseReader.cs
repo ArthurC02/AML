@@ -31,11 +31,11 @@ public sealed class TxtCaseReader : ICaseInputFiles
 
     public static CaseInput ReadFiles(IReadOnlyDictionary<string, byte[]> files)
     {
-        var pages = PageSnapshots.OnePerDocument(files.Keys).Order(StringComparer.Ordinal).Select(name => KeyValuePair.Create(name, files[name])).ToList();
+        var documents = DocumentSnapshots.OnePerDocument(files.Keys).Order(StringComparer.Ordinal).Select(name => KeyValuePair.Create(name, files[name])).ToList();
         var search = files.Where(f => ListSearchFile.IsFile(f.Key)).ToList();
         var retrieved = search.Count == 0 ? null : ReadOrMalformed(ListSearchFile.FileName, () => ListSearch.Read(Encoding.UTF8.GetString(search[0].Value)));
-        var urls = files.Where(f => RequestedPages.IsFile(f.Key)).ToList();
-        var requested = urls.Count == 0 ? null : ReadOrMalformed(RequestedPages.FileName, () => RequestedPages.Read(Encoding.UTF8.GetString(urls[0].Value)));
+        var urls = files.Where(f => RequestedDocuments.IsFile(f.Key)).ToList();
+        var requested = urls.Count == 0 ? null : ReadOrMalformed(RequestedDocuments.FileName, () => RequestedDocuments.Read(Encoding.UTF8.GetString(urls[0].Value)));
         var lookups = files.Where(f => JudgmentLookupFile.IsFile(f.Key)).ToList();
         var lookup = lookups.Count == 0 ? null : ReadOrMalformed(JudgmentLookupFile.FileName, () => JudgmentLookupFile.Read(Encoding.UTF8.GetString(lookups[0].Value)));
         var searched = files.Where(f => LatestSearchFile.IsFile(f.Key)).ToList();
@@ -44,23 +44,23 @@ public sealed class TxtCaseReader : ICaseInputFiles
             retrieved?.Candidates.Select(c => c.ProfileId) ?? []);
         if (!files.Keys.Any(IsGiven)) return input;
         var hashes = new Dictionary<string, string>(input.SourceHashes!);
-        foreach (var (name, bytes) in pages.Concat(search).Concat(urls).Concat(lookups).Concat(searched))
+        foreach (var (name, bytes) in documents.Concat(search).Concat(urls).Concat(lookups).Concat(searched))
             hashes[ProfileFileNames.LastSegment(name)] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
-        var read = pages.Select(p => (Found: PageSnapshots.IsFound(p.Key), Page: ReadOrMalformed(ProfileFileNames.LastSegment(p.Key), () => PageSnapshots.Read(Encoding.UTF8.GetString(p.Value))))).ToList();
+        var read = documents.Select(p => (Found: DocumentSnapshots.IsFound(p.Key), Page: ReadOrMalformed(ProfileFileNames.LastSegment(p.Key), () => DocumentSnapshots.Read(Encoding.UTF8.GetString(p.Value))))).ToList();
         return input with
         {
             SourceHashes = hashes,
-            Pages = read.Count == 0 ? null : [.. read.Select(r => r.Page)],
+            Documents = read.Count == 0 ? null : [.. read.Select(r => r.Page)],
             Retrieved = retrieved,
-            FoundPageIds = read.Any(r => r.Found) ? [.. read.Where(r => r.Found).Select(r => r.Page.PageId)] : null,
-            RequestedPages = requested,
+            FoundPageIds = read.Any(r => r.Found) ? [.. read.Where(r => r.Found).Select(r => r.Page.DocumentId)] : null,
+            RequestedDocuments = requested,
             JudgmentLookup = lookup,
             LatestSearch = latest,
         };
     }
 
     private static bool IsGiven(string name) =>
-        PageSnapshots.IsFile(name) || ListSearchFile.IsFile(name) || RequestedPages.IsFile(name) || JudgmentLookupFile.IsFile(name) || LatestSearchFile.IsFile(name);
+        DocumentSnapshots.IsFile(name) || ListSearchFile.IsFile(name) || RequestedDocuments.IsFile(name) || JudgmentLookupFile.IsFile(name) || LatestSearchFile.IsFile(name);
 
     public static CaseInput Read(string folder) =>
         ReadExport(CaseExport.Of(Directory.GetFiles(folder).Select(f => (Path.GetFileName(f), File.ReadAllBytes(f)))));

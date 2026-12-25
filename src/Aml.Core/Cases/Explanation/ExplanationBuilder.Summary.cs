@@ -21,16 +21,16 @@ public static partial class ExplanationBuilder
         SummarySentences.InternalData(subject, OrMissing(s.DateOfBirth?.ToString()), OrMissing(Join(s.Nationalities)), OrMissing(Gender(s.Gender)),
             s.Document is null ? SummarySentences.NotProvided : SummarySentences.Provided);
 
-    private static string ExternalData(HitResult h, List<string> categories, List<ExplanationSource> sources, IReadOnlyList<NewsItem> news, PublicTextReading.Pages.PageJudgment? judgment)
+    private static string ExternalData(HitResult h, List<string> categories, List<ExplanationSource> sources, IReadOnlyList<NewsItem> news, PublicTextReading.Documents.PageJudgment? judgment)
     {
         var p = h.Profile;
         var hasNews = news.Count > 0;
         var conditions = Join(h.Conditions.Select(Condition));
-        if (p.ProfileKey.IsPageFirm)
-            return SummarySentences.PageFirmData(p.ProfileKey, Cite(sources), OrMissing(judgment?.Category is { } c ? EnumCodes.Code(c) : null),
+        if (p.ProfileKey.IsDocumentFirm)
+            return SummarySentences.DocumentFirmData(p.ProfileKey, Cite(sources), OrMissing(judgment?.Category is { } c ? EnumCodes.Code(c) : null),
                 OrMissing(judgment?.Tier is { } t ? EnumCodes.Code(t) : null), conditions);
         if (p.ProfileKey.IsOfDocument)
-            return SummarySentences.PagePersonData(p.ProfileKey, Cite(sources), conditions, hasNews ? news[0].UpdatedOn : null,
+            return SummarySentences.DocumentPersonData(p.ProfileKey, Cite(sources), conditions, hasNews ? news[0].UpdatedOn : null,
                 p.Findings.Contains(Findings.ModelRead) ? Findings.ModelRead : null);
         return SummarySentences.ProfileData(p.ProfileKey, Join(categories), Cite(sources.Where(x => x.UsedFor == SourceUse.ProfileRecord)), conditions,
             OrMissing(Join(p.DatesOfBirth.Select(d => d.ToString()))), OrMissing(Join(p.Citizenship)), OrMissing(Gender(p.Gender)),
@@ -147,7 +147,7 @@ public static partial class ExplanationBuilder
                 : h.Identity.ReasonCodes.Contains(ReasonCodes.SourceQualityDowngrade) ? SummarySentences.SourceQualityHoldsReview
                 : SummarySentences.Excludes));
         sb.Append(support.Count == 0
-            ? h.Profile.ProfileKey.IsPageFirm ? SummarySentences.PageFirmNoSupport : SummarySentences.NoSupport
+            ? h.Profile.ProfileKey.IsDocumentFirm ? SummarySentences.DocumentFirmNoSupport : SummarySentences.NoSupport
             : SummarySentences.Support(Join(support.Select(v => SummarySentences.SupportItem(GroupWords(v.Group), EnumCodes.Code(v.Group), EnumCodes.Code(v.Strength),
                 v.Detail is null ? null : CodeCatalog.Worded(v.Detail))))));
         if (h.Identity.ReasonCodes.Contains(ReasonCodes.NoBilateralDirectIdentifier))

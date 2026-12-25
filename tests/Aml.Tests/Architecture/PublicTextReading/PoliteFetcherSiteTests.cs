@@ -177,7 +177,7 @@ public class PoliteFetcherSiteTests
         clock.Advance(TimeSpan.FromTicks(1));
 
         var result = await got.WaitAsync(Hang, Ct);
-        Assert.Equal(((Fetched?)null, (string?)problem, true), (result.Page, result.Problem, result.Transient));
+        Assert.Equal(((Fetched?)null, (string?)problem, true), (result.Page, result.Problem, result.Retryable));
     }
 
     [Fact]

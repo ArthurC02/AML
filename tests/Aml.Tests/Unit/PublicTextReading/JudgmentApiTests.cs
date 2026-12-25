@@ -1,7 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Infra.PublicTextReading.JudicialYuan;
 
@@ -53,7 +53,7 @@ public sealed class JudgmentApiTests : IDisposable
         changes = await _server.Api(_clock).ChangedAsync(Ct);
         Assert.Equal(("JUDGMENT_ANSWER_UNREADABLE", null), (changes.Problem, changes.AskedFor));
         var fetched = await FetchAsync();
-        Assert.Equal(("JUDGMENT_ANSWER_UNREADABLE", true), (fetched.Problem, fetched.Transient));
+        Assert.Equal(("JUDGMENT_ANSWER_UNREADABLE", true), (fetched.Problem, fetched.Retryable));
     }
 
     [Theory]
@@ -92,10 +92,10 @@ public sealed class JudgmentApiTests : IDisposable
     [InlineData("""{"JID":"TPDM,115,金訴,7,20261201,1"}""", HttpStatusCode.OK, "JUDGMENT_ANSWER_UNREADABLE", true)]
     [InlineData("busy", HttpStatusCode.ServiceUnavailable, "HTTP_STATUS:503", true)]
     [InlineData("", HttpStatusCode.Found, "HTTP_STATUS:302", true)]
-    public async Task An_answer_without_the_judgment_says_why_and_quotes_nothing(string body, HttpStatusCode status, string problem, bool transient)
+    public async Task An_answer_without_the_judgment_says_why_and_quotes_nothing(string body, HttpStatusCode status, string problem, bool retryable)
     {
         Answer("JDoc", body, status);
-        Assert.Equal(new PageFetch(null, null, null, null, null, problem, transient), await FetchAsync());
+        Assert.Equal(new PageFetch(null, null, null, null, null, problem, retryable), await FetchAsync());
     }
 
     [Fact]
@@ -112,13 +112,13 @@ public sealed class JudgmentApiTests : IDisposable
     {
         Answer("JDoc", JudgmentServer.Document(JudgmentWorld.First, new string('a', length)));
         var fetched = await FetchAsync();
-        Assert.Equal((problem, null, false), (fetched.Problem, fetched.Text, fetched.Transient));
+        Assert.Equal((problem, null, false), (fetched.Problem, fetched.Text, fetched.Retryable));
     }
 
     [Fact]
     public async Task No_connection_is_unreachable_and_tried_again()
     {
         _server.Instead = _ => throw new HttpRequestException("down");
-        Assert.Equal(("UNREACHABLE", true), ((await FetchAsync()).Problem, (await FetchAsync()).Transient));
+        Assert.Equal(("UNREACHABLE", true), ((await FetchAsync()).Problem, (await FetchAsync()).Retryable));
     }
 }

@@ -1,24 +1,24 @@
 using Aml.Contracts.PublicTextReading;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 
 namespace Aml.Infra.PublicTextReading.Platform;
 
 internal static class DocumentFaithfulness
 {
-    public static string? Unfaithful(PageRecord page, string path, Func<string, string, bool> knownCode)
+    public static string? Unfaithful(DocumentRecord document, string path, Func<string, string, bool> knownCode)
     {
-        if (page.Status != PageStatus.Read) return null;
-        if (page.Text!.Length > ReadTextItem.MaxTextLength) return $"{path}.text";
-        var text = Aml.Core.SharedKernel.TextCleaning.TextFolding.ForReading(page.Text);
-        if (page.Persons!.Select((p, i) => PersonUnfaithful(p, page.Text, text, $"{path}.persons[{N(i)}]", knownCode)).FirstOrDefault(wrong => wrong is not null) is { } person)
+        if (document.Status != DocumentStatus.Read) return null;
+        if (document.Text!.Length > ReadTextItem.MaxTextLength) return $"{path}.text";
+        var text = Aml.Core.SharedKernel.TextCleaning.TextFolding.ForReading(document.Text);
+        if (document.Persons!.Select((p, i) => PersonUnfaithful(p, document.Text, text, $"{path}.persons[{N(i)}]", knownCode)).FirstOrDefault(wrong => wrong is not null) is { } person)
             return person;
-        if ((page.OtherEvents ?? []).Select((e, k) => (e, k)).FirstOrDefault(x => x.e.At is { } a && !Within(text, a, 1)) is { e: not null } other)
+        if ((document.OtherEvents ?? []).Select((e, k) => (e, k)).FirstOrDefault(x => x.e.At is { } a && !Within(text, a, 1)) is { e: not null } other)
             return $"{path}.otherEvents[{N(other.k)}].at";
-        return ReadingFaithfulness.EventsUnfaithful((page.OtherEvents ?? []).Select(e => e.Event), text, $"{path}.otherEvents")
-            ?? ReadingFaithfulness.ModelUnfaithful(page.Model, text, $"{path}.model");
+        return ReadingFaithfulness.EventsUnfaithful((document.OtherEvents ?? []).Select(e => e.Event), text, $"{path}.otherEvents")
+            ?? ReadingFaithfulness.ModelUnfaithful(document.Model, text, $"{path}.model");
     }
 
-    private static string? PersonUnfaithful(PagePerson p, string pageText, string text, string at, Func<string, string, bool> knownCode)
+    private static string? PersonUnfaithful(DocumentPerson p, string pageText, string text, string at, Func<string, string, bool> knownCode)
     {
         if (p.Forms.Select((f, k) => (f, k)).FirstOrDefault(x => string.IsNullOrWhiteSpace(x.f) || !ReadingFaithfulness.Written(x.f, text)) is { f: not null } form)
             return $"{at}.forms[{N(form.k)}]";
@@ -41,11 +41,11 @@ internal static class DocumentFaithfulness
 
     private static string N(int i) => i.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    public static string? JudgmentUnfaithful(PageRecord page, string path)
+    public static string? JudgmentUnfaithful(DocumentRecord document, string path)
     {
-        var at = $"{path}.judgment";
-        if (page.Judgment is not { } j) return null;
-        if (page.Status != PageStatus.Read) return at;
+        var at = $"{path}.pageJudgment";
+        if (document.PageJudgment is not { } j) return null;
+        if (document.Status != DocumentStatus.Read) return at;
         if (string.IsNullOrWhiteSpace(j.Version) || j.Version.Length > PageJudgments.MaxVersionLength) return $"{at}.version";
         if (j.Status == PageJudgmentStatus.Unanswered)
             return j.Category is null && j.Tier is null && !j.Organised && j.Parties.Count == 0 ? null : at;
@@ -53,7 +53,7 @@ internal static class DocumentFaithfulness
         if (j.Organised && category != PageCategory.ScamClaim) return $"{at}.organised";
         if (j.Tier != PageJudgments.Tier(category, j.Organised)) return $"{at}.tier";
         if (j.Parties.Count > PageJudgments.MaxParties || (category == PageCategory.None && j.Parties.Count > 0)) return $"{at}.parties";
-        var text = Aml.Core.SharedKernel.TextCleaning.TextFolding.ForReading(page.Text!);
+        var text = Aml.Core.SharedKernel.TextCleaning.TextFolding.ForReading(document.Text!);
         if (j.Parties.Select((p, k) => (p, k)).FirstOrDefault(x => string.IsNullOrWhiteSpace(x.p.Name) || !ReadingFaithfulness.Written(x.p.Name, text)) is { p: not null } unwritten)
             return $"{at}.parties[{N(unwritten.k)}].name";
         var seen = new HashSet<(string, PagePartyKind)>();

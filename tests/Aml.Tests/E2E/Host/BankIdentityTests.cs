@@ -120,7 +120,7 @@ public sealed class BankIdentityTests
         using var client = host.CreateClient();
         var warning = $"Warning | Platform: it refused this host's identity with {(int)status}; check Platform:Audience and this host's right to invoke it |";
 
-        using var page = await client.GetAsync($"/api/v1/pages/{new string('a', 64)}", ct);
+        using var page = await client.GetAsync($"/api/v1/documents/{new string('a', 64)}", ct);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, page.StatusCode);
         Assert.Single(log.Entries, e => e.Contains(warning, StringComparison.Ordinal));
 
@@ -138,7 +138,7 @@ public sealed class BankIdentityTests
         await using var host = Bank(bank, PlatformStub.Replying(HttpStatusCode.NotFound, "SECRET"), platform, log);
         using var client = host.CreateClient();
 
-        using var page = await client.GetAsync($"/api/v1/pages/{new string('a', 64)}", TestContext.Current.CancellationToken);
+        using var page = await client.GetAsync($"/api/v1/documents/{new string('a', 64)}", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, page.StatusCode);
         Assert.Contains("PLATFORM_UNAVAILABLE", await page.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);

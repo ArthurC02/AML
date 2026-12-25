@@ -20,8 +20,8 @@ public class WebTextLimitTests
     {
         var handler = WebStub.ByPath(path => path == "/robots.txt" ? (HttpStatusCode.ServiceUnavailable, "text/plain", []) : (HttpStatusCode.OK, "text/html", "<p>x</p>"u8.ToArray()));
         using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), handler);
-        Assert.Equal(new FetchResult(null, "ROBOTS_UNAVAILABLE", Transient: true), await fetcher.GetAsync(new Uri("https://example.test/page"), TestContext.Current.CancellationToken));
-        Assert.Equal(new FetchResult(null, "ROBOTS_UNAVAILABLE", Transient: true), await fetcher.GetAsync(new Uri("https://example.test/page"), TestContext.Current.CancellationToken));
+        Assert.Equal(new FetchResult(null, "ROBOTS_UNAVAILABLE", Retryable: true), await fetcher.GetAsync(new Uri("https://example.test/page"), TestContext.Current.CancellationToken));
+        Assert.Equal(new FetchResult(null, "ROBOTS_UNAVAILABLE", Retryable: true), await fetcher.GetAsync(new Uri("https://example.test/page"), TestContext.Current.CancellationToken));
         Assert.Equal(["/robots.txt", "/robots.txt"], handler.Requested);
     }
 

@@ -247,22 +247,22 @@ public class ScoringRuleTests
     [Theory]
     [InlineData(ConditionStatus.Hit, LegalStage.Indicted, false, "48")]
     [InlineData(ConditionStatus.NotHit, LegalStage.Indicted, true, "0")]
-    public void A_page_person_condition_scores_its_stage_at_the_news_factor(ConditionStatus status, LegalStage stage, bool notSuspect, string points)
+    public void A_document_person_condition_scores_its_stage_at_the_news_factor(ConditionStatus status, LegalStage stage, bool notSuspect, string points)
     {
-        var c = new SourceCondition(ListType.AdverseMedia, status, ConditionBasis.PageReading, [], stage, null, "v", notSuspect ? [SourceConditions.PagePersonNotSuspect] : []);
+        var c = new SourceCondition(ListType.AdverseMedia, status, ConditionBasis.DocumentReading, [], stage, null, "v", notSuspect ? [SourceConditions.DocumentPersonNotSuspect] : []);
         var s = ScoringRule.Condition(c);
         var item = Assert.Single(s.Items);
         Assert.Equal((ListType.AdverseMedia, D(points), "INDICTED", SourceKind.AllowlistedNews), (s.Type, s.Total, item.Of, item.Source));
     }
 
     [Fact]
-    public void The_account_carries_the_policy_its_approval_and_the_note_and_a_page_record_counts_at_the_news_factor()
+    public void The_account_carries_the_policy_its_approval_and_the_note_and_a_document_record_counts_at_the_news_factor()
     {
         var conditions = new[] { new SourceCondition(ListType.Pep, ConditionStatus.Hit, ConditionBasis.Flag, [], LegalStage.Unknown, null, "v", []) };
-        var list = ScoringRule.Account(Pair(["DobYear"]), conditions, entityRecord: false, fromPage: false);
+        var list = ScoringRule.Account(Pair(["DobYear"]), conditions, entityRecord: false, fromDocument: false);
         Assert.Equal(("score-proposal-0.4", "PROPOSED", ScoringRule.Note, 8m), (list.PolicyVersion, list.Approval, list.Note, list.Identity.Total));
         Assert.Equal((ListType.Pep, 100m), (Assert.Single(list.Conditions).Type, list.Conditions[0].Total));
-        Assert.Equal(4.8m, ScoringRule.Account(Pair(["DobYear"]), [], entityRecord: false, fromPage: true).Identity.Total);
+        Assert.Equal(4.8m, ScoringRule.Account(Pair(["DobYear"]), [], entityRecord: false, fromDocument: true).Identity.Total);
     }
 
     private const string RulesDecide = "身分與名單條件由規則判定，結論與理由碼見上方，分數不判定任何結果。";
@@ -275,7 +275,7 @@ public class ScoringRuleTests
     {
         var hard = reasons.Contains(ReasonCodes.GenderConflict) ? ReasonCodes.GenderConflict : null;
         var account = ScoringRule.Account(Pair(["DocAgree", "DobMonth", "OtherId", "NameNative"], hard, decision, reasons),
-            [new SourceCondition(ListType.Sanction, ConditionStatus.Hit, ConditionBasis.Flag, [], LegalStage.Unknown, null, "v", [])], entityRecord: false, fromPage: false);
+            [new SourceCondition(ListType.Sanction, ConditionStatus.Hit, ConditionBasis.Flag, [], LegalStage.Unknown, null, "v", [])], entityRecord: false, fromDocument: false);
         var decisionCodes = Enum.GetValues<IdentityDecision>().Select(EnumCodes.Code).Concat(Enum.GetValues<ScreeningAssessment>().Select(EnumCodes.Code))
             .Concat(Enum.GetValues<ConditionStatus>().Select(EnumCodes.Code)).ToHashSet();
         var displayNames = decisionCodes.SelectMany(CodeCatalog.Entries).Select(e => e.Name).ToList();

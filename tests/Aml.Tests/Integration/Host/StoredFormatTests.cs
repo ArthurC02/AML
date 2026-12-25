@@ -3,10 +3,10 @@ using System.Text.Json.Nodes;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.State;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.Cases.Persistence;
 using Aml.Services.Cases.CaseJobs;
-using Aml.Services.PublicTextReading.Pages;
+using Aml.Services.PublicTextReading.Documents;
 using Aml.Services.Search;
 using Dapper;
 using Microsoft.Data.Sqlite;
@@ -49,18 +49,18 @@ public sealed class StoredFormatTests : IDisposable
     private const string P1 = "1111111111111111111111111111111111111111111111111111111111111111", P2 = "2222222222222222222222222222222222222222222222222222222222222222";
 
     [Theory]
-    [InlineData(typeof(PageJob), $$"""{"pageId":"{{P1}}","url":"https://example.test/a"}""")]
+    [InlineData(typeof(PageJob), $$"""{"documentId":"{{P1}}","url":"https://example.test/a"}""")]
     [InlineData(typeof(SearchJob), """{"searchId":"s1"}""")]
-    [InlineData(typeof(CasePagesJob), $$"""{"caseId":"c1","pageIds":["{{P1}}","{{P2}}"],"requestedAt":"2026-12-01T00:00:00+00:00"}""")]
+    [InlineData(typeof(CaseDocumentsJob), $$"""{"caseId":"c1","documentIds":["{{P1}}","{{P2}}"],"requestedAt":"2026-12-01T00:00:00+00:00"}""")]
     public void A_stored_job_payload_reads_back_and_writes_the_same_bytes(Type type, string payload) =>
         Assert.Equal(payload, JsonSerializer.Serialize(JsonSerializer.Deserialize(payload, type, AmlJson.Options), type, AmlJson.Options));
 
     [Fact]
-    public void A_stored_pages_file_of_a_Case_reads_back_and_writes_the_same_bytes()
+    public void A_stored_documents_file_of_a_Case_reads_back_and_writes_the_same_bytes()
     {
-        const string file = $$"""[{"pageId":"{{P1}}","status":"PENDING"},{"pageId":"{{P2}}","status":"READ"}]""";
-        var pages = RequestedPages.Read(file);
-        Assert.Equal([new RequestedPage(PageId.Parse(P1), PageStatus.Pending), new RequestedPage(PageId.Parse(P2), PageStatus.Read)], pages);
-        Assert.Equal(file, RequestedPages.Write(pages));
+        const string file = $$"""[{"documentId":"{{P1}}","status":"PENDING"},{"documentId":"{{P2}}","status":"READ"}]""";
+        var documents = RequestedDocuments.Read(file);
+        Assert.Equal([new RequestedDocument(DocumentId.Parse(P1), DocumentStatus.Pending), new RequestedDocument(DocumentId.Parse(P2), DocumentStatus.Read)], documents);
+        Assert.Equal(file, RequestedDocuments.Write(documents));
     }
 }

@@ -112,8 +112,8 @@ public static class ScoringRule
     public const string Note = "分數完整說明這組比對的證據：每個證據群組一列，支持、不一致與無資料（0 分）都列出，並以代碼列出分數未顯示的規則註記（作成結論的規則、否決、上限與暫停）；"
         + "身分與名單條件由規則判定，結論與理由碼見上方，分數不判定任何結果。評分權重為提案，未經核准。";
 
-    public static EvidenceScore Account(IdentityResult identity, IReadOnlyList<SourceCondition> conditions, bool entityRecord, bool fromPage) =>
-        new(Note, p.Version, p.Approval, Identity(identity, entityRecord, fromPage ? SourceKind.AllowlistedNews : SourceKind.OfficialList), [.. conditions.Select(Condition)]);
+    public static EvidenceScore Account(IdentityResult identity, IReadOnlyList<SourceCondition> conditions, bool entityRecord, bool fromDocument) =>
+        new(Note, p.Version, p.Approval, Identity(identity, entityRecord, fromDocument ? SourceKind.AllowlistedNews : SourceKind.OfficialList), [.. conditions.Select(Condition)]);
 
     public static IdentityScore Identity(IdentityResult r, bool entityRecord, SourceKind record = SourceKind.OfficialList)
     {
@@ -173,8 +173,8 @@ public static class ScoringRule
 
     public static ConditionScore Condition(SourceCondition c)
     {
-        if (c.Basis == Cases.Conditions.ConditionBasis.PageReading)
-            return SourcePerson(c.LegalStage, !c.ReasonCodes.Contains(SourceConditions.PagePersonNotSuspect), SourceKind.AllowlistedNews, c.Type);
+        if (c.Basis == Cases.Conditions.ConditionBasis.DocumentReading)
+            return SourcePerson(c.LegalStage, !c.ReasonCodes.Contains(SourceConditions.DocumentPersonNotSuspect), SourceKind.AllowlistedNews, c.Type);
         if (c.Basis == Cases.Conditions.ConditionBasis.PageJudgment)
             return c.Status == ConditionStatus.NotHit
                 ? new(c.Type, [new ScoreItem(EnumCodes.Code(c.Type), ConditionBasis, 0m, SourceKind.AllowlistedNews, p.Reliability[SourceKind.AllowlistedNews])], [], 0m)

@@ -7,6 +7,16 @@ public enum FlagValue { Missing, Yes, No, Unparseable }
 
 public static partial class SourceValues
 {
+    private static readonly HashSet<string> FlagYes = new(StringComparer.OrdinalIgnoreCase) { "是", "✓", "✔", "☑", "V", "Y", "Yes", "TRUE", "1", "checked", "on" };
+    private static readonly HashSet<string> FlagNo = new(StringComparer.OrdinalIgnoreCase) { "否", "不是", "X", "✗", "×", "N", "No", "FALSE", "0", "unchecked", "off", "☐" };
+    private static readonly HashSet<string> FlagMissing = new(StringComparer.OrdinalIgnoreCase) { "N/A", "NA" };
+
+    private static readonly HashSet<string> Placeholders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "-", "--", "–", "—", "未提供", "未記載", "不詳", "無", "N/A", "NA", "n.a.", "none", "null", "unknown",
+        "not available", "0", "00000000", "1900-01-01", "0001-01-01", "9999-12-31",
+    };
+
     public static FlagValue Flag(string? raw) => raw?.Trim() switch
     {
         null or "" => FlagValue.Missing,
@@ -17,20 +27,19 @@ public static partial class SourceValues
         _ => FlagValue.Unparseable,
     };
 
-    private static readonly HashSet<string> FlagYes = new(StringComparer.OrdinalIgnoreCase) { "是", "✓", "✔", "☑", "V", "Y", "Yes", "TRUE", "1", "checked", "on" };
-    private static readonly HashSet<string> FlagNo = new(StringComparer.OrdinalIgnoreCase) { "否", "不是", "X", "✗", "×", "N", "No", "FALSE", "0", "unchecked", "off", "☐" };
-    private static readonly HashSet<string> FlagMissing = new(StringComparer.OrdinalIgnoreCase) { "N/A", "NA" };
-
     public static string? Country(string raw) => CountryValues(raw) is ([var code], false) ? code : null;
 
-    public static (IReadOnlyList<string> Codes, bool Ambiguous) CountryValues(string? raw, bool strict = false)
-    {
-        if (NullIfPlaceholder(raw) is not { } value) return ([], false);
-        value = CountryLabel().Replace(TextFolding.Nfkc(value.Replace('，', ';')), "").Trim();
-        value = NotAvailable().Replace(value, "NA");
-        if (NullIfPlaceholder(value) is null) return ([], false);
-        if (ReadCountry(value, strict) is (var whole, false)) return (whole is null ? [] : [whole], false);
+    public static (IReadOnlyList<string> Codes, bool Ambiguous) CountryValues(string? raw, bool strict = false) =>
+        NullIfPlaceholder(raw) is { } cell && NullIfPlaceholder(WithoutLabel(cell)) is { } value ? ReadCountries(value, strict) : ([], false);
 
+    private static string WithoutLabel(string cell) =>
+        NotAvailable().Replace(CountryLabel().Replace(TextFolding.Nfkc(cell.Replace('，', ';')), "").Trim(), "NA");
+
+    private static (IReadOnlyList<string> Codes, bool Ambiguous) ReadCountries(string value, bool strict) =>
+        ReadCountry(value, strict) is (var whole, false) ? (whole is null ? [] : [whole], false) : ReadPieces(value, strict);
+
+    private static (IReadOnlyList<string> Codes, bool Ambiguous) ReadPieces(string value, bool strict)
+    {
         var read = value.Split(['、', ';', '/'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).SelectMany(piece => ReadPiece(piece, strict)).ToList();
         var codes = read.Select(r => r.Code).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
         return (codes, read.Exists(r => r.Ambiguous) || codes.Count == 0 && value.All(c => c is ',' or '、' or ';' or '/'));
@@ -39,10 +48,12 @@ public static partial class SourceValues
     private static List<(string? Code, bool Ambiguous)> ReadPiece(string piece, bool strict)
     {
         var whole = ReadCountry(piece, strict);
-        if (!whole.Ambiguous) return [whole];
-        var parts = piece.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(p => ReadCountry(p, strict)).ToList();
-        return parts.Count > 1 && parts.All(p => !p.Ambiguous) && parts.Any(p => p.Code is not null) ? parts : [whole];
+        return whole.Ambiguous && ReadParts(piece, strict) is { Count: > 1 } parts && parts.All(p => !p.Ambiguous) && parts.Any(p => p.Code is not null)
+            ? parts : [whole];
     }
+
+    private static List<(string? Code, bool Ambiguous)> ReadParts(string piece, bool strict) =>
+        [.. piece.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(part => ReadCountry(part, strict))];
 
     internal static IReadOnlyList<string> TypedCountries(string raw) =>
         Countries.IsAlpha2(raw.Trim()) ? [raw.Trim()] : CountryValues(raw).Codes;
@@ -50,13 +61,11 @@ public static partial class SourceValues
     internal static string? IdentifierCountry(string raw) =>
         Countries.IsAlpha2(raw.Trim()) ? raw.Trim() : CountryValues(raw, strict: true) is ([var code], false) ? code : null;
 
-    private static (string? Code, bool Ambiguous) ReadCountry(string value, bool strict = false)
+    private static (string? Code, bool Ambiguous) ReadCountry(string value, bool strict)
     {
         if (NullIfPlaceholder(value) is null) return (null, false);
         if (BracketedCountry().Match(value) is { Success: true } m) return ReadBracketed(m.Groups[1].Value, m.Groups[2].Value, strict);
-        if (value.Equals("NO", StringComparison.OrdinalIgnoreCase)) return (null, true);
-        var country = Countries.Lookup(value);
-        return (country, country is null);
+        return !value.Equals("NO", StringComparison.OrdinalIgnoreCase) && Countries.Lookup(value) is { } country ? (country, false) : (null, true);
     }
 
     private static (string? Code, bool Ambiguous) ReadBracketed(string code, string name, bool strict)
@@ -64,8 +73,7 @@ public static partial class SourceValues
         if (Countries.IsoCode(code) is not { } bracketed) return (null, true);
         if (name.Length == 0) return (bracketed, false);
         if (IsPlaceholder(name)) return (null, false);
-        var named = Countries.Lookup(name);
-        return (named is not null ? named != bracketed : strict) ? (null, true) : (bracketed, false);
+        return (Countries.Lookup(name) ?? (strict ? null : bracketed)) == bracketed ? (bracketed, false) : (null, true);
     }
 
     [GeneratedRegex(@"^(?:國家|國籍|country|nationality)\s*:\s*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -74,7 +82,7 @@ public static partial class SourceValues
     [GeneratedRegex(@"\bN/A\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex NotAvailable();
 
-    [GeneratedRegex(@"^\[([A-Za-z]{2,3})\]\s*([^,\u3001;/]*)$")]
+    [GeneratedRegex(@"^\[([A-Za-z]{2,3})\]\s*([^,、;/]*)$")]
     private static partial Regex BracketedCountry();
 
     public static Gender? Gender(string? raw) =>
@@ -96,10 +104,4 @@ public static partial class SourceValues
 
     public static bool IsPlaceholderNameWord(string s) =>
         TextFolding.Nfkc(s).Trim().ToUpperInvariant() is "NA" or "NULL" or "NONE";
-
-    private static readonly HashSet<string> Placeholders = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "-", "--", "–", "—", "未提供", "未記載", "不詳", "無", "N/A", "NA", "n.a.", "none", "null", "unknown",
-        "not available", "0", "00000000", "1900-01-01", "0001-01-01", "9999-12-31",
-    };
 }

@@ -31,14 +31,14 @@ internal static class CasesConfiguration
 
     private static void AddJobs(IServiceCollection services, IConfiguration configuration, BatchOptions batchOptions)
     {
-        var casePages = configuration.GetSection("CasePages");
-        var casePagesOptions = new CasePagesOptions
+        var caseDocuments = configuration.GetSection("CaseDocuments");
+        var caseDocumentsOptions = new CaseDocumentsOptions
         {
-            MaxWait = TimeSpan.FromMinutes(casePages.GetValue<double?>("MaxWaitMinutes") ?? 60),
-            PageWait = TimeSpan.FromSeconds(casePages.GetValue<double?>("PageWaitSeconds") ?? 30),
+            MaxWait = TimeSpan.FromMinutes(caseDocuments.GetValue<double?>("MaxWaitMinutes") ?? 60),
+            DocumentWait = TimeSpan.FromSeconds(caseDocuments.GetValue<double?>("DocumentWaitSeconds") ?? 30),
         };
-        casePagesOptions.Validate(batchOptions.Timeout);
-        services.AddSingleton(casePagesOptions);
+        caseDocumentsOptions.Validate(batchOptions.Timeout);
+        services.AddSingleton(caseDocumentsOptions);
         var lookupOptions = configuration.GetSection("JudgmentLookup").Get<JudgmentLookupOptions>() ?? new JudgmentLookupOptions();
         lookupOptions.Validate();
         services.AddSingleton(lookupOptions);
@@ -48,7 +48,7 @@ internal static class CasesConfiguration
 
         AddJob<CaseAnalysisJob>(services);
         AddJob<CaseSearchJob>(services);
-        AddJob<CasePagesService>(services);
+        AddJob<CaseDocumentsService>(services);
         AddJob<CaseLookupJob>(services);
     }
 

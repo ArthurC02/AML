@@ -1,5 +1,5 @@
 {
-  "$id": "aml:CaseExplanation:v18",
+  "$id": "aml:CaseExplanation:v19",
   "type": [
     "object",
     "null"
@@ -114,7 +114,7 @@
                     "FLAG",
                     "CATEGORY_MAPPING",
                     "UNMAPPED",
-                    "PAGE_READING",
+                    "DOCUMENT_READING",
                     "PAGE_JUDGMENT"
                   ]
                 },
@@ -1701,8 +1701,8 @@
         ]
       }
     },
-    "requestedPagesNotRead": {
-      "description": "案件網址（pageUrls）中未讀入的網頁數，仍在讀取的也計入；大於 0 時案件不結案，沒有時省略；各頁見 result.requestedPages",
+    "requestedDocumentsNotRead": {
+      "description": "案件網址（pageUrls）中未讀入的網頁數，仍在讀取的也計入；大於 0 時案件不結案，沒有時省略；各頁見 result.requestedDocuments",
       "type": [
         "string",
         "integer",

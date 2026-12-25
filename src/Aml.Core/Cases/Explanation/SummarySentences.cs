@@ -33,12 +33,12 @@ internal static class SummarySentences
 
     private static string Document(ProfileKey key) => key.IsJudgment ? "裁判書" : "網頁";
 
-    public static string PageFirmData(ProfileKey key, string cites, string category, string tier, string conditions) =>
+    public static string DocumentFirmData(ProfileKey key, string cites, string category, string tier, string conditions) =>
         $"{Received(key)}的公司 {key}{cites}由{Document(key)}判斷的模型列為負面事件的當事人（{Document(key)}類別 {category}，"
         + $"層級 {tier}），判定為 {conditions}；{Document(key)}沒有此公司的識別碼或其他欄位，只比對名稱；"
         + "模型列出的當事人只是候選，不是此事件屬於此公司的證據。";
 
-    public static string PagePersonData(ProfileKey key, string cites, string conditions, PartialDate? updatedOn, string? modelRead) =>
+    public static string DocumentPersonData(ProfileKey key, string cites, string conditions, PartialDate? updatedOn, string? modelRead) =>
         $"{Received(key)}的人物 {key}{cites}判定為 {conditions}；{Document(key)}除姓名旁所載者外沒有出生日期、國籍或性別欄位"
         + (updatedOn is { } updated ? $"；{Document(key)}未載發布日期，只載更新日期 {updated}（UPDATE_DATE），不作報導日期，所載年齡不比對" : "")
         + (modelRead is { } code ? $"；此人由新聞模型讀出（{code}）" : "") + "。";
@@ -122,7 +122,7 @@ internal static class SummarySentences
     public const string SourceQualityHoldsReview = "，但來源品質有疑慮（SOURCE_QUALITY_DOWNGRADE），維持人工複核，不自動排除。";
     public const string Excludes = "，足以排除。";
 
-    public const string PageFirmNoSupport = "來源文件只列公司名稱，沒有識別碼或其他欄位；除名稱外，沒有任何佐證。";
+    public const string DocumentFirmNoSupport = "來源文件只列公司名稱，沒有識別碼或其他欄位；除名稱外，沒有任何佐證。";
     public const string NoSupport = "除姓名、國籍、性別等前提條件外，沒有任何佐證。";
 
     public static string Support(string items) => "佐證：" + items + "。";

@@ -2,7 +2,7 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.JudgmentLookups;
 using Aml.Core.Cases.State;
 using Aml.Core.PublicTextReading.Lookups;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases.CaseJobs;
 
@@ -17,8 +17,8 @@ public sealed class CaseLookupTests : ServiceTestBase
 
     public CaseLookupTests() => _lookups = new(_db, _cases, _caseService, _clock);
 
-    private static readonly PageRecord First = LookupJobs.Judgment("TPDM,115,金訴,1,20260615,1", $"被告{LookupJobs.Name}犯詐欺取財罪，處有期徒刑一年。");
-    private static readonly PageRecord Second = LookupJobs.Judgment("TPDM,115,金訴,2,20260715,1", $"被告{LookupJobs.Name}涉嫌洗錢，遭起訴。");
+    private static readonly DocumentRecord First = LookupJobs.Judgment("TPDM,115,金訴,1,20260615,1", $"被告{LookupJobs.Name}犯詐欺取財罪，處有期徒刑一年。");
+    private static readonly DocumentRecord Second = LookupJobs.Judgment("TPDM,115,金訴,2,20260715,1", $"被告{LookupJobs.Name}涉嫌洗錢，遭起訴。");
 
     private async Task<CaseId> CaseAsync(string? taxId = null)
     {
@@ -31,7 +31,7 @@ public sealed class CaseLookupTests : ServiceTestBase
     private async Task<int> RevisionAsync(CaseId caseId) => (await _cases.GetAsync(caseId, Ct))!.CurrentRevision;
 
     private async Task<IReadOnlyList<string>> JudgmentFilesAsync(CaseId caseId) =>
-        [.. (await _cases.LatestInputAsync(caseId, Ct))!.Keys.Where(PageSnapshots.IsJudgment).Order(StringComparer.Ordinal)];
+        [.. (await _cases.LatestInputAsync(caseId, Ct))!.Keys.Where(DocumentSnapshots.IsJudgment).Order(StringComparer.Ordinal)];
 
     [Fact]
     public async Task The_judgments_found_are_pinned_and_compared_in_one_revision()
@@ -45,7 +45,7 @@ public sealed class CaseLookupTests : ServiceTestBase
         Assert.Equal(100, _lookups.Platform.Most);
         Assert.Equal((LookupRunStatus.Completed, 1, (int?)2, true), (run.Status, run.BasisRevision, run.Revision, run.Result!.Complete));
         Assert.Equal([(First.JudgmentId!, true), (Second.JudgmentId!, true)], run.Result.Judgments.Select(j => (j.JudgmentId, j.Pinned)));
-        Assert.Equal(new[] { First, Second }.Select(p => PageSnapshots.JudgmentFileName(p.PageId)).Order(StringComparer.Ordinal), await JudgmentFilesAsync(caseId));
+        Assert.Equal(new[] { First, Second }.Select(p => DocumentSnapshots.JudgmentFileName(p.DocumentId)).Order(StringComparer.Ordinal), await JudgmentFilesAsync(caseId));
         var analysis = (await _cases.GetAnalysisAsync(caseId, 2, Ct))!;
         Assert.Equal(["JY:TPDM,115,金訴,1,20260615,1-1", "JY:TPDM,115,金訴,2,20260715,1-1"], analysis.Result.Hits.Select(h => h.Profile.ProfileKey.ToString()).Order(StringComparer.Ordinal));
         Assert.Equal(run.LookupId, analysis.Result.JudgmentLookup!.LookupId);
@@ -65,15 +65,15 @@ public sealed class CaseLookupTests : ServiceTestBase
 
         var second = await lookups.LookUpAsync(caseId, Ct);
         Assert.Equal((true, (int?)3, 101), (second.Result!.Complete, second.Revision, second.Result.Judgments.Count(j => j.Pinned)));
-        Assert.Contains(PageSnapshots.JudgmentFileName(platform.Held[100].PageId), await JudgmentFilesAsync(caseId));
+        Assert.Contains(DocumentSnapshots.JudgmentFileName(platform.Held[100].DocumentId), await JudgmentFilesAsync(caseId));
 
         var third = await lookups.LookUpAsync(caseId, Ct);
         Assert.Equal((null, true), (third.Revision, third.Result!.Complete));
 
-        lookups.Documents.Pages.Remove(platform.Held[0].PageId);
+        lookups.Documents.Documents.Remove(platform.Held[0].DocumentId);
         platform.Held = [.. platform.Held.Skip(1)];
         Assert.True((await lookups.LookUpAsync(caseId, Ct)).Result!.Complete);
-        Assert.Equal(platform.Held.Select(j => PageSnapshots.JudgmentFileName(j.PageId)).Order(StringComparer.Ordinal), await JudgmentFilesAsync(caseId));
+        Assert.Equal(platform.Held.Select(j => DocumentSnapshots.JudgmentFileName(j.DocumentId)).Order(StringComparer.Ordinal), await JudgmentFilesAsync(caseId));
     }
 
     [Fact]
@@ -82,11 +82,11 @@ public sealed class CaseLookupTests : ServiceTestBase
         var caseId = await CaseAsync();
         _lookups.Finds(First);
         await _lookups.LookUpAsync(caseId, Ct);
-        _lookups.Documents.Pages[First.PageId] = First with { Status = PageStatus.Pending };
+        _lookups.Documents.Documents[First.DocumentId] = First with { Status = DocumentStatus.Pending };
 
         var run = await _lookups.LookUpAsync(caseId, Ct);
 
-        Assert.Equal(["PAGE_NOT_READ"], run.Result!.Incomplete);
+        Assert.Equal(["DOCUMENT_NOT_READ"], run.Result!.Incomplete);
         Assert.True(Assert.Single(run.Result.Judgments).Pinned);
         Assert.Single(await JudgmentFilesAsync(caseId));
     }
@@ -138,7 +138,7 @@ public sealed class CaseLookupTests : ServiceTestBase
     {
         var caseId = await CaseAsync();
         await _lookups.LookUpAsync(caseId, Ct);
-        var fewer = LookupPages.Collected with { Through = LookupPages.Collected.Through.AddDays(-1) };
+        var fewer = DocumentLookups.Collected with { Through = DocumentLookups.Collected.Through.AddDays(-1) };
         _lookups.Platform.Found = _lookups.Platform.Found with { Coverage = FakeJudgmentLookup.Covered with { Judgments = fewer } };
 
         var run = await _lookups.LookUpAsync(caseId, Ct);
@@ -160,27 +160,27 @@ public sealed class CaseLookupTests : ServiceTestBase
         var looked = (await _storedCases.GetSummaryAsync(caseId, Ct))!.JudgmentLookup!;
         Assert.Equal((run.LookupId, LookupRunStatus.Completed, false), (looked.LookupId, looked.Status, looked.Complete));
         Assert.Equal(["MORE_PAGES"], looked.Incomplete);
-        Assert.Equal(LookupPages.Collected.Through, looked.Coverage!.Judgments!.Through);
+        Assert.Equal(DocumentLookups.Collected.Through, looked.Coverage!.Judgments!.Through);
         _clock.Advance(TimeSpan.FromSeconds(1));
         var queued = await _lookups.SubmitAsync(caseId, Ct);
         Assert.Equal(new LatestLookupState(queued.LookupId, LookupRunStatus.Queued, false, null, null), (await _storedCases.GetSummaryAsync(caseId, Ct))!.JudgmentLookup);
     }
 
     [Fact]
-    public async Task A_judgment_also_pinned_by_its_page_id_is_read_as_the_lookup_read_it_and_leaves_with_it()
+    public async Task A_judgment_also_pinned_by_its_document_id_is_read_as_the_lookup_read_it_and_leaves_with_it()
     {
         var files = ListSearchFiles.Case(LookupJobs.Name);
-        files[PageSnapshots.FileName(First.PageId)] = PageSnapshots.Write(LookupJobs.Judgment(First.JudgmentId!.Value, "舊的全文。"));
+        files[DocumentSnapshots.FileName(First.DocumentId)] = DocumentSnapshots.Write(LookupJobs.Judgment(First.JudgmentId!.Value, "舊的全文。"));
         var caseId = (await _caseService.CreateAsync("s-lookup", new TriggerEventId("e-lookup"), TxtCaseReader.ReadFiles(files), Ct, files)).CaseId;
         _lookups.Finds(First);
 
         await _lookups.LookUpAsync(caseId, Ct);
 
-        Assert.Equal(First.Text, Assert.Single(TxtCaseReader.ReadFiles((await _cases.LatestInputAsync(caseId, Ct))!).Pages!).Text);
+        Assert.Equal(First.Text, Assert.Single(TxtCaseReader.ReadFiles((await _cases.LatestInputAsync(caseId, Ct))!).Documents!).Text);
         _lookups.Finds();
-        _lookups.Documents.Pages.Clear();
+        _lookups.Documents.Documents.Clear();
         await _lookups.LookUpAsync(caseId, Ct);
-        Assert.DoesNotContain((await _cases.LatestInputAsync(caseId, Ct))!.Keys, PageSnapshots.IsFile);
+        Assert.DoesNotContain((await _cases.LatestInputAsync(caseId, Ct))!.Keys, DocumentSnapshots.IsFile);
     }
 
     public enum HeldNow { Gone, Read, Pending, Refused }
@@ -197,8 +197,8 @@ public sealed class CaseLookupTests : ServiceTestBase
         _lookups.Finds(First, Second);
         await _lookups.LookUpAsync(caseId, Ct);
         _lookups.Finds(First);
-        if (now == HeldNow.Gone) _lookups.Documents.Pages.Remove(Second.PageId);
-        else _lookups.Documents.Pages[Second.PageId] = Second with { Status = Enum.Parse<PageStatus>(now.ToString()) };
+        if (now == HeldNow.Gone) _lookups.Documents.Documents.Remove(Second.DocumentId);
+        else _lookups.Documents.Documents[Second.DocumentId] = Second with { Status = Enum.Parse<DocumentStatus>(now.ToString()) };
         if (!complete) _lookups.Platform.Found = _lookups.Platform.Found with { Incomplete = [LookupIncompleteness.IndexRowUnreadable] };
 
         var run = await _lookups.LookUpAsync(caseId, Ct);
@@ -216,12 +216,12 @@ public sealed class CaseLookupTests : ServiceTestBase
         await _lookups.LookUpAsync(caseId, Ct);
         _lookups.Finds(First);
         await _lookups.LookUpAsync(caseId, Ct);
-        _lookups.Documents.Pages.Remove(Second.PageId);
+        _lookups.Documents.Documents.Remove(Second.DocumentId);
 
         var run = await _lookups.LookUpAsync(caseId, Ct);
 
         Assert.Equal(4, run.Revision);
-        Assert.Equal([PageSnapshots.JudgmentFileName(First.PageId)], await JudgmentFilesAsync(caseId));
+        Assert.Equal([DocumentSnapshots.JudgmentFileName(First.DocumentId)], await JudgmentFilesAsync(caseId));
         Assert.Equal(run.LookupId, (await _cases.GetAnalysisAsync(caseId, 4, Ct))!.Result.JudgmentLookup!.LookupId);
     }
 
@@ -243,12 +243,12 @@ public sealed class CaseLookupTests : ServiceTestBase
     {
         var caseId = await CaseAsync();
         _lookups.Finds(First, Second);
-        _lookups.Documents.Pages.Remove(Second.PageId);
+        _lookups.Documents.Documents.Remove(Second.DocumentId);
 
         var run = await _lookups.LookUpAsync(caseId, Ct);
 
-        Assert.Equal(["PAGE_NOT_READ"], run.Result!.Incomplete);
-        Assert.Equal([(First.PageId, true), (Second.PageId, false)], run.Result.Judgments.Select(j => (j.PageId, j.Pinned)));
+        Assert.Equal(["DOCUMENT_NOT_READ"], run.Result!.Incomplete);
+        Assert.Equal([(First.DocumentId, true), (Second.DocumentId, false)], run.Result.Judgments.Select(j => (j.DocumentId, j.Pinned)));
         Assert.Single(await JudgmentFilesAsync(caseId));
     }
 

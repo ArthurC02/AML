@@ -10,26 +10,26 @@ public sealed class PersonIndex(GoogleApi api, FactStoreSettings settings)
 {
     private static readonly string Fields = string.Join(',', FactTables.NameKey.Columns.Select(c => c.Name));
 
-    public async Task<KeyedPages> ReadAsync(CancellationToken ct)
+    public async Task<KeyedDocuments> ReadAsync(CancellationToken ct)
     {
-        var read = new KeyedPages.Builder();
+        var read = new KeyedDocuments.Builder();
         var removed = new HashSet<string>(StringComparer.Ordinal);
         await ReadAsync(FactStatements.Tombstone, FactStatements.DocumentKey, row => Remove(read, row, removed), ct).ConfigureAwait(false);
         await ReadAsync(FactTables.NameKey.Name, Fields, row => Add(read, row, removed), ct).ConfigureAwait(false);
         return read.Build();
     }
 
-    private static void Remove(KeyedPages.Builder read, JsonElement row, HashSet<string> removed)
+    private static void Remove(KeyedDocuments.Builder read, JsonElement row, HashSet<string> removed)
     {
         if (Text(row, 0) is { } document) removed.Add(document);
         else read.Skipped++;
     }
 
-    private static void Add(KeyedPages.Builder read, JsonElement row, HashSet<string> removed)
+    private static void Add(KeyedDocuments.Builder read, JsonElement row, HashSet<string> removed)
     {
-        var document = Text(row, 1);
-        if (document is not null && removed.Contains(document)) return;
-        if (Text(row, 0) is { Length: > 0 } key && DocumentKeys.TryRead(document, out var source, out var page)) read.Add(key, page, source);
+        var documentKey = Text(row, 1);
+        if (documentKey is not null && removed.Contains(documentKey)) return;
+        if (Text(row, 0) is { Length: > 0 } key && DocumentKeys.TryRead(documentKey, out var source, out var document)) read.Add(key, document, source);
         else read.Skipped++;
     }
 

@@ -5,20 +5,29 @@ namespace Aml.Core.SharedKernel.Normalization.NameForms;
 
 public static class Similarity
 {
-    private const int WordBits = 64;
-    private const int MaxStackallocCodePoints = 256;
-
     public const int MaxCompared = 256;
+    public const double JaroWinklerBoostThreshold = 0.7;
+
+    private const int WordBits = 64;
+    private const int MaxPrefixLength = 4;
+    private const double PrefixScale = 0.1;
 
     private static string Capped(string s) => TextCharacters.Head(s, MaxCompared);
 
+    private static bool HasSurrogates(string s) => s.AsSpan().ContainsAnyInRange('\uD800', '\uDFFF');
+
+    private static ReadOnlySpan<int> CodePoints(string s, Span<int> buffer)
+    {
+        var count = 0;
+        foreach (var r in s.EnumerateRunes()) buffer[count++] = r.Value;
+        return buffer[..count];
+    }
+
     public static int Levenshtein(string x, string y)
     {
-        (x, y) = (Capped(x), Capped(y));
-        if (!HasSurrogates(x) && !HasSurrogates(y)) return Levenshtein<char>(x, y);
-        Span<int> aBuffer = stackalloc int[Math.Min(x.Length, MaxStackallocCodePoints)];
-        Span<int> bBuffer = stackalloc int[Math.Min(y.Length, MaxStackallocCodePoints)];
-        return Levenshtein(CodePoints(x, aBuffer), CodePoints(y, bBuffer));
+        var (a, b) = (Capped(x), Capped(y));
+        return HasSurrogates(a) || HasSurrogates(b)
+            ? Levenshtein(CodePoints(a, stackalloc int[a.Length]), CodePoints(b, stackalloc int[b.Length])) : Levenshtein<char>(a, b);
     }
 
     private static int Levenshtein<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b) where T : unmanaged, IEquatable<T>
@@ -31,18 +40,17 @@ public static class Similarity
     {
         var positions = new PositionsOf<T>(a, stackalloc T[a.Length], stackalloc ulong[a.Length]);
         var lastRow = 1UL << (a.Length - 1);
-        var plusVertical = a.Length == WordBits ? ulong.MaxValue : (1UL << a.Length) - 1;
-        var minusVertical = 0UL;
+        var (plusVertical, minusVertical) = (a.Length == WordBits ? ulong.MaxValue : (1UL << a.Length) - 1, 0UL);
         var distance = a.Length;
+        ulong equal, crossVertical, crossHorizontal, plusHorizontal, minusHorizontal;
         foreach (var c in b)
         {
-            var equal = positions.Of(c);
-            var crossVertical = equal | minusVertical;
-            var crossHorizontal = (((equal & plusVertical) + plusVertical) ^ plusVertical) | equal;
-            var plusHorizontal = minusVertical | ~(crossHorizontal | plusVertical);
-            var minusHorizontal = plusVertical & crossHorizontal;
-            distance += (plusHorizontal & lastRow) != 0 ? 1 : 0;
-            distance -= (minusHorizontal & lastRow) != 0 ? 1 : 0;
+            equal = positions.Of(c);
+            crossVertical = equal | minusVertical;
+            crossHorizontal = (((equal & plusVertical) + plusVertical) ^ plusVertical) | equal;
+            plusHorizontal = minusVertical | ~(crossHorizontal | plusVertical);
+            minusHorizontal = plusVertical & crossHorizontal;
+            distance += ((plusHorizontal & lastRow) != 0 ? 1 : 0) - ((minusHorizontal & lastRow) != 0 ? 1 : 0);
             plusHorizontal = (plusHorizontal << 1) | 1;
             minusHorizontal <<= 1;
             plusVertical = minusHorizontal | ~(crossVertical | plusHorizontal);
@@ -53,15 +61,15 @@ public static class Similarity
 
     private static int DynamicProgrammingLevenshtein<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b) where T : unmanaged, IEquatable<T>
     {
-        var prev = Enumerable.Range(0, b.Length + 1).ToArray();
-        for (var i = 1; i <= a.Length; i++) prev = NextRow(prev, i, a[i - 1], b);
-        return prev[b.Length];
+        var row = Enumerable.Range(0, b.Length + 1).ToArray();
+        foreach (var c in a) row = NextRow(row, c, b);
+        return row[b.Length];
     }
 
-    private static int[] NextRow<T>(int[] prev, int i, T c, ReadOnlySpan<T> b) where T : unmanaged, IEquatable<T>
+    private static int[] NextRow<T>(int[] prev, T c, ReadOnlySpan<T> b) where T : unmanaged, IEquatable<T>
     {
         var cur = new int[b.Length + 1];
-        cur[0] = i;
+        cur[0] = prev[0] + 1;
         for (var j = 1; j <= b.Length; j++)
             cur[j] = Math.Min(Math.Min(cur[j - 1], prev[j]) + 1, prev[j - 1] + (c.Equals(b[j - 1]) ? 0 : 1));
         return cur;
@@ -69,65 +77,49 @@ public static class Similarity
 
     public static double JaroWinkler(string x, string y)
     {
+        var (a, b) = (Capped(x), Capped(y));
         if (x == y) return 1;
-        (x, y) = (Capped(x), Capped(y));
-        if (!HasSurrogates(x) && !HasSurrogates(y)) return JaroWinkler<char>(x, y);
-        Span<int> aBuffer = stackalloc int[Math.Min(x.Length, MaxStackallocCodePoints)];
-        Span<int> bBuffer = stackalloc int[Math.Min(y.Length, MaxStackallocCodePoints)];
-        return JaroWinkler(CodePoints(x, aBuffer), CodePoints(y, bBuffer));
+        return HasSurrogates(a) || HasSurrogates(b)
+            ? JaroWinkler(CodePoints(a, stackalloc int[a.Length]), CodePoints(b, stackalloc int[b.Length])) : JaroWinkler<char>(a, b);
     }
 
     private static double JaroWinkler<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b) where T : unmanaged, IEquatable<T>
     {
-        if (a.Length == 0 || b.Length == 0) return 0;
         var jaro = a.Length <= WordBits && b.Length <= WordBits ? BitParallelJaro(a, b) : Jaro(a, b);
-        if (jaro <= JaroWinklerBoostThreshold) return jaro;
-        return jaro + CommonPrefixLength(a, b) * PrefixScale * (1 - jaro);
+        return jaro <= JaroWinklerBoostThreshold ? jaro : jaro + CommonPrefixLength(a, b) * PrefixScale * (1 - jaro);
     }
 
-    public const double JaroWinklerBoostThreshold = 0.7;
-    private const int MaxPrefixLength = 4;
-    private const double PrefixScale = 0.1;
+    private static int CommonPrefixLength<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b) where T : unmanaged, IEquatable<T> =>
+        Math.Min(MaxPrefixLength, a.CommonPrefixLength(b));
 
-    private static int CommonPrefixLength<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b) where T : unmanaged, IEquatable<T>
+    private static int MatchingWindow(int lengthA, int lengthB) => Math.Max(0, Math.Max(lengthA, lengthB) / 2 - 1);
+
+    private readonly record struct MatchedCharacters(int Count, int Transposed)
     {
-        var prefix = 0;
-        while (prefix < Math.Min(MaxPrefixLength, Math.Min(a.Length, b.Length)) && a[prefix].Equals(b[prefix])) prefix++;
-        return prefix;
+        public double Jaro(int lengthA, int lengthB) =>
+            Count == 0 ? 0 : ((double)Count / lengthA + (double)Count / lengthB + (Count - Transposed / 2.0) / Count) / 3;
     }
 
     private static double BitParallelJaro<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b) where T : unmanaged, IEquatable<T>
     {
-        var window = Math.Max(0, Math.Max(a.Length, b.Length) / 2 - 1);
         var positionsInB = new PositionsOf<T>(b, stackalloc T[b.Length], stackalloc ulong[b.Length]);
-        var matchedA = 0UL;
-        var matchedB = 0UL;
+        var window = MatchingWindow(a.Length, b.Length);
+        var (matchedA, matchedB, match) = (0UL, 0UL, 0UL);
+        var transposed = 0;
         for (var i = 0; i < a.Length; i++)
         {
-            var match = FirstInWindow(positionsInB.Of(a[i]) & ~matchedB, Math.Max(0, i - window), Math.Min(b.Length, i + window + 1));
+            match = FirstInWindow(positionsInB.Of(a[i]) & ~matchedB, Math.Max(0, i - window), Math.Min(b.Length, i + window + 1));
             matchedB |= match;
             matchedA |= match == 0 ? 0 : 1UL << i;
         }
-        var matches = BitOperations.PopCount(matchedA);
-        if (matches == 0) return 0;
-
-        var transpositions = 0;
-        var unreadB = matchedB;
-        for (var unreadA = matchedA; unreadA != 0; unreadA &= unreadA - 1)
-        {
-            var i = BitOperations.TrailingZeroCount(unreadA);
-            var k = BitOperations.TrailingZeroCount(unreadB);
-            unreadB &= unreadB - 1;
-            transpositions += a[i].Equals(b[k]) ? 0 : 1;
-        }
-        double m = matches;
-        return (m / a.Length + m / b.Length + (m - transpositions / 2.0) / m) / 3;
+        for (var (restA, restB) = (matchedA, matchedB); restA != 0; restA &= restA - 1, restB &= restB - 1)
+            transposed += a[BitOperations.TrailingZeroCount(restA)].Equals(b[BitOperations.TrailingZeroCount(restB)]) ? 0 : 1;
+        return new MatchedCharacters(BitOperations.PopCount(matchedA), transposed).Jaro(a.Length, b.Length);
     }
 
     private static ulong FirstInWindow(ulong positions, int from, int to)
     {
-        if (from >= to) return 0;
-        var candidates = positions & Range(from, to);
+        var candidates = from < to ? positions & Range(from, to) : 0;
         return candidates & (0 - candidates);
     }
 
@@ -136,35 +128,18 @@ public static class Similarity
 
     private static double Jaro<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b) where T : unmanaged, IEquatable<T>
     {
-        var window = Math.Max(0, Math.Max(a.Length, b.Length) / 2 - 1);
-        var ma = new bool[a.Length];
-        var mb = new bool[b.Length];
-        var matches = 0;
+        var window = MatchingWindow(a.Length, b.Length);
+        var (matchedA, matchedB) = (new bool[a.Length], new bool[b.Length]);
+        var transposed = 0;
+        Range near;
         for (var i = 0; i < a.Length; i++)
         {
-            ma[i] = MatchInWindow(a[i], b, mb, Math.Max(0, i - window), Math.Min(b.Length, i + window + 1));
-            matches += ma[i] ? 1 : 0;
+            near = Math.Clamp(i - window, 0, b.Length)..Math.Min(b.Length, i + window + 1);
+            matchedA[i] = MatchFirst(a[i], b[near], matchedB.AsSpan(near));
         }
-        if (matches == 0) return 0;
-
-        var transpositions = 0;
-        var (at, k) = (NextMatched(ma, 0), NextMatched(mb, 0));
-        while (at < a.Length)
-        {
-            transpositions += a[at].Equals(b[k]) ? 0 : 1;
-            (at, k) = (NextMatched(ma, at + 1), NextMatched(mb, k + 1));
-        }
-        double m = matches;
-        return (m / a.Length + m / b.Length + (m - transpositions / 2.0) / m) / 3;
-    }
-
-    private static bool MatchInWindow<T>(T c, ReadOnlySpan<T> b, bool[] matchedB, int from, int to) where T : unmanaged, IEquatable<T>
-    {
-        var j = from;
-        while (j < to && (matchedB[j] || !c.Equals(b[j]))) j++;
-        if (j >= to) return false;
-        matchedB[j] = true;
-        return true;
+        for (var (i, k) = (NextMatched(matchedA, 0), NextMatched(matchedB, 0)); i < a.Length; (i, k) = (NextMatched(matchedA, i + 1), NextMatched(matchedB, k + 1)))
+            transposed += a[i].Equals(b[k]) ? 0 : 1;
+        return new MatchedCharacters(matchedA.AsSpan().Count(true), transposed).Jaro(a.Length, b.Length);
     }
 
     private static int NextMatched(bool[] matched, int from)
@@ -173,41 +148,36 @@ public static class Similarity
         return from;
     }
 
-    private static bool HasSurrogates(string s) => s.AsSpan().ContainsAnyInRange('\uD800', '\uDFFF');
-
-    private static ReadOnlySpan<int> CodePoints(string s, Span<int> buffer)
+    private static bool MatchFirst<T>(T c, ReadOnlySpan<T> near, Span<bool> matched) where T : unmanaged, IEquatable<T>
     {
-        if (buffer.Length < s.Length) return s.EnumerateRunes().Select(r => r.Value).ToArray();
-        var count = 0;
-        foreach (var r in s.EnumerateRunes()) buffer[count++] = r.Value;
-        return buffer[..count];
+        var at = 0;
+        while (at < near.Length && (matched[at] || !c.Equals(near[at]))) at++;
+        return at < near.Length && (matched[at] = true);
     }
 
-    private readonly ref struct PositionsOf<T> where T : unmanaged, IEquatable<T>
+    private ref struct PositionsOf<T> where T : unmanaged, IEquatable<T>
     {
         private readonly Span<T> _characters;
         private readonly Span<ulong> _masks;
-        private readonly int _count;
+        private int _count;
 
         public PositionsOf(ReadOnlySpan<T> s, Span<T> characters, Span<ulong> masks)
         {
             _characters = characters;
             _masks = masks;
-            var count = 0;
-            for (var i = 0; i < s.Length; i++) masks[Slot(s[i], characters, masks, ref count)] |= 1UL << i;
-            _count = count;
+            for (var i = 0; i < s.Length; i++) _masks[Slot(s[i])] |= 1UL << i;
         }
 
-        private static int Slot(T c, Span<T> characters, Span<ulong> masks, ref int count)
+        private int Slot(T character)
         {
-            var at = characters[..count].IndexOf(c);
+            var at = _characters[.._count].IndexOf(character);
             if (at >= 0) return at;
-            characters[count] = c;
-            masks[count] = 0;
-            return count++;
+            _characters[_count] = character;
+            _masks[_count] = 0;
+            return _count++;
         }
 
-        public ulong Of(T character)
+        public readonly ulong Of(T character)
         {
             var at = _characters[.._count].IndexOf(character);
             return at < 0 ? 0 : _masks[at];

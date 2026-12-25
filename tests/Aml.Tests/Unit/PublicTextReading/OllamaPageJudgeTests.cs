@@ -1,4 +1,4 @@
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.PublicTextReading.Ollama;
 using static Aml.Tests.OllamaStandIn;
 

@@ -97,8 +97,8 @@
         "tags": [
           "Documents"
         ],
-        "summary": "News by URL: the URLs received, then their pages streamed a page a line as they settle",
-        "description": "200 application/x-ndjson, one JSON object a line, each written as soon as it is known; the schema is that of one line. The head line first, {schemaVersion: 2, pages}, one entry per URL in the request's order; the same URL twice is one page, answered at both places. Each URL is canonicalised (lower-case host without a trailing dot, no default port, no fragment, no utm_* parameter); pageId is its whole SHA-256 as 64 lower-case hex digits. An entry is {receipt}: the page's pageId, url, status, requestedAt, and its problem and fetchedAt when it has them. A page is answered as stored when it is reused: a page READ whatever its age, and any other outcome (REFUSED, FAILED) fetched within a day; else it is PENDING, its FETCH_PAGE job queued now or already today (a page has at most one job a UTC day, which tries again after a transient problem). The job here fetches it through the URL guard (every request and redirect hop must resolve to public addresses only, port 80 or 443, no credentials), follows robots.txt, reads the main text and keeps the page and its reading. A URL that is not absolute http(s), holds a user name or password, uses another port, has a host that is no host name or is over 2,048 characters is the entry {rule} naming the rule, never the URL, and nothing is queued for it. Then, for the accepted pages, a page line {schemaVersion: 2, pageId, document} for every page already settled (READ, REFUSED, FAILED: document as getDocument answers it, with its text only when includeText is true: a page's text is untrusted and a caller that need not check quotes against it leaves it out); then, while waitSeconds (0 to 300, absent: 0) has not passed, a page line for each page that settles meanwhile; whenever no line was written for 10 seconds, a heartbeat line {schemaVersion: 2, waiting}, the ids not yet answered, which answers nothing; then the last line {schemaVersion: 2, end: true, complete, pending}: pending the ids still PENDING, complete true exactly when there are none. A stream without its last line was cut off: an error after the status was sent cannot change it, so the stream just ends. Every fetch goes on whatever becomes of the connection, and getDocuments with the page ids goes on from there. A request that accepts application/json and nothing else is answered with the head line's object alone, and no page is read for it. No urls, an empty list or more than 500 URLs is INVALID_REQUEST. A waitSeconds out of its range is INVALID_REQUEST (RANGE); a body that is not readable JSON (MALFORMED) or has another field than these, matched by case (UNKNOWN_FIELD), is INVALID_REQUEST with a fixed detail, and a body that is not application/json is HTTP_ERROR (415).",
+        "summary": "News by URL: the URLs received, then their documents streamed a document a line as they settle",
+        "description": "200 application/x-ndjson, one JSON object a line, each written as soon as it is known; the schema is that of one line. The head line first, {schemaVersion: 2, documents}, one entry per URL in the request's order; the same URL twice is one document, answered at both places. Each URL is canonicalised (lower-case host without a trailing dot, no default port, no fragment, no utm_* parameter); documentId is its whole SHA-256 as 64 lower-case hex digits. An entry is {receipt}: the document's documentId, url, status, requestedAt, and its problem and fetchedAt when it has them. A document is answered as stored when it is reused: a document READ whatever its age, and any other outcome (REFUSED, FAILED) fetched within a day; else it is PENDING, its FETCH_PAGE job queued now or already today (a document has at most one job a UTC day, which tries again after a transient problem). The job here fetches it through the URL guard (every request and redirect hop must resolve to public addresses only, port 80 or 443, no credentials), follows robots.txt, reads the main text and keeps the document and its reading. A URL that is not absolute http(s), holds a user name or password, uses another port, has a host that is no host name or is over 2,048 characters is the entry {rule} naming the rule, never the URL, and nothing is queued for it. Then, for the accepted documents, a document line {schemaVersion: 2, documentId, document} for every document already settled (READ, REFUSED, FAILED: document as getDocument answers it, with its text only when includeText is true: a document's text is untrusted and a caller that need not check quotes against it leaves it out); then, while waitSeconds (0 to 300, absent: 0) has not passed, a document line for each document that settles meanwhile; whenever no line was written for 10 seconds, a heartbeat line {schemaVersion: 2, waiting}, the ids not yet answered, which answers nothing; then the last line {schemaVersion: 2, end: true, complete, pending}: pending the ids still PENDING, complete true exactly when there are none. A stream without its last line was cut off: an error after the status was sent cannot change it, so the stream just ends. Every fetch goes on whatever becomes of the connection, and getDocuments with the document ids goes on from there. A request that accepts application/json and nothing else is answered with the head line's object alone, and no document is read for it. No urls, an empty list or more than 500 URLs is INVALID_REQUEST. A waitSeconds out of its range is INVALID_REQUEST (RANGE); a body that is not readable JSON (MALFORMED) or has another field than these, matched by case (UNKNOWN_FIELD), is INVALID_REQUEST with a fixed detail, and a body that is not application/json is HTTP_ERROR (415).",
         "operationId": "readUrls",
         "parameters": [
           {
@@ -212,8 +212,8 @@
         "tags": [
           "Documents"
         ],
-        "summary": "Pages by their ids, streamed a page a line as they settle: how an answer cut off, or not waited for, is gone on with",
-        "description": "200 application/x-ndjson: the status and headers are sent at once, then one JSON object a line, each written as soon as it is known; the schema is that of one line. For the pages of readUrls and of searchWeb alike, each distinct id once: a line with document null for an id no page has (also a searchWeb page past the bound it is held to, and an id that is not 64 lower-case hex digits, or null, named \"\"), and a page line {schemaVersion: 2, pageId, document} for every page already settled (READ, REFUSED, FAILED: document as getDocument answers it, with its text only when includeText is true: a page's text is untrusted and a caller that need not check quotes against it leaves it out); then, while waitSeconds (0 to 300, absent: 0) has not passed, a page line for each page that settles meanwhile; whenever no line was written for 10 seconds, a heartbeat line {schemaVersion: 2, waiting}, the ids not yet answered, which answers nothing; then the last line {schemaVersion: 2, end: true, complete, pending}: pending the ids still PENDING, complete true exactly when there are none. A stream without its last line was cut off: an error after the status was sent cannot change it, so the stream just ends. Every fetch goes on whatever becomes of the connection, and getDocuments with the page ids goes on from there. No pageIds, an empty list or more than 500 ids is INVALID_REQUEST (COUNT). A waitSeconds out of its range is INVALID_REQUEST (RANGE); a body that is not readable JSON (MALFORMED) or has another field than these, matched by case (UNKNOWN_FIELD), is INVALID_REQUEST with a fixed detail, and a body that is not application/json is HTTP_ERROR (415). Nothing is compared with anyone here.",
+        "summary": "Documents by their ids, streamed a document a line as they settle: how an answer cut off, or not waited for, is gone on with",
+        "description": "200 application/x-ndjson: the status and headers are sent at once, then one JSON object a line, each written as soon as it is known; the schema is that of one line. For the documents of readUrls and of searchWeb alike, each distinct id once: a line with document null for an id no document has (also a searchWeb document past the bound it is held to, and an id that is not 64 lower-case hex digits, or null, named \"\"), and a document line {schemaVersion: 2, documentId, document} for every document already settled (READ, REFUSED, FAILED: document as getDocument answers it, with its text only when includeText is true: a document's text is untrusted and a caller that need not check quotes against it leaves it out); then, while waitSeconds (0 to 300, absent: 0) has not passed, a document line for each document that settles meanwhile; whenever no line was written for 10 seconds, a heartbeat line {schemaVersion: 2, waiting}, the ids not yet answered, which answers nothing; then the last line {schemaVersion: 2, end: true, complete, pending}: pending the ids still PENDING, complete true exactly when there are none. A stream without its last line was cut off: an error after the status was sent cannot change it, so the stream just ends. Every fetch goes on whatever becomes of the connection, and getDocuments with the document ids goes on from there. No documentIds, an empty list or more than 500 ids is INVALID_REQUEST (COUNT). A waitSeconds out of its range is INVALID_REQUEST (RANGE); a body that is not readable JSON (MALFORMED) or has another field than these, matched by case (UNKNOWN_FIELD), is INVALID_REQUEST with a fixed detail, and a body that is not application/json is HTTP_ERROR (415). Nothing is compared with anyone here.",
         "operationId": "getDocuments",
         "parameters": [
           {
@@ -304,17 +304,17 @@
         }
       }
     },
-    "/v1/documents/{pageId}": {
+    "/v1/documents/{documentId}": {
       "get": {
         "tags": [
           "Documents"
         ],
-        "summary": "A page's evidence: status, persons, stated values, events and readers, never its text",
-        "description": "The page as stored but for its text, {schemaVersion: 2, document}, with its source (WEB_PAGE or JUDGMENT) and its documentKey, by which it is cited: PENDING while its job runs, then READ with the persons it names (each with profileKey <documentKey>-<n>, forms, roles, party, mentions, identifiers, stated age, birth dates and gender, legal stage with its basis and each stage reader, events), or REFUSED or FAILED with its problem (a PAGE_PROBLEM code, or the JOB_ERROR code of the page's dead-lettered FETCH_PAGE job: TIMEOUT, EXCEPTION:<type>, LEASE_EXPIRED, RELEASE_LIMIT, INVALID_PAYLOAD, JOB_NOT_ON_THIS_HOST). Without the job's ids. The text is answered by getDocuments with includeText. A pageId that is not 64 lower-case hex digits, or no page, is 404. Nothing is compared with anyone here.",
+        "summary": "A document's evidence: status, persons, stated values, events and readers, never its text",
+        "description": "The document as stored but for its text, {schemaVersion: 2, document}, with its source (WEB_PAGE or JUDGMENT) and its documentKey, by which it is cited: PENDING while its job runs, then READ with the persons it names (each with profileKey <documentKey>-<n>, forms, roles, party, mentions, identifiers, stated age, birth dates and gender, legal stage with its basis and each stage reader, events), or REFUSED or FAILED with its problem (a DOCUMENT_PROBLEM code, or the JOB_ERROR code of the document's dead-lettered FETCH_PAGE job: TIMEOUT, EXCEPTION:<type>, LEASE_EXPIRED, RELEASE_LIMIT, INVALID_PAYLOAD, JOB_NOT_ON_THIS_HOST). Without the job's ids. The text is answered by getDocuments with includeText. A documentId that is not 64 lower-case hex digits, or no document, is 404. Nothing is compared with anyone here.",
         "operationId": "getDocument",
         "parameters": [
           {
-            "name": "pageId",
+            "name": "documentId",
             "in": "path",
             "required": true,
             "schema": {
@@ -375,7 +375,7 @@
           "Searches"
         ],
         "summary": "Grounding Search, in one call: the results of one query, then the evidence of the pages kept, streamed a page a line as they settle",
-        "description": "The body is {query, count, waitSeconds, includeText}: one query string, any, and how many results, 1 to 10. The query is asked of this host's provider (Search:Provider, its settings in docs/feature/external-sources.md#grounding-search-source-3; its cited web sources the results, each of its redirect links resolved here to its real URL through the URL guard), within its time limit (Search:TimeoutSeconds); each result is judged by this host's allowlist (Search:AllowedHosts) and the pages of those kept are fetched and read as readUrls' are. The answer is 200 application/x-ndjson, one JSON object a line; the schema is that of one line. The head line first, {schemaVersion: 1, results, allowedHosts, searchSuggestions}: results in rank order (rank from 1, at most count) with url (the real URL, cut to 2049 characters; absent when none was given or resolved), title (cut to 300 characters), unresolved (URL_NOT_ALLOWED, UNREACHABLE, TOO_MANY_REDIRECTS or HTTP_STATUS:<n>, when the provider's link gave no URL), outcome (KEPT; NOT_ALLOWED, the host not on the allowlist; DUPLICATE_URL, a page an earlier result kept; URL_REFUSED, no page URL; LINK_UNRESOLVED; NOT_SUBMITTED, one to keep whose page could not be submitted after the provider had answered, so it is not read) and, when KEPT, its pageId; allowedHosts, the allowlist in force; no snippet; and searchSuggestions, the provider's HTML block, returned as data: this system never renders it, and a consumer must sanitise it before rendering. Then, for the pages kept, a page line {schemaVersion: 2, pageId, document} for every page already settled (READ, REFUSED, FAILED: document as getDocument answers it, with its text only when includeText is true: a page's text is untrusted and a caller that need not check quotes against it leaves it out); then, while waitSeconds (0 to 300, absent: 0) has not passed, a page line for each page that settles meanwhile; whenever no line was written for 10 seconds, a heartbeat line {schemaVersion: 2, waiting}, the ids not yet answered, which answers nothing; then the last line {schemaVersion: 2, end: true, complete, pending}: pending the ids still PENDING, complete true exactly when there are none. A stream without its last line was cut off: an error after the status was sent cannot change it, so the stream just ends. Every fetch goes on whatever becomes of the connection, and getDocuments with the page ids goes on from there. A request that accepts application/json and nothing else is answered with the head line's object alone, and no page is read for it. A page only searches submitted is not kept: it is removed 120 minutes after its latest request, never while PENDING; one readUrls also received stays. Nothing of the query is kept, logged or traced. A refusal comes before the head, with its status. A missing or blank query, a query over 500 characters, or a missing count or one out of range is INVALID_REQUEST naming the parameter, never its value. A waitSeconds out of its range is INVALID_REQUEST (RANGE); a body that is not readable JSON (MALFORMED) or has another field than these, matched by case (UNKNOWN_FIELD), is INVALID_REQUEST with a fixed detail, and a body that is not application/json is HTTP_ERROR (415). A host with no provider answers 501 SEARCH_NOT_CONFIGURED without reading the body; a provider that cannot answer now (unreachable, past its time limit, 408, 429, 5xx, an answer it cannot read, a 400 it cannot classify) 503 SEARCH_UNAVAILABLE; a provider that refuses the query (a 400 INVALID_ARGUMENT naming no host reason, the query blocked) 422 SEARCH_REJECTED; a provider that refuses this host (401, 403, 404, another 4xx, a 400 FAILED_PRECONDITION or naming a host reason such as API_KEY_INVALID, a key that is no header value) 424 SEARCH_PROVIDER_FAULT.",
+        "description": "The body is {query, count, waitSeconds, includeText}: one query string, any, and how many results, 1 to 10. The query is asked of this host's provider (Search:Provider, its settings in docs/feature/external-sources.md#grounding-search-source-3; its cited web sources the results, each of its redirect links resolved here to its real URL through the URL guard), within its time limit (Search:TimeoutSeconds); each result is judged by this host's allowlist (Search:AllowedHosts) and the pages of those kept are fetched and read as readUrls' are. The answer is 200 application/x-ndjson, one JSON object a line; the schema is that of one line. The head line first, {schemaVersion: 1, results, allowedHosts, searchSuggestions}: results in rank order (rank from 1, at most count) with url (the real URL, cut to 2049 characters; absent when none was given or resolved), title (cut to 300 characters), unresolved (URL_NOT_ALLOWED, UNREACHABLE, TOO_MANY_REDIRECTS or HTTP_STATUS:<n>, when the provider's link gave no URL), outcome (ALLOWED; NOT_ALLOWED, the host not on the allowlist; DUPLICATE_URL, a page an earlier result kept; URL_REFUSED, no page URL; LINK_UNRESOLVED; NOT_SUBMITTED, one to keep whose page could not be submitted after the provider had answered, so it is not read) and, when ALLOWED, its documentId; allowedHosts, the allowlist in force; no snippet; and searchSuggestions, the provider's HTML block, returned as data: this system never renders it, and a consumer must sanitise it before rendering. Then, for the pages kept, a document line {schemaVersion: 2, documentId, document} for every document already settled (READ, REFUSED, FAILED: document as getDocument answers it, with its text only when includeText is true: a document's text is untrusted and a caller that need not check quotes against it leaves it out); then, while waitSeconds (0 to 300, absent: 0) has not passed, a document line for each document that settles meanwhile; whenever no line was written for 10 seconds, a heartbeat line {schemaVersion: 2, waiting}, the ids not yet answered, which answers nothing; then the last line {schemaVersion: 2, end: true, complete, pending}: pending the ids still PENDING, complete true exactly when there are none. A stream without its last line was cut off: an error after the status was sent cannot change it, so the stream just ends. Every fetch goes on whatever becomes of the connection, and getDocuments with the document ids goes on from there. A request that accepts application/json and nothing else is answered with the head line's object alone, and no document is read for it. A page only searches submitted is not kept: it is removed 120 minutes after its latest request, never while PENDING; one readUrls also received stays. Nothing of the query is kept, logged or traced. A refusal comes before the head, with its status. A missing or blank query, a query over 500 characters, or a missing count or one out of range is INVALID_REQUEST naming the parameter, never its value. A waitSeconds out of its range is INVALID_REQUEST (RANGE); a body that is not readable JSON (MALFORMED) or has another field than these, matched by case (UNKNOWN_FIELD), is INVALID_REQUEST with a fixed detail, and a body that is not application/json is HTTP_ERROR (415). A host with no provider answers 501 SEARCH_NOT_CONFIGURED without reading the body; a provider that cannot answer now (unreachable, past its time limit, 408, 429, 5xx, an answer it cannot read, a 400 it cannot classify) 503 SEARCH_UNAVAILABLE; a provider that refuses the query (a 400 INVALID_ARGUMENT naming no host reason, the query blocked) 422 SEARCH_REJECTED; a provider that refuses this host (401, 403, 404, another 4xx, a 400 FAILED_PRECONDITION or naming a host reason such as API_KEY_INVALID, a key that is no header value) 424 SEARCH_PROVIDER_FAULT.",
         "operationId": "searchWeb",
         "parameters": [
           {
@@ -543,10 +543,62 @@
           "DAY"
         ]
       },
+      "DocumentEvent": {
+        "required": [
+          "event"
+        ],
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/NewsEvent"
+          },
+          "at": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "DocumentIdentifier": {
+        "required": [
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/NewsIdentifierKind"
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "at": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "DocumentLine": {
         "required": [
           "schemaVersion",
-          "pageId",
+          "documentId",
           "document"
         ],
         "type": "object",
@@ -559,7 +611,7 @@
             ],
             "format": "int32"
           },
-          "pageId": {
+          "documentId": {
             "type": "string"
           },
           "document": {
@@ -568,9 +620,294 @@
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/PageRecord"
+                "$ref": "#/components/schemas/DocumentRecord"
               }
             ]
+          }
+        }
+      },
+      "DocumentMention": {
+        "required": [
+          "at",
+          "length"
+        ],
+        "type": "object",
+        "properties": {
+          "at": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "length": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "DocumentPerson": {
+        "required": [
+          "profileKey",
+          "name",
+          "forms",
+          "roles",
+          "mentions",
+          "identifiers",
+          "statedBirthDates",
+          "stage",
+          "stageReasonCodes",
+          "events",
+          "readBy"
+        ],
+        "type": "object",
+        "properties": {
+          "profileKey": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "forms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "party": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NewsParty"
+              }
+            ]
+          },
+          "mentions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentMention"
+            }
+          },
+          "identifiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentIdentifier"
+            }
+          },
+          "statedAge": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "statedBirthDates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartialDate"
+            }
+          },
+          "statedGender": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Gender"
+              }
+            ]
+          },
+          "stage": {
+            "$ref": "#/components/schemas/LegalStage"
+          },
+          "stageBasis": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "stageReaders": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/StageReaderResult"
+            }
+          },
+          "stageReasonCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentEvent"
+            }
+          },
+          "readBy": {
+            "$ref": "#/components/schemas/PersonReadBy"
+          }
+        }
+      },
+      "DocumentRecord": {
+        "required": [
+          "documentId",
+          "url",
+          "status",
+          "requestedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DocumentStatus"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "finalUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mediaType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fetchedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "contentHash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "persons": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/DocumentPerson"
+            }
+          },
+          "otherEvents": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/DocumentEvent"
+            }
+          },
+          "model": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NewsModelReadout"
+              }
+            ]
+          },
+          "publishedOn": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartialDate"
+              }
+            ]
+          },
+          "publishedOnSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PublicationSource"
+              }
+            ]
+          },
+          "pageJudgment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "網頁判斷（只顯示；受檢對象是法人時，所列公司成為候選人並依層級決定其條件）；此主機未設定判斷模型時省略",
+                "$ref": "#/components/schemas/PageJudgment"
+              }
+            ]
+          },
+          "judgmentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "裁判書的裁判字號識別碼（法院自己的 id）；網頁省略"
+          },
+          "source": {
+            "description": "文件來源：WEB_PAGE 網頁，JUDGMENT 裁判書",
+            "$ref": "#/components/schemas/DocumentSource"
+          },
+          "documentKey": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "文件鍵，引用此文件時使用：網頁為 WEB:<documentId>，裁判書為 JY:<judgmentId>"
           }
         }
       },
@@ -590,7 +927,7 @@
             "format": "int32"
           },
           "document": {
-            "$ref": "#/components/schemas/PageRecord"
+            "$ref": "#/components/schemas/DocumentRecord"
           }
         }
       },
@@ -631,6 +968,14 @@
           "JUDGMENT"
         ]
       },
+      "DocumentStatus": {
+        "enum": [
+          "PENDING",
+          "READ",
+          "REFUSED",
+          "FAILED"
+        ]
+      },
       "DocumentsWaiting": {
         "required": [
           "schemaVersion",
@@ -664,7 +1009,7 @@
       "GetDocumentsRequest": {
         "type": "object",
         "properties": {
-          "pageIds": {
+          "documentIds": {
             "type": [
               "null",
               "array"
@@ -1163,58 +1508,6 @@
           null
         ]
       },
-      "PageEvent": {
-        "required": [
-          "event"
-        ],
-        "type": "object",
-        "properties": {
-          "event": {
-            "$ref": "#/components/schemas/NewsEvent"
-          },
-          "at": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          }
-        }
-      },
-      "PageIdentifier": {
-        "required": [
-          "kind"
-        ],
-        "type": "object",
-        "properties": {
-          "kind": {
-            "$ref": "#/components/schemas/NewsIdentifierKind"
-          },
-          "text": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "number": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "at": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          }
-        }
-      },
       "PageJudgment": {
         "required": [
           "status",
@@ -1275,31 +1568,6 @@
           "UNANSWERED"
         ]
       },
-      "PageMention": {
-        "required": [
-          "at",
-          "length"
-        ],
-        "type": "object",
-        "properties": {
-          "at": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "length": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          }
-        }
-      },
       "PageParty": {
         "required": [
           "name",
@@ -1322,274 +1590,6 @@
           "PERSON",
           "FIRM",
           "PRODUCT"
-        ]
-      },
-      "PagePerson": {
-        "required": [
-          "profileKey",
-          "name",
-          "forms",
-          "roles",
-          "mentions",
-          "identifiers",
-          "statedBirthDates",
-          "stage",
-          "stageReasonCodes",
-          "events",
-          "readBy"
-        ],
-        "type": "object",
-        "properties": {
-          "profileKey": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "forms": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "roles": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "party": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/NewsParty"
-              }
-            ]
-          },
-          "mentions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PageMention"
-            }
-          },
-          "identifiers": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PageIdentifier"
-            }
-          },
-          "statedAge": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "statedBirthDates": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PartialDate"
-            }
-          },
-          "statedGender": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/Gender"
-              }
-            ]
-          },
-          "stage": {
-            "$ref": "#/components/schemas/LegalStage"
-          },
-          "stageBasis": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "stageReaders": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/StageReaderResult"
-            }
-          },
-          "stageReasonCodes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "events": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PageEvent"
-            }
-          },
-          "readBy": {
-            "$ref": "#/components/schemas/PersonReadBy"
-          }
-        }
-      },
-      "PageRecord": {
-        "required": [
-          "pageId",
-          "url",
-          "status",
-          "requestedAt"
-        ],
-        "type": "object",
-        "properties": {
-          "pageId": {
-            "type": "string"
-          },
-          "url": {
-            "type": "string"
-          },
-          "status": {
-            "$ref": "#/components/schemas/PageStatus"
-          },
-          "requestedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "problem": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "finalUrl": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "mediaType": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "title": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "fetchedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "contentHash": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "text": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "persons": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/PagePerson"
-            }
-          },
-          "otherEvents": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/PageEvent"
-            }
-          },
-          "model": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/NewsModelReadout"
-              }
-            ]
-          },
-          "publishedOn": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PartialDate"
-              }
-            ]
-          },
-          "publishedOnSource": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PublicationSource"
-              }
-            ]
-          },
-          "judgment": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "網頁判斷（只顯示；受檢對象是法人時，所列公司成為候選人並依層級決定其條件）；此主機未設定判斷模型時省略",
-                "$ref": "#/components/schemas/PageJudgment"
-              }
-            ]
-          },
-          "judgmentId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "裁判書的裁判字號識別碼（法院自己的 id）；網頁省略"
-          },
-          "source": {
-            "description": "文件來源：WEB_PAGE 網頁，JUDGMENT 裁判書",
-            "$ref": "#/components/schemas/DocumentSource"
-          },
-          "documentKey": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "文件鍵，引用此文件時使用：網頁為 WEB:<pageId>，裁判書為 JY:<judgmentId>"
-          }
-        }
-      },
-      "PageStatus": {
-        "enum": [
-          "PENDING",
-          "READ",
-          "REFUSED",
-          "FAILED"
         ]
       },
       "PageTier": {
@@ -1862,7 +1862,7 @@
       "ReadUrlsResponse": {
         "required": [
           "schemaVersion",
-          "pages"
+          "documents"
         ],
         "type": "object",
         "properties": {
@@ -1874,21 +1874,21 @@
             ],
             "format": "int32"
           },
-          "pages": {
+          "documents": {
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
                 "receipt": {
                   "required": [
-                    "pageId",
+                    "documentId",
                     "url",
                     "status",
                     "requestedAt"
                   ],
                   "type": "object",
                   "properties": {
-                    "pageId": {
+                    "documentId": {
                       "type": "string"
                     },
                     "url": {
@@ -2002,7 +2002,7 @@
                 },
                 "outcome": {
                   "enum": [
-                    "KEPT",
+                    "ALLOWED",
                     "NOT_ALLOWED",
                     "DUPLICATE_URL",
                     "URL_REFUSED",
@@ -2028,7 +2028,7 @@
                     "string"
                   ]
                 },
-                "pageId": {
+                "documentId": {
                   "type": [
                     "null",
                     "string"

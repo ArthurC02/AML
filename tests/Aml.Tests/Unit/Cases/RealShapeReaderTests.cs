@@ -210,7 +210,7 @@ public class RealShapeReaderTests
     {
         var n = Assert.Single(Read(news: new() { [$"新聞資訊1_{Pid}.txt"] = Release }).NewsByProfileId[new(Pid)]);
         Assert.Equal((new PartialDate(2017, 5, 9), "臺灣高等法院", $"臺灣高等法院有關105年度上訴字第1234號被告{Hant}等貪污案件之新聞稿。", (string?)null),
-            (n.PublishedOn, n.Publisher, n.Title, n.DocumentId));
+            (n.PublishedOn, n.Publisher, n.Title, n.ItemId));
         Assert.Equal($"臺灣高等法院有關105年度上訴字第1234號被告{Hant}等貪污案件之新聞稿。\n本院審理被告{Hant}等貪污案件，上訴駁回，於今(9日)宣判。", n.Text);
     }
 
@@ -230,7 +230,7 @@ public class RealShapeReaderTests
     public void A_media_article_header_and_trailer_stay_out_of_the_text()
     {
         var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = Article }).NewsByProfileId[new(Pid)]);
-        Assert.Equal(("前縣府官員二審改判無罪", "範例日報 (繁體)", new PartialDate(2017, 5, 9), "SMPL000001"), (n.Title, n.Publisher, n.PublishedOn, n.DocumentId));
+        Assert.Equal(("前縣府官員二審改判無罪", "範例日報 (繁體)", new PartialDate(2017, 5, 9), "SMPL000001"), (n.Title, n.Publisher, n.PublishedOn, n.ItemId));
         Assert.Equal("前縣府官員二審改判無罪\n〔記者王小明／新北報導〕前範例縣政府局長陳淑華被控收賄，高等法院今天二審改判陳淑華無罪。\n陳女表示感謝法官明察。", n.Text);
     }
 
@@ -239,7 +239,7 @@ public class RealShapeReaderTests
     {
         var article = Article.Replace("陳女表示感謝法官明察。\n", "陳女表示感謝法官明察。\n文件 A123\n證物另案處理。\n", StringComparison.Ordinal);
         var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = article }).NewsByProfileId[new(Pid)]);
-        Assert.Equal("SMPL000001", n.DocumentId);
+        Assert.Equal("SMPL000001", n.ItemId);
         Assert.EndsWith("陳女表示感謝法官明察。\n文件 A123\n證物另案處理。", n.Text, StringComparison.Ordinal);
     }
 
@@ -258,7 +258,7 @@ public class RealShapeReaderTests
     {
         var article = Article.Replace("Sample Provider Inc.\n文件 SMPL000001\nUI 3.2.1\n", "文件 A123\n證物另案處理。\n", StringComparison.Ordinal);
         var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = article }).NewsByProfileId[new(Pid)]);
-        Assert.Null(n.DocumentId);
+        Assert.Null(n.ItemId);
         Assert.EndsWith("陳女表示感謝法官明察。\n文件 A123\n證物另案處理。", n.Text, StringComparison.Ordinal);
     }
 
@@ -286,7 +286,7 @@ public class RealShapeReaderTests
     {
         var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = Article.Replace("Sample Provider Inc.\n", "", StringComparison.Ordinal) }).NewsByProfileId[new(Pid)]);
         Assert.EndsWith("陳女表示感謝法官明察。", n.Text, StringComparison.Ordinal);
-        Assert.Equal("SMPL000001", n.DocumentId);
+        Assert.Equal("SMPL000001", n.ItemId);
     }
 
     [Fact]

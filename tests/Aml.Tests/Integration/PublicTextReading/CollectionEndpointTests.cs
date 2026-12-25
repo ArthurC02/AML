@@ -1,12 +1,12 @@
 extern alias platform;
 
 using System.Net;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.PublicTextReading.GoogleCloud.Facts;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Judgments;
-using Aml.Services.PublicTextReading.Pages;
+using Aml.Services.PublicTextReading.Documents;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,7 +15,7 @@ using platform::Aml.Platform.PublicTextReading;
 
 namespace Aml.Tests.Integration.PublicTextReading;
 
-[Integration(typeof(JudgmentCollector), typeof(CollectionEndpoints), typeof(PageWork), typeof(BigQueryFactStore))]
+[Integration(typeof(JudgmentCollector), typeof(CollectionEndpoints), typeof(DocumentWork), typeof(BigQueryFactStore))]
 public sealed class CollectionEndpointTests : IDisposable
 {
     private readonly JudgmentWorld _world = new();
@@ -55,7 +55,7 @@ public sealed class CollectionEndpointTests : IDisposable
     {
         Assert.Equal("""{"days":[{"day":"2026-12-09","listed":1,"unreadable":0,"inScope":1,"submitted":1,"pending":1,"completed":true}],"""
             + "\"coverage\":" + """null,"waiting":1,"problem":null}""", await CollectAsync(account: true));
-        Assert.Equal(PageStatus.Pending, (await _world.DocumentAsync(JudgmentWorld.First))!.Status);
+        Assert.Equal(DocumentStatus.Pending, (await _world.DocumentAsync(JudgmentWorld.First))!.Status);
         Assert.Equal(new JobOutcome.Done(), await _world.RunAsync(JudgmentWorld.First));
         Assert.Equal("""{"days":[],"coverage":{"from":"2026-12-09","through":"2026-12-09","notRead":0,"kinds":["M"],"courts":[]},"waiting":0,"problem":null}""", await CollectAsync(account: true));
         Assert.Equal(["Judgments changed on 12/09/2026: 1 listed, 0 no id, 1 in scope, 1 submitted now, 1 of them pending, completed True",
@@ -90,7 +90,7 @@ public sealed class CollectionEndpointTests : IDisposable
         Assert.Equal(new JobOutcome.Done(), await _world.RunAsync(JudgmentWorld.First));
 
         var read = (await _world.DocumentAsync(JudgmentWorld.First))!;
-        Assert.Equal((PageStatus.Read, "詐欺等", "JY:" + JudgmentWorld.First + "-1"), (read.Status, read.Title, read.Persons![0].ProfileKey.ToString()));
+        Assert.Equal((DocumentStatus.Read, "詐欺等", "JY:" + JudgmentWorld.First + "-1"), (read.Status, read.Title, read.Persons![0].ProfileKey.ToString()));
         Assert.Equal([id], await _world.FindAsync("張文華"));
         Assert.Equal("JY:" + JudgmentWorld.First, _world.Cloud.Facts[^1]["document_key"]);
 
@@ -106,7 +106,7 @@ public sealed class CollectionEndpointTests : IDisposable
         Assert.Null(await _world.DocumentAsync(JudgmentWorld.First));
         Assert.Empty(await _world.FindAsync("王大明"));
         Assert.Equal(["document_key", "reason", "removed_at", "tombstone"], Assert.Single(_world.Cloud.Facts).Keys.Order(StringComparer.Ordinal));
-        Assert.DoesNotContain(_world.Cloud.Names, n => n.StartsWith("pages/", StringComparison.Ordinal) || n.StartsWith("pending/", StringComparison.Ordinal));
+        Assert.DoesNotContain(_world.Cloud.Names, n => n.StartsWith("documents/", StringComparison.Ordinal) || n.StartsWith("pending/", StringComparison.Ordinal));
 
         _world.Clock.Advance(TimeSpan.FromDays(7));
         await ChangeAsync(JudgmentWorld.Text);
@@ -122,8 +122,8 @@ public sealed class CollectionEndpointTests : IDisposable
         {
             _world.Server.Texts.Remove(JudgmentWorld.First);
             var now = _world.Clock.GetUtcNow();
-            var page = new PageReceipt(JudgmentWorld.IdOf(JudgmentWorld.First), "https://court.example.test/1", PageStatus.Pending, now);
-            await _world.Store.QueueAsync([new JudgmentRequest(JudgmentId.Parse(JudgmentWorld.First), page, PageFetcher.Job(page))], now.AddTicks(1), ct);
+            var document = new DocumentReceipt(JudgmentWorld.IdOf(JudgmentWorld.First), "https://court.example.test/1", DocumentStatus.Pending, now);
+            await _world.Store.QueueAsync([new JudgmentRequest(JudgmentId.Parse(JudgmentWorld.First), document, PageFetcher.Job(document))], now.AddTicks(1), ct);
             Assert.Equal(new JobOutcome.Done(), await _world.RunAsync(JudgmentWorld.First));
             Assert.Null(await _world.DocumentAsync(JudgmentWorld.First));
         }
@@ -150,12 +150,12 @@ public sealed class CollectionEndpointTests : IDisposable
             world.Cloud.ChangesLeft = null;
 
             var outcome = await world.RunAsync(JudgmentWorld.First, 1);
-            Assert.Equal(stopped == 3 ? new JobOutcome.Retry("PAGE_NOT_WRITTEN") : new JobOutcome.Done(), outcome);
+            Assert.Equal(stopped == 3 ? new JobOutcome.Retry("DOCUMENT_NOT_WRITTEN") : new JobOutcome.Done(), outcome);
 
             Assert.Null(await world.DocumentAsync(JudgmentWorld.First));
             Assert.Contains("tombstone", Assert.Single(world.Cloud.Facts).Keys);
             Assert.Equal((new DateOnly(2026, 12, 9), 0), await world.CollectAsync() is var run ? (run.Coverage?.Through, run.Waiting) : default);
-            world.Clock.Advance(PageReceiver.MaxAge + Aml.Infra.PublicTextReading.GoogleCloud.Pages.CloudPageStore.AbandonedAfter + TimeSpan.FromTicks(1));
+            world.Clock.Advance(DocumentReceiver.MaxAge + Aml.Infra.PublicTextReading.GoogleCloud.Documents.CloudDocumentStore.AbandonedAfter + TimeSpan.FromTicks(1));
             await world.Sweeper.SweepAsync(TestContext.Current.CancellationToken);
             Assert.False(world.Marked(JudgmentWorld.First));
         }

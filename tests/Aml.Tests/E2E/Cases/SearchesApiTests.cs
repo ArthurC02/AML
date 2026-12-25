@@ -61,7 +61,7 @@ public sealed class SearchesApiTests(ApiHost api) : IClassFixture<ApiHost>
 
         var codes = Enum.GetValues<SearchQueryOutcome>().Select(Aml.Core.SharedKernel.EnumCodes.Code)
             .Concat(Enum.GetValues<SearchResultOutcome>().Select(Aml.Core.SharedKernel.EnumCodes.Code))
-            .Concat(Enum.GetValues<PageOutcome>().Select(Aml.Core.SharedKernel.EnumCodes.Code))
+            .Concat(Enum.GetValues<DocumentOutcome>().Select(Aml.Core.SharedKernel.EnumCodes.Code))
             .Concat(Enum.GetValues<SearchRunStatus>().Select(Aml.Core.SharedKernel.EnumCodes.Code));
         Assert.All(codes, code => Assert.Contains(code, get, StringComparison.Ordinal));
         Assert.All(new[] { get, post }, d => Assert.DoesNotContain("DIGIT_RUN", d, StringComparison.Ordinal));
@@ -97,14 +97,14 @@ public sealed class SearchesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var queued = JsonNode.Parse(await posted.Content.ReadAsStringAsync(ct))!;
         var searchId = (string)queued["searchId"]!;
         Assert.Equal(("QUEUED", caseId, $"/api/v1/cases/{caseId}/searches/{searchId}"), ((string)queued["status"]!, (string)queued["caseId"]!, posted.Headers.Location!.ToString()));
-        string[] runKeys = ["searchId", "caseId", "status", "problem", "jobId", "batchId", "requestedAt", "provider", "searchedAt", "completedAt", "revision", "queries", "results", "allowedHosts", "pagesNotRead"];
+        string[] runKeys = ["searchId", "caseId", "status", "problem", "jobId", "batchId", "requestedAt", "provider", "searchedAt", "completedAt", "revision", "queries", "results", "allowedHosts", "documentsNotRead"];
         Assert.Equal(runKeys, queued.AsObject().Select(p => p.Key));
         var run = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/v1/cases/{caseId}/searches/{searchId}", ct))!,
             r => (string?)r["status"] is "COMPLETED" or "FAILED", "the search to complete", ct);
         Assert.Equal(("COMPLETED", (string?)null), ((string)run["status"]!, (string?)run["problem"]));
         Assert.Equal(runKeys, run.AsObject().Select(p => p.Key));
         Assert.Equal(["text", "keywordList", "outcome", "searchSuggestions"], run["queries"]![0]!.AsObject().Select(p => p.Key));
-        Assert.Equal(["query", "rank", "url", "title", "outcome", "rule", "pageId", "pageStatus", "judgmentStatus", "tier", "use"],
+        Assert.Equal(["query", "rank", "url", "title", "outcome", "rule", "documentId", "documentStatus", "judgmentStatus", "tier", "use"],
             run["results"]![0]!.AsObject().Select(p => p.Key));
 
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/v1/cases/other-case/searches/{searchId}", ct)).StatusCode);

@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Ids;
 
@@ -27,7 +27,7 @@ public interface IWebSearch
     }
 }
 
-public sealed record FoundResult(int Rank, string? Url, string? Title, string? Unresolved, SearchResultOutcome Outcome, PageId? PageId = null);
+public sealed record FoundResult(int Rank, string? Url, string? Title, string? Unresolved, SearchResultOutcome Outcome, DocumentId? DocumentId = null);
 
 public sealed record GroundingAnswer(IReadOnlyList<FoundResult> Results, IReadOnlyList<string> AllowedHosts, string? SearchSuggestions = null);
 
@@ -80,7 +80,7 @@ public static class WebSearchCodes
 
 public enum SearchQueryOutcome { Sent, FormRefused, TooManyDigits }
 
-public enum SearchResultOutcome { Kept, NotAllowed, DuplicateUrl, UrlRefused, LinkUnresolved, NotSubmitted }
+public enum SearchResultOutcome { Allowed, NotAllowed, DuplicateUrl, UrlRefused, LinkUnresolved, NotSubmitted }
 
 public enum SearchRunStatus { Queued, Waiting, Completed, Failed }
 
@@ -97,13 +97,13 @@ public sealed record SearchResult(
     [property: Description("搜尋服務給的名次")] int Rank,
     [property: Description("結果的網址：轉址連結解析後的真實網址，照原樣，最多 2,048 字（更長者為 URL_REFUSED，截斷記錄）；搜尋服務未給網址或 LINK_UNRESOLVED 時為 null")] string? Url,
     [property: Description("搜尋服務給的標題，最多 300 字；不是證據")] string? Title,
-    [property: Description("KEPT 保留；NOT_ALLOWED 主機不在允許清單；DUPLICATE_URL 與較前的結果正規化網址相同；URL_REFUSED 網址不符網頁網址規則；LINK_UNRESOLVED 搜尋服務的轉址連結未能解析為通過網址檢查的真實網址；NOT_SUBMITTED 應保留，但網頁未能送交讀取，計入 pagesNotRead")] SearchResultOutcome Outcome,
+    [property: Description("ALLOWED 主機在允許清單，送交讀取；NOT_ALLOWED 主機不在允許清單；DUPLICATE_URL 與較前的結果正規化網址相同；URL_REFUSED 網址不符網頁網址規則；LINK_UNRESOLVED 搜尋服務的轉址連結未能解析為通過網址檢查的真實網址；NOT_SUBMITTED 主機在允許清單，但網頁未能送交讀取，計入 documentsNotRead")] SearchResultOutcome Outcome,
     [property: Description("URL_REFUSED 時不符的規則；LINK_UNRESOLVED 時的網頁問題碼（URL_NOT_ALLOWED、UNREACHABLE、TOO_MANY_REDIRECTS、HTTP_STATUS:<狀態碼>）；其他時省略")] string? Rule = null,
-    [property: Description("KEPT 時的網頁編號（正規化網址的 SHA-256）")] PageId? PageId = null,
-    [property: Description("KEPT 且等待結束後網頁的狀態：PENDING、READ、REFUSED、FAILED；等待中，或網頁已超過暫存時限而不存在時省略")] PageStatus? PageStatus = null,
+    [property: Description("ALLOWED 時的網頁編號（正規化網址的 SHA-256）")] DocumentId? DocumentId = null,
+    [property: Description("ALLOWED 且等待結束後網頁的狀態：PENDING、READ、REFUSED、FAILED；等待中，或網頁已超過暫存時限而不存在時省略")] DocumentStatus? DocumentStatus = null,
     [property: Description("網頁判斷的狀態：JUDGED 或 UNANSWERED；主機未設定判斷模型或網頁未讀時省略")] PageJudgmentStatus? JudgmentStatus = null,
     [property: Description("網頁判斷的層級；JUDGED 時才有")] PageTier? Tier = null,
-    [property: Description("網頁對案件的用途：PINNED 固定為案件輸入並比對；JUDGED_NOT_NEGATIVE 判斷為非負面，只記錄；PAGE_NOT_READ 網頁 REFUSED、FAILED，或已超過暫存時限而不存在（此時無 pageStatus）；PAGE_OFF_ALLOWLIST 轉址後的最終網址主機不在允許清單；PAGE_NOT_SETTLED 等待時限到時仍未讀完；網頁尚未讀完且仍在等待時省略")] PageOutcome? Use = null);
+    [property: Description("網頁對案件的用途：PINNED 固定為案件輸入並比對；JUDGED_NOT_NEGATIVE 判斷為非負面，只記錄；DOCUMENT_NOT_READ 網頁 REFUSED、FAILED，或已超過暫存時限而不存在（此時無 documentStatus）；PAGE_OFF_ALLOWLIST 轉址後的最終網址主機不在允許清單；DOCUMENT_NOT_SETTLED 等待時限到時仍未讀完；網頁尚未讀完且仍在等待時省略")] DocumentOutcome? Use = null);
 
 public sealed record SearchRun(
     [property: Description("搜尋編號（隨機）")] SearchId SearchId,
@@ -120,4 +120,4 @@ public sealed record SearchRun(
     [property: Description("每個查詢與其結果")] IReadOnlyList<SearchQuery>? Queries = null,
     [property: Description("每筆搜尋結果與其允許清單結果、網頁狀態、網頁判斷層級與用途")] IReadOnlyList<SearchResult>? Results = null,
     [property: Description("本次搜尋所用的允許清單（公開資料平台或本主機的 Search:AllowedHosts）；轉址後的最終網址以同一清單判斷；搜尋前省略")] IReadOnlyList<string>? AllowedHosts = null,
-    [property: Description("應讀而未讀取的網頁數：PAGE_NOT_READ、PAGE_NOT_SETTLED 與 NOT_SUBMITTED，每頁計一次；大於 0 時不得視為查無相關網頁；完成前省略")] int? PagesNotRead = null);
+    [property: Description("應讀而未讀取的網頁數：DOCUMENT_NOT_READ、DOCUMENT_NOT_SETTLED 與 NOT_SUBMITTED，每頁計一次；大於 0 時不得視為查無相關網頁；完成前省略")] int? DocumentsNotRead = null);

@@ -1,10 +1,10 @@
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.Search;
-using Aml.Services.PublicTextReading.Pages;
+using Aml.Services.PublicTextReading.Documents;
 
 namespace Aml.Services.Search;
 
-public sealed class GroundingSearch(IWebSearch provider, PageReceiver pages, IReadOnlyList<string> allowedHosts, TimeProvider clock, Action<Exception>? submitFailed = null)
+public sealed class GroundingSearch(IWebSearch provider, DocumentReceiver documents, IReadOnlyList<string> allowedHosts, TimeProvider clock, Action<Exception>? submitFailed = null)
     : IGroundingSearch
 {
     private const int SubmitAttempts = 3;
@@ -18,13 +18,13 @@ public sealed class GroundingSearch(IWebSearch provider, PageReceiver pages, IRe
     {
         var answer = await provider.SearchAsync(query, count, ct).ConfigureAwait(false);
         var results = SearchFilter.Judge(answer.Results.Take(count), allowedHosts);
-        List<string> kept = [.. results.Where(r => r.Outcome == SearchResultOutcome.Kept).Select(r => PageUrl.Read(r.Url).Canonical!)];
+        List<string> kept = [.. results.Where(r => r.Outcome == SearchResultOutcome.Allowed).Select(r => PageUrl.Read(r.Url).Canonical!)];
         if (!await SubmittedAsync(kept, ct).ConfigureAwait(false)) results = [.. results.Select(NotSubmitted)];
         return new GroundingAnswer(results, allowedHosts, answer.SearchSuggestions);
     }
 
     private static FoundResult NotSubmitted(FoundResult r) =>
-        r.Outcome == SearchResultOutcome.Kept ? r with { Outcome = SearchResultOutcome.NotSubmitted, PageId = null } : r;
+        r.Outcome == SearchResultOutcome.Allowed ? r with { Outcome = SearchResultOutcome.NotSubmitted, DocumentId = null } : r;
 
     private async Task<bool> SubmittedAsync(List<string> urls, CancellationToken ct)
     {
@@ -41,7 +41,7 @@ public sealed class GroundingSearch(IWebSearch provider, PageReceiver pages, IRe
         try
         {
             await Task.Delay(after, clock, within).ConfigureAwait(false);
-            await pages.SubmitTransientAsync(urls, within).ConfigureAwait(false);
+            await documents.SubmitTransientAsync(urls, within).ConfigureAwait(false);
             return true;
         }
         catch (Exception e) when (!ct.IsCancellationRequested)

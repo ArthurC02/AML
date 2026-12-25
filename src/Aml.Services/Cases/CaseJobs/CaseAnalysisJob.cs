@@ -8,10 +8,10 @@ using Aml.Services.PublicTextReading.Stages;
 
 namespace Aml.Services.Cases.CaseJobs;
 
-public sealed record BatchItemRequest(string SubjectRef, string TriggerEventId, IReadOnlyDictionary<string, string> Files, IReadOnlyList<string>? PageIds = null,
+public sealed record BatchItemRequest(string SubjectRef, string TriggerEventId, IReadOnlyDictionary<string, string> Files, IReadOnlyList<string>? DocumentIds = null,
     bool SearchList = false, IReadOnlyList<string?>? PageUrls = null);
 
-public sealed class CaseAnalysisJob(CaseService cases, ICaseInputFiles caseFiles, CasePagesService? casePages = null) : IJobHandler
+public sealed class CaseAnalysisJob(CaseService cases, ICaseInputFiles caseFiles, CaseDocumentsService? caseDocuments = null) : IJobHandler
 {
     public const string InvalidInput = "INVALID_INPUT";
 
@@ -29,7 +29,7 @@ public sealed class CaseAnalysisJob(CaseService cases, ICaseInputFiles caseFiles
         if (Read(item.Files) is not { } input) return new JobOutcome.DeadLetter(InvalidInput);
         var record = await cases.CreateAsync(item.SubjectRef, new TriggerEventId(item.TriggerEventId), input, ct, item.Files,
             new RevisionWrite(attempt.BeforeWrite, IfStageAnswerMissing: attempt.LastAttempt), new CaseId(attempt.JobId.Value)).ConfigureAwait(false);
-        if (casePages is not null) await casePages.QueueAsync(record.CaseId, item.Files, ct).ConfigureAwait(false);
+        if (caseDocuments is not null) await caseDocuments.QueueAsync(record.CaseId, item.Files, ct).ConfigureAwait(false);
         return new JobOutcome.Done(record.CaseId, record.CurrentRevision);
     }
 

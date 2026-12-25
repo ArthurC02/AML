@@ -9,10 +9,10 @@ public static class JobTypes
     public const string AnalyzeCase = "ANALYZE_CASE";
     public const string FetchPage = "FETCH_PAGE";
     public const string SearchWeb = "SEARCH_WEB";
-    public const string PinCasePages = "PIN_CASE_PAGES";
+    public const string PinCaseDocuments = "PIN_CASE_DOCUMENTS";
     public const string LookUpJudgments = "LOOK_UP_JUDGMENTS";
 
-    public static readonly IReadOnlySet<string> All = new HashSet<string>([AnalyzeCase, FetchPage, SearchWeb, PinCasePages, LookUpJudgments], StringComparer.Ordinal);
+    public static readonly IReadOnlySet<string> All = new HashSet<string>([AnalyzeCase, FetchPage, SearchWeb, PinCaseDocuments, LookUpJudgments], StringComparer.Ordinal);
 }
 
 public sealed record JobAttempt(JobId JobId, string Payload, bool LastAttempt, DateTimeOffset Due, Func<Task> BeforeWrite, string LeaseOwner);

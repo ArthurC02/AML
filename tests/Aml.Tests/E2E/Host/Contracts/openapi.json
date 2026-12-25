@@ -11,7 +11,7 @@
           "Cases"
         ],
         "summary": "Create a Case from the export files and run the first analysis; 201 when created, 200 when it already existed",
-        "description": "Send multipart form fields subjectRef, triggerEventId and files (案件資訊*.txt, 名單資料_<id>.txt, the customer or related-party files and any 新聞資訊_<id>.txt or 新聞資訊<n>_<id>.txt, or the same pages as HTML), or JSON {subjectRef, triggerEventId, files: {name: text}} as one batch item. pageIds (a repeated form field, or a JSON array) names received pages (POST /api/v1/pages) to screen the subject against as well: each person on a page whose name is EXACT against the subject's becomes a hit with profileKey WEB:<pageId>-<n> (retrieval mode SOURCE_PAGE); every person is listed in the revision's pages, candidate or not. The page version used is kept with the Case's input, so a re-analysis reads the same text. A page still PENDING is PAGE_NOT_READY (409); an unknown, REFUSED or FAILED page is PAGE_UNUSABLE (400). pageUrls (a repeated form field, or a JSON array, at most 500) gives the URLs of pages to screen the subject against without waiting for them: all are submitted in one call as POST /api/v1/pages submits them, each page already READ is pinned in the first revision as a pageIds page is, and the Case is analysed at once; the pages still being read are pinned by the Case's PIN_CASE_PAGES job once they settle (or CasePages:MaxWaitMinutes has passed), as one new revision. A URL that breaks a rule, or more than 500, refuses the request with 400 INVALID_REQUEST, errors[] giving each URL's index and the rule, never the URL. The answer's pageUrls counts the pages pinned, still being read and not read; pageReading is the Case's job (status PENDING or RUNNING while pages are being read); each URL's outcome is the revision's result.requestedPages (page id, status, use). searchList=true (a form field, or a JSON boolean) also searches the list database for the subject: every Profile holding the subject's document, or with an alias whose name key or whole-name reading equals one of the subject's names, becomes a hit (retrieval mode INDEX_SEARCH), at most 100, the rest listed as not evaluated; the candidates found and each one's Profile text are kept with the Case's input (名單搜尋.json, 名單資料_<id>.txt; the bank's file of a candidate-table row wins; a Profile or news file for a Profile outside the table is INPUT_UNREADABLE, NOT_IN_CASE_TABLE), so a re-analysis screens the same candidates. A 名單資料_<id> file whose body declares another Profile_ID is INPUT_UNREADABLE, PROFILE_ID_MISMATCH. With searchList, a list still being imported answers 503 LIST_CHANGING with Retry-After; the same request can be sent again. With Platform:Url set, a public-data platform that cannot read the attached news or answer for a named page (unreachable, past its timeout, a server error) answers 503 PLATFORM_UNAVAILABLE and writes no revision; the same request can be sent again. The Case information and subject files stay required. One Case per alert (trigger event and subject): repeating the same triggerEventId and subjectRef returns the existing Case with 200; a Case whose first analysis failed has no revision yet and is still being created, so the request that writes its first revision answers 201 with Location. Returns the Case summary with links to its hits and its full revision. Example: GC-03 gives result REVIEW with one hit, DJ:90000031, identityDecision PROBABLE_MATCH.",
+        "description": "Send multipart form fields subjectRef, triggerEventId and files (案件資訊*.txt, 名單資料_<id>.txt, the customer or related-party files and any 新聞資訊_<id>.txt or 新聞資訊<n>_<id>.txt, or the same pages as HTML), or JSON {subjectRef, triggerEventId, files: {name: text}} as one batch item. documentIds (a repeated form field, or a JSON array) names received pages (POST /api/v1/documents) to screen the subject against as well: each person on a page whose name is EXACT against the subject's becomes a hit with profileKey WEB:<documentId>-<n> (retrieval mode SOURCE_PAGE); every person is listed in the revision's pages, candidate or not. The page version used is kept with the Case's input, so a re-analysis reads the same text. A page still PENDING is DOCUMENT_NOT_READY (409); an unknown, REFUSED or FAILED page is DOCUMENT_UNUSABLE (400). pageUrls (a repeated form field, or a JSON array, at most 500) gives the URLs of pages to screen the subject against without waiting for them: all are submitted in one call as POST /api/v1/documents submits them, each page already READ is pinned in the first revision as a documentIds page is, and the Case is analysed at once; the pages still being read are pinned by the Case's PIN_CASE_DOCUMENTS job once they settle (or CaseDocuments:MaxWaitMinutes has passed), as one new revision. A URL that breaks a rule, or more than 500, refuses the request with 400 INVALID_REQUEST, errors[] giving each URL's index and the rule, never the URL. The answer's pageUrls counts the pages pinned, still being read and not read; documentPinning is the Case's job (status PENDING or RUNNING while pages are being read); each URL's outcome is the revision's result.requestedDocuments (page id, status, use). searchList=true (a form field, or a JSON boolean) also searches the list database for the subject: every Profile holding the subject's document, or with an alias whose name key or whole-name reading equals one of the subject's names, becomes a hit (retrieval mode INDEX_SEARCH), at most 100, the rest listed as not evaluated; the candidates found and each one's Profile text are kept with the Case's input (名單搜尋.json, 名單資料_<id>.txt; the bank's file of a candidate-table row wins; a Profile or news file for a Profile outside the table is INPUT_UNREADABLE, NOT_IN_CASE_TABLE), so a re-analysis screens the same candidates. A 名單資料_<id> file whose body declares another Profile_ID is INPUT_UNREADABLE, PROFILE_ID_MISMATCH. With searchList, a list still being imported answers 503 LIST_CHANGING with Retry-After; the same request can be sent again. With Platform:Url set, a public-data platform that cannot read the attached news or answer for a named page (unreachable, past its timeout, a server error) answers 503 PLATFORM_UNAVAILABLE and writes no revision; the same request can be sent again. The Case information and subject files stay required. One Case per alert (trigger event and subject): repeating the same triggerEventId and subjectRef returns the existing Case with 200; a Case whose first analysis failed has no revision yet and is still being created, so the request that writes its first revision answers 201 with Location. Returns the Case summary with links to its hits and its full revision. Example: GC-03 gives result REVIEW with one hit, DJ:90000031, identityDecision PROBABLE_MATCH.",
         "operationId": "createCase",
         "requestBody": {
           "content": {
@@ -37,7 +37,7 @@
                       "format": "binary"
                     }
                   },
-                  "pageIds": {
+                  "documentIds": {
                     "type": [
                       "null",
                       "array"
@@ -86,7 +86,7 @@
                       "type": "string"
                     }
                   },
-                  "pageIds": {
+                  "documentIds": {
                     "type": [
                       "null",
                       "array"
@@ -260,7 +260,7 @@
           "Cases"
         ],
         "summary": "Run a new analysis revision with updated input files; returns the Case summary",
-        "description": "Send the full set of export files again, as multipart, as for POST /api/v1/cases, when the bank files of an existing Case changed, with pageIds again for every received page the revision is to use: a page is read as it is stored now, so a page fetched again since the last revision is used only here. searchList=true searches the list database again as it is now, as for POST /api/v1/cases; without it the revision has no list search; a list still being imported answers 503 LIST_CHANGING with Retry-After. With Platform:Url set, a public-data platform that cannot read the attached news answers 503 PLATFORM_UNAVAILABLE and writes no revision. When other analyses of the Case take its revision number at every attempt, the answer is 409 REVISION_CONFLICT and no revision is written; the same request can be sent again. A revision that is not complete does not replace the effective result.",
+        "description": "Send the full set of export files again, as multipart, as for POST /api/v1/cases, when the bank files of an existing Case changed, with documentIds again for every received page the revision is to use: a page is read as it is stored now, so a page fetched again since the last revision is used only here. searchList=true searches the list database again as it is now, as for POST /api/v1/cases; without it the revision has no list search; a list still being imported answers 503 LIST_CHANGING with Retry-After. With Platform:Url set, a public-data platform that cannot read the attached news answers 503 PLATFORM_UNAVAILABLE and writes no revision. When other analyses of the Case take its revision number at every attempt, the answer is 409 REVISION_CONFLICT and no revision is written; the same request can be sent again. A revision that is not complete does not replace the effective result.",
         "operationId": "reanalyzeCase",
         "parameters": [
           {
@@ -288,7 +288,7 @@
                       "format": "binary"
                     }
                   },
-                  "pageIds": {
+                  "documentIds": {
                     "type": [
                       "null",
                       "array"
@@ -492,7 +492,7 @@
           "Cases"
         ],
         "summary": "One Case: view=full (default) with the full record of its effective revision, view=summary with the result, a conclusion and one line per hit",
-        "description": "view=full returns the Case and the full record of its effective revision: result, explanation, lineage and data quality, with identifier values. Both views give pageReading, the Case's PIN_CASE_PAGES job, when it was given pageUrls still being read. view=summary holds no identifier values and, of personal data, only names; hits are ordered by review priority, at most 10 are listed and the rest counted in omitted. A result with no hit is not nobody found while judgmentLookup, the latest judgment lookup's status, complete, incomplete codes and coverage, is not complete, or webSearch, the latest search's status and pagesNotRead, is not COMPLETED with 0; each is absent when the Case never asked for one. Example (view=summary): GC-03 gives result REVIEW with one hit, DJ:90000031, identityDecision PROBABLE_MATCH.",
+        "description": "view=full returns the Case and the full record of its effective revision: result, explanation, lineage and data quality, with identifier values. Both views give documentPinning, the Case's PIN_CASE_DOCUMENTS job, when it was given pageUrls still being read. view=summary holds no identifier values and, of personal data, only names; hits are ordered by review priority, at most 10 are listed and the rest counted in omitted. A result with no hit is not nobody found while judgmentLookup, the latest judgment lookup's status, complete, incomplete codes and coverage, is not complete, or webSearch, the latest search's status and documentsNotRead, is not COMPLETED with 0; each is absent when the Case never asked for one. Example (view=summary): GC-03 gives result REVIEW with one hit, DJ:90000031, identityDecision PROBABLE_MATCH.",
         "operationId": "getCase",
         "parameters": [
           {
@@ -1053,7 +1053,7 @@
           "Batches"
         ],
         "summary": "Queue many Cases for analysis",
-        "description": "Each item has subjectRef, triggerEventId and files (file name → text content) and optional pageIds, pageUrls and searchList, the same inputs as POST /api/v1/cases; the list search runs at submission, every item's pageUrls are submitted at submission in one call (a URL that breaks a rule, or more than 500 for one item, refuses the whole batch with 400 INVALID_REQUEST, errors[] naming the item, the URL's index and the rule), each page already READ pinned into the item and those still being read pinned later by the Case's PIN_CASE_PAGES job, and each named page is taken as stored at submission (PAGE_NOT_READY 409 while one is PENDING, PAGE_UNUSABLE 400 for an unknown, REFUSED or FAILED one, and with Platform:Url set 503 PLATFORM_UNAVAILABLE when the public-data platform cannot answer for them, each for the whole batch). A searchList item carrying a 名單資料_<id> or 新聞資訊_<id> file whose id is no row of its candidate table refuses the whole batch with 400 INPUT_UNREADABLE (NOT_IN_CASE_TABLE); a list still being imported answers 503 LIST_CHANGING with Retry-After. Items already queued under the same triggerEventId and subjectRef are not queued again; duplicates names, for each, the job that holds its key: idempotencyKey, batchId (the batch to read at GET /api/v1/batches/{batchId}), jobId and status. An item whose earlier job is DEAD_LETTER is queued again as a new job, with the files sent now; when the Case already has a revision the job names it and does not analyse them (POST /api/v1/cases/{caseId}/analyses does). Returns 202 with batchId; progress is at GET /api/v1/batches/{batchId}.",
+        "description": "Each item has subjectRef, triggerEventId and files (file name → text content) and optional documentIds, pageUrls and searchList, the same inputs as POST /api/v1/cases; the list search runs at submission, every item's pageUrls are submitted at submission in one call (a URL that breaks a rule, or more than 500 for one item, refuses the whole batch with 400 INVALID_REQUEST, errors[] naming the item, the URL's index and the rule), each page already READ pinned into the item and those still being read pinned later by the Case's PIN_CASE_DOCUMENTS job, and each named page is taken as stored at submission (DOCUMENT_NOT_READY 409 while one is PENDING, DOCUMENT_UNUSABLE 400 for an unknown, REFUSED or FAILED one, and with Platform:Url set 503 PLATFORM_UNAVAILABLE when the public-data platform cannot answer for them, each for the whole batch). A searchList item carrying a 名單資料_<id> or 新聞資訊_<id> file whose id is no row of its candidate table refuses the whole batch with 400 INPUT_UNREADABLE (NOT_IN_CASE_TABLE); a list still being imported answers 503 LIST_CHANGING with Retry-After. Items already queued under the same triggerEventId and subjectRef are not queued again; duplicates names, for each, the job that holds its key: idempotencyKey, batchId (the batch to read at GET /api/v1/batches/{batchId}), jobId and status. An item whose earlier job is DEAD_LETTER is queued again as a new job, with the files sent now; when the Case already has a revision the job names it and does not analyse them (POST /api/v1/cases/{caseId}/analyses does). Returns 202 with batchId; progress is at GET /api/v1/batches/{batchId}.",
         "operationId": "submitBatch",
         "requestBody": {
           "content": {
@@ -1660,19 +1660,19 @@
         }
       }
     },
-    "/api/v1/pages": {
+    "/api/v1/documents": {
       "post": {
         "tags": [
           "Sources"
         ],
         "summary": "Receive the URLs of one request: each page's receipt, as stored when it is reused, else a FETCH_PAGE job queued",
-        "description": "Takes 1 to 500 URLs; no urls, an empty list or more is INVALID_REQUEST. Each URL is canonicalised (lower-case host without a trailing dot, no default port, no fragment, no utm_* parameter); pageId is its whole SHA-256 as 64 lower-case hex digits. The answer is 200 {pages}, one entry per URL in the request's order, the same URL twice one page answered at both places: {receipt} with the page's pageId, url, status, requestedAt, problem and fetchedAt (never its text or persons: GET /api/v1/pages/{pageId} answers the page), or {rule} for a URL that is not absolute http(s), holds a user name or password, uses another port, has a host that is no host name or is over 2,048 characters (the rule, never the URL; nothing queued for it). A kept page READ is answered as stored whatever its age, and any other outcome (REFUSED, FAILED) fetched within a day; otherwise the page is PENDING, its FETCH_PAGE job queued now or already today (a page has at most one job a UTC day, which tries again after a transient problem). The job fetches through the URL guard (every request and redirect hop must resolve to public addresses only, port 80 or 443, no credentials), follows robots.txt and reads the main text; the job payload holds the page id and URL only. Asking again with the same URLs, or GET /api/v1/pages/{pageId}, shows when pending pages settled. With Platform:Url set the public-data platform fetches, reads and keeps the pages (their jobs run there; all URLs of the request in one call), and a platform that cannot be reached or does not answer in time is 503 PLATFORM_UNAVAILABLE.",
-        "operationId": "fetchPages",
+        "description": "Takes 1 to 500 URLs; no urls, an empty list or more is INVALID_REQUEST. Each URL is canonicalised (lower-case host without a trailing dot, no default port, no fragment, no utm_* parameter); documentId is its whole SHA-256 as 64 lower-case hex digits. The answer is 200 {documents}, one entry per URL in the request's order, the same URL twice one page answered at both places: {receipt} with the page's documentId, url, status, requestedAt, problem and fetchedAt (never its text or persons: GET /api/v1/documents/{documentId} answers the page), or {rule} for a URL that is not absolute http(s), holds a user name or password, uses another port, has a host that is no host name or is over 2,048 characters (the rule, never the URL; nothing queued for it). A kept page READ is answered as stored whatever its age, and any other outcome (REFUSED, FAILED) fetched within a day; otherwise the page is PENDING, its FETCH_PAGE job queued now or already today (a page has at most one job a UTC day, which tries again after a transient problem). The job fetches through the URL guard (every request and redirect hop must resolve to public addresses only, port 80 or 443, no credentials), follows robots.txt and reads the main text; the job payload holds the page id and URL only. Asking again with the same URLs, or GET /api/v1/documents/{documentId}, shows when pending pages settled. With Platform:Url set the public-data platform fetches, reads and keeps the pages (their jobs run there; all URLs of the request in one call), and a platform that cannot be reached or does not answer in time is 503 PLATFORM_UNAVAILABLE.",
+        "operationId": "submitDocuments",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PageRequest"
+                "$ref": "#/components/schemas/DocumentRequest"
               }
             }
           },
@@ -1694,7 +1694,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PagesReceived"
+                  "$ref": "#/components/schemas/DocumentsReceived"
                 }
               }
             }
@@ -1752,17 +1752,17 @@
         }
       }
     },
-    "/api/v1/pages/{pageId}": {
+    "/api/v1/documents/{documentId}": {
       "get": {
         "tags": [
           "Sources"
         ],
         "summary": "A received page: status (PENDING, READ, REFUSED or FAILED with its problem) and, once READ, the persons it names",
-        "description": "Each person is read by the rules of the news digest, and by the news models and stage models when configured: profileKey (WEB:<pageId>-<n>), name and the forms written, roles, party, every mention's offset in the text, and the legal stage with its basis (and each stage reader when models vote). view=summary (default) leaves out the text, the identifiers written next to a name, the stated age, birth dates and gender, the events and the readers' quotes; view=full adds them, each identifier and event with its offset. A page decides nothing: it is not matched against anyone here. A problem is a PAGE_PROBLEM code in /api/v1/codes, or, for a FAILED page whose FETCH_PAGE job was dead-lettered, that job's JOB_ERROR code (TIMEOUT, EXCEPTION:<type>, LEASE_EXPIRED, RELEASE_LIMIT, INVALID_PAYLOAD, JOB_NOT_ON_THIS_HOST). jobId and batchId name the FETCH_PAGE job the page is queued under and its batch (POST /api/v1/batches/{batchId}/rerun reruns a dead one). With Platform:Url set the page is asked of the public-data platform, its job runs there and jobId and batchId are left out, and a platform that cannot be reached or does not answer in time is 503 PLATFORM_UNAVAILABLE.",
-        "operationId": "getPage",
+        "description": "Each person is read by the rules of the news digest, and by the news models and stage models when configured: profileKey (WEB:<documentId>-<n>), name and the forms written, roles, party, every mention's offset in the text, and the legal stage with its basis (and each stage reader when models vote). view=summary (default) leaves out the text, the identifiers written next to a name, the stated age, birth dates and gender, the events and the readers' quotes; view=full adds them, each identifier and event with its offset. A page decides nothing: it is not matched against anyone here. A problem is a DOCUMENT_PROBLEM code in /api/v1/codes, or, for a FAILED page whose FETCH_PAGE job was dead-lettered, that job's JOB_ERROR code (TIMEOUT, EXCEPTION:<type>, LEASE_EXPIRED, RELEASE_LIMIT, INVALID_PAYLOAD, JOB_NOT_ON_THIS_HOST). jobId and batchId name the FETCH_PAGE job the page is queued under and its batch (POST /api/v1/batches/{batchId}/rerun reruns a dead one). With Platform:Url set the page is asked of the public-data platform, its job runs there and jobId and batchId are left out, and a platform that cannot be reached or does not answer in time is 503 PLATFORM_UNAVAILABLE.",
+        "operationId": "getStoredDocument",
         "parameters": [
           {
-            "name": "pageId",
+            "name": "documentId",
             "in": "path",
             "required": true,
             "schema": {
@@ -1793,7 +1793,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReceivedPage"
+                  "$ref": "#/components/schemas/ReceivedDocument"
                 }
               }
             }
@@ -1899,7 +1899,7 @@
           "Sources"
         ],
         "summary": "One search run: its queries, each result with its allowlist outcome, page status, page judgment tier and use",
-        "description": "status QUEUED (the job not yet run), WAITING (searched, the pages found being read), COMPLETED (with revision when this run itself wrote one) or FAILED (its SEARCH_WEB job dead-lettered; problem is the job's JOB_ERROR code; a rerun of the batch puts it back to WAITING or QUEUED). queries[] holds each query's text (the subject's name form: personal data, kept with the Case and never logged) and outcome: SENT; FORM_REFUSED (a search operator, fewer than two letters, or over 100 characters); TOO_MANY_DIGITS (four or more digits in total); neither of the last two is sent; and for a sent query the provider's searchSuggestions, the HTML block it requires to be shown with the results (null when it gave none). results[] holds each result's query number, rank, URL (the real URL after the provider's redirect link, at most 2,048 characters; null when none was given or resolved) and title (at most 300; never evidence), outcome (KEPT, NOT_ALLOWED, DUPLICATE_URL, URL_REFUSED with the rule, LINK_UNRESOLVED with the page problem that stopped the redirect link's resolution, NOT_SUBMITTED for a page to keep that could not be submitted for reading after the provider had answered, so it is not read and has no pageId), and for a KEPT result its pageId (GET /api/v1/pages/{pageId} for a bounded time only, unless a received URL names the page too: the copy that stays is the snapshot pinned with the Case, and naming the id of a page removed since in pageIds is PAGE_UNUSABLE), page status, judgment status and tier when judged, and use once settled: PINNED; JUDGED_NOT_NEGATIVE; PAGE_NOT_READ (REFUSED or FAILED, or removed before the run read it, then without a page status); PAGE_OFF_ALLOWLIST (its final URL after redirects is on a host not allowed); PAGE_NOT_SETTLED (still PENDING when the wait, Search:MaxWaitMinutes, ended). pagesNotRead, once settled, counts the pages the run should have read and did not (PAGE_NOT_READ, PAGE_NOT_SETTLED, NOT_SUBMITTED, each page once): above 0 the search is not complete, and the Case's conclusion, explanation and report say so. allowedHosts is the allowlist the results were judged by. The snippet is not kept. A searchId unknown or of another Case is 404.",
+        "description": "status QUEUED (the job not yet run), WAITING (searched, the pages found being read), COMPLETED (with revision when this run itself wrote one) or FAILED (its SEARCH_WEB job dead-lettered; problem is the job's JOB_ERROR code; a rerun of the batch puts it back to WAITING or QUEUED). queries[] holds each query's text (the subject's name form: personal data, kept with the Case and never logged) and outcome: SENT; FORM_REFUSED (a search operator, fewer than two letters, or over 100 characters); TOO_MANY_DIGITS (four or more digits in total); neither of the last two is sent; and for a sent query the provider's searchSuggestions, the HTML block it requires to be shown with the results (null when it gave none). results[] holds each result's query number, rank, URL (the real URL after the provider's redirect link, at most 2,048 characters; null when none was given or resolved) and title (at most 300; never evidence), outcome (ALLOWED, NOT_ALLOWED, DUPLICATE_URL, URL_REFUSED with the rule, LINK_UNRESOLVED with the page problem that stopped the redirect link's resolution, NOT_SUBMITTED for a page to keep that could not be submitted for reading after the provider had answered, so it is not read and has no documentId), and for a ALLOWED result its documentId (GET /api/v1/documents/{documentId} for a bounded time only, unless a received URL names the page too: the copy that stays is the snapshot pinned with the Case, and naming the id of a page removed since in documentIds is DOCUMENT_UNUSABLE), page status, judgment status and tier when judged, and use once settled: PINNED; JUDGED_NOT_NEGATIVE; DOCUMENT_NOT_READ (REFUSED or FAILED, or removed before the run read it, then without a page status); PAGE_OFF_ALLOWLIST (its final URL after redirects is on a host not allowed); DOCUMENT_NOT_SETTLED (still PENDING when the wait, Search:MaxWaitMinutes, ended). documentsNotRead, once settled, counts the pages the run should have read and did not (DOCUMENT_NOT_READ, DOCUMENT_NOT_SETTLED, NOT_SUBMITTED, each page once): above 0 the search is not complete, and the Case's conclusion, explanation and report say so. allowedHosts is the allowlist the results were judged by. The snippet is not kept. A searchId unknown or of another Case is 404.",
         "operationId": "getSearch",
         "parameters": [
           {
@@ -1967,9 +1967,9 @@
                       "rank": 1,
                       "url": "https://news.example.test/a/7",
                       "title": "詐欺案起訴",
-                      "outcome": "KEPT",
-                      "pageId": "4c2a8b1f6e3d9a0c7b5e2f8d1a6c3e9b0d7f4a2c8e5b1d9f6a3c0e7b4d2f8a1c",
-                      "pageStatus": "READ",
+                      "outcome": "ALLOWED",
+                      "documentId": "4c2a8b1f6e3d9a0c7b5e2f8d1a6c3e9b0d7f4a2c8e5b1d9f6a3c0e7b4d2f8a1c",
+                      "documentStatus": "READ",
                       "judgmentStatus": "JUDGED",
                       "tier": "KEY",
                       "use": "PINNED"
@@ -2092,7 +2092,7 @@
           "Sources"
         ],
         "summary": "One judgment lookup: whether it was complete, what it could not check, and the judgments pinned",
-        "description": "status QUEUED (the job not yet run), COMPLETED, NOT_SUPPORTED (a legal person: nothing was sent, which is no answer that nothing exists) or FAILED (its LOOK_UP_JUDGMENTS job dead-lettered; problem is the job's JOB_ERROR code; a rerun of the batch puts it back to QUEUED). revision is the one this run wrote, absent when it came to what the Case already held. result holds complete, true exactly when incomplete is empty; incomplete, why a judgment naming the subject may exist all the same: what was not asked for (JUDGMENT_LOOKUP_GAP: SUBJECT_KIND_NOT_SUPPORTED, NAME_NOT_SENT), then what the platform could not check, by the codes it answers (LOOKUP_INCOMPLETE in GET /api/v1/codes, MORE_PAGES when JudgmentLookup:MaxJudgments was reached, and a further lookup takes the next ones; PAGE_NOT_READ also when a judgment found could not be read now); coverage, when the index of names was read and the days whose judgments had been collected; leftOut, how many persons of the name were not compared because every value stated of them is three or more years from the birth year, at most (a judgment read again during the lookup can count twice); and judgments[], each with its judgmentId, pageId and whether it was pinned. The names and the birth year sent are not kept. A lookupId unknown or of another Case is 404.",
+        "description": "status QUEUED (the job not yet run), COMPLETED, NOT_SUPPORTED (a legal person: nothing was sent, which is no answer that nothing exists) or FAILED (its LOOK_UP_JUDGMENTS job dead-lettered; problem is the job's JOB_ERROR code; a rerun of the batch puts it back to QUEUED). revision is the one this run wrote, absent when it came to what the Case already held. result holds complete, true exactly when incomplete is empty; incomplete, why a judgment naming the subject may exist all the same: what was not asked for (JUDGMENT_LOOKUP_GAP: SUBJECT_KIND_NOT_SUPPORTED, NAME_NOT_SENT), then what the platform could not check, by the codes it answers (LOOKUP_INCOMPLETE in GET /api/v1/codes, MORE_PAGES when JudgmentLookup:MaxJudgments was reached, and a further lookup takes the next ones; DOCUMENT_NOT_READ also when a judgment found could not be read now); coverage, when the index of names was read and the days whose judgments had been collected; leftOut, how many persons of the name were not compared because every value stated of them is three or more years from the birth year, at most (a judgment read again during the lookup can count twice); and judgments[], each with its judgmentId, documentId and whether it was pinned. The names and the birth year sent are not kept. A lookupId unknown or of another Case is 404.",
         "operationId": "getLookup",
         "parameters": [
           {
@@ -2144,7 +2144,7 @@
                     "lookupId": "7c1e4b5a-90d2-4f3b-8a6e-2d5f7b9c1e33",
                     "complete": false,
                     "incomplete": [
-                      "PAGE_NOT_READ",
+                      "DOCUMENT_NOT_READ",
                       "JUDGMENTS_NOT_READ"
                     ],
                     "coverage": {
@@ -2163,12 +2163,12 @@
                     "judgments": [
                       {
                         "judgmentId": "TEST,115,example,1,20260601,1",
-                        "pageId": "3ad8ee6ea713f7475a18e8e06d69b87d61829dac132b4e59398dadd5b5161055",
+                        "documentId": "3ad8ee6ea713f7475a18e8e06d69b87d61829dac132b4e59398dadd5b5161055",
                         "pinned": true
                       },
                       {
                         "judgmentId": "TEST,115,example,2,20260715,1",
-                        "pageId": "3ce195ec704508be898b2632a62ffb4598be076ee5a0361a44b3b38684ef5a4f",
+                        "documentId": "3ce195ec704508be898b2632a62ffb4598be076ee5a0361a44b3b38684ef5a4f",
                         "pinned": false
                       }
                     ]
@@ -2461,13 +2461,13 @@
             ],
             "description": "讀了附加新聞的新聞模型版本；未設定模型或沒有命中附有新聞時為 null"
           },
-          "pages": {
+          "documents": {
             "type": [
               "null",
               "array"
             ],
             "items": {
-              "$ref": "#/components/schemas/PageUse"
+              "$ref": "#/components/schemas/DocumentUse"
             },
             "description": "分析所用的網頁與裁判書及其內文版本；固定在案件輸入檔中，重新分析讀同一版本；都沒有時省略"
           }
@@ -2705,7 +2705,7 @@
               "type": "string"
             }
           },
-          "pageIds": {
+          "documentIds": {
             "type": [
               "null",
               "array"
@@ -2849,13 +2849,13 @@
             },
             "description": "自輸入檔讀入的舊決定"
           },
-          "pages": {
+          "documents": {
             "type": [
               "null",
               "array"
             ],
             "items": {
-              "$ref": "#/components/schemas/PageScreening"
+              "$ref": "#/components/schemas/DocumentScreening"
             },
             "description": "分析所用的網頁與裁判書：每份文件每個人與受檢對象姓名的比對，候選人與非候選人都列出；都沒有時省略"
           },
@@ -2869,13 +2869,13 @@
             },
             "description": "名單搜尋（searchList）找到的候選名單與途徑；案件未要求搜尋時省略"
           },
-          "requestedPages": {
+          "requestedDocuments": {
             "type": [
               "null",
               "array"
             ],
             "items": {
-              "$ref": "#/components/schemas/RequestedPage"
+              "$ref": "#/components/schemas/RequestedDocument"
             },
             "description": "案件收到的網址（pageUrls）：每頁的編號、狀態與用途，依收到的順序；案件未給網址時省略"
           },
@@ -2953,14 +2953,14 @@
             "type": "string",
             "description": "revision 清單的連結"
           },
-          "pageReading": {
+          "documentPinning": {
             "oneOf": [
               {
                 "type": "null"
               },
               {
                 "description": "讀取案件網址（pageUrls）的工作；案件沒有此工作時省略",
-                "$ref": "#/components/schemas/PageReadingJob"
+                "$ref": "#/components/schemas/DocumentPinningJob"
               }
             ]
           }
@@ -3010,14 +3010,14 @@
             },
             "description": "與前一個生效 revision 的差異；之前沒有生效的 revision 時為 null"
           },
-          "requestedPagesNotRead": {
+          "requestedDocumentsNotRead": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
               "null",
               "integer",
               "string"
             ],
-            "description": "案件網址（pageUrls）中未讀入的網頁數，仍在讀取的也計入；大於 0 時案件不結案，沒有時省略；各頁見 result.requestedPages",
+            "description": "案件網址（pageUrls）中未讀入的網頁數，仍在讀取的也計入；大於 0 時案件不結案，沒有時省略；各頁見 result.requestedDocuments",
             "format": "int32"
           },
           "judgmentLookup": {
@@ -3260,14 +3260,14 @@
               }
             ]
           },
-          "pageReading": {
+          "documentPinning": {
             "oneOf": [
               {
                 "type": "null"
               },
               {
                 "description": "讀取案件網址的工作；案件沒有此工作時省略",
-                "$ref": "#/components/schemas/PageReadingJob"
+                "$ref": "#/components/schemas/DocumentPinningJob"
               }
             ]
           },
@@ -3288,7 +3288,7 @@
                 "type": "null"
               },
               {
-                "description": "案件最近一次網頁搜尋未讀取什麼；不是 COMPLETED 或 pagesNotRead 大於 0 時，不得將 result 視為查無相關網頁；從未搜尋時省略",
+                "description": "案件最近一次網頁搜尋未讀取什麼；不是 COMPLETED 或 documentsNotRead 大於 0 時，不得將 result 視為查無相關網頁；從未搜尋時省略",
                 "$ref": "#/components/schemas/LatestSearchState"
               }
             ]
@@ -3404,7 +3404,7 @@
           "FLAG",
           "CATEGORY_MAPPING",
           "UNMAPPED",
-          "PAGE_READING",
+          "DOCUMENT_READING",
           "PAGE_JUDGMENT"
         ]
       },
@@ -3550,11 +3550,497 @@
           }
         }
       },
+      "DocumentEvent": {
+        "required": [
+          "event"
+        ],
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/NewsEvent"
+          },
+          "at": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "DocumentFirmScreening": {
+        "required": [
+          "profileKey",
+          "name",
+          "nameStatus",
+          "candidate"
+        ],
+        "type": "object",
+        "properties": {
+          "profileKey": {
+            "type": "string",
+            "description": "來源文件公司鍵：網頁為 WEB:<documentId>-F<n>，裁判書為 JY:<judgmentId>-F<n>，n 為文件判斷中第幾個 FIRM 當事人"
+          },
+          "name": {
+            "type": "string",
+            "description": "文件判斷所列的公司名稱，照原文"
+          },
+          "nameStatus": {
+            "description": "受檢對象名稱與此公司名稱的比對：FULL 全名相同、STEM 去除分支機構與一個公司類型後相同（4 字以上）、SHORT_STEM 同上但 2 或 3 字、DIFFERENT 不同、CROSS_SCRIPT 沒有共同的文字系統（未比對）、SUBJECT_UNNAMED 或 PROFILE_UNNAMED 一方沒有可比對的名稱；見 /api/v1/codes",
+            "$ref": "#/components/schemas/OrganisationNameLevel"
+          },
+          "stemLength": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "STEM、SHORT_STEM 時相同名稱主體的字數；其他時省略",
+            "format": "int32"
+          },
+          "candidate": {
+            "type": "boolean",
+            "description": "是否成為候選人（此公司是一個 hit）：同一文件名稱相符（FULL、STEM 或 SHORT_STEM）的公司合為一個候選人，取相符最好的一個（FULL 先於 STEM，STEM 先於 SHORT_STEM，同層取名稱主體較長者，同等取先列者）"
+          },
+          "sameAs": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "名稱相符但併入同一文件另一列候選人時，該候選人的 profileKey；其他時省略"
+          }
+        }
+      },
+      "DocumentIdentifier": {
+        "required": [
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/NewsIdentifierKind"
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "at": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "DocumentMention": {
+        "required": [
+          "at",
+          "length"
+        ],
+        "type": "object",
+        "properties": {
+          "at": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "length": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "DocumentOutcome": {
+        "enum": [
+          "PINNED",
+          "JUDGED_NOT_NEGATIVE",
+          "DOCUMENT_NOT_READ",
+          "PAGE_OFF_ALLOWLIST",
+          "DOCUMENT_NOT_SETTLED",
+          null
+        ]
+      },
+      "DocumentPerson": {
+        "required": [
+          "profileKey",
+          "name",
+          "forms",
+          "roles",
+          "mentions",
+          "identifiers",
+          "statedBirthDates",
+          "stage",
+          "stageReasonCodes",
+          "events",
+          "readBy"
+        ],
+        "type": "object",
+        "properties": {
+          "profileKey": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "forms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "party": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NewsParty"
+              }
+            ]
+          },
+          "mentions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentMention"
+            }
+          },
+          "identifiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentIdentifier"
+            }
+          },
+          "statedAge": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "statedBirthDates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartialDate"
+            }
+          },
+          "statedGender": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Gender"
+              }
+            ]
+          },
+          "stage": {
+            "$ref": "#/components/schemas/LegalStage"
+          },
+          "stageBasis": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "stageReaders": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/StageReaderResult"
+            }
+          },
+          "stageReasonCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentEvent"
+            }
+          },
+          "readBy": {
+            "$ref": "#/components/schemas/PersonReadBy"
+          }
+        }
+      },
+      "DocumentPersonScreening": {
+        "required": [
+          "profileKey",
+          "name",
+          "readBy",
+          "nameStatus",
+          "mode",
+          "candidate"
+        ],
+        "type": "object",
+        "properties": {
+          "profileKey": {
+            "type": "string",
+            "description": "來源文件人物鍵：網頁為 WEB:<documentId>-<n>，裁判書為 JY:<judgmentId>-<n>"
+          },
+          "name": {
+            "type": "string",
+            "description": "來源文件所寫的姓名"
+          },
+          "readBy": {
+            "description": "誰讀出此人：RULE_READ（規則）或 MODEL_READ（只有新聞模型）",
+            "$ref": "#/components/schemas/PersonReadBy"
+          },
+          "nameStatus": {
+            "description": "受檢對象姓名與此人姓名寫法的比對：EXACT 才成為候選人",
+            "$ref": "#/components/schemas/ComparisonStatus"
+          },
+          "nameDetail": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "比對細節，見 /api/v1/codes；遮蔽的姓名為 REDACTED_NAME"
+          },
+          "mode": {
+            "description": "檢索方式：SOURCE_PAGE（案件指名的收到網頁）、SOURCE_SEARCH（網路搜尋找到的網頁）或 SOURCE_JUDGMENT（法院裁判書）",
+            "$ref": "#/components/schemas/RetrievalMode"
+          },
+          "candidate": {
+            "type": "boolean",
+            "description": "是否成為候選人（此人是一個 hit）：姓名 EXACT 時為 true"
+          }
+        }
+      },
+      "DocumentPinningJob": {
+        "required": [
+          "jobId",
+          "batchId",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "description": "工作編號"
+          },
+          "batchId": {
+            "type": "string",
+            "description": "工作所在的批次編號：工作為 DEAD_LETTER 時，以 POST /api/v1/batches/{batchId}/rerun 重新執行"
+          },
+          "status": {
+            "type": "string",
+            "description": "工作狀態：PENDING（等待執行，或網頁仍在讀取而延後）、RUNNING、SUCCEEDED、DEAD_LETTER；PENDING 與 RUNNING 表示仍有網頁在讀取"
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "工作寫入的 revision；尚未完成或未寫入時為 null",
+            "format": "int32"
+          },
+          "errorCode": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "最近一次的錯誤或延後代碼（如 CASE_DOCUMENTS_PENDING），見 /api/v1/codes；完成時為 null"
+          }
+        }
+      },
+      "DocumentReceipt": {
+        "required": [
+          "documentId",
+          "url",
+          "status",
+          "requestedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DocumentStatus"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fetchedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "DocumentRequest": {
+        "type": "object",
+        "properties": {
+          "urls": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "DocumentScreening": {
+        "required": [
+          "documentId",
+          "persons"
+        ],
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "文件編號：網頁為正規化網址的 SHA-256，裁判書為其文件鍵的 SHA-256"
+          },
+          "persons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentPersonScreening"
+            },
+            "description": "文件上的每一個人與比對結果；不是候選人的人也列出，不會靜默略過"
+          },
+          "pageJudgment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "文件判斷（類別、層級、當事人）；受檢對象是法人時，所列的公司（FIRM）比對為候選人並決定其條件，其餘只顯示；文件未判斷時省略",
+                "$ref": "#/components/schemas/PageJudgment"
+              }
+            ]
+          },
+          "firms": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/DocumentFirmScreening"
+            },
+            "description": "受檢對象是法人且文件判斷為 JUDGED 時，文件判斷所列的每一個公司（FIRM）與比對結果，不是候選人的也列出；否則省略"
+          }
+        }
+      },
       "DocumentSource": {
         "enum": [
           "WEB_PAGE",
           "JUDGMENT"
         ]
+      },
+      "DocumentsReceived": {
+        "required": [
+          "documents"
+        ],
+        "type": "object",
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivedUrl"
+            }
+          }
+        }
+      },
+      "DocumentStatus": {
+        "enum": [
+          "PENDING",
+          "READ",
+          "REFUSED",
+          "FAILED",
+          null
+        ]
+      },
+      "DocumentUse": {
+        "required": [
+          "documentId",
+          "url",
+          "textHash"
+        ],
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "文件編號"
+          },
+          "url": {
+            "type": "string",
+            "description": "網頁的正規化網址，或裁判書的公開網址"
+          },
+          "fetchedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "取得時間",
+            "format": "date-time"
+          },
+          "contentHash": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "回應內容的 SHA-256"
+          },
+          "textHash": {
+            "type": "string",
+            "description": "內文（UTF-8）的 SHA-256：此 revision 所用的內文版本"
+          }
+        }
       },
       "Evidence": {
         "required": [
@@ -4819,7 +5305,7 @@
       "LatestSearch": {
         "required": [
           "searchId",
-          "pagesNotRead"
+          "documentsNotRead"
         ],
         "type": "object",
         "properties": {
@@ -4827,7 +5313,7 @@
             "type": "string",
             "description": "搜尋編號"
           },
-          "pagesNotRead": {
+          "documentsNotRead": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
               "integer",
@@ -4853,7 +5339,7 @@
             "description": "QUEUED 尚未執行；WAITING 等待網頁讀完；COMPLETED 完成；FAILED 搜尋失敗",
             "$ref": "#/components/schemas/SearchRunStatus"
           },
-          "pagesNotRead": {
+          "documentsNotRead": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
               "null",
@@ -4898,7 +5384,7 @@
       "LookedUpJudgment": {
         "required": [
           "judgmentId",
-          "pageId",
+          "documentId",
           "pinned"
         ],
         "type": "object",
@@ -4907,13 +5393,13 @@
             "type": "string",
             "description": "裁判書的識別碼（法院自己的 id）"
           },
-          "pageId": {
+          "documentId": {
             "type": "string",
             "description": "裁判書在公開資料平台的文件編號"
           },
           "pinned": {
             "type": "boolean",
-            "description": "true：已固定為案件輸入（裁判書_<pageId>.json）並比對；false：目前沒有讀取結果，未比對"
+            "description": "true：已固定為案件輸入（裁判書_<documentId>.json）並比對；false：目前沒有讀取結果，未比對"
           }
         }
       },
@@ -5663,102 +6149,6 @@
           null
         ]
       },
-      "PageEvent": {
-        "required": [
-          "event"
-        ],
-        "type": "object",
-        "properties": {
-          "event": {
-            "$ref": "#/components/schemas/NewsEvent"
-          },
-          "at": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          }
-        }
-      },
-      "PageFirmScreening": {
-        "required": [
-          "profileKey",
-          "name",
-          "nameStatus",
-          "candidate"
-        ],
-        "type": "object",
-        "properties": {
-          "profileKey": {
-            "type": "string",
-            "description": "來源文件公司鍵：網頁為 WEB:<pageId>-F<n>，裁判書為 JY:<judgmentId>-F<n>，n 為文件判斷中第幾個 FIRM 當事人"
-          },
-          "name": {
-            "type": "string",
-            "description": "文件判斷所列的公司名稱，照原文"
-          },
-          "nameStatus": {
-            "description": "受檢對象名稱與此公司名稱的比對：FULL 全名相同、STEM 去除分支機構與一個公司類型後相同（4 字以上）、SHORT_STEM 同上但 2 或 3 字、DIFFERENT 不同、CROSS_SCRIPT 沒有共同的文字系統（未比對）、SUBJECT_UNNAMED 或 PROFILE_UNNAMED 一方沒有可比對的名稱；見 /api/v1/codes",
-            "$ref": "#/components/schemas/OrganisationNameLevel"
-          },
-          "stemLength": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
-            "description": "STEM、SHORT_STEM 時相同名稱主體的字數；其他時省略",
-            "format": "int32"
-          },
-          "candidate": {
-            "type": "boolean",
-            "description": "是否成為候選人（此公司是一個 hit）：同一文件名稱相符（FULL、STEM 或 SHORT_STEM）的公司合為一個候選人，取相符最好的一個（FULL 先於 STEM，STEM 先於 SHORT_STEM，同層取名稱主體較長者，同等取先列者）"
-          },
-          "sameAs": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "名稱相符但併入同一文件另一列候選人時，該候選人的 profileKey；其他時省略"
-          }
-        }
-      },
-      "PageIdentifier": {
-        "required": [
-          "kind"
-        ],
-        "type": "object",
-        "properties": {
-          "kind": {
-            "$ref": "#/components/schemas/NewsIdentifierKind"
-          },
-          "text": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "number": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "at": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          }
-        }
-      },
       "PageJudgment": {
         "required": [
           "status",
@@ -5819,41 +6209,6 @@
           "UNANSWERED"
         ]
       },
-      "PageMention": {
-        "required": [
-          "at",
-          "length"
-        ],
-        "type": "object",
-        "properties": {
-          "at": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "length": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          }
-        }
-      },
-      "PageOutcome": {
-        "enum": [
-          "PINNED",
-          "JUDGED_NOT_NEGATIVE",
-          "PAGE_NOT_READ",
-          "PAGE_OFF_ALLOWLIST",
-          "PAGE_NOT_SETTLED",
-          null
-        ]
-      },
       "PageParty": {
         "required": [
           "name",
@@ -5876,324 +6231,6 @@
           "PERSON",
           "FIRM",
           "PRODUCT"
-        ]
-      },
-      "PagePerson": {
-        "required": [
-          "profileKey",
-          "name",
-          "forms",
-          "roles",
-          "mentions",
-          "identifiers",
-          "statedBirthDates",
-          "stage",
-          "stageReasonCodes",
-          "events",
-          "readBy"
-        ],
-        "type": "object",
-        "properties": {
-          "profileKey": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "forms": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "roles": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "party": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/NewsParty"
-              }
-            ]
-          },
-          "mentions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PageMention"
-            }
-          },
-          "identifiers": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PageIdentifier"
-            }
-          },
-          "statedAge": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "statedBirthDates": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PartialDate"
-            }
-          },
-          "statedGender": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/Gender"
-              }
-            ]
-          },
-          "stage": {
-            "$ref": "#/components/schemas/LegalStage"
-          },
-          "stageBasis": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "stageReaders": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/StageReaderResult"
-            }
-          },
-          "stageReasonCodes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "events": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PageEvent"
-            }
-          },
-          "readBy": {
-            "$ref": "#/components/schemas/PersonReadBy"
-          }
-        }
-      },
-      "PagePersonScreening": {
-        "required": [
-          "profileKey",
-          "name",
-          "readBy",
-          "nameStatus",
-          "mode",
-          "candidate"
-        ],
-        "type": "object",
-        "properties": {
-          "profileKey": {
-            "type": "string",
-            "description": "來源文件人物鍵：網頁為 WEB:<pageId>-<n>，裁判書為 JY:<judgmentId>-<n>"
-          },
-          "name": {
-            "type": "string",
-            "description": "來源文件所寫的姓名"
-          },
-          "readBy": {
-            "description": "誰讀出此人：RULE_READ（規則）或 MODEL_READ（只有新聞模型）",
-            "$ref": "#/components/schemas/PersonReadBy"
-          },
-          "nameStatus": {
-            "description": "受檢對象姓名與此人姓名寫法的比對：EXACT 才成為候選人",
-            "$ref": "#/components/schemas/ComparisonStatus"
-          },
-          "nameDetail": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "比對細節，見 /api/v1/codes；遮蔽的姓名為 REDACTED_NAME"
-          },
-          "mode": {
-            "description": "檢索方式：SOURCE_PAGE（案件指名的收到網頁）、SOURCE_SEARCH（網路搜尋找到的網頁）或 SOURCE_JUDGMENT（法院裁判書）",
-            "$ref": "#/components/schemas/RetrievalMode"
-          },
-          "candidate": {
-            "type": "boolean",
-            "description": "是否成為候選人（此人是一個 hit）：姓名 EXACT 時為 true"
-          }
-        }
-      },
-      "PageReadingJob": {
-        "required": [
-          "jobId",
-          "batchId",
-          "status"
-        ],
-        "type": "object",
-        "properties": {
-          "jobId": {
-            "type": "string",
-            "description": "工作編號"
-          },
-          "batchId": {
-            "type": "string",
-            "description": "工作所在的批次編號：工作為 DEAD_LETTER 時，以 POST /api/v1/batches/{batchId}/rerun 重新執行"
-          },
-          "status": {
-            "type": "string",
-            "description": "工作狀態：PENDING（等待執行，或網頁仍在讀取而延後）、RUNNING、SUCCEEDED、DEAD_LETTER；PENDING 與 RUNNING 表示仍有網頁在讀取"
-          },
-          "revision": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
-            "description": "工作寫入的 revision；尚未完成或未寫入時為 null",
-            "format": "int32"
-          },
-          "errorCode": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "最近一次的錯誤或延後代碼（如 CASE_PAGES_PENDING），見 /api/v1/codes；完成時為 null"
-          }
-        }
-      },
-      "PageReceipt": {
-        "required": [
-          "pageId",
-          "url",
-          "status",
-          "requestedAt"
-        ],
-        "type": "object",
-        "properties": {
-          "pageId": {
-            "type": "string"
-          },
-          "url": {
-            "type": "string"
-          },
-          "status": {
-            "$ref": "#/components/schemas/PageStatus"
-          },
-          "requestedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "problem": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "fetchedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          }
-        }
-      },
-      "PageRequest": {
-        "type": "object",
-        "properties": {
-          "urls": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": [
-                "null",
-                "string"
-              ]
-            }
-          }
-        },
-        "additionalProperties": false
-      },
-      "PageScreening": {
-        "required": [
-          "pageId",
-          "persons"
-        ],
-        "type": "object",
-        "properties": {
-          "pageId": {
-            "type": "string",
-            "description": "文件編號：網頁為正規化網址的 SHA-256，裁判書為其文件鍵的 SHA-256"
-          },
-          "persons": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PagePersonScreening"
-            },
-            "description": "文件上的每一個人與比對結果；不是候選人的人也列出，不會靜默略過"
-          },
-          "judgment": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "文件判斷（類別、層級、當事人）；受檢對象是法人時，所列的公司（FIRM）比對為候選人並決定其條件，其餘只顯示；文件未判斷時省略",
-                "$ref": "#/components/schemas/PageJudgment"
-              }
-            ]
-          },
-          "firms": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/PageFirmScreening"
-            },
-            "description": "受檢對象是法人且文件判斷為 JUDGED 時，文件判斷所列的每一個公司（FIRM）與比對結果，不是候選人的也列出；否則省略"
-          }
-        }
-      },
-      "PagesReceived": {
-        "required": [
-          "pages"
-        ],
-        "type": "object",
-        "properties": {
-          "pages": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ReceivedUrl"
-            }
-          }
-        }
-      },
-      "PageStatus": {
-        "enum": [
-          "PENDING",
-          "READ",
-          "REFUSED",
-          "FAILED",
-          null
         ]
       },
       "PageTier": {
@@ -6228,7 +6265,7 @@
               "integer",
               "string"
             ],
-            "description": "仍在讀取的網頁數：PIN_CASE_PAGES 工作讀完後寫入新的 revision",
+            "description": "仍在讀取的網頁數：PIN_CASE_DOCUMENTS 工作讀完後寫入新的 revision",
             "format": "int32"
           },
           "notRead": {
@@ -6237,45 +6274,8 @@
               "integer",
               "string"
             ],
-            "description": "未讀入案件的網頁數（PAGE_NOT_READ）",
+            "description": "未讀入案件的網頁數（DOCUMENT_NOT_READ）",
             "format": "int32"
-          }
-        }
-      },
-      "PageUse": {
-        "required": [
-          "pageId",
-          "url",
-          "textHash"
-        ],
-        "type": "object",
-        "properties": {
-          "pageId": {
-            "type": "string",
-            "description": "文件編號"
-          },
-          "url": {
-            "type": "string",
-            "description": "網頁的正規化網址，或裁判書的公開網址"
-          },
-          "fetchedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "取得時間",
-            "format": "date-time"
-          },
-          "contentHash": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "回應內容的 SHA-256"
-          },
-          "textHash": {
-            "type": "string",
-            "description": "內文（UTF-8）的 SHA-256：此 revision 所用的內文版本"
           }
         }
       },
@@ -6828,9 +6828,9 @@
           null
         ]
       },
-      "ReceivedPage": {
+      "ReceivedDocument": {
         "required": [
-          "pageId",
+          "documentId",
           "url",
           "status",
           "requestedAt"
@@ -6849,14 +6849,14 @@
               "string"
             ]
           },
-          "pageId": {
+          "documentId": {
             "type": "string"
           },
           "url": {
             "type": "string"
           },
           "status": {
-            "$ref": "#/components/schemas/PageStatus"
+            "$ref": "#/components/schemas/DocumentStatus"
           },
           "requestedAt": {
             "type": "string",
@@ -6911,7 +6911,7 @@
               "array"
             ],
             "items": {
-              "$ref": "#/components/schemas/PagePerson"
+              "$ref": "#/components/schemas/DocumentPerson"
             }
           },
           "otherEvents": {
@@ -6920,7 +6920,7 @@
               "array"
             ],
             "items": {
-              "$ref": "#/components/schemas/PageEvent"
+              "$ref": "#/components/schemas/DocumentEvent"
             }
           },
           "model": {
@@ -6953,7 +6953,7 @@
               }
             ]
           },
-          "judgment": {
+          "pageJudgment": {
             "oneOf": [
               {
                 "type": "null"
@@ -6980,7 +6980,7 @@
               "null",
               "string"
             ],
-            "description": "文件鍵，引用此文件時使用：網頁為 WEB:<pageId>，裁判書為 JY:<judgmentId>"
+            "description": "文件鍵，引用此文件時使用：網頁為 WEB:<documentId>，裁判書為 JY:<judgmentId>"
           }
         }
       },
@@ -6993,7 +6993,7 @@
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/PageReceipt"
+                "$ref": "#/components/schemas/DocumentReceipt"
               }
             ]
           },
@@ -7046,13 +7046,13 @@
           }
         }
       },
-      "RequestedPage": {
+      "RequestedDocument": {
         "required": [
-          "pageId"
+          "documentId"
         ],
         "type": "object",
         "properties": {
-          "pageId": {
+          "documentId": {
             "type": "string",
             "description": "網頁編號（正規化網址的 SHA-256）"
           },
@@ -7063,7 +7063,7 @@
               },
               {
                 "description": "網頁狀態：READ、REFUSED、FAILED、PENDING；沒有此編號的網頁時省略",
-                "$ref": "#/components/schemas/PageStatus"
+                "$ref": "#/components/schemas/DocumentStatus"
               }
             ]
           },
@@ -7073,8 +7073,8 @@
                 "type": "null"
               },
               {
-                "description": "網頁對案件的用途：PINNED 固定為案件輸入（網頁_<pageId>.json）並比對；PAGE_NOT_READ 網頁 REFUSED、FAILED 或不存在；PAGE_NOT_SETTLED 等待時限（CasePages:MaxWaitMinutes）到時仍未讀完；仍在讀取時省略（PIN_CASE_PAGES 工作讀完後寫入新的 revision）",
-                "$ref": "#/components/schemas/PageOutcome"
+                "description": "網頁對案件的用途：PINNED 固定為案件輸入（網頁_<documentId>.json）並比對；DOCUMENT_NOT_READ 網頁 REFUSED、FAILED 或不存在；DOCUMENT_NOT_SETTLED 等待時限（CaseDocuments:MaxWaitMinutes）到時仍未讀完；仍在讀取時省略（PIN_CASE_DOCUMENTS 工作讀完後寫入新的 revision）",
+                "$ref": "#/components/schemas/DocumentOutcome"
               }
             ]
           }
@@ -7450,7 +7450,7 @@
             "description": "搜尋服務給的標題，最多 300 字；不是證據"
           },
           "outcome": {
-            "description": "KEPT 保留；NOT_ALLOWED 主機不在允許清單；DUPLICATE_URL 與較前的結果正規化網址相同；URL_REFUSED 網址不符網頁網址規則；LINK_UNRESOLVED 搜尋服務的轉址連結未能解析為通過網址檢查的真實網址；NOT_SUBMITTED 應保留，但網頁未能送交讀取，計入 pagesNotRead",
+            "description": "ALLOWED 主機在允許清單，送交讀取；NOT_ALLOWED 主機不在允許清單；DUPLICATE_URL 與較前的結果正規化網址相同；URL_REFUSED 網址不符網頁網址規則；LINK_UNRESOLVED 搜尋服務的轉址連結未能解析為通過網址檢查的真實網址；NOT_SUBMITTED 主機在允許清單，但網頁未能送交讀取，計入 documentsNotRead",
             "$ref": "#/components/schemas/SearchResultOutcome"
           },
           "rule": {
@@ -7460,21 +7460,21 @@
             ],
             "description": "URL_REFUSED 時不符的規則；LINK_UNRESOLVED 時的網頁問題碼（URL_NOT_ALLOWED、UNREACHABLE、TOO_MANY_REDIRECTS、HTTP_STATUS:<狀態碼>）；其他時省略"
           },
-          "pageId": {
+          "documentId": {
             "type": [
               "null",
               "string"
             ],
-            "description": "KEPT 時的網頁編號（正規化網址的 SHA-256）"
+            "description": "ALLOWED 時的網頁編號（正規化網址的 SHA-256）"
           },
-          "pageStatus": {
+          "documentStatus": {
             "oneOf": [
               {
                 "type": "null"
               },
               {
-                "description": "KEPT 且等待結束後網頁的狀態：PENDING、READ、REFUSED、FAILED；等待中，或網頁已超過暫存時限而不存在時省略",
-                "$ref": "#/components/schemas/PageStatus"
+                "description": "ALLOWED 且等待結束後網頁的狀態：PENDING、READ、REFUSED、FAILED；等待中，或網頁已超過暫存時限而不存在時省略",
+                "$ref": "#/components/schemas/DocumentStatus"
               }
             ]
           },
@@ -7506,8 +7506,8 @@
                 "type": "null"
               },
               {
-                "description": "網頁對案件的用途：PINNED 固定為案件輸入並比對；JUDGED_NOT_NEGATIVE 判斷為非負面，只記錄；PAGE_NOT_READ 網頁 REFUSED、FAILED，或已超過暫存時限而不存在（此時無 pageStatus）；PAGE_OFF_ALLOWLIST 轉址後的最終網址主機不在允許清單；PAGE_NOT_SETTLED 等待時限到時仍未讀完；網頁尚未讀完且仍在等待時省略",
-                "$ref": "#/components/schemas/PageOutcome"
+                "description": "網頁對案件的用途：PINNED 固定為案件輸入並比對；JUDGED_NOT_NEGATIVE 判斷為非負面，只記錄；DOCUMENT_NOT_READ 網頁 REFUSED、FAILED，或已超過暫存時限而不存在（此時無 documentStatus）；PAGE_OFF_ALLOWLIST 轉址後的最終網址主機不在允許清單；DOCUMENT_NOT_SETTLED 等待時限到時仍未讀完；網頁尚未讀完且仍在等待時省略",
+                "$ref": "#/components/schemas/DocumentOutcome"
               }
             ]
           }
@@ -7515,7 +7515,7 @@
       },
       "SearchResultOutcome": {
         "enum": [
-          "KEPT",
+          "ALLOWED",
           "NOT_ALLOWED",
           "DUPLICATE_URL",
           "URL_REFUSED",
@@ -7629,14 +7629,14 @@
             },
             "description": "本次搜尋所用的允許清單（公開資料平台或本主機的 Search:AllowedHosts）；轉址後的最終網址以同一清單判斷；搜尋前省略"
           },
-          "pagesNotRead": {
+          "documentsNotRead": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
               "null",
               "integer",
               "string"
             ],
-            "description": "應讀而未讀取的網頁數：PAGE_NOT_READ、PAGE_NOT_SETTLED 與 NOT_SUBMITTED，每頁計一次；大於 0 時不得視為查無相關網頁；完成前省略",
+            "description": "應讀而未讀取的網頁數：DOCUMENT_NOT_READ、DOCUMENT_NOT_SETTLED 與 NOT_SUBMITTED，每頁計一次；大於 0 時不得視為查無相關網頁；完成前省略",
             "format": "int32"
           }
         }

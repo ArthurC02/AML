@@ -3,7 +3,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.GoogleCloud;
 using Aml.Services.Ports;
 
@@ -20,20 +20,20 @@ public sealed class BigQueryFactStore(GoogleApi api, FactStoreSettings settings,
 
     private enum JobState { None, Running, Failed, Done }
 
-    public async Task AppendAsync(PageRecord page, DateTimeOffset readAt, CancellationToken ct)
+    public async Task AppendAsync(DocumentRecord document, DateTimeOffset readAt, CancellationToken ct)
     {
-        if (page.Status == PageStatus.Pending) throw new ArgumentException("A page not yet fetched has no facts.", nameof(page));
-        var reading = new FactReading(page, readAt);
+        if (document.Status == DocumentStatus.Pending) throw new ArgumentException("A page not yet fetched has no facts.", nameof(document));
+        var reading = new FactReading(document, readAt);
         foreach (var rows in FactRows.Parts(FactRows.Of(reading)))
             await WriteAsync(Series(reading, rows), Configuration(reading, rows), ct).ConfigureAwait(false);
     }
 
-    public Task RemoveAsync(PageRecord page, DateTimeOffset removedAt, CancellationToken ct)
+    public Task RemoveAsync(DocumentRecord document, DateTimeOffset removedAt, CancellationToken ct)
     {
-        var (key, at) = (page.DocumentKey, FactReading.Instant(removedAt));
+        var (key, at) = (document.DocumentKey, FactReading.Instant(removedAt));
         var statements = Removed.Select(t => FactStatements.Delete(settings, t.Name, t.Partition)).Append(FactStatements.Bury(settings, at));
         return WriteAsync($"removal-{Digest($"{key}@{at}")}",
-            Configuration(FactStatements.UnlessReadSince(settings, at, statements), [Parameter(FactStatements.DocumentKey, key), Parameter(FactStatements.Reason, page.Problem ?? "")]), ct);
+            Configuration(FactStatements.UnlessReadSince(settings, at, statements), [Parameter(FactStatements.DocumentKey, key), Parameter(FactStatements.Reason, document.Problem ?? "")]), ct);
     }
 
     private static readonly FactTable[] Removed = [FactTables.Document, FactTables.Extraction, FactTables.Person, FactTables.Event, FactTables.NameKey];
@@ -47,7 +47,7 @@ public sealed class BigQueryFactStore(GoogleApi api, FactStoreSettings settings,
     {
         var tables = rows.GroupBy(r => r.Table).ToList();
         var inserts = tables.Select(t => FactStatements.Insert(settings, t.Key, At(t.Key, reading)));
-        return Configuration(reading.Page.JudgmentId is null ? inserts : FactStatements.UnlessRemovedSince(settings, reading.ReadAt, inserts.Prepend(FactStatements.Unbury(settings))),
+        return Configuration(reading.Record.JudgmentId is null ? inserts : FactStatements.UnlessRemovedSince(settings, reading.ReadAt, inserts.Prepend(FactStatements.Unbury(settings))),
             tables.Select(t => Parameter(t.Key.Name, $"[{string.Join(',', t.Select(r => r.Json))}]")).Prepend(Parameter(FactStatements.DocumentKey, reading.DocumentKey)));
     }
 
@@ -58,7 +58,7 @@ public sealed class BigQueryFactStore(GoogleApi api, FactStoreSettings settings,
     }, FactRows.Json);
 
     private static string At(FactTable table, FactReading reading) =>
-        table == FactTables.Document ? FactReading.Instant(reading.Page.FetchedAt!.Value) : reading.ReadAt;
+        table == FactTables.Document ? FactReading.Instant(reading.Record.FetchedAt!.Value) : reading.ReadAt;
 
     private static object Parameter(string name, string value) => new { name, parameterType = new { type = "STRING" }, parameterValue = new { value } };
 

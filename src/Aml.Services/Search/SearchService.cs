@@ -10,7 +10,7 @@ namespace Aml.Services.Search;
 
 public sealed record SearchJob(SearchId SearchId);
 
-public delegate void SearchObserver(SearchId searchId, SearchRunStatus status, int queriesSent, int pagesKept);
+public delegate void SearchObserver(SearchId searchId, SearchRunStatus status, int queriesSent, int pagesAllowed);
 
 public sealed class SearchService(ISearchStore store, SearchOptions options, TimeProvider clock,
     IGroundingSearch? search = null, SearchObserver? observe = null)
@@ -99,5 +99,5 @@ public sealed class SearchService(ISearchStore store, SearchOptions options, Tim
 
     private void Observe(SearchRun run) =>
         observe?.Invoke(run.SearchId, run.Status, run.Queries?.Count(q => q.Outcome == SearchQueryOutcome.Sent) ?? 0,
-            run.Results?.Count(r => r.Outcome == SearchResultOutcome.Kept) ?? 0);
+            run.Results?.Count(r => r.Outcome == SearchResultOutcome.Allowed) ?? 0);
 }

@@ -7,7 +7,7 @@ using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.PublicTextReading.ProcedureEvents;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
@@ -20,21 +20,21 @@ namespace Aml.Tests.Unit.PublicTextReading;
 public class PlatformDocumentsTests
 {
     private const string Url = "https://news.example.test/case/7";
-    private static readonly PageId PageId = PageId.Of(Url);
+    private static readonly DocumentId DocumentId = DocumentId.Of(Url);
     private static readonly DateTimeOffset T0 = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
 
     private const string Person = """{"profileKey":"WEB:{id}-1","name":"張文華","forms":["張文華"],"roles":["被告"],"mentions":[{"at":2,"length":3}],"identifiers":[],"statedBirthDates":[],"stage":"INDICTED","stageReasonCodes":[],"events":[],"readBy":"RULE_READ"}""";
 
-    private static string ReadPage(string? id = null) =>
-        """{"pageId":"{id}","url":"https://news.example.test/case/7","status":"READ","requestedAt":"2026-12-05T00:00:00+00:00","fetchedAt":"2026-12-05T00:00:00+00:00","contentHash":"{hash}","text":"被告張文華涉嫌詐欺，遭起訴。","persons":[{person}],"otherEvents":[],"publishedOn":{"year":2026,"month":12,"day":4},"publishedOnSource":"METADATA","source":"WEB_PAGE","documentKey":"WEB:{id}"}"""
-            .Replace("{person}", Person, StringComparison.Ordinal).Replace("{id}", id ?? PageId.ToString(), StringComparison.Ordinal).Replace("{hash}", Hash, StringComparison.Ordinal);
+    private static string ReadDocument(string? id = null) =>
+        """{"documentId":"{id}","url":"https://news.example.test/case/7","status":"READ","requestedAt":"2026-12-05T00:00:00+00:00","fetchedAt":"2026-12-05T00:00:00+00:00","contentHash":"{hash}","text":"被告張文華涉嫌詐欺，遭起訴。","persons":[{person}],"otherEvents":[],"publishedOn":{"year":2026,"month":12,"day":4},"publishedOnSource":"METADATA","source":"WEB_PAGE","documentKey":"WEB:{id}"}"""
+            .Replace("{person}", Person, StringComparison.Ordinal).Replace("{id}", id ?? DocumentId.ToString(), StringComparison.Ordinal).Replace("{hash}", Hash, StringComparison.Ordinal);
 
     private static readonly string Hash = new('a', 64);
 
     private static readonly string PendingReceipt =
-        $$"""{"pageId":"{{PageId}}","url":"{{Url}}","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00"}""";
+        $$"""{"documentId":"{{DocumentId}}","url":"{{Url}}","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00"}""";
 
-    private static string Line(PageId pageId, string? document) => $$"""{"schemaVersion":2,"pageId":"{{pageId}}","document":{{document ?? "null"}}}""";
+    private static string Line(DocumentId documentId, string? document) => $$"""{"schemaVersion":2,"documentId":"{{documentId}}","document":{{document ?? "null"}}}""";
 
     private static string End(params string[] pending) =>
         End("\"end\":true,", pending.Length == 0 ? "\"complete\":true," : "\"complete\":false,", pending);
@@ -46,7 +46,7 @@ public class PlatformDocumentsTests
         new(HttpStatusCode.OK) { Content = new StringContent(string.Concat(lines.Select(l => l + "\n")), Encoding.UTF8, GetDocumentsRequest.MediaType) };
 
     private static string Receipts(params string[] receipts) =>
-        $$"""{"schemaVersion":2,"pages":[{{string.Join(',', receipts.Select(r => $$"""{"receipt":{{r}}}"""))}}]}""";
+        $$"""{"schemaVersion":2,"documents":[{{string.Join(',', receipts.Select(r => $$"""{"receipt":{{r}}}"""))}}]}""";
 
     private static PlatformDocuments Client(PlatformStub platform, Action<string, int?, TimeSpan>? observe = null) =>
         new(PlatformStub.Client(platform), TimeSpan.FromSeconds(120), new ManualTimeProvider(T0), PlatformStub.KnownCode, observe);
@@ -54,7 +54,7 @@ public class PlatformDocumentsTests
     [Theory]
     [InlineData("application/json", "")]
     [InlineData("application/x-ndjson", "\n<html>never read</html>\n")]
-    public async Task ReadUrls_posts_only_the_urls_without_trace_context_and_a_pending_page_s_receipt_comes_back(string mediaType, string rest)
+    public async Task ReadUrls_posts_only_the_urls_without_trace_context_and_a_pending_document_s_receipt_comes_back(string mediaType, string rest)
     {
         var ct = TestContext.Current.CancellationToken;
         var observed = new List<(string, int?)>();
@@ -64,61 +64,61 @@ public class PlatformDocumentsTests
         using var activity = source.StartActivity("submit")!;
         activity.SetBaggage("aml.case_id", "c-1");
 
-        var page = Assert.Single(await Client(platform, (operation, status, _) => observed.Add((operation, status))).SubmitAsync([Url], ct));
+        var document = Assert.Single(await Client(platform, (operation, status, _) => observed.Add((operation, status))).SubmitAsync([Url], ct));
 
         var (request, body) = Assert.Single(platform.Sent);
         Assert.Equal((HttpMethod.Post, "http://platform.test/v1/documents"), (request.Method, request.RequestUri!.AbsoluteUri));
         Assert.Equal("""{"urls":["https://news.example.test/case/7"]}""", body);
         Assert.Equal(["Accept"], request.Headers.Select(h => h.Key));
         Assert.Equal(["Content-Type"], request.Content!.Headers.Where(h => h.Key != "Content-Length").Select(h => h.Key));
-        Assert.Equal(new PageReceipt(PageId, Url, PageStatus.Pending, T0), page);
+        Assert.Equal(new DocumentReceipt(DocumentId, Url, DocumentStatus.Pending, T0), document);
         Assert.Equal([("readUrls", (int?)200)], observed);
     }
 
     [Theory]
     [InlineData("READ", null)]
     [InlineData("REFUSED", "ROBOTS_DISALLOWED")]
-    public async Task ReadUrls_answered_with_a_settled_page_s_receipt_is_the_receipt_as_stored(string status, string? problem)
+    public async Task ReadUrls_answered_with_a_settled_document_s_receipt_is_the_receipt_as_stored(string status, string? problem)
     {
-        var receipt = $$"""{"pageId":"{{PageId}}","url":"{{Url}}","status":"{{status}}","requestedAt":"2026-12-04T00:00:00+00:00","fetchedAt":"2026-12-05T00:00:00+00:00"{{(problem is null ? "" : $",\"problem\":\"{problem}\"")}}}""";
+        var receipt = $$"""{"documentId":"{{DocumentId}}","url":"{{Url}}","status":"{{status}}","requestedAt":"2026-12-04T00:00:00+00:00","fetchedAt":"2026-12-05T00:00:00+00:00"{{(problem is null ? "" : $",\"problem\":\"{problem}\"")}}}""";
 
-        var page = await Client(PlatformStub.Replying(HttpStatusCode.OK, Receipts(receipt))).SubmitOneAsync(Url, transient: false, TestContext.Current.CancellationToken);
+        var document = await Client(PlatformStub.Replying(HttpStatusCode.OK, Receipts(receipt))).SubmitOneAsync(Url, transient: false, TestContext.Current.CancellationToken);
 
-        Assert.Equal(new PageReceipt(PageId, Url, Enum.Parse<PageStatus>(status, ignoreCase: true), T0.AddDays(-1), problem, T0), page);
+        Assert.Equal(new DocumentReceipt(DocumentId, Url, Enum.Parse<DocumentStatus>(status, ignoreCase: true), T0.AddDays(-1), problem, T0), document);
     }
 
     [Fact]
-    public async Task A_read_page_is_asked_for_by_its_id_in_the_path_then_with_its_text_by_getDocuments()
+    public async Task A_read_document_is_asked_for_by_its_id_in_the_path_then_with_its_text_by_getDocuments()
     {
         var observed = new List<(string, int?)>();
-        var platform = PlatformStub.Page(PageId, ReadPage());
+        var platform = PlatformStub.Document(DocumentId, ReadDocument());
 
-        var page = await Client(platform, (operation, status, _) => observed.Add((operation, status))).GetAsync(PageId, TestContext.Current.CancellationToken);
+        var document = await Client(platform, (operation, status, _) => observed.Add((operation, status))).GetAsync(DocumentId, TestContext.Current.CancellationToken);
 
-        Assert.Equal([(HttpMethod.Get, $"http://platform.test/v1/documents/{PageId}", ""),
-            (HttpMethod.Post, "http://platform.test/v1/documents/lookup", $$"""{"pageIds":["{{PageId}}"],"includeText":true}""")],
+        Assert.Equal([(HttpMethod.Get, $"http://platform.test/v1/documents/{DocumentId}", ""),
+            (HttpMethod.Post, "http://platform.test/v1/documents/lookup", $$"""{"documentIds":["{{DocumentId}}"],"includeText":true}""")],
             platform.Sent.Select(s => (s.Request.Method, s.Request.RequestUri!.AbsoluteUri, s.Body)));
         Assert.All(platform.Sent, s => Assert.Equal(["Accept"], s.Request.Headers.Select(h => h.Key)));
-        Assert.Equal((PageStatus.Read, "被告張文華涉嫌詐欺，遭起訴。"), (page!.Status, page.Text));
+        Assert.Equal((DocumentStatus.Read, "被告張文華涉嫌詐欺，遭起訴。"), (document!.Status, document.Text));
         Assert.Equal([("getDocument", (int?)200), ("getDocuments", (int?)200)], observed);
     }
 
     [Fact]
-    public async Task A_page_still_pending_is_one_getDocument_request()
+    public async Task A_document_still_pending_is_one_getDocument_request()
     {
-        var platform = PlatformStub.Page(PageId, PendingReceipt);
+        var platform = PlatformStub.Document(DocumentId, PendingReceipt);
 
-        var page = await Client(platform).GetAsync(PageId, TestContext.Current.CancellationToken);
+        var document = await Client(platform).GetAsync(DocumentId, TestContext.Current.CancellationToken);
 
-        Assert.Equal((PageStatus.Pending, HttpMethod.Get), (page!.Status, Assert.Single(platform.Sent).Request.Method));
+        Assert.Equal((DocumentStatus.Pending, HttpMethod.Get), (document!.Status, Assert.Single(platform.Sent).Request.Method));
     }
 
     [Fact]
-    public async Task GetDocument_answered_404_is_no_such_page()
+    public async Task GetDocument_answered_404_is_no_such_document()
     {
         var platform = PlatformStub.Replying(HttpStatusCode.NotFound, """{"type":"/api/v1/codes/NOT_FOUND"}""", "application/problem+json");
 
-        Assert.Null(await Client(platform).GetAsync(PageId, TestContext.Current.CancellationToken));
+        Assert.Null(await Client(platform).GetAsync(DocumentId, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -131,15 +131,15 @@ public class PlatformDocumentsTests
     [InlineData("person", "name", null, "persons[].name")]
     [InlineData("person", "stage", "\"PAROLED\"", "persons[].stage")]
     [InlineData("person", "forms", null, "persons[].forms")]
-    public async Task A_read_page_without_a_mandatory_field_refuses_the_answer(string on, string property, string? value, string field)
+    public async Task A_read_document_without_a_mandatory_field_refuses_the_answer(string on, string property, string? value, string field)
     {
-        var document = JsonNode.Parse(ReadPage())!.AsObject();
+        var document = JsonNode.Parse(ReadDocument())!.AsObject();
         var target = on == "person" ? document["persons"]![0]!.AsObject() : document;
         target.Remove(property);
         if (value is not null) target[property] = JsonNode.Parse(value);
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            Client(PlatformStub.Page(PageId, document.ToJsonString())).GetAsync(PageId, TestContext.Current.CancellationToken));
+            Client(PlatformStub.Document(DocumentId, document.ToJsonString())).GetAsync(DocumentId, TestContext.Current.CancellationToken));
 
         Assert.Equal($"The platform's document lacks a valid {field}.", e.Message);
     }
@@ -159,46 +159,46 @@ public class PlatformDocumentsTests
     [InlineData("", "publishedOn", null, "publishedOn")]
     public async Task A_value_the_contract_does_not_allow_refuses_the_answer(string on, string property, string? value, string at)
     {
-        var document = JsonNode.Parse(ReadPage())!.AsObject();
+        var document = JsonNode.Parse(ReadDocument())!.AsObject();
         var target = on == "person" ? document["persons"]![0]!.AsObject() : document;
         target.Remove(property);
         if (value is not null) target[property] = JsonNode.Parse(value);
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            Client(PlatformStub.Page(PageId, document.ToJsonString())).GetAsync(PageId, TestContext.Current.CancellationToken));
+            Client(PlatformStub.Document(DocumentId, document.ToJsonString())).GetAsync(DocumentId, TestContext.Current.CancellationToken));
 
         Assert.Contains(at, e.Message, StringComparison.Ordinal);
     }
 
     private const string Judgment = "TPDM,115,金訴,101,20261130,1";
 
-    private static Task<PageRecord?> GetJudgment(PageId pageId)
+    private static Task<DocumentRecord?> GetJudgment(DocumentId documentId)
     {
-        var document = JsonNode.Parse(ReadPage(pageId.ToString()))!.AsObject();
+        var document = JsonNode.Parse(ReadDocument(documentId.ToString()))!.AsObject();
         document["judgmentId"] = Judgment;
         document["source"] = "JUDGMENT";
         document["documentKey"] = $"JY:{Judgment}";
-        return Client(PlatformStub.Page(pageId, document.ToJsonString())).GetAsync(pageId, TestContext.Current.CancellationToken);
+        return Client(PlatformStub.Document(documentId, document.ToJsonString())).GetAsync(documentId, TestContext.Current.CancellationToken);
     }
 
     [Fact]
     public async Task A_court_judgment_is_taken_under_its_own_id_and_so_are_its_persons()
     {
-        var page = await GetJudgment(PageId.Of($"JY:{Judgment}"));
+        var document = await GetJudgment(DocumentId.Of($"JY:{Judgment}"));
 
-        Assert.Equal(($"JY:{Judgment}", $"JY:{Judgment}-1"), (page!.DocumentKey, Assert.Single(page.Persons!).ProfileKey.ToString()));
+        Assert.Equal(($"JY:{Judgment}", $"JY:{Judgment}-1"), (document!.DocumentKey, Assert.Single(document.Persons!).ProfileKey.ToString()));
     }
 
     [Fact]
     public async Task A_judgment_answered_under_a_web_page_s_id_refuses_the_answer() =>
-        Assert.Equal("The platform's document lacks a valid judgmentId.", (await Assert.ThrowsAsync<InvalidDataException>(() => GetJudgment(PageId))).Message);
+        Assert.Equal("The platform's document lacks a valid judgmentId.", (await Assert.ThrowsAsync<InvalidDataException>(() => GetJudgment(DocumentId))).Message);
 
     [Fact]
     public async Task A_property_repeated_refuses_the_answer()
     {
-        var client = Client(PlatformStub.Page(PageId, ReadPage().Replace("\"readBy\":\"RULE_READ\"", "\"readBy\":\"RULE_READ\",\"readBy\":\"MODEL_READ\"", StringComparison.Ordinal)));
+        var client = Client(PlatformStub.Document(DocumentId, ReadDocument().Replace("\"readBy\":\"RULE_READ\"", "\"readBy\":\"RULE_READ\",\"readBy\":\"MODEL_READ\"", StringComparison.Ordinal)));
 
-        var e = await Assert.ThrowsAsync<InvalidDataException>(() => client.GetAsync(PageId, TestContext.Current.CancellationToken));
+        var e = await Assert.ThrowsAsync<InvalidDataException>(() => client.GetAsync(DocumentId, TestContext.Current.CancellationToken));
 
         Assert.Equal("The platform's document lacks a valid $.document.persons[0].readBy.", e.Message);
     }
@@ -206,70 +206,70 @@ public class PlatformDocumentsTests
     [Theory]
     [InlineData("REFUSED", "publishedOn", "{\"year\":2026}")]
     [InlineData("FAILED", "publishedOnSource", "\"MISSING\"")]
-    public async Task A_page_not_read_with_a_publication_refuses_the_answer(string status, string property, string value)
+    public async Task A_document_not_read_with_a_publication_refuses_the_answer(string status, string property, string value)
     {
-        var document = JsonNode.Parse($$"""{"pageId":"{{PageId}}","url":"{{Url}}","status":"{{status}}","requestedAt":"2026-12-05T00:00:00+00:00","fetchedAt":"2026-12-05T00:00:00+00:00","problem":"ROBOTS_DISALLOWED"}""")!.AsObject();
+        var document = JsonNode.Parse($$"""{"documentId":"{{DocumentId}}","url":"{{Url}}","status":"{{status}}","requestedAt":"2026-12-05T00:00:00+00:00","fetchedAt":"2026-12-05T00:00:00+00:00","problem":"ROBOTS_DISALLOWED"}""")!.AsObject();
         document[property] = JsonNode.Parse(value);
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            Client(PlatformStub.Page(PageId, document.ToJsonString())).GetAsync(PageId, TestContext.Current.CancellationToken));
+            Client(PlatformStub.Document(DocumentId, document.ToJsonString())).GetAsync(DocumentId, TestContext.Current.CancellationToken));
 
         Assert.Equal("The platform's document lacks a valid publishedOn.", e.Message);
     }
 
     [Fact]
-    public async Task A_read_page_without_a_publication_date_maps_with_its_source_MISSING()
+    public async Task A_read_document_without_a_publication_date_maps_with_its_source_MISSING()
     {
-        var document = JsonNode.Parse(ReadPage())!.AsObject();
+        var document = JsonNode.Parse(ReadDocument())!.AsObject();
         document.Remove("publishedOn");
         document["publishedOnSource"] = "MISSING";
 
-        var page = await Client(PlatformStub.Page(PageId, document.ToJsonString())).GetAsync(PageId, TestContext.Current.CancellationToken);
+        var read = await Client(PlatformStub.Document(DocumentId, document.ToJsonString())).GetAsync(DocumentId, TestContext.Current.CancellationToken);
 
-        Assert.Equal(((PartialDate?)null, (PublicationSource?)PublicationSource.Missing), (page!.PublishedOn, page.PublishedOnSource));
+        Assert.Equal(((PartialDate?)null, (PublicationSource?)PublicationSource.Missing), (read!.PublishedOn, read.PublishedOnSource));
     }
 
     private const string RichText = "被告張文華（男，45歲）涉嫌詐欺，遭起訴。";
 
-    private static JsonObject RichPage()
+    private static JsonObject RichDocument()
     {
         var indictment = new NewsEvent(NewsEventType.Indictment, NewsCertainty.Stated, NewsSource.Media, "張文華", NewsMatch.OtherPerson, null, null, null, ["詐欺"], [],
             null, null, null, false, "遭起訴。");
-        var person = new PagePerson(ProfileKey.Of($"WEB:{PageId}-1"), "張文華", ["張文華"], ["被告"], NewsParty.Suspect, [new PageMention(2, 3)],
-            [new PageIdentifier(NewsIdentifierKind.Gender, "男", null, 6)], 45, [], Gender.Male, LegalStage.Indicted, "STAGE_KEYWORD",
+        var person = new DocumentPerson(ProfileKey.Of($"WEB:{DocumentId}-1"), "張文華", ["張文華"], ["被告"], NewsParty.Suspect, [new DocumentMention(2, 3)],
+            [new DocumentIdentifier(NewsIdentifierKind.Gender, "男", null, 6)], 45, [], Gender.Male, LegalStage.Indicted, "STAGE_KEYWORD",
             [new StageReaderResult(StageReaderNames.Rules, LegalStage.Indicted, "STAGE_KEYWORD"), new StageReaderResult(StageReaderNames.LanguageModel, LegalStage.Indicted, Quote: "遭起訴", QuoteInText: true)],
-            [], [new PageEvent(indictment, 17)], PersonReadBy.RuleRead);
+            [], [new DocumentEvent(indictment, 17)], PersonReadBy.RuleRead);
         var model = new NewsModelReadout("v1", [new NewsModelEntity("張文華", [], false, NewsParty.Suspect, true, 1, [new NewsModelEvent(NewsEventType.Indictment, NewsCertainty.Stated, 0.9, "遭起訴。")], [])]);
-        var page = new PageRecord(PageId, Url, PageStatus.Read, T0, null, Url, "text/html", "詐欺案", T0, Hash, RichText, [person], [], model,
+        var document = new DocumentRecord(DocumentId, Url, DocumentStatus.Read, T0, null, Url, "text/html", "詐欺案", T0, Hash, RichText, [person], [], model,
             new PartialDate(2026, 12, 4), PublicationSource.Metadata);
-        return JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(page, AmlJson.Options))!.AsObject();
+        return JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(document, AmlJson.Options))!.AsObject();
     }
 
-    private static Task<PageRecord?> GetRich(JsonObject document) =>
-        Client(PlatformStub.Page(PageId, document.ToJsonString())).GetAsync(PageId, TestContext.Current.CancellationToken);
+    private static Task<DocumentRecord?> GetRich(JsonObject document) =>
+        Client(PlatformStub.Document(DocumentId, document.ToJsonString())).GetAsync(DocumentId, TestContext.Current.CancellationToken);
 
     [Fact]
-    public async Task A_rich_read_page_maps_and_each_person_s_key_is_the_bank_s_own()
+    public async Task A_rich_read_document_maps_and_each_person_s_key_is_the_bank_s_own()
     {
-        var document = RichPage();
+        var document = RichDocument();
         document["persons"]![0]!["profileKey"] = "DJ:99999";
 
-        var page = await GetRich(document);
+        var read = await GetRich(document);
 
-        var person = Assert.Single(page!.Persons!);
-        Assert.Equal(($"WEB:{PageId}-1", "遭起訴", 2, "v1"), (person.ProfileKey.ToString(), person.StageReaders![1].Quote, person.Mentions[0].At, page.Model!.Version));
+        var person = Assert.Single(read!.Persons!);
+        Assert.Equal(($"WEB:{DocumentId}-1", "遭起訴", 2, "v1"), (person.ProfileKey.ToString(), person.StageReaders![1].Quote, person.Mentions[0].At, read.Model!.Version));
     }
 
     [Fact]
-    public async Task Two_persons_under_one_wire_key_take_their_own_keys_in_page_order()
+    public async Task Two_persons_under_one_wire_key_take_their_own_keys_in_document_order()
     {
-        var document = RichPage();
+        var document = RichDocument();
         var second = document["persons"]![0]!.DeepClone();
         document["persons"]!.AsArray().Add(second);
 
-        var page = await GetRich(document);
+        var read = await GetRich(document);
 
-        Assert.Equal([$"WEB:{PageId}-1", $"WEB:{PageId}-2"], page!.Persons!.Select(p => p.ProfileKey.ToString()));
+        Assert.Equal([$"WEB:{DocumentId}-1", $"WEB:{DocumentId}-2"], read!.Persons!.Select(p => p.ProfileKey.ToString()));
     }
 
     [Theory]
@@ -301,10 +301,10 @@ public class PlatformDocumentsTests
     [InlineData("persons/0/stageReaders/1/pattern", "\"STAGE_KEYWORD\"", "$.document.persons[0].stageReaders[1].pattern")]
     [InlineData("persons/0/stageReaders/1/outcome", "\"MADE_UP\"", "$.document.persons[0].stageReaders[1].outcome")]
     [InlineData("persons/0/stageBasis", "\"MADE_UP\"", "$.document.persons[0].stageBasis")]
-    [InlineData("persons/0/stageReasonCodes", """["PAGE_STAGE_NOT_READ"]""", "$.document.persons[0].stageReasonCodes[0]")]
-    public async Task A_read_page_its_reading_cannot_have_given_refuses_the_answer(string member, string? value, string at)
+    [InlineData("persons/0/stageReasonCodes", """["DOCUMENT_STAGE_NOT_READ"]""", "$.document.persons[0].stageReasonCodes[0]")]
+    public async Task A_read_document_its_reading_cannot_have_given_refuses_the_answer(string member, string? value, string at)
     {
-        var document = RichPage();
+        var document = RichDocument();
         var steps = member.Split('/');
         var parent = steps[..^1].Aggregate((JsonNode)document, (node, step) => int.TryParse(step, out var i) ? node[i]! : node[step]!).AsObject();
         parent.Remove(steps[^1]);
@@ -318,19 +318,19 @@ public class PlatformDocumentsTests
     [Theory]
     [InlineData(0, "")]
     [InlineData(30, ",\"waitSeconds\":30")]
-    public async Task The_pages_of_one_request_are_one_getDocuments_request_read_a_line_at_a_time(int waitSeconds, string waitField)
+    public async Task The_documents_of_one_request_are_one_getDocuments_request_read_a_line_at_a_time(int waitSeconds, string waitField)
     {
         var ct = TestContext.Current.CancellationToken;
         var observed = new List<(string, int?)>();
-        var unknown = PageId.Parse(new string('0', 64));
-        var platform = new PlatformStub(_ => Streamed(Line(unknown, null), Line(PageId, ReadPage()), End()));
+        var unknown = DocumentId.Parse(new string('0', 64));
+        var platform = new PlatformStub(_ => Streamed(Line(unknown, null), Line(DocumentId, ReadDocument()), End()));
 
-        var pages = await Client(platform, (operation, status, _) => observed.Add((operation, status)))
-            .GetAllAsync([unknown, PageId, PageId], TimeSpan.FromSeconds(waitSeconds), ct).ToListAsync(ct);
+        var documents = await Client(platform, (operation, status, _) => observed.Add((operation, status)))
+            .GetAllAsync([unknown, DocumentId, DocumentId], TimeSpan.FromSeconds(waitSeconds), ct).ToListAsync(ct);
 
-        Assert.Equal([(unknown, (PageId?)null), (PageId, PageId)], pages.Select(p => (p.PageId, p.Page?.PageId)));
+        Assert.Equal([(unknown, (DocumentId?)null), (DocumentId, DocumentId)], documents.Select(p => (p.DocumentId, p.Record?.DocumentId)));
         var (request, body) = Assert.Single(platform.Sent);
-        Assert.Equal((HttpMethod.Post, "http://platform.test/v1/documents/lookup", $$"""{"pageIds":["{{unknown}}","{{PageId}}"]{{waitField}},"includeText":true}"""), (request.Method, request.RequestUri!.AbsoluteUri, body));
+        Assert.Equal((HttpMethod.Post, "http://platform.test/v1/documents/lookup", $$"""{"documentIds":["{{unknown}}","{{DocumentId}}"]{{waitField}},"includeText":true}"""), (request.Method, request.RequestUri!.AbsoluteUri, body));
         Assert.Equal(["Accept"], request.Headers.Select(h => h.Key));
         Assert.Equal([("getDocuments", (int?)200)], observed);
     }
@@ -338,38 +338,38 @@ public class PlatformDocumentsTests
     [Theory]
     [InlineData("cut", nameof(PlatformUnavailableException), "The platform's answer ended before its last line.")]
     [InlineData("html", nameof(PlatformUnavailableException), "Something other than the platform answered: a line of the answer does not parse as JSON.")]
-    [InlineData("another", nameof(InvalidDataException), "The platform answered with another page than the one asked for.")]
-    [InlineData("twice", nameof(InvalidDataException), "The platform answered a page twice.")]
-    [InlineData("pending", nameof(InvalidDataException), "The platform answered a page still PENDING as settled.")]
+    [InlineData("another", nameof(InvalidDataException), "The platform answered with another document than the one asked for.")]
+    [InlineData("twice", nameof(InvalidDataException), "The platform answered a document twice.")]
+    [InlineData("pending", nameof(InvalidDataException), "The platform answered a document still PENDING as settled.")]
     [InlineData("unfaithful", nameof(InvalidDataException), "The platform's document holds no valid value at $.document.persons[0].name.")]
-    [InlineData("end", nameof(InvalidDataException), "The platform's last line does not name every page asked for and not answered.")]
+    [InlineData("end", nameof(InvalidDataException), "The platform's last line does not name every document asked for and not answered.")]
     [InlineData("version", nameof(InvalidDataException), "The platform's answer has no valid schemaVersion.")]
-    [InlineData("heartbeat", nameof(InvalidDataException), "The platform's heartbeat names a page not asked for or already answered.")]
-    [InlineData("heartbeat-unasked", nameof(InvalidDataException), "The platform's heartbeat names a page not asked for or already answered.")]
+    [InlineData("heartbeat", nameof(InvalidDataException), "The platform's heartbeat names a document not asked for or already answered.")]
+    [InlineData("heartbeat-unasked", nameof(InvalidDataException), "The platform's heartbeat names a document not asked for or already answered.")]
     [InlineData("heartbeat-version", nameof(InvalidDataException), "The platform answered schemaVersion 3; this client reads 2 and refuses a newer one.")]
-    public async Task A_bad_line_after_a_valid_one_fails_the_read_and_the_valid_page_stays_yielded(string bad, string exception, string message)
+    public async Task A_bad_line_after_a_valid_one_fails_the_read_and_the_valid_document_stays_yielded(string bad, string exception, string message)
     {
         var ct = TestContext.Current.CancellationToken;
-        var other = PageId.Parse(new string('f', 64));
+        var other = DocumentId.Parse(new string('f', 64));
         string[] lines = bad switch
         {
             "cut" => [Line(other, null)],
             "html" => [Line(other, null), "<html>busy</html>"],
-            "another" => [Line(other, null), Line(PageId.Parse(new string('e', 64)), null)],
+            "another" => [Line(other, null), Line(DocumentId.Parse(new string('e', 64)), null)],
             "twice" => [Line(other, null), Line(other, null)],
-            "pending" => [Line(other, null), Line(PageId, PendingReceipt)],
-            "unfaithful" => [Line(other, null), Line(PageId, ReadPage().Replace("\"name\":\"張文華\"", "\"name\":\"李四\"", StringComparison.Ordinal))],
+            "pending" => [Line(other, null), Line(DocumentId, PendingReceipt)],
+            "unfaithful" => [Line(other, null), Line(DocumentId, ReadDocument().Replace("\"name\":\"張文華\"", "\"name\":\"李四\"", StringComparison.Ordinal))],
             "end" => [Line(other, null), End()],
             "heartbeat" => [Line(other, null), $$"""{"schemaVersion":2,"waiting":["{{other}}"]}"""],
             "heartbeat-unasked" => [Line(other, null), $$"""{"schemaVersion":2,"waiting":["{{new string('e', 64)}}"]}"""],
-            "heartbeat-version" => [Line(other, null), $$"""{"schemaVersion":3,"waiting":["{{PageId}}"]}"""],
-            _ => [Line(other, null), $$"""{"pageId":"{{PageId}}","document":null}"""],
+            "heartbeat-version" => [Line(other, null), $$"""{"schemaVersion":3,"waiting":["{{DocumentId}}"]}"""],
+            _ => [Line(other, null), $$"""{"documentId":"{{DocumentId}}","document":null}"""],
         };
-        var yielded = new List<PageId>();
+        var yielded = new List<DocumentId>();
 
         var e = await Assert.ThrowsAnyAsync<Exception>(async () =>
         {
-            await foreach (var page in Client(new PlatformStub(_ => Streamed(lines))).GetAllAsync([other, PageId], TimeSpan.Zero, ct)) yielded.Add(page.PageId);
+            await foreach (var document in Client(new PlatformStub(_ => Streamed(lines))).GetAllAsync([other, DocumentId], TimeSpan.Zero, ct)) yielded.Add(document.DocumentId);
         });
 
         Assert.Equal((exception, message), (e.GetType().Name, e.Message));
@@ -384,30 +384,30 @@ public class PlatformDocumentsTests
     [InlineData("\"end\":false,", "\"complete\":true,", false, "The platform's last line contradicts itself: its end or its complete is not what its pending says.")]
     [InlineData("\"end\":false,", "\"complete\":false,", true, "The platform's last line contradicts itself: its end or its complete is not what its pending says.")]
     [InlineData("\"end\":true,", "", true, "The platform's document lacks a valid $.complete.")]
-    [InlineData("", "\"complete\":true,", false, "The platform's document lacks a valid pageId.")]
+    [InlineData("", "\"complete\":true,", false, "The platform's document lacks a valid documentId.")]
     public async Task The_last_line_s_end_and_complete_agree_with_its_pending(string end, string complete, bool pending, string? message)
     {
         var ct = TestContext.Current.CancellationToken;
-        string[] lines = pending ? [End(end, complete, [PageId.ToString()])] : [Line(PageId, null), End(end, complete, [])];
+        string[] lines = pending ? [End(end, complete, [DocumentId.ToString()])] : [Line(DocumentId, null), End(end, complete, [])];
         var client = Client(new PlatformStub(_ => Streamed(lines)));
 
-        if (message is null) Assert.Equal(pending ? 0 : 1, (await client.GetAllAsync([PageId], TimeSpan.Zero, ct).ToListAsync(ct)).Count);
-        else Assert.Equal(message, (await Assert.ThrowsAsync<InvalidDataException>(async () => await client.GetAllAsync([PageId], TimeSpan.Zero, ct).ToListAsync(ct))).Message);
+        if (message is null) Assert.Equal(pending ? 0 : 1, (await client.GetAllAsync([DocumentId], TimeSpan.Zero, ct).ToListAsync(ct)).Count);
+        else Assert.Equal(message, (await Assert.ThrowsAsync<InvalidDataException>(async () => await client.GetAllAsync([DocumentId], TimeSpan.Zero, ct).ToListAsync(ct))).Message);
     }
 
     [Theory]
     [InlineData("REFUSED", "problem", "problem")]
     [InlineData("FAILED", "problem", "problem")]
     [InlineData("FAILED", "fetchedAt", "fetchedAt")]
-    public async Task A_page_not_read_without_its_problem_or_fetch_time_refuses_the_answer(string status, string property, string field)
+    public async Task A_document_not_read_without_its_problem_or_fetch_time_refuses_the_answer(string status, string property, string field)
     {
-        var document = JsonNode.Parse($$"""{"pageId":"{{PageId}}","url":"{{Url}}","status":"{{status}}","requestedAt":"2026-12-05T00:00:00+00:00","fetchedAt":"2026-12-05T00:00:00+00:00","problem":"ROBOTS_DISALLOWED"}""")!.AsObject();
-        var whole = (await Client(PlatformStub.Page(PageId, document.ToJsonString())).GetAsync(PageId, TestContext.Current.CancellationToken))!;
-        Assert.Equal((Enum.Parse<PageStatus>(status, ignoreCase: true), "ROBOTS_DISALLOWED"), (whole.Status, whole.Problem));
+        var document = JsonNode.Parse($$"""{"documentId":"{{DocumentId}}","url":"{{Url}}","status":"{{status}}","requestedAt":"2026-12-05T00:00:00+00:00","fetchedAt":"2026-12-05T00:00:00+00:00","problem":"ROBOTS_DISALLOWED"}""")!.AsObject();
+        var whole = (await Client(PlatformStub.Document(DocumentId, document.ToJsonString())).GetAsync(DocumentId, TestContext.Current.CancellationToken))!;
+        Assert.Equal((Enum.Parse<DocumentStatus>(status, ignoreCase: true), "ROBOTS_DISALLOWED"), (whole.Status, whole.Problem));
         document.Remove(property);
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            Client(PlatformStub.Page(PageId, document.ToJsonString())).GetAsync(PageId, TestContext.Current.CancellationToken));
+            Client(PlatformStub.Document(DocumentId, document.ToJsonString())).GetAsync(DocumentId, TestContext.Current.CancellationToken));
 
         Assert.Equal($"The platform's document lacks a valid {field}.", e.Message);
     }
@@ -417,35 +417,35 @@ public class PlatformDocumentsTests
     [InlineData("""{"schemaVersion":1,"document":{}}""", "no valid schemaVersion")]
     [InlineData("""{"schemaVersion":"2","document":{}}""", "no valid schemaVersion")]
     [InlineData("""{"schemaVersion":2}""", "lacks a valid document")]
-    [InlineData("""{"schemaVersion":2,"document":{"url":"x"}}""", "lacks a valid pageId")]
-    [InlineData("""{"schemaVersion":2,"document":{"pageId":"QZMARK7","url":"x","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00"}}""", "another page than the one asked for")]
-    public async Task An_answer_of_another_schema_or_page_is_refused(string answer, string message)
+    [InlineData("""{"schemaVersion":2,"document":{"url":"x"}}""", "lacks a valid documentId")]
+    [InlineData("""{"schemaVersion":2,"document":{"documentId":"QZMARK7","url":"x","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00"}}""", "another document than the one asked for")]
+    public async Task An_answer_of_another_schema_or_document_is_refused(string answer, string message)
     {
         var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            Client(PlatformStub.Replying(HttpStatusCode.OK, answer)).GetAsync(PageId, TestContext.Current.CancellationToken));
+            Client(PlatformStub.Replying(HttpStatusCode.OK, answer)).GetAsync(DocumentId, TestContext.Current.CancellationToken));
 
         Assert.Contains(message, e.Message, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData(HttpStatusCode.Accepted, "page", "The platform answered readUrls with 202; the contract answers 200.")]
-    [InlineData(HttpStatusCode.OK, "two", "The platform answered readUrls for another number of pages than asked.")]
+    [InlineData(HttpStatusCode.OK, "two", "The platform answered readUrls for another number of documents than asked.")]
     [InlineData(HttpStatusCode.OK, "rule", "The platform answered a rule for a URL sent canonical.")]
     [InlineData(HttpStatusCode.OK, "null", "The platform's document lacks a valid receipt.")]
-    [InlineData(HttpStatusCode.OK, "other", "The platform answered with another page than the one asked for.")]
+    [InlineData(HttpStatusCode.OK, "other", "The platform answered with another document than the one asked for.")]
     [InlineData(HttpStatusCode.OK, "url", "The platform's document lacks a valid url.")]
     [InlineData(HttpStatusCode.OK, "fetched", "The platform's document lacks a valid fetchedAt.")]
     [InlineData(HttpStatusCode.OK, "problem", "The platform's document lacks a valid problem.")]
-    [InlineData(HttpStatusCode.OK, "text", "The platform's answer is not the readUrls JSON (at $.pages[0].receipt.text).")]
+    [InlineData(HttpStatusCode.OK, "text", "The platform's answer is not the readUrls JSON (at $.documents[0].receipt.text).")]
     public async Task A_readUrls_answer_not_the_contract_s_is_refused(HttpStatusCode status, string entries, string message)
     {
         var body = entries switch
         {
             "page" => Receipts(PendingReceipt),
             "two" => Receipts(PendingReceipt, PendingReceipt),
-            "rule" => """{"schemaVersion":2,"pages":[{"rule":"not http or https"}]}""",
-            "null" => """{"schemaVersion":2,"pages":[null]}""",
-            "other" => Receipts(PendingReceipt.Replace(PageId.ToString(), new string('f', 64), StringComparison.Ordinal)),
+            "rule" => """{"schemaVersion":2,"documents":[{"rule":"not http or https"}]}""",
+            "null" => """{"schemaVersion":2,"documents":[null]}""",
+            "other" => Receipts(PendingReceipt.Replace(DocumentId.ToString(), new string('f', 64), StringComparison.Ordinal)),
             "url" => Receipts(PendingReceipt.Replace("case/7", "case/8", StringComparison.Ordinal)),
             "fetched" => Receipts(PendingReceipt.Replace("PENDING", "READ", StringComparison.Ordinal)),
             "problem" => Receipts(PendingReceipt.Replace("\"PENDING\"", "\"FAILED\",\"fetchedAt\":\"2026-12-05T00:00:00+00:00\"", StringComparison.Ordinal)),
@@ -468,12 +468,12 @@ public class PlatformDocumentsTests
     [InlineData("""{"status":"UNANSWERED","organised":false,"parties":[],"version":"m:0123456789ab"}""", PageJudgmentStatus.Unanswered, null, null, 0)]
     public async Task A_page_judgment_the_judgment_can_give_is_taken(string judgment, PageJudgmentStatus status, PageCategory? category, PageTier? tier, int parties)
     {
-        var document = JsonNode.Parse(ReadPage())!.AsObject();
-        document["judgment"] = WithVersion(judgment.Replace("{wang}", Wang, StringComparison.Ordinal));
+        var document = JsonNode.Parse(ReadDocument())!.AsObject();
+        document["pageJudgment"] = WithVersion(judgment.Replace("{wang}", Wang, StringComparison.Ordinal));
 
-        var page = await Client(PlatformStub.Page(PageId, document.ToJsonString())).GetAsync(PageId, TestContext.Current.CancellationToken);
+        var read = await Client(PlatformStub.Document(DocumentId, document.ToJsonString())).GetAsync(DocumentId, TestContext.Current.CancellationToken);
 
-        Assert.Equal((status, category, tier, parties), (page!.Judgment!.Status, page.Judgment.Category, page.Judgment.Tier, page.Judgment.Parties.Count));
+        Assert.Equal((status, category, tier, parties), (read!.PageJudgment!.Status, read.PageJudgment.Category, read.PageJudgment.Tier, read.PageJudgment.Parties.Count));
     }
 
     private static JsonObject WithVersion(string judgment)
@@ -484,56 +484,56 @@ public class PlatformDocumentsTests
     }
 
     [Theory]
-    [InlineData("""{"organised":false,"parties":[]}""", "judgment.status")]
-    [InlineData("""{"status":"JUDGED","organised":false,"tier":"KEY","parties":[]}""", "judgment.category")]
-    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":false,"parties":[]}""", "judgment.tier")]
-    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"REFERENCE","parties":[]}""", "judgment.tier")]
-    [InlineData("""{"status":"JUDGED","category":"SCAM_CLAIM","organised":true,"tier":"REFERENCE","parties":[]}""", "judgment.tier")]
-    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":true,"tier":"KEY","parties":[]}""", "judgment.organised")]
-    [InlineData("""{"status":"JUDGED","category":"NONE","organised":false,"tier":"NOT_NEGATIVE","parties":[{wang}]}""", "judgment.parties")]
-    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[{wang31}]}""", "judgment.parties")]
-    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[{"name":" ","kind":"PERSON"}]}""", "judgment.parties[0].name")]
-    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[{wang},{"name":"李四","kind":"PERSON"}]}""", "judgment.parties[1].name")]
-    [InlineData("""{"status":"UNANSWERED","category":"CRIME","organised":false,"parties":[]}""", "$.document.judgment")]
-    [InlineData("""{"status":"UNANSWERED","organised":false,"tier":"KEY","parties":[]}""", "$.document.judgment")]
-    [InlineData("""{"status":"UNANSWERED","organised":true,"parties":[]}""", "$.document.judgment")]
-    [InlineData("""{"status":"UNANSWERED","organised":false,"parties":[{wang}]}""", "$.document.judgment")]
-    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[],"version":" "}""", "judgment.version")]
-    [InlineData("""{"status":"UNANSWERED","organised":false,"parties":[],"version":"{long}"}""", "judgment.version")]
+    [InlineData("""{"organised":false,"parties":[]}""", "pageJudgment.status")]
+    [InlineData("""{"status":"JUDGED","organised":false,"tier":"KEY","parties":[]}""", "pageJudgment.category")]
+    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":false,"parties":[]}""", "pageJudgment.tier")]
+    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"REFERENCE","parties":[]}""", "pageJudgment.tier")]
+    [InlineData("""{"status":"JUDGED","category":"SCAM_CLAIM","organised":true,"tier":"REFERENCE","parties":[]}""", "pageJudgment.tier")]
+    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":true,"tier":"KEY","parties":[]}""", "pageJudgment.organised")]
+    [InlineData("""{"status":"JUDGED","category":"NONE","organised":false,"tier":"NOT_NEGATIVE","parties":[{wang}]}""", "pageJudgment.parties")]
+    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[{wang31}]}""", "pageJudgment.parties")]
+    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[{"name":" ","kind":"PERSON"}]}""", "pageJudgment.parties[0].name")]
+    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[{wang},{"name":"李四","kind":"PERSON"}]}""", "pageJudgment.parties[1].name")]
+    [InlineData("""{"status":"UNANSWERED","category":"CRIME","organised":false,"parties":[]}""", "$.document.pageJudgment")]
+    [InlineData("""{"status":"UNANSWERED","organised":false,"tier":"KEY","parties":[]}""", "$.document.pageJudgment")]
+    [InlineData("""{"status":"UNANSWERED","organised":true,"parties":[]}""", "$.document.pageJudgment")]
+    [InlineData("""{"status":"UNANSWERED","organised":false,"parties":[{wang}]}""", "$.document.pageJudgment")]
+    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[],"version":" "}""", "pageJudgment.version")]
+    [InlineData("""{"status":"UNANSWERED","organised":false,"parties":[],"version":"{long}"}""", "pageJudgment.version")]
     public async Task A_page_judgment_the_judgment_cannot_give_refuses_the_answer(string judgment, string at)
     {
-        var document = JsonNode.Parse(ReadPage())!.AsObject();
-        document["judgment"] = WithVersion(judgment.Replace("{wang31}", string.Join(",", Enumerable.Repeat(Wang, 31)), StringComparison.Ordinal)
+        var document = JsonNode.Parse(ReadDocument())!.AsObject();
+        document["pageJudgment"] = WithVersion(judgment.Replace("{wang31}", string.Join(",", Enumerable.Repeat(Wang, 31)), StringComparison.Ordinal)
             .Replace("{wang}", Wang, StringComparison.Ordinal).Replace("{long}", new string('v', 201), StringComparison.Ordinal));
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            Client(PlatformStub.Page(PageId, document.ToJsonString())).GetAsync(PageId, TestContext.Current.CancellationToken));
+            Client(PlatformStub.Document(DocumentId, document.ToJsonString())).GetAsync(DocumentId, TestContext.Current.CancellationToken));
 
         Assert.Contains(at, e.Message, StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData("PERSON", "The platform's document holds no valid value at $.document.judgment.parties[1].")]
+    [InlineData("PERSON", "The platform's document holds no valid value at $.document.pageJudgment.parties[1].")]
     [InlineData("FIRM", null)]
     public async Task A_party_given_twice_refuses_the_answer(string secondKind, string? message)
     {
-        var document = JsonNode.Parse(ReadPage())!.AsObject();
-        document["judgment"] = WithVersion($$"""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[{{Wang}},{"name":"張文華","kind":"{{secondKind}}"}]}""");
-        var client = Client(PlatformStub.Page(PageId, document.ToJsonString()));
+        var document = JsonNode.Parse(ReadDocument())!.AsObject();
+        document["pageJudgment"] = WithVersion($$"""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[{{Wang}},{"name":"張文華","kind":"{{secondKind}}"}]}""");
+        var client = Client(PlatformStub.Document(DocumentId, document.ToJsonString()));
 
-        if (message is null) Assert.Equal(2, (await client.GetAsync(PageId, TestContext.Current.CancellationToken))!.Judgment!.Parties.Count);
-        else Assert.Equal(message, (await Assert.ThrowsAsync<InvalidDataException>(() => client.GetAsync(PageId, TestContext.Current.CancellationToken))).Message);
+        if (message is null) Assert.Equal(2, (await client.GetAsync(DocumentId, TestContext.Current.CancellationToken))!.PageJudgment!.Parties.Count);
+        else Assert.Equal(message, (await Assert.ThrowsAsync<InvalidDataException>(() => client.GetAsync(DocumentId, TestContext.Current.CancellationToken))).Message);
     }
 
     [Fact]
     public async Task A_page_judgment_on_a_page_not_read_refuses_the_answer()
     {
-        var document = JsonNode.Parse($$"""{"pageId":"{{PageId}}","url":"{{Url}}","status":"REFUSED","requestedAt":"2026-12-05T00:00:00+00:00","fetchedAt":"2026-12-05T00:00:00+00:00","problem":"ROBOTS_DISALLOWED"}""")!.AsObject();
-        document["judgment"] = WithVersion("""{"status":"UNANSWERED","organised":false,"parties":[]}""");
+        var document = JsonNode.Parse($$"""{"documentId":"{{DocumentId}}","url":"{{Url}}","status":"REFUSED","requestedAt":"2026-12-05T00:00:00+00:00","fetchedAt":"2026-12-05T00:00:00+00:00","problem":"ROBOTS_DISALLOWED"}""")!.AsObject();
+        document["pageJudgment"] = WithVersion("""{"status":"UNANSWERED","organised":false,"parties":[]}""");
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            Client(PlatformStub.Page(PageId, document.ToJsonString())).GetAsync(PageId, TestContext.Current.CancellationToken));
+            Client(PlatformStub.Document(DocumentId, document.ToJsonString())).GetAsync(DocumentId, TestContext.Current.CancellationToken));
 
-        Assert.Equal("The platform's document holds no valid value at $.document.judgment.", e.Message);
+        Assert.Equal("The platform's document holds no valid value at $.document.pageJudgment.", e.Message);
     }
 }

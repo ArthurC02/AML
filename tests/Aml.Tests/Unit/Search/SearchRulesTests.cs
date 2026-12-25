@@ -1,4 +1,4 @@
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel;
 
@@ -123,18 +123,18 @@ public class SearchRulesTests
 
     [Theory]
     [InlineData("https://a.news.example.com/a", "news.example.com", "NOT_ALLOWED", null)]
-    [InlineData("https://x.a.example.com/a", ".example.com", "KEPT", null)]
+    [InlineData("https://x.a.example.com/a", ".example.com", "ALLOWED", null)]
     [InlineData("https://example.com/a", ".example.com", "NOT_ALLOWED", null)]
     [InlineData("https://evil-example.com/a", ".example.com", "NOT_ALLOWED", null)]
     [InlineData("https://example.com.evil.test/a", ".example.com", "NOT_ALLOWED", null)]
-    [InlineData("https://例子.台灣/a", "例子.台灣", "KEPT", null)]
+    [InlineData("https://例子.台灣/a", "例子.台灣", "ALLOWED", null)]
     [InlineData("https://news.example.com:8443/a", "news.example.com", "URL_REFUSED", "a port other than 80 or 443")]
     [InlineData("https://news.example.com/a", null, "NOT_ALLOWED", null)]
     public void A_result_is_kept_only_when_its_canonical_host_is_allowed(string url, string? entry, string outcome, string? rule)
     {
         var result = Assert.Single(Filtered([[new WebSearchResult(1, url, "t", "snippet")]], entry is null ? [] : [PageHosts.Entry(entry)!]));
         Assert.Equal((outcome, rule), (EnumCodes.Code(result.Outcome), result.Rule));
-        Assert.Equal(outcome == "KEPT" ? PageId.Of(PageUrl.Read(url).Canonical!) : null, result.PageId);
+        Assert.Equal(outcome == "ALLOWED" ? DocumentId.Of(PageUrl.Read(url).Canonical!) : null, result.DocumentId);
     }
 
     private static IReadOnlyList<SearchResult> Filtered(IReadOnlyList<IReadOnlyList<WebSearchResult>> queries, string[] entries) =>
@@ -151,22 +151,22 @@ public class SearchRulesTests
 
         var results = Filtered([first, second], ["news.example.com"]);
 
-        Assert.Equal([(1, 1, "KEPT"), (1, 2, "KEPT"), (1, 3, "DUPLICATE_URL"), (2, 1, "DUPLICATE_URL"), (2, 2, "NOT_ALLOWED"), (2, 3, "NOT_ALLOWED"), (2, 4, "KEPT")],
+        Assert.Equal([(1, 1, "ALLOWED"), (1, 2, "ALLOWED"), (1, 3, "DUPLICATE_URL"), (2, 1, "DUPLICATE_URL"), (2, 2, "NOT_ALLOWED"), (2, 3, "NOT_ALLOWED"), (2, 4, "ALLOWED")],
             results.Select(r => (r.Query, r.Rank, EnumCodes.Code(r.Outcome))));
-        Assert.Equal([PageId.Of("https://news.example.com/a"), PageId.Of("https://news.example.com/b"), PageId.Of("https://news.example.com/c")], results.Select(r => r.PageId).OfType<PageId>());
+        Assert.Equal([DocumentId.Of("https://news.example.com/a"), DocumentId.Of("https://news.example.com/b"), DocumentId.Of("https://news.example.com/c")], results.Select(r => r.DocumentId).OfType<DocumentId>());
     }
 
     [Fact]
-    public void A_run_counts_the_pages_it_should_have_read_and_did_not()
+    public void A_run_counts_the_documents_it_should_have_read_and_did_not()
     {
         static string Url(string page) => $"https://news.example.com/{page}";
-        static SearchResult Kept(string page, PageOutcome use) => new(1, 1, Url(page), null, SearchResultOutcome.Kept, PageId: PageId.Of(Url(page)), Use: use);
+        static SearchResult Kept(string page, DocumentOutcome use) => new(1, 1, Url(page), null, SearchResultOutcome.Allowed, DocumentId: DocumentId.Of(Url(page)), Use: use);
         static SearchResult Unsent(int query, string page) => new(query, 1, Url(page), null, SearchResultOutcome.NotSubmitted);
-        IReadOnlyList<SearchResult> read = [Kept("d", PageOutcome.Pinned), Unsent(2, "d"), Kept("e", PageOutcome.JudgedNotNegative), Kept("f", PageOutcome.PageOffAllowlist),
+        IReadOnlyList<SearchResult> read = [Kept("d", DocumentOutcome.Pinned), Unsent(2, "d"), Kept("e", DocumentOutcome.JudgedNotNegative), Kept("f", DocumentOutcome.PageOffAllowlist),
             new(1, 5, "https://other.example.org/x", null, SearchResultOutcome.NotAllowed)];
 
         Assert.Equal(0, FoundPages.NotRead(read));
-        Assert.Equal(3, FoundPages.NotRead([.. read, Kept("a", PageOutcome.PageNotRead), Unsent(1, "b"), Unsent(2, "b#top"), Kept("c", PageOutcome.PageNotSettled)]));
+        Assert.Equal(3, FoundPages.NotRead([.. read, Kept("a", DocumentOutcome.DocumentNotRead), Unsent(1, "b"), Unsent(2, "b#top"), Kept("c", DocumentOutcome.DocumentNotSettled)]));
     }
 
     [Theory]
@@ -177,15 +177,15 @@ public class SearchRulesTests
     [InlineData("READ", "JUDGED", "KEY", "https://news.example.com/moved", "PINNED")]
     [InlineData("READ", "JUDGED", "KEY", "https://a.news.example.com/moved", "PAGE_OFF_ALLOWLIST")]
     [InlineData("READ", "JUDGED", "NOT_NEGATIVE", "https://evil.example.org/x", "PAGE_OFF_ALLOWLIST")]
-    [InlineData("REFUSED", null, null, null, "PAGE_NOT_READ")]
+    [InlineData("REFUSED", null, null, null, "DOCUMENT_NOT_READ")]
     public void A_found_page_is_pinned_only_when_read_on_an_allowed_host_and_not_judged_not_negative(string status, string? judged, string? tier, string? finalUrl, string use)
     {
         var judgment = judged is null ? null : new PageJudgment(EnumCodes.ParseCode<PageJudgmentStatus>(judged), null, false,
             tier is null ? null : EnumCodes.ParseCode<PageTier>(tier), [], "v");
-        var page = new PageRecord(PageId.Parse(new string('a', 64)), "https://news.example.com/a", EnumCodes.ParseCode<PageStatus>(status), DateTimeOffset.UnixEpoch,
-            FinalUrl: finalUrl, Judgment: judgment);
-        var settled = FoundPages.Settle(new SearchResult(1, 1, page.Url, null, SearchResultOutcome.Kept, PageId: page.PageId), page, ["news.example.com"]);
-        Assert.Equal((status, judged, tier, use), (EnumCodes.Code(settled.PageStatus!.Value), settled.JudgmentStatus is { } j ? EnumCodes.Code(j) : null,
+        var document = new DocumentRecord(DocumentId.Parse(new string('a', 64)), "https://news.example.com/a", EnumCodes.ParseCode<DocumentStatus>(status), DateTimeOffset.UnixEpoch,
+            FinalUrl: finalUrl, PageJudgment: judgment);
+        var settled = FoundPages.Settle(new SearchResult(1, 1, document.Url, null, SearchResultOutcome.Allowed, DocumentId: document.DocumentId), document, ["news.example.com"]);
+        Assert.Equal((status, judged, tier, use), (EnumCodes.Code(settled.DocumentStatus!.Value), settled.JudgmentStatus is { } j ? EnumCodes.Code(j) : null,
             settled.Tier is { } t ? EnumCodes.Code(t) : null, settled.Use is { } u ? EnumCodes.Code(u) : null));
     }
 }

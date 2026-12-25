@@ -2,7 +2,7 @@ extern alias platform;
 using System.Collections.Concurrent;
 using System.Text;
 using System.Threading.Channels;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using platform::Aml.Platform.PublicTextReading;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
@@ -61,22 +61,22 @@ public class DocumentLinesTests
         clock.Advance(by);
     }
 
-    private static string Page(string id) => $$"""{"schemaVersion":2,"pageId":"{{id}}","document":null}""";
+    private static string Document(string id) => $$"""{"schemaVersion":2,"documentId":"{{id}}","document":null}""";
 
-    private static SettledPage None(string id) => new(PageId.Parse(id), null);
+    private static SettledDocument None(string id) => new(DocumentId.Parse(id), null);
 
     [Fact]
     public async Task An_id_of_another_shape_is_answered_first_as_asked()
     {
         var ct = TestContext.Current.CancellationToken;
-        var pages = Channel.CreateUnbounded<SettledPage>();
+        var documents = Channel.CreateUnbounded<SettledDocument>();
         var sink = new Sink();
-        await pages.Writer.WriteAsync(None(A), ct);
-        pages.Writer.Complete();
+        await documents.Writer.WriteAsync(None(A), ct);
+        documents.Writer.Complete();
 
-        await DocumentLines.WriteAsync(sink, [A, "QZMARK7", ""], pages.Reader.ReadAllAsync(ct), new ManualTimeProvider(T0), ct);
+        await DocumentLines.WriteAsync(sink, [A, "QZMARK7", ""], documents.Reader.ReadAllAsync(ct), new ManualTimeProvider(T0), ct);
 
-        Assert.Equal([Page("QZMARK7"), Page(""), Page(A), """{"schemaVersion":2,"end":true,"complete":true,"pending":[]}"""], sink.Lines);
+        Assert.Equal([Document("QZMARK7"), Document(""), Document(A), """{"schemaVersion":2,"end":true,"complete":true,"pending":[]}"""], sink.Lines);
     }
 
     [Fact]
@@ -84,11 +84,11 @@ public class DocumentLinesTests
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
-        var pages = Channel.CreateUnbounded<SettledPage>();
+        var documents = Channel.CreateUnbounded<SettledDocument>();
         var sink = new Sink();
-        await pages.Writer.WriteAsync(None(A), ct);
+        await documents.Writer.WriteAsync(None(A), ct);
 
-        var writing = DocumentLines.WriteAsync(sink, [A, B], pages.Reader.ReadAllAsync(ct), clock, ct);
+        var writing = DocumentLines.WriteAsync(sink, [A, B], documents.Reader.ReadAllAsync(ct), clock, ct);
         await LinesAsync(sink, 1, ct);
         await AdvanceAsync(clock, GetDocumentsRequest.HeartbeatInterval, ct);
         await LinesAsync(sink, 2, ct);
@@ -96,26 +96,26 @@ public class DocumentLinesTests
         Assert.Equal(2, sink.Lines.Length);
         clock.Advance(TimeSpan.FromSeconds(1));
         await LinesAsync(sink, 3, ct);
-        await pages.Writer.WriteAsync(None(B), ct);
-        pages.Writer.Complete();
+        await documents.Writer.WriteAsync(None(B), ct);
+        documents.Writer.Complete();
         await writing;
 
         string waiting = $$"""{"schemaVersion":2,"waiting":["{{B}}"]}""";
-        Assert.Equal([Page(A), waiting, waiting, Page(B), """{"schemaVersion":2,"end":true,"complete":true,"pending":[]}"""], sink.Lines);
+        Assert.Equal([Document(A), waiting, waiting, Document(B), """{"schemaVersion":2,"end":true,"complete":true,"pending":[]}"""], sink.Lines);
     }
 
     [Fact]
     public async Task The_last_line_names_the_ids_never_yielded()
     {
         var ct = TestContext.Current.CancellationToken;
-        var pages = Channel.CreateUnbounded<SettledPage>();
+        var documents = Channel.CreateUnbounded<SettledDocument>();
         var sink = new Sink();
-        await pages.Writer.WriteAsync(None(A), ct);
-        pages.Writer.Complete();
+        await documents.Writer.WriteAsync(None(A), ct);
+        documents.Writer.Complete();
 
-        await DocumentLines.WriteAsync(sink, [A, B, B], pages.Reader.ReadAllAsync(ct), new ManualTimeProvider(T0), ct);
+        await DocumentLines.WriteAsync(sink, [A, B, B], documents.Reader.ReadAllAsync(ct), new ManualTimeProvider(T0), ct);
 
-        Assert.Equal([Page(A), $$"""{"schemaVersion":2,"end":true,"complete":false,"pending":["{{B}}"]}"""], sink.Lines);
+        Assert.Equal([Document(A), $$"""{"schemaVersion":2,"end":true,"complete":false,"pending":["{{B}}"]}"""], sink.Lines);
     }
 
     private sealed class Broken : Stream
@@ -134,7 +134,7 @@ public class DocumentLinesTests
         public override void SetLength(long value) => throw new NotSupportedException();
     }
 
-    private static async IAsyncEnumerable<SettledPage> Waiting(TimeProvider clock, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+    private static async IAsyncEnumerable<SettledDocument> Waiting(TimeProvider clock, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
     {
         await Task.Delay(TimeSpan.FromSeconds(300), clock, ct);
         yield break;
@@ -159,17 +159,17 @@ public class DocumentLinesTests
     public async Task A_failure_or_a_cancellation_ends_the_stream_without_its_last_line(bool cancelled)
     {
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var pages = Channel.CreateUnbounded<SettledPage>();
+        var documents = Channel.CreateUnbounded<SettledDocument>();
         var sink = new Sink();
-        await pages.Writer.WriteAsync(None(A), cancel.Token);
+        await documents.Writer.WriteAsync(None(A), cancel.Token);
 
-        var writing = DocumentLines.WriteAsync(sink, [A, B], pages.Reader.ReadAllAsync(cancel.Token), new ManualTimeProvider(T0), cancel.Token);
+        var writing = DocumentLines.WriteAsync(sink, [A, B], documents.Reader.ReadAllAsync(cancel.Token), new ManualTimeProvider(T0), cancel.Token);
         await LinesAsync(sink, 1, TestContext.Current.CancellationToken);
         if (cancelled) await cancel.CancelAsync();
-        else pages.Writer.Complete(new InvalidOperationException("the store failed"));
+        else documents.Writer.Complete(new InvalidOperationException("the store failed"));
 
         var e = await Assert.ThrowsAnyAsync<Exception>(() => writing);
         Assert.Equal(cancelled, e is OperationCanceledException);
-        Assert.Equal([Page(A)], sink.Lines);
+        Assert.Equal([Document(A)], sink.Lines);
     }
 }

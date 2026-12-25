@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.PublicTextReading.Web;
 using Aml.Infra.PublicTextReading.Web.Fetch;
 
@@ -32,7 +32,7 @@ public class FetchBoundaryTests
 
         var got = await fetcher.GetAsync(new Uri("https://news.example.test/hop/0"), Ct);
 
-        Assert.Equal((problem, problem is null, false), (got.Problem, got.Page is not null, got.Transient));
+        Assert.Equal((problem, problem is null, false), (got.Problem, got.Page is not null, got.Retryable));
         Assert.Equal(Math.Min(redirects, Aml.Infra.Net.Replies.MaxRedirects) + 1, stub.Requested.Count(p => p.StartsWith("/hop/", StringComparison.Ordinal)));
     }
 
@@ -165,7 +165,7 @@ public class FetchBoundaryTests
     [Theory]
     [InlineData(0, null)]
     [InlineData(1, "TEXT_TOO_LONG")]
-    public async Task A_page_text_over_the_contract_s_limit_is_refused_and_one_at_it_is_read(int over, string? problem)
+    public async Task A_document_text_over_the_contract_s_limit_is_refused_and_one_at_it_is_read(int over, string? problem)
     {
         var text = new string('a', ReadTextItem.MaxTextLength + over);
         var stub = WebStub.ByPath(p => p == "/robots.txt" ? NoRobots : Html($"<html><body><article><p>{text}</p></article></body></html>"));
@@ -173,7 +173,7 @@ public class FetchBoundaryTests
 
         var page = await WebPages.ReadAsync(fetcher, new Uri("https://news.example.test/long"), Ct);
 
-        Assert.Equal((problem, false, problem is null ? ReadTextItem.MaxTextLength : -1), (page.Problem, page.Transient, page.Text?.Length ?? -1));
+        Assert.Equal((problem, false, problem is null ? ReadTextItem.MaxTextLength : -1), (page.Problem, page.Retryable, page.Text?.Length ?? -1));
         Assert.NotNull(page.ContentHash);
     }
 }

@@ -18,7 +18,7 @@ public sealed record NameFrequencySettings(double DependenceFactor, int MaxNames
 public sealed record NameFrequencyCountry(NameFrequencyProfile Profile, NameFrequencySettings Settings)
 {
     public NamesakeJudgement? Judge(string name, Gender? gender) =>
-        NameFrequency.Estimate(name, gender, Profile, Settings.DependenceFactor) is { } e ? new(e, Settings.MaxNamesakes) : null;
+        Profile.Estimate(name, gender, Settings.DependenceFactor) is { } e ? new(e, Settings.MaxNamesakes) : null;
 }
 
 public sealed record NamesakeJudgement(NameEstimate Estimate, int Limit)

@@ -6,7 +6,7 @@ using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Infra.PublicTextReading.Web.Html;
@@ -35,13 +35,13 @@ public sealed class UnitWarmUp
         const string text = "臺北地檢署偵結一起詐欺案，被告王大明涉嫌以投資名義吸收資金，依詐欺及洗錢罪嫌提起公訴。";
         var page = MainText.FromHtml(System.Text.Encoding.UTF8.GetBytes(
             $"<html><head><meta property='article:published_time' content='2026-11-20'></head><body><article><p>{text}</p></article></body></html>"));
-        var id = PageId.Parse(new string('0', 64));
-        var record = new PageRecord(id, "https://news.example.test/a", PageStatus.Read, DateTimeOffset.UnixEpoch, null, "https://news.example.test/a",
-            "text/html", "詐欺案", DateTimeOffset.UnixEpoch, "C0FFEE", page.Text, PageReadings.Read(id, page.Text, null, []).Persons, []);
-        _ = PageCandidates.Screen(subject, record);
+        var id = DocumentId.Parse(new string('0', 64));
+        var record = new DocumentRecord(id, "https://news.example.test/a", DocumentStatus.Read, DateTimeOffset.UnixEpoch, null, "https://news.example.test/a",
+            "text/html", "詐欺案", DateTimeOffset.UnixEpoch, "C0FFEE", page.Text, DocumentReadings.Read(id, page.Text, null, []).Persons, []);
+        _ = DocumentCandidates.Screen(subject, record);
 
         var input = new CaseInput(subject, [new CandidateRow("王大明", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = profile },
-            new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), [], Pages: [record]);
+            new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), [], Documents: [record]);
         var analysis = CaseAnalyzer.Analyze(input, asOf);
         _ = System.Text.Json.JsonSerializer.Serialize(analysis, AmlJson.Options);
         _ = System.Text.Json.JsonSerializer.Serialize(ExplanationBuilder.Build(input, analysis), AmlJson.Options);

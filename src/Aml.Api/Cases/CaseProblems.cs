@@ -9,8 +9,8 @@ internal static class CaseProblems
 {
     public const string InputIncomplete = "INPUT_INCOMPLETE";
     public const string InputUnreadable = "INPUT_UNREADABLE";
-    public const string PageNotReady = "PAGE_NOT_READY";
-    public const string PageUnusable = "PAGE_UNUSABLE";
+    public const string DocumentNotReady = "DOCUMENT_NOT_READY";
+    public const string DocumentUnusable = "DOCUMENT_UNUSABLE";
     public const string RevisionConflictCode = "REVISION_CONFLICT";
 
     public static ProblemHttpResult RevisionConflict() =>
@@ -19,20 +19,20 @@ internal static class CaseProblems
 
     public static ProblemHttpResult Refused(Aml.Services.Cases.Intake.IntakeRefusal refusal, ProblemHttpResult? upload) => refusal switch
     {
-        Aml.Services.Cases.Intake.PagesRefused pages => Pages(pages),
+        Aml.Services.Cases.Intake.DocumentsRefused documents => Documents(documents),
         Aml.Services.Cases.Intake.UploadRefused => upload ?? throw new InvalidOperationException("An upload refused without the problem its reading gave."),
         _ => throw new InvalidOperationException($"No problem for the refusal {refusal.GetType().Name}."),
     };
 
-    public static ProblemHttpResult Pages(Aml.Services.Cases.Intake.PagesRefused refused) =>
+    public static ProblemHttpResult Documents(Aml.Services.Cases.Intake.DocumentsRefused refused) =>
         refused.Unusable.Count > 0
-            ? Of(PageUnusable, "Some named pages cannot be used.", "Name only pages that GET /api/v1/pages/{pageId} returns READ; a REFUSED or FAILED page can be sent to POST /api/v1/pages again on a later day.",
-                [.. refused.Unusable.Select(p => (object)new { parameter = "pageIds", pageId = p.PageId, status = p.Status, problem = p.Problem })])
-            : Of(StatusCodes.Status409Conflict, PageNotReady, "Some named pages are still being fetched.", "Wait until GET /api/v1/pages/{pageId} returns READ, then send the request again.",
-                [.. refused.NotReady.Select(id => (object)new { parameter = "pageIds", pageId = id, status = "PENDING" })]);
+            ? Of(DocumentUnusable, "Some named documents cannot be used.", "Name only documents that GET /api/v1/documents/{documentId} returns READ; a REFUSED or FAILED one can be sent to POST /api/v1/documents again on a later day.",
+                [.. refused.Unusable.Select(p => (object)new { parameter = "documentIds", documentId = p.DocumentId, status = p.Status, problem = p.Problem })])
+            : Of(StatusCodes.Status409Conflict, DocumentNotReady, "Some named documents are still being fetched.", "Wait until GET /api/v1/documents/{documentId} returns READ, then send the request again.",
+                [.. refused.NotReady.Select(id => (object)new { parameter = "documentIds", documentId = id, status = "PENDING" })]);
 
     private static readonly string PageUrlsFix = $"Send pageUrls with at most {Core.Cases.PageUrls.Max} URLs, each an absolute http or https URL, without a user name or password, "
-        + $"on port 80 or 443, of at most {Core.PublicTextReading.Pages.PageUrl.MaxLength} characters.";
+        + $"on port 80 or 443, of at most {Core.PublicTextReading.Documents.PageUrl.MaxLength} characters.";
 
     public static IEnumerable<object> PageUrlErrors(Core.Cases.PageUrls urls, int? item = null) => urls.TooMany
         ? [Item(new { parameter = "pageUrls", problem = "COUNT" }, item)]

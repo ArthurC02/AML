@@ -55,7 +55,7 @@ Each variable switches on the tests named beside it; without it they skip:
 
 | Variables | Tests |
 |---|---|
-| `AML_NEWS_MODELS=<dir with ner/ and ev/>` | the trained news models on a Case (`NewsModelCaseTests`, `SyntheticPageCaseTests`, `SyntheticPageTests`) |
+| `AML_NEWS_MODELS=<dir with ner/ and ev/>` | the trained news models on a Case (`NewsModelCaseTests`, `SyntheticDocumentCaseTests`, `SyntheticDocumentTests`) |
 | the same with `AML_EVENT_EVIDENCE=<paired-evidence dir>` | the paired evidence loaded beside the pair (`OnnxEventEvidenceParityTests`); `AML_EVENT_EVIDENCE_PARITY=<exported answers>` also compares each evidence model with its exported answers |
 | `AML_STAGE_MODEL=<classifier onnx dir>` | the stage classifier (`StageReaderCaseTests`); with `AML_STAGE_PARITY_ROWS` / `_PRED`, `OnnxStageClassifierParityTests` (at least 99 % agreement) |
 | `AML_EMBEDDING_DIRECTORY` (or `StageModels__EmbeddingDirectory`) and `AML_SECOND_LOOK_EMBED_PARITY=<rows>` | embedding tokens and floats (`SecondLookParityTests`); live parity needs `AML_SECOND_LOOK_PARITY_ROWS`, `StageModels__LlmUrl` and `StageModels__LlmModel` |
@@ -270,7 +270,7 @@ Neither set has a hedged gold fact, so hedged recall is unmeasured. Commands: `A
 
 **No display bar makes a stated fact almost never wrong.** Raising the event threshold to 0.95 keeps 518 and 332 right facts with 56 and 23 wrong; facts both the rules' digest and the models state reach precision 0.89 and 0.95 while keeping 37 % and 54 % of the right ones. The errors are whose step it is and whether it is a prior record, not weak probabilities.
 
-**Can a model role safely clear a suspect?** Not today. Through `PageReadings.Read`, victim precision is 46/51 on dev and 8/9 on dev2, official precision 350/385 and 84/84, and trusting either role would wrongly clear 2 of 192 and 1 of 152 labelled suspects (2 and 5 on annotated Profile subjects). Only a victim's or an official's role word read by the rules concludes `NOT_HIT`; weighing the models' party is a separate change, decided by the count of suspects it would clear.
+**Can a model role safely clear a suspect?** Not today. Through `DocumentReadings.Read`, victim precision is 46/51 on dev and 8/9 on dev2, official precision 350/385 and 84/84, and trusting either role would wrongly clear 2 of 192 and 1 of 152 labelled suspects (2 and 5 on annotated Profile subjects). Only a victim's or an official's role word read by the rules concludes `NOT_HIT`; weighing the models' party is a separate change, decided by the count of suspects it would clear.
 
 ### Current candidate choice
 

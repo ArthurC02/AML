@@ -18,7 +18,7 @@ PublicTextReading.Web
 PublicTextReading.JudicialYuan
 PublicTextReading.Platform
 PublicTextReading.Persistence
-PublicTextReading.GoogleCloud.Pages
+PublicTextReading.GoogleCloud.Documents
 PublicTextReading.GoogleCloud.Judgments
 PublicTextReading.GoogleCloud.Fetch
 PublicTextReading.GoogleCloud.Facts

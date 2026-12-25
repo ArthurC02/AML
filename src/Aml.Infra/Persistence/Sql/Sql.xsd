@@ -29,7 +29,7 @@
       <xs:enumeration value="Job"/>
       <xs:enumeration value="Case"/>
       <xs:enumeration value="List"/>
-      <xs:enumeration value="Page"/>
+      <xs:enumeration value="Document"/>
       <xs:enumeration value="Search"/>
       <xs:enumeration value="JudgmentLookup"/>
     </xs:restriction>

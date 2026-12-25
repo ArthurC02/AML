@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 using Aml.Core.Cases;
 using Aml.Core.Cases.JudgmentLookups;
 using Aml.Core.PublicTextReading.Lookups;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.Cases.Persistence;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.Persistence;
@@ -21,7 +21,7 @@ namespace Aml.Tests;
 
 internal sealed class FakeJudgmentLookup : IJudgmentLookup
 {
-    public static readonly LookupCoverage Covered = new(new DateTimeOffset(2026, 12, 4, 1, 27, 0, TimeSpan.Zero), LookupPages.Collected);
+    public static readonly LookupCoverage Covered = new(new DateTimeOffset(2026, 12, 4, 1, 27, 0, TimeSpan.Zero), DocumentLookups.Collected);
 
     public JudgmentsFound Found { get; set; } = new([], 0, [], Covered);
 
@@ -41,7 +41,7 @@ internal sealed class FakeJudgmentLookup : IJudgmentLookup
 
 internal sealed class PagedJudgments(int pageSize)
 {
-    public IReadOnlyList<PageRecord> Held { get; set; } = [];
+    public IReadOnlyList<DocumentRecord> Held { get; set; } = [];
 
     public int Asked { get; private set; }
 
@@ -72,27 +72,27 @@ internal sealed class LookupJobs
         Job = new CaseLookupJob(store?.Invoke(Store) ?? Store, Documents, cases, analyses, new FakeCaseInputFiles(TxtCaseReader.ReadFiles), new(), clock, platform ?? Platform);
     }
 
-    public static PageRecord Judgment(string id, string text)
+    public static DocumentRecord Judgment(string id, string text)
     {
         var court = JudgmentId.Parse(id);
-        var page = LookupPages.Judgment(text) with { PageId = DocumentKeys.PageOf(court), JudgmentId = court, ContentHash = PageSnapshots.TextHash(text) };
-        return page with { Persons = [.. page.Persons!.Select((p, i) => p with { ProfileKey = ProfileKey.PagePerson(page.PageId, i + 1, court) })] };
+        var document = DocumentLookups.Judgment(text) with { DocumentId = DocumentKeys.IdOf(court), JudgmentId = court, ContentHash = DocumentSnapshots.TextHash(text) };
+        return document with { Persons = [.. document.Persons!.Select((p, i) => p with { ProfileKey = ProfileKey.DocumentPerson(document.DocumentId, i + 1, court) })] };
     }
 
-    public static IReadOnlyList<PageRecord> Judgments(int count) =>
-        [.. Enumerable.Range(1, count).Select(n => Judgment($"TPDM,115,金訴,{n},20260615,1", $"被告{Name}涉嫌詐欺，遭起訴。")).OrderBy(j => j.PageId.ToString(), StringComparer.Ordinal)];
+    public static IReadOnlyList<DocumentRecord> Judgments(int count) =>
+        [.. Enumerable.Range(1, count).Select(n => Judgment($"TPDM,115,金訴,{n},20260615,1", $"被告{Name}涉嫌詐欺，遭起訴。")).OrderBy(j => j.DocumentId.ToString(), StringComparer.Ordinal)];
 
     public JudgmentLookupStore Store { get; }
 
-    public ScriptedPages Documents { get; } = new();
+    public ScriptedDocuments Documents { get; } = new();
 
     public FakeJudgmentLookup Platform { get; } = new();
 
     public CaseLookupJob Job { get; }
 
-    public void Finds(params PageRecord[] judgments)
+    public void Finds(params DocumentRecord[] judgments)
     {
-        foreach (var j in judgments) Documents.Pages[j.PageId] = j;
+        foreach (var j in judgments) Documents.Documents[j.DocumentId] = j;
         Platform.Found = Platform.Found with { Judgments = [.. judgments.Select(j => j.JudgmentId!)] };
     }
 

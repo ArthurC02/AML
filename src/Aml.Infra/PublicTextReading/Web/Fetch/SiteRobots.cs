@@ -1,6 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.Net;
 
 namespace Aml.Infra.PublicTextReading.Web.Fetch;
@@ -28,11 +28,11 @@ internal sealed class SiteRobots
         }
         catch (HttpRequestException e) when (e.InnerException is AddressRefusedException)
         {
-            return (null, PageProblems.UrlNotAllowed);
+            return (null, DocumentProblems.UrlNotAllowed);
         }
         catch (Exception e) when (e is HttpRequestException or IOException or SocketException || e is OperationCanceledException && !ct.IsCancellationRequested)
         {
-            return (null, PageProblems.RobotsUnavailable);
+            return (null, DocumentProblems.RobotsUnavailable);
         }
         if (read.Robots is { } robots) _sites.Remember(gate.Site, robots);
         return read;
@@ -52,7 +52,7 @@ internal sealed class SiteRobots
     {
         if (await UrlGuard.RefusalAsync(at, _resolve, ct).ConfigureAwait(false) is { } refused) return (null, refused, at);
         using var site = await _sites.EnterAsync(at.Authority, robotsGate: false, ct).ConfigureAwait(false);
-        if (!await _sites.WaitTurnAsync(site.Site, robots: null, ct).ConfigureAwait(false)) return (null, PageProblems.RobotsUnavailable, at);
+        if (!await _sites.WaitTurnAsync(site.Site, robots: null, ct).ConfigureAwait(false)) return (null, DocumentProblems.RobotsUnavailable, at);
         using var limit = new CancellationTokenSource(PoliteFetcher.RequestTimeout, _clock);
         using var request = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
         using var reply = await _requests.SendAsync(at, site.Site, Robots.AllowAll, request.Token).ConfigureAwait(false);
@@ -63,6 +63,6 @@ internal sealed class SiteRobots
             var text = await Replies.ReadAtMost(reply, Robots.MaxBytes, request.Token, truncate: true).ConfigureAwait(false);
             return (Robots.Parse(System.Text.Encoding.UTF8.GetString(text!), _agent), null, at);
         }
-        return status is >= 300 and < 500 and not 429 ? (Robots.AllowAll, null, at) : (null, PageProblems.RobotsUnavailable, at);
+        return status is >= 300 and < 500 and not 429 ? (Robots.AllowAll, null, at) : (null, DocumentProblems.RobotsUnavailable, at);
     }
 }

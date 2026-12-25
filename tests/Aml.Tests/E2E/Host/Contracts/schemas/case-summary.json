@@ -1,5 +1,5 @@
 {
-  "$id": "aml:CaseSummary:v18",
+  "$id": "aml:CaseSummary:v19",
   "type": [
     "object",
     "null"
@@ -194,7 +194,7 @@
           "pattern": "^-?(?:0|[1-9]\\d*)$"
         },
         "pending": {
-          "description": "仍在讀取的網頁數：PIN_CASE_PAGES 工作讀完後寫入新的 revision",
+          "description": "仍在讀取的網頁數：PIN_CASE_DOCUMENTS 工作讀完後寫入新的 revision",
           "type": [
             "string",
             "integer"
@@ -202,7 +202,7 @@
           "pattern": "^-?(?:0|[1-9]\\d*)$"
         },
         "notRead": {
-          "description": "未讀入案件的網頁數（PAGE_NOT_READ）",
+          "description": "未讀入案件的網頁數（DOCUMENT_NOT_READ）",
           "type": [
             "string",
             "integer"
@@ -217,7 +217,7 @@
       ],
       "default": null
     },
-    "pageReading": {
+    "documentPinning": {
       "description": "讀取案件網址的工作；案件沒有此工作時省略",
       "type": [
         "object",
@@ -246,7 +246,7 @@
           "pattern": "^-?(?:0|[1-9]\\d*)$"
         },
         "errorCode": {
-          "description": "最近一次的錯誤或延後代碼（如 CASE_PAGES_PENDING），見 /api/v1/codes；完成時為 null",
+          "description": "最近一次的錯誤或延後代碼（如 CASE_DOCUMENTS_PENDING），見 /api/v1/codes；完成時為 null",
           "type": [
             "string",
             "null"
@@ -377,7 +377,7 @@
       "default": null
     },
     "webSearch": {
-      "description": "案件最近一次網頁搜尋未讀取什麼；不是 COMPLETED 或 pagesNotRead 大於 0 時，不得將 result 視為查無相關網頁；從未搜尋時省略",
+      "description": "案件最近一次網頁搜尋未讀取什麼；不是 COMPLETED 或 documentsNotRead 大於 0 時，不得將 result 視為查無相關網頁；從未搜尋時省略",
       "type": [
         "object",
         "null"
@@ -396,7 +396,7 @@
             "FAILED"
           ]
         },
-        "pagesNotRead": {
+        "documentsNotRead": {
           "description": "應讀而未讀取的網頁數；大於 0 時不得視為查無相關網頁；完成前省略",
           "type": [
             "string",

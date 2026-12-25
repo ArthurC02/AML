@@ -4,7 +4,7 @@ namespace Aml.Tests.Unit.SharedKernel;
 public class DocumentKeysTests
 {
     private const string Judgment = "TPDM,115,金訴,7,20261201,1";
-    private const string Page = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    private const string Document = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
     [Theory]
     [InlineData(Judgment, "TPD", "M")]
@@ -42,18 +42,18 @@ public class DocumentKeysTests
     }
 
     [Theory]
-    [InlineData("WEB:" + Page, true)]
+    [InlineData("WEB:" + Document, true)]
     [InlineData("JY:" + Judgment, true)]
     [InlineData("WEB:1", false)]
     [InlineData("JY:1", false)]
     [InlineData("DJ:1", false)]
-    [InlineData(Page, false)]
+    [InlineData(Document, false)]
     [InlineData(null, false)]
-    public void A_key_names_the_page_its_document_is_held_under_and_other_text_is_none(string? text, bool key)
+    public void A_key_names_the_document_its_document_is_held_under_and_other_text_is_none(string? text, bool key)
     {
-        Assert.Equal(key, DocumentKeys.TryRead(text, out var source, out var page));
+        Assert.Equal(key, DocumentKeys.TryRead(text, out var source, out var document));
         if (!key) return;
         var judgment = source == DocumentSource.Judgment ? JudgmentId.Parse(Judgment) : null;
-        Assert.Equal((text, judgment is null ? PageId.Parse(Page) : PageId.Of("JY:" + Judgment)), (DocumentKeys.Of(page, judgment), page));
+        Assert.Equal((text, judgment is null ? DocumentId.Parse(Document) : DocumentId.Of("JY:" + Judgment)), (DocumentKeys.Of(document, judgment), document));
     }
 }

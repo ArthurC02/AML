@@ -28,12 +28,12 @@ if (!builder.Services.AddPlatformReadings(builder.Configuration, batchOptions))
     builder.Services.AddNewsModel(builder.Configuration);
     builder.Services.AddStageModels(builder.Configuration, batchOptions);
     builder.Services.AddSingleton<INewsStageReadings, InProcessNewsStageReadings>();
-    builder.Services.AddPageReading();
+    builder.Services.AddDocumentReading();
     builder.Services.AddGroundingSearch(builder.Configuration);
 }
 else
 {
-    builder.Services.AddPageJobOwner();
+    builder.Services.AddDocumentJobOwner();
 }
 builder.Services.AddLists();
 builder.Services.AddSearchRuns(builder.Configuration, batchOptions);
@@ -45,7 +45,7 @@ builder.Services.AddExceptionHandler<PlatformUnavailableProblemHandler>();
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
     o.SerializerOptions.TypeInfoResolver = o.SerializerOptions.TypeInfoResolver?
-        .WithAddedModifier(RequestFields.RefuseUnknown(typeof(BatchItemRequest), typeof(FindCasesRequest), typeof(SearchProfilesRequest), typeof(PageRequest),
+        .WithAddedModifier(RequestFields.RefuseUnknown(typeof(BatchItemRequest), typeof(FindCasesRequest), typeof(SearchProfilesRequest), typeof(DocumentRequest),
             typeof(CaseUploadForm), typeof(ReanalysisForm)));
     o.SerializerOptions.AllowDuplicateProperties = false;
 });
@@ -77,7 +77,7 @@ var api = app.MapGroup(BusinessApi.Root).ProducesProblems(StatusCodes.Status500I
 api.MapCases();
 api.MapBatches();
 api.MapProfiles();
-api.MapPages();
+api.MapNewsDocuments();
 api.MapCaseSearches();
 api.MapSearches();
 api.MapCaseLookups();

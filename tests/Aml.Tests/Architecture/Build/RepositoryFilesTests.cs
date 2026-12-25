@@ -56,7 +56,7 @@ public class RepositoryFilesTests
         var job = catalog.Root!.Elements(ns + "module").Single(m => (string?)m.Attribute("name") == "Job").Elements(ns + "statement").ToList();
 
         Assert.Contains("job", tables);
-        Assert.Contains("web_page", tables);
+        Assert.Contains("document", tables);
         Assert.NotEmpty(job);
         Assert.Empty(job.SelectMany(s => tables.Where(t => t != "job" && Regex.IsMatch((string)s.Element(ns + "sql")!, $@"\b{t}\b", RegexOptions.IgnoreCase))
             .Select(t => $"{s.Attribute("id")}: {t}")));

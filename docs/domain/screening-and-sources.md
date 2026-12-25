@@ -154,8 +154,8 @@ The mapping applies to every mapped category whose flag is `MISSING`, and so to 
 ### A received page's person
 
 - A person read from a page the Case names has no flags and no category. Its one condition is ADVERSE_MEDIA, from the page reading, with the stage the page reading voted for that person ([external sources](../feature/external-sources.md#matched-against-the-customer)).
-- A victim's or an official's role word the rules read next to the name, with no suspect's, gives `NOT_HIT` with `PAGE_PERSON_NOT_SUSPECT`; a suspect's word on any mention wins.
-- The same person with a stage read as CONVICTED is `UNKNOWN` with `PAGE_ROLE_AGAINST_CONVICTION`, neither `NOT_HIT` nor `HIT`: the role and the conviction contradict each other, and a lawyer or a judge can be the one convicted (律師張文華遭判刑). Any other stage leaves `NOT_HIT`: the sentence saying whom a prosecutor indicted often gives the prosecutor or the victim that stage too ([measured](../plan/poc-delivery-plan.md#a-stage-read-for-a-victim-or-an-official-measured)).
+- A victim's or an official's role word the rules read next to the name, with no suspect's, gives `NOT_HIT` with `DOCUMENT_PERSON_NOT_SUSPECT`; a suspect's word on any mention wins.
+- The same person with a stage read as CONVICTED is `UNKNOWN` with `DOCUMENT_ROLE_AGAINST_CONVICTION`, neither `NOT_HIT` nor `HIT`: the role and the conviction contradict each other, and a lawyer or a judge can be the one convicted (律師張文華遭判刑). Any other stage leaves `NOT_HIT`: the sentence saying whom a prosecutor indicted often gives the prosecutor or the victim that stage too ([measured](../plan/poc-delivery-plan.md#a-stage-read-for-a-victim-or-an-official-measured)).
 - A former official's title (前法官, 前檢察官, 前律師) is no official's word and gives no `NOT_HIT`: the title names a past post, not a part in the matter reported, and such a person may be its suspect. 前 before a suspect's, a victim's or a witness's word changes nothing.
 - 證人 (witness) concludes nothing: a judgment cites a co-defendant's or an accomplice's testimony as 證人, so a witness is treated as any person with no role word.
 - A witness's word ranks above an official's across a person's mentions, so a person written once as 證人 and once with an official's title is treated as a witness and is not concluded `NOT_HIT`.
@@ -166,7 +166,7 @@ The mapping applies to every mapped category whose flag is `MISSING`, and so to 
 ### A firm named on a received page
 
 - A firm a page's judgment names, a candidate of a legal-person subject, has one condition: ADVERSE_MEDIA from the page's judgment, by a fixed rule, its legal stage not read.
-- The page judgment's tier `NOT_NEGATIVE` gives `NOT_HIT` with `PAGE_JUDGED_NOT_NEGATIVE`; any other tier gives `UNKNOWN` with `PAGE_FIRM_STAGE_NOT_READ`; never `HIT`.
+- The page judgment's tier `NOT_NEGATIVE` gives `NOT_HIT` with `PAGE_JUDGED_NOT_NEGATIVE`; any other tier gives `UNKNOWN` with `DOCUMENT_FIRM_STAGE_NOT_READ`; never `HIT`.
 
 ## AML relevance of adverse news
 

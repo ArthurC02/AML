@@ -16,7 +16,7 @@ namespace Aml.Contracts.Json;
 
 public static class AmlJson
 {
-    public static readonly IReadOnlyList<JsonConverter> Ids = [new PageIdText(), new ProfileKeyText(), new Text<CaseId>(t => new(t)), new Text<SearchId>(t => new(t)),
+    public static readonly IReadOnlyList<JsonConverter> Ids = [new DocumentIdText(), new ProfileKeyText(), new Text<CaseId>(t => new(t)), new Text<SearchId>(t => new(t)),
         new Text<TriggerEventId>(t => new(t)), new Text<JobId>(t => new(t)), new Text<BatchId>(t => new(t)), new Text<IdempotencyKey>(t => new(t)),
         new Text<ProfileId>(t => new(t)), new Text<LookupId>(t => new(t)),
         new Text<JudgmentId>(t => JudgmentId.TryParse(t, out var id) ? id! : throw new JsonException("Not a judgment id."))];
@@ -91,20 +91,20 @@ public static class AmlJson
     }
 
     private static bool RequiresValue(JsonPropertyInfo p) =>
-        (p.PropertyType.IsEnum || p.PropertyType == typeof(PageId) || p.PropertyType == typeof(ProfileKey)) && p.AssociatedParameter is { HasDefaultValue: false };
+        (p.PropertyType.IsEnum || p.PropertyType == typeof(DocumentId) || p.PropertyType == typeof(ProfileKey)) && p.AssociatedParameter is { HasDefaultValue: false };
 
-    private sealed class PageIdText : JsonConverter<PageId>
+    private sealed class DocumentIdText : JsonConverter<DocumentId>
     {
-        public override PageId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        public override DocumentId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
             Parse(reader.TokenType == JsonTokenType.String ? reader.GetString() : null);
 
-        public override void Write(Utf8JsonWriter writer, PageId value, JsonSerializerOptions options) => writer.WriteStringValue(value.ToString());
+        public override void Write(Utf8JsonWriter writer, DocumentId value, JsonSerializerOptions options) => writer.WriteStringValue(value.ToString());
 
-        public override PageId ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => Parse(reader.GetString());
+        public override DocumentId ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => Parse(reader.GetString());
 
-        public override void WriteAsPropertyName(Utf8JsonWriter writer, PageId value, JsonSerializerOptions options) => writer.WritePropertyName(value.ToString());
+        public override void WriteAsPropertyName(Utf8JsonWriter writer, DocumentId value, JsonSerializerOptions options) => writer.WritePropertyName(value.ToString());
 
-        private static PageId Parse(string? text) => PageId.TryParse(text, out var id) ? id : throw new JsonException("Not a page id.");
+        private static DocumentId Parse(string? text) => DocumentId.TryParse(text, out var id) ? id : throw new JsonException("Not a page id.");
     }
 
     private sealed class Text<T>(Func<string, T> of) : JsonConverter<T> where T : class

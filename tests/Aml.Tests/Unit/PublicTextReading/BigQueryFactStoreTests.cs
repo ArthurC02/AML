@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Hosting.PublicTextReading;
 using Aml.Infra.GoogleCloud;
 using Aml.Infra.PublicTextReading.GoogleCloud.Facts;
@@ -18,7 +18,7 @@ public class BigQueryFactStoreTests
     public async Task A_reading_is_one_transaction_with_its_rows_as_parameters()
     {
         using var server = new FactStoreStub(FactStoreStub.Done);
-        await server.AppendAsync(FactPages.Full());
+        await server.AppendAsync(FactDocuments.Full());
 
         var id = Assert.Single(server.Made);
         Assert.Matches("^facts-[0-9a-f]{64}-1$", id);
@@ -34,10 +34,10 @@ public class BigQueryFactStoreTests
         Assert.EndsWith(");\nCOMMIT TRANSACTION;", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("張文華", sql, StringComparison.Ordinal);
 
-        var rows = FactRows.Of(new FactReading(FactPages.Full(), FactPages.ReadAt)).Select(r => r.Json).ToList();
+        var rows = FactRows.Of(new FactReading(FactDocuments.Full(), FactDocuments.ReadAt)).Select(r => r.Json).ToList();
         Assert.Equal(new Dictionary<string, string>
         {
-            ["document_key"] = $"WEB:{FactPages.Id}",
+            ["document_key"] = $"WEB:{FactDocuments.Id}",
             ["document"] = $"[{rows[0]}]",
             ["person"] = $"[{rows[1]},{rows[2]}]",
             ["event"] = $"[{rows[3]},{rows[4]},{rows[5]}]",
@@ -55,7 +55,7 @@ public class BigQueryFactStoreTests
         WHERE JSON_VALUE(r, '$.name_key') NOT IN (
           SELECT `name_key` FROM `aml-public.aml_public.name_key` WHERE `document_key` = @document_key);
 
-        """.ReplaceLineEndings("\n"), FactStatements.Insert(FactStoreStub.Settings, FactTables.NameKey, FactPages.ReadAtText));
+        """.ReplaceLineEndings("\n"), FactStatements.Insert(FactStoreStub.Settings, FactTables.NameKey, FactDocuments.ReadAtText));
 
     [Fact]
     public void The_insert_reads_each_column_by_its_type_and_skips_a_row_already_there() => Assert.Equal(
@@ -66,13 +66,13 @@ public class BigQueryFactStoreTests
         WHERE JSON_VALUE(r, '$.extraction_id') NOT IN (
           SELECT `extraction_id` FROM `aml-public.aml_public.extraction` WHERE `read_at` = TIMESTAMP '2026-12-04T01:30:05.000000Z' AND `document_key` = @document_key);
 
-        """.ReplaceLineEndings("\n"), FactStatements.Insert(FactStoreStub.Settings, FactTables.Extraction, FactPages.ReadAtText));
+        """.ReplaceLineEndings("\n"), FactStatements.Insert(FactStoreStub.Settings, FactTables.Extraction, FactDocuments.ReadAtText));
 
     [Fact]
     public async Task A_document_version_is_looked_for_by_its_fetch_time_and_a_person_by_number()
     {
         using var server = new FactStoreStub(FactStoreStub.Done);
-        await server.AppendAsync(FactPages.Full());
+        await server.AppendAsync(FactDocuments.Full());
 
         var sql = FactStoreStub.Query(server.Bodies[0]).GetProperty("query").GetString()!;
         Assert.Contains("SELECT `document_key` FROM `aml-public.aml_public.document` WHERE `fetched_at` = TIMESTAMP '2026-12-04T01:30:00.000000Z' AND", sql, StringComparison.Ordinal);
@@ -85,13 +85,13 @@ public class BigQueryFactStoreTests
     public async Task A_removal_is_one_transaction_and_its_repeat_none()
     {
         using var server = new FactStoreStub(FactStoreStub.Done);
-        var clock = new ManualTimeProvider(FactPages.ReadAt);
+        var clock = new ManualTimeProvider(FactDocuments.ReadAt);
         using var http = new HttpClient(server, disposeHandler: false);
         var store = new BigQueryFactStore(new GoogleApi(http, server, clock), FactStoreStub.Settings, clock);
-        var judgment = LookupPages.Judgment("被告張文華遭起訴。") with { Problem = "JUDGMENT_WITHDRAWN" };
+        var judgment = DocumentLookups.Judgment("被告張文華遭起訴。") with { Problem = "JUDGMENT_WITHDRAWN" };
 
-        await store.RemoveAsync(judgment, FactPages.ReadAt, TestContext.Current.CancellationToken);
-        await store.RemoveAsync(judgment, FactPages.ReadAt, TestContext.Current.CancellationToken);
+        await store.RemoveAsync(judgment, FactDocuments.ReadAt, TestContext.Current.CancellationToken);
+        await store.RemoveAsync(judgment, FactDocuments.ReadAt, TestContext.Current.CancellationToken);
 
         Assert.Matches("^removal-[0-9a-f]{64}-1$", Assert.Single(server.Made));
         var body = Assert.Single(server.Bodies);
@@ -119,7 +119,7 @@ public class BigQueryFactStoreTests
     public async Task A_judgment_s_reading_takes_an_earlier_tombstone_away_and_adds_nothing_over_a_later_one()
     {
         using var server = new FactStoreStub(FactStoreStub.Done);
-        await server.AppendAsync(LookupPages.Judgment("被告張文華遭起訴。"));
+        await server.AppendAsync(DocumentLookups.Judgment("被告張文華遭起訴。"));
 
         var sql = FactStoreStub.Query(Assert.Single(server.Bodies)).GetProperty("query").GetString()!;
         Assert.StartsWith("BEGIN TRANSACTION;\nIF NOT EXISTS (SELECT 1 FROM `aml-public.aml_public.tombstone` WHERE `removed_at` >= TIMESTAMP '2026-12-04T01:30:05.000000Z' AND `document_key` = @document_key) THEN\n"
@@ -132,11 +132,11 @@ public class BigQueryFactStoreTests
     public async Task A_reading_written_is_not_sent_again_and_another_reading_is_another_job()
     {
         using var server = new FactStoreStub(FactStoreStub.Done);
-        await server.AppendAsync(FactPages.Full());
-        await server.AppendAsync(FactPages.Full());
+        await server.AppendAsync(FactDocuments.Full());
+        await server.AppendAsync(FactDocuments.Full());
         Assert.Single(server.Bodies);
 
-        await server.AppendAsync(FactPages.Full(), FactPages.ReadAt.AddSeconds(1));
+        await server.AppendAsync(FactDocuments.Full(), FactDocuments.ReadAt.AddSeconds(1));
         Assert.Equal((2, 2), (server.Bodies.Count, server.Made.Distinct().Count()));
     }
 
@@ -144,15 +144,15 @@ public class BigQueryFactStoreTests
     public async Task A_job_is_named_by_the_reading_and_its_rows_keys_alone()
     {
         using var server = new FactStoreStub(FactStoreStub.Done);
-        var page = FactPages.Read(FactPages.Person(1));
-        await server.AppendAsync(page);
-        await server.AppendAsync(page with { Title = "詐欺案" });
+        var document = FactDocuments.Read(FactDocuments.Person(1));
+        await server.AppendAsync(document);
+        await server.AppendAsync(document with { Title = "詐欺案" });
 
-        var key = $"WEB:{FactPages.Id}";
-        var written = $"{key}@{FactPages.ReadAtText}\ndocument {key}\nperson 1\nname_key 張文華\nextraction {key}@{FactPages.ReadAtText}";
+        var key = $"WEB:{FactDocuments.Id}";
+        var written = $"{key}@{FactDocuments.ReadAtText}\ndocument {key}\nperson 1\nname_key 張文華\nextraction {key}@{FactDocuments.ReadAtText}";
         Assert.Equal([$"facts-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(written)))}-1"], server.Made);
 
-        await server.AppendAsync(FactPages.Read(FactPages.Person(1), FactPages.Person(2)));
+        await server.AppendAsync(FactDocuments.Read(FactDocuments.Person(1), FactDocuments.Person(2)));
         Assert.Equal(2, server.Made.Count);
     }
 
@@ -162,7 +162,7 @@ public class BigQueryFactStoreTests
     public async Task An_unusual_character_is_sent_as_json_writes_it(string name, string expected)
     {
         using var server = new FactStoreStub(FactStoreStub.Done);
-        await server.AppendAsync(FactPages.Read(FactPages.Person(1, name.Replace("<lone>", ((char)0xD800).ToString(), StringComparison.Ordinal))));
+        await server.AppendAsync(FactDocuments.Read(FactDocuments.Person(1, name.Replace("<lone>", ((char)0xD800).ToString(), StringComparison.Ordinal))));
 
         var body = Assert.Single(server.Bodies);
         Assert.Contains($@"""name"":{expected},""forms"":[{expected}],", FactStoreStub.Parameters(body)["person"], StringComparison.Ordinal);
@@ -171,14 +171,14 @@ public class BigQueryFactStoreTests
     }
 
     [Fact]
-    public async Task A_page_still_pending_is_refused_and_a_page_not_read_writes_its_document_alone()
+    public async Task A_document_still_pending_is_refused_and_a_document_not_read_writes_its_document_alone()
     {
         using var server = new FactStoreStub(FactStoreStub.Done);
-        var pending = new PageRecord(FactPages.Id, FactPages.Url, PageStatus.Pending, FactPages.Fetched);
+        var pending = new DocumentRecord(FactDocuments.Id, FactDocuments.Url, DocumentStatus.Pending, FactDocuments.Fetched);
         await Assert.ThrowsAsync<ArgumentException>(() => server.AppendAsync(pending));
         Assert.Empty(server.Requests);
 
-        await server.AppendAsync(pending with { Status = PageStatus.Failed, Problem = "UNREACHABLE", FetchedAt = FactPages.Fetched });
+        await server.AppendAsync(pending with { Status = DocumentStatus.Failed, Problem = "UNREACHABLE", FetchedAt = FactDocuments.Fetched });
 
         Assert.Equal(["document", "document_key"], FactStoreStub.Parameters(Assert.Single(server.Bodies)).Keys.Order(StringComparer.Ordinal));
     }

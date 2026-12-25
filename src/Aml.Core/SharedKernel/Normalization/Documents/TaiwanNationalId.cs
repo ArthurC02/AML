@@ -1,4 +1,3 @@
-
 namespace Aml.Core.SharedKernel.Normalization.Documents;
 
 internal readonly record struct TaiwanNationalId
@@ -28,12 +27,7 @@ internal readonly record struct TaiwanNationalId
 
     internal Gender Gender => Key[1] == GenderDigits[0] ? Gender.Male : Gender.Female;
 
-    internal int DifferingPositions(TaiwanNationalId other)
-    {
-        var count = 0;
-        for (var i = 0; i < Length; i++) count += Key[i] == other.Key[i] ? 0 : 1;
-        return count;
-    }
+    internal int DifferingPositions(TaiwanNationalId other) => Key.Zip(other.Key).Count(pair => pair.First != pair.Second);
 
     internal bool IsWrittenIn(string written) => DocumentNumbers.Key(written).Contains(Key, StringComparison.Ordinal);
 }

@@ -10,9 +10,27 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
     internal const string RocEraMarker = "民國";
     private const int RocYearOffset = 1911;
     public const int FirstGregorianYear = 1000;
+    public const int EarliestPublication = 1990;
     private const int EarliestYear = 1800;
     private const int SentinelYear = 9999;
     private const int LastMonth = 12;
+
+    private const string RocDate = RocEraMarker + @"\s*(?<roc>[0-9]{1,3})\s*年(?:\s*(?<m>[0-9]{1,2})\s*月(?:\s*(?<d>[0-9]{1,2})\s*日)?)?";
+    private const string WesternCjkDate = @"(?<y>[0-9]{4})\s*年(?:\s*(?<m>[0-9]{1,2})\s*月(?:\s*(?<d>[0-9]{1,2})\s*日)?)?";
+    private const string NumericDate = @"(?<y>[0-9]{4})(?<s>[-/.])(?<m>[0-9]{1,2})(?:\k<s>(?<d>[0-9]{1,2}))?(?![0-9])";
+    private const string LeadingZeroRocDate = @"(?<roc>0[0-9]{2})/(?<m>[0-9]{1,2})/(?<d>[0-9]{1,2})(?![0-9])";
+    private const string CompactDate = @"(?<y>[0-9]{4})(?<m>[0-9]{2})(?<d>[0-9]{2})(?![0-9])";
+    private const string YearOnly = @"(?<y>[0-9]{4})(?![0-9年])";
+    private const string DayMonthYear = @"(?<d>[0-9]{1,2})\s+(?<mon>[A-Za-z]{3,9}\.?)\s+(?<y>[0-9]{4})(?![0-9])";
+    private const string MonthDayYear = @"(?<mon>[A-Za-z]{3,9}\.?)\s+(?<d>[0-9]{1,2}),?\s+(?<y>[0-9]{4})(?![0-9])";
+    private const string ClockTail = @":[0-5][0-9](?::[0-5][0-9](?:\.[0-9]+)?)?";
+    private const string Clock12 = @"(?:0?[1-9]|1[0-2])" + ClockTail;
+    private const string Clock24 = @"(?:[01]?[0-9]|2[0-3])" + ClockTail;
+    private const string Zone = @"(?:\s*(?:Z|UTC|GMT|[+-](?:0[0-9]|1[0-3])(?::?[0-5][0-9])?|[+-]14(?::?00)?))?";
+    private const string Time = @"(?:\s+(?:[上下]午\s*" + Clock12 + "|" + Clock12 + @"\s*[AaPp]\.?[Mm]\.?)|(?:T|\s+)" + Clock24 + Zone + ")?";
+
+    private static readonly string[] MonthNames =
+        ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 
     private bool IsSentinel =>
         (Year == 1900 && Month is null or 1 && Day is null or 1)
@@ -56,28 +74,25 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
         && !IsSentinel
         && (asOf is not { } today || EarliestDay <= today);
 
-    public const int EarliestPublication = 1990;
-
     public bool IsRealPublicationDate(DateOnly? asOf = null) => Year >= EarliestPublication && IsRealDate(asOf);
 
     public static PartialDate? Parse(string? s) => ParseAll(s) is [var one] ? one : null;
 
     public static IReadOnlyList<PartialDate>? ParseAll(string? s)
     {
-        if (string.IsNullOrWhiteSpace(s)) return null;
-        var text = TextFolding.HalfWidthAsciiAndSpace(s).Trim();
+        var text = TextFolding.HalfWidthAsciiAndSpace(s ?? "").Trim();
         var dates = new List<PartialDate>();
         var at = 0;
         while (at >= 0 && at < text.Length) at = ReadDate(text, at, dates);
-        return at < 0 ? null : dates;
+        return at > 0 ? dates : null;
     }
 
     private static int ReadDate(string text, int at, List<PartialDate> dates)
     {
         var m = OneDate().Match(text, at);
+        var end = m.Index + m.Length;
         if (!m.Success || Read(m) is not { } date) return -1;
         if (!dates.Contains(date)) dates.Add(date);
-        var end = m.Index + m.Length;
         return end == text.Length ? end : NextDateStart(text, end);
     }
 
@@ -90,14 +105,11 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
 
     private static PartialDate? Read(Match m)
     {
-        var month = m.Groups["mon"].Success ? MonthOf(m.Groups["mon"].Value) : Number(m, "m");
-        if (month is null && m.Groups["mon"].Success) return null;
-        if (YearOf(m) is not { } year) return null;
+        var named = m.Groups["mon"].Success;
+        var month = named ? MonthOf(m.Groups["mon"].Value) : Number(m, "m");
         var day = Number(m, "d");
-        if (year < EarliestYear || year >= SentinelYear) return null;
-        if ((month == 0 || day == 0) && !(m.Groups["s"].Value is "-" or "/" && PaddedOrNonZero(m.Groups["m"].Value) && PaddedOrNonZero(m.Groups["d"].Value)))
-            return null;
-        return FromParts(year, month, day) is { } real && real.IsRealDate() ? real : null;
+        if (named && month is null || (month == 0 || day == 0) && !IsPaddedNumericDate(m)) return null;
+        return YearOf(m) is { } year and >= EarliestYear and < SentinelYear && FromParts(year, month, day) is { } date && date.IsRealDate() ? date : null;
     }
 
     private static int? Number(Match m, string group) =>
@@ -110,17 +122,16 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
         null => Number(m, "y"),
     };
 
-    private static readonly string[] MonthNames =
-        ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-
     private static int? MonthOf(string word)
     {
         var name = word.ToLowerInvariant();
         var shortened = name.TrimEnd('.');
-        if (shortened == "sept") shortened = "sep";
-        var i = Array.FindIndex(MonthNames, m => m == name || m[..3] == shortened);
+        var i = Array.FindIndex(MonthNames, m => m == name || m[..3] == shortened || (shortened == "sept" && m == "september"));
         return i < 0 ? null : i + 1;
     }
+
+    private static bool IsPaddedNumericDate(Match m) =>
+        m.Groups["s"].Value is "-" or "/" && PaddedOrNonZero(m.Groups["m"].Value) && PaddedOrNonZero(m.Groups["d"].Value);
 
     private static bool PaddedOrNonZero(string part) => part is "00" || part.Any(c => c is not '0');
 
@@ -133,20 +144,6 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
         return day <= DateTime.DaysInMonth(year, month.Value) ? new PartialDate(year, month, day) : null;
     }
 
-    private const string RocDate = RocEraMarker + @"\s*(?<roc>[0-9]{1,3})\s*年(?:\s*(?<m>[0-9]{1,2})\s*月(?:\s*(?<d>[0-9]{1,2})\s*日)?)?";
-    private const string WesternCjkDate = @"(?<y>[0-9]{4})\s*年(?:\s*(?<m>[0-9]{1,2})\s*月(?:\s*(?<d>[0-9]{1,2})\s*日)?)?";
-    private const string NumericDate = @"(?<y>[0-9]{4})(?<s>[-/.])(?<m>[0-9]{1,2})(?:\k<s>(?<d>[0-9]{1,2}))?(?![0-9])";
-    private const string LeadingZeroRocDate = @"(?<roc>0[0-9]{2})/(?<m>[0-9]{1,2})/(?<d>[0-9]{1,2})(?![0-9])";
-    private const string CompactDate = @"(?<y>[0-9]{4})(?<m>[0-9]{2})(?<d>[0-9]{2})(?![0-9])";
-    private const string YearOnly = @"(?<y>[0-9]{4})(?![0-9年])";
-    private const string DayMonthYear = @"(?<d>[0-9]{1,2})\s+(?<mon>[A-Za-z]{3,9}\.?)\s+(?<y>[0-9]{4})(?![0-9])";
-    private const string MonthDayYear = @"(?<mon>[A-Za-z]{3,9}\.?)\s+(?<d>[0-9]{1,2}),?\s+(?<y>[0-9]{4})(?![0-9])";
-    private const string ClockTail = @":[0-5][0-9](?::[0-5][0-9](?:\.[0-9]+)?)?";
-    private const string Clock12 = @"(?:0?[1-9]|1[0-2])" + ClockTail;
-    private const string Clock24 = @"(?:[01]?[0-9]|2[0-3])" + ClockTail;
-    private const string Zone = @"(?:\s*(?:Z|UTC|GMT|[+-](?:0[0-9]|1[0-3])(?::?[0-5][0-9])?|[+-]14(?::?00)?))?";
-    private const string Time = @"(?:\s+(?:[上下]午\s*" + Clock12 + "|" + Clock12 + @"\s*[AaPp]\.?[Mm]\.?)|(?:T|\s+)" + Clock24 + Zone + ")?";
-
     [GeneratedRegex(@"\G(?:" + RocDate + "|" + WesternCjkDate + "|" + NumericDate + "|" + LeadingZeroRocDate + "|" + CompactDate + "|" + YearOnly + "|" + DayMonthYear
         + "|" + MonthDayYear + ")" + Time + @"\s*")]
     private static partial Regex OneDate();
@@ -157,22 +154,16 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
     [property: Description("此日期可能代表的最晚一天")]
     public DateOnly LatestDay => new(Year, Month ?? LastMonth, Day ?? DateTime.DaysInMonth(Year, Month ?? LastMonth));
 
+    internal DateOnly EarliestDay => new(Year, Month ?? 1, Day ?? 1);
+
     public bool AgreesWith(PartialDate other) =>
         Year == other.Year
         && (Month is null || other.Month is null || Month == other.Month)
         && (Day is null || other.Day is null || Day == other.Day);
 
-    public int MaxAgeAt(PartialDate at)
-    {
-        var age = at.Year - Year;
-        return BirthdaySurelyStillToCome(at) ? age - 1 : age;
-    }
+    public int MaxAgeAt(PartialDate at) => at.Year - Year - (BirthdaySurelyStillToCome(at) ? 1 : 0);
 
-    public int MinAgeAt(PartialDate at)
-    {
-        var age = at.Year - Year;
-        return BirthdaySurelyCome(at) ? age : age - 1;
-    }
+    public int MinAgeAt(PartialDate at) => at.Year - Year - (BirthdaySurelyCome(at) ? 0 : 1);
 
     private bool BirthdaySurelyStillToCome(PartialDate at) =>
         at.Month < Month || (at.Month == Month && at.Day < Day);
@@ -187,8 +178,6 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
             years <= DateOnly.MaxValue.Year - earlier.Year && later > earlier.AddYears(years);
         return LaterByMoreThan(LatestDay, other.EarliestDay) || LaterByMoreThan(other.LatestDay, EarliestDay);
     }
-
-    internal DateOnly EarliestDay => new(Year, Month ?? 1, Day ?? 1);
 
     public override string ToString() => Precision switch
     {

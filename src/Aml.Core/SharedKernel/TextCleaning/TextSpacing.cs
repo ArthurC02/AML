@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -7,6 +6,9 @@ namespace Aml.Core.SharedKernel.TextCleaning;
 
 public static partial class TextSpacing
 {
+    private const char NoBreakSpace = (char)0xA0;
+    private const char NoGap = '\0';
+
     public static string RemoveWhiteSpace(string s) => string.Concat(s.Where(c => !char.IsWhiteSpace(c)));
 
     public static int[] NonWhiteSpaceBefore(string s)
@@ -23,21 +25,18 @@ public static partial class TextSpacing
 
     public static (string Text, List<int> Offsets) RemoveWhiteSpaceAndInformationSeparatorsWithOffsets(string s)
     {
+        var compact = new char[s.Length];
         var offsets = new List<int>(s.Length);
-        CollectionsMarshal.SetCount(offsets, s.Length);
-        var at = CollectionsMarshal.AsSpan(offsets);
-        var compact = ArrayPool<char>.Shared.Rent(s.Length);
         var kept = 0;
+        CollectionsMarshal.SetCount(offsets, s.Length);
         for (var i = 0; i < s.Length; i++)
         {
             compact[kept] = s[i];
-            at[kept] = i;
+            offsets[kept] = i;
             kept += TextCharacters.IsWhiteSpaceOrInformationSeparator(s[i]) ? 0 : 1;
         }
         CollectionsMarshal.SetCount(offsets, kept);
-        var text = new string(compact, 0, kept);
-        ArrayPool<char>.Shared.Return(compact);
-        return (text, offsets);
+        return (new string(compact, 0, kept), offsets);
     }
 
     public static string CollapseWhiteSpace(string s)
@@ -58,33 +57,31 @@ public static partial class TextSpacing
 
     public static string CollapseLineSpaces(string s) => LineSpaces().Replace(s.Replace(NoBreakSpace, ' '), " ").Trim();
 
-    private const char NoBreakSpace = (char)0xA0;
-
     [GeneratedRegex(@"[ \t\r\f\v]+")]
     private static partial Regex LineSpaces();
 
     public static string CompactNotes(string text)
     {
         var sb = new StringBuilder(text.Length);
-        var run = default(NotesBlankRun);
-        for (var i = 0; i < text.Length;)
-        {
-            var valid = Rune.DecodeFromUtf16(text.AsSpan(i), out var r, out var used) == System.Buffers.OperationStatus.Done;
-            run = AppendNotes(sb, run, valid ? r : null, text, i, used);
-            i += used;
-        }
+        var gap = NoGap;
+        var read = 0;
+        while (read < text.Length) read += AppendCharacter(sb, ref gap, text.AsSpan(read));
         return sb.ToString();
     }
 
-    private readonly record struct NotesBlankRun(bool Open, bool LineBreak);
-
-    private static NotesBlankRun AppendNotes(StringBuilder sb, NotesBlankRun run, Rune? r, string text, int at, int used)
+    private static int AppendCharacter(StringBuilder sb, ref char gap, ReadOnlySpan<char> rest)
     {
-        if (r is { } format && TextCharacters.IsFormat(format)) return run;
-        if (r is { } blank && TextCharacters.IsNotesBlank(blank)) return new(true, run.LineBreak || TextCharacters.IsNotesLineSeparator(blank));
-        if (run.Open && sb.Length > 0) sb.Append(run.LineBreak ? '\n' : ' ');
-        sb.Append(text, at, used);
-        return default;
+        Rune.DecodeFromUtf16(rest, out var r, out var length);
+        if (TextCharacters.IsFormat(r)) return length;
+        if (TextCharacters.IsNotesBlank(r))
+        {
+            gap = gap == '\n' || TextCharacters.IsNotesLineSeparator(r) ? '\n' : ' ';
+            return length;
+        }
+        if (gap != NoGap && sb.Length > 0) sb.Append(gap);
+        sb.Append(rest[..length]);
+        gap = NoGap;
+        return length;
     }
 
     public static string Blank(int length) => new(TextCharacters.IdeographicSpace, length);

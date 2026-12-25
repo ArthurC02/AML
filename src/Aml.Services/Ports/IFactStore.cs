@@ -1,10 +1,10 @@
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 
 namespace Aml.Services.Ports;
 
 public interface IFactStore
 {
-    Task AppendAsync(PageRecord page, DateTimeOffset readAt, CancellationToken ct);
+    Task AppendAsync(DocumentRecord document, DateTimeOffset readAt, CancellationToken ct);
 
-    Task RemoveAsync(PageRecord page, DateTimeOffset removedAt, CancellationToken ct);
+    Task RemoveAsync(DocumentRecord document, DateTimeOffset removedAt, CancellationToken ct);
 }

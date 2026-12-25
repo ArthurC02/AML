@@ -72,15 +72,15 @@ public sealed class CaseLifecycleTests
 
     [Theory]
     [InlineData(new[] { "PINNED" }, 0, CaseStatus.Closed)]
-    [InlineData(new[] { "PINNED", "PAGE_NOT_READ" }, 1, CaseStatus.InReview)]
-    [InlineData(new[] { "PAGE_NOT_SETTLED" }, 1, CaseStatus.InReview)]
-    [InlineData(new[] { null, "PAGE_NOT_READ", "PINNED" }, 2, CaseStatus.InReview)]
-    public void A_named_page_that_was_not_read_keeps_the_case_from_closing(string?[] uses, int notRead, CaseStatus status)
+    [InlineData(new[] { "PINNED", "DOCUMENT_NOT_READ" }, 1, CaseStatus.InReview)]
+    [InlineData(new[] { "DOCUMENT_NOT_SETTLED" }, 1, CaseStatus.InReview)]
+    [InlineData(new[] { null, "DOCUMENT_NOT_READ", "PINNED" }, 2, CaseStatus.InReview)]
+    public void A_named_document_that_was_not_read_keeps_the_case_from_closing(string?[] uses, int notRead, CaseStatus status)
     {
-        var pages = uses.Select((use, i) => new RequestedPage(PageId.Of($"https://news.example.test/{i}"), null, use is null ? null : EnumCodes.ParseCode<PageOutcome>(use))).ToList();
-        var analysis = new CaseAnalysis([Validated()], [], [], RequestedPages: pages);
+        var documents = uses.Select((use, i) => new RequestedDocument(DocumentId.Of($"https://news.example.test/{i}"), null, use is null ? null : EnumCodes.ParseCode<DocumentOutcome>(use))).ToList();
+        var analysis = new CaseAnalysis([Validated()], [], [], RequestedDocuments: documents);
 
-        Assert.Equal(notRead, RequestedPages.NotRead(pages));
+        Assert.Equal(notRead, RequestedDocuments.NotRead(documents));
         Assert.Equal((ScreeningAssessment.NoHit, status), (CaseLifecycle.Aggregate(analysis), CaseLifecycle.AfterAnalysis(analysis, CaseStatus.Open)));
     }
 
@@ -88,9 +88,9 @@ public sealed class CaseLifecycleTests
     [InlineData(ConditionStatus.Unknown, ConditionBasis.CategoryMapping, StageVote.ReaderNoAnswer, true)]
     [InlineData(ConditionStatus.Hit, ConditionBasis.Flag, StageVote.ReaderNoAnswer, true)]
     [InlineData(ConditionStatus.NotHit, ConditionBasis.CategoryMapping, StageVote.ReaderNoAnswer, false)]
-    [InlineData(ConditionStatus.Unknown, ConditionBasis.PageReading, StageVote.ReaderNoAnswer, false)]
+    [InlineData(ConditionStatus.Unknown, ConditionBasis.DocumentReading, StageVote.ReaderNoAnswer, false)]
     [InlineData(ConditionStatus.Unknown, ConditionBasis.CategoryMapping, SourceConditions.UnmappedCategory, false)]
-    public void A_missing_stage_answer_is_one_on_a_condition_that_is_not_a_page_reading(ConditionStatus status, ConditionBasis basis, string code, bool missing)
+    public void A_missing_stage_answer_is_one_on_a_condition_that_is_not_a_document_reading(ConditionStatus status, ConditionBasis basis, string code, bool missing)
     {
         static SourceCondition Condition(ConditionStatus status, ConditionBasis basis, string code) =>
             new(ListType.AdverseMedia, status, basis, [], LegalStage.Unknown, null, SourceConditions.PolicyVersion, [code]);

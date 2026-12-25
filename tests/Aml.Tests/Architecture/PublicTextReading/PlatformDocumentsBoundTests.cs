@@ -9,10 +9,10 @@ namespace Aml.Tests.Architecture.PublicTextReading;
 public class PlatformDocumentsBoundTests
 {
     private const string Url = "https://news.example.test/case/7";
-    private static readonly PageId PageId = PageId.Of(Url);
+    private static readonly DocumentId DocumentId = DocumentId.Of(Url);
     private static readonly DateTimeOffset T0 = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
 
-    private static string Line(PageId pageId, string? document) => $$"""{"schemaVersion":2,"pageId":"{{pageId}}","document":{{document ?? "null"}}}""";
+    private static string Line(DocumentId documentId, string? document) => $$"""{"schemaVersion":2,"documentId":"{{documentId}}","document":{{document ?? "null"}}}""";
 
     private static string End(params string[] pending) =>
         $$"""{"schemaVersion":2,"end":true,"complete":{{(pending.Length == 0 ? "true" : "false")}},"pending":[{{string.Join(',', pending.Select(p => $"\"{p}\""))}}]}""";
@@ -21,7 +21,7 @@ public class PlatformDocumentsBoundTests
         new(HttpStatusCode.OK) { Content = new StringContent(string.Concat(lines.Select(l => l + "\n")), Encoding.UTF8, GetDocumentsRequest.MediaType) };
 
     private static string Receipts(params string[] receipts) =>
-        $$"""{"schemaVersion":2,"pages":[{{string.Join(',', receipts.Select(r => $$"""{"receipt":{{r}}}"""))}}]}""";
+        $$"""{"schemaVersion":2,"documents":[{{string.Join(',', receipts.Select(r => $$"""{"receipt":{{r}}}"""))}}]}""";
 
     private static PlatformDocuments Client(PlatformStub platform, Action<string, int?, TimeSpan>? observe = null) =>
         new(PlatformStub.Client(platform), TimeSpan.FromSeconds(120), new ManualTimeProvider(T0), PlatformStub.KnownCode, observe);
@@ -36,35 +36,35 @@ public class PlatformDocumentsBoundTests
         var platform = new PlatformStub(r =>
         {
             var sent = System.Text.Json.JsonDocument.Parse(r.Content!.ReadAsStringAsync().GetAwaiter().GetResult()).RootElement.GetProperty("urls").EnumerateArray().Select(u => u.GetString()!);
-            var body = Receipts([.. sent.Select(u => $$"""{"pageId":"{{PageId.Of(u)}}","url":"{{u}}","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00"}""")]);
+            var body = Receipts([.. sent.Select(u => $$"""{"documentId":"{{DocumentId.Of(u)}}","url":"{{u}}","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00"}""")]);
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
         });
 
-        var pages = await Client(platform).SubmitAsync(urls, transient: false, TestContext.Current.CancellationToken);
+        var documents = await Client(platform).SubmitAsync(urls, transient: false, TestContext.Current.CancellationToken);
 
-        Assert.Equal(urls, pages.Select(p => p.Url));
+        Assert.Equal(urls, documents.Select(p => p.Url));
         Assert.Equal(requests, platform.Sent.Count);
     }
 
-    private static PageId Id(int n) => PageId.Parse(n.ToString("x64", System.Globalization.CultureInfo.InvariantCulture));
+    private static DocumentId Id(int n) => DocumentId.Parse(n.ToString("x64", System.Globalization.CultureInfo.InvariantCulture));
 
     [Theory]
     [InlineData(0, 0)]
     [InlineData(500, 1)]
     [InlineData(501, 2)]
-    public async Task GetDocuments_sends_one_request_each_500_page_ids(int count, int requests)
+    public async Task GetDocuments_sends_one_request_each_500_document_ids(int count, int requests)
     {
         var ct = TestContext.Current.CancellationToken;
-        PageId[] ids = [.. Enumerable.Range(1, count).Select(Id)];
+        DocumentId[] ids = [.. Enumerable.Range(1, count).Select(Id)];
         var platform = new PlatformStub(r =>
         {
-            var sent = System.Text.Json.JsonDocument.Parse(r.Content!.ReadAsStringAsync().GetAwaiter().GetResult()).RootElement.GetProperty("pageIds").EnumerateArray().Select(e => e.GetString()!);
-            return Streamed([.. sent.Select(id => Line(PageId.Parse(id), null)), End()]);
+            var sent = System.Text.Json.JsonDocument.Parse(r.Content!.ReadAsStringAsync().GetAwaiter().GetResult()).RootElement.GetProperty("documentIds").EnumerateArray().Select(e => e.GetString()!);
+            return Streamed([.. sent.Select(id => Line(DocumentId.Parse(id), null)), End()]);
         });
 
-        var pages = await Client(platform).GetAllAsync(ids, TimeSpan.Zero, ct).ToListAsync(ct);
+        var documents = await Client(platform).GetAllAsync(ids, TimeSpan.Zero, ct).ToListAsync(ct);
 
-        Assert.Equal((count, requests), (pages.Count(p => p.Page is null), platform.Sent.Count));
+        Assert.Equal((count, requests), (documents.Count(p => p.Record is null), platform.Sent.Count));
     }
 
     private sealed class Lines : HttpMessageHandler
@@ -162,9 +162,9 @@ public class PlatformDocumentsBoundTests
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
         var lines = new Lines();
-        await using var read = Client(lines, clock).GetAllAsync([PageId, Id(1)], TimeSpan.FromSeconds(waitSeconds), ct).GetAsyncEnumerator(ct);
+        await using var read = Client(lines, clock).GetAllAsync([DocumentId, Id(1)], TimeSpan.FromSeconds(waitSeconds), ct).GetAsyncEnumerator(ct);
         var first = read.MoveNextAsync().AsTask();
-        await lines.WriteAsync(Line(PageId, null));
+        await lines.WriteAsync(Line(DocumentId, null));
         Assert.True(await first);
 
         var reads = lines.Reads;
@@ -179,14 +179,14 @@ public class PlatformDocumentsBoundTests
     }
 
     [Fact]
-    public async Task The_caller_s_time_on_a_page_does_not_count_against_the_idle_bound()
+    public async Task The_caller_s_time_on_a_document_does_not_count_against_the_idle_bound()
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
         var lines = new Lines();
-        await using var read = Client(lines, clock).GetAllAsync([PageId, Id(1)], TimeSpan.Zero, ct).GetAsyncEnumerator(ct);
+        await using var read = Client(lines, clock).GetAllAsync([DocumentId, Id(1)], TimeSpan.Zero, ct).GetAsyncEnumerator(ct);
         var first = read.MoveNextAsync().AsTask();
-        await lines.WriteAsync(Line(PageId, null));
+        await lines.WriteAsync(Line(DocumentId, null));
         Assert.True(await first);
 
         clock.Advance(TimeSpan.FromSeconds(60));
@@ -194,7 +194,7 @@ public class PlatformDocumentsBoundTests
         await lines.WriteAsync(End());
 
         Assert.True(await read.MoveNextAsync());
-        Assert.Equal(Id(1), read.Current.PageId);
+        Assert.Equal(Id(1), read.Current.DocumentId);
         Assert.False(await read.MoveNextAsync());
     }
 
@@ -204,9 +204,9 @@ public class PlatformDocumentsBoundTests
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
         var lines = new Lines();
-        await using var read = Client(lines, clock).GetAllAsync([PageId, Id(1)], TimeSpan.FromSeconds(120), ct).GetAsyncEnumerator(ct);
+        await using var read = Client(lines, clock).GetAllAsync([DocumentId, Id(1)], TimeSpan.FromSeconds(120), ct).GetAsyncEnumerator(ct);
         var first = read.MoveNextAsync().AsTask();
-        await lines.WriteAsync(Line(PageId, null));
+        await lines.WriteAsync(Line(DocumentId, null));
         Assert.True(await first);
 
         var reads = lines.Reads;
@@ -224,7 +224,7 @@ public class PlatformDocumentsBoundTests
         await lines.WriteAsync(Line(Id(1), null));
 
         Assert.True(await next);
-        Assert.Equal(Id(1), read.Current.PageId);
+        Assert.Equal(Id(1), read.Current.DocumentId);
     }
 
     [Fact]
@@ -257,9 +257,9 @@ public class PlatformDocumentsBoundTests
     {
         var ct = TestContext.Current.CancellationToken;
         var lines = new Lines();
-        await lines.WriteAsync(Line(PageId, null));
+        await lines.WriteAsync(Line(DocumentId, null));
 
-        await foreach (var _ in Client(lines, new ManualTimeProvider(T0)).GetAllAsync([PageId, Id(1)], TimeSpan.Zero, ct))
+        await foreach (var _ in Client(lines, new ManualTimeProvider(T0)).GetAllAsync([DocumentId, Id(1)], TimeSpan.Zero, ct))
             break;
 
         Assert.True(lines.Disposed);
@@ -269,13 +269,13 @@ public class PlatformDocumentsBoundTests
     [InlineData(500, 30, 1)]
     [InlineData(501, 30, -1)]
     [InlineData(1, 1.5, -1)]
-    public async Task A_wait_is_asked_for_at_most_500_page_ids_in_whole_seconds(int count, double waitSeconds, int requests)
+    public async Task A_wait_is_asked_for_at_most_500_document_ids_in_whole_seconds(int count, double waitSeconds, int requests)
     {
         var ct = TestContext.Current.CancellationToken;
         var platform = new PlatformStub(r =>
         {
-            var sent = System.Text.Json.JsonDocument.Parse(r.Content!.ReadAsStringAsync().GetAwaiter().GetResult()).RootElement.GetProperty("pageIds").EnumerateArray().Select(e => e.GetString()!);
-            return Streamed([.. sent.Select(id => Line(PageId.Parse(id), null)), End()]);
+            var sent = System.Text.Json.JsonDocument.Parse(r.Content!.ReadAsStringAsync().GetAwaiter().GetResult()).RootElement.GetProperty("documentIds").EnumerateArray().Select(e => e.GetString()!);
+            return Streamed([.. sent.Select(id => Line(DocumentId.Parse(id), null)), End()]);
         });
         var reading = Client(platform).GetAllAsync([.. Enumerable.Range(1, count).Select(Id)], TimeSpan.FromSeconds(waitSeconds), ct).ToListAsync(ct).AsTask();
 
@@ -292,7 +292,7 @@ public class PlatformDocumentsBoundTests
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
         var body = new FailsWhenCancelled(() => (Exception)Activator.CreateInstance(failure, "the connection was reset")!);
-        await using var read = Client(new Lines(body), clock).GetAllAsync([PageId], TimeSpan.Zero, ct).GetAsyncEnumerator(ct);
+        await using var read = Client(new Lines(body), clock).GetAllAsync([DocumentId], TimeSpan.Zero, ct).GetAsyncEnumerator(ct);
 
         var next = read.MoveNextAsync().AsTask();
         await body.Reading.Task.WaitAsync(ct);
@@ -307,7 +307,7 @@ public class PlatformDocumentsBoundTests
     {
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var lines = new Lines();
-        await using var read = Client(lines, new ManualTimeProvider(T0)).GetAllAsync([PageId], TimeSpan.Zero, cancel.Token).GetAsyncEnumerator(cancel.Token);
+        await using var read = Client(lines, new ManualTimeProvider(T0)).GetAllAsync([DocumentId], TimeSpan.Zero, cancel.Token).GetAsyncEnumerator(cancel.Token);
 
         var next = read.MoveNextAsync().AsTask();
         await cancel.CancelAsync();

@@ -10,7 +10,7 @@ namespace Aml.Tests.E2E.Host;
 public sealed class RequestFieldsApiTests(ApiHost api) : IClassFixture<ApiHost>
 {
     private const string Item = """{"subjectRef":"s","triggerEventId":"t","files":{"a.txt":"x"}}""";
-    private const string CaseFields = "subjectRef, triggerEventId, files, pageIds, searchList, pageUrls";
+    private const string CaseFields = "subjectRef, triggerEventId, files, documentIds, searchList, pageUrls";
     private const string Body = """[{"parameter":"body","problem":"UNKNOWN_FIELD"}]""";
 
     private static async Task AssertRefusedAsync(HttpClient client, string path, HttpContent content, string errors, string fields)
@@ -33,7 +33,7 @@ public sealed class RequestFieldsApiTests(ApiHost api) : IClassFixture<ApiHost>
     [InlineData("/api/v1/cases", """{"subjectRef":"s","triggerEventId":"t","files":{"a.txt":"x"},"zhangPageId":["p"]}""", Body, CaseFields)]
     [InlineData("/api/v1/batches", $$"""[{{Item}},{"subjectRef":"s","triggerEventId":"u","files":{"a.txt":"x"},"zhangPageUrl":["u"]}]""",
         """[{"item":1,"error":{"parameter":"body","problem":"UNKNOWN_FIELD"}}]""", CaseFields)]
-    [InlineData("/api/v1/pages", """{"urls":[],"zhangUrl":"u"}""", Body, "urls")]
+    [InlineData("/api/v1/documents", """{"urls":[],"zhangUrl":"u"}""", Body, "urls")]
     [InlineData("/api/v1/cases/search", """{"subjectRef":"s","zhang":1}""", Body, "subjectRef, triggerEventId, pageSize, pageToken")]
     [InlineData("/api/v1/profiles/search", """{"name":"Chang Wen-hua","zhang":{"name":"x"}}""", Body, "name, top")]
     public async Task A_json_property_the_type_does_not_have_is_refused(string path, string body, string errors, string fields)
@@ -52,7 +52,7 @@ public sealed class RequestFieldsApiTests(ApiHost api) : IClassFixture<ApiHost>
 
     [Theory]
     [InlineData("/api/v1/cases", "zhangPageId", false, CaseFields)]
-    [InlineData("/api/v1/cases/unknown/analyses", "pageUrls", false, "files, pageIds, searchList")]
+    [InlineData("/api/v1/cases/unknown/analyses", "pageUrls", false, "files, documentIds, searchList")]
     [InlineData("/api/v1/profiles/import", "zhang", false, "files")]
     [InlineData("/api/v1/profiles/import", "zhang", true, "files")]
     public async Task A_form_field_the_operation_does_not_have_is_refused(string path, string name, bool file, string fields)
@@ -66,7 +66,7 @@ public sealed class RequestFieldsApiTests(ApiHost api) : IClassFixture<ApiHost>
 
     [Theory]
     [InlineData("[{")]
-    [InlineData("""[{"subjectRef":"s","triggerEventId":"t","files":{"a.txt":"x"},"pageIds":["p"],"pageids":[]}]""")]
+    [InlineData("""[{"subjectRef":"s","triggerEventId":"t","files":{"a.txt":"x"},"documentIds":["p"],"documentids":[]}]""")]
     [InlineData("""[{"subjectRef":"s","triggerEventId":"t","files":{"a.txt":"x","a.txt":"y"}}]""")]
     public async Task A_body_that_is_not_readable_json_is_not_an_unknown_field(string body)
     {

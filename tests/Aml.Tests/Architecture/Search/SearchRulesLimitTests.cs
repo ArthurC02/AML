@@ -31,8 +31,8 @@ public class SearchRulesLimitTests
     [Theory]
     [InlineData(0)]
     [InlineData(60)]
-    public void Settings_at_their_valid_bounds_start(double pageWaitSeconds) =>
-        new SearchOptions { MaxQueries = 0, PageWait = TimeSpan.FromSeconds(pageWaitSeconds) }.Validate(new BatchOptions(), searches: true);
+    public void Settings_at_their_valid_bounds_start(double documentWaitSeconds) =>
+        new SearchOptions { MaxQueries = 0, DocumentWait = TimeSpan.FromSeconds(documentWaitSeconds) }.Validate(new BatchOptions(), searches: true);
 
     [Fact]
     public void An_allowlist_entry_that_is_no_host_name_stops_the_start()
@@ -53,13 +53,13 @@ public class SearchRulesLimitTests
     [InlineData(51, 60, 30, 2, true)]
     [InlineData(50, 60, 30, 2, false)]
     [InlineData(51, 60, 0, 2, false)]
-    public void Settings_that_cannot_work_stop_the_start(int maxQueries, double waitMinutes, double pageWaitSeconds, double batchMinutes, bool stops)
+    public void Settings_that_cannot_work_stop_the_start(int maxQueries, double waitMinutes, double documentWaitSeconds, double batchMinutes, bool stops)
     {
         var options = new SearchOptions
         {
             MaxQueries = maxQueries,
             MaxWait = TimeSpan.FromMinutes(waitMinutes),
-            PageWait = TimeSpan.FromSeconds(pageWaitSeconds),
+            DocumentWait = TimeSpan.FromSeconds(documentWaitSeconds),
         };
 
         var e = Record.Exception(() => options.Validate(new BatchOptions { Timeout = TimeSpan.FromMinutes(batchMinutes) }, searches: false));

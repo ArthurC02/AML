@@ -5,6 +5,9 @@ namespace Aml.Core.SharedKernel.Normalization;
 
 public static class CjkText
 {
+    private const int MaskKeptPrefix = 3;
+    private const int MaskKeptSuffix = 2;
+
     private static readonly char[] SentenceEnds = TextCharacters.CjkSentenceOrLineEnds.ToCharArray();
 
     public static string[] Sentences(string text) => text.Split(SentenceEnds);
@@ -22,9 +25,6 @@ public static class CjkText
     public static bool IsMasked(string name) =>
         name.Contains(TextCharacters.WordMask, StringComparison.Ordinal)
         || (name.Any(IsCjk) && name.Any(TextCharacters.IsHiddenNameMask) && name.All(c => IsCjk(c) || TextCharacters.IsHiddenNameMask(c)));
-
-    private const int MaskKeptPrefix = 3;
-    private const int MaskKeptSuffix = 2;
 
     public static string Mask(string value) =>
         value.Length <= MaskKeptPrefix + MaskKeptSuffix

@@ -56,7 +56,7 @@ public static class SyntheticMeasure
     }
 
     public static IdentityScore Score(CandidateTruth t, IdentityResult identity) =>
-        ScoringRule.Account(identity, [], entityRecord: false, fromPage: Aml.Core.SharedKernel.Ids.ProfileKey.Of(t.ProfileKey).IsOfDocument).Identity;
+        ScoringRule.Account(identity, [], entityRecord: false, fromDocument: Aml.Core.SharedKernel.Ids.ProfileKey.Of(t.ProfileKey).IsOfDocument).Identity;
 
     public static bool IsAutomatic(ScreeningAssessment? r) => r is ScreeningAssessment.Hit or ScreeningAssessment.NoHit or ScreeningAssessment.NotApplicable;
 

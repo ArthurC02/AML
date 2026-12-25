@@ -11,7 +11,7 @@ using Aml.Infra.Cases.Txt;
 using Aml.Infra.PublicTextReading.Platform;
 using Aml.Services.Cases;
 using Aml.Services.Ports;
-using Aml.Services.PublicTextReading.Pages;
+using Aml.Services.PublicTextReading.Documents;
 using Aml.Services.PublicTextReading.Stages;
 using Aml.Tests.Synthetic;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -294,7 +294,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
     private static readonly DateTimeOffset T0 = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public async Task A_page_pending_under_a_job_dead_lettered_on_the_bank_host_with_a_platform_fails_with_the_job_s_code()
+    public async Task A_document_pending_under_a_job_dead_lettered_on_the_bank_host_with_a_platform_fails_with_the_job_s_code()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var bank = new ApiHost();
@@ -302,46 +302,46 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         var db = split.Services.GetRequiredService<Infra.Persistence.SqliteDatabase>();
         await using var c = await db.OpenAsync(ct);
         const string url = "https://127.0.0.1/left-behind";
-        var pageId = PageId.Of(url).ToString();
-        await Dapper.SqlMapper.ExecuteAsync(c, "INSERT INTO web_page (page_id, canonical_url, status, requested_at, job_id, batch_id) " +
-            "VALUES (@pageId, @url, 'PENDING', '2026-01-01T00:00:00.0000000Z', 'j-left', 'b-left')", new { pageId, url });
+        var documentId = DocumentId.Of(url).ToString();
+        await Dapper.SqlMapper.ExecuteAsync(c, "INSERT INTO document (document_id, canonical_url, status, requested_at, job_id, batch_id) " +
+            "VALUES (@documentId, @url, 'PENDING', '2026-01-01T00:00:00.0000000Z', 'j-left', 'b-left')", new { documentId, url });
         await Dapper.SqlMapper.ExecuteAsync(c, db.Sql["Job.Enqueue"], new
         {
             jobId = "j-left",
             jobType = "FETCH_PAGE",
             batchId = "b-left",
-            idempotencyKey = $"FETCH_PAGE:{pageId}:2026-01-01",
+            idempotencyKey = $"FETCH_PAGE:{documentId}:2026-01-01",
             caseId = (string?)null,
             payload = "{}",
             now = "2026-01-01T00:00:00.0000000Z",
         });
 
-        var page = await Wait.UntilAsync(() => Dapper.SqlMapper.QuerySingleAsync<(string Status, string? Problem)>(c, "SELECT status, problem FROM web_page WHERE page_id = @pageId", new { pageId }),
+        var document = await Wait.UntilAsync(() => Dapper.SqlMapper.QuerySingleAsync<(string Status, string? Problem)>(c, "SELECT status, problem FROM document WHERE document_id = @documentId", new { documentId }),
             p => p.Status != "PENDING", "the page behind the dead job", ct);
-        Assert.Equal(("FAILED", "JOB_NOT_ON_THIS_HOST"), page);
+        Assert.Equal(("FAILED", "JOB_NOT_ON_THIS_HOST"), document);
     }
 
-    private static async Task<(long Pages, long PageJobs)> BankPageRowsAsync(WebApplicationFactory<Program> host, CancellationToken ct)
+    private static async Task<(long Documents, long PageJobs)> BankDocumentRowsAsync(WebApplicationFactory<Program> host, CancellationToken ct)
     {
         await using var c = await host.Services.GetRequiredService<Infra.Persistence.SqliteDatabase>().OpenAsync(ct);
-        return (await Dapper.SqlMapper.ExecuteScalarAsync<long>(c, "SELECT COUNT(*) FROM web_page"),
+        return (await Dapper.SqlMapper.ExecuteScalarAsync<long>(c, "SELECT COUNT(*) FROM document"),
             await Dapper.SqlMapper.ExecuteScalarAsync<long>(c, "SELECT COUNT(*) FROM job WHERE job_type = 'FETCH_PAGE'"));
     }
 
-    private static async Task<(CaseId CaseId, string PageId)> PageCaseAsync(HttpClient client, string subjectRef, IReadOnlyDictionary<string, string> files, CancellationToken ct)
+    private static async Task<(CaseId CaseId, string DocumentId)> DocumentCaseAsync(HttpClient client, string subjectRef, IReadOnlyDictionary<string, string> files, CancellationToken ct)
     {
-        using var posted = await client.PostAsJsonAsync("/api/v1/pages", new { urls = new List<string> { "https://news.example.test/split/1" } }, ct);
+        using var posted = await client.PostAsJsonAsync("/api/v1/documents", new { urls = new List<string> { "https://news.example.test/split/1" } }, ct);
         Assert.Equal(HttpStatusCode.OK, posted.StatusCode);
-        var queued = JsonNode.Parse(await posted.Content.ReadAsStringAsync(ct))!["pages"]![0]!["receipt"]!;
+        var queued = JsonNode.Parse(await posted.Content.ReadAsStringAsync(ct))!["documents"]![0]!["receipt"]!;
         Assert.Equal("PENDING", (string?)queued["status"]);
-        var pageId = (string)queued["pageId"]!;
-        await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/v1/pages/{pageId}", ct))!, p => (string?)p["status"] == "READ", "the page to be read", ct);
-        using var created = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef, triggerEventId = "evt-page", files, pageIds = new[] { pageId } }, ct);
-        return (await CreatedId(created, ct), pageId);
+        var documentId = (string)queued["documentId"]!;
+        await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/v1/documents/{documentId}", ct))!, p => (string?)p["status"] == "READ", "the page to be read", ct);
+        using var created = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef, triggerEventId = "evt-page", files, documentIds = new[] { documentId } }, ct);
+        return (await CreatedId(created, ct), documentId);
     }
 
     [Fact]
-    public async Task A_page_kept_by_the_platform_gives_a_Case_what_the_one_application_gives_and_the_bank_keeps_no_page()
+    public async Task A_document_kept_by_the_platform_gives_a_Case_what_the_one_application_gives_and_the_bank_keeps_no_document()
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
@@ -351,13 +351,13 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         void Web(IServiceCollection s)
         {
             s.AddSingleton<TimeProvider>(clock).AddSingleton(new Infra.PublicTextReading.Web.Fetch.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web, clock));
-            s.AddSingleton<Core.PublicTextReading.Pages.IPageJudge>(new FixedJudge(customer.Subject.Names[0]));
+            s.AddSingleton<Core.PublicTextReading.Documents.IPageJudge>(new FixedJudge(customer.Subject.Names[0]));
             s.AddSingleton<INewsModel>(NewsModel([customer.Subject.Names[0], "張文華"]));
         }
         await using var platform = new PlatformHost(Web);
         await using var bank = new ApiHost();
         CaseId splitId;
-        string pageId;
+        string documentId;
         await using (var split = bank.WithWebHostBuilder(b =>
         {
             b.UseSetting("Platform:Url", "http://platform.test");
@@ -370,44 +370,44 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         {
             using var viaPlatform = split.CreateClient();
 
-            (splitId, pageId) = await PageCaseAsync(viaPlatform, "s-split-page", customer.Files, ct);
+            (splitId, documentId) = await DocumentCaseAsync(viaPlatform, "s-split-page", customer.Files, ct);
 
-            var full = JsonNode.Parse(await viaPlatform.GetStringAsync($"/api/v1/pages/{pageId}?view=full", ct))!;
+            var full = JsonNode.Parse(await viaPlatform.GetStringAsync($"/api/v1/documents/{documentId}?view=full", ct))!;
             Assert.Equal(("READ", (JsonNode?)null, (JsonNode?)null), ((string?)full["status"], full["jobId"], full["batchId"]));
             Assert.Equal($$"""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[{"name":"{{customer.Subject.Names[0]}}","kind":"PERSON"}],"version":"fake:0123456789ab"}""",
-                full["judgment"]!.ToJsonString(new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
-            Assert.Equal((0L, 0L), await BankPageRowsAsync(split, ct));
+                full["pageJudgment"]!.ToJsonString(new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+            Assert.Equal((0L, 0L), await BankDocumentRowsAsync(split, ct));
 
-            Assert.Equal(HttpStatusCode.NotFound, (await viaPlatform.GetAsync($"/api/v1/pages/{pageId[..16]}", ct)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await viaPlatform.GetAsync($"/api/v1/documents/{documentId[..16]}", ct)).StatusCode);
             using var old = await viaPlatform.PostAsJsonAsync("/api/v1/cases",
-                new { subjectRef = "s-split-old-id", triggerEventId = "evt-page", files = customer.Files, pageIds = new[] { pageId[..16] } }, ct);
+                new { subjectRef = "s-split-old-id", triggerEventId = "evt-page", files = customer.Files, documentIds = new[] { documentId[..16] } }, ct);
             var unusable = JsonNode.Parse(await old.Content.ReadAsStringAsync(ct))!;
-            Assert.Equal((HttpStatusCode.BadRequest, "/api/v1/codes/PAGE_UNUSABLE", pageId[..16], "NOT_FOUND"),
-                (old.StatusCode, (string?)unusable["type"], (string?)unusable["errors"]![0]!["pageId"], (string?)unusable["errors"]![0]!["status"]));
+            Assert.Equal((HttpStatusCode.BadRequest, "/api/v1/codes/DOCUMENT_UNUSABLE", documentId[..16], "NOT_FOUND"),
+                (old.StatusCode, (string?)unusable["type"], (string?)unusable["errors"]![0]!["documentId"], (string?)unusable["errors"]![0]!["status"]));
         }
 
         await using var oneApplication = bank.WithWebHostBuilder(b => b.ConfigureTestServices(Web));
         using var inProcess = oneApplication.CreateClient();
-        var (oneId, samePageId) = await PageCaseAsync(inProcess, "s-one-page", customer.Files, ct);
+        var (oneId, sameDocumentId) = await DocumentCaseAsync(inProcess, "s-one-page", customer.Files, ct);
 
-        Assert.Equal(pageId, samePageId);
+        Assert.Equal(documentId, sameDocumentId);
         var store = oneApplication.Services.GetRequiredService<ICaseStore>();
         var (viaPlatformAnalysis, inProcessAnalysis) = ((await store.GetAnalysisAsync(splitId, 1, ct))!, (await store.GetAnalysisAsync(oneId, 1, ct))!);
         Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Result, AmlJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Result, AmlJson.Options));
         Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Explanation, AmlJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Explanation, AmlJson.Options));
-        Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Lineage!.Pages, AmlJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Lineage!.Pages, AmlJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Lineage!.Documents, AmlJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Lineage!.Documents, AmlJson.Options));
         Assert.Equal(inProcessAnalysis.Lineage.NewsModelVersion, viaPlatformAnalysis.Lineage.NewsModelVersion);
-        Assert.NotNull(viaPlatformAnalysis.Explanation!.Hits.Single(h => h.ProfileKey.ToString() == $"WEB:{pageId}-1").NewsDigest!.Model);
-        var snapshot = Core.Cases.PageSnapshots.FileName(PageId.Parse(pageId));
+        Assert.NotNull(viaPlatformAnalysis.Explanation!.Hits.Single(h => h.ProfileKey.ToString() == $"WEB:{documentId}-1").NewsDigest!.Model);
+        var snapshot = Core.Cases.DocumentSnapshots.FileName(DocumentId.Parse(documentId));
         Assert.Equal((await store.LatestInputAsync(oneId, ct))![snapshot], (await store.LatestInputAsync(splitId, ct))![snapshot]);
-        Assert.Contains(viaPlatformAnalysis.Result.Hits, h => h.Profile.ProfileKey.ToString() == $"WEB:{pageId}-1");
-        var judgment = Assert.Single(viaPlatformAnalysis.Result.Pages!).Judgment!;
-        Assert.Equal((Core.PublicTextReading.Pages.PageCategory.Crime, Core.PublicTextReading.Pages.PageTier.Key, customer.Subject.Names[0]),
+        Assert.Contains(viaPlatformAnalysis.Result.Hits, h => h.Profile.ProfileKey.ToString() == $"WEB:{documentId}-1");
+        var judgment = Assert.Single(viaPlatformAnalysis.Result.Documents!).PageJudgment!;
+        Assert.Equal((Core.PublicTextReading.Documents.PageCategory.Crime, Core.PublicTextReading.Documents.PageTier.Key, customer.Subject.Names[0]),
             (judgment.Category!.Value, judgment.Tier!.Value, Assert.Single(judgment.Parties).Name));
     }
 
     [Fact]
-    public async Task A_firm_a_page_names_is_a_legal_person_s_hit_the_same_through_the_platform_as_in_one_application()
+    public async Task A_firm_a_document_names_is_a_legal_person_s_hit_the_same_through_the_platform_as_in_one_application()
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
@@ -415,11 +415,11 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         const string article = "<html><body><article><p>〔本報記者／臺北報導〕鼎盛資產管理公司涉嫌違法吸金，遭臺北地檢署提起公訴。</p></article></body></html>";
         var web = new WebStub(u => u.AbsolutePath == "/robots.txt" ? (HttpStatusCode.NotFound, "text/plain", []) : (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(article)));
         void Web(IServiceCollection s) => s.AddSingleton<TimeProvider>(clock).AddSingleton(new Infra.PublicTextReading.Web.Fetch.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web, clock))
-            .AddSingleton<Core.PublicTextReading.Pages.IPageJudge>(new FixedJudge("鼎盛資產管理公司", Core.PublicTextReading.Pages.PagePartyKind.Firm));
+            .AddSingleton<Core.PublicTextReading.Documents.IPageJudge>(new FixedJudge("鼎盛資產管理公司", Core.PublicTextReading.Documents.PagePartyKind.Firm));
         await using var platform = new PlatformHost(Web);
         await using var bank = new ApiHost();
         CaseId splitId;
-        string pageId;
+        string documentId;
         await using (var split = bank.WithWebHostBuilder(b =>
         {
             b.UseSetting("Platform:Url", "http://platform.test");
@@ -430,38 +430,38 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
             });
         }))
         {
-            (splitId, pageId) = await PageCaseAsync(split.CreateClient(), "s-split-firm", files, ct);
+            (splitId, documentId) = await DocumentCaseAsync(split.CreateClient(), "s-split-firm", files, ct);
         }
         await using var oneApplication = bank.WithWebHostBuilder(b => b.ConfigureTestServices(Web));
-        var (oneId, _) = await PageCaseAsync(oneApplication.CreateClient(), "s-one-firm", files, ct);
+        var (oneId, _) = await DocumentCaseAsync(oneApplication.CreateClient(), "s-one-firm", files, ct);
 
         var store = oneApplication.Services.GetRequiredService<ICaseStore>();
         var (viaPlatform, inProcess) = ((await store.GetAnalysisAsync(splitId, 1, ct))!, (await store.GetAnalysisAsync(oneId, 1, ct))!);
         Assert.Equal(JsonSerializer.Serialize(inProcess.Result, AmlJson.Options), JsonSerializer.Serialize(viaPlatform.Result, AmlJson.Options));
         Assert.Equal(JsonSerializer.Serialize(inProcess.Explanation, AmlJson.Options), JsonSerializer.Serialize(viaPlatform.Explanation, AmlJson.Options));
 
-        var firm = Assert.Single(Assert.Single(viaPlatform.Result.Pages!).Firms!);
-        Assert.Equal(($"WEB:{pageId}-F1", "鼎盛資產管理公司", Core.SharedKernel.OrganisationNameLevel.Stem, (int?)6, true),
+        var firm = Assert.Single(Assert.Single(viaPlatform.Result.Documents!).Firms!);
+        Assert.Equal(($"WEB:{documentId}-F1", "鼎盛資產管理公司", Core.SharedKernel.OrganisationNameLevel.Stem, (int?)6, true),
             (firm.ProfileKey.ToString(), firm.Name, firm.NameStatus, firm.StemLength, firm.Candidate));
         var hit = Assert.Single(viaPlatform.Result.Hits);
-        Assert.Equal(($"WEB:{pageId}-F1", Core.IdentityAdjudication.IdentityDecision.Review, "ENTITY_NAME_AGREEMENT", "PAGE_FIRM_STAGE_NOT_READ",
+        Assert.Equal(($"WEB:{documentId}-F1", Core.IdentityAdjudication.IdentityDecision.Review, "ENTITY_NAME_AGREEMENT", "DOCUMENT_FIRM_STAGE_NOT_READ",
                 Core.Cases.Assessment.ScreeningAssessment.Review, (Core.Cases.Assessment.ReviewPriority?)Core.Cases.Assessment.ReviewPriority.Normal),
             (hit.Profile.ProfileKey.ToString(), hit.Identity.Decision, Assert.Single(hit.Identity.ReasonCodes), Assert.Single(Assert.Single(hit.Conditions).ReasonCodes),
                 hit.PairResult, hit.ReviewPriority));
         var explained = Assert.Single(viaPlatform.Explanation!.Hits);
-        Assert.StartsWith($"收到網頁的公司 WEB:{pageId}-F1", explained.Summary.ExternalData, StringComparison.Ordinal);
+        Assert.StartsWith($"收到網頁的公司 WEB:{documentId}-F1", explained.Summary.ExternalData, StringComparison.Ordinal);
     }
 
-    private sealed class FixedJudge(string party, Core.PublicTextReading.Pages.PagePartyKind kind = Core.PublicTextReading.Pages.PagePartyKind.Person) : Core.PublicTextReading.Pages.IPageJudge
+    private sealed class FixedJudge(string party, Core.PublicTextReading.Documents.PagePartyKind kind = Core.PublicTextReading.Documents.PagePartyKind.Person) : Core.PublicTextReading.Documents.IPageJudge
     {
         public string Version => "fake:0123456789ab";
 
-        public Task<Core.PublicTextReading.Pages.PageJudgeAnswer?> JudgeAsync(string text, TimeSpan timeout, CancellationToken ct) =>
-            Task.FromResult<Core.PublicTextReading.Pages.PageJudgeAnswer?>(new(Core.PublicTextReading.Pages.PageCategory.Crime, false, [new(party, kind)]));
+        public Task<Core.PublicTextReading.Documents.PageJudgeAnswer?> JudgeAsync(string text, TimeSpan timeout, CancellationToken ct) =>
+            Task.FromResult<Core.PublicTextReading.Documents.PageJudgeAnswer?>(new(Core.PublicTextReading.Documents.PageCategory.Crime, false, [new(party, kind)]));
     }
 
     [Fact]
-    public async Task A_platform_that_fails_answers_503_on_the_page_endpoints_and_on_a_Case_or_batch_naming_a_page_and_nothing_is_written()
+    public async Task A_platform_that_fails_answers_503_on_the_document_endpoints_and_on_a_Case_or_batch_naming_a_document_and_nothing_is_written()
     {
         var ct = TestContext.Current.CancellationToken;
         var down = new Down();
@@ -470,16 +470,16 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
             b.ConfigureTestServices(s => s.Configure<TestServerOptions>(o => o.PreserveExecutionContext = true)));
         using var client = split.CreateClient();
         using var unavailable = new FlowMeasurements("aml.platform.unavailable");
-        Assert.Null(split.Services.GetService<IPageStore>());
-        Assert.Null(split.Services.GetService<PageReceiver>());
+        Assert.Null(split.Services.GetService<IDocumentStore>());
+        Assert.Null(split.Services.GetService<DocumentReceiver>());
         Assert.Null(split.Services.GetService<PageFetcher>());
-        const string pageId = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-        var item = new { subjectRef = "s-page-down", triggerEventId = "evt-page-down", files = Case.Files, pageIds = new[] { pageId } };
+        const string documentId = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        var item = new { subjectRef = "s-page-down", triggerEventId = "evt-page-down", files = Case.Files, documentIds = new[] { documentId } };
 
         HttpResponseMessage[] answers =
         [
-            await client.PostAsJsonAsync("/api/v1/pages", new { urls = new List<string> { "https://news.example.test/split/2" } }, ct),
-            await client.GetAsync($"/api/v1/pages/{pageId}", ct),
+            await client.PostAsJsonAsync("/api/v1/documents", new { urls = new List<string> { "https://news.example.test/split/2" } }, ct),
+            await client.GetAsync($"/api/v1/documents/{documentId}", ct),
             await client.PostAsJsonAsync("/api/v1/cases", item, ct),
             await client.PostAsJsonAsync("/api/v1/batches", new[] { item }, ct),
         ];
@@ -496,7 +496,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Empty(await split.Services.GetRequiredService<ICaseStore>().SearchAsync(new CaseQuery("s-page-down", null), null, 10, ct));
         await using var c = await split.Services.GetRequiredService<Infra.Persistence.SqliteDatabase>().OpenAsync(ct);
         Assert.Equal(0, await Dapper.SqlMapper.ExecuteScalarAsync<long>(c, "SELECT COUNT(*) FROM job WHERE payload LIKE '%s-page-down%'"));
-        Assert.Equal((0L, 0L), await BankPageRowsAsync(split, ct));
+        Assert.Equal((0L, 0L), await BankDocumentRowsAsync(split, ct));
     }
 
 }

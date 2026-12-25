@@ -1,10 +1,10 @@
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 
 namespace Aml.Core.Cases;
 
 public sealed record PageUrls(IReadOnlyList<string> Canonical, IReadOnlyList<BrokenPageUrl> Broken, bool TooMany)
 {
-    public const int Max = IReceivedPages.MaxWaitedPageIds;
+    public const int Max = IPublicDocuments.MaxWaitedDocumentIds;
 
     public static readonly PageUrls None = new([], [], false);
 

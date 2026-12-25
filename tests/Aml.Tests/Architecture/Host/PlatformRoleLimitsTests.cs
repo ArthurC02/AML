@@ -70,7 +70,7 @@ public sealed class PlatformRoleLimitsTests : IDisposable
         using var answer = await bank.PostAsync("/v1/documents", CloudRoles.Json(System.Text.Json.JsonSerializer.Serialize(new { urls })), Ct);
 
         var head = JsonNode.Parse((await answer.Content.ReadAsStringAsync(Ct)).Split('\n')[0])!;
-        Assert.Equal((HttpStatusCode.OK, 500), (answer.StatusCode, head["pages"]!.AsArray().Count(p => (string?)p!["receipt"]!["status"] == "PENDING")));
+        Assert.Equal((HttpStatusCode.OK, 500), (answer.StatusCode, head["documents"]!.AsArray().Count(p => (string?)p!["receipt"]!["status"] == "PENDING")));
     }
 
     private sealed class CutShort : MemoryStream
@@ -137,7 +137,7 @@ public sealed class PlatformRoleLimitsTests : IDisposable
     }
 
     [Fact]
-    public async Task A_stopping_acquisition_leaves_the_page_to_the_next_attempt_and_answers_in_time()
+    public async Task A_stopping_acquisition_leaves_the_document_to_the_next_attempt_and_answers_in_time()
     {
         await using var search = CloudRoles.Host("search", _cloud, _clock);
         using var client = search.CreateClient();
@@ -157,8 +157,8 @@ public sealed class PlatformRoleLimitsTests : IDisposable
         draining.Answered.SetResult();
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, answer.StatusCode);
-        var page = PageId.Of(Url);
-        Assert.Equal(Core.PublicTextReading.Pages.PageStatus.Pending, (await _cloud.Store().GetAsync(page, Ct))!.Page.Status);
-        Assert.Contains($"pending/{page}", _cloud.Names);
+        var document = DocumentId.Of(Url);
+        Assert.Equal(Core.PublicTextReading.Documents.DocumentStatus.Pending, (await _cloud.Store().GetAsync(document, Ct))!.Record.Status);
+        Assert.Contains($"pending/{document}", _cloud.Names);
     }
 }

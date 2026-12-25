@@ -4,7 +4,8 @@ Jobs
 PartiesAndLists
 PublicTextReading
 PublicTextReading.Stages
-PublicTextReading.Pages
+PublicTextReading.Documents
+PublicTextReading.Lookups
 PublicTextReading.Judgments
 Search
 Cases

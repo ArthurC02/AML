@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.PublicTextReading.Web;
 using Aml.Infra.PublicTextReading.Web.Fetch;
 
@@ -94,9 +94,9 @@ public class PageFetchTests
     public void The_canonical_url_drops_the_fragment_tracking_parameters_and_default_port(string url, string canonical)
     {
         Assert.Equal((canonical, null), PageUrl.Read(url));
-        var id = PageId.Of(canonical);
+        var id = DocumentId.Of(canonical);
         Assert.Matches("^[0-9a-f]{64}$", id.ToString());
-        Assert.Equal(id, PageId.Of(PageUrl.Read(canonical).Canonical!));
+        Assert.Equal(id, DocumentId.Of(PageUrl.Read(canonical).Canonical!));
     }
 
     [Theory]
@@ -141,7 +141,7 @@ public class PageFetchTests
     [InlineData("/broken.pdf", "PDF_REFUSED", false)]
     [InlineData("/pdf-as-html", "PDF_REFUSED", false)]
     [InlineData("/down", "UNREACHABLE", true)]
-    public async Task Every_refusal_is_reported_by_its_problem_code(string path, string? problem, bool transient)
+    public async Task Every_refusal_is_reported_by_its_problem_code(string path, string? problem, bool retryable)
     {
         var stub = new WebStub(u => u.AbsolutePath switch
         {
@@ -158,7 +158,7 @@ public class PageFetchTests
         });
         using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), stub);
         var page = await WebPages.ReadAsync(fetcher, new Uri(Allowed + path), TestContext.Current.CancellationToken);
-        Assert.Equal((problem, transient), (page.Problem, page.Transient));
+        Assert.Equal((problem, retryable), (page.Problem, page.Retryable));
         Assert.Equal(problem is null, page.Text is not null);
         if (problem is null) Assert.Equal(("https://news.example.test/ok", "text/html", "被告王大明涉嫌詐欺，遭臺北地檢署提起公訴。"), (page.FinalUrl, page.MediaType, page.Text));
     }

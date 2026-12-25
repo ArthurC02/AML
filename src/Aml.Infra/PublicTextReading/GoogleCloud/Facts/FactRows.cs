@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 
 namespace Aml.Infra.PublicTextReading.GoogleCloud.Facts;
 
@@ -20,10 +20,10 @@ internal static class FactRows
     public static IReadOnlyList<FactRow> Of(FactReading reading)
     {
         var document = Row(FactTables.Document, reading);
-        if (reading.Page.Status != PageStatus.Read) return [document];
-        var persons = (reading.Page.Persons ?? []).Select(p => new PersonFact(reading, p)).ToList();
+        if (reading.Record.Status != DocumentStatus.Read) return [document];
+        var persons = (reading.Record.Persons ?? []).Select(p => new PersonFact(reading, p)).ToList();
         var events = persons.SelectMany(p => p.Person.Events, (p, e) => (Event: e, Person: (int?)p.Number))
-            .Concat((reading.Page.OtherEvents ?? []).Select(e => (Event: e, Person: (int?)null)))
+            .Concat((reading.Record.OtherEvents ?? []).Select(e => (Event: e, Person: (int?)null)))
             .Select((e, i) => new EventFact(reading, e.Event, i + 1, e.Person));
         return [document, .. persons.Select(p => Row(FactTables.Person, p)), .. events.Select(e => Row(FactTables.Event, e)),
             .. NameKeyFact.Of(reading).Select(k => Row(FactTables.NameKey, k)), Row(FactTables.Extraction, reading)];

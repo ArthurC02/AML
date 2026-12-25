@@ -108,12 +108,12 @@ public sealed record SyntheticCase(string Id, bool Html, IReadOnlyDictionary<str
 
 public sealed record ExternalFixture(string Scenario, string CustomerCase, string Kind, string Url, string Content, IReadOnlyList<(string WrittenName, bool IsCustomer, LegalStage Stage)> Persons);
 
-public sealed record PagePersonTruth(string WrittenName, bool IsCustomer, bool Suspect, LegalStage Stage)
+public sealed record DocumentPersonTruth(string WrittenName, bool IsCustomer, bool Suspect, LegalStage Stage)
 {
     public ScreeningAssessment Expected => !Suspect ? ScreeningAssessment.NotApplicable : IsCustomer ? ScreeningAssessment.Hit : ScreeningAssessment.NoHit;
 }
 
-public sealed record ReceivedPage(string CustomerCase, string Variant, string Url, string Content, IReadOnlyList<PagePersonTruth> Persons, PartialDate? PublishedOn = null);
+public sealed record ReceivedDocument(string CustomerCase, string Variant, string Url, string Content, IReadOnlyList<DocumentPersonTruth> Persons, PartialDate? PublishedOn = null);
 
 public sealed partial class SyntheticCaseGenerator
 {
@@ -525,8 +525,8 @@ public sealed partial class SyntheticCaseGenerator
             var masked = name[0] + "○" + name[2..];
             var stranger = g.NewPerson().Hant;
             var stage = g.Pick([LegalStage.Alleged, LegalStage.Indicted, LegalStage.Convicted]);
-            var page = $"<html><head><title>詐欺案進度</title></head><body><article><h1>投資詐欺案移送偵辦</h1><p>〔本報記者／臺北報導〕{name}涉嫌以投資名義詐取款項，警方約談到案後依詐欺罪嫌移送地檢署偵辦。</p><p>同案的{stranger}亦遭約談。</p></article></body></html>";
-            result.Add(new("RECEIVED_URL", c.Id, "NEWS", $"https://news.example.test/articles/{g.r.Next(100000, 999999)}", page,
+            var document = $"<html><head><title>詐欺案進度</title></head><body><article><h1>投資詐欺案移送偵辦</h1><p>〔本報記者／臺北報導〕{name}涉嫌以投資名義詐取款項，警方約談到案後依詐欺罪嫌移送地檢署偵辦。</p><p>同案的{stranger}亦遭約談。</p></article></body></html>";
+            result.Add(new("RECEIVED_URL", c.Id, "NEWS", $"https://news.example.test/articles/{g.r.Next(100000, 999999)}", document,
                 [(name, true, LegalStage.Alleged), (stranger, false, LegalStage.Alleged)]));
             var verdict = stage == LegalStage.Convicted ? $"{masked}犯詐欺取財罪，處有期徒刑一年。" : $"{masked}無罪。";
             var judgment = $"臺灣臺北地方法院刑事判決\n114年度易字第{g.r.Next(100, 999)}號\n公訴人 臺灣臺北地方檢察署檢察官\n被告 {masked} 男 民國70年1月1日生\n住臺北市○○區○○路○號\n上列被告因詐欺案件，經檢察官提起公訴，本院判決如下：\n主 文\n{verdict}\n";
@@ -542,10 +542,10 @@ public sealed partial class SyntheticCaseGenerator
         return result;
     }
 
-    public static IReadOnlyList<ReceivedPage> ReceivedPages(IReadOnlyList<SyntheticCase> cases)
+    public static IReadOnlyList<ReceivedDocument> ReceivedDocuments(IReadOnlyList<SyntheticCase> cases)
     {
-        var pages = External(cases).Where(f => f.Scenario == "RECEIVED_URL")
-            .Select(f => new ReceivedPage(f.CustomerCase, "CUSTOMER_AND_CO_NAMED", f.Url, f.Content, [.. f.Persons.Select(p => new PagePersonTruth(p.WrittenName, p.IsCustomer, true, p.Stage))]))
+        var documents = External(cases).Where(f => f.Scenario == "RECEIVED_URL")
+            .Select(f => new ReceivedDocument(f.CustomerCase, "CUSTOMER_AND_CO_NAMED", f.Url, f.Content, [.. f.Persons.Select(p => new DocumentPersonTruth(p.WrittenName, p.IsCustomer, true, p.Stage))]))
             .ToList();
         var g = new SyntheticCaseGenerator(SyntheticAssumptions.Default with { Seed = 20261127 });
         string[] variants = ["VICTIM", "WITNESS", "STRANGER_DOB_FAR", "STRANGER_DOB_NEAR", "CUSTOMER_DOB"];
@@ -561,25 +561,25 @@ public sealed partial class SyntheticCaseGenerator
             var (lead, persons) = variant switch
             {
                 "VICTIM" => ($"〔本報記者／臺北報導〕{other}涉嫌以投資名義詐取款項，被害人{name}報案後，警方約談到案依詐欺罪嫌移送地檢署偵辦。",
-                    new PagePersonTruth[] { new(other, false, true, LegalStage.Alleged), new(name, true, false, LegalStage.Unknown) }),
+                    new DocumentPersonTruth[] { new(other, false, true, LegalStage.Alleged), new(name, true, false, LegalStage.Unknown) }),
                 "WITNESS" => ($"〔本報記者／臺中報導〕{other}涉嫌詐欺，遭臺中地檢署提起公訴，證人{name}出庭作證。",
                     [new(other, false, true, LegalStage.Indicted), new(name, true, false, LegalStage.Unknown)]),
                 _ => ($"〔本報記者／高雄報導〕被告{name}（{sex}，{roc}）涉嫌詐欺，遭高雄地檢署提起公訴。", [new(name, variant == "CUSTOMER_DOB", true, LegalStage.Indicted)]),
             };
-            var page = $"<html><head><title>詐欺案進度</title></head><body><article><h1>詐欺案追蹤</h1><p>{lead}</p></article></body></html>";
-            pages.Add(new(c.Id, variant, $"https://news.example.test/variants/{g.r.Next(100000, 999999)}", page, persons));
+            var document = $"<html><head><title>詐欺案進度</title></head><body><article><h1>詐欺案追蹤</h1><p>{lead}</p></article></body></html>";
+            documents.Add(new(c.Id, variant, $"https://news.example.test/variants/{g.r.Next(100000, 999999)}", document, persons));
         }
-        pages.AddRange(AgePages(customers.Count, cases));
-        return pages;
+        documents.AddRange(AgeDocuments(customers.Count, cases));
+        return documents;
     }
 
-    private static List<ReceivedPage> AgePages(int skip, IReadOnlyList<SyntheticCase> cases)
+    private static List<ReceivedDocument> AgeDocuments(int skip, IReadOnlyList<SyntheticCase> cases)
     {
         var g = new SyntheticCaseGenerator(SyntheticAssumptions.Default with { Seed = 20261128 });
         string[] variants = ["AGE_CUSTOMER", "AGE_STRANGER_NEAR", "AGE_STRANGER_FAR"];
         var customers = cases.Skip(20).Where(c => c.Subject is { Dob.Precision: DatePrecision.Day, Gender: not null } && c.Subject.Names[0].Length == 3)
             .Skip(skip).Take(8 * variants.Length).ToList();
-        var pages = new List<ReceivedPage>();
+        var documents = new List<ReceivedDocument>();
         foreach (var (c, i) in customers.Select((c, i) => (c, i)))
         {
             var name = c.Subject.Names[0];
@@ -598,11 +598,11 @@ public sealed partial class SyntheticCaseGenerator
                 : where < g.a.PagePublishedInMetadata + g.a.PagePublishedInText
                     ? ("", $"<p>{(g.P(0.5) ? $"{on.Year}/{on.Month:D2}/{on.Day:D2} 09:00" : $"民國{on.Year - 1911}年{on.Month}月{on.Day}日")}</p>", published)
                     : ("", "", null);
-            var page = $"<html><head><title>詐欺案進度</title>{meta}</head><body><article><h1>詐欺案追蹤</h1>{line}<p>〔本報記者／高雄報導〕被告{name}（{age}歲）涉嫌詐欺，遭高雄地檢署提起公訴。</p></article></body></html>";
-            pages.Add(new(c.Id, variant, $"https://news.example.test/ages/{g.r.Next(100000, 999999)}", page,
+            var document = $"<html><head><title>詐欺案進度</title>{meta}</head><body><article><h1>詐欺案追蹤</h1>{line}<p>〔本報記者／高雄報導〕被告{name}（{age}歲）涉嫌詐欺，遭高雄地檢署提起公訴。</p></article></body></html>";
+            documents.Add(new(c.Id, variant, $"https://news.example.test/ages/{g.r.Next(100000, 999999)}", document,
                 [new(name, variant == "AGE_CUSTOMER", true, LegalStage.Indicted)], stated));
         }
-        return pages;
+        return documents;
     }
 
     public static string Digest(IReadOnlyList<SyntheticCase> cases)

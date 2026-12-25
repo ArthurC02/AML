@@ -9,7 +9,7 @@ internal static class AcquisitionRole
     public static void Compose(WebApplicationBuilder builder)
     {
         var batchOptions = builder.Configuration.ReadBatchOptions();
-        builder.Services.AddCloudPageWork(builder.Services.AddCloudPages(builder.Configuration), batchOptions);
+        builder.Services.AddCloudDocumentWork(builder.Services.AddCloudDocuments(builder.Configuration), batchOptions);
         PlatformRole.Require(builder.Configuration, "StageModels:LlmUrl");
         builder.Services.AddStageModels(builder.Configuration, batchOptions, servesJudgments: true);
         builder.Services.AddNewsModel(builder.Configuration);
@@ -18,5 +18,5 @@ internal static class AcquisitionRole
         builder.Services.AddFactStore(builder.Configuration);
     }
 
-    public static void Map(WebApplication app) => app.MapPageTask();
+    public static void Map(WebApplication app) => app.MapDocumentTask();
 }

@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -6,11 +5,6 @@ using System.Text.RegularExpressions;
 using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.SharedKernel.Normalization.NameForms;
-
-internal interface IWordSeparator
-{
-    static abstract bool IsSeparator(char c);
-}
 
 public static partial class NameComparison
 {
@@ -20,151 +14,20 @@ public static partial class NameComparison
 
     public const char UnknownCharacter = '?';
 
-    public static bool IsName(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value) || SourceValues.IsPlaceholder(value)) return false;
-        var n = TextFolding.Nfkc(value).Trim();
-        var bare = new string([.. n.Where(c => !char.IsWhiteSpace(c) && c is not ('-' or '/' or '.'))]);
-        if (bare.Length == 0 || bare.All(char.IsDigit)) return false;
-        return !DocumentNumberForm().IsMatch(n.Replace("-", "", StringComparison.Ordinal));
-    }
-
-    [GeneratedRegex(@"^[A-Za-z]{1,2}[0-9]{6,}(?:[A-Za-z]|\([A-Za-z0-9]\))?$")]
-    private static partial Regex DocumentNumberForm();
-
-    public static string NameKey(string name, bool foldVariants = false) => Key(name, new(Order: false, Strip: true, Fold: foldVariants), masks: false);
+    public const double NameSimilarityThresholdCjk = 0.90;
+    public const double NameSimilarityThresholdLatin = 0.90;
 
     private const int MaxStackallocChars = 512;
 
-    private static string Key(string name, Relaxation x, bool masks)
-    {
-        var (fold, keepDiacritics) = (x.Fold, !x.Strip);
-        var d = TextFolding.Nfkc(name);
-        if (masks) d = MarkMasks(d);
-        if (!keepDiacritics && !TextFolding.IsNormalizationInvariant(d)) d = FoldDiacritics(d);
-        var capacity = d.Length * 2;
-        char[]? rented = null;
-        var key = capacity <= MaxStackallocChars ? stackalloc char[capacity] : (rented = ArrayPool<char>.Shared.Rent(capacity));
-        var length = 0;
-        for (var i = 0; i < d.Length;)
-        {
-            Rune.DecodeFromUtf16(d.AsSpan(i), out var r, out var used);
-            var k = KeyRune(r, fold, keepDiacritics);
-            length += k.Value == 0 ? 0 : k.EncodeToUtf16(key[length..]);
-            i += used;
-        }
-        var result = new string(key[..length]);
-        if (rented is not null) ArrayPool<char>.Shared.Return(rented);
-        return result;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Rune KeyRune(Rune r, bool fold, bool keepDiacritics)
-    {
-        if (TextCharacters.IsUnrenderable(r)) return new Rune(UnknownCharacter);
-        if (!IsKeyCharacter(r, keepDiacritics)) return default;
-        return fold && CjkVariants.TryGetValue(r.Value, out var v) ? new Rune(v) : Rune.ToUpperInvariant(r);
-    }
-
-    private static string MarkMasks(string d)
-    {
-        var marked = new StringBuilder(d.Length);
-        for (var i = 0; i < d.Length;)
-        {
-            Rune.DecodeFromUtf16(d.AsSpan(i), out var r, out var used);
-            AppendMarked(marked, d, i, used, IsMask(r) || IsLetterMaskBetweenIdeographs(d, i));
-            i += used;
-        }
-        return marked.ToString();
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void AppendMarked(StringBuilder marked, string d, int at, int used, bool masked)
-    {
-        if (masked) marked.Append(UnknownCharacter);
-        else marked.Append(d, at, used);
-    }
-
-    private static string FoldDiacritics(string s) =>
-        KanaWithVoicingMark().Replace(TextFolding.Nfd(s.Replace('đ', 'd').Replace('Đ', 'D')), m => TextFolding.Nfc(m.Value));
-
-    [GeneratedRegex("[ぁ-ゖゝァ-ヺヽ][゙゚]")]
-    private static partial Regex KanaWithVoicingMark();
-
-    private static bool IsMask(Rune r) => r.IsBmp && TextCharacters.IsMaskSymbol((char)r.Value);
-
-    private static bool IsLetterMaskBetweenIdeographs(string s, int at)
-    {
-        if (!TextCharacters.IsLetterMask(s[at])) return false;
-        var before = at - 1;
-        while (before >= 0 && TextCharacters.IsLetterMask(s[before])) before--;
-        var after = at + 1;
-        while (after < s.Length && TextCharacters.IsLetterMask(s[after])) after++;
-        var (cjkBefore, cjkAfter) = (before >= 0 && IsIdeographOrMaskAt(s, before, backward: true), after < s.Length && IsIdeographOrMaskAt(s, after, backward: false));
-        var (latinBefore, latinAfter) = (before >= 0 && IsLatinLetter(s[before]), after < s.Length && IsLatinLetter(s[after]));
-        return (cjkBefore && !latinAfter) || (cjkAfter && !latinBefore);
-    }
-
-    private static bool IsLatinLetter(char c) => char.IsLetter(c) && (c < 'ɐ' || c is >= 'Ḁ' and <= 'ỿ');
-
-    private static bool IsIdeographOrMaskAt(string s, int at, bool backward)
-    {
-        var start = backward && at > 0 && char.IsLowSurrogate(s[at]) && char.IsHighSurrogate(s[at - 1]) ? at - 1 : at;
-        Rune.DecodeFromUtf16(s.AsSpan(start), out var r, out _);
-        return TextCharacters.IsCjkOrSupplementaryIdeograph(r) || TextCharacters.IsUnrenderable(r) || IsMask(r);
-    }
-
     private const int CombiningIotaSubscript = 0x0345;
+    private const int LatinExtendedBEnd = 0x024F;
+    private const int LatinExtendedAdditionalStart = 0x1E00;
+    private const int LatinExtendedAdditionalEnd = 0x1EFF;
+    private const int CjkRadicalsSupplementStart = 0x2E80;
 
-    private static bool IsKeyCharacter(Rune r, bool keepDiacritics) =>
-        Rune.IsLetterOrDigit(r) || Rune.GetUnicodeCategory(r) == UnicodeCategory.PrivateUse
-        || (keepDiacritics && r.Value != CombiningIotaSubscript && Rune.GetUnicodeCategory(r) == UnicodeCategory.NonSpacingMark);
-
-    internal static string[] NameTokens(string name) => [.. Words<NameSeparator>(TextFolding.Nfkc(name))];
-
-    private readonly struct NameSeparator : IWordSeparator
-    {
-        public static bool IsSeparator(char c) => TextCharacters.IsNameSeparator(c);
-    }
-
-    internal static List<string> Words<TSeparator>(string text) where TSeparator : struct, IWordSeparator
-    {
-        var words = new List<string>();
-        var start = WordStart<TSeparator>(text, 0);
-        while (start < text.Length)
-        {
-            var end = WordEnd<TSeparator>(text, start);
-            words.Add(text[start..end]);
-            start = WordStart<TSeparator>(text, end);
-        }
-        return words;
-    }
-
-    private static int WordStart<TSeparator>(string text, int from) where TSeparator : struct, IWordSeparator
-    {
-        while (from < text.Length && TSeparator.IsSeparator(text[from])) from++;
-        return from;
-    }
-
-    private static int WordEnd<TSeparator>(string text, int from) where TSeparator : struct, IWordSeparator
-    {
-        while (from < text.Length && !TSeparator.IsSeparator(text[from])) from++;
-        return from;
-    }
-
-    public static IEnumerable<string> NameKeys(string name, bool foldVariants = false) => Keys(name, new(Order: true, Strip: true, Fold: foldVariants), masks: false);
-
-    public static IEnumerable<string> ExactKeys(string name) =>
-        Keys(name, new(Order: true, Strip: true, Fold: true), masks: true).Where(k => k.Length > 0 && !k.Contains(UnknownCharacter, StringComparison.Ordinal));
-
-    private static IEnumerable<string> Keys(string name, Relaxation x, bool masks)
-    {
-        yield return Key(name, x, masks);
-        var tokens = NameTokens(name);
-        if (!x.Order || tokens.Length < 2) yield break;
-        yield return Key(string.Join(' ', tokens[1..]) + " " + tokens[0], x, masks);
-        yield return Key(tokens[^1] + " " + string.Join(' ', tokens[..^1]), x, masks);
-    }
+    private static readonly Relaxation[] RelaxationsFewestFirst =
+        [new(false, false, false), new(true, false, false), new(false, true, false), new(false, false, true),
+         new(true, true, false), new(true, false, true), new(false, true, true), new(true, true, true)];
 
     private readonly record struct Relaxation(bool Order, bool Strip, bool Fold)
     {
@@ -173,9 +36,71 @@ public static partial class NameComparison
             : null;
     }
 
-    private static readonly Relaxation[] RelaxationsFewestFirst =
-        [new(false, false, false), new(true, false, false), new(false, true, false), new(false, false, true),
-         new(true, true, false), new(true, false, true), new(false, true, true), new(true, true, true)];
+    [Flags]
+    private enum Script { None = 0, Latin = 1, Cjk = 2, Other = 4 }
+
+    public static bool IsName(string? value) =>
+        SourceValues.NullIfPlaceholder(value) is { } written && TextFolding.Nfkc(written).Trim() is var name
+        && name.Any(c => !char.IsWhiteSpace(c) && !char.IsDigit(c) && c is not ('-' or '/' or '.'))
+        && !DocumentNumberForm().IsMatch(name.Replace("-", "", StringComparison.Ordinal));
+
+    [GeneratedRegex(@"^[A-Za-z]{1,2}[0-9]{6,}(?:[A-Za-z]|\([A-Za-z0-9]\))?$")]
+    private static partial Regex DocumentNumberForm();
+
+    public static string NameKey(string name, bool foldVariants = false) => Key(name, new(Order: false, Strip: true, Fold: foldVariants), masks: false);
+
+    private static string Key(string name, Relaxation x, bool masks)
+    {
+        var written = masks ? NameMasks.Marked(TextFolding.Nfkc(name)) : TextFolding.Nfkc(name);
+        var text = x.Strip ? WithoutDiacritics(written) : written;
+        using var pooled = text.Length * 2 > MaxStackallocChars ? new PooledArray<char>(text.Length * 2) : null;
+        return Key(text, x, pooled is null ? stackalloc char[text.Length * 2] : pooled.Span);
+    }
+
+    private static string Key(string text, Relaxation x, Span<char> buffer)
+    {
+        var length = 0;
+        foreach (var r in text.EnumerateRunes()) length += KeyRune(r, x) is { Value: not 0 } k ? k.EncodeToUtf16(buffer[length..]) : 0;
+        return new string(buffer[..length]);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Rune KeyRune(Rune r, Relaxation x)
+    {
+        if (TextCharacters.IsUnrenderable(r)) return new Rune(UnknownCharacter);
+        if (!IsKeyCharacter(r, keepDiacritics: !x.Strip)) return default;
+        return x.Fold && CharacterVariants.Canonical.TryGetValue(r.Value, out var v) ? new Rune(v) : Rune.ToUpperInvariant(r);
+    }
+
+    private static bool IsKeyCharacter(Rune r, bool keepDiacritics) =>
+        Rune.IsLetterOrDigit(r) || Rune.GetUnicodeCategory(r) == UnicodeCategory.PrivateUse
+        || (keepDiacritics && r.Value != CombiningIotaSubscript && Rune.GetUnicodeCategory(r) == UnicodeCategory.NonSpacingMark);
+
+    private static string WithoutDiacritics(string s) => TextFolding.IsNormalizationInvariant(s) ? s
+        : KanaWithVoicingMark().Replace(TextFolding.Nfd(s.Replace('đ', 'd').Replace('Đ', 'D')), m => TextFolding.Nfc(m.Value));
+
+    [GeneratedRegex("[ぁ-ゖゝァ-ヺヽ][゙゚]")]
+    private static partial Regex KanaWithVoicingMark();
+
+    internal static string[] NameTokens(string name) => TextFolding.Nfkc(name).Split(TextCharacters.NameSeparators, StringSplitOptions.RemoveEmptyEntries);
+
+    public static IEnumerable<string> NameKeys(string name, bool foldVariants = false) => Keys(name, new(Order: true, Strip: true, Fold: foldVariants), masks: false);
+
+    public static IEnumerable<string> ExactKeys(string name) => ComparableKeys(name, new(Order: true, Strip: true, Fold: true));
+
+    private static IEnumerable<string> ComparableKeys(string name, Relaxation x) =>
+        Keys(name, x, masks: true).Where(k => k.Length > 0 && !k.Contains(UnknownCharacter, StringComparison.Ordinal));
+
+    private static IEnumerable<string> Keys(string name, Relaxation x, bool masks)
+    {
+        yield return Key(name, x, masks);
+        if (!x.Order || NameTokens(name) is not [var first, .., var last] tokens) yield break;
+        yield return Key(string.Join(' ', tokens[1..]) + " " + first, x, masks);
+        yield return Key(last + " " + string.Join(' ', tokens[..^1]), x, masks);
+    }
+
+    internal static bool HasMask(string name) =>
+        Key(name, new(Order: false, Strip: false, Fold: false), masks: true).Contains(UnknownCharacter, StringComparison.Ordinal);
 
     public static (ComparisonStatus Status, string? Detail) CompareNames(IEnumerable<string> subject, IEnumerable<string> profile)
     {
@@ -186,63 +111,38 @@ public static partial class NameComparison
         if (IsExact(s, p, out var relaxations)) return (ComparisonStatus.Exact, relaxations);
         if (s.Where(n => !HasMask(n)).Any(a => p.Where(n => !HasMask(n)).Any(b => Romanization.SameReading(a, b))))
             return (ComparisonStatus.Partial, Findings.RomanizationVariant);
-        return (ComparisonStatus.Partial, SimilarityDetail(s, p));
+        return (ComparisonStatus.Partial, ComparablePairs(s, p) is { Count: > 0 } pairs ? SimilarityDetail(pairs) : NotComparableCrossScript);
     }
-
-    internal static bool HasMask(string name) =>
-        Key(name, new(Order: false, Strip: false, Fold: false), masks: true).Contains(UnknownCharacter, StringComparison.Ordinal);
 
     private static bool IsExact(List<string> s, List<string> p, out string? relaxationsUsed)
     {
-        var used = 0;
-        while (used < RelaxationsFewestFirst.Length && !ShareAKey(s, p, RelaxationsFewestFirst[used])) used++;
-        var exact = used < RelaxationsFewestFirst.Length;
-        relaxationsUsed = exact ? RelaxationsFewestFirst[used].Detail : null;
-        return exact;
+        var used = Array.FindIndex(RelaxationsFewestFirst, x => ShareAKey(s, p, x));
+        relaxationsUsed = used < 0 ? null : RelaxationsFewestFirst[used].Detail;
+        return used >= 0;
     }
 
-    private static bool ShareAKey(List<string> s, List<string> p, Relaxation x) => Comparable(s, x).Intersect(Comparable(p, x)).Any();
-
-    private static IEnumerable<string> Comparable(List<string> names, Relaxation x) =>
-        names.SelectMany(n => Keys(n, x, masks: true)).Where(k => k.Length > 0 && !k.Contains(UnknownCharacter, StringComparison.Ordinal));
+    private static bool ShareAKey(List<string> s, List<string> p, Relaxation x) =>
+        s.SelectMany(n => ComparableKeys(n, x)).Intersect(p.SelectMany(n => ComparableKeys(n, x))).Any();
 
     public static int? LowestEditDistance(IEnumerable<string> subject, IEnumerable<string> profile) =>
-        ComparablePairs([.. subject.Where(IsName)], [.. profile.Where(IsName)]) is { Count: > 0 } pairs ? pairs.Min(x => Similarity.Levenshtein(x.a, x.b)) : null;
+        ComparablePairs([.. subject.Where(IsName)], [.. profile.Where(IsName)]) is { Count: > 0 } pairs ? LowestEditDistance(pairs) : null;
 
-    private static List<(string a, string b, bool Cjk)> ComparablePairs(List<string> s, List<string> p) =>
+    private static int LowestEditDistance(List<(string A, string B, bool Cjk)> pairs) => pairs.Min(x => Similarity.Levenshtein(x.A, x.B));
+
+    private static List<(string A, string B, bool Cjk)> ComparablePairs(List<string> s, List<string> p) =>
         (from a in s.SelectMany(n => NameKeys(n, true))
          from b in p.SelectMany(n => NameKeys(n, true))
-         let script = SharedScript(a, b)
-         where script is not null
-         select (a, b, script == Script.Cjk)).ToList();
+         let shared = Scripts(a) & Scripts(b)
+         where shared != Script.None
+         select (a, b, shared.HasFlag(Script.Cjk))).ToList();
 
-    private static string SimilarityDetail(List<string> s, List<string> p)
+    private static string SimilarityDetail(List<(string A, string B, bool Cjk)> pairs)
     {
-        var pairs = ComparablePairs(s, p);
-        if (pairs.Count == 0) return NotComparableCrossScript;
-        var best = pairs.MaxBy(x => Similarity.JaroWinkler(x.a, x.b));
-        var jw = Similarity.JaroWinkler(best.a, best.b);
-        var lev = pairs.Min(x => Similarity.Levenshtein(x.a, x.b));
+        var best = pairs.MaxBy(x => Similarity.JaroWinkler(x.A, x.B));
+        var jaroWinkler = Similarity.JaroWinkler(best.A, best.B);
         var threshold = best.Cjk ? NameSimilarityThresholdCjk : NameSimilarityThresholdLatin;
-        return EvidenceDetails.NameNotIdentical(jw, lev, jw >= threshold ? "SIMILAR" : "DISSIMILAR");
+        return EvidenceDetails.NameNotIdentical(jaroWinkler, LowestEditDistance(pairs), jaroWinkler >= threshold ? "SIMILAR" : "DISSIMILAR");
     }
-
-    public const double NameSimilarityThresholdCjk = 0.90;
-    public const double NameSimilarityThresholdLatin = 0.90;
-
-    [Flags]
-    private enum Script { None = 0, Latin = 1, Cjk = 2, Other = 4 }
-
-    private static Script? SharedScript(string a, string b)
-    {
-        var both = Scripts(a) & Scripts(b);
-        return both.HasFlag(Script.Cjk) ? Script.Cjk : both.HasFlag(Script.Latin) ? Script.Latin : both.HasFlag(Script.Other) ? Script.Other : null;
-    }
-
-    private const int LatinExtendedBEnd = 0x024F;
-    private const int LatinExtendedAdditionalStart = 0x1E00;
-    private const int LatinExtendedAdditionalEnd = 0x1EFF;
-    private const int CjkRadicalsSupplementStart = 0x2E80;
 
     private static Script Scripts(string key)
     {
@@ -255,96 +155,4 @@ public static partial class NameComparison
                 : Script.Other;
         return s;
     }
-
-    private const string DistinctSurnamesNeverFolded = "涂塗云雲余餘后後";
-
-    private static readonly Dictionary<char, char> ControlledVariants = new()
-    {
-        ['鍾'] = '鐘',
-        ['钟'] = '鐘',
-        ['声'] = '聲',
-        ['陈'] = '陳',
-        ['张'] = '張',
-        ['刘'] = '劉',
-        ['杨'] = '楊',
-        ['黄'] = '黃',
-        ['吴'] = '吳',
-        ['赵'] = '趙',
-        ['郑'] = '鄭',
-        ['许'] = '許',
-        ['邓'] = '鄧',
-        ['冯'] = '馮',
-        ['韩'] = '韓',
-        ['萧'] = '蕭',
-        ['叶'] = '葉',
-        ['苏'] = '蘇',
-        ['卢'] = '盧',
-        ['罗'] = '羅',
-        ['谢'] = '謝',
-        ['钱'] = '錢',
-        ['孙'] = '孫',
-        ['马'] = '馬',
-        ['龙'] = '龍',
-        ['东'] = '東',
-        ['国'] = '國',
-        ['华'] = '華',
-        ['伟'] = '偉',
-        ['丽'] = '麗',
-        ['庄'] = '莊',
-        ['荣'] = '榮',
-        ['宁'] = '寧',
-        ['台'] = '臺',
-        ['阳'] = '陽',
-        ['贵'] = '貴',
-        ['宝'] = '寶',
-        ['凤'] = '鳳',
-        ['兰'] = '蘭',
-        ['颖'] = '穎',
-        ['杰'] = '傑',
-        ['啓'] = '啟',
-        ['启'] = '啟',
-        ['衆'] = '眾',
-        ['众'] = '眾',
-        ['凃'] = '涂',
-        ['眞'] = '真',
-        ['衞'] = '衛',
-        ['靑'] = '青',
-        ['淸'] = '清',
-        ['爲'] = '為',
-        ['髙'] = '高',
-        ['寳'] = '寶',
-        ['栢'] = '柏',
-        ['姸'] = '妍',
-        ['嫺'] = '嫻',
-        ['敍'] = '敘',
-        ['珎'] = '珍',
-        ['裡'] = '裏',
-        ['麪'] = '麵',
-        ['滙'] = '匯',
-        ['産'] = '產',
-        ['敎'] = '教',
-        ['綫'] = '線',
-        ['玅'] = '妙',
-        ['栁'] = '柳',
-        ['勛'] = '勳',
-        ['堃'] = '坤',
-        ['广'] = '廣',
-        ['万'] = '萬',
-        ['党'] = '黨',
-        ['须'] = '須',
-    };
-
-    private static readonly Dictionary<int, int> CjkVariants = BuildVariants();
-
-    private static Dictionary<int, int> BuildVariants()
-    {
-        var map = EmbeddedTables.Lines("hans-hant.txt").Select(l => l.EnumerateRunes().ToArray()).ToDictionary(r => r[0].Value, r => r[1].Value);
-        foreach (var k in map.Where(x => DistinctSurnamesNeverFolded.Any(c => x.Key == c || x.Value == c)).Select(x => x.Key).ToList()) map.Remove(k);
-        foreach (var (k, v) in ControlledVariants) map[k] = v;
-        foreach (var k in map.Keys.ToList()) map[k] = ThroughControlledVariant(map[k]);
-        return map;
-    }
-
-    private static int ThroughControlledVariant(int target) =>
-        target <= char.MaxValue && ControlledVariants.TryGetValue((char)target, out var next) ? next : target;
 }

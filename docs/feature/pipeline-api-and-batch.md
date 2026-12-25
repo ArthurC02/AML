@@ -6,12 +6,12 @@ How a Case is created, analysed, served, batched and stored. What a Case is, and
 
 ### Case lifecycle
 
-[Case states](../domain/case-and-explanation.md#case-states) and complete and incomplete [revisions](../domain/case-and-explanation.md#revisions): `CaseLifecycle.AfterAnalysis` recomputes the status after an analysis, with the rules of the [hard conflict gate](identity-adjudication.md#hard-conflict-gate), the [match weight](identity-adjudication.md#calibration-weight) and the pages the Case named (`RequestedPages.NotRead`) for `CLOSED`; `CaseLifecycle.IsComplete` tells a complete revision by its Case result. Queued, running and failed work is the job's status ([durable batch execution](#durable-batch-execution)).
+[Case states](../domain/case-and-explanation.md#case-states) and complete and incomplete [revisions](../domain/case-and-explanation.md#revisions): `CaseLifecycle.AfterAnalysis` recomputes the status after an analysis, with the rules of the [hard conflict gate](identity-adjudication.md#hard-conflict-gate), the [match weight](identity-adjudication.md#calibration-weight) and the pages the Case named (`RequestedDocuments.NotRead`) for `CLOSED`; `CaseLifecycle.IsComplete` tells a complete revision by its Case result. Queued, running and failed work is the job's status ([durable batch execution](#durable-batch-execution)).
 
 ### Version model
 
 - `CaseService` is the only writer of Case state. `currentAnalysisRevision` is the latest accepted analysis, `effectiveResultRevision` the effective one; publication has no endpoint.
-- An authorized manual re-analysis is `POST /api/v1/cases/{caseId}/analyses`. The other revisions come from a job: `SEARCH_WEB`, `PIN_CASE_PAGES` or `LOOK_UP_JUDGMENTS` ([job types](#durable-batch-execution)).
+- An authorized manual re-analysis is `POST /api/v1/cases/{caseId}/analyses`. The other revisions come from a job: `SEARCH_WEB`, `PIN_CASE_DOCUMENTS` or `LOOK_UP_JUDGMENTS` ([job types](#durable-batch-execution)).
 - A revision is the Case's current revision + 1, allocated optimistically: the primary key of `case_analysis` rejects a number another analysis already took. `CaseService` then re-reads the Case, recomputes the number, status and changes, and tries again, at most `CaseService.MaxRevisionAttempts` (3) times before failing (`RevisionConflictException`, `409 REVISION_CONFLICT`, nothing written).
 - A job's re-analysis does not retry this way: it reads the Case before its latest input, so a revision that took its number may carry newer input. Its revision is not written and the job is deferred (`INPUT_SUPERSEDED`), so a lost race neither spends the retry budget nor dead-letters, and the next run reads the new input.
 - A revision and its input files are written in one transaction ([atomic writes](#atomic-writes)). `Case.AcceptAnalysis` moves the Case only while `current_revision < @revision`, so a late result never does.
@@ -61,9 +61,9 @@ The rules: [case and explanation: decision records](../domain/case-and-explanati
 | CaseCandidates | `/api/v1/cases/{caseId}/candidates`, from the latest input's candidate table or its kept list search |
 | ListService | `/api/v1/profiles`, and a subject's candidates with the texts of those evaluated, from one list version (`SearchAsync`) |
 | BatchService | the caller's side of a batch: submit, read, rerun; it names no job type's owner |
-| CaseAnalysisJob, CasePagesService, CaseSearchJob, CaseLookupJob | the Case's jobs ([job handlers](#job-handlers)); the last three re-analyse through [the shared routine](external-sources.md#received-url-source-2) |
-| SearchService, KeptPages, GroundingSearch | the grounding search's run, its kept pages and its orchestration ([grounding search](external-sources.md#grounding-search-source-3)) |
-| PageReceiver, PageFetcher, PageReader | received and found pages: the reuse rule and the queue, the fetch, the reading and judgment ([where the page lives](external-sources.md#where-the-page-lives)) |
+| CaseAnalysisJob, CaseDocumentsService, CaseSearchJob, CaseLookupJob | the Case's jobs ([job handlers](#job-handlers)); the last three re-analyse through [the shared routine](external-sources.md#received-url-source-2) |
+| SearchService, HeldDocuments, GroundingSearch | the grounding search's run, its kept pages and its orchestration ([grounding search](external-sources.md#grounding-search-source-3)) |
+| DocumentReceiver, PageFetcher, DocumentReader | received and found pages: the reuse rule and the queue, the fetch, the reading and judgment ([where the page lives](external-sources.md#where-the-page-lives)) |
 
 The module policies in Aml.Core are plain functions called by these services; they hold no state.
 
@@ -73,9 +73,9 @@ Where a Case's stage readings and the received pages come from ([platform contra
 
 - **`Platform:Url` unset** (the default): the one-application mode. The bank host runs the configured stage readers (`InProcessNewsStageReadings`) and the news model of `NewsModels:Directory`, and receives, fetches, reads and keeps pages itself.
 - **`Platform:Url` set**: the root of the platform's host, an absolute `http` or `https` URL, else the start fails. Stage readings, digests, pages, searches and judgment lookups are calls to it. The bank host then composes no fetcher, no page service, no model and no search provider, and reads no `StageModels:*`, `NewsModels:*`, `Search:Provider` or `Search:Gemini:*` setting. A `Search:AllowedHosts` stops the start: the list is the platform's, and one kept here would seem to be in force.
-  - The pages of a whole submission cost one `getDocuments` request each 500 distinct page ids, however many items name each, and its `pageUrls` one `readUrls` request each 500 URLs, with no wait; a failure is `503 PLATFORM_UNAVAILABLE` and nothing is written. The number of `pageIds` is bounded by the request size alone.
+  - The pages of a whole submission cost one `getDocuments` request each 500 distinct page ids, however many items name each, and its `pageUrls` one `readUrls` request each 500 URLs, with no wait; a failure is `503 PLATFORM_UNAVAILABLE` and nothing is written. The number of `documentIds` is bounded by the request size alone.
   - A `readText` body carries every attached text once per item that asks for it and each pinned page's text once per person of the page, so it can be larger than the Case's own request. Above the platform's `Api:MaxRequestBytes` (100 MB) the platform answers `413`, which the bank takes as a request refused: `500` on a synchronous call, dead-lettered at once in a batch. Set the platform's limit at least as high as the bank host's, with room for the pages' persons.
-- **`Search:PageWaitSeconds`** (default 30) and `CasePages:PageWaitSeconds`: whole seconds, at most half of `Batch:Timeout` and at most 300, the most `getDocuments` takes (`PageReceiving.ValidateWaits`). With a search wait, `Search:MaxQueries` is at most 50: 50 queries × 10 results is the 500 distinct ids one read with a wait takes. 0 turns the wait off and lifts that bound. `SearchOptions.Validate` also checks that a run ends within the [transient bound](platform-contract.md#transient-bound). In the one-application mode the wait holds a worker while the pages' own jobs need one: with `Batch:MaxWorkers` 1, use 0.
+- **`Search:DocumentWaitSeconds`** (default 30) and `CaseDocuments:DocumentWaitSeconds`: whole seconds, at most half of `Batch:Timeout` and at most 300, the most `getDocuments` takes (`DocumentReceiving.ValidateWaits`). With a search wait, `Search:MaxQueries` is at most 50: 50 queries × 10 results is the 500 distinct ids one read with a wait takes. 0 turns the wait off and lifts that bound. `SearchOptions.Validate` also checks that a run ends within the [transient bound](platform-contract.md#transient-bound). In the one-application mode the wait holds a worker while the pages' own jobs need one: with `Batch:MaxWorkers` 1, use 0.
 - **`Platform:TimeoutSeconds`**: one overall timeout for each call, by default `Batch:Timeout` (2 min); above zero and at most that, else the start fails.
   - It must be above the platform's `Search:TimeoutSeconds` (10 s) with 10 s for submitting the pages kept, so a provider timing out is answered `503`, and a paid answer given, before the client gives up.
   - With the default, a platform that hangs inside a batch job is cut off by the job's own deadline first (`TIMEOUT`); `PLATFORM_UNAVAILABLE` is then seen on synchronous calls only.
@@ -107,8 +107,8 @@ POST /api/v1/profiles/search             {name, top?}
 GET  /api/v1/profiles/{profileId}?view=full|summary&version=
 GET  /api/v1/profiles/{profileId}/versions
 GET  /api/v1/profiles/merges
-POST /api/v1/pages
-GET  /api/v1/pages/{pageId}?view=summary|full
+POST /api/v1/documents
+GET  /api/v1/documents/{documentId}?view=summary|full
 POST /api/v1/cases/{caseId}/searches
 GET  /api/v1/cases/{caseId}/searches/{searchId}
 POST /api/v1/cases/{caseId}/lookups
@@ -131,10 +131,10 @@ Every route is in the group `/api/v1` (`BusinessApi.Root`, the prefix's one home
 
 **The OpenAPI document.** Every operation has a unique `operationId`, one tag for its business area (`Cases`, `Batches`, `Profiles`, `Sources` or `Reference data`) and a description of what it does and the rules that apply. The examples are the GC-03 Case and hit summaries (`src/Aml.Api/Examples`) with made-up ids and names, checked against the Golden Case, and an invented search run and judgment lookup; the full views have none, since they hold identifier values. The document and the published schemas are kept as contract snapshots.
 
-**Creating and re-analysing.** `POST /api/v1/cases` takes multipart form fields (`subjectRef`, `triggerEventId`, `files`, optional repeated `pageIds` and `pageUrls`, optional `searchList`) or a JSON body shaped as one batch item (`{subjectRef, triggerEventId, files: {name: text}, pageIds?, pageUrls?, searchList?}`); `POST …/analyses` takes `files`, `pageIds` and `searchList` as multipart.
+**Creating and re-analysing.** `POST /api/v1/cases` takes multipart form fields (`subjectRef`, `triggerEventId`, `files`, optional repeated `documentIds` and `pageUrls`, optional `searchList`) or a JSON body shaped as one batch item (`{subjectRef, triggerEventId, files: {name: text}, documentIds?, pageUrls?, searchList?}`); `POST …/analyses` takes `files`, `documentIds` and `searchList` as multipart.
 
-- `pageIds`: each page must be `READ`, checked before the uploaded files and before the Case is looked up ([matched against the customer](external-sources.md#matched-against-the-customer)). `pageUrls`: URLs whose pages the Case does not wait for ([a Case's URLs](external-sources.md#received-url-source-2)).
-- `pageReading`, in the Case's views and the create's answer when the Case has a `PIN_CASE_PAGES` job: its `jobId`, `batchId`, `status`, `revision` and `errorCode`, read from the job row before the Case, so a job read as done has its revision in the Case read after it.
+- `documentIds`: each page must be `READ`, checked before the uploaded files and before the Case is looked up ([matched against the customer](external-sources.md#matched-against-the-customer)). `pageUrls`: URLs whose pages the Case does not wait for ([a Case's URLs](external-sources.md#received-url-source-2)).
+- `documentPinning`, in the Case's views and the create's answer when the Case has a `PIN_CASE_DOCUMENTS` job: its `jobId`, `batchId`, `status`, `revision` and `errorCode`, read from the job row before the Case, so a job read as done has its revision in the Case read after it.
 - `searchList` (`true`/`false`, default `false`) also has the subject's candidates found in the list database ([the list search of a Case](identity-adjudication.md#the-list-search-of-a-case)): the input gains `名單搜尋.json` and `名單資料_<id>.txt` for each evaluated candidate the caller sent no file for, all of one list version. A Profile or news file sent for a Profile that is no row of the candidate table is refused (`NOT_IN_CASE_TABLE`). A batch searches at submit: such a file refuses the whole batch, and an item whose files cannot be read is queued unsearched and fails as `INVALID_INPUT` when it runs.
 - A Case whose first analysis failed is still being created: the same request sent again writes revision 1 ([idempotency](#idempotency-and-late-results)).
 
@@ -170,7 +170,7 @@ A Case, a hit and a Profile are returned whole by default; `view=summary` leaves
 
 - **Case**: the Case record, the full record of its effective revision (`effective`, left out when there is none) and the link to its revision list.
 - **Case summary** (also returned by `POST /api/v1/cases` and `POST …/analyses`): the Case's ids and status, the effective revision and its time, the case result, a conclusion sentence (`案件結果 <label>（<case result>，revision <n>）：<hits> 個 hit，<label> <k> 個…`, counted by [result label](#result-labels), followed by `；revision <m> 未完成，未取代此結果` when a newer revision is not complete, `newerRevisionIncomplete`) and one line per hit. HIT pairs come first, then the rest by review priority, then hit number; at most 10 are listed and the rest counted in `omitted`, so a HIT is never omitted while a non-HIT line is listed. Without an effective revision the conclusion says why and `revision` links the latest one.
-  `judgmentLookup` (status, `complete`, `incomplete`, `coverage`) and `webSearch` (status, `pagesNotRead`) say what the Case's latest [judgment lookup](external-sources.md#the-judgment-lookup-of-a-case) and [grounding search](external-sources.md#grounding-search-source-3) did not check. They are the runs' own, not the effective revision's: a run queued or failed shows, and so does one that wrote no revision.
+  `judgmentLookup` (status, `complete`, `incomplete`, `coverage`) and `webSearch` (status, `documentsNotRead`) say what the Case's latest [judgment lookup](external-sources.md#the-judgment-lookup-of-a-case) and [grounding search](external-sources.md#grounding-search-source-3) did not check. They are the runs' own, not the effective revision's: a run queued or failed shows, and so does one that wrote no revision.
 - **Hit** (`view=detail`): the full hit explanation ([explanation contents](#explanation-contents)).
 - **Hit summary**: the Profile, the source condition types that are HIT, the identity decision with its hard conflict or stage 3 row and its reason codes, the pair result and priority, up to 3 decisive pieces of evidence (group, status, strength and code, without the compared values) and `wouldChangeIf`. Decisive is: DOCUMENT for a direct document MATCH; DATE_OF_BIRTH for a [direct name and birth MATCH](identity-adjudication.md#direct-name-and-birth-match); the strongest support for stage 3 rows 2 to 5; otherwise the conflicts whose code appears in the hit's reason codes, in that order. A rule with no evidence of its own lists none; on row 6 without conflicts the note 「僅前提條件相符」 stands in.
 - **Revision**: the full record of one revision, the explanation and audit view: result, explanation, lineage and data quality. `GET …/revisions` lists every revision with its time, case result, whether it is effective and how many changes it made.
@@ -195,8 +195,8 @@ Every 4xx and 5xx response is an RFC 9457 problem (`application/problem+json`): 
 | `UNSUPPORTED_FILE` | 400 | a file that is not `.txt`, `.html` or `.htm`, or over 5 MB, or two files that read as one name (letter case is ignored), or a name that is not plain (a folder, a control character or one of `\ / : * ? " < > \|`, the same rule on every OS); a multipart client's folder is dropped first and never echoed back. `errors[]` gives each file, cut to 100 characters, with its size and `problem` (`TYPE`, `SIZE`, `NAME`, `DUPLICATE`, `MISSING`) |
 | `INPUT_INCOMPLETE` | 400 | a required input file is missing or not unique: exactly one `案件資訊*.txt`, and the subject's own file (`客戶-背景資料.txt` for a customer, `客戶-關聯人背景資料.txt` for a related party) |
 | `INPUT_UNREADABLE` | 400 | a file that is not in the export layout; `errors[]` gives `file`, `table` and `problem` (`MISSING_SECTION`, `MISSING_COLUMN`, `MALFORMED`); also a `名單資料_<id>` file whose body declares another Profile_ID (`PROFILE_ID_MISMATCH`), and `NOT_IN_CASE_TABLE` ([REST resources](#rest-resources)) |
-| `PAGE_UNUSABLE` | 400 | `pageIds` names a page that is unknown, `REFUSED` or `FAILED`; `errors[]` gives `{parameter: "pageIds", pageId, status, problem}` per page; for a batch, any item's page refuses the whole batch |
-| `PAGE_NOT_READY` | 409 | `pageIds` names a page still `PENDING` (and none unusable); fix: wait until `GET /api/v1/pages/{pageId}` says `READ` |
+| `DOCUMENT_UNUSABLE` | 400 | `documentIds` names a page that is unknown, `REFUSED` or `FAILED`; `errors[]` gives `{parameter: "documentIds", documentId, status, problem}` per page; for a batch, any item's page refuses the whole batch |
+| `DOCUMENT_NOT_READY` | 409 | `documentIds` names a page still `PENDING` (and none unusable); fix: wait until `GET /api/v1/documents/{documentId}` says `READ` |
 | `REVISION_CONFLICT` | 409 | `POST …/analyses` while other analyses of the Case take its revision number at each attempt ([version model](#version-model)); fix: send the same request again |
 | `NOT_FOUND` | 404 | an unknown case, revision, hit, batch, Profile, page, search or lookup run (or one of another Case), code or schema, or no such route; a search or lookup asked for a Case without an analysis |
 | `SEARCH_NOT_CONFIGURED` | 501 | a search on a host with no search provider and no `Platform:Url`; nothing queued |
@@ -235,8 +235,8 @@ The OpenAPI document declares these problem statuses for each operation, each as
 | `getProfile` | 400, 404, 500 |
 | `listProfileVersions` | 404, 500 |
 | `listProfileMerges` | 500 |
-| `fetchPages` | 400, 408, 413, 415, 500, 503 |
-| `getPage` | 400, 404, 500, 503 |
+| `submitDocuments` | 400, 408, 413, 415, 500, 503 |
+| `getStoredDocument` | 400, 404, 500, 503 |
 | `listCodes` | 500 |
 | `getCode` | 400, 404, 500 |
 | `listSchemas` | 500 |
@@ -246,7 +246,7 @@ The OpenAPI document declares these problem statuses for each operation, each as
 
 ### Unknown fields
 
-A JSON body with a property its type does not have, or a multipart form with a field or file part the operation does not have, is refused whole with `400 INVALID_REQUEST`: `errors[]` is `{parameter: "body", problem: "UNKNOWN_FIELD"}`, inside `{item, error}` for a batch item, and `fix` lists the fields the operation takes. Otherwise a misspelt `pageIds` or `pageUrls` would analyse a Case without the page and say nothing. The name sent is the caller's text and is never echoed. Names are matched in any letter case; a file name (a key of `files`) is not a field. A JSON body holding a field or a file name twice is refused too: the last would win, and an earlier `pageIds` be dropped as silently. An unknown query parameter is ignored.
+A JSON body with a property its type does not have, or a multipart form with a field or file part the operation does not have, is refused whole with `400 INVALID_REQUEST`: `errors[]` is `{parameter: "body", problem: "UNKNOWN_FIELD"}`, inside `{item, error}` for a batch item, and `fix` lists the fields the operation takes. Otherwise a misspelt `documentIds` or `pageUrls` would analyse a Case without the page and say nothing. The name sent is the caller's text and is never echoed. Names are matched in any letter case; a file name (a key of `files`) is not a field. A JSON body holding a field or a file name twice is refused too: the last would win, and an earlier `documentIds` be dropped as silently. An unknown query parameter is ignored.
 
 The rule belongs to the request types and to the options requests are read with (`Api/Host/RequestFields`, `UnmappedMemberHandling`), not to `AmlJson.Options`, which reads stored records. The schemas of those types say `additionalProperties: false`; an answer's schema does not.
 
@@ -297,7 +297,7 @@ The identity decision of one hit. The first of `reasonCodes` is the deciding one
 
 ### SourceConditionResult
 
-The record is `SourceCondition`, one condition of a hit, at `conditions`. `type` is the bank's list type, `UNKNOWN` an unmapped source category ([list types](../domain/screening-and-sources.md#list-types), [risk categories](../domain/screening-and-sources.md#risk-categories), [legal stage](../domain/screening-and-sources.md#legal-stage)). `basis` is `FLAG`, `CATEGORY_MAPPING`, `UNMAPPED`, `PAGE_READING` (a received page's person) or `PAGE_JUDGMENT` (a firm its judgment names). `program` and `jurisdiction` are those of a SANCTION with a confirmed measure. `legalStageBasis` names the rule that read the stage, null exactly when the stage is UNKNOWN; the explanation shows it as `法律階段 CONVICTED（依據：<name>（<code>））` ([stage from attached news](watchlist-and-adverse-information.md#stage-from-attached-news)). `amlRelevance` feeds [Article 22 ②](../domain/screening-and-sources.md#article-22-2-adverse-news-unrelated-to-mltfpf).
+The record is `SourceCondition`, one condition of a hit, at `conditions`. `type` is the bank's list type, `UNKNOWN` an unmapped source category ([list types](../domain/screening-and-sources.md#list-types), [risk categories](../domain/screening-and-sources.md#risk-categories), [legal stage](../domain/screening-and-sources.md#legal-stage)). `basis` is `FLAG`, `CATEGORY_MAPPING`, `UNMAPPED`, `DOCUMENT_READING` (a received page's person) or `PAGE_JUDGMENT` (a firm its judgment names). `program` and `jurisdiction` are those of a SANCTION with a confirmed measure. `legalStageBasis` names the rule that read the stage, null exactly when the stage is UNKNOWN; the explanation shows it as `法律階段 CONVICTED（依據：<name>（<code>））` ([stage from attached news](watchlist-and-adverse-information.md#stage-from-attached-news)). `amlRelevance` feeds [Article 22 ②](../domain/screening-and-sources.md#article-22-2-adverse-news-unrelated-to-mltfpf).
 
 ### ScreeningAssessment
 
@@ -336,7 +336,7 @@ A decision is worded with its code in brackets: `身分判斷：很可能是同�
 
 Each revision is stored with:
 
-- **lineage** (what it records: [case and explanation: lineage](../domain/case-and-explanation.md#lineage)): each input file's SHA-256; each Profile's source, `LIST_DATABASE` with the list version or `CASE_FILES`; `StoredFormat.Version`; the analysis date `as_of`, the bank's local date in `Analysis:TimeZone` ([real dates](identity-adjudication.md#real-dates)); `news_model_version` and `pages_json`, else null; the name statistics with the factor and limit of the [common-name guard](identity-adjudication.md#direct-name-and-birth-match) (`name_frequency_json`); `match_weight_parameters`; `score_policy_version`;
+- **lineage** (what it records: [case and explanation: lineage](../domain/case-and-explanation.md#lineage)): each input file's SHA-256; each Profile's source, `LIST_DATABASE` with the list version or `CASE_FILES`; `StoredFormat.Version`; the analysis date `as_of`, the bank's local date in `Analysis:TimeZone` ([real dates](identity-adjudication.md#real-dates)); `news_model_version` and `documents_json`, else null; the name statistics with the factor and limit of the [common-name guard](identity-adjudication.md#direct-name-and-birth-match) (`name_frequency_json`); `match_weight_parameters`; `score_policy_version`;
 - **quality**: comparison cells in total and by missing, uncertain and conflict, with their rates; Profiles not evaluated; data quality findings counted by code, once per hit. The Golden metrics use the same function (`AnalysisQuality.Of`).
 
 ## Case report
@@ -380,9 +380,9 @@ A database job table ([decisions: application, persistence and batch](../decisio
 
 | Type | Queued by | Payload | Runs |
 |---|---|---|---|
-| `ANALYZE_CASE` | `POST /api/v1/batches` | subjectRef, triggerEventId, files | Case creation and first analysis, as `POST /api/v1/cases`; then the Case's `PIN_CASE_PAGES` when its files name pages still being read |
-| `PIN_CASE_PAGES` | a create with `pageUrls`, after the first revision, when some page was still being read; `caseId` set from the start | caseId, the page ids, the time they were asked for | [a Case's URLs](external-sources.md#received-url-source-2) |
-| `FETCH_PAGE` | `POST /api/v1/pages` or the platform's `readUrls` and `searchWeb`, for each page that needs a fetch | pageId, url | [the `FETCH_PAGE` job](external-sources.md#received-url-source-2); completes with no Case |
+| `ANALYZE_CASE` | `POST /api/v1/batches` | subjectRef, triggerEventId, files | Case creation and first analysis, as `POST /api/v1/cases`; then the Case's `PIN_CASE_DOCUMENTS` when its files name pages still being read |
+| `PIN_CASE_DOCUMENTS` | a create with `pageUrls`, after the first revision, when some page was still being read; `caseId` set from the start | caseId, the page ids, the time they were asked for | [a Case's URLs](external-sources.md#received-url-source-2) |
+| `FETCH_PAGE` | `POST /api/v1/documents` or the platform's `readUrls` and `searchWeb`, for each page that needs a fetch | documentId, url | [the `FETCH_PAGE` job](external-sources.md#received-url-source-2); completes with no Case |
 | `SEARCH_WEB` | `POST …/searches`, in the transaction that stores the search run | searchId | [grounding search](external-sources.md#grounding-search-source-3) |
 | `LOOK_UP_JUDGMENTS` | `POST …/lookups`, in the transaction that stores the lookup run | lookupId | [the judgment lookup](external-sources.md#the-judgment-lookup-of-a-case) |
 
@@ -397,10 +397,10 @@ Job statuses: `PENDING`, `RUNNING`, `SUCCEEDED`, `DEAD_LETTER`. A succeeded job 
 | Type | Handler (registered by) |
 |---|---|
 | `ANALYZE_CASE` | `CaseAnalysisJob` (the bank host's `Program`) |
-| `PIN_CASE_PAGES` | `CasePagesService` (the bank host's `Program`) |
+| `PIN_CASE_DOCUMENTS` | `CaseDocumentsService` (the bank host's `Program`) |
 | `SEARCH_WEB` | `CaseSearchJob` (the bank host's `Program`) |
 | `LOOK_UP_JUDGMENTS` | `CaseLookupJob` (the bank host's `Program`) |
-| `FETCH_PAGE` | `PageFetcher` (`AddPageReading`: the bank host in the one-application mode, and the platform) |
+| `FETCH_PAGE` | `PageFetcher` (`AddDocumentReading`: the bank host in the one-application mode, and the platform) |
 
 An attempt (`JobAttempt`: the job's id and payload, whether it is the last, its deadline, and the lease renewal to call before a write) comes to one outcome (`JobOutcome`):
 
@@ -436,33 +436,33 @@ A handler reads its payload inside the attempt with `JobPayload.Read`: one that 
 | retry budget | `Batch:MaxAttempts` (3); backoff `Batch:RetryDelay` (10 s), doubling per attempt |
 | failed/dead-letter | `DEAD_LETTER` when the budget is spent, or at once for what running again cannot help |
 | durability | the submit is durable; a job's own writes commit without a log sync ([group commit](#group-commit)). After a power loss the newest of them may be gone and the job runs again; one on its last attempt is dead-lettered (`LEASE_EXPIRED`) and needs a rerun |
-| operator rerun | `POST /api/v1/batches/{batchId}/rerun` gives dead-lettered items a fresh budget, except one submitted again since. In the same transaction, first, the `FAILED` search run of a rerun `SEARCH_WEB` goes back to `WAITING` when it had searched, else `QUEUED` (`Search.RequeueRerun`), and a `FAILED` judgment lookup to `QUEUED` (`JudgmentLookup.RequeueRerun`). A Case's page job and a page's `FETCH_PAGE` are queued under a batch of their own, named by `pageReading.batchId` and by the page |
+| operator rerun | `POST /api/v1/batches/{batchId}/rerun` gives dead-lettered items a fresh budget, except one submitted again since. In the same transaction, first, the `FAILED` search run of a rerun `SEARCH_WEB` goes back to `WAITING` when it had searched, else `QUEUED` (`Search.RequeueRerun`), and a `FAILED` judgment lookup to `QUEUED` (`JudgmentLookup.RequeueRerun`). A Case's page job and a page's `FETCH_PAGE` are queued under a batch of their own, named by `documentPinning.batchId` and by the page |
 
 **Missing stage answer.** When a configured stage model's answer is missing on any raised condition (HIT or UNKNOWN with `STAGE_READER_NO_ANSWER`, [a missing answer](../domain/screening-and-sources.md#a-missing-answer)) and the job has attempts left, `CaseService` writes no revision and the job is retried with `STAGE_NO_ANSWER` (`CaseLifecycle.StageAnswerMissing`); a spent language-model budget is a missing answer too. The last attempt writes the revision with the indicator, and the job succeeds: a model that is down leaves a revision a reviewer can see, not a `DEAD_LETTER`. Until then a batch item's new Case stays at revision 0 and the item reads `PENDING`, without a `caseId`. The synchronous endpoints write at once, with the indicator; the caller can re-analyse.
 
 **Workers and models.** With the ONNX models configured, a Case's attached news is read on the processor, from tenths of a second to seconds an item ([cost](watchlist-and-adverse-information.md#three-readers)). While the running jobs mostly wait on the language model, more workers finish a batch sooner; once the processor is saturated they add no throughput, and an attempt that passes `Batch:Timeout` is retried.
 
-**A Case's page job's settings** (`CasePagesOptions`, read on the bank host in either mode), apart from the search's own two: a search's pages are those it found itself, held for a bounded time; a Case's URLs are pages a caller supplied, kept.
+**A Case's page job's settings** (`CaseDocumentsOptions`, read on the bank host in either mode), apart from the search's own two: a search's pages are those it found itself, held for a bounded time; a Case's URLs are pages a caller supplied, kept.
 
 | Setting | Default | Rule |
 |---|---|---|
-| `CasePages:MaxWaitMinutes` | 60 | how long after the Case asked for its pages the job waits for them; then the pages still `PENDING` are `PAGE_NOT_SETTLED` and the job pins the rest; above zero |
-| `CasePages:PageWaitSeconds` | 30 | how long one attempt waits before it defers itself ([bounds](#platform-settings)); a page's fetch and reading mostly end within it |
+| `CaseDocuments:MaxWaitMinutes` | 60 | how long after the Case asked for its pages the job waits for them; then the pages still `PENDING` are `DOCUMENT_NOT_SETTLED` and the job pins the rest; above zero |
+| `CaseDocuments:DocumentWaitSeconds` | 30 | how long one attempt waits before it defers itself ([bounds](#platform-settings)); a page's fetch and reading mostly end within it |
 
 **Checkpoint.** A retry after a crash or a failed completion write finds the work stored:
 
 - `ANALYZE_CASE`: the Case takes the job's id, and `CaseService.CreateOrGetAsync` returns a Case already past revision 0 as it stands; its pages job is not queued again.
 - `SEARCH_WEB`: a run already `COMPLETED` is answered with its stored Case and revision. Before the job writes a revision it saves the run's write intent (`search_run.write_intent`, `Search.SaveWriteIntent`): the Case revision it read and the files it is about to write, by name and SHA-256, with those earlier attempts announced. Each found file names its run (`searchId`) and no client can send one, so no other work's revision holds a file of that name and hash. Every later attempt, a rerun's included, first looks at the revisions after the intent's basis, earliest first: the first whose lineage holds any of its files is the run's, and the attempt writes none and records that one, whatever replaced the input or changed the pages since. Finding none, it works as a first attempt does, except that, the Case still at the revision an earlier attempt announced its write on, it always writes one, `網頁搜尋.json` at least: that attempt may only stand still, and its write, made after all, is then refused.
 - `LOOK_UP_JUDGMENTS`: the lookup's result in the input names the run, so the revision it wrote is found by it.
-- `PIN_CASE_PAGES`: one job a Case, and only it settles the pages it was queued with (no client can send `網頁網址.json`), so a latest input holding all of them settled means the job wrote its revision: the retry writes none and names the first of the latest revisions whose results all hold them settled. A re-analysis with new files between the attempts drops the file, and the retry pins the pages into that input.
+- `PIN_CASE_DOCUMENTS`: one job a Case, and only it settles the pages it was queued with (no client can send `網頁網址.json`), so a latest input holding all of them settled means the job wrote its revision: the retry writes none and names the first of the latest revisions whose results all hold them settled. A re-analysis with new files between the attempts drops the file, and the retry pins the pages into that input.
 - `FETCH_PAGE`: a page the job already stored `READ` or `REFUSED` is its result; a rerun of a `FAILED` one fetches again.
 
 **Idempotency keys**, unique across the job table:
 
 - `ANALYZE_CASE:{length of triggerEventId}:{triggerEventId}:{subjectRef}` (the length keeps a `:` inside a ref from making two alerts one key): a repeat is reported as a duplicate, not queued. A dead-lettered job gives its key up to the same item submitted again (user, 2026-12-24): the item is queued as a new job in the new batch, with its own files; the dead job stays `DEAD_LETTER` without key and payload, and a rerun of its batch leaves it. If the Case already has a revision, the new job succeeds naming it, and the files sent are not analysed: they go to `POST …/analyses`.
 - `SEARCH_WEB:{searchId}` and `LOOK_UP_JUDGMENTS:{lookupId}`: the id is random, so two requests are two runs.
-- `PIN_CASE_PAGES:{caseId}`: one a Case, so the same create sent again queues none; the Case's views find the job by it (`Job.GetByKey`).
-- `FETCH_PAGE:{pageId}:{UTC date}`.
+- `PIN_CASE_DOCUMENTS:{caseId}`: one a Case, so the same create sent again queues none; the Case's views find the job by it (`Job.GetByKey`).
+- `FETCH_PAGE:{documentId}:{UTC date}`.
 
 **Error codes** (`errorCode` of a job), each held by its owner, which emits it:
 
@@ -478,7 +478,7 @@ A handler reads its payload inside the attempt with `JobPayload.Read`: one that 
 | `STAGE_NO_ANSWER` | a missing stage answer, or a missing page judgment answer in a `FETCH_PAGE` | retried; the last attempt writes with the indicator, so it never dead-letters |
 | `HTTP_STATUS:<n>`, `ROBOTS_UNAVAILABLE`, `UNREACHABLE` | a transient page problem of a `FETCH_PAGE` | retried; the last attempt stores the page `FAILED`, so it never dead-letters |
 | `INPUT_SUPERSEDED` | a job's re-analysis overtaken by a newer revision | deferred |
-| `SEARCH_PAGES_PENDING`, `CASE_PAGES_PENDING` | pages still being fetched within the overall wait | deferred |
+| `SEARCH_DOCUMENTS_PENDING`, `CASE_DOCUMENTS_PENDING` | pages still being fetched within the overall wait | deferred |
 | `LEASE_EXPIRED` | an abandoned job on its last attempt | dead-lettered |
 | `RELEASE_LIMIT` | interrupted by host stops more than `Batch:MaxReleases` times, its attempts spent | dead-lettered |
 
@@ -500,7 +500,7 @@ One affected row means the worker owns the job. The worker gives a new `lease_ow
 
 `Job.ReclaimExpired` returns a RUNNING job past its lease to `PENDING`, due after `Batch:RetryDelay`, or dead-letters it when its attempts are spent.
 
-Whenever one of these dead-letters a job, each [job owner](#sql-catalog) runs its sweep in the same transaction (`Page.FailDeadLettered`, `Search.FailDeadLettered`, `JudgmentLookup.FailDeadLettered`): every page `PENDING`, search run not `COMPLETED` or lookup `QUEUED` under a dead job becomes `FAILED` with that job's error code.
+Whenever one of these dead-letters a job, each [job owner](#sql-catalog) runs its sweep in the same transaction (`Document.FailDeadLettered`, `Search.FailDeadLettered`, `JudgmentLookup.FailDeadLettered`): every page `PENDING`, search run not `COMPLETED` or lookup `QUEUED` under a dead job becomes `FAILED` with that job's error code.
 
 Ceiling: many concurrent workers cause wasted attempts; upgrade to `UPDLOCK, READPAST` (SQL Server) or `FOR UPDATE SKIP LOCKED` (Oracle) when measured.
 
@@ -515,35 +515,35 @@ SQLite for the PoC, replaced later by Microsoft SQL Server or Oracle; Dapper + D
 
 ### Structure
 
-`Aml.Infra/Persistence/` holds `SqliteDatabase` (connections, DbUp upgrade, the only place aware of the provider), `SqlCatalog`, `Sql/` and `Scripts/Sqlite/`. Each store lives with its owner: `Cases/Persistence/CaseStore` and `JudgmentLookupStore`, `PartiesAndLists/Persistence/ListStore`, `PublicTextReading/Persistence/PageStore`, `Search/Persistence/SearchStore`, and the cross-cutting `Jobs/JobStore`. When a second provider is chosen, the provider-specific parts of `SqliteDatabase` move behind an `IDbConnectionFactory` and an `ISqlDialect`.
+`Aml.Infra/Persistence/` holds `SqliteDatabase` (connections, DbUp upgrade, the only place aware of the provider), `SqlCatalog`, `Sql/` and `Scripts/Sqlite/`. Each store lives with its owner: `Cases/Persistence/CaseStore` and `JudgmentLookupStore`, `PartiesAndLists/Persistence/ListStore`, `PublicTextReading/Persistence/DocumentStore`, `Search/Persistence/SearchStore`, and the cross-cutting `Jobs/JobStore`. When a second provider is chosen, the provider-specific parts of `SqliteDatabase` move behind an `IDbConnectionFactory` and an `ISqlDialect`.
 
 | Table | Holds |
 |---|---|
 | `aml_case` | one row per Case; unique on `(trigger_event_id, subject_ref)` |
 | `case_analysis` | every revision with its result and explanation as JSON, read back into their Core types |
-| `case_input` | the input files (decoded text) of each revision, the pinned pages and judgments among them ([what is stored](external-sources.md#what-is-stored-for-how-long)), so the Case's link to a page lives here, never on `web_page` |
+| `case_input` | the input files (decoded text) of each revision, the pinned pages and judgments among them ([what is stored](external-sources.md#what-is-stored-for-how-long)), so the Case's link to a page lives here, never on `document` |
 | `search_run`, `judgment_lookup_run` | one row per run, keyed by its random id: status, problem, job and times as columns, the run as JSON; the search's queries hold the subject's name forms, the lookup's run no name |
 | `analysis_lineage`, `analysis_quality` | [lineage and quality](#lineage-and-quality) |
 | `case_hit`, `hit_evidence`, `hit_reason` | queryable facts of each hit |
 | `job` | [durable batch execution](#durable-batch-execution) |
 | `list_profile` | every captured Profile version with the SHA-256 of its normalized export text; rows are never updated or deleted |
-| `web_page` | one row per page, its latest fetch, its reading as JSON, the job it is queued under and whether it is `transient`; a fetch overwrites the previous one. With `Platform:Url` set it stays empty on the bank host |
+| `document` | one row per page, its latest fetch, its reading as JSON, the job it is queued under and whether it is `transient`; a fetch overwrites the previous one. With `Platform:Url` set it stays empty on the bank host |
 
 What the names of the columns and indexes do not say:
 
 | Column or index | What it is |
 |---|---|
 | `case_input.files_json` | of the latest revision, what a search job re-analyzes and what the Case's candidates are read from |
-| `analysis_lineage.pages_json` | the received pages used, each with its text hash; the text is in `case_input` |
+| `analysis_lineage.documents_json` | the received pages used, each with its text hash; the text is in `case_input` |
 | `analysis_quality` | cell counts; a rate is a count over `comparison_cells` |
 | `hit_reason.reason_kind`, `seq` | `IDENTITY`, `PAIR` or `DISPOSITION`, and the order the reasons were emitted in |
-| `job.payload`; `web_page.main_text`, `reading_json` | the long columns, kept last because SQLite reads a row's columns in order and a query for the others then never reads them |
+| `job.payload`; `document.main_text`, `reading_json` | the long columns, kept last because SQLite reads a row's columns in order and a query for the others then never reads them |
 | `ix_job_batch_order` | a batch's items in page order, so `Job.ListItems` does not sort the batch |
-| `web_page.status`, `problem` | `PENDING`, `READ`, `REFUSED` or `FAILED`, the last two with a `PAGE_PROBLEM` code |
-| `web_page.requested_at`, `job_id` | the request its fetch belongs to, and the `FETCH_PAGE` job it is queued under; an outcome of any other job is not stored |
-| `web_page.published_on`, `published_on_source` | ISO at its precision (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`), null when the source is `MISSING`; else `METADATA`, `TEXT` or `UPDATE_DATE` |
-| `web_page.last_requested_at`, `ix_web_page_last_request` | a transient page's latest request, from which its [bound](platform-contract.md#transient-bound) counts, null on a kept page; the index holds the transient pages alone, so the bound, which runs with every submit, reads no kept row |
-| `ix_web_page_pending` | the `PENDING` pages alone with every column the job worker's upkeep reads, so each round reads no page row |
+| `document.status`, `problem` | `PENDING`, `READ`, `REFUSED` or `FAILED`, the last two with a `DOCUMENT_PROBLEM` code |
+| `document.requested_at`, `job_id` | the request its fetch belongs to, and the `FETCH_PAGE` job it is queued under; an outcome of any other job is not stored |
+| `document.published_on`, `published_on_source` | ISO at its precision (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`), null when the source is `MISSING`; else `METADATA`, `TEXT` or `UPDATE_DATE` |
+| `document.last_requested_at`, `ix_document_last_request` | a transient page's latest request, from which its [bound](platform-contract.md#transient-bound) counts, null on a kept page; the index holds the transient pages alone, so the bound, which runs with every submit, reads no kept row |
+| `ix_document_pending` | the `PENDING` pages alone with every column the job worker's upkeep reads, so each round reads no page row |
 | `search_run.status`, `judgment_lookup_run.status` | `QUEUED`, `WAITING`, `COMPLETED` or `FAILED`; `QUEUED`, `COMPLETED`, `NOT_SUPPORTED` or `FAILED`. `problem` is the dead job's error code; these and `completed_at` are columns beside the JSON, so that the job store fails a run in the transaction that dead-letters its job |
 | `search_run.write_intent` | what its job set out to write before it wrote a Case revision, as JSON ([controls](#controls)); null when it never wrote |
 | `ix_search_case`, `ix_judgment_lookup_case` | a [Case summary](#views)'s read of the Case's latest run |
@@ -552,7 +552,7 @@ The schema is one script, `0001_baseline.sql`. The PoC database is disposable ([
 
 The JSON in `case_analysis` is the full record; the fact tables are an index of it for calibration and monitoring queries, written in the same transaction.
 
-The platform's host keeps its own SQLite file (`Database:ConnectionString`, default `aml-platform.db`; `/data` in its container image) with the same schema and upgrade; only its `web_page` and `job` tables are ever written, since no Case, list Profile or customer reaches it.
+The platform's host keeps its own SQLite file (`Database:ConnectionString`, default `aml-platform.db`; `/data` in its container image) with the same schema and upgrade; only its `document` and `job` tables are ever written, since no Case, list Profile or customer reaches it.
 
 SQLite-specific settings stay in `SqliteDatabase`: foreign keys, busy timeout (5 s) and `temp_store = MEMORY` on every connection, and `journal_mode = WAL`, set once, so readers do not wait for the writer.
 
@@ -592,7 +592,7 @@ Multilingual names on SQL Server require `nvarchar`; `varchar` without a UTF-8 c
 | `CaseStore.AcceptAnalysisAsync` | the revision with its lineage, quality and hit facts, its input files and the move of the Case to it |
 | `ListStore.CaptureAsync` | a new Profile version, read against the current one |
 | `JobStore.EnqueueAsync` (list) | every item of one batch; an item whose idempotency key or job id is already queued is skipped (that statement alone undone), except that a dead-lettered `ANALYZE_CASE` gives its key up to it |
-| `PageStore.SaveAsync` | a fetch outcome, only while the page is queued under that job, so a late earlier job never overwrites a newer fetch |
+| `DocumentStore.SaveAsync` | a fetch outcome, only while the page is queued under that job, so a late earlier job never overwrites a newer fetch |
 | `SearchStore.QueueAsync`, `JudgmentLookupStore.QueueAsync` | the job and the run `QUEUED` under it (transactional outbox) |
 | `JobStore.ClaimAsync` | the claim of every job taken in one round |
 
@@ -600,17 +600,17 @@ Multilingual names on SQL Server require `nvarchar`; `varchar` without a UTF-8 c
 
 ### The page store's writes
 
-The page store's port (`Services/Ports/IPageStore`) assumes no transaction, so that a store without one shared with the job queue can take its place: each operation writes in an order whose every prefix is harmless, and the same operation run again completes it and then changes nothing.
+The page store's port (`Services/Ports/IDocumentStore`) assumes no transaction, so that a store without one shared with the job queue can take its place: each operation writes in an order whose every prefix is harmless, and the same operation run again completes it and then changes nothing.
 
 | Operation | Writes, in order | A stop after the first leaves | Completed by |
 |---|---|---|---|
-| `QueueAsync` (a submit's pages to fetch) | each page `PENDING` under its job, unless already under it, and the keep; then the job of each page now `PENDING` | a page `PENDING` with no job | the job worker's upkeep, every round, once the page has been `PENDING` for `PageFetcher.StrandedAfter` (1 min, far above the moment between the two writes): `QueueStrandedAsync` queues the job under the ids the page names, by the same code as `QueueAsync`; the worker logs how many. Its probe reads the partial index `ix_web_page_pending` alone. A `FETCH_PAGE` job row is deleted only by `Page.DeleteFetchJobs`, never while its page is `PENDING`, so a `PENDING` page with no row is one never given its job. The next submit of the URL that day completes it sooner |
+| `QueueAsync` (a submit's pages to fetch) | each page `PENDING` under its job, unless already under it, and the keep; then the job of each page now `PENDING` | a page `PENDING` with no job | the job worker's upkeep, every round, once the page has been `PENDING` for `PageFetcher.StrandedAfter` (1 min, far above the moment between the two writes): `QueueStrandedAsync` queues the job under the ids the page names, by the same code as `QueueAsync`; the worker logs how many. Its probe reads the partial index `ix_document_pending` alone. A `FETCH_PAGE` job row is deleted only by `Document.DeleteFetchJobs`, never while its page is `PENDING`, so a `PENDING` page with no row is one never given its job. The next submit of the URL that day completes it sooner |
 | `SubmittedAsync` (a submit's reuse read) | the transient pages past the bound read; their jobs deleted, then the pages, each only while the page is still transient, not `PENDING` and past the bound; with the keep or the new latest request and the receipts' read | a settled page with no job: answered as stored within the bound | the next submit, which removes it |
 | `SaveAsync` (the fetch's outcome), then the job store's `CompleteAsync` | the outcome, only under the page's job; then the job completed | a page stored, its job `RUNNING` | the job's lease expiring: run again, it stores the same outcome and completes |
 
-The dead letter's sweep (`Page.FailDeadLettered`) is the one place left where the job table and the page table commit together. A power loss drops the newest writes first, so the prefixes above are the only states one can leave. Tested by `PageStopTests`, `PageStopGraceTests`, `PlatformSplitTests` and `PageRetryTests`.
+The dead letter's sweep (`Document.FailDeadLettered`) is the one place left where the job table and the page table commit together. A power loss drops the newest writes first, so the prefixes above are the only states one can leave. Tested by `DocumentStopTests`, `DocumentStopGraceTests`, `PlatformSplitTests` and `DocumentRetryTests`.
 
-**The second implementation**, `CloudPageStore` (`Infra/PublicTextReading/GoogleCloud/Pages/`), keeps each page as an object of Cloud Storage changed only under its generation, and its fetch as a Cloud Tasks task instead of a job. Its writes, their order and what completes a stop are in [the cloud plan](../plan/cloud-platform.md#state). `PageStoreRulesTests` holds the port's rules with a row for each store; `CloudPageStoreStopTests` and `CloudPageOrderTests` the stops and the orders.
+**The second implementation**, `CloudDocumentStore` (`Infra/PublicTextReading/GoogleCloud/Documents/`), keeps each page as an object of Cloud Storage changed only under its generation, and its fetch as a Cloud Tasks task instead of a job. Its writes, their order and what completes a stop are in [the cloud plan](../plan/cloud-platform.md#state). `DocumentStoreRulesTests` holds the port's rules with a row for each store; `CloudDocumentStoreStopTests` and `CloudDocumentOrderTests` the stops and the orders.
 
 `List.ListVersion` counts `list_profile` rows, which, because the table is append-only, changes with every capture and keys the cached retrieval index.
 
@@ -644,7 +644,7 @@ All DML, and the connection settings (`PRAGMA`), lives in XML catalogs, one comp
 </module>
 ```
 
-- **Modules**: `System` (connection settings, ping), `Job` (`JobStore`), and one per store of a Context: `Case`, `List`, `Page`, `Search`, `JudgmentLookup`. The job queue is cross-cutting and knows no Context, so every `Job` statement names the `job` table alone (`RepositoryFilesTests`), and a store's statements about its own jobs live in its module (`Page.DeleteFetchJobs`). Otherwise a statement lives in the module of the table it changes, or reads first.
+- **Modules**: `System` (connection settings, ping), `Job` (`JobStore`), and one per store of a Context: `Case`, `List`, `Document`, `Search`, `JudgmentLookup`. The job queue is cross-cutting and knows no Context, so every `Job` statement names the `job` table alone (`RepositoryFilesTests`), and a store's statements about its own jobs live in its module (`Document.DeleteFetchJobs`). Otherwise a statement lives in the module of the table it changes, or reads first.
 - **Who runs what**: a statement's id is named only in the file that owns its module (`AML0021`, `build/Aml.Analyzers/Rules/sql-modules.txt`), so only that store runs it, except `Job.Enqueue`, which the other stores run through `JobStore.TryEnqueueAsync`, each in its own write.
 - **Job owners** (`Infra/Jobs/IJobOwner`): where an owner's rows must commit with a job statement, the job store has each owner run its own statement in the same transaction: its `FailDeadLettered` with every statement that can dead-letter a job (`Job.Fail`, `Job.ReclaimExpired`, `Job.Release`), and the search's and the lookup's `RequeueRerun` before `Job.Rerun`. Owners are registered wherever their table can hold rows: on the bank host the page, search and lookup stores in either mode, since a database once run in process keeps its pages and their jobs; on the platform's host the page store only.
 - **Checks** (`Sql.xsd` and `SqlCatalog`, any failure stops the start): the id is `Module.PascalName`, unique, its prefix the module's name; `kind` is `Select | Insert | Update | Delete | Pragma`; every statement has `description` and `sql`; every `Sql.*.xml` defines the same set of ids. The database health check executes `System.Ping`.

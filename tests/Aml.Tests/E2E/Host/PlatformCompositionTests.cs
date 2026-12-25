@@ -60,7 +60,7 @@ public sealed class PlatformCompositionTests(ApiHost api) : IClassFixture<ApiHos
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task The_job_worker_of_a_host_that_keeps_pages_queues_a_page_left_without_its_job(bool platform)
+    public async Task The_job_worker_of_a_host_that_keeps_documents_queues_a_document_left_without_its_job(bool platform)
     {
         var ct = TestContext.Current.CancellationToken;
         await using WebApplicationFactory<Program>? bank = platform ? null : new ApiHost();
@@ -68,17 +68,17 @@ public sealed class PlatformCompositionTests(ApiHost api) : IClassFixture<ApiHos
         var services = platform ? platformHost!.Services : bank!.Services;
         await using var c = await services.GetRequiredService<Infra.Persistence.SqliteDatabase>().OpenAsync(ct);
         const string url = "https://127.0.0.1/stranded";
-        await Dapper.SqlMapper.ExecuteAsync(c, "INSERT INTO web_page (page_id, canonical_url, status, requested_at, job_id, batch_id) " +
-            "VALUES (@pageId, @url, 'PENDING', '2026-01-01T00:00:00.0000000Z', 'j-stranded', 'b-stranded')", new { pageId = PageId.Of(url).ToString(), url });
+        await Dapper.SqlMapper.ExecuteAsync(c, "INSERT INTO document (document_id, canonical_url, status, requested_at, job_id, batch_id) " +
+            "VALUES (@documentId, @url, 'PENDING', '2026-01-01T00:00:00.0000000Z', 'j-stranded', 'b-stranded')", new { documentId = DocumentId.Of(url).ToString(), url });
 
         await Wait.UntilAsync(() => Dapper.SqlMapper.ExecuteScalarAsync<long>(c, "SELECT COUNT(*) FROM job WHERE job_id = 'j-stranded' AND job_type = 'FETCH_PAGE'"),
             n => n == 1, "the stranded page's job", ct);
     }
 
     [Theory]
-    [InlineData("bank", "PageStore,SearchStore,JudgmentLookupStore")]
-    [InlineData("bank with Platform:Url", "PageStore,SearchStore,JudgmentLookupStore")]
-    [InlineData("platform", "PageStore")]
+    [InlineData("bank", "DocumentStore,SearchStore,JudgmentLookupStore")]
+    [InlineData("bank with Platform:Url", "DocumentStore,SearchStore,JudgmentLookupStore")]
+    [InlineData("platform", "DocumentStore")]
     public async Task The_job_store_of_each_host_is_given_the_owners_of_the_tables_it_holds(string composition, string owners)
     {
         await using var bank = new ApiHost();

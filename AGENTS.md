@@ -65,7 +65,7 @@ docker compose -f deploy/compose.yaml up --build   # both hosts as containers, t
 tofu fmt -check -recursive deploy/cloud && tofu -chdir=deploy/cloud init -backend=false && tofu -chdir=deploy/cloud validate   # cloud definitions, syntax only
 kubectl kustomize deploy/onprem                    # on-premises definitions, rendered offline
 dotnet run -c Release --project tools/Aml.StageEval -- <llm answers> out=<dir>   # stage vote per measured set (skill measure-stage)
-powershell -File harness/check-models.ps1 [-Since <commit>] [-Model SearchRuns|PageMarkers]   # TLA+ models; -Since runs only those whose sources changed, as CI does, and verify.ps1 where AML_TLA_JAR names tla2tools.jar (poc-delivery-plan.md#model-of-the-search-job, #model-of-the-page-store)
+powershell -File harness/check-models.ps1 [-Since <commit>] [-Model SearchRuns|DocumentMarkers]   # TLA+ models; -Since runs only those whose sources changed, as CI does, and verify.ps1 where AML_TLA_JAR names tla2tools.jar (poc-delivery-plan.md#model-of-the-search-job, #model-of-the-page-store)
 powershell -File harness/mutate.ps1 -File IdentityAdjudication/DecisionOrder/IdentityDecisionPolicy.cs[,<file>...]   # mutation test the deciding files a change touches, all in one run, against their modules' Unit tests; ends after 30 min; never a folder or everything again (user, 2026-12-25), nor Stryker by hand (poc-delivery-plan.md#measuring-the-tests)
 ```
 

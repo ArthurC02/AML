@@ -1,15 +1,15 @@
 using Aml.Core.PublicTextReading.Lookups;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.PublicTextReading.GoogleCloud.Judgments;
-using Aml.Infra.PublicTextReading.GoogleCloud.Pages;
+using Aml.Infra.PublicTextReading.GoogleCloud.Documents;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Judgments;
-using Aml.Services.PublicTextReading.Pages;
+using Aml.Services.PublicTextReading.Documents;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 
-[Architecture(typeof(JudgmentCollector), typeof(JudgmentSettling), typeof(JudgmentProgressObject), typeof(CloudPageStore), typeof(PageWork))]
+[Architecture(typeof(JudgmentCollector), typeof(JudgmentSettling), typeof(JudgmentProgressObject), typeof(CloudDocumentStore), typeof(DocumentWork))]
 public sealed class JudgmentCollectorTests : IDisposable
 {
     private readonly JudgmentWorld _world = new();
@@ -26,7 +26,7 @@ public sealed class JudgmentCollectorTests : IDisposable
 
     private static string Id(int n) => $"TPDM,115,金訴,{n},20261201,1";
 
-    private sealed class Parts(IJudgmentPages store, Func<int, Task> each) : IJudgmentPages
+    private sealed class Parts(IJudgmentDocuments store, Func<int, Task> each) : IJudgmentDocuments
     {
         public List<int> Given { get; } = [];
 
@@ -69,7 +69,7 @@ public sealed class JudgmentCollectorTests : IDisposable
         Assert.Equal((null, 2, null), (run.Coverage, run.Waiting, run.Problem));
         Assert.Null(await _world.Progress.GetAsync(Ct));
         var document = (await _world.DocumentAsync(JudgmentWorld.First))!;
-        Assert.Equal((PageStatus.Pending, JudgmentId.Parse(JudgmentWorld.First), true), (document.Status, document.JudgmentId, _world.Marked(JudgmentWorld.First)));
+        Assert.Equal((DocumentStatus.Pending, JudgmentId.Parse(JudgmentWorld.First), true), (document.Status, document.JudgmentId, _world.Marked(JudgmentWorld.First)));
         Assert.Equal(2, _world.Cloud.Tasks.Count);
         Assert.All(_world.Cloud.Tasks, t => Assert.Contains("/queues/judgments/tasks/", t.Key, StringComparison.Ordinal));
 
@@ -168,7 +168,7 @@ public sealed class JudgmentCollectorTests : IDisposable
         Published(JudgmentWorld.Second);
         _world.Clock.Advance(TimeSpan.FromDays(1));
         Assert.Equal(Covered(9, 10, notRead: 1), Of((await _world.CollectAsync()).Coverage));
-        Assert.Equal((PageStatus.Pending, 3), ((await _world.DocumentAsync(JudgmentWorld.Second))!.Status, _world.Cloud.Tasks.Count));
+        Assert.Equal((DocumentStatus.Pending, 3), ((await _world.DocumentAsync(JudgmentWorld.Second))!.Status, _world.Cloud.Tasks.Count));
         Assert.Equal(Covered(9, 10, notRead: 1), Of((await _world.CollectAsync()).Coverage));
 
         await _world.RunAsync(JudgmentWorld.Second);
@@ -184,8 +184,8 @@ public sealed class JudgmentCollectorTests : IDisposable
         for (var day = 0; day < 5; day++)
         {
             Assert.Equal(1 + Math.Min(day, JudgmentSettling.MostAgain), _world.Cloud.Tasks.Count);
-            await _world.RunAsync(JudgmentWorld.First, PageWork.JudgmentAttempts - 1);
-            Assert.Equal(PageStatus.Failed, (await _world.DocumentAsync(JudgmentWorld.First))!.Status);
+            await _world.RunAsync(JudgmentWorld.First, DocumentWork.JudgmentAttempts - 1);
+            Assert.Equal(DocumentStatus.Failed, (await _world.DocumentAsync(JudgmentWorld.First))!.Status);
             Assert.Equal(Covered(9, 9 + day, notRead: 1), Of((await _world.CollectAsync()).Coverage));
             _world.Clock.Advance(TimeSpan.FromDays(1));
             await _world.CollectAsync();
@@ -205,7 +205,7 @@ public sealed class JudgmentCollectorTests : IDisposable
         _world.Cloud.ChangesLeft = 1;
         await _world.RunAsync(JudgmentWorld.First);
         _world.Cloud.ChangesLeft = null;
-        Assert.Equal(PageStatus.Read, (await _world.DocumentAsync(JudgmentWorld.First))!.Status);
+        Assert.Equal(DocumentStatus.Read, (await _world.DocumentAsync(JudgmentWorld.First))!.Status);
         _world.Clock.Advance(JudgmentSettling.WaitedFor - TimeSpan.FromTicks(1));
         Assert.Equal((null, 1), await _world.CollectAsync() is var before ? (before.Coverage, before.Waiting) : default);
         _world.Clock.Advance(TimeSpan.FromTicks(1));
@@ -267,7 +267,7 @@ public sealed class JudgmentCollectorTests : IDisposable
             Assert.Equal((null, 2), await world.CollectAsync() is var run ? (run.Coverage, run.Waiting) : default);
 
             Assert.Equal(whole.Cloud.State(), world.Cloud.State());
-            Assert.Equal(2, world.Cloud.Tasks.Values.Select(t => CloudStandIn.OrderOf(t).PageId).Distinct().Count());
+            Assert.Equal(2, world.Cloud.Tasks.Values.Select(t => CloudStandIn.OrderOf(t).DocumentId).Distinct().Count());
             await world.RunAsync(JudgmentWorld.First);
             await world.RunAsync(JudgmentWorld.Second);
             Assert.Equal(Covered(9, 9), Of((await world.CollectAsync()).Coverage));
@@ -287,7 +287,7 @@ public sealed class JudgmentCollectorTests : IDisposable
         await Assert.ThrowsAsync<InvalidOperationException>(() => _world.Collector(stops).CollectAsync(Ct));
 
         Assert.Equal(Covered(9, 10, notRead: 1), Of((await _world.CollectAsync()).Coverage));
-        Assert.Equal((PageStatus.Pending, 2), ((await _world.DocumentAsync(JudgmentWorld.First))!.Status, Assert.Single((await _world.Progress.ReadAsync(Ct)).Progress!.Unread).Again));
+        Assert.Equal((DocumentStatus.Pending, 2), ((await _world.DocumentAsync(JudgmentWorld.First))!.Status, Assert.Single((await _world.Progress.ReadAsync(Ct)).Progress!.Unread).Again));
     }
 
     [Fact]
@@ -320,16 +320,16 @@ public sealed class JudgmentCollectorTests : IDisposable
         await _world.CollectAsync();
         _world.Clock.Advance(TimeSpan.FromHours(12));
 
-        Assert.Equal(new JobOutcome.Retry("JUDGMENT_SOURCE_CLOSED"), await _world.RunAsync(JudgmentWorld.First, PageWork.JudgmentAttempts - 1));
-        Assert.Equal(PageStatus.Pending, (await _world.DocumentAsync(JudgmentWorld.First))!.Status);
+        Assert.Equal(new JobOutcome.Retry("JUDGMENT_SOURCE_CLOSED"), await _world.RunAsync(JudgmentWorld.First, DocumentWork.JudgmentAttempts - 1));
+        Assert.Equal(DocumentStatus.Pending, (await _world.DocumentAsync(JudgmentWorld.First))!.Status);
         _world.Clock.Advance(TimeSpan.FromHours(13));
-        Assert.Equal(new PageSweep(1, 0, 0), await _world.Sweeper.SweepAsync(Ct));
-        Assert.Equal(PageStatus.Pending, (await _world.DocumentAsync(JudgmentWorld.First))!.Status);
+        Assert.Equal(new DocumentSweep(1, 0, 0), await _world.Sweeper.SweepAsync(Ct));
+        Assert.Equal(DocumentStatus.Pending, (await _world.DocumentAsync(JudgmentWorld.First))!.Status);
 
-        _world.Clock.Advance(CloudPageStore.AbandonedAfter);
-        Assert.Equal(new PageSweep(0, 1, 0), await _world.Sweeper.SweepAsync(Ct));
+        _world.Clock.Advance(CloudDocumentStore.AbandonedAfter);
+        Assert.Equal(new DocumentSweep(0, 1, 0), await _world.Sweeper.SweepAsync(Ct));
         var failed = (await _world.DocumentAsync(JudgmentWorld.First))!;
-        Assert.Equal((PageStatus.Failed, JudgmentId.Parse(JudgmentWorld.First), false), (failed.Status, failed.JudgmentId, _world.Marked(JudgmentWorld.First)));
-        Assert.True(JudgmentSettling.WaitedFor > PageReceiver.MaxAge + CloudPageStore.AbandonedAfter);
+        Assert.Equal((DocumentStatus.Failed, JudgmentId.Parse(JudgmentWorld.First), false), (failed.Status, failed.JudgmentId, _world.Marked(JudgmentWorld.First)));
+        Assert.True(JudgmentSettling.WaitedFor > DocumentReceiver.MaxAge + CloudDocumentStore.AbandonedAfter);
     }
 }

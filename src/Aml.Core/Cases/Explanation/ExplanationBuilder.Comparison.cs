@@ -45,7 +45,7 @@ public static partial class ExplanationBuilder
                 other.Count == 0 ? ComparisonStatus.SubjectMissing : other.Select(x => x.Status).MinBy(x => Array.IndexOf(MostTellingFirst, x)),
                 NullIfEmpty(string.Join(SummarySentences.PartSeparator, new[] { s.ReferenceNumber is null ? null : EvidenceDetails.NotADocument }.Concat(other.Select(x => x.Detail)).OfType<string>().Distinct()))),
         ];
-        return p.ProfileKey.IsPageFirm ? [.. rows.Take(2), .. rows.Skip(2).Select(r => r with { ProfileValue = null, Status = ComparisonStatus.ProfileMissing, Difference = null, Note = ComparisonWords.PageFirmFieldNotRead })]
+        return p.ProfileKey.IsDocumentFirm ? [.. rows.Take(2), .. rows.Skip(2).Select(r => r with { ProfileValue = null, Status = ComparisonStatus.ProfileMissing, Difference = null, Note = ComparisonWords.DocumentFirmFieldNotRead })]
             : rows;
     }
 

@@ -126,9 +126,9 @@
       <description>What one revision was computed from.</description>
       <sql><![CDATA[
         INSERT INTO analysis_lineage (case_id, revision, schema_version, source_policy_version, code_catalog_version,
-                                      app_version, as_of, input_files_json, profiles_json, news_model_version, pages_json, name_frequency_json, match_weight_parameters,
+                                      app_version, as_of, input_files_json, profiles_json, news_model_version, documents_json, name_frequency_json, match_weight_parameters,
                                       score_policy_version)
-        VALUES (@caseId, @revision, @schemaVersion, @sourcePolicyVersion, @codeCatalogVersion, @appVersion, @asOf, @inputFilesJson, @profilesJson, @newsModelVersion, @pagesJson, @nameFrequencyJson,
+        VALUES (@caseId, @revision, @schemaVersion, @sourcePolicyVersion, @codeCatalogVersion, @appVersion, @asOf, @inputFilesJson, @profilesJson, @newsModelVersion, @documentsJson, @nameFrequencyJson,
                 @matchWeightParameters, @scorePolicyVersion)
       ]]></sql>
     </statement>
@@ -137,7 +137,7 @@
       <description>Lineage of one revision.</description>
       <sql><![CDATA[
         SELECT l.input_files_json, l.profiles_json, l.source_policy_version, l.code_catalog_version, l.schema_version, l.app_version, l.as_of,
-               l.news_model_version, l.pages_json, l.name_frequency_json, l.match_weight_parameters, l.score_policy_version
+               l.news_model_version, l.documents_json, l.name_frequency_json, l.match_weight_parameters, l.score_policy_version
         FROM analysis_lineage l
         WHERE l.case_id = @caseId AND l.revision = @revision
       ]]></sql>
@@ -228,7 +228,7 @@
     </statement>
 
     <statement id="Job.Enqueue" kind="Insert">
-      <description>New job; a duplicate idempotency key or job id raises a unique or primary key violation (item already queued: each job id is a fresh v7 GUID or a hash of its key, so an id already there is this job, never an error hidden). case_id is set for a job that works on a Case from its start (PIN_CASE_PAGES), else NULL until the job completes.</description>
+      <description>New job; a duplicate idempotency key or job id raises a unique or primary key violation (item already queued: each job id is a fresh v7 GUID or a hash of its key, so an id already there is this job, never an error hidden). case_id is set for a job that works on a Case from its start (PIN_CASE_DOCUMENTS), else NULL until the job completes.</description>
       <sql><![CDATA[
         INSERT INTO job (job_id, job_type, batch_id, idempotency_key, case_id, payload, status, priority, attempt_count, next_attempt_at, created_at)
         VALUES (@jobId, @jobType, @batchId, @idempotencyKey, @caseId, @payload, 'PENDING', 0, 0, @now, @now)
@@ -245,7 +245,7 @@
     </statement>
 
     <statement id="Job.GetByKey" kind="Select">
-      <description>The job queued under one idempotency key (unique index uq_job_idempotency) and its batch: a Case's PIN_CASE_PAGES job.</description>
+      <description>The job queued under one idempotency key (unique index uq_job_idempotency) and its batch: a Case's PIN_CASE_DOCUMENTS job.</description>
       <sql><![CDATA[
         SELECT job_id, idempotency_key, status, attempt_count, case_id, analysis_revision, error_code, completed_at, created_at, batch_id
         FROM job
@@ -415,112 +415,112 @@
     </statement>
   </module>
 
-  <module name="Page">
-    <statement id="Page.GetPages" kind="Select">
-      <description>The pages received by URL of the given ids, by the primary key, each with its latest fetch.</description>
+  <module name="Document">
+    <statement id="Document.GetDocuments" kind="Select">
+      <description>The documents received by URL of the given ids, by the primary key, each with its latest fetch.</description>
       <sql><![CDATA[
-        SELECT p.page_id, p.canonical_url, p.status, p.problem, p.requested_at, p.job_id, p.batch_id, p.final_url, p.media_type,
+        SELECT p.document_id, p.canonical_url, p.status, p.problem, p.requested_at, p.job_id, p.batch_id, p.final_url, p.media_type,
                p.title, p.fetched_at, p.content_hash, p.main_text, p.reading_json, p.published_on, p.published_on_source
-        FROM web_page p
-        WHERE p.page_id IN @pageIds
+        FROM document p
+        WHERE p.document_id IN @documentIds
       ]]></sql>
     </statement>
 
-    <statement id="Page.GetPageReceipts" kind="Select">
-      <description>The receipts of the pages of the given ids (never their text or reading), by the primary key, each with whether it is transient.</description>
+    <statement id="Document.GetDocumentReceipts" kind="Select">
+      <description>The receipts of the documents of the given ids (never their text or reading), by the primary key, each with whether it is transient.</description>
       <sql><![CDATA[
-        SELECT p.page_id, p.canonical_url, p.status, p.requested_at, p.problem, p.fetched_at, p.transient
-        FROM web_page p
-        WHERE p.page_id IN @pageIds
+        SELECT p.document_id, p.canonical_url, p.status, p.requested_at, p.problem, p.fetched_at, p.transient
+        FROM document p
+        WHERE p.document_id IN @documentIds
       ]]></sql>
     </statement>
 
-    <statement id="Page.InsertPage" kind="Insert">
-      <description>A page received for the first time, queued under its fetch job; transient (1) when a grounding search submitted it, with its latest request, from which its bound counts. A primary key violation: the page is already there.</description>
+    <statement id="Document.InsertDocument" kind="Insert">
+      <description>A document received for the first time, queued under its fetch job; transient (1) when a grounding search submitted it, with its latest request, from which its bound counts. A primary key violation: the document is already there.</description>
       <sql><![CDATA[
-        INSERT INTO web_page (page_id, canonical_url, status, requested_at, job_id, batch_id, transient, last_requested_at)
-        VALUES (@pageId, @canonicalUrl, 'PENDING', @now, @jobId, @batchId, @transient, CASE WHEN @transient THEN @now END)
+        INSERT INTO document (document_id, canonical_url, status, requested_at, job_id, batch_id, transient, last_requested_at)
+        VALUES (@documentId, @canonicalUrl, 'PENDING', @now, @jobId, @batchId, @transient, CASE WHEN @transient THEN @now END)
       ]]></sql>
     </statement>
 
-    <statement id="Page.KeepPages" kind="Update">
-      <description>The pages of the given ids submitted as kept stay kept, whatever was submitted before or after them: kept wins over transient.</description>
+    <statement id="Document.KeepDocuments" kind="Update">
+      <description>The documents of the given ids submitted as kept stay kept, whatever was submitted before or after them: kept wins over transient.</description>
       <sql><![CDATA[
-        UPDATE web_page SET transient = 0, last_requested_at = NULL WHERE page_id IN @pageIds AND transient = 1
+        UPDATE document SET transient = 0, last_requested_at = NULL WHERE document_id IN @documentIds AND transient = 1
       ]]></sql>
     </statement>
 
-    <statement id="Page.RequestAgain" kind="Update">
-      <description>Of the given ids, by the primary key, the transient pages a search submits again: @now is their latest request. A kept page is left as it is.</description>
+    <statement id="Document.RequestAgain" kind="Update">
+      <description>Of the given ids, by the primary key, the transient documents a search submits again: @now is their latest request. A kept document is left as it is.</description>
       <sql><![CDATA[
-        UPDATE web_page SET last_requested_at = @now WHERE page_id IN @pageIds AND transient = 1 AND last_requested_at < @now
+        UPDATE document SET last_requested_at = @now WHERE document_id IN @documentIds AND transient = 1 AND last_requested_at < @now
       ]]></sql>
     </statement>
 
-    <statement id="Page.ExpiredTransientPages" kind="Select">
-      <description>The transient bound: every transient page whose latest request is at or before @before, read through the partial index ix_web_page_last_request (transient pages only); never one still PENDING (its fetch job would find no page to store).</description>
+    <statement id="Document.ExpiredTransientDocuments" kind="Select">
+      <description>The transient bound: every transient document whose latest request is at or before @before, read through the partial index ix_document_last_request (transient documents only); never one still PENDING (its fetch job would find no document to store).</description>
       <sql><![CDATA[
-        SELECT page_id FROM web_page
+        SELECT document_id FROM document
         WHERE transient = 1 AND last_requested_at <= @before AND status <> 'PENDING'
       ]]></sql>
     </statement>
 
-    <statement id="Page.DeleteFetchJobs" kind="Delete">
-      <description>The page store's own FETCH_PAGE jobs of a page being removed (their payload holds its URL), by their idempotency key FETCH_PAGE:&lt;pageId&gt;:&lt;day&gt;, so the page submitted again the same day is queued anew; only while the page is still removable as it was found (transient, not PENDING, past the bound): a submit since then keeps them.</description>
+    <statement id="Document.DeleteFetchJobs" kind="Delete">
+      <description>The document store's own FETCH_PAGE jobs of a document being removed (their payload holds its URL), by their idempotency key FETCH_PAGE:&lt;documentId&gt;:&lt;day&gt;, so the document submitted again the same day is queued anew; only while the document is still removable as it was found (transient, not PENDING, past the bound): a submit since then keeps them.</description>
       <sql><![CDATA[
         DELETE FROM job
         WHERE job_type = 'FETCH_PAGE'
-          AND idempotency_key > 'FETCH_PAGE:' || @pageId || ':' AND idempotency_key < 'FETCH_PAGE:' || @pageId || ';'
-          AND EXISTS (SELECT 1 FROM web_page p WHERE p.page_id = @pageId AND p.transient = 1 AND p.status <> 'PENDING'
+          AND idempotency_key > 'FETCH_PAGE:' || @documentId || ':' AND idempotency_key < 'FETCH_PAGE:' || @documentId || ';'
+          AND EXISTS (SELECT 1 FROM document p WHERE p.document_id = @documentId AND p.transient = 1 AND p.status <> 'PENDING'
                         AND p.last_requested_at <= @before)
       ]]></sql>
     </statement>
 
-    <statement id="Page.RemoveExpiredPages" kind="Delete">
-      <description>The pages of the given ids removed, by the primary key, after their jobs, when still as Page.DeleteFetchJobs found them.</description>
+    <statement id="Document.RemoveExpiredDocuments" kind="Delete">
+      <description>The documents of the given ids removed, by the primary key, after their jobs, when still as Document.DeleteFetchJobs found them.</description>
       <sql><![CDATA[
-        DELETE FROM web_page
-        WHERE page_id IN @pageIds AND transient = 1 AND status <> 'PENDING' AND last_requested_at <= @before
+        DELETE FROM document
+        WHERE document_id IN @documentIds AND transient = 1 AND status <> 'PENDING' AND last_requested_at <= @before
       ]]></sql>
     </statement>
 
-    <statement id="Page.StrandedPages" kind="Select">
-      <description>The ids of the pages PENDING since at or before @before whose job id names no job, from the partial index ix_web_page_pending alone, which holds every column read here: no page row is read. A FETCH_PAGE job row is deleted only by Page.DeleteFetchJobs, never while its page is PENDING, and stays when its job finishes: a PENDING page with no row under its job id was never given its job.</description>
+    <statement id="Document.StrandedDocuments" kind="Select">
+      <description>The ids of the documents PENDING since at or before @before whose job id names no job, from the partial index ix_document_pending alone, which holds every column read here: no document row is read. A FETCH_PAGE job row is deleted only by Document.DeleteFetchJobs, never while its document is PENDING, and stays when its job finishes: a PENDING document with no row under its job id was never given its job.</description>
       <sql><![CDATA[
-        SELECT p.page_id
-        FROM web_page p
+        SELECT p.document_id
+        FROM document p
         WHERE p.status = 'PENDING' AND p.requested_at <= @before AND p.job_id IS NOT NULL
           AND NOT EXISTS (SELECT 1 FROM job j WHERE j.job_id = p.job_id)
       ]]></sql>
     </statement>
 
-    <statement id="Page.QueuePage" kind="Update">
-      <description>A known page queued again under a new fetch job; the previous fetch stays until the new one is stored. No row when the page is unknown or already under this job.</description>
+    <statement id="Document.QueueDocument" kind="Update">
+      <description>A known document queued again under a new fetch job; the previous fetch stays until the new one is stored. No row when the document is unknown or already under this job.</description>
       <sql><![CDATA[
-        UPDATE web_page
+        UPDATE document
         SET status = 'PENDING', problem = NULL, requested_at = @now, job_id = @jobId, batch_id = @batchId
-        WHERE page_id = @pageId AND (job_id IS NULL OR job_id <> @jobId)
+        WHERE document_id = @documentId AND (job_id IS NULL OR job_id <> @jobId)
       ]]></sql>
     </statement>
 
-    <statement id="Page.SavePage" kind="Update">
-      <description>A fetch outcome; only the job the page is queued under may store one, so a late earlier job never overwrites a newer fetch; never over a page the job already stored READ or REFUSED, the job's result, which a retry of it does not replace (a page queued again under a new job is PENDING, and FAILED is met only by a rerun).</description>
+    <statement id="Document.SaveDocument" kind="Update">
+      <description>A fetch outcome; only the job the document is queued under may store one, so a late earlier job never overwrites a newer fetch; never over a document the job already stored READ or REFUSED, the job's result, which a retry of it does not replace (a document queued again under a new job is PENDING, and FAILED is met only by a rerun).</description>
       <sql><![CDATA[
-        UPDATE web_page
+        UPDATE document
         SET status = @status, problem = @problem, final_url = @finalUrl, media_type = @mediaType, title = @title, fetched_at = @fetchedAt,
             content_hash = @contentHash, main_text = @mainText, reading_json = @readingJson, published_on = @publishedOn,
             published_on_source = @publishedOnSource
-        WHERE page_id = @pageId AND job_id = @jobId AND status NOT IN ('READ', 'REFUSED')
+        WHERE document_id = @documentId AND job_id = @jobId AND status NOT IN ('READ', 'REFUSED')
       ]]></sql>
     </statement>
 
-    <statement id="Page.FailDeadLettered" kind="Update">
-      <description>Every page still PENDING under a FETCH_PAGE job in DEAD_LETTER becomes FAILED with the job's error code and dead-letter time, nothing of an earlier fetch kept; run by the page store, as a job owner, in the job store's write of each statement that can dead-letter a job, so no page is left PENDING behind a dead job.</description>
+    <statement id="Document.FailDeadLettered" kind="Update">
+      <description>Every document still PENDING under a FETCH_PAGE job in DEAD_LETTER becomes FAILED with the job's error code and dead-letter time, nothing of an earlier fetch kept; run by the document store, as a job owner, in the job store's write of each statement that can dead-letter a job, so no document is left PENDING behind a dead job.</description>
       <sql><![CDATA[
-        UPDATE web_page
+        UPDATE document
         SET status = 'FAILED',
-            problem = (SELECT j.error_code FROM job j WHERE j.job_id = web_page.job_id),
-            fetched_at = (SELECT j.completed_at FROM job j WHERE j.job_id = web_page.job_id),
+            problem = (SELECT j.error_code FROM job j WHERE j.job_id = document.job_id),
+            fetched_at = (SELECT j.completed_at FROM job j WHERE j.job_id = document.job_id),
             final_url = NULL, media_type = NULL, title = NULL, content_hash = NULL, main_text = NULL, reading_json = NULL,
             published_on = NULL, published_on_source = NULL
         WHERE status = 'PENDING'

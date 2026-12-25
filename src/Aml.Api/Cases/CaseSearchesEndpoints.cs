@@ -29,7 +29,7 @@ internal static class CaseSearchesEndpoints
     {
         if (service is not { Configured: true })
             return Problems.Of(StatusCodes.Status501NotImplemented, SearchNotConfigured, "This host has no web search provider configured, so it searches nothing.",
-                "Set Search:Provider with the provider's settings (docs/feature/external-sources.md#grounding-search-source-3), or Platform:Url to search through the public-data platform; until then screen the customer against received pages (POST /api/v1/pages, pageIds).",
+                "Set Search:Provider with the provider's settings (docs/feature/external-sources.md#grounding-search-source-3), or Platform:Url to search through the public-data platform; until then screen the customer against received pages (POST /api/v1/documents, documentIds).",
                 new { problem = SearchNotConfigured });
         if (await service.SubmitAsync(caseId, ct) is not { } run) return TypedResults.NotFound();
         return TypedResults.Accepted($"{BusinessApi.Root}/cases/{caseId}/searches/{run.SearchId}", run);

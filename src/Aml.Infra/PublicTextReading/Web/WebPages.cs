@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Aml.Contracts.PublicTextReading;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.PublicTextReading.Web.Fetch;
 using Aml.Infra.PublicTextReading.Web.Html;
 using Aml.Infra.PublicTextReading.Web.Pdf;
@@ -10,14 +10,14 @@ using Aml.Services.Ports;
 
 namespace Aml.Infra.PublicTextReading.Web;
 
-public sealed class WebPages(PoliteFetcher fetcher) : IPublicPages
+public sealed class WebPages(PoliteFetcher fetcher) : IWebPages
 {
     public Task<PageFetch> FetchAsync(Uri url, CancellationToken ct) => ReadAsync(fetcher, url, ct);
 
     public static async Task<PageFetch> ReadAsync(PoliteFetcher fetcher, Uri url, CancellationToken ct)
     {
         var got = await fetcher.GetAsync(url, ct).ConfigureAwait(false);
-        if (got.Page is not { } page) return new(null, null, null, null, null, got.Problem, got.Transient);
+        if (got.Page is not { } page) return new(null, null, null, null, null, got.Problem, got.Retryable);
         PageText read;
         try
         {
@@ -25,14 +25,14 @@ public sealed class WebPages(PoliteFetcher fetcher) : IPublicPages
         }
         catch (HtmlParse.ParseBudgetException)
         {
-            return Refused(page, PageProblems.ParseOverBudget);
+            return Refused(page, DocumentProblems.ParseOverBudget);
         }
         catch (FormatException)
         {
-            return Refused(page, IsPdf(page.Body, page.MediaType) ? PageProblems.PdfRefused : PageProblems.NoMainText);
+            return Refused(page, IsPdf(page.Body, page.MediaType) ? DocumentProblems.PdfRefused : DocumentProblems.NoMainText);
         }
-        return string.IsNullOrWhiteSpace(read.Text) || Undecoded(read.Text) ? Refused(page, PageProblems.NoMainText)
-            : read.Text.Length > ReadTextItem.MaxTextLength ? Refused(page, PageProblems.TextTooLong)
+        return string.IsNullOrWhiteSpace(read.Text) || Undecoded(read.Text) ? Refused(page, DocumentProblems.NoMainText)
+            : read.Text.Length > ReadTextItem.MaxTextLength ? Refused(page, DocumentProblems.TextTooLong)
             : new(page.Url.AbsoluteUri, page.MediaType, Hash(page.Body), read.Title, read.Text, PublishedOn: read.PublishedOn, PublishedOnSource: read.PublishedOnSource, TableRows: read.TableRows);
     }
 

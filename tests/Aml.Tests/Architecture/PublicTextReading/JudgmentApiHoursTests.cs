@@ -1,4 +1,4 @@
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.PublicTextReading.JudicialYuan;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
@@ -24,7 +24,7 @@ public sealed class JudgmentApiHoursTests : IDisposable
     {
         var api = _server.Api(new ManualTimeProvider(DateTimeOffset.Parse(at, System.Globalization.CultureInfo.InvariantCulture)));
         var fetched = await FetchAsync(api);
-        Assert.Equal(open ? (null, false) : ("JUDGMENT_SOURCE_CLOSED", true), (fetched.Problem, fetched.Transient));
+        Assert.Equal(open ? (null, false) : ("JUDGMENT_SOURCE_CLOSED", true), (fetched.Problem, fetched.Retryable));
         Assert.Equal(open ? 2 : 0, _server.Asked.Count);
         Assert.Equal(open ? null : "JUDGMENT_SOURCE_CLOSED", (await api.ChangedAsync(TestContext.Current.CancellationToken)).Problem);
     }
@@ -55,7 +55,7 @@ public sealed class JudgmentApiHoursTests : IDisposable
         var clock = new ManualTimeProvider(JudgmentWorld.T0);
         using var api = _server.Api(clock, "wrong");
 
-        Assert.All(await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => FetchAsync(api))), f => Assert.Equal(("JUDGMENT_ACCOUNT_REFUSED", true), (f.Problem, f.Transient)));
+        Assert.All(await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => FetchAsync(api))), f => Assert.Equal(("JUDGMENT_ACCOUNT_REFUSED", true), (f.Problem, f.Retryable)));
         clock.Advance(JudgmentApi.RefusedFor - TimeSpan.FromTicks(1));
         Assert.Equal("JUDGMENT_ACCOUNT_REFUSED", (await api.ChangedAsync(TestContext.Current.CancellationToken)).Problem);
         Assert.Equal(["Auth"], _server.Asked.Select(a => a.Operation));
@@ -86,6 +86,6 @@ public sealed class JudgmentApiHoursTests : IDisposable
     {
         _server.Texts[JudgmentWorld.First] = new string('a', 20 * 1024 * 1024);
         var fetched = await FetchAsync(_server.Api(new ManualTimeProvider(JudgmentWorld.T0)));
-        Assert.Equal(("TOO_LARGE", false), (fetched.Problem, fetched.Transient));
+        Assert.Equal(("TOO_LARGE", false), (fetched.Problem, fetched.Retryable));
     }
 }

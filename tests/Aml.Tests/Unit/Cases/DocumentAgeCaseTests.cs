@@ -6,7 +6,7 @@ using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.HardConflicts;
 using Aml.Core.PartiesAndLists.Profiles;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using static Aml.Tests.DocumentAgeInputs;
@@ -69,24 +69,24 @@ public class DocumentAgeCaseTests
         Assert.True(Hints(Decide(Child, Item("被告張文華涉嫌詐欺。"))));
     }
 
-    private static readonly PageId PageId = PageId.Parse("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+    private static readonly DocumentId DocumentId = DocumentId.Parse("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
 
-    private static PageRecord Page(PartialDate on, PublicationSource source)
+    private static DocumentRecord Document(PartialDate on, PublicationSource source)
     {
         const string text = "〔本報記者／臺北報導〕被告張文華涉嫌詐欺，遭臺北地檢署提起公訴。";
-        return new PageRecord(PageId, "https://news.example.test/a/1", PageStatus.Read, new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero), null,
+        return new DocumentRecord(DocumentId, "https://news.example.test/a/1", DocumentStatus.Read, new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero), null,
             "https://news.example.test/a/1", "text/html", "詐欺案起訴", new DateTimeOffset(2026, 11, 20, 8, 0, 0, TimeSpan.Zero), "C0FFEE", text,
-            PageReadings.Read(PageId, text, null, []).Persons, [])
+            DocumentReadings.Read(DocumentId, text, null, []).Persons, [])
         { PublishedOn = on, PublishedOnSource = source };
     }
 
     [Theory]
     [InlineData(PublicationSource.Metadata, true)]
     [InlineData(PublicationSource.UpdateDate, false)]
-    public void A_page_counts_by_its_publication_date_only(PublicationSource source, bool hinted)
+    public void A_document_counts_by_its_publication_date_only(PublicationSource source, bool hinted)
     {
         var input = new CaseInput(Customer(Child), [], new Dictionary<ProfileId, SourceProfile>(), new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), [],
-            Pages: [Page(On, source)]);
+            Documents: [Document(On, source)]);
         var hit = Assert.Single(CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27)).Hits);
         Assert.Equal((IdentityDecision.Review, hinted), (hit.Identity.Decision, Hints(hit.Identity)));
     }

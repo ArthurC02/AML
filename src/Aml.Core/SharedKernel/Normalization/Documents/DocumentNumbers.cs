@@ -7,29 +7,36 @@ namespace Aml.Core.SharedKernel.Normalization.Documents;
 
 public static partial class DocumentNumbers
 {
+    public const string BusinessNumberCountry = "TW";
     internal const int MinComparableLength = 4;
 
-    internal static string Key(string n) => NameComparison.NameKey(CjkText.HalfWidth(n));
-
-    public static string? ComparableKey(string? n, string? type = null)
-    {
-        if (SourceValues.NullIfPlaceholder(n) is not { } raw) return null;
-        var value = TextFolding.HalfWidthAscii(raw);
-        var canonicalType = DocumentType.Of(type);
-        if (canonicalType.IsImo && value.StartsWith("IMO", StringComparison.OrdinalIgnoreCase)) value = value[3..].TrimStart();
-        if (DateLike().IsMatch(value) || (!value.All(char.IsAsciiDigit) && PartialDate.Parse(value) is { Precision: not DatePrecision.Year }))
-            return null;
-        if (!OneNumber().IsMatch(value) || Labelled().IsMatch(value) || IsTwoNumbers(value)) return null;
-        var key = string.Concat(value.Where(char.IsAsciiLetterOrDigit)).ToUpperInvariant();
-        if (key.Length < MinComparableLength || key.Distinct().Count() == 1 || LetterMask().IsMatch(key) || IsPlaceholderNumber(key)) return null;
-        if (canonicalType.IsNationalId && TaiwanNationalId.Read(key) is null) return null;
-        if (canonicalType.IsRegistration && !key.Any(char.IsAsciiDigit)) return null;
-        return key;
-    }
-
+    private static readonly int[] BusinessNumberWeights = [1, 2, 1, 2, 1, 2, 4, 1];
     private static readonly HashSet<string> UniformNumberLabels = Labels("統一編號", "營利事業統一編號", "公司統一編號", "稅號/統一編號");
     private static readonly HashSet<string> GenericRegistrationLabels = Labels("公司登記", "商業登記",
         "Registration Number", "Company Registration", "Company Registration Number", "Company Identification Number");
+
+    internal static string Key(string n) => NameComparison.NameKey(CjkText.HalfWidth(n));
+
+    public static string? ComparableKey(string? n, string? type = null) =>
+        SourceValues.NullIfPlaceholder(n) is { } written ? ComparableKey(TextFolding.HalfWidthAscii(written), DocumentType.Of(type)) : null;
+
+    private static string? ComparableKey(string written, DocumentType type)
+    {
+        var number = type.IsImo && written.StartsWith("IMO", StringComparison.OrdinalIgnoreCase) ? written[3..].TrimStart() : written;
+        return !IsDate(number) && IsOneNumber(number) && KeyOf(number) is var key && IsComparable(key, type) ? key : null;
+    }
+
+    private static string KeyOf(string number) => string.Concat(number.Where(char.IsAsciiLetterOrDigit)).ToUpperInvariant();
+
+    private static bool IsDate(string value) =>
+        DateLike().IsMatch(value) || (!value.All(char.IsAsciiDigit) && PartialDate.Parse(value) is { Precision: not DatePrecision.Year });
+
+    private static bool IsOneNumber(string value) => OneNumber().IsMatch(value) && !Labelled().IsMatch(value) && !IsTwoNumbers(value);
+
+    private static bool IsComparable(string key, DocumentType type) =>
+        key.Length >= MinComparableLength && key.Distinct().Count() > 1 && !LetterMask().IsMatch(key) && !IsPlaceholderNumber(key)
+        && (!type.IsNationalId || TaiwanNationalId.Read(key) is not null)
+        && (!type.IsRegistration || key.Any(char.IsAsciiDigit));
 
     private static HashSet<string> Labels(params string[] labels) => labels.Select(LabelKey).ToHashSet(StringComparer.Ordinal);
 
@@ -40,24 +47,20 @@ public static partial class DocumentNumbers
 
     public static bool IsUniformNumberLabel(string? label) => label is not null && UniformNumberLabels.Contains(LabelKey(label));
 
-    public const string BusinessNumberCountry = "TW";
-
-    private static readonly int[] BusinessNumberWeights = [1, 2, 1, 2, 1, 2, 4, 1];
-
-    public static bool IsValidBusinessNumber(string key)
-    {
-        if (key.Length != BusinessNumberWeights.Length || !key.All(char.IsAsciiDigit)) return false;
-        var total = key.Select((c, i) => (c - '0') * BusinessNumberWeights[i]).Sum(product => product / 10 + product % 10);
-        return total % 5 == 0 || key[6] == '7' && (total + 1) % 5 == 0;
-    }
+    public static bool IsValidBusinessNumber(string key) =>
+        key.Length == BusinessNumberWeights.Length && key.All(char.IsAsciiDigit)
+        && key.Select((c, i) => (c - '0') * BusinessNumberWeights[i]).Sum(product => product / 10 + product % 10) is var total
+        && (total % 5 == 0 || key[6] == '7' && (total + 1) % 5 == 0);
 
     internal static bool IsPlaceholderNumber(string key)
     {
-        if (TaiwanNationalId.Read(key) is not null) return false;
         var digits = key.TrimStart("ABCDEFGHIJKLMNOPQRSTUVWXYZ".ToCharArray());
-        if (digits.Length < 2 || !digits.All(char.IsAsciiDigit)) return false;
-        if (digits.Distinct().Count() == 1) return true;
-        if (digits.Length != key.Length) return false;
+        return digits.Length >= 2 && digits.All(char.IsAsciiDigit) && TaiwanNationalId.Read(key) is null
+            && (digits.Distinct().Count() == 1 || digits.Length == key.Length && IsConsecutive(digits));
+    }
+
+    private static bool IsConsecutive(string digits)
+    {
         var step = digits[1] - digits[0];
         return step is 1 or -1 && digits.Zip(digits[1..], (a, b) => b - a).All(d => d == step);
     }

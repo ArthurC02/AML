@@ -41,7 +41,7 @@ PublicTextReading.NewsModels.PairedEvidence
 PublicTextReading.NewsModels
 PublicTextReading.Digest
 PublicTextReading
-PublicTextReading.Pages
+PublicTextReading.Documents
 PublicTextReading.Lookups
 Search
 IdentityAdjudication
@@ -66,4 +66,4 @@ Cases.State
 Cases.Report
 
 forbid PublicTextReading PartiesAndLists.Retrieval
-forbid PublicTextReading.Pages PartiesAndLists
+forbid PublicTextReading.Documents PartiesAndLists

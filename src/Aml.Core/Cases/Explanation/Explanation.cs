@@ -87,7 +87,7 @@ public sealed record CaseExplanation(
     [property: Description("缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵")] IReadOnlyList<ProfileKey> NotEvaluatedProfiles,
     [property: Description("自輸入檔讀入的舊決定，從不成為系統判斷")] IReadOnlyList<ImportedDecision> ImportedDecisions,
     [property: Description("與前一個生效 revision 的差異；之前沒有生效的 revision 時為 null")] IReadOnlyList<PairChange>? ChangesFromPreviousRevision,
-    [property: Description("案件網址（pageUrls）中未讀入的網頁數，仍在讀取的也計入；大於 0 時案件不結案，沒有時省略；各頁見 result.requestedPages")] int? RequestedPagesNotRead = null,
+    [property: Description("案件網址（pageUrls）中未讀入的網頁數，仍在讀取的也計入；大於 0 時案件不結案，沒有時省略；各頁見 result.requestedDocuments")] int? RequestedDocumentsNotRead = null,
     [property: Description("裁判書查詢的說明：是否完整、缺漏原因、收集範圍與未比對的人數；案件未查詢裁判書時省略，結構化內容見 result.judgmentLookup")] string? JudgmentLookup = null,
     [property: Description("網頁搜尋的說明：最近一次搜尋保留的網頁有未讀取的頁數，不得視為查無相關網頁；都已讀取或沒有搜尋時省略，結構化內容見 result.latestSearch")] string? WebSearch = null)
 {

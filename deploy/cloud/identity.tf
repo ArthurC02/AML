@@ -4,7 +4,7 @@ resource "google_service_account" "accounts" {
     search       = "Search orchestration"
     acquisition  = "Data acquisition"
     gemma        = "The Gemma instance"
-    task         = "Carried by the page tasks"
+    task         = "Carried by the document tasks"
     schedule     = "Carried by the scheduled calls"
     bank-host    = "The bank host, by federation"
   }
@@ -64,9 +64,9 @@ locals {
   objects = "projects/_/buckets/${google_storage_bucket.documents.name}/objects"
 
   object_rights = {
-    evidence-api = { role = "roles/storage.objectViewer", prefixes = ["pages/", "judgments/"] }
-    search       = { role = "roles/storage.objectUser", prefixes = ["pages/", "pending/", "transient/", "judgments/"] }
-    acquisition  = { role = "roles/storage.objectUser", prefixes = ["pages/", "pending/", "sites/"] }
+    evidence-api = { role = "roles/storage.objectViewer", prefixes = ["documents/", "judgments/"] }
+    search       = { role = "roles/storage.objectUser", prefixes = ["documents/", "pending/", "transient/", "judgments/"] }
+    acquisition  = { role = "roles/storage.objectUser", prefixes = ["documents/", "pending/", "sites/"] }
   }
 }
 

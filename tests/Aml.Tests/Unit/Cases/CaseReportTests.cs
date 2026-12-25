@@ -7,7 +7,7 @@ using Aml.Core.Cases.Report;
 using Aml.Core.Cases.State;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
@@ -97,9 +97,9 @@ public class CaseReportTests
     [Fact]
     public void The_report_and_the_explanation_say_what_was_not_read()
     {
-        IReadOnlyList<RequestedPage> pages = [new(PageId.Of("https://news.example.test/1"), PageStatus.Read, PageOutcome.Pinned),
-            new(PageId.Of("https://news.example.test/2"), PageStatus.Refused, PageOutcome.PageNotRead), new(PageId.Of("https://news.example.test/3"), PageStatus.Pending)];
-        var unseen = PairRevision().Result with { RequestedPages = pages, UnreadCandidateRows = [8, 11] };
+        IReadOnlyList<RequestedDocument> documents = [new(DocumentId.Of("https://news.example.test/1"), DocumentStatus.Read, DocumentOutcome.Pinned),
+            new(DocumentId.Of("https://news.example.test/2"), DocumentStatus.Refused, DocumentOutcome.DocumentNotRead), new(DocumentId.Of("https://news.example.test/3"), DocumentStatus.Pending)];
+        var unseen = PairRevision().Result with { RequestedDocuments = documents, UnreadCandidateRows = [8, 11] };
         var record = new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.InReview, 1, 1, T0, T0);
         Dictionary<string, object?> About(CaseAnalysis result) => CaseReport.Of(record, PairRevision() with { Result = result }, ReportView.Summary).Tables[0].Rows
             .Where(r => (string?)r[0] == "案件").ToDictionary(r => (string)r[1]!, r => r[2]);
@@ -107,19 +107,19 @@ public class CaseReportTests
         var about = About(unseen);
         Assert.Equal(("8；11", 2), (about["無法讀取的疑似名單列（案件資訊行號）"], about["案件網址中未讀入的網頁數"]));
         Assert.Equal("案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個；案件網址 3 頁中有 2 頁未讀入", about["結論"]);
-        var read = About(PairRevision().Result with { RequestedPages = [pages[0]] });
+        var read = About(PairRevision().Result with { RequestedDocuments = [documents[0]] });
         Assert.Equal("案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個", read["結論"]);
         Assert.DoesNotContain(read.Keys, k => k is "無法讀取的疑似名單列（案件資訊行號）" or "案件網址中未讀入的網頁數");
 
-        int? Explained(IReadOnlyList<RequestedPage>? named) => ExplanationBuilder.Build(EmptyInput, new CaseAnalysis([], [], [], RequestedPages: named)).RequestedPagesNotRead;
-        Assert.Equal((2, null, null), (Explained(pages), Explained([pages[0]]), Explained(null)));
+        int? Explained(IReadOnlyList<RequestedDocument>? named) => ExplanationBuilder.Build(EmptyInput, new CaseAnalysis([], [], [], RequestedDocuments: named)).RequestedDocumentsNotRead;
+        Assert.Equal((2, null, null), (Explained(documents), Explained([documents[0]]), Explained(null)));
     }
 
     [Theory]
     [InlineData(2, "網頁搜尋不完整，不得視為查無相關網頁（保留的網頁中有 2 頁未讀取）")]
     [InlineData(0, null)]
     [InlineData(null, null)]
-    public void A_search_s_unread_pages_are_said_in_the_conclusion_the_explanation_and_the_report(int? notRead, string? said)
+    public void A_search_s_unread_documents_are_said_in_the_conclusion_the_explanation_and_the_report(int? notRead, string? said)
     {
         var search = notRead is { } n ? new LatestSearch(new SearchId("s-1"), n) : null;
         var record = new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.InReview, 1, 1, T0, T0);

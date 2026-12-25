@@ -1,4 +1,4 @@
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Infra.PublicTextReading.Web.Html;
@@ -59,7 +59,7 @@ public class PublishedDateTests
     [InlineData("<meta property='article:published_time' content='20-Nov-2026'>", "<p>2026年11月20日</p>", null, "MISSING")]
     [InlineData("<meta property='article:published_time' content='Nov 20, 2026'>", "<p>2026年11月20日</p>", "2026-11-20", "METADATA")]
     [InlineData("<meta property='article:published_time' content='2999-01-01'>", "<p>2026年11月20日</p>", null, "MISSING")]
-    public void A_page_states_its_publication_date_in_metadata_or_at_the_head_of_its_text_and_disagreeing_or_none_is_missing(
+    public void A_document_states_its_publication_date_in_metadata_or_at_the_head_of_its_text_and_disagreeing_or_none_is_missing(
         string head, string lead, string? on, string source)
     {
         var page = Read(head, lead);
@@ -154,7 +154,7 @@ public class PublishedDateTests
         var page = MainText.FromHtml($"<html><body>{outside}<article><p>{Article}</p></article></body></html>");
         var fetched = new PageFetch("https://news.example.test/a", "text/html", null, "t", page.Text, PublishedOn: page.PublishedOn, PublishedOnSource: page.PublishedOnSource);
 
-        Assert.Equal(((PartialDate?)null, PublicationSource.Missing), PageReadings.Published(fetched, new DateTimeOffset(2026, 11, 26, 10, 0, 0, TimeSpan.Zero)));
+        Assert.Equal(((PartialDate?)null, PublicationSource.Missing), DocumentReadings.Published(fetched, new DateTimeOffset(2026, 11, 26, 10, 0, 0, TimeSpan.Zero)));
     }
 
     [Theory]
@@ -170,7 +170,7 @@ public class PublishedDateTests
         var fetched = new PageFetch("https://news.example.test/a", "text/html", null, "t", "x", PublishedOn: PartialDate.Parse(read),
             PublishedOnSource: EnumCodes.ParseCode<PublicationSource>(from));
 
-        var (date, kind) = PageReadings.Published(fetched, new DateTimeOffset(2026, 11, 26, 10, 0, 0, TimeSpan.Zero));
+        var (date, kind) = DocumentReadings.Published(fetched, new DateTimeOffset(2026, 11, 26, 10, 0, 0, TimeSpan.Zero));
 
         Assert.Equal((on, source), (date?.ToString(), EnumCodes.Code(kind)));
     }

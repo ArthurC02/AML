@@ -46,7 +46,7 @@ public static class NewsStatedCheck
             return profileAgrees
                 ? new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, ReasonCodes.NewsBirthDateDifference, note, differing)
                 : p.ProfileKey.IsOfDocument && stated.Exists(d => !dob.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears))
-                ? new(g, Direction.Neutral, ComparisonStatus.Partial, Strength.None, ReasonCodes.PageBirthDateWithinTolerance, note, differing)
+                ? new(g, Direction.Neutral, ComparisonStatus.Partial, Strength.None, ReasonCodes.DocumentBirthDateWithinTolerance, note, differing)
                 : new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.NewsBirthDateDifference, note, differing);
         }
         var status = precision == DatePrecision.Day ? ComparisonStatus.Exact : ComparisonStatus.Partial;

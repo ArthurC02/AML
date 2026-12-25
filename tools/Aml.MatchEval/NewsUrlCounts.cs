@@ -1,5 +1,5 @@
 using System.Text.RegularExpressions;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.Cases.Txt;
 
 namespace Aml.MatchEval;
@@ -26,7 +26,7 @@ internal static partial class NewsUrlCounts
                 {
                     items++;
                     bool seen = false, valid = false;
-                    foreach (var field in new[] { item.Url, item.Title, item.Publisher, item.Text, item.DocumentId, item.RetrievedOn })
+                    foreach (var field in new[] { item.Url, item.Title, item.Publisher, item.Text, item.ItemId, item.RetrievedOn })
                     {
                         if (field is null) continue;
                         foreach (Match match in Candidate().Matches(field))

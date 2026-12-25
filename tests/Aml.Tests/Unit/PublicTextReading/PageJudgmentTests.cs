@@ -1,4 +1,4 @@
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
@@ -109,7 +109,7 @@ public class PageJudgmentTests
     [Theory]
     [InlineData(1)]
     [InlineData(0)]
-    public async Task Any_piece_without_an_answer_makes_the_page_unanswered_with_nothing_partial_and_no_further_piece_asked(int missing)
+    public async Task Any_piece_without_an_answer_makes_the_document_unanswered_with_nothing_partial_and_no_further_piece_asked(int missing)
     {
         PageJudgeAnswer?[] answers = [A(PageCategory.Crime, false, new PageParty("甲", PagePartyKind.Person)), A(PageCategory.Crime, false, new PageParty("甲", PagePartyKind.Person))];
         answers[missing] = null;

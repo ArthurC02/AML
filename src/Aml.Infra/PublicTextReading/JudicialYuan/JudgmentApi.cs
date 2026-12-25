@@ -4,7 +4,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Aml.Contracts.PublicTextReading;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Ports;
@@ -30,7 +30,7 @@ public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, T
 
     private sealed record Grant(string? Token, string? Problem, DateTimeOffset Until);
 
-    private sealed record Reply(JsonElement Json, string? Hash, string? Problem = null, bool Transient = true);
+    private sealed record Reply(JsonElement Json, string? Hash, string? Problem = null, bool Retryable = true);
 
     private readonly SemaphoreSlim gate = new(1, 1);
     private Task<Grant> granted = Task.FromResult(new Grant(null, null, DateTimeOffset.MinValue));
@@ -82,10 +82,10 @@ public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, T
     public async Task<PageFetch> FetchAsync(JudgmentId id, CancellationToken ct)
     {
         var reply = await AskAsync("JDoc", t => new { token = t, j = id.Value }, ct).ConfigureAwait(false);
-        if (reply.Problem is { } problem) return Without(problem, reply.Transient);
+        if (reply.Problem is { } problem) return Without(problem, reply.Retryable);
         if (!JudgmentId.TryParse(Text(reply.Json, "JID"), out var given) || given != id || !reply.Json.TryGetProperty("JFULLX", out var full) || Text(full, "JFULLCONTENT") is not { } text)
-            return Without(JudgmentProblems.AnswerUnreadable, transient: true);
-        var refused = string.IsNullOrWhiteSpace(text) ? PageProblems.NoMainText : text.Length > ReadTextItem.MaxTextLength ? PageProblems.TextTooLong : null;
+            return Without(JudgmentProblems.AnswerUnreadable, retryable: true);
+        var refused = string.IsNullOrWhiteSpace(text) ? DocumentProblems.NoMainText : text.Length > ReadTextItem.MaxTextLength ? DocumentProblems.TextTooLong : null;
         var fetched = new PageFetch(AddressOf(id), "application/json", reply.Hash, Text(reply.Json, "JTITLE"), Text: null, refused);
         return refused is not null ? fetched
             : fetched with { Text = text.ReplaceLineEndings("\n"), PublishedOn = Date(Text(reply.Json, "JDATE")), PublishedOnSource = PublicationSource.Metadata };
@@ -94,7 +94,7 @@ public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, T
     private static PartialDate? Date(string? text) =>
         DateOnly.TryParseExact(text, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? new PartialDate(day.Year, day.Month, day.Day) : null;
 
-    private static PageFetch Without(string problem, bool transient) => new(null, null, null, null, null, problem, transient);
+    private static PageFetch Without(string problem, bool retryable) => new(null, null, null, null, null, problem, retryable);
 
     private static string? Text(JsonElement of, string name) =>
         of.ValueKind == JsonValueKind.Object && of.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
@@ -138,7 +138,7 @@ public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, T
             : new(null, reply.Problem is null or JudgmentProblems.Withdrawn ? JudgmentProblems.AnswerUnreadable : reply.Problem, asked);
     }
 
-    private static Reply Failed(string problem, bool transient = true) => new(default, null, problem, transient);
+    private static Reply Failed(string problem, bool retryable = true) => new(default, null, problem, retryable);
 
     private async Task<Reply> PostAsync(string operation, object body, CancellationToken ct)
     {
@@ -149,11 +149,11 @@ public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, T
         }
         catch (HttpRequestException e) when (e.HttpRequestError == HttpRequestError.ConfigurationLimitExceeded)
         {
-            return Failed(PageProblems.TooLarge, transient: false);
+            return Failed(DocumentProblems.TooLarge, retryable: false);
         }
         catch (Exception e) when (e is HttpRequestException or IOException || (e is OperationCanceledException && !ct.IsCancellationRequested))
         {
-            return Failed(PageProblems.Unreachable);
+            return Failed(DocumentProblems.Unreachable);
         }
     }
 
@@ -169,9 +169,9 @@ public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, T
             json = null;
         }
         return json is { } read && Text(read, "error") is { } error
-            ? error.StartsWith(NoSuchJudgment, StringComparison.Ordinal) ? Failed(JudgmentProblems.Withdrawn, transient: false)
+            ? error.StartsWith(NoSuchJudgment, StringComparison.Ordinal) ? Failed(JudgmentProblems.Withdrawn, retryable: false)
                 : Failed(error.StartsWith(RefusedAccount, StringComparison.Ordinal) ? JudgmentProblems.AccountRefused : JudgmentProblems.AnswerUnreadable)
-            : !success ? Failed(PageProblems.HttpStatus(status))
+            : !success ? Failed(DocumentProblems.HttpStatus(status))
             : json is { } answer ? new Reply(answer, Convert.ToHexStringLower(SHA256.HashData(body)))
             : Failed(JudgmentProblems.AnswerUnreadable);
     }

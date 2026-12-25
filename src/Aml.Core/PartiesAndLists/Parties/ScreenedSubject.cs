@@ -22,6 +22,16 @@ public sealed partial record ScreenedSubject(
     IReadOnlyList<Relative>? Relatives = null,
     string? PartyType = null)
 {
+    private static readonly string[] LegalCjkWords =
+        ["法人", "財團法人", "社團法人", "公司", "企業", "企业", "機構", "机构", "團體", "团体", "組織", "组织", "非自然人", "非個人", "非个人"];
+    private static readonly string[][] LegalLatinPhrases =
+    [
+        ["non", "natural", "person"], ["legal", "person"], ["legal", "entity"], ["non", "individual"],
+        ["company"], ["corporate"], ["corporation"], ["entity"], ["organisation"], ["organization"],
+    ];
+    private static readonly HashSet<string> LegalAllowedLatinWords =
+        ["private", "public", "domestic", "foreign", "local", "resident", "customer", "client", "account", "kyc", "a", "an", "the"];
+
     public bool IsEntity => IsEntityType(PartyType);
 
     internal bool IsVessel => PartyType is { } t && TypeWords.VesselTypes.Contains(TextFolding.Nfkc(t).Trim());
@@ -53,14 +63,4 @@ public sealed partial record ScreenedSubject(
 
     public static bool IsRegistrationNumber(string? partyType, string? documentLabel) =>
         partyType is { } t && IsLegalPersonType(t) && DocumentNumbers.IsRegistrationLabel(documentLabel);
-
-    private static readonly string[] LegalCjkWords =
-        ["法人", "財團法人", "社團法人", "公司", "企業", "企业", "機構", "机构", "團體", "团体", "組織", "组织", "非自然人", "非個人", "非个人"];
-    private static readonly string[][] LegalLatinPhrases =
-    [
-        ["non", "natural", "person"], ["legal", "person"], ["legal", "entity"], ["non", "individual"],
-        ["company"], ["corporate"], ["corporation"], ["entity"], ["organisation"], ["organization"],
-    ];
-    private static readonly HashSet<string> LegalAllowedLatinWords =
-        ["private", "public", "domestic", "foreign", "local", "resident", "customer", "client", "account", "kyc", "a", "an", "the"];
 }

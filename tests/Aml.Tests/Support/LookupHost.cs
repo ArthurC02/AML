@@ -3,12 +3,12 @@ extern alias platform;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json.Serialization;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Hosting.Host;
 using Aml.Hosting.PublicTextReading;
 using Aml.Infra.GoogleCloud;
 using Aml.Services.Ports;
-using Aml.Services.PublicTextReading.Pages;
+using Aml.Services.PublicTextReading.Documents;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,12 +32,12 @@ internal sealed class LookupHost : IAsyncDisposable
 
     public HttpClient Client() => _app.Urls.FirstOrDefault() is { } url ? new HttpClient { BaseAddress = new Uri(url) } : _app.GetTestClient();
 
-    public static async Task<LookupHost> StartAsync(IReadOnlyList<PageRecord> pages, bool loaded = true, ILoggerProvider? log = null, bool onPort = false, bool collected = true, int notRead = 0)
+    public static async Task<LookupHost> StartAsync(IReadOnlyList<DocumentRecord> documents, bool loaded = true, ILoggerProvider? log = null, bool onPort = false, bool collected = true, int notRead = 0)
     {
         var clock = TimeProvider.System;
         var (tables, objects, sent) = (new TableStub(), new CloudStandIn(clock), new ConcurrentQueue<string>());
-        foreach (var page in pages) await KeepAsync(objects, page);
-        tables.Hold([.. pages]);
+        foreach (var document in documents) await KeepAsync(objects, document);
+        tables.Hold([.. documents]);
         if (!loaded) tables.Instead = _ => new HttpResponseMessage(HttpStatusCode.Forbidden);
 
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
@@ -50,8 +50,8 @@ internal sealed class LookupHost : IAsyncDisposable
             builder.Configuration[$"GoogleCloud:{key}"] = value;
         builder.Services.AddSingleton<IGoogleTokens>(tables);
         builder.Services.AddSingleton(new GoogleApi(new HttpClient(new Cloud(tables, objects, sent)), tables, clock));
-        builder.Services.AddCloudPages(builder.Configuration);
-        builder.Services.AddSingleton<IJudgmentCoverage>(new StoredCoverage(collected ? LookupPages.Collected with { NotRead = notRead } : null));
+        builder.Services.AddCloudDocuments(builder.Configuration);
+        builder.Services.AddSingleton<IJudgmentCoverage>(new StoredCoverage(collected ? DocumentLookups.Collected with { NotRead = notRead } : null));
         builder.Services.AddPersonLookup(builder.Configuration);
         builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull);
         var app = builder.Build();
@@ -62,12 +62,12 @@ internal sealed class LookupHost : IAsyncDisposable
         return new(app, tables, objects, sent);
     }
 
-    private static async Task KeepAsync(CloudStandIn objects, PageRecord page)
+    private static async Task KeepAsync(CloudStandIn objects, DocumentRecord document)
     {
-        var receipt = new PageReceipt(page.PageId, page.Url, PageStatus.Pending, page.RequestedAt);
+        var receipt = new DocumentReceipt(document.DocumentId, document.Url, DocumentStatus.Pending, document.RequestedAt);
         var job = PageFetcher.Job(receipt);
         await objects.Store().QueueAsync([(receipt, job)], transient: false, CancellationToken.None);
-        Assert.True(await objects.WorkStore().SaveAsync(new(page, job.JobId, job.BatchId), CancellationToken.None));
+        Assert.True(await objects.WorkStore().SaveAsync(new(document, job.JobId, job.BatchId), CancellationToken.None));
     }
 
     private sealed class Cloud(TableStub tables, CloudStandIn objects, ConcurrentQueue<string> sent) : HttpMessageHandler

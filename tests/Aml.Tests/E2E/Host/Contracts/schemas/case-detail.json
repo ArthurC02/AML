@@ -1,5 +1,5 @@
 {
-  "$id": "aml:CaseDetail:v18",
+  "$id": "aml:CaseDetail:v19",
   "type": [
     "object",
     "null"
@@ -846,7 +846,7 @@
                             "FLAG",
                             "CATEGORY_MAPPING",
                             "UNMAPPED",
-                            "PAGE_READING",
+                            "DOCUMENT_READING",
                             "PAGE_JUDGMENT"
                           ]
                         },
@@ -1449,7 +1449,7 @@
                 ]
               }
             },
-            "pages": {
+            "documents": {
               "description": "分析所用的網頁與裁判書：每份文件每個人與受檢對象姓名的比對，候選人與非候選人都列出；都沒有時省略",
               "type": [
                 "array",
@@ -1461,7 +1461,7 @@
                   "null"
                 ],
                 "properties": {
-                  "pageId": {
+                  "documentId": {
                     "description": "文件編號：網頁為正規化網址的 SHA-256，裁判書為其文件鍵的 SHA-256",
                     "type": "string"
                   },
@@ -1475,7 +1475,7 @@
                       ],
                       "properties": {
                         "profileKey": {
-                          "description": "來源文件人物鍵：網頁為 WEB:<pageId>-<n>，裁判書為 JY:<judgmentId>-<n>",
+                          "description": "來源文件人物鍵：網頁為 WEB:<documentId>-<n>，裁判書為 JY:<judgmentId>-<n>",
                           "type": "string"
                         },
                         "name": {
@@ -1533,7 +1533,7 @@
                       ]
                     }
                   },
-                  "judgment": {
+                  "pageJudgment": {
                     "description": "文件判斷（類別、層級、當事人）；受檢對象是法人時，所列的公司（FIRM）比對為候選人並決定其條件，其餘只顯示；文件未判斷時省略",
                     "type": [
                       "object",
@@ -1631,7 +1631,7 @@
                       ],
                       "properties": {
                         "profileKey": {
-                          "description": "來源文件公司鍵：網頁為 WEB:<pageId>-F<n>，裁判書為 JY:<judgmentId>-F<n>，n 為文件判斷中第幾個 FIRM 當事人",
+                          "description": "來源文件公司鍵：網頁為 WEB:<documentId>-F<n>，裁判書為 JY:<judgmentId>-F<n>，n 為文件判斷中第幾個 FIRM 當事人",
                           "type": "string"
                         },
                         "name": {
@@ -1684,7 +1684,7 @@
                   }
                 },
                 "required": [
-                  "pageId",
+                  "documentId",
                   "persons"
                 ]
               },
@@ -1745,7 +1745,7 @@
               },
               "default": null
             },
-            "requestedPages": {
+            "requestedDocuments": {
               "description": "案件收到的網址（pageUrls）：每頁的編號、狀態與用途，依收到的順序；案件未給網址時省略",
               "type": [
                 "array",
@@ -1757,7 +1757,7 @@
                   "null"
                 ],
                 "properties": {
-                  "pageId": {
+                  "documentId": {
                     "description": "網頁編號（正規化網址的 SHA-256）",
                     "type": "string"
                   },
@@ -1772,20 +1772,20 @@
                     ]
                   },
                   "use": {
-                    "description": "網頁對案件的用途：PINNED 固定為案件輸入（網頁_<pageId>.json）並比對；PAGE_NOT_READ 網頁 REFUSED、FAILED 或不存在；PAGE_NOT_SETTLED 等待時限（CasePages:MaxWaitMinutes）到時仍未讀完；仍在讀取時省略（PIN_CASE_PAGES 工作讀完後寫入新的 revision）",
+                    "description": "網頁對案件的用途：PINNED 固定為案件輸入（網頁_<documentId>.json）並比對；DOCUMENT_NOT_READ 網頁 REFUSED、FAILED 或不存在；DOCUMENT_NOT_SETTLED 等待時限（CaseDocuments:MaxWaitMinutes）到時仍未讀完；仍在讀取時省略（PIN_CASE_DOCUMENTS 工作讀完後寫入新的 revision）",
                     "enum": [
                       "PINNED",
                       "JUDGED_NOT_NEGATIVE",
-                      "PAGE_NOT_READ",
+                      "DOCUMENT_NOT_READ",
                       "PAGE_OFF_ALLOWLIST",
-                      "PAGE_NOT_SETTLED",
+                      "DOCUMENT_NOT_SETTLED",
                       null
                     ],
                     "default": null
                   }
                 },
                 "required": [
-                  "pageId"
+                  "documentId"
                 ]
               },
               "default": null
@@ -1922,18 +1922,18 @@
                         "description": "裁判書的識別碼（法院自己的 id）",
                         "type": "string"
                       },
-                      "pageId": {
+                      "documentId": {
                         "description": "裁判書在公開資料平台的文件編號",
                         "type": "string"
                       },
                       "pinned": {
-                        "description": "true：已固定為案件輸入（裁判書_<pageId>.json）並比對；false：目前沒有讀取結果，未比對",
+                        "description": "true：已固定為案件輸入（裁判書_<documentId>.json）並比對；false：目前沒有讀取結果，未比對",
                         "type": "boolean"
                       }
                     },
                     "required": [
                       "judgmentId",
-                      "pageId",
+                      "documentId",
                       "pinned"
                     ]
                   }
@@ -1959,7 +1959,7 @@
                   "description": "搜尋編號",
                   "type": "string"
                 },
-                "pagesNotRead": {
+                "documentsNotRead": {
                   "description": "應讀而未讀取的網頁數；大於 0 時不得視為查無相關網頁",
                   "type": [
                     "string",
@@ -1970,7 +1970,7 @@
               },
               "required": [
                 "searchId",
-                "pagesNotRead"
+                "documentsNotRead"
               ],
               "default": null
             },
@@ -3346,8 +3346,8 @@
                 ]
               }
             },
-            "requestedPagesNotRead": {
-              "description": "案件網址（pageUrls）中未讀入的網頁數，仍在讀取的也計入；大於 0 時案件不結案，沒有時省略；各頁見 result.requestedPages",
+            "requestedDocumentsNotRead": {
+              "description": "案件網址（pageUrls）中未讀入的網頁數，仍在讀取的也計入；大於 0 時案件不結案，沒有時省略；各頁見 result.requestedDocuments",
               "type": [
                 "string",
                 "integer",
@@ -3542,7 +3542,7 @@
               ],
               "default": null
             },
-            "pages": {
+            "documents": {
               "description": "分析所用的網頁與裁判書及其內文版本；固定在案件輸入檔中，重新分析讀同一版本；都沒有時省略",
               "type": [
                 "array",
@@ -3554,7 +3554,7 @@
                   "null"
                 ],
                 "properties": {
-                  "pageId": {
+                  "documentId": {
                     "description": "文件編號",
                     "type": "string"
                   },
@@ -3583,7 +3583,7 @@
                   }
                 },
                 "required": [
-                  "pageId",
+                  "documentId",
                   "url",
                   "textHash"
                 ]
@@ -3726,7 +3726,7 @@
       "description": "revision 清單的連結",
       "type": "string"
     },
-    "pageReading": {
+    "documentPinning": {
       "description": "讀取案件網址（pageUrls）的工作；案件沒有此工作時省略",
       "type": [
         "object",
@@ -3755,7 +3755,7 @@
           "pattern": "^-?(?:0|[1-9]\\d*)$"
         },
         "errorCode": {
-          "description": "最近一次的錯誤或延後代碼（如 CASE_PAGES_PENDING），見 /api/v1/codes；完成時為 null",
+          "description": "最近一次的錯誤或延後代碼（如 CASE_DOCUMENTS_PENDING），見 /api/v1/codes；完成時為 null",
           "type": [
             "string",
             "null"

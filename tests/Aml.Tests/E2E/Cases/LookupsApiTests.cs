@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Core.Cases;
 using Aml.Core.Cases.JudgmentLookups;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel;
 using Aml.Infra.PublicTextReading.Platform;
 using Aml.Services.Cases;
@@ -19,16 +19,16 @@ public sealed class LookupsApiTests
 {
     private const string Name = "司徒標記";
 
-    private static readonly PageRecord Judgment = Read(LookupPages.Judgment($"被告{Name}涉嫌詐欺，遭起訴。"));
+    private static readonly DocumentRecord Judgment = Read(DocumentLookups.Judgment($"被告{Name}涉嫌詐欺，遭起訴。"));
 
-    private static PageRecord Read(PageRecord page) => page with { PublishedOnSource = PublicationSource.Missing };
+    private static DocumentRecord Read(DocumentRecord document) => document with { PublishedOnSource = PublicationSource.Missing };
 
     private static HttpResponseMessage? Collected(HttpRequestMessage request) => request.RequestUri!.AbsolutePath switch
     {
         "/v1/lookups" => Answer("application/json", Json(new LookupPersonsResponse(1, true, [], FakeJudgmentLookup.Covered,
             [new(Judgment with { Text = null, Persons = null, OtherEvents = null }, Judgment.Persons![0])], 0))),
         "/v1/documents/lookup" => Answer(GetDocumentsRequest.MediaType, $$"""
-            {"schemaVersion":2,"pageId":"{{Judgment.PageId}}","document":{{Json(Judgment)}}}
+            {"schemaVersion":2,"documentId":"{{Judgment.DocumentId}}","document":{{Json(Judgment)}}}
             {"schemaVersion":2,"end":true,"complete":true,"pending":[]}
 
             """.ReplaceLineEndings("\n")),

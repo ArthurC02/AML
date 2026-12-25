@@ -3,15 +3,15 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.PublicTextReading.GoogleCloud.Facts;
 using Aml.Infra.PublicTextReading.GoogleCloud.Judgments;
-using Aml.Infra.PublicTextReading.GoogleCloud.Pages;
+using Aml.Infra.PublicTextReading.GoogleCloud.Documents;
 using Aml.Infra.PublicTextReading.JudicialYuan;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Judgments;
-using Aml.Services.PublicTextReading.Pages;
+using Aml.Services.PublicTextReading.Documents;
 
 namespace Aml.Tests;
 
@@ -79,19 +79,19 @@ public sealed class JudgmentWorld : IDisposable
     public ManualTimeProvider Clock { get; } = new(T0);
     public CloudStandIn Cloud { get; }
     public JudgmentServer Server { get; } = new();
-    public CloudPageStore Store { get; }
+    public CloudDocumentStore Store { get; }
     public JudgmentProgressObject Progress { get; }
-    public PageWork Work { get; }
-    public PageSweeper Sweeper { get; }
+    public DocumentWork Work { get; }
+    public DocumentSweeper Sweeper { get; }
     private readonly PersonIndex _index;
 
     public JudgmentWorld()
     {
         Cloud = new(Clock);
         Store = Cloud.Store();
-        Progress = new(Cloud.Api(), new CloudPageSettings("bucket-1"));
+        Progress = new(Cloud.Api(), new CloudDocumentSettings("bucket-1"));
         var facts = new FactStoreSettings("project-1", "facts", "asia-east1");
-        var fetcher = new PageFetcher(Cloud.WorkStore(), new FakePublicPages((_, _) => throw new NotSupportedException()), new PageReader(Clock), Clock, Server.Api(Clock));
+        var fetcher = new PageFetcher(Cloud.WorkStore(), new FakeWebPages((_, _) => throw new NotSupportedException()), new DocumentReader(Clock), Clock, Server.Api(Clock));
         Work = new(Cloud.WorkStore(), fetcher, new BigQueryFactStore(Cloud.Api(), facts, Clock), new BatchOptions(), Clock);
         Sweeper = new(Store, Clock);
         _index = new(Cloud.Api(), facts);
@@ -99,10 +99,10 @@ public sealed class JudgmentWorld : IDisposable
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public static PageId IdOf(string judgment) => DocumentKeys.PageOf(JudgmentId.Parse(judgment));
+    public static DocumentId IdOf(string judgment) => DocumentKeys.IdOf(JudgmentId.Parse(judgment));
 
-    public JudgmentCollector Collector(IJudgmentPages? pages = null, IPublicJudgments? source = null) =>
-        new(pages ?? Store, Progress, JudgmentScope.Default, Clock, source ?? Server.Api(Clock));
+    public JudgmentCollector Collector(IJudgmentDocuments? documents = null, IPublicJudgments? source = null) =>
+        new(documents ?? Store, Progress, JudgmentScope.Default, Clock, source ?? Server.Api(Clock));
 
     public Task<JudgmentRun> CollectAsync()
     {
@@ -111,11 +111,11 @@ public sealed class JudgmentWorld : IDisposable
     }
 
     public Task<JobOutcome> RunAsync(string judgment, int retries = 0) =>
-        Work.RunAsync(CloudStandIn.OrderOf(Cloud.Tasks.Last(t => t.Key.Contains(IdOf(judgment).ToString(), StringComparison.Ordinal)).Value), retries, PageWork.JudgmentAttempts, Ct);
+        Work.RunAsync(CloudStandIn.OrderOf(Cloud.Tasks.Last(t => t.Key.Contains(IdOf(judgment).ToString(), StringComparison.Ordinal)).Value), retries, DocumentWork.JudgmentAttempts, Ct);
 
-    public async Task<PageRecord?> DocumentAsync(string judgment) => (await Store.GetAsync(IdOf(judgment), Ct))?.Page;
+    public async Task<DocumentRecord?> DocumentAsync(string judgment) => (await Store.GetAsync(IdOf(judgment), Ct))?.Record;
 
-    public async Task<IReadOnlyList<PageId>> FindAsync(string name) => (await _index.ReadAsync(Ct)).Find([name], [DocumentSource.Judgment]);
+    public async Task<IReadOnlyList<DocumentId>> FindAsync(string name) => (await _index.ReadAsync(Ct)).Find([name], [DocumentSource.Judgment]);
 
     public bool Marked(string judgment) => Cloud.Names.Contains($"pending/judgment-{IdOf(judgment)}");
 

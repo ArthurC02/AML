@@ -7,7 +7,7 @@ Where each task's code starts. The folder tree is the first map: a Context is a 
 | Task | Start with |
 |---|---|
 | Whole flow of one Case | `Core/Cases/CaseAnalyzer.cs`, then the writer `Services/Cases/CaseService.cs` (reads: `StoredCases.cs`) |
-| Intake: what `POST /api/v1/cases`, `…/analyses` and `/api/v1/batches` do with their input | `Services/Cases/Intake/CaseIntake.cs`, the input gathered by `CaseInputGathering.cs` (pages pinned `PagePinning.cs`, list search `CaseListSearch.cs`); [spec](feature/pipeline-api-and-batch.md#rest-resources) |
+| Intake: what `POST /api/v1/cases`, `…/analyses` and `/api/v1/batches` do with their input | `Services/Cases/Intake/CaseIntake.cs`, the input gathered by `CaseInputGathering.cs` (pages pinned `DocumentPinning.cs`, list search `CaseListSearch.cs`); [spec](feature/pipeline-api-and-batch.md#rest-resources) |
 | The bank's input files | `Infra/Cases/Txt/TxtCaseReader.cs`, a reader a file; a list Profile and its news `Infra/PartiesAndLists/Txt/ProfileExportReader.cs`; the HTML layout `Infra/SharedKernel/Html/HtmlExport.cs`; [spec](feature/extraction-and-normalization.md#file-layouts) |
 | Explanation | `Core/Cases/Explanation/ExplanationBuilder.cs` chooses each sentence; the wording is in `SummarySentences.cs` and `ComparisonWords.cs` beside it |
 | Evidence score | `Core/Cases/Scoring/ScoringRule.cs`; [spec](feature/scoring-rule.md) |
@@ -43,14 +43,14 @@ Where each task's code starts. The folder tree is the first map: a Context is a 
 
 | Task | Start with |
 |---|---|
-| A: collection of court judgments | `Services/PublicTextReading/Judgments/JudgmentCollector.cs`, the source `Infra/PublicTextReading/JudicialYuan/JudgmentApi.cs`, one judgment's reading and removal `Services/PublicTextReading/Pages/PageWork.cs`; [spec](feature/external-sources.md#court-judgments-source-1) |
-| A: the lookup on the platform | `Services/PublicTextReading/Pages/PersonLookup.cs`, who is found and left out `Core/PublicTextReading/Lookups/`, the index `Infra/PublicTextReading/GoogleCloud/Facts/PersonIndex.cs`; [spec](feature/platform-contract.md#operations) |
+| A: collection of court judgments | `Services/PublicTextReading/Judgments/JudgmentCollector.cs`, the source `Infra/PublicTextReading/JudicialYuan/JudgmentApi.cs`, one judgment's reading and removal `Services/PublicTextReading/Documents/DocumentWork.cs`; [spec](feature/external-sources.md#court-judgments-source-1) |
+| A: the lookup on the platform | `Services/PublicTextReading/Lookups/PersonLookup.cs`, who is found and left out `Core/PublicTextReading/Lookups/`, the index `Infra/PublicTextReading/GoogleCloud/Facts/PersonIndex.cs`; [spec](feature/platform-contract.md#operations) |
 | A: a Case's judgment lookup | `Services/Cases/CaseJobs/CaseLookupJob.cs`, the result `Core/Cases/JudgmentLookups/`, the client `Infra/PublicTextReading/Platform/PlatformJudgmentLookup.cs`; [spec](feature/external-sources.md#the-judgment-lookup-of-a-case) |
-| B: a received URL | the port `Core/PublicTextReading/Pages/IReceivedPages.cs`; in process `Services/PublicTextReading/Pages/PageReceiver.cs`, `PageFetcher.cs`, `PageReader.cs`; from the platform `Infra/PublicTextReading/Platform/PlatformDocuments.cs`; a Case's URLs `Services/Cases/CaseJobs/CasePagesService.cs`; [spec](feature/external-sources.md#received-url-source-2) |
-| B and C: a page's person or firm as a candidate | `Core/Cases/PageCandidates.cs`; the page judgment `Core/PublicTextReading/Pages/PageJudgment.cs`, its model `Infra/PublicTextReading/Ollama/OllamaPageJudge.cs` |
+| B: a received URL | the port `Core/PublicTextReading/Documents/IPublicDocuments.cs`; in process `Services/PublicTextReading/Documents/DocumentReceiver.cs`, `PageFetcher.cs`, `DocumentReader.cs`; from the platform `Infra/PublicTextReading/Platform/PlatformDocuments.cs`; a Case's URLs `Services/Cases/CaseJobs/CaseDocumentsService.cs`; [spec](feature/external-sources.md#received-url-source-2) |
+| B and C: a page's person or firm as a candidate | `Core/Cases/DocumentCandidates.cs`; the page judgment `Core/PublicTextReading/Documents/PageJudgment.cs`, its model `Infra/PublicTextReading/Ollama/OllamaPageJudge.cs` |
 | C: grounding search | `Core/Search/SearchRules.cs` (queries, filter, found-page gate), the ports and records `Core/Search/WebSearch.cs`, the orchestration `Services/Search/GroundingSearch.cs`, the run `Services/Search/SearchService.cs`, the Case's job `Services/Cases/CaseJobs/CaseSearchJob.cs`, the provider `Infra/Search/Gemini/GeminiWebSearch.cs`; [spec](feature/external-sources.md#grounding-search-source-3) |
 | The bank-to-platform contract | wire types `Contracts/PublicTextReading/`, `Contracts/Search/`; the platform's endpoints `Platform/PublicTextReading/`, `Platform/Search/`; the bank's clients `Infra/PublicTextReading/Platform/`, `Infra/Search/Platform/`, over `Infra/Platform/PlatformCall.cs`, chosen by `Platform:Url` in `Api/Host/PlatformReadingsConfiguration.cs`; [spec](feature/platform-contract.md) |
-| The platform as three services | `Platform/Roles/PlatformRole.cs`; pages and tasks `Infra/PublicTextReading/GoogleCloud/Pages/CloudPageStore.cs`; [spec](plan/cloud-platform.md) |
+| The platform as three services | `Platform/Roles/PlatformRole.cs`; pages and tasks `Infra/PublicTextReading/GoogleCloud/Documents/CloudDocumentStore.cs`; [spec](plan/cloud-platform.md) |
 
 ## Host and storage
 

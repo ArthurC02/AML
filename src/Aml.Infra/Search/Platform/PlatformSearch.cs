@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Aml.Contracts.Search;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.Search;
 using Aml.Infra.Platform;
 
@@ -37,7 +37,7 @@ public sealed class PlatformSearch(HttpClient http, string path, TimeSpan timeou
         if (PlatformAnswer.Absent(answer.RootElement, typeof(SearchWebResponse)) is { } absent) throw new InvalidDataException($"The platform's search answer lacks a valid {absent}.");
         var read = PlatformAnswer.Read<SearchWebResponse>(answer, SearchWeb) ?? throw new InvalidDataException("The platform's search answer lacks a valid $.");
         if ((PlatformAnswer.Invalid(read) ?? Unfaithful(read, count)) is { } at) throw new InvalidDataException($"The platform's search answer holds no valid value at {at}.");
-        return new GroundingAnswer([.. read.Results.Select(r => new FoundResult(r.Rank, r.Url, r.Title, r.Unresolved, r.Outcome, r.PageId))], read.AllowedHosts, read.SearchSuggestions);
+        return new GroundingAnswer([.. read.Results.Select(r => new FoundResult(r.Rank, r.Url, r.Title, r.Unresolved, r.Outcome, r.DocumentId))], read.AllowedHosts, read.SearchSuggestions);
     }
 
     private static string? Unfaithful(SearchWebResponse answer, int count)
@@ -56,11 +56,11 @@ public sealed class PlatformSearch(HttpClient http, string path, TimeSpan timeou
         if (r.Url is { } url && (string.IsNullOrWhiteSpace(url) || url.Length > SearchFilter.MaxUrlLength)) return $"{at}.url";
         if (r.Title is { } title && (string.IsNullOrWhiteSpace(title) || title.Length > SearchFilter.MaxTitleLength)) return $"{at}.title";
         if (r.Unresolved is { } why && (r.Url is not null || !Unresolvable(why))) return $"{at}.unresolved";
-        if (r.Outcome == SearchResultOutcome.NotSubmitted) judged = judged.Outcome == SearchResultOutcome.Kept ? judged with { Outcome = r.Outcome, PageId = null } : judged;
-        return r.Outcome != judged.Outcome ? $"{at}.outcome" : r.PageId != judged.PageId ? $"{at}.pageId" : null;
+        if (r.Outcome == SearchResultOutcome.NotSubmitted) judged = judged.Outcome == SearchResultOutcome.Allowed ? judged with { Outcome = r.Outcome, DocumentId = null } : judged;
+        return r.Outcome != judged.Outcome ? $"{at}.outcome" : r.DocumentId != judged.DocumentId ? $"{at}.documentId" : null;
     }
 
     private static bool Unresolvable(string why) =>
-        why is PageProblems.UrlNotAllowed or PageProblems.Unreachable or PageProblems.TooManyRedirects
+        why is DocumentProblems.UrlNotAllowed or DocumentProblems.Unreachable or DocumentProblems.TooManyRedirects
         || (why.Length == "HTTP_STATUS:".Length + 3 && why.StartsWith("HTTP_STATUS:", StringComparison.Ordinal) && why[^3..].All(char.IsAsciiDigit));
 }

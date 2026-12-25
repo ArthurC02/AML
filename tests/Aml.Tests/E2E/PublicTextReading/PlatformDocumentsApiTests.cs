@@ -2,14 +2,14 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.PublicTextReading.Persistence;
 using Aml.Infra.PublicTextReading.Web;
 using Aml.Infra.PublicTextReading.Web.Fetch;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
-using Aml.Services.PublicTextReading.Pages;
+using Aml.Services.PublicTextReading.Documents;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,7 +17,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Aml.Tests.E2E.PublicTextReading;
 
-[EndToEnd(typeof(PageReceiver))]
+[EndToEnd(typeof(DocumentReceiver))]
 public sealed class PlatformDocumentsApiTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
@@ -43,32 +43,32 @@ public sealed class PlatformDocumentsApiTests
             services?.Invoke(s);
         }, logLevel, "Development", settings);
 
-    private sealed class ObservedStore : IPageStore
+    private sealed class ObservedStore : IDocumentStore
     {
         private int _polls;
-        public PageStore Inner { get; set; } = null!;
+        public DocumentStore Inner { get; set; } = null!;
         public int Polls => Volatile.Read(ref _polls);
         public CancellationToken LastPoll { get; private set; }
         public bool Fail { get; set; }
 
-        public Task<IReadOnlyList<PageReceipt>> GetReceiptsAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct)
+        public Task<IReadOnlyList<DocumentReceipt>> GetReceiptsAsync(IReadOnlyList<DocumentId> documentIds, CancellationToken ct)
         {
             LastPoll = ct;
             Interlocked.Increment(ref _polls);
-            return Fail ? throw new InvalidOperationException("The store failed.") : Inner.GetReceiptsAsync(pageIds, ct);
+            return Fail ? throw new InvalidOperationException("The store failed.") : Inner.GetReceiptsAsync(documentIds, ct);
         }
 
-        public Task<PageUnderJob?> GetAsync(PageId pageId, CancellationToken ct) => Inner.GetAsync(pageId, ct);
-        public Task<IReadOnlyList<PageUnderJob>> GetAllAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) => Inner.GetAllAsync(pageIds, ct);
-        public Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<PageId> pageIds, bool transient, DateTimeOffset now, DateTimeOffset before, CancellationToken ct) =>
-            Inner.SubmittedAsync(pageIds, transient, now, before, ct);
-        public Task<IReadOnlyList<PageReceipt>> QueueAsync(IReadOnlyList<(PageReceipt Page, NewJob Job)> pages, bool transient, CancellationToken ct) => Inner.QueueAsync(pages, transient, ct);
-        public Task<bool> SaveAsync(PageUnderJob stored, CancellationToken ct) => Inner.SaveAsync(stored, ct);
-        public Task<int> QueueStrandedAsync(DateTimeOffset before, Func<PageReceipt, NewJob> job, CancellationToken ct) => Inner.QueueStrandedAsync(before, job, ct);
+        public Task<DocumentUnderJob?> GetAsync(DocumentId documentId, CancellationToken ct) => Inner.GetAsync(documentId, ct);
+        public Task<IReadOnlyList<DocumentUnderJob>> GetAllAsync(IReadOnlyList<DocumentId> documentIds, CancellationToken ct) => Inner.GetAllAsync(documentIds, ct);
+        public Task<IReadOnlyList<StoredDocument>> SubmittedAsync(IReadOnlyList<DocumentId> documentIds, bool transient, DateTimeOffset now, DateTimeOffset before, CancellationToken ct) =>
+            Inner.SubmittedAsync(documentIds, transient, now, before, ct);
+        public Task<IReadOnlyList<DocumentReceipt>> QueueAsync(IReadOnlyList<(DocumentReceipt Document, NewJob Job)> documents, bool transient, CancellationToken ct) => Inner.QueueAsync(documents, transient, ct);
+        public Task<bool> SaveAsync(DocumentUnderJob stored, CancellationToken ct) => Inner.SaveAsync(stored, ct);
+        public Task<int> QueueStrandedAsync(DateTimeOffset before, Func<DocumentReceipt, NewJob> job, CancellationToken ct) => Inner.QueueStrandedAsync(before, job, ct);
     }
 
     private const string Fast = "https://news.example.test/case/1", Slow = "https://slow.example.test/case/2";
-    private static readonly string FastId = PageId.Of(Fast).ToString(), SlowId = PageId.Of(Slow).ToString();
+    private static readonly string FastId = DocumentId.Of(Fast).ToString(), SlowId = DocumentId.Of(Slow).ToString();
 
     private static async Task<(PlatformHost Platform, HttpClient Client, ObservedStore Store)> HeldAsync(ManualResetEventSlim fetching, ManualTimeProvider clock, CancellationToken ct)
     {
@@ -80,9 +80,9 @@ public sealed class PlatformDocumentsApiTests
         });
         var store = new ObservedStore();
         var platform = Platform(web, clock, new Model(StageReaderNames.Classifier, LegalStage.Indicted),
-            services: s => s.AddSingleton<IPageStore>(sp =>
+            services: s => s.AddSingleton<IDocumentStore>(sp =>
             {
-                store.Inner = new PageStore(sp.GetRequiredService<Aml.Infra.Persistence.SqliteDatabase>());
+                store.Inner = new DocumentStore(sp.GetRequiredService<Aml.Infra.Persistence.SqliteDatabase>());
                 return store;
             }));
         var client = platform.CreateClient();
@@ -93,15 +93,15 @@ public sealed class PlatformDocumentsApiTests
 
     private static async Task<HttpResponseMessage> LookupAsync(HttpClient client, int waitSeconds, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/documents/lookup") { Content = Json(new { pageIds = new[] { FastId, SlowId }, waitSeconds }) };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/documents/lookup") { Content = Json(new { documentIds = new[] { FastId, SlowId }, waitSeconds }) };
         return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
     }
 
     private static async Task<bool> StepAsync(ManualTimeProvider clock, Func<bool> done, CancellationToken ct)
     {
-        await Wait.UntilAsync(() => Task.FromResult(done() || clock.FiresWithin(PageReceiver.SettlePoll)), ready => ready, "the platform to wait on its clock", ct);
+        await Wait.UntilAsync(() => Task.FromResult(done() || clock.FiresWithin(DocumentReceiver.SettlePoll)), ready => ready, "the platform to wait on its clock", ct);
         if (done()) return false;
-        clock.Advance(PageReceiver.SettlePoll);
+        clock.Advance(DocumentReceiver.SettlePoll);
         return true;
     }
 
@@ -119,12 +119,12 @@ public sealed class PlatformDocumentsApiTests
     private static async Task<List<JsonNode>> Lines(HttpResponseMessage answer, CancellationToken ct) =>
         [.. (await answer.Content.ReadAsStringAsync(ct)).Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => JsonNode.Parse(l)!)];
 
-    private static async Task<JsonNode> Read(HttpClient client, string pageId, CancellationToken ct) =>
-        await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/v1/documents/{pageId}", ct))!,
+    private static async Task<JsonNode> Read(HttpClient client, string documentId, CancellationToken ct) =>
+        await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/v1/documents/{documentId}", ct))!,
             d => (string?)d["document"]!["status"] != "PENDING", "the page to be read", ct);
 
     [Fact]
-    public async Task A_url_is_fetched_by_a_job_here_and_read_as_the_one_application_reads_it_and_only_page_and_job_rows_are_kept()
+    public async Task A_url_is_fetched_by_a_job_here_and_read_as_the_one_application_reads_it_and_only_document_and_job_rows_are_kept()
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
@@ -135,48 +135,48 @@ public sealed class PlatformDocumentsApiTests
         using var posted = await client.PostAsync("/v1/documents", Urls("https://News.Example.test/case/7?utm_source=feed#top"), ct);
 
         const string canonical = "https://news.example.test/case/7";
-        var pageId = PageId.Of(canonical).ToString();
+        var documentId = DocumentId.Of(canonical).ToString();
         Assert.Equal(HttpStatusCode.OK, posted.StatusCode);
-        var expectedQueued = $$$"""{"schemaVersion":2,"pages":[{"receipt":{"pageId":"{{{pageId}}}","url":"{{{canonical}}}","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00"}}]}""";
+        var expectedQueued = $$$"""{"schemaVersion":2,"documents":[{"receipt":{"documentId":"{{{documentId}}}","url":"{{{canonical}}}","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00"}}]}""";
         var queued = await Lines(posted, ct);
         Assert.Equal("application/x-ndjson", posted.Content.Headers.ContentType?.MediaType);
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(expectedQueued), queued[0]), queued[0].ToJsonString());
 
-        var read = await Read(client, pageId, ct);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/v1/documents/{pageId[..16]}", ct)).StatusCode);
+        var read = await Read(client, documentId, ct);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/v1/documents/{documentId[..16]}", ct)).StatusCode);
 
         using var oneApplicationDb = new TestDatabase();
-        var oneApplication = new LocalPages(new PageStore(oneApplicationDb.Db),
+        var oneApplication = new LocalDocuments(new DocumentStore(oneApplicationDb.Db),
             (u, c) => WebPages.ReadAsync(new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), Web(Article()), clock), u, c), clock, stageReaders: [reader]);
         await oneApplication.SubmitOneAsync(canonical, transient: false, ct);
         await new JobDispatcher(JobStoreExtensions.Jobs(oneApplicationDb.Db), new BatchOptions(), clock, oneApplication.Fetcher).RunOnceAsync(ct);
-        var stored = (await oneApplication.GetAsync(PageId.Parse(pageId), ct))!;
-        Assert.Equal(PageStatus.Read, stored.Status);
+        var stored = (await oneApplication.GetAsync(DocumentId.Parse(documentId), ct))!;
+        Assert.Equal(DocumentStatus.Read, stored.Status);
         Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(stored with { Text = null }, AmlJson.Options), read["document"]), read.ToJsonString());
-        using var withText = await client.PostAsync("/v1/documents/lookup", Json(new { pageIds = new[] { pageId }, includeText = true }), ct);
+        using var withText = await client.PostAsync("/v1/documents/lookup", Json(new { documentIds = new[] { documentId }, includeText = true }), ct);
         Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(stored, AmlJson.Options), (await Lines(withText, ct))[0]["document"]));
-        Assert.Equal((2, "WEB_PAGE", $"WEB:{pageId}"), ((int)read["schemaVersion"]!, (string?)read["document"]!["source"], (string?)read["document"]!["documentKey"]));
+        Assert.Equal((2, "WEB_PAGE", $"WEB:{documentId}"), ((int)read["schemaVersion"]!, (string?)read["document"]!["source"], (string?)read["document"]!["documentKey"]));
 
-        var readReceipt = JsonNode.Parse($$$"""{"pageId":"{{{pageId}}}","url":"{{{canonical}}}","status":"READ","requestedAt":"2026-12-05T00:00:00+00:00","fetchedAt":{{{read["document"]!["fetchedAt"]!.ToJsonString()}}}}""");
+        var readReceipt = JsonNode.Parse($$$"""{"documentId":"{{{documentId}}}","url":"{{{canonical}}}","status":"READ","requestedAt":"2026-12-05T00:00:00+00:00","fetchedAt":{{{read["document"]!["fetchedAt"]!.ToJsonString()}}}}""");
         using var again = await client.PostAsync("/v1/documents", Urls(canonical), ct);
         var againLines = await Lines(again, ct);
-        Assert.True(JsonNode.DeepEquals(readReceipt, againLines[0]["pages"]![0]!["receipt"]), againLines[0].ToJsonString());
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse($$"""{"schemaVersion":2,"pageId":"{{pageId}}","document":{{read["document"]!.ToJsonString()}}}"""), againLines[1]), againLines[1].ToJsonString());
+        Assert.True(JsonNode.DeepEquals(readReceipt, againLines[0]["documents"]![0]!["receipt"]), againLines[0].ToJsonString());
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse($$"""{"schemaVersion":2,"documentId":"{{documentId}}","document":{{read["document"]!.ToJsonString()}}}"""), againLines[1]), againLines[1].ToJsonString());
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"schemaVersion":2,"end":true,"complete":true,"pending":[]}"""), againLines[2]));
         await using var db = new SqliteConnection(platform.ConnectionString);
         await Wait.UntilAsync(() => db.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM job WHERE job_type = 'FETCH_PAGE' AND status = 'SUCCEEDED'"),
             n => n == 1, "the page job to complete", ct);
         clock.Advance(TimeSpan.FromDays(400));
         using var later = await client.PostAsync("/v1/documents", Urls(canonical), ct);
-        Assert.True(JsonNode.DeepEquals(readReceipt, (await Lines(later, ct))[0]["pages"]![0]!["receipt"]));
+        Assert.True(JsonNode.DeepEquals(readReceipt, (await Lines(later, ct))[0]["documents"]![0]!["receipt"]));
 
-        using var looked = await client.PostAsync("/v1/documents/lookup", Json(new { pageIds = new[] { new string('0', 64), pageId, "QZMARK7" } }), ct);
+        using var looked = await client.PostAsync("/v1/documents/lookup", Json(new { documentIds = new[] { new string('0', 64), documentId, "QZMARK7" } }), ct);
         var lines = await Lines(looked, ct);
         Assert.Equal((HttpStatusCode.OK, "application/x-ndjson"), (looked.StatusCode, looked.Content.Headers.ContentType?.MediaType));
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse($$"""
-            [{"schemaVersion":2,"pageId":"QZMARK7","document":null},
-             {"schemaVersion":2,"pageId":"{{new string('0', 64)}}","document":null},
-             {"schemaVersion":2,"pageId":"{{pageId}}","document":{{read["document"]!.ToJsonString()}}},
+            [{"schemaVersion":2,"documentId":"QZMARK7","document":null},
+             {"schemaVersion":2,"documentId":"{{new string('0', 64)}}","document":null},
+             {"schemaVersion":2,"documentId":"{{documentId}}","document":{{read["document"]!.ToJsonString()}}},
              {"schemaVersion":2,"end":true,"complete":true,"pending":[]}]
             """), new JsonArray([.. lines])), string.Join('\n', lines.Select(l => l.ToJsonString())));
 
@@ -184,7 +184,7 @@ public sealed class PlatformDocumentsApiTests
         var written = new List<string>();
         foreach (var table in tables)
             if (await db.ExecuteScalarAsync<long>($"SELECT COUNT(*) FROM \"{table}\"") > 0) written.Add(table);
-        Assert.Equal(["job", "schemaversions", "web_page"], written.Select(t => t.ToLowerInvariant()).Order(StringComparer.Ordinal));
+        Assert.Equal(["document", "job", "schemaversions"], written.Select(t => t.ToLowerInvariant()).Order(StringComparer.Ordinal));
         Assert.Equal(1, await db.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM job"));
         SqliteConnection.ClearPool(db);
     }
@@ -201,7 +201,7 @@ public sealed class PlatformDocumentsApiTests
 
         Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
         var lines = await Lines(answer, ct);
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""[{"schemaVersion":2,"pages":[{"rule":"a user name or password in the URL"},{"rule":"no URL"}]},{"schemaVersion":2,"end":true,"complete":true,"pending":[]}]"""),
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""[{"schemaVersion":2,"documents":[{"rule":"a user name or password in the URL"},{"rule":"no URL"}]},{"schemaVersion":2,"end":true,"complete":true,"pending":[]}]"""),
             new JsonArray([.. lines])), string.Join('\n', lines.Select(l => l.ToJsonString())));
         Assert.Empty(web.Requested);
     }
@@ -213,9 +213,9 @@ public sealed class PlatformDocumentsApiTests
     [InlineData("/v1/documents", """{"urls":""", "body", "MALFORMED")]
     [InlineData("/v1/documents", """{"urls":["https://news.example.test/1"],"transient":true}""", "body", "UNKNOWN_FIELD")]
     [InlineData("/v1/documents", """{"urls":["https://news.example.test/1"],"waitSeconds":301}""", "waitSeconds", "RANGE")]
-    [InlineData("/v1/documents/lookup", """{"pageIds":[]}""", "pageIds", "MISSING")]
-    [InlineData("/v1/documents/lookup", "501", "pageIds", "COUNT")]
-    [InlineData("/v1/documents/lookup", """{"pageIds":["a"],"waitSeconds":-1}""", "waitSeconds", "RANGE")]
+    [InlineData("/v1/documents/lookup", """{"documentIds":[]}""", "documentIds", "MISSING")]
+    [InlineData("/v1/documents/lookup", "501", "documentIds", "COUNT")]
+    [InlineData("/v1/documents/lookup", """{"documentIds":["a"],"waitSeconds":-1}""", "waitSeconds", "RANGE")]
     public async Task A_request_without_its_list_or_over_its_cap_is_refused_whole(string path, string body, string parameter, string problem)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -249,7 +249,7 @@ public sealed class PlatformDocumentsApiTests
             {
                 using var answer = await LookupAsync(client, 30, ct);
                 using var reader = new StreamReader(await answer.Content.ReadAsStreamAsync(ct));
-                Assert.Equal(FastId, (string?)(await NextLineAsync(reader, clock, ct))!["pageId"]);
+                Assert.Equal(FastId, (string?)(await NextLineAsync(reader, clock, ct))!["documentId"]);
                 store.Fail = true;
 
                 var rest = new List<JsonNode>();
@@ -274,19 +274,19 @@ public sealed class PlatformDocumentsApiTests
     [Theory]
     [InlineData("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")]
     [InlineData("QZMARK7-chang-wen-hua")]
-    public async Task A_page_id_of_another_shape_or_no_page_is_404_with_the_route_template_only(string pageId)
+    public async Task A_document_id_of_another_shape_or_no_document_is_404_with_the_route_template_only(string documentId)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var platform = Platform(Web(Article()), new ManualTimeProvider(T0), new Model(StageReaderNames.Classifier, LegalStage.Indicted));
         using var client = platform.CreateClient();
 
-        using var answer = await client.GetAsync($"/v1/documents/{pageId}", ct);
+        using var answer = await client.GetAsync($"/v1/documents/{documentId}", ct);
 
         Assert.Equal(HttpStatusCode.NotFound, answer.StatusCode);
         var problem = JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!;
-        Assert.Equal(("/api/v1/codes/NOT_FOUND", "GET", "/v1/documents/{pageId}"),
+        Assert.Equal(("/api/v1/codes/NOT_FOUND", "GET", "/v1/documents/{documentId}"),
             ((string?)problem["type"], (string?)problem["errors"]![0]!["method"], (string?)problem["errors"]![0]!["route"]));
-        Assert.DoesNotContain(pageId, problem.ToJsonString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(documentId, problem.ToJsonString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -299,11 +299,11 @@ public sealed class PlatformDocumentsApiTests
         using var client = platform.CreateClient();
 
         using var posted = await client.PostAsync("/v1/documents", Urls("https://news.example.test/QZPATH9/story?id=QZQUERY9"), ct);
-        var pageId = (string)(await Lines(posted, ct))[0]["pages"]![0]!["receipt"]!["pageId"]!;
-        var read = await Read(client, pageId, ct);
+        var documentId = (string)(await Lines(posted, ct))[0]["documents"]![0]!["receipt"]!["documentId"]!;
+        var read = await Read(client, documentId, ct);
         using var refused = await client.PostAsync("/v1/documents", Urls("https://QZHOST9.example.test:8443/QZPATH9"), ct);
 
-        Assert.Equal(("READ", "a port other than 80 or 443"), ((string?)read["document"]!["status"], (string?)(await Lines(refused, ct))[0]["pages"]![0]!["rule"]));
+        Assert.Equal(("READ", "a port other than 80 or 443"), ((string?)read["document"]!["status"], (string?)(await Lines(refused, ct))[0]["documents"]![0]!["rule"]));
         Assert.Contains(log.Entries, e => e.Contains("gave no answer", StringComparison.Ordinal));
         string[] markers = ["QZPATH9", "QZQUERY9", "QZTEXT9", "張文華", "李小華"];
         Assert.DoesNotContain(log.Entries, e => markers.Any(m => e.Contains(m, StringComparison.Ordinal)));

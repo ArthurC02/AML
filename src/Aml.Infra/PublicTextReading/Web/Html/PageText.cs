@@ -1,5 +1,5 @@
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Infra.PublicTextReading.Web.Html;

@@ -1,4 +1,3 @@
-
 using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.SharedKernel.Normalization.NameForms;
@@ -31,36 +30,28 @@ public static class OrganisationNames
     private static readonly string[] Markers = Keyed(OrganisationNameWords.BranchMarkers);
     private static readonly string[] Heads = Keyed(OrganisationNameWords.HeadOfficeWords);
     private static readonly string[] Forms = Keyed(OrganisationNameWords.LegalForms);
+    private static readonly HashSet<string> LatinForms = [.. OrganisationNameWords.LatinLegalFormWords];
+    private static readonly char[] Separators = [.. TextCharacters.WhiteSpace, .. OrganisationNameWords.WordSeparators];
 
     private static string[] Keyed(IEnumerable<string> words) => [.. words.Select(w => Key(w)!).OrderByDescending(w => w.Length)];
 
     public static string? Key(string name) => NameComparison.ExactKeys(name).FirstOrDefault();
-
-    private static readonly HashSet<string> LatinForms = [.. OrganisationNameWords.LatinLegalFormWords];
-    private static readonly char[] Separators = [.. OrganisationNameWords.WordSeparators];
 
     public static string? Stem(string name) =>
         Key(name) is null ? null : Key(WithoutLatinLegalForms(name)) is { } key ? WithoutLegalForm(WithoutBranch(key)) : null;
 
     private static string WithoutLatinLegalForms(string name)
     {
-        var words = NameComparison.Words<WordSeparator>(name);
-        var keep = words.Count;
+        var words = name.Split(Separators, StringSplitOptions.RemoveEmptyEntries);
+        var keep = words.Length;
         while (keep > 1 && LatinForms.Contains(TextFolding.Nfkc(words[keep - 1]).ToUpperInvariant())) keep--;
         return string.Join(' ', words.Take(keep));
     }
 
-    private readonly struct WordSeparator : IWordSeparator
-    {
-        public static bool IsSeparator(char c) => char.IsWhiteSpace(c) || Array.IndexOf(Separators, c) >= 0;
-    }
-
-    private static string WithoutBranch(string key)
-    {
-        if (Markers.FirstOrDefault(m => key.Length > m.Length && key.EndsWith(m, StringComparison.Ordinal)) is not { } marker) return key;
-        var tail = BranchTailAfterHeadOffice(key);
-        return tail > 0 ? key[..^tail] : key[..^marker.Length];
-    }
+    private static string WithoutBranch(string key) =>
+        Markers.FirstOrDefault(m => key.Length > m.Length && key.EndsWith(m, StringComparison.Ordinal)) is not { } marker ? key
+        : BranchTailAfterHeadOffice(key) is > 0 and var tail ? key[..^tail]
+        : key[..^marker.Length];
 
     private static int BranchTailAfterHeadOffice(string key) =>
         Enumerable.Range(1, Math.Min(OrganisationNameWords.MaxBranchTail, key.Length - 1))
@@ -71,16 +62,22 @@ public static class OrganisationNames
 
     public static OrganisationNameComparison Compare(IEnumerable<string> subject, IEnumerable<string> profile)
     {
-        var (sn, pn) = (subject.Where(n => Key(n) is not null).ToList(), profile.Where(n => Key(n) is not null).ToList());
-        if (sn.Count == 0) return new(OrganisationNameLevel.SubjectUnnamed);
-        if (pn.Count == 0) return new(OrganisationNameLevel.ProfileUnnamed);
-        var pairs = sn.SelectMany(_ => pn, (s, p) => (s, p)).Where(x => CjkText.HasCjk(x.s) == CjkText.HasCjk(x.p)).ToList();
+        var s = subject.Where(n => Key(n) is not null).ToList();
+        var p = profile.Where(n => Key(n) is not null).ToList();
+        var pairs = s.SelectMany(_ => p, (a, b) => (Subject: a, Profile: b)).Where(x => CjkText.HasCjk(x.Subject) == CjkText.HasCjk(x.Profile)).ToList();
+        if (s.Count == 0) return new(OrganisationNameLevel.SubjectUnnamed);
+        if (p.Count == 0) return new(OrganisationNameLevel.ProfileUnnamed);
         if (pairs.Count == 0) return new(OrganisationNameLevel.CrossScript);
-        if (pairs.FirstOrDefault(x => Key(x.s) == Key(x.p)) is { s: not null } full) return new(OrganisationNameLevel.Full, null, full.s, full.p);
-        var stems = pairs.Select(x => (x.s, x.p, Stem: Stem(x.s))).Where(x => x.Stem is { Length: >= OrganisationNameWords.MinStem } && x.Stem == Stem(x.p)).ToList();
-        if (stems.Count == 0) return new(OrganisationNameLevel.Different);
-        var best = stems.MaxBy(x => x.Stem!.Length);
-        var length = best.Stem!.Length;
-        return new(length < OrganisationNameWords.ShortStemBelow ? OrganisationNameLevel.ShortStem : OrganisationNameLevel.Stem, length, best.s, best.p);
+        return pairs.Find(x => Key(x.Subject) == Key(x.Profile)) is { Subject: not null } full
+            ? new(OrganisationNameLevel.Full, null, full.Subject, full.Profile) : CompareStems(pairs);
+    }
+
+    private static OrganisationNameComparison CompareStems(List<(string Subject, string Profile)> pairs)
+    {
+        var (stem, subject, profile) = pairs.Select(x => (Stem: Stem(x.Subject), x.Subject, x.Profile))
+            .Where(x => x.Stem is { Length: >= OrganisationNameWords.MinStem } && x.Stem == Stem(x.Profile))
+            .OrderByDescending(x => x.Stem!.Length).FirstOrDefault();
+        return stem is null ? new(OrganisationNameLevel.Different)
+            : new(stem.Length < OrganisationNameWords.ShortStemBelow ? OrganisationNameLevel.ShortStem : OrganisationNameLevel.Stem, stem.Length, subject, profile);
     }
 }

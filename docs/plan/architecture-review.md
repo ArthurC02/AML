@@ -70,13 +70,13 @@ What runs where: [deployment](../feature/system-overview.md#deployment) and [the
 ```mermaid
 flowchart TB
   subgraph Api[Aml.Api: endpoints, composition root]
-    ep[Cases, Lists, Profiles, Batches, Pages, Searches, Codes endpoints]
+    ep[Cases, Lists, Profiles, Batches, NewsDocuments, Searches, Codes endpoints]
   end
   subgraph Host[Aml.Hosting: what both hosts compose alike]
     hs[models, search provider, page reading, job worker, problem answers, telemetry]
   end
   subgraph Svc[Aml.Services: application services]
-    cg[CaseInputGathering] --- ci[CaseIntake] --- cs[CaseService] --- bs[BatchService] --- jd[JobDispatcher] --- ls[ListService] --- ss[SearchService] --- pr[PageReceiver] --- pf[PageFetcher]
+    cg[CaseInputGathering] --- ci[CaseIntake] --- cs[CaseService] --- bs[BatchService] --- jd[JobDispatcher] --- ls[ListService] --- ss[SearchService] --- pr[DocumentReceiver] --- pf[PageFetcher]
   end
   subgraph Core[Aml.Core: domain]
     an[CaseAnalyzer] --> id[IdentityAdjudication] & sc[Cases.Conditions] & asm[Cases.Assessment]
@@ -97,7 +97,7 @@ flowchart TB
 
 What each role holds is in [services](cloud-platform.md#services). One component of the target picture is rules and no component: the evidence quality check, whether a quote matches its source. The second look keeps only a quote found in the text, and the bank's client refuses a reading whose quote is not in the text it sent (`NewsStages.QuoteFound`, `ReadingFaithfulness.StageUnfaithful`). No separate step checks a digest's events or marks omissions.
 
-**The page store's port needs no transaction**, since BigQuery has no cheap one and a managed queue shares none with the data: each operation writes in an order whose every prefix is harmless ([the page store's writes](../feature/pipeline-api-and-batch.md#the-page-stores-writes)). **Gap:** on SQLite the job store's dead letter still fails a dead fetch job's page in its own transaction (`Page.FailDeadLettered`).
+**The page store's port needs no transaction**, since BigQuery has no cheap one and a managed queue shares none with the data: each operation writes in an order whose every prefix is harmless ([the page store's writes](../feature/pipeline-api-and-batch.md#the-page-stores-writes)). **Gap:** on SQLite the job store's dead letter still fails a dead fetch job's page in its own transaction (`Document.FailDeadLettered`).
 
 ## Domain-driven design: the context map
 
@@ -108,7 +108,7 @@ The Contexts, their sides and relations have their home in [contexts and boundar
 Findings:
 
 1. **One assembly serves both deployables.** The platform's image contains the identity and Case code it must never run; only the build's checks keep the platform from calling it (`AML0008`).
-2. **`Cases` holds formats beside the analysis**: the Case input files' names (`ListSearchFile`, `RequestedPages`, the page snapshots' in `PageCandidates`).
+2. **`Cases` holds formats beside the analysis**: the Case input files' names (`ListSearchFile`, `RequestedDocuments`, the page snapshots' in `DocumentCandidates`).
 3. **Domain types are also the API's types.** `Description` attributes and `Sensitivity` marks on Core records are read by the bank host to build its schemas. The contract cannot move without moving the domain; a deliberate shortcut while the contract may still change.
 
 ## How plain is Core

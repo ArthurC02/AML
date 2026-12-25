@@ -9,7 +9,7 @@ namespace Aml.Tests;
 
 internal static class JobStoreExtensions
 {
-    public static JobStore Jobs(SqliteDatabase db) => new(db, [new PageStore(db), new SearchStore(db), new JudgmentLookupStore(db)]);
+    public static JobStore Jobs(SqliteDatabase db) => new(db, [new DocumentStore(db), new SearchStore(db), new JudgmentLookupStore(db)]);
 
     public static async Task<bool> EnqueueAsync(this IJobStore jobs, string jobId, string jobType, string batchId, string idempotencyKey,
         string payload, DateTimeOffset now, CancellationToken ct) =>

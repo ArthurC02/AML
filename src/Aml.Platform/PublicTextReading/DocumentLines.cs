@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Aml.Contracts.Json;
 using Aml.Contracts.PublicTextReading;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Platform.PublicTextReading;
@@ -10,22 +10,22 @@ public static class DocumentLines
 {
     private static readonly byte[] NewLine = "\n"u8.ToArray();
 
-    public static async Task WriteAsync(Stream body, IReadOnlyList<string> pageIds, IAsyncEnumerable<SettledPage> pages, TimeProvider clock, CancellationToken ct)
+    public static async Task WriteAsync(Stream body, IReadOnlyList<string> documentIds, IAsyncEnumerable<SettledDocument> documents, TimeProvider clock, CancellationToken ct)
     {
-        var answer = new Answer(body, pageIds.Distinct(StringComparer.Ordinal).ToList(), clock, ct);
-        await answer.NoPagesAsync().ConfigureAwait(false);
-        await SettledPagesAsync(answer, pages, ct).ConfigureAwait(false);
+        var answer = new Answer(body, documentIds.Distinct(StringComparer.Ordinal).ToList(), clock, ct);
+        await answer.NoDocumentsAsync().ConfigureAwait(false);
+        await SettledDocumentsAsync(answer, documents, ct).ConfigureAwait(false);
         await answer.EndAsync().ConfigureAwait(false);
     }
 
-    private static async Task SettledPagesAsync(Answer answer, IAsyncEnumerable<SettledPage> pages, CancellationToken ct)
+    private static async Task SettledDocumentsAsync(Answer answer, IAsyncEnumerable<SettledDocument> documents, CancellationToken ct)
     {
         using var reading = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var settling = new Settling(pages, reading);
+        var settling = new Settling(documents, reading);
         await using var scope = settling.ConfigureAwait(false);
         while (await answer.NextAsync(settling.Next).ConfigureAwait(false))
         {
-            await answer.PageAsync(settling.Current).ConfigureAwait(false);
+            await answer.DocumentAsync(settling.Current).ConfigureAwait(false);
             settling.Advance();
         }
     }
@@ -33,18 +33,18 @@ public static class DocumentLines
     private sealed class Settling : IAsyncDisposable
     {
         private readonly CancellationTokenSource _reading;
-        private readonly IAsyncEnumerator<SettledPage> _settled;
+        private readonly IAsyncEnumerator<SettledDocument> _settled;
 
-        public Settling(IAsyncEnumerable<SettledPage> pages, CancellationTokenSource reading)
+        public Settling(IAsyncEnumerable<SettledDocument> documents, CancellationTokenSource reading)
         {
             _reading = reading;
-            _settled = pages.GetAsyncEnumerator(_reading.Token);
+            _settled = documents.GetAsyncEnumerator(_reading.Token);
             Next = _settled.MoveNextAsync().AsTask();
         }
 
         public Task<bool> Next { get; private set; }
 
-        public SettledPage Current => _settled.Current;
+        public SettledDocument Current => _settled.Current;
 
         public void Advance() => Next = _settled.MoveNextAsync().AsTask();
 
@@ -80,18 +80,18 @@ public static class DocumentLines
             return true;
         }
 
-        public async Task PageAsync(SettledPage page)
+        public async Task DocumentAsync(SettledDocument document)
         {
-            _yielded.Add(page.PageId.ToString());
-            await LineAsync(body, DocumentLine.Of(page), ct).ConfigureAwait(false);
+            _yielded.Add(document.DocumentId.ToString());
+            await LineAsync(body, DocumentLine.Of(document), ct).ConfigureAwait(false);
         }
 
-        public async Task NoPagesAsync()
+        public async Task NoDocumentsAsync()
         {
-            foreach (var id in asked.Where(id => !PageId.TryParse(id, out _)).ToList())
+            foreach (var id in asked.Where(id => !DocumentId.TryParse(id, out _)).ToList())
             {
                 _yielded.Add(id);
-                await LineAsync(body, DocumentLine.NoPage(id), ct).ConfigureAwait(false);
+                await LineAsync(body, DocumentLine.NoDocument(id), ct).ConfigureAwait(false);
             }
         }
 

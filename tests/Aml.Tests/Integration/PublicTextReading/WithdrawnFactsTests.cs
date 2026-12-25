@@ -1,17 +1,17 @@
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.PublicTextReading.GoogleCloud.Facts;
-using Aml.Infra.PublicTextReading.GoogleCloud.Pages;
+using Aml.Infra.PublicTextReading.GoogleCloud.Documents;
 using Aml.Services.Ports;
-using Aml.Services.PublicTextReading.Pages;
+using Aml.Services.PublicTextReading.Documents;
 
 namespace Aml.Tests.Integration.PublicTextReading;
 
-[Integration(typeof(BigQueryFactStore), typeof(FactStatements), typeof(CloudPageStore))]
+[Integration(typeof(BigQueryFactStore), typeof(FactStatements), typeof(CloudDocumentStore))]
 public sealed class WithdrawnFactsTests : IDisposable
 {
     private static readonly FactStoreSettings Settings = new("project-1", "facts", "asia-east1");
-    private static readonly PageRecord Judgment = LookupPages.Judgment("被告張文華遭起訴。");
-    private static readonly DateTimeOffset T0 = FactPages.ReadAt;
+    private static readonly DocumentRecord Judgment = DocumentLookups.Judgment("被告張文華遭起訴。");
+    private static readonly DateTimeOffset T0 = FactDocuments.ReadAt;
 
     private readonly ManualTimeProvider _clock = new(T0);
     private readonly CloudStandIn _cloud;
@@ -22,7 +22,7 @@ public sealed class WithdrawnFactsTests : IDisposable
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static Task ReachAsync(CloudStandIn cloud, TimeProvider clock, PageRecord judgment, char write, DateTimeOffset at)
+    private static Task ReachAsync(CloudStandIn cloud, TimeProvider clock, DocumentRecord judgment, char write, DateTimeOffset at)
     {
         var store = new BigQueryFactStore(cloud.Api(), Settings, clock);
         return write == 'R' ? store.AppendAsync(judgment with { FetchedAt = at }, at, Ct) : store.RemoveAsync(judgment with { Problem = "JUDGMENT_WITHDRAWN" }, at, Ct);
@@ -57,7 +57,7 @@ public sealed class WithdrawnFactsTests : IDisposable
     [InlineData(-1, true, true)]
     public async Task A_removal_between_the_parts_of_a_reading_ends_it_only_when_made_after_it(int removedAfter, bool stops, bool found)
     {
-        var parted = Judgment with { Persons = [.. Judgment.Persons!, .. Enumerable.Range(2, 3).Select(n => FactPages.Person(n, new string('"', 1_000_000)))] };
+        var parted = Judgment with { Persons = [.. Judgment.Persons!, .. Enumerable.Range(2, 3).Select(n => FactDocuments.Person(n, new string('"', 1_000_000)))] };
         var parts = 0;
         _cloud.BeforeChange = async () =>
         {
@@ -86,17 +86,17 @@ public sealed class WithdrawnFactsTests : IDisposable
     public async Task A_fetch_is_after_the_one_before_it_whatever_the_clocks(int behind, int after)
     {
         var store = _cloud.Store();
-        async Task<PageUnderJob> SavedAsync(PageStatus status, DateTimeOffset fetchedAt)
+        async Task<DocumentUnderJob> SavedAsync(DocumentStatus status, DateTimeOffset fetchedAt)
         {
             _clock.Advance(TimeSpan.FromDays(1));
-            var page = new PageReceipt(Judgment.PageId, Judgment.Url, PageStatus.Pending, _clock.GetUtcNow());
-            await store.QueueAsync([new JudgmentRequest(Judgment.JudgmentId!, page, PageFetcher.Job(page))], T0.AddDays(9), Ct);
-            var pending = (await store.GetAsync(Judgment.PageId, Ct))!;
-            Assert.True(await store.SaveAsync(pending with { Page = pending.Page with { Status = status, Problem = status == PageStatus.Read ? null : "JUDGMENT_WITHDRAWN", FetchedAt = fetchedAt } }, Ct));
-            return (await store.GetAsync(Judgment.PageId, Ct))!;
+            var document = new DocumentReceipt(Judgment.DocumentId, Judgment.Url, DocumentStatus.Pending, _clock.GetUtcNow());
+            await store.QueueAsync([new JudgmentRequest(Judgment.JudgmentId!, document, PageFetcher.Job(document))], T0.AddDays(9), Ct);
+            var pending = (await store.GetAsync(Judgment.DocumentId, Ct))!;
+            Assert.True(await store.SaveAsync(pending with { Record = pending.Record with { Status = status, Problem = status == DocumentStatus.Read ? null : "JUDGMENT_WITHDRAWN", FetchedAt = fetchedAt } }, Ct));
+            return (await store.GetAsync(Judgment.DocumentId, Ct))!;
         }
 
-        Assert.Equal(T0, (await SavedAsync(PageStatus.Read, T0)).Page.FetchedAt);
-        Assert.Equal(T0.AddMicroseconds(after), (await SavedAsync(PageStatus.Refused, T0.AddMicroseconds(behind))).Page.FetchedAt);
+        Assert.Equal(T0, (await SavedAsync(DocumentStatus.Read, T0)).Record.FetchedAt);
+        Assert.Equal(T0.AddMicroseconds(after), (await SavedAsync(DocumentStatus.Refused, T0.AddMicroseconds(behind))).Record.FetchedAt);
     }
 }

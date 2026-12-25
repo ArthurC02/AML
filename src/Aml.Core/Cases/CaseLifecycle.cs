@@ -22,12 +22,12 @@ public static class CaseLifecycle
     {
         ScreeningAssessment.NotEvaluated => current,
         ScreeningAssessment.Hit or ScreeningAssessment.Review => CaseStatus.InReview,
-        _ when EveryNoHitExcludedByARule(a) && RequestedPages.NotRead(a.RequestedPages) == 0 => CaseStatus.Closed,
+        _ when EveryNoHitExcludedByARule(a) && RequestedDocuments.NotRead(a.RequestedDocuments) == 0 => CaseStatus.Closed,
         _ => CaseStatus.InReview,
     };
 
     public static bool StageAnswerMissing(CaseAnalysis a) =>
-        a.Hits.Any(h => h.Conditions.Any(c => c.Status != Cases.Conditions.ConditionStatus.NotHit && c.Basis != Cases.Conditions.ConditionBasis.PageReading
+        a.Hits.Any(h => h.Conditions.Any(c => c.Status != Cases.Conditions.ConditionStatus.NotHit && c.Basis != Cases.Conditions.ConditionBasis.DocumentReading
             && c.ReasonCodes.Contains(PublicTextReading.Stages.Vote.StageVote.ReaderNoAnswer)));
 
     private static bool IsIncomplete(CaseAnalysis a) => a.NotEvaluatedProfiles.Count > 0 || a.UnreadCandidateRows is { Count: > 0 };

@@ -2,12 +2,12 @@ using System.Text.Json;
 using Aml.Contracts.Json;
 using Aml.Core.PublicTextReading.Lookups;
 using Aml.Infra.GoogleCloud;
-using Aml.Infra.PublicTextReading.GoogleCloud.Pages;
+using Aml.Infra.PublicTextReading.GoogleCloud.Documents;
 using Aml.Services.Ports;
 
 namespace Aml.Infra.PublicTextReading.GoogleCloud.Judgments;
 
-public sealed class JudgmentProgressObject(GoogleApi api, CloudPageSettings settings) : IJudgmentProgress, IJudgmentCoverage
+public sealed class JudgmentProgressObject(GoogleApi api, CloudDocumentSettings settings) : IJudgmentProgress, IJudgmentCoverage
 {
     private const string Name = "judgments/progress.json";
 

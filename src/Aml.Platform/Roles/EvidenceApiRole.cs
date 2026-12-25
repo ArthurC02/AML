@@ -2,8 +2,7 @@ using Aml.Hosting.Host;
 using Aml.Hosting.PublicTextReading;
 using Aml.Platform.PublicTextReading;
 using Aml.Platform.Search;
-using Aml.Services.PublicTextReading.Pages;
-
+using Aml.Services.PublicTextReading.Documents;
 namespace Aml.Platform.Roles;
 
 internal static class EvidenceApiRole
@@ -11,8 +10,8 @@ internal static class EvidenceApiRole
     public static void Compose(WebApplicationBuilder builder)
     {
         var batchOptions = builder.Configuration.ReadBatchOptions();
-        builder.Services.AddCloudPages(builder.Configuration);
-        builder.Services.AddSingleton<PageReceiver>();
+        builder.Services.AddCloudDocuments(builder.Configuration);
+        builder.Services.AddSingleton<DocumentReceiver>();
         PlatformRole.Require(builder.Configuration, "StageModels:LlmUrl");
         builder.Services.AddReadings(builder.Configuration, batchOptions);
         builder.Services.AddPersonLookup(builder.Configuration);

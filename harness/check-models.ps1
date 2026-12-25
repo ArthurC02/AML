@@ -1,11 +1,11 @@
-param([string]$Jar = $env:AML_TLA_JAR, [ValidateSet('SearchRuns', 'PageMarkers')][string[]]$Model = @('SearchRuns', 'PageMarkers'), [string]$Since, [int]$TimeoutSeconds = 600)
+param([string]$Jar = $env:AML_TLA_JAR, [ValidateSet('SearchRuns', 'DocumentMarkers')][string[]]$Model = @('SearchRuns', 'DocumentMarkers'), [string]$Since, [int]$TimeoutSeconds = 600)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot
 $sources = @{
     SearchRuns = 'src/Aml.Infra/Jobs', 'src/Aml.Services/Jobs', 'src/Aml.Services/Cases/CaseJobs', 'src/Aml.Infra/Search/Persistence', 'src/Aml.Infra/PublicTextReading/Persistence',
         'src/Aml.Infra/Persistence/Sql', 'harness/models/SearchRuns.tla', 'harness/check-models.ps1'
-    PageMarkers = 'src/Aml.Infra/PublicTextReading/GoogleCloud/Pages', 'src/Aml.Services/PublicTextReading/Pages', 'src/Aml.Platform/PublicTextReading',
-        'harness/models/PageMarkers.tla', 'harness/check-models.ps1'
+    DocumentMarkers = 'src/Aml.Infra/PublicTextReading/GoogleCloud/Documents', 'src/Aml.Services/PublicTextReading/Documents', 'src/Aml.Platform/PublicTextReading',
+        'harness/models/DocumentMarkers.tla', 'harness/check-models.ps1'
 }
 
 function Test-Changed([string]$name) {
@@ -38,7 +38,7 @@ CHECK_DEADLOCK FALSE
 "@ }
 }
 
-$pageWorlds = @(
+$documentWorlds = @(
     @{ Name = 'submit-sweep-task'; Specs = 'SubmitSweepTask'; Faults = 1; Breaks = '' },
     @{ Name = 'two-submits-task'; Specs = 'TwoSubmitsTask'; Breaks = '' },
     @{ Name = 'two-submits-sweep'; Specs = 'TwoSubmitsSweep'; Breaks = '' },
@@ -48,14 +48,14 @@ $pageWorlds = @(
     @{ Name = 'bound-task'; Specs = 'BoundTask';Breaks = '' },
     @{ Name = 'bound-sweep'; Specs = 'BoundSweep';Breaks = '' },
     @{ Name = 'marker-over-sweep'; Specs = 'MarkerOverSweep'; Ends = $true; Breaks = '' },
-    @{ Name = 'fault-no-page-no-marker'; Specs = 'SubmitSweepTask'; Abandoned = 0; Off = 'Remark'; Breaks = 'Listed' },
+    @{ Name = 'fault-no-document-no-marker'; Specs = 'SubmitSweepTask'; Abandoned = 0; Off = 'Remark'; Breaks = 'Listed' },
     @{ Name = 'fault-delete-by-name'; Specs = 'KeepTask'; Off = 'GenDelete'; Breaks = 'Listed' },
     @{ Name = 'fault-no-naming'; Specs = 'MarkerOverSweep'; Off = 'Naming'; Ends = $true; Breaks = 'PendingEnds|properties' }
 ) | ForEach-Object {
     $w = @{ Faults = 0; Lost = 0; Abandoned = 1; Off = ''; Ends = $false }
     foreach ($key in $_.Keys) { $w[$key] = $_[$key] }
     $parts = 'Remark', 'Naming', 'GenDelete' | ForEach-Object { "$_ = $(if ($w.Off -eq $_) { 'FALSE' } else { 'TRUE' })" }
-    $w + @{ Model = 'PageMarkers'; Config = @"
+    $w + @{ Model = 'DocumentMarkers'; Config = @"
 SPECIFICATION Spec
 CONSTANTS Specs <- $($w.Specs) Grace = 1 Day = 1 Abandoned = $($w.Abandoned) ProcLife = 2 TMax = 3 Tries = 2 MaxAttempts = 1
  MaxFaults = $($w.Faults) MaxLost = $($w.Lost) $parts
@@ -70,7 +70,7 @@ New-Item -ItemType Directory $work | Out-Null
 $failed = 0
 try {
     Copy-Item (Join-Path $PSScriptRoot 'models/*.tla') $work
-    foreach ($w in @($worlds) + @($pageWorlds) | Where-Object { $_.Model -in $Model }) {
+    foreach ($w in @($worlds) + @($documentWorlds) | Where-Object { $_.Model -in $Model }) {
         $w.Config | Set-Content -Encoding ascii (Join-Path $work "$($w.Name).cfg")
         $out = Join-Path $work "$($w.Name).out"
         $watch = [Diagnostics.Stopwatch]::StartNew()

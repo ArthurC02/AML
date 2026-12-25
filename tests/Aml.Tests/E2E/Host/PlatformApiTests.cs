@@ -28,7 +28,7 @@ public sealed class PlatformApiTests
         using var bankHost = bank.WithWebHostBuilder(b => Array.ForEach(settings, s => b.UseSetting(s.Key, s.Value)));
         IServiceProvider Start() => platformHost ? platform.Services : bankHost.Services;
 
-        if (starts) Assert.NotNull(Start().GetService<Core.PublicTextReading.Pages.IPageJudge>());
+        if (starts) Assert.NotNull(Start().GetService<Core.PublicTextReading.Documents.IPageJudge>());
         else Assert.Equal("StageModels:LlmModel gives a page judgment version over 200 characters; name the model by a shorter tag, or set StageModels:PageJudgment to false.",
             Assert.Throws<InvalidOperationException>(Start).Message);
     }

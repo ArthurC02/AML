@@ -3,7 +3,7 @@ using Aml.Infra.PublicTextReading.GoogleCloud.Facts;
 
 namespace Aml.Tests.Performance.PublicTextReading;
 
-[Performance(typeof(KeyedPages))]
+[Performance(typeof(KeyedDocuments))]
 public class PersonIndexMemoryTests
 {
     [Fact]
@@ -13,23 +13,23 @@ public class PersonIndexMemoryTests
         var read = Read(rows, rowsPerPage);
         var before = GC.GetAllocatedBytesForCurrentThread();
 
-        var pages = read.Build();
+        var documents = read.Build();
 
         var held = (double)(GC.GetAllocatedBytesForCurrentThread() - before) / rows;
         TestContext.Current.SendDiagnosticMessage($"{held.ToString("0.00", CultureInfo.InvariantCulture)} bytes a row held");
         Assert.InRange(held, 22, 23);
-        Assert.Equal([PageId.Of($"https://news.example.test/{(rows - 1) / rowsPerPage}")], pages.Find([$"KEY{rows - 1}"], [DocumentSource.WebPage]));
-        Assert.Equal(rows, pages.Rows);
+        Assert.Equal([DocumentId.Of($"https://news.example.test/{(rows - 1) / rowsPerPage}")], documents.Find([$"KEY{rows - 1}"], [DocumentSource.WebPage]));
+        Assert.Equal(rows, documents.Rows);
     }
 
-    private static KeyedPages.Builder Read(int rows, int rowsPerPage)
+    private static KeyedDocuments.Builder Read(int rows, int rowsPerPage)
     {
-        var read = new KeyedPages.Builder();
-        var page = default(PageId);
+        var read = new KeyedDocuments.Builder();
+        var document = default(DocumentId);
         for (var i = 0; i < rows; i++)
         {
-            page = i % rowsPerPage == 0 ? PageId.Of($"https://news.example.test/{i / rowsPerPage}") : page;
-            read.Add($"KEY{i}", page, DocumentSource.WebPage);
+            document = i % rowsPerPage == 0 ? DocumentId.Of($"https://news.example.test/{i / rowsPerPage}") : document;
+            read.Add($"KEY{i}", document, DocumentSource.WebPage);
         }
         return read;
     }

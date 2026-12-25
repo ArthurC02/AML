@@ -82,22 +82,22 @@ public class NewsStatedCheckTests
     [InlineData("張文華時年60歲涉嫌詐欺。", 20260520, null, IdentityDecision.Review, 6)]
     [InlineData("張文華（男，民國60年1月1日生）涉嫌詐欺。張文華（46歲）否認。", 20260520, null, IdentityDecision.Review, 1)]
     [InlineData("張文華（男，民國60年1月1日生）涉嫌詐欺。張文華（46歲）否認。", 0, ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch, null)]
-    public void A_page_stated_value_more_than_two_years_off_concludes_no_match(string text, int published, string? hard, IdentityDecision decision, int? row)
+    public void A_document_stated_value_more_than_two_years_off_concludes_no_match(string text, int published, string? hard, IdentityDecision decision, int? row)
     {
         var news = News(text) with { PublishedOn = published == 0 ? null : new PartialDate(published / 10000, published / 100 % 100, published % 100) };
 
-        var r = IdentityDecisionPolicy.Decide(Subject(Born), PageProfile, news);
+        var r = IdentityDecisionPolicy.Decide(Subject(Born), DocumentProfile, news);
 
         Assert.Equal((hard, decision, row), (r.HardConflict, r.Decision, r.Stage3Row));
         Assert.DoesNotContain(r.Evidence.Values, e => e.IsSupport && e.Group is EvidenceGroup.StatedAge or EvidenceGroup.StatedBirthDate);
     }
 
     [Theory]
-    [InlineData("71年5月20日", ReasonCodes.PageBirthDateWithinTolerance, null, IdentityDecision.Review)]
+    [InlineData("71年5月20日", ReasonCodes.DocumentBirthDateWithinTolerance, null, IdentityDecision.Review)]
     [InlineData("71年5月21日", ReasonCodes.NewsBirthDateDifference, ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch)]
-    public void A_judgment_s_stated_birth_date_is_compared_as_a_page_s(string born, string detail, string? hard, IdentityDecision decision)
+    public void A_judgment_s_stated_birth_date_is_compared_as_a_document_s(string born, string detail, string? hard, IdentityDecision decision)
     {
-        var r = IdentityDecisionPolicy.Decide(Subject(Born), PageProfile with { ProfileKey = ProfileKey.Of("JY:TPDM,115,金訴,1,20260615,1-1") }, News($"張文華（男，民國{born}生）涉嫌詐欺。"));
+        var r = IdentityDecisionPolicy.Decide(Subject(Born), DocumentProfile with { ProfileKey = ProfileKey.Of("JY:TPDM,115,金訴,1,20260615,1-1") }, News($"張文華（男，民國{born}生）涉嫌詐欺。"));
 
         Assert.Equal((detail, hard, decision), (r.Evidence[EvidenceGroup.StatedBirthDate].Detail, r.HardConflict, r.Decision));
     }
@@ -108,7 +108,7 @@ public class NewsStatedCheckTests
     [InlineData("張文華（200歲）涉嫌詐欺。")]
     public void A_number_that_is_not_an_age_is_missing_and_concludes_nothing(string text)
     {
-        var r = IdentityDecisionPolicy.Decide(Subject(Born), PageProfile, News(text) with { PublishedOn = new PartialDate(2026, 1, 10) });
+        var r = IdentityDecisionPolicy.Decide(Subject(Born), DocumentProfile, News(text) with { PublishedOn = new PartialDate(2026, 1, 10) });
 
         Assert.False(r.Evidence.ContainsKey(EvidenceGroup.StatedAge));
         Assert.Equal(((string?)null, IdentityDecision.Review, (int?)6), (r.HardConflict, r.Decision, r.Stage3Row));
@@ -128,7 +128,7 @@ public class NewsStatedCheckTests
     {
         var news = News(text) with { PublishedOn = published == 0 ? null : new PartialDate(published / 10000, published / 100 % 100, published % 100) };
 
-        var r = IdentityDecisionPolicy.Decide(Subject(new PartialDate(2000, 2, 29)), PageProfile, news);
+        var r = IdentityDecisionPolicy.Decide(Subject(new PartialDate(2000, 2, 29)), DocumentProfile, news);
 
         Assert.Equal((hard, hard is null ? IdentityDecision.Review : IdentityDecision.NoMatch), (r.HardConflict, r.Decision));
     }
@@ -138,15 +138,15 @@ public class NewsStatedCheckTests
     {
         var news = News("張文華（36歲）於2016年間涉嫌詐欺，十年後案件仍未審結。") with { PublishedOn = new PartialDate(2026, 5, 20) };
 
-        var r = IdentityDecisionPolicy.Decide(Subject(Born), PageProfile, news);
+        var r = IdentityDecisionPolicy.Decide(Subject(Born), DocumentProfile, news);
 
         Assert.Equal((ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch), (r.HardConflict, r.Decision));
     }
 
     [Fact]
-    public void Without_a_customer_birth_date_a_page_value_concludes_nothing()
+    public void Without_a_customer_birth_date_a_document_value_concludes_nothing()
     {
-        var r = IdentityDecisionPolicy.Decide(Subject(null), PageProfile, News("張文華（男，民國50年1月1日生）涉嫌詐欺。") with { PublishedOn = new(2026, 5, 20) });
+        var r = IdentityDecisionPolicy.Decide(Subject(null), DocumentProfile, News("張文華（男，民國50年1月1日生）涉嫌詐欺。") with { PublishedOn = new(2026, 5, 20) });
 
         Assert.Equal(((string?)null, IdentityDecision.Review), (r.HardConflict, r.Decision));
     }
@@ -237,7 +237,7 @@ public class NewsStatedCheckTests
         Assert.Equal((ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch), (r.HardConflict, r.Decision));
     }
 
-    private static readonly SourceProfile PageProfile =
+    private static readonly SourceProfile DocumentProfile =
         new(ProfileKey.Of("WEB:P1-1"), null, ["張文華"], [], [], [], [], [], [], [], null, [], []);
 
     [Fact]
@@ -330,7 +330,7 @@ public class NewsStatedCheckTests
     public void One_item_read_incompletely_keeps_a_far_age_of_another_item_from_concluding()
     {
         var far = News("張文華（30歲）涉嫌詐欺。") with { PublishedOn = new PartialDate(2026, 5, 20) };
-        var cut = News(string.Concat(Enumerable.Repeat("張文華涉嫌詐欺。", 201))) with { DocumentId = "DOC2", PublishedOn = new PartialDate(2026, 5, 20) };
+        var cut = News(string.Concat(Enumerable.Repeat("張文華涉嫌詐欺。", 201))) with { ItemId = "DOC2", PublishedOn = new PartialDate(2026, 5, 20) };
         Assert.False(NewsStated.Read(cut.Text, ["張文華"]).ReadsCompletely);
 
         var r = IdentityDecisionPolicy.Decide(Subject(Born), Profile(), [far, cut]);
@@ -349,7 +349,7 @@ public class NewsStatedCheckTests
         ComparisonStatus status, string detail, string note)
     {
         NewsItem Item(int age, bool dated, string id) =>
-            News($"張文華（{age}歲）涉嫌詐欺。") with { DocumentId = id, PublishedOn = dated ? new PartialDate(2026, 5, 20) : null };
+            News($"張文華（{age}歲）涉嫌詐欺。") with { ItemId = id, PublishedOn = dated ? new PartialDate(2026, 5, 20) : null };
 
         var e = StatedAgeCheck.Check(Subject(Born), Profile(), [Item(firstAge, firstDated, "DOC1"), Item(secondAge, secondDated, "DOC2")]);
 

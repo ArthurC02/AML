@@ -109,12 +109,12 @@ public class StatedAgesTests
     [InlineData("25歲的張文華明。張文華（30歲）。", "25?,30", 30)]
     [InlineData("主嫌張文華與張文華明遭起訴。張文華（60歲）稱不知情。", "60", 60)]
     [InlineData("張文華（60歲）稱不知情。張文華（45歲）否認。", "60,45", null)]
-    public void Every_age_is_read_and_one_before_a_name_that_is_not_whole_is_uncertain(string text, string ages, int? pageAge)
+    public void Every_age_is_read_and_one_before_a_name_that_is_not_whole_is_uncertain(string text, string ages, int? documentAge)
     {
         text = text.Replace("VS", char.ConvertFromUtf32(0xFE00), StringComparison.Ordinal).Replace("ZWJ", char.ConvertFromUtf32(0x200D), StringComparison.Ordinal);
         text = text.Replace("PRIVATE", "", StringComparison.Ordinal);
         Assert.Equal(ages, string.Join(",", StatedAges.FindAll(text, ["張文華"]).Select(a => $"{a.Age}{(a.Uncertain ? "?" : "")}")));
-        Assert.Equal(pageAge, StatedAges.FindStatedAge(text, ["張文華"]));
+        Assert.Equal(documentAge, StatedAges.FindStatedAge(text, ["張文華"]));
     }
 
     [Theory]

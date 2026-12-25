@@ -5,7 +5,7 @@ using System.Text;
 using Aml.Hosting.PublicTextReading;
 using Aml.Infra.GoogleCloud;
 using Aml.Infra.PublicTextReading.GoogleCloud.Fetch;
-using Aml.Infra.PublicTextReading.GoogleCloud.Pages;
+using Aml.Infra.PublicTextReading.GoogleCloud.Documents;
 using Aml.Infra.PublicTextReading.Web.Fetch;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -28,7 +28,7 @@ public sealed class BucketSiteTurnsTests : IDisposable
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static readonly CloudPageSettings Settings = new("bucket-1");
+    private static readonly CloudDocumentSettings Settings = new("bucket-1");
 
     private BucketSiteTurns Instance() => new(_cloud.Api(), Settings, _clock);
 
@@ -288,7 +288,7 @@ public sealed class BucketSiteTurnsTests : IDisposable
     [Theory]
     [InlineData(0, "ROBOTS_UNAVAILABLE", 0)]
     [InlineData(1, "UNREACHABLE", 1)]
-    public async Task Without_its_turn_a_request_is_not_sent_and_the_fetch_is_transient(int granted, string problem, int sent)
+    public async Task Without_its_turn_a_request_is_not_sent_and_the_fetch_is_retryable(int granted, string problem, int sent)
     {
         var web = new Web(_clock, "User-agent: *\nCrawl-delay: 5");
         var turns = new Granted(granted);
@@ -307,7 +307,7 @@ public sealed class BucketSiteTurnsTests : IDisposable
     {
         var turns = new Granted(0);
         var services = new ServiceCollection();
-        services.AddPageReading();
+        services.AddDocumentReading();
         services.AddSingleton<ISiteTurns>(turns);
         await using var host = services.BuildServiceProvider();
 

@@ -14,7 +14,7 @@ public class JudgmentLookupTests
     private static LookedUpJudgment Judgment(int number, bool pinned = true)
     {
         var id = JudgmentId.Parse($"TPDM,115,金訴,{number},20260615,1");
-        return new(id, DocumentKeys.PageOf(id), pinned);
+        return new(id, DocumentKeys.IdOf(id), pinned);
     }
 
     private static JudgmentLookup Looked(LookupCoverage? coverage, int leftOut, IReadOnlyList<LookedUpJudgment> judgments, params LookupIncompleteness[] causes) =>
@@ -43,7 +43,7 @@ public class JudgmentLookupTests
     [Theory]
     [InlineData(LookupIncompleteness.JudgmentsNotCollected, "裁判書尚未收集")]
     [InlineData(LookupIncompleteness.IndexRowUnreadable, "索引有無法讀取的資料")]
-    [InlineData(LookupIncompleteness.PageNotRead, "有文件目前沒有讀取結果")]
+    [InlineData(LookupIncompleteness.DocumentNotRead, "有文件目前沒有讀取結果")]
     public void An_incomplete_lookup_is_never_worded_as_nothing_found(LookupIncompleteness cause, string words)
     {
         var lookup = Looked(null, 0, [Judgment(1, pinned: false)], cause);
@@ -67,9 +67,9 @@ public class JudgmentLookupTests
     public void Each_cause_is_listed_once_what_was_not_asked_for_first()
     {
         var lookup = JudgmentLookup.Of(Id, JudgmentLookupGap.NameNotSent,
-            [LookupIncompleteness.PageNotRead, LookupIncompleteness.JudgmentsNotCollected, LookupIncompleteness.PageNotRead], Covered, 0, []);
+            [LookupIncompleteness.DocumentNotRead, LookupIncompleteness.JudgmentsNotCollected, LookupIncompleteness.DocumentNotRead], Covered, 0, []);
 
-        Assert.Equal(["NAME_NOT_SENT", "JUDGMENTS_NOT_COLLECTED", "PAGE_NOT_READ"], lookup.Incomplete);
+        Assert.Equal(["NAME_NOT_SENT", "JUDGMENTS_NOT_COLLECTED", "DOCUMENT_NOT_READ"], lookup.Incomplete);
     }
 
     [Fact]

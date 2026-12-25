@@ -3,7 +3,7 @@ extern alias platform;
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.Search;
 using Aml.Services.Ports;
 using Microsoft.AspNetCore.TestHost;
@@ -19,7 +19,7 @@ public sealed class PlatformRolesTests : IDisposable
     private const string Url = "https://news.example.test/case/1";
     private const string RequestId = "0123456789abcdef0123456789abcdef";
     private const string Query = "{\"query\":\"\\\"司徒標記\\\" (詐欺 OR 洗錢)\",\"count\":10}";
-    private static readonly PageId Id = PageId.Of(Url);
+    private static readonly DocumentId Id = DocumentId.Of(Url);
     private static readonly byte[] Article = Encoding.UTF8.GetBytes("<html><body><article><h1>詐欺案起訴</h1><p>被告張文華涉嫌詐欺，遭臺北地檢署提起公訴。</p></article></body></html>");
 
     private readonly ManualTimeProvider _clock = new(new DateTimeOffset(2026, 12, 24, 0, 0, 0, TimeSpan.Zero));
@@ -38,7 +38,7 @@ public sealed class PlatformRolesTests : IDisposable
     [Theory]
     [InlineData(false, 1)]
     [InlineData(true, 0)]
-    public async Task A_page_by_url_or_by_search_is_read_by_acquisition_and_answered_by_evidence_api(bool searched, int facts)
+    public async Task A_document_by_url_or_by_search_is_read_by_acquisition_and_answered_by_evidence_api(bool searched, int facts)
     {
         await using var search = CloudRoles.Host("search", _cloud, _clock, services: s => s.AddSingleton<IWebSearch>(new Provider()));
         using var arrivals = new Arrivals(search.Server.CreateHandler());
@@ -49,7 +49,7 @@ public sealed class PlatformRolesTests : IDisposable
 
         using var submitted = await bank.PostAsync(searched ? "/v1/searches" : "/v1/documents", CloudRoles.Json(searched ? Query : $$"""{"urls":["{{Url}}"]}"""), Ct);
         var head = await HeadAsync(submitted);
-        Assert.Equal((HttpStatusCode.OK, Id.ToString()), (submitted.StatusCode, (string?)(searched ? head["results"]![0]! : head["pages"]![0]!["receipt"]!)["pageId"]));
+        Assert.Equal((HttpStatusCode.OK, Id.ToString()), (submitted.StatusCode, (string?)(searched ? head["results"]![0]! : head["documents"]![0]!["receipt"]!)["documentId"]));
         using var pending = await bank.GetAsync($"/v1/documents/{Id}", Ct);
         Assert.Equal("PENDING", (string?)(await BodyAsync(pending))["document"]!["status"]);
 
@@ -64,7 +64,7 @@ public sealed class PlatformRolesTests : IDisposable
         Assert.DoesNotContain(_cloud.Names, n => n.StartsWith("pending/", StringComparison.Ordinal));
         Assert.Equal([$"POST {CloudRoles.SearchUrl}/internal/{(searched ? "searches" : "documents")}"], arrivals.Seen.Select(s => string.Join(' ', s.Split(' ')[..2])));
 
-        _clock.Advance(Services.PublicTextReading.Pages.PageReceiver.TransientFor);
+        _clock.Advance(Services.PublicTextReading.Documents.DocumentReceiver.TransientFor);
         using var schedule = search.CreateClient();
         using var swept = await schedule.PostAsync("/internal/sweep", null, Ct);
         using var after = await bank.GetAsync($"/v1/documents/{Id}", Ct);
@@ -72,7 +72,7 @@ public sealed class PlatformRolesTests : IDisposable
     }
 
     [Fact]
-    public async Task A_person_on_a_page_the_bank_gave_is_found_by_name_once_the_index_is_read_again()
+    public async Task A_person_on_a_document_the_bank_gave_is_found_by_name_once_the_index_is_read_again()
     {
         await using var search = CloudRoles.Host("search", _cloud, _clock);
         await using var acquisition = CloudRoles.Host("acquisition", _cloud, _clock, web: CloudRoles.Web(() => (HttpStatusCode.OK, "text/html", Article)));
@@ -94,7 +94,7 @@ public sealed class PlatformRolesTests : IDisposable
         _clock.Advance(TimeSpan.FromTicks(1));
 
         var person = Assert.Single((await FoundAsync("張文華")).AsArray())!;
-        Assert.Equal((Id.ToString(), $"WEB:{Id}-1", "張文華"), ((string?)person["document"]!["pageId"], (string?)person["person"]!["profileKey"], (string?)person["person"]!["name"]));
+        Assert.Equal((Id.ToString(), $"WEB:{Id}-1", "張文華"), ((string?)person["document"]!["documentId"], (string?)person["person"]!["profileKey"], (string?)person["person"]!["name"]));
         Assert.Empty((await FoundAsync("王大明")).AsArray());
     }
 
@@ -123,7 +123,7 @@ public sealed class PlatformRolesTests : IDisposable
         Assert.Equal(["\"司徒標記\" (詐欺 OR 洗錢)"], provider.Asked);
         Assert.Equal("application/x-ndjson", answer.Content.Headers.ContentType?.MediaType);
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse($$"""
-            {"schemaVersion":1,"results":[{"rank":1,"outcome":"KEPT","url":"{{Url}}","title":"標題","pageId":"{{Id}}"}],"allowedHosts":["news.example.test"]}
+            {"schemaVersion":1,"results":[{"rank":1,"outcome":"ALLOWED","url":"{{Url}}","title":"標題","documentId":"{{Id}}"}],"allowedHosts":["news.example.test"]}
             """), await HeadAsync(answer)));
     }
 
@@ -219,7 +219,7 @@ public sealed class PlatformRolesTests : IDisposable
     private static readonly string[] Operations =
     [
         "POST /v1/readings", "POST /v1/documents", "POST /v1/documents/lookup", "GET /v1/documents/none", "DELETE /v1/documents/none", "POST /v1/searches", "POST /v1/lookups",
-        "POST /internal/documents", "POST /internal/searches", "POST /internal/tasks/page", "POST /internal/sweep", "POST /internal/collection", "GET /openapi/v1.json", "GET /health",
+        "POST /internal/documents", "POST /internal/searches", "POST /internal/tasks/document", "POST /internal/sweep", "POST /internal/collection", "GET /openapi/v1.json", "GET /health",
     ];
 
     [Theory]
@@ -257,7 +257,7 @@ public sealed class PlatformRolesTests : IDisposable
         Assert.Null(host.Services.GetService<Infra.Persistence.SqliteDatabase>());
         Assert.Null(host.Services.GetService<IJobStore>());
         Assert.DoesNotContain(host.Services.GetServices<IHostedService>(), h => h is Aml.Hosting.Host.JobWorker);
-        Assert.IsType<Infra.PublicTextReading.GoogleCloud.Pages.CloudPageStore>(host.Services.GetRequiredService<IPageStore>());
+        Assert.IsType<Infra.PublicTextReading.GoogleCloud.Documents.CloudDocumentStore>(host.Services.GetRequiredService<IDocumentStore>());
     }
 
     [Fact]
@@ -309,7 +309,7 @@ public sealed class PlatformRolesTests : IDisposable
     [Theory]
     [InlineData("/v1/readings", "items texts names publishedOn year month day digestOnly asOf")]
     [InlineData("/v1/documents", "urls waitSeconds includeText")]
-    [InlineData("/v1/documents/lookup", "pageIds waitSeconds includeText")]
+    [InlineData("/v1/documents/lookup", "documentIds waitSeconds includeText")]
     [InlineData("/v1/searches", "query count waitSeconds includeText")]
     [InlineData("/v1/lookups", "nameForms subjectKind birthYear sources pageSize pageToken")]
     public async Task A_field_an_operation_does_not_take_is_refused_with_the_fields_it_takes(string path, string fields)
@@ -345,7 +345,7 @@ public sealed class PlatformRolesTests : IDisposable
     [InlineData("search", "GoogleCloud:Tasks:Queue", "", "GoogleCloud:Tasks:Queue is not set, or not of the shape its name has.")]
     [InlineData("acquisition", "GoogleCloud:Tasks:MaxAttempts", "", "GoogleCloud:Tasks:MaxAttempts is not set.")]
     [InlineData("acquisition", "GoogleCloud:Dataset", "", "GoogleCloud:Dataset is not set.")]
-    [InlineData("acquisition", "Batch:Timeout", "00:09:31", "Batch:Timeout must be above zero and at most 9.5 minutes where page tasks are run.")]
+    [InlineData("acquisition", "Batch:Timeout", "00:09:31", "Batch:Timeout must be above zero and at most 9.5 minutes where document tasks are run.")]
     public void A_setting_missing_or_wrong_stops_the_start_by_name(string role, string key, string value, string message)
     {
         (string, string)[] changed = key.Length == 0 ? [] : [(key, value)];
@@ -355,7 +355,7 @@ public sealed class PlatformRolesTests : IDisposable
     }
 
     [Fact]
-    public async Task A_page_that_cannot_be_read_is_tried_until_the_queue_s_last_attempt_and_a_body_that_is_no_order_once()
+    public async Task A_document_that_cannot_be_read_is_tried_until_the_queue_s_last_attempt_and_a_body_that_is_no_order_once()
     {
         await using var search = CloudRoles.Host("search", _cloud, _clock);
         var log = new EveryLog();
@@ -373,23 +373,23 @@ public sealed class PlatformRolesTests : IDisposable
             using var answer = await queue.SendAsync(CloudRoles.Delivery(task, retries), Ct);
             statuses.Add(answer.StatusCode);
         }
-        foreach (var body in new[] { "{\"pageId\":\"司徒標記\"}", "null", $$"""{"pageId":"{{Id}}"}""" })
+        foreach (var body in new[] { "{\"documentId\":\"司徒標記\"}", "null", $$"""{"documentId":"{{Id}}"}""" })
         {
-            using var answer = await queue.PostAsync("/internal/tasks/page", CloudRoles.Json(body), Ct);
+            using var answer = await queue.PostAsync("/internal/tasks/document", CloudRoles.Json(body), Ct);
             statuses.Add(answer.StatusCode);
         }
 
         Assert.Equal([HttpStatusCode.ServiceUnavailable, HttpStatusCode.ServiceUnavailable, HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.OK], statuses);
         Assert.Equal(["RETRY", "RETRY", "DEAD_LETTER", "DEAD_LETTER", "DEAD_LETTER", "DEAD_LETTER"], attempts.Seen.Select(a => a.Tags["outcome"]));
         Assert.Equal(["INVALID_PAYLOAD", "INVALID_PAYLOAD", "INVALID_PAYLOAD"], attempts.Seen.Skip(3).Select(a => a.Tags["error_code"]));
-        Assert.Equal(PageStatus.Failed, (await _cloud.Store().GetAsync(Id, Ct))!.Page.Status);
-        Assert.Equal(3, log.Entries.Count(e => e.StartsWith("Warning | Page task: the body is no order; the task is ended", StringComparison.Ordinal)));
-        Assert.Equal(3, log.Entries.Count(e => e.StartsWith($"Warning | Page task of {Id}: the attempt failed (", StringComparison.Ordinal)));
+        Assert.Equal(DocumentStatus.Failed, (await _cloud.Store().GetAsync(Id, Ct))!.Record.Status);
+        Assert.Equal(3, log.Entries.Count(e => e.StartsWith("Warning | Document task: the body is no order; the task is ended", StringComparison.Ordinal)));
+        Assert.Equal(3, log.Entries.Count(e => e.StartsWith($"Warning | Document task of {Id}: the attempt failed (", StringComparison.Ordinal)));
         Assert.DoesNotContain(log.Entries, e => e.Contains("司徒標記", StringComparison.Ordinal) || e.Contains(Url, StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task The_sweep_makes_the_task_of_a_page_left_without_one_and_answers_its_counts()
+    public async Task The_sweep_makes_the_task_of_a_document_left_without_one_and_answers_its_counts()
     {
         await using var search = CloudRoles.Host("search", _cloud, _clock);
         using var client = search.CreateClient();

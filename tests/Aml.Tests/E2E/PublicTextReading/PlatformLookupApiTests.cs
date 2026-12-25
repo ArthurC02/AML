@@ -4,8 +4,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Core.PublicTextReading.Lookups;
-using Aml.Core.PublicTextReading.Pages;
-using Aml.Services.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
+using Aml.Services.PublicTextReading.Lookups;
 
 namespace Aml.Tests.E2E.PublicTextReading;
 
@@ -22,8 +22,8 @@ public sealed class PlatformLookupApiTests
         var ct = TestContext.Current.CancellationToken;
         using var log = new EveryLog();
         using var spans = new StoppedActivities(source: null);
-        var near = LookupPages.Of("被告張文華（39歲）遭起訴。證人林雅婷到庭。", LookupPages.Day, url: "https://news.example.test/1");
-        var far = LookupPages.Of("被告張文華（76歲）遭起訴。", LookupPages.Day, url: "https://news.example.test/2");
+        var near = DocumentLookups.Of("被告張文華（39歲）遭起訴。證人林雅婷到庭。", DocumentLookups.Day, url: "https://news.example.test/1");
+        var far = DocumentLookups.Of("被告張文華（76歲）遭起訴。", DocumentLookups.Day, url: "https://news.example.test/2");
         await using var host = await LookupHost.StartAsync([near, far], log: log);
         using var client = host.Client();
         var trace = ActivityTraceId.CreateRandom();
@@ -35,7 +35,7 @@ public sealed class PlatformLookupApiTests
         var body = JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!;
         Assert.Equal((1, true, "[]", 1), ((int)body["schemaVersion"]!, (bool)body["complete"]!, body["incomplete"]!.ToJsonString(), (int)body["leftOut"]!));
         var found = Assert.Single(body["persons"]!.AsArray())!;
-        Assert.Equal(["pageId", "url", "status", "requestedAt", "title", "fetchedAt", "contentHash", "publishedOn", "publishedOnSource", "source", "documentKey"], found["document"]!.AsObject().Select(p => p.Key));
+        Assert.Equal(["documentId", "url", "status", "requestedAt", "title", "fetchedAt", "contentHash", "publishedOn", "publishedOnSource", "source", "documentKey"], found["document"]!.AsObject().Select(p => p.Key));
         Assert.Equal(("https://news.example.test/1", "張文華", 39, "INDICTED"),
             ((string)found["document"]!["url"]!, (string)found["person"]!["name"]!, (int)found["person"]!["statedAge"]!, (string)found["person"]!["stage"]!));
 
@@ -58,14 +58,14 @@ public sealed class PlatformLookupApiTests
     {
         var ct = TestContext.Current.CancellationToken;
         await using var host = await LookupHost.StartAsync([], notRead: 2);
-        host.Tables.Hold(LookupPages.Of("被告張文華遭起訴。", LookupPages.Day));
+        host.Tables.Hold(DocumentLookups.Of("被告張文華遭起訴。", DocumentLookups.Day));
         using var client = host.Client();
 
         using var answer = await client.PostAsync("/v1/lookups", Json("""{"nameForms":["張文華"],"subjectKind":"NATURAL_PERSON"}"""), ct);
 
         var body = JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!.AsObject();
         Assert.True(body["coverage"]!.AsObject().Remove("indexReadAt"));
-        Assert.Equal("""{"schemaVersion":1,"complete":false,"incomplete":["PAGE_NOT_READ","JUDGMENTS_NOT_READ"],"""
+        Assert.Equal("""{"schemaVersion":1,"complete":false,"incomplete":["DOCUMENT_NOT_READ","JUDGMENTS_NOT_READ"],"""
             + "\"coverage\":" + """{"judgments":{"from":"2026-01-01","through":"2026-12-03","notRead":2,"kinds":["M"],"courts":[]}},"persons":[],"leftOut":0}""", body.ToJsonString());
     }
 
@@ -73,8 +73,8 @@ public sealed class PlatformLookupApiTests
     public async Task The_next_answer_goes_on_from_the_token_and_the_last_has_none()
     {
         var ct = TestContext.Current.CancellationToken;
-        PageRecord[] pages = [LookupPages.Of("被告張文華遭起訴。", LookupPages.Day), LookupPages.Judgment("被告張文華遭起訴。")];
-        await using var host = await LookupHost.StartAsync(pages);
+        DocumentRecord[] documents = [DocumentLookups.Of("被告張文華遭起訴。", DocumentLookups.Day), DocumentLookups.Judgment("被告張文華遭起訴。")];
+        await using var host = await LookupHost.StartAsync(documents);
         using var client = host.Client();
         async Task<JsonNode> AskAsync(string rest)
         {
@@ -88,10 +88,10 @@ public sealed class PlatformLookupApiTests
         var last = await AskAsync($",\"pageToken\":\"{token}\"");
         var judgments = await AskAsync(",\"sources\":[\"JUDGMENT\"]");
 
-        var ordered = pages.OrderBy(p => p.PageId.ToString(), StringComparer.Ordinal).ToList();
-        Assert.Equal(("[\"MORE_PAGES\"]", $"{ordered[1].PageId}-0-0"), (first["incomplete"]!.ToJsonString(), token));
+        var ordered = documents.OrderBy(p => p.DocumentId.ToString(), StringComparer.Ordinal).ToList();
+        Assert.Equal(("[\"MORE_PAGES\"]", $"{ordered[1].DocumentId}-0-0"), (first["incomplete"]!.ToJsonString(), token));
         Assert.Equal((false, true, null), ((bool)first["complete"]!, (bool)last["complete"]!, last["nextPageToken"]));
-        Assert.Equal(ordered.Select(p => p.PageId.ToString()), new[] { first, last }.Select(a => (string)a["persons"]!.AsArray().Single()!["document"]!["pageId"]!));
+        Assert.Equal(ordered.Select(p => p.DocumentId.ToString()), new[] { first, last }.Select(a => (string)a["persons"]!.AsArray().Single()!["document"]!["documentId"]!));
         var document = judgments["persons"]!.AsArray().Single()!["document"]!;
         Assert.Equal((true, "TPDM,115,金訴,1,20260615,1", "JUDGMENT", "JY:TPDM,115,金訴,1,20260615,1"),
             ((bool)judgments["complete"]!, (string?)document["judgmentId"], (string?)document["source"], (string?)document["documentKey"]));
@@ -120,7 +120,7 @@ public sealed class PlatformLookupApiTests
     public async Task A_legal_person_is_refused_and_not_answered_as_not_found(string body, bool loaded, HttpStatusCode status, string code)
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var host = await LookupHost.StartAsync([LookupPages.Of("被告張文華遭起訴。", LookupPages.Day)], loaded);
+        await using var host = await LookupHost.StartAsync([DocumentLookups.Of("被告張文華遭起訴。", DocumentLookups.Day)], loaded);
         using var client = host.Client();
 
         using var answer = await client.PostAsync("/v1/lookups", Json(body), ct);

@@ -6,7 +6,7 @@ using Aml.Hosting.Host;
 using Aml.Infra.Search.Platform;
 using Aml.Platform.Host;
 using Aml.Platform.PublicTextReading;
-using Aml.Services.PublicTextReading.Pages;
+using Aml.Services.PublicTextReading.Documents;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Aml.Platform.Search;
@@ -26,7 +26,7 @@ internal static class SearchesEndpoints
     public static void MapSearches(this IEndpointRouteBuilder app)
     {
         var search = app.ServiceProvider.GetService<IGroundingSearch>();
-        app.MapPost("/" + PlatformSearch.Contract, (HttpRequest http, PageReceiver pages, TimeProvider clock, CancellationToken ct) => SearchWebAsync(search, http, pages, clock, ct))
+        app.MapPost("/" + PlatformSearch.Contract, (HttpRequest http, DocumentReceiver documents, TimeProvider clock, CancellationToken ct) => SearchWebAsync(search, http, documents, clock, ct))
         .Accepts<SearchWebRequest>("application/json")
         .WithSummary("Grounding Search, in one call: the results of one query, then the evidence of the pages kept, streamed a page a line as they settle")
         .WithDescription($"The body is {{query, count, waitSeconds, includeText}}: one query string, any, and how many results, 1 to {SearchWebRequest.MaxCount}. The query is asked of this host's provider "
@@ -34,12 +34,12 @@ internal static class SearchesEndpoints
             + "through the URL guard), within its time limit (Search:TimeoutSeconds); each result is judged by this host's allowlist (Search:AllowedHosts) and the pages of those kept are fetched and read as "
             + $"readUrls' are. The answer is 200 {GetDocumentsRequest.MediaType}, one JSON object a line; the schema is that of one line. The head line first, {{schemaVersion: 1, results, allowedHosts, searchSuggestions}}: "
             + $"results in rank order (rank from 1, at most count) with url (the real URL, cut to {SearchFilter.MaxUrlLength} characters; absent when none was given or resolved), title (cut to "
-            + $"{SearchFilter.MaxTitleLength} characters), unresolved (URL_NOT_ALLOWED, UNREACHABLE, TOO_MANY_REDIRECTS or HTTP_STATUS:<n>, when the provider's link gave no URL), outcome (KEPT; "
+            + $"{SearchFilter.MaxTitleLength} characters), unresolved (URL_NOT_ALLOWED, UNREACHABLE, TOO_MANY_REDIRECTS or HTTP_STATUS:<n>, when the provider's link gave no URL), outcome (ALLOWED; "
             + "NOT_ALLOWED, the host not on the allowlist; DUPLICATE_URL, a page an earlier result kept; URL_REFUSED, no page URL; LINK_UNRESOLVED; NOT_SUBMITTED, one to keep whose page could not "
-            + "be submitted after the provider had answered, so it is not read) and, when KEPT, its pageId; allowedHosts, the allowlist in force; "
+            + "be submitted after the provider had answered, so it is not read) and, when ALLOWED, its documentId; allowedHosts, the allowlist in force; "
             + "no snippet; and searchSuggestions, the provider's HTML block, returned as data: this system never renders it, and a consumer must sanitise it before rendering. Then, for the pages kept, "
             + DocumentsEndpoints.LinesDescription + DocumentsEndpoints.HeadAloneDescription
-            + $"A page only searches submitted is not kept: it is removed {PageReceiver.TransientFor.TotalMinutes:0} minutes after its latest request, never while PENDING; one readUrls also received stays. "
+            + $"A page only searches submitted is not kept: it is removed {DocumentReceiver.TransientFor.TotalMinutes:0} minutes after its latest request, never while PENDING; one readUrls also received stays. "
             + "Nothing of the query is kept, logged or traced. A refusal comes before the head, with its status. A missing or blank query, a query over "
             + $"{SearchWebRequest.MaxQueryLength} characters, or a missing count or one out of range is INVALID_REQUEST naming the parameter, never its value. " + DocumentsEndpoints.RefusedDescription
             + " A host with no provider answers 501 SEARCH_NOT_CONFIGURED without reading the body; a provider that cannot answer now (unreachable, past its time limit, 408, 429, 5xx, an "
@@ -54,14 +54,14 @@ internal static class SearchesEndpoints
     public static void MapInternalSearch(this IEndpointRouteBuilder app) =>
         app.MapPost("/" + PlatformSearch.Internal, SearchAsync).WithName("searchAndSubmit").ExcludeFromDescription();
 
-    private static async Task<Results<DocumentStream, ProblemHttpResult>> SearchWebAsync(IGroundingSearch? search, HttpRequest http, PageReceiver pages, TimeProvider clock, CancellationToken ct)
+    private static async Task<Results<DocumentStream, ProblemHttpResult>> SearchWebAsync(IGroundingSearch? search, HttpRequest http, DocumentReceiver documents, TimeProvider clock, CancellationToken ct)
     {
         if (search is null)
             return ProblemResponses.Of(StatusCodes.Status501NotImplemented, NotConfigured, "This host has no web search provider configured, so it searches nothing.",
                 "Set Search:Provider with the provider's settings on the platform (docs/feature/external-sources.md#grounding-search-source-3).", new { problem = NotConfigured });
         var (request, head, refused) = await AskAsync(search, http, ct);
         if (refused is not null) return refused;
-        return DocumentStream.Under(head, head!.Results.Select(r => r.PageId).OfType<PageId>(), pages, clock, request!.WaitSeconds, request.IncludeText, ct);
+        return DocumentStream.Under(head, head!.Results.Select(r => r.DocumentId).OfType<DocumentId>(), documents, clock, request!.WaitSeconds, request.IncludeText, ct);
     }
 
     private static async Task<Results<Ok<SearchWebResponse>, ProblemHttpResult>> SearchAsync(HttpRequest http, IGroundingSearch search, CancellationToken ct)

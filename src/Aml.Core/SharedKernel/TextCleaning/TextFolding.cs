@@ -5,6 +5,15 @@ namespace Aml.Core.SharedKernel.TextCleaning;
 
 public static class TextFolding
 {
+    private const int FullWidthOffset = 0xFEE0;
+    private const char CompatibilityIdeographsStart = (char)0xF900, CompatibilityIdeographsEnd = (char)0xFAFF;
+
+    private static readonly SearchValues<char> FullWidthLettersAndDigits =
+        SearchValues.Create([.. Enumerable.Range('０', 10).Concat(Enumerable.Range('Ａ', 26)).Concat(Enumerable.Range('ａ', 26)).Select(c => (char)c)]);
+
+    private static readonly char[] CompatibilityIdeographs = [.. Enumerable.Range(CompatibilityIdeographsStart, CompatibilityIdeographsEnd - CompatibilityIdeographsStart + 1)
+        .Select(c => ((char)c).ToString().Normalize(NormalizationForm.FormKC) is { Length: 1 } n ? n[0] : (char)c)];
+
     public static string HalfWidthDigits(string s) => s.AsSpan().IndexOfAnyInRange('０', '９') < 0 ? s : Map(s, c => TextCharacters.IsFullWidthDigit(c) ? (char)(c - FullWidthOffset) : c);
 
     public static string ForReading(string s)
@@ -33,18 +42,10 @@ public static class TextFolding
         return at < 0 ? -1 : at + from;
     }
 
-    private static readonly SearchValues<char> FullWidthLettersAndDigits =
-        SearchValues.Create([.. Enumerable.Range('０', 10).Concat(Enumerable.Range('Ａ', 26)).Concat(Enumerable.Range('ａ', 26)).Select(c => (char)c)]);
-
     private static char ReadingFold(char c) =>
         c is (>= 'Ａ' and <= 'Ｚ') or (>= 'ａ' and <= 'ｚ') || TextCharacters.IsFullWidthDigit(c) ? (char)(c - FullWidthOffset)
         : c is >= CompatibilityIdeographsStart and <= CompatibilityIdeographsEnd ? CompatibilityIdeographs[c - CompatibilityIdeographsStart]
         : c;
-
-    private const char CompatibilityIdeographsStart = (char)0xF900, CompatibilityIdeographsEnd = (char)0xFAFF;
-
-    private static readonly char[] CompatibilityIdeographs = [.. Enumerable.Range(CompatibilityIdeographsStart, CompatibilityIdeographsEnd - CompatibilityIdeographsStart + 1)
-        .Select(c => ((char)c).ToString().Normalize(NormalizationForm.FormKC) is { Length: 1 } n ? n[0] : (char)c)];
 
     public static string HalfWidthAscii(string s) => Map(s, c => IsFullWidthAscii(c) ? (char)(c - FullWidthOffset) : c);
 
@@ -62,22 +63,21 @@ public static class TextFolding
 
     public static string NfkcKeepingLength(string text, bool lowerAsciiLetters = false)
     {
-        var b = new StringBuilder(text.Length);
-        for (var i = 0; i < text.Length;)
+        var folded = new StringBuilder(text.Length);
+        int length;
+        for (var i = 0; i < text.Length; i += length)
         {
-            var valid = IsNormalizable(text, i, out var used);
-            AppendKeepingLength(b, text.Substring(i, used), valid, lowerAsciiLetters);
-            i += used;
+            length = TextCharacters.RuneLengthAt(text, i);
+            folded.Append(NfkcOfSameLength(text.Substring(i, length), lowerAsciiLetters));
         }
-        return b.ToString();
+        return folded.ToString();
     }
 
-    private static void AppendKeepingLength(StringBuilder b, string s, bool valid, bool lowerAsciiLetters)
+    private static string NfkcOfSameLength(string character, bool lowerAsciiLetters)
     {
-        var n = valid ? s.Normalize(NormalizationForm.FormKC) : s;
-        var value = n.Length == s.Length ? n : s;
-        if (lowerAsciiLetters && value.Length == 1 && value[0] is >= 'A' and <= 'Z') b.Append((char)(value[0] + ('a' - 'A')));
-        else b.Append(value);
+        var folded = IsNormalizable(character, 0, out _) ? character.Normalize(NormalizationForm.FormKC) : character;
+        var kept = folded.Length == character.Length ? folded : character;
+        return lowerAsciiLetters && kept is [>= 'A' and <= 'Z'] ? kept.ToLowerInvariant() : kept;
     }
 
     private static bool IsNormalizable(string s, int i, out int used) =>
@@ -108,8 +108,6 @@ public static class TextFolding
         while (from < s.Length && IsNormalizable(s, from, out used)) from += used;
         return from < s.Length ? (from, used) : (-1, 0);
     }
-
-    private const int FullWidthOffset = 0xFEE0;
 
     private static bool IsFullWidthAscii(char c) => c is >= '！' and <= '～';
 

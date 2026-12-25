@@ -30,7 +30,7 @@ public static partial class ExplanationBuilder
             analysis.NotEvaluatedProfiles,
             input.ImportedDecisions,
             changes,
-            RequestedPages.NotRead(analysis.RequestedPages) is > 0 and var notRead ? notRead : null,
+            RequestedDocuments.NotRead(analysis.RequestedDocuments) is > 0 and var notRead ? notRead : null,
             JudgmentLookupWords.Said(analysis.JudgmentLookup),
             SearchWords.Said(analysis.LatestSearch));
     }
@@ -78,7 +78,7 @@ public static partial class ExplanationBuilder
             NewsDigest: digests.Count > 0 ? digests[0] : null)
         {
             MoreNewsDigests = digests.Count > 1 ? digests.Skip(1).ToList() : null,
-            EvidenceScore = ScoringRule.Account(h.Identity, h.Conditions, entityRecord: !p.IsPersonRecord, fromPage: p.ProfileKey.IsOfDocument),
+            EvidenceScore = ScoringRule.Account(h.Identity, h.Conditions, entityRecord: !p.IsPersonRecord, fromDocument: p.ProfileKey.IsOfDocument),
         };
     }
 
@@ -102,7 +102,7 @@ public static partial class ExplanationBuilder
         var h = c.Hit;
         return new ExplanationSummary(
             InternalData: InternalData(c.Real.Subject, c.SubjectLabel),
-            ExternalData: ExternalData(h with { Profile = c.Real.Profile }, c.Categories, c.Sources, c.News, PageCandidates.Find(explained.Input, h.Profile.ProfileKey)?.Judgment),
+            ExternalData: ExternalData(h with { Profile = c.Real.Profile }, c.Categories, c.Sources, c.News, DocumentCandidates.Find(explained.Input, h.Profile.ProfileKey)?.PageJudgment),
             AgreementsAndDifferences: AgreementsAndDifferences(c.Rows, c.Unknown, h.Identity.Evidence, NewsItem.NotesSourceId(h.Profile.ProfileKey),
                 h.PairReasonCodes.Contains(AssessmentPolicy.AttachedNewsDisagreesWithProfile),
                 DeathBeforeAccountOpening(h.Identity, c.Real), h.Identity.ReasonCodes.Contains(DirectNameBirthMatch.CommonName)),

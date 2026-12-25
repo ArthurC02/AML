@@ -1,6 +1,6 @@
 using Aml.Core.Cases;
 using Aml.Core.PartiesAndLists.Profiles;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Services.Ports;
 
 namespace Aml.Tests;
@@ -29,7 +29,7 @@ public sealed class FakeProfileExports(Func<string, SourceProfile> read) : IProf
     public bool IsUnreadable(Exception e) => false;
 }
 
-public sealed class FakePublicPages(Func<Uri, CancellationToken, Task<PageFetch>> fetch) : IPublicPages
+public sealed class FakeWebPages(Func<Uri, CancellationToken, Task<PageFetch>> fetch) : IWebPages
 {
     public Task<PageFetch> FetchAsync(Uri url, CancellationToken ct) => fetch(url, ct);
 }

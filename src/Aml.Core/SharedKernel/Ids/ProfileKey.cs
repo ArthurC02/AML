@@ -24,9 +24,9 @@ public readonly record struct ProfileKey : IComparable<ProfileKey>
 
     public static ProfileKey Of(ProfileId id) => Of(id.Value);
 
-    public static ProfileKey PagePerson(PageId pageId, int n, JudgmentId? judgmentId = null) => new($"{DocumentKeys.Of(pageId, judgmentId)}-{n.ToString(CultureInfo.InvariantCulture)}");
+    public static ProfileKey DocumentPerson(DocumentId documentId, int n, JudgmentId? judgmentId = null) => new($"{DocumentKeys.Of(documentId, judgmentId)}-{n.ToString(CultureInfo.InvariantCulture)}");
 
-    public static ProfileKey PageFirm(PageId pageId, int n, JudgmentId? judgmentId = null) => new($"{DocumentKeys.Of(pageId, judgmentId)}{FirmMark}{n.ToString(CultureInfo.InvariantCulture)}");
+    public static ProfileKey DocumentFirm(DocumentId documentId, int n, JudgmentId? judgmentId = null) => new($"{DocumentKeys.Of(documentId, judgmentId)}{FirmMark}{n.ToString(CultureInfo.InvariantCulture)}");
 
     public ProfileId Id => new(Text[Namespace.Length..]);
 
@@ -34,7 +34,7 @@ public readonly record struct ProfileKey : IComparable<ProfileKey>
 
     public bool IsJudgment => Namespace == DocumentKeys.Court;
 
-    public bool IsPageFirm =>
+    public bool IsDocumentFirm =>
         IsOfDocument && Text.LastIndexOf(FirmMark, StringComparison.OrdinalIgnoreCase) is var at && at > Namespace.Length
         && Text.Length > at + FirmMark.Length && Text.AsSpan(at + FirmMark.Length).IndexOfAnyExceptInRange('0', '9') < 0;
 

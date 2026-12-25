@@ -1,6 +1,6 @@
 using Aml.Core.Cases.Codes;
 using Aml.Core.PublicTextReading;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.Search;
 using Aml.Hosting.Host;
 using Aml.Infra.Platform;
@@ -35,7 +35,7 @@ internal static partial class PlatformReadingsConfiguration
                     WarnIfRefused(logger, status);
                 });
         });
-        services.AddSingleton<IReceivedPages>(sp =>
+        services.AddSingleton<IPublicDocuments>(sp =>
         {
             var logger = sp.GetRequiredService<ILogger<PlatformDocuments>>();
             return new PlatformDocuments(sp.GetRequiredService<IHttpClientFactory>().CreateClient(PlatformNewsStageReadings.HttpClientName), timeout,

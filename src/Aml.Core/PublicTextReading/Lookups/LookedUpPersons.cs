@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.PublicTextReading.Lookups;
@@ -7,10 +7,10 @@ namespace Aml.Core.PublicTextReading.Lookups;
 public sealed record PersonsSought(IReadOnlyList<string> NameForms, int? BirthYear, IReadOnlyCollection<DocumentSource> Sources, int PageSize, LookupPosition? From = null);
 
 public sealed record LookedUpPerson(
-    [property: Description("人物所在的公開文件（裁判書或網頁）：網址、標題、擷取與發布日期、內容雜湊，裁判書另有 judgmentId；不含內文與其他人物")] PageRecord Document,
-    [property: Description("文件所載的此人：姓名寫法、位置、所載年齡與出生日期、識別資料、法律階段與各讀取者的答案及引文、事件")] PagePerson Person);
+    [property: Description("人物所在的公開文件（裁判書或網頁）：網址、標題、擷取與發布日期、內容雜湊，裁判書另有 judgmentId；不含內文與其他人物")] DocumentRecord Document,
+    [property: Description("文件所載的此人：姓名寫法、位置、所載年齡與出生日期、識別資料、法律階段與各讀取者的答案及引文、事件")] DocumentPerson Person);
 
-public enum LookupIncompleteness { MorePages, JudgmentsNotCollected, IndexRowUnreadable, PageNotRead, JudgmentsNotRead }
+public enum LookupIncompleteness { MorePages, JudgmentsNotCollected, IndexRowUnreadable, DocumentNotRead, JudgmentsNotRead }
 
 public sealed record JudgmentCoverage(
     [property: Description("已收集裁判書的起始日")] DateOnly From,

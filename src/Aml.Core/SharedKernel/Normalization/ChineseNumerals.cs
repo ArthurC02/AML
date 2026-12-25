@@ -4,27 +4,28 @@ namespace Aml.Core.SharedKernel.Normalization;
 
 public static class ChineseNumerals
 {
-    public static int? Parse(string s)
-    {
-        if (int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var n)) return n;
-        s = s.Replace("廿", "二十", StringComparison.Ordinal).Replace("卅", "三十", StringComparison.Ordinal);
-        var hundred = s.IndexOf('百', StringComparison.Ordinal);
-        if (hundred < 0) return BelowHundred(s);
-        if (hundred > 1 || (hundred == 1 && Digit(s[0]) is null)) return null;
-        var hundreds = 100 * (hundred == 0 ? 1 : Digit(s[0])!.Value);
-        var rest = s[(hundred + 1)..].TrimStart('零', '〇');
-        return rest.Length == 0 ? hundreds : hundreds + BelowHundred(rest);
-    }
+    public static int? Parse(string s) =>
+        int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n
+        : BelowThousand(s.Replace("廿", "二十", StringComparison.Ordinal).Replace("卅", "三十", StringComparison.Ordinal));
 
-    private static int? BelowHundred(string s)
+    private static int? BelowThousand(string s) => s switch
     {
-        var ten = s.IndexOf('十', StringComparison.Ordinal);
-        if (ten < 0) return s.Length == 1 && Digit(s[0]) is { } d ? d : null;
-        if (ten > 1 || s.Length - ten > 2) return null;
-        int? tens = ten == 0 ? 1 : Digit(s[0]);
-        int? ones = ten == s.Length - 1 ? 0 : Digit(s[^1]);
-        return tens is null || ones is null ? null : tens.Value * 10 + ones.Value;
-    }
+        ['百', .. var rest] => 100 + AfterHundreds(rest),
+        [var hundreds, '百', .. var rest] => Digit(hundreds) * 100 + AfterHundreds(rest),
+        _ => BelowHundred(s),
+    };
+
+    private static int? AfterHundreds(string s) => s.TrimStart('零', '〇') is { Length: > 0 } rest ? BelowHundred(rest) : 0;
+
+    private static int? BelowHundred(string s) => s switch
+    {
+        ['十'] => 10,
+        [var ones] => Digit(ones),
+        ['十', var ones] => 10 + Digit(ones),
+        [var tens, '十'] => Digit(tens) * 10,
+        [var tens, '十', var ones] => Digit(tens) * 10 + Digit(ones),
+        _ => null,
+    };
 
     private static int? Digit(char c) => "〇一二三四五六七八九".IndexOf(c, StringComparison.Ordinal) switch
     {

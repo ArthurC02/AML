@@ -52,7 +52,7 @@ public sealed class PersonalDataBoundaryTests
     }
 
     private static readonly string[] BodyPaths =
-        ["urls", "urls[]", "pageIds", "pageIds[]", "includeText", "asOf", "items", "items[]", "items[].texts", "items[].texts[]", "items[].names", "items[].names[]", "items[].digestOnly"];
+        ["urls", "urls[]", "documentIds", "documentIds[]", "includeText", "asOf", "items", "items[]", "items[].texts", "items[].texts[]", "items[].names", "items[].names[]", "items[].digestOnly"];
 
     private static readonly string[] Headers = ["Accept: application/json", "Content-Type: application/json; charset=utf-8"];
 
@@ -117,23 +117,23 @@ public sealed class PersonalDataBoundaryTests
         });
         using var client = split.CreateClient();
         Assert.Null(split.Services.GetService<Infra.PublicTextReading.Web.Fetch.PoliteFetcher>());
-        Assert.Null(split.Services.GetService<Core.PublicTextReading.Pages.IPageJudge>());
+        Assert.Null(split.Services.GetService<Core.PublicTextReading.Documents.IPageJudge>());
         Assert.Empty(split.Services.GetServices<Core.PublicTextReading.Stages.IStageReader>());
 
-        using var posted = await client.PostAsJsonAsync("/api/v1/pages", new { urls = new List<string> { "https://news.example.test/boundary/1" } }, ct);
-        var pageId = (string)JsonNode.Parse(await posted.Content.ReadAsStringAsync(ct))!["pages"]![0]!["receipt"]!["pageId"]!;
-        await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/v1/pages/{pageId}", ct))!, p => (string?)p["status"] == "READ", "the page to be read", ct);
-        using var created = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = SubjectRef, triggerEventId = TriggerId, files = Files(relatedParty), pageIds = new[] { pageId } }, ct);
+        using var posted = await client.PostAsJsonAsync("/api/v1/documents", new { urls = new List<string> { "https://news.example.test/boundary/1" } }, ct);
+        var documentId = (string)JsonNode.Parse(await posted.Content.ReadAsStringAsync(ct))!["documents"]![0]!["receipt"]!["documentId"]!;
+        await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/v1/documents/{documentId}", ct))!, p => (string?)p["status"] == "READ", "the page to be read", ct);
+        using var created = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = SubjectRef, triggerEventId = TriggerId, files = Files(relatedParty), documentIds = new[] { documentId } }, ct);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var caseId = (string)JsonNode.Parse(await created.Content.ReadAsStringAsync(ct))!["caseId"]!;
-        using var form = new MultipartFormDataContent { { new StringContent(pageId), "pageIds" } };
+        using var form = new MultipartFormDataContent { { new StringContent(documentId), "documentIds" } };
         foreach (var (name, text) in Files(relatedParty)) form.Add(new StringContent(text), "files", name);
         using var again = await client.PostAsync($"/api/v1/cases/{caseId}/analyses", form, ct);
         Assert.Equal(HttpStatusCode.OK, again.StatusCode);
 
         var sent = recorded.ToList();
         var operations = sent.Select(s => $"{s.Method} {s.Url}").ToList();
-        Assert.All(operations, o => Assert.Contains(o, new[] { "POST http://platform.test/v1/documents", $"GET http://platform.test/v1/documents/{pageId}",
+        Assert.All(operations, o => Assert.Contains(o, new[] { "POST http://platform.test/v1/documents", $"GET http://platform.test/v1/documents/{documentId}",
             "POST http://platform.test/v1/documents/lookup", "POST http://platform.test/v1/readings" }));
         Assert.Equal((1, 3, 2), (operations.Count(o => o.EndsWith("/v1/documents", StringComparison.Ordinal)), operations.Count(o => o.EndsWith("/v1/documents/lookup", StringComparison.Ordinal)),
             operations.Count(o => o.EndsWith("/v1/readings", StringComparison.Ordinal))));
@@ -143,12 +143,12 @@ public sealed class PersonalDataBoundaryTests
         var strings = new List<string>();
         foreach (var s in sent.Where(s => s.Body.Length > 0)) Walk(JsonNode.Parse(s.Body), "", paths, strings);
         Assert.Equal(BodyPaths.Order(StringComparer.Ordinal), paths.Order(StringComparer.Ordinal));
-        var page = JsonNode.Parse(await client.GetStringAsync($"/api/v1/pages/{pageId}?view=full", ct))!;
+        var document = JsonNode.Parse(await client.GetStringAsync($"/api/v1/documents/{documentId}?view=full", ct))!;
         var hits = (await split.Services.GetRequiredService<Services.Ports.ICaseStore>().GetAnalysisAsync(new CaseId(caseId), 2, ct))!;
         HashSet<string> publicInputs =
         [
-            "https://news.example.test/boundary/1", pageId, (string)page["text"]!, Files(relatedParty)[$"新聞資訊_{ProfileId}.txt"],
-            .. page["persons"]!.AsArray().SelectMany(p => p!["forms"]!.AsArray().Select(f => (string)f!).Append((string)p["name"]!)),
+            "https://news.example.test/boundary/1", documentId, (string)document["text"]!, Files(relatedParty)[$"新聞資訊_{ProfileId}.txt"],
+            .. document["persons"]!.AsArray().SelectMany(p => p!["forms"]!.AsArray().Select(f => (string)f!).Append((string)p["name"]!)),
             .. hits.Result.Hits.Where(h => h.Profile.ProfileKey.ToString() == $"DJ:{ProfileId}").SelectMany(h => h.Profile.Names),
             hits.Lineage!.AsOf.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
         ];
@@ -192,8 +192,8 @@ public sealed class PersonalDataBoundaryTests
         using var created = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = SubjectRef, triggerEventId = TriggerId, files = Files(relatedParty: false) }, ct);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var caseId = (string)JsonNode.Parse(await created.Content.ReadAsStringAsync(ct))!["caseId"]!;
-        using var page = await client.GetAsync($"/api/v1/pages/{new string('a', 64)}", ct);
-        Assert.Equal(HttpStatusCode.NotFound, page.StatusCode);
+        using var document = await client.GetAsync($"/api/v1/documents/{new string('a', 64)}", ct);
+        Assert.Equal(HttpStatusCode.NotFound, document.StatusCode);
 
         var sent = recorded.ToList();
         Assert.Equal(["POST https://platform.test/v1/readings", $"GET https://platform.test/v1/documents/{new string('a', 64)}"], sent.Select(s => $"{s.Method} {s.Url}"));
@@ -294,7 +294,7 @@ public sealed class PersonalDataBoundaryTests
     }
 
     [Fact]
-    public async Task A_search_through_the_platform_sends_only_each_query_and_its_count_and_pins_the_allowed_page()
+    public async Task A_search_through_the_platform_sends_only_each_query_and_its_count_and_pins_the_allowed_document()
     {
         var ct = TestContext.Current.CancellationToken;
         const string answer = """
@@ -339,10 +339,10 @@ public sealed class PersonalDataBoundaryTests
 
         Assert.Equal(("COMPLETED", "platform", 2), ((string)run["status"]!, (string)run["provider"]!, (int)run["revision"]!));
         var results = run["results"]!.AsArray().Select(r => ((string?)r!["url"], (string)r["outcome"]!, (string?)r["use"])).ToList();
-        Assert.Equal(("https://news.example.test/boundary/3", "KEPT", "PINNED"), results[0]);
+        Assert.Equal(("https://news.example.test/boundary/3", "ALLOWED", "PINNED"), results[0]);
         Assert.Equal(("https://blog.example.org/x", "NOT_ALLOWED", (string?)null), results[1]);
         var revision = (await split.Services.GetRequiredService<Services.Ports.ICaseStore>().GetAnalysisAsync(new CaseId(caseId), 2, ct))!;
-        Assert.Contains(revision.Result.Pages!.Single().Persons, p => p.Name == Name && p.Mode == Core.PartiesAndLists.Retrieval.RetrievalMode.SourceSearch);
+        Assert.Contains(revision.Result.Documents!.Single().Persons, p => p.Name == Name && p.Mode == Core.PartiesAndLists.Retrieval.RetrievalMode.SourceSearch);
 
         var sent = recorded.ToList();
         Assert.All(sent, s => Assert.StartsWith("http://platform.test/v1/", s.Url, StringComparison.Ordinal));
@@ -358,14 +358,14 @@ public sealed class PersonalDataBoundaryTests
             Assert.Equal(10, (int)JsonNode.Parse(s.Body)!["count"]!);
         });
         Assert.Contains(queries, q => q.Contains(Name, StringComparison.Ordinal));
-        var pageId = PageId.Of("https://news.example.test/boundary/3").ToString();
+        var documentId = DocumentId.Of("https://news.example.test/boundary/3").ToString();
         var lookups = sent.Where(s => s.Url.StartsWith("http://platform.test/v1/documents", StringComparison.Ordinal)).ToList();
         Assert.NotEmpty(lookups);
-        Assert.All(lookups, s => Assert.Equal(("POST", "http://platform.test/v1/documents/lookup", $$"""{"pageIds":["{{pageId}}"],"waitSeconds":30,"includeText":true}"""), (s.Method, s.Url, s.Body)));
+        Assert.All(lookups, s => Assert.Equal(("POST", "http://platform.test/v1/documents/lookup", $$"""{"documentIds":["{{documentId}}"],"waitSeconds":30,"includeText":true}"""), (s.Method, s.Url, s.Body)));
         await using (var platformDb = new Microsoft.Data.Sqlite.SqliteConnection(platform.ConnectionString))
         {
-            Assert.Equal((1L, 1L), (await Dapper.SqlMapper.ExecuteScalarAsync<long>(platformDb, "SELECT COUNT(*) FROM web_page"),
-                await Dapper.SqlMapper.ExecuteScalarAsync<long>(platformDb, "SELECT SUM(transient) FROM web_page")));
+            Assert.Equal((1L, 1L), (await Dapper.SqlMapper.ExecuteScalarAsync<long>(platformDb, "SELECT COUNT(*) FROM document"),
+                await Dapper.SqlMapper.ExecuteScalarAsync<long>(platformDb, "SELECT SUM(transient) FROM document")));
             Microsoft.Data.Sqlite.SqliteConnection.ClearPool(platformDb);
         }
 
@@ -389,7 +389,7 @@ public sealed class PersonalDataBoundaryTests
     }
 
     [Fact]
-    public async Task A_case_with_urls_through_the_platform_sends_only_the_urls_and_their_page_ids()
+    public async Task A_case_with_urls_through_the_platform_sends_only_the_urls_and_their_document_ids()
     {
         var ct = TestContext.Current.CancellationToken;
         const string url = "https://news.example.test/boundary/urls";
@@ -426,17 +426,17 @@ public sealed class PersonalDataBoundaryTests
         var caseId = (string)answer["caseId"]!;
         gate.Set();
         var summary = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/v1/cases/{caseId}?view=summary", ct))!,
-            s => (string?)s["pageReading"]!["status"] == "SUCCEEDED", "the Case's page job to succeed", ct);
+            s => (string?)s["documentPinning"]!["status"] == "SUCCEEDED", "the Case's page job to succeed", ct);
         Assert.Equal(2, (int)summary["currentRevision"]!);
 
-        var pageId = PageId.Of(url).ToString();
+        var documentId = DocumentId.Of(url).ToString();
         var sent = recorded.ToList();
         Assert.All(sent, s => Assert.StartsWith("http://platform.test/v1/", s.Url, StringComparison.Ordinal));
         Assert.All(sent.SelectMany(s => s.Headers), h => Assert.Contains(h, Headers));
         Assert.Equal($$"""{"urls":["{{url}}"]}""", Assert.Single(sent, s => s is { Method: "POST", Url: "http://platform.test/v1/documents" }).Body);
         var lookups = sent.Where(s => s.Url == "http://platform.test/v1/documents/lookup").Select(s => s.Body).ToList();
-        Assert.Equal($$"""{"pageIds":["{{pageId}}"],"includeText":true}""", lookups[0]);
-        Assert.All(lookups.Skip(1), b => Assert.Equal($$"""{"pageIds":["{{pageId}}"],"waitSeconds":30,"includeText":true}""", b));
+        Assert.Equal($$"""{"documentIds":["{{documentId}}"],"includeText":true}""", lookups[0]);
+        Assert.All(lookups.Skip(1), b => Assert.Equal($$"""{"documentIds":["{{documentId}}"],"waitSeconds":30,"includeText":true}""", b));
         Assert.True(lookups.Count >= 2, string.Join("\n", lookups));
         var paths = new HashSet<string>();
         foreach (var s in sent.Where(s => s.Body.Length > 0)) Walk(JsonNode.Parse(s.Body), "", paths, []);

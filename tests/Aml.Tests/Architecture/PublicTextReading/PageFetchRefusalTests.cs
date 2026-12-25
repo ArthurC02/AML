@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.PublicTextReading.Web;
 using Aml.Infra.PublicTextReading.Web.Fetch;
 
@@ -26,11 +26,11 @@ public class PageFetchRefusalTests
         });
         using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), stub);
         var page = await WebPages.ReadAsync(fetcher, new Uri(Allowed + path), TestContext.Current.CancellationToken);
-        Assert.Equal((problem, false, (string?)null), (page.Problem, page.Transient, page.Text));
+        Assert.Equal((problem, false, (string?)null), (page.Problem, page.Retryable, page.Text));
     }
 
     [Fact]
-    public async Task A_robots_txt_that_cannot_be_read_is_transient_and_one_that_redirects_to_a_private_address_is_refused()
+    public async Task A_robots_txt_that_cannot_be_read_is_retryable_and_one_that_redirects_to_a_private_address_is_refused()
     {
         var stub = new WebStub(u => (u.Host, u.AbsolutePath) switch
         {

@@ -5,7 +5,7 @@ using System.Text.Json;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.NamedPersons;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 using Aml.Infra.PublicTextReading.Onnx.StageModels;
@@ -72,7 +72,7 @@ internal static class FreshPool
         using var model = new OnnxNewsModel(models);
         foreach (var (id, text) in docs)
         {
-            var people = PageReadings.Read(PageId.Of(id), text, model, []).Persons.Where(p => p.Party == NewsParty.Suspect)
+            var people = DocumentReadings.Read(DocumentId.Of(id), text, model, []).Persons.Where(p => p.Party == NewsParty.Suspect)
                 .Select((p, i) => new Suspect((i + 1).ToString(CultureInfo.InvariantCulture),
                     p.Forms.Prepend(p.Name).Distinct(StringComparer.Ordinal).ToArray())).ToArray();
             if (people.Length == 0) empty.Add(id);

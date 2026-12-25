@@ -7,7 +7,7 @@ public enum ListType { Sanction, Pep, Rca, Sie, OfficialWantedList, OtherOfficia
 
 public enum ConditionStatus { Hit, NotHit, Unknown }
 
-public enum ConditionBasis { Flag, CategoryMapping, Unmapped, PageReading, PageJudgment }
+public enum ConditionBasis { Flag, CategoryMapping, Unmapped, DocumentReading, PageJudgment }
 
 public enum AmlRelevance { Uncertain, Unrelated }
 

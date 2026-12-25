@@ -46,8 +46,8 @@ public sealed partial record CaseReport
     {
         if (a.UnreadCandidateRows is { Count: > 0 } rows)
             yield return Item(CaseWords.Group, CaseWords.UnreadRows, Joined(rows.Select(line => line.ToString(CultureInfo.InvariantCulture))));
-        if (RequestedPages.NotRead(a.RequestedPages) is > 0 and var pages)
-            yield return Item(CaseWords.Group, CaseWords.PagesNotRead, pages);
+        if (RequestedDocuments.NotRead(a.RequestedDocuments) is > 0 and var documents)
+            yield return Item(CaseWords.Group, CaseWords.DocumentsNotRead, documents);
         if (JudgmentLookupWords.Said(a.JudgmentLookup) is { } lookup) yield return Item(CaseWords.Group, CaseWords.JudgmentLookup, lookup);
         if (a.JudgmentLookup is { } run) yield return Item(CaseWords.Group, CaseWords.JudgmentLookupRun, CaseWords.LookupOfRevision(run.LookupId.ToString()));
         if (SearchWords.Said(a.LatestSearch) is { } search) yield return Item(CaseWords.Group, CaseWords.WebSearch, search);

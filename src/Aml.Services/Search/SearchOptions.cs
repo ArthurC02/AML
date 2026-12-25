@@ -1,7 +1,7 @@
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.Search;
 using Aml.Services.Jobs;
-using Aml.Services.PublicTextReading.Pages;
+using Aml.Services.PublicTextReading.Documents;
 
 namespace Aml.Services.Search;
 
@@ -11,7 +11,7 @@ public sealed record SearchOptions
 
     public TimeSpan MaxWait { get; init; } = TimeSpan.FromMinutes(60);
 
-    public TimeSpan PageWait { get; init; } = TimeSpan.FromSeconds(30);
+    public TimeSpan DocumentWait { get; init; } = TimeSpan.FromSeconds(30);
 
     public TimeSpan LongestRun(BatchOptions batch)
     {
@@ -24,12 +24,12 @@ public sealed record SearchOptions
     public void Validate(BatchOptions batch, bool searches)
     {
         if (MaxQueries < 0) throw new InvalidOperationException("Search:MaxQueries must not be negative.");
-        PageReceiving.ValidateWaits(MaxWait, PageWait, batch.Timeout, "Search");
-        if (searches && LongestRun(batch) is var longest && longest > PageReceiver.TransientFor)
-            throw new InvalidOperationException($"A search run can need its pages for {longest.TotalMinutes:0.#} minutes, and they are held for {PageReceiver.TransientFor.TotalMinutes:0}: lower "
+        DocumentReceiving.ValidateWaits(MaxWait, DocumentWait, batch.Timeout, "Search");
+        if (searches && LongestRun(batch) is var longest && longest > DocumentReceiver.TransientFor)
+            throw new InvalidOperationException($"A search run can need its pages for {longest.TotalMinutes:0.#} minutes, and they are held for {DocumentReceiver.TransientFor.TotalMinutes:0}: lower "
                 + "Search:MaxWaitMinutes, Batch:Timeout, Batch:Lease, Batch:MaxAttempts, Batch:MaxReleases, Batch:RetryDelay or Batch:PollInterval.");
-        if (PageWait > TimeSpan.Zero && MaxQueries * SearchQueries.ResultsPerQuery > IReceivedPages.MaxWaitedPageIds)
-            throw new InvalidOperationException($"Search:MaxQueries may keep more pages than one wait reads ({IReceivedPages.MaxWaitedPageIds}): lower it to "
-                + $"{IReceivedPages.MaxWaitedPageIds / SearchQueries.ResultsPerQuery} at most, or set Search:PageWaitSeconds to 0.");
+        if (DocumentWait > TimeSpan.Zero && MaxQueries * SearchQueries.ResultsPerQuery > IPublicDocuments.MaxWaitedDocumentIds)
+            throw new InvalidOperationException($"Search:MaxQueries may keep more pages than one wait reads ({IPublicDocuments.MaxWaitedDocumentIds}): lower it to "
+                + $"{IPublicDocuments.MaxWaitedDocumentIds / SearchQueries.ResultsPerQuery} at most, or set Search:DocumentWaitSeconds to 0.");
     }
 }

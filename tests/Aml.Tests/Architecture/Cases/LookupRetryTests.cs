@@ -44,7 +44,7 @@ public sealed class LookupRetryTests : ServiceTestBase
     public async Task A_retry_after_its_revision_was_written_records_it_and_asks_nothing_again()
     {
         var lookups = new LookupJobs(_db, _cases, _caseService, _clock, s => new SaveFailsOnce(s));
-        lookups.Finds(LookupPages.Judgment($"被告{LookupJobs.Name}涉嫌詐欺，遭起訴。"));
+        lookups.Finds(DocumentLookups.Judgment($"被告{LookupJobs.Name}涉嫌詐欺，遭起訴。"));
         var caseId = await CaseAsync();
         var run = await lookups.SubmitAsync(caseId, Ct);
         await Assert.ThrowsAsync<IOException>(() => lookups.RunAsync(run, Ct));

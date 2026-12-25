@@ -191,11 +191,11 @@ public sealed class PlatformStub(Func<HttpRequestMessage, CancellationToken, Tas
     public static PlatformStub Replying(HttpStatusCode status, string body = "", string mediaType = "application/json") =>
         new(_ => new HttpResponseMessage(status) { Content = new StringContent(body, System.Text.Encoding.UTF8, mediaType) });
 
-    public static PlatformStub Page(PageId pageId, string document) => new(r => new HttpResponseMessage(HttpStatusCode.OK)
+    public static PlatformStub Document(DocumentId documentId, string document) => new(r => new HttpResponseMessage(HttpStatusCode.OK)
     {
         Content = r.Method == HttpMethod.Get
             ? new StringContent($$"""{"schemaVersion":2,"document":{{document}}}""", System.Text.Encoding.UTF8, "application/json")
-            : new StringContent($$"""{"schemaVersion":2,"pageId":"{{pageId}}","document":{{document}}}""" + "\n" + """{"schemaVersion":2,"end":true,"complete":true,"pending":[]}""" + "\n",
+            : new StringContent($$"""{"schemaVersion":2,"documentId":"{{documentId}}","document":{{document}}}""" + "\n" + """{"schemaVersion":2,"end":true,"complete":true,"pending":[]}""" + "\n",
                 System.Text.Encoding.UTF8, GetDocumentsRequest.MediaType),
     });
 
@@ -210,43 +210,43 @@ public sealed class PlatformStub(Func<HttpRequestMessage, CancellationToken, Tas
     }
 }
 
-public static class ReceivedPagesTestExtensions
+public static class PublicDocumentsTestExtensions
 {
-    public static Task<IReadOnlyList<Aml.Core.PublicTextReading.Pages.PageReceipt>> SubmitAsync(this Aml.Core.PublicTextReading.Pages.IReceivedPages pages, IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct) =>
-        !transient ? pages.SubmitAsync(canonicalUrls, ct)
-        : ((pages as LocalPages)?.Receiver ?? (Aml.Services.PublicTextReading.Pages.PageReceiver)pages).SubmitTransientAsync(canonicalUrls, ct);
+    public static Task<IReadOnlyList<Aml.Core.PublicTextReading.Documents.DocumentReceipt>> SubmitAsync(this Aml.Core.PublicTextReading.Documents.IPublicDocuments documents, IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct) =>
+        !transient ? documents.SubmitAsync(canonicalUrls, ct)
+        : ((documents as LocalDocuments)?.Receiver ?? (Aml.Services.PublicTextReading.Documents.DocumentReceiver)documents).SubmitTransientAsync(canonicalUrls, ct);
 
-    public static async Task<Aml.Core.PublicTextReading.Pages.PageReceipt> SubmitOneAsync(this Aml.Core.PublicTextReading.Pages.IReceivedPages pages, string canonicalUrl, bool transient, CancellationToken ct) =>
-        Assert.Single(await pages.SubmitAsync([canonicalUrl], transient, ct));
+    public static async Task<Aml.Core.PublicTextReading.Documents.DocumentReceipt> SubmitOneAsync(this Aml.Core.PublicTextReading.Documents.IPublicDocuments documents, string canonicalUrl, bool transient, CancellationToken ct) =>
+        Assert.Single(await documents.SubmitAsync([canonicalUrl], transient, ct));
 
-    public static async Task<Aml.Core.PublicTextReading.Pages.PageRecord> SubmittedPageAsync(this Aml.Core.PublicTextReading.Pages.IReceivedPages pages, string canonicalUrl, bool transient, CancellationToken ct) =>
-        (await pages.GetAsync((await pages.SubmitOneAsync(canonicalUrl, transient, ct)).PageId, ct))!;
+    public static async Task<Aml.Core.PublicTextReading.Documents.DocumentRecord> SubmittedDocumentAsync(this Aml.Core.PublicTextReading.Documents.IPublicDocuments documents, string canonicalUrl, bool transient, CancellationToken ct) =>
+        (await documents.GetAsync((await documents.SubmitOneAsync(canonicalUrl, transient, ct)).DocumentId, ct))!;
 }
 
-public sealed class LocalPages(Aml.Services.Ports.IPageStore store, Func<Uri, CancellationToken, Task<Aml.Core.PublicTextReading.Pages.PageFetch>> fetch, TimeProvider clock,
+public sealed class LocalDocuments(Aml.Services.Ports.IDocumentStore store, Func<Uri, CancellationToken, Task<Aml.Core.PublicTextReading.Documents.PageFetch>> fetch, TimeProvider clock,
     Aml.Core.PublicTextReading.NewsModels.Asking.INewsModel? newsModel = null, IEnumerable<Aml.Core.PublicTextReading.Stages.IStageReader>? stageReaders = null,
     Aml.Services.PublicTextReading.StageReaderObserver? observeStageReader = null, Aml.Services.PublicTextReading.StageCallObserver? observeStageCall = null,
-    Aml.Core.PublicTextReading.Pages.IPageJudge? pageJudge = null, Aml.Services.PublicTextReading.PageJudgmentObserver? observeJudgment = null) : Aml.Core.PublicTextReading.Pages.IReceivedPages
+    Aml.Core.PublicTextReading.Documents.IPageJudge? pageJudge = null, Aml.Services.PublicTextReading.PageJudgmentObserver? observeJudgment = null) : Aml.Core.PublicTextReading.Documents.IPublicDocuments
 {
-    public Aml.Services.PublicTextReading.Pages.PageReceiver Receiver { get; } = new(store, clock);
+    public Aml.Services.PublicTextReading.Documents.DocumentReceiver Receiver { get; } = new(store, clock);
 
-    public Aml.Services.PublicTextReading.Pages.PageFetcher Fetcher { get; } = new(store, new FakePublicPages(fetch),
-        new Aml.Services.PublicTextReading.Pages.PageReader(clock, newsModel, stageReaders, observeStageReader, observeStageCall, pageJudge, observeJudgment), clock);
+    public Aml.Services.PublicTextReading.Documents.PageFetcher Fetcher { get; } = new(store, new FakeWebPages(fetch),
+        new Aml.Services.PublicTextReading.Documents.DocumentReader(clock, newsModel, stageReaders, observeStageReader, observeStageCall, pageJudge, observeJudgment), clock);
 
-    public Task<IReadOnlyList<Aml.Core.PublicTextReading.Pages.PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, CancellationToken ct) =>
+    public Task<IReadOnlyList<Aml.Core.PublicTextReading.Documents.DocumentReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, CancellationToken ct) =>
         Receiver.SubmitAsync(canonicalUrls, ct);
 
-    public Task<Aml.Core.PublicTextReading.Pages.PageRecord?> GetAsync(PageId pageId, CancellationToken ct) => Receiver.GetAsync(pageId, ct);
+    public Task<Aml.Core.PublicTextReading.Documents.DocumentRecord?> GetAsync(DocumentId documentId, CancellationToken ct) => Receiver.GetAsync(documentId, ct);
 
-    public async Task<Aml.Services.Ports.PageUnderJob> StoredAsync(PageId pageId, CancellationToken ct) => (await store.GetAsync(pageId, ct))!;
+    public async Task<Aml.Services.Ports.DocumentUnderJob> StoredAsync(DocumentId documentId, CancellationToken ct) => (await store.GetAsync(documentId, ct))!;
 
-    public IAsyncEnumerable<Aml.Core.PublicTextReading.Pages.SettledPage> GetAllAsync(IReadOnlyList<PageId> pageIds, TimeSpan wait, CancellationToken ct) =>
-        Receiver.GetAllAsync(pageIds, wait, ct);
+    public IAsyncEnumerable<Aml.Core.PublicTextReading.Documents.SettledDocument> GetAllAsync(IReadOnlyList<DocumentId> documentIds, TimeSpan wait, CancellationToken ct) =>
+        Receiver.GetAllAsync(documentIds, wait, ct);
 
     public Task RunBoundAsync(CancellationToken ct) =>
-        store.SubmittedAsync([], transient: true, clock.GetUtcNow(), clock.GetUtcNow() - Aml.Services.PublicTextReading.Pages.PageReceiver.TransientFor, ct);
+        store.SubmittedAsync([], transient: true, clock.GetUtcNow(), clock.GetUtcNow() - Aml.Services.PublicTextReading.Documents.DocumentReceiver.TransientFor, ct);
 
-    public Task FetchAsync(Aml.Services.PublicTextReading.Pages.PageJob job, JobId? jobId, bool lastAttempt, Func<Task> beforeWrite, CancellationToken ct, DateTimeOffset? deadline = null) =>
+    public Task FetchAsync(Aml.Services.PublicTextReading.Documents.PageJob job, JobId? jobId, bool lastAttempt, Func<Task> beforeWrite, CancellationToken ct, DateTimeOffset? deadline = null) =>
         Fetcher.FetchAsync(job, jobId!, lastAttempt, beforeWrite, ct, deadline);
 }
 

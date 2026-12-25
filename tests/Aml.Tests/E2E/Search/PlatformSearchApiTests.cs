@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.Search;
 using Aml.Infra.PublicTextReading.Web.Fetch;
 using Aml.Infra.Search.Platform;
@@ -47,29 +47,29 @@ public sealed class PlatformSearchApiTests
     [Theory]
     [InlineData("", false)]
     [InlineData(",\"includeText\":true", true)]
-    public async Task A_kept_page_is_read_here_and_comes_in_the_search_s_own_answer(string includeText, bool text)
+    public async Task A_kept_document_is_read_here_and_comes_in_the_search_s_own_answer(string includeText, bool text)
     {
         var ct = TestContext.Current.CancellationToken;
         const string url = "https://news.example.test/s/1";
-        var pageId = PageId.Of(url).ToString();
+        var documentId = DocumentId.Of(url).ToString();
         await using var host = Platform(new FakeProvider(() => new WebSearchAnswer([new(1, url, "標題", null)])));
         using var client = host.CreateClient();
 
         using var answer = await client.PostAsync("/v1/searches", Json($$"""{"query":"{{Name}}","count":10,"waitSeconds":60{{includeText}}}"""), ct);
 
         var lines = (await LinesAsync(answer, ct)).Where(l => l["waiting"] is null).ToList();
-        Assert.Equal((3, pageId, "KEPT"), (lines.Count, (string?)lines[0]["results"]![0]!["pageId"], (string?)lines[0]["results"]![0]!["outcome"]));
+        Assert.Equal((3, documentId, "ALLOWED"), (lines.Count, (string?)lines[0]["results"]![0]!["documentId"], (string?)lines[0]["results"]![0]!["outcome"]));
         var document = lines[1]["document"]!;
-        Assert.Equal((pageId, "READ", "張文華", text), ((string?)lines[1]["pageId"], (string?)document["status"], (string?)document["persons"]![0]!["name"], document["text"] is not null));
+        Assert.Equal((documentId, "READ", "張文華", text), ((string?)lines[1]["documentId"], (string?)document["status"], (string?)document["persons"]![0]!["name"], document["text"] is not null));
         Assert.True((bool)lines[2]["complete"]!);
         await using var db = new Microsoft.Data.Sqlite.SqliteConnection(host.ConnectionString);
-        Assert.Equal(1, await Dapper.SqlMapper.ExecuteScalarAsync<long>(db, "SELECT SUM(transient) FROM web_page"));
+        Assert.Equal(1, await Dapper.SqlMapper.ExecuteScalarAsync<long>(db, "SELECT SUM(transient) FROM document"));
         Microsoft.Data.Sqlite.SqliteConnection.ClearPool(db);
     }
 
     [Theory]
     [InlineData("/v1/searches", """{"query":"q","count":10,"waitSeconds":60}""", "results")]
-    [InlineData("/v1/documents", """{"urls":["https://news.example.test/s/1"],"waitSeconds":60}""", "pages")]
+    [InlineData("/v1/documents", """{"urls":["https://news.example.test/s/1"],"waitSeconds":60}""", "documents")]
     public async Task A_caller_that_accepts_json_alone_is_answered_the_head_line_and_nothing_after_it(string path, string body, string field)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -89,7 +89,7 @@ public sealed class PlatformSearchApiTests
         var ct = TestContext.Current.CancellationToken;
         var longUrl = "https://news.example.test/" + new string('a', 3000);
         var provider = new FakeProvider(() => new WebSearchAnswer(
-            [new(1, "https://blog.example.org/s/1", "標題", "摘要"), new(2, null, null, null, PageProblems.Unreachable), new(3, longUrl, new string('題', 301), null)], "<div></div>"));
+            [new(1, "https://blog.example.org/s/1", "標題", "摘要"), new(2, null, null, null, DocumentProblems.Unreachable), new(3, longUrl, new string('題', 301), null)], "<div></div>"));
         var log = new EveryLog();
         await using var host = Platform(provider, log);
         using var client = host.CreateClient();

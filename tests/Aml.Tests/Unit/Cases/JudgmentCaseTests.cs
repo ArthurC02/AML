@@ -3,7 +3,7 @@ using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.JudgmentLookups;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading.Lookups;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.Cases.Txt;
 using Aml.Services.Ports;
 
@@ -15,16 +15,16 @@ public class JudgmentCaseTests
     private const string Name = "司徒明德";
     private const string Key = "JY:TPDM,115,金訴,1,20260615,1-1";
 
-    private static PageRecord Judgment()
+    private static DocumentRecord Judgment()
     {
-        var read = LookupPages.Judgment($"被告{Name}犯詐欺取財罪，處有期徒刑一年。");
-        return read with { ContentHash = PageSnapshots.TextHash(read.Text!), Persons = [.. read.Persons!.Select((p, i) => p with { ProfileKey = ProfileKey.PagePerson(read.PageId, i + 1, read.JudgmentId) })] };
+        var read = DocumentLookups.Judgment($"被告{Name}犯詐欺取財罪，處有期徒刑一年。");
+        return read with { ContentHash = DocumentSnapshots.TextHash(read.Text!), Persons = [.. read.Persons!.Select((p, i) => p with { ProfileKey = ProfileKey.DocumentPerson(read.DocumentId, i + 1, read.JudgmentId) })] };
     }
 
-    private static CaseInput Input(PageRecord judgment, JudgmentLookup? lookup = null)
+    private static CaseInput Input(DocumentRecord judgment, JudgmentLookup? lookup = null)
     {
         var files = ListSearchFiles.Case(Name);
-        files[PageSnapshots.JudgmentFileName(judgment.PageId)] = PageSnapshots.Write(judgment);
+        files[DocumentSnapshots.JudgmentFileName(judgment.DocumentId)] = DocumentSnapshots.Write(judgment);
         if (lookup is not null) files[JudgmentLookupFile.FileName] = JudgmentLookupFile.Write(lookup);
         return TxtCaseReader.ReadFiles(files);
     }
@@ -36,28 +36,28 @@ public class JudgmentCaseTests
 
         var analysis = CaseAnalyzer.Analyze(Input(judgment), TestDates.AsOf);
 
-        var person = Assert.Single(Assert.Single(analysis.Pages!).Persons);
+        var person = Assert.Single(Assert.Single(analysis.Documents!).Persons);
         Assert.Equal((Name, true, RetrievalMode.SourceJudgment), (person.Name, person.Candidate, person.Mode));
         Assert.Equal(Key, Assert.Single(analysis.Hits).Profile.ProfileKey.ToString());
-        Assert.Equal($"裁判書_{judgment.PageId}.json", PageSnapshots.JudgmentFileName(judgment.PageId));
+        Assert.Equal($"裁判書_{judgment.DocumentId}.json", DocumentSnapshots.JudgmentFileName(judgment.DocumentId));
     }
 
     [Fact]
     public void A_judgment_is_decided_as_the_same_text_on_a_web_page_and_never_worded_a_web_page()
     {
         var judgment = Judgment();
-        var web = LookupPages.Of(judgment.Text!) with { ContentHash = judgment.ContentHash };
+        var web = DocumentLookups.Of(judgment.Text!) with { ContentHash = judgment.ContentHash };
         var files = ListSearchFiles.Case(Name);
-        files[PageSnapshots.FoundFileName(web.PageId)] = PageSnapshots.Write(web);
+        files[DocumentSnapshots.FoundFileName(web.DocumentId)] = DocumentSnapshots.Write(web);
 
-        var (court, page) = (Input(judgment), TxtCaseReader.ReadFiles(files));
-        var (ofCourt, ofPage) = (CaseAnalyzer.Analyze(court, TestDates.AsOf), CaseAnalyzer.Analyze(page, TestDates.AsOf));
+        var (court, document) = (Input(judgment), TxtCaseReader.ReadFiles(files));
+        var (ofCourt, ofDocument) = (CaseAnalyzer.Analyze(court, TestDates.AsOf), CaseAnalyzer.Analyze(document, TestDates.AsOf));
 
-        Assert.Equal((ofPage.Hits[0].Identity.Decision, ofPage.Hits[0].PairResult), (ofCourt.Hits[0].Identity.Decision, ofCourt.Hits[0].PairResult));
+        Assert.Equal((ofDocument.Hits[0].Identity.Decision, ofDocument.Hits[0].PairResult), (ofCourt.Hits[0].Identity.Decision, ofCourt.Hits[0].PairResult));
         var told = ExplanationBuilder.Build(court, ofCourt).Hits[0].Summary.ToString()!;
         Assert.Contains($"法院裁判書的人物 {Key}", told, StringComparison.Ordinal);
         Assert.DoesNotContain("網頁", told, StringComparison.Ordinal);
-        Assert.Contains("收到網頁的人物 WEB:", ExplanationBuilder.Build(page, ofPage).Hits[0].Summary.ToString()!, StringComparison.Ordinal);
+        Assert.Contains("收到網頁的人物 WEB:", ExplanationBuilder.Build(document, ofDocument).Hits[0].Summary.ToString()!, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -82,13 +82,13 @@ run "platform" {
   assert {
     condition = { for k, m in google_storage_bucket_iam_member.objects : k => [m.role, m.member, m.condition[0].expression] } == {
       evidence-api = ["roles/storage.objectViewer", "serviceAccount:aml-evidence-api@example-project.iam.gserviceaccount.com",
-      "resource.name.startsWith(\"projects/_/buckets/example-project-aml-documents/objects/pages/\") || resource.name.startsWith(\"projects/_/buckets/example-project-aml-documents/objects/judgments/\")"]
+      "resource.name.startsWith(\"projects/_/buckets/example-project-aml-documents/objects/documents/\") || resource.name.startsWith(\"projects/_/buckets/example-project-aml-documents/objects/judgments/\")"]
       search = ["roles/storage.objectUser", "serviceAccount:aml-search@example-project.iam.gserviceaccount.com",
-      "resource.name.startsWith(\"projects/_/buckets/example-project-aml-documents/objects/pages/\") || resource.name.startsWith(\"projects/_/buckets/example-project-aml-documents/objects/pending/\") || resource.name.startsWith(\"projects/_/buckets/example-project-aml-documents/objects/transient/\") || resource.name.startsWith(\"projects/_/buckets/example-project-aml-documents/objects/judgments/\")"]
+      "resource.name.startsWith(\"projects/_/buckets/example-project-aml-documents/objects/documents/\") || resource.name.startsWith(\"projects/_/buckets/example-project-aml-documents/objects/pending/\") || resource.name.startsWith(\"projects/_/buckets/example-project-aml-documents/objects/transient/\") || resource.name.startsWith(\"projects/_/buckets/example-project-aml-documents/objects/judgments/\")"]
       acquisition = ["roles/storage.objectUser", "serviceAccount:aml-acquisition@example-project.iam.gserviceaccount.com",
-      "resource.name.startsWith(\"projects/_/buckets/example-project-aml-documents/objects/pages/\") || resource.name.startsWith(\"projects/_/buckets/example-project-aml-documents/objects/pending/\") || resource.name.startsWith(\"projects/_/buckets/example-project-aml-documents/objects/sites/\")"]
+      "resource.name.startsWith(\"projects/_/buckets/example-project-aml-documents/objects/documents/\") || resource.name.startsWith(\"projects/_/buckets/example-project-aml-documents/objects/pending/\") || resource.name.startsWith(\"projects/_/buckets/example-project-aml-documents/objects/sites/\")"]
     }
-    error_message = "evidence-api only reads page objects and how far the collection has come; the two others write pages/ and pending/, search also transient/ and judgments/, acquisition sites/, and nothing else."
+    error_message = "evidence-api only reads document objects and how far the collection has come; the two others write documents/ and pending/, search also transient/ and judgments/, acquisition sites/, and nothing else."
   }
 
   assert {
@@ -236,9 +236,9 @@ run "platform" {
     condition = (
       length(google_storage_bucket.documents.lifecycle_rule) == 1
       && one(google_storage_bucket.documents.lifecycle_rule[0].condition).days_since_custom_time == 2
-      && toset(one(google_storage_bucket.documents.lifecycle_rule[0].condition).matches_prefix) == toset(["pages/", "sites/"])
+      && toset(one(google_storage_bucket.documents.lifecycle_rule[0].condition).matches_prefix) == toset(["documents/", "sites/"])
     )
-    error_message = "With no retention set, nothing deletes a kept page by age, the backstop comes after the code's own bound, and a site's stale turn goes with it."
+    error_message = "With no retention set, nothing deletes a kept document by age, the backstop comes after the code's own bound, and a site's stale turn goes with it."
   }
 
   assert {

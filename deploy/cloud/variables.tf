@@ -173,8 +173,8 @@ variable "alert_channels" {
   type        = list(string)
 }
 
-variable "kept_page_retention_days" {
-  description = "Days after its last write a page object is deleted. Unset, nothing expires. It covers the page objects only, not the BigQuery facts."
+variable "kept_document_retention_days" {
+  description = "Days after its last write a document object is deleted. Unset, nothing expires. It covers the document objects only, not the BigQuery facts."
   type        = number
   default     = null
 }

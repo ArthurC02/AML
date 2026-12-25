@@ -1,5 +1,5 @@
 {
-  "$id": "aml:AnalysisLineage:v18",
+  "$id": "aml:AnalysisLineage:v19",
   "type": [
     "object",
     "null"
@@ -152,7 +152,7 @@
       ],
       "default": null
     },
-    "pages": {
+    "documents": {
       "description": "分析所用的網頁與裁判書及其內文版本；固定在案件輸入檔中，重新分析讀同一版本；都沒有時省略",
       "type": [
         "array",
@@ -164,7 +164,7 @@
           "null"
         ],
         "properties": {
-          "pageId": {
+          "documentId": {
             "description": "文件編號",
             "type": "string"
           },
@@ -193,7 +193,7 @@
           }
         },
         "required": [
-          "pageId",
+          "documentId",
           "url",
           "textHash"
         ]

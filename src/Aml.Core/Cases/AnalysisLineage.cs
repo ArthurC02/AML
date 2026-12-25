@@ -19,8 +19,8 @@ public sealed record ProfileUse(
     [property: Description("相同內容的名單庫版本；只來自案件檔時為 null")] int? ListVersion,
     [property: Description("正規化匯出文字的 SHA-256，與名單庫的內容雜湊同一算法")] string? ContentHash);
 
-public sealed record PageUse(
-    [property: Description("文件編號")] PageId PageId,
+public sealed record DocumentUse(
+    [property: Description("文件編號")] DocumentId DocumentId,
     [property: Description("網頁的正規化網址，或裁判書的公開網址")] string Url,
     [property: Description("取得時間")] DateTimeOffset? FetchedAt,
     [property: Description("回應內容的 SHA-256")] string? ContentHash,
@@ -49,7 +49,7 @@ public sealed record AnalysisLineage(
     [property: Description("比對權重（Fellegi-Sunter）參數集版本（Identity:FellegiSunterParameters）")] string MatchWeightParameters,
     [property: Description("說明中證據分數所用的評分規則版本（提案，未核准；只說明證據，不判定）")] string ScorePolicyVersion,
     [property: Description("讀了附加新聞的新聞模型版本；未設定模型或沒有命中附有新聞時為 null")] string? NewsModelVersion = null,
-    [property: Description("分析所用的網頁與裁判書及其內文版本；固定在案件輸入檔中，重新分析讀同一版本；都沒有時省略")] IReadOnlyList<PageUse>? Pages = null)
+    [property: Description("分析所用的網頁與裁判書及其內文版本；固定在案件輸入檔中，重新分析讀同一版本；都沒有時省略")] IReadOnlyList<DocumentUse>? Documents = null)
 {
     public const string ListDatabase = "LIST_DATABASE";
     public const string CaseFiles = "CASE_FILES";
@@ -58,7 +58,7 @@ public sealed record AnalysisLineage(
         IdentityRules? rules = null) => new(
         InputFilesByName(input), profiles, SourceConditions.PolicyVersion, CodeCatalog.Version, StoredFormat.Version, appVersion, asOf,
         NameFrequencyUse.Of((rules ?? IdentityRules.Default).NameFrequency), (rules ?? IdentityRules.Default).MatchWeight.Version, ScoringPolicy.Proposed.Version,
-        Pages: input.Pages?.Select(p => new PageUse(p.PageId, p.Url, p.FetchedAt, p.ContentHash, PageSnapshots.TextHash(p.Text!))).ToList());
+        Documents: input.Documents?.Select(p => new DocumentUse(p.DocumentId, p.Url, p.FetchedAt, p.ContentHash, DocumentSnapshots.TextHash(p.Text!))).ToList());
 
     private static List<InputFile> InputFilesByName(CaseInput input) =>
         (input.SourceHashes ?? new Dictionary<string, string>()).OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => new InputFile(f.Key, f.Value)).ToList();

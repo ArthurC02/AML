@@ -14,7 +14,7 @@ internal static class OneProcessRole
         batchOptions.Validate();
         builder.Services.AddReadings(builder.Configuration, batchOptions);
         builder.Services.AddDatabase(builder.Configuration, "aml-platform.db");
-        builder.Services.AddPageReading();
+        builder.Services.AddDocumentReading();
         builder.Services.AddGroundingSearch(builder.Configuration);
         builder.Services.AddJobWorker(batchOptions);
     }

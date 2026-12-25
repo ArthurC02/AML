@@ -3,7 +3,7 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.PartiesAndLists;
 
-[Unit(typeof(NameFrequency), typeof(NameTables))]
+[Unit(typeof(NameFrequencyProfile), typeof(NameTables))]
 public class NameFrequencyTests
 {
     private static readonly NameFrequencyProfile Taiwan = NameFrequencyProfiles.Taiwan;
@@ -12,7 +12,7 @@ public class NameFrequencyTests
 
     [Fact]
     public void Variant_and_simplified_forms_fold_to_the_table_key() =>
-        Assert.Equal(1_239_880, NameFrequency.Estimate("张文华", Gender.Male, Taiwan, DependenceFactor)!.SurnameHolders);
+        Assert.Equal(1_239_880, Taiwan.Estimate("张文华", Gender.Male, DependenceFactor)!.SurnameHolders);
 
     [Fact]
     public void Rows_that_fold_to_one_key_add_up() =>
@@ -22,7 +22,7 @@ public class NameFrequencyTests
     [InlineData("阮", Gender.Male)]
     [InlineData("阮彥澄", null)]
     public void Under_two_characters_or_no_gender_cannot_be_estimated(string name, Gender? gender) =>
-        Assert.Null(NameFrequency.Estimate(name, gender, Taiwan, DependenceFactor));
+        Assert.Null(Taiwan.Estimate(name, gender, DependenceFactor));
 
     [Theory]
     [InlineData("阮彥澄", true)]

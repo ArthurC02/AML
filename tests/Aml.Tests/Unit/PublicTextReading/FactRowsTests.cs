@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.PublicTextReading.GoogleCloud.Facts;
 
 namespace Aml.Tests.Unit.PublicTextReading;
@@ -7,10 +7,10 @@ namespace Aml.Tests.Unit.PublicTextReading;
 [Unit(typeof(FactRows), typeof(FactTables), typeof(FactColumn), typeof(FactReading))]
 public class FactRowsTests
 {
-    private static readonly string Document = $"\"WEB:{FactPages.Id}\"";
-    private static readonly string Extraction = $"\"WEB:{FactPages.Id}@{FactPages.ReadAtText}\"";
+    private static readonly string Document = $"\"WEB:{FactDocuments.Id}\"";
+    private static readonly string Extraction = $"\"WEB:{FactDocuments.Id}@{FactDocuments.ReadAtText}\"";
 
-    private static IReadOnlyList<FactRow> Rows(PageRecord page) => [.. FactRows.Of(new FactReading(page, FactPages.ReadAt)).Where(r => r.Table != FactTables.NameKey)];
+    private static IReadOnlyList<FactRow> Rows(DocumentRecord document) => [.. FactRows.Of(new FactReading(document, FactDocuments.ReadAt)).Where(r => r.Table != FactTables.NameKey)];
 
     private static void Holds(FactRow row, string column, string expected) =>
         Assert.Equal(expected, JsonDocument.Parse(row.Json).RootElement.GetProperty(column).GetRawText());
@@ -77,7 +77,7 @@ public class FactRowsTests
     [InlineData(6, "prompt_hash", "null")]
     [InlineData(6, "read_at", "'2026-12-04T01:30:05.000000Z'")]
     [InlineData(6, "findings", "[]")]
-    public void A_column_holds_what_the_contract_says(int row, string column, string expected) => Holds(Rows(FactPages.Full())[row], column, Quoted(expected));
+    public void A_column_holds_what_the_contract_says(int row, string column, string expected) => Holds(Rows(FactDocuments.Full())[row], column, Quoted(expected));
 
     [Theory]
     [InlineData(2, "party", "null")]
@@ -94,12 +94,12 @@ public class FactRowsTests
     [InlineData(4, "dates", "[{'text':'日前','value':null,'precision':null}]")]
     [InlineData(5, "event_n", "3")]
     [InlineData(5, "dates", "[]")]
-    public void A_value_not_read_stays_missing(int row, string column, string expected) => Holds(Rows(FactPages.Full())[row], column, Quoted(expected));
+    public void A_value_not_read_stays_missing(int row, string column, string expected) => Holds(Rows(FactDocuments.Full())[row], column, Quoted(expected));
 
     [Fact]
-    public void A_page_with_no_publication_date_says_so()
+    public void A_document_with_no_publication_date_says_so()
     {
-        var document = Rows(FactPages.Read())[0];
+        var document = Rows(FactDocuments.Read())[0];
 
         Holds(document, "published_on", "null");
         Holds(document, "published_on_precision", "null");
@@ -108,14 +108,14 @@ public class FactRowsTests
 
     [Fact]
     public void The_document_comes_first_and_the_extraction_last() =>
-        Assert.Equal(["document", "person", "person", "event", "event", "event", "extraction"], Rows(FactPages.Full()).Select(r => r.Table.Name));
+        Assert.Equal(["document", "person", "person", "event", "event", "event", "extraction"], Rows(FactDocuments.Full()).Select(r => r.Table.Name));
 
     [Theory]
-    [InlineData(PageStatus.Refused, "NOT_FOUND", "\"REFUSED\"")]
-    [InlineData(PageStatus.Failed, "UNREACHABLE", "\"FAILED\"")]
-    public void A_page_not_read_is_a_document_row_only(PageStatus status, string problem, string expected)
+    [InlineData(DocumentStatus.Refused, "NOT_FOUND", "\"REFUSED\"")]
+    [InlineData(DocumentStatus.Failed, "UNREACHABLE", "\"FAILED\"")]
+    public void A_document_not_read_is_a_document_row_only(DocumentStatus status, string problem, string expected)
     {
-        var row = Assert.Single(Rows(new PageRecord(FactPages.Id, FactPages.Url, status, FactPages.Fetched, problem, FetchedAt: FactPages.Fetched)));
+        var row = Assert.Single(Rows(new DocumentRecord(FactDocuments.Id, FactDocuments.Url, status, FactDocuments.Fetched, problem, FetchedAt: FactDocuments.Fetched)));
 
         Assert.Equal("document", row.Table.Name);
         Holds(row, "status", expected);
@@ -127,14 +127,14 @@ public class FactRowsTests
     [Theory]
     [InlineData("fetched_at")]
     [InlineData("content_hash")]
-    public void A_required_value_the_page_lacks_is_named_and_nothing_stands_in_for_it(string column)
+    public void A_required_value_the_document_lacks_is_named_and_nothing_stands_in_for_it(string column)
     {
-        var page = column == "fetched_at" ? FactPages.Full() with { FetchedAt = null } : FactPages.Full() with { ContentHash = null };
+        var document = column == "fetched_at" ? FactDocuments.Full() with { FetchedAt = null } : FactDocuments.Full() with { ContentHash = null };
 
-        Assert.Equal($"The page has no value for {column}, which its row must have.", Assert.Throws<InvalidDataException>(() => Rows(page)).Message);
+        Assert.Equal($"The page has no value for {column}, which its row must have.", Assert.Throws<InvalidDataException>(() => Rows(document)).Message);
     }
 
     [Fact]
     public void An_instant_is_cut_to_the_microsecond_the_store_keeps() =>
-        Assert.Equal("2026-12-04T01:30:05.123456Z", new FactReading(FactPages.Read(), FactPages.ReadAt.AddTicks(1234567)).ReadAt);
+        Assert.Equal("2026-12-04T01:30:05.123456Z", new FactReading(FactDocuments.Read(), FactDocuments.ReadAt.AddTicks(1234567)).ReadAt);
 }

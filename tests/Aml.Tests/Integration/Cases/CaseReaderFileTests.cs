@@ -280,14 +280,14 @@ public class CaseReaderFileTests
     [InlineData("big5 bytes")]
     [InlineData("stored text")]
     [InlineData("utf-16")]
-    public void A_page_reads_the_same_as_uploaded_bytes_or_as_stored_text(string form)
+    public void A_document_reads_the_same_as_uploaded_bytes_or_as_stored_text(string form)
     {
-        const string Page = "<html><head><meta charset=\"big5\"></head><body><table><tr><th>本地名稱</th><td>鐘仁聲</td></tr></table></body></html>";
+        const string Document = "<html><head><meta charset=\"big5\"></head><body><table><tr><th>本地名稱</th><td>鐘仁聲</td></tr></table></body></html>";
         var bytes = form switch
         {
-            "big5 bytes" => Big5.GetBytes(Page),
-            "stored text" => Encoding.UTF8.GetBytes(Page),
-            _ => [.. Encoding.Unicode.Preamble, .. Encoding.Unicode.GetBytes(Page)],
+            "big5 bytes" => Big5.GetBytes(Document),
+            "stored text" => Encoding.UTF8.GetBytes(Document),
+            _ => [.. Encoding.Unicode.Preamble, .. Encoding.Unicode.GetBytes(Document)],
         };
         var input = Read("GC-11", [], new Dictionary<string, byte[]> { ["客戶-背景資料.html"] = bytes }, remove: [Customer]);
         Assert.Contains("鐘仁聲", input.Subject.Names);

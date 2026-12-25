@@ -33,12 +33,13 @@ public static class RevisionChanges
         a.Hits.Select(h => new PairSnapshot(h.Profile.ProfileKey, h.PairResult, h.Leaning, h.Identity.Decision,
             h.Identity.ReasonCodes.Concat(h.PairReasonCodes).Where(c => c != AssessmentPolicy.LeaningCode(h.Leaning)).ToList())).ToList();
 
-    public static IReadOnlyList<PairChange> Compare(IReadOnlyList<PairSnapshot> previous, IReadOnlyList<PairSnapshot> current)
+    /// <param name="notEvaluated">The current analysis could not evaluate these: their pairs are not removed.</param>
+    public static IReadOnlyList<PairChange> Compare(IReadOnlyList<PairSnapshot> previous, IReadOnlyList<PairSnapshot> current, IReadOnlyList<ProfileKey> notEvaluated)
     {
         var before = previous.ToDictionary(p => p.ProfileKey);
         var after = current.ToDictionary(p => p.ProfileKey);
         var changed = after.SelectMany(x => Changes(x.Key, before.GetValueOrDefault(x.Key), x.Value));
-        var removed = before.Where(x => !after.ContainsKey(x.Key)).Select(x => Change(x.Key, PairChangeKind.Removed, EnumCodes.Code(x.Value.PairResult), null, x.Value.Leaning));
+        var removed = before.Where(x => !after.ContainsKey(x.Key) && !notEvaluated.Contains(x.Key)).Select(x => Change(x.Key, PairChangeKind.Removed, EnumCodes.Code(x.Value.PairResult), null, x.Value.Leaning));
         return changed.Concat(removed).ToList();
     }
 

@@ -9,28 +9,37 @@ internal static partial class Boilerplate
 {
     private const double MostOfPage = 0.5;
 
-    // Boilerplate is removed only while it is not most of the page: a wrapper named "no-sidebar" or a WebForms <form>
-    // around everything stays.
+    // A large element may be a wrapper around the page (named "no-sidebar", say): LargeBoilerplate tells which goes.
     public static void Remove(IElement body)
     {
-        var counts = ElementCounts.Sum(body);
+        var counts = LargeBoilerplate.RemoveOthersText(body);
         var page = counts[body].Visible;
-        foreach (var e in body.QuerySelectorAll(string.Join(',', NeverContent)).ToList()) RemoveSmall(e, counts, page);
-        foreach (var e in body.QuerySelectorAll("[class],[id]").ToList()) RemoveSmallNamed(e, counts, page);
+        foreach (var e in body.QuerySelectorAll(string.Join(',', NeverContent)).Where(e => Small(e, counts, page)).ToList()) RemoveKeepingLead(e, counts);
+        foreach (var e in body.QuerySelectorAll("[class],[id]").Where(e => Small(e, counts, page) && Named(e)).ToList()) RemoveKeepingLead(e, counts);
     }
 
-    private static bool Small(IElement e, Dictionary<IElement, ElementCounts> counts, int page) =>
+    public static bool Small(IElement e, Dictionary<IElement, ElementCounts> counts, int page) =>
         counts.TryGetValue(e, out var c) && c.Visible < page * MostOfPage;
 
-    private static void RemoveSmall(IElement e, Dictionary<IElement, ElementCounts> counts, int page)
+    // An article's own header may hold its lead paragraph.
+    private static void RemoveKeepingLead(IElement e, Dictionary<IElement, ElementCounts> counts)
     {
-        if (Small(e, counts, page)) e.Remove();
+        var lead = IsArticleHeader(e) ? MainContainer.Paragraphs(e, counts).Where(p => p.LocalName == "p").ToArray<INode>() : [];
+        if (lead.Length > 0) e.Before(lead);
+        e.Remove();
     }
 
-    private static void RemoveSmallNamed(IElement e, Dictionary<IElement, ElementCounts> counts, int page)
-    {
-        if (Small(e, counts, page) && Named(e)) e.Remove();
-    }
+    /// <summary>An element that is never the wrapper around the article, however much text it holds: one that never holds content,
+    /// or a block named as comments or related articles.</summary>
+    public static bool IsOthersText(IElement e) => !IsArticleHeader(e)
+        && (NeverContent.Contains(e.LocalName) || (TextLines.Blocks.Contains(e.LocalName) && NamedAsOthers(e)));
+
+    /// <summary>Named as comments or related articles.</summary>
+    public static bool NamedAsOthers(IElement e) => Names(e).Any(OthersTokens.Contains);
+
+    /// <summary>A header inside an article or the main element, named as nothing else, is the article's own.</summary>
+    public static bool IsArticleHeader(IElement e) => (e.LocalName == HeaderName || Named(e))
+        && Names(e).All(n => n.Equals(HeaderName, StringComparison.OrdinalIgnoreCase)) && e.ParentElement?.Closest("article,main") is not null;
 
     // A link list inside the main text (相關新聞, 分享, 上一則/下一則) is not text.
     public static void RemoveLinkLists(IElement main, Dictionary<IElement, ElementCounts> counts)
@@ -44,16 +53,16 @@ internal static partial class Boilerplate
     }
 
     // Whole tokens, so "shareholder" is not "share".
-    public static bool Named(IElement e)
-    {
-        var tokens = Tokens().Split($"{e.ClassName} {e.Id}");
-        var i = 0;
-        while (i < tokens.Length && !BoilerplateTokens.Contains(tokens[i])) i++;
-        return i < tokens.Length;
-    }
+    public static bool Named(IElement e) => Names(e).Any();
+
+    private static IEnumerable<string> Names(IElement e) => Tokens().Split($"{e.ClassName} {e.Id}").Where(BoilerplateTokens.Contains);
+
+    private const string HeaderName = "header";
+
+    private static readonly HashSet<string> OthersTokens = new(["comment", "comments", "related"], StringComparer.OrdinalIgnoreCase);
 
     private static readonly string[] NeverContent =
-        ["script", "style", "noscript", "iframe", "svg", "button", "input", "select", "textarea", "nav", "header", "footer", "aside", "template", "object", "embed", "map", "dialog"];
+        ["iframe", "svg", "input", "select", "textarea", "nav", "header", "footer", "aside", "object", "embed", "map", "dialog"];
 
     private static readonly HashSet<string> BoilerplateTokens = new(
         ["nav", "navbar", "navigation", "menu", "submenu", "footer", "header", "sidebar", "breadcrumb", "breadcrumbs", "share", "sharing", "social",

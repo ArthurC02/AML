@@ -67,6 +67,7 @@ docker compose -f deploy/compose.yaml up --build   # both hosts as containers, t
 tofu fmt -check -recursive deploy/cloud && tofu -chdir=deploy/cloud init -backend=false && tofu -chdir=deploy/cloud validate   # cloud definitions, syntax only
 kubectl kustomize deploy/onprem                    # on-premises definitions, rendered offline
 dotnet run -c Release --project tools/Aml.StageEval -- <llm answers> out=<dir>   # stage vote per measured set (skill measure-stage)
+powershell -File harness/check-models.ps1 [-Jar <tla2tools.jar>]   # TLA+ model of the search job, by hand when that job, the lease or the page store changes (poc-delivery-plan.md#model-of-the-search-job)
 powershell -File harness/mutate.ps1 -File IdentityAdjudication/DecisionOrder/IdentityDecisionPolicy.cs [-Kind Unit] [-Module <module>] [-All]   # mutation test one file against its module's Unit tests only (a subset build set in Stryker's process alone; -All the whole suite; poc-delivery-plan.md#measuring-the-tests)
 ```
 

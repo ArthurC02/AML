@@ -39,7 +39,7 @@ public class GoldenMetricsTests
             var e = ExplanationBuilder.Build(input, a);
             rows += input.Rows.Count;
             pairs.AddRange(a.Hits.Zip(e.Hits, (h, x) => (gc, h, x, truth)));
-            if (RevisionChanges.Compare(RevisionChanges.Snapshot(a), RevisionChanges.Snapshot(CaseAnalyzer.Analyze(input, TestDates.AsOf))).Count == 0) stableCases++;
+            if (RevisionChanges.Compare(RevisionChanges.Snapshot(a), RevisionChanges.Snapshot(CaseAnalyzer.Analyze(input, TestDates.AsOf)), []).Count == 0) stableCases++;
         }
 
         var autoNoMatch = pairs.Where(p => p.Hit.PairResult == ScreeningAssessment.NoHit).ToList();

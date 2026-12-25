@@ -11,11 +11,11 @@ internal sealed class TableGrid(VisibleText text)
     private int _cells;
     private long _characters;
 
-    public List<List<string>> Of(IHtmlTableElement table)
+    public List<List<string>> Of(IEnumerable<IHtmlTableRowElement> rows)
     {
         var grid = new List<List<string>>();
         var carried = new Dictionary<int, (string Value, int Rows)>();
-        foreach (var tableRow in table.Rows.Where(r => !HiddenContent.Is(r))) grid.Add(Row(tableRow, carried));
+        foreach (var tableRow in rows) grid.Add(Row(tableRow, carried));
         return grid;
     }
 

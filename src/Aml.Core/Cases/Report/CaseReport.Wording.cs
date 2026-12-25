@@ -64,7 +64,7 @@ public sealed partial record CaseReport
         public const string FullContent = "完整：含識別值與比對值，依個人資料規定保管";
         public const string SummaryContent = "摘要：不含識別值與比對值，個人資料只含姓名";
         public const string Changes = "與前一生效 revision 的變更";
-        public const string FirstAnalysis = "第一次分析，無前一個生效 revision";
+        public const string FirstAnalysis = "無前一個生效 revision";
 
         public static string NotEffective(int? effective) =>
             $"此 revision 不是生效 revision；{(effective is { } e ? $"生效 revision 為 {e}" : "尚無生效 revision")}";

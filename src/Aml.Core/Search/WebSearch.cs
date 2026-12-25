@@ -112,7 +112,7 @@ public sealed record SearchRun(
     [property: Description("工作所屬批次（GET /api/batches/{batchId}）")] BatchId BatchId,
     [property: Description("收到搜尋要求的時間")] DateTimeOffset RequestedAt,
     [property: Description("搜尋服務名稱；搜尋前省略")] string? Provider = null,
-    [property: Description("送出查詢的時間；搜尋前省略")] DateTimeOffset? SearchedAt = null,
+    [property: Description("搜尋完成並將保留的網頁送交讀取的時間，等待網頁的時限由此起算；搜尋前省略")] DateTimeOffset? SearchedAt = null,
     [property: Description("完成或失敗的時間")] DateTimeOffset? CompletedAt = null,
     [property: Description("本次搜尋自己寫入的 revision；未寫入（沒有可用網頁，或網頁已在案件輸入中）時省略")] int? Revision = null,
     [property: Description("每個查詢與其結果")] IReadOnlyList<SearchQuery>? Queries = null,

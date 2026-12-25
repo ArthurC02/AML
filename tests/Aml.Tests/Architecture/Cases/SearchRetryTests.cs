@@ -164,6 +164,43 @@ public sealed class SearchRetryTests : ServiceTestBase
         Assert.Equal([PageStatus.Pending, null, PageStatus.Pending, PageStatus.Pending], waiting.Results!.Take(4).Select(r => r.PageStatus));
     }
 
+    /// <summary>The pages of <paramref name="inner"/>, whose first submits fail as a platform down does.</summary>
+    private sealed class SubmitFails(IReceivedPages inner, int failures) : IReceivedPages
+    {
+        private int _failures = failures;
+
+        public Task<IReadOnlyList<PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct) =>
+            Interlocked.Decrement(ref _failures) >= 0 ? throw new Aml.Core.SharedKernel.PlatformUnavailableException("The platform answered 503.") : inner.SubmitAsync(canonicalUrls, transient, ct);
+        public Task<PageRecord?> GetAsync(PageId pageId, CancellationToken ct) => inner.GetAsync(pageId, ct);
+        public IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<PageId> pageIds, TimeSpan wait, CancellationToken ct) => inner.GetAllAsync(pageIds, wait, ct);
+        public Task ReleaseAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) => inner.ReleaseAsync(pageIds, ct);
+    }
+
+    // The pages' submit fails twice after the search, the last retry past Search:MaxWaitMinutes: each query went out once, and
+    // the wait counts from the submit that succeeded, so the page is waited for and pinned.
+    [Fact]
+    public async Task A_failed_submit_of_the_pages_is_retried_without_searching_again()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var caseId = await CaseAsync(ct);
+        var pages = Pages();
+        var url = $"https://{Host}/s/1";
+        var provider = new FakeSearch(_ => Results(url));
+        var searches = Job(_searches, new SubmitFails(pages, 2), new SearchOptions { PageWait = TimeSpan.Zero, AllowedHosts = [Host] }, provider);
+        var run = (await searches.SubmitAsync(caseId, ct))!;
+
+        await Assert.ThrowsAsync<Aml.Core.SharedKernel.PlatformUnavailableException>(() => RunAsync(searches, run, ct));
+        await Assert.ThrowsAsync<Aml.Core.SharedKernel.PlatformUnavailableException>(() => RunAsync(searches, run, ct));
+        _clock.Advance(TimeSpan.FromMinutes(61));
+        await Assert.ThrowsAsync<PagesPendingException>(() => RunAsync(searches, run, ct));
+        Assert.Equal(_clock.GetUtcNow(), (await _searches.GetAsync(run.SearchId, ct))!.SearchedAt);
+        await FetchQueuedAsync(pages, url, ct);
+
+        Assert.Equal(2, (await RunAsync(searches, run, ct)).Revision);
+        Assert.Equal(provider.Queries.Distinct(), provider.Queries);
+        Assert.Equal(("KEPT", "PINNED"), Outcome((await _searches.GetAsync(run.SearchId, ct))!.Results![0]));
+    }
+
     // Each failure of the search call, in either mode (the provider's own, or the platform's searchWeb client), under 3 attempts:
     // unavailable is retried and the run completes once it answers, or fails with the job's code when it never does (the
     // platform without a provider answers 501, unavailable); a refusal of the query or of the request, and a provider refusing
@@ -257,8 +294,26 @@ public sealed class SearchRetryTests : ServiceTestBase
         await pages.FetchAsync(new PageJob(queued.PageId, url), (await pages.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
     }
 
-    private static Task<(CaseId CaseId, int? Revision)> RunAsync(CaseSearchJob searches, SearchRun run, CancellationToken ct, Func<Task>? beforeWrite = null) =>
-        searches.RunAsync(new SearchJob(run.SearchId), beforeWrite ?? (() => Task.CompletedTask), lastAttempt: true, ct);
+    private Task<(CaseId CaseId, int? Revision)> RunAsync(CaseSearchJob searches, SearchRun run, CancellationToken ct, Func<Task>? beforeWrite = null) =>
+        _db.RunHeldAsync(searches, run, ct, beforeWrite);
+
+    // An attempt pauses past its lease after renewing it for its first save; another takes the job and completes the run.
+    [Fact]
+    public async Task An_attempt_paused_past_its_lease_does_not_write_over_the_run_another_completed()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var caseId = await CaseAsync(ct);
+        var pages = Pages();
+        await ReadAsync(pages, $"https://{Host}/s/1", ct);
+        var searches = Search(pages, new FakeSearch(_ => Results($"https://{Host}/s/1")), Host);
+        var run = (await searches.SubmitAsync(caseId, ct))!;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => RunAsync(searches, run, ct,
+            async () => Assert.Equal(2, (await _db.RunHeldAsync(searches, run, ct, owner: "another")).Revision)));
+
+        var stored = (await _searches.GetAsync(run.SearchId, ct))!;
+        Assert.Equal((SearchRunStatus.Completed, (int?)2, 2), (stored.Status, stored.Revision, (await _cases.GetAsync(caseId, ct))!.CurrentRevision));
+    }
 
     // Two runs of one Case interleaved: A reads the Case and its input, B writes a revision with its found page, A writes. A's
     // write is refused (INPUT_SUPERSEDED: it read the Case first) and its rerun builds on B's input: both pages are pinned.
@@ -394,7 +449,7 @@ public sealed class SearchRetryTests : ServiceTestBase
         Assert.Equal(3, (await _caseService.ReanalyzeAsync(caseId, TxtCaseReader.ReadFiles(stored), ct, stored))!.CurrentRevision);
 
         // The attempt that wrote revision 2 stopped before recording COMPLETED: its retry writes nothing and records revision 2.
-        await _searches.SaveAsync((await _searches.GetAsync(first.SearchId, ct))! with { Status = SearchRunStatus.Waiting, Revision = null, CompletedAt = null }, ct);
+        await StoppedBeforeCompletionAsync(first, ct);
         Assert.Equal(2, (await RunAsync(searches, first, ct)).Revision);
         var second = (await searches.SubmitAsync(caseId, ct))!;
         Assert.Null((await RunAsync(searches, second, ct)).Revision);
@@ -464,7 +519,7 @@ public sealed class SearchRetryTests : ServiceTestBase
 
     // The attempt that wrote a run's revision stopped before recording COMPLETED.
     private async Task StoppedBeforeCompletionAsync(SearchRun run, CancellationToken ct) =>
-        await _searches.SaveAsync((await _searches.GetAsync(run.SearchId, ct))! with { Status = SearchRunStatus.Waiting, Revision = null, CompletedAt = null }, ct);
+        Assert.True(await _searches.SaveAsync((await _searches.GetAsync(run.SearchId, ct))! with { Status = SearchRunStatus.Waiting, Revision = null, CompletedAt = null }, SearchAttempts.Owner, ct));
 
     // A re-analysis on request whose files leave out the found pages: the input replaced, the search's files gone from it.
     private async Task<int> ReanalyseWithoutFoundFilesAsync(CaseService analyses, CaseId caseId, CancellationToken ct)
@@ -608,9 +663,9 @@ public sealed class SearchRetryTests : ServiceTestBase
 
         public Task QueueAsync(SearchRun run, NewJob job, CancellationToken ct) => inner.QueueAsync(run, job, ct);
         public Task<SearchRun?> GetAsync(SearchId searchId, CancellationToken ct) => inner.GetAsync(searchId, ct);
-        public Task SaveAsync(SearchRun run, CancellationToken ct) =>
-            run.Status == SearchRunStatus.Completed && Interlocked.Decrement(ref _failures) >= 0 ? throw new IOException("disk") : inner.SaveAsync(run, ct);
-        public Task SaveIntentAsync(SearchId searchId, SearchWriteIntent intent, CancellationToken ct) => inner.SaveIntentAsync(searchId, intent, ct);
+        public Task<bool> SaveAsync(SearchRun run, string leaseOwner, CancellationToken ct) =>
+            run.Status == SearchRunStatus.Completed && Interlocked.Decrement(ref _failures) >= 0 ? throw new IOException("disk") : inner.SaveAsync(run, leaseOwner, ct);
+        public Task<bool> SaveIntentAsync(SearchId searchId, SearchWriteIntent intent, string leaseOwner, CancellationToken ct) => inner.SaveIntentAsync(searchId, intent, leaseOwner, ct);
         public Task<SearchWriteIntent?> GetIntentAsync(SearchId searchId, CancellationToken ct) => inner.GetIntentAsync(searchId, ct);
     }
 

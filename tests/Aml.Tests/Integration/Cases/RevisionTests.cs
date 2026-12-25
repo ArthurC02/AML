@@ -71,7 +71,9 @@ public sealed class RevisionTests : ServiceTestBase
         Assert.Equal((2, 1), (after!.CurrentRevision, after.EffectiveRevision));
         var stored = (await _cases.GetAsync(c.CaseId, ct))!;
         Assert.Equal((2, 1), (stored.CurrentRevision, stored.EffectiveRevision));
-        Assert.Equal(ScreeningAssessment.NotEvaluated, (await _cases.GetAnalysisAsync(c.CaseId, 2, ct))!.CaseResult);
+        var partial = (await _cases.GetAnalysisAsync(c.CaseId, 2, ct))!;
+        Assert.Equal(ScreeningAssessment.NotEvaluated, partial.CaseResult);
+        Assert.Empty(partial.Explanation!.ChangesFromPreviousRevision!); // the pair could not be evaluated: it is not removed
     }
 
     [Fact]

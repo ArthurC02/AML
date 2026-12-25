@@ -577,20 +577,22 @@
     </statement>
 
     <statement id="Search.SaveRun" kind="Update">
-      <description>A grounding search run's new state, written by its SEARCH_WEB job.</description>
+      <description>A grounding search run's new state, written by its SEARCH_WEB job; no row when the attempt no longer holds the job, so one paused past its lease writes over nothing another attempt wrote.</description>
       <sql><![CDATA[
         UPDATE search_run
         SET status = @status, problem = @problem, completed_at = @completedAt, run_json = @runJson
         WHERE search_id = @searchId
+          AND EXISTS (SELECT 1 FROM job j WHERE j.job_id = search_run.job_id AND j.lease_owner = @leaseOwner AND j.status = 'RUNNING')
       ]]></sql>
     </statement>
 
     <statement id="Search.SaveWriteIntent" kind="Update">
-      <description>A run's write intent, saved by its SEARCH_WEB job before it writes a Case revision: the revision it read and the found files it writes, replacing an earlier intent.</description>
+      <description>A run's write intent, saved by its SEARCH_WEB job before it writes a Case revision: the revision it read and the found files it writes, replacing an earlier intent; no row when the attempt no longer holds the job.</description>
       <sql><![CDATA[
         UPDATE search_run
         SET write_intent = @writeIntent
         WHERE search_id = @searchId
+          AND EXISTS (SELECT 1 FROM job j WHERE j.job_id = search_run.job_id AND j.lease_owner = @leaseOwner AND j.status = 'RUNNING')
       ]]></sql>
     </statement>
 

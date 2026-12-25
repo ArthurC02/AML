@@ -2031,7 +2031,7 @@
             "items": {
               "$ref": "#/components/schemas/PairChange"
             },
-            "description": "與前一個生效 revision 的差異；第一次分析為 null"
+            "description": "與前一個生效 revision 的差異；之前沒有生效的 revision 時為 null"
           },
           "requestedPagesNotRead": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -3430,7 +3430,8 @@
       "ImportReport": {
         "required": [
           "profiles",
-          "rejected"
+          "rejected",
+          "encodingFallback"
         ],
         "type": "object",
         "properties": {
@@ -3445,6 +3446,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "encodingFallback": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "不是 UTF-8、改以 CP950（Big5）讀取的檔名，請檢查內容是否為亂碼"
           }
         }
       },
@@ -5780,7 +5788,7 @@
               "integer",
               "string"
             ],
-            "description": "與前一個生效 revision 的變更數；第一次分析或沒有解釋的 revision 為 null",
+            "description": "與前一個生效 revision 的變更數；之前沒有生效的 revision 或沒有解釋時為 null",
             "format": "int32"
           }
         }
@@ -6109,7 +6117,7 @@
               "null",
               "string"
             ],
-            "description": "送出查詢的時間；搜尋前省略",
+            "description": "搜尋完成並將保留的網頁送交讀取的時間，等待網頁的時限由此起算；搜尋前省略",
             "format": "date-time"
           },
           "completedAt": {

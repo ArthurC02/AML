@@ -35,7 +35,7 @@ public static partial class PublishedDates
         ["article:modified_time", "og:updated_time", "dateModified"], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Null (MISSING) when a value is present but does not parse: the text is then not asked instead.</summary>
-    public static List<PartialDate>? Metadata(IHtmlDocument doc)
+    internal static List<PartialDate>? Metadata(IHtmlDocument doc, OtherArticles others)
     {
         var values = new List<string?>();
         foreach (var s in doc.QuerySelectorAll("script[type='application/ld+json']"))
@@ -43,9 +43,8 @@ public static partial class PublishedDates
         values.AddRange(MetaValues(doc, MetaNames));
         foreach (var e in doc.QuerySelectorAll("[itemprop='datePublished']:not(meta)"))
             values.Add(e.GetAttribute("datetime") ?? e.GetAttribute("content") ?? e.TextContent);
-        // A <time> written inside a sentence dates what the sentence tells, one in a list, sidebar, menu or footer
-        // another article's: neither is the page's.
-        values.AddRange(doc.QuerySelectorAll("time[datetime]:not([itemprop])").Where(t => t.Closest("p,li,aside,nav,footer") is null)
+        // A <time> written inside a sentence dates what the sentence tells.
+        values.AddRange(doc.QuerySelectorAll("time[datetime]:not([itemprop])").Where(t => t.Closest("p") is null && !others.HoldTime(t))
             .Select(t => t.GetAttribute("datetime")));
         return Parsed(values);
     }
@@ -87,17 +86,13 @@ public static partial class PublishedDates
         return bare.Append(labelled).Where(m => m.Success);
     }
 
-    /// <summary>A label in a list, sidebar, link, boilerplate-named container or another article's card dates another article
-    /// and is not read.</summary>
-    public static List<PartialDate>? Labelled(IHtmlDocument doc, bool update = false)
+    internal static List<PartialDate>? Labelled(IHtmlDocument doc, OtherArticles others, bool update = false)
     {
         if (doc.Body is not { } body) return [];
         var label = update ? UpdateLabel() : PublishedLabel();
         var line = update ? UpdateLine() : LabelledLine();
-        var cards = HeadingHolders(body);
         var stated = body.GetDescendants().OfType<IText>()
-            .Where(t => label.IsMatch(Cut(t.Data, MaxLine)) && t.ParentElement is { } p
-                && p.Closest("a,li,aside,nav,footer,script,style,template,noscript") is null && !InBoilerplate(p) && !InCard(p, cards))
+            .Where(t => label.IsMatch(Cut(t.Data, MaxLine)) && t.ParentElement is { } p && !others.HoldLabel(p))
             .Take(MaxLabels).Select(t => LabelDate.Of(t, line)).ToList();
         return stated.Exists(s => s.Unreadable) ? null : [.. stated.Select(s => s.Date).OfType<PartialDate>()];
     }
@@ -125,37 +120,6 @@ public static partial class PublishedDates
             if (!m.Success || m.Index != 0) return null;
             return Parse(m) is { } d ? new(d, false) : new(null, true);
         }
-    }
-
-    private const int PlainHeading = 1, LinkHeading = 2;
-
-    // A link heading is another article's. Each element is marked at most once per kind, so the work is linear.
-    private static Dictionary<IElement, int> HeadingHolders(IElement body)
-    {
-        var holders = new Dictionary<IElement, int>();
-        foreach (var h in body.QuerySelectorAll("h1,h2,h3,h4,h5,h6"))
-            MarkHolders(holders, h.ParentElement, h.Closest("a[href]") is not null || h.QuerySelector("a[href]") is not null ? LinkHeading : PlainHeading);
-        return holders;
-    }
-
-    private static void MarkHolders(Dictionary<IElement, int> holders, IElement? from, int kind)
-    {
-        for (var at = from; at is not null && (holders.GetValueOrDefault(at) & kind) == 0; at = at.ParentElement)
-            holders[at] = holders.GetValueOrDefault(at) | kind;
-    }
-
-    // Another article's card (最新消息, 延伸閱讀), whatever it is named: the nearest block holding a heading holds only link headings.
-    private static bool InCard(IElement e, Dictionary<IElement, int> holders) =>
-        Nearest(e, holders.ContainsKey) is { } holder && holders[holder] == LinkHeading;
-
-    private static bool InBoilerplate(IElement e) => Nearest(e, Boilerplate.Named) is not null;
-
-    // The element itself or its nearest ancestor that holds.
-    private static IElement? Nearest(IElement e, Func<IElement, bool> holds)
-    {
-        IElement? at = e;
-        while (at is not null && !holds(at)) at = at.ParentElement;
-        return at;
     }
 
     private static string? ShortText(IElement e)

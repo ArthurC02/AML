@@ -205,7 +205,7 @@ The mapping applies to every mapped category whose flag is `MISSING`, and so to 
 - Finality is recorded only when the source states it; otherwise it is "not stated".
 - A stage describes the source as of its date. "No later indictment or judgment recorded" is never rewritten as "not indicted"; an old or undated item does not describe the status on the review date.
 - Explicit source denials are kept with quotation, time point, person and scope.
-- An adverse-media condition is HIT whatever its stage: the stage changes neither the condition's status, nor the pair's result, nor its review priority, only the stage shown.
+- A Profile's adverse-media condition is HIT whatever its stage (a [received page's person](#a-received-pages-person) with none is UNKNOWN): the stage changes neither the condition's status, nor the pair's result, nor its review priority, only the stage shown.
 - How a stage is read from attached news: [stage from attached news](../feature/watchlist-and-adverse-information.md#stage-from-attached-news).
 
 ### The vote of three readers

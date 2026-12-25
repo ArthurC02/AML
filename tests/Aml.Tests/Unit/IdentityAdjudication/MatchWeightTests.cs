@@ -191,6 +191,10 @@ public class MatchWeightTests
     // An agreeing passport (DOCUMENT:AGREES 6): total 14, but the direct document match's counter-evidence stands.
     [InlineData("MATCH guard: death before account opening", IdentityDecision.ProbableMatch, 2, null, "UNIQUE_IDENTIFIER_AGREEMENT,DEATH_BEFORE_ACCOUNT_OPENING")]
     [InlineData("MATCH guard: calendar pattern", IdentityDecision.ProbableMatch, 2, null, "UNIQUE_IDENTIFIER_AGREEMENT,DOB_CALENDAR_YEAR_PATTERN")]
+    // An agreeing passport beside a name one letter off (no direct match): NAME:PARTIAL_NEAR −1, NATIONALITY:EXACT 2 and
+    // DOCUMENT:AGREES 6 make 7, over the threshold 5: MATCH, but not while the Profile's birth dates are scattered.
+    [InlineData("MATCH: a passport beside a near name", IdentityDecision.Match, null, null, "FS_WEIGHT_MATCH,UNIQUE_IDENTIFIER_AGREEMENT")]
+    [InlineData("MATCH guard: scattered birth dates", IdentityDecision.ProbableMatch, 2, null, "UNIQUE_IDENTIFIER_AGREEMENT")]
     // Threshold 5: NAME:PARTIAL_FAR −3, NATIONALITY:EXACT 2, DATE_OF_BIRTH:DAY 6 make 5, with an informative negative term.
     [InlineData("MATCH guard: a negative term", IdentityDecision.Review, 5, null, "PARTIAL_SUPPORT_ONLY")]
     [InlineData("MATCH guard: source-quality concern", IdentityDecision.Review, 5, null, "PARTIAL_SUPPORT_ONLY")]
@@ -229,6 +233,11 @@ public class MatchWeightTests
             "MATCH guard: death before account opening" => (Customer() with { Document = passport, AccountOpenedOn = new PartialDate(2021, 1, 1) },
                 ListPerson("Chang Wen-hua", "TW") with { Documents = [passport], DateOfDeath = new PartialDate(2020, 1, 1) }, Set),
             "MATCH guard: calendar pattern" => (Customer() with { Document = passport }, ListPerson("Chang Wen-hua", "TW", new PartialDate(1991, 5, 20)) with { Documents = [passport] }, Set),
+            "MATCH: a passport beside a near name" => (Customer() with { Document = passport }, ListPerson("Chang Wen-huai", "TW") with { Documents = [passport] },
+                Set with { MatchAtOrAbove = 5, InformativeNegativeWeight = -2 }),
+            "MATCH guard: scattered birth dates" => (Customer() with { Document = passport },
+                ListPerson("Chang Wen-huai", "TW", new PartialDate(1979), Born, new PartialDate(1981)) with { Documents = [passport] },
+                Set with { MatchAtOrAbove = 5, InformativeNegativeWeight = -2 }),
             "MATCH guard: a negative term" => (Customer(), ListPerson("Chang Wen-ming", "TW", Born), Set with { MatchAtOrAbove = 5 }),
             "MATCH guard: source-quality concern" => (Customer(), ListPerson("Chang Wen-hua", "TW", Born) with { Findings = unparseable }, Set),
             "blocking HIGH: MEDIUM support" => (Customer(), ListPerson(dobs: [new PartialDate(1980, 5)]), Set with { NoMatchBlockingSupport = Strength.High }),

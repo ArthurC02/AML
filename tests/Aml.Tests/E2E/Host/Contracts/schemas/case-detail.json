@@ -3113,7 +3113,7 @@
               }
             },
             "changesFromPreviousRevision": {
-              "description": "與前一個生效 revision 的差異；第一次分析為 null",
+              "description": "與前一個生效 revision 的差異；之前沒有生效的 revision 時為 null",
               "type": [
                 "array",
                 "null"

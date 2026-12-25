@@ -16,12 +16,15 @@ public sealed class KeptPages(IReceivedPages pages, SearchOptions options, TimeP
 
     private readonly IReadOnlyList<string> entries = options.Entries();
 
-    public async Task<List<SearchResult>> KeepAsync(IEnumerable<(int Query, IReadOnlyList<WebSearchResult> Results)> found, CancellationToken ct)
+    public IReadOnlyList<SearchResult> Filter(IEnumerable<(int Query, IReadOnlyList<WebSearchResult> Results)> found) => SearchFilter.Filter(found, entries);
+
+    public static bool Submitted(SearchRun run) => run.Results!.All(r => r.Outcome != SearchResultOutcome.Kept || r.PageStatus is not null);
+
+    public async Task<IReadOnlyList<SearchResult>> SubmitAsync(IReadOnlyList<SearchResult> results, CancellationToken ct)
     {
-        var filtered = SearchFilter.Filter(found, entries).ToList();
         var submitted = new Queue<PageReceipt>(await pages.SubmitAsync(
-            [.. filtered.Where(r => r.Outcome == SearchResultOutcome.Kept).Select(SearchFilter.Canonical)], transient: true, ct).ConfigureAwait(false));
-        return filtered.Select(r => r.Outcome == SearchResultOutcome.Kept ? r with { PageStatus = submitted.Dequeue().Status } : r).ToList();
+            [.. results.Where(r => r.Outcome == SearchResultOutcome.Kept).Select(SearchFilter.Canonical)], transient: true, ct).ConfigureAwait(false));
+        return [.. results.Select(r => r.Outcome == SearchResultOutcome.Kept ? r with { PageStatus = submitted.Dequeue().Status } : r)];
     }
 
     /// <summary>Throws <see cref="PagesPendingException"/> while a kept page is still to wait for.</summary>
@@ -33,9 +36,8 @@ public sealed class KeptPages(IReceivedPages pages, SearchOptions options, TimeP
         // Past the wait each is read as it stands: whether it was queued again after the search decides whether it is waited for.
         var pending = kept.Select(r => r.PageId!.Value).Where(id => !found.ContainsKey(id)).Distinct().ToList();
         if (waitOver) await ReadAsTheyStandAsync(found, pending, ct).ConfigureAwait(false);
-        // A kept page gone since (released by another run, or past the one-day bound) is submitted again and waited for even
-        // past MaxWait, as is any page queued again after the search: it had settled before it went. Its own FETCH_PAGE job,
-        // which ends within its retries, bounds that wait.
+        // A kept page gone since (released by another run, or past the one-day bound) is submitted again and waited for even past
+        // MaxWait, as is any page queued again: it had settled before, and its own FETCH_PAGE job's retries bound the wait.
         var gone = kept.Where(r => found.TryGetValue(r.PageId!.Value, out var page) && page is null).ToList();
         if (gone.Count > 0)
         {

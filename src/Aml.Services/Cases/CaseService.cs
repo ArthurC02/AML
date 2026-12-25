@@ -178,7 +178,7 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
 
     private async Task<IReadOnlyList<PairChange>?> ChangesSinceEffectiveRevisionAsync(CaseRecord current, CaseAnalysis analysis, CancellationToken ct) =>
         current.EffectiveRevision is { } effective
-            ? RevisionChanges.Compare(await SnapshotAsync(current.CaseId, effective, ct).ConfigureAwait(false), RevisionChanges.Snapshot(analysis))
+            ? RevisionChanges.Compare(await SnapshotAsync(current.CaseId, effective, ct).ConfigureAwait(false), RevisionChanges.Snapshot(analysis), analysis.NotEvaluatedProfiles)
             : null;
 }
 

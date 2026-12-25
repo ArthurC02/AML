@@ -45,7 +45,8 @@ public class KeptPagesTests
         var pages = new ScriptedPages { Receipts = { PageStatus.Read, PageStatus.Pending } };
         WebSearchResult[] found = [new(1, Url, "a", null), new(2, "https://other.example.org/b", "b", null), new(3, "https://news.example.com/c", "c", null)];
 
-        var results = await new KeptPages(pages, Options, new ManualTimeProvider(SearchedAt)).KeepAsync([(1, found)], TestContext.Current.CancellationToken);
+        var kept = new KeptPages(pages, Options, new ManualTimeProvider(SearchedAt));
+        var results = await kept.SubmitAsync(kept.Filter([(1, found)]), TestContext.Current.CancellationToken);
 
         var submit = Assert.Single(pages.Submits);
         Assert.Equal([Url, "https://news.example.com/c"], submit.Urls);

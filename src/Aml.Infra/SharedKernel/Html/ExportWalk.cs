@@ -10,6 +10,7 @@ internal sealed class ExportWalk
     private readonly PageSurvey _survey;
     private readonly VisibleText _text;
     private readonly TableGrid _grid;
+    private int _tables;
 
     public ExportWalk(IHtmlDocument doc, HtmlExport.Dialect dialect)
     {
@@ -42,7 +43,7 @@ internal sealed class ExportWalk
                 return null;
             case IElement e when PageSurvey.IsHeading(e):
                 return Heading(e);
-            case IElement e when _survey.HoldsTableOrHeading(e):
+            case IElement e when _survey.HoldsStructure(e):
                 Walk(e, heading);
                 return heading;
             case IElement e when e.LocalName == "dl":
@@ -68,9 +69,58 @@ internal sealed class ExportWalk
 
     private void DescriptionList(IElement dl)
     {
-        foreach (var dt in dl.Children.Where(x => x.LocalName == "dt" && !HiddenContent.Is(x)))
-            _lines.Pair(_text.Value(dt), dt.NextElementSibling is { LocalName: "dd" } dd ? _text.Value(dd) : "");
+        // A dl may group its pairs in divs.
+        var items = Shown(dl.Children).SelectMany(e => e.LocalName == "div" ? Shown(e.Children) : [e]);
+        foreach (var dt in items.Where(e => e.LocalName == "dt"))
+            _lines.Pair(_text.Value(dt), string.Join(' ', Shown(Definitions(dt)).Select(_text.Value)));
     }
 
-    private void Table(IHtmlTableElement table, string? heading) => _lines.Table(_grid.Of(table), heading);
+    private static IEnumerable<IElement> Shown(IEnumerable<IElement> elements) => elements.Where(e => !HiddenContent.Is(e));
+
+    private static IEnumerable<IElement> Definitions(IElement dt)
+    {
+        for (var dd = dt.NextElementSibling; dd is { LocalName: "dd" }; dd = dd.NextElementSibling) yield return dd;
+    }
+
+    private void Table(IHtmlTableElement table, string? heading)
+    {
+        var values = new List<IHtmlTableRowElement>();
+        var laysOutThePage = false;
+        foreach (var row in table.Rows.Where(IsShown)) laysOutThePage |= ReadLayoutRow(row, values, ref heading);
+        if (values.Count > 0 || !laysOutThePage) WriteTable(values, heading);
+    }
+
+    private void WriteTable(List<IHtmlTableRowElement> rows, string? heading)
+    {
+        _lines.Table(_grid.Of(rows), heading);
+        _tables++;
+    }
+
+    // A row with a table or list in a cell lays out the page: its cells are read one after another, after the rows of values
+    // above it; the first table written takes the heading. Any other row waits among those; false then.
+    private bool ReadLayoutRow(IHtmlTableRowElement row, List<IHtmlTableRowElement> values, ref string? heading)
+    {
+        if (!row.Cells.Any(_survey.HoldsTableOrList))
+        {
+            values.Add(row);
+            return false;
+        }
+        if (values.Count > 0)
+        {
+            WriteTable(values, heading);
+            heading = null;
+        }
+        values.Clear();
+        foreach (var cell in row.Cells) heading = ReadCell(cell, heading);
+        return true;
+    }
+
+    private string? ReadCell(IHtmlTableCellElement cell, string? heading)
+    {
+        var written = _tables;
+        Visit(cell, heading);
+        return _tables > written ? null : heading;
+    }
+
+    private static bool IsShown(IHtmlTableRowElement e) => !HiddenContent.Is(e) && e.ParentElement is { } parent && !HiddenContent.Is(parent);
 }

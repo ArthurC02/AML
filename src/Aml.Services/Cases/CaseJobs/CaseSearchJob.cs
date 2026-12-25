@@ -22,7 +22,7 @@ public sealed class CaseSearchJob(SearchService searches, KeptPages keptPages, I
     public async Task<Core.Search.SearchRun?> SubmitAsync(CaseId caseId, CancellationToken ct) =>
         await cases.GetAsync(caseId, ct).ConfigureAwait(false) is { CurrentRevision: > 0 } ? await searches.QueueAsync(caseId, ct).ConfigureAwait(false) : null;
 
-    public async Task<(CaseId CaseId, int? Revision)> RunAsync(SearchJob job, Func<Task> beforeWrite, bool lastAttempt, CancellationToken ct)
+    public async Task<(CaseId CaseId, int? Revision)> RunAsync(SearchJob job, JobAttempt attempt, CancellationToken ct)
     {
         using var activity = AmlTelemetry.Source.StartActivity("SearchWeb");
         activity?.SetTag("aml.search_id", job.SearchId.ToString());
@@ -30,22 +30,22 @@ public sealed class CaseSearchJob(SearchService searches, KeptPages keptPages, I
         var caseId = run.CaseId;
         if (run.Status == Core.Search.SearchRunStatus.Completed) return (caseId, run.Revision);
         var (basis, files) = await CasePageReanalysis.ReadCaseAsync(cases, caseId, ct).ConfigureAwait(false);
-        run = await searches.SearchOnceAsync(run, () => caseFiles.Read(files).Subject, beforeWrite, ct).ConfigureAwait(false);
+        run = await searches.SearchOnceAsync(run, () => caseFiles.Read(files).Subject, attempt, ct).ConfigureAwait(false);
         var settled = await keptPages.SettleAsync(run, ct).ConfigureAwait(false);
         var revision = await WrittenAsync(caseId, run.SearchId, basis.CurrentRevision, ct).ConfigureAwait(false)
-            ?? await WriteAsync(run.SearchId, basis, files, Found(files, settled.Pinned, run.SearchId), beforeWrite, lastAttempt, ct).ConfigureAwait(false);
-        await searches.CompleteAsync(settled, revision, beforeWrite, ct).ConfigureAwait(false);
+            ?? await WriteAsync(run.SearchId, basis, files, Found(files, settled.Pinned, run.SearchId), attempt, ct).ConfigureAwait(false);
+        await searches.CompleteAsync(settled, revision, attempt, ct).ConfigureAwait(false);
         return (caseId, revision);
     }
 
     // The intent in its own write before the Case's: a retry then knows what this attempt set out to write.
     private async Task<int?> WriteAsync(SearchId searchId, Core.Cases.State.CaseRecord basis, IReadOnlyDictionary<string, string> files,
-        Dictionary<string, string> updated, Func<Task> beforeWrite, bool lastAttempt, CancellationToken ct)
+        Dictionary<string, string> updated, JobAttempt attempt, CancellationToken ct)
     {
         List<WrittenFile> written = [.. updated.Where(f => !files.TryGetValue(f.Key, out var held) || held != f.Value)
             .Select(f => new WrittenFile(f.Key, PageSnapshots.TextHash(f.Value)))];
-        if (written.Count > 0) await searches.SaveIntentAsync(searchId, new SearchWriteIntent(basis.CurrentRevision, written), beforeWrite, ct).ConfigureAwait(false);
-        return await CasePageReanalysis.ReanalyzeAsync(analyses, caseFiles, basis, files, updated, new RevisionWrite(beforeWrite, IfStageAnswerMissing: lastAttempt), ct)
+        if (written.Count > 0) await searches.SaveIntentAsync(searchId, new SearchWriteIntent(basis.CurrentRevision, written), attempt, ct).ConfigureAwait(false);
+        return await CasePageReanalysis.ReanalyzeAsync(analyses, caseFiles, basis, files, updated, new RevisionWrite(attempt.BeforeWrite, IfStageAnswerMissing: attempt.LastAttempt), ct)
             .ConfigureAwait(false);
     }
 
@@ -80,7 +80,7 @@ public sealed class CaseSearchJob(SearchService searches, KeptPages keptPages, I
     {
         if (!Configured) return new JobOutcome.DeadLetter(JobOutcome.JobNotOnThisHost);
         if (JobPayload.Read<SearchJob>(attempt.Payload) is not { SearchId: not null } job) return new JobOutcome.DeadLetter(JobOutcome.InvalidPayload);
-        var (caseId, revision) = await RunAsync(job, attempt.BeforeWrite, attempt.LastAttempt, ct).ConfigureAwait(false);
+        var (caseId, revision) = await RunAsync(job, attempt, ct).ConfigureAwait(false);
         return new JobOutcome.Done(caseId, revision);
     }
 

@@ -807,6 +807,8 @@ public class NewsStatedTests
     [InlineData("So Wen-hua|So", "So Wen-hua, 45 or so years old, was indicted.", "45?", false)]
     [InlineData("So Wen-hua|So", "So Wen-hua, aged 45 or so, 60, was indicted.", "45?,60?", false)]
     [InlineData("In Wen-hua|In", "In Wen-hua, age in 2024: 60, was indicted.", "60?", false)]
+    [InlineData("To Wen-hua|To", "TO WEN-HUA, AGED UP TO 60, WAS INDICTED.", "", false)] // in capitals the link word is the alias: 60 is lost
+    [InlineData("Chang Wen-hua", "Chang Wen-hua, age 6 months ago: 60, was indicted.", "", false)] // a duration before the age hides it
     [InlineData("Up Wen-hua|Up", "Up Wen-hua, aged up to 60, was indicted.", "60?", false)]
     [InlineData("At Wen-hua|At", "At Wen-hua, aged at least 60, was indicted.", "60?", false)]
     [InlineData("Less Wen-hua|Less", "Less Wen-hua, aged less than 60, was indicted.", "60?", false)]

@@ -154,7 +154,7 @@ public sealed class JobDispatcher
         JobOutcome outcome;
         try
         {
-            var attempt = new JobAttempt(job.JobId, job.Payload, job.AttemptCount >= _options.MaxAttempts, due, () => _outcomes.RenewLeaseBeforeWriteAsync(job, ct));
+            var attempt = new JobAttempt(job.JobId, job.Payload, job.AttemptCount >= _options.MaxAttempts, due, () => _outcomes.RenewLeaseBeforeWriteAsync(job, ct), job.LeaseOwner);
             outcome = await handler.RunAsync(attempt, linked.Token).ConfigureAwait(false);
         }
 #pragma warning disable CA1031 // a cancellation, or an error wrapping only cancellations, is taken as the stop (pipeline-api-and-batch.md#job-handlers)

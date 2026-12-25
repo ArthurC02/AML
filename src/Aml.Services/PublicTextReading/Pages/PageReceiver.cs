@@ -45,7 +45,7 @@ public sealed class PagesPendingException : Exception
 public sealed class PageReceiver(IPageStore store, TimeProvider clock) : IReceivedPages
 {
     /// <summary>Reuse of an outcome other than a kept page's READ, and the one-day bound of a transient page; the job key holds
-    /// the date, so a page is fetched at most once a day.</summary>
+    /// the date, so a stored page is fetched at most once a day.</summary>
     public static readonly TimeSpan MaxAge = TimeSpan.FromDays(1);
 
     public async Task<IReadOnlyList<PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct)

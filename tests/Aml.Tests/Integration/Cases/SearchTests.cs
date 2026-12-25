@@ -400,8 +400,8 @@ public sealed class SearchTests : ServiceTestBase
         await pages.FetchAsync(new PageJob(queued.PageId, url), (await pages.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
     }
 
-    private static Task<(CaseId CaseId, int? Revision)> RunAsync(CaseSearchJob searches, SearchRun run, CancellationToken ct, Func<Task>? beforeWrite = null) =>
-        searches.RunAsync(new SearchJob(run.SearchId), beforeWrite ?? (() => Task.CompletedTask), lastAttempt: true, ct);
+    private Task<(CaseId CaseId, int? Revision)> RunAsync(CaseSearchJob searches, SearchRun run, CancellationToken ct, Func<Task>? beforeWrite = null) =>
+        _db.RunHeldAsync(searches, run, ct, beforeWrite);
 
     // The intent is stored apart from the run's state: a run never meant to write reads none, and a save of the run keeps it.
     [Fact]
@@ -412,8 +412,12 @@ public sealed class SearchTests : ServiceTestBase
         var run = (await Search(Pages(), new FakeSearch(_ => []), Host).SubmitAsync(caseId, ct))!;
         Assert.Null(await _searches.GetIntentAsync(run.SearchId, ct));
 
-        await _searches.SaveIntentAsync(run.SearchId, new SearchWriteIntent(3, [new("搜尋網頁_a.json", "AB"), new("搜尋網頁_b.json", "CD")]), ct);
-        await _searches.SaveAsync(run with { Status = SearchRunStatus.Waiting }, ct);
+        await _db.HoldAsync(run, ct);
+        var intent = new SearchWriteIntent(3, [new("搜尋網頁_a.json", "AB"), new("搜尋網頁_b.json", "CD")]);
+        Assert.False(await _searches.SaveIntentAsync(run.SearchId, intent, "another", ct));
+        Assert.Null(await _searches.GetIntentAsync(run.SearchId, ct));
+        Assert.True(await _searches.SaveIntentAsync(run.SearchId, intent, SearchAttempts.Owner, ct));
+        Assert.True(await _searches.SaveAsync(run with { Status = SearchRunStatus.Waiting }, SearchAttempts.Owner, ct));
 
         var read = (await _searches.GetIntentAsync(run.SearchId, ct))!;
         Assert.Equal(3, read.BasisRevision);

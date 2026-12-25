@@ -35,15 +35,28 @@ public sealed class SearchService(ISearchStore store, KeptPages pages, SearchOpt
     public async Task<SearchRun> GetAsync(SearchId searchId, CancellationToken ct) =>
         await store.GetAsync(searchId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Search {searchId} is not stored");
 
-    /// <summary>A run searched already is returned as it is. Only the queries' text leaves, to the provider.</summary>
-    public async Task<SearchRun> SearchOnceAsync(SearchRun run, Func<ScreenedSubject> subject, Func<Task> beforeWrite, CancellationToken ct)
+    /// <summary>Stored before its pages are submitted, so a failed submit repeats no paid query carrying the subject's name.</summary>
+    public async Task<SearchRun> SearchOnceAsync(SearchRun run, Func<ScreenedSubject> subject, JobAttempt attempt, CancellationToken ct)
     {
-        if (run.SearchedAt is not null) return run;
-        var screened = subject();
+        if (run.SearchedAt is null)
+        {
+            run = await SearchedAsync(run, subject(), ct).ConfigureAwait(false);
+            await SaveAsync(run, attempt, ct).ConfigureAwait(false);
+            Observe(run);
+        }
+        if (KeptPages.Submitted(run)) return run;
+        var results = await pages.SubmitAsync(run.Results!, ct).ConfigureAwait(false);
+        // The wait for the pages counts from their submit: a page requested after SearchedAt is one queued again.
+        run = run with { Status = SearchRunStatus.Waiting, Problem = null, CompletedAt = null, SearchedAt = clock.GetUtcNow(), Results = results };
+        await SaveAsync(run, attempt, ct).ConfigureAwait(false);
+        return run;
+    }
+
+    private async Task<SearchRun> SearchedAsync(SearchRun run, ScreenedSubject screened, CancellationToken ct)
+    {
         var queries = SearchQueries.Build(screened.Names, screened.IsEntity, options.MaxQueries).ToList();
         var found = await SendAsync(queries, ct).ConfigureAwait(false);
-        var results = await pages.KeepAsync(found, ct).ConfigureAwait(false);
-        run = run with
+        return run with
         {
             Status = SearchRunStatus.Waiting,
             Problem = null,
@@ -51,12 +64,14 @@ public sealed class SearchService(ISearchStore store, KeptPages pages, SearchOpt
             Provider = search!.Provider,
             SearchedAt = clock.GetUtcNow(),
             Queries = queries,
-            Results = results,
+            Results = pages.Filter(found),
         };
-        await beforeWrite().ConfigureAwait(false);
-        await store.SaveAsync(run, ct).ConfigureAwait(false);
-        Observe(run);
-        return run;
+    }
+
+    private async Task SaveAsync(SearchRun run, JobAttempt attempt, CancellationToken ct)
+    {
+        await attempt.BeforeWrite().ConfigureAwait(false);
+        if (!await store.SaveAsync(run, attempt.LeaseOwner, ct).ConfigureAwait(false)) throw LeaseLost(run.SearchId);
     }
 
     // Each query sent, in order, numbered from 1 among all the queries built.
@@ -73,15 +88,17 @@ public sealed class SearchService(ISearchStore store, KeptPages pages, SearchOpt
         return found;
     }
 
-    public async Task SaveIntentAsync(SearchId searchId, SearchWriteIntent intent, Func<Task> beforeWrite, CancellationToken ct)
+    public async Task SaveIntentAsync(SearchId searchId, SearchWriteIntent intent, JobAttempt attempt, CancellationToken ct)
     {
-        await beforeWrite().ConfigureAwait(false);
-        await store.SaveIntentAsync(searchId, intent, ct).ConfigureAwait(false);
+        await attempt.BeforeWrite().ConfigureAwait(false);
+        if (!await store.SaveIntentAsync(searchId, intent, attempt.LeaseOwner, ct).ConfigureAwait(false)) throw LeaseLost(searchId);
     }
+
+    private static InvalidOperationException LeaseLost(SearchId searchId) => new($"Search {searchId}: its job lost its lease");
 
     public Task<SearchWriteIntent?> IntentAsync(SearchId searchId, CancellationToken ct) => store.GetIntentAsync(searchId, ct);
 
-    public async Task CompleteAsync(SettledSearch settled, int? revision, Func<Task> beforeWrite, CancellationToken ct)
+    public async Task CompleteAsync(SettledSearch settled, int? revision, JobAttempt attempt, CancellationToken ct)
     {
         var run = settled.Run with
         {
@@ -91,8 +108,7 @@ public sealed class SearchService(ISearchStore store, KeptPages pages, SearchOpt
             Revision = revision,
             Results = [.. settled.Run.Results!.Select(r => settled.Settled.TryGetValue(r, out var s) ? s : r)],
         };
-        await beforeWrite().ConfigureAwait(false);
-        await store.SaveAsync(run, ct).ConfigureAwait(false);
+        await SaveAsync(run, attempt, ct).ConfigureAwait(false);
         Observe(run);
         await pages.ReleaseAsync(run.SearchId, settled.Kept, ct).ConfigureAwait(false);
     }

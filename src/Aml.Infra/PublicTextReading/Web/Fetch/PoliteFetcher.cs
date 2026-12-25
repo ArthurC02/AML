@@ -88,7 +88,7 @@ public sealed class PoliteFetcher : IDisposable
         if (type is not ("text/html" or "application/xhtml+xml" or "application/pdf")) return (Problem(PageProblems.UnsupportedMediaType), url);
         if (reply.Content.Headers.ContentLength > MaxBytes) return (Problem(PageProblems.TooLarge), url);
         var body = await Replies.ReadAtMost(reply, MaxBytes, request.Token).ConfigureAwait(false);
-        return (body is null ? Problem(PageProblems.TooLarge) : new FetchResult(new Fetched(url, type, body)), url);
+        return (body is null ? Problem(PageProblems.TooLarge) : new FetchResult(new Fetched(url, type, body, reply.Content.Headers.ContentType?.CharSet?.Trim('"', ' '))), url);
     }
 
     // ROBOTS_UNAVAILABLE and UNREACHABLE are transient: the fetch job retries them; every other problem refuses the page.

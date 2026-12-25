@@ -189,7 +189,7 @@ public sealed class WebStub(Func<Uri, (HttpStatusCode Status, string Type, byte[
         var (status, type, body) = reply(request.RequestUri);
         var response = new HttpResponseMessage(status) { RequestMessage = request, Content = new ByteArrayContent(body) };
         if (type.StartsWith("location:", StringComparison.Ordinal)) response.Headers.Location = new Uri(type["location:".Length..], UriKind.RelativeOrAbsolute);
-        else response.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(type);
+        else response.Content.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse(type);
         return Task.FromResult(response);
     }
 }

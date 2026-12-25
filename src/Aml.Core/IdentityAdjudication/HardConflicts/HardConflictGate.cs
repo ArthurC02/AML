@@ -26,8 +26,6 @@ public static class HardConflictGate
             ReasonCodes.DeathBeforeCustomerBirth => DeathFlagContradictsDate(p) || EvidenceBuilder.ProfileDatesScattered(p),
             ReasonCodes.GenderConflict => false,
             ReasonCodes.NationalIdConflict => suspectNationalIds,
-            null or ReasonCodes.ImpossibleAgeAtReportedEvent or ReasonCodes.StatedDobConflict => SuspectRoleDate(p),
-            // A pending rule never reaches here (Decision holds it at REVIEW first): the same role-date concern.
             _ => SuspectRoleDate(p),
         })
         || SharedSourceQualityConcern(p, evidence);

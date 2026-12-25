@@ -162,6 +162,7 @@ public class PageFetchTests
     [InlineData("/slow-down", "HTTP_STATUS:429", true)]
     [InlineData("/empty", "NO_MAIN_TEXT", false)]
     [InlineData("/broken.pdf", "PDF_REFUSED", false)]
+    [InlineData("/pdf-as-html", "PDF_REFUSED", false)]
     [InlineData("/down", "UNREACHABLE", true)]
     public async Task Every_refusal_is_reported_by_its_problem_code(string path, string? problem, bool transient)
     {
@@ -179,6 +180,7 @@ public class PageFetchTests
             // Parsed in time quadratic in its nesting, far past the parse budget, which stops it.
             "/nested" => (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("<div>", 200_000)) + "內文")),
             "/broken.pdf" => (HttpStatusCode.OK, "application/pdf", "%PDF-1.7 not really"u8.ToArray()),
+            "/pdf-as-html" => (HttpStatusCode.OK, "text/html", "%PDF-1.7 not really"u8.ToArray()),
             "/down" => throw new HttpRequestException("connection refused"),
             _ => (HttpStatusCode.NotFound, "text/html", []),
         });

@@ -172,6 +172,16 @@ public class NameComparisonTests
         Assert.Equal(status == Exact, NameComparison.ExactKeys(subject).Intersect(NameComparison.ExactKeys(profile)).Any());
     }
 
+    // The Greek iota subscript is a mark whose upper case is the letter Ι.
+    [Theory]
+    [InlineData("Alexͅ Vale", "AlexΙ Vale", Partial)]
+    [InlineData("Alexͅ Vale", "Alex Vale", Exact)]
+    public void A_mark_never_equals_a_letter(string subject, string profile, ComparisonStatus status)
+    {
+        Assert.Equal(status, Compare(subject, profile).Status);
+        Assert.Equal(status == Exact, NameComparison.ExactKeys(subject).Intersect(NameComparison.ExactKeys(profile)).Any());
+    }
+
     [Fact]
     public void A_folded_key_keeps_the_voiced_kana_composed() =>
         Assert.Equal(("ゴウダ", "パク"), (NameComparison.NameKey("ゴウダ"), NameComparison.NameKey("パク")));

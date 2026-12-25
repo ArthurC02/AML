@@ -130,9 +130,12 @@ public static partial class NameComparison
         return TextCharacters.IsCjkOrSupplementaryIdeograph(r) || TextCharacters.IsUnrenderable(r) || IsMask(r);
     }
 
+    // The one mark whose upper case is a letter: kept, it would equal a name written with that letter.
+    private const int CombiningIotaSubscript = 0x0345;
+
     private static bool IsKeyCharacter(Rune r, bool keepDiacritics) =>
         Rune.IsLetterOrDigit(r) || Rune.GetUnicodeCategory(r) == UnicodeCategory.PrivateUse
-        || (keepDiacritics && Rune.GetUnicodeCategory(r) == UnicodeCategory.NonSpacingMark);
+        || (keepDiacritics && r.Value != CombiningIotaSubscript && Rune.GetUnicodeCategory(r) == UnicodeCategory.NonSpacingMark);
 
     internal static string[] NameTokens(string name) => [.. Words<NameSeparator>(TextFolding.Nfkc(name))];
 

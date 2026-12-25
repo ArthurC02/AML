@@ -63,12 +63,10 @@ internal static class Uploads
         return (bytes, null);
     }
 
-    public static async Task<(Dictionary<string, string>? Contents, ProblemHttpResult? Error)> ReadFilesAsync(IFormFileCollection files, CancellationToken ct)
+    /// <summary>The texts by file name, and the names of the files that are not UTF-8 and were read as Big5.</summary>
+    public static (Dictionary<string, string> Contents, IReadOnlyList<string> Fallback) DecodeAll(Dictionary<string, byte[]> bytes)
     {
-        var (bytes, error) = await ReadBytesAsync(files, ct);
-        return (bytes is null ? null : DecodeAll(bytes), error);
+        var read = bytes.Select(b => (b.Key, Text: TextFiles.Decode(b.Value, out var fallback), Fallback: fallback)).ToList();
+        return (read.ToDictionary(f => f.Key, f => f.Text), [.. read.Where(f => f.Fallback).Select(f => f.Key)]);
     }
-
-    public static Dictionary<string, string> DecodeAll(Dictionary<string, byte[]> bytes) =>
-        bytes.ToDictionary(b => b.Key, b => TextFiles.Decode(b.Value, out _));
 }

@@ -40,12 +40,12 @@ public sealed class SearchStore(SqliteDatabase db) : ISearchStore, IJobOwner
         };
     }
 
-    public Task SaveAsync(SearchRun run, CancellationToken ct) =>
-        db.WriteAsync((c, tx) => c.ExecuteAsync(new CommandDefinition(db.Sql["Search.SaveRun"], Args(run), tx, cancellationToken: ct)), ct);
+    public async Task<bool> SaveAsync(SearchRun run, string leaseOwner, CancellationToken ct) =>
+        await db.WriteAsync((c, tx) => c.ExecuteAsync(new CommandDefinition(db.Sql["Search.SaveRun"], Args(run, leaseOwner), tx, cancellationToken: ct)), ct).ConfigureAwait(false) == 1;
 
-    public Task SaveIntentAsync(SearchId searchId, SearchWriteIntent intent, CancellationToken ct) =>
-        db.WriteAsync((c, tx) => c.ExecuteAsync(new CommandDefinition(db.Sql["Search.SaveWriteIntent"],
-            new { searchId = searchId.ToString(), writeIntent = JsonSerializer.Serialize(intent, AmlJson.Options) }, tx, cancellationToken: ct)), ct);
+    public async Task<bool> SaveIntentAsync(SearchId searchId, SearchWriteIntent intent, string leaseOwner, CancellationToken ct) =>
+        await db.WriteAsync((c, tx) => c.ExecuteAsync(new CommandDefinition(db.Sql["Search.SaveWriteIntent"],
+            new { searchId = searchId.ToString(), writeIntent = JsonSerializer.Serialize(intent, AmlJson.Options), leaseOwner }, tx, cancellationToken: ct)), ct).ConfigureAwait(false) == 1;
 
     public async Task<SearchWriteIntent?> GetIntentAsync(SearchId searchId, CancellationToken ct)
     {
@@ -60,8 +60,9 @@ public sealed class SearchStore(SqliteDatabase db) : ISearchStore, IJobOwner
     Task IJobOwner.RequeueRerunAsync(SqliteConnection c, SqliteTransaction tx, BatchId batchId, CancellationToken ct) =>
         c.ExecuteAsync(new CommandDefinition(db.Sql["Search.RequeueRerun"], new { batchId = batchId.ToString() }, tx, cancellationToken: ct));
 
-    private static object Args(SearchRun run) => new
+    private static object Args(SearchRun run, string? leaseOwner = null) => new
     {
+        leaseOwner,
         searchId = run.SearchId.ToString(),
         caseId = run.CaseId.ToString(),
         status = EnumCodes.Code(run.Status),

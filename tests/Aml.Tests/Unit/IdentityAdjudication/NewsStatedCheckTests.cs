@@ -200,6 +200,8 @@ public class NewsStatedCheckTests
     [InlineData("張文華（48歲）涉嫌詐欺。", 20260520, 0, null, 6, IdentityDecision.Review)]
     [InlineData("張文華（男，民國71年5月20日生）涉嫌詐欺。", 0, 0, null, 1, IdentityDecision.Review)]
     [InlineData("張文華（男，民國70年1月1日生）涉嫌詐欺。", 0, 0, null, 1, IdentityDecision.Review)]
+    // A birth date within two years beside a far age: every comparable value must be off.
+    [InlineData("張文華（男，民國70年5月20日生）涉嫌詐欺。張文華（60歲）否認。", 20260520, 0, null, 1, IdentityDecision.Review)]
     // The Profile's own DOB agrees, exactly or within two years: the news may be about someone else; row 1 as before.
     [InlineData("張文華（49歲）涉嫌詐欺。", 20260520, 19800520, null, 1, IdentityDecision.Review)]
     [InlineData("張文華（49歲）涉嫌詐欺。", 20260520, 19810101, null, 1, IdentityDecision.Review)]

@@ -92,7 +92,7 @@ public class InsufficientDataTests
     {
         static CaseAnalysis Analyzed(string input) => CaseAnalyzer.Analyze(Case(input), new DateOnly(2026, 12, 22));
 
-        var change = Assert.Single(RevisionChanges.Compare(RevisionChanges.Snapshot(Analyzed("gender")), RevisionChanges.Snapshot(Analyzed("complete"))));
+        var change = Assert.Single(RevisionChanges.Compare(RevisionChanges.Snapshot(Analyzed("gender")), RevisionChanges.Snapshot(Analyzed("complete")), []));
 
         Assert.Equal(PairChangeKind.ReasonsChanged, change.Kind);
         Assert.Contains("SUBJECT_KEY_DATA_MISSING", change.From, StringComparison.Ordinal);

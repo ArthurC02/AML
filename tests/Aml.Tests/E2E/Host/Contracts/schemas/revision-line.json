@@ -33,7 +33,7 @@
       "type": "boolean"
     },
     "changes": {
-      "description": "與前一個生效 revision 的變更數；第一次分析或沒有解釋的 revision 為 null",
+      "description": "與前一個生效 revision 的變更數；之前沒有生效的 revision 或沒有解釋時為 null",
       "type": [
         "string",
         "integer",

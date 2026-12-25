@@ -54,8 +54,10 @@ internal static class ProfilesEndpoints
 
     private static async Task<Results<Ok<ImportReport>, ProblemHttpResult>> ImportProfilesAsync(IFormFileCollection files, ListService service, CancellationToken ct)
     {
-        var (contents, error) = await ReadFilesAsync(files, ct);
-        return contents is null ? error! : TypedResults.Ok(await service.ImportAsync(contents, ct));
+        var (bytes, error) = await ReadBytesAsync(files, ct);
+        if (bytes is null) return error!;
+        var (contents, fallback) = DecodeAll(bytes);
+        return TypedResults.Ok(await service.ImportAsync(contents, ct, fallback));
     }
 
     private static async Task<Results<Ok<IReadOnlyList<RetrievedCandidate>>, ProblemHttpResult>> SearchProfilesAsync(string? name, int? top, ListService service, CancellationToken ct)

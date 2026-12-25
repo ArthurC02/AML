@@ -9,8 +9,12 @@ namespace Aml.Infra.PublicTextReading.Web.Html;
 internal sealed record TemplateDates(List<PartialDate>? Metadata, List<PartialDate>? Labelled, List<PartialDate>? UpdatedMeta,
     List<PartialDate>? UpdatedLabel)
 {
-    public static TemplateDates Of(IHtmlDocument doc) => new(PublishedDates.Metadata(doc), PublishedDates.Labelled(doc),
-        PublishedDates.Updated(doc), PublishedDates.Labelled(doc, update: true));
+    public static TemplateDates Of(IHtmlDocument doc)
+    {
+        var others = new OtherArticles(doc.Body);
+        return new(PublishedDates.Metadata(doc, others), PublishedDates.Labelled(doc, others),
+            PublishedDates.Updated(doc), PublishedDates.Labelled(doc, others, update: true));
+    }
 
     public (PartialDate? On, PublicationSource Source) Agreed(string text) =>
         PublishedDates.Agreed(Metadata, Both(Labelled, PublishedDates.FromText(text)),

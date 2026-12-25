@@ -16,7 +16,7 @@ public static class JobTypes
 }
 
 /// <summary>Due: when Batch:Timeout passes. BeforeWrite renews the lease, so an attempt that lost it writes nothing.</summary>
-public sealed record JobAttempt(JobId JobId, string Payload, bool LastAttempt, DateTimeOffset Due, Func<Task> BeforeWrite);
+public sealed record JobAttempt(JobId JobId, string Payload, bool LastAttempt, DateTimeOffset Due, Func<Task> BeforeWrite, string LeaseOwner);
 
 /// <summary>What one attempt came to (pipeline-api-and-batch.md#job-handlers): Done; DeadLetter, since running it again cannot
 /// help; Retry, the attempt spent; Defer, not ready yet, the attempt given back, after Batch:RetryDelay or the back-off.</summary>

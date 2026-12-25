@@ -42,7 +42,8 @@ public sealed record ProfileSummary(
 /// <param name="Texts">By Profile id, the texts of the candidates evaluated.</param>
 public sealed record SubjectSearch(ListSearchSnapshot Snapshot, IReadOnlyDictionary<ProfileId, string> Texts);
 
-public sealed record ImportReport(IReadOnlyList<ProfileImport> Profiles, IReadOnlyList<string> Rejected);
+public sealed record ImportReport(IReadOnlyList<ProfileImport> Profiles, IReadOnlyList<string> Rejected,
+    [property: Description("不是 UTF-8、改以 CP950（Big5）讀取的檔名，請檢查內容是否為亂碼")] IReadOnlyList<string> EncodingFallback);
 
 /// <summary>List database and retrieval; customer data stays in the Cases, and history is never overwritten.</summary>
 /// <param name="exports">What it throws beyond <see cref="IProfileExports.IsUnreadable"/> is a fault and is not caught.</param>
@@ -54,7 +55,7 @@ public sealed class ListService(IListStore lists, IProfileExports exports, TimeP
 
     private CachedIndex? _index;
 
-    public async Task<ImportReport> ImportAsync(IReadOnlyDictionary<string, string> files, CancellationToken ct)
+    public async Task<ImportReport> ImportAsync(IReadOnlyDictionary<string, string> files, CancellationToken ct, IReadOnlyList<string>? encodingFallback = null)
     {
         var (accepted, rejected) = SplitImportable(files);
         var imported = new List<ProfileImport>();
@@ -63,7 +64,7 @@ public sealed class ListService(IListStore lists, IProfileExports exports, TimeP
             var (current, changed) = await lists.CaptureAsync(id, Hash(content), content, clock.GetUtcNow(), ct).ConfigureAwait(false);
             imported.Add(new ProfileImport(current.ProfileId, ProfileKey.Of(current.ProfileId), current.Version, changed));
         }
-        return new ImportReport(imported, rejected);
+        return new ImportReport(imported, rejected, encodingFallback ?? []);
     }
 
     private (List<(ProfileId Id, string Content)> Accepted, List<string> Rejected) SplitImportable(IReadOnlyDictionary<string, string> files)

@@ -6,13 +6,18 @@ namespace Aml.Infra.PublicTextReading.Web.Html;
 internal static class MainContainer
 {
     private const int MinParagraph = 20;
+    private const string ParagraphLike = "p,pre,td,li,dd,blockquote,div,span,font,section,article";
 
     public static IElement? Best(IElement body, Dictionary<IElement, ElementCounts> counts)
     {
         var scores = new Dictionary<IElement, double>();
-        foreach (var e in body.QuerySelectorAll("p,pre,td,li,dd,blockquote,div,span,font,section,article")) ScoreParagraph(e, scores, counts);
+        foreach (var e in body.QuerySelectorAll(ParagraphLike)) ScoreParagraph(e, scores, counts);
         return scores.Count == 0 ? null : scores.MaxBy(s => s.Value * (1 - counts[s.Key].LinkDensity)).Key;
     }
+
+    /// <summary>In document order, those that are mostly links left out.</summary>
+    public static List<IElement> Paragraphs(IElement root, Dictionary<IElement, ElementCounts> counts) =>
+        root.QuerySelectorAll(ParagraphLike).Where(e => OwnText(e, counts) >= MinParagraph && counts[e].LinkDensity <= 0.5).ToList();
 
     private static void ScoreParagraph(IElement e, Dictionary<IElement, double> scores, Dictionary<IElement, ElementCounts> counts)
     {

@@ -93,7 +93,7 @@ public sealed record RevisionLine(
     [property: Description("分析時間")] DateTimeOffset CreatedAt,
     [property: Description("案件層級結果")] ScreeningAssessment CaseResult,
     [property: Description("是否為生效 revision")] bool Effective,
-    [property: Description("與前一個生效 revision 的變更數；第一次分析或沒有解釋的 revision 為 null")] int? Changes);
+    [property: Description("與前一個生效 revision 的變更數；之前沒有生效的 revision 或沒有解釋時為 null")] int? Changes);
 
 public sealed record CasePage(
     [property: Description("Case，依建立時間再依案件編號")] IReadOnlyList<CaseRecord> Items,

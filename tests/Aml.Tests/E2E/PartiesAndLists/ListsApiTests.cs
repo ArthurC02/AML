@@ -27,6 +27,20 @@ public sealed class ListsApiTests(ApiHost api) : IClassFixture<ApiHost>
     }
 
     [Fact]
+    public async Task An_import_names_the_file_it_read_as_Big5()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        static string Profile(string id) => $"Profile_ID:\t{id}\n主要名稱:\n1\t張文華\n";
+        var form = Files(("名單資料_90000501.txt", Profile("90000501")));
+        form.Add(new ByteArrayContent(Encoding.GetEncoding(950).GetBytes(Profile("90000502"))), "files", "名單資料_90000502.txt");
+
+        var report = await Json(await api.CreateClient().PostAsync("/api/profiles/import", form, ct), ct);
+
+        Assert.Equal((2, "[\"名單資料_90000502.txt\"]"), (report.GetProperty("profiles").GetArrayLength(), report.GetProperty("encodingFallback").GetRawText()));
+    }
+
+    [Fact]
     public async Task A_changed_profile_gets_a_new_version_and_leaves_the_cases_that_used_it_alone()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -44,7 +58,7 @@ public sealed class ListsApiTests(ApiHost api) : IClassFixture<ApiHost>
         var first = await Json(await http.PostAsync("/api/profiles/import", Files((ProfileName, original)), ct), ct);
         Assert.Equal(1, first.GetProperty("profiles")[0].GetProperty("version").GetInt32());
         Assert.Equal(("90000011", "DJ:90000011"), (first.GetProperty("profiles")[0].GetProperty("profileId").GetString(), first.GetProperty("profiles")[0].GetProperty("profileKey").GetString()));
-        Assert.Equal(["profiles", "rejected"], first.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["profiles", "rejected", "encodingFallback"], first.EnumerateObject().Select(p => p.Name));
 
         // Same content again: unchanged.
         var again = await Json(await http.PostAsync("/api/profiles/import", Files((ProfileName, original)), ct), ct);

@@ -7,7 +7,8 @@ namespace Aml.Infra.SharedKernel.Html;
 // page; looked up per element it grows as elements × labels or elements × depth (extraction-and-normalization.md#html-processing).
 internal sealed class PageSurvey
 {
-    private readonly HashSet<IElement> _holdsTableOrHeading = [];
+    private readonly HashSet<IElement> _holdsHeading = [];
+    private readonly HashSet<IElement> _holdsTableOrList = [];
     private readonly Dictionary<IHtmlLabelElement, IElement?> _controlOf = [];
     private readonly Dictionary<IElement, IHtmlLabelElement> _labelOf = [];
 
@@ -18,7 +19,10 @@ internal sealed class PageSurvey
         foreach (var e in doc.All) Mark(e, byId);
     }
 
-    public bool HoldsTableOrHeading(IElement e) => _holdsTableOrHeading.Contains(e);
+    public bool HoldsStructure(IElement e) => _holdsHeading.Contains(e) || HoldsTableOrList(e);
+
+    /// <summary>A visible table or description list inside the element.</summary>
+    public bool HoldsTableOrList(IElement e) => _holdsTableOrList.Contains(e);
 
     public IElement? ControlOf(IHtmlLabelElement label) => _controlOf.GetValueOrDefault(label);
 
@@ -34,14 +38,17 @@ internal sealed class PageSurvey
 
     private void Mark(IElement e, Dictionary<string, IElement> byId)
     {
-        if (e is IHtmlTableElement || IsHeading(e)) MarkHolders(e.ParentElement);
+        if (IsHeading(e)) MarkHolders(_holdsHeading, e);
+        // A list inside another's definition is that definition's text.
+        if (e is IHtmlTableElement || (e.LocalName == "dl" && e.ParentElement?.Closest("dl") is null)) MarkHolders(_holdsTableOrList, e);
         if (e is IHtmlLabelElement label) Link(label, byId);
     }
 
-    // The walk up stops at one already marked, so each element is marked once.
-    private void MarkHolders(IElement? element)
+    // The walk up stops at one already marked, so each element is marked once, and at a hidden one: what is above it shows nothing.
+    private static void MarkHolders(HashSet<IElement> holders, IElement held)
     {
-        for (var up = element; up is not null && _holdsTableOrHeading.Add(up); up = up.ParentElement) { }
+        if (HiddenContent.Is(held)) return;
+        for (var up = held.ParentElement; up is not null && !HiddenContent.Is(up) && holders.Add(up); up = up.ParentElement) { }
     }
 
     // AngleSharp's Labels misses for=.

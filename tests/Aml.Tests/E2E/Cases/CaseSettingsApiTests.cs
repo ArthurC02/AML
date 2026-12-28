@@ -25,6 +25,7 @@ public sealed class CaseSettingsApiTests(ApiHost api) : IClassFixture<ApiHost>, 
     [InlineData("StageModels:LlmBudgetSeconds", Llm, Model, "StageModels:LlmBudgetSeconds=30")]
     [InlineData("StageModels:LlmBudgetSeconds", Llm, Model, "StageModels:LlmBudgetSeconds=120")]
     [InlineData("StageModels:LlmBudgetSeconds", Llm, Model, "StageModels:LlmBudgetSeconds=0")]
+    [InlineData("StageModels:LlmConcurrency", Llm, Model, "StageModels:LlmConcurrency=0")]
     [InlineData("NameFrequency:TW:DependenceFactor must be a number in 1..1000", "NameFrequency:TW:DependenceFactor=0")]
     [InlineData("NameFrequency:TW:MaxNamesakes", "NameFrequency:TW:MaxNamesakes=40.5")]
     [InlineData("NameFrequency:TW:MaxNamesakes must be a whole number in 1..1000000", "NameFrequency:TW:MaxNamesakes=1000001")]

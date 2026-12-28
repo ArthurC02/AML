@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Core.PublicTextReading.Documents;
+using Aml.Core.SharedKernel;
 using Aml.Infra.PublicTextReading.Platform;
 
 namespace Aml.Tests;
@@ -42,7 +43,7 @@ internal static class PlatformDocumentWire
     internal static Task<DocumentRecord?> GetAsync(JsonObject document) => GetAsync(document.ToJsonString());
 
     internal static async Task RefusedAsync(JsonObject document, string message) =>
-        Assert.Contains(message, (await Assert.ThrowsAsync<InvalidDataException>(() => GetAsync(document))).Message, StringComparison.Ordinal);
+        Assert.Contains(message, (await Assert.ThrowsAsync<PlatformUnavailableException>(() => GetAsync(document))).Message, StringComparison.Ordinal);
 
     internal static JsonObject Written(DocumentRecord document) => JsonNode.Parse(JsonSerializer.Serialize(document, AmlJson.Options))!.AsObject();
 

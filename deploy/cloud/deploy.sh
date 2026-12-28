@@ -32,9 +32,9 @@ sh ./preflight.sh early || die "preflight (early) found problems"
 
 stage 1 -target=google_project_service.apis -target=google_artifact_registry_repository.aml
 wait_for 30 "the APIs" apis_on
-for s in run compute; do gcloud beta services identity create --service=$s.googleapis.com --project="$P" || die "no service agent for $s"; done
+gcloud beta services identity create --service=run.googleapis.com --project="$P" || die "no service agent for run"
 wait_for 60 "the Cloud Run service agent" agent_on
-stage 2 -target=google_service_account.accounts -target=google_kms_crypto_key_iam_member.agents
+stage 2 -target=google_service_account.accounts -target=google_kms_crypto_key_iam_member.agents -target=google_secret_manager_secret.llm
 wait_for 60 "the service accounts" accounts_on
 
 sh ./preflight.sh || die "preflight found problems: make what is made by hand (README), then run deploy.sh again"

@@ -124,5 +124,5 @@ What is sent and what it shows:
 
 - A call to the language model that reads attached news carries only the news text and the Profile's names: never a customer or related-party field, nothing the customer side supplied.
 - The page judgment is given a page's text alone, a received page's and a found page's alike.
-- What the language model is given is public data, so it may be a hosted Gemma API outside the bank ([the ruling](../decisions.md#licences)). The first two rules hold there as anywhere.
+- What the language model is given is public data, so it may be a hosted model outside the bank ([the ruling](../decisions.md#licences)). The first two rules hold there as anywhere.
 - Of the search service's answer, only the cited sources are used, never its generated text.

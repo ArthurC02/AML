@@ -1,6 +1,7 @@
 using System.Net;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.Search;
+using Aml.Core.SharedKernel;
 using Aml.Infra.Search.Platform;
 
 namespace Aml.Tests.Unit.Search;
@@ -54,7 +55,7 @@ public class PlatformSearchTests
     public Task An_answer_that_is_not_the_contract_s_is_refused_whole(string answer, string message) => RefusedAsync(answer, message);
 
     private static async Task RefusedAsync(string answer, string message) =>
-        Assert.Contains(message, (await Assert.ThrowsAsync<InvalidDataException>(() => Search(answer))).Message, StringComparison.Ordinal);
+        Assert.Contains(message, (await Assert.ThrowsAsync<PlatformUnavailableException>(() => Search(answer))).Message, StringComparison.Ordinal);
 
     [Theory]
     [InlineData("""[{"outcome":"URL_REFUSED"}]""", "no valid value at $.results[0].")]
@@ -102,7 +103,7 @@ public class PlatformSearchTests
     public async Task More_results_than_asked_for_are_refused(int count, bool taken)
     {
         if (taken) Assert.Equal(2, (await Search(Two, count)).Results.Count);
-        else Assert.Contains("no valid value at $.results", (await Assert.ThrowsAsync<InvalidDataException>(() => Search(Two, count))).Message, StringComparison.Ordinal);
+        else Assert.Contains("no valid value at $.results", (await Assert.ThrowsAsync<PlatformUnavailableException>(() => Search(Two, count))).Message, StringComparison.Ordinal);
     }
 
     [Fact]

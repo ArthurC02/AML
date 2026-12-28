@@ -59,7 +59,7 @@ public sealed class PlatformCall(HttpClient http, TimeSpan timeout, TimeProvider
         if (status is >= HttpStatusCode.InternalServerError or HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests)
             throw new PlatformUnavailableException($"The platform answered {(int)status}.");
         if (!response.IsSuccessStatusCode) throw new PlatformRequestRejectedException($"The platform refused the request with {(int)status}.");
-        if (status != HttpStatusCode.OK) throw new InvalidDataException($"The platform answered with {(int)status}; the contract answers 200.");
+        if (status != HttpStatusCode.OK) throw new PlatformUnavailableException($"The platform answered with {(int)status}; the contract answers 200.");
         if (!string.Equals(response.Content.Headers.ContentType?.MediaType, mediaType, StringComparison.OrdinalIgnoreCase))
             throw new PlatformUnavailableException($"Something other than the platform answered: the answer is not {mediaType}.");
     }

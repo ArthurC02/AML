@@ -32,15 +32,15 @@ public class PlatformDocumentLinesTests
     [Theory]
     [InlineData("cut", nameof(PlatformUnavailableException), "The platform's answer ended before its last line.")]
     [InlineData("html", nameof(PlatformUnavailableException), "Something other than the platform answered: the answer does not parse as JSON.")]
-    [InlineData("another", nameof(InvalidDataException), "The platform answered with another document than the one asked for.")]
-    [InlineData("twice", nameof(InvalidDataException), "The platform answered a document twice.")]
-    [InlineData("pending", nameof(InvalidDataException), "The platform answered a document still PENDING as settled.")]
-    [InlineData("unfaithful", nameof(InvalidDataException), "The platform's document holds no valid value at $.document.persons[0].name.")]
-    [InlineData("end", nameof(InvalidDataException), "The platform's last line does not name every document asked for and not answered.")]
-    [InlineData("version", nameof(InvalidDataException), "The platform's answer has no valid schemaVersion.")]
-    [InlineData("heartbeat", nameof(InvalidDataException), "The platform's heartbeat names a document not asked for or already answered.")]
-    [InlineData("heartbeat-unasked", nameof(InvalidDataException), "The platform's heartbeat names a document not asked for or already answered.")]
-    [InlineData("heartbeat-version", nameof(InvalidDataException), "The platform answered schemaVersion 3; this client reads 2 and refuses a newer one.")]
+    [InlineData("another", nameof(PlatformUnavailableException), "The platform answered with another document than the one asked for.")]
+    [InlineData("twice", nameof(PlatformUnavailableException), "The platform answered a document twice.")]
+    [InlineData("pending", nameof(PlatformUnavailableException), "The platform answered a document still PENDING as settled.")]
+    [InlineData("unfaithful", nameof(PlatformUnavailableException), "The platform's document holds no valid value at $.document.persons[0].name.")]
+    [InlineData("end", nameof(PlatformUnavailableException), "The platform's last line does not name every document asked for and not answered.")]
+    [InlineData("version", nameof(PlatformUnavailableException), "The platform's answer has no valid schemaVersion.")]
+    [InlineData("heartbeat", nameof(PlatformUnavailableException), "The platform's heartbeat names a document not asked for or already answered.")]
+    [InlineData("heartbeat-unasked", nameof(PlatformUnavailableException), "The platform's heartbeat names a document not asked for or already answered.")]
+    [InlineData("heartbeat-version", nameof(PlatformUnavailableException), "The platform answered schemaVersion 3; this client reads 2 and refuses a newer one.")]
     public async Task A_bad_line_after_a_valid_one_fails_the_read_and_the_valid_document_stays_yielded(string bad, string exception, string message)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -89,6 +89,6 @@ public class PlatformDocumentLinesTests
         var reading = Client(new PlatformStub(_ => Streamed(lines))).GetAllAsync([Id], TimeSpan.Zero, ct).ToListAsync(ct).AsTask();
 
         if (message is null) Assert.Equal(pending ? 0 : 1, (await reading).Count);
-        else Assert.Equal(message, (await Assert.ThrowsAsync<InvalidDataException>(() => reading)).Message);
+        else Assert.Equal(message, (await Assert.ThrowsAsync<PlatformUnavailableException>(() => reading)).Message);
     }
 }

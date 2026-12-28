@@ -7,6 +7,8 @@ public interface IStageReader
 {
     string Name { get; }
 
+    string? Version => null;
+
     StageLimits Limits => StageLimits.None;
 
     StageSecondLook? SecondLook => null;
@@ -19,7 +21,7 @@ public sealed record StageLimits(TimeSpan Call, TimeSpan Analysis)
     public static readonly StageLimits None = new(TimeSpan.MaxValue, TimeSpan.MaxValue);
 }
 
-public sealed record StageSecondLook(IStageEmbedding Embedding, Func<SecondLookQuestion, TimeSpan, CancellationToken, Task<SecondLookReply?>> ReadAsync);
+public sealed record StageSecondLook(IStageEmbedding Embedding, Func<SecondLookQuestion, TimeSpan, CancellationToken, Task<SecondLookReply?>> ReadAsync, string? Version = null);
 
 public interface IStageEmbedding
 {

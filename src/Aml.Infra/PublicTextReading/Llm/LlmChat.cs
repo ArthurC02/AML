@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -15,8 +16,13 @@ public sealed partial class LlmChat(HttpClient http, string model, string? reaso
 {
     internal const int StandardAnswerTokens = 4096;
     private const int TruncationCheckChars = 4000;
+    private static readonly TimeSpan FirstPause = TimeSpan.FromSeconds(1);
 
     internal string Model => model;
+
+    public SemaphoreSlim Turns { get; init; } = new(8);
+
+    public TimeProvider Clock { get; init; } = TimeProvider.System;
 
     internal async Task<string> AskAsync(ChatAsk ask, TimeSpan timeout, CancellationToken ct) =>
         ReadMessageContent(
@@ -29,16 +35,51 @@ public sealed partial class LlmChat(HttpClient http, string model, string? reaso
         limit.CancelAfter(timeout);
         try
         {
-            using var content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
-            using var response = await http.PostAsync(Endpoint(), content, limit.Token).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(limit.Token).ConfigureAwait(false));
-            return await reader.ReadToEndAsync(limit.Token).ConfigureAwait(false);
+            return await InTurnAsync(body.ToJsonString(), Clock.GetUtcNow() + timeout, limit.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             throw new TimeoutException(timeoutMessage);
         }
+    }
+
+    private async Task<string> InTurnAsync(string body, DateTimeOffset due, CancellationToken ct)
+    {
+        await Turns.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            using var response = await AnsweredAsync(body, due, ct).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            Turns.Release();
+        }
+    }
+
+    private async Task<HttpResponseMessage> AnsweredAsync(string body, DateTimeOffset due, CancellationToken ct)
+    {
+        var response = await SendAsync(body, ct).ConfigureAwait(false);
+        for (var pause = FirstPause; PauseOf(response, pause) is { } wait && Clock.GetUtcNow() + wait < due; pause *= 2)
+        {
+            response.Dispose();
+            await Task.Delay(wait, Clock, ct).ConfigureAwait(false);
+            response = await SendAsync(body, ct).ConfigureAwait(false);
+        }
+        return response;
+    }
+
+    private static TimeSpan? PauseOf(HttpResponseMessage response, TimeSpan pause)
+    {
+        if (response.StatusCode is not (HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)) return null;
+        return response.Headers.RetryAfter?.Delta is { } asked && asked > pause ? asked : pause;
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(string body, CancellationToken ct)
+    {
+        using var content = new StringContent(body, Encoding.UTF8, "application/json");
+        return await http.PostAsync(Endpoint(), content, ct).ConfigureAwait(false);
     }
 
     internal static string ReadMessageContent(string reply, int minPromptTokens = 0)

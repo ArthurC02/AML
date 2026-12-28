@@ -44,7 +44,7 @@ spec:
           protocol: TCP
     - to:
         - ipBlock:
-            cidr: 192.0.2.2/32
+            cidr: 199.36.153.8/30
       ports:
         - port: 443
           protocol: TCP

@@ -13,9 +13,9 @@ locals {
 
   reader_env = merge(local.models_env, {
     GoogleCloud__Dataset            = google_bigquery_dataset.facts.dataset_id
-    StageModels__LlmUrl             = "http://${google_compute_address.gemma.address}:${local.gemma_port}/v1"
-    StageModels__LlmModel           = var.gemma_model
-    StageModels__LlmReasoningEffort = "none"
+    StageModels__LlmUrl             = "https://generativelanguage.googleapis.com/v1beta/openai"
+    StageModels__LlmModel           = var.llm_model
+    StageModels__LlmReasoningEffort = "low"
   })
 }
 
@@ -130,7 +130,6 @@ resource "google_cloud_run_v2_service" "acquisition" {
       network_interfaces {
         network    = google_compute_network.platform.id
         subnetwork = google_compute_subnetwork.platform.id
-        tags       = [local.gemma_client]
       }
     }
 
@@ -169,6 +168,16 @@ resource "google_cloud_run_v2_service" "acquisition" {
         }
       }
 
+      env {
+        name = "StageModels__LlmApiKey"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.llm.secret_id
+            version = "latest"
+          }
+        }
+      }
+
       dynamic "volume_mounts" {
         for_each = var.models_version[*]
         content {
@@ -202,7 +211,7 @@ resource "google_cloud_run_v2_service" "acquisition" {
     }
   }
 
-  depends_on = [google_kms_crypto_key_iam_member.agents, google_storage_bucket_iam_member.models, google_secret_manager_secret_iam_member.judgments]
+  depends_on = [google_kms_crypto_key_iam_member.agents, google_storage_bucket_iam_member.models, google_secret_manager_secret_iam_member.judgments, google_secret_manager_secret_iam_member.llm]
 }
 
 resource "google_cloud_tasks_queue" "pages" {
@@ -246,6 +255,20 @@ resource "google_cloud_tasks_queue" "judgments" {
 resource "google_secret_manager_secret" "judgments" {
   for_each  = toset(["user", "password"])
   secret_id = "aml-judgments-${each.key}"
+
+  replication {
+    user_managed {
+      replicas {
+        location = local.region
+      }
+    }
+  }
+
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_secret_manager_secret" "llm" {
+  secret_id = "aml-llm-key"
 
   replication {
     user_managed {

@@ -32,22 +32,24 @@ public sealed class PlatformBatchRetryTests : IAsyncDisposable
         b.ConfigureTestServices(s => s.AddHttpClient(PlatformNewsStageReadings.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => platform));
     });
 
-    private sealed class Down : HttpMessageHandler
+    private sealed class Down(HttpStatusCode status, string body) : HttpMessageHandler
     {
         public int Calls;
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref Calls);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+            return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") });
         }
     }
 
-    [Fact]
-    public async Task A_batch_item_the_platform_fails_is_retried_and_its_last_attempt_writes_the_revision_with_its_news_not_read()
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "")]
+    [InlineData(HttpStatusCode.OK, """{"schemaVersion":3,"readings":[],"digests":[]}""")]
+    public async Task A_batch_item_the_platform_fails_is_retried_and_its_last_attempt_writes_the_revision_with_its_news_not_read(HttpStatusCode status, string body)
     {
         var ct = TestContext.Current.CancellationToken;
-        var down = new Down();
+        var down = new Down(status, body);
         await using var split = Split(down);
         using var client = split.CreateClient();
 

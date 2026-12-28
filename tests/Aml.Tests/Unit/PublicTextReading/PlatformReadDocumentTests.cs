@@ -1,4 +1,5 @@
 using Aml.Core.PublicTextReading.Documents;
+using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Infra.PublicTextReading.Platform;
 using static Aml.Tests.PlatformDocumentWire;
@@ -95,7 +96,7 @@ public class PlatformReadDocumentTests
     {
         var twice = ReadDocuments.Rich().ToJsonString().Replace("\"readBy\":\"RULE_READ\"", "\"readBy\":\"RULE_READ\",\"readBy\":\"MODEL_READ\"", StringComparison.Ordinal);
 
-        Assert.Equal("The platform's getDocument answer holds no valid value at $.document.persons[0].readBy.", (await Assert.ThrowsAsync<InvalidDataException>(() => GetAsync(twice))).Message);
+        Assert.Equal("The platform's getDocument answer holds no valid value at $.document.persons[0].readBy.", (await Assert.ThrowsAsync<PlatformUnavailableException>(() => GetAsync(twice))).Message);
     }
 
     private static Task<DocumentRecord?> GetJudgment(DocumentId documentId)
@@ -114,7 +115,7 @@ public class PlatformReadDocumentTests
 
     [Fact]
     public async Task A_judgment_answered_under_a_web_page_s_id_refuses_the_answer() =>
-        Assert.Equal("The platform's document lacks a valid judgmentId.", (await Assert.ThrowsAsync<InvalidDataException>(() => GetJudgment(Id))).Message);
+        Assert.Equal("The platform's document lacks a valid judgmentId.", (await Assert.ThrowsAsync<PlatformUnavailableException>(() => GetJudgment(Id))).Message);
 
     [Theory]
     [InlineData("REFUSED", "publishedOn", "{\"year\":2026}", "publishedOn")]

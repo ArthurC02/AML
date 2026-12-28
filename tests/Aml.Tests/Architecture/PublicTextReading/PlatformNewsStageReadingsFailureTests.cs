@@ -23,9 +23,11 @@ public class PlatformNewsStageReadingsFailureTests
     public Task A_200_that_is_not_JSON_is_the_platform_unavailable(string mediaType, string body, string message) =>
         FailsAsync<PlatformUnavailableException>(PlatformStub.Replying(HttpStatusCode.OK, body, mediaType), message);
 
-    [Fact]
-    public Task JSON_of_another_shape_is_a_defect_not_unavailability() =>
-        FailsAsync<InvalidDataException>(PlatformStub.Replying(HttpStatusCode.OK, """{"schemaVersion":2,"readings":"none","digests":[]}"""), "");
+    [Theory]
+    [InlineData("""{"schemaVersion":2,"readings":"none","digests":[]}""", "no valid value at $.readings.")]
+    [InlineData("""{"schemaVersion":3,"readings":[],"digests":[]}""", "this client reads 2 and refuses a newer one.")]
+    public Task An_answer_this_client_cannot_read_is_the_platform_unavailable(string body, string message) =>
+        FailsAsync<PlatformUnavailableException>(PlatformStub.Replying(HttpStatusCode.OK, body), message);
 
     [Theory]
     [InlineData(HttpStatusCode.BadRequest)]

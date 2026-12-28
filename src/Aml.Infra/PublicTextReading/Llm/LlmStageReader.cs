@@ -17,6 +17,8 @@ public sealed class LlmStageReader(LlmChat chat, StageLimits limits) : IStageRea
 
     public string Name => StageReaderNames.LanguageModel;
 
+    public string Version { get; } = $"{chat.Model}:{LlmChat.HashOf(Prompt)}";
+
     public StageLimits Limits => limits;
 
     public StageSecondLook? SecondLook { get; init; }

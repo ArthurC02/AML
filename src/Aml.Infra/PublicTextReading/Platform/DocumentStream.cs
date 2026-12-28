@@ -66,23 +66,23 @@ internal sealed class DocumentStream(HashSet<string> asked, Func<string, string,
 
     private void RequireEnd(DocumentsEnd end)
     {
-        if (!end.End || end.Complete != (end.Pending.Count == 0)) throw new InvalidDataException("The platform's last line contradicts itself: its end or its complete is not what its pending says.");
+        if (!end.End || end.Complete != (end.Pending.Count == 0)) throw new PlatformUnavailableException("The platform's last line contradicts itself: its end or its complete is not what its pending says.");
         if (end.Pending.Count != end.Pending.Distinct(StringComparer.Ordinal).Count()
             || end.Pending.Any(id => !asked.Contains(id) || yielded.Contains(id)) || end.Pending.Count + yielded.Count != asked.Count)
-            throw new InvalidDataException("The platform's last line does not name every document asked for and not answered.");
+            throw new PlatformUnavailableException("The platform's last line does not name every document asked for and not answered.");
     }
 
     private void RequireHeartbeat(DocumentsWaiting beat)
     {
         if (beat.Waiting.Any(id => !asked.Contains(id) || yielded.Contains(id)))
-            throw new InvalidDataException("The platform's heartbeat names a document not asked for or already answered.");
+            throw new PlatformUnavailableException("The platform's heartbeat names a document not asked for or already answered.");
     }
 
     private SettledDocument Settled(DocumentLine line)
     {
-        if (!asked.Contains(line.DocumentId)) throw new InvalidDataException("The platform answered with another document than the one asked for.");
-        if (!yielded.Add(line.DocumentId)) throw new InvalidDataException("The platform answered a document twice.");
-        if (line.Document is { Status: DocumentStatus.Pending }) throw new InvalidDataException("The platform answered a document still PENDING as settled.");
+        if (!asked.Contains(line.DocumentId)) throw new PlatformUnavailableException("The platform answered with another document than the one asked for.");
+        if (!yielded.Add(line.DocumentId)) throw new PlatformUnavailableException("The platform answered a document twice.");
+        if (line.Document is { Status: DocumentStatus.Pending }) throw new PlatformUnavailableException("The platform answered a document still PENDING as settled.");
         var documentId = DocumentId.Parse(line.DocumentId);
         return new(documentId, line.Document is { } document ? DocumentAnswers.Checked(document, documentId, knownCode) : null);
     }

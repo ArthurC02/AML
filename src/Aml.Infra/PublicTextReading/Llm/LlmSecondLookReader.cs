@@ -11,6 +11,8 @@ public sealed class LlmSecondLookReader(LlmChat chat)
     internal static readonly string VerifyPrompt = LlmChat.LoadPrompt("second-look-verify-prompt.txt");
     private static readonly string[] Answers = ["yes", "no", "not_stated"], Subjects = ["yes", "other_person", "no"], Statuses = ["happened", "not_happened"];
 
+    public string Version { get; } = $"{chat.Model}:{LlmChat.HashOf(FactPrompt + VerifyPrompt)}";
+
     public async Task<SecondLookReply?> ReadAsync(SecondLookQuestion question, TimeSpan timeout, CancellationToken ct) =>
         ParseContent(await chat.AskAsync(
             new(FormatPrompt(question), ChatSchema(question.Verify), LlmChat.StandardAnswerTokens, "The language model did not answer the second look in time"),

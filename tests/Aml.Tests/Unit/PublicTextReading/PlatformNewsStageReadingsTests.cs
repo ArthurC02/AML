@@ -6,6 +6,7 @@ using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.ProcedureEvents;
 using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Infra.PublicTextReading.Platform;
 using static Aml.Tests.StageReadingWire;
@@ -112,7 +113,7 @@ public class PlatformNewsStageReadingsTests
         NewsStageRequest[] requests = [Requests[0], Requests[1] with { DigestOnly = true }];
 
         var read = await AskAsync(Answer("null"), requests);
-        var e = await Assert.ThrowsAsync<InvalidDataException>(() => AskAsync(Answer(), requests));
+        var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() => AskAsync(Answer(), requests));
 
         Assert.Equal(((NewsStageReading?)null, 1), (read["P-1"].Stage, read["P-1"].Digests!.Count));
         Assert.Contains("no valid value at $.readings[1]", e.Message, StringComparison.Ordinal);

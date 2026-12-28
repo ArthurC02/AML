@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using Aml.Core.PublicTextReading.Documents;
+using Aml.Core.SharedKernel;
 using Aml.Infra.PublicTextReading.Platform;
 using static Aml.Tests.PlatformDocumentWire;
 
@@ -66,7 +67,7 @@ public class PlatformDocumentsTests
             _ => Receipts(Pending.Replace("\"PENDING\"", "\"FAILED\",\"fetchedAt\":\"2026-12-05T00:00:00+00:00\"", StringComparison.Ordinal)),
         };
 
-        var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
+        var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() =>
             Client(PlatformStub.Replying(status, body)).SubmitOneAsync(Url, transient: false, TestContext.Current.CancellationToken));
 
         Assert.Equal(message, e.Message);
@@ -116,7 +117,7 @@ public class PlatformDocumentsTests
     [InlineData("""{"schemaVersion":2,"document":{"documentId":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","url":"x","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00"}}""", "another document than the one asked for")]
     public async Task An_answer_of_another_schema_or_document_is_refused(string answer, string message)
     {
-        var e = await Assert.ThrowsAsync<InvalidDataException>(() => Client(PlatformStub.Replying(HttpStatusCode.OK, answer)).GetAsync(Id, TestContext.Current.CancellationToken));
+        var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() => Client(PlatformStub.Replying(HttpStatusCode.OK, answer)).GetAsync(Id, TestContext.Current.CancellationToken));
 
         Assert.Contains(message, e.Message, StringComparison.Ordinal);
     }

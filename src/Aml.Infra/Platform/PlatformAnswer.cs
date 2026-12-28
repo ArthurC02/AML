@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Infra.Platform;
 
@@ -19,11 +20,11 @@ internal static class PlatformAnswer
         }
         catch (ArgumentOutOfRangeException)
         {
-            throw new InvalidDataException($"The platform's {operation.Name} answer holds a value out of its range.");
+            throw new PlatformUnavailableException($"The platform's {operation.Name} answer holds a value out of its range.");
         }
     }
 
-    public static InvalidDataException Refused(string operation, string at) => new($"The platform's {operation} answer holds no valid value at {at}.");
+    public static PlatformUnavailableException Refused(string operation, string at) => new($"The platform's {operation} answer holds no valid value at {at}.");
 
     public static string N(int i) => i.ToString(CultureInfo.InvariantCulture);
 
@@ -39,7 +40,7 @@ internal static class PlatformAnswer
     {
         var version = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("schemaVersion", out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) ? n : 0;
         if (version != current)
-            throw new InvalidDataException(version > current
+            throw new PlatformUnavailableException(version > current
                 ? $"The platform answered schemaVersion {N(version)}; this client reads {N(current)} and refuses a newer one."
                 : "The platform's answer has no valid schemaVersion.");
     }

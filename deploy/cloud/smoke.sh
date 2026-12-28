@@ -4,7 +4,6 @@ bad=0
 ok() { echo "OK   $1"; }
 fail() { echo "FAIL $1"; bad=1; }
 P=$(sed -n 's/^project_id[[:space:]]*=[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p' terraform.tfvars)
-Z=$(sed -n 's/^gemma_zone[[:space:]]*=[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p' terraform.tfvars)
 U=$(tofu output -raw platform_url) A=$(tofu output -raw platform_address) H=${U#https://}
 BH="aml-bank-host@$P.iam.gserviceaccount.com"
 [ -n "$P" ] && [ -n "$U" ] && [ -n "$A" ] || { fail "no project_id in terraform.tfvars, or no outputs (tofu init)"; exit 1; }
@@ -27,12 +26,11 @@ printf '%s\n' "$r" | grep -qE '張文華|[\]u5F35[\]u6587[\]u83EF' && ok "page n
 i=0; f=; while [ $i -lt 16 ] && [ -z "$f" ]; do r=$(api POST /v1/lookups '{"nameForms":["張文華"],"subjectKind":"NATURAL_PERSON","sources":["WEB_PAGE"]}' "$TOKEN"); printf '%s\n' "$r" | grep '"complete":true' | grep -q "$id" && f=1 || { i=$((i+1)); sleep "${POLL:-30}"; }; done
 [ -n "$f" ] && ok "lookupPersons finds the page" || fail "lookupPersons does not find the page in a complete answer after $i polls (the name index reloads every 5 minutes; last incomplete: $(printf '%s\n' "$r" | grep -o '"incomplete":\[[^]]*\]' | head -1))"
 
-[ "$(gcloud compute instances describe aml-gemma --zone="$Z" --project="$P" --format='value(status)')" = RUNNING ] && ok "Gemma instance RUNNING" || fail "Gemma instance not RUNNING"
 t=$(api POST /v1/readings '{"items":[{"texts":["張文華被檢察官起訴。"],"names":["張文華"]}]}' "$TOKEN")
-[ "$(code "$t")" = 200 ] && printf '%s\n' "$t" | grep -q '"reader":"llm"' && ! printf '%s\n' "$t" | grep -q STAGE_READER_NO_ANSWER && ok "Gemma read a text" || fail "readText: Gemma gave no answer (status $(code "$t"))"
+[ "$(code "$t")" = 200 ] && printf '%s\n' "$t" | grep -q '"reader":"llm"' && ! printf '%s\n' "$t" | grep -q STAGE_READER_NO_ANSWER && ok "the language model read a text" || fail "readText: the language model gave no answer (status $(code "$t"))"
 
 n=$(gcloud monitoring policies list --project="$P" --filter='displayName:"AML platform"' --format='value(enabled)' | grep -c True)
-[ "$n" = 5 ] && ok "5 alert policies enabled" || fail "alert policies enabled: $n of 5"
+[ "$n" = 6 ] && ok "6 alert policies enabled" || fail "alert policies enabled: $n of 6"
 i=0; w=; while [ $i -lt 6 ] && [ -z "$w" ]; do w=$(gcloud logging read "protoPayload.serviceName=\"storage.googleapis.com\" AND protoPayload.methodName=\"storage.objects.create\" AND protoPayload.resourceName:\"documents/$id\"" --project="$P" --freshness=30d --limit=1 --format='value(protoPayload.authenticationInfo.principalEmail)'); [ -z "$w" ] && { i=$((i+1)); sleep "${POLL:-30}"; }; done
 [ -n "$w" ] && ok "audit log received the page write by $w" || fail "no audit log entry for the page write"
 
@@ -42,6 +40,5 @@ for s in search acquisition evidence-api; do
   m=$(gcloud run services get-iam-policy "aml-$s" --region=asia-east1 --project="$P" --format='value(bindings.members)')
   case $m in *allUsers*|*allAuthenticatedUsers*) fail "aml-$s has a public invoker";; *serviceAccount:*) ok "aml-$s has no public invoker";; *) fail "aml-$s: cannot read its invokers";; esac
 done
-x=$(gcloud compute instances describe aml-gemma --zone="$Z" --project="$P" --format='value(networkInterfaces[0].accessConfigs)') && [ -z "$x" ] && ok "Gemma has no external address" || fail "Gemma has an external address, or cannot be read"
 echo "also from OUTSIDE the network (a phone, not the VPN): curl $U/health and each run.app URL must time out or be refused"
 exit $bad

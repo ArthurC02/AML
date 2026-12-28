@@ -22,10 +22,8 @@ case "$*" in
 "iam workload-identity-pools describe"*) f pool && echo DELETED || nf ;;
 "storage buckets describe gs://tfstate"*) if f state_ver; then printf 'False\tenforced\n'; else printf 'True\tenforced\n'; fi ;;
 "storage buckets describe"*) f held && echo $P-aml-documents || nf ;;
-"compute regions describe"*) printf 'CPUS,24.0,0.0\nNVIDIA_L4_GPUS,%s,0.0\nSTATIC_ADDRESSES,%s,0.0\nSSD_TOTAL_GB,%s,0.0\n' \
-    "$(f l4 && echo 0.0 || echo 1.0)" "$(f addr && echo 0.0 || echo 8.0)" "$(f ssd && echo 100.0 || echo 500.0)" ;;
-"compute project-info describe"*) printf 'GPUS_ALL_REGIONS,%s,0.0\n' "$(f gpuall && echo 0.0 || echo 1.0)" ;;
-"compute snapshots describe"*) case "$*" in *"--project=$P "*) ;; *) nf ;; esac; if f snap; then printf 'CREATING\t100\n'; else printf 'READY\t100\n'; fi ;;
+"compute regions describe"*) printf 'CPUS,24.0,0.0\nSTATIC_ADDRESSES,%s,0.0\n' \
+    "$(f addr && echo 0.0 || echo 8.0)" ;;
 "secrets versions describe latest"*) f secret && nf; echo enabled ;;
 "artifacts docker images describe"*) f image && case "$*" in *platform*) exit 1;; esac; echo ok ;;
 "certificate-manager certificates describe"*)
@@ -36,9 +34,7 @@ case "$*" in
 "run services describe"*status.url*) echo "https://${4}-abc-de.a.run.app" ;;
 "run services describe"*) if f ready && [ "$4" = aml-search ]; then printf 'Ready\tFalse\n'; else printf 'Ready\tTrue\n'; fi ;;
 "run services get-iam-policy"*) if f public && [ "$4" = aml-search ]; then echo "allUsers;serviceAccount:x"; else echo "serviceAccount:aml-bank-host@$P.iam.gserviceaccount.com"; fi ;;
-"compute instances describe"*accessConfigs*) f extip && echo "{'natIP': '34.0.0.1'}" ;;
-"compute instances describe"*) f gemma_state && echo TERMINATED || echo RUNNING ;;
-"monitoring policies list"*) if f alerts; then printf 'True\nTrue\nTrue\nFalse\nTrue\n'; else printf 'True\nTrue\nTrue\nTrue\nTrue\n'; fi ;;
+"monitoring policies list"*) if f alerts; then printf 'True\nTrue\nFalse\nTrue\nTrue\nTrue\n'; else printf 'True\nTrue\nTrue\nTrue\nTrue\nTrue\n'; fi ;;
 "logging read"*) f log || echo aml-acquisition@$P.iam.gserviceaccount.com ;;
 *) echo "stub gcloud: unexpected: $*" >&2; exit 9 ;;
 esac

@@ -113,7 +113,7 @@ public class PlatformJudgmentLookupTests
     [Fact]
     public async Task A_position_answered_twice_refuses_the_lookup()
     {
-        var e = await Assert.ThrowsAsync<InvalidDataException>(() => LookUp(Replying(Answer([], next: "t1"), Answer([], next: "t1"))));
+        var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() => LookUp(Replying(Answer([], next: "t1"), Answer([], next: "t1"))));
 
         Assert.Equal("The platform's lookupPersons answer holds no valid value at $.nextPageToken.", e.Message);
     }
@@ -127,7 +127,7 @@ public class PlatformJudgmentLookupTests
         answer["complete"] = false;
         answer["incomplete"] = JsonNode.Parse($"[{cause}]");
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => LookUp(Replying(answer.ToJsonString())));
+        await Assert.ThrowsAsync<PlatformUnavailableException>(() => LookUp(Replying(answer.ToJsonString())));
     }
 
     [Theory]
@@ -149,7 +149,7 @@ public class PlatformJudgmentLookupTests
         answer["complete"] = JsonNode.Parse(complete);
         answer[property] = JsonNode.Parse(value);
 
-        var e = await Assert.ThrowsAsync<InvalidDataException>(() => LookUp(Replying(answer.ToJsonString())));
+        var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() => LookUp(Replying(answer.ToJsonString())));
 
         Assert.Equal($"The platform's lookupPersons answer holds no valid value at {at}.", e.Message);
     }
@@ -166,7 +166,7 @@ public class PlatformJudgmentLookupTests
         if (value is null) document.Remove(property);
         else document[property] = JsonNode.Parse(value);
 
-        var e = await Assert.ThrowsAsync<InvalidDataException>(() => LookUp(Replying(answer.ToJsonString())));
+        var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() => LookUp(Replying(answer.ToJsonString())));
 
         Assert.Equal("The platform's lookupPersons answer holds no valid value at $.persons[0].document.", e.Message);
     }
@@ -178,7 +178,7 @@ public class PlatformJudgmentLookupTests
         {
             var answer = JsonNode.Parse(Answer([]))!.AsObject();
             answer.Remove(property);
-            await Assert.ThrowsAsync<InvalidDataException>(() => LookUp(Replying(answer.ToJsonString())));
+            await Assert.ThrowsAsync<PlatformUnavailableException>(() => LookUp(Replying(answer.ToJsonString())));
         }
     }
 

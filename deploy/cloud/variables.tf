@@ -20,7 +20,7 @@ variable "network_range" {
 }
 
 variable "acquisition_max_instances" {
-  description = "The most instances of acquisition the pages' queue fills, sending as many tasks at once as they take. One more is made for the judgments' queue, and all share the one Gemma instance. More of them contend more for the turns of one site; a fetch that gets none is tried again by its task. A placeholder, to be measured."
+  description = "The most instances of acquisition the pages' queue fills, sending as many tasks at once as they take. One more is made for the judgments' queue, and all share the one language model's rate limit. More of them contend more for the turns of one site; a fetch that gets none is tried again by its task. A placeholder, to be measured."
   type        = number
   default     = 2
 
@@ -78,28 +78,14 @@ variable "judgment_courts" {
   }
 }
 
-variable "gemma_zone" {
-  description = "A zone of asia-east1 with L4 quota and stock."
+variable "llm_model" {
+  description = "The Gemini model that reads news and judges pages, asked through the Gemini API with the key in the secret aml-llm-key (deploy/README.md)."
   type        = string
-}
-
-variable "gemma_image" {
-  description = "The Ollama image, copied to the repository this creates; by digest."
-  type        = string
-}
-
-variable "gemma_model" {
-  description = "The model's name in Ollama, as on the weights snapshot."
-  type        = string
-}
-
-variable "gemma_weights_snapshot" {
-  description = "The snapshot of an ext4 disk holding Ollama's model directory at its root (deploy/README.md)."
-  type        = string
+  default     = "gemini-3.5-flash-lite"
 }
 
 variable "models_version" {
-  description = "The folder of the models bucket whose classifier/, embedding/ and news/ the reading services load (deploy/README.md). Unset, none: rules and Gemma alone read."
+  description = "The folder of the models bucket whose classifier/, embedding/ and news/ the reading services load (deploy/README.md). Unset, none: the rules and the language model alone read."
   type        = string
   default     = null
 

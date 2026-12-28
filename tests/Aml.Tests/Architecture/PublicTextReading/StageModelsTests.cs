@@ -103,7 +103,7 @@ public sealed class StageModelsTests
         var gate = new TaskCompletionSource();
         var server = new Gated(gate.Task);
         using var http = new HttpClient(server) { BaseAddress = new Uri("http://ollama.test:11434") };
-        var llm = new LlmStageReader(new LlmChat(http, "gemma4"), FakeStageReader.LlmLimits);
+        var llm = new LlmStageReader(new LlmChat(http, "gemma4") { Turns = new(64) }, FakeStageReader.LlmLimits);
 
         var pending = Enumerable.Range(0, 64).Select(_ => AskAsync(llm, TestContext.Current.CancellationToken)).ToList();
 

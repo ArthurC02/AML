@@ -19,6 +19,8 @@ public sealed class FakeStageReader(string name, Func<StageCall, Task<StageAnswe
 
     public string Name => name;
 
+    public string? Version { get; init; }
+
     public StageLimits Limits { get; init; } = StageLimits.None;
 
     public StageSecondLook? SecondLook { get; init; }

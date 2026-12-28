@@ -2,16 +2,13 @@
 set -euo pipefail
 cd "${1:-$(dirname "$0")/..}"
 
-expected='google_artifact_registry_repository_iam_member.gemma_image
-google_bigquery_dataset_iam_member.read
+expected='google_bigquery_dataset_iam_member.read
 google_bigquery_table_iam_member.write
 google_cloud_run_v2_service.acquisition
 google_cloud_run_v2_service.evidence_api
 google_cloud_run_v2_service.search
 google_cloud_run_v2_service_iam_member.invokers
 google_cloud_tasks_queue_iam_member.enqueue
-google_compute_firewall.allow_gemma_egress
-google_compute_firewall.allow_gemma_ingress
 google_compute_firewall.allow_web_egress
 google_compute_firewall.deny_other_egress
 google_compute_firewall.deny_private_egress
@@ -24,6 +21,7 @@ google_project_iam_custom_role.fact_writer
 google_project_iam_custom_role.object_lister
 google_project_iam_member.project_roles
 google_secret_manager_secret_iam_member.judgments
+google_secret_manager_secret_iam_member.llm
 google_service_account_iam_member.bank_host_federation
 google_service_account_iam_member.search_as_task
 google_storage_bucket_iam_member.list

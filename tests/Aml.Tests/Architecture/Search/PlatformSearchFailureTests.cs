@@ -27,7 +27,7 @@ public class PlatformSearchFailureTests
     [InlineData(HttpStatusCode.Unauthorized, "", typeof(PlatformUnavailableException), "The platform refused this host's identity with 401.")]
     [InlineData(HttpStatusCode.Forbidden, "", typeof(PlatformUnavailableException), "The platform refused this host's identity with 403.")]
     [InlineData(HttpStatusCode.TemporaryRedirect, "", typeof(PlatformRequestRejectedException), "The platform refused the request with 307.")]
-    [InlineData(HttpStatusCode.Accepted, "", typeof(InvalidDataException), "The platform answered with 202; the contract answers 200.")]
+    [InlineData(HttpStatusCode.Accepted, "", typeof(PlatformUnavailableException), "The platform answered with 202; the contract answers 200.")]
     public async Task Each_status_maps_to_its_failure_class(HttpStatusCode status, string code, Type exception, string message)
     {
         var e = await Assert.ThrowsAnyAsync<Exception>(() => Client(PlatformStub.Replying(status, $$"""{"type":"/api/v1/codes/{{code}}"}""", "application/problem+json"))

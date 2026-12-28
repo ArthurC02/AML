@@ -86,7 +86,7 @@ A submit by URL makes the page kept before it is read. A stored page has at most
 
 - *Two bounds*: no line for 30 s from when the read of the next line starts (`PlatformDocuments.IdleBound`), and the whole read no longer than the wait plus `Platform:TimeoutSeconds`. A known limit: the length of one line is not bounded, so a line that never ends is cut only by the overall bound.
 - *Unavailable* (`PlatformUnavailableException`): an answer that is not `application/x-ndjson`, a stream without its last line, a line that is not JSON, a transport failure, either bound passing.
-- *A defect* (`InvalidDataException`): a line that is JSON but not the contract's: a page id not asked for or given twice, a page `PENDING`, a heartbeat or last line naming other ids than those not answered.
+- *An answer this client cannot read*, unavailable too: a line that is JSON but not the contract's: a page id not asked for or given twice, a page `PENDING`, a heartbeat or last line naming other ids than those not answered.
 - **A partial read is never whole:** a page is yielded once its line is checked, but the caller acts on the set only when the read has ended with its last line, so a failure pins and settles nothing.
 - *What it checks of a page* (`PlatformReadDocumentTests`, one row a rule; beside [the value checked](#the-value-checked-is-the-value-used)):
   - the page: `schemaVersion` 2 on every line; a canonical URL that is the page id's, a judgment under the id its key gives; the fields its status needs and no others; a `contentHash` of 64 hex digits, which the bank cannot recompute; a publication date exactly when the source is not `MISSING`, 1990 or later and not after the fetch;
@@ -158,7 +158,7 @@ The bank's clients read an answer with one strict reading (`PlatformCall.AskAsyn
 - every quote (an event's, a model event's, an article fact's) is a span of its text in the reading fold; every person's name, event's actor and model entity's name or form is written in it (an entity may be named by the merged masked form of one of its forms); a mention count is at least 1, a probability within [0, 1];
 - every stage reader, basis, pattern, outcome and reason code is of its known set (the code catalog's check given to the client by the composition root, `PlatformReadingsConfiguration.KnownCode`, since these clients may not name the Case's catalog, `AML0008`), and a quote marked as found in the text is found there; one marked as not found is shown as the model's own.
 
-An answer that fails any of these is refused whole (`InvalidDataException`; `PlatformNewsStageRefusalTests`, one row a rule).
+An answer that fails any of these is refused whole, as [the platform unavailable](#operating-it) (`PlatformNewsStageRefusalTests`, one row a rule).
 
 **What the bank cannot check, and takes on trust.** That the text says a thing of that person:
 
@@ -289,9 +289,10 @@ A known limit: a job keeps its query parameters in BigQuery's job history for si
 
   | The platform | The bank |
   |---|---|
-  | unreachable, past the timeout, 5xx, 401, 403, 408, 429, a `200` that is not JSON, no identity token to send | `PlatformUnavailableException`: `503 PLATFORM_UNAVAILABLE` on the page endpoints; a Case goes on without the platform and is read further later ([platform unavailable](pipeline-api-and-batch.md#durable-batch-execution)); in a job `PLATFORM_UNAVAILABLE`, retried or deferred. Not a missing model answer, since nothing was read |
+  | unreachable, past the timeout, 5xx, 401, 403, 408, 429, a `200` that is not JSON, or that this client cannot read (another `schemaVersion`, a value it does not know, one the text does not bear out), no identity token to send | `PlatformUnavailableException`: `503 PLATFORM_UNAVAILABLE` on the page endpoints; a Case goes on without the platform and is read further later ([platform unavailable](pipeline-api-and-batch.md#durable-batch-execution)); in a job `PLATFORM_UNAVAILABLE`, retried or deferred. Not a missing model answer, since nothing was read |
   | any other refusal, a `3xx` included | a defect of the client, `PlatformRequestRejectedException`: `500`, dead-lettered at once in a job |
-  | JSON that is not the contract's | a defect, `InvalidDataException`: `500`, `EXCEPTION:InvalidDataException` in a job |
+
+  An answer the client cannot read never holds a Case: the Case is analysed without it, says so, and its job asks again within its wait. The sign is `PLATFORM_UNAVAILABLE` beside a logged status of `200`: the two hosts are of different versions, or the platform has a defect.
 
   `searchWeb`'s `422`, `424` and `503 SEARCH_UNAVAILABLE` are the [provider's](external-sources.md#grounding-search-source-3); a `404` on `getDocument` is no such page. A news model that fails arrives as the platform unavailable (its `500`), where the one-application mode fails as an unexpected exception.
 - **Request size**: the platform's body limit is the bank API's (`Api:MaxRequestBytes`, 100 MB), lower for `lookupPersons`. A body over it is `413` and not logged as a server error.

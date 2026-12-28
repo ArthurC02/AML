@@ -11,11 +11,6 @@ judgments_account    = false
 judgment_kinds       = ["M"]
 judgment_courts      = []
 
-gemma_zone             = "asia-east1-a"
-gemma_image            = "asia-east1-docker.pkg.dev/your-project-id/aml/ollama@sha256:your-digest"
-gemma_model            = "your-gemma-model:your-tag"
-gemma_weights_snapshot = "projects/your-project-id/global/snapshots/your-weights-snapshot"
-
 evidence_api_instances = { min = 1, max = 4 }
 platform_host          = "platform.bank.example"
 platform_certificate   = "projects/your-project-id/locations/asia-east1/certificates/your-certificate"

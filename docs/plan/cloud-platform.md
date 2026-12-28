@@ -8,9 +8,9 @@ One image, three Cloud Run services; `Platform:Role` says which one a process is
 
 | Role | Service in the picture | Serves | Holds rights to |
 |---|---|---|---|
-| `evidence-api` | Public Evidence API | every operation of the contract, from the bank only. Reads pages itself, waits for them and streams them; for `readUrls` and `searchWeb` it first asks `search` to submit the URLs or to run the search, and answers its head line ([what it asks](../feature/platform-contract.md#three-services)) | read the bucket, read the fact store, invoke `search`, call Gemma |
+| `evidence-api` | Public Evidence API | every operation of the contract, from the bank only. Reads pages itself, waits for them and streams them; for `readUrls` and `searchWeb` it first asks `search` to submit the URLs or to run the search, and answers its head line ([what it asks](../feature/platform-contract.md#three-services)) | read the bucket, read the fact store, invoke `search`, read the language model's key |
 | `search` | Search Orchestration | for `evidence-api` alone, `POST /internal/searches`: the search on Vertex AI, its results judged by the allowlist and their pages submitted, and `POST /internal/documents`: URLs submitted; to submit is to write the page `PENDING` and create its task; the sweep, `POST /internal/sweep`; the [collection](#collection) of court judgments, `POST /internal/collection` | write page objects and the collection's progress, create tasks, read the judgment source's account, call Vertex AI |
-| `acquisition` | Data Acquisition | the task's endpoint, `POST /internal/tasks/document`, for a web page and a court judgment: fetch, main text, readings, page judgment, then the facts; a withdrawn judgment's removal | write the bucket, write the fact store, read the judgment source's account, call Gemma |
+| `acquisition` | Data Acquisition | the task's endpoint, `POST /internal/tasks/document`, for a web page and a court judgment: fetch, main text, readings, page judgment, then the facts; a withdrawn judgment's removal | write the bucket, write the fact store, read the judgment source's account, read the language model's key |
 
 ## State
 
@@ -87,7 +87,7 @@ All of it is built or written, and none has run in a real project.
 | `lookupPersons`: `name_key` written with a reading, and looked up in memory ([below](#choices)); not yet run together with the bank's [judgment lookup](../feature/external-sources.md#the-judgment-lookup-of-a-case) | `AddPersonLookup`, `MapLookups` |
 | the [collection](#collection) of court judgments | `JudgmentCollector`, `JudgmentApi`, `JudgmentProgressObject` |
 | a site's delay kept [among the instances](../feature/external-sources.md#among-instances) that fetch | `ISiteTurns`, `BucketSiteTurns` |
-| the stage classifier and news models from a bucket mounted read-only ([below](#choices)); `models_version` unset by default, and then the rules and Gemma alone read | `deploy/cloud/extraction.tf` |
+| the stage classifier and news models from a bucket mounted read-only ([below](#choices)); `models_version` unset by default, and then the rules and the language model alone read | `deploy/cloud/extraction.tf` |
 
 ## Rehearsed offline
 
@@ -98,7 +98,7 @@ On 2026-12-24 the whole deployment was rehearsed with no account: real tools and
 - **Rights**: each Google call the code makes against Google's lists of roles, none missing.
 - **The bank's side**, on a local Kubernetes with Calico: one apply, ready in about 20 s; the network policy refuses everything it does not name, each refusal checked against the same connection without the policy.
 
-Not shown by any of it: Google's own decisions on rights, keys and quota, the GPU instance's driver, the VPN, Cloud Tasks' real timing, and that BigQuery undoes a transaction that fails half way (the emulator does not).
+Not shown by any of it: Google's own decisions on rights, keys and quota, the VPN, Cloud Tasks' real timing, and that BigQuery undoes a transaction that fails half way (the emulator does not).
 
 ## Choices
 
@@ -129,11 +129,11 @@ Under `GoogleCloud:`. `Bucket` and `Platform:Role` are set together or not at al
 | `Tasks:Queue`, `Tasks:JudgmentQueue`, `Tasks:Url`, `Tasks:ServiceAccount`, `Tasks:MaxAttempts` | the pages' queue's name, the judgments' queue's, the `acquisition` service's root URL (also the audience of the tasks' token; the code appends `/internal/tasks/document`), the identity its tasks carry, the pages' queue's attempts. The first four are needed together by `search`, with `Project` and `Location`; the last by `acquisition`; `evidence-api` has none |
 | `Federation:Audience`, `Federation:TokenFile`, `Federation:ServiceAccount` | the bank host only: the workload identity provider, the cluster's projected token, the identity it becomes |
 
-Beside them: `Platform:Role`; `Platform:SearchUrl`, where `evidence-api` finds `search`, and `Platform:Audience`, the audience of the identity token it (or the bank host) sends, both required there; `Platform:TimeoutSeconds`, how long `evidence-api` waits for `search`, required there; on `search`, `Search:Provider`, required, `vertex` with `Search:Vertex:Model` and `Search:Vertex:Location`, project from `GoogleCloud:Project`, and `Search:AllowedHosts:<n>`, at least one required; on `evidence-api` and `acquisition`, `StageModels:LlmUrl`, the Gemma server, with `StageModels:LlmModel`, both required ([why](../feature/pipeline-api-and-batch.md#platform-settings)); on `search` and `acquisition`, `Judgments:User` with `Judgments:Password`, and on `search` `Judgments:Kinds:<n>` and `Judgments:Courts:<n>` ([what they mean](../feature/external-sources.md#court-judgments-source-1)).
+Beside them: `Platform:Role`; `Platform:SearchUrl`, where `evidence-api` finds `search`, and `Platform:Audience`, the audience of the identity token it (or the bank host) sends, both required there; `Platform:TimeoutSeconds`, how long `evidence-api` waits for `search`, required there; on `search`, `Search:Provider`, required, `vertex` with `Search:Vertex:Model` and `Search:Vertex:Location`, project from `GoogleCloud:Project`, and `Search:AllowedHosts:<n>`, at least one required; on `evidence-api` and `acquisition`, `StageModels:LlmUrl`, the Gemini API, with `StageModels:LlmModel`, both required, and `StageModels:LlmApiKey` from its secret ([why](../feature/pipeline-api-and-batch.md#platform-settings)); on `search` and `acquisition`, `Judgments:User` with `Judgments:Password`, and on `search` `Judgments:Kinds:<n>` and `Judgments:Courts:<n>` ([what they mean](../feature/external-sources.md#court-judgments-source-1)).
 
 ## Open, the user's or the architect's
 
 - **How long kept pages and facts are held.** Until set, nothing expires them.
 - **Where Vertex AI processes a query**, which holds a customer's name: Google's pages do not promise that a regional endpoint keeps the processing in its region, only that the multi-regions `us` and `eu` keep it in theirs ([on Vertex AI](../feature/external-sources.md#on-vertex-ai)), and which Gemini models `asia-east1` serves was not established.
 - **Who holds the judgment source's account**, and which kinds and courts are collected: criminal judgments of every court until set otherwise. Without the account nothing is collected.
-- **GPU quota** in `asia-east1`; its zones list L4 among others, with no promise of stock.
+- **The Gemini API's rate limit** for `llm_model`, and its price: at 520 Cases a day with 12 short articles each and three calls an article, about 320 USD a month for Gemini 3.5 Flash-Lite, from the token counts of invented short texts. Real articles are longer.

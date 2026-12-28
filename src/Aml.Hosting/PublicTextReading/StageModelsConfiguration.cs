@@ -24,16 +24,23 @@ public static class StageModelsConfiguration
         if (stageModels["LlmUrl"] is not { Length: > 0 } llmUrl) return;
 
         var limits = LlmLimits(stageModels, batchOptions);
-        var llmModel = stageModels["LlmModel"] is { Length: > 0 } tag ? tag : throw new InvalidOperationException("StageModels:LlmUrl needs StageModels:LlmModel.");
-        var chat = new LlmChat(CreateHttpClient(stageModels, llmUrl, limits.Call), llmModel, ReadHeaderSetting(stageModels, "LlmReasoningEffort"));
+        var chat = CreateChat(stageModels, CreateHttpClient(stageModels, llmUrl, limits.Call));
         if (JudgesPages(stageModels)) AddPageJudge(services, chat);
         services.AddSingleton<IArticleFactReader>(new LlmArticleFactReader(chat, limits));
         services.AddSingleton<ArticleFactReadings>();
         var secondLook = AddsSecondLook(services, stageModels) ? new LlmSecondLookReader(chat) : null;
         services.AddSingleton<IStageReader>(sp => new LlmStageReader(chat, limits)
         {
-            SecondLook = secondLook is null ? null : new(sp.GetRequiredService<IStageEmbedding>(), secondLook.ReadAsync),
+            SecondLook = secondLook is null ? null : new(sp.GetRequiredService<IStageEmbedding>(), secondLook.ReadAsync, secondLook.Version),
         });
+    }
+
+    private static LlmChat CreateChat(IConfigurationSection stageModels, HttpClient http)
+    {
+        var model = stageModels["LlmModel"] is { Length: > 0 } tag ? tag : throw new InvalidOperationException("StageModels:LlmUrl needs StageModels:LlmModel.");
+        var atOnce = stageModels.GetValue<int?>("LlmConcurrency") ?? 8;
+        if (atOnce < 1) throw new InvalidOperationException("StageModels:LlmConcurrency must be at least 1.");
+        return new LlmChat(http, model, ReadHeaderSetting(stageModels, "LlmReasoningEffort")) { Turns = new(atOnce) };
     }
 
     private static HttpClient CreateHttpClient(IConfigurationSection stageModels, string llmUrl, TimeSpan llmTimeout)

@@ -918,6 +918,14 @@
                               "null"
                             ],
                             "default": null
+                          },
+                          "version": {
+                            "description": "大型語言模型的名稱與提示詞雜湊；僅 llm 與 second-look 有",
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "default": null
                           }
                         },
                         "required": [

@@ -28,14 +28,14 @@ public class StageReaderCaseTests : ServiceTestBase
     public async Task Two_models_against_the_rules_leave_the_stage_unknown_and_the_stored_case_shows_every_reader()
     {
         var rulesOnly = await Analyse("rules");
-        var voted = await Analyse("vote", new FakeStageReader("classifier", LegalStage.Convicted), new FakeStageReader("llm", LegalStage.Convicted));
+        var voted = await Analyse("vote", new FakeStageReader("classifier", LegalStage.Convicted), new FakeStageReader("llm", LegalStage.Convicted) { Version = "llm:test" });
 
         var before = Assert.Single(Assert.Single(rulesOnly.Result.Alerts).Conditions);
         var after = Assert.Single(Assert.Single(voted.Result.Alerts).Conditions);
         Assert.Equal((LegalStage.Indicted, StageBasis.Keyword, null), (before.LegalStage, before.LegalStageBasis, before.StageReaders));
         Assert.Equal((LegalStage.Unknown, StageBasis.VoteMajority), (after.LegalStage, after.LegalStageBasis));
         Assert.Equal([StageVote.ReadersDisagree], after.ReasonCodes);
-        Assert.Equal([new("rules", LegalStage.Indicted, StageBasis.Keyword), new("classifier", LegalStage.Convicted), new StageReaderResult("llm", LegalStage.Convicted)],
+        Assert.Equal([new("rules", LegalStage.Indicted, StageBasis.Keyword), new("classifier", LegalStage.Convicted), new StageReaderResult("llm", LegalStage.Convicted, Version: "llm:test")],
             after.StageReaders!);
         Assert.Empty(before.ReasonCodes);
         Assert.Equal(JsonSerializer.Serialize(before with { LegalStage = after.LegalStage, LegalStageBasis = after.LegalStageBasis, StageReaders = after.StageReaders, ReasonCodes = after.ReasonCodes }),

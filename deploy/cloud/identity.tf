@@ -3,7 +3,6 @@ resource "google_service_account" "accounts" {
     evidence-api = "Public Evidence API"
     search       = "Search orchestration"
     acquisition  = "Data acquisition"
-    gemma        = "The Gemma instance"
     task         = "Carried by the document tasks"
     schedule     = "Carried by the scheduled calls"
     bank-host    = "The bank host, by federation"
@@ -131,7 +130,6 @@ resource "google_project_iam_member" "project_roles" {
   for_each = {
     acquisition = "roles/bigquery.jobUser"
     search      = "roles/aiplatform.user"
-    gemma       = "roles/logging.logWriter"
   }
 
   project = var.project_id
@@ -162,9 +160,10 @@ resource "google_secret_manager_secret_iam_member" "judgments" {
   member    = "serviceAccount:${local.emails[each.value.account]}"
 }
 
-resource "google_artifact_registry_repository_iam_member" "gemma_image" {
-  repository = google_artifact_registry_repository.aml.name
-  location   = local.region
-  role       = "roles/artifactregistry.reader"
-  member     = "serviceAccount:${local.emails["gemma"]}"
+resource "google_secret_manager_secret_iam_member" "llm" {
+  for_each = toset(["evidence-api", "acquisition"])
+
+  secret_id = google_secret_manager_secret.llm.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${local.emails[each.key]}"
 }

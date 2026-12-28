@@ -9,13 +9,13 @@ internal sealed class StageModelCalls(IStageReader model, BudgetedCalls calls, C
     public bool LooksAgain => model.SecondLook is not null;
 
     public async Task<StageReaderResult> ReadAsync(string text, IReadOnlyList<string> names) =>
-        StageReaderResult.Of(model.Name, await calls.AnswerAsync(model.Name, limit => model.ReadAsync(text, names, limit, ct)).ConfigureAwait(false), text);
+        StageReaderResult.Of(model.Name, await calls.AnswerAsync(model.Name, limit => model.ReadAsync(text, names, limit, ct)).ConfigureAwait(false), text) with { Version = model.Version };
 
     public async Task<StageReaderResult> LookAgainAsync(SecondLookRequest request)
     {
-        var (embedding, readAsync) = model.SecondLook!;
+        var (embedding, readAsync, version) = model.SecondLook!;
         var (result, _) = await calls.TryAsync(StageReaderNames.SecondLook, () => SecondLook.ReadAsync(request, Embed, Ask)).ConfigureAwait(false);
-        return result ?? SecondLook.Unanswered;
+        return (result ?? SecondLook.Unanswered) with { Version = version };
 
         IReadOnlyList<float[]> Embed(IReadOnlyList<string> inputs)
         {

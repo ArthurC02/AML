@@ -27,7 +27,6 @@ resource "google_cloud_run_v2_service" "evidence_api" {
       network_interfaces {
         network    = google_compute_network.platform.id
         subnetwork = google_compute_subnetwork.platform.id
-        tags       = [local.gemma_client]
       }
     }
 
@@ -52,6 +51,16 @@ resource "google_cloud_run_v2_service" "evidence_api" {
         content {
           name  = env.key
           value = env.value
+        }
+      }
+
+      env {
+        name = "StageModels__LlmApiKey"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.llm.secret_id
+            version = "latest"
+          }
         }
       }
 
@@ -88,7 +97,7 @@ resource "google_cloud_run_v2_service" "evidence_api" {
     }
   }
 
-  depends_on = [google_kms_crypto_key_iam_member.agents, google_storage_bucket_iam_member.models]
+  depends_on = [google_kms_crypto_key_iam_member.agents, google_storage_bucket_iam_member.models, google_secret_manager_secret_iam_member.llm]
 }
 
 resource "google_compute_subnetwork" "proxies" {
@@ -205,6 +214,11 @@ resource "google_compute_router" "bank" {
     advertised_ip_ranges {
       range       = "${google_compute_address.platform.address}/32"
       description = "The platform's address"
+    }
+
+    advertised_ip_ranges {
+      range       = "199.36.153.8/30"
+      description = "private.googleapis.com, the bank's way to the token endpoints"
     }
   }
 }

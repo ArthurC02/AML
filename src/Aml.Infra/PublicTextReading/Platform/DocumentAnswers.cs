@@ -1,5 +1,6 @@
 using Aml.Contracts.PublicTextReading;
 using Aml.Core.PublicTextReading.Documents;
+using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Infra.PublicTextReading.Platform;
@@ -8,13 +9,13 @@ internal static class DocumentAnswers
 {
     public static IReadOnlyList<DocumentReceipt> Receipts(ReadUrlsResponse answer, DocumentId[] documentIds)
     {
-        if (answer.Documents.Count != documentIds.Length) throw new InvalidDataException("The platform answered readUrls for another number of documents than asked.");
+        if (answer.Documents.Count != documentIds.Length) throw new PlatformUnavailableException("The platform answered readUrls for another number of documents than asked.");
         return [.. answer.Documents.Zip(documentIds, Receipt)];
     }
 
     private static DocumentReceipt Receipt(ReceivedUrl entry, DocumentId documentId)
     {
-        if (entry.Rule is not null) throw new InvalidDataException("The platform answered a rule for a URL sent canonical.");
+        if (entry.Rule is not null) throw new PlatformUnavailableException("The platform answered a rule for a URL sent canonical.");
         var receipt = entry.Receipt ?? throw Lacks("receipt");
         RequireAsked(receipt.DocumentId, documentId);
         if (Unsettled(receipt.Status, receipt.FetchedAt, receipt.Problem) is { } field) throw Lacks(field);
@@ -25,7 +26,7 @@ internal static class DocumentAnswers
     {
         RequireAsked(document.DocumentId, documentId);
         if (Lacking(document, documentId) is { } field) throw Lacks(field);
-        if (new DocumentFaithfulness(document, knownCode).Unfaithful() is { } at) throw new InvalidDataException($"The platform's document holds no valid value at {at}.");
+        if (new DocumentFaithfulness(document, knownCode).Unfaithful() is { } at) throw new PlatformUnavailableException($"The platform's document holds no valid value at {at}.");
         return document with { Persons = document.Persons?.Select((p, i) => p with { ProfileKey = ProfileKey.DocumentPerson(documentId, i + 1, document.JudgmentId) }).ToList() };
     }
 
@@ -65,8 +66,8 @@ internal static class DocumentAnswers
 
     private static void RequireAsked(DocumentId answered, DocumentId asked)
     {
-        if (answered != asked) throw new InvalidDataException("The platform answered with another document than the one asked for.");
+        if (answered != asked) throw new PlatformUnavailableException("The platform answered with another document than the one asked for.");
     }
 
-    private static InvalidDataException Lacks(string field) => new($"The platform's document lacks a valid {field}.");
+    private static PlatformUnavailableException Lacks(string field) => new($"The platform's document lacks a valid {field}.");
 }

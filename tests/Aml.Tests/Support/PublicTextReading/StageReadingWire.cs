@@ -1,5 +1,6 @@
 using System.Net;
 using Aml.Core.PublicTextReading;
+using Aml.Core.SharedKernel;
 using Aml.Infra.PublicTextReading.Platform;
 
 namespace Aml.Tests;
@@ -37,5 +38,5 @@ internal static class StageReadingWire
         Client(PlatformStub.Replying(HttpStatusCode.OK, answer)).AskAsync(requests);
 
     internal static async Task RefusedAsync(string answer, string message) =>
-        Assert.Contains(message, (await Assert.ThrowsAsync<InvalidDataException>(() => AskAsync(answer))).Message, StringComparison.Ordinal);
+        Assert.Contains(message, (await Assert.ThrowsAsync<PlatformUnavailableException>(() => AskAsync(answer))).Message, StringComparison.Ordinal);
 }

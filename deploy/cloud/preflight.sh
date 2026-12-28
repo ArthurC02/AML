@@ -42,7 +42,7 @@ ok "names: checked (key ring, 2 custom roles, pool and provider, 2 buckets)"
 chk "state bucket ${STATE_BUCKET:-?} versioned, public access prevented" "make it so (README)" \
   sh -c "gcloud storage buckets describe gs://${STATE_BUCKET:-} --raw --format='value(versioning.enabled,iamConfiguration.publicAccessPrevention)' | grep -q '^True.*enforced'"
 
-perms="serviceusage.services.enable artifactregistry.repositories.create iam.serviceAccounts.create iam.serviceAccounts.actAs iam.roles.create iam.workloadIdentityPools.create resourcemanager.projects.setIamPolicy run.services.create run.services.setIamPolicy compute.instances.create compute.networks.create compute.vpnGateways.create compute.forwardingRules.create compute.snapshots.useReadOnly cloudkms.keyRings.create cloudkms.cryptoKeys.create storage.buckets.create bigquery.datasets.create cloudtasks.queues.create cloudscheduler.jobs.create secretmanager.secrets.create monitoring.alertPolicies.create"
+perms="serviceusage.services.enable artifactregistry.repositories.create iam.serviceAccounts.create iam.serviceAccounts.actAs iam.roles.create iam.workloadIdentityPools.create resourcemanager.projects.setIamPolicy run.services.create run.services.setIamPolicy compute.networks.create compute.vpnGateways.create compute.forwardingRules.create cloudkms.keyRings.create cloudkms.cryptoKeys.create storage.buckets.create bigquery.datasets.create cloudtasks.queues.create cloudscheduler.jobs.create secretmanager.secrets.create monitoring.alertPolicies.create"
 body="{\"permissions\":[$(echo $perms | sed 's/ /","/g; s/^/"/; s/$/"/')]}"
 got=$(curl -s -X POST -H "Authorization: Bearer $(gcloud auth application-default print-access-token 2>/dev/null)" -H 'Content-Type: application/json' -d "$body" "https://cloudresourcemanager.googleapis.com/v1/projects/$P:testIamPermissions")
 lack=; for p in $perms; do echo "$got" | grep -q "\"$p\"" || lack="$lack $p"; done
@@ -51,21 +51,13 @@ lack=; for p in $perms; do echo "$got" | grep -q "\"$p\"" || lack="$lack $p"; do
 [ -n "$early" ] && { [ $bad = 0 ] && echo "preflight (early): all OK"; exit $bad; }
 
 rq=$(gcloud compute regions describe asia-east1 --project="$P" --flatten='quotas[]' --format='csv[no-heading](quotas.metric,quotas.limit,quotas.usage)' 2>/dev/null)
-gq=$(gcloud compute project-info describe --project="$P" --flatten='quotas[]' --format='csv[no-heading](quotas.metric,quotas.limit,quotas.usage)' 2>/dev/null)
-quota() { echo "$st" | grep -qx "$4" && return; f=$(echo "$1" | grep "^$2," | awk -F, '{print $2-$3}'); if [ -n "$f" ] && awk "BEGIN{exit !($f>=$3)}"; then ok "quota $2: $f free, need $3"; else fix "quota $2: ${f:-not listed} free, need $3 (request an increase; GPUs take days)"; fi; }
-snap=$(v gemma_weights_snapshot); sn=${snap##*/}; sp=$P; case $snap in projects/*) sp=${snap#projects/}; sp=${sp%%/*};; esac
-ss=$(gcloud compute snapshots describe "$sn" --project="$sp" --format='value(status,diskSizeGb)' 2>/dev/null)
-quota "$rq" NVIDIA_L4_GPUS 1 google_compute_instance.gemma
-quota "$gq" GPUS_ALL_REGIONS 1 google_compute_instance.gemma
+quota() { echo "$st" | grep -qx "$4" && return; f=$(echo "$1" | grep "^$2," | awk -F, '{print $2-$3}'); if [ -n "$f" ] && awk "BEGIN{exit !($f>=$3)}"; then ok "quota $2: $f free, need $3"; else fix "quota $2: ${f:-not listed} free, need $3 (request an increase)"; fi; }
 quota "$rq" STATIC_ADDRESSES 1 google_compute_address.egress
-quota "$rq" SSD_TOTAL_GB $((50 + $(echo "$ss" | cut -f2 | grep -o '[0-9]*' || echo 0))) google_compute_disk.gemma_weights
 
-for var in platform_image gemma_image; do
-  chk "image $var present" "build or copy and push it (README)" gcloud artifacts docker images describe "$(v $var)"; done
-case $(v gemma_image) in *@sha256:*) ok "gemma_image named by digest";; *) fix "gemma_image: name it by digest (@sha256:...)";; esac
-case $ss in READY*) ok "weights snapshot $sn READY";; *) fix "weights snapshot $sn: ${ss:-not found}; make it (README)";; esac
-if grep -q '^judgments_account[[:space:]]*=[[:space:]]*true' terraform.tfvars; then for s in user password; do
-  chk "secret aml-judgments-$s has a value" "add it as a version (README)" gcloud secrets versions describe latest --secret="aml-judgments-$s" --project="$P"; done; fi
+chk "image platform_image present" "build and push it (README)" gcloud artifacts docker images describe "$(v platform_image)"
+secrets=aml-llm-key; grep -q '^judgments_account[[:space:]]*=[[:space:]]*true' terraform.tfvars && secrets="$secrets aml-judgments-user aml-judgments-password"
+for s in $secrets; do
+  chk "secret $s has a value" "add it as a version (README)" gcloud secrets versions describe latest --secret="$s" --project="$P"; done
 c=$(v platform_certificate); cl=$(echo "$c" | sed -n 's|.*/locations/\([^/]*\)/.*|\1|p'); cp=$(echo "$c" | sed -n 's|projects/\([^/]*\)/.*|\1|p')
 cv=$(gcloud certificate-manager certificates describe "${c##*/}" --location="$cl" --project="$cp" --format='value(expireTime,sanDnsnames)' 2>/dev/null)
 exp=$(echo "$cv" | cut -f1); san=$(echo "$cv" | cut -f2 | tr ';' ' ')

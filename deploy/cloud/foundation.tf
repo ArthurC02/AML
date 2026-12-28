@@ -9,6 +9,7 @@ resource "google_project_service" "apis" {
     "cloudscheduler.googleapis.com",
     "cloudtasks.googleapis.com",
     "compute.googleapis.com",
+    "generativelanguage.googleapis.com",
     "iam.googleapis.com",
     "iamcredentials.googleapis.com",
     "logging.googleapis.com",
@@ -69,20 +70,6 @@ resource "google_compute_router_nat" "platform" {
   subnetwork {
     name                    = google_compute_subnetwork.platform.id
     source_ip_ranges_to_nat = ["ALL_IP_RANGES"]
-  }
-}
-
-resource "google_compute_firewall" "allow_gemma_egress" {
-  name               = "aml-platform-allow-gemma-egress"
-  network            = google_compute_network.platform.id
-  direction          = "EGRESS"
-  priority           = 800
-  target_tags        = [local.gemma_client]
-  destination_ranges = ["${google_compute_address.gemma.address}/32"]
-
-  allow {
-    protocol = "tcp"
-    ports    = [local.gemma_port]
   }
 }
 

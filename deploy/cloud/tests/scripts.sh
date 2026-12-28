@@ -10,10 +10,6 @@ platform_image         = "asia-east1-docker.pkg.dev/aml-prod-1/aml/platform:v1"
 vertex_model           = "gemini-x"
 vertex_location        = "asia-east1"
 search_allowed_hosts   = ["news.site.test"]
-gemma_zone             = "asia-east1-a"
-gemma_image            = "asia-east1-docker.pkg.dev/aml-prod-1/aml/ollama@sha256:0123456789"
-gemma_model            = "gemma:q4"
-gemma_weights_snapshot = "projects/aml-prod-1/global/snapshots/weights-1"
 platform_host          = "platform.bank.test"
 platform_certificate   = "projects/aml-prod-1/locations/asia-east1/certificates/platform"
 bank_cluster_issuer    = "https://k8s.bank.test"
@@ -28,9 +24,7 @@ judgments_account = true
 EOT
   case " ${FAIL:-} " in *" tfvars_missing "*) sed -i '/^platform_host/d' "$d/terraform.tfvars";; esac
   case " ${FAIL:-} " in *" tfvars_example "*) sed -i 's|k8s.bank.test|k8s.bank.example|' "$d/terraform.tfvars";; esac
-  case " ${FAIL:-} " in *" bare_snap "*) sed -i 's|projects/aml-prod-1/global/snapshots/weights-1|weights-1|' "$d/terraform.tfvars";; esac
   case " ${FAIL:-} " in *" wildcard "*) : >"$d/x.bank.test";; esac
-  case " ${FAIL:-} " in *" tag "*) sed -i 's|ollama@sha256:0123456789|ollama:v1|' "$d/terraform.tfvars";; esac
   echo "$d"; }
 
 run() { d=$(mk); s=$1; shift; case " ${FAIL:-} " in *" secrets "*) sec=;; *) sec='["a","b"]';; esac
@@ -50,7 +44,7 @@ row() { id=$1; s=$2; pk=$3; fk=$4; shift 4
 
 only=${1:-}; [ -z "$only" ] || [ "$only" = preflight ] && {
 echo "== preflight (full) =="
-batch preflight.sh "tfvars_missing tfvars_example secrets auth adc billing apis ring role pool held perms l4 gpuall addr ssd image tag snap secret"
+batch preflight.sh "tfvars_missing tfvars_example secrets auth adc billing apis ring role pool held perms addr image secret"
 row tfvars_missing preflight.sh "OK   tfvars: every variable" "FIX  tfvars: set platform_host"
 row tfvars_example preflight.sh "OK   tfvars: no example value" "FIX  tfvars: example values left"
 row secrets preflight.sh "OK   VPN secrets" "FIX  VPN secrets"
@@ -65,21 +59,15 @@ row held preflight.sh "OK   names: checked" "FIX  name held: google_storage_buck
 row unreadable preflight.sh "OK   names: checked" "FIX  name google_kms_key_ring.aml: cannot tell"
 row state_ver preflight.sh "OK   state bucket tfstate-aml" "FIX  state bucket tfstate-aml"
 row perms preflight.sh "OK   applier holds all" "FIX  applier lacks: run.services.create"
-row l4 preflight.sh "OK   quota NVIDIA_L4_GPUS" "FIX  quota NVIDIA_L4_GPUS: 0 free"
-row gpuall preflight.sh "OK   quota GPUS_ALL_REGIONS" "FIX  quota GPUS_ALL_REGIONS: 0 free"
 row addr preflight.sh "OK   quota STATIC_ADDRESSES" "FIX  quota STATIC_ADDRESSES: 0 free"
-row ssd preflight.sh "OK   quota SSD_TOTAL_GB" "FIX  quota SSD_TOTAL_GB: 100 free, need 150"
 row image preflight.sh "OK   image platform_image present" "FIX  image platform_image present"
-row tag preflight.sh "OK   gemma_image named by digest" "FIX  gemma_image: name it by digest"
-row snap preflight.sh "OK   weights snapshot weights-1 READY" "FIX  weights snapshot weights-1: CREATING"
+row secret preflight.sh "OK   secret aml-llm-key has a value" "FIX  secret aml-llm-key has a value"
 row secret preflight.sh "OK   secret aml-judgments-password has a value" "FIX  secret aml-judgments-password has a value"
 row cert_name preflight.sh "OK   certificate covers platform.bank.test" "FIX  certificate: not found"
 row cert_exp preflight.sh "OK   certificate expires" "FIX  certificate: expires"
 STATE='google_kms_key_ring.aml' FAIL=ring run preflight.sh; has "name held" && { echo "in-state key ring wrongly flagged"; fails=$((fails+1)); } || echo "state-held ring is not flagged: shown"
-STATE='google_compute_instance.gemma' FAIL='l4 gpuall' run preflight.sh; if [ $rc = 0 ]; then echo "a rerun is not stopped by the quota its own instance uses: shown"; else echo "own quota wrongly flagged"; fails=$((fails+1)); fi
-FAIL=bare_snap run preflight.sh; if has "OK   weights snapshot weights-1 READY" && [ $rc = 0 ]; then echo "a snapshot named without its project is the project's own: shown"; else echo "bare snapshot name refused"; fails=$((fails+1)); fi
 FAIL=wildcard run preflight.sh; if has "OK   certificate covers platform.bank.test" && [ $rc = 0 ]; then echo "a wildcard certificate is not expanded to a file's name: shown"; else echo "wildcard certificate refused"; fails=$((fails+1)); fi
-FAIL= run preflight.sh early; has "OK   APIs: all enabled" && has "preflight (early): all OK" && echo "early mode: passes, leaves out quotas, images, snapshot, certificate: shown"
+FAIL= run preflight.sh early; has "OK   APIs: all enabled" && has "preflight (early): all OK" && echo "early mode: passes, leaves out quotas, image, secrets, certificate: shown"
 FAIL=apis run preflight.sh early; has "OK   APIs: stage 1 enables run.googleapis.com" && echo "early mode: missing APIs are the stage-1 work, not a FIX: shown"
 
 }
@@ -112,7 +100,7 @@ case_ "the early preflight fails: nothing planned" 'has "STOP preflight (early) 
 }
 [ -z "$only" ] || [ "$only" = smoke ] && {
 echo "== smoke =="
-batch smoke.sh "health ready noauth read name lookup gemma_state llm alerts log ingress public extip"
+batch smoke.sh "health ready noauth read name lookup llm alerts log ingress public"
 row token smoke.sh "OK   evidence-api /health 200" "FAIL token:"
 row health smoke.sh "OK   evidence-api /health 200" "FAIL evidence-api /health not 200"
 row ready smoke.sh "OK   aml-search Ready" "FAIL aml-search not Ready"
@@ -121,13 +109,11 @@ row receive smoke.sh "OK   page received" "FAIL readUrls: no document id"
 row read smoke.sh "OK   page READ" "FAIL page not READ"
 row name smoke.sh "OK   page names the person" "FAIL page reading does not name"
 row lookup smoke.sh "OK   lookupPersons finds the page" "FAIL lookupPersons does not find"
-row gemma_state smoke.sh "OK   Gemma instance RUNNING" "FAIL Gemma instance not RUNNING"
-row llm smoke.sh "OK   Gemma read a text" "FAIL readText: Gemma gave no answer"
-row alerts smoke.sh "OK   5 alert policies enabled" "FAIL alert policies enabled: 4 of 5"
+row llm smoke.sh "OK   the language model read a text" "FAIL readText: the language model gave no answer"
+row alerts smoke.sh "OK   6 alert policies enabled" "FAIL alert policies enabled: 5 of 6"
 row log smoke.sh "OK   audit log received the page write by aml-acquisition" "FAIL no audit log entry"
 row ingress smoke.sh "OK   aml-search run.app URL refused from here (404)" "FAIL aml-search run.app URL answered 200"
 row public smoke.sh "OK   aml-search has no public invoker" "FAIL aml-search has a public invoker"
-row extip smoke.sh "OK   Gemma has no external address" "FAIL Gemma has an external address"
 
 }
 echo "failures: $fails"

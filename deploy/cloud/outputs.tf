@@ -34,6 +34,6 @@ output "models_bucket" {
 }
 
 output "repository_path" {
-  description = "Where the platform and Ollama images are pushed."
+  description = "Where the platform image is pushed."
   value       = "${local.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.aml.repository_id}"
 }

@@ -5,18 +5,14 @@ mock_provider "google" {
 }
 
 variables {
-  project_id             = "example-project"
-  platform_image         = "example/platform:test"
-  vertex_model           = "example-model"
-  vertex_location        = "example-location"
-  search_allowed_hosts   = ["news.example"]
-  gemma_zone             = "asia-east1-a"
-  gemma_image            = "example/ollama:test"
-  gemma_model            = "example-gemma"
-  gemma_weights_snapshot = "example-snapshot"
-  platform_host          = "platform.bank.example"
-  platform_certificate   = "projects/example-project/locations/asia-east1/certificates/example"
-  bank_cluster_issuer    = "https://cluster.bank.example"
+  project_id           = "example-project"
+  platform_image       = "example/platform:test"
+  vertex_model         = "example-model"
+  vertex_location      = "example-location"
+  search_allowed_hosts = ["news.example"]
+  platform_host        = "platform.bank.example"
+  platform_certificate = "projects/example-project/locations/asia-east1/certificates/example"
+  bank_cluster_issuer  = "https://cluster.bank.example"
   bank_vpn = {
     peer_addresses = ["192.0.2.10", "192.0.2.11"]
     peer_asn       = 64520
@@ -32,6 +28,23 @@ variables {
 
 run "platform" {
   command = plan
+
+  assert {
+    condition     = contains([for r in google_compute_router.bank.bgp[0].advertised_ip_ranges : r.range], "199.36.153.8/30")
+    error_message = "The bank reaches Google's token endpoints over the VPN."
+  }
+
+  assert {
+    condition = { for k, a in google_monitoring_alert_policy.over_threshold : k => a.conditions[0].condition_threshold[0].comparison } == {
+      "service errors"        = "COMPARISON_GT"
+      "task attempts failing" = "COMPARISON_GT"
+      "document backlog"      = "COMPARISON_GT"
+      "tasks waiting"         = "COMPARISON_GT"
+      "bank calls refused"    = "COMPARISON_GT"
+      "vpn tunnel down"       = "COMPARISON_LT"
+    }
+    error_message = "The alerts, each firing on the side that is the failure."
+  }
 
   assert {
     condition = {
@@ -69,14 +82,23 @@ run "platform" {
   }
 
   assert {
-    condition = (
-      google_cloud_run_v2_service.search.template[0].vpc_access[0].network_interfaces[0].tags == null
-      && toset(google_compute_firewall.allow_gemma_egress.target_tags) == toset(google_cloud_run_v2_service.evidence_api.template[0].vpc_access[0].network_interfaces[0].tags)
-      && toset(google_compute_firewall.allow_gemma_egress.target_tags) == toset(google_cloud_run_v2_service.acquisition.template[0].vpc_access[0].network_interfaces[0].tags)
-      && google_compute_firewall.allow_gemma_egress.priority < google_compute_firewall.deny_private_egress.priority
-      && length(google_compute_instance.gemma.network_interface[0].access_config) == 0
-    )
-    error_message = "Gemma is reached by evidence-api and acquisition only and has no external address."
+    condition = {
+      for s in [google_cloud_run_v2_service.evidence_api, google_cloud_run_v2_service.search, google_cloud_run_v2_service.acquisition] :
+      s.name => [for e in s.template[0].containers[0].env : e.value_source[0].secret_key_ref[0].secret if e.name == "StageModels__LlmApiKey"]
+      } == {
+      aml-evidence-api = ["aml-llm-key"]
+      aml-search       = []
+      aml-acquisition  = ["aml-llm-key"]
+    }
+    error_message = "The two services that read text take the language model's key from its secret, and search has none of it."
+  }
+
+  assert {
+    condition = { for k, m in google_secret_manager_secret_iam_member.llm : k => [m.secret_id, m.role, m.member] } == {
+      for k in ["evidence-api", "acquisition"] :
+      k => ["aml-llm-key", "roles/secretmanager.secretAccessor", "serviceAccount:aml-${k}@example-project.iam.gserviceaccount.com"]
+    }
+    error_message = "The language model's key is read by evidence-api and acquisition, and by no other."
   }
 
   assert {
@@ -129,9 +151,8 @@ run "platform" {
     condition = { for k, m in google_project_iam_member.project_roles : k => [m.role, m.member] } == {
       acquisition = ["roles/bigquery.jobUser", "serviceAccount:aml-acquisition@example-project.iam.gserviceaccount.com"]
       search      = ["roles/aiplatform.user", "serviceAccount:aml-search@example-project.iam.gserviceaccount.com"]
-      gemma       = ["roles/logging.logWriter", "serviceAccount:aml-gemma@example-project.iam.gserviceaccount.com"]
     }
-    error_message = "One role on the project for each of the three, and no other: evidence-api runs no BigQuery job."
+    error_message = "One role on the project for each of the two, and no other: evidence-api runs no BigQuery job."
   }
 
   assert {
@@ -161,23 +182,8 @@ run "platform" {
   }
 
   assert {
-    condition = {
-      for f in [google_compute_firewall.allow_gemma_egress, google_compute_firewall.allow_web_egress, google_compute_firewall.allow_gemma_ingress] :
-      f.name => flatten([f.direction, [for a in f.allow : concat([a.protocol], a.ports)]])
-      } == {
-      aml-platform-allow-gemma-egress  = ["EGRESS", "tcp", "11434"]
-      aml-platform-allow-web-egress    = ["EGRESS", "tcp", "80", "443"]
-      aml-platform-allow-gemma-ingress = ["INGRESS", "tcp", "11434"]
-    }
-    error_message = "The three allow rules, and what each opens."
-  }
-
-  assert {
-    condition = (
-      toset(google_compute_firewall.allow_gemma_ingress.source_ranges) == toset([google_compute_subnetwork.platform.ip_cidr_range])
-      && toset(google_compute_firewall.allow_gemma_ingress.target_tags) == toset(google_compute_instance.gemma.tags)
-    )
-    error_message = "Only the services' subnet reaches the Gemma instance."
+    condition     = flatten([google_compute_firewall.allow_web_egress.direction, [for a in google_compute_firewall.allow_web_egress.allow : concat([a.protocol], a.ports)]]) == ["EGRESS", "tcp", "80", "443"]
+    error_message = "The one allow rule, and what it opens."
   }
 
   assert {
@@ -367,7 +373,7 @@ run "judgments" {
 
   assert {
     condition = alltrue([for s in [google_cloud_run_v2_service.search, google_cloud_run_v2_service.acquisition] :
-      { for e in s.template[0].containers[0].env : e.name => e.value_source[0].secret_key_ref[0].secret if length(e.value_source) > 0 } == {
+      { for e in s.template[0].containers[0].env : e.name => e.value_source[0].secret_key_ref[0].secret if length(e.value_source) > 0 && startswith(e.name, "Judgments__") } == {
         Judgments__User     = "aml-judgments-user"
         Judgments__Password = "aml-judgments-password"
     }]) && length([for e in google_cloud_run_v2_service.evidence_api.template[0].containers[0].env : e if startswith(e.name, "Judgments__")]) == 0

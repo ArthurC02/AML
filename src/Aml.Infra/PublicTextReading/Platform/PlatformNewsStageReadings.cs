@@ -2,6 +2,7 @@ using System.Text.Json;
 using Aml.Contracts.PublicTextReading;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Digest;
+using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.TextCleaning;
 using Aml.Infra.Platform;
 using static Aml.Infra.Platform.PlatformAnswer;
@@ -27,7 +28,7 @@ public sealed class PlatformNewsStageReadings(PlatformCall platform, Func<string
         using var message = PlatformCall.Request(HttpMethod.Post, Path, body);
         var answer = (await platform.AskAsync<ReadTextResponse>(message, Operation, observe is null ? null : (status, elapsed) => observe(requests.Count, status, elapsed), ct).ConfigureAwait(false))!;
         if (answer.Readings.Count != requests.Count || answer.Digests.Count != requests.Count)
-            throw new InvalidDataException($"The platform answered {answer.Readings.Count} readings and {answer.Digests.Count} digest lists for {requests.Count} items.");
+            throw new PlatformUnavailableException($"The platform answered {answer.Readings.Count} readings and {answer.Digests.Count} digest lists for {requests.Count} items.");
         return requests.Select((request, i) => (request.ReadingKey, Reading: Reading(request, answer, i))).ToDictionary(r => r.ReadingKey, r => r.Reading, StringComparer.Ordinal);
     }
 
@@ -38,7 +39,7 @@ public sealed class PlatformNewsStageReadings(PlatformCall platform, Func<string
         var (reading, digests, at) = (answer.Readings[i], answer.Digests[i], $"$.readings[{N(i)}]");
         if ((reading is null) != request.DigestOnly) throw Refused(Operation.Name, at);
         if (digests.Count != request.Texts.Count)
-            throw new InvalidDataException($"The platform answered {digests.Count} digests for the {request.Texts.Count} texts of item {N(i)}.");
+            throw new PlatformUnavailableException($"The platform answered {digests.Count} digests for the {request.Texts.Count} texts of item {N(i)}.");
         if (((reading is { } r ? new StageFaithfulness(request.Texts, knownCode).Unfaithful(new(r.Basis, $"{at}.basis"), new(r.ReasonCodes, $"{at}.reasonCodes"),
                 new(r.StageReaders, $"{at}.stageReaders")) : null)
             ?? Unfaithful(digests, request.Texts, i)) is { } invalid)

@@ -14,7 +14,8 @@ public sealed record StageReaderResult(
     [property: Description("去除空白後，引文是否出現在新聞原文中；沒有引文時省略")] bool? QuoteInText = null,
     [property: Description("讀的是第幾則附加新聞（依附加新聞順序，從 1 起）；只有一則時省略")] int? Item = null,
     [property: Description("第二次判讀適用的不一致類型；僅 second-look 有，見 /api/v1/codes")] string? Pattern = null,
-    [property: Description("第二次判讀的原文查核結果；僅 second-look 有，見 /api/v1/codes")] string? Outcome = null)
+    [property: Description("第二次判讀的原文查核結果；僅 second-look 有，見 /api/v1/codes")] string? Outcome = null,
+    [property: Description("大型語言模型的名稱與提示詞雜湊；僅 llm 與 second-look 有")] string? Version = null)
 {
     public static StageReaderResult Of(string reader, StageAnswer? answer, string text)
     {

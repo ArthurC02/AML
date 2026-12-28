@@ -15,10 +15,12 @@ public static partial class ProfileFileNames
 
     public static string LastSegment(string name) => name[(name.LastIndexOfAny(['/', '\\']) + 1)..];
 
-    public static Parsed? Parse(string fileName) =>
-        Name().Match(CjkText.HalfWidth(LastSegment(fileName))) is { Success: true } m
-            ? new Parsed(new(m.Groups["id"].Value), m.Groups["news"].Success ? m.Groups["n"].Value : null)
-            : null;
+    public static Parsed? Parse(string fileName)
+    {
+        var m = Name().Match(CjkText.HalfWidth(LastSegment(fileName)));
+        if (!m.Success) return null;
+        return new(new(m.Groups["id"].Value), m.Groups["news"].Success ? m.Groups["n"].Value : null);
+    }
 
     [GeneratedRegex(@"^(?:名單資料|(?<news>新聞資訊)(?<n>[0-9]{0,6}))_(?<id>[0-9]+)\.(?:txt|html?)$", RegexOptions.IgnoreCase)]
     private static partial Regex Name();

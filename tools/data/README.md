@@ -154,3 +154,12 @@ The official financial-product corpus under `AML_DATA/product-fsc/round-*/` is i
 the encrypted original with its attribution. Each text and attribution row shares the same
 document ID, so `bundle.py remove` removes both. The pseudonymised copy excludes this folder
 because product labels do not provide a person-name inventory.
+
+## Implementation notes
+
+- `bundle_meta.py` compares held-back names in lower case because Windows opens `Accept5.jsonl` as `accept5.jsonl`, and skips `.bak-` paths as superseded backups.
+- `bundle_remove.py` matches `.jsonl` rows lacking a `doc` id by `id` or by a 200-character slice near the head (kept by the 16,000-character cut) and middle (whole text if 50–399 characters), discarding slices shared with other documents.
+- `pseudo_shared.py` consumes C# comments and string literals before matching `CommonSurnames`, ignoring retired declarations inside comments.
+- `pseudo_map.py` never replaces single-character forms, treats a two-character form matching someone's given name as a given name, preserves common/rare/compound surname buckets with no fixed points except one-surname groups, and maps `某`/`姓` suffixes only for common or compound surnames.
+- `pseudo_residual.py` runs NER over overlapping windows and keeps the middle part of each window.
+- `pseudo_replace.py` re-cuts event sentences, triggers, and `also` sentences from the pseudonymised raw text at their original offsets so substrings remain intact when a trigger starts inside a name.

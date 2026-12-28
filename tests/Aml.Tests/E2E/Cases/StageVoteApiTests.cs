@@ -42,7 +42,7 @@ public sealed class StageVoteApiTests(ApiHost api) : IClassFixture<ApiHost>
     private static readonly HashSet<string> CodeProperties =
     [
         "reasonCodes", "pairReasonCodes", "reasonCode", "hardConflict", "detail", "difference", "legalStage", "legalStageBasis", "basis", "stage",
-        "riskCategories", "offenceCategories", "findings", "dataQualityFindings", "usedFor", "pendingChecks", "pepType",
+        "riskCategories", "offenceCategories", "findings", "dataQualityFindings", "usedFor", "pendingVerifications", "pepType",
     ];
 
     [Theory]
@@ -59,16 +59,16 @@ public sealed class StageVoteApiTests(ApiHost api) : IClassFixture<ApiHost>
 
         var revision = await client.GetNodeAsync($"/api/v1/cases/{caseId}/revisions/1");
 
-        var hit = Assert.Single(revision.NodeAt("result/hits")!.AsArray());
-        var condition = Assert.Single(hit!["conditions"]!.AsArray());
+        var alert = Assert.Single(revision.NodeAt("result/alerts")!.AsArray());
+        var condition = Assert.Single(alert!["conditions"]!.AsArray());
         Assert.Equal(("ADVERSE_MEDIA", "HIT", stage, basis), (condition.At("type"), condition.At("status"), condition.At("legalStage"), condition.At("legalStageBasis")));
         Assert.Equal(reasons, string.Join(',', condition.Texts("reasonCodes")));
         Assert.Equal(readers, string.Join(',', condition!["stageReaders"]!.AsArray().Select(r => $"{r.At("reader")}:{r.At("stage") ?? "-"}")));
         Assert.Equal("STAGE_KEYWORD", condition.At("stageReaders/0/basis"));
         Assert.Equal(warned is null ? [] : [$"Warning {warned}"], log.Entries.Select(e => $"{e.Level} {e.Reader} {e.Failure}"));
-        Assert.Equal(("REVIEW", "6", "REVIEW", "LOW"), (hit.At("identity/decision"), hit.At("identity/stage3Row"), hit.At("pairResult"), hit.At("reviewPriority")));
-        Assert.Equal(["SUBJECT_KEY_DATA_MISSING"], hit.Texts("pairReasonCodes"));
-        Assert.Equal(["GENDER"], hit.Texts("identity/missingKeyFields"));
+        Assert.Equal(("REVIEW", "6", "REVIEW", "LOW"), (alert.At("identity/decision"), alert.At("identity/stage3Row"), alert.At("pairResult"), alert.At("reviewPriority")));
+        Assert.Equal(["SUBJECT_KEY_DATA_MISSING"], alert.Texts("pairReasonCodes"));
+        Assert.Equal(["GENDER"], alert.Texts("identity/missingKeyFields"));
 
         var codes = Codes(revision).Select(CodeCatalog.Key).Distinct().ToList();
         if (basis is not null) Assert.Contains(basis, codes);

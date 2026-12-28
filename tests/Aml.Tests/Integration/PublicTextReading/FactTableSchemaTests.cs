@@ -35,9 +35,15 @@ public partial class FactTableSchemaTests
         foreach (Match m in ColumnOrClose().Matches(definition[definition.IndexOf("jsonencode(", StringComparison.Ordinal)..]))
         {
             if (m.Groups["name"].Success) lines.Add($"{within}{m.Groups["name"].Value} {m.Groups["type"].Value} {m.Groups["mode"].Value}");
-            within = m.Groups["fields"].Success ? $"{m.Groups["name"].Value}." : m.Value == "]" ? "" : within;
+            within = After(m, within);
         }
         return lines;
+    }
+
+    private static string After(Match m, string within)
+    {
+        if (m.Groups["fields"].Success) return $"{m.Groups["name"].Value}.";
+        return m.Value == "]" ? "" : within;
     }
 
     private static string Definition(string table)

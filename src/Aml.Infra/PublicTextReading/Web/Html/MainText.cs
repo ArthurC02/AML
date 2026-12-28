@@ -14,12 +14,12 @@ public static class MainText
     public static PageText FromHtml(byte[] html, string? charset = null)
     {
         using var stream = new MemoryStream(html, writable: false);
-        return From(HtmlParse.Parse((parser, ct) => Decoded(html, Utf8.IsValid(html) ? "utf-8" : charset) is { } decoded
-            ? parser.ParseDocumentAsync(decoded, ct) : parser.ParseDocumentAsync(stream, ct)));
+        return From(HtmlParse.Parse((parser, ct) => Decoded(html, charset) is { } decoded ? parser.ParseDocumentAsync(decoded, ct) : parser.ParseDocumentAsync(stream, ct)));
     }
 
-    private static string? Decoded(byte[] html, string? charset)
+    private static string? Decoded(byte[] html, string? stated)
     {
+        var charset = Utf8.IsValid(html) ? "utf-8" : stated;
         if (charset is null || !TextEncoding.IsSupported(charset)) return null;
         var encoding = TextEncoding.Resolve(charset);
         if (encoding.IsSingleByte && Encoding.Latin1.GetString(html, 0, Math.Min(html.Length, MetaWithin)).Contains("charset", StringComparison.OrdinalIgnoreCase)) return null;

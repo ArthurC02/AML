@@ -48,10 +48,14 @@ internal static class NewsDocumentsEndpoints
         if (view is not (null or "summary" or "full"))
             return ProblemResponses.Invalid($"Unknown view '{view}'.", "Send view=summary (default) or view=full.", new { parameter = "view" });
         if (!DocumentId.TryParse(documentId, out var id)) return TypedResults.NotFound();
-        var found = local is not null ? await local.GetWithJobAsync(id, ct)
-            : await service.GetAsync(id, ct) is { } platformDocument ? new DocumentUnderJob(platformDocument, null, null) : null;
-        if (found is null) return TypedResults.NotFound();
+        if (await FoundAsync(id, service, local, ct) is not { } found) return TypedResults.NotFound();
         return TypedResults.Ok(new ReceivedDocument(view == "full" ? found.Record : DocumentReadings.Summary(found.Record), found.JobId, found.BatchId));
+    }
+
+    private static async Task<DocumentUnderJob?> FoundAsync(DocumentId id, IPublicDocuments service, DocumentReceiver? local, CancellationToken ct)
+    {
+        if (local is not null) return await local.GetWithJobAsync(id, ct);
+        return await service.GetAsync(id, ct) is { } platformDocument ? new DocumentUnderJob(platformDocument, null, null) : null;
     }
 }
 

@@ -27,11 +27,12 @@ internal static class QueryAnchors
 
     private enum Placement { Inside, Before, After, Across }
 
-    private static Placement Place((int Start, int End) mention, (int Start, int End) sentence) =>
-        mention.Start >= sentence.Start && mention.End <= sentence.End ? Placement.Inside
-        : mention.End <= sentence.Start ? Placement.Before
-        : mention.Start >= sentence.End ? Placement.After
-        : Placement.Across;
+    private static Placement Place((int Start, int End) mention, (int Start, int End) sentence)
+    {
+        if (mention.Start >= sentence.Start && mention.End <= sentence.End) return Placement.Inside;
+        if (mention.End <= sentence.Start) return Placement.Before;
+        return mention.Start >= sentence.End ? Placement.After : Placement.Across;
+    }
 
     internal static void MarkAnchors(float[,] flags, List<(int Start, int End)> mentions, (int Start, int End) sentence)
     {

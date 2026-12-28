@@ -1,4 +1,4 @@
-using Aml.Core.SharedKernel.Normalization.Documents;
+using Aml.Core.SharedKernel.Normalization.Identifications;
 
 namespace Aml.Tests.Unit.SharedKernel;
 

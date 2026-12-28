@@ -27,53 +27,62 @@ public static partial class SourceValues
         _ => FlagValue.Unparseable,
     };
 
-    public static string? Country(string raw) => CountryValues(raw) is ([var code], false) ? code : null;
+    public static string? Country(string raw) => CountryValues(raw) is ([var code], false) ? code.Alpha2 : null;
 
-    public static (IReadOnlyList<string> Codes, bool Ambiguous) CountryValues(string? raw, bool strict = false) =>
+    public static (IReadOnlyList<CountryCode> Codes, bool Ambiguous) CountryValues(string? raw, bool strict = false) =>
         NullIfPlaceholder(raw) is { } cell && NullIfPlaceholder(WithoutLabel(cell)) is { } value ? ReadCountries(value, strict) : ([], false);
 
     private static string WithoutLabel(string cell) =>
         NotAvailable().Replace(CountryLabel().Replace(TextFolding.Nfkc(cell.Replace('，', ';')), "").Trim(), "NA");
 
-    private static (IReadOnlyList<string> Codes, bool Ambiguous) ReadCountries(string value, bool strict) =>
-        ReadCountry(value, strict) is (var whole, false) ? (whole is null ? [] : [whole], false) : ReadPieces(value, strict);
+    private static (IReadOnlyList<CountryCode> Codes, bool Ambiguous) ReadCountries(string value, bool strict)
+    {
+        var whole = ReadCountry(value, strict);
+        if (whole.Ambiguous) return ReadPieces(value, strict);
+        return (whole.Code is { } code ? [code] : [], false);
+    }
 
-    private static (IReadOnlyList<string> Codes, bool Ambiguous) ReadPieces(string value, bool strict)
+    private static (IReadOnlyList<CountryCode> Codes, bool Ambiguous) ReadPieces(string value, bool strict)
     {
         var read = value.Split(['、', ';', '/'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).SelectMany(piece => ReadPiece(piece, strict)).ToList();
-        var codes = read.Select(r => r.Code).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        var codes = read.Select(r => r.Code).OfType<CountryCode>().Distinct().ToList();
         return (codes, read.Exists(r => r.Ambiguous) || codes.Count == 0 && value.All(c => c is ',' or '、' or ';' or '/'));
     }
 
-    private static List<(string? Code, bool Ambiguous)> ReadPiece(string piece, bool strict)
+    private static List<(CountryCode? Code, bool Ambiguous)> ReadPiece(string piece, bool strict)
     {
         var whole = ReadCountry(piece, strict);
         return whole.Ambiguous && ReadParts(piece, strict) is { Count: > 1 } parts && parts.All(p => !p.Ambiguous) && parts.Any(p => p.Code is not null)
             ? parts : [whole];
     }
 
-    private static List<(string? Code, bool Ambiguous)> ReadParts(string piece, bool strict) =>
+    private static List<(CountryCode? Code, bool Ambiguous)> ReadParts(string piece, bool strict) =>
         [.. piece.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(part => ReadCountry(part, strict))];
 
-    internal static IReadOnlyList<string> TypedCountries(string raw) =>
-        Countries.IsAlpha2(raw.Trim()) ? [raw.Trim()] : CountryValues(raw).Codes;
+    internal static IReadOnlyList<CountryCode> TypedCountries(string raw) =>
+        CountryCode.Of(raw.Trim()) is { } typed ? [typed] : CountryValues(raw).Codes;
 
-    internal static string? IdentifierCountry(string raw) =>
-        Countries.IsAlpha2(raw.Trim()) ? raw.Trim() : CountryValues(raw, strict: true) is ([var code], false) ? code : null;
+    internal static CountryCode? IdentifierCountry(string raw)
+    {
+        if (CountryCode.Of(raw.Trim()) is { } typed) return typed;
+        return CountryValues(raw, strict: true) is ([var code], false) ? code : null;
+    }
 
-    private static (string? Code, bool Ambiguous) ReadCountry(string value, bool strict)
+    private static (CountryCode? Code, bool Ambiguous) ReadCountry(string value, bool strict)
     {
         if (NullIfPlaceholder(value) is null) return (null, false);
         if (BracketedCountry().Match(value) is { Success: true } m) return ReadBracketed(m.Groups[1].Value, m.Groups[2].Value, strict);
         return !value.Equals("NO", StringComparison.OrdinalIgnoreCase) && Countries.Lookup(value) is { } country ? (country, false) : (null, true);
     }
 
-    private static (string? Code, bool Ambiguous) ReadBracketed(string code, string name, bool strict)
+    private static (CountryCode? Code, bool Ambiguous) ReadBracketed(string code, string name, bool strict)
     {
         if (Countries.IsoCode(code) is not { } bracketed) return (null, true);
         if (name.Length == 0) return (bracketed, false);
         if (IsPlaceholder(name)) return (null, false);
-        return (Countries.Lookup(name) ?? (strict ? null : bracketed)) == bracketed ? (bracketed, false) : (null, true);
+        var named = Countries.Lookup(name);
+        var agrees = named is null ? !strict : named == bracketed;
+        return agrees ? (bracketed, false) : (null, true);
     }
 
     [GeneratedRegex(@"^(?:國家|國籍|country|nationality)\s*:\s*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -86,12 +95,9 @@ public static partial class SourceValues
     private static partial Regex BracketedCountry();
 
     public static Gender? Gender(string? raw) =>
-        (NullIfPlaceholder(raw) is { } value ? TextFolding.Nfkc(value) : null)?.ToUpperInvariant() is { } v && GenderValues.WrittenUpperCase.TryGetValue(v, out var g) ? g : null;
+        NullIfPlaceholder(raw) is { } value && GenderValues.WrittenUpperCase.TryGetValue(TextFolding.Nfkc(value).ToUpperInvariant(), out var g) ? g : null;
 
     internal static Gender? ComparedGender(Gender? value) => value is SharedKernel.Gender.Male or SharedKernel.Gender.Female ? value : null;
-
-    internal static bool IsAbsentValueFinding(string finding) =>
-        finding is $"{Findings.Unparseable}:{FieldLabels.Gender}" or $"{Findings.Unparseable}:{FieldLabels.DocumentNumber}";
 
     public static string? NullIfPlaceholder(string? s) =>
         string.IsNullOrWhiteSpace(s) || IsPlaceholder(s) ? null : s.Trim();

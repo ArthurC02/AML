@@ -43,7 +43,7 @@ public sealed class ContractTests(ApiHost api) : IClassFixture<ApiHost>
 
     private static void AssertBothShapesOfEachView(JsonNode openApi, List<(string Route, JsonNode Op)> operations)
     {
-        foreach (var (operation, shapes) in new[] { ("getCase", new[] { "CaseDetail", "CaseSummary" }), ("getHit", ["HitExplanation", "HitSummary"]), ("getProfile", ["ProfileView", "ProfileSummary"]) })
+        foreach (var (operation, shapes) in new[] { ("getCase", new[] { "CaseDetail", "CaseSummary" }), ("getAlert", ["AlertExplanation", "AlertSummary"]), ("getProfile", ["ProfileView", "ProfileSummary"]) })
         {
             var oneOf = operations.Single(o => (string?)o.Op["operationId"] == operation).Op["responses"]!["200"]!["content"]!["application/json"]!["schema"]!["oneOf"]!.AsArray();
             Assert.Equal(shapes.Select(s => $"#/components/schemas/{s}"), oneOf.Select(s => (string?)s!["$ref"]));

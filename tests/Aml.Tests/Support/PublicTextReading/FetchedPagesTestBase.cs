@@ -26,8 +26,7 @@ public abstract class FetchedPagesTestBase : ServiceTestBase
     protected FetchedPagesTestBase()
     {
         _documents = new DocumentStore(_db);
-        _stub = new WebStub(u => u.AbsolutePath == "/robots.txt" ? (HttpStatusCode.NotFound, "text/plain", [])
-            : _web.TryGetValue(u.AbsoluteUri, out var reply) ? reply : (HttpStatusCode.NotFound, "text/html", []));
+        _stub = WebStub.Site(u => _web.TryGetValue(u.AbsoluteUri, out var reply) ? reply : null);
         _fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), _stub, _clock);
         Serve(Url, HttpStatusCode.OK, Article);
     }

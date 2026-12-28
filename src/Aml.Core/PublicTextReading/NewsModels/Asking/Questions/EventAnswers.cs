@@ -116,7 +116,10 @@ internal static class EventAnswers
     {
         if (label == "prior") return (NewsEventType.PriorRecord, NewsCertainty.Stated);
         var dash = label.IndexOf('-', StringComparison.Ordinal);
-        var certainty = dash < 0 ? NewsCertainty.Stated : Enum.TryParse<NewsCertainty>(label[(dash + 1)..], out var c) ? c : (NewsCertainty?)null;
-        return certainty is { } k && Enum.TryParse<NewsEventType>(dash < 0 ? label : label[..dash], out var t) ? (t, k) : null;
+        if (dash < 0) return OfType(label, NewsCertainty.Stated);
+        return Enum.TryParse<NewsCertainty>(label[(dash + 1)..], out var certainty) ? OfType(label[..dash], certainty) : null;
     }
+
+    private static (NewsEventType Type, NewsCertainty Certainty)? OfType(string type, NewsCertainty certainty) =>
+        Enum.TryParse<NewsEventType>(type, out var known) ? (known, certainty) : null;
 }

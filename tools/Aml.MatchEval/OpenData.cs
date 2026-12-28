@@ -173,7 +173,7 @@ internal static partial class OpenData
             var countries = entry.Descendants().Where(e => e.Name == ns + "nationality" || e.Name == ns + "citizenship")
                 .Select(e => SourceValues.Country(Value(e, "country"))).OfType<string>().Distinct().ToArray();
             var docs = entry.Descendants(ns + "id").Where(e => Value(e, "idType") == "Passport" && Value(e, "idNumber").Length > 0)
-                .Select(e => new Document("PASSPORT", Value(e, "idNumber"), SourceValues.Country(Value(e, "idCountry")))).ToArray();
+                .Select(e => new PartyIdentification("PASSPORT", Value(e, "idNumber"), SourceValues.Country(Value(e, "idCountry")))).ToArray();
             var profile = Profile(people.Count, names, dates, countries, SourceValues.Gender(Value(entry, "gender")), docs);
             if (profile.Names.Count > 0) people.Add(new(profile, Value(entry, "lastName")));
         }
@@ -240,7 +240,7 @@ internal static partial class OpenData
         return new(people, modified);
     }
 
-    private static SourceProfile Profile(int i, IEnumerable<string> names, PartialDate[] dates, string[] countries, Gender? gender, Document[] docs)
+    private static SourceProfile Profile(int i, IEnumerable<string> names, PartialDate[] dates, string[] countries, Gender? gender, PartyIdentification[] docs)
         => new(ProfileKey.Of("DJ:" + i.ToString(CultureInfo.InvariantCulture)), gender, names.Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
             dates, countries, [], [], [], [], [], null, [], [], docs);
 }

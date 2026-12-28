@@ -14,16 +14,16 @@ internal sealed class ProfileDateReader(ProfileTables tables)
     internal List<PartialDate> DatesOfBirth()
     {
         var births = Read("Date of Birth", out var unparseable);
-        if (births.Count > 1) tables.Findings.Add(Findings.ProfileMultipleDob);
-        if (unparseable) tables.Findings.Add($"{Unparseable}:Date of Birth");
+        if (births.Count > 1) tables.Findings.Add(Finding.ProfileMultipleDob);
+        if (unparseable) tables.Findings.Add(Finding.Of(Unparseable, "Date of Birth"));
         return births;
     }
 
     internal List<PartialDate> DeathDates()
     {
         var deaths = Read(Findings.DateOfDeathField, out var unparseable);
-        if (unparseable) tables.Findings.Add($"{Unparseable}:{Findings.DateOfDeathField}");
-        if (deaths.Count > 1) tables.Findings.Add($"{Ambiguous}:{Findings.DateOfDeathField}");
+        if (unparseable) tables.Findings.Add(Finding.Of(Unparseable, Findings.DateOfDeathField));
+        if (deaths.Count > 1) tables.Findings.Add(Finding.DeathDatesDiffer);
         return deaths;
     }
 
@@ -38,10 +38,10 @@ internal sealed class ProfileDateReader(ProfileTables tables)
 
     private static bool IsMissing(string? raw) => raw is not null && SourceValues.NullIfPlaceholder(raw) is null && !raw.Any(char.IsAsciiDigit);
 
-    internal static bool? DeceasedFlag(string? raw, List<string> findings)
+    internal static bool? DeceasedFlag(string? raw, List<Finding> findings)
     {
         var flag = SourceValues.Flag(raw);
-        if (flag == FlagValue.Unparseable) findings.Add($"{Ambiguous}:{ProfileSections.DeceasedKey}");
+        if (flag == FlagValue.Unparseable) findings.Add(Finding.Of(Ambiguous, ProfileSections.DeceasedKey));
         return flag switch { FlagValue.Yes => true, FlagValue.No => false, _ => null };
     }
 }

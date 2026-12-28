@@ -2,8 +2,6 @@ using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 
-// Read-only audit of the model answers that arrived at the product boundary.
-// Capture only the current Profile call. Do not infer a link from a peer's score.
 internal sealed class AnswerCoverage(INewsModel inner) : INewsModel
 {
     private readonly List<(string Form, string Sentence, string Label)> strong = [];
@@ -51,10 +49,16 @@ internal sealed class AnswerCoverage(INewsModel inner) : INewsModel
         foreach (var q in rows)
         {
             if (forms[q.Form].Count() != 1 || !forms[q.Form].First().ProfileName) continue;
-            var support = q.Sentence.Contains(q.Form, StringComparison.Ordinal) ? Support.Named
-                : peers.Contains((q.Sentence, q.Label)) ? Support.UnnamedWithPeer : Support.Unnamed;
+            var support = SupportOf(q, peers);
             if (support < result.GetValueOrDefault(q.Label, fallback)) result[q.Label] = support;
         }
         return result;
+    }
+
+    private static Support SupportOf((string Form, string Sentence, string Label) row, HashSet<(string Sentence, string Label)> peers)
+    {
+        if (row.Sentence.Contains(row.Form, StringComparison.Ordinal))
+            return Support.Named;
+        return peers.Contains((row.Sentence, row.Label)) ? Support.UnnamedWithPeer : Support.Unnamed;
     }
 }

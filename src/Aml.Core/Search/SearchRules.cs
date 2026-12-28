@@ -47,10 +47,13 @@ public static class SearchQueries
 
     public static IReadOnlyList<SearchQuery> Build(IEnumerable<string> names, IReadOnlyList<KeywordList> lists, int maxQueries) =>
         [.. NameForms(names).SelectMany(form => lists.Select(list => (Form: form, list))).Take(Math.Max(0, maxQueries))
-            .Select(q => new SearchQuery(Text(q.Form, q.list), q.list.Name,
-                Refused(q.Form) ? SearchQueryOutcome.FormRefused
-                : Digits(q.Form) > MaxDigits ? SearchQueryOutcome.TooManyDigits
-                : SearchQueryOutcome.Sent))];
+            .Select(q => new SearchQuery(Text(q.Form, q.list), q.list.Name, OutcomeOf(q.Form)))];
+
+    private static SearchQueryOutcome OutcomeOf(string form)
+    {
+        if (Refused(form)) return SearchQueryOutcome.FormRefused;
+        return Digits(form) > MaxDigits ? SearchQueryOutcome.TooManyDigits : SearchQueryOutcome.Sent;
+    }
 
     public static string Text(string form, KeywordList list) => $"\"{form}\" ({string.Join(" OR ", list.Words)})";
 
@@ -110,11 +113,11 @@ public static class SearchFilter
     {
         var result = new FoundResult(r.Rank, r.Url is null ? null : TextCharacters.Head(r.Url, MaxUrlLength), r.Title is null ? null : TextCharacters.Head(r.Title, MaxTitleLength),
             r.Unresolved, SearchResultOutcome.LinkUnresolved);
-        return r.Unresolved is not null ? result
-            : PageUrl.Read(r.Url).Canonical is not { } canonical ? result with { Outcome = SearchResultOutcome.UrlRefused }
-            : !PageHosts.Allowed(canonical, entries) ? result with { Outcome = SearchResultOutcome.NotAllowed }
-            : !seen.Add(canonical) ? result with { Outcome = SearchResultOutcome.DuplicateUrl }
-            : result with { Outcome = SearchResultOutcome.Allowed, DocumentId = DocumentId.Of(canonical) };
+        if (r.Unresolved is not null) return result;
+        if (PageUrl.Read(r.Url).Canonical is not { } canonical) return result with { Outcome = SearchResultOutcome.UrlRefused };
+        if (!PageHosts.Allowed(canonical, entries)) return result with { Outcome = SearchResultOutcome.NotAllowed };
+        if (!seen.Add(canonical)) return result with { Outcome = SearchResultOutcome.DuplicateUrl };
+        return result with { Outcome = SearchResultOutcome.Allowed, DocumentId = DocumentId.Of(canonical) };
     }
 
     public static IReadOnlyList<SearchResult> Joined(IReadOnlyList<SearchResult> earlier, int query, IReadOnlyList<FoundResult> found)

@@ -6,7 +6,7 @@ namespace Aml.Core.IdentityAdjudication.DirectMatches;
 
 internal static class DirectDocumentMatch
 {
-    public const string Reason = "DIRECT_DOCUMENT_MATCH";
+    public const string Reason = ReasonCodes.DirectMatchOnDocument;
 
     internal static readonly string[] StrongCounterEvidence =
     [
@@ -26,11 +26,12 @@ internal static class DirectDocumentMatch
         [.. reasonCodes.Concat(evidence.Values.Select(v => v.Detail).OfType<string>()).Where(StrongCounterEvidence.Contains).Distinct()];
 
     internal static bool NameHolds(IReadOnlyDictionary<EvidenceGroup, Evidence> evidence) =>
-        evidence[EvidenceGroup.Name] is { Status: ComparisonStatus.Exact } or { Status: ComparisonStatus.Partial, Detail: Findings.RomanizationVariant };
+        evidence[EvidenceGroup.Name] is var name
+        && (name.Status == ComparisonStatus.Exact || name.Status == ComparisonStatus.Partial && name.AgreesByReadingOnly());
 
     internal static bool NothingAgainst(SourceProfile profile, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence, IReadOnlyList<string> reasonCodes) =>
         !reasonCodes.Contains(ReasonCodes.SourceQualityDowngrade)
-        && profile.IsPersonRecord && !profile.Findings.Contains(Findings.ModelRead)
+        && profile.IsPersonRecord && !profile.Findings.Contains(Finding.ModelRead)
         && !NativeNames.In(evidence[EvidenceGroup.Name])
         && evidence.Values.All(v => v.Status != ComparisonStatus.Conflict && v.Direction != Direction.Conflict);
 }

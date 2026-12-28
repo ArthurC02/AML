@@ -18,11 +18,11 @@ internal static class RelatedPartyFiles
         + "身分證明:\n編號\t類型\t號碼\t國家\n1\tNational ID\tF131104093\tTaiwan\n"
         + "類別:\n編號\t描述1\t描述2\n1\tRelative or Close Associate (RCA)\t-\n";
 
-    public static string PersonA(string reference = RefA) => Block(reference, "張文華", "男", "1970/3/5", "Taiwan", "身分證統一編號", "F131104093", "個人", "台北市中正區重慶南路一段100號");
-    public static string PersonB(string reference = RefB, string name = "林美玲") => Block(reference, name, "女", "1982/11/20", "Japan", "身分證統一編號", "A223456781", "個人", "高雄市苓雅區四維三路2號");
-    public static string FirmA(string reference = RefA, string docType = "統一編號", string issuing = "[TW] Taiwan", string type = "法人") =>
-        Block(reference, "鼎盛資產管理股份有限公司", "-", "1998/4/1", "Taiwan", docType, "53917462", type, "台北市信義區松仁路1號", issuing);
-    public static string FirmB(string reference = RefB) => Block(reference, "宏遠投資股份有限公司", "-", "2005/6/7", "Taiwan", "統一編號", "24536817", "法人", "台中市西屯區台灣大道三段99號");
+    public static string PersonA() => Block(RefA, "張文華", "男", "1970/3/5", "Taiwan", "身分證統一編號", "F131104093", "個人", "台北市中正區重慶南路一段100號");
+    public static string PersonB(string name = "林美玲") => Block(RefB, name, "女", "1982/11/20", "Japan", "身分證統一編號", "A223456781", "個人", "高雄市苓雅區四維三路2號");
+    public static string FirmA(string docType = "統一編號", string issuing = "[TW] Taiwan", string type = "法人") =>
+        Block(RefA, "鼎盛資產管理股份有限公司", "-", "1998/4/1", "Taiwan", docType, "53917462", type, "台北市信義區松仁路1號", issuing);
+    public static string FirmB() => Block(RefB, "宏遠投資股份有限公司", "-", "2005/6/7", "Taiwan", "統一編號", "24536817", "法人", "台中市西屯區台灣大道三段99號");
 
     public static string Unreferenced(string block) => block[(block.IndexOf("姓名/名稱", StringComparison.Ordinal))..];
 

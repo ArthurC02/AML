@@ -116,7 +116,7 @@ public sealed partial class SyntheticCaseGenerator
         var text = string.Join('\n', $"名單資料編號：{l.Id}", $"公 告 日：{on.Year - 1911}.{on.Month:D2}.{on.Day:D2}{file.Share}",
             $"發布單位：{court}", $"標 題：{title}", "檔案下載：", $"{on.Year - 1911}{on.Month:D2}{on.Day:D2}新聞稿.pdf",
             $"本院審理被告{name}詐欺案件，今日宣判，判處{name}有期徒刑一年。") + "\n";
-        return (new(file.Name, true, on, court, title, LegalStage.Convicted), text);
+        return (new(file.Name, on, court, title, LegalStage.Convicted), text);
     }
 
     private (RealShapeNews News, string Text) DailyArticle(RealShapeListed l, PartialDate on)
@@ -126,7 +126,7 @@ public sealed partial class SyntheticCaseGenerator
         var text = string.Join('\n', $"名單資料編號：{l.Id}", "範例日報-社會,", headline, "王小明", $"{body.Length} 字",
             $"{on.Year} 年 {on.Month} 月 {on.Day} 日", "範例日報 (繁體)", "SMPL", "中文(繁體)", $"(c) {on.Year} Sample Daily. All rights reserved.",
             body, "Sample Provider Inc.", $"文件 SMPL{r.Next(100000, 999999)}", "UI 3.2.1") + "\n";
-        return (new($"新聞資訊1_{l.Id}.txt", false, on, "範例日報 (繁體)", headline, LegalStage.Indicted), text);
+        return (new($"新聞資訊1_{l.Id}.txt", on, "範例日報 (繁體)", headline, LegalStage.Indicted), text);
     }
 
     private static string ArticleBody(DatedRole? dated, string name, string city) => $"〔記者王小明／{city}報導〕" + dated switch

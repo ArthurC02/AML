@@ -99,19 +99,25 @@ internal sealed partial class NumberChains
         return [.. numbers.SelectMany((t, i) => i == 0 ? new[] { t } : new[] { Between(sentence, numbers[i - 1].End, t.Index), t })];
     }
 
-    private static IEnumerable<NumberToken> Numbers(string sentence, Match run, bool[] inMention) =>
-        !char.IsAsciiDigit(run.Value[0]) ? Numeral(sentence, run, inMention)
-        : DigitGroup().Matches(run.Value).Any(g => IsYear(sentence, run.Index + g.Index, g.Value)) ? DigitGroup().Matches(run.Value).Select(g => Digits(sentence, run.Index + g.Index, g.Value))
-        : [Digits(sentence, run.Index, run.Value)];
+    private static IEnumerable<NumberToken> Numbers(string sentence, Match run, bool[] inMention)
+    {
+        if (!char.IsAsciiDigit(run.Value[0])) return Numeral(sentence, run, inMention);
+        var groups = DigitGroup().Matches(run.Value);
+        return groups.Any(g => IsYear(sentence, run.Index + g.Index, g.Value))
+            ? groups.Select(g => Digits(sentence, run.Index + g.Index, g.Value)) : [Digits(sentence, run.Index, run.Value)];
+    }
 
     private static bool IsYear(string sentence, int at, string group) =>
         group.Length == YearDigits && group.All(char.IsAsciiDigit) && !TextCharacters.TouchesDecimalDigit(sentence, at, group.Length)
         && int.Parse(group, CultureInfo.InvariantCulture) is >= FirstYear and <= LastYear;
 
-    private static NumberToken Digits(string sentence, int at, string digits) =>
-        TextCharacters.TouchesDecimalDigit(sentence, at, digits.Length) ? NumberOrDuration(sentence, new(NumberKind.Number, at, at + digits.Length, null))
-            : IsYear(sentence, at, digits) ? new(NumberKind.Year, at, at + digits.Length, null)
-            : NumberOrDuration(sentence, new(NumberKind.Number, at, at + digits.Length, Age(digits.Split(DecimalPoints.ToCharArray())[0])));
+    private static NumberToken Digits(string sentence, int at, string digits)
+    {
+        var number = new NumberToken(NumberKind.Number, at, at + digits.Length, null);
+        if (TextCharacters.TouchesDecimalDigit(sentence, at, digits.Length)) return NumberOrDuration(sentence, number);
+        if (IsYear(sentence, at, digits)) return number with { Kind = NumberKind.Year };
+        return NumberOrDuration(sentence, number with { Age = Age(digits.Split(DecimalPoints.ToCharArray())[0]) });
+    }
 
     private static IEnumerable<NumberToken> Numeral(string sentence, Match run, bool[] inMention) =>
         IsOrdinal(sentence, run, inMention) ? [] : [NumberOrDuration(sentence, new(NumberKind.Number, run.Index, run.Index + run.Length, Age(run.Value)))];

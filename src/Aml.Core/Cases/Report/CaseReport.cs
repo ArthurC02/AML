@@ -13,8 +13,8 @@ public sealed partial record CaseReport(IReadOnlyList<ReportTable> Tables, DateT
     public static CaseReport Of(CaseRecord c, AnalysisRecord r, ReportView view)
     {
         var withIdentifierValues = view == ReportView.Full;
-        var hits = r.Explanation?.Hits ?? [];
-        var tables = new[] { Hits(hits), Comparison(hits), Evidence(hits), Score(hits), Sources(hits), NewsPeople(hits), NewsEvents(hits), ModelEntities(hits), ModelEvents(hits), Changes(r.Explanation?.ChangesFromPreviousRevision) }
+        var alerts = r.Explanation?.Alerts ?? [];
+        var tables = new[] { Alerts(alerts), Comparison(alerts), Evidence(alerts), Score(alerts), Sources(alerts), NewsPeople(alerts), NewsEvents(alerts), ModelEntities(alerts), ModelEvents(alerts), Changes(r.Explanation?.ChangesFromPreviousRevision) }
             .Select(t => Shown(t, withIdentifierValues)).ToList();
         CodeEntry?[] aboutCodes = [CodeCatalog.Find(r.CaseResult), CodeCatalog.Find("CASE_STATUS", Code(c.Status)),
             .. (r.Lineage?.Profiles ?? []).Select(p => CodeCatalog.Find("PROFILE_ORIGIN", p.Origin))];
@@ -41,9 +41,11 @@ public sealed partial record CaseReport(IReadOnlyList<ReportTable> Tables, DateT
             [Code(ch.Kind), ch.ProfileId.Value, ch.ProfileKey.ToString(), Changed(ch, ch.From, ch.FromLeaning), Changed(ch, ch.To, ch.ToLeaning)]),
         (changes ?? []).SelectMany(ch => new[] { (Headers.Before, ChangedCode(ch, ch.From)), (Headers.After, ChangedCode(ch, ch.To)) }));
 
-    private static CodeEntry? ChangedCode(PairChange ch, string? value) =>
-        RevisionChanges.Result(ch, value) is { } result ? CodeCatalog.Find(result)
-        : ch.Kind == PairChangeKind.IdentityChanged && value is not null && TryParseCode<IdentityDecision>(value, out var d) ? CodeCatalog.Find(d) : null;
+    private static CodeEntry? ChangedCode(PairChange ch, string? value)
+    {
+        if (RevisionChanges.Result(ch, value) is { } result) return CodeCatalog.Find(result);
+        return ch.Kind == PairChangeKind.IdentityChanged && value is not null && TryParseCode<IdentityDecision>(value, out var d) ? CodeCatalog.Find(d) : null;
+    }
 
     private static string? Changed(PairChange ch, string? value, Leaning leaning) =>
         RevisionChanges.Result(ch, value) is { } result ? LabelledCode(ResultLabels.Of(result, leaning), value) : value;
@@ -54,7 +56,7 @@ public sealed partial record CaseReport(IReadOnlyList<ReportTable> Tables, DateT
 
     private static ReportTable Codes(IEnumerable<ReportTable> tables)
     {
-        var used = tables.SelectMany(t => t.Rows.SelectMany(row => row).OfType<string>().SelectMany(v => v.Split([Join[0], ',']))
+        var used = tables.SelectMany(t => t.Rows.SelectMany(row => row).OfType<string>().SelectMany(v => v.Split(Join[0], ','))
                 .Select(v => CodeCatalog.Entries(v) is [var only] ? only : null).OfType<CodeEntry>().Concat(t.Codes.Select(c => c.Entry)))
             .Distinct().OrderBy(e => e.Kind, StringComparer.Ordinal).ThenBy(e => e.Code, StringComparer.Ordinal).ToList();
         return new(CodesTable, used.Select(e => (IReadOnlyList<object?>)[e.Code, e.Kind, e.Name, e.Description]));

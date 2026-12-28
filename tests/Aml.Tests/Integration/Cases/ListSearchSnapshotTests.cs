@@ -54,9 +54,9 @@ public sealed class ListSearchSnapshotTests : ServiceTestBase
         var snapshot = ListSearch.Read(added[ListSearchFile.FileName]);
         Assert.Equal(await _lists.VersionAsync(ct), snapshot.ListVersion);
         var latest = (await _lists.LatestAsync(ct)).ToDictionary(r => r.ProfileId, r => r.SourceText);
-        var expected = new ProfileIndex(latest.Values.Select(ProfileExportReader.ParseProfile)).Candidates(["張文華"], [new Aml.Core.PartiesAndLists.Document("TW_NATIONAL_ID", NationalId)]);
+        var expected = new ProfileIndex(latest.Values.Select(ProfileExportReader.ParseProfile)).Candidates(["張文華"], [new Aml.Core.PartiesAndLists.PartyIdentification("TW_NATIONAL_ID", NationalId)]);
         Assert.Equal(expected.Select(c => c.ProfileKey.ToString()), snapshot.Candidates.Select(c => c.ProfileKey.ToString()));
-        foreach (var c in snapshot.Candidates) Assert.Equal(latest[c.ProfileId], added[FileName(c.ProfileId.Value)]);
+        Assert.All(snapshot.Candidates, c => Assert.Equal(latest[c.ProfileId], added[FileName(c.ProfileId.Value)]));
     }
 
     [Fact]

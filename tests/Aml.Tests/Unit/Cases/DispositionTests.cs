@@ -17,7 +17,7 @@ public class DispositionTests
     };
 
     private static DispositionRecommendation Recommend(ScreenedSubject s, SourceProfile p, params SourceCondition[] conditions) =>
-        DispositionPolicy.Recommend(s, p, conditions, Identity(), hasNews: false, TestDates.AsOf);
+        DispositionPolicy.Recommend(new(s, p, conditions, HasNews: false), Identity(), TestDates.AsOf);
 
     [Fact]
     public void unmapped_category_with_pep_flag_no_gives_no_presumption_and_without_flags_still_does()
@@ -50,11 +50,11 @@ public class DispositionTests
     [InlineData("AdverseMedia", false, false, "Entity", "REGION_RELEVANCE")]
     [InlineData("Sanction", false, true, "Person", "JUDGMENT_PARTY_IDENTITY")]
     [InlineData("Sanction", false, false, "Person", "")]
-    public void pending_checks_table(string types, bool dob, bool news, string recordType, string expected)
+    public void pending_verifications_table(string types, bool dob, bool news, string recordType, string expected)
     {
         var profile = Profile("Politically Exposed Person") with { DatesOfBirth = dob ? [new PartialDate(1980, 5, 20)] : [], RecordType = recordType };
         var conditions = types.Split(',').Select(t => Condition(Enum.Parse<ListType>(t))).ToList();
-        Assert.Equal(expected, string.Join(",", DispositionPolicy.Recommend(Subject(), profile, conditions, Identity(), news, TestDates.AsOf).PendingChecks));
+        Assert.Equal(expected, string.Join(",", DispositionPolicy.Recommend(new(Subject(), profile, conditions, news), Identity(), TestDates.AsOf).PendingVerifications));
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public class DispositionTests
     {
         var profile = ForeignProfile(new SourceCategory("Politically Exposed Person", null));
         Assert.Equal(Recommendation.OnList, Recommend(Subject("VN"), profile, Condition(ListType.Pep)).Recommendation);
-        var ambiguous = Recommend(Subject("VN") with { Findings = ["AMBIGUOUS:國籍 2"] }, profile, Condition(ListType.Pep));
+        var ambiguous = Recommend(Subject("VN") with { Findings = Found.Of("AMBIGUOUS:國籍 2") }, profile, Condition(ListType.Pep));
         Assert.DoesNotContain(DispositionPolicy.ForeignPepPresumption, ambiguous.ReasonCodes);
     }
 
@@ -82,15 +82,15 @@ public class DispositionTests
 
     [Fact]
     public void An_ambiguous_finding_on_the_other_field_leaves_nationality_classified() =>
-        Assert.Equal(Recommendation.OnList, Recommend(Subject("VN") with { Gender = null, DateOfBirth = null, Findings = ["AMBIGUOUS:Citizenship"] },
-            ForeignProfile() with { Findings = ["AMBIGUOUS:國籍"] }, Condition(ListType.Pep)).Recommendation);
+        Assert.Equal(Recommendation.OnList, Recommend(Subject("VN") with { Gender = null, DateOfBirth = null, Findings = Found.Of("AMBIGUOUS:Citizenship") },
+            ForeignProfile() with { Findings = Found.Of("AMBIGUOUS:國籍") }, Condition(ListType.Pep)).Recommendation);
 
     [Fact]
     public void A_nationality_value_that_is_not_a_code_needs_confirming()
     {
         var d = Recommend(Subject("VN", "VIETNAM"), ForeignProfile(), Condition(ListType.Pep));
         Assert.Null(d.Recommendation);
-        Assert.Equal([DispositionPolicy.ConfirmNationality, DispositionPolicy.EmploymentRelevance, DispositionPolicy.IdentityCheck], d.PendingChecks);
+        Assert.Equal([DispositionPolicy.ConfirmNationality, DispositionPolicy.EmploymentRelevance, DispositionPolicy.IdentityCheck], d.PendingVerifications);
     }
 
     [Fact]

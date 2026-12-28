@@ -80,8 +80,11 @@ public sealed class PlatformNewsStageReadings(PlatformCall platform, Func<string
         digest.People.Select((person, i) => PersonUnfaithful(person, text, $"{at}.people[{N(i)}]")).FirstOrDefault(path => path is not null)
         ?? ReadingFaithfulness.EventsUnfaithful(digest.Events, text, $"{at}.events") ?? ReadingFaithfulness.ModelUnfaithful(digest.Model, text, $"{at}.model");
 
-    private static string? PersonUnfaithful(NewsPerson person, string text, string at) =>
-        !ReadingFaithfulness.Written(person.Name, text) ? $"{at}.name" : person.Mentions < 1 ? $"{at}.mentions" : null;
+    private static string? PersonUnfaithful(NewsPerson person, string text, string at)
+    {
+        if (!ReadingFaithfulness.Written(person.Name, text)) return $"{at}.name";
+        return person.Mentions < 1 ? $"{at}.mentions" : null;
+    }
 
     private static string N(int i) => i.ToString(CultureInfo.InvariantCulture);
 

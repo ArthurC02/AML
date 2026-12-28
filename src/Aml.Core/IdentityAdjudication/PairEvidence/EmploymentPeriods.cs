@@ -1,4 +1,5 @@
 using Aml.Core.PartiesAndLists.Parties;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Core.IdentityAdjudication.PairEvidence;
@@ -6,6 +7,10 @@ namespace Aml.Core.IdentityAdjudication.PairEvidence;
 internal static class EmploymentPeriods
 {
     internal enum Overlap { None, Possible, Certain }
+
+    internal static IEnumerable<Employment> Of(SourceProfile p) =>
+        p.Roles.Select(r => new Employment(r.Organization, r.Title, r.From, r.To))
+            .Concat(p.Relationships.Where(r => r.IsEmployer()).Select(r => new Employment(r.Name, null, null, null)));
 
     internal static Overlap Compare(Employment a, Employment b)
     {

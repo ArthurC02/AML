@@ -10,17 +10,17 @@ public class AnalysisQualityTests
     {
         var q = new AnalysisQuality(2, 18, 3, 1, 0, null, null, null, 1, new Dictionary<string, int>()).WithRates();
 
-        Assert.Equal((2, 18, 3, 1, 0, 1), (q.Hits, q.ComparisonCells, q.MissingCells, q.UncertainCells, q.ConflictCells, q.NotEvaluatedProfiles));
+        Assert.Equal((2, 18, 3, 1, 0, 1), (q.Alerts, q.ComparisonCells, q.MissingCells, q.UncertainCells, q.ConflictCells, q.NotEvaluatedProfiles));
         Assert.Equal<(double?, double?, double?)>((3d / 18, 1d / 18, 0), (q.MissingRate, q.UncertainRate, q.ConflictRate));
         Assert.Empty(q.FindingCounts);
     }
 
     [Fact]
-    public void No_hits_gives_null_rates_and_counts_subject_findings_by_key()
+    public void No_alerts_gives_null_rates_and_counts_subject_findings_by_key()
     {
-        var q = AnalysisQuality.Of([], ["ENCODING_FALLBACK:a.txt", "ENCODING_FALLBACK:a.txt", "PLACEHOLDER_DASH"], notEvaluated: 2);
+        var q = AnalysisQuality.Of([], Found.Of("ENCODING_FALLBACK:a.txt", "ENCODING_FALLBACK:a.txt", "PLACEHOLDER_DASH"), notEvaluated: 2);
 
-        Assert.Equal(0, q.Hits);
+        Assert.Equal(0, q.Alerts);
         Assert.Equal(0, q.ComparisonCells);
         Assert.Null(q.MissingRate);
         Assert.Null(q.UncertainRate);

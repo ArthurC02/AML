@@ -45,7 +45,7 @@ dotnet run --file tools/llm-stage/ProfileNames.cs -- prepare <out>
 dotnet run --file tools/llm-stage/ProfileNames.cs -- http://127.0.0.1:11434 <out>
 ```
 
-`results.json` holds paired reader outputs, gold stages and vote outcomes. An incomplete call appends its item, arm, model digest and error type to `missing.jsonl`. See the [measured result](../../docs/plan/model-training.md#decisions-in-force-and-their-evidence).
+`results.json` holds paired reader outputs, gold stages and vote outcomes (both arms give the rules and classifier the actual Profile names; dated-role articles share an indictment headline so their gold follows the person's role in the body). An incomplete call appends its item, arm, model digest and error type to `missing.jsonl`. See the [measured result](../../docs/plan/model-training.md#decisions-in-force-and-their-evidence).
 
 ## Prerequisites
 

@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Aml.Core.PartiesAndLists.Parties;
+using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.TextCleaning;
 using Aml.Infra.PartiesAndLists.Txt;
@@ -35,17 +36,17 @@ internal static partial class RelatedPartyReader
             blocks[^1] = person with { IsEntity = ScreenedSubject.IsEntityType(type) };
     }
 
-    private static (List<(string Key, string? Value)> Fields, string? Finding) SubjectBlock(List<(string Key, string? Value)> fields, string? reference)
+    private static (List<(string Key, string? Value)> Fields, Finding? Finding) SubjectBlock(List<(string Key, string? Value)> fields, string? reference)
     {
         var blocks = new List<List<(string Key, string? Value)>> { new() };
         foreach (var field in fields) AddToPartyBlock(blocks, field);
         static string? Fold(string? r) => SourceValues.NullIfPlaceholder(r) is { } v ? TextFolding.HalfWidthAscii(v).Trim() : null;
         string? BlockReference(List<(string Key, string? Value)> b) => b.Count > 0 && b[0].Key == ReferenceKey ? Fold(b[0].Value) : null;
         var mine = Fold(reference) is { } wanted ? blocks.Where(b => BlockReference(b) == wanted).ToList() : [];
-        if (mine.Count == 0) return ([], RelatedPartyNotFound);
+        if (mine.Count == 0) return ([], Finding.Of(RelatedPartyNotFound));
         var block = mine[0];
         var spills = block.GroupBy(f => f.Key).Any(g => g.Count() > 1) || block.Skip(1).Any(f => f.Key.StartsWith(ReferenceKey, StringComparison.Ordinal));
-        return mine.Skip(1).Any(b => !b.SequenceEqual(block)) || spills ? ([], $"{Ambiguous}:{ReferenceKey}") : (block, null);
+        return mine.Skip(1).Any(b => !b.SequenceEqual(block)) || spills ? ([], Finding.Of(Ambiguous, ReferenceKey)) : (block, null);
     }
 
     private static void AddToPartyBlock(List<List<(string Key, string? Value)>> blocks, (string Key, string? Value) field)
@@ -58,7 +59,7 @@ internal static partial class RelatedPartyReader
     {
         var (fields, blockFinding) = SubjectBlock(ReadKeyValueLines(lines), referenceNumber);
         var firstByKey = fields.GroupBy(f => f.Key).ToDictionary(g => g.Key, g => g.First().Value);
-        List<string> findings = [.. new[] { blockFinding }.OfType<string>(),
+        List<Finding> findings = [.. new[] { blockFinding }.OfType<Finding>(),
             .. MissingFieldFindings(RelatedPartyFields.Select(k => (k, firstByKey.ContainsKey(k), firstByKey.GetValueOrDefault(k)))),
             .. MissingFieldFindings(OptionalRelatedPartyFields.Where(firstByKey.ContainsKey).Select(k => (k, true, firstByKey[k])))];
         ExportField Field(string key) => new(key, firstByKey.GetValueOrDefault(key), findings);
@@ -67,12 +68,12 @@ internal static partial class RelatedPartyReader
             .Select(f => (Role: AddressKey().Match(f.Key).Groups[1].Value, Raw: f.Value!))
             .Select(a => MakeAddress(a.Role, a.Raw, Field(a.Role + CountryHeadingSuffix))).ToList();
         var dob = Date(Field("出生日期"));
-        var (partyType, documentType) = (Field("類型").Value, Field("證件種類").Value);
+        var (partyType, identificationType) = (Field("類型").Value, Field("證件種類").Value);
 
         return new ScreenedSubject(
             SubjectRole.RelatedParty, relationship, new[] { Name(Field("姓名/名稱")) }.OfType<string>().ToList(),
             Field("性別").ReadGender(), dob, Field("國籍").ReadCountries(strict: true),
-            Field("證件號碼").ReadDocument(DocumentType(documentType, partyType), Field("發照地").ReadIssuingCountry(), documentType),
+            Field("證件號碼").ReadIdentification(IdentificationType(identificationType, partyType), Field("發照地").ReadIssuingCountry(), identificationType),
             referenceNumber, null, null, Dedupe(addresses, out var dup), AddressFindings(addresses, dup, findings), PartyType: partyType);
     }
 

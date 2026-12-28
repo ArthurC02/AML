@@ -25,7 +25,7 @@ public sealed class CaseLookupTests : LookedUpCaseTestBase
         Assert.Equal([(First.JudgmentId!, true), (Second.JudgmentId!, true)], run.Result.Judgments.Select(j => (j.JudgmentId, j.Pinned)));
         Assert.Equal(new[] { First, Second }.Select(p => DocumentSnapshots.JudgmentFileName(p.DocumentId)).Order(StringComparer.Ordinal), await JudgmentFilesAsync(caseId));
         var analysis = (await _cases.GetAnalysisAsync(caseId, 2, Ct))!;
-        Assert.Equal(["JY:TPDM,115,金訴,1,20260615,1-1", "JY:TPDM,115,金訴,2,20260715,1-1"], analysis.Result.Hits.Select(h => h.Profile.ProfileKey.ToString()).Order(StringComparer.Ordinal));
+        Assert.Equal(["JY:TPDM,115,金訴,1,20260615,1-1", "JY:TPDM,115,金訴,2,20260715,1-1"], analysis.Result.Alerts.Select(h => h.Profile.ProfileKey.ToString()).Order(StringComparer.Ordinal));
         Assert.Equal(run.LookupId, analysis.Result.JudgmentLookup!.LookupId);
     }
 

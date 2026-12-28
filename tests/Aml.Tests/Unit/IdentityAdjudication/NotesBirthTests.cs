@@ -6,7 +6,7 @@ using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using static Aml.Core.IdentityAdjudication.IdentityDecision;
-using static Aml.Core.SharedKernel.ReasonCodes;
+using static Aml.Core.IdentityAdjudication.ReasonCodes;
 using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
@@ -130,9 +130,9 @@ public class NotesBirthTests
         string[] downgraded = [SourceQualityDowngrade, NotesBirthDateConflict];
         return new()
         {
-            { "an ambiguous death", p with { Findings = [$"{Findings.Ambiguous}:{Findings.DateOfDeathField}"] }, Review, null, downgraded },
+            { "an ambiguous death", p with { Findings = [Finding.DeathDatesDiffer] }, Review, null, downgraded },
             { "a death date beside not deceased", p with { Deceased = false, DateOfDeath = new(2020, 1, 2) }, Review, null, downgraded },
-            { "a suspect national ID", p with { Documents = [StatedId with { Number = "A223456781" }] }, Review, null, downgraded },
+            { "a suspect national ID", p with { Identifications = [StatedId with { Number = "A223456781" }] }, Review, null, downgraded },
             { "death before birth", p with { DateOfDeath = new(1970, 1, 2) }, NoMatch, DeathBeforeCustomerBirth, [DeathBeforeCustomerBirth] },
             { "gender", p with { Gender = Gender.Female }, NoMatch, GenderConflict, [GenderConflict] },
             { "role", p with { Roles = [new("Director", "Sample Trading Co.", new(1996, 1, 1))] }, Review, ImpossibleRoleAtReportedEvent, [ImpossibleRoleAtReportedEvent] },

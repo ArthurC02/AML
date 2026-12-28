@@ -43,11 +43,16 @@ public class CodeCatalogFileTests
         var kinds = byKind.ToDictionary(
             x => string.Join(",", Enum.GetValues(x.Key).Cast<Enum>().Select(v => System.Text.Json.JsonSerializer.Serialize(v, x.Key, AmlJson.Options).Trim('"')).Order(StringComparer.Ordinal)),
             x => x.Value);
-        var missing = arrays.SelectMany(a => a.Select(code => kinds.TryGetValue(string.Join(",", a), out var kind)
-                ? CodeCatalog.Find(kind, code) is not null || (code is "HIT" or "UNKNOWN" && CodeCatalog.Find("CONDITION_STATUS", code) is not null) ? null : $"{kind}:{code}"
-                : $"no kind for [{string.Join(",", a)}]"))
+        var missing = arrays.SelectMany(a => a.Select(code => Missing(string.Join(",", a), code, kinds)))
             .OfType<string>().Distinct().Order(StringComparer.Ordinal).ToList();
         Assert.True(missing.Count == 0, "Not in CodeCatalog: " + string.Join("; ", missing));
+    }
+
+    private static string? Missing(string values, string code, Dictionary<string, string> kinds)
+    {
+        if (!kinds.TryGetValue(values, out var kind)) return $"no kind for [{values}]";
+        var catalogued = CodeCatalog.Find(kind, code) is not null || (code is "HIT" or "UNKNOWN" && CodeCatalog.Find("CONDITION_STATUS", code) is not null);
+        return catalogued ? null : $"{kind}:{code}";
     }
 
     private static IEnumerable<List<string?>> EnumArrays(System.Text.Json.Nodes.JsonNode? node) => node switch

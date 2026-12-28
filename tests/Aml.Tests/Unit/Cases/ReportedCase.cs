@@ -17,13 +17,12 @@ internal static class ReportedCase
     public static CaseInput EmptyInput { get; } = new(new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], null, null, [], null, null, null, null, [], []), [],
         new Dictionary<ProfileId, SourceProfile>(), new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
 
-    public static CaseRecord Record(CaseStatus status = CaseStatus.Open, int revision = 1) =>
-        new(new CaseId("c1"), "s1", new TriggerEventId("e1"), status, revision, 1, T0, T0);
+    public static CaseRecord Record(int revision = 1) => new(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.InReview, revision, 1, T0, T0);
 
     public static IReadOnlyList<ReportTable> Tables(AnalysisRecord revision, ReportView view = ReportView.Summary) => CaseReport.Of(Record(), revision, view).Tables;
 
     public static Dictionary<string, object?> About(AnalysisRecord revision) =>
-        CaseReport.Of(Record(CaseStatus.InReview), revision, ReportView.Summary).Tables[0].Rows.Where(r => (string?)r[0] == "案件").ToDictionary(r => (string)r[1]!, r => r[2]);
+        CaseReport.Of(Record(), revision, ReportView.Summary).Tables[0].Rows.Where(r => (string?)r[0] == "案件").ToDictionary(r => (string)r[1]!, r => r[2]);
 
     public static AnalysisRecord PairRevision(PartialDate? profileBorn = null, string? newsText = null)
     {

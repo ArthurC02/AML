@@ -11,14 +11,14 @@ internal static partial class ProfileNotesReader
     [GeneratedRegex("(?<![^\\s])(Last Reviewed Date|Record Status|Comments|Keywords|People mentioned|Companies mentioned|Associated Entity Details|Profile)\\s*[:：]")]
     private static partial Regex NoteLabel();
 
-    internal static ProfileNotes? Read(ProfileSections.NotesLines? lines, ProfileId profileId, List<string> findings)
+    internal static ProfileNotes? Read(ProfileSections.NotesLines? lines, ProfileId profileId, List<Finding> findings)
     {
         var raw = TextSpacing.CompactNotes(string.Join('\n', lines?.Lines ?? []));
         if (lines is null || raw.Length == 0) return null;
         if (raw.Length > ProfileExportReader.MaxNotesCharacters)
         {
             raw = TextCharacters.Head(raw, ProfileExportReader.MaxNotesCharacters);
-            findings.Add(Findings.NotesTruncated);
+            findings.Add(Finding.NotesTruncated);
         }
         var flat = raw.Replace('\n', ' ');
         var labels = NoteLabel().Matches(flat);

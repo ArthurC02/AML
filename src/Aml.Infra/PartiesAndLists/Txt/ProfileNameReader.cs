@@ -1,3 +1,4 @@
+using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.Normalization.NameForms;
 using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
@@ -25,20 +26,25 @@ internal static class ProfileNameReader
             .ToList();
     }
 
-    private static string? ReadName(string[] row, string key, List<string> findings)
+    private static string? ReadName(string[] row, string key, List<Finding> findings)
     {
         var numbered = IsNumberedRow(row);
         if (row.Length < (numbered ? NumberedNameCells : OriginalScriptNameCells))
         {
-            findings.Add($"{Unparseable}:{key}");
+            findings.Add(Finding.Of(Unparseable, key));
             return null;
         }
         string[] parts = numbered ? [row[2], row[1]] : [row[1]];
         var name = parts.All(p => SourceValues.NullIfPlaceholder(p) is null) ? ""
             : string.Join(' ', parts.Where(p => SourceValues.NullIfPlaceholder(p) is not null || SourceValues.IsPlaceholderNameWord(p)).Select(p => p.Trim()));
         if (NameComparison.IsName(name)) return name;
-        findings.Add(name.Length > 0 ? $"{Unparseable}:{key}"
-            : parts.All(SourceValues.IsDash) ? $"{PlaceholderDash}:{key}" : $"{PlaceholderText}:{key}");
+        findings.Add(Finding.Of(WhyNoName(name, parts), key));
         return null;
+    }
+
+    private static string WhyNoName(string name, string[] parts)
+    {
+        if (name.Length > 0) return Unparseable;
+        return parts.All(SourceValues.IsDash) ? PlaceholderDash : PlaceholderText;
     }
 }

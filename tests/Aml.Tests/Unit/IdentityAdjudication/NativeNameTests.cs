@@ -14,12 +14,12 @@ public class NativeNameTests
 {
     private const string Roman = "Chang Wen-Hua";
 
-    private static ScreenedSubject Customer(string[] names, PartialDate? dob = null, Document? document = null, string? reference = null) =>
-        new(SubjectRole.Customer, null, names, Gender.Male, dob ?? new PartialDate(1980, 5, 20), ["TW"], document, reference, null, null, [], []);
+    private static ScreenedSubject Customer(string[] names, PartyIdentification? identification = null, string? reference = null) =>
+        new(SubjectRole.Customer, null, names, Gender.Male, new PartialDate(1980, 5, 20), ["TW"], identification, reference, null, null, [], []);
 
-    private static SourceProfile Profile(string[] names, PartialDate[]? dobs = null, Document? document = null, string? reference = null) =>
+    private static SourceProfile Profile(string[] names, PartialDate[]? dobs = null, PartyIdentification? identification = null, string? reference = null) =>
         new(ProfileKey.Of("DJ:1"), Gender.Male, names, dobs ?? [new PartialDate(1980)], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
-            [], [], [], null, [], [], Documents: document is null ? null : [document], OtherIdentifiers: reference is null ? null : [new OtherIdentifier("Ref", reference)]);
+            [], [], [], null, [], [], Identifications: identification is null ? null : [identification], OtherIdentifiers: reference is null ? null : [new OtherIdentifier("Ref", reference)]);
 
     private static Evidence Name(ComparisonStatus status, string? detail = null) => new(EvidenceGroup.Name, Direction.Prerequisite, status, Detail: detail);
 
@@ -61,7 +61,7 @@ public class NativeNameTests
     public void A_homophone_that_is_no_variant_still_signals() =>
         Assert.Equal<(string, string)?>(("林志明", "林智銘"), NativeNames.Find(["林志明", "Lin Chih-Ming"], ["Lin Chih-Ming", "林智銘"], Name(ComparisonStatus.Exact)));
 
-    private static readonly Document Id = new("TW_NATIONAL_ID", "A123456789");
+    private static readonly PartyIdentification Id = new("TW_NATIONAL_ID", "A123456789");
 
     [Theory]
     [InlineData("row4", "章文華", 5, IdentityDecision.Review, new[] { "PARTIAL_SUPPORT_ONLY", "NATIVE_NAME_CONFLICT", "NO_BILATERAL_DIRECT_IDENTIFIER" })]
@@ -77,7 +77,7 @@ public class NativeNameTests
         {
             "row4" => (Customer(["張文華", Roman]), Profile([Roman, profileNative])),
             "row3" => (Customer(["張文華", Roman], reference: "R1"), Profile([Roman, profileNative], [full], reference: "R1")),
-            "row2" => (Customer(["張文華", Roman], document: Id), Profile([Roman, profileNative], document: Id)),
+            "row2" => (Customer(["張文華", Roman], identification: Id), Profile([Roman, profileNative], identification: Id)),
             _ => (Customer(["張文華", Roman]), Profile([Roman, profileNative], [])),
         };
         var r = IdentityDecisionPolicy.Decide(s, p);

@@ -81,7 +81,7 @@ public sealed class CaseSettingsApiTests(ApiHost api) : IClassFixture<ApiHost>, 
 
         var revision = await CommonNameRevisionAsync(host, $"evt-name-birth-{factor}-{limit}");
 
-        var identity = revision.NodeAt("result/hits/0/identity");
+        var identity = revision.NodeAt("result/alerts/0/identity");
         Assert.Equal((decision, limit is null ? "DIRECT_NAME_BIRTH_MATCH" : "CONSISTENT_AT_AVAILABLE_PRECISION"), (identity.At("decision"), identity.At("reasonCodes/0")));
         Assert.EndsWith(numbers, identity.At("evidence/NAME/note"), StringComparison.Ordinal);
         var used = Assert.Single(revision.NodeAt("lineage/nameFrequency")!.AsArray());
@@ -98,7 +98,7 @@ public sealed class CaseSettingsApiTests(ApiHost api) : IClassFixture<ApiHost>, 
 
         var revision = await CommonNameRevisionAsync(host, $"evt-match-weight-{version}");
 
-        var weight = revision.NodeAt("result/hits/0/identity/matchWeight");
+        var weight = revision.NodeAt("result/alerts/0/identity/matchWeight");
         Assert.Equal((version, version), (weight.At("parameterVersion"), revision.At("lineage/matchWeightParameters")));
         var term = weight!["terms"]!.AsArray().Single(t => t.At("level") == "NAME:EXACT")!;
         Assert.Equal(("NAME_STATISTICS:TW", 43.2 / 23_373_283, nameM), (term.At("uSource"), (double)term["u"]!, (double)term["m"]!));

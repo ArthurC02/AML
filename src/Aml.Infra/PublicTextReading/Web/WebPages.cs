@@ -31,9 +31,9 @@ public sealed class WebPages(PoliteFetcher fetcher) : IWebPages
         {
             return Refused(page, IsPdf(page.Body, page.MediaType) ? DocumentProblems.PdfRefused : DocumentProblems.NoMainText);
         }
-        return string.IsNullOrWhiteSpace(read.Text) || Undecoded(read.Text) ? Refused(page, DocumentProblems.NoMainText)
-            : read.Text.Length > ReadTextItem.MaxTextLength ? Refused(page, DocumentProblems.TextTooLong)
-            : new(page.Url.AbsoluteUri, page.MediaType, Hash(page.Body), read.Title, read.Text, PublishedOn: read.PublishedOn, PublishedOnSource: read.PublishedOnSource, TableRows: read.TableRows);
+        if (string.IsNullOrWhiteSpace(read.Text) || Undecoded(read.Text)) return Refused(page, DocumentProblems.NoMainText);
+        if (read.Text.Length > ReadTextItem.MaxTextLength) return Refused(page, DocumentProblems.TextTooLong);
+        return new(page.Url.AbsoluteUri, page.MediaType, Hash(page.Body), read.Title, read.Text, PublishedOn: read.PublishedOn, PublishedOnSource: read.PublishedOnSource, TableRows: read.TableRows);
     }
 
     public static PageText ReadBody(byte[] body, string mediaType, string? charset = null)

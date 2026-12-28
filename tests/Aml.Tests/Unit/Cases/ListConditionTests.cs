@@ -108,7 +108,7 @@ public class ListConditionTests
         var p = isRca ? Profile("Politically Exposed Person")
             : Profile("Politically Exposed Person") with { Categories = [new("Politically Exposed Person", null), new("Relative or Close Associate (RCA)", "Cousin")] };
         var input = Listed(p, new CandidateRow("張文華", new("1"), null, isRca, Flags(pep: isRca ? FlagValue.Yes : FlagValue.No)));
-        Assert.Contains(expected, ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Hits[0].Summary.ExternalData, StringComparison.Ordinal);
+        Assert.Contains(expected, ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Alerts[0].Summary.ExternalData, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public class ListConditionTests
             LegalStageBasis = StageBasis.SecondLookConfirmed,
             ReasonCodes = [StageVote.ReadersDisagree, StageBasis.SecondLookConfirmed],
         };
-        var text = ExplanationBuilder.Build(input, a with { Hits = [a.Hits[0] with { Conditions = [confirmed] }] }).Hits[0].Summary.ExternalData;
+        var text = ExplanationBuilder.Build(input, a with { Alerts = [a.Alerts[0] with { Conditions = [confirmed] }] }).Alerts[0].Summary.ExternalData;
         Assert.Contains("判定為 ADVERSE_MEDIA（法律階段 CONVICTED（依據：第二次判讀確認（STAGE_SECOND_LOOK_CONFIRMED））；法律階段讀取者不一致（STAGE_READERS_DISAGREE））；",
             text, StringComparison.Ordinal);
     }

@@ -15,7 +15,7 @@ namespace Aml.Tests.Unit.Cases;
 [Unit(typeof(AssessmentPolicy), typeof(ExplanationBuilder))]
 public class InsufficientDataTests
 {
-    private static readonly Document Passport = new("PASSPORT", "P12345678", "TW");
+    private static readonly PartyIdentification Passport = new("PASSPORT", "P12345678", "TW");
     private static readonly PartialDate Born = new(1980, 5, 20);
 
     private static readonly ScreenedSubject Complete =
@@ -25,7 +25,7 @@ public class InsufficientDataTests
         new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
     private static readonly SourceProfile ListedWithBirthDate = Listed with { DatesOfBirth = [Born] };
-    private static readonly SourceProfile ListedWithDocument = Listed with { Documents = [Passport] };
+    private static readonly SourceProfile ListedWithIdentification = Listed with { Identifications = [Passport] };
 
     private static (ScreenedSubject Subject, SourceProfile Profile) Pair(string input) => input switch
     {
@@ -33,23 +33,23 @@ public class InsufficientDataTests
         "birth date" => (Complete with { DateOfBirth = null }, ListedWithBirthDate),
         "birth date, on neither side" => (Complete with { DateOfBirth = null }, Listed),
         "birth date, a default date on the record" => (Complete with { DateOfBirth = null }, Listed with { DatesOfBirth = [new PartialDate(1900, 1, 1)] }),
-        "document" => (Complete with { Document = null }, ListedWithDocument),
-        "document, a placeholder number" => (Complete with { Document = Passport with { Number = "無" } }, ListedWithDocument),
-        "document, on neither side" => (Complete with { Document = null }, Listed),
-        "document, a placeholder on the record" => (Complete with { Document = null }, Listed with { Documents = [Passport with { Number = "無" }] }),
+        "document" => (Complete with { Identification = null }, ListedWithIdentification),
+        "document, a placeholder number" => (Complete with { Identification = Passport with { Number = "無" } }, ListedWithIdentification),
+        "document, on neither side" => (Complete with { Identification = null }, Listed),
+        "document, a placeholder on the record" => (Complete with { Identification = null }, Listed with { Identifications = [Passport with { Number = "無" }] }),
         "gender" => (Complete with { Gender = null }, Listed),
         "gender, on neither side" => (Complete with { Gender = null }, Listed with { Gender = null }),
         "nationality" => (Complete with { Nationalities = [] }, Listed),
         "nationality, on neither side" => (Complete with { Nationalities = [] }, Listed with { Citizenship = [] }),
-        "all four" => (Complete with { DateOfBirth = null, Document = null, Gender = null, Nationalities = [] }, ListedWithBirthDate with { Documents = [Passport] }),
+        "all four" => (Complete with { DateOfBirth = null, Identification = null, Gender = null, Nationalities = [] }, ListedWithBirthDate with { Identifications = [Passport] }),
         _ => PairWithoutABirthDate(input),
     };
 
     private static (ScreenedSubject Subject, SourceProfile Profile) PairWithoutABirthDate(string input) => input switch
     {
         "birth date and gender, the record without a birth date" => (Complete with { DateOfBirth = null, Gender = null }, Listed),
-        "birth date, leaning toward MATCH" => (Complete with { DateOfBirth = null }, ListedWithBirthDate with { Names = ["張文"], Documents = [Passport] }),
-        "birth date, MATCH by document" => (Complete with { DateOfBirth = null }, ListedWithBirthDate with { Documents = [Passport] }),
+        "birth date, leaning toward MATCH" => (Complete with { DateOfBirth = null }, ListedWithBirthDate with { Names = ["張文"], Identifications = [Passport] }),
+        "birth date, MATCH by document" => (Complete with { DateOfBirth = null }, ListedWithBirthDate with { Identifications = [Passport] }),
         "birth date, NO_MATCH by gender" => (Complete with { DateOfBirth = null }, ListedWithBirthDate with { Gender = Gender.Female }),
         "birth date, legal person" => (Complete with { DateOfBirth = null, PartyType = "法人" }, ListedWithBirthDate),
         "birth date, sole proprietor" => (Complete with { DateOfBirth = null, PartyType = "Natural Person (sole proprietor)" }, ListedWithBirthDate),
@@ -117,7 +117,7 @@ public class InsufficientDataTests
     public void The_summary_names_the_missing_fields_the_record_holds(string input, string? fields)
     {
         var @case = Case(input);
-        var summary = Assert.Single(ExplanationBuilder.Build(@case, CaseAnalyzer.Analyze(@case, new DateOnly(2026, 12, 22))).Hits).Summary;
+        var summary = Assert.Single(ExplanationBuilder.Build(@case, CaseAnalyzer.Analyze(@case, new DateOnly(2026, 12, 22))).Alerts).Summary;
 
         if (fields is null) Assert.DoesNotContain("資料不足", summary.KeyEvidenceOrGaps + summary.Conclusion, StringComparison.Ordinal);
         else

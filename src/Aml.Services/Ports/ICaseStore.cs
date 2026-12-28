@@ -10,7 +10,7 @@ public interface ICaseStore
 
     Task<CaseRecord?> GetAsync(CaseId caseId, CancellationToken ct);
 
-    Task<bool> AcceptAnalysisAsync(AnalysisRecord analysis, CaseStatus status, IReadOnlyDictionary<string, string>? files, CancellationToken ct);
+    Task<bool> AcceptAnalysisAsync(CaseRecord accepted, AnalysisRecord analysis, IReadOnlyDictionary<string, string>? files, CancellationToken ct);
 
     Task<AnalysisRecord?> GetAnalysisAsync(CaseId caseId, int revision, CancellationToken ct);
 

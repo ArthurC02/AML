@@ -1,6 +1,6 @@
 # Scoring Rule
 
-> Cross-cutting: Candidate and Identity Adjudication, Source Screening ([decisions: identity and identification](../decisions.md#identity-and-identification)). What the score is and that it decides nothing (user, 2026-12-07): [case and explanation: the evidence score](../domain/case-and-explanation.md#the-evidence-score). Its points are **proposed, not approved** (`Core/Cases/Scoring/ScoringRule.cs`, `ScoringPolicy.Proposed`, approval `PROPOSED`). Each hit's explanation carries it ([explanation](#explanation)); the lineage names its policy version. The [direct-evidence condition B′](#candidate-match-condition-b) is approved and decides; it is a rule, not part of the score.
+> Cross-cutting: Candidate and Identity Adjudication, Source Screening ([decisions: identity and identification](../decisions.md#identity-and-identification)). What the score is and that it decides nothing (user, 2026-12-07): [case and explanation: the evidence score](../domain/case-and-explanation.md#the-evidence-score). Its points are **proposed, not approved** (`Core/Cases/Scoring/ScoringRule.cs`, `ScoringPolicy.Proposed`, approval `PROPOSED`). Each alert's explanation carries it ([explanation](#explanation)); the lineage names its policy version. The [direct-evidence condition B′](#candidate-match-condition-b) is approved and decides; it is a rule, not part of the score.
 
 ## Purpose
 
@@ -14,7 +14,7 @@ The rules decide and the score accounts for the evidence (user, 2026-12-07; [the
 
 | Today | In the score |
 |---|---|
-| hit prerequisites (NAME, GENDER, NATIONALITY) | rows at 0 points (the bank's rule: they carry no weight) |
+| alert prerequisites (NAME, GENDER, NATIONALITY) | rows at 0 points (the bank's rule: they carry no weight) |
 | `HardConflictGate`, validated rule (the seven in [hard conflict gate](identity-adjudication.md#hard-conflict-gate)) that concluded NO_MATCH | the veto listed by its code alone; its group a row at 0 (the DOB conflict adds no points; under the stated-value veto the stated differences keep their rows) |
 | `HardConflictGate`, pending rule; `SOURCE_QUALITY_DOWNGRADE` | the rule's code, the downgrade and `SCORE_HELD_PENDING_VALIDATION` listed, then the caps |
 | stage 3 row 1 (document conflict) | negative row −40 and the note `SCORE_CAPPED_PROFILE_CONFLICT` |
@@ -121,14 +121,14 @@ One factor per kind of source, applied to stated identity values and to conditio
 
 ## Explanation
 
-Each hit of the explanation carries `evidenceScore`, built by `ScoringRule.Account` in `ExplanationBuilder` ([explanation contents](pipeline-api-and-batch.md#explanation-contents)):
+Each alert of the explanation carries `evidenceScore`, built by `ScoringRule.Account` in `ExplanationBuilder` ([explanation contents](pipeline-api-and-batch.md#explanation-contents)):
 
 - `note`: the score's own text, in the reviewer's language;
 - `policyVersion` and `approval` (`PROPOSED`);
 - `identity`: `items`, one per evidence group: `of` (the group), `code` (null where the proposal gives no points), `points`, `source`, `reliability`, `status`, `level`, `direction` and `sources` (the documents the evidence rests on, as `Evidence.Sources` gives them); `applied`, the notes above by code (the concluding rule first); `total`;
 - `conditions`: one per source condition: `type`, `items`, `applied`, `total`.
 
-The lineage records `scorePolicyVersion`; the [Case report](pipeline-api-and-batch.md#case-report) has a 證據分數 table with one row per item (問題 `IDENTITY` or the list type), its note in the 說明 table (表．證據分數), and the identity sum and notes in the 命中 table. Computing it costs about 1% of a hit's analysis, so it is built eagerly. `hit_evidence` does not carry the points.
+The lineage records `scorePolicyVersion`; the [Case report](pipeline-api-and-batch.md#case-report) has a 證據分數 table with one row per item (問題 `IDENTITY` or the list type), its note in the 說明 table (表．證據分數), and the identity sum and notes in the 警示 table. Computing it costs about 1% of an alert's analysis, so it is built eagerly. `alert_evidence` does not carry the points.
 
 The `SCORE_*` codes (kind `SCORE`) are in the code catalog, with each row's source kind (kind `SCORE_SOURCE`: `OFFICIAL_LIST`, `COURT_JUDGMENT`, `PRESS_RELEASE`, `ALLOWLISTED_NEWS`) and the report's `IDENTITY` marker (kind `SCORE_SUBJECT`); each note's text says what it tells the reader and that it changes no result. Each row otherwise reuses the evidence's own code (`UNIQUE_IDENTIFIER_AGREEMENT`, `NEWS_BIRTH_DATE_AGREES` …).
 

@@ -31,7 +31,7 @@ public sealed class CaseNamingDocumentApiTests(ApiHost api) : IClassFixture<ApiH
     });
 
     [Fact]
-    public async Task A_case_naming_a_document_waits_for_it_to_be_read_then_has_the_customer_on_it_as_a_hit()
+    public async Task A_case_naming_a_document_waits_for_it_to_be_read_then_has_the_customer_on_it_as_an_alert()
     {
         using var gate = new ManualResetEventSlim();
         await using var host = api.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton(new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), HeldArticle(gate)))));
@@ -44,7 +44,7 @@ public sealed class CaseNamingDocumentApiTests(ApiHost api) : IClassFixture<ApiH
         await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/v1/documents/{documentId}", Ct))!, p => (string?)p["status"] == "READ", "the page to be read", Ct);
         var created = await client.PostAsJsonAsync("/api/v1/cases", Item("e-1", documentId), Ct);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        await AssertHitAsync(client, created.Headers.Location!.ToString(), documentId);
+        await AssertAlertAsync(client, created.Headers.Location!.ToString(), documentId);
         await AssertReanalysedAsync(client, (string)JsonNode.Parse(await created.Content.ReadAsStringAsync(Ct))!["caseId"]!, documentId);
         await AssertBatchedAsync(client, documentId);
 
@@ -63,12 +63,12 @@ public sealed class CaseNamingDocumentApiTests(ApiHost api) : IClassFixture<ApiH
             (withoutFiles.StatusCode, (string?)JsonNode.Parse(await withoutFiles.Content.ReadAsStringAsync(Ct))!["type"]));
     }
 
-    private async Task AssertHitAsync(HttpClient client, string location, string documentId)
+    private async Task AssertAlertAsync(HttpClient client, string location, string documentId)
     {
         var detail = JsonNode.Parse(await client.GetStringAsync(location, Ct))!["effective"]!;
-        var hit = detail["result"]!["hits"]!.AsArray().Single(h => ((string)h!["profile"]!["profileKey"]!).StartsWith("WEB:", StringComparison.Ordinal))!;
-        Assert.Equal(($"WEB:{documentId}-1", "ADVERSE_MEDIA", "DOCUMENT_READING", "INDICTED", "REVIEW"), ((string)hit["profile"]!["profileKey"]!, (string)hit["conditions"]![0]!["type"]!,
-            (string)hit["conditions"]![0]!["basis"]!, (string)hit["conditions"]![0]!["legalStage"]!, (string)hit["pairResult"]!));
+        var alert = detail["result"]!["alerts"]!.AsArray().Single(h => ((string)h!["profile"]!["profileKey"]!).StartsWith("WEB:", StringComparison.Ordinal))!;
+        Assert.Equal(($"WEB:{documentId}-1", "ADVERSE_MEDIA", "DOCUMENT_READING", "INDICTED", "REVIEW"), ((string)alert["profile"]!["profileKey"]!, (string)alert["conditions"]![0]!["type"]!,
+            (string)alert["conditions"]![0]!["basis"]!, (string)alert["conditions"]![0]!["legalStage"]!, (string)alert["pairResult"]!));
         Assert.Equal([("SOURCE_PAGE", true, Name), ("SOURCE_PAGE", false, "張文華")],
             detail["result"]!["documents"]![0]!["persons"]!.AsArray().Select(p => ((string)p!["mode"]!, (bool)p["candidate"]!, (string)p["name"]!)));
         Assert.Equal(documentId, (string)detail["lineage"]!["documents"]![0]!["documentId"]!);
@@ -89,7 +89,7 @@ public sealed class CaseNamingDocumentApiTests(ApiHost api) : IClassFixture<ApiH
         var batchId = (string)JsonNode.Parse(await (await client.PostAsJsonAsync("/api/v1/batches", new[] { Item("e-3", documentId) }, Ct)).Content.ReadAsStringAsync(Ct))!["batchId"]!;
         var job = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/v1/batches/{batchId}?view=full", Ct))!["items"]![0]!,
             i => (string?)i["status"] == "SUCCEEDED", "the batch item to succeed", Ct);
-        var batched = JsonNode.Parse(await client.GetStringAsync($"/api/v1/cases/{(string)job["caseId"]!}", Ct))!["effective"]!["result"]!["hits"]!.AsArray();
+        var batched = JsonNode.Parse(await client.GetStringAsync($"/api/v1/cases/{(string)job["caseId"]!}", Ct))!["effective"]!["result"]!["alerts"]!.AsArray();
         Assert.Contains(batched, h => (string?)h!["profile"]!["profileKey"] == $"WEB:{documentId}-1");
     }
 

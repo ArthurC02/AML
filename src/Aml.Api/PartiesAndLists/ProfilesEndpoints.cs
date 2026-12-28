@@ -108,7 +108,7 @@ internal static class ProfilesEndpoints
     private static RouteHandlerBuilder WithOkOneOfProfileViews(this RouteHandlerBuilder builder) =>
         builder.AddOpenApiOperationTransformer(async (op, ctx, ct) =>
         {
-            var full = (OpenApiSchema)await ctx.GetOrCreateSchemaAsync(typeof(ProfileView), cancellationToken: ct);
+            var full = await ctx.GetOrCreateSchemaAsync(typeof(ProfileView), cancellationToken: ct);
             full.Properties!["profile"] = new OpenApiSchemaReference(nameof(SourceProfile), ctx.Document);
             ctx.Document!.AddComponent(nameof(ProfileView), full);
             op.Responses!["200"].Content!["application/json"].Schema = new OpenApiSchema

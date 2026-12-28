@@ -21,7 +21,9 @@ internal static class RulingRules
     {
         if (!t.Release) return null;
         var numbers = RulingForm.AfterNames(t).Select(i => StagePatterns.RowNumber().Match(t.WholeText, i)).Where(m => m.Success).Select(m => Number(m.Groups[1])).ToHashSet();
-        return numbers.Count > 0 && SentenceText.Sentences(t.HasHeading ? t.OrderText : t.WholeText)
+        if (numbers.Count == 0) return null;
+        var ruling = t.HasHeading ? t.OrderText : t.WholeText;
+        return SentenceText.Sentences(ruling)
             .Where(s => StagePatterns.OrderSentence().IsMatch(s) && !StagePatterns.NotThisOrder().IsMatch(s)).SelectMany(s => StagePatterns.NumberedRows().Matches(s))
             .Any(r => Number(r.Groups[1]) is var low && (r.Groups[2].Success ? Number(r.Groups[2]) : low) is var high && numbers.Any(n => n >= low && n <= high))
             ? LegalStage.Convicted : null;
@@ -37,10 +39,11 @@ internal static class RulingRules
         return read;
     }
 
-    private static LegalStage? SentenceOutcome(string said) =>
-        StagePatterns.OrderSentence().IsMatch(said) ? LegalStage.Convicted
-        : StagePatterns.RevokedAcquittal().Replace(said, "").Contains(StageGlossary.Acquitted, StringComparison.Ordinal) ? LegalStage.Acquitted
-        : null;
+    private static LegalStage? SentenceOutcome(string said)
+    {
+        if (StagePatterns.OrderSentence().IsMatch(said)) return LegalStage.Convicted;
+        return StagePatterns.RevokedAcquittal().Replace(said, "").Contains(StageGlossary.Acquitted, StringComparison.Ordinal) ? LegalStage.Acquitted : null;
+    }
 
     private static bool ProceedsOf(string sentence, string name)
     {

@@ -3,8 +3,11 @@
        ONNX stage classifier and replayed language model answers over the annotated sets. Not shipped; data stays outside the repo. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="SonarAnalyzer.CSharp" PrivateAssets="all" />
+    <AdditionalFiles Include="..\..\build\SonarLint.xml" />
     <ProjectReference Include="..\..\src\Aml.Core\Aml.Core.csproj" />
     <ProjectReference Include="..\..\src\Aml.Infra\Aml.Infra.csproj" />
   </ItemGroup>

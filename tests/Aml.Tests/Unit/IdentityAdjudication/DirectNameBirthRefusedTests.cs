@@ -6,8 +6,9 @@ using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
+using Aml.Core.SharedKernel.Normalization;
 using static Aml.Core.IdentityAdjudication.IdentityDecision;
-using static Aml.Core.SharedKernel.ReasonCodes;
+using static Aml.Core.IdentityAdjudication.ReasonCodes;
 using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
@@ -19,7 +20,7 @@ public class DirectNameBirthRefusedTests
     private const string NotMet = DirectNameBirthMatch.NotMet;
     private const string Common = DirectNameBirthMatch.CommonName;
     private static readonly IdentityRules NoWeight = new(matchWeight: NoThresholds);
-    private static readonly NameFrequencyPolicy Stricter = NameFrequencyPolicy.Default.With("TW", new NameFrequencySettings(5, 40));
+    private static readonly NameFrequencyPolicy Stricter = NameFrequencyPolicy.Default.With(CountryCode.Taiwan, new NameFrequencySettings(5, 40));
 
     private static readonly ScreenedSubject S = Customer("阮彥澄", "Juan Yen-Cheng");
     private static readonly SourceProfile P = Listed("Juan Yen-Cheng", "阮彥澄") with { DatesOfBirth = [Born] };
@@ -27,7 +28,7 @@ public class DirectNameBirthRefusedTests
     private static SourceProfile Births(params PartialDate[] births) => P with { DatesOfBirth = births };
 
     private static IReadOnlyList<WouldChangeIf> IfBornTheSame(ScreenedSubject s, SourceProfile p, NewsItem[] news) =>
-        [.. DecisionContrast.Of(IdentityDecisionPolicy.Decide(s, p, news, TestDates.AsOf, NoWeight), s, p, news, TestDates.AsOf, NoWeight)
+        [.. DecisionContrast.Of(IdentityDecisionPolicy.Decide(s, p, news, TestDates.AsOf, NoWeight), new(s, p, news, TestDates.AsOf), NoWeight)
             .Where(c => c is { Field: EvidenceGroup.DateOfBirth, Assumption: Assumption.Agree })];
 
     public static TheoryData<string, ScreenedSubject, SourceProfile, IdentityDecision, int> WouldMatch() => new()
@@ -44,7 +45,7 @@ public class DirectNameBirthRefusedTests
     {
         var r = IdentityDecisionPolicy.Decide(s, p, [], TestDates.AsOf);
         Assert.Equal((pair, decision, row), (pair, r.Decision, r.Stage3Row));
-        var agree = Assert.Single(DecisionContrast.Of(r, s, p, [], TestDates.AsOf), c => c is { Field: EvidenceGroup.DateOfBirth, Assumption: Assumption.Agree });
+        var agree = Assert.Single(DecisionContrast.Of(r, new(s, p, [], TestDates.AsOf)), c => c is { Field: EvidenceGroup.DateOfBirth, Assumption: Assumption.Agree });
         Assert.Equal((Match, null, Rule, "若完整出生日期相符：身分判斷為姓名與出生日期直接相符 DIRECT_NAME_BIRTH_MATCH（MATCH）"),
             (agree.Decision, agree.Stage3Row, agree.ReasonCode, agree.Text));
         Assert.Equal(Match, IdentityDecisionPolicy.Decide(s with { DateOfBirth = Born }, p with { DatesOfBirth = [Born] }, [], TestDates.AsOf).Decision);
@@ -75,7 +76,7 @@ public class DirectNameBirthRefusedTests
     {
         var (p, rules) = (Births(), new IdentityRules(Stricter, NoThresholds));
         var r = IdentityDecisionPolicy.Decide(S, p, [], TestDates.AsOf, rules);
-        Assert.DoesNotContain(DecisionContrast.Of(r, S, p, [], TestDates.AsOf, rules), c => c.ReasonCode == Rule);
+        Assert.DoesNotContain(DecisionContrast.Of(r, new(S, p, [], TestDates.AsOf), rules), c => c.ReasonCode == Rule);
         Assert.Equal(ProbableMatch, IdentityDecisionPolicy.Decide(S, P, [], TestDates.AsOf, rules).Decision);
     }
 
@@ -85,7 +86,7 @@ public class DirectNameBirthRefusedTests
         return new()
         {
             { "the configured limit 40", S, P, 43.2, Common },
-            { "an unparseable customer birth date finding", S with { Findings = ["UNPARSEABLE:出生日期"] }, P, 43.2, NotMet },
+            { "an unparseable customer birth date finding", S with { Findings = Found.Of("UNPARSEABLE:出生日期") }, P, 43.2, NotMet },
             { "a Profile birth date after the analysis date beside the agreeing one", S, Births(Born, new(2030, 5, 20)), 43.2, NotMet },
             { "a Profile with a birth year beside its full date", S, Births(new(1980), Born), 43.2, NotMet },
             { "born on 1 January on both sides", S with { DateOfBirth = firstDay }, Births(firstDay), 43.2, NotMet },
@@ -129,6 +130,6 @@ public class DirectNameBirthRefusedTests
         var r = IdentityDecisionPolicy.Decide(s, p, [], TestDates.AsOf, rules);
         Assert.Equal(24 + Math.Log2(gender.M / gender.U), r.MatchWeight!.Total, 9);
         Assert.Equal((decision, first, notMet), (r.Decision, r.ReasonCodes[0], r.ReasonCodes.Contains(NotMet)));
-        Assert.DoesNotContain(DecisionContrast.Of(r, s, p, [], TestDates.AsOf, rules), c => c.Decision == Match);
+        Assert.DoesNotContain(DecisionContrast.Of(r, new(s, p, [], TestDates.AsOf), rules), c => c.Decision == Match);
     }
 }

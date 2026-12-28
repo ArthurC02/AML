@@ -24,7 +24,7 @@ public class DecisionTotalityTests
 
     private sealed record Cell(Kind Kind, string ProfileName, Level Gender, CustomerDob CustomerDob, ProfileDob ProfileDob, Level Nationality, Level Document, News News)
     {
-        public bool WithDocuments => Document != Level.Missing;
+        public bool WithIdentifications => Document != Level.Missing;
 
         public override string ToString() =>
             $"{Kind}, profile name {ProfileName}, gender {Gender}, customer DOB {CustomerDob}, profile DOB {ProfileDob}, nationality {Nationality}, document {Document}, news {News}";
@@ -67,12 +67,16 @@ public class DecisionTotalityTests
         {
             return (null, $"threw {ex.GetType().Name}: {ex.Message}; expected one of {string.Join(", ", Enum.GetNames<IdentityDecision>())}");
         }
+        return (r, Problem(r));
+    }
+
+    private static string? Problem(IdentityResult r)
+    {
+        if (!Enum.IsDefined(r.Decision)) return $"decision {(int)r.Decision}, expected one of {string.Join(", ", Enum.GetNames<IdentityDecision>())}";
+        if (r.ReasonCodes.Count == 0) return $"{r.Decision} without a reason code, expected at least one";
         var unknown = r.ReasonCodes.Where(code => CodeCatalog.Entries(code).Count == 0).ToList();
-        return (r, !Enum.IsDefined(r.Decision) ? $"decision {(int)r.Decision}, expected one of {string.Join(", ", Enum.GetNames<IdentityDecision>())}"
-            : r.ReasonCodes.Count == 0 ? $"{r.Decision} without a reason code, expected at least one"
-            : unknown.Count > 0 ? $"{r.Decision} with reason codes not in CodeCatalog: {string.Join(", ", unknown)}"
-            : r.StrongWithoutConcludingRule && r.Decision != IdentityDecision.ProbableMatch ? $"{r.Decision} strong without a concluding rule, expected only a PROBABLE_MATCH"
-            : null);
+        if (unknown.Count > 0) return $"{r.Decision} with reason codes not in CodeCatalog: {string.Join(", ", unknown)}";
+        return r.StrongWithoutConcludingRule && r.Decision != IdentityDecision.ProbableMatch ? $"{r.Decision} strong without a concluding rule, expected only a PROBABLE_MATCH" : null;
     }
 
     private static IdentityResult Decide(Cell c) => IdentityDecisionPolicy.Decide(Subject(c), Profile(c), Articles(c), new DateOnly(2026, 12, 3));
@@ -82,8 +86,8 @@ public class DecisionTotalityTests
         var legal = c.Kind is Kind.LegalPersonAndEntityRecord or Kind.LegalPersonAndPersonRecord;
         PartialDate? customerDob = c.CustomerDob switch { CustomerDob.Full => new(1980, 5, 20), CustomerDob.YearOnly => new(1980), _ => null };
         return new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, customerDob, ["TW"],
-            c.WithDocuments ? new Document("TW_NATIONAL_ID", ValidId) : null, null,
-            legal && c.WithDocuments ? new FieldValue(ValidNumber, ValueState.Present) : null, null, [], [], PartyType: legal ? "法人" : null);
+            c.WithIdentifications ? new PartyIdentification("TW_NATIONAL_ID", ValidId) : null, null,
+            legal && c.WithIdentifications ? new FieldValue(ValidNumber, ValueState.Present) : null, null, [], [], PartyType: legal ? "法人" : null);
     }
 
     private static SourceProfile Profile(Cell c)
@@ -97,14 +101,19 @@ public class DecisionTotalityTests
             ProfileDob.MoreThanTwoYearsOff => [new(1950, 1, 1)],
             _ => [],
         };
-        IReadOnlyList<Document>? documents = c.WithDocuments
-            ? [new Document("TW_NATIONAL_ID", differs ? OtherValidId : ValidId), new Document("REGISTRATION_NUMBER", differs ? OtherValidNumber : ValidNumber, "TW") { TypeAsWritten = "統一編號" }]
+        var (id, number) = differs ? (OtherValidId, OtherValidNumber) : (ValidId, ValidNumber);
+        IReadOnlyList<PartyIdentification>? identifications = c.WithIdentifications
+            ? [new PartyIdentification("TW_NATIONAL_ID", id), new PartyIdentification("REGISTRATION_NUMBER", number, "TW") { TypeAsWritten = "統一編號" }]
             : null;
         return new SourceProfile(ProfileKey.Of("DJ:1"), c.Gender switch { Level.Agrees => Gender.Male, Level.Differs => Gender.Female, _ => null }, [c.ProfileName],
             profileDobs, c.Nationality switch { Level.Agrees => ["TW"], Level.Differs => ["JP"], _ => [] }, [],
-            [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [], documents, RecordType: entityRecord ? "Entity" : "Person");
+            [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [], identifications, RecordType: entityRecord ? "Entity" : "Person");
     }
 
-    private static IReadOnlyList<NewsItem> Articles(Cell c) => c.News == News.None ? []
-        : [new NewsItem(new("1"), "DOC1", "標題", "某報", new PartialDate(2020, 1, 1), $"{c.ProfileName}（{(c.News == News.StatedAgeAgrees ? 39 : 60)}歲）涉嫌詐欺。")];
+    private static IReadOnlyList<NewsItem> Articles(Cell c)
+    {
+        if (c.News == News.None) return [];
+        var age = c.News == News.StatedAgeAgrees ? 39 : 60;
+        return [new NewsItem(new("1"), "DOC1", "標題", "某報", new PartialDate(2020, 1, 1), $"{c.ProfileName}（{age}歲）涉嫌詐欺。")];
+    }
 }

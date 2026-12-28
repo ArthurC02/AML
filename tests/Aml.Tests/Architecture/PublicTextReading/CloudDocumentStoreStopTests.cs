@@ -22,7 +22,7 @@ public sealed class CloudDocumentStoreStopTests : IDisposable
         await world.Documents.SubmitAsync([Url], transient: step != Step.TaskOfKept, Ct);
         if (step is Step.TaskOfKept or Step.TaskOfTransient) return;
         await world.DeliverAsync(Ct);
-        world.Clock.Advance(step == Step.Bound ? DocumentReceiver.TransientFor : step == Step.SearchedAgain ? TimeSpan.FromMinutes(1) : TimeSpan.Zero);
+        world.Clock.Advance(step switch { Step.Bound => DocumentReceiver.TransientFor, Step.SearchedAgain => TimeSpan.FromMinutes(1), _ => TimeSpan.Zero });
     }
 
     private static Task RunAsync(CloudDocumentWorld world, Step step) => step switch

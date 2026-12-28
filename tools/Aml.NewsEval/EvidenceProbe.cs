@@ -2,9 +2,6 @@ using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 
-// Experimental model adapter for the fixed text-only development gate.
-// It never sees reference owners, events, roles or labels. Keep the model's
-// actual probabilities and let the product handle aggregation and court rules.
 internal sealed class EvidenceProbe(INewsModel inner) : INewsModel
 {
     public string Version => inner.Version;
@@ -45,7 +42,6 @@ internal sealed class EvidenceProbe(INewsModel inner) : INewsModel
         {
             var words = term.Matches(clause.Value);
             if (words.Count == 0) continue;
-            // Either extreme is enough to witness a disjoint procedure and polarity cue.
             foreach (Match polarity in mode.Matches(clause.Value))
                 if (polarity.Index + polarity.Length <= words[^1].Index || words[0].Index + words[0].Length <= polarity.Index)
                     return true;

@@ -14,8 +14,9 @@ public static class PageToken
     public static (List<T> Page, string? Next) Page<T>(IReadOnlyList<T> rows, int size, Func<T, (DateTimeOffset At, string Id)> key)
     {
         var page = rows.Take(size).ToList();
-        var hasNextPage = rows.Count > size;
-        return (page, hasNextPage && key(page[^1]) is var (at, id) ? Encode(at, id) : null);
+        if (rows.Count <= size) return (page, null);
+        var (at, id) = key(page[^1]);
+        return (page, Encode(at, id));
     }
 
     public static string Encode(DateTimeOffset at, string id) =>

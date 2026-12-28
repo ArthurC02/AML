@@ -90,18 +90,18 @@ What a Case is, how its analyses are kept, who may change it, and what its answe
 
 - Every system decision is explained: its evidence, the comparison table, its reason codes and a summary restating recorded facts.
 - Every decision records its evidence per group, its hard-conflict code or stage 3 row, and its reason codes.
-- The hit explanation restates a decision as its supporting evidence, conflicts, unknown fields, hard conflict and stage 3 row, and reason codes.
+- The alert explanation restates a decision as its supporting evidence, conflicts, unknown fields, hard conflict and stage 3 row, and reason codes.
 
-### What a hit's explanation holds
+### What an alert's explanation holds
 
 Per pair:
 
-- why it is a hit: the hit's number, the screened subject (customer or related party, with the name), the Profile with its key and main name, the names the candidate table matched, whether the candidate table marks it RCA, the list categories, whether news is attached, and the source conditions, which say why the flags or the category were used;
+- why it is an alert: the alert's number, the screened subject (customer or related party, with the name), the Profile with its key and main name, the names the candidate table matched, whether the candidate table marks it RCA, the list categories, whether news is attached, and the source conditions, which say why the flags or the category were used;
 - the [comparison table](#the-comparison-table);
 - the related parties named by the bank data and by the Profile;
 - the evidence, conflicts, unknown fields and reason codes;
 - [what would change the decision](#what-would-change-the-decision);
-- the source conditions, the Article 22 recommendation and the pending verification checks;
+- the source conditions, the Article 22 recommendation and the pending verifications;
 - a [summary](#the-summary) in five parts: internal data, external data, agreements and differences, key evidence or gaps, conclusion;
 - the [evidence score](#the-evidence-score).
 
@@ -130,7 +130,7 @@ The nine fields of the bank's screening specification, in its order and wording:
 
 - The summary only restates recorded facts; it adds none.
 - Its conclusion and key-evidence parts say each decision in words first and keep the code after it in brackets.
-- Reason codes, Article 22 codes and pending checks take their name from the code catalog.
+- Reason codes, Article 22 codes and pending verifications take their name from the code catalog.
 - Nothing is left out: the external-data part names every reason code of every source condition, HIT or not.
 - The sources are listed, each with its reference (`S1`, `S2`, …), id, name, URL, retrieval date, where it was used and whether it is attached to the Profile; the external-data part cites them as `[S1]`.
 - Nothing is dropped to shorten the response.
@@ -153,14 +153,14 @@ The nine fields of the bank's screening specification, in its order and wording:
 - **Decides nothing.** The score decides nothing and orders nothing: it concludes, holds and ranks no pair, and has no bands, no thresholds and no "would be MATCH by score".
 - A ranking of pairs by the score, made to judge how well the points describe the evidence, decides nothing either.
 - The score is points, never a probability and never shown as a percentage.
-- Each hit's explanation carries the score beside the rules' decision and reason codes.
+- Each alert's explanation carries the score beside the rules' decision and reason codes.
 - It is built from the same identity result and source conditions the decision used, never from a second reading.
-- It changes no decision, reason code or summary sentence: the hit's conclusion sentence, decision and reason codes are the rules'.
+- It changes no decision, reason code or summary sentence: the alert's conclusion sentence, decision and reason codes are the rules'.
 - Its own text says that the points describe the evidence and the rules decide.
 - An approval of the points would let no point decide anything.
 - **Complete.** An item of evidence the deciding rule did not need still appears with its points.
 - **Complete.** Every evidence group the pair has is a row; a group missing on a side is a row at 0 points with its status, never left out.
-- **Complete.** Every source condition of the hit has its score.
+- **Complete.** Every source condition of the alert has its score.
 - What the rules did that the points do not show is listed by code beside the points: the rule that concluded the pair, and the vetoes, caps and holds that bear on it, so a reader never takes a large sum for a conclusion the rules did not reach, nor a small one beside a MATCH for a doubt.
 - **Deterministic.** The same inputs under the same scoring-policy version give the same rows and the same sums.
 - **A sum of rule items.** Each score is the sum of its rows; each row names its evidence group or condition, its source, the points and, where the points are given, a code in the code catalog.
@@ -174,7 +174,7 @@ The nine fields of the bank's screening specification, in its order and wording:
 
 ## The news digest
 
-- Each hit with attached news carries a digest of it in its explanation: the people and legal events the news names, and a summary in fixed sentence patterns.
+- Each alert with attached news carries a digest of it in its explanation: the people and legal events the news names, and a summary in fixed sentence patterns.
 - With several news items, each item has its own digest, citing its own source.
 - A digest restates the news and decides nothing: no condition, stage, relevance, identity or disposition reads it.
 - A person a digest names has a part (suspect, victim, witness, official) only where a word written just before the name says so; without such a word the person has none: nobody is a suspect by default.

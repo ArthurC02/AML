@@ -25,8 +25,8 @@ public sealed class SyntheticCaseServiceTests : ServiceTestBase
         {
             var created = await service.CreateAsync("syn-" + c.Id, new TriggerEventId("evt-" + c.Id), TxtCaseReader.ReadFiles(c.Files), ct, c.Files);
             var detail = (await _storedCases.GetDetailAsync(created.CaseId, ct))!;
-            var stored = detail.Effective!.Result.Hits.Select(h => (h.Profile.ProfileKey.ToString(), h.Identity.Decision, h.PairResult, string.Join(",", h.Conditions.Select(x => $"{x.Type}:{x.Status}:{x.LegalStage}"))));
-            var expected = measured.Where(o => o.Case == c).Select(o => (o.Truth.ProfileKey, o.Hit!.Identity.Decision, o.Hit.PairResult, string.Join(",", o.Hit.Conditions.Select(x => $"{x.Type}:{x.Status}:{x.LegalStage}"))));
+            var stored = detail.Effective!.Result.Alerts.Select(h => (h.Profile.ProfileKey.ToString(), h.Identity.Decision, h.PairResult, string.Join(",", h.Conditions.Select(x => $"{x.Type}:{x.Status}:{x.LegalStage}"))));
+            var expected = measured.Where(o => o.Case == c).Select(o => (o.Truth.ProfileKey, o.Alert!.Identity.Decision, o.Alert.PairResult, string.Join(",", o.Alert.Conditions.Select(x => $"{x.Type}:{x.Status}:{x.LegalStage}"))));
             Assert.Equal(expected, stored);
         }
     }

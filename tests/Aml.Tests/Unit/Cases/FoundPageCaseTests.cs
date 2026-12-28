@@ -50,7 +50,7 @@ public class FoundPageCaseTests
 
         Assert.Equal([document.DocumentId], read.FoundPageIds);
         Assert.True(Assert.Single(Assert.Single(analysis.Documents!).Firms!).Candidate);
-        Assert.Contains(analysis.Hits, h => h.Profile.ProfileKey.ToString() == $"WEB:{document.DocumentId}-F1");
+        Assert.Contains(analysis.Alerts, h => h.Profile.ProfileKey.ToString() == $"WEB:{document.DocumentId}-F1");
     }
 
     private static DocumentRecord Document(string text)

@@ -74,20 +74,20 @@ So a technology's or vendor's name appears only in its adapter and at the compos
 
 One request per analysis carries exactly:
 
-- per hit list Profile with attached news: its news texts, its names, each text's publication date (a plain date, public metadata of the item), and whether the Profile is read for its digests only;
+- per list Profile with an alert and attached news: its news texts, its names, each text's publication date (a plain date, public metadata of the item), and whether the Profile is read for its digests only;
 - per pinned page, every person of the page with a readable name, in the page's order: the page's text, the names the platform itself read for that person, and the page's publication date;
 - once per request, the analysis date (a plain date, the day the analysis runs).
 
 What is sent and what it shows:
 
-- The hit list Profiles with news are the candidates the bank's own vendor screening returned for the customer, with the news the vendor attached.
+- The list Profiles with an alert and news are the candidates the bank's own vendor screening returned for the customer, with the news the vendor attached.
 - A Profile the list search alone found carries no news, so it is never sent.
 - Every pinned page is asked, whether or not anyone on it resembled the customer: the page items are a function of the Case's pinned pages alone, so neither which page, nor which person, nor which firm resembled the customer leaves.
 - A firm a page names is compared with the customer inside the bank, from the page's judgment, and nothing is asked of the platform for it.
-- The bank picks the hit persons' digests from the answer itself and does not use the rest.
+- The bank picks the digests of the persons with an alert from the answer itself and does not use the rest.
 - Which pages a Case pins is known to the platform anyway: it keeps them and serves them by id.
-- The request shows the names of every list person the Case holds a hit on whose Profile has news, of every list type.
-- So a Case whose only hits are Sanction, PEP or RCA Profiles with attached news sends their texts, which shows that the customer was screened with a hit of that kind.
+- The request shows the names of every list person the Case holds an alert on whose Profile has news, of every list type.
+- So a Case whose only alerts are Sanction, PEP or RCA Profiles with attached news sends their texts, which shows that the customer was screened with an alert of that kind.
 - Whether a Profile is read for its digests only shows, per Profile, whether its categories and the candidate row's flags gave an `ADVERSE_MEDIA` condition.
 - One request groups a Case's texts: the platform sees which Profiles and pages one analysis read together.
 - A re-analysis asks again with the same public inputs, so the platform sees the same request again.

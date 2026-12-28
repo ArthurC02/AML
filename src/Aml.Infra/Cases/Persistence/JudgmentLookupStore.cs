@@ -33,7 +33,8 @@ public sealed class JudgmentLookupStore(SqliteDatabase db) : IJudgmentLookupStor
     {
         await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
         var row = await c.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(db.Sql[statement], args, cancellationToken: ct)).ConfigureAwait(false);
-        return row is null ? null : JsonSerializer.Deserialize<JudgmentLookupRun>(row.RunJson, AmlJson.Options)! with
+        if (row is null) return null;
+        return JsonSerializer.Deserialize<JudgmentLookupRun>(row.RunJson, AmlJson.Options)! with
         {
             Status = EnumCodes.ParseCode<LookupRunStatus>(row.Status),
             Problem = row.Problem,

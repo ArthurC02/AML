@@ -1,5 +1,7 @@
 # Measure identity decisions and list retrieval
 
+For an exception, only its type is printed because the reader or network message can contain input values. The self-check names a missing input file. An incomplete cleanup identifies the work folder.
+
 From the repo root, run `dotnet run -c Release --project tools/Aml.MatchEval -- <command>`. These commands call the product and print aggregate measurements. The bank command writes a counts-only TSV. For other commands, add `out=<directory>` to save the same report in `<command>.json`, including ROC points. Elapsed time is printed separately so repeat runs have comparable file hashes. Use a private directory outside the checkout for measurement artifacts.
 
 | Command | Inputs and interpretation |
@@ -37,6 +39,12 @@ Supply one text-export folder or a directory whose immediate children are Case f
 * **Reading health.** `files/read` means bytes successfully read, even if the resulting Case was malformed. Unreadable Cases contribute an exception type and no analytical counts. Container-level files and reserved page/list-search snapshots are skipped; symbolic links are not followed. An inaccessible or linked Case file prevents a partial Case being analysed. Findings use fixed field labels and collapse arbitrary suffixes. Profile field shares use present / (present + absent) among evaluated Profiles. Native names are names containing Han characters. Customer-nationality counts use one observation per Case whose screened subject is a customer.
 
 ## Current Case measurements
+
+When a person and a company share a name in the synthetic Case world, a separate generator draws the company number to preserve the population's random stream.
+
+For a same-name collision, the generator samples a name conditional on two independent people sharing it, which requires squared name weights or rejection sampling from the population.
+
+The neutral subject “當事人” keeps an edge Case narrative tied to its record even when the registered name changes later.
 
 Run either Case command with `cases=1000 profiles=5000` for a small repeatable sample. The default is 10,000 synthetic customers and 50,000 list Profiles, seed 20261202. Both commands run the product identity and source-condition decisions on the corrected Case world. An exact name or the selected near name makes a Profile available for the Case. Each nonempty Case contributes once overall and once to each represented list, with separate ordinary and rare counts. Screening counts also cover positive Profiles missed at intake and Cases with no supplied candidate.
 
@@ -90,6 +98,10 @@ Defaults are 5,000 Cases and 12,000 background Profiles per seed. Override them 
 
 ## Train a Fellegi–Sunter parameter set
 
+The released default can itself decide by match weight, so measuring a disabled threshold requires a separate decision with that threshold disabled.
+
+The hit mix takes a prefix of each stratum, so both the plain and text worlds shuffle with seed 109 to keep a low target share from drawing its positives only from the first seed.
+
 `fs-train` reads observations from the product’s identity result on generated Cases. The [first trained set](fs-synthetic-1.json) and its [held-out results](FS-SYNTHETIC-1.md) are included. Supply an output directory. It writes the versioned parameter JSON accepted by the API and a separate `fs-train.json` with aggregate counts and rates.
 
 ```powershell
@@ -104,6 +116,8 @@ Training uses every known-identity pair from the single-list intakes on the trai
 Calibration and final testing use separate seeds. Calibration asks the product whether each pair could reach each band under its guards, then checks integer-bit cuts on whole Cases. The estimate of false clearance counts exposed same-person pairs separately for Sanction and other lists. The estimate of false identification counts exposed strangers. A candidate cut must produce zero new errors and pass the exact one-sided 95% upper bound. The limits are 0.5% for Sanction clearance and 1% for other clearance and false identification. The final margin is one bit. A side with insufficient exposure stays null. Independent test seeds can veto a selected side on an error or an insufficient bound, without searching for a replacement cutoff. Both the exposed-pair bound and the bound counting each exposed Case once must pass. A newly wrong whole-Case decision on the independent seeds also vetoes the triggering side. The historic source and population assumptions of these synthetic Cases determine the rates.
 
 ### The text world
+
+Each Profile consumes 18 random draws regardless of which fields are written. All three error settings therefore use the same draws.
 
 Add `text=<settings>` to train on a world that also carries the text the product reads, as the [second set](fs-synthetic-2.json) was ([results](FS-SYNTHETIC-2.md)):
 

@@ -7,12 +7,12 @@ namespace Aml.Core.IdentityAdjudication.PairEvidence;
 
 internal static class PairNotes
 {
-    internal static NotesEvents.Reading? ReadNotes(ScreenedPair pair, List<string> findings)
+    internal static NotesEvents.Reading? ReadNotes(ScreenedPair pair, List<Finding> findings)
     {
         var p = pair.Profile;
         if (!NotesRead(pair.Subject, p)) return null;
         var reading = NotesEvents.Read(p.Notes!, LatinNames(p), pair.AsOf);
-        if (reading is null) findings.Add(Findings.NotesUnparseable);
+        if (reading is null) findings.Add(Finding.NotesUnparseable);
         return reading;
     }
 
@@ -25,8 +25,8 @@ internal static class PairNotes
     {
         var gaps = new List<string>();
         if (!NotesRead(pair.Subject, pair.Profile)) return gaps;
-        if (pair.Findings.Contains(Findings.NotesUnparseable)) gaps.Add(Findings.NotesUnparseable);
-        if (pair.Profile.Findings.Contains(Findings.NotesTruncated)) gaps.Add(Findings.NotesTruncated);
+        if (pair.Findings.Contains(Finding.NotesUnparseable)) gaps.Add(Findings.NotesUnparseable);
+        if (pair.Profile.Findings.Contains(Finding.NotesTruncated)) gaps.Add(Findings.NotesTruncated);
         return gaps;
     }
 }

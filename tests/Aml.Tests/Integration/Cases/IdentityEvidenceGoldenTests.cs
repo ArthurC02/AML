@@ -16,9 +16,9 @@ public class IdentityEvidenceGoldenTests
     public void Occupation_without_employer_is_not_comparable_and_keeps_gc_11_at_row_4()
     {
         var input = TxtCaseReader.Read(GoldenCaseFiles.Folder("GC-11"));
-        var hit = CaseAnalyzer.Analyze(input, TestDates.AsOf).Hits[0];
+        var alert = CaseAnalyzer.Analyze(input, TestDates.AsOf).Alerts[0];
         Assert.NotNull(input.Subject.Occupation);
-        var profile = hit.Profile with { Roles = [new ProfileRole("業務經理", "和平商業銀行", new PartialDate(2020))] };
+        var profile = alert.Profile with { Roles = [new ProfileRole("業務經理", "和平商業銀行", new PartialDate(2020))] };
         var r = IdentityDecisionPolicy.Decide(input.Subject, profile);
         Assert.Equal((ComparisonStatus.SubjectMissing, EvidenceBuilder.NotComparable),
             (r.Evidence[EvidenceGroup.Employment].Status, r.Evidence[EvidenceGroup.Employment].Detail));

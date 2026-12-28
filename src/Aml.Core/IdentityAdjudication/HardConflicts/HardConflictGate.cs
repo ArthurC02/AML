@@ -12,9 +12,7 @@ namespace Aml.Core.IdentityAdjudication.HardConflicts;
 
 public static class HardConflictGate
 {
-    public static readonly IReadOnlySet<string> ValidatedReasonCodes = new HashSet<string>
-        { ReasonCodes.ImpossibleAgeAtReportedEvent, ReasonCodes.FullDobConflict, ReasonCodes.DobConflict, ReasonCodes.StatedDobConflict, ReasonCodes.GenderConflict,
-          ReasonCodes.DeathBeforeCustomerBirth, ReasonCodes.NationalIdConflict };
+    public static IReadOnlySet<string> ValidatedReasonCodes => IdentityBases.ValidatedGateRules;
 
     public static bool SourceQualityConcern(SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence = null, string? rule = null) =>
         (rule switch
@@ -30,14 +28,16 @@ public static class HardConflictGate
         SuspectSourceRecord(p) || HasStrongSupport(evidence);
 
     internal static bool SuspectSourceRecord(SourceProfile p) =>
-        SuspectDeathDate(p)
-        || p.Findings.Any(f => f.StartsWith(Findings.Unparseable, StringComparison.Ordinal) && !SourceValues.IsAbsentValueFinding(f));
+        SuspectDeathDate(p) || p.Findings.Any(PutsRecordInDoubt);
+
+    private static bool PutsRecordInDoubt(Finding finding) =>
+        finding.Code == Findings.Unparseable && finding.Place is not (FieldLabels.Gender or FieldLabels.IdentificationNumber);
 
     internal static bool HasStrongSupport(IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence) =>
         evidence?.Values.Any(v => v.IsSupport && v.Strength >= Strength.High) ?? false;
 
     internal static bool SuspectDeathDate(SourceProfile p) =>
-        RealDates.SuspectDeathChronology(p) || p.Findings.Contains($"{Findings.Ambiguous}:{Findings.DateOfDeathField}");
+        RealDates.SuspectDeathChronology(p) || p.Findings.Contains(Finding.DeathDatesDiffer);
 
     internal static bool DeathFlagContradictsDate(SourceProfile p) => p.Deceased == false && p.DateOfDeath is not null;
 
@@ -64,10 +64,10 @@ public static class HardConflictGate
 
     internal static IdentityResult Decision(CandidatePair pair, IReadOnlyDictionary<EvidenceGroup, Evidence> e, string hard)
     {
-        if (!ValidatedReasonCodes.Contains(hard)) return new IdentityResult(e, hard, null, IdentityDecision.Review, [hard]);
-        if (hard == ReasonCodes.NationalIdConflict && pair.Ids.Suspect || SourceQualityConcern(pair.Profile, e, hard))
-            return new IdentityResult(e, hard, null, IdentityDecision.Review, [hard, ReasonCodes.SourceQualityDowngrade]);
-        return new IdentityResult(e, hard, null, IdentityDecision.NoMatch, [hard]);
+        if (!ValidatedReasonCodes.Contains(hard)) return IdentityResult.HeldByPendingRule(e, hard);
+        return hard == ReasonCodes.NationalIdConflict && pair.Ids.Suspect || SourceQualityConcern(pair.Profile, e, hard)
+            ? IdentityResult.HeldForSourceQuality(e, hard)
+            : IdentityResult.ExcludedByGate(e, hard);
     }
 
     private static string? GenderConflict(CandidatePair pair) =>

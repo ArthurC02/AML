@@ -2,7 +2,6 @@ using System.ComponentModel;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
@@ -107,9 +106,6 @@ public static class ScoringRule
     public const string ConditionStage = "SCORE_CONDITION_STAGE";
     public const string ConditionStageUnknown = "SCORE_CONDITION_STAGE_UNKNOWN";
 
-    private static readonly string[] Concluding =
-        [DirectDocumentMatch.Reason, DirectNameBirthMatch.Reason, DirectDocumentBirthMatch.Reason, ReasonCodes.DirectEntityIdentifierMatch, ReasonCodes.FsWeightMatch, ReasonCodes.FsWeightNoMatch];
-
     public const string Note = "分數完整說明這組比對的證據：每個證據群組一列，支持、不一致與無資料（0 分）都列出，並以代碼列出分數未顯示的規則註記（作成結論的規則、否決、上限與暫停）；"
         + "身分與名單條件由規則判定，結論與理由碼見上方，分數不判定任何結果。評分權重為提案，未經核准。";
 
@@ -121,16 +117,15 @@ public static class ScoringRule
     public static IdentityScore Identity(IdentityResult r, bool entityRecord, SourceKind record = SourceKind.OfficialList)
     {
         var e = r.Evidence;
-        var veto = r.Decision == IdentityDecision.NoMatch ? r.HardConflict : null;
+        var veto = r.ExcludingGateRule();
         var items = e.Values.OrderBy(v => v.Group)
             .Select(v => veto is not null && v.Detail == veto ? Item(v, record) with { Code = null, Points = 0m } : Item(v, record)).ToList();
-        if (veto is not null) return new(items, new List<string> { veto }, items.Sum(i => i.Points));
-        IEnumerable<string> concluding = r.Decision is IdentityDecision.Match or IdentityDecision.NoMatch ? r.ReasonCodes.Where(Concluding.Contains) : [];
+        if (veto is not null) return new(items, [veto], items.Sum(i => i.Points));
+        string[] concluding = r.IsConcluded() ? [r.ReasonCodes[0]] : [];
         return new(items, [.. HeldHardConflict(r), .. concluding, .. Caps(r, entityRecord)], items.Sum(i => i.Points));
     }
 
-    private static List<string> HeldHardConflict(IdentityResult r) =>
-        r.HardConflict is { } hard ? [hard, .. r.ReasonCodes.Where(c => c == ReasonCodes.SourceQualityDowngrade), HeldPendingValidation] : [];
+    private static List<string> HeldHardConflict(IdentityResult r) => r.HardConflict is null ? [] : [.. r.ReasonCodes, HeldPendingValidation];
 
     private static List<string> Caps(IdentityResult r, bool entityRecord)
     {
@@ -142,7 +137,7 @@ public static class ScoringRule
         if (Is(EvidenceGroup.Gender, ComparisonStatus.Conflict) || Is(StatedGender, ComparisonStatus.Conflict)) applied.Add(CappedGenderConflict);
         if (NativeNames.In(e.GetValueOrDefault(Name)) && e.GetValueOrDefault(Document)?.IsSupport != true) applied.Add(CappedNativeNameConflict);
         if (EvidenceBuilder.NotesBirthDiffers(e)) applied.Add(CappedNotesBirthDateConflict);
-        if (r.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening)) applied.Add(CappedDeathBeforeAccountOpening);
+        if (r.RecordsDeathBeforeAccountOpening()) applied.Add(CappedDeathBeforeAccountOpening);
         if (EvidenceBuilder.CalendarYearPattern(e)) applied.Add(CappedDobCalendarYearPattern);
         return applied;
     }
@@ -159,7 +154,7 @@ public static class ScoringRule
     {
         (Document, Direction.Support, _) => (p.Document, ReasonCodes.UniqueIdentifierAgreement),
         (Document, Direction.Conflict, _) => (p.DocumentConflict, ReasonCodes.DocumentIdentityConflict),
-        (DateOfBirth, Direction.Support, _) when v.Detail == ReasonCodes.DobAgreesWithinTolerance => (p.DobWithinTolerance, ReasonCodes.DobAgreesWithinTolerance),
+        (DateOfBirth, Direction.Support, _) when v.AgreesWithinTolerance() => (p.DobWithinTolerance, ReasonCodes.DobAgreesWithinTolerance),
         (DateOfBirth, Direction.Support, Strength.High) => (p.DobDay, DobDay),
         (DateOfBirth, Direction.Support, Strength.Medium) => (p.DobMonth, DobMonth),
         (DateOfBirth, Direction.Support, _) => (p.DobYear, DobYear),

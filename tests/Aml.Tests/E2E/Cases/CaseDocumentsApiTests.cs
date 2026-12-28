@@ -70,7 +70,7 @@ public sealed class CaseDocumentsApiTests : IDisposable
         Assert.Equal(("2", "2", null), (summary.At("currentRevision"), summary.At("documentPinning/revision"), summary.At("pageUrls")));
         var full = await _client.GetNodeAsync($"/api/v1/cases/{caseId}");
         Assert.Equal(("SUCCEEDED", "2"), (full.At("documentPinning/status"), full.At("effective/revision")));
-        Assert.Contains(full.NodeAt("effective/result/hits")!.AsArray(), h => h.At("profile/profileKey") == $"WEB:{slowId}-1");
+        Assert.Contains(full.NodeAt("effective/result/alerts")!.AsArray(), h => h.At("profile/profileKey") == $"WEB:{slowId}-1");
         Assert.Equal([(fastId, "READ", "PINNED"), (slowId, "READ", "PINNED")], await OutcomesAsync(caseId, 2));
 
         var read = await _client.PostAsync("/api/v1/cases", UrlForm("e-urls-2", [fast, slow]), Ct).JsonAsync(HttpStatusCode.Created);

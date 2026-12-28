@@ -15,7 +15,7 @@ namespace Aml.Tests.Unit.Cases;
 public class DocumentFirmCandidateTests
 {
     [Fact]
-    public void A_legal_person_s_document_lists_every_firm_party_and_the_ones_whose_name_agrees_are_hits_reviewed_by_their_own_reason()
+    public void A_legal_person_s_document_lists_every_firm_party_and_the_ones_whose_name_agrees_are_alerts_reviewed_by_their_own_reason()
     {
         var analysis = CaseAnalyzer.Analyze(Input(Document(Judged(PageTier.Key, Parties)), Company()), AsOf);
 
@@ -27,17 +27,17 @@ public class DocumentFirmCandidateTests
             firms.Select(f => (f.ProfileKey, f.Name, f.NameStatus, f.StemLength, f.Candidate, f.SameAs)));
         Assert.All(analysis.Documents![0].Persons, p => Assert.False(p.Candidate));
 
-        var hit = Assert.Single(analysis.Hits);
+        var alert = Assert.Single(analysis.Alerts);
         Assert.Equal((Key(1), "Entity", "鼎盛資產管理公司,鼎盛資產管理股份有限公司高雄分公司", 0),
-            (hit.Profile.ProfileKey, hit.Profile.RecordType, string.Join(",", hit.Profile.Names), hit.CandidateRows));
-        Assert.True(hit.Profile.Gender is null && hit.Profile.DatesOfBirth.Count == 0 && hit.Profile.Citizenship.Count == 0 && (hit.Profile.Documents ?? []).Count == 0);
+            (alert.Profile.ProfileKey, alert.Profile.RecordType, string.Join(",", alert.Profile.Names), alert.CandidateRows));
+        Assert.True(alert.Profile.Gender is null && alert.Profile.DatesOfBirth.Count == 0 && alert.Profile.Citizenship.Count == 0 && (alert.Profile.Identifications ?? []).Count == 0);
         Assert.Equal((IdentityDecision.Review, ReasonCodes.EntityNameAgreement, (int?)Stage3Rows.PartialSupport, (double?)null),
-            (hit.Identity.Decision, Assert.Single(hit.Identity.ReasonCodes), hit.Identity.Stage3Row, hit.Identity.MatchWeight?.Total));
-        Assert.Equal((ComparisonStatus.Partial, EvidenceDetails.OrgNameStem), (hit.Identity.Evidence[EvidenceGroup.Name].Status, hit.Identity.Evidence[EvidenceGroup.Name].Detail));
-        var c = Assert.Single(hit.Conditions);
+            (alert.Identity.Decision, Assert.Single(alert.Identity.ReasonCodes), alert.Identity.Stage3Row, alert.Identity.MatchWeight?.Total));
+        Assert.Equal((ComparisonStatus.Partial, EvidenceDetails.OrgNameStem), (alert.Identity.Evidence[EvidenceGroup.Name].Status, alert.Identity.Evidence[EvidenceGroup.Name].Detail));
+        var c = Assert.Single(alert.Conditions);
         Assert.Equal((ListType.AdverseMedia, ConditionStatus.Unknown, ConditionBasis.PageJudgment, LegalStage.Unknown, SourceConditions.DocumentFirmStageNotRead),
             (c.Type, c.Status, c.Basis, c.LegalStage, Assert.Single(c.ReasonCodes)));
-        Assert.Equal((ScreeningAssessment.Review, (ReviewPriority?)ReviewPriority.Normal), (hit.PairResult, hit.ReviewPriority));
+        Assert.Equal((ScreeningAssessment.Review, (ReviewPriority?)ReviewPriority.Normal), (alert.PairResult, alert.ReviewPriority));
     }
 
     [Fact]
@@ -49,11 +49,11 @@ public class DocumentFirmCandidateTests
             [(Key(1), OrganisationNameLevel.CrossScript, (int?)null, false), (Key(2), OrganisationNameLevel.CrossScript, null, false),
              (Key(3), OrganisationNameLevel.CrossScript, null, false)],
             Assert.Single(analysis.Documents!).Firms!.Select(f => (f.ProfileKey, f.NameStatus, f.StemLength, f.Candidate)));
-        Assert.Empty(analysis.Hits);
+        Assert.Empty(analysis.Alerts);
     }
 
     [Fact]
-    public void Several_forms_of_the_subject_s_firm_on_one_document_are_one_hit()
+    public void Several_forms_of_the_subject_s_firm_on_one_document_are_one_alert()
     {
         var subject = new ScreenedSubject(SubjectRole.Customer, null, ["鼎盛資產管理股份有限公司", "Dingsheng Asset Management Co., Ltd."], null, null, ["TW"], null, null, null, null, [], [],
             PartyType: "法人");
@@ -66,9 +66,9 @@ public class DocumentFirmCandidateTests
              (Key(2), OrganisationNameLevel.Full, null, true, null),
              (Key(3), OrganisationNameLevel.Stem, 24, false, Key(2))],
             Assert.Single(analysis.Documents!).Firms!.Select(f => (f.ProfileKey, f.NameStatus, f.StemLength, f.Candidate, f.SameAs)));
-        var hit = Assert.Single(analysis.Hits);
+        var alert = Assert.Single(analysis.Alerts);
         Assert.Equal((Key(2), "鼎盛資產管理公司|鼎盛資產管理股份有限公司|Dingsheng Asset Management Ltd", EvidenceDetails.OrgNameFull),
-            (hit.Profile.ProfileKey, string.Join("|", hit.Profile.Names), hit.Identity.Evidence[EvidenceGroup.Name].Detail));
+            (alert.Profile.ProfileKey, string.Join("|", alert.Profile.Names), alert.Identity.Evidence[EvidenceGroup.Name].Detail));
 
         var stems = Judged(PageTier.Key, new PageParty("鼎盛資產管理公司", PagePartyKind.Firm), new PageParty("Dingsheng Asset Management Ltd", PagePartyKind.Firm));
         Assert.Equal(
@@ -78,13 +78,13 @@ public class DocumentFirmCandidateTests
     }
 
     [Fact]
-    public void Two_different_firms_on_one_document_of_which_one_agrees_are_one_hit_and_no_row_is_the_same_as_another()
+    public void Two_different_firms_on_one_document_of_which_one_agrees_are_one_alert_and_no_row_is_the_same_as_another()
     {
         var judgment = Judged(PageTier.Key, new PageParty("宏遠投資股份有限公司", PagePartyKind.Firm), new PageParty("鼎盛資產管理公司", PagePartyKind.Firm));
         var analysis = CaseAnalyzer.Analyze(Input(Document(judgment), Company()), AsOf);
 
         Assert.Equal([(Key(1), false, (ProfileKey?)null), (Key(2), true, null)], Assert.Single(analysis.Documents!).Firms!.Select(f => (f.ProfileKey, f.Candidate, f.SameAs)));
-        Assert.Equal([Key(2)], analysis.Hits.Select(h => h.Profile.ProfileKey));
+        Assert.Equal([Key(2)], analysis.Alerts.Select(h => h.Profile.ProfileKey));
     }
 
     [Theory]
@@ -101,8 +101,8 @@ public class DocumentFirmCandidateTests
     [Fact]
     public void A_document_firm_on_a_page_judged_not_negative_raises_no_condition()
     {
-        var hit = Assert.Single(CaseAnalyzer.Analyze(Input(Document(Judged(PageTier.NotNegative, new PageParty("鼎盛資產管理公司", PagePartyKind.Firm))), Company()), AsOf).Hits);
-        Assert.Equal((ConditionStatus.NotHit, ScreeningAssessment.NotApplicable, (ReviewPriority?)null), (hit.Conditions[0].Status, hit.PairResult, hit.ReviewPriority));
+        var alert = Assert.Single(CaseAnalyzer.Analyze(Input(Document(Judged(PageTier.NotNegative, new PageParty("鼎盛資產管理公司", PagePartyKind.Firm))), Company()), AsOf).Alerts);
+        Assert.Equal((ConditionStatus.NotHit, ScreeningAssessment.NotApplicable, (ReviewPriority?)null), (alert.Conditions[0].Status, alert.PairResult, alert.ReviewPriority));
     }
 
     [Theory]
@@ -113,11 +113,11 @@ public class DocumentFirmCandidateTests
         var document = Document(judgment == "none" ? null : new PageJudgment(PageJudgmentStatus.Unanswered, null, false, null, [], "test:0123456789ab"));
         var analysis = CaseAnalyzer.Analyze(Input(document, Company()), AsOf);
         Assert.Null(Assert.Single(analysis.Documents!).Firms);
-        Assert.Empty(analysis.Hits);
+        Assert.Empty(analysis.Alerts);
     }
 
     [Fact]
-    public void A_judgment_naming_only_persons_and_products_gives_a_legal_person_no_firm_hit()
+    public void A_judgment_naming_only_persons_and_products_gives_a_legal_person_no_firm_alert()
     {
         var judgment = Judged(PageTier.Key, new PageParty("王大明", PagePartyKind.Person), new PageParty("鼎盛資產管理公司", PagePartyKind.Person),
             new PageParty("鼎盛保本基金", PagePartyKind.Product));
@@ -126,6 +126,6 @@ public class DocumentFirmCandidateTests
         var document = Assert.Single(analysis.Documents!);
         Assert.Empty(document.Firms!);
         Assert.All(document.Persons, p => Assert.False(p.Candidate));
-        Assert.Empty(analysis.Hits);
+        Assert.Empty(analysis.Alerts);
     }
 }

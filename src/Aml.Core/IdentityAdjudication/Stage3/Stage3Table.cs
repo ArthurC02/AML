@@ -12,32 +12,29 @@ internal static class Stage3Table
     private static readonly EvidenceGroup[] ProfileGroupsWithConflictCode = [EvidenceGroup.Document];
     private static readonly EvidenceGroup[] NewsGroupsWithConflictCode = [EvidenceGroup.TemporalRole, EvidenceGroup.StatedAge, EvidenceGroup.StatedBirthDate];
 
-    internal readonly record struct Outcome(int Row, IdentityDecision Decision, string Code, bool DeathFirst);
+    internal readonly record struct Outcome(int Row, string Code, bool DeathFirst);
 
     internal static Outcome Row(IReadOnlyDictionary<EvidenceGroup, Evidence> e, bool deathFirst = false)
     {
         var supports = e.Values.Where(v => v.IsSupport).ToArray();
 
-        Outcome Probable(int row, string code) => new(row, IdentityDecision.ProbableMatch, code, deathFirst);
-        Outcome Review(int row, string code) => new(row, IdentityDecision.Review, code, deathFirst);
+        Outcome At(int row) => new(row, Stage3Rows.CodeOf(row)!, deathFirst);
+        Outcome Conflicting(Evidence evidence) => new(Stage3Rows.Conflict, evidence.Detail!, deathFirst);
         Evidence? ConflictIn(EvidenceGroup[] groups) => groups.Select(g => e.GetValueOrDefault(g)).FirstOrDefault(v => v?.Status == ComparisonStatus.Conflict);
 
-        if (ConflictIn(ProfileGroupsWithConflictCode) is { } conflict) return Review(Stage3Rows.Conflict, conflict.Detail!);
-        if (supports.Any(v => v.Strength == Strength.Unique)) return Probable(Stage3Rows.UniqueIdentifier, ReasonCodes.UniqueIdentifierAgreement);
-        if (ConflictIn(NewsGroupsWithConflictCode) is { } stated) return Review(Stage3Rows.Conflict, stated.Detail!);
+        if (ConflictIn(ProfileGroupsWithConflictCode) is { } conflict) return Conflicting(conflict);
+        if (supports.Any(v => v.Strength == Strength.Unique)) return At(Stage3Rows.UniqueIdentifier);
+        if (ConflictIn(NewsGroupsWithConflictCode) is { } stated) return Conflicting(stated);
 
         var oppositeGenders = e.GetValueOrDefault(EvidenceGroup.StatedGender)?.Status == ComparisonStatus.Conflict;
         var recordedConflict = NativeNames.In(e.GetValueOrDefault(EvidenceGroup.Name)) || deathFirst;
         if (!oppositeGenders && !recordedConflict && supports.Any(v => v.Strength == Strength.High) && supports.Length >= IdentityParameters.StrongSupportMinimumCount)
-            return Probable(Stage3Rows.StrongSupport, ReasonCodes.StrongSupportCombination);
+            return At(Stage3Rows.StrongSupport);
 
         var dobAgrees = e.GetValueOrDefault(EvidenceGroup.DateOfBirth)?.IsSupport == true;
-        if (PrerequisitesSettled(e) && !oppositeGenders && !recordedConflict && dobAgrees)
-            return Probable(Stage3Rows.ConsistentAtPrecision, ReasonCodes.ConsistentAtAvailablePrecision);
+        if (PrerequisitesSettled(e) && !oppositeGenders && !recordedConflict && dobAgrees) return At(Stage3Rows.ConsistentAtPrecision);
 
-        return supports.Length > 0
-            ? Review(Stage3Rows.PartialSupport, ReasonCodes.PartialSupportOnly)
-            : Review(Stage3Rows.NoSupport, ReasonCodes.NoNonPrerequisiteSupport);
+        return At(supports.Length > 0 ? Stage3Rows.PartialSupport : Stage3Rows.NoSupport);
     }
 
     internal static List<string> Reasons(CandidatePair pair, IReadOnlyDictionary<EvidenceGroup, Evidence> e, Outcome outcome)
@@ -58,11 +55,11 @@ internal static class Stage3Table
         && !new[] { EvidenceGroup.Document, EvidenceGroup.Employment }.Any(g => EvidenceBuilder.IsUnsettled(e.GetValueOrDefault(g)));
 
     internal static bool NoBilateralDirectIdentifier(CandidatePair pair) =>
-        !BothHaveFullDob(pair.Subject, pair.Profile) && !BothHaveComparableDocument(pair.Subject, pair.Profile);
+        !BothHaveFullDob(pair.Subject, pair.Profile) && !BothHaveComparableIdentification(pair.Subject, pair.Profile);
 
     private static bool BothHaveFullDob(ScreenedSubject s, SourceProfile p) =>
         s.DateOfBirth?.Precision == DatePrecision.Day && p.DatesOfBirth.Any(d => d.Precision == DatePrecision.Day);
 
-    private static bool BothHaveComparableDocument(ScreenedSubject s, SourceProfile p) =>
-        s.Document is { } d && (p.Documents ?? []).Any(x => x.IsComparableWith(d, person: true));
+    private static bool BothHaveComparableIdentification(ScreenedSubject s, SourceProfile p) =>
+        s.Identification is { } d && (p.Identifications ?? []).Any(x => x.IsComparableWith(d, person: true));
 }

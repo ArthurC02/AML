@@ -73,8 +73,9 @@ public sealed class SecondLookParityTests
         return new(request is not null, proposal != Stage(row, "proposed"), entry?.Stage != Stage(row, "standing"), entry?.Outcome == SecondLook.NoAnswer, failure?.GetType().Name);
     }
 
-    private static LegalStage? Stage(JsonElement row, string property) =>
-        row.GetProperty(property).GetString() is { } stage && Enum.TryParse<LegalStage>(stage, true, out var value) && Enum.IsDefined(value)
-            ? value
-            : row.GetProperty(property).ValueKind == JsonValueKind.Null ? null : throw new InvalidDataException("Invalid stage in a parity row.");
+    private static LegalStage? Stage(JsonElement row, string property)
+    {
+        if (row.GetProperty(property).GetString() is not { } stage) return null;
+        return Enum.TryParse<LegalStage>(stage, true, out var value) && Enum.IsDefined(value) ? value : throw new InvalidDataException("Invalid stage in a parity row.");
+    }
 }

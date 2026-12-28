@@ -13,14 +13,14 @@ public static class CaseNews
     public static string ReadingKey(SourceProfile profile) =>
         profile.ProfileKey.IsOfDocument ? profile.ProfileKey.ToString() : profile.ProfileKey.Id.Value;
 
-    public static IReadOnlyList<ProfileNews> OfHits(CaseInput input, IEnumerable<SourceProfile> profiles) => [.. profiles.Select(p => new ProfileNews(p, Of(input, p)))];
+    public static IReadOnlyList<ProfileNews> OfAlerts(CaseInput input, IEnumerable<SourceProfile> profiles) => [.. profiles.Select(p => new ProfileNews(p, Of(input, p)))];
 
-    public static IReadOnlyList<IReadOnlyList<NewsDigest>> Digests(IReadOnlyList<ProfileNews> hits, INewsModel? model, DateOnly? asOf) =>
-        [.. hits.Select(h => h.Digests((item, i) =>
+    public static IReadOnlyList<IReadOnlyList<NewsDigest>> Digests(IReadOnlyList<ProfileNews> alerts, INewsModel? model, DateOnly? asOf) =>
+        [.. alerts.Select(h => h.Digests((item, i) =>
             NewsDigests.Cite(item, NewsDigests.ReadDigest(new(item.Text, item.PublishedOn, asOf), h.Profile.Names, model), SourceRef(h.Profile, i))))];
 
-    public static IReadOnlyList<IReadOnlyList<NewsDigest>> Digests(IReadOnlyList<ProfileNews> hits, IReadOnlyDictionary<string, IReadOnlyList<NewsDigestReading>> read) =>
-        [.. hits.Select(h => h.Digests((item, i) => NewsDigests.Cite(item, read[ReadingKey(h.Profile)][i], SourceRef(h.Profile, i))))];
+    public static IReadOnlyList<IReadOnlyList<NewsDigest>> Digests(IReadOnlyList<ProfileNews> alerts, IReadOnlyDictionary<string, IReadOnlyList<NewsDigestReading>> read) =>
+        [.. alerts.Select(h => h.Digests((item, i) => NewsDigests.Cite(item, read[ReadingKey(h.Profile)][i], SourceRef(h.Profile, i))))];
 
     internal static string SourceRef(SourceProfile profile, int itemIndex) => $"S{profile.Sources.Count + itemIndex + 1}";
 }

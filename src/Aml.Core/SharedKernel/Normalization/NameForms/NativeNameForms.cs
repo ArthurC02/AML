@@ -19,9 +19,11 @@ internal static partial class NativeNameForms
     internal static string Surname(string name) =>
         name.Length >= 3 && CompoundSurnames.Contains(name[..2]) ? name[..2] : name[..1];
 
-    internal static string? AnonymisedSurname(string name) =>
-        Anonymised().Match(name) is { Success: true, Index: 0 } m && m.Length == name.Length ? m.Groups["surname"].Value
-        : name.Length >= 2 && name[^1] == SurnameMark && (name.Length == 2 || CompoundSurnames.Contains(name[..^1])) ? name[..^1] : null;
+    internal static string? AnonymisedSurname(string name)
+    {
+        if (Anonymised().Match(name) is { Success: true, Index: 0 } m && m.Length == name.Length) return m.Groups["surname"].Value;
+        return name.Length >= 2 && name[^1] == SurnameMark && (name.Length == 2 || CompoundSurnames.Contains(name[..^1])) ? name[..^1] : null;
+    }
 
     [GeneratedRegex(@"(?<surname>張簡|歐陽|范姜|周黃|江謝|張廖|\p{IsCJKUnifiedIdeographs})(?:(?<named>姓)(?<kind>男子|女子|男童|女童|少年|少女|嫌犯|嫌疑人|被告|婦人|老翁|負責人|董事長|業者|員警|移工|商人|男|女)|(?<kind>男|女|嫌|翁|婦|某|董|童))")]
     internal static partial Regex Anonymised();

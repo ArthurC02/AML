@@ -2,7 +2,6 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Integration.Cases;
 
@@ -36,19 +35,18 @@ public class CombinationMatrixSweepTests
     }
 
     private static Leaning ExpectedLeaning(ListType type, ScreeningAssessment pair, IdentityDecision identity, string? note) =>
-        pair != ScreeningAssessment.Review ? Leaning.None
-        : identity == IdentityDecision.ProbableMatch ? Leaning.TowardMatch
-        : identity == IdentityDecision.Review && note is not null && type == ListType.AdverseMedia ? Leaning.TowardNoMatch
-        : Leaning.None;
+        (pair, identity) switch
+        {
+            (ScreeningAssessment.Review, IdentityDecision.ProbableMatch) => Leaning.TowardMatch,
+            (ScreeningAssessment.Review, IdentityDecision.Review) when note is not null && type == ListType.AdverseMedia => Leaning.TowardNoMatch,
+            _ => Leaning.None,
+        };
 
     private static ScreeningAssessment Result(ListType type, ConditionStatus status, IdentityDecision decision) => Assess(type, status, decision, null).Result;
 
     private static PairAssessment Assess(ListType type, ConditionStatus status, IdentityDecision decision, string? note)
     {
         var condition = new SourceCondition(type, status, ConditionBasis.CategoryMapping, [], LegalStage.Unknown, null, "test", []);
-        var row = decision == IdentityDecision.ProbableMatch ? Stage3Rows.UniqueIdentifier : (int?)null;
-        var identity = new IdentityResult(new Dictionary<EvidenceGroup, Evidence>(), null, row, decision, note is null ? [] : [note])
-        { StrongWithoutConcludingRule = decision == IdentityDecision.ProbableMatch };
-        return AssessmentPolicy.Assess([condition], identity);
+        return AssessmentPolicy.Assess([condition], IdentityResults.Of(decision).Noting(note is null ? [] : [note]).WithNothingAgainst());
     }
 }

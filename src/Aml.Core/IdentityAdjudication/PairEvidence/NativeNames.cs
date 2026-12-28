@@ -9,7 +9,7 @@ public static class NativeNames
 {
     public static (string Customer, string Profile)? Find(IReadOnlyList<string> subject, IReadOnlyList<string> profile, Evidence name)
     {
-        if (name.Status != ComparisonStatus.Exact && name.Detail != Findings.RomanizationVariant) return null;
+        if (name.Status != ComparisonStatus.Exact && !name.AgreesByReadingOnly()) return null;
         var s = subject.Where(HasHan).ToList();
         var p = profile.Where(HasHan).ToList();
         if (s.Count == 0 || p.Count == 0 || !s.All(NativeNameForms.IsCompleteNativeName) || !p.All(NativeNameForms.IsCompleteNativeName)) return null;

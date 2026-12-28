@@ -20,14 +20,14 @@ public static partial class ExplanationBuilder
     public static CaseExplanation Build(AnalysedCase analysed, IReadOnlyList<IReadOnlyList<NewsDigest>>? digests = null)
     {
         var (input, analysis, asOf, _) = analysed;
-        digests ??= CaseNews.Digests(CaseNews.OfHits(input, analysis.Hits.Select(h => h.Profile)), null, asOf);
-        if (digests.Count != analysis.Hits.Count)
-            throw new ArgumentException("Expected one digest list per hit.", nameof(digests));
+        digests ??= CaseNews.Digests(CaseNews.OfAlerts(input, analysis.Alerts.Select(h => h.Profile)), null, asOf);
+        if (digests.Count != analysis.Alerts.Count)
+            throw new ArgumentException("Expected one digest list per alert.", nameof(digests));
 
         var rowsByProfile = input.Rows.ToLookup(r => ProfileKey.Of(r.ProfileId));
-        return new(CaseLifecycle.Aggregate(analysis),
-            analysis.Hits.Select(h => Compared(h, analysed))
-                .Select((c, i) => WithDigests(Hit(i + 1, c, [.. rowsByProfile[c.Hit.Profile.ProfileKey]]), digests[i], c.News.Count)).ToList(),
+        return new(analysis.CaseResult(),
+            analysis.Alerts.Select(h => Compared(h, analysed))
+                .Select((c, i) => WithDigests(Alert(i + 1, c, [.. rowsByProfile[c.Alert.Profile.ProfileKey]]), digests[i], c.News.Count)).ToList(),
             analysis.NotEvaluatedProfiles,
             input.ImportedDecisions,
             null,
@@ -36,12 +36,12 @@ public static partial class ExplanationBuilder
             SearchWords.Said(analysis.LatestSearch));
     }
 
-    private static HitExplanation Hit(int number, ComparedHit c, List<CandidateRow> candidateRows)
+    private static AlertExplanation Alert(int number, ComparedAlert c, List<CandidateRow> candidateRows)
     {
-        var (h, identity) = (c.Hit, c.Hit.Identity);
+        var (h, identity) = (c.Alert, c.Alert.Identity);
         var p = h.Profile;
         var subject = c.Case.Input.Subject;
-        return new HitExplanation(number, c.SubjectLabel, p.ProfileKey.Id, p.ProfileKey, p.Names.Count > 0 ? p.Names[0] : null,
+        return new AlertExplanation(number, c.SubjectLabel, p.ProfileKey.Id, p.ProfileKey, p.Names.Count > 0 ? p.Names[0] : null,
             MatchedNames: candidateRows.Select(r => r.MatchedName).Distinct().ToList(), IsRca: candidateRows.Any(r => r.IsRca),
             SourceCategories: c.Categories, SourceConditions: h.Conditions, AttachedNews: c.News.Count > 0, Comparison: c.Rows, RelatedParties: RelatedParties(subject, p),
             Support: c.Support, Conflicts: identity.Evidence.Values.Where(v => v.Status == ComparisonStatus.Conflict).ToList(), UnknownFields: c.Unknown,
@@ -54,32 +54,34 @@ public static partial class ExplanationBuilder
         };
     }
 
-    private static HitExplanation WithDigests(HitExplanation hit, IReadOnlyList<NewsDigest> digests, int newsItems) =>
-        digests.Count != newsItems ? throw new ArgumentException($"Expected one digest per news item of hit {hit.HitNumber}.", nameof(digests))
-        : hit with { NewsDigest = digests.Count > 0 ? digests[0] : null, MoreNewsDigests = digests.Count > 1 ? digests.Skip(1).ToList() : null };
+    private static AlertExplanation WithDigests(AlertExplanation alert, IReadOnlyList<NewsDigest> digests, int newsItems)
+    {
+        if (digests.Count != newsItems) throw new ArgumentException($"Expected one digest per news item of alert {alert.AlertNumber}.", nameof(digests));
+        return alert with { NewsDigest = digests.Count > 0 ? digests[0] : null, MoreNewsDigests = digests.Count > 1 ? digests.Skip(1).ToList() : null };
+    }
 
-    private sealed record ComparedHit(AnalysedCase Case, HitResult Hit, IReadOnlyList<NewsItem> News, RealDates.Pair Real, List<ComparisonRow> Rows, string SubjectLabel,
+    private sealed record ComparedAlert(AnalysedCase Case, AlertResult Alert, IReadOnlyList<NewsItem> News, RealDates.Pair Real, List<ComparisonRow> Rows, string SubjectLabel,
         List<string> Categories, List<Evidence> Support, List<string> Unknown, List<ExplanationSource> Sources);
 
-    private static ComparedHit Compared(HitResult h, AnalysedCase analysed)
+    private static ComparedAlert Compared(AlertResult h, AnalysedCase analysed)
     {
         var p = h.Profile;
         var news = CaseNews.Of(analysed.Input, p);
         var real = RealDates.Keep(new(analysed.Input.Subject, p, news, analysed.AsOf));
         var rows = Comparison(real, h.Identity.Evidence, analysed.AsOf);
-        return new ComparedHit(analysed, h, news, real, rows, ScreenedSubjectLabel(analysed.Input.Subject),
+        return new ComparedAlert(analysed, h, news, real, rows, ScreenedSubjectLabel(analysed.Input.Subject),
             p.Categories.Select(c => c.Subcategory is null ? c.Category : $"{c.Category} / {c.Subcategory}").ToList(),
             h.Identity.Evidence.Values.Where(v => v.IsSupport).ToList(),
             rows.Where(r => IsUnknown(r.Status)).Select(r => r.Field).ToList(),
             Sources(p, news, h.Conditions));
     }
 
-    private static ExplanationSummary Summary(ComparedHit c) => new(
+    private static ExplanationSummary Summary(ComparedAlert c) => new(
         InternalData: InternalData(c.Real.Subject, c.SubjectLabel),
         ExternalData: ExternalData(c),
         AgreementsAndDifferences: AgreementsAndDifferences(c),
-        KeyEvidenceOrGaps: KeyEvidence(c.Hit, c.Support, c.Case.Rules.MatchWeight),
-        Conclusion: Conclusion(c.Hit));
+        KeyEvidenceOrGaps: KeyEvidence(c.Alert, c.Support, c.Case.Rules.MatchWeight),
+        Conclusion: Conclusion(c.Alert));
 
     private static string ScreenedSubjectLabel(ScreenedSubject s)
     {
@@ -91,7 +93,9 @@ public static partial class ExplanationBuilder
         status is ComparisonStatus.SubjectMissing or ComparisonStatus.ProfileMissing or ComparisonStatus.Uncertain;
 
     private static List<string> DataQualityFindings(ScreenedSubject s, SourceProfile p, IdentityResult identity) =>
-        s.Findings.Concat(s.Addresses.Select(a => a.Detail).OfType<string>()).Concat(p.Findings).Concat(identity.Findings ?? []).Distinct().ToList();
+        Written(s.Findings).Concat(s.Addresses.Select(a => a.Detail).OfType<string>()).Concat(Written(p.Findings)).Concat(identity.Findings ?? []).Distinct().ToList();
+
+    private static IEnumerable<string> Written(IEnumerable<Finding> findings) => findings.Select(f => f.ToString());
 
     private static List<RelatedParty> RelatedParties(ScreenedSubject s, SourceProfile p) =>
         (s.Relatives ?? []).Select(r => new RelatedParty(RelatedPartySide.Subject, r.Name, r.Relation, r.IsEntity))

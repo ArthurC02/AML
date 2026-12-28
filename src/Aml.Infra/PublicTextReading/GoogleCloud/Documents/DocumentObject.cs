@@ -18,14 +18,23 @@ internal static class DocumentObjects
 
     public static bool Unfinished(DocumentObject o) => Pending(o) || FactsDue(o) || Withdrawn(o);
 
+    public static DocumentStep NextStep(DocumentObject o)
+    {
+        if (Pending(o)) return DocumentStep.Fetch;
+        if (FactsDue(o)) return DocumentStep.Facts;
+        return Withdrawn(o) ? DocumentStep.Withdraw : DocumentStep.Finish;
+    }
+
     public static DocumentUnderJob UnderJob(DocumentObject o) => new(o.Record, o.JobId, o.BatchId);
 
     public static DocumentReceipt Receipt(DocumentObject o) => new(o.Record.DocumentId, o.Record.Url, o.Record.Status, o.Record.RequestedAt, o.Record.Problem, o.Record.FetchedAt);
 
     public static StoredDocument Stored(DocumentObject o) => new(Receipt(o), !o.Transient);
 
+    private static long MarkerWhilePending(DocumentObject o) => Pending(o) ? o.Marker : 0;
+
     public static DocumentObject? Kept(DocumentObject? current) =>
-        current is { Transient: true } ? current with { Transient = false, LastRequestedAt = null, Marker = Pending(current) ? current.Marker : 0 } : null;
+        current is { Transient: true } ? current with { Transient = false, LastRequestedAt = null, Marker = MarkerWhilePending(current) } : null;
 
     public static DocumentObject? Queued(DocumentObject? current, DocumentObject asked) => current switch
     {
@@ -60,7 +69,7 @@ internal static class DocumentObjects
 
     public static DocumentObject? Saved(DocumentObject? current, DocumentUnderJob stored) =>
         current is null || current.JobId != stored.JobId || current.Record.RequestedAt != stored.Record.RequestedAt || current.Record.Status is DocumentStatus.Read or DocumentStatus.Refused ? null
-            : current with { Record = stored.Record with { Url = current.Record.Url, FetchedAt = After(current, stored.Record.FetchedAt) }, Marker = Pending(current) ? current.Marker : 0 };
+            : current with { Record = stored.Record with { Url = current.Record.Url, FetchedAt = After(current, stored.Record.FetchedAt) }, Marker = MarkerWhilePending(current) };
 
     public static DateTimeOffset? After(DocumentObject earlier, DateTimeOffset? now) =>
         earlier.Record.FetchedAt?.AddMicroseconds(1) is { } next && next > now ? next : now;

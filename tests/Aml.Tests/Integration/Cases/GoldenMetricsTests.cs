@@ -4,7 +4,6 @@ using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.Cases.State;
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
 
 namespace Aml.Tests.Integration.Cases;
@@ -21,13 +20,13 @@ public class GoldenMetricsTests
         ["GC-12"] = null,
     };
 
-    private sealed record Pair(string Gc, HitResult Hit, HitExplanation Explanation, bool? Truth);
+    private sealed record Pair(string Gc, AlertResult Alert, AlertExplanation Explanation, bool? Truth);
 
     private sealed record Measured(List<Pair> Pairs, int Rows, int StableCases)
     {
-        public List<Pair> AutoNoMatch => [.. Pairs.Where(p => p.Hit.PairResult == ScreeningAssessment.NoHit)];
+        public List<Pair> AutoNoMatch => [.. Pairs.Where(p => p.Alert.PairResult == ScreeningAssessment.NoHit)];
 
-        public List<Pair> Probable => [.. Pairs.Where(p => p.Hit.Identity.Decision == IdentityDecision.ProbableMatch && p.Truth is not null)];
+        public List<Pair> Probable => [.. Pairs.Where(p => p.Alert.Identity.Decision == IdentityDecision.ProbableMatch && p.Truth is not null)];
     }
 
     private static Measured Measure()
@@ -40,7 +39,7 @@ public class GoldenMetricsTests
             var a = CaseAnalyzer.Analyze(input, TestDates.AsOf);
             var e = ExplanationBuilder.Build(input, a);
             rows += input.Rows.Count;
-            pairs.AddRange(a.Hits.Zip(e.Hits, (h, x) => new Pair(gc, h, x, truth)));
+            pairs.AddRange(a.Alerts.Zip(e.Alerts, (h, x) => new Pair(gc, h, x, truth)));
             if (RevisionChanges.Compare(RevisionChanges.Snapshot(a), RevisionChanges.Snapshot(CaseAnalyzer.Analyze(input, TestDates.AsOf)), []).Count == 0) stableCases++;
         }
         return new(pairs, rows, stableCases);
@@ -53,11 +52,11 @@ public class GoldenMetricsTests
         double Rate(int n, int d) => d == 0 ? double.NaN : (double)n / d;
         return
         [
-            ("Duplicate Hit Rate", Rate(pairs.Count - pairs.Select(p => (p.Gc, p.Hit.Profile.ProfileKey)).Distinct().Count(), pairs.Count)),
-            ("Candidate rows folded into one hit", Rate(m.Rows - pairs.Count, m.Rows)),
+            ("Duplicate Alert Rate", Rate(pairs.Count - pairs.Select(p => (p.Gc, p.Alert.Profile.ProfileKey)).Distinct().Count(), pairs.Count)),
+            ("Candidate rows folded into one alert", Rate(m.Rows - pairs.Count, m.Rows)),
             ("Auto-NO_MATCH Precision", Rate(autoNoMatch.Count(p => p.Truth == false), autoNoMatch.Count)),
             ("Auto-MATCH Precision (no auto MATCH in Phase 1)", Rate(0, 0)),
-            ("Review Rate", Rate(pairs.Count(p => p.Hit.PairResult == ScreeningAssessment.Review), pairs.Count)),
+            ("Review Rate", Rate(pairs.Count(p => p.Alert.PairResult == ScreeningAssessment.Review), pairs.Count)),
             ("Probable-Match Yield", Rate(probable.Count(p => p.Truth == true), probable.Count)),
             ("Evidence Completeness", Rate(pairs.Count(p => p.Explanation.Comparison.Count == 9), pairs.Count)),
             ("Decision Traceability", Rate(pairs.Count(p => p.Explanation.ReasonCodes.Count > 0 && p.Explanation.Summary.Conclusion.Length > 0), pairs.Count)),
@@ -80,15 +79,15 @@ public class GoldenMetricsTests
         Assert.All(autoNoMatch, p => Assert.False(p.Truth, $"{p.Gc} auto-closed a confirmed match"));
         Assert.All(pairs, p => Assert.Equal(9, p.Explanation.Comparison.Count));
         Assert.All(pairs, p => Assert.NotEmpty(p.Explanation.ReasonCodes));
-        Assert.Equal(pairs.Count, pairs.Select(p => (p.Gc, p.Hit.Profile.ProfileKey)).Distinct().Count());
+        Assert.Equal(pairs.Count, pairs.Select(p => (p.Gc, p.Alert.Profile.ProfileKey)).Distinct().Count());
         Assert.Equal(SamePerson.Count, stableCases);
 
-        Assert.Equal((4, 6), (pairs.Count(p => p.Hit.PairResult == ScreeningAssessment.Review), pairs.Count));
+        Assert.Equal((4, 6), (pairs.Count(p => p.Alert.PairResult == ScreeningAssessment.Review), pairs.Count));
         Assert.Equal((2, 2), (probable.Count(p => p.Truth == true), probable.Count));
     }
 
-    private static List<(string Gc, HitResult Hit, IdentityScore Score)> ScoredPairs() =>
-        SamePerson.Keys.SelectMany(gc => CaseAnalyzer.Analyze(TxtCaseReader.Read(GoldenCaseFiles.Folder(gc)), TestDates.AsOf).Hits
+    private static List<(string Gc, AlertResult Alert, IdentityScore Score)> ScoredPairs() =>
+        SamePerson.Keys.SelectMany(gc => CaseAnalyzer.Analyze(TxtCaseReader.Read(GoldenCaseFiles.Folder(gc)), TestDates.AsOf).Alerts
             .Select(h => (gc, h, ScoringRule.Identity(h.Identity, !h.Profile.IsPersonRecord)))).ToList();
 
     [Theory]
@@ -102,7 +101,7 @@ public class GoldenMetricsTests
         var pairs = ScoredPairs().Where(p => p.Gc == gc).ToList();
         Assert.NotEmpty(pairs);
         Assert.All(pairs, p => Assert.Equal((decimal.Parse(total, System.Globalization.CultureInfo.InvariantCulture), decision),
-            (p.Score.Total, p.Hit.Identity.Decision)));
+            (p.Score.Total, p.Alert.Identity.Decision)));
         Assert.All(pairs, p => Assert.Equal(gc == "GC-01" ? [ReasonCodes.ImpossibleAgeAtReportedEvent] : [], p.Score.Applied));
     }
 
@@ -111,9 +110,9 @@ public class GoldenMetricsTests
     {
         var input = TxtCaseReader.Read(GoldenCaseFiles.Folder("GC-03"));
         var a = CaseAnalyzer.Analyze(input, TestDates.AsOf);
-        var q = AnalysisQuality.Of(ExplanationBuilder.Build(input, a).Hits, input.Subject.Findings, a.NotEvaluatedProfiles.Count);
+        var q = AnalysisQuality.Of(ExplanationBuilder.Build(input, a).Alerts, input.Subject.Findings, a.NotEvaluatedProfiles.Count);
 
-        Assert.Equal((1, 9, 4, 1, 0, 0), (q.Hits, q.ComparisonCells, q.MissingCells, q.UncertainCells, q.ConflictCells, q.NotEvaluatedProfiles));
+        Assert.Equal((1, 9, 4, 1, 0, 0), (q.Alerts, q.ComparisonCells, q.MissingCells, q.UncertainCells, q.ConflictCells, q.NotEvaluatedProfiles));
         Assert.Equal((4 / 9.0, 1 / 9.0, 0.0), (q.MissingRate!.Value, q.UncertainRate!.Value, q.ConflictRate!.Value));
         Assert.Equal(new Dictionary<string, int> { ["PLACEHOLDER_DASH"] = 1 }, q.FindingCounts);
     }

@@ -32,7 +32,7 @@ public static partial class NewsDigests
 
     private static List<(NewsPerson Person, IReadOnlyList<(int At, int Length)> Mentions)> People(string text, List<Mention> mentions) =>
         mentions.GroupBy(m => m.Key, StringComparer.Ordinal)
-            .OrderBy(g => g.Key == ProfileKey ? 0 : g.First().Match == NewsMatch.ProfileSurname ? 1 : 2).ThenBy(g => g.First().At)
+            .OrderBy(g => ProfileFirst(g.First())).ThenBy(g => g.First().At)
             .Take(MaxPeople)
             .Select(g =>
             {
@@ -43,4 +43,11 @@ public static partial class NewsDigests
                 return (person, (IReadOnlyList<(int, int)>)g.Select(m => (m.At, m.Length)).ToList());
             })
             .ToList();
+
+    private static int ProfileFirst(Mention mention) => mention switch
+    {
+        { Key: ProfileKey } => 0,
+        { Match: NewsMatch.ProfileSurname } => 1,
+        _ => 2,
+    };
 }

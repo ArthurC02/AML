@@ -1,4 +1,5 @@
 using Aml.Core.PartiesAndLists.Profiles;
+using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Normalization;
 using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
@@ -18,10 +19,10 @@ internal static class ProfileRoleReader
                 RoleDate(r.ElementAtOrDefault(3), tables.Findings), RoleDate(r.ElementAtOrDefault(4), tables.Findings));
         }).ToList();
 
-    private static PartialDate? RoleDate(string? raw, List<string> findings)
+    private static PartialDate? RoleDate(string? raw, List<Finding> findings)
     {
         var date = PartialDate.Parse(raw);
-        if (date is null && SourceValues.NullIfPlaceholder(raw) is not null) findings.Add($"{Unparseable}:職位");
+        if (date is null && SourceValues.NullIfPlaceholder(raw) is not null) findings.Add(Finding.Of(Unparseable, "職位"));
         return date;
     }
 

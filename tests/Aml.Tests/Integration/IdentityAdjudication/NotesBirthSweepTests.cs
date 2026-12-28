@@ -11,7 +11,7 @@ namespace Aml.Tests.Integration.IdentityAdjudication;
 [Integration(typeof(IdentityDecisionPolicy))]
 public class NotesBirthSweepTests
 {
-    private static readonly Document Id = new("TW_NATIONAL_ID", "A123456789", "TW");
+    private static readonly PartyIdentification Id = new("TW_NATIONAL_ID", "A123456789", "TW");
 
     private static readonly (string Name, PartialDate? Dob)[] CustomerDobs =
         [("1980-05-20", new(1980, 5, 20)), ("1980-05", new(1980, 5)), ("1980", new(1980)), ("none", null)];
@@ -44,8 +44,9 @@ public class NotesBirthSweepTests
     private static string? Problem(bool noted, bool withId, IdentityResult r, IdentityDecision withoutNotes)
     {
         if (noted != r.ReasonCodes.Contains(ReasonCodes.NotesBirthDateConflict)) return noted ? ReasonCodes.NotesBirthDateConflict : $"no {ReasonCodes.NotesBirthDateConflict}";
-        var expected = !noted ? withoutNotes : withId ? IdentityDecision.ProbableMatch : IdentityDecision.Review;
-        return r.Decision == expected ? null : $"{expected}{(noted ? "" : ", as without the notes")}";
+        var expected = (noted, withId) switch { (false, _) => withoutNotes, (_, true) => IdentityDecision.ProbableMatch, _ => IdentityDecision.Review };
+        if (r.Decision == expected) return null;
+        return noted ? $"{expected}" : $"{expected}, as without the notes";
     }
 
     private static IdentityResult Decide(PartialDate? customerDob, Relation? relation, string precision, bool withId, bool withNotes = true)
@@ -54,7 +55,7 @@ public class NotesBirthSweepTests
         var text = relation is { } r ? $"Chang Wen-hua was born {Written(r, precision)}." : "Chang Wen-hua was charged with fraud.";
         var p = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華", "Chang Wen-hua"], [], ["TW"], [],
             [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [],
-            Documents: withId ? [Id] : null,
+            Identifications: withId ? [Id] : null,
             Notes: !withNotes ? null : new ProfileNotes($"Last Reviewed Date: 14-Sep-2026 Profile: {text}", "名單資料_1.txt:20",
                 [new ProfileNotePart("Last Reviewed Date", "14-Sep-2026"), new ProfileNotePart("Profile", text)]));
         return IdentityDecisionPolicy.Decide(s, p, []);

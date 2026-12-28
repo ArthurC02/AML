@@ -17,10 +17,10 @@ public class FormerPepTests
     [Fact]
     public void inactive_pep_is_former_with_an_influence_check_and_still_hit()
     {
-        var hit = Analyze(Profile("Politically Exposed Person", "Inactive PEP"));
-        var pep = Assert.Single(hit.Conditions);
+        var alert = Analyze(Profile("Politically Exposed Person", "Inactive PEP"));
+        var pep = Assert.Single(alert.Conditions);
         Assert.Equal((ConditionStatus.Hit, "FORMER_PEP"), (pep.Status, pep.PepType));
-        Assert.Contains(DispositionPolicy.FormerPepInfluence, hit.Disposition.PendingChecks);
+        Assert.Contains(DispositionPolicy.FormerPepInfluence, alert.Disposition.PendingVerifications);
     }
 
     [Fact]
@@ -28,9 +28,9 @@ public class FormerPepTests
     {
         var rca = Analyze(Profile("Relative or Close Associate (RCA)", "Spouse of Former PEP"));
         Assert.Equal("PEP_FAMILY", Assert.Single(rca.Conditions).PepType);
-        Assert.Contains(DispositionPolicy.FormerPepInfluence, rca.Disposition.PendingChecks);
+        Assert.Contains(DispositionPolicy.FormerPepInfluence, rca.Disposition.PendingVerifications);
 
-        Assert.DoesNotContain(DispositionPolicy.FormerPepInfluence, Analyze(Profile("Politically Exposed Person")).Disposition.PendingChecks);
+        Assert.DoesNotContain(DispositionPolicy.FormerPepInfluence, Analyze(Profile("Politically Exposed Person")).Disposition.PendingVerifications);
     }
 
     [Theory]
@@ -48,8 +48,8 @@ public class FormerPepTests
         var before = Analyze(profile, asOf: new DateOnly(2026, 6, 30));
         var after = Analyze(profile, asOf: new DateOnly(2026, 7, 1));
         Assert.Equal((null, "FORMER_PEP"), (Assert.Single(before.Conditions).PepType, Assert.Single(after.Conditions).PepType));
-        Assert.DoesNotContain(DispositionPolicy.FormerPepInfluence, before.Disposition.PendingChecks);
-        Assert.Contains(DispositionPolicy.FormerPepInfluence, after.Disposition.PendingChecks);
+        Assert.DoesNotContain(DispositionPolicy.FormerPepInfluence, before.Disposition.PendingVerifications);
+        Assert.Contains(DispositionPolicy.FormerPepInfluence, after.Disposition.PendingVerifications);
     }
 
     [Fact]
@@ -75,16 +75,16 @@ public class FormerPepTests
     [InlineData(ConditionStatus.Hit, true)]
     [InlineData(ConditionStatus.NotHit, false)]
     public void Former_pep_influence_needs_the_pep_condition_raised(ConditionStatus pep, bool check) =>
-        Assert.Equal(check, PendingChecks(ForeignProfile(new SourceCategory("Politically Exposed Person", "Former PEP")),
+        Assert.Equal(check, PendingVerifications(ForeignProfile(new SourceCategory("Politically Exposed Person", "Former PEP")),
             Condition(ListType.Pep, pep), Condition(ListType.AdverseMedia)).Contains(DispositionPolicy.FormerPepInfluence));
 
     [Fact]
     public void An_rca_whose_own_roles_ended_is_no_former_pep_influence() =>
-        Assert.DoesNotContain(DispositionPolicy.FormerPepInfluence, PendingChecks(ForeignProfile(Spouse) with
+        Assert.DoesNotContain(DispositionPolicy.FormerPepInfluence, PendingVerifications(ForeignProfile(Spouse) with
         {
             Roles = [new ProfileRole("董事", "宏遠投資股份有限公司", new PartialDate(1990), new PartialDate(2000))],
         }, Condition(ListType.Rca)));
 
-    private static IReadOnlyList<string> PendingChecks(SourceProfile p, params SourceCondition[] conditions) =>
-        DispositionPolicy.Recommend(Subject("TW"), p, conditions, Identity(), hasNews: false, TestDates.AsOf).PendingChecks;
+    private static IReadOnlyList<string> PendingVerifications(SourceProfile p, params SourceCondition[] conditions) =>
+        DispositionPolicy.Recommend(new(Subject("TW"), p, conditions, HasNews: false), Identity(), TestDates.AsOf).PendingVerifications;
 }

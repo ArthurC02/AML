@@ -8,14 +8,12 @@ namespace Aml.Core.IdentityAdjudication.PairEvidence;
 
 public static class StatedAgeCheck
 {
-    public static Evidence? Check(ScreenedPair pair, bool fullFormsOnly = false) => Check(pair.Subject, PairTexts.Items(pair), fullFormsOnly);
+    internal static IEnumerable<Finding> InvalidAges(IReadOnlyList<ReadItem> news) =>
+        news.SelectMany(n => Enumerable.Repeat(Finding.Of(Findings.Unparseable, "statedAge"), Math.Max(0, n.Stated.InvalidAges)));
 
-    internal static IEnumerable<string> InvalidAges(IReadOnlyList<ReadItem> news) =>
-        news.SelectMany(n => Enumerable.Repeat($"{Findings.Unparseable}:statedAge", Math.Max(0, n.Stated.InvalidAges)));
-
-    internal static Evidence? Check(ScreenedSubject s, IReadOnlyList<ReadItem> news, bool fullFormsOnly = false)
+    internal static Evidence? Check(ScreenedSubject s, IReadOnlyList<ReadItem> news)
     {
-        var compared = Compared(s, news, fullFormsOnly).ToList();
+        var compared = Compared(s, news, fullFormsOnly: false).ToList();
         var read = compared.Select(a => a.Evidence).ToList();
         if (read.Count == 0) return null;
         var stands = read.FirstOrDefault(e => e.Status == ComparisonStatus.Conflict) ?? read.FirstOrDefault(e => e.Status == ComparisonStatus.Exact) ?? read[0];

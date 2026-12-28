@@ -101,8 +101,8 @@ public sealed class JudgmentWorld : IDisposable
 
     public static DocumentId IdOf(string judgment) => DocumentKeys.IdOf(JudgmentId.Parse(judgment));
 
-    public JudgmentCollector Collector(IJudgmentDocuments? documents = null, IPublicJudgments? source = null) =>
-        new(documents ?? Store, Progress, JudgmentScope.Default, Clock, source ?? Server.Api(Clock));
+    public JudgmentCollector Collector(IJudgmentDocuments? documents = null) =>
+        new(documents ?? Store, Progress, JudgmentScope.Default, Clock, Server.Api(Clock));
 
     public Task<JudgmentRun> CollectAsync()
     {

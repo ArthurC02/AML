@@ -58,10 +58,7 @@ internal sealed class ReciprocalRankFusion : IDisposable
     {
         ArgumentOutOfRangeException.ThrowIfNegative(take);
         if (take == 0) return [];
-        var worstFirst = Comparer<int>.Create((x, y) => _score[x] != _score[y] ? _score[x].CompareTo(_score[y])
-            : _aliasProfiles.NamedBefore(_matchedAlias[x], _matchedAlias[y]) ? 1
-            : _aliasProfiles.NamedBefore(_matchedAlias[y], _matchedAlias[x]) ? -1 : 0);
-        var kept = new PriorityQueue<int, int>(Math.Min(take, Count) + 1, worstFirst);
+        var kept = new PriorityQueue<int, int>(Math.Min(take, Count) + 1, Comparer<int>.Create(WorstFirst));
         foreach (var p in _present.Span[..Count]) Offer(kept, take, p);
         var best = new List<FusedProfile>(kept.Count);
         while (kept.Count > 0)
@@ -71,6 +68,13 @@ internal sealed class ReciprocalRankFusion : IDisposable
         }
         best.Reverse();
         return best;
+    }
+
+    private int WorstFirst(int x, int y)
+    {
+        if (_score[x] != _score[y]) return _score[x].CompareTo(_score[y]);
+        if (_aliasProfiles.NamedBefore(_matchedAlias[x], _matchedAlias[y])) return 1;
+        return _aliasProfiles.NamedBefore(_matchedAlias[y], _matchedAlias[x]) ? -1 : 0;
     }
 
     private static void Offer(PriorityQueue<int, int> kept, int take, int profile)

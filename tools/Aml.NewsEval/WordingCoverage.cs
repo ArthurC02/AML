@@ -1,8 +1,6 @@
 using System.Text.Json;
 using Aml.Core.PublicTextReading.ProcedureEvents;
 
-// Each key supplies only the spellings actually observed at its assigned kind of site.
-// The strings stay in memory. Neither the manifest nor the console contains them.
 internal static partial class NewsGate
 {
     private sealed record WordingKey(string Type, string Site, bool CurrentStated, (int Row, string Form)[] Evidence)
@@ -31,7 +29,6 @@ internal static partial class NewsGate
         }
     }
 
-    // An augmenting path can free a form already taken by a group with another option.
     private static int DistinctPairs<T>(IEnumerable<(T Group, string Form)> edges) where T : notnull
     {
         var choices = edges.Distinct().ToLookup(e => e.Group, e => e.Form);
@@ -76,7 +73,6 @@ internal static partial class NewsGate
     private sealed record WordingPlan(WordingCell[] Original, WordingCell[] Proposed, WordingAssignment[] Assignments);
     private sealed record Bundle(string Split, int Fold, int Documents, int Profiles, int Keys, string[] Families);
 
-    // Try one or two whole families per side. Match every main denominator exactly.
     private static IEnumerable<Bundle> Bundles(List<DevelopmentRow> rows, Dictionary<string, int> assignment)
     {
         var single = rows.GroupBy(r => r.Family).OrderBy(g => g.Key, StringComparer.Ordinal)
@@ -97,103 +93,62 @@ internal static partial class NewsGate
             }
     }
 
-    private static WordingPlan PlanWordings(List<DevelopmentRow> rows)
-    {
-        var original = rows.GroupBy(r => r.Family).OrderBy(g => g.Key, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.Select(r => r.Fold).Distinct().Single());
-        var assignment = original;
-        var before = WordingCells(rows, original).ToArray();
-        var current = before;
-        var splitCells = rows.SelectMany(r => r.Features.Keys
-                .Where(k => k.StartsWith("cell.", StringComparison.Ordinal) || k.StartsWith("unflagged-cell.", StringComparison.Ordinal))
-                .Select(k => (r.Split, Cell: k, r.Family)))
-            .GroupBy(x => (x.Split, x.Cell)).Select(g => g.Select(x => x.Family).Distinct().ToArray()).ToArray();
-        while (Improve()) { }
-        return new(before, current, original.Keys.Order(StringComparer.Ordinal)
-            .Select(f => new WordingAssignment(f, original[f], assignment[f])).ToArray());
+    private static WordingPlan PlanWordings(List<DevelopmentRow> rows) => new WordingPlanner(rows).Run();
 
-        bool Improve()
+    private sealed class WordingPlanner
+    {
+        private readonly List<DevelopmentRow> rows;
+        private readonly Dictionary<string, int> original;
+        private readonly WordingCell[] before;
+        private readonly string[][] splitCells;
+        private Dictionary<string, int> assignment;
+        private WordingCell[] current;
+
+        internal WordingPlanner(List<DevelopmentRow> rows)
+        {
+            this.rows = rows;
+            original = rows.GroupBy(r => r.Family).OrderBy(g => g.Key, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.Select(r => r.Fold).Distinct().Single());
+            assignment = original;
+            before = WordingCells(rows, original).ToArray();
+            current = before;
+            splitCells = rows.SelectMany(r => r.Features.Keys
+                    .Where(k => k.StartsWith("cell.", StringComparison.Ordinal) || k.StartsWith("unflagged-cell.", StringComparison.Ordinal))
+                    .Select(k => (r.Split, Cell: k, r.Family)))
+                .GroupBy(x => (x.Split, x.Cell)).Select(g => g.Select(x => x.Family).Distinct().ToArray()).ToArray();
+        }
+
+        internal WordingPlan Run()
+        {
+            while (TryImprove()) { }
+            return new(before, current, original.Keys.Order(StringComparer.Ordinal)
+                .Select(f => new WordingAssignment(f, original[f], assignment[f])).ToArray());
+        }
+
+        private bool TryImprove()
         {
             foreach (var group in Bundles(rows, assignment).GroupBy(b => (b.Split, b.Documents, b.Profiles, b.Keys, b.Families.Length)))
-                foreach (var left in group)
-                    foreach (var right in group.Where(b => b.Fold > left.Fold))
-                    {
-                        var next = new Dictionary<string, int>(assignment);
-                        foreach (var f in left.Families) next[f] = right.Fold;
-                        foreach (var f in right.Families) next[f] = left.Fold;
-                        if (splitCells.Any(fs => fs.DistinctBy(f => next[f]).Count() < fs.DistinctBy(f => assignment[f]).Count()))
-                            continue;
-                        var proposed = WordingCells(rows, next).ToArray();
-                        if (current.Zip(proposed).Any(p => p.Second.FoldPairs < p.First.FoldPairs || p.Second.Folds < p.First.Folds))
-                            continue;
-                        if (!current.Zip(proposed).Any(p => p.First.UnflaggedOnly && p.First.CurrentStated &&
-                            p.First.FoldPairs < 3 && p.Second.FoldPairs == 3)) continue;
-                        assignment = next;
-                        current = proposed;
-                        return true;
-                    }
+                foreach (var (left, right) in group.SelectMany(l => group.Where(r => r.Fold > l.Fold).Select(r => (l, r))))
+                    if (TrySwapBundles(left, right)) return true;
             return false;
         }
-    }
 
-    private static void WordingSelfTest()
-    {
-        if (DistinctPairs<int>([(1, "a"), (1, "b"), (2, "a"), (2, "a")]) != 2 ||
-            DistinctPairs<int>([(1, "a"), (1, "b"), (1, "c"), (2, "a"), (3, "a")]) != 2)
-            throw new InvalidDataException();
-        var doc = new Doc("test", "aa xx。aa bb yy。zz。oo。", [], [
-            new("a", "PER-Suspect", ["aa"]), new("b", "PER-Suspect", ["bb"])], []);
-        using var fixture = JsonDocument.Parse("""
-            {
-              "persons":[{"id":"a","party":"Suspect"},{"id":"b","party":"Suspect"}],
-              "events":[
-                {"type":"Arrest","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"aa xx","trigger":"ｘｘ"},
-                {"type":"Arrest","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"aa bb yy","trigger":"yy","prior":true},
-                {"type":"Arrest","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"zz","trigger":"zz"},
-                {"type":"Arrest","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"oo","trigger":"oo","undetermined":true},
-                {"type":"Bail","certainty":"Requested","persons":["b"],"orgs":[],"sentence":"aa xx","trigger":"xx"},
-                {"type":"Search","certainty":"Stated","persons":["b"],"orgs":[],"sentence":"aa xx","trigger":"x"}
-              ]
-            }
-            """);
-        var row = Describe("dev", doc, new Reference(fixture.RootElement, new TriggerIndex(doc.Text)), _ => "f", wording: true);
-        if (row.Wordings.Count != 3 ||
-            row.Wordings.Single(k => k.CurrentStated) is not { Type: "Arrest", Site: "named", Forms: ["xx"] } ||
-            row.Wordings.Single(k => !k.CurrentStated && k.Type == "Arrest") is not { Site: "competing", Forms: ["yy"] } ||
-            row.Wordings.Single(k => k.Type == "Bail") is not { Site: "unnamed", Forms: ["xx"] })
-            throw new InvalidDataException();
-
-        var sample = new List<DevelopmentRow>();
-        foreach (var (family, fold, form) in new[] { ("a", 1, "x"), ("a", 1, "y"), ("b", 2, "z"), ("c", 3, "z"), ("d", 3, "w") })
+        private bool TrySwapBundles(Bundle left, Bundle right)
         {
-            var r = new DevelopmentRow("dev", family + form, family) { Fold = fold };
-            if (family != "d") r.Add("unflagged");
-            r.Wordings.Add(new("Arrest", "named", true, [(0, form)]));
-            sample.Add(r);
+            var next = new Dictionary<string, int>(assignment);
+            foreach (var f in left.Families) next[f] = right.Fold;
+            foreach (var f in right.Families) next[f] = left.Fold;
+            if (splitCells.Any(fs => fs.DistinctBy(f => next[f]).Count() < fs.DistinctBy(f => assignment[f]).Count()))
+                return false;
+            var proposed = WordingCells(rows, next).ToArray();
+            if (current.Zip(proposed).Any(p => p.Second.FoldPairs < p.First.FoldPairs || p.Second.Folds < p.First.Folds))
+                return false;
+            if (!current.Zip(proposed).Any(p => p.First.UnflaggedOnly && p.First.CurrentStated &&
+                p.First.FoldPairs < 3 && p.Second.FoldPairs == 3))
+                return false;
+            assignment = next;
+            current = proposed;
+            return true;
         }
-        var cells = PlanWordings(sample).Original.Where(c => c.Keys > 0).ToArray();
-        if (cells is not [{ Keys: 5, Families: 4, Forms: 4, FamilyPairs: 3, Folds: 3, FoldPairs: 3 },
-            { UnflaggedOnly: true, Keys: 4, Families: 3, Forms: 3, FamilyPairs: 2, Folds: 3, FoldPairs: 2 }])
-            throw new InvalidDataException();
-
-        // A single swap would disturb the key counts. The two balanced pairs can trade.
-        var pairs = new List<DevelopmentRow>();
-        foreach (var (family, fold, count, form) in new[] { ("a", 1, 1, "x"), ("b", 1, 4, ""), ("f", 1, 12, "y"),
-                     ("c", 2, 2, ""), ("d", 2, 3, ""), ("e", 3, 9, "z") })
-        {
-            var r = new DevelopmentRow("dev", family, family) { Fold = fold };
-            r.Add("profiles");
-            r.Add("keys", count);
-            r.Add("unflagged");
-            if (form != "") r.Wordings.Add(new("Arrest", "named", true, [(0, form)]));
-            pairs.Add(r);
-        }
-        var plan = PlanWordings(pairs);
-        if (plan.Assignments.Count(x => x.OriginalFold != x.ProposedFold) != 4 ||
-            plan.Original.Single(x => x.CurrentStated && x.UnflaggedOnly && x.Keys > 0).FoldPairs != 2 ||
-            plan.Proposed.Single(x => x.CurrentStated && x.UnflaggedOnly && x.Keys > 0).FoldPairs != 3 ||
-            pairs[0].Fold != 1) throw new InvalidDataException();
-        pairs[0].Features.Remove("unflagged");
-        if (PlanWordings(pairs).Assignments.Any(x => x.OriginalFold != x.ProposedFold)) throw new InvalidDataException();
     }
 }

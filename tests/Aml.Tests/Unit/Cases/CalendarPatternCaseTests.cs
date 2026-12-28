@@ -31,7 +31,7 @@ public class CalendarPatternCaseTests
 
         var input = new CaseInput(s, [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
-        var h = Assert.Single(Aml.Core.Cases.Explanation.ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 3))).Hits);
+        var h = Assert.Single(Aml.Core.Cases.Explanation.ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 3))).Alerts);
         Assert.StartsWith("客戶 1981-03-05、名單 1970-03-05，出生年恰相差 11 年而月日相同，符合紀年換算錯誤（民國紀年誤植）的樣態；未自動判定，請覆核（DOB_CALENDAR_YEAR_PATTERN）。相符：",
             h.Summary.AgreementsAndDifferences, StringComparison.Ordinal);
     }
@@ -39,16 +39,16 @@ public class CalendarPatternCaseTests
     [Fact]
     public void The_calendar_pattern_caps_the_score_at_review()
     {
-        var doc = new Document("PASSPORT", "P00123456", "TW");
+        var doc = new PartyIdentification("PASSPORT", "P00123456", "TW");
         var s = Subject(new PartialDate(1981, 3, 5)) with
         {
-            Document = doc,
+            Identification = doc,
             ReferenceNumber = "REF-1",
             Employments = [new Employment("宏遠投資股份有限公司", null, new PartialDate(2020), new PartialDate(2024))],
         };
         var p = Profile(new PartialDate(1970, 3, 5)) with
         {
-            Documents = [doc],
+            Identifications = [doc],
             OtherIdentifiers = [new OtherIdentifier("Reference", "REF-1")],
             Roles = [new ProfileRole("董事", "宏遠投資股份有限公司", new PartialDate(2020), new PartialDate(2024))],
         };

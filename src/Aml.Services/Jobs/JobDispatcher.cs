@@ -131,9 +131,11 @@ public sealed class JobDispatcher
         }
     }
 
-    private Task RunAsync(ClaimedJob job, CancellationToken ct) =>
-        _handlers.TryGetValue(job.JobType, out var handler) ? RunGuardedAsync(job, handler, ct)
-        : _outcomes.RefuseAsync(job, JobTypes.All.Contains(job.JobType) ? JobOutcome.JobNotOnThisHost : JobOutcome.InvalidPayload);
+    private Task RunAsync(ClaimedJob job, CancellationToken ct)
+    {
+        if (_handlers.TryGetValue(job.JobType, out var handler)) return RunGuardedAsync(job, handler, ct);
+        return _outcomes.RefuseAsync(job, JobTypes.All.Contains(job.JobType) ? JobOutcome.JobNotOnThisHost : JobOutcome.InvalidPayload);
+    }
 
     private async Task RunGuardedAsync(ClaimedJob job, IJobHandler handler, CancellationToken ct)
     {

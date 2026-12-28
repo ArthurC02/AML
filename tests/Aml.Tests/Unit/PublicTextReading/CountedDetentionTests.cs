@@ -51,8 +51,12 @@ public sealed class CountedDetentionTests
     public void An_incomplete_roster_neither_adds_nor_removes_the_models_detention(string intro, string step, bool kept)
     {
         var action = Rival + "等五人均遭" + step + "。";
-        var reader = new SentenceReader((_, s) => s.Contains(action, StringComparison.Ordinal) ? new() { ["Detention"] = .9f } :
-            s == Roster ? new() { ["Indictment"] = .9f } : [])
+        var reader = new SentenceReader((_, s) => s switch
+        {
+            _ when s.Contains(action, StringComparison.Ordinal) => new() { ["Detention"] = .9f },
+            Roster => new() { ["Indictment"] = .9f },
+            _ => [],
+        })
         { Tagger = Tagger };
         var events = reader.Read(intro + Roster + action);
         Assert.Contains(Stated(NewsEventType.Indictment, .9, Roster), events);

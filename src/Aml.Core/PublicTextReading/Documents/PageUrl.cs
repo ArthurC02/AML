@@ -12,14 +12,15 @@ public static class PageUrl
         return Broken(url) is { } broken ? (null, broken) : (Canonical(url), null);
     }
 
-    public static string? Broken(Uri url) =>
-        !url.IsAbsoluteUri ? "not an absolute URL"
-        : url.Scheme is not ("http" or "https") ? "not http or https"
-        : url.UserInfo.Length > 0 ? "a user name or password in the URL"
-        : url.Port is not (80 or 443) ? "a port other than 80 or 443"
-        : Held(url) is not { } canonical ? "a host that is no host name"
-        : Math.Max(url.AbsoluteUri.Length, canonical.Length) > MaxLength ? $"over {MaxLength} characters"
-        : null;
+    public static string? Broken(Uri url)
+    {
+        if (!url.IsAbsoluteUri) return "not an absolute URL";
+        if (url.Scheme is not ("http" or "https")) return "not http or https";
+        if (url.UserInfo.Length > 0) return "a user name or password in the URL";
+        if (url.Port is not (80 or 443)) return "a port other than 80 or 443";
+        if (Held(url) is not { } canonical) return "a host that is no host name";
+        return Math.Max(url.AbsoluteUri.Length, canonical.Length) > MaxLength ? $"over {MaxLength} characters" : null;
+    }
 
     private static string? Held(Uri url)
     {

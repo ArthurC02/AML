@@ -39,9 +39,11 @@ internal sealed record ClausePeople(FrameClause Clause, NamedPerson[] People, bo
                 .OrderByDescending(t => t.Length).ThenBy(t => t, StringComparer.Ordinal).FirstOrDefault()))
             .Where(x => x.Form is not null).Select(x => new NamedPerson(x.a, x.Form!, span.LastIndexOf(x.Form!, StringComparison.OrdinalIgnoreCase)));
 
-    private static FrameClause Widen(EventRoster roster, FrameClause clause) =>
-        clause.Cross || Names(roster, clause.Span).Any() || clause.Depth >= FrameClause.MaxDepth || FrameClause.Stop.IsMatch(clause.Span) ? clause
-            : clause.Extend() is { } wider ? Widen(roster, wider) : clause;
+    private static FrameClause Widen(EventRoster roster, FrameClause clause)
+    {
+        if (clause.Cross || Names(roster, clause.Span).Any() || clause.Depth >= FrameClause.MaxDepth || FrameClause.Stop.IsMatch(clause.Span)) return clause;
+        return clause.Extend() is { } wider ? Widen(roster, wider) : clause;
+    }
 
     private static bool Chained(string span, NamedPerson first, NamedPerson second)
     {

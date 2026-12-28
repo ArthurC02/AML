@@ -4,32 +4,29 @@ The words of the domain and the values its states take, one statement a line or 
 
 ## Terms
 
-- **CandidateHit**: one retrieval occurrence from a name or route.
 - **Code catalog**: the meaning of every code the system emits (reason codes, evidence details, findings, problem types), served by `GET /api/v1/codes`; it is the reference for codes, ahead of any list in these documents.
 - **Lineage**: what an analysis revision was computed from: input file hashes, Profile list versions and rule-set versions.
-- **CandidateProfile**: a unique source Profile after hit deduplication.
 - **EvidenceGroup**: correlated evidence for one identity dimension.
 - **HardConflict**: approved, source-supported conflict that can exclude a pair; the rules are listed in the [hard conflict gate](identity-rules.md#hard-conflict-gate).
 - **PROBABLE_MATCH**: internal high-priority REVIEW classification.
 - **Leaning**: what a REVIEW pair's evidence points to; concludes nothing ([leaning of a REVIEW](screening-and-sources.md#leaning-of-a-review)).
-- **ImportedDecision**: decision imported from a legacy or external process.
-- **SystemDecision**: automated result of the system's rules, as opposed to an ImportedDecision.
-- **GoldenCase**: fixed, versioned regression scenario.
-- **ValidationBacklog**: pending scenario that restricts related automation but does not block core design.
-- **Screened subject**: the customer or related party actually compared with a Profile; comparisons use only that person's data. Other people in the Case (e.g. the account holder when a related party is hit) are case context only.
+- **Imported decision**: a decision imported from a legacy or external process.
+- **System decision**: an automated result of the system's rules, as opposed to an imported decision.
+- **Screened subject**: the customer or related party actually compared with a Profile; comparisons use only that person's data. Other people in the Case (e.g. the account holder when the alert is on a related party) are case context only.
 - **Related party (關聯方)**: a person screened together with the customer in a Case. Not the list type RCA.
-- **Hit**: one distinct Profile matched by the customer or a related party; aliases and repeated rows do not add hits.
-- **Hit prerequisite**: NAME, NATIONALITY, GENDER; compared and shown, never counted as support ([hit prerequisites](identity-rules.md#hit-prerequisites-and-direct-identifiers)).
-- **Direct identifier**: full DOB or comparable document key, usable only when present on both sides; birth year or age alone does not count ([direct identifiers](identity-rules.md#hit-prerequisites-and-direct-identifiers)).
+- **Alert (警示)**: one distinct Profile matched by the customer or a related party; aliases and repeated rows do not add alerts. An alert is a possible match, a word of the Wolfsberg sanctions screening guidance (2019): its result confirms it (HIT), discounts it (NO_HIT, NOT_APPLICABLE) or leaves it to a person (REVIEW). Not a monitoring alert of the operations.
+- **Alert prerequisite**: NAME, NATIONALITY, GENDER; compared and shown, never counted as support ([alert prerequisites](identity-rules.md#alert-prerequisites-and-direct-identifiers)).
+- **Party identification**: what identifies a party or a listed Profile by a number: an identity document (national ID, passport), a registration number or an IMO number, with its type and issuing country; compared as DOCUMENT or ENTITY_IDENTIFIER evidence. BIAN and ISO 20022 call it PartyIdentification; FIBO splits it into identity document and registration identifier.
+- **Direct identifier**: full DOB or comparable document key, usable only when present on both sides; birth year or age alone does not count ([direct identifiers](identity-rules.md#alert-prerequisites-and-direct-identifiers)).
 - **DispositionRecommendation**: Article 22 recommendation, ON_LIST (符合名單) or NOT_ON_LIST (非名單), separate from identity.
-- **VerificationRecord**: a check (employment, region, identity, judgment party, other) with search outcome and conclusion, performed and recorded outside the system; the system lists the triggered checks as pending.
+- **Verification (查核)**: a check (employment, region, identity, judgment party, other) of what the evidence leaves open, performed and recorded outside the system with its result; the system only lists those a pair raises as pending. The word is BIAN's: the outcome of a verification routine.
 - **PEP**: politically exposed person.
 - **RCA**: a PEP's relative or close associate.
 - **SIE**: state-owned or state-invested enterprise.
 - **SIP**: Dow Jones Special Interest Person; mapped by subcategory, not SIE.
 - **Predicate offence**: a crime producing proceeds that can be laundered; counts as AML-related.
 - **Delivered judgment (已宣判)**: any instance has ruled, final or not; indictment, procedural rulings and investigation do not count.
-- **Case report (案件報告)**: one analysis revision of a Case restated as named tables for a person to read, joined by the hit number; it adds nothing and decides nothing. The summary view holds no identifying column, the full view holds them. It knows no file format.
+- **Case report (案件報告)**: one analysis revision of a Case restated as named tables for a person to read, joined by the alert number; it adds nothing and decides nothing. The summary view holds no identifying column, the full view holds them. It knows no file format.
 - **Report sink**: what writes a Case report in one format (xlsx today). The report is built once; each sink writes it its own way, and a new format is one more sink.
 - **Document**: one public text stored and read by its id: a web page received or found by its URL, or a court judgment. "Page" names only the web page itself, its URL and what was judged of it, and a page of a paged answer.
 - **Allowed**, **held** and **kept**: a search result is allowed when its host is on the allowlist; a document only a search submitted is held for a bounded time; a document received by its URL is kept.

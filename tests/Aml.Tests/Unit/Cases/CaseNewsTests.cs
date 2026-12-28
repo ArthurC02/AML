@@ -19,19 +19,19 @@ public sealed class CaseNewsTests
     private const string Third = "Morgan Vale was acquitted.";
 
     [Fact]
-    public void Digests_follow_hit_and_item_order_and_use_the_explanations_source_references()
+    public void Digests_follow_alert_and_item_order_and_use_the_explanations_source_references()
     {
         var (input, analysis) = CaseWithNews();
 
         var digests = CaseNews.Digests(input, analysis);
-        var hits = ExplanationBuilder.Build(input, analysis, digests: digests).Hits;
+        var alerts = ExplanationBuilder.Build(input, analysis, digests: digests).Alerts;
 
         Assert.Equal([2, 0], digests.Select(d => d.Count));
         Assert.Equal(["S3", "S4"], digests[0].Select(d => d.SourceRef));
         Assert.Equal([("S1", "P1"), ("S2", "P2"), ("S3", "N1"), ("S4", "N2"), ("S5", "DJ:9#notes")],
-            hits[0].Sources.Select(s => (s.Ref, s.Id)));
-        Assert.Equal(["S3", "S4"], hits[0].AllNewsDigests().Select(d => d.SourceRef));
-        Assert.Empty(hits[1].AllNewsDigests());
+            alerts[0].Sources.Select(s => (s.Ref, s.Id)));
+        Assert.Equal(["S3", "S4"], alerts[0].AllNewsDigests().Select(d => d.SourceRef));
+        Assert.Empty(alerts[1].AllNewsDigests());
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public sealed class CaseNewsTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void Build_rejects_too_few_or_too_many_hit_lists(bool extra)
+    public void Build_rejects_too_few_or_too_many_alert_lists(bool extra)
     {
         var (input, analysis) = CaseWithNews();
         var digests = CaseNews.Digests(input, analysis);
@@ -60,7 +60,7 @@ public sealed class CaseNewsTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void Build_rejects_too_few_or_too_many_digests_for_a_hit(bool extra)
+    public void Build_rejects_too_few_or_too_many_digests_for_an_alert(bool extra)
     {
         var (input, analysis) = CaseWithNews();
         var digests = CaseNews.Digests(input, analysis);
@@ -70,7 +70,7 @@ public sealed class CaseNewsTests
     }
 
     [Fact]
-    public void The_model_reads_each_item_once_in_hit_order_and_the_builder_uses_its_digests()
+    public void The_model_reads_each_item_once_in_alert_order_and_the_builder_uses_its_digests()
     {
         var (input, analysis) = CaseWithNews(includeDocument: true);
         var model = new CountingModel();
@@ -79,8 +79,8 @@ public sealed class CaseNewsTests
         var explanation = ExplanationBuilder.Build(input, analysis, digests: digests);
 
         Assert.Equal([First, Second, Third], model.Texts);
-        Assert.Equal([("DJ:9", 2), ("DJ:1", 0), ($"WEB:{new string('7', 64)}-1", 1)], explanation.Hits.Select(h => (h.ProfileKey.ToString(), h.AllNewsDigests().Count())));
-        Assert.All(explanation.Hits.SelectMany(h => h.AllNewsDigests()), d => Assert.Equal(model.Version, d.Model?.Version));
+        Assert.Equal([("DJ:9", 2), ("DJ:1", 0), ($"WEB:{new string('7', 64)}-1", 1)], explanation.Alerts.Select(h => (h.ProfileKey.ToString(), h.AllNewsDigests().Count())));
+        Assert.All(explanation.Alerts.SelectMany(h => h.AllNewsDigests()), d => Assert.Equal(model.Version, d.Model?.Version));
     }
 
     private static (CaseInput Input, CaseAnalysis Analysis) CaseWithNews(bool includeDocument = false)

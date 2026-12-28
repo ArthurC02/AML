@@ -8,9 +8,8 @@ namespace Aml.Tests.Unit.Host;
 [Unit(typeof(AmlJson))]
 public class StoredEnumTests
 {
-    private static readonly IdentityResult Result = new(
-        new Dictionary<EvidenceGroup, Evidence> { [EvidenceGroup.Name] = new(EvidenceGroup.Name, Direction.Prerequisite, ComparisonStatus.Exact) },
-        null, Stage3Rows.NoSupport, IdentityDecision.Review, [ReasonCodes.NoNonPrerequisiteSupport]);
+    private static readonly IdentityResult Result = IdentityResults.Undecided(
+        new Dictionary<EvidenceGroup, Evidence> { [EvidenceGroup.Name] = new(EvidenceGroup.Name, Direction.Prerequisite, ComparisonStatus.Exact) });
 
     [Theory]
     [InlineData("decision")]

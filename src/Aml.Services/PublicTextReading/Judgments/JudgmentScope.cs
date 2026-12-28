@@ -6,8 +6,11 @@ public sealed record JudgmentScope(IReadOnlyList<string> Kinds, IReadOnlyList<st
 {
     public static readonly JudgmentScope Default = new(["M"], []);
 
-    public static JudgmentScope? Of(IReadOnlyList<string> kinds, IReadOnlyList<string> courts) =>
-        kinds.All(k => Letters(k, 1)) && courts.All(c => Letters(c, 3)) ? new(kinds.Count == 0 ? Default.Kinds : kinds, courts) : null;
+    public static JudgmentScope? Of(IReadOnlyList<string> kinds, IReadOnlyList<string> courts)
+    {
+        if (!kinds.All(k => Letters(k, 1)) || !courts.All(c => Letters(c, 3))) return null;
+        return new(kinds.Count == 0 ? Default.Kinds : kinds, courts);
+    }
 
     private static bool Letters(string text, int length) => text.Length == length && text.All(char.IsAsciiLetterUpper);
 

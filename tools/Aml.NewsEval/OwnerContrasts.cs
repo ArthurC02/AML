@@ -2,7 +2,6 @@ using System.Text.Json;
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.ProcedureEvents;
 
-// Reference-only sampling strata. Matching trigger offsets do not establish a shared act.
 internal static partial class NewsGate
 {
     private sealed record OwnerContrast(string Type, bool Prior, string Pattern, string NameContext, int Owners, int[] Rows);
@@ -27,10 +26,17 @@ internal static partial class NewsGate
             var key = (type, e.GetProperty("certainty").GetString()!, e.TryGetProperty("prior", out var p) && p.GetBoolean());
             bool unknown = e.TryGetProperty("undetermined", out var u) && u.GetBoolean();
             if (!groups.TryGetValue(key, out var rows)) groups.Add(key, rows = []);
-            rows.Add(new(row, owners, unknown, unknown ? null : index.Position(e.GetProperty("sentence").GetString() ?? "",
-                e.TryGetProperty("trigger", out var cue) ? cue.GetString() ?? "" : "")));
+            var position = unknown ? null : PositionOf(index, e);
+            rows.Add(new(row, owners, unknown, position));
         }
         return groups;
+    }
+
+    private static (int Start, int End, string Line)? PositionOf(TriggerIndex index, JsonElement e)
+    {
+        var sentence = e.GetProperty("sentence").GetString() ?? "";
+        var trigger = e.TryGetProperty("trigger", out var cue) ? cue.GetString() ?? "" : "";
+        return index.Position(sentence, trigger);
     }
 
     private static List<OwnerContrast> OwnerContrasts(Doc doc, JsonElement root)
@@ -81,7 +87,6 @@ internal static partial class NewsGate
         if (owners == 1) return "solo";
         if (sites.All(s => s.Owners.Count == owners)) return "shared";
         if (sites.Any(s => s.Owners.Count > 1)) return "mixed";
-        // Position accepts only lines that occur once in the reader input.
         return sites.GroupBy(s => s.Line).Any(g => g.SelectMany(s => s.Owners).Distinct().Count() > 1)
             ? "separate-same-line" : "separate-lines";
     }
@@ -110,7 +115,22 @@ internal static partial class NewsGate
         }
     }
 
+    private const string ContrastFixture = """
+        {"events":[
+          {"type":"Arrest","certainty":"Stated","persons":["a","c"],"orgs":[],"sentence":"aa bb x","trigger":"x"},
+          {"type":"Arrest","certainty":"Stated","persons":["b"],"orgs":[],"sentence":"bb x","trigger":"x"},
+          {"type":"Arrest","certainty":"Stated","persons":["c"],"orgs":[],"sentence":"cc y","trigger":"y","prior":true},
+          {"type":"Arrest","certainty":"Reported","persons":["b"],"orgs":[],"undetermined":true}
+        ]}
+        """;
+
     private static void ContrastSelfTest()
+    {
+        CheckContrastPatterns();
+        CheckContrastDoc();
+    }
+
+    private static void CheckContrastPatterns()
     {
         SourceRow A(int owner, int start, string line = "one") => new(0, [owner], false, (start, start + 2, line));
         var left = A(0, 0);
@@ -125,20 +145,16 @@ internal static partial class NewsGate
             Pattern([left, A(1, 3, "two")], 2, 2) != "separate-lines" || Pattern([unknown], 2, 0) != "unknown-only" ||
             Pattern([left, unknown], 2, 1) != "unknown" || Pattern([left with { Position = null }], 2, 1) != "unlocated")
             throw new InvalidDataException();
-
         if (NameContext([left, right], ["one", "two"], [["one"], ["two"]]) != "adjacent" ||
             NameContext([left, right], ["one", "two", "three"], [["one"], ["three"]]) != "not-nearby")
             throw new InvalidDataException();
+    }
+
+    private static void CheckContrastDoc()
+    {
         var doc = new Doc("sample", "aa bb x。cc y。", [],
             [new("a", "PER-Suspect", ["aa"]), new("b", "PER-Suspect", ["bb"]), new("c", "PER-Suspect", ["aa", "cc"])], []);
-        using var fixture = JsonDocument.Parse("""
-            {"events":[
-              {"type":"Arrest","certainty":"Stated","persons":["a","c"],"orgs":[],"sentence":"aa bb x","trigger":"x"},
-              {"type":"Arrest","certainty":"Stated","persons":["b"],"orgs":[],"sentence":"bb x","trigger":"x"},
-              {"type":"Arrest","certainty":"Stated","persons":["c"],"orgs":[],"sentence":"cc y","trigger":"y","prior":true},
-              {"type":"Arrest","certainty":"Reported","persons":["b"],"orgs":[],"undetermined":true}
-            ]}
-            """);
+        using var fixture = JsonDocument.Parse(ContrastFixture);
         if (OwnerContrasts(doc, fixture.RootElement) is not
             [{ Pattern: "shared", NameContext: "local", Owners: 2, Rows: [0, 1] }, { Pattern: "solo", Prior: true, Rows: [2] },
             { Pattern: "unknown-only", NameContext: "unresolved", Owners: 0, Rows: [3] }]) throw new InvalidDataException();

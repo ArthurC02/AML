@@ -66,15 +66,16 @@ public class GateOrderTests
     {
         bool On(string rule) => rules.Contains(rule);
         var s = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, customerDob ? new PartialDate(2004, 6, 1) : null, ["TW"],
-            On(Id) ? new Document("TW_NATIONAL_ID", "A123456789") : null, null, null, null, [], []);
+            On(Id) ? new PartyIdentification("TW_NATIONAL_ID", "A123456789") : null, null, null, null, [], []);
         List<ProfileRole> roles = [];
         if (On(Age)) roles.Add(new ProfileRole("經理", Org, new PartialDate(2015, 1, 1)));
         if (On(Role)) roles.Add(new ProfileRole("董事", Org, new PartialDate(2022, 12, 31)));
         var female = On(Sex);
-        IReadOnlyList<Document>? documents = On(Id) ? [new Document("TW_NATIONAL_ID", female ? "A223456772" : "A124556788")] : null;
+        var listedId = female ? "A223456772" : "A124556788";
+        IReadOnlyList<PartyIdentification>? identifications = On(Id) ? [new PartyIdentification("TW_NATIONAL_ID", listedId)] : null;
         var p = new SourceProfile(ProfileKey.Of("DJ:1"), female ? Gender.Female : Gender.Male, ["張文華"],
             On(Dob) ? [new PartialDate(1950, 1, 1)] : [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], roles, [], null, [], [],
-            Documents: documents,
+            Identifications: identifications,
             DateOfDeath: On(Death) ? new PartialDate(2001, 1, 1) : null);
         IReadOnlyList<NewsItem> news = On(Stated) ? [new NewsItem(new("1"), "DOC1", "標題", "某報", new PartialDate(2020, 1, 1), "張文華（60歲）涉嫌詐欺。")] : [];
         return IdentityDecisionPolicy.Decide(s, p, news, AsOf);

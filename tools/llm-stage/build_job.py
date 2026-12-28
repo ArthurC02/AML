@@ -1,143 +1,213 @@
-"""Build and validate an Ollama inference job, or recheck a job before upload."""
-import argparse, hashlib, json, pathlib, re, shutil, subprocess, sys
-sys.dont_write_bytecode = True  # no __pycache__ in the repo folders it imports from
+import argparse
+import hashlib
+import json
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-sys.path.insert(0, str(REPO / "tools" / "stage-model"))  # python -I leaves script folders off the path
-import gold, paths
+sys.path.insert(0, str(REPO / "tools" / "stage-model"))
+import gold
+import paths
+
 sys.path.insert(0, str(REPO / "tools" / "colab"))
 from colabjob import HOME, bash
 
+USAGE = "Build and validate an Ollama inference job, or recheck a job before upload."
 PROMPT_FILE = REPO / "src" / "Aml.Infra" / "PublicTextReading" / "Ollama" / "stage-prompt.txt"
 JOBS = HERE / "jobs"
-# infer.py's order: the six development sets, then the held-back v11 and accept5 (computed, never looked at)
 SETS = ["dev", "dev2", "v9", "accept", "accept3", "accept4", "v11", "accept5"]
+FILES = {
+    "run.sh": JOBS / "infer" / "run.sh",
+    "infer.py": JOBS / "infer" / "infer.py",
+    "reading_fold.py": REPO / "tools" / "reading_fold.py",
+    "prompt.txt": PROMPT_FILE,
+}
+LONG = 16000
+VALUE = re.compile(r"[A-Za-z0-9._:/-]+( [A-Za-z0-9._:/-]+)*")
 
-FILES = {"run.sh": JOBS / "infer" / "run.sh", "infer.py": JOBS / "infer" / "infer.py",
-         "reading_fold.py": REPO / "tools" / "reading_fold.py", "prompt.txt": PROMPT_FILE}
-LONG = 16000  # truncation threshold in the runtime prompt
-VALUE = re.compile(r"[A-Za-z0-9._:/-]+( [A-Za-z0-9._:/-]+)*")  # nothing the shell would expand
-sha = lambda b: hashlib.sha256(b).hexdigest()
+
+def sha(b):
+    return hashlib.sha256(b).hexdigest()
 
 
 def source(s):
-    """The measured file of set s (the evaluator's reference documents)."""
     return pathlib.Path(gold.COURT + s + ".jsonl" if s in gold.COURT_SETS else gold.REPORT + s + "-stage.jsonl")
 
 
 def forms(p):
-    """A suspect's distinct mentions of 2+ characters in first-occurrence order (all mentions if none is that long)."""
-    ms = list(dict.fromkeys(p["mentions"])); long = [m for m in ms if len(m) >= 2]
-    return long or ms
+    ms = list(dict.fromkeys(p["mentions"]))
+    return [m for m in ms if len(m) >= 2] or ms
 
 
 def data_line(d):
-    """One infer.py input line for a measured document: {doc, text, persons: [{id, forms}]}; '' without a suspect.
-    No stage, label or event goes in."""
     persons = [{"id": str(p["id"]), "forms": forms(p)} for p in gold.suspects(d)]
-    return json.dumps({"doc": d["doc"], "text": d["text"], "persons": persons}, ensure_ascii=False) + "\n" if persons else ""
+    return (
+        json.dumps({"doc": d["doc"], "text": d["text"], "persons": persons}, ensure_ascii=False) + "\n"
+        if persons
+        else ""
+    )
 
 
 def eval_bytes(s):
     if s == "fresh1":
         return (pathlib.Path(paths.TRAIN) / "measurements/fresh1/fresh1.jsonl").read_bytes()
-    return "".join(data_line(json.loads(l)) for l in open(source(s), encoding="utf-8")).encode("utf-8")
+    with open(source(s), encoding="utf-8") as f:
+        return "".join(data_line(json.loads(line)) for line in f).encode("utf-8")
+
 
 def env_text(env):
-    for k, v in env.items(): assert VALUE.fullmatch(v), "%s: letters, digits and ._:/- only" % k
-    return "".join("%s='%s'\n" % kv for kv in env.items())
+    for k, v in env.items():
+        assert VALUE.fullmatch(v), f"{k}: letters, digits and ._:/- only"
+    return "".join(f"{k}='{v}'\n" for k, v in env.items())
 
 
 def read_env(path):
-    return dict(re.fullmatch(r"([A-Z_]+)='([^']*)'", l).groups() for l in path.read_text(encoding="utf-8").splitlines())
+    return dict(
+        re.fullmatch(r"([A-Z_]+)='([^']*)'", line).groups() for line in path.read_text(encoding="utf-8").splitlines()
+    )
 
 
 def pick_sets(arg):
-    """--sets a,b as known set names in the SETS order; None: all eight. Unknown names exit; held-back ones warn."""
-    if arg is None: return list(SETS)
-    if arg == "fresh1": return ["fresh1"]
+    if arg is None:
+        return list(SETS)
+    if arg == "fresh1":
+        return ["fresh1"]
     names = [n for n in arg.split(",") if n]
     bad = sorted(set(names) - set(SETS))
-    if bad or not names: sys.exit("--sets: unknown %s (known: %s)" % (",".join(bad) or "(none given)", ",".join(SETS)))
+    if bad or not names:
+        sys.exit(f"--sets: unknown {','.join(bad) or '(none given)'} (known: {','.join(SETS)})")
     held = paths.held(names)
-    if held: print("WARNING held-back sets %s in the job: answers for the evaluator's cache only, not opened or scored before the end" % ",".join(held))
+    if held:
+        print(
+            f"WARNING held-back sets {','.join(held)} in the job: answers for the evaluator's cache only, not opened or scored before the end"
+        )
     return [s for s in SETS if s in names]
 
 
 def job_sets(env):
-    """The sets a job answers: SETS in job.env, all eight when absent (older inference jobs)."""
     return env["SETS"].split() if "SETS" in env else list(SETS)
 
 
 def build(name, env):
-    J = HOME / ("job" + name)
-    if J.exists(): sys.exit("%s exists: pick another name or delete it" % J)
-    text = env_text(env); src = PROMPT_FILE.read_text(encoding="utf-8")
+    job = HOME / ("job" + name)
+    if job.exists():
+        sys.exit(f"{job} exists: pick another name or delete it")
+    text = env_text(env)
+    src = PROMPT_FILE.read_text(encoding="utf-8")
     assert "{{PERSONS}}" in src and "{{TEXT}}" in src, "stage-prompt.txt lacks a placeholder"
-    (J / "data").mkdir(parents=True)
-    for f, s in FILES.items(): shutil.copyfile(s, J / f)
-    assert (J / "prompt.txt").read_bytes() == PROMPT_FILE.read_bytes()
-    (J / "job.env").write_text(text, encoding="utf-8", newline="\n")
+    (job / "data").mkdir(parents=True)
+    for f, s in FILES.items():
+        shutil.copyfile(s, job / f)
+    assert (job / "prompt.txt").read_bytes() == PROMPT_FILE.read_bytes()
+    (job / "job.env").write_text(text, encoding="utf-8", newline="\n")
     for s in job_sets(env):
-        b = eval_bytes(s); (J / "data" / (s + ".jsonl")).write_bytes(b)
-        docs = [json.loads(l) for l in b.decode("utf-8").splitlines()]
-        print("%s: documents %d persons %d" % (s, len(docs), sum(len(d["persons"]) for d in docs)))
+        b = eval_bytes(s)
+        (job / "data" / (s + ".jsonl")).write_bytes(b)
+        docs = [json.loads(line) for line in b.decode("utf-8").splitlines()]
+        print(f"{s}: documents {len(docs)} persons {sum(len(d['persons']) for d in docs)}")
+
+
+def _check_header(job, record):
+    env = read_env(job / "job.env")
+    kind, sets = env.get("KIND"), job_sets(env)
+    keys = ["KIND", "MODELS", *(["SETS"] if "SETS" in env else [])]
+    record(
+        kind == "infer" and list(env) == keys and all(VALUE.fullmatch(v) for v in env.values()),
+        "job.env: " + " ".join(f"{k}={v}" for k, v in env.items()),
+    )
+    fresh = kind == "infer" and sets == ["fresh1"]
+    suffix = "; held-back " + ",".join(paths.held(sets)) if paths.held(sets) else ""
+    record(
+        fresh or (sets and sets == [s for s in SETS if s in sets]),
+        f"sets {','.join(sets)}: known, unique, in the SETS order{suffix}",
+    )
+    return kind == "infer" and (fresh or set(sets) <= set(SETS)), sets
+
+
+def _check_files(job, sets, record):
+    want = set(FILES) | {"job.env"} | {f"data/{s}.jsonl" for s in sets}
+    have = {p.relative_to(job).as_posix() for p in job.rglob("*") if p.is_file()}
+    diff = "" if have == want else f": extra {sorted(have - want)} missing {sorted(want - have)}"
+    record(have == want, f"folder holds exactly the expected {len(want)} files{diff}")
+    if want - have:
+        return False
+    for f, s in FILES.items():
+        b = (job / f).read_bytes()
+        record(b == s.read_bytes(), f"{f} byte-identical to {s.relative_to(REPO).as_posix()}, sha256 {sha(b)}")
+    run = (job / "run.sh").read_bytes()
+    p = subprocess.run([bash(), "-n"], input=run, capture_output=True, check=False)
+    record(
+        b"\r" not in run and p.returncode == 0,
+        "run.sh has no CR and passes bash -n " + p.stderr.decode(errors="replace").strip()[:200],
+    )
+    try:
+        compile((job / "infer.py").read_text(encoding="utf-8"), "infer.py", "exec")
+    except SyntaxError:
+        record(False, "infer.py failed to compile")
+    return True
+
+
+def _check_set_data(job, s, record):
+    b = (job / "data" / (s + ".jsonl")).read_bytes()
+    docs = [json.loads(line) for line in b.decode("utf-8").splitlines()]
+    record(b == eval_bytes(s), f"data/{s}.jsonl byte-identical to the measured rows, sha256 {sha(b)}")
+    ks = {k for d in docs for k in d} | {k for d in docs for p in d["persons"] for k in p}
+    record(ks == {"doc", "text", "persons", "id", "forms"}, f"{s} keys {' '.join(sorted(ks))}")
+    valid = len({d["doc"] for d in docs}) == len(docs) and all(
+        d["persons"]
+        and len({p["id"] for p in d["persons"]}) == len(d["persons"])
+        and all(p["forms"] and isinstance(p["id"], str) for p in d["persons"])
+        for d in docs
+    )
+    calls = sum(len(d["persons"]) for d in docs)
+    cut = sum(len(d["text"]) > LONG for d in docs)
+    record(valid, f"{s}: documents {len(docs)} persons {calls} (cut by infer.py {cut}), unique ids, forms present")
+    return calls, len(docs)
 
 
 def check(name):
     ok = True
-    def c(cond, msg):
-        nonlocal ok; ok &= bool(cond); print(("ok   " if cond else "FAIL ") + msg)
-    J = HOME / ("job" + name)
-    env = read_env(J / "job.env"); kind = env.get("KIND"); sets = job_sets(env)
-    keys = ["KIND", "MODELS"] + (["SETS"] if "SETS" in env else [])
-    c(kind == "infer" and list(env) == keys and all(VALUE.fullmatch(v) for v in env.values()), "job.env: " + " ".join("%s=%s" % kv for kv in env.items()))
-    fresh = kind == "infer" and sets == ["fresh1"]
-    c(fresh or (sets and sets == [s for s in SETS if s in sets]), "sets %s: known, unique, in the SETS order%s"
-      % (",".join(sets), "; held-back " + ",".join(paths.held(sets)) if paths.held(sets) else ""))
-    if kind != "infer" or (not fresh and not set(sets) <= set(SETS)): print("CHECK FAILED"); return False
-    want = set(FILES) | {"job.env"} | {"data/%s.jsonl" % s for s in sets}
-    have = {p.relative_to(J).as_posix() for p in J.rglob("*") if p.is_file()}
-    c(have == want, "folder holds exactly the expected %d files%s" % (len(want), "" if have == want else ": extra %s missing %s" % (sorted(have - want), sorted(want - have))))
-    if want - have:
-        print("CHECK FAILED"); return False
-    for f, s in FILES.items():
-        b = (J / f).read_bytes(); c(b == s.read_bytes(), "%s byte-identical to %s, sha256 %s" % (f, s.relative_to(REPO).as_posix(), sha(b)))
-    run = (J / "run.sh").read_bytes(); p = subprocess.run([bash(), "-n"], input=run, capture_output=True)
-    c(b"\r" not in run and p.returncode == 0, "run.sh has no CR and passes bash -n " + p.stderr.decode(errors="replace").strip()[:200])
 
-    try:
-        compile((J / "infer.py").read_text(encoding="utf-8"), "infer.py", "exec")
-    except SyntaxError:
-        c(False, "infer.py failed to compile")
+    def record(cond, msg):
+        nonlocal ok
+        ok &= bool(cond)
+        print(("ok   " if cond else "FAIL ") + msg)
 
-    documents, calls = 0, 0
-    for s in sets:
-        b = (J / "data" / (s + ".jsonl")).read_bytes(); docs = [json.loads(l) for l in b.decode("utf-8").splitlines()]; documents += len(docs)
-        c(b == eval_bytes(s), "data/%s.jsonl byte-identical to the measured rows, sha256 %s" % (s, sha(b)))
-        ks = {k for d in docs for k in d} | {k for d in docs for p in d["persons"] for k in p}
-        c(ks == {"doc", "text", "persons", "id", "forms"}, "%s keys %s" % (s, " ".join(sorted(ks))))
-        c(len({d["doc"] for d in docs}) == len(docs) and all(d["persons"] and len({p["id"] for p in d["persons"]}) == len(d["persons"])
-                                                            and all(p["forms"] and isinstance(p["id"], str) for p in d["persons"]) for d in docs),
-          "%s: documents %d persons %d (cut by infer.py %d), unique ids, forms present"
-          % (s, len(docs), sum(len(d["persons"]) for d in docs), sum(len(d["text"]) > LONG for d in docs)))
-        calls += sum(len(d["persons"]) for d in docs)
-    print("     calls (persons over the %d sets) %d, documents %d" % (len(sets), calls, documents))
-
+    job = HOME / ("job" + name)
+    valid_hdr, sets = _check_header(job, record)
+    if not valid_hdr or not _check_files(job, sets, record):
+        print("CHECK FAILED")
+        return False
+    totals = [_check_set_data(job, s, record) for s in sets]
+    print(
+        f"     calls (persons over the {len(sets)} sets) {sum(c for c, _ in totals)}, documents {sum(d for _, d in totals)}"
+    )
     print("ALL OK" if ok else "CHECK FAILED")
     return ok
 
 
 def main():
-    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    a = argparse.ArgumentParser(description=USAGE, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = a.add_subparsers(dest="cmd", required=True)
-    i = sub.add_parser("infer"); i.add_argument("name"); i.add_argument("--models", default="gemma4:12b-it-q4_K_M")
+    i = sub.add_parser("infer")
+    i.add_argument("name")
+    i.add_argument("--models", default="gemma4:12b-it-q4_K_M")
     i.add_argument("--sets", help="comma-separated measured sets (default all eight): " + ",".join(SETS))
-    k = sub.add_parser("check"); k.add_argument("name")
+    sub.add_parser("check").add_argument("name")
     args = a.parse_args()
-    if not re.fullmatch(r"[A-Za-z0-9_-]+", args.name): a.error("name: letters, digits, _ and - only")
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", args.name):
+        a.error("name: letters, digits, _ and - only")
     if args.cmd == "infer":
-        env = {"KIND": "infer", "MODELS": " ".join(m for m in args.models.split(",") if m), "SETS": " ".join(pick_sets(args.sets))}
+        env = {
+            "KIND": "infer",
+            "MODELS": " ".join(m for m in args.models.split(",") if m),
+            "SETS": " ".join(pick_sets(args.sets)),
+        }
         build(args.name, env)
     sys.exit(0 if check(args.name) else 1)
 

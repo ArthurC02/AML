@@ -6,6 +6,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Aml.Core.Cases.Conditions;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel.Ids;
@@ -15,144 +16,176 @@ using Aml.Infra.PublicTextReading.Onnx.StageModels;
 using Aml.Tests.Synthetic;
 
 const string tag = "gemma4:12b-it-q4_K_M";
+const string usage = "Usage: <prepare|local Ollama URL> <output directory>";
 if (args is ["--help"])
 {
-    Console.WriteLine("Usage: <prepare|local Ollama URL> <output directory>");
+    Console.WriteLine(usage);
     return 0;
 }
-if (args.Length != 2)
-    throw new ArgumentException("Usage: <prepare|local Ollama URL> <output directory>");
+if (args.Length != 2) throw new ArgumentException(usage);
 
 var run = args[0] != "prepare";
 var output = Directory.CreateDirectory(args[1]).FullName;
 var address = run ? new Uri(args[0]) : new Uri("http://127.0.0.1:11434/");
-if (!address.IsLoopback || address.Scheme != Uri.UriSchemeHttp)
-    throw new ArgumentException("Local Ollama only");
+if (!address.IsLoopback || address.Scheme != Uri.UriSchemeHttp) throw new ArgumentException("Local Ollama only");
 
 using var http = new HttpClient { BaseAddress = address, Timeout = TimeSpan.FromMinutes(10) };
-var digest = "";
-if (run)
-{
-    using var tags = JsonDocument.Parse(await http.GetStringAsync("api/tags"));
-    digest = tags.RootElement.GetProperty("models").EnumerateArray()
-        .Single(model => model.GetProperty("name").GetString() == tag)
-        .GetProperty("digest").GetString()!;
-}
-
+var digest = run ? await ReadDigestAsync(http, tag) : "";
 var llm = new OllamaStageReader(http, tag);
 using var classifier = run ? new OnnxStageClassifier(ClassifierPath()) : null;
-var readerAssembly = typeof(OllamaStageReader).Assembly;
-var resource = readerAssembly.GetManifestResourceNames()
-    .Single(name => name.EndsWith("stage-prompt.txt", StringComparison.Ordinal));
-using var promptStream = readerAssembly.GetManifestResourceStream(resource)!;
-var promptDigest = Convert.ToHexString(SHA256.HashData(promptStream));
-
-// The plain and dated-role cohorts pinned by RealShapeSetTests. Later cohorts have different news.
-var cases = SyntheticCaseGenerator.RealShape()
-    .Take(SyntheticCaseGenerator.RealShapeCount + SyntheticCaseGenerator.DatedRoleCases.Length).ToList();
+var promptDigest = PromptDigest();
+var cases = SyntheticCaseGenerator.RealShape().Take(SyntheticCaseGenerator.RealShapeCount + SyntheticCaseGenerator.DatedRoleCases.Length).ToList();
 var inputDigest = SyntheticCaseGenerator.Digest([.. cases.Select(sample => sample.Case)]);
-if (inputDigest != "2B48293059CBFC3D")
-    throw new InvalidOperationException("Synthetic input revision mismatch");
+if (inputDigest != "2B48293059CBFC3D") throw new InvalidOperationException("Synthetic input revision mismatch");
 
-var cache = Directory.CreateDirectory(Path.Combine(output, "cache")).FullName;
+var ctx = new RunContext(run, output, Directory.CreateDirectory(Path.Combine(output, "cache")).FullName, digest, inputDigest, promptDigest, llm, classifier);
+var (fixtures, rows) = await RunAllAsync(cases, ctx);
+if (fixtures.Count != 42) throw new InvalidOperationException("Expected 42 items");
 var options = new JsonSerializerOptions { WriteIndented = true };
-var rows = new List<object>();
-var fixtures = new List<object>();
-foreach (var sample in cases)
+File.WriteAllText(Path.Combine(output, "fixtures.json"), JsonSerializer.Serialize(new { inputDigest, items = fixtures }, options));
+Console.WriteLine($"fixture items {fixtures.Count} cases {cases.Count} arms {fixtures.Count * 2} digest {inputDigest}");
+if (run) File.WriteAllText(Path.Combine(output, "results.json"), JsonSerializer.Serialize(new { inputDigest, digest, promptDigest, rows }, options));
+return 0;
+
+static async Task<string> ReadDigestAsync(HttpClient http, string tag)
+{
+    using var tags = JsonDocument.Parse(await http.GetStringAsync("api/tags"));
+    return tags.RootElement.GetProperty("models").EnumerateArray().Single(m => m.GetProperty("name").GetString() == tag).GetProperty("digest").GetString()!;
+}
+
+static string PromptDigest()
+{
+    var asm = typeof(OllamaStageReader).Assembly;
+    var resource = asm.GetManifestResourceNames().Single(n => n.EndsWith("stage-prompt.txt", StringComparison.Ordinal));
+    using var stream = asm.GetManifestResourceStream(resource)!;
+    return Convert.ToHexString(SHA256.HashData(stream));
+}
+
+static async Task<(List<object> Fixtures, List<object> Rows)> RunAllAsync(IReadOnlyList<RealShapeCase> cases, RunContext ctx)
+{
+    var fixtures = new List<object>();
+    var rows = new List<object>();
+    foreach (var sample in cases)
+    {
+        var (f, r) = await RunCaseAsync(sample, ctx);
+        fixtures.AddRange(f);
+        rows.AddRange(r);
+    }
+    return (fixtures, rows);
+}
+
+static async Task<(List<object> Fixtures, List<object> Rows)> RunCaseAsync(RealShapeCase sample, RunContext ctx)
 {
     var input = TxtCaseReader.ReadFiles(sample.Case.Files);
     var truth = sample.Case.Candidates.Single();
-    var idInFile = new ProfileId(truth.ProfileId);
-    var profile = input.Profiles[idInFile];
-    var items = input.NewsByProfileId[idInFile];
-    if (items.Count != sample.News.Count)
-        throw new InvalidOperationException("Item count mismatch");
-
-    for (int i = 0; i < items.Count; i++)
+    var profile = input.Profiles[new ProfileId(truth.ProfileId)];
+    var items = input.NewsByProfileId[new ProfileId(truth.ProfileId)];
+    if (items.Count != sample.News.Count) throw new InvalidOperationException("Item count mismatch");
+    var fixtures = new List<object>();
+    var rows = new List<object>();
+    for (var i = 0; i < items.Count; i++)
     {
-        var item = items[i];
-        var docForms = profile.Names.Where(name => name.Length >= 2 && item.Text.Contains(name, StringComparison.Ordinal)).ToArray();
-        if (docForms.Length != 1 || docForms.SequenceEqual(profile.Names) || item.Title != sample.News[i].Title)
-            throw new InvalidOperationException("Unexpected document forms or item ordering");
-
-        // Dated-role articles share an indictment headline. The reference follows the person's role in the body.
-        var gold = sample.News[i].Stage;
-        if (truth.Tags.Any(tag => tag is "dated-role:ChildVictim" or "dated-role:ChildJudge"))
-            gold = LegalStage.Unknown;
-        else if (truth.Tags.Any(tag => tag is "dated-role:ChildDirector" or "dated-role:AdultDirector"))
-            gold = LegalStage.Convicted;
-
-        var id = sample.Case.Id + "-" + (i + 1);
-        fixtures.Add(new { id, stage = gold.ToString(), names = profile.Names.Count, forms = docForms.Length });
-        if (!run) continue;
-
-        foreach (var arm in new[] { "document", "profile" })
-        {
-            IReadOnlyList<string> names = arm == "document" ? docForms : profile.Names;
-            var filename = Path.Combine(cache, id + "-" + arm + ".json");
-            var key = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
-                new { item.Text, names, digest, inputDigest, promptDigest })));
-            Cached answer;
-            if (File.Exists(filename))
-            {
-                answer = JsonSerializer.Deserialize<Cached>(File.ReadAllText(filename))!;
-                if (answer.Key != key)
-                    throw new InvalidOperationException("Stale answer cache");
-            }
-            else
-            {
-                try
-                {
-                    var result = llm.Read(item.Text, names) ?? throw new InvalidDataException("Missing stage");
-                    answer = new Cached(key, result.Stage);
-                }
-                catch (Exception ex) when (ex is TimeoutException or HttpRequestException or InvalidDataException)
-                {
-                    var failure = new { id, arm, model = digest, error = ex.GetType().Name };
-                    File.AppendAllText(Path.Combine(output, "missing.jsonl"), JsonSerializer.Serialize(failure) + Environment.NewLine);
-                    Console.Error.WriteLine($"Incomplete pair ({ex.GetType().Name})");
-                    return 2;
-                }
-
-                File.WriteAllText(filename + ".tmp", JsonSerializer.Serialize(answer));
-                File.Move(filename + ".tmp", filename);
-            }
-
-            // Both arms give the rules and classifier the actual Profile names.
-            var condition = SourceConditions.Determine(profile, false, NewsStageReading.Read([item.Text], profile.Names, [classifier!, new Replay(answer.Stage)]), DateOnly.FromDateTime(DateTime.UtcNow))
-                .Single(result => result.Type == ListType.AdverseMedia);
-            var readers = condition.StageReaders!;
-            if (readers.Count != 3 || readers.Any(reader => reader.Stage == null))
-                throw new InvalidOperationException("Missing reader");
-
-            var decided = condition.LegalStageBasis == "STAGE_VOTE_UNANIMOUS";
-            rows.Add(new
-            {
-                id, arm, gold = gold.ToString(),
-                rules = readers.Single(reader => reader.Reader == "rules").Stage.ToString(),
-                classifier = readers.Single(reader => reader.Reader == "classifier").Stage.ToString(),
-                llm = answer.Stage.ToString(), decided, right = decided && condition.LegalStage == gold
-            });
-        }
+        var item = new CaseItem(sample, truth, profile, items[i], sample.News[i], i);
+        fixtures.Add(item.Fixture());
+        if (ctx.Run) rows.AddRange(await EvaluateArmsAsync(item, ctx));
     }
+    return (fixtures, rows);
 }
 
-if (fixtures.Count != 42) throw new InvalidOperationException("Expected 42 items");
-File.WriteAllText(Path.Combine(output, "fixtures.json"), JsonSerializer.Serialize(new { inputDigest, items = fixtures }, options));
-Console.WriteLine($"fixture items {fixtures.Count} cases {cases.Count} arms {fixtures.Count * 2} digest {inputDigest}");
-if (run)
-    File.WriteAllText(Path.Combine(output, "results.json"), JsonSerializer.Serialize(new { inputDigest, digest, promptDigest, rows }, options));
-return 0;
+static Task<List<object>> EvaluateArmsAsync(CaseItem item, RunContext ctx)
+{
+    var rows = new List<object>();
+    foreach (var arm in new[] { "document", "profile" })
+        rows.Add(EvaluateArm(item, arm, ctx));
+    return Task.FromResult(rows);
+}
+
+static object EvaluateArm(CaseItem item, string arm, RunContext ctx)
+{
+    var request = new ArmRequest(item, arm, arm == "document" ? item.DocForms : item.Profile.Names);
+    var answer = LoadOrRead(request, ctx);
+    var reading = NewsStageReading.Read([item.Item.Text], item.Profile.Names, [ctx.Classifier!, new Replay(answer.Stage)]);
+    var condition = SourceConditions.Determine(new ListedProfile(item.Profile, false, ListFlags.None), reading, DateOnly.FromDateTime(DateTime.UtcNow)).Single(r => r.Type == ListType.AdverseMedia);
+    var readers = condition.StageReaders!;
+    if (readers.Count != 3 || readers.Any(r => r.Stage == null)) throw new InvalidOperationException("Missing reader");
+    var decided = condition.LegalStageBasis == "STAGE_VOTE_UNANIMOUS";
+    return new
+    {
+        id = item.Id,
+        arm,
+        gold = item.Gold.ToString(),
+        rules = readers.Single(r => r.Reader == "rules").Stage.ToString(),
+        classifier = readers.Single(r => r.Reader == "classifier").Stage.ToString(),
+        llm = answer.Stage.ToString(),
+        decided,
+        right = decided && condition.LegalStage == item.Gold,
+    };
+}
+
+static Cached LoadOrRead(ArmRequest req, RunContext ctx)
+{
+    var filename = Path.Combine(ctx.Cache, $"{req.Item.Id}-{req.Arm}.json");
+    var key = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
+        new { req.Item.Item.Text, names = req.Names, digest = ctx.Digest, inputDigest = ctx.InputDigest, promptDigest = ctx.PromptDigest })));
+    if (File.Exists(filename))
+    {
+        var cached = JsonSerializer.Deserialize<Cached>(File.ReadAllText(filename))!;
+        return cached.Key == key ? cached : throw new InvalidOperationException("Stale answer cache");
+    }
+    var answer = ReadFresh(req, key, ctx);
+    File.WriteAllText(filename + ".tmp", JsonSerializer.Serialize(answer));
+    File.Move(filename + ".tmp", filename);
+    return answer;
+}
+
+static Cached ReadFresh(ArmRequest req, string key, RunContext ctx)
+{
+    try
+    {
+        var result = ctx.Llm.Read(req.Item.Item.Text, req.Names) ?? throw new InvalidDataException("Missing stage");
+        return new Cached(key, result.Stage);
+    }
+    catch (Exception ex) when (ex is TimeoutException or HttpRequestException or InvalidDataException)
+    {
+        var failure = new { id = req.Item.Id, arm = req.Arm, model = ctx.Digest, error = ex.GetType().Name };
+        File.AppendAllText(Path.Combine(ctx.Output, "missing.jsonl"), JsonSerializer.Serialize(failure) + Environment.NewLine);
+        Console.Error.WriteLine($"Incomplete pair ({ex.GetType().Name})");
+        Environment.Exit(2);
+        throw;
+    }
+}
 
 static string ClassifierPath()
 {
     if (Environment.GetEnvironmentVariable("AML_STAGE_MODEL") is string path) return path;
-    var training = Environment.GetEnvironmentVariable("AML_TRAIN")
-        ?? throw new ArgumentException("Set AML_STAGE_MODEL to aml47's ONNX directory, or set AML_TRAIN");
+    var training = Environment.GetEnvironmentVariable("AML_TRAIN") ?? throw new ArgumentException("Set AML_STAGE_MODEL to aml47's ONNX directory, or set AML_TRAIN");
     return Path.Combine(training, "downloads", "aml47", "onnx");
 }
 
+sealed record ArmRequest(CaseItem Item, string Arm, IReadOnlyList<string> Names);
+
 sealed record Cached(string Key, LegalStage Stage);
+
+sealed record RunContext(bool Run, string Output, string Cache, string Digest, string InputDigest, string PromptDigest, OllamaStageReader Llm, OnnxStageClassifier? Classifier);
+
+sealed record CaseItem(RealShapeCase Sample, CandidateTruth Truth, SourceProfile Profile, NewsItem Item, RealShapeNews News, int Index)
+{
+    public string Id => $"{Sample.Case.Id}-{Index + 1}";
+
+    public string[] DocForms => Profile.Names.Where(n => n.Length >= 2 && Item.Text.Contains(n, StringComparison.Ordinal)).ToArray();
+
+    public LegalStage Gold =>
+        Truth.Tags.Any(t => t is "dated-role:ChildVictim" or "dated-role:ChildJudge") ? LegalStage.Unknown
+        : Truth.Tags.Any(t => t is "dated-role:ChildDirector" or "dated-role:AdultDirector") ? LegalStage.Convicted
+        : News.Stage;
+
+    public object Fixture()
+    {
+        if (DocForms.Length != 1 || DocForms.SequenceEqual(Profile.Names) || Item.Title != News.Title)
+            throw new InvalidOperationException("Unexpected document forms or item ordering");
+        return new { id = Id, stage = Gold.ToString(), names = Profile.Names.Count, forms = DocForms.Length };
+    }
+}
 
 sealed class Replay(LegalStage stage) : IStageReader
 {

@@ -154,8 +154,8 @@ public class NotesAgeTests
         Assert.Null(TemporalConsistency.ImplausibleAgeInNotes(Customer(), Profile(text) with { DatesOfBirth = [new PartialDate(1970)] }));
         Assert.Null(TemporalConsistency.ImplausibleAgeInNotes(Customer() with { DateOfBirth = new PartialDate(2002) }, Profile(text)));
         Assert.NotNull(TemporalConsistency.ImplausibleAgeInNotes(Customer(), Profile("Chang Wen-hua was born in 1960. " + text)));
-        var id = new Document("TW_NATIONAL_ID", "A123456789", "TW");
-        var r = IdentityDecisionPolicy.Decide(Customer(id), Profile(text) with { Documents = [id] }, []);
+        var id = new PartyIdentification("TW_NATIONAL_ID", "A123456789", "TW");
+        var r = IdentityDecisionPolicy.Decide(Customer(id), Profile(text) with { Identifications = [id] }, []);
         Assert.Equal((IdentityDecision.ProbableMatch, 2), (r.Decision, r.Stage3Row));
         Assert.Contains(ReasonCodes.AgeImplausibleAtDocument, r.ReasonCodes);
     }

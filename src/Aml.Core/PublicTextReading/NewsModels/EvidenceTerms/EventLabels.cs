@@ -17,6 +17,9 @@ public static class EventLabels
 
     public static string Kind(string label) => label.Split('-')[0];
 
-    public static string Of(NewsModelEvent e) => e.Type == NewsEventType.PriorRecord ? "prior"
-        : e.Certainty == NewsCertainty.Stated ? e.Type.ToString() : $"{e.Type}-{e.Certainty}";
+    public static string Of(NewsModelEvent e)
+    {
+        if (e.Type == NewsEventType.PriorRecord) return "prior";
+        return e.Certainty == NewsCertainty.Stated ? e.Type.ToString() : $"{e.Type}-{e.Certainty}";
+    }
 }

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Aml.Core.PartiesAndLists.Profiles;
+using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Normalization;
 using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
@@ -17,7 +18,7 @@ internal static partial class ProfileListingReader
     internal static List<OfficialListEntry> OfficialLists(ProfileTables tables)
     {
         var rows = tables.Table("名單資訊").Where(r => r[0] != OfficialListHeaderCell).ToList();
-        if (rows.Any(r => r.Length < OfficialListRowCells)) tables.Findings.Add($"{Unparseable}:名單資訊");
+        if (rows.Any(r => r.Length < OfficialListRowCells)) tables.Findings.Add(Finding.Of(Unparseable, "名單資訊"));
         return [.. rows.Where(r => r.Length >= OfficialListRowCells)
             .Select(r => new OfficialListEntry(r[0], r[1], r[2], SourceValues.NullIfPlaceholder(r[4])))];
     }

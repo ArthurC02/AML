@@ -54,9 +54,9 @@ public sealed partial class SyntheticCaseGenerator
         var list = ListSideOf(kind, c, i);
         var profileId = $"79{++profileSeq:000000}";
         List<string> tags = ["adv:" + kind.Code, .. VariationTag(kind.Code, i) is { } tag ? new[] { tag } : []];
-        var fields = new ExpectedProfile(list.Names, list.Gender, list.Dobs, list.Citizenship ? ["TW"] : [], [.. list.Documents.Select(d => d.Number)], "Active", null);
+        var fields = new ExpectedProfile(list.Names, list.Gender, list.Dobs, list.Citizenship ? ["TW"] : [], [.. list.Identifications.Select(d => d.Number)], "Active", null);
         var truth = new CandidateTruth(profileId, RecordKind.Sanction, kind.SamePerson, ListType.Sanction, true, null, tags, fields, list.Names.Count > 1 ? 2 : 1);
-        var (subjectFile, subject) = AdversarialSubject(c, DocumentShown(kind.Code, c));
+        var (subjectFile, subject) = AdversarialSubject(c, IdentificationShown(kind.Code, c));
         var files = new Dictionary<string, string>
         {
             ["客戶-背景資料.txt"] = subjectFile,
@@ -79,7 +79,7 @@ public sealed partial class SyntheticCaseGenerator
 
     private static string Spelled(string roman) => roman.Replace("-", "", StringComparison.Ordinal).ToUpperInvariant();
 
-    private static (string Kind, string Number, string Issuing) DocumentShown(string code, Person c) => code switch
+    private static (string Kind, string Number, string Issuing) IdentificationShown(string code, Person c) => code switch
     {
         "NUMBER_OTHER_TYPE" or "NUMBER_OTHER_COUNTRY" or "RECYCLED_WITH_DOB_GENDER" or "RECYCLED_BARE" or "RECYCLED_SAME_YEAR" or "C_PASSPORT_RENEWED" => ("護照", c.Passport, "[TW] Taiwan"),
         "NUMBER_NO_COUNTRY" or "C_NUMBER_NO_COUNTRY" => ("護照", c.Passport, "-"),
@@ -107,7 +107,7 @@ public sealed partial class SyntheticCaseGenerator
         if (l.Citizenship) lines.AddRange(["國家資料:", "編號\t類型\t國家", "1\tCitizenship\tTaiwan"]);
         if (l.Address is { } a) lines.AddRange(["地址:", "編號\t地址\t城市\t國家", $"1\t{a}\t-\tTaiwan"]);
         if (l.Dobs.Count > 0) lines.AddRange(["日期:", "編號\t類型\t日期", .. l.Dobs.Select((d, i) => $"{i + 1}\tDate of Birth\t{Precisely(d)}")]);
-        if (l.Documents.Count > 0) lines.AddRange(["身分證明:", "編號\t類型\t號碼\t國家", .. l.Documents.Select((d, i) => $"{i + 1}\t{d.Type}\t{d.Number}\t{d.Country}")]);
+        if (l.Identifications.Count > 0) lines.AddRange(["身分證明:", "編號\t類型\t號碼\t國家", .. l.Identifications.Select((d, i) => $"{i + 1}\t{d.Type}\t{d.Number}\t{d.Country}")]);
         lines.AddRange(["類別:", "編號\t描述1\t描述2", "1\tSanctions Lists\t", "名單資訊:", "機關\t名單\t狀態\t決定日期\t罪名",
             "Sample Ministry of Finance\tSample Sanctions List\tActive\t2024/5/1\t-"]);
         return string.Concat(lines.Select(x => x + "\n"));

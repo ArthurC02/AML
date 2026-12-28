@@ -24,7 +24,7 @@ public static class CaseSchemas
         ["revision-line"] = typeof(RevisionLine),
         ["case-detail"] = typeof(CaseDetail),
         ["case-summary"] = typeof(CaseSummary),
-        ["hit-summary"] = typeof(HitSummary),
+        ["alert-summary"] = typeof(AlertSummary),
         ["case-page"] = typeof(CasePage),
     };
 

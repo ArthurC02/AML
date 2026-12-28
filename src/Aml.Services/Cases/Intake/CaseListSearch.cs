@@ -13,11 +13,11 @@ public static class CaseListSearch
     public static async Task<IReadOnlyDictionary<string, string>> FilesAsync(ListService lists, ScreenedSubject subject, IEnumerable<string> sentFileNames,
         CancellationToken ct)
     {
-        var found = await lists.SearchAsync(subject, IdentityDecisionPolicy.SearchDocuments(subject), ct).ConfigureAwait(false);
+        var found = await lists.SearchAsync(subject, IdentityDecisionPolicy.SearchIdentifications(subject), ct).ConfigureAwait(false);
         var sent = sentFileNames.Select(ProfileFiles.IdOf).OfType<ProfileId>().ToHashSet();
         var files = new Dictionary<string, string>(StringComparer.Ordinal) { [ListSearchFile.FileName] = ListSearch.Write(found.Snapshot) };
-        foreach (var c in found.Snapshot.Candidates.Where(c => !sent.Contains(c.ProfileId) && found.Texts.ContainsKey(c.ProfileId)))
-            files[ProfileFiles.FileName(c.ProfileId)] = found.Texts[c.ProfileId];
+        foreach (var id in found.Snapshot.Candidates.Select(c => c.ProfileId).Where(id => !sent.Contains(id) && found.Texts.ContainsKey(id)))
+            files[ProfileFiles.FileName(id)] = found.Texts[id];
         return files;
     }
 }

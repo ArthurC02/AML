@@ -20,9 +20,9 @@ public class EvidenceAgainstWithoutSupportTests
     private static readonly SourceProfile Person = Listed() with { Gender = null };
     private static readonly SourceProfile Stateless = Person with { Citizenship = [] };
     private static readonly SourceProfile OtherName = Person with { Names = ["張文懷"] };
-    private static readonly SourceProfile SuspectIds = Person with { Documents = [NationalId with { Number = "A123456798" }, NationalId with { Number = "A124556788" }] };
+    private static readonly SourceProfile SuspectIds = Person with { Identifications = [NationalId with { Number = "A123456798" }, NationalId with { Number = "A124556788" }] };
 
-    private static readonly Document Passport = new("PASSPORT", "P1234567", "TW");
+    private static readonly PartyIdentification Passport = new("PASSPORT", "P1234567", "TW");
 
     private static NewsItem Item(string text) => News(text, new(2026, 11, 20)) with { ItemId = null };
 
@@ -35,14 +35,14 @@ public class EvidenceAgainstWithoutSupportTests
         { "one stated difference", Subject, Person, Woman, Review, true },
         { "a difference beside LOW support", Subject, Births(Year), Woman, Review, false },
         { "PROBABLE_MATCH", Subject, Births(Born) with { Gender = Gender.Male }, null, ProbableMatch, false },
-        { "source-quality concern", Subject, Person with { Findings = [$"{Findings.Unparseable}:Address"] }, Woman, Review, false },
-        { "suspect national IDs", Subject with { Document = NationalId }, SuspectIds, Woman, Review, false },
+        { "source-quality concern", Subject, Person with { Findings = [Finding.Of(Findings.Unparseable, "Address")] }, Woman, Review, false },
+        { "suspect national IDs", Subject with { Identification = NationalId }, SuspectIds, Woman, Review, false },
         { "calendar pattern", Subject, Births(new PartialDate(1991, 5, 20)), Woman, Review, false },
         { "scattered birth dates", Subject, Births(new(1979), Year, new(1981)), Woman, Review, false },
         { "a difference that tells nothing", Subject, Person with { Citizenship = ["JP"] }, null, Review, false },
         { "death before account opening", Subject with { AccountOpenedOn = new(2021, 1, 1) }, Person with { DateOfDeath = new(2020, 1, 1) }, Woman, Review, true },
         { "hard conflict", Subject, Person with { Gender = Gender.Female }, null, NoMatch, false },
-        { "MATCH", Subject with { Document = Passport }, Person with { Documents = [Passport] }, null, Match, false },
+        { "MATCH", Subject with { Identification = Passport }, Person with { Identifications = [Passport] }, null, Match, false },
         { "legal person against an organisation", Subject with { PartyType = "公司" }, Person with { RecordType = "Entity" }, Woman, Review, false },
         { "person against an organisation", Subject, Person with { RecordType = "Entity" }, Woman, Review, false },
     };

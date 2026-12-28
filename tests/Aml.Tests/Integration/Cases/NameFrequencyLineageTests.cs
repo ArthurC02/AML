@@ -7,6 +7,7 @@ using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
+using Aml.Core.SharedKernel.Normalization;
 using Aml.Services.Cases;
 using Aml.Services.PublicTextReading.Stages;
 using Dapper;
@@ -34,19 +35,19 @@ public sealed class NameFrequencyLineageTests : ServiceTestBase
         var c = await Service(limit).CreateAsync("s", new TriggerEventId($"evt-{limit}"), Input(), ct);
 
         var record = (await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!;
-        var identity = Assert.Single(record.Result.Hits).Identity;
+        var identity = Assert.Single(record.Result.Alerts).Identity;
         Assert.Equal(limit is null ? (IdentityDecision.Match, code) : (IdentityDecision.ProbableMatch, "CONSISTENT_AT_AVAILABLE_PRECISION"),
             (identity.Decision, identity.ReasonCodes[0]));
         Assert.DoesNotContain("FS_WEIGHT_MATCH", identity.ReasonCodes);
         Assert.Equal([new NameFrequencyUse("TW", "tw-name-statistics.txt", 5, stored)], record.Lineage!.NameFrequency);
 
         await using var db = await _db.OpenAsync(ct);
-        Assert.Equal(1, await db.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM hit_reason WHERE case_id = @caseId AND reason_code = @code", new { caseId = c.CaseId.ToString(), code }));
+        Assert.Equal(1, await db.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM alert_reason WHERE case_id = @caseId AND reason_code = @code", new { caseId = c.CaseId.ToString(), code }));
         var note = string.Create(CultureInfo.InvariantCulture, $"依 TW 姓名統計，讀法 阮＋彥澄：姓氏 49,289 人，名字在前 100 名外（以 4,094 人計），估計同名同姓 43.2 人，上限 {stored}");
-        Assert.Equal(note, Assert.Single(record.Result.Hits).Identity.Evidence[EvidenceGroup.Name].Note);
+        Assert.Equal(note, Assert.Single(record.Result.Alerts).Identity.Evidence[EvidenceGroup.Name].Note);
 
         var common = $"姓名常見，不以姓名與出生日期直接認定：{note}（COMMON_NAME_NO_DIRECT_MATCH）。";
-        Assert.Equal(limit is not null, Assert.Single(record.Explanation!.Hits).Summary.AgreementsAndDifferences.Contains(common, StringComparison.Ordinal));
+        Assert.Equal(limit is not null, Assert.Single(record.Explanation!.Alerts).Summary.AgreementsAndDifferences.Contains(common, StringComparison.Ordinal));
     }
 
     [Theory]
@@ -57,14 +58,14 @@ public sealed class NameFrequencyLineageTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var c = await Service(limit).CreateAsync("s", new TriggerEventId($"evt-nodob-{limit}"), Input(profileBirthDate: false), ct);
 
-        var hit = Assert.Single((await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!.Explanation!.Hits);
-        Assert.Equal(wouldMatch, hit.WouldChangeIf.Any(w => w is { Field: EvidenceGroup.DateOfBirth, Assumption: Assumption.Agree, Decision: IdentityDecision.Match }
+        var alert = Assert.Single((await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!.Explanation!.Alerts);
+        Assert.Equal(wouldMatch, alert.WouldChangeIf.Any(w => w is { Field: EvidenceGroup.DateOfBirth, Assumption: Assumption.Agree, Decision: IdentityDecision.Match }
             && w.ReasonCode == DirectNameBirthMatch.Reason));
     }
 
     private CaseService Service(int? limit)
     {
-        var rules = new IdentityRules(limit is { } l ? NameFrequencyPolicy.Default.With("TW", new NameFrequencySettings(5, l)) : null);
+        var rules = new IdentityRules(limit is { } l ? NameFrequencyPolicy.Default.With(CountryCode.Taiwan, new NameFrequencySettings(5, l)) : null);
         return TestCases.Service(_cases, TimeProvider.System, new CaseReading(new InProcessNewsStageReadings([], TimeProvider.System), rules));
     }
 }

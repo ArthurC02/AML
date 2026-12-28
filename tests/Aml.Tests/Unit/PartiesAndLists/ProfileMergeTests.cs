@@ -11,12 +11,12 @@ namespace Aml.Tests.Unit.PartiesAndLists;
 [Unit(typeof(ProfileMerge))]
 public class ProfileMergeTests
 {
-    private static readonly Document X = new("PASSPORT", "P00123456", "TW");
-    private static readonly Document Y = new("PASSPORT", "P00654321", "TW");
-    private static readonly Document Z = new("PASSPORT", "P00777777", "TW");
-    private static readonly Document Ambiguous = X with { IssuingCountryAmbiguous = true };
+    private static readonly PartyIdentification X = new("PASSPORT", "P00123456", "TW");
+    private static readonly PartyIdentification Y = new("PASSPORT", "P00654321", "TW");
+    private static readonly PartyIdentification Z = new("PASSPORT", "P00777777", "TW");
+    private static readonly PartyIdentification Ambiguous = X with { IssuingCountryAmbiguous = true };
 
-    private static SourceProfile Profile(string id, Gender? gender, params Document[] docs) => Keyed(id, "張文華") with { Gender = gender, Documents = docs };
+    private static SourceProfile Profile(string id, Gender? gender, params PartyIdentification[] docs) => Keyed(id, "張文華") with { Gender = gender, Identifications = docs };
 
     private static ProfileRelationship SameAs(string id, string relation = "Same As") => new(new(id), "張文華", relation);
 
@@ -26,13 +26,13 @@ public class ProfileMergeTests
 
     private static string Json(MergeResult r) => JsonSerializer.Serialize(r, AmlJson.Options);
 
-    public static TheoryData<Document> PersonDocuments => [X, TaiwanId];
+    public static TheoryData<PartyIdentification> PersonIdentifications => [X, TaiwanId];
 
     [Theory]
-    [MemberData(nameof(PersonDocuments))]
-    public void Profiles_merge_on_a_shared_document_or_a_recorded_link_never_on_name(Document shared)
+    [MemberData(nameof(PersonIdentifications))]
+    public void Profiles_merge_on_a_shared_document_or_a_recorded_link_never_on_name(PartyIdentification shared)
     {
-        var groups = ProfileMerge.Group([Profile("1", null, shared), Keyed("2", "Chang Wen-hua").Holding(shared), Profile("3", null), Profile("4", null) with { Relationships = [SameAs("5")] }, Profile("5", null)]);
+        var groups = ProfileMerge.Resolve([Profile("1", null, shared), Keyed("2", "Chang Wen-hua").Holding(shared), Profile("3", null), Profile("4", null) with { Relationships = [SameAs("5")] }, Profile("5", null)]).Groups;
         Assert.Equal([("DJ:1,DJ:2", ProfileMerge.SharedDocument), ("DJ:4,DJ:5", ProfileMerge.SourceLink)],
             groups.Select(g => (string.Join(",", g.ProfileKeys.Select(k => k.ToString())), g.Basis.Single())).Order());
         Assert.Contains(groups, g => g.ProfileIds.SequenceEqual([new ProfileId("1"), new ProfileId("2")]));
@@ -65,14 +65,14 @@ public class ProfileMergeTests
     }
 
     [Theory]
-    [MemberData(nameof(PersonDocuments))]
-    public void A_conflicting_member_reached_through_a_link_is_refused_and_recorded(Document shared)
+    [MemberData(nameof(PersonIdentifications))]
+    public void A_conflicting_member_reached_through_a_link_is_refused_and_recorded(PartyIdentification shared)
     {
         const string conflict = "MERGE_GENDER_CONFLICT(DJ:A,DJ:C)";
         var (b, c) = (Profile("B", null, shared) with { Names = ["Chang Wen-hua"], Relationships = [SameAs("C")] }, Profile("C", Gender.Female) with { Names = ["張文樺"] });
         var r = ProfileMerge.Resolve([Profile("A", Gender.Male, shared), b, c]);
         Assert.Empty(r.Groups);
-        Assert.Equal([Shared("A", "B", conflict) with { DocumentKey = shared == X ? "PASSPORT|TW|P00123456" : "TW_NATIONAL_ID|TW|A123456789" }, Linked("B", "C", conflict)], r.Rejected);
+        Assert.Equal([Shared("A", "B", conflict) with { IdentificationKey = shared == X ? "PASSPORT|TW|P00123456" : "TW_NATIONAL_ID|TW|A123456789" }, Linked("B", "C", conflict)], r.Rejected);
     }
 
     [Theory]
@@ -101,15 +101,15 @@ public class ProfileMergeTests
         ]);
         Assert.Equal([Shared("1", "2"), Linked("1", "3")], Assert.Single(r.Groups).Edges);
         Assert.Empty(r.Rejected);
-        Assert.Empty(ProfileMerge.Group([Profile("1", null) with { Relationships = [SameAs("1")] }]));
+        Assert.Empty(ProfileMerge.Resolve([Profile("1", null) with { Relationships = [SameAs("1")] }]).Groups);
     }
 
     [Theory]
-    [MemberData(nameof(PersonDocuments))]
-    public void A_group_over_ten_members_merges_nothing(Document shared)
+    [MemberData(nameof(PersonIdentifications))]
+    public void A_group_over_ten_members_merges_nothing(PartyIdentification shared)
     {
         IEnumerable<SourceProfile> Members(int count) => Enumerable.Range(1, count).Select(i => Profile($"{i:D2}", null, shared));
-        Assert.Equal(9, Assert.Single(ProfileMerge.Group(Members(10))).Edges.Count);
+        Assert.Equal(9, Assert.Single(ProfileMerge.Resolve(Members(10)).Groups).Edges.Count);
         var eleven = ProfileMerge.Resolve(Members(11));
         Assert.Empty(eleven.Groups);
         Assert.Equal(Enumerable.Repeat(ProfileMerge.OversizedGroup, 10), eleven.Rejected.Select(e => e.Conflict));
@@ -129,9 +129,9 @@ public class ProfileMergeTests
     [InlineData("TW_RESIDENT_CERTIFICATE", "F0938271", "TW", "TW_RESIDENT_CERTIFICATE|TW|F0938271")]
     public void Only_a_real_number_of_a_recognised_type_and_country_gives_a_merge_key(string? type, string number, string? country, string? key)
     {
-        var document = new Document(type, number, country);
-        Assert.Equal(key, MergeKey(document, document));
-        Assert.Equal(key is null ? 0 : 1, ProfileMerge.Group([Profile("1", null, document), Profile("2", null, document), Profile("3", null, document)]).Count);
+        var identification = new PartyIdentification(type, number, country);
+        Assert.Equal(key, MergeKey(identification, identification));
+        Assert.Equal(key is null ? 0 : 1, ProfileMerge.Resolve([Profile("1", null, identification), Profile("2", null, identification), Profile("3", null, identification)]).Groups.Count);
     }
 
     [Fact]
@@ -142,5 +142,5 @@ public class ProfileMergeTests
         Assert.Equal("IMO_NUMBER||9123456", MergeKey(new("IMO_NUMBER", "IMO 9123456", "PA"), new("IMO_NUMBER", "9123456", "LR")));
     }
 
-    private static string? MergeKey(Document a, Document b) => ProfileMerge.Resolve([Profile("1", null, a), Profile("2", null, b)]).Groups.SingleOrDefault()?.Edges.Single().DocumentKey;
+    private static string? MergeKey(PartyIdentification a, PartyIdentification b) => ProfileMerge.Resolve([Profile("1", null, a), Profile("2", null, b)]).Groups.SingleOrDefault()?.Edges.Single().IdentificationKey;
 }

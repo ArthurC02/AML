@@ -38,7 +38,11 @@ internal sealed partial class StageEvidence(string text, IReadOnlyList<string> f
     private bool HoldsAForm((int Start, int End) sentence) =>
         forms.Any(f => text.AsSpan(sentence.Start, sentence.End - sentence.Start).Contains(f, StringComparison.Ordinal));
 
-    private string Gap(int from, int to) => to <= from ? "" : string.IsNullOrWhiteSpace(text[from..to]) ? " " : "…";
+    private string Gap(int from, int to)
+    {
+        if (to <= from) return "";
+        return string.IsNullOrWhiteSpace(text[from..to]) ? " " : "…";
+    }
 
     internal static List<int> WithinBudget(List<int> lengths, int budget)
     {

@@ -66,7 +66,7 @@ public class CaseReaderHtmlTests
         </table></body></html>
         """;
 
-    private static void AssertNoneUnread(CaseInput input) => Assert.DoesNotContain(input.Subject.Findings, f => f.StartsWith("UNSUPPORTED_ATTACHMENT", StringComparison.Ordinal));
+    private static void AssertNoneUnread(CaseInput input) => Assert.DoesNotContain(input.Subject.Findings.Written(), f => f.StartsWith("UNSUPPORTED_ATTACHMENT", StringComparison.Ordinal));
 
     [Fact]
     public void AUG_03_15_html_pages_give_the_same_result_as_the_export()
@@ -75,16 +75,16 @@ public class CaseReaderHtmlTests
         var (input, a) = EditedCaseAnalysis.Analyse(new EditedCase("GC-03").Without(Customer).Without(Profile("90000031")).With(CustomerHtml, Customer03).With(Profile31Html, Profile03));
 
         var (s, es) = (input.Subject, export.Subject);
-        Assert.Equal((Gender.Female, es.DateOfBirth, es.Document, es.Occupation, es.PartyType), (s.Gender, s.DateOfBirth, s.Document, s.Occupation, s.PartyType));
-        Assert.Equal([es.Names, es.Nationalities, es.Findings], [s.Names, s.Nationalities, s.Findings]);
+        Assert.Equal((Gender.Female, es.DateOfBirth, es.Identification, es.Occupation, es.PartyType), (s.Gender, s.DateOfBirth, s.Identification, s.Occupation, s.PartyType));
+        Assert.Equal([es.Names, es.Nationalities, es.Findings.Written()], [s.Names, s.Nationalities, s.Findings.Written()]);
         var (p, ep) = (input.Profiles[new("90000031")], export.Profiles[new("90000031")]);
         Assert.Equal((ep.ProfileKey, ep.Gender, ep.RecordType, ep.OfficialList), (p.ProfileKey, p.Gender, p.RecordType, p.OfficialList));
-        Assert.Equal([ep.Names, ep.Citizenship, ep.AddressCountries, ep.AddressLines, ep.Findings], [p.Names, p.Citizenship, p.AddressCountries, p.AddressLines, p.Findings]);
+        Assert.Equal([ep.Names, ep.Citizenship, ep.AddressCountries, ep.AddressLines, ep.Findings.Written()], [p.Names, p.Citizenship, p.AddressCountries, p.AddressLines, p.Findings.Written()]);
         Assert.Equal(ep.DatesOfBirth, p.DatesOfBirth);
         Assert.Equal(ep.Categories, p.Categories);
-        var hit = Assert.Single(a.Hits);
-        Assert.Equal((ListType.OfficialWantedList, LegalStage.Wanted), (Assert.Single(hit.Conditions).Type, hit.Conditions[0].LegalStage));
-        Assert.Equal((4, IdentityDecision.ProbableMatch), (hit.Identity.Stage3Row, hit.Identity.Decision));
+        var alert = Assert.Single(a.Alerts);
+        Assert.Equal((ListType.OfficialWantedList, LegalStage.Wanted), (Assert.Single(alert.Conditions).Type, alert.Conditions[0].LegalStage));
+        Assert.Equal((4, IdentityDecision.ProbableMatch), (alert.Identity.Stage3Row, alert.Identity.Decision));
         Assert.Contains(Profile31Html, input.SourceHashes!.Keys);
         AssertNoneUnread(input);
     }
@@ -94,7 +94,7 @@ public class CaseReaderHtmlTests
     {
         var (input, a) = EditedCaseAnalysis.Analyse(new EditedCase("GC-03").Without(Table).With("案件資訊.html", FlagTable));
         Assert.False(Assert.Single(input.Rows).IsRca);
-        Assert.Contains(Assert.Single(a.Hits).Conditions, c => (c.Type, c.Status, c.Basis) == (ListType.Pep, ConditionStatus.Hit, ConditionBasis.Flag));
+        Assert.Contains(Assert.Single(a.Alerts).Conditions, c => (c.Type, c.Status, c.Basis) == (ListType.Pep, ConditionStatus.Hit, ConditionBasis.Flag));
     }
 
     [Theory]
@@ -112,7 +112,7 @@ public class CaseReaderHtmlTests
         };
         var subject = new EditedCase("GC-11").Without(Customer).With(CustomerHtml, bytes).Read().Subject;
         Assert.Contains("鐘仁聲", subject.Names);
-        Assert.Equal(form == "big5 bytes", subject.Findings.Contains("ENCODING_FALLBACK:" + CustomerHtml));
+        Assert.Equal(form == "big5 bytes", subject.Findings.Written().Contains("ENCODING_FALLBACK:" + CustomerHtml));
     }
 
     [Fact]
@@ -120,7 +120,7 @@ public class CaseReaderHtmlTests
     {
         Assert.Equal("國籍 2\n\n", HtmlExport.ToExportText("<table><tr><th>國籍 2</th><td></td></tr></table>", HtmlExport.Plain));
         var page = "<table><tr><th>本地名稱</th><td>鐘仁聲</td></tr><tr><th>國籍 1</th><td></td></tr></table>";
-        Assert.Contains("FIELD_BLANK:國籍 1", new EditedCase("GC-11").Without(Customer).With(CustomerHtml, page).Read().Subject.Findings);
+        Assert.Contains("FIELD_BLANK:國籍 1", new EditedCase("GC-11").Without(Customer).With(CustomerHtml, page).Read().Subject.Findings.Written());
     }
 
     [Fact]

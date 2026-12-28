@@ -56,7 +56,7 @@ public class ScreeningTests
         {
             [EvidenceGroup.StatedBirthDate] = new(EvidenceGroup.StatedBirthDate, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, ReasonCodes.NewsBirthDateDifference, null),
         };
-        var a = AssessmentPolicy.Assess([Condition(type)], new IdentityResult(evidence, null, row, decision, []));
+        var a = AssessmentPolicy.Assess([Condition(type)], IdentityResults.Of(decision, row, evidence));
         Assert.Equal(priority, a.Priority);
         Assert.Contains(AssessmentPolicy.AttachedNewsDisagreesWithProfile, a.ReasonCodes);
     }
@@ -91,7 +91,7 @@ public class ScreeningTests
     public void Pair_result_per_list_type(ListType type, ConditionStatus status, IdentityDecision decision, ScreeningAssessment result, ReviewPriority? priority)
     {
         var condition = new SourceCondition(type, status, ConditionBasis.CategoryMapping, [], LegalStage.Unknown, null, SourceConditions.PolicyVersion, []);
-        var pair = AssessmentPolicy.Assess([condition], new IdentityResult(new Dictionary<EvidenceGroup, Evidence>(), null, 6, decision, []));
+        var pair = AssessmentPolicy.Assess([condition], Identity(decision));
         Assert.Equal((result, priority), (pair.Result, pair.Priority));
         Assert.Equal(status == ConditionStatus.Unknown ? new[] { AssessmentPolicy.SourceConditionUnknown } : [], pair.ReasonCodes);
     }
@@ -104,7 +104,7 @@ public class ScreeningTests
         var a = CaseAnalyzer.Analyze(input, TestDates.AsOf);
 
         Assert.Equal(["DJ:2"], a.NotEvaluatedProfiles.Select(k => k.ToString()));
-        Assert.Equal(ScreeningAssessment.NotEvaluated, CaseLifecycle.Aggregate(a));
+        Assert.Equal(ScreeningAssessment.NotEvaluated, a.CaseResult());
     }
 
     private static PairSnapshot Pair(ScreeningAssessment result, IdentityDecision identity, params string[] reasons) => new(ProfileKey.Of("DJ:1"), result, Leaning.None, identity, reasons);
@@ -130,9 +130,8 @@ public class ScreeningTests
             Compare(Pair(ScreeningAssessment.Review, IdentityDecision.Review, "A", "B")));
     }
 
-    private static CaseAnalysis Reviewed(Leaning leaning) => new([new HitResult(Profile("Special Interest Person (SIP)", "Fraud"), 1, [],
-        new IdentityResult(new Dictionary<EvidenceGroup, Evidence>(), null, 6, IdentityDecision.Review, [ReasonCodes.NoNonPrerequisiteSupport]),
-        ScreeningAssessment.Review, ReviewPriority.Low, AssessmentPolicy.LeaningCode(leaning) is { } code ? [code] : [], leaning, new DispositionRecommendation(null, [], []))], [], []);
+    private static CaseAnalysis Reviewed(Leaning leaning) => new([new AlertResult(Profile("Special Interest Person (SIP)", "Fraud"), 1, [],
+        Identity(), ScreeningAssessment.Review, ReviewPriority.Low, AssessmentPolicy.LeaningCode(leaning) is { } code ? [code] : [], leaning, new DispositionRecommendation(null, [], []))], [], []);
 
     [Theory]
     [InlineData(Leaning.TowardNoMatch)]

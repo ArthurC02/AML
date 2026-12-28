@@ -1,21 +1,22 @@
 using System.Globalization;
 using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
 [Unit(typeof(NameFrequencyPolicy))]
 public class NamesakeJudgementTests
 {
-    private static readonly NameFrequencyCountry Taiwan = NameFrequencyPolicy.Default.For("TW")!;
+    private static readonly NameFrequencyCountry Taiwan = NameFrequencyPolicy.Default.For(CountryCode.Taiwan)!;
+    private static readonly CountryCode Japan = CountryCode.Of("JP")!;
 
     [Fact]
     public void Taiwan_is_the_only_country_with_statistics_at_its_default_numbers()
     {
-        Assert.Equal(["TW"], NameFrequencyPolicy.Default.Countries.Select(c => c.Profile.Country));
+        Assert.Equal([CountryCode.Taiwan], NameFrequencyPolicy.Default.Countries.Select(c => c.Profile.Country));
         Assert.Equal((23_373_283, 5.0, 100), (Taiwan.Profile.Population, Taiwan.Settings.DependenceFactor, Taiwan.Settings.MaxNamesakes));
-        Assert.Null(NameFrequencyPolicy.Default.For("JP"));
-        Assert.Same(Taiwan.Profile, NameFrequencyPolicy.Default.For("tw")!.Profile);
+        Assert.Null(NameFrequencyPolicy.Default.For(Japan));
     }
 
     [Fact]
@@ -23,8 +24,8 @@ public class NamesakeJudgementTests
     {
         var e = (Taiwan with { Settings = new(2, 40) }).Judge("阮彥澄", Gender.Male)!;
         Assert.Equal(("17.3", 40, false), (e.Estimate.Namesakes.ToString("0.0", CultureInfo.InvariantCulture), e.Limit, e.Common));
-        Assert.Throws<ArgumentException>(() => NameFrequencyPolicy.Default.With("JP", new(5, 100)));
-        Assert.Equal(40, NameFrequencyPolicy.Default.With("tw", new(5, 40)).For("TW")!.Settings.MaxNamesakes);
+        Assert.Throws<ArgumentException>(() => NameFrequencyPolicy.Default.With(Japan, new(5, 100)));
+        Assert.Equal(40, NameFrequencyPolicy.Default.With(CountryCode.Taiwan, new(5, 40)).For(CountryCode.Taiwan)!.Settings.MaxNamesakes);
     }
 
     [Theory]

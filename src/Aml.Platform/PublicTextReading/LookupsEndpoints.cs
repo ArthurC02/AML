@@ -116,11 +116,21 @@ public static class LookupsEndpoints
         return problems.Select((problem, i) => new { parameter = $"{parameter}[{i}]", problem }).Where(e => e.problem is not null);
     }
 
-    private static string? BrokenSource(string? source) => string.IsNullOrWhiteSpace(source) ? "MISSING" : Source(source) is null ? "MALFORMED" : null;
+    private static string? BrokenSource(string? source)
+    {
+        if (string.IsNullOrWhiteSpace(source)) return "MISSING";
+        return Source(source) is null ? "MALFORMED" : null;
+    }
 
-    private static string? Kind(string? kind) =>
-        string.IsNullOrWhiteSpace(kind) ? "MISSING" : kind is LookupPersonsRequest.NaturalPerson or LookupPersonsRequest.LegalPerson ? null : "MALFORMED";
+    private static string? Kind(string? kind)
+    {
+        if (string.IsNullOrWhiteSpace(kind)) return "MISSING";
+        return kind is LookupPersonsRequest.NaturalPerson or LookupPersonsRequest.LegalPerson ? null : "MALFORMED";
+    }
 
-    private static string? Broken(string? form) =>
-        string.IsNullOrWhiteSpace(form) ? "MISSING" : form.Length > LookupPersonsRequest.MaxNameFormLength ? "SIZE" : null;
+    private static string? Broken(string? form)
+    {
+        if (string.IsNullOrWhiteSpace(form)) return "MISSING";
+        return form.Length > LookupPersonsRequest.MaxNameFormLength ? "SIZE" : null;
+    }
 }

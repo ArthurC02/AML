@@ -30,7 +30,7 @@ public static class TemporalConsistency
     private static DocumentAge? ImplausibleAgeInItem(ScreenedSubject s, SourceProfile p, ReadItem news)
     {
         if (s.DateOfBirth is not { } dob || news.Item.PublishedOn is not { Precision: DatePrecision.Day } on || dob.MaxAgeAt(on) >= MinimumRoleAge) return null;
-        if (StatedAgeCheck.HoldsOpen(s, [news]) || NewsStatedCheck.CheckBirthDate(s, p, [news])?.Detail == ReasonCodes.NewsBirthDateAgrees) return null;
+        if (StatedAgeCheck.HoldsOpen(s, [news]) || NewsStatedCheck.CheckBirthDate(s, p, [news])?.AgreesWithStatedBirthDate() == true) return null;
         return news.Stated.ChildRole is { } role ? new(news.Number, on, role, dob.MaxAgeAt(on)) : null;
     }
 
@@ -59,7 +59,7 @@ public static class TemporalConsistency
 
     internal static IReadOnlyDictionary<EvidenceGroup, Evidence> WithoutAgeHint(CandidatePair pair, IReadOnlyDictionary<EvidenceGroup, Evidence> e)
     {
-        if (e.GetValueOrDefault(EvidenceGroup.TemporalRole)?.Detail != ReasonCodes.AgeImplausibleAtDocument) return e;
+        if (e.GetValueOrDefault(EvidenceGroup.TemporalRole)?.IsImplausibleAgeAtDocument() != true) return e;
         var without = new Dictionary<EvidenceGroup, Evidence>(e);
         if (YoungestAtEvent(pair) is { } plain) without[EvidenceGroup.TemporalRole] = plain;
         else without.Remove(EvidenceGroup.TemporalRole);

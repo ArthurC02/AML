@@ -1,6 +1,7 @@
 using System.Globalization;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Infra.PartiesAndLists.Txt;
@@ -11,7 +12,7 @@ namespace Aml.Infra.Cases.Txt;
 
 internal static class CandidateFiles
 {
-    internal static (Dictionary<ProfileId, SourceProfile> Profiles, Dictionary<ProfileId, IReadOnlyList<NewsItem>> News, List<string> UnreadHeaders) Read(
+    internal static (Dictionary<ProfileId, SourceProfile> Profiles, Dictionary<ProfileId, IReadOnlyList<NewsItem>> News, List<Finding> UnreadHeaders) Read(
         CaseExport export, List<ProfileId> profileIds)
     {
         var profiles = profileIds
@@ -23,7 +24,7 @@ internal static class CandidateFiles
             .Where(x => x.Items.Count > 0)
             .ToList();
         var news = read.ToDictionary(x => x.id, x => (IReadOnlyList<NewsItem>)[.. x.Items.Select(i => i.Item)]);
-        var unreadHeaders = read.SelectMany(x => x.Items).Where(i => i.Item.PublishedOn is null).Select(i => $"{Unparseable}:{i.File}:header").ToList();
+        var unreadHeaders = read.SelectMany(x => x.Items).Where(i => i.Item.PublishedOn is null).Select(i => Finding.Of(Unparseable, $"{i.File}:header")).ToList();
         return (profiles, news, unreadHeaders);
     }
 

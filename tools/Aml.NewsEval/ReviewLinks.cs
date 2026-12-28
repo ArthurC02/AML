@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Placement = TriggerIndex.Placement;
 
-// A structural relation between annotations, never a decision on the event or its owner.
 internal static partial class NewsGate
 {
     private sealed record Peer(int Row, int Candidates, string Relation);
@@ -23,19 +22,20 @@ internal static partial class NewsGate
     {
         SortedDictionary<string, LinkSummary> result = new(StringComparer.Ordinal);
         if (row.Context.Count == 0) return result;
-        var index = new TriggerIndex(doc.Text);
-        var events = root.GetProperty("events");
-        var groups = OwnerContrasts(doc, root).SelectMany(g => g.Rows.Select(n => (n, g))).ToDictionary(x => x.n, x => x.g);
-        var cache = new Dictionary<int, Placement[]>();
-        Placement[] Positions(int n)
-        {
-            if (cache.TryGetValue(n, out var positions)) return positions;
-            var e = events[n];
-            return cache[n] = index.Placements(e.TryGetProperty("sentence", out var s) ? s.GetString() ?? "" : "",
-                e.TryGetProperty("trigger", out var t) ? t.GetString() ?? "" : "");
-        }
-
+        var builder = new LinkBuilder(doc, root);
         foreach (var (key, item) in row.Context)
+            result.Add(key, builder.Summarize(item, row.UnnamedAdjacent.Contains(key)));
+        return result;
+    }
+
+    private sealed class LinkBuilder(Doc doc, JsonElement root)
+    {
+        private readonly TriggerIndex index = new(doc.Text);
+        private readonly JsonElement events = root.GetProperty("events");
+        private readonly Dictionary<int, OwnerContrast> groups = OwnerContrasts(doc, root).SelectMany(g => g.Rows.Select(n => (n, g))).ToDictionary(x => x.n, x => x.g);
+        private readonly Dictionary<int, Placement[]> cache = [];
+
+        internal LinkSummary Summarize(ReviewItem item, bool unnamedAdjacent)
         {
             var links = item.Rows.Select(n =>
             {
@@ -46,9 +46,16 @@ internal static partial class NewsGate
                 return new ReviewLink(n, current.Length, peers);
             }).ToArray();
             var kinds = links.SelectMany(l => l.Peers.Select(p => p.Relation).DefaultIfEmpty("no-peer")).Distinct().ToArray();
-            result.Add(key, new(item.Reason, item.Site, row.UnnamedAdjacent.Contains(key), kinds.Length == 1 ? kinds[0] : "mixed", links));
+            return new(item.Reason, item.Site, unnamedAdjacent, kinds.Length == 1 ? kinds[0] : "mixed", links);
         }
-        return result;
+
+        private Placement[] Positions(int n)
+        {
+            if (cache.TryGetValue(n, out var positions)) return positions;
+            var e = events[n];
+            return cache[n] = index.Placements(e.TryGetProperty("sentence", out var s) ? s.GetString() ?? "" : "",
+                e.TryGetProperty("trigger", out var t) ? t.GetString() ?? "" : "");
+        }
     }
 
     private static void ReportLinks(IEnumerable<DevelopmentRow> rows, Dictionary<string, SortedDictionary<string, LinkSummary>> links)
@@ -65,7 +72,30 @@ internal static partial class NewsGate
         }
     }
 
+    private const string LinkFixture = """
+        {
+          "persons":[{"id":"a","party":"Suspect"},{"id":"b","party":"Suspect"}],
+          "events":[
+            {"type":"Arrest","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"aa x","trigger":"x","undetermined":true},
+            {"type":"Arrest","certainty":"Stated","persons":["b"],"orgs":[],"sentence":"aa x","trigger":"x"},
+            {"type":"Arrest","certainty":"Stated","persons":["b"],"orgs":[],"sentence":"bb y","trigger":"y"},
+            {"type":"Arrest","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"bb y","trigger":"y","undetermined":true},
+            {"type":"Arrest","certainty":"Reported","persons":["a"],"orgs":[],"sentence":"bb y","trigger":"y","undetermined":true},
+            {"type":"Arrest","certainty":"Stated","prior":true,"persons":["b"],"orgs":[],"sentence":"aa x","trigger":"x"},
+            {"type":"Arrest","certainty":"Reported","persons":["b"],"orgs":[],"sentence":"bb y","trigger":"y","undetermined":true},
+            {"type":"Bail","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"aa","trigger":"a"},
+            {"type":"Bail","certainty":"Stated","persons":["b"],"orgs":[],"sentence":"a x","trigger":"a"}
+          ]
+        }
+        """;
+
     private static void LinkSelfTest()
+    {
+        CheckLinkRelations();
+        CheckLinkDocument();
+    }
+
+    private static void CheckLinkRelations()
     {
         var index = new TriggerIndex("aaｘxx。aa y。");
         var all = index.Placements("xx", "x");
@@ -79,25 +109,13 @@ internal static partial class NewsGate
             Relation(first, other) != "apart-lines" || Relation(all, other) != "apart" ||
             Relation(first, index.Placements("x。aa", "。a")) != "apart" ||
             Relation(index.Placements("z", "z"), first) != "missing") throw new InvalidDataException();
+    }
 
+    private static void CheckLinkDocument()
+    {
         var doc = new Doc("sample", "aa x。bb y。", [], [
             new("a", "PER-Suspect", ["aa"]), new("b", "PER-Suspect", ["bb"])], []);
-        using var fixture = JsonDocument.Parse("""
-            {
-              "persons":[{"id":"a","party":"Suspect"},{"id":"b","party":"Suspect"}],
-              "events":[
-                {"type":"Arrest","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"aa x","trigger":"x","undetermined":true},
-                {"type":"Arrest","certainty":"Stated","persons":["b"],"orgs":[],"sentence":"aa x","trigger":"x"},
-                {"type":"Arrest","certainty":"Stated","persons":["b"],"orgs":[],"sentence":"bb y","trigger":"y"},
-                {"type":"Arrest","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"bb y","trigger":"y","undetermined":true},
-                {"type":"Arrest","certainty":"Reported","persons":["a"],"orgs":[],"sentence":"bb y","trigger":"y","undetermined":true},
-                {"type":"Arrest","certainty":"Stated","prior":true,"persons":["b"],"orgs":[],"sentence":"aa x","trigger":"x"},
-                {"type":"Arrest","certainty":"Reported","persons":["b"],"orgs":[],"sentence":"bb y","trigger":"y","undetermined":true},
-                {"type":"Bail","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"aa","trigger":"a"},
-                {"type":"Bail","certainty":"Stated","persons":["b"],"orgs":[],"sentence":"a x","trigger":"a"}
-              ]
-            }
-            """);
+        using var fixture = JsonDocument.Parse(LinkFixture);
         var root = fixture.RootElement;
         var row = Describe("dev", doc, new Reference(root, new TriggerIndex(doc.Text), review: true), _ => "x", review: true);
         var links = ReviewLinks(doc, root, row);

@@ -28,12 +28,11 @@ internal static class ScreenedPair
     public static ListFlags Flags(FlagValue pep = FlagValue.Missing, FlagValue blacklist = FlagValue.Missing,
         FlagValue adverse = FlagValue.Missing, FlagValue rca = FlagValue.Missing) => new(pep, blacklist, adverse, rca);
 
-    public static HitResult Analyze(SourceProfile p, ListFlags? flags = null, DateOnly? asOf = null) =>
+    public static AlertResult Analyze(SourceProfile p, ListFlags? flags = null, DateOnly? asOf = null) =>
         CaseAnalyzer.Analyze(new CaseInput(Subject(), [new CandidateRow("張文華", new("1"), null, false, flags)],
-            new Dictionary<ProfileId, SourceProfile> { [new("1")] = p }, new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []), asOf ?? TestDates.AsOf).Hits[0];
+            new Dictionary<ProfileId, SourceProfile> { [new("1")] = p }, new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []), asOf ?? TestDates.AsOf).Alerts[0];
 
-    public static IdentityResult Identity(IdentityDecision decision = IdentityDecision.Review, int row = 6) =>
-        new(new Dictionary<EvidenceGroup, Evidence>(), null, row, decision, []);
+    public static IdentityResult Identity(IdentityDecision decision = IdentityDecision.Review, int? row = null) => IdentityResults.Of(decision, row);
 
     public static SourceCondition Condition(ListType type, ConditionStatus status = ConditionStatus.Hit, AmlRelevance? relevance = null) =>
         new(type, status, ConditionBasis.CategoryMapping, [], LegalStage.Unknown, relevance, SourceConditions.PolicyVersion, []);

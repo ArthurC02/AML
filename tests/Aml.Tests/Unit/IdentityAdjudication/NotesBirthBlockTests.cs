@@ -9,7 +9,7 @@ using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using static Aml.Core.IdentityAdjudication.IdentityDecision;
-using static Aml.Core.SharedKernel.ReasonCodes;
+using static Aml.Core.IdentityAdjudication.ReasonCodes;
 using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
@@ -18,17 +18,17 @@ namespace Aml.Tests.Unit.IdentityAdjudication;
 public class NotesBirthBlockTests
 {
     private const int Row2 = Stage3Rows.UniqueIdentifier;
-    private static readonly ScreenedSubject Holder = Customer() with { Document = StatedId };
+    private static readonly ScreenedSubject Holder = Customer() with { Identification = StatedId };
     private static readonly ProfileNotes Charged = Notes("Chang Wen-hua was charged in 2005.");
     private static readonly ProfileNotes Born1950 = Notes("Chang Wen-hua was born in 1950.");
 
-    private static SourceProfile Held(ProfileNotes notes) => Listed("張文華", "Chang Wen-hua") with { Notes = notes, Documents = [StatedId] };
+    private static SourceProfile Held(ProfileNotes notes) => Listed("張文華", "Chang Wen-hua") with { Notes = notes, Identifications = [StatedId] };
 
     private static ProfileNotes Padded(ProfileNotes notes, int over) => notes with { Raw = (notes.Raw + " ").PadRight(ProfileNotes.MaxCharacters + over, 'x') };
 
     private static void AssertBlocked(SourceProfile p, string by = NotesBirthDateConflict, ScreenedSubject? holder = null)
     {
-        var r = IdentityDecisionPolicy.Decide(holder ?? Holder, p with { Documents = [StatedId] });
+        var r = IdentityDecisionPolicy.Decide(holder ?? Holder, p with { Identifications = [StatedId] });
         Assert.Equal((ProbableMatch, Row2, null), (r.Decision, r.Stage3Row, r.HardConflict));
         Assert.Equal([UniqueIdentifierAgreement, by], r.ReasonCodes);
     }
@@ -57,23 +57,23 @@ public class NotesBirthBlockTests
     [MemberData(nameof(NotesRead))]
     public void Notes_over_the_cap_or_cut_block_the_direct_document_match_where_the_rules_read_them(ProfileNotes notes, string[] findings, bool profileBirth, string? by)
     {
-        var p = Held(notes) with { Findings = findings, DatesOfBirth = profileBirth ? [Born] : [] };
+        var p = Held(notes) with { Findings = Found.Of(findings), DatesOfBirth = profileBirth ? [Born] : [] };
         var r = IdentityDecisionPolicy.Decide(Holder, p);
         Assert.Equal(by is null ? (Match, null) : (ProbableMatch, Row2), (r.Decision, r.Stage3Row));
         Assert.Equal(by is null ? [DirectDocumentMatch.Reason, UniqueIdentifierAgreement] : [UniqueIdentifierAgreement, by], r.ReasonCodes);
         Assert.Equal(by == Findings.NotesUnparseable, r.Findings?.Contains(Findings.NotesUnparseable) == true);
         Assert.Equal("UNPARSEABLE", CodeCatalog.Key(Findings.NotesUnparseable));
 
-        var without = p with { Documents = [], DatesOfBirth = [] };
-        var agree = Assert.Single(DecisionContrast.Of(IdentityDecisionPolicy.Decide(Customer(), without), Customer(), without, []), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
+        var without = p with { Identifications = [], DatesOfBirth = [] };
+        var agree = Assert.Single(DecisionContrast.Of(IdentityDecisionPolicy.Decide(Customer(), without), new(Customer(), without, [])), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
         if (!profileBirth) Assert.Equal((r.Decision, r.Stage3Row, r.ReasonCodes[0]), (agree.Decision, agree.Stage3Row, agree.ReasonCode));
     }
 
     [Fact]
     public void Cut_notes_still_give_the_review_note()
     {
-        var r = IdentityDecisionPolicy.Decide(Customer(), Held(Born1950) with { Findings = [Findings.NotesTruncated], Documents = [] });
-        var held = IdentityDecisionPolicy.Decide(Holder, Held(Born1950) with { Findings = [Findings.NotesTruncated] });
+        var r = IdentityDecisionPolicy.Decide(Customer(), Held(Born1950) with { Findings = [Finding.NotesTruncated], Identifications = [] });
+        var held = IdentityDecisionPolicy.Decide(Holder, Held(Born1950) with { Findings = [Finding.NotesTruncated] });
         Assert.Equal((Review, null, true), (r.Decision, r.HardConflict, r.ReasonCodes.Contains(NotesBirthDateConflict)));
         Assert.Equal((ProbableMatch, true), (held.Decision, held.ReasonCodes.Contains(NotesBirthDateConflict)));
     }
@@ -82,7 +82,7 @@ public class NotesBirthBlockTests
     public void Over_the_date_maximum_the_note_and_the_block_stay()
     {
         var p = Held(Notes("Chang Wen-hua was born in 1950. " + string.Concat(Enumerable.Repeat("He was charged in 2005. ", 100))));
-        var r = IdentityDecisionPolicy.Decide(Customer(), p with { Documents = [] });
+        var r = IdentityDecisionPolicy.Decide(Customer(), p with { Identifications = [] });
         Assert.Equal((Review, true), (r.Decision, r.ReasonCodes.Contains(NotesBirthDateConflict)));
         AssertBlocked(p);
     }
@@ -116,7 +116,7 @@ public class NotesBirthBlockTests
     [Fact]
     public void An_invalid_date_in_the_persons_birth_sentence_is_no_birth_date()
     {
-        var r = IdentityDecisionPolicy.Decide(Holder, TxtProfile("Profile: Prior\nChang Wen-hua was born in 1950-02-31.") with { Documents = [StatedId] });
+        var r = IdentityDecisionPolicy.Decide(Holder, TxtProfile("Profile: Prior\nChang Wen-hua was born in 1950-02-31.") with { Identifications = [StatedId] });
         Assert.Equal((Match, null), (r.Decision, r.HardConflict));
     }
 

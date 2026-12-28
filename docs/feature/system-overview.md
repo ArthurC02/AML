@@ -57,11 +57,11 @@ Explicit rules decide the match, never a model; models only read text upstream: 
 | 2 Normalization | Data Processing | names, date precision, country, document, address | [extraction](extraction-and-normalization.md#name-normalization) |
 | 3 List index and Profile | Data Processing | list Profiles, the search index, Profile deduplication | [retrieval modes](identity-adjudication.md#retrieval-modes), [Profile import](pipeline-api-and-batch.md#profile-import) |
 | 4 Case input | Runtime Query | customer data and candidate table; every source in the input is used | [REST resources](pipeline-api-and-batch.md#rest-resources) |
-| 5 Candidate retrieval and deduplication | Runtime Query | the case table's candidates, the list search on request, one hit per Profile | [deduplication](identity-adjudication.md#profile-level-deduplication) |
+| 5 Candidate retrieval and deduplication | Runtime Query | the case table's candidates, the list search on request, one alert per Profile | [deduplication](identity-adjudication.md#profile-level-deduplication) |
 | 6 Field comparison and evidence | Runtime Query | employment and relatives have no customer-side data yet | [comparison measures](identity-adjudication.md#comparison-measures) |
 | 7 Hard conflict and identity decision | Runtime Query | same person, different person or cannot tell | [identity rules](../domain/identity-rules.md) |
 | 8 Source condition, matrix and recommendation | Runtime Query | list conditions, combination matrix, advisory Article 22; the 65% ruling is flagged, not applied ([the ruling](../domain/screening-and-sources.md#the-2026-10-14-ruling)) | [screening and sources](../domain/screening-and-sources.md) |
-| 9 Report | Runtime Query | Case summary, hit views, revision records, the Case report | [case report](pipeline-api-and-batch.md#case-report) |
+| 9 Report | Runtime Query | Case summary, alert views, revision records, the Case report | [case report](pipeline-api-and-batch.md#case-report) |
 
 ## Deployment
 
@@ -243,7 +243,7 @@ No external AI service reads anything for a decision today; that is the state of
 
 ### External lookups
 
-The rules of what a query may hold: [queries](../domain/contexts-and-boundaries.md#queries); the [domain allowlist](../domain/screening-and-sources.md#the-domain-allowlist), built as `Search:AllowedHosts` ([filtering](external-sources.md#grounding-search-source-3)), its content open; and [attached URLs](../domain/screening-and-sources.md#attached-urls). Checks made outside the system for [verification records](../domain/screening-and-sources.md#verification-records) follow the same rules.
+The rules of what a query may hold: [queries](../domain/contexts-and-boundaries.md#queries); the [domain allowlist](../domain/screening-and-sources.md#the-domain-allowlist), built as `Search:AllowedHosts` ([filtering](external-sources.md#grounding-search-source-3)), its content open; and [attached URLs](../domain/screening-and-sources.md#attached-urls). Checks made outside the system for [verifications](../domain/screening-and-sources.md#verifications) follow the same rules.
 
 **URL guard** (`Infra/Net/UrlGuard`): a URL the system fetches is untrusted input and must never reach the bank's own network; the rules every request and redirect hop passes are in [fetching](external-sources.md#fetching).
 
@@ -259,7 +259,7 @@ The rules of what a query may hold: [queries](../domain/contexts-and-boundaries.
 
 ### Data classification
 
-The JSON Schemas of the stored records mark personal data with `x-sensitivity` ([published schemas](pipeline-api-and-batch.md#published-schemas)). The Case, hit and Profile are returned whole by default, identifier values included ([decisions: business API, data and case report](../decisions.md#business-api-data-and-case-report)). A consumer that passes data on, for example to a model, uses the marks to leave fields out, or asks for `view=summary`, which holds no `IDENTIFIER` field and no compared value, only names ([views](pipeline-api-and-batch.md#views)). The Case report leaves the system as a file, so it is the summary by default ([case report](pipeline-api-and-batch.md#case-report)).
+The JSON Schemas of the stored records mark personal data with `x-sensitivity` ([published schemas](pipeline-api-and-batch.md#published-schemas)). The Case, alert and Profile are returned whole by default, identifier values included ([decisions: business API, data and case report](../decisions.md#business-api-data-and-case-report)). A consumer that passes data on, for example to a model, uses the marks to leave fields out, or asks for `view=summary`, which holds no `IDENTIFIER` field and no compared value, only names ([views](pipeline-api-and-batch.md#views)). The Case report leaves the system as a file, so it is the summary by default ([case report](pipeline-api-and-batch.md#case-report)).
 
 `subjectRef`, the caller's opaque reference for the screened subject, appears in summaries, so it must not be a customer, account or document number.
 

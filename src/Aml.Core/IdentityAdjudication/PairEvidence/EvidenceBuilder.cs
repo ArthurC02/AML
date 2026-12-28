@@ -7,7 +7,7 @@ using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.Normalization.Addresses;
-using Aml.Core.SharedKernel.Normalization.Documents;
+using Aml.Core.SharedKernel.Normalization.Identifications;
 using Aml.Core.SharedKernel.Normalization.NameForms;
 
 namespace Aml.Core.IdentityAdjudication.PairEvidence;
@@ -20,7 +20,7 @@ public static class EvidenceBuilder
         pair.Findings.AddRange(StatedAgeCheck.InvalidAges(news));
         Evidence?[] compared =
         [
-            .. HitPrerequisites.Of(s, p),
+            .. AlertPrerequisites.Of(s, p),
             DateOfBirthEvidence(s, p),
             PairDocumentEvidence(pair),
             OtherIdentifierEvidence(s.ReferenceNumber, p.OtherIdentifiers ?? []),
@@ -44,7 +44,7 @@ public static class EvidenceBuilder
         (EvidenceGroup Group, bool OnRecord)[] fields =
         [
             (EvidenceGroup.DateOfBirth, ProfileDatesOfBirth(p).Count > 0),
-            (EvidenceGroup.Document, p.Documents?.Any(d => d.ComparableNumber(person: true) is not null) == true),
+            (EvidenceGroup.Document, p.Identifications?.Any(d => d.ComparableNumber(person: true) is not null) == true),
             (EvidenceGroup.Gender, SourceValues.ComparedGender(p.Gender) is not null),
             (EvidenceGroup.Nationality, ComparedCountries(p.Citizenship).Count > 0),
         ];
@@ -58,11 +58,10 @@ public static class EvidenceBuilder
         Note = EvidenceNoteWords.NotesBirth(born, s.DateOfBirth, DobToleranceYears),
     };
 
-    internal static HashSet<string> ComparedCountries(IEnumerable<string> values) =>
-        values.SelectMany(SourceValues.TypedCountries).ToHashSet(StringComparer.Ordinal);
+    internal static HashSet<CountryCode> ComparedCountries(IEnumerable<string> values) => values.SelectMany(SourceValues.TypedCountries).ToHashSet();
 
     internal static bool ReadAsCountries(string value) =>
-        SourceValues.NullIfPlaceholder(value) is null || SourceValues.TypedCountries(value).Count > 0 && (Countries.IsAlpha2(value.Trim()) || !SourceValues.CountryValues(value).Ambiguous);
+        SourceValues.NullIfPlaceholder(value) is null || SourceValues.TypedCountries(value).Count > 0 && (CountryCode.Of(value.Trim()) is not null || !SourceValues.CountryValues(value).Ambiguous);
 
     public const string NotComparable = EvidenceDetails.NotComparable;
 
@@ -71,28 +70,28 @@ public static class EvidenceBuilder
         && v.Detail != EvidenceBuilder.NotComparable
         && v.Detail != EvidenceDetails.SameOrganizationPossiblePeriod;
 
-    public static bool AreComparable(Document a, Document b) => a.IsComparableWith(b, person: false);
+    public static bool AreComparable(PartyIdentification a, PartyIdentification b) => a.IsComparableWith(b, person: false);
 
     private static Evidence PairDocumentEvidence(CandidatePair pair)
     {
-        var document = DocumentEvidence(pair.Subject.Document, pair.Profile.Documents ?? [], person: !pair.Subject.IsEntity || pair.Profile.IsPersonRecord);
-        return document.Status != ComparisonStatus.Conflict ? document
-            : pair.Ids.SharesNumber ? new Evidence(EvidenceGroup.Document, Direction.Neutral, ComparisonStatus.Uncertain)
-            : pair.Ids.Conflict ? document with { Detail = ReasonCodes.NationalIdConflict } : document;
+        var document = DocumentEvidence(pair.Subject.Identification, pair.Profile.Identifications ?? [], person: !pair.Subject.IsEntity || pair.Profile.IsPersonRecord);
+        if (document.Status != ComparisonStatus.Conflict) return document;
+        if (pair.Ids.SharesNumber) return new Evidence(EvidenceGroup.Document, Direction.Neutral, ComparisonStatus.Uncertain);
+        return pair.Ids.Conflict ? document with { Detail = ReasonCodes.NationalIdConflict } : document;
     }
 
-    public static Evidence DocumentEvidence(Document? subject, IReadOnlyList<Document> profile, bool person = true)
+    public static Evidence DocumentEvidence(PartyIdentification? subject, IReadOnlyList<PartyIdentification> profile, bool person = true)
     {
         const EvidenceGroup g = EvidenceGroup.Document;
         if (subject is null || subject.ComparableNumber(person) is not { } key)
             return new(g, Direction.Neutral, ComparisonStatus.SubjectMissing);
-        var identified = profile.Select(d => (Document: d, Key: d.ComparableNumber(person))).Where(d => d.Key is not null).ToList();
+        var identified = profile.Select(d => (Identification: d, Key: d.ComparableNumber(person))).Where(d => d.Key is not null).ToList();
         if (identified.Count == 0) return new(g, Direction.Neutral, ComparisonStatus.ProfileMissing);
-        var comparable = identified.Where(d => subject.SameKind(d.Document, person)).ToList();
+        var comparable = identified.Where(d => subject.SameKind(d.Identification, person)).ToList();
         if (comparable.Count == 0) return new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, NotComparable);
         if (comparable.All(d => d.Key != key))
             return new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.DocumentIdentityConflict);
-        return !person || subject.DocumentType.IsPersonUnique
+        return !person || subject.IdentificationType.IsPersonUnique
             ? new(g, Direction.Support, ComparisonStatus.Exact, Strength.Unique)
             : new(g, Direction.Support, ComparisonStatus.Exact, Strength.Low, EvidenceDetails.SameIdentifierNatureUnconfirmed);
     }
@@ -102,22 +101,24 @@ public static class EvidenceBuilder
         const EvidenceGroup g = EvidenceGroup.OtherIdentifier;
         if (subject is null) return profile.Count > 0 ? new(g, Direction.Neutral, ComparisonStatus.SubjectMissing) : null;
         if (profile.Count == 0) return new(g, Direction.Neutral, ComparisonStatus.ProfileMissing);
-        var key = DocumentNumbers.Key(subject);
-        return !DocumentNumbers.IsPlaceholderNumber(key) && profile.Any(x => DocumentNumbers.Key(x.Number) == key)
+        var key = IdentificationNumbers.Key(subject);
+        return !IdentificationNumbers.IsPlaceholderNumber(key) && profile.Any(x => IdentificationNumbers.Key(x.Number) == key)
             ? new(g, Direction.Support, ComparisonStatus.Exact, Strength.Low, EvidenceDetails.SameIdentifierNatureUnconfirmed)
             : new(g, Direction.Neutral, ComparisonStatus.Uncertain);
     }
 
-    internal static Evidence? TemporalEvidence(CandidatePair pair) =>
-        pair.Subject.DateOfBirth is not { Precision: DatePrecision.Day } dob ? null
-        : TemporalConsistency.RoleConflict(dob, pair.Profile) is { } hard
+    internal static Evidence? TemporalEvidence(CandidatePair pair)
+    {
+        if (pair.Subject.DateOfBirth is not { Precision: DatePrecision.Day } dob) return null;
+        return TemporalConsistency.RoleConflict(dob, pair.Profile) is { } hard
             ? new(EvidenceGroup.TemporalRole, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, hard)
             : TemporalConsistency.AgeHint(pair) ?? TemporalConsistency.YoungestAtEvent(pair);
+    }
 
     public static Evidence EmploymentEvidence(ScreenedSubject s, SourceProfile p)
     {
         const EvidenceGroup g = EvidenceGroup.Employment;
-        var profile = ProfileEmployments(p).Where(e => SourceValues.IsOrganization(e.Organization)).ToList();
+        var profile = EmploymentPeriods.Of(p).Where(e => SourceValues.IsOrganization(e.Organization)).ToList();
         var subject = (s.Employments ?? []).Where(e => SourceValues.IsOrganization(e.Organization)).ToList();
         if (subject.Count == 0) return EmploymentWithoutSubjectEmployer(hasOccupation: s.Occupation is not null, profileHasEmployment: profile.Count > 0);
         if (profile.Count == 0) return new(g, Direction.Neutral, ComparisonStatus.ProfileMissing);
@@ -133,17 +134,13 @@ public static class EvidenceBuilder
             : new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, EvidenceDetails.SameOrganizationNoCommonPeriod);
     }
 
-    private static List<Employment> ProfileEmployments(SourceProfile p) =>
-        p.Roles.Select(r => new Employment(r.Organization, r.Title, r.From, r.To))
-            .Concat(p.Relationships.Where(r => r.IsEmployer()).Select(r => new Employment(r.Name, null, null, null)))
-            .ToList();
-
     private static Evidence EmploymentWithoutSubjectEmployer(bool hasOccupation, bool profileHasEmployment)
     {
         const EvidenceGroup g = EvidenceGroup.Employment;
-        return hasOccupation && profileHasEmployment
+        if (!hasOccupation) return new(g, Direction.Neutral, ComparisonStatus.SubjectMissing);
+        return profileHasEmployment
             ? new(g, Direction.Neutral, ComparisonStatus.SubjectMissing, Strength.None, NotComparable)
-            : new(g, Direction.Neutral, hasOccupation ? ComparisonStatus.ProfileMissing : ComparisonStatus.SubjectMissing);
+            : new(g, Direction.Neutral, ComparisonStatus.ProfileMissing);
     }
 
     private static Evidence? RelationshipEvidence(ScreenedSubject s, SourceProfile p)
@@ -159,9 +156,9 @@ public static class EvidenceBuilder
     {
         if (subject.Count == 0 || profile.Count == 0) return RelativesMissing(g, subject.Count == 0, profile.Count == 0);
         var same = subject.FirstOrDefault(a => profile.Any(b => ProfileRelations.Of(a.Relation) == ProfileRelations.Of(b.Relation) && SameName(a, b)));
-        return same is null ? new(g, Direction.Neutral, ComparisonStatus.Uncertain)
-            : new(g, Direction.Support, ComparisonStatus.Exact, g == EvidenceGroup.CompanyAssociation ? Strength.Low : Strength.Medium,
-                $"{EvidenceDetails.SameNamedRelative}:{ProfileRelations.Of(same.Relation)}");
+        if (same is null) return new(g, Direction.Neutral, ComparisonStatus.Uncertain);
+        return new(g, Direction.Support, ComparisonStatus.Exact, g == EvidenceGroup.CompanyAssociation ? Strength.Low : Strength.Medium,
+            $"{EvidenceDetails.SameNamedRelative}:{ProfileRelations.Of(same.Relation)}");
     }
 
     private static Evidence? SeniorManagerEvidence(List<Relative> subject, List<ProfileRelationship> profile)
@@ -173,9 +170,11 @@ public static class EvidenceBuilder
             : new(g, Direction.Neutral, ComparisonStatus.Uncertain);
     }
 
-    private static Evidence? RelativesMissing(EvidenceGroup g, bool subjectMissing, bool profileMissing) =>
-        !subjectMissing ? new(g, Direction.Neutral, ComparisonStatus.ProfileMissing)
-        : profileMissing ? null : new(g, Direction.Neutral, ComparisonStatus.SubjectMissing);
+    private static Evidence? RelativesMissing(EvidenceGroup g, bool subjectMissing, bool profileMissing)
+    {
+        if (!subjectMissing) return new(g, Direction.Neutral, ComparisonStatus.ProfileMissing);
+        return profileMissing ? null : new(g, Direction.Neutral, ComparisonStatus.SubjectMissing);
+    }
 
     private static bool SameName(Relative a, ProfileRelationship b) => NameComparison.CompareNames([a.Name], [b.Name]).Status == ComparisonStatus.Exact;
 

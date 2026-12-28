@@ -3,7 +3,6 @@ using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Core.SharedKernel;
 using static Aml.Tests.Unit.Cases.LeaningPair;
 
 namespace Aml.Tests.Unit.Cases;
@@ -14,10 +13,7 @@ public class ReviewLeaningTests
     public enum Note { None, AgainstWithoutSupport }
 
     private static IdentityResult Identity(IdentityDecision decision, Note note) =>
-        new(new Dictionary<EvidenceGroup, Evidence>(), null, decision == IdentityDecision.ProbableMatch ? 2 : 6, decision, note == Note.AgainstWithoutSupport
-            ? [ReasonCodes.NoNonPrerequisiteSupport, ReasonCodes.EvidenceAgainstWithoutSupport]
-            : [ReasonCodes.NoNonPrerequisiteSupport])
-        { StrongWithoutConcludingRule = decision == IdentityDecision.ProbableMatch };
+        IdentityResults.Of(decision).Noting(note == Note.AgainstWithoutSupport ? [ReasonCodes.EvidenceAgainstWithoutSupport] : []).WithNothingAgainst();
 
     private static SourceCondition Condition(ListType type, ConditionStatus status) =>
         new(type, status, ConditionBasis.CategoryMapping, [], LegalStage.Unknown, null, SourceConditions.PolicyVersion, []);

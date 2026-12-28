@@ -14,7 +14,7 @@ public sealed class RevisionConcurrencyTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var files = CaseFiles();
         var input = TxtCaseReader.ReadFiles(files);
-        var c = await _cases.CreateAsync(new CaseRecord(new CaseId("case-p1"), "s", new TriggerEventId("e"), CaseStatus.Open, 0, null, T0, T0), ct);
+        var c = await _cases.CreateAsync(CaseRevisions.Opened("case-p1"), ct);
 
         var results = await Task.WhenAll(
             Task.Run(() => _caseService.ReanalyzeAsync(c.CaseId, input, ct, files), ct),
@@ -47,9 +47,9 @@ public sealed class RevisionConcurrencyTests : ServiceTestBase
     public async Task A_taken_revision_number_is_refused_and_nothing_is_stored()
     {
         var ct = TestContext.Current.CancellationToken;
-        var c = await _cases.CreateAsync(new CaseRecord(new CaseId("case-p1b"), "s", new TriggerEventId("e"), CaseStatus.Open, 0, null, T0, T0), ct);
-        Assert.True(await _cases.AcceptAnalysisAsync(Partial(c.CaseId, 1), CaseStatus.Open, new Dictionary<string, string> { ["a"] = "first" }, ct));
-        Assert.False(await _cases.AcceptAnalysisAsync(Partial(c.CaseId, 1), CaseStatus.Open, new Dictionary<string, string> { ["a"] = "second" }, ct));
+        var c = await _cases.CreateAsync(CaseRevisions.Opened("case-p1b"), ct);
+        Assert.True(await _cases.AcceptAsync(c, c.Next(CaseRevisions.Incomplete), ct, new Dictionary<string, string> { ["a"] = "first" }));
+        Assert.False(await _cases.AcceptAsync(c, c.Next(CaseRevisions.Incomplete), ct, new Dictionary<string, string> { ["a"] = "second" }));
         Assert.Equal("first", (await _cases.LatestInputAsync(c.CaseId, ct))!["a"]);
     }
 
@@ -60,8 +60,8 @@ public sealed class RevisionConcurrencyTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var files = CaseFiles();
-        var c = await _cases.CreateAsync(new CaseRecord(new CaseId($"case-taken-{taken}"), "s", new TriggerEventId($"e-{taken}"), CaseStatus.Open, 0, null, T0, T0), ct);
-        var service = TestCases.Service(new TakenFirst(_cases, taken), TimeProvider.System);
+        var c = await _cases.CreateAsync(CaseRevisions.Opened($"case-taken-{taken}"), ct);
+        var service = TestCases.Service(new TakenFirst(_cases, CaseRevisions.Incomplete, taken), TimeProvider.System);
 
         var analysis = service.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(files), ct, files);
 
@@ -71,14 +71,30 @@ public sealed class RevisionConcurrencyTests : ServiceTestBase
             ((await _cases.GetAsync(c.CaseId, ct))!.CurrentRevision, (await _cases.RevisionsAsync(c.CaseId, ct)).Count(r => r.CaseResult != Aml.Core.Cases.Assessment.ScreeningAssessment.NotEvaluated)));
     }
 
-    private sealed class TakenFirst(Aml.Services.Ports.ICaseStore inner, int times) : Aml.Services.Ports.ICaseStore
+    [Fact]
+    public async Task An_incomplete_analysis_keeps_the_effective_revision_another_wrote_meanwhile()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var files = CaseFiles();
+        files.Remove(ProfileName);
+        var c = await _cases.CreateAsync(CaseRevisions.Opened("case-between"), ct);
+        var service = TestCases.Service(new TakenFirst(_cases, CaseRevisions.Complete, times: 1), TimeProvider.System);
+
+        var after = (await service.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(files), ct, files))!;
+
+        Assert.Equal((2, 1, CaseStatus.Closed), (after.CurrentRevision, after.EffectiveRevision, after.Status));
+        Assert.Equal(after, await _cases.GetAsync(c.CaseId, ct));
+    }
+
+    private sealed class TakenFirst(Aml.Services.Ports.ICaseStore inner, CaseAnalysis other, int times) : Aml.Services.Ports.ICaseStore
     {
         private int _taken;
 
-        public async Task<bool> AcceptAnalysisAsync(AnalysisRecord analysis, CaseStatus status, IReadOnlyDictionary<string, string>? files, CancellationToken ct)
+        public async Task<bool> AcceptAnalysisAsync(CaseRecord accepted, AnalysisRecord analysis, IReadOnlyDictionary<string, string>? files, CancellationToken ct)
         {
-            if (_taken++ < times) Assert.True(await inner.AcceptAnalysisAsync(Partial(analysis.CaseId, analysis.Revision), status, new Dictionary<string, string> { ["a"] = "other" }, ct));
-            return await inner.AcceptAnalysisAsync(analysis, status, files, ct);
+            var basis = (await inner.GetAsync(accepted.CaseId, ct))!;
+            if (_taken++ < times) Assert.True(await inner.AcceptAsync(basis, basis.Next(other), ct, new Dictionary<string, string> { ["a"] = "other" }));
+            return await inner.AcceptAnalysisAsync(accepted, analysis, files, ct);
         }
 
         public Task<CaseRecord> CreateAsync(CaseRecord record, CancellationToken ct) => inner.CreateAsync(record, ct);

@@ -69,7 +69,7 @@ public sealed class SearchTests : SearchJobTestBase
         var revision = (await _cases.GetAnalysisAsync(caseId, 2, Ct))!;
         var person = Assert.Single(Assert.Single(revision.Result.Documents!).Persons);
         Assert.Equal((Name, RetrievalMode.SourceSearch, true), (person.Name, person.Mode, person.Candidate));
-        Assert.Contains(revision.Result.Hits, h => h.Profile.ProfileKey == person.ProfileKey);
+        Assert.Contains(revision.Result.Alerts, h => h.Profile.ProfileKey == person.ProfileKey);
         Assert.Contains(revision.Lineage!.InputFiles, f => f.Name == FoundFile(Page));
     }
 

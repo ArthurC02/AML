@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Aml.Core.SharedKernel.Normalization;
-using Aml.Core.SharedKernel.Normalization.Documents;
+using Aml.Core.SharedKernel.Normalization.Identifications;
 
 namespace Aml.MatchEval;
 
@@ -17,7 +17,6 @@ internal static class EntityWorld
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
         var rng = new Random(seed ?? RegressionSeed);
         var mix = table["entity"]?.AsObject() ?? throw new InvalidDataException("Missing entity distribution.");
-        // Keep the published regression quotas and random stream when no sample was requested.
         var kinds = seed.HasValue
             ? Enumerable.Range(0, count).Select(_ => WorldOrdinary.Draw(mix, rng)).ToArray()
             : WorldComposition.Allocate(count, mix);
@@ -31,76 +30,59 @@ internal static class EntityWorld
         }
     }
 
-    // Give the existing person/company name collisions a registration without advancing their population's random stream.
     internal static string EdgeNumber(DateOnly birth) => Number(new Random(birth.DayNumber));
 
     private static string Number(Random rng, bool valid = true, string? other = null)
     {
         string value;
         do { value = rng.Next(10_000_000, 100_000_000).ToString(CultureInfo.InvariantCulture); }
-        while (DocumentNumbers.IsValidBusinessNumber(value) != valid || value == other || DocumentNumbers.ComparableKey(value) is null);
+        while (IdentificationNumbers.IsValidBusinessNumber(value) != valid || value == other || IdentificationNumbers.ComparableKey(value) is null);
         return value;
     }
+
+    private sealed record CaseSeed(string Kind, WorldFields Customer, string Name, string Number);
 
     internal static WorldCase Create(string kind, Random rng, bool sameWithTwo = true)
     {
         var number = kind == "text-number" ? "登記資料未明" : Number(rng, valid: kind != "invalid-check");
         var name = $"合成青嶼{rng.Next(100000, 1000000)}股份有限公司";
         var customer = new WorldFields { Entity = true, Names = [name], Countries = ["Taiwan"], RegistrationNumbers = [number] };
-        var profile = customer;
-        bool same = true;
-        switch (kind)
-        {
-            case "same-valid":
-            case "invalid-check":
-            case "text-number":
-                break;
-            case "generic-label":
-                profile = profile with { RegistrationNumbers = [], DocType = "Registration Number", DocNumber = number, DocCountry = "TW" };
-                break;
-            case "proprietor":
-                customer = customer with { Entity = false, PartyType = "Natural Person (sole proprietor)", Names = ["合成業主"] };
-                same = false;
-                break;
-            case LongStem:
-            case ShortStem:
-                var stem = kind == LongStem ? name[..^"股份有限公司".Length] : $"嶼{rng.Next(10)}";
-                customer = customer with { Names = [stem + "股份有限公司"] };
-                profile = profile with { Names = [stem + "有限公司"], RegistrationNumbers = [] };
-                break;
-            case "missing":
-                profile = profile with { RegistrationNumbers = [] };
-                break;
-            case "formatted":
-                var hyphenated = number.Insert(4, "-");
-                var formatted = rng.Next(2) == 0 && DocumentNumbers.ComparableKey(hyphenated) == number
-                    ? hyphenated : string.Concat(number.Select(d => (char)('０' + d - '0')));
-                profile = profile with { RegistrationNumbers = [formatted] };
-                break;
-            case "renamed":
-                profile = profile with { Names = ["合成遠汐實業有限公司"] };
-                break;
-            case "different":
-            case "branch":
-                var related = kind == "branch" ? name + "分公司" : name.Replace("青嶼", "青島", StringComparison.Ordinal);
-                profile = profile with { Names = [related], RegistrationNumbers = [Number(rng, other: number)] };
-                same = false;
-                break;
-            case "two-numbers":
-                profile = profile with { RegistrationNumbers = [Number(rng, other: number), number] };
-                same = sameWithTwo;
-                break;
-            case "foreign":
-                customer = customer with { Countries = ["Canada"] };
-                same = false;
-                break;
-            case "vessel":
-                profile = profile with { Entity = false, Vessel = true };
-                same = false;
-                break;
-            default:
-                throw new InvalidDataException("Unknown generated entity kind.");
-        }
-        return new(customer, [profile], [same]);
+        return BuildCase(new(kind, customer, name, number), rng, sameWithTwo);
+    }
+
+    private static WorldCase BuildCase(CaseSeed seed, Random rng, bool sameWithTwo) => seed.Kind switch
+    {
+        "same-valid" or "invalid-check" or "text-number" => new(seed.Customer, [seed.Customer], [true]),
+        "generic-label" => new(seed.Customer, [seed.Customer with { RegistrationNumbers = [], DocType = "Registration Number", DocNumber = seed.Number, DocCountry = "TW" }], [true]),
+        "proprietor" => new(seed.Customer with { Entity = false, PartyType = "Natural Person (sole proprietor)", Names = ["合成業主"] }, [seed.Customer], [false]),
+        LongStem or ShortStem => StemCase(seed, rng),
+        "missing" => new(seed.Customer, [seed.Customer with { RegistrationNumbers = [] }], [true]),
+        "formatted" => FormattedCase(seed.Customer, seed.Number, rng),
+        "renamed" => new(seed.Customer, [seed.Customer with { Names = ["合成遠汐實業有限公司"] }], [true]),
+        "different" or "branch" => DifferentCase(seed, rng),
+        "two-numbers" => new(seed.Customer, [seed.Customer with { RegistrationNumbers = [Number(rng, other: seed.Number), seed.Number] }], [sameWithTwo]),
+        "foreign" => new(seed.Customer with { Countries = ["Canada"] }, [seed.Customer], [false]),
+        "vessel" => new(seed.Customer, [seed.Customer with { Entity = false, Vessel = true }], [false]),
+        _ => throw new InvalidDataException("Unknown generated entity kind.")
+    };
+
+    private static WorldCase StemCase(CaseSeed seed, Random rng)
+    {
+        var stem = seed.Kind == LongStem ? seed.Name[..^"股份有限公司".Length] : $"嶼{rng.Next(10)}";
+        return new(seed.Customer with { Names = [stem + "股份有限公司"] }, [seed.Customer with { Names = [stem + "有限公司"], RegistrationNumbers = [] }], [true]);
+    }
+
+    private static WorldCase FormattedCase(WorldFields customer, string number, Random rng)
+    {
+        var hyphenated = number.Insert(4, "-");
+        var formatted = rng.Next(2) == 0 && IdentificationNumbers.ComparableKey(hyphenated) == number
+            ? hyphenated : string.Concat(number.Select(d => (char)('０' + d - '0')));
+        return new(customer, [customer with { RegistrationNumbers = [formatted] }], [true]);
+    }
+
+    private static WorldCase DifferentCase(CaseSeed seed, Random rng)
+    {
+        var related = seed.Kind == "branch" ? seed.Name + "分公司" : seed.Name.Replace("青嶼", "青島", StringComparison.Ordinal);
+        return new(seed.Customer, [seed.Customer with { Names = [related], RegistrationNumbers = [Number(rng, other: seed.Number)] }], [false]);
     }
 }

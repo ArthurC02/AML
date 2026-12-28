@@ -9,28 +9,26 @@ internal static partial class LayerScreen
     private static StrictGrade StrictName(Form[] own, Form[] other, Parameters config)
     {
         var best = StrictGrade.None;
-        foreach (var a in own)
-            foreach (var b in other)
-            {
-                if (a.Exact.Count == 0 || b.Exact.Count == 0) continue;
-                if (a.Exact.Overlaps(b.Exact)) return StrictGrade.SameName;
-                bool hanA = NameTerms.IsCjk(a.Key), hanB = NameTerms.IsCjk(b.Key);
-                if (a.Readings.Overlaps(b.Readings))
-                {
-                    if (hanA != hanB) return StrictGrade.SameName;
-                    best = StrictGrade.SameReading;
-                    continue;
-                }
-                if (hanA != hanB || best >= StrictGrade.OneError) continue;
-                if ((!hanA && OnePart(a.Tokens, b.Tokens)) ||
-                    (hanA && config.Compounds.Any(s => s + a.Key == b.Key || s + b.Key == a.Key)))
-                {
-                    best = StrictGrade.OneError;
-                    continue;
-                }
-                if (a.Key != b.Key && OneEdit(a.Key, b.Key, allowSwap: true)) best = StrictGrade.OneError;
-            }
+        foreach (var (a, b) in own.SelectMany(x => other.Select(y => (x, y))))
+        {
+            var grade = PairStrictGrade(a, b, config, best);
+            if (grade == StrictGrade.SameName) return grade;
+            if (grade > best) best = grade;
+        }
         return best;
+    }
+
+    private static StrictGrade PairStrictGrade(Form a, Form b, Parameters config, StrictGrade best)
+    {
+        if (a.Exact.Count == 0 || b.Exact.Count == 0) return StrictGrade.None;
+        if (a.Exact.Overlaps(b.Exact)) return StrictGrade.SameName;
+        bool hanA = NameTerms.IsCjk(a.Key), hanB = NameTerms.IsCjk(b.Key);
+        if (a.Readings.Overlaps(b.Readings)) return hanA != hanB ? StrictGrade.SameName : StrictGrade.SameReading;
+        if (hanA != hanB || best >= StrictGrade.OneError) return StrictGrade.None;
+        if ((!hanA && OnePart(a.Tokens, b.Tokens)) ||
+            (hanA && config.Compounds.Any(s => s + a.Key == b.Key || s + b.Key == a.Key)))
+            return StrictGrade.OneError;
+        return a.Key != b.Key && OneEdit(a.Key, b.Key, allowSwap: true) ? StrictGrade.OneError : StrictGrade.None;
     }
 
     private static bool OnePart(string[] a, string[] b)

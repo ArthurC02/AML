@@ -76,13 +76,13 @@ public class RealShapeSetTests
         var outcomes = SyntheticMeasure.Run([.. Set.Value.Select(c => c.Case)], SyntheticAssumptions.Default.AsOf);
         string KindOf(PairOutcome o) => o.Truth.Tags.FirstOrDefault(t => t.StartsWith("dated-role:", StringComparison.Ordinal) || t.StartsWith("notes-event:", StringComparison.Ordinal)
             || t.StartsWith("notes-birth:", StringComparison.Ordinal) || t.StartsWith("death-opening:", StringComparison.Ordinal)) ?? "plain";
-        static bool Hinted(PairOutcome o) => o.Hit!.Identity.Evidence.GetValueOrDefault(EvidenceGroup.TemporalRole)?.Detail == ReasonCodes.AgeImplausibleAtDocument;
-        Assert.All(outcomes.Where(Hinted), o => Assert.Equal((IdentityDecision.Review, 1), (o.Hit!.Identity.Decision, o.Hit.Identity.Stage3Row)));
-        var noMatch = outcomes.Where(o => o.Hit!.Identity.Decision == IdentityDecision.NoMatch).ToList();
+        static bool Hinted(PairOutcome o) => o.Alert!.Identity.Evidence.GetValueOrDefault(EvidenceGroup.TemporalRole)?.Detail == ReasonCodes.AgeImplausibleAtDocument;
+        Assert.All(outcomes.Where(Hinted), o => Assert.Equal((IdentityDecision.Review, 1), (o.Alert!.Identity.Decision, o.Alert.Identity.Stage3Row)));
+        var noMatch = outcomes.Where(o => o.Alert!.Identity.Decision == IdentityDecision.NoMatch).ToList();
         Assert.Equal(3, noMatch.Count);
         Assert.Equal(
             [(ReasonCodes.GenderConflict, false, "plain"), (ReasonCodes.GenderConflict, false, "plain"), (ReasonCodes.GenderConflict, false, "plain")],
-            noMatch.Select(o => (o.Hit!.Identity.HardConflict!, o.Truth.SamePerson, KindOf(o))).OrderBy(x => x.Item1, StringComparer.Ordinal).ThenBy(x => x.Item3, StringComparer.Ordinal));
+            noMatch.Select(o => (o.Alert!.Identity.HardConflict!, o.Truth.SamePerson, KindOf(o))).OrderBy(x => x.Item1, StringComparer.Ordinal).ThenBy(x => x.Item3, StringComparer.Ordinal));
         var byKind = outcomes.GroupBy(KindOf).ToDictionary(g => g.Key, g => (g.Count(), g.Count(Hinted)));
         Assert.DoesNotContain(outcomes, o => o.Truth.SamePerson && Hinted(o));
         Assert.Equal(PairsAndHintsPerKind, byKind);
@@ -93,11 +93,11 @@ public class RealShapeSetTests
     {
         var outcomes = SyntheticMeasure.Run([.. Set.Value.Select(c => c.Case)], SyntheticAssumptions.Default.AsOf)
             .Where(o => o.Truth.Tags.Any(t => t.StartsWith("notes-birth:", StringComparison.Ordinal))).ToList();
-        static bool Signalled(PairOutcome o) => o.Hit!.Identity.ReasonCodes.Contains(ReasonCodes.NotesBirthDateConflict);
+        static bool Signalled(PairOutcome o) => o.Alert!.Identity.ReasonCodes.Contains(ReasonCodes.NotesBirthDateConflict);
         Assert.All(outcomes.Where(o => !o.Truth.SamePerson), o => Assert.Equal((IdentityDecision.Review, (string?)null, true),
-            (o.Hit!.Identity.Decision, o.Hit.Identity.HardConflict, Signalled(o))));
+            (o.Alert!.Identity.Decision, o.Alert.Identity.HardConflict, Signalled(o))));
         Assert.All(outcomes.Where(o => o.Truth.SamePerson), o => Assert.Equal((IdentityDecision.Review, (string?)null, false),
-            (o.Hit!.Identity.Decision, o.Hit.Identity.HardConflict, Signalled(o))));
+            (o.Alert!.Identity.Decision, o.Alert.Identity.HardConflict, Signalled(o))));
         Assert.Equal((4, 10), (outcomes.Count(o => !o.Truth.SamePerson), outcomes.Count(o => o.Truth.SamePerson)));
     }
 
@@ -105,10 +105,10 @@ public class RealShapeSetTests
     public void A_death_before_the_account_opening_signals_strangers_and_no_same_person_trap()
     {
         var all = SyntheticMeasure.Run([.. Set.Value.Select(c => c.Case)], SyntheticAssumptions.Default.AsOf);
-        static bool Signalled(PairOutcome o) => o.Hit!.Identity.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening);
+        static bool Signalled(PairOutcome o) => o.Alert!.Identity.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening);
         var outcomes = all.Where(o => o.Truth.Tags.Any(t => t.StartsWith("death-opening:", StringComparison.Ordinal))).ToList();
         Assert.Equal(outcomes.Count(Signalled), all.Count(Signalled));
-        Assert.All(outcomes, o => Assert.Equal((IdentityDecision.Review, (string?)null), (o.Hit!.Identity.Decision, o.Hit.Identity.HardConflict)));
+        Assert.All(outcomes, o => Assert.Equal((IdentityDecision.Review, (string?)null), (o.Alert!.Identity.Decision, o.Alert.Identity.HardConflict)));
         Assert.Equal(((2, 2), (0, 3)), ((outcomes.Count(o => !o.Truth.SamePerson && Signalled(o)), outcomes.Count(o => !o.Truth.SamePerson)),
             (outcomes.Count(o => o.Truth.SamePerson && Signalled(o)), outcomes.Count(o => o.Truth.SamePerson))));
     }
@@ -138,7 +138,7 @@ public class RealShapeSetTests
             Assert.Equal((c.Title, c.BirthPlace, c.Opened), (s.Title, s.BirthPlace, s.AccountOpenedOn));
             Assert.Equal(c.Alias is null
                 ? ["PLACEHOLDER_DASH:客戶別名", "PLACEHOLDER_DASH:國籍 2", "PLACEHOLDER_DASH:發照地"]
-                : ["PLACEHOLDER_DASH:國籍 2", "PLACEHOLDER_DASH:發照地"], s.Findings);
+                : ["PLACEHOLDER_DASH:國籍 2", "PLACEHOLDER_DASH:發照地"], s.Findings.Written());
 
             var t = c.Case.Candidates[0];
             var p = input.Profiles[new(t.ProfileId)];
@@ -165,7 +165,7 @@ public class RealShapeSetTests
         var two = outcomes.Where(o => Set.Value.Single(c => c.Case == o.Case).News.Count == 2).ToList();
         Assert.All(two, o =>
         {
-            var c = Assert.Single(o.Hit!.Conditions, x => x.Type == ListType.AdverseMedia);
+            var c = Assert.Single(o.Alert!.Conditions, x => x.Type == ListType.AdverseMedia);
             Assert.Equal(LegalStage.Unknown, c.LegalStage);
             Assert.Contains(NewsStages.NewsItemsDiffer, c.ReasonCodes);
         });

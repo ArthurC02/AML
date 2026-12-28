@@ -107,8 +107,7 @@ public sealed class NewsDocumentsApiTests(ApiHost api) : IClassFixture<ApiHost>
 
     private static object Urls(params string[] urls) => new { urls };
 
-    private static WebStub Web() =>
-        new(u => u.AbsolutePath == "/robots.txt" ? (HttpStatusCode.NotFound, "text/plain", []) : (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(Document)));
+    private static WebStub Web() => WebStub.Site(_ => WebStub.Html(Document));
 
     private Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> Offline(WebStub stub) =>
         api.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton(new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), stub))));

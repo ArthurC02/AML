@@ -1,14 +1,8 @@
-"""Text helpers shared by news and stage label preparation and by data pseudonymisation."""
 import unicodedata
 
 
 def normalise(s):
-    """NFKC per character, kept one to one so offsets stay valid (CJK compatibility ideographs, full-width forms)."""
-    out = []
-    for c in s:
-        n = unicodedata.normalize("NFKC", c)
-        out.append(n if len(n) == 1 else c)
-    return "".join(out)
+    return "".join(n if len(n := unicodedata.normalize("NFKC", c)) == 1 else c for c in s)
 
 
 def occurrences(text, s):
@@ -19,4 +13,4 @@ def occurrences(text, s):
 
 
 def event_label(e):
-    return e["type"] if e["certainty"] == "Stated" else f'{e["type"]}-{e["certainty"]}'
+    return e["type"] if e["certainty"] == "Stated" else f"{e['type']}-{e['certainty']}"

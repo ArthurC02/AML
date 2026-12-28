@@ -27,15 +27,15 @@ public class MatchWeightTests
     private static readonly PartialDate Year = new(1980);
     private static readonly PartialDate[] Scattered = [new(1979), Born, new(1981)];
     private static readonly PartialDate ElevenYearsOff = new(1991, 5, 20);
-    private static readonly Document Passport = new("PASSPORT", "P1234567", "TW");
+    private static readonly PartyIdentification Passport = new("PASSPORT", "P1234567", "TW");
     private static readonly ScreenedSubject Subject = WeighedCustomer();
-    private static readonly ScreenedSubject Holder = Subject with { Document = Passport };
-    private static readonly ScreenedSubject Citizen = Subject with { Document = NationalId };
+    private static readonly ScreenedSubject Holder = Subject with { Identification = Passport };
+    private static readonly ScreenedSubject Citizen = Subject with { Identification = NationalId };
     private static readonly SourceProfile Far = ListPerson();
 
-    private static SourceProfile Held(string name, params PartialDate[] births) => ListPerson(name, "TW", births) with { Documents = [Passport] };
+    private static SourceProfile Held(string name, params PartialDate[] births) => ListPerson(name, "TW", births) with { Identifications = [Passport] };
 
-    private static Document Id(string number) => NationalId with { Number = number };
+    private static PartyIdentification Id(string number) => NationalId with { Number = number };
 
     public static TheoryData<string, ScreenedSubject, SourceProfile, FellegiSunterParameters, IdentityDecision, int?, string> NoMatchPairs() => new()
     {
@@ -45,9 +45,9 @@ public class MatchWeightTests
         { "two negatives, total above the threshold", Subject, Far, Set with { NoMatchAtOrBelow = -10 }, Review, 6, Base + Against },
         { "MEDIUM support", Subject, ListPerson(births: new PartialDate(1980, 5)), Set, Review, 5, PartlyOneSided },
         { "LOW support only", Subject, ListPerson(births: Year), Set, NoMatch, 5, Weighed + PartlyOneSided },
-        { "source-quality concern", Subject, Far with { Findings = ["UNPARSEABLE:Date of Birth"] }, Set, Review, 6, Base },
-        { "an unparseable address", Subject, Far with { Findings = ["UNPARSEABLE:Address"] }, Set, Review, 6, Base },
-        { "suspect national IDs", Citizen, Far with { Documents = [Id("A123456798"), Id("A124556788")] }, Set, Review, 1, "DOCUMENT_IDENTITY_CONFLICT,SOURCE_QUALITY_DOWNGRADE" },
+        { "source-quality concern", Subject, Far with { Findings = Found.Of("UNPARSEABLE:Date of Birth") }, Set, Review, 6, Base },
+        { "an unparseable address", Subject, Far with { Findings = Found.Of("UNPARSEABLE:Address") }, Set, Review, 6, Base },
+        { "suspect national IDs", Citizen, Far with { Identifications = [Id("A123456798"), Id("A124556788")] }, Set, Review, 1, "DOCUMENT_IDENTITY_CONFLICT,SOURCE_QUALITY_DOWNGRADE" },
         { "calendar pattern", Subject, ListPerson(births: ElevenYearsOff), Set, Review, 6, "NO_NON_PREREQUISITE_SUPPORT,DOB_CALENDAR_YEAR_PATTERN" },
         { "scattered birth dates", Subject, ListPerson(births: [new(1979), Year, new(1981)]), Set, Review, 6, Base },
         { "a gate rule fires", WeighedCustomer(Gender.Male), Far with { Gender = Gender.Female }, Set, NoMatch, null, "GENDER_CONFLICT" },
@@ -60,9 +60,9 @@ public class MatchWeightTests
         { "a full birth date", Subject, ListPerson(Near, "TW", Born), LowMatch, Match, null, "FS_WEIGHT_MATCH," + Partly },
         { "no MATCH threshold", Subject, ListPerson(Near, "TW", Born), LowMatch with { MatchAtOrAbove = null }, Review, 5, Partly },
         { "a negative term at the cut-off", Subject, ListPerson(Near, "TW", Born), LowMatch with { InformativeNegativeWeight = -1 }, Review, 5, Partly },
-        { "a suspect source record", Subject, ListPerson(Near, "TW", Born) with { Findings = ["UNPARSEABLE:Address"] }, LowMatch, Review, 5, Partly },
-        { "source-quality concern beside the same name", Subject, ListPerson(Same, "TW", Born) with { Findings = ["UNPARSEABLE:Date of Birth"] }, Set, Review, 5, Partly },
-        { "an unsettled document", Citizen, ListPerson(Near, "TW", Born) with { Documents = [Id("A124556788")], OtherIdentifiers = [new("Reference", NationalId.Number)] }, LowMatch, Review, 5, Partly },
+        { "a suspect source record", Subject, ListPerson(Near, "TW", Born) with { Findings = Found.Of("UNPARSEABLE:Address") }, LowMatch, Review, 5, Partly },
+        { "source-quality concern beside the same name", Subject, ListPerson(Same, "TW", Born) with { Findings = Found.Of("UNPARSEABLE:Date of Birth") }, Set, Review, 5, Partly },
+        { "an unsettled document", Citizen, ListPerson(Near, "TW", Born) with { Identifications = [Id("A124556788")], OtherIdentifiers = [new("Reference", NationalId.Number)] }, LowMatch, Review, 5, Partly },
         { "the direct name and birth match declined", Subject, ListPerson(Same, "TW", Born), Set, Review, 5, Partly + ",DIRECT_NAME_BIRTH_NOT_MET" },
         { "only prerequisites agree", Subject, ListPerson(Same, "TW"), Set with { MatchAtOrAbove = 5 }, Review, 6, Base },
         { "a passport beside a near name", Holder, Held(Near), LowMatch, Match, null, "FS_WEIGHT_MATCH," + Unique },

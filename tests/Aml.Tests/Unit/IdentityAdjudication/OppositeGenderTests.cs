@@ -7,7 +7,7 @@ using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Normalization;
 using static Aml.Core.IdentityAdjudication.IdentityDecision;
-using static Aml.Core.SharedKernel.ReasonCodes;
+using static Aml.Core.IdentityAdjudication.ReasonCodes;
 using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
@@ -28,9 +28,9 @@ public class OppositeGenderTests
         { "the calendar pattern",Customer(), Woman with { DatesOfBirth = [new(1969, 5, 20)] }, NoMatch, [GenderConflict] },
         { "a birth-date rule fires first", Customer(), Woman with { DatesOfBirth = [new(1970, 1, 2)] }, NoMatch, [FullDobConflict] },
         { "the calendar pattern, a woman against a man's record", Customer() with { Gender = Gender.Female, DateOfBirth = new(1981, 3, 5) }, ListedBorn(new PartialDate(1970, 3, 5)), NoMatch, [GenderConflict] },
-        { "agreeing document (UNIQUE)", Customer() with { Document = StatedId }, Woman with { Documents = [StatedId] }, Review, [GenderConflict, SourceQualityDowngrade] },
+        { "agreeing document (UNIQUE)", Customer() with { Identification = StatedId }, Woman with { Identifications = [StatedId] }, Review, [GenderConflict, SourceQualityDowngrade] },
         { "full birth date agrees (HIGH)", Customer(), Woman with { DatesOfBirth = [Born] }, Review, [GenderConflict, SourceQualityDowngrade] },
-        { "unparseable Profile value", Customer(), Woman with { Findings = ["UNPARSEABLE:出生日期"] }, Review, [GenderConflict, SourceQualityDowngrade] },
+        { "unparseable Profile value", Customer(), Woman with { Findings = Found.Of("UNPARSEABLE:出生日期") }, Review, [GenderConflict, SourceQualityDowngrade] },
     };
 
     [Theory]

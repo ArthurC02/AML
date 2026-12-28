@@ -4,7 +4,7 @@ SharedKernel.Dates
 SharedKernel.Ids
 SharedKernel.Normalization
 SharedKernel.Normalization.NameForms
-SharedKernel.Normalization.Documents
+SharedKernel.Normalization.Identifications
 SharedKernel.Normalization.Addresses
 PartiesAndLists
 PartiesAndLists.Parties

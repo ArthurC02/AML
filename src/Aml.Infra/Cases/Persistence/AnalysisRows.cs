@@ -13,7 +13,7 @@ internal sealed class AnalysisRows(AnalysisRecord analysis)
 {
     private readonly string caseId = analysis.CaseId.ToString();
     private readonly int revision = analysis.Revision;
-    private readonly List<(int Number, HitResult Hit)> hits = [.. analysis.Result.Hits.Select((h, i) => (i + 1, h))];
+    private readonly List<(int Number, AlertResult Alert)> alerts = [.. analysis.Result.Alerts.Select((h, i) => (i + 1, h))];
 
     public object Lineage(AnalysisLineage l) => new
     {
@@ -37,7 +37,7 @@ internal sealed class AnalysisRows(AnalysisRecord analysis)
     {
         caseId,
         revision,
-        hits = q.Hits,
+        alerts = q.Alerts,
         comparisonCells = q.ComparisonCells,
         missingCells = q.MissingCells,
         uncertainCells = q.UncertainCells,
@@ -46,32 +46,32 @@ internal sealed class AnalysisRows(AnalysisRecord analysis)
         findingsJson = JsonSerializer.Serialize(q.FindingCounts, AmlJson.Options),
     };
 
-    public List<object> Hits() => [.. hits.Select(x => Hit(x.Number, x.Hit))];
+    public List<object> Alerts() => [.. alerts.Select(x => Alert(x.Number, x.Alert))];
 
-    public List<object> Evidence() => [.. hits.SelectMany(x => x.Hit.Identity.Evidence.Values.Select(e => Evidence(x.Number, e)))];
+    public List<object> Evidence() => [.. alerts.SelectMany(x => x.Alert.Identity.Evidence.Values.Select(e => Evidence(x.Number, e)))];
 
-    public List<object> Reasons() => [.. hits.SelectMany(x => Reasons(x.Number, x.Hit))];
+    public List<object> Reasons() => [.. alerts.SelectMany(x => Reasons(x.Number, x.Alert))];
 
-    private object Hit(int hitNumber, HitResult hit) => new
+    private object Alert(int alertNumber, AlertResult alert) => new
     {
         caseId,
         revision,
-        hitNumber,
-        profileId = hit.Profile.ProfileKey.Id.Value,
-        conditionTypes = string.Join(",", hit.Conditions.Select(k => Code(k.Type))),
-        legalStage = Code(hit.Conditions.Select(k => k.LegalStage).FirstOrDefault(s => s != LegalStage.Unknown)),
-        identityDecision = Code(hit.Identity.Decision),
-        stage3Row = hit.Identity.Stage3Row,
-        hardConflict = hit.Identity.HardConflict,
-        pairResult = Code(hit.PairResult),
-        reviewPriority = hit.ReviewPriority is { } p ? Code(p) : null,
+        alertNumber,
+        profileId = alert.Profile.ProfileKey.Id.Value,
+        conditionTypes = string.Join(",", alert.Conditions.Select(k => Code(k.Type))),
+        legalStage = Code(alert.Conditions.Select(k => k.LegalStage).FirstOrDefault(s => s != LegalStage.Unknown)),
+        identityDecision = Code(alert.Identity.Decision),
+        stage3Row = alert.Identity.Stage3Row,
+        hardConflict = alert.Identity.HardConflict,
+        pairResult = Code(alert.PairResult),
+        reviewPriority = alert.ReviewPriority is { } p ? Code(p) : null,
     };
 
-    private object Evidence(int hitNumber, Core.SharedKernel.Evidence e) => new
+    private object Evidence(int alertNumber, Core.SharedKernel.Evidence e) => new
     {
         caseId,
         revision,
-        hitNumber,
+        alertNumber,
         evidenceGroup = Code(e.Group),
         direction = Code(e.Direction),
         comparisonStatus = Code(e.Status),
@@ -79,7 +79,7 @@ internal sealed class AnalysisRows(AnalysisRecord analysis)
         detailCode = e.Detail is null ? null : CodeCatalog.Key(e.Detail),
     };
 
-    private IEnumerable<object> Reasons(int hitNumber, HitResult hit) =>
-        new (string Kind, IReadOnlyList<string> Codes)[] { ("IDENTITY", hit.Identity.ReasonCodes), ("PAIR", hit.PairReasonCodes), ("DISPOSITION", hit.Disposition.ReasonCodes) }
-            .SelectMany(k => k.Codes.Select((code, seq) => (object)new { caseId, revision, hitNumber, reasonKind = k.Kind, seq, reasonCode = code }));
+    private IEnumerable<object> Reasons(int alertNumber, AlertResult alert) =>
+        new (string Kind, IReadOnlyList<string> Codes)[] { ("IDENTITY", alert.Identity.ReasonCodes), ("PAIR", alert.PairReasonCodes), ("DISPOSITION", alert.Disposition.ReasonCodes) }
+            .SelectMany(k => k.Codes.Select((code, seq) => (object)new { caseId, revision, alertNumber, reasonKind = k.Kind, seq, reasonCode = code }));
 }

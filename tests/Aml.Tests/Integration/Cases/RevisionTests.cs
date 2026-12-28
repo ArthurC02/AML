@@ -1,6 +1,5 @@
 using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
-using Aml.Core.Cases.State;
 using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases;
 using Dapper;
@@ -15,12 +14,12 @@ public sealed class RevisionTests : ServiceTestBase
     public async Task A_failed_input_write_leaves_no_revision()
     {
         var ct = TestContext.Current.CancellationToken;
-        var c = await _cases.CreateAsync(new CaseRecord(new CaseId("case-p2"), "s", new TriggerEventId("e"), CaseStatus.Open, 0, null, T0, T0), ct);
+        var c = await _cases.CreateAsync(CaseRevisions.Opened("case-p2"), ct);
         await using (var conn = await _db.OpenAsync(ct))
             await conn.ExecuteAsync("CREATE TRIGGER fail_input BEFORE INSERT ON case_input BEGIN SELECT RAISE(ABORT, 'injected'); END;");
 
         await Assert.ThrowsAsync<SqliteException>(() =>
-            _cases.AcceptAnalysisAsync(Partial(c.CaseId, 1), CaseStatus.Open, new Dictionary<string, string> { ["a"] = "x" }, ct));
+            _cases.AcceptAsync(c, c.Next(CaseRevisions.Incomplete), ct, new Dictionary<string, string> { ["a"] = "x" }));
 
         Assert.Null(await _cases.GetAnalysisAsync(c.CaseId, 1, ct));
         Assert.Equal(0, (await _cases.GetAsync(c.CaseId, ct))!.CurrentRevision);
@@ -33,7 +32,7 @@ public sealed class RevisionTests : ServiceTestBase
         var files = CaseFiles();
         var input = TxtCaseReader.ReadFiles(files);
         var c = await _caseService.CreateAsync("subject-11", new TriggerEventId("event-11"), input, ct, files);
-        Assert.True(await _cases.AcceptAnalysisAsync(Partial(c.CaseId, 2), CaseStatus.InReview, files, ct));
+        Assert.True(await _cases.AcceptAsync(c, c.Next(CaseRevisions.Incomplete), ct, files));
 
         var after = await _caseService.ReanalyzeAsync(c.CaseId, input, ct, files);
 
@@ -47,8 +46,8 @@ public sealed class RevisionTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var files = CaseFiles();
-        var c = await _cases.CreateAsync(new CaseRecord(new CaseId("case-p7"), "s", new TriggerEventId("e"), CaseStatus.Open, 0, null, T0, T0), ct);
-        Assert.True(await _cases.AcceptAnalysisAsync(Partial(c.CaseId, 1), CaseStatus.Open, files, ct));
+        var c = await _cases.CreateAsync(CaseRevisions.Opened("case-p7"), ct);
+        Assert.True(await _cases.AcceptAsync(c, c.Next(CaseRevisions.Incomplete), ct, files));
 
         var after = await _caseService.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(files), ct, files);
         Assert.Equal(2, after!.CurrentRevision);

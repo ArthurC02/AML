@@ -117,7 +117,7 @@ public class SupportEvidenceTests
     [InlineData("公司", "Atlantis", "PASSPORT:P00123456:TW;REGISTRATION_NUMBER:24536817:TW")]
     public void The_subject_is_searched_by_its_document_and_a_legal_persons_tax_registration(string partyType, string nationality, string documents)
     {
-        var s = Customer("福爾摩沙貿易") with { Nationalities = nationality is "" ? [] : [nationality], Document = Passport, TaxId = new FieldValue("24536817", ValueState.Present), PartyType = partyType };
-        Assert.Equal(documents, string.Join(";", IdentityDecisionPolicy.SearchDocuments(s).Select(d => $"{d.Type}:{d.Number}:{d.Country}")));
+        var s = Customer("福爾摩沙貿易") with { Nationalities = nationality is "" ? [] : [nationality], Identification = Passport, TaxId = new FieldValue("24536817", ValueState.Present), PartyType = partyType };
+        Assert.Equal(documents, string.Join(";", IdentityDecisionPolicy.SearchIdentifications(s).Select(d => $"{d.Type}:{d.Number}:{d.Country}")));
     }
 }

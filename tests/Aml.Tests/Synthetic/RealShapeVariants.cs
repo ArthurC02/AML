@@ -39,7 +39,14 @@ public sealed partial class SyntheticCaseGenerator
     {
         public bool Plain => this is { Dated: null, Event: null, Birth: null, Death: null };
 
-        public string[] Tags => Plain ? [] : Dated is { } d ? [$"dated-role:{d}"] : Event is { } e ? [$"notes-event:{e}"] : Birth is { } b ? [$"notes-birth:{b}"] : [$"death-opening:{Death}"];
+        public string[] Tags => this switch
+        {
+            { Dated: { } dated } => [$"dated-role:{dated}"],
+            { Event: { } notes } => [$"notes-event:{notes}"],
+            { Birth: { } birth } => [$"notes-birth:{birth}"],
+            { Death: { } death } => [$"death-opening:{death}"],
+            _ => [],
+        };
 
         public bool SamePerson(int i) => this switch
         {

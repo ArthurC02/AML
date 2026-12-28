@@ -3,11 +3,14 @@
        the annotated dev documents. Working tool, not shipped; documents, caches and dumps stay in AML_EVAL (or out=). -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <!-- Working-tool code kept as measured: culture-default StartsWith (CA1310), unsealed records (CA1852) and string
          StartsWith of one character (CA1866) are left as they are so the reproduced figures stay the same. -->
     <NoWarn>$(NoWarn);CA1310;CA1852;CA1866</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="SonarAnalyzer.CSharp" PrivateAssets="all" />
+    <AdditionalFiles Include="..\..\build\SonarLint.xml" />
     <Compile Include="../Aml.StageEval/ReferenceStage.cs" Link="ReferenceStage.cs" />
     <ProjectReference Include="..\..\src\Aml.Core\Aml.Core.csproj" />
     <ProjectReference Include="..\..\src\Aml.Infra\Aml.Infra.csproj" />

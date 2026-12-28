@@ -14,7 +14,7 @@ public class DocumentAgeTests
 {
     private const string Director = "範例地方法院今天判決範例公司負責人林大華、董事張文華等4人各有期徒刑四月。";
 
-    private static IdentityResult Decide(PartialDate dob, params NewsItem[] news) => IdentityDecisionPolicy.Decide(Customer(dob), Profile(), news);
+    private static IdentityResult Decide(PartialDate dob, params NewsItem[] news) => IdentityDecisionPolicy.Decide(Customer(dob), PairInputs.Listed(), news);
 
     private static bool Hints(IdentityResult r) => r.Evidence.GetValueOrDefault(EvidenceGroup.TemporalRole)?.Detail == ReasonCodes.AgeImplausibleAtDocument;
 
@@ -97,16 +97,16 @@ public class DocumentAgeTests
     [InlineData("文華", Director)]
     public void A_masked_anonymised_or_short_form_gives_no_hint(string name, string text)
     {
-        Assert.Null(TemporalConsistency.ImplausibleAgeAtDocument(Customer(Child), Profile(name), [Item(text)]));
+        Assert.Null(TemporalConsistency.ImplausibleAgeAtDocument(Customer(Child), PairInputs.Listed(name), [Item(text)]));
     }
 
     [Fact]
     public void A_profile_birth_date_silences_the_hint_and_an_agreeing_document_leaves_it_alongside()
     {
-        Assert.Null(TemporalConsistency.ImplausibleAgeAtDocument(Customer(Child), Profile() with { DatesOfBirth = [Child] }, [Item(Director)]));
+        Assert.Null(TemporalConsistency.ImplausibleAgeAtDocument(Customer(Child), PairInputs.Listed() with { DatesOfBirth = [Child] }, [Item(Director)]));
 
-        var id = new Document("TW_NATIONAL_ID", "A123456789", "TW");
-        var r = IdentityDecisionPolicy.Decide(Customer(Child, id), Profile() with { Documents = [id] }, [Item(Director)]);
+        var id = new PartyIdentification("TW_NATIONAL_ID", "A123456789", "TW");
+        var r = IdentityDecisionPolicy.Decide(Customer(Child, id), PairInputs.Listed() with { Identifications = [id] }, [Item(Director)]);
         Assert.Equal((IdentityDecision.ProbableMatch, 2, (string?)null), (r.Decision, r.Stage3Row, r.HardConflict));
         Assert.Contains(ReasonCodes.AgeImplausibleAtDocument, r.ReasonCodes);
     }

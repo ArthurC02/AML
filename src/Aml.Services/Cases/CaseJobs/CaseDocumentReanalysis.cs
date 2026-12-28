@@ -19,7 +19,7 @@ public sealed class CaseDocumentReanalysis(ICaseStore cases, CaseService analyse
     public const string InputSuperseded = "INPUT_SUPERSEDED";
 
     public async Task<CaseRecord?> AnalyzedCaseAsync(CaseId caseId, CancellationToken ct) =>
-        await cases.GetAsync(caseId, ct).ConfigureAwait(false) is { CurrentRevision: > 0 } analyzed ? analyzed : null;
+        await cases.GetAsync(caseId, ct).ConfigureAwait(false) is { } stored && stored.HasRevision() ? stored : null;
 
     public async Task<CaseBasis> BasisAsync(CaseId caseId, CancellationToken ct)
     {

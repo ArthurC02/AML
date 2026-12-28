@@ -27,9 +27,14 @@ internal static class Uploads
             .Select(f => (object)new { file = Aml.Core.SharedKernel.TextCleaning.TextCharacters.Head(f.Name, MaxShownNameLength), size = Math.Max(f.Size, 0), problem = f.Problem });
     }
 
-    private static string? FileProblem(string name, long size, HashSet<string> repeated) =>
-        !Accepted(name) ? "TYPE" : size < 0 ? "MISSING" : size > MaxBytes ? "SIZE"
-        : !IsPlainFileName(name) ? "NAME" : repeated.Contains(name) ? "DUPLICATE" : null;
+    private static string? FileProblem(string name, long size, HashSet<string> repeated)
+    {
+        if (!Accepted(name)) return "TYPE";
+        if (size < 0) return "MISSING";
+        if (size > MaxBytes) return "SIZE";
+        if (!IsPlainFileName(name)) return "NAME";
+        return repeated.Contains(name) ? "DUPLICATE" : null;
+    }
 
     public static bool IsInvisible(char c) => char.IsControl(c) || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format;
 

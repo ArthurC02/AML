@@ -19,8 +19,8 @@ public sealed record ListSearchSnapshot(
 
 public static class ListSearch
 {
-    public static IReadOnlyList<RetrievedCandidate> Candidates(ProfileIndex index, ScreenedSubject subject, IReadOnlyCollection<Document> searchDocuments) =>
-        index.Candidates(subject.Names, searchDocuments, organisations: subject.IsEntity);
+    public static IReadOnlyList<RetrievedCandidate> Candidates(ProfileIndex index, ScreenedSubject subject, IReadOnlyCollection<PartyIdentification> searchIdentifications) =>
+        index.Candidates(subject.Names, searchIdentifications, organisations: subject.IsEntity);
 
     public static ListSearchSnapshot Of(long listVersion, IEnumerable<RetrievedCandidate> candidates) =>
         new(listVersion, [.. candidates.Select(c => new RetrievedProfile(c.ProfileId, c.ProfileKey, c.MatchedName, c.Route, c.Mode, c.Truncated))]);

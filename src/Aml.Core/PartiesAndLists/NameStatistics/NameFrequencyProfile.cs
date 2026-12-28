@@ -5,7 +5,7 @@ using Aml.Core.SharedKernel.Normalization.NameForms;
 
 namespace Aml.Core.PartiesAndLists.NameStatistics;
 
-public sealed record NameFrequencyProfile(string Country, Func<string, bool> Qualifies, Func<string, string, bool> Agree,
+public sealed record NameFrequencyProfile(CountryCode Country, Func<string, bool> Qualifies, Func<string, string, bool> Agree,
     Func<string, IReadOnlyList<(string Surname, string Given)>> Readings, Func<string, string, string> Join, string Source,
     Func<IEnumerable<string>> Lines, int Population, Func<int, string> GivenTable)
 {
@@ -70,7 +70,7 @@ public static class NameFrequencyProfiles
 {
     private const int LongestSurname = 2;
 
-    public static readonly NameFrequencyProfile Taiwan = new("TW",
+    public static readonly NameFrequencyProfile Taiwan = new(CountryCode.Taiwan,
         Qualifies: n => NameComparison.IsName(n) && n.Trim().EnumerateRunes().All(CjkText.IsHanIdeograph) && NativeNameForms.IsCompleteNativeName(n) && NameTables.Key(n).Length > 0,
         Agree: (a, b) => string.Equals(NameTables.Key(a), NameTables.Key(b), StringComparison.Ordinal),
         Readings: TaiwanReadings,

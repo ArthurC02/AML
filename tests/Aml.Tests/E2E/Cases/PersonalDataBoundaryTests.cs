@@ -73,7 +73,7 @@ public sealed class PersonalDataBoundaryTests : IDisposable
     [
         .. named, document.At("text")!, MarkedCustomer.Files()[$"新聞資訊_{MarkedCustomer.ProfileId}.txt"],
         .. document["persons"]!.AsArray().SelectMany(p => p.Texts("forms").Append(p.At("name")!)),
-        .. analysis.Result.Hits.Where(h => h.Profile.ProfileKey.ToString() == $"DJ:{MarkedCustomer.ProfileId}").SelectMany(h => h.Profile.Names),
+        .. analysis.Result.Alerts.Where(h => h.Profile.ProfileKey.ToString() == $"DJ:{MarkedCustomer.ProfileId}").SelectMany(h => h.Profile.Names),
         analysis.Lineage!.AsOf.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
     ];
 

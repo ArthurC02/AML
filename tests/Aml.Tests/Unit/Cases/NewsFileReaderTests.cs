@@ -37,7 +37,7 @@ public class NewsFileReaderTests
     {
         var input = Read(news: [($"新聞資訊2_{Pid}.txt", Release), ($"新聞資訊{InDigits("1", zero)}_{Pid}.txt", Article), ($"新聞資訊10_{Pid}.txt", Article), ($"新聞資訊_{InDigits(Pid, zero)}.txt", Release)]);
         Assert.Equal(["RELEASE", "ARTICLE", "RELEASE", "ARTICLE"], Kinds(input));
-        Assert.DoesNotContain(input.Subject.Findings, f => f.StartsWith("UNSUPPORTED_ATTACHMENT", StringComparison.Ordinal));
+        Assert.DoesNotContain(input.Subject.Findings.Written(), f => f.StartsWith("UNSUPPORTED_ATTACHMENT", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -46,7 +46,7 @@ public class NewsFileReaderTests
         var name = $"新聞資訊_{InDigits(Pid, '٠')}.txt";
         var input = Read(news: (name, Release));
         Assert.False(input.NewsByProfileId.ContainsKey(new(Pid)));
-        Assert.Contains($"UNSUPPORTED_ATTACHMENT:{name}", input.Subject.Findings);
+        Assert.Contains($"UNSUPPORTED_ATTACHMENT:{name}", input.Subject.Findings.Written());
     }
 
     [Fact]
@@ -54,7 +54,7 @@ public class NewsFileReaderTests
     {
         var input = Read(news: ($"名單資料_{InDigits(Pid, '０')}.txt", Profile()));
         Assert.Equal("DJ:" + Pid, input.Profiles[new(Pid)].ProfileKey.ToString());
-        Assert.DoesNotContain(input.Subject.Findings, f => f.StartsWith("UNSUPPORTED_ATTACHMENT", StringComparison.Ordinal));
+        Assert.DoesNotContain(input.Subject.Findings.Written(), f => f.StartsWith("UNSUPPORTED_ATTACHMENT", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -71,7 +71,7 @@ public class NewsFileReaderTests
     public void The_stage_is_read_whatever_form_the_name_or_the_keyword_is_written_in(string osn, string text, LegalStage expected)
     {
         var input = Read(Profile().Replace($"OSN\t{Hant}", $"OSN\t{osn}", StringComparison.Ordinal), news: (NewsFile, text + "\n"));
-        Assert.Equal(expected, Assert.Single(Assert.Single(CaseAnalyzer.Analyze(input, TestDates.AsOf).Hits).Conditions, c => c.Type == ListType.AdverseMedia).LegalStage);
+        Assert.Equal(expected, Assert.Single(Assert.Single(CaseAnalyzer.Analyze(input, TestDates.AsOf).Alerts).Conditions, c => c.Type == ListType.AdverseMedia).LegalStage);
     }
 
     [Theory]
@@ -132,7 +132,7 @@ public class NewsFileReaderTests
     {
         var input = Read(news: (NewsFile, article));
         Assert.Null(Assert.Single(input.NewsByProfileId[new(Pid)]).PublishedOn);
-        Assert.Contains($"UNPARSEABLE:{NewsFile}:header", input.Subject.Findings);
-        Assert.DoesNotContain(Read(news: (NewsFile, Article)).Subject.Findings, f => f.EndsWith(":header", StringComparison.Ordinal));
+        Assert.Contains($"UNPARSEABLE:{NewsFile}:header", input.Subject.Findings.Written());
+        Assert.DoesNotContain(Read(news: (NewsFile, Article)).Subject.Findings.Written(), f => f.EndsWith(":header", StringComparison.Ordinal));
     }
 }

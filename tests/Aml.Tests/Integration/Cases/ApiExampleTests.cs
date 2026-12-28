@@ -16,13 +16,13 @@ public class ApiExampleTests
     public void The_openapi_examples_are_the_gc03_summaries()
     {
         var (stored, rev) = CaseViewGoldenTests.Stored("GC-03");
-        var c = stored with { CaseId = CaseId, SubjectRef = "CUST-REF-0003", TriggerEventId = new("ALERT-0003") };
-        var hit = Assert.Single(rev.Explanation!.Hits);
+        var c = stored with { CaseId = CaseId, SubjectRef = "CUST-REF-0003", TriggerEventId = new("EVENT-0003") };
+        var alert = Assert.Single(rev.Explanation!.Alerts);
         var summary = CaseViews.Summary(c, rev);
         var examples = new Dictionary<string, object>
         {
-            ["gc-03-case-summary.json"] = summary with { Hits = [.. summary.Hits!.Select(l => l with { ProfileName = ProfileName })] },
-            ["gc-03-hit-summary.json"] = CaseViews.Hit(CaseId, rev.Revision, hit) with { ProfileName = ProfileName },
+            ["gc-03-case-summary.json"] = summary with { Alerts = [.. summary.Alerts!.Select(l => l with { ProfileName = ProfileName })] },
+            ["gc-03-alert-summary.json"] = CaseViews.Alert(CaseId, rev.Revision, alert) with { ProfileName = ProfileName },
         };
 
         var update = Environment.GetEnvironmentVariable("AML_UPDATE_SNAPSHOTS") == "1";
@@ -30,7 +30,7 @@ public class ApiExampleTests
         foreach (var (file, value) in examples)
         {
             var actual = JsonSerializer.Serialize(value, value.GetType(), Plain).ReplaceLineEndings("\n") + "\n";
-            Assert.DoesNotContain(hit.ProfileName!, actual, StringComparison.Ordinal);
+            Assert.DoesNotContain(alert.ProfileName!, actual, StringComparison.Ordinal);
             var path = Path.Combine(Folder(), file);
             if (update) File.WriteAllText(path, actual);
             Assert.True(File.Exists(path), $"{file} has no example; run with AML_UPDATE_SNAPSHOTS=1.");

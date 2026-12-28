@@ -18,7 +18,7 @@ Where each task's code starts. The folder tree is the first map: a Context is a 
 
 | Task | Start with |
 |---|---|
-| Identity decision | `Core/IdentityAdjudication/DecisionOrder/IdentityDecisionPolicy.cs`, then `PersonRecordDecision.cs` for a person record, the rule order; the rules it asks are a folder each: `HardConflicts/`, `DirectMatches/`, `LegalPersons/`, `Stage3/`, `MatchWeights/`; what would change the decision `DecisionOrder/DecisionContrast.cs`; [rules](domain/identity-rules.md), [spec](feature/identity-adjudication.md) |
+| Identity decision | `Core/IdentityAdjudication/DecisionOrder/IdentityDecisionPolicy.cs`, then `PersonRecordDecision.cs` for a person record, the rule order; the rules it asks are a folder each: `HardConflicts/`, `DirectMatches/`, `LegalPersons/`, `Stage3/`, `MatchWeights/`; what a result may be and the questions it answers `IdentityResult.cs`, `IdentityBasis.cs`; what would change the decision `DecisionOrder/DecisionContrast.cs`; [rules](domain/identity-rules.md), [spec](feature/identity-adjudication.md) |
 | A pair's evidence | `Core/IdentityAdjudication/PairEvidence/CandidatePair.cs` (the pair prepared once), `EvidenceBuilder.cs`, the texts read `PairTexts.cs`, the Profile's notes `PairNotes.cs` |
 | Match weight | `Core/IdentityAdjudication/MatchWeights/FellegiSunter.cs`, its default set in `FellegiSunterParameters.cs`; a file at `Identity:FellegiSunterParameters` overrides it, read by `Infra/IdentityAdjudication/MatchWeights/FellegiSunterParameterJson.cs`; [spec](feature/identity-adjudication.md#calibration-weight) |
 | Common names | `Core/PartiesAndLists/NameStatistics/` (country profiles, estimate), the judgement numbers `Core/IdentityAdjudication/DirectMatches/NameFrequencyPolicy.cs` |

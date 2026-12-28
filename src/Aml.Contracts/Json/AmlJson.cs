@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
@@ -18,7 +19,7 @@ public static class AmlJson
 {
     public static readonly IReadOnlyList<JsonConverter> Ids = [new DocumentIdText(), new ProfileKeyText(), new Text<CaseId>(t => new(t)), new Text<SearchId>(t => new(t)),
         new Text<TriggerEventId>(t => new(t)), new Text<JobId>(t => new(t)), new Text<BatchId>(t => new(t)), new Text<IdempotencyKey>(t => new(t)),
-        new Text<ProfileId>(t => new(t)), new Text<LookupId>(t => new(t)),
+        new Text<ProfileId>(t => new(t)), new Text<LookupId>(t => new(t)), new Text<Finding>(Finding.Parse),
         new Text<JudgmentId>(t => JudgmentId.TryParse(t, out var id) ? id! : throw new JsonException("Not a judgment id."))];
 
     public static readonly JsonSerializerOptions Options = Create();
@@ -46,32 +47,59 @@ public static class AmlJson
         [(typeof(Evidence), nameof(Evidence.OrganisationNames)), (typeof(SourceProfile), nameof(SourceProfile.DeathDateCandidates))];
 
     private static readonly (Type Type, string Member)[] DefaultLeftOut =
-        [(typeof(Document), nameof(Document.IssuingCountryAmbiguous)), (typeof(Document), nameof(Document.TypeAsWritten))];
+        [(typeof(PartyIdentification), nameof(PartyIdentification.IssuingCountryAmbiguous)), (typeof(PartyIdentification), nameof(PartyIdentification.TypeAsWritten))];
 
     public static void CoreMembers(JsonTypeInfo type)
     {
         foreach (var p in type.Properties.Where(p => Names(InProcessOnly, p)).ToList()) type.Properties.Remove(p);
         foreach (var p in type.Properties.Where(p => Names(DefaultLeftOut, p))) p.ShouldSerialize = (_, value) => value is not (null or false);
         if (type.Type == typeof(PartialDate)) DateReadWhole(type);
+        if (type.Type.IsAssignableTo(typeof(IReadBackWhole))) ReadBackWhole(type);
+    }
+
+    private static void ReadBackWhole(JsonTypeInfo type)
+    {
+        type.CreateObject = () => RuntimeHelpers.GetUninitializedObject(type.Type);
+        SetFields(type);
+        foreach (var p in type.Properties)
+            p.IsRequired = !p.IsGetNullable && (p.PropertyType.IsEnum || !p.PropertyType.IsValueType);
+        type.OnDeserialized = EnsurePossible;
+    }
+
+    private static void EnsurePossible(object read)
+    {
+        try
+        {
+            ((IReadBackWhole)read).EnsurePossible();
+        }
+        catch (InvalidOperationException e)
+        {
+            throw new JsonException(e.Message, e);
+        }
     }
 
     private static void DateReadWhole(JsonTypeInfo type)
     {
-        foreach (var p in type.Properties)
-            p.Set = BackingField(p) is { } field ? Setter(field) : p.Set;
+        SetFields(type);
         type.Properties.Single(p => Member(p) == nameof(PartialDate.Year)).IsRequired = true;
         type.OnDeserialized = read => _ = read is PartialDate d ? new PartialDate(d.Year, d.Month, d.Day) : default;
     }
 
-    private static FieldInfo? BackingField(JsonPropertyInfo p) =>
-        typeof(PartialDate).GetField($"<{Member(p)}>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance);
+    private static void SetFields(JsonTypeInfo type)
+    {
+        foreach (var p in type.Properties)
+            p.Set = BackingField(type.Type, p) is { } field ? Setter(field) : p.Set;
+    }
+
+    private static FieldInfo? BackingField(Type type, JsonPropertyInfo p) =>
+        type.GetField($"<{Member(p)}>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance);
 
     private static Action<object, object?> Setter(FieldInfo field)
     {
         var method = new DynamicMethod(field.Name, null, [typeof(object), typeof(object)], typeof(AmlJson).Module, skipVisibility: true);
         var il = method.GetILGenerator();
         il.Emit(OpCodes.Ldarg_0);
-        il.Emit(OpCodes.Unbox, typeof(PartialDate));
+        il.Emit(field.DeclaringType!.IsValueType ? OpCodes.Unbox : OpCodes.Castclass, field.DeclaringType);
         il.Emit(OpCodes.Ldarg_1);
         il.Emit(OpCodes.Unbox_Any, field.FieldType);
         il.Emit(OpCodes.Stfld, field);
@@ -91,7 +119,7 @@ public static class AmlJson
     }
 
     private static bool RequiresValue(JsonPropertyInfo p) =>
-        (p.PropertyType.IsEnum || p.PropertyType == typeof(DocumentId) || p.PropertyType == typeof(ProfileKey)) && p.AssociatedParameter is { HasDefaultValue: false };
+        p.Set is not null && (p.PropertyType.IsEnum || p.PropertyType == typeof(DocumentId) || p.PropertyType == typeof(ProfileKey)) && p.AssociatedParameter is { HasDefaultValue: false };
 
     private sealed class DocumentIdText : JsonConverter<DocumentId>
     {

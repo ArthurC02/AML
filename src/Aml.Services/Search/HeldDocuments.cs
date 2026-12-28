@@ -1,5 +1,6 @@
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.Search;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Services.PublicTextReading.Documents;
 
 namespace Aml.Services.Search;
@@ -16,8 +17,13 @@ public sealed class HeldDocuments(IPublicDocuments documents, SearchOptions opti
         var waitOver = clock.GetUtcNow() >= run.SearchedAt!.Value + options.MaxWait;
         var found = await documents.SettleAsync(kept, waitOver ? TimeSpan.Zero : options.DocumentWait, ct).ConfigureAwait(false);
         if (!waitOver && kept.Any(id => !found.ContainsKey(id))) throw new DocumentsPendingException(DocumentsPending);
-        var settled = run.Results!.Select(r => r.DocumentId is not { } id ? r
-            : found.TryGetValue(id, out var document) ? FoundPages.Settle(r, document, run.AllowedHosts!) : FoundPages.NotSettled(r)).ToList();
+        var settled = run.Results!.Select(r => Settled(r, found, run.AllowedHosts!)).ToList();
         return new SettledSearch(run with { Results = settled, DocumentsNotRead = FoundPages.NotRead(settled) }, [.. settled.Where(r => r.Use == DocumentOutcome.Pinned).Select(r => found[r.DocumentId!.Value]!)]);
+    }
+
+    private static SearchResult Settled(SearchResult result, Dictionary<DocumentId, DocumentRecord?> found, IReadOnlyList<string> allowedHosts)
+    {
+        if (result.DocumentId is not { } id) return result;
+        return found.TryGetValue(id, out var document) ? FoundPages.Settle(result, document, allowedHosts) : FoundPages.NotSettled(result);
     }
 }

@@ -37,8 +37,11 @@ public static class OrganisationNames
 
     public static string? Key(string name) => NameComparison.ExactKeys(name).FirstOrDefault();
 
-    public static string? Stem(string name) =>
-        Key(name) is null ? null : Key(WithoutLatinLegalForms(name)) is { } key ? WithoutLegalForm(WithoutBranch(key)) : null;
+    public static string? Stem(string name)
+    {
+        if (Key(name) is null) return null;
+        return Key(WithoutLatinLegalForms(name)) is { } key ? WithoutLegalForm(WithoutBranch(key)) : null;
+    }
 
     private static string WithoutLatinLegalForms(string name)
     {
@@ -48,10 +51,11 @@ public static class OrganisationNames
         return string.Join(' ', words.Take(keep));
     }
 
-    private static string WithoutBranch(string key) =>
-        Markers.FirstOrDefault(m => key.Length > m.Length && key.EndsWith(m, StringComparison.Ordinal)) is not { } marker ? key
-        : BranchTailAfterHeadOffice(key) is > 0 and var tail ? key[..^tail]
-        : key[..^marker.Length];
+    private static string WithoutBranch(string key)
+    {
+        if (Markers.FirstOrDefault(m => key.Length > m.Length && key.EndsWith(m, StringComparison.Ordinal)) is not { } marker) return key;
+        return BranchTailAfterHeadOffice(key) is > 0 and var tail ? key[..^tail] : key[..^marker.Length];
+    }
 
     private static int BranchTailAfterHeadOffice(string key) =>
         Enumerable.Range(1, Math.Min(OrganisationNameWords.MaxBranchTail, key.Length - 1))
@@ -77,7 +81,7 @@ public static class OrganisationNames
         var (stem, subject, profile) = pairs.Select(x => (Stem: Stem(x.Subject), x.Subject, x.Profile))
             .Where(x => x.Stem is { Length: >= OrganisationNameWords.MinStem } && x.Stem == Stem(x.Profile))
             .OrderByDescending(x => x.Stem!.Length).FirstOrDefault();
-        return stem is null ? new(OrganisationNameLevel.Different)
-            : new(stem.Length < OrganisationNameWords.ShortStemBelow ? OrganisationNameLevel.ShortStem : OrganisationNameLevel.Stem, stem.Length, subject, profile);
+        if (stem is null) return new(OrganisationNameLevel.Different);
+        return new(stem.Length < OrganisationNameWords.ShortStemBelow ? OrganisationNameLevel.ShortStem : OrganisationNameLevel.Stem, stem.Length, subject, profile);
     }
 }

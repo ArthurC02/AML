@@ -180,8 +180,8 @@ public class SearchRulesTests
     [InlineData("REFUSED", null, null, null, "DOCUMENT_NOT_READ")]
     public void A_found_page_is_pinned_only_when_read_on_an_allowed_host_and_not_judged_not_negative(string status, string? judged, string? tier, string? finalUrl, string use)
     {
-        var judgment = judged is null ? null : new PageJudgment(EnumCodes.ParseCode<PageJudgmentStatus>(judged), null, false,
-            tier is null ? null : EnumCodes.ParseCode<PageTier>(tier), [], "v");
+        PageTier? judgedTier = tier is null ? null : EnumCodes.ParseCode<PageTier>(tier);
+        var judgment = judged is null ? null : new PageJudgment(EnumCodes.ParseCode<PageJudgmentStatus>(judged), null, false, judgedTier, [], "v");
         var document = new DocumentRecord(DocumentId.Parse(new string('a', 64)), "https://news.example.com/a", EnumCodes.ParseCode<DocumentStatus>(status), DateTimeOffset.UnixEpoch,
             FinalUrl: finalUrl, PageJudgment: judgment);
         var settled = FoundPages.Settle(new SearchResult(1, 1, document.Url, null, SearchResultOutcome.Allowed, DocumentId: document.DocumentId), document, ["news.example.com"]);

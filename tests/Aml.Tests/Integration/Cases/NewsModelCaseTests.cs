@@ -73,8 +73,8 @@ public class NewsModelCaseTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var (files, input) = CaseWith(key);
         var created = await TestCases.Service(_cases, TimeProvider.System).CreateAsync($"s-{key}-rules", new TriggerEventId($"e-{key}-rules"), input, ct, files);
-        var hit = Assert.Single((await _cases.GetAnalysisAsync(created.CaseId, 1, ct))!.Result.Hits);
-        Assert.Equal(stage, Assert.Single(hit.Conditions).LegalStage);
+        var alert = Assert.Single((await _cases.GetAnalysisAsync(created.CaseId, 1, ct))!.Result.Alerts);
+        Assert.Equal(stage, Assert.Single(alert.Conditions).LegalStage);
     }
 
     [Theory]
@@ -102,11 +102,12 @@ public class NewsModelCaseTests : ServiceTestBase
         var withModels = await Run(model, "models");
 
         AssertSameCase(rulesOnly, withModels);
-        var entities = Assert.Single(withModels.Explanation!.Hits).NewsDigest!.Model!.Entities;
+        var entities = Assert.Single(withModels.Explanation!.Alerts).NewsDigest!.Model!.Entities;
         static string[] Steps(NewsModelEntity e) => [.. e.Events.Where(x => x.Certainty == NewsCertainty.Stated).Select(x => x.Type.ToString())];
         static string[] List(string csv) => csv.Split(',', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(("林美玲", true), (entities[0].Name, entities[0].ProfileName));
-        if (party is not null) Assert.Equal(party, entities[0].Party); Assert.Empty(List(stated).Except(Steps(entities[0])));
+        if (party is not null) Assert.Equal(party, entities[0].Party);
+        Assert.Empty(List(stated).Except(Steps(entities[0])));
         Assert.Empty(List(notStated).Intersect(Steps(entities[0])));
         if (other is null) return;
         var second = Assert.Single(entities, e => e.Name == other);
@@ -120,13 +121,13 @@ public class NewsModelCaseTests : ServiceTestBase
         r.CaseResult,
         r.Result,
         r.Quality,
-        Explanation = r.Explanation! with { Hits = [.. r.Explanation.Hits.Select(h => h with { NewsDigest = h.NewsDigest is { } d ? d with { Model = null } : null })] },
+        Explanation = r.Explanation! with { Alerts = [.. r.Explanation.Alerts.Select(h => h with { NewsDigest = h.NewsDigest is { } d ? d with { Model = null } : null })] },
         Lineage = r.Lineage! with { NewsModelVersion = null },
     });
 
     private static void AssertSameCase(AnalysisRecord rulesOnly, AnalysisRecord withModels)
     {
-        Assert.Null(Assert.Single(rulesOnly.Explanation!.Hits).NewsDigest!.Model);
+        Assert.Null(Assert.Single(rulesOnly.Explanation!.Alerts).NewsDigest!.Model);
         Assert.Null(rulesOnly.Lineage!.NewsModelVersion);
         Assert.Equal(WithoutTheReadout(rulesOnly), WithoutTheReadout(withModels));
     }
@@ -141,9 +142,9 @@ public class NewsModelCaseTests : ServiceTestBase
         var withModels = await Analyse(files, model, "models");
 
         AssertSameCase(rulesOnly, withModels);
-        var hit = Assert.Single(withModels.Result.Hits);
-        Assert.Equal(LegalStage.Indicted, Assert.Single(hit.Conditions).LegalStage);
-        var entity = Assert.Single(Assert.Single(withModels.Explanation!.Hits).NewsDigest!.Model!.Entities);
+        var alert = Assert.Single(withModels.Result.Alerts);
+        Assert.Equal(LegalStage.Indicted, Assert.Single(alert.Conditions).LegalStage);
+        var entity = Assert.Single(Assert.Single(withModels.Explanation!.Alerts).NewsDigest!.Model!.Entities);
         Assert.Equal(("林美玲", true, NewsEventType.Conviction), (entity.Name, entity.ProfileName, Assert.Single(entity.Events).Type));
         Assert.Equal("ner:test ev:test", withModels.Lineage!.NewsModelVersion);
     }
@@ -160,8 +161,8 @@ public class NewsModelCaseTests : ServiceTestBase
         var withModels = await Analyse(files, model, "models");
 
         AssertSameCase(rulesOnly, withModels);
-        Assert.Equal(LegalStage.Indicted, Assert.Single(Assert.Single(withModels.Result.Hits).Conditions).LegalStage);
-        var readout = Assert.Single(withModels.Explanation!.Hits).NewsDigest!.Model!;
+        Assert.Equal(LegalStage.Indicted, Assert.Single(Assert.Single(withModels.Result.Alerts).Conditions).LegalStage);
+        var readout = Assert.Single(withModels.Explanation!.Alerts).NewsDigest!.Model!;
         var first = readout.Entities[0];
         Assert.Equal(("林美玲", true, false, NewsParty.Suspect), (first.Name, first.ProfileName, first.Organisation, first.Party));
         Assert.Contains(first.Events, e => e is { Type: NewsEventType.Indictment, Certainty: NewsCertainty.Stated });
@@ -185,7 +186,7 @@ public class NewsModelCaseTests : ServiceTestBase
 
         AssertSameCase(rulesOnly, withModels);
         Assert.Contains(" evidence:", withModels.Lineage!.NewsModelVersion, StringComparison.Ordinal);
-        var first = Assert.Single(withModels.Explanation!.Hits).NewsDigest!.Model!.Entities[0];
+        var first = Assert.Single(withModels.Explanation!.Alerts).NewsDigest!.Model!.Entities[0];
         Assert.Equal(("林美玲", true), (first.Name, first.ProfileName));
     }
 }

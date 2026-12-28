@@ -40,12 +40,12 @@ internal static class ScoredPair
         ["NameNativeOrder"] = new(EvidenceGroup.Name, Direction.Prerequisite, Exact, Strength.None, "NAME_ORDER_VARIANT；" + ReasonCodes.NativeNameConflict),
     };
 
-    public static IdentityResult Pair(string[] evidence, string? hard = null, IdentityDecision decision = IdentityDecision.Review, params string[] reasons)
+    public static IdentityResult Pair(string[] evidence, Func<IReadOnlyDictionary<EvidenceGroup, Evidence>, IdentityResult>? conclude = null)
     {
         var e = new[] { EvidenceGroup.Name, EvidenceGroup.Gender, EvidenceGroup.Nationality }
             .ToDictionary(g => g, g => new Evidence(g, Direction.Prerequisite, Exact));
         foreach (var name in evidence) e[Named[name].Group] = Named[name];
-        return new IdentityResult(e, hard, null, decision, reasons);
+        return conclude is null ? IdentityResults.Undecided(e) : conclude(e);
     }
 
     public static decimal D(string s) => decimal.Parse(s, CultureInfo.InvariantCulture);

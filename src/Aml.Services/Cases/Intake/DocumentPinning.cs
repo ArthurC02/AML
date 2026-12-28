@@ -36,10 +36,12 @@ public static class DocumentPinning
             [.. pins.Select(p => p.Unusable).OfType<UnusableDocument>()], [.. pins.Select(p => p.NotReady).OfType<string>()]);
     }
 
-    private static Pin Of(string text, DocumentId? id, Dictionary<DocumentId, DocumentRecord?> read) =>
-        id is not { } documentId ? new(Unusable: new(text, ProblemCodes.NotFound, null))
-        : !read.TryGetValue(documentId, out var document) ? new(NotReady: text)
-        : document is null ? new(Unusable: new(text, ProblemCodes.NotFound, null))
-        : document.Status == DocumentStatus.Read ? new(DocumentSnapshots.FileName(documentId), DocumentSnapshots.Write(document))
-        : new(Unusable: new(text, EnumCodes.Code(document.Status), document.Problem));
+    private static Pin Of(string text, DocumentId? id, Dictionary<DocumentId, DocumentRecord?> read)
+    {
+        if (id is not { } documentId) return new(Unusable: new(text, ProblemCodes.NotFound, null));
+        if (!read.TryGetValue(documentId, out var document)) return new(NotReady: text);
+        if (document is null) return new(Unusable: new(text, ProblemCodes.NotFound, null));
+        return document.Status == DocumentStatus.Read ? new(DocumentSnapshots.FileName(documentId), DocumentSnapshots.Write(document))
+            : new(Unusable: new(text, EnumCodes.Code(document.Status), document.Problem));
+    }
 }

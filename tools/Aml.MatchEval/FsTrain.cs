@@ -6,7 +6,7 @@ using Aml.Infra.IdentityAdjudication.MatchWeights;
 
 namespace Aml.MatchEval;
 
-internal static class FsTrain
+internal static partial class FsTrain
 {
     private sealed record Trained(FellegiSunterParameters Parameters, byte[] Bytes, object Report, object? Extras,
         IReadOnlyList<IReadOnlyList<FsCase>> TestAttached);
@@ -14,7 +14,6 @@ internal static class FsTrain
     internal static async Task CheckReleasedSet(CancellationToken token)
     {
         await CheckSet(FsFit.Version, "8a7040df721b5c1bea12fbea1f29a5317f4177147f65230728f1ffcf1b66c322", null, token);
-        // The second set was trained on the text world at the delivered error setting: its sample carries that text.
         var text = FsTextSettings.Load(FsTextSettings.DefaultPath);
         await CheckSet("fs-synthetic-2", "209c59ba04063effab7ecf09b797601b97e98735e26ad25725759e50a8dd70b9",
             FsTextWorld.For(401, text, text.Errors.Settings[text.Errors.Deliver], new()), token);
@@ -34,7 +33,10 @@ internal static class FsTrain
         FsThresholds.VerifySample(cases, released, token);
     }
 
-    internal static async Task<object> RunAsync(IReadOnlyDictionary<string, string> options, CancellationToken token)
+    private sealed record Settings(string Directory, int Cases, int Profiles, int Minimum, int Version,
+        int[] TrainingSeeds, int[] CalibrationSeeds, int[] TestSeeds);
+
+    private static Settings Read(IReadOnlyDictionary<string, string> options)
     {
         if (!options.TryGetValue("out", out var directory))
             throw new ArgumentException("fs-train needs an output directory.");
@@ -57,54 +59,40 @@ internal static class FsTrain
         int[] seeds = [.. trainingSeeds, .. calibrationSeeds, .. testSeeds];
         if (seeds.Distinct().Count() != seeds.Length)
             throw new ArgumentException("Seeds must be distinct within and across all three cohorts.");
+        return new(directory, cases, profiles, minimum, version, trainingSeeds, calibrationSeeds, testSeeds);
+    }
 
-        if (!options.TryGetValue("text", out var textPath))
-        {
-            var run = await Train(null, false);
-            await Write(run.Parameters.Version, run.Bytes);
-            return run.Report;
-        }
+    internal static async Task<object> RunAsync(IReadOnlyDictionary<string, string> options, CancellationToken token)
+    {
+        var settings = Read(options);
+        if (options.TryGetValue("text", out var path))
+            return await TrainText(settings, FsTextSettings.Load(path), token);
+        var run = await new Training(settings, null, false, token).Train();
+        await Write(settings.Directory, run, token);
+        return run.Report;
+    }
 
-        // The text world (handoff 110): one full training per error setting, the delivered set from the named one.
-        var text = FsTextSettings.Load(textPath);
+    private static async Task<object> TrainText(Settings options, FsTextSettings text, CancellationToken token)
+    {
         List<object> settings = [];
         Trained? delivered = null;
         foreach (var (name, rate) in text.Errors.Settings.OrderBy(s => s.Value))
         {
             var stats = new FsTextStats();
-            var run = await Train(seed => FsTextWorld.For(seed, text, rate, stats), name == text.Errors.Deliver);
-            settings.Add(new
-            {
-                setting = name,
-                errorRate = rate,
-                text = stats,
-                run.Parameters.NoMatchAtOrBelow,
-                run.Parameters.MatchAtOrAbove,
-                guardsAndWrongCases = run.Extras,
-                report = run.Report
-            });
+            var run = await new Training(options, seed => FsTextWorld.For(seed, text, rate, stats),
+                name == text.Errors.Deliver, token).Train();
+            settings.Add(Setting(new(name, rate, stats), run));
             if (name == text.Errors.Deliver) delivered = run;
         }
-        // The delivered set where the world carries no added text (the 109 world), on the same independent test seeds.
-        List<IReadOnlyList<FsCase>> plainAttached = [];
-        List<FsCase> plainPool = [];
-        foreach (int seed in testSeeds)
-        {
-            var attached = await FsTrainingCases.Generate(seed, cases, profiles, token);
-            plainAttached.Add(attached);
-            plainPool.AddRange(FsTrainingCases.BankPool(attached, seed).Cases);
-        }
-        var plain = plainPool.ToArray();
-        new Random(109).Shuffle(plain);
-        var plainWorld = new
-        {
-            testCases = plain.Length,
-            comparison = FsThresholds.Measure(plain, delivered!.Parameters, token),
-            wrongCases = FsThresholds.WrongCases(plain, delivered.Parameters, token)
-        };
-        var sourceReadChanges = FsTextWorld.SourceReadChanges(delivered.TestAttached, plainAttached);
+        return await Deliver(options, (text, settings, delivered!), token);
+    }
+
+    private static async Task<object> Deliver(Settings options, (FsTextSettings Text, List<object> Settings, Trained Run) result, CancellationToken token)
+    {
+        var (text, settings, delivered) = result;
+        var (plainWorld, sourceReadChanges) = await ComparePlain(options, delivered, token);
         token.ThrowIfCancellationRequested();
-        await Write(delivered.Parameters.Version, delivered.Bytes);
+        await Write(options.Directory, delivered, token);
         return new
         {
             textSettings = text,
@@ -114,128 +102,54 @@ internal static class FsTrain
             sourceReadChanges,
             parameterSha256 = Convert.ToHexStringLower(SHA256.HashData(delivered.Bytes))
         };
+    }
 
-        async Task Write(string version, byte[] bytes)
+    private sealed record ErrorSetting(string Name, double Rate, FsTextStats Stats);
+
+    private static object Setting(ErrorSetting error, Trained run) =>
+        new
         {
-            Directory.CreateDirectory(directory);
-            string path = Path.Combine(directory, version + ".json");
-            string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                await File.WriteAllBytesAsync(temp, bytes, token);
-                File.Move(temp, path, true);
-            }
-            finally { File.Delete(temp); }
-        }
+            setting = error.Name,
+            errorRate = error.Rate,
+            text = error.Stats,
+            run.Parameters.NoMatchAtOrBelow,
+            run.Parameters.MatchAtOrAbove,
+            guardsAndWrongCases = run.Extras,
+            report = run.Report
+        };
 
-        // One full training, calibration and test on the generated world, changed by world(seed) where given.
-        async Task<Trained> Train(Func<int, Func<FunnelPopulation, FunnelPopulation>>? world, bool keepTest)
+    private static async Task<(object Plain, object Changes)> ComparePlain(Settings settings, Trained delivered, CancellationToken token)
+    {
+        List<IReadOnlyList<FsCase>> plainAttached = [];
+        List<FsCase> plainPool = [];
+        foreach (int seed in settings.TestSeeds)
         {
-            List<object> intake = [];
-            List<IReadOnlyList<FsCase>> testAttached = [];
-            async Task<IReadOnlyList<FsCase>> Bank(int seed, bool test)
-            {
-                var attached = await FsTrainingCases.Generate(seed, cases, profiles, token, world?.Invoke(seed));
-                if (test && keepTest) testAttached.Add(attached);
-                var bank = FsTrainingCases.BankPool(attached, seed);
-                intake.Add(new
-                {
-                    seed,
-                    attached = attached.Count,
-                    eligible = bank.Cases.Count,
-                    bank.UnknownIdentityExcluded,
-                    bank.SamePersonsOutsideNegative,
-                    bank.NoNearStrangerCases,
-                    bank.OutsideBankNegativeExcluded
-                });
-                return bank.Cases;
-            }
-
-            var fit = new FsFit();
-            List<FsCase> training = [];
-            foreach (int seed in trainingSeeds)
-            {
-                var attached = await FsTrainingCases.Generate(seed, cases, profiles, token, world?.Invoke(seed));
-                var sample = FsTrainingCases.SingleList(attached, seed);
-                training.AddRange(sample);
-                foreach (var item in sample)
-                    foreach (var pair in item.Pairs)
-                        fit.Observe(pair.IdentityTruth, pair.Identity);
-            }
-            var fitted = FsFit.FilterWeights(fit.Finish(minimum), training, token);
-            int trainingCases = training.Count;
-            training.Clear();
-            async Task<List<FsCase>> Generate(int[] cohort, bool test)
-            {
-                List<FsCase> rows = [];
-                foreach (int seed in cohort)
-                    rows.AddRange(await Bank(seed, test));
-                return rows;
-            }
-
-            var calibrationCases = await Generate(calibrationSeeds, false);
-            var calibration = FsThresholds.Select(calibrationCases, fitted.Parameters, token);
-            var proposed = calibration.Parameters with { Version = $"fs-synthetic-{version}" };
-            var test = (await Generate(testSeeds, true)).ToArray();
-            // Mix takes a prefix of each truth stratum. Shuffle across seeds so a low
-            // target share does not always take its positives from the first seed.
-            new Random(109).Shuffle(test);
-            if (trainingCases == 0 || test.Length == 0)
-                throw new InvalidDataException("No bank Cases available in a required cohort.");
-            var testExposure = FsThresholds.ValidateExposure(test, proposed, token);
-            bool Pass(FsExposure e, double limit) => e.Wrong == 0 && e.Upper95 <= limit && e.CaseUpper95 <= limit;
-            // A failure on independent seeds can only disable a side. Never search those seeds for another cut.
-            var verified = proposed with
-            {
-                NoMatchAtOrBelow = Pass(testExposure.NoMatchSanction, .005) && Pass(testExposure.NoMatchOther, .01)
-                    ? proposed.NoMatchAtOrBelow : null,
-                MatchAtOrAbove = Pass(testExposure.Match, .01) ? proposed.MatchAtOrAbove : null
-            };
-            verified = FsThresholds.VetoWrongCases(test, verified, token);
-            var json = verified.ToJson();
-            var reloaded = FellegiSunterParameters.FromJson(json);
-            var testWeights = FsFit.EffectiveWeights(test, reloaded, token);
-            FsThresholds.VerifySample(test.Take(24).ToArray(), reloaded, token);
-            var comparison = FsThresholds.Measure(test, reloaded, token);
-            // The text world also says which terms brought pairs to each guard and what each wrong Case was.
-            object? extras = world == null ? null : new
-            {
-                calibration = FsTextWorld.GuardCombinations(calibrationCases, fitted.Parameters, token),
-                test = FsTextWorld.GuardCombinations(test, fitted.Parameters, token),
-                wrongCases = FsThresholds.WrongCases(test, reloaded, token)
-            };
-            token.ThrowIfCancellationRequested();
-
-            byte[] bytes = Encoding.UTF8.GetBytes(json.ReplaceLineEndings("\n") + "\n");
-            return new(reloaded, bytes, new
-            {
-                trainingSeeds,
-                calibrationSeeds,
-                testSeeds,
-                casesPerSeed = cases,
-                profiles,
-                minimum,
-                trainingCases,
-                intake,
-                testCases = test.Length,
-                fitted.Levels,
-                calibration.NoMatchSanction,
-                calibration.NoMatchOther,
-                calibration.Match,
-                calibration.ProposedLower,
-                calibration.ProposedUpper,
-                calibration.OverlappingThresholds,
-                calibrationLower = proposed.NoMatchAtOrBelow,
-                calibrationUpper = proposed.MatchAtOrAbove,
-                testExposure,
-                testWeights,
-                reloaded.MinimumNegativeGroups,
-                reloaded.InformativeNegativeWeight,
-                reloaded.NoMatchAtOrBelow,
-                reloaded.MatchAtOrAbove,
-                comparison,
-                parameterSha256 = Convert.ToHexStringLower(SHA256.HashData(bytes))
-            }, extras, testAttached);
+            var attached = await FsTrainingCases.Generate(seed, settings.Cases, settings.Profiles, token);
+            plainAttached.Add(attached);
+            plainPool.AddRange(FsTrainingCases.BankPool(attached, seed).Cases);
         }
+        var plain = plainPool.ToArray();
+        new Random(109).Shuffle(plain);
+        var plainWorld = new
+        {
+            testCases = plain.Length,
+            comparison = FsThresholds.Measure(plain, delivered.Parameters, token),
+            wrongCases = FsThresholds.WrongCases(plain, delivered.Parameters, token)
+        };
+        var sourceReadChanges = FsTextWorld.SourceReadChanges(delivered.TestAttached, plainAttached);
+        return (plainWorld, sourceReadChanges);
+    }
+
+    private static async Task Write(string directory, Trained run, CancellationToken token)
+    {
+        Directory.CreateDirectory(directory);
+        string path = Path.Combine(directory, run.Parameters.Version + ".json");
+        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await File.WriteAllBytesAsync(temp, run.Bytes, token);
+            File.Move(temp, path, true);
+        }
+        finally { File.Delete(temp); }
     }
 }

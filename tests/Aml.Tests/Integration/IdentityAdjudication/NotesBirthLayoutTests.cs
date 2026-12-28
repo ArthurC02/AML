@@ -1,6 +1,5 @@
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
-using Aml.Core.SharedKernel;
 using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Integration.IdentityAdjudication;
@@ -10,10 +9,12 @@ public class NotesBirthLayoutTests
 {
     private static bool BreaksBefore(int mask, int word) => ((mask >> (word - 1)) & 1) == 1;
 
-    private static string Laid(string[] words, int mask) => string.Concat(words.Select((w, i) => i == 0 ? w : (BreaksBefore(mask, i) ? "\n" : " ") + w));
+    private static string Gap(int mask, int word) => BreaksBefore(mask, word) ? "\n" : " ";
+
+    private static string Laid(string[] words, int mask) => string.Concat(words.Select((w, i) => i == 0 ? w : Gap(mask, i) + w));
 
     private static IdentityResult Decide(string text) =>
-        IdentityDecisionPolicy.Decide(Customer() with { Document = StatedId }, TxtProfile("Profile: " + text) with { Documents = [StatedId] });
+        IdentityDecisionPolicy.Decide(Customer() with { Identification = StatedId }, TxtProfile("Profile: " + text) with { Identifications = [StatedId] });
 
     private static bool Blocked(IdentityResult r) => r.Decision == IdentityDecision.ProbableMatch
         && r.ReasonCodes.SequenceEqual([ReasonCodes.UniqueIdentifierAgreement, ReasonCodes.NotesBirthDateConflict]);

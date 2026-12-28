@@ -119,7 +119,6 @@ try
 }
 catch (Exception e) when (e is not OutOfMemoryException)
 {
-    // Exception messages from the reader or network can contain input values.
     Console.Error.WriteLine($"Measurement failed ({e.GetType().Name}). See the command syntax and input schema in README.md.");
     return e is OperationCanceledException ? 130 : 2;
 }

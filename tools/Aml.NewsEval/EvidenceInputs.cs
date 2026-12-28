@@ -1,7 +1,6 @@
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 
-// Forward every request. The counters observe actual product calls without reusing a previous answer.
 internal sealed class EvidenceInputs(INewsModel reader) : INewsModel, IEventEvidenceModels
 {
     private readonly IEventEvidenceModels evidence = reader.EventEvidence ?? throw new InvalidOperationException();
@@ -23,10 +22,10 @@ internal sealed class EvidenceInputs(INewsModel reader) : INewsModel, IEventEvid
         return reader.Tag(text);
     }
 
-    public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> requests)
+    public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs)
     {
-        pairs += requests.Count;
-        return reader.Events(text, requests);
+        this.pairs += pairs.Count;
+        return reader.Events(text, pairs);
     }
 
     public TokenVectors Vectors(string text)
@@ -35,10 +34,10 @@ internal sealed class EvidenceInputs(INewsModel reader) : INewsModel, IEventEvid
         return evidence.Vectors(text);
     }
 
-    public float[]? InEarlierContext(string form, string sentence, string context)
+    public float[]? InEarlierContext(string form, string sentence, string earlier)
     {
-        var result = evidence.InEarlierContext(form, sentence, context);
-        if (result is not null) earlier++;
+        var result = evidence.InEarlierContext(form, sentence, earlier);
+        if (result is not null) this.earlier++;
         return result;
     }
 

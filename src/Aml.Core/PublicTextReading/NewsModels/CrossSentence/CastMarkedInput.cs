@@ -52,7 +52,9 @@ internal sealed class CastMarkedInput(SentenceMarks marks, int[][] codes, Asking
         return memo[(j, a)] = marks.Marked(j, spans, r => Coded(r, spans, a));
     }
 
-    private int[] Coded(PersonSpan r, PersonSpan[] spans, int a) =>
-        spans.Any(t => t.Start == r.Start && t.End == r.End && t.Person != r.Person) ? [OtherPerson]
-            : r.Person == a ? [Open, .. codes[a], Close] : [OtherPerson, .. codes[r.Person]];
+    private int[] Coded(PersonSpan r, PersonSpan[] spans, int a)
+    {
+        if (spans.Any(t => t.Start == r.Start && t.End == r.End && t.Person != r.Person)) return [OtherPerson];
+        return r.Person == a ? [Open, .. codes[a], Close] : [OtherPerson, .. codes[r.Person]];
+    }
 }

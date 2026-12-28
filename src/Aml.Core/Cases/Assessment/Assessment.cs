@@ -32,7 +32,7 @@ public static class AssessmentPolicy
         var result = conditions.Max(c => Combine(c.Status, identity.Decision));
         if (conditions.Any(c => c.Status == ConditionStatus.Unknown)) reasons.Add(SourceConditionUnknown);
 
-        var newsDisagrees = NewsDisagreesWithProfile(identity);
+        var newsDisagrees = identity.DisagreesWithAttachedNews();
         if (newsDisagrees) reasons.Add(AttachedNewsDisagreesWithProfile);
         var leaning = result == ScreeningAssessment.Review ? LeaningOf(conditions, identity) : Leaning.None;
         if (LeaningCode(leaning) is { } code) reasons.Add(code);
@@ -47,22 +47,20 @@ public static class AssessmentPolicy
         _ => null,
     };
 
-    public static bool NewsDisagreesWithProfile(IdentityResult identity) =>
-        identity.Evidence.Values.Any(e => e is { Group: SharedKernel.EvidenceGroup.StatedBirthDate or SharedKernel.EvidenceGroup.StatedGender, Status: SharedKernel.ComparisonStatus.Uncertain }
-            && e.Detail is SharedKernel.ReasonCodes.NewsBirthDateDifference or SharedKernel.ReasonCodes.NewsGenderDifference);
-
     private static bool IsRaised(SourceCondition c) => c.Status != ConditionStatus.NotHit;
 
-    private static Leaning LeaningOf(IReadOnlyList<SourceCondition> conditions, IdentityResult identity) =>
-        identity.StrongWithoutConcludingRule ? Leaning.TowardMatch
-        : identity.Decision != IdentityDecision.Review ? Leaning.None
-        : identity.ReasonCodes.Contains(SharedKernel.ReasonCodes.EvidenceAgainstWithoutSupport)
-            && conditions.Any(IsRaised) && conditions.Where(IsRaised).All(c => c.Type == ListType.AdverseMedia) ? Leaning.TowardNoMatch
-        : Leaning.None;
+    private static Leaning LeaningOf(IReadOnlyList<SourceCondition> conditions, IdentityResult identity)
+    {
+        if (identity.StrongWithoutConcludingRule) return Leaning.TowardMatch;
+        if (!identity.IsReviewWithOnlyEvidenceAgainst()) return Leaning.None;
+        var raised = conditions.Where(IsRaised).ToList();
+        return raised.Count > 0 && raised.TrueForAll(c => c.Type == ListType.AdverseMedia) ? Leaning.TowardNoMatch : Leaning.None;
+    }
 
-    private static ReviewPriority Priority(IdentityResult identity, IReadOnlyList<SourceCondition> conditions, bool newsDisagrees) =>
-        identity.Decision == IdentityDecision.Match || conditions.Any(c => c.Type == ListType.Sanction && IsRaised(c)) ? ReviewPriority.High
-        : identity.Decision == IdentityDecision.ProbableMatch ? newsDisagrees ? ReviewPriority.Normal : ReviewPriority.High
-        : identity.Stage3Row == Stage3Rows.PartialSupport ? ReviewPriority.Normal
-        : ReviewPriority.Low;
+    private static ReviewPriority Priority(IdentityResult identity, IReadOnlyList<SourceCondition> conditions, bool newsDisagrees)
+    {
+        if (identity.Decision == IdentityDecision.Match || conditions.Any(c => c.Type == ListType.Sanction && IsRaised(c))) return ReviewPriority.High;
+        if (identity.Decision == IdentityDecision.ProbableMatch) return newsDisagrees ? ReviewPriority.Normal : ReviewPriority.High;
+        return identity.RestsOnPartialSupport() ? ReviewPriority.Normal : ReviewPriority.Low;
+    }
 }

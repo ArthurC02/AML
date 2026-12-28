@@ -1,26 +1,29 @@
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
-using Aml.Core.SharedKernel.Normalization.Documents;
+using Aml.Core.SharedKernel.Normalization.Identifications;
 
 namespace Aml.Tests.Synthetic;
 
 public sealed partial class SyntheticCaseGenerator
 {
     private sealed record ListSide(List<string> Chinese, List<(string Given, string Surname)> Roman, Gender? Gender, List<PartialDate> Dobs,
-        bool Citizenship, string? Address, List<(string Type, string Number, string Country)> Documents)
+        bool Citizenship, string? Address, List<(string Type, string Number, string Country)> Identifications)
     {
         public List<string> Names => [.. Chinese, .. Roman.Select(x => $"{x.Surname} {x.Given}")];
 
-        public ListSide WithNationalId(string number) => this with { Documents = [("National ID", number, "Taiwan")] };
+        public ListSide WithNationalId(string number) => this with { Identifications = [("National ID", number, "Taiwan")] };
 
-        public ListSide WithPassport(string number, string country = "Taiwan") => this with { Documents = [("Passport", number, country)] };
+        public ListSide WithPassport(string number, string country = "Taiwan") => this with { Identifications = [("Passport", number, country)] };
     }
 
     private static ListSide SameOnList(Person c) => new([c.Hant], [(c.RomanGiven, c.RomanSurname)], c.Gender, [], true, null, []);
 
-    private ListSide ListSideOf(AdversarialKind kind, Person c, int i) =>
-        kind.SamePerson ? CustomerOnList(kind.Code, c, i) : kind.Code.StartsWith("NUMBER_", StringComparison.Ordinal) || kind.Code.StartsWith("RECYCLED_", StringComparison.Ordinal)
-            ? StrangerWithNumber(kind.Code, c) : StrangerOnList(kind.Code, c);
+    private ListSide ListSideOf(AdversarialKind kind, Person c, int i)
+    {
+        if (kind.SamePerson) return CustomerOnList(kind.Code, c, i);
+        var withNumber = kind.Code.StartsWith("NUMBER_", StringComparison.Ordinal) || kind.Code.StartsWith("RECYCLED_", StringComparison.Ordinal);
+        return withNumber ? StrangerWithNumber(kind.Code, c) : StrangerOnList(kind.Code, c);
+    }
 
     private ListSide StrangerOnList(string code, Person c)
     {
@@ -49,7 +52,7 @@ public sealed partial class SyntheticCaseGenerator
             "NUMBER_ONE_OFF" => list.WithNationalId(WithCheckDigit(OneOff(c.NationalId, 2, 8))),
             "NUMBER_TRANSPOSED" => list.WithNationalId(WithCheckDigit(Transposed(c.NationalId, 2, 8))),
             "NUMBER_NO_COUNTRY" => list.WithPassport(c.Passport, "-"),
-            "RECYCLED_WITH_DOB_GENDER" => list.WithPassport(c.Passport) with { Gender = c.Gender == Gender.Male ? Gender.Female : Gender.Male, Dobs = [Shifted(c.Dob, Sign() * r.Next(3, 16))] },
+            "RECYCLED_WITH_DOB_GENDER" => list.WithPassport(c.Passport) with { Gender = Opposite(c.Gender), Dobs = [Shifted(c.Dob, Sign() * r.Next(3, 16))] },
             "RECYCLED_BARE" => list.WithPassport(c.Passport) with { Gender = null },
             "RECYCLED_SAME_YEAR" => list.WithPassport(c.Passport) with { Dobs = [new(c.Dob.Year)] },
             _ => throw new InvalidOperationException(code),

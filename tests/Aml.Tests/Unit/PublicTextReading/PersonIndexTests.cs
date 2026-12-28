@@ -61,7 +61,8 @@ public class PersonIndexTests
 
         var found = (await Read(tables)).Find(["張文華"], sources);
 
-        Assert.Equal(expected, string.Join(',', found.Select(id => id == document.DocumentId ? "WEB" : id == DocumentId.Of("JY:TPDM,115,金訴,1,20260615,1") ? "JY" : "?")));
+        var names = new Dictionary<DocumentId, string> { [document.DocumentId] = "WEB", [DocumentId.Of("JY:TPDM,115,金訴,1,20260615,1")] = "JY" };
+        Assert.Equal(expected, string.Join(',', found.Select(id => names.GetValueOrDefault(id, "?"))));
     }
 
     [Fact]

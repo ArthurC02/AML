@@ -30,42 +30,42 @@ public class SyntheticSetTests
     public void Headline_figures_as_the_plan_states()
     {
         var (_, o) = Set.Value;
-        var hits = o.Where(x => x.Hit is not null).ToList();
-        int Id(IdentityDecision d, bool? same = null) => hits.Count(x => x.Hit!.Identity.Decision == d && (same is null || x.Truth.SamePerson == same));
+        var alerts = o.Where(x => x.Alert is not null).ToList();
+        int Id(IdentityDecision d, bool? same = null) => alerts.Count(x => x.Alert!.Identity.Decision == d && (same is null || x.Truth.SamePerson == same));
 
-        Assert.Equal((359, 359, 359), (hits.Count, o.Count(x => x.FieldErrors.Count == 0), hits.Count(x => x.Hit!.CandidateRows == x.Truth.CandidateRows)));
-        Assert.Equal((350, 9), (hits.Count(x => x.ConditionRight), hits.Count(x => x.Hit!.Conditions.Any(c => c.Type == ListType.Sanction && c.Status == ConditionStatus.Unknown))));
-        Assert.Equal((224, 224), (hits.Count(x => x.StageRight == true), hits.Count(x => x.StageRight is not null)));
+        Assert.Equal((359, 359, 359), (alerts.Count, o.Count(x => x.FieldErrors.Count == 0), alerts.Count(x => x.Alert!.CandidateRows == x.Truth.CandidateRows)));
+        Assert.Equal((350, 9), (alerts.Count(x => x.ConditionRight), alerts.Count(x => x.Alert!.Conditions.Any(c => c.Type == ListType.Sanction && c.Status == ConditionStatus.Unknown))));
+        Assert.Equal((224, 224), (alerts.Count(x => x.StageRight == true), alerts.Count(x => x.StageRight is not null)));
 
-        Assert.Equal((133, 128), (o.Count(x => SyntheticMeasure.IsAutomatic(x.Hit?.PairResult)), o.Count(x => x.Loss.StartsWith("right", StringComparison.Ordinal))));
-        AssertHardConflicts(hits);
-        Assert.Equal(226, o.Count(x => x.Hit?.PairResult == ScreeningAssessment.Review));
-        Assert.Equal((20, 8, 3), (hits.Count(x => x.Truth.Kind == RecordKind.CourtRuling && !x.Truth.SamePerson && x.Hit!.PairResult == ScreeningAssessment.NoHit),
-            hits.Count(x => x.Truth.Kind == RecordKind.CourtRuling && !x.Truth.SamePerson && x.Hit!.ReviewPriority == ReviewPriority.Low),
-            hits.Count(x => x.Truth.Kind == RecordKind.CourtRuling && !x.Truth.SamePerson && x.Hit!.ReviewPriority == ReviewPriority.Normal)));
-        int NoHit(RecordKind k) => o.Count(x => x.Truth.Kind == k && x.Hit?.PairResult == ScreeningAssessment.NoHit && !x.Truth.SamePerson);
-        Assert.Equal((23, 15, 12, 0), (NoHit(RecordKind.Sanction), NoHit(RecordKind.Pep), NoHit(RecordKind.Rca), o.Count(x => x.Hit?.PairResult == ScreeningAssessment.NoHit && x.Truth.SamePerson)));
+        Assert.Equal((133, 128), (o.Count(x => SyntheticMeasure.IsAutomatic(x.Alert?.PairResult)), o.Count(x => x.Loss.StartsWith("right", StringComparison.Ordinal))));
+        AssertHardConflicts(alerts);
+        Assert.Equal(226, o.Count(x => x.Alert?.PairResult == ScreeningAssessment.Review));
+        Assert.Equal((20, 8, 3), (alerts.Count(x => x.Truth.Kind == RecordKind.CourtRuling && !x.Truth.SamePerson && x.Alert!.PairResult == ScreeningAssessment.NoHit),
+            alerts.Count(x => x.Truth.Kind == RecordKind.CourtRuling && !x.Truth.SamePerson && x.Alert!.ReviewPriority == ReviewPriority.Low),
+            alerts.Count(x => x.Truth.Kind == RecordKind.CourtRuling && !x.Truth.SamePerson && x.Alert!.ReviewPriority == ReviewPriority.Normal)));
+        int NoHit(RecordKind k) => o.Count(x => x.Truth.Kind == k && x.Alert?.PairResult == ScreeningAssessment.NoHit && !x.Truth.SamePerson);
+        Assert.Equal((23, 15, 12, 0), (NoHit(RecordKind.Sanction), NoHit(RecordKind.Pep), NoHit(RecordKind.Rca), o.Count(x => x.Alert?.PairResult == ScreeningAssessment.NoHit && x.Truth.SamePerson)));
         Assert.Equal((126, 126, 50, 44), (Id(IdentityDecision.NoMatch), Id(IdentityDecision.NoMatch, false), Id(IdentityDecision.ProbableMatch), Id(IdentityDecision.ProbableMatch, true)));
 
-        var ageAfterGender = hits.Where(x => x.Truth.Tags.Contains("text:age") && x.Truth.Tags.Contains("text:gender") && !x.Truth.Tags.Contains("text:masked-name")).ToList();
-        Assert.Equal((50, 50), (ageAfterGender.Count(x => x.Hit!.Identity.Evidence.ContainsKey(EvidenceGroup.StatedAge)), ageAfterGender.Count));
-        Assert.Equal((38, 0), (hits.Count(x => x.Hit!.Identity.Evidence.GetValueOrDefault(EvidenceGroup.StatedAge)?.Status == ComparisonStatus.Conflict),
-            hits.Count(x => x.Truth.SamePerson && x.Hit!.Identity.Evidence.GetValueOrDefault(EvidenceGroup.StatedAge)?.Status == ComparisonStatus.Conflict)));
+        var ageAfterGender = alerts.Where(x => x.Truth.Tags.Contains("text:age") && x.Truth.Tags.Contains("text:gender") && !x.Truth.Tags.Contains("text:masked-name")).ToList();
+        Assert.Equal((50, 50), (ageAfterGender.Count(x => x.Alert!.Identity.Evidence.ContainsKey(EvidenceGroup.StatedAge)), ageAfterGender.Count));
+        Assert.Equal((38, 0), (alerts.Count(x => x.Alert!.Identity.Evidence.GetValueOrDefault(EvidenceGroup.StatedAge)?.Status == ComparisonStatus.Conflict),
+            alerts.Count(x => x.Truth.SamePerson && x.Alert!.Identity.Evidence.GetValueOrDefault(EvidenceGroup.StatedAge)?.Status == ComparisonStatus.Conflict)));
     }
 
-    private static void AssertHardConflicts(List<PairOutcome> hits)
+    private static void AssertHardConflicts(List<PairOutcome> alerts)
     {
-        var differentIds = Assert.Single(hits, x => x.Hit!.Identity.HardConflict == ReasonCodes.NationalIdConflict);
+        var differentIds = Assert.Single(alerts, x => x.Alert!.Identity.HardConflict == ReasonCodes.NationalIdConflict);
         Assert.Equal((RecordKind.WantedList, false, ScreeningAssessment.Review, "2+"),
-            (differentIds.Truth.Kind, differentIds.Truth.SamePerson, differentIds.Hit!.PairResult, differentIds.DataCarried));
-        Assert.Equal([ReasonCodes.NationalIdConflict, ReasonCodes.SourceQualityDowngrade], differentIds.Hit.Identity.ReasonCodes);
-        Assert.Equal((34, 0), (hits.Count(x => x.Hit!.Identity.HardConflict == ReasonCodes.StatedDobConflict),
-            hits.Count(x => x.Hit!.Identity.HardConflict == ReasonCodes.StatedDobConflict && x.Truth.SamePerson)));
-        Assert.Equal((8, 8, 0), (hits.Count(x => x.Hit!.Identity.HardConflict == ReasonCodes.GenderConflict),
-            hits.Count(x => x.Hit!.Identity.HardConflict == ReasonCodes.GenderConflict && x.Hit.Identity.Decision == IdentityDecision.NoMatch),
-            hits.Count(x => x.Hit!.Identity.HardConflict == ReasonCodes.GenderConflict && x.Truth.SamePerson)));
+            (differentIds.Truth.Kind, differentIds.Truth.SamePerson, differentIds.Alert!.PairResult, differentIds.DataCarried));
+        Assert.Equal([ReasonCodes.NationalIdConflict, ReasonCodes.SourceQualityDowngrade], differentIds.Alert.Identity.ReasonCodes);
+        Assert.Equal((34, 0), (alerts.Count(x => x.Alert!.Identity.HardConflict == ReasonCodes.StatedDobConflict),
+            alerts.Count(x => x.Alert!.Identity.HardConflict == ReasonCodes.StatedDobConflict && x.Truth.SamePerson)));
+        Assert.Equal((8, 8, 0), (alerts.Count(x => x.Alert!.Identity.HardConflict == ReasonCodes.GenderConflict),
+            alerts.Count(x => x.Alert!.Identity.HardConflict == ReasonCodes.GenderConflict && x.Alert.Identity.Decision == IdentityDecision.NoMatch),
+            alerts.Count(x => x.Alert!.Identity.HardConflict == ReasonCodes.GenderConflict && x.Truth.SamePerson)));
         Assert.Equal(new Dictionary<RecordKind, int> { [RecordKind.News] = 13, [RecordKind.PressRelease] = 13, [RecordKind.CourtRuling] = 8 },
-            hits.Where(x => x.Hit!.Identity.HardConflict == ReasonCodes.StatedDobConflict).GroupBy(x => x.Truth.Kind).ToDictionary(g => g.Key, g => g.Count()));
+            alerts.Where(x => x.Alert!.Identity.HardConflict == ReasonCodes.StatedDobConflict).GroupBy(x => x.Truth.Kind).ToDictionary(g => g.Key, g => g.Count()));
     }
 
     [Fact]
@@ -111,16 +111,16 @@ public class SyntheticSetTests
     private static (int, int, int, int, int) Row(IEnumerable<PairOutcome> rows)
     {
         var x = rows.ToList();
-        int S3(IdentityDecision d, bool? same) => x.Count(p => (p.Hit!.Identity.Decision == d
-            || d == IdentityDecision.ProbableMatch && p.Hit.Identity.Decision == IdentityDecision.Match) && (same is null || p.Truth.SamePerson == same));
+        int S3(IdentityDecision d, bool? same) => x.Count(p => (p.Alert!.Identity.Decision == d
+            || d == IdentityDecision.ProbableMatch && p.Alert.Identity.Decision == IdentityDecision.Match) && (same is null || p.Truth.SamePerson == same));
         return (x.Count, S3(IdentityDecision.NoMatch, null), S3(IdentityDecision.NoMatch, false), S3(IdentityDecision.ProbableMatch, null), S3(IdentityDecision.ProbableMatch, true));
     }
 
     [Fact]
     public void Identity_per_kind_as_the_plan_states()
     {
-        var hits = Set.Value.Outcomes.Where(x => x.Hit is not null).ToList();
-        Assert.Equal((359, 126, 126, 57, 51), Row(hits));
+        var alerts = Set.Value.Outcomes.Where(x => x.Alert is not null).ToList();
+        Assert.Equal((359, 126, 126, 57, 51), Row(alerts));
         Assert.Equal(new Dictionary<string, (int, int, int, int, int)>
         {
             ["Sanction"] = (45, 23, 23, 12, 10),
@@ -133,29 +133,29 @@ public class SyntheticSetTests
             ["carries 0"] = (100, 5, 5, 0, 0),
             ["carries 1"] = (155, 70, 70, 24, 19),
             ["carries 2+"] = (104, 51, 51, 33, 32),
-        }, hits.GroupBy(x => x.Truth.Kind.ToString()).Concat(hits.GroupBy(x => "carries " + x.DataCarried)).ToDictionary(g => g.Key, Row));
+        }, alerts.GroupBy(x => x.Truth.Kind.ToString()).Concat(alerts.GroupBy(x => "carries " + x.DataCarried)).ToDictionary(g => g.Key, Row));
     }
 
     [Fact]
     public void Birth_date_tolerance_as_the_plan_states()
     {
-        var hits = Set.Value.Outcomes.Where(x => x.Hit is not null).ToList();
-        bool Tolerant(PairOutcome x) => x.Hit!.Identity.Evidence[EvidenceGroup.DateOfBirth].Detail == ReasonCodes.DobAgreesWithinTolerance;
+        var alerts = Set.Value.Outcomes.Where(x => x.Alert is not null).ToList();
+        bool Tolerant(PairOutcome x) => x.Alert!.Identity.Evidence[EvidenceGroup.DateOfBirth].Detail == ReasonCodes.DobAgreesWithinTolerance;
 
-        var strangers = hits.Where(x => !x.Truth.SamePerson && x.Case.Subject.Dob is not null && x.Truth.Fields.Dobs.Count > 0).ToList();
+        var strangers = alerts.Where(x => !x.Truth.SamePerson && x.Case.Subject.Dob is not null && x.Truth.Fields.Dobs.Count > 0).ToList();
         Assert.Equal((95, 14), (strangers.Count, strangers.Count(x => x.Truth.Fields.Dobs.Any(d => !x.Case.Subject.Dob!.Value.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears)))));
 
         foreach (var same in new[] { false, true })
         {
-            var t = hits.Where(x => Tolerant(x) && x.Truth.SamePerson == same).ToList();
+            var t = alerts.Where(x => Tolerant(x) && x.Truth.SamePerson == same).ToList();
             Assert.Equal(same ? (1, 0, 0) : (10, 4, 0),
-                (t.Count, t.Count(x => x.Hit!.Identity.Decision == IdentityDecision.ProbableMatch), t.Count(x => x.Hit!.Identity.Decision == IdentityDecision.Match)));
+                (t.Count, t.Count(x => x.Alert!.Identity.Decision == IdentityDecision.ProbableMatch), t.Count(x => x.Alert!.Identity.Decision == IdentityDecision.Match)));
         }
 
-        var typos = hits.Where(x => x.Truth.Tags.Contains("dob:typo")).ToList();
-        Assert.Equal((2, 0), (typos.Count, typos.Count(x => x.Hit!.Identity.Decision == IdentityDecision.NoMatch)));
+        var typos = alerts.Where(x => x.Truth.Tags.Contains("dob:typo")).ToList();
+        Assert.Equal((2, 0), (typos.Count, typos.Count(x => x.Alert!.Identity.Decision == IdentityDecision.NoMatch)));
 
-        Assert.Equal(0, hits.Count(x => x.Hit!.Identity.Decision == IdentityDecision.NoMatch && x.Truth.SamePerson || x.Hit!.Identity.Decision == IdentityDecision.Match && !x.Truth.SamePerson));
+        Assert.Equal(0, alerts.Count(x => x.Alert!.Identity.Decision == IdentityDecision.NoMatch && x.Truth.SamePerson || x.Alert!.Identity.Decision == IdentityDecision.Match && !x.Truth.SamePerson));
     }
 
     [Fact]

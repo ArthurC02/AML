@@ -6,7 +6,7 @@ using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using static Aml.Core.IdentityAdjudication.IdentityDecision;
-using static Aml.Core.SharedKernel.ReasonCodes;
+using static Aml.Core.IdentityAdjudication.ReasonCodes;
 using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
@@ -35,7 +35,7 @@ public class DeathBeforeBirthTests
 
     public static TheoryData<string, SourceProfile> Doubted() => new()
     {
-        { "unparseable Profile value", Dead with { Findings = [Findings.Unparseable + ":Date of Birth"] } },
+        { "unparseable Profile value", Dead with { Findings = [Finding.Of(Findings.Unparseable, "Date of Birth")] } },
         { "death before the Profile's own birth date", Dead with { DatesOfBirth = [new PartialDate(1980)] } },
         { "Profile marked not deceased", Dead with { Deceased = false } },
         { "scattered Profile birth dates", Dead with { DatesOfBirth = [new PartialDate(1950), new PartialDate(1960)] } },

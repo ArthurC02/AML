@@ -49,8 +49,12 @@ internal static class EventQuery
     internal static EncoderInput CaptionObservation(EncoderInput query, string? caption, string mention)
     {
         if (query.Ids.Length >= EventMaxTokens) return query;
-        mention = TextFolding.NfkcKeepingLength(mention, false);
-        var marker = caption is null || mention.Length == 0 ? 5L : caption.Contains(mention, StringComparison.Ordinal) ? 3L : 4L;
-        return new([.. query.Ids, marker], [.. query.Types, 1L]);
+        return new([.. query.Ids, CaptionMarker(caption, TextFolding.NfkcKeepingLength(mention, false))], [.. query.Types, 1L]);
+    }
+
+    private static long CaptionMarker(string? caption, string mention)
+    {
+        if (caption is null || mention.Length == 0) return 5L;
+        return caption.Contains(mention, StringComparison.Ordinal) ? 3L : 4L;
     }
 }

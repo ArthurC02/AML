@@ -115,9 +115,12 @@ public sealed class SecondLookCaseBudgetTests : ServiceTestBase
             Seen.Add((q, limit, token));
             if (Seen.Count == 1) clock.Advance(TimeSpan.FromSeconds(25));
             if (q.Verify && outcome == "NO_ANSWER") throw new TimeoutException();
-            return Task.FromResult<SecondLookReply?>(q.Verify ? new SecondLookReply.Verification(outcome == "CONFIRMED" ? "yes" : "other_person", "happened", Indicts)
-                : new SecondLookReply.Fact(Seen.Count == 1 ? "yes" : "no", Indicts));
+            return Task.FromResult<SecondLookReply?>(q.Verify ? Verification() : Fact());
         }
+
+        private SecondLookReply.Verification Verification() => new(outcome == "CONFIRMED" ? "yes" : "other_person", "happened", Indicts);
+
+        private SecondLookReply.Fact Fact() => new(Seen.Count == 1 ? "yes" : "no", Indicts);
     }
 
     [Theory]
@@ -133,7 +136,7 @@ public sealed class SecondLookCaseBudgetTests : ServiceTestBase
         var (llm, classifier) = Readers(clock, _ => Convicted, looks.AnswerAsync, firstSeconds: 30);
         var c = await TestCases.Service(_cases, clock, classifier, llm).CreateAsync("follow-up", new TriggerEventId("analyze"), Input(Indicts), ct);
         var revision = (await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!;
-        var stored = Assert.Single(revision.Result.Hits);
+        var stored = Assert.Single(revision.Result.Alerts);
         var condition = Assert.Single(stored.Conditions);
 
         Assert.Equal([60, 35, 35], seen.Select(x => x.Limit.TotalSeconds));
@@ -166,7 +169,7 @@ public sealed class SecondLookCaseBudgetTests : ServiceTestBase
 
     private static void TheSummaryTellsTheOutcome(AnalysisRecord revision, string outcome)
     {
-        var summary = Assert.Single(revision.Explanation!.Hits).Summary.ExternalData;
+        var summary = Assert.Single(revision.Explanation!.Alerts).Summary.ExternalData;
         Assert.Contains(outcome switch
         {
             "CONFIRMED" => "second-look CONVICTED",
@@ -175,14 +178,14 @@ public sealed class SecondLookCaseBudgetTests : ServiceTestBase
         }, summary, StringComparison.Ordinal);
     }
 
-    private static void TheResultIsTheVotesOwn(AnalysisRecord revision, HitResult stored, bool verifies)
+    private static void TheResultIsTheVotesOwn(AnalysisRecord revision, AlertResult stored, bool verifies)
     {
         var condition = stored.Conditions[0];
         var baselineReaders = new IStageReader[] { new Reader("classifier", _ => Convicted), new Reader("llm", _ => Convicted) };
         var baselineAnalysis = CaseAnalyzer.Analyze(Input(verifies ? Convicts : Indicts), TestDates.AsOf, stageReaders: baselineReaders);
-        var baseline = Assert.Single(baselineAnalysis.Hits);
+        var baseline = Assert.Single(baselineAnalysis.Alerts);
         Assert.Equal(verifies ? StageBasis.VoteUnanimous : StageBasis.VoteMajority, Assert.Single(baseline.Conditions).LegalStageBasis);
-        Assert.Equal((baseline.Conditions[0].Status, baseline.PairResult, CaseLifecycle.Aggregate(baselineAnalysis)),
+        Assert.Equal((baseline.Conditions[0].Status, baseline.PairResult, baselineAnalysis.CaseResult()),
             (condition.Status, stored.PairResult, revision.CaseResult));
     }
 }

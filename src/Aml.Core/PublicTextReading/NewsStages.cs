@@ -19,13 +19,16 @@ public static class NewsStages
         var several = news.Count > 1;
         var items = news.Select(text => StageVote.Read(text, names, stageReaders)).ToArray();
         if (SecondLook.Replay(stageReaders) is { } replay) SecondLook.Apply(items, replay.Revisit(SecondLook.Items(items, news), names));
-        var known = items.Where(x => x.Reading.Stage != LegalStage.Unknown).ToList();
-        var differ = known.Select(x => x.Reading.Stage).Distinct().Count() > 1;
-        var reading = several && (differ || items.Any(x => x.NoAnswer)) ? new StageReading(LegalStage.Unknown, null)
-            : known.Count > 0 ? known[^1].Reading
-            : items[^1].Reading;
+        var differ = items.Select(x => x.Reading.Stage).Where(s => s != LegalStage.Unknown).Distinct().Count() > 1;
+        var reading = several && (differ || items.Any(x => x.NoAnswer)) ? new StageReading(LegalStage.Unknown, null) : LastKnown(items);
         return (reading, Codes(items, differ, reading.Basis), stageReaders.Count == 0 ? null
             : [.. items.SelectMany((x, i) => several ? x.Readers.Select(r => r with { Item = i + 1 }) : x.Readers)]);
+    }
+
+    private static StageReading LastKnown(StageVoteResult[] items)
+    {
+        var last = Array.FindLastIndex(items, x => x.Reading.Stage != LegalStage.Unknown);
+        return items[last < 0 ? ^1 : last].Reading;
     }
 
     private static List<string> Codes(StageVoteResult[] items, bool differ, string? basis)

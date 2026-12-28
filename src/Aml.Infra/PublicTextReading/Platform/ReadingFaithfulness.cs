@@ -17,8 +17,11 @@ internal static class ReadingFaithfulness
     public static string? EventsUnfaithful(IEnumerable<NewsEvent> events, string text, string path) =>
         events.Select((e, i) => EventUnfaithful(e, text, $"{path}[{N(i)}]")).FirstOrDefault(at => at is not null);
 
-    private static string? EventUnfaithful(NewsEvent e, string text, string at) =>
-        !InText(e.Quote, text) ? $"{at}.quote" : e.Actor is { } actor && !Written(actor, text) ? $"{at}.actor" : null;
+    private static string? EventUnfaithful(NewsEvent e, string text, string at)
+    {
+        if (!InText(e.Quote, text)) return $"{at}.quote";
+        return e.Actor is { } actor && !Written(actor, text) ? $"{at}.actor" : null;
+    }
 
     public static string? ModelUnfaithful(NewsModelReadout? model, string text, string path) =>
         (model?.Entities ?? []).Select((entity, e) => EntityUnfaithful(entity, text, $"{path}.entities[{N(e)}]")).FirstOrDefault(at => at is not null);
@@ -31,8 +34,11 @@ internal static class ReadingFaithfulness
         return entity.Events.Select((v, k) => EntityEventUnfaithful(v, text, $"{at}.events[{N(k)}]")).FirstOrDefault(path => path is not null);
     }
 
-    private static string? EntityEventUnfaithful(NewsModelEvent v, string text, string at) =>
-        !InText(v.Quote, text) ? $"{at}.quote" : v.Probability is < 0 or > 1 || double.IsNaN(v.Probability) ? $"{at}.probability" : null;
+    private static string? EntityEventUnfaithful(NewsModelEvent v, string text, string at)
+    {
+        if (!InText(v.Quote, text)) return $"{at}.quote";
+        return v.Probability is < 0 or > 1 || double.IsNaN(v.Probability) ? $"{at}.probability" : null;
+    }
 
     public static bool InText(string quote, string text) =>
         quote.Length > 0 && (text.Contains(quote, StringComparison.Ordinal) || (quote.Length > 1 && quote[^1] == '…' && text.Contains(quote[..^1], StringComparison.Ordinal)));

@@ -19,10 +19,9 @@ public class CaseViewGoldenTests
         var input = TxtCaseReader.Read(GoldenCaseFiles.Folder(gc));
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
         var explanation = ExplanationBuilder.Build(input, analysis, digests: CaseNews.Digests(input, analysis, newsModel));
-        var revision = new AnalysisRecord(new CaseId("c1"), 1, CaseLifecycle.Aggregate(analysis), analysis, explanation,
-            AnalysisLineage.Of(input, [], DateOnly.FromDateTime(T0.UtcDateTime), "test"), AnalysisQuality.Of(explanation.Hits, input.Subject.Findings, analysis.NotEvaluatedProfiles.Count), T0);
-        var effective = CaseLifecycle.EffectiveRevision(revision.CaseResult, 1, current: null);
-        return (new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseLifecycle.AfterAnalysis(analysis, CaseStatus.Open), 1, effective, T0, T0), revision);
+        var revision = new AnalysisRecord(new CaseId("c1"), 1, analysis.CaseResult(), analysis, explanation,
+            AnalysisLineage.Of(input, [], DateOnly.FromDateTime(T0.UtcDateTime), "test"), AnalysisQuality.Of(explanation.Alerts, input.Subject.Findings, analysis.NotEvaluatedProfiles.Count), T0);
+        return (CaseRecord.Opened(new CaseId("c1"), ("s1", new TriggerEventId("e1")), T0).Accept(revision), revision);
     }
 
     [Theory]
@@ -31,17 +30,17 @@ public class CaseViewGoldenTests
     {
         var (c, rev) = Stored(gc);
         var summary = CaseViews.Summary(c, rev);
-        var hits = rev.Explanation!.Hits;
+        var alerts = rev.Explanation!.Alerts;
 
         Assert.Equal(rev.CaseResult, summary.Result);
         Assert.StartsWith($"案件結果 {Core.Cases.Assessment.ResultLabels.Of(rev.CaseResult)}（{EnumCodes.Code(rev.CaseResult)}，", summary.Conclusion, StringComparison.Ordinal);
-        Assert.Equal(hits.Select(h => h.HitNumber).Order(), (summary.Hits ?? []).Select(l => l.HitNumber).Order());
-        foreach (var h in hits)
+        Assert.Equal(alerts.Select(h => h.AlertNumber).Order(), (summary.Alerts ?? []).Select(l => l.AlertNumber).Order());
+        foreach (var h in alerts)
         {
             Assert.Contains($"；對外結果：{Core.Cases.Assessment.ResultLabels.Of(h.PairResult, h.Leaning)}（{EnumCodes.Code(h.PairResult)}）", h.Summary.Conclusion, StringComparison.Ordinal);
-            var line = summary.Hits!.Single(l => l.HitNumber == h.HitNumber);
+            var line = summary.Alerts!.Single(l => l.AlertNumber == h.AlertNumber);
             Assert.Equal((h.ProfileKey, h.PairResult, h.ReviewPriority, h.IdentityDecision), (line.ProfileKey, line.PairResult, line.ReviewPriority, line.IdentityDecision));
-            var hs = CaseViews.Hit(c.CaseId, 1, h);
+            var hs = CaseViews.Alert(c.CaseId, 1, h);
             Assert.Equal((h.Stage3Row, h.PairResult), (hs.Stage3Row, hs.PairResult));
             Assert.Equal(h.WouldChangeIf, hs.WouldChangeIf ?? []);
             Assert.All(hs.DecisiveEvidence ?? [], e => Assert.Contains(h.Support.Concat(h.Conflicts), s => (s.Group, s.Status, s.Strength, s.Detail) == (e.Group, e.Status, e.Strength, e.Detail)));
@@ -56,7 +55,7 @@ public class CaseViewGoldenTests
         var summary = CaseViews.Summary(c, rev);
         var plain = new JsonSerializerOptions(AmlJson.Options) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
         var views = JsonSerializer.Serialize(summary, plain)
-            + string.Concat(rev.Explanation!.Hits.Select(h => JsonSerializer.Serialize(CaseViews.Hit(c.CaseId, 1, h), plain)));
+            + string.Concat(rev.Explanation!.Alerts.Select(h => JsonSerializer.Serialize(CaseViews.Alert(c.CaseId, 1, h), plain)));
 
         var identifiers = Identifiers(rev);
         Assert.NotEmpty(identifiers);
@@ -66,7 +65,7 @@ public class CaseViewGoldenTests
 
     internal static List<string> Identifiers(AnalysisRecord rev)
     {
-        var shown = rev.Explanation!.Hits.Select(h => h.ProfileName).OfType<string>().ToList();
+        var shown = rev.Explanation!.Alerts.Select(h => h.ProfileName).OfType<string>().ToList();
         return [.. Values(rev, Sensitivity.Identifier)
             .SelectMany(cell => Parts(cell).Where(v => v.Length >= (v.Any(ch => ch >= '㐀') ? 2 : 4)).Prepend(cell).Where(v => v.Length > 1))
             .Where(v => !shown.Any(n => n.Contains(v, StringComparison.Ordinal))).Distinct()];

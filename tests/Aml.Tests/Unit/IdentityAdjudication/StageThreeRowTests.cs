@@ -9,7 +9,7 @@ using Aml.Core.SharedKernel.Dates;
 using static Aml.Core.IdentityAdjudication.IdentityDecision;
 using static Aml.Core.SharedKernel.ComparisonStatus;
 using static Aml.Core.SharedKernel.EvidenceDetails;
-using static Aml.Core.SharedKernel.ReasonCodes;
+using static Aml.Core.IdentityAdjudication.ReasonCodes;
 using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
@@ -36,7 +36,7 @@ public class StageThreeRowTests
         { "diacritics", Customer("Nguyễn Văn An") with { Nationalities = ["VN"] }, SameYear with { Names = ["Nguyen Van An"], Citizenship = ["VN"] }, EvidenceGroup.Name, Exact, "DIACRITIC_VARIANT", Row4, ProbableMatch },
         { "romanisation variant", Customer("Chang Wen-hua"), SameYear with { Names = ["Zhang Wenhua"] }, EvidenceGroup.Name, Partial, Findings.RomanizationVariant, Row5, Review },
         { "a near name", Customer(), SameYear with { Names = ["張文樺"] }, EvidenceGroup.DateOfBirth, Partial, BirthYearMatchFullDateNotComparable, Row5, Review },
-        { "a document of another type", Customer() with { Document = StatedId }, SameYear with { Documents = [new("PASSPORT", "300000001", "TW")] }, EvidenceGroup.Document, Uncertain, EvidenceDetails.NotComparable, Row4, ProbableMatch },
+        { "a document of another type", Customer() with { Identification = StatedId }, SameYear with { Identifications = [new("PASSPORT", "300000001", "TW")] }, EvidenceGroup.Document, Uncertain, EvidenceDetails.NotComparable, Row4, ProbableMatch },
         { "another employer", Customer() with { Employments = [new Employment("和平商業銀行", null, null, null)] }, SameYear with { Roles = [new ProfileRole("總經理", Org, new(2015))] }, EvidenceGroup.Employment, Uncertain, "DIFFERENT_ORGANIZATION", Row5, Review },
         { "a possible common period", Employed("2015", "2018"), Serving("2018", "2021"), EvidenceGroup.Employment, Uncertain, SameOrganizationPossiblePeriod, Row4, ProbableMatch },
         { "no common period", Employed("2021", null), Serving("2016", "2019"), EvidenceGroup.Employment, Uncertain, SameOrganizationNoCommonPeriod, Row5, Review },
@@ -59,7 +59,7 @@ public class StageThreeRowTests
     [InlineData("TW_NATIONAL_ID", "A123456798", true)]
     public void Without_a_document_to_compare_on_both_sides_it_says_so(string? type, string? number, bool compared)
     {
-        var r = IdentityDecisionPolicy.Decide(Customer() with { Document = NationalId }, Listed() with { Documents = type is null ? [] : [new(type, number!, "TW")] });
+        var r = IdentityDecisionPolicy.Decide(Customer() with { Identification = NationalId }, Listed() with { Identifications = type is null ? [] : [new(type, number!, "TW")] });
         Assert.Equal(compared, !r.ReasonCodes.Contains(NoBilateralDirectIdentifier));
         Assert.Equal((compared, compared), (r.Stage3Row == Stage3Rows.Conflict, r.ReasonCodes[0] == DocumentIdentityConflict));
         if (type is null) Assert.Equal(ProfileMissing, r.Evidence[EvidenceGroup.Document].Status);
@@ -90,7 +90,7 @@ public class StageThreeRowTests
 
     private static readonly SourceProfile Mixed = Listed("張文華", "Chang Wen-hua", "張文樺") with
     {
-        Documents = [new("PASSPORT", "X9876543", "JP"), new("TW_RESIDENT_CERTIFICATE", "A800000001"), Passport with { Number = "P00654321", IssuingCountry = "US" }],
+        Identifications = [new("PASSPORT", "X9876543", "JP"), new("TW_RESIDENT_CERTIFICATE", "A800000001"), Passport with { Number = "P00654321", IssuingCountry = "US" }],
         Roles = [new ProfileRole("經理", Org, new(2010, 1, 1)), new ProfileRole("顧問", "某某股份有限公司", new(2015, 3, 1))],
     };
 
@@ -98,7 +98,7 @@ public class StageThreeRowTests
 
     public static TheoryData<ScreenedSubject, SourceProfile, NewsItem[], string> Ordered() => new()
     {
-        { Customer("張文華", "Chang Wen-hua") with { Document = Passport }, Mixed with { Documents = [.. Mixed.Documents!, Passport], DatesOfBirth = [new(1980), Born] },
+        { Customer("張文華", "Chang Wen-hua") with { Identification = Passport }, Mixed with { Identifications = [.. Mixed.Identifications!, Passport], DatesOfBirth = [new(1980), Born] },
             Items("張文華涉嫌詐欺。", "張文華（45歲）遭起訴。", 2026), "Match|||DIRECT_DOCUMENT_MATCH,UNIQUE_IDENTIFIER_AGREEMENT" },
         { Customer("張文華", "Chang Wen-hua"), Mixed, Items("張文華（70歲）涉嫌詐欺。", "被告張文華（69歲）遭起訴。", 2025), "NoMatch|STATED_DOB_CONFLICT||STATED_DOB_CONFLICT" },
         { Customer("張文華", "Chang Wen-hua"), Mixed, Items("張文華（70歲）涉嫌詐欺。", "張文華（44歲）遭起訴。", 2025),
@@ -115,11 +115,11 @@ public class StageThreeRowTests
 
         void AssertSame(Reorder order)
         {
-            var (documents, births, names, roles) = (order.Of(p.Documents), order.Of(p.DatesOfBirth), order.Of(p.Names), order.Of(p.Roles));
-            SourceProfile[] each = [p with { Documents = documents }, p with { DatesOfBirth = births }, p with { Names = names }, p with { Roles = roles }];
+            var (identifications, births, names, roles) = (order.Of(p.Identifications), order.Of(p.DatesOfBirth), order.Of(p.Names), order.Of(p.Roles));
+            SourceProfile[] each = [p with { Identifications = identifications }, p with { DatesOfBirth = births }, p with { Names = names }, p with { Roles = roles }];
             Assert.All(each, changed => Assert.Equal(expected, Outcome(s, changed, news)));
             Assert.Equal(expected, Outcome(s, p, order.Of(news)));
-            Assert.Equal(expected, Outcome(s, p with { Documents = documents, DatesOfBirth = births, Names = names, Roles = roles }, order.Of(news)));
+            Assert.Equal(expected, Outcome(s, p with { Identifications = identifications, DatesOfBirth = births, Names = names, Roles = roles }, order.Of(news)));
         }
     }
 

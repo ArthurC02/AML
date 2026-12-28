@@ -5,7 +5,7 @@ using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using static Aml.Core.IdentityAdjudication.IdentityDecision;
-using static Aml.Core.SharedKernel.ReasonCodes;
+using static Aml.Core.IdentityAdjudication.ReasonCodes;
 using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
@@ -34,10 +34,10 @@ public class StatedAgeDecisionTests
         Assert.DoesNotContain($"{Findings.Unparseable}:statedAge", r.Findings ?? []);
     }
 
-    private static (IdentityDecision Without, IdentityDecision With) WithoutAndWithADocument(string born, SourceProfile p, NewsItem news)
+    private static (IdentityDecision Without, IdentityDecision With) WithoutAndWithAnIdentification(string born, SourceProfile p, NewsItem news)
     {
         var s = Customer() with { DateOfBirth = Date(born) };
-        return (IdentityDecisionPolicy.Decide(s, p, news).Decision, IdentityDecisionPolicy.Decide(s with { Document = NationalId }, p with { Documents = [StatedId] }, news).Decision);
+        return (IdentityDecisionPolicy.Decide(s, p, news).Decision, IdentityDecisionPolicy.Decide(s with { Identification = NationalId }, p with { Identifications = [StatedId] }, news).Decision);
     }
 
     [Theory]
@@ -64,7 +64,7 @@ public class StatedAgeDecisionTests
     [InlineData("張文華|Chang Wen-hua", "45, 60-year-old Chang Wen-hua was indicted.", Review, ProbableMatch, "1965-05-20")]
     [InlineData("張文華|Chang Wen-hua", "Chang Wen-hua, aged 60 days after his arrest, confessed.", Review, Match)]
     public void A_far_stated_value_blocks_a_match_and_concludes_only_when_certain(string names, string text, IdentityDecision without, IdentityDecision with, string born = "1980-05-20") =>
-        Assert.Equal((without, with), WithoutAndWithADocument(born, Listed(names.Split('|')), News(text)));
+        Assert.Equal((without, with), WithoutAndWithAnIdentification(born, Listed(names.Split('|')), News(text)));
 
     [Theory]
     [InlineData("阮彥澄（25歲）涉嫌詐欺。", AgeDifferenceAtReport, 1, Review)]
@@ -83,7 +83,7 @@ public class StatedAgeDecisionTests
     {
         List<string> names = ["張文華", .. Enumerable.Range(0, 99).Select(i => $"甲乙{i:D2}")];
         names.Insert(at, "李小明");
-        Assert.Equal((Review, ProbableMatch), WithoutAndWithADocument("1980-05-20", Listed([.. names]), News("張文華（30歲）。李小明（45歲）。")));
+        Assert.Equal((Review, ProbableMatch), WithoutAndWithAnIdentification("1980-05-20", Listed([.. names]), News("張文華（30歲）。李小明（45歲）。")));
     }
 
     [Theory]
@@ -93,7 +93,7 @@ public class StatedAgeDecisionTests
     {
         string[] names = ["張文華", .. Enumerable.Range(0, 19).Select(i => $"甲乙{(char)('丙' + i)}"), "李小明"];
         Assert.Equal(21, names.Length);
-        Assert.Equal((Review, ProbableMatch), WithoutAndWithADocument("1980-05-20", Listed(names), News(text)));
+        Assert.Equal((Review, ProbableMatch), WithoutAndWithAnIdentification("1980-05-20", Listed(names), News(text)));
     }
 
     private static readonly string FarAgeAmongMentions = "張文華（30歲）。" + string.Concat(Enumerable.Repeat("張文華。", 199));
@@ -110,7 +110,7 @@ public class StatedAgeDecisionTests
     [Theory]
     [MemberData(nameof(PastABound))]
     public void A_read_stopped_at_a_bound_never_concludes(string text, IdentityDecision with) =>
-        Assert.Equal((Review, with), WithoutAndWithADocument("1980-05-20", Listed(), News(text)));
+        Assert.Equal((Review, with), WithoutAndWithAnIdentification("1980-05-20", Listed(), News(text)));
 
     [Theory]
     [InlineData("1980-05-20", "2026-03-01", "張文華（45歲）", AgeCompatibleAtReport, "報導年齡 45 歲；依報導日期 2026-03-01 推算 45 歲")]
@@ -126,7 +126,8 @@ public class StatedAgeDecisionTests
     [InlineData("1988-04-01", "2026-03-01", "張文華（40多歲）", AgeDifferenceAtReport, "報導年齡 40–49 歲；依報導日期 2026-03-01 推算 37 歲")]
     public void An_age_is_compared_at_the_report_date_and_noted_with_its_arithmetic(string born, string? on, string text, string detail, string note)
     {
-        var e = StatedAgeCheck.Check(Customer() with { DateOfBirth = Date(born) }, Listed(), [News(text) with { PublishedOn = Date(on) }]);
+        var customer = Customer() with { DateOfBirth = Date(born) };
+        var e = StatedAgeCheck.Check(customer, PairTexts.Items(new(customer, Listed(), [News(text) with { PublishedOn = Date(on) }])));
         var status = detail switch { AgeCompatibleAtReport => ComparisonStatus.Exact, AgeDifferenceAtReport => ComparisonStatus.Conflict, _ => ComparisonStatus.Uncertain };
         Assert.Equal((status, detail, note), (e?.Status, e?.Detail, e?.Note));
     }
@@ -136,7 +137,8 @@ public class StatedAgeDecisionTests
     [InlineData("2026-05-20", 30, ComparisonStatus.Conflict, AgeDifferenceAtReport, "報導年齡 46 歲；依報導日期 2026-05-20 推算 46 歲；報導年齡 30 歲；依報導日期 2026-05-20 推算 46 歲")]
     public void A_far_age_in_any_item_stands_else_a_compatible_one(string? firstOn, int second, ComparisonStatus status, string detail, string note)
     {
-        var e = StatedAgeCheck.Check(Customer(), Listed(), [News("張文華（46歲）") with { PublishedOn = Date(firstOn) }, News($"張文華（{second}歲）", new PartialDate(2026, 5, 20))]);
+        NewsItem[] news = [News("張文華（46歲）") with { PublishedOn = Date(firstOn) }, News($"張文華（{second}歲）", new PartialDate(2026, 5, 20))];
+        var e = StatedAgeCheck.Check(Customer(), PairTexts.Items(new(Customer(), Listed(), news)));
         Assert.Equal((status, detail, note), (e?.Status, e?.Detail, e?.Note));
     }
 

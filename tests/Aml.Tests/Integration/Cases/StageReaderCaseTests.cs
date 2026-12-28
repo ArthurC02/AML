@@ -35,8 +35,8 @@ public class StageReaderCaseTests : ServiceTestBase
         var rulesOnly = await Analyse("rules");
         var voted = await Analyse("vote", new Reader("classifier", LegalStage.Convicted), new Reader("llm", LegalStage.Convicted));
 
-        var before = Assert.Single(Assert.Single(rulesOnly.Result.Hits).Conditions);
-        var after = Assert.Single(Assert.Single(voted.Result.Hits).Conditions);
+        var before = Assert.Single(Assert.Single(rulesOnly.Result.Alerts).Conditions);
+        var after = Assert.Single(Assert.Single(voted.Result.Alerts).Conditions);
         Assert.Equal((LegalStage.Indicted, StageBasis.Keyword, null), (before.LegalStage, before.LegalStageBasis, before.StageReaders));
         Assert.Equal((LegalStage.Unknown, StageBasis.VoteMajority), (after.LegalStage, after.LegalStageBasis));
         Assert.Equal([StageVote.ReadersDisagree], after.ReasonCodes);
@@ -45,9 +45,9 @@ public class StageReaderCaseTests : ServiceTestBase
         Assert.Empty(before.ReasonCodes);
         Assert.Equal(JsonSerializer.Serialize(before with { LegalStage = after.LegalStage, LegalStageBasis = after.LegalStageBasis, StageReaders = after.StageReaders, ReasonCodes = after.ReasonCodes }),
             JsonSerializer.Serialize(after));
-        Assert.Equal(JsonSerializer.Serialize(Assert.Single(rulesOnly.Result.Hits) with { Conditions = [] }), JsonSerializer.Serialize(Assert.Single(voted.Result.Hits) with { Conditions = [] }));
+        Assert.Equal(JsonSerializer.Serialize(Assert.Single(rulesOnly.Result.Alerts) with { Conditions = [] }), JsonSerializer.Serialize(Assert.Single(voted.Result.Alerts) with { Conditions = [] }));
         Assert.Equal(rulesOnly.CaseResult, voted.CaseResult);
-        Assert.Contains("各讀取者：rules INDICTED、classifier CONVICTED、llm CONVICTED", Assert.Single(voted.Explanation!.Hits).Summary.ExternalData, StringComparison.Ordinal);
+        Assert.Contains("各讀取者：rules INDICTED、classifier CONVICTED、llm CONVICTED", Assert.Single(voted.Explanation!.Alerts).Summary.ExternalData, StringComparison.Ordinal);
         var json = JsonSerializer.Serialize(voted.Result, AmlJson.Options);
         Assert.Empty(SchemaCheck.Errors(CaseSchemas.Schema(typeof(CaseAnalysis)), JsonNode.Parse(json), "$"));
     }
@@ -79,7 +79,7 @@ public class StageReaderCaseTests : ServiceTestBase
         Assert.Equal(input.Profiles[profileId].Names, names);
 
         var s = input.Subject;
-        var customer = new List<string?> { s.Document?.Number, s.ReferenceNumber, s.TaxId?.Value, s.Occupation, s.Title, s.BirthPlace };
+        var customer = new List<string?> { s.Identification?.Number, s.ReferenceNumber, s.TaxId?.Value, s.Occupation, s.Title, s.BirthPlace };
         customer.AddRange(s.Names.Except(names));
         customer.AddRange(s.Addresses.SelectMany(a => new[] { a.Raw, a.Normalized }));
         customer.AddRange((s.Employments ?? []).Select(x => x.Organization));
@@ -108,7 +108,7 @@ public class StageReaderCaseTests : ServiceTestBase
         using var classifier = new OnnxStageClassifier(directory!);
         var (files, input) = NewsModelCaseTests.CaseWith(key);
         var created = await TestCases.Service(_cases, TimeProvider.System, classifier, new Echo(classifier)).CreateAsync("s-guard-" + key, new TriggerEventId("e-guard-" + key), input, ct, files);
-        var c = Assert.Single(Assert.Single((await _cases.GetAnalysisAsync(created.CaseId, 1, ct))!.Result.Hits).Conditions);
+        var c = Assert.Single(Assert.Single((await _cases.GetAnalysisAsync(created.CaseId, 1, ct))!.Result.Alerts).Conditions);
 
         TestContext.Current.SendDiagnosticMessage($"{key}: {string.Join(", ", c.StageReaders!.Select(r => $"{r.Reader} {r.Stage}"))}");
         Assert.Equal(LegalStage.Indicted, c.StageReaders![0].Stage);

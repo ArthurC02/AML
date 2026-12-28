@@ -20,7 +20,7 @@ public class ProfileIndexCandidateTests
     [Fact]
     public void A_cases_candidates_are_the_document_then_exact_then_reading_matches_each_once_and_never_the_fused_rest()
     {
-        var hits = People.Candidates(["張文華"], [new Document("TW_NATIONAL_ID", "A123456789")]);
+        var hits = People.Candidates(["張文華"], [new PartyIdentification("TW_NATIONAL_ID", "A123456789")]);
         Assert.Equal([("DJ:D", ProfileIndex.Document, "Chang Wen-hua"), ("DJ:G", ProfileIndex.Document, "張文民"), ("DJ:E", ExactAlias, "張文華"), ("DJ:R", Reading, "章文華")], hits.Named());
         Assert.All(hits, h => Assert.Equal((RetrievalMode.IndexSearch, false, 1.0), (h.Mode, h.Truncated, h.Score)));
     }
@@ -103,7 +103,7 @@ public class ProfileIndexCandidateTests
     private static IReadOnlyList<RetrievedCandidate> CaseSearch(string partyType)
     {
         var s = PairInputs.Customer(Dingsheng) with { Gender = null, DateOfBirth = null, PartyType = partyType };
-        return ListSearch.Candidates(Organisations, s, IdentityDecisionPolicy.SearchDocuments(s));
+        return ListSearch.Candidates(Organisations, s, IdentityDecisionPolicy.SearchIdentifications(s));
     }
 
     [Fact]
@@ -139,18 +139,18 @@ public class ProfileIndexCandidateTests
         Assert.All(ListSearch.Read(ListSearch.Write(ListSearch.Of(1, hits))).Candidates, c => Assert.Equal(truncated, c.Truncated));
     }
 
-    private static readonly ProfileIndex Documents = new(
+    private static readonly ProfileIndex Identified = new(
     [
         Keyed("P", "Chang Wen-hua", "張文華").Holding(Passport),
         Keyed("B", "張文華").Holding(TaiwanId),
         Keyed("A", "Chang Wen-hua").Holding(TaiwanId, new("PASSPORT", "-", "TW")),
-        Keyed("S", "張文成").Holding(new Document("PASSPORT", "A12", "TW")),
-        Keyed("9", "福爾摩沙貿易有限公司").Holding(new Document("REGISTRATION_NUMBER", "24536817", "TW")),
+        Keyed("S", "張文成").Holding(new PartyIdentification("PASSPORT", "A12", "TW")),
+        Keyed("9", "福爾摩沙貿易有限公司").Holding(new PartyIdentification("REGISTRATION_NUMBER", "24536817", "TW")),
     ]);
 
     [Fact]
     public void A_document_finds_the_profile_holding_the_same_type_country_and_number() =>
-        Assert.Equal([new RetrievedCandidate(new("P"), ProfileKey.Of("DJ:P"), "Chang Wen-hua", ProfileIndex.Document, 1, RetrievalMode.IndexSearch)], Documents.ByDocument(Passport));
+        Assert.Equal([new RetrievedCandidate(new("P"), ProfileKey.Of("DJ:P"), "Chang Wen-hua", ProfileIndex.Document, 1, RetrievalMode.IndexSearch)], Identified.ByIdentification(Passport));
 
     [Theory]
     [InlineData("TW_NATIONAL_ID", "A123456789", null, "DJ:A,DJ:B")]
@@ -160,8 +160,8 @@ public class ProfileIndexCandidateTests
     [InlineData("PASSPORT", "A12", "TW", "")]
     public void Only_a_comparable_number_of_the_same_kind_finds_its_profiles_in_profile_key_order(string type, string number, string? country, string keys)
     {
-        var document = new Document(type, number, country);
-        Assert.Equal(keys, string.Join(",", Documents.ByDocument(document).Keys()));
-        Assert.Equal(keys, string.Join(",", Documents.Candidates(["Formosa Trading Co."], [document]).Keys()));
+        var identification = new PartyIdentification(type, number, country);
+        Assert.Equal(keys, string.Join(",", Identified.ByIdentification(identification).Keys()));
+        Assert.Equal(keys, string.Join(",", Identified.Candidates(["Formosa Trading Co."], [identification]).Keys()));
     }
 }

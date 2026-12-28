@@ -17,8 +17,8 @@ public sealed class ListSearchApiTests(ApiHost api) : IClassFixture<ApiHost>, ID
 
     private Task<System.Text.Json.Nodes.JsonNode> ImportAsync(string id, string text) => _http.PostAsync("/api/v1/profiles/import", Form(new Dictionary<string, string> { [FileName(id)] = text }), Ct).JsonAsync();
 
-    private async Task<List<(string? Key, string? Decision)>> HitsAsync(string caseId, int revision = 1) =>
-        [.. (await _http.GetNodeAsync($"/api/v1/cases/{caseId}/revisions/{revision}")).NodeAt("result/hits")!.AsArray().Select(h => (h.At("profile/profileKey"), h.At("identity/decision")))];
+    private async Task<List<(string? Key, string? Decision)>> AlertsAsync(string caseId, int revision = 1) =>
+        [.. (await _http.GetNodeAsync($"/api/v1/cases/{caseId}/revisions/{revision}")).NodeAt("result/alerts")!.AsArray().Select(h => (h.At("profile/profileKey"), h.At("identity/decision")))];
 
     private Task<HttpResponseMessage> PostAsync(string reference, Dictionary<string, string> files, bool searchList) =>
         _http.PostAsJsonAsync("/api/v1/cases", new { subjectRef = reference, triggerEventId = reference, files, searchList }, Ct);
@@ -27,7 +27,7 @@ public sealed class ListSearchApiTests(ApiHost api) : IClassFixture<ApiHost>, ID
         _http.PostAsJsonAsync("/api/v1/batches", new[] { new { subjectRef = reference, triggerEventId = reference, files, searchList = true } }, Ct);
 
     [Fact]
-    public async Task A_multipart_case_asking_for_the_search_has_the_profile_holding_its_document_as_a_hit()
+    public async Task A_multipart_case_asking_for_the_search_has_the_profile_holding_its_document_as_an_alert()
     {
         await ImportAsync("801", Profile("801", ["張文華"], ["Wen-hua|Chang"], NationalId));
         var files = Case("張文華", "CHANG WEN HUA", NationalId);
@@ -36,21 +36,21 @@ public sealed class ListSearchApiTests(ApiHost api) : IClassFixture<ApiHost>, ID
         Assert.Equal(("/api/v1/codes/INVALID_REQUEST", "searchList"), (problem.At("type"), problem.At("errors/0/parameter")));
 
         var caseId = await _http.PostAsync("/api/v1/cases", CaseForm("s-form", "e-form", files, ("searchList", "true")), Ct).CreatedIdAsync();
-        Assert.Equal([("DJ:801", "MATCH")], await HitsAsync(caseId));
+        Assert.Equal([("DJ:801", "MATCH")], await AlertsAsync(caseId));
         var found = (await _http.GetNodeAsync($"/api/v1/cases/{caseId}/candidates?source=search"))[0];
         Assert.Equal(("DJ:801", "DOCUMENT", "INDEX_SEARCH"), (found.At("profileKey"), found.At("route"), found.At("mode")));
     }
 
     [Fact]
-    public async Task A_json_case_without_the_search_has_no_hits_and_a_batch_item_with_it_has_the_namesake()
+    public async Task A_json_case_without_the_search_has_no_alerts_and_a_batch_item_with_it_has_the_namesake()
     {
         await ImportAsync("811", Profile("811", ["王建宏"], []));
         var plain = await _http.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-json", triggerEventId = "e-json", files = Case("王建宏") }, Ct).CreatedIdAsync();
-        Assert.Empty(await HitsAsync(plain));
+        Assert.Empty(await AlertsAsync(plain));
 
         var item = await _http.FinishedBatchItemAsync((await BatchAsync("s-batch", Case("王建宏")).JsonAsync(HttpStatusCode.Accepted)).At("batchId")!);
 
-        Assert.Equal(["DJ:811"], (await HitsAsync(item.At("caseId")!)).Select(h => h.Key));
+        Assert.Equal(["DJ:811"], (await AlertsAsync(item.At("caseId")!)).Select(h => h.Key));
     }
 
     [Fact]
@@ -59,13 +59,13 @@ public sealed class ListSearchApiTests(ApiHost api) : IClassFixture<ApiHost>, ID
         await ImportAsync("821", Profile("821", ["陳志明"], []));
         var files = Case("陳志明");
         var caseId = await PostAsync("s-json-search", files, searchList: true).CreatedIdAsync();
-        Assert.Equal(["DJ:821"], (await HitsAsync(caseId)).Select(h => h.Key));
+        Assert.Equal(["DJ:821"], (await AlertsAsync(caseId)).Select(h => h.Key));
 
         await ImportAsync("822", Profile("822", ["陳志明"], []));
         await _http.PostAsync($"/api/v1/cases/{caseId}/analyses", Form(files, ("searchList", "true")), Ct).JsonAsync();
-        Assert.Equal(["DJ:821", "DJ:822"], (await HitsAsync(caseId, 2)).Select(h => h.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(["DJ:821", "DJ:822"], (await AlertsAsync(caseId, 2)).Select(h => h.Key).Order(StringComparer.Ordinal));
         await _http.PostAsync($"/api/v1/cases/{caseId}/analyses", Form(files), Ct).JsonAsync();
-        Assert.Empty(await HitsAsync(caseId, 3));
+        Assert.Empty(await AlertsAsync(caseId, 3));
         Assert.Null((await _http.GetNodeAsync($"/api/v1/cases/{caseId}/revisions/3")).At("result/retrieved"));
     }
 

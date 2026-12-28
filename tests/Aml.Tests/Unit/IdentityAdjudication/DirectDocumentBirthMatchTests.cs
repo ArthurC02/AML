@@ -7,7 +7,7 @@ using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using static Aml.Core.IdentityAdjudication.IdentityDecision;
-using static Aml.Core.SharedKernel.ReasonCodes;
+using static Aml.Core.IdentityAdjudication.ReasonCodes;
 using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
@@ -22,15 +22,15 @@ public class DirectDocumentBirthMatchTests
     private const int Row3 = Stage3Rows.StrongSupport;
     private const int Row5 = Stage3Rows.PartialSupport;
 
-    private static readonly ScreenedSubject S = Customer("阮彥澄") with { Document = Passport };
-    private static readonly SourceProfile P = Listed("阮彥誠") with { DatesOfBirth = [Born], Documents = [Passport] };
+    private static readonly ScreenedSubject S = Customer("阮彥澄") with { Identification = Passport };
+    private static readonly SourceProfile P = Listed("阮彥誠") with { DatesOfBirth = [Born], Identifications = [Passport] };
     private static readonly PartialDate NewYear = new(1980, 1, 1);
 
     private static SourceProfile Births(params PartialDate[] births) => P with { DatesOfBirth = births };
 
-    private static SourceProfile Holding(params Document[] documents) => P with { Documents = documents };
+    private static SourceProfile Holding(params PartyIdentification[] identifications) => P with { Identifications = identifications };
 
-    private static (ScreenedSubject, SourceProfile) Both(Document document) => (S with { Document = document }, Holding(document));
+    private static (ScreenedSubject, SourceProfile) Both(PartyIdentification identification) => (S with { Identification = identification }, Holding(identification));
 
     private static (string, ScreenedSubject, SourceProfile, IdentityDecision, int?, string)[] Concluding() =>
     [
@@ -40,13 +40,13 @@ public class DirectDocumentBirthMatchTests
         ("a romanised name one letter off", S with { Names = [Roman] }, P with { Names = ["Juan Yen-Chang"] }, Match, null, Rule),
         ("names EXACT", S, P with { Names = ["阮彥澄"] }, Match, null, ByName),
         ("romanisation variant", S with { Names = [Roman] }, P with { Names = ["Ruan Yancheng"] }, Match, null, ByName),
-        ("Profile notes cut at the reader's limit", S, P with { Names = ["阮彥誠", "Juan Yen-Chang"], Findings = [Findings.NotesTruncated], Notes = Notes("Juan Yen-Chang was charged in 2005.") }, Match, null, Rule),
+        ("Profile notes cut at the reader's limit", S, P with { Names = ["阮彥誠", "Juan Yen-Chang"], Findings = [Finding.NotesTruncated], Notes = Notes("Juan Yen-Chang was charged in 2005.") }, Match, null, Rule),
         ("a suspect Profile record, names EXACT", S, P with { Names = ["阮彥澄"], DateOfDeath = new(1900, 1, 1) }, Match, null, ByName),
     ];
 
-    private static (string, ScreenedSubject, SourceProfile, IdentityDecision, int?, string)[] WithoutTheDocument() =>
+    private static (string, ScreenedSubject, SourceProfile, IdentityDecision, int?, string)[] WithoutTheIdentification() =>
     [
-        ("no customer document", S with { Document = null }, P, Review, Row5, PartialSupportOnly),
+        ("no customer document", S with { Identification = null }, P, Review, Row5, PartialSupportOnly),
         ("no Profile document", S, Holding(), Review, Row5, PartialSupportOnly),
         ("documents differ", S, Holding(Passport with { Number = "P00654321" }), Review, Stage3Rows.Conflict, DocumentIdentityConflict),
         ("document types differ", S, Holding(NationalId with { Number = Passport.Number }), Review, Row5, PartialSupportOnly),
@@ -65,11 +65,11 @@ public class DirectDocumentBirthMatchTests
         ("birth dates a day apart", S, Births(new PartialDate(1980, 5, 21)), ProbableMatch, Row2, UniqueIdentifierAgreement),
         ("a second Profile birth date", S, Births(Born, new(1981, 2, 3)), ProbableMatch, Row2, UniqueIdentifierAgreement),
         ("a 1 January placeholder beside the agreeing date", S, Births(Born, new(1900, 1, 1)), ProbableMatch, Row2, UniqueIdentifierAgreement),
-        ("an unparseable customer birth date finding", S with { Findings = ["UNPARSEABLE:出生日期"] }, P, ProbableMatch, Row2, UniqueIdentifierAgreement),
+        ("an unparseable customer birth date finding", S with { Findings = Found.Of("UNPARSEABLE:出生日期") }, P, ProbableMatch, Row2, UniqueIdentifierAgreement),
         ("Profile birth date 11 years off on the same day", S, Births(new PartialDate(1969, 5, 20)), ProbableMatch, Row2, UniqueIdentifierAgreement),
         ("1 January on both sides", S with { DateOfBirth = NewYear }, Births(NewYear), ProbableMatch, Row2, UniqueIdentifierAgreement),
         ("a suspect Profile record", S, P with { DateOfDeath = new(1900, 1, 1) }, ProbableMatch, Row2, UniqueIdentifierAgreement),
-        ("an unparseable Profile value", S, P with { Findings = ["UNPARSEABLE:Address"] }, ProbableMatch, Row2, UniqueIdentifierAgreement),
+        ("an unparseable Profile value", S, P with { Findings = Found.Of("UNPARSEABLE:Address") }, ProbableMatch, Row2, UniqueIdentifierAgreement),
         ("not deceased beside a date of death", S, P with { DateOfDeath = new(2020, 1, 1), Deceased = false }, Review, null, SourceQualityDowngrade),
         ("names in different scripts", S, P with { Names = [Roman] }, ProbableMatch, Row2, UniqueIdentifierAgreement),
         ("no Profile name", S, P with { Names = ["N/A"] }, ProbableMatch, Row2, UniqueIdentifierAgreement),
@@ -77,12 +77,12 @@ public class DirectDocumentBirthMatchTests
         ("genders differ", S, P with { Gender = Gender.Female }, Review, null, GenderConflict),
         ("native names differ under agreeing romanised names", S with { Names = ["阮彥澄", Roman] }, P with { Names = [Roman, "阮彥誠"] }, ProbableMatch, Row2, UniqueIdentifierAgreement),
         ("death before account opening", S with { AccountOpenedOn = new(2015, 3, 2) }, P with { DateOfDeath = new(2010, 6, 1) }, ProbableMatch, Row2, UniqueIdentifierAgreement),
-        ("model-read Profile", S, P with { Findings = [Findings.ModelRead] }, ProbableMatch, Row2, UniqueIdentifierAgreement),
+        ("model-read Profile", S, P with { Findings = [Finding.ModelRead] }, ProbableMatch, Row2, UniqueIdentifierAgreement),
         ("legal-person customer", S with { PartyType = "法人" }, P, ProbableMatch, Row2, UniqueIdentifierAgreement),
         ("entity record", S, P with { RecordType = "Company" }, Review, null, NonPersonSubjectReview),
     ];
 
-    public static TheoryData<string, ScreenedSubject, SourceProfile, IdentityDecision, int?, string> Pairs() => [.. Concluding(), .. WithoutTheDocument(), .. Blocked];
+    public static TheoryData<string, ScreenedSubject, SourceProfile, IdentityDecision, int?, string> Pairs() => [.. Concluding(), .. WithoutTheIdentification(), .. Blocked];
 
     [Theory]
     [MemberData(nameof(Pairs))]
@@ -110,10 +110,10 @@ public class DirectDocumentBirthMatchTests
     [InlineData("REGISTRATION_NUMBER", false)]
     public void The_contrast_says_an_agreeing_document_would_conclude_only_for_a_document_of_a_person(string? type, bool said)
     {
-        var (s, p) = (S with { Document = type is null ? null : new(type, "24536817", "TW") }, Holding());
+        var (s, p) = (S with { Identification = type is null ? null : new(type, "24536817", "TW") }, Holding());
         var r = IdentityDecisionPolicy.Decide(s, p, [], TestDates.AsOf, new(matchWeight: NoThresholds));
         Assert.Equal((Review, Row5), (r.Decision, r.Stage3Row));
-        var agree = DecisionContrast.Of(r, s, p, [], TestDates.AsOf, new(matchWeight: NoThresholds)).Where(c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
+        var agree = DecisionContrast.Of(r, new(s, p, [], TestDates.AsOf), new(matchWeight: NoThresholds)).Where(c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
         Assert.Equal(said ? [(Match, null, Rule, $"若同類證件相符：身分判斷為證件與完整出生日期直接相符 {Rule}（MATCH）")] : [],
             agree.Select(c => (c.Decision, c.Stage3Row, c.ReasonCode, c.Text)));
     }

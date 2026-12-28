@@ -22,21 +22,21 @@ internal static class EntityInputs
     internal const string NonPerson = "NON_PERSON_SUBJECT_REVIEW";
     internal const string PersonRecord = "NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER";
 
-    internal static Document Registration(string number, string? country = "TW", string label = "統一編號") => new("REGISTRATION_NUMBER", number, country) { TypeAsWritten = label };
+    internal static PartyIdentification Registration(string number, string? country = "TW", string label = "統一編號") => new("REGISTRATION_NUMBER", number, country) { TypeAsWritten = label };
 
-    internal static Document ImoNumber(string number) => new("IMO_NUMBER", number);
+    internal static PartyIdentification ImoNumber(string number) => new("IMO_NUMBER", number);
 
     internal static ScreenedSubject Company(string? taxId) =>
         new(SubjectRole.Customer, null, [Firm], null, null, ["TW"], null, null, taxId is null ? null : new FieldValue(taxId, ValueState.Present), null, [], [], PartyType: "法人");
 
-    internal static ScreenedSubject Vessel(string number = "IMO" + Imo, string? taxId = null) => Company(taxId) with { Document = new("IMO_NUMBER", number, "PA"), PartyType = "船舶" };
+    internal static ScreenedSubject Vessel(string number = "IMO" + Imo, string? taxId = null) => Company(taxId) with { Identification = new("IMO_NUMBER", number, "PA"), PartyType = "船舶" };
 
     internal static ScreenedSubject Operator() => Vessel(taxId: Number) with { PartyType = "法人" };
 
-    internal static SourceProfile Entity(params Document[] documents) =>
-        PairInputs.Listed(Firm) with { ProfileKey = ProfileKey.Of("DJ:9"), Gender = null, Documents = documents, RecordType = "Entity" };
+    internal static SourceProfile Entity(params PartyIdentification[] identifications) =>
+        PairInputs.Listed(Firm) with { ProfileKey = ProfileKey.Of("DJ:9"), Gender = null, Identifications = identifications, RecordType = "Entity" };
 
-    internal static SourceProfile Ship(params Document[] documents) => Entity(documents) with { RecordType = "Vessel" };
+    internal static SourceProfile Ship(params PartyIdentification[] identifications) => Entity(identifications) with { RecordType = "Vessel" };
 
     internal static (IdentityDecision Decision, int? Row) DecidedBy(string codes) => codes switch
     {

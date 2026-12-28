@@ -1,12 +1,12 @@
 {
-  "$id": "aml:AnalysisQuality:v19",
+  "$id": "aml:AnalysisQuality:v20",
   "type": [
     "object",
     "null"
   ],
   "properties": {
-    "hits": {
-      "description": "hit 數",
+    "alerts": {
+      "description": "警示數",
       "type": [
         "string",
         "integer"
@@ -14,7 +14,7 @@
       "pattern": "^-?(?:0|[1-9]\\d*)$"
     },
     "comparisonCells": {
-      "description": "比對格數（每個 hit 9 格）",
+      "description": "比對格數（每個警示 9 格）",
       "type": [
         "string",
         "integer"
@@ -81,7 +81,7 @@
       "pattern": "^-?(?:0|[1-9]\\d*)$"
     },
     "findingCounts": {
-      "description": "資料品質 finding 依代碼計數（每個 hit 計一次）",
+      "description": "資料品質 finding 依代碼計數（每個警示計一次）",
       "type": "object",
       "additionalProperties": {
         "type": [
@@ -93,7 +93,7 @@
     }
   },
   "required": [
-    "hits",
+    "alerts",
     "comparisonCells",
     "missingCells",
     "uncertainCells",

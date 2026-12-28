@@ -121,8 +121,8 @@ public sealed class TxtCaseReader : ICaseInputFiles
         Require(export, table.Subject.Category);
 
         var subject = ReadSubject(export, table.Subject);
-        var caseLevelFindingsShownOnEveryHit = table.Findings.Concat(export.Findings).Concat(export.UnsupportedAttachments());
-        subject = subject with { Findings = [.. subject.Findings, .. caseLevelFindingsShownOnEveryHit] };
+        var caseLevelFindingsShownOnEveryAlert = table.Findings.Concat(export.Findings).Concat(export.UnsupportedAttachments());
+        subject = subject with { Findings = [.. subject.Findings, .. caseLevelFindingsShownOnEveryAlert] };
 
         var profileIds = table.Rows.Select(r => r.ProfileId).Concat(retrievedProfileIds ?? []).Distinct().ToList();
         var (profiles, news, unreadHeaders) = CandidateFiles.Read(export, profileIds);

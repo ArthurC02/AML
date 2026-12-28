@@ -4,10 +4,10 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Synthetic;
 
-public sealed record RealShapeNews(string File, bool CourtRelease, PartialDate Published, string Publisher, string Title, LegalStage Stage);
+public sealed record RealShapeNews(string File, PartialDate Published, string Publisher, string Title, LegalStage Stage);
 
 public sealed record RealShapeCase(SyntheticCase Case, string? Alias, string? Title, string? BirthPlace, IReadOnlyList<string> NoteLabels,
-    IReadOnlyList<RealShapeNews> News, string Decision, string Reason, PartialDate? Opened = null, bool Deceased = false);
+    IReadOnlyList<RealShapeNews> News, string Decision, string Reason, PartialDate? Opened, bool Deceased);
 
 public sealed partial class SyntheticCaseGenerator
 {
@@ -32,8 +32,7 @@ public sealed partial class SyntheticCaseGenerator
     {
         var customer = RealShapeCustomer(v);
         var same = v.SamePerson(i);
-        var person = same ? customer : v.Plain ? Stranger(customer) : NewPerson() with { Surname = customer.Surname, Given = customer.Given, Gender = customer.Gender };
-        var listed = new RealShapeListed($"79{++profileSeq:000000}", person, customer, v);
+        var listed = new RealShapeListed($"79{++profileSeq:000000}", same ? customer : RealShapeStranger(customer, v), customer, v);
         var bank = new RealShapeBank(customer, P(0.5) ? customer.RomanGiven.Replace('-', ' ').ToUpperInvariant() : null, P(0.5) ? "經理" : null, P(0.7) ? customer.City : null, Opened(v));
         var death = DiedOn(v.Death, bank.Opened);
         var (decision, reason) = same ? ("符合", "確認後符合") : ("未符合", "年齡不符");
@@ -50,11 +49,14 @@ public sealed partial class SyntheticCaseGenerator
             ["Last Reviewed Date", "Keywords", "Companies mentioned", "Profile"], news.Select(n => n.News).ToList(), decision, reason, bank.Opened, v.Death is not null);
     }
 
+    private Person RealShapeStranger(Person customer, RealShapeVariant v) =>
+        v.Plain ? Stranger(customer) : NewPerson() with { Surname = customer.Surname, Given = customer.Given, Gender = customer.Gender };
+
     private static CandidateTruth TruthOf(RealShapeListed l, bool same, List<RealShapeNews> news)
     {
         var expected = new ExpectedProfile([l.Person.Hant, l.EnglishName], l.Person.Gender, [], ["TW"], [], null, news[0].Published);
         return new CandidateTruth(l.Id, RecordKind.News, same, ListType.AdverseMedia, true, news.Count > 1 || !l.Variant.Plain ? null : LegalStage.Indicted,
-            [.. same ? [] : new[] { l.Person.Hant == l.Customer.Hant ? "stranger:same-name" : "stranger:near-name" }, .. l.Variant.Tags], expected, 1);
+            [.. same ? [] : new[] { StrangerTag(l.Person, l.Customer) }, .. l.Variant.Tags], expected, 1);
     }
 
     private Person RealShapeCustomer(RealShapeVariant v)

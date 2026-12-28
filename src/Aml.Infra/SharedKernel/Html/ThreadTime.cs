@@ -12,7 +12,8 @@ internal static class ThreadTime
                 return GetThreadTimes(GetCurrentThread(), out _, out _, out var kernel, out var user)
                     ? TimeSpan.FromTicks(kernel + user)
                     : throw new InvalidOperationException("GetThreadTimes failed");
-            return clock_gettime(OperatingSystem.IsMacOS() ? MacThreadClock : LinuxThreadClock, out var t) == 0
+            var threadClock = OperatingSystem.IsMacOS() ? MacThreadClock : LinuxThreadClock;
+            return clock_gettime(threadClock, out var t) == 0
                 ? TimeSpan.FromTicks(t.Seconds * TimeSpan.TicksPerSecond + t.Nanoseconds / 100)
                 : throw new InvalidOperationException("clock_gettime failed");
         }

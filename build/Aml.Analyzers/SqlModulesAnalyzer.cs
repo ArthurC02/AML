@@ -26,14 +26,18 @@ public sealed class SqlModulesAnalyzer() : RepositoryAnalyzer("AML0021", "SQL st
                      where problem is not null
                      select (Place.Of(literal.Node.SyntaxTree, literal.Node.SpanStart), problem);
         var rows = from row in rules.Rows
-                   let file = row.Fields[0]
-                   let problem = repo.Missing(file) ? $"{RuleFileName}: {file}: no such file: update its row"
-                       : repo.InProject(file) && !literals.Any(l => l.Path == file && catalog.IsStatement(l)) ? $"{file} uses no SQL statement: remove its row" : null
+                   let problem = RowProblem(repo, row.Fields[0], file => literals.Any(l => l.Path == file && catalog.IsStatement(l)))
                    where problem is not null
                    select (rules.At(row), problem);
         var modules = rules.Rows.Where(r => repo.IsCore && !catalog.Modules.Contains(r.Fields[1]))
             .Select(r => (rules.At(r), $"{RuleFileName}: {r.Fields[1]} is no module of {Catalog}"));
         return broken.Concat(rows).Concat(modules);
+    }
+
+    private static string? RowProblem(Repository repo, string file, Func<string, bool> usesStatement)
+    {
+        if (repo.Missing(file)) return $"{RuleFileName}: {file}: no such file: update its row";
+        return repo.InProject(file) && !usesStatement(file) ? $"{file} uses no SQL statement: remove its row" : null;
     }
 }
 

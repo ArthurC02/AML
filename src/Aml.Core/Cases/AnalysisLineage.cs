@@ -33,8 +33,8 @@ public sealed record NameFrequencyUse(
     [property: Description("估計同名同姓人數上限（整數），超過即為常見姓名（NameFrequency:<國家>:MaxNamesakes）")] int MaxNamesakes)
 {
     public static List<NameFrequencyUse> Of(NameFrequencyPolicy policy) =>
-        [.. policy.Countries.OrderBy(c => c.Profile.Country, StringComparer.Ordinal)
-            .Select(c => new NameFrequencyUse(c.Profile.Country, c.Profile.Source, c.Settings.DependenceFactor, c.Settings.MaxNamesakes))];
+        [.. policy.Countries.OrderBy(c => c.Profile.Country.Alpha2, StringComparer.Ordinal)
+            .Select(c => new NameFrequencyUse(c.Profile.Country.Alpha2, c.Profile.Source, c.Settings.DependenceFactor, c.Settings.MaxNamesakes))];
 }
 
 public sealed record AnalysisLineage(
@@ -48,7 +48,7 @@ public sealed record AnalysisLineage(
     [property: Description("姓名與出生日期直接相符所用的各國姓名統計與當時生效的設定值")] IReadOnlyList<NameFrequencyUse> NameFrequency,
     [property: Description("比對權重（Fellegi-Sunter）參數集版本（Identity:FellegiSunterParameters）")] string MatchWeightParameters,
     [property: Description("說明中證據分數所用的評分規則版本（提案，未核准；只說明證據，不判定）")] string ScorePolicyVersion,
-    [property: Description("讀了附加新聞的新聞模型版本；未設定模型或沒有命中附有新聞時為 null")] string? NewsModelVersion = null,
+    [property: Description("讀了附加新聞的新聞模型版本；未設定模型或沒有警示附有新聞時為 null")] string? NewsModelVersion = null,
     [property: Description("分析所用的網頁與裁判書及其內文版本；固定在案件輸入檔中，重新分析讀同一版本；都沒有時省略")] IReadOnlyList<DocumentUse>? Documents = null)
 {
     public const string ListDatabase = "LIST_DATABASE";

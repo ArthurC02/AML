@@ -77,7 +77,7 @@ public class NewsStageReadingCaseTests
 
         var byReadings = CaseAnalyzer.Analyze(input, TestDates.AsOf, readings);
 
-        Assert.Equal([ListType.Sanction], byReaders.Hits[1].Conditions.Select(c => c.Type));
+        Assert.Equal([ListType.Sanction], byReaders.Alerts[1].Conditions.Select(c => c.Type));
         Assert.Equal(JsonSerializer.Serialize(byReaders, AmlJson.Options), JsonSerializer.Serialize(byReadings, AmlJson.Options));
     }
 

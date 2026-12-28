@@ -23,8 +23,8 @@ public sealed class ClauseWindowsTests
 
         Assert.Contains(w, t => t.SentenceIndex == 0 && t.Person == 0 && t.Solo && t.Local && t.Types.Contains("Indictment") && t.Span == "張文華曾因涉案遭起訴");
         Assert.Contains(w, t => t.SentenceIndex == 0 && t.Person == 1 && t.Solo && t.Types.Contains("Bail"));
-        Assert.Contains(w, t => t.SentenceIndex == 2 && t.Person == 0 && t.Carry && !t.Local && t.Span == "張文華被查獲\n隨後遭逮捕");
-        Assert.DoesNotContain(w, t => t.SentenceIndex == 3 && t.Carry);
+        Assert.Contains(w, t => t.SentenceIndex == 2 && t.Person == 0 && !t.Local && t.Span == "張文華被查獲\n隨後遭逮捕");
+        Assert.DoesNotContain(w, t => t.SentenceIndex == 3 && !t.Local);
     }
 
     [Theory]

@@ -9,7 +9,7 @@ using static Aml.Core.PublicTextReading.Stages.LegalStage;
 
 namespace Aml.Tests.Architecture.Cases;
 
-[Architecture(typeof(CaseLifecycle))]
+[Architecture(typeof(CaseAnalysis))]
 public class StageVoteRetryTests
 {
     private const string News = "王大同涉嫌詐欺，檢方今日起訴張文華。";
@@ -38,9 +38,9 @@ public class StageVoteRetryTests
             new Dictionary<ProfileId, SourceProfile> { [new("1")] = Person }, new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [new(new("1"), null, "t", null, null, News)] }, []),
             TestDates.AsOf, stageReaders: [reader]);
 
-        var c = Assert.Single(Assert.Single(a.Hits).Conditions);
+        var c = Assert.Single(Assert.Single(a.Alerts).Conditions);
         Assert.Equal((status, Unknown, 1), (c.Status, c.LegalStage, reader.Calls));
         Assert.Equal(codes, c.ReasonCodes);
-        Assert.Equal(retry, Core.Cases.CaseLifecycle.StageAnswerMissing(a));
+        Assert.Equal(retry, a.StageAnswerMissing());
     }
 }

@@ -21,13 +21,14 @@ public static class IdentityDecisionPolicy
         var pair = CandidatePair.Of(supplied, stated);
         rules ??= IdentityRules.Default;
         var result = Decide(pair, rules);
-        if (!pair.Subject.IsEntity && pair.Profile.IsPersonRecord)
-            result = result with
-            {
-                MatchWeight = result.MatchWeight ?? FellegiSunter.Weigh(result.Evidence, pair.Real.Kept, rules),
-                MissingKeyFields = EvidenceBuilder.MissingKeyFields(pair.Profile, result.Evidence),
-            };
-        return pair.Findings.Count == 0 ? result : result with { Findings = pair.Findings.Distinct().ToList() };
+        if (!pair.Subject.IsEntity && pair.Profile.IsPersonRecord) result = Explained(result, pair, rules);
+        return pair.Findings.Count == 0 ? result : result with { Findings = pair.Findings.Distinct().Select(f => f.ToString()).ToList() };
+    }
+
+    private static IdentityResult Explained(IdentityResult result, CandidatePair pair, IdentityRules rules)
+    {
+        var weighed = result.MatchWeight is null ? result.Weighed(FellegiSunter.Weigh(result.Evidence, pair.Real.Kept, rules)) : result;
+        return weighed with { MissingKeyFields = EvidenceBuilder.MissingKeyFields(pair.Profile, result.Evidence) };
     }
 
     private static IdentityResult Decide(CandidatePair pair, IdentityRules rules)
@@ -41,6 +42,6 @@ public static class IdentityDecisionPolicy
         return new PersonRecordDecision(pair, e, rules).Decide();
     }
 
-    public static IReadOnlyList<Document> SearchDocuments(ScreenedSubject s) =>
-        [.. new[] { s.Document, s.IsEntity ? EntityDecision.TaxRegistration(s) : null }.OfType<Document>()];
+    public static IReadOnlyList<PartyIdentification> SearchIdentifications(ScreenedSubject s) =>
+        [.. new[] { s.Identification, s.IsEntity ? EntityDecision.TaxRegistration(s) : null }.OfType<PartyIdentification>()];
 }

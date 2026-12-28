@@ -1,4 +1,3 @@
-using Aml.Core.PublicTextReading.Ages;
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.NamedPersons;
@@ -88,8 +87,6 @@ public sealed record DocumentEvent(NewsEvent Event, int? At);
 
 public static class DocumentReadings
 {
-    private const int MaxOccurrences = 1000;
-
     public static DocumentReading Read(DocumentToRead document, INewsModel? model, IReadOnlyList<IStageReader> stageReaders)
     {
         var news = new NewsText(document.Text, document.PublishedOn, document.AsOf);
@@ -102,21 +99,6 @@ public static class DocumentReadings
         var persons = found.Select((f, i) => f.Read(ProfileKey.DocumentPerson(document.DocumentId, i + 1, document.JudgmentId), news.Text, stageReaders)).ToList();
         var named = persons.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
         return new DocumentReading(persons, [.. located.Where(e => e.Event.Actor is null || !named.Contains(e.Event.Actor))], readout);
-    }
-
-    private sealed record FoundPerson(string Name, IReadOnlyList<(int At, int Length)> Spans, IReadOnlyList<string> Roles, NewsParty? Party,
-        IReadOnlyList<NewsIdentifier> Identifiers, IReadOnlyList<DocumentEvent> Events, PersonReadBy ReadBy)
-    {
-        public DocumentPerson Read(ProfileKey key, string text, IReadOnlyList<IStageReader> stageReaders)
-        {
-            var forms = Spans.Select(m => text.Substring(m.At, m.Length)).Distinct(StringComparer.Ordinal).ToList();
-            var ((stage, basis), codes, readers) = NewsStages.Read([text], forms, stageReaders);
-            return new DocumentPerson(key, Name, forms, Roles, Party, [.. Spans.Select(m => new DocumentMention(m.At, m.Length))],
-                [.. Identifiers.Select(id => new DocumentIdentifier(id.Kind, id.Text, id.Number, Locate(text, id.Text, Spans)))],
-                StatedAges.FindStatedAge(text, forms),
-                [.. Stated(Identifiers, NewsIdentifierKind.BirthDate).Select(NewsBirthDates.Parse).OfType<PartialDate>().Distinct()],
-                StatedGender(Identifiers), stage, basis, readers, codes, Events, ReadBy);
-        }
     }
 
     private static List<FoundPerson> ModelPersons(string text, NewsModelReadout? readout, IEnumerable<IEnumerable<(int At, int Length)>> ruleMentions)
@@ -135,26 +117,23 @@ public static class DocumentReadings
             .Select(i => new FoundPerson(entities[i].Name, spansOf[i], [], entities[i].Party, entities[i].Identifiers, [], PersonReadBy.ModelRead))];
     }
 
-    private static Gender? StatedGender(IReadOnlyList<NewsIdentifier> identifiers) =>
-        Stated(identifiers, NewsIdentifierKind.Gender).Select(t => t[0]).Where(c => c is IdentifierWords.Male or IdentifierWords.Female).Distinct().ToList() is [var g] ? (g == IdentifierWords.Male ? Gender.Male : Gender.Female) : null;
-
     private static bool Overlaps((int At, int Length) a, (int At, int Length) b) => a.At < b.At + b.Length && b.At < a.At + a.Length;
 
     private static List<(int At, int Length)> Places(string text, IEnumerable<string> forms) =>
         forms.Where(f => f.Length > 0).Distinct(StringComparer.Ordinal).OrderByDescending(f => f.Length)
-            .SelectMany(form => Places(text, form).Take(MaxOccurrences), (form, at) => (At: at, form.Length)).ToList();
+            .SelectMany(form => Places(text, form).Take(FoundPerson.MaxOccurrences), (form, at) => (At: at, form.Length)).ToList();
+
+    private static IEnumerable<int> Places(string text, string form)
+    {
+        for (var at = text.IndexOf(form, StringComparison.Ordinal); at >= 0; at = text.IndexOf(form, at + form.Length, StringComparison.Ordinal))
+            yield return at;
+    }
 
     private static List<(int At, int Length)> Free(List<(int At, int Length)> places, List<(int At, int Length)> taken)
     {
         var free = new List<(int At, int Length)>();
         foreach (var place in places.Where(p => !taken.Exists(t => Overlaps(t, p)) && !free.Exists(f => Overlaps(f, p)))) free.Add(place);
         return [.. free.OrderBy(f => f.At)];
-    }
-
-    private static IEnumerable<int> Places(string text, string form)
-    {
-        for (var at = text.IndexOf(form, StringComparison.Ordinal); at >= 0; at = text.IndexOf(form, at + form.Length, StringComparison.Ordinal))
-            yield return at;
     }
 
     public static (PartialDate? On, PublicationSource Source) Published(PageFetch fetched, DateTimeOffset fetchedAt) =>
@@ -172,26 +151,4 @@ public static class DocumentReadings
         OtherEvents = document.OtherEvents is null ? null : [],
         Persons = document.Persons?.Select(p => p with { Identifiers = [], StatedAge = null, StatedBirthDates = [], StatedGender = null, StageReaders = null, Events = [] }).ToList(),
     };
-
-    private static IEnumerable<string> Stated(IReadOnlyList<NewsIdentifier> identifiers, NewsIdentifierKind kind) =>
-        identifiers.Where(i => i.Kind == kind && !string.IsNullOrEmpty(i.Text)).Select(i => i.Text!);
-
-    private static int? Locate(string text, string? value, IReadOnlyList<(int At, int Length)> spans) =>
-        string.IsNullOrEmpty(value) ? null : NearestOccurrence(text, value, spans);
-
-    private static int? NearestOccurrence(string text, string value, IReadOnlyList<(int At, int Length)> spans)
-    {
-        (int? At, int Distance) best = (null, int.MaxValue);
-        var at = text.IndexOf(value, StringComparison.Ordinal);
-        for (var n = 0; at >= 0 && n < MaxOccurrences; n++, at = text.IndexOf(value, at + 1, StringComparison.Ordinal))
-            best = Distance(at, spans) is var d && d < best.Distance ? (at, d) : best;
-        return best.At;
-    }
-
-    private static int Distance(int at, IReadOnlyList<(int At, int Length)> spans)
-    {
-        var nearest = int.MaxValue;
-        foreach (var m in spans) nearest = Math.Min(nearest, Math.Abs(at - m.At));
-        return nearest;
-    }
 }

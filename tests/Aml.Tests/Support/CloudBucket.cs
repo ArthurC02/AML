@@ -40,25 +40,25 @@ internal sealed class CloudBucket(TimeProvider clock)
         return Json(new { name, generation = Text(_generation) });
     }
 
-    public HttpResponseMessage Delete(string name, Dictionary<string, string> query) =>
-        !_objects.ContainsKey(name) ? new(HttpStatusCode.NotFound) : Refused(name, query) ? new(HttpStatusCode.PreconditionFailed) : Delete(name);
+    public HttpResponseMessage Delete(string name, Dictionary<string, string> query)
+    {
+        if (!_objects.ContainsKey(name)) return new(HttpStatusCode.NotFound);
+        if (Refused(name, query)) return new(HttpStatusCode.PreconditionFailed);
+        _objects.Remove(name);
+        return new(HttpStatusCode.NoContent);
+    }
 
     public HttpResponseMessage List(string prefix, Dictionary<string, string> query)
     {
         var after = query.GetValueOrDefault("pageToken", "");
         var found = _objects.Where(o => o.Key.StartsWith(prefix, StringComparison.Ordinal) && string.CompareOrdinal(o.Key, after) > 0
             && (!query.TryGetValue("endOffset", out var end) || string.CompareOrdinal(o.Key, end) < 0)).ToList();
+        if (found.Count == 0) return Json(new { });
         var items = found.Take(2).Select(o => new { name = o.Key, generation = Text(o.Value.Generation), timeCreated = o.Value.CreatedAt });
-        return found.Count == 0 ? Json(new { }) : found.Count <= 2 ? Json(new { items }) : Json(new { items, nextPageToken = found[1].Key });
+        return found.Count <= 2 ? Json(new { items }) : Json(new { items, nextPageToken = found[1].Key });
     }
 
     public static HttpResponseMessage Json(object value) => new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(value), Encoding.UTF8, "application/json") };
-
-    private HttpResponseMessage Delete(string name)
-    {
-        _objects.Remove(name);
-        return new(HttpStatusCode.NoContent);
-    }
 
     private bool Refused(string name, Dictionary<string, string> query) =>
         query.TryGetValue("ifGenerationMatch", out var match) && match != Text(_objects.TryGetValue(name, out var there) ? there.Generation : 0);

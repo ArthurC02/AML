@@ -77,5 +77,10 @@ internal sealed class SentenceMarks
         return marks;
     }
 
-    private static int Code(Match m) => m.Groups["then"].Success ? Then : m.Groups["now"].Success ? Now : m.Groups["shift"].Success ? Shift : 0;
+    private static int Code(Match m)
+    {
+        if (m.Groups["then"].Success) return Then;
+        if (m.Groups["now"].Success) return Now;
+        return m.Groups["shift"].Success ? Shift : 0;
+    }
 }

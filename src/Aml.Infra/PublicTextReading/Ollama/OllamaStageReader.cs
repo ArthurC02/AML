@@ -94,5 +94,5 @@ public sealed class OllamaStageReader(HttpClient http, string model, TimeProvide
         person.TryGetProperty("stage", out var s) && s.ValueKind == JsonValueKind.String && Stages.Contains(s.GetString()) ? s.GetString() : null;
 
     private static string? Quote(JsonElement person) =>
-        (person.TryGetProperty("quote", out var q) ? q.ToString() : "") is { Length: > 0 } quote ? quote : null;
+        person.TryGetProperty("quote", out var q) && q.ToString() is { Length: > 0 } quote ? quote : null;
 }

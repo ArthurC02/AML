@@ -6,7 +6,7 @@ using Aml.Core.PublicTextReading.Ages;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using static Aml.Core.IdentityAdjudication.IdentityDecision;
-using static Aml.Core.SharedKernel.ReasonCodes;
+using static Aml.Core.IdentityAdjudication.ReasonCodes;
 using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
@@ -65,13 +65,14 @@ public class StatedAgeReadingTests
     public void An_empty_name_form_finds_no_age()
     {
         Assert.Null(StatedAges.FindStatedAge("某人45歲", ["", "張文華"]));
-        Assert.Null(StatedAgeCheck.Check(Customer(), Listed("", "張文華"), [News("某人45歲")]));
+        Assert.Null(StatedAgeCheck.Check(Customer(), PairTexts.Items(new(Customer(), Listed("", "張文華"), [News("某人45歲")]))));
     }
 
     [Fact]
     public void An_age_reaching_before_year_1_is_never_a_conflict()
     {
-        var e = StatedAgeCheck.Check(Customer() with { DateOfBirth = new PartialDate(10, 1, 1) }, Listed(), [News("張文華（44歲）涉嫌詐欺。", new PartialDate(45, 3, 1))]);
+        var customer = Customer() with { DateOfBirth = new PartialDate(10, 1, 1) };
+        var e = StatedAgeCheck.Check(customer, PairTexts.Items(new(customer, Listed(), [News("張文華（44歲）涉嫌詐欺。", new PartialDate(45, 3, 1))])));
         Assert.Equal((AgeCompatibleAtReport, Direction.Neutral), (e?.Detail, e?.Direction));
     }
 

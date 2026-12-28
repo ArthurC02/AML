@@ -33,7 +33,8 @@ public sealed class TestModuleRule
         if (ns == Build || ns.StartsWith(Build + ".", StringComparison.Ordinal)) return BuildModule;
         var parts = ns.Split('.');
         if (parts.Length < 3 || parts[0] != "Aml") return null;
-        return Contexts.Contains(parts[2]) ? parts[2] : Host.Contains(parts[2]) ? HostModule : null;
+        if (Contexts.Contains(parts[2])) return parts[2];
+        return Host.Contains(parts[2]) ? HostModule : null;
     }
 
     public (string Kind, string Module)? KindAndModule(string? ns) =>

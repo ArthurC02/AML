@@ -31,7 +31,7 @@ public class RelatedPartyRegistrationTests
     {
         var input = Read(FirmA(docType: docType, issuing: issuing, type: type), RefA, "鼎盛資產管理股份有限公司", FirmPid);
 
-        var d = input.Subject.Document!;
+        var d = input.Subject.Identification!;
         Assert.Equal(expected, $"{d.Type} {d.IssuingCountry} {d.TypeAsWritten}");
     }
 
@@ -43,7 +43,7 @@ public class RelatedPartyRegistrationTests
     {
         var profile = ListSearchFiles.EntityProfile(FirmPid, "鼎盛資產管理股份有限公司", "53917462", listedType, country);
 
-        var d = Assert.Single(Read(FirmA(), RefA, "鼎盛資產管理股份有限公司", FirmPid, profile).Profiles[new(FirmPid)].Documents!);
+        var d = Assert.Single(Read(FirmA(), RefA, "鼎盛資產管理股份有限公司", FirmPid, profile).Profiles[new(FirmPid)].Identifications!);
 
         Assert.Equal(expected, $"{d.Type} {d.IssuingCountry} {d.TypeAsWritten}");
     }
@@ -53,7 +53,7 @@ public class RelatedPartyRegistrationTests
     {
         var input = Read(FirmA(), RefA, "鼎盛資產管理股份有限公司", FirmPid);
 
-        var found = Assert.Single(new ProfileIndex(input.Profiles.Values).Candidates([], IdentityDecisionPolicy.SearchDocuments(input.Subject)));
+        var found = Assert.Single(new ProfileIndex(input.Profiles.Values).Candidates([], IdentityDecisionPolicy.SearchIdentifications(input.Subject)));
         Assert.Equal(($"DJ:{FirmPid}", ProfileIndex.Document), (found.ProfileKey.ToString(), found.Route));
     }
 }

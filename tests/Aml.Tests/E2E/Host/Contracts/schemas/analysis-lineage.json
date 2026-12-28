@@ -1,5 +1,5 @@
 {
-  "$id": "aml:AnalysisLineage:v19",
+  "$id": "aml:AnalysisLineage:v20",
   "type": [
     "object",
     "null"
@@ -145,7 +145,7 @@
       "type": "string"
     },
     "newsModelVersion": {
-      "description": "讀了附加新聞的新聞模型版本；未設定模型或沒有命中附有新聞時為 null",
+      "description": "讀了附加新聞的新聞模型版本；未設定模型或沒有警示附有新聞時為 null",
       "type": [
         "string",
         "null"

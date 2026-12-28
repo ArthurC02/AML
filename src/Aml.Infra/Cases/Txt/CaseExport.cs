@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.SharedKernel;
 using Aml.Infra.PartiesAndLists.Txt;
 using Aml.Infra.SharedKernel.Html;
 using Aml.Services.Ports;
@@ -18,11 +19,11 @@ internal sealed partial class CaseExport
 
     private readonly Dictionary<string, string> _exportTexts = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, byte[]> _attachments = new(StringComparer.OrdinalIgnoreCase);
-    private readonly List<string> _findings = [];
+    private readonly List<Finding> _findings = [];
 
     public IReadOnlyDictionary<string, string> SourceHashes { get; }
 
-    public IReadOnlyList<string> Findings => _findings;
+    public IReadOnlyList<Finding> Findings => _findings;
 
     public IReadOnlyCollection<string> Names { get; }
 
@@ -53,7 +54,7 @@ internal sealed partial class CaseExport
             return;
         }
         var text = TextFiles.Decode(content, out var fallback);
-        if (fallback) _findings.Add($"{EncodingFallback}:{name}");
+        if (fallback) _findings.Add(Finding.Of(EncodingFallback, name));
         _exportTexts[target] = IsHtmlName(name) || LooksLikeMarkup(text)
             ? ReadOrMalformed(name, () => HtmlExport.ToExportText(text, DialectOf(Path.GetFileNameWithoutExtension(target)))).TrimStart(ByteOrderMark)
             : text;
@@ -95,11 +96,11 @@ internal sealed partial class CaseExport
         return [.. lines];
     }
 
-    public IEnumerable<string> UnsupportedAttachments() =>
+    public IEnumerable<Finding> UnsupportedAttachments() =>
         _attachments.Keys.Concat(_exportTexts.Where(f => LooksLikeMarkup(f.Value)).Select(f => f.Key))
             .Where(name => name != GoldenCaseLabelFile)
             .Order(StringComparer.OrdinalIgnoreCase)
-            .Select(name => $"{UnsupportedAttachment}:{name}");
+            .Select(name => Finding.Of(UnsupportedAttachment, name));
 
     [GeneratedRegex("^(案件資訊.*|客戶-背景資料|客戶-聯絡資料|客戶-關聯人背景資料)\\.txt$")]
     private static partial Regex KnownFile();

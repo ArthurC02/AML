@@ -38,7 +38,7 @@ public class JudgmentCaseTests
 
         var person = Assert.Single(Assert.Single(analysis.Documents!).Persons);
         Assert.Equal((Name, true, RetrievalMode.SourceJudgment), (person.Name, person.Candidate, person.Mode));
-        Assert.Equal(Key, Assert.Single(analysis.Hits).Profile.ProfileKey.ToString());
+        Assert.Equal(Key, Assert.Single(analysis.Alerts).Profile.ProfileKey.ToString());
         Assert.Equal($"裁判書_{judgment.DocumentId}.json", DocumentSnapshots.JudgmentFileName(judgment.DocumentId));
     }
 
@@ -53,11 +53,11 @@ public class JudgmentCaseTests
         var (court, document) = (Input(judgment), TxtCaseReader.ReadFiles(files));
         var (ofCourt, ofDocument) = (CaseAnalyzer.Analyze(court, TestDates.AsOf), CaseAnalyzer.Analyze(document, TestDates.AsOf));
 
-        Assert.Equal((ofDocument.Hits[0].Identity.Decision, ofDocument.Hits[0].PairResult), (ofCourt.Hits[0].Identity.Decision, ofCourt.Hits[0].PairResult));
-        var told = ExplanationBuilder.Build(court, ofCourt).Hits[0].Summary.ToString()!;
+        Assert.Equal((ofDocument.Alerts[0].Identity.Decision, ofDocument.Alerts[0].PairResult), (ofCourt.Alerts[0].Identity.Decision, ofCourt.Alerts[0].PairResult));
+        var told = ExplanationBuilder.Build(court, ofCourt).Alerts[0].Summary.ToString()!;
         Assert.Contains($"法院裁判書的人物 {Key}", told, StringComparison.Ordinal);
         Assert.DoesNotContain("網頁", told, StringComparison.Ordinal);
-        Assert.Contains("收到網頁的人物 WEB:", ExplanationBuilder.Build(document, ofDocument).Hits[0].Summary.ToString()!, StringComparison.Ordinal);
+        Assert.Contains("收到網頁的人物 WEB:", ExplanationBuilder.Build(document, ofDocument).Alerts[0].Summary.ToString()!, StringComparison.Ordinal);
     }
 
     [Fact]

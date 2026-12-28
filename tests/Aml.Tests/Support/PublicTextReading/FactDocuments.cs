@@ -95,7 +95,8 @@ public sealed class FactStoreStub(params string[] courses) : HttpMessageHandler,
 
     private HttpResponseMessage State(string id)
     {
-        var state = !_jobs.TryGetValue(id, out var states) ? Unknown : states.Count > 1 ? states.Dequeue() : states.Peek();
+        if (!_jobs.TryGetValue(id, out var states)) return new(HttpStatusCode.NotFound);
+        var state = states.Count > 1 ? states.Dequeue() : states.Peek();
         return state == Unknown ? new(HttpStatusCode.NotFound) : new(HttpStatusCode.OK) { Content = new StringContent(state) };
     }
 

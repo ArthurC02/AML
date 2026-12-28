@@ -39,8 +39,10 @@ public sealed class JudgmentCollector(IJudgmentDocuments documents, IJudgmentPro
         }
         if (now is not null) now = await SettleAsync(now, until, ct).ConfigureAwait(false);
         var at = now?.At ?? (await progress.ReadAsync(ct).ConfigureAwait(false)).Progress;
-        return new(days, at?.Covered, at?.Unread.Count(u => !u.GivenUp) ?? 0, now is null ? null : clock.GetUtcNow() < until ? changes.Problem : JobOutcome.Timeout);
+        return new(days, at?.Covered, at?.Unread.Count(u => !u.GivenUp) ?? 0, now is null ? null : WhyStopped(changes, until));
     }
+
+    private string? WhyStopped(JudgmentChanges changes, DateTimeOffset until) => clock.GetUtcNow() < until ? changes.Problem : JobOutcome.Timeout;
 
     private static IOrderedEnumerable<ChangedDay> Due(IReadOnlyList<ChangedDay> listed, JudgmentProgress at)
     {
@@ -55,7 +57,7 @@ public sealed class JudgmentCollector(IJudgmentDocuments documents, IJudgmentPro
         var inScope = read.OfType<JudgmentId>().Where(scope.Covers).Distinct().OrderBy(id => id.Value, StringComparer.Ordinal).ToList();
         var after = from.At.Day == day.Day ? from.At.After : null;
         var parts = inScope.Where(id => after is null || string.CompareOrdinal(id.Value, after) > 0).Chunk(PerPart).ToList();
-        var (kept, submitted, pending, done) = ((Kept?)from, 0, 0, 0);
+        var (kept, submitted, pending, done) = (from, 0, 0, 0);
         for (; done < parts.Count && kept is not null && clock.GetUtcNow() < until; done++)
         {
             var part = parts[done];

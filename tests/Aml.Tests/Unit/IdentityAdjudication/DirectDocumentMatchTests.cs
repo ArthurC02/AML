@@ -10,7 +10,7 @@ using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using static Aml.Core.IdentityAdjudication.IdentityDecision;
 using static Aml.Core.SharedKernel.ComparisonStatus;
-using static Aml.Core.SharedKernel.ReasonCodes;
+using static Aml.Core.IdentityAdjudication.ReasonCodes;
 using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
@@ -22,23 +22,23 @@ public class DirectDocumentMatchTests
     private const int Row2 = Stage3Rows.UniqueIdentifier;
     private const int Row6 = Stage3Rows.NoSupport;
 
-    private static readonly ScreenedSubject Holder = Customer("張文華", "Chang Wen-Hua") with { Document = Passport };
-    private static readonly SourceProfile Held = Listed("張文華", "Chang Wen-Hua") with { Documents = [Passport] };
-    private static readonly Document Certificate = new("TW_RESIDENT_CERTIFICATE", "A800000001");
+    private static readonly ScreenedSubject Holder = Customer("張文華", "Chang Wen-Hua") with { Identification = Passport };
+    private static readonly SourceProfile Held = Listed("張文華", "Chang Wen-Hua") with { Identifications = [Passport] };
+    private static readonly PartyIdentification Certificate = new("TW_RESIDENT_CERTIFICATE", "A800000001");
 
     public static TheoryData<string, ScreenedSubject, SourceProfile, EvidenceGroup?, string?> Matching() => new()
     {
         { "nothing else", Holder, Held, null, null },
-        { "a national ID in another case", Customer() with { Document = NationalId }, Listed() with { Documents = [new("TW_NATIONAL_ID", "a123456789", "TW")] }, null, null },
-        { "a resident certificate with 8", Customer() with { Document = Certificate }, Listed() with { Documents = [Certificate with { IssuingCountry = "TW" }] }, null, null },
+        { "a national ID in another case", Customer() with { Identification = NationalId }, Listed() with { Identifications = [new("TW_NATIONAL_ID", "a123456789", "TW")] }, null, null },
+        { "a resident certificate with 8", Customer() with { Identification = Certificate }, Listed() with { Identifications = [Certificate with { IssuingCountry = "TW" }] }, null, null },
         { "romanisation variant", Holder, Held with { Names = ["Zhang Wenhua"] }, EvidenceGroup.Name, Findings.RomanizationVariant },
         { "surname at the other end", Holder, Held with { Names = ["Wen-hua Chang"] }, null, null },
         { "diacritics", Holder with { Names = ["Nguyễn Văn An"] }, Held with { Names = ["Nguyen Van An"] }, null, null },
         { "several Profile birth dates, one agrees", Holder, Held with { DatesOfBirth = [Born, new(1955, 1, 1)] }, EvidenceGroup.DateOfBirth, Findings.ProfileMultipleDob },
-        { "several Profile documents, one agrees", Holder, Held with { Documents = [Passport, Passport with { Number = "P00654321" }] }, null, null },
-        { "an unparseable Profile field", Holder, Held with { Findings = ["UNPARSEABLE:Date of Birth"] }, null, null },
+        { "several Profile documents, one agrees", Holder, Held with { Identifications = [Passport, Passport with { Number = "P00654321" }] }, null, null },
+        { "an unparseable Profile field", Holder, Held with { Findings = Found.Of("UNPARSEABLE:Date of Birth") }, null, null },
         { "a stated age that cannot be compared", Holder with { DateOfBirth = new(1980) }, Held, EvidenceGroup.StatedAge, AgeNotComparable },
-        { "a check digit in brackets on one side", Holder with { Document = Passport with { Number = "P0012345(6)" } }, Held, null, null },
+        { "a check digit in brackets on one side", Holder with { Identification = Passport with { Number = "P0012345(6)" } }, Held, null, null },
     };
 
     [Theory]
@@ -52,27 +52,27 @@ public class DirectDocumentMatchTests
         if (group is { } g) Assert.Equal(detail, r.Evidence[g].Detail);
     }
 
-    private static SourceProfile Numbered(string number) => Held with { Documents = [Passport with { Number = number }] };
+    private static SourceProfile Numbered(string number) => Held with { Identifications = [Passport with { Number = number }] };
 
     public static TheoryData<string, ScreenedSubject, SourceProfile, string?, IdentityDecision, int?, string?, string?> Blocked { get; } = new()
     {
-        { "subject document absent", Holder with { Document = null }, Held, null, Review, Row6, null, null },
-        { "list document absent", Holder, Held with { Documents = [] }, null, Review, Row6, null, null },
+        { "subject document absent", Holder with { Identification = null }, Held, null, Review, Row6, null, null },
+        { "list document absent", Holder, Held with { Identifications = [] }, null, Review, Row6, null, null },
         { "number differs", Holder, Numbered("P00654321"), null, Review, Stage3Rows.Conflict, null, DocumentIdentityConflict },
-        { "type differs", Holder, Held with { Documents = [NationalId with { Number = Passport.Number }] }, null, Review, Row6, null, null },
-        { "subject issuing country absent", Holder with { Document = Passport with { IssuingCountry = null } }, Held, null, Review, Row6, null, null },
-        { "list issuing country absent", Holder, Held with { Documents = [Passport with { IssuingCountry = null }] }, null, Review, Row6, null, null },
-        { "both issuing countries absent", Holder with { Document = Passport with { IssuingCountry = null } }, Held with { Documents = [Passport with { IssuingCountry = null }] }, null, Review, Row6, null, null },
-        { "issuing country differs", Holder, Held with { Documents = [Passport with { IssuingCountry = "JP" }] }, null, Review, Row6, null, null },
+        { "type differs", Holder, Held with { Identifications = [NationalId with { Number = Passport.Number }] }, null, Review, Row6, null, null },
+        { "subject issuing country absent", Holder with { Identification = Passport with { IssuingCountry = null } }, Held, null, Review, Row6, null, null },
+        { "list issuing country absent", Holder, Held with { Identifications = [Passport with { IssuingCountry = null }] }, null, Review, Row6, null, null },
+        { "both issuing countries absent", Holder with { Identification = Passport with { IssuingCountry = null } }, Held with { Identifications = [Passport with { IssuingCountry = null }] }, null, Review, Row6, null, null },
+        { "issuing country differs", Holder, Held with { Identifications = [Passport with { IssuingCountry = "JP" }] }, null, Review, Row6, null, null },
         { "number masked on one side", Holder, Numbered("P00***456"), null, Review, Row6, null, null },
-        { "number masked beside the shorter number", Holder with { Document = Passport with { Number = "P00456" } }, Numbered("P00×××456"), null, Review, Row6, null, null },
-        { "number shorter than four", Holder with { Document = Passport with { Number = "P01" } }, Numbered("P01"), null, Review, Row6, null, null },
+        { "number masked beside the shorter number", Holder with { Identification = Passport with { Number = "P00456" } }, Numbered("P00×××456"), null, Review, Row6, null, null },
+        { "number shorter than four", Holder with { Identification = Passport with { Number = "P01" } }, Numbered("P01"), null, Review, Row6, null, null },
         { "name disagrees", Holder, Held with { Names = ["林美玲"] }, null, ProbableMatch, Row2, null, null },
         { "a masked name", Holder with { Names = ["Chang○ Wen-Hua"] }, Held with { Names = ["Chang Wen-Hua"] }, null, ProbableMatch, Row2, null, null },
         { "no name on either side", Holder with { Names = ["UNKNOWN"] }, Held with { Names = ["UNKNOWN"] }, null, ProbableMatch, Row2, null, null },
         { "native name differs", Holder, Held with { Names = ["章文華", "Chang Wen-Hua"] }, null, ProbableMatch, Row2, null, NativeNameConflict },
         { "nationality differs", Holder, Held with { Citizenship = ["JP"] }, null, ProbableMatch, Row2, null, null },
-        { "model-read person", Holder, Held with { Findings = [Findings.ModelRead] }, null, ProbableMatch, Row2, null, null },
+        { "model-read person", Holder, Held with { Findings = [Finding.ModelRead] }, null, ProbableMatch, Row2, null, null },
         { "entity subject", Holder with { PartyType = "法人" }, Held, null, ProbableMatch, Row2, null, null },
         { "not a Person record", Holder, Held with { RecordType = "Company" }, null, Review, null, null, NonPersonSubjectReview },
         { "calendar pattern", Holder, Held with { DatesOfBirth = [new(1969, 5, 20)] }, null, ProbableMatch, Row2, null, DobCalendarYearPattern },
@@ -87,7 +87,7 @@ public class DirectDocumentMatchTests
         { "far birth date", Holder, Held with { DatesOfBirth = [new(1975, 5, 20)] }, null, Review, null, FullDobConflict, SourceQualityDowngrade },
         { "not deceased with a death date", Holder, Held with { DateOfDeath = new(1979, 1, 1), Deceased = false }, null, Review, null, null, SourceQualityDowngrade },
         { "death before the Profile's own birth", Holder, Held with { DatesOfBirth = [new(1981, 5, 20)], DateOfDeath = new(1980, 12, 1) }, null, Review, null, null, SourceQualityDowngrade },
-        { "contradictory Profile national IDs", Holder, Held with { Documents = [Passport, NationalId, NationalId with { Number = "A124556788" }] }, null, Review, null, null, SourceQualityDowngrade },
+        { "contradictory Profile national IDs", Holder, Held with { Identifications = [Passport, NationalId, NationalId with { Number = "A124556788" }] }, null, Review, null, null, SourceQualityDowngrade },
     };
 
     [Theory]
@@ -98,7 +98,7 @@ public class DirectDocumentMatchTests
         Assert.Equal(Match, IdentityDecisionPolicy.Decide(Holder, Held).Decision);
         var r = IdentityDecisionPolicy.Decide(s, p, news is null ? null : News(news));
         Assert.Equal((blocker, decision, row, hardConflict), (blocker, r.Decision, r.Stage3Row, r.HardConflict));
-        string[] before = row == Row2 ? [UniqueIdentifierAgreement] : hardConflict is null ? [] : [hardConflict];
+        string[] before = (row, hardConflict) switch { (Row2, _) => [UniqueIdentifierAgreement], (_, { } conflict) => [conflict], _ => [] };
         if (reason is not null) Assert.Equal([.. before, reason], r.ReasonCodes);
         Assert.DoesNotContain(Rule, r.ReasonCodes);
     }
@@ -121,11 +121,11 @@ public class DirectDocumentMatchTests
     [InlineData("TW_NATIONAL_ID", "A123456788", "A123456788")]
     public void An_invalid_number_neither_matches_nor_downgrades_a_real_birth_date_conflict(string type, string number, string candidate)
     {
-        var s = Customer() with { Document = new(type, number, "TW") };
-        var p = Listed() with { Documents = [new(type, candidate, "TW")] };
+        var s = Customer() with { Identification = new(type, number, "TW") };
+        var p = Listed() with { Identifications = [new(type, candidate, "TW")] };
         var r = IdentityDecisionPolicy.Decide(s, p);
         var document = r.Evidence[EvidenceGroup.Document];
-        Assert.False(EvidenceBuilder.AreComparable(s.Document, p.Documents[0]));
+        Assert.False(EvidenceBuilder.AreComparable(s.Identification, p.Identifications[0]));
         Assert.Equal((SubjectMissing, Strength.None, Review), (document.Status, document.Strength, r.Decision));
         var conflict = IdentityDecisionPolicy.Decide(s, p with { DatesOfBirth = [new PartialDate(1950, 3, 12)] });
         Assert.Equal(NoMatch, conflict.Decision);
@@ -148,8 +148,8 @@ public class DirectDocumentMatchTests
     [InlineData("PASSPORT", "P00123456", "[TW] Japan", Strength.None, Review)]
     public void Only_a_real_number_of_a_persons_type_and_a_stated_country_matches(string type, string number, string country, Strength strength, IdentityDecision decision)
     {
-        var document = new Document(type, number, country);
-        var r = IdentityDecisionPolicy.Decide(Customer() with { Document = document }, Listed() with { Documents = [document] });
+        var identification = new PartyIdentification(type, number, country);
+        var r = IdentityDecisionPolicy.Decide(Customer() with { Identification = identification }, Listed() with { Identifications = [identification] });
         Assert.Equal((strength, decision), (r.Evidence[EvidenceGroup.Document].Strength, r.Decision));
         if (decision == Match) Assert.Equal(Exact, r.Evidence[EvidenceGroup.Document].Status);
     }
@@ -159,7 +159,7 @@ public class DirectDocumentMatchTests
     [InlineData("P00654321", Conflict, Review)]
     public void Document_metadata_is_compared_trimmed_and_without_regard_to_case(string number, ComparisonStatus status, IdentityDecision decision)
     {
-        var r = IdentityDecisionPolicy.Decide(Customer() with { Document = new("PASSPORT", "Ｐ００１２３４５６", "TW") }, Listed() with { Documents = [new(" passport ", number, " TW ")] });
+        var r = IdentityDecisionPolicy.Decide(Customer() with { Identification = new("PASSPORT", "Ｐ００１２３４５６", "TW") }, Listed() with { Identifications = [new(" passport ", number, " TW ")] });
         Assert.Equal((status, decision), (r.Evidence[EvidenceGroup.Document].Status, r.Decision));
     }
 
@@ -170,8 +170,8 @@ public class DirectDocumentMatchTests
     [InlineData("na", "na", SubjectMissing, Review)]
     public void A_typed_alpha_2_code_is_its_country_and_a_non_value_is_missing(string own, string listed, ComparisonStatus nationality, IdentityDecision decision)
     {
-        var s = Customer() with { Nationalities = [own], Document = Passport with { IssuingCountry = own } };
-        var p = Listed() with { Citizenship = [listed], Documents = [Passport with { IssuingCountry = listed }] };
+        var s = Customer() with { Nationalities = [own], Identification = Passport with { IssuingCountry = own } };
+        var p = Listed() with { Citizenship = [listed], Identifications = [Passport with { IssuingCountry = listed }] };
         foreach (var r in new[] { IdentityDecisionPolicy.Decide(s, p), IdentityDecisionPolicy.Decide(RoundTrip(s), RoundTrip(p)) })
             Assert.Equal((nationality, decision), (r.Evidence[EvidenceGroup.Nationality].Status, r.Decision));
     }
@@ -179,12 +179,12 @@ public class DirectDocumentMatchTests
     [Fact]
     public void An_ambiguous_issuing_country_stays_ambiguous_through_a_round_trip()
     {
-        var s = Customer() with { Document = NationalId with { IssuingCountryAmbiguous = true } };
-        var p = Listed() with { Documents = [NationalId with { IssuingCountry = "TW" }] };
-        Assert.Equal((true, true), (s.Document.IssuingCountryAmbiguous, RoundTrip(s).Document!.IssuingCountryAmbiguous));
+        var s = Customer() with { Identification = NationalId with { IssuingCountryAmbiguous = true } };
+        var p = Listed() with { Identifications = [NationalId with { IssuingCountry = "TW" }] };
+        Assert.Equal((true, true), (s.Identification.IssuingCountryAmbiguous, RoundTrip(s).Identification!.IssuingCountryAmbiguous));
         foreach (var r in new[] { IdentityDecisionPolicy.Decide(s, p), IdentityDecisionPolicy.Decide(RoundTrip(s), p) })
             Assert.Equal((SubjectMissing, Review), (r.Evidence[EvidenceGroup.Document].Status, r.Decision));
-        Assert.False(RoundTrip(s with { Document = NationalId }).Document!.IssuingCountryAmbiguous);
+        Assert.False(RoundTrip(s with { Identification = NationalId }).Identification!.IssuingCountryAmbiguous);
     }
 
     private static T RoundTrip<T>(T value) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value, AmlJson.Options), AmlJson.Options)!;

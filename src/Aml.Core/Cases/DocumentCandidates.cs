@@ -19,14 +19,14 @@ public sealed record DocumentPersonScreening(
     [property: Description("受檢對象姓名與此人姓名寫法的比對：EXACT 才成為候選人")] ComparisonStatus NameStatus,
     [property: Description("比對細節，見 /api/v1/codes；遮蔽的姓名為 REDACTED_NAME")] string? NameDetail,
     [property: Description("檢索方式：SOURCE_PAGE（案件指名的收到網頁）、SOURCE_SEARCH（網路搜尋找到的網頁）或 SOURCE_JUDGMENT（法院裁判書）")] RetrievalMode Mode,
-    [property: Description("是否成為候選人（此人是一個 hit）：姓名 EXACT 時為 true")] bool Candidate);
+    [property: Description("是否成為候選人（此人是一個警示）：姓名 EXACT 時為 true")] bool Candidate);
 
 public sealed record DocumentFirmScreening(
     [property: Description("來源文件公司鍵：網頁為 WEB:<documentId>-F<n>，裁判書為 JY:<judgmentId>-F<n>，n 為文件判斷中第幾個 FIRM 當事人")] ProfileKey ProfileKey,
     [property: Description("文件判斷所列的公司名稱，照原文")][property: Sensitivity(Sensitivity.Personal)] string Name,
     [property: Description("受檢對象名稱與此公司名稱的比對：FULL 全名相同、STEM 去除分支機構與一個公司類型後相同（4 字以上）、SHORT_STEM 同上但 2 或 3 字、DIFFERENT 不同、CROSS_SCRIPT 沒有共同的文字系統（未比對）、SUBJECT_UNNAMED 或 PROFILE_UNNAMED 一方沒有可比對的名稱；見 /api/v1/codes")] OrganisationNameLevel NameStatus,
     [property: Description("STEM、SHORT_STEM 時相同名稱主體的字數；其他時省略")] int? StemLength,
-    [property: Description("是否成為候選人（此公司是一個 hit）：同一文件名稱相符（FULL、STEM 或 SHORT_STEM）的公司合為一個候選人，取相符最好的一個（FULL 先於 STEM，STEM 先於 SHORT_STEM，同層取名稱主體較長者，同等取先列者）")] bool Candidate,
+    [property: Description("是否成為候選人（此公司是一個警示）：同一文件名稱相符（FULL、STEM 或 SHORT_STEM）的公司合為一個候選人，取相符最好的一個（FULL 先於 STEM，STEM 先於 SHORT_STEM，同層取名稱主體較長者，同等取先列者）")] bool Candidate,
     [property: Description("名稱相符但併入同一文件另一列候選人時，該候選人的 profileKey；其他時省略")] ProfileKey? SameAs = null);
 
 public sealed record DocumentScreening(
@@ -56,7 +56,7 @@ public static class DocumentCandidates
 
     public static SourceProfile Profile(DocumentPerson p) =>
         new(p.ProfileKey, Gender: null, p.UnmaskedNames(), DatesOfBirth: [], Citizenship: [], AddressCountries: [], Categories: [], Keywords: [], Roles: [],
-            Relationships: [], OfficialList: null, Findings: p.ReadBy == PersonReadBy.ModelRead ? [Findings.ModelRead] : [], Sources: []);
+            Relationships: [], OfficialList: null, Findings: p.ReadBy == PersonReadBy.ModelRead ? [Finding.ModelRead] : [], Sources: []);
 
     public static NewsItem News(DocumentRecord document, DocumentPerson p) => News(document, p.ProfileKey);
 

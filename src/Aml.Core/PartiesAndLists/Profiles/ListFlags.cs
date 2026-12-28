@@ -14,7 +14,7 @@ public sealed record ListFlags(FlagValue Pep, FlagValue Blacklist, FlagValue Adv
         return new(Strongest(list.Select(f => f.Pep)), Strongest(list.Select(f => f.Blacklist)), Strongest(list.Select(f => f.AdverseNews)), Strongest(list.Select(f => f.Rca)));
     }
 
-    private static FlagValue Strongest(IEnumerable<FlagValue> v) =>
-        v.Contains(FlagValue.Yes) ? FlagValue.Yes : v.Contains(FlagValue.Unparseable) ? FlagValue.Unparseable
-        : v.Contains(FlagValue.No) ? FlagValue.No : FlagValue.Missing;
+    private static readonly FlagValue[] StrongestFirst = [FlagValue.Yes, FlagValue.Unparseable, FlagValue.No];
+
+    private static FlagValue Strongest(IEnumerable<FlagValue> v) => StrongestFirst.FirstOrDefault(flag => v.Contains(flag), FlagValue.Missing);
 }

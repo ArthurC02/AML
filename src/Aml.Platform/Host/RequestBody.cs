@@ -36,7 +36,11 @@ public static class RequestBody
         }
     }
 
-    public static string? CountProblem(int? count, int max) => count is null or 0 ? "MISSING" : count > max ? "COUNT" : null;
+    public static string? CountProblem(int? count, int max)
+    {
+        if (count is null or 0) return "MISSING";
+        return count > max ? "COUNT" : null;
+    }
 
     private static ProblemHttpResult TooLarge(HttpRequest http, string fix)
     {

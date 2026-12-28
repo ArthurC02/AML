@@ -7,10 +7,10 @@ What is built, how it is validated and what was measured: the state of the PoC, 
 **Built** (rules and algorithms decide; both stage models optional; each rule is in the document linked):
 
 - readers for the bank's `.txt` and `.html` exports, in the real export's layout ([extraction](../feature/extraction-and-normalization.md));
-- candidates folded to one hit per Profile; source conditions per list type; legal stage from attached news by the rules, with the classifier and the language model voting when configured ([three readers](../feature/watchlist-and-adverse-information.md#three-readers));
+- candidates folded to one alert per Profile; source conditions per list type; legal stage from attached news by the rules, with the classifier and the language model voting when configured ([three readers](../feature/watchlist-and-adverse-information.md#three-readers));
 - identity ([identity adjudication](../feature/identity-adjudication.md)): automatic MATCH on [direct document evidence](../feature/identity-adjudication.md#direct-document-match), on an [uncommon name with its full birth date](../feature/identity-adjudication.md#direct-name-and-birth-match), on a [document with its birth date](../feature/identity-adjudication.md#direct-document-and-birth-match) and by the guarded [match weight](#match-weight-thresholds); automatic NO_MATCH on the validated rules of the [hard conflict gate](../feature/identity-adjudication.md#hard-conflict-gate); advisory signals that never conclude ([measured](#real-shape-synthetic-set));
 - legal persons: the [organisation name comparison](../feature/identity-adjudication.md#organisation-name-comparison), REVIEW on a name alone, the list search's `ORG_STEM` route, and MATCH on an [equal registration number](../feature/identity-adjudication.md#direct-entity-identifier-match);
-- the [scoring rule](../feature/scoring-rule.md) as each hit's account of its evidence; it decides nothing;
+- the [scoring rule](../feature/scoring-rule.md) as each alert's account of its evidence; it decides nothing;
 - a received URL ([external sources](../feature/external-sources.md)): `POST /api/v1/documents`, the `FETCH_PAGE` job, its [page judgment](../feature/external-sources.md#page-judgment) when `StageModels:LlmUrl` is set, its persons and [firms](../feature/external-sources.md#a-firm-named-on-a-received-page) as candidates of a Case naming it by `documentIds`;
 - the [grounding search](../feature/external-sources.md#grounding-search-source-3) in both modes, with the Gemini provider ([built from the documentation, not run live](../feature/external-sources.md#the-gemini-provider)) and an empty host allowlist;
 - a Case's [judgment lookup](../feature/external-sources.md#the-judgment-lookup-of-a-case) with `Platform:Url` set, tested against a platform in memory;
@@ -45,7 +45,7 @@ What is built, how it is validated and what was measured: the state of the PoC, 
 
 ## Metrics
 
-The system must be able to say match or not: a system that leaves every pair to review is conservative but worthless (the owner's requirement). The primary identity measure is the **decided rate**, the share of pairs concluded MATCH or NO_MATCH without a reviewer, guarded by Auto-MATCH precision and Auto-NO_MATCH precision; the Review Rate is its complement. Beside it: field extraction correctness; missing, unparseable, ambiguous and conflict rates; Candidate Profile Recall@K; Duplicate Hit Rate; Probable-Match Yield; Evidence Completeness; Decision Traceability; Re-adjudication Stability; batch completion, retry recovery and latency distribution.
+The system must be able to say match or not: a system that leaves every pair to review is conservative but worthless (the owner's requirement). The primary identity measure is the **decided rate**, the share of pairs concluded MATCH or NO_MATCH without a reviewer, guarded by Auto-MATCH precision and Auto-NO_MATCH precision; the Review Rate is its complement. Beside it: field extraction correctness; missing, unparseable, ambiguous and conflict rates; Candidate Profile Recall@K; Duplicate Alert Rate; Probable-Match Yield; Evidence Completeness; Decision Traceability; Re-adjudication Stability; batch completion, retry recovery and latency distribution.
 
 No target percentage or latency is committed before representative data and bank tolerance are agreed.
 
@@ -182,9 +182,9 @@ Real case, anonymized: [samples/golden/GC-11](../../samples/golden/GC-11/expecte
 
 **Expected processing.**
 
-- one hit after deduplication;
+- one alert after deduplication;
 - list type ADVERSE_MEDIA by category mapping, `riskCategories: [FINANCIAL_CRIME]`;
-- name, gender and nationality agree as hit prerequisites;
+- name, gender and nationality agree as alert prerequisites;
 - DOB: 1973 agrees at YEAR precision; 1972 is recorded as `PROFILE_MULTIPLE_DOB`, not as a conflict;
 - no document, employment or address on the Profile side;
 - stage 3 row 4: `PROBABLE_MATCH`, externally REVIEW, with `NO_BILATERAL_DIRECT_IDENTIFIER`;
@@ -195,7 +195,7 @@ Real case, anonymized: [samples/golden/GC-11](../../samples/golden/GC-11/expecte
 
 **Regression assertions.**
 
-- two rows must not become two hits;
+- two rows must not become two alerts;
 - legacy 符合 must not become evidence or the system's decision;
 - a second Profile birth year must not create a conflict, and a year match must not be reported as a full-date match;
 - the news job title must not be compared with the customer's occupation as structured evidence;
@@ -219,7 +219,7 @@ Real case, anonymized; business label 無法判斷: [samples/golden/GC-12](../..
 - name and nationality agree; gender is SUBJECT_MISSING; nothing else is comparable;
 - stage 3 row 6: `REVIEW` with `NO_NON_PREREQUISITE_SUPPORT` and `NO_BILATERAL_DIRECT_IDENTIFIER`;
 - judgment lookup not required: the article names the person exactly and reports only indictment and sentencing requests;
-- the reviewer cannot resolve identity: `UNRESOLVED` with pending checks (company registry, cross-check platform, asking the customer), Article 22 ③ escalation;
+- the reviewer cannot resolve identity: `UNRESOLVED` with pending verifications (company registry, cross-check platform, asking the customer), Article 22 ③ escalation;
 - the senior approver selects `NOT_ON_LIST` (confirmed by business); identity stays unresolved.
 
 **Regression assertions.**
@@ -303,7 +303,7 @@ Every figure below is pinned by a test (the Golden Case tests in `tests/Aml.Test
 | Metric | Value | Note |
 |---|---|---|
 | Decided rate | 33% (2/6) | both GC-01 pairs, NO_MATCH by the validated veto; no MATCH |
-| Duplicate Hit Rate | 0% | 9 candidate rows fold into 6 hits, one per Profile |
+| Duplicate Alert Rate | 0% | 9 candidate rows fold into 6 alerts, one per Profile |
 | Auto-NO_MATCH Precision | 100% (2/2) | both GC-01 pairs |
 | Auto-MATCH Precision | n/a on real pairs | MATCH is emitted on direct document evidence: synthetic probes 60 right and 0 wrong on the realistic adversarial group, 7 of 7 on the end-to-end set; no real labelled pair yet |
 | Review Rate | 67% (4/6) | |
@@ -347,7 +347,7 @@ Measured with the rules only, outside the repository, counts only; not re-run by
 
 ### Synthetic end-to-end set
 
-Six golden pairs cannot say how often the system concludes, so the system is also measured on synthesized data (the owner's decision). `tests/Aml.Tests/Synthetic` generates Cases from a fixed seed (no clock): invented customers and related parties, invented list Profiles and attached texts, written as the bank's `.txt` / `.html` export, each candidate with its truth. The set is generated at test time, not committed, and runs through `TxtCaseReader` (with `HtmlExport`) and `CaseAnalyzer` in process; `SyntheticCaseServiceTests` reads some of the Cases back through SQLite with the same hits. The stage is the rules' (no model in CI); `SyntheticSetTests.Report_with_the_stage_models` runs the set with both stage models when `AML_STAGE_MODEL`, `AML_STAGE_LLM_URL` and `AML_STAGE_LLM_MODEL` are set. `SyntheticSetTests` pins the generator and the counts; `AML_SYNTHETIC_REPORT=<file>` writes every table.
+Six golden pairs cannot say how often the system concludes, so the system is also measured on synthesized data (the owner's decision). `tests/Aml.Tests/Synthetic` generates Cases from a fixed seed (no clock): invented customers and related parties, invented list Profiles and attached texts, written as the bank's `.txt` / `.html` export, each candidate with its truth. The set is generated at test time, not committed, and runs through `TxtCaseReader` (with `HtmlExport`) and `CaseAnalyzer` in process; `SyntheticCaseServiceTests` reads some of the Cases back through SQLite with the same alerts. The stage is the rules' (no model in CI); `SyntheticSetTests.Report_with_the_stage_models` runs the set with both stage models when `AML_STAGE_MODEL`, `AML_STAGE_LLM_URL` and `AML_STAGE_LLM_MODEL` are set. `SyntheticSetTests` pins the generator and the counts; `AML_SYNTHETIC_REPORT=<file>` writes every table.
 
 **What it can and cannot show.** It finds logic holes and reader holes, and compares thresholds under stated assumptions. Its precisions are not evidence for release: the chance agreements of strangers and the completeness of records are assumptions, and the texts are templates written for this set.
 
@@ -563,9 +563,9 @@ Which read stage lifts the `NOT_HIT` of a person the rules read as a victim or a
 
 None of the 1,645 labelled suspects is read as a victim or an official (at most 0.22%), so the sets show that the rule costs nothing, not that it catches a convicted official. A stage the models give beside the rules' is not measured for these persons.
 
-### Pinned pages asked without a hit
+### Pinned pages asked without an alert
 
-`readText` asks every pinned page whether or not anyone on it resembled the customer ([personal data boundary](../domain/contexts-and-boundaries.md#list-data-that-leaves-with-a-case)), so a Case whose only pinned page has no hit still makes one call: 13.7 ms median in process for two items (15 runs, 2026-12-07, rules only). With a news model it is not measured.
+`readText` asks every pinned page whether or not anyone on it resembled the customer ([personal data boundary](../domain/contexts-and-boundaries.md#list-data-that-leaves-with-a-case)), so a Case whose only pinned page has no alert still makes one call: 13.7 ms median in process for two items (15 runs, 2026-12-07, rules only). With a news model it is not measured.
 
 ## Delivery gates
 
@@ -667,7 +667,7 @@ The dependency rules are in [AGENTS.md](../../AGENTS.md#projects-and-dependency-
 
 What follows from the rules, or is kept by review rather than by the compiler:
 
-- Case state has no mutators: `CaseRecord` and `AnalysisRecord` are immutable records, and Case state is written only through the public `ICaseStore` writes (`CreateAsync`, `AcceptAnalysisAsync`). `CaseService` is the only caller of those writes; review keeps it so, the compiler does not.
+- Case state has no mutators: `CaseRecord` and `AnalysisRecord` are immutable records, a Case changes only by `CaseRecord.Accept`, which returns the Case after the analysis, and Case state is written only through the public `ICaseStore` writes (`CreateAsync`, `AcceptAnalysisAsync`). `CaseService` is the only caller of those writes; review keeps it so, the compiler does not.
 - The storage ports are the application layer's questions to storage, so they live in `Aml.Services` (`Ports/`), not in Core: no Core code calls them. A model or source port lives in Core with the domain that calls it.
 - What both hosts compose alike is `Aml.Hosting`; Services and Infra stay free of hosting code. The bank's clients of the platform are in Infra, a Context's clients with their answer checks in its `Platform` folder and the transport they share in `Infra/Platform`. The code catalog those checks need is the Case's, so the composition root gives it to them as a function (`AML0008`).
 - The platform's worker runs `FETCH_PAGE` only, and the bank host with `Platform:Url` composes no `PageFetcher`, so its worker dead-letters a `FETCH_PAGE` (`JOB_NOT_ON_THIS_HOST`): one job runner for both hosts, no copy. The platform client's exceptions are in `Core/SharedKernel`, so Services and the API can classify them without Infra.
@@ -867,7 +867,7 @@ The rest, and what each does not see:
 - `AML0021` sees a SQL statement id only as a whole literal or as a key built from a module's prefix (`"Job."`, `$"Job.{x}"`), so a key assembled from characters, by a concatenation that does not start with the prefix, or from configuration is not seen.
 - `AML0022` finds a name in any letter case only where it starts and ends an identifier part (at a non-alphanumeric character, a lower-case letter or digit before an upper-case one, or between letters and digits): `SqliteDatabase` holds SQLite, `excellent` does not hold Excel.
 
-The shape limits a linter already knows are SonarAnalyzer's, with the numbers in `build/SonarLint.xml`: `S138` (20 lines a function) and `S104` (200 lines a file). `AML0023` holds the third, 3 parameters: a `CancellationToken` does not count (user, 2026-12-25), which Sonar's `S107` cannot be told, nor do a record's fields, the fields of a `[LoggerMessage]`, the parameters of a `[DllImport]` or `[LibraryImport]` method, an override or the implementation of an interface's member (the interface itself is reported); an indexer's parameters do. `.editorconfig` has the three on, as errors, for all of `src/`. An exception is a `[SuppressMessage]` at the place with its `Justification`: a route handler bound from its request, a class given its services, a list read in order. `S104` stands at a file's first line, where no attribute reaches, so the one file let off, `CodeCatalog.cs`, one table, has a section of its own in `.editorconfig` and an `off` row in `build-switches.txt`. `build/` and `tests/` have the two of Sonar on: a project cannot run its own analyzer, and a test's parameters are its row. A table of test rows is data, a field or a property's initializer, which `S138` does not count. Of the rules Sonar has on by default, the ones the code did not meet on 2026-12-25 are off (52, each place of those that name a bug read and found a false alarm); the others hold. `AML0010` holds the nesting.
+The shape limits a linter already knows are SonarAnalyzer's, with the numbers in `build/SonarLint.xml`: `S138` (20 lines a function) and `S104` (200 lines a file). `AML0023` holds the third, 3 parameters: a `CancellationToken` does not count (user, 2026-12-25), which Sonar's `S107` cannot be told, nor do a record's fields, the fields of a `[LoggerMessage]`, the parameters of a `[DllImport]` or `[LibraryImport]` method, an override or the implementation of an interface's member (the interface itself is reported); an indexer's parameters do. `.editorconfig` has the three on, as errors, for all of `src/`. Nested conditional operators (`S3358`) and parameters nobody reads (`S1172`) fail every project but `tools/`; the rules `.editorconfig` sets to `none` find mostly false hits here (measured 2026-12-26). An exception is a `[SuppressMessage]` at the place with its `Justification`: a route handler bound from its request, a class given its services, a list read in order. `S104` stands at a file's first line, where no attribute reaches, so the one file let off, `CodeCatalog.cs`, one table, has a section of its own in `.editorconfig` and an `off` row in `build-switches.txt`. `build/` and `tests/` have the two of Sonar on: a project cannot run its own analyzer, and a test's parameters are its row. A table of test rows is data, a field or a property's initializer, which `S138` does not count. Of the rules Sonar has on by default, the ones the code did not meet on 2026-12-25 are off (52, each place of those that name a bug read and found a false alarm); the others hold. `AML0010` holds the nesting.
 
 ### Packages
 

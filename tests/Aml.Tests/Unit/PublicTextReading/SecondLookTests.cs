@@ -76,7 +76,8 @@ public sealed class SecondLookTests
     public async Task The_proposal_table_decides_which_facts_are_asked_and_whether_to_verify(LegalStage rules, string first, string? competing, bool confirms, int calls)
     {
         var look = new Look(Sentence, rules);
-        await look.AskAsync(q => q.Verify ? Verified(Sentence) : Fact(look.Asked.Count == 1 ? first : competing!, Sentence));
+        string FactAnswer() => look.Asked.Count == 1 ? first : competing!;
+        await look.AskAsync(q => q.Verify ? Verified(Sentence) : Fact(FactAnswer(), Sentence));
 
         Assert.Equal(calls, look.Asked.Count);
         Assert.StartsWith("這段文字是否記載法院已判決此人有罪", look.Asked[0].Question, StringComparison.Ordinal);
@@ -116,7 +117,8 @@ public sealed class SecondLookTests
     public async Task A_no_for_the_competing_fact_needs_a_grounded_quote_but_not_a_name(string quote, LegalStage? expected)
     {
         var look = new Look(Sentence + "中間記錄。最後記錄。", Indicted);
-        await look.AskAsync(q => q.Verify ? Verified(Sentence) : look.Asked.Count == 1 ? Fact("yes", Sentence) : Fact("no", quote));
+        SecondLookReply? FactAnswer() => look.Asked.Count == 1 ? Fact("yes", Sentence) : Fact("no", quote);
+        await look.AskAsync(q => q.Verify ? Verified(Sentence) : FactAnswer());
         Assert.Equal(expected, look.Proposed);
     }
 

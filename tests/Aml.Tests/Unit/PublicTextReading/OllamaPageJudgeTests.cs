@@ -7,15 +7,13 @@ namespace Aml.Tests.Unit.PublicTextReading;
 [Unit(typeof(OllamaPageJudge))]
 public class OllamaPageJudgeTests
 {
-
-    private static async Task<(PageJudgeAnswer? Answer, Server Server, List<string> Failures)> Judge(Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> reply,
-        TimeSpan? limit = null)
+    private static async Task<(PageJudgeAnswer? Answer, Server Server, List<string> Failures)> Judge(Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> reply)
     {
         var server = new Server(reply);
         var failures = new List<string>();
         using var http = new HttpClient(server) { BaseAddress = new Uri("http://ollama.test:11434"), Timeout = TimeSpan.FromSeconds(120) };
         var answer = await new OllamaPageJudge(http, "gemma4:12b-it-q4_K_M", failures.Add)
-            .JudgeAsync("宏達投資公司涉嫌違法吸金，負責人張文華遭起訴。", limit ?? TimeSpan.FromSeconds(120), TestContext.Current.CancellationToken);
+            .JudgeAsync("宏達投資公司涉嫌違法吸金，負責人張文華遭起訴。", TimeSpan.FromSeconds(120), TestContext.Current.CancellationToken);
         return (answer, server, failures);
     }
 

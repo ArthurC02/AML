@@ -186,9 +186,8 @@ public sealed class CloudDocumentStore(GoogleApi api, CloudDocumentSettings sett
     {
         var document = (await ReadAsync(order.DocumentId, ct).ConfigureAwait(false))?.Object;
         if (document is not null && document.Marker != order.Marker) document = await NamedAsync(order, document, ct).ConfigureAwait(false);
-        return document is null ? new DocumentProgress(DocumentStep.NotWritten)
-            : document.Marker != order.Marker ? new DocumentProgress(DocumentStep.Superseded)
-            : new DocumentProgress(Pending(document) ? DocumentStep.Fetch : FactsDue(document) ? DocumentStep.Facts : Withdrawn(document) ? DocumentStep.Withdraw : DocumentStep.Finish, UnderJob(document));
+        if (document is null) return new DocumentProgress(DocumentStep.NotWritten);
+        return document.Marker != order.Marker ? new DocumentProgress(DocumentStep.Superseded) : new DocumentProgress(NextStep(document), UnderJob(document));
     }
 
     private async Task<DocumentObject?> NamedAsync(DocumentTaskOrder order, DocumentObject read, CancellationToken ct) =>
@@ -238,6 +237,7 @@ public sealed class CloudDocumentStore(GoogleApi api, CloudDocumentSettings sett
         if (step is DocumentStep.Facts or DocumentStep.Withdraw || (step == DocumentStep.Fetch && order.Judgment && !abandoned)) return await QueueAgainAsync(order, ct).ConfigureAwait(false);
         var failed = step == DocumentStep.Fetch && await FailAsync(order, problem, ct).ConfigureAwait(false);
         await FinishAsync(order, ct).ConfigureAwait(false);
-        return failed ? Swept.Failed : step == DocumentStep.Fetch ? Swept.Nothing : Swept.Removed;
+        if (failed) return Swept.Failed;
+        return step == DocumentStep.Fetch ? Swept.Nothing : Swept.Removed;
     }
 }

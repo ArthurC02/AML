@@ -17,8 +17,13 @@ internal static class CasePhases
         internal int Left;
     }
 
-    private static int Code(Match m) => m.Groups["same"].Success ? EarlierHearing : m.Groups["now"].Success ? ThisCase : m.Groups["old"].Success ? EarlierCase
-        : m.Groups["back"].Success ? EarlierTime : Unsaid;
+    private static int Code(Match m)
+    {
+        if (m.Groups["same"].Success) return EarlierHearing;
+        if (m.Groups["now"].Success) return ThisCase;
+        if (m.Groups["old"].Success) return EarlierCase;
+        return m.Groups["back"].Success ? EarlierTime : Unsaid;
+    }
 
     internal static int[] Of(IReadOnlyList<string> lines, IReadOnlyList<TaggedEntity> people)
     {
@@ -45,7 +50,7 @@ internal static class CasePhases
         var recent = Changes.Matches(s).LastOrDefault();
         var phase = recent == null ? start : Code(recent);
         if (phase == EarlierCase) carry.Last = named;
-        carry.Left = phase == EarlierCase ? 2 : phase <= 0 ? 0 : carry.Left - 1;
+        carry.Left = phase switch { EarlierCase => 2, <= Unsaid => 0, _ => carry.Left - 1 };
         return phase;
     }
 }

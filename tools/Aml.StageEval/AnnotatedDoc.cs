@@ -6,7 +6,6 @@ using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.StageEval;
 
-/// <summary>One line of a measured set: a document's text, its annotated people and events.</summary>
 internal sealed record Doc([property: JsonPropertyName("doc")] string Name, string Text, List<Person> People, List<Ev> Events)
 {
     public static readonly JsonSerializerOptions Options = new() { PropertyNameCaseInsensitive = true };

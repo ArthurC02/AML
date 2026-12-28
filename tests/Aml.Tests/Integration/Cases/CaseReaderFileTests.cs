@@ -21,7 +21,7 @@ public class CaseReaderFileTests
     private static SourceProfile ReadProfile(string find, string replace) => Read(Profile(Id), find, replace).Profiles[new(Id)];
 
     private static ComparisonStatus Nationality(CaseInput input) =>
-        ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Hits[0].Comparison.Single(r => r.Field == "國籍／所在地國家").Status;
+        ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Alerts[0].Comparison.Single(r => r.Field == "國籍／所在地國家").Status;
 
     [Fact]
     public void TW_and_Taiwan_Province_of_China_do_not_conflict()
@@ -35,23 +35,23 @@ public class CaseReaderFileTests
     public void Unmapped_country_is_ambiguous_and_not_compared()
     {
         var input = Read(Customer, "國籍 1\nTaiwan", "國籍 1\nNarnia");
-        Assert.Contains("AMBIGUOUS:國籍 1", input.Subject.Findings);
+        Assert.Contains("AMBIGUOUS:國籍 1", input.Subject.Findings.Written());
         Assert.Empty(input.Subject.Nationalities);
         Assert.Equal(ComparisonStatus.SubjectMissing, Nationality(input));
 
         var profile = ReadProfile("1\tCitizenship\tTaiwan", "1\tCitizenship\tNarnia");
         Assert.Empty(profile.Citizenship);
-        Assert.Contains("AMBIGUOUS:Citizenship", profile.Findings);
+        Assert.Contains("AMBIGUOUS:Citizenship", profile.Findings.Written());
     }
 
     [Fact]
     public void Short_profile_rows_are_unparseable_and_the_case_continues()
     {
         var input = Read(Profile(Id), "2\tDate of Birth\t1972", "2\tDate of Birth\t1972\n3\tDate of Death\n1\tDate of Death");
-        Assert.Contains("UNPARSEABLE:Date of Death", input.Profiles[new(Id)].Findings);
+        Assert.Contains("UNPARSEABLE:Date of Death", input.Profiles[new(Id)].Findings.Written());
         Assert.Null(input.Profiles[new(Id)].DateOfDeath);
-        Assert.Single(CaseAnalyzer.Analyze(input, TestDates.AsOf).Hits);
-        Assert.Contains("UNPARSEABLE:國家資料", ReadProfile("3\tResident of\tTaiwan", "3\tResident of").Findings);
+        Assert.Single(CaseAnalyzer.Analyze(input, TestDates.AsOf).Alerts);
+        Assert.Contains("UNPARSEABLE:國家資料", ReadProfile("3\tResident of\tTaiwan", "3\tResident of").Findings.Written());
     }
 
     [Theory]
@@ -70,17 +70,17 @@ public class CaseReaderFileTests
     [InlineData("－", "PLACEHOLDER_DASH")]
     [InlineData("未提供", "PLACEHOLDER_TEXT")]
     public void A_dash_of_any_width_is_a_dash_placeholder(string value, string finding) =>
-        Assert.Contains($"{finding}:本地名稱", new EditedCase("GC-03").Edit(Customer, "本地名稱\n-\n", $"本地名稱\n{value}\n").Read().Subject.Findings);
+        Assert.Contains($"{finding}:本地名稱", new EditedCase("GC-03").Edit(Customer, "本地名稱\n-\n", $"本地名稱\n{value}\n").Read().Subject.Findings.Written());
 
     [Fact]
     public void Customer_value_line_that_is_a_label_means_blank()
     {
         var subject = ReadCustomer("證件種類\n身分證統一編號\n\n國籍 1", "證件種類\n國籍 1");
-        Assert.Null(subject.Document!.Type);
+        Assert.Null(subject.Identification!.Type);
         Assert.Equal(["TW"], subject.Nationalities);
 
         var blank = ReadCustomer("國籍 1\nTaiwan\n發照地", "國籍 1\n發照地");
-        Assert.Contains("FIELD_BLANK:國籍 1", blank.Findings);
+        Assert.Contains("FIELD_BLANK:國籍 1", blank.Findings.Written());
         Assert.Empty(blank.Nationalities);
     }
 
@@ -102,7 +102,7 @@ public class CaseReaderFileTests
         {
             var (subject, field) = x;
             Assert.Equal(expected, string.Join("|", subject.Nationalities));
-            Assert.Equal(finding is null ? [] : [$"{finding}:{field}"], subject.Findings.Where(f => f.EndsWith($":{field}", StringComparison.Ordinal)));
+            Assert.Equal(finding is null ? [] : [$"{finding}:{field}"], subject.Findings.Written().Where(f => f.EndsWith($":{field}", StringComparison.Ordinal)));
         });
     }
 
@@ -123,6 +123,6 @@ public class CaseReaderFileTests
     {
         var s = new EditedCase("GC-03").Edit(Contact, "33041桃園市桃園區中正路１００號\n國家\nTaiwan", field is null ? address : $"{address}\n國家\n{field}").Read().Subject;
         var a = Assert.Single(s.Addresses);
-        Assert.Equal((country, conflict, conflict), (a.Country, a.Conflict, s.Findings.Contains("FIELD_CONFLICT:永久地址")));
+        Assert.Equal((country, conflict, conflict), (a.Country, a.Conflict, s.Findings.Written().Contains("FIELD_CONFLICT:永久地址")));
     }
 }

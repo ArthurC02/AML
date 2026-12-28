@@ -1,5 +1,6 @@
 using System.Globalization;
 using Aml.Core.IdentityAdjudication.DirectMatches;
+using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Api.IdentityAdjudication;
 
@@ -12,26 +13,39 @@ internal static class NameFrequencyConfiguration
         if (nameFrequencySection.Value is { Length: > 0 } scalar)
             throw new InvalidOperationException($"NameFrequency must hold one section per country (NameFrequency:<CC>:DependenceFactor, NameFrequency:<CC>:MaxNamesakes), not the value '{scalar}'.");
         foreach (var country in nameFrequencySection.GetChildren())
-            nameFrequency = nameFrequency.With(country.Key, CountrySettings(country, nameFrequency));
+        {
+            var known = Known(country, nameFrequency);
+            nameFrequency = nameFrequency.With(known.Profile.Country, CountrySettings(country, known.Settings));
+        }
         return nameFrequency;
     }
 
+    private static NameFrequencyCountry Known(IConfigurationSection country, NameFrequencyPolicy nameFrequency) =>
+        CountryCode.Of(country.Key.ToUpperInvariant()) is { } code && nameFrequency.For(code) is { } known ? known : throw new InvalidOperationException(
+            $"NameFrequency:{country.Key} has no name statistics profile; countries with one: {string.Join(", ", nameFrequency.Countries.Select(c => c.Profile.Country))}.");
+
     private static readonly string[] Keys = [nameof(NameFrequencySettings.DependenceFactor), nameof(NameFrequencySettings.MaxNamesakes)];
 
-    private static NameFrequencySettings CountrySettings(IConfigurationSection country, NameFrequencyPolicy nameFrequency)
+    private static NameFrequencySettings CountrySettings(IConfigurationSection country, NameFrequencySettings known)
     {
-        var known = nameFrequency.For(country.Key) ?? throw new InvalidOperationException(
-            $"NameFrequency:{country.Key} has no name statistics profile; countries with one: {string.Join(", ", nameFrequency.Countries.Select(c => c.Profile.Country))}.");
         RequireSettingsOnly(country);
-        var factor = country[Keys[0]] is not { } rawFactor ? known.Settings.DependenceFactor
-            : double.TryParse(rawFactor, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var f)
-                && f is >= NameFrequencySettings.MinDependenceFactor and <= NameFrequencySettings.MaxDependenceFactor ? f
-            : throw new InvalidOperationException($"NameFrequency:{country.Key}:{Keys[0]} must be a number in 1..1000, not '{rawFactor}'.");
-        var limit = country[Keys[1]] is not { } rawLimit ? known.Settings.MaxNamesakes
-            : int.TryParse(rawLimit, NumberStyles.None, CultureInfo.InvariantCulture, out var m)
-                && m is >= NameFrequencySettings.MinMaxNamesakes and <= NameFrequencySettings.MaxMaxNamesakes ? m
-            : throw new InvalidOperationException($"NameFrequency:{country.Key}:{Keys[1]} must be a whole number in 1..1000000, not '{rawLimit}'.");
-        return new NameFrequencySettings(factor, limit);
+        return new NameFrequencySettings(DependenceFactor(country) ?? known.DependenceFactor, MaxNamesakes(country) ?? known.MaxNamesakes);
+    }
+
+    private static double? DependenceFactor(IConfigurationSection country)
+    {
+        if (country[Keys[0]] is not { } raw) return null;
+        return double.TryParse(raw, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var factor)
+            && factor is >= NameFrequencySettings.MinDependenceFactor and <= NameFrequencySettings.MaxDependenceFactor ? factor
+            : throw new InvalidOperationException($"NameFrequency:{country.Key}:{Keys[0]} must be a number in 1..1000, not '{raw}'.");
+    }
+
+    private static int? MaxNamesakes(IConfigurationSection country)
+    {
+        if (country[Keys[1]] is not { } raw) return null;
+        return int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var limit)
+            && limit is >= NameFrequencySettings.MinMaxNamesakes and <= NameFrequencySettings.MaxMaxNamesakes ? limit
+            : throw new InvalidOperationException($"NameFrequency:{country.Key}:{Keys[1]} must be a whole number in 1..1000000, not '{raw}'.");
     }
 
     private static void RequireSettingsOnly(IConfigurationSection country)

@@ -4,20 +4,11 @@ namespace Aml.Core.SharedKernel.Normalization;
 
 internal static class Countries
 {
-    private static readonly Dictionary<string, string> TaiwanAliases = new()
-    {
-        ["Taiwan"] = "TW",
-        ["台灣"] = "TW",
-        ["臺灣"] = "TW",
-        ["中華民國"] = "TW",
-        ["中華民國(臺灣)"] = "TW",
-        ["中華民國(台灣)"] = "TW",
-        ["ROC"] = "TW",
-        ["R.O.C."] = "TW",
-        ["Republic of China"] = "TW",
-        ["Republic of China (Taiwan)"] = "TW",
-        ["Chinese Taipei"] = "TW",
-    };
+    private static readonly string[] TaiwanAliases =
+    [
+        "Taiwan", "台灣", "臺灣", "中華民國", "中華民國(臺灣)", "中華民國(台灣)", "ROC", "R.O.C.",
+        "Republic of China", "Republic of China (Taiwan)", "Chinese Taipei",
+    ];
 
     private static readonly Dictionary<string, string> EnglishCommonNames = new()
     {
@@ -87,25 +78,19 @@ internal static class Countries
         ["俄羅斯"] = "RU",
     };
 
-    private static readonly (string Alpha2, string Alpha3, string Name)[] Iso =
-        [.. EmbeddedTables.Lines("iso-3166-1.txt").Select(line => line.Split('|')).Select(c => (c[0], c[1], c[2]))];
+    private static readonly Dictionary<string, CountryCode> Alpha3 = CountryCode.Iso.ToDictionary(c => c.Alpha3, c => c.Country, StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, CountryCode> Names = CountryCode.Iso.Select(c => (c.Name, c.Country))
+        .Concat(TaiwanAliases.Select(name => (name, CountryCode.Taiwan)))
+        .Concat(EnglishCommonNames.Concat(ChineseCommonNames).Select(c => (c.Key, CountryCode.Of(c.Value)!)))
+        .ToDictionary(c => Key(c.Item1), c => c.Item2, StringComparer.OrdinalIgnoreCase);
 
-    private static readonly HashSet<string> Codes = Iso.Select(c => c.Alpha2).ToHashSet(StringComparer.Ordinal);
-    private static readonly Dictionary<string, string> Alpha3 = Iso.ToDictionary(c => c.Alpha3, c => c.Alpha2, StringComparer.OrdinalIgnoreCase);
-    private static readonly Dictionary<string, string> Names = Iso.Select(c => KeyValuePair.Create(c.Name, c.Alpha2))
-        .Concat(TaiwanAliases).Concat(EnglishCommonNames).Concat(ChineseCommonNames)
-        .ToDictionary(c => Key(c.Key), c => c.Value, StringComparer.OrdinalIgnoreCase);
-
-    public static string? Lookup(string raw)
+    public static CountryCode? Lookup(string raw)
     {
         var s = Key(raw);
-        return Codes.TryGetValue(s, out var code) ? code : Alpha3.TryGetValue(s, out var a) ? a : Names.GetValueOrDefault(s);
+        return CountryCode.Of(s) ?? Alpha3.GetValueOrDefault(s) ?? Names.GetValueOrDefault(s);
     }
 
-    internal static string? IsoCode(string code) =>
-        Codes.TryGetValue(code.ToUpperInvariant(), out var a2) ? a2 : Alpha3.GetValueOrDefault(code);
-
-    internal static bool IsAlpha2(string value) => Codes.Contains(value);
+    internal static CountryCode? IsoCode(string code) => CountryCode.Of(code.ToUpperInvariant()) ?? Alpha3.GetValueOrDefault(code);
 
     private static string Key(string raw) => TextSpacing.CollapseWhiteSpace(TextFolding.Nfkc(raw));
 }

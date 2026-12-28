@@ -21,10 +21,10 @@ public sealed class StageReadAheadDocumentConditionTests : ServiceTestBase
 
     public StageReadAheadDocumentConditionTests() => _documents = new DocumentStore(_db);
 
-    private static async Task<DocumentRecord> Fetch(LocalDocuments documents, bool lastAttempt, CancellationToken ct, string url = Url)
+    private static async Task<DocumentRecord> Fetch(LocalDocuments documents, bool lastAttempt, CancellationToken ct)
     {
-        var queued = await documents.SubmittedDocumentAsync(url, transient: false, ct);
-        await documents.FetchAsync(new PageJob(queued.DocumentId, url), (await documents.StoredAsync(queued.DocumentId, ct)).JobId!, lastAttempt, () => Task.CompletedTask, ct);
+        var queued = await documents.SubmittedDocumentAsync(Url, transient: false, ct);
+        await documents.FetchAsync(new PageJob(queued.DocumentId, Url), (await documents.StoredAsync(queued.DocumentId, ct)).JobId!, lastAttempt, () => Task.CompletedTask, ct);
         return (await documents.GetAsync(queued.DocumentId, ct))!;
     }
 
@@ -64,8 +64,8 @@ public sealed class StageReadAheadDocumentConditionTests : ServiceTestBase
             }, new(new Embedding(_ => 1f), (q, _, _) =>
             {
                 follows.Add(q.Verify);
-                return Task.FromResult<SecondLookReply?>(q.Verify ? new SecondLookReply.Verification("yes", "happened", q.Passage)
-                    : new SecondLookReply.Fact(follows.Count == 1 ? "yes" : "no", q.Passage));
+                var stated = follows.Count == 1 ? "yes" : "no";
+                return Task.FromResult<SecondLookReply?>(q.Verify ? new SecondLookReply.Verification("yes", "happened", q.Passage) : new SecondLookReply.Fact(stated, q.Passage));
             }));
 
     private sealed class Classifier : IStageReader

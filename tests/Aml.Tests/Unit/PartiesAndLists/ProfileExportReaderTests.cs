@@ -28,9 +28,9 @@ public class ProfileExportReaderTests
         var padded = string.Join("\n\n", Enumerable.Repeat(line, 101));
         Assert.InRange(padded.Length, 40_000, 41_000);
         var p = TxtProfile("Profile: " + padded);
-        Assert.DoesNotContain(Findings.NotesTruncated, p.Findings);
+        Assert.DoesNotContain(Finding.NotesTruncated, p.Findings);
         Assert.DoesNotContain("  ", p.Notes!.Raw, StringComparison.Ordinal);
-        Assert.Contains(Findings.NotesTruncated, TxtProfile("Profile: " + string.Concat(Enumerable.Repeat("Sample text. ", 3077))).Findings);
+        Assert.Contains(Finding.NotesTruncated, TxtProfile("Profile: " + string.Concat(Enumerable.Repeat("Sample text. ", 3077))).Findings);
     }
 
     [Theory]
@@ -53,8 +53,8 @@ public class ProfileExportReaderTests
     public void A_profile_date_cell_reads_as_its_dates(string kind, string cells, string dates, string findings)
     {
         var p = ProfileWithDates(kind, cells);
-        var read = kind == "Date of Birth" ? p.DatesOfBirth : p.DateOfDeath is { } death ? [death] : [];
-        Assert.Equal((dates, findings), (string.Join(",", read), string.Join(",", p.Findings.Where(f => f.Contains("Date of", StringComparison.Ordinal) || f == Findings.ProfileMultipleDob))));
+        var read = (kind, p.DateOfDeath) switch { ("Date of Birth", _) => p.DatesOfBirth, (_, { } death) => [death], _ => [] };
+        Assert.Equal((dates, findings), (string.Join(",", read), string.Join(",", p.Findings.Written().Where(f => f.Contains("Date of", StringComparison.Ordinal) || f == Findings.ProfileMultipleDob))));
     }
 
     [Theory]
@@ -66,7 +66,7 @@ public class ProfileExportReaderTests
         var p = ProfileExportReader.ParseProfile(string.Concat(ProfileHead.Concat(["名單資訊:", "機關\t名單\t狀態\t決定日期\t罪名", .. rows.Split('|')]).Select(l => l + "\n")));
         Assert.Equal(new OfficialListEntry("甲機關", "甲名單", "Active", null), p.OfficialList);
         Assert.Equal(further, p.FurtherOfficialLists?.Single().List);
-        Assert.Equal(findings, string.Join(",", p.Findings.Where(f => f.Contains("名單資訊", StringComparison.Ordinal))));
+        Assert.Equal(findings, string.Join(",", p.Findings.Written().Where(f => f.Contains("名單資訊", StringComparison.Ordinal))));
     }
 
     [Theory]

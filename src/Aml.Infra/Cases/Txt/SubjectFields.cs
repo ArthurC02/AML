@@ -14,8 +14,6 @@ internal static partial class SubjectFields
 {
     internal const string CountryHeadingSuffix = "(國家)";
 
-    private const string FieldConflict = Findings.FieldConflict;
-
     internal static PartialDate? Date(ExportField field)
     {
         var d = PartialDate.Parse(field.Value);
@@ -30,10 +28,10 @@ internal static partial class SubjectFields
         return null;
     }
 
-    internal static List<string> AddressFindings(List<Address> addresses, bool duplicated, List<string> findings)
+    internal static List<Finding> AddressFindings(List<Address> addresses, bool duplicated, List<Finding> findings)
     {
-        if (duplicated) findings.Add(Findings.DuplicatedAddressLine);
-        findings.AddRange(addresses.Where(a => a.Conflict).Select(a => $"{FieldConflict}:{a.Role}").Distinct());
+        if (duplicated) findings.Add(Finding.Of(Findings.DuplicatedAddressLine));
+        findings.AddRange(addresses.Where(a => a.Conflict).Select(a => Finding.Of(Findings.FieldConflict, a.Role)).Distinct());
         return findings;
     }
 
@@ -42,10 +40,10 @@ internal static partial class SubjectFields
         if (TaiwanAddresses.IsPostalCodeOnly(raw)) return new Address(role, raw, null, null, ValueState.Ambiguous, Findings.PostalCodeOnly);
         var (normalized, finding) = TaiwanAddresses.Normalize(raw);
         var textNamesTaiwanCity = TaiwanCity().IsMatch(normalized);
-        var countryFromText = textNamesTaiwanCity ? "TW" : null;
+        var countryFromText = textNamesTaiwanCity ? CountryCode.Taiwan : null;
         var country = countryField.Raw is null ? countryFromText : countryField.ReadCountry();
-        var fieldContradictsText = country is not null && countryField.Raw is not null && (country == "TW" ? !raw.Any(CjkText.IsCjk) : textNamesTaiwanCity);
-        return new Address(role, raw, normalized, country, ValueState.Present, finding) { Conflict = fieldContradictsText };
+        var fieldContradictsText = country is not null && countryField.Raw is not null && (country == CountryCode.Taiwan ? !raw.Any(CjkText.IsCjk) : textNamesTaiwanCity);
+        return new Address(role, raw, normalized, country?.Alpha2, ValueState.Present, finding) { Conflict = fieldContradictsText };
     }
 
     [GeneratedRegex("^\\d{0,6}\\s?(?:[台臺]北|新北|桃園|[台臺]中|[台臺]南|高雄|基隆|新竹|嘉義)市|^\\d{0,6}\\s?(?:新竹|苗栗|彰化|南投|雲林|嘉義|屏東|宜蘭|花蓮|[台臺]東|澎湖|金門|連江)縣")]
@@ -58,7 +56,7 @@ internal static partial class SubjectFields
         return result;
     }
 
-    internal static string? DocumentType(string? raw, string? partyType = null) => raw switch
+    internal static string? IdentificationType(string? raw, string? partyType = null) => raw switch
     {
         "身分證統一編號" => "TW_NATIONAL_ID",
         "居留證" => "TW_RESIDENT_CERTIFICATE",

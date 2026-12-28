@@ -13,7 +13,7 @@ namespace Aml.Tests.Unit.Cases;
 [Unit(typeof(ExplanationBuilder))]
 public class ExplanationTests
 {
-    private static ComparisonRow Row(HitExplanation h, string field) => h.Comparison.Single(r => r.Field == field);
+    private static ComparisonRow Row(AlertExplanation h, string field) => h.Comparison.Single(r => r.Field == field);
 
     [Fact]
     public void A_validated_hard_conflict_on_a_pep_excludes_the_identity_as_on_any_other_list_type()
@@ -23,7 +23,7 @@ public class ExplanationTests
             [new SourceCategory("Politically Exposed Person (PEP)", null)], [], [new ProfileRole("部長", "某部", new PartialDate(1990, 1))], [], null, [], []);
         var input = new CaseInput(subject, [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = profile },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
-        var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 4))).Hits);
+        var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 4))).Alerts);
 
         Assert.Equal(ReasonCodes.ImpossibleAgeAtReportedEvent, h.HardConflict);
         Assert.Equal("硬衝突 IMPOSSIBLE_AGE_AT_REPORTED_EVENT，足以排除。除姓名、國籍、性別等前提條件外，沒有任何佐證。", h.Summary.KeyEvidenceOrGaps);
@@ -38,7 +38,7 @@ public class ExplanationTests
             [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [new ProfileRole("董事", "某公司", new PartialDate(1998, 1))], [], null, [], []);
         var input = new CaseInput(subject, [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = profile },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
-        var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Hits);
+        var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Alerts);
 
         Assert.Equal((ReasonCodes.ImpossibleRoleAtReportedEvent, IdentityDecision.Review), (h.HardConflict, h.IdentityDecision));
         Assert.Equal("硬衝突 IMPOSSIBLE_ROLE_AT_REPORTED_EVENT，規則尚待驗證，不自動排除。除姓名、國籍、性別等前提條件外，沒有任何佐證。", h.Summary.KeyEvidenceOrGaps);
@@ -52,7 +52,7 @@ public class ExplanationTests
             [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
         var input = new CaseInput(subject, [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = profile },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [new(new("1"), "DOC1", "標題", "某報", new PartialDate(2026, 3, 1), "張文華（45歲）涉案。")] }, []);
-        var dob = Row(Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Hits), "年齡（出生日期）");
+        var dob = Row(Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Alerts), "年齡（出生日期）");
 
         Assert.Equal($"{ReasonCodes.BirthYearMatchFullDateNotComparable}；{ReasonCodes.AgeCompatibleAtReport}", dob.Difference);
         Assert.Contains("推算 45 歲", dob.Note, StringComparison.Ordinal);
@@ -66,10 +66,10 @@ public class ExplanationTests
         var subject = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []);
         PartialDate[] dates = [new(1980, 5, 20), new(second, 5, 20), .. third is { } t ? new[] { new PartialDate(t, 5, 20) } : []];
         var profile = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], dates, ["TW"], [],
-            [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [Findings.ProfileMultipleDob], []);
+            [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [Finding.ProfileMultipleDob], []);
         var input = new CaseInput(subject, [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = profile },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
-        var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Hits);
+        var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Alerts);
 
         Assert.Equal((Exact, difference), (Row(h, "年齡（出生日期）").Status, Row(h, "年齡（出生日期）").Difference));
         Assert.Contains(Findings.ProfileMultipleDob, h.DataQualityFindings);
@@ -85,7 +85,7 @@ public class ExplanationTests
             [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [new ProfileRelationship(new("2"), "許雅婷", "Wife")], null, [], []);
         var input = new CaseInput(subject, [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = profile },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
-        var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf), asOf: new DateOnly(2026, 5, 19)).Hits);
+        var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf), asOf: new DateOnly(2026, 5, 19)).Alerts);
 
         var country = Row(h, "國籍／所在地國家");
         Assert.Equal(("TW；所在地 TW", "TW；所在地 US", Exact, "所在地國家不同"), (country.SubjectValue, country.ProfileValue, country.Status, country.Note));
@@ -106,7 +106,7 @@ public class ExplanationTests
         var input = new CaseInput(company, [new CandidateRow("宏遠投資股份有限公司", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = record },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
-        var h = Assert.Single(ExplanationBuilder.Build(input, analysis).Hits);
+        var h = Assert.Single(ExplanationBuilder.Build(input, analysis).Alerts);
 
         Assert.Equal((IdentityDecision.Review, 5, Aml.Core.Cases.Assessment.ReviewPriority.Normal), (h.IdentityDecision, h.Stage3Row, h.ReviewPriority));
         Assert.Equal([ReasonCodes.EntitySeniorManagerAgreement], h.ReasonCodes);

@@ -30,7 +30,7 @@ public sealed record ProfileSummary(
     [property: Description("職務")] IReadOnlyList<ProfileRole> Roles,
     [property: Description("官方名單記錄")] OfficialListEntry? OfficialList,
     [property: Description("官方名單有多列時，第一列以外的各列")] IReadOnlyList<OfficialListEntry>? FurtherOfficialLists,
-    [property: Description("資料品質 finding")] IReadOnlyList<string> Findings,
+    [property: Description("資料品質 finding")] IReadOnlyList<Finding> Findings,
     [property: Description("完整 Profile 的連結（view=full）")] string Full)
 {
     public static ProfileSummary Of(ProfileView v) => new(v.ProfileId, v.ProfileKey, v.Version, v.LatestVersion, v.ContentHash, v.CapturedAt,
@@ -76,20 +76,21 @@ public sealed class ListService(IListStore lists, IProfileExports exports, TimeP
     public async Task<IReadOnlyList<RetrievedCandidate>> SearchAsync(string name, int top, CancellationToken ct) =>
         (await IndexForCurrentListVersionAsync(ct).ConfigureAwait(false)).Index.Search(name, top);
 
-    public async Task<SubjectSearch> SearchAsync(ScreenedSubject subject, IReadOnlyCollection<Document> searchDocuments, CancellationToken ct)
+    public async Task<SubjectSearch> SearchAsync(ScreenedSubject subject, IReadOnlyCollection<PartyIdentification> searchIdentifications, CancellationToken ct)
     {
         var (version, index, texts) = await IndexForCurrentListVersionAsync(ct).ConfigureAwait(false);
-        var candidates = ListSearch.Candidates(index, subject, searchDocuments);
+        var candidates = ListSearch.Candidates(index, subject, searchIdentifications);
         var evaluated = new Dictionary<ProfileId, string>();
-        foreach (var c in candidates.Take(ProfileIndex.MaxCandidates).Where(c => texts.ContainsKey(c.ProfileId)))
-            evaluated[c.ProfileId] = texts[c.ProfileId];
+        foreach (var id in candidates.Take(ProfileIndex.MaxCandidates).Select(c => c.ProfileId).Where(texts.ContainsKey))
+            evaluated[id] = texts[id];
         return new SubjectSearch(ListSearch.Of(version, candidates), evaluated);
     }
 
     public async Task<ProfileView?> GetProfileAsync(ProfileId profileId, int? version, CancellationToken ct)
     {
         var history = await lists.HistoryAsync(profileId, ct).ConfigureAwait(false);
-        var r = version is { } v ? history.FirstOrDefault(h => h.Version == v) : history.Count > 0 ? history[^1] : null;
+        if (history.Count == 0) return null;
+        var r = version is { } v ? history.FirstOrDefault(h => h.Version == v) : history[^1];
         return r is null ? null : new ProfileView(r.ProfileId, ProfileKey.Of(r.ProfileId), r.Version, history[^1].Version, r.ContentHash, r.CapturedAt, exports.Read(r.SourceText));
     }
 

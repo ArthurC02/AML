@@ -26,7 +26,8 @@ internal static partial class EventDates
     {
         var year = Number(a.Groups["y"]);
         if (a.Groups["roc"].Success || year < PartialDate.FirstGregorianYear) year += 1911;
-        return latestYear is not { } latest || year <= latest + 1 ? Day(year, Number(a.Groups["m"]), a.Groups["d"].Success ? Number(a.Groups["d"]) : null) : null;
+        if (latestYear is { } latest && year > latest + 1) return null;
+        return Day(year, Number(a.Groups["m"]), a.Groups["d"].Success ? Number(a.Groups["d"]) : null);
     }
 
     private static PartialDate? MonthDayBefore(Match md, PartialDate p)
@@ -71,10 +72,11 @@ internal static partial class EventDates
         return found;
     }
 
-    private static PartialDate? Day(int year, int month, int? day) =>
-        month is < 1 or > 12 || year is < 1800 or > 9999 ? null
-        : day is null ? new PartialDate(year, month)
-        : day >= 1 && day <= DateTime.DaysInMonth(year, month) ? new PartialDate(year, month, day) : null;
+    private static PartialDate? Day(int year, int month, int? day)
+    {
+        if (month is < 1 or > 12 || year is < 1800 or > 9999) return null;
+        return day is null || day >= 1 && day <= DateTime.DaysInMonth(year, month) ? new PartialDate(year, month, day) : null;
+    }
 
     [GeneratedRegex(@"^(?<roc>民國)?(?<y>[0-9]{2,4})年(?<m>[0-9]{1,2})月(?:(?<d>[0-9]{1,2})日)?$")]
     private static partial Regex AbsoluteDate();

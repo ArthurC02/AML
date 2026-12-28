@@ -147,7 +147,7 @@ internal static class SummarySentences
 
     public static string NoRecommendation(string reasons) => $"第 22 條無法給建議（{reasons}）。";
 
-    public static string PendingChecks(string checks) => $"待查核（尚未執行）：{checks}。";
+    public static string PendingVerifications(string verifications) => $"待查核（尚未執行）：{verifications}。";
 
     public static string LegalStage(string stage, string? basis) => "法律階段 " + stage + (basis is { } b ? $"（依據：{b}）" : "");
 
@@ -157,7 +157,9 @@ internal static class SummarySentences
 
     public static string ReaderAnswer(StageReaderResult read, string answer) =>
         (read.Item is { } i ? $"第 {i} 則新聞 " : "") + $"{read.Reader} {answer}"
-        + (read.Quote is { } q ? $"（引文「{q}」，{(read.QuoteInText == true ? "原文可查到" : "原文查無")}）" : "");
+        + (read.Quote is { } q ? Quoted(q, read.QuoteInText == true) : "");
+
+    private static string Quoted(string quote, bool inText) => $"（引文「{quote}」，{(inText ? "原文可查到" : "原文查無")}）";
 
     public static string ConditionStatus(string status, string? codes) => "條件狀態 " + status + (codes is { } c ? "，" + c : "");
 }

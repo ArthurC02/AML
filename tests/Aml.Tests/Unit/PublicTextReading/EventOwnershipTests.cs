@@ -81,8 +81,11 @@ public sealed class EventOwnershipTests
     [Fact]
     public void Duplicate_weak_answers_keep_their_weight_and_do_not_borrow_another_persons_support()
     {
-        var reader = new SentenceReader((form, s) => !s.Contains(form, StringComparison.Ordinal) ? [] :
-            s.Contains("逮捕", StringComparison.Ordinal) ? new() { ["Arrest"] = .9f } : new() { ["Bail"] = .25f });
+        var reader = new SentenceReader((form, s) =>
+        {
+            if (!s.Contains(form, StringComparison.Ordinal)) return [];
+            return s.Contains("逮捕", StringComparison.Ordinal) ? new() { ["Arrest"] = .9f } : new() { ["Bail"] = .25f };
+        });
         Assert.Equal([Stated(NewsEventType.Bail, .44, Name + "到庭應訊。")], reader.Read(Name + "到庭應訊。" + Name + "到庭應訊。" + Rival + "遭逮捕。"));
     }
 

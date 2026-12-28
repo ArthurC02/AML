@@ -37,7 +37,7 @@ public sealed class PlatformSearchApiTests
             s.AddSingleton(new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), CloudRoles.Web(() => (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(Article))), TimeProvider.System));
             if (provider is not null) s.AddSingleton(provider);
             if (log is not null) s.AddSingleton(log);
-        }, log is null ? "Warning" : "Trace", "Development", [("Search:AllowedHosts:0", "news.example.test")]);
+        }, log is null ? "Warning" : "Trace", "Development", ("Search:AllowedHosts:0", "news.example.test"));
 
     private const string Article = "<html><body><article><h1>詐欺案起訴</h1><p>被告張文華涉嫌詐欺，遭臺北地檢署提起公訴。</p></article></body></html>";
 

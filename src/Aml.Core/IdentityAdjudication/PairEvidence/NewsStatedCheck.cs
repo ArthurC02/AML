@@ -13,17 +13,16 @@ public static class NewsStatedCheck
     public static Evidence? CheckBirthDate(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news) =>
         CheckBirthDate(s, p, PairTexts.Items(new(s, p, news)));
 
-    internal static NewsStated WithRealBirthDates(NewsStated read, DateOnly? asOf, List<string> findings) => read with
+    internal static NewsStated WithRealBirthDates(NewsStated read, DateOnly? asOf, List<Finding> findings) => read with
     {
         Identifiers = [.. read.Identifiers.Where(i => i.Kind != NewsIdentifierKind.BirthDate || KeepBirthDate(i.Text, asOf, findings))],
     };
 
-    private static bool KeepBirthDate(string? text, DateOnly? asOf, List<string> findings)
+    private static bool KeepBirthDate(string? text, DateOnly? asOf, List<Finding> findings)
     {
         var date = text is null ? null : NewsBirthDates.Parse(text);
         if (date is { } d && d.IsRealDate(asOf)) return true;
-        var code = date is null ? Findings.Unparseable : Findings.DateAfterAnalysisDate;
-        findings.Add($"{code}:statedBirthDate");
+        findings.Add(Finding.Of(date is null ? Findings.Unparseable : Findings.DateAfterAnalysisDate, "statedBirthDate"));
         return false;
     }
 
@@ -47,15 +46,20 @@ public static class NewsStatedCheck
             : Agreeing(precision, profileAgrees) with { Note = note, Sources = SourcesStating(news, dob.AgreesWith) };
     }
 
-    private static Evidence Differing(bool profileAgrees, bool withinTolerance) =>
-        profileAgrees ? Neutral(ComparisonStatus.Uncertain, ReasonCodes.NewsBirthDateDifference)
-        : withinTolerance ? Neutral(ComparisonStatus.Partial, ReasonCodes.DocumentBirthDateWithinTolerance)
-        : new(EvidenceGroup.StatedBirthDate, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.NewsBirthDateDifference);
+    private static Evidence Differing(bool profileAgrees, bool withinTolerance)
+    {
+        if (profileAgrees) return Neutral(ComparisonStatus.Uncertain, ReasonCodes.NewsBirthDateDifference);
+        return withinTolerance
+            ? Neutral(ComparisonStatus.Partial, ReasonCodes.DocumentBirthDateWithinTolerance)
+            : new(EvidenceGroup.StatedBirthDate, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.NewsBirthDateDifference);
+    }
 
-    private static Evidence Agreeing(DatePrecision precision, bool profileAgrees) =>
-        profileAgrees ? Neutral(StatusAt(precision), ReasonCodes.NewsBirthDateAgrees)
-        : new(EvidenceGroup.StatedBirthDate, Direction.Support, StatusAt(precision), precision == DatePrecision.Day ? Strength.Medium : Strength.Low,
+    private static Evidence Agreeing(DatePrecision precision, bool profileAgrees)
+    {
+        if (profileAgrees) return Neutral(StatusAt(precision), ReasonCodes.NewsBirthDateAgrees);
+        return new(EvidenceGroup.StatedBirthDate, Direction.Support, StatusAt(precision), precision == DatePrecision.Day ? Strength.Medium : Strength.Low,
             ReasonCodes.NewsBirthDateAgrees);
+    }
 
     private static Evidence Neutral(ComparisonStatus status, string detail) => new(EvidenceGroup.StatedBirthDate, Direction.Neutral, status, Strength.None, detail);
 

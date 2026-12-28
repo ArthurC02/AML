@@ -1,5 +1,5 @@
 {
-  "$id": "aml:CaseExplanation:v19",
+  "$id": "aml:CaseExplanation:v20",
   "type": [
     "object",
     "null"
@@ -15,7 +15,7 @@
         "NOT_EVALUATED"
       ]
     },
-    "hits": {
+    "alerts": {
       "description": "每組受檢對象與名單的解釋",
       "type": "array",
       "items": {
@@ -24,8 +24,8 @@
           "null"
         ],
         "properties": {
-          "hitNumber": {
-            "description": "hit 編號，從 1 開始",
+          "alertNumber": {
+            "description": "警示編號，從 1 開始",
             "type": [
               "string",
               "integer"
@@ -509,7 +509,7 @@
             "description": "不一致的證據",
             "type": "array",
             "items": {
-              "$ref": "#/properties/hits/items/properties/support/items"
+              "$ref": "#/properties/alerts/items/properties/support/items"
             }
           },
           "unknownFields": {
@@ -678,7 +678,7 @@
                   ]
                 }
               },
-              "pendingChecks": {
+              "pendingVerifications": {
                 "description": "尚未執行的查核事項",
                 "type": "array",
                 "items": {
@@ -695,7 +695,7 @@
             },
             "required": [
               "reasonCodes",
-              "pendingChecks"
+              "pendingVerifications"
             ]
           },
           "reasonCodes": {
@@ -1268,7 +1268,7 @@
                           "description": "報導緊接此對象的姓名或其他寫法寫出的識別資訊，以規則讀取（同 people 的 identifiers）",
                           "type": "array",
                           "items": {
-                            "$ref": "#/properties/hits/items/properties/newsDigest/properties/people/items/properties/identifiers/items"
+                            "$ref": "#/properties/alerts/items/properties/newsDigest/properties/people/items/properties/identifiers/items"
                           }
                         }
                       },
@@ -1317,20 +1317,20 @@
                 },
                 "people": {
                   "description": "報導中的人物；名單人物在前",
-                  "$ref": "#/properties/hits/items/properties/newsDigest/properties/people"
+                  "$ref": "#/properties/alerts/items/properties/newsDigest/properties/people"
                 },
                 "events": {
                   "description": "報導中的事件，依出現順序",
-                  "$ref": "#/properties/hits/items/properties/newsDigest/properties/events"
+                  "$ref": "#/properties/alerts/items/properties/newsDigest/properties/events"
                 },
                 "summary": {
                   "description": "由人物與事件依固定句型組成的摘要；每句都來自上列人物與事件",
-                  "$ref": "#/properties/hits/items/properties/newsDigest/properties/summary",
+                  "$ref": "#/properties/alerts/items/properties/newsDigest/properties/summary",
                   "x-sensitivity": "PERSONAL"
                 },
                 "model": {
                   "description": "新聞模型讀出的人物、機構與事件，與上列規則結果分開，不參與任何判斷；未設定模型時為 null",
-                  "$ref": "#/properties/hits/items/properties/newsDigest/properties/model",
+                  "$ref": "#/properties/alerts/items/properties/newsDigest/properties/model",
                   "default": null
                 }
               },
@@ -1517,7 +1517,7 @@
                       "description": "此條件的分數項目",
                       "type": "array",
                       "items": {
-                        "$ref": "#/properties/hits/items/properties/evidenceScore/properties/identity/properties/items/items"
+                        "$ref": "#/properties/alerts/items/properties/evidenceScore/properties/identity/properties/items/items"
                       }
                     },
                     "applied": {
@@ -1558,7 +1558,7 @@
           }
         },
         "required": [
-          "hitNumber",
+          "alertNumber",
           "screenedSubject",
           "profileId",
           "profileKey",
@@ -1738,7 +1738,7 @@
   },
   "required": [
     "caseResult",
-    "hits",
+    "alerts",
     "notEvaluatedProfiles",
     "importedDecisions"
   ]

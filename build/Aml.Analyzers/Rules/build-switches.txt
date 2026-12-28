@@ -20,6 +20,7 @@ id S138
 
 off src/Aml.Core/Cases/Codes/CodeCatalog.cs S104 one table of every code, and no attribute reaches a file's first line
 
+attribute src/Aml.Core/SharedKernel/TextCleaning/TextFolding.cs S3358 runs per character: a named helper and a switch both measured over 3 percent slower
 attribute src/Aml.Infra/Persistence/SqliteDatabase.cs CA1001 the writer slot lives as long as the database and never creates a wait handle
 attribute src/Aml.Infra/PublicTextReading/Web/Fetch/Site.cs CA1001 the gates never create a wait handle; a dropped site's gates are left to the collector
 attribute src/Aml.Infra/PublicTextReading/Web/Fetch/Sites.cs CA1001 the hosts gate never creates a wait handle; a fetch still in flight leaves its site through it

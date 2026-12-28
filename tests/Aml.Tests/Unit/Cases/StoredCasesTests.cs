@@ -23,12 +23,12 @@ public class StoredCasesTests
     [InlineData("none", 1, null, null)]
     [InlineData("none", 1, 1, 1)]
     [InlineData("unknown", 1, null, null)]
-    public async Task A_hit_is_read_from_the_effective_revision_unless_one_is_named(string caseId, int hitNumber, int? revision, int? read)
+    public async Task An_alert_is_read_from_the_effective_revision_unless_one_is_named(string caseId, int alertNumber, int? revision, int? read)
     {
-        var hit = await Stored.GetHitAsync(new CaseId(caseId), hitNumber, revision, TestContext.Current.CancellationToken);
+        var alert = await Stored.GetAlertAsync(new CaseId(caseId), alertNumber, revision, TestContext.Current.CancellationToken);
 
         (int, ProfileId)? expected = read is { } r ? (r, new ProfileId($"P{r}")) : null;
-        Assert.Equal(expected, hit is { } h ? (h.Revision, h.Hit.ProfileId) : null);
+        Assert.Equal(expected, alert is { } h ? (h.Revision, h.Alert.ProfileId) : null);
     }
 
     [Theory]
@@ -41,15 +41,6 @@ public class StoredCasesTests
 
         Assert.Equal((found, effective), (detail is not null, detail?.Effective?.Revision));
     }
-
-    private static HitExplanation Hit(int revision) => new(1, "s", new($"P{revision}"), ProfileKey.Of($"DJ:{revision}"), null, [], false, [], [], false, [], [], [], [], [],
-        null, null, [], IdentityDecision.Review, ScreeningAssessment.Review, null, [], Leaning.None, null!, [], [], [], null!)
-    {
-        EvidenceScore = null!,
-    };
-
-    private static AnalysisRecord Analysis(CaseId caseId, int revision) => new(caseId, revision, ScreeningAssessment.Review, new CaseAnalysis([], [], []),
-        new CaseExplanation(ScreeningAssessment.Review, [Hit(revision)], [], [], null), null, null, T0);
 
     private sealed class Store : ICaseStore
     {
@@ -64,8 +55,17 @@ public class StoredCasesTests
         public Task<AnalysisRecord?> GetAnalysisAsync(CaseId caseId, int revision, CancellationToken ct) =>
             Task.FromResult(_cases.TryGetValue(caseId, out var c) && revision >= 1 && revision <= c.CurrentRevision ? Analysis(caseId, revision) : null);
 
+        private static AnalysisRecord Analysis(CaseId caseId, int revision) => new(caseId, revision, ScreeningAssessment.Review, new CaseAnalysis([], [], []),
+            new CaseExplanation(ScreeningAssessment.Review, [Alert(revision)], [], [], null), null, null, T0);
+
+        private static AlertExplanation Alert(int revision) => new(1, "s", new($"P{revision}"), ProfileKey.Of($"DJ:{revision}"), null, [], false, [], [], false, [], [], [], [], [],
+            null, null, [], IdentityDecision.Review, ScreeningAssessment.Review, null, [], Leaning.None, null!, [], [], [], null!)
+        {
+            EvidenceScore = null!,
+        };
+
         public Task<CaseRecord> CreateAsync(CaseRecord record, CancellationToken ct) => throw new NotSupportedException();
-        public Task<bool> AcceptAnalysisAsync(AnalysisRecord analysis, CaseStatus status, IReadOnlyDictionary<string, string>? files, CancellationToken ct) =>
+        public Task<bool> AcceptAnalysisAsync(CaseRecord accepted, AnalysisRecord analysis, IReadOnlyDictionary<string, string>? files, CancellationToken ct) =>
             throw new NotSupportedException();
         public Task<IReadOnlyList<RevisionLine>> RevisionsAsync(CaseId caseId, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<CaseRecord>> SearchAsync(CaseQuery query, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct) =>

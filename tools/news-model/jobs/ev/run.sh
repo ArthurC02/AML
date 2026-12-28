@@ -1,6 +1,3 @@
-# Event model, ordinary CLS: continue models/ev-start for @EPOCHS@ epoch(s) at lr @LR@ with the asked name masked in half
-# of the rows (train_ev_reviewed.py), after a two-step GPU smoke test. Trained weights: the last epoch, in out/ev with
-# the per-epoch dev predictions (diagnostics/); logs-ev.txt, gpu-smoke.log and job.json beside it. Counts only in logs.
 log() { echo "$(date +%H:%M:%S) $*" >> log.txt; }
 fail() { log "FAIL $1"; echo "$1" > fail.txt; exit 1; }
 cd /content/job@NAME@ || fail "cd /content/job@NAME@ failed"

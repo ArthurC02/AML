@@ -6,7 +6,7 @@ using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using static Aml.Core.IdentityAdjudication.IdentityDecision;
-using static Aml.Core.SharedKernel.ReasonCodes;
+using static Aml.Core.IdentityAdjudication.ReasonCodes;
 using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
@@ -66,17 +66,17 @@ public class ImpossibleAgeAndRoleTests
         { "no organisation", Serving("董事", new(2010, 1), ""), true },
         { "a placeholder organisation", Serving("董事", new(2010, 1), "N/A"), true },
         { "the year only", Serving("董事", new(2010)), true },
-        { "an unparseable Profile value", Director with { Findings = ["UNPARSEABLE:職位"] }, true },
+        { "an unparseable Profile value", Director with { Findings = Found.Of("UNPARSEABLE:職位") }, true },
         { "a Profile birth date that makes the role as impossible", Director with { DatesOfBirth = [new(2000, 3, 1)] }, true },
         { "a Profile birth year that makes the role as impossible", Director with { DatesOfBirth = [new(2000)] }, true },
-        { "an agreeing document", Director with { Documents = [StatedId] }, true },
+        { "an agreeing document", Director with { Identifications = [StatedId] }, true },
     };
 
     [Theory]
     [MemberData(nameof(Records))]
     public void Each_source_quality_concern_alone_downgrades_the_impossible_age(string record, SourceProfile p, bool downgraded)
     {
-        var s = Customer() with { DateOfBirth = new PartialDate(2000, 3, 1), Document = p.Documents?[0] };
+        var s = Customer() with { DateOfBirth = new PartialDate(2000, 3, 1), Identification = p.Identifications?[0] };
         var r = IdentityDecisionPolicy.Decide(s, p);
         Assert.Equal((record, downgraded ? Review : NoMatch, ImpossibleAgeAtReportedEvent), (record, r.Decision, r.HardConflict));
         Assert.Equal(downgraded ? [ImpossibleAgeAtReportedEvent, SourceQualityDowngrade] : [ImpossibleAgeAtReportedEvent], r.ReasonCodes);
@@ -101,7 +101,7 @@ public class ImpossibleAgeAndRoleTests
     [InlineData("UNPARSEABLE:第 3 列", true)]
     [InlineData("AMBIGUOUS:Citizenship", false)]
     public void Only_an_unparseable_finding_is_a_concern(string finding, bool concern) =>
-        Assert.Equal(concern, HardConflictGate.SourceQualityConcern(Listed() with { Findings = [finding] }));
+        Assert.Equal(concern, HardConflictGate.SourceQualityConcern(Listed() with { Findings = Found.Of(finding) }));
 
     [Theory]
     [InlineData("董事", true)]

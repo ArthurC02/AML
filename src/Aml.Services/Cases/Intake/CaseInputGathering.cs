@@ -63,12 +63,18 @@ public sealed class CaseInputGathering(IPublicDocuments documents, ListService l
 
     private async Task<Gathered> SearchedAsync(BatchItemRequest item, bool oneCase, CancellationToken ct)
     {
-        var input = oneCase ? caseFiles.Read(item.Files) : item.SearchList ? ReadOrNull(item.Files) : null;
+        var input = Input(item, oneCase);
         if (!item.SearchList || input is null) return new(item, input);
         caseFiles.RequireFilesOfTableRows(input, item.Files.Keys);
         var added = await CaseListSearch.FilesAsync(lists, input.Subject, item.Files.Keys, ct).ConfigureAwait(false);
         var all = item.Files.Concat(added.Where(a => !item.Files.ContainsKey(a.Key))).ToDictionary(f => f.Key, f => f.Value);
         return new(item with { Files = all }, caseFiles.Read(all));
+    }
+
+    private CaseInput? Input(BatchItemRequest item, bool oneCase)
+    {
+        if (oneCase) return caseFiles.Read(item.Files);
+        return item.SearchList ? ReadOrNull(item.Files) : null;
     }
 
     private CaseInput? ReadOrNull(IReadOnlyDictionary<string, string> files)

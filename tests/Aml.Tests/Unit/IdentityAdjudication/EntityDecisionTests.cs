@@ -42,9 +42,9 @@ public class EntityDecisionTests
         ("one pair of several names the same", TwoNames, P with { Names = [OtherFirm, Firm] }, Matched, null),
         ("profile holds a second number of the registry", S, Entity(Registration(OtherNumber), Registration(Number)), Agreement,
             "登記號碼相同，但名單 DJ:9另載同一登記處（TW）的其他登記號碼，可能不是同一家公司；未自動判定，請覆核"),
-        ("subject holds a second number of the registry", S with { Document = Registration("24536817") }, P, Agreement,
+        ("subject holds a second number of the registry", S with { Identification = Registration("24536817") }, P, Agreement,
             "登記號碼相同，但受檢對象另載同一登記處（TW）的其他登記號碼，可能不是同一家公司；未自動判定，請覆核"),
-        ("one of two equal pairs labelled a uniform number on both sides", S with { Document = Registration(Number, label: "公司登記") }, P, Matched, null),
+        ("one of two equal pairs labelled a uniform number on both sides", S with { Identification = Registration(Number, label: "公司登記") }, P, Matched, null),
         ("vessel record with an equal registration number", S, P with { RecordType = "Vessel" }, Agreement, null),
         ("subject typed Natural Person (sole proprietor)", S with { PartyType = "Natural Person (sole proprietor)" }, P, Agreement, null),
         ("a different IMO number", Operator(), Entity(Registration(Number), ImoNumber("IMO 9234563")), Agreement,
@@ -58,7 +58,7 @@ public class EntityDecisionTests
     [
         ("subject nationality written 中華民國", S with { Nationalities = ["中華民國"] }, P, Matched, null),
         ("subject nationalities TW and HK", S with { Nationalities = ["TW", "HK"] }, P, Matched, null),
-        ("subject tax number TW beside a document of another country", S with { Document = Registration("24536817", "HK") }, P, Matched, null),
+        ("subject tax number TW beside a document of another country", S with { Identification = Registration("24536817", "HK") }, P, Matched, null),
         ("subject country HK, equal number of HK", S with { Nationalities = ["HK"] }, Entity(Registration(Number, "HK")), Agreement, null),
         ("profile issuer written [TW] Taiwan", S, Entity(Registration(Number, "[TW] Taiwan")), Matched, null),
     ];
@@ -81,7 +81,7 @@ public class EntityDecisionTests
 
     public static TheoryData<string, ScreenedSubject, SourceProfile, string, ComparisonStatus?> NotCompared() => new()
     {
-        { "subject nationality ambiguous beside HK", S with { Nationalities = ["HK"], Findings = [$"{Findings.Ambiguous}:國籍 2"] }, P, NameAgreement, Uncertain },
+        { "subject nationality ambiguous beside HK", S with { Nationalities = ["HK"], Findings = [Finding.Of(Findings.Ambiguous, "國籍 2")] }, P, NameAgreement, Uncertain },
         { "subject country HK, equal 8 digits", S with { Nationalities = ["HK"] }, P, NameAgreement, Uncertain },
         { "subject country HK, another number", S with { Nationalities = ["HK"] }, Entity(Registration("24536817")), NameAgreement, Uncertain },
         { "subject countries HK and JP, equal 8 digits of TW", S with { Nationalities = ["HK", "JP"] }, P, NameAgreement, Uncertain },
@@ -111,7 +111,7 @@ public class EntityDecisionTests
     public void An_equal_valid_uniform_number_concludes_match_whatever_the_nationality_and_addresses(string? nationality, string? finding)
     {
         Address abroad = new("通訊位址", "1 Queen's Road Central, Hong Kong", null, "HK");
-        var s = S with { Nationalities = nationality is null ? [] : [nationality], Findings = finding is null ? [] : [finding], Addresses = [abroad] };
+        var s = S with { Nationalities = nationality is null ? [] : [nationality], Findings = finding is null ? [] : Found.Of(finding), Addresses = [abroad] };
         Assert.Equal(Exact, AssertDecided(s, P, Matched).Evidence[EvidenceGroup.EntityIdentifier].Status);
     }
 
@@ -128,7 +128,7 @@ public class EntityDecisionTests
     public void A_taiwan_number_concludes_only_labelled_a_uniform_number_on_both_sides(string label, string codes)
     {
         AssertDecided(S, Entity(Registration(Number, label: label)), codes);
-        AssertDecided(Company(null) with { Document = Registration(Number, label: label) }, P, codes);
+        AssertDecided(Company(null) with { Identification = Registration(Number, label: label) }, P, codes);
     }
 
     private static string DifferentName(string own, string listed) => $"登記號碼相同，但名稱不完全相同：受檢對象「{own}」；名單 DJ:9「{listed}」{Renamed}";

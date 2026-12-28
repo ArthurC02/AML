@@ -1,4 +1,3 @@
-"""Locate a single stage source in the checkout or in a pruning copy."""
 from pathlib import Path
 
 STAGE = "src/Aml.Core/PublicTextReading/Stages"

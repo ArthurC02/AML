@@ -126,6 +126,10 @@ internal static class DocumentsEndpoints
         ? ProblemResponses.Invalid("The request's waitSeconds is out of its range.", fix, new { parameter = "waitSeconds", problem = "RANGE" })
         : null;
 
-    private static ProblemHttpResult? Refused(string parameter, string? problem, string fix) => problem is null ? null
-        : ProblemResponses.Invalid(problem == "MISSING" ? $"The request has no {parameter}." : $"The request has more {parameter} than one request takes.", fix, new { parameter, problem });
+    private static ProblemHttpResult? Refused(string parameter, string? problem, string fix)
+    {
+        if (problem is null) return null;
+        var title = problem == "MISSING" ? $"The request has no {parameter}." : $"The request has more {parameter} than one request takes.";
+        return ProblemResponses.Invalid(title, fix, new { parameter, problem });
+    }
 }

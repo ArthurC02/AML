@@ -15,7 +15,6 @@ using Aml.Services.Cases;
 using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
-using Dapper;
 
 namespace Aml.Tests;
 
@@ -100,7 +99,7 @@ internal sealed class LookupJobs
 
     public async Task<JobOutcome> RunAsync(JudgmentLookupRun run, CancellationToken ct)
     {
-        await HoldAsync(run, "test-worker", ct);
+        await _db.HoldAsync(run.JobId, ct);
         return await Job.RunAsync(Attempt(run), ct);
     }
 
@@ -111,12 +110,6 @@ internal sealed class LookupJobs
         return (await Store.GetAsync(run.LookupId, ct))!;
     }
 
-    public async Task HoldAsync(JudgmentLookupRun run, string owner, CancellationToken ct)
-    {
-        await using var c = await _db.OpenAsync(ct);
-        await c.ExecuteAsync("UPDATE job SET status = 'RUNNING', lease_owner = @owner WHERE job_id = @jobId", new { owner, jobId = run.JobId.ToString() });
-    }
-
     public static JobAttempt Attempt(JudgmentLookupRun run) =>
-        new(run.JobId, JsonSerializer.Serialize(new LookupJob(run.LookupId), AmlJson.Options), true, default, () => Task.CompletedTask, "test-worker");
+        new(run.JobId, JsonSerializer.Serialize(new LookupJob(run.LookupId), AmlJson.Options), true, default, () => Task.CompletedTask, SearchAttempts.Owner);
 }

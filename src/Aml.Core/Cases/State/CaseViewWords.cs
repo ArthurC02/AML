@@ -10,7 +10,7 @@ internal static class CaseViewWords
 
     public static string CaseResult(string label, string code, int revision) => $"案件結果 {label}（{code}，revision {revision}）：";
 
-    public static string HitCount(int count) => $"{count} 個 hit";
+    public static string AlertCount(int count) => $"{count} 個警示";
 
     public static string DocumentsNotRead(int named, int notRead) => $"；案件網址 {named} 頁中有 {notRead} 頁未讀入";
 

@@ -50,14 +50,14 @@ public class ProfileNotesReaderTests
     {
         var p = Of(Profile("Watchlist ProfileNotes: Profile: " + new string('x', ProfileExportReader.MaxNotesCharacters)));
         Assert.Equal(ProfileExportReader.MaxNotesCharacters, p.Notes!.Raw.Length);
-        Assert.Equal(["FIELD_TRUNCATED:ProfileNotes"], p.Findings);
+        Assert.Equal(["FIELD_TRUNCATED:ProfileNotes"], p.Findings.Written());
     }
 
     [Fact]
     public void Notes_are_a_source_of_the_explanation_and_a_profile_without_them_has_none()
     {
         var input = Read();
-        var source = Assert.Single(Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Hits).Sources);
+        var source = Assert.Single(Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Alerts).Sources);
         Assert.Equal(($"DJ:{Pid}#notes", "PROFILE_RECORD"), (source.Id, source.UsedFor));
         Assert.Null(Of(Profile(notes: "")).Notes);
     }

@@ -84,11 +84,11 @@ internal static class EventQuestions
             carry.Listed([.. named.Where(x => x.Role == "PER-Suspect").Select(x => x.i)], s);
             return [];
         }
-    }
 
-    private static IEnumerable<int> Places(string s, string form)
-    {
-        for (var at = form.Length == 0 ? -1 : s.IndexOf(form, StringComparison.Ordinal); at >= 0; at = s.IndexOf(form, at + 1, StringComparison.Ordinal)) yield return at;
+        private static IEnumerable<int> Places(string s, string form)
+        {
+            for (var at = form.Length == 0 ? -1 : s.IndexOf(form, StringComparison.Ordinal); at >= 0; at = s.IndexOf(form, at + 1, StringComparison.Ordinal)) yield return at;
+        }
     }
 
     private sealed class LastNamed(IReadOnlyList<TaggedEntity> entities, bool release)
@@ -106,7 +106,7 @@ internal static class EventQuestions
 
         public void Listed(List<int> suspects, string sentence)
         {
-            _group = suspects.Count == 0 ? [] : _open ? [.. _group.Union(suspects)] : suspects;
+            _group = _open && suspects.Count > 0 ? [.. _group.Union(suspects)] : suspects;
             _open = !SentenceEnds.Contains(sentence[^1]);
         }
 

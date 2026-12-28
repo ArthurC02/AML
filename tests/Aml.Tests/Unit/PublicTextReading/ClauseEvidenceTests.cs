@@ -13,7 +13,7 @@ public sealed class ClauseEvidenceTests
     private static readonly TaggedEntity[] People = [new("張文華", ["張文華"], "PER-Suspect", 1), new("李大明", ["李大明"], "PER-Suspect", 1)];
 
     private static ClauseReading Window(int a, int j, string span, bool solo, bool local, string[] types, params (string Label, float P)[] answers) =>
-        new(new ClauseWindow(a, j, a == 0 ? "張文華" : "李大明", span, solo, local, false, [.. types]), answers.ToDictionary(x => x.Label, x => x.P));
+        new(new ClauseWindow(a, j, a == 0 ? "張文華" : "李大明", span, solo, local, [.. types]), answers.ToDictionary(x => x.Label, x => x.P));
 
     [Theory]
     [InlineData(true, .40f, true)]

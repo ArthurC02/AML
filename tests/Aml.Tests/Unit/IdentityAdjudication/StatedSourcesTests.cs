@@ -17,8 +17,8 @@ public class StatedSourcesTests
     private static ScreenedSubject Customer() =>
         new(SubjectRole.Customer, null, ["張文華"], Gender.Male, Born, ["TW"], null, null, null, null, [], []);
 
-    private static SourceProfile Profile(string name = "張文華", Gender? gender = null) =>
-        new(ProfileKey.Of("DJ:1"), gender, [name], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
+    private static SourceProfile Profile(string name = "張文華") =>
+        new(ProfileKey.Of("DJ:1"), null, [name], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
     private static NewsItem Item(string text, string? itemId = null) => new(new("1"), itemId, "標題", "某報", Reported, text);
 

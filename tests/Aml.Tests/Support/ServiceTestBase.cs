@@ -1,6 +1,3 @@
-using Aml.Core.Cases;
-using Aml.Core.Cases.Assessment;
-using Aml.Core.Cases.State;
 using Aml.Infra.Jobs;
 using Aml.Infra.Persistence;
 using Aml.Infra.Cases.Persistence;
@@ -52,9 +49,6 @@ public abstract class ServiceTestBase : IDisposable
 
     protected BatchService Batches(TimeProvider? clock = null) => new(_jobs, clock ?? TimeProvider.System);
 
-    protected JobDispatcher Dispatcher(BatchOptions? options = null) =>
-        new(_jobs, options ?? new BatchOptions(), TimeProvider.System, new CaseAnalysisJob(_caseService, new TxtCaseReader()));
-
-    protected static AnalysisRecord Partial(CaseId caseId, int revision) =>
-        new(caseId, revision, ScreeningAssessment.NotEvaluated, new CaseAnalysis([], [], []), null, null, null, T0);
+    protected JobDispatcher Dispatcher() =>
+        new(_jobs, new BatchOptions(), TimeProvider.System, new CaseAnalysisJob(_caseService, new TxtCaseReader()));
 }

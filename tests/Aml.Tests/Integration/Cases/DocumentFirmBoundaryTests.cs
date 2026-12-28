@@ -43,7 +43,7 @@ public sealed class DocumentFirmBoundaryTests : ServiceTestBase
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer, System.Text.Encoding.UTF8, "application/json") });
     });
 
-    private async Task<(string Request, IReadOnlyList<string> Hits)> AnalyseAsync(string company, CaseId caseId)
+    private async Task<(string Request, IReadOnlyList<string> Alerts)> AnalyseAsync(string company, CaseId caseId)
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
@@ -52,20 +52,20 @@ public sealed class DocumentFirmBoundaryTests : ServiceTestBase
             new PlatformNewsStageReadings(new(PlatformStub.Client(platform), TimeSpan.FromSeconds(30), clock), PlatformStub.KnownCode)));
         await service.CreateAsync($"s-{caseId}", new TriggerEventId($"e-{caseId}"), Input(company), ct, caseId: caseId);
         var (request, body) = Assert.Single(platform.Sent);
-        var hits = (await _cases.GetAnalysisAsync(caseId, 1, ct))!.Result.Hits.Select(h => h.Profile.ProfileKey.ToString()).ToList();
+        var alerts = (await _cases.GetAnalysisAsync(caseId, 1, ct))!.Result.Alerts.Select(h => h.Profile.ProfileKey.ToString()).ToList();
         var headers = string.Join("|", request.Headers.Concat(request.Content!.Headers).Select(h => $"{h.Key}: {string.Join(",", h.Value)}"));
-        return ($"{request.Method} {request.RequestUri} {headers} {body}", hits);
+        return ($"{request.Method} {request.RequestUri} {headers} {body}", alerts);
     }
 
     [Fact]
     public async Task What_the_platform_is_asked_is_the_same_whether_a_firm_on_the_document_resembled_the_customer_or_none_did()
     {
         const string Agrees = "鼎盛資產管理股份有限公司", AgreesWithNone = "永泰紡織股份有限公司";
-        var (resembled, firmHits) = await AnalyseAsync(Agrees, new CaseId("c-firm"));
-        var (none, noHits) = await AnalyseAsync(AgreesWithNone, new CaseId("c-none"));
+        var (resembled, firmAlerts) = await AnalyseAsync(Agrees, new CaseId("c-firm"));
+        var (none, noAlerts) = await AnalyseAsync(AgreesWithNone, new CaseId("c-none"));
 
-        Assert.Equal([$"WEB:{DocumentId}-F1"], firmHits);
-        Assert.Empty(noHits);
+        Assert.Equal([$"WEB:{DocumentId}-F1"], firmAlerts);
+        Assert.Empty(noAlerts);
         Assert.Equal(resembled, none);
         Assert.All(new[] { Agrees, AgreesWithNone, "永泰", Reference }, marker => Assert.DoesNotContain(marker, resembled, StringComparison.Ordinal));
         var body = resembled[(resembled.IndexOf('{', StringComparison.Ordinal))..];

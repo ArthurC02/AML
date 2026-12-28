@@ -1,7 +1,5 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
-using Aml.Core.Cases;
-using Aml.Core.Cases.State;
 using Aml.Core.Search;
 using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases.CaseJobs;
@@ -58,7 +56,7 @@ public sealed class SearchRunStateTests : SearchJobTestBase
     public async Task Only_an_analysed_case_gets_a_search_and_each_request_is_a_run_of_its_own()
     {
         var caseId = await CaseAsync();
-        await _cases.CreateAsync(new CaseRecord(new CaseId("case-r0"), "s-r0", new TriggerEventId("e-r0"), CaseStatus.Open, 0, null, T0, T0), Ct);
+        await _cases.CreateAsync(CaseRevisions.Opened("case-r0", "e-r0"), Ct);
         var searches = Finding();
 
         Assert.Null(await searches.SubmitAsync(new CaseId("case-r0"), Ct));
@@ -97,7 +95,7 @@ public sealed class SearchRunStateTests : SearchJobTestBase
     public async Task A_write_intent_round_trips_only_from_the_lease_owner()
     {
         var run = (await Finding().SubmitAsync(await CaseAsync(), Ct))!;
-        await _db.HoldAsync(run, Ct);
+        await _db.HoldAsync(run.JobId, Ct);
         var intent = new SearchWriteIntent(3, [new("搜尋網頁_a.json", "AB"), new("搜尋網頁_b.json", "CD")]);
         Assert.False(await _searches.SaveIntentAsync(run.SearchId, intent, "another", Ct));
         Assert.Null(await _searches.GetIntentAsync(run.SearchId, Ct));

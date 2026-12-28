@@ -82,7 +82,7 @@ public sealed class SecondLookSwitchTests
         using var classifier = Assert.Single(services.GetServices<IStageReader>().OfType<OnnxStageClassifier>());
         var service = services.GetRequiredService<CaseService>();
         var c = await service.CreateAsync("second-look-off", new TriggerEventId("analyze"), Input(Indicts), ct);
-        var condition = Assert.Single(Assert.Single((await services.GetRequiredService<StoredCases>().GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Hits).Conditions);
+        var condition = Assert.Single(Assert.Single((await services.GetRequiredService<StoredCases>().GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Alerts).Conditions);
 
         Assert.Equal((Unknown, StageBasis.VoteMajority), (condition.LegalStage, condition.LegalStageBasis));
         Assert.Equal([StageVote.ReadersDisagree], condition.ReasonCodes);

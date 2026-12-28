@@ -1,7 +1,6 @@
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.SharedKernel;
 using static Aml.Tests.Unit.Cases.ScreenedPair;
 
 namespace Aml.Tests.Unit.Cases;
@@ -14,7 +13,7 @@ public class Article22Tests
     {
         var subject = Subject() with { Nationalities = subjectNationality };
         var profile = Profile("Politically Exposed Person") with { Citizenship = profileCitizenship };
-        return DispositionPolicy.Recommend(subject, profile, conditions, Identity(decision), hasNews: false, TestDates.AsOf);
+        return DispositionPolicy.Recommend(new(subject, profile, conditions, HasNews: false), Identity(decision), TestDates.AsOf);
     }
 
     private static SourceCondition Condition(ListType type, AmlRelevance? relevance = null) => ScreenedPair.Condition(type, relevance: relevance);
@@ -26,7 +25,7 @@ public class Article22Tests
     {
         var d = Recommend([subject], [profile], IdentityDecision.Review, Condition(ListType.Pep));
         Assert.Null(d.Recommendation);
-        Assert.DoesNotContain(DispositionPolicy.ConfirmNationality, d.PendingChecks);
+        Assert.DoesNotContain(DispositionPolicy.ConfirmNationality, d.PendingVerifications);
     }
 
     [Fact]
@@ -34,7 +33,7 @@ public class Article22Tests
     {
         var missing = Recommend([], ["VN"], IdentityDecision.Review, Condition(ListType.Pep));
         Assert.Null(missing.Recommendation);
-        Assert.Equal(DispositionPolicy.ConfirmNationality, missing.PendingChecks[0]);
+        Assert.Equal(DispositionPolicy.ConfirmNationality, missing.PendingVerifications[0]);
         Assert.Null(Recommend(["VN"], ["MYANMAR (BURMA)"], IdentityDecision.Review, Condition(ListType.Pep)).Recommendation);
     }
 
@@ -78,17 +77,18 @@ public class Article22Tests
         var d = Recommend(Nationality(subject), Nationality(profile), decision, [.. conditions.Select(Parse)]);
         Assert.Equal(expected, d.Recommendation);
         Assert.Equal(reasons, d.ReasonCodes);
-        Assert.DoesNotContain(DispositionPolicy.ConfirmNationality, d.PendingChecks);
+        Assert.DoesNotContain(DispositionPolicy.ConfirmNationality, d.PendingVerifications);
     }
 
     [Theory]
     [InlineData(IdentityDecision.Match, new[] { "ART22_NOT_DETERMINED" })]
-    [InlineData(IdentityDecision.ProbableMatch, new[] { "ART22_RULING_20261014_MAY_APPLY", "ART22_NOT_DETERMINED" })]
+    [InlineData(IdentityDecision.Review, new[] { "ART22_RULING_20261014_MAY_APPLY", "ART22_NOT_DETERMINED" })]
     public void The_2026_10_14_ruling_flag_is_never_on_a_match(IdentityDecision decision, string[] reasons)
     {
-        var identity = Identity(decision, Stage3Rows.NoSupport) with { ReasonCodes = [ReasonCodes.NoBilateralDirectIdentifier] };
-        var d = DispositionPolicy.Recommend(Subject() with { Nationalities = ["TW"] }, Profile("Sanctions Lists"),
-            [Condition(ListType.Sanction) with { Status = ConditionStatus.Unknown }], identity, hasNews: false, TestDates.AsOf);
+        var open = IdentityResults.Undecided().Noting([ReasonCodes.NoBilateralDirectIdentifier]);
+        var identity = decision == IdentityDecision.Match ? open.MatchedByWeight(IdentityResults.Weight) : open;
+        var d = DispositionPolicy.Recommend(new(Subject() with { Nationalities = ["TW"] }, Profile("Sanctions Lists"),
+            [Condition(ListType.Sanction) with { Status = ConditionStatus.Unknown }], HasNews: false), identity, TestDates.AsOf);
         Assert.Equal(reasons, d.ReasonCodes);
     }
 

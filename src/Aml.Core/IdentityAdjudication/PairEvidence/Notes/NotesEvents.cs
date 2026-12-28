@@ -200,13 +200,14 @@ public static partial class NotesEvents
 
     private static IEnumerable<PartialDate> ToDates(Match m)
     {
-        int? month = m.Groups["m"].Success ? Array.IndexOf(Months, m.Groups["m"].Value[..3].ToUpperInvariant()) + 1
-            : m.Groups["n"].Success ? int.Parse(m.Groups["n"].ValueSpan, provider: CultureInfo.InvariantCulture) : null;
-        int? day = m.Groups["d"].Success ? int.Parse(m.Groups["d"].ValueSpan, provider: CultureInfo.InvariantCulture) : null;
-        return YearGroups.Where(g => m.Groups[g].Success).Select(g => m.Groups[g].Value)
-            .Select(year => PartialDate.Parse(month is null ? year : day is null ? $"{year}-{month}" : $"{year}-{month}-{day}"))
-            .OfType<PartialDate>();
+        var month = m.Groups["m"].Success ? Array.IndexOf(Months, m.Groups["m"].Value[..3].ToUpperInvariant()) + 1 : Number(m, "n");
+        var day = month is null ? null : Number(m, "d");
+        var monthAndDay = string.Concat(new[] { month, day }.OfType<int>().Select(part => $"-{part}"));
+        return YearGroups.Where(g => m.Groups[g].Success).Select(g => PartialDate.Parse(m.Groups[g].Value + monthAndDay)).OfType<PartialDate>();
     }
+
+    private static int? Number(Match m, string group) =>
+        m.Groups[group].Success ? int.Parse(m.Groups[group].ValueSpan, provider: CultureInfo.InvariantCulture) : null;
 
     private static readonly string[] YearGroups = ["y", "y2"];
 

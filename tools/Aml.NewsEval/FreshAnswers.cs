@@ -1,7 +1,5 @@
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 
-// One document, one ONNX model. Reuse the pure head outputs only. The reader
-// still chooses and orders its own questions separately for each Profile.
 internal sealed class FreshAnswers(INewsModel model, string document) : INewsModel
 {
     private IReadOnlyList<TaggedSpan>? tags;
@@ -46,9 +44,14 @@ internal sealed class FreshAnswers(INewsModel model, string document) : INewsMod
             !one.Select(x => x["k"]).SequenceEqual([1f, 2f, 1f]) ||
             !two.Select(x => x["k"]).SequenceEqual([2f, 3f, 1f]))
             throw new InvalidDataException();
+        CheckWrongDocument(first);
+    }
+
+    private static void CheckWrongDocument(FreshAnswers answers)
+    {
         try
         {
-            first.Events("y", [("a", "p")]);
+            answers.Events("y", [("a", "p")]);
         }
         catch (InvalidDataException)
         {

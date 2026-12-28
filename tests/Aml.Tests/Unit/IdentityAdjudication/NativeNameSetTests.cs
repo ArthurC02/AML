@@ -65,7 +65,7 @@ public class NativeNameSetTests
     [Fact]
     public void Signals_per_probe()
     {
-        Assert.Equal(Probes.Select(x => x.Same ? !x.Folded : true), Probes.Select(x => Run(x).Signal));
+        Assert.Equal(Probes.Select(x => !x.Same || !x.Folded), Probes.Select(x => Run(x).Signal));
         Assert.Equal((10, 1, 30), (Probes.Count(x => !x.Same), Probes.Count(x => x.Same && !x.Folded), Probes.Count(x => x.Folded)));
     }
 

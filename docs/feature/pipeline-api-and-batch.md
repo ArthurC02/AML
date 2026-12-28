@@ -6,7 +6,7 @@ How a Case is created, analysed, served, batched and stored. What a Case is, and
 
 ### Case lifecycle
 
-[Case states](../domain/case-and-explanation.md#case-states) and complete and incomplete [revisions](../domain/case-and-explanation.md#revisions): `CaseLifecycle.AfterAnalysis` recomputes the status after an analysis, with the rules of the [hard conflict gate](identity-adjudication.md#hard-conflict-gate), the [match weight](identity-adjudication.md#calibration-weight) and the pages the Case named (`RequestedDocuments.NotRead`) for `CLOSED`; `CaseLifecycle.IsComplete` tells a complete revision by its Case result. Queued, running and failed work is the job's status ([durable batch execution](#durable-batch-execution)).
+[Case states](../domain/case-and-explanation.md#case-states) and complete and incomplete [revisions](../domain/case-and-explanation.md#revisions): `CaseRecord.Accept` gives the Case after an analysis, its status recomputed with the rules of the [hard conflict gate](identity-adjudication.md#hard-conflict-gate), the [match weight](identity-adjudication.md#calibration-weight) and the pages the Case named (`RequestedDocuments.NotRead`) for `CLOSED`; `CaseAnalysis.IsComplete` tells a complete analysis by its Case result (`CaseAnalysis.CaseResult`). A `CaseRecord` in a state those rules exclude is not built. Queued, running and failed work is the job's status ([durable batch execution](#durable-batch-execution)).
 
 ### Version model
 
@@ -14,7 +14,7 @@ How a Case is created, analysed, served, batched and stored. What a Case is, and
 - An authorized manual re-analysis is `POST /api/v1/cases/{caseId}/analyses`. The other revisions come from a job: `SEARCH_WEB`, `PIN_CASE_DOCUMENTS` or `LOOK_UP_JUDGMENTS` ([job types](#durable-batch-execution)).
 - A revision is the Case's current revision + 1, allocated optimistically: the primary key of `case_analysis` rejects a number another analysis already took. `CaseService` then re-reads the Case, recomputes the number, status and changes, and tries again, at most `CaseService.MaxRevisionAttempts` (3) times before failing (`RevisionConflictException`, `409 REVISION_CONFLICT`, nothing written).
 - A job's re-analysis does not retry this way: it reads the Case before its latest input, so a revision that took its number may carry newer input. Its revision is not written and the job is deferred (`INPUT_SUPERSEDED`), so a lost race neither spends the retry budget nor dead-letters, and the next run reads the new input.
-- A revision and its input files are written in one transaction ([atomic writes](#atomic-writes)). `Case.AcceptAnalysis` moves the Case only while `current_revision < @revision`, so a late result never does.
+- A revision and its input files are written in one transaction ([atomic writes](#atomic-writes)). `Case.AcceptAnalysis` writes the Case only while `current_revision` is the revision the change was made from, and the primary key refuses a taken revision number, so a late result never moves it.
 
 ### Idempotency and late results
 
@@ -44,7 +44,7 @@ The rules: [case and explanation: decision records](../domain/case-and-explanati
 
 1. The input is gathered (`CaseInputGathering`, or a job from the Case's latest input) and read into a `CaseInput`: the screened subject, the candidate rows, the Profiles with their news, the pinned pages and judgments, and the findings.
 2. The stage readings of the attached news are awaited (`INewsStageReadings`).
-3. `CaseAnalyzer` (pure) forms the hits (candidate rows merged per Profile, the list search's candidates, page persons and firms), and for each its source conditions, evidence and identity decision, pair result, leaning and priority, and advisory recommendation.
+3. `CaseAnalyzer` (pure) forms the alerts (candidate rows merged per Profile, the list search's candidates, page persons and firms), and for each its source conditions, evidence and identity decision, pair result, leaning and priority, and advisory recommendation.
 4. The explanation and the evidence score are built from that result (`ExplanationBuilder`, `ScoringRule`).
 5. `CaseService` writes the revision and publishes it when it is complete.
 
@@ -57,7 +57,7 @@ The rules: [case and explanation: decision records](../domain/case-and-explanati
 | ProfileLineage | once an analysis, before its write attempts: one query over the Case's Profiles for the latest list version holding each file's content (`List.ProfileContentVersions`); a host without a list store records every Profile as from the Case's files |
 | CaseIntake | `POST /api/v1/cases`, `…/analyses` and `/api/v1/batches`: the endpoints check the request's shape and map a refusal (`IntakeRefusal`) to its problem, a multipart upload's files handed over unread; it does the rest through the services here |
 | CaseInputGathering | in order: the named pages pinned (so a page refused answers before a file); the upload's files read; the list search (`CaseListSearch`); the `pageUrls` received in one call. A batch item's files are read only when it asks for the search |
-| CaseListSearch | the subject's search documents (`IdentityDecisionPolicy.SearchDocuments`), `ListService`'s search, and the files that pin it (`名單搜尋.json`, the Profile text of each candidate the caller did not send) |
+| CaseListSearch | the subject's search identifications (`IdentityDecisionPolicy.SearchIdentifications`), `ListService`'s search, and the files that pin it (`名單搜尋.json`, the Profile text of each candidate the caller did not send) |
 | CaseCandidates | `/api/v1/cases/{caseId}/candidates`, from the latest input's candidate table or its kept list search |
 | ListService | `/api/v1/profiles`, and a subject's candidates with the texts of those evaluated, from one list version (`SearchAsync`) |
 | BatchService | the caller's side of a batch: submit, read, rerun; it names no job type's owner |
@@ -94,7 +94,7 @@ POST /api/v1/cases
 POST /api/v1/cases/{caseId}/analyses
 POST /api/v1/cases/search                {subjectRef?, triggerEventId?, pageSize?, pageToken?}
 GET  /api/v1/cases/{caseId}?view=full|summary
-GET  /api/v1/cases/{caseId}/hits/{hit}?view=detail|summary&revision=
+GET  /api/v1/cases/{caseId}/alerts/{alert}?view=detail|summary&revision=
 GET  /api/v1/cases/{caseId}/revisions
 GET  /api/v1/cases/{caseId}/revisions/{revision}
 GET  /api/v1/cases/{caseId}/report?view=summary|full&revision=&format=xlsx
@@ -129,7 +129,7 @@ Every route is in the group `/api/v1` (`BusinessApi.Root`, the prefix's one home
 - Every enum a response, the report or a stored record writes, and every closed set of string codes, is a kind with an entry for each value (`CodeCatalogFileTests` reads every `enum` of the contract snapshots, `CodeCatalogTests` holds each string set).
 - An entry is keyed by its kind and code together, since one spelling can be a code of several kinds (`CONFLICT` a comparison status, an evidence direction and an assumption). `GET /api/v1/codes/{code}` then needs `kind=`, and without it answers `400` naming the kinds.
 
-**The OpenAPI document.** Every operation has a unique `operationId`, one tag for its business area (`Cases`, `Batches`, `Profiles`, `Sources` or `Reference data`) and a description of what it does and the rules that apply. The examples are the GC-03 Case and hit summaries (`src/Aml.Api/Examples`) with made-up ids and names, checked against the Golden Case, and an invented search run and judgment lookup; the full views have none, since they hold identifier values. The document and the published schemas are kept as contract snapshots.
+**The OpenAPI document.** Every operation has a unique `operationId`, one tag for its business area (`Cases`, `Batches`, `Profiles`, `Sources` or `Reference data`) and a description of what it does and the rules that apply. The examples are the GC-03 Case and alert summaries (`src/Aml.Api/Examples`) with made-up ids and names, checked against the Golden Case, and an invented search run and judgment lookup; the full views have none, since they hold identifier values. The document and the published schemas are kept as contract snapshots.
 
 **Creating and re-analysing.** `POST /api/v1/cases` takes multipart form fields (`subjectRef`, `triggerEventId`, `files`, optional repeated `documentIds` and `pageUrls`, optional `searchList`) or a JSON body shaped as one batch item (`{subjectRef, triggerEventId, files: {name: text}, documentIds?, pageUrls?, searchList?}`); `POST …/analyses` takes `files`, `documentIds` and `searchList` as multipart.
 
@@ -161,21 +161,21 @@ encodingFallback[]  file names that are not UTF-8 and were read as CP950, import
 
 - `POST /api/v1/profiles/search` (`INDEX_SEARCH`) and `GET /api/v1/cases/{caseId}/candidates` (`source=table`, the default: the Case's own candidate table, `CONTROLLED_SET`; `source=search`: the list search kept with its latest input) return candidates with `profileId`, `profileKey`, `matchedName`, `route`, `score`, `mode` and `truncated`, at most `top` (1 to 100, default 10). `truncated` is true on every candidate when the result holds fewer Profiles than matched, or more than `top` because exact alias and reading matches are never cut. The index is built from one list version (read before and after its Profiles; a list still changing after three reads is `503 LIST_CHANGING`) and rebuilt on the first search after a capture.
 - `GET /api/v1/profiles/{profileId}` returns one captured Profile, at its latest version unless `?version=` names another, with or without the `DJ:` prefix. `view=summary` leaves out dates of birth and death, documents, other identifiers, addresses, relationships and sources.
-- `GET /api/v1/profiles/merges` returns `{ groups, rejected }`. Each group has `profileIds`, `profileKeys`, `edges` (each accepted merge with `a`, `b`, `basis` and `documentKey`) and `basis`; `rejected` lists every link of a would-be group that merges nothing, with `conflict`: `MERGE_GENDER_CONFLICT(a,b)`, `MERGE_DOB_CONFLICT(a,b)` or `OVERSIZED_GROUP` ([Profile-level deduplication](identity-adjudication.md#profile-level-deduplication)).
+- `GET /api/v1/profiles/merges` returns `{ groups, rejected }`. Each group has `profileIds`, `profileKeys`, `edges` (each accepted merge with `a`, `b`, `basis` and `identificationKey`) and `basis`; `rejected` lists every link of a would-be group that merges nothing, with `conflict`: `MERGE_GENDER_CONFLICT(a,b)`, `MERGE_DOB_CONFLICT(a,b)` or `OVERSIZED_GROUP` ([Profile-level deduplication](identity-adjudication.md#profile-level-deduplication)).
 - The texts of the whole list are kept in memory with the index, so that a search returns texts of the version it searched; when the list grows too large for that, the texts are to be read from the store by id and version.
 
 ## Views
 
-A Case, a hit and a Profile are returned whole by default; `view=summary` leaves detail out and never adds any (`Core/Cases/State/CaseViews`, pure functions over the stored revision). The full views hold identifier values; the summaries hold no field marked `IDENTIFIER` and, of the `PERSONAL` fields, only names ([data classification](system-overview.md#data-classification)).
+A Case, an alert and a Profile are returned whole by default; `view=summary` leaves detail out and never adds any (`Core/Cases/State/CaseViews`, pure functions over the stored revision). The full views hold identifier values; the summaries hold no field marked `IDENTIFIER` and, of the `PERSONAL` fields, only names ([data classification](system-overview.md#data-classification)).
 
 - **Case**: the Case record, the full record of its effective revision (`effective`, left out when there is none) and the link to its revision list.
-- **Case summary** (also returned by `POST /api/v1/cases` and `POST …/analyses`): the Case's ids and status, the effective revision and its time, the case result, a conclusion sentence (`案件結果 <label>（<case result>，revision <n>）：<hits> 個 hit，<label> <k> 個…`, counted by [result label](#result-labels), followed by `；revision <m> 未完成，未取代此結果` when a newer revision is not complete, `newerRevisionIncomplete`) and one line per hit. HIT pairs come first, then the rest by review priority, then hit number; at most 10 are listed and the rest counted in `omitted`, so a HIT is never omitted while a non-HIT line is listed. Without an effective revision the conclusion says why and `revision` links the latest one.
+- **Case summary** (also returned by `POST /api/v1/cases` and `POST …/analyses`): the Case's ids and status, the effective revision and its time, the case result, a conclusion sentence (`案件結果 <label>（<case result>，revision <n>）：<alerts> 個警示，<label> <k> 個…`, counted by [result label](#result-labels), followed by `；revision <m> 未完成，未取代此結果` when a newer revision is not complete, `newerRevisionIncomplete`) and one line per alert. HIT pairs come first, then the rest by review priority, then alert number; at most 10 are listed and the rest counted in `omitted`, so a HIT is never omitted while a non-HIT line is listed. Without an effective revision the conclusion says why and `revision` links the latest one.
   `judgmentLookup` (status, `complete`, `incomplete`, `coverage`) and `webSearch` (status, `documentsNotRead`) say what the Case's latest [judgment lookup](external-sources.md#the-judgment-lookup-of-a-case) and [grounding search](external-sources.md#grounding-search-source-3) did not check. They are the runs' own, not the effective revision's: a run queued or failed shows, and so does one that wrote no revision.
-- **Hit** (`view=detail`): the full hit explanation ([explanation contents](#explanation-contents)).
-- **Hit summary**: the Profile, the source condition types that are HIT, the identity decision with its hard conflict or stage 3 row and its reason codes, the pair result and priority, up to 3 decisive pieces of evidence (group, status, strength and code, without the compared values) and `wouldChangeIf`. Decisive is: DOCUMENT for a direct document MATCH; DATE_OF_BIRTH for a [direct name and birth MATCH](identity-adjudication.md#direct-name-and-birth-match); the strongest support for stage 3 rows 2 to 5; otherwise the conflicts whose code appears in the hit's reason codes, in that order. A rule with no evidence of its own lists none; on row 6 without conflicts the note 「僅前提條件相符」 stands in.
+- **Alert** (`view=detail`): the full alert explanation ([explanation contents](#explanation-contents)).
+- **Alert summary**: the Profile, the source condition types that are HIT, the identity decision with its hard conflict or stage 3 row and its reason codes, the pair result and priority, up to 3 decisive pieces of evidence (group, status, strength and code, without the compared values) and `wouldChangeIf`. Decisive is: DOCUMENT for a direct document MATCH; DATE_OF_BIRTH for a [direct name and birth MATCH](identity-adjudication.md#direct-name-and-birth-match); the strongest support for stage 3 rows 2 to 5; otherwise the conflicts whose code appears in the alert's reason codes, in that order. A rule with no evidence of its own lists none; on row 6 without conflicts the note 「僅前提條件相符」 stands in.
 - **Revision**: the full record of one revision, the explanation and audit view: result, explanation, lineage and data quality. `GET …/revisions` lists every revision with its time, case result, whether it is effective and how many changes it made.
 
-The hit views read the effective revision unless `?revision=` names another; any other `view` is `INVALID_REQUEST`. Views and revision records leave out null fields; the summaries also leave out empty lists.
+The alert views read the effective revision unless `?revision=` names another; any other `view` is `INVALID_REQUEST`. Views and revision records leave out null fields; the summaries also leave out empty lists.
 
 - A Case summary reads the latest lookup and search runs before it reads the Case, so that a run shown as completed has its revision in the Case shown with it.
 
@@ -198,7 +198,7 @@ Every 4xx and 5xx response is an RFC 9457 problem (`application/problem+json`): 
 | `DOCUMENT_UNUSABLE` | 400 | `documentIds` names a page that is unknown, `REFUSED` or `FAILED`; `errors[]` gives `{parameter: "documentIds", documentId, status, problem}` per page; for a batch, any item's page refuses the whole batch |
 | `DOCUMENT_NOT_READY` | 409 | `documentIds` names a page still `PENDING` (and none unusable); fix: wait until `GET /api/v1/documents/{documentId}` says `READ` |
 | `REVISION_CONFLICT` | 409 | `POST …/analyses` while other analyses of the Case take its revision number at each attempt ([version model](#version-model)); fix: send the same request again |
-| `NOT_FOUND` | 404 | an unknown case, revision, hit, batch, Profile, page, search or lookup run (or one of another Case), code or schema, or no such route; a search or lookup asked for a Case without an analysis |
+| `NOT_FOUND` | 404 | an unknown case, revision, alert, batch, Profile, page, search or lookup run (or one of another Case), code or schema, or no such route; a search or lookup asked for a Case without an analysis |
 | `SEARCH_NOT_CONFIGURED` | 501 | a search on a host with no search provider and no `Platform:Url`; nothing queued |
 | `LOOKUP_NOT_CONFIGURED` | 501 | a judgment lookup on a host without `Platform:Url`; nothing queued, and not an answer that no judgment names the customer |
 | `HTTP_ERROR` | other 4xx | e.g. a method the route does not allow |
@@ -218,7 +218,7 @@ The OpenAPI document declares these problem statuses for each operation, each as
 | `reanalyzeCase` | 400, 404, 408, 409, 413, 415, 500, 503 |
 | `findCases` | 400, 408, 413, 415, 500 |
 | `getCase` | 400, 404, 500 |
-| `getHit` | 400, 404, 500 |
+| `getAlert` | 400, 404, 500 |
 | `listCaseCandidates` | 400, 404, 500 |
 | `listRevisions` | 404, 500 |
 | `getRevision` | 404, 500 |
@@ -260,7 +260,7 @@ A file is at most 5 MB: a multipart file by its own bytes, a file sent as JSON t
 
 ### Published schemas
 
-The stored analysis result and explanation, each revision's lineage and quality, and the [views](#views) are Core records serialized with `AmlJson.Options` (camelCase, enums as UPPER_SNAKE strings, nulls left out). Their JSON Schemas are generated from the records with the .NET `JsonSchemaExporter` and served by `GET /api/v1/schemas/{name}`: `case-analysis`, `case-explanation`, `analysis-lineage`, `analysis-quality` and `revision`, and the views `case-detail`, `case-summary`, `hit-summary`, `revision-line` and `case-page`. The schemas are the reference for field names and meanings; the sections below say only what a schema does not.
+The stored analysis result and explanation, each revision's lineage and quality, and the [views](#views) are Core records serialized with `AmlJson.Options` (camelCase, enums as UPPER_SNAKE strings, nulls left out). Their JSON Schemas are generated from the records with the .NET `JsonSchemaExporter` and served by `GET /api/v1/schemas/{name}`: `case-analysis`, `case-explanation`, `analysis-lineage`, `analysis-quality` and `revision`, and the views `case-detail`, `case-summary`, `alert-summary`, `revision-line` and `case-page`. The schemas are the reference for field names and meanings; the sections below say only what a schema does not.
 
 - Every field carries a description, taken from `[Description]` on the record. Every id is a string, none of a list null.
 - `schemaVersion` is in every stored result and explanation and in the schema `$id` (`aml:CaseAnalysis:v<schemaVersion>`). A changed record raises it (an added optional field does not), and the PoC database is rebuilt ([structure](#structure)).
@@ -287,17 +287,19 @@ One per evidence group, on `IdentityResult`:
 | `UNCERTAIN` | both present but ambiguous, from different periods or period unknown; direction is NEUTRAL |
 | `SUBJECT_MISSING` / `PROFILE_MISSING` | one side has no value; no other status is allowed then |
 
-The direction `PREREQUISITE` marks NAME, NATIONALITY and GENDER evidence: compared and shown, never counted as support ([identity adjudication](identity-adjudication.md#hit-prerequisites-and-direct-identifiers)). `sources`, on text-read evidence only (`STATED_*`, the `AGE_IMPLAUSIBLE_AT_DOCUMENT` hint), names the documents it rests on by the explanation's source ids (`DOC1`, `<key>#news-2`, a page id, `<key>#notes`).
+The direction `PREREQUISITE` marks NAME, NATIONALITY and GENDER evidence: compared and shown, never counted as support ([identity adjudication](identity-adjudication.md#alert-prerequisites-and-direct-identifiers)). `sources`, on text-read evidence only (`STATED_*`, the `AGE_IMPLAUSIBLE_AT_DOCUMENT` hint), names the documents it rests on by the explanation's source ids (`DOC1`, `<key>#news-2`, a page id, `<key>#notes`).
 
 ### IdentityResult
 
-The identity decision of one hit. The first of `reasonCodes` is the deciding one. `stage3Row` (1 to 6) is null for a direct MATCH, a hard conflict and some non-Person records; `hardConflict` is the gate's code. `matchWeight`, for a person against a Person record only, holds the parameter set's version, the total in bits and one term a compared group; never a probability.
+The identity decision of one alert. The first of `reasonCodes` is the deciding one. `stage3Row` (1 to 6) is null for a direct MATCH, a hard conflict and some non-Person records; `hardConflict` is the gate's code. `matchWeight`, for a person against a Person record only, holds the parameter set's version, the total in bits and one term a compared group; never a probability.
+
+A result is made only through the named ways of `IdentityResult`, one per kind of conclusion (`IdentityBasis`); a combination no rule gives is refused. A stored result is read by what it says, not by today's rules, so a revision stays readable when a gate rule is validated or withdrawn; only one that contradicts itself is refused: a missing member, no reason code, a hard conflict beside a MATCH, a conclusion its deciding code does not name, a weight conclusion without its weight. A withdrawn concluding rule therefore keeps its code. The basis is not stored: it follows from `decision`, `hardConflict` and `reasonCodes`, and the Case's rules ask the result by question, not by code.
 
 `Identity:FellegiSunterParameters` names a JSON file that replaces the default parameter set at startup; the file may be partial (each field it leaves out takes the default's value, a `levels` object replaces the whole table), and one that is not a valid set stops the start ([calibration weight](identity-adjudication.md#calibration-weight)).
 
 ### SourceConditionResult
 
-The record is `SourceCondition`, one condition of a hit, at `conditions`. `type` is the bank's list type, `UNKNOWN` an unmapped source category ([list types](../domain/screening-and-sources.md#list-types), [risk categories](../domain/screening-and-sources.md#risk-categories), [legal stage](../domain/screening-and-sources.md#legal-stage)). `basis` is `FLAG`, `CATEGORY_MAPPING`, `UNMAPPED`, `DOCUMENT_READING` (a received page's person) or `PAGE_JUDGMENT` (a firm its judgment names). `program` and `jurisdiction` are those of a SANCTION with a confirmed measure. `legalStageBasis` names the rule that read the stage, null exactly when the stage is UNKNOWN; the explanation shows it as `法律階段 CONVICTED（依據：<name>（<code>））` ([stage from attached news](watchlist-and-adverse-information.md#stage-from-attached-news)). `amlRelevance` feeds [Article 22 ②](../domain/screening-and-sources.md#article-22-2-adverse-news-unrelated-to-mltfpf).
+The record is `SourceCondition`, one condition of an alert, at `conditions`. `type` is the bank's list type, `UNKNOWN` an unmapped source category ([list types](../domain/screening-and-sources.md#list-types), [risk categories](../domain/screening-and-sources.md#risk-categories), [legal stage](../domain/screening-and-sources.md#legal-stage)). `basis` is `FLAG`, `CATEGORY_MAPPING`, `UNMAPPED`, `DOCUMENT_READING` (a received page's person) or `PAGE_JUDGMENT` (a firm its judgment names). `program` and `jurisdiction` are those of a SANCTION with a confirmed measure. `legalStageBasis` names the rule that read the stage, null exactly when the stage is UNKNOWN; the explanation shows it as `法律階段 CONVICTED（依據：<name>（<code>））` ([stage from attached news](watchlist-and-adverse-information.md#stage-from-attached-news)). `amlRelevance` feeds [Article 22 ②](../domain/screening-and-sources.md#article-22-2-adverse-news-unrelated-to-mltfpf).
 
 ### ScreeningAssessment
 
@@ -309,11 +311,11 @@ The matrix: [screening and sources](../domain/screening-and-sources.md#combinati
 
 #### Result labels
 
-The labels: [screening and sources: result labels](../domain/screening-and-sources.md#result-labels). One function words a result, `Cases/Assessment/ResultLabels.Of`, and a pair's result with its [leaning](../domain/screening-and-sources.md#leaning-of-a-review), `ResultLabels.Of(result, leaning)`; no other word table exists. The leaning is decided once, by `AssessmentPolicy.Assess` (`PairAssessment.Leaning`, beside its reason code), and carried as the hit's `leaning` and as each side's `fromLeaning` / `toLeaning` of a change. A pair's result worded for a person reads the second function; a Case result, and the counts of the Case summary (in the order of `ResultLabels.InOrder`), the first. Every result code is in the code catalog named by its label: `HIT`, also a condition status, in its single `CONDITION_STATUS` entry, the others as `SCREENING_RESULT`.
+The labels: [screening and sources: result labels](../domain/screening-and-sources.md#result-labels). One function words a result, `Cases/Assessment/ResultLabels.Of`, and a pair's result with its [leaning](../domain/screening-and-sources.md#leaning-of-a-review), `ResultLabels.Of(result, leaning)`; no other word table exists. The leaning is decided once, by `AssessmentPolicy.Assess` (`PairAssessment.Leaning`, beside its reason code), and carried as the alert's `leaning` and as each side's `fromLeaning` / `toLeaning` of a change. A pair's result worded for a person reads the second function; a Case result, and the counts of the Case summary (in the order of `ResultLabels.InOrder`), the first. Every result code is in the code catalog named by its label: `HIT`, also a condition status, in its single `CONDITION_STATUS` entry, the others as `SCREENING_RESULT`.
 
 ### DispositionRecommendation
 
-The advisory [recommendation](../domain/screening-and-sources.md#disposition-recommendation): `ON_LIST` or `NOT_ON_LIST`, null when no rule resolves the pair; its reason codes; `advisory`, always true. `pendingChecks` lists each triggered [verification check](../domain/screening-and-sources.md#verification-records) as a code, and `CONFIRM_NATIONALITY`, with or without a recommendation; no type holds a check's result, since the checks are performed and recorded outside the system.
+The advisory [recommendation](../domain/screening-and-sources.md#disposition-recommendation): `ON_LIST` or `NOT_ON_LIST`, null when no rule resolves the pair; its reason codes; `advisory`, always true. `pendingVerifications` lists each triggered [verification check](../domain/screening-and-sources.md#verifications) as a code, and `CONFIRM_NATIONALITY`, with or without a recommendation; no type holds a check's result, since the checks are performed and recorded outside the system.
 
 ### Field value state
 
@@ -321,7 +323,7 @@ An input field that can be absent or unclear carries a state: `FieldValue` (the 
 
 ### Explanation contents
 
-What a hit's explanation holds: [case and explanation](../domain/case-and-explanation.md#what-a-hits-explanation-holds). `ExplanationBuilder` decides which sentence a hit gets and with what values; the sentences are pure members of `SummarySentences`, the nine fields' names and values of `ComparisonWords`. What the record adds to the rule:
+What an alert's explanation holds: [case and explanation](../domain/case-and-explanation.md#what-an-alerts-explanation-holds). `ExplanationBuilder` decides which sentence an alert gets and with what values; the sentences are pure members of `SummarySentences`, the nine fields' names and values of `ComparisonWords`. What the record adds to the rule:
 
 - `wouldChangeIf`: an agreeing document that would be a direct document match, a full birth date more than two years off, or a different valid national identity number where the gate would close it, has no `stage3Row`, since stage 1 concludes ([contrastive explanation](identity-adjudication.md#contrastive-explanation)).
 - `evidenceScore` ([scoring rule](scoring-rule.md#explanation)): one row per evidence group and per source condition, the notes by code, the sums, and the policy version with its approval (`PROPOSED`).
@@ -337,16 +339,16 @@ A decision is worded with its code in brackets: `身分判斷：很可能是同�
 Each revision is stored with:
 
 - **lineage** (what it records: [case and explanation: lineage](../domain/case-and-explanation.md#lineage)): each input file's SHA-256; each Profile's source, `LIST_DATABASE` with the list version or `CASE_FILES`; `StoredFormat.Version`; the analysis date `as_of`, the bank's local date in `Analysis:TimeZone` ([real dates](identity-adjudication.md#real-dates)); `news_model_version` and `documents_json`, else null; the name statistics with the factor and limit of the [common-name guard](identity-adjudication.md#direct-name-and-birth-match) (`name_frequency_json`); `match_weight_parameters`; `score_policy_version`;
-- **quality**: comparison cells in total and by missing, uncertain and conflict, with their rates; Profiles not evaluated; data quality findings counted by code, once per hit. The Golden metrics use the same function (`AnalysisQuality.Of`).
+- **quality**: comparison cells in total and by missing, uncertain and conflict, with their rates; Profiles not evaluated; data quality findings counted by code, once per alert. The Golden metrics use the same function (`AnalysisQuality.Of`).
 
 ## Case report
 
-`GET /api/v1/cases/{caseId}/report` returns the report of the effective revision, or `?revision=`, in the format `?format=` names (`xlsx`, the default and the one built; [decisions: business API, data and case report](../decisions.md#business-api-data-and-case-report)). The report is built once and knows no format: `CaseReport.Of` (`Core/Cases/Report/`) restates the stored revision as twelve named tables and adds nothing; the view (`ReportView`) decides which columns it holds; every table's name, columns and fixed cell texts are in `CaseReport.Wording.cs`, those of the table about the report in `CaseReport.AboutWords.cs`. A sink writes it in one format (`ICaseReportSink` in `Services/Ports`, since a port taking a `Stream` is I/O that Core may not name); the xlsx sink, `Infra/Cases/Report/Xlsx/XlsxReportSink`, writes each table as a sheet with the standard library. The composition root registers the sinks. The hit number joins the tables:
+`GET /api/v1/cases/{caseId}/report` returns the report of the effective revision, or `?revision=`, in the format `?format=` names (`xlsx`, the default and the one built; [decisions: business API, data and case report](../decisions.md#business-api-data-and-case-report)). The report is built once and knows no format: `CaseReport.Of` (`Core/Cases/Report/`) restates the stored revision as twelve named tables and adds nothing; the view (`ReportView`) decides which columns it holds; every table's name, columns and fixed cell texts are in `CaseReport.Wording.cs`, those of the table about the report in `CaseReport.AboutWords.cs`. A sink writes it in one format (`ICaseReportSink` in `Services/Ports`, since a port taking a `Stream` is I/O that Core may not name); the xlsx sink, `Infra/Cases/Report/Xlsx/XlsxReportSink`, writes each table as a sheet with the standard library. The composition root registers the sinks. The alert number joins the tables:
 
 | Table | Rows |
 |---|---|
 | 說明 | the Case, its result as [label](#result-labels) and code, its conclusion and changes, the unread candidate rows by line and the number of named pages not read; lineage; quality counts and rates; and a data dictionary naming the field and meaning of every column |
-| 命中 | one per hit: Profile, list categories, HIT conditions, identity decision, stage 3 row, hard conflict, reason codes, pair result as label and code, review priority, Article 22 recommendation, findings, unknown fields, `wouldChangeIf`, the summary sentences, the evidence score's identity sum and its notes by code |
+| 警示 | one per alert: Profile, list categories, HIT conditions, identity decision, stage 3 row, hard conflict, reason codes, pair result as label and code, review priority, Article 22 recommendation, findings, unknown fields, `wouldChangeIf`, the summary sentences, the evidence score's identity sum and its notes by code |
 | 比對 | one per comparison row: field, the compared values (a missing one reads 無資料), status and difference |
 | 證據 | one per support and conflict item: group, direction, status, strength and detail |
 | 證據分數 | one per row of the [evidence score](scoring-rule.md#explanation); it decides nothing |
@@ -438,7 +440,7 @@ A handler reads its payload inside the attempt with `JobPayload.Read`: one that 
 | durability | the submit is durable; a job's own writes commit without a log sync ([group commit](#group-commit)). After a power loss the newest of them may be gone and the job runs again; one on its last attempt is dead-lettered (`LEASE_EXPIRED`) and needs a rerun |
 | operator rerun | `POST /api/v1/batches/{batchId}/rerun` gives dead-lettered items a fresh budget, except one submitted again since. In the same transaction, first, the `FAILED` search run of a rerun `SEARCH_WEB` goes back to `WAITING` when it had searched, else `QUEUED` (`Search.RequeueRerun`), and a `FAILED` judgment lookup to `QUEUED` (`JudgmentLookup.RequeueRerun`). A Case's page job and a page's `FETCH_PAGE` are queued under a batch of their own, named by `documentPinning.batchId` and by the page |
 
-**Missing stage answer.** When a configured stage model's answer is missing on any raised condition (HIT or UNKNOWN with `STAGE_READER_NO_ANSWER`, [a missing answer](../domain/screening-and-sources.md#a-missing-answer)) and the job has attempts left, `CaseService` writes no revision and the job is retried with `STAGE_NO_ANSWER` (`CaseLifecycle.StageAnswerMissing`); a spent language-model budget is a missing answer too. The last attempt writes the revision with the indicator, and the job succeeds: a model that is down leaves a revision a reviewer can see, not a `DEAD_LETTER`. Until then a batch item's new Case stays at revision 0 and the item reads `PENDING`, without a `caseId`. The synchronous endpoints write at once, with the indicator; the caller can re-analyse.
+**Missing stage answer.** When a configured stage model's answer is missing on any raised condition (HIT or UNKNOWN with `STAGE_READER_NO_ANSWER`, [a missing answer](../domain/screening-and-sources.md#a-missing-answer)) and the job has attempts left, `CaseService` writes no revision and the job is retried with `STAGE_NO_ANSWER` (`CaseAnalysis.StageAnswerMissing`); a spent language-model budget is a missing answer too. The last attempt writes the revision with the indicator, and the job succeeds: a model that is down leaves a revision a reviewer can see, not a `DEAD_LETTER`. Until then a batch item's new Case stays at revision 0 and the item reads `PENDING`, without a `caseId`. The synchronous endpoints write at once, with the indicator; the caller can re-analyse.
 
 **Workers and models.** With the ONNX models configured, a Case's attached news is read on the processor, from tenths of a second to seconds an item ([cost](watchlist-and-adverse-information.md#three-readers)). While the running jobs mostly wait on the language model, more workers finish a batch sooner; once the processor is saturated they add no throughput, and an attempt that passes `Batch:Timeout` is retried.
 
@@ -459,7 +461,7 @@ A handler reads its payload inside the attempt with `JobPayload.Read`: one that 
 
 **Idempotency keys**, unique across the job table:
 
-- `ANALYZE_CASE:{length of triggerEventId}:{triggerEventId}:{subjectRef}` (the length keeps a `:` inside a ref from making two alerts one key): a repeat is reported as a duplicate, not queued. A dead-lettered job gives its key up to the same item submitted again (user, 2026-12-24): the item is queued as a new job in the new batch, with its own files; the dead job stays `DEAD_LETTER` without key and payload, and a rerun of its batch leaves it. If the Case already has a revision, the new job succeeds naming it, and the files sent are not analysed: they go to `POST …/analyses`.
+- `ANALYZE_CASE:{length of triggerEventId}:{triggerEventId}:{subjectRef}` (the length keeps a `:` inside a ref from making two trigger events one key): a repeat is reported as a duplicate, not queued. A dead-lettered job gives its key up to the same item submitted again (user, 2026-12-24): the item is queued as a new job in the new batch, with its own files; the dead job stays `DEAD_LETTER` without key and payload, and a rerun of its batch leaves it. If the Case already has a revision, the new job succeeds naming it, and the files sent are not analysed: they go to `POST …/analyses`.
 - `SEARCH_WEB:{searchId}` and `LOOK_UP_JUDGMENTS:{lookupId}`: the id is random, so two requests are two runs.
 - `PIN_CASE_DOCUMENTS:{caseId}`: one a Case, so the same create sent again queues none; the Case's views find the job by it (`Job.GetByKey`).
 - `FETCH_PAGE:{documentId}:{UTC date}`.
@@ -525,7 +527,7 @@ SQLite for the PoC, replaced later by Microsoft SQL Server or Oracle; Dapper + D
 | `case_input` | the input files (decoded text) of each revision, the pinned pages and judgments among them ([what is stored](external-sources.md#what-is-stored-for-how-long)), so the Case's link to a page lives here, never on `document` |
 | `search_run`, `judgment_lookup_run` | one row per run, keyed by its random id: status, problem, job and times as columns, the run as JSON; the search's queries hold the subject's name forms, the lookup's run no name |
 | `analysis_lineage`, `analysis_quality` | [lineage and quality](#lineage-and-quality) |
-| `case_hit`, `hit_evidence`, `hit_reason` | queryable facts of each hit |
+| `case_alert`, `alert_evidence`, `alert_reason` | queryable facts of each alert |
 | `job` | [durable batch execution](#durable-batch-execution) |
 | `list_profile` | every captured Profile version with the SHA-256 of its normalized export text; rows are never updated or deleted |
 | `document` | one row per page, its latest fetch, its reading as JSON, the job it is queued under and whether it is `transient`; a fetch overwrites the previous one. With `Platform:Url` set it stays empty on the bank host |
@@ -537,7 +539,7 @@ What the names of the columns and indexes do not say:
 | `case_input.files_json` | of the latest revision, what a search job re-analyzes and what the Case's candidates are read from |
 | `analysis_lineage.documents_json` | the received pages used, each with its text hash; the text is in `case_input` |
 | `analysis_quality` | cell counts; a rate is a count over `comparison_cells` |
-| `hit_reason.reason_kind`, `seq` | `IDENTITY`, `PAIR` or `DISPOSITION`, and the order the reasons were emitted in |
+| `alert_reason.reason_kind`, `seq` | `IDENTITY`, `PAIR` or `DISPOSITION`, and the order the reasons were emitted in |
 | `job.payload`; `document.main_text`, `reading_json` | the long columns, kept last because SQLite reads a row's columns in order and a query for the others then never reads them |
 | `ix_job_batch_order` | a batch's items in page order, so `Job.ListItems` does not sort the batch |
 | `document.status`, `problem` | `PENDING`, `READ`, `REFUSED` or `FAILED`, the last two with a `DOCUMENT_PROBLEM` code |
@@ -590,7 +592,7 @@ Multilingual names on SQL Server require `nvarchar`; `varchar` without a UTF-8 c
 
 | Repository call | One transaction |
 |---|---|
-| `CaseStore.AcceptAnalysisAsync` | the revision with its lineage, quality and hit facts, its input files and the move of the Case to it |
+| `CaseStore.AcceptAnalysisAsync` | the revision with its lineage, quality and alert facts, its input files and the move of the Case to it |
 | `ListStore.CaptureAsync` | a new Profile version, read against the current one |
 | `JobStore.EnqueueAsync` (list) | every item of one batch; an item whose idempotency key or job id is already queued is skipped (that statement alone undone), except that a dead-lettered `ANALYZE_CASE` gives its key up to it |
 | `DocumentStore.SaveAsync` | a fetch outcome, only while the page is queued under that job, so a late earlier job never overwrites a newer fetch |

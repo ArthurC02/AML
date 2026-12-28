@@ -24,7 +24,7 @@ public class GroundingSearchSubmitTests
         }
     }
 
-    private sealed class Store(int failures, bool hangs = false) : IDocumentStore
+    private sealed class Store(int failures, bool hangs) : IDocumentStore
     {
         private int _submitted;
 

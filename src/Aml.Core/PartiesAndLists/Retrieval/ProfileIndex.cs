@@ -25,7 +25,7 @@ public sealed class ProfileIndex
     private readonly ExactAliasTier _exact;
     private readonly ReadingTier _reading;
     private readonly FusedRoutes _fused;
-    private readonly DocumentRoute _documents;
+    private readonly IdentificationRoute _identifications;
     private readonly OrganisationStemRoute _organisations;
 
     public ProfileIndex(IEnumerable<SourceProfile> profiles)
@@ -35,12 +35,12 @@ public sealed class ProfileIndex
         var tokens = new TermPostings([.. terms.Select(t => t.Tokens)], out var tokenIds);
         var grams = new TermPostings([.. terms.Select(t => t.Grams)], out var gramIds);
         var readings = new TermPostings([.. terms.Select(t => t.ReadingKeys)], out _);
-        _aliases = [.. terms.Select((t, i) => new Alias(t.ProfileKey, t.Name, t.Key, t.Cjk, tokenIds[i], gramIds[i]))];
+        _aliases = [.. terms.Select((t, i) => new Alias(t.ProfileKey, t.Name, t.Cjk, tokenIds[i], gramIds[i]))];
         _aliasProfiles = new AliasProfiles(_aliases);
         _exact = new ExactAliasTier(terms);
         _reading = new ReadingTier(readings, _aliasProfiles);
         _fused = new FusedRoutes(tokens, grams, _aliasProfiles);
-        _documents = new DocumentRoute(unique);
+        _identifications = new IdentificationRoute(unique);
         _organisations = new OrganisationStemRoute(unique);
     }
 
@@ -83,23 +83,23 @@ public sealed class ProfileIndex
             .Select(a => new RetrievedCandidate(a.ProfileKey.Id, a.ProfileKey, a.Name, route, 1, RetrievalMode.IndexSearch))
             .ToList();
 
-    public IReadOnlyList<RetrievedCandidate> Candidates(IReadOnlyCollection<string> names, IReadOnlyCollection<PartiesAndLists.Document> documents, bool organisations = false)
+    public IReadOnlyList<RetrievedCandidate> Candidates(IReadOnlyCollection<string> names, IReadOnlyCollection<PartyIdentification> identifications, bool organisations = false)
     {
         ArgumentNullException.ThrowIfNull(names);
-        ArgumentNullException.ThrowIfNull(documents);
-        var byDocument = documents.SelectMany(ByDocument).DistinctBy(c => c.ProfileKey)
+        ArgumentNullException.ThrowIfNull(identifications);
+        var byIdentification = identifications.SelectMany(ByIdentification).DistinctBy(c => c.ProfileKey)
             .OrderBy(c => c.MatchedName, StringComparer.Ordinal).ThenBy(c => c.ProfileKey).ToList();
-        var found = byDocument.Select(c => c.ProfileKey).ToHashSet();
+        var found = byIdentification.Select(c => c.ProfileKey).ToHashSet();
         var (_, exact, reading, _) = Tiers(names, confirmReadings: true);
-        List<RetrievedCandidate> result = [.. byDocument, .. exact.Concat(reading).Where(c => !found.Contains(c.ProfileKey))];
+        List<RetrievedCandidate> result = [.. byIdentification, .. exact.Concat(reading).Where(c => !found.Contains(c.ProfileKey))];
         if (!organisations) return result;
         found.UnionWith(result.Select(c => c.ProfileKey));
         return [.. result, .. _organisations.Candidates(names, found)];
     }
 
-    public IReadOnlyList<RetrievedCandidate> ByDocument(PartiesAndLists.Document document)
+    public IReadOnlyList<RetrievedCandidate> ByIdentification(PartyIdentification identification)
     {
-        ArgumentNullException.ThrowIfNull(document);
-        return _documents.Holders(document);
+        ArgumentNullException.ThrowIfNull(identification);
+        return _identifications.Holders(identification);
     }
 }

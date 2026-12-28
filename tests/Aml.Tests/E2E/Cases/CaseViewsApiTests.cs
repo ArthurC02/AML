@@ -25,26 +25,26 @@ public sealed class CaseViewsApiTests(ApiHost api) : IClassFixture<ApiHost>, IDi
     }
 
     [Fact]
-    public async Task A_case_reads_from_summary_to_hit_detail_to_its_revisions()
+    public async Task A_case_reads_from_summary_to_alert_detail_to_its_revisions()
     {
         var caseId = await TwoRevisionsAsync("s-views");
         var summary = await _client.GetNodeAsync($"/api/v1/cases/{caseId}?view=summary");
-        Assert.Equal(("REVIEW", "案件結果 待審核（REVIEW，revision 2）：1 個 hit，待審核 1 個", "\"90000031\"", "DJ:90000031"),
-            (summary.At("result"), summary.At("conclusion"), summary.At("hits/0/profileId"), summary.At("hits/0/profileKey")));
+        Assert.Equal(("REVIEW", "案件結果 待審核（REVIEW，revision 2）：1 個警示，待審核 1 個", "\"90000031\"", "DJ:90000031"),
+            (summary.At("result"), summary.At("conclusion"), summary.At("alerts/0/profileId"), summary.At("alerts/0/profileKey")));
 
-        var hit = await _client.GetNodeAsync(summary.At("hits/0/link")!);
-        Assert.Equal(("4", "\"90000031\"", null), (hit.At("stage3Row"), hit.At("profileId"), hit.At("comparison")));
-        var detail = await _client.GetNodeAsync(hit.At("detail")!);
+        var alert = await _client.GetNodeAsync(summary.At("alerts/0/link")!);
+        Assert.Equal(("4", "\"90000031\"", null), (alert.At("stage3Row"), alert.At("profileId"), alert.At("comparison")));
+        var detail = await _client.GetNodeAsync(alert.At("detail")!);
         Assert.Equal(9, detail["comparison"]!.AsArray().Count);
-        Assert.Equal(detail.ToJsonString(), (await _client.GetNodeAsync($"/api/v1/cases/{caseId}/hits/1")).ToJsonString());
-        await _client.GetAsync($"/api/v1/cases/{caseId}/hits/99", Ct).JsonAsync(HttpStatusCode.NotFound);
-        Assert.Equal("1", (await _client.GetNodeAsync($"/api/v1/cases/{caseId}/hits/1?revision=1&view=summary")).At("revision"));
-        Assert.Equal("2", (await _client.GetNodeAsync($"/api/v1/cases/{caseId}/hits/1?view=summary")).At("revision"));
+        Assert.Equal(detail.ToJsonString(), (await _client.GetNodeAsync($"/api/v1/cases/{caseId}/alerts/1")).ToJsonString());
+        await _client.GetAsync($"/api/v1/cases/{caseId}/alerts/99", Ct).JsonAsync(HttpStatusCode.NotFound);
+        Assert.Equal("1", (await _client.GetNodeAsync($"/api/v1/cases/{caseId}/alerts/1?revision=1&view=summary")).At("revision"));
+        Assert.Equal("2", (await _client.GetNodeAsync($"/api/v1/cases/{caseId}/alerts/1?view=summary")).At("revision"));
 
         Assert.Equal([("1", "false"), ("2", "true")], (await _client.GetNodeAsync($"/api/v1/cases/{caseId}/revisions")).AsArray().Select(r => (r.At("revision")!, r.At("effective")!)));
         var revision = await _client.GetNodeAsync(summary.At("revision")!);
         var full = await _client.GetNodeAsync($"/api/v1/cases/{caseId}");
-        Assert.Equal((caseId, "2", "1"), (full.At("case/caseId"), full.At("effective/revision"), revision.At("quality/hits")));
+        Assert.Equal((caseId, "2", "1"), (full.At("case/caseId"), full.At("effective/revision"), revision.At("quality/alerts")));
         Assert.Equal(revision.ToJsonString(), full["effective"]!.ToJsonString());
         Assert.Equal(full.ToJsonString(), (await _client.GetNodeAsync($"/api/v1/cases/{caseId}?view=full")).ToJsonString());
     }

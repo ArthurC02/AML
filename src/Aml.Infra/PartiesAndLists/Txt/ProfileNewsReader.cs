@@ -41,7 +41,8 @@ internal static partial class ProfileNewsReader
         if (At(start, CopyrightLine())) start++;
         var fullTrailer = docIndex > start && At(docIndex + 1, VersionLine()) && IsProviderLine(lines[docIndex - 1])
             && lines[start..(docIndex - 1)].Any(l => l.Any(CjkText.IsCjk));
-        var end = docIndex >= start ? Math.Max(start, fullTrailer ? docIndex - 1 : docIndex) : lines.Length;
+        var trailer = fullTrailer ? docIndex - 1 : docIndex;
+        var end = docIndex >= start ? Math.Max(start, trailer) : lines.Length;
         while (end > start && (lines[end - 1].Length == 0 || VersionLine().IsMatch(lines[end - 1]))) end--;
         return new NewsItem(profileId, docId, title, lines.ElementAtOrDefault(dateIndex + 1), published, Body(title, lines[start..end]));
     }

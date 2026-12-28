@@ -67,7 +67,7 @@ public sealed partial record CaseReport
     private static class QualityWords
     {
         public const string Group = "品質";
-        public const string Hits = "hit 數";
+        public const string Alerts = "警示數";
         public const string Cells = "比對格數";
         public const string NotEvaluated = "無法評估的名單數";
 

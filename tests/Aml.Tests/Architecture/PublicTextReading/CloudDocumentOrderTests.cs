@@ -164,10 +164,9 @@ public sealed class CloudDocumentOrderTests
     private static async Task<string?> EndAsync(CloudDocumentWorld world, bool kept)
     {
         var document = await world.StoredAsync(Ct);
-        return world.Marked ? "a marker is left"
-            : world.FactsOfNoKeptDocument > 0 ? "facts of a page not kept"
-            : kept && document is not { Kept: true } ? "a kept page is gone"
-            : document is { Kept: false } ? "a transient page outlived the bound"
-            : null;
+        if (world.Marked) return "a marker is left";
+        if (world.FactsOfNoKeptDocument > 0) return "facts of a page not kept";
+        if (kept && document is not { Kept: true }) return "a kept page is gone";
+        return document is { Kept: false } ? "a transient page outlived the bound" : null;
     }
 }

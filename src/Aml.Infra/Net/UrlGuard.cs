@@ -18,7 +18,8 @@ public static class UrlGuard
         {
             addresses = [];
         }
-        return addresses.Length == 0 ? DocumentProblems.Unreachable : addresses.All(IsPublic) ? null : DocumentProblems.UrlNotAllowed;
+        if (addresses.Length == 0) return DocumentProblems.Unreachable;
+        return addresses.All(IsPublic) ? null : DocumentProblems.UrlNotAllowed;
     }
 
     private static async Task<IPAddress[]> AddressesAsync(string host, Func<string, CancellationToken, Task<IPAddress[]>> resolve, CancellationToken ct) =>

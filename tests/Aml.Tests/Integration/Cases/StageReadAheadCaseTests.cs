@@ -90,8 +90,8 @@ public class StageReadAheadCaseTests : ServiceTestBase
         Assert.Equal(inline.Calls, readAhead.Calls);
         Assert.Equal(inline.Log, readAhead.Log);
         Assert.Equal(inline.Result, readAhead.Result);
-        var hits = JsonSerializer.Deserialize<CaseAnalysis>(readAhead.Result, AmlJson.Options)!.Hits;
-        Assert.Equal(noAnswer, hits.Count(h => h.Conditions.Any(c => c.ReasonCodes.Contains(StageVote.ReaderNoAnswer))));
+        var alerts = JsonSerializer.Deserialize<CaseAnalysis>(readAhead.Result, AmlJson.Options)!.Alerts;
+        Assert.Equal(noAnswer, alerts.Count(h => h.Conditions.Any(c => c.ReasonCodes.Contains(StageVote.ReaderNoAnswer))));
     }
 
 }

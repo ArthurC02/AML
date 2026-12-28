@@ -158,7 +158,8 @@ public sealed class JobStore(SqliteDatabase db, IEnumerable<IJobOwner> owners) :
     {
         await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
         var row = await c.QuerySingleOrDefaultAsync<ItemRow>(new CommandDefinition(db.Sql["Job.GetByKey"], new { idempotencyKey = idempotencyKey.ToString() }, cancellationToken: ct)).ConfigureAwait(false);
-        return row is null ? null : (row.BatchId is null ? null : new BatchId(row.BatchId), Item(row));
+        if (row is null) return null;
+        return (row.BatchId is null ? null : new BatchId(row.BatchId), Item(row));
     }
 
     private static JobItem Item(ItemRow r) => new(new JobId(r.JobId), r.IdempotencyKey is null ? null : new IdempotencyKey(r.IdempotencyKey), ParseCode<JobStatus>(r.Status), (int)r.AttemptCount,

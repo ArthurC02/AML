@@ -82,7 +82,7 @@ public sealed class PlatformSplitTests
 
         Assert.Equal(1, calls);
         AssertSameAnalysis(one, split);
-        var readers = split.Result.Hits.SelectMany(h => h.Conditions).SelectMany(c => c.StageReaders ?? []).Select(r => r.Reader).ToHashSet();
+        var readers = split.Result.Alerts.SelectMany(h => h.Conditions).SelectMany(c => c.StageReaders ?? []).Select(r => r.Reader).ToHashSet();
         Assert.Equal((true, secondLook), (readers.Contains(StageReaderNames.Classifier), readers.Contains(StageReaderNames.SecondLook)));
     }
 
@@ -131,9 +131,9 @@ public sealed class PlatformSplitTests
 
         Assert.Equal(asked, calls);
         AssertSameAnalysis(one, split);
-        Assert.Equal(mostDigestsOfAHit, split.Explanation!.Hits.Max(h => h.AllNewsDigests().Count()));
+        Assert.Equal(mostDigestsOfAHit, split.Explanation!.Alerts.Max(h => h.AllNewsDigests().Count()));
         var readByModel = newsModel && asked > 0;
-        Assert.Equal(readByModel, split.Explanation.Hits.SelectMany(h => h.AllNewsDigests()).Any(d => d.Model is not null));
+        Assert.Equal(readByModel, split.Explanation.Alerts.SelectMany(h => h.AllNewsDigests()).Any(d => d.Model is not null));
         Assert.Equal(readByModel ? "ner:test ev:test" : null, split.Lineage!.NewsModelVersion);
     }
 }

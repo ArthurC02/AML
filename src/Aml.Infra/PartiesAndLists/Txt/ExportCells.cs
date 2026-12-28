@@ -11,14 +11,17 @@ internal static class ExportCells
     private const string FieldAbsent = "FIELD_ABSENT";
     private const string FieldBlank = "FIELD_BLANK";
     internal const string PlaceholderDash = "PLACEHOLDER_DASH";
-    internal const string PlaceholderText = "PLACEHOLDER_TEXT";
+    internal const string PlaceholderText = Findings.PlaceholderText;
 
-    internal static IEnumerable<string> MissingFieldFindings(IEnumerable<(string Field, bool Present, string? Raw)> fields) =>
-        fields.Where(f => !f.Present || SourceValues.NullIfPlaceholder(f.Raw) is null).Select(f =>
-            !f.Present ? $"{FieldAbsent}:{f.Field}"
-            : string.IsNullOrWhiteSpace(f.Raw) ? $"{FieldBlank}:{f.Field}"
-            : SourceValues.IsDash(f.Raw!) ? $"{PlaceholderDash}:{f.Field}"
-            : $"{PlaceholderText}:{f.Field}");
+    internal static IEnumerable<Finding> MissingFieldFindings(IEnumerable<(string Field, bool Present, string? Raw)> fields) =>
+        fields.Where(f => !f.Present || SourceValues.NullIfPlaceholder(f.Raw) is null).Select(f => Finding.Of(WhyMissing(f.Present, f.Raw), f.Field));
+
+    private static string WhyMissing(bool present, string? raw)
+    {
+        if (!present) return FieldAbsent;
+        if (string.IsNullOrWhiteSpace(raw)) return FieldBlank;
+        return SourceValues.IsDash(raw) ? PlaceholderDash : PlaceholderText;
+    }
 
     internal static string[] Cells(string line) => line.Split('\t').Select(c => c.Trim()).ToArray();
 

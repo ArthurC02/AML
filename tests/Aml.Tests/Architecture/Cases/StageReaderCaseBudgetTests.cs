@@ -20,7 +20,7 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
         public StageAnswer? Read(string text, IReadOnlyList<string> names) => new(stage);
     }
 
-    private static Core.Cases.CaseInput ThreeHits()
+    private static Core.Cases.CaseInput ThreeAlerts()
     {
         var files = GoldenCaseFiles.Read("GC-02");
         const string News = "新聞資訊_90000021.txt";
@@ -41,24 +41,24 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
             TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90));
 
     [Fact]
-    public async Task A_slow_language_model_spends_one_budget_per_analysis_and_the_hits_past_it_go_without_its_answer()
+    public async Task A_slow_language_model_spends_one_budget_per_analysis_and_the_alerts_past_it_go_without_its_answer()
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
         var given = new List<TimeSpan>();
         var service = TestCases.Service(_cases, clock, Slow(clock, given, answers: true));
-        var created = await service.CreateAsync("s-budget", new TriggerEventId("e-budget"), ThreeHits(), ct);
+        var created = await service.CreateAsync("s-budget", new TriggerEventId("e-budget"), ThreeAlerts(), ct);
 
         Assert.Equal(1, created.CurrentRevision);
         Assert.Equal([TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(30)], given);
-        var conditions = (await _cases.GetAnalysisAsync(created.CaseId, 1, ct))!.Result.Hits.Select(h => Assert.Single(h.Conditions)).ToList();
+        var conditions = (await _cases.GetAnalysisAsync(created.CaseId, 1, ct))!.Result.Alerts.Select(h => Assert.Single(h.Conditions)).ToList();
         Assert.Equal([[StageVote.ReadersDisagree], [StageVote.ReadersDisagree], [StageVote.ReaderNoAnswer]], conditions.Select(c => c.ReasonCodes));
         Assert.Equal([LegalStage.Convicted, LegalStage.Convicted, null], conditions.Select(c => c.StageReaders![1].Stage));
         Assert.Equal([(LegalStage.Indicted, StageBasis.Keyword), (LegalStage.Indicted, StageBasis.Keyword), (LegalStage.Unknown, (string?)null)],
             conditions.Select(c => (c.LegalStage, c.LegalStageBasis)));
 
         given.Clear();
-        Assert.Equal(2, (await service.ReanalyzeAsync(created.CaseId, ThreeHits(), ct))!.CurrentRevision);
+        Assert.Equal(2, (await service.ReanalyzeAsync(created.CaseId, ThreeAlerts(), ct))!.CurrentRevision);
         Assert.Equal([TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(30)], given);
     }
 
@@ -72,7 +72,7 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
         var attempt = 0;
         var llm = Answering(clock, () => answersOnAttempt3 && attempt == 3);
         var service = TestCases.Service(_cases, clock, new Reader("classifier", LegalStage.Indicted), llm);
-        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), clock, new CaseAnalysisJob(service, new FakeCaseInputFiles(_ => ThreeHits())));
+        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), clock, new CaseAnalysisJob(service, new FakeCaseInputFiles(_ => ThreeAlerts())));
         var batch = new BatchService(_jobs, clock);
         var b = await batch.SubmitAsync([new BatchItemRequest("s-retry-" + answersOnAttempt3, "e-retry", new Dictionary<string, string>())], ct);
 
@@ -109,8 +109,8 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
             (failed.Status, failed.ErrorCode, failed.AttemptCount, failed.CaseId, failed.AnalysisRevision));
         var caseId = new CaseId(failed.JobId.Value);
         var summary = (await _storedCases.GetSummaryAsync(caseId, ct))!;
-        Assert.Equal((CaseStatus.Open, 0, (int?)null, (ScreeningAssessment?)null, "尚未分析", (IReadOnlyList<HitLine>?)null, (string?)null),
-            (summary.Status, summary.CurrentRevision, summary.EffectiveRevision, summary.Result, summary.Conclusion, summary.Hits, summary.Revision));
+        Assert.Equal((CaseStatus.Open, 0, (int?)null, (ScreeningAssessment?)null, "尚未分析", (IReadOnlyList<AlertLine>?)null, (string?)null),
+            (summary.Status, summary.CurrentRevision, summary.EffectiveRevision, summary.Result, summary.Conclusion, summary.Alerts, summary.Revision));
         Assert.Null((await _storedCases.GetDetailAsync(caseId, ct))!.Effective);
         Assert.Empty((await _storedCases.GetRevisionsAsync(caseId, ct))!);
         clock.Advance(TimeSpan.FromMinutes(1));
@@ -118,7 +118,7 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
 
     private async Task TheThreeConditionsAreAsync(CaseId itemCase, bool answersOnAttempt3, CancellationToken ct)
     {
-        var conditions = (await _cases.GetAnalysisAsync(itemCase, 1, ct))!.Result.Hits.Select(h => Assert.Single(h.Conditions)).ToList();
+        var conditions = (await _cases.GetAnalysisAsync(itemCase, 1, ct))!.Result.Alerts.Select(h => Assert.Single(h.Conditions)).ToList();
         Assert.Equal(3, conditions.Count);
         if (answersOnAttempt3)
             Assert.All(conditions, c => Assert.Equal((LegalStage.Indicted, StageBasis.VoteUnanimous, 0), (c.LegalStage, c.LegalStageBasis, c.ReasonCodes.Count)));

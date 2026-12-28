@@ -26,10 +26,10 @@ public class DocumentCandidateRetryTests
             new DateTimeOffset(2026, 11, 20, 8, 0, 0, TimeSpan.Zero), "C0FFEE", "王大明涉嫌詐欺。", [person], []);
         var analysis = CaseAnalyzer.Analyze(new CaseInput(subject, [], new Dictionary<ProfileId, SourceProfile>(), new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), [], Documents: [document]),
             asOf: new DateOnly(2026, 11, 27));
-        Assert.Equal(ConditionStatus.Unknown, Assert.Single(analysis.Hits).Conditions[0].Status);
-        Assert.False(CaseLifecycle.StageAnswerMissing(analysis));
+        Assert.Equal(ConditionStatus.Unknown, Assert.Single(analysis.Alerts).Conditions[0].Status);
+        Assert.False(analysis.StageAnswerMissing());
 
-        var listed = analysis.Hits[0] with { Conditions = [analysis.Hits[0].Conditions[0] with { Basis = ConditionBasis.CategoryMapping }] };
-        Assert.True(CaseLifecycle.StageAnswerMissing(analysis with { Hits = [listed] }));
+        var listed = analysis.Alerts[0] with { Conditions = [analysis.Alerts[0].Conditions[0] with { Basis = ConditionBasis.CategoryMapping }] };
+        Assert.True((analysis with { Alerts = [listed] }).StageAnswerMissing());
     }
 }

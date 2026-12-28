@@ -11,7 +11,6 @@ internal static partial class CaseLoad
 {
     private static bool Wrong(Verdict outcome, Verdict truth) => outcome != truth && outcome != Verdict.Review && truth != Verdict.Review;
 
-    // Oracle from the documented source conditions for these fixtures, independent of the product reader.
     private static ConditionStatus SourceTruth(string list, ConditionStatus scenario) => list switch
     {
         "PEP" or "News" or "Court" or "Election" => ConditionStatus.Hit,
@@ -23,6 +22,12 @@ internal static partial class CaseLoad
     {
         var rng = new Random(92);
         var date = new DateOnly(2026, 11, 26);
+        CheckAdultRoles(date, rng);
+        CheckCalendarExposure(date);
+    }
+
+    private static void CheckAdultRoles(DateOnly date, Random rng)
+    {
         var birth = new DateOnly(2004, 2, 29);
         for (int i = 0; i < 32; i++)
         {
@@ -35,6 +40,10 @@ internal static partial class CaseLoad
             SourceTruth("PEP", ConditionStatus.NotHit) != ConditionStatus.Hit || SourceTruth("Court", ConditionStatus.Unknown) != ConditionStatus.Hit ||
             SourceTruth("Sanction", ConditionStatus.NotHit) != ConditionStatus.Unknown || SourceTruth("RCA", ConditionStatus.NotHit) != ConditionStatus.NotHit)
             throw new InvalidDataException("Incorrect Case world fixture.");
+    }
+
+    private static void CheckCalendarExposure(DateOnly date)
+    {
         var calendar = new CalendarExposure();
         PartialDate[] dates = [new(1991, 3, 7), new(1991, 3, 7), new(1980, 7, 3), new(1991)];
         calendar.Add(new PartialDate(1980, 3, 7), dates, 1, date);

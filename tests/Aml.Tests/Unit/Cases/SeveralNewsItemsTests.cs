@@ -76,7 +76,7 @@ public class SeveralNewsItemsTests
     {
         var input = new CaseInput(Customer, [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = Profile },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [Item(Indicts), Item(Convicts, new PartialDate(2026, 8, 1), doc: "DOC2")] }, []);
-        var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27))).Hits);
+        var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27))).Alerts);
 
         Assert.Equal([("S1", "DJ:1#news", "2026-05-20"), ("S2", "DOC2", "2026-08-01")], h.Sources.Select(s => (s.Ref, s.Id, s.PublishedOn)));
         Assert.True(h.AttachedNews);

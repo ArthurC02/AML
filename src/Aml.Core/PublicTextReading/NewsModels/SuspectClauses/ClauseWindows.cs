@@ -66,7 +66,7 @@ internal static class ClauseWindows
         return new[] { (l, r), (reducedL, reducedR), (Math.Max(left, hit.Start - Before), Math.Min(right, hit.End + After)) }.Distinct()
             .Where(x => !(x.Item2 <= x.Item1 || x.Item2 < hit.End)).Select(x => (b: x.Item1, e: x.Item2, part: s[x.Item1..x.Item2].Trim()))
             .Where(x => x.part.Length >= MinPart && Hint.IsMatch(x.part) && x.part.Contains(hit.Form, StringComparison.OrdinalIgnoreCase))
-            .Select(x => new ClauseWindow(hit.Person, j, hit.Form, x.part, !hits.Any(t => t.Person != hit.Person && t.Start >= x.b && t.Start < x.e), true, false, Types(x.part)));
+            .Select(x => new ClauseWindow(hit.Person, j, hit.Form, x.part, !hits.Any(t => t.Person != hit.Person && t.Start >= x.b && t.Start < x.e), Local: true, Types(x.part)));
     }
 
     private static IEnumerable<ClauseWindow> Carried(NamedSentence before, NamedSentence sentence)
@@ -75,7 +75,7 @@ internal static class ClauseWindows
         if (!(sentence.Hits.Count == 0 && prev.Count > 0 && s.Length <= MaxCarried && !Cut.IsMatch(TextSpacing.TrimEndFullStops(s)))) return [];
         var last = prev[^1];
         if (!(prev.All(t => t.Person == last.Person) && before.Text.Length - last.Start <= MaxCarriedTail)) return [];
-        return [new ClauseWindow(last.Person, sentence.Index, last.Form, before.Text[last.Start..] + "\n" + s, true, false, true, Types(s))];
+        return [new ClauseWindow(last.Person, sentence.Index, last.Form, before.Text[last.Start..] + "\n" + s, Solo: true, Local: false, Types(s))];
     }
 
     internal static bool Cue(ClauseWindow v, EventLabel label) => label.IsPrior ? Past.IsMatch(v.Span) : v.Types.Contains(label.Kind);

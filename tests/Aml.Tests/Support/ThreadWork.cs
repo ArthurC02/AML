@@ -5,8 +5,9 @@ namespace Aml.Tests;
 
 public static class ThreadWork
 {
-    public static long Count => !OperatingSystem.IsWindows() ? ThreadTime.Now.Ticks
-        : QueryThreadCycleTime(GetCurrentThread(), out var cycles) ? (long)cycles : throw new InvalidOperationException("QueryThreadCycleTime failed");
+    public static long Count => OperatingSystem.IsWindows() ? Cycles() : ThreadTime.Now.Ticks;
+
+    private static long Cycles() => QueryThreadCycleTime(GetCurrentThread(), out var cycles) ? (long)cycles : throw new InvalidOperationException("QueryThreadCycleTime failed");
 
     [DllImport("kernel32", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

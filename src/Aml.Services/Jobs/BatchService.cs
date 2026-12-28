@@ -42,10 +42,11 @@ public sealed class BatchService(IJobStore queue, TimeProvider clock)
         return new BatchStatus(batchId, Count(JobStatus.Pending), Count(JobStatus.Running), Count(JobStatus.Succeeded), Count(JobStatus.DeadLetter), items, next);
     }
 
-    public static IReadOnlyCollection<JobStatus>? StatusesToList(BatchView view, JobStatus? status) =>
-        status is { } only ? [only]
-        : view == BatchView.NotYetSucceeded ? [JobStatus.Pending, JobStatus.Running, JobStatus.DeadLetter]
-        : null;
+    public static IReadOnlyCollection<JobStatus>? StatusesToList(BatchView view, JobStatus? status)
+    {
+        if (status is { } only) return [only];
+        return view == BatchView.NotYetSucceeded ? [JobStatus.Pending, JobStatus.Running, JobStatus.DeadLetter] : null;
+    }
 
     public Task<int> RerunAsync(BatchId batchId, CancellationToken ct) => queue.RerunAsync(batchId, clock.GetUtcNow(), ct);
 }

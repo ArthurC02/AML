@@ -14,11 +14,11 @@ public sealed class AnalysisDataTests : ServiceTestBase
 {
     private static Dictionary<string, string> Files(string gc) => GoldenCaseFiles.Read(gc);
 
-    private sealed record HitRow(long HitNumber, string ProfileId, string ConditionTypes, string LegalStage, string IdentityDecision, long? Stage3Row, string? HardConflict, string PairResult, string? ReviewPriority);
+    private sealed record AlertRow(long AlertNumber, string ProfileId, string ConditionTypes, string LegalStage, string IdentityDecision, long? Stage3Row, string? HardConflict, string PairResult, string? ReviewPriority);
 
-    private sealed record EvidenceRow(long HitNumber, string EvidenceGroup, string Direction, string ComparisonStatus, string Strength, string? DetailCode);
+    private sealed record EvidenceRow(long AlertNumber, string EvidenceGroup, string Direction, string ComparisonStatus, string Strength, string? DetailCode);
 
-    private sealed record ReasonRow(long HitNumber, string ReasonKind, long Seq, string ReasonCode);
+    private sealed record ReasonRow(long AlertNumber, string ReasonKind, long Seq, string ReasonCode);
 
     [Theory]
     [InlineData("GC-01", "UNKNOWN,UNKNOWN")]
@@ -32,36 +32,36 @@ public sealed class AnalysisDataTests : ServiceTestBase
         var result = (await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!.Result;
 
         var facts = await FactsAsync(c.CaseId, ct);
-        var (hits, _, reasons) = facts;
-        Assert.Equal(result.Hits.Count, hits.Count);
+        var (alerts, _, reasons) = facts;
+        Assert.Equal(result.Alerts.Count, alerts.Count);
         Assert.All(reasons, r => Assert.DoesNotContain(r.ReasonCode, c => c is '(' or '（'));
-        Assert.Equal(legalStages, string.Join(",", hits.Select(h => h.LegalStage)));
-        foreach (var (h, i) in result.Hits.Select((h, i) => (h, i + 1))) AssertRebuilt(h, i, facts);
+        Assert.Equal(legalStages, string.Join(",", alerts.Select(h => h.LegalStage)));
+        foreach (var (h, i) in result.Alerts.Select((h, i) => (h, i + 1))) AssertRebuilt(h, i, facts);
     }
 
-    private sealed record FactTables(List<HitRow> Hits, List<EvidenceRow> Evidence, List<ReasonRow> Reasons);
+    private sealed record FactTables(List<AlertRow> Alerts, List<EvidenceRow> Evidence, List<ReasonRow> Reasons);
 
     private async Task<FactTables> FactsAsync(Core.SharedKernel.Ids.CaseId caseId, CancellationToken ct)
     {
         await using var db = await _db.OpenAsync(ct);
         var key = new { caseId = caseId.ToString() };
         return new(
-            (await db.QueryAsync<HitRow>("SELECT hit_number, profile_id, condition_types, legal_stage, identity_decision, stage3_row, hard_conflict, pair_result, review_priority FROM case_hit WHERE case_id = @caseId ORDER BY hit_number", key)).ToList(),
-            (await db.QueryAsync<EvidenceRow>("SELECT hit_number, evidence_group, direction, comparison_status, strength, detail_code FROM hit_evidence WHERE case_id = @caseId", key)).ToList(),
-            (await db.QueryAsync<ReasonRow>("SELECT hit_number, reason_kind, seq, reason_code FROM hit_reason WHERE case_id = @caseId ORDER BY hit_number, reason_kind, seq", key)).ToList());
+            (await db.QueryAsync<AlertRow>("SELECT alert_number, profile_id, condition_types, legal_stage, identity_decision, stage3_row, hard_conflict, pair_result, review_priority FROM case_alert WHERE case_id = @caseId ORDER BY alert_number", key)).ToList(),
+            (await db.QueryAsync<EvidenceRow>("SELECT alert_number, evidence_group, direction, comparison_status, strength, detail_code FROM alert_evidence WHERE case_id = @caseId", key)).ToList(),
+            (await db.QueryAsync<ReasonRow>("SELECT alert_number, reason_kind, seq, reason_code FROM alert_reason WHERE case_id = @caseId ORDER BY alert_number, reason_kind, seq", key)).ToList());
     }
 
-    private static void AssertRebuilt(HitResult h, int i, FactTables facts)
+    private static void AssertRebuilt(AlertResult h, int i, FactTables facts)
     {
-        var (hits, evidence, reasons) = facts;
+        var (alerts, evidence, reasons) = facts;
         static string E<T>(T v) where T : struct, Enum => System.Text.Json.JsonNamingPolicy.SnakeCaseUpper.ConvertName(v.ToString());
-        string[] Codes(int n, string kind) => reasons.Where(r => r.HitNumber == n && r.ReasonKind == kind).Select(r => r.ReasonCode).ToArray();
-        Assert.Equal(new HitRow(i, h.Profile.ProfileKey.Id.Value, string.Join(",", h.Conditions.Select(k => E(k.Type))),
+        string[] Codes(int n, string kind) => reasons.Where(r => r.AlertNumber == n && r.ReasonKind == kind).Select(r => r.ReasonCode).ToArray();
+        Assert.Equal(new AlertRow(i, h.Profile.ProfileKey.Id.Value, string.Join(",", h.Conditions.Select(k => E(k.Type))),
             E(h.Conditions.Select(k => k.LegalStage).FirstOrDefault(s => s != LegalStage.Unknown)), E(h.Identity.Decision), h.Identity.Stage3Row, h.Identity.HardConflict, E(h.PairResult),
-            h.ReviewPriority is { } p ? E(p) : null), hits[i - 1]);
+            h.ReviewPriority is { } p ? E(p) : null), alerts[i - 1]);
         Assert.Equal(h.Identity.Evidence.Values.Select(e => new EvidenceRow(i, E(e.Group), E(e.Direction), E(e.Status), E(e.Strength),
                 e.Detail is null ? null : CodeCatalog.Key(e.Detail))).OrderBy(e => e.EvidenceGroup),
-            evidence.Where(e => e.HitNumber == i).OrderBy(e => e.EvidenceGroup));
+            evidence.Where(e => e.AlertNumber == i).OrderBy(e => e.EvidenceGroup));
         Assert.Equal(h.Identity.ReasonCodes, Codes(i, "IDENTITY"));
         Assert.Equal(h.PairReasonCodes, Codes(i, "PAIR"));
         Assert.Equal(h.Disposition.ReasonCodes, Codes(i, "DISPOSITION"));
@@ -105,7 +105,7 @@ public sealed class AnalysisDataTests : ServiceTestBase
     }
 
     [Fact]
-    public async Task Lineage_names_the_news_models_only_when_they_read_an_article_of_a_hit()
+    public async Task Lineage_names_the_news_models_only_when_they_read_an_article_of_an_alert()
     {
         var ct = TestContext.Current.CancellationToken;
         var files = Files("GC-03");
@@ -120,7 +120,7 @@ public sealed class AnalysisDataTests : ServiceTestBase
 
         var revision = (await _cases.GetAnalysisAsync(read.CaseId, 1, ct))!;
         Assert.Equal("ner:test ev:test", revision.Lineage!.NewsModelVersion);
-        Assert.Equal(["王大明"], revision.Explanation!.Hits.Single().NewsDigest!.Model!.Entities.Select(e => e.Name));
+        Assert.Equal(["王大明"], revision.Explanation!.Alerts.Single().NewsDigest!.Model!.Entities.Select(e => e.Name));
         Assert.Null((await _cases.GetAnalysisAsync(none.CaseId, 1, ct))!.Lineage!.NewsModelVersion);
     }
 }

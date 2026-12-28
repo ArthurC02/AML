@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -33,8 +32,7 @@ internal sealed record DocumentsPlatform(WebStub Pages, TimeProvider Clock)
     internal static string Article(string marker = "") =>
         $"<html><body><article><h1>詐欺案起訴</h1><p>被告張文華（男，45歲）涉嫌詐欺{marker}，遭臺北地檢署提起公訴。</p><p>證人李小華到庭。</p></article></body></html>";
 
-    internal static WebStub Web(string article) =>
-        new(u => u.AbsolutePath == "/robots.txt" ? (HttpStatusCode.NotFound, "text/plain", []) : (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(article)));
+    internal static WebStub Web(string article) => WebStub.Site(_ => WebStub.Html(article));
 
     internal static StringContent Json(object body) => new(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
 
@@ -59,11 +57,10 @@ internal sealed class SlowPagePlatform : IAsyncDisposable
 
     private SlowPagePlatform(CancellationToken ct)
     {
-        var web = new WebStub(u =>
+        var web = WebStub.Site(u =>
         {
-            if (u.AbsolutePath == "/robots.txt") return (HttpStatusCode.NotFound, "text/plain", []);
             if (u.Host == "slow.example.test") _fetching.Wait(ct);
-            return (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(DocumentsPlatform.Article()));
+            return WebStub.Html(DocumentsPlatform.Article());
         });
         _platform = new DocumentsPlatform(web, Clock) { Services = s => s.AddSingleton<IDocumentStore>(Observed) }.Start();
         Client = _platform.CreateClient();

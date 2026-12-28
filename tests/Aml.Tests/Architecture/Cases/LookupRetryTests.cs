@@ -94,7 +94,7 @@ public sealed class LookupRetryTests : ServiceTestBase
     {
         var lookups = new LookupJobs(_db, _cases, _caseService, _clock);
         var run = await lookups.SubmitAsync(await CaseAsync(), Ct);
-        await lookups.HoldAsync(run, "another-worker", Ct);
+        await _db.HoldAsync(run.JobId, Ct, "another-worker");
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => lookups.Job.RunAsync(LookupJobs.Attempt(run), Ct));
 

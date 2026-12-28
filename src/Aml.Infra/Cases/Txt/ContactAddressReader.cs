@@ -1,4 +1,5 @@
 using Aml.Core.PartiesAndLists.Parties;
+using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Infra.PartiesAndLists.Txt;
 using static Aml.Infra.Cases.Txt.SubjectFields;
@@ -12,7 +13,7 @@ internal static class ContactAddressReader
 
     private static bool IsCountryHeading(string line) => line.EndsWith(CountryHeadingSuffix, StringComparison.Ordinal);
 
-    internal static List<Address> Read(string[] lines, List<string> findings)
+    internal static List<Address> Read(string[] lines, List<Finding> findings)
     {
         var contact = lines.Select(l => l.Trim()).ToArray();
         var blocks = Enumerable.Range(0, Math.Max(0, contact.Length - 2))

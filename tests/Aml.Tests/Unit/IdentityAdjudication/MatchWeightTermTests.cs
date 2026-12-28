@@ -5,7 +5,7 @@ using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Normalization.NameForms;
 using static Aml.Core.SharedKernel.ComparisonStatus;
 using static Aml.Core.SharedKernel.EvidenceGroup;
-using static Aml.Core.SharedKernel.ReasonCodes;
+using static Aml.Core.IdentityAdjudication.ReasonCodes;
 using static Aml.Tests.MatchWeightInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;

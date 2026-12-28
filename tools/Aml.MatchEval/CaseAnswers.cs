@@ -29,33 +29,20 @@ internal static partial class CaseLoad
                 Increment(wrongNoReasons, code);
         }
 
+        private sealed record CaseReport(int wrongNoHit, double? wrongNoUpper95, int Cases, int RightNo, int RightHit,
+            int WrongHit, double? wrongHitUpper95, int Review, int UnknownTruthHit, int UnknownTruthNo, int SourceOnly,
+            double? answeredShare, double? reviewCandidatesMedian, int? reviewCandidatesP95, int wrongHitIdentity,
+            int wrongHitSource, int mixedWrongHit, int wrongNoSanction, int wrongNoOther, Dictionary<string, int> wrongNoReasons);
+
         internal object Report()
         {
             Burdens.Sort();
             int? Quantile(double p) => Burdens.Count == 0 ? null : Burdens[(int)Math.Ceiling(p * Burdens.Count) - 1];
-            return new
-            {
-                wrongNoHit = WrongNo,
-                wrongNoUpper95 = Metrics.ErrorUpper95(WrongNo, WrongNo + RightNo),
-                Cases,
-                RightNo,
-                RightHit,
-                WrongHit,
-                wrongHitUpper95 = Metrics.ErrorUpper95(WrongHit, WrongHit + RightHit),
-                Review,
-                UnknownTruthHit,
-                UnknownTruthNo,
-                SourceOnly,
-                answeredShare = Cases == 0 ? (double?)null : (double)(Cases - Review) / Cases,
-                reviewCandidatesMedian = Burdens.Count == 0 ? (double?)null : (Burdens[(Burdens.Count - 1) / 2] + Burdens[Burdens.Count / 2]) / 2d,
-                reviewCandidatesP95 = Quantile(.95),
-                wrongHitIdentity = WrongHit - wrongHitSource,
-                wrongHitSource,
-                mixedWrongHit,
-                wrongNoSanction,
-                wrongNoOther = WrongNo - wrongNoSanction,
-                wrongNoReasons
-            };
+            double? median = Burdens.Count == 0 ? null : (Burdens[(Burdens.Count - 1) / 2] + Burdens[Burdens.Count / 2]) / 2d;
+            return new CaseReport(WrongNo, Metrics.ErrorUpper95(WrongNo, WrongNo + RightNo), Cases, RightNo, RightHit,
+                WrongHit, Metrics.ErrorUpper95(WrongHit, WrongHit + RightHit), Review, UnknownTruthHit, UnknownTruthNo,
+                SourceOnly, Cases == 0 ? null : (double)(Cases - Review) / Cases, median, Quantile(.95),
+                WrongHit - wrongHitSource, wrongHitSource, mixedWrongHit, wrongNoSanction, WrongNo - wrongNoSanction, wrongNoReasons);
         }
 
         internal void Record(Row[] rows, Verdict assessment, Verdict truth)

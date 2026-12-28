@@ -13,7 +13,7 @@ public class RelatedPartyBlockTests
     {
         var s = input.Subject;
         return string.Join(" | ", string.Join(",", s.Names), s.Gender, s.DateOfBirth, string.Join(",", s.Nationalities),
-            $"{s.Document?.Type} {s.Document?.Number}", s.ReferenceNumber, s.PartyType, string.Join(",", s.Addresses.Select(a => a.Raw)));
+            $"{s.Identification?.Type} {s.Identification?.Number}", s.ReferenceNumber, s.PartyType, string.Join(",", s.Addresses.Select(a => a.Raw)));
     }
 
     private const string FieldsB = "林美玲 | Female | 1982-11-20 | JP | TW_NATIONAL_ID A223456781 | R0000002 | 個人 | 高雄市苓雅區四維三路2號";
@@ -73,7 +73,7 @@ public class RelatedPartyBlockTests
 
         Assert.Equal($" |  |  |  |   | {reference} |  | ", Fields(input));
         Assert.Equal([finding, "FIELD_ABSENT:姓名/名稱", "FIELD_ABSENT:性別", "FIELD_ABSENT:出生日期", "FIELD_ABSENT:國籍", "FIELD_ABSENT:證件號碼"],
-            input.Subject.Findings);
+            input.Subject.Findings.Written());
     }
 
     private static (string File, string? Reference) Unbound(string layout)
@@ -121,11 +121,11 @@ public class RelatedPartyBlockTests
             _ => Read(FirmA(), subjectName: "宏遠投資股份有限公司", pid: FirmPid),
         };
 
-        var hit = Assert.Single(CaseAnalyzer.Analyze(input, TestDates.AsOf).Hits);
+        var alert = Assert.Single(CaseAnalyzer.Analyze(input, TestDates.AsOf).Alerts);
 
-        Assert.NotEqual(IdentityDecision.Match, hit.Identity.Decision);
-        Assert.DoesNotContain("DIRECT_DOCUMENT_MATCH", hit.Identity.ReasonCodes);
-        Assert.DoesNotContain("DIRECT_ENTITY_IDENTIFIER_MATCH", hit.Identity.ReasonCodes);
+        Assert.NotEqual(IdentityDecision.Match, alert.Identity.Decision);
+        Assert.DoesNotContain("DIRECT_DOCUMENT_MATCH", alert.Identity.ReasonCodes);
+        Assert.DoesNotContain("DIRECT_ENTITY_IDENTIFIER_MATCH", alert.Identity.ReasonCodes);
     }
 
     [Theory]
@@ -151,14 +151,14 @@ public class RelatedPartyBlockTests
     [Theory]
     [InlineData("person", "F131104093")]
     [InlineData("firm", "53917462")]
-    public void The_listed_partys_own_case_still_matches_from_a_file_listing_both(string kind, string ownDocument)
+    public void The_listed_partys_own_case_still_matches_from_a_file_listing_both(string kind, string ownIdentification)
     {
         var input = kind == "person"
             ? Read(PersonB() + PersonA(), RefA, "張文華")
             : Read(FirmB() + FirmA(), RefA, "鼎盛資產管理股份有限公司", FirmPid);
 
-        var hit = Assert.Single(CaseAnalyzer.Analyze(input, TestDates.AsOf).Hits);
+        var alert = Assert.Single(CaseAnalyzer.Analyze(input, TestDates.AsOf).Alerts);
 
-        Assert.Equal((ownDocument, IdentityDecision.Match), (input.Subject.Document!.Number, hit.Identity.Decision));
+        Assert.Equal((ownIdentification, IdentityDecision.Match), (input.Subject.Identification!.Number, alert.Identity.Decision));
     }
 }

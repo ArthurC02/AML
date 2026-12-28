@@ -4,7 +4,7 @@ using Aml.Core.SharedKernel.Normalization.NameForms;
 
 namespace Aml.Core.PartiesAndLists.Retrieval.Terms;
 
-internal sealed record AliasTerms(ProfileKey ProfileKey, string Name, string Key, bool Cjk, string[] Tokens, string[] Grams, string[] ReadingKeys, string[] ExactKeys)
+internal sealed record AliasTerms(ProfileKey ProfileKey, string Name, bool Cjk, string[] Tokens, string[] Grams, string[] ReadingKeys, string[] ExactKeys)
 {
     public static AliasTerms[] Of(IEnumerable<SourceProfile> profiles) =>
         profiles
@@ -19,7 +19,7 @@ internal sealed record AliasTerms(ProfileKey ProfileKey, string Name, string Key
         var key = NameTerms.Key(name);
         var punctuationOnly = key.Length == 0 || !NameComparison.IsName(name);
         return punctuationOnly ? null
-            : new AliasTerms(profileKey, name, key, NameTerms.IsCjk(key), NameTerms.Tokens(name), [.. NameTerms.Grams(key)], [.. TierKeys.Reading(name)],
+            : new AliasTerms(profileKey, name, NameTerms.IsCjk(key), NameTerms.Tokens(name), [.. NameTerms.Grams(key)], [.. TierKeys.Reading(name)],
                 [.. TierKeys.Exact(name).Distinct(StringComparer.Ordinal)]);
     }
 }

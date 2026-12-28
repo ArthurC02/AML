@@ -107,6 +107,10 @@ normal listing without `[aml<name>]`; when five stop attempts cannot confirm tha
 BE RUNNING` and exits 7, whatever happened before. After five unanswered starts the session is stopped; run the same command again
 to restart. Exit codes are listed at the top of `run_job.sh`.
 
+- `Exit codes`: `0` done, `1` no parts / no session listing / no session / upload failed, `2` start failed or job died, `3` `fail.txt`, `4` fetch failed, `5` session already open, `6` peeks failed, `7` session stop not confirmed (replaces any other code), `8` time limit, `9` stall, `64` usage, `130` interrupted.
+- Host path conversion uses `cygpath -u` because `tar` reads `C:/...` as `host:path`; `cleanup_execs` checks `argv[0]` and `argv[1]` because pip's console script runs under Python.
+- `pack.py.tmpl` uses an uncompressed tar archive because float weights hardly shrink; `start.py.tmpl` writes `run.log` before launching `run.sh` so a second call prints `ALREADY`.
+
 A hard kill of the runner (SIGKILL, `kill -9`, Task Manager ending the process tree, the machine going down) skips the EXIT
 trap. Check the exact session and recover any outstanding artifacts before stopping it.
 

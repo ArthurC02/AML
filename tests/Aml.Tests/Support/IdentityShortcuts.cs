@@ -20,12 +20,6 @@ internal static class IdentityShortcuts
             IdentityDecisionPolicy.Decide(new ScreenedPair(s, p, news, asOf), rules);
     }
 
-    extension(DecisionContrast)
-    {
-        public static IReadOnlyList<WouldChangeIf> Of(IdentityResult r, ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, DateOnly? asOf = null,
-            IdentityRules? rules = null) => DecisionContrast.Of(r, new ScreenedPair(s, p, news, asOf), rules);
-    }
-
     extension(CandidatePair)
     {
         public static CandidatePair Of(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, DateOnly? asOf = null) =>
@@ -45,11 +39,6 @@ internal static class IdentityShortcuts
     {
         public static string? Check(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence = null, NewsItem? news = null) =>
             HardConflictGate.Check(CandidatePair.Of(s, p, news is null ? [] : [news]), evidence);
-    }
-
-    extension(StatedAgeCheck)
-    {
-        public static Evidence? Check(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news) => StatedAgeCheck.Check(new ScreenedPair(s, p, news));
     }
 
     extension(TemporalConsistency)

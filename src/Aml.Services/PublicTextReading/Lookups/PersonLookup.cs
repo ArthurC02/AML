@@ -46,7 +46,7 @@ public sealed class PersonLookup(IPersonIndex index, IDocumentStore store, TimeP
 
         public void Add(IEnumerable<DocumentId> documents, Dictionary<DocumentId, DocumentRecord> read)
         {
-            foreach (var document in documents.TakeWhile(_ => Next is null).Select(read.GetValueOrDefault)) Add(document);
+            foreach (var document in documents.TakeWhile(_ => Next is null).Select(id => read.GetValueOrDefault(id))) Add(document);
         }
 
         private void Add(DocumentRecord? document)

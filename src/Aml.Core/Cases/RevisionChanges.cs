@@ -26,7 +26,7 @@ public static class RevisionChanges
             && value is not null && EnumCodes.TryParseCode<ScreeningAssessment>(value, out var result) ? result : null;
 
     public static IReadOnlyList<PairSnapshot> Snapshot(CaseAnalysis a) =>
-        a.Hits.Select(h => new PairSnapshot(h.Profile.ProfileKey, h.PairResult, h.Leaning, h.Identity.Decision,
+        a.Alerts.Select(h => new PairSnapshot(h.Profile.ProfileKey, h.PairResult, h.Leaning, h.Identity.Decision,
             h.Identity.ReasonCodes.Concat(h.PairReasonCodes).Where(c => c != AssessmentPolicy.LeaningCode(h.Leaning)).ToList())).ToList();
 
     public static IReadOnlyList<PairChange> Compare(IReadOnlyList<PairSnapshot> previous, IReadOnlyList<PairSnapshot> current, IReadOnlyList<ProfileKey> notEvaluated)

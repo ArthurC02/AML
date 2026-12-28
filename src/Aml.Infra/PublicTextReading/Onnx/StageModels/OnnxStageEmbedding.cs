@@ -84,7 +84,7 @@ public sealed class OnnxStageEmbedding : IStageEmbedding, IDisposable
         var vector = new float[Dimensions];
         for (var j = 0; j < vector.Length; j++) vector[j] = vectors[row, j];
         var norm = Math.Sqrt(vector.Sum(x => (double)x * x));
-        if (!(norm > 0) || !double.IsFinite(norm)) throw new InvalidDataException("EmbeddingGemma returned an invalid embedding.");
+        if (norm <= 0 || !double.IsFinite(norm)) throw new InvalidDataException("EmbeddingGemma returned an invalid embedding.");
         for (var j = 0; j < vector.Length; j++) vector[j] = (float)(vector[j] / norm);
         return vector;
     }

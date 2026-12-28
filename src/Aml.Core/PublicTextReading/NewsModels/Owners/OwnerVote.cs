@@ -18,9 +18,11 @@ internal sealed record OwnerVote(SubjectOptions[] Options, HashSet<string>[] Kep
         var scores = rows.Length == 0 ? [] : models.Owner([.. rows.SelectMany(x => x)], rows.Length);
         if (scores.Length != rows.Length) return null;
         var vote = scored.Select((c, i) => (c, i)).ToDictionary(x => (x.c.s, x.c.k), x => scores[x.i]);
-        var kept = options.Select((_, s) => cells.Where(c => c.s == s && (c.Scored ? vote[(s, c.k)] >= (c.Yes ? KeepListed : KeepUnlisted) : c.Yes))
+        var kept = options.Select((_, s) => cells.Where(c => c.s == s && (c.Scored ? Keeps(c.Yes, vote[(s, c.k)]) : c.Yes))
             .Select(c => labels[c.k]).ToHashSet()).ToArray();
         var confident = options.Select((_, s) => scored.Where(c => c.s == s && vote[(s, c.k)] >= Sure).Select(c => labels[c.k]).ToHashSet()).ToArray();
         return new(options, kept, confident, vote);
     }
+
+    private static bool Keeps(bool listed, float score) => score >= (listed ? KeepListed : KeepUnlisted);
 }

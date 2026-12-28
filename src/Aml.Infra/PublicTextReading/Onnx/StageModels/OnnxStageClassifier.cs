@@ -30,10 +30,16 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
     {
         var normalized = TextFolding.NfkcKeepingLength(text, false);
         var forms = names.Select(n => TextFolding.NfkcKeepingLength(n, false)).Where(f => f.EnumerateRunes().Count() >= MinFormChars).Distinct(StringComparer.Ordinal).ToList();
-        var name = forms.Count > 0 ? forms[0] : names.Count > 0 ? TextFolding.NfkcKeepingLength(names[0], false) : "";
+        var name = AskedName(forms, names);
         var budget = maxLength - 3 - Math.Min(MaxNameTokens, Encode(name).Count);
         var evidence = new StageEvidence(normalized, forms).Within(budget, s => Encode(s).Count);
         return new(Classify(name, evidence));
+    }
+
+    private static string AskedName(List<string> forms, IReadOnlyList<string> names)
+    {
+        if (forms.Count > 0) return forms[0];
+        return names.Count > 0 ? TextFolding.NfkcKeepingLength(names[0], false) : "";
     }
 
     internal LegalStage Classify(string name, string evidence)

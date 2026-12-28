@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Net;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Infra.PublicTextReading.Platform;
@@ -103,11 +102,10 @@ internal static class ArticleSite
 
     public static WebStub Of(params string[] paragraphs) => Of(null, paragraphs);
 
-    public static WebStub Of(ManualResetEventSlim? slow, params string[] paragraphs) => new(u =>
+    public static WebStub Of(ManualResetEventSlim? slow, params string[] paragraphs) => WebStub.Site(u =>
     {
-        if (u.AbsolutePath == "/robots.txt") return (HttpStatusCode.NotFound, "text/plain", []);
         if (u.AbsolutePath.StartsWith("/slow/", StringComparison.Ordinal)) slow?.Wait(TimeSpan.FromSeconds(30));
-        return (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes($"<html><body><article>{string.Concat(paragraphs.Select(p => $"<p>{p}</p>"))}</article></body></html>"));
+        return WebStub.Html($"<html><body><article>{string.Concat(paragraphs.Select(p => $"<p>{p}</p>"))}</article></body></html>");
     });
 
     public static IServiceCollection AddSite(this IServiceCollection services, WebStub site, TimeProvider? clock = null) =>

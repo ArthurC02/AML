@@ -89,10 +89,10 @@ public static class FellegiSunter
                 .Where(x => levels.Any(l => l.Group == x)).Select(x => EnumCodes.Code(x)).FirstOrDefault();
             return [.. levels.Select(x => (x.Level!, Restates(x.Group)))];
         }
-    }
 
-    private static double Weight(string level, double m, double u) =>
-        Senses[level] == LevelSense.Agrees ? Math.Max(0, AgreementWeight(m, u)) : AgreementWeight(m, u);
+        private static double Weight(string level, double m, double u) =>
+            Senses[level] == LevelSense.Agrees ? Math.Max(0, AgreementWeight(m, u)) : AgreementWeight(m, u);
+    }
 
     internal static string? LevelOf(Evidence e, Func<int?> nameDistance, FellegiSunterParameters? parameters = null)
     {
@@ -101,23 +101,26 @@ public static class FellegiSunter
         {
             EvidenceGroup.Name => NameLevel(e, nameDistance, (parameters ?? FellegiSunterParameters.Default).NearNameEditDistance),
             EvidenceGroup.Gender or EvidenceGroup.Nationality => e.Status switch { ComparisonStatus.Exact => "EXACT", ComparisonStatus.Conflict => "DIFFERENT", _ => null },
-            EvidenceGroup.DateOfBirth when e.IsSupport => e.Detail == ReasonCodes.DobAgreesWithinTolerance ? "WITHIN_TOLERANCE"
+            EvidenceGroup.DateOfBirth when e.IsSupport => e.AgreesWithinTolerance() ? "WITHIN_TOLERANCE"
                 : e.Strength switch { Strength.High => "DAY", Strength.Medium => "MONTH", Strength.Low => "YEAR", _ => null },
             EvidenceGroup.Document or EvidenceGroup.StatedBirthDate => e.Direction switch { Direction.Support => "AGREES", Direction.Conflict => "DIFFERENT", _ => null },
             EvidenceGroup.StatedGender or EvidenceGroup.StatedAge => e.Status switch { ComparisonStatus.Exact => "AGREES", ComparisonStatus.Conflict => "DIFFERENT", _ => null },
-            EvidenceGroup.TemporalRole => e.Detail == ReasonCodes.AgeImplausibleAtDocument ? "AGE_IMPLAUSIBLE" : null,
+            EvidenceGroup.TemporalRole => e.IsImplausibleAgeAtDocument() ? "AGE_IMPLAUSIBLE" : null,
             _ when e.IsSupport && e.Strength > Strength.None => SupportStrengths[(int)e.Strength - 1],
             _ => null,
         };
         return level is null ? null : $"{group}:{level}";
     }
 
-    private static string? NameLevel(Evidence e, Func<int?> nameDistance, int near) =>
-        NativeNames.In(e) ? "NATIVE_CONFLICT"
-        : e.Status == ComparisonStatus.Exact ? "EXACT"
-        : e.Status != ComparisonStatus.Partial || e.Detail == NameComparison.NotComparableCrossScript ? null
-        : e.Detail == Findings.RomanizationVariant ? "PARTIAL_READING"
-        : nameDistance() is not { } distance ? null : distance <= near ? "PARTIAL_NEAR" : "PARTIAL_FAR";
+    private static string? NameLevel(Evidence e, Func<int?> nameDistance, int near)
+    {
+        if (NativeNames.In(e)) return "NATIVE_CONFLICT";
+        if (e.Status == ComparisonStatus.Exact) return "EXACT";
+        if (e.Status != ComparisonStatus.Partial || e.HasNoCommonScript()) return null;
+        if (e.AgreesByReadingOnly()) return "PARTIAL_READING";
+        if (nameDistance() is not { } distance) return null;
+        return distance <= near ? "PARTIAL_NEAR" : "PARTIAL_FAR";
+    }
 
     internal static double AgreementWeight(double m, double u) => Math.Log2(m) - Math.Log2(u);
 }

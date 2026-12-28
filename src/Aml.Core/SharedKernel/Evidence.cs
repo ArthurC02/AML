@@ -55,53 +55,6 @@ public sealed record Evidence(
     public override int GetHashCode() => HashCode.Combine(Group, Direction, Status, Strength, Detail, Note, Sources?.Count);
 }
 
-public static class ReasonCodes
-{
-    public const string TemporallyPlausible = "TEMPORALLY_PLAUSIBLE";
-    public const string ImpossibleAgeAtReportedEvent = "IMPOSSIBLE_AGE_AT_REPORTED_EVENT";
-    public const string AgeImplausibleAtDocument = "AGE_IMPLAUSIBLE_AT_DOCUMENT";
-    public const string FullDobConflict = "FULL_DOB_CONFLICT";
-    public const string DobConflict = "DOB_CONFLICT";
-    public const string DocumentIdentityConflict = "DOCUMENT_IDENTITY_CONFLICT";
-    public const string NationalIdConflict = "NATIONAL_ID_CONFLICT";
-    public const string UniqueIdentifierAgreement = "UNIQUE_IDENTIFIER_AGREEMENT";
-    public const string StrongSupportCombination = "STRONG_SUPPORT_COMBINATION";
-    public const string ConsistentAtAvailablePrecision = "CONSISTENT_AT_AVAILABLE_PRECISION";
-    public const string PartialSupportOnly = "PARTIAL_SUPPORT_ONLY";
-    public const string NoNonPrerequisiteSupport = "NO_NON_PREREQUISITE_SUPPORT";
-    public const string NoBilateralDirectIdentifier = "NO_BILATERAL_DIRECT_IDENTIFIER";
-    public const string BirthYearMatchFullDateNotComparable = "BIRTH_YEAR_MATCH_FULL_DATE_NOT_COMPARABLE";
-    public const string DobAgreesWithinTolerance = "DOB_AGREES_WITHIN_TOLERANCE";
-    public const string DobCalendarYearPattern = "DOB_CALENDAR_YEAR_PATTERN";
-    public const string AgeCompatibleAtReport = "AGE_COMPATIBLE_AT_REPORT";
-    public const string AgeDifferenceAtReport = "AGE_DIFFERENCE_AT_REPORT";
-    public const string AgeNotComparable = "AGE_NOT_COMPARABLE";
-    public const string NewsBirthDateAgrees = "NEWS_BIRTH_DATE_AGREES";
-    public const string NewsBirthDateDifference = "NEWS_BIRTH_DATE_DIFFERENCE";
-    public const string NewsBirthDateAmbiguous = "NEWS_BIRTH_DATE_AMBIGUOUS";
-    public const string DocumentBirthDateWithinTolerance = "DOCUMENT_BIRTH_DATE_WITHIN_TOLERANCE";
-    public const string StatedDobConflict = "STATED_DOB_CONFLICT";
-    public const string NewsGenderAgrees = "NEWS_GENDER_AGREES";
-    public const string NewsGenderDifference = "NEWS_GENDER_DIFFERENCE";
-    public const string ImpossibleRoleAtReportedEvent = "IMPOSSIBLE_ROLE_AT_REPORTED_EVENT";
-    public const string DeathBeforeCustomerBirth = "DEATH_BEFORE_CUSTOMER_BIRTH";
-    public const string NonPersonSubjectReview = "NON_PERSON_SUBJECT_REVIEW";
-    public const string GenderConflict = "GENDER_CONFLICT";
-    public const string NativeNameConflict = "NATIVE_NAME_CONFLICT";
-    public const string NotesBirthDateConflict = "NOTES_BIRTH_DATE_CONFLICT";
-    public const string DeathBeforeAccountOpening = "DEATH_BEFORE_ACCOUNT_OPENING";
-    public const string SourceQualityDowngrade = "SOURCE_QUALITY_DOWNGRADE";
-    public const string DirectEntityIdentifierMatch = "DIRECT_ENTITY_IDENTIFIER_MATCH";
-    public const string EntityIdentifierAgreement = "ENTITY_IDENTIFIER_AGREEMENT";
-    public const string EntityIdentifierConflict = "ENTITY_IDENTIFIER_CONFLICT";
-    public const string EntitySeniorManagerAgreement = "ENTITY_SENIOR_MANAGER_AGREEMENT";
-    public const string EntityNameAgreement = "ENTITY_NAME_AGREEMENT";
-    public const string FsWeightNoMatch = "FS_WEIGHT_NO_MATCH";
-    public const string FsWeightMatch = "FS_WEIGHT_MATCH";
-    public const string FsWeightNegativesOneDocument = "FS_WEIGHT_NEGATIVES_ONE_DOCUMENT";
-    public const string EvidenceAgainstWithoutSupport = "EVIDENCE_AGAINST_WITHOUT_SUPPORT";
-}
-
 public static class EvidenceDetails
 {
     public const string NotComparable = "NOT_COMPARABLE";
@@ -134,23 +87,4 @@ public static class EvidenceDetails
 
     public static string NameNotIdentical(double jaroWinkler, int levenshtein, string similarity) =>
         string.Create(CultureInfo.InvariantCulture, $"{NotIdenticalAfterNormalization}（Jaro-Winkler {jaroWinkler:0.00}，Levenshtein {levenshtein}，{similarity}）");
-}
-
-public static class Findings
-{
-    public const string HistoricalAdminDivision = "HISTORICAL_ADMIN_DIVISION";
-    public const string PostalCodeOnly = "POSTAL_CODE_ONLY";
-    public const string DuplicatedAddressLine = "DUPLICATED_ADDRESS_LINE";
-    public const string ProfileMultipleDob = "PROFILE_MULTIPLE_DOB";
-    public const string VariantCharacters = "VARIANT_CHARACTERS";
-    public const string RomanizationVariant = "ROMANIZATION_VARIANT";
-    public const string Unparseable = "UNPARSEABLE";
-    public const string FieldConflict = "FIELD_CONFLICT";
-    public const string Ambiguous = "AMBIGUOUS";
-    public const string DateAfterAnalysisDate = "DATE_AFTER_ANALYSIS_DATE";
-    public const string DateOfDeathField = "Date of Death";
-    public const string FieldTruncated = "FIELD_TRUNCATED";
-    public const string NotesTruncated = FieldTruncated + ":ProfileNotes";
-    public const string NotesUnparseable = Unparseable + ":ProfileNotes";
-    public const string ModelRead = "MODEL_READ";
 }

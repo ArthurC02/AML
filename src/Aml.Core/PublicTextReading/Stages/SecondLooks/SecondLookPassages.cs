@@ -65,10 +65,11 @@ internal sealed class SecondLookPassages(string text, IReadOnlyList<string> name
         return passage.ToString();
     }
 
-    private string Gap(int previous, int next) =>
-        previous == -1 ? ""
-        : previous + 1 == next && Trim(text, _sentences[previous].End.Value, _sentences[next].Start.Value) is var gap && gap.Start.Value == gap.End.Value ? " "
-        : "…";
+    private string Gap(int previous, int next)
+    {
+        if (previous == -1) return "";
+        return previous + 1 == next && Trim(text, _sentences[previous].End.Value, _sentences[next].Start.Value) is var gap && gap.Start.Value == gap.End.Value ? " " : "…";
+    }
 
     private bool HasName(int i)
     {

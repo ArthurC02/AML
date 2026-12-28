@@ -1,12 +1,12 @@
 {
-  "$id": "aml:CaseAnalysis:v19",
+  "$id": "aml:CaseAnalysis:v20",
   "type": [
     "object",
     "null"
   ],
   "properties": {
-    "hits": {
-      "description": "每筆名單一個 hit",
+    "alerts": {
+      "description": "每筆名單一個警示",
       "type": "array",
       "items": {
         "type": [
@@ -354,10 +354,7 @@
                 "description": "資料品質 finding",
                 "type": "array",
                 "items": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                  "type": "string"
                 }
               },
               "sources": {
@@ -405,7 +402,7 @@
                   ]
                 }
               },
-              "documents": {
+              "identifications": {
                 "description": "身分證件",
                 "type": [
                   "array",
@@ -708,7 +705,7 @@
             ]
           },
           "candidateRows": {
-            "description": "疑似名單表中合併為此 hit 的列數；網頁（WEB:）與裁判書（JY:）的人物、只由名單搜尋找到的名單為 0",
+            "description": "疑似名單表中合併為此警示的列數；網頁（WEB:）與裁判書（JY:）的人物、只由名單搜尋找到的名單為 0",
             "type": [
               "string",
               "integer"
@@ -1276,7 +1273,7 @@
                   ]
                 }
               },
-              "pendingChecks": {
+              "pendingVerifications": {
                 "description": "尚未執行的查核事項",
                 "type": "array",
                 "items": {
@@ -1293,7 +1290,7 @@
             },
             "required": [
               "reasonCodes",
-              "pendingChecks"
+              "pendingVerifications"
             ]
           }
         },
@@ -1424,7 +1421,7 @@
                   ]
                 },
                 "candidate": {
-                  "description": "是否成為候選人（此人是一個 hit）：姓名 EXACT 時為 true",
+                  "description": "是否成為候選人（此人是一個警示）：姓名 EXACT 時為 true",
                   "type": "boolean"
                 }
               },
@@ -1566,7 +1563,7 @@
                   "pattern": "^-?(?:0|[1-9]\\d*)$"
                 },
                 "candidate": {
-                  "description": "是否成為候選人（此公司是一個 hit）：同一文件名稱相符（FULL、STEM 或 SHORT_STEM）的公司合為一個候選人，取相符最好的一個（FULL 先於 STEM，STEM 先於 SHORT_STEM，同層取名稱主體較長者，同等取先列者）",
+                  "description": "是否成為候選人（此公司是一個警示）：同一文件名稱相符（FULL、STEM 或 SHORT_STEM）的公司合為一個候選人，取相符最好的一個（FULL 先於 STEM，STEM 先於 SHORT_STEM，同層取名稱主體較長者，同等取先列者）",
                   "type": "boolean"
                 },
                 "sameAs": {
@@ -1889,7 +1886,7 @@
     }
   },
   "required": [
-    "hits",
+    "alerts",
     "notEvaluatedProfiles",
     "importedDecisions"
   ]

@@ -5,7 +5,6 @@ using System.Text;
 using System.Text.Json;
 using Counts = NewsGate.Counts;
 
-// The 407 assignment joins related documents across splits. Score and resample each split separately.
 internal sealed class FamilyComparison
 {
     private readonly Dictionary<string, string> _assignment;
@@ -54,7 +53,6 @@ internal sealed class FamilyComparison
         if (!_families.TryGetValue(id, out var f)) _families.Add(id, f = new Family());
         f.Before += before;
         f.Now += now;
-        // Net TP/FP deltas would hide a different key replacing one with the same correctness.
         f.Lost += removed.TP;
         f.Fixed += removed.FP;
         f.Gained += added.TP;
@@ -80,7 +78,7 @@ internal sealed class FamilyComparison
         }
         Console.WriteLine($"{split} reversionsAtOrBelowControl={erased} of={changed.Length}");
         var (low, high) = Interval(all);
-        Console.WriteLine(FormattableString.Invariant(
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
             $"{split} paired seed=437 draws={Draws} deltaF1={total.F1 - before.F1:F6} lower95={low:F4} upper95={high:F4}"));
     }
 
@@ -91,28 +89,30 @@ internal sealed class FamilyComparison
         var random = new FamilyDraws();
         var differences = new double[Draws];
         for (int i = 0; i < Draws; i++)
-        {
-            Counts before = default, now = default;
-            for (int j = 0; j < all.Length; j++)
-            {
-                var f = all[random.Next(all.Length)];
-                before += f.Before;
-                now += f.Now;
-            }
-            differences[i] = now.F1 - before.F1;
-        }
+            differences[i] = ResampleDelta(all, random);
         Array.Sort(differences);
-        double Quantile(double p)
-        {
-            double index = p * (Draws - 1);
-            int j = (int)index;
-            return differences[j] + (index - j) * (differences[j + 1] - differences[j]);
-        }
-        return (Quantile(.025), Quantile(.975));
+        return (Quantile(differences, .025), Quantile(differences, .975));
     }
 
-    // Reproduce the review's NumPy default_rng(437).integers(n) stream. Fixed PCG64 initial
-    // state and increment from bit_generator.state['state'], low 32 bits first.
+    private static double ResampleDelta(Family[] all, FamilyDraws random)
+    {
+        Counts before = default, now = default;
+        for (int j = 0; j < all.Length; j++)
+        {
+            var f = all[random.Next(all.Length)];
+            before += f.Before;
+            now += f.Now;
+        }
+        return now.F1 - before.F1;
+    }
+
+    private static double Quantile(double[] sorted, double p)
+    {
+        double index = p * (Draws - 1);
+        int j = (int)index;
+        return sorted[j] + (index - j) * (sorted[j + 1] - sorted[j]);
+    }
+
     private sealed class FamilyDraws
     {
         private static readonly UInt128 Multiplier = UInt128.Parse("47026247687942121848144207491837523525", CultureInfo.InvariantCulture);

@@ -5,7 +5,7 @@ namespace Aml.Tests.Unit.SharedKernel;
 [Unit(typeof(PartialDate))]
 public class PartialDateTests
 {
-    private static PartialDate D(int y, int? m = null, int? d = null) => new(y, m, d);
+    private static PartialDate D(int y, int? m, int? d) => new(y, m, d);
 
     [Theory]
     [InlineData("1990/13/45")]

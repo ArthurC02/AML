@@ -8,9 +8,7 @@ using Aml.Core.SharedKernel.TextCleaning;
 using Aml.Infra.PublicTextReading.Onnx;
 using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
-// C# experiment only. Preserve the actual source sentence and the queried
-// person's score. Neither diagnostic two-sentence query is quoted as evidence.
-internal sealed class ContextProbe(INewsModel reader, INewsModel head, BertWordPiece tokenizer) : INewsModel
+internal sealed partial class ContextProbe(INewsModel reader, INewsModel head, BertWordPiece tokenizer) : INewsModel
 {
     private readonly List<Support> supports = [];
     private readonly List<(string Form, string Sentence)> explicitPairs = [];
@@ -87,41 +85,10 @@ internal sealed class ContextProbe(INewsModel reader, INewsModel head, BertWordP
     private List<NewsModelEvent> Local(string text, HashSet<string> forms, List<string> rivals,
         List<NewsModelEvent> events)
     {
-        var seen = events.Select(e => e.Type).ToHashSet();
-        var proposed = new Dictionary<NewsEventType, (float Score, string Quote)>();
-        foreach (var (form, sentence) in explicitPairs.Distinct())
-        {
-            if (!forms.Contains(form)) continue;
-            foreach (Match part in Clause.Matches(sentence))
-            {
-                var clause = part.Value;
-                if (clause.Length > EventQuestions.MaxQuote || rivals.Any(r => clause.Contains(r, StringComparison.Ordinal))) continue;
-                foreach (var (type, removed) in Controls(clause, form))
-                {
-                    if (seen.Contains(type)) continue;
-                    Cued++;
-                    if (remaining < 2)
-                    {
-                        Exhausted++;
-                        continue;
-                    }
-                    if (!Fits(form, clause) || !Fits(form, removed)) continue;
-                    Tested++;
-                    remaining -= 2;
-                    var answers = head.Events(text, [(form, clause), (form, removed)]);
-                    var label = type.ToString();
-                    if (!answers[0].TryGetValue(label, out var original) || original < EventAnswers.EventThreshold) continue;
-                    Positive++;
-                    if (answers[1][label] >= EventAnswers.EventThreshold ||
-                        answers[0].Any(x => x.Key.StartsWith(label + "-", StringComparison.Ordinal) && x.Value >= EventAnswers.EventThreshold))
-                        continue;
-                    if (original > proposed.GetValueOrDefault(type).Score) proposed[type] = (original, clause);
-                }
-            }
-        }
-        Added += proposed.Count;
-        return proposed.Select(x => new NewsModelEvent(x.Key, NewsCertainty.Stated,
-            Math.Round((double)x.Value.Score, 2), x.Value.Quote)).ToList();
+        var probe = new LocalProbe(this, head, text, rivals, events.Select(e => e.Type).ToHashSet());
+        foreach (var (form, sentence) in explicitPairs.Distinct().Where(p => forms.Contains(p.Form)))
+            probe.ProbeSentence(form, sentence);
+        return probe.Finish();
     }
 
     private bool Fits(string form, string sentence)
@@ -158,64 +125,56 @@ internal sealed class ContextProbe(INewsModel reader, INewsModel head, BertWordP
         return null;
     }
 
+    private static (HashSet<string> Forms, List<string> Rivals) Owners(IReadOnlyList<NewsModelEntity> entities, NewsModelEntity person)
+    {
+        var others = entities.Where(e => !ReferenceEquals(e, person)).ToList();
+        var rivals = others.Where(Suspect).SelectMany(Forms).ToList();
+        var forms = Forms(person).Where(f => f.Length > 1 && !others.SelectMany(Forms)
+            .Any(o => o.Contains(f, StringComparison.Ordinal))).ToHashSet();
+        return (forms, rivals);
+    }
+
     internal NewsModelReadout Apply(string text, NewsModelReadout result, bool scoped, bool local, bool reuse)
     {
         var sentences = EventQuestions.Sentences(text);
         var entities = result.Entities;
-        (HashSet<string> Forms, List<string> Rivals) Owners(NewsModelEntity person)
-        {
-            var others = entities.Where(e => !ReferenceEquals(e, person)).ToList();
-            var rivals = others.Where(Suspect).SelectMany(Forms).ToList();
-            var forms = Forms(person).Where(f => f.Length > 1 && !others.SelectMany(Forms)
-                .Any(o => o.Contains(f, StringComparison.Ordinal))).ToHashSet();
-            return (forms, rivals);
-        }
-
-        var augmented = new List<NewsModelEntity>();
-        foreach (var person in entities)
-        {
-            augmented.Add(person);
-            if (!Suspect(person)) continue;
-            var (forms, rivals) = Owners(person);
-            var events = person.Events.ToList();
-            var choices = supports.Where(q => forms.Contains(q.Form) &&
-                !Forms(person).Any(f => q.Sentence.Contains(f, StringComparison.Ordinal)));
-            foreach (var step in choices.OrderByDescending(s => s.Score))
-            {
-                if (events.Exists(e => e.Type == step.Type)) continue;
-                if (scoped && !InScope(step.Sentence, rivals)) continue;
-                var named = Nearest(sentences, step.Form, step.Sentence);
-                if (named is null || !Confirm(text, step, named)) continue;
-                events.Add(new(step.Type, NewsCertainty.Stated, Math.Round((double)step.Score, 2), step.Sentence));
-            }
-            if (events.Count > person.Events.Count)
-                augmented[^1] = person with { Events = events.OrderByDescending(e => e.Probability).ThenBy(e => e.Type).ToList() };
-        }
-        // Only local controls may spend the savings. Keep scoped proposals identical.
+        var augmented = entities.Select(p => AugmentScoped(text, sentences, entities, p, scoped)).ToList();
         if (reuse) remaining += repeats;
         if (local)
-        {
             for (int i = 0; i < entities.Count; i++)
-            {
-                var person = entities[i];
-                if (!Suspect(person)) continue;
-                var (forms, rivals) = Owners(person);
-                var events = augmented[i].Events.ToList();
-                events.AddRange(Local(text, forms, rivals, events));
-                if (events.Count > augmented[i].Events.Count)
-                    augmented[i] = augmented[i] with { Events = events.OrderByDescending(e => e.Probability).ThenBy(e => e.Type).ToList() };
-            }
-        }
+                augmented[i] = AugmentLocal(text, entities, entities[i], augmented[i]);
         return result with { Entities = augmented };
     }
 
-    internal static void SelfTest()
+    private NewsModelEntity AugmentScoped(string text, List<string> sentences, IReadOnlyList<NewsModelEntity> entities,
+        NewsModelEntity person, bool scoped)
     {
-        if (Controls("甲方遭逮捕", "甲方").Single() != (NewsEventType.Arrest, "甲方遭") ||
-            Controls("甲方稱甲方遭逮捕", "甲方").Any() || Controls("查扣", "查扣").Any() ||
-            Controls("甲方交保後交保", "甲方").Any() || Controlled(0.4f, 1, 1) || Controlled(0, 1, 0) || Controlled(0, 0, 1) || !Controlled(0, 0.4f, 0.4f) ||
-            InScope("甲方到案", ["甲方"]) || !InScope("甲方等人到案", ["甲方"]) || !InScope("到案", ["甲方"]) ||
-            Nearest(["aa1", "x", "aa2"], "aa", "x") != "aa1" || Nearest(["aa", "x", "x"], "aa", "x") != null)
-            throw new InvalidDataException();
+        if (!Suspect(person)) return person;
+        var (forms, rivals) = Owners(entities, person);
+        var events = person.Events.ToList();
+        var choices = supports.Where(q => forms.Contains(q.Form) &&
+            !Forms(person).Any(f => q.Sentence.Contains(f, StringComparison.Ordinal)));
+        foreach (var step in choices.OrderByDescending(s => s.Score))
+        {
+            if (events.Exists(e => e.Type == step.Type) || scoped && !InScope(step.Sentence, rivals)) continue;
+            var named = Nearest(sentences, step.Form, step.Sentence);
+            if (named is null || !Confirm(text, step, named)) continue;
+            events.Add(new(step.Type, NewsCertainty.Stated, Math.Round((double)step.Score, 2), step.Sentence));
+        }
+        return events.Count > person.Events.Count
+            ? person with { Events = events.OrderByDescending(e => e.Probability).ThenBy(e => e.Type).ToList() }
+            : person;
+    }
+
+    private NewsModelEntity AugmentLocal(string text, IReadOnlyList<NewsModelEntity> entities,
+        NewsModelEntity person, NewsModelEntity current)
+    {
+        if (!Suspect(person)) return current;
+        var (forms, rivals) = Owners(entities, person);
+        var events = current.Events.ToList();
+        events.AddRange(Local(text, forms, rivals, events));
+        return events.Count > current.Events.Count
+            ? current with { Events = events.OrderByDescending(e => e.Probability).ThenBy(e => e.Type).ToList() }
+            : current;
     }
 }

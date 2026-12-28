@@ -25,7 +25,5 @@ public sealed record JudgmentId
         return shaped;
     }
 
-    public static JudgmentId Parse(string text) => TryParse(text, out var id) ? id! : throw new FormatException("Not a judgment id.");
-
     public override string ToString() => Value;
 }

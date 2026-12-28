@@ -1,0 +1,11 @@
+[*.cs]
+csharp_style_namespace_declarations = file_scoped
+dotnet_diagnostic.S104.severity = error
+dotnet_diagnostic.S138.severity = error
+
+[{OpenData.cs,OpenDataMeasure.cs}]
+dotnet_diagnostic.S138.severity = none
+
+[OpenData.cs]
+dotnet_diagnostic.S104.severity = none
+dotnet_diagnostic.S6618.severity = none

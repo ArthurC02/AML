@@ -4,7 +4,7 @@ namespace Aml.Tests.Synthetic;
 
 public enum RecordKind { Sanction, Pep, Rca, WantedList, News, PressRelease, CourtRuling }
 
-public sealed record ProfileCompleteness(double Dob, double DobDay, double DobMonth, double Gender, double Citizenship, double Document, double Address);
+public sealed record ProfileCompleteness(double Dob, double DobDay, double DobMonth, double Gender, double Citizenship, double Identification, double Address);
 
 public sealed record TextCompleteness(double Age, double BirthDate, double Gender);
 
@@ -44,7 +44,7 @@ public sealed record SyntheticAssumptions
     public double PassportRenewed { get; init; } = 0.3;
     public double CustomerDobMissing { get; init; } = 0.02;
     public double CustomerGenderMissing { get; init; } = 0.02;
-    public double CustomerDocumentMissing { get; init; } = 0.02;
+    public double CustomerIdentificationMissing { get; init; } = 0.02;
 
     public double SanctionDelisted { get; init; } = 0.25;
     public double FormerPep { get; init; } = 0.25;
@@ -62,7 +62,7 @@ public sealed record SyntheticAssumptions
 
     public IReadOnlyDictionary<RecordKind, ProfileCompleteness> Profile { get; init; } = new Dictionary<RecordKind, ProfileCompleteness>
     {
-        [RecordKind.Sanction] = new(Dob: 0.7, DobDay: 0.6, DobMonth: 0.1, Gender: 0.9, Citizenship: 0.95, Document: 0.4, Address: 0.3),
+        [RecordKind.Sanction] = new(Dob: 0.7, DobDay: 0.6, DobMonth: 0.1, Gender: 0.9, Citizenship: 0.95, Identification: 0.4, Address: 0.3),
         [RecordKind.Pep] = new(0.5, 0.3, 0.1, 0.95, 1.0, 0.05, 0.2),
         [RecordKind.Rca] = new(0.4, 0.2, 0.1, 0.9, 0.9, 0.0, 0.1),
         [RecordKind.WantedList] = new(0.6, 0.5, 0.1, 0.9, 1.0, 0.3, 0.3),

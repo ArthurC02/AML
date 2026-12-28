@@ -5,10 +5,10 @@ using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Normalization.Documents;
+using Aml.Core.SharedKernel.Normalization.Identifications;
 using static Aml.Core.IdentityAdjudication.IdentityDecision;
 using static Aml.Core.SharedKernel.ComparisonStatus;
-using static Aml.Core.SharedKernel.ReasonCodes;
+using static Aml.Core.IdentityAdjudication.ReasonCodes;
 using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
@@ -20,15 +20,15 @@ public class NationalIdConflictTests
     private const int Row6 = Stage3Rows.NoSupport;
     private const string Far = "A124556788";
 
-    private static readonly ScreenedSubject Holder = Customer() with { Document = NationalId };
+    private static readonly ScreenedSubject Holder = Customer() with { Identification = NationalId };
 
-    private static SourceProfile Holding(params string[] numbers) => Listed() with { Documents = [.. numbers.Select(n => NationalId with { Number = n })] };
+    private static SourceProfile Holding(params string[] numbers) => Listed() with { Identifications = [.. numbers.Select(n => NationalId with { Number = n })] };
 
-    private static readonly ScreenedSubject Stated = Customer() with { Document = StatedId };
+    private static readonly ScreenedSubject Stated = Customer() with { Identification = StatedId };
 
-    private static SourceProfile HoldingStated(params string[] numbers) => Listed() with { Documents = [.. numbers.Select(n => StatedId with { Number = n })] };
+    private static SourceProfile HoldingStated(params string[] numbers) => Listed() with { Identifications = [.. numbers.Select(n => StatedId with { Number = n })] };
 
-    private static ScreenedSubject Numbered(string number) => Holder with { Document = NationalId with { Number = number } };
+    private static ScreenedSubject Numbered(string number) => Holder with { Identification = NationalId with { Number = number } };
 
     public static TheoryData<string, ScreenedSubject, SourceProfile, IdentityDecision, string?, int?> Cells { get; } = new()
     {
@@ -45,11 +45,11 @@ public class NationalIdConflictTests
         { "Profile number with a wrong check digit", Stated, HoldingStated("A123456788"), Review, null, Row6 },
         { "a masked Profile number beside a different one", Stated, HoldingStated(Far, "A123***89"), Review, null, Row1 },
         { "a mistyped Profile number beside a different one", Stated, HoldingStated(Far, "A123456788"), Review, null, Row1 },
-        { "customer number masked", Stated with { Document = StatedId with { Number = "A123***89" } }, HoldingStated(Far), Review, null, Row6 },
-        { "customer number with a wrong check digit", Stated with { Document = StatedId with { Number = "A123456788" } }, HoldingStated(Far), Review, null, Row6 },
-        { "customer number of another country", Stated with { Document = StatedId with { IssuingCountry = "JP" } }, HoldingStated(Far), Review, null, Row6 },
-        { "Profile number of another country", Stated, Listed() with { Documents = [new("TW_NATIONAL_ID", Far, "JP")] }, Review, null, Row6 },
-        { "passport numbers differ", Stated with { Document = Passport }, Listed() with { Documents = [Passport with { Number = "P00654321" }] }, Review, null, Row1 },
+        { "customer number masked", Stated with { Identification = StatedId with { Number = "A123***89" } }, HoldingStated(Far), Review, null, Row6 },
+        { "customer number with a wrong check digit", Stated with { Identification = StatedId with { Number = "A123456788" } }, HoldingStated(Far), Review, null, Row6 },
+        { "customer number of another country", Stated with { Identification = StatedId with { IssuingCountry = "JP" } }, HoldingStated(Far), Review, null, Row6 },
+        { "Profile number of another country", Stated, Listed() with { Identifications = [new("TW_NATIONAL_ID", Far, "JP")] }, Review, null, Row6 },
+        { "passport numbers differ", Stated with { Identification = Passport }, Listed() with { Identifications = [Passport with { Number = "P00654321" }] }, Review, null, Row1 },
         { "entity subject", Stated with { PartyType = "法人" }, HoldingStated(Far), Review, null, Row1 },
     };
 
@@ -123,10 +123,10 @@ public class NationalIdConflictTests
         p = where switch
         {
             "Reference" or "National ID" => p with { OtherIdentifiers = [new OtherIdentifier(where, written)] },
-            "TW_NATIONAL_ID" => p with { Documents = [.. p.Documents!, new Document(where, written)] },
+            "TW_NATIONAL_ID" => p with { Identifications = [.. p.Identifications!, new PartyIdentification(where, written)] },
             "NOTES" => p with { Notes = Notes(written) },
             "NAMES" => p with { Names = ["張文華", written] },
-            _ => p with { Documents = [.. p.Documents!, new Document(where, written, "TW")] },
+            _ => p with { Identifications = [.. p.Identifications!, new PartyIdentification(where, written, "TW")] },
         };
         Assert.True(TaiwanIds.IsNationalId(national) && TaiwanIds.IsNationalId(NationalId.Number));
         var ids = NationalIdComparison.CompareNationalIds(Holder, p);
@@ -135,7 +135,7 @@ public class NationalIdConflictTests
         Assert.Equal((cancelled, !cancelled), (ids.SharesNumber, ids.Conflict));
         Assert.Equal(cancelled ? (Review, null, Row6) : (NoMatch, NationalIdConflict, null), (r.Decision, r.HardConflict, r.Stage3Row));
         if (cancelled) Assert.Equal((Uncertain, Direction.Neutral, Strength.None), (document.Status, document.Direction, document.Strength));
-        Assert.DoesNotContain(DecisionContrast.Of(r, Holder, p, []), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Conflict });
+        Assert.DoesNotContain(DecisionContrast.Of(r, new(Holder, p, [])), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Conflict });
     }
 
     [Theory]
@@ -143,7 +143,7 @@ public class NationalIdConflictTests
     [InlineData(null, Review, null)]
     public void A_cancelled_conflict_leaves_the_pair_to_the_rest_of_the_evidence(string? written, IdentityDecision decision, int? row)
     {
-        var s = Customer("Chang Wen-hua") with { Document = NationalId, ReferenceNumber = "R39284" };
+        var s = Customer("Chang Wen-hua") with { Identification = NationalId, ReferenceNumber = "R39284" };
         var p = Holding(Far) with
         {
             Names = ["Chang Wen-hua"],

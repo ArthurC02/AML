@@ -6,12 +6,12 @@ namespace Aml.Tests;
 
 internal static class ProfileIndexInputs
 {
-    internal static readonly Document TaiwanId = new("TW_NATIONAL_ID", "A123456789", "TW");
-    internal static readonly Document Passport = new("PASSPORT", "P12345678", "TW");
+    internal static readonly PartyIdentification TaiwanId = new("TW_NATIONAL_ID", "A123456789", "TW");
+    internal static readonly PartyIdentification Passport = new("PASSPORT", "P12345678", "TW");
 
     internal static SourceProfile Keyed(string key, params string[] names) => PairInputs.Listed(names) with { ProfileKey = ProfileKey.Of("DJ:" + key) };
 
-    internal static SourceProfile Holding(this SourceProfile p, params Document[] documents) => p with { Documents = documents };
+    internal static SourceProfile Holding(this SourceProfile p, params PartyIdentification[] identifications) => p with { Identifications = identifications };
 
     internal static ProfileIndex Index(params string[] names) => new(names.Select((n, i) => Keyed($"{i + 1}", n)));
 

@@ -26,8 +26,8 @@ public sealed class PlatformDocuments(PlatformCall platform, Func<string, string
         using var document = answer;
         if (status != HttpStatusCode.OK) throw new InvalidDataException($"The platform answered getDocument with {(int)status}; the contract answers 200 or 404.");
         if (DocumentAnswers.StatusOf(document, documentId) != DocumentStatus.Read) return DocumentAnswers.Document(document, documentId, knownCode);
-        await foreach (var settled in GetAllAsync([documentId], TimeSpan.Zero, ct).ConfigureAwait(false)) return settled.Record;
-        throw new PlatformUnavailableException("The platform queued the document again while it was read.");
+        var settled = await GetAllAsync([documentId], TimeSpan.Zero, ct).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        return settled is not null ? settled.Record : throw new PlatformUnavailableException("The platform queued the document again while it was read.");
     }
 
     public static readonly TimeSpan IdleBound = TimeSpan.FromSeconds(30);

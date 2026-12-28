@@ -61,11 +61,9 @@ public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, T
     {
         var listedNow = DateOnly.FromDateTime(Now.DateTime).AddDays(-ListedAfterDays);
         var reply = await AskAsync("JList", t => new { token = t }, ct).ConfigureAwait(false);
-        if (reply.Problem is { } problem && problem != JudgmentProblems.Withdrawn) return new([], problem);
-        return (reply.Problem is null ? Days(reply.Json) : []) is { } days ? new(days, AskedFor: listedNow) : new([], JudgmentProblems.AnswerUnreadable);
+        if (reply.Problem is { } problem) return problem == JudgmentProblems.Withdrawn ? new([], AskedFor: listedNow) : new([], problem);
+        return Days(reply.Json) is { } days ? new(days, AskedFor: listedNow) : new([], JudgmentProblems.AnswerUnreadable);
     }
-
-    private static ChangedDay Day(DateOnly day, IReadOnlyList<string> ids) => new(day, new(day.AddDays(1), TimeOnly.MinValue, Taipei), ids);
 
     private static List<ChangedDay>? Days(JsonElement list)
     {
@@ -79,16 +77,24 @@ public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, T
         && entry.TryGetProperty("list", out var ids) && ids.ValueKind == JsonValueKind.Array && ids.EnumerateArray().All(id => id.ValueKind == JsonValueKind.String)
             ? Day(day, [.. ids.EnumerateArray().Select(id => id.GetString()!)]) : null;
 
+    private static ChangedDay Day(DateOnly day, IReadOnlyList<string> ids) => new(day, new(day.AddDays(1), TimeOnly.MinValue, Taipei), ids);
+
     public async Task<PageFetch> FetchAsync(JudgmentId id, CancellationToken ct)
     {
         var reply = await AskAsync("JDoc", t => new { token = t, j = id.Value }, ct).ConfigureAwait(false);
         if (reply.Problem is { } problem) return Without(problem, reply.Retryable);
         if (!JudgmentId.TryParse(Text(reply.Json, "JID"), out var given) || given != id || !reply.Json.TryGetProperty("JFULLX", out var full) || Text(full, "JFULLCONTENT") is not { } text)
             return Without(JudgmentProblems.AnswerUnreadable, retryable: true);
-        var refused = string.IsNullOrWhiteSpace(text) ? DocumentProblems.NoMainText : text.Length > ReadTextItem.MaxTextLength ? DocumentProblems.TextTooLong : null;
+        var refused = Refusal(text);
         var fetched = new PageFetch(AddressOf(id), "application/json", reply.Hash, Text(reply.Json, "JTITLE"), Text: null, refused);
         return refused is not null ? fetched
             : fetched with { Text = text.ReplaceLineEndings("\n"), PublishedOn = Date(Text(reply.Json, "JDATE")), PublishedOnSource = PublicationSource.Metadata };
+    }
+
+    private static string? Refusal(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return DocumentProblems.NoMainText;
+        return text.Length > ReadTextItem.MaxTextLength ? DocumentProblems.TextTooLong : null;
     }
 
     private static PartialDate? Date(string? text) =>
@@ -134,8 +140,8 @@ public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, T
         var asked = clock.GetUtcNow();
         var reply = await PostAsync("Auth", new { user = settings.User, password = settings.Password }, CancellationToken.None).ConfigureAwait(false);
         if (reply.Problem == JudgmentProblems.AccountRefused) return Refused();
-        return Text(reply.Json, "Token") is { Length: > 0 } text ? new(text, null, asked + TokenKept)
-            : new(null, reply.Problem is null or JudgmentProblems.Withdrawn ? JudgmentProblems.AnswerUnreadable : reply.Problem, asked);
+        if (Text(reply.Json, "Token") is { Length: > 0 } text) return new(text, null, asked + TokenKept);
+        return new(null, reply.Problem is null or JudgmentProblems.Withdrawn ? JudgmentProblems.AnswerUnreadable : reply.Problem, asked);
     }
 
     private static Reply Failed(string problem, bool retryable = true) => new(default, null, problem, retryable);
@@ -168,11 +174,14 @@ public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, T
         {
             json = null;
         }
-        return json is { } read && Text(read, "error") is { } error
-            ? error.StartsWith(NoSuchJudgment, StringComparison.Ordinal) ? Failed(JudgmentProblems.Withdrawn, retryable: false)
-                : Failed(error.StartsWith(RefusedAccount, StringComparison.Ordinal) ? JudgmentProblems.AccountRefused : JudgmentProblems.AnswerUnreadable)
-            : !success ? Failed(DocumentProblems.HttpStatus(status))
-            : json is { } answer ? new Reply(answer, Convert.ToHexStringLower(SHA256.HashData(body)))
-            : Failed(JudgmentProblems.AnswerUnreadable);
+        if (json is { } read && Text(read, "error") is { } error) return SaidError(error);
+        if (!success) return Failed(DocumentProblems.HttpStatus(status));
+        return json is { } answer ? new Reply(answer, Convert.ToHexStringLower(SHA256.HashData(body))) : Failed(JudgmentProblems.AnswerUnreadable);
+    }
+
+    private static Reply SaidError(string error)
+    {
+        if (error.StartsWith(NoSuchJudgment, StringComparison.Ordinal)) return Failed(JudgmentProblems.Withdrawn, retryable: false);
+        return Failed(error.StartsWith(RefusedAccount, StringComparison.Ordinal) ? JudgmentProblems.AccountRefused : JudgmentProblems.AnswerUnreadable);
     }
 }

@@ -47,14 +47,14 @@ public sealed partial class SyntheticCaseGenerator
         if (P(a.SecondStrangerProfile))
             candidates.Add(Candidate(customer, new(kind, Stranger(customer), false, []), html));
 
-        var files = new Dictionary<string, string>();
+        var extension = html ? ".html" : ".txt";
         var (subjectFile, subject) = SubjectFile(customer, relatedParty, html);
-        files[relatedParty ? "客戶-關聯人背景資料" + (html ? ".html" : ".txt") : "客戶-背景資料" + (html ? ".html" : ".txt")] = subjectFile;
+        var files = new Dictionary<string, string> { [(relatedParty ? "客戶-關聯人背景資料" : "客戶-背景資料") + extension] = subjectFile };
         if (!relatedParty) files["客戶-聯絡資料.txt"] = $"永久地址(國家)\n地址\n{customer.Address}\n國家\nTaiwan\n";
         files["案件資訊.txt"] = CaseTable(subject.Names[0], relatedParty, candidates.Select(c => c.Truth).ToList());
         foreach (var (truth, file, news) in candidates)
         {
-            files[$"名單資料_{truth.ProfileId}" + (html ? ".html" : ".txt")] = file;
+            files[$"名單資料_{truth.ProfileId}{extension}"] = file;
             if (news is not null) files[$"新聞資訊_{truth.ProfileId}.txt"] = news;
         }
         return new SyntheticCase(id, html, files, subject, candidates.Select(c => c.Truth).ToList());
@@ -65,7 +65,8 @@ public sealed partial class SyntheticCaseGenerator
         var gender = P(a.CustomerGenderMissing) ? null : (Gender?)c.Gender;
         var dob = P(a.CustomerDobMissing) ? null : (PartialDate?)c.Dob;
         var passport = P(a.CustomerPassport);
-        var doc = P(a.CustomerDocumentMissing) ? null : passport ? c.Passport : c.NationalId;
+        var held = passport ? c.Passport : c.NationalId;
+        var doc = P(a.CustomerIdentificationMissing) ? null : held;
         var subject = new ExpectedSubject(relatedParty ? [c.Hant] : [c.Hant, c.BankEnglish], gender, dob, "TW", doc);
         return (relatedParty ? RelatedPartyFile(subject, passport, html) : CustomerFile(subject, passport, html), subject);
     }
@@ -75,7 +76,7 @@ public sealed partial class SyntheticCaseGenerator
         var fields = new (string, string)[]
         {
             ("參考號碼", RelatedPartyRef), ("姓名/名稱", s.Names[0]), ("性別", GenderWord(s.Gender)), ("出生日期", DayOf(s.Dob)), ("國籍", "Taiwan"),
-            ("證件種類", passport ? "護照" : "身分證統一編號"), ("證件號碼", s.DocumentNumber ?? "-"), ("類型", "個人"),
+            ("證件種類", passport ? "護照" : "身分證統一編號"), ("證件號碼", s.IdentificationNumber ?? "-"), ("類型", "個人"),
         };
         return html ? Table(fields) : string.Concat(fields.Select(f => $"{f.Item1} ：\n{f.Item2}\n"));
     }
@@ -86,7 +87,7 @@ public sealed partial class SyntheticCaseGenerator
         {
             ("客戶號碼", $"C{r.Next(1_000_000, 9_999_999)}"), ("性別", GenderWord(s.Gender)), ("客戶名稱", s.Names[1]), ("出生日期", DayOf(s.Dob)),
             ("證件種類", passport ? "護照" : "身分證統一編號"), ("國籍 1", "Taiwan"), ("發照地", passport ? "[TW] Taiwan" : "-"),
-            ("本地名稱", s.Names[0]), ("證件號碼", s.DocumentNumber ?? "-"), ("國籍 2", "-"), ("客戶類型", "個人"), ("職業", "服務業(7)"),
+            ("本地名稱", s.Names[0]), ("證件號碼", s.IdentificationNumber ?? "-"), ("國籍 2", "-"), ("客戶類型", "個人"), ("職業", "服務業(7)"),
         };
         return html
             ? "<html><body><h2>基本資料</h2>" + Table(labels[..10]) + "<h2>詳細資料</h2>" + Table(labels[10..]) + "</body></html>"

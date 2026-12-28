@@ -7,8 +7,6 @@ internal static partial class NewsGate
     private sealed record BoundaryRow(int Row, int Sentence, string Path, bool Local, bool Semicolon, bool Newline, bool Both);
     private sealed record BoundaryGroup(string Key, string Type, string Context, BoundaryRow[] Evidence);
 
-    // Project the original sentence indices onto coarser spans. Keep raw delimiters:
-    // a trimmed sentence cannot tell us whether a newline followed a semicolon.
     private sealed class BoundaryMap
     {
         private readonly List<string> lines;
@@ -31,7 +29,6 @@ internal static partial class NewsGate
                     else { semicolon++; newline++; both++; }
                 }
                 blocks.Add((semicolon, newline, both));
-                // The last character may itself be a delimiter.
                 pos = start + line.Length - 1;
             }
         }

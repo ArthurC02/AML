@@ -91,13 +91,23 @@ internal static class FsTrainingCases
             Customer(hit, stranger with { IdentityTruth = 2 }), Customer(stranger with { Strict = StrictGrade.None }) };
         if (!SingleList(sample, 31).Any(c => c.Pairs.Contains(sameNoHit)))
             throw new InvalidDataException("Identity fitting must keep same persons when the source condition does not hold.");
+        CheckBankPool(sample);
+        var pool = Enumerable.Range(0, 238).Select(i =>
+            Customer((i % 119 < 20 ? hit : stranger) with { List = i < 119 ? "Sanction" : "PEP" })).ToArray();
+        CheckBankMix(pool);
+    }
+
+    private static void CheckBankPool(FsCase[] sample)
+    {
         var bank = BankPool(sample, 31);
         if (bank.Cases.Count != 2 || bank.Cases.Count(c => c.IsHit) != 1 ||
             bank.UnknownIdentityExcluded != 1 || bank.OutsideBankNegativeExcluded != 2 ||
             bank.SamePersonsOutsideNegative != 2 || bank.NoNearStrangerCases != 1)
             throw new InvalidDataException("Bank intake eligibility or exclusion counts changed.");
-        var pool = Enumerable.Range(0, 238).Select(i =>
-            Customer((i % 119 < 20 ? hit : stranger) with { List = i < 119 ? "Sanction" : "PEP" })).ToArray();
+    }
+
+    private static void CheckBankMix(FsCase[] pool)
+    {
         foreach (int percent in new[] { 1, 5, 20 })
         {
             var mixed = Mix(pool, percent);

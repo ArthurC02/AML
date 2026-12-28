@@ -21,9 +21,9 @@ public class ReportGapsTests
         var revision = PairRevision();
         var about = About(revision with { Result = revision.Result with { RequestedDocuments = documents, UnreadCandidateRows = [8, 11] } });
         Assert.Equal(("8；11", 2), (about["無法讀取的疑似名單列（案件資訊行號）"], about["案件網址中未讀入的網頁數"]));
-        Assert.Equal("案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個；案件網址 3 頁中有 2 頁未讀入", about["結論"]);
+        Assert.Equal("案件結果 待審核（REVIEW，revision 1）：1 個警示，待審核 1 個；案件網址 3 頁中有 2 頁未讀入", about["結論"]);
         var read = About(revision with { Result = revision.Result with { RequestedDocuments = [documents[0]] } });
-        Assert.Equal("案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個", read["結論"]);
+        Assert.Equal("案件結果 待審核（REVIEW，revision 1）：1 個警示，待審核 1 個", read["結論"]);
         Assert.DoesNotContain(read.Keys, k => k is "無法讀取的疑似名單列（案件資訊行號）" or "案件網址中未讀入的網頁數");
 
         int? Explained(IReadOnlyList<RequestedDocument>? named) => ExplanationBuilder.Build(EmptyInput, new CaseAnalysis([], [], [], RequestedDocuments: named)).RequestedDocumentsNotRead;
@@ -40,7 +40,7 @@ public class ReportGapsTests
         var revision = PairRevision();
         var about = About(revision with { Result = revision.Result with { LatestSearch = search } });
 
-        Assert.Equal("案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個" + (said is null ? "" : $"；{said}"), about["結論"]);
+        Assert.Equal("案件結果 待審核（REVIEW，revision 1）：1 個警示，待審核 1 個" + (said is null ? "" : $"；{said}"), about["結論"]);
         Assert.Equal((said, said is not null), (about.GetValueOrDefault("網頁搜尋"), about.ContainsKey("網頁搜尋")));
         Assert.Equal(said, ExplanationBuilder.Build(EmptyInput, new CaseAnalysis([], [], [], LatestSearch: search)).WebSearch);
     }
@@ -50,7 +50,7 @@ public class ReportGapsTests
     {
         var revision = PairRevision();
         IReadOnlyList<object?> Named(JudgmentLookup? lookup) =>
-            [.. CaseReport.Of(Record(CaseStatus.InReview), revision with { Result = revision.Result with { JudgmentLookup = lookup } }, ReportView.Summary).Tables[0].Rows.Where(r => (string?)r[1] == "裁判書查詢編號").Select(r => r[2])];
+            [.. CaseReport.Of(Record(), revision with { Result = revision.Result with { JudgmentLookup = lookup } }, ReportView.Summary).Tables[0].Rows.Where(r => (string?)r[1] == "裁判書查詢編號").Select(r => r[2])];
 
         Assert.Equal(["l-1（此 revision 所載的查詢；之後的查詢若結果相同，不另寫 revision，最近一次見案件摘要的 judgmentLookup）"],
             Named(JudgmentLookup.NotAsked(new LookupId("l-1"), JudgmentLookupGap.NameNotSent)));

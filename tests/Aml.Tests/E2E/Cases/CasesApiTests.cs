@@ -42,9 +42,9 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>, IDispos
         Assert.Equal((caseId, "1"), (again.At("caseId"), again.At("currentRevision")));
 
         var revision = await RevisionAsync(caseId, 1);
-        Assert.Equal("PROBABLE_MATCH", revision.At("result/hits/0/identity/decision"));
+        Assert.Equal("PROBABLE_MATCH", revision.At("result/alerts/0/identity/decision"));
         Assert.Equal(("score-proposal-0.4", "PROPOSED", "score-proposal-0.4"),
-            (revision.At("explanation/hits/0/evidenceScore/policyVersion"), revision.At("explanation/hits/0/evidenceScore/approval"), revision.At("lineage/scorePolicyVersion")));
+            (revision.At("explanation/alerts/0/evidenceScore/policyVersion"), revision.At("explanation/alerts/0/evidenceScore/approval"), revision.At("lineage/scorePolicyVersion")));
         Assert.Equal(files.Select(f => (f.Key, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(f.Value))))).ToHashSet(),
             revision.NodeAt("lineage/inputFiles")!.AsArray().Select(f => (f.At("name")!, f.At("sha256")!)).ToHashSet());
     }
@@ -54,7 +54,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>, IDispos
     [Fact]
     public async Task Punctuation_only_document_numbers_do_not_trigger_an_automatic_match()
     {
-        var number = SyntheticCaseGenerator.Adversarial().First(c => c.Candidates[0].Tags.Contains("adv:C_NO_LIST_DOB")).Subject.DocumentNumber!;
+        var number = SyntheticCaseGenerator.Adversarial().First(c => c.Candidates[0].Tags.Contains("adv:C_NO_LIST_DOB")).Subject.IdentificationNumber!;
         var files = DirectMatch().ToDictionary(f => f.Key,
             f => f.Value.Replace($"證件號碼\n{number}\n", "證件號碼\n///\n", StringComparison.Ordinal).Replace($"\t{number}\t", "\t...\t", StringComparison.Ordinal));
         Assert.Single(files.Values, v => v.Contains("證件號碼\n///\n", StringComparison.Ordinal));
@@ -62,8 +62,8 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>, IDispos
 
         var revision = await RevisionAsync(await PostJsonAsync("empty-document-key", files).CreatedIdAsync(), 1);
 
-        Assert.Equal(("REVIEW", "REVIEW"), (revision.At("result/hits/0/identity/decision"), revision.At("result/hits/0/pairResult")));
-        Assert.Null(revision.At("result/hits/1"));
+        Assert.Equal(("REVIEW", "REVIEW"), (revision.At("result/alerts/0/identity/decision"), revision.At("result/alerts/0/pairResult")));
+        Assert.Null(revision.At("result/alerts/1"));
     }
 
     [Fact]
@@ -74,40 +74,40 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>, IDispos
         var caseId = summary.At("caseId")!;
 
         var revision = await RevisionAsync(caseId, 1);
-        var hit = Assert.Single(revision.NodeAt("result/hits")!.AsArray());
-        Assert.Equal(("MATCH", "HIT", null, null, "19"),
-            (hit.At("identity/decision"), hit.At("pairResult"), hit.At("identity/stage3Row"), hit.At("reviewPriority"), revision.At("result/schemaVersion")));
-        Assert.Equal(["DIRECT_DOCUMENT_MATCH", "UNIQUE_IDENTIFIER_AGREEMENT"], hit.Texts("identity/reasonCodes"));
-        Assert.Equal(("1", "9"), (revision.At("quality/hits"), revision.At("quality/comparisonCells")));
-        var explained = Assert.Single(revision.NodeAt("explanation/hits")!.AsArray());
+        var alert = Assert.Single(revision.NodeAt("result/alerts")!.AsArray());
+        Assert.Equal(("MATCH", "HIT", null, null, "20"),
+            (alert.At("identity/decision"), alert.At("pairResult"), alert.At("identity/stage3Row"), alert.At("reviewPriority"), revision.At("result/schemaVersion")));
+        Assert.Equal(["DIRECT_DOCUMENT_MATCH", "UNIQUE_IDENTIFIER_AGREEMENT"], alert.Texts("identity/reasonCodes"));
+        Assert.Equal(("1", "9"), (revision.At("quality/alerts"), revision.At("quality/comparisonCells")));
+        var explained = Assert.Single(revision.NodeAt("explanation/alerts")!.AsArray());
         Assert.Equal(("true", "ON_LIST"), (explained.At("disposition/advisory"), explained.At("disposition/recommendation")));
         Assert.Equal(["ART22_IDENTITY_MATCH"], explained.Texts("disposition/reasonCodes"));
         Assert.Contains("是同一人（MATCH），名單與受檢對象的證件號碼、類型及發證國相符", explained.At("summary/conclusion"), StringComparison.Ordinal);
         Assert.Contains("系統判定身分，由人員決定處置。", explained.At("summary/conclusion"), StringComparison.Ordinal);
-        var evidence = Assert.Single((await _client.GetNodeAsync($"/api/v1/cases/{caseId}/hits/1?view=summary"))["decisiveEvidence"]!.AsArray());
+        var evidence = Assert.Single((await _client.GetNodeAsync($"/api/v1/cases/{caseId}/alerts/1?view=summary"))["decisiveEvidence"]!.AsArray());
         Assert.Equal(("DOCUMENT", "EXACT", "UNIQUE"), (evidence.At("group"), evidence.At("status"), evidence.At("strength")));
     }
 
     [Fact]
-    public async Task A_related_party_s_hit_carries_its_condition_priority_and_the_digest_of_its_news()
+    public async Task A_related_party_s_alert_carries_its_condition_priority_and_the_digest_of_its_news()
     {
         var revision = await RevisionAsync(await PostJsonAsync("outputs-gc12", GoldenCaseFiles.Read("GC-12")).CreatedIdAsync(), 1);
 
-        var hit = Assert.Single(revision.NodeAt("result/hits")!.AsArray());
-        var condition = Assert.Single(hit!["conditions"]!.AsArray());
+        var alert = Assert.Single(revision.NodeAt("result/alerts")!.AsArray());
+        var condition = Assert.Single(alert!["conditions"]!.AsArray());
         Assert.Equal(("ADVERSE_MEDIA", "HIT", "CATEGORY_MAPPING", "INDICTED", "STAGE_KEYWORD", null),
             (condition.At("type"), condition.At("status"), condition.At("basis"), condition.At("legalStage"), condition.At("legalStageBasis"), condition.At("stageReaders")));
-        Assert.Equal(("REVIEW", "REVIEW", "LOW"), (hit.At("identity/decision"), hit.At("pairResult"), hit.At("reviewPriority")));
-        Assert.Equal(["SUBJECT_KEY_DATA_MISSING"], hit.Texts("pairReasonCodes"));
-        Assert.Equal(["NO_NON_PREREQUISITE_SUPPORT", "NO_BILATERAL_DIRECT_IDENTIFIER"], hit.Texts("identity/reasonCodes"));
+        Assert.Equal(("REVIEW", "REVIEW", "LOW"), (alert.At("identity/decision"), alert.At("pairResult"), alert.At("reviewPriority")));
+        Assert.Equal(["SUBJECT_KEY_DATA_MISSING"], alert.Texts("pairReasonCodes"));
+        Assert.Equal(["NO_NON_PREREQUISITE_SUPPORT", "NO_BILATERAL_DIRECT_IDENTIFIER"], alert.Texts("identity/reasonCodes"));
         Assert.Empty(condition.Texts("reasonCodes"));
 
-        var explained = revision.NodeAt("explanation/hits/0");
+        var explained = revision.NodeAt("explanation/alerts/0");
         var digest = explained!["newsDigest"];
         var cited = Assert.Single(explained["sources"]!.AsArray(), s => s.At("attachedToProfile") == "true" && s.At("usedFor") == "LEGAL_STAGE");
         Assert.Equal(("true", cited.At("ref"), "PROFILE_NAME"), (explained.At("attachedNews"), digest.At("sourceRef"), digest.At("people/0/match")));
         Assert.Contains($"[{digest.At("sourceRef")}]", digest.At("summary/0"), StringComparison.Ordinal);
-        Assert.Contains(digest.At("people/0/name")!, hit.Texts("profile/names"));
+        Assert.Contains(digest.At("people/0/name")!, alert.Texts("profile/names"));
         var events = digest!["events"]!.AsArray();
         Assert.Contains(events, v => (v.At("type"), v.At("certainty"), v.At("requestedPenalty")) == ("INDICTMENT", "STATED", "十八年"));
         Assert.DoesNotContain(events, v => v.At("type") == "CONVICTION" || v.At("penalty") is not null);
@@ -132,7 +132,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>, IDispos
         Assert.Contains(("IDENTITY_CHANGED", "PROBABLE_MATCH", "NO_MATCH"), changes);
         Assert.Contains(("RESULT_CHANGED", "REVIEW", "NO_HIT"), changes);
         Assert.Equal(first.ToJsonString(), (await RevisionAsync(caseId, 1)).ToJsonString());
-        Assert.Equal("PROBABLE_MATCH", (await RevisionAsync(caseId, 2)).At("result/hits/0/identity/decision"));
+        Assert.Equal("PROBABLE_MATCH", (await RevisionAsync(caseId, 2)).At("result/alerts/0/identity/decision"));
     }
 
     [Fact]

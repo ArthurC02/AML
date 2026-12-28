@@ -19,7 +19,6 @@ internal static class SecondExperiment
         var supplied = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
         if (supplied["populationCohort"] is not JsonObject cohort)
             return JsonSerializer.SerializeToElement(supplied);
-        // Earlier Case runs read a second-parameters file plus four fixed overrides from third-parameters.
         foreach (var key in new[] { "regressionSeed", "cases", "profiles", "ofacTargets", "l1DiceFloor", "primaryCap", "birthToleranceYears", "minPartialLength", "compoundSurnames" })
             defaults[key] = supplied[key]?.DeepClone() ?? throw new InvalidDataException("Missing Case parameter.");
         defaults["tailSurnameCount"] = cohort["tailSurnameCount"]?.DeepClone();
@@ -28,10 +27,24 @@ internal static class SecondExperiment
         return JsonSerializer.SerializeToElement(defaults);
     }
 
+    private static Func<string, Gender?, double?> NameShares(double dependence)
+    {
+        var settings = NameFrequencySettings.TaiwanDefault with { DependenceFactor = dependence };
+        if (!settings.IsValid) throw new ArgumentException("Invalid dependence factor.");
+        var country = new NameFrequencyCountry(NameFrequencyProfiles.Taiwan, settings);
+        return (name, gender) =>
+        {
+            if (!country.Profile.Qualifies(name)) return null;
+            var namesakes = gender != null ? country.Judge(name, gender)?.Estimate.Namesakes :
+                Math.Max(country.Judge(name, Gender.Male)?.Estimate.Namesakes ?? 0,
+                    country.Judge(name, Gender.Female)?.Estimate.Namesakes ?? 0);
+            return namesakes / country.Profile.Population;
+        };
+    }
+
     internal static Task<object> RunAsync(Dictionary<string, string> options, bool answers, CancellationToken token) =>
         RunAsync(options, answers, null, token);
 
-    /// <param name="world">fs-train only: changes the generated world (adds the text the product reads) before any Case is compared.</param>
     internal static async Task<object> RunAsync(Dictionary<string, string> options, bool answers, Action<FsCase>? collect, CancellationToken token,
         Func<FunnelPopulation, FunnelPopulation>? world = null)
     {
@@ -41,28 +54,21 @@ internal static class SecondExperiment
         string source = options.GetValueOrDefault("source", "world"), density = options.GetValueOrDefault("density", "population");
         int seed = Number("seed", "regressionSeed"), profiles = Number("profiles", "profiles"), cases = Number("cases", "cases");
         string? table = options.GetValueOrDefault("table");
-        if (options.GetValueOrDefault("caseWorld", "corrected") != "corrected")
-            throw new ArgumentException("The retained Case world is corrected.");
+        if (options.GetValueOrDefault("caseWorld", "corrected") != "corrected") throw new ArgumentException("The retained Case world is corrected.");
         var dependence = options.TryGetValue("dependence", out var raw) ? double.Parse(raw, CultureInfo.InvariantCulture)
             : cfg.GetProperty("dependence").GetDouble();
-        var settings = NameFrequencySettings.TaiwanDefault with { DependenceFactor = dependence };
-        if (!settings.IsValid) throw new ArgumentException("Invalid dependence factor.");
-        var country = new NameFrequencyCountry(NameFrequencyProfiles.Taiwan, settings);
-        double? NameShare(string name, Gender? gender) => country.Profile.Qualifies(name) ?
-            (gender != null ? country.Judge(name, gender)?.Estimate.Namesakes :
-                Math.Max(country.Judge(name, Gender.Male)?.Estimate.Namesakes ?? 0,
-                    country.Judge(name, Gender.Female)?.Estimate.Namesakes ?? 0)) / country.Profile.Population : null;
+        var nameShare = NameShares(dependence);
 
         object? audit = null;
         IReadOnlyList<FunnelPopulation> populations = source switch
         {
-            "world" => [PopulationWorld.Build(cases, profiles, seed, density, table, cfg, NameShare, out audit)],
+            "world" => [PopulationWorld.Build(new(cases, profiles, seed, density, table, cfg, nameShare), out audit)],
             "ofac" or "tw-cec" when table == null && density == "population" => await OpenData.FunnelAsync(Number("targets", "ofacTargets"), seed,
                 options.GetValueOrDefault("work"), options.GetValueOrDefault("out"), token, source),
             _ => throw new ArgumentException("Invalid source, density or table.")
         };
         if (world != null) populations = [.. populations.Select(world)];
-        return CaseLoad.Run(populations, cfg, source, density, seed, profiles, audit, answers, table, collect, token);
+        return CaseLoad.Run(populations, new(cfg, source, density, seed, profiles, audit, answers, table, collect), token);
     }
 
     internal static void SelfCheck()

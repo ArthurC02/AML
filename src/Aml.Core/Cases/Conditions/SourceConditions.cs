@@ -61,18 +61,18 @@ public static class SourceConditions
 
     private static List<Decision> DecidedByFlags(SourceProfile profile, List<ListType> mapped, ListFlags flags)
     {
-        var blacklist = BlacklistType(profile, mapped);
-        var sanctionEntryInForce = profile.OfficialList is { } e && NamesSanction(e) && !NoLongerInForce(e);
-        var sanctionDenied = (mapped.Contains(ListType.Sanction) || sanctionEntryInForce) && flags.Blacklist == FlagValue.No;
         Decision?[] decided =
-        [
-            FromFlag(ListType.Pep, flags.Pep, null),
-            sanctionDenied
-                ? new(ListType.Sanction, ConditionStatus.Unknown, ConditionBasis.Flag, FlagCategoryConflict)
-                : FromFlag(blacklist, flags.Blacklist, blacklist == ListType.Unknown ? BlacklistTypeUndecided : null),
-            FromFlag(ListType.AdverseMedia, flags.AdverseNews, null),
-        ];
+            [FromFlag(ListType.Pep, flags.Pep, null), FromBlacklistFlag(profile, mapped, flags.Blacklist), FromFlag(ListType.AdverseMedia, flags.AdverseNews, null)];
         return [.. decided.OfType<Decision>()];
+    }
+
+    private static Decision? FromBlacklistFlag(SourceProfile profile, List<ListType> mapped, FlagValue blacklist)
+    {
+        var sanctionEntryInForce = profile.OfficialList is { } e && NamesSanction(e) && !NoLongerInForce(e);
+        var sanctionDenied = (mapped.Contains(ListType.Sanction) || sanctionEntryInForce) && blacklist == FlagValue.No;
+        if (sanctionDenied) return new(ListType.Sanction, ConditionStatus.Unknown, ConditionBasis.Flag, FlagCategoryConflict);
+        var type = BlacklistType(profile, mapped);
+        return FromFlag(type, blacklist, type == ListType.Unknown ? BlacklistTypeUndecided : null);
     }
 
     private static void DecideFromUnflaggedCategories(List<Decision> decided, List<ListType> mapped, ListFlags flags)
@@ -178,10 +178,11 @@ public static class SourceConditions
         ];
     }
 
-    private static ListType BlacklistType(SourceProfile p, IReadOnlyList<ListType> mapped) =>
-        p.OfficialList is { } e && NamesSanction(e) || mapped.Contains(ListType.Sanction) ? ListType.Sanction
-        : mapped.Contains(ListType.OtherOfficialList) || p.OfficialList is not null ? ListType.OtherOfficialList
-        : ListType.Unknown;
+    private static ListType BlacklistType(SourceProfile p, IReadOnlyList<ListType> mapped)
+    {
+        if (p.OfficialList is { } e && NamesSanction(e) || mapped.Contains(ListType.Sanction)) return ListType.Sanction;
+        return mapped.Contains(ListType.OtherOfficialList) || p.OfficialList is not null ? ListType.OtherOfficialList : ListType.Unknown;
+    }
 
     private static SourceCondition Hit(ListType t) =>
         new(t, ConditionStatus.Hit, ConditionBasis.CategoryMapping, [], LegalStage.Unknown, null, PolicyVersion, []);

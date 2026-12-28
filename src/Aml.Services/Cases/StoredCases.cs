@@ -28,12 +28,12 @@ public sealed class StoredCases(ICaseStore store, IJudgmentLookupStore lookups, 
         return new CaseDetail(c, effective, CaseViews.RevisionsLink(caseId));
     }
 
-    public async Task<(int Revision, HitExplanation Hit)?> GetHitAsync(CaseId caseId, int hitNumber, int? revision, CancellationToken ct)
+    public async Task<(int Revision, AlertExplanation Alert)?> GetAlertAsync(CaseId caseId, int alertNumber, int? revision, CancellationToken ct)
     {
         var rev = revision ?? (await store.GetAsync(caseId, ct).ConfigureAwait(false))?.EffectiveRevision;
         if (rev is not { } r) return null;
-        var hit = (await store.GetAnalysisAsync(caseId, r, ct).ConfigureAwait(false))?.Explanation?.Hits.FirstOrDefault(h => h.HitNumber == hitNumber);
-        return hit is null ? null : (r, hit);
+        var alert = (await store.GetAnalysisAsync(caseId, r, ct).ConfigureAwait(false))?.Explanation?.Alerts.FirstOrDefault(h => h.AlertNumber == alertNumber);
+        return alert is null ? null : (r, alert);
     }
 
     public async Task<IReadOnlyList<RevisionLine>?> GetRevisionsAsync(CaseId caseId, CancellationToken ct) =>

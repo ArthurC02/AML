@@ -2,13 +2,12 @@ using Aml.Core.IdentityAdjudication.HardConflicts;
 using Aml.Core.IdentityAdjudication.PairEvidence.PairDates;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Normalization.NameForms;
 
 namespace Aml.Core.IdentityAdjudication.DirectMatches;
 
 internal static class DirectDocumentBirthMatch
 {
-    public const string Reason = "DIRECT_DOCUMENT_BIRTH_MATCH";
+    public const string Reason = ReasonCodes.DirectMatchOnDocumentAndBirth;
 
     internal static bool Holds(RealDates.Pair pair, IReadOnlyDictionary<EvidenceGroup, Evidence> e, IReadOnlyList<string> recorded) =>
         !pair.Subject.IsEntity && DirectDocumentMatch.DocumentAgrees(e) && NameRelates(e[EvidenceGroup.Name])
@@ -20,8 +19,8 @@ internal static class DirectDocumentBirthMatch
 
     internal static bool NameRelates(Evidence name) =>
         name.Status == ComparisonStatus.Exact
-        || name.Status == ComparisonStatus.Partial && name.Detail != NameComparison.NotComparableCrossScript;
+        || name.Status == ComparisonStatus.Partial && !name.HasNoCommonScript();
 
-    internal static string DocumentNote(Document d) =>
+    internal static string IdentificationNote(PartyIdentification d) =>
         DirectMatchWords.DocumentAgrees(d.Type?.Trim(), d.ComparedCountry());
 }

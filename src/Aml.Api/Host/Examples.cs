@@ -6,7 +6,7 @@ namespace Aml.Api.Host;
 internal static class Examples
 {
     public const string CaseSummary = "gc-03-case-summary.json";
-    public const string HitSummary = "gc-03-hit-summary.json";
+    public const string AlertSummary = "gc-03-alert-summary.json";
 
     public static RouteHandlerBuilder WithExample(this RouteHandlerBuilder builder, string file, params string[] statuses) =>
         builder.AddOpenApiOperationTransformer((op, ctx, ct) =>

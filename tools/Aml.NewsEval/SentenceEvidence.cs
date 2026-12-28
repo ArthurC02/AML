@@ -8,8 +8,22 @@ internal static partial class NewsGate
         return index.Placements(e.GetProperty("sentence").GetString()!, e.GetProperty("trigger").GetString()!);
     }
 
-    // Only for keys with no located row. Review has already checked the sentence
-    // occurs once. Keep every possible occurrence, including overlapping ones.
+    private const string SentenceFixture = """
+        {
+          "persons":[{"id":"a","party":"Suspect"}],
+          "events":[
+            {"type":"Arrest","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"aa xxx","trigger":"xx"},
+            {"type":"Search","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"aa xxx","trigger":"aa"},
+            {"type":"Search","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"aa xxx","trigger":"xx"},
+            {"type":"Bail","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"aa xxx","trigger":"xx","prior":true},
+            {"type":"Referral","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"aa xxx","trigger":"xx","undetermined":true},
+            {"type":"Questioning","certainty":"Reported","persons":["a"],"orgs":[],"sentence":"aa xxx","trigger":"xx"},
+            {"type":"Indictment","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"aa xxx","trigger":"xx"},
+            {"type":"Indictment","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"yy。yy","trigger":"yy"}
+          ]
+        }
+        """;
+
     private static List<(string Sentence, string Trigger, bool Prior, int Row)> SentenceRows(
         Reference reference, HashSet<string> ids, string label, JsonElement root, TriggerIndex index)
     {
@@ -32,21 +46,7 @@ internal static partial class NewsGate
     {
         var doc = new Doc("sample", "aa xxx。yy。yy。", [], [new("a", "PER-Suspect", ["aa"])], []);
         var tags = new TagCache(doc.Name, ["PER-Suspect"], [[0, 2, 0]]);
-        using var gold = JsonDocument.Parse("""
-            {
-              "persons":[{"id":"a","party":"Suspect"}],
-              "events":[
-                {"type":"Arrest","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"aa xxx","trigger":"xx"},
-                {"type":"Search","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"aa xxx","trigger":"aa"},
-                {"type":"Search","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"aa xxx","trigger":"xx"},
-                {"type":"Bail","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"aa xxx","trigger":"xx","prior":true},
-                {"type":"Referral","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"aa xxx","trigger":"xx","undetermined":true},
-                {"type":"Questioning","certainty":"Reported","persons":["a"],"orgs":[],"sentence":"aa xxx","trigger":"xx"},
-                {"type":"Indictment","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"aa xxx","trigger":"xx"},
-                {"type":"Indictment","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"yy。yy","trigger":"yy"}
-              ]
-            }
-            """);
+        using var gold = JsonDocument.Parse(SentenceFixture);
         var index = new TriggerIndex(doc.Text);
         var reference = new Reference(gold.RootElement, index, review: true);
         var expanded = QuestionRoutes(doc, "key", reference, tags, gold.RootElement);

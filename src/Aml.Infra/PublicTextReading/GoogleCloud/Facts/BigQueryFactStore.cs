@@ -99,7 +99,8 @@ public sealed class BigQueryFactStore(GoogleApi api, FactStoreSettings settings,
         if (answer.StatusCode == HttpStatusCode.NotFound) return JobState.None;
         using var job = await ReadAsync(answer, ct).ConfigureAwait(false);
         var state = Find(job.RootElement, "status", "state") is { ValueKind: JsonValueKind.String } text ? text.GetString() : throw Unreadable();
-        return state != "DONE" ? JobState.Running : Find(job.RootElement, "status", "errorResult") is null ? JobState.Done : JobState.Failed;
+        if (state != "DONE") return JobState.Running;
+        return Find(job.RootElement, "status", "errorResult") is null ? JobState.Done : JobState.Failed;
     }
 
     private static async Task<JsonDocument> ReadAsync(HttpResponseMessage answer, CancellationToken ct)

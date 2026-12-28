@@ -1,3 +1,4 @@
+using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
 
 namespace Aml.Tests.Unit.Cases;
@@ -10,7 +11,7 @@ public class ContactAddressReaderTests
     [InlineData("永久地址(國家)|地址|國家|Taiwan", "", "FIELD_BLANK:永久地址")]
     public void A_blank_address_is_missing_not_the_next_label(string lines, string addresses, string findings)
     {
-        var found = new List<string>();
+        var found = new List<Finding>();
         var read = ContactAddressReader.Read(lines.Split('|'), found);
         Assert.Equal((addresses, findings), (string.Join(",", read.Select(a => $"{a.Role}:{a.Raw}")), string.Join(",", found)));
     }

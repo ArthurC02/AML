@@ -31,9 +31,14 @@ public static partial class NameComparison
 
     private readonly record struct Relaxation(bool Order, bool Strip, bool Fold)
     {
-        public string? Detail => Fold || Strip || Order
-            ? EvidenceDetails.Joined(new[] { Fold ? Findings.VariantCharacters : null, Strip ? DiacriticVariant : null, Order ? NameOrderVariant : null }.OfType<string>())
-            : null;
+        public string? Detail => Fold || Strip || Order ? EvidenceDetails.Joined(Codes()) : null;
+
+        private IEnumerable<string> Codes()
+        {
+            if (Fold) yield return Findings.VariantCharacters;
+            if (Strip) yield return DiacriticVariant;
+            if (Order) yield return NameOrderVariant;
+        }
     }
 
     [Flags]
@@ -42,10 +47,10 @@ public static partial class NameComparison
     public static bool IsName(string? value) =>
         SourceValues.NullIfPlaceholder(value) is { } written && TextFolding.Nfkc(written).Trim() is var name
         && name.Any(c => !char.IsWhiteSpace(c) && !char.IsDigit(c) && c is not ('-' or '/' or '.'))
-        && !DocumentNumberForm().IsMatch(name.Replace("-", "", StringComparison.Ordinal));
+        && !IdentificationNumberForm().IsMatch(name.Replace("-", "", StringComparison.Ordinal));
 
     [GeneratedRegex(@"^[A-Za-z]{1,2}[0-9]{6,}(?:[A-Za-z]|\([A-Za-z0-9]\))?$")]
-    private static partial Regex DocumentNumberForm();
+    private static partial Regex IdentificationNumberForm();
 
     public static string NameKey(string name, bool foldVariants = false) => Key(name, new(Order: false, Strip: true, Fold: foldVariants), masks: false);
 
@@ -147,12 +152,15 @@ public static partial class NameComparison
     private static Script Scripts(string key)
     {
         var s = Script.None;
-        foreach (var r in key.EnumerateRunes())
-            s |= Rune.GetUnicodeCategory(r) == UnicodeCategory.PrivateUse ? Script.Cjk
-                : !Rune.IsLetter(r) ? Script.None
-                : r.Value <= LatinExtendedBEnd || r.Value is >= LatinExtendedAdditionalStart and <= LatinExtendedAdditionalEnd ? Script.Latin
-                : r.Value >= CjkRadicalsSupplementStart ? Script.Cjk
-                : Script.Other;
+        foreach (var r in key.EnumerateRunes()) s |= ScriptOf(r);
         return s;
+    }
+
+    private static Script ScriptOf(Rune r)
+    {
+        if (Rune.GetUnicodeCategory(r) == UnicodeCategory.PrivateUse) return Script.Cjk;
+        if (!Rune.IsLetter(r)) return Script.None;
+        if (r.Value is <= LatinExtendedBEnd or (>= LatinExtendedAdditionalStart and <= LatinExtendedAdditionalEnd)) return Script.Latin;
+        return r.Value >= CjkRadicalsSupplementStart ? Script.Cjk : Script.Other;
     }
 }

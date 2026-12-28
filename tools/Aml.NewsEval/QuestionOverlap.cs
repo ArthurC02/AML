@@ -5,7 +5,6 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 internal static partial class NewsGate
 {
-    // Probe the first prose batch only. No event labels, answers, model weights or table rows.
     private sealed class InputRecorder(TagCache tags) : INewsModel
     {
         public string Version => "questions-only";
@@ -131,30 +130,23 @@ internal static partial class NewsGate
         }
     }
 
+    private const string OverlapFixture = """
+        {
+          "persons":[{"id":"a","party":"Suspect"}],
+          "events":[
+            {"type":"Arrest","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"aa bb x","trigger":"x"},
+            {"type":"Bail","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"aa bb x","trigger":"x","prior":true},
+            {"type":"Search","certainty":"Reported","persons":["a"],"orgs":[],"sentence":"aa bb x","trigger":"x"}
+          ]
+        }
+        """;
+
     private static void OverlapSelfTest()
     {
-        TrainingQuestions index = new();
-        index.Add("aa", "first");
-        index.Add("aa", "first");
-        index.Add("ａａ", "ｎext");
-        index.Add("bb", "last");
-        HashSet<(string, string)> pairs = [("aa", "first"), ("aa", "next"), ("aa", "last"), ("aa", "new")];
-        if (index.Count(pairs) != new QuestionCounts(4, 1, 2, 3) ||
-            index.Support([[], ["unasked"], ["first", "next"], ["next", "new"], ["last"], ["new"]], pairs) !=
-            new KeyCounts(5, 4, 2, 1, 3)) throw new InvalidDataException();
-
+        var index = CheckOverlapCounts();
         var doc = new Doc("sample", "aa bb x。", [], [new("a", "PER-Suspect", ["aa"])], []);
         var tags = new TagCache(doc.Name, ["PER-Suspect"], [[0, 2, 0], [3, 2, 0]]);
-        using var gold = JsonDocument.Parse("""
-            {
-              "persons":[{"id":"a","party":"Suspect"}],
-              "events":[
-                {"type":"Arrest","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"aa bb x","trigger":"x"},
-                {"type":"Bail","certainty":"Stated","persons":["a"],"orgs":[],"sentence":"aa bb x","trigger":"x","prior":true},
-                {"type":"Search","certainty":"Reported","persons":["a"],"orgs":[],"sentence":"aa bb x","trigger":"x"}
-              ]
-            }
-            """);
+        using var gold = JsonDocument.Parse(OverlapFixture);
         var reference = new Reference(gold.RootElement, new TriggerIndex(doc.Text));
         index.Add("bb", doc.Text);
         var result = index.Inspect(doc, reference, tags);
@@ -166,5 +158,19 @@ internal static partial class NewsGate
             throw new InvalidDataException();
         index.Add("aa", doc.Text);
         if (index.Inspect(doc, reference, tags).Keys != new KeyCounts(1, 1, 1, 1, 1)) throw new InvalidDataException();
+    }
+
+    private static TrainingQuestions CheckOverlapCounts()
+    {
+        TrainingQuestions index = new();
+        index.Add("aa", "first");
+        index.Add("aa", "first");
+        index.Add("ａａ", "ｎext");
+        index.Add("bb", "last");
+        HashSet<(string, string)> pairs = [("aa", "first"), ("aa", "next"), ("aa", "last"), ("aa", "new")];
+        if (index.Count(pairs) != new QuestionCounts(4, 1, 2, 3) ||
+            index.Support([[], ["unasked"], ["first", "next"], ["next", "new"], ["last"], ["new"]], pairs) !=
+            new KeyCounts(5, 4, 2, 1, 3)) throw new InvalidDataException();
+        return index;
     }
 }

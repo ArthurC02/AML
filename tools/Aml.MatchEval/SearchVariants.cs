@@ -11,23 +11,30 @@ internal static partial class SearchMeasure
         yield return ("same name", held[0], held);
         if (held.Length > 1) yield return ("alias only", held[1], held);
 
-        var latin = held.FirstOrDefault(n => n.Any(char.IsAsciiLetter));
-        if (latin is not null)
-        {
-            yield return ("width/case: full-width Latin", Full(latin.ToUpperInvariant()), held);
-            yield return ("width/case: lower case", latin.ToLowerInvariant(), held);
-            var words = latin.Split([' ', ',', '-'], StringSplitOptions.RemoveEmptyEntries);
-            if (words.Length > 1)
-            {
-                yield return ("width/case: extra spaces", string.Join("   ", words), held);
-                yield return ("order: reversed Latin parts", string.Join(" ", words.Reverse()), held);
-                yield return ("middle: one Latin token missing", string.Join(" ", words[..^1]), held);
-            }
-            yield return ("married-name prefix, Latin", SearchNameTables.SurnamesA[random.Next(SearchNameTables.SurnamesA.Length)].Wg + " " + latin, held);
-            foreach (var (label, mode) in new[] { ("replaced", 0), ("dropped", 1), ("swapped", 2) })
-                if (LatinTypo(latin, mode, random) is { } changed) yield return ("typo: one Latin letter " + label, changed, held);
-        }
+        foreach (var variant in LatinVariants(held, random)) yield return variant;
+        foreach (var variant in HanVariants(held, random)) yield return variant;
+    }
 
+    private static IEnumerable<(string, string, string[])> LatinVariants(string[] held, Random random)
+    {
+        var latin = held.FirstOrDefault(n => n.Any(char.IsAsciiLetter));
+        if (latin is null) yield break;
+        yield return ("width/case: full-width Latin", Full(latin.ToUpperInvariant()), held);
+        yield return ("width/case: lower case", latin.ToLowerInvariant(), held);
+        var words = latin.Split([' ', ',', '-'], StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length > 1)
+        {
+            yield return ("width/case: extra spaces", string.Join("   ", words), held);
+            yield return ("order: reversed Latin parts", string.Join(" ", words.Reverse()), held);
+            yield return ("middle: one Latin token missing", string.Join(" ", words[..^1]), held);
+        }
+        yield return ("married-name prefix, Latin", SearchNameTables.SurnamesA[random.Next(SearchNameTables.SurnamesA.Length)].Wg + " " + latin, held);
+        foreach (var (label, mode) in new[] { ("replaced", 0), ("dropped", 1), ("swapped", 2) })
+            if (LatinTypo(latin, mode, random) is { } changed) yield return ("typo: one Latin letter " + label, changed, held);
+    }
+
+    private static IEnumerable<(string, string, string[])> HanVariants(string[] held, Random random)
+    {
         var han = held.FirstOrDefault(n => n.Length > 1 && n.All(c => c is >= '㐀' and <= '鿿'));
         if (han is null) yield break;
         yield return ("typo: one CJK char replaced", ReplaceCjk(han, random), held);
@@ -76,7 +83,21 @@ internal static partial class SearchMeasure
         do c = (char)('a' + random.Next(26)); while (char.ToLowerInvariant(name[at]) == c);
         return name[..at] + (char.IsUpper(name[at]) ? char.ToUpperInvariant(c) : c) + name[(at + 1)..];
     }
-    private static string Full(string s) => string.Concat(s.Select(ch => ch == ' ' ? '\u3000' : ch == '-' ? '\uFF0D' : ch is >= '!' and <= '~' ? (char)(ch + 0xFEE0) : ch));
+    private static string Full(string s) => string.Concat(s.Select(ch => ch switch
+    {
+        ' ' => '\u3000',
+        >= '!' and <= '~' => (char)(ch + 0xFEE0),
+        _ => ch
+    }));
+
+    private static string? SimplifyOne(ProbeName p, Random random)
+    {
+        var differences = Enumerable.Range(0, p.Hant.Length).Where(i => p.Hant[i] != p.Hans[i]).ToArray();
+        if (differences.Length == 0) return null;
+        var i = differences[random.Next(differences.Length)];
+        return p.Hant[..i] + p.Hans[i] + p.Hant[(i + 1)..];
+    }
+
     private static readonly (string Kind, string Hold, int Draws, Func<ProbeName, Random, string?> Q)[] Kinds =
     {
     ("identical CJK", "H0", 1, (p, r) => p.Hant),
@@ -101,7 +122,7 @@ internal static partial class SearchMeasure
     ("order: CJK given name first", "H0", 1, (p, r) => string.Concat(p.Given.Select(g => g.Hant)) + p.Surname.Hant),
     ("variant char: full simplified query, list traditional", "Hhant", 1, (p, r) => p.Hans == p.Hant ? null : p.Hans),
     ("variant char: traditional query, list simplified", "Hhans", 1, (p, r) => p.Hans == p.Hant ? null : p.Hant),
-    ("variant char: one char simplified, list traditional", "Hhant", 2, (p, r) => { var d = Enumerable.Range(0, p.Hant.Length).Where(i => p.Hant[i] != p.Hans[i]).ToArray(); if (d.Length == 0) return null; var i = d[r.Next(d.Length)]; return p.Hant[..i] + p.Hans[i] + p.Hant[(i + 1)..]; }),
+    ("variant char: one char simplified, list traditional", "Hhant", 2, SimplifyOne),
     ("typo: one CJK char replaced", "H0", 2, (p, r) => ReplaceCjk(p.Hant, r)),
     ("typo: one Latin letter replaced", "H0", 2, (p, r) => LatinTypo(p.Latin(0, GivenFormat.Hyphen), 0, r)),
     ("typo: one Latin letter dropped", "H0", 2, (p, r) => LatinTypo(p.Latin(0, GivenFormat.Hyphen), 1, r)),

@@ -59,7 +59,7 @@ public sealed class CaseDocumentsTests : CaseDocumentsTestBase
         Assert.Equal([(Id(1), Pinned), (Id(2), Pinned)], Requested(second));
         Assert.Equal(Both, Read(second));
         Assert.Equal(Both, second.Lineage!.Documents!.Select(p => p.DocumentId));
-        Assert.Contains(second.Result.Hits, h => h.Profile.ProfileKey.ToString() == $"WEB:{Id(2)}-1");
+        Assert.Contains(second.Result.Alerts, h => h.Profile.ProfileKey.ToString() == $"WEB:{Id(2)}-1");
 
         Assert.Equal((caseId, (int?)2), await _service.RunAsync(payload, NoWrite, lastAttempt: true, Ct));
         Assert.Equal(2, await CurrentRevisionAsync(caseId));

@@ -107,13 +107,13 @@ public sealed class PlatformSplitDocumentTests
     {
         var document = Assert.Single(analysis.Result.Documents!);
         var key = $"WEB:{document.DocumentId}-1";
-        Assert.Contains(analysis.Result.Hits, h => h.Profile.ProfileKey.ToString() == key);
-        Assert.NotNull(analysis.Explanation!.Hits.Single(h => h.ProfileKey.ToString() == key).NewsDigest!.Model);
+        Assert.Contains(analysis.Result.Alerts, h => h.Profile.ProfileKey.ToString() == key);
+        Assert.NotNull(analysis.Explanation!.Alerts.Single(h => h.ProfileKey.ToString() == key).NewsDigest!.Model);
         Assert.Equal((PageCategory.Crime, PageTier.Key, name), (document.PageJudgment!.Category!.Value, document.PageJudgment.Tier!.Value, Assert.Single(document.PageJudgment.Parties).Name));
     }
 
     [Fact]
-    public async Task A_firm_a_document_names_is_a_legal_person_s_hit_the_same_through_the_platform_as_in_one_application()
+    public async Task A_firm_a_document_names_is_a_legal_person_s_alert_the_same_through_the_platform_as_in_one_application()
     {
         var reading = Reading(ArticleSite.Of("〔本報記者／臺北報導〕鼎盛資產管理公司涉嫌違法吸金，遭臺北地檢署提起公訴。"), new("鼎盛資產管理公司", PagePartyKind.Firm));
 
@@ -123,11 +123,11 @@ public sealed class PlatformSplitDocumentTests
         var firm = Assert.Single(document.Firms!);
         Assert.Equal(($"WEB:{document.DocumentId}-F1", "鼎盛資產管理公司", OrganisationNameLevel.Stem, (int?)6, true),
             (firm.ProfileKey.ToString(), firm.Name, firm.NameStatus, firm.StemLength, firm.Candidate));
-        var hit = Assert.Single(analysis.Result.Hits);
-        Assert.Equal((firm.ProfileKey, IdentityDecision.Review, ScreeningAssessment.Review, (ReviewPriority?)ReviewPriority.Normal), (hit.Profile.ProfileKey, hit.Identity.Decision, hit.PairResult, hit.ReviewPriority));
-        Assert.Equal(["ENTITY_NAME_AGREEMENT"], hit.Identity.ReasonCodes);
-        Assert.Equal(["DOCUMENT_FIRM_STAGE_NOT_READ"], Assert.Single(hit.Conditions).ReasonCodes);
-        Assert.StartsWith($"收到網頁的公司 {firm.ProfileKey}", Assert.Single(analysis.Explanation!.Hits).Summary.ExternalData, StringComparison.Ordinal);
+        var alert = Assert.Single(analysis.Result.Alerts);
+        Assert.Equal((firm.ProfileKey, IdentityDecision.Review, ScreeningAssessment.Review, (ReviewPriority?)ReviewPriority.Normal), (alert.Profile.ProfileKey, alert.Identity.Decision, alert.PairResult, alert.ReviewPriority));
+        Assert.Equal(["ENTITY_NAME_AGREEMENT"], alert.Identity.ReasonCodes);
+        Assert.Equal(["DOCUMENT_FIRM_STAGE_NOT_READ"], Assert.Single(alert.Conditions).ReasonCodes);
+        Assert.StartsWith($"收到網頁的公司 {firm.ProfileKey}", Assert.Single(analysis.Explanation!.Alerts).Summary.ExternalData, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -34,16 +34,14 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
         public long? Changes { get; set; }
     }
 
-    private sealed record QualityRow(long Hits, long ComparisonCells, long MissingCells, long UncertainCells, long ConflictCells, long NotEvaluated, string FindingsJson);
+    private sealed record QualityRow(long Alerts, long ComparisonCells, long MissingCells, long UncertainCells, long ConflictCells, long NotEvaluated, string FindingsJson);
 
     public Task<CaseRecord> CreateAsync(CaseRecord record, CancellationToken ct) =>
         db.WriteAsync(async (c, tx) =>
         {
             try
             {
-                await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.Insert"],
-                    new { caseId = record.CaseId.ToString(), subjectRef = record.SubjectRef, triggerEventId = record.TriggerEventId.ToString(), caseStatus = Code(record.Status), now = FormatTime(record.CreatedAt) },
-                    tx, cancellationToken: ct)).ConfigureAwait(false);
+                await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.Insert"], Args(record), tx, cancellationToken: ct)).ConfigureAwait(false);
                 return record;
             }
             catch (SqliteException e) when (e.SqliteExtendedErrorCode is SqliteDatabase.SqliteUniqueViolation or SqliteDatabase.SqlitePrimaryKeyViolation)
@@ -66,19 +64,29 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
         return row is null ? null : Map(row);
     }
 
-    public Task<bool> AcceptAnalysisAsync(AnalysisRecord analysis, CaseStatus status, IReadOnlyDictionary<string, string>? files, CancellationToken ct) =>
+    public Task<bool> AcceptAnalysisAsync(CaseRecord accepted, AnalysisRecord analysis, IReadOnlyDictionary<string, string>? files, CancellationToken ct) =>
         db.WriteAsync(async (c, tx) =>
         {
-            var (caseId, revision, now) = (analysis.CaseId.ToString(), analysis.Revision, FormatTime(analysis.CreatedAt));
             if (!await InsertedAsync(tx, analysis, ct).ConfigureAwait(false)) return false;
             await InsertFactsAsync(tx, analysis, ct).ConfigureAwait(false);
             if (files is not null)
                 await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.InsertInput"],
-                    new { caseId, revision, filesJson = JsonSerializer.Serialize(files), now }, tx, cancellationToken: ct)).ConfigureAwait(false);
-            var effectiveOnlyIfCompleted = CaseLifecycle.EffectiveRevision(analysis.CaseResult, revision, current: null);
-            return await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.AcceptAnalysis"],
-                new { caseId, revision, effectiveRevision = effectiveOnlyIfCompleted, caseStatus = Code(status), now }, tx, cancellationToken: ct)).ConfigureAwait(false) == 1;
+                    new { caseId = analysis.CaseId.ToString(), revision = analysis.Revision, filesJson = JsonSerializer.Serialize(files), now = FormatTime(analysis.CreatedAt) }, tx, cancellationToken: ct)).ConfigureAwait(false);
+            return await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.AcceptAnalysis"], Args(accepted), tx, cancellationToken: ct)).ConfigureAwait(false) == 1
+                ? true : throw new InvalidOperationException($"Case {accepted.CaseId} is not at the revision before {accepted.CurrentRevision}; nothing was written.");
         }, ct);
+
+    private static object Args(CaseRecord c) => new
+    {
+        caseId = c.CaseId.ToString(),
+        subjectRef = c.SubjectRef,
+        triggerEventId = c.TriggerEventId.ToString(),
+        caseStatus = Code(c.Status),
+        currentRevision = c.CurrentRevision,
+        effectiveRevision = c.EffectiveRevision,
+        createdAt = FormatTime(c.CreatedAt),
+        updatedAt = FormatTime(c.UpdatedAt),
+    };
 
     private async Task<bool> InsertedAsync(SqliteTransaction tx, AnalysisRecord analysis, CancellationToken ct)
     {
@@ -111,17 +119,20 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
         var quality = await c.QuerySingleOrDefaultAsync<QualityRow>(new CommandDefinition(db.Sql["Case.GetQuality"], args, cancellationToken: ct)).ConfigureAwait(false);
         return new AnalysisRecord(new CaseId(row.CaseId), (int)row.Revision, ParseCode<ScreeningAssessment>(row.CaseResult),
             Read<CaseAnalysis>(row.ResultJson), row.ExplanationJson is null ? null : Read<CaseExplanation>(row.ExplanationJson),
-            lineage is null ? null : new AnalysisLineage(Read<List<InputFile>>(lineage.InputFilesJson), Read<List<ProfileUse>>(lineage.ProfilesJson),
-                lineage.SourcePolicyVersion, lineage.CodeCatalogVersion, (int)lineage.SchemaVersion, lineage.AppVersion,
-                DateOnly.ParseExact(lineage.AsOf, "yyyy-MM-dd", CultureInfo.InvariantCulture),
-                Read<List<NameFrequencyUse>>(lineage.NameFrequencyJson), lineage.MatchWeightParameters, lineage.ScorePolicyVersion, lineage.NewsModelVersion,
-                lineage.DocumentsJson is null ? null : Read<List<DocumentUse>>(lineage.DocumentsJson)),
+            lineage is null ? null : ToLineage(lineage),
             quality is null ? null : ToQuality(quality),
             ParseTime(row.CreatedAt));
     }
 
+    private static AnalysisLineage ToLineage(LineageRow lineage) =>
+        new(Read<List<InputFile>>(lineage.InputFilesJson), Read<List<ProfileUse>>(lineage.ProfilesJson),
+            lineage.SourcePolicyVersion, lineage.CodeCatalogVersion, (int)lineage.SchemaVersion, lineage.AppVersion,
+            DateOnly.ParseExact(lineage.AsOf, "yyyy-MM-dd", CultureInfo.InvariantCulture),
+            Read<List<NameFrequencyUse>>(lineage.NameFrequencyJson), lineage.MatchWeightParameters, lineage.ScorePolicyVersion, lineage.NewsModelVersion,
+            lineage.DocumentsJson is null ? null : Read<List<DocumentUse>>(lineage.DocumentsJson));
+
     private static AnalysisQuality ToQuality(QualityRow quality) =>
-        new AnalysisQuality((int)quality.Hits, (int)quality.ComparisonCells, (int)quality.MissingCells, (int)quality.UncertainCells, (int)quality.ConflictCells,
+        new AnalysisQuality((int)quality.Alerts, (int)quality.ComparisonCells, (int)quality.MissingCells, (int)quality.UncertainCells, (int)quality.ConflictCells,
             null, null, null, (int)quality.NotEvaluated, Read<Dictionary<string, int>>(quality.FindingsJson)).WithRates();
 
     public async Task<IReadOnlyList<RevisionLine>> RevisionsAsync(CaseId caseId, CancellationToken ct)
@@ -148,7 +159,7 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
         var rows = new AnalysisRows(analysis);
         if (analysis.Lineage is { } lineage) await Run("Case.InsertLineage", rows.Lineage(lineage)).ConfigureAwait(false);
         if (analysis.Quality is { } quality) await Run("Case.InsertQuality", rows.Quality(quality)).ConfigureAwait(false);
-        await Run("Case.InsertHit", rows.Hits()).ConfigureAwait(false);
+        await Run("Case.InsertAlert", rows.Alerts()).ConfigureAwait(false);
         await Run("Case.InsertEvidence", rows.Evidence()).ConfigureAwait(false);
         await Run("Case.InsertReason", rows.Reasons()).ConfigureAwait(false);
     }

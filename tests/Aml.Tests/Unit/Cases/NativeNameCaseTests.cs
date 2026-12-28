@@ -1,6 +1,7 @@
 using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Explanation;
+using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.HardConflicts;
 using Aml.Core.PartiesAndLists.Parties;
@@ -37,8 +38,8 @@ public class NativeNameCaseTests
         var input = new CaseInput(s, [new CandidateRow(Roman, new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
         var a = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27));
-        var h = Assert.Single(ExplanationBuilder.Build(input, a).Hits);
+        var h = Assert.Single(ExplanationBuilder.Build(input, a).Alerts);
         Assert.StartsWith(Note + "（NATIVE_NAME_CONFLICT）。相符：", h.Summary.AgreementsAndDifferences, StringComparison.Ordinal);
-        Assert.Equal(ReviewPriority.Normal, Assert.Single(a.Hits).ReviewPriority);
+        Assert.Equal(ReviewPriority.Normal, Assert.Single(a.Alerts).ReviewPriority);
     }
 }

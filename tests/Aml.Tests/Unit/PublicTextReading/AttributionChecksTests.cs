@@ -46,7 +46,12 @@ public sealed class AttributionChecksTests
     [InlineData(.6f, true)]
     public void Preserve_independent_prior_support_outside_the_current_custody_account(float other, bool keep)
     {
-        var reader = new SentenceReader((_, s) => s == Motion ? new() { ["prior"] = .92f } : s.Contains("到庭", StringComparison.Ordinal) ? new() { ["prior"] = other } : []);
+        var reader = new SentenceReader((_, s) => s switch
+        {
+            Motion => new() { ["prior"] = .92f },
+            _ when s.Contains("到庭", StringComparison.Ordinal) => new() { ["prior"] = other },
+            _ => [],
+        });
         Assert.Equal(keep, reader.Read(Judgment + Name + "到庭。" + Name + "也到庭。" + Motion).Any(e => e.Type == NewsEventType.PriorRecord));
     }
 
@@ -56,7 +61,12 @@ public sealed class AttributionChecksTests
     [InlineData(.1f, false)]
     public void Independent_support_survives_a_carried_offence_citation(float score, bool keep)
     {
-        var reader = new SentenceReader((_, s) => s == Suspicion ? new() { ["Indictment"] = .9f } : s.Contains(Name, StringComparison.Ordinal) ? new() { ["Indictment"] = score } : []);
+        var reader = new SentenceReader((_, s) => s switch
+        {
+            Suspicion => new() { ["Indictment"] = .9f },
+            _ when s.Contains(Name, StringComparison.Ordinal) => new() { ["Indictment"] = score },
+            _ => [],
+        });
         Assert.Equal(keep ? 1 : 0, reader.Read(Judgment + Name + "出庭。" + Suspicion + Name + "到庭。").Count(e => e.Type == NewsEventType.Indictment));
     }
 
@@ -96,7 +106,12 @@ public sealed class AttributionChecksTests
     public void A_separate_inquiry_does_not_spread_to_an_unnamed_suspect(string action, bool keep)
     {
         const string start = Name + "已遭起訴。";
-        var reader = new SentenceReader((_, s) => s == action ? new() { ["Investigation"] = .8f } : s == start ? new() { ["Indictment"] = .9f } : []);
+        var reader = new SentenceReader((_, s) => s switch
+        {
+            _ when s == action => new() { ["Investigation"] = .8f },
+            start => new() { ["Indictment"] = .9f },
+            _ => [],
+        });
         var result = reader.Read(start + action);
         Assert.Equal(keep ? 1 : 0, result.Count(e => e.Type == NewsEventType.Investigation));
         Assert.Contains(result, e => e.Type == NewsEventType.Indictment);
@@ -110,7 +125,7 @@ public sealed class AttributionChecksTests
         var reader = new SentenceReader((f, s) =>
         {
             calls.Add((f, s));
-            return s == second ? new() { ["Investigation"] = .9f } : s == first ? new() { ["Indictment"] = .8f } : [];
+            return s switch { second => new() { ["Investigation"] = .9f }, first => new() { ["Indictment"] = .8f }, _ => [] };
         });
         var entities = NewsModelReading.Read(first + second, [Name], reader).Entities;
         Assert.Equal(NewsEventType.Indictment, Assert.Single(entities.Single(e => e.ProfileName).Events).Type);

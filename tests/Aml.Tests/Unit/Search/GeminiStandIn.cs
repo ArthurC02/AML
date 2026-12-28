@@ -64,7 +64,7 @@ internal sealed class Gemini(Func<HttpResponseMessage> api, Func<Uri, Cancellati
             .Select(h => $"{h.Key}: {string.Join(",", h.Value)}").ToList();
         var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
         Requests.Enqueue(new(request.Method.Method, request.RequestUri!.AbsoluteUri, headers, body));
-        return request.RequestUri.Host == "gemini.example.test" ? api()
-            : web is null ? new HttpResponseMessage(HttpStatusCode.NotFound) : await web(request.RequestUri, cancellationToken);
+        if (request.RequestUri.Host == "gemini.example.test") return api();
+        return web is null ? new HttpResponseMessage(HttpStatusCode.NotFound) : await web(request.RequestUri, cancellationToken);
     }
 }

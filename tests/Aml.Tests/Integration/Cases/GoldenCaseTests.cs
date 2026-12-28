@@ -20,27 +20,27 @@ public class GoldenCaseTests
         var (input, a) = Run("GC-01");
 
         Assert.Equal(3, input.Rows.Count);
-        Assert.Equal(["DJ:90000001", "DJ:90000002"], a.Hits.Select(h => h.Profile.ProfileKey.ToString()));
-        Assert.Equal([2, 1], a.Hits.Select(h => h.CandidateRows));
-        foreach (var hit in a.Hits) AssertImpossibleAge(hit);
+        Assert.Equal(["DJ:90000001", "DJ:90000002"], a.Alerts.Select(h => h.Profile.ProfileKey.ToString()));
+        Assert.Equal([2, 1], a.Alerts.Select(h => h.CandidateRows));
+        foreach (var alert in a.Alerts) AssertImpossibleAge(alert);
         var dob = input.Subject.DateOfBirth!.Value;
         Assert.Equal(5, dob.MaxAgeAt(new PartialDate(1990, 7)));
         Assert.Equal(6, dob.MaxAgeAt(new PartialDate(1991, 3)));
     }
 
-    private static void AssertImpossibleAge(HitResult hit)
+    private static void AssertImpossibleAge(AlertResult alert)
     {
-        AssertEvidence(hit.Identity, EvidenceGroup.Name, Exact);
-        AssertEvidence(hit.Identity, EvidenceGroup.Gender, Exact);
-        AssertEvidence(hit.Identity, EvidenceGroup.Nationality, Exact);
-        AssertEvidence(hit.Identity, EvidenceGroup.DateOfBirth, ProfileMissing);
-        Assert.Equal(ReasonCodes.ImpossibleAgeAtReportedEvent, hit.Identity.HardConflict);
-        Assert.Equal(IdentityDecision.NoMatch, hit.Identity.Decision);
-        Assert.Equal(ScreeningAssessment.NoHit, hit.PairResult);
-        var c = Assert.Single(hit.Conditions);
+        AssertEvidence(alert.Identity, EvidenceGroup.Name, Exact);
+        AssertEvidence(alert.Identity, EvidenceGroup.Gender, Exact);
+        AssertEvidence(alert.Identity, EvidenceGroup.Nationality, Exact);
+        AssertEvidence(alert.Identity, EvidenceGroup.DateOfBirth, ProfileMissing);
+        Assert.Equal(ReasonCodes.ImpossibleAgeAtReportedEvent, alert.Identity.HardConflict);
+        Assert.Equal(IdentityDecision.NoMatch, alert.Identity.Decision);
+        Assert.Equal(ScreeningAssessment.NoHit, alert.PairResult);
+        var c = Assert.Single(alert.Conditions);
         Assert.Equal(ListType.AdverseMedia, c.Type);
         Assert.Equal(["FINANCIAL_CRIME"], c.RiskCategories);
-        Assert.Equal((LegalStage.Unknown, null, null), (c.LegalStage, c.LegalStageBasis, hit.ReviewPriority));
+        Assert.Equal((LegalStage.Unknown, null, null), (c.LegalStage, c.LegalStageBasis, alert.ReviewPriority));
         AssertHitByItsCategoryAlone(c);
     }
 
@@ -49,15 +49,15 @@ public class GoldenCaseTests
     {
         var (input, a) = Run("GC-02");
 
-        var hit = Assert.Single(a.Hits);
-        var c = Assert.Single(hit.Conditions);
+        var alert = Assert.Single(a.Alerts);
+        var c = Assert.Single(alert.Conditions);
         Assert.Equal(ListType.AdverseMedia, c.Type);
         Assert.Equal(["FRAUD", "TAX_EVASION"], c.RiskCategories);
         Assert.Equal(LegalStage.Alleged, c.LegalStage);
         Assert.Equal(AmlRelevance.Uncertain, c.AmlRelevance);
 
-        AssertPlausibleAndUnidentified(hit.Identity);
-        Assert.Equal(ScreeningAssessment.Review, hit.PairResult);
+        AssertPlausibleAndUnidentified(alert.Identity);
+        Assert.Equal(ScreeningAssessment.Review, alert.PairResult);
 
         Assert.Contains(input.ImportedDecisions, d => d.Value == "確認後不符合" && !d.IndependentlyVerified);
     }
@@ -85,19 +85,19 @@ public class GoldenCaseTests
         var (input, a) = Run("GC-03");
 
         Assert.Equal(2, input.Rows.Count);
-        Assert.Contains("PLACEHOLDER_DASH:本地名稱", input.Subject.Findings);
-        var hit = Assert.Single(a.Hits);
-        var c = Assert.Single(hit.Conditions);
+        Assert.Contains("PLACEHOLDER_DASH:本地名稱", input.Subject.Findings.Written());
+        var alert = Assert.Single(a.Alerts);
+        var c = Assert.Single(alert.Conditions);
         Assert.Equal(ListType.OfficialWantedList, c.Type);
-        Assert.Equal((LegalStage.Wanted, "STAGE_OFFICIAL_WANTED_LIST", ReviewPriority.High), (c.LegalStage, c.LegalStageBasis, hit.ReviewPriority));
-        Assert.Empty(hit.PairReasonCodes);
+        Assert.Equal((LegalStage.Wanted, "STAGE_OFFICIAL_WANTED_LIST", ReviewPriority.High), (c.LegalStage, c.LegalStageBasis, alert.ReviewPriority));
+        Assert.Empty(alert.PairReasonCodes);
         AssertHitByItsCategoryAlone(c);
 
-        var id = hit.Identity;
+        var id = alert.Identity;
         AssertConsistentAtTheBirthYear(id);
         Assert.Equal(ReasonCodes.BirthYearMatchFullDateNotComparable, id.Evidence[EvidenceGroup.DateOfBirth].Detail);
         AssertEvidence(id, EvidenceGroup.Address, Uncertain);
-        Assert.Equal(ScreeningAssessment.Review, hit.PairResult);
+        Assert.Equal(ScreeningAssessment.Review, alert.PairResult);
     }
 
     [Fact]
@@ -107,18 +107,18 @@ public class GoldenCaseTests
 
         AssertCustomerOfGc11(input.Subject);
         Assert.Equal(2, input.Rows.Count);
-        var hit = Assert.Single(a.Hits);
-        Assert.Contains(Findings.ProfileMultipleDob, hit.Profile.Findings);
-        var c = Assert.Single(hit.Conditions);
+        var alert = Assert.Single(a.Alerts);
+        Assert.Contains(Finding.ProfileMultipleDob, alert.Profile.Findings);
+        var c = Assert.Single(alert.Conditions);
         Assert.Equal(ListType.AdverseMedia, c.Type);
         Assert.Equal(["FINANCIAL_CRIME"], c.RiskCategories);
         Assert.Equal(LegalStage.Unknown, c.LegalStage);
 
-        var id = hit.Identity;
+        var id = alert.Identity;
         AssertConsistentAtTheBirthYear(id);
         AssertEvidence(id, EvidenceGroup.Employment, ProfileMissing);
         AssertEvidence(id, EvidenceGroup.Address, ProfileMissing);
-        Assert.Equal(ScreeningAssessment.Review, hit.PairResult);
+        Assert.Equal(ScreeningAssessment.Review, alert.PairResult);
 
         Assert.Contains(input.ImportedDecisions, d => d.Value == "確認後符合" && !d.IndependentlyVerified);
     }
@@ -142,7 +142,7 @@ public class GoldenCaseTests
     public void Article_22_recommendation(string gc, string? expected)
     {
         var (_, a) = Run(gc);
-        Assert.All(a.Hits, h => Assert.Equal(expected, h.Disposition.Recommendation?.ToString()));
+        Assert.All(a.Alerts, h => Assert.Equal(expected, h.Disposition.Recommendation?.ToString()));
     }
 
     [Fact]
@@ -151,13 +151,13 @@ public class GoldenCaseTests
         var (input, a) = Run("GC-12");
 
         AssertRelatedPartyOfGc12(input.Subject);
-        var hit = Assert.Single(a.Hits);
-        var c = Assert.Single(hit.Conditions);
+        var alert = Assert.Single(a.Alerts);
+        var c = Assert.Single(alert.Conditions);
         Assert.Equal(ListType.AdverseMedia, c.Type);
         Assert.Equal(["FINANCIAL_CRIME", "TAX_CRIME"], c.RiskCategories);
         Assert.Equal(LegalStage.Indicted, c.LegalStage);
 
-        var id = hit.Identity;
+        var id = alert.Identity;
         AssertEvidence(id, EvidenceGroup.Name, Exact);
         AssertEvidence(id, EvidenceGroup.Gender, SubjectMissing);
         AssertEvidence(id, EvidenceGroup.Nationality, Exact);
@@ -177,10 +177,10 @@ public class GoldenCaseTests
         Assert.Equal(SubjectRole.RelatedParty, s.Role);
         Assert.Equal("帳戶持有人的法定代理人", s.Relationship);
         Assert.Equal("B123456780", s.ReferenceNumber);
-        Assert.Null(s.Document);
+        Assert.Null(s.Identification);
         Assert.Null(s.Gender);
-        Assert.Contains("FIELD_ABSENT:性別", s.Findings);
-        Assert.Contains(Findings.DuplicatedAddressLine, s.Findings);
+        Assert.Contains("FIELD_ABSENT:性別", s.Findings.Written());
+        Assert.Contains(Findings.DuplicatedAddressLine, s.Findings.Written());
         Assert.Contains(s.Addresses, x => x.State == ValueState.Ambiguous && x.Detail == Findings.PostalCodeOnly);
     }
 }

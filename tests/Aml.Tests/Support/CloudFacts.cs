@@ -49,5 +49,5 @@ internal sealed class CloudFacts
         Rows.Add(removal);
     }
 
-    private int Forget(string document, Predicate<Dictionary<string, string>> which) => Rows.RemoveAll(f => f["document_key"] == document && which(f));
+    private void Forget(string document, Predicate<Dictionary<string, string>> which) => Rows.RemoveAll(f => f["document_key"] == document && which(f));
 }

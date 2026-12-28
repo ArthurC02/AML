@@ -9,7 +9,7 @@ public class FellegiSunterWeightGoldenTests
     [Fact]
     public void Fellegi_sunter_weights_follow_the_trained_default_set_and_weigh_prerequisites()
     {
-        var weight = CaseAnalyzer.Analyze(TxtCaseReader.Read(GoldenCaseFiles.Folder("GC-11")), TestDates.AsOf).Hits[0].Identity.MatchWeight!;
+        var weight = CaseAnalyzer.Analyze(TxtCaseReader.Read(GoldenCaseFiles.Folder("GC-11")), TestDates.AsOf).Alerts[0].Identity.MatchWeight!;
         Assert.Equal(["NAME:EXACT", "GENDER:EXACT", "NATIONALITY:EXACT", "DATE_OF_BIRTH:YEAR"], weight.Terms.Select(t => t.Level));
         Assert.Equal("fs-synthetic-2-t1", weight.ParameterVersion);
         var nationality = Assert.Single(weight.Terms, t => t.Level == "NATIONALITY:EXACT");

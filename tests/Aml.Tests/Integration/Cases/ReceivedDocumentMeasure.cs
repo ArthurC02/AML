@@ -1,5 +1,3 @@
-using System.Net;
-using System.Text;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
@@ -21,9 +19,9 @@ internal sealed class ReceivedDocumentMeasure(INewsModel? model)
 
     private sealed record Screened(DocumentRecord Record, CaseInput Input, CaseAnalysis Analysis);
 
-    private sealed record Candidate(string Who, DocumentPerson Read, HitResult Hit)
+    private sealed record Candidate(string Who, DocumentPerson Read, AlertResult Alert)
     {
-        public SourceCondition Condition => Hit.Conditions.Single();
+        public SourceCondition Condition => Alert.Conditions.Single();
     }
 
     private readonly Dictionary<string, SyntheticCase> _cases = SyntheticCaseGenerator.Generate().ToDictionary(c => c.Id);
@@ -36,17 +34,11 @@ internal sealed class ReceivedDocumentMeasure(INewsModel? model)
     {
         var measure = new ReceivedDocumentMeasure(model);
         var documents = SyntheticCaseGenerator.ReceivedDocuments([.. measure._cases.Values]);
-        using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), Serving(documents));
+        using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(),
+            WebStub.Site(documents.ToDictionary(f => f.Url, f => f.Content, StringComparer.Ordinal)));
         foreach (var f in documents) await measure.ReadAsync(f, fetcher);
         measure.Write();
         return measure;
-    }
-
-    private static WebStub Serving(IReadOnlyList<ReceivedDocument> documents)
-    {
-        var byUrl = documents.ToDictionary(f => f.Url, f => f.Content, StringComparer.Ordinal);
-        return new(u => u.AbsolutePath == "/robots.txt" ? (HttpStatusCode.NotFound, "text/plain", [])
-            : byUrl.TryGetValue(u.AbsoluteUri, out var document) ? (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(document)) : (HttpStatusCode.NotFound, "text/html", []));
     }
 
     private void Count(string what, int n = 1) => Counts[what] = Counts.GetValueOrDefault(what) + n;
@@ -90,20 +82,27 @@ internal sealed class ReceivedDocumentMeasure(INewsModel? model)
         return new(record, input, analysis);
     }
 
+    private static string Named(DocumentPersonTruth t) => t switch
+    {
+        { IsCustomer: false } => "another person",
+        { Suspect: true } => "customer",
+        _ => "customer not a suspect",
+    };
+
     private void Measure(DocumentPersonTruth t, Screened page)
     {
-        var who = t.IsCustomer ? t.Suspect ? "customer" : "customer not a suspect" : "another person";
+        var who = Named(t);
         Count($"{who}: persons");
         var read = page.Record.Persons!.FirstOrDefault(p => p.Forms.Contains(t.WrittenName));
-        var hit = read is null ? null : page.Analysis.Hits.FirstOrDefault(h => h.Profile.ProfileKey == read.ProfileKey);
-        if (hit is null)
+        var alert = read is null ? null : page.Analysis.Alerts.FirstOrDefault(h => h.Profile.ProfileKey == read.ProfileKey);
+        if (alert is null)
         {
             if (t.IsCustomer) Lose(read is null ? $"{who}: not found on the page" : $"{who}: wrongly excluded by name");
             else Count(read is null ? "another person: excluded (not read)" : "another person: excluded by name");
             return;
         }
         Count($"{who}: candidate");
-        var candidate = new Candidate(who, read!, hit);
+        var candidate = new Candidate(who, read!, alert);
         CountStated(candidate);
         CountWhatIf(candidate, page);
         CountResult(t, candidate, CountCondition(t, candidate.Condition));
@@ -119,28 +118,28 @@ internal sealed class ReceivedDocumentMeasure(INewsModel? model)
 
     private void CountStated(Candidate candidate)
     {
-        var (who, _, hit) = candidate;
-        if (hit.Identity.Evidence.TryGetValue(EvidenceGroup.StatedAge, out var age)) Count($"stated age: {who} {age.Detail}");
-        if (hit.Identity.Evidence.TryGetValue(EvidenceGroup.StatedBirthDate, out var birth)) Count($"stated birth date: {who} {birth.Detail}");
+        var (who, _, alert) = candidate;
+        if (alert.Identity.Evidence.TryGetValue(EvidenceGroup.StatedAge, out var age)) Count($"stated age: {who} {age.Detail}");
+        if (alert.Identity.Evidence.TryGetValue(EvidenceGroup.StatedBirthDate, out var birth)) Count($"stated birth date: {who} {birth.Detail}");
     }
 
     private void CountWhatIf(Candidate candidate, Screened page)
     {
-        var (who, read, hit) = candidate;
+        var (who, read, alert) = candidate;
         if (read.StatedAge is not { } stated || page.Record.PublishedOn is not { Precision: DatePrecision.Day } at) return;
-        var asField = hit.Profile with { DatesOfBirth = [new PartialDate(at.Year - stated - 1), new PartialDate(at.Year - stated)] };
+        var asField = alert.Profile with { DatesOfBirth = [new PartialDate(at.Year - stated - 1), new PartialDate(at.Year - stated)] };
         var ageIf = IdentityDecisionPolicy.Decide(page.Input.Subject, asField, DocumentCandidates.News(page.Record, read));
-        Count($"what-if stated age as a birth-year field: {who} {EnumCodes.Code(hit.Identity.Decision)} → {EnumCodes.Code(ageIf.Decision)}, DOB {EnumCodes.Code(ageIf.Evidence[EvidenceGroup.DateOfBirth].Direction)}");
+        Count($"what-if stated age as a birth-year field: {who} {EnumCodes.Code(alert.Identity.Decision)} → {EnumCodes.Code(ageIf.Decision)}, DOB {EnumCodes.Code(ageIf.Evidence[EvidenceGroup.DateOfBirth].Direction)}");
     }
 
     private void CountResult(DocumentPersonTruth t, Candidate candidate, bool conditionRight)
     {
-        var (who, _, hit) = candidate;
-        var result = hit.PairResult;
+        var (who, _, alert) = candidate;
+        var result = alert.PairResult;
         if (result == ScreeningAssessment.Review)
         {
             Lose(!conditionRight ? $"{who}: condition {EnumCodes.Code(candidate.Condition.Status)}"
-                : $"{who}: identity {EnumCodes.Code(hit.Identity.Decision)}, row {hit.Identity.Stage3Row}: {hit.Identity.ReasonCodes[0]}");
+                : $"{who}: identity {EnumCodes.Code(alert.Identity.Decision)}, row {alert.Identity.Stage3Row}: {alert.Identity.ReasonCodes[0]}");
             return;
         }
         Count("pairs decided");

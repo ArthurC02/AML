@@ -32,8 +32,12 @@ internal static class PlatformAnswer
             return $"{path}.{twice.Key}";
         var nullability = new System.Reflection.NullabilityInfoContext();
         return info.Properties.Where(p => p.AssociatedParameter is not null || p.Set is not null)
-            .Select(property => Given(element, property.Name) is { } value ? Absent(value, property.PropertyType, $"{path}.{property.Name}")
-                : IsNeeded(property, nullability) ? $"{path}.{property.Name}" : null).FirstOrDefault(at => at is not null);
+            .Select(property =>
+            {
+                var at = $"{path}.{property.Name}";
+                if (Given(element, property.Name) is { } value) return Absent(value, property.PropertyType, at);
+                return IsNeeded(property, nullability) ? at : null;
+            }).FirstOrDefault(at => at is not null);
     }
 
     private static string? AbsentInItems(JsonElement list, Type itemType, string path) =>

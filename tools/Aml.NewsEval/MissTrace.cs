@@ -3,8 +3,6 @@ using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.SharedKernel.TextCleaning;
 
-// Only the first prose batch contains the original questions. The later positive
-// and negative controls are not free-standing evidence for a missed event.
 internal sealed class FirstBatch(INewsModel inner) : INewsModel
 {
     public string Version => inner.Version;
@@ -22,7 +20,6 @@ internal sealed class FirstBatch(INewsModel inner) : INewsModel
     }
 }
 
-// Evaluation side only. Never pass reference text or positions into the model.
 internal sealed class TriggerIndex
 {
     private readonly string body;
@@ -52,8 +49,6 @@ internal sealed class TriggerIndex
         return at == text.LastIndexOf(part, StringComparison.Ordinal) ? at : -1;
     }
 
-    // For source review only. The extreme possible offsets bound all placements,
-    // including overlapping matches. Never promote this to a unique trigger in Locate.
     internal (string Kind, string? Line) Review(string phrase, string trigger)
     {
         var words = Compact(phrase);
@@ -65,10 +60,15 @@ internal sealed class TriggerIndex
         var line = spans.FirstOrDefault(s => s.Start <= start + first && end + last + cue.Length <= s.End).Text;
         if (line is null) return ("cross-boundary", null);
         if (spans.Count(s => s.Text == line) != 1) return ("duplicate-line", null);
-        return (start != end ? "repeated-phrase" : first != last ? "repeated-cue" : "unique", line);
+        return (ReviewKind(start, end, first, last), line);
     }
 
-    // Review only. A repeated phrase can put the same trigger at the same offset more than once.
+    private static string ReviewKind(int start, int end, int first, int last)
+    {
+        if (start != end) return "repeated-phrase";
+        return first != last ? "repeated-cue" : "unique";
+    }
+
     internal readonly record struct Placement(int Start, int End, int Sentence);
 
     internal Placement[] Placements(string phrase, string trigger)
@@ -100,8 +100,6 @@ internal sealed class TriggerIndex
         if (sentence < 0 || offset < 0) return null;
         int at = sentence + offset;
         var line = spans.FirstOrDefault(s => s.Start <= at && at + cue.Length <= s.End).Text;
-        // Inference merges identical inputs. A repeated sentence may have been
-        // queried only at another occurrence before the question limit.
         return line is not null && spans.Count(s => s.Text == line) == 1 ? (at, at + cue.Length, line) : null;
     }
 }
@@ -126,8 +124,7 @@ internal sealed class MissTrace
                 var asked = rows.Where(r => r.Sentence == s).ToList();
                 var complete = asked.Where(r => batch.EventInputFits?.Invoke(r.Form, r.Sentence) == true).ToList();
                 var score = complete.Select(Score).DefaultIfEmpty(0).Max();
-                var status = asked.Count == 0 ? Support.NotAsked : complete.Count == 0 ? Support.Incomplete :
-                    score >= EventAnswers.EventThreshold ? Support.Strong : Support.Below;
+                var status = SupportOf(asked.Count, complete.Count, score);
                 return (Text: s, Status: status, Score: score);
             }).ToList();
             var best = candidates.OrderBy(c => c.Status).ThenByDescending(c => c.Score).FirstOrDefault();
@@ -135,6 +132,13 @@ internal sealed class MissTrace
                 rows.Any(r => Score(r) >= EventAnswers.EventThreshold), historical,
                 best.Text?.Length > EventQuestions.MaxQuote, best.Text is not null && forms.Any(best.Text.Contains)));
         }
+    }
+
+    private static Support SupportOf(int asked, int complete, float score)
+    {
+        if (asked == 0) return Support.NotAsked;
+        if (complete == 0) return Support.Incomplete;
+        return score >= EventAnswers.EventThreshold ? Support.Strong : Support.Below;
     }
 
     internal int Report(string split, int expected)

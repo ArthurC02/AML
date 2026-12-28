@@ -80,10 +80,19 @@ public sealed partial class SyntheticCaseGenerator
     {
         var other = NewPerson();
         var sameName = P(a.StrangerSameFullName);
-        var gender = P(a.StrangerSameGender) ? c.Gender : other.Gender == c.Gender ? (c.Gender == Gender.Male ? Gender.Female : Gender.Male) : other.Gender;
+        var gender = P(a.StrangerSameGender) ? c.Gender : Opposite(c.Gender);
         var given = sameName && gender == c.Gender ? c.Given : [c.Given[0], (c.Given[1] + 1 + r.Next(9)) % 10];
         if (given[0] == given[1]) given = [given[0], (given[1] + 1) % 10];
-        var dob = P(a.StrangerSameBirthYear) ? (P(a.StrangerSameBirthDay) ? c.Dob : RandomDob(c.Dob.Year)) : other.Dob;
-        return other with { Surname = c.Surname, Given = given, Gender = gender, Dob = dob };
+        return other with { Surname = c.Surname, Given = given, Gender = gender, Dob = StrangerDob(c, other) };
     }
+
+    private PartialDate StrangerDob(Person c, Person other)
+    {
+        if (!P(a.StrangerSameBirthYear)) return other.Dob;
+        return P(a.StrangerSameBirthDay) ? c.Dob : RandomDob(c.Dob.Year);
+    }
+
+    private static Gender Opposite(Gender gender) => gender == Gender.Male ? Gender.Female : Gender.Male;
+
+    private static string StrangerTag(Person stranger, Person customer) => stranger.Hant == customer.Hant ? "stranger:same-name" : "stranger:near-name";
 }

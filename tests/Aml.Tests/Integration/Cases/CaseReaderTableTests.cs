@@ -22,13 +22,13 @@ public class CaseReaderTableTests
     public void Unreadable_candidate_row_is_named_by_its_line_and_the_others_are_read(string row)
     {
         var input = Read(Row1, row);
-        Assert.Contains(Unparseable, input.Subject.Findings);
+        Assert.Contains(Unparseable, input.Subject.Findings.Written());
         Assert.Equal("钟仁声", Assert.Single(input.Rows).MatchedName);
         Assert.Equal([8], input.UnreadCandidateRows);
 
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
         Assert.Equal([8], analysis.UnreadCandidateRows);
-        Assert.Equal((1, ScreeningAssessment.NotEvaluated), (analysis.Hits.Count, CaseLifecycle.Aggregate(analysis)));
+        Assert.Equal((1, ScreeningAssessment.NotEvaluated), (analysis.Alerts.Count, analysis.CaseResult()));
     }
 
     [Theory]
@@ -39,7 +39,7 @@ public class CaseReaderTableTests
     {
         var input = Read(Row1, number + Row1[1..].Replace("90000011", profileId, StringComparison.Ordinal));
         Assert.Equal(["90000011", "90000011"], input.Rows.Select(r => r.ProfileId.Value));
-        Assert.DoesNotContain(input.Subject.Findings, f => f.StartsWith("UNPARSEABLE", StringComparison.Ordinal));
+        Assert.DoesNotContain(input.Subject.Findings.Written(), f => f.StartsWith("UNPARSEABLE", StringComparison.Ordinal));
         Assert.Empty(CaseAnalyzer.Analyze(input, TestDates.AsOf).NotEvaluatedProfiles);
     }
 
@@ -61,7 +61,7 @@ public class CaseReaderTableTests
         Assert.Equal((new ListFlags(pep, blacklist, news, rca), "確認後符合"), (input.Rows[0].Flags, input.Rows[0].LegacyReason));
         Assert.Equal((ListFlags.None with { Rca = FlagValue.No }, "確認後符合"), (input.Rows[1].Flags, input.Rows[1].LegacyReason));
         Assert.All(input.Rows, r => Assert.False(r.IsRca));
-        Assert.Equal(rca == FlagValue.Unparseable, input.Subject.Findings.Contains(Unparseable));
+        Assert.Equal(rca == FlagValue.Unparseable, input.Subject.Findings.Written().Contains(Unparseable));
         Assert.Null(input.UnreadCandidateRows);
     }
 
@@ -69,7 +69,7 @@ public class CaseReaderTableTests
     public void Unexpected_sub_header_makes_the_flags_unparseable()
     {
         var input = Read(SubLabels, "全不符合\t全符合\tPEP\t負面新聞\t黑名單");
-        Assert.Contains("UNPARSEABLE:candidate_header", input.Subject.Findings);
+        Assert.Contains("UNPARSEABLE:candidate_header", input.Subject.Findings.Written());
         Assert.All(input.Rows, r => Assert.Equal(FlagValue.Unparseable, r.Flags!.Pep));
         Assert.Null(input.UnreadCandidateRows);
     }
@@ -80,7 +80,7 @@ public class CaseReaderTableTests
         var input = Read(SubLabels, "A1\t鐘仁聲\t100\tDJ ALT\t90000011\t未符合\t符合\t確認後符合");
         Assert.Equal([7, 8, 9], input.UnreadCandidateRows);
         Assert.Empty(input.Rows);
-        Assert.Equal(ScreeningAssessment.NotEvaluated, CaseLifecycle.Aggregate(CaseAnalyzer.Analyze(input, TestDates.AsOf)));
+        Assert.Equal(ScreeningAssessment.NotEvaluated, CaseAnalyzer.Analyze(input, TestDates.AsOf).CaseResult());
     }
 
     private const string FlagHeader = "編號\t姓名/名稱\t名單資料編號\t理由\tIs RCA?\tPEP\n";
@@ -109,7 +109,7 @@ public class CaseReaderTableTests
 
         Assert.Equal((rows, unread.Length > 0), (input.Rows.Count, input.UnreadCandidateRows is not null));
         Assert.Equal(unread, input.UnreadCandidateRows ?? []);
-        Assert.All(unread, line => Assert.Contains($"UNPARSEABLE:candidate_row:{line}", input.Subject.Findings));
+        Assert.All(unread, line => Assert.Contains($"UNPARSEABLE:candidate_row:{line}", input.Subject.Findings.Written()));
     }
 
     [Theory]
@@ -122,7 +122,7 @@ public class CaseReaderTableTests
         var input = Read(Row2, Row2 + record);
         Assert.Equal(imported, input.ImportedDecisions.Any(d => d.Field == "客戶檢核處理紀錄" && d.Value.Contains("確認後符合", StringComparison.Ordinal)));
         Assert.Equal(imported, input.ImportedDecisions.Any(d => d.Field == "客戶檢核處理紀錄"));
-        Assert.Equal(unclear, input.Subject.Findings.Contains("LEGACY_RECORD_BOUNDARY_UNCLEAR"));
-        Assert.Equal(2, Assert.Single(CaseAnalyzer.Analyze(input, TestDates.AsOf).Hits).CandidateRows);
+        Assert.Equal(unclear, input.Subject.Findings.Written().Contains("LEGACY_RECORD_BOUNDARY_UNCLEAR"));
+        Assert.Equal(2, Assert.Single(CaseAnalyzer.Analyze(input, TestDates.AsOf).Alerts).CandidateRows);
     }
 }

@@ -1,10 +1,10 @@
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel.Ids;
-using Aml.Core.SharedKernel.Normalization.Documents;
+using Aml.Core.SharedKernel.Normalization.Identifications;
 
 namespace Aml.Core.PartiesAndLists.Retrieval;
 
-public sealed record MergeEdge(ProfileKey A, ProfileKey B, string Basis, string? DocumentKey = null, string? Conflict = null);
+public sealed record MergeEdge(ProfileKey A, ProfileKey B, string Basis, string? IdentificationKey = null, string? Conflict = null);
 
 public sealed record MergedProfile(IReadOnlyList<ProfileId> ProfileIds, IReadOnlyList<ProfileKey> ProfileKeys, IReadOnlyList<MergeEdge> Edges)
 {
@@ -30,7 +30,7 @@ public static class ProfileMerge
         var byKey = new Dictionary<ProfileKey, SourceProfile>();
         foreach (var p in profiles) byKey[p.ProfileKey] = p;
         var list = byKey.Values.OrderBy(p => p.ProfileKey).ToList();
-        var links = DocumentLinks(list).Concat(SourceLinks(list, byKey)).Where(l => l.Holders.Count > 1).ToList();
+        var links = IdentificationLinks(list).Concat(SourceLinks(list, byKey)).Where(l => l.Holders.Count > 1).ToList();
 
         var components = Components(list.Select(p => p.ProfileKey), links.Select(l => l.Holders)).Where(m => m.Count > 1).ToList();
         var refused = components.Select(m => (Members: m, Reason: Refusal(m, byKey))).Where(x => x.Reason is not null)
@@ -47,13 +47,13 @@ public static class ProfileMerge
         return new MergeResult(groups, rejected);
     }
 
-    private sealed record Link(string Basis, string? DocumentKey, List<ProfileKey> Holders)
+    private sealed record Link(string Basis, string? IdentificationKey, List<ProfileKey> Holders)
     {
-        public IEnumerable<MergeEdge> Edges() => Holders.Skip(1).Select(other => new MergeEdge(Holders[0], other, Basis, DocumentKey));
+        public IEnumerable<MergeEdge> Edges() => Holders.Skip(1).Select(other => new MergeEdge(Holders[0], other, Basis, IdentificationKey));
     }
 
-    private static IEnumerable<Link> DocumentLinks(List<SourceProfile> list) => list
-        .SelectMany(p => (p.Documents ?? []).Where(d => IsRecognisedType(d.DocumentType)).Select(d => (Key: d.DocumentKey(), p.ProfileKey)))
+    private static IEnumerable<Link> IdentificationLinks(List<SourceProfile> list) => list
+        .SelectMany(p => (p.Identifications ?? []).Where(d => IsRecognisedType(d.IdentificationType)).Select(d => (Key: d.IdentificationKey(), p.ProfileKey)))
         .Where(x => x.Key is not null).Distinct()
         .GroupBy(x => x.Key!, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
         .Select(g => new Link(SharedDocument, g.Key, g.Select(x => x.ProfileKey).Order().ToList()));
@@ -94,10 +94,11 @@ public static class ProfileMerge
         return [.. all.GroupBy(Find).Select(g => g.ToList())];
     }
 
-    private static bool IsRecognisedType(DocumentType type) => type.IsPersonUnique || type.IsEntity;
+    private static bool IsRecognisedType(IdentificationType type) => type.IsPersonUnique || type.IsEntity;
 
-    private static string? Conflict(SourceProfile x, SourceProfile y) =>
-        x.Gender is { } g && y.Gender is { } h && g != h ? GenderConflict
-        : x.DatesOfBirth.Count > 0 && y.DatesOfBirth.Count > 0 && !x.DatesOfBirth.Any(d => y.DatesOfBirth.Any(d.AgreesWith)) ? DobConflict
-        : null;
+    private static string? Conflict(SourceProfile x, SourceProfile y)
+    {
+        if (x.Gender is { } g && y.Gender is { } h && g != h) return GenderConflict;
+        return x.DatesOfBirth.Count > 0 && y.DatesOfBirth.Count > 0 && !x.DatesOfBirth.Any(d => y.DatesOfBirth.Any(d.AgreesWith)) ? DobConflict : null;
+    }
 }

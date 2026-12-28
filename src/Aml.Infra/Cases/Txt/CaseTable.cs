@@ -1,12 +1,13 @@
 using Aml.Core.Cases;
 using Aml.Core.PartiesAndLists.Profiles;
+using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Services.Ports;
 using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
 
 namespace Aml.Infra.Cases.Txt;
 
-internal sealed record CaseTable(CaseTable.SubjectRow Subject, List<CandidateRow> Rows, List<int> UnreadRows, List<string> Records, List<string> Findings)
+internal sealed record CaseTable(CaseTable.SubjectRow Subject, List<CandidateRow> Rows, List<int> UnreadRows, List<string> Records, List<Finding> Findings)
 {
     internal const string FilePrefix = "案件資訊";
     internal const string FileName = "案件資訊.txt";
@@ -53,10 +54,10 @@ internal sealed record CaseTable(CaseTable.SubjectRow Subject, List<CandidateRow
         var misplaced = Enumerable.Range(sectionEnd, lines.Length - sectionEnd).Where(i => IsCandidate(Cells(lines[i]), header)).Select(i => i + 1).ToList();
         List<int> unread = [.. read.Where(r => !IsCandidate(r.Cells, header)).Select(r => r.Line), .. misplaced];
         var unfit = read.Where(r => !IsCandidate(r.Cells, header) || IsWider(r.Cells, header)).Select(r => r.Line).Concat(misplaced);
-        string[] headerFindings = header.FlagsReadable ? [] : [$"{Unparseable}:candidate_header"];
+        Finding[] headerFindings = header.FlagsReadable ? [] : [Finding.Of(Unparseable, "candidate_header")];
 
-        var (records, recordFindings) = recordStart < 0 ? (new List<string>(), new List<string>()) : ReadProcessingRecord(lines[(recordStart + 1)..]);
-        return new CaseTable(subject, rows, unread, records, [.. headerFindings, .. unfit.Select(line => $"{Unparseable}:candidate_row:{line}"), .. recordFindings]);
+        var (records, recordFindings) = recordStart < 0 ? (new List<string>(), new List<Finding>()) : ReadProcessingRecord(lines[(recordStart + 1)..]);
+        return new CaseTable(subject, rows, unread, records, [.. headerFindings, .. unfit.Select(line => Finding.Of(Unparseable, $"candidate_row:{line}")), .. recordFindings]);
     }
 
     internal List<ImportedDecision> ImportedDecisions()
@@ -91,9 +92,8 @@ internal sealed record CaseTable(CaseTable.SubjectRow Subject, List<CandidateRow
         var parentsOnce = header.Count(SubHeaders.ContainsKey) == header.Distinct().Count(SubHeaders.ContainsKey);
         var subLabels = parentsOnce && written.Length > 0 && written.Order(StringComparer.Ordinal).SequenceEqual(expected.Order(StringComparer.Ordinal));
         var carriedDown = second.Length == header.Length && RequiredCandidateColumns.All(second.Contains);
-        var columns = carriedDown ? second
-            : subLabels ? header.SelectMany(h => SubHeaders.TryGetValue(h, out var kids) ? kids : [h]).ToArray()
-            : header;
+        var labelled = subLabels ? header.SelectMany(h => SubHeaders.TryGetValue(h, out var kids) ? kids : [h]).ToArray() : header;
+        var columns = carriedDown ? second : labelled;
         var flagsReadable = !(subLabels || carriedDown) || written.Where(c => !header.Contains(c)).SequenceEqual(expected);
         if (RequiredCandidateColumns.FirstOrDefault(r => !columns.Contains(r)) is { } absent)
             throw new CaseInputException(FileName, CaseInputException.MissingColumn, $"疑似符合的名單資料 has no {absent} column") { Table = CandidateSection };
@@ -122,7 +122,7 @@ internal sealed record CaseTable(CaseTable.SubjectRow Subject, List<CandidateRow
 
     private static readonly string[] ListMatchColumns = ["是否符合名單？", "全不符合", "全符合"];
 
-    private static (List<string>, List<string>) ReadProcessingRecord(string[] lines)
+    private static (List<string>, List<Finding>) ReadProcessingRecord(string[] lines)
     {
         var body = lines.SkipWhile(string.IsNullOrWhiteSpace).ToList();
         var table = body.TakeWhile(l => l.Contains('\t', StringComparison.Ordinal)).ToList();
@@ -130,6 +130,6 @@ internal sealed record CaseTable(CaseTable.SubjectRow Subject, List<CandidateRow
         var records = table.Skip(1).Select(l => string.Join(" | ", l.Split('\t').Select(c => c.Trim()).Where(c => c.Length > 0))).ToList();
         var headingWithoutRows = table.Count < 2;
         var boundaryUnclear = headingWithoutRows || textAfterTable.Count > 0;
-        return (records, boundaryUnclear ? [LegacyRecordBoundaryUnclear] : []);
+        return (records, boundaryUnclear ? [Finding.Of(LegacyRecordBoundaryUnclear)] : []);
     }
 }

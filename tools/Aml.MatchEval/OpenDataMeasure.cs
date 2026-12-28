@@ -37,7 +37,7 @@ internal static partial class OpenData
                 yield return new(kind, profile, Subject(profile, query), true);
             if (donor is not null)
             {
-                var different = Subject(donor.Profile, profile.Names[0]) with { Gender = null, Document = null };
+                var different = Subject(donor.Profile, profile.Names[0]) with { Gender = null, Identification = null };
                 yield return new("different-mixed-record", profile, different, false);
             }
             if (person.Surname.Length > 0)
@@ -87,12 +87,12 @@ internal static partial class OpenData
         void Check(string kind, string query, SourceProfile target, ScreenedSubject subject, bool same, ProfileIndex index)
         {
             token.ThrowIfCancellationRequested();
-            var candidates = ListSearch.Candidates(index, subject, IdentityDecisionPolicy.SearchDocuments(subject));
+            var candidates = ListSearch.Candidates(index, subject, IdentityDecisionPolicy.SearchIdentifications(subject));
             var top = index.Search(query, 10);
             var id = target.ProfileKey.Id;
             var input = new CaseInput(subject, [new(query, id, null, false)], new Dictionary<ProfileId, SourceProfile> { [id] = target },
                 new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
-            var identity = CaseAnalyzer.Analyze(input, data.Date ?? new DateOnly(2026, 12, 2), CaseLoad.Stages(input)).Hits.Single().Identity;
+            var identity = CaseAnalyzer.Analyze(input, data.Date ?? new DateOnly(2026, 12, 2), CaseLoad.Stages(input)).Alerts.Single().Identity;
             var decision = identity.Decision switch { IdentityDecision.NoMatch => "NO_MATCH", IdentityDecision.Match => "MATCH", _ => "REVIEW" };
             var score = ScoringRule.Identity(identity, false);
             results.Add(new(kind, candidates.Any(c => c.ProfileKey == target.ProfileKey), top.Any(c => c.ProfileKey == target.ProfileKey),
@@ -116,5 +116,5 @@ internal static partial class OpenData
 
     private static ScreenedSubject Subject(SourceProfile profile, string name)
         => new(SubjectRole.Customer, null, [name], profile.Gender, profile.DatesOfBirth.Count > 0 ? profile.DatesOfBirth[0] : null,
-            profile.Citizenship, profile.Documents is { Count: > 0 } docs ? docs[0] : null, null, null, null, [], []);
+            profile.Citizenship, profile.Identifications is { Count: > 0 } docs ? docs[0] : null, null, null, null, [], []);
 }

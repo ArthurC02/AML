@@ -1,6 +1,6 @@
 # Golden Case samples
 
-Input files and expected results for the [Golden Cases](../../docs/plan/golden-cases.md). Read-only test data.
+Input files and expected results for the [Golden Cases](../../docs/plan/poc-delivery-plan.md#golden-cases). Read-only test data.
 
 | Folder | Case | Source |
 |---|---|---|

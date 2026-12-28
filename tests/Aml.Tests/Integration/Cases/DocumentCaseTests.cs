@@ -51,7 +51,7 @@ public sealed class DocumentCaseTests : ServiceTestBase
         files.Where(f => !DocumentSnapshots.IsFile(f.Key)).Concat(documents).ToDictionary(f => f.Key, f => f.Value);
 
     [Fact]
-    public async Task A_case_naming_a_read_document_has_its_matching_person_as_a_hit_and_a_reanalysis_reads_the_document_version_it_used()
+    public async Task A_case_naming_a_read_document_has_its_matching_person_as_an_alert_and_a_reanalysis_reads_the_document_version_it_used()
     {
         var ct = TestContext.Current.CancellationToken;
         await AssertNotReadyBeforeItIsReadAsync(ct);
@@ -61,8 +61,8 @@ public sealed class DocumentCaseTests : ServiceTestBase
         var c = await CaseNamingAsync(document, ct);
 
         AnalysisRecord Revision(int n) => _cases.GetAnalysisAsync(c.CaseId, n, ct).GetAwaiter().GetResult()!;
-        (string Key, string Stage, string Result, string TextHash) DocumentHit(int n) => DocumentHitOf(Revision(n));
-        Assert.Equal(($"WEB:{document.DocumentId}-1", "INDICTED", "REVIEW", DocumentSnapshots.TextHash(first)), DocumentHit(1));
+        (string Key, string Stage, string Result, string TextHash) DocumentAlert(int n) => DocumentAlertOf(Revision(n));
+        Assert.Equal(($"WEB:{document.DocumentId}-1", "INDICTED", "REVIEW", DocumentSnapshots.TextHash(first)), DocumentAlert(1));
         Assert.Equal([(Customer, true), ("張文華", false)], Assert.Single(Revision(1).Result.Documents!).Persons.Select(p => (p.Name, p.Candidate)));
         Assert.Contains(Revision(1).Lineage!.InputFiles, f => f.Name == DocumentSnapshots.FileName(document.DocumentId));
 
@@ -71,11 +71,11 @@ public sealed class DocumentCaseTests : ServiceTestBase
         Assert.Equal(second, (await FetchAsync(second, ct)).Text);
         var stored = (await _cases.LatestInputAsync(c.CaseId, ct))!;
         await _caseService.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(stored), ct, stored);
-        Assert.Equal(($"WEB:{document.DocumentId}-1", "INDICTED", "REVIEW", DocumentSnapshots.TextHash(first)), DocumentHit(2));
+        Assert.Equal(($"WEB:{document.DocumentId}-1", "INDICTED", "REVIEW", DocumentSnapshots.TextHash(first)), DocumentAlert(2));
 
         var again = With(stored, (await _documentService.PinAsync([document.DocumentId.ToString()], ct)).Files);
         await _caseService.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(again), ct, again);
-        Assert.Equal(($"WEB:{document.DocumentId}-1", "CONVICTED", "REVIEW", DocumentSnapshots.TextHash(second)), DocumentHit(3));
+        Assert.Equal(($"WEB:{document.DocumentId}-1", "CONVICTED", "REVIEW", DocumentSnapshots.TextHash(second)), DocumentAlert(3));
 
         await AssertRowNamesNoCaseAsync(document, c, ct);
     }
@@ -94,10 +94,10 @@ public sealed class DocumentCaseTests : ServiceTestBase
         return await _caseService.CreateAsync("s-page", new TriggerEventId("e-page"), TxtCaseReader.ReadFiles(files), ct, files);
     }
 
-    private static (string Key, string Stage, string Result, string TextHash) DocumentHitOf(AnalysisRecord r)
+    private static (string Key, string Stage, string Result, string TextHash) DocumentAlertOf(AnalysisRecord r)
     {
-        var hit = r.Result.Hits.Single(h => h.Profile.ProfileKey.IsOfDocument);
-        return (hit.Profile.ProfileKey.ToString(), EnumCodes.Code(hit.Conditions[0].LegalStage), EnumCodes.Code(hit.PairResult), Assert.Single(r.Lineage!.Documents!).TextHash);
+        var alert = r.Result.Alerts.Single(h => h.Profile.ProfileKey.IsOfDocument);
+        return (alert.Profile.ProfileKey.ToString(), EnumCodes.Code(alert.Conditions[0].LegalStage), EnumCodes.Code(alert.PairResult), Assert.Single(r.Lineage!.Documents!).TextHash);
     }
 
     private async Task AssertRowNamesNoCaseAsync(DocumentRecord document, CaseRecord c, CancellationToken ct)
@@ -126,7 +126,7 @@ public sealed class DocumentCaseTests : ServiceTestBase
     }
 
     [Fact]
-    public async Task A_batch_item_carrying_a_pinned_document_creates_its_case_with_the_document_person_as_a_hit()
+    public async Task A_batch_item_carrying_a_pinned_document_creates_its_case_with_the_document_person_as_an_alert()
     {
         var ct = TestContext.Current.CancellationToken;
         var document = await FetchAsync($"〔本報記者／臺北報導〕被害人{Customer}報案後，警方約談詐欺集團成員張文華，依詐欺罪嫌移送地檢署偵辦。", ct);
@@ -137,7 +137,7 @@ public sealed class DocumentCaseTests : ServiceTestBase
         Assert.Equal(2, await Dispatcher().RunOnceAsync(ct));
 
         var item = Assert.Single((await batch.GetAsync(submitted.BatchId, ct))!.Items);
-        var hit = (await _cases.GetAnalysisAsync(item.CaseId!, 1, ct))!.Result.Hits.Single(h => h.Profile.ProfileKey.IsOfDocument);
-        Assert.Equal((ConditionStatus.NotHit, ScreeningAssessment.NotApplicable), (hit.Conditions[0].Status, hit.PairResult));
+        var alert = (await _cases.GetAnalysisAsync(item.CaseId!, 1, ct))!.Result.Alerts.Single(h => h.Profile.ProfileKey.IsOfDocument);
+        Assert.Equal((ConditionStatus.NotHit, ScreeningAssessment.NotApplicable), (alert.Conditions[0].Status, alert.PairResult));
     }
 }

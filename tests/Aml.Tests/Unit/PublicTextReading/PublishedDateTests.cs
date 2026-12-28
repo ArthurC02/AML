@@ -12,7 +12,7 @@ public class PublishedDateTests
         "臺北地檢署偵結一起詐欺案，被告王姓男子涉嫌以投資名義吸收資金，金額達新臺幣三千萬元，依詐欺及洗錢罪嫌提起公訴。"
         + "檢察官調查發現，被告陸續向數十名投資人招攬，並將款項轉入人頭帳戶，再層轉至境外。";
 
-    private static PageText Read(string head, string lead = "") =>
+    private static PageText Read(string head, string lead) =>
         MainText.FromHtml($"<html><head><title>詐欺案</title>{head}</head><body><article><h1>詐欺案起訴</h1>{lead}<p>{Article}</p></article></body></html>");
 
     [Theory]

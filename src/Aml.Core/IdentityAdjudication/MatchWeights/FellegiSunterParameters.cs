@@ -116,15 +116,15 @@ public sealed record FellegiSunterParameters
         Finite(nameof(NoMatchAtOrBelow), NoMatchAtOrBelow);
         Finite(nameof(MatchAtOrAbove), MatchAtOrAbove);
         Finite(nameof(InformativeNegativeWeight), InformativeNegativeWeight);
-        if (NoMatchAtOrBelow is { } low && !(low < 0))
+        if (NoMatchAtOrBelow is { } low && low >= 0)
             throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture, $"NoMatchAtOrBelow must be below 0 (a NO_MATCH needs weight against), not {low}."));
-        if (MatchAtOrAbove is { } high && !(high > 0))
+        if (MatchAtOrAbove is { } high && high <= 0)
             throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture, $"MatchAtOrAbove must be above 0 (a MATCH needs weight for), not {high}."));
         if (Levels.Count == 0 && (NoMatchAtOrBelow is not null || MatchAtOrAbove is not null))
             throw new InvalidOperationException("A Fellegi-Sunter parameter set with a threshold needs at least one level: with every level unweighted the rule would be its guards alone.");
         if (MinimumNegativeGroups < 2)
             throw new InvalidOperationException($"MinimumNegativeGroups must be at least 2 (the name alone never concludes), not {MinimumNegativeGroups}.");
-        if (!(InformativeNegativeWeight < 0))
+        if (InformativeNegativeWeight >= 0)
             throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture, $"InformativeNegativeWeight must be below 0, not {InformativeNegativeWeight}."));
     }
 

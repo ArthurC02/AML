@@ -1,5 +1,6 @@
 using Aml.Core.PartiesAndLists.NameStatistics;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Core.IdentityAdjudication.DirectMatches;
 
@@ -31,22 +32,24 @@ public sealed record NamesakeJudgement(NameEstimate Estimate, int Limit)
 
 public sealed class NameFrequencyPolicy
 {
-    private readonly Dictionary<string, NameFrequencyCountry> countries;
+    private readonly Dictionary<CountryCode, NameFrequencyCountry> countries;
 
-    public NameFrequencyPolicy(IEnumerable<NameFrequencyCountry> countries) =>
-        this.countries = countries.ToDictionary(c => c.Profile.Country, StringComparer.OrdinalIgnoreCase);
+    public NameFrequencyPolicy(IEnumerable<NameFrequencyCountry> countries) => this.countries = countries.ToDictionary(c => c.Profile.Country);
 
     public static NameFrequencyPolicy Default { get; } = new([new(NameFrequencyProfiles.Taiwan, NameFrequencySettings.TaiwanDefault)]);
 
     public IReadOnlyCollection<NameFrequencyCountry> Countries => countries.Values;
 
-    public NameFrequencyCountry? For(string country) => countries.GetValueOrDefault(country);
+    public NameFrequencyCountry? For(CountryCode country) => countries.GetValueOrDefault(country);
 
-    public NameFrequencyPolicy With(string country, NameFrequencySettings settings) =>
-        !settings.IsValid ? throw new ArgumentException($"{country}: DependenceFactor must lie in 1..1000 and MaxNamesakes be a whole number in 1..1000000.", nameof(settings))
-        : countries.TryGetValue(country, out var c) ? With(c with { Settings = settings })
-        : throw new ArgumentException($"No name statistics profile for {country}.", nameof(country));
+    public NameFrequencyPolicy With(CountryCode country, NameFrequencySettings settings)
+    {
+        if (!settings.IsValid) throw new ArgumentException($"{country}: DependenceFactor must lie in 1..1000 and MaxNamesakes be a whole number in 1..1000000.", nameof(settings));
+        return countries.TryGetValue(country, out var c)
+            ? With(c with { Settings = settings })
+            : throw new ArgumentException($"No name statistics profile for {country}.", nameof(country));
+    }
 
     public NameFrequencyPolicy With(NameFrequencyCountry country) =>
-        new(countries.Values.Where(c => !string.Equals(c.Profile.Country, country.Profile.Country, StringComparison.OrdinalIgnoreCase)).Append(country));
+        new(countries.Values.Where(c => c.Profile.Country != country.Profile.Country).Append(country));
 }

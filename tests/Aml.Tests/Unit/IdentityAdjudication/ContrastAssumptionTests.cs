@@ -22,7 +22,7 @@ public class ContrastAssumptionTests
     {
         var r = IdentityDecisionPolicy.Decide(s, p, news, rules: new(matchWeight: set));
         Assert.Equal(Stage3Rows.NoSupport, r.Stage3Row);
-        return Assert.Single(DecisionContrast.Of(r, s, p, news, rules: new(matchWeight: set)), c => c.Field == field && c.Assumption == assumption);
+        return Assert.Single(DecisionContrast.Of(r, new(s, p, news), new(matchWeight: set)), c => c.Field == field && c.Assumption == assumption);
     }
 
     [Fact]

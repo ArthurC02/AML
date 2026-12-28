@@ -50,6 +50,9 @@ python -I -X utf8 tools/labels/recheck.py --selfcheck
    it, through `fin/`, and rebuild the set) and split. The passes see the texts and the list, not the reference, the
    readers' stages or each other.
 
+`merge.py` writes its output in text mode (CRLF on Windows) so rebuilt set files stay byte-identical to the original builders.
+`choose.py` reads `batches.json` lists of ids only; older event rounds' other shapes are counted through their `jy-*.json` files.
+
 ## Rounds and their reproduction
 
 | Round | Made | Rebuilt here |

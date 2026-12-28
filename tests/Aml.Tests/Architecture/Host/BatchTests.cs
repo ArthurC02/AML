@@ -81,7 +81,7 @@ public sealed class BatchTests : IDisposable
     {
         public Task<Aml.Core.Cases.State.CaseRecord> CreateAsync(Aml.Core.Cases.State.CaseRecord record, CancellationToken ct) => throw new TimeoutException("database unavailable");
         public Task<Aml.Core.Cases.State.CaseRecord?> GetAsync(CaseId caseId, CancellationToken ct) => throw new NotSupportedException();
-        public Task<bool> AcceptAnalysisAsync(Aml.Core.Cases.State.AnalysisRecord analysis, Aml.Core.Cases.CaseStatus status, IReadOnlyDictionary<string, string>? files, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> AcceptAnalysisAsync(Aml.Core.Cases.State.CaseRecord accepted, Aml.Core.Cases.State.AnalysisRecord analysis, IReadOnlyDictionary<string, string>? files, CancellationToken ct) => throw new NotSupportedException();
         public Task<Aml.Core.Cases.State.AnalysisRecord?> GetAnalysisAsync(CaseId caseId, int revision, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<Aml.Core.Cases.State.RevisionLine>> RevisionsAsync(CaseId caseId, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<Aml.Core.Cases.State.CaseRecord>> SearchAsync(CaseQuery query, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct) => throw new NotSupportedException();

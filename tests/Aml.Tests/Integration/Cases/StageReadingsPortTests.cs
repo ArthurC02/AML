@@ -70,7 +70,7 @@ public sealed class StageReadingsPortTests : ServiceTestBase
         var (inProcess, fake) = ((await _cases.GetAnalysisAsync(new CaseId("c-inproc"), 1, ct))!, (await _cases.GetAnalysisAsync(new CaseId("c-fake"), 1, ct))!);
         Assert.Equal(JsonSerializer.Serialize(fake.Result, AmlJson.Options), JsonSerializer.Serialize(inProcess.Result, AmlJson.Options));
         Assert.Equal(JsonSerializer.Serialize(fake.Explanation, AmlJson.Options), JsonSerializer.Serialize(inProcess.Explanation, AmlJson.Options));
-        Assert.Contains(inProcess.Result.Hits, h => h.Conditions.Any(c => c.StageReaders is { Count: > 0 }));
+        Assert.Contains(inProcess.Result.Alerts, h => h.Conditions.Any(c => c.StageReaders is { Count: > 0 }));
     }
 
     private sealed class CountingNewsModel : INewsModel

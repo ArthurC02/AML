@@ -44,7 +44,7 @@ public class DeathBeforeAccountOpeningCaseTests
         var p = Profile(new PartialDate(2010, 6, 1));
         var input = new CaseInput(s, [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
-        var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27))).Hits);
+        var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27))).Alerts);
         Assert.StartsWith("名單記載死亡日期 2010-06-01，早於客戶開戶日期 2015-03-02；已故者不能開戶，可能是另一人，未自動判定，請覆核（DEATH_BEFORE_ACCOUNT_OPENING）。相符：",
             h.Summary.AgreementsAndDifferences, StringComparison.Ordinal);
         Assert.Contains("不一致：名單死亡日期與開戶日期；", h.Summary.AgreementsAndDifferences, StringComparison.Ordinal);

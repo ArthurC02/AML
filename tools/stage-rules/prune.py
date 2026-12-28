@@ -1,206 +1,264 @@
-"""Which stage rules the unanimous vote needs: each rule unit of src/Aml.Core/PublicTextReading/Stages switched off in a temporary
-copy of this checkout, built, and measured with tools/Aml.StageEval (SourceConditions.Determine, the ONNX classifier,
-replayed language model answers). Prints per unit and development set the DECIDED / RIGHT deltas against the unchanged
-copy and a verdict per unit: "precision falls" (the unanimous precision RIGHT / DECIDED falls on a set), "no effect"
-(no set's DECIDED, RIGHT or rules count moves) or "may go". Held-back sets are never run. Counts only.
-
-A unit is switched off by a source patch, never by a hook in src/:
-  - every entry `new(StageBasis.X, ...)` of a decision list (RulingReading.Readers, LegalStageReading.Transitions) is
-    found in the code and removed; the unit is X;
-  - EXTRA below: the units outside a list, each an exact text that must occur once (else the unit is reported as not
-    applying, and EXTRA is to be brought up to date with the code).
-
-usage: prune.py <llm answers report> <llm answers court> [only=X,Y] [onnx=<dir>] [sets=<dir>]
-       (the two answer folders and the options are Aml.StageEval's, save out=, which prune.py sets itself; the copy
-       and its outputs are removed at the end)
-       prune.py --selfcheck
-       prune.py --dry-run <unit>   (patch and build only)
-"""
-import os, re, shutil, subprocess, sys, tempfile
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
+from typing import NamedTuple
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from stage_sources import STAGE, source  # noqa: E402
+from stage_sources import STAGE, source
 
 REPO = str(Path(__file__).resolve().parents[2])
 DEV = ["dev", "dev2", "v9", "accept", "accept3", "accept4"]
 ENTRY = re.compile(r"new\(StageBasis\.(\w+), [\w.]+\),?\s*")
+USAGE = (
+    "usage: prune.py <llm answers report> <llm answers court> [only=X,Y] [onnx=<dir>] [sets=<dir>]\n"
+    "       prune.py --selfcheck\n"
+    "       prune.py --dry-run <unit>"
+)
+COPY_DIRS = ("src", "build", "tests", "tools/Aml.StageEval", "licenses")
+COPY_FILES = (
+    "Directory.Build.props",
+    "Directory.Packages.props",
+    "global.json",
+    "nuget.config",
+    ".editorconfig",
+    "THIRD-PARTY-NOTICES.md",
+)
 EXTRA = {
-    # ALLEGED from 偵辦 / 調查 when no stage was read (ReportRules.Closing)
-    "UnderInvestigation": ("ReportRules.cs", "return stage == LegalStage.Unknown && underInvestigation ?",
-                           "return stage == LegalStage.Unknown && underInvestigation && false ?"),
-    # a judgment's non-defendant gets a stage only from the clause naming them (ReportRules.Bystander)
-    "Bystander": ("ReportRules.cs", "internal static bool Bystander(RulingResult ruling) => ruling.Judgment && !ruling.Defendant;",
-                  "internal static bool Bystander(RulingResult ruling) => false;"),
-    # a sentence not naming the person may tell their dismissal or indictment (ReportForm.Scope)
-    "Subjectless": ("ReportForm.cs", "return new(sentence, own, own || !bystander);", "return new(sentence, own, own);"),
+    "UnderInvestigation": (
+        "ReportRules.cs",
+        "last.Stage == LegalStage.Unknown && onSuspicion && SentenceText.ContainsAny(news, StageGlossary.Investigation)",
+        "false",
+    ),
+    "Bystander": (
+        "ReportRules.cs",
+        "internal static bool Bystander(RulingResult ruling) => ruling.Judgment && !ruling.Defendant;",
+        "internal static bool Bystander(RulingResult ruling) => false;",
+    ),
+    "Subjectless": (
+        "ReportForm.cs",
+        "return new(sentence, own, own || !bystander);",
+        "return new(sentence, own, own);",
+    ),
 }
 
 
+class Patch(NamedTuple):
+    path: Path
+    old: str
+    new: str
+
+
 def units(copy):
-    """{unit: (file, old, new)} for every list entry found and every EXTRA unit."""
     required = {"LegalStageReading.cs", "RulingReading.cs"} | {f for f, _, _ in EXTRA.values()}
     paths = {f: source(copy, f) for f in sorted(required)}
+    files = sorted((p for p in (Path(copy) / STAGE).rglob("*.cs") if p.is_file()), key=lambda p: p.name)
     found = {}
-    files = (p for p in (Path(copy) / STAGE).rglob("*.cs") if p.is_file())
-    for path in sorted(files, key=lambda p: p.name):
-        for m in ENTRY.finditer(path.read_bytes().decode("utf-8")):
-            if path.name not in paths:
-                paths[path.name] = source(copy, path.name)
-            found[m.group(1)] = (path, m.group(0), "")
+    for path, m in ((p, m) for p in files for m in ENTRY.finditer(p.read_bytes().decode("utf-8"))):
+        paths.setdefault(path.name, source(copy, path.name))
+        found[m.group(1)] = Patch(path, m.group(0), "")
     for unit, (f, old, new) in EXTRA.items():
-        found[unit] = (paths[f], old, new)
+        found[unit] = Patch(paths[f], old, new)
     return found
 
 
-def apply(path, old, new):
-    text = path.read_bytes().decode("utf-8")
-    if text.count(old) != 1: return None
-    path.write_bytes(text.replace(old, new).encode("utf-8"))
+def apply(patch):
+    text = patch.path.read_bytes().decode("utf-8")
+    if text.count(patch.old) != 1:
+        return None
+    patch.path.write_bytes(text.replace(patch.old, patch.new).encode("utf-8"))
     return text
 
 
 def build(proj):
-    # The copy is thrown away: a patch may leave an unused parameter, which is no reason to stop.
-    b = subprocess.run(["dotnet", "build", proj, "-c", "Release", "-nologo", "-v", "q", "-p:TreatWarningsAsErrors=false"],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if b.returncode != 0:  # compiler messages hold code, never data
-        return "build failed: " + "; ".join(sorted({l.strip() for l in b.stdout.splitlines() if " error " in l})[:3])
+    cmd = ["dotnet", "build", proj, "-c", "Release", "-nologo", "-v", "q", "-p:TreatWarningsAsErrors=false"]
+    b = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if b.returncode != 0:
+        return "build failed: " + "; ".join(
+            sorted({line.strip() for line in b.stdout.splitlines() if " error " in line})[:3]
+        )
+    return None
 
 
 def measure(copy, args):
-    """{set: (n, RULES, DECIDED, RIGHT)} of the copy as it is, or the reason it failed."""
     proj = copy + "tools/Aml.StageEval/Aml.StageEval.csproj"
-    error = build(proj)
-    if error: return error
-    r = subprocess.run(["dotnet", "run", "--no-build", "-c", "Release", "--project", proj, "--", *args, "out=" + copy + "eval-out"],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if r.returncode != 0: return "evaluator failed (exit %d)" % r.returncode
-    res = {}
-    for l in r.stdout.splitlines():
-        f = l.split()
-        if len(f) == 11 and f[0] in DEV and all(x.isdigit() for x in f[1:]):
-            res[f[0]] = (int(f[1]), int(f[2]), int(f[9]), int(f[10]))
+    if error := build(proj):
+        return error
+    cmd = ["dotnet", "run", "--no-build", "-c", "Release", "--project", proj, "--", *args, "out=" + copy + "eval-out"]
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if r.returncode != 0:
+        return f"evaluator failed (exit {r.returncode})"
+    rows = [line.split() for line in r.stdout.splitlines()]
+    res = {
+        f[0]: (int(f[1]), int(f[2]), int(f[9]), int(f[10]))
+        for f in rows
+        if len(f) == 11 and f[0] in DEV and all(x.isdigit() for x in f[1:])
+    }
     return res if set(res) == set(DEV) else "evaluator printed no table"
 
 
 def falls(base, now):
-    """Unanimous precision lower than the baseline's (exact fractions; no decision at all is no precision lost)."""
     (_, _, d0, r0), (_, _, d1, r1) = base, now
     return d1 > 0 and r1 * d0 < r0 * d1
 
 
 def verdict(base, now):
-    """'precision falls' on any set; 'no effect' when no set's DECIDED, RIGHT or rules count moves; else 'may go'."""
-    if any(falls(base[s], now[s]) for s in DEV): return "precision falls"
+    if any(falls(base[s], now[s]) for s in DEV):
+        return "precision falls"
     return "no effect" if all(now[s][1:] == base[s][1:] for s in DEV) else "may go"
 
 
 def report(name, base, now):
     if isinstance(now, str):
-        print(f"{name:<22} {now}"); return
-    cells = []
-    for s in DEV:
-        n, ru, d, r = now[s]; _, ru0, d0, r0 = base[s]
-        cells.append(f"{s} {d - d0:+d}/{r - r0:+d}{'!' if falls(base[s], now[s]) else ''} rules {ru - ru0:+d}")
+        print(f"{name:<22} {now}")
+        return
+    cells = [
+        f"{s} {now[s][2] - base[s][2]:+d}/{now[s][3] - base[s][3]:+d}{'!' if falls(base[s], now[s]) else ''} rules {now[s][1] - base[s][1]:+d}"
+        for s in DEV
+    ]
     print(f"{name:<22} {verdict(base, now):<16} " + " | ".join(cells), flush=True)
 
 
-def check_sources():
-    def signature(root):
-        return [(k, p.name, old, new) for k, (p, old, new) in units(root).items()]
+def _expect_error(root, *parts):
+    try:
+        units(root)
+    except SystemExit as error:
+        assert all(str(part) in str(error) for part in parts), error
+        return
+    raise AssertionError(parts)
 
-    def expect_error(root, *parts):
-        try:
-            units(root)
-        except SystemExit as error:
-            assert all(str(part) in str(error) for part in parts), error
-        else:
-            raise AssertionError(parts)
 
-    expected = signature(REPO)
-    assert {"Keyword", "OrderUnderHeading"} <= {k for k, *_ in expected}
-    with tempfile.TemporaryDirectory() as tmp:
-        folder = Path(tmp) / STAGE
-        folder.mkdir(parents=True)
-        for path in (Path(REPO) / STAGE).rglob("*.cs"):
-            if path.is_file():
-                shutil.copyfile(path, folder / path.name)
-        assert signature(tmp) == expected
-        for name, sub in (("ReportForm.cs", "Forms"),
-                          ("ReportRules.cs", "Rules"), ("RulingReading.cs", "Rules"), ("LegalStageReading.cs", "Rules")):
-            (folder / sub).mkdir(exist_ok=True)
-            (folder / name).rename(folder / sub / name)
-        assert signature(tmp) == expected
-        for unit, patch in units(tmp).items():
-            original = apply(*patch)
-            assert original is not None, unit
-            patch[0].write_bytes(original.encode("utf-8"))
-        form = folder / "Forms/ReportForm.cs"
-        other = folder / "ReportForm.cs"
-        shutil.copyfile(form, other)
-        expect_error(tmp, "ambiguous", form, other)
-        other.unlink()
-        form.unlink()
-        expect_error(tmp, "missing", "ReportForm.cs")
-    print(f"flat and nested: {len(expected)} units")
+def _check_temp_tree(tmp, expected):
+    folder = Path(tmp) / STAGE
+    folder.mkdir(parents=True)
+    for path in (p for p in (Path(REPO) / STAGE).rglob("*.cs") if p.is_file()):
+        shutil.copyfile(path, folder / path.name)
+    assert [(k, p.path.name, p.old, p.new) for k, p in units(tmp).items()] == expected
+    moves = (
+        ("ReportForm.cs", "Forms"),
+        ("ReportRules.cs", "Rules"),
+        ("RulingReading.cs", "Rules"),
+        ("LegalStageReading.cs", "Rules"),
+    )
+    for name, sub in moves:
+        (folder / sub).mkdir(exist_ok=True)
+        (folder / name).rename(folder / sub / name)
+    assert [(k, p.path.name, p.old, p.new) for k, p in units(tmp).items()] == expected
+    for unit, patch in units(tmp).items():
+        original = apply(patch)
+        assert original is not None, unit
+        patch.path.write_bytes(original.encode("utf-8"))
+    form, other = folder / "Forms/ReportForm.cs", folder / "ReportForm.cs"
+    shutil.copyfile(form, other)
+    _expect_error(tmp, "ambiguous", form, other)
+    other.unlink()
+    form.unlink()
+    _expect_error(tmp, "missing", "ReportForm.cs")
 
 
 def selfcheck():
-    check_sources()
-    assert falls((10, 0, 10, 10), (10, 0, 11, 10)) and falls((10, 0, 10, 9), (10, 0, 9, 8)) and not falls((10, 0, 10, 9), (10, 0, 9, 9)) and not falls((10, 0, 5, 5), (10, 0, 0, 0))
-    m = ENTRY.findall("[ new(StageBasis.Keyword, ReportRules.KeywordStage), new(StageBasis.MadeUp, ReportRules.MadeUpStage), ]")
+    expected = [(k, p.path.name, p.old, p.new) for k, p in units(REPO).items()]
+    assert {"Keyword", "OrderUnderHeading"} <= {k for k, *_ in expected}
+    with tempfile.TemporaryDirectory() as tmp:
+        _check_temp_tree(tmp, expected)
+    print(f"flat and nested: {len(expected)} units")
+    assert falls((10, 0, 10, 10), (10, 0, 11, 10)) and falls((10, 0, 10, 9), (10, 0, 9, 8))
+    assert not falls((10, 0, 10, 9), (10, 0, 9, 9)) and not falls((10, 0, 5, 5), (10, 0, 0, 0))
+    m = ENTRY.findall(
+        "[ new(StageBasis.Keyword, ReportRules.KeywordStage), new(StageBasis.MadeUp, ReportRules.MadeUpStage), ]"
+    )
     assert m == ["Keyword", "MadeUp"], m
-    base = {s: (10, 4, 8, 7) for s in DEV}
+    base = dict.fromkeys(DEV, (10, 4, 8, 7))
     assert verdict(base, dict(base)) == "no effect" and verdict(base, {**base, "v9": (10, 3, 8, 7)}) == "may go"
-    assert verdict(base, {**base, "dev": (10, 4, 7, 7)}) == "may go" and verdict(base, {**base, "dev": (10, 4, 8, 6)}) == "precision falls"
+    assert (
+        verdict(base, {**base, "dev": (10, 4, 7, 7)}) == "may go"
+        and verdict(base, {**base, "dev": (10, 4, 8, 6)}) == "precision falls"
+    )
     print("selfcheck OK")
+
+
+def _stage_copy(tmp):
+    copy = tmp.replace("\\", "/") + "/repo/"
+    skip = shutil.ignore_patterns("bin", "obj")
+    for d in COPY_DIRS:
+        shutil.copytree(REPO + "/" + d, copy + d, ignore=skip)
+    for f in (f for f in COPY_FILES if os.path.exists(REPO + "/" + f)):
+        shutil.copy(REPO + "/" + f, copy + f)
+    return copy
+
+
+def _run_pruning(copy, todo, args):
+    base = measure(copy, args)
+    if isinstance(base, str):
+        sys.exit("baseline: " + base)
+    print(
+        "baseline "
+        + " | ".join(f"{s} n {base[s][0]} rules {base[s][1]} decided {base[s][2]} right {base[s][3]}" for s in DEV)
+    )
+    print("per unit, set: DECIDED/RIGHT delta ('!' = unanimous precision falls), rules-alone delta", flush=True)
+    for name, patch in todo.items():
+        text = apply(patch)
+        if text is None:
+            report(name, base, f"patch does not apply to {patch.path}")
+            continue
+        try:
+            report(name, base, measure(copy, args))
+        finally:
+            patch.path.write_bytes(text.encode("utf-8"))
+
+
+def _parse_argv(argv):
+    if argv[:1] == ["--dry-run"]:
+        if len(argv) != 2 or not argv[1].isidentifier():
+            sys.exit(USAGE)
+        return True, [argv[1]], []
+    only = next((a[5:].split(",") for a in argv if a.startswith("only=")), None)
+    args = [a for a in argv if not a.startswith("only=")]
+    if len([a for a in args if "=" not in a]) != 2 or "--heldback" in args:
+        sys.exit(USAGE)
+    if any(a.startswith("out=") for a in args):
+        sys.exit("out= is prune.py's own (a folder in its temporary copy, removed at the end)")
+    return False, only, args
+
+
+def _select_units(todo, only):
+    if not only:
+        return todo
+    if missing := sorted(set(only) - set(todo)):
+        sys.exit("no such unit: " + ", ".join(missing) + "; units: " + ", ".join(todo))
+    return {k: v for k, v in todo.items() if k in only}
+
+
+def _dry_run(copy, name, patch):
+    if apply(patch) is None:
+        sys.exit(f"patch does not apply to {patch.path}")
+    if error := build(copy + "tools/Aml.StageEval/Aml.StageEval.csproj"):
+        sys.exit(error)
+    print(f"dry-run {name} OK")
 
 
 def main(argv):
     if argv == ["--help"]:
-        print(__doc__)
+        print(USAGE)
         sys.exit(0)
-    if argv == ["--selfcheck"]: return selfcheck()
-    dry = argv[:1] == ["--dry-run"]
-    if dry:
-        if len(argv) != 2 or not argv[1].isidentifier(): sys.exit(__doc__)
-        only = [argv[1]]
-    else:
-        only = next((a[5:].split(",") for a in argv if a.startswith("only=")), None)
-        args = [a for a in argv if not a.startswith("only=")]
-        if len([a for a in args if "=" not in a]) != 2 or "--heldback" in args: sys.exit(__doc__)
-        if any(a.startswith("out=") for a in args): sys.exit("out= is prune.py's own (a folder in its temporary copy, removed at the end)")
+    if argv == ["--selfcheck"]:
+        return selfcheck()
+    dry, only, args = _parse_argv(argv)
     tmp = tempfile.mkdtemp(prefix="stage-prune-")
     try:
-        copy = tmp.replace("\\", "/") + "/repo/"
-        skip = shutil.ignore_patterns("bin", "obj")
-        for d in ("src", "build", "tests", "tools/Aml.StageEval", "licenses"): shutil.copytree(REPO + "/" + d, copy + d, ignore=skip)
-        for f in ("Directory.Build.props", "Directory.Packages.props", "global.json", "nuget.config", ".editorconfig", "THIRD-PARTY-NOTICES.md"):
-            if os.path.exists(REPO + "/" + f): shutil.copy(REPO + "/" + f, copy + f)
-        todo = units(copy)
-        if only:
-            if set(only) - set(todo): sys.exit("no such unit: " + ", ".join(sorted(set(only) - set(todo))) + "; units: " + ", ".join(todo))
-            todo = {k: v for k, v in todo.items() if k in only}
+        copy = _stage_copy(tmp)
+        todo = _select_units(units(copy), only)
         if dry:
-            name = only[0]
-            if apply(*todo[name]) is None: sys.exit(f"patch does not apply to {todo[name][0]}")
-            error = build(copy + "tools/Aml.StageEval/Aml.StageEval.csproj")
-            if error: sys.exit(error)
-            print(f"dry-run {name} OK")
-            return
-        base = measure(copy, args)
-        if isinstance(base, str): sys.exit("baseline: " + base)
-        print("baseline " + " | ".join(f"{s} n {base[s][0]} rules {base[s][1]} decided {base[s][2]} right {base[s][3]}" for s in DEV))
-        print("per unit, set: DECIDED/RIGHT delta ('!' = unanimous precision falls), rules-alone delta", flush=True)
-        for name, (f, old, new) in todo.items():
-            text = apply(f, old, new)
-            if text is None: report(name, base, f"patch does not apply to {f}"); continue
-            try: report(name, base, measure(copy, args))
-            finally: f.write_bytes(text.encode("utf-8"))
+            _dry_run(copy, only[0], todo[only[0]])
+        else:
+            _run_pruning(copy, todo, args)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-if __name__ == "__main__": main(sys.argv[1:])
+if __name__ == "__main__":
+    main(sys.argv[1:])

@@ -1,5 +1,3 @@
-# NER document-role head on the frozen encoder models/ner-start (train_ner_document.py), @EPOCHS@ epochs at lr @LR@;
-# the dev-selected head and the unchanged encoder in out/ner, logs-ner.txt and job.json beside it. Counts only in logs.
 log() { echo "$(date +%H:%M:%S) $*" >> log.txt; }
 fail() { log "FAIL $1"; echo "$1" > fail.txt; exit 1; }
 cd /content/job@NAME@ || fail "cd /content/job@NAME@ failed"

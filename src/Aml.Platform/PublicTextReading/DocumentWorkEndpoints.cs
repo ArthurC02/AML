@@ -40,8 +40,8 @@ internal static partial class DocumentWorkEndpoints
     {
         var code = outcome switch { JobOutcome.Retry r => r.Code, JobOutcome.DeadLetter d => d.Code, _ => null };
         if (code is not null) Failed(logger, order.DocumentId, code);
-        return code == JudgmentProblems.SourceClosed ? StatusCodes.Status429TooManyRequests
-            : outcome is JobOutcome.Retry ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status200OK;
+        if (code == JudgmentProblems.SourceClosed) return StatusCodes.Status429TooManyRequests;
+        return outcome is JobOutcome.Retry ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status200OK;
     }
 
     private static int Retries(HttpRequest http) =>

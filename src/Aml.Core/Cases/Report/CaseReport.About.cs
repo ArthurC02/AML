@@ -73,7 +73,7 @@ public sealed partial record CaseReport
 
     private static IEnumerable<IReadOnlyList<object?>> QualityItems(AnalysisQuality q) =>
     [
-        Item(QualityWords.Group, QualityWords.Hits, q.Hits),
+        Item(QualityWords.Group, QualityWords.Alerts, q.Alerts),
         Item(QualityWords.Group, QualityWords.Cells, q.ComparisonCells),
         Item(QualityWords.Group, QualityWords.CellsOf(NoData), q.MissingCells),
         Item(QualityWords.Group, QualityWords.CellsOf(CatalogName(ComparisonStatus.Uncertain)), q.UncertainCells),

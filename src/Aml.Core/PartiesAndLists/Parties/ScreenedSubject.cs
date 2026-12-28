@@ -1,6 +1,6 @@
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
-using Aml.Core.SharedKernel.Normalization.Documents;
+using Aml.Core.SharedKernel.Normalization.Identifications;
 using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PartiesAndLists.Parties;
@@ -12,12 +12,12 @@ public sealed partial record ScreenedSubject(
     Gender? Gender,
     PartialDate? DateOfBirth,
     IReadOnlyList<string> Nationalities,
-    Document? Document,
+    PartyIdentification? Identification,
     string? ReferenceNumber,
     FieldValue? TaxId,
     string? Occupation,
     IReadOnlyList<Address> Addresses,
-    IReadOnlyList<string> Findings,
+    IReadOnlyList<Finding> Findings,
     IReadOnlyList<Employment>? Employments = null,
     IReadOnlyList<Relative>? Relatives = null,
     string? PartyType = null)
@@ -61,6 +61,6 @@ public sealed partial record ScreenedSubject(
         return LegalAllowedLatinWords.Contains(t) || TypeWords.IsNonResident(tokens, i) ? new(false, 1) : null;
     }
 
-    public static bool IsRegistrationNumber(string? partyType, string? documentLabel) =>
-        partyType is { } t && IsLegalPersonType(t) && DocumentNumbers.IsRegistrationLabel(documentLabel);
+    public static bool IsRegistrationNumber(string? partyType, string? identificationLabel) =>
+        partyType is { } t && IsLegalPersonType(t) && IdentificationNumbers.IsRegistrationLabel(identificationLabel);
 }

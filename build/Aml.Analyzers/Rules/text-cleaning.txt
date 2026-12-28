@@ -5,4 +5,4 @@ module src/Aml.Core/SharedKernel/TextCleaning/TextSpacing.cs
 allow src/Aml.Core/SharedKernel/Normalization/ChineseNumerals.cs 〇
 allow src/Aml.Core/PartiesAndLists/Retrieval/Terms/TierKeys.cs 〇
 allow src/Aml.Infra/PublicTextReading/Onnx/BertWordPiece.cs ideograph range
-allow src/Aml.Core/SharedKernel/Normalization/Documents/DocumentNumbers.cs white-space split
+allow src/Aml.Core/SharedKernel/Normalization/Identifications/IdentificationNumbers.cs white-space split

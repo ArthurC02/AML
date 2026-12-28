@@ -16,6 +16,7 @@ public sealed partial class SyntheticCaseGenerator
 
     private (LegalStage? Stage, PartialDate? Published, string? News) NewsOf(Listed l)
     {
+        if (l.OnList) return (l.Kind == RecordKind.WantedList ? LegalStage.Wanted : null, null, null);
         var stage = Pick(a.Stages[l.Kind]);
         var published = new PartialDate(2025, r.Next(1, 13), r.Next(1, 29));
         return (stage, published, NewsFile(StoryOf(l, stage, published), published));
@@ -40,7 +41,7 @@ public sealed partial class SyntheticCaseGenerator
         if (statesGender) l.Tags.Add("text:gender");
         var masked = l.Kind == RecordKind.PressRelease && P(a.MaskedNameInRelease);
         if (masked) l.Tags.Add("text:masked-name");
-        var name = masked ? $"{p.SurnameHant}姓{(p.Gender == Gender.Male ? "男子" : "女子")}" : p.Hant;
+        var name = masked ? Masked(p) : p.Hant;
         var bracket = Bracket(statesGender ? GenderWord(p.Gender) : null, statesAge ? age : null);
         var other = NewPerson().Hant;
         var multi = P(a.MultiPersonText);
@@ -48,6 +49,8 @@ public sealed partial class SyntheticCaseGenerator
         if (multi) l.Tags.Add(sameSentence ? "text:other-same-sentence" : "text:other-next-sentence");
         return new(l, stage, name, bracket, statesGender, statesBirth, other, multi, sameSentence, $"有期徒刑{Pick(Numerals)}年");
     }
+
+    private static string Masked(Person p) => $"{p.SurnameHant}姓{(p.Gender == Gender.Male ? "男子" : "女子")}";
 
     private static string Bracket(string? gender, int? age) => (gender, age) switch
     {

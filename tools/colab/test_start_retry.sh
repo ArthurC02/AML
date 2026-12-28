@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Run the handoff 002 contract against the simulated VM, with isolated upload and download folders.
 set -eu
 runner="$(dirname "$0")/run_job.sh"
 scratch=$(mktemp -d)

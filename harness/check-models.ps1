@@ -1,5 +1,6 @@
-param([string]$Jar = $env:AML_TLA_JAR, [ValidateSet('SearchRuns', 'DocumentMarkers')][string[]]$Model = @('SearchRuns', 'DocumentMarkers'), [string]$Since, [int]$TimeoutSeconds = 600)
+param([ValidateSet('SearchRuns', 'DocumentMarkers')][string[]]$Model = @('SearchRuns', 'DocumentMarkers'), [string]$Since, [int]$TimeoutSeconds = 600)
 $ErrorActionPreference = 'Stop'
+$jar = $env:AML_TLA_JAR
 $repo = Split-Path $PSScriptRoot
 $sources = @{
     SearchRuns = 'src/Aml.Infra/Jobs', 'src/Aml.Services/Jobs', 'src/Aml.Services/Cases/CaseJobs', 'src/Aml.Services/Search', 'src/Aml.Infra/Search/Persistence', 'src/Aml.Infra/PublicTextReading/Persistence',
@@ -18,7 +19,7 @@ function Test-Changed([string]$name) {
 
 if ($Since) { $Model = @($Model | Where-Object { Test-Changed $_ }) }
 if (-not $Model) { Write-Output "No model's sources changed since $Since."; exit 0 }
-if (-not $Jar -or -not (Test-Path $Jar)) { throw "Name tla2tools.jar with -Jar or AML_TLA_JAR (https://github.com/tlaplus/tlaplus/releases) to check $($Model -join ', ')." }
+if (-not $jar -or -not (Test-Path $jar)) { throw "Name tla2tools.jar with AML_TLA_JAR (https://github.com/tlaplus/tlaplus/releases) to check $($Model -join ', ')." }
 
 $worlds = @(
     @{ Name = 'one-run'; Runs = '1'; Queries = 2; Lost = 1; Inputs = 1; Reruns = 1; SaveEach = 'TRUE'; Gap = 'FALSE'; Guarded = 'TRUE'; Breaks = '' },
@@ -75,7 +76,7 @@ try {
         $out = Join-Path $work "$($w.Name).out"
         $watch = [Diagnostics.Stopwatch]::StartNew()
         $tlc = Start-Process java -NoNewWindow -PassThru -WorkingDirectory $work -RedirectStandardOutput $out -RedirectStandardError "$out.err" -ArgumentList `
-            '-XX:+UseParallelGC', '-cp', "`"$((Resolve-Path $Jar).Path)`"", 'tlc2.TLC', '-workers', 'auto', '-config', "$($w.Name).cfg", "$($w.Model).tla"
+            '-XX:+UseParallelGC', '-cp', "`"$((Resolve-Path $jar).Path)`"", 'tlc2.TLC', '-workers', 'auto', '-config', "$($w.Name).cfg", "$($w.Model).tla"
         if (-not $tlc.WaitForExit($TimeoutSeconds * 1000)) { $tlc.Kill(); $tlc.WaitForExit() }
         $text = Get-Content -Raw $out
         $states = if ($text -match 'generated, (\d+) distinct states found, \d+ states left on queue\.') { $Matches[1] } else { '?' }

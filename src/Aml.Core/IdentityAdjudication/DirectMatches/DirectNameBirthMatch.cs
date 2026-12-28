@@ -12,8 +12,8 @@ namespace Aml.Core.IdentityAdjudication.DirectMatches;
 
 internal static class DirectNameBirthMatch
 {
-    public const string Reason = "DIRECT_NAME_BIRTH_MATCH";
-    public const string CommonName = "COMMON_NAME_NO_DIRECT_MATCH";
+    public const string Reason = ReasonCodes.DirectMatchOnNameAndBirth;
+    public const string CommonName = ReasonCodes.CommonNameNoDirectMatch;
 
     public const string NotMet = "DIRECT_NAME_BIRTH_NOT_MET";
 
@@ -62,7 +62,7 @@ internal static class DirectNameBirthMatch
         pair.Subject.DateOfBirth is { Precision: DatePrecision.Day } dob && !FirstOfJanuary(dob) && pair.Supplied.Customer == dob
         && pair.Supplied.Profile.Distinct().ToList() is [{ Precision: DatePrecision.Day } only] && only == dob
         && pair.Profile.DatesOfBirth.Distinct().ToList() is [var kept] && kept == dob
-        && !pair.Subject.Findings.Concat(pair.Profile.Findings).Any(f => BirthDateFields.Contains(FieldOf(f)));
+        && !pair.Subject.Findings.Concat(pair.Profile.Findings).Any(f => BirthDateFields.Contains(f.Place));
 
     private static bool FirstOfJanuary(PartialDate? d) => d is { Precision: DatePrecision.Day, Month: 1, Day: 1 };
 
@@ -72,16 +72,13 @@ internal static class DirectNameBirthMatch
     private static bool FullBirthOnBothSides(RealDates.Pair pair) =>
         pair.Subject.DateOfBirth is { Precision: DatePrecision.Day } dob && pair.Supplied.Customer == dob && pair.Supplied.Profile.Contains(dob);
 
-    private static string FieldOf(string finding) => finding.IndexOf(':', StringComparison.Ordinal) is var at and >= 0 ? finding[(at + 1)..] : "";
-
     private static NameFrequencyCountry? Country(ScreenedSubject s, SourceProfile p, NameFrequencyPolicy names) =>
         !Unreadable(s.Findings, FieldLabels.Nationality) && !Unreadable(p.Findings, ProfileCitizenshipField)
         && s.Nationalities.All(EvidenceBuilder.ReadAsCountries) && p.Citizenship.All(EvidenceBuilder.ReadAsCountries)
         && EvidenceBuilder.ComparedCountries(s.Nationalities) is { Count: 1 } own && names.For(own.Single()) is { } country
         && EvidenceBuilder.ComparedCountries(p.Citizenship).Contains(country.Profile.Country) ? country : null;
 
-    private static bool Unreadable(IEnumerable<string> findings, string field) =>
-        findings.Any(f => f.StartsWith($"{Findings.Ambiguous}:{field}", StringComparison.Ordinal) || f.StartsWith($"{Findings.Unparseable}:{field}", StringComparison.Ordinal));
+    private static bool Unreadable(IEnumerable<Finding> findings, string field) => findings.Any(f => f.IsAmbiguous(field) || f.IsUnparseable(field));
 
     private static List<string> AgreeingNames(ScreenedSubject s, SourceProfile p, NameFrequencyProfile profile)
     {

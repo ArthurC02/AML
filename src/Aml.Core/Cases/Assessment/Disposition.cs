@@ -13,7 +13,7 @@ public enum Recommendation { OnList, NotOnList }
 public sealed record DispositionRecommendation(
     [property: Description("建議：ON_LIST 或 NOT_ON_LIST；無法判定時為 null")] Recommendation? Recommendation,
     [property: Description("第 22 條理由碼")] IReadOnlyList<string> ReasonCodes,
-    [property: Description("尚未執行的查核事項")] IReadOnlyList<string> PendingChecks)
+    [property: Description("尚未執行的查核事項")] IReadOnlyList<string> PendingVerifications)
 {
     [property: Description("永遠為 true：建議僅供參考")]
     public bool Advisory { get; init; } = true;
@@ -38,14 +38,12 @@ public static class DispositionPolicy
     public const string JudgmentPartyIdentity = "JUDGMENT_PARTY_IDENTITY";
     public const string FormerPepInfluence = "FORMER_PEP_INFLUENCE";
 
-    private const string TaiwanCode = "TW";
-
     private enum Nationality { Taiwan, Foreign, Unknown }
 
     public static DispositionRecommendation Recommend(PairWithConditions pair, IdentityResult identity, DateOnly asOf)
     {
         var conditions = pair.Conditions;
-        var pending = PendingChecks(pair, asOf);
+        var pending = PendingVerifications(pair, asOf);
         var reasons = new List<string>();
 
         var counted = conditions.Where(c => !PredicateOffences.IsUnrelatedAdverseMedia(c)).ToList();
@@ -63,15 +61,18 @@ public static class DispositionPolicy
         if (reasons.Count > 0 && counted.All(c => c.Status == ConditionStatus.NotHit))
             return new(Recommendation.NotOnList, reasons, pending);
 
-        if (MayFallUnderRuling20261014(identity)) reasons.Add(Ruling20261014MayApply);
+        if (identity.LacksSupportAndDirectIdentifier()) reasons.Add(Ruling20261014MayApply);
 
         return new(null, [.. reasons, NotDetermined], pending);
     }
 
-    private static DispositionRecommendation MatchRecommendation(List<SourceCondition> counted, List<string> reasons, List<string> pending) =>
-        counted.Any(c => c.Status == ConditionStatus.Hit) ? new(Recommendation.OnList, [.. reasons, IdentityMatch], pending)
-        : counted.All(c => c.Status == ConditionStatus.NotHit) ? new(Recommendation.NotOnList, [.. reasons, NoConditionHit], pending)
-        : new(null, [.. reasons, NotDetermined], pending);
+    private static DispositionRecommendation MatchRecommendation(List<SourceCondition> counted, List<string> reasons, List<string> pending)
+    {
+        if (counted.Any(c => c.Status == ConditionStatus.Hit)) return new(Recommendation.OnList, [.. reasons, IdentityMatch], pending);
+        return counted.All(c => c.Status == ConditionStatus.NotHit)
+            ? new(Recommendation.NotOnList, [.. reasons, NoConditionHit], pending)
+            : new(null, [.. reasons, NotDetermined], pending);
+    }
 
     private readonly record struct PepNationalities(Nationality Subject, Nationality Profile)
     {
@@ -81,6 +82,14 @@ public static class DispositionPolicy
         public bool BothForeign => Subject == Nationality.Foreign && Profile == Nationality.Foreign;
 
         public bool NeitherTaiwan => Subject != Nationality.Taiwan && Profile != Nationality.Taiwan;
+
+        private static Nationality Classify(IReadOnlyList<string> codes, IReadOnlyList<Finding> findings, string field)
+        {
+            var unmappedToCountry = findings.Any(f => f.IsAmbiguous(field));
+            var handBuiltNonAlpha2 = codes.Any(c => c.Length != 2);
+            if (codes.Count == 0 || handBuiltNonAlpha2 || unmappedToCountry) return Nationality.Unknown;
+            return codes.Contains(CountryCode.Taiwan.Alpha2) ? Nationality.Taiwan : Nationality.Foreign;
+        }
     }
 
     private static bool RaisesPossiblePep(IReadOnlyList<SourceCondition> all, IReadOnlyList<SourceCondition> counted)
@@ -90,19 +99,7 @@ public static class DispositionPolicy
         return counted.Any(c => c.Status != ConditionStatus.NotHit && (c.Type == ListType.Pep || (IsUnmappedCategory(c) && !pepFlagSaysNo)));
     }
 
-    private static bool MayFallUnderRuling20261014(IdentityResult identity) =>
-        identity.Stage3Row == Stage3Rows.NoSupport && identity.ReasonCodes.Contains(ReasonCodes.NoBilateralDirectIdentifier);
-
-    private static Nationality Classify(IReadOnlyList<string> codes, IReadOnlyList<string> findings, string field)
-    {
-        var unmappedToCountry = findings.Any(f => f.StartsWith($"{Findings.Ambiguous}:{field}", StringComparison.Ordinal));
-        var handBuiltNonAlpha2 = codes.Any(c => c.Length != 2);
-        return codes.Count == 0 || handBuiltNonAlpha2 || unmappedToCountry ? Nationality.Unknown
-            : codes.Contains(TaiwanCode) ? Nationality.Taiwan
-            : Nationality.Foreign;
-    }
-
-    private static List<string> PendingChecks(PairWithConditions pair, DateOnly today)
+    private static List<string> PendingVerifications(PairWithConditions pair, DateOnly today)
     {
         var (_, p, conditions, hasNews) = pair;
         bool RaisedOrUnmapped(ListType t) => conditions.Any(c => c.Status != ConditionStatus.NotHit && (c.Type == t || c.Type == ListType.Unknown));
@@ -113,12 +110,12 @@ public static class DispositionPolicy
             && conditions.All(c => c.Type != ListType.Rca) && p.DatesOfBirth.Count == 0;
         var isPerson = p.IsPersonRecord;
 
-        var checks = new List<string>();
-        if (RaisedOrUnmapped(ListType.Pep)) checks.Add(EmploymentRelevance);
-        if (formerPepInfluence) checks.Add(FormerPepInfluence);
-        if (RaisedOrUnmapped(ListType.AdverseMedia)) checks.Add(RegionRelevance);
-        if (pepHitWithoutBirthDate) checks.Add(IdentityCheck);
-        if (isPerson && (hasNews || RaisedOrUnmapped(ListType.AdverseMedia))) checks.Add(JudgmentPartyIdentity);
-        return checks;
+        var verifications = new List<string>();
+        if (RaisedOrUnmapped(ListType.Pep)) verifications.Add(EmploymentRelevance);
+        if (formerPepInfluence) verifications.Add(FormerPepInfluence);
+        if (RaisedOrUnmapped(ListType.AdverseMedia)) verifications.Add(RegionRelevance);
+        if (pepHitWithoutBirthDate) verifications.Add(IdentityCheck);
+        if (isPerson && (hasNews || RaisedOrUnmapped(ListType.AdverseMedia))) verifications.Add(JudgmentPartyIdentity);
+        return verifications;
     }
 }

@@ -19,7 +19,7 @@ public class RealShapeReaderTests
 
     private static ScreenedSubject Subject(string customer) => Read(customer: customer).Subject;
 
-    private static string FindingsOf(IEnumerable<string> findings, string field) => string.Join(',', findings.Where(f => f.EndsWith(":" + field, StringComparison.Ordinal)));
+    private static string FindingsOf(IEnumerable<Finding> findings, string field) => string.Join(',', findings.Written().Where(f => f.EndsWith(":" + field, StringComparison.Ordinal)));
 
     [Theory]
     [InlineData("False", false, "")]
@@ -44,8 +44,8 @@ public class RealShapeReaderTests
         var none = Subject(Customer(alias: "-", birthPlace: "-"));
         Assert.Empty(none.Aliases);
         Assert.Equal((null, null, $"{Hant}|CHUNG YU LAN"), (none.Title, none.BirthPlace, string.Join('|', none.Names)));
-        Assert.Contains("PLACEHOLDER_DASH:客戶別名", none.Findings);
-        Assert.DoesNotContain(none.Findings, f => f.Contains("職稱", StringComparison.Ordinal));
+        Assert.Contains("PLACEHOLDER_DASH:客戶別名", none.Findings.Written());
+        Assert.DoesNotContain(none.Findings.Written(), f => f.Contains("職稱", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -63,8 +63,8 @@ public class RealShapeReaderTests
     public void An_alias_is_a_customer_name_form_compared_with_the_profile_names()
     {
         var profile = Profile().Replace(NamesRows, "1\tLAN\tLAN\nOSN\t鍾小蘭", StringComparison.Ordinal);
-        var with = CaseAnalyzer.Analyze(Read(profile), TestDates.AsOf).Hits[0].Identity;
-        var without = CaseAnalyzer.Analyze(Read(profile, Customer(alias: "-")), TestDates.AsOf).Hits[0].Identity;
+        var with = CaseAnalyzer.Analyze(Read(profile), TestDates.AsOf).Alerts[0].Identity;
+        var without = CaseAnalyzer.Analyze(Read(profile, Customer(alias: "-")), TestDates.AsOf).Alerts[0].Identity;
         Assert.Equal((ComparisonStatus.Exact, ComparisonStatus.Partial), (with.Evidence[EvidenceGroup.Name].Status, without.Evidence[EvidenceGroup.Name].Status));
         Assert.DoesNotContain(with.Evidence.Values, v => v.IsSupport);
     }
@@ -74,8 +74,8 @@ public class RealShapeReaderTests
     {
         var input = Read(customer: Customer(title: "董事"));
         var a = CaseAnalyzer.Analyze(input, TestDates.AsOf);
-        Assert.Equal("學生、職稱 董事", ExplanationBuilder.Build(input, a).Hits[0].Comparison.Single(r => r.Field == "職業／任職機構").SubjectValue);
-        Assert.Equal(CaseAnalyzer.Analyze(Read(), TestDates.AsOf).Hits[0].Identity.Evidence[EvidenceGroup.Employment], a.Hits[0].Identity.Evidence[EvidenceGroup.Employment]);
+        Assert.Equal("學生、職稱 董事", ExplanationBuilder.Build(input, a).Alerts[0].Comparison.Single(r => r.Field == "職業／任職機構").SubjectValue);
+        Assert.Equal(CaseAnalyzer.Analyze(Read(), TestDates.AsOf).Alerts[0].Identity.Evidence[EvidenceGroup.Employment], a.Alerts[0].Identity.Evidence[EvidenceGroup.Employment]);
     }
 
     [Theory]
@@ -108,7 +108,7 @@ public class RealShapeReaderTests
     {
         var customer = Customer().Replace("身分證統一編號", "護照", StringComparison.Ordinal).Replace("A223456788", "P00123456", StringComparison.Ordinal).Replace("[TW] Taiwan", bankValue, StringComparison.Ordinal);
         var input = Read(Profile() + $"身分證明:\n編號\t類型\t號碼\t國家\n1\tPassport\tP00123456\t{listValue}\n", customer);
-        Assert.Equal((country, finding), (input.Subject.Document!.Country, FindingsOf(input.Subject.Findings, "發照地")));
+        Assert.Equal((country, finding), (input.Subject.Identification!.Country, FindingsOf(input.Subject.Findings, "發照地")));
         var identity = IdentityDecisionPolicy.Decide(input.Subject, input.Profiles[new(Pid)]);
         Assert.Equal((decision, country is null ? ComparisonStatus.SubjectMissing : ComparisonStatus.Exact), (identity.Decision, identity.Evidence[EvidenceGroup.Document].Status));
     }
@@ -118,8 +118,8 @@ public class RealShapeReaderTests
     {
         var input = Read(Profile() + Dates + "1\tDate of Birth\t2026-12-31\n");
         var analysis = CaseAnalyzer.Analyze(input, BeforeTheListedDate);
-        Assert.Equal(ComparisonStatus.ProfileMissing, Assert.Single(analysis.Hits).Identity.Evidence[EvidenceGroup.DateOfBirth].Status);
-        var explanation = Assert.Single(ExplanationBuilder.Build(input, analysis, asOf: BeforeTheListedDate).Hits);
+        Assert.Equal(ComparisonStatus.ProfileMissing, Assert.Single(analysis.Alerts).Identity.Evidence[EvidenceGroup.DateOfBirth].Status);
+        var explanation = Assert.Single(ExplanationBuilder.Build(input, analysis, asOf: BeforeTheListedDate).Alerts);
         Assert.Contains("DATE_AFTER_ANALYSIS_DATE:datesOfBirth", explanation.DataQualityFindings);
         Assert.Null(Assert.Single(explanation.Comparison, row => row.Field == "年齡（出生日期）").ProfileValue);
         Assert.DoesNotContain("2026-12-31", explanation.Summary.ExternalData, StringComparison.Ordinal);
@@ -129,11 +129,11 @@ public class RealShapeReaderTests
     public void Two_differing_death_rows_are_a_suspect_date_even_when_one_is_after_the_analysis_date()
     {
         var input = Read(Profile(deceased: "True") + Dates + "1\tDate of Death\t1950-01-01\n2\tDate of Death\t2026-12-31\n");
-        var identity = Assert.Single(CaseAnalyzer.Analyze(input, BeforeTheListedDate).Hits).Identity;
+        var identity = Assert.Single(CaseAnalyzer.Analyze(input, BeforeTheListedDate).Alerts).Identity;
         Assert.Equal(IdentityDecision.Review, identity.Decision);
         Assert.Contains(ReasonCodes.SourceQualityDowngrade, identity.ReasonCodes);
         Assert.Equal(["DATE_AFTER_ANALYSIS_DATE:dateOfDeath"], identity.Findings);
-        Assert.Contains("AMBIGUOUS:Date of Death", input.Profiles[new(Pid)].Findings);
+        Assert.Contains("AMBIGUOUS:Date of Death", input.Profiles[new(Pid)].Findings.Written());
     }
 
     [Fact]

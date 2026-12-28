@@ -141,7 +141,7 @@ The mapping applies to every mapped category whose flag is `MISSING`, and so to 
 - An RCA's own roles say nothing about the PEP's office.
 - Every recorded role counts, not only public functions, until approved PEP role fields are available.
 - Being a former PEP does not change the condition status.
-- The remaining influence is assessed outside the system, through the pending check `FORMER_PEP_INFLUENCE` ([verification records](#verification-records)).
+- The remaining influence is assessed outside the system, through the pending verification `FORMER_PEP_INFLUENCE` ([verifications](#verifications)).
 
 ### RCA relationship scope
 
@@ -338,7 +338,7 @@ A MATCH whose condition is UNKNOWN is REVIEW without a leaning: the identity is 
 A pair whose result is REVIEW carries `SUBJECT_KEY_DATA_MISSING`, 資料不足, when a natural person is compared with a Person record, the identity is not concluded (REVIEW or PROBABLE_MATCH), and at least one key field (birth date, identity document, gender or nationality) has a comparable value on the record and no usable value on the screened subject (user, 2026-12-22).
 
 - It is neutral. A missing field says neither that the two are the same person nor that they are not: it changes neither the result, the leaning nor the review priority, and never leads to a NO_MATCH.
-- The hit's summary names the missing fields, so the reviewer knows what to ask for.
+- The alert's summary names the missing fields, so the reviewer knows what to ask for.
 - A field not filled in and a value that cannot be used (a placeholder, an unreadable date) count alike ([missing, ambiguous and real values](identity-rules.md#missing-ambiguous-and-real-values)).
 - A field the record lacks too is not named, and alone gives no label: supplying it would leave nothing to compare it with (user, 2026-12-22). The comparison table still shows it.
 - It stands beside a leaning where both hold (the Claude session's reading, 2026-12-22).
@@ -366,7 +366,7 @@ A pair whose result is REVIEW carries `SUBJECT_KEY_DATA_MISSING`, 資料不足, 
 
 - A Case result takes the label of the same result: HIT 符合, NO_HIT (a Case without candidates included) 不符合, REVIEW 待審核, NOT_EVALUATED (a partial analysis) 待審核, NOT_APPLICABLE 不符合.
 - NO_HIT and NOT_APPLICABLE share 不符合; the code beside the label tells them apart: 不符合（NO_HIT）, 不符合（NOT_APPLICABLE）.
-- Where results are counted, they are counted by label, each label once, in the order 符合, 待審核, 不符合; NO_HIT and NOT_APPLICABLE hits count together under 不符合; a leaning REVIEW, either way, counts under 待審核.
+- Where results are counted, they are counted by label, each label once, in the order 符合, 待審核, 不符合; NO_HIT and NOT_APPLICABLE alerts count together under 不符合; a leaning REVIEW, either way, counts under 待審核.
 
 ## Disposition recommendation
 
@@ -398,7 +398,7 @@ A pair whose result is REVIEW carries `SUBJECT_KEY_DATA_MISSING`, 資料不足, 
 - Identity MATCH with at least one remaining HIT condition → ON_LIST, reason code `ART22_IDENTITY_MATCH`.
 - Identity MATCH and every remaining condition NOT_HIT (also when none remains, e.g. the only HIT was set aside by ②) → NOT_ON_LIST, reason code `ART22_NO_CONDITION_HIT`.
 - Identity MATCH with no HIT and at least one remaining UNKNOWN condition → no recommendation, [③](#article-22-3-cannot-be-determined).
-- A MATCH never takes ① and never gets `CONFIRM_NATIONALITY` or `ART22_RULING_20261014_MAY_APPLY`; its other pending checks are as for any pair.
+- A MATCH never takes ① and never gets `CONFIRM_NATIONALITY` or `ART22_RULING_20261014_MAY_APPLY`; its other pending verifications are as for any pair.
 - A PROBABLE_MATCH or REVIEW pair that ① and ② do not resolve gets no recommendation (③).
 
 ### Article 22-1: foreign PEP presumption
@@ -416,32 +416,32 @@ A pair whose result is REVIEW carries `SUBJECT_KEY_DATA_MISSING`, 資料不足, 
 
 - A side is non-Taiwanese only when every nationality-labelled value maps to a country code other than TW. A value that did not map to a country makes that side ambiguous, even next to a mapped value.
 - Another party's nationality is never applied to the subject.
-- When manual confirmation is required, `CONFIRM_NATIONALITY` is added to the pending checks.
+- When manual confirmation is required, `CONFIRM_NATIONALITY` is added to the pending verifications.
 - Effect: ON_LIST, reason code `ART22_FOREIGN_PEP_PRESUMPTION`. The identity decision is unchanged.
-- Nationality remains a hit prerequisite: the presumption comes from the rule, not from nationality as evidence.
+- Nationality remains an alert prerequisite: the presumption comes from the rule, not from nationality as evidence.
 - The procedure's exception, the same name but a clearly different background (e.g. a known migrant worker) returning to normal review, cannot be detected from source data; it is out of scope.
 
 ### Article 22-2: adverse news unrelated to ML/TF/PF
 
 - The AML relevance of an ADVERSE_MEDIA condition is judged by the rule of [AML relevance of adverse news](#aml-relevance-of-adverse-news).
-- UNRELATED sets aside that ADVERSE_MEDIA condition only, reason code `ART22_ADVERSE_UNRELATED`; not the whole hit.
+- UNRELATED sets aside that ADVERSE_MEDIA condition only, reason code `ART22_ADVERSE_UNRELATED`; not the whole alert.
 - If every other condition is NOT_HIT, the recommendation is NOT_ON_LIST; PEP, Sanction or other conditions on the same Profile still apply.
 - The relevance judgement says nothing about identity.
 
 ### Article 22-3: cannot be determined
 
 - A REVIEW or PROBABLE_MATCH pair that no rule above resolves, or a MATCH pair with no HIT and an UNKNOWN condition, gets no recommendation, reason code `ART22_NOT_DETERMINED`.
-- The explanation lists the checks still pending, following the [verification-record](#verification-records) triggers plus `CONFIRM_NATIONALITY` from ①, and never reports a pending check as done.
+- The explanation lists the verifications still pending, following the [verification](#verifications) triggers plus `CONFIRM_NATIONALITY` from ①, and never reports a pending verification as done.
 
 ### The 2026-10-14 ruling
 
-- The bank ruled on 2026-10-14 that, outside Article 22 ①, a hit lacking a bilateral [direct identifier](glossary.md#terms) with a match likelihood below 65% is not on list. This system has no likelihood.
+- The bank ruled on 2026-10-14 that, outside Article 22 ①, an alert lacking a bilateral [direct identifier](glossary.md#terms) with a match likelihood below 65% is not on list. This system has no likelihood.
 - A direct identifier counts only when the same identifier is present on both sides; a date of birth on one side and a document on the other does not. The absence is recorded as `NO_BILATERAL_DIRECT_IDENTIFIER`.
 - The ruling is flagged, not applied: a pair in row 6 of the identity's stage 3 table ([decision policy](../feature/identity-adjudication.md#decision-policy)) with `NO_BILATERAL_DIRECT_IDENTIFIER` and no other recommendation records `ART22_RULING_20261014_MAY_APPLY` and keeps no recommendation.
 
-### Verification records
+### Verifications
 
-- Verification records describe checks that confirm or weaken identity, plus the former-PEP influence assessment.
+- Verifications are checks that confirm or weaken identity, plus the former-PEP influence assessment.
 - The checks are performed outside the system; the explanation lists the triggered ones as pending and never invents a result.
 
 | Type | Triggered when | Results |
@@ -564,17 +564,17 @@ A pair whose result is REVIEW carries `SUBJECT_KEY_DATA_MISSING`, 資料不足, 
 
 - A page person is a candidate for a Case when one of its unmasked written forms is EXACT against one of the screened subject's names by the identity's own [name comparison](../feature/identity-adjudication.md#name-comparison). A PARTIAL name or the reading key alone is no candidate.
 - A written form with a masking character (○ ◯) is not compared; a person with only masked forms is screened `PROFILE_MISSING` with `REDACTED_NAME` and is no candidate.
-- A page naming several people gives one source Profile per person. Only those whose names match the subject become hits of that Case; the others stay on the document.
+- A page naming several people gives one source Profile per person. Only those whose names match the subject become alerts of that Case; the others stay on the document.
 - A person is never assigned the matched person's events: an event belongs to the persons the sentence makes its actor or object.
 - Two mentions merge into one person only when an anonymised form links to exactly one full name; otherwise they stay apart.
 - Reports of the same party, event time and charge are one event, whether they come from two pages, a page and a judgment, or a page and a list Profile's attached news. The event keeps every source; identity facts and the condition stated about it count once, at the most reliable source.
-- Hits on different namespaces for the same person stay separate hits, linked by the shared event, so the Case hit count stays a count of Profiles.
+- Alerts on different namespaces for the same person stay separate alerts, linked by the shared event, so the Case alert count stays a count of Profiles.
 
 ### Firms on pages
 
 - A firm named on a page is extracted and matched as a person is, from the page judgment's firm parties.
 - Only a legal-person subject (customer or related party) is screened against firms. For a natural-person subject nothing changes: no firm is screened.
 - Each firm party is compared with the subject's names by the [organisation name comparison](../feature/identity-adjudication.md#organisation-name-comparison).
-- One firm is one hit a page: the parties that agree are one candidate, the party with the best agreement; parties that do not agree are not candidates.
+- One firm is one alert a page: the parties that agree are one candidate, the party with the best agreement; parties that do not agree are not candidates.
 - A page not judged, or judged without an answer, gives no firms; person and product parties are not screened.
 - A firm's identity decision: [a firm named on a received page](../feature/identity-adjudication.md#a-firm-named-on-a-received-page); its condition: [a firm named on a received page](#a-firm-named-on-a-received-page).

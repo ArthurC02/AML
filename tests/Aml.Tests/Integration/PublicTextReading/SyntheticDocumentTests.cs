@@ -1,5 +1,3 @@
-using System.Net;
-using System.Text;
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.Documents;
@@ -20,7 +18,7 @@ public class SyntheticDocumentTests
     private static async Task<Measure> Run(INewsModel? model)
     {
         var fixtures = SyntheticCaseGenerator.External(SyntheticCaseGenerator.Generate()).Where(f => f.Scenario == "RECEIVED_URL").ToList();
-        using var fetcher = Fetcher(fixtures.ToDictionary(f => f.Url, f => f.Content, StringComparer.Ordinal));
+        using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), WebStub.Site(fixtures.ToDictionary(f => f.Url, f => f.Content, StringComparer.Ordinal)));
 
         var m = new Measure(0, fixtures.Count, 0, 0, 0, 0, 0, 0, 0, []);
         foreach (var f in fixtures)
@@ -33,13 +31,6 @@ public class SyntheticDocumentTests
             + $"suspect party {m.Suspects}/{m.Found}; stage right {m.StageRight}/{m.Found}; stated values read {m.Stated}; extra persons {m.Extra}; "
             + $"misses: {string.Join("; ", m.Misses.Select(x => $"{x.Key} {x.Value}"))}");
         return m;
-    }
-
-    private static PoliteFetcher Fetcher(Dictionary<string, string> byUrl)
-    {
-        var stub = new WebStub(u => u.AbsolutePath == "/robots.txt" ? (HttpStatusCode.NotFound, "text/plain", [])
-            : byUrl.TryGetValue(u.AbsoluteUri, out var document) ? (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(document)) : (HttpStatusCode.NotFound, "text/html", []));
-        return new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), stub);
     }
 
     private static Measure Missed(Measure m, string kind)

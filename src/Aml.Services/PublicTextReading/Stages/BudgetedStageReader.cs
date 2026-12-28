@@ -25,7 +25,8 @@ public sealed class BudgetedStageReader(string name, Func<string, IReadOnlyList<
     private TimeSpan LimitAfter(TimeSpan spent)
     {
         var left = budget - spent;
-        return left < MinCall ? throw new StageBudgetSpentException() : left < timeout ? left : timeout;
+        if (left < MinCall) throw new StageBudgetSpentException();
+        return left < timeout ? left : timeout;
     }
 
     internal async Task<ReadAheadSession> ReadAheadSessionAsync(IReadOnlyList<(string Text, IReadOnlyList<string> Names)> questions, TimeProvider clock,

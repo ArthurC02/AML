@@ -6,7 +6,7 @@ The decisions in force and their reasons, one section per subject: the context, 
 
 Name-screening systems often reduce identity to one similarity score. Such a score cannot explain why a pair matched, hides conflicting facts and mixes retrieval ranking with identity. Many weak agreements (same name, gender, nationality) can look convincing together even when one reliable fact proves two records are different people.
 
-"Does this Profile carry a Sanction/PEP/adverse condition?" and "Is this Profile our customer?" are different questions; merging them lets a strong source condition push identity, or a non-match erase a source fact. The bank's operating procedure, Article 22 "Handling of hits on controlled lists" (觸及管制名單之處理方式), tells the reviewer when to select *on list* (符合名單) or *not on list* (非名單) and when to escalate. Some outcomes are policy presumptions, not identity facts: ① a non-Taiwanese customer hitting a foreign PEP is presumed on list when data is insufficient; ② an adverse-news hit unrelated to money laundering, terrorist financing or proliferation financing is selected not on list, even for the same person; ③ a case not resolved after all channels goes to the approver's senior supervisor.
+"Does this Profile carry a Sanction/PEP/adverse condition?" and "Is this Profile our customer?" are different questions; merging them lets a strong source condition push identity, or a non-match erase a source fact. The bank's operating procedure, Article 22 "Handling of hits on controlled lists" (觸及管制名單之處理方式), tells the reviewer when to select *on list* (符合名單) or *not on list* (非名單) and when to escalate. Some outcomes are policy presumptions, not identity facts: ① a non-Taiwanese customer hitting a foreign PEP is presumed on list when data is insufficient; ② an adverse-news alert unrelated to money laundering, terrorist financing or proliferation financing is selected not on list, even for the same person; ③ a case not resolved after all channels goes to the approver's senior supervisor.
 
 The bank's legacy rules (`Rule.md`) describe an earlier product: an LLM reads each case and writes a recommendation and two probabilities, and humans score the report. Many of its evidence rules are sound and are in the specs; its decision mechanism is not adopted.
 
@@ -72,18 +72,18 @@ Decisions, reading and wording the evidence:
 - **A value that cannot inform its field is the field not filled in** (user, 2026-12-21: 「只要輸入的內容，無法提供該欄位正確且足夠的資訊，都是採用相同邏輯：若其他欄位的資訊無法覆蓋或是提供，則視為該欄位沒有填寫。」): an empty field, a placeholder, an ambiguous value and an unrecognised word are one case unless other fields supply the information. Recorded for every field, built today for the nationality where it gives the tax field's jurisdiction only: [missing, ambiguous and real values](domain/identity-rules.md#missing-ambiguous-and-real-values).
 - **The analysis date is the bank's local date** (user, 2026-12-08: 「台北時間」; `Analysis:TimeZone`, default Asia/Taipei). Between 00:00 and 08:00 in Taipei the UTC date is the day before, so an account opened that day read as after the analysis date and was dropped, which let a direct document match stand beside a Profile dead before the opening.
 - **Profile merges do not depend on the input order and are conservative** (the briefing session, 2026-12-08): a would-be group holding any contradiction, or more than ten Profiles, merges nothing, and its refused links are reported for a person to resolve, so a chain never joins two contradicting records through a bridge ([candidates and Profiles](domain/identity-rules.md#candidates-and-profiles)).
-- **Points follow strength, strength follows Fellegi-Sunter order**: the order of the chance of an accidental agreement. Hit prerequisites (NAME, NATIONALITY, GENDER) score no points (the bank's rule). The points are proposed and the user's to approve as the way evidence is described.
+- **Points follow strength, strength follows Fellegi-Sunter order**: the order of the chance of an accidental agreement. Alert prerequisites (NAME, NATIONALITY, GENDER) score no points (the bank's rule). The points are proposed and the user's to approve as the way evidence is described.
 - **PROBABLE_MATCH is internal.** It ranks REVIEW first; consumers receive REVIEW.
 - **A REVIEW may lean toward NO_MATCH; it is never a NO_MATCH with a note** (user, 2026-12-16: 「Review帶傾向的版本」). Where neither the rules nor the weight conclude and only adverse news or a search stands behind the candidate, the bank's reviewers lean toward NO_MATCH. Reason: a NO_MATCH nobody reads is a silent miss with an error rate no one has measured, while a REVIEW that says which way the evidence points still helps the reviewer. The rule and its limits were proposed by the briefing session with that choice: [leaning of a REVIEW](domain/screening-and-sources.md#leaning-of-a-review).
 - **Strong evidence without a concluding rule is a REVIEW leaning toward MATCH** (user, 2026-12-21: 「如果提供的資訊足夠高，但沒有關鍵判定是MATCH，則為REVIEW(MATCH)」). Reason: the reviewer is told which way the evidence points, and nothing concludes without a rule. What "information high enough" is, that it reaches every list type, and its wording are the Claude session's reading (2026-12-21).
-- **Article 22 is a separate, advisory policy.** `DispositionPolicy` reads identity and source conditions and never changes them ([disposition recommendation](domain/screening-and-sources.md#disposition-recommendation)). ② works per condition: only the unrelated `ADVERSE_MEDIA` condition is set aside, not the whole hit as in the legacy system; implemented, pending business approval ([open questions](plan/open-questions.md#article-22)). ③ gives no recommendation; the explanation lists pending checks. ① applies only to REVIEW and PROBABLE_MATCH (user, 2026-12-04): it is a presumption for insufficient data, and a MATCH rests on direct evidence, so a "presumption" reason would mislead.
+- **Article 22 is a separate, advisory policy.** `DispositionPolicy` reads identity and source conditions and never changes them ([disposition recommendation](domain/screening-and-sources.md#disposition-recommendation)). ② works per condition: only the unrelated `ADVERSE_MEDIA` condition is set aside, not the whole alert as in the legacy system; implemented, pending business approval ([open questions](plan/open-questions.md#article-22)). ③ gives no recommendation; the explanation lists pending verifications. ① applies only to REVIEW and PROBABLE_MATCH (user, 2026-12-04): it is a presumption for insufficient data, and a MATCH rests on direct evidence, so a "presumption" reason would mislead.
 - **Legacy rules not adopted:**
 
 | Legacy rule | Replacement |
 |---|---|
 | AI-assigned match/no-match probabilities | rule items with points and reason codes; no probability |
 | 65% probability threshold | `NO_BILATERAL_DIRECT_IDENTIFIER`; the 2026-10-14 ruling is an [open question](plan/open-questions.md#article-22) |
-| case probability not lower than any hit | [case-level precedence](feature/pipeline-api-and-batch.md#case-level-result) |
+| case probability not lower than any alert | [case-level precedence](feature/pipeline-api-and-batch.md#case-level-result) |
 | LLM reads news, judges AML relevance | [sources](#sources-and-list-types) |
 | four-sheet Excel report | [Case report](#business-api-data-and-case-report) |
 | PDF page images, repair loops, 100-point rubric | none |
@@ -97,7 +97,7 @@ Consequences:
 
 ## Sources and list types
 
-Real Profiles carry official-list entries and several overlapping risk categories. The bank's name-screening rules classify every hit into fixed list types and read the source's PEP, blacklist and adverse-news flags before its category. In the Dow Jones data, Financial Crime and Tax Crime are Special Interest Person (SIP) subcategories, i.e. allegations, not list types.
+Real Profiles carry official-list entries and several overlapping risk categories. The bank's name-screening rules classify every alert into fixed list types and read the source's PEP, blacklist and adverse-news flags before its category. In the Dow Jones data, Financial Crime and Tax Crime are Special Interest Person (SIP) subcategories, i.e. allegations, not list types.
 
 Reviewers read the news and judgments about a listed person to learn who is involved, in what role and what happened. The same pages often settle identity: an age, a title, a place or a court case that fits or does not fit the customer. Results must be reproducible, explainable and run inside the bank. A large language model is not excluded; whether one is used is decided by measurements on the annotated documents.
 
@@ -163,7 +163,7 @@ Reviewers also read, filter and file cases in spreadsheets. Spreadsheet practice
 
 Decisions:
 
-- **Full objects by default.** A Case, hit and Profile are returned whole; `view=summary` returns pure functions over the stored records, without identifier values and, of personal data, only names ([REST resources](feature/pipeline-api-and-batch.md#rest-resources)). A default response can hold identifier values, so a consumer that passes data on asks for the summary or drops the `x-sensitivity` fields.
+- **Full objects by default.** A Case, alert and Profile are returned whole; `view=summary` returns pure functions over the stored records, without identifier values and, of personal data, only names ([REST resources](feature/pipeline-api-and-batch.md#rest-resources)). A default response can hold identifier values, so a consumer that passes data on asks for the summary or drops the `x-sensitivity` fields.
 - **Operations.** One tag per operation by business area, a unique stable `operationId`, and a description of what it does and its business rules. RFC 9457 problems with a code-catalog `type`, `errors[]` and `fix`, each operation declaring every status it can answer.
 - **The bank's URLs get a version, and when it rises is defined** (user, 2026-12-24). They start with `/api/v1`. The rule (*briefing*):
   - A change that can break a caller gets a new path version, served beside the old one until its callers have moved, because callers move at their own time: a field, route or code removed, renamed or given another meaning, a request refused that was accepted, a new required field.
@@ -178,7 +178,7 @@ Decisions:
 | Use | Condition |
 |---|---|
 | Integration | typed records with published JSON Schemas; every field described; every emitted code in the code catalog |
-| Calibration, monitoring | fact tables (`case_hit`, `hit_evidence`, `hit_reason`) written with the JSON in one transaction rebuild every Golden decision; `analysis_quality` per revision |
+| Calibration, monitoring | fact tables (`case_alert`, `alert_evidence`, `alert_reason`) written with the JSON in one transaction rebuild every Golden decision; `analysis_quality` per revision |
 | Audit | `analysis_lineage` names only what ran ([lineage](domain/case-and-explanation.md#lineage)); of the models only the news models record a version (`newsModelVersion`), the stage readers, the second look and the embedding none |
 | Minimization | `x-sensitivity` (`PERSONAL`, `IDENTIFIER`) on schema fields |
 
@@ -189,7 +189,7 @@ Decisions:
 - **The code catalog is keyed by kind and code together** (decided by the Claude session, the user having left the open points to its recommendation, 2026-12-19). Keyed by the code alone, one spelling could mean only one thing, and the report explained a strength `NONE` as the page category 非負面. So each kind has its own entries, and a lookup by the code alone is refused when the code is of several.
 - **Every enum the API, the report or a stored record writes is a catalog kind, one entry a value** (the words chosen by the Claude session, the user having left such choices to it, 2026-12-19), and so is each closed set of string codes a record writes; tests keep it so. Where the product already worded a value, those words were kept and the copy deleted.
 
-Consequence: each stored hit carries its match weight and evidence score, and the lineage their versions; only hits are stored, so a parameter set is trained on generated Cases, not on stored revisions.
+Consequence: each stored alert carries its match weight and evidence score, and the lineage their versions; only alerts are stored, so a parameter set is trained on generated Cases, not on stored revisions.
 
 ## Application, persistence and batch
 

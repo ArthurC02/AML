@@ -79,8 +79,9 @@ internal sealed class UnreadAges
         if (char.IsAsciiDigit(word[0]) || ShortUnits.Any(u => word.StartsWith(u, StringComparison.Ordinal))) return [];
         var end = m.Index + m.Length;
         var after = word.StartsWith(Age, StringComparison.Ordinal);
+        var nextNameOrEnd = nextStart >= 0 ? nextStart : _sentence.Length;
         var window = after
-            ? _chains.Within(end, Math.Min(end + EnglishReach, nextStart >= 0 ? nextStart : _sentence.Length))
+            ? _chains.Within(end, Math.Min(end + EnglishReach, nextNameOrEnd))
             : _chains.Within(Math.Max(m.Index - EnglishReach, Math.Max(lastEnd, 0)), m.Index);
         var nearest = window.Where(p => _chains[p].Kind != NumberKind.Year).Select(p => _chains[p].Kind).ToList();
         if (nearest.Count > 0 && (after ? nearest[0] : nearest[^1]) == NumberKind.Duration) return [];

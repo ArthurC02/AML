@@ -12,13 +12,13 @@ namespace Aml.Tests.Integration.Cases;
 [Integration(typeof(CaseService))]
 public sealed class AnalysisDateCaseTests : ServiceTestBase
 {
-    private static readonly Document Passport = new("PASSPORT", "P00123456", "TW");
+    private static readonly PartyIdentification Passport = new("PASSPORT", "P00123456", "TW");
 
     private static CaseInput Input(PartialDate born, PartialDate? opened, PartialDate? death)
     {
         var s = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, born, ["TW"], Passport, null, null, null, [], []) { AccountOpenedOn = opened };
         var p = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [],
-            Documents: [Passport], DateOfDeath: death);
+            Identifications: [Passport], DateOfDeath: death);
         return new CaseInput(s, [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
     }
@@ -31,7 +31,7 @@ public sealed class AnalysisDateCaseTests : ServiceTestBase
         await new CaseService(_cases, clock, TestDates.Taipei, new ProfileLineage(FakeProfileExports.AsIs, "9.9.9-host"), TestCases.Reading(clock)).CreateAsync("s-local", new TriggerEventId("e-local"), Input(new PartialDate(1980, 5, 20), new PartialDate(2026, 12, 8), new PartialDate(2020, 1, 1)), ct, caseId: new CaseId("c-local"));
 
         var stored = (await _cases.GetAnalysisAsync(new CaseId("c-local"), 1, ct))!;
-        var identity = Assert.Single(stored.Result.Hits).Identity;
+        var identity = Assert.Single(stored.Result.Alerts).Identity;
         Assert.Equal((new DateOnly(2026, 12, 8), "9.9.9-host"), (stored.Lineage!.AsOf, stored.Lineage.AppVersion));
         Assert.Equal((IdentityDecision.ProbableMatch, (int?)Stage3Rows.UniqueIdentifier), (identity.Decision, identity.Stage3Row));
         Assert.Equal([ReasonCodes.UniqueIdentifierAgreement, ReasonCodes.DeathBeforeAccountOpening], identity.ReasonCodes);
@@ -49,6 +49,6 @@ public sealed class AnalysisDateCaseTests : ServiceTestBase
 
         var stored = (await _cases.GetAnalysisAsync(new CaseId("c-midnight"), 1, ct))!;
         Assert.Equal(DateOnly.Parse(asOf, System.Globalization.CultureInfo.InvariantCulture), stored.Lineage!.AsOf);
-        Assert.Equal(shown, Assert.Single(stored.Explanation!.Hits).Comparison[3].SubjectValue);
+        Assert.Equal(shown, Assert.Single(stored.Explanation!.Alerts).Comparison[3].SubjectValue);
     }
 }

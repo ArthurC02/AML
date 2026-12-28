@@ -1,6 +1,4 @@
-using System.Net;
 using System.Net.Http.Json;
-using System.Text;
 using System.Text.Json.Nodes;
 using Aml.Core.Search;
 using Aml.Infra.PublicTextReading.Web.Fetch;
@@ -84,7 +82,7 @@ public sealed class SearchesApiRetryTests(ApiHost api) : IClassFixture<ApiHost>
     private WebApplicationFactory<Program> FailingOnce(Func<Task> hook)
     {
         var article = $"<html><body><article><p>〔本報記者／臺北報導〕被告{Name}涉嫌詐欺，遭臺北地檢署提起公訴。</p></article></body></html>";
-        var stub = new WebStub(u => u.AbsolutePath == "/robots.txt" ? (HttpStatusCode.NotFound, "text/plain", []) : (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(article)));
+        var stub = WebStub.Site(_ => WebStub.Html(article));
         return api.WithWebHostBuilder(b =>
         {
             b.UseSetting("Search:AllowedHosts:0", "news.example.test");

@@ -53,7 +53,7 @@ CREATE TABLE analysis_lineage (
 CREATE TABLE analysis_quality (
     case_id          TEXT    NOT NULL,
     revision         INTEGER NOT NULL,
-    hits             INTEGER NOT NULL,
+    alerts           INTEGER NOT NULL,
     comparison_cells INTEGER NOT NULL,
     missing_cells    INTEGER NOT NULL,
     uncertain_cells  INTEGER NOT NULL,
@@ -64,10 +64,10 @@ CREATE TABLE analysis_quality (
     CONSTRAINT fk_quality_analysis FOREIGN KEY (case_id, revision) REFERENCES case_analysis (case_id, revision)
 );
 
-CREATE TABLE case_hit (
+CREATE TABLE case_alert (
     case_id           TEXT    NOT NULL,
     revision          INTEGER NOT NULL,
-    hit_number        INTEGER NOT NULL,
+    alert_number      INTEGER NOT NULL,
     profile_id        TEXT    NOT NULL,
     condition_types   TEXT    NOT NULL,
     legal_stage       TEXT    NOT NULL,
@@ -76,34 +76,34 @@ CREATE TABLE case_hit (
     hard_conflict     TEXT    NULL,
     pair_result       TEXT    NOT NULL,
     review_priority   TEXT    NULL,
-    CONSTRAINT pk_case_hit PRIMARY KEY (case_id, revision, hit_number),
-    CONSTRAINT fk_hit_analysis FOREIGN KEY (case_id, revision) REFERENCES case_analysis (case_id, revision)
+    CONSTRAINT pk_case_alert PRIMARY KEY (case_id, revision, alert_number),
+    CONSTRAINT fk_alert_analysis FOREIGN KEY (case_id, revision) REFERENCES case_analysis (case_id, revision)
 );
 
-CREATE TABLE hit_evidence (
+CREATE TABLE alert_evidence (
     case_id           TEXT    NOT NULL,
     revision          INTEGER NOT NULL,
-    hit_number        INTEGER NOT NULL,
+    alert_number      INTEGER NOT NULL,
     evidence_group    TEXT    NOT NULL,
     direction         TEXT    NOT NULL,
     comparison_status TEXT    NOT NULL,
     strength          TEXT    NOT NULL,
     detail_code       TEXT    NULL,
-    CONSTRAINT pk_hit_evidence PRIMARY KEY (case_id, revision, hit_number, evidence_group),
-    CONSTRAINT fk_evidence_hit FOREIGN KEY (case_id, revision, hit_number) REFERENCES case_hit (case_id, revision, hit_number)
+    CONSTRAINT pk_alert_evidence PRIMARY KEY (case_id, revision, alert_number, evidence_group),
+    CONSTRAINT fk_evidence_alert FOREIGN KEY (case_id, revision, alert_number) REFERENCES case_alert (case_id, revision, alert_number)
 );
 
-CREATE TABLE hit_reason (
-    case_id     TEXT    NOT NULL,
-    revision    INTEGER NOT NULL,
-    hit_number  INTEGER NOT NULL,
-    reason_kind TEXT    NOT NULL,
-    seq         INTEGER NOT NULL,
-    reason_code TEXT    NOT NULL,
-    CONSTRAINT pk_hit_reason PRIMARY KEY (case_id, revision, hit_number, reason_kind, seq),
-    CONSTRAINT fk_reason_hit FOREIGN KEY (case_id, revision, hit_number) REFERENCES case_hit (case_id, revision, hit_number)
+CREATE TABLE alert_reason (
+    case_id      TEXT    NOT NULL,
+    revision     INTEGER NOT NULL,
+    alert_number INTEGER NOT NULL,
+    reason_kind  TEXT    NOT NULL,
+    seq          INTEGER NOT NULL,
+    reason_code  TEXT    NOT NULL,
+    CONSTRAINT pk_alert_reason PRIMARY KEY (case_id, revision, alert_number, reason_kind, seq),
+    CONSTRAINT fk_reason_alert FOREIGN KEY (case_id, revision, alert_number) REFERENCES case_alert (case_id, revision, alert_number)
 );
-CREATE INDEX ix_hit_reason_code ON hit_reason (reason_code);
+CREATE INDEX ix_alert_reason_code ON alert_reason (reason_code);
 
 CREATE TABLE job (
     job_id            TEXT    NOT NULL PRIMARY KEY,
@@ -190,4 +190,4 @@ CREATE TABLE judgment_lookup_run (
 CREATE INDEX ix_judgment_lookup_job ON judgment_lookup_run (job_id);
 CREATE INDEX ix_judgment_lookup_case ON judgment_lookup_run (case_id, requested_at, lookup_id);
 
-PRAGMA user_version = 19;
+PRAGMA user_version = 20;

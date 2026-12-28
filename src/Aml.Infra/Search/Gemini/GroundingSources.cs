@@ -44,9 +44,6 @@ internal static class GroundingSources
         foreach (var chunk in Items(Field(support, "groundingChunkIndices", JsonValueKind.Array)).Select(ChunkIndex)) Cite(cited, chunk, text);
     }
 
-    private static int ChunkIndex(JsonElement index) =>
-        index.ValueKind == JsonValueKind.Number && index.TryGetInt32(out var i) ? i : throw Malformed();
-
     private static void Cite(Dictionary<int, List<string>> cited, int chunk, string? text)
     {
         if (text is not { Length: > 0 }) return;
@@ -54,9 +51,14 @@ internal static class GroundingSources
         if (!texts.Contains(text)) texts.Add(text);
     }
 
-    private static JsonElement? Field(JsonElement? parent, string name, JsonValueKind kind) =>
-        parent is not { } p || !p.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null ? null
-        : value.ValueKind == kind ? value : throw Malformed();
+    private static int ChunkIndex(JsonElement index) =>
+        index.ValueKind == JsonValueKind.Number && index.TryGetInt32(out var i) ? i : throw Malformed();
+
+    private static JsonElement? Field(JsonElement? parent, string name, JsonValueKind kind)
+    {
+        if (parent is not { } p || !p.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null) return null;
+        return value.ValueKind == kind ? value : throw Malformed();
+    }
 
     private static IEnumerable<JsonElement> Items(JsonElement? array) => array?.EnumerateArray() ?? Enumerable.Empty<JsonElement>();
 

@@ -131,12 +131,12 @@ Findings:
 
 | Value | Owns |
 |---|---|
-| `Document` with `DocumentType` | what a type is, the compared country, the comparable number and key, "same kind as". The merge filters document types and the index's document route does not (settled 2026-12-10) |
+| `PartyIdentification` with `IdentificationType` | what a type is, the compared country, the comparable number and key, "same kind as". The merge filters identification types and the index's identification route does not (settled 2026-12-10) |
 | `TaiwanNationalId` | the check digit, the gender digit, the three-position difference, and whether the number is written inside another ([hard conflict gate](../domain/identity-rules.md#hard-conflict-gate)) |
 | `CandidatePair` | the pair prepared once: real dates kept, texts and notes read, national IDs compared, the analysis date. The contrast keeps its own two steps: it reads no text, and a pair made without the texts would read as one whose texts say nothing |
-| `ProfileKey` and the ids in `SharedKernel/Ids` | a key's rules; an id of one kind cannot be passed as another's. Text only at the edges (JSON, SQL, a route, a log). Still text: `NewsStageRequest.ReadingKey` (an id, a key or a position by turns). Not typed, on purpose: country code and URL, whose reading already has an owner |
-
-Not to be tried again: **a finding (`CODE:field`) as a value.** Every list that holds one is a contract, so the value would be made and turned to text at every place that writes it and read from text at every place that reads it, and the field tests that look alike ask about different codes (`AMBIGUOUS:國籍` covers the reader's `國籍 1`), so a field equality would change decisions.
+| `ProfileKey` and the ids in `SharedKernel/Ids` | a key's rules; an id of one kind cannot be passed as another's. Text only at the edges (JSON, SQL, a route, a log). Still text: `NewsStageRequest.ReadingKey` (an id, a key or a position by turns). Not typed, on purpose: a URL, whose reading already has an owner |
+| `CountryCode` | an ISO 3166-1 alpha-2 code and nothing else; Taiwan is named once. The country text of a subject, a Profile or a document stays as read, since text that names no country decides that it stays unknown |
+| `Finding` | the written form `CODE:place`, and the question whether a field is ambiguous, unreadable or a placeholder. A field covers its numbered ones (`國籍` covers the reader's `國籍 1`), so equality of the place would change decisions. JSON turns it to text in one place, `AmlJson` |
 
 Control statements in `src/` nest at most one level deep (user, 2026-12-12), held by the build (`AML0010`); no method is excepted.
 

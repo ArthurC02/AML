@@ -43,9 +43,11 @@ internal sealed class OtherArticles
 
     private static bool Contains(HashSet<IElement> set, IElement? parent) => parent is not null && set.Contains(parent);
 
-    private static Heading KindOf(IElement h, IElement? onlyH1) =>
-        h.Closest("a[href]") is not null || h.QuerySelector("a[href]") is not null ? (h == onlyH1 ? Heading.Plain : Heading.Link)
-        : h.LocalName == "h1" ? Heading.Plain | Heading.PlainH1 : Heading.Plain;
+    private static Heading KindOf(IElement h, IElement? onlyH1)
+    {
+        if (h.Closest("a[href]") is not null || h.QuerySelector("a[href]") is not null) return h == onlyH1 ? Heading.Plain : Heading.Link;
+        return h.LocalName == "h1" ? Heading.Plain | Heading.PlainH1 : Heading.Plain;
+    }
 
     private void MarkHolders(IElement? from, Heading kind)
     {

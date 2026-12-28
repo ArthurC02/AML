@@ -7,18 +7,26 @@ namespace Aml.Core.Cases.Explanation;
 
 public static class JudgmentLookupWords
 {
-    public static string? Said(JudgmentLookup? lookup) => lookup is null ? null
-        : (lookup.Complete ? "裁判書查詢完整" : NotCheckedWords.Said("裁判書查詢", "裁判書", lookup.Incomplete.Select(Cause)))
-        + Namesakes(lookup)
-        + (lookup.Coverage?.Judgments is { } covered ? Covered(covered) : "");
+    public static string? Said(JudgmentLookup? lookup)
+    {
+        if (lookup is null) return null;
+        return (lookup.Complete ? "裁判書查詢完整" : NotCheckedWords.Said("裁判書查詢", "裁判書", lookup.Incomplete.Select(Cause)))
+            + Namesakes(lookup)
+            + (lookup.Coverage?.Judgments is { } covered ? Covered(covered) : "");
+    }
 
     private static string Namesakes(JudgmentLookup lookup)
     {
         const string farOff = "因所載年齡或出生日期相差三年以上而未比對";
-        var compared = lookup.Judgments.Count(j => j.Pinned);
         if (lookup is { LeftOut: > 0, Judgments.Count: 0 }) return $"；查到的 {N(lookup.LeftOut)} 位同名者都{farOff}";
-        return (compared > 0 ? $"；已比對 {N(compared)} 份載有同名者的裁判書" : lookup.Complete ? "；沒有載有同名者的裁判書" : "")
-            + (lookup.LeftOut > 0 ? $"；另有 {N(lookup.LeftOut)} 位同名者{farOff}" : "");
+        return Compared(lookup) + (lookup.LeftOut > 0 ? $"；另有 {N(lookup.LeftOut)} 位同名者{farOff}" : "");
+    }
+
+    private static string Compared(JudgmentLookup lookup)
+    {
+        var compared = lookup.Judgments.Count(j => j.Pinned);
+        if (compared > 0) return $"；已比對 {N(compared)} 份載有同名者的裁判書";
+        return lookup.Complete ? "；沒有載有同名者的裁判書" : "";
     }
 
     private static string Covered(JudgmentCoverage c) =>

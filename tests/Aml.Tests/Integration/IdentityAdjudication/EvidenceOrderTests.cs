@@ -20,7 +20,7 @@ public class EvidenceOrderTests
 
     private enum Beside { Nothing, DeathFlagAgainstDate, NotesBirthFar, NewsBirthFar, NewsBirthAgrees }
 
-    private sealed record Pair(string DocumentType, Beside Beside, CustomerBirth CustomerBirth, int Name, int Gender, int ProfileBirth, int Nationality, int Document, int NewsAge)
+    private sealed record Pair(string IdentificationType, Beside Beside, CustomerBirth CustomerBirth, int Name, int Gender, int ProfileBirth, int Nationality, int Document, int NewsAge)
     {
         public bool NothingDiffers => Name == 0 && Gender < 2 && ProfileBirth < 2 && Nationality < 2 && Document < 2 && NewsAge < 2;
 
@@ -31,7 +31,7 @@ public class EvidenceOrderTests
         private static IEnumerable<Pair> Steps(int from, Func<int, Pair> to) => Enumerable.Range(from + 1, Math.Max(0, OrderedValues - 1 - from)).Select(to);
 
         public override string ToString() =>
-            $"{DocumentType}, beside: {Beside}, customer DOB {CustomerBirth}, name {Names[Name]}, gender {Fields[Gender]}, profile DOB {ProfileBirths[ProfileBirth]}, nationality {Fields[Nationality]}, document {Fields[Document]}, news age {Fields[NewsAge]}";
+            $"{IdentificationType}, beside: {Beside}, customer DOB {CustomerBirth}, name {Names[Name]}, gender {Fields[Gender]}, profile DOB {ProfileBirths[ProfileBirth]}, nationality {Fields[Nationality]}, document {Fields[Document]}, news age {Fields[NewsAge]}";
     }
 
     private static readonly Lazy<Dictionary<Pair, IdentityResult>> Decided = new(() =>
@@ -94,8 +94,13 @@ public class EvidenceOrderTests
 
     private static string ProfileName(Pair c) => c.Name switch { 0 => "張文華", 1 => "張文樺", _ => "李大明" };
 
-    private static Document Numbered(Pair c, bool own) =>
-        c.DocumentType == "PASSPORT" ? new("PASSPORT", own ? "P1234567" : "P7654321", "TW") : new("TW_NATIONAL_ID", own ? "A123456789" : "A124556788");
+    private static PartyIdentification Numbered(Pair c, bool own) => (c.IdentificationType, own) switch
+    {
+        ("PASSPORT", true) => new("PASSPORT", "P1234567", "TW"),
+        ("PASSPORT", false) => new("PASSPORT", "P7654321", "TW"),
+        (_, true) => new("TW_NATIONAL_ID", "A123456789"),
+        _ => new("TW_NATIONAL_ID", "A124556788"),
+    };
 
     private static IReadOnlyList<PartialDate> Births(Pair c) => c.ProfileBirth switch
     {

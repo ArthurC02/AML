@@ -7,7 +7,7 @@ using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using static Aml.Core.IdentityAdjudication.IdentityDecision;
-using static Aml.Core.SharedKernel.ReasonCodes;
+using static Aml.Core.IdentityAdjudication.ReasonCodes;
 using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
@@ -138,7 +138,7 @@ public class StatedValueConflictTests
 
     public static TheoryData<SourceProfile> Doubted => new()
     {
-        Listed() with { Findings = [Findings.Unparseable + ":出生日期"] },
+        Listed() with { Findings = [Finding.Of(Findings.Unparseable, "出生日期")] },
         Listed() with { Roles = [new ProfileRole("董事", "", new PartialDate(2010, 1))] },
         Listed() with { Roles = [new ProfileRole("董事", Org, new PartialDate(2010))] },
     };
@@ -170,7 +170,7 @@ public class StatedValueConflictTests
         var news = News(text) with { PublishedOn = Date(on) };
         var without = IdentityDecisionPolicy.Decide(Customer(), Listed(), news);
         Assert.Equal((hardWithout, hardWithout is null ? Stage3Rows.Conflict : null), (without.HardConflict, without.Stage3Row));
-        var r = IdentityDecisionPolicy.Decide(Customer() with { Document = Passport }, Listed() with { Documents = [Passport] }, news);
+        var r = IdentityDecisionPolicy.Decide(Customer() with { Identification = Passport }, Listed() with { Identifications = [Passport] }, news);
         Assert.Equal((Stage3Rows.UniqueIdentifier, ProbableMatch), (r.Stage3Row, r.Decision));
         Assert.Equal([UniqueIdentifierAgreement, alongside], r.ReasonCodes);
     }

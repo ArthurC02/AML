@@ -17,7 +17,7 @@ public class ReportCodeTableTests
         tables.Single(t => t.Name == "代碼").Rows.Select(r => ((string)r[0]!, (string)r[1]!, (string)r[2]!));
 
     private static HashSet<(string Code, string Kind, string Name)> CodesOf(ReportView view) =>
-        Codes(CaseReport.Of(Record(CaseStatus.InReview), PairRevision(new PartialDate(1981, 3, 5), "地檢署起訴被告王大明，男，45歲，涉嫌詐欺。"), view).Tables).ToHashSet();
+        Codes(CaseReport.Of(Record(), PairRevision(new PartialDate(1981, 3, 5), "地檢署起訴被告王大明，男，45歲，涉嫌詐欺。"), view).Tables).ToHashSet();
 
     [Fact]
     public void Strengths_and_review_priorities_are_worded_and_listed_under_their_kinds()
@@ -25,23 +25,23 @@ public class ReportCodeTableTests
         var tables = Tables(PairRevision(new PartialDate(1981, 3, 5)));
         var evidence = tables.Single(t => t.Name == "證據").Rows.Single(r => (string)r[1]! == "DATE_OF_BIRTH");
         var scored = tables.Single(t => t.Name == "證據分數").Rows.Where(r => (string)r[2]! is "NATIONALITY" or "DATE_OF_BIRTH").ToDictionary(r => (string)r[2]!, r => r[5]);
-        var hit = tables.Single(t => t.Name == "命中");
+        var alert = tables.Single(t => t.Name == "警示");
         var codes = Codes(tables).ToList();
 
         Assert.Equal("高（HIGH）", evidence[4]);
         Assert.Equal(("無（NONE）", "高（HIGH）"), (scored["NATIONALITY"], scored["DATE_OF_BIRTH"]));
-        Assert.Equal("一般（NORMAL）", hit.Rows.Single()[hit.Columns.ToList().FindIndex(c => c.Header == "複核優先序")]);
+        Assert.Equal("一般（NORMAL）", alert.Rows.Single()[alert.Columns.ToList().FindIndex(c => c.Header == "複核優先序")]);
         Assert.Subset(codes.ToHashSet(), new HashSet<(string, string, string)> { ("HIGH", "EVIDENCE_STRENGTH", "高"), ("NONE", "EVIDENCE_STRENGTH", "無"), ("NORMAL", "REVIEW_PRIORITY", "一般") });
         Assert.DoesNotContain(codes, c => c.Item2 == "PAGE_CATEGORY");
     }
 
     [Fact]
-    public void The_reason_codes_a_hit_carries_are_listed_in_the_code_table()
+    public void The_reason_codes_an_alert_carries_are_listed_in_the_code_table()
     {
         var revision = PairRevision();
         string[] reasons = ["DIRECT_DOCUMENT_MATCH", "UNIQUE_IDENTIFIER_AGREEMENT"];
-        var hit = revision.Explanation!.Hits[0] with { IdentityDecision = IdentityDecision.Match, PairResult = ScreeningAssessment.Hit, ReasonCodes = reasons };
-        var tables = CaseReport.Of(Record(CaseStatus.InReview), revision with { Explanation = revision.Explanation with { Hits = [hit] } }, ReportView.Summary).Tables;
+        var alert = revision.Explanation!.Alerts[0] with { IdentityDecision = IdentityDecision.Match, PairResult = ScreeningAssessment.Hit, ReasonCodes = reasons };
+        var tables = CaseReport.Of(Record(), revision with { Explanation = revision.Explanation with { Alerts = [alert] } }, ReportView.Summary).Tables;
 
         Assert.All(reasons, code => Assert.Contains(tables.Single(t => t.Name == "代碼").Rows, r => (string)r[0]! == code));
     }

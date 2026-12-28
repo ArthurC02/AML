@@ -8,7 +8,7 @@ using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using static Aml.Core.IdentityAdjudication.IdentityDecision;
 using static Aml.Core.SharedKernel.ComparisonStatus;
-using static Aml.Core.SharedKernel.ReasonCodes;
+using static Aml.Core.IdentityAdjudication.ReasonCodes;
 using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
@@ -81,7 +81,7 @@ public class BirthDateRuleTests
     public void Scattered_profile_dates_with_one_fitting_the_calendar_pattern_give_no_contrast()
     {
         var (s, p) = (BornOn("1981/3/5"), ListedBorn(Dates("1950/1/1,1970/3/5")));
-        Assert.Empty(DecisionContrast.Of(IdentityDecisionPolicy.Decide(s, p), s, p, []));
+        Assert.Empty(DecisionContrast.Of(IdentityDecisionPolicy.Decide(s, p), new(s, p, [])));
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public class BirthDateRuleTests
     [InlineData("UNPARSEABLE:Date of Birth", Review)]
     public void A_gender_or_document_that_is_no_value_does_not_downgrade_the_conflict(string finding, IdentityDecision decision)
     {
-        var r = IdentityDecisionPolicy.Decide(Customer(), ListedBorn(new PartialDate(1950, 3, 12)) with { Findings = [finding] });
+        var r = IdentityDecisionPolicy.Decide(Customer(), ListedBorn(new PartialDate(1950, 3, 12)) with { Findings = Found.Of(finding) });
         Assert.Equal((decision, FullDobConflict), (r.Decision, r.HardConflict));
     }
 
@@ -129,8 +129,8 @@ public class BirthDateRuleTests
     public void The_conflict_comes_before_a_document_conflict_and_is_held_by_an_agreeing_document(string type, string number, string? country, string listedNumber,
         IdentityDecision decision, string[] reasons)
     {
-        var p = ListedBorn(new PartialDate(1982, 5, 21)) with { Documents = [new(type, listedNumber, "TW")] };
-        var r = IdentityDecisionPolicy.Decide(Customer() with { Document = new(type, number, country) }, p);
+        var p = ListedBorn(new PartialDate(1982, 5, 21)) with { Identifications = [new(type, listedNumber, "TW")] };
+        var r = IdentityDecisionPolicy.Decide(Customer() with { Identification = new(type, number, country) }, p);
         Assert.Equal((null, decision, FullDobConflict), (r.Stage3Row, r.Decision, r.HardConflict));
         Assert.Equal(reasons, r.ReasonCodes);
     }
@@ -156,7 +156,7 @@ public class BirthDateRuleTests
         { "death after the analysis", Customer(), Listed() with { DateOfDeath = Later }, Nothing, "DATE_AFTER_ANALYSIS_DATE:dateOfDeath" },
         { "account opened after the analysis", Customer() with { AccountOpenedOn = Later }, Listed() with { DateOfDeath = new(2026, 11, 15) }, Nothing, "DATE_AFTER_ANALYSIS_DATE:accountOpenedOn" },
         { "Profile birth after its death", Customer(), ListedBorn(new PartialDate(2020, 1, 1)) with { DateOfDeath = new(1990, 1, 1) }, Downgraded, "FIELD_CONFLICT:Date of Death" },
-        { "deaths that differ", Customer(), ListedBorn(new PartialDate(1950, 1, 1)) with { Findings = ["AMBIGUOUS:Date of Death"] }, Downgraded, "" },
+        { "deaths that differ", Customer(), ListedBorn(new PartialDate(1950, 1, 1)) with { Findings = Found.Of("AMBIGUOUS:Date of Death") }, Downgraded, "" },
     };
 
     [Theory]

@@ -96,7 +96,8 @@ public class PoliteFetcherCancellationTests
         {
             var path = request.RequestUri!.AbsolutePath;
             var robots = path == "/robots.txt";
-            HttpContent content = path == drippingPath ? new StreamContent(body) : new StringContent(robots ? "" : "<p>x</p>");
+            var whole = robots ? "" : "<p>x</p>";
+            HttpContent content = path == drippingPath ? new StreamContent(body) : new StringContent(whole);
             content.Headers.ContentType = new(robots ? "text/plain" : "text/html");
             var status = robots && path != drippingPath ? HttpStatusCode.NotFound : HttpStatusCode.OK;
             return Task.FromResult(new HttpResponseMessage(status) { RequestMessage = request, Content = content });

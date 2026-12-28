@@ -65,7 +65,14 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
         : throw new ArgumentOutOfRangeException(nameof(day), day, PartialDateWords.DayNotInMonth);
 
     [property: Description("精度：YEAR、MONTH 或 DAY")]
-    public DatePrecision Precision => Day is not null ? DatePrecision.Day : Month is not null ? DatePrecision.Month : DatePrecision.Year;
+    public DatePrecision Precision
+    {
+        get
+        {
+            if (Day is not null) return DatePrecision.Day;
+            return Month is not null ? DatePrecision.Month : DatePrecision.Year;
+        }
+    }
 
     public bool IsRealDate(DateOnly? asOf = null) =>
         Year is >= EarliestYear and < SentinelYear
@@ -99,7 +106,8 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
     private static int NextDateStart(string text, int at)
     {
         var separator = DateSeparator().Match(text, at);
-        var next = separator.Success ? separator.Index + separator.Length : char.IsWhiteSpace(text[at - 1]) ? at : -1;
+        if (!separator.Success) return char.IsWhiteSpace(text[at - 1]) ? at : -1;
+        var next = separator.Index + separator.Length;
         return next == text.Length ? -1 : next;
     }
 

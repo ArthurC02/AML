@@ -134,7 +134,7 @@ public class DocumentLinesTests
         public override void SetLength(long value) => throw new NotSupportedException();
     }
 
-    private static async IAsyncEnumerable<SettledDocument> Waiting(TimeProvider clock, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+    private static async IAsyncEnumerable<SettledDocument> Waiting(TimeProvider clock, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         await Task.Delay(TimeSpan.FromSeconds(300), clock, ct);
         yield break;

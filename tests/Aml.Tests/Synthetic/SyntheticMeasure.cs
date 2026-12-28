@@ -13,7 +13,7 @@ using Aml.Services.Ports;
 
 namespace Aml.Tests.Synthetic;
 
-public sealed record PairOutcome(SyntheticCase Case, CandidateTruth Truth, HitResult? Hit, IdentityScore? Score, IReadOnlyList<string> FieldErrors,
+public sealed record PairOutcome(SyntheticCase Case, CandidateTruth Truth, AlertResult? Alert, IdentityScore? Score, IReadOnlyList<string> FieldErrors,
     bool ConditionRight, bool? StageRight, string Loss, string DataCarried);
 
 public static class SyntheticMeasure
@@ -38,18 +38,18 @@ public static class SyntheticMeasure
         }
         var analysis = CaseAnalyzer.Analyze(input, asOf: asOf, stageReaders: stageReaders);
         var subjectErrors = SubjectErrors(c.Subject, input);
-        return c.Candidates.Select(t => Outcome(new(c, t), analysis.Hits.FirstOrDefault(h => h.Profile.ProfileKey.ToString() == t.ProfileKey), [.. subjectErrors, .. ProfileErrors(t, input)]));
+        return c.Candidates.Select(t => Outcome(new(c, t), analysis.Alerts.FirstOrDefault(h => h.Profile.ProfileKey.ToString() == t.ProfileKey), [.. subjectErrors, .. ProfileErrors(t, input)]));
     }
 
-    private static PairOutcome Outcome((SyntheticCase Case, CandidateTruth Truth) pair, HitResult? hit, List<string> errors)
+    private static PairOutcome Outcome((SyntheticCase Case, CandidateTruth Truth) pair, AlertResult? alert, List<string> errors)
     {
         var (c, t) = pair;
-        if (hit is null) return new(c, t, null, null, errors, false, null, "candidate: no hit", "-");
-        if (hit.CandidateRows != t.CandidateRows) errors.Add("candidate:rows-not-folded");
-        var condition = hit.Conditions.FirstOrDefault(x => x.Type == t.ListType);
+        if (alert is null) return new(c, t, null, null, errors, false, null, "candidate: no alert", "-");
+        if (alert.CandidateRows != t.CandidateRows) errors.Add("candidate:rows-not-folded");
+        var condition = alert.Conditions.FirstOrDefault(x => x.Type == t.ListType);
         var conditionRight = condition is not null && (t.ConditionHolds ? condition.Status == ConditionStatus.Hit : condition.Status == ConditionStatus.NotHit);
         bool? stageRight = t.Stage is { } s ? condition?.LegalStage == s : null;
-        return new(c, t, hit, Score(t, hit.Identity), errors, conditionRight, stageRight, Loss(t, hit.PairResult, hit, errors, condition, conditionRight), DataCarried(hit.Identity));
+        return new(c, t, alert, Score(t, alert.Identity), errors, conditionRight, stageRight, Loss(t, alert.PairResult, alert, errors, condition, conditionRight), DataCarried(alert.Identity));
     }
 
     public static IdentityScore Score(CandidateTruth t, IdentityResult identity) =>
@@ -57,29 +57,38 @@ public static class SyntheticMeasure
 
     public static bool IsAutomatic(ScreeningAssessment? r) => r is ScreeningAssessment.Hit or ScreeningAssessment.NoHit or ScreeningAssessment.NotApplicable;
 
-    private static string Loss(CandidateTruth t, ScreeningAssessment actual, HitResult hit, List<string> errors, SourceCondition? condition, bool conditionRight)
+    private static string Loss(CandidateTruth t, ScreeningAssessment actual, AlertResult alert, List<string> errors, SourceCondition? condition, bool conditionRight)
     {
         var expected = t.Expected;
         if (actual == expected) return "right: " + actual;
         var wrong = IsAutomatic(actual) ? "WRONG " : "";
         if (errors.Count > 0) return wrong + "extraction: " + errors[0];
-        if (!conditionRight) return wrong + "condition: " + (condition is null ? "list type not raised" : $"{condition.Type} {condition.Status}, truth {(t.ConditionHolds ? "holds" : "does not hold")}");
-        if (wrong.Length > 0) return wrong + $"identity: {hit.Identity.Decision} for {(t.SamePerson ? "the same person" : "another person")}";
-        var id = hit.Identity;
+        if (!conditionRight) return wrong + "condition: " + ConditionLoss(condition, t.ConditionHolds);
+        if (wrong.Length > 0) return wrong + $"identity: {alert.Identity.Decision} for {(t.SamePerson ? "the same person" : "another person")}";
+        var id = alert.Identity;
         if (id.Decision == IdentityDecision.ProbableMatch) return t.SamePerson ? "identity: PROBABLE_MATCH, direct document match not established" : "identity: PROBABLE_MATCH for another person";
         return "identity: REVIEW, " + Stage3Reason(id);
     }
 
-    private static string Stage3Reason(IdentityResult id) => id.HardConflict is { } hard
-            ? HardConflictGate.ValidatedReasonCodes.Contains(hard) ? $"hard conflict {hard} downgraded (source quality)" : $"pending hard conflict {hard}"
-        : id.Stage3Row is null && id.ReasonCodes.Contains(ReasonCodes.SourceQualityDowngrade) ? "source quality downgrade"
-        : id.Stage3Row switch
+    private static string ConditionLoss(SourceCondition? condition, bool holds)
+    {
+        if (condition is null) return "list type not raised";
+        return $"{condition.Type} {condition.Status}, truth {(holds ? "holds" : "does not hold")}";
+    }
+
+    private static string Stage3Reason(IdentityResult id)
+    {
+        if (id.HardConflict is { } hard)
+            return HardConflictGate.ValidatedReasonCodes.Contains(hard) ? $"hard conflict {hard} downgraded (source quality)" : $"pending hard conflict {hard}";
+        return id.Stage3Row switch
         {
+            null when id.ReasonCodes.Contains(ReasonCodes.SourceQualityDowngrade) => "source quality downgrade",
             Stage3Rows.Conflict => "row 1 conflict " + id.ReasonCodes[0],
             Stage3Rows.PartialSupport => "row 5 partial support",
             Stage3Rows.NoSupport => "row 6 no support beyond the prerequisites",
             _ => $"row {id.Stage3Row}",
         };
+    }
 
     private static readonly EvidenceGroup[] Carried =
     [
@@ -101,7 +110,7 @@ public static class SyntheticMeasure
         if (s.Gender != e.Gender) errors.Add("subject:gender");
         if (s.DateOfBirth != e.Dob) errors.Add("subject:dob");
         if (!s.Nationalities.Contains(e.Nationality)) errors.Add("subject:nationality");
-        if (s.Document?.Number != e.DocumentNumber) errors.Add("subject:document");
+        if (s.Identification?.Number != e.IdentificationNumber) errors.Add("subject:identification");
         return errors;
     }
 
@@ -114,7 +123,7 @@ public static class SyntheticMeasure
         if (p.Gender != e.Gender) errors.Add("profile:gender");
         if (!p.DatesOfBirth.SequenceEqual(e.Dobs)) errors.Add("profile:dob");
         if (!p.Citizenship.SequenceEqual(e.Citizenship)) errors.Add("profile:citizenship");
-        if (!(p.Documents ?? []).Select(d => d.Number).SequenceEqual(e.DocumentNumbers)) errors.Add("profile:document");
+        if (!(p.Identifications ?? []).Select(d => d.Number).SequenceEqual(e.IdentificationNumbers)) errors.Add("profile:identification");
         if (p.OfficialList?.Status != e.OfficialListStatus) errors.Add("profile:official-list");
         if (e.NewsPublished is { } published && (input.NewsByProfileId.GetValueOrDefault(new ProfileId(t.ProfileId)) is not [var first, ..] || first.PublishedOn != published)) errors.Add("news:published");
         return errors;
@@ -122,12 +131,12 @@ public static class SyntheticMeasure
 
     public static AnalysisQuality Quality(IReadOnlyList<SyntheticCase> cases, DateOnly asOf, params RecordKind[] kinds)
     {
-        var hits = new List<Core.Cases.Explanation.HitExplanation>();
+        var alerts = new List<Core.Cases.Explanation.AlertExplanation>();
         foreach (var c in cases.Where(c => kinds.Contains(c.Candidates[0].Kind)))
         {
             var input = TxtCaseReader.ReadFiles(c.Files);
-            hits.AddRange(Core.Cases.Explanation.ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, asOf: asOf), asOf: asOf).Hits);
+            alerts.AddRange(Core.Cases.Explanation.ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, asOf: asOf), asOf: asOf).Alerts);
         }
-        return AnalysisQuality.Of(hits, [], 0);
+        return AnalysisQuality.Of(alerts, [], 0);
     }
 }

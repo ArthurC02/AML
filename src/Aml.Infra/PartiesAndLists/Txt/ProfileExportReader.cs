@@ -39,7 +39,7 @@ public sealed class ProfileExportReader : IProfileExports
         var roles = ProfileRoleReader.Roles(tables);
         var relationships = ProfileRoleReader.Relationships(tables);
         var deathDates = dates.DeathDates();
-        var documents = ProfileDocumentReader.Documents(tables);
+        var identifications = ProfileIdentificationReader.Identifications(tables);
         var officialLists = ProfileListingReader.OfficialLists(tables);
         var addressRows = ProfileAddressReader.Rows(tables);
         var citizenship = countries.OfKind("Citizenship", strict: true);
@@ -47,7 +47,7 @@ public sealed class ProfileExportReader : IProfileExports
         var allegation = countries.OfKind("Country of Reported Allegation");
         var categories = ProfileListingReader.Categories(tables);
         var sources = ProfileListingReader.Sources(tables, scalars);
-        var otherIds = ProfileDocumentReader.OtherIdentifiers(tables);
+        var otherIds = ProfileIdentificationReader.OtherIdentifiers(tables);
         var residence = countries.OfKind("Resident of");
         var deceased = ProfileDateReader.DeceasedFlag(scalars.GetValueOrDefault(ProfileSections.DeceasedKey), findings);
         var profileId = new ProfileId(scalars[ProfileSections.ProfileIdKey]);
@@ -69,7 +69,7 @@ public sealed class ProfileExportReader : IProfileExports
             OfficialList: officialLists.FirstOrDefault(),
             Findings: findings.Distinct().ToList(),
             Sources: sources,
-            Documents: documents,
+            Identifications: identifications,
             AddressLines: addressRows.Select(ProfileAddressReader.Line).ToList(),
             DateOfDeath: deathDates is [var death] ? death : null,
             RecordType: scalars.GetValueOrDefault("記錄類型", "Person"),

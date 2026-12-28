@@ -120,8 +120,8 @@ public static partial class PublishedDates
         if (metadata is null || text is null) return (null, PublicationSource.Missing);
         if (metadata.Count + text.Count == 0)
             return updated is { Count: > 0 } && Agree(updated) is { } u ? (u, PublicationSource.UpdateDate) : (null, PublicationSource.Missing);
-        return Agree([.. metadata, .. text]) is { } kept ? (kept, metadata.Contains(kept) ? PublicationSource.Metadata : PublicationSource.Text)
-            : (null, PublicationSource.Missing);
+        if (Agree([.. metadata, .. text]) is not { } kept) return (null, PublicationSource.Missing);
+        return (kept, metadata.Contains(kept) ? PublicationSource.Metadata : PublicationSource.Text);
     }
 
     private static PartialDate? Agree(IReadOnlyList<PartialDate> all) =>

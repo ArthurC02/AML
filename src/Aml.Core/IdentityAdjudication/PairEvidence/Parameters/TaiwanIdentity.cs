@@ -1,11 +1,7 @@
-using Aml.Core.SharedKernel.Normalization.Documents;
-
 namespace Aml.Core.IdentityAdjudication.PairEvidence.Parameters;
 
 internal static class TaiwanIdentity
 {
-    internal const string NationalIdCountry = "TW";
-
     internal const int MinguoYearOffset = 11;
 
     internal static readonly HashSet<string> AdultOnlyTitles = new(StringComparer.OrdinalIgnoreCase)
@@ -16,6 +12,4 @@ internal static class TaiwanIdentity
     private const int AdultAgeSinceChange = 18;
 
     internal static int AdultAgeIn(int year) => year < AdultAgeChangeYear ? AdultAgeBeforeChange : AdultAgeSinceChange;
-
-    internal const string RegistrationCountry = DocumentNumbers.BusinessNumberCountry;
 }

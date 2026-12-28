@@ -1,31 +1,35 @@
 using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.SharedKernel.Ids;
-using Aml.Core.SharedKernel.Normalization.Documents;
+using Aml.Core.SharedKernel.Normalization.Identifications;
 
 namespace Aml.Core.IdentityAdjudication.LegalPersons;
 
-internal sealed record EntityIdentifiers(ProfileKey ProfileKey, List<Document> Subject, List<Document> Profile)
+internal sealed record EntityIdentifiers(ProfileKey ProfileKey, List<PartyIdentification> Subject, List<PartyIdentification> Profile)
 {
-    public List<(Document Own, Document Listed)> Comparable { get; } =
+    public List<(PartyIdentification Own, PartyIdentification Listed)> Comparable { get; } =
         Subject.SelectMany(a => Profile.Where(b => EvidenceBuilder.AreComparable(a, b)), (a, b) => (a, b)).ToList();
 
     public static EntityIdentifiers Of(CandidatePair pair) => new(pair.Profile.ProfileKey,
-        new[] { pair.Subject.Document, EntityDecision.TaxRegistration(pair.Subject) }.OfType<Document>().Where(d => d.DocumentType.IsEntity).ToList(),
-        (pair.Profile.Documents ?? []).Where(d => d.DocumentType.IsEntity).ToList());
+        new[] { pair.Subject.Identification, EntityDecision.TaxRegistration(pair.Subject) }.OfType<PartyIdentification>().Where(d => d.IdentificationType.IsEntity).ToList(),
+        (pair.Profile.Identifications ?? []).Where(d => d.IdentificationType.IsEntity).ToList());
 
-    public string? OtherNumberOfKind(Document own)
+    public string? OtherNumberOfKind(PartyIdentification own)
     {
-        var (type, key, country) = (own.DocumentType, own.ComparableNumber(person: false), own.KeyCountry());
-        bool Other(Document d) => d.DocumentType == type && d.KeyCountry() == country && d.ComparableNumber(person: false) is { } other && other != key;
-        var side = Subject.Exists(Other) ? EntityWords.SubjectSide : Profile.Exists(Other) ? EntityWords.ProfileSide(ProfileKey) : null;
-        return side is null ? null
-            : type.IsImo ? EntityWords.OtherImoNumber(side)
-            : EntityWords.OtherRegistrationNumber(side, country);
+        var (type, key, country) = (own.IdentificationType, own.ComparableNumber(person: false), own.KeyCountry());
+        bool Other(PartyIdentification d) => d.IdentificationType == type && d.KeyCountry() == country && d.ComparableNumber(person: false) is { } other && other != key;
+        if (SideHolding(Other) is not { } side) return null;
+        return type.IsImo ? EntityWords.OtherImoNumber(side) : EntityWords.OtherRegistrationNumber(side, country);
     }
 
-    public string? OtherKindDiffers(DocumentType type) =>
-        Comparable.Where(x => x.Own.DocumentType != type && x.Own.ComparableNumber(person: false) != x.Listed.ComparableNumber(person: false))
+    private string? SideHolding(Predicate<PartyIdentification> number)
+    {
+        if (Subject.Exists(number)) return EntityWords.SubjectSide;
+        return Profile.Exists(number) ? EntityWords.ProfileSide(ProfileKey) : null;
+    }
+
+    public string? OtherKindDiffers(IdentificationType type) =>
+        Comparable.Where(x => x.Own.IdentificationType != type && x.Own.ComparableNumber(person: false) != x.Listed.ComparableNumber(person: false))
             .Select(x => type.IsImo
                 ? EntityWords.RegistrationDiffers(x.Own.ComparedCountry())
                 : EntityWords.ImoDiffers)

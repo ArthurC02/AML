@@ -81,9 +81,11 @@ public sealed class DocumentWork(IDocumentTasks tasks, PageFetcher fetcher, IFac
         return true;
     }
 
-    private string Code(Exception e) => fetcher.Outcome(e) is JobOutcome.Retry retry ? retry.Code
-        : e is OperationCanceledException ? JobOutcome.Timeout
-        : JobOutcome.ExceptionCode(e);
+    private string Code(Exception e)
+    {
+        if (fetcher.Outcome(e) is JobOutcome.Retry retry) return retry.Code;
+        return e is OperationCanceledException ? JobOutcome.Timeout : JobOutcome.ExceptionCode(e);
+    }
 }
 
 public sealed class DocumentSweeper(IDocumentTasks tasks, TimeProvider clock)

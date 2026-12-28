@@ -10,12 +10,12 @@ public static partial class SyntheticReport
 {
     private static readonly string[] DataCarriedLevels = ["0", "1", "2+"];
 
-    private static IEnumerable<string> IdentityByGroup(List<PairOutcome> hits) =>
+    private static IEnumerable<string> IdentityByGroup(List<PairOutcome> alerts) =>
     [
         "\nIdentity: product decision and evidence score (sum by truth)",
-        .. Identity("all", hits),
-        .. Enum.GetValues<RecordKind>().SelectMany(k => Identity(k.ToString(), [.. hits.Where(x => x.Truth.Kind == k)])),
-        .. DataCarriedLevels.SelectMany(d =>Identity("data carried " + d, [.. hits.Where(x => x.DataCarried == d)])),
+        .. Identity("all", alerts),
+        .. Enum.GetValues<RecordKind>().SelectMany(k => Identity(k.ToString(), [.. alerts.Where(x => x.Truth.Kind == k)])),
+        .. DataCarriedLevels.SelectMany(d =>Identity("data carried " + d, [.. alerts.Where(x => x.DataCarried == d)])),
     ];
 
     private static string[] Identity(string label, List<PairOutcome> x)
@@ -30,25 +30,25 @@ public static partial class SyntheticReport
         ];
     }
 
-    private static string[] IdentityItems(List<PairOutcome> hits) =>
+    private static string[] IdentityItems(List<PairOutcome> alerts) =>
     [
         "\nWrong automatic identity decisions by kind (items, applied)",
-        .. hits.Where(x => x.Hit!.Identity.Decision == (x.Truth.SamePerson ? IdentityDecision.NoMatch : IdentityDecision.Match))
-            .GroupBy(x => $"product {x.Hit!.Identity.Decision} {x.Truth.Kind}: {Items(x.Score!)}").Select(Counted),
+        .. alerts.Where(x => x.Alert!.Identity.Decision == (x.Truth.SamePerson ? IdentityDecision.NoMatch : IdentityDecision.Match))
+            .GroupBy(x => $"product {x.Alert!.Identity.Decision} {x.Truth.Kind}: {Items(x.Score!)}").Select(Counted),
         "\nPROBABLE_MATCH for another person (items)",
-        .. hits.Where(x => !x.Truth.SamePerson && x.Hit!.Identity.Decision == IdentityDecision.ProbableMatch)
-            .GroupBy(x => $"stage 3 row {x.Hit!.Identity.Stage3Row} {x.Truth.Kind}: {Items(x.Score!)} [{string.Join(",", x.Truth.Tags)}]").Select(Counted),
+        .. alerts.Where(x => !x.Truth.SamePerson && x.Alert!.Identity.Decision == IdentityDecision.ProbableMatch)
+            .GroupBy(x => $"stage 3 row {x.Alert!.Identity.Stage3Row} {x.Truth.Kind}: {Items(x.Score!)} [{string.Join(",", x.Truth.Tags)}]").Select(Counted),
     ];
 
-    private static string[] IdentityByKind(List<PairOutcome> hits) =>
+    private static string[] IdentityByKind(List<PairOutcome> alerts) =>
     [
         "\nReview priority of another person's pair (stage 3)",
-        .. hits.Where(x => !x.Truth.SamePerson).GroupBy(x => x.Truth.Kind).OrderBy(g => g.Key)
-            .Select(g => $"| {g.Key} | {Tally(g.Select(x => x.Hit!.ReviewPriority?.ToString() ?? x.Hit!.PairResult.ToString()))} |"),
+        .. alerts.Where(x => !x.Truth.SamePerson).GroupBy(x => x.Truth.Kind).OrderBy(g => g.Key)
+            .Select(g => $"| {g.Key} | {Tally(g.Select(x => x.Alert!.ReviewPriority?.ToString() ?? x.Alert!.PairResult.ToString()))} |"),
         "\nSame person: stage 3 decision by kind",
-        .. hits.Where(x => x.Truth.SamePerson).GroupBy(x => x.Truth.Kind).OrderBy(g => g.Key).Select(g => $"| {g.Key} | {Decisions(g)} |"),
+        .. alerts.Where(x => x.Truth.SamePerson).GroupBy(x => x.Truth.Kind).OrderBy(g => g.Key).Select(g => $"| {g.Key} | {Decisions(g)} |"),
         "\nVariations of the same person: count, stage 3 decision",
-        .. hits.Where(x => x.Truth.SamePerson).SelectMany(x => x.Truth.Tags.Where(IsVariation).Select(t => (t, x)))
+        .. alerts.Where(x => x.Truth.SamePerson).SelectMany(x => x.Truth.Tags.Where(IsVariation).Select(t => (t, x)))
             .GroupBy(x => x.t, x => x.x).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"| {g.Key} | {g.Count()} | {Decisions(g)} |"),
     ];
 
@@ -56,27 +56,34 @@ public static partial class SyntheticReport
         tag.StartsWith("name:", StringComparison.Ordinal) || tag.StartsWith("dob:", StringComparison.Ordinal) || tag.StartsWith("document:", StringComparison.Ordinal);
 
     private static string Decisions(IEnumerable<PairOutcome> pairs) =>
-        string.Join(", ", pairs.GroupBy(x => x.Hit!.Identity.Decision).OrderBy(d => d.Key).Select(d => $"{d.Key} {d.Count()}"));
+        string.Join(", ", pairs.GroupBy(x => x.Alert!.Identity.Decision).OrderBy(d => d.Key).Select(d => $"{d.Key} {d.Count()}"));
 
-    private static string[] BirthDates(List<PairOutcome> hits)
+    private static string[] BirthDates(List<PairOutcome> alerts)
     {
-        var strangers = hits.Where(x => !x.Truth.SamePerson && x.Case.Subject.Dob is not null && x.Truth.Fields.Dobs.Count > 0).ToList();
+        var strangers = alerts.Where(x => !x.Truth.SamePerson && x.Case.Subject.Dob is not null && x.Truth.Fields.Dobs.Count > 0).ToList();
         return
         [
             "\nBirth-date tolerance (2 years): pairs by truth and DOB evidence; product decision",
-            .. hits.Where(x => x.Hit!.Identity.Evidence[EvidenceGroup.DateOfBirth] is { Status: not (ComparisonStatus.SubjectMissing or ComparisonStatus.ProfileMissing) })
+            .. alerts.Where(x => x.Alert!.Identity.Evidence[EvidenceGroup.DateOfBirth] is { Status: not (ComparisonStatus.SubjectMissing or ComparisonStatus.ProfileMissing) })
                 .GroupBy(x => $"{(x.Truth.SamePerson ? "same" : "other")}{(x.Truth.Tags.Contains("dob:typo") ? " (one-day typo)" : "")}: {DobKind(x)}").OrderBy(g => g.Key, StringComparer.Ordinal)
-                .Select(g => $"| {g.Key} | {g.Count()} | {Tally(g.Select(x => x.Hit!.Identity.Decision.ToString()))} |"),
+                .Select(g => $"| {g.Key} | {g.Count()} | {Tally(g.Select(x => x.Alert!.Identity.Decision.ToString()))} |"),
             $"| strangers with a DOB on both sides | {strangers.Count}; within two years (truth) {strangers.Count(x => x.Truth.Fields.Dobs.Any(d => !x.Case.Subject.Dob!.Value.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears)))} |",
         ];
     }
 
-    private static string DobKind(PairOutcome x) => x.Hit!.Identity.Evidence[EvidenceGroup.DateOfBirth] is var e && e.Status == ComparisonStatus.Conflict
-        ? e.Detail! : e.Detail == ReasonCodes.DobAgreesWithinTolerance ? "within tolerance" : e.IsSupport ? $"agrees {e.Strength}" : $"{e.Status} {e.Detail}";
+    private static string DobKind(PairOutcome x) => x.Alert!.Identity.Evidence[EvidenceGroup.DateOfBirth] switch
+    {
+        { Status: ComparisonStatus.Conflict } e => e.Detail!,
+        { Detail: ReasonCodes.DobAgreesWithinTolerance } => "within tolerance",
+        { IsSupport: true } e => $"agrees {e.Strength}",
+        var e => $"{e.Status} {e.Detail}",
+    };
 
     private static string Tally(IEnumerable<string> xs) => string.Join(", ", xs.GroupBy(x => x).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key} {g.Count()}"));
 
-    private static string Items(IdentityScore s) =>
-        string.Join(" + ", s.Items.Where(i => i.Code is not null).Select(i => $"{i.Code} {i.Points.ToString(CultureInfo.InvariantCulture)}")) is { Length: > 0 } items
-            ? items + (s.Applied.Count > 0 ? $" [{string.Join(",", s.Applied)}]" : "") : "no item" + (s.Applied.Count > 0 ? $" [{string.Join(",", s.Applied)}]" : "");
+    private static string Items(IdentityScore s)
+    {
+        var items = s.Items.Where(i => i.Code is not null).Select(i => $"{i.Code} {i.Points.ToString(CultureInfo.InvariantCulture)}").DefaultIfEmpty("no item");
+        return string.Join(" + ", items) + (s.Applied.Count > 0 ? $" [{string.Join(",", s.Applied)}]" : "");
+    }
 }

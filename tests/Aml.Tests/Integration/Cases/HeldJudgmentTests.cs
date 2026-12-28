@@ -88,7 +88,7 @@ public sealed class HeldJudgmentTests : LookedUpCaseTestBase
 
         Assert.Equal((complete, (int?)3), (run.Result!.Complete, run.Revision));
         Assert.Equal(held, (await JudgmentFilesAsync(caseId)).Count);
-        Assert.Equal(2, (await _cases.GetAnalysisAsync(caseId, 2, Ct))!.Result.Hits.Count);
+        Assert.Equal(2, (await _cases.GetAnalysisAsync(caseId, 2, Ct))!.Result.Alerts.Count);
     }
 
     [Fact]

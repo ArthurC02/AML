@@ -30,7 +30,6 @@ public class DocumentKeysTests
     {
         Assert.False(JudgmentId.TryParse(text, out var id));
         Assert.Null(id);
-        Assert.Throws<FormatException>(() => JudgmentId.Parse(text!));
         if (text is not null) Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize<JudgmentId>(System.Text.Json.JsonSerializer.Serialize(text), AmlJson.Options));
     }
 

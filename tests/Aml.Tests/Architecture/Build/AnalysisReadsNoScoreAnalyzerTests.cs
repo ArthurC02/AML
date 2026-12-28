@@ -28,8 +28,8 @@ public class AnalysisReadsNoScoreAnalyzerTests
                 namespace Aml.Core.Cases;
                 public static class CaseAnalyzer { public static CaseAnalysis Analyze(Aml.Core.Cases.Input input) => null!; }
                 public sealed class Input { }
-                public sealed class CaseAnalysis { public Hit[] Hits { get; } = []; }
-                public sealed class Hit { public Aml.Core.Scoring.EvidenceScore? Score { get; } }
+                public sealed class CaseAnalysis { public Alert[] Alerts { get; } = []; }
+                public sealed class Alert { public Aml.Core.Scoring.EvidenceScore? Score { get; } }
                 """),
         ];
 

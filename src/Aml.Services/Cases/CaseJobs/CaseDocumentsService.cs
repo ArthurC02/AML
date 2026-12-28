@@ -102,8 +102,8 @@ public sealed class CaseDocumentsService(IJobStore jobs, ICaseStore cases, CaseD
     {
         var current = files.Any(f => RequestedDocuments.IsFile(f.Key)) ? RequestedDocuments.In(files) : null;
         var updated = new Dictionary<string, string>(files);
-        foreach (var document in requested.Where(p => p.Use == DocumentOutcome.Pinned))
-            updated[DocumentSnapshots.FileName(document.DocumentId)] = DocumentSnapshots.Write(found[document.DocumentId]!);
+        foreach (var pinned in requested.Where(p => p.Use == DocumentOutcome.Pinned).Select(p => p.DocumentId))
+            updated[DocumentSnapshots.FileName(pinned)] = DocumentSnapshots.Write(found[pinned]!);
         updated[RequestedDocuments.FileName] = RequestedDocuments.Write(RequestedDocuments.Merge(current, requested));
         return updated;
     }

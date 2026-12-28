@@ -29,7 +29,8 @@ internal sealed class StageFaithfulness(IReadOnlyList<string> texts, Func<string
         if (!Known(r.Basis, "LEGAL_STAGE_BASIS")) return $"{at}.basis";
         if (!Known(r.Pattern, "STAGE_SECOND_LOOK_PATTERN")) return $"{at}.pattern";
         if (!Known(r.Outcome, "STAGE_SECOND_LOOK_OUTCOME")) return $"{at}.outcome";
-        return r.QuoteInText == true && (r.Quote is not { } quote || !(r.Item is { } item ? [texts[item - 1]] : texts).Any(t => NewsStages.QuoteFound(quote, t)))
-            ? $"{at}.quote" : null;
+        if (r.QuoteInText != true) return null;
+        var read = r.Item is { } item ? [texts[item - 1]] : texts;
+        return r.Quote is { } quote && read.Any(t => NewsStages.QuoteFound(quote, t)) ? null : $"{at}.quote";
     }
 }

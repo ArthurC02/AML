@@ -49,7 +49,7 @@ public static class CloudRoles
             services?.Invoke(s);
         }, log is null ? "Warning" : "Trace", "Development", [.. Settings(role), .. settings]);
 
-    public static WebStub Web(Func<(HttpStatusCode, string, byte[])> article) => new(u => u.AbsolutePath == "/robots.txt" ? (HttpStatusCode.NotFound, "text/plain", []) : article());
+    public static WebStub Web(Func<(HttpStatusCode, string, byte[])> article) => WebStub.Site(_ => article());
 
     public static HttpRequestMessage Delivery(System.Text.Json.JsonElement task, int retries)
     {

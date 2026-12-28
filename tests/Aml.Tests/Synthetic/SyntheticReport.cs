@@ -19,11 +19,11 @@ public static partial class SyntheticReport
 
     public static string Write(IReadOnlyList<SyntheticCase> cases, IReadOnlyList<PairOutcome> o, IReadOnlyList<ExternalFixture> external)
     {
-        var hits = o.Where(x => x.Hit is not null).ToList();
+        var alerts = o.Where(x => x.Alert is not null).ToList();
         IEnumerable<string> lines =
         [
-            .. Truths(cases, o), .. ChainStages(cases, o, hits), .. EndResults(o), .. Extraction(o), .. StatedInText(hits), .. LegalStages(hits),
-            .. IdentityByGroup(hits), .. IdentityItems(hits), .. IdentityByKind(hits), .. BirthDates(hits), .. ExternalPages(external),
+            .. Truths(cases, o), .. ChainStages(cases, o, alerts), .. EndResults(o), .. Extraction(o), .. StatedInText(alerts), .. LegalStages(alerts),
+            .. IdentityByGroup(alerts), .. IdentityItems(alerts), .. IdentityByKind(alerts), .. BirthDates(alerts), .. ExternalPages(external),
         ];
         return new StringBuilder().AppendJoin("", lines.Select(l => l + "\n")).ToString();
     }
@@ -41,27 +41,27 @@ public static partial class SyntheticReport
         }
     }
 
-    private static string[] ChainStages(IReadOnlyList<SyntheticCase> cases, IReadOnlyList<PairOutcome> o, List<PairOutcome> hits)
+    private static string[] ChainStages(IReadOnlyList<SyntheticCase> cases, IReadOnlyList<PairOutcome> o, List<PairOutcome> alerts)
     {
-        var staged = hits.Where(x => x.StageRight is not null).ToList();
+        var staged = alerts.Where(x => x.StageRight is not null).ToList();
         var notIngested = o.Where(x => x.Loss.StartsWith("extraction: Case not ingested", StringComparison.Ordinal)).Select(x => x.Case.Id).Distinct().Count();
-        int Id(IdentityDecision d, bool? same = null) => Decided(hits, d, same);
+        int Id(IdentityDecision d, bool? same = null) => Decided(alerts, d, same);
         return
         [
             "\nChain stages (product identity policy)",
             $"| ingest | {Pct(cases.Count - notIngested, cases.Count)} Cases read |",
             $"| fields | {Pct(o.Count(x => x.FieldErrors.Count == 0), o.Count)} candidates with every checked field right |",
-            $"| candidate | {Pct(hits.Count(x => !x.FieldErrors.Contains("candidate:rows-not-folded")), o.Count)} found, rows folded into one hit |",
-            $"| condition | {Pct(hits.Count(x => x.ConditionRight), hits.Count)} list type and status right; undecided {hits.Count(x => !x.ConditionRight && Status(x) == ConditionStatus.Unknown)}, wrong {hits.Count(x => !x.ConditionRight && Status(x) != ConditionStatus.Unknown)} |",
+            $"| candidate | {Pct(alerts.Count(x => !x.FieldErrors.Contains("candidate:rows-not-folded")), o.Count)} found, rows folded into one alert |",
+            $"| condition | {Pct(alerts.Count(x => x.ConditionRight), alerts.Count)} list type and status right; undecided {alerts.Count(x => !x.ConditionRight && Status(x) == ConditionStatus.Unknown)}, wrong {alerts.Count(x => !x.ConditionRight && Status(x) != ConditionStatus.Unknown)} |",
             $"| legal stage | {Pct(staged.Count(x => x.StageRight == true), staged.Count)} right |",
             $"| identity | MATCH {Id(IdentityDecision.Match)} (same person {Id(IdentityDecision.Match, true)}), NO_MATCH {Id(IdentityDecision.NoMatch)} (different person {Id(IdentityDecision.NoMatch, false)}), PROBABLE_MATCH {Id(IdentityDecision.ProbableMatch)} (same person {Id(IdentityDecision.ProbableMatch, true)}), REVIEW {Id(IdentityDecision.Review)} |",
-            $"| pair result | right automatic {Right(o)}, wrong automatic {o.Count(x => x.Loss.StartsWith("WRONG", StringComparison.Ordinal))}, REVIEW {o.Count(x => x.Hit?.PairResult == ScreeningAssessment.Review)} |",
+            $"| pair result | right automatic {Right(o)}, wrong automatic {o.Count(x => x.Loss.StartsWith("WRONG", StringComparison.Ordinal))}, REVIEW {o.Count(x => x.Alert?.PairResult == ScreeningAssessment.Review)} |",
         ];
     }
 
     private static string[] EndResults(IReadOnlyList<PairOutcome> o)
     {
-        var automatic = o.Count(x => SyntheticMeasure.IsAutomatic(x.Hit?.PairResult));
+        var automatic = o.Count(x => SyntheticMeasure.IsAutomatic(x.Alert?.PairResult));
         return
         [
             "\nEnd results",
@@ -69,7 +69,7 @@ public static partial class SyntheticReport
             $"| decided (no reviewer) | {Pct(automatic, o.Count)} |",
             $"| right of those | {Pct(Right(o), automatic)} |",
             .. new[] { ScreeningAssessment.Hit, ScreeningAssessment.NoHit, ScreeningAssessment.NotApplicable }
-                .Select(r => $"| automatic {r} precision | {Pct(o.Count(x => x.Hit?.PairResult == r && x.Truth.Expected == r), o.Count(x => x.Hit?.PairResult == r))} |"),
+                .Select(r => $"| automatic {r} precision | {Pct(o.Count(x => x.Alert?.PairResult == r && x.Truth.Expected == r), o.Count(x => x.Alert?.PairResult == r))} |"),
             "\nWhere each end result was lost (product)",
             .. o.GroupBy(x => x.Loss).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).Select(Counted),
         ];
@@ -81,25 +81,26 @@ public static partial class SyntheticReport
         .. o.SelectMany(x => x.FieldErrors.Select(e => (e, x.Case.Html))).GroupBy(x => $"{x.e} ({(x.Html ? "html" : "txt")})").OrderBy(g => g.Key, StringComparer.Ordinal).Select(Counted),
     ];
 
-    private static IEnumerable<string> StatedInText(List<PairOutcome> hits) =>
+    private static IEnumerable<string> StatedInText(List<PairOutcome> alerts) =>
     [
         "\nStated next to the name in the attached text: read by the identity checks",
-        Stated(hits, "text:age", withGender: true), Stated(hits, "text:age", withGender: false),
-        Stated(hits, "text:birth-date", withGender: true), Stated(hits, "text:birth-date", withGender: false),
-        Stated(hits, "text:gender", withGender: true),
+        Stated(alerts, "text:age", withGender: true), Stated(alerts, "text:age", withGender: false),
+        Stated(alerts, "text:birth-date", withGender: true), Stated(alerts, "text:birth-date", withGender: false),
+        Stated(alerts, "text:gender", withGender: true),
     ];
 
-    private static string Stated(List<PairOutcome> hits, string tag, bool withGender)
+    private static string Stated(List<PairOutcome> alerts, string tag, bool withGender)
     {
         var group = tag switch { "text:age" => EvidenceGroup.StatedAge, "text:birth-date" => EvidenceGroup.StatedBirthDate, _ => EvidenceGroup.StatedGender };
-        var stated = hits.Where(x => x.Truth.Tags.Contains(tag) && x.Truth.Tags.Contains("text:gender") == withGender && !x.Truth.Tags.Contains("text:masked-name")).ToList();
-        return $"| {tag}{(tag == "text:gender" ? "" : withGender ? " with gender" : " alone")} | {Pct(stated.Count(x => x.Hit!.Identity.Evidence.ContainsKey(group)), stated.Count)} |";
+        var stated = alerts.Where(x => x.Truth.Tags.Contains(tag) && x.Truth.Tags.Contains("text:gender") == withGender && !x.Truth.Tags.Contains("text:masked-name")).ToList();
+        var beside = (tag, withGender) switch { ("text:gender", _) => "", (_, true) => " with gender", _ => " alone" };
+        return $"| {tag}{beside} | {Pct(stated.Count(x => x.Alert!.Identity.Evidence.ContainsKey(group)), stated.Count)} |";
     }
 
-    private static string[] LegalStages(List<PairOutcome> hits) =>
+    private static string[] LegalStages(List<PairOutcome> alerts) =>
     [
         "\nLegal stage: truth -> read (rules)",
-        .. hits.Where(x => x.StageRight is not null)
+        .. alerts.Where(x => x.StageRight is not null)
             .GroupBy(x => $"{x.Truth.Kind}{(x.Truth.Tags.Contains("text:judgment") ? " judgment" : "")} {x.Truth.Stage} -> {Stage(x)}{(x.Truth.Tags.FirstOrDefault(t => t.StartsWith("text:other", StringComparison.Ordinal)) is { } m ? " [" + m + "]" : "")}{(x.Truth.Tags.Contains("text:masked-name") ? " [masked]" : "")}")
             .OrderBy(g => g.Key, StringComparer.Ordinal).Select(Counted),
     ];
@@ -115,9 +116,9 @@ public static partial class SyntheticReport
 
     private static int Right(IReadOnlyList<PairOutcome> o) => o.Count(x => x.Loss.StartsWith("right", StringComparison.Ordinal));
 
-    private static int Decided(IReadOnlyList<PairOutcome> x, IdentityDecision d, bool? same = null) => x.Count(p => p.Hit!.Identity.Decision == d && (same is null || p.Truth.SamePerson == same));
+    private static int Decided(IReadOnlyList<PairOutcome> x, IdentityDecision d, bool? same) => x.Count(p => p.Alert!.Identity.Decision == d && (same is null || p.Truth.SamePerson == same));
 
-    private static ConditionStatus? Status(PairOutcome x) => x.Hit!.Conditions.FirstOrDefault(c => c.Type == x.Truth.ListType)?.Status;
+    private static ConditionStatus? Status(PairOutcome x) => x.Alert!.Conditions.FirstOrDefault(c => c.Type == x.Truth.ListType)?.Status;
 
-    private static string Stage(PairOutcome x) => x.Hit!.Conditions.FirstOrDefault(c => c.Type == x.Truth.ListType)?.LegalStage.ToString() ?? "-";
+    private static string Stage(PairOutcome x) => x.Alert!.Conditions.FirstOrDefault(c => c.Type == x.Truth.ListType)?.LegalStage.ToString() ?? "-";
 }

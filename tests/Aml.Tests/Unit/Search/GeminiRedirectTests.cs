@@ -42,7 +42,8 @@ public class GeminiRedirectTests
     private static HttpResponseMessage Chain(string step)
     {
         var (name, i) = (step[..step.IndexOf('-', StringComparison.Ordinal)], int.Parse(step[(step.IndexOf('-', StringComparison.Ordinal) + 1)..], System.Globalization.CultureInfo.InvariantCulture));
-        return Moved(i == (name == "five" ? 5 : 6) ? $"https://news.example.test/{name}" : $"{Redirect}{name}-{i + 1}");
+        var last = name == "five" ? 5 : 6;
+        return Moved(i == last ? $"https://news.example.test/{name}" : $"{Redirect}{name}-{i + 1}");
     }
 
     [Fact]

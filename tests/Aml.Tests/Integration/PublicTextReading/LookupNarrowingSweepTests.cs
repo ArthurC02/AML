@@ -37,7 +37,7 @@ public class LookupNarrowingSweepTests
         new ScreenedSubject(SubjectRole.Customer, null, ["張文華", "Chang Wen-hua"], Gender.Male, birth, ["TW"], null, null, null, null, [], []) is var plain && !everyField ? plain
         : plain with
         {
-            Document = new("TW_NATIONAL_ID", "A123456789", "TW"),
+            Identification = new("TW_NATIONAL_ID", "A123456789", "TW"),
             Occupation = "律師",
             Addresses = [new("RESIDENCE", "臺北市大安區", "臺北市大安區", "TW")],
             Employments = [new("大同股份有限公司", "律師", new(2010, 1, 1), null)],

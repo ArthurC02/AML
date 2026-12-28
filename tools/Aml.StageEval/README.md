@@ -22,4 +22,8 @@ Pass one or more development JSONL files using repeatable `judgment=`, `news=` o
 
 Run the self-check before counting. An age counts when the reader attributes it to a labelled name, including a masked name or an age stated at the time of the event. Uncertain readings are excluded.
 
-Choose a new TSV file outside the repository. The console and file contain the same aggregate rows. Each row gives the source and name-mask group, metric, total units, units with evidence, and their fraction. A unit is one labelled person in one document. A share with a zero denominator is empty. The overall count and each source and mask group use their own denominators. For the count of distinct evidence kinds, full and masked identity numbers together count as one kind. The command runs locally and loads no model.
+Choose a new TSV file outside the repository. The console and file contain the same aggregate rows. Each row gives the source and name-mask group, metric, total units, units with evidence, and their fraction. A unit is one labelled person in one document. A share with a zero denominator is empty. The overall count and each source and mask group use their own denominators. For the count of distinct evidence kinds, full and masked identity numbers together count as one kind. Two fixed stand-in ID numbers preserve the full-vs-masked distinction without retaining any original number, and isolated party-header fields are tested beside a neutral name so an anonymised form cannot supply a gender on its own. The command runs locally and loads no model.
+
+## Replayed language-model answers
+
+`ReplayStageReader` returns `null` (printed `-`) when an answer is absent or not a defined `LegalStage` (such as `MISSING`), never `UNKNOWN`, so a missing call cannot produce a unanimous vote the measured run never had.

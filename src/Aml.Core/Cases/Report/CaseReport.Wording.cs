@@ -38,9 +38,9 @@ public sealed partial record CaseReport
         public const string Identifiers = "識別資訊";
     }
 
-    private static readonly TableLayout HitsTable = new("命中",
+    private static readonly TableLayout AlertsTable = new("警示",
     [
-        new("命中編號", "hitNumber", "hit 編號，各表以此對應"),
+        new("警示編號", "alertNumber", "警示編號，各表以此對應"),
         new("受檢對象", "screenedSubject", "客戶或關聯人（關係）與姓名", Identifying: true),
         new("名單編號", "profileId", "名單編號"),
         new("名單鍵", "profileKey", "名單鍵（DJ:<名單編號>）"),
@@ -60,7 +60,7 @@ public sealed partial record CaseReport
         new("對外理由碼", "pairReasonCodes", "對外結果的理由碼"),
         new(Headers.Article22, "disposition.recommendation", "第 22 條建議，僅供參考"),
         new("第 22 條理由碼", "disposition.reasonCodes", "第 22 條理由碼"),
-        new("待查核事項", "disposition.pendingChecks", "尚未執行的查核事項"),
+        new("待查核事項", "disposition.pendingVerifications", "尚未執行的查核事項"),
         new("資料品質", "dataQualityFindings", "資料品質 finding"),
         new("無法比對項目", "unknownFields", $"{NoData}或{CatalogName(ComparisonStatus.Uncertain)}的比對項目"),
         new("若條件改變", "wouldChangeIf[].text", "若證件或完整出生日期可比對，身分判斷會移到哪一列；不代表對外結果"),
@@ -76,7 +76,7 @@ public sealed partial record CaseReport
 
     private static readonly TableLayout ComparisonTable = new("比對",
     [
-        new("命中編號", "hitNumber", "hit 編號"),
+        new("警示編號", "alertNumber", "警示編號"),
         new("比對項目", "comparison[].field", "固定順序：中文姓名、英文姓名、國籍／所在地國家、年齡（出生日期）、性別、證件號碼／統編、地址、職業／任職機構、其他可識別身分資訊"),
         new("受檢對象的值", "comparison[].subjectValue", $"受檢對象的值；證件與參考號碼已遮罩；沒有值寫「{NoData}」", Identifying: true),
         new("名單的值", "comparison[].profileValue", $"名單的值；證件已遮罩；沒有值寫「{NoData}」", Identifying: true),
@@ -87,7 +87,7 @@ public sealed partial record CaseReport
 
     private static readonly TableLayout EvidenceTable = new("證據",
     [
-        new("命中編號", "hitNumber", "hit 編號"),
+        new("警示編號", "alertNumber", "警示編號"),
         new(Headers.Group, "support[] / conflicts[].group", "證據群組"),
         new(Headers.Direction, "direction", $"{Directions}，寫成名稱（代碼）"),
         new(Headers.Status, "status", "比對狀態，寫成名稱（代碼）"),
@@ -98,7 +98,7 @@ public sealed partial record CaseReport
 
     private static readonly TableLayout ScoreTable = new("證據分數",
     [
-        new("命中編號", "hitNumber", "hit 編號"),
+        new("警示編號", "alertNumber", "警示編號"),
         new("問題", "evidenceScore.identity / conditions[].type", "IDENTITY（身分）或名單類型（名單條件）"),
         new(Headers.Item, "items[].of", "證據群組、名單類型或法律階段"),
         new(Headers.Direction, "items[].direction", $"{Directions}，寫成名稱（代碼）"),
@@ -113,7 +113,7 @@ public sealed partial record CaseReport
 
     private static readonly TableLayout SourcesTable = new("來源",
     [
-        new("命中編號", "hitNumber", "hit 編號"),
+        new("警示編號", "alertNumber", "警示編號"),
         new("引用編號", "sources[].ref", "摘要中以 [S#] 引用"),
         new("來源編號", "sources[].id", "來源編號"),
         new("名稱", "sources[].name", "來源名稱或新聞出處與標題", Identifying: true),
@@ -126,7 +126,7 @@ public sealed partial record CaseReport
 
     private static readonly TableLayout NewsPeopleTable = new("新聞人物",
     [
-        new("命中編號", "hitNumber", "hit 編號"),
+        new("警示編號", "alertNumber", "警示編號"),
         new("姓名", "newsDigest.people[].name", "報導中的姓名或匿稱", Identifying: true),
         new("與名單人物", "newsDigest.people[].match", "PROFILE_NAME、PROFILE_SURNAME 或 OTHER_PERSON"),
         new("身分或職稱", "newsDigest.people[].roles", "報導中緊接在姓名前的身分或職稱"),
@@ -137,7 +137,7 @@ public sealed partial record CaseReport
 
     private static readonly TableLayout NewsEventsTable = new("新聞事件",
     [
-        new("命中編號", "hitNumber", "hit 編號"),
+        new("警示編號", "alertNumber", "警示編號"),
         new("事件", "newsDigest.events[].type", "事件類型"),
         new("確定程度", "newsDigest.events[].certainty", "STATED、NEGATED、HEDGED 或 REQUESTED"),
         new("說法來源", "newsDigest.events[].source", "MEDIA、INVESTIGATORS、COURT、DEFENCE 或 UNNAMED_SOURCE"),
@@ -157,7 +157,7 @@ public sealed partial record CaseReport
 
     private static readonly TableLayout ModelEntitiesTable = new("模型人物",
     [
-        new("命中編號", "hitNumber", "hit 編號"),
+        new("警示編號", "alertNumber", "警示編號"),
         new("名稱", "newsDigest.model.entities[].name", "新聞模型找到的姓名或機構名", Identifying: true),
         new("其他寫法", "newsDigest.model.entities[].otherForms", "同一對象在報導中的其他寫法", Identifying: true),
         new("機構", "newsDigest.model.entities[].organisation", "是：機構；否：個人"),
@@ -169,7 +169,7 @@ public sealed partial record CaseReport
 
     private static readonly TableLayout ModelEventsTable = new("模型事件",
     [
-        new("命中編號", "hitNumber", "hit 編號"),
+        new("警示編號", "alertNumber", "警示編號"),
         new("名稱", "newsDigest.model.entities[].name", "事件當事人，對應模型人物", Identifying: true),
         new("事件", "newsDigest.model.entities[].events[].type", "事件類型"),
         new("確定程度", "newsDigest.model.entities[].events[].certainty", "STATED、NEGATED 或 REQUESTED"),

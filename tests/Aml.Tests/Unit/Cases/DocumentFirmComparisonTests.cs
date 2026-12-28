@@ -25,7 +25,7 @@ public class DocumentFirmComparisonTests
     {
         var input = Input(Document(Judged(PageTier.Key, Parties)), Company());
         var analysis = CaseAnalyzer.Analyze(input, AsOf);
-        var e = ExplanationBuilder.Build(input, analysis, asOf: AsOf).Hits[0];
+        var e = ExplanationBuilder.Build(input, analysis, asOf: AsOf).Alerts[0];
 
         Assert.StartsWith($"收到網頁的公司 {Key(1)}[S1]由網頁判斷的模型列為負面事件的當事人（網頁類別 CRIME，層級 KEY），判定為 ADVERSE_MEDIA（條件狀態 UNKNOWN，",
             e.Summary.ExternalData, StringComparison.Ordinal);
@@ -56,10 +56,10 @@ public class DocumentFirmComparisonTests
     {
         var input = Input(FirmWithAnAgeAndABirthDate(), Company());
         var analysis = CaseAnalyzer.Analyze(input, AsOf);
-        var hit = Assert.Single(analysis.Hits);
-        Assert.DoesNotContain(hit.Identity.Evidence.Keys, g => g is EvidenceGroup.StatedAge or EvidenceGroup.StatedBirthDate or EvidenceGroup.StatedGender or EvidenceGroup.TemporalRole);
+        var alert = Assert.Single(analysis.Alerts);
+        Assert.DoesNotContain(alert.Identity.Evidence.Keys, g => g is EvidenceGroup.StatedAge or EvidenceGroup.StatedBirthDate or EvidenceGroup.StatedGender or EvidenceGroup.TemporalRole);
 
-        var e = Assert.Single(ExplanationBuilder.Build(input, analysis, asOf: AsOf).Hits);
+        var e = Assert.Single(ExplanationBuilder.Build(input, analysis, asOf: AsOf).Alerts);
         var json = System.Text.Json.JsonSerializer.Serialize(e, AmlJson.Options);
         Assert.DoesNotContain("45 歲", json, StringComparison.Ordinal);
         Assert.DoesNotContain("45歲", json, StringComparison.Ordinal);
@@ -109,7 +109,7 @@ public class DocumentFirmComparisonTests
         var (a, b) = (CaseAnalyzer.Analyze(withFirms, AsOf), CaseAnalyzer.Analyze(withoutFirms, AsOf));
 
         Assert.Null(Assert.Single(a.Documents!).Firms);
-        Assert.Equal([$"WEB:{DocumentId}-1"], a.Hits.Select(h => h.Profile.ProfileKey.ToString()));
+        Assert.Equal([$"WEB:{DocumentId}-1"], a.Alerts.Select(h => h.Profile.ProfileKey.ToString()));
         static string Json(object o) => System.Text.Json.JsonSerializer.Serialize(o, AmlJson.Options);
         Assert.Equal(Json(b), Json(a with { Documents = b.Documents }));
         Assert.Equal(Json(ExplanationBuilder.Build(withoutFirms, b)), Json(ExplanationBuilder.Build(withFirms, a)));

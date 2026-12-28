@@ -30,7 +30,7 @@ public sealed class UnitWarmUp
         var asOf = new DateOnly(2026, 12, 1);
 
         var decision = IdentityDecisionPolicy.Decide(subject, profile, [], asOf);
-        _ = DecisionContrast.Of(decision, subject, profile, [], asOf);
+        _ = DecisionContrast.Of(decision, new(subject, profile, [], asOf));
         _ = new ProfileIndex([profile]).Search("王大明");
         const string notes = "Chang Wen-hua was born on 12 March 1965. He was charged in 2005.";
         _ = NotesEvents.Read(new ProfileNotes(notes, "", [new ProfileNotePart(null, notes)]), ["Chang Wen-hua"]);

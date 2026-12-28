@@ -40,11 +40,17 @@ internal static class RulingForm
         string? head = null;
         foreach (var l in lines.Take(start).Select(SentenceText.Compact))
         {
-            head = StagePatterns.DefendantLine().IsMatch(l) ? l : StagePatterns.OtherPartyLine().IsMatch(l) ? null : head;
+            head = DefendantHead(l, head);
             defendantLines += head is not null && l.Length > 0 ? 1 : 0;
             listed += head is not null && own.Exists(n => l.Contains(n, StringComparison.OrdinalIgnoreCase)) ? 1 : 0;
         }
         return (listed > 0, listed == 1 && defendantLines == 1);
+    }
+
+    private static string? DefendantHead(string line, string? above)
+    {
+        if (StagePatterns.DefendantLine().IsMatch(line)) return line;
+        return StagePatterns.OtherPartyLine().IsMatch(line) ? null : above;
     }
 
     private static (bool Defendant, bool Sole) OpeningDefendants(string[] lines, int start, List<string> own)
@@ -62,10 +68,12 @@ internal static class RulingForm
     private static int OrderEnd(string[] lines, int start, bool release)
     {
         var small = ItemNumerals.Contains(SentenceText.Compact(lines[start])[0], StringComparison.Ordinal);
-        return Array.FindIndex(lines, start + 1, l => SentenceText.Compact(l) is var c && (!release ? StagePatterns.OrderEnd().IsMatch(c)
-            : small ? ItemNumerals.Contains(c.FirstOrDefault(), StringComparison.Ordinal) && StagePatterns.ReleaseHeading().IsMatch(c)
-            : c.Length > 1 && c[1] == '、' && SeriesNumerals.Contains(c[0], StringComparison.Ordinal)));
+        return Array.FindIndex(lines, start + 1, l => SentenceText.Compact(l) is var c && (release ? IsNextHeading(c, small) : StagePatterns.OrderEnd().IsMatch(c)));
     }
+
+    private static bool IsNextHeading(string line, bool small) =>
+        small ? ItemNumerals.Contains(line.FirstOrDefault(), StringComparison.Ordinal) && StagePatterns.ReleaseHeading().IsMatch(line)
+            : line.Length > 1 && line[1] == '、' && SeriesNumerals.Contains(line[0], StringComparison.Ordinal);
 
     internal static string Text(RulingText t, string[] rows) => !t.Release ? string.Join('\n', rows)
         : StagePatterns.WrappedLine().Replace(string.Join('\n', rows.Select(l => SentenceText.Compact(l) is var c && (StagePatterns.OrderHeading().IsMatch(c) || StagePatterns.ReleaseHeading().IsMatch(c) || StagePatterns.TableCell().IsMatch(c)) ? l + "。" : l)), "").Replace('；', '，').Replace(';', '，');

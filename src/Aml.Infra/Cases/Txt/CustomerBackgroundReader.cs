@@ -37,7 +37,7 @@ internal static partial class CustomerBackgroundReader
         var opened = Date(background.Field("開戶日期"));
 
         return new ScreenedSubject(
-            SubjectRole.Customer, null, names, background.Field("性別").ReadGender(), dob, nationalities, CustomerDocument(background),
+            SubjectRole.Customer, null, names, background.Field("性別").ReadGender(), dob, nationalities, CustomerIdentification(background),
             null, TaxId(background.Value("稅號/統一編號")), Occupation(background.Value("職業")), Dedupe(addresses, out var dup), AddressFindings(addresses, dup, background.Findings),
             PartyType: background.Value("客戶類型"))
         {
@@ -60,7 +60,7 @@ internal static partial class CustomerBackgroundReader
                 .. MissingFieldFindings(OptionalCustomerFields.Where(Has).Select(f => (f, true, Raw(f))))];
         }
 
-        public List<string> Findings { get; }
+        public List<Finding> Findings { get; }
 
         public ExportField Field(string label) => new(label, Raw(label), Findings);
 
@@ -77,13 +77,13 @@ internal static partial class CustomerBackgroundReader
         public string? Value(string label) => Field(label).Value;
     }
 
-    private static List<Address> Addresses(CaseExport export, List<string> findings) =>
+    private static List<Address> Addresses(CaseExport export, List<Finding> findings) =>
         export.Contains(ContactAddressReader.FileName)
             ? CaseExport.ReadOrMalformed(ContactAddressReader.FileName, () => ContactAddressReader.Read(export.Lines(ContactAddressReader.FileName), findings))
             : [];
 
-    private static Document? CustomerDocument(BackgroundFile background) =>
-        background.Field("證件號碼").ReadDocument(DocumentType(background.Value("證件種類")), background.Field("發照地").ReadIssuingCountry(), background.Value("證件種類"));
+    private static PartyIdentification? CustomerIdentification(BackgroundFile background) =>
+        background.Field("證件號碼").ReadIdentification(IdentificationType(background.Value("證件種類")), background.Field("發照地").ReadIssuingCountry(), background.Value("證件種類"));
 
     private static List<Relative>? Relatives(CaseExport export) =>
         export.Contains(RelatedPartyReader.FileName)

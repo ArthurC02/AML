@@ -18,12 +18,12 @@ namespace Aml.Tests.E2E.PublicTextReading;
 [EndToEnd(typeof(NewsStageReading))]
 public sealed class ReadingsApiTests
 {
-    private sealed class Model(string name, bool answers = true) : IStageReader
+    private sealed class Model(string name) : IStageReader
     {
         public string Name => name;
 
         public StageAnswer? Read(string text, IReadOnlyList<string> names) =>
-            !answers ? null : new(text.Contains("起訴", StringComparison.Ordinal) ? LegalStage.Indicted : LegalStage.Convicted);
+            new(text.Contains("起訴", StringComparison.Ordinal) ? LegalStage.Indicted : LegalStage.Convicted);
     }
 
     private static readonly (string[] Texts, string[] Names)[] Items =

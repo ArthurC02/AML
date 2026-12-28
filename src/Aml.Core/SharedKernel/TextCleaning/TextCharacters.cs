@@ -30,8 +30,12 @@ public static class TextCharacters
 
     private static char[] AllWhere(Func<char, bool> member) => [.. Enumerable.Range(0, char.MaxValue + 1).Select(c => (char)c).Where(member)];
 
-    public static string Head(string s, int max) =>
-        max <= 0 ? "" : s.Length <= max ? s : s[..(char.IsHighSurrogate(s[max - 1]) ? max - 1 : max)];
+    public static string Head(string s, int max)
+    {
+        if (max <= 0) return "";
+        if (s.Length <= max) return s;
+        return char.IsHighSurrogate(s[max - 1]) ? s[..(max - 1)] : s[..max];
+    }
 
     public static int RuneLengthAt(string s, int at) => char.IsSurrogatePair(s, at) ? 2 : 1;
 

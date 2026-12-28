@@ -22,14 +22,14 @@ public class CaseReaderEncodingTests
         return edited.With(Customer, bytes(edited.Text(Customer))).Read();
     }
 
-    private static bool FellBack(CaseInput input) => input.Subject.Findings.Any(f => f.StartsWith("ENCODING_FALLBACK", StringComparison.Ordinal));
+    private static bool FellBack(CaseInput input) => input.Subject.Findings.Written().Any(f => f.StartsWith("ENCODING_FALLBACK", StringComparison.Ordinal));
 
     [Fact]
     public void Big5_file_is_read_with_an_encoding_fallback_finding()
     {
         var input = CustomerAs(Big5.GetBytes);
         Assert.Contains("鐘仁聲", input.Subject.Names);
-        Assert.Contains("ENCODING_FALLBACK:客戶-背景資料.txt", input.Subject.Findings);
+        Assert.Contains("ENCODING_FALLBACK:客戶-背景資料.txt", input.Subject.Findings.Written());
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public class CaseReaderEncodingTests
     [Fact]
     public void AUG_11_09_unread_attachments_are_disclosed()
     {
-        var findings = new EditedCase("GC-11").With("截圖.png", "not really an image").With("附件.txt", "<html><body>page source</body></html>").Read().Subject.Findings;
+        var findings = new EditedCase("GC-11").With("截圖.png", "not really an image").With("附件.txt", "<html><body>page source</body></html>").Read().Subject.Findings.Written();
         Assert.Contains("UNSUPPORTED_ATTACHMENT:截圖.png", findings);
         Assert.Contains("UNSUPPORTED_ATTACHMENT:附件.txt", findings);
     }
@@ -91,6 +91,6 @@ public class CaseReaderEncodingTests
         var input = edited.Without(Profile("90000011")).With(Profile("A90000011"), profile).With(Table, table).Read();
 
         Assert.Contains(new ProfileId("A90000011"), input.Profiles.Keys);
-        Assert.Contains($"{CaseExport.UnsupportedAttachment}:名單資料_A90000011.txt", input.Subject.Findings);
+        Assert.Contains($"{CaseExport.UnsupportedAttachment}:名單資料_A90000011.txt", input.Subject.Findings.Written());
     }
 }

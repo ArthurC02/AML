@@ -35,7 +35,7 @@ The rules by which the system decides whether a screened subject and a candidate
 
 ## Candidates and Profiles
 
-- All hits on the same Profile are one candidate; aliases and repeated rows do not add candidates.
+- All alerts on the same Profile are one candidate; aliases and repeated rows do not add candidates.
 - Profiles that describe the same person are merged when the list is built, never per Case.
 - A merge needs a shared direct identifier (the same document of a known type, issuing country and comparable number, compared as the [direct document match](#direct-document-match) compares them) or a link the source records as the same person; name similarity alone never merges.
 - A document of a free-text type, an unknown type or country, or a number the document comparison refuses gives no merge.
@@ -73,9 +73,9 @@ The rules by which the system decides whether a screened subject and a candidate
 - Customer number, tax number, Profile id and identity-document number are never treated as one because their strings match.
 - Photos are not evidence: appearance is never used to support or oppose identity, nor to estimate age, nationality, gender or name.
 
-### Hit prerequisites and direct identifiers
+### Alert prerequisites and direct identifiers
 
-- NAME, NATIONALITY and GENDER are hit prerequisites: they are what made the pair a candidate.
+- NAME, NATIONALITY and GENDER are alert prerequisites: they are what made the pair a candidate.
 - The prerequisites are compared in full and shown, but never count as support towards MATCH or PROBABLE_MATCH; at least one other group must support.
 - The direct identifiers are a full date of birth (to the day) and a comparable document.
 - A direct identifier is usable only when the same one is present on both sides; otherwise the pair records that no direct identifier is present on both sides. Present on both sides means comparable, not equal.
@@ -147,7 +147,7 @@ The rules by which the system decides whether a screened subject and a candidate
 - Romanized names that read the same in different romanization systems are PARTIAL, never EXACT.
 - Names in no shared script are not comparable.
 - Otherwise the names are PARTIAL, graded by their similarity.
-- A PARTIAL name is never support, a conflict or a hit, whatever the similarity.
+- A PARTIAL name is never support, a conflict or an alert, whatever the similarity.
 - A romanized-only name is never back-converted to Chinese characters; a romanization is a search variant, never a new source name.
 - Names recorded in separate fields are not joined into a full name the source never states.
 - A Chinese–English name relationship is compared only when the source gives both forms for the same person.
@@ -534,7 +534,7 @@ The level of an agreement follows the chance that it occurs by accident: the rar
 | EMPLOYMENT, RELATIONSHIP | explicit, same period | MEDIUM |
 | COMPANY_ASSOCIATION | explicit, same period | LOW (user, 2026-12-09) |
 | OTHER_IDENTIFIER | equal, nature unconfirmed | LOW |
-| NAME, NATIONALITY, GENDER | any | none: hit prerequisite |
+| NAME, NATIONALITY, GENDER | any | none: alert prerequisite |
 
 - An age compatible with the customer's and a role plausible in time have no strength: they are not support.
 - For a person the strengths are worded 唯一 (UNIQUE), 高 (HIGH), 中 (MEDIUM), 低 (LOW) and 無 (NONE: no strength, not support), the code beside the word (the words chosen by the Claude session, the user having left the choice to it, 2026-12-19).
@@ -548,7 +548,7 @@ Applied when no hard conflict fired and no direct match concluded. The first mat
 | 1 | a conflict in DOCUMENT; or, without UNIQUE support, the advisory implausible age at a dated document, a stated age that differs, or a stated birth date in conflict | REVIEW |
 | 2 | UNIQUE support | PROBABLE_MATCH |
 | 3 | HIGH support plus at least one other non-prerequisite support, and no stated gender that differs and no native-script name conflict | PROBABLE_MATCH |
-| 4 | every hit prerequisite EXACT (the name without a native-script name conflict; gender; nationality), DATE_OF_BIRTH support at the finest precision both sides allow, and no DOCUMENT or EMPLOYMENT value in conflict or uncertain, other than not comparable or a possibly overlapping period | PROBABLE_MATCH |
+| 4 | every alert prerequisite EXACT (the name without a native-script name conflict; gender; nationality), DATE_OF_BIRTH support at the finest precision both sides allow, and no DOCUMENT or EMPLOYMENT value in conflict or uncertain, other than not comparable or a possibly overlapping period | PROBABLE_MATCH |
 | 5 | at least one non-prerequisite support | REVIEW |
 | 6 | none | REVIEW |
 
@@ -691,7 +691,7 @@ The structure (which levels exist, how evidence maps to a level, which groups re
 - A name agreement alone never concludes.
 - Names that differ never conclude NO_MATCH: a company may be renamed or translated.
 - A short stem is reviewed at the lowest priority.
-- The name is a hit prerequisite of the pair, as a person's name is.
+- The name is an alert prerequisite of the pair, as a person's name is.
 
 ### Senior managers
 

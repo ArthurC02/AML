@@ -1,6 +1,5 @@
 namespace Aml.StageEval;
 
-/// <summary>Highest annotated non-prior, non-qualified stage. The numeric rank is also reported by NewsEval.</summary>
 internal static class ReferenceStage
 {
     private static readonly string[] Names = ["Unknown", "Alleged", "Wanted", "Indicted", "Dismissed", "Acquitted", "Convicted"];

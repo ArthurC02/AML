@@ -88,12 +88,12 @@ public class StageReadingRequestsTests
         Assert.Equal(["B", "U", "T", "C1"], requests.Select(r => r.ReadingKey));
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
         Assert.Equal(["DJ:N", "DJ:P"], analysis.NotEvaluatedProfiles.Select(k => k.ToString()));
-        Assert.Equal($"WEB:{DocumentId}-1", analysis.Hits[^1].Profile.ProfileKey.ToString());
-        Assert.Equal([ListType.Rca], analysis.Hits.Single(h => h.Profile.ProfileKey.ToString() == "DJ:R").Conditions.Select(c => c.Type));
+        Assert.Equal($"WEB:{DocumentId}-1", analysis.Alerts[^1].Profile.ProfileKey.ToString());
+        Assert.Equal([ListType.Rca], analysis.Alerts.Single(h => h.Profile.ProfileKey.ToString() == "DJ:R").Conditions.Select(c => c.Type));
     }
 
     [Fact]
-    public void A_port_that_reads_the_digests_is_asked_for_every_hit_Profile_with_news_once()
+    public void A_port_that_reads_the_digests_is_asked_for_every_alert_Profile_with_news_once()
     {
         var table = CaseAnalyzer.NewsReadingRequests(Input());
         var candidates = CaseAnalyzer.NewsReadingRequests(CandidatesInput());
@@ -158,7 +158,7 @@ public class StageReadingRequestsTests
             [new(ProfileKey.Of($"WEB:{DocumentId}-1"), person, [person], [], null, [], [], null, [], null, LegalStage.Indicted, StageBasis.Keyword, null, [], [], PersonReadBy.RuleRead)], []);
 
     [Fact]
-    public async Task A_candidate_the_list_search_gives_twice_is_read_once_and_both_hits_take_that_reading()
+    public async Task A_candidate_the_list_search_gives_twice_is_read_once_and_both_alerts_take_that_reading()
     {
         var ct = TestContext.Current.CancellationToken;
         var input = new CaseInput(Subject, [], new Dictionary<ProfileId, SourceProfile> { [new("D")] = Fraud with { ProfileKey = ProfileKey.Of("DJ:D") } },
@@ -170,8 +170,8 @@ public class StageReadingRequestsTests
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf, readings.ToDictionary(r => r.Key, r => r.Value.Stage!));
 
         Assert.Equal("D", request.ReadingKey);
-        Assert.Equal(2, analysis.Hits.Count);
-        Assert.Equal(JsonSerializer.Serialize(analysis.Hits[0].Conditions, AmlJson.Options), JsonSerializer.Serialize(analysis.Hits[1].Conditions, AmlJson.Options));
+        Assert.Equal(2, analysis.Alerts.Count);
+        Assert.Equal(JsonSerializer.Serialize(analysis.Alerts[0].Conditions, AmlJson.Options), JsonSerializer.Serialize(analysis.Alerts[1].Conditions, AmlJson.Options));
         var e = await Assert.ThrowsAsync<ArgumentException>(() => new InProcessNewsStageReadings([], TimeProvider.System).ReadAsync([request, request], TestDates.AsOf, ct));
         Assert.Equal("requests", e.ParamName);
     }

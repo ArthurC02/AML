@@ -57,7 +57,8 @@ public sealed class PlatformSearch(PlatformCall platform, string path, Action<in
         if (r.Title is { } title && (string.IsNullOrWhiteSpace(title) || title.Length > SearchFilter.MaxTitleLength)) return $"{at}.title";
         if (r.Unresolved is { } why && (r.Url is not null || !Unresolvable(why))) return $"{at}.unresolved";
         if (r.Outcome == SearchResultOutcome.NotSubmitted) judged = judged.Outcome == SearchResultOutcome.Allowed ? judged with { Outcome = r.Outcome, DocumentId = null } : judged;
-        return r.Outcome != judged.Outcome ? $"{at}.outcome" : r.DocumentId != judged.DocumentId ? $"{at}.documentId" : null;
+        if (r.Outcome != judged.Outcome) return $"{at}.outcome";
+        return r.DocumentId != judged.DocumentId ? $"{at}.documentId" : null;
     }
 
     private static bool Unresolvable(string why) =>

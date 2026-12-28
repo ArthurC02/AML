@@ -13,9 +13,9 @@ internal static class PairInputs
     internal const string Org = "宏遠投資股份有限公司";
 
     internal static readonly PartialDate Born = new(1980, 5, 20);
-    internal static readonly Document Passport = new("PASSPORT", "P00123456", "TW");
-    internal static readonly Document NationalId = new("TW_NATIONAL_ID", "A123456789");
-    internal static readonly Document StatedId = new("TW_NATIONAL_ID", "A123456789", "TW");
+    internal static readonly PartyIdentification Passport = new("PASSPORT", "P00123456", "TW");
+    internal static readonly PartyIdentification NationalId = new("TW_NATIONAL_ID", "A123456789");
+    internal static readonly PartyIdentification StatedId = new("TW_NATIONAL_ID", "A123456789", "TW");
 
     internal static readonly FellegiSunterParameters NoThresholds =
         FellegiSunterParameters.Default with { Version = "fs-no-thresholds", NoMatchAtOrBelow = null, MatchAtOrAbove = null };

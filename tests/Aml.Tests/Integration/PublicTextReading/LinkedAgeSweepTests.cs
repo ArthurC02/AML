@@ -88,7 +88,7 @@ public sealed class LinkedAgeSweepTests
         var (names, form, marker, markerAfter, beside, _, suffixes) = Forms[random.Next(Forms.Length)];
         var near = Draw(random, random.Next(2, 5));
         var far = beside && random.Next(3) == 0 ? Draw(random, random.Next(0, 3)) : null;
-        var written = far is null ? near : markerAfter ? [.. far, (Year, null), .. near] : [.. near, (Year, null), .. far];
+        var written = Written(near, far, markerAfter);
         var numbers = string.Join("", written.Select((n, k) => k == 0 ? n.Text : Link(random) + n.Text));
         var text = string.Format(CultureInfo.InvariantCulture, form, numbers, suffixes[random.Next(suffixes.Length)]);
         var r = NewsStated.Read(text, names.Split('|'));
@@ -97,6 +97,12 @@ public sealed class LinkedAgeSweepTests
         Assert.True(r.Ages.All(a => a.Uncertain && !a.StatedAtEventTime && a.Upper == a.Age), text);
         Assert.Empty(r.FullFormAges);
         Assert.Equal($"{text} {string.Join(",", Ages(farRead ? [.. near, .. far!] : near).Order())}", $"{text} {string.Join(",", r.Ages.Select(a => a.Age).Order())}");
+    }
+
+    private static List<(string Text, int? Age)> Written(List<(string Text, int? Age)> near, List<(string Text, int? Age)>? far, bool markerAfter)
+    {
+        if (far is null) return near;
+        return markerAfter ? [.. far, (Year, null), .. near] : [.. near, (Year, null), .. far];
     }
 
     private static void CheckAlone(Random random)
@@ -108,12 +114,13 @@ public sealed class LinkedAgeSweepTests
         var separator = separators[random.Next(separators.Length)];
         var durationFirst = marker is not null && !markerAfter && neighbour != Year && random.Next(2) == 0;
         var certain = closed && separator == separators[0] && !durationFirst;
-        var numbers = markerAfter ? $"{neighbour}{separator}{number}" : durationFirst ? $"{neighbour}{separator}{number}" : $"{number}{separator}{neighbour}";
+        var numbers = markerAfter || durationFirst ? $"{neighbour}{separator}{number}" : $"{number}{separator}{neighbour}";
         var text = string.Format(CultureInfo.InvariantCulture, form, numbers, suffixes[random.Next(suffixes.Length)]);
         var r = NewsStated.Read(text, names.Split('|'));
         Assert.True(certain == r.ReadsCompletely, text);
         Assert.True(r.Ages.Concat(r.FullFormAges).All(a => !a.StatedAtEventTime && (a.Upper ?? a.Age) == a.Age), text);
-        Assert.Equal($"{text} {(durationFirst ? "" : $"{age}{(certain ? "" : "?")}")}", $"{text} {Show(r.Ages)}");
+        var stated = certain ? $"{age}" : $"{age}?";
+        Assert.Equal($"{text} {(durationFirst ? "" : stated)}", $"{text} {Show(r.Ages)}");
         Assert.Equal($"{text} {(certain ? $"{age}" : "")}", $"{text} {Show(r.FullFormAges)}");
     }
 

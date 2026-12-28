@@ -61,10 +61,10 @@ public class EntityJurisdictionSweepTests
     {
         var s = new ScreenedSubject(SubjectRole.Customer, null, [Firm], null, null, n.Nationalities, null, null,
             numbers == Numbers.SubjectMissing ? null : new FieldValue(ValidNumber, ValueState.Present), null,
-            address is null ? [] : [new Address("永久地址", "地址", null, address)], n.Findings, PartyType: "法人");
-        var document = new Document("REGISTRATION_NUMBER", numbers == Numbers.Different ? OtherValidNumber : ValidNumber, country) { TypeAsWritten = "統一編號" };
+            address is null ? [] : [new Address("永久地址", "地址", null, address)], Found.Of(n.Findings), PartyType: "法人");
+        var identification = new PartyIdentification("REGISTRATION_NUMBER", numbers == Numbers.Different ? OtherValidNumber : ValidNumber, country) { TypeAsWritten = "統一編號" };
         var p = new SourceProfile(ProfileKey.Of("DJ:9"), null, [sameName ? Firm : OtherFirm], [], ["TW"], [],
-            [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [], [document], RecordType: "Entity");
+            [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [], [identification], RecordType: "Entity");
         return IdentityDecisionPolicy.Decide(s, p, []);
     }
 
@@ -77,9 +77,12 @@ public class EntityJurisdictionSweepTests
         if (!comparable)
             return r.Decision == IdentityDecision.Review && identifier is not (ComparisonStatus.Exact or ComparisonStatus.Conflict)
                 ? null : "REVIEW, the identifiers neither equal nor in conflict: no known and equal jurisdiction";
-        var expected = numbers == Numbers.Different ? (IdentityDecision.Review, ComparisonStatus.Conflict)
-            : jurisdiction == "TW" ? (IdentityDecision.Match, ComparisonStatus.Exact)
-            : (IdentityDecision.ProbableMatch, ComparisonStatus.Exact);
+        var expected = (numbers, jurisdiction) switch
+        {
+            (Numbers.Different, _) => (IdentityDecision.Review, ComparisonStatus.Conflict),
+            (_, "TW") => (IdentityDecision.Match, ComparisonStatus.Exact),
+            _ => (IdentityDecision.ProbableMatch, ComparisonStatus.Exact),
+        };
         return (r.Decision, identifier) == expected ? null : $"{expected.Item1}, identifier {expected.Item2}";
     }
 }

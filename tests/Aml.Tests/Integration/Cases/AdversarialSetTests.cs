@@ -18,7 +18,7 @@ public class AdversarialSetTests
     {
         public bool Realistic => SyntheticCaseGenerator.AdversarialKinds.FirstOrDefault(k => k.Code == Kind)?.Realistic ?? true;
 
-        public bool Matches(DocumentRule rule) => DocumentMatch.Matches(rule, Subject, Outcome.Hit!);
+        public bool Matches(DocumentRule rule) => DocumentMatch.Matches(rule, Subject, Outcome.Alert!);
     }
 
     private static readonly DocumentRule[] AllRules = Enum.GetValues<DocumentRule>();
@@ -30,9 +30,11 @@ public class AdversarialSetTests
 
     private static Row ToRow(PairOutcome o, string kind) => new(kind, o.Truth.SamePerson, o, TxtCaseReader.ReadFiles(o.Case.Files).Subject);
 
-    private static string Code(IdentityResult id) => id.HardConflict is { } h
-        ? h + (id.ReasonCodes.Contains(ReasonCodes.SourceQualityDowngrade) ? "+" + ReasonCodes.SourceQualityDowngrade : "")
-        : id.ReasonCodes[0];
+    private static string Code(IdentityResult id)
+    {
+        if (id.HardConflict is not { } h) return id.ReasonCodes[0];
+        return id.ReasonCodes.Contains(ReasonCodes.SourceQualityDowngrade) ? $"{h}+{ReasonCodes.SourceQualityDowngrade}" : h;
+    }
 
     [Fact]
     public void The_adversarial_generator_is_deterministic_and_separate()
@@ -50,12 +52,12 @@ public class AdversarialSetTests
     public void National_ids_are_format_valid()
     {
         var rows = Rows.Value;
-        var customerIds = rows.Select(r => r.Subject.Document).Where(d => d?.Type == "TW_NATIONAL_ID").Select(d => d!.Number).ToList();
+        var customerIds = rows.Select(r => r.Subject.Identification).Where(d => d?.Type == "TW_NATIONAL_ID").Select(d => d!.Number).ToList();
         Assert.Equal((240, 240), (customerIds.Count, customerIds.Count(TaiwanIds.IsNationalId)));
-        string ListId(Row r) => r.Outcome.Hit!.Profile.Documents!.Single().Number;
+        string ListId(Row r) => r.Outcome.Alert!.Profile.Identifications!.Single().Number;
         var others = rows.Where(r => r.Kind is "NUMBER_ONE_OFF" or "NUMBER_TRANSPOSED").ToList();
-        Assert.Equal((30, 30), (others.Count(r => TaiwanIds.IsNationalId(ListId(r))), others.Count(r => ListId(r) != r.Subject.Document!.Number)));
-        int Differences(Row row) => ListId(row).Zip(row.Subject.Document!.Number).Count(pair => pair.First != pair.Second);
+        Assert.Equal((30, 30), (others.Count(r => TaiwanIds.IsNationalId(ListId(r))), others.Count(r => ListId(r) != r.Subject.Identification!.Number)));
+        int Differences(Row row) => ListId(row).Zip(row.Subject.Identification!.Number).Count(pair => pair.First != pair.Second);
         Assert.All(others.Where(r => r.Kind == "NUMBER_ONE_OFF"), row => Assert.InRange(Differences(row), 1, 2));
         Assert.All(others.Where(r => r.Kind == "NUMBER_TRANSPOSED"), row => Assert.Equal(3, Differences(row)));
         Assert.Equal(0, rows.Where(r => r.Kind == "C_NUMBER_TYPO").Count(r => TaiwanIds.IsNationalId(ListId(r))));
@@ -65,7 +67,7 @@ public class AdversarialSetTests
     public void Every_pair_is_read_and_found()
     {
         var o = Rows.Value.Select(r => r.Outcome).ToList();
-        Assert.Equal((335, 335), (o.Count(x => x.Hit is not null), o.Count(x => x.FieldErrors.Count == 0)));
+        Assert.Equal((335, 335), (o.Count(x => x.Alert is not null), o.Count(x => x.FieldErrors.Count == 0)));
         Assert.Equal(335, o.Count(x => x.ConditionRight));
     }
 
@@ -107,22 +109,22 @@ public class AdversarialSetTests
     public void Product_today_per_kind()
     {
         var (p, n) = (ProbableMatch, NoMatch);
-        Assert.Equal(DecisionsPerKind, Rows.Value.GroupBy(x => (x.Kind, x.Outcome.Hit!.Identity.Decision, Code(x.Outcome.Hit.Identity))).ToDictionary(g => g.Key, g => g.Count()));
+        Assert.Equal(DecisionsPerKind, Rows.Value.GroupBy(x => (x.Kind, x.Outcome.Alert!.Identity.Decision, Code(x.Outcome.Alert.Identity))).ToDictionary(g => g.Key, g => g.Count()));
 
-        var hits = Rows.Value.Select(x => x.Outcome).ToList();
-        Assert.Equal((0, 25, 105), (hits.Count(x => x.Truth.SamePerson && x.Hit!.Identity.Decision == n),
-            hits.Count(x => x.Hit!.PairResult == ScreeningAssessment.NoHit), hits.Count(x => SyntheticMeasure.IsAutomatic(x.Hit?.PairResult))));
-        Assert.Equal((60, 15), (Rows.Value.Count(x => x.Realistic && !x.Same && x.Outcome.Hit!.Identity.Decision == p),
-            Rows.Value.Count(x => !x.Realistic && x.Outcome.Hit!.Identity.Decision == p)));
+        var alerts = Rows.Value.Select(x => x.Outcome).ToList();
+        Assert.Equal((0, 25, 105), (alerts.Count(x => x.Truth.SamePerson && x.Alert!.Identity.Decision == n),
+            alerts.Count(x => x.Alert!.PairResult == ScreeningAssessment.NoHit), alerts.Count(x => SyntheticMeasure.IsAutomatic(x.Alert?.PairResult))));
+        Assert.Equal((60, 15), (Rows.Value.Count(x => x.Realistic && !x.Same && x.Outcome.Alert!.Identity.Decision == p),
+            Rows.Value.Count(x => !x.Realistic && x.Outcome.Alert!.Identity.Decision == p)));
         Assert.Equal(new Dictionary<(string, ComparisonStatus, bool), int>
         {
             [("name:wade-giles-only", ComparisonStatus.Exact, false)] = 5,
             [("name:pinyin-only", ComparisonStatus.Partial, false)] = 5,
             [("name:simplified-only", ComparisonStatus.Exact, true)] = 5,
-        }, hits.Where(x => x.Truth.Tags[0] == "adv:C_NAME_FORM").Select(x => (x.Truth.Tags[1], x.Hit!.Identity.Evidence[EvidenceGroup.Name]))
+        }, alerts.Where(x => x.Truth.Tags[0] == "adv:C_NAME_FORM").Select(x => (x.Truth.Tags[1], x.Alert!.Identity.Evidence[EvidenceGroup.Name]))
             .GroupBy(x => (x.Item1, x.Item2.Status, x.Item2.Detail == Findings.VariantCharacters)).ToDictionary(g => g.Key, g => g.Count()));
-        Assert.Equal(5, hits.Count(x => x.Truth.Tags.Contains("name:pinyin-only") && x.Hit!.Identity.Evidence[EvidenceGroup.Name].Detail == Findings.RomanizationVariant));
-        Assert.Equal(5, hits.Count(x => x.Truth.Tags.Contains("name:wade-giles-only") && !x.Case.Subject.Names.Contains(x.Truth.Fields.Names[0], StringComparer.OrdinalIgnoreCase)));
+        Assert.Equal(5, alerts.Count(x => x.Truth.Tags.Contains("name:pinyin-only") && x.Alert!.Identity.Evidence[EvidenceGroup.Name].Detail == Findings.RomanizationVariant));
+        Assert.Equal(5, alerts.Count(x => x.Truth.Tags.Contains("name:wade-giles-only") && !x.Case.Subject.Names.Contains(x.Truth.Fields.Names[0], StringComparer.OrdinalIgnoreCase)));
     }
 
     [Fact]
@@ -154,8 +156,8 @@ public class AdversarialSetTests
         var limit = Rows.Value.Where(r => !r.Realistic).ToList();
         Assert.Equal(new (int, int)[] { (0, 50), (0, 20), (0, 20), (0, 10), (0, 10) }, AllRules.Select(rule => Totals(limit, rule)));
 
-        var existing = SyntheticEndToEndSet.Set.Value.Outcomes.Where(o => o.Hit is not null).Select(o => ToRow(o, o.Truth.Kind.ToString())).ToList();
-        var own = existing.Where(r => r.Same && r.Outcome.Case.Subject.DocumentNumber is { } n && r.Outcome.Truth.Fields.DocumentNumbers.Contains(n)).ToList();
+        var existing = SyntheticEndToEndSet.Set.Value.Outcomes.Where(o => o.Alert is not null).Select(o => ToRow(o, o.Truth.Kind.ToString())).ToList();
+        var own = existing.Where(r => r.Same && r.Outcome.Case.Subject.IdentificationNumber is { } n && r.Outcome.Truth.Fields.IdentificationNumbers.Contains(n)).ToList();
         Assert.Equal(new (int, int)[] { (7, 0), (7, 0), (7, 0), (5, 0), (5, 0) }, AllRules.Select(rule => Totals(existing, rule)));
         Assert.Equal((7, 5, 5), (own.Count, own.Count(r => DocumentMatch.AgreesExactly(r.Outcome.Case.Subject.Dob, r.Outcome.Truth.Fields.Dobs)),
             own.Count(r => r.Outcome.Case.Subject.Dob is { } d && r.Outcome.Truth.Fields.Dobs.Any(x => !d.IsMoreThanYearsApart(x, EvidenceBuilder.DobToleranceYears)))));
@@ -164,8 +166,8 @@ public class AdversarialSetTests
     [Fact]
     public void The_product_matches_the_60_realistic_customers_and_the_20_reissued_number_strangers_at_the_known_limit()
     {
-        Assert.All(Rows.Value, row => Assert.Equal(row.Matches(DocumentRule.BPrime), row.Outcome.Hit!.Identity.Decision == IdentityDecision.Match));
-        var matches = Rows.Value.Where(r => r.Outcome.Hit!.Identity.Decision == IdentityDecision.Match).ToList();
+        Assert.All(Rows.Value, row => Assert.Equal(row.Matches(DocumentRule.BPrime), row.Outcome.Alert!.Identity.Decision == IdentityDecision.Match));
+        var matches = Rows.Value.Where(r => r.Outcome.Alert!.Identity.Decision == IdentityDecision.Match).ToList();
         Assert.Equal((60, 0), (matches.Count(r => r.Realistic && r.Same), matches.Count(r => r.Realistic && !r.Same)));
         Assert.Equal(new Dictionary<string, int> { ["RECYCLED_BARE"] = 10, ["RECYCLED_SAME_YEAR"] = 10 },
             matches.Where(r => !r.Realistic && !r.Same).GroupBy(r => r.Kind).ToDictionary(g => g.Key, g => g.Count()));
@@ -175,9 +177,9 @@ public class AdversarialSetTests
     public void The_product_decides_133_of_359_end_to_end_pairs_with_seven_correct_matches()
     {
         var (_, outcomes) = SyntheticEndToEndSet.Set.Value;
-        var matches = outcomes.Where(o => o.Hit?.Identity.Decision == IdentityDecision.Match).ToList();
+        var matches = outcomes.Where(o => o.Alert?.Identity.Decision == IdentityDecision.Match).ToList();
         Assert.Equal((359, 7, 0, 133), (outcomes.Count, matches.Count(o => o.Truth.SamePerson), matches.Count(o => !o.Truth.SamePerson),
-            outcomes.Count(o => SyntheticMeasure.IsAutomatic(o.Hit?.PairResult))));
-        Assert.All(matches, o => Assert.Equal(ScreeningAssessment.Hit, o.Hit!.PairResult));
+            outcomes.Count(o => SyntheticMeasure.IsAutomatic(o.Alert?.PairResult))));
+        Assert.All(matches, o => Assert.Equal(ScreeningAssessment.Hit, o.Alert!.PairResult));
     }
 }

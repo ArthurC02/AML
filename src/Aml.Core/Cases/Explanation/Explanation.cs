@@ -31,8 +31,8 @@ public sealed record ExplanationSummary(
     [property: Description("關鍵佐證或缺口")] string KeyEvidenceOrGaps,
     [property: Description("結論：身分判斷、對外結果、理由碼與第 22 條建議")] string Conclusion);
 
-public sealed record HitExplanation(
-    [property: Description("hit 編號，從 1 開始")] int HitNumber,
+public sealed record AlertExplanation(
+    [property: Description("警示編號，從 1 開始")] int AlertNumber,
     [property: Description("受檢對象：客戶或關聯人（關係）與姓名")][property: Sensitivity(Sensitivity.Personal)] string ScreenedSubject,
     [property: Description("名單編號（/api/v1/profiles 路由使用）")] ProfileId ProfileId,
     [property: Description("名單鍵（DJ:<名單編號>）")] ProfileKey ProfileKey,
@@ -83,7 +83,7 @@ public sealed record ExplanationSource(
 
 public sealed record CaseExplanation(
     [property: Description("案件層級結果")] ScreeningAssessment CaseResult,
-    [property: Description("每組受檢對象與名單的解釋")] IReadOnlyList<HitExplanation> Hits,
+    [property: Description("每組受檢對象與名單的解釋")] IReadOnlyList<AlertExplanation> Alerts,
     [property: Description("缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵")] IReadOnlyList<ProfileKey> NotEvaluatedProfiles,
     [property: Description("自輸入檔讀入的舊決定，從不成為系統判斷")] IReadOnlyList<ImportedDecision> ImportedDecisions,
     [property: Description("與前一個生效 revision 的差異；之前沒有生效的 revision 時為 null")] IReadOnlyList<PairChange>? ChangesFromPreviousRevision,

@@ -11,7 +11,10 @@ namespace Aml.MatchEval;
 
 internal static class EntityMeasure
 {
+    private static readonly string[] ProbableMatchKinds = ["two-numbers", "invalid-check", "vessel", "generic-label"];
+
     private sealed record Pair(string Kind, bool Same, IdentityDecision? Decision, string? FirstReason, string? Route);
+    private sealed record RetrievalSummary(int Retrieved, int NotRetrieved, int OrgStem, int EntityNameAgreement);
 
     internal static object Run(IReadOnlyDictionary<string, string> options, CancellationToken token)
     {
@@ -24,6 +27,11 @@ internal static class EntityMeasure
             token.ThrowIfCancellationRequested();
             return Observe(row.Kind, row.Case);
         }).ToArray();
+        return Summarize(pairs);
+    }
+
+    private static object Summarize(Pair[] pairs)
+    {
         var byKind = pairs.GroupBy(p => p.Kind).OrderBy(g => g.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => new
         {
             pairs = g.Count(),
@@ -42,16 +50,17 @@ internal static class EntityMeasure
             pairs = pairs.Length,
             decided,
             byKind,
-            retrieval = pairs.Where(p => SearchesByStem(p.Kind)).GroupBy(p => p.Kind)
-                .OrderBy(g => g.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => new
-                {
-                    retrieved = g.Count(p => p.Route is not null),
-                    notRetrieved = g.Count(p => p.Route is null),
-                    orgStem = g.Count(p => p.Route == ProfileIndex.OrganisationStem),
-                    entityNameAgreement = g.Count(p => p.FirstReason == ReasonCodes.EntityNameAgreement)
-                })
+            retrieval = SummarizeRetrieval(pairs)
         };
     }
+
+    private static Dictionary<string, RetrievalSummary> SummarizeRetrieval(Pair[] pairs) =>
+        pairs.Where(p => SearchesByStem(p.Kind)).GroupBy(p => p.Kind)
+            .OrderBy(g => g.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => new RetrievalSummary(
+                g.Count(p => p.Route is not null),
+                g.Count(p => p.Route is null),
+                g.Count(p => p.Route == ProfileIndex.OrganisationStem),
+                g.Count(p => p.FirstReason == ReasonCodes.EntityNameAgreement)));
 
     private static bool SearchesByStem(string kind) => kind is EntityWorld.LongStem or EntityWorld.ShortStem;
 
@@ -62,16 +71,22 @@ internal static class EntityMeasure
         string? route = null;
         if (SearchesByStem(kind))
         {
-            var candidates = ListSearch.Candidates(new ProfileIndex(input.Profiles.Values), input.Subject, IdentityDecisionPolicy.SearchDocuments(input.Subject));
+            var candidates = ListSearch.Candidates(new ProfileIndex(input.Profiles.Values), input.Subject, IdentityDecisionPolicy.SearchIdentifications(input.Subject));
             route = candidates.SingleOrDefault()?.Route;
             input = input with { Rows = [], Retrieved = ListSearch.Of(1, candidates) };
         }
-        var hits = CaseAnalyzer.Analyze(input, SyntheticAssumptions.Default.AsOf, CaseLoad.Stages(input)).Hits;
-        var identity = SearchesByStem(kind) ? hits.SingleOrDefault()?.Identity : hits.Single().Identity;
+        var alerts = CaseAnalyzer.Analyze(input, SyntheticAssumptions.Default.AsOf, CaseLoad.Stages(input)).Alerts;
+        var identity = SearchesByStem(kind) ? alerts.SingleOrDefault()?.Identity : alerts.Single().Identity;
         return new(kind, same, identity?.Decision, identity?.ReasonCodes[0], route);
     }
 
     internal static void SelfCheck()
+    {
+        CheckSingleKinds();
+        CheckCohort();
+    }
+
+    private static void CheckSingleKinds()
     {
         var random = new Random(EntityWorld.RegressionSeed);
         Pair Read(string kind) => Observe(kind, EntityWorld.Create(kind, random));
@@ -82,7 +97,7 @@ internal static class EntityMeasure
             throw new InvalidDataException("A missing registration number must not identify the entity.");
         if (Read("different").Decision is IdentityDecision.Match or IdentityDecision.NoMatch)
             throw new InvalidDataException("Different registration numbers must leave the entity pair undecided.");
-        foreach (var kind in new[] { "two-numbers", "invalid-check", "vessel", "generic-label" })
+        foreach (var kind in ProbableMatchKinds)
             if (Read(kind).Decision != IdentityDecision.ProbableMatch)
                 throw new InvalidDataException($"Expected PROBABLE_MATCH for the generated {kind} pair.");
         if (Read("proprietor").Decision == IdentityDecision.Match)
@@ -92,6 +107,10 @@ internal static class EntityMeasure
             throw new InvalidDataException("A matching organisation stem must retrieve the Profile for a name-only REVIEW.");
         if (Read(EntityWorld.ShortStem) is not { Route: null, Decision: null })
             throw new InvalidDataException("A short organisation stem must leave the Profile unretrieved.");
+    }
+
+    private static void CheckCohort()
+    {
         var table = WorldComposition.Load(null);
         string[] Kinds(int? seed) => EntityWorld.Generate(120, seed, table).Select(row => row.Kind).Order(StringComparer.Ordinal).ToArray();
         var sampled = Kinds(42);

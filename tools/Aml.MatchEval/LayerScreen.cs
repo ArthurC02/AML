@@ -31,7 +31,8 @@ internal static partial class LayerScreen
         var key = NameTerms.Key(raw);
         var tokens = NameTerms.Tokens(raw);
         var surname = NameTerms.IsCjk(key) ? config.Compounds.FirstOrDefault(s => key.StartsWith(NameTerms.Key(s), StringComparison.Ordinal))
-            ?? key.EnumerateRunes().First().ToString() : raw.Contains(',') ? NameTerms.Key(raw.Split(',')[0]) : tokens.LastOrDefault() ?? "";
+            ?? key.EnumerateRunes().First().ToString() : WesternSurname();
+        string WesternSurname() => raw.Contains(',') ? NameTerms.Key(raw.Split(',')[0]) : tokens.LastOrDefault() ?? "";
         var shape = config.Shape.Where(g => surname.Length > 0 && g.EnumerateRunes().Any(r => r.ToString() == surname));
         string[] surnames = surname.Length == 0 ? [] : [surname, .. Romanization.ReadingKeys(surname), .. shape];
         return new(raw, key, NameTerms.Grams(key), tokens, surnames, NameComparison.ExactKeys(raw).ToHashSet(StringComparer.Ordinal), NameTerms.ReadingKeys(raw));
@@ -53,19 +54,23 @@ internal static partial class LayerScreen
 
     private static int Grade(Form[] own, Form[] other, Parameters config)
     {
-        int best = 0;
-        foreach (var a in own)
-            foreach (var b in other)
-            {
-                var grade = a.Exact.Overlaps(b.Exact) ? a.Raw == b.Raw || NameComparison.CompareNames([a.Raw], [b.Raw]).Detail == null ? 5 : 4
-                    : a.Readings.Overlaps(b.Readings) ? 3
-                    : OneEdit(a.Key, b.Key) || SimilarGlyph(a.Key, b.Key, config.Near) ? 2
-                    : Math.Min(a.Key.EnumerateRunes().Count(), b.Key.EnumerateRunes().Count()) >= config.Partial &&
-                        (a.Key.Contains(b.Key, StringComparison.Ordinal) || b.Key.Contains(a.Key, StringComparison.Ordinal)) ? 1 : 0;
-                best = Math.Max(grade, best);
-                if (grade == 5) return best;
-            }
+        var best = 0;
+        foreach (var grade in own.SelectMany(a => other.Select(b => Grade(a, b, config))))
+        {
+            best = Math.Max(grade, best);
+            if (grade == 5) return best;
+        }
         return best;
+    }
+
+    private static int Grade(Form a, Form b, Parameters config)
+    {
+        if (a.Exact.Overlaps(b.Exact))
+            return a.Raw == b.Raw || NameComparison.CompareNames([a.Raw], [b.Raw]).Detail == null ? 5 : 4;
+        if (a.Readings.Overlaps(b.Readings)) return 3;
+        if (OneEdit(a.Key, b.Key) || SimilarGlyph(a.Key, b.Key, config.Near)) return 2;
+        return Math.Min(a.Key.EnumerateRunes().Count(), b.Key.EnumerateRunes().Count()) >= config.Partial &&
+            (a.Key.Contains(b.Key, StringComparison.Ordinal) || b.Key.Contains(a.Key, StringComparison.Ordinal)) ? 1 : 0;
     }
 
     private static bool SimilarGlyph(string a, string b, string[] groups)

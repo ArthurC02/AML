@@ -7,10 +7,14 @@ namespace Aml.Tests.Integration.SharedKernel;
 [Integration(typeof(TextFolding), typeof(TextCharacters), typeof(TextSpacing))]
 public class TextCleaningSweepTests
 {
-    private static string ReadingFoldReference(string s) => string.Concat(s.Select(c =>
-        c is (>= '０' and <= '９') or (>= 'Ａ' and <= 'Ｚ') or (>= 'ａ' and <= 'ｚ') ? (char)(c - 0xFEE0)
-        : c is >= (char)0xF900 and <= (char)0xFAFF && c.ToString().Normalize(NormalizationForm.FormKC) is { Length: 1 } n ? n[0]
-        : c));
+    private static string ReadingFoldReference(string s) => string.Concat(s.Select(FoldReference));
+
+    private static char FoldReference(char c) => c switch
+    {
+        (>= '０' and <= '９') or (>= 'Ａ' and <= 'Ｚ') or (>= 'ａ' and <= 'ｚ') => (char)(c - 0xFEE0),
+        >= (char)0xF900 and <= (char)0xFAFF when c.ToString().Normalize(NormalizationForm.FormKC) is { Length: 1 } n => n[0],
+        _ => c,
+    };
 
     [Fact]
     public void For_reading_is_the_per_character_fold()

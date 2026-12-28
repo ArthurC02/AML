@@ -36,7 +36,7 @@ public sealed partial class SyntheticCaseGenerator
             ("國家資料", "編號\t類型\t國家", p.Citizenship.Count > 0 ? ["1\tCitizenship\tTaiwan"] : []),
             ("地址", "編號\t地址\t城市\t國家", p.Address is not null ? [$"1\t{p.Address}\t-\tTaiwan"] : []),
             ("日期", "編號\t類型\t日期", [.. p.Dobs.Select((d, i) => $"{i + 1}\tDate of Birth\t{Precisely(d)}")]),
-            ("身分證明", "編號\t類型\t號碼\t國家", [.. p.Documents.Select((d, i) => $"{i + 1}\t{d.Type}\t{d.Number}\tTaiwan")]),
+            ("身分證明", "編號\t類型\t號碼\t國家", [.. p.Identifications.Select((d, i) => $"{i + 1}\t{d.Type}\t{d.Number}\tTaiwan")]),
             ("職位", "編號\t職位\t組織\t起始日期\t結束日期", p.Roles),
             ("關係人", "編號\tProfile_ID\t姓名\t類型\t關係", p.Relationships),
             ("類別", "編號\t描述1\t描述2", [$"1\t{p.Category.Main}\t{p.Category.Sub ?? ""}"]),

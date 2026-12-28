@@ -10,29 +10,29 @@ namespace Aml.Tests.Integration.Cases;
 [Integration(typeof(ExplanationBuilder))]
 public class ExplanationGoldenTests
 {
-    private static HitExplanation Hit(string gc, int index = 0)
+    private static AlertExplanation Alert(string gc, int index = 0)
     {
         var input = TxtCaseReader.Read(GoldenCaseFiles.Folder(gc));
-        return ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Hits[index];
+        return ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Alerts[index];
     }
 
     private static readonly string[] FixedOrder = ["中文姓名", "英文姓名", "國籍／所在地國家", "年齡（出生日期）", "性別", "證件號碼／統編", "地址", "職業／任職機構", "其他可識別身分資訊"];
 
-    private static ComparisonRow Row(HitExplanation h, string field) => h.Comparison.Single(r => r.Field == field);
+    private static ComparisonRow Row(AlertExplanation h, string field) => h.Comparison.Single(r => r.Field == field);
 
     [Fact]
     public void Comparison_table_has_the_fixed_order_in_every_case()
     {
         foreach (var gc in new[] { "GC-01", "GC-02", "GC-03", "GC-11", "GC-12" })
-            Assert.Equal(FixedOrder, Hit(gc).Comparison.Select(r => r.Field));
+            Assert.Equal(FixedOrder, Alert(gc).Comparison.Select(r => r.Field));
     }
 
     [Fact]
     public void GC11_shows_year_only_agreement_variant_names_and_the_gap()
     {
-        var h = Hit("GC-11");
+        var h = Alert("GC-11");
 
-        Assert.Equal(1, h.HitNumber);
+        Assert.Equal(1, h.AlertNumber);
         Assert.Equal(["鐘仁聲", "钟仁声"], h.MatchedNames);
         Assert.Equal(Exact, Row(h, "中文姓名").Status);
         Assert.Contains("鍾任聲", Row(h, "中文姓名").ProfileValue, StringComparison.Ordinal);
@@ -55,7 +55,7 @@ public class ExplanationGoldenTests
     [Fact]
     public void GC12_shows_related_party_no_support_and_reference_number_not_a_document()
     {
-        var h = Hit("GC-12");
+        var h = Alert("GC-12");
 
         Assert.Equal("關聯人（帳戶持有人的法定代理人） 陳志明", h.ScreenedSubject);
         Assert.Empty(h.Support);
@@ -74,7 +74,7 @@ public class ExplanationGoldenTests
         Assert.DoesNotContain("B123456780", System.Text.Json.JsonSerializer.Serialize(h), StringComparison.Ordinal);
     }
 
-    private static void AssertSourcesOfGc12(HitExplanation h) =>
+    private static void AssertSourcesOfGc12(AlertExplanation h) =>
         Assert.Collection(h.Sources,
             s =>
             {
@@ -98,7 +98,7 @@ public class ExplanationGoldenTests
     [Fact]
     public void GC01_shows_the_hard_conflict_and_the_dated_role()
     {
-        var h = Hit("GC-01");
+        var h = Alert("GC-01");
 
         Assert.Equal(ReasonCodes.ImpossibleAgeAtReportedEvent, h.HardConflict);
         Assert.Null(h.Stage3Row);
@@ -106,7 +106,7 @@ public class ExplanationGoldenTests
         Assert.Contains("董事長，宏遠投資股份有限公司（1990-07 起）", Row(h, "職業／任職機構").ProfileValue, StringComparison.Ordinal);
         Assert.Equal("硬衝突 IMPOSSIBLE_AGE_AT_REPORTED_EVENT，足以排除。除姓名、國籍、性別等前提條件外，沒有任何佐證。", h.Summary.KeyEvidenceOrGaps);
         Assert.Contains("身分判斷：不是同一人（NO_MATCH，第一階段硬衝突", h.Summary.Conclusion, StringComparison.Ordinal);
-        Assert.All([h, Hit("GC-01", 1)], x =>
+        Assert.All([h, Alert("GC-01", 1)], x =>
         {
             Assert.Equal((false, null), (x.AttachedNews, x.NewsDigest));
             Assert.Contains("判定為 ADVERSE_MEDIA", x.Summary.ExternalData, StringComparison.Ordinal);
@@ -116,7 +116,7 @@ public class ExplanationGoldenTests
     [Fact]
     public void GC03_shows_name_match_after_diacritic_folding_and_address_as_soft_difference()
     {
-        var h = Hit("GC-03");
+        var h = Alert("GC-03");
 
         Assert.Equal(Exact, Row(h, "英文姓名").Status);
         Assert.Equal(SubjectMissing, Row(h, "中文姓名").Status);
@@ -131,7 +131,7 @@ public class ExplanationGoldenTests
     [Fact]
     public void GC03_lists_what_a_document_or_full_dob_would_change()
     {
-        var h = Hit("GC-03");
+        var h = Alert("GC-03");
 
         Assert.Equal(4, h.Stage3Row);
         Assert.Equal(
@@ -149,7 +149,7 @@ public class ExplanationGoldenTests
     [Fact]
     public void GC12_names_the_profile_cites_sources_by_ref_and_lists_related_parties()
     {
-        var h = Hit("GC-12");
+        var h = Alert("GC-12");
 
         Assert.Contains(h.ProfileName!, Row(h, "中文姓名").ProfileValue + Row(h, "英文姓名").ProfileValue, StringComparison.Ordinal);
         Assert.Equal(["S1", "S2", "S3"], h.Sources.Select(s => s.Ref));

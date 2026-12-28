@@ -11,7 +11,7 @@
           "Cases"
         ],
         "summary": "Create a Case from the export files and run the first analysis; 201 when created, 200 when it already existed",
-        "description": "Send multipart form fields subjectRef, triggerEventId and files (案件資訊*.txt, 名單資料_<id>.txt, the customer or related-party files and any 新聞資訊_<id>.txt or 新聞資訊<n>_<id>.txt, or the same pages as HTML), or JSON {subjectRef, triggerEventId, files: {name: text}} as one batch item. documentIds (a repeated form field, or a JSON array) names received pages (POST /api/v1/documents) to screen the subject against as well: each person on a page whose name is EXACT against the subject's becomes a hit with profileKey WEB:<documentId>-<n> (retrieval mode SOURCE_PAGE); every person is listed in the revision's pages, candidate or not. The page version used is kept with the Case's input, so a re-analysis reads the same text. A page still PENDING is DOCUMENT_NOT_READY (409); an unknown, REFUSED or FAILED page is DOCUMENT_UNUSABLE (400). pageUrls (a repeated form field, or a JSON array, at most 500) gives the URLs of pages to screen the subject against without waiting for them: all are submitted in one call as POST /api/v1/documents submits them, each page already READ is pinned in the first revision as a documentIds page is, and the Case is analysed at once; the pages still being read are pinned by the Case's PIN_CASE_DOCUMENTS job once they settle (or CaseDocuments:MaxWaitMinutes has passed), as one new revision. A URL that breaks a rule, or more than 500, refuses the request with 400 INVALID_REQUEST, errors[] giving each URL's index and the rule, never the URL. The answer's pageUrls counts the pages pinned, still being read and not read; documentPinning is the Case's job (status PENDING or RUNNING while pages are being read); each URL's outcome is the revision's result.requestedDocuments (page id, status, use). searchList=true (a form field, or a JSON boolean) also searches the list database for the subject: every Profile holding the subject's document, or with an alias whose name key or whole-name reading equals one of the subject's names, becomes a hit (retrieval mode INDEX_SEARCH), at most 100, the rest listed as not evaluated; the candidates found and each one's Profile text are kept with the Case's input (名單搜尋.json, 名單資料_<id>.txt; the bank's file of a candidate-table row wins; a Profile or news file for a Profile outside the table is INPUT_UNREADABLE, NOT_IN_CASE_TABLE), so a re-analysis screens the same candidates. A 名單資料_<id> file whose body declares another Profile_ID is INPUT_UNREADABLE, PROFILE_ID_MISMATCH. With searchList, a list still being imported answers 503 LIST_CHANGING with Retry-After; the same request can be sent again. With Platform:Url set, a public-data platform that cannot read the attached news or answer for a named page (unreachable, past its timeout, a server error) answers 503 PLATFORM_UNAVAILABLE and writes no revision; the same request can be sent again. The Case information and subject files stay required. One Case per alert (trigger event and subject): repeating the same triggerEventId and subjectRef returns the existing Case with 200; a Case whose first analysis failed has no revision yet and is still being created, so the request that writes its first revision answers 201 with Location. Returns the Case summary with links to its hits and its full revision. Example: GC-03 gives result REVIEW with one hit, DJ:90000031, identityDecision PROBABLE_MATCH.",
+        "description": "Send multipart form fields subjectRef, triggerEventId and files (案件資訊*.txt, 名單資料_<id>.txt, the customer or related-party files and any 新聞資訊_<id>.txt or 新聞資訊<n>_<id>.txt, or the same pages as HTML), or JSON {subjectRef, triggerEventId, files: {name: text}} as one batch item. documentIds (a repeated form field, or a JSON array) names received pages (POST /api/v1/documents) to screen the subject against as well: each person on a page whose name is EXACT against the subject's becomes an alert with profileKey WEB:<documentId>-<n> (retrieval mode SOURCE_PAGE); every person is listed in the revision's pages, candidate or not. The page version used is kept with the Case's input, so a re-analysis reads the same text. A page still PENDING is DOCUMENT_NOT_READY (409); an unknown, REFUSED or FAILED page is DOCUMENT_UNUSABLE (400). pageUrls (a repeated form field, or a JSON array, at most 500) gives the URLs of pages to screen the subject against without waiting for them: all are submitted in one call as POST /api/v1/documents submits them, each page already READ is pinned in the first revision as a documentIds page is, and the Case is analysed at once; the pages still being read are pinned by the Case's PIN_CASE_DOCUMENTS job once they settle (or CaseDocuments:MaxWaitMinutes has passed), as one new revision. A URL that breaks a rule, or more than 500, refuses the request with 400 INVALID_REQUEST, errors[] giving each URL's index and the rule, never the URL. The answer's pageUrls counts the pages pinned, still being read and not read; documentPinning is the Case's job (status PENDING or RUNNING while pages are being read); each URL's outcome is the revision's result.requestedDocuments (page id, status, use). searchList=true (a form field, or a JSON boolean) also searches the list database for the subject: every Profile holding the subject's document, or with an alias whose name key or whole-name reading equals one of the subject's names, becomes an alert (retrieval mode INDEX_SEARCH), at most 100, the rest listed as not evaluated; the candidates found and each one's Profile text are kept with the Case's input (名單搜尋.json, 名單資料_<id>.txt; the bank's file of a candidate-table row wins; a Profile or news file for a Profile outside the table is INPUT_UNREADABLE, NOT_IN_CASE_TABLE), so a re-analysis screens the same candidates. A 名單資料_<id> file whose body declares another Profile_ID is INPUT_UNREADABLE, PROFILE_ID_MISMATCH. With searchList, a list still being imported answers 503 LIST_CHANGING with Retry-After; the same request can be sent again. With Platform:Url set, a public-data platform that cannot read the attached news or answer for a named page (unreachable, past its timeout, a server error) answers 503 PLATFORM_UNAVAILABLE and writes no revision; the same request can be sent again. The Case information and subject files stay required. One Case per trigger event and subject: repeating the same triggerEventId and subjectRef returns the existing Case with 200; a Case whose first analysis failed has no revision yet and is still being created, so the request that writes its first revision answers 201 with Location. Returns the Case summary with links to its alerts and its full revision. Example: GC-03 gives result REVIEW with one alert, DJ:90000031, identityDecision PROBABLE_MATCH.",
         "operationId": "createCase",
         "requestBody": {
           "content": {
@@ -139,24 +139,24 @@
                 "example": {
                   "caseId": "0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03",
                   "subjectRef": "CUST-REF-0003",
-                  "triggerEventId": "ALERT-0003",
+                  "triggerEventId": "EVENT-0003",
                   "status": "IN_REVIEW",
                   "currentRevision": 1,
                   "effectiveRevision": 1,
                   "effectiveAt": "2026-11-04T00:00:00+00:00",
                   "newerRevisionIncomplete": false,
                   "result": "REVIEW",
-                  "conclusion": "案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個",
-                  "hits": [
+                  "conclusion": "案件結果 待審核（REVIEW，revision 1）：1 個警示，待審核 1 個",
+                  "alerts": [
                     {
-                      "hitNumber": 1,
+                      "alertNumber": 1,
                       "profileId": "90000031",
                       "profileKey": "DJ:90000031",
                       "profileName": "王大明",
                       "pairResult": "REVIEW",
                       "reviewPriority": "HIGH",
                       "identityDecision": "PROBABLE_MATCH",
-                      "link": "/api/v1/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/hits/1?revision=1&view=summary"
+                      "link": "/api/v1/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/alerts/1?revision=1&view=summary"
                     }
                   ],
                   "revision": "/api/v1/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/revisions/1",
@@ -175,24 +175,24 @@
                 "example": {
                   "caseId": "0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03",
                   "subjectRef": "CUST-REF-0003",
-                  "triggerEventId": "ALERT-0003",
+                  "triggerEventId": "EVENT-0003",
                   "status": "IN_REVIEW",
                   "currentRevision": 1,
                   "effectiveRevision": 1,
                   "effectiveAt": "2026-11-04T00:00:00+00:00",
                   "newerRevisionIncomplete": false,
                   "result": "REVIEW",
-                  "conclusion": "案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個",
-                  "hits": [
+                  "conclusion": "案件結果 待審核（REVIEW，revision 1）：1 個警示，待審核 1 個",
+                  "alerts": [
                     {
-                      "hitNumber": 1,
+                      "alertNumber": 1,
                       "profileId": "90000031",
                       "profileKey": "DJ:90000031",
                       "profileName": "王大明",
                       "pairResult": "REVIEW",
                       "reviewPriority": "HIGH",
                       "identityDecision": "PROBABLE_MATCH",
-                      "link": "/api/v1/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/hits/1?revision=1&view=summary"
+                      "link": "/api/v1/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/alerts/1?revision=1&view=summary"
                     }
                   ],
                   "revision": "/api/v1/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/revisions/1",
@@ -491,8 +491,8 @@
         "tags": [
           "Cases"
         ],
-        "summary": "One Case: view=full (default) with the full record of its effective revision, view=summary with the result, a conclusion and one line per hit",
-        "description": "view=full returns the Case and the full record of its effective revision: result, explanation, lineage and data quality, with identifier values. Both views give documentPinning, the Case's PIN_CASE_DOCUMENTS job, when it was given pageUrls still being read. view=summary holds no identifier values and, of personal data, only names; hits are ordered by review priority, at most 10 are listed and the rest counted in omitted. A result with no hit is not nobody found while judgmentLookup, the latest judgment lookup's status, complete, incomplete codes and coverage, is not complete, or webSearch, the latest search's status and documentsNotRead, is not COMPLETED with 0; each is absent when the Case never asked for one. Example (view=summary): GC-03 gives result REVIEW with one hit, DJ:90000031, identityDecision PROBABLE_MATCH.",
+        "summary": "One Case: view=full (default) with the full record of its effective revision, view=summary with the result, a conclusion and one line per alert",
+        "description": "view=full returns the Case and the full record of its effective revision: result, explanation, lineage and data quality, with identifier values. Both views give documentPinning, the Case's PIN_CASE_DOCUMENTS job, when it was given pageUrls still being read. view=summary holds no identifier values and, of personal data, only names; alerts are ordered by review priority, at most 10 are listed and the rest counted in omitted. A result with no alert is not nobody found while judgmentLookup, the latest judgment lookup's status, complete, incomplete codes and coverage, is not complete, or webSearch, the latest search's status and documentsNotRead, is not COMPLETED with 0; each is absent when the Case never asked for one. Example (view=summary): GC-03 gives result REVIEW with one alert, DJ:90000031, identityDecision PROBABLE_MATCH.",
         "operationId": "getCase",
         "parameters": [
           {
@@ -552,24 +552,24 @@
                     "value": {
                       "caseId": "0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03",
                       "subjectRef": "CUST-REF-0003",
-                      "triggerEventId": "ALERT-0003",
+                      "triggerEventId": "EVENT-0003",
                       "status": "IN_REVIEW",
                       "currentRevision": 1,
                       "effectiveRevision": 1,
                       "effectiveAt": "2026-11-04T00:00:00+00:00",
                       "newerRevisionIncomplete": false,
                       "result": "REVIEW",
-                      "conclusion": "案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個",
-                      "hits": [
+                      "conclusion": "案件結果 待審核（REVIEW，revision 1）：1 個警示，待審核 1 個",
+                      "alerts": [
                         {
-                          "hitNumber": 1,
+                          "alertNumber": 1,
                           "profileId": "90000031",
                           "profileKey": "DJ:90000031",
                           "profileName": "王大明",
                           "pairResult": "REVIEW",
                           "reviewPriority": "HIGH",
                           "identityDecision": "PROBABLE_MATCH",
-                          "link": "/api/v1/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/hits/1?revision=1&view=summary"
+                          "link": "/api/v1/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/alerts/1?revision=1&view=summary"
                         }
                       ],
                       "revision": "/api/v1/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/revisions/1",
@@ -593,14 +593,14 @@
         }
       }
     },
-    "/api/v1/cases/{caseId}/hits/{hit}": {
+    "/api/v1/cases/{caseId}/alerts/{alert}": {
       "get": {
         "tags": [
           "Cases"
         ],
-        "summary": "One hit of the effective revision (or ?revision=): view=detail (default) with the full explanation, view=summary without compared values",
-        "description": "view=detail returns the hit explanation with the compared subject and Profile values. view=summary gives the decisive evidence, reason codes and wouldChangeIf without values. wouldChangeIf names the stage 3 row a comparable document or full DOB would move the identity decision to; it never states an external result. Codes are explained at /api/v1/codes/{code}. Example (view=summary): GC-03 hit 1 has sourceConditions [OFFICIAL_WANTED_LIST], identityDecision PROBABLE_MATCH at stage 3 row 4 and pairResult REVIEW.",
-        "operationId": "getHit",
+        "summary": "One alert of the effective revision (or ?revision=): view=detail (default) with the full explanation, view=summary without compared values",
+        "description": "view=detail returns the alert explanation with the compared subject and Profile values. view=summary gives the decisive evidence, reason codes and wouldChangeIf without values. wouldChangeIf names the stage 3 row a comparable document or full DOB would move the identity decision to; it never states an external result. Codes are explained at /api/v1/codes/{code}. Example (view=summary): GC-03 alert 1 has sourceConditions [OFFICIAL_WANTED_LIST], identityDecision PROBABLE_MATCH at stage 3 row 4 and pairResult REVIEW.",
+        "operationId": "getAlert",
         "parameters": [
           {
             "name": "caseId",
@@ -611,7 +611,7 @@
             }
           },
           {
-            "name": "hit",
+            "name": "alert",
             "in": "path",
             "required": true,
             "schema": {
@@ -668,10 +668,10 @@
                 "schema": {
                   "oneOf": [
                     {
-                      "$ref": "#/components/schemas/HitExplanation"
+                      "$ref": "#/components/schemas/AlertExplanation"
                     },
                     {
-                      "$ref": "#/components/schemas/HitSummary"
+                      "$ref": "#/components/schemas/AlertSummary"
                     }
                   ]
                 },
@@ -679,7 +679,7 @@
                   "summary": {
                     "summary": "view=summary",
                     "value": {
-                      "hitNumber": 1,
+                      "alertNumber": 1,
                       "revision": 1,
                       "profileId": "90000031",
                       "profileKey": "DJ:90000031",
@@ -727,7 +727,7 @@
                           "text": "若完整出生日期相差逾 2 年：身分判斷為第一階段硬衝突 FULL_DOB_CONFLICT"
                         }
                       ],
-                      "detail": "/api/v1/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/hits/1?view=detail&revision=1"
+                      "detail": "/api/v1/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/alerts/1?view=detail&revision=1"
                     }
                   }
                 }
@@ -953,8 +953,8 @@
         "tags": [
           "Cases"
         ],
-        "summary": "The report of one revision (the effective one, or ?revision=), twelve tables: 說明, 命中, 比對, 證據, 證據分數, 來源, 新聞人物, 新聞事件, 模型人物, 模型事件, 變更 and 代碼, in the format asked for (format=xlsx, the default: a sheet a table)",
-        "description": "Each table has one header row; the hit number joins them. The report restates the stored revision and adds nothing. view=summary (default) holds no identifier values, compared values or source titles and, of personal data, only the Profile's main name; view=full adds them, as GET /api/v1/cases/{caseId}/revisions/{revision}. In xlsx each sheet has a frozen, filterable header and text is never a formula. An unknown format is refused as an unknown view is. The response is not cached (Cache-Control: no-store). Reports are built a few at a time (Api:ReportConcurrency, default 16, with Api:ReportQueue, default 64, waiting); past that the answer is 429 with Retry-After.",
+        "summary": "The report of one revision (the effective one, or ?revision=), twelve tables: 說明, 警示, 比對, 證據, 證據分數, 來源, 新聞人物, 新聞事件, 模型人物, 模型事件, 變更 and 代碼, in the format asked for (format=xlsx, the default: a sheet a table)",
+        "description": "Each table has one header row; the alert number joins them. The report restates the stored revision and adds nothing. view=summary (default) holds no identifier values, compared values or source titles and, of personal data, only the Profile's main name; view=full adds them, as GET /api/v1/cases/{caseId}/revisions/{revision}. In xlsx each sheet has a frozen, filterable header and text is never a formula. An unknown format is refused as an unknown view is. The response is not cached (Cache-Control: no-store). Reports are built a few at a time (Api:ReportConcurrency, default 16, with Api:ReportQueue, default 64, waiting); past that the answer is 429 with Retry-After.",
         "operationId": "getCaseReport",
         "parameters": [
           {
@@ -2377,6 +2377,501 @@
   },
   "components": {
     "schemas": {
+      "AlertExplanation": {
+        "required": [
+          "alertNumber",
+          "screenedSubject",
+          "profileId",
+          "profileKey",
+          "matchedNames",
+          "isRca",
+          "sourceCategories",
+          "sourceConditions",
+          "attachedNews",
+          "comparison",
+          "relatedParties",
+          "support",
+          "conflicts",
+          "unknownFields",
+          "wouldChangeIf",
+          "identityDecision",
+          "pairResult",
+          "pairReasonCodes",
+          "leaning",
+          "disposition",
+          "reasonCodes",
+          "dataQualityFindings",
+          "sources",
+          "summary",
+          "evidenceScore"
+        ],
+        "type": "object",
+        "properties": {
+          "alertNumber": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "警示編號，從 1 開始",
+            "format": "int32"
+          },
+          "screenedSubject": {
+            "type": "string",
+            "description": "受檢對象：客戶或關聯人（關係）與姓名"
+          },
+          "profileId": {
+            "type": "string",
+            "description": "名單編號（/api/v1/profiles 路由使用）"
+          },
+          "profileKey": {
+            "type": "string",
+            "description": "名單鍵（DJ:<名單編號>）"
+          },
+          "profileName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "名單主要姓名"
+          },
+          "matchedNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "疑似名單表中命中的姓名"
+          },
+          "isRca": {
+            "type": "boolean",
+            "description": "疑似名單表標示 Is RCA? = YES"
+          },
+          "sourceCategories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "名單類別／子類別"
+          },
+          "sourceConditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceCondition"
+            },
+            "description": "名單條件（與身分判斷各自獨立）"
+          },
+          "attachedNews": {
+            "type": "boolean",
+            "description": "是否附有新聞"
+          },
+          "comparison": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComparisonRow"
+            },
+            "description": "固定順序的比對表"
+          },
+          "relatedParties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelatedParty"
+            },
+            "description": "雙方記載的關係人"
+          },
+          "support": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "description": "支持同一人的證據"
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "description": "不一致的證據"
+          },
+          "unknownFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "無資料或無法判定的比對項目"
+          },
+          "hardConflict": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "第一階段硬衝突代碼"
+          },
+          "stage3Row": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "第三階段決策表列號（1～6）",
+            "format": "int32"
+          },
+          "wouldChangeIf": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WouldChangeIf"
+            },
+            "description": "對比式解釋：若證件或完整出生日期可比對，身分判斷會移到哪一列；不代表對外結果"
+          },
+          "identityDecision": {
+            "description": "系統身分判斷",
+            "$ref": "#/components/schemas/IdentityDecision"
+          },
+          "pairResult": {
+            "description": "此組合的對外結果",
+            "$ref": "#/components/schemas/ScreeningAssessment"
+          },
+          "reviewPriority": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "複核優先序",
+                "$ref": "#/components/schemas/ReviewPriority"
+              }
+            ]
+          },
+          "pairReasonCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "對外結果的理由碼"
+          },
+          "leaning": {
+            "description": "待審核組合的傾向（只在 REVIEW 旁）：TOWARD_NO_MATCH 寫成不符合（待審核）、TOWARD_MATCH 寫成符合（待審核），結果仍為 REVIEW；其餘為 NONE",
+            "$ref": "#/components/schemas/Leaning"
+          },
+          "disposition": {
+            "description": "第 22 條建議，僅供參考",
+            "$ref": "#/components/schemas/DispositionRecommendation"
+          },
+          "reasonCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "身分判斷的理由碼"
+          },
+          "dataQualityFindings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "資料品質 finding，見 /api/v1/codes"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExplanationSource"
+            },
+            "description": "來源；Ref 在摘要中以 [S#] 引用"
+          },
+          "summary": {
+            "description": "五段式摘要",
+            "$ref": "#/components/schemas/ExplanationSummary"
+          },
+          "newsDigest": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "附加新聞的人物、事件與固定句型摘要，依規則讀出；不影響任何判斷。沒有附加新聞時為 null；有多則時為第一則的",
+                "$ref": "#/components/schemas/NewsDigest"
+              }
+            ]
+          },
+          "moreNewsDigests": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/NewsDigest"
+            },
+            "description": "第二則起每則附加新聞的摘要，依附加新聞順序；只有一則或沒有時省略"
+          },
+          "evidenceScore": {
+            "description": "證據分數：此組合全部證據的完整說明，每個證據群組與名單條件一列與其分數（評分規則提案版，未核准）；分數不判定，身分與名單條件由規則判定",
+            "$ref": "#/components/schemas/EvidenceScore"
+          }
+        }
+      },
+      "AlertLine": {
+        "required": [
+          "alertNumber",
+          "profileId",
+          "profileKey",
+          "pairResult",
+          "identityDecision",
+          "link"
+        ],
+        "type": "object",
+        "properties": {
+          "alertNumber": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "警示編號",
+            "format": "int32"
+          },
+          "profileId": {
+            "type": "string",
+            "description": "名單編號（/api/v1/profiles 路由使用）"
+          },
+          "profileKey": {
+            "type": "string",
+            "description": "名單鍵（DJ:<名單編號>）"
+          },
+          "profileName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "名單主要姓名"
+          },
+          "pairResult": {
+            "description": "此組合的對外結果",
+            "$ref": "#/components/schemas/ScreeningAssessment"
+          },
+          "reviewPriority": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "複核優先序",
+                "$ref": "#/components/schemas/ReviewPriority"
+              }
+            ]
+          },
+          "identityDecision": {
+            "description": "系統身分判斷",
+            "$ref": "#/components/schemas/IdentityDecision"
+          },
+          "link": {
+            "type": "string",
+            "description": "此 revision 的警示摘要連結"
+          }
+        }
+      },
+      "AlertResult": {
+        "required": [
+          "profile",
+          "candidateRows",
+          "conditions",
+          "identity",
+          "pairResult",
+          "pairReasonCodes",
+          "leaning",
+          "disposition"
+        ],
+        "type": "object",
+        "properties": {
+          "profile": {
+            "description": "名單（讀入時的結構化內容）",
+            "$ref": "#/components/schemas/SourceProfile"
+          },
+          "candidateRows": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "疑似名單表中合併為此警示的列數；網頁（WEB:）與裁判書（JY:）的人物、只由名單搜尋找到的名單為 0",
+            "format": "int32"
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceCondition"
+            },
+            "description": "名單條件"
+          },
+          "identity": {
+            "description": "身分判斷與證據",
+            "$ref": "#/components/schemas/IdentityResult"
+          },
+          "pairResult": {
+            "description": "此組合的對外結果",
+            "$ref": "#/components/schemas/ScreeningAssessment"
+          },
+          "reviewPriority": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "複核優先序",
+                "$ref": "#/components/schemas/ReviewPriority"
+              }
+            ]
+          },
+          "pairReasonCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "對外結果的理由碼"
+          },
+          "leaning": {
+            "description": "待審核組合的傾向（只在 REVIEW 旁）：TOWARD_NO_MATCH 寫成不符合（待審核）、TOWARD_MATCH 寫成符合（待審核），結果仍為 REVIEW；其餘為 NONE",
+            "$ref": "#/components/schemas/Leaning"
+          },
+          "disposition": {
+            "description": "第 22 條建議，僅供參考",
+            "$ref": "#/components/schemas/DispositionRecommendation"
+          }
+        }
+      },
+      "AlertSummary": {
+        "required": [
+          "alertNumber",
+          "revision",
+          "profileId",
+          "profileKey",
+          "identityDecision",
+          "pairResult",
+          "detail"
+        ],
+        "type": "object",
+        "properties": {
+          "alertNumber": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "警示編號",
+            "format": "int32"
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "所屬 revision",
+            "format": "int32"
+          },
+          "profileId": {
+            "type": "string",
+            "description": "名單編號（/api/v1/profiles 路由使用）"
+          },
+          "profileKey": {
+            "type": "string",
+            "description": "名單鍵（DJ:<名單編號>）"
+          },
+          "profileName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "名單主要姓名"
+          },
+          "sourceConditions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ListType"
+            },
+            "description": "成立（HIT）的名單條件類型"
+          },
+          "identityDecision": {
+            "description": "系統身分判斷",
+            "$ref": "#/components/schemas/IdentityDecision"
+          },
+          "hardConflict": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "第一階段硬衝突代碼；是否因來源品質降級見理由碼"
+          },
+          "stage3Row": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "第三階段決策表列號",
+            "format": "int32"
+          },
+          "pairResult": {
+            "description": "此組合的對外結果",
+            "$ref": "#/components/schemas/ScreeningAssessment"
+          },
+          "reviewPriority": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "複核優先序",
+                "$ref": "#/components/schemas/ReviewPriority"
+              }
+            ]
+          },
+          "reasonCodes": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "身分判斷的理由碼，見 /api/v1/codes"
+          },
+          "decisiveEvidence": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/EvidenceLine"
+            },
+            "description": "決定性證據，最多 3 筆：直接證件相符為證件；姓名與出生日期直接相符為出生日期；比對權重判定是同一人與第三階段第 2～5 列為依強度排序的支持；其他情況為細節代碼列在理由碼中的衝突，依理由碼順序"
+          },
+          "evidenceNote": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "第三階段第 6 列且沒有不一致時的說明"
+          },
+          "wouldChangeIf": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/WouldChangeIf"
+            },
+            "description": "對比式解釋，見警示明細"
+          },
+          "detail": {
+            "type": "string",
+            "description": "警示明細的連結"
+          }
+        }
+      },
       "AmlRelevance": {
         "enum": [
           "UNCERTAIN",
@@ -2459,7 +2954,7 @@
               "null",
               "string"
             ],
-            "description": "讀了附加新聞的新聞模型版本；未設定模型或沒有命中附有新聞時為 null"
+            "description": "讀了附加新聞的新聞模型版本；未設定模型或沒有警示附有新聞時為 null"
           },
           "documents": {
             "type": [
@@ -2475,7 +2970,7 @@
       },
       "AnalysisQuality": {
         "required": [
-          "hits",
+          "alerts",
           "comparisonCells",
           "missingCells",
           "uncertainCells",
@@ -2485,13 +2980,13 @@
         ],
         "type": "object",
         "properties": {
-          "hits": {
+          "alerts": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
               "integer",
               "string"
             ],
-            "description": "hit 數",
+            "description": "警示數",
             "format": "int32"
           },
           "comparisonCells": {
@@ -2500,7 +2995,7 @@
               "integer",
               "string"
             ],
-            "description": "比對格數（每個 hit 9 格）",
+            "description": "比對格數（每個警示 9 格）",
             "format": "int32"
           },
           "missingCells": {
@@ -2579,7 +3074,7 @@
               ],
               "format": "int32"
             },
-            "description": "資料品質 finding 依代碼計數（每個 hit 計一次）"
+            "description": "資料品質 finding 依代碼計數（每個警示計一次）"
           }
         }
       },
@@ -2822,18 +3317,18 @@
       },
       "CaseAnalysis": {
         "required": [
-          "hits",
+          "alerts",
           "notEvaluatedProfiles",
           "importedDecisions"
         ],
         "type": "object",
         "properties": {
-          "hits": {
+          "alerts": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/HitResult"
+              "$ref": "#/components/schemas/AlertResult"
             },
-            "description": "每筆名單一個 hit"
+            "description": "每筆名單一個警示"
           },
           "notEvaluatedProfiles": {
             "type": "array",
@@ -2969,7 +3464,7 @@
       "CaseExplanation": {
         "required": [
           "caseResult",
-          "hits",
+          "alerts",
           "notEvaluatedProfiles",
           "importedDecisions"
         ],
@@ -2979,10 +3474,10 @@
             "description": "案件層級結果",
             "$ref": "#/components/schemas/ScreeningAssessment"
           },
-          "hits": {
+          "alerts": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/HitExplanation"
+              "$ref": "#/components/schemas/AlertExplanation"
             },
             "description": "每組受檢對象與名單的解釋"
           },
@@ -3208,15 +3703,15 @@
             "type": "string",
             "description": "結論句"
           },
-          "hits": {
+          "alerts": {
             "type": [
               "null",
               "array"
             ],
             "items": {
-              "$ref": "#/components/schemas/HitLine"
+              "$ref": "#/components/schemas/AlertLine"
             },
-            "description": "各 hit 一行，依優先序再依編號，最多 10 筆"
+            "description": "各警示一行，依優先序再依編號，最多 10 筆"
           },
           "omitted": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -3225,7 +3720,7 @@
               "integer",
               "string"
             ],
-            "description": "未列出的 hit 數",
+            "description": "未列出的警示數",
             "format": "int32"
           },
           "notEvaluatedProfiles": {
@@ -3471,7 +3966,7 @@
       "DispositionRecommendation": {
         "required": [
           "reasonCodes",
-          "pendingChecks"
+          "pendingVerifications"
         ],
         "type": "object",
         "properties": {
@@ -3493,7 +3988,7 @@
             },
             "description": "第 22 條理由碼"
           },
-          "pendingChecks": {
+          "pendingVerifications": {
             "type": "array",
             "items": {
               "type": "string"
@@ -3503,50 +3998,6 @@
           "advisory": {
             "type": "boolean",
             "description": "永遠為 true：建議僅供參考"
-          }
-        }
-      },
-      "Document": {
-        "required": [
-          "number"
-        ],
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "證件類型，例如 TW_NATIONAL_ID、PASSPORT"
-          },
-          "number": {
-            "type": "string",
-            "description": "證件號碼"
-          },
-          "issuingCountry": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "發證國（ISO 3166-1 alpha-2）"
-          },
-          "issuingCountryAmbiguous": {
-            "type": "boolean",
-            "description": "發證國無法明確判讀（AMBIGUOUS）；此時不由證件類型推定 TW"
-          },
-          "typeAsWritten": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "登記號碼在來源所載的證件種類原文（例如 統一編號、Registration Number）；台灣登記號碼須標為統一編號才可直接判定"
-          },
-          "country": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "發證國；台灣證件類型隱含 TW"
           }
         }
       },
@@ -3603,7 +4054,7 @@
           },
           "candidate": {
             "type": "boolean",
-            "description": "是否成為候選人（此公司是一個 hit）：同一文件名稱相符（FULL、STEM 或 SHORT_STEM）的公司合為一個候選人，取相符最好的一個（FULL 先於 STEM，STEM 先於 SHORT_STEM，同層取名稱主體較長者，同等取先列者）"
+            "description": "是否成為候選人（此公司是一個警示）：同一文件名稱相符（FULL、STEM 或 SHORT_STEM）的公司合為一個候選人，取相符最好的一個（FULL 先於 STEM，STEM 先於 SHORT_STEM，同層取名稱主體較長者，同等取先列者）"
           },
           "sameAs": {
             "type": [
@@ -3837,7 +4288,7 @@
           },
           "candidate": {
             "type": "boolean",
-            "description": "是否成為候選人（此人是一個 hit）：姓名 EXACT 時為 true"
+            "description": "是否成為候選人（此人是一個警示）：姓名 EXACT 時為 true"
           }
         }
       },
@@ -4303,501 +4754,6 @@
           "FEMALE",
           null
         ]
-      },
-      "HitExplanation": {
-        "required": [
-          "hitNumber",
-          "screenedSubject",
-          "profileId",
-          "profileKey",
-          "matchedNames",
-          "isRca",
-          "sourceCategories",
-          "sourceConditions",
-          "attachedNews",
-          "comparison",
-          "relatedParties",
-          "support",
-          "conflicts",
-          "unknownFields",
-          "wouldChangeIf",
-          "identityDecision",
-          "pairResult",
-          "pairReasonCodes",
-          "leaning",
-          "disposition",
-          "reasonCodes",
-          "dataQualityFindings",
-          "sources",
-          "summary",
-          "evidenceScore"
-        ],
-        "type": "object",
-        "properties": {
-          "hitNumber": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "description": "hit 編號，從 1 開始",
-            "format": "int32"
-          },
-          "screenedSubject": {
-            "type": "string",
-            "description": "受檢對象：客戶或關聯人（關係）與姓名"
-          },
-          "profileId": {
-            "type": "string",
-            "description": "名單編號（/api/v1/profiles 路由使用）"
-          },
-          "profileKey": {
-            "type": "string",
-            "description": "名單鍵（DJ:<名單編號>）"
-          },
-          "profileName": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "名單主要姓名"
-          },
-          "matchedNames": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "疑似名單表中命中的姓名"
-          },
-          "isRca": {
-            "type": "boolean",
-            "description": "疑似名單表標示 Is RCA? = YES"
-          },
-          "sourceCategories": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "名單類別／子類別"
-          },
-          "sourceConditions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SourceCondition"
-            },
-            "description": "名單條件（與身分判斷各自獨立）"
-          },
-          "attachedNews": {
-            "type": "boolean",
-            "description": "是否附有新聞"
-          },
-          "comparison": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ComparisonRow"
-            },
-            "description": "固定順序的比對表"
-          },
-          "relatedParties": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/RelatedParty"
-            },
-            "description": "雙方記載的關係人"
-          },
-          "support": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Evidence"
-            },
-            "description": "支持同一人的證據"
-          },
-          "conflicts": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Evidence"
-            },
-            "description": "不一致的證據"
-          },
-          "unknownFields": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "無資料或無法判定的比對項目"
-          },
-          "hardConflict": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "第一階段硬衝突代碼"
-          },
-          "stage3Row": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
-            "description": "第三階段決策表列號（1～6）",
-            "format": "int32"
-          },
-          "wouldChangeIf": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/WouldChangeIf"
-            },
-            "description": "對比式解釋：若證件或完整出生日期可比對，身分判斷會移到哪一列；不代表對外結果"
-          },
-          "identityDecision": {
-            "description": "系統身分判斷",
-            "$ref": "#/components/schemas/IdentityDecision"
-          },
-          "pairResult": {
-            "description": "此組合的對外結果",
-            "$ref": "#/components/schemas/ScreeningAssessment"
-          },
-          "reviewPriority": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "複核優先序",
-                "$ref": "#/components/schemas/ReviewPriority"
-              }
-            ]
-          },
-          "pairReasonCodes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "對外結果的理由碼"
-          },
-          "leaning": {
-            "description": "待審核組合的傾向（只在 REVIEW 旁）：TOWARD_NO_MATCH 寫成不符合（待審核）、TOWARD_MATCH 寫成符合（待審核），結果仍為 REVIEW；其餘為 NONE",
-            "$ref": "#/components/schemas/Leaning"
-          },
-          "disposition": {
-            "description": "第 22 條建議，僅供參考",
-            "$ref": "#/components/schemas/DispositionRecommendation"
-          },
-          "reasonCodes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "身分判斷的理由碼"
-          },
-          "dataQualityFindings": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "資料品質 finding，見 /api/v1/codes"
-          },
-          "sources": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ExplanationSource"
-            },
-            "description": "來源；Ref 在摘要中以 [S#] 引用"
-          },
-          "summary": {
-            "description": "五段式摘要",
-            "$ref": "#/components/schemas/ExplanationSummary"
-          },
-          "newsDigest": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "附加新聞的人物、事件與固定句型摘要，依規則讀出；不影響任何判斷。沒有附加新聞時為 null；有多則時為第一則的",
-                "$ref": "#/components/schemas/NewsDigest"
-              }
-            ]
-          },
-          "moreNewsDigests": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/NewsDigest"
-            },
-            "description": "第二則起每則附加新聞的摘要，依附加新聞順序；只有一則或沒有時省略"
-          },
-          "evidenceScore": {
-            "description": "證據分數：此組合全部證據的完整說明，每個證據群組與名單條件一列與其分數（評分規則提案版，未核准）；分數不判定，身分與名單條件由規則判定",
-            "$ref": "#/components/schemas/EvidenceScore"
-          }
-        }
-      },
-      "HitLine": {
-        "required": [
-          "hitNumber",
-          "profileId",
-          "profileKey",
-          "pairResult",
-          "identityDecision",
-          "link"
-        ],
-        "type": "object",
-        "properties": {
-          "hitNumber": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "description": "hit 編號",
-            "format": "int32"
-          },
-          "profileId": {
-            "type": "string",
-            "description": "名單編號（/api/v1/profiles 路由使用）"
-          },
-          "profileKey": {
-            "type": "string",
-            "description": "名單鍵（DJ:<名單編號>）"
-          },
-          "profileName": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "名單主要姓名"
-          },
-          "pairResult": {
-            "description": "此組合的對外結果",
-            "$ref": "#/components/schemas/ScreeningAssessment"
-          },
-          "reviewPriority": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "複核優先序",
-                "$ref": "#/components/schemas/ReviewPriority"
-              }
-            ]
-          },
-          "identityDecision": {
-            "description": "系統身分判斷",
-            "$ref": "#/components/schemas/IdentityDecision"
-          },
-          "link": {
-            "type": "string",
-            "description": "此 revision 的 hit 摘要連結"
-          }
-        }
-      },
-      "HitResult": {
-        "required": [
-          "profile",
-          "candidateRows",
-          "conditions",
-          "identity",
-          "pairResult",
-          "pairReasonCodes",
-          "leaning",
-          "disposition"
-        ],
-        "type": "object",
-        "properties": {
-          "profile": {
-            "description": "名單（讀入時的結構化內容）",
-            "$ref": "#/components/schemas/SourceProfile"
-          },
-          "candidateRows": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "description": "疑似名單表中合併為此 hit 的列數；網頁（WEB:）與裁判書（JY:）的人物、只由名單搜尋找到的名單為 0",
-            "format": "int32"
-          },
-          "conditions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SourceCondition"
-            },
-            "description": "名單條件"
-          },
-          "identity": {
-            "description": "身分判斷與證據",
-            "$ref": "#/components/schemas/IdentityResult"
-          },
-          "pairResult": {
-            "description": "此組合的對外結果",
-            "$ref": "#/components/schemas/ScreeningAssessment"
-          },
-          "reviewPriority": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "複核優先序",
-                "$ref": "#/components/schemas/ReviewPriority"
-              }
-            ]
-          },
-          "pairReasonCodes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "對外結果的理由碼"
-          },
-          "leaning": {
-            "description": "待審核組合的傾向（只在 REVIEW 旁）：TOWARD_NO_MATCH 寫成不符合（待審核）、TOWARD_MATCH 寫成符合（待審核），結果仍為 REVIEW；其餘為 NONE",
-            "$ref": "#/components/schemas/Leaning"
-          },
-          "disposition": {
-            "description": "第 22 條建議，僅供參考",
-            "$ref": "#/components/schemas/DispositionRecommendation"
-          }
-        }
-      },
-      "HitSummary": {
-        "required": [
-          "hitNumber",
-          "revision",
-          "profileId",
-          "profileKey",
-          "identityDecision",
-          "pairResult",
-          "detail"
-        ],
-        "type": "object",
-        "properties": {
-          "hitNumber": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "description": "hit 編號",
-            "format": "int32"
-          },
-          "revision": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "description": "所屬 revision",
-            "format": "int32"
-          },
-          "profileId": {
-            "type": "string",
-            "description": "名單編號（/api/v1/profiles 路由使用）"
-          },
-          "profileKey": {
-            "type": "string",
-            "description": "名單鍵（DJ:<名單編號>）"
-          },
-          "profileName": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "名單主要姓名"
-          },
-          "sourceConditions": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/ListType"
-            },
-            "description": "成立（HIT）的名單條件類型"
-          },
-          "identityDecision": {
-            "description": "系統身分判斷",
-            "$ref": "#/components/schemas/IdentityDecision"
-          },
-          "hardConflict": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "第一階段硬衝突代碼；是否因來源品質降級見理由碼"
-          },
-          "stage3Row": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
-            "description": "第三階段決策表列號",
-            "format": "int32"
-          },
-          "pairResult": {
-            "description": "此組合的對外結果",
-            "$ref": "#/components/schemas/ScreeningAssessment"
-          },
-          "reviewPriority": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "複核優先序",
-                "$ref": "#/components/schemas/ReviewPriority"
-              }
-            ]
-          },
-          "reasonCodes": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "string"
-            },
-            "description": "身分判斷的理由碼，見 /api/v1/codes"
-          },
-          "decisiveEvidence": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/EvidenceLine"
-            },
-            "description": "決定性證據，最多 3 筆：直接證件相符為證件；姓名與出生日期直接相符為出生日期；比對權重判定是同一人與第三階段第 2～5 列為依強度排序的支持；其他情況為細節代碼列在理由碼中的衝突，依理由碼順序"
-          },
-          "evidenceNote": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "第三階段第 6 列且沒有不一致時的說明"
-          },
-          "wouldChangeIf": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/WouldChangeIf"
-            },
-            "description": "對比式解釋，見 hit 明細"
-          },
-          "detail": {
-            "type": "string",
-            "description": "hit 明細的連結"
-          }
-        }
       },
       "IdentityDecision": {
         "enum": [
@@ -5582,7 +5538,7 @@
           "basis": {
             "type": "string"
           },
-          "documentKey": {
+          "identificationKey": {
             "type": [
               "null",
               "string"
@@ -6375,6 +6331,50 @@
             "type": "string",
             "description": "此日期可能代表的最晚一天",
             "format": "date"
+          }
+        }
+      },
+      "PartyIdentification": {
+        "required": [
+          "number"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "證件類型，例如 TW_NATIONAL_ID、PASSPORT"
+          },
+          "number": {
+            "type": "string",
+            "description": "證件號碼"
+          },
+          "issuingCountry": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "發證國（ISO 3166-1 alpha-2）"
+          },
+          "issuingCountryAmbiguous": {
+            "type": "boolean",
+            "description": "發證國無法明確判讀（AMBIGUOUS）；此時不由證件類型推定 TW"
+          },
+          "typeAsWritten": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "登記號碼在來源所載的證件種類原文（例如 統一編號、Registration Number）；台灣登記號碼須標為統一編號才可直接判定"
+          },
+          "country": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "發證國；台灣證件類型隱含 TW"
           }
         }
       },
@@ -7885,13 +7885,13 @@
             },
             "description": "名單引用的來源"
           },
-          "documents": {
+          "identifications": {
             "type": [
               "null",
               "array"
             ],
             "items": {
-              "$ref": "#/components/schemas/Document"
+              "$ref": "#/components/schemas/PartyIdentification"
             },
             "description": "身分證件"
           },

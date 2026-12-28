@@ -34,7 +34,7 @@ public sealed class SecondLookCaseTests : ServiceTestBase
         var (llm, classifier) = Readers(_ => Convicted, transport.ReadAsync, failure: failures.Add);
         var service = TestCases.Service(_cases, clock, classifier, llm);
         var c = await service.CreateAsync("bad-reply", new TriggerEventId("analyze"), Input(Indicts), ct);
-        var condition = Assert.Single(Assert.Single((await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Hits).Conditions);
+        var condition = Assert.Single(Assert.Single((await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Alerts).Conditions);
 
         Assert.Equal((Unknown, StageBasis.VoteMajority), (condition.LegalStage, condition.LegalStageBasis));
         Assert.Equal(outcome, Assert.Single(condition.StageReaders!, r => r.Reader == "second-look").Outcome);
@@ -72,7 +72,7 @@ public sealed class SecondLookCaseTests : ServiceTestBase
 
         var service = TestCases.Service(_cases, clock, classifier, llm);
         var c = await service.CreateAsync(scenario, new TriggerEventId("analyze"), Input(first, ItemTwo), ct);
-        var condition = Assert.Single(Assert.Single((await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Hits).Conditions);
+        var condition = Assert.Single(Assert.Single((await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Alerts).Conditions);
         Assert.Equal((stage, basis), (condition.LegalStage, condition.LegalStageBasis));
         Assert.Equal(codes, condition.ReasonCodes);
         Assert.Equal(2, classifier.Calls);
@@ -85,9 +85,13 @@ public sealed class SecondLookCaseTests : ServiceTestBase
     }
 
     private static (BudgetedStageReader Llm, Reader Classifier) ReadersOf(string scenario, List<string> seen) =>
-        Readers(text => text == Indicts ? Indicted
-            : text == ItemTwo && scenario == "missing-first-vote" ? null
-            : text == ItemTwo && scenario == "different" ? Wanted : Convicted, (q, _, _) =>
+        Readers(text => (text, scenario) switch
+        {
+            (Indicts, _) => Indicted,
+            (ItemTwo, "missing-first-vote") => null,
+            (ItemTwo, "different") => Wanted,
+            _ => Convicted,
+        }, (q, _, _) =>
         {
             seen.Add(q.Passage);
             if (scenario == "failed" && q.Passage == ItemTwo) throw new HttpRequestException("not logged");

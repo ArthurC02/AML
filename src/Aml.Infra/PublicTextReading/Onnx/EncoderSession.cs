@@ -38,12 +38,12 @@ internal static class EncoderSession
         }
     }
 
-    internal static float[] Run(InferenceSession session, EncoderInput input) =>
-        Run(session, input, results => results[0].AsEnumerable<float>().ToArray());
-
     internal static (float[] Logits, float[]? State) RunWithState(InferenceSession session, EncoderInput input, string stateName) =>
         Run(session, input, results =>
             (results[0].AsEnumerable<float>().ToArray(), results.FirstOrDefault(r => r.Name == stateName)?.AsEnumerable<float>().ToArray()));
+
+    internal static float[] Run(InferenceSession session, EncoderInput input) =>
+        Run(session, input, results => results[0].AsEnumerable<float>().ToArray());
 
     internal static T Run<T>(InferenceSession session, EncoderInput input, Func<IDisposableReadOnlyCollection<DisposableNamedOnnxValue>, T> read)
     {

@@ -10,7 +10,7 @@ internal static class RealDates
     internal const string CustomerBirthField = "dateOfBirth";
     internal const string ProfileBirthField = "datesOfBirth";
 
-    internal sealed record Pair(ScreenedPair Kept, SuppliedBirth Supplied, IReadOnlyList<string> Findings)
+    internal sealed record Pair(ScreenedPair Kept, SuppliedBirth Supplied, IReadOnlyList<Finding> Findings)
     {
         internal ScreenedSubject Subject => Kept.Subject;
 
@@ -47,9 +47,14 @@ internal static class RealDates
         return p with
         {
             DatesOfBirth = [.. p.DatesOfBirth.Select(d => dates.Real(d, ProfileBirthField)).OfType<PartialDate>()],
-            DateOfDeath = deaths is null ? dates.Real(p.DateOfDeath, "dateOfDeath") : deaths is [var death] && !differingDeaths ? death : null,
+            DateOfDeath = deaths switch
+            {
+                null => dates.Real(p.DateOfDeath, "dateOfDeath"),
+                [var death] when !differingDeaths => death,
+                _ => null,
+            },
             Findings = deaths is not null && !differingDeaths
-                ? [.. p.Findings.Where(f => f != $"{Findings.Ambiguous}:{Findings.DateOfDeathField}")]
+                ? [.. p.Findings.Where(f => f != Finding.DeathDatesDiffer)]
                 : p.Findings,
             Roles = [.. p.Roles.Select(r => r with { From = dates.Real(r.From, "roles"), To = dates.Real(r.To, "roles") })],
         };
@@ -58,8 +63,9 @@ internal static class RealDates
     internal static bool SuspectDeathChronology(SourceProfile p) =>
         p.DateOfDeath is { } death && p.DatesOfBirth.Any(b => Before(death, b));
 
-    public static bool Before(PartialDate a, PartialDate b) =>
-        a.Year != b.Year ? a.Year < b.Year
-        : a.Month != b.Month ? a.Month < b.Month
-        : a.Day < b.Day;
+    public static bool Before(PartialDate a, PartialDate b)
+    {
+        if (a.Year != b.Year) return a.Year < b.Year;
+        return a.Month != b.Month ? a.Month < b.Month : a.Day < b.Day;
+    }
 }

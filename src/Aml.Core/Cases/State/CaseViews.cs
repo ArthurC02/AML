@@ -5,7 +5,6 @@ using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.JudgmentLookups;
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.PublicTextReading.Lookups;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel;
@@ -13,15 +12,15 @@ using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.Cases.State;
 
-public sealed record HitLine(
-    [property: Description("hit 編號")] int HitNumber,
+public sealed record AlertLine(
+    [property: Description("警示編號")] int AlertNumber,
     [property: Description("名單編號（/api/v1/profiles 路由使用）")] ProfileId ProfileId,
     [property: Description("名單鍵（DJ:<名單編號>）")] ProfileKey ProfileKey,
     [property: Description("名單主要姓名")][property: Sensitivity(Sensitivity.Personal)] string? ProfileName,
     [property: Description("此組合的對外結果")] ScreeningAssessment PairResult,
     [property: Description("複核優先序")] ReviewPriority? ReviewPriority,
     [property: Description("系統身分判斷")] IdentityDecision IdentityDecision,
-    [property: Description("此 revision 的 hit 摘要連結")] string Link);
+    [property: Description("此 revision 的警示摘要連結")] string Link);
 
 public sealed record CaseDetail(
     [property: Description("案件")] CaseRecord Case,
@@ -56,8 +55,8 @@ public sealed record CaseSummary(
     [property: Description("有比生效 revision 更新但未完成的 revision")] bool NewerRevisionIncomplete,
     [property: Description("案件層級結果；尚無生效 revision 時為 null")] ScreeningAssessment? Result,
     [property: Description("結論句")] string Conclusion,
-    [property: Description("各 hit 一行，依優先序再依編號，最多 10 筆")] IReadOnlyList<HitLine>? Hits,
-    [property: Description("未列出的 hit 數")] int? Omitted,
+    [property: Description("各警示一行，依優先序再依編號，最多 10 筆")] IReadOnlyList<AlertLine>? Alerts,
+    [property: Description("未列出的警示數")] int? Omitted,
     [property: Description("缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵")] IReadOnlyList<ProfileKey>? NotEvaluatedProfiles,
     [property: Description("完整紀錄：生效 revision，沒有時為最新 revision")] string? Revision,
     [property: Description("revision 清單的連結")] string Revisions,
@@ -91,8 +90,8 @@ public sealed record EvidenceLine(
     [property: Description("強度")] Strength Strength,
     [property: Description("細節代碼，見 /api/v1/codes")] string? Detail);
 
-public sealed record HitSummary(
-    [property: Description("hit 編號")] int HitNumber,
+public sealed record AlertSummary(
+    [property: Description("警示編號")] int AlertNumber,
     [property: Description("所屬 revision")] int Revision,
     [property: Description("名單編號（/api/v1/profiles 路由使用）")] ProfileId ProfileId,
     [property: Description("名單鍵（DJ:<名單編號>）")] ProfileKey ProfileKey,
@@ -106,8 +105,8 @@ public sealed record HitSummary(
     [property: Description("身分判斷的理由碼，見 /api/v1/codes")] IReadOnlyList<string>? ReasonCodes,
     [property: Description("決定性證據，最多 3 筆：直接證件相符為證件；姓名與出生日期直接相符為出生日期；比對權重判定是同一人與第三階段第 2～5 列為依強度排序的支持；其他情況為細節代碼列在理由碼中的衝突，依理由碼順序")] IReadOnlyList<EvidenceLine>? DecisiveEvidence,
     [property: Description("第三階段第 6 列且沒有不一致時的說明")] string? EvidenceNote,
-    [property: Description("對比式解釋，見 hit 明細")] IReadOnlyList<WouldChangeIf>? WouldChangeIf,
-    [property: Description("hit 明細的連結")] string Detail);
+    [property: Description("對比式解釋，見警示明細")] IReadOnlyList<WouldChangeIf>? WouldChangeIf,
+    [property: Description("警示明細的連結")] string Detail);
 
 public sealed record RevisionLine(
     [property: Description("revision 編號")] int Revision,
@@ -122,10 +121,10 @@ public sealed record CasePage(
 
 public static class CaseViews
 {
-    public const int MaxHits = 10;
+    public const int MaxAlerts = 10;
     public const int MaxEvidence = 3;
 
-    public static string HitLink(CaseId caseId, int hit, int revision) => $"{BusinessApi.Root}/cases/{caseId}/hits/{hit}?revision={revision}&view=summary";
+    public static string AlertLink(CaseId caseId, int alert, int revision) => $"{BusinessApi.Root}/cases/{caseId}/alerts/{alert}?revision={revision}&view=summary";
 
     public static string RevisionsLink(CaseId caseId) => $"{BusinessApi.Root}/cases/{caseId}/revisions";
 
@@ -137,67 +136,70 @@ public static class CaseViews
     {
         if (effective is null) return SummaryWithoutEffective(c);
 
-        var hits = effective.Explanation?.Hits ?? [];
-        var lines = HitLinesByPriority(c.CaseId, effective.Revision, hits);
-        var newer = c.EffectiveRevision is { } e && c.CurrentRevision > e;
+        var alerts = effective.Explanation?.Alerts ?? [];
+        var lines = AlertLinesByPriority(c.CaseId, effective.Revision, alerts);
+        var newer = c.HasNewerIncompleteRevision();
         return new(c.CaseId, c.SubjectRef, c.TriggerEventId, c.Status, c.CurrentRevision, effective.Revision, effective.CreatedAt, newer,
-            effective.CaseResult, Conclusion(effective, hits) + (newer ? CaseViewWords.NewerIncomplete(c.CurrentRevision) : ""), NullIfEmpty(lines.Take(MaxHits).ToList()), lines.Count > MaxHits ? lines.Count - MaxHits : null,
+            effective.CaseResult, Conclusion(effective, alerts) + (newer ? CaseViewWords.NewerIncomplete(c.CurrentRevision) : ""), NullIfEmpty(lines.Take(MaxAlerts).ToList()), lines.Count > MaxAlerts ? lines.Count - MaxAlerts : null,
             NullIfEmpty(effective.Result.NotEvaluatedProfiles), RevisionLink(c.CaseId, effective.Revision), RevisionsLink(c.CaseId));
     }
 
     private static CaseSummary SummaryWithoutEffective(CaseRecord c)
     {
-        var neverAnalyzed = c.CurrentRevision == 0;
+        var neverAnalyzed = !c.HasRevision();
         return new(c.CaseId, c.SubjectRef, c.TriggerEventId, c.Status, c.CurrentRevision, null, null, false, null,
             neverAnalyzed ? CaseViewWords.NeverAnalyzed : CaseViewWords.NoEffectiveResult(c.CurrentRevision),
             null, null, null, neverAnalyzed ? null : RevisionLink(c.CaseId, c.CurrentRevision), RevisionsLink(c.CaseId));
     }
 
-    private static List<HitLine> HitLinesByPriority(CaseId caseId, int revision, IReadOnlyList<HitExplanation> hits) =>
-        hits.OrderBy(h => h.PairResult != ScreeningAssessment.Hit).ThenBy(h => h.ReviewPriority ?? (ReviewPriority)int.MaxValue).ThenBy(h => h.HitNumber)
-            .Select(h => new HitLine(h.HitNumber, h.ProfileKey.Id, h.ProfileKey, h.ProfileName, h.PairResult, h.ReviewPriority, h.IdentityDecision, HitLink(caseId, h.HitNumber, revision)))
+    private static List<AlertLine> AlertLinesByPriority(CaseId caseId, int revision, IReadOnlyList<AlertExplanation> alerts) =>
+        alerts.OrderBy(h => h.PairResult != ScreeningAssessment.Hit).ThenBy(h => h.ReviewPriority ?? (ReviewPriority)int.MaxValue).ThenBy(h => h.AlertNumber)
+            .Select(h => new AlertLine(h.AlertNumber, h.ProfileKey.Id, h.ProfileKey, h.ProfileName, h.PairResult, h.ReviewPriority, h.IdentityDecision, AlertLink(caseId, h.AlertNumber, revision)))
             .ToList();
 
-    private static string Conclusion(AnalysisRecord effective, IReadOnlyList<HitExplanation> hits)
+    private static string Conclusion(AnalysisRecord effective, IReadOnlyList<AlertExplanation> alerts)
     {
-        var counts = hits.CountBy(h => ResultLabels.Of(h.PairResult)).ToDictionary();
+        var counts = alerts.CountBy(h => ResultLabels.Of(h.PairResult)).ToDictionary();
         var byResult = ResultLabels.InOrder.Where(counts.ContainsKey).Select(label => CaseViewWords.LabelCount(label, counts[label]));
         return CaseViewWords.CaseResult(ResultLabels.Of(effective.CaseResult), EnumCodes.Code(effective.CaseResult), effective.Revision)
-            + CaseViewWords.HitCount(hits.Count) + string.Concat(byResult)
+            + CaseViewWords.AlertCount(alerts.Count) + string.Concat(byResult)
             + (RequestedDocuments.NotRead(effective.Result.RequestedDocuments) is > 0 and var notRead ? CaseViewWords.DocumentsNotRead(effective.Result.RequestedDocuments!.Count, notRead) : "")
             + CaseViewWords.Added(JudgmentLookupWords.Said(effective.Result.JudgmentLookup))
             + CaseViewWords.Added(SearchWords.Said(effective.Result.LatestSearch));
     }
 
-    public static HitSummary Hit(CaseId caseId, int revision, HitExplanation h)
+    public static AlertSummary Alert(CaseId caseId, int revision, AlertExplanation h)
     {
         var decisive = DecisiveEvidence(h);
-        return new(h.HitNumber, revision, h.ProfileKey.Id, h.ProfileKey, h.ProfileName,
+        return new(h.AlertNumber, revision, h.ProfileKey.Id, h.ProfileKey, h.ProfileName,
             NullIfEmpty(h.SourceConditions.Where(s => s.Status == ConditionStatus.Hit).Select(s => s.Type).ToList()),
             h.IdentityDecision, h.HardConflict, h.Stage3Row, h.PairResult, h.ReviewPriority, NullIfEmpty(h.ReasonCodes), NullIfEmpty(decisive),
-            decisive.Count == 0 && h.Stage3Row == Stage3Rows.NoSupport ? CaseViewWords.PrerequisitesOnly : null, NullIfEmpty(h.WouldChangeIf),
-            $"{BusinessApi.Root}/cases/{caseId}/hits/{h.HitNumber}?view=detail&revision={revision}");
+            decisive.Count == 0 && Stage3Rows.IsWithoutSupport(h.Stage3Row) ? CaseViewWords.PrerequisitesOnly : null, NullIfEmpty(h.WouldChangeIf),
+            $"{BusinessApi.Root}/cases/{caseId}/alerts/{h.AlertNumber}?view=detail&revision={revision}");
     }
 
-    private static List<EvidenceLine> DecisiveEvidence(HitExplanation h) =>
-        h.IdentityDecision == IdentityDecision.Match
-            ? (h.ReasonCodes is [var first, ..] ? first : null) switch
-            {
-                ReasonCodes.FsWeightMatch => StrongestSupport(h),
-                DirectNameBirthMatch.Reason => SupportIn(h, EvidenceGroup.DateOfBirth),
-                DirectDocumentMatch.Reason => SupportIn(h, EvidenceGroup.Document),
-                DirectDocumentBirthMatch.Reason => [.. SupportIn(h, EvidenceGroup.Document), .. SupportIn(h, EvidenceGroup.DateOfBirth)],
-                ReasonCodes.DirectEntityIdentifierMatch => SupportIn(h, EvidenceGroup.EntityIdentifier),
-                _ => [],
-            }
-        : Stage3Rows.IsDecidedBySupport(h.Stage3Row) ? StrongestSupport(h) : ConflictsInReasonCodeOrder(h);
+    private static List<EvidenceLine> DecisiveEvidence(AlertExplanation h)
+    {
+        if (h.IdentityDecision == IdentityDecision.Match) return MatchEvidence(h);
+        return Stage3Rows.IsDecidedBySupport(h.Stage3Row) ? StrongestSupport(h) : ConflictsInReasonCodeOrder(h);
+    }
 
-    private static List<EvidenceLine> SupportIn(HitExplanation h, EvidenceGroup g) => h.Support.Where(e => e.Group == g).Select(Line).ToList();
+    private static List<EvidenceLine> MatchEvidence(AlertExplanation h) => IdentityBases.Of(h.IdentityDecision, h.HardConflict, h.ReasonCodes) switch
+    {
+        IdentityBasis.MatchByWeight => StrongestSupport(h),
+        IdentityBasis.DirectNameBirth => SupportIn(h, EvidenceGroup.DateOfBirth),
+        IdentityBasis.DirectDocument => SupportIn(h, EvidenceGroup.Document),
+        IdentityBasis.DirectDocumentBirth => [.. SupportIn(h, EvidenceGroup.Document), .. SupportIn(h, EvidenceGroup.DateOfBirth)],
+        IdentityBasis.DirectEntityIdentifier => SupportIn(h, EvidenceGroup.EntityIdentifier),
+        _ => [],
+    };
 
-    private static List<EvidenceLine> StrongestSupport(HitExplanation h) =>
+    private static List<EvidenceLine> SupportIn(AlertExplanation h, EvidenceGroup g) => h.Support.Where(e => e.Group == g).Select(Line).ToList();
+
+    private static List<EvidenceLine> StrongestSupport(AlertExplanation h) =>
         h.Support.OrderByDescending(e => e.Strength).Take(MaxEvidence).Select(Line).ToList();
 
-    private static List<EvidenceLine> ConflictsInReasonCodeOrder(HitExplanation h)
+    private static List<EvidenceLine> ConflictsInReasonCodeOrder(AlertExplanation h)
     {
         var codes = h.ReasonCodes.ToList();
         return h.Conflicts.Select(e => (e, Rank: e.Detail is { } d ? codes.IndexOf(CodeCatalog.Key(d)) : -1))

@@ -4,7 +4,6 @@ using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 using static Aml.Tests.Unit.Cases.ScoredPair;
@@ -75,13 +74,14 @@ public class ConditionScoreTests
     private const string RulesDecide = "身分與名單條件由規則判定，結論與理由碼見上方，分數不判定任何結果。";
 
     [Theory]
-    [InlineData(IdentityDecision.Review, new[] { ReasonCodes.GenderConflict, ReasonCodes.SourceQualityDowngrade })]
-    [InlineData(IdentityDecision.Match, new[] { DirectDocumentMatch.Reason, ReasonCodes.UniqueIdentifierAgreement })]
-    [InlineData(IdentityDecision.NoMatch, new[] { ReasonCodes.FsWeightNoMatch })]
-    public void The_account_carries_no_decision_wording(IdentityDecision decision, string[] reasons)
+    [InlineData(IdentityDecision.Review)]
+    [InlineData(IdentityDecision.Match)]
+    [InlineData(IdentityDecision.NoMatch)]
+    public void The_account_carries_no_decision_wording(IdentityDecision decision)
     {
-        var hard = reasons.Contains(ReasonCodes.GenderConflict) ? ReasonCodes.GenderConflict : null;
-        var account = ScoringRule.Account(ScoringRule.Identity(Pair(["DocAgree", "DobMonth", "OtherId", "NameNative"], hard, decision, reasons), entityRecord: false),
+        IdentityResult Conclude(IReadOnlyDictionary<EvidenceGroup, Evidence> e) =>
+            decision == IdentityDecision.Review ? IdentityResult.HeldForSourceQuality(e, ReasonCodes.GenderConflict) : IdentityResults.Of(decision, evidence: e);
+        var account = ScoringRule.Account(ScoringRule.Identity(Pair(["DocAgree", "DobMonth", "OtherId", "NameNative"], Conclude), entityRecord: false),
             [new SourceCondition(ListType.Sanction, ConditionStatus.Hit, ConditionBasis.Flag, [], LegalStage.Unknown, null, "v", [])]);
         var decisionCodes = Enum.GetValues<IdentityDecision>().Select(EnumCodes.Code).Concat(Enum.GetValues<ScreeningAssessment>().Select(EnumCodes.Code))
             .Concat(Enum.GetValues<ConditionStatus>().Select(EnumCodes.Code)).ToHashSet();

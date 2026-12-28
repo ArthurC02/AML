@@ -23,10 +23,7 @@ public sealed class CaseStoreTests : IDisposable
     public void Dispose() => _test.Dispose();
 
     private static CaseRecord NewCase(string trigger = "evt-1") =>
-        new(new CaseId(Guid.CreateVersion7().ToString()), "subject-1", new TriggerEventId(trigger), CaseStatus.Open, 0, null, T0, T0);
-
-    private static AnalysisRecord Analysis(CaseId caseId, int revision) =>
-        new(caseId, revision, ScreeningAssessment.Review, new CaseAnalysis([], [], []), null, null, null, T0.AddMinutes(revision));
+        CaseRecord.Opened(new CaseId(Guid.CreateVersion7().ToString()), ("subject-1", new TriggerEventId(trigger)), T0);
 
     [Fact]
     public async Task Round_trip_and_idempotent_create()
@@ -41,20 +38,35 @@ public sealed class CaseStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task Accepting_a_revision_moves_the_case_and_a_late_revision_never_overwrites()
+    public async Task An_effective_revision_written_in_between_is_not_lost_to_a_late_incomplete_one()
     {
         var ct = TestContext.Current.CancellationToken;
-        var c = await _store.CreateAsync(NewCase(), ct);
+        var opened = await _store.CreateAsync(NewCase(), ct);
+        var first = opened.Next(CaseRevisions.Incomplete);
+        var basis = opened.Accept(first);
+        var written = basis.Next(CaseRevisions.Complete);
 
-        Assert.True(await _store.AcceptAnalysisAsync(Analysis(c.CaseId, 2), CaseStatus.InReview, null, ct));
-        Assert.False(await _store.AcceptAnalysisAsync(Analysis(c.CaseId, 1), CaseStatus.Closed, null, ct));
+        Assert.True(await _store.AcceptAsync(opened, first, ct));
+        Assert.True(await _store.AcceptAsync(basis, written, ct));
+        Assert.False(await _store.AcceptAsync(basis, basis.Next(CaseRevisions.Incomplete), ct));
 
-        var loaded = (await _store.GetAsync(c.CaseId, ct))!;
-        Assert.Equal(2, loaded.CurrentRevision);
-        Assert.Equal(2, loaded.EffectiveRevision);
-        Assert.Equal(CaseStatus.InReview, loaded.Status);
-        Assert.NotNull(await _store.GetAnalysisAsync(c.CaseId, 1, ct));
-        Assert.Equal(ScreeningAssessment.Review, (await _store.GetAnalysisAsync(c.CaseId, 2, ct))!.CaseResult);
+        var loaded = (await _store.GetAsync(opened.CaseId, ct))!;
+        Assert.Equal((2, 2, CaseStatus.Closed), (loaded.CurrentRevision, loaded.EffectiveRevision, loaded.Status));
+        Assert.Equal(basis.Accept(written), loaded);
+        Assert.Equal(ScreeningAssessment.NoHit, (await _store.GetAnalysisAsync(opened.CaseId, 2, ct))!.CaseResult);
+    }
+
+    [Fact]
+    public async Task A_case_is_moved_only_from_the_revision_the_change_was_based_on()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var opened = await _store.CreateAsync(NewCase(), ct);
+        var neverStored = opened.Accept(opened.Next(CaseRevisions.Complete));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _store.AcceptAsync(neverStored, neverStored.Next(CaseRevisions.Complete), ct));
+
+        Assert.Equal(opened, await _store.GetAsync(opened.CaseId, ct));
+        Assert.Empty(await _store.RevisionsAsync(opened.CaseId, ct));
     }
 
     [Fact]
@@ -66,9 +78,10 @@ public sealed class CaseStoreTests : IDisposable
         var lineage = new AnalysisLineage([new InputFile("a.txt", "h1")], [new ProfileUse(new("1"), AnalysisLineage.ListDatabase, 2, "h2")],
             "policy", "codes", StoredFormat.Version, "app", new DateOnly(2026, 11, 4), [new NameFrequencyUse("TW", "s.txt", 5, 100)], "weights", "score-proposal-0.4");
         var quality = new AnalysisQuality(1, 9, 3, 1, 0, 3 / 9.0, 1 / 9.0, 0, 0, new Dictionary<string, int> { ["F"] = 2 });
-        var stored = Analysis(c.CaseId, 1) with { Lineage = lineage, Quality = quality };
-        Assert.True(await _store.AcceptAnalysisAsync(stored, CaseStatus.InReview, null, ct));
-        Assert.True(await _store.AcceptAnalysisAsync(Analysis(c.CaseId, 2) with { CaseResult = ScreeningAssessment.NotEvaluated }, CaseStatus.InReview, null, ct));
+        var stored = c.Next(CaseRevisions.Complete) with { Lineage = lineage, Quality = quality };
+        var accepted = c.Accept(stored);
+        Assert.True(await _store.AcceptAsync(c, stored, ct));
+        Assert.True(await _store.AcceptAsync(accepted, accepted.Next(CaseRevisions.Incomplete), ct));
 
         var loaded = (await _store.GetAnalysisAsync(c.CaseId, 1, ct))!;
         Assert.Equal(JsonSerializer.Serialize(stored, AmlJson.Options), JsonSerializer.Serialize(loaded, AmlJson.Options));

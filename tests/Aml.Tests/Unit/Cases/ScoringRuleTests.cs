@@ -66,8 +66,7 @@ public class ScoringRuleTests
     [Fact]
     public void A_direct_match_lists_the_evidence_it_did_not_need()
     {
-        var s = ScoringRule.Identity(Pair(["DocAgree", "DobDay", "Employer"], decision: IdentityDecision.Match,
-            reasons: [DirectDocumentMatch.Reason, ReasonCodes.UniqueIdentifierAgreement]), entityRecord: false);
+        var s = ScoringRule.Identity(Pair(["DocAgree", "DobDay", "Employer"], e => IdentityResults.Of(IdentityDecision.Match, evidence: e)), entityRecord: false);
         Assert.Equal(new[] { ("NAME", (string?)null, 0m), ("GENDER", null, 0m), ("NATIONALITY", null, 0m), ("DATE_OF_BIRTH", "SCORE_DOB_DAY", 25m),
             ("DOCUMENT", "UNIQUE_IDENTIFIER_AGREEMENT", 40m), ("EMPLOYMENT", "SCORE_ASSOCIATION", 15m) }, s.Items.Select(i => (i.Of, i.Code, i.Points)));
         Assert.Equal((80m, 80m), (s.Total, s.Items.Sum(i => i.Points)));
@@ -75,21 +74,20 @@ public class ScoringRuleTests
     }
 
     [Theory]
-    [InlineData(IdentityDecision.Match, "DIRECT_DOCUMENT_MATCH", "DIRECT_DOCUMENT_MATCH")]
-    [InlineData(IdentityDecision.NoMatch, "FS_WEIGHT_NO_MATCH", "FS_WEIGHT_NO_MATCH")]
-    [InlineData(IdentityDecision.ProbableMatch, "DIRECT_DOCUMENT_MATCH", null)]
-    [InlineData(IdentityDecision.Match, "STRONG_SUPPORT_COMBINATION", null)]
-    public void The_concluding_rule_is_listed_beside_the_points(IdentityDecision decision, string reason, string? applied)
+    [InlineData(IdentityDecision.Match, "DIRECT_DOCUMENT_MATCH")]
+    [InlineData(IdentityDecision.NoMatch, "FS_WEIGHT_NO_MATCH")]
+    [InlineData(IdentityDecision.ProbableMatch, null)]
+    public void The_concluding_rule_is_listed_beside_the_points(IdentityDecision decision, string? applied)
     {
-        var s = ScoringRule.Identity(Pair(["DobDay"], decision: decision, reasons: [reason]), entityRecord: false);
+        var s = ScoringRule.Identity(Pair(["DobDay"], e => IdentityResults.Of(decision, evidence: e)), entityRecord: false);
         Assert.Equal(applied is null ? [] : [applied], s.Applied);
-        Assert.NotNull(CodeCatalog.Find(reason));
+        Assert.All(s.Applied, code => Assert.NotNull(CodeCatalog.Find(code)));
     }
 
     [Fact]
     public void A_hard_conflict_no_match_lists_the_veto_and_the_agreeing_evidence()
     {
-        var s = ScoringRule.Identity(Pair(["DobFullConflict", "Employer", "OtherId"], ReasonCodes.FullDobConflict, IdentityDecision.NoMatch, ReasonCodes.FullDobConflict), entityRecord: false);
+        var s = ScoringRule.Identity(Pair(["DobFullConflict", "Employer", "OtherId"], e => IdentityResult.ExcludedByGate(e, ReasonCodes.FullDobConflict)), entityRecord: false);
         Assert.Equal((Direction.Conflict, Conflict, 0m, (string?)null), (Row(s, EvidenceGroup.DateOfBirth).Direction, Row(s, EvidenceGroup.DateOfBirth).Status, Row(s, EvidenceGroup.DateOfBirth).Points, Row(s, EvidenceGroup.DateOfBirth).Code));
         Assert.Equal((15m, 5m), (Row(s, EvidenceGroup.Employment).Points, Row(s, EvidenceGroup.OtherIdentifier).Points));
         Assert.Equal((20m, 20m), (s.Total, s.Items.Sum(i => i.Points)));
@@ -97,11 +95,11 @@ public class ScoringRuleTests
     }
 
     [Theory]
-    [InlineData("DocNationalId", ReasonCodes.NationalIdConflict, IdentityDecision.NoMatch, "0", "25")]
-    [InlineData("DocNationalId", ReasonCodes.NationalIdConflict, IdentityDecision.Review, "-40", "-15")]
-    public void A_vetoing_document_conflict_is_a_row_at_zero(string evidence, string hard, IdentityDecision decision, string row, string total)
+    [InlineData(IdentityBasis.ExcludedByGate, "0", "25")]
+    [InlineData(IdentityBasis.HeldForSourceQuality, "-40", "-15")]
+    public void A_vetoing_document_conflict_is_a_row_at_zero(IdentityBasis basis, string row, string total)
     {
-        var s = ScoringRule.Identity(Pair([evidence, "DobDay"], hard, decision, hard), entityRecord: false);
+        var s = ScoringRule.Identity(Pair(["DocNationalId", "DobDay"], Gate(basis, ReasonCodes.NationalIdConflict)), entityRecord: false);
         Assert.Equal((Direction.Conflict, Conflict, D(row)), (Row(s, EvidenceGroup.Document).Direction, Row(s, EvidenceGroup.Document).Status, Row(s, EvidenceGroup.Document).Points));
         Assert.Equal((D(total), D(total)), (s.Total, s.Items.Sum(i => i.Points)));
     }
@@ -131,22 +129,27 @@ public class ScoringRuleTests
     }
 
     [Theory]
-    [InlineData(ReasonCodes.ImpossibleAgeAtReportedEvent, IdentityDecision.NoMatch, new string[0], new[] { "IMPOSSIBLE_AGE_AT_REPORTED_EVENT" })]
-    [InlineData(ReasonCodes.FullDobConflict, IdentityDecision.Review, new[] { "FULL_DOB_CONFLICT", "SOURCE_QUALITY_DOWNGRADE" },
-        new[] { "FULL_DOB_CONFLICT", "SOURCE_QUALITY_DOWNGRADE", "SCORE_HELD_PENDING_VALIDATION" })]
-    [InlineData(ReasonCodes.DeathBeforeCustomerBirth, IdentityDecision.Review, new[] { "DEATH_BEFORE_CUSTOMER_BIRTH" },
-        new[] { "DEATH_BEFORE_CUSTOMER_BIRTH", "SCORE_HELD_PENDING_VALIDATION" })]
-    public void Hard_conflicts_are_listed_as_vetoes_or_holds(string hard, IdentityDecision decision, string[] reasons, string[] applied)
+    [InlineData(IdentityBasis.ExcludedByGate, ReasonCodes.ImpossibleAgeAtReportedEvent, new[] { "IMPOSSIBLE_AGE_AT_REPORTED_EVENT" })]
+    [InlineData(IdentityBasis.HeldForSourceQuality, ReasonCodes.FullDobConflict, new[] { "FULL_DOB_CONFLICT", "SOURCE_QUALITY_DOWNGRADE", "SCORE_HELD_PENDING_VALIDATION" })]
+    [InlineData(IdentityBasis.HeldByPendingRule, ReasonCodes.ImpossibleRoleAtReportedEvent, new[] { "IMPOSSIBLE_ROLE_AT_REPORTED_EVENT", "SCORE_HELD_PENDING_VALIDATION" })]
+    public void Hard_conflicts_are_listed_as_vetoes_or_holds(IdentityBasis basis, string hard, string[] applied)
     {
-        var s = ScoringRule.Identity(Pair(["DocAgree"], hard, decision, reasons), entityRecord: false);
+        var s = ScoringRule.Identity(Pair(["DocAgree"], Gate(basis, hard)), entityRecord: false);
         Assert.Equal(40m, s.Total);
         Assert.Equal(applied, s.Applied);
     }
 
+    private static Func<IReadOnlyDictionary<EvidenceGroup, Evidence>, IdentityResult> Gate(IdentityBasis basis, string hard) => basis switch
+    {
+        IdentityBasis.ExcludedByGate => e => IdentityResult.ExcludedByGate(e, hard),
+        IdentityBasis.HeldByPendingRule => e => IdentityResult.HeldByPendingRule(e, hard),
+        _ => e => IdentityResult.HeldForSourceQuality(e, hard),
+    };
+
     [Fact]
     public void A_profile_gender_conflict_downgraded_by_an_agreeing_document_is_held_with_its_note()
     {
-        var s = ScoringRule.Identity(Pair(["GenderConflict", "DocAgree"], ReasonCodes.GenderConflict, IdentityDecision.Review, "GENDER_CONFLICT", "SOURCE_QUALITY_DOWNGRADE"), entityRecord: false);
+        var s = ScoringRule.Identity(Pair(["GenderConflict", "DocAgree"], Gate(IdentityBasis.HeldForSourceQuality, ReasonCodes.GenderConflict)), entityRecord: false);
         Assert.Equal(40m, s.Total);
         Assert.Equal(["GENDER_CONFLICT", "SOURCE_QUALITY_DOWNGRADE", "SCORE_HELD_PENDING_VALIDATION", "SCORE_CAPPED_GENDER_CONFLICT"], s.Applied);
     }

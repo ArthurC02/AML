@@ -41,7 +41,7 @@ public class CandidatePairTests
             $"{Findings.DateAfterAnalysisDate}:publishedOn",
             Findings.NotesUnparseable,
             $"{Findings.DateAfterAnalysisDate}:statedBirthDate",
-        ], pair.Findings);
+        ], pair.Findings.Written());
         Assert.Equal((null, 0, null, (DateOnly?)AsOf), (pair.Subject.AccountOpenedOn, pair.Profile.DatesOfBirth.Count, pair.Texts.News[0].Item.PublishedOn, pair.Real.Kept.AsOf));
         Assert.Null(pair.Texts.Notes);
         Assert.Equal([NewsIdentifierKind.Gender], pair.Texts.News[0].Stated.Identifiers.Select(i => i.Kind));
@@ -60,7 +60,7 @@ public class CandidatePairTests
             $"{Findings.DateAfterAnalysisDate}:datesOfBirth",
             $"{Findings.FieldConflict}:{Findings.DateOfDeathField}",
             $"{Findings.DateAfterAnalysisDate}:statedBirthDate",
-        ], pair.Findings);
+        ], pair.Findings.Written());
         Assert.Null(pair.Subject.DateOfBirth);
         Assert.Equal([born], pair.Profile.DatesOfBirth);
         Assert.Equal(After, pair.Real.Supplied.Customer);
@@ -81,8 +81,8 @@ public class CandidatePairTests
     [InlineData(null, "Organisation", false)]
     public void Only_a_person_against_a_person_record_compares_national_ids(string? partyType, string recordType, bool conflict)
     {
-        var s = Customer(null) with { Document = new Document("TW_NATIONAL_ID", "A123456789"), PartyType = partyType };
-        var p = Profile() with { Documents = [new Document("TW_NATIONAL_ID", "A124556788")], RecordType = recordType };
+        var s = Customer(null) with { Identification = new PartyIdentification("TW_NATIONAL_ID", "A123456789"), PartyType = partyType };
+        var p = Profile() with { Identifications = [new PartyIdentification("TW_NATIONAL_ID", "A124556788")], RecordType = recordType };
 
         var pair = Of(s, p, []);
 

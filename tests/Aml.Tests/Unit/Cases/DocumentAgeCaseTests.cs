@@ -19,7 +19,7 @@ public class DocumentAgeCaseTests
     private const string Director = "範例地方法院今天判決範例公司負責人林大華、董事張文華等4人各有期徒刑四月。";
     private const string Release = "臺灣高等法院有關105年度上訴字第1234號被告張文華等貪污案件之新聞稿。\n本院審理被告張文華等貪污案件，上訴駁回，於今(9日)宣判。";
 
-    private static IdentityResult Decide(PartialDate dob, params NewsItem[] news) => IdentityDecisionPolicy.Decide(Customer(dob), Profile(), news);
+    private static IdentityResult Decide(PartialDate dob, params NewsItem[] news) => IdentityDecisionPolicy.Decide(Customer(dob), PairInputs.Listed(), news);
 
     private static bool Hints(IdentityResult r) => r.Evidence.GetValueOrDefault(EvidenceGroup.TemporalRole)?.Detail == ReasonCodes.AgeImplausibleAtDocument;
 
@@ -45,27 +45,27 @@ public class DocumentAgeCaseTests
     [Fact]
     public void The_explanation_leads_with_the_hint_and_names_it_first_among_the_conflicts()
     {
-        var input = new CaseInput(Customer(Child), [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = Profile() },
+        var input = new CaseInput(Customer(Child), [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = PairInputs.Listed() },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [Item(Director)] }, []);
         var a = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27));
-        var h = Assert.Single(ExplanationBuilder.Build(input, a).Hits);
+        var h = Assert.Single(ExplanationBuilder.Build(input, a).Alerts);
         Assert.StartsWith("第 1 則附加新聞（報導日期 2017-05-09）稱名單人物為「董事」，當日客戶最多 10 歲；未自動判定，請覆核。相符：", h.Summary.AgreementsAndDifferences, StringComparison.Ordinal);
         Assert.Contains("不一致：附加新聞日期時的年齡", h.Summary.AgreementsAndDifferences, StringComparison.Ordinal);
-        Assert.Equal(ReviewPriority.Low, Assert.Single(a.Hits).ReviewPriority);
+        Assert.Equal(ReviewPriority.Low, Assert.Single(a.Alerts).ReviewPriority);
     }
 
     [Fact]
     public void A_pair_a_hard_conflict_decides_carries_no_hint()
     {
         var item = Item("被告張文華（45歲）涉嫌詐欺。");
-        var input = new CaseInput(Customer(Child), [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = Profile() },
+        var input = new CaseInput(Customer(Child), [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = PairInputs.Listed() },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [item] }, []);
         var a = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27));
-        var hit = Assert.Single(a.Hits);
-        Assert.Equal((IdentityDecision.NoMatch, ReasonCodes.StatedDobConflict), (hit.Identity.Decision, hit.Identity.HardConflict));
-        Assert.False(Hints(hit.Identity));
-        Assert.DoesNotContain(ReasonCodes.AgeImplausibleAtDocument, hit.Identity.ReasonCodes);
-        Assert.DoesNotContain("請覆核", Assert.Single(ExplanationBuilder.Build(input, a).Hits).Summary.AgreementsAndDifferences, StringComparison.Ordinal);
+        var alert = Assert.Single(a.Alerts);
+        Assert.Equal((IdentityDecision.NoMatch, ReasonCodes.StatedDobConflict), (alert.Identity.Decision, alert.Identity.HardConflict));
+        Assert.False(Hints(alert.Identity));
+        Assert.DoesNotContain(ReasonCodes.AgeImplausibleAtDocument, alert.Identity.ReasonCodes);
+        Assert.DoesNotContain("請覆核", Assert.Single(ExplanationBuilder.Build(input, a).Alerts).Summary.AgreementsAndDifferences, StringComparison.Ordinal);
         Assert.True(Hints(Decide(Child, Item("被告張文華涉嫌詐欺。"))));
     }
 
@@ -87,7 +87,7 @@ public class DocumentAgeCaseTests
     {
         var input = new CaseInput(Customer(Child), [], new Dictionary<ProfileId, SourceProfile>(), new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), [],
             Documents: [Document(On, source)]);
-        var hit = Assert.Single(CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27)).Hits);
-        Assert.Equal((IdentityDecision.Review, hinted), (hit.Identity.Decision, Hints(hit.Identity)));
+        var alert = Assert.Single(CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27)).Alerts);
+        Assert.Equal((IdentityDecision.Review, hinted), (alert.Identity.Decision, Hints(alert.Identity)));
     }
 }

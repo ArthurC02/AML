@@ -15,7 +15,7 @@ public class ProfileExportGoldenTests
     {
         var p = ProfileExportReader.ParseProfile(Text("GC-11", Profile11).Replace("2\tDate of Birth\t1972", "2\tDate of Birth\t19xx", StringComparison.Ordinal));
         Assert.Equal([new PartialDate(1973)], p.DatesOfBirth);
-        Assert.Equal(["UNPARSEABLE:Date of Birth"], p.Findings);
+        Assert.Equal(["UNPARSEABLE:Date of Birth"], p.Findings.Written());
     }
 
     [Fact]
@@ -30,10 +30,10 @@ public class ProfileExportGoldenTests
     {
         var text = File.ReadAllText(Path.Combine(GoldenCaseFiles.Folder("GC-01"), "名單資料_90000001.txt"));
         var bad = ProfileExportReader.ParseProfile(text.Replace("\t1990/7\t1995/12", "\t1990/13\t1995/12", StringComparison.Ordinal));
-        Assert.Contains("UNPARSEABLE:職位", bad.Findings);
+        Assert.Contains("UNPARSEABLE:職位", bad.Findings.Written());
 
         var future = ProfileExportReader.ParseProfile(text.Replace("\t1990/7\t1995/12", "\t1990/7\t2099/12", StringComparison.Ordinal));
-        Assert.DoesNotContain("UNPARSEABLE:職位", future.Findings);
+        Assert.DoesNotContain("UNPARSEABLE:職位", future.Findings.Written());
         Assert.Equal(new PartialDate(2099, 12), future.Roles[0].To);
     }
 

@@ -3,11 +3,11 @@ type: Business Rule
 status: draft
 owner: ArthurC
 sources:
-  - resource: "docs/domain/identity-rules.md#L335-335"
+  - resource: "docs/domain/identity-rules.md#L338-338"
     excerpt_sha256: "sha256:edf7ebadf4dbb954ab7e19b7d592076b932b27e377e8bb9087f927349b930729"
-  - resource: "docs/domain/identity-rules.md#L349-349"
+  - resource: "docs/domain/identity-rules.md#L352-352"
     excerpt_sha256: "sha256:d8c3c121d64847a6632f46d091871d0c92805f19365d6d7bd7cdd33b6813b2dd"
-  - resource: "docs/domain/identity-rules.md#L362-374"
+  - resource: "docs/domain/identity-rules.md#L365-377"
     excerpt_sha256: "sha256:55526586ff3212c5667eec55cab1e72a8dfc68b875c3be8bfdb848288d5f8e0a"
 ---
 An impossible age at an explicitly attributed event is a validated hard conflict, NO_MATCH. It needs the customer's date of birth to the day. It is held at REVIEW wherever the source-quality downgrade applies to it.

@@ -1,0 +1,5 @@
+<Project>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Aml.Tests'">
+    <Compile Include="$(MSBuildThisFileDirectory)ScenarioRun.cs" />
+  </ItemGroup>
+</Project>

@@ -687,6 +687,7 @@ Which check runs when. Each runs for its reason and not otherwise; nothing large
 | When | Check |
 |---|---|
 | while editing | `harness/test.ps1` on the changed type (`-Object`) or its module (`-Module`) |
+| after a Case flow change, by hand | [Perturb one factor](../../tools/perturbation/README.md) and compare decisions and workbook answers with the centre Cases |
 | once, before a push, not while developing (user, 2026-12-25) | `harness/verify.ps1` (`-Head` for the last commit): build with 0 warnings, format, the whole suite, the unit time limit; in a temporary worktree, so what is not staged does not count, and with no rerun of a failing test |
 | a package changed | `packages.lock.json` goes with it: CI restores with `--locked-mode`; versions live only in `Directory.Packages.props` |
 | the user asks for it | `harness/mutate.ps1 -File <deciding file>[,…]`; mutation testing is stopped otherwise (user, 2026-12-25; [measuring the tests](#measuring-the-tests)) |

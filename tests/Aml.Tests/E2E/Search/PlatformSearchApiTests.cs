@@ -177,7 +177,7 @@ public sealed class PlatformSearchApiTests
         using var answer = await client.PostAsync("/v1/searches", Json(body == "ok" ? $$"""{"query":"{{Name}}","count":10}""" : $$"""{"query":"{{Name}}\☃""", mediaType), ct);
 
         var problem = await answer.Content.ReadAsStringAsync(ct);
-        var title = Aml.Core.SharedKernel.ProblemCodes.All.Concat(WebSearchCodes.All).Single(e => "/api/v1/codes/" + e.Code == type).Name;
+        var title = Aml.Core.SharedKernel.Codes.SharedCodes.Table.All.Values.Concat(WebSearchCodes.Table.All.Values).Single(e => "/api/v1/codes/" + e.Code == type).Name;
         Assert.Null(answer.Headers.RetryAfter);
         Assert.Equal((status, type, title), (answer.StatusCode, (string?)JsonNode.Parse(problem)!["type"], (string?)JsonNode.Parse(problem)!["title"]));
         Assert.DoesNotContain(Name, problem, StringComparison.Ordinal);

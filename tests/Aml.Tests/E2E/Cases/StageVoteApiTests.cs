@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Aml.Core.Cases.Codes;
 using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel.Codes;
 using Aml.Services.Cases;
 using Aml.Services.Ports;
 using Microsoft.Extensions.DependencyInjection;
@@ -65,7 +65,7 @@ public sealed class StageVoteApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(["SUBJECT_KEY_DATA_MISSING"], alert.Texts("pairReasonCodes"));
         Assert.Equal(["GENDER"], alert.Texts("identity/missingKeyFields"));
 
-        foreach (var code in Codes(revision).Select(CodeCatalog.Key).Distinct()) await client.GetNodeAsync("/api/v1/codes/" + Uri.EscapeDataString(code));
+        foreach (var code in Codes(revision).Select(CodeTable.Key).Distinct()) await client.GetNodeAsync("/api/v1/codes/" + Uri.EscapeDataString(code));
     }
 
     private static IEnumerable<string> Codes(JsonNode? node, string? property = null) => node switch

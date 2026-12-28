@@ -18,7 +18,8 @@ id AD0001
 id S104
 id S138
 
-off src/Aml.Core/Cases/Codes/CodeCatalog.cs S104 one table of every code, and no attribute reaches a file's first line
+off src/Aml.Core/Cases/Codes/CodeCatalog.cs S104 one table of a Context's codes, and no attribute reaches a file's first line
+off src/Aml.Core/PublicTextReading/Codes/ReadingCodes.cs S104 one table of a Context's codes, and no attribute reaches a file's first line
 
 attribute src/Aml.Core/SharedKernel/TextCleaning/TextFolding.cs S3358 runs per character: a named helper and a switch both measured over 3 percent slower
 attribute src/Aml.Infra/Persistence/SqliteDatabase.cs CA1001 the writer slot lives as long as the database and never creates a wait handle

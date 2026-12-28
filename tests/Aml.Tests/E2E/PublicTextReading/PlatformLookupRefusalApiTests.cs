@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Aml.Core.PublicTextReading.Codes;
 using Aml.Core.PublicTextReading.Lookups;
 using Aml.Services.PublicTextReading.Lookups;
 
@@ -30,7 +31,7 @@ public sealed class PlatformLookupRefusalApiTests
         Assert.DoesNotContain("張", text, StringComparison.Ordinal);
         Assert.All(host.Sent, s => Assert.StartsWith("GET https://bigquery.googleapis.com/", s, StringComparison.Ordinal));
         if (status != HttpStatusCode.UnprocessableEntity) return;
-        Assert.Equal((PersonLookupCodes.KindNotSupportedEntry.Name, "subjectKind", code), ((string?)problem["title"], (string?)problem["errors"]![0]!["parameter"], (string?)problem["errors"]![0]!["problem"]));
+        Assert.Equal((ReadingCodes.Table.Find(PersonLookupCodes.KindNotSupported)!.Name, "subjectKind", code), ((string?)problem["title"], (string?)problem["errors"]![0]!["parameter"], (string?)problem["errors"]![0]!["problem"]));
         Assert.Equal("Do not send a legal person: they are not looked up yet, and this is not an answer that nothing was found.", (string?)problem["fix"]);
     }
 
@@ -87,7 +88,7 @@ public sealed class PlatformLookupRefusalApiTests
 
         var problem = JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!;
         Assert.Equal((status, "/api/v1/codes/" + code), (answer.StatusCode, (string?)problem["type"]));
-        if (!loaded) Assert.Equal(PersonLookupCodes.NotReadyEntry.Name, (string?)problem["title"]);
+        if (!loaded) Assert.Equal(ReadingCodes.Table.Find(PersonLookupCodes.NotReady)!.Name, (string?)problem["title"]);
     }
 
     [Fact]

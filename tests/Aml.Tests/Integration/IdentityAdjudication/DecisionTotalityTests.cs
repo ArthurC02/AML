@@ -74,7 +74,7 @@ public class DecisionTotalityTests
     {
         if (!Enum.IsDefined(r.Decision)) return $"decision {(int)r.Decision}, expected one of {string.Join(", ", Enum.GetNames<IdentityDecision>())}";
         if (r.ReasonCodes.Count == 0) return $"{r.Decision} without a reason code, expected at least one";
-        var unknown = r.ReasonCodes.Where(code => CodeCatalog.Entries(code).Count == 0).ToList();
+        var unknown = r.ReasonCodes.Where(code => CodeCatalog.Table.Entries(code).Count == 0).ToList();
         if (unknown.Count > 0) return $"{r.Decision} with reason codes not in CodeCatalog: {string.Join(", ", unknown)}";
         return r.StrongWithoutConcludingRule && r.Decision != IdentityDecision.ProbableMatch ? $"{r.Decision} strong without a concluding rule, expected only a PROBABLE_MATCH" : null;
     }

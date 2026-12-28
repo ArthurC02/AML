@@ -1,7 +1,7 @@
 using System.Globalization;
 using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.State;
-using static Aml.Core.Cases.Explanation.SummarySentences;
+using static Aml.Core.SharedKernel.Phrasing;
 
 namespace Aml.Core.Cases.Report;
 
@@ -85,7 +85,7 @@ internal static class OverallWords
     public static string CheckByHand(SourceNotChecked gap) => $"{Unfinished(gap)}，由人員另行查核。";
 
     private static string Unfinished(SourceNotChecked gap) =>
-        $"{CodeCatalog.Name(gap.Source)}未查完{InBrackets(CodeCatalog.Entries(gap.Reason) is [var reason, ..] ? reason.Name : gap.Reason)}";
+        $"{CodeCatalog.Table.Name(gap.Source)}未查完{InBrackets(CodeCatalog.Table.Entries(gap.Reason) is [var reason, ..] ? reason.Name : gap.Reason)}";
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
 }

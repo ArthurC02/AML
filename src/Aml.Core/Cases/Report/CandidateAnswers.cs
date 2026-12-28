@@ -1,5 +1,4 @@
 using System.Globalization;
-using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.PublicTextReading.Identifiers;
 using static Aml.Core.Cases.Report.CandidateWords;
@@ -41,7 +40,7 @@ internal static class CandidateAnswers
         if (field.DiffersFromTheNotes) return OnlyInNotes(field.Row.Note!);
         if (field.HoldsUnreadValue && field.Own is not null) return ListUnread;
         var kinds = StatedKinds.GetValueOrDefault(field.Row.Field) ?? [];
-        var stated = judged.StatedInTheNews.Where(identifier => kinds.Contains(identifier.Kind)).Select(identifier => $"{CodeCatalog.Name(identifier.Kind)} {identifier.Text ?? identifier.Number}").Distinct().ToList();
+        var stated = judged.Articles.SelectMany(article => article.IdentifiersOfThePerson(kinds)).Distinct().ToList();
         return stated.Count == 0 ? NotListed : AlsoStated(stated);
     }
 }

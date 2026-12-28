@@ -25,7 +25,7 @@ public sealed class CaseRefusalsApiTests(ApiHost api) : IClassFixture<ApiHost>, 
         Assert.True(response.Headers.CacheControl?.NoStore);
         Assert.Equal(["nosniff"], response.Headers.GetValues("X-Content-Type-Options"));
         var problem = JsonNode.Parse(await response.Content.ReadAsStringAsync(Ct))!;
-        Assert.Equal(($"/api/v1/codes/{code}", (int)response.StatusCode, CodeCatalog.Find(code)!.Name), (problem.At("type"), (int)problem["status"]!, problem.At("title")));
+        Assert.Equal(($"/api/v1/codes/{code}", (int)response.StatusCode, CodeCatalog.Table.Find(code)!.Name), (problem.At("type"), (int)problem["status"]!, problem.At("title")));
         Assert.NotEmpty(problem["detail"]!.GetValue<string>());
         Assert.NotEmpty(problem["fix"]!.GetValue<string>());
         Assert.IsType<JsonArray>(problem["errors"]);

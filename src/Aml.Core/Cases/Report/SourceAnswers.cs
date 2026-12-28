@@ -1,11 +1,10 @@
 using Aml.Core.Cases.Explanation;
-using Aml.Core.PublicTextReading.Digest;
+using Aml.Core.PublicTextReading.Digest.Statements;
 using Aml.Core.PublicTextReading.Documents;
-using Aml.Core.PublicTextReading.NamedPersons;
-using Aml.Core.PublicTextReading.ProcedureEvents;
 using Aml.Core.SharedKernel.TextCleaning;
 using static Aml.Core.Cases.Explanation.SummarySentences;
 using static Aml.Core.Cases.Report.SourceAnswerWords;
+using static Aml.Core.SharedKernel.Phrasing;
 
 namespace Aml.Core.Cases.Report;
 
@@ -53,8 +52,8 @@ internal static class SourceAnswers
         return source.Digest is not null ? TraceByText(source.Source.Id) : NoTrace;
     }
 
-    private static List<string> QuotesOf(CitedSource source) =>
-        source.Digest is { } digest && !source.Alert.ProfileKey.IsDocumentFirm ? new ToldNews(digest).Quotes() : [];
+    private static IReadOnlyList<string> QuotesOf(CitedSource source) =>
+        source.Digest is { } digest && !source.Alert.ProfileKey.IsDocumentFirm ? new ArticleStatement(digest).Quotes() : [];
 
     private static string Quoted(CitedSource source, CaseAnalysis analysis)
     {
@@ -78,15 +77,7 @@ internal static class SourceAnswers
         if (source.Digest is not { } digest) return ListedFor(alert.ProfileName);
         if (alert.ProfileKey.IsDocumentFirm) return FirmOnDocument(alert.ProfileName);
         if (digest.NotRead is { } unread) return UnreadNamesUnknown(unread);
-        if (digest.People.FirstOrDefault(p => p.Match == NewsMatch.ProfileName) is { } person) return Names(person.Name, person.Mentions) + Told(digest);
-        return digest.People.Where(p => p.Match == NewsMatch.ProfileSurname).Select(p => p.Name).ToList() is { Count: > 0 } forms ? SurnameOnly(forms) : NamesNobody;
-    }
-
-    private static string Told(NewsDigest digest)
-    {
-        if (digest.Events.Count == 0) return TellsNoEvent;
-        if (digest.Events.Any(e => e.ActorMatch == NewsMatch.ProfileName)) return TellsOfPerson;
-        return digest.Events.Any(e => e.ActorBlank == NewsActorBlank.Unresolved) ? TellsOfNobodySettled : TellsOfOthers;
+        return new ArticleStatement(digest).NamingOfThePerson();
     }
 
     private static string Kind(CitedSource source)

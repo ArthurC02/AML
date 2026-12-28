@@ -83,15 +83,15 @@ public class ConditionScoreTests
             [ScoringRule.Condition(new SourceCondition(ListType.Sanction, ConditionStatus.Hit, ConditionBasis.Flag, [], LegalStage.Unknown, null, []))]);
         var decisionCodes = Enum.GetValues<IdentityDecision>().Select(EnumCodes.Code).Concat(Enum.GetValues<ScreeningAssessment>().Select(EnumCodes.Code))
             .Concat(Enum.GetValues<ConditionStatus>().Select(EnumCodes.Code)).ToHashSet();
-        var displayNames = decisionCodes.SelectMany(CodeCatalog.Entries).Select(e => e.Name).ToList();
+        var displayNames = decisionCodes.SelectMany(CodeCatalog.Table.Entries).Select(e => e.Name).ToList();
         string[] bandWords = ["門檻", "BAND", "判定", "would be"];
         var codes = account.Identity.Items.Select(i => i.Code).OfType<string>().Concat(account.Identity.Applied)
             .Concat(account.Conditions.SelectMany(c => c.Items.Select(i => i.Code).OfType<string>().Concat(c.Applied))).ToList();
 
         Assert.NotEmpty(codes);
         Assert.NotEmpty(displayNames);
-        Assert.All(codes, c => Assert.NotNull(CodeCatalog.Find(c)));
-        Assert.DoesNotContain(CodeCatalog.All.Values.Select(e => e.Code), k => k.StartsWith("SCORE_BAND", StringComparison.Ordinal) || k.EndsWith("_BAND", StringComparison.Ordinal));
+        Assert.All(codes, c => Assert.NotNull(CodeCatalog.Table.Find(c)));
+        Assert.DoesNotContain(CodeCatalog.Table.All.Values.Select(e => e.Code), k => k.StartsWith("SCORE_BAND", StringComparison.Ordinal) || k.EndsWith("_BAND", StringComparison.Ordinal));
         Assert.Contains(RulesDecide, account.Note, StringComparison.Ordinal);
         var strings = Strings(JsonSerializer.SerializeToElement(account, AmlJson.Options)).Select(s => s.Replace(RulesDecide, "", StringComparison.Ordinal)).ToList();
         Assert.DoesNotContain(strings, decisionCodes.Contains);

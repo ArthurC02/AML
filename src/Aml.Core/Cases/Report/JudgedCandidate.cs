@@ -4,12 +4,12 @@ using Aml.Core.Cases.Explanation;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.PartiesAndLists.Profiles;
-using Aml.Core.PublicTextReading.Identifiers;
-using Aml.Core.PublicTextReading.NamedPersons;
+using Aml.Core.PublicTextReading.Digest.Statements;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Ids;
 using static Aml.Core.Cases.Report.CandidateWords;
 using static Aml.Core.Cases.Explanation.SummarySentences;
+using static Aml.Core.SharedKernel.Phrasing;
 using ConditionStatus = Aml.Core.Cases.Conditions.ConditionStatus;
 
 namespace Aml.Core.Cases.Report;
@@ -26,6 +26,7 @@ internal sealed class JudgedCandidate
         var alert = analysis.Alerts[explained.AlertNumber - 1];
         (_explained, _missingOfCustomer, _isEntity) = (explained, alert.Identity.MissingKeyFields ?? [], !alert.Profile.IsPersonRecord);
         _profile = alert.Profile;
+        Articles = [.. explained.NewsDigests.Select(digest => new ArticleStatement(digest))];
         LeavesNothingToReview = alert.LeavesNothingToReview();
         Fields = [.. explained.Comparison.Select((row, i) => new ComparedField(row, CandidateWords.Fields[i], Side) { OfAnEntity = _isEntity })];
     }
@@ -50,15 +51,15 @@ internal sealed class JudgedCandidate
 
     public IReadOnlyList<string> PendingVerifications => _explained.Disposition.PendingVerifications;
 
-    public IEnumerable<NewsIdentifier> StatedInTheNews => _explained.NewsDigests.SelectMany(digest => digest.People).Where(person => person.Match == NewsMatch.ProfileName).SelectMany(person => person.Identifiers);
+    public IReadOnlyList<ArticleStatement> Articles { get; }
 
     public IReadOnlyList<ExplanationSource> News => [.. _explained.Sources.Where(source => source.UsedFor != SourceUse.ProfileRecord)];
 
-    public IEnumerable<string> Supporting() => _explained.Support.Select(evidence => CodeCatalog.Name(evidence.Group));
+    public IEnumerable<string> Supporting() => _explained.Support.Select(evidence => CodeCatalog.Table.Name(evidence.Group));
 
     public IEnumerable<string> Against()
     {
-        if (_explained.Conflicts.Count > 0) return _explained.Conflicts.Select(evidence => CodeCatalog.Name(evidence.Group));
+        if (_explained.Conflicts.Count > 0) return _explained.Conflicts.Select(evidence => CodeCatalog.Table.Name(evidence.Group));
         var stated = _explained.IdentityDecision == IdentityDecision.NoMatch ? _explained.ReasonCodes.Take(1) : Fields.SelectMany(field => field.DifferencesFromTheNews);
         return stated.Select(Reason).OfType<string>();
     }
@@ -89,7 +90,7 @@ internal sealed class JudgedCandidate
         : _explained.ReasonCodes.Concat(_explained.PairReasonCodes.Where(code => code == AssessmentPolicy.AttachedNewsDisagreesWithProfile));
 
     private string ConditionsJudged() => OfConditions(_explained.SourceConditions.Select(condition =>
-        Condition(CodeCatalog.Name(condition.Type), condition.Status, condition.Status == ConditionStatus.Hit ? "" : Because(condition.ReasonCodes))));
+        Condition(CodeCatalog.Table.Name(condition.Type), condition.Status, condition.Status == ConditionStatus.Hit ? "" : Because(condition.ReasonCodes))));
 
     private string ListMaterial()
     {
@@ -104,10 +105,10 @@ internal sealed class JudgedCandidate
 
     private string LeftOpen() => LeftOpenBy(Identity, Because(IdentityReasons()))
         + (Decisive() is { Length: > 0 } evidence ? MainEvidence(evidence) : "")
-        + (_missingOfCustomer.Count > 0 ? MissingOfCustomer(Join(_missingOfCustomer.Select(CodeCatalog.Name))) : "");
+        + (_missingOfCustomer.Count > 0 ? MissingOfCustomer(Join(_missingOfCustomer.Select(CodeCatalog.Table.Name))) : "");
 
     private string Decisive() => Join(_explained.DecisiveEvidence().Select(evidence =>
-        CodeCatalog.Name(evidence.Group) + CodeCatalog.Name(evidence.Status) + Because(evidence.Detail?.Split(EvidenceDetails.Separator) ?? [])));
+        CodeCatalog.Table.Name(evidence.Group) + CodeCatalog.Table.Name(evidence.Status) + Because(evidence.Detail?.Split(EvidenceDetails.Separator) ?? [])));
 
     private string WhatWouldChange()
     {

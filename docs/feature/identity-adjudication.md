@@ -526,7 +526,7 @@ The product only weighs; it estimates nothing. A parameter set is estimated outs
 
 ## Reason code registry
 
-Only codes in the code catalog may appear in decisions. The catalog (`Core/Cases/Codes/CodeCatalog.cs`, served by `GET /api/v1/codes`) is the one registry: each code's name, meaning, emitter and the section of this or another spec that defines it. A new code is added there with the rule that emits it. Comparison findings are evidence details, not decision reason codes: they explain an evidence status and never change a row on their own. `NATIVE_NAME_CONFLICT` and `NOTES_BIRTH_DATE_CONFLICT` are both.
+Only codes in the code catalog may appear in decisions. The catalog (`Core/Cases/Codes/CodeCatalog.cs`, served by `GET /api/v1/codes`) is the one registry: each code's name, meaning, emitter and the section of this or another spec that defines it. A new code is added, with the rule that emits it, to the table of the Context that owns it, which the catalog joins. Comparison findings are evidence details, not decision reason codes: they explain an evidence status and never change a row on their own. `NATIVE_NAME_CONFLICT` and `NOTES_BIRTH_DATE_CONFLICT` are both.
 
 ## Explainability
 

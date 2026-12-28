@@ -5,29 +5,19 @@ using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Ids;
+using static Aml.Core.SharedKernel.Phrasing;
 
 namespace Aml.Core.Cases.Explanation;
 
 internal static class SummarySentences
 {
-    public const string ListSeparator = "、";
-    public const string PartSeparator = "；";
-
     public const string ProfileNotes = "Watchlist ProfileNotes";
-
-    public static string Join(IEnumerable<string> values) => string.Join(ListSeparator, values);
-
-    public static string JoinParts(IEnumerable<string> parts) => string.Join(PartSeparator, parts);
 
     public static string? NullIfEmpty(string text) => text.Length == 0 ? null : text;
 
     public static string OrMissing(string? text, string missing = NotProvided) => string.IsNullOrEmpty(text) ? missing : text;
 
-    public static string? GenderName(Gender? gender) => gender is { } known ? CodeCatalog.Name(known) : null;
-
-    public static string Sentence(string text) => text + "。";
-
-    public static string InBrackets(string? text) => $"（{text}）";
+    public static string? GenderName(Gender? gender) => gender is { } known ? CodeCatalog.Table.Name(known) : null;
 
     public static string Noted(string? text, string? note) => text + InBrackets(note);
 

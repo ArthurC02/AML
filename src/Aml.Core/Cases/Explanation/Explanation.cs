@@ -1,12 +1,12 @@
 using System.ComponentModel;
 using Aml.Core.Cases.Assessment;
-using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Codes;
 using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.Cases.Explanation;
@@ -101,7 +101,7 @@ public sealed record AlertExplanation(
     private IEnumerable<Evidence> ConflictsInReasonCodeOrder()
     {
         var codes = ReasonCodes.ToList();
-        return Conflicts.Select(e => (Evidence: e, Rank: e.Detail is { } d ? codes.IndexOf(CodeCatalog.Key(d)) : -1))
+        return Conflicts.Select(e => (Evidence: e, Rank: e.Detail is { } d ? codes.IndexOf(CodeTable.Key(d)) : -1))
             .Where(x => x.Rank >= 0).OrderBy(x => x.Rank).Take(MaxDecisiveEvidence).Select(x => x.Evidence);
     }
 }

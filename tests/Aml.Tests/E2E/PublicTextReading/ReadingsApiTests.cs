@@ -133,7 +133,7 @@ public sealed class ReadingsApiTests
 
         Assert.Equal(HttpStatusCode.BadRequest, answer.StatusCode);
         var problem = JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!;
-        Assert.Equal(("/api/v1/codes/INVALID_REQUEST", Aml.Core.SharedKernel.ProblemCodes.InvalidRequestEntry.Name), ((string?)problem["type"], (string?)problem["title"]));
+        Assert.Equal(("/api/v1/codes/INVALID_REQUEST", Aml.Core.SharedKernel.Codes.SharedCodes.Table.Find("INVALID_REQUEST")!.Name), ((string?)problem["type"], (string?)problem["title"]));
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(errors), problem["errors"]), problem["errors"]!.ToJsonString());
     }
 }

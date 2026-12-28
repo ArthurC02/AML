@@ -1,6 +1,6 @@
 using System.Globalization;
 using Aml.Core.PublicTextReading.Digest;
-using static Aml.Core.Cases.Explanation.SummarySentences;
+using static Aml.Core.SharedKernel.Phrasing;
 
 namespace Aml.Core.Cases.Report;
 
@@ -65,17 +65,6 @@ internal static class SourceAnswerWords
     public static string Quotes(IEnumerable<string> quotes) => string.Join('\n', quotes.Select(q => $"「{q}」"));
 
     public static string Opening(string quote, bool whole) => $"「{quote}」{(whole ? "" : "（以下略，全文見名單附註）")}";
-
-    public static string Names(string person, int mentions) => string.Create(CultureInfo.InvariantCulture, $"原文載有名單人物姓名「{person}」（出現 {mentions} 次）");
-
-    public static string SurnameOnly(IEnumerable<string> forms) => $"原文未載名單人物全名，只有同姓匿稱「{Join(forms)}」，是否為同一人待核。";
-
-    public const string NamesNobody = "原文未讀到名單人物姓名，與對象是否相關請看原文。";
-
-    public const string TellsOfPerson = "，並載有此人的案件事件。";
-    public const string TellsOfNobodySettled = "；所載案件事件的對象待核。";
-    public const string TellsOfOthers = "；所載案件事件的當事人是其他人或未指明，未認定為名單人物。";
-    public const string TellsNoEvent = "；未讀到偵查、起訴、判決等事件。";
 
     public static string FirmOnDocument(string? name) => $"此來源列有公司「{name}」；只比對名稱，未確認事件屬於此公司。";
 

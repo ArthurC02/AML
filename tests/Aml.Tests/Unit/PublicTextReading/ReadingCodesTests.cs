@@ -1,10 +1,10 @@
-using Aml.Core.Cases.Codes;
+using Aml.Core.PublicTextReading.Codes;
 using static Aml.Tests.NewsDigestInputs;
 
-namespace Aml.Tests.Unit.Cases;
+namespace Aml.Tests.Unit.PublicTextReading;
 
-[Unit(typeof(CodeCatalog))]
-public class NewsDigestCatalogTests
+[Unit(typeof(ReadingCodes))]
+public class ReadingCodesTests
 {
     [Fact]
     public void Every_offence_category_is_in_the_catalog()
@@ -14,6 +14,6 @@ public class NewsDigestCatalogTests
         var d = Digest(string.Concat(words.Select(w => $"王大明涉嫌{w}遭起訴。")));
         var categories = d.Events.SelectMany(e => e.OffenceCategories).ToList();
         Assert.Equal(words.Length, categories.Count);
-        Assert.All(categories, c => Assert.NotNull(Aml.Core.Cases.Codes.CodeCatalog.Find(c)));
+        Assert.All(categories, c => Assert.NotNull(ReadingCodes.Table.Find(c)));
     }
 }

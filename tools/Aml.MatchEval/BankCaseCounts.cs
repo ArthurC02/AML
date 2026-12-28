@@ -164,7 +164,7 @@ internal static class BankCaseCounts
     private static void CountFinding(BankCounts counts, string finding)
     {
         string[] parts = finding.Split(':', 3);
-        var kind = CodeCatalog.Find(parts[0])?.Code ?? "other";
+        var kind = CodeCatalog.Table.Find(parts[0])?.Code ?? "other";
         var field = parts.Length == 1 ? "none" : parts[1];
         if (parts.Length > 1 && !SafeFields.Contains(field)) field = "other";
         if (kind is "UNSUPPORTED_ATTACHMENT" or "ENCODING_FALLBACK") field = "file";

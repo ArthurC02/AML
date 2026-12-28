@@ -12,6 +12,7 @@ using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 using static Aml.Core.Cases.Explanation.SummarySentences;
+using static Aml.Core.SharedKernel.Phrasing;
 using ConditionStatus = Aml.Core.Cases.Conditions.ConditionStatus;
 using LegalStage = Aml.Core.PublicTextReading.Stages.LegalStage;
 
@@ -20,7 +21,7 @@ namespace Aml.Core.Cases.Explanation;
 internal sealed class ExplainedPair
 {
     private static readonly (EvidenceGroup Group, string Label)[] NewsStated =
-        [.. new[] { EvidenceGroup.StatedAge, EvidenceGroup.StatedBirthDate, EvidenceGroup.StatedGender }.Select(g => (g, CodeCatalog.Name(g)))];
+        [.. new[] { EvidenceGroup.StatedAge, EvidenceGroup.StatedBirthDate, EvidenceGroup.StatedGender }.Select(g => (g, CodeCatalog.Table.Name(g)))];
 
     private readonly AnalysedCase _analysed;
     private readonly Alert _alert;
@@ -113,9 +114,9 @@ internal sealed class ExplainedPair
         if (condition.RiskCategories.Count > 0) parts.Add(Join(condition.RiskCategories));
         var stageShown = condition.LegalStage != LegalStage.Unknown || condition.StageReaders is not null;
         if (stageShown)
-            parts.Add(SummarySentences.LegalStage(EnumCodes.Code(condition.LegalStage), condition.LegalStageBasis is { } b ? CodeCatalog.Worded(b) : null));
+            parts.Add(SummarySentences.LegalStage(EnumCodes.Code(condition.LegalStage), condition.LegalStageBasis is { } b ? CodeCatalog.Table.Worded(b) : null));
         if (condition.StageReaders is { } readers) parts.Add(Readers(Join(readers.Select(r => ReaderAnswer(r, Answer(r))))));
-        var codes = condition.ReasonCodes.Where(code => !(stageShown && code == condition.LegalStageBasis)).Select(CodeCatalog.Worded).ToList();
+        var codes = condition.ReasonCodes.Where(code => !(stageShown && code == condition.LegalStageBasis)).Select(CodeCatalog.Table.Worded).ToList();
         if (condition.Status != ConditionStatus.Hit) parts.Add(SummarySentences.ConditionStatus(EnumCodes.Code(condition.Status), codes.Count > 0 ? Join(codes) : null));
         else parts.AddRange(codes);
         return EnumCodes.Code(condition.Type) + (parts.Count > 0 ? InBrackets(JoinParts(parts)) : "");
@@ -124,7 +125,7 @@ internal sealed class ExplainedPair
     private static string Answer(StageReaderResult read)
     {
         if (read.Stage is { } stage) return EnumCodes.Code(stage);
-        return read.Outcome is { } outcome ? CodeCatalog.Worded(outcome) : NoAnswer;
+        return read.Outcome is { } outcome ? CodeCatalog.Table.Worded(outcome) : NoAnswer;
     }
 
     private string AgreementsAndDifferences()
@@ -178,8 +179,8 @@ internal sealed class ExplainedPair
 
     private string Conclusion() =>
         PairResult(ResultLabels.Of(_alert.PairResult, _alert.Leaning), EnumCodes.Code(_alert.PairResult))
-        + (_alert.ReviewPriority is { } pr ? SummarySentences.ReviewPriority(CodeCatalog.Worded(pr)) : "")
-        + Reasons(Join(_identity.ReasonCodes.Concat(_alert.PairReasonCodes).Select(CodeCatalog.Worded)))
+        + (_alert.ReviewPriority is { } pr ? SummarySentences.ReviewPriority(CodeCatalog.Table.Worded(pr)) : "")
+        + Reasons(Join(_identity.ReasonCodes.Concat(_alert.PairReasonCodes).Select(CodeCatalog.Table.Worded)))
         + (_identity.Decision == IdentityDecision.Match ? HumansDispose : "");
 
     private string? WeightConclusion()
@@ -188,7 +189,7 @@ internal sealed class ExplainedPair
         var weights = _analysed.Rules.MatchWeight;
         static string Bits(double x) => x.ToString("0.00", CultureInfo.InvariantCulture);
         string Terms(Func<MatchWeightTerm, bool> counted) => Join(weight.Terms.Where(counted)
-            .Select(t => WeightTerm(EnumCodes.TryParseCode<EvidenceGroup>(t.Level.Split(':')[0], out var group) ? CodeCatalog.Name(group) : t.Level, Bits(t.Weight), t)));
+            .Select(t => WeightTerm(EnumCodes.TryParseCode<EvidenceGroup>(t.Level.Split(':')[0], out var group) ? CodeCatalog.Table.Name(group) : t.Level, Bits(t.Weight), t)));
         return _identity.Basis() switch
         {
             IdentityBasis.NoMatchByWeight => SummarySentences.NoMatchByWeight(Terms(t => t.Weight <= weights.InformativeNegativeWeight))
@@ -206,17 +207,17 @@ internal sealed class ExplainedPair
         if (_identity.HardConflict is { } hc) sb.Append(HardConflict(hc, _identity.Basis()));
         sb.Append(support.Count == 0
             ? NoSupport(_profile.ProfileKey)
-            : Support(Join(support.Select(e => SupportItem(CodeCatalog.Name(e.Group), e, e.Detail is null ? null : CodeCatalog.Worded(e.Detail))))));
+            : Support(Join(support.Select(e => SupportItem(CodeCatalog.Table.Name(e.Group), e, e.Detail is null ? null : CodeCatalog.Table.Worded(e.Detail))))));
         if (_identity.LacksDirectIdentifier()) sb.Append(NoBilateralDirectIdentifier);
         if (_alert.PairReasonCodes.Contains(AssessmentPolicy.SubjectKeyDataMissing))
-            sb.Append(KeyDataMissing(CodeCatalog.Worded(AssessmentPolicy.SubjectKeyDataMissing), Join(_identity.MissingKeyFields!.Select(CodeCatalog.Name))));
+            sb.Append(KeyDataMissing(CodeCatalog.Table.Worded(AssessmentPolicy.SubjectKeyDataMissing), Join(_identity.MissingKeyFields!.Select(CodeCatalog.Table.Name))));
         return sb.ToString();
     }
 
     private string Disposition()
     {
         var (recommendation, reasons, pending) = _alert.Disposition;
-        return (recommendation is { } r ? Recommended(CodeCatalog.Name(r), EnumCodes.Code(r), Join(reasons.Select(CodeCatalog.Worded))) : NoRecommendation(Join(reasons.Select(CodeCatalog.Worded))))
-            + (pending.Count > 0 ? PendingVerifications(Join(pending.Select(CodeCatalog.Worded))) : "");
+        return (recommendation is { } r ? Recommended(CodeCatalog.Table.Name(r), EnumCodes.Code(r), Join(reasons.Select(CodeCatalog.Table.Worded))) : NoRecommendation(Join(reasons.Select(CodeCatalog.Table.Worded))))
+            + (pending.Count > 0 ? PendingVerifications(Join(pending.Select(CodeCatalog.Table.Worded))) : "");
     }
 }

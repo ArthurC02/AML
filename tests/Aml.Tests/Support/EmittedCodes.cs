@@ -17,6 +17,6 @@ internal static class EmittedCodes
                 .Concat(h.Comparison.Select(r => r.Difference).OfType<string>().SelectMany(d => d.Split('；')))
                 .Concat(h.Sources.Select(s => s.UsedFor)).Concat(h.WouldChangeIf.Select(w => w.ReasonCode))))
             .Concat(input.Subject.Findings.Written());
-        return values.Select(Aml.Core.Cases.Codes.CodeCatalog.Key).Distinct();
+        return values.Select(Aml.Core.SharedKernel.Codes.CodeTable.Key).Distinct();
     }
 }

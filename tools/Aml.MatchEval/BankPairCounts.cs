@@ -120,12 +120,12 @@ internal sealed class BankPairCounts
         }
     }
 
-    private static string CatalogCode(string value) => CodeCatalog.Find(value)?.Code ?? "UnknownCode";
+    private static string CatalogCode(string value) => CodeCatalog.Table.Find(value)?.Code ?? "UnknownCode";
 
     private static IEnumerable<string> Reasons(Alert alert)
     {
         var evidenceReasons = alert.Identity.Evidence.Values.Select(e => e.Detail).OfType<string>()
-            .SelectMany(detail => detail.Split('；')).Select(CodeCatalog.Find)
+            .SelectMany(detail => detail.Split('；')).Select(CodeCatalog.Table.Find)
             .Where(c => c?.Kind == "IDENTITY_REASON").Select(c => c!.Code);
         return alert.Identity.ReasonCodes.Concat(alert.PairReasonCodes)
             .Concat(alert.Conditions.SelectMany(c => c.ReasonCodes)).Concat(alert.Disposition.ReasonCodes)

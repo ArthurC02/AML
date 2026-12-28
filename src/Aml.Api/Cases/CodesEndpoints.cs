@@ -1,6 +1,7 @@
 using Aml.Api.Host;
 using Aml.Core.Cases.Codes;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Codes;
 using Aml.Hosting.Host;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -43,14 +44,14 @@ internal static class CodesEndpoints
     }
 
     private static Ok<CodeList> ListCodes(string? kind) =>
-        TypedResults.Ok(new CodeList(CodeCatalog.Version, CodeCatalog.All.Values.Where(e => kind is null || e.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase)).ToList()));
+        TypedResults.Ok(new CodeList(CodeCatalog.Version, CodeCatalog.Table.All.Values.Where(e => kind is null || e.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase)).ToList()));
 
     private static Results<Ok<CodeEntry>, NotFound, ProblemHttpResult> GetCode(string code, string? kind) =>
-        CodeCatalog.Entries(code).Where(e => kind is null || e.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase)).ToList() switch
+        CodeCatalog.Table.Entries(code).Where(e => kind is null || e.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase)).ToList() switch
         {
             [] => TypedResults.NotFound(),
             [var e] => TypedResults.Ok(e),
-            var several => ProblemResponses.Invalid($"{CodeCatalog.Key(code)} is a code of several kinds: {string.Join(", ", several.Select(e => e.Kind))}.",
+            var several => ProblemResponses.Invalid($"{CodeTable.Key(code)} is a code of several kinds: {string.Join(", ", several.Select(e => e.Kind))}.",
                 "Send kind= with one of the kinds named.", new { parameter = "kind" }),
         };
 

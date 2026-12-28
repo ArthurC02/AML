@@ -7,7 +7,7 @@ AML screening PoC: given a customer (or related party) and candidate list Profil
 - Two questions per candidate, identity (`MATCH`, `NO_MATCH`, `REVIEW`) and source condition (`HIT`, `NOT_HIT`, `UNKNOWN`), are decided apart and combined only by one matrix. Conclude wherever the evidence allows; a wrong conclusion costs far more than a REVIEW.
 - The rules decide. A model only reads text for a fixed rule to weigh; the score only explains. Missing data becomes a finding, never an invented value.
 - Case state is append-only: a re-analysis is a new revision, and `CaseService` is the only writer.
-- Every emitted code is in `Cases/Codes/CodeCatalog.cs`; a detail that code reads back has its shape in `EvidenceDetails` (`SharedKernel/Evidence.cs`), not in prose.
+- Every emitted code is in the code table of the Context that owns it; `Cases/Codes/CodeCatalog.cs` holds the Case's own and joins them ([code map](docs/code-map.md#the-case)); a detail that code reads back has its shape in `EvidenceDetails` (`SharedKernel/Evidence.cs`), not in prose.
 
 ## Projects and dependency rules
 

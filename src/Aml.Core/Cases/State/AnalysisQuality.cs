@@ -1,7 +1,7 @@
 using System.ComponentModel;
-using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Codes;
 
 namespace Aml.Core.Cases.State;
 
@@ -30,6 +30,6 @@ public sealed record AnalysisQuality(
 
     private static Dictionary<string, int> CountAlertsPerFindingKey(IEnumerable<IReadOnlyList<string>> findingsPerAlert) =>
         findingsPerAlert
-            .SelectMany(findings => findings.Select(CodeCatalog.Key).Distinct())
+            .SelectMany(findings => findings.Select(CodeTable.Key).Distinct())
             .GroupBy(k => k, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
 }

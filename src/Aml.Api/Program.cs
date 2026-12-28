@@ -12,7 +12,7 @@ using Aml.Hosting.Search;
 using Aml.Services.PublicTextReading.Stages;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.AddHostDefaults(new("aml-api", code => Aml.Core.Cases.Codes.CodeCatalog.Find("PROBLEM", code) is { } entry ? (entry.Name, entry.Description) : null, KnowsRequestsById: false));
+builder.AddHostDefaults(new("aml-api", code => Aml.Core.Cases.Codes.CodeCatalog.Table.Find("PROBLEM", code) is { } entry ? (entry.Name, entry.Description) : null, KnowsRequestsById: false));
 
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o => o.MemoryBufferThreshold = Uploads.MaxBytes);
 

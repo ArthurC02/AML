@@ -58,7 +58,7 @@ internal sealed record CitedSource(AlertExplanation Alert, ExplanationSource Sou
         if (analysis.RequestedDocuments?.FirstOrDefault(d => d.DocumentId == id) is not { } asked)
             return Alert is { IdentityDecision: IdentityDecision.NoMatch, HardConflict: not null } ? SourceAnswerWords.ExcludedByTheList : SourceAnswerWords.NotAsked;
         if (asked.Use is not { } use) return SourceAnswerWords.StillRead;
-        return use == DocumentOutcome.DocumentNotRead ? SourceAnswerWords.NotOpened : SourceAnswerWords.NotUsed(CodeCatalog.Name(use));
+        return use == DocumentOutcome.DocumentNotRead ? SourceAnswerWords.NotOpened : SourceAnswerWords.NotUsed(CodeCatalog.Table.Name(use));
     }
 
     private IEnumerable<CitedSource> SameAddress() =>

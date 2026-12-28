@@ -7,6 +7,7 @@ using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.Normalization.NameForms;
 using static Aml.Core.Cases.Explanation.SummarySentences;
+using static Aml.Core.SharedKernel.Phrasing;
 
 namespace Aml.Core.Cases.Explanation;
 

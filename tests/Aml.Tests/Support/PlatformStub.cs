@@ -21,7 +21,7 @@ public sealed class PlatformStub(Func<HttpRequestMessage, CancellationToken, Tas
 
     public static HttpClient Client(PlatformStub stub) => new(stub) { BaseAddress = new Uri("http://platform.test/") };
 
-    public static bool KnownCode(string code, string kind) => CodeCatalog.All.ContainsKey((kind, code));
+    public static bool KnownCode(string code, string kind) => CodeCatalog.Table.All.ContainsKey((kind, code));
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {

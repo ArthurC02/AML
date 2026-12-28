@@ -36,7 +36,7 @@ public sealed class PlatformApiTests
         using var answer = await client.GetAsync("/v1/no-such-route", ct);
 
         var problem = JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!;
-        var entry = Aml.Core.SharedKernel.ProblemCodes.NotFoundEntry;
+        var entry = Aml.Core.SharedKernel.Codes.SharedCodes.Table.Find("NOT_FOUND")!;
         Assert.Equal((HttpStatusCode.NotFound, "/api/v1/codes/NOT_FOUND", entry.Name, entry.Description),
             (answer.StatusCode, (string?)problem["type"], (string?)problem["title"], (string?)problem["detail"]));
     }

@@ -51,35 +51,6 @@ public sealed class WebSearchProviderFaultException : Exception
     public WebSearchProviderFaultException(string message) : base(message) { }
 }
 
-public static class WebSearchCodes
-{
-    public const string NotConfigured = "SEARCH_NOT_CONFIGURED";
-    public const string Unavailable = "SEARCH_UNAVAILABLE";
-    public const string QuotaSpent = "SEARCH_QUOTA_SPENT";
-    public const string Rejected = "SEARCH_REJECTED";
-    public const string ProviderFault = "SEARCH_PROVIDER_FAULT";
-
-    private const string Search = "docs/feature/external-sources.md#grounding-search-source-3";
-
-    public static readonly (string Kind, string Code, string Name, string Description, string Rule, string Doc) NotConfiguredEntry =
-        ("PROBLEM", NotConfigured, "未設定網路搜尋", "此主機沒有設定網路搜尋服務（501）：公開資料平台未設定 Search:Provider 時，searchWeb 以此回應，銀行主機視為平台無法使用（PLATFORM_UNAVAILABLE）。", "SearchesEndpoints", Search);
-
-    public static readonly (string Kind, string Code, string Name, string Description, string Rule, string Doc) UnavailableEntry =
-        ("PROBLEM", Unavailable, "網路搜尋服務暫時無法使用", "公開資料平台的 searchWeb：其搜尋服務連不上、逾時（Search:TimeoutSeconds）、回應 408、5xx、無法歸類的 400，或回應無法讀取（503）；銀行主機的 SEARCH_WEB 工作延後（EXCEPTION:WebSearchUnavailableException，與單一應用程式模式相同），等待時限到時記為 PROVIDER_NOT_ANSWERING。", "SearchesEndpoints", Search);
-
-    public static readonly (string Kind, string Code, string Name, string Description, string Rule, string Doc) QuotaSpentEntry =
-        ("PROBLEM", QuotaSpent, "網路搜尋服務配額用盡", "公開資料平台的 searchWeb：其搜尋服務以 429 回應，用盡的是搜尋服務給平台的配額，不是呼叫端的配額（429；搜尋服務告知時附 Retry-After 秒數）；銀行主機的 SEARCH_WEB 工作延後至該時間（EXCEPTION:WebSearchQuotaSpentException），不計入嘗試，等待時限到時記為 PROVIDER_NOT_ANSWERING。", "SearchesEndpoints", Search);
-
-    public static readonly (string Kind, string Code, string Name, string Description, string Rule, string Doc) RejectedEntry =
-        ("PROBLEM", Rejected, "網路搜尋服務拒絕查詢", "公開資料平台的 searchWeb：其搜尋服務拒絕此查詢（未指明本主機原因的 400 INVALID_ARGUMENT、查詢被封鎖；422）；同一查詢再送仍被拒絕，銀行主機的 SEARCH_WEB 工作將此查詢記為 PROVIDER_REFUSED，其他查詢照常送出。", "SearchesEndpoints", Search);
-
-    public static readonly (string Kind, string Code, string Name, string Description, string Rule, string Doc) ProviderFaultEntry =
-        ("JOB_ERROR", ProviderFault, "搜尋服務拒絕本主機", "SEARCH_WEB 工作：搜尋服務拒絕的是本主機而非查詢（API 金鑰、模型、專案或地區設定錯誤：401、403、404、其他 4xx、3xx、400 FAILED_PRECONDITION）；每個查詢都會遇到，工作延後至等待時限（CaseWorkflow:MaxWaitHours），由維運人員在時限內修正本主機的搜尋服務設定（設定 Platform:Url 時為平台上的搜尋服務設定；各設定項目見說明文件）；時限到時記為 PROVIDER_FAULT，案件繼續。公開資料平台的 searchWeb 以 424 及此碼回應。", "SearchService", "docs/feature/external-sources.md#grounding-search-source-3");
-
-    public static readonly IReadOnlyList<(string Kind, string Code, string Name, string Description, string Rule, string Doc)> All =
-        [NotConfiguredEntry, UnavailableEntry, QuotaSpentEntry, RejectedEntry, ProviderFaultEntry];
-}
-
 public enum SearchQueryOutcome { Sent, FormRefused, TooManyDigits, ProviderRefused, ProviderFault, ProviderNotAnswering, PlatformNotAnswering }
 
 public enum SearchResultOutcome { Allowed, NotAllowed, DuplicateUrl, UrlRefused, LinkUnresolved, NotSubmitted }

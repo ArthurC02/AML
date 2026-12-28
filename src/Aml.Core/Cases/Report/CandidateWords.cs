@@ -3,10 +3,12 @@ using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Codes;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Core.SharedKernel.Normalization.Identifications;
 using static Aml.Core.Cases.Explanation.SummarySentences;
+using static Aml.Core.SharedKernel.Phrasing;
 using ConditionStatus = Aml.Core.Cases.Conditions.ConditionStatus;
 
 namespace Aml.Core.Cases.Report;
@@ -59,7 +61,7 @@ internal static class CandidateWords
         (IdentificationType.RegistrationNumber, "登記號碼"), (IdentificationType.ImoNumber, "船舶 IMO 號碼"),
     ];
 
-    public static string? Reason(string code) => PlainReasons.GetValueOrDefault(CodeCatalog.Key(code)) ?? CodeCatalog.Entries(code).Select(entry => entry.Name).FirstOrDefault();
+    public static string? Reason(string code) => PlainReasons.GetValueOrDefault(CodeTable.Key(code)) ?? CodeCatalog.Table.Entries(code).Select(entry => entry.Name).FirstOrDefault();
 
     public static string Because(IEnumerable<string> codes) => Join(codes.Select(Reason).OfType<string>().Distinct()) is { Length: > 0 } reasons ? InBrackets(reasons) : "";
 
@@ -133,7 +135,7 @@ internal static class CandidateWords
 
     public const string NothingSupports = "沒有支持是同一人的佐證（姓名、國籍、性別相符只是前提條件，不算佐證）";
 
-    public static string OfStrength(EvidenceGroup group, Strength strength) => $"{CodeCatalog.Name(group)}（強度{CodeCatalog.Name(strength)}）";
+    public static string OfStrength(EvidenceGroup group, Strength strength) => $"{CodeCatalog.Table.Name(group)}（強度{CodeCatalog.Table.Name(strength)}）";
 
     public static string Weighed(IdentityDecision decision) => decision switch
     {
@@ -160,5 +162,5 @@ internal static class CandidateWords
 
     public static string Would(string assumed, string identity) => $"若{assumed}，{identity}";
 
-    public static string Recommended(Recommendation recommendation, string because) => $"第 22 條建議：{CodeCatalog.Name(recommendation)}{because}，僅供參考。";
+    public static string Recommended(Recommendation recommendation, string because) => $"第 22 條建議：{CodeCatalog.Table.Name(recommendation)}{because}，僅供參考。";
 }

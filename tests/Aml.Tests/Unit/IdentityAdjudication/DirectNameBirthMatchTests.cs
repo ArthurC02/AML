@@ -1,4 +1,3 @@
-using Aml.Core.Cases.Codes;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.DirectMatches;
@@ -7,6 +6,7 @@ using Aml.Core.PartiesAndLists.NameStatistics;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Codes;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Normalization;
 using static Aml.Core.IdentityAdjudication.IdentityDecision;
@@ -121,7 +121,7 @@ public class DirectNameBirthMatchTests
     {
         var r = IdentityDecisionPolicy.Decide(s, p, [], TestDates.AsOf, IdentityRules.Weighing(NoThresholds));
         Assert.Equal((pair, Of(first), first == GenderConflict ? first : null, first), (pair, (r.Decision, r.Stage3Row), r.HardConflict, r.ReasonCodes[0]));
-        Assert.All(r.ReasonCodes, c => Assert.Equal(CodeCatalog.Key(c), c));
+        Assert.All(r.ReasonCodes, c => Assert.Equal(CodeTable.Key(c), c));
         Assert.Equal(first == Rule ? [Rule] : [], r.ReasonCodes.Where(c => first == Rule || c == Rule));
         Assert.Equal(note is not null && first != Rule, r.ReasonCodes.Contains(DirectNameBirthMatch.CommonName));
         Assert.Equal(note, r.Evidence.GetValueOrDefault(EvidenceGroup.Name)?.Note);

@@ -2,6 +2,7 @@ SharedKernel.TextCleaning
 SharedKernel
 SharedKernel.Dates
 SharedKernel.Ids
+SharedKernel.Codes
 SharedKernel.Normalization
 SharedKernel.Normalization.NameForms
 SharedKernel.Normalization.Identifications
@@ -42,6 +43,8 @@ PublicTextReading.Digest
 PublicTextReading
 PublicTextReading.Documents
 PublicTextReading.Lookups
+PublicTextReading.Codes
+PublicTextReading.Digest.Statements
 Search
 IdentityAdjudication
 IdentityAdjudication.PairEvidence.Parameters

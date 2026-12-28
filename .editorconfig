@@ -85,3 +85,6 @@ dotnet_diagnostic.S138.severity = error
 
 [src/Aml.Core/Cases/Codes/CodeCatalog.cs]
 dotnet_diagnostic.S104.severity = none
+
+[src/Aml.Core/PublicTextReading/Codes/ReadingCodes.cs]
+dotnet_diagnostic.S104.severity = none

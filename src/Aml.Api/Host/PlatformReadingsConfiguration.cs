@@ -66,7 +66,7 @@ internal static partial class PlatformReadingsConfiguration
         if (status is StatusCodes.Status401Unauthorized or StatusCodes.Status403Forbidden) IdentityRefused(logger, status.Value);
     }
 
-    private static bool KnownCode(string code, string kind) => CodeCatalog.All.ContainsKey((kind, code));
+    private static bool KnownCode(string code, string kind) => CodeCatalog.Table.All.ContainsKey((kind, code));
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Platform readText: {Items} items, status {Status}, {ElapsedMs:0} ms")]
     private static partial void Called(ILogger logger, int items, int? status, double elapsedMs);

@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
-using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Codes;
 using Aml.Core.SharedKernel.Normalization;
 using static Aml.Core.Cases.Report.CandidateWords;
 
@@ -36,7 +36,7 @@ internal sealed partial record ComparedField(ComparisonRow Row, string Item, str
         _ => NotOfItsKind && Own is null ? NotApplicable : NotCompared,
     };
 
-    public string Answer => Outcome == NotApplicable ? NotOfAnEntity : SummarySentences.JoinParts(new[] { Compared(), Row.Note }.OfType<string>());
+    public string Answer => Outcome == NotApplicable ? NotOfAnEntity : Phrasing.JoinParts(new[] { Compared(), Row.Note }.OfType<string>());
 
     private string Compared() => Row.Status switch
     {
@@ -63,7 +63,7 @@ internal sealed partial record ComparedField(ComparisonRow Row, string Item, str
 
     private IEnumerable<string> Codes() => AllCodes().Except([EvidenceDetails.NotADocument, EvidenceDetails.NotIdenticalAfterNormalization, .. Findings.NotReadable]);
 
-    private IEnumerable<string> AllCodes() => (Row.Difference?.Split(EvidenceDetails.Separator) ?? []).Select(CodeCatalog.Key);
+    private IEnumerable<string> AllCodes() => (Row.Difference?.Split(EvidenceDetails.Separator) ?? []).Select(CodeTable.Key);
 
     private bool Holds(string code) => AllCodes().Contains(code);
 

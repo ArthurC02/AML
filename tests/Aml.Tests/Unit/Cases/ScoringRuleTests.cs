@@ -79,7 +79,7 @@ public class ScoringRuleTests
     {
         var s = ScoringRule.Identity(Pair(["DobDay"], e => IdentityResults.Of(decision, evidence: e)), entityRecord: false);
         Assert.Equal(applied is null ? [] : [applied], s.Applied);
-        Assert.All(s.Applied, code => Assert.NotNull(CodeCatalog.Find(code)));
+        Assert.All(s.Applied, code => Assert.NotNull(CodeCatalog.Table.Find(code)));
     }
 
     [Fact]

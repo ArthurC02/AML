@@ -2,6 +2,7 @@ using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.State;
 using static Aml.Core.Cases.Explanation.SummarySentences;
 using static Aml.Core.Cases.Report.OverallWords;
+using static Aml.Core.SharedKernel.Phrasing;
 
 namespace Aml.Core.Cases.Report;
 

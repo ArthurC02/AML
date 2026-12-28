@@ -29,12 +29,4 @@ public static class PersonLookupCodes
 {
     public const string NotReady = "LOOKUP_NOT_READY";
     public const string KindNotSupported = "LOOKUP_KIND_NOT_SUPPORTED";
-
-    public static readonly (string Kind, string Code, string Name, string Description, string Rule, string Doc) NotReadyEntry =
-        ("PROBLEM", NotReady, "人物索引無法載入", "公開資料平台的 lookupPersons：人物索引超過五分鐘未更新或尚未載入，而此次重新讀取失敗或逾時（503）；不以過期的索引回答。不需修改請求，稍後重送。", "LookupsEndpoints", "docs/feature/platform-contract.md#operations");
-
-    public static readonly (string Kind, string Code, string Name, string Description, string Rule, string Doc) KindNotSupportedEntry =
-        ("PROBLEM", KindNotSupported, "尚不查詢此類對象", "公開資料平台的 lookupPersons：subjectKind 為 LEGAL_PERSON，而索引只有裁判書與網頁所載的自然人，尚不查詢法人（422）；未進行查詢，不表示查無此法人。同一請求再送仍被拒絕。", "LookupsEndpoints", "docs/feature/platform-contract.md#operations");
-
-    public static readonly IReadOnlyList<(string Kind, string Code, string Name, string Description, string Rule, string Doc)> All = [NotReadyEntry, KindNotSupportedEntry];
 }

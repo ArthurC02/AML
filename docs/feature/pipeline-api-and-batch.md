@@ -98,7 +98,7 @@ Every route is in the group `/api/v1` (`BusinessApi.Root`, the prefix's one home
 
 **Nothing personal in a URL.** Proxies and servers log URLs, so the two searches that take a customer's name or reference are `POST` with a JSON body; an export file's name and a page's URL travel in a body as well. Every `/api` response, errors included, is sent with `Cache-Control: no-store` and `X-Content-Type-Options: nosniff` (set as the response starts, because the exception handler clears headers set before it); no framework log line carries the URL, its query or a body, and no request span the query ([request-line logging](platform-contract.md#operating-it)); an uploaded file up to 5 MB is buffered in memory, not in a temp file.
 
-**The code catalog** (`/api/v1/codes`, `Core/Cases/Codes/CodeCatalog`) holds every code the system emits, with its kind, Chinese name, meaning, the rule that emits it and the document section that defines it.
+**The code catalog** (`/api/v1/codes`, `Core/Cases/Codes/CodeCatalog`) holds every code the system emits, with its kind, Chinese name, meaning, the rule that emits it and the document section that defines it. Each Context holds the table of its own codes; the catalog joins them and fixes the order they are served in.
 
 - A value with detail attached is listed under its key (`SOFT_DIFFERENCE（Jaccard …）` → `SOFT_DIFFERENCE`, `ENCODING_FALLBACK:<file>` → `ENCODING_FALLBACK`); a value joined with `；` holds several codes.
 - Every enum a response, the report or a stored record writes, and every closed set of string codes, is a kind with an entry for each value (`CodeCatalogFileTests` reads every `enum` of the contract snapshots, `CodeCatalogTests` holds each string set).

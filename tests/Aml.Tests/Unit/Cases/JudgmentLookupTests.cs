@@ -76,7 +76,7 @@ public class JudgmentLookupTests
     public void Every_cause_the_platform_can_name_is_said_in_words()
     {
         Assert.All(Enum.GetValues<LookupIncompleteness>(), cause =>
-            Assert.EndsWith($"（{CodeCatalog.Find(cause)!.Name}）", NotCheckedWords.Said(Looked(null, 0, [], cause)), StringComparison.Ordinal));
+            Assert.EndsWith($"（{CodeCatalog.Table.Find(cause)!.Name}）", NotCheckedWords.Said(Looked(null, 0, [], cause)), StringComparison.Ordinal));
     }
 
     [Fact]

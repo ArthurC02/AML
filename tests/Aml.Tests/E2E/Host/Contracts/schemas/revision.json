@@ -1,5 +1,5 @@
 {
-  "$id": "aml:AnalysisRecord:v25",
+  "$id": "aml:AnalysisRecord:v26",
   "type": [
     "object",
     "null"
@@ -2383,6 +2383,14 @@
                     "attachedToProfile": {
                       "description": "是否附於名單",
                       "type": "boolean"
+                    },
+                    "publisher": {
+                      "description": "新聞的媒體或發布單位；未載明或不是新聞時省略",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "default": null
                     }
                   },
                   "required": [
@@ -3216,6 +3224,10 @@
                   "identity",
                   "conditions"
                 ]
+              },
+              "screensRelatedParty": {
+                "description": "受檢對象是關聯人；否則是客戶",
+                "type": "boolean"
               }
             },
             "required": [
@@ -3243,7 +3255,8 @@
               "sources",
               "summary",
               "newsDigests",
-              "evidenceScore"
+              "evidenceScore",
+              "screensRelatedParty"
             ]
           }
         },

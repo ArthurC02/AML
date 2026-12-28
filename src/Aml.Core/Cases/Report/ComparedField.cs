@@ -46,7 +46,7 @@ internal sealed partial record ComparedField(ComparisonRow Row, string Item, str
         _ => Outcome + Because(Codes()) + BothValues(),
     };
 
-    private string BothValues() => Row.Note?.StartsWith(SummarySentences.Customer, StringComparison.Ordinal) == true ? "" : $"：{Values(Side, Own, Listed)}";
+    private string BothValues() => Holds(ReasonCodes.DobAgreesWithinTolerance) || Holds(ReasonCodes.DobCalendarYearPattern) ? "" : $"：{Values(Side, Own, Listed)}";
 
     public bool HoldsUnreadValue => AllCodes().Intersect(Findings.NotReadable).Any();
 

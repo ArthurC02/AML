@@ -16,15 +16,15 @@ internal sealed class OverallAnswers
     private readonly IReadOnlyList<JudgedCandidate> _candidates;
     private readonly string _label;
 
-    private OverallAnswers(AnalysisRecord analysis)
+    private OverallAnswers(AnalysisRecord analysis, IReadOnlyList<JudgedCandidate> candidates)
     {
         (_analysis, _label) = (analysis.Result, ResultLabels.Of(analysis.CaseResult));
-        _candidates = [.. analysis.Explanation.Alerts.Select(alert => new JudgedCandidate(alert, analysis.Result))];
+        _candidates = candidates;
     }
 
-    public static ReviewBlock Of(AnalysisRecord analysis)
+    public static ReviewBlock Of(AnalysisRecord analysis, IReadOnlyList<JudgedCandidate> candidates)
     {
-        var all = new OverallAnswers(analysis);
+        var all = new OverallAnswers(analysis, candidates);
         string[] answers = [all.Result(), all.InternalMaterial(), ExternalMaterial.Of(all._candidates, all._analysis), all.Weighing(), all.Grounds(), all.Conclusion()];
         return new(Title, "4", CandidateAnswers.Numbered(First, Questions.Zip(answers)));
     }

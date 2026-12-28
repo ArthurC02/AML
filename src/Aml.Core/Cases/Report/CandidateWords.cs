@@ -158,7 +158,7 @@ internal static class CandidateWords
 
     public static string WouldChange(IEnumerable<string> changes) => $"取得下列資料會改變身分判斷：{JoinParts(changes)}。";
 
-    public static string Would(string assumed, string identity) => $"{assumed}，{identity}";
+    public static string Would(string assumed, string identity) => $"若{assumed}，{identity}";
 
     public static string Recommended(Recommendation recommendation, string because) => $"第 22 條建議：{CodeCatalog.Name(recommendation)}{because}，僅供參考。";
 }

@@ -1,18 +1,32 @@
+using Aml.Core.IdentityAdjudication.PairEvidence.Parameters;
+using Aml.Core.SharedKernel;
+
 namespace Aml.Core.IdentityAdjudication.DecisionOrder;
 
 internal static class ContrastWords
 {
-    public const string SameDocumentAgrees = "同類證件相符";
-    public const string SameDocumentDiffers = "同類證件不符";
-    public const string FullBirthDateAgrees = "完整出生日期相符";
+    private const string SameDocumentAgrees = "同類證件相符";
+    private const string SameDocumentDiffers = "同類證件不符";
+    private const string FullBirthDateAgrees = "完整出生日期相符";
 
-    public static string FullBirthDateApart(int years) => $"完整出生日期相差逾 {years} 年";
+    private static readonly string FullBirthDateApart = $"完整出生日期相差逾 {IdentityParameters.DobToleranceYears} 年";
 
-    private const string NationalIdsFarApart = "若有效身分證字號至少三個字元不同且與名單性別不矛盾";
+    private const string NationalIdsFarApart = "有效身分證字號至少三個字元不同且與名單性別不矛盾";
 
-    public const string NationalIdConflictDowngraded = $"{NationalIdsFarApart}：第一階段硬衝突 {ReasonCodes.NationalIdConflict}，因來源品質降級仍需覆核";
+    public static string Assumed(EvidenceGroup field, Assumption assumption) => (field, assumption) switch
+    {
+        (EvidenceGroup.Document, Assumption.Agree) => SameDocumentAgrees,
+        (EvidenceGroup.Document, _) => SameDocumentDiffers,
+        (_, Assumption.Agree) => FullBirthDateAgrees,
+        _ => FullBirthDateApart,
+    };
 
-    public const string NationalIdConflict = $"{NationalIdsFarApart}：身分判斷為第一階段硬衝突 {ReasonCodes.NationalIdConflict}";
+    public static string Assumed(WouldChangeIf change) => change is { Field: EvidenceGroup.Document, Assumption: Assumption.Conflict, ReasonCode: ReasonCodes.NationalIdConflict }
+        ? NationalIdsFarApart : Assumed(change.Field, change.Assumption);
+
+    public const string NationalIdConflictDowngraded = $"若{NationalIdsFarApart}：第一階段硬衝突 {ReasonCodes.NationalIdConflict}，因來源品質降級仍需覆核";
+
+    public const string NationalIdConflict = $"若{NationalIdsFarApart}：身分判斷為第一階段硬衝突 {ReasonCodes.NationalIdConflict}";
 
     public const string SourceQualityDowngraded = $"若{SameDocumentAgrees}：因來源品質降級仍需覆核 {ReasonCodes.SourceQualityDowngrade}";
 

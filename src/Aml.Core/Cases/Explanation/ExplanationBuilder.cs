@@ -40,7 +40,10 @@ public static class ExplanationBuilder
             [.. pair.Comparison.Unknown()], identity.HardConflict, identity.Stage3Row, DecisionContrast.Of(identity, pair.Supplied, analysed.Rules), identity.Decision,
             alert.PairResult, alert.ReviewPriority, alert.PairReasonCodes, alert.Leaning, alert.Disposition,
             identity.ReasonCodes, pair.DataQualityFindings(), pair.Sources, pair.Summary(), digests)
-        { EvidenceScore = new(ScoringPolicy.Note, ScoringRule.Identity(identity, !profile.IsPersonRecord, ScoringRule.RecordSource(key)), [.. alert.Conditions.Select(ScoringRule.Condition)]) };
+        {
+            EvidenceScore = new(ScoringPolicy.Note, ScoringRule.Identity(identity, !profile.IsPersonRecord, ScoringRule.RecordSource(key)), [.. alert.Conditions.Select(ScoringRule.Condition)]),
+            ScreensRelatedParty = input.Subject.Role == SubjectRole.RelatedParty,
+        };
     }
 
     private static List<RelatedParty> RelatedParties(ScreenedSubject subject, SourceProfile profile) =>

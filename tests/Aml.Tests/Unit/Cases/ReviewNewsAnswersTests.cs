@@ -133,6 +133,15 @@ public class ReviewNewsAnswersTests
         Assert.Equal(said, Answers(Report(Article("檢方起訴張文華。") with { PublishedOn = new PartialDate(year, month, day) }), "B｜")["P11"]);
 
     [Fact]
+    public void A_medium_with_a_colon_in_its_name_stays_whole()
+    {
+        var report = Report(Article("檢方起訴張文華。") with { Publisher = "某報：地方" });
+
+        Assert.Equal("某報：地方", Answers(report, "B｜")["P10"]);
+        Assert.Equal("[S1] 某報：地方「投資詐欺案」", Answers(report, "C｜")["P17"]);
+    }
+
+    [Fact]
     public void An_article_without_its_medium_or_date_says_so()
     {
         var answers = Answers(Report(Article("檢方起訴張文華。") with { Publisher = null, PublishedOn = null }), "B｜");

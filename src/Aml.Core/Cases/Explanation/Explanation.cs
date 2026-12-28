@@ -65,6 +65,9 @@ public sealed record AlertExplanation(
     [property: Description("證據分數：此組合全部證據的完整說明，每個證據群組與名單條件一列與其分數（評分規則提案版，未核准）；分數不判定，身分與名單條件由規則判定")]
     public required EvidenceScore EvidenceScore { get; init; }
 
+    [property: Description("受檢對象是關聯人；否則是客戶")]
+    public required bool ScreensRelatedParty { get; init; }
+
     private const int MaxDecisiveEvidence = 3;
 
     public UnreadNews? NewsNotRead() => NewsDigests.Select(digest => digest.NotRead).FirstOrDefault(unread => unread is not null);
@@ -107,7 +110,8 @@ public sealed record ExplanationSource(
     [property: Description("發布日期")] string? PublishedOn,
     [property: Description("取得日期")] string? RetrievedOn,
     [property: Description("用途：PROFILE_RECORD、LEGAL_STAGE、CONTEXT")] string UsedFor,
-    [property: Description("是否附於名單")] bool AttachedToProfile);
+    [property: Description("是否附於名單")] bool AttachedToProfile,
+    [property: Description("新聞的媒體或發布單位；未載明或不是新聞時省略")] string? Publisher = null);
 
 public sealed record CaseExplanation(
     [property: Description("每組受檢對象與名單的解釋")] IReadOnlyList<AlertExplanation> Alerts,

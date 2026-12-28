@@ -50,6 +50,7 @@ public class StoredCasesTests
         private static AlertExplanation Alert(int revision) => new(1, "s", ProfileKey.Of($"DJ:{revision}"), null, [], false, [], [], false, [], [], [], [], [],
             null, null, [], IdentityDecision.Review, ScreeningAssessment.Review, null, [], Leaning.None, null!, [], [], [], null!, [])
         {
+            ScreensRelatedParty = false,
             EvidenceScore = null!,
         };
 

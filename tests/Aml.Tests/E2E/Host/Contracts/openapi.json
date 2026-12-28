@@ -2471,7 +2471,8 @@
           "sources",
           "summary",
           "newsDigests",
-          "evidenceScore"
+          "evidenceScore",
+          "screensRelatedParty"
         ],
         "type": "object",
         "properties": {
@@ -2656,6 +2657,10 @@
           "evidenceScore": {
             "description": "證據分數：此組合全部證據的完整說明，每個證據群組與名單條件一列與其分數（評分規則提案版，未核准）；分數不判定，身分與名單條件由規則判定",
             "$ref": "#/components/schemas/EvidenceScore"
+          },
+          "screensRelatedParty": {
+            "type": "boolean",
+            "description": "受檢對象是關聯人；否則是客戶"
           }
         }
       },
@@ -4659,6 +4664,13 @@
           "attachedToProfile": {
             "type": "boolean",
             "description": "是否附於名單"
+          },
+          "publisher": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "新聞的媒體或發布單位；未載明或不是新聞時省略"
           }
         }
       },

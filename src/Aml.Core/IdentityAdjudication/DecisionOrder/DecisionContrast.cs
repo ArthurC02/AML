@@ -1,7 +1,6 @@
 using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.IdentityAdjudication.PairEvidence;
-using Aml.Core.IdentityAdjudication.PairEvidence.Parameters;
 using Aml.Core.IdentityAdjudication.Stage3;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
@@ -27,17 +26,16 @@ internal static class DecisionContrast
     }
 
     private static readonly AssumedEvidence DocumentAgrees =
-        new(new(EvidenceGroup.Document, Direction.Support, ComparisonStatus.Exact, Strength.Unique), Assumption.Agree, ContrastWords.SameDocumentAgrees);
+        new(new(EvidenceGroup.Document, Direction.Support, ComparisonStatus.Exact, Strength.Unique), Assumption.Agree);
 
     private static readonly AssumedEvidence DocumentDiffers =
-        new(new(EvidenceGroup.Document, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.DocumentIdentityConflict), Assumption.Conflict, ContrastWords.SameDocumentDiffers);
+        new(new(EvidenceGroup.Document, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.DocumentIdentityConflict), Assumption.Conflict);
 
     private static readonly AssumedEvidence BirthAgrees =
-        new(new(EvidenceGroup.DateOfBirth, Direction.Support, ComparisonStatus.Exact, Strength.High), Assumption.Agree, ContrastWords.FullBirthDateAgrees);
+        new(new(EvidenceGroup.DateOfBirth, Direction.Support, ComparisonStatus.Exact, Strength.High), Assumption.Agree);
 
     private static readonly AssumedEvidence BirthApart =
-        new(new(EvidenceGroup.DateOfBirth, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.FullDobConflict), Assumption.Conflict,
-            ContrastWords.FullBirthDateApart(IdentityParameters.DobToleranceYears));
+        new(new(EvidenceGroup.DateOfBirth, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.FullDobConflict), Assumption.Conflict);
 
     private const int AssumedDay = 2;
     private static readonly PartialDate AnyFullBirthDate = new(1970, 1, AssumedDay);
@@ -52,8 +50,10 @@ internal static class DecisionContrast
         return supplied with { Subject = s with { DateOfBirth = stand }, Profile = p with { DatesOfBirth = [stand] } };
     }
 
-    private sealed record AssumedEvidence(Evidence Evidence, Assumption Assumption, string Label)
+    private sealed record AssumedEvidence(Evidence Evidence, Assumption Assumption)
     {
+        private string Label => ContrastWords.Assumed(Evidence.Group, Assumption);
+
         public WouldChangeIf Gives(IdentityBasis basis, string code, int? row = null) =>
             new(Evidence.Group, Assumption, row, IdentityBases.Decision(basis, row), code, Describe(basis, code, row));
 

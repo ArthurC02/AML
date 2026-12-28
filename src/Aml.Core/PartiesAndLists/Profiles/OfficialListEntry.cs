@@ -14,7 +14,9 @@ public sealed record OfficialListEntry(
 
     public bool NamesSanction() => ListHolds(SanctionWords);
 
-    public bool IsActive() => Status.Trim().Equals("Active", StringComparison.OrdinalIgnoreCase);
+    public bool IsActive() => IsActiveStatus(Status);
+
+    internal static bool IsActiveStatus(string status) => status.Trim().Equals("Active", StringComparison.OrdinalIgnoreCase);
 
     public bool NoLongerInForce() => NotInForceStatuses.Contains(Status.Trim(), StringComparer.OrdinalIgnoreCase);
 

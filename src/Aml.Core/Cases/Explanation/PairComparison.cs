@@ -47,9 +47,8 @@ internal sealed class PairComparison(ScreenedPair kept, IReadOnlyDictionary<Evid
     private ComparisonRow WithUnread(ComparisonRow row)
     {
         if (!FieldsRead.TryGetValue(row.Field, out var read)) return row;
-        var findings = (row.SubjectValue is null ? _subject.Findings.Where(f => f.Place?.StartsWith(read.Own, StringComparison.Ordinal) == true) : [])
-            .Concat(row.ProfileValue is null ? _profile.Findings.Where(f => f.Place == read.Listed) : []);
-        var unread = findings.Select(f => f.Code).Intersect(Findings.NotReadable).ToList();
+        var unread = Findings.NotReadable.Where(code => (row.SubjectValue is null && _subject.Findings.Any(f => f.Is(code, read.Own)))
+            || (row.ProfileValue is null && _profile.Findings.Any(f => f.Is(code, read.Listed)))).ToList();
         return unread.Count == 0 ? row : row with { Difference = JoinParts(new[] { row.Difference }.OfType<string>().Concat(unread)) };
     }
 

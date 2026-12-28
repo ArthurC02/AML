@@ -77,5 +77,5 @@ public sealed record ScreenedSubject(
     }
 
     public static bool IsRegistrationNumber(string? partyType, string? identificationLabel) =>
-        partyType is { } t && IsLegalPersonType(t) && IdentificationNumbers.IsRegistrationLabel(identificationLabel);
+        partyType is { } t && IsLegalPersonType(t) && IdentificationLabels.IsRegistration(identificationLabel);
 }

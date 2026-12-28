@@ -67,7 +67,7 @@ internal sealed class ExplainedPair
     {
         var use = _alert.Conditions.Any(c => c.Type == ListType.AdverseMedia) ? SourceUse.LegalStage : SourceUse.Context;
         return News.Select((n, i) => new ExplanationSource(CaseNews.SourceRef(_profile, i), n.SourceId(_profile.ProfileKey, i), NewsSource(n.Publisher, n.Title),
-            n.Url, n.PublishedOn?.ToString(), n.RetrievedOn, i < Supplied.News.Count ? use : SourceUse.Context, true));
+            n.Url, n.PublishedOn?.ToString(), n.RetrievedOn, i < Supplied.News.Count ? use : SourceUse.Context, true, n.Publisher));
     }
 
     private IEnumerable<ExplanationSource> NotesSource() =>

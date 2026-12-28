@@ -49,7 +49,7 @@ public sealed class SqliteDatabaseTests : IDisposable
 
             var e = Assert.Throws<InvalidOperationException>(new SqliteDatabase(TestDatabase.ConnectionStringFor(path)).Upgrade);
 
-            Assert.Equal("The database holds format 17; this release reads only format 25. Delete the database file with its -wal and -shm files and restart.", e.Message);
+            Assert.Equal("The database holds format 17; this release reads only format 26. Delete the database file with its -wal and -shm files and restart.", e.Message);
             Assert.Equal(["aml_case"], c.Query<string>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('SchemaVersions', 'sqlite_sequence')"));
             Assert.Equal((1L, 17L), (c.ExecuteScalar<long>("SELECT COUNT(*) FROM SchemaVersions"), c.ExecuteScalar<long>("PRAGMA user_version;")));
         }

@@ -11,8 +11,6 @@ namespace Aml.Core.Cases.Report;
 
 internal sealed record CitedSource(AlertExplanation Alert, ExplanationSource Source)
 {
-    private const char PublisherEnds = '：';
-
     public static CitedSource Of(AlertExplanation alert, NewsDigest digest) => new(alert, alert.Sources.First(s => s.Ref == digest.SourceRef));
 
     public string Cite => $"[{Source.Ref}]";
@@ -31,9 +29,11 @@ internal sealed record CitedSource(AlertExplanation Alert, ExplanationSource Sou
 
     public bool IsReadUnderAnother => Digest is null && SameAddress().Any(s => s.Digest is not null);
 
-    public string Title => Digest is null ? Source.Name : Source.Name[(Source.Name.IndexOf(PublisherEnds, StringComparison.Ordinal) + 1)..];
+    public string Title => Digest is null ? Source.Name : Source.Name[(NewsPublisher.Length + 1)..];
 
-    private string Publisher => Digest is null ? Source.Name : Source.Name[..Math.Max(0, Source.Name.IndexOf(PublisherEnds, StringComparison.Ordinal))];
+    private string NewsPublisher => Source.Publisher ?? "";
+
+    private string Publisher => Digest is null ? Source.Name : NewsPublisher;
 
     public string Medium()
     {

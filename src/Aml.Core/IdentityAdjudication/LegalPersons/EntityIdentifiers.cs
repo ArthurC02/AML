@@ -46,7 +46,7 @@ internal sealed record EntityIdentifiers(ProfileKey ProfileKey, List<PartyIdenti
     private static bool SameNumber((PartyIdentification Own, PartyIdentification Listed) x) => x.Own.IdentificationKey() == x.Listed.IdentificationKey();
 
     private static bool BothLabelledUniformNumber((PartyIdentification Own, PartyIdentification Listed) x) =>
-        IdentificationNumbers.IsUniformNumberLabel(x.Own.TypeAsWritten) && IdentificationNumbers.IsUniformNumberLabel(x.Listed.TypeAsWritten);
+        IdentificationLabels.IsUniformNumber(x.Own.TypeAsWritten) && IdentificationLabels.IsUniformNumber(x.Listed.TypeAsWritten);
 
     private string? OtherNumberOfKind(PartyIdentification own)
     {

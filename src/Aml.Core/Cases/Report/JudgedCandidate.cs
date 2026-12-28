@@ -2,9 +2,11 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.PartiesAndLists.Profiles;
+using Aml.Core.PublicTextReading.Identifiers;
+using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Ids;
 using static Aml.Core.Cases.Report.CandidateWords;
 using static Aml.Core.Cases.Explanation.SummarySentences;
@@ -46,6 +48,8 @@ internal sealed class JudgedCandidate
 
     public IReadOnlyList<string> PendingVerifications => _explained.Disposition.PendingVerifications;
 
+    public IEnumerable<NewsIdentifier> StatedInTheNews => _explained.NewsDigests.SelectMany(digest => digest.People).Where(person => person.Match == NewsMatch.ProfileName).SelectMany(person => person.Identifiers);
+
     public IReadOnlyList<ExplanationSource> News => [.. _explained.Sources.Where(source => source.UsedFor != SourceUse.ProfileRecord)];
 
     public IEnumerable<string> Supporting() => _explained.Support.Select(evidence => CodeCatalog.Name(evidence.Group));
@@ -73,7 +77,7 @@ internal sealed class JudgedCandidate
 
     public string Conclusion() => (IsConcluded ? Decided() : LeftOpen()) + SoConcluded(ConditionsJudged(), Label) + WhatWouldChange() + Recommendation();
 
-    private string Side => _explained.ScreenedSubject.StartsWith(Customer, StringComparison.Ordinal) ? Customer : Related;
+    private string Side => _explained.ScreensRelatedParty ? Related : Customer;
 
     private bool IsConcluded => _explained.IdentityDecision is IdentityDecision.Match or IdentityDecision.NoMatch;
 
@@ -89,9 +93,7 @@ internal sealed class JudgedCandidate
     {
         IEnumerable<string> notes = _explained.Sources.Any(source => source.Id == NewsItem.NotesSourceId(Key)) ? [CandidateWords.ProfileNotes] : [];
         var data = ListData(Key.ToString(), Join(_explained.SourceCategories), Join([.. Fields.Where(field => field.Listed is not null).Select(field => field.Name), .. notes]));
-        IReadOnlyList<PartialDate> dated = _profile.DateOfDeath is { } day ? [day] : [];
-        var deaths = _profile.DeathDateCandidates ?? dated;
-        string[] died = deaths.Count > 0 || _profile.Deceased == true ? [Died(deaths)] : [];
+        string[] died = _profile.IsRecordedAsDead ? [Died(_profile.DeathDates)] : [];
         string[] status = _profile.IsRecordedAsActive ? [] : [NotActive(_profile.RecordStatus!)];
         return JoinParts([data, .. died, .. status]);
     }
@@ -109,7 +111,7 @@ internal sealed class JudgedCandidate
     {
         if (IsConcluded) return ChangesOnlyIfWrong;
         var changes = _explained.WouldChangeIf.Where(change => change.Decision != _explained.IdentityDecision)
-            .Select(change => Would(change.Text.Split('：')[0], CandidateWords.Identity(change.Decision, _isEntity))).ToList();
+            .Select(change => Would(ContrastWords.Assumed(change), CandidateWords.Identity(change.Decision, _isEntity))).ToList();
         return changes.Count == 0 ? ReviewAllEvidence : WouldChange(changes);
     }
 

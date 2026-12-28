@@ -1,0 +1,75 @@
+{
+  "$id": "aml:CaseChanges:v26",
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "items": {
+      "description": "處理完的案件，依處理完的先後；同一案件再次處理完時再列一次",
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "caseId": {
+            "description": "案件編號",
+            "type": "string"
+          },
+          "triggerEventId": {
+            "description": "觸發事件編號",
+            "type": "string"
+          },
+          "result": {
+            "description": "處理完時生效 revision 的案件層級結果；沒有生效 revision 時省略",
+            "enum": [
+              "NOT_APPLICABLE",
+              "NO_HIT",
+              "REVIEW",
+              "HIT",
+              "NOT_EVALUATED",
+              null
+            ]
+          },
+          "revision": {
+            "description": "處理完時的生效 revision；沒有時省略",
+            "type": [
+              "string",
+              "integer",
+              "null"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "finishedAt": {
+            "description": "處理完的時間",
+            "type": "string",
+            "format": "date-time"
+          },
+          "problem": {
+            "description": "案件因工作失敗而結束時的錯誤碼（JOB_ERROR）；此時 result 是先前的結果；沒有失敗時省略",
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "caseId",
+          "triggerEventId",
+          "finishedAt"
+        ]
+      }
+    },
+    "cursor": {
+      "description": "下一次要求的 after：由呼叫端保存；沒有新的案件時與送來的相同",
+      "type": "string"
+    }
+  },
+  "required": [
+    "items",
+    "cursor"
+  ]
+}

@@ -51,7 +51,7 @@ public sealed class LookupRetryTests : ServiceTestBase
         var files = new Dictionary<string, string>((await _cases.LatestInputAsync(caseId, Ct))!) { ["客戶-聯絡資料.txt"] = "永久地址(國家)\n地址\n臺北市中正區範例路2號\n國家\nTaiwan\n" };
         await _caseService.ReanalyzeAsync(caseId, TxtCaseReader.ReadFiles(files), Ct, files);
 
-        Assert.Equal(new JobOutcome.Done(caseId, 2), await lookups.RunAsync(run, Ct));
+        Assert.Equal(new JobOutcome.Done(2), await lookups.RunAsync(run, Ct));
 
         Assert.Equal((LookupRunStatus.Completed, (int?)2), ((await lookups.Store.GetAsync(run.LookupId, Ct))!.Status, (await lookups.Store.GetAsync(run.LookupId, Ct))!.Revision));
         Assert.Equal(3, (await _cases.GetAsync(caseId, Ct))!.CurrentRevision);
@@ -84,7 +84,7 @@ public sealed class LookupRetryTests : ServiceTestBase
         var run = await lookups.SubmitAsync(caseId, Ct);
         await lookups.RunAsync(run, Ct);
 
-        Assert.Equal(new JobOutcome.Done(caseId, 2), await lookups.RunAsync(run, Ct));
+        Assert.Equal(new JobOutcome.Done(2), await lookups.RunAsync(run, Ct));
 
         Assert.Equal((1, 2), (lookups.Platform.Asked.Count, (await _cases.GetAsync(caseId, Ct))!.CurrentRevision));
     }
@@ -143,7 +143,7 @@ public sealed class LookupRetryTests : ServiceTestBase
     }
 
     [Fact]
-    public async Task A_refused_lookup_fails_the_run_and_a_rerun_completes_it()
+    public async Task A_refused_lookup_fails_its_run_and_writes_no_revision()
     {
         var lookups = new LookupJobs(_db, _cases, _caseService, _clock);
         lookups.Platform.Failure = new PlatformRequestRejectedException("The platform refused the request with 400.");
@@ -155,13 +155,6 @@ public sealed class LookupRetryTests : ServiceTestBase
         var failed = (await lookups.Store.GetAsync(run.LookupId, Ct))!;
         Assert.Equal((LookupRunStatus.Failed, "EXCEPTION:PlatformRequestRejectedException", null, 1), (failed.Status, failed.Problem, failed.Result, lookups.Platform.Asked.Count));
         Assert.Equal(1, (await _cases.GetAsync(caseId, Ct))!.CurrentRevision);
-
-        lookups.Platform.Failure = null;
-        Assert.Equal(1, await _jobs.RerunAsync(run.BatchId, _clock.GetUtcNow(), Ct));
-        Assert.Equal((LookupRunStatus.Queued, null), ((await lookups.Store.GetAsync(run.LookupId, Ct))!.Status, (await lookups.Store.GetAsync(run.LookupId, Ct))!.Problem));
-        await worker.RunOnceAsync(Ct);
-
-        Assert.Equal(LookupRunStatus.Completed, (await lookups.Store.GetAsync(run.LookupId, Ct))!.Status);
     }
 
     [Fact]

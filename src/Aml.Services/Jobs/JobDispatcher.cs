@@ -169,7 +169,8 @@ public sealed class JobDispatcher
     private Task RecordAsync(ClaimedJob job, JobOutcome? outcome) => outcome switch
     {
         null => ReleaseAsync(job),
-        JobOutcome.Done d => CompleteAsync(job, new(d.CaseId, d.Revision)),
+        JobOutcome.Done d => CompleteAsync(job, d.Revision),
+        JobOutcome.DoneWithItsRevision => Succeeded(),
         JobOutcome.DeadLetter d => FailAsync(job, d.Code, deadLetter: true),
         JobOutcome.Retry r => FailAsync(job, r.Code, IsLast(job)),
         JobOutcome.Defer d => DeferAsync(job, d),
@@ -184,10 +185,16 @@ public sealed class JobDispatcher
         else JobTelemetry.Ended("RELEASED");
     }
 
-    private async Task CompleteAsync(ClaimedJob job, JobResult result)
+    private async Task CompleteAsync(ClaimedJob job, int? revision)
     {
-        WarnIfLeaseLost(job, await _queue.CompleteAsync(job.Lease, result, _clock.GetUtcNow(), CancellationToken.None).ConfigureAwait(false), "SUCCEEDED");
+        WarnIfLeaseLost(job, await _queue.CompleteAsync(job.Lease, revision, _clock.GetUtcNow(), CancellationToken.None).ConfigureAwait(false), "SUCCEEDED");
+        await Succeeded().ConfigureAwait(false);
+    }
+
+    private static Task Succeeded()
+    {
         JobTelemetry.Ended("SUCCEEDED");
+        return Task.CompletedTask;
     }
 
     private async Task DeferAsync(ClaimedJob job, JobOutcome.Defer deferred)

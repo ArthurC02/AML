@@ -17,6 +17,7 @@ internal static class OverallWords
         InBrackets($"revision {Number(revision)}，不是生效 revision；{(effective is { } known ? $"生效 revision 為 {Number(known)}" : "尚無生效 revision")}");
 
     public const string StillRunning = "（案件仍在處理中，結果尚非最終）";
+    public const string LastAnalysisFailed = "（最近一次重新分析失敗，本報告是先前的結果）";
 
     public const string NothingExternal = "未使用外部資料：沒有附加新聞，也沒有讀取網頁、查詢裁判書或搜尋網頁";
     public const string NoNews = "沒有附加新聞，已讀入的網頁中也沒有疑似名單的新聞";

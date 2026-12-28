@@ -34,8 +34,6 @@ public sealed record CaseInput(
         return new(Profiles[id], rows.Exists(r => r.IsRca), ListFlags.Merge(rows.Select(r => r.Flags ?? ListFlags.None)));
     }
 
-    public bool HoldsNews() => RequestedDocuments is { Count: > 0 } || NewsByProfileId.Values.Any(news => news.Count > 0) || ProfileNewsUrls().Count > 0;
-
     public IReadOnlyList<string> ProfileNewsUrls() => [.. Profiles.Keys.SelectMany(NewsUrlsOf).Distinct(StringComparer.Ordinal)];
 
     public IReadOnlyList<string> NewsUrlsToRead(DateOnly asOf, IdentityRules rules) =>

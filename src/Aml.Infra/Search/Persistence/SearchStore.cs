@@ -58,11 +58,8 @@ public sealed class SearchStore(SqliteDatabase db) : ISearchStore, IJobOwner
         return json is null ? null : JsonSerializer.Deserialize<SearchWriteIntent>(json, AmlJson.Options);
     }
 
-    Task IJobOwner.FailDeadLetteredAsync(SqliteConnection c, SqliteTransaction tx, CancellationToken ct) =>
-        c.ExecuteAsync(new CommandDefinition(db.Sql["Search.FailDeadLettered"], null, tx, cancellationToken: ct));
-
-    Task IJobOwner.RequeueRerunAsync(SqliteConnection c, SqliteTransaction tx, BatchId batchId, CancellationToken ct) =>
-        c.ExecuteAsync(new CommandDefinition(db.Sql["Search.RequeueRerun"], new { batchId = batchId.ToString() }, tx, cancellationToken: ct));
+    Task IJobOwner.FailDeadLetteredAsync(SqliteTransaction tx, CancellationToken ct) =>
+        tx.Connection!.ExecuteAsync(new CommandDefinition(db.Sql["Search.FailDeadLettered"], null, tx, cancellationToken: ct));
 
     private static object Args(SearchRun run, string? leaseOwner = null) => new
     {

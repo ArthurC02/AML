@@ -18,7 +18,9 @@ internal static class CasesConfiguration
     public static void AddCases(this IServiceCollection services, IConfiguration configuration, BatchOptions batchOptions)
     {
         services.AddSingleton(AnalysisConfiguration.Read(configuration));
-        services.AddSingleton<ICaseStore, CaseStore>();
+        services.AddSingleton<CaseStore>();
+        services.AddSingleton<ICaseStore>(sp => sp.GetRequiredService<CaseStore>());
+        services.AddSingleton<IJobOwner>(sp => sp.GetRequiredService<CaseStore>());
         services.AddSingleton(sp => ActivatorUtilities.CreateInstance<ProfileLineage>(sp, HostSetup.AppVersion));
         services.AddSingleton<IdentityRules>();
         services.AddSingleton<CaseReading>();
@@ -29,9 +31,7 @@ internal static class CasesConfiguration
         services.AddSingleton<CaseCandidates>();
         services.AddSingleton<CaseInputGathering>();
         services.AddSingleton<CaseIntake>();
-        services.AddSingleton<BatchService>();
         services.AddExceptionHandler<CaseInputProblemHandler>();
-        services.AddExceptionHandler<RevisionConflictProblemHandler>();
         AddJobs(services, configuration, batchOptions);
     }
 
@@ -57,16 +57,16 @@ internal static class CasesConfiguration
 
         AddJob<CaseAnalysisJob>(services);
         AddJob<CaseDocumentsService>(services);
-        AddWorkflow(services, configuration.GetValue<bool?>("CaseWorkflow:Automatic") ?? true);
+        AddWorkflow(services);
     }
 
-    private static void AddWorkflow(IServiceCollection services, bool automatic)
+    private static void AddWorkflow(IServiceCollection services)
     {
         var searches = services.Any(s => s.ServiceType == typeof(SearchService));
         if (searches) AddJob<CaseSearchJob>(services);
         var looksUp = services.Any(s => s.ServiceType == typeof(IJudgmentLookup));
         if (looksUp) AddJob<CaseLookupJob>(services);
-        services.AddSingleton(automatic ? new CaseWorkflow(looksUp, searches) : CaseWorkflow.OnRequestOnly);
+        services.AddSingleton(new CaseWorkflow(looksUp, searches));
         AddJob<CaseAdvanceJob>(services);
     }
 

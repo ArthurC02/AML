@@ -35,7 +35,7 @@ public sealed class StageReadingsPortTests : ServiceTestBase
 
     private static Dictionary<string, NewsStageReading> Stages(IReadOnlyDictionary<string, NewsReading> readings) => readings.ToDictionary(r => r.Key, r => r.Value.Stage!);
 
-    private CaseService Service(INewsStageReadings port) => TestCases.Service(_cases, new ManualTimeProvider(T0), TestCases.Reading(port));
+    private CaseRuns Service(INewsStageReadings port) => TestCases.Service(_cases, new ManualTimeProvider(T0), TestCases.Reading(port));
 
     [Fact]
     public async Task The_stored_analysis_is_the_one_the_port_s_readings_give()

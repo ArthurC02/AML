@@ -8,7 +8,6 @@ CONSTANTS
   MaxLost,
   MaxFails,
   MaxInputs,
-  MaxReruns,
   SourceFails,
   MaxWaits,
   Bounded,
@@ -20,8 +19,8 @@ CONSTANTS
 None == 0
 Slots == {1, 2}
 
-VARIABLES job, run, intent, w, revs, page, pjob, asks, lostR, lost, fails, inputs, reruns, waits
-vars == <<job, run, intent, w, revs, page, pjob, asks, lostR, lost, fails, inputs, reruns, waits>>
+VARIABLES job, run, intent, w, revs, page, pjob, asks, lostR, lost, fails, inputs, waits
+vars == <<job, run, intent, w, revs, page, pjob, asks, lostR, lost, fails, inputs, waits>>
 
 Idle == [pc |-> "idle", copy |-> [st |-> "QUEUED", asked |-> 0, searched |-> FALSE, rev |-> None, unsent |-> FALSE,
                                        answered |-> FALSE, missing |-> FALSE, gone |-> FALSE], basis |-> 0,
@@ -38,7 +37,7 @@ Init ==
   /\ pjob = [p \in Pages |-> "NONE"]
   /\ asks = [r \in Runs |-> [q \in 1..Queries |-> 0]]
   /\ lostR = [r \in Runs |-> 0]
-  /\ lost = 0 /\ fails = 0 /\ inputs = 0 /\ reruns = 0
+  /\ lost = 0 /\ fails = 0 /\ inputs = 0
   /\ waits = [r \in Runs |-> 0]
 
 Cur == Len(revs)
@@ -47,7 +46,7 @@ Held(n) == {f[1] : f \in revs[n].files} \ {Said}
 Owns(r, s) == job[r].st = "RUNNING" /\ job[r].owner = s
 Goto(r, s, new) == w' = [w EXCEPT ![r][s] = new]
 At(r, s, pc) == w[r][s].pc = pc
-Budgets == <<asks, lostR, lost, fails, inputs, reruns, waits>>
+Budgets == <<asks, lostR, lost, fails, inputs, waits>>
 
 FailRun(r) == IF run[r].st # "COMPLETED" THEN [run EXCEPT ![r].st = "FAILED"] ELSE run
 
@@ -88,20 +87,13 @@ Expire(r) ==
      THEN job' = [job EXCEPT ![r] = [st |-> "DEAD", att |-> @.att, owner |-> None]] /\ run' = FailRun(r)
      ELSE job' = [job EXCEPT ![r] = [st |-> "PENDING", att |-> @.att, owner |-> None]] /\ UNCHANGED run
   /\ lost' = lost + 1 /\ LostWith(r, job[r].owner)
-  /\ UNCHANGED <<intent, w, revs, page, pjob, asks, fails, inputs, reruns, waits>>
+  /\ UNCHANGED <<intent, w, revs, page, pjob, asks, fails, inputs, waits>>
 
 Crash(r, s) ==
   /\ ~At(r, s, "idle") /\ lost < MaxLost
   /\ Goto(r, s, Idle)
   /\ lost' = lost + 1 /\ LostWith(r, s)
-  /\ UNCHANGED <<job, run, intent, revs, page, pjob, asks, fails, inputs, reruns, waits>>
-
-Rerun(r) ==
-  /\ job[r].st = "DEAD" /\ reruns < MaxReruns
-  /\ reruns' = reruns + 1
-  /\ job' = [job EXCEPT ![r] = [st |-> "PENDING", att |-> 0, owner |-> None]]
-  /\ run' = IF run[r].st = "FAILED" THEN [run EXCEPT ![r].st = IF run[r].searched THEN "WAITING" ELSE "QUEUED"] ELSE run
-  /\ UNCHANGED <<intent, w, revs, page, pjob, asks, lostR, lost, fails, inputs, waits>>
+  /\ UNCHANGED <<job, run, intent, revs, page, pjob, asks, fails, inputs, waits>>
 
 Read(r, s) ==
   /\ At(r, s, "read")
@@ -117,14 +109,14 @@ Ask(r, s) ==
   /\ At(r, s, "ask.w")
   /\ asks' = [asks EXCEPT ![r][w[r][s].copy.asked + 1] = @ + 1]
   /\ Goto(r, s, [w[r][s] EXCEPT !.pc = "submit"])
-  /\ UNCHANGED <<job, run, intent, revs, page, pjob, lostR, lost, fails, inputs, reruns, waits>>
+  /\ UNCHANGED <<job, run, intent, revs, page, pjob, lostR, lost, fails, inputs, waits>>
 
 SubmitFails(r, s) ==
   /\ At(r, s, "submit") /\ fails < MaxFails
   /\ fails' = fails + 1
   /\ LET c == [w[r][s].copy EXCEPT !.asked = @ + 1, !.answered = TRUE, !.unsent = @ \/ ~w[r][s].copy.answered] IN
      Goto(r, s, [w[r][s] EXCEPT !.copy = c, !.pc = IF SaveEach THEN "save1" ELSE AfterQuery(c)])
-  /\ UNCHANGED <<job, run, intent, revs, page, pjob, asks, lostR, lost, inputs, reruns, waits>>
+  /\ UNCHANGED <<job, run, intent, revs, page, pjob, asks, lostR, lost, inputs, waits>>
 
 LostAnswer(r, s) == lostR' = IF At(r, s, "submit") THEN [lostR EXCEPT ![r] = @ + 1] ELSE lostR
 
@@ -133,7 +125,7 @@ CallFails(r, s) ==
   /\ fails' = fails + 1
   /\ LostAnswer(r, s)
   /\ EndFailed(r, s)
-  /\ UNCHANGED <<intent, revs, page, pjob, asks, lost, inputs, reruns, waits>>
+  /\ UNCHANGED <<intent, revs, page, pjob, asks, lost, inputs, waits>>
 
 Stored(r, s, c) == Goto(r, s, [w[r][s] EXCEPT !.copy = c, !.pc = IF SaveEach THEN "save1" ELSE AfterQuery(c)])
 
@@ -141,7 +133,7 @@ Refused(r, s) ==
   /\ SourceFails /\ At(r, s, "ask.w")
   /\ asks' = [asks EXCEPT ![r][w[r][s].copy.asked + 1] = @ + 1]
   /\ Stored(r, s, [w[r][s].copy EXCEPT !.asked = @ + 1, !.missing = TRUE])
-  /\ UNCHANGED <<job, run, intent, revs, page, pjob, lostR, lost, fails, inputs, reruns, waits>>
+  /\ UNCHANGED <<job, run, intent, revs, page, pjob, lostR, lost, fails, inputs, waits>>
 
 Away(r, s) ==
   /\ SourceFails
@@ -152,7 +144,7 @@ Away(r, s) ==
      ELSE IF c.answered /\ job[r].att < MaxAttempts
      THEN EndFailed(r, s) /\ LostAnswer(r, s) /\ UNCHANGED waits
      ELSE Stored(r, s, [c EXCEPT !.asked = @ + 1, !.missing = TRUE, !.gone = TRUE]) /\ UNCHANGED <<job, run, lostR, waits>>
-  /\ UNCHANGED <<intent, revs, page, pjob, asks, lost, fails, inputs, reruns>>
+  /\ UNCHANGED <<intent, revs, page, pjob, asks, lost, fails, inputs>>
 
 Skip(r, s) ==
   /\ At(r, s, "ask") /\ w[r][s].copy.gone
@@ -271,10 +263,10 @@ RemovePage(p) == /\ page[p] \in {"READ", "FAILED"} /\ pjob[p] = "NONE"
 
 NewInput == /\ inputs < MaxInputs /\ inputs' = inputs + 1
             /\ revs' = Append(revs, [writer |-> None, files |-> {}, unread |-> FALSE])
-            /\ UNCHANGED <<job, run, intent, w, page, pjob, asks, lostR, lost, fails, reruns, waits>>
+            /\ UNCHANGED <<job, run, intent, w, page, pjob, asks, lostR, lost, fails, waits>>
 
 Next ==
-  \/ \E r \in Runs : Reclaim(r) \/ Expire(r) \/ Rerun(r) \/ \E s \in Slots : Claim(r, s) \/ Step(r, s) \/ CallFails(r, s) \/ Away(r, s) \/ Refused(r, s) \/ SubmitFails(r, s) \/ Crash(r, s)
+  \/ \E r \in Runs : Reclaim(r) \/ Expire(r) \/ \E s \in Slots : Claim(r, s) \/ Step(r, s) \/ CallFails(r, s) \/ Away(r, s) \/ Refused(r, s) \/ SubmitFails(r, s) \/ Crash(r, s)
   \/ \E p \in Pages : FetchClaim(p) \/ FetchSave(p) \/ FetchFinish(p) \/ Repair(p) \/ ForgetJobs(p) \/ RemovePage(p)
   \/ NewInput
 

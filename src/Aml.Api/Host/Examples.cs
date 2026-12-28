@@ -5,6 +5,7 @@ namespace Aml.Api.Host;
 
 internal static class Examples
 {
+    public const string CaseQueued = "gc-03-case-queued.json";
     public const string CaseSummary = "gc-03-case-summary.json";
     public const string AlertSummary = "gc-03-alert-summary.json";
 

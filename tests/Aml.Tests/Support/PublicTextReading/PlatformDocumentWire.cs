@@ -37,6 +37,9 @@ internal static class PlatformDocumentWire
     internal static PlatformDocuments Client(HttpMessageHandler platform, TimeProvider? clock = null, Action<string, int?, TimeSpan>? observe = null) =>
         new(new(new HttpClient(platform) { BaseAddress = new Uri("http://platform.test/") }, TimeSpan.FromSeconds(120), clock ?? new ManualTimeProvider(T0)), PlatformStub.KnownCode, observe);
 
+    internal static async Task<DocumentRecord?> GetAsync(this PlatformDocuments client, DocumentId documentId, CancellationToken ct) =>
+        Assert.Single(await client.GetAllAsync([documentId], TimeSpan.Zero, ct).ToListAsync(ct)).Record;
+
     internal static Task<DocumentRecord?> GetAsync(string document) =>
         Client(PlatformStub.Document(Id, document)).GetAsync(Id, TestContext.Current.CancellationToken);
 

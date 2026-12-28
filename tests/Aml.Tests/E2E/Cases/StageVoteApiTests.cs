@@ -48,9 +48,9 @@ public sealed class StageVoteApiTests(ApiHost api) : IClassFixture<ApiHost>
     {
         var log = new StageReaderLog();
         await using var host = api.With(s => s.AddSingleton<ILoggerProvider>(log)
-            .AddSingleton<IStageReader>(Model("classifier", classifier)).AddSingleton<IStageReader>(Model("llm", llm)));
+            .AddSingleton<IStageReader>(Model("classifier", classifier)).AddSingleton<IStageReader>(Model("llm", llm)), ("Batch:MaxAttempts", "1"));
         using var client = host.CreateClient();
-        var caseId = await client.PostAsync("/api/v1/cases", ApiCalls.CaseForm($"subject-vote-{classifier}-{llm}", "evt-vote", GoldenCaseFiles.Read("GC-12")), TestContext.Current.CancellationToken).CreatedIdAsync();
+        var caseId = await client.AnalysedIdAsync(client.PostAsync("/api/v1/cases", ApiCalls.CaseForm($"subject-vote-{classifier}-{llm}", "evt-vote", GoldenCaseFiles.Read("GC-12")), TestContext.Current.CancellationToken));
 
         var revision = await client.GetNodeAsync($"/api/v1/cases/{caseId}/revisions/1");
 

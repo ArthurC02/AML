@@ -22,19 +22,19 @@ if (-not $Model) { Write-Output "No model's sources changed since $Since."; exit
 if (-not $jar -or -not (Test-Path $jar)) { throw "Name tla2tools.jar with AML_TLA_JAR (https://github.com/tlaplus/tlaplus/releases) to check $($Model -join ', ')." }
 
 $worlds = @(
-    @{ Name = 'one-run'; Runs = '1'; Queries = 2; Lost = 1; Inputs = 1; Reruns = 1; SaveEach = 'TRUE'; Gap = 'FALSE'; Guarded = 'TRUE'; Ends = $true; Breaks = '' },
-    @{ Name = 'two-runs'; Runs = '1, 2'; Queries = 1; Lost = 1; Inputs = 0; Reruns = 0; SaveEach = 'TRUE'; Gap = 'TRUE'; Guarded = 'TRUE'; Breaks = '' },
-    @{ Name = 'paused-past-the-lease'; Runs = '1'; Queries = 1; Lost = 2; Inputs = 1; Reruns = 1; SaveEach = 'TRUE'; Gap = 'TRUE'; Guarded = 'TRUE'; Breaks = '' },
-    @{ Name = 'source-fails'; Runs = '1'; Queries = 2; Lost = 1; Inputs = 0; Reruns = 0; SaveEach = 'TRUE'; Gap = 'FALSE'; Guarded = 'TRUE'; SourceFails = 'TRUE'; Ends = $true; Breaks = '' },
-    @{ Name = 'source-fails-on-a-new-input'; Runs = '1'; Queries = 1; Lost = 2; Inputs = 1; Reruns = 1; SaveEach = 'TRUE'; Gap = 'TRUE'; Guarded = 'TRUE'; SourceFails = 'TRUE'; Breaks = '' },
-    @{ Name = 'fault-stored-once-all-are-asked'; Runs = '1'; Queries = 2; Lost = 0; Inputs = 0; Reruns = 0; SaveEach = 'FALSE'; Gap = 'FALSE'; Guarded = 'FALSE'; Breaks = 'NoRepeatedAsk' },
-    @{ Name = 'fault-unguarded-save'; Runs = '1'; Queries = 1; Lost = 1; Inputs = 0; Reruns = 0; SaveEach = 'TRUE'; Gap = 'TRUE'; Guarded = 'FALSE'; Breaks = 'CompletedStays|NoRunBehindAnEndedJob|SucceededIsCompleted|RunNamesItsRevision' },
-    @{ Name = 'fault-nothing-written-after-an-announced-write'; Runs = '1, 2'; Queries = 1; Lost = 1; Inputs = 0; Reruns = 0; SaveEach = 'TRUE'; Gap = 'TRUE'; Guarded = 'TRUE'; Announces = 'FALSE'; Breaks = 'RunNamesItsRevision' },
-    @{ Name = 'fault-wait-without-bound'; Runs = '1'; Queries = 1; Lost = 0; Inputs = 0; Reruns = 0; SaveEach = 'TRUE'; Gap = 'FALSE'; Guarded = 'TRUE'; SourceFails = 'TRUE'; Bounded = 'FALSE'; Ends = $true; Breaks = 'EveryRunEnds|properties' }
+    @{ Name = 'one-run'; Runs = '1'; Queries = 2; Lost = 1; Inputs = 1; SaveEach = 'TRUE'; Gap = 'FALSE'; Guarded = 'TRUE'; Ends = $true; Breaks = '' },
+    @{ Name = 'two-runs'; Runs = '1, 2'; Queries = 1; Lost = 1; Inputs = 0; SaveEach = 'TRUE'; Gap = 'TRUE'; Guarded = 'TRUE'; Breaks = '' },
+    @{ Name = 'paused-past-the-lease'; Runs = '1'; Queries = 1; Lost = 2; Inputs = 1; SaveEach = 'TRUE'; Gap = 'TRUE'; Guarded = 'TRUE'; Breaks = '' },
+    @{ Name = 'source-fails'; Runs = '1'; Queries = 2; Lost = 1; Inputs = 0; SaveEach = 'TRUE'; Gap = 'FALSE'; Guarded = 'TRUE'; SourceFails = 'TRUE'; Ends = $true; Breaks = '' },
+    @{ Name = 'source-fails-on-a-new-input'; Runs = '1'; Queries = 1; Lost = 2; Inputs = 1; SaveEach = 'TRUE'; Gap = 'TRUE'; Guarded = 'TRUE'; SourceFails = 'TRUE'; Breaks = '' },
+    @{ Name = 'fault-stored-once-all-are-asked'; Runs = '1'; Queries = 2; Lost = 0; Inputs = 0; SaveEach = 'FALSE'; Gap = 'FALSE'; Guarded = 'FALSE'; Breaks = 'NoRepeatedAsk' },
+    @{ Name = 'fault-unguarded-save'; Runs = '1'; Queries = 1; Lost = 1; Inputs = 0; SaveEach = 'TRUE'; Gap = 'TRUE'; Guarded = 'FALSE'; Breaks = 'CompletedStays|NoRunBehindAnEndedJob|SucceededIsCompleted|RunNamesItsRevision' },
+    @{ Name = 'fault-nothing-written-after-an-announced-write'; Runs = '1, 2'; Queries = 1; Lost = 1; Inputs = 0; SaveEach = 'TRUE'; Gap = 'TRUE'; Guarded = 'TRUE'; Announces = 'FALSE'; Breaks = 'RunNamesItsRevision' },
+    @{ Name = 'fault-wait-without-bound'; Runs = '1'; Queries = 1; Lost = 0; Inputs = 0; SaveEach = 'TRUE'; Gap = 'FALSE'; Guarded = 'TRUE'; SourceFails = 'TRUE'; Bounded = 'FALSE'; Ends = $true; Breaks = 'EveryRunEnds|properties' }
 ) | ForEach-Object {
     $_ + @{ Model = 'SearchRuns'; Config = @"
 SPECIFICATION Spec
-CONSTANTS Runs = {$($_.Runs)} Queries = $($_.Queries) Pages = {1} MaxAttempts = 2 MaxLost = $($_.Lost) MaxFails = 1 MaxInputs = $($_.Inputs) MaxReruns = $($_.Reruns)
+CONSTANTS Runs = {$($_.Runs)} Queries = $($_.Queries) Pages = {1} MaxAttempts = 2 MaxLost = $($_.Lost) MaxFails = 1 MaxInputs = $($_.Inputs)
  SaveEach = $($_.SaveEach) GapInWrite = $($_.Gap) GuardedSave = $($_.Guarded) Announces = $(if ($_.Announces) { $_.Announces } else { 'TRUE' })
  SourceFails = $(if ($_.SourceFails) { $_.SourceFails } else { 'FALSE' }) MaxWaits = 1 Bounded = $(if ($_.Bounded) { $_.Bounded } else { 'TRUE' })
 INVARIANTS NoRepeatedAsk OneRevisionPerRun RunNamesItsRevision TheCaseSaysWhatWasUnread NoRunBehindAnEndedJob SucceededIsCompleted NoPageBehindAnEndedJob

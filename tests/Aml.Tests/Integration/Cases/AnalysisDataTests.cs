@@ -1,6 +1,5 @@
 using Aml.Core.Cases;
 using Aml.Core.Cases.Codes;
-using Aml.Core.Cases.State;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.SharedKernel;
@@ -23,7 +22,7 @@ public sealed class AnalysisDataTests : ServiceTestBase
         const string profile = "名單資料_90000031.txt";
         var at = new DateTimeOffset(2026, 12, 7, 18, 0, 0, TimeSpan.Zero);
         var clock = new ManualTimeProvider(at);
-        var c = await new CaseService(_cases, clock, TestDates.Taipei, new ProfileLineage(new ProfileExportReader(), "test", _lists), TestCases.Reading(clock), CaseWorkflow.OnRequestOnly)
+        var c = await TestCases.Service(_cases, clock, TestCases.Reading(clock), new ProfileLineage(new ProfileExportReader(), "test", _lists))
             .CreateAsync("s-3", new TriggerEventId("e-3"), TxtCaseReader.ReadFiles(files), ct, files);
 
         var first = (await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!;

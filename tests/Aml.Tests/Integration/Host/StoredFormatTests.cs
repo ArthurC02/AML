@@ -5,6 +5,7 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.Cases.Persistence;
 using Aml.Services.Cases;
+using Aml.Services.Cases.CaseJobs;
 using Aml.Services.PublicTextReading.Documents;
 using Aml.Services.Search;
 using Dapper;
@@ -56,7 +57,9 @@ public sealed class StoredFormatTests : IDisposable
     [Theory]
     [InlineData(typeof(PageJob), $$"""{"documentId":"{{P1}}","url":"https://example.test/a"}""")]
     [InlineData(typeof(SearchJob), """{"searchId":"s1"}""")]
-    [InlineData(typeof(CaseDocumentsJob), $$"""{"caseId":"c1","documentIds":["{{P1}}","{{P2}}"]}""")]
+    [InlineData(typeof(CaseWorkflowJob), """{"caseId":"c1","revision":2}""")]
+    [InlineData(typeof(CaseAnalysisRequest), """{"caseId":"c1","sent":{"files":{"a.txt":"QQ=="},"searchList":true,"pageUrls":["https://example.test/a"]}}""")]
+    [InlineData(typeof(CaseAnalysisRequest), """{"caseId":"c1"}""")]
     public void A_stored_job_payload_reads_back_and_writes_the_same_bytes(Type type, string payload) =>
         Assert.Equal(payload, JsonSerializer.Serialize(JsonSerializer.Deserialize(payload, type, AmlJson.Options), type, AmlJson.Options));
 

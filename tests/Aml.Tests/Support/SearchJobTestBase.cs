@@ -44,6 +44,15 @@ public sealed record SearchParts(IWebSearch Provider)
     public SearchObserver? Observe { get; init; }
 }
 
+public sealed class SearchRuns(SearchService searches, CaseSearchJob job)
+{
+    public static implicit operator CaseSearchJob(SearchRuns runs) => runs.Job;
+
+    public CaseSearchJob Job => job;
+
+    public Task<SearchRun> SubmitAsync(CaseId caseId, CancellationToken ct) => searches.QueueAsync(new(Guid.NewGuid().ToString()), caseId, ct);
+}
+
 public abstract class SearchJobTestBase : ServiceTestBase
 {
     public const string Host = "news.example.test";
@@ -81,15 +90,16 @@ public abstract class SearchJobTestBase : ServiceTestBase
             ? new PageFetch(_redirects.GetValueOrDefault(url.AbsoluteUri, url.AbsoluteUri), "text/html", DocumentSnapshots.TextHash(text), "標題", text)
             : new PageFetch(url.AbsoluteUri, "text/html", null, null, null, DocumentProblems.RobotsDisallowed)), _clock, pageJudge: judge);
 
-    protected CaseSearchJob Finding(params string[] urls) => Job(new(FakeWebSearch.Finding(urls)));
+    protected SearchRuns Finding(params string[] urls) => Job(new(FakeWebSearch.Finding(urls)));
 
-    protected CaseSearchJob Job(SearchParts parts)
+    protected SearchRuns Job(SearchParts parts)
     {
         var search = new GroundingSearch(parts.Provider, parts.SubmitsTo ?? _documentStore, parts.Allowed, _clock);
         var store = parts.Store ?? _searches;
         var caseFiles = new FakeCaseInputFiles(parts.ReadCase);
-        return new(new SearchService(store, parts.Options, Wait, _clock, search, parts.Observe), store, new HeldDocuments(parts.Documents ?? _documents, parts.Options, _clock),
-            new(parts.Cases ?? _cases, _caseService, caseFiles), caseFiles);
+        var searches = new SearchService(store, parts.Options, Wait, _clock, search, parts.Observe);
+        return new(searches, new(searches, store, new HeldDocuments(parts.Documents ?? _documents, parts.Options, _clock),
+            new(parts.Cases ?? _cases, _caseService, caseFiles), caseFiles));
     }
 
     protected JobDispatcher Worker(CaseSearchJob searches, int maxAttempts = 3) =>
@@ -126,7 +136,7 @@ public abstract class SearchJobTestBase : ServiceTestBase
 
     protected async Task<SearchRun> StoredAsync(SearchRun run) => (await _searches.GetAsync(run.SearchId, Ct))!;
 
-    protected async Task<JobItem> JobOfAsync(SearchRun run) => Assert.Single((await Batches(_clock).GetAsync(run.BatchId, Ct))!.Items);
+    protected Task<JobItem> JobOfAsync(SearchRun run) => _db.JobAsync(run.JobId, Ct);
 
     protected async Task<int> RevisionAsync(CaseId caseId) => (await _cases.GetAsync(caseId, Ct))!.CurrentRevision;
 

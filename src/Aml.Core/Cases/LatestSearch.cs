@@ -12,5 +12,7 @@ public sealed record LatestSearch(
     public IReadOnlyList<string> NotChecked() =>
         [.. (NotAsked ?? []).Select(EnumCodes.Code), .. DocumentsNotRead > 0 ? [EnumCodes.Code(DocumentOutcome.DocumentNotRead)] : (string[])[]];
 
+    public bool MayFindMore() => DocumentsNotRead > 0 || (NotAsked ?? []).Any(SearchRun.IsGivenUp);
+
     public bool StillHoldsAfter(LatestSearch later) => NotChecked().SequenceEqual(later.NotChecked()) && DocumentsNotRead == later.DocumentsNotRead;
 }

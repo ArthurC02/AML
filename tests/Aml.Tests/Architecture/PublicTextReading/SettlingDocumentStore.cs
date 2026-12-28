@@ -11,7 +11,7 @@ internal sealed class SettlingDocumentStore : IDocumentStore
 
     public Task<IReadOnlyList<DocumentUnderJob>> GetAllAsync(IReadOnlyList<DocumentId> documentIds, CancellationToken ct)
     {
-        IReadOnlyList<DocumentUnderJob> documents = [.. documentIds.Where(Documents.ContainsKey).Select(id => new DocumentUnderJob(Documents[id], new JobId("j-1"), new BatchId("b-1")))];
+        IReadOnlyList<DocumentUnderJob> documents = [.. documentIds.Where(Documents.ContainsKey).Select(id => new DocumentUnderJob(Documents[id], new JobId("j-1")))];
         Reads.Enqueue(documentIds.Count);
         return Task.FromResult(documents);
     }

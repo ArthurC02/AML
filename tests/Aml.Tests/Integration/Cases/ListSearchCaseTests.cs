@@ -7,7 +7,7 @@ using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases;
-using Aml.Services.Cases.Intake;
+using Aml.Services.Cases.CaseJobs;
 using static Aml.Tests.ListSearchFiles;
 
 namespace Aml.Tests.Integration.Cases;
@@ -102,7 +102,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         Assert.Equal(1, (await _cases.GetAsync(old.CaseId, ct))!.CurrentRevision);
         Assert.Equal(before, (await _cases.LatestInputAsync(old.CaseId, ct))!);
         await using (var conn = await _db.OpenAsync(ct))
-            Assert.Equal(0, await Dapper.SqlMapper.ExecuteScalarAsync<long>(conn, "SELECT COUNT(*) FROM job"));
+            Assert.Equal(0, await Dapper.SqlMapper.ExecuteScalarAsync<long>(conn, "SELECT COUNT(*) FROM job WHERE status <> 'SUCCEEDED'"));
 
         var fresh = await CreateWithSearchAsync(Case("張文華"), "s-new");
         Assert.Equal(changed, (await _cases.LatestInputAsync(fresh.CaseId, ct))![FileName("733")]);

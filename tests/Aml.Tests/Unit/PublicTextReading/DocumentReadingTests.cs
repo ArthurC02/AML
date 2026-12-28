@@ -105,19 +105,4 @@ public class DocumentReadingTests
         Assert.Equal([new DocumentMention(text.IndexOf("陳明亦", StringComparison.Ordinal), 2)], reading.Persons[1].Mentions);
         Assert.Equal([new DocumentMention(text.IndexOf("陳明華", StringComparison.Ordinal), 3)], reading.Persons[2].Mentions);
     }
-
-    [Fact]
-    public void The_summary_view_keeps_who_is_named_and_their_stage_and_leaves_out_text_identifiers_stated_values_and_events()
-    {
-        var reading = DocumentReadings.Read(new(Id, Text), null);
-        var document = new DocumentRecord(Id, "https://news.example.test/a", DocumentStatus.Read, DateTimeOffset.UnixEpoch, Text: Text,
-            Persons: reading.Persons, OtherEvents: reading.OtherEvents, Model: reading.Model);
-        var summary = document.Summary();
-        Assert.Null(summary.Text);
-        var wang = summary.Persons![0];
-        Assert.Equal(("王大明", LegalStage.Indicted, 1), (wang.Name, wang.Stage, wang.Mentions.Count));
-        Assert.Equal((0, (int?)null, 0, (Gender?)null, 0),
-            (wang.Identifiers.Count, wang.StatedAge, wang.StatedBirthDates.Count, wang.StatedGender, wang.Events.Count));
-        Assert.Empty(summary.OtherEvents!);
-    }
 }

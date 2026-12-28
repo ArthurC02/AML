@@ -61,7 +61,7 @@ public sealed class NameFrequencyLineageTests : ServiceTestBase
             && w.ReasonCode == DirectNameBirthMatch.Reason));
     }
 
-    private CaseService Service(int? limit)
+    private CaseRuns Service(int? limit)
     {
         var rules = limit is { } l
             ? IdentityRules.Default with { NameFrequency = NameFrequencyPolicy.Default.With(CountryCode.Taiwan, new NameFrequencySettings(5, l)) } : IdentityRules.Default;

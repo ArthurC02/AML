@@ -26,6 +26,7 @@ public static class CaseSchemas
         ["case-summary"] = typeof(CaseSummary),
         ["alert-summary"] = typeof(AlertSummary),
         ["case-page"] = typeof(CasePage),
+        ["case-changes"] = typeof(CaseChanges),
     };
 
     public static JsonNode Schema(Type type) => AmlJson.Options.GetJsonSchemaAsNode(type, new JsonSchemaExporterOptions

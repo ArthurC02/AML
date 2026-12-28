@@ -15,7 +15,7 @@ using static Aml.Infra.Persistence.SqliteValues;
 
 namespace Aml.Infra.Cases.Persistence;
 
-public sealed class CaseStore(SqliteDatabase db) : ICaseStore
+public sealed class CaseStore(SqliteDatabase db) : ICaseStore, IJobOwner
 {
     private readonly JobQueue _queue = new(db);
 
@@ -35,12 +35,23 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
 
     private sealed record QualityRow(long Alerts, long ComparisonCells, long MissingCells, long UncertainCells, long ConflictCells, long NotEvaluated, string FindingsJson);
 
-    public Task<CaseRecord> CreateAsync(CaseRecord record, CancellationToken ct) =>
+    private sealed class WorkRow
+    {
+        public bool HasOpenWork { get; set; }
+        public string? ErrorCode { get; set; }
+        public string? CompletedAt { get; set; }
+        public bool OfAnalysis { get; set; }
+    }
+
+    private sealed record FinishRow(long FinishNumber, string CaseId, string TriggerEventId, string? CaseResult, long? Revision, string? Problem, string FinishedAt);
+
+    public Task<CaseRecord> CreateAsync(CaseRecord record, NewJob analysis, CancellationToken ct) =>
         db.WriteAsync(async (c, tx) =>
         {
             try
             {
                 await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.Insert"], Args(record), tx, cancellationToken: ct)).ConfigureAwait(false);
+                await _queue.TryEnqueueAsync(tx, analysis, FormatTime(record.CreatedAt), ct).ConfigureAwait(false);
                 return record;
             }
             catch (SqliteException e) when (SqliteDatabase.IsDuplicate(e))
@@ -63,17 +74,51 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
         return row is null ? null : Map(row);
     }
 
-    public Task<bool> AcceptAnalysisAsync(CaseRecord accepted, AnalysisRecord analysis, RevisionInput input, CancellationToken ct) =>
-        db.WriteAsync(async (c, tx) =>
+    public async Task<CaseStanding?> GetStandingAsync(CaseId caseId, CancellationToken ct)
+    {
+        await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
+        var standing = await c.QueryAsync<CaseRow, WorkRow, CaseStanding>(new CommandDefinition(db.Sql["Case.Standing"], new { caseId = caseId.ToString() }, cancellationToken: ct),
+            (row, work) => new(Map(row), work.HasOpenWork, work.ErrorCode is null ? null : new(work.ErrorCode, ParseTime(work.CompletedAt!), work.OfAnalysis)),
+            splitOn: "has_open_work").ConfigureAwait(false);
+        return standing.SingleOrDefault();
+    }
+
+    public async Task<IReadOnlyList<(long Number, CaseChange Change)>> FinishesAsync(long after, int limit, CancellationToken ct)
+    {
+        await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
+        var rows = await c.QueryAsync<FinishRow>(new CommandDefinition(db.Sql["Case.Finishes"], new { after, limit }, cancellationToken: ct)).ConfigureAwait(false);
+        return [.. rows.Select(row => (row.FinishNumber, new CaseChange(new CaseId(row.CaseId), new TriggerEventId(row.TriggerEventId),
+            row.CaseResult is null ? null : ParseCode<ScreeningAssessment>(row.CaseResult), (int?)row.Revision, ParseTime(row.FinishedAt), row.Problem)))];
+    }
+
+    Task IJobOwner.CaseJobEndedAsync(SqliteTransaction tx, string caseId, CancellationToken ct) => FinishAsync(tx, caseId, ct);
+
+    private Task<int> FinishAsync(SqliteTransaction tx, string caseId, CancellationToken ct) =>
+        tx.Connection!.ExecuteAsync(new CommandDefinition(db.Sql["Case.Finish"], new { caseId }, tx, cancellationToken: ct));
+
+    public async Task<bool> AcceptAnalysisAsync(CaseRecord accepted, AnalysisRecord analysis, RevisionInput input, CancellationToken ct)
+    {
+        using var durable = input.Ends is null ? null : WriteDurability.Durable();
+        return await db.WriteAsync(async (c, tx) =>
         {
             if (!await InsertedAsync(tx, analysis, ct).ConfigureAwait(false)) return false;
             await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.InsertQuality"], QualityArgs(analysis), tx, cancellationToken: ct)).ConfigureAwait(false);
             await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.InsertInput"],
                 new { caseId = analysis.CaseId.ToString(), revision = analysis.Revision, filesJson = JsonSerializer.Serialize(input.Files), now = FormatTime(analysis.CreatedAt) }, tx, cancellationToken: ct)).ConfigureAwait(false);
-            if (input.Next is { } job) await _queue.EnqueueOrTakeKeyAsync(tx, job, FormatTime(analysis.CreatedAt), ct).ConfigureAwait(false);
-            return await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.AcceptAnalysis"], Args(accepted), tx, cancellationToken: ct)).ConfigureAwait(false) == 1
-                ? true : throw new InvalidOperationException($"Case {accepted.CaseId} is not at the revision before {accepted.CurrentRevision}; nothing was written.");
-        }, ct);
+            if (await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.AcceptAnalysis"], Args(accepted), tx, cancellationToken: ct)).ConfigureAwait(false) != 1)
+                throw new InvalidOperationException($"Case {accepted.CaseId} is not at the revision before {accepted.CurrentRevision}; nothing was written.");
+            await PassOnAsync(tx, analysis, input, ct).ConfigureAwait(false);
+            return true;
+        }, ct).ConfigureAwait(false);
+    }
+
+    private async Task PassOnAsync(SqliteTransaction tx, AnalysisRecord written, RevisionInput input, CancellationToken ct)
+    {
+        if (input.Next is { } job) await _queue.TryEnqueueAsync(tx, job, FormatTime(written.CreatedAt), ct).ConfigureAwait(false);
+        if (input.Ends is not { } lease) return;
+        await _queue.CompleteAsync(tx, lease, (written.Revision, written.CreatedAt), ct).ConfigureAwait(false);
+        await FinishAsync(tx, written.CaseId.ToString(), ct).ConfigureAwait(false);
+    }
 
     private static object Args(CaseRecord caseRecord) => new
     {

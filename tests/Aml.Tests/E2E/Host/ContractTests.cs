@@ -124,7 +124,7 @@ public sealed class ContractTests(ApiHost api) : IClassFixture<ApiHost>
         var bodies = openApi["paths"]!.AsObject().SelectMany(p => p.Value!.AsObject()).SelectMany(o => o.Value!["requestBody"]?["content"]?.AsObject().Select(c => c.Value!["schema"]!) ?? [])
             .Select(s => s["items"] ?? s).Select(s => (string?)s["$ref"] is { } r ? openApi["components"]!["schemas"]![r.Split('/')[^1]]! : s).ToList();
 
-        Assert.Equal(8, bodies.Count);
+        Assert.Equal(6, bodies.Count);
         Assert.All(bodies, b => Assert.Equal("false", b["additionalProperties"]?.ToJsonString()));
     }
 

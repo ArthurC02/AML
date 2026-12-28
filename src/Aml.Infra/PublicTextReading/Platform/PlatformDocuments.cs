@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Aml.Contracts.PublicTextReading;
 using Aml.Core.PublicTextReading.Documents;
-using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.Platform;
 
@@ -14,20 +13,8 @@ public sealed class PlatformDocuments(PlatformCall platform, Func<string, string
 
     private const string LookupPath = "v1/documents/lookup";
 
-    private static readonly PlatformOperation Evidence = new(GetDocument, DocumentResponse.CurrentSchemaVersion, MayBeAbsent: true);
-
     public Task<IReadOnlyList<DocumentReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, CancellationToken ct) =>
         new PlatformSubmission(platform, PlatformSubmission.Contract, Observer(PlatformSubmission.ReadUrls)).SubmitAsync(canonicalUrls, ct);
-
-    public async Task<DocumentRecord?> GetAsync(DocumentId documentId, CancellationToken ct)
-    {
-        using var message = PlatformCall.Request(HttpMethod.Get, $"{PlatformSubmission.Contract}/{documentId}");
-        var answer = await platform.AskAsync<DocumentResponse>(message, Evidence, Observer(GetDocument), ct).ConfigureAwait(false);
-        if (answer is null) return null;
-        if (answer.Document.Status != DocumentStatus.Read) return DocumentAnswers.Checked(answer.Document, documentId, knownCode);
-        var settled = await GetAllAsync([documentId], TimeSpan.Zero, ct).FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        return settled is not null ? settled.Record : throw new PlatformUnavailableException("The platform queued the document again while it was read.");
-    }
 
     public static readonly TimeSpan IdleBound = TimeSpan.FromSeconds(30);
 

@@ -6,15 +6,16 @@ public static class WriteDurability
 
     public static bool IsReplayable => ReplayableFlow.Value;
 
-    public static IDisposable Replayable()
-    {
-        var outer = ReplayableFlow.Value;
-        ReplayableFlow.Value = true;
-        return new Scope(outer);
-    }
+    public static IDisposable Replayable() => new Scope(replayable: true);
 
-    private sealed class Scope(bool outer) : IDisposable
+    public static IDisposable Durable() => new Scope(replayable: false);
+
+    private sealed class Scope : IDisposable
     {
-        public void Dispose() => ReplayableFlow.Value = outer;
+        private readonly bool _outer = ReplayableFlow.Value;
+
+        public Scope(bool replayable) => ReplayableFlow.Value = replayable;
+
+        public void Dispose() => ReplayableFlow.Value = _outer;
     }
 }

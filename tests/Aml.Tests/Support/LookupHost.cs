@@ -73,7 +73,7 @@ internal sealed class LookupHost : IAsyncDisposable
         var receipt = new DocumentReceipt(document.DocumentId, document.Url, DocumentStatus.Pending, document.RequestedAt);
         var job = PageFetcher.Job(receipt);
         await objects.Store().QueueAsync([(receipt, job)], transient: false, CancellationToken.None);
-        Assert.True(await objects.WorkStore().SaveAsync(new(document, job.JobId, job.BatchId), CancellationToken.None));
+        Assert.True(await objects.WorkStore().SaveAsync(new(document, job.JobId), CancellationToken.None));
     }
 
     private sealed class Cloud(TableStub tables, CloudStandIn objects, ConcurrentQueue<string> sent) : HttpMessageHandler

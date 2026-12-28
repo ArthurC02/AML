@@ -1,7 +1,4 @@
-using System.Net;
 using System.Net.Http.Json;
-using System.Text.Encodings.Web;
-using System.Text.Json;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.State;
@@ -14,6 +11,7 @@ using Aml.Services.Cases;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Documents;
 using Aml.Tests.Synthetic;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using static Aml.Tests.SplitCases;
 
@@ -23,7 +21,6 @@ namespace Aml.Tests.E2E.Cases;
 public sealed class PlatformSplitDocumentTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
-    private static readonly JsonSerializerOptions Unescaped = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -39,46 +36,36 @@ public sealed class PlatformSplitDocumentTests
     private Action<IServiceCollection> Reading(WebStub site, FixedJudge judge) => s =>
         s.AddSingleton<TimeProvider>(_clock).AddSite(site, _clock).AddSingleton<IPageJudge>(judge).AddSingleton<PageJudging>();
 
-    private static async Task<(string CaseId, string DocumentId)> DocumentCaseAsync(HttpClient client, string subjectRef, IReadOnlyDictionary<string, string> files)
+    private const string Page = "https://news.example.test/split/1";
+
+    private static async Task<(AnalysisRecord Analysis, string Snapshot)> DocumentCaseAsync(WebApplicationFactory<Program> host, IReadOnlyDictionary<string, string> files)
     {
-        var receipt = (await client.PostAsJsonAsync("/api/v1/documents", new { urls = new List<string> { "https://news.example.test/split/1" } }, Ct).JsonAsync()).NodeAt("documents/0/receipt");
-        Assert.Equal("PENDING", receipt.At("status"));
-        var documentId = receipt.At("documentId")!;
-        await client.UntilAsync($"/api/v1/documents/{documentId}", p => p.At("status") == "READ");
-        return (await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef, triggerEventId = "evt-page", files, documentIds = new[] { documentId } }, Ct).CreatedIdAsync(), documentId);
+        using var client = host.CreateClient();
+        var documents = host.Services.GetRequiredService<IPublicDocuments>();
+        await documents.SubmitAsync([Page], Ct);
+        await Wait.UntilAsync(async () => await documents.GetAllAsync([DocumentId.Of(Page)], TimeSpan.Zero, Ct).AnyAsync(Ct), read => read, "the page to be read", Ct);
+        var caseId = await client.AnalysedIdAsync(client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-page", triggerEventId = "evt-page", files, pageUrls = new[] { Page } }, Ct));
+        Assert.Equal("1", (await client.FinishedCaseAsync(caseId)).At("currentRevision"));
+        var input = await host.Services.GetRequiredService<ICaseStore>().LatestInputAsync(new(caseId), Ct);
+        return (await host.AnalysisAsync(caseId, 1), input![DocumentSnapshots.FileName(DocumentId.Of(Page))]);
     }
 
-    private async Task<T> ThroughThePlatformAsync<T>(ApiHost bank, Action<IServiceCollection> reading, Func<HttpClient, Task<T>> act)
-    {
-        await using var platform = new PlatformHost(reading);
-        await using var split = bank.OnPlatform(platform.Server.CreateHandler()).With(s => s.AddSingleton<TimeProvider>(_clock));
-        using var client = split.CreateClient();
-        var made = await act(client);
-        Assert.Equal((0L, 0L), (await split.CountAsync("document"), await split.CountAsync("job WHERE job_type = 'FETCH_PAGE'")));
-        return made;
-    }
-
-    private async Task<AnalysisRecord> SameOnBothAsync(IReadOnlyDictionary<string, string> files, Action<IServiceCollection> reading, Func<HttpClient, string, Task>? onSplit = null)
+    private async Task<AnalysisRecord> SameOnBothAsync(IReadOnlyDictionary<string, string> files, Action<IServiceCollection> reading)
     {
         await using var bank = new ApiHost();
-        var (splitId, documentId) = await ThroughThePlatformAsync(bank, reading, async client =>
-        {
-            var made = await DocumentCaseAsync(client, "s-split-page", files);
-            if (onSplit is not null) await onSplit(client, made.DocumentId);
-            return made;
-        });
+        await using var platform = new PlatformHost(reading);
+        await using var split = bank.OnPlatform(platform.Server.CreateHandler()).With(s => s.AddSingleton<TimeProvider>(_clock));
+        var (analysis, snapshot) = await DocumentCaseAsync(split, files);
+        Assert.Equal((0L, 0L), (await split.CountAsync("document"), await split.CountAsync("job WHERE job_type = 'FETCH_PAGE'")));
 
-        await using var one = bank.With(reading);
-        using var inProcess = one.CreateClient();
-        var (oneId, sameDocumentId) = await DocumentCaseAsync(inProcess, "s-one-page", files);
-        Assert.Equal(documentId, sameDocumentId);
-        var (analysis, inOne) = (await one.AnalysisAsync(splitId), await one.AnalysisAsync(oneId));
+        await using var other = new ApiHost();
+        await using var one = other.With(reading);
+        var (inOne, snapshotInOne) = await DocumentCaseAsync(one, files);
         AssertSame(inOne.Result, analysis.Result);
         AssertSame(inOne.Explanation, analysis.Explanation);
         AssertSame(inOne.Lineage!.Documents!.Select(use => use.NewsModelStanding is null ? use : use with { NewsModelStanding = ModelStanding.Unknown }), analysis.Lineage!.Documents);
         Assert.Equal(inOne.Lineage.NewsModelVersion, analysis.Lineage.NewsModelVersion);
-        var (store, snapshot) = (one.Services.GetRequiredService<ICaseStore>(), DocumentSnapshots.FileName(DocumentId.Parse(documentId)));
-        Assert.Equal((await store.LatestInputAsync(new(oneId), Ct))![snapshot], (await store.LatestInputAsync(new(splitId), Ct))![snapshot]);
+        Assert.Equal(snapshotInOne, snapshot);
         return analysis;
     }
 
@@ -90,18 +77,7 @@ public sealed class PlatformSplitDocumentTests
         var model = new FakeNewsModel(new Dictionary<string, string> { [name] = "PER-Suspect", ["張文華"] = "PER-Suspect" }, (name, "起訴", "Indictment", 0.9f));
         var reading = Reading(ArticleSite.Of(ArticleSite.Indicted(name), "證人張文華到庭。"), new(name, PagePartyKind.Person)) + (s => s.AddSingleton<INewsModel>(model));
 
-        var analysis = await SameOnBothAsync(customer.Files, reading, async (client, documentId) =>
-        {
-            var full = await client.GetNodeAsync($"/api/v1/documents/{documentId}?view=full");
-            Assert.Equal(("READ", null, null), (full.At("status"), full.At("jobId"), full.At("batchId")));
-            Assert.Equal($$"""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[{"name":"{{name}}","kind":"PERSON"}],"version":"fake:0123456789ab"}""",
-                full["pageJudgment"]!.ToJsonString(Unescaped));
-            var shortId = documentId[..16];
-            await client.GetAsync($"/api/v1/documents/{shortId}", Ct).JsonAsync(HttpStatusCode.NotFound);
-            var unusable = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-old-id", triggerEventId = "evt-page", files = customer.Files, documentIds = new[] { shortId } }, Ct)
-                .JsonAsync(HttpStatusCode.BadRequest);
-            Assert.Equal(("/api/v1/codes/DOCUMENT_UNUSABLE", shortId, "NOT_FOUND"), (unusable.At("type"), unusable.At("errors/0/documentId"), unusable.At("errors/0/status")));
-        });
+        var analysis = await SameOnBothAsync(customer.Files, reading);
 
         AssertJudgedKeyDocumentOf(name, analysis);
         Assert.Equal(("ner:test ev:test", ModelStanding.Unknown), Assert.Single(analysis.Lineage!.Documents!) is var use ? (use.NewsModelVersion, use.NewsModelStanding) : default);
@@ -143,10 +119,10 @@ public sealed class PlatformSplitDocumentTests
         var db = split.Services.GetRequiredService<Infra.Persistence.SqliteDatabase>();
         await using var c = await db.OpenAsync(Ct);
         var documentId = DocumentId.Of(url).ToString();
-        await Dapper.SqlMapper.ExecuteAsync(c, "INSERT INTO document (document_id, canonical_url, status, requested_at, job_id, batch_id) VALUES (@documentId, @url, 'PENDING', @at, 'j-left', 'b-left')",
+        await Dapper.SqlMapper.ExecuteAsync(c, "INSERT INTO document (document_id, canonical_url, status, requested_at, job_id) VALUES (@documentId, @url, 'PENDING', @at, 'j-left')",
             new { documentId, url, at });
         await Dapper.SqlMapper.ExecuteAsync(c, db.Sql["Job.Enqueue"],
-            new { jobId = "j-left", jobType = "FETCH_PAGE", batchId = "b-left", idempotencyKey = $"FETCH_PAGE:{documentId}:2026-01-01", caseId = (string?)null, payload = "{}", now = at });
+            new { jobId = "j-left", jobType = "FETCH_PAGE", idempotencyKey = $"FETCH_PAGE:{documentId}:2026-01-01", caseId = (string?)null, payload = "{}", now = at });
 
         var document = await Wait.UntilAsync(() => Dapper.SqlMapper.QuerySingleAsync<(string Status, string? Problem)>(c, "SELECT status, problem FROM document WHERE document_id = @documentId", new { documentId }),
             p => p.Status != "PENDING", "the page behind the dead job", Ct);

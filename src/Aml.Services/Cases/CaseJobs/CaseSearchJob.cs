@@ -2,7 +2,6 @@ using Aml.Contracts.Cases;
 using Aml.Core.Cases;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.Search;
-using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Host;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
@@ -37,19 +36,10 @@ internal sealed record SearchWrite(SettledSearch Settled, SearchWriteIntent? Ear
         Basis.Files.TryGetValue(DocumentSnapshots.FoundFileName(document.DocumentId), out var held) && held == DocumentSnapshots.Write(document, DocumentSnapshots.SearchId(held));
 }
 
-public sealed class SearchNotNeededException(CaseId caseId) : Exception($"Case {caseId} still waits for its pages, or came with news and is concluded: nothing is searched.");
-
 [method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected services of one job, each used by it")]
 public sealed class CaseSearchJob(SearchService searches, ISearchStore store, HeldDocuments heldDocuments, CaseDocumentReanalysis reanalysis, ICaseInputFiles caseFiles) : IJobHandler
 {
     public string JobType => JobTypes.SearchWeb;
-
-    public async Task<SearchRun?> SubmitAsync(CaseId caseId, CancellationToken ct)
-    {
-        if (await reanalysis.AnalyzedCaseAsync(caseId, ct).ConfigureAwait(false) is not { } analysed) return null;
-        if (await reanalysis.NeedsNoSearchAsync(analysed, ct).ConfigureAwait(false)) throw new SearchNotNeededException(caseId);
-        return await searches.QueueAsync(new(Guid.NewGuid().ToString()), caseId, ct).ConfigureAwait(false);
-    }
 
     public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)
     {
@@ -57,14 +47,14 @@ public sealed class CaseSearchJob(SearchService searches, ISearchStore store, He
         using var activity = AmlTelemetry.Source.StartActivity("SearchWeb");
         activity?.SetTag("aml.search_id", job.SearchId.ToString());
         var run = await searches.GetAsync(job.SearchId, ct).ConfigureAwait(false);
-        if (run.Status == SearchRunStatus.Completed) return new JobOutcome.Done(run.CaseId, run.Revision);
+        if (run.Status == SearchRunStatus.Completed) return new JobOutcome.Done(run.Revision);
         var basis = await reanalysis.BasisAsync(run.CaseId, ct).ConfigureAwait(false);
         run = await searches.SearchOnceAsync(run, () => caseFiles.Read(basis.Files).Subject, attempt, ct).ConfigureAwait(false);
         var settled = await heldDocuments.SettleAsync(run, ct).ConfigureAwait(false);
         var intent = await store.GetIntentAsync(run.SearchId, ct).ConfigureAwait(false);
         var revision = await WrittenAsync(basis, intent, ct).ConfigureAwait(false) ?? await WriteAsync(new(settled, intent, basis), attempt, ct).ConfigureAwait(false);
         await searches.CompleteAsync(settled, revision, attempt, ct).ConfigureAwait(false);
-        return new JobOutcome.Done(run.CaseId, revision);
+        return new JobOutcome.Done(revision);
     }
 
     private async Task<int?> WriteAsync(SearchWrite write, JobAttempt attempt, CancellationToken ct)

@@ -1,6 +1,6 @@
+using System.Globalization;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.State;
-using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Host;
 using Aml.Services.Ports;
@@ -8,38 +8,29 @@ using Aml.Services.Ports;
 namespace Aml.Services.Cases;
 
 [method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected: the store of the Case, one for each kind of work on it, and the workflow")]
-public sealed class StoredCases(ICaseStore store, IJobStore jobs, IJudgmentLookupStore lookups, ISearchStore searches, CaseWorkflow workflow)
+public sealed class StoredCases(ICaseStore store, IJudgmentLookupStore lookups, ISearchStore searches, CaseWorkflow workflow)
 {
     public async Task<CaseSummary?> GetSummaryAsync(CaseId caseId, CancellationToken ct)
     {
-        if (await ReadAsync(caseId, ct).ConfigureAwait(false) is not var (d, work)) return null;
-        return CaseViews.Summary(d.Case, d.Effective) with
-        {
-            DocumentPinning = d.DocumentPinning,
-            JudgmentLookup = LatestLookupState.Of(work.Lookup),
-            WebSearch = LatestSearchState.Of(work.Search),
-            Progress = d.Progress,
-        };
+        var (lookup, search) = (await lookups.LatestAsync(caseId, ct).ConfigureAwait(false), await searches.LatestAsync(caseId, ct).ConfigureAwait(false));
+        if (await GetDetailAsync(caseId, ct).ConfigureAwait(false) is not { } d) return null;
+        return CaseViews.Summary(d.Case, d.Effective) with { JudgmentLookup = LatestLookupState.Of(lookup), WebSearch = LatestSearchState.Of(search), Progress = d.Progress };
     }
 
-    public async Task<CaseDetail?> GetDetailAsync(CaseId caseId, CancellationToken ct) => (await ReadAsync(caseId, ct).ConfigureAwait(false))?.Detail;
-
-    private async Task<(CaseDetail Detail, CaseWork Work)?> ReadAsync(CaseId caseId, CancellationToken ct)
+    public async Task<CaseDetail?> GetDetailAsync(CaseId caseId, CancellationToken ct)
     {
-        var pages = await jobs.GetByKeyAsync(CaseDocumentsJob.IdempotencyKey(caseId), ct).ConfigureAwait(false);
-        var work = new CaseWork(await lookups.LatestAsync(caseId, ct).ConfigureAwait(false), await searches.LatestAsync(caseId, ct).ConfigureAwait(false), Failed(pages?.Item), null);
-        if (await store.GetAsync(caseId, ct).ConfigureAwait(false) is not { } caseRecord) return null;
+        if (await store.GetStandingAsync(caseId, ct).ConfigureAwait(false) is not { Case: var caseRecord } standing) return null;
         var effective = caseRecord.EffectiveRevision is { } rev ? await store.GetAnalysisAsync(caseId, rev, ct).ConfigureAwait(false) : null;
         var latest = caseRecord.HasNewerIncompleteRevision() || effective is null ? await store.GetAnalysisAsync(caseId, caseRecord.CurrentRevision, ct).ConfigureAwait(false) : effective;
-        var advance = await jobs.GetByKeyAsync(CaseWorkflowJob.IdempotencyKey(caseId, caseRecord.CurrentRevision), ct).ConfigureAwait(false);
-        var progress = latest is null ? CaseProgress.BeforeAnalysis(caseRecord) : CaseProgress.After(latest, workflow, work with { Advance = Failed(advance?.Item) });
-        return (new CaseDetail(caseRecord, effective, CaseViews.RevisionsLink(caseId), progress, Pinning(pages)), work);
+        return new CaseDetail(caseRecord, effective, CaseViews.RevisionsLink(caseId), CaseProgress.Of(standing, latest, workflow));
     }
 
-    private static FailedWork? Failed(JobItem? job) => job is null ? null : CaseWork.Failed(job.Status == JobStatus.DeadLetter, job.ErrorCode, job.CompletedAt);
-
-    private static DocumentPinningJob? Pinning((BatchId? BatchId, JobItem Item)? job) =>
-        job is { BatchId: { } batchId, Item: var item } ? new(item.JobId, batchId, EnumCodes.Code(item.Status), item.AnalysisRevision, item.ErrorCode) : null;
+    public async Task<CaseChanges> GetChangesAsync(long after, int size, CancellationToken ct)
+    {
+        var finishes = await store.FinishesAsync(after, size, ct).ConfigureAwait(false);
+        var read = finishes.Count > 0 ? finishes[^1].Number : after;
+        return new([.. finishes.Select(finish => finish.Change)], read.ToString(CultureInfo.InvariantCulture));
+    }
 
     public async Task<(int Revision, AlertExplanation Alert)?> GetAlertAsync(CaseId caseId, int alertNumber, int? revision, CancellationToken ct)
     {

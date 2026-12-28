@@ -21,14 +21,14 @@ public sealed class DocumentRetryTests : FetchedPagesTestBase
         var worker = Worker(documents, maxAttempts: 2);
 
         await worker.RunOnceAsync(ct);
-        var item = Assert.Single((await Batches(_clock).GetAsync((await documents.StoredAsync(queued.DocumentId, ct)).BatchId!, ct))!.Items);
+        var item = Assert.Single(await _db.JobsAsync(ct));
         Assert.Equal((JobStatus.Pending, 1, "HTTP_STATUS:503"), (item.Status, item.AttemptCount, item.ErrorCode));
         Assert.Equal(DocumentStatus.Pending, (await documents.GetAsync(queued.DocumentId, ct))!.Status);
 
         await worker.RunOnceAsync(ct);
         var document = (await documents.GetAsync(queued.DocumentId, ct))!;
         Assert.Equal((DocumentStatus.Failed, "HTTP_STATUS:503", (IReadOnlyList<DocumentPerson>?)null), (document.Status, document.Problem, document.Persons));
-        Assert.Equal(JobStatus.Succeeded, Assert.Single((await Batches(_clock).GetAsync((await documents.StoredAsync(queued.DocumentId, ct)).BatchId!, ct))!.Items).Status);
+        Assert.Equal(JobStatus.Succeeded, Assert.Single(await _db.JobsAsync(ct)).Status);
     }
 
     [Fact]
@@ -43,7 +43,7 @@ public sealed class DocumentRetryTests : FetchedPagesTestBase
         var document = (await documents.GetAsync(queued.DocumentId, ct))!;
         Assert.Equal((DocumentStatus.Refused, "URL_NOT_ALLOWED", (string?)null), (document.Status, document.Problem, document.Text));
         Assert.DoesNotContain(_stub.RequestedUrls, u => u.Host == "169.254.169.254");
-        var item = Assert.Single((await Batches(_clock).GetAsync((await documents.StoredAsync(queued.DocumentId, ct)).BatchId!, ct))!.Items);
+        var item = Assert.Single(await _db.JobsAsync(ct));
         Assert.Equal((JobStatus.Succeeded, 1), (item.Status, item.AttemptCount));
     }
 
@@ -67,7 +67,7 @@ public sealed class DocumentRetryTests : FetchedPagesTestBase
         _clock.Advance(TimeSpan.FromMinutes(6));
         Assert.Equal(1, await worker.RunOnceAsync(ct));
 
-        var item = Assert.Single(await _jobs.ListItemsAsync(queued.BatchId!, ct));
+        var item = await _db.JobAsync(queued.JobId!, ct);
         Assert.Equal((status, queued.JobId, fetches, judged, JobStatus.Succeeded, attempts),
             ((await documents.GetAsync(queued.Record.DocumentId, ct))!.Status, (await documents.StoredAsync(queued.Record.DocumentId, ct)).JobId,
             _stub.RequestedUrls.Count(u => u.AbsoluteUri == Url), judge.Sent.Count, item.Status, item.AttemptCount));
@@ -96,7 +96,7 @@ public sealed class DocumentRetryTests : FetchedPagesTestBase
         var replayed = await documents.StoredAsync(queued.DocumentId, ct);
         Assert.Equal(claimed.JobId, replayed.JobId);
         Assert.Equal(JsonSerializer.Serialize(stored.Record with { FetchedAt = null }, AmlJson.Options), JsonSerializer.Serialize(replayed.Record with { FetchedAt = null }, AmlJson.Options));
-        var item = Assert.Single(await _jobs.ListItemsAsync((await documents.StoredAsync(queued.DocumentId, ct)).BatchId!, ct));
+        var item = Assert.Single(await _db.JobsAsync(ct));
         Assert.Equal((JobStatus.Succeeded, 2), (item.Status, item.AttemptCount));
         await using var c = await _db.OpenAsync(ct);
         Assert.Equal((1, 1), (await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM document"), await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM job WHERE job_type = 'FETCH_PAGE'")));

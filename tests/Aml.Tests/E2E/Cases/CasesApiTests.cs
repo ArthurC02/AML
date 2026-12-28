@@ -29,19 +29,18 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>, IDispos
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task A_case_is_created_with_201_and_a_repeat_returns_it_with_200(bool json)
+    public async Task A_case_is_queued_with_202_where_to_ask_and_a_repeat_answers_the_same_case(bool json)
     {
         var files = GoldenCaseFiles.Read("GC-11");
         var reference = $"created-{json}";
         Task<HttpResponseMessage> Post() => json ? PostJsonAsync(reference, files) : _client.PostAsync("/api/v1/cases", CaseForm(reference, reference, files), Ct);
 
         using var created = await Post();
-        var summary = await Task.FromResult(created).JsonAsync(HttpStatusCode.Created);
-        var caseId = summary.At("caseId")!;
-        Assert.Equal(("IN_REVIEW", "1", $"/api/v1/cases/{caseId}"), (summary.At("status"), summary.At("currentRevision"), created.Headers.Location?.OriginalString));
-        using var repeated = await Post();
-        Assert.Null(repeated.Headers.Location);
-        var again = await Task.FromResult(repeated).JsonAsync();
+        var queued = await Task.FromResult(created).JsonAsync(HttpStatusCode.Accepted);
+        var caseId = queued.At("caseId")!;
+        Assert.Equal(("OPEN", "RUNNING", $"/api/v1/cases/{caseId}"), (queued.At("status"), queued.At("progress/state"), created.Headers.Location?.OriginalString));
+        Assert.Equal(("IN_REVIEW", "1", null), await _client.FinishedCaseAsync(caseId) is var done ? (done.At("status"), done.At("currentRevision"), done.At("progress/problem")) : default);
+        var again = await _client.AnalysedAsync(Post());
         Assert.Equal((caseId, "1"), (again.At("caseId"), again.At("currentRevision")));
 
         var revision = await RevisionAsync(caseId, 1);
@@ -64,7 +63,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>, IDispos
         Assert.Single(files.Values, v => v.Contains("證件號碼\n///\n", StringComparison.Ordinal));
         Assert.Single(files.Values, v => v.Contains("\t...\t", StringComparison.Ordinal));
 
-        var revision = await RevisionAsync(await PostJsonAsync("empty-document-key", files).CreatedIdAsync(), 1);
+        var revision = await RevisionAsync(await _client.AnalysedIdAsync(PostJsonAsync("empty-document-key", files)), 1);
 
         Assert.Equal(("REVIEW", "REVIEW"), (revision.At("result/alerts/0/identity/decision"), revision.At("result/alerts/0/pairResult")));
         Assert.Null(revision.At("result/alerts/1"));
@@ -73,7 +72,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>, IDispos
     [Fact]
     public async Task A_direct_match_is_stored_and_published_as_a_hit()
     {
-        var summary = await PostJsonAsync("direct-match", DirectMatch()).JsonAsync(HttpStatusCode.Created);
+        var summary = await _client.AnalysedAsync(PostJsonAsync("direct-match", DirectMatch()));
         Assert.Equal(("HIT", "IN_REVIEW"), (summary.At("result"), summary.At("status")));
         var caseId = summary.At("caseId")!;
 
@@ -95,7 +94,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>, IDispos
     [Fact]
     public async Task A_related_party_s_alert_carries_its_condition_priority_and_the_digest_of_its_news()
     {
-        var revision = await RevisionAsync(await PostJsonAsync("outputs-gc12", GoldenCaseFiles.Read("GC-12")).CreatedIdAsync(), 1);
+        var revision = await RevisionAsync(await _client.AnalysedIdAsync(PostJsonAsync("outputs-gc12", GoldenCaseFiles.Read("GC-12"))), 1);
 
         var alert = Assert.Single(revision.NodeAt("result/alerts")!.AsArray());
         var condition = Assert.Single(alert!["conditions"]!.AsArray());
@@ -123,8 +122,12 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>, IDispos
     public async Task Reanalysis_lists_changes_from_the_previous_revision_and_leaves_the_earlier_ones_as_they_were()
     {
         var files = GoldenCaseFiles.Read("GC-11");
-        var caseId = await PostJsonAsync("reanalysis", files).CreatedIdAsync();
-        Task<JsonNode> Again() => _client.PostAsync($"/api/v1/cases/{caseId}/analyses", Form(files), Ct).JsonAsync();
+        var caseId = await _client.AnalysedIdAsync(PostJsonAsync("reanalysis", files));
+        async Task<JsonNode> Again()
+        {
+            var queued = await _client.PostAsync($"/api/v1/cases/{caseId}/analyses", Form(files), Ct).JsonAsync(HttpStatusCode.Accepted);
+            return await _client.FinishedCaseAsync(queued.At("caseId")!);
+        }
         var first = await RevisionAsync(caseId, 1);
 
         Assert.Equal("2", (await Again()).At("currentRevision"));
@@ -141,20 +144,26 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>, IDispos
     }
 
     [Fact]
-    public async Task Batch_runs_items_in_the_background_with_lineage_to_each_case()
+    public async Task The_changes_feed_names_each_finished_case_in_order_and_a_resume_with_nothing_left_queues_nothing()
     {
-        static object Item(string gc) => new { subjectRef = "batch-" + gc, triggerEventId = "batch-" + gc, files = GoldenCaseFiles.Read(gc) };
-        var batchId = (await _client.PostAsJsonAsync("/api/v1/batches", new[] { Item("GC-11"), Item("GC-12") }, Ct).JsonAsync(HttpStatusCode.Accepted)).At("batchId");
+        await using var bank = new ApiHost();
+        using var client = bank.CreateClient();
+        async Task<(string Cursor, JsonArray Items)> ReadAsync(string after, int pageSize = 2) =>
+            await client.GetNodeAsync($"/api/v1/cases/changes?after={after}&pageSize={pageSize}") is var page ? ((string)page["cursor"]!, page["items"]!.AsArray()) : default;
+        var (start, none) = await ReadAsync("");
+        Assert.Equal(("0", 0), (start, none.Count));
+        var ids = new List<string>();
+        foreach (var gc in new List<string> { "GC-11", "GC-12", "GC-03" })
+            ids.Add((await client.FinishedCaseAsync(await client.AnalysedIdAsync(client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-feed", triggerEventId = gc, files = GoldenCaseFiles.Read(gc) }, Ct)))).At("caseId")!);
 
-        var summary = await _client.UntilAsync($"/api/v1/batches/{batchId}", b => b.At("succeeded") == "2");
-        Assert.Empty(summary["items"]!.AsArray());
-        var page = await _client.GetNodeAsync($"/api/v1/batches/{batchId}?view=full&pageSize=1");
-        var rest = await _client.GetNodeAsync($"/api/v1/batches/{batchId}?view=full&pageSize=1&pageToken={page.At("nextPageToken")}");
-        Assert.Null(rest.At("nextPageToken"));
-        Assert.Equal(2, (await _client.GetNodeAsync($"/api/v1/batches/{batchId}?status=SUCCEEDED"))["items"]!.AsArray().Count);
-        JsonNode[] both = [Assert.Single(page["items"]!.AsArray())!, Assert.Single(rest["items"]!.AsArray())!];
-        Assert.Equal(2, both.Select(i => i.At("jobId")).Distinct().Count());
-        Assert.All(both, i => Assert.Equal("1", i.At("analysisRevision")));
-        foreach (var item in both) Assert.Equal("IN_REVIEW", (await _client.GetNodeAsync($"/api/v1/cases/{item.At("caseId")}")).At("case/status"));
+        var (middle, first) = await ReadAsync(start);
+        var (end, rest) = await ReadAsync(middle);
+
+        Assert.Equal(ids, first.Concat(rest).Select(i => i.At("caseId")!));
+        Assert.Equal(["caseId", "triggerEventId", "result", "revision", "finishedAt"], first[0]!.AsObject().Select(p => p.Key));
+        Assert.Equal(("GC-11", "1"), (first[0].At("triggerEventId"), first[0].At("revision")));
+        Assert.Equal("FINISHED", (await client.PostAsync($"/api/v1/cases/{ids[0]}/resume", null, Ct).JsonAsync()).At("progress/state"));
+        var (caughtUp, nothing) = await ReadAsync(end);
+        Assert.Equal((end, 0), (caughtUp, nothing.Count));
     }
 }

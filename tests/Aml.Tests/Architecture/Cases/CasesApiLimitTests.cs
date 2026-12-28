@@ -58,44 +58,6 @@ public sealed class CasesApiLimitTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(HttpStatusCode.OK, other.StatusCode);
     }
 
-    [Fact]
-    public async Task A_re_analysis_whose_revision_is_taken_at_every_attempt_answers_409_revision_conflict()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await using var contended = api.WithWebHostBuilder(b => b
-            .ConfigureTestServices(s => s.AddSingleton<Services.Ports.ICaseStore>(sp =>
-            {
-                var proxy = System.Reflection.DispatchProxy.Create<Services.Ports.ICaseStore, TakenAfterFirst>();
-                ((TakenAfterFirst)(object)proxy).Inner = ActivatorUtilities.CreateInstance<Infra.Cases.Persistence.CaseStore>(sp);
-                return proxy;
-            })));
-        using var client = contended.CreateClient();
-        var files = GoldenCaseFiles.Read("GC-11");
-        using var created = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-contended", triggerEventId = "e-contended", files }, ct);
-        var caseId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString();
-        using var form = new MultipartFormDataContent();
-        foreach (var (name, text) in files) form.Add(new StringContent(text), "files", name);
-
-        using var refused = await client.PostAsync($"/api/v1/cases/{caseId}/analyses", form, ct);
-
-        var problem = await refused.Content.ReadFromJsonAsync<JsonElement>(ct);
-        Assert.Equal((HttpStatusCode.Conflict, "/api/v1/codes/REVISION_CONFLICT", "案件版次衝突"),
-            (refused.StatusCode, problem.GetProperty("type").GetString(), problem.GetProperty("title").GetString()));
-        Assert.Contains("again", problem.GetProperty("fix").GetString(), StringComparison.Ordinal);
-    }
-
-    public class TakenAfterFirst : System.Reflection.DispatchProxy
-    {
-        private int _writes;
-
-        internal Services.Ports.ICaseStore Inner { get; set; } = null!;
-
-        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args) =>
-            targetMethod!.Name == nameof(Services.Ports.ICaseStore.AcceptAnalysisAsync) && Interlocked.Increment(ref _writes) > 1
-                ? Task.FromResult(false)
-                : targetMethod.Invoke(Inner, args);
-    }
-
     public class Gated : System.Reflection.DispatchProxy
     {
         internal Services.Ports.ICaseStore Inner { get; set; } = null!;
@@ -103,13 +65,13 @@ public sealed class CasesApiLimitTests(ApiHost api) : IClassFixture<ApiHost>
         internal TaskCompletionSource Open { get; set; } = null!;
 
         protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args) =>
-            targetMethod!.Name == nameof(Services.Ports.ICaseStore.GetAsync) ? HeldAsync(targetMethod, args) : targetMethod.Invoke(Inner, args);
+            targetMethod!.Name == nameof(Services.Ports.ICaseStore.GetStandingAsync) ? HeldAsync(targetMethod, args) : targetMethod.Invoke(Inner, args);
 
-        private async Task<Core.Cases.State.CaseRecord?> HeldAsync(System.Reflection.MethodInfo targetMethod, object?[]? args)
+        private async Task<Core.Cases.State.CaseStanding?> HeldAsync(System.Reflection.MethodInfo targetMethod, object?[]? args)
         {
             Entered.TrySetResult();
             await Open.Task;
-            return await (Task<Core.Cases.State.CaseRecord?>)targetMethod.Invoke(Inner, args)!;
+            return await (Task<Core.Cases.State.CaseStanding?>)targetMethod.Invoke(Inner, args)!;
         }
     }
 }

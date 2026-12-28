@@ -20,7 +20,7 @@ public sealed class PageJudgmentDeadlineTests : FetchedPagesTestBase
         var worker = Worker(documents, maxAttempts: 2);
 
         await worker.RunOnceAsync(ct);
-        Assert.Equal("STAGE_NO_ANSWER", Assert.Single((await Batches(_clock).GetAsync((await documents.StoredAsync(queued.DocumentId, ct)).BatchId!, ct))!.Items).ErrorCode);
+        Assert.Equal("STAGE_NO_ANSWER", Assert.Single(await _db.JobsAsync(ct)).ErrorCode);
         Assert.Equal(DocumentStatus.Pending, (await documents.GetAsync(queued.DocumentId, ct))!.Status);
 
         await worker.RunOnceAsync(ct);
@@ -77,7 +77,7 @@ public sealed class PageJudgmentDeadlineTests : FetchedPagesTestBase
 
         await Worker(documents, maxAttempts: 1).RunOnceAsync(ct);
 
-        var item = Assert.Single((await Batches(_clock).GetAsync((await documents.StoredAsync(queued.DocumentId, ct)).BatchId!, ct))!.Items);
+        var item = Assert.Single(await _db.JobsAsync(ct));
         Assert.Equal((JobStatus.Succeeded, (string?)null), (item.Status, item.ErrorCode));
         var document = (await documents.GetAsync(queued.DocumentId, ct))!;
         Assert.Equal((DocumentStatus.Read, PageJudgmentStatus.Unanswered, "王大明"), (document.Status, document.PageJudgment!.Status, Assert.Single(document.Persons!).Name));

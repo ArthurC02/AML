@@ -13,28 +13,25 @@ public sealed record ClaimedJob(JobLease Lease, string JobType, int AttemptCount
     public JobId JobId => Lease.JobId;
 }
 
-public sealed record JobResult(CaseId? CaseId, int? Revision);
-
 public sealed record JobFailure(string ErrorCode, bool DeadLetter, DateTimeOffset NextAttemptAt);
 
 public sealed record JobLimits(int MaxReleases, int MaxAttempts);
 
-public sealed record NewJob(JobId JobId, string JobType, BatchId BatchId, IdempotencyKey IdempotencyKey, string Payload, CaseId? CaseId = null);
-
-public sealed record JobItem(JobId JobId, IdempotencyKey? IdempotencyKey, JobStatus Status, int AttemptCount,
-    CaseId? CaseId, int? AnalysisRevision, string? ErrorCode, DateTimeOffset? CompletedAt, DateTimeOffset CreatedAt);
+public sealed record NewJob(JobId JobId, string JobType, IdempotencyKey IdempotencyKey, string Payload, CaseId? CaseId = null);
 
 public sealed record PageAsked(int Size, (DateTimeOffset At, string Id)? After = null);
 
 public interface IJobStore
 {
-    Task<IReadOnlyList<JobId>> EnqueueAsync(IReadOnlyList<NewJob> jobs, DateTimeOffset now, CancellationToken ct);
+    Task<bool> EnqueueAsync(NewJob job, DateTimeOffset now, CancellationToken ct);
+
+    Task<bool> ResumeAsync(NewJob analysis, DateTimeOffset now, CancellationToken ct);
 
     Task<IReadOnlyList<ClaimedJob>> ClaimAsync(string leaseOwner, int take, LeaseTerm term, CancellationToken ct);
 
     Task<bool> RenewLeaseAsync(JobLease lease, DateTimeOffset until, CancellationToken ct);
 
-    Task<bool> CompleteAsync(JobLease lease, JobResult result, DateTimeOffset now, CancellationToken ct);
+    Task<bool> CompleteAsync(JobLease lease, int? revision, DateTimeOffset now, CancellationToken ct);
 
     Task<bool> FailAsync(JobLease lease, JobFailure failure, DateTimeOffset now, CancellationToken ct);
 
@@ -43,12 +40,4 @@ public interface IJobStore
     Task<JobStatus?> ReleaseAsync(JobLease lease, JobLimits limits, DateTimeOffset now, CancellationToken ct);
 
     Task<(int Reclaimed, int DeadLettered)> ReclaimExpiredAsync(int maxAttempts, DateTimeOffset now, DateTimeOffset retryAt, CancellationToken ct);
-
-    Task<IReadOnlyList<JobItem>> ListItemsAsync(BatchId batchId, IReadOnlyCollection<JobStatus> statuses, PageAsked page, CancellationToken ct);
-
-    Task<IReadOnlyDictionary<JobStatus, int>> CountsAsync(BatchId batchId, CancellationToken ct);
-
-    Task<(BatchId? BatchId, JobItem Item)?> GetByKeyAsync(IdempotencyKey idempotencyKey, CancellationToken ct);
-
-    Task<int> RerunAsync(BatchId batchId, DateTimeOffset now, CancellationToken ct);
 }

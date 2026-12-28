@@ -8,17 +8,7 @@ public interface ICaseInputFiles
 
     CaseInput Read(IReadOnlyDictionary<string, byte[]> files);
 
-    CaseInput? ReadOrNull(IReadOnlyDictionary<string, string> files)
-    {
-        try
-        {
-            return Read(files);
-        }
-        catch (CaseInputException)
-        {
-            return null;
-        }
-    }
+    IReadOnlyDictionary<string, string> Texts(IReadOnlyDictionary<string, byte[]> files);
 
     void RequireFilesOfTableRows(CaseInput input, IEnumerable<string> requestFileNames);
 }

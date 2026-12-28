@@ -56,7 +56,7 @@ public static class WebSearchCodes
     private const string Search = "docs/feature/external-sources.md#grounding-search-source-3";
 
     public static readonly (string Kind, string Code, string Name, string Description, string Rule, string Doc) NotConfiguredEntry =
-        ("PROBLEM", NotConfigured, "未設定網路搜尋", "此主機沒有設定網路搜尋服務（501）：銀行主機未設定 Search:Provider 也未設定 Platform:Url 時，未排入工作；公開資料平台未設定 Search:Provider 時，searchWeb 以此回應，銀行主機視為平台無法使用（PLATFORM_UNAVAILABLE）。", "SearchesEndpoints", Search);
+        ("PROBLEM", NotConfigured, "未設定網路搜尋", "此主機沒有設定網路搜尋服務（501）：公開資料平台未設定 Search:Provider 時，searchWeb 以此回應，銀行主機視為平台無法使用（PLATFORM_UNAVAILABLE）。", "SearchesEndpoints", Search);
 
     public static readonly (string Kind, string Code, string Name, string Description, string Rule, string Doc) UnavailableEntry =
         ("PROBLEM", Unavailable, "網路搜尋服務暫時無法使用", "公開資料平台的 searchWeb：其搜尋服務連不上、逾時（Search:TimeoutSeconds）、回應 408、429、5xx、無法歸類的 400，或回應無法讀取（503）；銀行主機的 SEARCH_WEB 工作延後（EXCEPTION:WebSearchUnavailableException，與單一應用程式模式相同），等待時限到時記為 PROVIDER_NOT_ANSWERING。", "SearchesEndpoints", Search);
@@ -101,10 +101,9 @@ public sealed record SearchResult(
 public sealed record SearchRun(
     [property: Description("搜尋編號（隨機）")] SearchId SearchId,
     [property: Description("案件編號")] CaseId CaseId,
-    [property: Description("QUEUED 工作未執行；WAITING 已搜尋，等待網頁讀完；COMPLETED 完成；FAILED 工作進入 DEAD_LETTER，problem 為其錯誤碼（批次重跑時回到 WAITING 或 QUEUED）")] SearchRunStatus Status,
+    [property: Description("QUEUED 工作未執行；WAITING 已搜尋，等待網頁讀完；COMPLETED 完成；FAILED 工作進入 DEAD_LETTER，problem 為其錯誤碼（案件繼續時另開新的搜尋）")] SearchRunStatus Status,
     [property: Description("FAILED 時工作的錯誤碼（JOB_ERROR）")] string? Problem,
     [property: Description("SEARCH_WEB 工作")] JobId JobId,
-    [property: Description("工作所屬批次（GET /api/v1/batches/{batchId}）")] BatchId BatchId,
     [property: Description("收到搜尋要求的時間")] DateTimeOffset RequestedAt,
     [property: Description("搜尋服務名稱；搜尋前省略")] string? Provider = null,
     [property: Description("搜尋完成並將保留的網頁送交讀取的時間，等待網頁的時限由此起算；搜尋前省略")] DateTimeOffset? SearchedAt = null,
@@ -120,8 +119,10 @@ public sealed record SearchRun(
     public IReadOnlyList<SearchQueryOutcome>? NotAsked() =>
         (Queries ?? []).Select(q => q.Outcome).Where(o => o != SearchQueryOutcome.Sent).Distinct().Order().ToList() is { Count: > 0 } gaps ? gaps : null;
 
-    public SearchQueryOutcome? GivenUpFor() =>
-        Queries!.Select(q => (SearchQueryOutcome?)q.Outcome).FirstOrDefault(o => o is SearchQueryOutcome.ProviderFault or SearchQueryOutcome.ProviderNotAnswering or SearchQueryOutcome.PlatformNotAnswering);
+    public static bool IsGivenUp(SearchQueryOutcome outcome) =>
+        outcome is SearchQueryOutcome.ProviderFault or SearchQueryOutcome.ProviderNotAnswering or SearchQueryOutcome.PlatformNotAnswering;
+
+    public SearchQueryOutcome? GivenUpFor() => Queries!.Where(q => IsGivenUp(q.Outcome)).Select(q => (SearchQueryOutcome?)q.Outcome).FirstOrDefault();
 
     public SearchRun With(SearchQuery query) => this with { Queries = [.. Queries!, query] };
 }

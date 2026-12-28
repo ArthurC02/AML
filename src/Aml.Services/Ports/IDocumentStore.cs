@@ -22,7 +22,7 @@ public interface IDocumentStore
 
 public sealed record StoredDocument(DocumentReceipt Document, bool Kept);
 
-public sealed record DocumentUnderJob(DocumentRecord Record, JobId? JobId, BatchId? BatchId)
+public sealed record DocumentUnderJob(DocumentRecord Record, JobId? JobId)
 {
     public bool StoredBy(JobId job) => JobId == job && Record.Status is DocumentStatus.Read or DocumentStatus.Refused;
 }

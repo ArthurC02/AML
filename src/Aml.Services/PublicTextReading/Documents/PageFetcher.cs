@@ -24,7 +24,7 @@ public sealed class PageFetcher(IDocumentStore store, IWebPages webPages, Docume
     {
         var key = $"{JobTypes.FetchPage}:{document.DocumentId}:{document.RequestedAt.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(key));
-        return new NewJob(new JobId(new Guid(hash.AsSpan(0, 16)).ToString()), JobTypes.FetchPage, new BatchId(new Guid(hash.AsSpan(16, 16)).ToString()), new IdempotencyKey(key),
+        return new NewJob(new JobId(new Guid(hash.AsSpan(0, 16)).ToString()), JobTypes.FetchPage, new IdempotencyKey(key),
             JsonSerializer.Serialize(new PageJob(document.DocumentId, document.Url), AmlJson.Options));
     }
 

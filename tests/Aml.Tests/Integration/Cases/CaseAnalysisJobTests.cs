@@ -1,60 +1,84 @@
+using Aml.Core.Cases;
+using Aml.Core.Cases.State;
 using Aml.Services.Cases.CaseJobs;
+using Aml.Services.Cases.Intake;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Dapper;
 
 namespace Aml.Tests.Integration.Cases;
 
-[Integration(typeof(CaseAnalysisJob))]
+[Integration(typeof(CaseIntake), typeof(CaseAnalysisJob))]
 public sealed class CaseAnalysisJobTests : ServiceTestBase
 {
-    private static BatchItemRequest Item(string file) => new("s1", "e1", new Dictionary<string, string> { [file] = "" });
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static CaseUpload Upload(IReadOnlyDictionary<string, string>? files = null) =>
+        new((files ?? CaseFiles()).ToDictionary(f => f.Key, f => System.Text.Encoding.UTF8.GetBytes(f.Value)));
+
+    private static NewCase Asked(string trigger = "e1") => new(new(Guid.CreateVersion7().ToString()), "s1", new(trigger));
+
+    private JobDispatcher Failing() => new(_jobs, new BatchOptions(), TimeProvider.System, TestCases.AnalysisJob(_db, _caseService, FakeCaseInputFiles.Unusable));
+
+    private async Task<CaseProgress> ProgressAsync(CaseId caseId) => (await _storedCases.GetDetailAsync(caseId, Ct))!.Progress;
 
     [Fact]
-    public async Task Invalid_input_dead_letters_at_once_and_its_item_may_be_submitted_again()
+    public async Task A_created_Case_is_running_with_one_job_and_the_same_event_answers_the_same_Case()
     {
-        var ct = TestContext.Current.CancellationToken;
-        var cases = TestCases.Service(_cases, TimeProvider.System);
-        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, TestCases.AnalysisJob(cases, FakeCaseInputFiles.Unusable));
-        var batch = Batches();
+        var first = await Intake().CreateAsync(Asked(), Upload(), Ct);
+        var again = await Intake().CreateAsync(Asked(), Upload(GoldenCaseFiles.Read("GC-12")), Ct);
 
-        var b = await batch.SubmitAsync([Item("a.txt")], ct);
-        Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
-        var item = (await batch.GetAsync(b.BatchId, ct))!.Items[0];
-        Assert.Equal((JobStatus.DeadLetter, CaseAnalysisJob.InvalidInput, 1), (item.Status, item.ErrorCode, item.AttemptCount));
+        Assert.Equal((first.CaseId, 0, ProgressState.Running), (again.CaseId, first.CurrentRevision, first.Progress!.State));
+        Assert.Equal((first.CaseId, JobStatus.Pending), Assert.Single(await _db.JobsAsync(Ct)) is var job ? (job.CaseId, job.Status) : default);
 
-        var files = GoldenCaseFiles.Read("GC-11");
-        var fixedItem = new BatchItemRequest("s1", "e1", files);
-        var again = await batch.SubmitAsync([fixedItem], ct);
-        Assert.Equal((1, 0), (again.Queued, again.Duplicates.Count));
-        Assert.Equal(0, await _jobs.RerunAsync(b.BatchId, TimeProvider.System.GetUtcNow(), ct));
-        await AssertDeadWithoutItsPayloadAsync(item, b, ct);
+        await Dispatcher().RunOnceAsync(Ct);
 
-        var waiting = Assert.Single((await batch.SubmitAsync([fixedItem], ct)).Duplicates);
-        Assert.Equal((again.BatchId, JobStatus.Pending), (waiting.BatchId, waiting.Status));
-        Assert.Equal(1, await new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, TestCases.AnalysisJob(cases)).RunOnceAsync(ct));
-        var done = Assert.Single((await batch.SubmitAsync([fixedItem], ct)).Duplicates);
-        Assert.Equal((again.BatchId, JobStatus.Succeeded), (done.BatchId, done.Status));
-        await AssertSameItemWithinOneBatchIsADuplicateAsync(batch, ct);
+        var analysed = (await _storedCases.GetSummaryAsync(first.CaseId, Ct))!;
+        Assert.Equal((1, ProgressState.Finished), (analysed.CurrentRevision, analysed.Progress!.State));
     }
 
-    private async Task AssertDeadWithoutItsPayloadAsync(JobItem item, BatchSubmitted b, CancellationToken ct)
+    [Fact]
+    public async Task Files_that_cannot_be_read_store_nothing()
     {
-        var batch = Batches();
-        var dead = Assert.Single((await batch.GetAsync(b.BatchId, ct))!.Items);
-        Assert.Equal((item.JobId, JobStatus.DeadLetter, CaseAnalysisJob.InvalidInput, (IdempotencyKey?)null), (dead.JobId, dead.Status, dead.ErrorCode, dead.IdempotencyKey));
-        await using var c = await _db.OpenAsync(ct);
-        Assert.Null(await c.QuerySingleAsync<string?>("SELECT payload FROM job WHERE job_id = @id", new { id = item.JobId.ToString() }));
+        await Assert.ThrowsAsync<CaseInputException>(() => Intake().CreateAsync(Asked(), Upload(new Dictionary<string, string> { ["a.txt"] = "" }), Ct));
+
+        await using var c = await _db.OpenAsync(Ct);
+        Assert.Equal((0, 0), await c.QuerySingleAsync<(long, long)>("SELECT (SELECT COUNT(*) FROM aml_case), (SELECT COUNT(*) FROM job)"));
     }
 
-    private static async Task AssertSameItemWithinOneBatchIsADuplicateAsync(BatchService batch, CancellationToken ct)
+    [Fact]
+    public async Task A_first_analysis_that_fails_for_good_ends_the_Case_and_a_resume_runs_the_same_files()
     {
-        var twice = new BatchItemRequest("s2", "e2", Item("a.txt").Files);
-        var both = await batch.SubmitAsync([twice, twice], ct);
-        var first = Assert.Single((await batch.GetAsync(both.BatchId, ct))!.Items);
-        Assert.Equal((1, new BatchDuplicate(new("ANALYZE_CASE:2:e2:s2"), both.BatchId, first.JobId, JobStatus.Pending)), (both.Queued, Assert.Single(both.Duplicates)));
+        var caseId = (await Intake().CreateAsync(Asked(), Upload(), Ct)).CaseId;
+        Assert.Equal(1, await Failing().RunOnceAsync(Ct));
 
-        var colons = await batch.SubmitAsync([new BatchItemRequest("c", "a:b", Item("a.txt").Files), new BatchItemRequest("b:c", "a", Item("a.txt").Files)], ct);
-        Assert.Equal((2, 0), (colons.Queued, colons.Duplicates.Count));
+        var ended = await ProgressAsync(caseId);
+        Assert.Equal((ProgressState.Finished, (CaseStep?)null, CaseAnalysisJob.InvalidInput), (ended.State, ended.Step, ended.Problem));
+
+        Assert.True((await Intake().ResumeAsync(caseId, Ct))!.Value.Queued);
+        Assert.Equal(ProgressState.Running, (await ProgressAsync(caseId)).State);
+        await Dispatcher().RunOnceAsync(Ct);
+
+        Assert.Equal((1, ProgressState.Finished, (string?)null), ((await _cases.GetAsync(caseId, Ct))!.CurrentRevision, (await ProgressAsync(caseId)).State, (await ProgressAsync(caseId)).Problem));
     }
+
+    [Fact]
+    public async Task New_files_replace_those_of_an_analysis_that_waits_or_failed_and_a_failed_re_analysis_keeps_the_earlier_result()
+    {
+        var caseId = (await Intake().CreateAsync(Asked(), Upload(), Ct)).CaseId;
+        await Intake().ReanalyzeAsync(caseId, Upload(), Ct);
+        await Dispatcher().RunOnceAsync(Ct);
+        Assert.Equal([(JobStatus.DeadLetter, "INPUT_SUPERSEDED"), (JobStatus.Succeeded, null)], (await _db.JobsAsync(Ct)).Select(job => (job.Status, job.ErrorCode)));
+        Assert.Equal((1, ProgressState.Finished), ((await _cases.GetAsync(caseId, Ct))!.CurrentRevision, (await ProgressAsync(caseId)).State));
+
+        await Intake().ReanalyzeAsync(caseId, Upload(), Ct);
+        await Failing().RunOnceAsync(Ct);
+
+        Assert.Equal((1, CaseAnalysisJob.InvalidInput), ((await _storedCases.GetSummaryAsync(caseId, Ct))!.EffectiveRevision, (await ProgressAsync(caseId)).Problem));
+        Assert.Null(await Intake().ReanalyzeAsync(new("no-such-case"), Upload(), Ct));
+    }
+
+    [Fact]
+    public void A_list_being_imported_defers_the_analysis_without_spending_an_attempt() =>
+        Assert.Equal(new JobOutcome.Defer("LIST_CHANGING"), TestCases.AnalysisJob(_db, _caseService).Outcome(new Aml.Services.PartiesAndLists.ListChangingException("changing")));
 }

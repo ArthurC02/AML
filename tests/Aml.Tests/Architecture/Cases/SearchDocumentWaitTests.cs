@@ -33,7 +33,7 @@ public sealed class SearchDocumentWaitTests : SearchJobTestBase
 
     public SearchDocumentWaitTests() => _waiting = new(_documents);
 
-    private CaseSearchJob WaitingFor(FakeWebSearch provider) => Job(new(provider) { Documents = _waiting, Options = new SearchOptions() });
+    private SearchRuns WaitingFor(FakeWebSearch provider) => Job(new(provider) { Documents = _waiting, Options = new SearchOptions() });
 
     [Fact]
     public async Task A_run_whose_documents_settle_within_the_wait_completes_in_one_attempt()

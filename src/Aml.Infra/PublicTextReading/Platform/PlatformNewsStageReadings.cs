@@ -26,7 +26,7 @@ public sealed class PlatformNewsStageReadings(PlatformCall platform, Func<string
         var body = JsonSerializer.Serialize(new ReadTextRequest([.. requests.Select(r => new ReadTextItem([.. r.Texts], [.. r.Names],
             r.PublishedOn is { } dates && dates.Any(d => d is not null) ? [.. dates] : null, r.DigestOnly ? true : null))], asOf), PlatformJson.Outbound);
         using var message = PlatformCall.Request(HttpMethod.Post, Path, body);
-        var answer = (await platform.AskAsync<ReadTextResponse>(message, Operation, observe is null ? null : (status, elapsed) => observe(requests.Count, status, elapsed), ct).ConfigureAwait(false))!;
+        var answer = await platform.AskAsync<ReadTextResponse>(message, Operation, observe is null ? null : (status, elapsed) => observe(requests.Count, status, elapsed), ct).ConfigureAwait(false);
         if (answer.Readings.Count != requests.Count || answer.Digests.Count != requests.Count)
             throw new PlatformUnavailableException($"The platform answered {answer.Readings.Count} readings and {answer.Digests.Count} digest lists for {requests.Count} items.");
         return requests.Select((request, i) => (request.ReadingKey, Reading: Reading(request, answer, i))).ToDictionary(r => r.ReadingKey, r => r.Reading, StringComparer.Ordinal);

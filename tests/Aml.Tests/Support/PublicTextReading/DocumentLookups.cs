@@ -67,7 +67,7 @@ internal sealed class ReadOnlyDocuments(params DocumentRecord[] documents) : IDo
     public Task<IReadOnlyList<DocumentUnderJob>> GetAllAsync(IReadOnlyList<DocumentId> documentIds, CancellationToken ct)
     {
         Asked.Enqueue(documentIds);
-        return Task.FromResult<IReadOnlyList<DocumentUnderJob>>([.. documents.Where(p => documentIds.Contains(p.DocumentId)).Select(p => new DocumentUnderJob(p, null, null))]);
+        return Task.FromResult<IReadOnlyList<DocumentUnderJob>>([.. documents.Where(p => documentIds.Contains(p.DocumentId)).Select(p => new DocumentUnderJob(p, null))]);
     }
 
     public Task<DocumentUnderJob?> GetAsync(DocumentId documentId, CancellationToken ct) => throw new NotSupportedException();

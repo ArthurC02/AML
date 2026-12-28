@@ -14,7 +14,7 @@ public static class PublicDocumentsTestExtensions
     public static async Task<DocumentReceipt> SubmitOneAsync(this IPublicDocuments documents, string canonicalUrl, bool transient, CancellationToken ct) =>
         Assert.Single(await documents.SubmitAsync([canonicalUrl], transient, ct));
 
-    public static async Task<DocumentRecord> SubmittedDocumentAsync(this IPublicDocuments documents, string canonicalUrl, bool transient, CancellationToken ct) =>
+    public static async Task<DocumentRecord> SubmittedDocumentAsync(this LocalDocuments documents, string canonicalUrl, bool transient, CancellationToken ct) =>
         (await documents.GetAsync((await documents.SubmitOneAsync(canonicalUrl, transient, ct)).DocumentId, ct))!;
 }
 

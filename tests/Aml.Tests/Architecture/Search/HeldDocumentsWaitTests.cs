@@ -20,7 +20,7 @@ public class HeldDocumentsWaitTests
     {
         var id = DocumentId.Of(Url);
         var documents = new ScriptedDocuments { Documents = { [id] = new DocumentRecord(id, Url, DocumentStatus.Pending, SearchedAt) } };
-        var run = new SearchRun(new SearchId("s1"), new CaseId("c1"), SearchRunStatus.Waiting, null, new JobId("j1"), new BatchId("b1"), SearchedAt, SearchedAt: SearchedAt,
+        var run = new SearchRun(new SearchId("s1"), new CaseId("c1"), SearchRunStatus.Waiting, null, new JobId("j1"), SearchedAt, SearchedAt: SearchedAt,
             Results: [new SearchResult(1, 1, Url, "t", SearchResultOutcome.Allowed, DocumentId: id), new SearchResult(1, 2, Gone, "g", SearchResultOutcome.Allowed, DocumentId: DocumentId.Of(Gone))],
             AllowedHosts: ["news.example.com"]);
         var kept = new HeldDocuments(documents, new SearchOptions(), new ManualTimeProvider(SearchedAt.AddMinutes(minutesAfterSearch)));

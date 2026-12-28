@@ -43,7 +43,7 @@ public class CodeCatalogTests
     {
         var codes = ProblemCodeConstants.Of(typeof(Program).Assembly, typeof(Aml.Hosting.Host.ProblemResponses).Assembly)
             .Concat(Enumerable.Range(400, 200).Select(Aml.Hosting.Host.ProblemResponses.CodeOf)).Distinct().ToList();
-        Assert.Contains("DOCUMENT_UNUSABLE", codes);
+        Assert.Contains("INPUT_UNREADABLE", codes);
         Assert.All(codes, c => Assert.True(CodeCatalog.Find("PROBLEM", c) is not null, c));
     }
 
@@ -82,7 +82,6 @@ public class CodeCatalogTests
     }
 
     [Theory]
-    [InlineData(typeof(Aml.Services.Ports.JobStatus), "JOB_STATUS")]
     [InlineData(typeof(Core.Cases.PairChangeKind), "PAIR_CHANGE")]
     [InlineData(typeof(Core.Cases.CaseStatus), "CASE_STATUS")]
     [InlineData(typeof(Core.Cases.CaseStep), "CASE_STEP")]
@@ -113,10 +112,10 @@ public class CodeCatalogTests
             ["COMPLETED: LOOKUP_RUN_STATUS, SEARCH_RUN_STATUS", "CONFLICT: ASSUMPTION, COMPARISON_STATUS, EVIDENCE_DIRECTION",
                 "DOCUMENT_NOT_READ: DOCUMENT_OUTCOME, LOOKUP_INCOMPLETE", "DOCUMENT: EVIDENCE_GROUP, RETRIEVAL_ROUTE",
                 "FAILED: DOCUMENT_STATUS, LOOKUP_RUN_STATUS, SEARCH_RUN_STATUS", "GENDER: EVIDENCE_GROUP, NEWS_IDENTIFIER_KIND",
-                "HIGH: EVIDENCE_STRENGTH, REVIEW_PRIORITY", "LOOK_UP_JUDGMENTS: CASE_STEP, JOB_TYPE", "LOW: EVIDENCE_STRENGTH, REVIEW_PRIORITY", "MISSING: INPUT_PROBLEM, PUBLICATION_SOURCE",
-                "NATIONALITY: EVIDENCE_GROUP, NEWS_IDENTIFIER_KIND", "NONE: EVIDENCE_STRENGTH, PAGE_CATEGORY, REVIEW_LEANING", "PENDING: DOCUMENT_STATUS, JOB_STATUS, UNREAD_NEWS",
+                "HIGH: EVIDENCE_STRENGTH, REVIEW_PRIORITY", "LIST_CHANGING: JOB_ERROR, PROBLEM", "LOOK_UP_JUDGMENTS: CASE_STEP, JOB_TYPE", "LOW: EVIDENCE_STRENGTH, REVIEW_PRIORITY", "MISSING: INPUT_PROBLEM, PUBLICATION_SOURCE",
+                "NATIONALITY: EVIDENCE_GROUP, NEWS_IDENTIFIER_KIND", "NONE: EVIDENCE_STRENGTH, PAGE_CATEGORY, REVIEW_LEANING", "PENDING: DOCUMENT_STATUS, UNREAD_NEWS",
                 "PLATFORM_NOT_ANSWERING: JUDGMENT_LOOKUP_GAP, SEARCH_QUERY_OUTCOME", "QUEUED: LOOKUP_RUN_STATUS, SEARCH_RUN_STATUS",
-                "REVIEW: IDENTITY_DECISION, SCREENING_RESULT", "RUNNING: JOB_STATUS, PROGRESS_STATE", "SEARCH_WEB: CASE_STEP, JOB_TYPE", "UNCERTAIN: AML_RELEVANCE, COMPARISON_STATUS"],
+                "REVIEW: IDENTITY_DECISION, SCREENING_RESULT", "SEARCH_WEB: CASE_STEP, JOB_TYPE", "UNCERTAIN: AML_RELEVANCE, COMPARISON_STATUS"],
             CodeCatalog.All.Values.GroupBy(e => e.Code).Where(g => g.Count() > 1)
                 .Select(g => $"{g.Key}: {string.Join(", ", g.Select(e => e.Kind).Order())}").Order());
 

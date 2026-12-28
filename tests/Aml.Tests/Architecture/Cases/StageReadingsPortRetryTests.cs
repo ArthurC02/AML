@@ -27,7 +27,7 @@ public sealed class StageReadingsPortRetryTests : ServiceTestBase
         }
     }
 
-    private CaseService Service(INewsStageReadings port, INewsModel? newsModel = null) =>
+    private CaseRuns Service(INewsStageReadings port, INewsModel? newsModel = null) =>
         TestCases.Service(_cases, new ManualTimeProvider(T0), TestCases.Reading(port, newsModel));
 
     [Fact]

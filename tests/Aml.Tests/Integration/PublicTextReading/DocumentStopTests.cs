@@ -28,8 +28,8 @@ public sealed class DocumentStopTests : IDisposable
     private static async Task<string[]> StateAsync(TestDatabase db, CancellationToken ct)
     {
         await using var c = await db.Db.OpenAsync(ct);
-        var documents = await c.QueryAsync<string>("SELECT document_id || '|' || status || '|' || requested_at || '|' || IFNULL(job_id, '') || '|' || IFNULL(batch_id, '') || '|' || transient || '|' || IFNULL(fetched_at, '') FROM document ORDER BY document_id");
-        var jobs = await c.QueryAsync<string>("SELECT job_id || '|' || batch_id || '|' || idempotency_key || '|' || status || '|' || payload || '|' || " +
+        var documents = await c.QueryAsync<string>("SELECT document_id || '|' || status || '|' || requested_at || '|' || IFNULL(job_id, '') || '|' || transient || '|' || IFNULL(fetched_at, '') FROM document ORDER BY document_id");
+        var jobs = await c.QueryAsync<string>("SELECT job_id || '|' || idempotency_key || '|' || status || '|' || payload || '|' || " +
             "attempt_count || '|' || created_at || '|' || next_attempt_at || '|' || IFNULL(case_id, '') FROM job WHERE job_type = 'FETCH_PAGE' ORDER BY job_id");
         return [.. documents, .. jobs];
     }
@@ -69,7 +69,7 @@ public sealed class DocumentStopTests : IDisposable
         Assert.Equal(await StateAsync(_uninterrupted, ct), await StateAsync(_stopped, ct));
         Assert.Equal((new DocumentReceipt(DocumentId, Url, DocumentStatus.Pending, T0), uninterrupted), (receipt, uninterrupted));
         var document = await stopped.StoredAsync(DocumentId, ct);
-        Assert.Contains($"{document.JobId}|{document.BatchId}|FETCH_PAGE:{DocumentId}:2026-11-04|PENDING|", (await StateAsync(_stopped, ct))[1], StringComparison.Ordinal);
+        Assert.Contains($"{document.JobId}|FETCH_PAGE:{DocumentId}:2026-11-04|PENDING|", (await StateAsync(_stopped, ct))[1], StringComparison.Ordinal);
 
         await stopped.SubmitAsync([Url], transient: false, ct);
         Assert.Equal(await StateAsync(_uninterrupted, ct), await StateAsync(_stopped, ct));

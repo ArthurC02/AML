@@ -7,9 +7,7 @@ using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Host;
-using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Stages;
 
@@ -18,22 +16,7 @@ namespace Aml.Services.Cases;
 [method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected: the store, two times, the lineage, the reading and the workflow")]
 public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneInfo timeZone, ProfileLineage profiles, CaseReading reading, CaseWorkflow workflow)
 {
-    public const int MaxRevisionAttempts = 3;
-
-    public async Task<(CaseRecord Case, bool Inserted)> CreateOrGetAsync(NewCase asked, GatheredInput gathered, JobAttempt? attempt, CancellationToken ct)
-    {
-        var created = await store.CreateAsync(CaseRecord.Opened(asked, clock.GetUtcNow()), ct).ConfigureAwait(false);
-        if (created.HasRevision()) return (created, false);
-        return await AnalyzeAsync(created, gathered, RevisionWrite.Of(attempt, RevisionTaken.YieldToFirstRevision), ct).ConfigureAwait(false);
-    }
-
-    public async Task<CaseRecord?> ReanalyzeAsync(CaseId caseId, GatheredInput gathered, CancellationToken ct)
-    {
-        var existing = await store.GetAsync(caseId, ct).ConfigureAwait(false);
-        return existing is null ? null : (await AnalyzeAsync(existing, gathered, RevisionWrite.Of(null, RevisionTaken.Retry), ct).ConfigureAwait(false)).Case;
-    }
-
-    public async Task<(CaseRecord Case, bool Wrote)> AnalyzeAsync(CaseRecord basis, GatheredInput gathered, RevisionWrite write, CancellationToken ct)
+    public async Task<CaseRecord> AnalyzeAsync(CaseRecord basis, GatheredInput gathered, RevisionWrite write, CancellationToken ct)
     {
         using var activity = AmlTelemetry.Source.StartActivity("AnalyzeCase")?.SetTag("aml.case_id", basis.CaseId.ToString());
         var started = Stopwatch.GetTimestamp();
@@ -41,29 +24,22 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
         var (analysed, digests) = await reading.ReadAsync(gathered.Input, asOf, write, ct).ConfigureAwait(false);
         var explanation = ExplanationBuilder.Build(analysed, digests);
         var lineage = await profiles.OfAsync(gathered, analysed, ct).ConfigureAwait(false);
+        explanation = explanation with { ChangesFromPreviousRevision = await ChangesSinceEffectiveRevisionAsync(basis, analysed.Analysis, ct).ConfigureAwait(false) };
         var record = new AnalysisRecord(basis.CaseId, basis.NextRevision(), analysed.Analysis, explanation,
             lineage with { NewsModelVersion = NewsModelVersion(explanation) }, QualityOf(analysed, explanation), clock.GetUtcNow());
-        var wrote = false;
-        for (var attempt = 1; !wrote && !write.YieldsTo(basis); attempt++)
-        {
-            record = await AsNextRevisionAsync(record, basis, ct).ConfigureAwait(false);
-            var accepted = basis.Accept(record);
-            ct.ThrowIfCancellationRequested();
-            await (write.BeforeWrite?.Invoke() ?? Task.CompletedTask).ConfigureAwait(false);
-            wrote = await store.AcceptAnalysisAsync(accepted, record, new(gathered.Files, CaseWorkflowJob.After(record, workflow)), ct).ConfigureAwait(false);
-            basis = wrote ? accepted : await LatestAsync(record, write.IfTaken, attempt, ct).ConfigureAwait(false);
-        }
-        if (wrote) Observe(record, started, activity);
-        return (basis, wrote);
+        var accepted = await WriteAsync(basis, record, new(gathered.Files, CaseWorkflowJob.After(record, workflow), write.Ends), write.BeforeWrite, ct).ConfigureAwait(false);
+        Observe(record, started, activity);
+        return accepted;
     }
 
-    private async Task<CaseRecord> LatestAsync(AnalysisRecord record, RevisionTaken ifTaken, int attempt, CancellationToken ct)
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "One write: the Case before it, the revision, its input and next job, and what comes just before")]
+    private async Task<CaseRecord> WriteAsync(CaseRecord basis, AnalysisRecord record, RevisionInput input, Func<Task>? before, CancellationToken ct)
     {
-        if (ifTaken == RevisionTaken.Superseded)
-            throw new CaseInputSupersededException($"Case {record.CaseId}: revision {record.Revision} was written by another analysis; this re-analysis's input may be older and was not written");
-        if (attempt == MaxRevisionAttempts)
-            throw new RevisionConflictException($"Case {record.CaseId}: revision {record.Revision} was taken by another analysis {attempt} times");
-        return await store.GetAsync(record.CaseId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Case {record.CaseId} not found");
+        var accepted = basis.Accept(record);
+        ct.ThrowIfCancellationRequested();
+        await (before?.Invoke() ?? Task.CompletedTask).ConfigureAwait(false);
+        return await store.AcceptAnalysisAsync(accepted, record, input, ct).ConfigureAwait(false) ? accepted
+            : throw new CaseInputSupersededException($"Case {record.CaseId}: revision {record.Revision} was written by another analysis; this one's input may be older and was not written");
     }
 
     private static string? NewsModelVersion(CaseExplanation explanation) =>
@@ -71,12 +47,6 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
 
     private static AnalysisQuality QualityOf(AnalysedCase analysed, CaseExplanation explanation) =>
         AnalysisQuality.Of(explanation.Alerts, analysed.Input.Subject.Findings, analysed.Analysis.NotEvaluatedProfiles.Count);
-
-    private async Task<AnalysisRecord> AsNextRevisionAsync(AnalysisRecord explained, CaseRecord basis, CancellationToken ct)
-    {
-        var changes = await ChangesSinceEffectiveRevisionAsync(basis, explained.Result, ct).ConfigureAwait(false);
-        return explained with { Revision = basis.NextRevision(), Explanation = explained.Explanation with { ChangesFromPreviousRevision = changes }, CreatedAt = clock.GetUtcNow() };
-    }
 
     private static void Observe(AnalysisRecord record, long started, Activity? activity)
     {
@@ -140,9 +110,4 @@ public sealed class CaseReading(INewsStageReadings readings, IdentityRules rules
 public sealed class CaseInputSupersededException : Exception
 {
     public CaseInputSupersededException(string message) : base(message) { }
-}
-
-public sealed class RevisionConflictException : Exception
-{
-    public RevisionConflictException(string message) : base(message) { }
 }

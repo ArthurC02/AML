@@ -10,8 +10,8 @@
         "tags": [
           "Cases"
         ],
-        "summary": "Create a Case from the export files and run the first analysis; 201 when created, 200 when it already existed",
-        "description": "Send multipart form fields subjectRef, triggerEventId and files (案件資訊*.txt, 名單資料_<id>.txt, the customer or related-party files and any 新聞資訊_<id>.txt or 新聞資訊<n>_<id>.txt, or the same pages as HTML), or JSON {subjectRef, triggerEventId, files: {name: text}} as one batch item. documentIds (a repeated form field, or a JSON array) names received pages (POST /api/v1/documents) to screen the subject against as well: each person on a page whose name is EXACT against the subject's becomes an alert with profileKey WEB:<documentId>-<n> (retrieval mode SOURCE_PAGE); every person is listed in the revision's pages, candidate or not. The page version used is kept with the Case's input, so a re-analysis reads the same text. A page still PENDING is DOCUMENT_NOT_READY (409); an unknown, REFUSED or FAILED page is DOCUMENT_UNUSABLE (400). pageUrls (a repeated form field, or a JSON array, at most 500) gives the URLs of pages to screen the subject against without waiting for them: all are submitted in one call as POST /api/v1/documents submits them, each page already READ is pinned in the first revision as a documentIds page is, and the Case is analysed at once; the pages still being read are pinned by the Case's PIN_CASE_DOCUMENTS job once they settle (or CaseDocuments:MaxWaitMinutes has passed), as one new revision. A URL that breaks a rule, or more than 500, refuses the request with 400 INVALID_REQUEST, errors[] giving each URL's index and the rule, never the URL. The answer's pageUrls counts the pages pinned, still being read and not read; documentPinning is the Case's job (status PENDING or RUNNING while pages are being read); each URL's outcome is the revision's result.requestedDocuments (page id, status, use). The source URLs of every list Profile with an ADVERSE_MEDIA condition are read in the same way after the pageUrls, without being sent: the page is that Profile's attached news and no candidate of its own; one that breaks a URL rule is left out and refuses nothing, and those of a Profile the list data alone excludes are not read. searchList=true (a form field, or a JSON boolean) also searches the list database for the subject: every Profile holding the subject's document, or with an alias whose name key or whole-name reading equals one of the subject's names, becomes an alert (retrieval mode INDEX_SEARCH), at most 100, the rest listed as not evaluated; the candidates found and each one's Profile text are kept with the Case's input (名單搜尋.json, 名單資料_<id>.txt; the bank's file of a candidate-table row wins; a Profile or news file for a Profile outside the table is INPUT_UNREADABLE, NOT_IN_CASE_TABLE), so a re-analysis screens the same candidates. A 名單資料_<id> file whose body declares another Profile_ID is INPUT_UNREADABLE, PROFILE_ID_MISMATCH. With searchList, a list still being imported answers 503 LIST_CHANGING with Retry-After; the same request can be sent again. With Platform:Url set, a public-data platform that cannot be used (unreachable, past its timeout, a server error) does not stop the Case: it is analysed and a revision written with what the bank holds, the pages of pageUrls and documentIds counted as still being read and the attached news marked as not read yet (newsDigests notRead, STAGE_NEWS_NOT_READ), and the Case's PIN_CASE_DOCUMENTS job reads them once the platform answers, as a newer revision, for at most CaseDocuments:MaxWaitMinutes; past it a last revision marks the news still not read as WAIT_OVER. The Case information and subject files stay required. One Case per trigger event and subject: repeating the same triggerEventId and subjectRef returns the existing Case with 200; a Case whose first analysis failed has no revision yet and is still being created, so the request that writes its first revision answers 201 with Location. Returns the Case summary with links to its alerts and its full revision. Example: GC-03 gives result REVIEW with one alert, DJ:90000031, identityDecision PROBABLE_MATCH.",
+        "summary": "Create a Case from the export files and queue its first analysis: 202 with Location and progress RUNNING",
+        "description": "Send multipart form fields subjectRef, triggerEventId and files (案件資訊*.txt, 名單資料_<id>.txt, the customer or related-party files and any 新聞資訊_<id>.txt or 新聞資訊<n>_<id>.txt, or the same pages as HTML), or JSON {subjectRef, triggerEventId, files: {name: text}}. The files are checked and stored with the Case and its first job in one write, and nothing outside this host is asked before the answer; read GET /api/v1/cases/changes for the Cases that finished, then the Case. pageUrls (a repeated form field, or a JSON array, at most 500) gives the URLs of pages to screen the subject against as well: each person on a page whose name is EXACT against the subject's becomes an alert with profileKey WEB:<documentId>-<n> (retrieval mode SOURCE_PAGE); every person is listed in the revision's pages, candidate or not. The page version used is kept with the Case's input, so a later analysis reads the same text. A page already read is pinned in the first revision; the pages still being read are pinned by the Case's PIN_CASE_DOCUMENTS job once they settle (or CaseDocuments:MaxWaitMinutes has passed), as one new revision. A URL that breaks a rule, or more than 500, refuses the request with 400 INVALID_REQUEST, errors[] giving each URL's index and the rule, never the URL. Each URL's outcome is the revision's result.requestedDocuments (page id, status, use). The source URLs of every list Profile with an ADVERSE_MEDIA condition are read in the same way after the pageUrls, without being sent: the page is that Profile's attached news and no candidate of its own; one that breaks a URL rule is left out and refuses nothing, and those of a Profile the list data alone excludes are not read. searchList=true (a form field, or a JSON boolean) also searches the list database for the subject: every Profile holding the subject's document, or with an alias whose name key or whole-name reading equals one of the subject's names, becomes an alert (retrieval mode INDEX_SEARCH), at most 100, the rest listed as not evaluated; the candidates found and each one's Profile text are kept with the Case's input (名單搜尋.json, 名單資料_<id>.txt; the bank's file of a candidate-table row wins; a Profile or news file for a Profile outside the table is INPUT_UNREADABLE, NOT_IN_CASE_TABLE). A 名單資料_<id> file whose body declares another Profile_ID is INPUT_UNREADABLE, PROFILE_ID_MISMATCH. With searchList, the analysis waits while a list is being imported (LIST_CHANGING). With Platform:Url set, a public-data platform that cannot be used (unreachable, past its timeout, a server error) does not stop the Case: it is analysed and a revision written with what the bank holds, the pages of pageUrls counted as still being read and the attached news marked as not read yet (newsDigests notRead, STAGE_NEWS_NOT_READ), and the Case's PIN_CASE_DOCUMENTS job reads them once the platform answers, as a newer revision, for at most CaseDocuments:MaxWaitMinutes; past it a last revision marks the news still not read as WAIT_OVER. The Case information and subject files stay required. One Case per trigger event and subject: repeating the same triggerEventId and subjectRef answers the existing Case as it is, whatever files the repeat holds, and queues nothing; an existing Case takes new files through POST /api/v1/cases/{caseId}/analyses. A first analysis that fails for good leaves progress FINISHED with its problem and no result: go on with POST /api/v1/cases/{caseId}/resume.",
         "operationId": "createCase",
         "requestBody": {
           "content": {
@@ -35,15 +35,6 @@
                     "items": {
                       "type": "string",
                       "format": "binary"
-                    }
-                  },
-                  "documentIds": {
-                    "type": [
-                      "null",
-                      "array"
-                    ],
-                    "items": {
-                      "type": "string"
                     }
                   },
                   "searchList": {
@@ -86,15 +77,6 @@
                       "type": "string"
                     }
                   },
-                  "documentIds": {
-                    "type": [
-                      "null",
-                      "array"
-                    ],
-                    "items": {
-                      "type": "string"
-                    }
-                  },
                   "searchList": {
                     "type": "boolean",
                     "default": false
@@ -129,8 +111,8 @@
               }
             }
           },
-          "201": {
-            "description": "Created",
+          "202": {
+            "description": "Accepted",
             "content": {
               "application/json": {
                 "schema": {
@@ -140,61 +122,15 @@
                   "caseId": "0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03",
                   "subjectRef": "CUST-REF-0003",
                   "triggerEventId": "EVENT-0003",
-                  "status": "IN_REVIEW",
-                  "currentRevision": 1,
-                  "effectiveRevision": 1,
-                  "effectiveAt": "2026-11-04T00:00:00+00:00",
+                  "status": "OPEN",
+                  "currentRevision": 0,
                   "newerRevisionIncomplete": false,
-                  "result": "REVIEW",
-                  "conclusion": "案件結果 待審核（REVIEW，revision 1）：1 個警示，待審核 1 個",
-                  "alerts": [
-                    {
-                      "alertNumber": 1,
-                      "profileKey": "DJ:90000031",
-                      "profileName": "王大明",
-                      "pairResult": "REVIEW",
-                      "reviewPriority": "HIGH",
-                      "identityDecision": "PROBABLE_MATCH",
-                      "link": "/api/v1/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/alerts/1?revision=1&view=summary"
-                    }
-                  ],
-                  "revision": "/api/v1/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/revisions/1",
-                  "revisions": "/api/v1/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/revisions"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CaseSummary"
-                },
-                "example": {
-                  "caseId": "0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03",
-                  "subjectRef": "CUST-REF-0003",
-                  "triggerEventId": "EVENT-0003",
-                  "status": "IN_REVIEW",
-                  "currentRevision": 1,
-                  "effectiveRevision": 1,
-                  "effectiveAt": "2026-11-04T00:00:00+00:00",
-                  "newerRevisionIncomplete": false,
-                  "result": "REVIEW",
-                  "conclusion": "案件結果 待審核（REVIEW，revision 1）：1 個警示，待審核 1 個",
-                  "alerts": [
-                    {
-                      "alertNumber": 1,
-                      "profileKey": "DJ:90000031",
-                      "profileName": "王大明",
-                      "pairResult": "REVIEW",
-                      "reviewPriority": "HIGH",
-                      "identityDecision": "PROBABLE_MATCH",
-                      "link": "/api/v1/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/alerts/1?revision=1&view=summary"
-                    }
-                  ],
-                  "revision": "/api/v1/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/revisions/1",
-                  "revisions": "/api/v1/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/revisions"
+                  "conclusion": "尚未分析",
+                  "revisions": "/api/v1/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/revisions",
+                  "progress": {
+                    "state": "RUNNING",
+                    "since": "2026-11-04T00:00:00+00:00"
+                  }
                 }
               }
             }
@@ -219,28 +155,8 @@
               }
             }
           },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
           "413": {
             "description": "Payload Too Large",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -257,8 +173,8 @@
         "tags": [
           "Cases"
         ],
-        "summary": "Run a new analysis revision with updated input files; returns the Case summary",
-        "description": "Send the full set of export files again, as multipart, as for POST /api/v1/cases, when the bank files of an existing Case changed, with documentIds again for every received page the revision is to use: a page is read as it is stored now, so a page fetched again since the last revision is used only here. The adverse-news Profiles' source URLs are read as for POST /api/v1/cases, those still being read coming as one more revision. searchList=true searches the list database again as it is now, as for POST /api/v1/cases; without it the revision has no list search; a list still being imported answers 503 LIST_CHANGING with Retry-After. With Platform:Url set, a public-data platform that cannot be used does not stop the analysis, as for POST /api/v1/cases: a page named again that the Case's latest input holds is taken from there, and what the platform did not give is marked as not read yet and comes as one more revision. When other analyses of the Case take its revision number at every attempt, the answer is 409 REVISION_CONFLICT and no revision is written; the same request can be sent again. A revision that is not complete does not replace the effective result.",
+        "summary": "Queue a new analysis of an existing Case with updated input files: 202 with progress RUNNING",
+        "description": "Send the full set of export files again, as multipart, as for POST /api/v1/cases, when the bank files of an existing Case changed, with pageUrls again for every page the revision is to use: a page is read as the platform holds it now. The files are checked before the answer; the analysis is a job, and the results are the earlier ones until its revision is written. The newest files win: an analysis of the Case still waiting, running or failed is replaced by this one. The adverse-news Profiles' source URLs are read as for POST /api/v1/cases, those still being read coming as one more revision. searchList=true searches the list database again as it is now, as for POST /api/v1/cases; without it the revision has no list search. With Platform:Url set, a public-data platform that cannot be used does not stop the analysis, as for POST /api/v1/cases: a page named again that the Case's latest input holds is taken from there, and what the platform did not give is marked as not read yet and comes as one more revision. A revision that is not complete does not replace the effective result.",
         "operationId": "reanalyzeCase",
         "parameters": [
           {
@@ -286,7 +202,13 @@
                       "format": "binary"
                     }
                   },
-                  "documentIds": {
+                  "searchList": {
+                    "type": [
+                      "null",
+                      "boolean"
+                    ]
+                  },
+                  "pageUrls": {
                     "type": [
                       "null",
                       "array"
@@ -294,12 +216,6 @@
                     "items": {
                       "type": "string"
                     }
-                  },
-                  "searchList": {
-                    "type": [
-                      "null",
-                      "boolean"
-                    ]
                   }
                 },
                 "additionalProperties": false
@@ -329,8 +245,8 @@
               }
             }
           },
-          "200": {
-            "description": "OK",
+          "202": {
+            "description": "Accepted",
             "content": {
               "application/json": {
                 "schema": {
@@ -359,16 +275,6 @@
               }
             }
           },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
           "413": {
             "description": "Payload Too Large",
             "content": {
@@ -388,13 +294,153 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/cases/changes": {
+      "get": {
+        "tags": [
+          "Cases"
+        ],
+        "summary": "The Cases that finished after a cursor, oldest first: read this instead of asking for every open Case",
+        "description": "items[] holds one line each time a Case finished (progress FINISHED): caseId, triggerEventId, the result and revision effective then, and finishedAt; no name and no subject reference. A Case that goes on (a resume, a re-analysis) and finishes again is listed again. result and revision are absent when the Case ended without a complete analysis. problem is the JOB_ERROR code of the failed job that ended it: result is then an earlier one, and resume goes on. Keep cursor and send it as after next time: every later finish follows it, and none is skipped or comes in before it. Without after the feed starts at the first finish. Read on at once while items holds pageSize lines (1 to 100, 20 when left out); fewer means nothing more has finished yet.",
+        "operationId": "listCaseChanges",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           },
-          "503": {
-            "description": "Service Unavailable",
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "500": {
+            "description": "Internal Server Error",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseChanges"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cases/{caseId}/resume": {
+      "post": {
+        "tags": [
+          "Cases"
+        ],
+        "summary": "Go on with whatever a finished Case has not checked: a failed job, or a source given up; 202 when queued, 200 when there is nothing to do",
+        "description": "202 with progress RUNNING when a job was queued: the first analysis or re-analysis that failed is run again with the files it was sent; after a source given up or a step that failed, the Case is analysed again with its latest input and then asks, as new runs, each source whose answer left something a new question may find. 200 with the Case as it is, and nothing queued, when it is RUNNING already or progress lists nothing that asking again may change: SOURCE_NOT_CONFIGURED, NAME_NOT_SENT and a page that was refused stay as they are; a page is read again by naming it in pageUrls of a re-analysis. Sent twice at once it queues once.",
+        "operationId": "resumeCase",
+        "parameters": [
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseSummary"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseSummary"
+                },
+                "example": {
+                  "caseId": "0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03",
+                  "subjectRef": "CUST-REF-0003",
+                  "triggerEventId": "EVENT-0003",
+                  "status": "IN_REVIEW",
+                  "currentRevision": 1,
+                  "effectiveRevision": 1,
+                  "effectiveAt": "2026-11-04T00:00:00+00:00",
+                  "newerRevisionIncomplete": false,
+                  "result": "REVIEW",
+                  "conclusion": "案件結果 待審核（REVIEW，revision 1）：1 個警示，待審核 1 個",
+                  "alerts": [
+                    {
+                      "alertNumber": 1,
+                      "profileKey": "DJ:90000031",
+                      "profileName": "王大明",
+                      "pairResult": "REVIEW",
+                      "reviewPriority": "HIGH",
+                      "identityDecision": "PROBABLE_MATCH",
+                      "link": "/api/v1/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/alerts/1?revision=1&view=summary"
+                    }
+                  ],
+                  "revision": "/api/v1/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/revisions/1",
+                  "revisions": "/api/v1/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/revisions"
                 }
               }
             }
@@ -490,7 +536,7 @@
           "Cases"
         ],
         "summary": "One Case: view=full (default) with the full record of its effective revision, view=summary with the result, a conclusion and one line per alert",
-        "description": "view=full returns the Case and the full record of its effective revision: result, explanation, lineage and data quality, with identifier values. Both views give documentPinning, the Case's PIN_CASE_DOCUMENTS job, when it was given pageUrls still being read. view=summary holds no identifier values and, of personal data, only names; alerts are ordered by review priority, at most 10 are listed and the rest counted in omitted. A result with no alert is not nobody found while judgmentLookup, the latest judgment lookup's status, complete, incomplete codes and coverage, is not complete, or webSearch, the latest search's status, documentsNotRead and notAsked, is not COMPLETED with 0 and nothing not asked; each is absent when the Case never asked for one. Both views give progress: state RUNNING (a newer revision is still to come: the result is not final) or FINISHED (the system reads nothing more by itself), the step (CASE_STEP) since when, and notChecked, each source that was not, or not fully, checked with its reason: nothing there may be read as nothing found. Example (view=summary): GC-03 gives result REVIEW with one alert, DJ:90000031, identityDecision PROBABLE_MATCH.",
+        "description": "view=full returns the Case and the full record of its effective revision: result, explanation, lineage and data quality, with identifier values. view=summary holds no identifier values and, of personal data, only names; alerts are ordered by review priority, at most 10 are listed and the rest counted in omitted. A result with no alert is not nobody found while judgmentLookup, the latest judgment lookup's status, complete, incomplete codes and coverage, is not complete, or webSearch, the latest search's status, documentsNotRead and notAsked, is not COMPLETED with 0 and nothing not asked; each is absent when the workflow never reached that source. Both views give progress: state RUNNING (a newer revision is still to come: the result is not final) or FINISHED (the system reads nothing more by itself), the step (CASE_STEP) since when, and notChecked, each source that was not, or not fully, checked with its reason: nothing there may be read as nothing found. Example (view=summary): GC-03 gives result REVIEW with one alert, DJ:90000031, identityDecision PROBABLE_MATCH.",
         "operationId": "getCase",
         "parameters": [
           {
@@ -1036,258 +1082,6 @@
         }
       }
     },
-    "/api/v1/batches": {
-      "post": {
-        "tags": [
-          "Batches"
-        ],
-        "summary": "Queue many Cases for analysis",
-        "description": "Each item has subjectRef, triggerEventId and files (file name → text content) and optional documentIds, pageUrls and searchList, the same inputs as POST /api/v1/cases; the list search runs at submission, every item's pageUrls and the source URLs POST /api/v1/cases reads are submitted at submission in one call (of the pageUrls, a URL that breaks a rule, or more than 500 for one item, refuses the whole batch with 400 INVALID_REQUEST, errors[] naming the item, the URL's index and the rule), each page already READ pinned into the item and those still being read pinned later by the Case's PIN_CASE_DOCUMENTS job, and each named page is taken as stored at submission (DOCUMENT_NOT_READY 409 while one is PENDING, DOCUMENT_UNUSABLE 400 for an unknown, REFUSED or FAILED one, each for the whole batch). With Platform:Url set, a public-data platform that cannot be used does not stop the batch: the pages are counted as still being read and the attached news is marked as not read yet, and each Case's PIN_CASE_DOCUMENTS job reads them later, as for POST /api/v1/cases. A searchList item carrying a 名單資料_<id> or 新聞資訊_<id> file whose id is no row of its candidate table refuses the whole batch with 400 INPUT_UNREADABLE (NOT_IN_CASE_TABLE); a list still being imported answers 503 LIST_CHANGING with Retry-After. Items already queued under the same triggerEventId and subjectRef are not queued again; duplicates names, for each, the job that holds its key: idempotencyKey, batchId (the batch to read at GET /api/v1/batches/{batchId}), jobId and status. An item whose earlier job is DEAD_LETTER is queued again as a new job, with the files sent now; when the Case already has a revision the job names it and does not analyse them (POST /api/v1/cases/{caseId}/analyses does). Returns 202 with batchId; progress is at GET /api/v1/batches/{batchId}.",
-        "operationId": "submitBatch",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/BatchItemRequest"
-                }
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "202": {
-            "description": "Accepted",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BatchSubmitted"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "408": {
-            "description": "Request Timeout",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "Payload Too Large",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "Unsupported Media Type",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/batches/{batchId}": {
-      "get": {
-        "tags": [
-          "Batches"
-        ],
-        "summary": "Batch progress: counts per status and one page of items with their Case, revision, attempts and error code",
-        "description": "The progress of a submitted batch. view=summary (default) lists the items not yet succeeded; view=full lists every item; status= lists one status. Items come oldest first, pageSize (default 20, at most 100) at a time, with nextPageToken when more follow.",
-        "operationId": "getBatchStatus",
-        "parameters": [
-          {
-            "name": "batchId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "view",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "pageSize",
-            "in": "query",
-            "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
-              "format": "int32"
-            }
-          },
-          {
-            "name": "pageToken",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BatchStatus"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/batches/{batchId}/rerun": {
-      "post": {
-        "tags": [
-          "Batches"
-        ],
-        "summary": "Operator re-run: dead-lettered items of the batch go back to the queue with a fresh retry budget",
-        "description": "For transient failures (TIMEOUT, LEASE_EXPIRED, RELEASE_LIMIT, EXCEPTION:<type>) after their cause is fixed. Every dead-lettered item is requeued, except one submitted again since (it has no idempotencyKey); INVALID_INPUT and INVALID_PAYLOAD fail the same way again, so fixed files for INVALID_INPUT are submitted again with POST /api/v1/batches. Returns how many items were requeued.",
-        "operationId": "rerunBatch",
-        "parameters": [
-          {
-            "name": "batchId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RerunResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/profiles/import": {
       "post": {
         "tags": [
@@ -1649,256 +1443,13 @@
         }
       }
     },
-    "/api/v1/documents": {
-      "post": {
-        "tags": [
-          "Sources"
-        ],
-        "summary": "Receive the URLs of one request: each page's receipt, as stored when it is reused, else a FETCH_PAGE job queued",
-        "description": "Takes 1 to 500 URLs; no urls, an empty list or more is INVALID_REQUEST. Each URL is canonicalised (lower-case host without a trailing dot, no default port, no fragment, no utm_* parameter); documentId is its whole SHA-256 as 64 lower-case hex digits. The answer is 200 {documents}, one entry per URL in the request's order, the same URL twice one page answered at both places: {receipt} with the page's documentId, url, status, requestedAt, problem and fetchedAt (never its text or persons: GET /api/v1/documents/{documentId} answers the page), or {rule} for a URL that is not absolute http(s), holds a user name or password, uses another port, has a host that is no host name or is over 2,048 characters (the rule, never the URL; nothing queued for it). A kept page READ is answered as stored whatever its age, and any other outcome (REFUSED, FAILED) fetched within a day; otherwise the page is PENDING, its FETCH_PAGE job queued now or already today (a page has at most one job a UTC day, which tries again after a transient problem). The job fetches through the URL guard (every request and redirect hop must resolve to public addresses only, port 80 or 443, no credentials), follows robots.txt and reads the main text; the job payload holds the page id and URL only. Asking again with the same URLs, or GET /api/v1/documents/{documentId}, shows when pending pages settled. With Platform:Url set the public-data platform fetches, reads and keeps the pages (their jobs run there; all URLs of the request in one call), and a platform that cannot be reached or does not answer in time is 503 PLATFORM_UNAVAILABLE.",
-        "operationId": "submitDocuments",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DocumentRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DocumentsReceived"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "408": {
-            "description": "Request Timeout",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "Payload Too Large",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "Unsupported Media Type",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/documents/{documentId}": {
-      "get": {
-        "tags": [
-          "Sources"
-        ],
-        "summary": "A received page: status (PENDING, READ, REFUSED or FAILED with its problem) and, once READ, the persons it names",
-        "description": "Each person is read by the rules of the news digest, and by the news models when configured: profileKey (WEB:<documentId>-<n>), name and the forms written, roles, party, every mention's offset in the text, and the legal stage by the rules with its basis (the stage models vote when a Case is analysed with the page). view=summary (default) leaves out the text, the identifiers written next to a name, the stated age, birth dates and gender, and the events; view=full adds them, each identifier and event with its offset. A page decides nothing: it is not matched against anyone here. A problem is a DOCUMENT_PROBLEM code in /api/v1/codes, or, for a FAILED page whose FETCH_PAGE job was dead-lettered, that job's JOB_ERROR code (TIMEOUT, EXCEPTION:<type>, LEASE_EXPIRED, RELEASE_LIMIT, INVALID_PAYLOAD, JOB_NOT_ON_THIS_HOST). jobId and batchId name the FETCH_PAGE job the page is queued under and its batch (POST /api/v1/batches/{batchId}/rerun reruns a dead one). With Platform:Url set the page is asked of the public-data platform, its job runs there and jobId and batchId are left out, and a platform that cannot be reached or does not answer in time is 503 PLATFORM_UNAVAILABLE.",
-        "operationId": "getStoredDocument",
-        "parameters": [
-          {
-            "name": "documentId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "view",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReceivedDocument"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/cases/{caseId}/searches": {
-      "post": {
-        "tags": [
-          "Sources"
-        ],
-        "summary": "Search the web for the Case's subject: queue a SEARCH_WEB job that searches, reads the pages found and re-analyses the Case",
-        "description": "202 with Location /api/v1/cases/{caseId}/searches/{searchId} and the run QUEUED with its SEARCH_WEB job (jobId, batchId; GET /api/v1/batches/{batchId}); each call is a new run with its own random searchId. The job builds the queries from the subject's names alone (cleaned of quotes, invisible and control characters; as written, the Traditional form, at most two romanised names; each quoted, with one fixed keyword list; at most Search:MaxQueries; a form holding a search operator, fewer than two letters or over 100 characters is recorded FORM_REFUSED, one holding four or more digits in total TOO_MANY_DIGITS, neither sent), sends each to the configured search provider (Search:Provider, its settings in docs/feature/external-sources.md#grounding-search-source-3; the answer's cited web sources are the results, each of the provider's redirect links resolved to its real URL; reads the first 10 results of each query and keeps those whose canonical URL's host is on Search:AllowedHosts, once per canonical URL, and fetches or reuses each kept page; with Platform:Url set, each query string and the count alone go to the public-data platform's searchWeb, which does all of this with its own provider and allowlist and answers the results with their page ids, and the run's provider is recorded as platform), storing the run after each query so a retried attempt repeats none already answered, and waits for the pages at most Search:MaxWaitMinutes (default 60) after the search. It then re-analyses the Case as a new revision (retrieval mode SOURCE_SEARCH) with the pages read whose final URL after redirects is still on the allowlist and not judged NOT_NEGATIVE, and with how many pages it could not read. The job payload holds the search id only. An unknown Case, or one without an analysis, is 404. A Case whose pages are still being read, or that came with news (attached, or by address), every page of it read and every pair concluded, is 409 SEARCH_NOT_NEEDED: nothing is queued, since each search is paid for. A host with no search provider (Search:Provider unset and no Platform:Url) answers 501 SEARCH_NOT_CONFIGURED. While no query was answered and the platform (unreachable, past Platform:TimeoutSeconds, a 5xx, or no provider on it: 501), the provider or this host's settings at the provider stand in the way, the job is deferred without spending an attempt, until CaseWorkflow:MaxWaitHours (default 4) after the request; once a query was answered it is retried under Batch:MaxAttempts. Past either, the queries left are recorded with the reason and the Case goes on with what was found. A query the provider refused is recorded PROVIDER_REFUSED and the others are still asked.",
-        "operationId": "searchWeb",
-        "parameters": [
-          {
-            "name": "caseId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "202": {
-            "description": "Accepted",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SearchRun"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "Not Implemented",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/cases/{caseId}/searches/{searchId}": {
       "get": {
         "tags": [
           "Sources"
         ],
         "summary": "One search run: its queries, each result with its allowlist outcome, page status, page judgment tier and use",
-        "description": "status QUEUED (the job not yet run), WAITING (searched, the pages found being read), COMPLETED (with revision when this run itself wrote one) or FAILED (its SEARCH_WEB job dead-lettered; problem is the job's JOB_ERROR code; a rerun of the batch puts it back to WAITING or QUEUED). queries[] holds each query's text (the subject's name form: personal data, kept with the Case and never logged) and outcome: SENT; FORM_REFUSED (a search operator, fewer than two letters, or over 100 characters); TOO_MANY_DIGITS (four or more digits in total); neither of the last two is sent; PROVIDER_REFUSED (the provider refused this query); PROVIDER_FAULT (it refused this host), PROVIDER_NOT_ANSWERING or PLATFORM_NOT_ANSWERING (still so when the wait or the attempts ended); only SENT was answered, and with any other the search is not complete; and for a sent query the provider's searchSuggestions, the HTML block it requires to be shown with the results (absent when it gave none). results[] holds each result's query number, rank, URL (the real URL after the provider's redirect link, at most 2,048 characters; absent when none was given or resolved) and title (at most 300; never evidence), outcome (ALLOWED, NOT_ALLOWED, DUPLICATE_URL, URL_REFUSED with the rule, LINK_UNRESOLVED with the page problem that stopped the redirect link's resolution, NOT_SUBMITTED for a page to keep that could not be submitted for reading after the provider had answered, so it is not read and has no documentId), and for a ALLOWED result its documentId (GET /api/v1/documents/{documentId} for a bounded time only, unless a received URL names the page too: the copy that stays is the snapshot pinned with the Case, and naming the id of a page removed since in documentIds is DOCUMENT_UNUSABLE), page status, judgment status and tier when judged, and use once settled: PINNED; JUDGED_NOT_NEGATIVE; DOCUMENT_NOT_READ (REFUSED or FAILED, or removed before the run read it, then without a page status); PAGE_OFF_ALLOWLIST (its final URL after redirects is on a host not allowed); DOCUMENT_NOT_SETTLED (still PENDING when the wait, Search:MaxWaitMinutes, ended). documentsNotRead, once settled, counts the pages the run should have read and did not (DOCUMENT_NOT_READ, DOCUMENT_NOT_SETTLED, NOT_SUBMITTED, each page once): above 0 the search is not complete, and the Case's conclusion, explanation and report say so. allowedHosts is the allowlist the results were judged by. The snippet is not kept. A searchId unknown or of another Case is 404.",
+        "description": "status QUEUED (the job not yet run), WAITING (searched, the pages found being read), COMPLETED (with revision when this run itself wrote one) or FAILED (its SEARCH_WEB job dead-lettered; problem is the job's JOB_ERROR code; POST /api/v1/cases/{caseId}/resume searches again as a new run). queries[] holds each query's text (the subject's name form: personal data, kept with the Case and never logged) and outcome: SENT; FORM_REFUSED (a search operator, fewer than two letters, or over 100 characters); TOO_MANY_DIGITS (four or more digits in total); neither of the last two is sent; PROVIDER_REFUSED (the provider refused this query); PROVIDER_FAULT (it refused this host), PROVIDER_NOT_ANSWERING or PLATFORM_NOT_ANSWERING (still so when the wait or the attempts ended); only SENT was answered, and with any other the search is not complete; and for a sent query the provider's searchSuggestions, the HTML block it requires to be shown with the results (absent when it gave none). results[] holds each result's query number, rank, URL (the real URL after the provider's redirect link, at most 2,048 characters; absent when none was given or resolved) and title (at most 300; never evidence), outcome (ALLOWED, NOT_ALLOWED, DUPLICATE_URL, URL_REFUSED with the rule, LINK_UNRESOLVED with the page problem that stopped the redirect link's resolution, NOT_SUBMITTED for a page to keep that could not be submitted for reading after the provider had answered, so it is not read and has no documentId), and for an ALLOWED result its documentId (the page is kept for a bounded time only: the copy that stays is the snapshot pinned with the Case), page status, judgment status and tier when judged, and use once settled: PINNED; JUDGED_NOT_NEGATIVE; DOCUMENT_NOT_READ (REFUSED or FAILED, or removed before the run read it, then without a page status); PAGE_OFF_ALLOWLIST (its final URL after redirects is on a host not allowed); DOCUMENT_NOT_SETTLED (still PENDING when the wait, Search:MaxWaitMinutes, ended). documentsNotRead, once settled, counts the pages the run should have read and did not (DOCUMENT_NOT_READ, DOCUMENT_NOT_SETTLED, NOT_SUBMITTED, each page once): above 0 the search is not complete, and the Case's conclusion, explanation and report say so. allowedHosts is the allowlist the results were judged by. The snippet is not kept. A searchId unknown or of another Case is 404.",
         "operationId": "getSearch",
         "parameters": [
           {
@@ -1941,7 +1492,6 @@
                   "caseId": "0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03",
                   "status": "COMPLETED",
                   "jobId": "0199a3c2-6a10-7d2e-8b4f-1c3e5a7b9d01",
-                  "batchId": "0199a3c2-6a10-7d2e-8b4f-1c3e5a7b9d02",
                   "requestedAt": "2026-11-04T00:00:00+00:00",
                   "provider": "gemini",
                   "searchedAt": "2026-11-04T00:00:01+00:00",
@@ -2023,75 +1573,13 @@
         }
       }
     },
-    "/api/v1/cases/{caseId}/lookups": {
-      "post": {
-        "tags": [
-          "Sources"
-        ],
-        "summary": "Look up the court judgments naming the Case's subject: queue a LOOK_UP_JUDGMENTS job that asks the platform, pins the judgments found and re-analyses the Case",
-        "description": "202 with Location /api/v1/cases/{caseId}/lookups/{lookupId} and the run QUEUED with its LOOK_UP_JUDGMENTS job (jobId, batchId; GET /api/v1/batches/{batchId}); each call is a new run with its own random lookupId. The job sends the public-data platform's lookupPersons the subject's own name forms, as screened, and the birth year when the full date of birth is known, nothing else, and reads its answers until none follows or JudgmentLookup:MaxJudgments (default 100) judgments the Case does not hold are found, past which the lookup is incomplete (MORE_PAGES); a further lookup takes the next ones, until none is left. Each judgment found is pinned with its text as Case input and its persons compared as a found web page's are (retrieval mode SOURCE_JUDGMENT, keys JY:<judgmentId>-<n>); no decision rule differs. A judgment the Case already holds is asked for by its document id at every lookup and leaves the new revision only when the platform has no such document (withdrawn by the court), never because the lookup did not list it. A new revision is written when a judgment, leftOut, incomplete, or the coverage's from, notRead, kinds or courts differ from what the Case holds, or through is earlier; a later through or indexReadAt alone writes none, and the Case summary's judgmentLookup shows this run all the same. A legal person is not looked up: no name is sent, the run is NOT_SUPPORTED and the Case says so. An unknown Case, or one without an analysis, is 404. A host without Platform:Url answers 501 LOOKUP_NOT_CONFIGURED. A platform that cannot answer (unreachable, past Platform:TimeoutSeconds, a 5xx, its index not ready) defers the job as PLATFORM_UNAVAILABLE without spending an attempt, until CaseWorkflow:MaxWaitHours (default 4) after the request; a Case's first lookup then completes as incomplete, PLATFORM_NOT_ANSWERING; a refusal dead-letters the job at once.",
-        "operationId": "lookUpJudgments",
-        "parameters": [
-          {
-            "name": "caseId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "202": {
-            "description": "Accepted",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JudgmentLookupRun"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "Not Implemented",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/cases/{caseId}/lookups/{lookupId}": {
       "get": {
         "tags": [
           "Sources"
         ],
         "summary": "One judgment lookup: whether it was complete, what it could not check, and the judgments pinned",
-        "description": "status QUEUED (the job not yet run), COMPLETED, NOT_SUPPORTED (a legal person: nothing was sent, which is no answer that nothing exists) or FAILED (its LOOK_UP_JUDGMENTS job dead-lettered; problem is the job's JOB_ERROR code; a rerun of the batch puts it back to QUEUED). revision is the one this run wrote, absent when it came to what the Case already held. result holds complete, true exactly when incomplete is empty; incomplete, why a judgment naming the subject may exist all the same: what was not asked for (JUDGMENT_LOOKUP_GAP: SUBJECT_KIND_NOT_SUPPORTED, NAME_NOT_SENT, PLATFORM_NOT_ANSWERING), then what the platform could not check, by the codes it answers (LOOKUP_INCOMPLETE in GET /api/v1/codes, MORE_PAGES when JudgmentLookup:MaxJudgments was reached, and a further lookup takes the next ones; DOCUMENT_NOT_READ also when a judgment found could not be read now); coverage, when the index of names was read and the days whose judgments had been collected; leftOut, how many persons of the name were not compared because every value stated of them is three or more years from the birth year, at most (a judgment read again during the lookup can count twice); and judgments[], each with its judgmentId, documentId and whether it was pinned. The names and the birth year sent are not kept. A lookupId unknown or of another Case is 404.",
+        "description": "A lookup is the LOOK_UP_JUDGMENTS step of the Case's workflow; the Case summary's judgmentLookup names the latest. It sends the public-data platform's lookupPersons the subject's own name forms, as screened, and the birth year when the full date of birth is known, nothing else. status QUEUED (the job not yet run), COMPLETED, NOT_SUPPORTED (a legal person: nothing was sent, which is no answer that nothing exists) or FAILED (its LOOK_UP_JUDGMENTS job dead-lettered; problem is the job's JOB_ERROR code; POST /api/v1/cases/{caseId}/resume asks again as a new run). revision is the one this run wrote, absent when it came to what the Case already held. result holds complete, true exactly when incomplete is empty; incomplete, why a judgment naming the subject may exist all the same: what was not asked for (JUDGMENT_LOOKUP_GAP: SUBJECT_KIND_NOT_SUPPORTED, NAME_NOT_SENT, PLATFORM_NOT_ANSWERING), then what the platform could not check, by the codes it answers (LOOKUP_INCOMPLETE in GET /api/v1/codes, MORE_PAGES when JudgmentLookup:MaxJudgments was reached, and a further lookup takes the next ones; DOCUMENT_NOT_READ also when a judgment found could not be read now); coverage, when the index of names was read and the days whose judgments had been collected; leftOut, how many persons of the name were not compared because every value stated of them is three or more years from the birth year, at most (a judgment read again during the lookup can count twice); and judgments[], each with its judgmentId, documentId and whether it was pinned. The names and the birth year sent are not kept. A lookupId unknown or of another Case is 404.",
         "operationId": "getLookup",
         "parameters": [
           {
@@ -2134,7 +1622,6 @@
                   "caseId": "0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03",
                   "status": "COMPLETED",
                   "jobId": "0199a3c2-6a10-7d2e-8b4f-1c3e5a7b9d03",
-                  "batchId": "0199a3c2-6a10-7d2e-8b4f-1c3e5a7b9d04",
                   "requestedAt": "2026-12-24T00:00:00+00:00",
                   "basisRevision": 1,
                   "completedAt": "2026-12-24T00:00:04+00:00",
@@ -3153,166 +2640,6 @@
           "CONFLICT"
         ]
       },
-      "BatchDuplicate": {
-        "required": [
-          "idempotencyKey",
-          "jobId",
-          "status"
-        ],
-        "type": "object",
-        "properties": {
-          "idempotencyKey": {
-            "type": "string"
-          },
-          "batchId": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "jobId": {
-            "type": "string"
-          },
-          "status": {
-            "$ref": "#/components/schemas/JobStatus"
-          }
-        }
-      },
-      "BatchItemRequest": {
-        "required": [
-          "subjectRef",
-          "triggerEventId",
-          "files"
-        ],
-        "type": "object",
-        "properties": {
-          "subjectRef": {
-            "type": "string"
-          },
-          "triggerEventId": {
-            "type": "string"
-          },
-          "files": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
-          },
-          "documentIds": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "string"
-            }
-          },
-          "searchList": {
-            "type": "boolean",
-            "default": false
-          },
-          "pageUrls": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": [
-                "null",
-                "string"
-              ]
-            }
-          }
-        },
-        "additionalProperties": false
-      },
-      "BatchStatus": {
-        "required": [
-          "batchId",
-          "pending",
-          "running",
-          "succeeded",
-          "deadLetter",
-          "items"
-        ],
-        "type": "object",
-        "properties": {
-          "batchId": {
-            "type": "string"
-          },
-          "pending": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "running": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "succeeded": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "deadLetter": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/JobItem"
-            }
-          },
-          "nextPageToken": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
-      "BatchSubmitted": {
-        "required": [
-          "batchId",
-          "queued",
-          "duplicates"
-        ],
-        "type": "object",
-        "properties": {
-          "batchId": {
-            "type": "string"
-          },
-          "queued": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "duplicates": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/BatchDuplicate"
-            }
-          }
-        }
-      },
       "CaseAnalysis": {
         "required": [
           "alerts",
@@ -3420,6 +2747,77 @@
           }
         }
       },
+      "CaseChange": {
+        "required": [
+          "caseId",
+          "triggerEventId",
+          "finishedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "caseId": {
+            "type": "string",
+            "description": "案件編號"
+          },
+          "triggerEventId": {
+            "type": "string",
+            "description": "觸發事件編號"
+          },
+          "result": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "處理完時生效 revision 的案件層級結果；沒有生效 revision 時省略",
+                "$ref": "#/components/schemas/ScreeningAssessment"
+              }
+            ]
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "處理完時的生效 revision；沒有時省略",
+            "format": "int32"
+          },
+          "finishedAt": {
+            "type": "string",
+            "description": "處理完的時間",
+            "format": "date-time"
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "案件因工作失敗而結束時的錯誤碼（JOB_ERROR）；此時 result 是先前的結果；沒有失敗時省略"
+          }
+        }
+      },
+      "CaseChanges": {
+        "required": [
+          "items",
+          "cursor"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseChange"
+            },
+            "description": "處理完的案件，依處理完的先後；同一案件再次處理完時再列一次"
+          },
+          "cursor": {
+            "type": "string",
+            "description": "下一次要求的 after：由呼叫端保存；沒有新的案件時與送來的相同"
+          }
+        }
+      },
       "CaseDetail": {
         "required": [
           "case",
@@ -3450,17 +2848,6 @@
           "progress": {
             "description": "案件是否處理完、目前的步驟與未查完的來源",
             "$ref": "#/components/schemas/CaseProgress"
-          },
-          "documentPinning": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "讀取案件網址（pageUrls 與負面新聞名單的來源網址）的工作；案件沒有此工作時省略",
-                "$ref": "#/components/schemas/DocumentPinningJob"
-              }
-            ]
           }
         }
       },
@@ -3561,14 +2948,14 @@
                 "type": "null"
               },
               {
-                "description": "最新 revision 之後的流程步驟，見 /api/v1/codes 的 CASE_STEP；FINISHED 而步驟不是 DECIDED 或 LEFT_TO_REVIEWER 時，此步驟的工作失敗，批次重跑後繼續；尚無 revision 時省略",
+                "description": "最新 revision 之後的流程步驟，見 /api/v1/codes 的 CASE_STEP；FINISHED 而步驟不是 DECIDED 或 LEFT_TO_REVIEWER 時，此步驟的工作失敗，見 problem；尚無 revision，或最近一次分析失敗時省略",
                 "$ref": "#/components/schemas/CaseStep"
               }
             ]
           },
           "since": {
             "type": "string",
-            "description": "進入此步驟的時間；步驟的工作失敗時為失敗的時間",
+            "description": "進入此步驟的時間；工作失敗時為失敗的時間",
             "format": "date-time"
           },
           "notChecked": {
@@ -3580,6 +2967,13 @@
               "$ref": "#/components/schemas/SourceNotChecked"
             },
             "description": "未查完的來源與其原因，每項一次；所列來源不得視為查無資料；沒有時省略"
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "案件因工作失敗而結束時的錯誤碼（JOB_ERROR）；沒有 step 時是分析失敗，result 不含最近一次送出的檔案；以 POST /api/v1/cases/{caseId}/resume 繼續；沒有失敗時省略"
           }
         }
       },
@@ -3782,28 +3176,6 @@
             "type": "string",
             "description": "revision 清單的連結"
           },
-          "pageUrls": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "案件網址（pageUrls 與負面新聞名單的來源網址）：已固定、仍在讀取與未讀入的網頁數；只在建立案件與重新分析的回應中",
-                "$ref": "#/components/schemas/PageUrlCounts"
-              }
-            ]
-          },
-          "documentPinning": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "讀取案件網址的工作；案件沒有此工作時省略",
-                "$ref": "#/components/schemas/DocumentPinningJob"
-              }
-            ]
-          },
           "judgmentLookup": {
             "oneOf": [
               {
@@ -3832,7 +3204,7 @@
                 "type": "null"
               },
               {
-                "description": "案件是否處理完、目前的步驟與未查完的來源；只在讀取案件的回應中",
+                "description": "案件是否處理完、目前的步驟與未查完的來源",
                 "$ref": "#/components/schemas/CaseProgress"
               }
             ]
@@ -4050,26 +3422,6 @@
           }
         }
       },
-      "DocumentEvent": {
-        "required": [
-          "event"
-        ],
-        "type": "object",
-        "properties": {
-          "event": {
-            "$ref": "#/components/schemas/NewsEvent"
-          },
-          "at": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          }
-        }
-      },
       "DocumentFirmScreening": {
         "required": [
           "profileKey",
@@ -4114,63 +3466,6 @@
           }
         }
       },
-      "DocumentIdentifier": {
-        "required": [
-          "kind"
-        ],
-        "type": "object",
-        "properties": {
-          "kind": {
-            "$ref": "#/components/schemas/NewsIdentifierKind"
-          },
-          "text": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "number": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "at": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          }
-        }
-      },
-      "DocumentMention": {
-        "required": [
-          "at",
-          "length"
-        ],
-        "type": "object",
-        "properties": {
-          "at": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "length": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          }
-        }
-      },
       "DocumentOutcome": {
         "enum": [
           "PINNED",
@@ -4181,106 +3476,6 @@
           "NOT_THE_ARTICLE",
           null
         ]
-      },
-      "DocumentPerson": {
-        "required": [
-          "profileKey",
-          "name",
-          "forms",
-          "roles",
-          "mentions",
-          "identifiers",
-          "statedBirthDates",
-          "stage",
-          "events",
-          "readBy"
-        ],
-        "type": "object",
-        "properties": {
-          "profileKey": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "forms": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "roles": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "party": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/NewsParty"
-              }
-            ]
-          },
-          "mentions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DocumentMention"
-            }
-          },
-          "identifiers": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DocumentIdentifier"
-            }
-          },
-          "statedAge": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "statedBirthDates": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PartialDate"
-            }
-          },
-          "statedGender": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/Gender"
-              }
-            ]
-          },
-          "stage": {
-            "$ref": "#/components/schemas/LegalStage"
-          },
-          "stageBasis": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "events": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DocumentEvent"
-            }
-          },
-          "readBy": {
-            "$ref": "#/components/schemas/PersonReadBy"
-          }
-        }
       },
       "DocumentPersonScreening": {
         "required": [
@@ -4326,100 +3521,6 @@
           }
         }
       },
-      "DocumentPinningJob": {
-        "required": [
-          "jobId",
-          "batchId",
-          "status"
-        ],
-        "type": "object",
-        "properties": {
-          "jobId": {
-            "type": "string",
-            "description": "工作編號"
-          },
-          "batchId": {
-            "type": "string",
-            "description": "工作所在的批次編號：工作為 DEAD_LETTER 時，以 POST /api/v1/batches/{batchId}/rerun 重新執行"
-          },
-          "status": {
-            "type": "string",
-            "description": "工作狀態：PENDING（等待執行，或網頁仍在讀取、公開資料平台無法使用而延後）、RUNNING、SUCCEEDED、DEAD_LETTER；PENDING 與 RUNNING 表示仍有網頁在讀取，或仍有新聞尚未判讀"
-          },
-          "revision": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
-            "description": "工作寫入的 revision；尚未完成或未寫入時為 null",
-            "format": "int32"
-          },
-          "errorCode": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "最近一次的錯誤或延後代碼（如 CASE_DOCUMENTS_PENDING、PLATFORM_UNAVAILABLE），見 /api/v1/codes；完成時為 null"
-          }
-        }
-      },
-      "DocumentReceipt": {
-        "required": [
-          "documentId",
-          "url",
-          "status",
-          "requestedAt"
-        ],
-        "type": "object",
-        "properties": {
-          "documentId": {
-            "type": "string"
-          },
-          "url": {
-            "type": "string"
-          },
-          "status": {
-            "$ref": "#/components/schemas/DocumentStatus"
-          },
-          "requestedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "problem": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "fetchedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          }
-        }
-      },
-      "DocumentRequest": {
-        "type": "object",
-        "properties": {
-          "urls": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": [
-                "null",
-                "string"
-              ]
-            }
-          }
-        },
-        "additionalProperties": false
-      },
       "DocumentScreening": {
         "required": [
           "documentId",
@@ -4458,26 +3559,6 @@
               "$ref": "#/components/schemas/DocumentFirmScreening"
             },
             "description": "受檢對象是法人且文件判斷為 JUDGED 時，文件判斷所列的每一個公司（FIRM）與比對結果，不是候選人的也列出；否則省略"
-          }
-        }
-      },
-      "DocumentSource": {
-        "enum": [
-          "WEB_PAGE",
-          "JUDGMENT"
-        ]
-      },
-      "DocumentsReceived": {
-        "required": [
-          "documents"
-        ],
-        "type": "object",
-        "properties": {
-          "documents": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ReceivedUrl"
-            }
           }
         }
       },
@@ -5032,77 +4113,6 @@
           }
         }
       },
-      "JobItem": {
-        "required": [
-          "jobId",
-          "status",
-          "attemptCount",
-          "createdAt"
-        ],
-        "type": "object",
-        "properties": {
-          "jobId": {
-            "type": "string"
-          },
-          "idempotencyKey": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "status": {
-            "$ref": "#/components/schemas/JobStatus"
-          },
-          "attemptCount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "caseId": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "analysisRevision": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "errorCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "completedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
-      "JobStatus": {
-        "enum": [
-          "PENDING",
-          "RUNNING",
-          "SUCCEEDED",
-          "DEAD_LETTER"
-        ]
-      },
       "JudgmentCoverage": {
         "required": [
           "from",
@@ -5208,7 +4218,6 @@
           "caseId",
           "status",
           "jobId",
-          "batchId",
           "requestedAt",
           "basisRevision"
         ],
@@ -5223,7 +4232,7 @@
             "description": "案件編號"
           },
           "status": {
-            "description": "QUEUED 工作未執行；COMPLETED 已查詢，是否完整見 result；NOT_SUPPORTED 受檢對象是法人，未送出查詢，不表示查無裁判書；FAILED 工作進入 DEAD_LETTER，problem 為其錯誤碼（批次重跑時回到 QUEUED）",
+            "description": "QUEUED 工作未執行；COMPLETED 已查詢，是否完整見 result；NOT_SUPPORTED 受檢對象是法人，未送出查詢，不表示查無裁判書；FAILED 工作進入 DEAD_LETTER，problem 為其錯誤碼（案件繼續時另開新的查詢）",
             "$ref": "#/components/schemas/LookupRunStatus"
           },
           "problem": {
@@ -5236,10 +4245,6 @@
           "jobId": {
             "type": "string",
             "description": "LOOK_UP_JUDGMENTS 工作"
-          },
-          "batchId": {
-            "type": "string",
-            "description": "工作所屬批次（GET /api/v1/batches/{batchId}）"
           },
           "requestedAt": {
             "type": "string",
@@ -6321,43 +5326,6 @@
           null
         ]
       },
-      "PageUrlCounts": {
-        "required": [
-          "pinned",
-          "pending",
-          "notRead"
-        ],
-        "type": "object",
-        "properties": {
-          "pinned": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "description": "已讀完並固定為案件輸入的網頁數（PINNED）",
-            "format": "int32"
-          },
-          "pending": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "description": "仍在讀取的網頁數：PIN_CASE_DOCUMENTS 工作讀完後寫入新的 revision",
-            "format": "int32"
-          },
-          "notRead": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "description": "未讀入案件的網頁數（DOCUMENT_NOT_READ）",
-            "format": "int32"
-          }
-        }
-      },
       "PairChange": {
         "required": [
           "profileKey",
@@ -6943,192 +5911,6 @@
           "FINISHED"
         ]
       },
-      "PublicationSource": {
-        "enum": [
-          "METADATA",
-          "TEXT",
-          "MISSING",
-          "UPDATE_DATE",
-          null
-        ]
-      },
-      "ReceivedDocument": {
-        "required": [
-          "documentId",
-          "url",
-          "status",
-          "requestedAt"
-        ],
-        "type": "object",
-        "properties": {
-          "jobId": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "batchId": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "documentId": {
-            "type": "string"
-          },
-          "url": {
-            "type": "string"
-          },
-          "status": {
-            "$ref": "#/components/schemas/DocumentStatus"
-          },
-          "requestedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "problem": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "finalUrl": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "mediaType": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "title": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "fetchedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "contentHash": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "text": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "persons": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/DocumentPerson"
-            }
-          },
-          "otherEvents": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/DocumentEvent"
-            }
-          },
-          "model": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/NewsModelReadout"
-              }
-            ]
-          },
-          "publishedOn": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PartialDate"
-              }
-            ]
-          },
-          "publishedOnSource": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PublicationSource"
-              }
-            ]
-          },
-          "pageJudgment": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "網頁判斷（只顯示；受檢對象是法人時，所列公司成為候選人並依層級決定其條件）；此主機未設定判斷模型時省略",
-                "$ref": "#/components/schemas/PageJudgment"
-              }
-            ]
-          },
-          "judgmentId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "裁判書的裁判字號識別碼（法院自己的 id）；網頁省略"
-          },
-          "source": {
-            "description": "文件來源：WEB_PAGE 網頁，JUDGMENT 裁判書",
-            "$ref": "#/components/schemas/DocumentSource"
-          },
-          "documentKey": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "文件鍵，引用此文件時使用：網頁為 WEB:<documentId>，裁判書為 JY:<judgmentId>"
-          }
-        }
-      },
-      "ReceivedUrl": {
-        "type": "object",
-        "properties": {
-          "receipt": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/DocumentReceipt"
-              }
-            ]
-          },
-          "rule": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
       "Recommendation": {
         "enum": [
           "ON_LIST",
@@ -7215,23 +5997,7 @@
               "null",
               "string"
             ],
-            "description": "公開資料平台無法使用而尚未送出讀取的網址，由 PIN_CASE_DOCUMENTS 工作送出；已送出、只以網頁編號指名或已有結果時省略"
-          }
-        }
-      },
-      "RerunResponse": {
-        "required": [
-          "requeued"
-        ],
-        "type": "object",
-        "properties": {
-          "requeued": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
+            "description": "公開資料平台無法使用而尚未送出讀取的網址，由 PIN_CASE_DOCUMENTS 工作送出；等待時限到時仍未送出者保留，供案件繼續時送出；已送出或已有結果時省略"
           }
         }
       },
@@ -7642,7 +6408,6 @@
           "caseId",
           "status",
           "jobId",
-          "batchId",
           "requestedAt"
         ],
         "type": "object",
@@ -7656,7 +6421,7 @@
             "description": "案件編號"
           },
           "status": {
-            "description": "QUEUED 工作未執行；WAITING 已搜尋，等待網頁讀完；COMPLETED 完成；FAILED 工作進入 DEAD_LETTER，problem 為其錯誤碼（批次重跑時回到 WAITING 或 QUEUED）",
+            "description": "QUEUED 工作未執行；WAITING 已搜尋，等待網頁讀完；COMPLETED 完成；FAILED 工作進入 DEAD_LETTER，problem 為其錯誤碼（案件繼續時另開新的搜尋）",
             "$ref": "#/components/schemas/SearchRunStatus"
           },
           "problem": {
@@ -7669,10 +6434,6 @@
           "jobId": {
             "type": "string",
             "description": "SEARCH_WEB 工作"
-          },
-          "batchId": {
-            "type": "string",
-            "description": "工作所屬批次（GET /api/v1/batches/{batchId}）"
           },
           "requestedAt": {
             "type": "string",
@@ -8287,9 +7048,6 @@
   "tags": [
     {
       "name": "Cases"
-    },
-    {
-      "name": "Batches"
     },
     {
       "name": "Profiles"

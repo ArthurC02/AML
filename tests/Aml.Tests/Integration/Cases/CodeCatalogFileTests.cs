@@ -33,7 +33,6 @@ public class CodeCatalogFileTests
             [typeof(ProgressState)] = "PROGRESS_STATE",
             [typeof(CaseSource)] = "CASE_SOURCE",
             [typeof(PairChangeKind)] = "PAIR_CHANGE",
-            [typeof(Aml.Services.Ports.JobStatus)] = "JOB_STATUS",
         });
         var kinds = byKind.ToDictionary(
             x => string.Join(",", Enum.GetValues(x.Key).Cast<Enum>().Select(v => System.Text.Json.JsonSerializer.Serialize(v, x.Key, AmlJson.Options).Trim('"')).Order(StringComparer.Ordinal)),

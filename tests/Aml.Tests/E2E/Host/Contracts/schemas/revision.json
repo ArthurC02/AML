@@ -1732,7 +1732,7 @@
                 "default": null
               },
               "url": {
-                "description": "公開資料平台無法使用而尚未送出讀取的網址，由 PIN_CASE_DOCUMENTS 工作送出；已送出、只以網頁編號指名或已有結果時省略",
+                "description": "公開資料平台無法使用而尚未送出讀取的網址，由 PIN_CASE_DOCUMENTS 工作送出；等待時限到時仍未送出者保留，供案件繼續時送出；已送出或已有結果時省略",
                 "type": [
                   "string",
                   "null"

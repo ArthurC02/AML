@@ -29,7 +29,9 @@ public sealed class SearchWriteRaceTests : SearchJobTestBase
             return read;
         }
 
-        public Task<CaseRecord> CreateAsync(CaseRecord record, CancellationToken ct) => inner.CreateAsync(record, ct);
+        public Task<CaseRecord> CreateAsync(CaseRecord record, NewJob analysis, CancellationToken ct) => inner.CreateAsync(record, analysis, ct);
+        public Task<CaseStanding?> GetStandingAsync(CaseId caseId, CancellationToken ct) => inner.GetStandingAsync(caseId, ct);
+        public Task<IReadOnlyList<(long Number, CaseChange Change)>> FinishesAsync(long after, int limit, CancellationToken ct) => inner.FinishesAsync(after, limit, ct);
         public Task<bool> AcceptAnalysisAsync(CaseRecord accepted, AnalysisRecord analysis, RevisionInput input, CancellationToken ct) =>
             inner.AcceptAnalysisAsync(accepted, analysis, input, ct);
         public Task<AnalysisRecord?> GetAnalysisAsync(CaseId caseId, int revision, CancellationToken ct) => inner.GetAnalysisAsync(caseId, revision, ct);

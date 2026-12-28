@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using Aml.Core.SharedKernel;
 using Aml.Infra.Net;
 using Aml.Infra.PublicTextReading.Platform;
 
@@ -27,10 +28,11 @@ public class PlatformNewsStageReadingsWireTests
         activity.TraceStateString = "aml=c-1";
         using var http = new HttpClient(ServiceHandler.Create()) { BaseAddress = new Uri($"http://127.0.0.1:{port}/") };
 
-        Assert.Null(await new PlatformDocuments(new(http, Timeout, TimeProvider.System), PlatformStub.KnownCode).GetAsync(DocumentId.Parse(new string('a', 64)), ct));
+        await Assert.ThrowsAsync<PlatformRequestRejectedException>(() =>
+            new PlatformDocuments(new(http, Timeout, TimeProvider.System), PlatformStub.KnownCode).SubmitAsync(["https://news.example.test/a"], ct));
 
         var sent = (await head).ToLowerInvariant();
-        Assert.StartsWith($"get /v1/documents/{new string('a', 64)} http/1.1", sent, StringComparison.Ordinal);
+        Assert.StartsWith("post /v1/documents http/1.1", sent, StringComparison.Ordinal);
         Assert.DoesNotContain("traceparent", sent, StringComparison.Ordinal);
         Assert.DoesNotContain("tracestate", sent, StringComparison.Ordinal);
         Assert.DoesNotContain("baggage", sent, StringComparison.Ordinal);

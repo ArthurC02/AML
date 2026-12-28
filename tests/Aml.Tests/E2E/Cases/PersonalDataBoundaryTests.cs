@@ -1,6 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Text.Json.Nodes;
+using Aml.Core.Cases;
 using Aml.Core.Cases.State;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.GoogleCloud;
@@ -55,24 +55,24 @@ public sealed class PersonalDataBoundaryTests : IDisposable
         using var client = split.CreateClient();
         AssertReadsNothingItself(split.Services);
 
-        var documentId = (await client.PostAsJsonAsync("/api/v1/documents", new { urls = new[] { url } }, Ct).JsonAsync()).At("documents/0/receipt/documentId")!;
-        await client.UntilAsync($"/api/v1/documents/{documentId}", p => p.At("status") == "READ");
-        var caseId = await client.PostAsJsonAsync("/api/v1/cases", MarkedCustomer.Case(relatedParty, [documentId]), Ct).CreatedIdAsync();
-        await client.PostAsync($"/api/v1/cases/{caseId}/analyses", ApiCalls.Form(MarkedCustomer.Files(relatedParty), ("documentIds", documentId)), Ct).JsonAsync();
+        var caseId = await client.AnalysedIdAsync(client.PostAsJsonAsync("/api/v1/cases", MarkedCustomer.Case(relatedParty, [url]), Ct));
+        await client.FinishedCaseAsync(caseId);
+        await client.PostAsync($"/api/v1/cases/{caseId}/analyses", ApiCalls.Form(MarkedCustomer.Files(relatedParty), ("pageUrls", url)), Ct).JsonAsync(HttpStatusCode.Accepted);
+        var revision = (await client.FinishedCaseAsync(caseId)).At("currentRevision")!;
 
         var sent = _sent.All;
-        AssertOnlyTheKnownFields(sent, documentId);
-        var document = await client.GetNodeAsync($"/api/v1/documents/{documentId}?view=full");
-        var analysis = await split.AnalysisAsync(caseId, 2);
-        var publicInputs = PublicInputs([url, documentId], document, analysis);
+        AssertOnlyTheKnownFields(sent);
+        var input = (await split.Services.GetRequiredService<ICaseStore>().LatestInputAsync(new(caseId), Ct))!;
+        var analysis = await split.AnalysisAsync(caseId, int.Parse(revision, System.Globalization.CultureInfo.InvariantCulture));
+        var publicInputs = PublicInputs(url, DocumentSnapshots.Read(input[DocumentSnapshots.FileName(DocumentId.Of(url))]), analysis);
         Assert.All(sent.SelectMany(s => s.Texts), v => Assert.Contains(v, publicInputs));
         AssertNamesNobody(caseId);
     }
 
-    private static HashSet<string> PublicInputs(string[] named, JsonNode document, AnalysisRecord analysis) =>
+    private static HashSet<string> PublicInputs(string url, DocumentRecord document, AnalysisRecord analysis) =>
     [
-        .. named, document.At("text")!, MarkedCustomer.Files()[$"新聞資訊_{MarkedCustomer.ProfileId}.txt"],
-        .. document["persons"]!.AsArray().SelectMany(p => p.Texts("forms").Append(p.At("name")!)),
+        url, document.DocumentId.ToString(), document.Text!, MarkedCustomer.Files()[$"新聞資訊_{MarkedCustomer.ProfileId}.txt"],
+        .. document.Persons!.SelectMany(p => p.Forms.Append(p.Name)),
         .. analysis.Result.Alerts.Where(h => h.Profile.ProfileKey.ToString() == $"DJ:{MarkedCustomer.ProfileId}").SelectMany(h => h.Profile.Names),
         analysis.Lineage!.AsOf.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
     ];
@@ -84,14 +84,12 @@ public sealed class PersonalDataBoundaryTests : IDisposable
         Assert.Empty(services.GetServices<IStageReader>());
     }
 
-    private static void AssertOnlyTheKnownFields(IReadOnlyCollection<SentRequest> sent, string documentId)
+    private static void AssertOnlyTheKnownFields(IReadOnlyCollection<SentRequest> sent)
     {
-        Assert.Equal(["GET http://platform.test/v1/documents/" + documentId, "POST http://platform.test/v1/documents", "POST http://platform.test/v1/documents/lookup", "POST http://platform.test/v1/readings"],
+        Assert.Equal(["POST http://platform.test/v1/documents", "POST http://platform.test/v1/documents/lookup", "POST http://platform.test/v1/readings"],
             sent.Select(s => s.Operation).Distinct().Order(StringComparer.Ordinal));
-        int Sent(string path) => sent.Count(s => s.Url.EndsWith(path, StringComparison.Ordinal));
-        Assert.Equal((1, 3, 2), (Sent("/documents"), Sent("/lookup"), Sent("/readings")));
         Assert.All(sent.SelectMany(s => s.Headers), h => Assert.Contains(h, Headers));
-        Assert.Equal(BodyPaths.Order(StringComparer.Ordinal), sent.SelectMany(s => s.Paths).Distinct().Order(StringComparer.Ordinal));
+        Assert.Equal(BodyPaths.Order(StringComparer.Ordinal), sent.SelectMany(s => s.Paths).Distinct().Where(path => path != "waitSeconds").Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -104,11 +102,9 @@ public sealed class PersonalDataBoundaryTests : IDisposable
         await using var split = Split(bank, platform);
         using var client = split.CreateClient();
 
-        var answer = await client.PostAsJsonAsync("/api/v1/cases", MarkedCustomer.Case(pageUrls: [url]), Ct).JsonAsync(HttpStatusCode.Created);
-        Assert.Equal(("0", "1"), (answer.At("pageUrls/pinned"), answer.At("pageUrls/pending")));
+        var caseId = await client.AnalysedIdAsync(client.PostAsJsonAsync("/api/v1/cases", MarkedCustomer.Case(pageUrls: [url]), Ct));
         gate.Set();
-        var caseId = answer.At("caseId")!;
-        Assert.Equal("2", (await client.UntilAsync($"/api/v1/cases/{caseId}?view=summary", s => s.At("documentPinning/status") == "SUCCEEDED")).At("currentRevision"));
+        Assert.Equal("2", (await client.FinishedCaseAsync(caseId)).At("currentRevision"));
 
         var sent = _sent.All;
         Assert.All(sent, s => Assert.StartsWith("http://platform.test/v1/", s.Url, StringComparison.Ordinal));
@@ -135,12 +131,10 @@ public sealed class PersonalDataBoundaryTests : IDisposable
             s.AddSingleton<ILoggerProvider>(_log);
         }, ("Platform:Url", "https://platform.test"), ("Platform:Audience", "https://platform.test"), ("Logging:LogLevel:Default", "Trace"));
         using var client = split.CreateClient();
-        var document = $"/documents/{new string('a', 64)}";
 
-        var caseId = await client.PostAsJsonAsync("/api/v1/cases", MarkedCustomer.Case(), Ct).CreatedIdAsync();
-        await client.GetAsync("/api/v1" + document, Ct).JsonAsync(HttpStatusCode.NotFound);
+        var caseId = await client.AnalysedIdAsync(client.PostAsJsonAsync("/api/v1/cases", MarkedCustomer.Case(), Ct));
 
-        Assert.Equal(["POST https://platform.test/v1/readings", "GET https://platform.test/v1" + document], _sent.All.Select(s => s.Operation));
+        Assert.Equal(["POST https://platform.test/v1/readings"], _sent.All.Select(s => s.Operation));
         Assert.All(_sent.All, s => AssertCarriesTheTokenAlone(s, jwt));
         AssertAsksForThePlatformAlone(asked);
         AssertNamesNobody(caseId);

@@ -1,4 +1,5 @@
 using System.Net;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Hosting.Host;
 using Aml.Infra.Platform;
 using Aml.Infra.PublicTextReading.Platform;
@@ -18,8 +19,8 @@ public sealed class RequestIdTests
     private static PlatformHost Platform(EveryLog log) =>
         new(s => s.AddSingleton<ILoggerProvider>(log), settings: ("Logging:LogLevel:" + typeof(RequestLineLogging).FullName, "Information"));
 
-    private static Task<string> LineAsync(EveryLog log, CancellationToken ct) =>
-        Wait.UntilAsync(() => Task.FromResult(log.Entries.FirstOrDefault(e => e.Contains("| Request getDocument: status 404", StringComparison.Ordinal))),
+    private static Task<string> LineAsync(EveryLog log, CancellationToken ct, string answered = "getDocument: status 404") =>
+        Wait.UntilAsync(() => Task.FromResult(log.Entries.FirstOrDefault(e => e.Contains("| Request " + answered, StringComparison.Ordinal))),
             e => e is not null, "the platform's request line", ct)!;
 
     private static async Task<HttpStatusCode> GetAsync(HttpClient client, string? requestId, CancellationToken ct)
@@ -90,14 +91,13 @@ public sealed class RequestIdTests
             b.ConfigureTestServices(s => s.AddSingleton<ILoggerProvider>(bankLog)
                 .AddHttpClient(PlatformNewsStageReadings.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => platform.Server.CreateHandler()));
         });
-        using var client = split.CreateClient();
 
-        using var page = await client.GetAsync($"/api/v1/documents/{UnknownDocument}", ct);
+        var settled = await split.Services.GetRequiredService<IPublicDocuments>().GetAllAsync([DocumentId.Parse(UnknownDocument)], TimeSpan.Zero, ct).ToListAsync(ct);
 
-        Assert.Equal(HttpStatusCode.NotFound, page.StatusCode);
-        var sent = Assert.Single(bankLog.Entries, e => e.Contains("| Platform getDocument: sending request ", StringComparison.Ordinal));
+        Assert.Null(Assert.Single(settled).Record);
+        var sent = Assert.Single(bankLog.Entries, e => e.Contains("| Platform getDocuments: sending request ", StringComparison.Ordinal));
         var id = sent.Split("RequestId=")[1][..32];
         Assert.True(PlatformRequestIds.IsWellFormed(id), sent);
-        Assert.Contains($"| Request getDocument: status 404, caller (null), request id {id} |", await LineAsync(platformLog, ct), StringComparison.Ordinal);
+        Assert.Contains($"| Request getDocuments: status 200, caller (null), request id {id} |", await LineAsync(platformLog, ct, "getDocuments: status 200"), StringComparison.Ordinal);
     }
 }

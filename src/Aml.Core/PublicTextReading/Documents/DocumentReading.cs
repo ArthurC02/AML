@@ -49,14 +49,6 @@ public record DocumentRecord(
     public bool OpensOnlyWithLogin() => PageHosts.OpensOnlyWithLogin(Url) || (FinalUrl is { } landed && PageHosts.OpensOnlyWithLogin(landed));
 
     public DocumentReceipt Receipt() => new(DocumentId, Url, Status, RequestedAt, Problem, FetchedAt);
-
-    public DocumentRecord Summary() => this with
-    {
-        Text = null,
-        Model = null,
-        OtherEvents = OtherEvents is null ? null : [],
-        Persons = Persons?.Select(p => p with { Identifiers = [], StatedAge = null, StatedBirthDates = [], StatedGender = null, Events = [] }).ToList(),
-    };
 }
 
 public enum PublicationSource { Metadata, Text, Missing, UpdateDate }

@@ -62,11 +62,12 @@ internal sealed class LookupJobs
     public const string Name = "張文華";
 
     private readonly SqliteDatabase _db;
+    private readonly ICaseStore _cases;
 
     public LookupJobs(SqliteDatabase db, ICaseStore cases, CaseService analyses, TimeProvider clock, Func<IJudgmentLookupStore, IJudgmentLookupStore>? store = null,
         IJudgmentLookup? platform = null)
     {
-        _db = db;
+        (_db, _cases) = (db, cases);
         Store = new JudgmentLookupStore(db);
         var caseFiles = new TxtCaseReader();
         Job = new CaseLookupJob(store?.Invoke(Store) ?? Store, Documents, new(cases, analyses, caseFiles), caseFiles, new(), new(TimeSpan.FromHours(4), TimeSpan.Zero), clock, platform ?? Platform);
@@ -96,7 +97,8 @@ internal sealed class LookupJobs
         Platform.Found = Platform.Found with { Judgments = [.. judgments.Select(j => j.JudgmentId!)] };
     }
 
-    public async Task<JudgmentLookupRun> SubmitAsync(CaseId caseId, CancellationToken ct) => (await Job.SubmitAsync(caseId, ct))!;
+    public async Task<JudgmentLookupRun> SubmitAsync(CaseId caseId, CancellationToken ct) =>
+        await Job.QueueAsync(new(Guid.NewGuid().ToString()), (await _cases.GetAsync(caseId, ct))!, ct);
 
     public async Task<JobOutcome> RunAsync(JudgmentLookupRun run, CancellationToken ct)
     {

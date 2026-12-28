@@ -24,7 +24,7 @@ public sealed class NewsModelWarmUpTests : ServiceTestBase
 
     private static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    private CaseService Service(INewsModel model, FakeStageReader llm) =>
+    private CaseRuns Service(INewsModel model, FakeStageReader llm) =>
         TestCases.Service(_cases, new ManualTimeProvider(T0), TestCases.Reading(new ManualTimeProvider(T0), model, new FakeStageReader("classifier", LegalStage.Indicted), llm));
 
     private static async Task<bool> Completes(Task task, CancellationToken ct)

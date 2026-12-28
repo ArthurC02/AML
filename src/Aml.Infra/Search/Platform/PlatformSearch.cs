@@ -18,7 +18,7 @@ public sealed class PlatformSearch(PlatformCall platform, string path, Action<in
     public async Task<GroundingAnswer> SearchAsync(string query, int count, CancellationToken ct)
     {
         using var message = PlatformCall.Request(HttpMethod.Post, path, JsonSerializer.Serialize(new SearchWebRequest(query, count), PlatformJson.Outbound));
-        var answer = (await platform.AskAsync<SearchWebResponse>(message, Operation, observe, ct).ConfigureAwait(false))!;
+        var answer = await platform.AskAsync<SearchWebResponse>(message, Operation, observe, ct).ConfigureAwait(false);
         if (Unfaithful(answer, count) is { } at) throw PlatformAnswer.Refused(SearchWeb, at);
         return new GroundingAnswer(answer.Results, answer.AllowedHosts, answer.SearchSuggestions);
     }

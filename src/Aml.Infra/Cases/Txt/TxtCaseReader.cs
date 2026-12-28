@@ -4,6 +4,7 @@ using Aml.Core.Cases;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel.Ids;
+using Aml.Infra.SharedKernel;
 using Aml.Services.Ports;
 
 namespace Aml.Infra.Cases.Txt;
@@ -13,6 +14,8 @@ public sealed class TxtCaseReader : ICaseInputFiles
     CaseInput ICaseInputFiles.Read(IReadOnlyDictionary<string, string> files) => ReadFiles(files);
 
     CaseInput ICaseInputFiles.Read(IReadOnlyDictionary<string, byte[]> files) => ReadFiles(files);
+
+    IReadOnlyDictionary<string, string> ICaseInputFiles.Texts(IReadOnlyDictionary<string, byte[]> files) => files.ToDictionary(f => f.Key, f => TextFiles.Decode(f.Value, out _));
 
     void ICaseInputFiles.RequireFilesOfTableRows(CaseInput input, IEnumerable<string> requestFileNames) => RequireFilesOfTableRows(input, requestFileNames);
 

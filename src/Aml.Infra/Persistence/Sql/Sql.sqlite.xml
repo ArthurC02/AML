@@ -49,6 +49,42 @@
       ]]></sql>
     </statement>
 
+    <statement id="Case.Standing" kind="Select">
+      <description>One Case and its work (the view case_work). One statement, so all of it is of one moment.</description>
+      <sql><![CDATA[
+        SELECT c.case_id, c.subject_ref, c.trigger_event_id, c.case_status,
+               c.current_revision, c.effective_revision, c.created_at, c.updated_at,
+               w.has_open_work, w.error_code, w.completed_at, w.of_analysis
+        FROM aml_case c
+        JOIN case_work w ON w.case_id = c.case_id
+        WHERE c.case_id = @caseId
+      ]]></sql>
+    </statement>
+
+    <statement id="Case.Finish" kind="Insert">
+      <description>The one place a finish is written: in the transaction that ends a job of the Case, when no other job of it waits or runs, with the error code of the failed job that ended it (the view case_work, which progress reads too). SQLite has one writer, so finish_number, one above the last, becomes readable in its order.</description>
+      <sql><![CDATA[
+        INSERT INTO case_finish (case_id, revision, problem, finished_at)
+        SELECT c.case_id, c.effective_revision, w.error_code, (SELECT MAX(j.completed_at) FROM job j WHERE j.case_id = c.case_id)
+        FROM aml_case c
+        JOIN case_work w ON w.case_id = c.case_id
+        WHERE c.case_id = @caseId AND NOT w.has_open_work
+      ]]></sql>
+    </statement>
+
+    <statement id="Case.Finishes" kind="Select">
+      <description>The finishes after one number, oldest first, each with its Case's trigger event and the result of the revision then effective.</description>
+      <sql><![CDATA[
+        SELECT f.finish_number, f.case_id, c.trigger_event_id, a.case_result, f.revision, f.problem, f.finished_at
+        FROM case_finish f
+        JOIN aml_case c ON c.case_id = f.case_id
+        LEFT JOIN case_analysis a ON a.case_id = f.case_id AND a.revision = f.revision
+        WHERE f.finish_number > @after
+        ORDER BY f.finish_number
+        LIMIT @limit
+      ]]></sql>
+    </statement>
+
     <statement id="Case.GetByTrigger" kind="Select">
       <description>Idempotency lookup: one Case per trigger event and subject.</description>
       <sql><![CDATA[
@@ -181,29 +217,35 @@
     </statement>
 
     <statement id="Job.Enqueue" kind="Insert">
-      <description>New job; a duplicate idempotency key or job id raises a unique or primary key violation (item already queued: each job id is a fresh v7 GUID or a hash of its key, so an id already there is this job, never an error hidden). case_id is set for a job that works on a Case from its start (PIN_CASE_DOCUMENTS), else NULL until the job completes.</description>
+      <description>New job; a duplicate idempotency key or job id raises a unique or primary key violation (item already queued: each job id is a fresh v7 GUID or a hash of its key, so an id already there is this job, never an error hidden). case_id is the Case the job works on; NULL for a FETCH_PAGE, which belongs to no Case.</description>
       <sql><![CDATA[
-        INSERT INTO job (job_id, job_type, batch_id, idempotency_key, case_id, payload, status, attempt_count, next_attempt_at, created_at)
-        VALUES (@jobId, @jobType, @batchId, @idempotencyKey, @caseId, @payload, 'PENDING', 0, @now, @now)
+        INSERT INTO job (job_id, job_type, idempotency_key, case_id, payload, status, attempt_count, next_attempt_at, created_at)
+        VALUES (@jobId, @jobType, @idempotencyKey, @caseId, @payload, 'PENDING', 0, @now, @now)
       ]]></sql>
     </statement>
 
-    <statement id="Job.GiveUpKey" kind="Update">
-      <description>A dead-lettered ANALYZE_CASE gives its idempotency key to the same item submitted again. It stays DEAD_LETTER in its batch, without the key and the payload (the customer's input, replaced by the new item's), and Job.Rerun leaves it. A PIN_CASE_DOCUMENTS gives its key to the Case's next one unless it is still PENDING: that one will read the Case's latest input when it runs, while a RUNNING one may have read it already. It keeps its payload, so one whose lease expires still runs.</description>
+    <statement id="Job.SupersedeAnalyses" kind="Update">
+      <description>New files for a Case replace those of every ANALYZE_CASE of it that did not succeed, waiting, running or dead: it ends without its payload (the customer's input), so a running one can no longer write its revision (its lease is gone) and Job.RerunAnalysis leaves it.</description>
       <sql><![CDATA[
         UPDATE job
-        SET idempotency_key = NULL, payload = CASE WHEN job_type = 'ANALYZE_CASE' THEN NULL ELSE payload END
-        WHERE idempotency_key = @idempotencyKey
-          AND (job_type = 'ANALYZE_CASE' AND status = 'DEAD_LETTER' OR job_type = 'PIN_CASE_DOCUMENTS' AND status <> 'PENDING')
+        SET status = 'DEAD_LETTER', error_code = 'INPUT_SUPERSEDED', completed_at = @now, payload = NULL, lease_owner = NULL, lease_expiry = NULL
+        WHERE case_id = @caseId AND job_type = 'ANALYZE_CASE' AND status <> 'SUCCEEDED' AND payload IS NOT NULL
       ]]></sql>
     </statement>
 
-    <statement id="Job.GetByKey" kind="Select">
-      <description>The job queued under one idempotency key (unique index uq_job_idempotency) and its batch: a Case's PIN_CASE_DOCUMENTS job.</description>
+    <statement id="Job.CountOpenOfCase" kind="Select">
+      <description>The jobs of one Case still waiting or running, by ix_job_case: none means the Case is finished.</description>
       <sql><![CDATA[
-        SELECT job_id, idempotency_key, status, attempt_count, case_id, analysis_revision, error_code, completed_at, created_at, batch_id
-        FROM job
-        WHERE idempotency_key = @idempotencyKey
+        SELECT COUNT(*) FROM job WHERE case_id = @caseId AND status IN ('PENDING', 'RUNNING')
+      ]]></sql>
+    </statement>
+
+    <statement id="Job.RerunAnalysis" kind="Update">
+      <description>A Case goes on: its dead ANALYZE_CASE that still holds the files sent gets a fresh retry budget. No row when its last analysis succeeded.</description>
+      <sql><![CDATA[
+        UPDATE job
+        SET status = 'PENDING', attempt_count = 0, release_count = 0, next_attempt_at = @now, error_code = NULL, completed_at = NULL
+        WHERE case_id = @caseId AND job_type = 'ANALYZE_CASE' AND status = 'DEAD_LETTER' AND payload IS NOT NULL
       ]]></sql>
     </statement>
 
@@ -224,13 +266,14 @@
     </statement>
 
     <statement id="Job.Complete" kind="Update">
-      <description>Success, with lineage to the Case and revision. Only the lease owner may finish the job. An ANALYZE_CASE's payload, the customer's whole input, is cleared: nothing reads it after success (the Case's input is in case_input). The other payloads hold no customer data and stay.</description>
+      <description>Success, with the revision the job wrote. Only the lease owner may finish the job. Returns its status and Case, for the finish of the Case. An ANALYZE_CASE's payload, the customer's whole input, is cleared: nothing reads it after success (the Case's input is in case_input). The other payloads hold no customer data and stay.</description>
       <sql><![CDATA[
         UPDATE job
-        SET status = 'SUCCEEDED', case_id = @caseId, analysis_revision = @revision, completed_at = @now,
+        SET status = 'SUCCEEDED', analysis_revision = @revision, completed_at = @now,
             lease_owner = NULL, lease_expiry = NULL, error_code = NULL,
             payload = CASE WHEN job_type = 'ANALYZE_CASE' THEN NULL ELSE payload END
         WHERE job_id = @jobId AND lease_owner = @leaseOwner AND status = 'RUNNING'
+        RETURNING status, case_id
       ]]></sql>
     </statement>
 
@@ -241,6 +284,7 @@
         SET status = @status, next_attempt_at = @nextAttemptAt, error_code = @errorCode, completed_at = @completedAt,
             lease_owner = NULL, lease_expiry = NULL
         WHERE job_id = @jobId AND lease_owner = @leaseOwner AND status = 'RUNNING'
+        RETURNING status, case_id
       ]]></sql>
     </statement>
 
@@ -255,7 +299,7 @@
     </statement>
 
     <statement id="Job.Release" kind="Update">
-      <description>The host is stopping: back to PENDING at once, and the interrupted attempt does not count, up to @maxReleases times; a job interrupted more often than that (one that keeps the host from stopping cleanly) spends its attempts and dead-letters (RELEASE_LIMIT) once they are spent. Returns the new status; no row when the caller no longer owns the lease.</description>
+      <description>The host is stopping: back to PENDING at once, and the interrupted attempt does not count, up to @maxReleases times; a job interrupted more often than that (one that keeps the host from stopping cleanly) spends its attempts and dead-letters (RELEASE_LIMIT) once they are spent. Returns the new status and the job's Case; no row when the caller no longer owns the lease.</description>
       <sql><![CDATA[
         UPDATE job
         SET status = CASE WHEN release_count >= @maxReleases AND attempt_count >= @maxAttempts THEN 'DEAD_LETTER' ELSE 'PENDING' END,
@@ -264,51 +308,19 @@
             attempt_count = attempt_count - CASE WHEN release_count < @maxReleases THEN 1 ELSE 0 END,
             release_count = release_count + 1, next_attempt_at = @now, lease_owner = NULL, lease_expiry = NULL
         WHERE job_id = @jobId AND lease_owner = @leaseOwner AND status = 'RUNNING'
-        RETURNING status
+        RETURNING status, case_id
       ]]></sql>
     </statement>
 
     <statement id="Job.ReclaimExpired" kind="Update">
-      <description>Jobs whose worker died: back to PENDING after a retry delay (a job that crashed its worker must not crash the next one at once), or DEAD_LETTER when the retry budget is spent. Returns each changed job's new status.</description>
+      <description>Jobs whose worker died: back to PENDING after a retry delay (a job that crashed its worker must not crash the next one at once), or DEAD_LETTER when the retry budget is spent. Returns each changed job's new status and its Case.</description>
       <sql><![CDATA[
         UPDATE job
         SET status = CASE WHEN attempt_count >= @maxAttempts THEN 'DEAD_LETTER' ELSE 'PENDING' END,
             completed_at = CASE WHEN attempt_count >= @maxAttempts THEN @now ELSE NULL END,
             error_code = 'LEASE_EXPIRED', lease_owner = NULL, lease_expiry = NULL, next_attempt_at = @retryAt
         WHERE status = 'RUNNING' AND lease_expiry < @now
-        RETURNING status
-      ]]></sql>
-    </statement>
-
-    <statement id="Job.ListItems" kind="Select">
-      <description>Items of one batch in the given statuses, keyset-paged by (created_at, job_id).</description>
-      <sql><![CDATA[
-        SELECT job_id, idempotency_key, status, attempt_count, case_id, analysis_revision, error_code, completed_at, created_at, batch_id
-        FROM job
-        WHERE batch_id = @batchId
-          AND status IN @statuses
-          AND (@afterAt IS NULL OR created_at > @afterAt OR (created_at = @afterAt AND job_id > @afterId))
-        ORDER BY created_at, job_id
-        LIMIT @limit
-      ]]></sql>
-    </statement>
-
-    <statement id="Job.Counts" kind="Select">
-      <description>Items of one batch per status.</description>
-      <sql><![CDATA[
-        SELECT status, COUNT(*) AS items
-        FROM job
-        WHERE batch_id = @batchId
-        GROUP BY status
-      ]]></sql>
-    </statement>
-
-    <statement id="Job.Rerun" kind="Update">
-      <description>Operator re-run: dead-lettered items get a fresh retry budget; one that gave up its key (Job.GiveUpKey) has a newer job.</description>
-      <sql><![CDATA[
-        UPDATE job
-        SET status = 'PENDING', attempt_count = 0, release_count = 0, next_attempt_at = @now, error_code = NULL, completed_at = NULL
-        WHERE batch_id = @batchId AND status = 'DEAD_LETTER' AND idempotency_key IS NOT NULL
+        RETURNING status, case_id
       ]]></sql>
     </statement>
   </module>
@@ -373,7 +385,7 @@
     <statement id="Document.GetDocuments" kind="Select">
       <description>The documents received by URL of the given ids, by the primary key, each with its latest fetch.</description>
       <sql><![CDATA[
-        SELECT p.document_id, p.canonical_url, p.status, p.problem, p.requested_at, p.job_id, p.batch_id, p.final_url, p.media_type,
+        SELECT p.document_id, p.canonical_url, p.status, p.problem, p.requested_at, p.job_id, p.final_url, p.media_type,
                p.title, p.fetched_at, p.content_hash, p.main_text, p.reading_json, p.published_on, p.published_on_source
         FROM document p
         WHERE p.document_id IN @documentIds
@@ -392,8 +404,8 @@
     <statement id="Document.InsertDocument" kind="Insert">
       <description>A document received for the first time, queued under its fetch job; transient (1) when a grounding search submitted it, with its latest request, from which its bound counts. A primary key violation: the document is already there.</description>
       <sql><![CDATA[
-        INSERT INTO document (document_id, canonical_url, status, requested_at, job_id, batch_id, transient, last_requested_at)
-        VALUES (@documentId, @canonicalUrl, 'PENDING', @now, @jobId, @batchId, @transient, CASE WHEN @transient THEN @now END)
+        INSERT INTO document (document_id, canonical_url, status, requested_at, job_id, transient, last_requested_at)
+        VALUES (@documentId, @canonicalUrl, 'PENDING', @now, @jobId, @transient, CASE WHEN @transient THEN @now END)
       ]]></sql>
     </statement>
 
@@ -452,13 +464,13 @@
       <description>A known document queued again under a new fetch job; the previous fetch stays until the new one is stored. No row when the document is unknown or already under this job.</description>
       <sql><![CDATA[
         UPDATE document
-        SET status = 'PENDING', problem = NULL, requested_at = @now, job_id = @jobId, batch_id = @batchId
+        SET status = 'PENDING', problem = NULL, requested_at = @now, job_id = @jobId
         WHERE document_id = @documentId AND (job_id IS NULL OR job_id <> @jobId)
       ]]></sql>
     </statement>
 
     <statement id="Document.SaveDocument" kind="Update">
-      <description>A fetch outcome; only the job the document is queued under may store one, so a late earlier job never overwrites a newer fetch; never over a document the job already stored READ or REFUSED, the job's result, which a retry of it does not replace (a document queued again under a new job is PENDING, and FAILED is met only by a rerun).</description>
+      <description>A fetch outcome; only the job the document is queued under may store one, so a late earlier job never overwrites a newer fetch; never over a document the job already stored READ or REFUSED, the job's result, which a retry of it does not replace (a document queued again under a new job is PENDING, and FAILED ends its job).</description>
       <sql><![CDATA[
         UPDATE document
         SET status = @status, problem = @problem, final_url = @finalUrl, media_type = @mediaType, title = @title, fetched_at = @fetchedAt,
@@ -552,18 +564,6 @@
           AND job_id IN (SELECT j.job_id FROM job j WHERE j.job_type = 'SEARCH_WEB' AND j.status = 'DEAD_LETTER')
       ]]></sql>
     </statement>
-
-    <statement id="Search.RequeueRerun" kind="Update">
-      <description>Run by the search store, as a job owner, in the job store's rerun write, before Job.Rerun: each FAILED search run of a dead-lettered SEARCH_WEB job of the batch goes back to WAITING when it had searched, else QUEUED, its problem and completion cleared.</description>
-      <sql><![CDATA[
-        UPDATE search_run
-        SET status = CASE WHEN json_extract(run_json, '$.searchedAt') IS NULL THEN 'QUEUED' ELSE 'WAITING' END,
-            problem = NULL,
-            completed_at = NULL
-        WHERE status = 'FAILED'
-          AND job_id IN (SELECT j.job_id FROM job j WHERE j.batch_id = @batchId AND j.job_type = 'SEARCH_WEB' AND j.status = 'DEAD_LETTER')
-      ]]></sql>
-    </statement>
   </module>
 
   <module name="JudgmentLookup">
@@ -614,16 +614,6 @@
             completed_at = (SELECT j.completed_at FROM job j WHERE j.job_id = judgment_lookup_run.job_id)
         WHERE status = 'QUEUED'
           AND job_id IN (SELECT j.job_id FROM job j WHERE j.job_type = 'LOOK_UP_JUDGMENTS' AND j.status = 'DEAD_LETTER')
-      ]]></sql>
-    </statement>
-
-    <statement id="JudgmentLookup.RequeueRerun" kind="Update">
-      <description>Run by the lookup store, as a job owner, in the job store's rerun write, before Job.Rerun: each FAILED lookup of a dead-lettered LOOK_UP_JUDGMENTS job of the batch goes back to QUEUED, its problem and completion cleared.</description>
-      <sql><![CDATA[
-        UPDATE judgment_lookup_run
-        SET status = 'QUEUED', problem = NULL, completed_at = NULL
-        WHERE status = 'FAILED'
-          AND job_id IN (SELECT j.job_id FROM job j WHERE j.batch_id = @batchId AND j.job_type = 'LOOK_UP_JUDGMENTS' AND j.status = 'DEAD_LETTER')
       ]]></sql>
     </statement>
   </module>

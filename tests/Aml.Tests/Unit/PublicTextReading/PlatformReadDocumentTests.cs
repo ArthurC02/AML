@@ -88,7 +88,7 @@ public class PlatformReadDocumentTests
     {
         var twice = ReadDocuments.Rich().ToJsonString().Replace("\"readBy\":\"RULE_READ\"", "\"readBy\":\"RULE_READ\",\"readBy\":\"MODEL_READ\"", StringComparison.Ordinal);
 
-        Assert.Equal("The platform's getDocument answer holds no valid value at $.document.persons[0].readBy.", (await Assert.ThrowsAsync<PlatformUnavailableException>(() => GetAsync(twice))).Message);
+        Assert.Equal("The platform's getDocuments answer holds no valid value at $.document.persons[0].readBy.", (await Assert.ThrowsAsync<PlatformUnavailableException>(() => GetAsync(twice))).Message);
     }
 
     private static Task<DocumentRecord?> GetJudgment(DocumentId documentId)

@@ -45,15 +45,16 @@ public sealed class PlatformSplitTests
         await using var platform = new PlatformHost(models);
         var counted = new FailingPlatform(failures: 0, platform.Server.CreateHandler());
         await using var bank = new ApiHost();
+        await using var other = new ApiHost();
         var clock = new ManualTimeProvider(T0);
         await using var split = bank.OnPlatform(counted).With(s => s.AddSingleton<TimeProvider>(clock));
-        await using var one = bank.With(s => models(s.AddSingleton<TimeProvider>(clock)));
+        await using var one = other.With(s => models(s.AddSingleton<TimeProvider>(clock)));
         using var viaPlatform = split.CreateClient();
-        var splitId = await viaPlatform.PostCaseAsync("s-split", files).CreatedIdAsync();
+        var splitId = await viaPlatform.AnalysedIdAsync(viaPlatform.PostCaseAsync("s-split", files));
         using var inProcess = one.CreateClient();
-        var oneId = await inProcess.PostCaseAsync("s-one", files).CreatedIdAsync();
+        var oneId = await inProcess.AnalysedIdAsync(inProcess.PostCaseAsync("s-one", files));
         Assert.Null(split.Services.GetService<INewsModel>());
-        return (await split.AnalysisAsync(splitId), await split.AnalysisAsync(oneId), counted.Calls);
+        return (await split.AnalysisAsync(splitId), await one.AnalysisAsync(oneId), counted.Calls);
     }
 
     private static void AssertSameAnalysis(AnalysisRecord one, AnalysisRecord split)

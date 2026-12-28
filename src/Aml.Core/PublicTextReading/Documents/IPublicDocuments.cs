@@ -9,8 +9,6 @@ public interface IDocumentSubmission
 
 public interface IPublicDocuments : IDocumentSubmission
 {
-    Task<DocumentRecord?> GetAsync(DocumentId documentId, CancellationToken ct);
-
     IAsyncEnumerable<SettledDocument> GetAllAsync(IReadOnlyList<DocumentId> documentIds, TimeSpan wait, CancellationToken ct);
 
     public const int MaxWaitedDocumentIds = 500;

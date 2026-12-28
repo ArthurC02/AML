@@ -46,10 +46,18 @@ CREATE TABLE analysis_quality (
     CONSTRAINT fk_quality_analysis FOREIGN KEY (case_id, revision) REFERENCES case_analysis (case_id, revision)
 );
 
+CREATE TABLE case_finish (
+    finish_number INTEGER NOT NULL PRIMARY KEY,
+    case_id       TEXT    NOT NULL,
+    revision      INTEGER NULL,
+    problem       TEXT    NULL,
+    finished_at   TEXT    NOT NULL,
+    CONSTRAINT fk_finish_case FOREIGN KEY (case_id) REFERENCES aml_case (case_id)
+);
+
 CREATE TABLE job (
     job_id            TEXT    NOT NULL PRIMARY KEY,
     job_type          TEXT    NOT NULL,
-    batch_id          TEXT    NULL,
     idempotency_key   TEXT    NULL,
     case_id           TEXT    NULL,
     analysis_revision INTEGER NULL,
@@ -65,9 +73,20 @@ CREATE TABLE job (
     payload           TEXT    NULL
 );
 CREATE UNIQUE INDEX uq_job_idempotency ON job (idempotency_key);
-CREATE INDEX ix_job_batch_status ON job (batch_id, status);
-CREATE INDEX ix_job_batch_order ON job (batch_id, created_at, job_id);
+CREATE INDEX ix_job_case ON job (case_id, status) WHERE case_id IS NOT NULL;
 CREATE INDEX ix_job_claim ON job (status, created_at, next_attempt_at);
+
+CREATE VIEW case_work AS
+SELECT c.case_id,
+       EXISTS (SELECT 1 FROM job o WHERE o.case_id = c.case_id AND o.status IN ('PENDING', 'RUNNING')) AS has_open_work,
+       f.error_code, f.completed_at, f.job_type = 'ANALYZE_CASE' AS of_analysis
+FROM aml_case c
+LEFT JOIN job f ON f.job_id =
+  (SELECT j.job_id FROM job j
+   WHERE j.case_id = c.case_id AND j.status = 'DEAD_LETTER'
+     AND CASE WHEN j.job_type = 'ANALYZE_CASE' THEN j.payload IS NOT NULL ELSE j.created_at >= c.updated_at END
+   ORDER BY j.job_type = 'ANALYZE_CASE' DESC, j.completed_at DESC
+   LIMIT 1);
 
 CREATE TABLE list_profile (
     profile_id   TEXT    NOT NULL,
@@ -85,7 +104,6 @@ CREATE TABLE document (
     problem             TEXT    NULL,
     requested_at        TEXT    NOT NULL,
     job_id              TEXT    NULL,
-    batch_id            TEXT    NULL,
     final_url           TEXT    NULL,
     media_type          TEXT    NULL,
     title               TEXT    NULL,

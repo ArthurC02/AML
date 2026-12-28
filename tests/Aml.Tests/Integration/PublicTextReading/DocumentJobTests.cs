@@ -1,7 +1,5 @@
 using System.Net;
-using Aml.Core.Cases;
 using Aml.Core.PublicTextReading.Documents;
-using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Documents;
@@ -25,19 +23,13 @@ public sealed class DocumentJobTests : FetchedPagesTestBase
         Assert.Equal(1, await bankInPlatformMode.RunOnceAsync(ct));
 
         var platform = new JobDispatcher(_jobs, options, _clock, Documents().Fetcher);
-        var batches = new BatchService(_jobs, _clock);
-        var submitted = await batches.SubmitAsync([new BatchItemRequest("s-1", "e-1", CaseFiles())], ct);
+        var caseId = await _cases.QueueCaseAsync("s-1", "e-1", CaseFiles(), ct, T0);
         Assert.Equal(1, await platform.RunOnceAsync(ct));
 
-        foreach (var batchId in new[] { (await documents.StoredAsync(queued.DocumentId, ct)).BatchId!, submitted.BatchId })
-        {
-            var batch = (await batches.GetAsync(batchId, ct))!;
-            Assert.Equal((0, 0, 0, 1), (batch.Pending, batch.Running, batch.Succeeded, batch.DeadLetter));
-            var item = Assert.Single(batch.Items);
-            Assert.Equal((JobStatus.DeadLetter, "JOB_NOT_ON_THIS_HOST", 1, (CaseId?)null), (item.Status, item.ErrorCode, item.AttemptCount, item.CaseId));
-        }
+        JobItem[] dead = [await _db.JobAsync((await documents.StoredAsync(queued.DocumentId, ct)).JobId!, ct), await _db.AnalysisJobAsync(caseId, ct)];
+        Assert.All(dead, item => Assert.Equal((JobStatus.DeadLetter, "JOB_NOT_ON_THIS_HOST", 1), (item.Status, item.ErrorCode, item.AttemptCount)));
         Assert.Empty(_stub.Requested);
-        Assert.Empty(await _cases.SearchAsync(new CaseQuery("s-1", new TriggerEventId("e-1")), new(10), ct));
+        Assert.Equal(0, (await _cases.GetAsync(caseId, ct))!.CurrentRevision);
     }
 
     [Fact]
@@ -81,32 +73,12 @@ public sealed class DocumentJobTests : FetchedPagesTestBase
     }
 
     [Fact]
-    public async Task A_dead_document_job_rerun_leaves_the_document_failed_until_it_stores_its_outcome()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var documents = Documents();
-        var queued = await documents.StoredAsync((await documents.SubmitOneAsync(Url, transient: false, ct)).DocumentId, ct);
-        await new JobDispatcher(_jobs, new BatchOptions(), _clock, Analyses()).RunOnceAsync(ct);
-
-        Assert.Equal(1, await _jobs.RerunAsync(queued.BatchId!, _clock.GetUtcNow(), ct));
-        var pending = (await documents.GetAsync(queued.Record.DocumentId, ct))!;
-        Assert.Equal((DocumentStatus.Failed, "JOB_NOT_ON_THIS_HOST"), (pending.Status, pending.Problem));
-        Assert.Equal(DocumentStatus.Failed, (await documents.SubmitOneAsync(Url, transient: false, ct)).Status);
-
-        Assert.Equal(1, await Worker(documents).RunOnceAsync(ct));
-
-        var stored = await documents.StoredAsync(queued.Record.DocumentId, ct);
-        Assert.Equal((DocumentStatus.Read, (string?)null, queued.JobId, "王大明"), (stored.Record.Status, stored.Record.Problem, stored.JobId, Assert.Single(stored.Record.Persons!).Name));
-        Assert.Equal(JobStatus.Succeeded, Assert.Single(await _jobs.ListItemsAsync(queued.BatchId!, ct)).Status);
-    }
-
-    [Fact]
     public async Task A_fetch_page_job_whose_payload_cannot_be_read_is_dead_lettered()
     {
         var ct = TestContext.Current.CancellationToken;
-        await _jobs.EnqueueAsync("j1", JobTypes.FetchPage, "b1", "k1", "{\"documentId\":null}", T0, ct);
+        await _jobs.EnqueueAsync("j1", JobTypes.FetchPage, "k1", "{\"documentId\":null}", T0, ct);
         await Worker(Documents()).RunOnceAsync(ct);
-        var item = Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct));
+        var item = Assert.Single(await _db.JobsAsync(ct));
         Assert.Equal((JobStatus.DeadLetter, "INVALID_PAYLOAD"), (item.Status, item.ErrorCode));
     }
 
@@ -124,8 +96,8 @@ public sealed class DocumentJobTests : FetchedPagesTestBase
         var documents = Documents();
         var documentId = await ReadNowAsync(documents, Url, transient: true, ct);
         var otherId = DocumentId.Of("https://news.example.test/a/2");
-        await _jobs.EnqueueAsync("j-earlier", JobTypes.FetchPage, "b-earlier", $"{JobTypes.FetchPage}:{documentId}:2026-11-03", "{}", T0, ct);
-        await _jobs.EnqueueAsync("j-other", JobTypes.FetchPage, "b-other", $"{JobTypes.FetchPage}:{otherId}:2026-11-04", "{}", T0, ct);
+        await _jobs.EnqueueAsync("j-earlier", JobTypes.FetchPage, $"{JobTypes.FetchPage}:{documentId}:2026-11-03", "{}", T0, ct);
+        await _jobs.EnqueueAsync("j-other", JobTypes.FetchPage, $"{JobTypes.FetchPage}:{otherId}:2026-11-04", "{}", T0, ct);
         await using (var c = await _db.OpenAsync(ct))
             await c.ExecuteAsync("UPDATE job SET status = 'DEAD_LETTER' WHERE job_id = 'j-earlier'");
         Assert.Equal(3, await PageJobsAsync(ct));

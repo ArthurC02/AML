@@ -18,7 +18,7 @@ namespace Aml.Contracts.Json;
 public static class AmlJson
 {
     public static readonly IReadOnlyList<JsonConverter> Ids = [new DocumentIdText(), new ProfileKeyText(), new Text<CaseId>(t => new(t)), new Text<SearchId>(t => new(t)),
-        new Text<TriggerEventId>(t => new(t)), new Text<JobId>(t => new(t)), new Text<BatchId>(t => new(t)), new Text<IdempotencyKey>(t => new(t)),
+        new Text<TriggerEventId>(t => new(t)), new Text<JobId>(t => new(t)),
         new Text<ProfileId>(t => new(t)), new Text<LookupId>(t => new(t)), new Text<Finding>(Finding.Parse),
         new Text<JudgmentId>(t => JudgmentId.TryParse(t, out var id) ? id! : throw new JsonException("Not a judgment id."))];
 

@@ -7,7 +7,6 @@ using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Hosting.Host;
 using Aml.Services.Cases;
-using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Cases.Intake;
 using Aml.Services.Ports;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -23,6 +22,7 @@ internal static class CasesEndpoints
         var cases = app.MapGroup("/cases").DisableAntiforgery();
         cases.MapCreateCase();
         cases.MapReanalyzeCase();
+        cases.MapCaseProgress();
         cases.MapFindCases();
         cases.MapGetCase();
         cases.MapGetAlert();
@@ -34,25 +34,24 @@ internal static class CasesEndpoints
 
     private static void MapCreateCase(this RouteGroupBuilder cases) =>
         cases.MapPost("/", CreateCaseAsync)
-        .WithRequestBody(typeof(CaseUploadForm), typeof(BatchItemRequest))
-        .Produces<CaseSummary>(StatusCodes.Status201Created)
-        .Produces<CaseSummary>()
+        .WithRequestBody(typeof(CaseUploadForm), typeof(CreateCaseRequest))
+        .Produces<CaseSummary>(StatusCodes.Status202Accepted)
         .WithSummary(CasesEndpointWords.CreateSummary)
         .WithDescription(CasesEndpointWords.CreateDescription)
-        .WithExample(Examples.CaseSummary, "201", "200")
+        .WithExample(Examples.CaseQueued, "202")
         .WithName("createCase")
         .WithTags(Tags.Cases)
-        .ProducesProblems(400, 408, 409, 413, 503);
+        .ProducesProblems(400, 408, 413);
 
     private static void MapReanalyzeCase(this RouteGroupBuilder cases) =>
         cases.MapPost("/{caseId}/analyses", ReanalyzeCaseAsync)
         .WithRequestBody(typeof(ReanalysisForm))
-        .Produces<CaseSummary>()
+        .Produces<CaseSummary>(StatusCodes.Status202Accepted)
         .WithSummary(CasesEndpointWords.ReanalyzeSummary)
         .WithDescription(CasesEndpointWords.ReanalyzeDescription)
         .WithName("reanalyzeCase")
         .WithTags(Tags.Cases)
-        .ProducesProblems(400, 404, 408, 409, 413, 415, 503);
+        .ProducesProblems(400, 404, 408, 413, 415);
 
     private static void MapFindCases(this RouteGroupBuilder cases) =>
         cases.MapPost("/search", FindCasesAsync)
@@ -107,11 +106,7 @@ internal static class CasesEndpoints
     {
         var (sent, error) = request.HasFormContentType ? await CaseCreation.ReadFormAsync(request, ct) : await CaseCreation.ReadJsonAsync(request, ct);
         if (sent is null) return error!;
-        var (taken, refused) = await intake.CreateAsync(sent.SubjectRef, new TriggerEventId(sent.TriggerEventId), sent.Upload, ct);
-        if (taken is null) return CaseProblems.Documents(refused!);
-        if (!taken.Created) return View(taken.Summary);
-        request.HttpContext.Response.Headers.Location = $"{BusinessApi.Root}/cases/{taken.Summary.CaseId}";
-        return View(taken.Summary, StatusCodes.Status201Created);
+        return Accepted(request, await intake.CreateAsync(sent.Asked, sent.Upload, ct));
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Route handler: its parameters are bound from the request")]
@@ -120,12 +115,15 @@ internal static class CasesEndpoints
     {
         var form = await request.ReadFormAsync(ct);
         if (RequestFields.Unknown<ReanalysisForm>(form) is { } unknown) return unknown;
-        if (SearchListField(form, out var searchList) is { } searchError) return searchError;
-        var (sent, filesRefused) = await SentFilesAsync(files, ct);
-        if (sent is null) return filesRefused!;
-        var (summary, refused) = await intake.ReanalyzeAsync(caseId, new(sent, [.. form["documentIds"].OfType<string>()], searchList, PageUrls.None), ct);
-        if (refused is not null) return CaseProblems.Documents(refused);
-        return summary is null ? TypedResults.NotFound() : View(summary);
+        var (sent, refused) = await ReadUploadAsync(form, files, ct);
+        if (sent is null) return refused!;
+        return await intake.ReanalyzeAsync(caseId, sent, ct) is { } summary ? Accepted(request, summary) : TypedResults.NotFound();
+    }
+
+    internal static JsonHttpResult<CaseSummary> Accepted(HttpRequest request, CaseSummary summary)
+    {
+        request.HttpContext.Response.Headers.Location = $"{BusinessApi.Root}/cases/{summary.CaseId}";
+        return TypedResults.Json(summary, AmlJson.Options, statusCode: StatusCodes.Status202Accepted);
     }
 
     private static async Task<Results<JsonHttpResult<CasePage>, ProblemHttpResult>> FindCasesAsync(FindCasesRequest request, StoredCases stored, CancellationToken ct)
@@ -182,12 +180,11 @@ internal static class CasesEndpoints
 
     private static string? NullIfEmpty(string? s) => string.IsNullOrEmpty(s) ? null : s;
 
-    private static JsonHttpResult<T> View<T>(T value, int status = StatusCodes.Status200OK) => TypedResults.Json(value, AmlJson.Options, statusCode: status);
+    internal static JsonHttpResult<T> View<T>(T value) => TypedResults.Json(value, AmlJson.Options, statusCode: StatusCodes.Status200OK);
 }
 
-internal sealed record CaseUploadForm(string SubjectRef, string TriggerEventId, IFormFileCollection Files, IReadOnlyList<string>? DocumentIds, bool? SearchList,
-    IReadOnlyList<string>? PageUrls);
+internal sealed record CaseUploadForm(string SubjectRef, string TriggerEventId, IFormFileCollection Files, bool? SearchList, IReadOnlyList<string>? PageUrls);
 
 internal sealed record FindCasesRequest(string? SubjectRef, string? TriggerEventId, int? PageSize, string? PageToken);
 
-internal sealed record ReanalysisForm(IFormFileCollection Files, IReadOnlyList<string>? DocumentIds, bool? SearchList);
+internal sealed record ReanalysisForm(IFormFileCollection Files, bool? SearchList, IReadOnlyList<string>? PageUrls);

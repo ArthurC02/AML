@@ -18,7 +18,7 @@ public class CaseViewsTests
     [Fact]
     public void A_case_without_an_effective_revision_leaves_effective_out()
     {
-        var json = JsonSerializer.SerializeToElement(new CaseDetail(CaseRevisions.Opened("c1"), null, "/api/v1/cases/c1/revisions", CaseProgress.BeforeAnalysis(CaseRevisions.Opened("c1"))), AmlJson.Options);
+        var json = JsonSerializer.SerializeToElement(new CaseDetail(CaseRevisions.Opened("c1"), null, "/api/v1/cases/c1/revisions", new(ProgressState.Running, null, ReportedCase.T0)), AmlJson.Options);
         Assert.Equal(["case", "revisions", "progress"], json.EnumerateObject().Select(p => p.Name));
     }
 

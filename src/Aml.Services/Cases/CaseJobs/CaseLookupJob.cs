@@ -33,18 +33,12 @@ public sealed class CaseLookupJob(IJudgmentLookupStore store, IPublicDocuments d
 {
     public string JobType => JobTypes.LookUpJudgments;
 
-    public async Task<JudgmentLookupRun?> SubmitAsync(CaseId caseId, CancellationToken ct)
-    {
-        if (await reanalysis.AnalyzedCaseAsync(caseId, ct).ConfigureAwait(false) is not { } basis) return null;
-        return await QueueAsync(new(Guid.NewGuid().ToString()), basis, ct).ConfigureAwait(false);
-    }
-
-    internal async Task<JudgmentLookupRun> QueueAsync(LookupId lookupId, CaseRecord basis, CancellationToken ct)
+    public async Task<JudgmentLookupRun> QueueAsync(LookupId lookupId, CaseRecord basis, CancellationToken ct)
     {
         if (await store.GetAsync(lookupId, ct).ConfigureAwait(false) is { } queued) return queued;
-        var job = new NewJob(new JobId(Guid.CreateVersion7().ToString()), JobType, new BatchId(Guid.CreateVersion7().ToString()), new IdempotencyKey($"{JobType}:{lookupId}"),
-            JsonSerializer.Serialize(new LookupJob(lookupId), AmlJson.Options));
-        var run = new JudgmentLookupRun(lookupId, basis.CaseId, LookupRunStatus.Queued, null, job.JobId, job.BatchId, clock.GetUtcNow(), basis.CurrentRevision);
+        var job = new NewJob(new JobId(Guid.CreateVersion7().ToString()), JobType, new IdempotencyKey($"{JobType}:{lookupId}"),
+            JsonSerializer.Serialize(new LookupJob(lookupId), AmlJson.Options), basis.CaseId);
+        var run = new JudgmentLookupRun(lookupId, basis.CaseId, LookupRunStatus.Queued, null, job.JobId, clock.GetUtcNow(), basis.CurrentRevision);
         await store.QueueAsync(run, job, ct).ConfigureAwait(false);
         return run;
     }
@@ -55,7 +49,7 @@ public sealed class CaseLookupJob(IJudgmentLookupStore store, IPublicDocuments d
         using var activity = AmlTelemetry.Source.StartActivity("LookUpJudgments");
         activity?.SetTag("aml.lookup_id", job.LookupId.ToString());
         var run = await store.GetAsync(job.LookupId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Lookup {job.LookupId} is not stored");
-        if (run.Status is LookupRunStatus.Completed or LookupRunStatus.NotSupported) return new JobOutcome.Done(run.CaseId, run.Revision);
+        if (run.Status is LookupRunStatus.Completed or LookupRunStatus.NotSupported) return new JobOutcome.Done(run.Revision);
         var basis = await reanalysis.BasisAsync(run.CaseId, ct).ConfigureAwait(false);
         var (result, revision) = await WrittenAsync(run, basis, ct).ConfigureAwait(false) ?? await LookUpAsync(run, basis, attempt, ct).ConfigureAwait(false);
         run = run with
@@ -67,7 +61,7 @@ public sealed class CaseLookupJob(IJudgmentLookupStore store, IPublicDocuments d
         };
         await attempt.BeforeWrite().ConfigureAwait(false);
         if (!await store.SaveAsync(run, attempt.LeaseOwner, ct).ConfigureAwait(false)) throw new InvalidOperationException($"Lookup {run.LookupId}: its job lost its lease");
-        return new JobOutcome.Done(run.CaseId, revision);
+        return new JobOutcome.Done(revision);
     }
 
     public JobOutcome? Outcome(Exception e) => CaseDocumentReanalysis.Outcome(e);

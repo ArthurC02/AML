@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using Aml.Core.Cases.Assessment;
-using Aml.Core.Cases.JudgmentLookups;
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel;
@@ -11,47 +10,39 @@ public sealed record SourceNotChecked(
     [property: Description("未查完的來源")] CaseSource Source,
     [property: Description("原因代碼，見 /api/v1/codes：ADVERSE_NEWS 為 DOCUMENT_OUTCOME、UNREAD_NEWS，JUDGMENTS 為 JUDGMENT_LOOKUP_GAP、LOOKUP_INCOMPLETE，WEB_SEARCH 為 SEARCH_QUERY_OUTCOME、DOCUMENT_OUTCOME；來源沒有執行時為 SOURCE_GAP，其工作失敗時為 JOB_ERROR")] string Reason);
 
-public sealed record FailedWork(string Problem, DateTimeOffset At);
+public sealed record FailedWork(string Problem, DateTimeOffset At, bool OfAnalysis);
 
-public sealed record CaseWork(JudgmentLookupRun? Lookup, SearchRun? Search, FailedWork? Pages, FailedWork? Advance)
+public sealed record CaseStanding(CaseRecord Case, bool HasOpenWork, FailedWork? Failed)
 {
-    public FailedWork? FailedAt(CaseStep step, DateTimeOffset since) => step switch
-    {
-        CaseStep.ReadNews => Pages,
-        CaseStep.LookUpJudgments when Lookup?.RequestedAt >= since => Failed(Lookup.Status == LookupRunStatus.Failed, Lookup.Problem, Lookup.CompletedAt),
-        CaseStep.SearchWeb when Search?.RequestedAt >= since => Failed(Search.Status == SearchRunStatus.Failed, Search.Problem, Search.CompletedAt),
-        CaseStep.LookUpJudgments or CaseStep.SearchWeb => Advance,
-        _ => null,
-    };
-
-    public static FailedWork? Failed(bool failed, string? problem, DateTimeOffset? at) => failed ? new(problem!, at!.Value) : null;
+    public FailedWork? EndedBy() => HasOpenWork ? null : Failed;
 }
 
 public sealed record CaseProgress(
     [property: Description("RUNNING：系統仍會寫入新的 revision，result 不是最終結果；FINISHED：系統不會再自動讀取任何來源")] ProgressState State,
-    [property: Description("最新 revision 之後的流程步驟，見 /api/v1/codes 的 CASE_STEP；FINISHED 而步驟不是 DECIDED 或 LEFT_TO_REVIEWER 時，此步驟的工作失敗，批次重跑後繼續；尚無 revision 時省略")] CaseStep? Step,
-    [property: Description("進入此步驟的時間；步驟的工作失敗時為失敗的時間")] DateTimeOffset Since,
-    [property: Description("未查完的來源與其原因，每項一次；所列來源不得視為查無資料；沒有時省略")] IReadOnlyList<SourceNotChecked>? NotChecked = null)
+    [property: Description("最新 revision 之後的流程步驟，見 /api/v1/codes 的 CASE_STEP；FINISHED 而步驟不是 DECIDED 或 LEFT_TO_REVIEWER 時，此步驟的工作失敗，見 problem；尚無 revision，或最近一次分析失敗時省略")] CaseStep? Step,
+    [property: Description("進入此步驟的時間；工作失敗時為失敗的時間")] DateTimeOffset Since,
+    [property: Description("未查完的來源與其原因，每項一次；所列來源不得視為查無資料；沒有時省略")] IReadOnlyList<SourceNotChecked>? NotChecked = null,
+    [property: Description("案件因工作失敗而結束時的錯誤碼（JOB_ERROR）；沒有 step 時是分析失敗，result 不含最近一次送出的檔案；以 POST /api/v1/cases/{caseId}/resume 繼續；沒有失敗時省略")] string? Problem = null)
 {
-    public static CaseProgress BeforeAnalysis(CaseRecord opened) => new(ProgressState.Running, null, opened.CreatedAt);
-
-    public static CaseProgress After(AnalysisRecord revision, CaseWorkflow workflow, CaseWork work)
+    public static CaseProgress Of(CaseStanding standing, AnalysisRecord? latest, CaseWorkflow workflow)
     {
-        var step = workflow.StepAfter(revision);
-        var failed = work.FailedAt(step, revision.CreatedAt);
-        var finished = failed is not null || step is CaseStep.Decided or CaseStep.LeftToReviewer;
-        var stillOpen = finished && revision.Result.Alerts.Any(alert => alert.PairResult == ScreeningAssessment.Review);
-        IReadOnlyList<string> Unasked(bool configured, CaseStep own) => stillOpen ? [Reason(configured, Own(own))] : [];
-        FailedWork? Own(CaseStep source) => step == source ? failed : null;
-        List<SourceNotChecked> gaps =
+        var failed = standing.EndedBy();
+        CaseStep? step = latest is null || failed is { OfAnalysis: true } ? null : workflow.StepAfter(latest);
+        var unread = latest is null || standing.HasOpenWork ? [] : Unread(latest, workflow, source => step == source ? failed : null);
+        SourceNotChecked[] gaps = latest is null ? [] : [.. Recorded(latest).Concat(unread).OrderBy(gap => gap.Source)];
+        return new(standing.HasOpenWork ? ProgressState.Running : ProgressState.Finished, step, failed?.At ?? latest?.CreatedAt ?? standing.Case.CreatedAt,
+            gaps.Length == 0 ? null : gaps, failed?.Problem);
+    }
+
+    private static IEnumerable<SourceNotChecked> Unread(AnalysisRecord latest, CaseWorkflow workflow, Func<CaseStep, FailedWork?> failedAt)
+    {
+        var stillOpen = latest.Result.Alerts.Any(alert => alert.PairResult == ScreeningAssessment.Review);
+        return
         [
-            .. Recorded(revision),
-            .. Gaps(CaseSource.AdverseNews, Own(CaseStep.ReadNews) is { } unread ? [unread.Problem] : []),
-            .. Gaps(CaseSource.Judgments, revision.Result.JudgmentLookup is null ? Unasked(workflow.LooksUpJudgments, CaseStep.LookUpJudgments) : []),
-            .. Gaps(CaseSource.WebSearch, revision.Result.LatestSearch is null ? Unasked(workflow.SearchesWeb, CaseStep.SearchWeb) : []),
+            .. Gaps(CaseSource.AdverseNews, failedAt(CaseStep.ReadNews) is { } unread ? [unread.Problem] : []),
+            .. Gaps(CaseSource.Judgments, stillOpen && latest.Result.JudgmentLookup is null ? [Reason(workflow.LooksUpJudgments, failedAt(CaseStep.LookUpJudgments))] : []),
+            .. Gaps(CaseSource.WebSearch, stillOpen && latest.Result.LatestSearch is null ? [Reason(workflow.SearchesWeb, failedAt(CaseStep.SearchWeb))] : []),
         ];
-        gaps = [.. gaps.OrderBy(gap => gap.Source)];
-        return new(finished ? ProgressState.Finished : ProgressState.Running, step, failed?.At ?? revision.CreatedAt, gaps.Count == 0 ? null : gaps);
     }
 
     private static string Reason(bool configured, FailedWork? own) =>

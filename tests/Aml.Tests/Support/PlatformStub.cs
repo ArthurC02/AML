@@ -13,12 +13,10 @@ public sealed class PlatformStub(Func<HttpRequestMessage, CancellationToken, Tas
     public static PlatformStub Replying(HttpStatusCode status, string body = "", string mediaType = "application/json") =>
         new(_ => new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, mediaType) });
 
-    public static PlatformStub Document(DocumentId documentId, string document) => new(r => new HttpResponseMessage(HttpStatusCode.OK)
+    public static PlatformStub Document(DocumentId documentId, string document) => new(_ => new HttpResponseMessage(HttpStatusCode.OK)
     {
-        Content = r.Method == HttpMethod.Get
-            ? new StringContent($$"""{"schemaVersion":2,"document":{{document}}}""", Encoding.UTF8, "application/json")
-            : new StringContent($$"""{"schemaVersion":2,"documentId":"{{documentId}}","document":{{document}}}""" + "\n" + """{"schemaVersion":2,"end":true,"complete":true,"pending":[]}""" + "\n",
-                Encoding.UTF8, GetDocumentsRequest.MediaType),
+        Content = new StringContent($$"""{"schemaVersion":2,"documentId":"{{documentId}}","document":{{document}}}""" + "\n" + """{"schemaVersion":2,"end":true,"complete":true,"pending":[]}""" + "\n",
+            Encoding.UTF8, GetDocumentsRequest.MediaType),
     });
 
     public static HttpClient Client(PlatformStub stub) => new(stub) { BaseAddress = new Uri("http://platform.test/") };

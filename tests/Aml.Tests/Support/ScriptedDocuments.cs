@@ -10,8 +10,6 @@ public sealed class ScriptedDocuments : IPublicDocuments
     public Task<IReadOnlyList<DocumentReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<DocumentReceipt>>([.. canonicalUrls.Select(u => new DocumentReceipt(DocumentId.Of(u), u, DocumentStatus.Pending, DateTimeOffset.UnixEpoch))]);
 
-    public Task<DocumentRecord?> GetAsync(DocumentId documentId, CancellationToken ct) => Task.FromResult(Documents.GetValueOrDefault(documentId));
-
     public IAsyncEnumerable<SettledDocument> GetAllAsync(IReadOnlyList<DocumentId> documentIds, TimeSpan wait, CancellationToken ct)
     {
         Waits.Add(wait);

@@ -57,17 +57,17 @@ public abstract class CaseDocumentsTestBase : ServiceTestBase
 
     protected JobDispatcher Worker(CaseDocumentsService? service = null, IJobStore? queue = null, int maxAttempts = 3) =>
         new(queue ?? _jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock,
-            new CaseAnalysisJob(_caseService, new TxtCaseReader()), _documents.Fetcher, service ?? _service);
+            new CaseAnalysisJob(_cases, Gathering(service ?? _service), _caseService), _documents.Fetcher, service ?? _service);
 
     protected async Task<CaseId> CreateAsync(IEnumerable<int> urls, CaseDocumentsService? service = null)
     {
-        var received = (await (service ?? _service).ReceiveAsync([PageUrls.Read([.. urls.Select(Url)])], null, Ct))[0];
+        var received = await (service ?? _service).ReceiveAsync(new("not-stored"), urls.Select(Url), Ct);
         var files = ListSearchFiles.Case(Name).Concat(received).ToDictionary();
         var created = await _caseService.CreateAsync("s-urls", new TriggerEventId("e-urls"), TxtCaseReader.ReadFiles(files), Ct, files);
         return created.CaseId;
     }
 
-    protected async Task<JobItem?> JobAsync(CaseId caseId) => (await _jobs.GetByKeyAsync(CaseDocumentsJob.IdempotencyKey(caseId), Ct))?.Item;
+    protected async Task<JobItem?> JobAsync(CaseId caseId) => (await _db.JobsAsync(Ct)).LastOrDefault(job => job.CaseId == caseId && job.JobType == JobTypes.PinCaseDocuments);
 
     protected async Task<JobItem> RunUntilDoneAsync(JobDispatcher worker, CaseId caseId)
     {
@@ -90,7 +90,7 @@ public abstract class CaseDocumentsTestBase : ServiceTestBase
         return await c.QuerySingleAsync<string>("SELECT payload FROM job WHERE job_type = 'PIN_CASE_DOCUMENTS'");
     }
 
-    protected async Task<CaseDocumentsJob> PayloadAsync() => JsonSerializer.Deserialize<CaseDocumentsJob>(await StoredPayloadAsync(), AmlJson.Options)!;
+    protected async Task<CaseWorkflowJob> PayloadAsync() => JsonSerializer.Deserialize<CaseWorkflowJob>(await StoredPayloadAsync(), AmlJson.Options)!;
 
     protected async Task<int> CurrentRevisionAsync(CaseId caseId) => (await _cases.GetAsync(caseId, Ct))!.CurrentRevision;
 

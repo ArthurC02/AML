@@ -15,7 +15,7 @@ public sealed class CaseAdvanceJob(ICaseStore cases, CaseWorkflow workflow, Case
     {
         if (JobPayload.Read<CaseWorkflowJob>(attempt.Payload) is not { CaseId: not null } job) return new JobOutcome.DeadLetter(JobOutcome.InvalidPayload);
         var current = await cases.GetAsync(job.CaseId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Case {job.CaseId} is not stored");
-        if (current.CurrentRevision != job.Revision) return new JobOutcome.Done(job.CaseId);
+        if (current.CurrentRevision != job.Revision) return new JobOutcome.Done();
         var revision = await cases.GetAnalysisAsync(job.CaseId, job.Revision, ct).ConfigureAwait(false);
         await (workflow.StepAfter(revision!) switch
         {
@@ -23,6 +23,6 @@ public sealed class CaseAdvanceJob(ICaseStore cases, CaseWorkflow workflow, Case
             CaseStep.SearchWeb => searches!.QueueAsync(new(attempt.JobId.ToString()), job.CaseId, ct),
             _ => Task.CompletedTask,
         }).ConfigureAwait(false);
-        return new JobOutcome.Done(job.CaseId);
+        return new JobOutcome.Done();
     }
 }

@@ -1,4 +1,5 @@
 using Aml.Infra.Persistence;
+using Dapper;
 using Microsoft.Data.Sqlite;
 
 namespace Aml.Tests;
@@ -9,7 +10,12 @@ public sealed class TestDatabase : IDisposable
     {
         var path = NewPath();
         new SqliteDatabase(ConnectionStringFor(path)).Upgrade();
-        using (var c = new SqliteConnection(ConnectionStringFor(path))) SqliteConnection.ClearPool(c);
+        using (var c = new SqliteConnection(ConnectionStringFor(path)))
+        {
+            c.Execute(FirstJobs.Triggers);
+            SqliteConnection.ClearPool(c);
+        }
+
         AppDomain.CurrentDomain.ProcessExit += (_, _) => File.Delete(path);
         return path;
     });

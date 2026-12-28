@@ -1,11 +1,9 @@
 using System.Text.Json;
 using Aml.Core.Cases;
-using Aml.Core.Cases.State;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
-using Aml.Services.Cases;
 using Aml.Services.Ports;
 
 namespace Aml.Tests.Unit.Cases;
@@ -27,7 +25,7 @@ public class RequestedDocumentsTests
     {
         var document = stored is null ? null : Document(A, EnumCodes.ParseCode<DocumentStatus>(stored));
 
-        var requested = settled ? RequestedDocuments.Settled(A, document) : RequestedDocuments.NotSettled(A);
+        var requested = settled ? RequestedDocuments.Settled(A, document) : new RequestedDocument(A, DocumentStatus.Pending).NotSettled();
 
         Assert.Equal((A, status, use), (requested.DocumentId, requested.Status is { } s ? EnumCodes.Code(s) : null, requested.Use is { } u ? EnumCodes.Code(u) : null));
     }
@@ -50,7 +48,6 @@ public class RequestedDocumentsTests
         IReadOnlyList<RequestedDocument> documents = [new(A, DocumentStatus.Read, DocumentOutcome.Pinned), new(B, DocumentStatus.Pending), new(C, DocumentStatus.Pending, DocumentOutcome.DocumentNotSettled)];
 
         Assert.Equal([B], RequestedDocuments.Pending(documents).Select(p => p.DocumentId));
-        Assert.Equal(new PageUrlCounts(1, 1, 1), PageUrlCounts.Of(documents));
     }
 
     [Fact]
@@ -109,12 +106,6 @@ public class RequestedDocumentsTests
         var urls = PageUrls.Read([.. Enumerable.Range(0, count).Select(n => $"https://news.example.test/a/{n}")]);
 
         Assert.Equal((taken, tooMany, canonical, 0), (urls.Taken, urls.TooMany, urls.Canonical.Count, urls.Broken.Count));
-    }
-
-    [Fact]
-    public void The_job_that_pins_a_cases_documents_has_one_key_a_case()
-    {
-        Assert.Equal(new IdempotencyKey("PIN_CASE_DOCUMENTS:case-1"), CaseDocumentsJob.IdempotencyKey(new CaseId("case-1")));
     }
 
     [Theory]

@@ -15,7 +15,7 @@ namespace Aml.Infra.PublicTextReading.Persistence;
 
 public sealed class DocumentStore(SqliteDatabase db) : IDocumentStore, IJobOwner
 {
-    private sealed record Row(string DocumentId, string CanonicalUrl, string Status, string? Problem, string RequestedAt, string? JobId, string? BatchId,
+    private sealed record Row(string DocumentId, string CanonicalUrl, string Status, string? Problem, string RequestedAt, string? JobId,
         string? FinalUrl, string? MediaType, string? Title, string? FetchedAt, string? ContentHash, string? MainText, string? ReadingJson,
         string? PublishedOn, string? PublishedOnSource);
 
@@ -42,7 +42,7 @@ public sealed class DocumentStore(SqliteDatabase db) : IDocumentStore, IJobOwner
             return new DocumentUnderJob(new DocumentRecord(DocumentId.Parse(row.DocumentId), row.CanonicalUrl, EnumCodes.ParseCode<DocumentStatus>(row.Status), ParseTime(row.RequestedAt),
                 row.Problem, row.FinalUrl, row.MediaType, row.Title, row.FetchedAt is null ? null : ParseTime(row.FetchedAt), row.ContentHash, row.MainText,
                 reading?.Persons, reading?.OtherEvents, reading?.Model, PartialDate.Parse(row.PublishedOn),
-                row.PublishedOnSource is null ? null : EnumCodes.ParseCode<PublicationSource>(row.PublishedOnSource), reading?.PageJudgment), row.JobId is null ? null : new JobId(row.JobId), row.BatchId is null ? null : new BatchId(row.BatchId));
+                row.PublishedOnSource is null ? null : EnumCodes.ParseCode<PublicationSource>(row.PublishedOnSource), reading?.PageJudgment), row.JobId is null ? null : new JobId(row.JobId));
         })];
     }
 
@@ -114,8 +114,7 @@ public sealed class DocumentStore(SqliteDatabase db) : IDocumentStore, IJobOwner
         for (var i = 0; i < documents.Count; i++)
         {
             var (document, job) = documents[i];
-            var (jobId, batchId, now) = (job.JobId.ToString(), job.BatchId.ToString(), FormatTime(document.RequestedAt));
-            var args = new { documentId = document.DocumentId.ToString(), canonicalUrl = document.Url, now, jobId, batchId, transient };
+            var args = new { documentId = document.DocumentId.ToString(), canonicalUrl = document.Url, now = FormatTime(document.RequestedAt), jobId = job.JobId.ToString(), transient };
             marked[i] = await c.ExecuteAsync(new CommandDefinition(db.Sql["Document.QueueDocument"], args, tx, cancellationToken: ct)).ConfigureAwait(false) == 1
                 || await InsertedAsync(tx, args, ct).ConfigureAwait(false);
         }
@@ -129,7 +128,7 @@ public sealed class DocumentStore(SqliteDatabase db) : IDocumentStore, IJobOwner
     {
         var queued = 0;
         foreach (var (job, requestedAt) in jobs)
-            queued += await _queue.TryEnqueueAsync(tx, job with { CaseId = null }, FormatTime(requestedAt), ct).ConfigureAwait(false) ? 1 : 0;
+            queued += await _queue.TryEnqueueAsync(tx, job, FormatTime(requestedAt), ct).ConfigureAwait(false) ? 1 : 0;
         return queued;
     }
 
@@ -153,14 +152,13 @@ public sealed class DocumentStore(SqliteDatabase db) : IDocumentStore, IJobOwner
         var jobs = (await GetAllAsync([.. ids.Select(DocumentId.Parse)], ct).ConfigureAwait(false)).Where(s => s is { Record.Status: DocumentStatus.Pending, JobId: not null }).Select(s =>
         {
             var p = s.Record;
-            var built = job(new DocumentReceipt(p.DocumentId, p.Url, DocumentStatus.Pending, p.RequestedAt));
-            return (Job: built with { JobId = s.JobId!, BatchId = s.BatchId ?? built.BatchId }, p.RequestedAt);
+            return (Job: job(new DocumentReceipt(p.DocumentId, p.Url, DocumentStatus.Pending, p.RequestedAt)) with { JobId = s.JobId! }, p.RequestedAt);
         }).ToList();
         return await db.WriteAsync((_, tx) => QueueJobsAsync(tx, jobs, ct), ct).ConfigureAwait(false);
     }
 
-    Task IJobOwner.FailDeadLetteredAsync(SqliteConnection c, SqliteTransaction tx, CancellationToken ct) =>
-        c.ExecuteAsync(new CommandDefinition(db.Sql["Document.FailDeadLettered"], null, tx, cancellationToken: ct));
+    Task IJobOwner.FailDeadLetteredAsync(SqliteTransaction tx, CancellationToken ct) =>
+        tx.Connection!.ExecuteAsync(new CommandDefinition(db.Sql["Document.FailDeadLettered"], null, tx, cancellationToken: ct));
 
     public Task<bool> SaveAsync(DocumentUnderJob stored, CancellationToken ct)
     {

@@ -16,7 +16,7 @@ The rules by which a candidate Profile's source condition holds, how the conditi
 | `LEFT_TO_REVIEWER` | a pair is REVIEW and no source is left that this host asks by itself, or no pair is REVIEW but a candidate could not be evaluated | the reviewer |
 
 - The rows are read from the top. A source the host is not configured for is passed over.
-- **A Case always ends.** A source that cannot be asked is waited for up to a bound; past it the revision says the source was not checked and why, and the Case goes on. A step whose work fails for another reason ends the Case at that step, with the reason. What was not checked is never said as nothing found (user, 2026-12-28, 「全部採用」 of the [API plan](../plan/api-plan.md)). How long is waited and how it is said: [the Case's workflow](../feature/pipeline-api-and-batch.md#the-cases-workflow).
+- **A Case always ends.** A source that cannot be asked is waited for up to a bound; past it the revision says the source was not checked and why, and the Case goes on. A step whose work fails for another reason ends the Case at that step, with the reason, and so does a first analysis that fails. What was not checked is never said as nothing found (user, 2026-12-28, 「全部採用」 of the [API plan](../plan/api-plan.md)). How long is waited and how it is said: [the Case's workflow](../feature/pipeline-api-and-batch.md#the-cases-workflow).
 - A Case without any candidate has no pair to decide, so it ends as `DECIDED`; a lookup or a search of such a Case is still made when the bank asks for one.
 - A re-analysis with new files starts the order again, since the lookup and the search belong to the customer data they were made with.
 - The news of a list Profile that the [hard conflict gate](identity-rules.md#hard-conflict-gate) excludes on the Profile's own fields is not fetched: news cannot turn that decision. The report says so beside the source (*the Claude session's reading of the user's order*). A NO_MATCH by the match weight is no such case, since an age or birth date in the news may still turn it.
@@ -258,7 +258,7 @@ The mapping applies to every mapped category whose flag is `MISSING`, and so to 
 - UNKNOWN with the indicator means "an answer is missing", without it "the readers disagreed or read no stage". No stage is decided while the indicator is present.
 - A model outage must not hand the stage back to the rules.
 - Only the legal stage changes; status, combination matrix and identity are untouched. A failure never blocks the analysis.
-- A batch job retries before writing when the condition is raised (HIT or UNKNOWN); a NOT_HIT condition keeps the indicator but is not retried, its stage being one no reviewer acts on.
+- An analysis is retried before writing when the condition is raised (HIT or UNKNOWN); a NOT_HIT condition keeps the indicator but is not retried, its stage being one no reviewer acts on.
 
 ### News not read yet
 

@@ -17,8 +17,7 @@ internal static class MarkedCustomer
         "1971/3/14", "1971-03-14", "19710314", "1971年3月14日", "1965/7/9", "1965-07-09", "19650709",
     ];
 
-    public static object Case(bool relatedParty = false, string[]? documentIds = null, string[]? pageUrls = null) =>
-        new { subjectRef = SubjectRef, triggerEventId = TriggerId, files = Files(relatedParty), documentIds, pageUrls };
+    public static object Case(bool relatedParty = false, string[]? pageUrls = null) => new { subjectRef = SubjectRef, triggerEventId = TriggerId, files = Files(relatedParty), pageUrls };
 
     public static Dictionary<string, string> Files(bool relatedParty = false) => new()
     {

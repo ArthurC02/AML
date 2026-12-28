@@ -83,7 +83,7 @@ public sealed class SearchTests : SearchJobTestBase
         async Task<SearchRun> DoneAsync()
         {
             var run = (await searches.SubmitAsync(caseId, Ct))!;
-            return await RunUntilSettledAsync(new(_jobs, new() { RetryDelay = TimeSpan.Zero }, _clock, Documents(new FakeJudge()).Fetcher, searches), run);
+            return await RunUntilSettledAsync(new(_jobs, new() { RetryDelay = TimeSpan.Zero }, _clock, Documents(new FakeJudge()).Fetcher, searches.Job), run);
         }
 
         var done = await DoneAsync();

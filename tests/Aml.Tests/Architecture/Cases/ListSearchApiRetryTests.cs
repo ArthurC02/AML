@@ -1,8 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Text;
 using System.Text.Json;
-using Aml.Services.Cases.Intake;
+using Aml.Services.Cases.CaseJobs;
+using Aml.Services.Ports;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,42 +14,21 @@ namespace Aml.Tests.Architecture.Cases;
 [Architecture(typeof(CaseListSearch))]
 public sealed class ListSearchApiRetryTests(ApiHost api) : IClassFixture<ApiHost>
 {
-    private static MultipartFormDataContent Form(IReadOnlyDictionary<string, string> files, params (string Name, string Value)[] fields)
-    {
-        var form = new MultipartFormDataContent();
-        foreach (var (name, content) in files) form.Add(new ByteArrayContent(Encoding.UTF8.GetBytes(content)), "files", name);
-        foreach (var (name, value) in fields) form.Add(new StringContent(value), name);
-        return form;
-    }
-
-    private static async Task<string> CaseIdAsync(HttpResponseMessage created, CancellationToken ct)
-    {
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        return (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString()!;
-    }
-
     [Fact]
-    public async Task A_list_that_changes_on_every_read_answers_503_list_changing_with_retry_after_on_every_search_endpoint_and_logs_no_failure()
+    public async Task A_list_that_changes_on_every_read_answers_503_on_a_search_and_a_Case_that_searches_it_waits_without_a_spent_attempt_or_a_logged_failure()
     {
         var ct = TestContext.Current.CancellationToken;
         var logs = new ErrorLogs();
         await using var changing = WithAChangingList(logs);
         using var http = changing.CreateClient();
-        using var platformUnavailable = new FlowMeasurements("aml.platform.unavailable");
-        using var analyses = new FlowMeasurements("aml.analyses");
-        var files = Case("林志豪");
-        using var created = await http.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-changing", triggerEventId = "e-plain", files }, ct);
-        var caseId = await CaseIdAsync(created, ct);
-
         using (var r = await http.PostAsJsonAsync("/api/v1/profiles/search", new { name = "林志豪" }, ct)) await Unavailable(r, ct);
-        using (var r = await http.PostAsync("/api/v1/cases", Form(files, ("subjectRef", "s-changing"), ("triggerEventId", "e-form"), ("searchList", "true")), ct)) await Unavailable(r, ct);
-        using (var r = await http.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-changing", triggerEventId = "e-json", files, searchList = true }, ct)) await Unavailable(r, ct);
-        using (var r = await http.PostAsync($"/api/v1/cases/{caseId}/analyses", Form(files, ("searchList", "true")), ct)) await Unavailable(r, ct);
-        using (var r = await http.PostAsJsonAsync("/api/v1/batches", new[] { new { subjectRef = "s-changing", triggerEventId = "e-batch", files, searchList = true } }, ct))
-            await Unavailable(r, ct);
+
+        var created = await http.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-changing", triggerEventId = "e-json", files = Case("林志豪"), searchList = true }, ct).JsonAsync(HttpStatusCode.Accepted);
+        var db = changing.Services.GetRequiredService<Infra.Persistence.SqliteDatabase>();
+        var waiting = await Wait.UntilAsync(() => db.AnalysisJobAsync(new(created.At("caseId")!), ct), job => job.ErrorCode is not null, "the analysis to be deferred", ct);
+
+        Assert.Equal((JobStatus.Pending, "LIST_CHANGING", 0), (waiting.Status, waiting.ErrorCode, waiting.AttemptCount));
         Assert.Empty(logs.Errors);
-        Assert.Empty(platformUnavailable.Seen);
-        Assert.Single(analyses.Seen);
     }
 
     private WebApplicationFactory<Program> WithAChangingList(ErrorLogs logs) => api.WithWebHostBuilder(b => b

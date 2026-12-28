@@ -66,16 +66,12 @@ public sealed class JobWorkerPollTests
         public Task<(int Reclaimed, int DeadLettered)> ReclaimExpiredAsync(int maxAttempts, DateTimeOffset now, DateTimeOffset retryAt, CancellationToken ct) =>
             Task.FromResult((0, 0));
 
-        public Task<IReadOnlyList<JobId>> EnqueueAsync(IReadOnlyList<NewJob> jobs, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> EnqueueAsync(NewJob job, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> ResumeAsync(NewJob analysis, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> RenewLeaseAsync(JobLease lease, DateTimeOffset until, CancellationToken ct) => throw new NotSupportedException();
-        public Task<bool> CompleteAsync(JobLease lease, JobResult result, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> CompleteAsync(JobLease lease, int? revision, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> FailAsync(JobLease lease, JobFailure failure, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> DeferAsync(JobLease lease, string errorCode, DateTimeOffset nextAttemptAt, CancellationToken ct) => throw new NotSupportedException();
         public Task<JobStatus?> ReleaseAsync(JobLease lease, JobLimits limits, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<JobItem>> ListItemsAsync(BatchId batchId, IReadOnlyCollection<JobStatus> statuses, PageAsked page, CancellationToken ct) =>
-            throw new NotSupportedException();
-        public Task<IReadOnlyDictionary<JobStatus, int>> CountsAsync(BatchId batchId, CancellationToken ct) => throw new NotSupportedException();
-        public Task<(BatchId? BatchId, JobItem Item)?> GetByKeyAsync(IdempotencyKey idempotencyKey, CancellationToken ct) => throw new NotSupportedException();
-        public Task<int> RerunAsync(BatchId batchId, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
     }
 }

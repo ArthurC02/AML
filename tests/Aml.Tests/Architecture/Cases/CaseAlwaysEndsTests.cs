@@ -7,6 +7,7 @@ using Aml.Infra.Cases.Persistence;
 using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases;
 using Aml.Services.Cases.CaseJobs;
+using Aml.Services.Jobs;
 using Aml.Services.Ports;
 
 namespace Aml.Tests.Architecture.Cases;
@@ -16,13 +17,15 @@ public sealed class CaseAlwaysEndsTests : SearchJobTestBase
 {
     private const string NoLookup = "Judgments SOURCE_NOT_CONFIGURED";
 
+    private static readonly CaseWorkflow Searching = new(LooksUpJudgments: false, SearchesWeb: true);
+
     private readonly StoredCases _searching;
     private Exception? _failure;
     private Func<string, bool> _fails = _ => true;
 
     public CaseAlwaysEndsTests()
     {
-        _searching = new(_cases, _jobs, new JudgmentLookupStore(_db), _searches, new CaseWorkflow(LooksUpJudgments: false, SearchesWeb: true));
+        _searching = new(_cases, new JudgmentLookupStore(_db), _searches, Searching);
     }
 
     private static Exception Fault(string failure) => failure switch
@@ -40,7 +43,7 @@ public sealed class CaseAlwaysEndsTests : SearchJobTestBase
         return new(query => _failure is { } e && _fails(query) ? throw e : FakeWebSearch.Results(Page));
     }
 
-    private async Task<SearchRun> OpenAsync(CaseSearchJob searches)
+    private async Task<SearchRun> OpenAsync(SearchRuns searches)
     {
         var files = ListSearchFiles.Case(Name, tableRows: ["7001"]);
         files[ListSearchFiles.FileName("7001")] = ListSearchFiles.Profile("7001", [Name], [], dob: "1981/5/20");
@@ -131,7 +134,7 @@ public sealed class CaseAlwaysEndsTests : SearchJobTestBase
     }
 
     [Fact]
-    public async Task A_dead_lettered_search_ends_the_case_with_its_reason()
+    public async Task A_dead_lettered_search_ends_the_case_with_its_reason_and_two_resumes_at_once_queue_it_once()
     {
         var searches = Job(new(Provider("refused request")));
         var run = await OpenAsync(searches);
@@ -141,6 +144,29 @@ public sealed class CaseAlwaysEndsTests : SearchJobTestBase
 
         Assert.Equal($"Finished SearchWeb: {NoLookup}, WebSearch EXCEPTION:PlatformRequestRejectedException", await ProgressAsync(run));
         Assert.Equal((T0.AddMinutes(1), 1), ((await _searching.GetDetailAsync(run.CaseId, Ct))!.Progress.Since, await RevisionAsync(run.CaseId)));
+
+        var resumed = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Task.Run(() => Intake(Searching).ResumeAsync(run.CaseId, Ct), Ct)));
+
+        Assert.Equal([false, true], resumed.Select(r => r!.Value.Queued).Order());
+        Assert.Equal("Running SearchWeb: ", await ProgressAsync(run));
+        Assert.Single(await _db.JobsAsync(Ct), job => job.Status == JobStatus.Pending);
+    }
+
+    [Fact]
+    public async Task A_resume_asks_a_source_given_up_as_a_new_run_and_one_not_configured_is_nothing_to_resume()
+    {
+        var searches = Job(new(Provider("PROVIDER_NOT_ANSWERING")));
+        var run = await OpenAsync(searches);
+        _clock.Advance(TimeSpan.FromHours(4));
+        await RunUntilSettledAsync(Worker(searches), run);
+        Assert.False((await Intake(CaseWorkflow.NoSources).ResumeAsync(run.CaseId, Ct))!.Value.Queued);
+        _failure = null;
+
+        Assert.True((await Intake(Searching).ResumeAsync(run.CaseId, Ct))!.Value.Queued);
+        await new JobDispatcher(_jobs, new BatchOptions(), _clock, TestCases.AnalysisJob(_db, _caseService)).RunOnceAsync(Ct);
+
+        var asked = (await _cases.GetAnalysisAsync(run.CaseId, 3, Ct))!;
+        Assert.Equal((null, CaseStep.SearchWeb), (asked.Result.LatestSearch, Searching.StepAfter(asked)));
     }
 
     [Fact]
@@ -166,8 +192,6 @@ public sealed class CaseAlwaysEndsTests : SearchJobTestBase
 
         public IAsyncEnumerable<SettledDocument> GetAllAsync(IReadOnlyList<DocumentId> documentIds, TimeSpan wait, CancellationToken ct) =>
             throw new PlatformUnavailableException("The platform is down.");
-
-        public Task<DocumentRecord?> GetAsync(DocumentId documentId, CancellationToken ct) => throw new NotSupportedException();
     }
 
     [Fact]

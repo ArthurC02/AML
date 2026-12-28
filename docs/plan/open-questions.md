@@ -72,7 +72,6 @@ Questions that need a decision of the bank or the user. When one is answered, th
 - Known in the code and not changed, each for a measurement or a ruling first:
   - The second look's final answer is confirmed when its quote is any part of the context (`SecondLookVerification.Verify`), a single character included, so the model's two answers in effect decide; the fact step asks for a quote near the person's name. Tightening it can only turn a confirmed stage into an unconfirmed one, and is adopted by the stage vote's precision and coverage, not by reading.
   - Job fairness: page and search jobs that wait hold a worker slot, one handler's failing upkeep stops every claim, and the back-off after a superseded input does not grow. Delay only; no wrong decision and no lost write was found.
-  - A batch whose items are all duplicates answers `202` with a batch id no job carries, which then reads as not found. Each duplicate names the job and batch that hold its key ([submission](../feature/pipeline-api-and-batch.md#rest-resources)), so the caller can follow it; open is whether such a submission should answer another status.
   - With a supplied lower threshold only: a far stated age beside a compatible one weighs as a difference on the weight's path, and a NO_MATCH by the weight can list supports as its decisive evidence.
   - How many ages ordinary media news states in a closed form is not measured: the two development sets, court and prosecution releases, hold one certain age in 301 Profile units. It needs a set of media reports.
 

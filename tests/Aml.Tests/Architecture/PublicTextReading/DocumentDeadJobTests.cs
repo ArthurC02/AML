@@ -78,7 +78,7 @@ public sealed class DocumentDeadJobTests : FetchedPagesTestBase
     private async Task AssertDeadAsync(LocalDocuments documents, DocumentUnderJob queued, string code)
     {
         var ct = TestContext.Current.CancellationToken;
-        var item = Assert.Single(await _jobs.ListItemsAsync(queued.BatchId!, ct));
+        var item = await _db.JobAsync(queued.JobId!, ct);
         Assert.Equal((JobStatus.DeadLetter, code), (item.Status, item.ErrorCode));
         var stored = await documents.StoredAsync(queued.Record.DocumentId, ct);
         Assert.Equal((DocumentStatus.Failed, code, queued.JobId, _clock.GetUtcNow()), (stored.Record.Status, stored.Record.Problem, stored.JobId, stored.Record.FetchedAt));
@@ -99,6 +99,6 @@ public sealed class DocumentDeadJobTests : FetchedPagesTestBase
         await new JobDispatcher(_jobs, new BatchOptions(), _clock, Analyses()).RunOnceAsync(ct);
 
         Assert.Equal(new DocumentUnderJob(new DocumentRecord(first.DocumentId, Url, DocumentStatus.Failed, _clock.GetUtcNow(), "JOB_NOT_ON_THIS_HOST", FetchedAt: _clock.GetUtcNow()),
-            requeued.JobId, requeued.BatchId), await documents.StoredAsync(first.DocumentId, ct));
+            requeued.JobId), await documents.StoredAsync(first.DocumentId, ct));
     }
 }

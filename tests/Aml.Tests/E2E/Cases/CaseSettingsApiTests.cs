@@ -67,7 +67,7 @@ public sealed class CaseSettingsApiTests(ApiHost api) : IClassFixture<ApiHost>, 
         using var client = host.CreateClient();
         var files = ListSearchFiles.Case("阮彥澄", "Juan Yen-Cheng", ListSearchFiles.NationalId, ["90000071"]);
         files[ListSearchFiles.FileName("90000071")] = ListSearchFiles.Profile("90000071", ["阮彥澄"], ["Yen-Cheng|Juan"]);
-        var caseId = await client.PostAsync("/api/v1/cases", CaseForm("subject-common-name", trigger, files), TestContext.Current.CancellationToken).CreatedIdAsync();
+        var caseId = await client.AnalysedIdAsync(client.PostAsync("/api/v1/cases", CaseForm("subject-common-name", trigger, files), TestContext.Current.CancellationToken));
         return await client.GetNodeAsync($"/api/v1/cases/{caseId}/revisions/1");
     }
 

@@ -3,14 +3,12 @@ using Aml.Api.Cases;
 using Aml.Api.Host;
 using Aml.Api.IdentityAdjudication;
 using Aml.Api.PartiesAndLists;
-using Aml.Api.PublicTextReading;
 using Aml.Api.Search;
 using Aml.Core.PublicTextReading;
 using Aml.Core.SharedKernel;
 using Aml.Hosting.Host;
 using Aml.Hosting.PublicTextReading;
 using Aml.Hosting.Search;
-using Aml.Services.Cases.CaseJobs;
 using Aml.Services.PublicTextReading.Stages;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -39,12 +37,11 @@ builder.Services.AddSearchRuns(builder.Configuration, batchOptions);
 builder.Services.AddCases(builder.Configuration, batchOptions);
 builder.Services.AddCaseReport(builder.Configuration);
 builder.Services.AddJobWorker(batchOptions);
-builder.Services.AddExceptionHandler<PlatformUnavailableProblemHandler>();
 
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
     o.SerializerOptions.TypeInfoResolver = o.SerializerOptions.TypeInfoResolver?
-        .WithAddedModifier(RequestFields.RefuseUnknown(typeof(BatchItemRequest), typeof(FindCasesRequest), typeof(SearchProfilesRequest), typeof(DocumentRequest),
+        .WithAddedModifier(RequestFields.RefuseUnknown(typeof(CreateCaseRequest), typeof(FindCasesRequest), typeof(SearchProfilesRequest),
             typeof(CaseUploadForm), typeof(ReanalysisForm)));
     o.SerializerOptions.AllowDuplicateProperties = false;
 });
@@ -74,10 +71,7 @@ app.UseSwaggerUI(o => o.SwaggerEndpoint("/openapi/v1.json", "AML PoC"));
 
 var api = app.MapGroup(BusinessApi.Root).ProducesProblems(StatusCodes.Status500InternalServerError);
 api.MapCases();
-api.MapBatches();
 api.MapProfiles();
-api.MapNewsDocuments();
-api.MapCaseSearches();
 api.MapSearches();
 api.MapCaseLookups();
 api.MapCodes();

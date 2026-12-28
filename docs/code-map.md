@@ -7,7 +7,8 @@ Where each task's code starts. The folder tree is the first map: a Context is a 
 | Task | Start with |
 |---|---|
 | Whole flow of one Case | `Core/Cases/CaseAnalyzer.cs`, one alert from its pair to its result and its changes `Core/Cases/Alert.cs`, then the writer `Services/Cases/CaseService.cs` (reads: `StoredCases.cs`) |
-| Intake: what `POST /api/v1/cases`, `…/analyses` and `/api/v1/batches` do with their input | `Services/Cases/Intake/CaseIntake.cs`, the input gathered by `CaseInputGathering.cs` (pages pinned `DocumentPinning.cs`, list search `CaseListSearch.cs`); [spec](feature/pipeline-api-and-batch.md#rest-resources) |
+| Intake: a create, a re-analysis and a resume | `Services/Cases/Intake/CaseIntake.cs` checks and stores; the job `Services/Cases/CaseJobs/CaseAnalysisJob.cs` analyses the input `CaseInputGathering.cs` gathers (pages `CaseDocumentsService.cs`, list search `CaseListSearch.cs`); [spec](feature/pipeline-api-and-batch.md#rest-resources) |
+| Whether a Case is finished, and the change feed | `Core/Cases/State/CaseProgress.cs`, `Services/Cases/StoredCases.cs`, the statements `Case.Standing` and `Case.Finish`; [spec](feature/pipeline-api-and-batch.md#the-change-feed) |
 | The bank's input files | `Infra/Cases/Txt/TxtCaseReader.cs`, a reader a file; a list Profile and its news `Infra/PartiesAndLists/Txt/ProfileExportReader.cs`; the HTML layout `Infra/SharedKernel/Html/HtmlExport.cs`; [spec](feature/extraction-and-normalization.md#file-layouts) |
 | Explanation | `Core/Cases/Explanation/ExplanationBuilder.cs`; beside it `ExplainedPair.cs` holds one alert's pair with its sources and chooses each sentence, `PairComparison.cs` fills the nine fields, the wording is in `SummarySentences.cs` and `ComparisonWords.cs` |
 | Evidence score | `Core/Cases/Scoring/ScoringRule.cs`; [spec](feature/scoring-rule.md) |
@@ -59,7 +60,7 @@ Where each task's code starts. The folder tree is the first map: a Context is a 
 | Task | Start with |
 |---|---|
 | Endpoints and problems | `Api/<Context>/`, what each Case and search endpoint says of itself in the `*EndpointWords.cs` beside it; problems `Api/Host/Problems.cs`, `Api/Cases/CaseProblems.cs`, `Api/PartiesAndLists/ListProblems.cs` |
-| Batch and jobs | `Services/Jobs/BatchService.cs`, `Services/Jobs/JobDispatcher.cs` (each owner registers an `IJobHandler`), `Services/Cases/CaseJobs/CaseAnalysisJob.cs`, `Infra/Jobs/JobStore.cs`, the worker `Hosting/Host/JobWorker.cs`; [spec](feature/pipeline-api-and-batch.md#durable-batch-execution) |
+| Jobs | `Services/Jobs/JobDispatcher.cs` (each owner registers an `IJobHandler`), the Case's handlers `Services/Cases/CaseJobs/`, `Infra/Jobs/JobStore.cs`, the worker `Hosting/Host/JobWorker.cs`; [spec](feature/pipeline-api-and-batch.md#durable-batch-execution) |
 | Storage | the ports `Services/Ports/`; `Infra/Persistence/`, a store in each Context's `Persistence/`; [spec](feature/pipeline-api-and-batch.md#persistence) |
 | How records are written as JSON | `Contracts/Json/AmlJson.cs` |
 | What both hosts compose alike | `Hosting/Host/HostSetup.cs`, a `*Configuration` a concern beside it |

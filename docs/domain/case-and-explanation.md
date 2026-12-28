@@ -14,7 +14,7 @@ What a Case is, how its analyses are kept, who may change it, and what its answe
 ## What starts an analysis
 
 - Every trigger is an event.
-- A new revision of a Case comes from an analysis request (the Case's creation, an authorized re-analysis, a batch item), from a judgment lookup or a grounding search of the Case, or from the pages of the Case's own URLs that were still being read, or [news not read yet](screening-and-sources.md#news-not-read-yet), when it was created or re-analysed.
+- A new revision of a Case comes from an analysis request (the Case's creation, an authorized re-analysis, a resume that asks again for what was not checked), from a judgment lookup or a grounding search of the Case, or from the pages of the Case's own URLs that were still being read, or [news not read yet](screening-and-sources.md#news-not-read-yet), when it was created or re-analysed.
 - The first completed lookup and the first completed search on a Case's input each make a revision, which records that the source was asked ([order of the sources](screening-and-sources.md#order-of-the-sources)). A later one makes one only when it changes something: what it found, could not check or read, or found withdrawn.
 - A re-analysis with identical inputs and policies makes a new revision.
 - A watchlist or source Profile's addition, change, removal or correction, a change of customer or related-party data or of a policy version starts nothing by itself.

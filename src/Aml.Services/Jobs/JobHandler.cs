@@ -28,7 +28,9 @@ public abstract record JobOutcome
 
     private JobOutcome() { }
 
-    public sealed record Done(CaseId? CaseId = null, int? Revision = null) : JobOutcome;
+    public sealed record Done(int? Revision = null) : JobOutcome;
+
+    public sealed record DoneWithItsRevision(int Revision) : JobOutcome;
 
     public sealed record DeadLetter(string Code) : JobOutcome;
 

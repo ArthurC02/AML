@@ -17,30 +17,28 @@ public class IdTextJsonTests
         Assert.Equal(new CaseId("c-1"), JsonSerializer.Deserialize<CaseId>("\"c-1\"", AmlJson.Options));
         Assert.Equal(new SearchId("s-1"), JsonSerializer.Deserialize<SearchId>("\"s-1\"", AmlJson.Options));
         Assert.Equal(new TriggerEventId("e-1"), JsonSerializer.Deserialize<TriggerEventId>("\"e-1\"", AmlJson.Options));
-        Assert.Equal("[\"j-1\",\"b-1\",\"k-1\"]", JsonSerializer.Serialize<object[]>([new JobId("j-1"), new BatchId("b-1"), new IdempotencyKey("k-1")], AmlJson.Options));
-        Assert.Equal(new IdempotencyKey("k-1"), JsonSerializer.Deserialize<IdempotencyKey>("\"k-1\"", AmlJson.Options));
+        Assert.Equal("\"j-1\"", JsonSerializer.Serialize(new JobId("j-1"), AmlJson.Options));
         Assert.Equal("\"p-1\"", JsonSerializer.Serialize(new ProfileId("p-1"), AmlJson.Options));
         Assert.Equal(new ProfileId("p-1"), JsonSerializer.Deserialize<ProfileId>("\"p-1\"", AmlJson.Options));
         Assert.Equal("\"l-1\"", JsonSerializer.Serialize(new LookupId("l-1"), AmlJson.Options));
         Assert.Equal(new LookupId("l-1"), JsonSerializer.Deserialize<LookupId>("\"l-1\"", AmlJson.Options));
     }
 
-    private sealed record Payload(JobId JobId, BatchId BatchId);
+    private sealed record Payload(JobId JobId, CaseId CaseId);
 
     [Fact]
     public void A_null_id_is_left_out_when_written() =>
-        Assert.Equal("""{"batchId":"b-1"}""", JsonSerializer.Serialize(new Payload(null!, new BatchId("b-1")), AmlJson.Options));
+        Assert.Equal("""{"caseId":"c-1"}""", JsonSerializer.Serialize(new Payload(null!, new CaseId("c-1")), AmlJson.Options));
 
     [Fact]
     public void A_null_id_in_a_payload_reads_as_null() =>
-        Assert.Equal(new Payload(null!, new BatchId("b-1")), JsonSerializer.Deserialize<Payload>("""{"jobId":null,"batchId":"b-1"}""", AmlJson.Options));
+        Assert.Equal(new Payload(null!, new CaseId("c-1")), JsonSerializer.Deserialize<Payload>("""{"jobId":null,"caseId":"c-1"}""", AmlJson.Options));
 
     [Fact]
     public void An_id_is_never_made_from_null_text()
     {
         Assert.Throws<ArgumentNullException>(() => new CaseId(null!));
         Assert.Throws<ArgumentNullException>(() => new JobId(null!));
-        Assert.Throws<ArgumentNullException>(() => new BatchId(null!));
         Assert.Throws<ArgumentNullException>(() => new IdempotencyKey(null!));
         Assert.Throws<ArgumentNullException>(() => new SearchId(null!));
         Assert.Throws<ArgumentNullException>(() => new TriggerEventId(null!));

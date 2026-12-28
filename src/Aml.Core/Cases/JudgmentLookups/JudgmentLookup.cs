@@ -30,6 +30,10 @@ public sealed record JudgmentLookup(
 
     public bool IsBecause(JudgmentLookupGap gap) => Incomplete.Contains(EnumCodes.Code(gap));
 
+    public bool MayFindMore() => IsBecause(JudgmentLookupGap.PlatformNotAnswering) || Incomplete.Intersect(ReadLater.Select(EnumCodes.Code)).Any();
+
+    private static readonly LookupIncompleteness[] ReadLater = [LookupIncompleteness.MorePages, LookupIncompleteness.DocumentNotRead, LookupIncompleteness.JudgmentsNotRead];
+
     public bool StillHoldsAfter(JudgmentLookup later) =>
         LeftOut == later.LeftOut && Covers(later.Coverage?.Judgments, Coverage?.Judgments)
         && Incomplete.SequenceEqual(later.Incomplete) && Judgments.SequenceEqual(later.Judgments);

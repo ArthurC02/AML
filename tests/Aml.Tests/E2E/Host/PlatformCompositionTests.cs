@@ -68,16 +68,16 @@ public sealed class PlatformCompositionTests(ApiHost api) : IClassFixture<ApiHos
         var services = platform ? platformHost!.Services : bank!.Services;
         await using var c = await services.GetRequiredService<Infra.Persistence.SqliteDatabase>().OpenAsync(ct);
         const string url = "https://127.0.0.1/stranded";
-        await Dapper.SqlMapper.ExecuteAsync(c, "INSERT INTO document (document_id, canonical_url, status, requested_at, job_id, batch_id) " +
-            "VALUES (@documentId, @url, 'PENDING', '2026-01-01T00:00:00.0000000Z', 'j-stranded', 'b-stranded')", new { documentId = DocumentId.Of(url).ToString(), url });
+        await Dapper.SqlMapper.ExecuteAsync(c, "INSERT INTO document (document_id, canonical_url, status, requested_at, job_id) " +
+            "VALUES (@documentId, @url, 'PENDING', '2026-01-01T00:00:00.0000000Z', 'j-stranded')", new { documentId = DocumentId.Of(url).ToString(), url });
 
         await Wait.UntilAsync(() => Dapper.SqlMapper.ExecuteScalarAsync<long>(c, "SELECT COUNT(*) FROM job WHERE job_id = 'j-stranded' AND job_type = 'FETCH_PAGE'"),
             n => n == 1, "the stranded page's job", ct);
     }
 
     [Theory]
-    [InlineData("bank", "DocumentStore,SearchStore,JudgmentLookupStore")]
-    [InlineData("bank with Platform:Url", "DocumentStore,SearchStore,JudgmentLookupStore")]
+    [InlineData("bank", "DocumentStore,SearchStore,CaseStore,JudgmentLookupStore")]
+    [InlineData("bank with Platform:Url", "DocumentStore,SearchStore,CaseStore,JudgmentLookupStore")]
     [InlineData("platform", "DocumentStore")]
     public async Task The_job_store_of_each_host_is_given_the_owners_of_the_tables_it_holds(string composition, string owners)
     {

@@ -1,4 +1,3 @@
-using Aml.Core.Cases;
 using Aml.Core.Cases.State;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.Cases.Txt;
@@ -29,8 +28,6 @@ public sealed class CaseDocumentsRetryTests : CaseDocumentsTestBase
             Calls.Add($"read {documentIds.Count} waiting {wait.TotalSeconds} s");
             return inner.GetAllAsync(documentIds, wait, ct);
         }
-
-        public Task<DocumentRecord?> GetAsync(DocumentId documentId, CancellationToken ct) => throw new NotSupportedException();
     }
 
     [Fact]
@@ -43,7 +40,7 @@ public sealed class CaseDocumentsRetryTests : CaseDocumentsTestBase
 
         Assert.Equal(["submit 300", "read 300 waiting 0 s"], counted.Calls);
         var job = await PayloadAsync();
-        Assert.Equal(Enumerable.Range(1, 300).Select(Id), job.DocumentIds);
+        Assert.Equal(Enumerable.Range(1, 300).Select(n => (Id(n), Pending)), Requested(await RevisionAsync(caseId, 1)));
         Assert.DoesNotContain(Host, await StoredPayloadAsync(), StringComparison.Ordinal);
 
         var pending = await Assert.ThrowsAsync<DocumentsPendingException>(() => service.RunAsync(job, NoWrite, lastAttempt: false, Ct));
@@ -66,7 +63,7 @@ public sealed class CaseDocumentsRetryTests : CaseDocumentsTestBase
     [Theory]
     [InlineData(false, Pinned)]
     [InlineData(true, "PENDING DOCUMENT_NOT_SETTLED")]
-    public async Task A_retry_after_a_failed_completion_write_names_the_revision_the_first_attempt_wrote(bool settlesBetween, string outcome)
+    public async Task A_retry_after_a_failed_completion_write_finds_its_revision_written_and_writes_no_second_one(bool settlesBetween, string outcome)
     {
         Serve(1);
         var caseId = await CreateAsync([1]);
@@ -87,9 +84,8 @@ public sealed class CaseDocumentsRetryTests : CaseDocumentsTestBase
 
         var done = await RunUntilDoneAsync(failing, caseId);
 
-        Assert.Equal((JobStatus.Succeeded, (CaseId?)caseId, (int?)2, 2), (done.Status, done.CaseId, done.AnalysisRevision, await CurrentRevisionAsync(caseId)));
+        Assert.Equal((JobStatus.Succeeded, (int?)null, 2), (done.Status, done.AnalysisRevision, await CurrentRevisionAsync(caseId)));
         Assert.Equal([(Id(1), outcome)], Requested(await RevisionAsync(caseId, 2)));
-        Assert.Equal(2, (await _storedCases.GetDetailAsync(caseId, Ct))!.DocumentPinning!.Revision);
     }
 
     private Task<CaseRecord?> ReplaceInputAsync(CaseId caseId, IReadOnlyDictionary<string, string>? files = null) =>
@@ -97,7 +93,7 @@ public sealed class CaseDocumentsRetryTests : CaseDocumentsTestBase
 
     private async Task AskAgainAsync(CaseId caseId, params int[] urls)
     {
-        var received = (await _service.ReceiveAsync([PageUrls.Read([.. urls.Select(Url)])], null, Ct))[0];
+        var received = await _service.ReceiveAsync(caseId, urls.Select(Url), Ct);
         var files = ListSearchFiles.Case(Name).Concat(received).ToDictionary();
         await _caseService.ReanalyzeAsync(caseId, TxtCaseReader.ReadFiles(files), Ct, files);
     }
@@ -190,7 +186,9 @@ public sealed class CaseDocumentsRetryTests : CaseDocumentsTestBase
         }
 
         public Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(CaseId caseId, CancellationToken ct) => inner.LatestInputAsync(caseId, ct);
-        public Task<CaseRecord> CreateAsync(CaseRecord record, CancellationToken ct) => inner.CreateAsync(record, ct);
+        public Task<CaseRecord> CreateAsync(CaseRecord record, NewJob analysis, CancellationToken ct) => inner.CreateAsync(record, analysis, ct);
+        public Task<CaseStanding?> GetStandingAsync(CaseId caseId, CancellationToken ct) => inner.GetStandingAsync(caseId, ct);
+        public Task<IReadOnlyList<(long Number, CaseChange Change)>> FinishesAsync(long after, int limit, CancellationToken ct) => inner.FinishesAsync(after, limit, ct);
         public Task<bool> AcceptAnalysisAsync(CaseRecord accepted, AnalysisRecord analysis, RevisionInput input, CancellationToken ct) =>
             inner.AcceptAnalysisAsync(accepted, analysis, input, ct);
         public Task<AnalysisRecord?> GetAnalysisAsync(CaseId caseId, int revision, CancellationToken ct) => inner.GetAnalysisAsync(caseId, revision, ct);
@@ -199,7 +197,7 @@ public sealed class CaseDocumentsRetryTests : CaseDocumentsTestBase
     }
 
     [Fact]
-    public async Task A_revision_written_between_the_jobs_reads_refuses_its_write_and_the_next_attempt_writes_on_the_newer_input()
+    public async Task A_revision_written_between_the_jobs_reads_refuses_its_write_and_the_newer_revision_s_own_job_pins_the_page()
     {
         Serve(1);
         var racing = new WriteAfterCaseRead(_cases);
@@ -214,7 +212,8 @@ public sealed class CaseDocumentsRetryTests : CaseDocumentsTestBase
         await Assert.ThrowsAsync<CaseInputSupersededException>(() => service.RunAsync(job, NoWrite, lastAttempt: false, Ct));
         Assert.Equal(2, await CurrentRevisionAsync(caseId));
 
-        Assert.Equal(3, await service.RunAsync(job, NoWrite, lastAttempt: false, Ct));
+        Assert.Null(await service.RunAsync(job, NoWrite, lastAttempt: false, Ct));
+        Assert.Equal(3, (await RunUntilDoneAsync(Worker(service), caseId)).AnalysisRevision);
         Assert.Equal([Id(1)], Read(await RevisionAsync(caseId, 3)));
     }
 }

@@ -18,7 +18,6 @@ internal sealed class JobQueue(SqliteDatabase db)
             {
                 jobId = job.JobId.ToString(),
                 jobType = job.JobType,
-                batchId = job.BatchId.ToString(),
                 idempotencyKey = job.IdempotencyKey.ToString(),
                 payload = job.Payload,
                 caseId = job.CaseId?.ToString(),
@@ -32,10 +31,13 @@ internal sealed class JobQueue(SqliteDatabase db)
         }
     }
 
-    public async Task<bool> EnqueueOrTakeKeyAsync(SqliteTransaction tx, NewJob job, string now, CancellationToken ct) =>
-        await TryEnqueueAsync(tx, job, now, ct).ConfigureAwait(false)
-        || (await tx.Connection!.ExecuteAsync(new CommandDefinition(db.Sql["Job.GiveUpKey"], new { idempotencyKey = job.IdempotencyKey.ToString() }, tx, cancellationToken: ct)).ConfigureAwait(false) == 1
-            && await TryEnqueueAsync(tx, job, now, ct).ConfigureAwait(false));
+    public async Task CompleteAsync(SqliteTransaction tx, JobLease lease, (int Revision, DateTimeOffset At) written, CancellationToken ct)
+    {
+        var ended = await tx.Connection!.QueryAsync(new CommandDefinition(db.Sql["Job.Complete"], Completed(lease, written.Revision, written.At), tx, cancellationToken: ct)).ConfigureAwait(false);
+        if (!ended.Any()) throw new InvalidOperationException($"Job {lease.JobId} lost its lease; revision {written.Revision} was not written.");
+    }
+
+    public static object Completed(JobLease lease, int? revision, DateTimeOffset at) => new { jobId = lease.JobId.ToString(), leaseOwner = lease.Owner, revision, now = FormatTime(at) };
 }
 
 public sealed class JobStore(SqliteDatabase db, IEnumerable<IJobOwner> owners) : IJobStore
@@ -45,22 +47,28 @@ public sealed class JobStore(SqliteDatabase db, IEnumerable<IJobOwner> owners) :
 
     private sealed record ClaimedRow(string JobId, string JobType, long AttemptCount, string Payload, string NextAttemptAt);
 
-    private sealed record ItemRow(string JobId, string? IdempotencyKey, string Status, long AttemptCount,
-        string? CaseId, long? AnalysisRevision, string? ErrorCode, string? CompletedAt, string CreatedAt, string? BatchId);
-
-    private sealed class CountRow
+    private sealed record LeftRow(string Status, string? CaseId)
     {
-        public string Status { get; set; } = "";
-        public long Items { get; set; }
+        public bool HasEnded => Status is "SUCCEEDED" || IsDead;
+
+        public bool IsDead => Status is "DEAD_LETTER";
     }
 
-    public Task<IReadOnlyList<JobId>> EnqueueAsync(IReadOnlyList<NewJob> jobs, DateTimeOffset now, CancellationToken ct) =>
-        db.WriteAsync<IReadOnlyList<JobId>>(async (c, tx) =>
+    public Task<bool> EnqueueAsync(NewJob job, DateTimeOffset now, CancellationToken ct) =>
+        db.WriteAsync(async (c, tx) =>
         {
             var at = FormatTime(now);
-            var tried = new List<(JobId JobId, bool Queued)>();
-            foreach (var job in jobs) tried.Add((job.JobId, await _queue.EnqueueOrTakeKeyAsync(tx, job, at, ct).ConfigureAwait(false)));
-            return [.. tried.Where(t => t.Queued).Select(t => t.JobId)];
+            await c.ExecuteAsync(new CommandDefinition(db.Sql["Job.SupersedeAnalyses"], new { caseId = job.CaseId?.ToString(), now = at }, tx, cancellationToken: ct)).ConfigureAwait(false);
+            return await _queue.TryEnqueueAsync(tx, job, at, ct).ConfigureAwait(false);
+        }, ct);
+
+    public Task<bool> ResumeAsync(NewJob analysis, DateTimeOffset now, CancellationToken ct) =>
+        db.WriteAsync(async (c, tx) =>
+        {
+            var args = new { caseId = analysis.CaseId!.ToString(), now = FormatTime(now) };
+            if (await c.ExecuteScalarAsync<long>(new CommandDefinition(db.Sql["Job.CountOpenOfCase"], args, tx, cancellationToken: ct)).ConfigureAwait(false) > 0) return false;
+            return await c.ExecuteAsync(new CommandDefinition(db.Sql["Job.RerunAnalysis"], args, tx, cancellationToken: ct)).ConfigureAwait(false) > 0
+                || await _queue.TryEnqueueAsync(tx, analysis, args.now, ct).ConfigureAwait(false);
         }, ct);
 
     public Task<IReadOnlyList<ClaimedJob>> ClaimAsync(string leaseOwner, int take, LeaseTerm term, CancellationToken ct) =>
@@ -86,93 +94,52 @@ public sealed class JobStore(SqliteDatabase db, IEnumerable<IJobOwner> owners) :
     public Task<bool> RenewLeaseAsync(JobLease lease, DateTimeOffset until, CancellationToken ct) =>
         ChangesOneAsync("Job.RenewLease", new { jobId = lease.JobId.ToString(), leaseOwner = lease.Owner, leaseExpiry = FormatTime(until) }, ct);
 
-    public Task<bool> CompleteAsync(JobLease lease, JobResult result, DateTimeOffset now, CancellationToken ct) =>
-        ChangesOneAsync("Job.Complete", new { jobId = lease.JobId.ToString(), leaseOwner = lease.Owner, caseId = result.CaseId?.ToString(), revision = result.Revision, now = FormatTime(now) }, ct);
+    public async Task<bool> CompleteAsync(JobLease lease, int? revision, DateTimeOffset now, CancellationToken ct) =>
+        (await LeaveAsync("Job.Complete", JobQueue.Completed(lease, revision, now), ct).ConfigureAwait(false)).Count == 1;
 
     public async Task<JobStatus?> ReleaseAsync(JobLease lease, JobLimits limits, DateTimeOffset now, CancellationToken ct) =>
-        (await StatusesAsync("Job.Release", new { jobId = lease.JobId.ToString(), leaseOwner = lease.Owner, maxReleases = limits.MaxReleases, maxAttempts = limits.MaxAttempts, now = FormatTime(now) }, ct)
-            .ConfigureAwait(false)) is [var status] ? status : null;
+        (await LeaveAsync("Job.Release", new { jobId = lease.JobId.ToString(), leaseOwner = lease.Owner, maxReleases = limits.MaxReleases, maxAttempts = limits.MaxAttempts, now = FormatTime(now) }, ct)
+            .ConfigureAwait(false)) is [var left] ? ParseCode<JobStatus>(left.Status) : null;
 
-    public Task<bool> FailAsync(JobLease lease, JobFailure failure, DateTimeOffset now, CancellationToken ct) =>
-        db.WriteAsync(async (c, tx) =>
+    public async Task<bool> FailAsync(JobLease lease, JobFailure failure, DateTimeOffset now, CancellationToken ct) =>
+        (await LeaveAsync("Job.Fail", new
         {
-            var changed = await c.ExecuteAsync(new CommandDefinition(db.Sql["Job.Fail"], new
-            {
-                jobId = lease.JobId.ToString(),
-                leaseOwner = lease.Owner,
-                errorCode = failure.ErrorCode,
-                status = Code(failure.DeadLetter ? JobStatus.DeadLetter : JobStatus.Pending),
-                nextAttemptAt = FormatTime(failure.NextAttemptAt),
-                completedAt = failure.DeadLetter ? FormatTime(now) : null,
-            }, tx, cancellationToken: ct)).ConfigureAwait(false) == 1;
-            if (changed && failure.DeadLetter) await FailWorkOfDeadJobsAsync(c, tx, ct).ConfigureAwait(false);
-            return changed;
-        }, ct);
-
-    private async Task FailWorkOfDeadJobsAsync(SqliteConnection c, SqliteTransaction tx, CancellationToken ct)
-    {
-        foreach (var owner in _owners) await owner.FailDeadLetteredAsync(c, tx, ct).ConfigureAwait(false);
-    }
+            jobId = lease.JobId.ToString(),
+            leaseOwner = lease.Owner,
+            errorCode = failure.ErrorCode,
+            status = Code(failure.DeadLetter ? JobStatus.DeadLetter : JobStatus.Pending),
+            nextAttemptAt = FormatTime(failure.NextAttemptAt),
+            completedAt = failure.DeadLetter ? FormatTime(now) : null,
+        }, ct).ConfigureAwait(false)).Count == 1;
 
     public Task<bool> DeferAsync(JobLease lease, string errorCode, DateTimeOffset nextAttemptAt, CancellationToken ct) =>
         ChangesOneAsync("Job.Defer", new { jobId = lease.JobId.ToString(), leaseOwner = lease.Owner, errorCode, nextAttemptAt = FormatTime(nextAttemptAt) }, ct);
 
     public async Task<(int Reclaimed, int DeadLettered)> ReclaimExpiredAsync(int maxAttempts, DateTimeOffset now, DateTimeOffset retryAt, CancellationToken ct)
     {
-        var statuses = await StatusesAsync("Job.ReclaimExpired", new { maxAttempts, now = FormatTime(now), retryAt = FormatTime(retryAt) }, ct).ConfigureAwait(false);
-        var deadLettered = statuses.Count(s => s == JobStatus.DeadLetter);
-        return (statuses.Count - deadLettered, deadLettered);
+        var left = await LeaveAsync("Job.ReclaimExpired", new { maxAttempts, now = FormatTime(now), retryAt = FormatTime(retryAt) }, ct).ConfigureAwait(false);
+        var deadLettered = left.Count(job => job.IsDead);
+        return (left.Count - deadLettered, deadLettered);
     }
 
-    private Task<List<JobStatus>> StatusesAsync(string sql, object args, CancellationToken ct) =>
-        db.WriteAsync(async (c, tx) =>
+    private async Task<List<LeftRow>> LeaveAsync(string sql, object args, CancellationToken ct)
+    {
+        using var durable = WriteDurability.Durable();
+        return await db.WriteAsync(async (c, tx) =>
         {
-            var statuses = (await c.QueryAsync<string>(new CommandDefinition(db.Sql[sql], args, tx, cancellationToken: ct)).ConfigureAwait(false))
-                .Select(ParseCode<JobStatus>).ToList();
-            if (statuses.Contains(JobStatus.DeadLetter)) await FailWorkOfDeadJobsAsync(c, tx, ct).ConfigureAwait(false);
-            return statuses;
-        }, ct);
+            var left = (await c.QueryAsync<LeftRow>(new CommandDefinition(db.Sql[sql], args, tx, cancellationToken: ct)).ConfigureAwait(false)).ToList();
+            await TellOwnersAsync(tx, left, ct).ConfigureAwait(false);
+            return left;
+        }, ct).ConfigureAwait(false);
+    }
+
+    private async Task TellOwnersAsync(SqliteTransaction tx, List<LeftRow> left, CancellationToken ct)
+    {
+        foreach (var owner in _owners.Where(_ => left.Exists(job => job.IsDead))) await owner.FailDeadLetteredAsync(tx, ct).ConfigureAwait(false);
+        var cases = left.Where(job => job.HasEnded).Select(job => job.CaseId).OfType<string>().Distinct();
+        foreach (var (caseId, owner) in cases.SelectMany(caseId => _owners.Select(owner => (caseId, owner)))) await owner.CaseJobEndedAsync(tx, caseId, ct).ConfigureAwait(false);
+    }
 
     private async Task<bool> ChangesOneAsync(string sql, object args, CancellationToken ct) =>
         await db.WriteAsync((c, tx) => c.ExecuteAsync(new CommandDefinition(db.Sql[sql], args, tx, cancellationToken: ct)), ct).ConfigureAwait(false) == 1;
-
-    public async Task<IReadOnlyList<JobItem>> ListItemsAsync(BatchId batchId, IReadOnlyCollection<JobStatus> statuses, PageAsked page, CancellationToken ct)
-    {
-        var (limit, after) = page;
-        await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
-        var rows = await c.QueryAsync<ItemRow>(new CommandDefinition(db.Sql["Job.ListItems"], new
-        {
-            batchId = batchId.ToString(),
-            statuses = statuses.Select(s => Code(s)).ToArray(),
-            afterAt = after is { } a ? FormatTime(a.At) : null,
-            afterId = after?.Id,
-            limit,
-        }, cancellationToken: ct)).ConfigureAwait(false);
-        return rows.Select(Item).ToList();
-    }
-
-    public async Task<(BatchId? BatchId, JobItem Item)?> GetByKeyAsync(IdempotencyKey idempotencyKey, CancellationToken ct)
-    {
-        await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
-        var row = await c.QuerySingleOrDefaultAsync<ItemRow>(new CommandDefinition(db.Sql["Job.GetByKey"], new { idempotencyKey = idempotencyKey.ToString() }, cancellationToken: ct)).ConfigureAwait(false);
-        if (row is null) return null;
-        return (row.BatchId is null ? null : new BatchId(row.BatchId), Item(row));
-    }
-
-    private static JobItem Item(ItemRow r) => new(new JobId(r.JobId), r.IdempotencyKey is null ? null : new IdempotencyKey(r.IdempotencyKey), ParseCode<JobStatus>(r.Status), (int)r.AttemptCount,
-        r.CaseId is null ? null : new CaseId(r.CaseId), (int?)r.AnalysisRevision, r.ErrorCode, r.CompletedAt is null ? null : ParseTime(r.CompletedAt), ParseTime(r.CreatedAt));
-
-    public async Task<IReadOnlyDictionary<JobStatus, int>> CountsAsync(BatchId batchId, CancellationToken ct)
-    {
-        await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
-        var rows = await c.QueryAsync<CountRow>(new CommandDefinition(db.Sql["Job.Counts"], new { batchId = batchId.ToString() }, cancellationToken: ct)).ConfigureAwait(false);
-        return rows.ToDictionary(r => ParseCode<JobStatus>(r.Status), r => (int)r.Items);
-    }
-
-    public Task<int> RerunAsync(BatchId batchId, DateTimeOffset now, CancellationToken ct) =>
-        db.WriteAsync(async (c, tx) =>
-        {
-            foreach (var owner in _owners) await owner.RequeueRerunAsync(c, tx, batchId, ct).ConfigureAwait(false);
-            return await c.ExecuteAsync(new CommandDefinition(db.Sql["Job.Rerun"], new { batchId = batchId.ToString(), now = FormatTime(now) }, tx, cancellationToken: ct)).ConfigureAwait(false);
-        }, ct);
 }

@@ -1,4 +1,5 @@
 using System.Net;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel;
 using Aml.Infra.GoogleCloud;
@@ -14,6 +15,7 @@ namespace Aml.Tests.E2E.Host;
 [EndToEnd(typeof(PlatformIdentity), typeof(GoogleTokens))]
 public sealed class BankIdentityTests
 {
+    private const string Page = "https://news.example.test/a";
     private const string Provider = "//iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/bank/providers/cluster";
 
     private static async Task With((string Key, string Value)[] settings, Action<IServiceProvider> check)
@@ -119,11 +121,9 @@ public sealed class BankIdentityTests
         var log = new EveryLog();
         await using var bank = new ApiHost();
         await using var host = Bank(bank, PlatformStub.Replying(HttpStatusCode.OK, TestJwt.Expiring(DateTimeOffset.UtcNow.AddHours(1))), PlatformStub.Replying(status), log);
-        using var client = host.CreateClient();
         var warning = $"Warning | Platform: it refused this host's identity with {(int)status}; check Platform:Audience and this host's right to invoke it |";
 
-        using var page = await client.GetAsync($"/api/v1/documents/{new string('a', 64)}", ct);
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, page.StatusCode);
+        await Assert.ThrowsAsync<PlatformUnavailableException>(() => host.Services.GetRequiredService<IPublicDocuments>().SubmitAsync([Page], ct));
         Assert.Single(log.Entries, e => e.Contains(warning, StringComparison.Ordinal));
 
         await Assert.ThrowsAsync<PlatformUnavailableException>(() => host.Services.GetRequiredService<Core.PublicTextReading.INewsStageReadings>()
@@ -138,12 +138,9 @@ public sealed class BankIdentityTests
         var platform = PlatformStub.Replying(HttpStatusCode.OK, "{}");
         await using var bank = new ApiHost();
         await using var host = Bank(bank, PlatformStub.Replying(HttpStatusCode.NotFound, "SECRET"), platform, log);
-        using var client = host.CreateClient();
 
-        using var page = await client.GetAsync($"/api/v1/documents/{new string('a', 64)}", TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<PlatformUnavailableException>(() => host.Services.GetRequiredService<IPublicDocuments>().SubmitAsync([Page], TestContext.Current.CancellationToken));
 
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, page.StatusCode);
-        Assert.Contains("PLATFORM_UNAVAILABLE", await page.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
         Assert.Empty(platform.Sent);
         Assert.Single(log.Entries, e => e.Contains("Warning | Platform: no identity token could be obtained: Google answered 404. |", StringComparison.Ordinal));
         Assert.DoesNotContain(log.Entries, e => e.Contains("SECRET", StringComparison.Ordinal) || e.Contains("sending request", StringComparison.Ordinal));

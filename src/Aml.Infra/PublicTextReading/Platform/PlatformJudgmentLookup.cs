@@ -48,7 +48,7 @@ public sealed class PlatformJudgmentLookup(PlatformCall platform, Action<int?, T
     {
         using var message = PlatformCall.Request(HttpMethod.Post, Path, JsonSerializer.Serialize(request, PlatformJson.Outbound));
         var answer = await platform.AskAsync<LookupPersonsResponse>(message, new(LookupPersons, LookupPersonsResponse.CurrentSchemaVersion), observe, ct).ConfigureAwait(false);
-        return Unfaithful(answer!) is { } at ? throw Refused(LookupPersons, at) : answer!;
+        return Unfaithful(answer) is { } at ? throw Refused(LookupPersons, at) : answer;
     }
 
     private static string? Unfaithful(LookupPersonsResponse a)

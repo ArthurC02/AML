@@ -1,6 +1,5 @@
 using Aml.Core.Cases.State;
 using Aml.Core.IdentityAdjudication.MatchWeights;
-using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.Jobs;
 using Aml.Infra.Persistence;
 using Aml.Infra.Cases.Persistence;
@@ -9,6 +8,7 @@ using Aml.Infra.PartiesAndLists.Persistence;
 using Aml.Infra.PartiesAndLists.Txt;
 using Aml.Infra.Search.Persistence;
 using Aml.Services.Cases;
+using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Cases.Intake;
 using Aml.Services.Jobs;
 using Aml.Services.PartiesAndLists;
@@ -22,7 +22,7 @@ public abstract class ServiceTestBase : IDisposable
     protected readonly CaseStore _cases;
     protected readonly ListStore _lists;
     protected readonly JobStore _jobs;
-    protected readonly CaseService _caseService;
+    protected readonly CaseRuns _caseService;
     protected readonly StoredCases _storedCases;
     protected readonly ListService _listService;
     protected readonly CaseCandidates _caseCandidates;
@@ -40,8 +40,8 @@ public abstract class ServiceTestBase : IDisposable
         _cases = new CaseStore(_db);
         _lists = new ListStore(_db);
         _jobs = JobStoreExtensions.Jobs(_db);
-        _caseService = new CaseService(_cases, clock, TestDates.Taipei, new ProfileLineage(new ProfileExportReader(), "test", _lists), TestCases.Reading(clock), CaseWorkflow.OnRequestOnly);
-        _storedCases = new StoredCases(_cases, _jobs, new JudgmentLookupStore(_db), new SearchStore(_db), CaseWorkflow.OnRequestOnly);
+        _caseService = TestCases.Service(_cases, clock, TestCases.Reading(clock), new ProfileLineage(new ProfileExportReader(), "test", _lists));
+        _storedCases = new StoredCases(_cases, new JudgmentLookupStore(_db), new SearchStore(_db), CaseWorkflow.NoSources);
         _listService = new ListService(_lists, new ProfileExportReader(), TimeProvider.System);
         _caseCandidates = new CaseCandidates(_cases, new TxtCaseReader());
     }
@@ -57,11 +57,11 @@ public abstract class ServiceTestBase : IDisposable
     protected async Task ImportAsync(params (string Id, string Text)[] profiles) =>
         Assert.Empty((await _listService.ImportAsync(profiles.ToDictionary(p => ListSearchFiles.FileName(p.Id), p => p.Text), TestContext.Current.CancellationToken)).Rejected);
 
-    protected CaseInputGathering Gathering(IPublicDocuments documents) =>
-        new(documents, _listService, new TxtCaseReader(), _clockOfTheDay, TestDates.Taipei, IdentityRules.Default);
+    protected CaseInputGathering Gathering(CaseDocumentsService documents) =>
+        new(_cases, documents, _listService, new TxtCaseReader(), _clockOfTheDay, TestDates.Taipei, IdentityRules.Default);
 
-    protected BatchService Batches(TimeProvider? clock = null) => new(_jobs, clock ?? TimeProvider.System);
+    protected CaseIntake Intake(CaseWorkflow? workflow = null) => new(new TxtCaseReader(), _cases, _jobs, _storedCases, workflow ?? CaseWorkflow.NoSources, _clockOfTheDay);
 
     protected JobDispatcher Dispatcher() =>
-        new(_jobs, new BatchOptions(), TimeProvider.System, TestCases.AnalysisJob(_caseService));
+        new(_jobs, new BatchOptions(), TimeProvider.System, TestCases.AnalysisJob(_db, _caseService));
 }

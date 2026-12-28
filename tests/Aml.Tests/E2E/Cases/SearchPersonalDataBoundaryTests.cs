@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
+using Aml.Core.Cases.State;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.Search;
 using Aml.Infra.Search.Gemini;
@@ -22,6 +23,8 @@ public sealed class SearchPersonalDataBoundaryTests : IDisposable
           "groundingChunks":[{"web":{"uri":"{{{Link}}}","title":"news.example.test"}},{"web":{"uri":"https://blog.example.org/x","title":"blog"}}]}}]}
         """;
 
+    private static readonly CaseWorkflow SearchesOnly = new(LooksUpJudgments: false, SearchesWeb: true);
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private readonly SentRequests _sent = new();
@@ -40,9 +43,10 @@ public sealed class SearchPersonalDataBoundaryTests : IDisposable
     private static async Task<(string CaseId, string SearchId, JsonNode Run)> SearchedAsync(HttpClient client)
     {
         var files = MarkedCustomer.Files().Where(file => !file.Key.StartsWith("新聞資訊_", StringComparison.Ordinal)).ToDictionary();
-        var caseId = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = MarkedCustomer.SubjectRef, triggerEventId = MarkedCustomer.TriggerId, files }, Ct).CreatedIdAsync();
-        var searchId = (await client.PostAsync($"/api/v1/cases/{caseId}/searches", null, Ct).JsonAsync(HttpStatusCode.Accepted)).At("searchId")!;
-        return (caseId, searchId, await client.FinishedRunAsync($"/api/v1/cases/{caseId}/searches/{searchId}"));
+        files[ListSearchFiles.FileName(MarkedCustomer.ProfileId)] = ListSearchFiles.Profile(MarkedCustomer.ProfileId, [MarkedCustomer.Name], [], dob: "1972/3/14");
+        var caseId = await client.AnalysedIdAsync(client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = MarkedCustomer.SubjectRef, triggerEventId = MarkedCustomer.TriggerId, files }, Ct));
+        var searchId = (await client.FinishedCaseAsync(caseId)).At("webSearch/searchId")!;
+        return (caseId, searchId, await client.GetNodeAsync($"/api/v1/cases/{caseId}/searches/{searchId}"));
     }
 
     private static List<string> SentQueries(JsonNode run) => [.. run["queries"]!.AsArray().Where(q => q.At("outcome") == "SENT").Select(q => q.At("text")!)];
@@ -74,7 +78,7 @@ public sealed class SearchPersonalDataBoundaryTests : IDisposable
         s.ConfigureHttpClientDefaults(c => c.AddHttpMessageHandler(_sent.Handler));
         s.AddHttpClient(GeminiWebSearch.HttpClientName).ConfigurePrimaryHttpMessageHandler(Google);
         s.AddSingleton<IWebSearch>(sp => Gemini(sp.GetRequiredService<IHttpClientFactory>().CreateClient(GeminiWebSearch.HttpClientName)));
-        s.AddSite(ArticleSite.Of(ArticleSite.Indicted("林志強"))).AddSingleton<ILoggerProvider>(_log);
+        s.AddSite(ArticleSite.Of(ArticleSite.Indicted("林志強"))).AddSingleton<ILoggerProvider>(_log).AddSingleton(SearchesOnly);
     }, ("Search:Provider", "gemini"), ("Search:Gemini:ApiKey", Key), ("Search:Gemini:Model", "test-model"), ("Search:Gemini:BaseUrl", "https://gemini.example.test/"),
         ("Search:AllowedHosts:0", "news.example.test"), ("Logging:LogLevel:Default", "Trace"));
 
@@ -93,7 +97,7 @@ public sealed class SearchPersonalDataBoundaryTests : IDisposable
             .AddSite(ArticleSite.Of(ArticleSite.Indicted(MarkedCustomer.Name))).AddSingleton<ILoggerProvider>(platformLog), "Trace", "Development", ("Search:AllowedHosts:0", "news.example.test"));
         await using var bank = new ApiHost();
         await using var split = bank.OnPlatform(platform.Server.CreateHandler(), ("Logging:LogLevel:Default", "Trace"))
-            .With(s => s.AddSingleton<ILoggerProvider>(_log).ConfigureHttpClientDefaults(c => c.AddHttpMessageHandler(_sent.Handler)));
+            .With(s => s.AddSingleton(SearchesOnly).AddSingleton<ILoggerProvider>(_log).ConfigureHttpClientDefaults(c => c.AddHttpMessageHandler(_sent.Handler)));
         using var client = split.CreateClient();
 
         var (caseId, _, run) = await SearchedAsync(client);

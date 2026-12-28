@@ -4,7 +4,7 @@ using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Services.PartiesAndLists;
 
-namespace Aml.Services.Cases.Intake;
+namespace Aml.Services.Cases.CaseJobs;
 
 public static class CaseListSearch
 {

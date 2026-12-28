@@ -9,7 +9,6 @@ using Aml.Core.PublicTextReading.Stages.Vote;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Services.Cases;
-using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Stages;
@@ -41,14 +40,13 @@ public sealed class SecondLookCaseBudgetTests : ServiceTestBase
             return Task.FromResult<SecondLookReply?>(null);
         }));
         var cases = TestCases.Service(_cases, clock, TestCases.Reading(new InProcessNewsStageReadings(new([classifier, llm], clock, (reader, failure, _) => failures.Add((reader, failure))))));
-        var batch = new BatchService(_jobs, clock);
-        var queued = await batch.SubmitAsync([new BatchItemRequest("budget", "analyze", new Dictionary<string, string>())], ct);
+        var caseId = await _cases.QueueCaseAsync("budget", "analyze", new Dictionary<string, string>(), ct, T0);
 
-        Assert.Equal(1, await new JobDispatcher(_jobs, new BatchOptions(), clock, TestCases.AnalysisJob(cases, new FakeCaseInputFiles(_ => Input(ItemOne, ItemTwo)))).RunOnceAsync(ct));
+        Assert.Equal(1, await new JobDispatcher(_jobs, new BatchOptions(), clock, TestCases.AnalysisJob(_db, cases, new FakeCaseInputFiles(_ => Input(ItemOne, ItemTwo)))).RunOnceAsync(ct));
 
-        var item = Assert.Single((await batch.GetAsync(queued.BatchId, ct))!.Items);
+        var item = await _db.AnalysisJobAsync(caseId, ct);
         Assert.Equal((JobStatus.Pending, StageAnswerMissingException.Code), (item.Status, item.ErrorCode));
-        Assert.Equal(0, (await _cases.GetAsync(new CaseId(item.JobId.Value), ct))!.CurrentRevision);
+        Assert.Equal(0, (await _cases.GetAsync(caseId, ct))!.CurrentRevision);
         Assert.Equal(0, asked);
         Assert.Equal(0, embedded);
         Assert.Equal(Enumerable.Repeat((StageReaderNames.SecondLook, nameof(StageBudgetSpentException)), 2), failures);

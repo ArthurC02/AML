@@ -6,7 +6,7 @@ internal static class SearchesEndpointWords
 
     public const string GetDescription =
         "status QUEUED (the job not yet run), WAITING (searched, the pages found being read), COMPLETED (with revision when this run itself wrote one) or FAILED (its SEARCH_WEB job "
-        + "dead-lettered; problem is the job's JOB_ERROR code; a rerun of the batch puts it back to WAITING or QUEUED). "
+        + "dead-lettered; problem is the job's JOB_ERROR code; POST /api/v1/cases/{caseId}/resume searches again as a new run). "
         + "queries[] holds each query's text (the subject's name form: personal data, kept with the Case and never logged) and outcome: SENT; "
         + "FORM_REFUSED (a search operator, fewer than two letters, or over 100 characters); TOO_MANY_DIGITS (four or more digits in total); neither of the last two is sent; "
         + "PROVIDER_REFUSED (the provider refused this query); PROVIDER_FAULT (it refused this host), PROVIDER_NOT_ANSWERING or PLATFORM_NOT_ANSWERING (still so when the wait or the attempts ended); "
@@ -16,8 +16,7 @@ internal static class SearchesEndpointWords
         + "and title (at most 300; never evidence), "
         + "outcome (ALLOWED, NOT_ALLOWED, DUPLICATE_URL, URL_REFUSED with the rule, LINK_UNRESOLVED with the page problem that stopped the redirect link's resolution, "
         + "NOT_SUBMITTED for a page to keep that could not be submitted for reading after the provider had answered, so it is not read and has no documentId), "
-        + "and for a ALLOWED result its documentId (GET /api/v1/documents/{documentId} for a bounded time only, unless a received URL names the page too: the copy that stays is the snapshot "
-        + "pinned with the Case, and naming the id of a page removed since in documentIds is DOCUMENT_UNUSABLE), "
+        + "and for an ALLOWED result its documentId (the page is kept for a bounded time only: the copy that stays is the snapshot pinned with the Case), "
         + "page status, judgment status and tier when judged, and use once settled: PINNED; JUDGED_NOT_NEGATIVE; "
         + "DOCUMENT_NOT_READ (REFUSED or FAILED, or removed before the run read it, then without a page status); "
         + "PAGE_OFF_ALLOWLIST (its final URL after redirects is on a host not allowed); DOCUMENT_NOT_SETTLED (still PENDING when the wait, Search:MaxWaitMinutes, ended). "

@@ -19,7 +19,7 @@ public sealed class ReusedReadingTests : CaseDocumentsTestBase
     private static FakeNewsModel? Model(string? version) =>
         version is null ? null : new FakeNewsModel(new Dictionary<string, string> { [Name] = "PER-Suspect" }) { Version = version };
 
-    private CaseService On(string? version) => TestCases.Service(_cases, _clock, TestCases.Reading(_clock, Model(version)));
+    private CaseRuns On(string? version) => TestCases.Service(_cases, _clock, TestCases.Reading(_clock, Model(version)));
 
     private async Task<Dictionary<string, string>> FilesAsync(INewsModel? reader)
     {

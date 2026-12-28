@@ -74,51 +74,17 @@ public class PlatformDocumentsTests
     }
 
     [Fact]
-    public async Task A_read_document_is_asked_for_by_its_id_in_the_path_then_with_its_text_by_getDocuments()
+    public async Task A_read_document_is_asked_for_with_its_text_by_getDocuments()
     {
         var observed = new List<(string, int?)>();
         var platform = PlatformStub.Document(Id, ReadDocuments.Rich().ToJsonString());
 
         var document = await Client(platform, observe: (operation, status, _) => observed.Add((operation, status))).GetAsync(Id, TestContext.Current.CancellationToken);
 
-        Assert.Equal([(HttpMethod.Get, $"http://platform.test/v1/documents/{Id}", ""),
-            (HttpMethod.Post, "http://platform.test/v1/documents/lookup", $$"""{"documentIds":["{{Id}}"],"includeText":true}""")],
+        Assert.Equal([(HttpMethod.Post, "http://platform.test/v1/documents/lookup", $$"""{"documentIds":["{{Id}}"],"includeText":true}""")],
             platform.Sent.Select(s => (s.Request.Method, s.Request.RequestUri!.AbsoluteUri, s.Body)));
         Assert.All(platform.Sent, s => Assert.Equal(["Accept"], s.Request.Headers.Select(h => h.Key)));
         Assert.Equal((DocumentStatus.Read, ReadDocuments.Text), (document!.Status, document.Text));
-        Assert.Equal([("getDocument", (int?)200), ("getDocuments", (int?)200)], observed);
-    }
-
-    [Fact]
-    public async Task A_document_still_pending_is_one_getDocument_request()
-    {
-        var platform = PlatformStub.Document(Id, Pending);
-
-        var document = await Client(platform).GetAsync(Id, TestContext.Current.CancellationToken);
-
-        Assert.Equal((DocumentStatus.Pending, HttpMethod.Get), (document!.Status, Assert.Single(platform.Sent).Request.Method));
-    }
-
-    [Fact]
-    public async Task GetDocument_answered_404_is_no_such_document()
-    {
-        var platform = PlatformStub.Replying(HttpStatusCode.NotFound, """{"type":"/api/v1/codes/NOT_FOUND"}""", "application/problem+json");
-
-        Assert.Null(await Client(platform).GetAsync(Id, TestContext.Current.CancellationToken));
-    }
-
-    [Theory]
-    [InlineData("""{"schemaVersion":3,"document":{}}""", "schemaVersion 3")]
-    [InlineData("""{"schemaVersion":1,"document":{}}""", "no valid schemaVersion")]
-    [InlineData("""{"schemaVersion":"2","document":{}}""", "no valid schemaVersion")]
-    [InlineData("""{"schemaVersion":2}""", "no valid value at $.")]
-    [InlineData("""{"schemaVersion":2,"document":{"url":"x"}}""", "no valid value at $.document.")]
-    [InlineData("""{"schemaVersion":2,"document":{"documentId":"QZMARK7","url":"x","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00"}}""", "no valid value at $.document.documentId.")]
-    [InlineData("""{"schemaVersion":2,"document":{"documentId":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","url":"x","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00"}}""", "another document than the one asked for")]
-    public async Task An_answer_of_another_schema_or_document_is_refused(string answer, string message)
-    {
-        var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() => Client(PlatformStub.Replying(HttpStatusCode.OK, answer)).GetAsync(Id, TestContext.Current.CancellationToken));
-
-        Assert.Contains(message, e.Message, StringComparison.Ordinal);
+        Assert.Equal([("getDocuments", (int?)200)], observed);
     }
 }

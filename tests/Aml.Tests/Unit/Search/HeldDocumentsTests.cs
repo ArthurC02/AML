@@ -11,7 +11,7 @@ public class HeldDocumentsTests
     private static readonly DateTimeOffset SearchedAt = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
     private const string Url = "https://news.example.com/a";
 
-    private static SearchRun Run() => new(new SearchId("s1"), new CaseId("c1"), SearchRunStatus.Waiting, null, new JobId("j1"), new BatchId("b1"), SearchedAt, SearchedAt: SearchedAt,
+    private static SearchRun Run() => new(new SearchId("s1"), new CaseId("c1"), SearchRunStatus.Waiting, null, new JobId("j1"), SearchedAt, SearchedAt: SearchedAt,
         Results: [new SearchResult(1, 1, Url, "t", SearchResultOutcome.Allowed, DocumentId: DocumentId.Of(Url)), new SearchResult(1, 2, "https://other.example.org/b", "u", SearchResultOutcome.NotAllowed)],
         AllowedHosts: ["news.example.com"]);
 

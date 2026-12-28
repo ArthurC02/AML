@@ -34,7 +34,12 @@ public sealed record CaseAnalysis(
 
     public bool AwaitsDocuments() => Cases.RequestedDocuments.Pending(RequestedDocuments).Count > 0;
 
-    public bool IsConcluded() => IsComplete() && DocumentsNotRead() == 0 && Alerts.All(alert => alert.PairResult != ScreeningAssessment.Review);
+    public CaseAnalysis AskedAgain(DateTimeOffset now) => this with
+    {
+        RequestedDocuments = RequestedDocuments is null ? null : [.. RequestedDocuments.Select(document => document.AskedAgain(now))],
+        JudgmentLookup = JudgmentLookup?.MayFindMore() == true ? null : JudgmentLookup,
+        LatestSearch = LatestSearch?.MayFindMore() == true ? null : LatestSearch,
+    };
 
     public bool LeavesNothingToReview() => IsComplete() && Alerts.All(alert => alert.LeavesNothingToReview());
 

@@ -13,7 +13,7 @@ public class StoredCasesTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
 
-    private static readonly StoredCases Stored = new(new Store(), null!, null!, null!, CaseWorkflow.OnRequestOnly);
+    private static readonly StoredCases Stored = new(new Store(), null!, null!, CaseWorkflow.NoSources);
 
     [Theory]
     [InlineData("effective", 1, null, 2)]
@@ -54,7 +54,9 @@ public class StoredCasesTests
             EvidenceScore = null!,
         };
 
-        public Task<CaseRecord> CreateAsync(CaseRecord record, CancellationToken ct) => throw new NotSupportedException();
+        public Task<CaseRecord> CreateAsync(CaseRecord record, NewJob analysis, CancellationToken ct) => throw new NotSupportedException();
+        public Task<CaseStanding?> GetStandingAsync(CaseId caseId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<(long Number, CaseChange Change)>> FinishesAsync(long after, int limit, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> AcceptAnalysisAsync(CaseRecord accepted, AnalysisRecord analysis, RevisionInput input, CancellationToken ct) =>
             throw new NotSupportedException();
         public Task<IReadOnlyList<RevisionLine>> RevisionsAsync(CaseId caseId, CancellationToken ct) => throw new NotSupportedException();

@@ -1,6 +1,6 @@
 # API plan
 
-How both APIs are to change before launch, from who calls them, where each half runs, and what they must withstand. **Proposed by Claude and adopted by the user (2026-12-28: 「全部採用」); nothing of it is built until its [slice](#order-of-work) says so.** What is in force: the bank's [REST resources](../feature/pipeline-api-and-batch.md#rest-resources), the [platform contract](../feature/platform-contract.md) and the [personal data boundary](../domain/contexts-and-boundaries.md#personal-data-boundary). Neither API is deployed, so nothing has to stay compatible yet.
+How both APIs are to change before launch, from who calls them, where each half runs, and what they must withstand. **Proposed by Claude and adopted by the user (2026-12-28: 「全部採用」); what is built says so in its [slice](#order-of-work).** What is in force: the bank's [REST resources](../feature/pipeline-api-and-batch.md#rest-resources), the [platform contract](../feature/platform-contract.md) and the [personal data boundary](../domain/contexts-and-boundaries.md#personal-data-boundary). Neither API is deployed, so nothing has to stay compatible yet.
 
 ## Who calls, and what each needs
 
@@ -17,7 +17,9 @@ How both APIs are to change before launch, from who calls them, where each half 
 | 9 | Another system of the bank, later an Agent, reads public data | to cloud | its own identity, rights and quota; no harm to scenario 6 |
 | 10 | The cloud, a provider or its quota is away | both | the Case still ends, and says what is missing |
 
-## What stands in the way today
+## What stood in the way
+
+As found on 2026-12-28; A to D are mended by slices 1 and 2.
 
 | | Finding | Hurts |
 |---|---|---|
@@ -42,7 +44,7 @@ One way in, one state, one repair. From 27 operations to 22.
 | **Removed** | `submitBatch`, `getBatchStatus`, `rerunBatch` | with a queued create, a batch is many creates. The job table, its retries and idempotency stay |
 | **Removed** | `submitDocuments`, `getStoredDocument`, and the field `documentIds` | `pageUrls` does the same in one step and waits for nobody |
 | **Removed** | `searchWeb`, `lookUpJudgments` as requests; `getSearch` and `getLookup` stay, for the audit | the workflow makes them, `resume` repeats them |
-| **Kept** | re-analysis with new files, alert, revisions, report, find, candidates, Profiles, codes, schemas | whether anybody needs `listCaseCandidates`, `listProfileVersions` and `listProfileMerges` is to be asked, not guessed |
+| **Kept** | re-analysis with new files (queued as the create is, and taking `pageUrls`, since `documentIds` went), alert, revisions, report, find, candidates, Profiles, codes, schemas | whether anybody needs `listCaseCandidates`, `listProfileVersions` and `listProfileMerges` is to be asked, not guessed |
 
 **A Case always finishes.** A source that cannot be asked is tried again with growing pauses up to a bound (proposed: 4 hours, a spent daily quota included), then written as not checked, as an unreachable judgment lookup already is, and the Case goes on to `FINISHED`. `resume` can ask later. A failed first analysis finishes too, with its reason.
 
@@ -100,8 +102,8 @@ Each slice stands alone and can be merged alone.
 
 | # | Slice | Side | Before launch |
 |---|---|---|---|
-| 1 | **Built**, except that a failed first analysis does not finish yet (slice 2): a Case always finishes; `progress` and `notChecked`; the report says when it is not final ([in force](../feature/pipeline-api-and-batch.md#the-cases-workflow)) | bank | yes |
-| 2 | The create queued; the change feed; `resume`; batches, documents and the two requests removed | bank | yes |
+| 1 | **Built**: a Case always finishes, a failed first analysis too; `progress` and `notChecked`; the report says when it is not final ([in force](../feature/pipeline-api-and-batch.md#the-cases-workflow)) | bank | yes |
+| 2 | **Built**: the create and the re-analysis queued ([in force](../feature/pipeline-api-and-batch.md#rest-resources)); [the change feed](../feature/pipeline-api-and-batch.md#the-change-feed); [`resume`](../feature/pipeline-api-and-batch.md#resume); batches, documents and the two requests removed, 22 operations left | bank | yes |
 | 3 | One version mechanism; `429` with `Retry-After` | both | yes |
 | 4 | `readText` by page and as a stream | both | yes |
 | 5 | Caller, rights, quota, turns, usage records | cloud | before a second caller |

@@ -38,6 +38,6 @@ public sealed class PlatformSubmission(PlatformCall platform, string path, Actio
     {
         using var message = PlatformCall.Request(HttpMethod.Post, path, JsonSerializer.Serialize(new ReadUrlsRequest(urls), PlatformJson.Outbound));
         var answer = await platform.AskAsync<ReadUrlsResponse>(message, new(ReadUrls, DocumentResponse.CurrentSchemaVersion), observe, within).ConfigureAwait(false);
-        return DocumentAnswers.Receipts(answer!, [.. urls.Select(DocumentId.Of)]);
+        return DocumentAnswers.Receipts(answer, [.. urls.Select(DocumentId.Of)]);
     }
 }

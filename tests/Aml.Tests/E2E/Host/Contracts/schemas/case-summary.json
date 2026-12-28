@@ -173,88 +173,6 @@
       "description": "revision 清單的連結",
       "type": "string"
     },
-    "pageUrls": {
-      "description": "案件網址（pageUrls 與負面新聞名單的來源網址）：已固定、仍在讀取與未讀入的網頁數；只在建立案件與重新分析的回應中",
-      "type": [
-        "object",
-        "null"
-      ],
-      "properties": {
-        "pinned": {
-          "description": "已讀完並固定為案件輸入的網頁數（PINNED）",
-          "type": [
-            "string",
-            "integer"
-          ],
-          "pattern": "^-?(?:0|[1-9]\\d*)$"
-        },
-        "pending": {
-          "description": "仍在讀取的網頁數：PIN_CASE_DOCUMENTS 工作讀完後寫入新的 revision",
-          "type": [
-            "string",
-            "integer"
-          ],
-          "pattern": "^-?(?:0|[1-9]\\d*)$"
-        },
-        "notRead": {
-          "description": "未讀入案件的網頁數（DOCUMENT_NOT_READ）",
-          "type": [
-            "string",
-            "integer"
-          ],
-          "pattern": "^-?(?:0|[1-9]\\d*)$"
-        }
-      },
-      "required": [
-        "pinned",
-        "pending",
-        "notRead"
-      ],
-      "default": null
-    },
-    "documentPinning": {
-      "description": "讀取案件網址的工作；案件沒有此工作時省略",
-      "type": [
-        "object",
-        "null"
-      ],
-      "properties": {
-        "jobId": {
-          "description": "工作編號",
-          "type": "string"
-        },
-        "batchId": {
-          "description": "工作所在的批次編號：工作為 DEAD_LETTER 時，以 POST /api/v1/batches/{batchId}/rerun 重新執行",
-          "type": "string"
-        },
-        "status": {
-          "description": "工作狀態：PENDING（等待執行，或網頁仍在讀取、公開資料平台無法使用而延後）、RUNNING、SUCCEEDED、DEAD_LETTER；PENDING 與 RUNNING 表示仍有網頁在讀取，或仍有新聞尚未判讀",
-          "type": "string"
-        },
-        "revision": {
-          "description": "工作寫入的 revision；尚未完成或未寫入時為 null",
-          "type": [
-            "string",
-            "integer",
-            "null"
-          ],
-          "pattern": "^-?(?:0|[1-9]\\d*)$"
-        },
-        "errorCode": {
-          "description": "最近一次的錯誤或延後代碼（如 CASE_DOCUMENTS_PENDING、PLATFORM_UNAVAILABLE），見 /api/v1/codes；完成時為 null",
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "jobId",
-        "batchId",
-        "status"
-      ],
-      "default": null
-    },
     "judgmentLookup": {
       "description": "案件最近一次裁判書查詢未查到什麼；complete 為 false 時不得將 result 視為查無裁判書；從未查詢時省略",
       "type": [
@@ -427,7 +345,7 @@
       "default": null
     },
     "progress": {
-      "description": "案件是否處理完、目前的步驟與未查完的來源；只在讀取案件的回應中",
+      "description": "案件是否處理完、目前的步驟與未查完的來源",
       "type": [
         "object",
         "null"
@@ -441,7 +359,7 @@
           ]
         },
         "step": {
-          "description": "最新 revision 之後的流程步驟，見 /api/v1/codes 的 CASE_STEP；FINISHED 而步驟不是 DECIDED 或 LEFT_TO_REVIEWER 時，此步驟的工作失敗，批次重跑後繼續；尚無 revision 時省略",
+          "description": "最新 revision 之後的流程步驟，見 /api/v1/codes 的 CASE_STEP；FINISHED 而步驟不是 DECIDED 或 LEFT_TO_REVIEWER 時，此步驟的工作失敗，見 problem；尚無 revision，或最近一次分析失敗時省略",
           "enum": [
             "READ_NEWS",
             "LOOK_UP_JUDGMENTS",
@@ -452,7 +370,7 @@
           ]
         },
         "since": {
-          "description": "進入此步驟的時間；步驟的工作失敗時為失敗的時間",
+          "description": "進入此步驟的時間；工作失敗時為失敗的時間",
           "type": "string",
           "format": "date-time"
         },
@@ -486,6 +404,14 @@
               "reason"
             ]
           },
+          "default": null
+        },
+        "problem": {
+          "description": "案件因工作失敗而結束時的錯誤碼（JOB_ERROR）；沒有 step 時是分析失敗，result 不含最近一次送出的檔案；以 POST /api/v1/cases/{caseId}/resume 繼續；沒有失敗時省略",
+          "type": [
+            "string",
+            "null"
+          ],
           "default": null
         }
       },

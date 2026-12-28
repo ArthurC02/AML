@@ -18,10 +18,10 @@ public class ApiExampleTests
         var (stored, rev) = CaseViewGoldenTests.Stored("GC-03");
         var c = stored with { CaseId = CaseId, SubjectRef = "CUST-REF-0003", TriggerEventId = new("EVENT-0003") };
         var alert = Assert.Single(rev.Explanation!.Alerts);
-        var summary = CaseViews.Summary(c, rev);
         var examples = new Dictionary<string, object>
         {
-            ["gc-03-case-summary.json"] = summary with { Alerts = [.. summary.Alerts!.Select(l => l with { ProfileName = ProfileName })] },
+            ["gc-03-case-queued.json"] = Queued(CaseRecord.Opened(new(CaseId, c.SubjectRef, c.TriggerEventId), c.CreatedAt)),
+            ["gc-03-case-summary.json"] = Named(CaseViews.Summary(c, rev)),
             ["gc-03-alert-summary.json"] = CaseViews.Alert(CaseId, rev.Revision, alert) with { ProfileName = ProfileName },
         };
 
@@ -37,6 +37,11 @@ public class ApiExampleTests
             Assert.Equal(File.ReadAllText(path).ReplaceLineEndings("\n"), actual);
         }
     }
+
+    private static CaseSummary Queued(CaseRecord opened) =>
+        CaseViews.Summary(opened, null) with { Progress = CaseProgress.Of(new(opened, HasOpenWork: true, null), null, CaseWorkflow.NoSources) };
+
+    private static CaseSummary Named(CaseSummary summary) => summary with { Alerts = [.. summary.Alerts!.Select(l => l with { ProfileName = ProfileName })] };
 
     private static string Folder([CallerFilePath] string source = "") =>
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "..", "..", "..", "..", "src", "Aml.Api", "Examples"));

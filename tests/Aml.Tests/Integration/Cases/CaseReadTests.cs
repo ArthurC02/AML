@@ -70,24 +70,6 @@ public sealed class CaseReadTests : ServiceTestBase
     }
 
     [Fact]
-    public async Task Only_the_call_that_inserts_a_case_reports_it_as_inserted()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var files = CaseFiles();
-        var input = TxtCaseReader.ReadFiles(files);
-
-        var (first, inserted) = await _caseService.CreateOrGetAsync("s", new TriggerEventId("e"), input, ct, files);
-        Assert.True(inserted);
-        var (again, insertedAgain) = await _caseService.CreateOrGetAsync("s", new TriggerEventId("e"), input, ct, files);
-        Assert.Equal((first.CaseId, false, 1), (again.CaseId, insertedAgain, again.CurrentRevision));
-
-        await _cases.CreateAsync(CaseRevisions.Opened("case-r0", "e-r0"), ct);
-        var (resumed, insertedResumed) = await _caseService.CreateOrGetAsync("s", new TriggerEventId("e-r0"), input, ct, files);
-        Assert.Equal((new CaseId("case-r0"), true, 1), (resumed.CaseId, insertedResumed, resumed.CurrentRevision));
-        Assert.False((await _caseService.CreateOrGetAsync("s", new TriggerEventId("e-r0"), input, ct, files)).Inserted);
-    }
-
-    [Fact]
     public async Task Search_pages_through_every_match_once_in_key_order()
     {
         var ct = TestContext.Current.CancellationToken;

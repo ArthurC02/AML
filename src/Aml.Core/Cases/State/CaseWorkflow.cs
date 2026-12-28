@@ -1,10 +1,11 @@
 using Aml.Core.Cases.Assessment;
+using Aml.Core.PublicTextReading.Digest;
 
 namespace Aml.Core.Cases.State;
 
 public sealed record CaseWorkflow(bool LooksUpJudgments, bool SearchesWeb)
 {
-    public static readonly CaseWorkflow OnRequestOnly = new(false, false);
+    public static readonly CaseWorkflow NoSources = new(false, false);
 
     public CaseStep StepAfter(AnalysisRecord revision) => revision switch
     {
@@ -14,4 +15,8 @@ public sealed record CaseWorkflow(bool LooksUpJudgments, bool SearchesWeb)
         { Result.LatestSearch: null } when SearchesWeb => CaseStep.SearchWeb,
         _ => CaseStep.LeftToReviewer,
     };
+
+    public bool MayGoOnFrom(AnalysisRecord revision, DateTimeOffset now) =>
+        revision.Explanation.NewsNotRead() is UnreadNews.WaitOver
+        || StepAfter(revision with { Result = revision.Result.AskedAgain(now) }) is CaseStep.ReadNews or CaseStep.LookUpJudgments or CaseStep.SearchWeb;
 }

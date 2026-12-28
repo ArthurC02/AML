@@ -17,16 +17,6 @@ public sealed class CaseDocumentReanalysis(ICaseStore cases, CaseService analyse
 {
     public const string InputSuperseded = "INPUT_SUPERSEDED";
 
-    public async Task<CaseRecord?> AnalyzedCaseAsync(CaseId caseId, CancellationToken ct) =>
-        await cases.GetAsync(caseId, ct).ConfigureAwait(false) is { } stored && stored.HasRevision() ? stored : null;
-
-    public async Task<bool> NeedsNoSearchAsync(CaseRecord analysed, CancellationToken ct)
-    {
-        var latest = (await cases.GetAnalysisAsync(analysed.CaseId, analysed.CurrentRevision, ct).ConfigureAwait(false))!.Result;
-        if (latest.AwaitsDocuments()) return true;
-        return latest.IsConcluded() && caseFiles.Read((await BasisAsync(analysed.CaseId, ct).ConfigureAwait(false)).Files).HoldsNews();
-    }
-
     public async Task<CaseBasis> BasisAsync(CaseId caseId, CancellationToken ct)
     {
         var current = await cases.GetAsync(caseId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Case {caseId} is not stored");
@@ -40,10 +30,10 @@ public sealed class CaseDocumentReanalysis(ICaseStore cases, CaseService analyse
             .FirstOrDefaultAsync(found => found is not null && own(found), ct).ConfigureAwait(false);
 
     public async Task<int?> ReanalyzeAsync(CaseBasis basis, IReadOnlyDictionary<string, string> updated, JobAttempt attempt, CancellationToken ct) =>
-        basis.HasFiles(updated) ? null : await WriteAsync(basis, updated, RevisionWrite.Of(attempt, RevisionTaken.Superseded), ct).ConfigureAwait(false);
+        basis.HasFiles(updated) ? null : await WriteAsync(basis, updated, RevisionWrite.Of(attempt), ct).ConfigureAwait(false);
 
     public async Task<int> WriteAsync(CaseBasis basis, IReadOnlyDictionary<string, string> files, RevisionWrite write, CancellationToken ct) =>
-        (await analyses.AnalyzeAsync(basis.Case, new(caseFiles.Read(files), files), write, ct).ConfigureAwait(false)).Case.CurrentRevision;
+        (await analyses.AnalyzeAsync(basis.Case, new(caseFiles.Read(files), files), write, ct).ConfigureAwait(false)).CurrentRevision;
 
     public static JobOutcome? Outcome(Exception e) => e switch
     {

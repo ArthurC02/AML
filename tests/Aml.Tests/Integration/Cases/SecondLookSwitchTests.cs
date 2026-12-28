@@ -81,7 +81,7 @@ public sealed class SecondLookSwitchTests
     private static async Task AssertFirstVoteStandsAsync(IServiceProvider services, CancellationToken ct)
     {
         using var classifier = Assert.Single(services.GetServices<IStageReader>().OfType<OnnxStageClassifier>());
-        var service = services.GetRequiredService<CaseService>();
+        var service = new CaseRuns(services.GetRequiredService<ICaseStore>(), services.GetRequiredService<CaseService>(), TimeProvider.System);
         var c = await service.CreateAsync("second-look-off", new TriggerEventId("analyze"), Input(Indicts), ct);
         var condition = Assert.Single(Assert.Single((await services.GetRequiredService<ICaseStore>().GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Alerts).Conditions);
 

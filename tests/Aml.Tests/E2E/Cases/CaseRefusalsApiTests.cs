@@ -68,8 +68,6 @@ public sealed class CaseRefusalsApiTests(ApiHost api) : IClassFixture<ApiHost>, 
         Assert.Equal("subjectRef", (await RefusedJsonAsync("INVALID_REQUEST", Item(new() { ["a.txt"] = "x" }, new string('s', 129)))).At("errors/0/parameter"));
         var mixed = await RefusedJsonAsync("INVALID_REQUEST", Item(new() { ["a.exe"] = "x" }, new string('s', 129)));
         Assert.Equal(("subjectRef", "a.exe", "TYPE"), (mixed.At("errors/0/parameter"), mixed.At("errors/1/file"), mixed.At("errors/1/problem")));
-        var batch = await ProblemAsync(_client.PostAsJsonAsync("/api/v1/batches", new[] { Item(new() { ["A.txt"] = "x", ["a.txt"] = "y" }) }, Ct), "INVALID_REQUEST");
-        Assert.Equal("0", batch.At("errors/0/item"));
     }
 
     [Fact]
@@ -97,11 +95,10 @@ public sealed class CaseRefusalsApiTests(ApiHost api) : IClassFixture<ApiHost>, 
     [InlineData("profiles/unknown", "NOT_FOUND")]
     [InlineData("profiles/unknown?view=detail", "INVALID_REQUEST")]
     [InlineData("profiles/unknown/versions", "NOT_FOUND")]
+    [InlineData("cases/changes?pageSize=0", "INVALID_REQUEST")]
+    [InlineData("cases/changes?after=abc", "INVALID_REQUEST")]
+    [InlineData("cases/changes?after=-1", "INVALID_REQUEST")]
     [InlineData("batches/unknown", "NOT_FOUND")]
-    [InlineData("batches/unknown?view=table", "INVALID_REQUEST")]
-    [InlineData("batches/unknown?pageSize=0", "INVALID_REQUEST")]
-    [InlineData("batches/unknown?pageSize=abc", "INVALID_REQUEST")]
-    [InlineData("batches/unknown?status=1", "INVALID_REQUEST")]
     [InlineData("codes/NO_SUCH_CODE", "NOT_FOUND")]
     [InlineData("schemas/no-such-schema", "NOT_FOUND")]
     [InlineData("no-such-route", "NOT_FOUND")]
@@ -124,13 +121,9 @@ public sealed class CaseRefusalsApiTests(ApiHost api) : IClassFixture<ApiHost>, 
     [InlineData("cases/search", """{"subjectRef":"s","pageToken":"bm90LWEtdG9rZW4"}""")]
     [InlineData("profiles/search", "{}")]
     [InlineData("profiles/search", """{"name":"x","top":0}""")]
-    [InlineData("batches", "[]")]
-    [InlineData("batches", "[null]", "INVALID_REQUEST", "item", "0")]
-    [InlineData("batches", """[{"files":{"a.txt":"x"}}]""", "INVALID_REQUEST", "item", "0")]
-    [InlineData("batches", """[{"subjectRef":" ","triggerEventId":"t","files":{"a.txt":"x"}}]""")]
-    [InlineData("batches", """[{"subjectRef":"s","triggerEventId":"t","files":{}}]""")]
-    [InlineData("batches", """[{"subjectRef":"s","triggerEventId":"t","files":{"a.exe":"x"}}]""")]
-    [InlineData("batches", """[{"subjectRef":"s","triggerEventId":"t","files":{"a.txt":null}}]""", "INVALID_REQUEST", "item", "0")]
+    [InlineData("cases", """{"subjectRef":" ","triggerEventId":"t","files":{"a.txt":"x"}}""")]
+    [InlineData("cases", """{"subjectRef":"s","triggerEventId":"t","files":{"a.exe":"x"}}""", "UNSUPPORTED_FILE", "file", "a.exe")]
+    [InlineData("cases", """{"subjectRef":"s","triggerEventId":"t","files":{"a.txt":null}}""", "UNSUPPORTED_FILE")]
     public async Task A_json_body_that_lacks_or_breaks_a_field_is_refused(string path, string body, string code = "INVALID_REQUEST", string? names = null, string? value = null)
     {
         var problem = await ProblemAsync(_client.PostAsync("/api/v1/" + path, new StringContent(body, Encoding.UTF8, "application/json"), Ct), code);
@@ -161,13 +154,10 @@ public sealed class CaseRefusalsApiTests(ApiHost api) : IClassFixture<ApiHost>, 
     }
 
     [Fact]
-    public async Task A_batch_item_over_the_size_an_unknown_case_or_batch_and_an_unknown_document_are_refused()
+    public async Task A_file_over_the_size_and_an_unknown_case_are_refused()
     {
-        var oversize = await ProblemAsync(_client.PostAsJsonAsync("/api/v1/batches", new[] { Item(new() { ["a.txt"] = new('名', 2_000_000) }) }, Ct), "INVALID_REQUEST");
-        Assert.Equal("0", oversize.At("errors/0/item"));
-        await ProblemAsync(_client.PostAsync("/api/v1/batches/unknown/rerun", null, Ct), "NOT_FOUND");
-        var files = GoldenCaseFiles.Read("GC-11");
-        await ProblemAsync(_client.PostAsync("/api/v1/cases/unknown/analyses", Form(files), Ct), "NOT_FOUND");
-        await ProblemAsync(_client.PostAsync("/api/v1/cases/unknown/analyses", Form(files, ("documentIds", new string('0', 64))), Ct), "DOCUMENT_UNUSABLE");
+        await RefusedJsonAsync("UNSUPPORTED_FILE", Item(new() { ["a.txt"] = new('名', 2_000_000) }));
+        await ProblemAsync(_client.PostAsync("/api/v1/cases/unknown/resume", null, Ct), "NOT_FOUND");
+        await ProblemAsync(_client.PostAsync("/api/v1/cases/unknown/analyses", Form(GoldenCaseFiles.Read("GC-11")), Ct), "NOT_FOUND");
     }
 }

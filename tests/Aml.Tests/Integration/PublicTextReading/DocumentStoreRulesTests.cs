@@ -58,7 +58,7 @@ public sealed class DocumentStoreRulesTests : IDisposable
         await documents.SubmitAsync([Url], transient: false, Ct);
 
         Assert.Equal(new DocumentReceipt(Id, Url, DocumentStatus.Pending, T0), first);
-        Assert.Equal(new DocumentUnderJob(new DocumentRecord(Id, Url, DocumentStatus.Pending, T0), job.JobId, job.BatchId), pending);
+        Assert.Equal(new DocumentUnderJob(new DocumentRecord(Id, Url, DocumentStatus.Pending, T0), job.JobId), pending);
         Assert.Equal(pending, await documents.StoredAsync(Id, Ct));
 
         await ReadNowAsync(documents, Url, transient: false);

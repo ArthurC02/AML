@@ -1,7 +1,6 @@
+using Aml.Core.Cases;
 using Aml.Hosting.Host;
-using Aml.Infra.SharedKernel;
 using Aml.Services.Cases.CaseJobs;
-using Aml.Services.Cases.Intake;
 using Microsoft.AspNetCore.Http.HttpResults;
 using static Aml.Api.Host.Uploads;
 
@@ -11,16 +10,13 @@ internal static class CaseUploads
 {
     public const int MaxRefLength = 128;
 
-    public static List<object> MissingParts(BatchItemRequest? item)
+    public static List<object> MissingParts(CreateCaseRequest? body)
     {
-        if (item is null) return [new { parameter = "body" }];
-        var errors = RefErrors(item.SubjectRef, item.TriggerEventId);
-        if (item.Files is not { Count: > 0 }) errors.Add(new { parameter = "files" });
+        if (body is null) return [new { parameter = "body" }];
+        var errors = RefErrors(body.SubjectRef, body.TriggerEventId);
+        if (body.Files is not { Count: > 0 }) errors.Add(new { parameter = "files" });
         return errors;
     }
-
-    public static List<object> ItemFileErrors(BatchItemRequest? item) =>
-        [.. FileErrors((item?.Files ?? new Dictionary<string, string>()).Select(f => (f.Key, f.Value is null ? -1L : Utf8Size(f.Value))).ToList())];
 
     public static List<object> RefErrors(string? subjectRef, string? triggerEventId) =>
         new[] { ("subjectRef", subjectRef), ("triggerEventId", triggerEventId) }
@@ -28,7 +24,16 @@ internal static class CaseUploads
             .Select(r => (object)new { parameter = r.Item1, problem = string.IsNullOrWhiteSpace(r.Item2) ? "MISSING" : "MALFORMED" })
             .ToList();
 
-    public static ProblemHttpResult? SearchListField(IFormCollection form, out bool searchList)
+    public static async Task<(CaseUpload? Upload, ProblemHttpResult? Refused)> ReadUploadAsync(IFormCollection form, IFormFileCollection sent, CancellationToken ct)
+    {
+        if (SearchListField(form, out var searchList) is { } searchError) return (null, searchError);
+        var urls = PageUrls.Read(form["pageUrls"].ToArray());
+        if (!urls.Taken) return (null, CaseProblems.PageUrlsRefused(urls));
+        var (files, refused) = await ReadBytesAsync(sent, ct);
+        return (files is null ? null : new(files, searchList, urls.Canonical), refused);
+    }
+
+    private static ProblemHttpResult? SearchListField(IFormCollection form, out bool searchList)
     {
         searchList = false;
         var values = form["searchList"];
@@ -36,11 +41,5 @@ internal static class CaseUploads
         if (values.Count == 1 && bool.TryParse(values[0], out searchList)) return null;
         return ProblemResponses.Invalid("searchList must be true or false, once.", "Send searchList=true to search the list database for candidates, or leave it out.",
             new { parameter = "searchList", problem = "MALFORMED" });
-    }
-
-    public static async Task<(Dictionary<string, SentFile>? Files, ProblemHttpResult? Refused)> SentFilesAsync(IFormFileCollection files, CancellationToken ct)
-    {
-        var (bytes, refused) = await ReadBytesAsync(files, ct);
-        return (bytes?.ToDictionary(f => f.Key, f => new SentFile(f.Value, TextFiles.Decode(f.Value, out _))), refused);
     }
 }

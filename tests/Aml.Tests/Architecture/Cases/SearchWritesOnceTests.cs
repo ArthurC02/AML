@@ -167,21 +167,19 @@ public sealed class SearchWritesOnceTests : SearchJobTestBase
     }
 
     [Fact]
-    public async Task A_rerun_from_dead_letter_after_its_write_records_that_revision()
+    public async Task A_search_dead_lettered_after_its_write_leaves_a_Case_with_that_revision_and_nothing_failed()
     {
         var caseId = await CaseAsync();
         await ReadAsync(Page);
         var searches = Job(new(FakeWebSearch.Finding(Page)) { Store = new CompletionFailsOnce(_searches) });
         var run = (await searches.SubmitAsync(caseId, Ct))!;
         var worker = Worker(searches, maxAttempts: 1);
+        _clock.Advance(TimeSpan.FromSeconds(1));
         await worker.RunOnceAsync(Ct);
         Assert.Equal((SearchRunStatus.Failed, 2), ((await StoredAsync(run)).Status, await RevisionAsync(caseId)));
-        Assert.Equal(3, await ReanalyseWithoutFoundFilesAsync(caseId));
-        await ChangeDocumentAsync();
 
-        Assert.Equal(1, await _jobs.RerunAsync(run.BatchId, _clock.GetUtcNow(), Ct));
-        var done = await RunUntilSettledAsync(worker, run);
+        var progress = (await _storedCases.GetDetailAsync(caseId, Ct))!.Progress;
 
-        Assert.Equal((SearchRunStatus.Completed, (int?)2, 3), (done.Status, done.Revision, await RevisionAsync(caseId)));
+        Assert.Equal((ProgressState.Finished, CaseStep.LeftToReviewer, (string?)null), (progress.State, progress.Step, progress.Problem));
     }
 }

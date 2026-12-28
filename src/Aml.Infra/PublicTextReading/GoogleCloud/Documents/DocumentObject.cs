@@ -4,7 +4,7 @@ using Aml.Services.Ports;
 
 namespace Aml.Infra.PublicTextReading.GoogleCloud.Documents;
 
-internal sealed record DocumentObject(DocumentRecord Record, bool Transient, JobId JobId, BatchId BatchId, long Marker = 0, DateTimeOffset? FactsAt = null, DateTimeOffset? LastRequestedAt = null)
+internal sealed record DocumentObject(DocumentRecord Record, bool Transient, JobId JobId, long Marker = 0, DateTimeOffset? FactsAt = null, DateTimeOffset? LastRequestedAt = null)
 {
     public DocumentTaskOrder Order() => new(Record.DocumentId, Marker, Record.JudgmentId is not null);
 
@@ -23,7 +23,7 @@ internal sealed record DocumentObject(DocumentRecord Record, bool Transient, Job
         return Withdrawn() ? DocumentStep.Withdraw : DocumentStep.Finish;
     }
 
-    public DocumentUnderJob UnderJob() => new(Record, JobId, BatchId);
+    public DocumentUnderJob UnderJob() => new(Record, JobId);
 
     public StoredDocument Stored() => new(Record.Receipt(), !Transient);
 
@@ -34,7 +34,7 @@ internal sealed record DocumentObject(DocumentRecord Record, bool Transient, Job
     public static DocumentObject Queued(JudgmentRequest judgment) =>
         Queued(judgment, new(judgment.Document.DocumentId, judgment.Document.Url, DocumentStatus.Pending, judgment.Document.RequestedAt, JudgmentId: judgment.Id));
 
-    private static DocumentObject Queued(JudgmentRequest judgment, DocumentRecord record) => new(record, Transient: false, judgment.Job.JobId, judgment.Job.BatchId);
+    private static DocumentObject Queued(JudgmentRequest judgment, DocumentRecord record) => new(record, Transient: false, judgment.Job.JobId);
 
     public DocumentObject? QueuedAgain(DocumentObject asked)
     {

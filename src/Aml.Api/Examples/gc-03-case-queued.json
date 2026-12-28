@@ -1,0 +1,14 @@
+{
+  "caseId": "0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03",
+  "subjectRef": "CUST-REF-0003",
+  "triggerEventId": "EVENT-0003",
+  "status": "OPEN",
+  "currentRevision": 0,
+  "newerRevisionIncomplete": false,
+  "conclusion": "尚未分析",
+  "revisions": "/api/v1/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/revisions",
+  "progress": {
+    "state": "RUNNING",
+    "since": "2026-11-04T00:00:00+00:00"
+  }
+}

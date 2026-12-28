@@ -1,11 +1,10 @@
-using Aml.Core.Cases.State;
+using Aml.Core.Cases;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel;
 using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
-using Dapper;
 
 namespace Aml.Tests.Integration.Cases;
 
@@ -50,7 +49,7 @@ public sealed class CaseDocumentsTests : CaseDocumentsTestBase
         var queued = (await JobAsync(caseId))!;
         Assert.Equal((JobStatus.Pending, (CaseId?)caseId, (int?)null), (queued.Status, queued.CaseId, queued.AnalysisRevision));
         var payload = await PayloadAsync();
-        Assert.Equal((caseId, Id(2)), (payload.CaseId, Assert.Single(payload.DocumentIds)));
+        Assert.Equal(new(caseId, 1), payload);
         Assert.Equal([null, T0], first.Result.RequestedDocuments!.Select(p => p.AskedAt));
 
         var done = await RunUntilDoneAsync(Worker(), caseId);
@@ -62,7 +61,7 @@ public sealed class CaseDocumentsTests : CaseDocumentsTestBase
         Assert.Equal(Both, second.Lineage!.Documents!.Select(p => p.DocumentId));
         Assert.Contains(second.Result.Alerts, alert => alert.Profile.ProfileKey.ToString() == $"WEB:{Id(2)}-1");
 
-        Assert.Equal(2, await _service.RunAsync(payload, NoWrite, lastAttempt: true, Ct));
+        Assert.Null(await _service.RunAsync(payload, NoWrite, lastAttempt: true, Ct));
         Assert.Equal(2, await CurrentRevisionAsync(caseId));
     }
 
@@ -74,12 +73,10 @@ public sealed class CaseDocumentsTests : CaseDocumentsTestBase
 
         public IAsyncEnumerable<SettledDocument> GetAllAsync(IReadOnlyList<DocumentId> documentIds, TimeSpan wait, CancellationToken ct) =>
             Refusing ? throw new PlatformRequestRejectedException("HTTP 400") : inner.GetAllAsync(documentIds, wait, ct);
-
-        public Task<DocumentRecord?> GetAsync(DocumentId documentId, CancellationToken ct) => inner.GetAsync(documentId, ct);
     }
 
     [Fact]
-    public async Task A_dead_lettered_job_names_its_batch_and_a_rerun_of_that_batch_pins_its_documents()
+    public async Task A_dead_lettered_job_ends_the_case_with_its_reason_and_a_resume_pins_its_documents()
     {
         Serve(1);
         var refused = new Refused(_documents);
@@ -90,17 +87,17 @@ public sealed class CaseDocumentsTests : CaseDocumentsTestBase
         var dead = await RunUntilDoneAsync(Worker(service), caseId);
 
         Assert.Equal((JobStatus.DeadLetter, 1), (dead.Status, dead.AttemptCount));
-        var view = (await _storedCases.GetDetailAsync(caseId, Ct))!.DocumentPinning!;
-        Assert.Equal(new DocumentPinningJob(dead.JobId, view.BatchId, "DEAD_LETTER", null, "EXCEPTION:PlatformRequestRejectedException"), view);
-        Assert.Equal(dead.JobId, Assert.Single(await _jobs.ListItemsAsync(view.BatchId, Ct), j => j.CaseId == caseId).JobId);
+        var ended = (await _storedCases.GetDetailAsync(caseId, Ct))!.Progress;
+        Assert.Equal((ProgressState.Finished, CaseStep.ReadNews, "EXCEPTION:PlatformRequestRejectedException"), (ended.State, ended.Step, ended.Problem));
         refused.Refusing = false;
 
-        Assert.Equal(1, await _jobs.RerunAsync(view.BatchId, _clock.GetUtcNow(), Ct));
-        var done = await RunUntilDoneAsync(Worker(service), caseId);
+        Assert.True((await Intake().ResumeAsync(caseId, Ct))!.Value.Queued);
+        for (var round = 0; round < 4; round++) await Worker(service).RunOnceAsync(Ct);
 
-        Assert.Equal((JobStatus.Succeeded, 2), (done.Status, done.AnalysisRevision));
-        Assert.Equal([(Id(1), Pinned)], Requested(await RevisionAsync(caseId, 2)));
-        Assert.Equal([Id(1)], Read(await RevisionAsync(caseId, 2)));
+        var resumed = await RevisionAsync(caseId, await CurrentRevisionAsync(caseId));
+        Assert.Equal([(Id(1), Pinned)], Requested(resumed));
+        Assert.Equal([Id(1)], Read(resumed));
+        Assert.Equal(ProgressState.Finished, (await _storedCases.GetDetailAsync(caseId, Ct))!.Progress.State);
     }
 
     [Fact]
@@ -129,26 +126,15 @@ public sealed class CaseDocumentsTests : CaseDocumentsTestBase
     }
 
     [Theory]
-    [InlineData("{\"caseId\":\"c1\"}")]
-    [InlineData("{\"caseId\":null,\"documentIds\":[]}")]
-    public async Task A_job_without_its_documents_or_its_case_is_dead_lettered_as_an_invalid_payload(string payload)
+    [InlineData("not json")]
+    [InlineData("{\"caseId\":null,\"revision\":1}")]
+    public async Task A_job_without_its_case_is_dead_lettered_as_an_invalid_payload(string payload)
     {
-        await _jobs.EnqueueAsync("j1", JobTypes.PinCaseDocuments, "b1", "k1", payload, T0, Ct);
+        await _jobs.EnqueueAsync("j1", JobTypes.PinCaseDocuments, "k1", payload, T0, Ct);
 
         Assert.Equal(1, await Worker().RunOnceAsync(Ct));
 
-        var item = Assert.Single(await _jobs.ListItemsAsync(new("b1"), Ct));
+        var item = Assert.Single(await _db.JobsAsync(Ct));
         Assert.Equal((JobStatus.DeadLetter, JobOutcome.InvalidPayload, 1), (item.Status, item.ErrorCode, item.AttemptCount));
-    }
-
-    [Fact]
-    public async Task A_job_stored_without_a_batch_is_no_document_reading_job_of_the_case()
-    {
-        var caseId = await CreateAsync([1]);
-        Assert.NotNull((await _storedCases.GetSummaryAsync(caseId, Ct))!.DocumentPinning);
-        await using (var c = await _db.OpenAsync(Ct)) await c.ExecuteAsync("UPDATE job SET batch_id = NULL WHERE job_type = 'PIN_CASE_DOCUMENTS'");
-
-        Assert.Null((await _storedCases.GetSummaryAsync(caseId, Ct))!.DocumentPinning);
-        Assert.NotNull(await JobAsync(caseId));
     }
 }

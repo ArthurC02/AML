@@ -33,16 +33,21 @@ internal static class ApiCalls
         return JsonNode.Parse(body)!;
     }
 
-    public static async Task<string> CreatedIdAsync(this Task<HttpResponseMessage> answer) => (await answer.JsonAsync(HttpStatusCode.Created)).At("caseId")!;
+    public static async Task<string> AnalysedIdAsync(this HttpClient http, Task<HttpResponseMessage> create) => (await http.AnalysedAsync(create)).At("caseId")!;
+
+    public static async Task<JsonNode> AnalysedAsync(this HttpClient http, Task<HttpResponseMessage> create)
+    {
+        var caseId = (await create.JsonAsync(HttpStatusCode.Accepted)).At("caseId");
+        return await http.UntilAsync($"/api/v1/cases/{caseId}?view=summary", c => c.At("currentRevision") != "0" || c.At("progress/state") == "FINISHED");
+    }
+
+    public static Task<JsonNode> FinishedCaseAsync(this HttpClient http, string caseId) => http.UntilAsync($"/api/v1/cases/{caseId}?view=summary", c => c.At("progress/state") == "FINISHED");
 
     public static Task<JsonNode> GetNodeAsync(this HttpClient http, string url) => http.GetAsync(url, Ct).JsonAsync();
 
     public static Task<JsonNode> UntilAsync(this HttpClient http, string url, Func<JsonNode, bool> done) => Wait.UntilAsync(() => http.GetNodeAsync(url), done, url, Ct);
 
     public static Task<JsonNode> FinishedRunAsync(this HttpClient http, string url) => http.UntilAsync(url, r => r.At("status") is "COMPLETED" or "FAILED");
-
-    public static async Task<JsonNode> FinishedBatchItemAsync(this HttpClient http, string batchId) =>
-        (await http.UntilAsync($"/api/v1/batches/{batchId}?view=full", b => b.At("items/0/status") is "SUCCEEDED" or "DEAD_LETTER"))["items"]![0]!;
 
     private static (bool Present, JsonNode? Value) Step(JsonNode? node, string step) => node switch
     {

@@ -18,23 +18,16 @@ internal static class RequestFields
     public static ProblemHttpResult? Unknown<TForm>(IFormCollection form)
     {
         var fields = Of(typeof(TForm));
-        return form.Keys.Concat(form.Files.Select(f => f.Name)).All(name => fields.Contains(name, StringComparer.OrdinalIgnoreCase)) ? null : Refused(fields, item: null);
+        return form.Keys.Concat(form.Files.Select(f => f.Name)).All(name => fields.Contains(name, StringComparer.OrdinalIgnoreCase)) ? null : Refused(fields);
     }
 
-    public static ProblemHttpResult? Unknown(JsonException e, Type body) =>
-        ProblemResponses.IsUnknownField(e) ? Refused(Of(body.GetElementType() ?? body), Item(e.Path)) : null;
+    public static ProblemHttpResult? Unknown(JsonException e, Type body) => ProblemResponses.IsUnknownField(e) ? Refused(Of(body)) : null;
 
     private static string[] Of(Type request) => [.. request.GetProperties().Select(p => JsonNamingPolicy.CamelCase.ConvertName(p.Name))];
 
-    private static int? Item(string? path) =>
-        path is ['$', '[', .. var rest] && int.TryParse(rest.AsSpan(0, Math.Max(rest.IndexOf(']', StringComparison.Ordinal), 0)), out var item) ? item : null;
-
-    private static ProblemHttpResult Refused(string[] fields, int? item)
-    {
-        var error = new { parameter = "body", problem = "UNKNOWN_FIELD" };
-        return ProblemResponses.Invalid("The request has a field the operation does not take.",
-            $"Send only the fields the operation takes: {string.Join(", ", fields)}.", item is { } i ? new { item = i, error } : error);
-    }
+    private static ProblemHttpResult Refused(string[] fields) =>
+        ProblemResponses.Invalid("The request has a field the operation does not take.",
+            $"Send only the fields the operation takes: {string.Join(", ", fields)}.", new { parameter = "body", problem = "UNKNOWN_FIELD" });
 }
 
 internal sealed class UnknownFieldProblemHandler : IExceptionHandler

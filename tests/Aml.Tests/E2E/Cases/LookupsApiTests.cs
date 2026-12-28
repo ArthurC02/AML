@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Core.Cases.JudgmentLookups;
+using Aml.Core.Cases.State;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel;
 using Aml.Services.Cases.CaseJobs;
@@ -35,28 +36,25 @@ public sealed class LookupsApiTests(ApiHost api) : IClassFixture<ApiHost>
     private static HttpResponseMessage Answer(string mediaType, string body) => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, mediaType) };
 
     [Fact]
-    public async Task A_lookup_is_queued_run_and_read_back_and_no_log_line_names_the_customer()
+    public async Task The_lookup_of_an_open_case_is_run_and_read_back_and_no_log_line_names_the_customer()
     {
         using var log = new EveryLog();
         await using var platform = new PlatformHost();
         using var reads = new HttpMessageInvoker(platform.Server.CreateHandler());
         await using var bank = api.OnPlatform(new PlatformStub(async (r, stop) => Collected(r) ?? await reads.SendAsync(r, stop)), ("Logging:LogLevel:Default", "Trace"))
-            .With(s => s.AddSingleton<ILoggerProvider>(log));
+            .With(s => s.AddSingleton<ILoggerProvider>(log).AddSingleton(new CaseWorkflow(LooksUpJudgments: true, SearchesWeb: false)));
         using var client = bank.CreateClient();
-        var caseId = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-lookup", triggerEventId = "e-lookup", files = ListSearchFiles.Case(Name) }, Ct).CreatedIdAsync();
+        var files = ListSearchFiles.Case(Name, tableRows: ["7001"]);
+        files[ListSearchFiles.FileName("7001")] = ListSearchFiles.Profile("7001", [Name], [], dob: "1981/5/20");
+        var caseId = await client.AnalysedIdAsync(client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-lookup", triggerEventId = "e-lookup", files }, Ct));
+        var lookupId = (await client.FinishedCaseAsync(caseId)).At("judgmentLookup/lookupId");
 
-        using var accepted = await client.PostAsync($"/api/v1/cases/{caseId}/lookups", null, Ct);
-        var queued = await Task.FromResult(accepted).JsonAsync(HttpStatusCode.Accepted);
-        var location = accepted.Headers.Location!.OriginalString;
-        Assert.Equal(("QUEUED", $"/api/v1/cases/{caseId}/lookups/{queued.At("lookupId")}"), (queued.At("status"), location));
-
-        var run = await client.UntilAsync(location, r => r.At("status") != "QUEUED");
+        var run = await client.GetNodeAsync($"/api/v1/cases/{caseId}/lookups/{lookupId}");
         Assert.Equal(("COMPLETED", null, "2", "true"), (run.At("status"), run.At("problem"), run.At("revision"), run.At("result/complete")));
         Assert.Equal((Judgment.JudgmentId!.Value, "true"), (run.At("result/judgments/0/judgmentId"), run.At("result/judgments/0/pinned")));
         AssertLookupIn(await client.GetNodeAsync($"/api/v1/cases/{caseId}?view=summary"));
 
         await client.GetAsync($"/api/v1/cases/other/lookups/{run.At("lookupId")}", Ct).JsonAsync(HttpStatusCode.NotFound);
-        await client.PostAsync("/api/v1/cases/no-such-case/lookups", null, Ct).JsonAsync(HttpStatusCode.NotFound);
         Assert.NotEmpty(log.Entries);
         Assert.DoesNotContain(log.Entries, l => l.Contains(Name, StringComparison.Ordinal));
     }
@@ -69,12 +67,10 @@ public sealed class LookupsApiTests(ApiHost api) : IClassFixture<ApiHost>
     }
 
     [Fact]
-    public async Task A_host_without_a_platform_looks_nothing_up_and_the_operation_describes_every_code()
+    public async Task The_operation_describes_every_code_of_a_lookup()
     {
         await using var host = api.With(_ => { });
         using var client = host.CreateClient();
-
-        Assert.Equal("/api/v1/codes/LOOKUP_NOT_CONFIGURED", (await client.PostAsync("/api/v1/cases/any-case/lookups", null, Ct).JsonAsync(HttpStatusCode.NotImplemented)).At("type"));
 
         var described = (string)(await client.GetNodeAsync("/openapi/v1.json"))["paths"]!["/api/v1/cases/{caseId}/lookups/{lookupId}"]!["get"]!["description"]!;
         Assert.All(Enum.GetValues<LookupRunStatus>().Select(EnumCodes.Code).Concat(Enum.GetValues<JudgmentLookupGap>().Select(EnumCodes.Code)),

@@ -1,7 +1,6 @@
 using Aml.Core.Search;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.Jobs;
-using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Aml.Services.Search;
@@ -20,15 +19,15 @@ public sealed class JobReleaseTests : ServiceTestBase
     });
 
     [Fact]
-    public async Task A_job_released_more_than_the_cap_spends_its_attempts_dead_letters_and_a_rerun_resets_the_count()
+    public async Task A_job_released_more_than_the_cap_spends_its_attempts_and_dead_letters()
     {
         var ct = TestContext.Current.CancellationToken;
-        await _jobs.EnqueueAsync("j1", "T", "b1", "k1", "{}", T0, ct);
+        await _jobs.EnqueueAsync("j1", "T", "k1", "{}", T0, ct);
         async Task<(int, JobStatus, string?)> ClaimAndRelease()
         {
             Assert.Single(await _jobs.ClaimAsync("a", 1, new(T0, T0.AddMinutes(1)), ct));
             var released = await _jobs.ReleaseAsync(new(new("j1"), "a"), new(MaxReleases: 2, MaxAttempts: 3), T0, ct);
-            var item = Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct));
+            var item = Assert.Single(await _db.JobsAsync(ct));
             Assert.Equal(item.Status, released);
             return (item.AttemptCount, item.Status, item.ErrorCode);
         }
@@ -36,9 +35,6 @@ public sealed class JobReleaseTests : ServiceTestBase
         for (var i = 0; i < 5; i++) outcomes.Add(await ClaimAndRelease());
         Assert.Equal([(0, JobStatus.Pending, null), (0, JobStatus.Pending, null), (1, JobStatus.Pending, null), (2, JobStatus.Pending, null),
             (3, JobStatus.DeadLetter, JobOutcome.ReleaseLimit)], outcomes);
-
-        await _jobs.RerunAsync(new("b1"), T0, ct);
-        Assert.Equal((0, JobStatus.Pending, null), await ClaimAndRelease());
     }
 
     [Fact]
@@ -46,13 +42,13 @@ public sealed class JobReleaseTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, TestCases.AnalysisJob(_caseService, StoppingWhenRead(stopping)));
-        var b = await Batches().SubmitAsync([new BatchItemRequest("subject-14", "event-14", CaseFiles())], ct);
+        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, TestCases.AnalysisJob(_db, _caseService, StoppingWhenRead(stopping)));
+        await _cases.QueueCaseAsync("subject-14", "event-14", CaseFiles(), ct);
 
         Assert.Equal(1, await dispatcher.RunOnceAsync(stopping.Token));
         await dispatcher.DrainAsync();
 
-        var item = Assert.Single(await _jobs.ListItemsAsync(b.BatchId, ct));
+        var item = Assert.Single(await _db.JobsAsync(ct));
         Assert.Equal((JobStatus.Pending, 0), (item.Status, item.AttemptCount));
         await using (var conn = await _db.OpenAsync(ct))
         {
@@ -60,7 +56,7 @@ public sealed class JobReleaseTests : ServiceTestBase
             Assert.Equal(1, await conn.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM job WHERE lease_owner IS NULL AND lease_expiry IS NULL"));
         }
         Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
-        Assert.Equal((JobStatus.Succeeded, 1), Assert.Single(await _jobs.ListItemsAsync(b.BatchId, ct)) is var done ? (done.Status, done.AttemptCount) : default);
+        Assert.Equal((JobStatus.Succeeded, 1), Assert.Single(await _db.JobsAsync(ct)) is var done ? (done.Status, done.AttemptCount) : default);
     }
 
     [Theory]
@@ -72,15 +68,15 @@ public sealed class JobReleaseTests : ServiceTestBase
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var clock = new ManualTimeProvider(T0);
         var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = 1, MaxReleases = maxReleases }, clock,
-            TestCases.AnalysisJob(_caseService, StoppingWhenRead(stopping)));
-        var b = await new BatchService(_jobs, clock).SubmitAsync([new BatchItemRequest("subject-14", "event-14", CaseFiles())], ct);
+            TestCases.AnalysisJob(_db, _caseService, StoppingWhenRead(stopping)));
+        await _cases.QueueCaseAsync("subject-14", "event-14", CaseFiles(), ct, T0);
         using var attempts = new FlowMeasurements("aml.job.attempts");
 
         Assert.Equal(1, await dispatcher.RunOnceAsync(stopping.Token));
         await dispatcher.DrainAsync();
 
         Assert.Equal([(1L, outcome, errorCode)], attempts.Seen.Select(m => (m.Value, (string)m.Tags["outcome"]!, (string?)m.Tags.GetValueOrDefault("error_code"))));
-        var item = Assert.Single(await _jobs.ListItemsAsync(b.BatchId, ct));
+        var item = Assert.Single(await _db.JobsAsync(ct));
         Assert.Equal((maxReleases == 0 ? JobStatus.DeadLetter : JobStatus.Pending, errorCode), (item.Status, item.ErrorCode));
     }
 
@@ -116,7 +112,7 @@ public sealed class JobReleaseTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        await _jobs.EnqueueAsync("j1", "TEST_STOPS", "b1", "k1", "{}", T0, ct);
+        await _jobs.EnqueueAsync("j1", "TEST_STOPS", "k1", "{}", T0, ct);
         var queue = new ScriptedQueue(_jobs, completeFailures: completionFails ? 1 : 0);
         var warnings = new List<string>();
         var handler = new StopsThenEnds(stopping, Thrown(thrown, stopping.Token));
@@ -125,7 +121,7 @@ public sealed class JobReleaseTests : ServiceTestBase
         Assert.Equal(1, await dispatcher.RunOnceAsync(stopping.Token));
         await dispatcher.DrainAsync();
 
-        var item = Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct));
+        var item = Assert.Single(await _db.JobsAsync(ct));
         Assert.Equal((status, code, attempts), (item.Status, item.ErrorCode, item.AttemptCount));
         Assert.Equal(completionFails, warnings.Any(w => w.Contains("outcome not recorded (IOException)", StringComparison.Ordinal)));
     }

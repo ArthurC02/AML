@@ -33,8 +33,6 @@ public sealed class PlatformOutageTests : CaseDocumentsTestBase
         public IAsyncEnumerable<SettledDocument> GetAllAsync(IReadOnlyList<DocumentId> documentIds, TimeSpan wait, CancellationToken ct) =>
             Answered(Down && !PagesAnswer, () => inner.GetAllAsync(documentIds, wait, ct));
 
-        public Task<DocumentRecord?> GetAsync(DocumentId documentId, CancellationToken ct) => throw new NotSupportedException();
-
         public Task<IReadOnlyDictionary<string, NewsReading>> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct) =>
             Answered(Down, () => Task.FromResult<IReadOnlyDictionary<string, NewsReading>>(requests.ToDictionary(r => r.ReadingKey, Read)));
 
@@ -52,21 +50,30 @@ public sealed class PlatformOutageTests : CaseDocumentsTestBase
         _platform = new(_documents);
         _analyses = TestCases.Service(_cases, _clock, TestCases.Reading(_platform));
         _onPlatform = new(_cases, new(_cases, _analyses, new TxtCaseReader()), _platform, new CaseDocumentsOptions { DocumentWait = TimeSpan.Zero }, _clock);
-        _intake = new(Gathering(_platform), _platform, _onPlatform, _analyses, _storedCases, new BatchService(_jobs, _clock));
+        _intake = Intake();
     }
 
-    private static CaseUpload Upload(IReadOnlyDictionary<string, string> files, IReadOnlyCollection<string> documentIds, params string[] urls) =>
-        new(files.ToDictionary(f => f.Key, f => SentFile.Of(f.Value)), documentIds, SearchList: false, PageUrls.Read(urls));
+    private static CaseUpload Upload(IReadOnlyDictionary<string, string> files, params string[] urls) =>
+        new(files.ToDictionary(f => f.Key, f => System.Text.Encoding.UTF8.GetBytes(f.Value)), PageUrls: urls);
 
-    private async Task<CaseId> CreateAsync(CaseUpload upload) => (await _intake.CreateAsync("s-1", new TriggerEventId("e-1"), upload, Ct)).Taken!.Summary.CaseId;
+    private async Task<CaseId> CreateAsync(CaseUpload upload)
+    {
+        var asked = new NewCase(new("c-1"), "s-1", new("e-1"));
+        Assert.Equal(ProgressState.Running, (await _intake.CreateAsync(asked, upload, Ct)).Progress!.State);
+        await RunAsync();
+        return asked.CaseId;
+    }
 
-    private Task<int> RunAsync() => Worker(_onPlatform).RunOnceAsync(Ct);
+    private JobDispatcher Dispatcher(int maxAttempts = 3) => new(_jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock,
+        new CaseAnalysisJob(_cases, Gathering(_onPlatform), _analyses), _documents.Fetcher, _onPlatform);
+
+    private Task<int> RunAsync() => Dispatcher().RunOnceAsync(Ct);
 
     [Fact]
     public async Task Urls_never_submitted_are_submitted_by_the_job_and_pinned_once_the_platform_is_back()
     {
         Serve(1);
-        var caseId = await CreateAsync(Upload(ListSearchFiles.Case(Name), [], Url(1)));
+        var caseId = await CreateAsync(Upload(ListSearchFiles.Case(Name), Url(1)));
         var first = Assert.Single((await RevisionAsync(caseId, 1)).Result.RequestedDocuments!);
         Assert.Equal((DocumentStatus.Pending, null, Url(1), T0), (first.Status, first.Use, first.Url, first.AskedAt));
         Assert.DoesNotContain(Host, await StoredPayloadAsync(), StringComparison.Ordinal);
@@ -84,30 +91,23 @@ public sealed class PlatformOutageTests : CaseDocumentsTestBase
     }
 
     [Fact]
-    public async Task Documents_named_by_id_wait_like_the_urls_and_one_the_platform_does_not_hold_is_not_read()
+    public async Task An_outage_past_the_wait_settles_the_pages_as_not_settled_and_a_resume_asks_them_again()
     {
         Serve(1);
-        await _documents.SubmitAsync([Url(1)], Ct);
-        await RunAsync();
-        var caseId = await CreateAsync(Upload(ListSearchFiles.Case(Name), [Id(1).ToString(), Id(2).ToString()]));
-        Assert.Equal([(Id(1), Pending), (Id(2), Pending)], Requested(await RevisionAsync(caseId, 1)));
-
-        _platform.Down = false;
-        await RunUntilDoneAsync(Worker(_onPlatform), caseId);
-
-        Assert.Equal([(Id(1), Pinned), (Id(2), " DOCUMENT_NOT_READ")], Requested(await RevisionAsync(caseId, 2)));
-    }
-
-    [Fact]
-    public async Task An_outage_past_the_wait_settles_the_pages_as_not_settled_and_ends_the_job()
-    {
-        var caseId = await CreateAsync(Upload(ListSearchFiles.Case(Name), [], Url(1)));
+        var caseId = await CreateAsync(Upload(ListSearchFiles.Case(Name), Url(1)));
         _clock.Advance(TimeSpan.FromMinutes(60));
 
         var done = await RunUntilDoneAsync(Worker(_onPlatform), caseId);
 
         Assert.Equal((JobStatus.Succeeded, 2), (done.Status, done.AnalysisRevision));
-        Assert.Equal([new RequestedDocument(Id(1), DocumentStatus.Pending, DocumentOutcome.DocumentNotSettled)], (await RevisionAsync(caseId, 2)).Result.RequestedDocuments!);
+        Assert.Equal([new RequestedDocument(Id(1), DocumentStatus.Pending, DocumentOutcome.DocumentNotSettled, Url: Url(1))], (await RevisionAsync(caseId, 2)).Result.RequestedDocuments!);
+
+        _platform.Down = false;
+        Assert.True((await _intake.ResumeAsync(caseId, Ct))!.Value.Queued);
+        for (var round = 0; round < 4; round++) await RunAsync();
+        var resumed = await RevisionAsync(caseId, await CurrentRevisionAsync(caseId));
+        Assert.Equal([(Id(1), Pinned)], Requested(resumed));
+        Assert.False((await _intake.ResumeAsync(caseId, Ct))!.Value.Queued);
     }
 
     private static IEnumerable<string> Decided(AnalysisRecord revision) =>
@@ -116,7 +116,7 @@ public sealed class PlatformOutageTests : CaseDocumentsTestBase
     [Fact]
     public async Task Attached_news_not_read_changes_no_decision_and_is_read_into_one_newer_revision()
     {
-        var caseId = await CreateAsync(Upload(SplitCases.WithNews.Files, []));
+        var caseId = await CreateAsync(Upload(SplitCases.WithNews.Files));
         var unread = await RevisionAsync(caseId, 1);
         Assert.Equal(UnreadNews.Pending, unread.Explanation.NewsNotRead());
         await RunAsync();
@@ -128,7 +128,7 @@ public sealed class PlatformOutageTests : CaseDocumentsTestBase
         var read = await RevisionAsync(caseId, 2);
         Assert.Equal((JobStatus.Succeeded, 2, null), (done.Status, done.AnalysisRevision, read.Explanation.NewsNotRead()));
         Assert.Equal(Decided(read), Decided(unread));
-        Assert.Equal(2, await _onPlatform.RunAsync(await PayloadAsync(), NoWrite, lastAttempt: false, Ct));
+        Assert.Null(await _onPlatform.RunAsync(await PayloadAsync(), NoWrite, lastAttempt: false, Ct));
         Assert.Equal(2, await CurrentRevisionAsync(caseId));
     }
 
@@ -145,7 +145,7 @@ public sealed class PlatformOutageTests : CaseDocumentsTestBase
     [InlineData(false, null)]
     public async Task News_not_read_within_the_wait_is_tried_once_more_and_the_last_revision_says_whether_it_was_read(bool down, UnreadNews? news)
     {
-        var caseId = await CreateAsync(Upload(SplitCases.WithNews.Files, []));
+        var caseId = await CreateAsync(Upload(SplitCases.WithNews.Files));
         _platform.Down = down;
         _clock.Advance(TimeSpan.FromMinutes(60));
 
@@ -155,7 +155,7 @@ public sealed class PlatformOutageTests : CaseDocumentsTestBase
     [Fact]
     public async Task Pages_and_news_given_up_together_start_no_second_wait()
     {
-        var caseId = await CreateAsync(Upload(SplitCases.WithNews.Files, [], Url(1)));
+        var caseId = await CreateAsync(Upload(SplitCases.WithNews.Files, Url(1)));
         _clock.Advance(TimeSpan.FromMinutes(60));
 
         await AssertEndedAsync(caseId, UnreadNews.WaitOver);
@@ -166,7 +166,7 @@ public sealed class PlatformOutageTests : CaseDocumentsTestBase
     [Fact]
     public async Task The_last_attempt_of_an_in_time_job_still_waits_for_the_news_instead_of_writing_it_unread_again()
     {
-        var caseId = await CreateAsync(Upload(SplitCases.WithNews.Files, []));
+        var caseId = await CreateAsync(Upload(SplitCases.WithNews.Files));
 
         await Assert.ThrowsAsync<PlatformUnavailableException>(async () => await _onPlatform.RunAsync(await PayloadAsync(), NoWrite, lastAttempt: true, Ct));
 
@@ -174,18 +174,14 @@ public sealed class PlatformOutageTests : CaseDocumentsTestBase
     }
 
     [Fact]
-    public async Task The_last_attempt_of_a_batch_item_writes_its_news_unread_and_the_Cases_job_reads_it()
+    public async Task The_first_analysis_needs_one_attempt_in_an_outage_and_the_Cases_next_job_reads_its_news()
     {
-        BatchItemRequest item = new("s-2", "e-2", SplitCases.WithNews.Files, []);
-        await _intake.SubmitAsync([item], [PageUrls.None], Ct);
-        var worker = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = 1, RetryDelay = TimeSpan.Zero }, _clock, new CaseAnalysisJob(_analyses, new TxtCaseReader()), _onPlatform);
-
-        await worker.RunOnceAsync(Ct);
-        var analysed = (await _jobs.GetByKeyAsync(CaseAnalysisJob.IdempotencyKey(item), Ct))!.Value.Item;
-        Assert.Equal((JobStatus.Succeeded, UnreadNews.Pending), (analysed.Status, (await RevisionAsync(analysed.CaseId!, 1)).Explanation.NewsNotRead()));
+        var caseId = await CreateAsync(Upload(SplitCases.WithNews.Files));
+        var analysed = await _db.AnalysisJobAsync(caseId, Ct);
+        Assert.Equal((JobStatus.Succeeded, 1, UnreadNews.Pending), (analysed.Status, analysed.AttemptCount, (await RevisionAsync(caseId, 1)).Explanation.NewsNotRead()));
 
         _platform.Down = false;
-        await AssertEndedAsync(analysed.CaseId!, null);
+        await AssertEndedAsync(caseId, null);
     }
 
     private async Task ReadPagesAsync(params int[] pages)
@@ -201,7 +197,7 @@ public sealed class PlatformOutageTests : CaseDocumentsTestBase
         await ReadPagesAsync(1);
         _platform.PagesAnswer = true;
 
-        var caseId = await CreateAsync(Upload(ListSearchFiles.Case(Name), [], Url(1)));
+        var caseId = await CreateAsync(Upload(ListSearchFiles.Case(Name), Url(1)));
 
         var first = await RevisionAsync(caseId, 1);
         Assert.Equal(UnreadNews.Pending, first.Explanation.NewsNotRead());
@@ -215,26 +211,14 @@ public sealed class PlatformOutageTests : CaseDocumentsTestBase
     {
         await ReadPagesAsync(1, 2, 3);
         _platform.Down = false;
-        var caseId = await CreateAsync(Upload(ListSearchFiles.Case(Name), [Id(1).ToString()], Url(2), Url(3)));
+        var caseId = await CreateAsync(Upload(ListSearchFiles.Case(Name), Url(1), Url(2), Url(3)));
         _platform.Down = true;
 
-        await _intake.ReanalyzeAsync(caseId, Upload(ListSearchFiles.Case(Name), [Id(1).ToString()], Url(2), Url(4)), Ct);
+        await _intake.ReanalyzeAsync(caseId, Upload(ListSearchFiles.Case(Name), Url(2), Url(4), Url(1)), Ct);
+        await RunAsync();
 
         var again = await RevisionAsync(caseId, 2);
         Assert.Equal([(Id(2), Pinned), (Id(4), Pending), (Id(1), Pinned)], Requested(again));
         Assert.Equal(new HashSet<DocumentId> { Id(1), Id(2) }, Read(again).ToHashSet());
-    }
-
-    [Fact]
-    public async Task A_batch_submitted_in_an_outage_is_queued_with_its_pages_still_to_be_read()
-    {
-        BatchItemRequest item = new("s-2", "e-2", ListSearchFiles.Case(Name), [Id(2).ToString()]);
-
-        var (submitted, refused) = await _intake.SubmitAsync([item], [PageUrls.Read([Url(1)])], Ct);
-        await RunAsync();
-
-        Assert.Equal((true, null), (submitted is not null, refused));
-        var analysed = (await _jobs.GetByKeyAsync(CaseAnalysisJob.IdempotencyKey(item), Ct))!.Value.Item;
-        Assert.Equal([(Id(1), Pending), (Id(2), Pending)], Requested(await RevisionAsync(analysed.CaseId!, 1)));
     }
 }

@@ -38,7 +38,7 @@ public sealed class CaseLookupTests : LookedUpCaseTestBase
         await _lookups.LookUpAsync(caseId, Ct);
 
         await using var c = await _db.OpenAsync(Ct);
-        var stored = await Dapper.SqlMapper.QueryAsync<string>(c, "SELECT run_json FROM judgment_lookup_run UNION ALL SELECT payload FROM job");
+        var stored = await Dapper.SqlMapper.QueryAsync<string>(c, "SELECT run_json FROM judgment_lookup_run UNION ALL SELECT payload FROM job WHERE payload IS NOT NULL");
         Assert.Equal(2, stored.Count());
         Assert.All(stored, s => Assert.All(new[] { LookupJobs.Name, "\\u5F35", "Chang", "1980" }, own => Assert.DoesNotContain(own, s, StringComparison.OrdinalIgnoreCase)));
     }
@@ -143,7 +143,4 @@ public sealed class CaseLookupTests : LookedUpCaseTestBase
         Assert.Equal(["SUBJECT_KIND_NOT_SUPPORTED"], run.Result.Incomplete);
         Assert.Equal("裁判書查詢不完整，不得視為查無裁判書（受檢對象是法人，尚不支援查詢）", (await _cases.GetAnalysisAsync(caseId, 2, Ct))!.Explanation!.JudgmentLookup);
     }
-
-    [Fact]
-    public async Task An_unknown_Case_queues_nothing() => Assert.Null(await _lookups.Job.SubmitAsync(new CaseId("no-such-case"), Ct));
 }

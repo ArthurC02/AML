@@ -1,5 +1,4 @@
 using Aml.Infra.Jobs;
-using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Dapper;
@@ -16,33 +15,30 @@ public sealed class JobControlTests : ServiceTestBase
     public async Task An_unreadable_payload_dead_letters_at_once(string jobType, string payload)
     {
         var ct = TestContext.Current.CancellationToken;
-        await _jobs.EnqueueAsync("j1", jobType, "b1", "k1", payload, T0, ct);
+        await _jobs.EnqueueAsync("j1", jobType, "k1", payload, T0, ct);
         var dispatcher = Dispatcher();
         Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
         Assert.Equal(0, await dispatcher.RunOnceAsync(ct));
-        var item = Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct));
+        var item = Assert.Single(await _db.JobsAsync(ct));
         Assert.Equal((JobStatus.DeadLetter, JobOutcome.InvalidPayload, 1), (item.Status, item.ErrorCode, item.AttemptCount));
     }
 
     [Fact]
-    public async Task A_batch_items_Case_takes_its_jobs_id_so_a_replay_stores_the_same_Case()
+    public async Task An_analysis_ends_its_job_in_the_write_of_its_revision_so_a_crash_leaves_both_or_neither()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (batch, dispatcher) = (Batches(), Dispatcher());
-        var b = await batch.SubmitAsync([new BatchItemRequest("subject-12", "event-12", CaseFiles())], ct);
-        await using var conn = await _db.OpenAsync(ct);
-        var payload = await conn.QuerySingleAsync<string>("SELECT payload FROM job");
-        await dispatcher.RunOnceAsync(ct);
-        var first = (await batch.GetAsync(b.BatchId, ct))!.Items[0];
-        Assert.Equal((JobStatus.Succeeded, (CaseId?)new CaseId(first.JobId.Value)), (first.Status, first.CaseId));
+        var caseId = await _cases.QueueCaseAsync("subject-12", "event-12", CaseFiles(), ct);
+        await using (var conn = await _db.OpenAsync(ct))
+            await conn.ExecuteAsync("CREATE TRIGGER crash BEFORE UPDATE OF status ON job WHEN NEW.status = 'SUCCEEDED' BEGIN SELECT RAISE(ABORT, 'crash'); END;");
+        await Dispatcher().RunOnceAsync(ct);
+        Assert.Equal((0, JobStatus.Pending), ((await _cases.GetAsync(caseId, ct))!.CurrentRevision, (await _db.AnalysisJobAsync(caseId, ct)).Status));
 
-        await conn.ExecuteAsync("UPDATE job SET status = 'PENDING', case_id = NULL, analysis_revision = NULL, completed_at = NULL, payload = @payload WHERE job_id = @id",
-            new { id = first.JobId.ToString(), payload });
-        await dispatcher.RunOnceAsync(ct);
+        await using (var conn = await _db.OpenAsync(ct))
+            await conn.ExecuteAsync("DROP TRIGGER crash; UPDATE job SET next_attempt_at = created_at");
+        await Dispatcher().RunOnceAsync(ct);
 
-        var replayed = (await batch.GetAsync(b.BatchId, ct))!.Items[0];
-        Assert.Equal((JobStatus.Succeeded, (CaseId?)new CaseId(first.JobId.Value), 1), (replayed.Status, replayed.CaseId, replayed.AnalysisRevision));
-        Assert.Equal(1, await conn.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM aml_case"));
+        var done = await _db.AnalysisJobAsync(caseId, ct);
+        Assert.Equal((1, JobStatus.Succeeded, 1), ((await _cases.GetAsync(caseId, ct))!.CurrentRevision, done.Status, done.AnalysisRevision));
     }
 
     [Fact]
@@ -52,13 +48,12 @@ public sealed class JobControlTests : ServiceTestBase
         var seen = new System.Collections.Concurrent.ConcurrentBag<(string Call, bool Replayable)>();
         var queue = Record<IJobStore>(_jobs, seen);
         var dispatcher = new JobDispatcher(queue, new BatchOptions(), TimeProvider.System,
-            TestCases.AnalysisJob(TestCases.Service(Record<ICaseStore>(_cases, seen), TimeProvider.System)));
-        await new BatchService(queue, TimeProvider.System).SubmitAsync([new BatchItemRequest("subject-13", "event-13", CaseFiles())], ct);
+            TestCases.AnalysisJob(_db, TestCases.Service(Record<ICaseStore>(_cases, seen), TimeProvider.System)));
+        await _cases.QueueCaseAsync("subject-13", "event-13", CaseFiles(), ct);
         seen.Clear();
         await dispatcher.RunOnceAsync(ct);
 
         Assert.Contains(seen, s => s.Call == nameof(ICaseStore.AcceptAnalysisAsync));
-        Assert.Contains(seen, s => s.Call == nameof(IJobStore.CompleteAsync));
         Assert.All(seen, s => Assert.True(s.Replayable, s.Call));
     }
 
@@ -87,11 +82,11 @@ public sealed class JobControlTests : ServiceTestBase
     public async Task A_finished_job_takes_no_further_outcome()
     {
         var ct = TestContext.Current.CancellationToken;
-        await _jobs.EnqueueAsync("j1", "T", "b1", "k1", "{}", T0, ct);
+        await _jobs.EnqueueAsync("j1", "T", "k1", "{}", T0, ct);
         var lease = Assert.Single(await _jobs.ClaimAsync("a", 1, new(T0, T0.AddMinutes(1)), ct)).Lease;
-        Assert.True(await _jobs.CompleteAsync(lease, new(new CaseId("c"), 1), T0, ct));
+        Assert.True(await _jobs.CompleteAsync(lease, 1, T0, ct));
         Assert.False(await _jobs.FailAsync(lease, new("X", DeadLetter: true, T0), T0, ct));
         Assert.Null(await _jobs.ReleaseAsync(lease, new(5, 3), T0, ct));
-        Assert.Equal((JobStatus.Succeeded, (CaseId?)new CaseId("c")), Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct)) is var i ? (i.Status, i.CaseId) : default);
+        Assert.Equal((JobStatus.Succeeded, 1), Assert.Single(await _db.JobsAsync(ct)) is var i ? (i.Status, i.AnalysisRevision) : default);
     }
 }

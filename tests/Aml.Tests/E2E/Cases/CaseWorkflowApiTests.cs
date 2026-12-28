@@ -21,12 +21,11 @@ public sealed class CaseWorkflowApiTests(ApiHost api) : IClassFixture<ApiHost>
     {
         var files = ListSearchFiles.Case(Name, tableRows: ["7001"]);
         files[ListSearchFiles.FileName("7001")] = ListSearchFiles.Profile("7001", [Name], [], dob: listBirthDate);
-        var caseId = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-flow", triggerEventId = "e-" + listBirthDate, files }, Ct).CreatedIdAsync();
-        return await client.UntilAsync($"/api/v1/cases/{caseId}?view=summary", s => s.At("progress/state") is "FINISHED" && (s.At("progress/step") is "DECIDED" || s.At("webSearch/status") is "COMPLETED"));
+        return await client.FinishedCaseAsync(await client.AnalysedIdAsync(client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-flow", triggerEventId = "e-" + listBirthDate, files }, Ct)));
     }
 
     private WebApplicationFactory<Program> Bank(HttpMessageInvoker platform) =>
-        api.OnPlatform(new PlatformStub(async (r, stop) => LookupsApiTests.Collected(r) ?? await platform.SendAsync(r, stop)), ("CaseWorkflow:Automatic", "true"));
+        api.OnPlatform(new PlatformStub(async (r, stop) => LookupsApiTests.Collected(r) ?? await platform.SendAsync(r, stop))).With(s => s.AddSingleton(new CaseWorkflow(LooksUpJudgments: true, SearchesWeb: true)));
 
     [Fact]
     public async Task An_open_case_is_looked_up_then_searched_without_being_asked_and_a_decided_one_neither()

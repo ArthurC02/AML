@@ -13,6 +13,8 @@ public sealed class FakeCaseInputFiles(Func<IReadOnlyDictionary<string, string>,
 
     public CaseInput Read(IReadOnlyDictionary<string, byte[]> files) => read(files.ToDictionary(f => f.Key, f => System.Text.Encoding.UTF8.GetString(f.Value)));
 
+    public IReadOnlyDictionary<string, string> Texts(IReadOnlyDictionary<string, byte[]> files) => files.ToDictionary(f => f.Key, f => System.Text.Encoding.UTF8.GetString(f.Value));
+
     public void RequireFilesOfTableRows(CaseInput input, IEnumerable<string> requestFileNames) { }
 }
 

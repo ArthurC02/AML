@@ -6,7 +6,7 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Infra.Platform;
 
-internal sealed record PlatformOperation(string Name, int SchemaVersion, Func<HttpStatusCode, string?, Exception?>? Refusal = null, string? NullableItems = null, bool MayBeAbsent = false);
+internal sealed record PlatformOperation(string Name, int SchemaVersion, Func<HttpStatusCode, string?, Exception?>? Refusal = null, string? NullableItems = null);
 
 public sealed class PlatformCall(HttpClient http, TimeSpan timeout, TimeProvider clock)
 {
@@ -22,7 +22,7 @@ public sealed class PlatformCall(HttpClient http, TimeSpan timeout, TimeProvider
         return message;
     }
 
-    internal async Task<T?> AskAsync<T>(HttpRequestMessage message, PlatformOperation operation, Action<int?, TimeSpan>? observe, CancellationToken ct) where T : class
+    internal async Task<T> AskAsync<T>(HttpRequestMessage message, PlatformOperation operation, Action<int?, TimeSpan>? observe, CancellationToken ct) where T : class
     {
         using var deadline = new CancellationTokenSource(timeout, clock);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
@@ -31,7 +31,6 @@ public sealed class PlatformCall(HttpClient http, TimeSpan timeout, TimeProvider
         observation.Status = (int)response.StatusCode;
         var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode && operation.Refusal?.Invoke(response.StatusCode, Code(body)) is { } refused) throw refused;
-        if (operation.MayBeAbsent && response.StatusCode == HttpStatusCode.NotFound) return null;
         RequireOk(response, "application/json");
         using var answer = Json(body);
         return PlatformAnswer.Read<T>(answer, operation);

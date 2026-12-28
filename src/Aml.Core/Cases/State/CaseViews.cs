@@ -24,24 +24,19 @@ public sealed record CaseDetail(
     [property: Description("案件")] CaseRecord Case,
     [property: Description("生效 revision 的完整紀錄；尚無生效 revision 時為 null")] AnalysisRecord? Effective,
     [property: Description("revision 清單的連結")] string Revisions,
-    [property: Description("案件是否處理完、目前的步驟與未查完的來源")] CaseProgress Progress,
-    [property: Description("讀取案件網址（pageUrls 與負面新聞名單的來源網址）的工作；案件沒有此工作時省略")] DocumentPinningJob? DocumentPinning = null);
+    [property: Description("案件是否處理完、目前的步驟與未查完的來源")] CaseProgress Progress);
 
-public sealed record PageUrlCounts(
-    [property: Description("已讀完並固定為案件輸入的網頁數（PINNED）")] int Pinned,
-    [property: Description("仍在讀取的網頁數：PIN_CASE_DOCUMENTS 工作讀完後寫入新的 revision")] int Pending,
-    [property: Description("未讀入案件的網頁數（DOCUMENT_NOT_READ）")] int NotRead)
-{
-    public static PageUrlCounts Of(IReadOnlyList<RequestedDocument> documents) =>
-        new(documents.Count(p => p.Use == DocumentOutcome.Pinned), documents.Count(p => p.Use is null), documents.Count(p => p.Use is not null and not DocumentOutcome.Pinned));
-}
+public sealed record CaseChange(
+    [property: Description("案件編號")] CaseId CaseId,
+    [property: Description("觸發事件編號")] TriggerEventId TriggerEventId,
+    [property: Description("處理完時生效 revision 的案件層級結果；沒有生效 revision 時省略")] ScreeningAssessment? Result,
+    [property: Description("處理完時的生效 revision；沒有時省略")] int? Revision,
+    [property: Description("處理完的時間")] DateTimeOffset FinishedAt,
+    [property: Description("案件因工作失敗而結束時的錯誤碼（JOB_ERROR）；此時 result 是先前的結果；沒有失敗時省略")] string? Problem = null);
 
-public sealed record DocumentPinningJob(
-    [property: Description("工作編號")] JobId JobId,
-    [property: Description("工作所在的批次編號：工作為 DEAD_LETTER 時，以 POST /api/v1/batches/{batchId}/rerun 重新執行")] BatchId BatchId,
-    [property: Description("工作狀態：PENDING（等待執行，或網頁仍在讀取、公開資料平台無法使用而延後）、RUNNING、SUCCEEDED、DEAD_LETTER；PENDING 與 RUNNING 表示仍有網頁在讀取，或仍有新聞尚未判讀")] string Status,
-    [property: Description("工作寫入的 revision；尚未完成或未寫入時為 null")] int? Revision,
-    [property: Description("最近一次的錯誤或延後代碼（如 CASE_DOCUMENTS_PENDING、PLATFORM_UNAVAILABLE），見 /api/v1/codes；完成時為 null")] string? ErrorCode);
+public sealed record CaseChanges(
+    [property: Description("處理完的案件，依處理完的先後；同一案件再次處理完時再列一次")] IReadOnlyList<CaseChange> Items,
+    [property: Description("下一次要求的 after：由呼叫端保存；沒有新的案件時與送來的相同")] string Cursor);
 
 public sealed record CaseSummary(
     [property: Description("案件編號")] CaseId CaseId,
@@ -59,11 +54,9 @@ public sealed record CaseSummary(
     [property: Description("缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵")] IReadOnlyList<ProfileKey>? NotEvaluatedProfiles,
     [property: Description("完整紀錄：生效 revision，沒有時為最新 revision")] string? Revision,
     [property: Description("revision 清單的連結")] string Revisions,
-    [property: Description("案件網址（pageUrls 與負面新聞名單的來源網址）：已固定、仍在讀取與未讀入的網頁數；只在建立案件與重新分析的回應中")] PageUrlCounts? PageUrls = null,
-    [property: Description("讀取案件網址的工作；案件沒有此工作時省略")] DocumentPinningJob? DocumentPinning = null,
     [property: Description("案件最近一次裁判書查詢未查到什麼；complete 為 false 時不得將 result 視為查無裁判書；從未查詢時省略")] LatestLookupState? JudgmentLookup = null,
     [property: Description("案件最近一次網頁搜尋未查到什麼；不是 COMPLETED、documentsNotRead 大於 0 或有 notAsked 時，不得將 result 視為查無相關網頁；從未搜尋時省略")] LatestSearchState? WebSearch = null,
-    [property: Description("案件是否處理完、目前的步驟與未查完的來源；只在讀取案件的回應中")] CaseProgress? Progress = null);
+    [property: Description("案件是否處理完、目前的步驟與未查完的來源")] CaseProgress? Progress = null);
 
 public sealed record LatestLookupState(
     [property: Description("查詢編號（GET /api/v1/cases/{caseId}/lookups/{lookupId}）")] LookupId LookupId,

@@ -67,9 +67,7 @@ public sealed class ListsApiTests(ApiHost api) : IClassFixture<ApiHost>
         var create = Files(caseFiles);
         create.Add(new StringContent("subject-11"), "subjectRef");
         create.Add(new StringContent("event-11"), "triggerEventId");
-        var created = await http.PostAsync("/api/v1/cases", create, ct);
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        return (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString();
+        return await http.AnalysedIdAsync(http.PostAsync("/api/v1/cases", create, ct));
     }
 
     private static async Task AssertTheSameContentIsOneVersion(HttpClient http, string original, CancellationToken ct)

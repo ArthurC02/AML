@@ -19,8 +19,9 @@ public sealed class CaseViewsApiTests(ApiHost api) : IClassFixture<ApiHost>, IDi
 
     private async Task<string> TwoRevisionsAsync(string subjectRef)
     {
-        var caseId = await _client.PostAsync("/api/v1/cases", CaseForm(subjectRef, "evt-views", GoldenCaseFiles.Read("GC-03")), Ct).CreatedIdAsync();
-        Assert.Equal("2", (await _client.PostAsync($"/api/v1/cases/{caseId}/analyses", Form(GoldenCaseFiles.Read("GC-03")), Ct).JsonAsync()).At("effectiveRevision"));
+        var caseId = await _client.AnalysedIdAsync(_client.PostAsync("/api/v1/cases", CaseForm(subjectRef, "evt-views", GoldenCaseFiles.Read("GC-03")), Ct));
+        await _client.PostAsync($"/api/v1/cases/{caseId}/analyses", Form(GoldenCaseFiles.Read("GC-03")), Ct).JsonAsync(HttpStatusCode.Accepted);
+        Assert.Equal("2", (await _client.FinishedCaseAsync(caseId)).At("effectiveRevision"));
         return caseId;
     }
 
@@ -55,7 +56,7 @@ public sealed class CaseViewsApiTests(ApiHost api) : IClassFixture<ApiHost>, IDi
     public async Task A_case_is_found_by_its_subject_and_an_empty_trigger_is_none(string? triggerEventId)
     {
         var subjectRef = $"s-found-{triggerEventId is null}";
-        var caseId = await _client.PostAsync("/api/v1/cases", CaseForm(subjectRef, "evt-found", GoldenCaseFiles.Read("GC-03")), Ct).CreatedIdAsync();
+        var caseId = await _client.AnalysedIdAsync(_client.PostAsync("/api/v1/cases", CaseForm(subjectRef, "evt-found", GoldenCaseFiles.Read("GC-03")), Ct));
 
         var found = await _client.PostAsJsonAsync("/api/v1/cases/search", new { subjectRef, triggerEventId }, Ct).JsonAsync();
 

@@ -47,11 +47,8 @@ public sealed class JudgmentLookupStore(SqliteDatabase db) : IJudgmentLookupStor
     public async Task<bool> SaveAsync(JudgmentLookupRun run, string leaseOwner, CancellationToken ct) =>
         await db.WriteAsync((c, tx) => c.ExecuteAsync(new CommandDefinition(db.Sql["JudgmentLookup.SaveRun"], Args(run, leaseOwner), tx, cancellationToken: ct)), ct).ConfigureAwait(false) == 1;
 
-    Task IJobOwner.FailDeadLetteredAsync(SqliteConnection c, SqliteTransaction tx, CancellationToken ct) =>
-        c.ExecuteAsync(new CommandDefinition(db.Sql["JudgmentLookup.FailDeadLettered"], null, tx, cancellationToken: ct));
-
-    Task IJobOwner.RequeueRerunAsync(SqliteConnection c, SqliteTransaction tx, BatchId batchId, CancellationToken ct) =>
-        c.ExecuteAsync(new CommandDefinition(db.Sql["JudgmentLookup.RequeueRerun"], new { batchId = batchId.ToString() }, tx, cancellationToken: ct));
+    Task IJobOwner.FailDeadLetteredAsync(SqliteTransaction tx, CancellationToken ct) =>
+        tx.Connection!.ExecuteAsync(new CommandDefinition(db.Sql["JudgmentLookup.FailDeadLettered"], null, tx, cancellationToken: ct));
 
     private static object Args(JudgmentLookupRun run, string? leaseOwner = null) => new
     {

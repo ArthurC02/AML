@@ -70,13 +70,13 @@ What runs where: [deployment](../feature/system-overview.md#deployment) and [the
 ```mermaid
 flowchart TB
   subgraph Api[Aml.Api: endpoints, composition root]
-    ep[Cases, Lists, Profiles, Batches, NewsDocuments, Searches, Codes endpoints]
+    ep[Cases, Lists, Profiles, Searches, Codes endpoints]
   end
   subgraph Host[Aml.Hosting: what both hosts compose alike]
     hs[models, search provider, page reading, job worker, problem answers, telemetry]
   end
   subgraph Svc[Aml.Services: application services]
-    cg[CaseInputGathering] --- ci[CaseIntake] --- cs[CaseService] --- bs[BatchService] --- jd[JobDispatcher] --- ls[ListService] --- ss[SearchService] --- pr[DocumentReceiver] --- pf[PageFetcher]
+    cg[CaseInputGathering] --- ci[CaseIntake] --- cs[CaseService] --- jd[JobDispatcher] --- ls[ListService] --- ss[SearchService] --- pr[DocumentReceiver] --- pf[PageFetcher]
   end
   subgraph Core[Aml.Core: domain]
     an[CaseAnalyzer] --> id[IdentityAdjudication] & sc[Cases.Conditions] & asm[Cases.Assessment]
@@ -149,7 +149,7 @@ Control statements in `src/` nest at most one level deep (user, 2026-12-12), hel
 
 **Proposed.**
 
-1. **Three kinds of principal**, each a validated token, never a header the caller writes: a *person* at the bank host (the bank's Entra ID); a *service* (the bank host calling the platform; a batch client calling the bank host); an *Agent acting for a person*, a token that carries both the Agent (actor) and the person it acts for (subject), obtained by token exchange.
+1. **Three kinds of principal**, each a validated token, never a header the caller writes: a *person* at the bank host (the bank's Entra ID); a *service* (the bank host calling the platform; the AML system calling the bank host); an *Agent acting for a person*, a token that carries both the Agent (actor) and the person it acts for (subject), obtained by token exchange.
 2. **The platform sees a service or an Agent, never a person.** No token, tag or record that reaches the platform names a bank employee, as none names a customer.
 3. **Authorization by operation and by resource.** A scope per operation family on each host; on top of it, on the bank host, which Cases a person or an Agent may read (a decision asked for below), an Agent never more than the person it acts for. On the platform every page is public data and shared. A policy per endpoint; no check inside domain code.
 4. **The caller as a value the application layer receives**, a small record made by the host from the validated token; Core never sees it. The platform reads the bank's identity token again to learn *which* caller it is.

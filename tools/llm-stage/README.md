@@ -2,7 +2,7 @@
 
 The job bundles `inference_log.py` alongside `infer.py`. It checks the first three documents, records aggregate status, and recovers completed documents after an interrupted write. The runner discards malformed JSON lines before appending new results.
 
-Gemma reads one suspect per call through Ollama using the [runtime prompt](../../src/Aml.Infra/PublicTextReading/Ollama/stage-prompt.txt). Run inference on [Colab](../colab/README.md) and measure answers with [Aml.StageEval](../Aml.StageEval/). See the [stage-reader plan](../../docs/plan/model-training.md#stage-readers).
+Gemma reads one suspect per call through Ollama using the [runtime prompt](../../src/Aml.Infra/PublicTextReading/Llm/stage-prompt.txt). Run inference on [Colab](../colab/README.md) and measure answers with [Aml.StageEval](../Aml.StageEval/). See the [stage-reader plan](../../docs/plan/model-training.md#stage-readers).
 
 The data holds real names. It stays outside the repo; the scripts print counts and hashes only, and the VM side writes
 counts, timings and server status to `log.txt`, never text. Run Python in isolated mode (`python -I -X utf8`).

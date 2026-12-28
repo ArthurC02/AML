@@ -1,18 +1,18 @@
 using System.Net;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Infra.PublicTextReading.Ollama;
+using Aml.Infra.PublicTextReading.Llm;
 using Aml.Services.Ports;
-using static Aml.Tests.OllamaStandIn;
+using static Aml.Tests.LlmStandIn;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 
-[Architecture(typeof(OllamaStageReader))]
-public class OllamaStageReaderLimitTests
+[Architecture(typeof(LlmStageReader))]
+public class LlmStageReaderLimitTests
 {
     private static async Task<StageAnswer?> ReadAsync(Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> reply, CancellationToken ct, TimeSpan? limit = null)
     {
-        using var http = new HttpClient(new Server(reply)) { BaseAddress = new Uri("http://ollama.test:11434") };
-        return await new OllamaStageReader(http, "gemma4", StageLimits.None).ReadAsync("檢方今日起訴張文華。", ["張文華"], limit ?? TimeSpan.FromSeconds(120), ct);
+        using var http = new HttpClient(new Server(reply)) { BaseAddress = new Uri("http://ollama.test:11434/v1") };
+        return await new LlmStageReader(new LlmChat(http, "gemma4"), StageLimits.None).ReadAsync("檢方今日起訴張文華。", ["張文華"], limit ?? TimeSpan.FromSeconds(120), ct);
     }
 
     [Fact]

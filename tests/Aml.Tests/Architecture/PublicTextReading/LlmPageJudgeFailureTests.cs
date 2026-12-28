@@ -1,11 +1,11 @@
 using System.Net;
-using Aml.Infra.PublicTextReading.Ollama;
-using static Aml.Tests.OllamaStandIn;
+using Aml.Infra.PublicTextReading.Llm;
+using static Aml.Tests.LlmStandIn;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 
-[Architecture(typeof(OllamaPageJudge))]
-public class OllamaPageJudgeFailureTests
+[Architecture(typeof(LlmPageJudge))]
+public class LlmPageJudgeFailureTests
 {
     [Theory]
     [InlineData("server error", "HttpRequestException")]
@@ -25,7 +25,7 @@ public class OllamaPageJudgeFailureTests
         });
         using var http = new HttpClient(server) { BaseAddress = new Uri("http://ollama.test:11434") };
 
-        Assert.Null(await new OllamaPageJudge(http, "gemma4", failures.Add).JudgeAsync("某頁", limit, TestContext.Current.CancellationToken));
+        Assert.Null(await new LlmPageJudge(new LlmChat(http, "gemma4"), failures.Add).JudgeAsync("某頁", limit, TestContext.Current.CancellationToken));
         Assert.Equal([kind], failures);
     }
 
@@ -36,7 +36,7 @@ public class OllamaPageJudgeFailureTests
         using var http = new HttpClient(new Server((_, ct) => Held(ct))) { BaseAddress = new Uri("http://ollama.test:11434") };
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            new OllamaPageJudge(http, "gemma4", failures.Add).JudgeAsync("某頁", TimeSpan.FromSeconds(120), new CancellationToken(canceled: true)));
+            new LlmPageJudge(new LlmChat(http, "gemma4"), failures.Add).JudgeAsync("某頁", TimeSpan.FromSeconds(120), new CancellationToken(canceled: true)));
         Assert.Empty(failures);
     }
 }

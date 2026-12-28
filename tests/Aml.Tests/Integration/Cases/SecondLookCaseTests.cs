@@ -5,7 +5,7 @@ using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.PublicTextReading.Stages.SecondLooks;
 using Aml.Core.PublicTextReading.Stages.Vote;
-using Aml.Infra.PublicTextReading.Ollama;
+using Aml.Infra.PublicTextReading.Llm;
 using Aml.Services.Cases;
 using Aml.Services.PublicTextReading.Stages;
 using static Aml.Core.PublicTextReading.Stages.LegalStage;
@@ -21,14 +21,15 @@ public sealed class SecondLookCaseTests : ServiceTestBase
 
     [Theory]
     [InlineData("<html>Unavailable</html>", "NO_ANSWER")]
-    [InlineData("""{"message":{}}""", "NO_ANSWER")]
-    [InlineData("""{"message":{"content":"{\"answer\":\"uncertain\",\"quote\":\"\"}"}}""", "NOT_CONFIRMED")]
-    [InlineData("""{"message":{"content":"{\"answer\":\"yes\",\"quote\":\"\\uD800\"}"}}""", "NOT_CONFIRMED")]
+    [InlineData("""{"choices":[{"message":{}}]}""", "NO_ANSWER")]
+    [InlineData("""{"choices":[]}""", "NO_ANSWER")]
+    [InlineData("""{"choices":[{"message":{"content":"{\"answer\":\"uncertain\",\"quote\":\"\"}"}}]}""", "NOT_CONFIRMED")]
+    [InlineData("""{"choices":[{"message":{"content":"{\"answer\":\"yes\",\"quote\":\"\\uD800\"}"}}]}""", "NOT_CONFIRMED")]
     public async Task An_unreadable_envelope_is_missing_but_an_unreadable_fact_is_not_confirmed(string body, string outcome)
     {
         var ct = TestContext.Current.CancellationToken;
         using var http = new HttpClient(new OllamaReply(body)) { BaseAddress = new Uri("http://ollama.test:11434") };
-        var transport = new OllamaSecondLookReader(http, "gemma4");
+        var transport = new LlmSecondLookReader(new LlmChat(http, "gemma4"));
         var clock = new ManualTimeProvider(T0);
         var failures = new List<string>();
         var (llm, classifier) = Readers(_ => Convicted, transport.ReadAsync);

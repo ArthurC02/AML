@@ -2,7 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Infra.PublicTextReading.Ollama;
+using Aml.Infra.PublicTextReading.Llm;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Documents;
@@ -73,7 +73,7 @@ public sealed class DocumentRetryTests : FetchedPagesTestBase
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var server = new HeldServer(cts);
         using var http = new HttpClient(server) { BaseAddress = new Uri("http://ollama.test:11434") };
-        var documents = Documents(new OllamaStageReader(http, "gemma4", FakeStageReader.LlmLimits));
+        var documents = Documents(new LlmStageReader(new LlmChat(http, "gemma4"), FakeStageReader.LlmLimits));
         var queued = await documents.StoredAsync((await documents.SubmitOneAsync(Url, transient: false, ct)).DocumentId, ct);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>

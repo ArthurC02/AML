@@ -6,7 +6,7 @@ Jobs
 SharedKernel.Html
 PartiesAndLists.Txt
 PartiesAndLists.Persistence
-PublicTextReading.Ollama
+PublicTextReading.Llm
 PublicTextReading.Onnx
 PublicTextReading.Onnx.NewsModels.Tagging
 PublicTextReading.Onnx.NewsModels

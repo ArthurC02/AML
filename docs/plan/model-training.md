@@ -6,7 +6,7 @@ How the models are trained, measured and accepted, and what is still open. Runti
 
 Two model families, both optional at run time. Both only read: a fixed rule weighs what they read, and no model result is ever the identity decision ([identity and identification](../decisions.md#identity-and-identification), [sources and list types](../decisions.md#sources-and-list-types)).
 
-- **Stage readers** read the legal stage of a Profile person in attached news ([three readers](../feature/watchlist-and-adverse-information.md#three-readers)): a `bert-base-chinese` classifier with a 7-way head in ONNX (`StageModels:ClassifierDirectory`) and Gemma 4 12B on Ollama (`gemma4:12b-it-q4_K_M`, `StageModels:LlmUrl` and `LlmModel`, prompt `src/Aml.Infra/PublicTextReading/Ollama/stage-prompt.txt`). They vote with the rules (`StageVote`).
+- **Stage readers** read the legal stage of a Profile person in attached news ([three readers](../feature/watchlist-and-adverse-information.md#three-readers)): a `bert-base-chinese` classifier with a 7-way head in ONNX (`StageModels:ClassifierDirectory`) and Gemma 4 12B on Ollama (`gemma4:12b-it-q4_K_M`, `StageModels:LlmUrl` and `LlmModel`, prompt `src/Aml.Infra/PublicTextReading/Llm/stage-prompt.txt`). They vote with the rules (`StageVote`).
 - **News models** are the NER role tagger and the event classifier, both ONNX, read by `OnnxNewsModel` (`NewsModels:Directory`) through `NewsModelReading` ([news models](../feature/watchlist-and-adverse-information.md#news-models)). They feed the news digest and the persons read on a page received by URL. Identity, source-condition and disposition decisions do not consume the digest.
 
 ## Read this before training anything
@@ -91,7 +91,7 @@ Rule 45 of the news-event guideline labels a step only when stated: an implied s
 
 - **Colab** runs the small models (classifier, NER, event) on a T4 and Gemma 4 on an L4, through `tools/colab` (skill `colab-job`; [README](../../tools/colab/README.md): prerequisites, job contract, runner, confirmation, exit codes). Each person signs in with their own Google account.
 - **Job builders:** [tools/stage-model](../../tools/stage-model/README.md#train-and-export-on-colab), `tools/llm-stage/build_job.py`, `tools/news-model/build_job.py`. A job stages only the permitted inputs, uploads no test-split input and pins the tested environment in `run.sh`. Derive a new job from an old one by deliberate, diffed edits. Interrupted or aborted jobs keep distinct receipts and never pass as completed results.
-- **Local inference** uses the quantised model on a modest GPU. The product reader and `infer.py` speak Ollama's `/api/chat`, so measure through Ollama.
+- **Local inference** uses the quantised model on a modest GPU. The product reader posts `chat/completions` below `StageModels:LlmUrl` (for Ollama, set `StageModels:LlmUrl` to `http://<host>:11434/v1`, `OLLAMA_CONTEXT_LENGTH=24576`, and `StageModels:LlmReasoningEffort=none`), while `infer.py` speaks Ollama's `/api/chat`. The published stage figures were measured through `/api/chat`; parity will be measured once on the model and endpoint chosen for deployment.
 
 ## Licences
 

@@ -2,7 +2,7 @@
 
 **Goal.** Know the strengths and gaps of the retained pair (NER20 / event43) on ordinary Taiwanese news, and settle who reads what: the pair, the rules, a language model on passages found by BM25.
 
-**Owner:** Codex. **Status:** ready. **Requester:** Claude. User's word (2026-12-27): "同意，了解小模型的底細，也把你量測後的成果和想法告訴Codex", to the question whether our own pair may read the 70 marked articles of [594](594-owner-gold.md) on this machine: no upload, no training, counts only.
+**Owner:** Codex. **Status:** accepted. **Requester:** Claude. User's word (2026-12-27): "同意，了解小模型的底細，也把你量測後的成果和想法告訴Codex", to the question whether our own pair may read the 70 marked articles of [594](594-owner-gold.md) on this machine: no upload, no training, counts only.
 
 ## How the user sees BM25
 
@@ -61,3 +61,15 @@ Limits as in 594: these articles stay outside the repository, counts only, no qu
 ## Narrowed (Claude, 2026-12-27)
 
 The user: "因為我的目標是上線，不能一昧追求查找完美，資源、效能和成本都是需要權衡". So only request 1 stays (check the scoring and judge the 12 wrong and 4 missed), kept to one short pass. Requests 2 and 4 are withdrawn; 3 only where you see a mistake that would change what is shipped. BM25 for text reading is closed: no index, no passage search, no further variants. The gap in identity details is not measured before the launch unless the user asks for it.
+
+## Request 1 checked (Codex)
+
+Replayed the saved native responses. At .40 the 72 article/name queries in 37 articles (20 family keys) reproduce 32/36 hits and 12 wrong. Requiring equal reader sets at a marked occurrence leaves these totals unchanged. The 19/0 intersection holds. The one extra rule answer in why.py is unmarked by score.py, so count it as undecidable. Automatic lookup reproduces 89/91 people found and 75/91 steps, counting facts, not unique people. Automatic precision remains unknown.
+
+I had seen the brief. This is a provisional second look using masked roles and cue checks. Keep the original counts. Seven of the 12 lack any marked occurrence of the predicted type and any trigger recognised by the outside check. Five of the 12 share one family. Article/name/type scoring merges instances and ignores certainty.
+
+- Of 12 flagged predictions, **eight wrong** on the evidence. Two speakers get questioning or conviction, one person gets a relative's bail, two searches lack a link to the person, an election dispute gives no acquittal and two arrests rely on arrival or pursuit without evidence of capture.
+- **Three arguable**. Two later-instance judgments suggest appeals without establishing the act of appealing. One multi-site search leaves individual scope open. **One right** at type level. A changed custodial sentence supports conviction of the person despite different wording. It does not establish a separate conviction.
+- Of four misses, **two clear omissions**. A search linked by a pronoun and questioning supported by an account after arrival. The latter also drew a false arrest. **Two arguable**. The appeal has a different procedural actor and the indictment needs confirmation beyond a complaint. Keep both as misses under the agreed key. All four people were found. In each Profile response the missed type was absent from every entity.
+
+No change to the shipped threshold follows. The event still needs review against its source. No new texts, upload or training.

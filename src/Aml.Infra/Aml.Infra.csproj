@@ -19,7 +19,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Persistence\Sql\*" LogicalName="Sql.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Persistence\Scripts\Sqlite\*.sql" />
-    <EmbeddedResource Include="PublicTextReading\Ollama\stage-prompt.txt" LogicalName="Ollama.stage-prompt.txt" />
-    <EmbeddedResource Include="PublicTextReading\Ollama\second-look-prompt.txt;PublicTextReading\Ollama\second-look-verify-prompt.txt;PublicTextReading\Ollama\page-judgment-prompt.txt" LogicalName="Ollama.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="PublicTextReading\Llm\stage-prompt.txt" LogicalName="Llm.stage-prompt.txt" />
+    <EmbeddedResource Include="PublicTextReading\Llm\second-look-prompt.txt;PublicTextReading\Llm\second-look-verify-prompt.txt;PublicTextReading\Llm\page-judgment-prompt.txt" LogicalName="Llm.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

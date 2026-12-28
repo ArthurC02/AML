@@ -36,10 +36,10 @@ public sealed class SecondLookSwitchTests
         upstream.Logging.ClearProviders();
         upstream.WebHost.UseUrls("http://127.0.0.1:0");
         var ollama = upstream.Build();
-        ollama.MapPost("/api/chat", () =>
+        ollama.MapPost("/v1/chat/completions", () =>
         {
             called();
-            return Results.Json(new { message = new { content = """{"persons":[{"id":"1","stage":"CONVICTED","quote":""}]}""" } });
+            return Results.Json(new { choices = new[] { new { message = new { content = """{"persons":[{"id":"1","stage":"CONVICTED","quote":""}]}""" } } } });
         });
         return ollama;
     }
@@ -68,7 +68,7 @@ public sealed class SecondLookSwitchTests
         {
             await WriteClassifierAsync(directory, ct);
             await using var api = new ApiHost();
-            await using var host = Reading(api, new(directory, ollama.Urls.Single(), enabled, embeddingConfigured ? directory : null));
+            await using var host = Reading(api, new(directory, ollama.Urls.Single() + "/v1", enabled, embeddingConfigured ? directory : null));
             await AssertFirstVoteStandsAsync(host.Services, ct);
             Assert.Equal(1, calls);
         }

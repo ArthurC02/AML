@@ -1,18 +1,18 @@
 using Aml.Core.PublicTextReading.Documents;
-using Aml.Infra.PublicTextReading.Ollama;
-using static Aml.Tests.OllamaStandIn;
+using Aml.Infra.PublicTextReading.Llm;
+using static Aml.Tests.LlmStandIn;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-[Unit(typeof(OllamaPageJudge))]
-public class OllamaPageJudgeTests
+[Unit(typeof(LlmPageJudge))]
+public class LlmPageJudgeTests
 {
     private static async Task<(PageJudgeAnswer? Answer, Server Server, List<string> Failures)> Judge(Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> reply)
     {
         var server = new Server(reply);
         var failures = new List<string>();
-        using var http = new HttpClient(server) { BaseAddress = new Uri("http://ollama.test:11434"), Timeout = TimeSpan.FromSeconds(120) };
-        var answer = await new OllamaPageJudge(http, "gemma4:12b-it-q4_K_M", failures.Add)
+        using var http = new HttpClient(server) { BaseAddress = new Uri("http://ollama.test:11434/v1"), Timeout = TimeSpan.FromSeconds(120) };
+        var answer = await new LlmPageJudge(new LlmChat(http, "gemma4:12b-it-q4_K_M"), failures.Add)
             .JudgeAsync("宏達投資公司涉嫌違法吸金，負責人張文華遭起訴。", TimeSpan.FromSeconds(120), TestContext.Current.CancellationToken);
         return (answer, server, failures);
     }
@@ -50,11 +50,13 @@ public class OllamaPageJudgeTests
         var (_, server, _) = await Judge((_, _) => Reply("""{"category":"NONE","organised":false,"parties":[]}"""));
         var body = server.Body!;
 
-        Assert.Equal("http://ollama.test:11434/api/chat", server.Uri!.ToString());
-        Assert.Equal(("gemma4:12b-it-q4_K_M", false, false), ((string?)body["model"], (bool)body["stream"]!, (bool)body["think"]!));
-        Assert.Equal("""{"temperature":0,"seed":1,"num_ctx":16384,"num_predict":1024}""", body["options"]!.ToJsonString());
-        Assert.Equal("""{"type":"object","required":["category","organised","parties"],"properties":{"category":{"type":"string","enum":["CRIME","REGULATORY","CIVIL","OTHER_CRIME","SCAM_CLAIM","PRODUCT_COMPLAINT","NONE"]},"organised":{"type":"boolean"},"parties":{"type":"array","maxItems":30,"items":{"type":"object","required":["name","kind"],"properties":{"name":{"type":"string"},"kind":{"type":"string","enum":["PERSON","FIRM","PRODUCT"]}}}}}}""",
-            body["format"]!.ToJsonString());
+        Assert.Equal("http://ollama.test:11434/v1/chat/completions", server.Uri!.ToString());
+        Assert.Equal(("gemma4:12b-it-q4_K_M", false, 0, 1024),
+            ((string?)body["model"], (bool)body["stream"]!, (int)body["temperature"]!, (int)body["max_tokens"]!));
+        Assert.Null(body["seed"]);
+        Assert.Null(body["reasoning_effort"]);
+        Assert.Equal("""{"type":"json_schema","json_schema":{"name":"page_judgment","strict":true,"schema":{"type":"object","additionalProperties":false,"required":["category","organised","parties"],"properties":{"category":{"type":"string","enum":["CRIME","REGULATORY","CIVIL","OTHER_CRIME","SCAM_CLAIM","PRODUCT_COMPLAINT","NONE"]},"organised":{"type":"boolean"},"parties":{"type":"array","maxItems":30,"items":{"type":"object","additionalProperties":false,"required":["name","kind"],"properties":{"name":{"type":"string"},"kind":{"type":"string","enum":["PERSON","FIRM","PRODUCT"]}}}}}}}}""",
+            body["response_format"]!.ToJsonString());
         var prompt = (string)body["messages"]![0]!["content"]!;
         Assert.StartsWith("你是金融機構的負面資訊篩選員。只根據下面這一頁的文字，判斷它屬於哪一類。\n", prompt, StringComparison.Ordinal);
         Assert.EndsWith(Sent("| 宏達投資公司涉嫌違法吸金，負責人張文華遭起訴。"), prompt, StringComparison.Ordinal);
@@ -71,7 +73,7 @@ public class OllamaPageJudgeTests
     public void A_fence_in_the_page_text_is_broken_and_every_line_is_marked(string text, string sent)
     {
         using var http = new HttpClient();
-        var prompt = (string)new OllamaPageJudge(http, "gemma4").Body(text)["messages"]![0]!["content"]!;
+        var prompt = (string)new LlmPageJudge(new LlmChat(http, "gemma4")).Body(text)["messages"]![0]!["content"]!;
         Assert.EndsWith(Sent(sent), prompt, StringComparison.Ordinal);
     }
 
@@ -80,6 +82,26 @@ public class OllamaPageJudgeTests
     {
         using var http = new HttpClient();
 
-        Assert.Equal("gemma4:12b-it-q4_K_M:a066d22f38d9", new OllamaPageJudge(http, "gemma4:12b-it-q4_K_M").Version);
+        Assert.Equal("gemma4:12b-it-q4_K_M:a066d22f38d9", new LlmPageJudge(new LlmChat(http, "gemma4:12b-it-q4_K_M")).Version);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(2000)]
+    public async Task A_long_page_with_missing_or_too_few_prompt_tokens_is_reported_as_invalid_data(int? promptTokens)
+    {
+        var failures = new List<string>();
+        object payload = promptTokens is { } tokens
+            ? new { choices = new[] { new { message = new { content = """{"category":"NONE","organised":false,"parties":[]}""" } } }, usage = new { prompt_tokens = tokens } }
+            : new { choices = new[] { new { message = new { content = """{"category":"NONE","organised":false,"parties":[]}""" } } } };
+        var json = System.Text.Json.JsonSerializer.Serialize(payload);
+        var server = new Server((_, _) => new(System.Net.HttpStatusCode.OK) { Content = new StringContent(json) });
+        using var http = new HttpClient(server) { BaseAddress = new Uri("http://ollama.test:11434") };
+        var answer = await new LlmPageJudge(new LlmChat(http, "gemma4", "none"), failures.Add)
+            .JudgeAsync(new string('甲', 12000), TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Null(answer);
+        Assert.Equal(["InvalidDataException"], failures);
+        Assert.Equal("none", (string?)server.Body!["reasoning_effort"]);
     }
 }

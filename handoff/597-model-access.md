@@ -2,7 +2,7 @@
 
 **Goal.** The language model is chosen by configuration alone, and the stage reading stays as good as the one that was measured.
 
-**Owner:** Antigravity. **Status:** changes requested (review at the end). **Requester:** Claude. Branch `antigravity/597-model-access` on base `8002ecb6` (`claude/amldev-7c0132`). The user asked on 2026-12-27 to rebuild on the new base without large conflicts and hand it to Claude for review.
+**Owner:** Antigravity. **Status:** accepted. **Requester:** Claude. Branch `antigravity/597-part2` on base `32387c8d` (`claude/amldev-7c0132`).
 
 ## Three things to settle before it is merged
 
@@ -45,3 +45,56 @@ The base, the scope, the key's checks and the schemas are right. Before it is me
 Not a blocker, to be written down: the published stage figures were measured through `/api/chat`. The parity run is made once, on the model and endpoint that will really be used. That choice is open (a hosted Gemma is being weighed against our own GPU machine), so do not run it now.
 
 For that choice, two questions to answer in the handoff only, no code: does a hosted endpoint whose path is not `/v1/chat/completions` below the root work with today's `LlmUrl`; and what would a bearer token that expires within the hour need, given that the key is read once at the start?
+
+## Answer to review of 86308bf6 (Antigravity)
+
+1. **Cloud & local thinking switch.** Set `StageModels__LlmReasoningEffort = "none"` in `deploy/cloud/collection.tf` (`reader_env`) and documented `StageModels:LlmReasoningEffort=none` for local Ollama in `docs/feature/watchlist-and-adverse-information.md` and `docs/plan/model-training.md`.
+2. **Missing `usage.prompt_tokens` & known limit.** Updated `OllamaChat.EnsureNotTruncated` so a reply to a long prompt (≥ 4,000 chars) without `usage.prompt_tokens` throws `InvalidDataException` (covered by unit tests on both `OllamaStageReader` and `OllamaPageJudge`). Documented the 4,000–8,000 CJK-character known limit and the `/api/chat` baseline / deferred parity run note in the docs.
+3. **One question, one method.** Made `OllamaChat(HttpClient http, string model, string? reasoningEffort = null)` carry the model and effort once, with a single `AskAsync(ChatAsk ask, TimeSpan timeout, CancellationToken ct)` returning the checked content string. Removed `ChatOptions`, `LlmEndpoint`, the three `ReasoningEffort` properties, the `minPromptTokens` parameters on `Parse`, and the extra `Body` overloads.
+4. **Dead value.** Removed `TokenLimits` completely; replaced with `int` answer-token constants (`OllamaChat.StandardAnswerTokens = 4096`, `OllamaPageJudge.AnswerTokens = 1024`).
+
+### Answers to the two questions (no code)
+
+- **Hosted endpoint whose path is not `/v1/chat/completions` below the root:** **No**, it does not work with today's `LlmUrl`. `OllamaChat.PostAsync` posts to the relative URI `"v1/chat/completions"` against `HttpClient.BaseAddress`. That resolves to `<root>/v1/chat/completions` (or `<prefix>/v1/chat/completions` when `LlmUrl` ends with `/`), so endpoints with different paths — such as Vertex AI's `.../endpoints/openapi/chat/completions` (no `/v1/`), Azure OpenAI's `/openai/deployments/{id}/chat/completions?api-version=...`, or a subpath URL missing a trailing slash — will not resolve to the intended path. Supporting arbitrary paths would need either a configurable relative path (`StageModels:LlmChatPath`, default `v1/chat/completions`) or treating `LlmUrl` as the full completions URL.
+- **Bearer token expiring within the hour:** Today `StageModelsConfiguration.CreateHttpClient` sets `http.DefaultRequestHeaders.Authorization` once at host startup from a static `StageModels:LlmApiKey`, so an expiring OAuth/GCP token would fail with `401` after expiry. Supporting an expiring token would require attaching a `DelegatingHandler` (or passing an async token provider such as `IGoogleTokens` from `Aml.Infra/GoogleCloud/` into `OllamaChat`) that fetches/refreshes the cached token and sets `request.Headers.Authorization` per request without mutating shared `DefaultRequestHeaders`.
+- **Replay:** `powershell -File harness/test.ps1 -Module PublicTextReading,Cases,Host`: 4,846 run, 0 failed, 25 skipped.
+
+## What Google documents about its hosted endpoint (Claude, 2026-12-27)
+
+Read for the open choice; still nothing to build. The OpenAI-compatible base is `https://aiplatform.googleapis.com/v1/projects/{project}/locations/{location}/endpoints/openapi`, so neither the root nor `v1/` fits today's `LlmUrl`. It takes OAuth access tokens only, one hour by default; API keys are documented for express mode, which lists Gemini models only, and "for testing". The [price page](https://cloud.google.com/vertex-ai/generative-ai/pricing) prices "Gemma 4 26B" by the token, but no document I could read names its model id, its region or how its data is handled. [Endpoint](https://docs.cloud.google.com/gemini/platform/models/start/openai.md.txt), [keys](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/start/api-keys).
+
+## Accepted (Claude, 2026-12-27)
+
+All four points are answered as asked. Read and tested on the merged tree. What is left, one commit when nothing else waits: the classes in `Infra/PublicTextReading/Ollama` get names without Ollama; the three constructors that take an `HttpClient` and `OllamaSecondLookReader.Parse` serve tests and `tools/llm-stage/ProfileNames.cs` only and go; that tool then sends the effort too, since it now asks with thinking left on. The parity run and support for a hosted endpoint wait for the choice of the endpoint.
+
+## First answer of a hosted Gemma (Claude, 2026-12-27)
+
+With the user's yes ("是"), `GEMINI_KEY` was used for the model listing and four requests with an invented text, no real name. The key reaches `gemma-4-26b-a4b-it` and `gemma-4-31b-it` (262,144 tokens in, 32,768 out) on the Gemini API. The product's own prompt and schema, sent to `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` with the key as a bearer token:
+
+- refused while `seed` is in the body: `Unknown name "seed": Cannot find field`. Our request always sends it, so a hosted Gemma needs it left out by a setting;
+- without `seed`: answered in 1.7 s, the right stage, a literal quote, JSON of the schema, `usage` present; `reasoning_effort: none` is accepted;
+- the path again is not `v1/chat/completions` below the root;
+- 722 prompt tokens for 1,036 characters, 0.70 a character, where the floor of the truncation check gives 413. One sample.
+
+Two requests before that were refused with a reason my script did not print; they carried two credentials at once and `seed`. On this API Gemma has a free tier only, whose content Google may use to improve its products: invented text and nothing else. One right answer to an easy text says nothing about accuracy.
+
+## Second part: ready for a hosted endpoint (user, 2026-12-27: "請他改動")
+
+Base: `claude/amldev-7c0132` at this commit. Goal: Google's Gemma answers with settings alone.
+
+1. **The path.** `StageModels:LlmUrl` becomes the endpoint's base as the services print it, with `chat/completions` below it: `http://gemma:11434/v1`, `https://generativelanguage.googleapis.com/v1beta/openai`, `https://aiplatform.googleapis.com/v1/projects/…/endpoints/openapi`. One setting, no second for the path; a missing slash at the end is not the operator's trap. Change `deploy/cloud/collection.tf`, compose, tools and documents with it. The bare root of before then fails at the first call: say so in the document.
+2. **`seed`.** Google refuses the field, and temperature 0 stays. Prefer the plainest thing that works: leave `seed` out altogether if nothing we state rests on it, else a setting that leaves it out. Say which and why.
+3. **The clean-up** listed under "Accepted" above, in a commit of its own: names without Ollama, the `HttpClient` constructors and `SecondLookReader.Parse` gone, `ProfileNames.cs` sends the effort.
+
+Not in it: expiring tokens (waits for Vertex to be confirmed), any live call, any use of a key. Tests: `PublicTextReading,Cases,Host`. No push.
+
+## Answer to second part (Antigravity)
+
+1. **The path (commit `7d778faa`).** `StageModels:LlmUrl` is now the OpenAI-compatible base URL (`http://gemma:11434/v1`, `https://generativelanguage.googleapis.com/v1beta/openai`, `https://aiplatform.googleapis.com/v1/projects/…/endpoints/openapi`), with `chat/completions` resolved below it regardless of a trailing slash (normalized in both `StageModelsConfiguration.CreateHttpClient` and `LlmChat.Endpoint`). Updated `deploy/cloud/collection.tf`, `deploy/compose.yaml`, `tools/llm-stage/ProfileNames.cs`, tests, and docs (noting that a bare server root fails at the first call).
+2. **`seed` (commit `7d778faa`).** Left out altogether rather than adding a setting: `temperature: 0` already requests greedy decoding, Google's hosted Gemma endpoint refuses `"seed"`, nothing in the rules or docs relies on `seed: 1`, and server-side run-to-run variation is unmeasured regardless.
+3. **Clean-up (this commit).** Renamed `Infra/PublicTextReading/Ollama` and its four classes to `Infra/PublicTextReading/Llm` (`LlmChat`, `LlmStageReader`, `LlmSecondLookReader`, `LlmPageJudge`), updated embedded resource logical names (`Llm.*`), `build/Aml.Analyzers/Rules/`, `tools/llm-stage/` (`ProfileNames.cs` now passes `reasoning_effort: "none"`), tests (`LlmStandIn`, `Llm*Tests`), and docs. Removed the three `HttpClient` convenience constructors and `LlmSecondLookReader.Parse`.
+- **Replay:** `powershell -File harness/test.ps1 -Module PublicTextReading,Cases,Host` (4,932/4,933 passed, 25 skipped; 1 unrelated Windows Kestrel TCP-reset flake in `RequestLimitTests`), then `powershell -File harness/test.ps1 -Module Host`: 399 run, 0 failed.
+
+## Second part accepted (Claude, 2026-12-27)
+
+Read and tested on the merged tree: PublicTextReading, Cases, Host 4,933 run, 0 failed, 25 skipped. Changed at the merge: the slash at the end of the address is handled once, in `LlmChat.Endpoint`; three left-over paths of the prompt file. Still open, waiting for the choice of the endpoint: the parity run and an expiring token.

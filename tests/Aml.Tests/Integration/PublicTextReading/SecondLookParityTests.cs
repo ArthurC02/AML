@@ -1,12 +1,12 @@
 using System.Text.Json;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.PublicTextReading.Stages.SecondLooks;
-using Aml.Infra.PublicTextReading.Ollama;
+using Aml.Infra.PublicTextReading.Llm;
 using Aml.Infra.PublicTextReading.Onnx.StageModels;
 
 namespace Aml.Tests.Integration.PublicTextReading;
 
-[Integration(typeof(OnnxStageEmbedding), typeof(OllamaSecondLookReader))]
+[Integration(typeof(OnnxStageEmbedding), typeof(LlmSecondLookReader))]
 public sealed class SecondLookParityTests
 {
     private static string? EmbeddingDirectory =>
@@ -43,7 +43,7 @@ public sealed class SecondLookParityTests
             "The embedding, in-bank LLM or AML_SECOND_LOOK_PARITY_ROWS is not configured.");
         using var embedding = new OnnxStageEmbedding(model!);
         using var http = new HttpClient { BaseAddress = new Uri(url!), Timeout = TimeSpan.FromSeconds(300) };
-        var reader = new OllamaSecondLookReader(http, tag!);
+        var reader = new LlmSecondLookReader(new LlmChat(http, tag!));
         var looks = new List<Look>();
         foreach (var line in File.ReadLines(rows!))
             looks.Add(await LookAsync(line, embedding, q => reader.ReadAsync(q, http.Timeout, TestContext.Current.CancellationToken)));

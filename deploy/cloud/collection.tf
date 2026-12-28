@@ -12,9 +12,10 @@ locals {
   }
 
   reader_env = merge(local.models_env, {
-    GoogleCloud__Dataset  = google_bigquery_dataset.facts.dataset_id
-    StageModels__LlmUrl   = "http://${google_compute_address.gemma.address}:${local.gemma_port}"
-    StageModels__LlmModel = var.gemma_model
+    GoogleCloud__Dataset            = google_bigquery_dataset.facts.dataset_id
+    StageModels__LlmUrl             = "http://${google_compute_address.gemma.address}:${local.gemma_port}/v1"
+    StageModels__LlmModel           = var.gemma_model
+    StageModels__LlmReasoningEffort = "none"
   })
 }
 

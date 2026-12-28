@@ -34,6 +34,7 @@ write_files:
         --device /dev/nvidia0 --device /dev/nvidia-uvm --device /dev/nvidiactl \
         --env LD_LIBRARY_PATH=/usr/local/nvidia/lib64 \
         --env OLLAMA_HOST=0.0.0.0:${port} --env OLLAMA_MODELS=/models \
+        --env OLLAMA_CONTEXT_LENGTH=24576 \
         --env OLLAMA_NOPRUNE=1 --env OLLAMA_KEEP_ALIVE=-1 \
         ${image}
       ExecStop=/usr/bin/docker stop gemma

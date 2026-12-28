@@ -4,7 +4,7 @@ using Aml.Core.Cases.State;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.PublicTextReading.Stages.Vote;
 using Aml.Infra.Cases.Txt;
-using Aml.Infra.PublicTextReading.Ollama;
+using Aml.Infra.PublicTextReading.Llm;
 using Aml.Services.Cases;
 using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
@@ -64,7 +64,7 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var server = new HeldServer(cts);
         using var http = new HttpClient(server) { BaseAddress = new Uri("http://ollama.test:11434") };
-        var service = TestCases.Service(_cases, TimeProvider.System, new OllamaStageReader(http, "gemma4", FakeStageReader.LlmLimits));
+        var service = TestCases.Service(_cases, TimeProvider.System, new LlmStageReader(new LlmChat(http, "gemma4"), FakeStageReader.LlmLimits));
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.CreateAsync("s-cancel", new TriggerEventId("e-cancel"), ThreeAlerts(), cts.Token, caseId: new CaseId("c-cancel")));
 

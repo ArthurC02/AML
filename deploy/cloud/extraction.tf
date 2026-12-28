@@ -109,7 +109,7 @@ locals {
     NewsModels__Directory            = "${local.models_path}/${version}/news"
   }]...)
 
-  reader_limits = var.models_version == null ? { cpu = "1", memory = "1Gi" } : { cpu = "2", memory = "4Gi" }
+  reader_limits = var.models_version == null ? { cpu = "1", memory = "1Gi" } : { cpu = "8", memory = "4Gi" }
 }
 
 resource "google_storage_bucket" "models" {

@@ -18,7 +18,7 @@ sys.path.insert(0, str(REPO / "tools" / "colab"))
 from colabjob import HOME, bash
 
 USAGE = "Build and validate an Ollama inference job, or recheck a job before upload."
-PROMPT_FILE = REPO / "src" / "Aml.Infra" / "PublicTextReading" / "Ollama" / "stage-prompt.txt"
+PROMPT_FILE = REPO / "src" / "Aml.Infra" / "PublicTextReading" / "Llm" / "stage-prompt.txt"
 JOBS = HERE / "jobs"
 SETS = ["dev", "dev2", "v9", "accept", "accept3", "accept4", "v11", "accept5"]
 FILES = {

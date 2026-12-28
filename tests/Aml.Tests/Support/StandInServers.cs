@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 
 namespace Aml.Tests;
 
-internal static class OllamaStandIn
+internal static class LlmStandIn
 {
     internal sealed class Server(Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> reply) : HttpMessageHandler
     {
@@ -22,7 +22,7 @@ internal static class OllamaStandIn
     }
 
     internal static HttpResponseMessage Reply(string content, HttpStatusCode status = HttpStatusCode.OK) =>
-        new(status) { Content = new StringContent(JsonSerializer.Serialize(new { model = "gemma4", message = new { role = "assistant", content }, done = true })) };
+        new(status) { Content = new StringContent(JsonSerializer.Serialize(new { model = "gemma4", choices = new[] { new { message = new { role = "assistant", content } } } })) };
 
     internal static HttpResponseMessage Held(CancellationToken ct)
     {

@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Infra.PublicTextReading.Ollama;
+using Aml.Infra.PublicTextReading.Llm;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Stages;
 
@@ -93,7 +93,7 @@ public sealed class StageModelsTests
             Interlocked.Increment(ref _waiting);
             await gate.WaitAsync(cancellationToken);
             var content = """{"persons":[{"id":"1","stage":"INDICTED","quote":""}]}""";
-            return new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(new { message = new { role = "assistant", content } })) };
+            return new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(new { choices = new[] { new { message = new { role = "assistant", content } } } })) };
         }
     }
 
@@ -103,7 +103,7 @@ public sealed class StageModelsTests
         var gate = new TaskCompletionSource();
         var server = new Gated(gate.Task);
         using var http = new HttpClient(server) { BaseAddress = new Uri("http://ollama.test:11434") };
-        var llm = new OllamaStageReader(http, "gemma4", FakeStageReader.LlmLimits);
+        var llm = new LlmStageReader(new LlmChat(http, "gemma4"), FakeStageReader.LlmLimits);
 
         var pending = Enumerable.Range(0, 64).Select(_ => AskAsync(llm, TestContext.Current.CancellationToken)).ToList();
 

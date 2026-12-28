@@ -41,10 +41,11 @@ public sealed record ListIndex(long Version, ProfileIndex Profiles, FrozenDictio
 public sealed record ImportReport(IReadOnlyList<ProfileImport> Profiles, IReadOnlyList<string> Rejected,
     [property: Description("不是 UTF-8、改以 CP950（Big5）讀取的檔名，請檢查內容是否為亂碼")] IReadOnlyList<string> EncodingFallback);
 
-public sealed class ListService(IListStore lists, IProfileExports exports, TimeProvider clock)
+public sealed class ListService(IListStore lists, IProfileExports exports, TimeProvider clock) : IDisposable
 {
     private const int SnapshotAttempts = 3;
 
+    private readonly SemaphoreSlim _oneBuild = new(1, 1);
     private ListIndex? _index;
 
     public async Task<ImportReport> ImportAsync(IReadOnlyDictionary<string, string> files, CancellationToken ct, IReadOnlyList<string>? encodingFallback = null)
@@ -78,6 +79,21 @@ public sealed class ListService(IListStore lists, IProfileExports exports, TimeP
         ProfileMerge.Resolve(ParseInListOrder(await lists.LatestAsync(ct).ConfigureAwait(false)));
 
     public async Task<ListIndex> CurrentIndexAsync(CancellationToken ct)
+    {
+        await _oneBuild.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            return await IndexOfTheListAsync(ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _oneBuild.Release();
+        }
+    }
+
+    public void Dispose() => _oneBuild.Dispose();
+
+    private async Task<ListIndex> IndexOfTheListAsync(CancellationToken ct)
     {
         ListIndex? index = null;
         for (var attempt = 0; attempt < SnapshotAttempts && index is null; attempt++)

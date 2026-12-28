@@ -4,21 +4,20 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Core.PublicTextReading.Documents;
 
-namespace Aml.Infra.PublicTextReading.Ollama;
+namespace Aml.Infra.PublicTextReading.Llm;
 
-public sealed class OllamaPageJudge(HttpClient http, string model, Action<string>? failed = null) : IPageJudge
+public sealed class LlmPageJudge(LlmChat chat, Action<string>? failed = null) : IPageJudge
 {
-    internal static readonly string Prompt = OllamaChat.LoadPrompt("page-judgment-prompt.txt");
+    private const int AnswerTokens = 1024;
+
+    internal static readonly string Prompt = LlmChat.LoadPrompt("page-judgment-prompt.txt");
 
     private static readonly string PromptHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Prompt)))[..12];
 
     private static readonly Dictionary<string, PageCategory> Categories = Names<PageCategory>();
     private static readonly Dictionary<string, PagePartyKind> Kinds = Names<PagePartyKind>();
-    private static readonly TokenLimits Limits = new(16384, 1024);
 
-    private readonly OllamaChat chat = new(http, model);
-
-    public string Version { get; } = VersionOf(model);
+    public string Version { get; } = VersionOf(chat.Model);
 
     public static string VersionOf(string model) => $"{model}:{PromptHash}";
 
@@ -26,7 +25,10 @@ public sealed class OllamaPageJudge(HttpClient http, string model, Action<string
     {
         try
         {
-            return Parse(await chat.PostAsync(Body(text), timeout, "The language model did not judge the page in time", ct).ConfigureAwait(false)) ?? throw new InvalidDataException();
+            var content = await chat.AskAsync(
+                new(FormatPrompt(text), new("page_judgment", Schema()), AnswerTokens, "The language model did not judge the page in time"),
+                timeout, ct).ConfigureAwait(false);
+            return ParseContent(content) ?? throw new InvalidDataException();
         }
         catch (Exception e) when (e is InvalidDataException || (e is TimeoutException or HttpRequestException or IOException && !ct.IsCancellationRequested))
         {
@@ -35,16 +37,19 @@ public sealed class OllamaPageJudge(HttpClient http, string model, Action<string
         }
     }
 
-    internal JsonObject Body(string text) =>
-        chat.Body(OllamaChat.Fill(Prompt, ("TEXT", "| " + text.ReplaceLineEndings("\n| "))), Schema(), Limits);
+    internal JsonObject Body(string text) => chat.Body(FormatPrompt(text), new("page_judgment", Schema()), AnswerTokens);
+
+    private static string FormatPrompt(string text) =>
+        LlmChat.Fill(Prompt, ("TEXT", "| " + text.ReplaceLineEndings("\n| ")));
 
     private static JsonObject Schema() => new()
     {
         ["type"] = "object",
+        ["additionalProperties"] = false,
         ["required"] = new JsonArray("category", "organised", "parties"),
         ["properties"] = new JsonObject
         {
-            ["category"] = OllamaChat.Choice([.. Categories.Keys.Where(k => k != "NONE"), "NONE"]),
+            ["category"] = LlmChat.Choice([.. Categories.Keys.Where(k => k != "NONE"), "NONE"]),
             ["organised"] = new JsonObject { ["type"] = "boolean" },
             ["parties"] = new JsonObject { ["type"] = "array", ["maxItems"] = PageJudgments.MaxParties, ["items"] = PartySchema() },
         },
@@ -53,13 +58,13 @@ public sealed class OllamaPageJudge(HttpClient http, string model, Action<string
     private static JsonObject PartySchema() => new()
     {
         ["type"] = "object",
+        ["additionalProperties"] = false,
         ["required"] = new JsonArray("name", "kind"),
-        ["properties"] = new JsonObject { ["name"] = new JsonObject { ["type"] = "string" }, ["kind"] = OllamaChat.Choice(Kinds.Keys) },
+        ["properties"] = new JsonObject { ["name"] = new JsonObject { ["type"] = "string" }, ["kind"] = LlmChat.Choice(Kinds.Keys) },
     };
 
-    internal static PageJudgeAnswer? Parse(string reply)
+    private static PageJudgeAnswer? ParseContent(string content)
     {
-        var content = OllamaChat.ReadMessageContent(reply);
         using var inner = Json(content);
         if (inner is null) return null;
         var root = inner.RootElement;

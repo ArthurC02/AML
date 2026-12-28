@@ -60,6 +60,26 @@ public sealed class ListImportTests : ServiceTestBase
     }
 
     [Fact]
+    public async Task Callers_who_ask_together_after_a_change_share_one_build_of_the_index()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await _listService.ImportAsync(new Dictionary<string, string> { ["名單資料_123.txt"] = ProfileTxt }, ct);
+        var profile = (await _listService.GetProfileAsync(new("123"), null, ct))!.Profile;
+        var builds = 0;
+        using var service = new ListService(_lists, new FakeProfileExports(_ =>
+        {
+            Interlocked.Increment(ref builds);
+            Thread.Sleep(100);
+            return profile;
+        }), TimeProvider.System);
+
+        var indexes = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() => service.CurrentIndexAsync(ct), ct)));
+
+        Assert.Equal(1, builds);
+        Assert.Single(indexes.Distinct());
+    }
+
+    [Fact]
     public async Task Direct_reference_accepts_the_dj_prefix_and_the_index_follows_new_captures()
     {
         var ct = TestContext.Current.CancellationToken;

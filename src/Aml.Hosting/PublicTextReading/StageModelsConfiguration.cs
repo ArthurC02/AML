@@ -1,5 +1,6 @@
+using System.Net.Http.Headers;
 using Aml.Core.PublicTextReading.Documents;
-using Aml.Infra.PublicTextReading.Ollama;
+using Aml.Infra.PublicTextReading.Llm;
 using Aml.Infra.PublicTextReading.Onnx.StageModels;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
@@ -24,13 +25,32 @@ public static class StageModelsConfiguration
 
         var limits = LlmLimits(stageModels, batchOptions);
         var llmModel = stageModels["LlmModel"] is { Length: > 0 } tag ? tag : throw new InvalidOperationException("StageModels:LlmUrl needs StageModels:LlmModel.");
-        var http = new HttpClient { BaseAddress = new Uri(llmUrl), Timeout = limits.Call };
-        if (JudgesPages(stageModels)) AddPageJudge(services, http, llmModel);
-        var secondLook = AddsSecondLook(services, stageModels) ? new OllamaSecondLookReader(http, llmModel) : null;
-        services.AddSingleton<IStageReader>(sp => new OllamaStageReader(http, llmModel, limits)
+        var chat = new LlmChat(CreateHttpClient(stageModels, llmUrl, limits.Call), llmModel, ReadHeaderSetting(stageModels, "LlmReasoningEffort"));
+        if (JudgesPages(stageModels)) AddPageJudge(services, chat);
+        var secondLook = AddsSecondLook(services, stageModels) ? new LlmSecondLookReader(chat) : null;
+        services.AddSingleton<IStageReader>(sp => new LlmStageReader(chat, limits)
         {
             SecondLook = secondLook is null ? null : new(sp.GetRequiredService<IStageEmbedding>(), secondLook.ReadAsync),
         });
+    }
+
+    private static HttpClient CreateHttpClient(IConfigurationSection stageModels, string llmUrl, TimeSpan llmTimeout)
+    {
+        var baseUri = new Uri(llmUrl);
+        var http = new HttpClient { BaseAddress = baseUri, Timeout = llmTimeout };
+        if (ReadHeaderSetting(stageModels, "LlmApiKey") is not { } apiKey) return http;
+        if (baseUri.Scheme != Uri.UriSchemeHttps && !baseUri.IsLoopback)
+            throw new InvalidOperationException("StageModels:LlmApiKey requires https except on loopback.");
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        return http;
+    }
+
+    private static string? ReadHeaderSetting(IConfigurationSection stageModels, string name)
+    {
+        if (stageModels[name] is not { Length: > 0 } value) return null;
+        if (!value.All(c => c is > ' ' and < '\u007f'))
+            throw new InvalidOperationException($"StageModels:{name} must be visible ASCII characters with no white space.");
+        return value;
     }
 
     private static StageLimits LlmLimits(IConfigurationSection stageModels, BatchOptions batchOptions)
@@ -47,15 +67,15 @@ public static class StageModelsConfiguration
     public static void RequireServedJudgmentVersion(this IConfiguration configuration)
     {
         var stageModels = configuration.GetSection("StageModels");
-        if (stageModels["LlmUrl"] is { Length: > 0 } && JudgesPages(stageModels) && OllamaPageJudge.VersionOf(stageModels["LlmModel"]!).Length > PageJudgments.MaxVersionLength)
+        if (stageModels["LlmUrl"] is { Length: > 0 } && JudgesPages(stageModels) && LlmPageJudge.VersionOf(stageModels["LlmModel"]!).Length > PageJudgments.MaxVersionLength)
             throw new InvalidOperationException($"StageModels:LlmModel gives a page judgment version over {PageJudgments.MaxVersionLength} characters; name the model by a shorter tag, or set StageModels:PageJudgment to false.");
     }
 
     private static bool JudgesPages(IConfigurationSection stageModels) => stageModels.GetValue<bool?>("PageJudgment") != false;
 
-    private static void AddPageJudge(IServiceCollection services, HttpClient http, string llmModel) =>
+    private static void AddPageJudge(IServiceCollection services, LlmChat chat) =>
         services.AddSingleton<IPageJudge>(sp =>
-            new OllamaPageJudge(http, llmModel, ReadingLog.ObservePageJudgeFailures(sp.GetRequiredService<ILogger<ReadingLog>>())));
+            new LlmPageJudge(chat, ReadingLog.ObservePageJudgeFailures(sp.GetRequiredService<ILogger<ReadingLog>>())));
 
     private static bool AddsSecondLook(IServiceCollection services, IConfigurationSection stageModels)
     {

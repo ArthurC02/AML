@@ -11,7 +11,7 @@ using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.Cases.Txt;
-using Aml.Infra.PublicTextReading.Ollama;
+using Aml.Infra.PublicTextReading.Llm;
 using Aml.Infra.PublicTextReading.Onnx.StageModels;
 using Aml.Tests.Synthetic;
 
@@ -30,8 +30,9 @@ var address = run ? new Uri(args[0]) : new Uri("http://127.0.0.1:11434/");
 if (!address.IsLoopback || address.Scheme != Uri.UriSchemeHttp) throw new ArgumentException("Local Ollama only");
 
 using var http = new HttpClient { BaseAddress = address, Timeout = TimeSpan.FromMinutes(10) };
+using var chatHttp = new HttpClient { BaseAddress = new Uri(address, "v1/"), Timeout = http.Timeout };
 var digest = run ? await ReadDigestAsync(http, tag) : "";
-var llm = new OllamaStageReader(http, tag, new(http.Timeout, TimeSpan.MaxValue));
+var llm = new LlmStageReader(new LlmChat(chatHttp, tag, "none"), new(http.Timeout, TimeSpan.MaxValue));
 using var classifier = run ? new OnnxStageClassifier(ClassifierPath()) : null;
 var promptDigest = PromptDigest();
 var cases = SyntheticCaseGenerator.RealShape().Take(SyntheticCaseGenerator.RealShapeCount + SyntheticCaseGenerator.DatedRoleCases.Length).ToList();
@@ -55,7 +56,7 @@ static async Task<string> ReadDigestAsync(HttpClient http, string tag)
 
 static string PromptDigest()
 {
-    var asm = typeof(OllamaStageReader).Assembly;
+    var asm = typeof(LlmStageReader).Assembly;
     var resource = asm.GetManifestResourceNames().Single(n => n.EndsWith("stage-prompt.txt", StringComparison.Ordinal));
     using var stream = asm.GetManifestResourceStream(resource)!;
     return Convert.ToHexString(SHA256.HashData(stream));
@@ -168,7 +169,7 @@ sealed record ArmRequest(CaseItem Item, string Arm, IReadOnlyList<string> Names)
 
 sealed record Cached(string Key, LegalStage Stage);
 
-sealed record RunContext(bool Run, string Output, string Cache, string Digest, string InputDigest, string PromptDigest, OllamaStageReader Llm, OnnxStageClassifier? Classifier);
+sealed record RunContext(bool Run, string Output, string Cache, string Digest, string InputDigest, string PromptDigest, LlmStageReader Llm, OnnxStageClassifier? Classifier);
 
 sealed record CaseItem(RealShapeCase Sample, CandidateTruth Truth, SourceProfile Profile, NewsItem Item, RealShapeNews News, int Index)
 {

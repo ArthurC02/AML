@@ -3,41 +3,46 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Core.PublicTextReading.Stages.SecondLooks;
 
-namespace Aml.Infra.PublicTextReading.Ollama;
+namespace Aml.Infra.PublicTextReading.Llm;
 
-public sealed class OllamaSecondLookReader(HttpClient http, string model)
+public sealed class LlmSecondLookReader(LlmChat chat)
 {
-    internal static readonly string FactPrompt = OllamaChat.LoadPrompt("second-look-prompt.txt");
-    internal static readonly string VerifyPrompt = OllamaChat.LoadPrompt("second-look-verify-prompt.txt");
+    internal static readonly string FactPrompt = LlmChat.LoadPrompt("second-look-prompt.txt");
+    internal static readonly string VerifyPrompt = LlmChat.LoadPrompt("second-look-verify-prompt.txt");
     private static readonly string[] Answers = ["yes", "no", "not_stated"], Subjects = ["yes", "other_person", "no"], Statuses = ["happened", "not_happened"];
 
-    private readonly OllamaChat chat = new(http, model);
-
     public async Task<SecondLookReply?> ReadAsync(SecondLookQuestion question, TimeSpan timeout, CancellationToken ct) =>
-        Parse(await chat.PostAsync(Body(question), timeout,
-            "The language model did not answer the second look in time", ct).ConfigureAwait(false), question.Verify);
+        ParseContent(await chat.AskAsync(
+            new(FormatPrompt(question), ChatSchema(question.Verify), LlmChat.StandardAnswerTokens, "The language model did not answer the second look in time"),
+            timeout, ct).ConfigureAwait(false), question.Verify);
 
     internal JsonObject Body(SecondLookQuestion question) =>
-        chat.Body(OllamaChat.Fill(question.Verify ? VerifyPrompt : FactPrompt,
-            ("PERSON", question.Person), ("QUESTION", question.Question), ("PASSAGE", question.Passage)), Schema(question.Verify), TokenLimits.Standard);
+        chat.Body(FormatPrompt(question), ChatSchema(question.Verify), LlmChat.StandardAnswerTokens);
+
+    private static ChatSchema ChatSchema(bool verify) =>
+        new(verify ? "second_look_verification" : "second_look_fact", Schema(verify));
+
+    private static string FormatPrompt(SecondLookQuestion question) =>
+        LlmChat.Fill(question.Verify ? VerifyPrompt : FactPrompt,
+            ("PERSON", question.Person), ("QUESTION", question.Question), ("PASSAGE", question.Passage));
 
     private static JsonObject Schema(bool verify)
     {
         JsonObject properties = verify
-            ? new() { ["subject"] = OllamaChat.Choice(Subjects), ["status"] = OllamaChat.Choice(Statuses) }
-            : new() { ["answer"] = OllamaChat.Choice(Answers) };
+            ? new() { ["subject"] = LlmChat.Choice(Subjects), ["status"] = LlmChat.Choice(Statuses) }
+            : new() { ["answer"] = LlmChat.Choice(Answers) };
         properties["quote"] = new JsonObject { ["type"] = "string" };
         return new()
         {
             ["type"] = "object",
+            ["additionalProperties"] = false,
             ["required"] = new JsonArray([.. properties.Select(p => (JsonNode)p.Key)]),
             ["properties"] = properties,
         };
     }
 
-    internal static SecondLookReply? Parse(string body, bool verify)
+    private static SecondLookReply? ParseContent(string content, bool verify)
     {
-        var content = OllamaChat.ReadMessageContent(body);
         try
         {
             using var inner = JsonDocument.Parse(content);

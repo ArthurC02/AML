@@ -4,7 +4,7 @@ gemini src/Aml.Infra/Search/Gemini/
 vertex src/Aml.Infra/Search/Gemini/
 google src/Aml.Infra/GoogleCloud/ src/Aml.Infra/*/GoogleCloud/ src/Aml.Infra/Search/Gemini/
 bigquery src/Aml.Infra/*/GoogleCloud/
-ollama src/Aml.Infra/PublicTextReading/Ollama/
+ollama src/Aml.Infra/PublicTextReading/Llm/
 onnx src/Aml.Infra/PublicTextReading/Onnx/
 huggingface src/Aml.Infra/PublicTextReading/Onnx/
 sqlite src/Aml.Infra/Persistence/ src/Aml.Infra/*/Persistence/ src/Aml.Infra/Jobs/

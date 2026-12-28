@@ -50,7 +50,8 @@ public sealed class CaseDocumentsTests : CaseDocumentsTestBase
         var queued = (await JobAsync(caseId))!;
         Assert.Equal((JobStatus.Pending, (CaseId?)caseId, (int?)null), (queued.Status, queued.CaseId, queued.AnalysisRevision));
         var payload = await PayloadAsync();
-        Assert.Equal((caseId, T0, Id(2)), (payload.CaseId, payload.RequestedAt, Assert.Single(payload.DocumentIds)));
+        Assert.Equal((caseId, Id(2)), (payload.CaseId, Assert.Single(payload.DocumentIds)));
+        Assert.Equal([null, T0], first.Result.RequestedDocuments!.Select(p => p.AskedAt));
 
         var done = await RunUntilDoneAsync(Worker(), caseId);
 
@@ -128,12 +129,11 @@ public sealed class CaseDocumentsTests : CaseDocumentsTestBase
     }
 
     [Theory]
-    [InlineData("\"c1\"", false)]
-    [InlineData("null", true)]
-    public async Task A_job_naming_no_document_or_no_case_is_dead_lettered_as_an_invalid_payload(string caseId, bool namesDocument)
+    [InlineData("{\"caseId\":\"c1\"}")]
+    [InlineData("{\"caseId\":null,\"documentIds\":[]}")]
+    public async Task A_job_without_its_documents_or_its_case_is_dead_lettered_as_an_invalid_payload(string payload)
     {
-        var documentIds = namesDocument ? $"\"{Id(1)}\"" : "";
-        await _jobs.EnqueueAsync("j1", JobTypes.PinCaseDocuments, "b1", "k1", $"{{\"caseId\":{caseId},\"documentIds\":[{documentIds}],\"requestedAt\":\"{T0:O}\"}}", T0, Ct);
+        await _jobs.EnqueueAsync("j1", JobTypes.PinCaseDocuments, "b1", "k1", payload, T0, Ct);
 
         Assert.Equal(1, await Worker().RunOnceAsync(Ct));
 

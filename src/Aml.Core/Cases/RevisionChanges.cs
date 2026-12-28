@@ -13,12 +13,7 @@ public sealed record PairChange(
     [property: Description("變更前")] string? From,
     [property: Description("變更後")] string? To,
     [property: Description("變更前的結果的傾向（只在 REVIEW 旁，否則 NONE）")] Leaning FromLeaning = Leaning.None,
-    [property: Description("變更後的結果的傾向（只在 REVIEW 旁，否則 NONE）")] Leaning ToLeaning = Leaning.None)
-{
-    public ScreeningAssessment? ResultIn(string? value) =>
-        Kind is PairChangeKind.Added or PairChangeKind.Removed or PairChangeKind.ResultChanged
-            && value is not null && EnumCodes.TryParseCode<ScreeningAssessment>(value, out var result) ? result : null;
-}
+    [property: Description("變更後的結果的傾向（只在 REVIEW 旁，否則 NONE）")] Leaning ToLeaning = Leaning.None);
 
 public static class RevisionChanges
 {

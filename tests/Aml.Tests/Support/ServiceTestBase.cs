@@ -26,13 +26,15 @@ public abstract class ServiceTestBase : IDisposable
 
     protected const string ProfileName = "名單資料_90000011.txt";
 
-    protected ServiceTestBase()
+    protected ServiceTestBase() : this(TimeProvider.System) { }
+
+    protected ServiceTestBase(TimeProvider clock)
     {
         _db = _test.Db;
         _cases = new CaseStore(_db);
         _lists = new ListStore(_db);
         _jobs = JobStoreExtensions.Jobs(_db);
-        _caseService = new CaseService(_cases, TimeProvider.System, TestDates.Taipei, new ProfileLineage(new ProfileExportReader(), "test", _lists), TestCases.Reading(TimeProvider.System));
+        _caseService = new CaseService(_cases, clock, TestDates.Taipei, new ProfileLineage(new ProfileExportReader(), "test", _lists), TestCases.Reading(clock));
         _storedCases = new StoredCases(_cases, new JudgmentLookupStore(_db), new SearchStore(_db));
         _listService = new ListService(_lists, new ProfileExportReader(), TimeProvider.System);
         _caseCandidates = new CaseCandidates(_cases, new TxtCaseReader());
@@ -52,5 +54,5 @@ public abstract class ServiceTestBase : IDisposable
     protected BatchService Batches(TimeProvider? clock = null) => new(_jobs, clock ?? TimeProvider.System);
 
     protected JobDispatcher Dispatcher() =>
-        new(_jobs, new BatchOptions(), TimeProvider.System, TestCases.AnalysisJob(_db, _caseService));
+        new(_jobs, new BatchOptions(), TimeProvider.System, TestCases.AnalysisJob(_caseService));
 }

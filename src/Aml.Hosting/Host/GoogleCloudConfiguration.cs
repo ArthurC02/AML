@@ -1,5 +1,6 @@
 using Aml.Infra.GoogleCloud;
 using Aml.Infra.Net;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -18,6 +19,12 @@ public static class GoogleCloudConfiguration
             ? new MetadataTokens(Client(sp, MetadataTokens.HttpClientName), sp.GetRequiredService<TimeProvider>())
             : new FederationTokens(Client(sp, GoogleApi.HttpClientName), sp.GetRequiredService<TimeProvider>(), federation));
         services.AddSingleton(sp => new GoogleApi(Client(sp, GoogleApi.HttpClientName), sp.GetRequiredService<IGoogleTokens>(), sp.GetRequiredService<TimeProvider>()));
+    }
+
+    public static string? Caller(this HttpRequest request)
+    {
+        var token = request.Headers.TryGetValue(CloudRunCaller.CheckedFirst, out var first) ? first : request.Headers.Authorization;
+        return token is [{ } only] ? CloudRunCaller.Of(only) : null;
     }
 
     private static void AddClient(this IServiceCollection services, string name, bool useProxy) =>

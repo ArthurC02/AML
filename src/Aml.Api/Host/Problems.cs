@@ -15,7 +15,7 @@ internal static class Problems
 
     public static ProblemHttpResult PlatformUnavailable() =>
         new CodedProblem(StatusCodes.Status503ServiceUnavailable, PlatformUnavailableException.Code,
-            "The public-data platform that reads the attached news and keeps the received pages could not be reached, did not answer in time or refused this host's identity; this host analysed and queued nothing.",
+            "The public-data platform that keeps the received pages could not be reached, did not answer in time or refused this host's identity; this host queued nothing.",
             "Send the same request again later; the request need not change.").With(new { problem = PlatformUnavailableException.Code });
 
     public static ProblemHttpResult? Paging(int? pageSize, string? pageToken, out PageAsked page)

@@ -60,7 +60,7 @@ public sealed class BatchTests : IDisposable
     {
         public Task<Aml.Core.Cases.State.CaseRecord> CreateAsync(Aml.Core.Cases.State.CaseRecord record, CancellationToken ct) => throw new TimeoutException("database unavailable");
         public Task<Aml.Core.Cases.State.CaseRecord?> GetAsync(CaseId caseId, CancellationToken ct) => throw new NotSupportedException();
-        public Task<bool> AcceptAnalysisAsync(Aml.Core.Cases.State.CaseRecord accepted, Aml.Core.Cases.State.AnalysisRecord analysis, IReadOnlyDictionary<string, string>? files, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> AcceptAnalysisAsync(Aml.Core.Cases.State.CaseRecord accepted, Aml.Core.Cases.State.AnalysisRecord analysis, RevisionInput input, CancellationToken ct) => throw new NotSupportedException();
         public Task<Aml.Core.Cases.State.AnalysisRecord?> GetAnalysisAsync(CaseId caseId, int revision, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<Aml.Core.Cases.State.RevisionLine>> RevisionsAsync(CaseId caseId, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<Aml.Core.Cases.State.CaseRecord>> SearchAsync(CaseQuery query, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct) => throw new NotSupportedException();
@@ -74,7 +74,7 @@ public sealed class BatchTests : IDisposable
     {
         var ct = TestContext.Current.CancellationToken;
         var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = 2, RetryDelay = TimeSpan.Zero }, TimeProvider.System,
-            TestCases.AnalysisJob(_db, TestCases.Service(new CaseStore(_db), TimeProvider.System), new FakeCaseInputFiles(_ => throw new NotSupportedException("reader bug"))));
+            TestCases.AnalysisJob(TestCases.Service(new CaseStore(_db), TimeProvider.System), new FakeCaseInputFiles(_ => throw new NotSupportedException("reader bug"))));
         var batch = new BatchService(_jobs, TimeProvider.System);
         var b = await batch.SubmitAsync([Item("a.txt")], ct);
 
@@ -96,7 +96,7 @@ public sealed class BatchTests : IDisposable
         gate.Inner = _jobs;
         var clock = new ManualTimeProvider(T0);
         var dispatcher = new JobDispatcher(store, new BatchOptions { MaxWorkers = 4 }, clock,
-            TestCases.AnalysisJob(_db, TestCases.Service(new CaseStore(_db), clock), FakeCaseInputFiles.Unusable));
+            TestCases.AnalysisJob(TestCases.Service(new CaseStore(_db), clock), FakeCaseInputFiles.Unusable));
         var submitted = await new BatchService(store, clock).SubmitAsync([.. Enumerable.Range(1, 4).Select(i => new BatchItemRequest("s1", $"e{i}", new Dictionary<string, string>()))], ct);
 
         var run = dispatcher.RunOnceAsync(ct);
@@ -137,7 +137,7 @@ public sealed class BatchTests : IDisposable
         var input = GoldenCaseFiles.Input("GC-01");
         var clock = new ManualTimeProvider(T0);
         var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = 3, RetryDelay = TimeSpan.FromSeconds(10) }, clock,
-            TestCases.AnalysisJob(_db, TestCases.Service(new UnavailableStore(), clock), new FakeCaseInputFiles(_ => input)));
+            TestCases.AnalysisJob(TestCases.Service(new UnavailableStore(), clock), new FakeCaseInputFiles(_ => input)));
         var batch = new BatchService(_jobs, clock);
         var b = await batch.SubmitAsync([Item("a.txt")], ct);
         Assert.Equal(1, await dispatcher.RunOnceAsync(ct));

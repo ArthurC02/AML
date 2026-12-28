@@ -4,11 +4,11 @@ using Aml.Core.PublicTextReading.ProcedureEvents;
 
 namespace Aml.Core.PublicTextReading.Digest;
 
-public sealed record NewsDigestReading(IReadOnlyList<NewsPerson> People, IReadOnlyList<NewsEvent> Events, NewsModelReadout? Model = null)
+public sealed record NewsDigestReading(IReadOnlyList<NewsPerson> People, IReadOnlyList<NewsEvent> Events, NewsModelReadout? Model = null, ArticleFactsReading? ArticleFacts = null)
 {
     private const int MaxPhrases = 8;
 
-    public NewsDigest Cite(NewsItem news, string sourceRef) => new(sourceRef, People, Events, Summary(news, sourceRef.Length > 0 ? $"[{sourceRef}]" : ""), Model);
+    public NewsDigest Cite(NewsItem news, string sourceRef) => new(sourceRef, People, Events, Summary(news, sourceRef.Length > 0 ? $"[{sourceRef}]" : ""), Model, ArticleFacts);
 
     private List<string> Summary(NewsItem news, string cite)
     {

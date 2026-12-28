@@ -34,6 +34,9 @@ internal static class ReadingFaithfulness
         return v.Probability is < 0 or > 1 || double.IsNaN(v.Probability) ? $"{at}.probability" : null;
     }
 
+    public static string? FactsUnfaithful(ArticleFactsReading? read, string text, string path) =>
+        (read?.Facts ?? []).Select((fact, i) => InText(fact.Quote, text) ? null : $"{path}.facts[{N(i)}].quote").FirstOrDefault(at => at is not null);
+
     public static bool InText(string quote, string text) =>
         quote.Length > 0 && (text.Contains(quote, StringComparison.Ordinal) || (quote.Length > 1 && quote[^1] == '…' && text.Contains(quote[..^1], StringComparison.Ordinal)));
 

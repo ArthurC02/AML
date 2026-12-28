@@ -25,5 +25,5 @@ internal static class CaseRevisions
         new AnalysisQuality(0, 0, 0, 0, 0, 0, new Dictionary<string, int>()), T0);
 
     public static Task<bool> AcceptAsync(this ICaseStore store, CaseRecord basis, AnalysisRecord analysis, CancellationToken ct, IReadOnlyDictionary<string, string>? files = null) =>
-        store.AcceptAnalysisAsync(basis.Accept(analysis), analysis, files, ct);
+        store.AcceptAnalysisAsync(basis.Accept(analysis), analysis, new(files), ct);
 }

@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using Aml.Core.Cases;
+using Aml.Core.Cases.Assessment;
 using Aml.Core.Search;
 using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases.CaseJobs;
@@ -38,7 +40,7 @@ public sealed class SearchRunStateTests : SearchJobTestBase
     {
         await ReadAsync(Page);
         var reads = 0;
-        var broken = Job(new(FakeWebSearch.Finding(Page)) { ReadCase = files => ++reads == 1 ? TxtCaseReader.ReadFiles(files) : throw new InvalidDataException("input unreadable") });
+        var broken = Job(new(FakeWebSearch.Finding(Page)) { ReadCase = files => ++reads <= 2 ? TxtCaseReader.ReadFiles(files) : throw new InvalidDataException("input unreadable") });
         var run = (await broken.SubmitAsync(await CaseAsync(), Ct))!;
 
         Assert.Equal(2, await Worker(broken, maxAttempts: 1).RunOnceAsync(Ct));
@@ -67,6 +69,37 @@ public sealed class SearchRunStateTests : SearchJobTestBase
         Assert.NotEqual(first.SearchId, second.SearchId);
         Assert.NotEqual(first.JobId, second.JobId);
         Assert.Equal((2, 2), (await CountAsync("search_run"), await CountAsync("job WHERE job_type = 'SEARCH_WEB'")));
+    }
+
+    [Theory]
+    [InlineData("1950/1/1", true, ScreeningAssessment.NoHit, false)]
+    [InlineData("1950/1/1", false, ScreeningAssessment.NoHit, true)]
+    [InlineData("1980", true, ScreeningAssessment.Review, true)]
+    public async Task A_case_that_came_with_news_and_is_concluded_gets_no_search(string listedBirth, bool news, ScreeningAssessment result, bool searched)
+    {
+        var files = ListSearchFiles.Case(Name, tableRows: ["90000021"]);
+        files[ListSearchFiles.FileName("90000021")] = ListSearchFiles.Profile("90000021", [Name], [], dob: listedBirth);
+        if (news) files["新聞資訊_90000021.txt"] = $"〔本報記者／臺北報導〕被告{Name}涉嫌詐欺，遭臺北地檢署提起公訴。";
+        var created = await _caseService.CreateAsync("s-news", new TriggerEventId("e-news"), TxtCaseReader.ReadFiles(files), Ct, files);
+        Assert.Equal(result, (await _cases.GetAnalysisAsync(created.CaseId, 1, Ct))!.CaseResult);
+
+        if (searched) Assert.NotNull(await Finding().SubmitAsync(created.CaseId, Ct));
+        else await Assert.ThrowsAsync<SearchNotNeededException>(() => Finding().SubmitAsync(created.CaseId, Ct));
+
+        Assert.Equal(searched ? 1 : 0, await CountAsync("search_run"));
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(DocumentOutcome.DocumentNotRead, true)]
+    public async Task A_search_waits_for_the_pages_of_the_case_and_is_taken_when_one_could_not_be_read(DocumentOutcome? use, bool searched)
+    {
+        var files = ListSearchFiles.Case(Name);
+        files[Contracts.Cases.CaseFiles.RequestedDocuments.FileName] = Contracts.Cases.CaseFiles.RequestedDocuments.Write([new(DocumentId.Of(Page), null, use)]);
+        var created = await _caseService.CreateAsync("s-page", new TriggerEventId("e-page"), TxtCaseReader.ReadFiles(files), Ct, files);
+
+        if (searched) Assert.NotNull(await Finding().SubmitAsync(created.CaseId, Ct));
+        else await Assert.ThrowsAsync<SearchNotNeededException>(() => Finding().SubmitAsync(created.CaseId, Ct));
     }
 
     [Fact]

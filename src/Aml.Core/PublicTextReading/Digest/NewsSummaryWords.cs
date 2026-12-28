@@ -12,6 +12,10 @@ internal static class NewsSummaryWords
 
     public const string NoEvents = "報導中未讀到偵查、起訴、判決等事件。";
 
+    public static string NotRead(UnreadNews unread) => unread == UnreadNews.Pending ? "尚未判讀（公開資料平台無法使用，待恢復後補讀）" : "未判讀（公開資料平台在等待時限內無法使用，不再自動補讀）";
+
+    public static string NoEventsKnown(UnreadNews unread) => NotRead(unread) + "，不代表報導中沒有偵查、起訴、判決等事件。";
+
     public const string NotNamed = "本句未指明對象";
     public const string Unresolved = "對象待核，請看原文";
 

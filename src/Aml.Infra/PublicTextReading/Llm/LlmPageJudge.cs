@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Core.PublicTextReading.Documents;
@@ -12,7 +10,7 @@ public sealed class LlmPageJudge(LlmChat chat, Action<string>? failed = null) : 
 
     internal static readonly string Prompt = LlmChat.LoadPrompt("page-judgment-prompt.txt");
 
-    private static readonly string PromptHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Prompt)))[..12];
+    private static readonly string PromptHash = LlmChat.HashOf(Prompt);
 
     private static readonly Dictionary<string, PageCategory> Categories = Names<PageCategory>();
     private static readonly Dictionary<string, PagePartyKind> Kinds = Names<PagePartyKind>();

@@ -73,7 +73,7 @@ public sealed class SearchRetryTests : SearchJobTestBase
     {
         await ReadAsync(Page);
         var reads = 0;
-        var searches = Job(new(FakeWebSearch.Finding(Page)) { ReadCase = files => ++reads == 1 ? TxtCaseReader.ReadFiles(files) : throw new StageAnswerMissingException() });
+        var searches = Job(new(FakeWebSearch.Finding(Page)) { ReadCase = files => ++reads <= 2 ? TxtCaseReader.ReadFiles(files) : throw new StageAnswerMissingException() });
         var run = (await searches.SubmitAsync(await CaseAsync(), Ct))!;
 
         Assert.Equal(2, await Worker(searches).RunOnceAsync(Ct));

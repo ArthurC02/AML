@@ -20,7 +20,7 @@ public sealed record BatchItemRequest(string SubjectRef, string TriggerEventId, 
     }
 }
 
-public sealed class CaseAnalysisJob(CaseService cases, ICaseInputFiles caseFiles, CaseDocumentsService caseDocuments) : IJobHandler
+public sealed class CaseAnalysisJob(CaseService cases, ICaseInputFiles caseFiles) : IJobHandler
 {
     public const string InvalidInput = "INVALID_INPUT";
 
@@ -38,7 +38,6 @@ public sealed class CaseAnalysisJob(CaseService cases, ICaseInputFiles caseFiles
         if (Read(item.Files) is not { } input) return new JobOutcome.DeadLetter(InvalidInput);
         var asked = new NewCase(new CaseId(attempt.JobId.Value), item.SubjectRef, new TriggerEventId(item.TriggerEventId));
         var (record, _) = await cases.CreateOrGetAsync(asked, new(input, item.Files), attempt, ct).ConfigureAwait(false);
-        await caseDocuments.QueueAsync(record.CaseId, item.Files, ct).ConfigureAwait(false);
         return new JobOutcome.Done(record.CaseId, record.CurrentRevision);
     }
 

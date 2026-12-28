@@ -1,12 +1,15 @@
 using System.Globalization;
 using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.JudgmentLookups;
+using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.Lookups;
 
 namespace Aml.Core.Cases.Explanation;
 
 public static class NotCheckedWords
 {
+    public static string? Said(UnreadNews? news) => news is { } unread ? $"有新聞{NewsSummaryWords.NotRead(unread)}，不得視為沒有負面事件" : null;
+
     public static string? Said(LatestSearch? search) => search is { DocumentsNotRead: > 0 } ? $"網頁搜尋不完整，不得視為查無相關網頁（保留的網頁中有 {N(search.DocumentsNotRead)} 頁未讀取）" : null;
 
     public static string? Said(JudgmentLookup? lookup)

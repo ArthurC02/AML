@@ -78,12 +78,13 @@ public class PinnedDocumentsTests
     }
 
     [Fact]
-    public async Task A_read_that_fails_part_way_pins_nothing()
+    public async Task A_read_that_fails_part_way_pins_nothing_and_refuses_nothing()
     {
         var host = new Yielding(new Aml.Core.SharedKernel.PlatformUnavailableException("The platform's answer ended before its last line."), Settled(Id1, Read(Id1)));
 
-        var e = await Assert.ThrowsAsync<Aml.Core.SharedKernel.PlatformUnavailableException>(() => host.PinAsync([Id1, Id2], TestContext.Current.CancellationToken));
+        var (files, refused) = await host.PinAsync([Id1, Id2], TestContext.Current.CancellationToken);
 
-        Assert.Equal("The platform's answer ended before its last line.", e.Message);
+        Assert.Empty(files!);
+        Assert.Null(refused);
     }
 }

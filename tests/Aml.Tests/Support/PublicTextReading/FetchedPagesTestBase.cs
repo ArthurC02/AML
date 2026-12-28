@@ -40,7 +40,7 @@ public abstract class FetchedPagesTestBase : ServiceTestBase
         new(_documents, new WebPages(_fetcher).FetchAsync, _clock, pageJudge: judge,
             observeJudgment: page => _judgments.Add((page.DocumentId, page.PiecesAsked, page.Judgment.Status)));
 
-    protected CaseAnalysisJob Analyses() => TestCases.AnalysisJob(_db, _caseService);
+    protected CaseAnalysisJob Analyses() => TestCases.AnalysisJob(_caseService);
 
     protected JobDispatcher Worker(LocalDocuments documents, int maxAttempts = 3) =>
         new(_jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock, Analyses(), documents.Fetcher);

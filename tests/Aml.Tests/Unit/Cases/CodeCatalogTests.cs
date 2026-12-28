@@ -110,14 +110,10 @@ public class CodeCatalogTests
                 "DOCUMENT_NOT_READ: DOCUMENT_OUTCOME, LOOKUP_INCOMPLETE", "DOCUMENT: EVIDENCE_GROUP, RETRIEVAL_ROUTE",
                 "FAILED: DOCUMENT_STATUS, LOOKUP_RUN_STATUS, SEARCH_RUN_STATUS", "GENDER: EVIDENCE_GROUP, NEWS_IDENTIFIER_KIND",
                 "HIGH: EVIDENCE_STRENGTH, REVIEW_PRIORITY", "LOW: EVIDENCE_STRENGTH, REVIEW_PRIORITY", "MISSING: INPUT_PROBLEM, PUBLICATION_SOURCE",
-                "NATIONALITY: EVIDENCE_GROUP, NEWS_IDENTIFIER_KIND", "NONE: EVIDENCE_STRENGTH, PAGE_CATEGORY, REVIEW_LEANING", "PENDING: DOCUMENT_STATUS, JOB_STATUS", "QUEUED: LOOKUP_RUN_STATUS, SEARCH_RUN_STATUS",
+                "NATIONALITY: EVIDENCE_GROUP, NEWS_IDENTIFIER_KIND", "NONE: EVIDENCE_STRENGTH, PAGE_CATEGORY, REVIEW_LEANING", "PENDING: DOCUMENT_STATUS, JOB_STATUS, UNREAD_NEWS", "QUEUED: LOOKUP_RUN_STATUS, SEARCH_RUN_STATUS",
                 "REVIEW: IDENTITY_DECISION, SCREENING_RESULT", "UNCERTAIN: AML_RELEVANCE, COMPARISON_STATUS"],
             CodeCatalog.All.Values.GroupBy(e => e.Code).Where(g => g.Count() > 1)
                 .Select(g => $"{g.Key}: {string.Join(", ", g.Select(e => e.Kind).Order())}").Order());
-
-    [Fact]
-    public void The_identity_marker_is_in_the_catalog_as_its_own_kind() =>
-        Assert.Equal("SCORE_SUBJECT", CodeCatalog.Find(Aml.Core.Cases.Report.CaseReport.IdentityRows)?.Kind);
 
     [Fact]
     public void Every_legal_stage_rule_is_in_the_catalog_and_nothing_else_is_of_its_kind()

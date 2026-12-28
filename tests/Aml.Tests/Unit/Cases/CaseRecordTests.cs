@@ -120,17 +120,17 @@ public sealed class CaseRecordTests
     }
 
     [Theory]
-    [InlineData(new[] { "PINNED" }, 0, CaseStatus.Closed)]
-    [InlineData(new[] { "PINNED", "DOCUMENT_NOT_READ" }, 1, CaseStatus.InReview)]
-    [InlineData(new[] { "DOCUMENT_NOT_SETTLED" }, 1, CaseStatus.InReview)]
-    [InlineData(new[] { null, "DOCUMENT_NOT_READ", "PINNED" }, 2, CaseStatus.InReview)]
-    public void A_named_document_that_was_not_read_keeps_the_case_from_closing(string?[] uses, int notRead, CaseStatus status)
+    [InlineData(new[] { "PINNED" }, 0)]
+    [InlineData(new[] { "PINNED", "DOCUMENT_NOT_READ" }, 1)]
+    [InlineData(new[] { "DOCUMENT_NOT_SETTLED" }, 1)]
+    [InlineData(new[] { null, "DOCUMENT_NOT_READ", "PINNED" }, 2)]
+    public void A_page_that_was_not_read_is_counted_and_does_not_keep_the_case_from_closing(string?[] uses, int notRead)
     {
         var documents = uses.Select((use, i) => new RequestedDocument(DocumentId.Of($"https://news.example.test/{i}"), null, use is null ? null : EnumCodes.ParseCode<DocumentOutcome>(use))).ToList();
         var analysis = new CaseAnalysis([Validated()], [], [], RequestedDocuments: documents);
 
         Assert.Equal(notRead, analysis.DocumentsNotRead());
-        Assert.Equal((ScreeningAssessment.NoHit, status), (analysis.CaseResult(), After(analysis).Status));
+        Assert.Equal((ScreeningAssessment.NoHit, CaseStatus.Closed), (analysis.CaseResult(), After(analysis).Status));
     }
 
     [Theory]

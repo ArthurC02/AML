@@ -8,6 +8,7 @@ using Aml.Infra.PublicTextReading.Platform;
 using Aml.Infra.Search.Platform;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
+using Aml.Services.PublicTextReading.Stages;
 
 namespace Aml.Api.Host;
 
@@ -21,7 +22,7 @@ internal static partial class PlatformReadingsConfiguration
         services.AddHttpClient(PlatformNewsStageReadings.HttpClientName).ToPlatform(configuration, "Url").AddHttpMessageHandler(RequestIds);
         var timeout = configuration.PlatformCallTimeout(batchOptions);
         services.AddSingleton(sp => new PlatformCall(sp.GetRequiredService<IHttpClientFactory>().CreateClient(PlatformNewsStageReadings.HttpClientName), timeout, sp.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<INewsStageReadings>(StageReadings);
+        services.AddSingleton<INewsStageReadings>(sp => new KeptReadings(StageReadings(sp), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<IPublicDocuments>(Documents);
         services.AddSingleton<IGroundingSearch>(sp => new PlatformSearch(Call(sp), PlatformSearch.Contract, Observed(Logger<PlatformSearch>(sp), PlatformSearch.SearchWeb)));
         services.AddSingleton<IJudgmentLookup>(sp => new PlatformJudgmentLookup(Call(sp), Observed(Logger<PlatformJudgmentLookup>(sp), PlatformJudgmentLookup.LookupPersons)));

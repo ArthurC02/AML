@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -27,7 +29,7 @@ public sealed partial class LlmChat(HttpClient http, string model, string? reaso
         limit.CancelAfter(timeout);
         try
         {
-            using var content = new StringContent(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
+            using var content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
             using var response = await http.PostAsync(Endpoint(), content, limit.Token).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
             using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(limit.Token).ConfigureAwait(false));
@@ -103,6 +105,8 @@ public sealed partial class LlmChat(HttpClient http, string model, string? reaso
 
     [GeneratedRegex("<<(?=<)|>>(?=>)")]
     private static partial Regex FenceRun();
+
+    internal static string HashOf(string prompt) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(prompt)))[..12];
 
     internal static string LoadPrompt(string file)
     {

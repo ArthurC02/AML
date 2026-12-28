@@ -21,6 +21,14 @@ internal sealed partial class NewsClause(NewsSentence sentence, int start, strin
     public bool MayPayBail => PaysBail || BareAmount().IsMatch(blanked);
     public bool SpeaksOfAnotherPerson => AnotherPerson().IsMatch(blanked);
 
+    public EventSlots Dated(EventTrigger trigger)
+    {
+        var opensWithRuling = trigger.Type is NewsEventType.Conviction or NewsEventType.Acquittal && blanked.AsSpan(0, trigger.At).IsWhiteSpace();
+        return opensWithRuling && Slots.Date is null && sentence.Clauses.Find(c => c.End + 1 == start) is { TellsPronouncement: true } before ? before.Slots : Slots;
+    }
+
+    private bool TellsPronouncement => Slots.Date is { } date && blanked.TrimEnd().EndsWith(date + EventWords.Pronounced, StringComparison.Ordinal);
+
     private WrittenText Text => sentence.News.Text.Part(start, blanked.Length);
     private int ModalEnd => _modalEnd ??= SentenceText.FirstModalEnd(blanked);
 

@@ -13,12 +13,13 @@ internal sealed class RulingText
 
     private readonly bool headed;
     private readonly List<string> subjects;
-    private readonly string[] orderLines, allLines;
+    private readonly string[] lines, orderLines, allLines;
+    private readonly int heading;
     private string? order, whole;
 
     private RulingText(string[] lines, int heading, IReadOnlyList<string> names)
     {
-        headed = heading >= 0;
+        (this.lines, this.heading, headed) = (lines, heading, heading >= 0);
         Release = !headed || TextSpacing.RemoveWhiteSpace(lines[heading]) != StageGlossary.OrderHeadingWord;
         subjects = [.. names.Take(SentenceText.MaxNames).Where(n => n.Length > 1)];
         (Defendant, var sole) = Release ? OpeningDefendants(lines, heading) : ListedDefendants(lines.Take(heading));
@@ -31,6 +32,10 @@ internal sealed class RulingText
     internal bool Release { get; }
 
     internal bool Defendant { get; }
+
+    internal bool OnlyDefendant => subjects.Contains(StageGlossary.Defendant);
+
+    internal (int First, int End) OrderLines => (heading + 1, heading + 1 + orderLines.Length);
 
     private string Order => order ??= Joined(orderLines);
 
@@ -55,6 +60,14 @@ internal sealed class RulingText
             ? new(lines, heading, searched.Names) : null;
     }
 
+    internal RulingText For(IReadOnlyList<string> names) => new(lines, heading, names);
+
+    internal static bool Sentences(string said) => StagePatterns.OrderSentence().IsMatch(said);
+
+    internal static bool Acquits(string said) => WithoutRevoked(said).Contains(StageGlossary.Acquitted, StringComparison.Ordinal);
+
+    internal static string WithoutRevoked(string said) => StagePatterns.RevokedAcquittal().Replace(said, m => TextSpacing.Blank(m.Length));
+
     internal StageReading? Stage() =>
         Answers().Where(a => a.Stage is not null).Select(a => (StageReading?)new StageReading(a.Stage!.Value, a.Basis)).FirstOrDefault();
 
@@ -77,8 +90,8 @@ internal sealed class RulingText
     private LegalStage? SentenceOutcome(string sentence)
     {
         if (SaidOfPerson(sentence) is not { } said) return null;
-        if (StagePatterns.OrderSentence().IsMatch(said)) return LegalStage.Convicted;
-        return StagePatterns.RevokedAcquittal().Replace(said, "").Contains(StageGlossary.Acquitted, StringComparison.Ordinal) ? LegalStage.Acquitted : null;
+        if (Sentences(said)) return LegalStage.Convicted;
+        return Acquits(said) ? LegalStage.Acquitted : null;
     }
 
     private string? SaidOfPerson(string sentence)
@@ -88,7 +101,7 @@ internal sealed class RulingText
         return opening is { } from ? string.Concat(sentence.AsSpan(from), "，").Replace(',', '，') : null;
     }
 
-    private bool HasPersonAsSubject(string clause) =>
+    internal bool HasPersonAsSubject(string clause) =>
         subjects.Exists(n => clause.IndexOf(n, StringComparison.OrdinalIgnoreCase) is >= 0 and var at && StagePatterns.OrderSubject().IsMatch(clause[..at])
             && !(Release && StagePatterns.TriedElsewhere().IsMatch(clause, at + n.Length)));
 

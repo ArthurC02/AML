@@ -5,6 +5,7 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.State;
 using Aml.Core.SharedKernel.Ids;
+using Aml.Infra.Jobs;
 using Aml.Infra.Persistence;
 using Aml.Services.Ports;
 using Dapper;
@@ -16,6 +17,8 @@ namespace Aml.Infra.Cases.Persistence;
 
 public sealed class CaseStore(SqliteDatabase db) : ICaseStore
 {
+    private readonly JobQueue _queue = new(db);
+
     private sealed record CaseRow(string CaseId, string SubjectRef, string TriggerEventId, string CaseStatus,
         long CurrentRevision, long? EffectiveRevision, string CreatedAt, string UpdatedAt);
 
@@ -60,14 +63,15 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
         return row is null ? null : Map(row);
     }
 
-    public Task<bool> AcceptAnalysisAsync(CaseRecord accepted, AnalysisRecord analysis, IReadOnlyDictionary<string, string>? files, CancellationToken ct) =>
+    public Task<bool> AcceptAnalysisAsync(CaseRecord accepted, AnalysisRecord analysis, RevisionInput input, CancellationToken ct) =>
         db.WriteAsync(async (c, tx) =>
         {
             if (!await InsertedAsync(tx, analysis, ct).ConfigureAwait(false)) return false;
             await InsertFactsAsync(tx, analysis, ct).ConfigureAwait(false);
-            if (files is not null)
+            if (input.Files is { } files)
                 await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.InsertInput"],
                     new { caseId = analysis.CaseId.ToString(), revision = analysis.Revision, filesJson = JsonSerializer.Serialize(files), now = FormatTime(analysis.CreatedAt) }, tx, cancellationToken: ct)).ConfigureAwait(false);
+            if (input.Next is { } job) await _queue.EnqueueOrTakeKeyAsync(tx, job, FormatTime(analysis.CreatedAt), ct).ConfigureAwait(false);
             return await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.AcceptAnalysis"], Args(accepted), tx, cancellationToken: ct)).ConfigureAwait(false) == 1
                 ? true : throw new InvalidOperationException($"Case {accepted.CaseId} is not at the revision before {accepted.CurrentRevision}; nothing was written.");
         }, ct);

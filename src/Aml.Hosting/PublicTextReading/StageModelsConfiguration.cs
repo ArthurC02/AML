@@ -27,6 +27,8 @@ public static class StageModelsConfiguration
         var llmModel = stageModels["LlmModel"] is { Length: > 0 } tag ? tag : throw new InvalidOperationException("StageModels:LlmUrl needs StageModels:LlmModel.");
         var chat = new LlmChat(CreateHttpClient(stageModels, llmUrl, limits.Call), llmModel, ReadHeaderSetting(stageModels, "LlmReasoningEffort"));
         if (JudgesPages(stageModels)) AddPageJudge(services, chat);
+        services.AddSingleton<IArticleFactReader>(new LlmArticleFactReader(chat, limits));
+        services.AddSingleton<ArticleFactReadings>();
         var secondLook = AddsSecondLook(services, stageModels) ? new LlmSecondLookReader(chat) : null;
         services.AddSingleton<IStageReader>(sp => new LlmStageReader(chat, limits)
         {

@@ -12,6 +12,8 @@ public static partial class RequestLineLogging
     public static string? RequestId(HttpRequest request) =>
         request.Headers.TryGetValue(PlatformRequestIds.Header, out var values) && values is [var id] && PlatformRequestIds.IsWellFormed(id) ? id : null;
 
+    public const string CallerTag = "aml.platform.caller";
+
     public static void UseRequestLine(this WebApplication app)
     {
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(RequestLineLogging).FullName!);
@@ -32,12 +34,13 @@ public static partial class RequestLineLogging
     {
         if (!logger.IsEnabled(LogLevel.Information)) return;
         var operation = context.GetEndpoint()?.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName;
+        var caller = context.Request.Caller();
         var requestId = RequestId(context.Request);
-        Served(logger, operation, context.Response.StatusCode, requestId);
+        Served(logger, operation, context.Response.StatusCode, caller, requestId);
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Request {Operation}: status {Status}, request id {RequestId}")]
-    private static partial void Served(ILogger logger, string? operation, int status, string? requestId);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Request {Operation}: status {Status}, caller {Caller}, request id {RequestId}")]
+    private static partial void Served(ILogger logger, string? operation, int status, string? caller, string? requestId);
 
     public static readonly IReadOnlyList<(string Category, LogLevel Level)> Categories =
     [

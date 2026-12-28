@@ -44,7 +44,7 @@ public sealed class SecondLookCaseBudgetTests : ServiceTestBase
         var batch = new BatchService(_jobs, clock);
         var queued = await batch.SubmitAsync([new BatchItemRequest("budget", "analyze", new Dictionary<string, string>())], ct);
 
-        Assert.Equal(1, await new JobDispatcher(_jobs, new BatchOptions(), clock, TestCases.AnalysisJob(_db, cases, new FakeCaseInputFiles(_ => Input(ItemOne, ItemTwo)))).RunOnceAsync(ct));
+        Assert.Equal(1, await new JobDispatcher(_jobs, new BatchOptions(), clock, TestCases.AnalysisJob(cases, new FakeCaseInputFiles(_ => Input(ItemOne, ItemTwo)))).RunOnceAsync(ct));
 
         var item = Assert.Single((await batch.GetAsync(queued.BatchId, ct))!.Items);
         Assert.Equal((JobStatus.Pending, StageAnswerMissingException.Code), (item.Status, item.ErrorCode));

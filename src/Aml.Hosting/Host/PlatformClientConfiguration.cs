@@ -27,7 +27,7 @@ public static partial class PlatformClientConfiguration
 
     public static TimeSpan PlatformCallTimeout(this IConfiguration configuration, BatchOptions batchOptions)
     {
-        var timeout = TimeSpan.FromSeconds(configuration.GetValue<double?>("Platform:TimeoutSeconds") ?? batchOptions.Timeout.TotalSeconds);
+        var timeout = TimeSpan.FromSeconds(configuration.GetValue<double?>("Platform:TimeoutSeconds") ?? batchOptions.Timeout.TotalSeconds * 5 / 6);
         if (timeout <= TimeSpan.Zero || timeout > batchOptions.Timeout)
             throw new InvalidOperationException("Platform:TimeoutSeconds must be above zero and at most Batch:Timeout.");
         return timeout;

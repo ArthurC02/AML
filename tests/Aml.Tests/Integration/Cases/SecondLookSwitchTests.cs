@@ -36,9 +36,9 @@ public sealed class SecondLookSwitchTests
         upstream.Logging.ClearProviders();
         upstream.WebHost.UseUrls("http://127.0.0.1:0");
         var ollama = upstream.Build();
-        ollama.MapPost("/v1/chat/completions", () =>
+        ollama.MapPost("/v1/chat/completions", (System.Text.Json.Nodes.JsonObject asked) =>
         {
-            called();
+            if ((string?)asked["response_format"]!["json_schema"]!["name"] != "article_facts") called();
             return Results.Json(new { choices = new[] { new { message = new { content = """{"persons":[{"id":"1","stage":"CONVICTED","quote":""}]}""" } } } });
         });
         return ollama;

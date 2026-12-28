@@ -20,7 +20,6 @@ public class PlatformNewsStageRefusalTests
 
     [Theory]
     [InlineData("\"stage\":\"CONVICTED\",\"basis\"", "\"stage\":\"PAROLED\",\"basis\"", "$.readings[1].stage.")]
-    [InlineData("\"stage\":\"CONVICTED\",\"basis\"", "\"stage\":\"CONVICTED\",\"Stage\":\"ACQUITTED\",\"basis\"", "$.readings[1].Stage.")]
     [InlineData("\"reasonCodes\":[\"STAGE_READERS_DISAGREE\"],", "", "$.readings[1].")]
     [InlineData("[\"STAGE_READERS_DISAGREE\"]", "[\"MADE_UP\"]", "$.readings[1].reasonCodes[0]")]
     [InlineData("[\"STAGE_READERS_DISAGREE\"]", "[\"STAGE_READERS_DISAGREE\",\"DOCUMENT_STAGE_NOT_READ\"]", "$.readings[1].reasonCodes[1]")]
@@ -60,7 +59,6 @@ public class PlatformNewsStageRefusalTests
     [InlineData("\"quote\":\"Chang Wen-hua was…\"", "\"quote\":\"…\"", ".events[0].quote")]
     [InlineData("\"quote\":\"Chang Wen-hua was…\"", "\"quote\":\"Chang Wen-hua was acquitted…\"", ".events[0].quote")]
     [InlineData("\"actor\":\"Chang Wen-hua\"", "\"actor\":\"Wang Da-ming\"", ".events[0].actor")]
-    [InlineData("\"model\":{", "\"Model\":{", "")]
     [InlineData("{\"name\":\"Chang Wen-hua\",\"otherForms\":[]", "{\"name\":\"Wang Da-ming\",\"otherForms\":[\"Chang Wen-hua\"]", ".model.entities[0].name")]
     [InlineData("\"otherForms\":[]", "\"otherForms\":[\"Wang\"]", ".model.entities[0].otherForms[0]")]
     [InlineData("\"profileName\":true,\"mentions\":1", "\"profileName\":true,\"mentions\":0", ".model.entities[0].mentions")]
@@ -72,6 +70,26 @@ public class PlatformNewsStageRefusalTests
     {
         Assert.Contains(part, Digest, StringComparison.Ordinal);
         return RefusedAsync(Answer(digest: Digest.Replace(part, replacement, StringComparison.Ordinal)), "$.digests[1][0]" + at);
+    }
+
+    [Theory]
+    [InlineData("Chang Wen-hua was convicted.", true)]
+    [InlineData("Chang Wen-hua ran a fraud.", false)]
+    public async Task A_fact_whose_sentence_is_not_in_the_text_refuses_the_answer(string quote, bool inText)
+    {
+        var facts = $$$""","articleFacts":{"version":"v","facts":[{"kind":"DEED_METHOD","quote":"{{{quote}}}"}],"dropped":[{"reason":"NOT_IN_TEXT","count":2}]}}""";
+        var answer = Answer(digest: Digest[..^1] + facts);
+
+        if (!inText) await RefusedAsync(answer, "$.digests[1][0].articleFacts.facts[0].quote");
+        else Assert.Equal(quote, Assert.Single(Assert.Single((await AskAsync(answer))["P-1"].Digests!).ArticleFacts!.Facts).Quote);
+    }
+
+    [Fact]
+    public async Task A_field_added_for_another_caller_is_ignored()
+    {
+        var added = Answer(Row[..^1] + ""","products":["fund"]}""", Digest[..^1] + ""","products":[{"code":"F-1"}]}""");
+
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize((await AskAsync(Answer()))["P-1"]), System.Text.Json.JsonSerializer.Serialize((await AskAsync(added))["P-1"]));
     }
 
     [Fact]

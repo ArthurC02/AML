@@ -10,7 +10,7 @@ public sealed class StageModels(IEnumerable<IStageReader> readers, TimeProvider 
     {
         var answers = news.Select(person => person.Texts.Select(_ => new List<StageReaderResult>()).ToArray()).ToArray();
         var texts = news.SelectMany((person, p) => person.Texts.Select((text, t) => (Text: text, person.Names, Answers: answers[p][t]))).ToArray();
-        var models = readers.Select(r => new StageModelCalls(r, clock, noAnswer, ct)).ToArray();
+        var models = readers.Select(r => new StageModelCalls(r, new(r.Limits, clock, noAnswer, ct), ct)).ToArray();
         foreach (var (model, asked) in models.SelectMany(_ => texts, (model, asked) => (model, asked)))
             asked.Answers.Add(await model.ReadAsync(asked.Text, asked.Names).ConfigureAwait(false));
         foreach (var (model, p) in models.Where(m => m.LooksAgain).SelectMany(_ => Enumerable.Range(0, news.Count), (model, p) => (model, p)))

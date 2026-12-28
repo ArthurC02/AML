@@ -1,9 +1,7 @@
 using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
-using Aml.Infra.Cases.Persistence;
 using Aml.Infra.Cases.Txt;
-using Aml.Infra.Persistence;
 using Aml.Services.Cases;
 using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Ports;
@@ -21,11 +19,7 @@ internal static class TestCases
     public static CaseReading Reading(TimeProvider clock, INewsModel? newsModel = null, params IStageReader[] readers) =>
         Reading(new InProcessNewsStageReadings(new(readers, clock)), newsModel);
 
-    public static CaseReading Reading(INewsStageReadings readings, INewsModel? newsModel = null) => new(readings, IdentityRules.Default, newsModel);
+    public static CaseReading Reading(INewsStageReadings readings, INewsModel? newsModel = null, ArticleFactReadings? facts = null) => new(readings, IdentityRules.Default, newsModel, facts);
 
-    public static CaseAnalysisJob AnalysisJob(SqliteDatabase db, CaseService cases, ICaseInputFiles? files = null)
-    {
-        var (store, reader) = (new CaseStore(db), files ?? new TxtCaseReader());
-        return new(cases, reader, new(JobStoreExtensions.Jobs(db), store, new(store, cases, reader), new ScriptedDocuments(), new CaseDocumentsOptions(), TimeProvider.System));
-    }
+    public static CaseAnalysisJob AnalysisJob(CaseService cases, ICaseInputFiles? files = null) => new(cases, files ?? new TxtCaseReader());
 }

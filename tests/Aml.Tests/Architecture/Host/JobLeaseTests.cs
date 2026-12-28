@@ -89,7 +89,7 @@ public sealed class JobLeaseTests : ServiceTestBase
         await _jobs.EnqueueAsync("j1", "T", "b1", "k1", "{}", T0, ct);
         Assert.Single(await _jobs.ClaimAsync("dead-worker", 1, new(T0, T0.AddMinutes(1)), ct));
         var clock = new ManualTimeProvider(T0.AddMinutes(2));
-        var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = maxAttempts }, clock, TestCases.AnalysisJob(_db, _caseService));
+        var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = maxAttempts }, clock, TestCases.AnalysisJob(_caseService));
         using var attempts = new FlowMeasurements("aml.job.attempts");
 
         Assert.Equal(0, await dispatcher.RunOnceAsync(ct));
@@ -126,7 +126,7 @@ public sealed class JobLeaseTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var queue = new ScriptedQueue(_jobs, leaseLost: true);
         var dispatcher = new JobDispatcher(queue, new BatchOptions { RetryDelay = TimeSpan.Zero }, TimeProvider.System,
-            TestCases.AnalysisJob(_db, _caseService));
+            TestCases.AnalysisJob(_caseService));
         var b = await new BatchService(queue, TimeProvider.System).SubmitAsync([new BatchItemRequest("subject-11", "event-11", CaseFiles())], ct);
 
         Assert.Equal(1, await dispatcher.RunOnceAsync(ct));

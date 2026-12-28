@@ -41,6 +41,8 @@ public sealed class SearchedText
 
     public static SearchedText Of(WrittenText text, IEnumerable<string> names) => new(text, names);
 
+    public bool NamesAny() => SentenceText.MentionsAnyName(Text.Read, Names);
+
     internal static string NameKey(string name) => string.Create(name.Length, name, (key, written) =>
     {
         for (var i = 0; i < key.Length; i++) key[i] = NameForms[written[i]];

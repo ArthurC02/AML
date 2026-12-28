@@ -1,5 +1,6 @@
 using Aml.Core.Cases;
 using Aml.Core.Cases.State;
+using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.PublicTextReading.Stages.SecondLooks;
@@ -71,10 +72,15 @@ public sealed class PlatformSplitTests
         var (files, stage) = secondLook ? await SecondLookCaseAsync() : (WithNews.Files, LegalStage.Convicted);
         IStageReader[] Readers() => secondLook ? SecondLookReaders(stage) : [new FakeStageReader(StageReaderNames.Classifier, stage), new FakeStageReader(StageReaderNames.LanguageModel, stage)];
 
-        var (split, one, calls) = await BothAsync(files, s => Array.ForEach(Readers(), r => s.AddSingleton(r)));
+        var (split, one, calls) = await BothAsync(files, s =>
+        {
+            Array.ForEach(Readers(), r => s.AddSingleton(r));
+            s.AddSingleton<ArticleFactReadings>().AddSingleton<IArticleFactReader>(new FakeArticleFactReader((text, _) => [new(ArticleFactKind.DeedMethod, text.Trim()[..4])]));
+        });
 
         Assert.Equal(1, calls);
         AssertSameAnalysis(one, split);
+        Assert.Contains(split.Explanation.Alerts.SelectMany(h => h.NewsDigests), d => d.ArticleFacts is { Facts.Count: 1 });
         var readers = split.Result.Alerts.SelectMany(h => h.Conditions).SelectMany(c => c.StageReaders ?? []).Select(r => r.Reader).ToHashSet();
         Assert.Equal((true, secondLook), (readers.Contains(StageReaderNames.Classifier), readers.Contains(StageReaderNames.SecondLook)));
     }

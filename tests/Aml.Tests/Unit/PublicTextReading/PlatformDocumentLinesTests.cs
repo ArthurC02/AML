@@ -80,7 +80,7 @@ public class PlatformDocumentLinesTests
     [InlineData("\"end\":false,\"complete\":true,", false, Contradicts)]
     [InlineData("\"end\":false,\"complete\":false,", true, Contradicts)]
     [InlineData("\"end\":true,", true, "The platform's getDocuments answer holds no valid value at $.")]
-    [InlineData("\"complete\":true,", false, "The platform's getDocuments answer holds no valid value at $.complete.")]
+    [InlineData("\"complete\":true,", false, "The platform's getDocuments answer holds no valid value at $.")]
     public async Task The_last_line_s_end_and_complete_agree_with_its_pending(string ends, bool pending, string? message)
     {
         var ct = TestContext.Current.CancellationToken;

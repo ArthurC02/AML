@@ -1,8 +1,12 @@
 using System.Text.Json;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
+using Aml.Core.Cases.Report;
+using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
+using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.PublicTextReading.ProcedureEvents;
@@ -58,6 +62,28 @@ public sealed class CaseNewsTests
 
         Assert.Contains(CaseNews.Digests(with, analysis)[0].SelectMany(d => d.Events), e => e.ActorBlank == NewsActorBlank.Unresolved);
         Assert.Equal(Decided(input, plain), Decided(with, analysis));
+    }
+
+    [Theory]
+    [InlineData(UnreadNews.Pending, "尚未判讀（公開資料平台無法使用，待恢復後補讀）")]
+    [InlineData(UnreadNews.WaitOver, "未判讀（公開資料平台在等待時限內無法使用，不再自動補讀）")]
+    public void News_not_read_is_said_to_be_so_in_every_answer_of_the_report_and_never_as_nothing_found(UnreadNews state, string words)
+    {
+        var input = ReviewedNews.Input([], ReviewedNews.Article("被告張文華涉嫌詐欺，遭臺北地檢署提起公訴。"));
+        var made = CaseAnalyzer.NewsReadingRequests(input).ToDictionary(r => r.ReadingKey, r => NewsReading.NotRead(r, state));
+        var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf, made.ToDictionary(r => r.Key, r => r.Value.Stage!), IdentityRules.Default);
+        var explanation = ExplanationBuilder.Build(input, analysis, CaseNews.Digests(input, CaseAnalyzer.AlertProfiles(input), CaseNews.ReadIn(made)));
+
+        var report = CaseReport.Of(ReportedCase.Record(), CaseRevisions.First(analysis, explanation));
+
+        var (unread, said) = (words + "，請看原文", $"有新聞{words}，不得視為沒有負面事件");
+        var news = ReviewedNews.Answers(report, "B｜");
+        Assert.Equal(("報導標題「投資詐欺案」。" + unread + "。", unread, unread, unread, unread), (news["P12"], news["P13"], news["P14"], news["P15"], news["P16"]));
+        var source = ReviewedNews.Answers(report, "C｜");
+        Assert.Equal(($"原文已附於案件，{words}，本報告沒有引用其內文。", $"原文{words}，未能確認是否提到名單人物，請看原文。"), (source["P19"], source["P20"]));
+        Assert.Contains(said, ReviewedNews.Answers(report, "E｜")["P34"], StringComparison.Ordinal);
+        Assert.Contains("附加新聞未判讀（STAGE_NEWS_NOT_READ）", explanation.Alerts[0].Summary.ExternalData, StringComparison.Ordinal);
+        Assert.EndsWith(words + "，不代表報導中沒有偵查、起訴、判決等事件。", explanation.Alerts[0].NewsDigests[0].Summary[^1], StringComparison.Ordinal);
     }
 
     private static string Decided(CaseInput input, CaseAnalysis analysis) => string.Join('|', ExplanationBuilder.Build(input, analysis).Alerts.Zip(analysis.Alerts,

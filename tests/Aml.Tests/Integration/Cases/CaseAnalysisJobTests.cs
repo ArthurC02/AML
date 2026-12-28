@@ -15,7 +15,7 @@ public sealed class CaseAnalysisJobTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var cases = TestCases.Service(_cases, TimeProvider.System);
-        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, TestCases.AnalysisJob(_db, cases, FakeCaseInputFiles.Unusable));
+        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, TestCases.AnalysisJob(cases, FakeCaseInputFiles.Unusable));
         var batch = Batches();
 
         var b = await batch.SubmitAsync([Item("a.txt")], ct);
@@ -32,7 +32,7 @@ public sealed class CaseAnalysisJobTests : ServiceTestBase
 
         var waiting = Assert.Single((await batch.SubmitAsync([fixedItem], ct)).Duplicates);
         Assert.Equal((again.BatchId, JobStatus.Pending), (waiting.BatchId, waiting.Status));
-        Assert.Equal(1, await new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, TestCases.AnalysisJob(_db, cases)).RunOnceAsync(ct));
+        Assert.Equal(1, await new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, TestCases.AnalysisJob(cases)).RunOnceAsync(ct));
         var done = Assert.Single((await batch.SubmitAsync([fixedItem], ct)).Duplicates);
         Assert.Equal((again.BatchId, JobStatus.Succeeded), (done.BatchId, done.Status));
         await AssertSameItemWithinOneBatchIsADuplicateAsync(batch, ct);

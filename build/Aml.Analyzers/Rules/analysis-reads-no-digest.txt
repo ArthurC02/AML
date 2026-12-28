@@ -15,6 +15,8 @@ name Aml.Core.PublicTextReading.NewsModels.NewsModelReadout
 name Aml.Core.PublicTextReading.Digest.NewsPerson
 name Aml.Core.PublicTextReading.Digest.NewsEvent
 name Aml.Core.PublicTextReading.NewsModels.NewsModelEntity
+name Aml.Core.PublicTextReading.Digest.ArticleFactsReading
+name Aml.Core.PublicTextReading.Digest.ArticleFact
 member Aml.Core.Cases.CaseNews Digests
 member Aml.Core.PublicTextReading.Digest.NewsDigests ReadDigest
 member Aml.Core.PublicTextReading.Digest.NewsDigestReading Cite
@@ -24,5 +26,6 @@ parameter Aml.Core.PublicTextReading.Digest.NewsDigest
 parameter Aml.Core.PublicTextReading.Digest.NewsDigestReading
 parameter Aml.Core.PublicTextReading.NewsReading
 parameter Aml.Core.PublicTextReading.NewsModels.NewsModelReadout
+parameter Aml.Core.PublicTextReading.Digest.ArticleFactsReading
 
 service src/Aml.Services/Cases/CaseService.cs

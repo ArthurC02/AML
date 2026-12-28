@@ -52,7 +52,6 @@ public class PlatformDocumentsTests
     [InlineData(HttpStatusCode.OK, "url", "The platform's document lacks a valid url.")]
     [InlineData(HttpStatusCode.OK, "fetched", "The platform's document lacks a valid fetchedAt.")]
     [InlineData(HttpStatusCode.OK, "problem", "The platform's document lacks a valid problem.")]
-    [InlineData(HttpStatusCode.OK, "text", "The platform's readUrls answer holds no valid value at $.documents[0].receipt.text.")]
     public async Task A_readUrls_answer_not_the_contract_s_is_refused(HttpStatusCode status, string entries, string message)
     {
         var body = entries switch
@@ -64,8 +63,7 @@ public class PlatformDocumentsTests
             "other" => Receipts(Pending.Replace(Id.ToString(), new string('f', 64), StringComparison.Ordinal)),
             "url" => Receipts(Pending.Replace("case/7", "case/8", StringComparison.Ordinal)),
             "fetched" => Receipts(Pending.Replace("PENDING", "READ", StringComparison.Ordinal)),
-            "problem" => Receipts(Pending.Replace("\"PENDING\"", "\"FAILED\",\"fetchedAt\":\"2026-12-05T00:00:00+00:00\"", StringComparison.Ordinal)),
-            _ => Receipts(Pending.Replace("}", ",\"text\":\"被告張文華\"}", StringComparison.Ordinal)),
+            _ => Receipts(Pending.Replace("\"PENDING\"", "\"FAILED\",\"fetchedAt\":\"2026-12-05T00:00:00+00:00\"", StringComparison.Ordinal)),
         };
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() =>

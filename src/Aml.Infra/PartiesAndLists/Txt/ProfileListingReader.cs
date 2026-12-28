@@ -43,6 +43,6 @@ internal static partial class ProfileListingReader
         return new SourceReference(id, parts[0].Trim(), url, published, retrievedOn);
     }
 
-    [GeneratedRegex("\\((https?://[^()\\s]+)\\)")]
+    [GeneratedRegex("\\((https?://(?:[^()\\s]|\\([^()\\s]*\\))+)\\)")]
     private static partial Regex SourceUrl();
 }

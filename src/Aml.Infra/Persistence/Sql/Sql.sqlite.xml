@@ -215,11 +215,12 @@
     </statement>
 
     <statement id="Job.GiveUpKey" kind="Update">
-      <description>A dead-lettered ANALYZE_CASE gives its idempotency key to the same item submitted again. It stays DEAD_LETTER in its batch, without the key and the payload (the customer's input, replaced by the new item's), and Job.Rerun leaves it.</description>
+      <description>A dead-lettered ANALYZE_CASE gives its idempotency key to the same item submitted again. It stays DEAD_LETTER in its batch, without the key and the payload (the customer's input, replaced by the new item's), and Job.Rerun leaves it. A PIN_CASE_DOCUMENTS gives its key to the Case's next one unless it is still PENDING: that one will read the Case's latest input when it runs, while a RUNNING one may have read it already. It keeps its payload, so one whose lease expires still runs.</description>
       <sql><![CDATA[
         UPDATE job
-        SET idempotency_key = NULL, payload = NULL
-        WHERE idempotency_key = @idempotencyKey AND job_type = 'ANALYZE_CASE' AND status = 'DEAD_LETTER'
+        SET idempotency_key = NULL, payload = CASE WHEN job_type = 'ANALYZE_CASE' THEN NULL ELSE payload END
+        WHERE idempotency_key = @idempotencyKey
+          AND (job_type = 'ANALYZE_CASE' AND status = 'DEAD_LETTER' OR job_type = 'PIN_CASE_DOCUMENTS' AND status <> 'PENDING')
       ]]></sql>
     </statement>
 

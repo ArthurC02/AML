@@ -31,6 +31,11 @@ internal sealed class JobQueue(SqliteDatabase db)
             return false;
         }
     }
+
+    public async Task<bool> EnqueueOrTakeKeyAsync(SqliteTransaction tx, NewJob job, string now, CancellationToken ct) =>
+        await TryEnqueueAsync(tx, job, now, ct).ConfigureAwait(false)
+        || (await tx.Connection!.ExecuteAsync(new CommandDefinition(db.Sql["Job.GiveUpKey"], new { idempotencyKey = job.IdempotencyKey.ToString() }, tx, cancellationToken: ct)).ConfigureAwait(false) == 1
+            && await TryEnqueueAsync(tx, job, now, ct).ConfigureAwait(false));
 }
 
 public sealed class JobStore(SqliteDatabase db, IEnumerable<IJobOwner> owners) : IJobStore
@@ -54,14 +59,9 @@ public sealed class JobStore(SqliteDatabase db, IEnumerable<IJobOwner> owners) :
         {
             var at = FormatTime(now);
             var tried = new List<(JobId JobId, bool Queued)>();
-            foreach (var job in jobs) tried.Add((job.JobId, await EnqueueOrReplaceDeadAsync(tx, job, at, ct).ConfigureAwait(false)));
+            foreach (var job in jobs) tried.Add((job.JobId, await _queue.EnqueueOrTakeKeyAsync(tx, job, at, ct).ConfigureAwait(false)));
             return [.. tried.Where(t => t.Queued).Select(t => t.JobId)];
         }, ct);
-
-    private async Task<bool> EnqueueOrReplaceDeadAsync(SqliteTransaction tx, NewJob job, string at, CancellationToken ct) =>
-        await _queue.TryEnqueueAsync(tx, job, at, ct).ConfigureAwait(false)
-        || (await tx.Connection!.ExecuteAsync(new CommandDefinition(db.Sql["Job.GiveUpKey"], new { idempotencyKey = job.IdempotencyKey.ToString() }, tx, cancellationToken: ct)).ConfigureAwait(false) == 1
-            && await _queue.TryEnqueueAsync(tx, job, at, ct).ConfigureAwait(false));
 
     public Task<IReadOnlyList<ClaimedJob>> ClaimAsync(string leaseOwner, int take, LeaseTerm term, CancellationToken ct) =>
         db.WriteAsync<IReadOnlyList<ClaimedJob>>(async (c, tx) =>

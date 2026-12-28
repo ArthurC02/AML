@@ -23,7 +23,7 @@ public static class CaseAnalyzer
             .. DocumentAlerts(input, documents).Select(x => new RaisedAlert(Pair(x.Profile, x.News), SourceConditions.FromDocument(x.Person, x.Profile, AmlRelevanceStated.Read(x.News.Text, x.Profile.Names)))),
             .. FirmAlerts(input, documents).Select(x => new RaisedAlert(Pair(x.Profile), SourceConditions.FromPageJudgment(x.Record.PageJudgment!))),
         ];
-        return new CaseAnalysis(raised.ConvertAll(alert => alert.Decide(rules)), notEvaluated, input.ImportedDecisions, documents, input.Retrieved?.Candidates, input.RequestedDocuments, input.UnreadCandidateRows,
+        return new CaseAnalysis(raised.ConvertAll(alert => alert.Decide(rules)), notEvaluated, input.ImportedDecisions, documents, input.Retrieved?.Candidates, input.DocumentOutcomes(), input.UnreadCandidateRows,
             input.JudgmentLookup, input.LatestSearch);
     }
 
@@ -35,10 +35,11 @@ public static class CaseAnalyzer
     {
         var staged = StageReadingRequests(input);
         var asked = staged.Select(r => r.ReadingKey).ToHashSet(StringComparer.Ordinal);
-        var lists = ListAlerts(input).Alerts.Select(alert => alert.Listed.Profile).Select(p => (Key: CaseNews.ReadingKey(p), News: input.NewsOf(p.ProfileKey), p.Names))
+        var lists = ListAlerts(input).Alerts.Select(alert => alert.Listed.Profile)
+            .SelectMany(p => new[] { (Key: CaseNews.ReadingKey(p), News: input.EvidenceNewsOf(p.ProfileKey), p.Names), (Key: CaseNews.NotNamingKey(p), News: input.NewsNotNaming(p.ProfileKey), p.Names) })
             .Where(x => x.News.Count > 0 && asked.Add(x.Key))
             .Select(x => new NewsStageRequest(x.Key, [.. x.News.Select(n => n.Text)], x.Names, [.. x.News.Select(n => n.PublishedOn)], DigestOnly: true)).ToList();
-        var documents = (input.Documents ?? [])
+        var documents = (input.ScreenedDocuments() ?? [])
             .SelectMany(document => (document.Persons ?? []).Select(person => (Person: person, News: DocumentCandidates.News(document), DocumentCandidates.Profile(person).Names)))
             .Where(x => x.Names.Count > 0 && asked.Add(x.Person.ProfileKey.ToString()))
             .Select(x => new NewsStageRequest(x.Person.ProfileKey.ToString(), [x.News.Text], x.Names, [x.News.PublishedOn], DigestOnly: true));
@@ -55,32 +56,31 @@ public static class CaseAnalyzer
     private static (List<ListedAlert> Alerts, List<ProfileKey> NotEvaluated) ListAlerts(CaseInput input)
     {
         var rowsByProfile = input.Rows.GroupBy(r => r.ProfileId).ToList();
-        var alerts = rowsByProfile.Where(g => input.Profiles.ContainsKey(g.Key)).Select(g => ListedAlert.Of(input, g.Key, [.. g])).ToList();
+        var alerts = rowsByProfile.Where(g => input.Profiles.ContainsKey(g.Key)).Select(g => ListedAlert.Of(input, g.Key, g.Count())).ToList();
         var notEvaluated = rowsByProfile.Where(g => !input.Profiles.ContainsKey(g.Key)).Select(g => ProfileKey.Of(g.Key)).ToList();
         var inTable = rowsByProfile.Select(g => g.Key).ToHashSet();
         var searched = (input.Retrieved?.Candidates ?? []).Select((c, i) => (Candidate: c, At: i))
             .Where(x => !inTable.Contains(x.Candidate.ProfileId))
             .Select(x => (x.Candidate, Evaluated: x.At < ProfileIndex.MaxCandidates && input.Profiles.ContainsKey(x.Candidate.ProfileId))).ToList();
-        alerts.AddRange(searched.Where(x => x.Evaluated).Select(x => ListedAlert.Of(input, x.Candidate.ProfileId, [])));
+        alerts.AddRange(searched.Where(x => x.Evaluated).Select(x => ListedAlert.Of(input, x.Candidate.ProfileId, 0)));
         notEvaluated.AddRange(searched.Where(x => !x.Evaluated).Select(x => x.Candidate.ProfileKey));
         return (alerts, notEvaluated);
     }
 
     private static List<DocumentScreening>? Screen(CaseInput input) =>
-        input.Documents?.Select(p => DocumentCandidates.Screen(input.Subject, p, input.RetrievalOf(p))).ToList();
+        input.ScreenedDocuments()?.Select(p => DocumentCandidates.Screen(input.Subject, p, input.RetrievalOf(p))).ToList();
 
     private static IEnumerable<(DocumentPerson Person, SourceProfile Profile, NewsItem News)> DocumentAlerts(CaseInput input, List<DocumentScreening>? documents) =>
-        (input.Documents ?? []).Zip(documents ?? []).SelectMany(x => x.First.Persons!.Zip(x.Second.Persons).Where(p => p.Second.Candidate)
+        (input.ScreenedDocuments() ?? []).Zip(documents ?? []).SelectMany(x => x.First.Persons!.Zip(x.Second.Persons).Where(p => p.Second.Candidate)
             .Select(p => (p.First, DocumentCandidates.Profile(p.First), DocumentCandidates.News(x.First))));
 
     private static IEnumerable<(DocumentRecord Record, SourceProfile Profile)> FirmAlerts(CaseInput input, List<DocumentScreening>? documents) =>
-        (input.Documents ?? []).Zip(documents ?? []).SelectMany(x => (x.Second.Firms ?? []).Where(f => f.Candidate).Select(f => (x.First, DocumentCandidates.FirmProfile(x.Second.Firms!, f))));
+        (input.ScreenedDocuments() ?? []).Zip(documents ?? []).SelectMany(x => (x.Second.Firms ?? []).Where(f => f.Candidate).Select(f => (x.First, DocumentCandidates.FirmProfile(x.Second.Firms!, f))));
 
     private sealed record ListedAlert(ProfileId ProfileId, ListedProfile Listed, int Rows, IReadOnlyList<NewsItem> News)
     {
-        public static ListedAlert Of(CaseInput input, ProfileId profileId, IReadOnlyList<CandidateRow> rows) =>
-            new(profileId, new(input.Profiles[profileId], rows.Any(r => r.IsRca), ListFlags.Merge(rows.Select(r => r.Flags ?? ListFlags.None))), rows.Count,
-                input.NewsByProfileId.GetValueOrDefault(profileId) ?? []);
+        public static ListedAlert Of(CaseInput input, ProfileId profileId, int rows) =>
+            new(profileId, input.Listed(profileId), rows, input.EvidenceNewsOf(ProfileKey.Of(profileId)));
 
         public IReadOnlyList<SourceCondition> Conditions(IReadOnlyDictionary<string, NewsStageReading> stageReadings, DateOnly today)
         {

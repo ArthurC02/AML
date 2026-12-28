@@ -61,8 +61,6 @@ public class PlatformSearchTests
     [InlineData("""[{"rank":1}]""", "no valid value at $.results[0].")]
     [InlineData("[null]", "no valid value at $.results[0]")]
     [InlineData("""[{"rank":1,"outcome":"URL_REFUSED","url":7}]""", "no valid value at $.results[0].url.")]
-    [InlineData("""[{"rank":1,"outcome":"URL_REFUSED","snippet":"摘要"}]""", "no valid value at $.results[0].snippet.")]
-    [InlineData("""[{"rank":1,"outcome":"URL_REFUSED","Url":"https://news.example.test/a"}]""", "no valid value at $.results[0].Url.")]
     [InlineData("""[{"rank":1,"outcome":"URL_REFUSED","title":"a","title":"b"}]""", "no valid value at $.results[0].title.")]
     [InlineData("""[{"rank":2,"outcome":"URL_REFUSED"}]""", "no valid value at $.results[0].rank")]
     [InlineData("""[{"rank":1,"outcome":"URL_REFUSED"},{"rank":1,"outcome":"URL_REFUSED"}]""", "no valid value at $.results[1].rank")]

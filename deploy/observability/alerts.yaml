@@ -10,7 +10,7 @@ groups:
         labels:
           severity: page
         annotations:
-          summary: Analyses or page requests fail because the public-data platform cannot answer (PLATFORM_UNAVAILABLE).
+          summary: Cases are analysed without their pages and news, and page requests fail, because the public-data platform cannot answer (PLATFORM_UNAVAILABLE).
 
       - alert: AmlJobsDeadLettered
         expr: |

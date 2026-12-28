@@ -174,7 +174,7 @@
       "type": "string"
     },
     "pageUrls": {
-      "description": "建立案件時收到的網址（pageUrls）：已固定、仍在讀取與未讀入的網頁數；只在建立案件的回應中",
+      "description": "案件網址（pageUrls 與負面新聞名單的來源網址）：已固定、仍在讀取與未讀入的網頁數；只在建立案件與重新分析的回應中",
       "type": [
         "object",
         "null"
@@ -228,7 +228,7 @@
           "type": "string"
         },
         "status": {
-          "description": "工作狀態：PENDING（等待執行，或網頁仍在讀取而延後）、RUNNING、SUCCEEDED、DEAD_LETTER；PENDING 與 RUNNING 表示仍有網頁在讀取",
+          "description": "工作狀態：PENDING（等待執行，或網頁仍在讀取、公開資料平台無法使用而延後）、RUNNING、SUCCEEDED、DEAD_LETTER；PENDING 與 RUNNING 表示仍有網頁在讀取，或仍有新聞尚未判讀",
           "type": "string"
         },
         "revision": {
@@ -241,7 +241,7 @@
           "pattern": "^-?(?:0|[1-9]\\d*)$"
         },
         "errorCode": {
-          "description": "最近一次的錯誤或延後代碼（如 CASE_DOCUMENTS_PENDING），見 /api/v1/codes；完成時為 null",
+          "description": "最近一次的錯誤或延後代碼（如 CASE_DOCUMENTS_PENDING、PLATFORM_UNAVAILABLE），見 /api/v1/codes；完成時為 null",
           "type": [
             "string",
             "null"

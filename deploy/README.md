@@ -114,7 +114,7 @@ Load `observability/alerts.yaml` as a Prometheus rule file once the metrics reac
 
 | Alert | Fires on | What it can miss, or say besides |
 |---|---|---|
-| `AmlPlatformUnavailable` | two failures or more in 15 minutes: requests answered `503 PLATFORM_UNAVAILABLE`, or batch attempts that failed with it, each failure in one of the two | a batch attempt counts only while `Platform__TimeoutSeconds` is below `Batch:Timeout` and the call starts in the job's first 20 s; a hung platform is otherwise a `TIMEOUT` |
+| `AmlPlatformUnavailable` | two failures or more in 15 minutes: page requests answered `503 PLATFORM_UNAVAILABLE`, analyses that went on without the platform, or job attempts retried or deferred with it. One Case can count more than once (its pages, its news, each deferral) | a batch attempt counts only while `Platform__TimeoutSeconds` is below `Batch:Timeout` and the call starts in the job's first 20 s; a hung platform is otherwise a `TIMEOUT` |
 | `AmlJobsDeadLettered` | any job reaching `DEAD_LETTER`: a failed attempt, a lease reclaimed past its attempts (`LEASE_EXPIRED`), a release past the limit (`RELEASE_LIMIT`). The second part is a series that did not exist 15 minutes ago, the first of its kind since the process started, which `increase()` reads as 0 | |
 | `AmlStageAnswersMissing` | per host and reader, over 5% of at least 20 calls in the hour without an answer, held 30 minutes | the second look after the vote is not counted; it can fire on after the failures stopped, while the hour holds them |
 | `AmlAnalysisSlow` | over 5% of analyses in 15 minutes over 10 s, held 15 minutes | |

@@ -31,12 +31,15 @@ internal sealed class ExplainedPair
     public ExplainedPair(AnalysedCase analysed, Alert alert)
     {
         (_analysed, _alert, _identity, _evidence) = (analysed, alert, alert.Identity, alert.Identity.Evidence);
-        Supplied = new(analysed.Input.Subject, alert.Profile, analysed.Input.NewsOf(alert.Profile.ProfileKey), analysed.AsOf);
+        News = analysed.Input.NewsOf(alert.Profile.ProfileKey);
+        Supplied = new(analysed.Input.Subject, alert.Profile, analysed.Input.EvidenceNewsOf(alert.Profile.ProfileKey), analysed.AsOf);
         _kept = RealDates.Keep(Supplied).Kept;
         _profile = _kept.Profile;
         Comparison = new(_kept, _evidence);
         Sources = [.. ProfileSources(), .. NewsSources(), .. NotesSource()];
     }
+
+    public IReadOnlyList<NewsItem> News { get; }
 
     public ScreenedPair Supplied { get; }
 
@@ -63,12 +66,12 @@ internal sealed class ExplainedPair
     private IEnumerable<ExplanationSource> NewsSources()
     {
         var use = _alert.Conditions.Any(c => c.Type == ListType.AdverseMedia) ? SourceUse.LegalStage : SourceUse.Context;
-        return Supplied.News.Select((n, i) => new ExplanationSource(CaseNews.SourceRef(_profile, i), n.SourceId(_profile.ProfileKey, i), NewsSource(n.Publisher, n.Title),
-            n.Url, n.PublishedOn?.ToString(), n.RetrievedOn, use, true));
+        return News.Select((n, i) => new ExplanationSource(CaseNews.SourceRef(_profile, i), n.SourceId(_profile.ProfileKey, i), NewsSource(n.Publisher, n.Title),
+            n.Url, n.PublishedOn?.ToString(), n.RetrievedOn, i < Supplied.News.Count ? use : SourceUse.Context, true));
     }
 
     private IEnumerable<ExplanationSource> NotesSource() =>
-        _profile.Notes is null ? [] : [new(CaseNews.SourceRef(_profile, Supplied.News.Count), NewsItem.NotesSourceId(_profile.ProfileKey), SummarySentences.ProfileNotes, null, null, null, SourceUse.ProfileRecord, true)];
+        _profile.Notes is null ? [] : [new(CaseNews.SourceRef(_profile, News.Count), NewsItem.NotesSourceId(_profile.ProfileKey), SummarySentences.ProfileNotes, null, null, null, SourceUse.ProfileRecord, true)];
 
     private string InternalData()
     {
@@ -93,7 +96,7 @@ internal sealed class ExplainedPair
                 + DocumentPersonLimits(key, news is [var first, ..] ? first.UpdatedOn : null, _profile.Findings.Contains(Finding.ModelRead) ? Findings.ModelRead : null);
         return ListProfile(key, Join(Categories), Cite(Sources.Where(x => x.UsedFor == SourceUse.ProfileRecord))) + JudgedConditions()
             + PersonalData(OrMissing(Join(_profile.DatesOfBirth.Select(d => d.ToString()))), OrMissing(Join(_profile.Citizenship)), OrMissing(GenderName(_profile.Gender)))
-            + AttachedNews(news.Count > 0 ? Cite(Sources.Where(x => x.UsedFor != SourceUse.ProfileRecord)) : null);
+            + AttachedNews(News.Count > 0 ? Cite(Sources.Where(x => x.UsedFor != SourceUse.ProfileRecord)) : null);
     }
 
     private static string Cite(IEnumerable<ExplanationSource> sources) => string.Concat(sources.Select(x => $"[{x.Ref}]"));

@@ -45,6 +45,10 @@ public record DocumentRecord(
 
     public PartialDate? ReportedOn() => PublishedOnSource == PublicationSource.UpdateDate ? null : PublishedOn;
 
+    public bool IsPageAskedFor() => PageUrl.SameArticle(Url, FinalUrl ?? Url);
+
+    public bool OpensOnlyWithLogin() => PageHosts.OpensOnlyWithLogin(Url) || (FinalUrl is { } landed && PageHosts.OpensOnlyWithLogin(landed));
+
     public DocumentReceipt Receipt() => new(DocumentId, Url, Status, RequestedAt, Problem, FetchedAt);
 
     public DocumentRecord Summary() => this with

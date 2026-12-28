@@ -1363,7 +1363,7 @@
           }
         },
         "documents": {
-          "description": "分析所用的網頁與裁判書：每份文件每個人與受檢對象姓名的比對，候選人與非候選人都列出；都沒有時省略",
+          "description": "分析所用的網頁與裁判書：每份文件每個人與受檢對象姓名的比對，候選人與非候選人都列出；負面新聞名單的來源網址的網頁是該名單的附加新聞，不列於此；都沒有時省略",
           "type": [
             "array",
             "null"
@@ -1669,7 +1669,7 @@
           "default": null
         },
         "requestedDocuments": {
-          "description": "案件收到的網址（pageUrls）：每頁的編號、狀態與用途，依收到的順序；案件未給網址時省略",
+          "description": "案件的網址（pageUrls，其後為負面新聞名單的來源網址）：每頁的編號、狀態與用途，依收到的順序；案件沒有網址時省略",
           "type": [
             "array",
             "null"
@@ -1695,16 +1695,35 @@
                 ]
               },
               "use": {
-                "description": "網頁對案件的用途：PINNED 固定為案件輸入（網頁_<documentId>.json）並比對；DOCUMENT_NOT_READ 網頁 REFUSED、FAILED 或不存在；DOCUMENT_NOT_SETTLED 等待時限（CaseDocuments:MaxWaitMinutes）到時仍未讀完；仍在讀取時省略（PIN_CASE_DOCUMENTS 工作讀完後寫入新的 revision）",
+                "description": "網頁對案件的用途：PINNED 固定為案件輸入（網頁_<documentId>.json）並使用；NOT_THE_ARTICLE 名單來源網址轉到另一頁，不使用；DOCUMENT_NOT_READ 網頁 REFUSED、FAILED、不存在或須訂閱者登入；DOCUMENT_NOT_SETTLED 等待時限（CaseDocuments:MaxWaitMinutes）到時仍未讀完；仍在讀取時省略（PIN_CASE_DOCUMENTS 工作讀完後寫入新的 revision）",
                 "enum": [
                   "PINNED",
                   "JUDGED_NOT_NEGATIVE",
                   "DOCUMENT_NOT_READ",
                   "PAGE_OFF_ALLOWLIST",
                   "DOCUMENT_NOT_SETTLED",
+                  "NOT_THE_ARTICLE",
                   null
                 ],
                 "default": null
+              },
+              "askedAt": {
+                "description": "仍在讀取時，案件要求此網頁的時間，等待時限由此起算；已有結果時省略",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "default": null
+              },
+              "url": {
+                "description": "公開資料平台無法使用而尚未送出讀取的網址，由 PIN_CASE_DOCUMENTS 工作送出；已送出、只以網頁編號指名或已有結果時省略",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null,
+                "x-sensitivity": "PERSONAL"
               }
             },
             "required": [
@@ -2658,7 +2677,7 @@
                             ]
                           },
                           "offences": {
-                            "description": "同句提到的罪名或違法類型",
+                            "description": "同句提到的罪名或違法類型；判決主文判無罪而未寫罪名時為起訴的罪名",
                             "type": "array",
                             "items": {
                               "type": [
@@ -2879,6 +2898,96 @@
                       "required": [
                         "version",
                         "entities"
+                      ],
+                      "default": null
+                    },
+                    "articleFacts": {
+                      "description": "語言模型指出可能寫到行為手法、地點與日期的報導原句，供人判讀，不參與任何判斷；未設定語言模型或沒有回答時為 null",
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "version": {
+                          "description": "語言模型、提示與核對規則的版本",
+                          "type": "string"
+                        },
+                        "facts": {
+                          "description": "語言模型指出、經規則在原文找到的句子，供人判讀；讀過但沒有時為空",
+                          "type": "array",
+                          "items": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "description": "語言模型認為該句可能寫到的事實種類，見 /api/v1/codes；未經確認",
+                                "enum": [
+                                  "DEED_METHOD",
+                                  "DEED_PLACE",
+                                  "DEED_DATE"
+                                ]
+                              },
+                              "quote": {
+                                "description": "語言模型指出的文字所在句子的原文，由規則找出，最多 200 字；有多句時為第一句；不指明是誰的行為",
+                                "type": "string",
+                                "x-sensitivity": "PERSONAL"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "quote"
+                            ]
+                          }
+                        },
+                        "dropped": {
+                          "description": "語言模型回答但未採用的筆數，依原因",
+                          "type": "array",
+                          "items": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "reason": {
+                                "description": "未採用的原因，見 /api/v1/codes",
+                                "enum": [
+                                  "NOT_IN_TEXT",
+                                  "PIECE_TOO_LONG",
+                                  "SENTENCE_TOO_LONG",
+                                  "AGENCY_PLACE"
+                                ]
+                              },
+                              "count": {
+                                "description": "筆數",
+                                "type": [
+                                  "string",
+                                  "integer"
+                                ],
+                                "pattern": "^-?(?:0|[1-9]\\d*)$"
+                              }
+                            },
+                            "required": [
+                              "reason",
+                              "count"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "facts",
+                        "dropped"
+                      ],
+                      "default": null
+                    },
+                    "notRead": {
+                      "description": "公開資料平台無法使用，這則新聞沒有判讀，人物與事件為空不代表沒有：PENDING 平台恢復後由 PIN_CASE_DOCUMENTS 工作補讀；WAIT_OVER 等待時限（CaseDocuments:MaxWaitMinutes）已過，不再自動補讀。已判讀時省略",
+                      "enum": [
+                        "PENDING",
+                        "WAIT_OVER",
+                        null
                       ],
                       "default": null
                     }
@@ -3189,7 +3298,7 @@
           }
         },
         "requestedDocumentsNotRead": {
-          "description": "案件網址（pageUrls）中未讀入的網頁數，仍在讀取的也計入；大於 0 時案件不結案，沒有時省略；各頁見 result.requestedDocuments",
+          "description": "案件網址（pageUrls 與負面新聞名單的來源網址）中未讀入的網頁數，仍在讀取的也計入；不影響結案，沒有時省略；各頁見 result.requestedDocuments",
           "type": [
             "string",
             "integer",

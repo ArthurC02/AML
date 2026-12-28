@@ -32,6 +32,8 @@ internal sealed partial record EventSlots(string? Date, PartialDate? DateValue, 
     public static string? Amount(WrittenText whole) =>
         Head(whole) is var head && head.Read.Contains(AmountUnit) && AmountPattern().Match(head.Read) is { Success: true } found ? head.Cut(found) : null;
 
+    public static IEnumerable<Capture> Agencies(WrittenText whole) => AgencyPattern().Matches(whole.Read);
+
     private static bool IsTerm(string text, Match m)
     {
         var before = text.AsSpan(0, m.Index);

@@ -16,7 +16,7 @@ Everything marked **Proposed** is Claude's proposal and is not built; none of it
 | Core as POCO | no package, no I/O, no clock, no JSON | the match weight's default set is a fallback where a caller gives none |
 | Identity and authorization | the bank host proves itself to the platform ([identity of the caller](../feature/platform-contract.md#operating-it)) | no person and no Agent is known on either host; everything below depends on it |
 | Observability | traces, metrics, logs exported; alert rules; a platform request joined to its bank call by the caller's request id | no actor, no audit trail |
-| Cost allocation | nothing that can be reconciled | no usage record, no caller to allocate to |
+| Cost allocation | nothing that can be reconciled | no usage record; the caller only on the request line |
 
 ## Requirements that shape the architecture
 
@@ -176,7 +176,7 @@ Control statements in `src/` nest at most one level deep (user, 2026-12-12), hel
 
 ## Cost allocation
 
-**As built: nothing that can be reconciled.** There are counters of model calls and logs of queries sent and pages kept for a search, but no token or character counts, no fetch volume, no caller to allocate to, and metrics are not a ledger.
+**As built: nothing that can be reconciled.** There are counters of model calls and logs of queries sent and pages kept for a search, but no token or character counts, no fetch volume, the caller only on the platform's [request line](../feature/platform-contract.md#request-id), and metrics are not a ledger.
 
 **Proposed: a usage record, written once per billable attempt, by the one place that makes it**: an id and time per attempt that reached a provider or did the work (a retry is a second record, because it is a second cost; a failed or refused one is recorded with its outcome); the caller, from the validated token; the operation; the unit and quantity (queries; pages fetched with their hops; bytes; characters read by a model; model calls, seconds and tokens); the provider or model and its version; the caller's request id.
 

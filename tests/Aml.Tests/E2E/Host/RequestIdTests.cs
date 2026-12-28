@@ -40,7 +40,23 @@ public sealed class RequestIdTests
 
         Assert.Equal(HttpStatusCode.NotFound, await GetAsync(client, Id, ct));
 
-        Assert.Contains($"| Request getDocument: status 404, request id {Id} | ", await LineAsync(log, ct), StringComparison.Ordinal);
+        Assert.Contains($"| Request getDocument: status 404, caller (null), request id {Id} |", await LineAsync(log, ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_platform_s_request_line_names_the_service_account_that_called()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var log = new EveryLog();
+        await using var platform = Platform(log);
+        using var client = platform.CreateClient();
+        var claims = System.Buffers.Text.Base64Url.EncodeToString("""{"email":"aml-bank-host@project.iam.gserviceaccount.com"}"""u8);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", $"e30.{claims}.removed");
+
+        Assert.Equal(HttpStatusCode.NotFound, await GetAsync(client, Id, ct));
+
+        Assert.Contains($"| Request getDocument: status 404, caller aml-bank-host@project.iam.gserviceaccount.com, request id {Id} | ", await LineAsync(log, ct), StringComparison.Ordinal);
+        Assert.DoesNotContain(log.Entries, e => e.Contains(claims, StringComparison.Ordinal));
     }
 
     [Theory]
@@ -55,7 +71,7 @@ public sealed class RequestIdTests
 
         Assert.Equal(HttpStatusCode.NotFound, await GetAsync(client, requestId, ct));
 
-        Assert.Contains("| Request getDocument: status 404, request id (null) | ", await LineAsync(log, ct), StringComparison.Ordinal);
+        Assert.Contains("| Request getDocument: status 404, caller (null), request id (null) |", await LineAsync(log, ct), StringComparison.Ordinal);
         Assert.DoesNotContain(log.Entries, e => requestId is { Length: > 0 } && e.Contains(requestId.Trim(), StringComparison.OrdinalIgnoreCase));
     }
 
@@ -82,6 +98,6 @@ public sealed class RequestIdTests
         var sent = Assert.Single(bankLog.Entries, e => e.Contains("| Platform getDocument: sending request ", StringComparison.Ordinal));
         var id = sent.Split("RequestId=")[1][..32];
         Assert.True(PlatformRequestIds.IsWellFormed(id), sent);
-        Assert.Contains($"| Request getDocument: status 404, request id {id} | ", await LineAsync(platformLog, ct), StringComparison.Ordinal);
+        Assert.Contains($"| Request getDocument: status 404, caller (null), request id {id} |", await LineAsync(platformLog, ct), StringComparison.Ordinal);
     }
 }

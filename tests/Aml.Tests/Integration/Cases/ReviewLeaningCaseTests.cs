@@ -2,7 +2,6 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.Report;
-using Aml.Core.Cases.State;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
@@ -15,6 +14,12 @@ namespace Aml.Tests.Integration.Cases;
 [Integration(typeof(CaseAnalyzer), typeof(ExplanationBuilder), typeof(CaseReport))]
 public class ReviewLeaningCaseTests
 {
+    private static string ReportedLabel(CaseAnalysis analysis, CaseExplanation explanation)
+    {
+        var page = Assert.Single(CaseReport.Of(CaseRevisions.After(analysis), CaseRevisions.First(analysis, explanation)).Candidates);
+        return page.Blocks.SelectMany(block => block.Answers).Single(answer => answer.Number == "P32").Answer!.Split('：')[0];
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -28,17 +33,12 @@ public class ReviewLeaningCaseTests
         var analysis = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 16));
         var explanation = ExplanationBuilder.Build(input, analysis);
         var alert = Assert.Single(explanation.Alerts);
-        var t0 = new DateTimeOffset(2026, 12, 16, 8, 0, 0, TimeSpan.Zero);
-        var alerts = CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.InReview, 1, 1, t0, t0),
-            CaseRevisions.First(analysis, explanation), ReportView.Summary).Tables.Single(t => t.Name == "警示");
-        var row = Assert.Single(alerts.Rows);
-        string? Cell(string header) => row[alerts.Columns.Select(c => c.Header).ToList().IndexOf(header)]?.ToString();
 
         var leaning = statedDifference ? Leaning.TowardNoMatch : Leaning.None;
         Assert.Equal((leaning, leaning), (analysis.Alerts[0].Leaning, alert.Leaning));
         Assert.Contains(statedDifference ? "；對外結果：不符合（待審核）（REVIEW），" : "；對外結果：待審核（REVIEW），", alert.Summary.Conclusion, StringComparison.Ordinal);
         Assert.Equal(statedDifference ? 1 : 0, alert.Summary.Conclusion.Split("傾向不符合（REVIEW_LEANS_NO_MATCH）").Length - 1);
-        Assert.Equal((statedDifference ? "不符合（待審核）" : "待審核", "REVIEW"), (Cell("結果"), Cell("結果代碼")));
+        Assert.Equal(statedDifference ? "不符合（待審核）" : "待審核", ReportedLabel(analysis, explanation));
     }
 
     [Theory]
@@ -56,16 +56,11 @@ public class ReviewLeaningCaseTests
         var analysis = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 21));
         var explanation = ExplanationBuilder.Build(input, analysis);
         var alert = Assert.Single(explanation.Alerts);
-        var t0 = new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.Zero);
-        var alerts = CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.InReview, 1, 1, t0, t0),
-            CaseRevisions.First(analysis, explanation), ReportView.Summary).Tables.Single(t => t.Name == "警示");
-        var row = Assert.Single(alerts.Rows);
-        string? Cell(string header) => row[alerts.Columns.Select(c => c.Header).ToList().IndexOf(header)]?.ToString();
 
         Assert.Equal(leans == 1 ? Leaning.TowardMatch : Leaning.None, alert.Leaning);
         Assert.Contains($"對外結果：{label}（{code}）", alert.Summary.Conclusion, StringComparison.Ordinal);
         Assert.Equal(leans, alert.Summary.Conclusion.Split("傾向符合（REVIEW_LEANS_MATCH）").Length - 1);
         Assert.Equal(leans == 1 ? IdentityDecision.ProbableMatch : IdentityDecision.Match, analysis.Alerts[0].Identity.Decision);
-        Assert.Equal((label, code), (Cell("結果"), Cell("結果代碼")));
+        Assert.Equal(label, ReportedLabel(analysis, explanation));
     }
 }

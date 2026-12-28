@@ -1,4 +1,5 @@
 using Aml.Core.PartiesAndLists.Profiles;
+using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel;
 using Aml.Infra.PartiesAndLists.Txt;
 
@@ -67,6 +68,19 @@ public class ProfileExportReaderTests
         Assert.Equal(new OfficialListEntry("甲機關", "甲名單", "Active", null), p.OfficialList);
         Assert.Equal(further, p.FurtherOfficialLists?.Single().List);
         Assert.Equal(findings, string.Join(",", p.Findings.Written().Where(f => f.Contains("名單資訊", StringComparison.Ordinal))));
+    }
+
+    [Theory]
+    [InlineData("https://news.example.test/article.aspx?id=123&cat=a,b", "https://news.example.test/article.aspx?id=123&cat=a,b")]
+    [InlineData("https://news.example.test/%E7%A4%BE%E6%9C%83/45", "https://news.example.test/%E7%A4%BE%E6%9C%83/45")]
+    [InlineData("https://news.example.test/社會/詐欺案起訴", "https://news.example.test/%E7%A4%BE%E6%9C%83/%E8%A9%90%E6%AC%BA%E6%A1%88%E8%B5%B7%E8%A8%B4")]
+    [InlineData("https://news.example.test/詐欺案(二)/45?p=(1)", "https://news.example.test/%E8%A9%90%E6%AC%BA%E6%A1%88(%E4%BA%8C)/45?p=(1)")]
+    public void A_source_row_keeps_the_news_sites_whole_address_and_its_dates(string address, string canonical)
+    {
+        var p = ProfileExportReader.ParseProfile(string.Concat(ProfileHead.Concat(["來源:", "編號\t來源\t日期", $"1\t某報 (繁體), 06-Sep-2026, ({address})\t2026-09-10"]).Select(l => l + "\n")));
+
+        Assert.Equal(new SourceReference("DJ:1#source-1", "某報 (繁體)", address, "2026-09-06", "2026-09-10"), Assert.Single(p.Sources));
+        Assert.Equal((canonical, null), PageUrl.Read(address));
     }
 
     [Theory]

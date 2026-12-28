@@ -47,6 +47,17 @@ public class NewsDigestDateTests
         Assert.Equal(date, Assert.Single(d.Events).DateValue?.ToString());
     }
 
+    [Theory]
+    [InlineData("本院審理王大明詐欺案件，今日宣判，判處王大明有期徒刑一年。", "2026-05-07")]
+    [InlineData("臺北地院於5月6日宣判，判決王大明無罪。", "2026-05-06")]
+    [InlineData("本案今日宣判，一審曾判處王大明有期徒刑一年。", null)]
+    [InlineData("本案今日宣判，合議庭未到，判處王大明有期徒刑一年。", null)]
+    [InlineData("本案今日開庭，判處王大明有期徒刑一年。", null)]
+    [InlineData("本案今日宣判，檢方起訴王大明。", null)]
+    [InlineData("本案今日宣判，判處王大明有期徒刑一年，王大明去年遭起訴。", "2026-05-07")]
+    public void A_ruling_takes_the_date_of_the_pronouncement_right_before_it(string news, string? date) =>
+        Assert.Equal(date, DigestOf(News(news, new PartialDate(2026, 5, 7))).Events[0].DateValue?.ToString());
+
     [Fact]
     public void Dated_events_of_one_person_are_told_in_date_order()
     {

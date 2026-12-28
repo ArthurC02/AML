@@ -16,12 +16,21 @@ public class DocumentPinningTests
         new(new(PlatformStub.Client(platform), TimeSpan.FromSeconds(120), new ManualTimeProvider(T0)), PlatformStub.KnownCode);
 
     [Fact]
-    public async Task A_platform_failing_while_pinning_pins_nothing()
+    public async Task A_platform_failing_while_pinning_pins_nothing_and_refuses_only_what_is_no_page_id()
     {
         var platform = PlatformStub.Replying(HttpStatusCode.ServiceUnavailable);
 
-        await Assert.ThrowsAsync<PlatformUnavailableException>(() => Client(platform).PinAsync([Id, new string('f', 64)], TestContext.Current.CancellationToken));
+        var (files, refused) = await Client(platform).PinAsync([Id, new string('f', 64)], TestContext.Current.CancellationToken);
+        var (none, broken) = await Client(platform).PinAsync([Id, "QZMARK7"], TestContext.Current.CancellationToken);
 
-        Assert.Equal(["/v1/documents/lookup"], platform.Sent.Select(s => s.Request.RequestUri!.AbsolutePath));
+        Assert.Empty(files!);
+        Assert.Null(refused);
+        Assert.Null(none);
+        Assert.Equal(new UnusableDocument("QZMARK7", "NOT_FOUND", null), Assert.Single(broken!.Unusable));
+        Assert.Empty(broken.NotReady);
     }
+
+    [Fact]
+    public async Task A_platform_that_refuses_the_request_while_pinning_fails_loudly() =>
+        await Assert.ThrowsAsync<PlatformRequestRejectedException>(() => Client(PlatformStub.Replying(HttpStatusCode.BadRequest)).PinAsync([Id], TestContext.Current.CancellationToken));
 }

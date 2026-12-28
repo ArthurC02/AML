@@ -63,11 +63,11 @@ public sealed class CaseViewsApiTests(ApiHost api) : IClassFixture<ApiHost>, IDi
     }
 
     [Fact]
-    public async Task A_report_is_an_attachment_nothing_stores_the_same_bytes_each_time_and_is_counted_by_its_view()
+    public async Task A_report_is_an_attachment_nothing_stores_the_same_bytes_each_time_and_is_counted()
     {
         var caseId = await TwoRevisionsAsync("s-report");
-        var counted = new ConcurrentBag<(string Instrument, object? View)>();
-        using var meters = CountingViews(counted);
+        var counted = new ConcurrentBag<string>();
+        using var meters = CountingReports(counted);
 
         using var report = await _client.GetAsync($"/api/v1/cases/{caseId}/report?revision=1", Ct);
         var headers = report.Content.Headers;
@@ -79,23 +79,20 @@ public sealed class CaseViewsApiTests(ApiHost api) : IClassFixture<ApiHost>, IDi
 
         var bytes = await report.Content.ReadAsByteArrayAsync(Ct);
         Assert.Equal(bytes, await _client.GetByteArrayAsync($"/api/v1/cases/{caseId}/report?revision=1&format=xlsx", Ct));
-        var full = await _client.GetByteArrayAsync($"/api/v1/cases/{caseId}/report?view=full", Ct);
-        Assert.Equal((false, true), (ComparesValues(bytes), ComparesValues(full)));
-        Assert.Contains(XlsxSheets.Read(bytes)[0].Rows, row => row[1] == "結論" && row[2]!.Contains("生效 revision 為 2", StringComparison.Ordinal));
+        var effective = await _client.GetByteArrayAsync($"/api/v1/cases/{caseId}/report", Ct);
+        Assert.Equal(($"{caseId}（revision 1，不是生效 revision；生效 revision 為 2）", caseId), (CaseNumber(bytes), CaseNumber(effective)));
+        Assert.Equal(["填寫流程圖", "疑似名單 1", "案件總覽"], XlsxSheets.Read(effective).Select(sheet => sheet.Name));
+        Assert.Contains(XlsxSheets.Read(effective)[1].Rows, row => row is ["P32", "逐筆判定", { } judged, ..] && judged.StartsWith("待審核：", StringComparison.Ordinal));
         await _client.GetAsync($"/api/v1/cases/{caseId}/report?revision=9", Ct).JsonAsync(HttpStatusCode.NotFound);
-        Assert.Equal(["aml.report.duration full,summary,summary", "aml.report.size full,summary,summary", "aml.reports full,summary,summary"],
-            counted.GroupBy(m => m.Instrument).Select(g => $"{g.Key} {string.Join(',', g.Select(m => m.View as string).Order())}").Order(StringComparer.Ordinal));
+        Assert.Equal([("aml.report.duration", 3), ("aml.report.size", 3), ("aml.reports", 3)], counted.CountBy(name => name).Select(count => (count.Key, count.Value)).Order());
     }
 
-    private static bool ComparesValues(byte[] report) => XlsxSheets.Read(report).Single(s => s.Name == "比對").Rows[0].Contains("受檢對象的值");
+    private static string? CaseNumber(byte[] report) => XlsxSheets.Read(report)[^1].Rows.Single(row => row.FirstOrDefault() == "案件編號")[2];
 
-    private static MeterListener CountingViews(ConcurrentBag<(string, object?)> counted)
+    private static MeterListener CountingReports(ConcurrentBag<string> counted)
     {
         var meters = new MeterListener { InstrumentPublished = (i, l) => { if (i.Meter.Name == AmlTelemetry.Name && i.Name.StartsWith("aml.report", StringComparison.Ordinal)) l.EnableMeasurementEvents(i); } };
-        void Seen<T>(Instrument i, T _, ReadOnlySpan<KeyValuePair<string, object?>> tags, object? __)
-        {
-            foreach (var t in tags) if (t.Key == "view") counted.Add((i.Name, t.Value));
-        }
+        void Seen<T>(Instrument i, T _, ReadOnlySpan<KeyValuePair<string, object?>> tags, object? __) => counted.Add(i.Name);
         meters.SetMeasurementEventCallback<long>(Seen);
         meters.SetMeasurementEventCallback<double>(Seen);
         meters.Start();

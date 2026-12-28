@@ -23,6 +23,8 @@ internal sealed class GoogleToken
     public static GoogleToken Identity(string jwt) =>
         Read(Payload(jwt), claims => new GoogleToken(jwt, DateTimeOffset.FromUnixTimeSeconds(claims.GetProperty("exp").GetInt64())));
 
+    public static string? Email(string jwt) => Read(Payload(jwt), claims => claims.GetProperty("email").GetString());
+
     private static string Payload(string jwt)
     {
         try

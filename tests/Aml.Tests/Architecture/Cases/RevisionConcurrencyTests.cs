@@ -90,11 +90,11 @@ public sealed class RevisionConcurrencyTests : ServiceTestBase
     {
         private int _taken;
 
-        public async Task<bool> AcceptAnalysisAsync(CaseRecord accepted, AnalysisRecord analysis, IReadOnlyDictionary<string, string>? files, CancellationToken ct)
+        public async Task<bool> AcceptAnalysisAsync(CaseRecord accepted, AnalysisRecord analysis, Aml.Services.Ports.RevisionInput input, CancellationToken ct)
         {
             var basis = (await inner.GetAsync(accepted.CaseId, ct))!;
             if (_taken++ < times) Assert.True(await inner.AcceptAsync(basis, basis.Next(other), ct, new Dictionary<string, string> { ["a"] = "other" }));
-            return await inner.AcceptAnalysisAsync(accepted, analysis, files, ct);
+            return await inner.AcceptAnalysisAsync(accepted, analysis, input, ct);
         }
 
         public Task<CaseRecord> CreateAsync(CaseRecord record, CancellationToken ct) => inner.CreateAsync(record, ct);

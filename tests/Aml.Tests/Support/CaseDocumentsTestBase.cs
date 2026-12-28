@@ -6,6 +6,7 @@ using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.Persistence;
 using Aml.Infra.PublicTextReading.Persistence;
+using Aml.Services.Cases;
 using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
@@ -19,13 +20,16 @@ public abstract class CaseDocumentsTestBase : ServiceTestBase
 
     protected const string Pinned = "READ PINNED", Pending = "PENDING ";
 
-    protected readonly ManualTimeProvider _clock = new(T0);
+    protected readonly ManualTimeProvider _clock;
     protected readonly Dictionary<string, PageFetch> _web = new(StringComparer.Ordinal);
     protected readonly LocalDocuments _documents;
     protected readonly CaseDocumentsService _service;
 
-    protected CaseDocumentsTestBase()
+    protected CaseDocumentsTestBase() : this(new ManualTimeProvider(T0)) { }
+
+    private CaseDocumentsTestBase(ManualTimeProvider clock) : base(clock)
     {
+        _clock = clock;
         _documents = new(new DocumentStore(_db), (url, _) => Task.FromResult(_web.TryGetValue(url.AbsoluteUri, out var fetch) ? fetch
             : new PageFetch(url.AbsoluteUri, "text/html", null, null, null, DocumentProblems.RobotsDisallowed)), _clock);
         _service = Service(_documents);
@@ -53,18 +57,17 @@ public abstract class CaseDocumentsTestBase : ServiceTestBase
 
     protected JobDispatcher Worker(CaseDocumentsService? service = null, IJobStore? queue = null, int maxAttempts = 3) =>
         new(queue ?? _jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock,
-            new CaseAnalysisJob(_caseService, new TxtCaseReader(), service ?? _service), _documents.Fetcher, service ?? _service);
+            new CaseAnalysisJob(_caseService, new TxtCaseReader()), _documents.Fetcher, service ?? _service);
 
     protected async Task<CaseId> CreateAsync(IEnumerable<int> urls, CaseDocumentsService? service = null)
     {
-        var received = (await (service ?? _service).ReceiveAsync([PageUrls.Read([.. urls.Select(Url)])], Ct))[0];
+        var received = (await (service ?? _service).ReceiveAsync([PageUrls.Read([.. urls.Select(Url)])], null, Ct))[0];
         var files = ListSearchFiles.Case(Name).Concat(received).ToDictionary();
         var created = await _caseService.CreateAsync("s-urls", new TriggerEventId("e-urls"), TxtCaseReader.ReadFiles(files), Ct, files);
-        await (service ?? _service).QueueAsync(created.CaseId, files, Ct);
         return created.CaseId;
     }
 
-    protected async Task<JobItem?> JobAsync(CaseId caseId) => (await _jobs.GetByKeyAsync(CaseDocumentsService.IdempotencyKey(caseId), Ct))?.Item;
+    protected async Task<JobItem?> JobAsync(CaseId caseId) => (await _jobs.GetByKeyAsync(CaseDocumentsJob.IdempotencyKey(caseId), Ct))?.Item;
 
     protected async Task<JobItem> RunUntilDoneAsync(JobDispatcher worker, CaseId caseId)
     {

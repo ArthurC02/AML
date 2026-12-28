@@ -84,6 +84,11 @@ internal static class Countries
         .Concat(EnglishCommonNames.Concat(ChineseCommonNames).Select(c => (c.Key, CountryCode.Of(c.Value)!)))
         .ToDictionary(c => Key(c.Item1), c => c.Item2, StringComparer.OrdinalIgnoreCase);
 
+    private static readonly Dictionary<string, string> DisplayNames = ChineseCommonNames.Select(c => (Code: c.Value, Name: c.Key)).Prepend((Code: CountryCode.Taiwan.Alpha2, Name: "台灣"))
+        .Concat(CountryCode.Iso.Select(c => (Code: c.Country.Alpha2, c.Name))).DistinctBy(c => c.Code).ToDictionary(c => c.Code, c => c.Name, StringComparer.Ordinal);
+
+    public static string DisplayName(string alpha2) => DisplayNames.GetValueOrDefault(alpha2, alpha2);
+
     public static CountryCode? Lookup(string raw)
     {
         var s = Key(raw);

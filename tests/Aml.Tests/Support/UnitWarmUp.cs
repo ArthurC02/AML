@@ -54,7 +54,7 @@ public sealed class UnitWarmUp
         _ = System.Text.Json.JsonSerializer.Serialize(analysis, AmlJson.Options);
         _ = System.Text.Json.JsonSerializer.Serialize(explanation, AmlJson.Options);
         var (caseId, at) = (new CaseId("c1"), DateTimeOffset.UnixEpoch);
-        _ = CaseReport.Of(new(caseId, "s1", new("e1"), CaseStatus.InReview, 1, 1, at, at), CaseRevisions.First(analysis, explanation), ReportView.Full);
+        _ = CaseReport.Of(new(caseId, "s1", new("e1"), CaseStatus.InReview, 1, 1, at, at), CaseRevisions.First(analysis, explanation));
     }
 
     private static void WarmPlatformDocuments()

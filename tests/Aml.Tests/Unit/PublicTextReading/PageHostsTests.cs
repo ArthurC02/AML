@@ -49,6 +49,40 @@ public class PageHostsTests
         Assert.False(PageHosts.Allowed(url, [entry]));
 
     [Theory]
+    [InlineData("https://news.example.com/story/7321/", true)]
+    [InlineData("http://www.news.example.com/story/7321?utm_source=home&fbclid=x", true)]
+    [InlineData("https://news.example.com/story/7321?from=home", false)]
+    [InlineData("https://m.news.example.com/story/7321", true)]
+    [InlineData("https://news.example.com/", false)]
+    [InlineData("https://news.example.com/story", false)]
+    [InlineData("https://news.example.com/other/7321", false)]
+    [InlineData("https://news.example.com/story/7322", false)]
+    [InlineData("https://news.example.com/story/7321?page=login", false)]
+    [InlineData("https://consent.example.com/story/7321", false)]
+    [InlineData("ftp://news.example.com/story/7321", false)]
+    public void Only_the_page_asked_for_is_the_article(string landed, bool same) => Assert.Equal(same, PageUrl.SameArticle("https://news.example.com/story/7321", landed));
+
+    [Theory]
+    [InlineData("https://news.example.com/a.aspx?id=1&cat=b", "https://news.example.com/a.aspx?id=1&gclid=x&cat=b", true)]
+    [InlineData("https://news.example.com/news?ref=ABC", "https://news.example.com/news?ref=DEF", false)]
+    [InlineData("https://news.example.com/news?id=7", "https://news.example.com/news??id=7", false)]
+    [InlineData("https://news.example.com/a.aspx?id=4&id=7", "https://news.example.com/a.aspx?id=7&id=4", false)]
+    [InlineData("https://news.example.com/news?cat=1%26id=7", "https://news.example.com/news?cat=1&id=7", false)]
+    [InlineData("https://news.example.com/story/a%2Fb", "https://news.example.com/story/a/b", false)]
+    [InlineData("https://news.example.com/story/%e7%a4%be", "https://news.example.com/story/%E7%A4%BE", true)]
+    [InlineData("https://news.example.com/a.aspx?id=1", "https://news.example.com/a.aspx?id=2", false)]
+    [InlineData("https://news.example.com/a.aspx?id=1", "https://news.example.com/a.aspx", false)]
+    [InlineData("https://news.example.com/社會/1", "https://news.example.com/%E7%A4%BE%E6%9C%83/1", true)]
+    [InlineData("https://news.example.com/", "https://news.example.com/", false)]
+    public void The_query_names_the_article_and_a_home_page_is_none(string asked, string landed, bool same) => Assert.Equal(same, PageUrl.SameArticle(asked, landed));
+
+    [Theory]
+    [InlineData("https://global.factiva.com/redir/default.aspx?AN=EXAMPLE1", true)]
+    [InlineData("http://GLOBAL.factiva.com./a", true)]
+    [InlineData("https://news.example.com/global.factiva.com", false)]
+    public void A_host_that_opens_only_with_a_login_is_known(string url, bool closed) => Assert.Equal(closed, PageHosts.OpensOnlyWithLogin(url));
+
+    [Theory]
     [InlineData("https://news.example.com/a", true)]
     [InlineData("https://x.judicial.gov.tw/a", true)]
     [InlineData("https://news.example.com./a", true)]

@@ -3,6 +3,9 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
+using Aml.Core.Cases;
+using Aml.Core.Search;
+using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases;
 using Aml.Tests.Synthetic;
 using static Aml.Tests.ApiCalls;
@@ -44,6 +47,8 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>, IDispos
         var revision = await RevisionAsync(caseId, 1);
         Assert.Equal("PROBABLE_MATCH", revision.At("result/alerts/0/identity/decision"));
         Assert.Equal("score-proposal-0.4", revision.At("lineage/scorePolicyVersion"));
+        var behindLogin = TxtCaseReader.ReadFiles(files).ProfileNewsUrls().Select(url => new RequestedDocument(DocumentId.Of(url), null, DocumentOutcome.DocumentNotRead));
+        files = new(files) { [Contracts.Cases.CaseFiles.RequestedDocuments.FileName] = Contracts.Cases.CaseFiles.RequestedDocuments.Write([.. behindLogin]) };
         Assert.Equal(files.Select(f => (f.Key, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(f.Value))))).ToHashSet(),
             revision.NodeAt("lineage/inputFiles")!.AsArray().Select(f => (f.At("name")!, f.At("sha256")!)).ToHashSet());
     }

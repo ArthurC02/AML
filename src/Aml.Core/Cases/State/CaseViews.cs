@@ -24,7 +24,7 @@ public sealed record CaseDetail(
     [property: Description("案件")] CaseRecord Case,
     [property: Description("生效 revision 的完整紀錄；尚無生效 revision 時為 null")] AnalysisRecord? Effective,
     [property: Description("revision 清單的連結")] string Revisions,
-    [property: Description("讀取案件網址（pageUrls）的工作；案件沒有此工作時省略")] DocumentPinningJob? DocumentPinning = null);
+    [property: Description("讀取案件網址（pageUrls 與負面新聞名單的來源網址）的工作；案件沒有此工作時省略")] DocumentPinningJob? DocumentPinning = null);
 
 public sealed record PageUrlCounts(
     [property: Description("已讀完並固定為案件輸入的網頁數（PINNED）")] int Pinned,
@@ -38,9 +38,9 @@ public sealed record PageUrlCounts(
 public sealed record DocumentPinningJob(
     [property: Description("工作編號")] JobId JobId,
     [property: Description("工作所在的批次編號：工作為 DEAD_LETTER 時，以 POST /api/v1/batches/{batchId}/rerun 重新執行")] BatchId BatchId,
-    [property: Description("工作狀態：PENDING（等待執行，或網頁仍在讀取而延後）、RUNNING、SUCCEEDED、DEAD_LETTER；PENDING 與 RUNNING 表示仍有網頁在讀取")] string Status,
+    [property: Description("工作狀態：PENDING（等待執行，或網頁仍在讀取、公開資料平台無法使用而延後）、RUNNING、SUCCEEDED、DEAD_LETTER；PENDING 與 RUNNING 表示仍有網頁在讀取，或仍有新聞尚未判讀")] string Status,
     [property: Description("工作寫入的 revision；尚未完成或未寫入時為 null")] int? Revision,
-    [property: Description("最近一次的錯誤或延後代碼（如 CASE_DOCUMENTS_PENDING），見 /api/v1/codes；完成時為 null")] string? ErrorCode);
+    [property: Description("最近一次的錯誤或延後代碼（如 CASE_DOCUMENTS_PENDING、PLATFORM_UNAVAILABLE），見 /api/v1/codes；完成時為 null")] string? ErrorCode);
 
 public sealed record CaseSummary(
     [property: Description("案件編號")] CaseId CaseId,
@@ -58,7 +58,7 @@ public sealed record CaseSummary(
     [property: Description("缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵")] IReadOnlyList<ProfileKey>? NotEvaluatedProfiles,
     [property: Description("完整紀錄：生效 revision，沒有時為最新 revision")] string? Revision,
     [property: Description("revision 清單的連結")] string Revisions,
-    [property: Description("建立案件時收到的網址（pageUrls）：已固定、仍在讀取與未讀入的網頁數；只在建立案件的回應中")] PageUrlCounts? PageUrls = null,
+    [property: Description("案件網址（pageUrls 與負面新聞名單的來源網址）：已固定、仍在讀取與未讀入的網頁數；只在建立案件與重新分析的回應中")] PageUrlCounts? PageUrls = null,
     [property: Description("讀取案件網址的工作；案件沒有此工作時省略")] DocumentPinningJob? DocumentPinning = null,
     [property: Description("案件最近一次裁判書查詢未查到什麼；complete 為 false 時不得將 result 視為查無裁判書；從未查詢時省略")] LatestLookupState? JudgmentLookup = null,
     [property: Description("案件最近一次網頁搜尋未讀取什麼；不是 COMPLETED 或 documentsNotRead 大於 0 時，不得將 result 視為查無相關網頁；從未搜尋時省略")] LatestSearchState? WebSearch = null);
@@ -160,6 +160,7 @@ public static class CaseViews
         return CaseViewWords.CaseResult(ResultLabels.Of(effective.CaseResult), EnumCodes.Code(effective.CaseResult), effective.Revision)
             + CaseViewWords.AlertCount(alerts.Count) + string.Concat(byResult)
             + (effective.Result.DocumentsNotRead() is > 0 and var notRead ? CaseViewWords.DocumentsNotRead(effective.Result.RequestedDocuments!.Count, notRead) : "")
+            + CaseViewWords.Added(NotCheckedWords.Said(effective.Explanation.NewsNotRead()))
             + CaseViewWords.Added(NotCheckedWords.Said(effective.Result.JudgmentLookup))
             + CaseViewWords.Added(NotCheckedWords.Said(effective.Result.LatestSearch));
     }

@@ -14,7 +14,7 @@ What a Case is, how its analyses are kept, who may change it, and what its answe
 ## What starts an analysis
 
 - Every trigger is an event.
-- A new revision of a Case comes from an analysis request (the Case's creation, an authorized re-analysis, a batch item), from the pages a grounding search the Case asked for found or could not read, from what a judgment lookup of the Case found, could not check or found withdrawn, or from the pages of the Case's own URLs that were still being read when it was created.
+- A new revision of a Case comes from an analysis request (the Case's creation, an authorized re-analysis, a batch item), from the pages a grounding search the Case asked for found or could not read, from what a judgment lookup of the Case found, could not check or found withdrawn, or from the pages of the Case's own URLs that were still being read, or [news not read yet](screening-and-sources.md#news-not-read-yet), when it was created or re-analysed.
 - A re-analysis with identical inputs and policies makes a new revision.
 - A watchlist or source Profile's addition, change, removal or correction, a change of customer or related-party data or of a policy version starts nothing by itself.
 - The bank raises a new Case for such an event.
@@ -44,9 +44,9 @@ What a Case is, how its analyses are kept, who may change it, and what its answe
 |---|---|
 | `OPEN` | created; no analysis accepted yet |
 | `IN_REVIEW` | the published result contains at least one REVIEW or HIT pair, or lacks something else that `CLOSED` needs |
-| `CLOSED` | the published result has no REVIEW or HIT pair, and every NO_HIT relies on a validated automatic rule of the hard conflict gate or on the match weight's guarded NO_MATCH (`FS_WEIGHT_NO_MATCH`), and every page the Case named by URL was read into it |
+| `CLOSED` | the published result has no REVIEW or HIT pair, and every NO_HIT relies on a validated automatic rule of the hard conflict gate or on the match weight's guarded NO_MATCH (`FS_WEIGHT_NO_MATCH`) |
 
-- A page the Case named by URL that was not read into it (refused, failed, not there, not settled in time, or still being read) keeps the Case `IN_REVIEW` (user, 2026-12-23): the results do not change and the revision is complete and effective, and the Case's conclusion, explanation and report say how many of the named pages were not read. A page the grounding search found and did not read does not keep the Case open, but the conclusion, explanation and report say how many there were ([the found-page gate](screening-and-sources.md#the-found-page-gate)). Nor does an incomplete judgment lookup (*briefing*), and they say what it did not check ([judgments found by a lookup](screening-and-sources.md#judgments-found-by-a-lookup)).
+- A page not read does not keep a Case open ([user, 2026-12-27](../decisions.md#sources-and-list-types)), neither one of the Case's own URLs (`pageUrls` and the [source URLs](screening-and-sources.md#attached-urls) of its adverse-news Profiles) nor one the grounding search found: the pairs alone decide the status, and the conclusion, explanation and report say how many pages were not read. A page read later gives a new revision, which computes the status anew ([the found-page gate](screening-and-sources.md#the-found-page-gate)). Nor does an incomplete judgment lookup (*briefing*), and they say what it did not check ([judgments found by a lookup](screening-and-sources.md#judgments-found-by-a-lookup)).
 - A new analysis revision recomputes the status; an incomplete one leaves it as it was.
 - Every change of status records the analysis revision it is based on.
 
@@ -180,4 +180,5 @@ The nine fields of the bank's screening specification, in its order and wording:
 - A person a digest names has a part (suspect, victim, witness, official) only where a word written just before the name says so; without such a word the person has none: nobody is a suspect by default.
 - The report line and every event line of a digest's summary cite the news source `[S#]`.
 - Every phrase of a digest's summary is a slot of a cited sentence; nothing is reworded or added.
+- A digest may carry sentences of the article a language model pointed at for how, where or when the deed was done. They are no answers: each is shown as the article's own sentence, marked as the model's pointer, beside what the rules read, for the reviewer to read, and said of nobody. In the digest, an article that was not read is told apart from one in which nothing was found.
 - Where a digest's citation and summary are made: [contexts and boundaries](contexts-and-boundaries.md#list-data-that-leaves-with-a-case).

@@ -5,7 +5,7 @@ using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
-using Aml.Services.Cases.CaseJobs;
+using Aml.Services.Cases;
 using Aml.Services.Ports;
 
 namespace Aml.Tests.Unit.Cases;
@@ -18,18 +18,16 @@ public class RequestedDocumentsTests
     private static DocumentRecord Document(DocumentId id, DocumentStatus status) => new(id, "https://news.example.test/a", status, new DateTimeOffset(2026, 12, 9, 0, 0, 0, TimeSpan.Zero), null, null);
 
     [Theory]
-    [InlineData(false, null, false, "PENDING", null)]
-    [InlineData(false, null, true, "PENDING", "DOCUMENT_NOT_SETTLED")]
-    [InlineData(true, "READ", false, "READ", "PINNED")]
-    [InlineData(true, "READ", true, "READ", "PINNED")]
-    [InlineData(true, "REFUSED", false, "REFUSED", "DOCUMENT_NOT_READ")]
-    [InlineData(true, "FAILED", true, "FAILED", "DOCUMENT_NOT_READ")]
-    [InlineData(true, null, false, null, "DOCUMENT_NOT_READ")]
-    public void A_document_as_read_has_its_status_and_use(bool settled, string? stored, bool waitOver, string? status, string? use)
+    [InlineData(false, null, "PENDING", "DOCUMENT_NOT_SETTLED")]
+    [InlineData(true, "READ", "READ", "PINNED")]
+    [InlineData(true, "REFUSED", "REFUSED", "DOCUMENT_NOT_READ")]
+    [InlineData(true, "FAILED", "FAILED", "DOCUMENT_NOT_READ")]
+    [InlineData(true, null, null, "DOCUMENT_NOT_READ")]
+    public void A_document_as_read_has_its_status_and_use(bool settled, string? stored, string? status, string? use)
     {
         var document = stored is null ? null : Document(A, EnumCodes.ParseCode<DocumentStatus>(stored));
 
-        var requested = settled ? RequestedDocuments.Settled(A, document) : RequestedDocuments.Unsettled(A, waitOver);
+        var requested = settled ? RequestedDocuments.Settled(A, document) : RequestedDocuments.NotSettled(A);
 
         Assert.Equal((A, status, use), (requested.DocumentId, requested.Status is { } s ? EnumCodes.Code(s) : null, requested.Use is { } u ? EnumCodes.Code(u) : null));
     }
@@ -51,7 +49,7 @@ public class RequestedDocumentsTests
     {
         IReadOnlyList<RequestedDocument> documents = [new(A, DocumentStatus.Read, DocumentOutcome.Pinned), new(B, DocumentStatus.Pending), new(C, DocumentStatus.Pending, DocumentOutcome.DocumentNotSettled)];
 
-        Assert.Equal([B], RequestedDocuments.Pending(documents));
+        Assert.Equal([B], RequestedDocuments.Pending(documents).Select(p => p.DocumentId));
         Assert.Equal(new PageUrlCounts(1, 1, 1), PageUrlCounts.Of(documents));
     }
 
@@ -114,16 +112,9 @@ public class RequestedDocumentsTests
     }
 
     [Fact]
-    public void The_counts_of_a_case_input_are_none_without_urls()
-    {
-        Assert.Null(CaseDocumentsService.Counts(ListSearchFiles.Case("張文華")));
-        Assert.Equal(new PageUrlCounts(0, 1, 0), CaseDocumentsService.Counts(new Dictionary<string, string> { [CaseFiles.RequestedDocuments.FileName] = CaseFiles.RequestedDocuments.Write([new(A, DocumentStatus.Pending)]) }));
-    }
-
-    [Fact]
     public void The_job_that_pins_a_cases_documents_has_one_key_a_case()
     {
-        Assert.Equal(new IdempotencyKey("PIN_CASE_DOCUMENTS:case-1"), CaseDocumentsService.IdempotencyKey(new CaseId("case-1")));
+        Assert.Equal(new IdempotencyKey("PIN_CASE_DOCUMENTS:case-1"), CaseDocumentsJob.IdempotencyKey(new CaseId("case-1")));
     }
 
     [Theory]

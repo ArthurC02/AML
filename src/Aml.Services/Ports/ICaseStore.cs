@@ -10,7 +10,7 @@ public interface ICaseStore
 
     Task<CaseRecord?> GetAsync(CaseId caseId, CancellationToken ct);
 
-    Task<bool> AcceptAnalysisAsync(CaseRecord accepted, AnalysisRecord analysis, IReadOnlyDictionary<string, string>? files, CancellationToken ct);
+    Task<bool> AcceptAnalysisAsync(CaseRecord accepted, AnalysisRecord analysis, RevisionInput input, CancellationToken ct);
 
     Task<AnalysisRecord?> GetAnalysisAsync(CaseId caseId, int revision, CancellationToken ct);
 
@@ -20,5 +20,7 @@ public interface ICaseStore
 
     Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(CaseId caseId, CancellationToken ct);
 }
+
+public sealed record RevisionInput(IReadOnlyDictionary<string, string>? Files, NewJob? Next = null);
 
 public sealed record CaseQuery(string? SubjectRef, TriggerEventId? TriggerEventId);

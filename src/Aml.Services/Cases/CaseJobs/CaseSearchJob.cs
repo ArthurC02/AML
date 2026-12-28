@@ -37,13 +37,19 @@ internal sealed record SearchWrite(SettledSearch Settled, SearchWriteIntent? Ear
         Basis.Files.TryGetValue(DocumentSnapshots.FoundFileName(document.DocumentId), out var held) && held == DocumentSnapshots.Write(document, DocumentSnapshots.SearchId(held));
 }
 
+public sealed class SearchNotNeededException(CaseId caseId) : Exception($"Case {caseId} still waits for its pages, or came with news and is concluded: nothing is searched.");
+
 [method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected services of one job, each used by it")]
 public sealed class CaseSearchJob(SearchService searches, ISearchStore store, HeldDocuments heldDocuments, CaseDocumentReanalysis reanalysis, ICaseInputFiles caseFiles) : IJobHandler
 {
     public string JobType => JobTypes.SearchWeb;
 
-    public async Task<SearchRun?> SubmitAsync(CaseId caseId, CancellationToken ct) =>
-        await reanalysis.AnalyzedCaseAsync(caseId, ct).ConfigureAwait(false) is not null ? await searches.QueueAsync(caseId, ct).ConfigureAwait(false) : null;
+    public async Task<SearchRun?> SubmitAsync(CaseId caseId, CancellationToken ct)
+    {
+        if (await reanalysis.AnalyzedCaseAsync(caseId, ct).ConfigureAwait(false) is not { } analysed) return null;
+        if (await reanalysis.NeedsNoSearchAsync(analysed, ct).ConfigureAwait(false)) throw new SearchNotNeededException(caseId);
+        return await searches.QueueAsync(caseId, ct).ConfigureAwait(false);
+    }
 
     public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)
     {

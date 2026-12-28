@@ -1,8 +1,12 @@
+using System.Text.RegularExpressions;
+
 namespace Aml.Core.PublicTextReading.Documents;
 
-public static class PageUrl
+public static partial class PageUrl
 {
     public const int MaxLength = 2048;
+
+    private static readonly string[] SharingParts = ["fbclid", "gclid"], SameSitePrefixes = ["www.", "m."];
 
     public static (string? Canonical, string? Broken) Read(string? text)
     {
@@ -42,6 +46,23 @@ public static class PageUrl
         var host = url.HostNameType == UriHostNameType.IPv6 ? url.Host : url.IdnHost.TrimEnd('.');
         return $"{url.Scheme}://{host}{(url.IsDefaultPort ? "" : ":" + url.Port)}{url.AbsolutePath}{(query.Length > 0 ? "?" + query : "")}";
     }
+
+    public static bool SameArticle(string asked, string landed) => Article(asked) is { } article && article == Article(landed);
+
+    private static (string Host, string Path, string Query)? Article(string text)
+    {
+        if (Read(text).Canonical is not { } canonical) return null;
+        var url = new Uri(canonical);
+        var host = SameSitePrefixes.FirstOrDefault(p => url.Host.StartsWith(p, StringComparison.Ordinal)) is { } prefix ? url.Host[prefix.Length..] : url.Host;
+        var path = url.AbsolutePath.TrimEnd('/');
+        var query = string.Join('&', (url.Query.Length > 0 ? url.Query[1..] : "").Split('&').Where(p => p.Length > 0 && !SharingParts.Contains(p.Split('=')[0], StringComparer.OrdinalIgnoreCase)));
+        return path.Length + query.Length == 0 ? null : (host, InOneCase(path), InOneCase(query));
+    }
+
+    private static string InOneCase(string escaped) => Escape().Replace(escaped, octet => octet.Value.ToUpperInvariant());
+
+    [GeneratedRegex("%[0-9A-Fa-f]{2}")]
+    private static partial Regex Escape();
 }
 
 public static class DocumentProblems

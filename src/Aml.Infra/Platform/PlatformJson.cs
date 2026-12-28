@@ -18,7 +18,6 @@ internal static class PlatformJson
             PropertyNameCaseInsensitive = false,
             AllowDuplicateProperties = false,
             NumberHandling = JsonNumberHandling.Strict,
-            UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
             RespectNullableAnnotations = true,
             TypeInfoResolver = AmlJson.Options.TypeInfoResolver!.WithAddedModifier(RequireNotNullable),
         };

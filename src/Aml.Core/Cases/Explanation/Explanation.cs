@@ -67,6 +67,8 @@ public sealed record AlertExplanation(
 
     private const int MaxDecisiveEvidence = 3;
 
+    public UnreadNews? NewsNotRead() => NewsDigests.Select(digest => digest.NotRead).FirstOrDefault(unread => unread is not null);
+
     public IReadOnlyList<ListType> ConditionsHit() => [.. SourceConditions.Where(condition => condition.Status == ConditionStatus.Hit).Select(condition => condition.Type)];
 
     public IReadOnlyList<Evidence> DecisiveEvidence()
@@ -110,12 +112,14 @@ public sealed record ExplanationSource(
 public sealed record CaseExplanation(
     [property: Description("每組受檢對象與名單的解釋")] IReadOnlyList<AlertExplanation> Alerts,
     [property: Description("與前一個生效 revision 的差異；之前沒有生效的 revision 時為 null")] IReadOnlyList<PairChange>? ChangesFromPreviousRevision,
-    [property: Description("案件網址（pageUrls）中未讀入的網頁數，仍在讀取的也計入；大於 0 時案件不結案，沒有時省略；各頁見 result.requestedDocuments")] int? RequestedDocumentsNotRead = null,
+    [property: Description("案件網址（pageUrls 與負面新聞名單的來源網址）中未讀入的網頁數，仍在讀取的也計入；不影響結案，沒有時省略；各頁見 result.requestedDocuments")] int? RequestedDocumentsNotRead = null,
     [property: Description("裁判書查詢的說明：是否完整、缺漏原因、收集範圍與未比對的人數；案件未查詢裁判書時省略，結構化內容見 result.judgmentLookup")] string? JudgmentLookup = null,
     [property: Description("網頁搜尋的說明：最近一次搜尋保留的網頁有未讀取的頁數，不得視為查無相關網頁；都已讀取或沒有搜尋時省略，結構化內容見 result.latestSearch")] string? WebSearch = null)
 {
     [property: Description("儲存格式版本")]
     public int SchemaVersion { get; init; } = StoredFormat.Version;
+
+    public UnreadNews? NewsNotRead() => Alerts.Select(alert => alert.NewsNotRead()).FirstOrDefault(unread => unread is not null);
 }
 
 public static class SourceUse

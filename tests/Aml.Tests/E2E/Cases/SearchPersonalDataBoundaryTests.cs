@@ -39,7 +39,8 @@ public sealed class SearchPersonalDataBoundaryTests : IDisposable
 
     private static async Task<(string CaseId, string SearchId, JsonNode Run)> SearchedAsync(HttpClient client)
     {
-        var caseId = await client.PostAsJsonAsync("/api/v1/cases", MarkedCustomer.Case(), Ct).CreatedIdAsync();
+        var files = MarkedCustomer.Files().Where(file => !file.Key.StartsWith("新聞資訊_", StringComparison.Ordinal)).ToDictionary();
+        var caseId = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = MarkedCustomer.SubjectRef, triggerEventId = MarkedCustomer.TriggerId, files }, Ct).CreatedIdAsync();
         var searchId = (await client.PostAsync($"/api/v1/cases/{caseId}/searches", null, Ct).JsonAsync(HttpStatusCode.Accepted)).At("searchId")!;
         return (caseId, searchId, await client.FinishedRunAsync($"/api/v1/cases/{caseId}/searches/{searchId}"));
     }

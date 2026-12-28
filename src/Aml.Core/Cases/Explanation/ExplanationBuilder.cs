@@ -8,7 +8,12 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Core.Cases.Explanation;
 
-public sealed record AnalysedCase(CaseInput Input, CaseAnalysis Analysis, DateOnly AsOf, IdentityRules Rules);
+public sealed record AnalysedCase(CaseInput Input, CaseAnalysis Analysis, DateOnly AsOf, IdentityRules Rules)
+{
+    public IReadOnlyList<ReadArticle?> Articles(IReadOnlyList<IReadOnlyList<NewsDigest>> digests) =>
+        [.. Analysis.Alerts.Select(alert => alert.Profile.ProfileKey).Zip(digests).SelectMany(x => Input.NewsOf(x.First).Zip(x.Second, (item, digest) =>
+            x.First.IsDocumentFirm ? null : new ReadArticle(new(item.Text, item.PublishedOn, AsOf), digest.People, digest.Events)))];
+}
 
 public static class ExplanationBuilder
 {
@@ -30,7 +35,7 @@ public static class ExplanationBuilder
         var candidates = input.RowsOf(key);
         return new(index + 1, pair.SubjectLabel, key, profile.Names is [var name, ..] ? name : null,
             candidates.Select(r => r.MatchedName).Distinct().ToList(), candidates.Any(r => r.IsRca),
-            pair.Categories, alert.Conditions, pair.Supplied.News.Count > 0, pair.Comparison.Rows, RelatedParties(input.Subject, profile),
+            pair.Categories, alert.Conditions, pair.News.Count > 0, pair.Comparison.Rows, RelatedParties(input.Subject, profile),
             identity.Evidence.Values.Where(e => e.IsSupport).ToList(), identity.Evidence.Values.Where(e => e.Status == ComparisonStatus.Conflict).ToList(),
             [.. pair.Comparison.Unknown()], identity.HardConflict, identity.Stage3Row, DecisionContrast.Of(identity, pair.Supplied, analysed.Rules), identity.Decision,
             alert.PairResult, alert.ReviewPriority, alert.PairReasonCodes, alert.Leaning, alert.Disposition,

@@ -5,8 +5,7 @@ namespace Aml.Core.PublicTextReading.ProcedureEvents;
 
 internal sealed class NewsSentence(NewsText news, int start, int length)
 {
-    public const int CueWindow = 200;
-    private const int MaxQuote = 200;
+    public const int CueWindow = 200, MaxQuote = 200;
 
     private WrittenText? _text;
     private EventSlots? _slots;
@@ -20,7 +19,7 @@ internal sealed class NewsSentence(NewsText news, int start, int length)
     public EventSlots Slots => _slots ??= news.SlotsOf(Text);
     public List<(string Word, string? Category)> Offences => _offences ??= OffenceWords.Read(EventSlots.Head(Text));
 
-    private WrittenText Text => _text ??= news.Text.Part(start, length);
+    public WrittenText Text => _text ??= news.Text.Part(start, length);
 
     public List<NewsClause> Clauses => _clauses ??= [.. ReadClauses()];
     public List<NewsClause> AmountClauses => _amountClauses ??=

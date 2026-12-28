@@ -27,6 +27,10 @@ public static class PageHosts
 
     public static readonly IReadOnlyList<string> PublicSuffixes = [".com.tw", ".co.uk", ".com.cn", ".com.hk", ".co.jp"];
 
+    private static readonly string[] BehindLogin = ["global.factiva.com"];
+
+    public static bool OpensOnlyWithLogin(string canonicalUrl) => Allowed(canonicalUrl, BehindLogin);
+
     public static bool Allowed(string url, IReadOnlyCollection<string> entries)
     {
         if (PageUrl.Read(url).Canonical is not { } canonical) return false;

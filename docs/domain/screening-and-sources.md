@@ -238,6 +238,16 @@ The mapping applies to every mapped category whose flag is `MISSING`, and so to 
 - Only the legal stage changes; status, combination matrix and identity are untouched. A failure never blocks the analysis.
 - A batch job retries before writing when the condition is raised (HIT or UNKNOWN); a NOT_HIT condition keeps the indicator but is not retried, its stage being one no reviewer acts on.
 
+### News not read yet
+
+- The public-data platform being unavailable does not hold a Case ([user, 2026-12-27](../decisions.md#sources-and-list-types)): it is analysed with the list data, the customer data and the attached texts the bank holds, and what was not obtained is read later into a newer revision.
+- Attached news the platform did not read is news not read, which is neither a missing answer nor news without an event: its stage is UNKNOWN with `STAGE_NEWS_NOT_READ`, its digest is marked not read and names no person and no event, and its relevance stays undecided.
+- Only stage, relevance and digest are missing. The condition's status and the identity decision are what they are when the news is read, so an outage never makes a NOT_HIT or a NO_MATCH.
+- A page the platform could not be asked for is still being read, as one it is fetching.
+- The wait is bounded once for an analysis. When it ends the news is tried a last time; if the platform still does not answer, a last revision says that the wait is over, and nothing reads the news until the Case is analysed again.
+- A re-analysis during an outage takes a page it names again, by id or by URL, from the Case's latest input when it was read before: it is evidence the bank holds. A page not named again stays out.
+- The conclusion, the explanation and the report say whether the news is still to be read or was given up, never that nothing was found.
+
 ### The second look
 
 - One two-against-one case may decide: a second look is allowed only when both stage models answer with the same WANTED, INDICTED, DISMISSED, CONVICTED or ACQUITTED stage and the rules answer differently. The other kinds of disagreement and unanimous votes are untouched.
@@ -509,7 +519,13 @@ A pair whose result is REVIEW carries `SUBJECT_KEY_DATA_MISSING`, 資料不足, 
 - That exemption does not mean the full text was read or that the content supports identity.
 - A newly found URL is never marked as attached.
 - URL present, URL allowed and full text retrieved are recorded separately.
-- A Factiva redirect that does not open is recorded as attached but unread.
+- The source URLs of every list Profile of the Case with an ADVERSE_MEDIA condition, a Profile the list search found included, are read with the URLs the Case names (user, 2026-12-27). One that breaks a URL rule is left out and refuses nothing, since the caller did not write it.
+- A page read from a Profile's source URL is that Profile's attached news: its stage, digest and stated values are read as attached text's are. It is one alert, the Profile's: the people and firms on the page are not screened as candidates of their own, also when the Case names the same URL (*briefing*, 2026-12-27, not a user ruling).
+- It is that news only when it is still the page asked for: after redirects its path and the parts of its query are those of the URL asked for, as written and in the same order: `a%2Fb` is not `a/b`, and a repeated part may name another article when turned round. The scheme, a leading `www.` or `m.` of the host, a trailing slash and the parts that only say how a link was shared (`utm_…`, `fbclid`, `gclid`) do not count; `ref` and `from` do, since a site may name its article by them. A home page is never an article. Anything else (a section, search, consent or login page, an article whose address was renamed) is `NOT_THE_ARTICLE`: no news, no evidence of identity or stage, and its people are not screened. Reason: a dead article often lands on the home page, whose namesake's birth date would exclude the Profile wrongly.
+- A page that is the article but names no name of the Profile stays the Profile's news with its digest, and says nothing about the Profile: its stage is not read, no stated birth date, age or gender is taken, and its date is no evidence. Text the bank attached keeps the rule that an article naming nobody of the Profile is about him ([stage from attached news](../feature/watchlist-and-adverse-information.md#stage-from-attached-news)). Two Profiles with one URL are each read by their own names.
+- An article already attached as text under the same URL stays the text, and is neither fetched nor counted again. No likeness of texts is judged, so an article attached as text without its URL, and read from the Profile's source URL too, is two items.
+- A Profile whose page was not read is judged without it, and the Case says so as for a page it named by URL ([Case states](case-and-explanation.md#case-states)).
+- A Factiva link opens only with a subscriber's login, so it is never fetched: the login page read as news would be wrong evidence. It is recorded as attached but unread (`DOCUMENT_NOT_READ`), whoever gave it. The same holds for a page that redirected there, and for one pinned by its id or stored before: it is used as no evidence.
 
 ### Page judgment
 
@@ -563,7 +579,8 @@ A pair whose result is REVIEW carries `SUBJECT_KEY_DATA_MISSING`, 資料不足, 
 
 ### Page persons as candidates
 
-- A page person is a candidate for a Case when one of its unmasked written forms is EXACT against one of the screened subject's names by the identity's own [name comparison](../feature/identity-adjudication.md#name-comparison). A PARTIAL name or the reading key alone is no candidate.
+- A page that is a list Profile's [attached news](#attached-urls) gives no candidate of its own.
+- Any other page's person is a candidate for a Case when one of its unmasked written forms is EXACT against one of the screened subject's names by the identity's own [name comparison](../feature/identity-adjudication.md#name-comparison). A PARTIAL name or the reading key alone is no candidate.
 - A written form with a masking character (○ ◯) is not compared; a person with only masked forms is screened `PROFILE_MISSING` with `REDACTED_NAME` and is no candidate.
 - A page naming several people gives one source Profile per person. Only those whose names match the subject become alerts of that Case; the others stay on the document.
 - A person is never assigned the matched person's events: an event belongs to the persons the sentence makes its actor or object.

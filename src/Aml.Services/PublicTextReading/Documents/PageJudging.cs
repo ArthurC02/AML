@@ -16,7 +16,7 @@ public sealed class PageJudging(IPageJudge judge, TimeProvider clock, PageJudgme
         {
             ct.ThrowIfCancellationRequested();
             var left = deadline is { } due ? due - clock.GetUtcNow() - Margin : Timeout.InfiniteTimeSpan;
-            if (deadline is not null && left < StageModelCalls.MinCall) return Task.FromResult<PageJudgeAnswer?>(null);
+            if (deadline is not null && left < BudgetedCalls.MinCall) return Task.FromResult<PageJudgeAnswer?>(null);
             asked++;
             return judge.JudgeAsync(piece, left, ct);
         }, judge.Version).ConfigureAwait(false);

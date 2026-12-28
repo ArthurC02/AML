@@ -92,7 +92,6 @@ public sealed class CaseRefusalsApiTests(ApiHost api) : IClassFixture<ApiHost>, 
     [InlineData("cases/unknown/revisions", "NOT_FOUND")]
     [InlineData("cases/unknown/revisions/1", "NOT_FOUND")]
     [InlineData("cases/unknown/report", "NOT_FOUND")]
-    [InlineData("cases/unknown/report?view=table", "INVALID_REQUEST")]
     [InlineData("cases/unknown/report?format=docx", "INVALID_REQUEST")]
     [InlineData("cases?subjectRef=s", "HTTP_ERROR", HttpStatusCode.MethodNotAllowed)]
     [InlineData("profiles/unknown", "NOT_FOUND")]

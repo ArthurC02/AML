@@ -7,6 +7,7 @@ using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Documents;
+using Dapper;
 
 namespace Aml.Tests.Architecture.Cases;
 
@@ -91,26 +92,88 @@ public sealed class CaseDocumentsRetryTests : CaseDocumentsTestBase
         Assert.Equal(2, (await _service.JobAsync(caseId, Ct))!.Revision);
     }
 
-    private Task<CaseRecord?> ReplaceInputAsync(CaseId caseId) => _caseService.ReanalyzeAsync(caseId, TxtCaseReader.ReadFiles(ListSearchFiles.Case(Name)), Ct, ListSearchFiles.Case(Name));
+    private Task<CaseRecord?> ReplaceInputAsync(CaseId caseId, IReadOnlyDictionary<string, string>? files = null) =>
+        _caseService.ReanalyzeAsync(caseId, TxtCaseReader.ReadFiles(files ?? ListSearchFiles.Case(Name)), Ct, files ?? ListSearchFiles.Case(Name));
+
+    private async Task AskAgainAsync(CaseId caseId, params int[] urls)
+    {
+        var received = (await _service.ReceiveAsync([PageUrls.Read([.. urls.Select(Url)])], null, Ct))[0];
+        var files = ListSearchFiles.Case(Name).Concat(received).ToDictionary();
+        await _caseService.ReanalyzeAsync(caseId, TxtCaseReader.ReadFiles(files), Ct, files);
+    }
 
     [Fact]
-    public async Task A_case_whose_input_was_replaced_while_the_job_waited_takes_the_documents_into_its_latest_input()
+    public async Task A_page_the_replaced_input_no_longer_asks_for_does_not_come_back()
     {
         Serve(1);
         var caseId = await CreateAsync([1]);
         var job = await PayloadAsync();
         await Assert.ThrowsAsync<DocumentsPendingException>(() => _service.RunAsync(job, NoWrite, lastAttempt: false, Ct));
         await ReplaceInputAsync(caseId);
-        Assert.Null((await RevisionAsync(caseId, 2)).Result.RequestedDocuments);
 
         var done = await RunUntilDoneAsync(Worker(), caseId);
 
-        Assert.Equal((JobStatus.Succeeded, 3), (done.Status, done.AnalysisRevision));
-        var third = await RevisionAsync(caseId, 3);
-        Assert.Equal([(Id(1), Pinned)], Requested(third));
-        Assert.Equal([Id(1)], Read(third));
-        string[] expected = [.. ListSearchFiles.Case(Name).Keys, DocumentSnapshots.FileName(Id(1)), Contracts.Cases.CaseFiles.RequestedDocuments.FileName];
-        Assert.Equal(expected.Order(StringComparer.Ordinal), (await _cases.LatestInputAsync(caseId, Ct))!.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal((JobStatus.Succeeded, (int?)null, 2), (done.Status, done.AnalysisRevision, await CurrentRevisionAsync(caseId)));
+        var latest = await RevisionAsync(caseId, 2);
+        Assert.Equal((null, null), (latest.Result.RequestedDocuments, latest.Result.Documents));
+        Assert.Equal(ListSearchFiles.Case(Name).Keys.Order(StringComparer.Ordinal), (await _cases.LatestInputAsync(caseId, Ct))!.Keys.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_page_asked_for_later_waits_its_own_time_out()
+    {
+        Serve(2);
+        var caseId = await CreateAsync([1]);
+        await HoldAsync(JobTypes.PinCaseDocuments);
+        _clock.Advance(TimeSpan.FromMinutes(59));
+        await AskAgainAsync(caseId, 2);
+        await HoldAsync(JobTypes.FetchPage);
+
+        _clock.Advance(TimeSpan.FromMinutes(59));
+        await DueAsync(JobTypes.PinCaseDocuments, _clock.GetUtcNow());
+        await Worker().RunOnceAsync(Ct);
+        Assert.Equal((JobStatus.Pending, CaseDocumentsService.DocumentsPending, 2), ((await JobAsync(caseId))!.Status, (await JobAsync(caseId))!.ErrorCode, await CurrentRevisionAsync(caseId)));
+
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        await RunUntilDoneAsync(Worker(), caseId);
+        Assert.Equal([(Id(2), "PENDING DOCUMENT_NOT_SETTLED")], Requested(await RevisionAsync(caseId, 3)));
+    }
+
+    [Fact]
+    public async Task A_page_asked_for_while_the_earlier_job_is_finishing_has_a_job_of_its_own()
+    {
+        Serve(1, 2);
+        var caseId = await CreateAsync([1]);
+        var earlier = (await JobAsync(caseId))!.JobId;
+        await HoldAsync(JobTypes.PinCaseDocuments);
+        await Worker().RunOnceAsync(Ct);
+        await DueAsync(JobTypes.PinCaseDocuments, _clock.GetUtcNow());
+        var finishing = new ScriptedQueue(_jobs);
+        finishing.BeforeComplete(async () =>
+        {
+            Assert.Equal((2, JobStatus.Running), (await CurrentRevisionAsync(caseId), (await JobAsync(caseId))!.Status));
+            await AskAgainAsync(caseId, 1, 2);
+        });
+
+        await Worker(queue: finishing).RunOnceAsync(Ct);
+        Assert.Equal([(Id(1), Pinned), (Id(2), Pending)], Requested(await RevisionAsync(caseId, 3)));
+        var done = await RunUntilDoneAsync(Worker(), caseId);
+
+        Assert.NotEqual(earlier, done.JobId);
+        Assert.Equal((JobStatus.Succeeded, 4), (done.Status, done.AnalysisRevision));
+        Assert.Equal([(Id(1), Pinned), (Id(2), Pinned)], Requested(await RevisionAsync(caseId, 4)));
+    }
+
+    [Fact]
+    public async Task A_revision_that_leaves_a_page_pending_is_not_written_without_its_job()
+    {
+        var caseId = await CreateAsync([]);
+        await using (var c = await _db.OpenAsync(Ct))
+            await c.ExecuteAsync("CREATE TRIGGER stop BEFORE INSERT ON job WHEN NEW.job_type = 'PIN_CASE_DOCUMENTS' BEGIN SELECT RAISE(ABORT, 'stopped'); END");
+
+        await Assert.ThrowsAnyAsync<Exception>(() => AskAgainAsync(caseId, 1));
+
+        Assert.Equal((1, null), (await CurrentRevisionAsync(caseId), await JobAsync(caseId)));
     }
 
     private sealed class WriteAfterCaseRead(ICaseStore inner) : ICaseStore
@@ -128,8 +191,8 @@ public sealed class CaseDocumentsRetryTests : CaseDocumentsTestBase
 
         public Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(CaseId caseId, CancellationToken ct) => inner.LatestInputAsync(caseId, ct);
         public Task<CaseRecord> CreateAsync(CaseRecord record, CancellationToken ct) => inner.CreateAsync(record, ct);
-        public Task<bool> AcceptAnalysisAsync(CaseRecord accepted, AnalysisRecord analysis, IReadOnlyDictionary<string, string>? files, CancellationToken ct) =>
-            inner.AcceptAnalysisAsync(accepted, analysis, files, ct);
+        public Task<bool> AcceptAnalysisAsync(CaseRecord accepted, AnalysisRecord analysis, RevisionInput input, CancellationToken ct) =>
+            inner.AcceptAnalysisAsync(accepted, analysis, input, ct);
         public Task<AnalysisRecord?> GetAnalysisAsync(CaseId caseId, int revision, CancellationToken ct) => inner.GetAnalysisAsync(caseId, revision, ct);
         public Task<IReadOnlyList<RevisionLine>> RevisionsAsync(CaseId caseId, CancellationToken ct) => inner.RevisionsAsync(caseId, ct);
         public Task<IReadOnlyList<CaseRecord>> SearchAsync(CaseQuery query, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct) => inner.SearchAsync(query, after, limit, ct);
@@ -142,10 +205,11 @@ public sealed class CaseDocumentsRetryTests : CaseDocumentsTestBase
         var racing = new WriteAfterCaseRead(_cases);
         var service = Service(_documents, racing);
         var caseId = await CreateAsync([1], service);
+        var keptFiles = await _cases.LatestInputAsync(caseId, Ct);
         await HoldAsync(JobTypes.PinCaseDocuments);
         await Worker(service).RunOnceAsync(Ct);
         var job = await PayloadAsync();
-        racing.Arm(() => ReplaceInputAsync(caseId));
+        racing.Arm(() => ReplaceInputAsync(caseId, keptFiles));
 
         await Assert.ThrowsAsync<CaseInputSupersededException>(() => service.RunAsync(job, NoWrite, lastAttempt: false, Ct));
         Assert.Equal(2, await CurrentRevisionAsync(caseId));

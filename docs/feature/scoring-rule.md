@@ -127,8 +127,8 @@ Each alert of the explanation carries `evidenceScore`, built by `ScoringRule` in
 - `identity`: `items`, one per evidence group: `of` (the group), `code` (null where the proposal gives no points), `points`, `source`, `reliability`, `status`, `level`, `direction` and `sources` (the documents the evidence rests on, as `Evidence.Sources` gives them); `applied`, the notes above by code (the concluding rule first); `total`;
 - `conditions`: one per source condition: `type`, `items`, `applied`, `total`.
 
-The lineage records `scorePolicyVersion`; the [Case report](pipeline-api-and-batch.md#case-report) has a 證據分數 table with one row per item (問題 `IDENTITY` or the list type), its note in the 說明 table (表．證據分數), and the identity sum and notes in the 警示 table. Computing it costs about 1% of an alert's analysis, so it is built eagerly. `alert_evidence` does not carry the points.
+The lineage records `scorePolicyVersion`; the [Case report](pipeline-api-and-batch.md#case-report) does not show the score. Computing it costs about 1% of an alert's analysis, so it is built eagerly. `alert_evidence` does not carry the points.
 
-The `SCORE_*` codes (kind `SCORE`) are in the code catalog, with each row's source kind (kind `SCORE_SOURCE`: `OFFICIAL_LIST`, `ALLOWLISTED_NEWS`) and the report's `IDENTITY` marker (kind `SCORE_SUBJECT`); each note's text says what it tells the reader and that it changes no result. Each row otherwise reuses the evidence's own code (`UNIQUE_IDENTIFIER_AGREEMENT`, `NEWS_BIRTH_DATE_AGREES` …).
+The `SCORE_*` codes (kind `SCORE`) are in the code catalog, with each row's source kind (kind `SCORE_SOURCE`: `OFFICIAL_LIST`, `ALLOWLISTED_NEWS`); each note's text says what it tells the reader and that it changes no result. Each row otherwise reuses the evidence's own code (`UNIQUE_IDENTIFIER_AGREEMENT`, `NEWS_BIRTH_DATE_AGREES` …).
 
 Tests: `ScoringRuleTests` and `ConditionScoreTests` hold every cell of the proposal table, `EvidenceScoreTests` the Golden Case accounts and the stored format. No test re-scores stored revisions.

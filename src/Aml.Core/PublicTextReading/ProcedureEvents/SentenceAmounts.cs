@@ -2,8 +2,10 @@ using Aml.Core.PublicTextReading.NamedPersons;
 
 namespace Aml.Core.PublicTextReading.ProcedureEvents;
 
-internal sealed record Telling(NewsClause Clause, EventTrigger Trigger, List<Mention> Owners, NewsCertainty Certainty)
+internal sealed record Telling(NewsClause Clause, EventTrigger Trigger, List<Mention> Owners, NewsCertainty Certainty, OwnerBasis Basis)
 {
+    public EventEvidence Evidence => new(Clause.Sentence, Clause.Start + Trigger.At, Clause.Start + Trigger.End, Trigger.Type, Certainty, Owners, Basis);
+
     public string Whose => Owners.Count > 0 ? string.Join('|', Owners.Select(o => o.Key)) : $"{Clause.Start + Trigger.At}";
 }
 

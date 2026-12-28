@@ -31,7 +31,7 @@ public sealed class SearchesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var get = (string)paths["/api/v1/cases/{caseId}/searches/{searchId}"]!["get"]!["description"]!;
         var post = (string)paths["/api/v1/cases/{caseId}/searches"]!["post"]!["description"]!;
         var codes = Enum.GetValues<SearchQueryOutcome>().Select(EnumCodes.Code).Concat(Enum.GetValues<SearchResultOutcome>().Select(EnumCodes.Code))
-            .Concat(Enum.GetValues<DocumentOutcome>().Select(EnumCodes.Code)).Concat(Enum.GetValues<SearchRunStatus>().Select(EnumCodes.Code));
+            .Concat(Enum.GetValues<DocumentOutcome>().Where(use => use != DocumentOutcome.NotTheArticle).Select(EnumCodes.Code)).Concat(Enum.GetValues<SearchRunStatus>().Select(EnumCodes.Code));
         Assert.DoesNotContain("DIGIT_RUN", get + post, StringComparison.Ordinal);
         Assert.All(codes, code => Assert.Contains(code, get, StringComparison.Ordinal));
         Assert.Contains("Search:MaxWaitMinutes", post, StringComparison.Ordinal);

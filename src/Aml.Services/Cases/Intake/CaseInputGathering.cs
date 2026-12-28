@@ -49,6 +49,8 @@ public sealed class CaseInputGathering(IPublicDocuments documents, ListService l
         return searched;
     }
 
+    public IReadOnlyList<string> ProfileNewsUrls(BatchItemRequest item) => ReadOrNull(item.Files)?.ProfileNewsUrls() ?? [];
+
     private CaseInput? ReadOrNull(IReadOnlyDictionary<string, string> files)
     {
         try

@@ -2,6 +2,7 @@ using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Hosting.Host;
 using Aml.Infra.PublicTextReading.Platform;
 using Aml.Services.Ports;
+using Aml.Services.PublicTextReading.Stages;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -20,7 +21,7 @@ public sealed class PlatformCompositionTests(ApiHost api) : IClassFixture<ApiHos
         });
 
         Assert.Empty(host.Services.GetServices<IStageReader>());
-        Assert.IsType<PlatformNewsStageReadings>(host.Services.GetRequiredService<Core.PublicTextReading.INewsStageReadings>());
+        Assert.IsType<KeptReadings>(host.Services.GetRequiredService<Core.PublicTextReading.INewsStageReadings>());
     }
 
     [Fact]
@@ -45,7 +46,6 @@ public sealed class PlatformCompositionTests(ApiHost api) : IClassFixture<ApiHos
     {
         using var host = api.WithWebHostBuilder(b => b.UseSetting("Platform:Url", "http://platform.test"));
 
-        Assert.IsType<PlatformNewsStageReadings>(host.Services.GetRequiredService<Core.PublicTextReading.INewsStageReadings>());
         var chain = new List<HttpMessageHandler>();
         for (HttpMessageHandler? h = host.Services.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(PlatformNewsStageReadings.HttpClientName); h is not null;
             h = (h as DelegatingHandler)?.InnerHandler)

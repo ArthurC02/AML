@@ -103,6 +103,7 @@ public static class HostSetup
                 if (!host.KnowsRequestsById) return;
                 activity.SetTag("url.path", null);
                 activity.SetTag(PlatformRequestIds.Tag, RequestLineLogging.RequestId(request));
+                activity.SetTag(RequestLineLogging.CallerTag, request.Caller());
             }).AddSource(AmlTelemetry.Name))
             .WithMetrics(m => m.AddAspNetCoreInstrumentation().AddMeter(AmlTelemetry.Name))
             .WithLogging();

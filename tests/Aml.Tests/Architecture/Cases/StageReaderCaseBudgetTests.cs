@@ -82,7 +82,7 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
         var attempt = 0;
         var llm = Answering(clock, () => answersOnAttempt3 && attempt == 3);
         var service = TestCases.Service(_cases, clock, new FakeStageReader("classifier", LegalStage.Indicted), llm);
-        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), clock, TestCases.AnalysisJob(_db, service, new FakeCaseInputFiles(_ => ThreeAlerts())));
+        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), clock, TestCases.AnalysisJob(service, new FakeCaseInputFiles(_ => ThreeAlerts())));
         var batch = new BatchService(_jobs, clock);
         var b = await batch.SubmitAsync([new BatchItemRequest("s-retry-" + answersOnAttempt3, "e-retry", new Dictionary<string, string>())], ct);
 

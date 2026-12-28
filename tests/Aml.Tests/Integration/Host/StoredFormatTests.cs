@@ -4,7 +4,7 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.Cases.Persistence;
-using Aml.Services.Cases.CaseJobs;
+using Aml.Services.Cases;
 using Aml.Services.PublicTextReading.Documents;
 using Aml.Services.Search;
 using Dapper;
@@ -56,16 +56,16 @@ public sealed class StoredFormatTests : IDisposable
     [Theory]
     [InlineData(typeof(PageJob), $$"""{"documentId":"{{P1}}","url":"https://example.test/a"}""")]
     [InlineData(typeof(SearchJob), """{"searchId":"s1"}""")]
-    [InlineData(typeof(CaseDocumentsJob), $$"""{"caseId":"c1","documentIds":["{{P1}}","{{P2}}"],"requestedAt":"2026-12-01T00:00:00+00:00"}""")]
+    [InlineData(typeof(CaseDocumentsJob), $$"""{"caseId":"c1","documentIds":["{{P1}}","{{P2}}"]}""")]
     public void A_stored_job_payload_reads_back_and_writes_the_same_bytes(Type type, string payload) =>
         Assert.Equal(payload, JsonSerializer.Serialize(JsonSerializer.Deserialize(payload, type, AmlJson.Options), type, AmlJson.Options));
 
     [Fact]
     public void A_stored_documents_file_of_a_Case_reads_back_and_writes_the_same_bytes()
     {
-        const string file = $$"""[{"documentId":"{{P1}}","status":"PENDING"},{"documentId":"{{P2}}","status":"READ"}]""";
+        const string file = $$"""[{"documentId":"{{P1}}","status":"PENDING","askedAt":"2026-12-01T00:00:00+00:00"},{"documentId":"{{P2}}","status":"READ"}]""";
         var documents = CaseFiles.RequestedDocuments.Read(file);
-        Assert.Equal([new RequestedDocument(DocumentId.Parse(P1), DocumentStatus.Pending), new RequestedDocument(DocumentId.Parse(P2), DocumentStatus.Read)], documents);
+        Assert.Equal([new RequestedDocument(DocumentId.Parse(P1), DocumentStatus.Pending, AskedAt: new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero)), new RequestedDocument(DocumentId.Parse(P2), DocumentStatus.Read)], documents);
         Assert.Equal(file, CaseFiles.RequestedDocuments.Write(documents));
     }
 }

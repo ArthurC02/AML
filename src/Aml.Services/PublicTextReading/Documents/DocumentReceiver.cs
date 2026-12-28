@@ -32,8 +32,9 @@ public static class DocumentReceiving
     public static async Task<Dictionary<DocumentId, DocumentRecord?>> SettleAsync(this IPublicDocuments documents, IEnumerable<DocumentId> documentIds, TimeSpan wait, CancellationToken ct)
     {
         var found = new Dictionary<DocumentId, DocumentRecord?>();
-        await foreach (var each in documents.GetAllAsync([.. documentIds.Distinct()], wait, ct).ConfigureAwait(false))
-            found[each.DocumentId] = each.Record;
+        var parts = documentIds.Distinct().Chunk(IPublicDocuments.MaxWaitedDocumentIds)
+            .Select((part, i) => documents.GetAllAsync(part, i == 0 ? wait : TimeSpan.Zero, ct)).ToAsyncEnumerable();
+        await foreach (var each in parts.SelectMany(part => part).ConfigureAwait(false)) found[each.DocumentId] = each.Record;
         return found;
     }
 }

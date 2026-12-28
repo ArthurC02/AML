@@ -7,6 +7,7 @@ namespace Aml.Core.PublicTextReading;
 public static class NewsStages
 {
     public const string NewsItemsDiffer = "STAGE_NEWS_ITEMS_DIFFER";
+    public const string NewsNotRead = "STAGE_NEWS_NOT_READ";
 
     public static readonly IReadOnlySet<string> ReasonCodes =
         new HashSet<string>([StageVote.ReadersDisagree, StageVote.ReaderNoAnswer, NewsItemsDiffer, StageBasis.SecondLookConfirmed], StringComparer.Ordinal);

@@ -6,6 +6,7 @@ using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.Lookups;
 using Aml.Core.PublicTextReading.NamedPersons;
@@ -25,7 +26,7 @@ public sealed record CodeEntry(string Code, string Kind, string Name, string Des
 
 public static class CodeCatalog
 {
-    public const string Version = "codes-78";
+    public const string Version = "codes-84";
 
     private const string Sources = "docs/feature/external-sources.md";
     private const string Lookup = Sources + "#the-judgment-lookup-of-a-case";
@@ -86,6 +87,9 @@ public static class CodeCatalog
         [typeof(NewsSource)] = "NEWS_SOURCE",
         [typeof(NewsMatch)] = "NEWS_MATCH",
         [typeof(NewsActorBlank)] = "NEWS_ACTOR_BLANK",
+        [typeof(UnreadNews)] = "UNREAD_NEWS",
+        [typeof(ArticleFactKind)] = "ARTICLE_FACT",
+        [typeof(ArticleFactDrop)] = "ARTICLE_FACT_DROPPED",
         [typeof(NewsParty)] = "NEWS_PARTY",
         [typeof(PersonReadBy)] = "DOCUMENT_PERSON_READ_BY",
         [typeof(PageJudgmentStatus)] = "PAGE_JUDGMENT_STATUS",
@@ -184,7 +188,6 @@ public static class CodeCatalog
         ("SCORE", "SCORE_CONDITION_STAGE_UNKNOWN", "法律階段未知，條件 UNKNOWN", "證據分數（評分規則提案，未核准；只說明證據，不判定）：來源人物的法律階段為 UNKNOWN（讀取者不一致或模型回答缺值），或網頁所列公司的階段未讀（DOCUMENT_FIRM_STAGE_NOT_READ），條件依規則為 UNKNOWN，不計分、不會降為 NOT_HIT。", "ScoringRule.Condition", Scoring + "#condition-score"),
         ("SCORE_SOURCE", "OFFICIAL_LIST", "名單", "證據分數的來源種類：值來自名單記錄本身（Profile 欄位），可信度 1.0。", "ScoringRule.Identity", Scoring + "#proposal-table"),
         ("SCORE_SOURCE", "ALLOWLISTED_NEWS", "新聞", "證據分數的來源種類：值來自來源文件（附加新聞、收到的網頁或查詢到的裁判書），可信度 0.6；附加新聞未記錄它是新聞稿或判決，一律以此計。", "ScoringRule.Identity", Scoring + "#proposal-table"),
-        ("SCORE_SUBJECT", "IDENTITY", "身分", "證據分數的問題欄：此列屬於身分（是否同一人）的證據；名單條件的列在此欄寫名單類型。", "CaseReport", Scoring + "#explanation"),
         ("PAIR_REASON", "SOURCE_CONDITION_UNKNOWN", "名單條件未知", "名單條件無法確定（UNKNOWN）；身分 NO_MATCH 時為 NO_HIT（各名單類型皆同），否則為 REVIEW。", "AssessmentPolicy.Assess", Api + "#combination-matrix"),
         ("PAIR_REASON", "ATTACHED_NEWS_DISAGREES_WITH_PROFILE", "附加新聞與名單記錄不一致", "附加新聞在名單人物姓名旁所載的出生日期或性別與客戶不同，而名單本身的欄位與客戶相符：兩個來源互相不一致，新聞可能不是這位名單人物的。身分判斷不變；PROBABLE_MATCH 的複核優先序由 HIGH 降為 NORMAL（Sanction 仍為 HIGH）。", "AssessmentPolicy.Assess", Identity + "#birth-date-and-gender-stated-in-a-source"),
         ("PAIR_REASON", AssessmentPolicy.ReviewLeansNoMatch, "傾向不符合", $"對外結果為待審核（REVIEW）、寫成「{ResultLabels.ReviewLeaningNoMatch}」的組合：身分判斷為 REVIEW 並帶 EVIDENCE_AGAINST_WITHOUT_SUPPORT（有不利事實且無支持），且至少一項名單條件為 HIT 或 UNKNOWN、每一項這樣的條件都是負面新聞。結果仍為待審核，不是判定，不計入已判定率；複核優先序與 Case 結果不變，仍由人員複核。PROBABLE_MATCH、沒有可比對的事實，或有 Sanction、PEP、RCA 等其他名單類型的條件時，不帶此碼。只由規則給出，證據分數不給。", "AssessmentPolicy.Assess", LeaningDoc),
@@ -220,6 +223,7 @@ public static class CodeCatalog
         ("CONDITION_REASON", "RCA_OUTSIDE_STATUTORY_SCOPE", "RCA 超出法定範圍", "關係不在法定 RCA 範圍內。", "SourceConditions.Determine", Watchlist + "#rca-relationship-scope"),
         ("CONDITION_REASON", StageVote.ReadersDisagree, "法律階段讀取者不一致", "有回答的法律階段讀取者讀出的階段不同。只設定一個模型時取規則的階段；設定兩個模型時，未經第二次判讀確認的不一致，須自行閱讀新聞判斷階段。各方讀出的階段見 stageReaders。", "StageVote.Decide", Watchlist + "#three-readers"),
         ("CONDITION_REASON", StageVote.ReaderNoAnswer, "法律階段模型回答缺值", "初次投票的模型回答缺值，或第二次判讀的呼叫失敗、逾時或時間用盡。缺值不以其他讀取者或規則補上，階段為 UNKNOWN；單則新聞的第二次判讀缺值保留原投票依據。缺值者列在 stageReaders 中，沒有階段（與回答 UNKNOWN 不同）。條件為 HIT 或 UNKNOWN 時，批次工作先重試，最後一次嘗試才寫入；NOT_HIT 條件照樣標示，但不重試。", "StageVote.Decide", Watchlist + "#three-readers"),
+        ("CONDITION_REASON", NewsStages.NewsNotRead, "附加新聞未判讀", "公開資料平台無法使用，此名單的新聞沒有讀出法律階段與摘要；階段為 UNKNOWN，條件狀態不變，不代表新聞沒有負面事件。仍待補讀或等待時限已過，見 newsDigests 的 notRead（UNREAD_NEWS）。", "CaseReading", Screening + "#news-not-read-yet"),
         ("CONDITION_REASON", NewsStages.NewsItemsDiffer, "各則附加新聞的法律階段不同", "名單附有多則新聞，各則分別讀出（規則，設定模型時與模型表決）的法律階段不同；不以其中一則為準，階段為 UNKNOWN、無依據，交複核人員判讀。讀不出階段的新聞不算。", "NewsStages.Read", Watchlist + "#several-news-items"),
         ("PEP_TYPE", "PEP_FAMILY", "PEP 家屬", "名單類別表明為 PEP 的家庭成員。", "PepScope.PepType", Screening + "#pep-and-rca-condition"),
         ("PEP_TYPE", "PEP_CLOSE_ASSOCIATE", "PEP 密切關係人", "名單類別表明為 PEP 的密切關係人。", "PepScope.PepType", Screening + "#pep-and-rca-condition"),
@@ -344,8 +348,8 @@ public static class CodeCatalog
         ("PAIR_CHANGE", "IDENTITY_CHANGED", "身分判定變更", "此名單組合的身分判斷改變；變更前後為身分判斷代碼。", "RevisionChanges.Compare", Api + "#explanation-contents"),
         ("PAIR_CHANGE", "REASONS_CHANGED", "理由變更", "此名單組合的理由碼改變；變更前後為以逗號連接的理由碼。", "RevisionChanges.Compare", Api + "#explanation-contents"),
         ("CASE_STATUS", "OPEN", "開啟", "案件已建立，尚無被採用的分析。", "CaseRecord.Opened", CaseStates),
-        ("CASE_STATUS", "IN_REVIEW", "審查中", "生效結果至少有一個結果為 REVIEW 或 HIT 的組合，有 NO_HIT 不是依可自動排除的規則判定，或案件給的網址（pageUrls）有網頁未讀入（DOCUMENT_NOT_READ、DOCUMENT_NOT_SETTLED 或仍在讀取）。", "CaseRecord.Accept", CaseStates),
-        ("CASE_STATUS", "CLOSED", "已結案", "生效結果沒有 REVIEW 或 HIT 的組合，每個 NO_HIT 都依已驗證的硬衝突規則或比對權重的 NO_MATCH 判定，且案件給的網址（pageUrls）每頁都已讀入（PINNED）。", "CaseRecord.Accept", CaseStates),
+        ("CASE_STATUS", "IN_REVIEW", "審查中", "生效結果至少有一個結果為 REVIEW 或 HIT 的組合，或有 NO_HIT 不是依可自動排除的規則判定。", "CaseRecord.Accept", CaseStates),
+        ("CASE_STATUS", "CLOSED", "已結案", "生效結果沒有 REVIEW 或 HIT 的組合，且每個 NO_HIT 都依已驗證的硬衝突規則或比對權重的 NO_MATCH 判定；案件網址有網頁未讀入時仍可結案，未讀入的頁數另行列出。", "CaseRecord.Accept", CaseStates),
         ("SENSITIVITY", "PERSONAL", "個人資料", "x-sensitivity：姓名、出生與死亡日期、地址，以及引用它們的文字。", "CaseSchemas", Api + "#published-schemas"),
         ("SENSITIVITY", "IDENTIFIER", "識別碼", "x-sensitivity：證件與識別碼號碼，不論是否遮罩；可能存放這類號碼的欄位亦同。", "CaseSchemas", Api + "#published-schemas"),
         ("ASSUMPTION", "AGREE", "假設相符", "若條件改變：假設同類證件或完整出生日期可比對且相符時，身分判斷會移到哪一列。", "DecisionContrast", WouldChange),
@@ -392,6 +396,7 @@ public static class CodeCatalog
         WebSearchCodes.NotConfiguredEntry,
         WebSearchCodes.UnavailableEntry,
         WebSearchCodes.RejectedEntry,
+        ("PROBLEM", "SEARCH_NOT_NEEDED", "目前不需網路搜尋", "案件要求的網頁仍在讀取（讀完後再送），或案件已附新聞（全文或網址）、網頁都已讀入且最新分析的每個組合都已判定（409）；未排入工作，不產生搜尋費用。", "CaseSearchJob.SubmitAsync", Sources + "#grounding-search-source-3"),
         ("PROBLEM", "LOOKUP_NOT_CONFIGURED", "未設定裁判書查詢", "此主機沒有設定公開資料平台（Platform:Url），無法查詢裁判書（501）；未排入工作，不表示查無裁判書。", "CaseLookupsEndpoints", Lookup),
         PersonLookupCodes.NotReadyEntry,
         PersonLookupCodes.KindNotSupportedEntry,
@@ -483,8 +488,17 @@ public static class CodeCatalog
         ("NEWS_MATCH", "PROFILE_NAME", "名單人物", "報導中的姓名與名單姓名相同，或匿稱的姓氏只對應到報導中名單人物的全名。", "NewsDigests.Build", Watchlist + "#news-digest"),
         ("NEWS_MATCH", "PROFILE_SURNAME", "同姓匿稱", "匿稱（王姓男子、王男）的姓氏與名單人物相同；是否同一人需人工判斷。", "NewsDigests.Build", Watchlist + "#news-digest"),
         ("NEWS_MATCH", "OTHER_PERSON", "其他人", "報導中的其他人物。", "NewsDigests.Build", Watchlist + "#news-digest"),
+        ("UNREAD_NEWS", "PENDING", "待補讀", "公開資料平台無法使用，這則新聞尚未判讀；PIN_CASE_DOCUMENTS 工作在平台恢復後讀取並寫入新的 revision。", "CaseReading", Screening + "#news-not-read-yet"),
+        ("UNREAD_NEWS", "WAIT_OVER", "等待時限已過", "等待時限（CaseDocuments:MaxWaitMinutes）到時公開資料平台仍無法使用，這則新聞沒有判讀，也不再自動補讀；請看原文，或重新分析案件。", "CaseDocumentsService", Screening + "#news-not-read-yet"),
         ("NEWS_ACTOR_BLANK", "NOT_NAMED", "本句未指明對象", "本句只寫機關與程序，沒有提到任何人。", "NewsDigests.Build", Watchlist + "#news-digest"),
         ("NEWS_ACTOR_BLANK", "UNRESOLVED", "對象待核", "本句提到或可能提到某人（代稱、不完整的姓名、多人、未讀出的主詞），規則不判定是誰；請看原文。不影響任何判斷。", "NewsDigests.Build", Watchlist + "#news-digest"),
+        ("ARTICLE_FACT", "DEED_METHOD", "行為手法", "語言模型指出可能寫到行為手法的報導原句，供人判讀，不是答案，也不指明是誰的行為；不參與任何判斷。", "ArticleFacts.Read", Watchlist + "#article-facts"),
+        ("ARTICLE_FACT", "DEED_PLACE", "行為發生地", "語言模型指出可能寫到行為發生地的報導原句，供人判讀，不是答案，也不指明是誰的行為；不參與任何判斷。", "ArticleFacts.Read", Watchlist + "#article-facts"),
+        ("ARTICLE_FACT", "DEED_DATE", "行為發生日期", "語言模型指出可能寫到行為日期或期間的報導原句，供人判讀，不是答案，也不指明是誰的行為；不參與任何判斷。", "ArticleFacts.Read", Watchlist + "#article-facts"),
+        ("ARTICLE_FACT_DROPPED", "NOT_IN_TEXT", "不在報導中", "語言模型回答的文字不是報導中同一句的連續文字（例如改寫或摘要），或只有一個字；不採用，只計數。", "ArticleFacts.Read", Watchlist + "#article-facts"),
+        ("ARTICLE_FACT_DROPPED", "PIECE_TOO_LONG", "文字過長", "語言模型回答的一段文字超過 60 字；不採用，只計數。", "ArticleFacts.Read", Watchlist + "#article-facts"),
+        ("ARTICLE_FACT_DROPPED", "SENTENCE_TOO_LONG", "原句過長", "該段文字所在的句子都超過 200 字，無法完整引用；不採用，只計數。", "ArticleFacts.Read", Watchlist + "#article-facts"),
+        ("ARTICLE_FACT_DROPPED", "AGENCY_PLACE", "只是機關所在地", "語言模型回答的地點在報導中只出現在機關名稱裡，或緊接在機關名稱之前（例如臺中地檢署的臺中）；不採用，只計數。", "ArticleFacts.Read", Watchlist + "#article-facts"),
         ("NEWS_IDENTIFIER_KIND", "GENDER", "性別", "報導緊接姓名寫出的性別。", "NewsIdentifiers.Read", Watchlist + "#news-digest"),
         ("NEWS_IDENTIFIER_KIND", "AGE", "年齡", "報導緊接姓名寫出的年齡。", "NewsIdentifiers.Read", Watchlist + "#news-digest"),
         ("NEWS_IDENTIFIER_KIND", "BIRTH_DATE", "出生日期", "報導緊接姓名寫出的出生日期。", "NewsIdentifiers.Read", Watchlist + "#news-digest"),
@@ -511,7 +525,7 @@ public static class CodeCatalog
         ("JOB_STATUS", "SUCCEEDED", "成功", "工作已完成；分析工作帶有 caseId 與 analysisRevision。", "JobDispatcher", Api + "#durable-batch-execution"),
         ("JOB_STATUS", "DEAD_LETTER", "重試用盡", "工作未能完成：重試預算用盡，或錯誤重跑也會同樣失敗；errorCode 為其原因，修正後以 rerun 重跑。", "JobDispatcher", Api + "#durable-batch-execution"),
         ("JOB_TYPE", "ANALYZE_CASE", "分析案件", "分析一個受檢對象的案件；銀行主機執行。", "CaseAnalysisJob", Api + "#durable-batch-execution"),
-        ("JOB_TYPE", "PIN_CASE_DOCUMENTS", "固定案件網址的網頁", "等待案件網址（pageUrls）的網頁讀完後固定於案件輸入檔並重新分析；銀行主機執行。", "CaseDocumentsService", Api + "#durable-batch-execution"),
+        ("JOB_TYPE", "PIN_CASE_DOCUMENTS", "固定案件網址的網頁", "等待案件網址（pageUrls）的網頁讀完後固定於案件輸入檔並重新分析；公開資料平台無法使用而尚未送出的網址與尚未判讀的新聞，也由此工作在平台恢復後讀取。銀行主機執行。", "CaseDocumentsService", Api + "#durable-batch-execution"),
         ("JOB_TYPE", "FETCH_PAGE", "讀取網頁", "抓取並讀取一個收到的網址；設定 Platform:Url 時由公開資料平台執行。", "PageFetcher", Api + "#durable-batch-execution"),
         ("JOB_TYPE", "LOOK_UP_JUDGMENTS", "查詢裁判書", "以受檢對象的姓名寫法向公開資料平台查詢一次裁判書，固定找到的裁判書並重新分析；銀行主機執行。", "CaseLookupJob", Api + "#durable-batch-execution"),
         ("JOB_TYPE", "SEARCH_WEB", "網路搜尋", "以受檢對象的姓名寫法執行一次案件的網路搜尋。", "CaseSearchJob", Api + "#durable-batch-execution"),
@@ -564,11 +578,12 @@ public static class CodeCatalog
         ("SEARCH_RESULT_OUTCOME", "URL_REFUSED", "網址不符規則", "網址不是絕對 http／https、含帳號密碼、埠不是 80／443、主機不是有效的主機名稱或超過 2,048 字（記錄時截為 2,048 字）；rule 為不符的規則，不讀取；搜尋服務未給網址時 rule 為 no URL，網址為 null。", "SearchFilter.Judge",Sources + "#grounding-search-source-3"),
         ("SEARCH_RESULT_OUTCOME", "LINK_UNRESOLVED", "連結未能解析", "搜尋服務引用的轉址連結未解析為真實網址：轉址的某一步或最終網址未通過網址檢查（URL_NOT_ALLOWED：非 http／https、私有位址等）、主機查不到或連線失敗（UNREACHABLE）、轉址超過 5 次（TOO_MANY_REDIRECTS）或回應不是轉址（HTTP_STATUS:<狀態碼>）；rule 為該網頁問題碼，網址為 null（轉址連結不保存），不讀取。", "SearchFilter.Judge",Sources + "#grounding-search-source-3"),
         ("SEARCH_RESULT_OUTCOME", "NOT_SUBMITTED", "未能送交讀取", "符合 ALLOWED 的條件，但搜尋服務回答後網頁未能送交讀取（再試仍失敗）；答案照樣保存，不再付費查詢，此網頁未讀取，計入未讀取的網頁數，不得視為查無相關網頁。", "GroundingSearch", Sources + "#grounding-search-source-3"),
-        ("DOCUMENT_OUTCOME", "PINNED", "固定為案件輸入", "搜尋的網頁：已讀（READ），轉址後的最終網址主機在允許清單，且網頁判斷不是 NOT_NEGATIVE（含 UNANSWERED 與未設定判斷模型）；固定為案件輸入（搜尋網頁_<documentId>.json），網頁上的人以檢索方式 SOURCE_SEARCH 比對。案件網址（pageUrls）的網頁已讀即固定為案件輸入（網頁_<documentId>.json），以 SOURCE_PAGE 比對。", "FoundPages.Use", Sources + "#grounding-search-source-3"),
+        ("DOCUMENT_OUTCOME", "PINNED", "固定為案件輸入", "搜尋的網頁：已讀（READ），轉址後的最終網址主機在允許清單，且網頁判斷不是 NOT_NEGATIVE（含 UNANSWERED 與未設定判斷模型）；固定為案件輸入（搜尋網頁_<documentId>.json），網頁上的人以檢索方式 SOURCE_SEARCH 比對。案件網址（pageUrls）的網頁已讀即固定為案件輸入（網頁_<documentId>.json），以 SOURCE_PAGE 比對；負面新聞名單的來源網址的網頁則為該名單的附加新聞，網頁上的人不另比對。", "FoundPages.Use", Sources + "#grounding-search-source-3"),
         ("DOCUMENT_OUTCOME", "JUDGED_NOT_NEGATIVE", "判斷為非負面，不讀入", "搜尋的網頁判斷為 NOT_NEGATIVE：只記錄，不讀入案件，網頁上的人不比對（與收到網址不同：收到網址仍完整讀入）。", "FoundPages.Use", Sources + "#grounding-search-source-3"),
-        ("DOCUMENT_OUTCOME", "DOCUMENT_NOT_READ", "網頁未讀到", "網頁為 REFUSED 或 FAILED（問題見 GET /api/v1/documents/{documentId}），或沒有此編號的網頁（案件網址 pageUrls 的，或搜尋的網頁已超過暫存時限）；不讀入案件。", "FoundPages.Use", Sources + "#grounding-search-source-3"),
+        ("DOCUMENT_OUTCOME", "DOCUMENT_NOT_READ", "網頁未讀到", "網頁為 REFUSED 或 FAILED（問題見 GET /api/v1/documents/{documentId}），或沒有此編號的網頁（案件網址的，包括只有訂閱者登入才能開啟的網址或轉到這種網址的網頁，不送出讀取，已讀的也不使用；或搜尋的網頁已超過暫存時限）；不讀入案件。", "FoundPages.Use", Sources + "#grounding-search-source-3"),
         ("DOCUMENT_OUTCOME", "PAGE_OFF_ALLOWLIST", "轉址後離開允許清單", "搜尋的網頁已讀，但轉址後的最終網址主機不在允許清單（與搜尋結果網址同一判斷）；不讀入案件。", "FoundPages.Use", Sources + "#grounding-search-source-3"),
         ("DOCUMENT_OUTCOME", "DOCUMENT_NOT_SETTLED", "等待逾時，網頁未讀完", "搜尋後 Search:MaxWaitMinutes（預設 60 分鐘），或案件收到網址後 CaseDocuments:MaxWaitMinutes（預設 60 分鐘），網頁仍為 PENDING；以已讀完的網頁完成，此網頁不讀入案件。", "FoundPages.NotSettled",Sources + "#grounding-search-source-3"),
+        ("DOCUMENT_OUTCOME", "NOT_THE_ARTICLE", "不是原報導的網頁", "負面新聞名單的來源網址已讀，但轉址後的網址不是原網址的同一頁（首頁、分類頁、同意或登入頁、其他路徑或其他文章）；主機只差 www. 或 m.、http 或 https、結尾的斜線與分享參數不算不同。網頁檔仍留在案件輸入，但不作為新聞、身分或法律階段的證據，網頁上的人也不比對。", "PageUrl.SameArticle", Screening + "#attached-urls"),
         ("DOCUMENT_STATUS", "PENDING", "待讀取", "文件已收到，尚待 FETCH_PAGE 工作讀取。", "PageFetcher", Sources + "#received-url-source-2"),
         ("DOCUMENT_STATUS", "READ", "已讀取", "文件已讀取，內文與人物可用。", "PageFetcher", Sources + "#received-url-source-2"),
         ("DOCUMENT_STATUS", "REFUSED", "已拒絕", "文件有不重試的問題（例如網址不允許、robots.txt 不允許、內容類型不支援），未讀取；problem 為其問題碼。", "PageFetcher", Sources + "#received-url-source-2"),

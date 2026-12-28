@@ -51,7 +51,8 @@ public sealed class PlatformNewsStageReadings(PlatformCall platform, Func<string
 
     private static string? Unfaithful(NewsDigestReading digest, string text, string at) =>
         digest.People.Select((person, i) => PersonUnfaithful(person, text, $"{at}.people[{N(i)}]")).FirstOrDefault(path => path is not null)
-        ?? ReadingFaithfulness.EventsUnfaithful(digest.Events, text, $"{at}.events") ?? ReadingFaithfulness.ModelUnfaithful(digest.Model, text, $"{at}.model");
+        ?? ReadingFaithfulness.EventsUnfaithful(digest.Events, text, $"{at}.events") ?? ReadingFaithfulness.ModelUnfaithful(digest.Model, text, $"{at}.model")
+        ?? ReadingFaithfulness.FactsUnfaithful(digest.ArticleFacts, text, $"{at}.articleFacts");
 
     private static string? PersonUnfaithful(NewsPerson person, string text, string at)
     {

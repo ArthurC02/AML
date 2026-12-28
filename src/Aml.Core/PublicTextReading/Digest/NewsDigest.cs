@@ -1,10 +1,12 @@
 using System.ComponentModel;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.ProcedureEvents;
 using Aml.Core.PublicTextReading.Sentences;
+using Aml.Core.PublicTextReading.Stages.Rules;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 
@@ -38,7 +40,7 @@ public sealed record NewsEvent(
     [property: Description("日期原文")] string? Date,
     [property: Description("以發布日期換算的日期（民國年、相對日期）；無法換算時為 null")] PartialDate? DateValue,
     [property: Description("機關：地檢署、法院、調查局、金管會等")] string? Agency,
-    [property: Description("同句提到的罪名或違法類型")] IReadOnlyList<string> Offences,
+    [property: Description("同句提到的罪名或違法類型；判決主文判無罪而未寫罪名時為起訴的罪名")] IReadOnlyList<string> Offences,
     [property: Description("罪名對應的風險類別（RISK_CATEGORY，依 FATF 指定犯罪類別與洗錢防制法前置犯罪）")] IReadOnlyList<string> OffenceCategories,
     [property: Description("金額原文")] string? Amount,
     [property: Description("刑度原文（徒刑、緩刑、併科罰金、易科罰金、褫奪公權），只用於判決有罪")] string? Penalty,
@@ -59,16 +61,24 @@ public sealed record NewsEvent(
     }
 }
 
+public enum UnreadNews { Pending, WaitOver }
+
 public sealed record NewsDigest(
     [property: Description("新聞在來源中的引用編號（S#）")] string SourceRef,
     [property: Description("報導中的人物；名單人物在前")] IReadOnlyList<NewsPerson> People,
     [property: Description("報導中的事件，依出現順序")] IReadOnlyList<NewsEvent> Events,
     [property: Description("由人物與事件依固定句型組成的摘要；每句都來自上列人物與事件")][property: Sensitivity(Sensitivity.Personal)] IReadOnlyList<string> Summary,
-    [property: Description("新聞模型讀出的人物、機構與事件，與上列規則結果分開，不參與任何判斷；未設定模型時為 null")] NewsModelReadout? Model = null);
+    [property: Description("新聞模型讀出的人物、機構與事件，與上列規則結果分開，不參與任何判斷；未設定模型時為 null")] NewsModelReadout? Model = null,
+    [property: Description("語言模型指出可能寫到行為手法、地點與日期的報導原句，供人判讀，不參與任何判斷；未設定語言模型或沒有回答時為 null")] ArticleFactsReading? ArticleFacts = null,
+    [property: Description("公開資料平台無法使用，這則新聞沒有判讀，人物與事件為空不代表沒有：PENDING 平台恢復後由 PIN_CASE_DOCUMENTS 工作補讀；WAIT_OVER 等待時限（CaseDocuments:MaxWaitMinutes）已過，不再自動補讀。已判讀時省略")] UnreadNews? NotRead = null)
+{
+    internal static NewsDigest Unread(NewsItem news, string sourceRef, UnreadNews unread) =>
+        new(sourceRef, [], [], [NewsSummaryWords.Reported(news, $"[{sourceRef}]"), NewsSummaryWords.NoEventsKnown(unread)], NotRead: unread);
+}
 
 internal sealed record PlacedPerson(NewsPerson Person, IReadOnlyList<(int At, int Length)> Mentions);
 
-internal sealed record PlacedEvent(NewsEvent Event, int At);
+internal sealed record PlacedEvent(NewsEvent Event, int At, IReadOnlyList<EventEvidence> Evidence);
 
 public static partial class NewsDigests
 {
@@ -77,17 +87,25 @@ public static partial class NewsDigests
 
     public static NewsDigestReading ReadDigest(NewsText news, IReadOnlyList<string> profileNames, INewsModel? model = null)
     {
-        var names = profileNames.Take(SentenceText.MaxNames).Where(n => n.Length > 1).ToList();
+        var names = Searched(profileNames);
         var (people, events) = Build(news, names);
         return new(people.ConvertAll(p => p.Person), events.ConvertAll(e => e.Event), model is null ? null : NewsModelReading.Read(news.Text.Written, names, model));
     }
 
     internal static (List<PlacedPerson> People, List<PlacedEvent> Events) Build(NewsText news, List<string> names)
     {
+        var (owners, _, kept) = Read(news, names);
+        return (People(owners.News.Text, owners.Mentions), kept);
+    }
+
+    private static List<string> Searched(IReadOnlyList<string> profileNames) => [.. profileNames.Take(SentenceText.MaxNames).Where(n => n.Length > 1)];
+
+    private static (EventOwners Owners, List<PlacedEvent> Told, List<PlacedEvent> Kept) Read(NewsText news, List<string> names)
+    {
         var others = NewsNames.OtherNames(news.Text.Read, news.Text.Written).DistinctBy(SearchedText.Reading, StringComparer.Ordinal).Take(MaxPeople);
         var searched = SearchedText.Of(news.Text, names.Concat(others));
-        var mentions = Mentions(searched, names.Count);
-        var read = news.ReadAs(searched.Text);
-        return (People(searched.Text, mentions), Events(read, new EventOwners(read, mentions)));
+        var owners = new EventOwners(news.ReadAs(searched.Text), Mentions(searched, names.Count));
+        var told = Events(owners.News, owners);
+        return (owners, told, RulingText.Parse(searched) is { Release: false } ruling ? [.. new JudgmentOrder(ruling, owners).Over(told).Take(MaxEvents)] : told);
     }
 }

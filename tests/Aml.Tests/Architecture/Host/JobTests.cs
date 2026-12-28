@@ -26,7 +26,7 @@ public sealed class JobTests : ServiceTestBase
         var service = TestCases.Service(_cases, clock, Slow(clock, TimeSpan.FromMinutes(minutes)));
         var batch = new BatchService(_jobs, clock);
         var b = await batch.SubmitAsync([new BatchItemRequest("subject-15", "event-15", CaseFiles())], ct);
-        await new JobDispatcher(_jobs, new BatchOptions(), clock, TestCases.AnalysisJob(_db, service)).RunOnceAsync(ct);
+        await new JobDispatcher(_jobs, new BatchOptions(), clock, TestCases.AnalysisJob(service)).RunOnceAsync(ct);
 
         var item = Assert.Single((await batch.GetAsync(b.BatchId, ct))!.Items);
         Assert.Equal((status, error), (item.Status, item.ErrorCode));
@@ -42,7 +42,7 @@ public sealed class JobTests : ServiceTestBase
         Assert.Single(await _jobs.ClaimAsync("w", 1, new(T0, T0.AddMinutes(5)), ct));
         Assert.True(await _jobs.FailAsync(new(new("j1"), "w"), new("ANALYSIS_FAILED", DeadLetter: false, T0.AddMinutes(10)), T0, ct));
         await _jobs.EnqueueAsync("j2", "T", "b1", "k2", "{}", T0, ct);
-        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), new ManualTimeProvider(T0.AddMinutes(15)), TestCases.AnalysisJob(_db, _caseService));
+        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), new ManualTimeProvider(T0.AddMinutes(15)), TestCases.AnalysisJob(_caseService));
         using var waits = new FlowMeasurements("aml.job.wait");
 
         Assert.Equal(2, await dispatcher.RunOnceAsync(ct));

@@ -67,22 +67,22 @@ So a technology's or vendor's name appears only in its adapter and at the compos
 
 ### List data that leaves with a Case
 
-- Beside the two exits, list data that came with a Case leaves in one place (user, 2026-12-05): the news attached to a candidate Profile, with that Profile's names, sent to the platform to be read there.
+- Beside the two exits, list data that came with a Case leaves in two places: the news attached to a candidate Profile, with that Profile's names, sent to the platform to be read there (user, 2026-12-05); and before it the [source URLs](screening-and-sources.md#attached-urls) of the candidates that carry adverse news, sent alone, without a name (user, 2026-12-27).
 - It is the list vendor's public text and the list's names, no customer field.
 - A candidate is in the Case because its name is like the customer's, so the request shows the platform which list persons the bank is looking at, as a grounding search shows the name.
 - The platform stores nothing of such a request that ties it to a Case.
 
 One request per analysis carries exactly:
 
-- per list Profile with an alert and attached news: its news texts, its names, each text's publication date (a plain date, public metadata of the item), and whether the Profile is read for its digests only;
-- per pinned page, every person of the page with a readable name, in the page's order: the page's text, the names the platform itself read for that person, and the page's publication date;
+- per list Profile with an alert and attached news: its news texts, the text of each page read from its source URLs included, its names, each text's publication date (a plain date, public metadata of the item), and whether the Profile is read for its digests only;
+- per other pinned page, every person of the page with a readable name, in the page's order: the page's text, the names the platform itself read for that person, and the page's publication date;
 - once per request, the analysis date (a plain date, the day the analysis runs).
 
 What is sent and what it shows:
 
 - The list Profiles with an alert and news are the candidates the bank's own vendor screening returned for the customer, with the news the vendor attached.
-- A Profile the list search alone found carries no news, so it is never sent.
-- Every pinned page is asked, whether or not anyone on it resembled the customer: the page items are a function of the Case's pinned pages alone, so neither which page, nor which person, nor which firm resembled the customer leaves.
+- A Profile the list search alone found carries no attached text, so it is sent only with a page read from its source URLs.
+- Every other pinned page is asked, whether or not anyone on it resembled the customer: the page items are a function of the Case's pinned pages and its Profiles' URLs alone, so neither which page, nor which person, nor which firm resembled the customer leaves.
 - A firm a page names is compared with the customer inside the bank, from the page's judgment, and nothing is asked of the platform for it.
 - The bank picks the digests of the persons with an alert from the answer itself and does not use the rest.
 - Which pages a Case pins is known to the platform anyway: it keeps them and serves them by id.
@@ -113,7 +113,7 @@ What is sent and what it shows:
 ### What the platform keeps
 
 - Of a page received by its URL: the page and what was read of it. It is public data, named by its URL alone.
-- Of a grounding search: nothing of the query and nothing of its results as an answer; it logs nothing of a query, its request line holding the operation, the status and the request id (keeping the results would be a new decision).
+- Of a grounding search: nothing of the query and nothing of its results as an answer; it logs nothing of a query, its request line holding the operation, the status, the calling service and the request id (keeping the results would be a new decision).
 - Of the pages a search's results named and the allowlist kept: the page is held only as long as the run that searched for it can still need it, then removed by the platform itself. No caller says how long a page is held, and none can remove a page. Such a page carries no query and no name of the customer, and the platform never learns which of them, or which person or firm on them, resembled the customer.
 - A page both received by its URL and found by a search is kept as received.
 - Of a lookup: nothing.

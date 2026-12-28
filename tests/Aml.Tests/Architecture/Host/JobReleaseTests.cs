@@ -46,7 +46,7 @@ public sealed class JobReleaseTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, TestCases.AnalysisJob(_db, _caseService, StoppingWhenRead(stopping)));
+        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, TestCases.AnalysisJob(_caseService, StoppingWhenRead(stopping)));
         var b = await Batches().SubmitAsync([new BatchItemRequest("subject-14", "event-14", CaseFiles())], ct);
 
         Assert.Equal(1, await dispatcher.RunOnceAsync(stopping.Token));
@@ -72,7 +72,7 @@ public sealed class JobReleaseTests : ServiceTestBase
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var clock = new ManualTimeProvider(T0);
         var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = 1, MaxReleases = maxReleases }, clock,
-            TestCases.AnalysisJob(_db, _caseService, StoppingWhenRead(stopping)));
+            TestCases.AnalysisJob(_caseService, StoppingWhenRead(stopping)));
         var b = await new BatchService(_jobs, clock).SubmitAsync([new BatchItemRequest("subject-14", "event-14", CaseFiles())], ct);
         using var attempts = new FlowMeasurements("aml.job.attempts");
 

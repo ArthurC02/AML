@@ -1,6 +1,7 @@
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
+using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.Normalization.NameForms;
 using Aml.Core.SharedKernel.TextCleaning;
@@ -12,8 +13,7 @@ internal static class TaggedEntities
 {
     internal static IReadOnlyList<TaggedEntity> Entities(string text, IReadOnlyList<TaggedSpan> spans)
     {
-        var found = spans.Where(s => s.Length > 1 && s.Start >= 0 && s.Start + s.Length <= text.Length)
-            .Select(s => (Name: Clean(text.Substring(s.Start, s.Length), IsOrganisation(s.Role)), s.Role))
+        var found = Within(text, spans).Select(s => (Name: Clean(text.Substring(s.Start, s.Length), IsOrganisation(s.Role)), s.Role))
             .Where(s => s.Name.Length > 1 && !(IsOrganisation(s.Role) && s.Name.EndsWith(CorrectionText.HouseholdMark)))
             .ToList();
         var canonical = Canonical(found);
@@ -24,6 +24,19 @@ internal static class TaggedEntities
                 g.GroupBy(s => s.Role, StringComparer.Ordinal).OrderByDescending(r => r.Count()).First().Key, g.Count()))
             .ToList();
     }
+
+    internal static IEnumerable<string> PersonNames(WrittenText text, IReadOnlyList<TaggedSpan> spans) =>
+        Within(text.Read, spans).Where(s => !IsOrganisation(s.Role)).Select(s => WrittenName(text, s)).Distinct(StringComparer.Ordinal);
+
+    private static string WrittenName(WrittenText text, TaggedSpan span)
+    {
+        var read = text.Read.Substring(span.Start, span.Length);
+        var name = Clean(read, organisation: false);
+        return text.Written.Substring(span.Start + read.LastIndexOf(name, StringComparison.Ordinal), name.Length);
+    }
+
+    private static IEnumerable<TaggedSpan> Within(string text, IReadOnlyList<TaggedSpan> spans) =>
+        spans.Where(s => s.Length > 1 && s.Start >= 0 && s.Start + s.Length <= text.Length);
 
     private static Dictionary<string, string?> Canonical(List<(string Name, string Role)> found)
     {

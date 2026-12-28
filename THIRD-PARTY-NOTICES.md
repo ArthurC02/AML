@@ -31,6 +31,7 @@
 - **Changes:**
   - Only the one-to-one simplified → traditional entries are kept; one-to-many entries are dropped.
   - The file format is changed.
+  - For reading public texts the project's own `hans-hant-reading.txt` changes and adds pairs on top; that file is not from OpenCC.
 
 ## Unicode Unihan
 

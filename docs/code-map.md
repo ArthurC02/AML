@@ -25,7 +25,7 @@ Where each task's code starts. The folder tree is the first map: a Context is a 
 | Finding candidates in the list | `Core/PartiesAndLists/Retrieval/ProfileIndex.cs`, the import `Services/PartiesAndLists/ListService.cs`; [spec](feature/identity-adjudication.md#retrieval-modes) |
 | Names, dates, addresses, identifications | `Core/SharedKernel/Normalization/`, `Core/SharedKernel/Dates/PartialDate.cs`; [spec](feature/extraction-and-normalization.md) |
 | Identifiers passed between Contexts | `Core/SharedKernel/Ids/`, a type each; text only at the edges (JSON, SQL, a route, a log) |
-| Text cleaning (width, masks, white space, sentence ends) | `Core/SharedKernel/TextCleaning/`; build check `AML0011`; [spec](feature/extraction-and-normalization.md#text-cleaning) |
+| Text cleaning (width, masks, white space, sentence ends) | `Core/SharedKernel/TextCleaning/`; build check `AML0011`; [spec](feature/extraction-and-normalization.md#text-cleaning); simplified and mixed public texts: `Core/PublicTextReading/Sentences/WrittenText`, the names searched in them `SearchedText` |
 
 ## Reading public text
 

@@ -7,7 +7,7 @@ namespace Aml.Core.PublicTextReading.NamedPersons;
 internal static class SearchedNameForms
 {
     internal static bool IsFullForm(string name) =>
-        TextFolding.ForReading(name) is var n && (IsCjkName(n) ? n.Count(TextCharacters.IsCjk) >= MinFullCjkForm && !NativeNameForms.NamesNobody(n) : !NameComparison.HasMask(n) && n.Split().Count(IsFullWord) >= 2);
+        WrittenText.ForCues(name) is var n && (IsCjkName(n) ? n.Count(TextCharacters.IsCjk) >= MinFullCjkForm && !NativeNameForms.NamesNobody(n) : !NameComparison.HasMask(n) && n.Split().Count(IsFullWord) >= 2);
 
     private static bool IsFullWord(string word) => word.Where(char.IsLetter).Select(char.ToUpperInvariant).Distinct().Count() >= 2;
 

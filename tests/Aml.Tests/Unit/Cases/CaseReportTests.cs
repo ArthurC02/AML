@@ -18,11 +18,11 @@ public class CaseReportTests
     [Theory]
     [InlineData(ReportView.Summary)]
     [InlineData(ReportView.Full)]
-    public void The_report_is_the_twelve_documented_tables_in_order_stamped_with_the_revision_time(ReportView view)
+    public void The_report_is_the_thirteen_documented_tables_in_order_stamped_with_the_revision_time(ReportView view)
     {
         var report = Report(view);
 
-        Assert.Equal(["說明", "警示", "比對", "證據", "證據分數", "來源", "新聞人物", "新聞事件", "模型人物", "模型事件", "變更", "代碼"], report.Tables.Select(t => t.Name));
+        Assert.Equal(["說明", "警示", "比對", "證據", "證據分數", "來源", "新聞人物", "新聞事件", "對象待核，請看原文", "模型人物", "模型事件", "變更", "代碼"], report.Tables.Select(t => t.Name));
         Assert.Equal(["類別", "項目", "值"], report.Tables[0].Columns.Select(c => c.Header));
         Assert.Equal(T0.AddMinutes(5), report.Stamp);
     }
@@ -36,6 +36,7 @@ public class CaseReportTests
     [InlineData("來源", "名稱", "網址")]
     [InlineData("新聞人物", "姓名", "識別資訊")]
     [InlineData("新聞事件", "當事人", "原文")]
+    [InlineData("對象待核，請看原文", "原文")]
     [InlineData("模型人物", "名稱", "其他寫法")]
     [InlineData("模型事件", "名稱", "原文")]
     [InlineData("變更")]

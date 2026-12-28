@@ -45,16 +45,16 @@ internal static partial class EventTriggers
     [GeneratedRegex("搜索|搜查")]
     private static partial Regex SearchPattern();
 
-    [GeneratedRegex("約談|傳喚|訊問|複訊|到案說明|通知到案")]
+    [GeneratedRegex("約談(?<![合簽毀新換續解租條契商和締履]約談(?=判(?![決刑處讀斷])))|傳喚(?<!宣傳喚(?=[起醒]))|訊問(?<!簡訊問|[資通短視]訊問(?=[卷題世診候]))|複訊(?!息|號(?!稱))|到案說明|通知到案")]
     private static partial Regex QuestioningPattern();
 
-    [GeneratedRegex("逮捕|逕行拘提|拘提|拘捕|緝獲|緝捕|落網")]
+    [GeneratedRegex("逮捕|刑事拘留|刑拘|逕行拘提|拘提|拘捕|緝獲|緝捕|落網(?<![部跌墜掉]落網(?=[路站頁址]))")]
     private static partial Regex ArrestPattern();
 
     [GeneratedRegex("移送|函送|送辦")]
     private static partial Regex ReferralPattern();
 
-    internal const string BailWords = "交保|具保|責付|限制出境|限制出海|限制住居|停止羈押|撤銷羈押|獲釋|釋放|假釋|無保請回";
+    internal const string BailWords = "交保(?!金(?!額))(?<![提繳送轉]交保(?=證(?!金)|[險護管]))|具保(?<![工家文玩道出]具保(?=證(?!金)|[險養固護管]))|取保候審|責付|限制出境|限制出海|限制住居|停止羈押|撤銷羈押|獲釋|釋放|假釋|無保請回";
 
     [GeneratedRegex(BailWords)]
     private static partial Regex BailPattern();
@@ -71,10 +71,10 @@ internal static partial class EventTriggers
     [GeneratedRegex("獲判無罪|判無罪|無罪確定|無罪定讞")]
     private static partial Regex AcquittalPattern();
 
-    [GeneratedRegex("非常上訴|(?<!可|(?<!不)得|可提起|(?<!不)得提起)(?:提起)?上訴|(?<!可|(?<!不)得)抗告|聲請再審|發回更審|更[一二三四五]審")]
+    [GeneratedRegex("非常上訴|(?<!可|(?<!不)得|可提起|(?<!不)得提起)(?:提起)?上訴(?<![線路晚網]上訴(?=[說苦求]))|(?<!可|(?<!不)得)抗告|聲請再審|發回更審|(?<!變)更[一二三四五]審")]
     private static partial Regex AppealPattern();
 
-    [GeneratedRegex("沒收|追徵|追繳")]
+    [GeneratedRegex("沒收(?!到(?!案|(?:期|庭|場|手)[的之被]))|追徵|追繳")]
     private static partial Regex ConfiscationPattern();
 
     [GeneratedRegex("(?<!易科)罰金|罰款")]

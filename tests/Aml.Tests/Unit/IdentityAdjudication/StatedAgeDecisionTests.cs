@@ -92,7 +92,7 @@ public class StatedAgeDecisionTests
     [InlineData("張文華（30歲）。李小明（1980年生）。")]
     public void With_more_name_forms_than_the_birth_date_search_covers_nothing_concludes(string text)
     {
-        string[] names = ["張文華", .. Enumerable.Range(0, 19).Select(i => $"甲乙{(char)('丙' + i)}"), "李小明"];
+        string[] names = ["張文華", .. Enumerable.Range(0, 19).Select(i => $"甲乙{(char)('佇' + i)}"), "李小明"];
         Assert.Equal(21, names.Length);
         Assert.Equal((Review, ProbableMatch), WithoutAndWithAnIdentification("1980-05-20", Listed(names), News(text)));
     }

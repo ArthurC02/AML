@@ -85,7 +85,7 @@ The ADVERSE_MEDIA stage is read from the attached news by a keyword heuristic, a
   - an offence against them (王大明對林美玲犯詐欺取財罪，處…);
   - a part of an earlier judgment being revoked (原判決關於林美玲處有期徒刑部分撤銷).
 - A known limit: a co-defendant's clause after the person's in the same sentence is read as theirs (王大明無罪，林美玲處有期徒刑一年 is CONVICTED for 王大明).
-- Order forms read as well: an item number before the name (一、林美玲犯…), a penalty given by reference (處如附表一所示之刑, 處如本院附表編號1所示之刑), and names written in full-width letters or digits or with a compatibility ideograph where the Profile writes them otherwise (or the reverse): every reader of news and page text meets the text and the names in their [reading fold](extraction-and-normalization.md#text-cleaning).
+- Order forms read as well: an item number before the name (一、林美玲犯…), a penalty given by reference (處如附表一所示之刑, 處如本院附表編號1所示之刑), and names written in full-width letters or digits or with a compatibility ideograph where the Profile writes them otherwise (or the reverse), or in simplified characters: every reader of news and page text meets the text and the names in [one form](extraction-and-normalization.md#simplified-and-mixed-texts).
 - An order that says neither (免訴, 公訴不受理, 上訴駁回) gives no outcome, and the report rules below go on.
 - Whether the person is a listed defendant is read too: named before 主文 on a 被告 line (上訴人即被告, 聲請人即被告 …), or on the lines after it up to the next party's line. A party's line is any counsel's or agent's line: 選任, 指定, 公設, 義務, 共同選任 or 共同指定 辯護人; 訴訟, 法定 or 告訴 代理人; 上列, 檢察官 …. A defence lawyer named there is no defendant. An anonymised judgment's codes for its defendants (A03犯…) are not read as anyone's name.
 - 無罪部分 that the order revokes names a part of the judgment below (原判決關於林美玲沒收部分、王大明無罪部分均撤銷), not an outcome. 林美玲無罪部分，檢察官上訴駁回 upholds the acquittal and is ACQUITTED.
@@ -131,9 +131,9 @@ The ADVERSE_MEDIA stage is read from the attached news by a keyword heuristic, a
   - Such a stage is a statement for the reviewer, which changes no result ([an adverse-media condition is HIT whatever its stage](../domain/screening-and-sources.md#legal-stage)); only `legalStage` / `legalStageBasis`, the 法律階段 line and the stored alert's stage change.
 - DISMISSED and INDICTED count in any clause outside a judgment's bystander: a subjectless 檢方已起訴 or a collective 起訴七人 (GC-12) is the person's.
   - DISMISSED: 不起訴, 緩起訴, 撤回起訴, 撤回公訴, 不予起訴, 免予起訴; never INDICTED.
-  - INDICTED: 起訴, not right after 不, 緩, 撤回 or 予, and not 起訴罪名 / 起訴法條; 聲請簡易判決處刑, the summary form.
+  - INDICTED: 起訴, not right after 不, 緩, 撤回, 予 or 審查 (移送检察机关审查起诉: the mainland prosecutor still examines whether to indict), and not 起訴罪名 / 起訴法條; 聲請簡易判決處刑, the summary form.
 - 提起公訴 (not after 不, 不予, 未 or 未經), a conviction and an acquittal count only in a sentence naming the Profile person: a co-defendant's sentence is not the subject's (GC-12). A text that never writes one of the Profile's names (a prosecutors' release writing 張姓男子) is about them as a whole, so its 提起公訴 counts in any sentence outside a judgment's bystander. The cost: in such a text an indictment of someone unrelated is read as the Profile person's, as the whole-text reading already does.
-  - CONVICTED: 判處, 判刑, 判決有罪, 有罪確定, and 判 with the penalty itself, as reports write it: 判張文華有期徒刑三年, 遭判無期徒刑, 重判十五年, 判1年6月, 改判有期徒刑二年. Between 判 and the penalty (有期徒刑, 無期徒刑, 死刑, 拘役, 罰金, or a number of years or months) only 決 / 處 and a name (他, 她, or two to four characters) fit. 審判, 裁判, 談判, 誤判, 研判, 判斷, 判決前三年 and 宣判時間 are other words (一審判他五年 and 原審判張文華有期徒刑 are sentences), and 判賠 names no penalty.
+  - CONVICTED: 判處, 判刑, 獲刑, 判決有罪, 有罪確定, and 判 with the penalty itself, as reports write it: 判張文華有期徒刑三年, 遭判無期徒刑, 重判十五年, 判1年6月, 改判有期徒刑二年. Between 判 and the penalty (有期徒刑, 無期徒刑, 死刑, 拘役, 罰金, or a number of years or months) only 決 / 處 and a name (他, 她, or two to four characters) fit. 審判, 裁判, 談判, 誤判, 研判, 判斷, 判決前三年 and 宣判時間 are other words (一審判他五年 and 原審判張文華有期徒刑 are sentences), and 判賠 names no penalty.
   - ACQUITTED: 無罪 shortly after 判決, 改判, 宣判 or 獲判 in its clause (宣判張文華等三人均無罪), after a bare 判 and a name (判張文華無罪), after an instance or a reversal (二審逆轉無罪), or as 無罪定讞 / 無罪確定. 堅稱無罪 is a claim, 應判無罪 a plea, 無罪推定 a presumption, 撤銷無罪判決 no acquittal.
 - The last stage keyword in a clause is its stage, and the last stage in the text wins.
   - A modal, request, negation or question before a keyword is not read: 尚未起訴 and 恐遭起訴 read INDICTED, 最重可判處 CONVICTED. Nor is 定讞 a stage of its own.
@@ -265,6 +265,7 @@ What a digest is, and that it decides nothing: [case and explanation: the news d
     - a name right after a role word (被告王大明, 董事長李四, 前立委林大同)
     - a name after one of the titles a judgment's heading and signature lines write with white space, 被告, 檢察官, 法官, 書記官 or 辯護人 (法　官　王大明, 書記官　李四, 選任辯護人　李小華律師): up to four blanks between the title's characters and before the name, on one line, the name ending at white space, punctuation, 律師 or the end
     - a 2 or 3 character name of a common Taiwanese surname, or a 3 or 4 character name of a compound one (歐陽, 張簡, 范姜 …), that opens a clause before 遭, 遭到, 被, 獲, 涉嫌, 涉及, 坦承, 供稱 or 否認 (a clause opens after punctuation, a line start, a connective, or a dateline's closing bracket: 〔記者／臺北報導〕王大明涉嫌)
+    - a 3 character name of a common surname, or a 4 character one of a compound surname, in the place of the person a decision is about: after a clause's opening mark, 裁定, 諭知, 諭令, 命, 駁回, 對 or 將 and before 交保, 具保, 羈押, 收押 or 聲押, with 以十萬元, 十萬元, 獲准, 不予, 停止 or 的 between them (裁定陳小華以十萬元交保, 駁回檢方對陳小華的聲押); or after the court's own 裁定羈押, 裁定收押 or 判處 and before punctuation, 及, 與, 和 or 有 (裁定羈押陳小華。). None begins with 于 or 於 (對于被告羈押), and a last character that goes on into another word, ends a common noun or is a numeral (許可之, 何時可, 高齡者, 古董商, 任何人, 白銀五) makes it no name
     - a dotted foreign or indigenous name (約翰·史密斯, 瓦歷斯·諾幹), its first part starting at a transliteration character
     - a name marked 化名 (小美（化名）) and a lettered party (少年A, 證人甲)
     - the anonymised forms 王姓男子, 王姓少女, 王姓業者, 王男, 王嫌, 王董, 王某, also with a compound surname (歐陽姓男子)
@@ -277,15 +278,23 @@ What a digest is, and that it decides nothing: [case and explanation: the news d
   - The role is the word written just before the name, and `party` follows from it: `SUSPECT` (被告, 嫌犯, 嫌疑人), `VICTIM` (被害人, 告訴人), `WITNESS` (證人) or `OFFICIAL` (檢察官, 法官, 書記官, 律師, 辯護人, 員警). The five titles above are read with the white space in them and before the name; any other word stands right against it, 律師 above all, which across a space belongs to the name before it (李四律師　張三). 選任辯護人 and the other kinds of 辯護人 end in it; 告訴代理人 and 訴訟代理人 are no role words, since no measured judgment writes one before a name ([measured](../plan/poc-delivery-plan.md#court-titles-before-a-name-measured)). A title with 前 right before it (前法官, also spaced) is kept as the role and gives no `OFFICIAL`; before a suspect's, a victim's or a witness's word 前 changes nothing. 日前 before a title reads the same way (日前檢察官張三), which costs that mention its `OFFICIAL` only. Without such a word the party is null ([the rule](../domain/case-and-explanation.md#the-news-digest)). A page person's `WITNESS` concludes nothing on the condition ([received page](#received-page)).
 - **Identifiers** (`identifiers`, `Core/PublicTextReading/Identifiers/NewsIdentifiers`): what the news writes about a person right next to one of their forms, so the reviewer can set it against the customer.
   - They are shown for every person. For the Profile person the birth date and gender are also compared with the customer's as identity evidence ([birth date and gender stated in a source](identity-adjudication.md#birth-date-and-gender-stated-in-a-source)). Nationality, residence, occupation and employer are shown only, and the stated age keeps its own reading.
-  - Kinds: `GENDER`, `AGE`, `BIRTH_DATE` (a date or 年次 with 生), `ID_NUMBER`, `NATIONALITY`, `RESIDENCE`, `OCCUPATION` and `EMPLOYER`. Each keeps the text as read (the [reading fold](extraction-and-normalization.md#text-cleaning) of the source: a full-width digit shows as a digit).
+  - Kinds: `GENDER`, `AGE`, `BIRTH_DATE` (a date or 年次 with 生; 生於 or 出生於 before a four-digit or 民國 year), `ID_NUMBER`, `NATIONALITY`, `RESIDENCE`, `OCCUPATION` and `EMPLOYER`. Each keeps the text as read (the [reading fold](extraction-and-normalization.md#text-cleaning) of the source: a full-width digit shows as a digit, a simplified character stays simplified).
     - `AGE`: a number before the unit 歲 or 岁 with an optional 足, 周 or 週, the number at most three Arabic digits (11445歲, a case number run into an age, is none) or the Chinese numerals of the [stated age](extraction-and-normalization.md#ages-in-source-text); shown as written, not range-checked and never compared. Before the name, a number after another number or age and a range mark (至, 到, a dash, ～, 〜 or ~; the stated age's range marks, `StatedAgeWording.RangeSymbols`) is a range's second end and no age.
     - `ID_NUMBER` is in `number`, masked as everywhere else, never in `text`. An item holding an ID number is read only as one, so the number never reaches `text`.
     - `RESIDENCE`: a city or county, or an address opening with one, after 住 or 設籍 or alone; not 住院治療 or 前往臺北市.
     - `EMPLOYER`: a company, bank, office or association, alone or with the job there (某公司負責人); not a clause about one.
   - Where they are read:
     - every item of a bracket right after the name, up to its end or the sentence's, within 200 characters and 12 items: 王大明（男，民國70年1月1日生，身分證統一編號：…，住…）
-    - after a comma or a space right after the name, the items that are identifiers by themselves, until the first that is not, an occupation or employer, or a bracket: 王大明，男，45歲，涉嫌… and a judgment's 被告 王大明 男 45歲 (王大明，男，司機 gives the gender only: a bare job word after a comma may open the next clause)
+    - after a comma or a space right after the name, the items that are identifiers by themselves, until the first that is not, an occupation or employer, or a bracket: 王大明，男，45歲，涉嫌… and a judgment's 被告 王大明 男 45歲 (王大明，男，司機 gives the gender only: a bare job word after a comma may open the next clause); one of the 56 ethnic groups among them (男，汉族，1969年11月生) is passed over, not another 族 (李氏家族, 上班族), and beside one a two-digit year without 民國 is not read (80年5月20日生 is 1980 on the mainland)
     - a judgment's party lines: the lines right after the name's own line (at most three, the name's line at most 60 characters long), as long as each opens with an ID number or with a residence after 住, 居, 設籍 or 戶籍 (身分證統一編號：…, then 住屏東縣○○鄉○○路1號; a published judgment masks parts of an address with ○). A bare place on its own line is a heading and is not read; an empty line or another party's line ends the reading
+    - a birth date after 生於 or 出生於 right after the name, up to a mark or the text's end (张文华生于1956年8月，河北人); not 生於1950年代 nor 生于1956年8月的儿子, and 生于56年8月 is not read, since a mainland text means 1956 by it
+    - a birth date in any of these places only where it is the name's own (`BirthDateAfterName`), since it can conclude:
+      - in a bracket every item before it is a gender, age, ID number, residence, bare occupation or nationality (not 张文华（受害人李小明，1956年8月生） nor （父親陳建業，…）): 37 of 567 distinct brackets with a birth date in our news and judgment texts are given up
+      - outside a bracket no other name stands before the name with 、, 與, 及, 和, 跟, 同 or as a clause of its own (李小明，張文華生於…); a bracket belongs to the name it follows, in a list too
+      - what follows the date is one of a closed set, and anything else leaves it open: the sentence's or the bracket's end, or after a comma a whole item of the same life: an identifier of this list, an origin (河北人), an ethnic group, schooling (大专学历), an office (曾任董事長), joining a party or work, or 下稱…. So 左右, （未经证实）, 或 and every other doubt need no list
+      - no 或 or 還是 on either side, and no date of the name left open anywhere in the text: 是張文華（生於1980年…）還是張文華（生於1956年…） settles neither
+      - the sentence does not come back to the date, an age, an identity or the data after it (…的出生日期尚未經證實), whatever it says of them; an ID number is no such return
+      - measured: of 209 birth dates the rule with listed doubts read in the sentence shapes of our news, releases and judgments 185 are still read, ten of the other 24 being （1995年生，真實姓名詳卷） of somebody unnamed; of 22 in mainland case articles 21. Known limit: a doubt told in a later sentence, or without naming the date, the identity or the data, is not seen
     - an age right after the name (王大明今年45歲), an occupation word (王大明檢察官), or the place of a home (王大明位於臺中市西區民生路1號之住處, also 住所, 居所, 住居所, 租屋處, 戶籍地; not when the place names a company, office, factory, bank or shop, or two places joined by 及, 與 or 和)
     - what ends the clause before the name, peeled off one by one: 臺中市45歲男子王大明 gives the gender, age and city; 越南籍阮某 the nationality; 司機王大明 the occupation. Spaces there are dropped, since judgments space out titles (法　官).
     - later in the clause naming the person (up to a comma, since one may open another person's clause), an occupation after 從事, 擔任, 現職, 任職 or 受僱, when followed by 工作 or ending in an occupation word or in 業, 工, 員 or 師 (自陳高職畢業、從事水電工作). Conduct (從事虛擬貨幣買賣), roles in the offence (車手, 收水, 取簿手) and a relative's job (之妻擔任教師) are not occupations.
@@ -295,23 +304,33 @@ What a digest is, and that it decides nothing: [case and explanation: the news d
   - Measured for suspects against the annotated descriptors: precision 0.59 on the 58 dev documents and 0.77 on the 56 test documents (many items counted wrong are occupations or genders the annotation left out), recall 0.30 and 0.44. Published judgments are de-identified, so ID numbers and birth dates are untested on real text.
   - Known limits: a place before a title is read as the person's (高雄市長 gives 高雄); an employer is read only inside a bracket or after 任職 and the like, not before the name; a name that is a prefix of a longer one (王明 in 王明華) is read at the longer one's places too.
 - **Events.**
-  - The event types (`/api/v1/codes`, kind `NEWS_EVENT`) follow the ACE / Rich ERE Justice events, narrowed to Taiwanese procedure: investigation, search, questioning, arrest, referral (移送, 函送), detention, bail or release (交保, 停止羈押, 釋放), asset restraint (扣押, 凍結, 警示帳戶), indictment (起訴, 提起公訴, 聲請簡易判決處刑), non-indictment, conviction, acquittal, appeal or retrial (上訴, 抗告, 更一審), confiscation (沒收, 追徵), the court's fine (罰金, not 易科罰金), a regulator's penalty (罰鍰, 裁罰, 停止買賣), wanted notice, and extradition or repatriation (引渡, 遣返).
-  - They are read clause by clause, outside quoted speech, with the legal stage's own keywords for indictment, dismissal, conviction and acquittal. 起訴書 is a document, not an indictment.
+  - The event types (`/api/v1/codes`, kind `NEWS_EVENT`) follow the ACE / Rich ERE Justice events, narrowed to Taiwanese procedure: investigation, search, questioning, arrest (逮捕, 拘提, the mainland 刑事拘留 or 刑拘; not 拘留 alone, which can be administrative), referral (移送, 函送), detention, bail or release (交保, 取保候審, 停止羈押, 釋放), asset restraint (扣押, 凍結, 警示帳戶), indictment (起訴, 提起公訴, 聲請簡易判決處刑), non-indictment, conviction, acquittal, appeal or retrial (上訴, 抗告, 更一審), confiscation (沒收, 追徵), the court's fine (罰金, not 易科罰金), a regulator's penalty (罰鍰, 裁罰, 停止買賣), wanted notice, and extradition or repatriation (引渡, 遣返).
+  - They are read clause by clause, outside quoted speech, with the legal stage's own keywords for indictment, dismissal, conviction and acquittal. 起訴書 is a document, not an indictment. A keyword that is part of a longer everyday word is no event where the characters around it cannot be the verb and its object (回复讯息, 簡訊問候, 提起訴訟, 沒收到, 線上訴求, 提交保證書; the list is in the patterns of `EventTriggers`); where they can, it is one, since a missed event costs more (扣押金飾, 收押金融詐欺犯, 沒收取得之財物, 傳喚起訴書所列證人). Known limit: the everyday word is then read as the event too (房東收押金, 沒收據, 搜索引擎, 成立案件, 預約談話), as is a keyword that is itself an everyday word (釋放善意, 糾正姿勢, 問卷調查, 凍結預算).
   - `certainty` (after NegEx / ConText and FactBank) is:
-    - `NEGATED` after a negation or denial (尚未被起訴, 不予羈押, 不得上訴, 免予), or for a request the court refused (駁回, 未獲准, 無保請回)
+    - `NEGATED` after a negation or denial (尚未被起訴, 不予羈押, 不得上訴, 免予, 無羈押必要, 不具羈押必要, 欠缺羈押必要), or for a request the court refused (駁回, 未獲准, 不准, 無保請回), but not where the refusal is itself denied, asked about or only hoped for (並未駁回, 並未遭法院駁回, 是否駁回, 辯護人盼法院駁回): the rules below then decide, so that request is `REQUESTED`, or `HEDGED` after 請求
     - `HEDGED` after a modal or plan (恐遭起訴, 擬起訴), a question or open possibility (是否遭起訴, 未必, 不排除), or under a condition: a clause opening with 若, 如果, 倘若, 假如 or 一旦 hedges itself and the clauses after it in its sentence, until one opens with 但, 然而, 不過, 卻, 惟 or 只是
     - `REQUESTED` for a request to the court (聲請羈押, 羈押王大明的聲請, 聲押) unless a preceding certainty rule applies or a grant follows the keyword (獲准, 裁准, 准予, 裁定羈押). A following grant gives `STATED`. The reader looks up to 200 characters on each side of the keyword within the clause for 聲請, but only after the keyword for a grant. The indictment trigger 聲請簡易判決處刑 skips this request check even if another 聲請 occurs nearby.
       - Known limits: the rule checks for decision words without resolving what they govern. A grant before the keyword is not read, since it might be negated or concern another measure, so 法院裁准檢方羈押聲請 is understated; an unrelated 聲請 marks a granted search `REQUESTED` (法院准予搜索後檢方另聲請羈押); a decision on another step overstates (檢方聲請羈押後法院另准予搜索 gives detention `STATED`, 法院駁回搜索聲請後檢方另聲請羈押 `NEGATED`). None of these occurs in the 190 development articles, and the one repair measured lost more than it corrected ([scope of a grant or refusal](../plan/model-training.md#what-was-tried-and-left-out)).
     - `STATED` otherwise. 涉嫌 hedges nothing: it is how every report names a charge.
   - `source` is whose claim the event is: the nearest attribution cue before the keyword in its sentence, within 200 characters, unless a contrast (，但 …) follows the cue. A defence cue counts only in its own clause (王大明否認犯行，法院仍判處 … is the report's). The values: `INVESTIGATORS` (檢方指控, 起訴書指出, 警方調查 …), `COURT` (判決指出, 法院認定, 合議庭), `DEFENCE` (否認, 辯稱, 律師表示), `UNNAMED_SOURCE` (據了解, 據悉, 消息指出), else `MEDIA`.
-- **Who the event is about.**
-  - The actor is, in order of preference:
-    1. the name nearest before the keyword in its clause
-    2. the first name after it (檢方起訴王大明)
-    3. for a pronoun (他, 她, 其, 該男), the person named last before the clause
-    4. the person named last earlier in the sentence
-  - A person introduced as a prosecutor, judge, court clerk, lawyer, police officer, witness or victim is the actor only when nobody else is; a former official (前法官) is no such person and is the actor as anyone is.
-  - Otherwise the actor is null, and the summary says 未指明對象.
+- **Who the event is about.** Only a closed form gives an event a person; every other event has none. A sentence is cut into clauses, each clause gets its person or a blank, and only then are outcome and money read (`EventOwners`, `OwnerForms`).
+  - The forms:
+    1. the object after the verb, whatever title stands before the name: 起訴王大明, 起訴建商王大明等人
+    2. the subject of what a person undergoes: a name, then anything but another person, then 遭, 被, 獲, 經, 接受, 涉嫌, 涉犯 or 併科 (王大明昨日遭檢方起訴); or a name right after 對, 將, 判處, 駁回 or a ruling's verb
+    3. the subject of a step that is a state of the person (questioning, detention, bail, conviction, acquittal, fine, wanted notice, appeal): 王大明當庭以十萬元交保, 王大明無羈押必要. For the other steps the name may be who takes them, so form 2 is needed
+    4. a clause without a subject: the person of the step before it in the sentence, else the only person named in the sentence before it, whatever those clauses say (王大明犯下強盜案，一審遭判處五年徒刑). It has none when two are named, when somebody without a name stands between him and the clause (嫌犯被捕後, 他), when the step before was done to somebody the reader does not know, or when words stand in the subject's or the object's place
+  - In a list joined by 、, 及, 與, 和 or 以及 every person who can be read gets the step, and a shared sum goes to none.
+  - A person introduced as a prosecutor, judge, court clerk, lawyer, police officer, witness or victim is never the person of an event, nor is one who speaks (表示, 指出, 宣布, 質疑 …) in that place; a former official (前法官) can be.
+  - A person without a name is somebody else: 友人, 兒子, 嫌犯, 乘客, 男子, 3人 or a pronoun (`SentenceWords.RelationWords`, `NewsClause.AnotherPersonWords`). No form reaches over one: 王大明目睹友人遭逮捕 and 王大明替兒子繳納 give 王大明 nothing. Between two clauses a number of people counts only where it opens a clause (詐騙20人得手 does not), and a pronoun always counts.
+  - 交保金 is a sum, not a bail; 交保金額 is part of one.
+  - A search, a seizure and an appeal take no person from the object after the verb. A thing before 遭 (王大明任職公司遭搜索) is the subject, not the person. What belongs to a person is not the person (王大明的帳戶, 王大明之妻, 王大明友人).
+  - A clause ends at a comma outside brackets, and at a 、 between two steps of procedure (羈押王大明、陳小華以十萬元交保).
+  - A name of three characters is the person of an event only where it surely ends: at a mark, before 及, 與 or 和, or on a character that ends one of the given names in the published top-100 tables (`NameTables.EndsGivenName`). Otherwise it stays a person of the page, so that no candidate is lost, and its events are `UNRESOLVED`.
+  - An event without a person says why in `actorBlank`, and `actor` and `actorMatch` are null:
+    - `NOT_NAMED`: the whole sentence is an authority and its step, with no word for anybody (警方昨日搜索公司)
+    - `UNRESOLVED`: all else: a pronoun, 被告 alone, part of a name, a group, several people, words not read. No candidate is named, and nothing in a Case points to it
+  - Two such events are never made one. A blank decides nothing: no stage, condition, identity or score reads it.
+  - Known limits (593): 冒用王大明身分的李小文遭逮捕 still gives 王大明 the arrest. The forms say less and err less; beside the news models they find nothing the models miss ([596](../../handoff/596-what-the-small-models-know.md)), and without the models it is not shown that the digest improves. A link of theirs alone neither clears nor implicates a person.
 - **Slots.**
   - The date comes from the event's own clause, as written, and `dateValue` resolves it against the publication date (TimeML's document time, as HeidelTime does for news):
     - 2026年5月6日 as written; 民國 and two or three digit years add 1911 (113年 → 2024). A year more than one after the publication year (without one, the analysis date's year; for a received page, its fetch date's) is taken as misread and stays null; with neither the year is taken as written. A year no date can hold (above 9999, as 民國9999年) stays null on every path. The machine's clock is never read.
@@ -319,8 +338,24 @@ What a digest is, and that it decides nothing: [case and explanation: the news d
     - a term is not a date: 有期徒刑3年6月, 拘役30日, 羈押2月 and 求處10年6月 give none
     - 昨天, 今天, 前天, 去年, 今年, 上月 and 本月 count from the publication date
     - 日前 and 上週 name no day and stay null, as does every relative date when the publication date is unknown
-  - The agency, amount and requested penalty come from the clause, else from the sentence. The offences, the penalty and finality come from the sentence.
-  - The penalty (徒刑, 拘役, 緩刑, 併科罰金, 易科罰金, 褫奪公權) is read for convictions only. The requested penalty (求刑, 求處) is read for indictments only, as the term asked, also when it is asked of each defendant (具體求刑8年 and 求刑各8年 both give 8年). A sentencing request is never a sentence, so 求處有期徒刑10年 is left out of the penalty.
+  - The agency and requested penalty come from the clause, else from the sentence. The offences, the penalty and finality come from the sentence.
+  - An amount belongs to the person and the procedure of its own clause: 裁定羈押王大明，裁定陳小華以十萬元交保 gives the bail 十萬元 and the detention nothing. What the sentence tells twice of one person (停止羈押，以十萬元交保) is one event with the amount of either clause. An event of several people has none.
+  - An amount in a clause that tells no procedure is read only for the person it speaks of; when in doubt the event has none:
+    - a clause that names one person gives it to that person's procedure before it, else the first after it; an event without a person takes none
+    - a clause that names two, or anyone else, a victim or bystander included, gives the event nothing
+    - a clause that names nobody gives it to the procedure before it (交保，金額十萬元), unless another person was named in between; to a later one only when it is money paid for bail (繳納, 籌, 保金, 保證金), the procedure is a bail and nobody else is named before it
+    - bail money goes to a bail or to nothing, and a bail takes nothing but bail money or a clause that is the amount alone (十萬元, 金額十萬元): never 涉款300萬元
+    - in a clause that names nobody, 甲, 乙, 丙, 丁, 戊, 兩人, 3人, 3名, 某人, 被害人 and 男子 or 女子 (not 該男子, 這名男子) are another person
+    - Known limits:
+      - an outcome without its procedure is not told (羈押 is not repeated for 陳小華 in 聲請羈押王大明獲准、陳小華遭駁回); it is given to nobody else
+      - two penalties told after one 判處 are one conviction, of the first person (判處李小文有期徒刑2年，王大明有期徒刑3年)
+      - a second procedure that shares an amount is left without it (詐騙三百萬元遭起訴，判處有期徒刑三年 gives it to the indictment only)
+      - money raised for somebody else's bail is left out where another person is named before the bail
+      - an unnamed person the list does not hold (友人, 共犯) is not seen, nor one beside a name (王大明指某男子涉款300萬元)
+      - the number of a person's own victims reads as another person (詐騙30人300萬元 gives nothing)
+      - bail money in other words than those above is not read (交保，並繳交十萬元)
+  - A comma between digits (1,000萬元) ends no clause, here and in the stage rules.
+  - The penalty (徒刑, 拘役, 緩刑, 併科罰金, 易科罰金, 褫奪公權; of the mainland 並處罰金, 剝奪政治權利, 並處沒收個人財產, and 死刑緩期二年執行 as one penalty, never as 死刑) is read for convictions only. The requested penalty (求刑, 求處) is read for indictments only, as the term asked, also when it is asked of each defendant (具體求刑8年 and 求刑各8年 both give 8年). A sentencing request is never a sentence, so 求處有期徒刑10年 is left out of the penalty.
   - 可上訴, 得上訴, 可提起上訴 and 得抗告 say a ruling can still be appealed and give no appeal event; 不得上訴 stays a `NEGATED` appeal.
   - `final` is set for a stated judgment or non-indictment whose sentence says 判決確定, 定讞, 全案確定 or 確定在案, and not 可上訴, 未定讞 or 未確定.
   - The offences found are mapped to risk categories (`offenceCategories`), after the FATF designated categories and 洗錢防制法 第 3 條: 內線交易 → MARKET_ABUSE, 地下匯兌 → FINANCIAL_CRIME, 背信 → BREACH_OF_TRUST, 恐嚇取財 → EXTORTION, and so on; 公共危險, 賭博, 傷害, 恐嚇 and 妨害自由 have none.
@@ -329,14 +364,18 @@ What a digest is, and that it decides nothing: [case and explanation: the news d
   1. the report (publisher, date, title)
   2. the people with their roles
   3. one line per person listing their events, one per event type and certainty and at most 8 (a person past the people cap included), in date order when every one is dated, else as reported. Each is written as date (resolved when it can be), agency, event, then offences, amount, penalty, requested penalty, finality and a source other than the report itself. Non-stated events are marked, and a request reads 聲請…（僅聲請，非裁定）: it says nothing of the outcome, which is an event of its own where the report states one
-  4. a last line for events with no person, or 「報導中未讀到偵查、起訴、判決等事件」 when there are none
+  4. 「本句未指明對象」 with the `NOT_NAMED` events
+  5. 「對象待核，請看原文」 with the `UNRESOLVED` events, each with its quote, at most 8, none merged
+  6. 「報導中未讀到偵查、起訴、判決等事件」 when there are no events
   How the lines cite: [the news digest](../domain/case-and-explanation.md#the-news-digest).
 - **Limits** (known, kept on the safe side of reading less):
   - a rarer surname, or a name not near a role word, clause opening, dot or 化名, is not found; a dotted name's first part is cut at the first transliteration character of a seed set
   - a name ending in a character that usually follows a name (林志和, 陳建一) is cut a character short
   - asset words opening a clause (金融帳戶, 田產) are kept from being read as names by a fixed list
   - an anonymised form is linked to a full name only when the news names one person in full with that surname
-  - a pronoun points at the last person named
+  - most events of a long report have no person: the forms are few on purpose. Over 190 development documents they give one to about 6 of 100 events ([593](../../handoff/593-owner-by-evidence.md#result))
+  - a person named beside another whom the reader does not find takes the next step alone (王大明與余采潔合夥，一審遭判刑 gives it to 王大明)
+  - a name that only describes who follows is read as the object of the step (逮捕冒用王大明身分的李小文 gives it to 王大明)
   - two people sentenced in one sentence share its penalties
   - several cases in one article are not told apart
 - **Caps.** At most 100 Profile names are searched, 500 occurrences of each name and 2,000 mentions kept, 1,000 event keywords looked at, 50 people and 100 events listed; slots are read from the first 2,000 characters of a sentence or clause. The reading is linear in the text: a pattern that holds an open run (dates, amounts, penalties, quoted speech) must stay non-backtracking.

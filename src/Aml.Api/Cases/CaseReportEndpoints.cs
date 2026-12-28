@@ -50,7 +50,7 @@ internal static partial class CaseReportEndpoints
         cases.MapGet("/{caseId}/report", issue.GetAsync)
         .RequireRateLimiting(ReportLimit)
         .WithOkReportFormats()
-        .WithSummary("The report of one revision (the effective one, or ?revision=), twelve tables: 說明, 警示, 比對, 證據, 證據分數, 來源, 新聞人物, 新聞事件, 模型人物, 模型事件, 變更 and 代碼, in the format asked for (format=xlsx, the default: a sheet a table)")
+        .WithSummary("The report of one revision (the effective one, or ?revision=), thirteen tables: 說明, 警示, 比對, 證據, 證據分數, 來源, 新聞人物, 新聞事件, 「對象待核，請看原文」, 模型人物, 模型事件, 變更 and 代碼, in the format asked for (format=xlsx, the default: a sheet a table)")
         .WithDescription("Each table has one header row; the alert number joins them. The report restates the stored revision and adds nothing. view=summary (default) holds no identifier values, compared values or source titles and, of personal data, only the Profile's main name; view=full adds them, as GET /api/v1/cases/{caseId}/revisions/{revision}. In xlsx each sheet has a frozen, filterable header and text is never a formula. An unknown format is refused as an unknown view is. The response is not cached (Cache-Control: no-store). Reports are built a few at a time (Api:ReportConcurrency, default 16, with Api:ReportQueue, default 64, waiting); past that the answer is 429 with Retry-After.")
         .WithName("getCaseReport")
         .WithTags(Tags.Cases)

@@ -20,7 +20,7 @@ internal sealed class RulingText
     {
         headed = heading >= 0;
         Release = !headed || TextSpacing.RemoveWhiteSpace(lines[heading]) != StageGlossary.OrderHeadingWord;
-        subjects = [.. names.Take(SentenceText.MaxNames).Where(n => n.Length > 1).Select(TextFolding.ForReading)];
+        subjects = [.. names.Take(SentenceText.MaxNames).Where(n => n.Length > 1)];
         (Defendant, var sole) = Release ? OpeningDefendants(lines, heading) : ListedDefendants(lines.Take(heading));
         if (sole) subjects.Add(StageGlossary.Defendant);
         var (first, most) = (heading + 1, Release ? StageGlossary.MaxReleaseLines : StageGlossary.MaxOrderLines);
@@ -40,17 +40,19 @@ internal sealed class RulingText
 
     internal static bool IsCourtRelease(string news)
     {
-        var lines = TextFolding.ForReading(news).Split('\n').Take(StageGlossary.MaxOrderLines).Select(TextSpacing.RemoveWhiteSpace).ToList();
+        var lines = WrittenText.ForCues(news).Split('\n').Take(StageGlossary.MaxOrderLines).Select(TextSpacing.RemoveWhiteSpace).ToList();
         return !lines.Contains(StageGlossary.OrderHeadingWord)
             && (lines.Exists(l => StagePatterns.OrderHeading().IsMatch(l)) || StagePatterns.CourtRelease().IsMatch(string.Concat(lines.Take(StageGlossary.MaxOpeningLines))));
     }
 
-    internal static RulingText? Parse(string news, IReadOnlyList<string> names)
+    internal static RulingText? Parse(string news, IReadOnlyList<string> names) => Parse(SearchedText.Of(news, names));
+
+    internal static RulingText? Parse(SearchedText searched)
     {
-        var lines = TextFolding.ForReading(news).Replace("\r", "", StringComparison.Ordinal).Split('\n');
+        var lines = searched.Text.Read.Replace("\r", "", StringComparison.Ordinal).Split('\n');
         var heading = Array.FindIndex(lines, l => StagePatterns.OrderHeading().IsMatch(TextSpacing.RemoveWhiteSpace(l)));
         return heading >= 0 || StagePatterns.CourtRelease().IsMatch(TextSpacing.RemoveWhiteSpace(string.Join('\n', lines.Take(StageGlossary.MaxOpeningLines))))
-            ? new(lines, heading, names) : null;
+            ? new(lines, heading, searched.Names) : null;
     }
 
     internal StageReading? Stage() =>

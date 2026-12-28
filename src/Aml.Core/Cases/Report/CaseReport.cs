@@ -5,8 +5,10 @@ using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.Cases.State;
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.NewsModels;
+using Aml.Core.PublicTextReading.ProcedureEvents;
 using Aml.Core.SharedKernel;
 using static Aml.Core.Cases.Report.ReportLayouts;
 using static Aml.Core.Cases.Report.ReportWords;
@@ -21,7 +23,7 @@ public sealed record CaseReport(IReadOnlyList<ReportTable> Tables, DateTimeOffse
     public static CaseReport Of(CaseRecord caseRecord, AnalysisRecord analysis, ReportView view)
     {
         var alerts = analysis.Explanation.Alerts;
-        ReportTable[] all = [Alerts(alerts), Comparison(alerts), Evidence(alerts), Score(alerts), Sources(alerts), NewsPeople(alerts), NewsEvents(alerts), ModelEntities(alerts), ModelEvents(alerts),
+        ReportTable[] all = [Alerts(alerts), Comparison(alerts), Evidence(alerts), Score(alerts), Sources(alerts), NewsPeople(alerts), NewsEvents(alerts), UnresolvedEvents(alerts), ModelEntities(alerts), ModelEvents(alerts),
             Changes(analysis.Explanation.ChangesFromPreviousRevision ?? [])];
         var tables = view == ReportView.Full ? all : [.. all.Select(WithoutIdentifyingColumns)];
         List<IReadOnlyList<object?>> items = [.. Grouped(CaseGroup, CaseItems(caseRecord, analysis, view)), .. Grouped(LineageGroup, LineageItems(analysis.Lineage)),
@@ -142,11 +144,17 @@ public sealed record CaseReport(IReadOnlyList<ReportTable> Tables, DateTimeOffse
     private static CodedText? Identifiers(IReadOnlyList<NewsIdentifier> read) =>
         Joined(read.Select(i => $"{Code(i.Kind)} {i.Text ?? i.Number}")) is { } text ? new(text, [.. read.Select(i => CodeCatalog.Find(i.Kind)!)]) : null;
 
-    private static ReportTable NewsEvents(IReadOnlyList<AlertExplanation> alerts) => PerAlert(NewsEventsTable, alerts, alert => alert.NewsDigests.SelectMany(n => n.Events).Select(e => new object?[]
-    {
-        Code(e.Type), Code(e.Certainty), Code(e.Source), e.Actor, e.ActorMatch is { } m ? Code(m) : null, e.Date, e.DateValue?.ToString(), e.Agency,
-        Joined(e.Offences), Joined(e.OffenceCategories), e.Amount, e.Penalty, e.RequestedPenalty, YesNo(e.Final), e.Quote,
-    }));
+    private static ReportTable NewsEvents(IReadOnlyList<AlertExplanation> alerts) => PerAlert(NewsEventsTable, alerts, alert =>
+        alert.NewsDigests.SelectMany(n => n.Events).Where(e => e.ActorBlank != NewsActorBlank.Unresolved)
+            .Select(e => (object?[])[.. Kind(e), e.Actor, e.ActorMatch is { } m ? Code(m) : null, .. Told(e)]));
+
+    private static ReportTable UnresolvedEvents(IReadOnlyList<AlertExplanation> alerts) => PerAlert(UnresolvedEventsTable, alerts, alert =>
+        alert.NewsDigests.SelectMany(n => n.Events).Where(e => e.ActorBlank == NewsActorBlank.Unresolved).Select(e => (object?[])[.. Kind(e), .. Told(e)]));
+
+    private static object?[] Kind(NewsEvent e) => [Code(e.Type), Code(e.Certainty), Code(e.Source)];
+
+    private static object?[] Told(NewsEvent e) =>
+        [e.Date, e.DateValue?.ToString(), e.Agency, Joined(e.Offences), Joined(e.OffenceCategories), e.Amount, e.Penalty, e.RequestedPenalty, YesNo(e.Final), e.Quote];
 
     private static ReportTable ModelEntities(IReadOnlyList<AlertExplanation> alerts) => PerAlert(ModelEntitiesTable, alerts, alert =>
         alert.NewsDigests.Select(n => n.Model).OfType<NewsModelReadout>().SelectMany(m => m.Entities.Select(e => new object?[]

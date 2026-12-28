@@ -4,6 +4,7 @@ using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.Report;
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.PublicTextReading.ProcedureEvents;
 using Aml.Infra.Cases.Report.Xlsx;
 using static Aml.Core.SharedKernel.EnumCodes;
 using static Aml.Tests.XlsxSheets;
@@ -32,20 +33,20 @@ public class ReportGoldenTests
 
     [Theory]
     [MemberData(nameof(SchemaTests.Cases), MemberType = typeof(SchemaTests))]
-    public void The_report_has_twelve_tables_joined_by_the_alert_number(string gc)
+    public void The_report_has_thirteen_tables_joined_by_the_alert_number(string gc)
     {
         var model = new FirstWordsModel();
         var (_, rev) = CaseViewGoldenTests.Stored(gc, model);
         var alerts = rev.Explanation!.Alerts;
         var sheets = Read(Bytes(gc, full: true, model)).ToDictionary(s => s.Name, s => s.Rows);
 
-        Assert.Equal(["說明", "警示", "比對", "證據", "證據分數", "來源", "新聞人物", "新聞事件", "模型人物", "模型事件", "變更", "代碼"], Read(Bytes(gc, full: false)).Select(s => s.Name));
+        Assert.Equal(["說明", "警示", "比對", "證據", "證據分數", "來源", "新聞人物", "新聞事件", Unresolved, "模型人物", "模型事件", "變更", "代碼"], Read(Bytes(gc, full: false)).Select(s => s.Name));
         Assert.Equal(alerts.Sum(h => h.EvidenceScore!.Identity.Items.Count + h.EvidenceScore.Conditions.Sum(c => c.Items.Count)), sheets["證據分數"].Count - 1);
         AssertTheScoreIsExplained(sheets);
         AssertOneRowForEachItem(alerts, sheets);
         Assert.Equal(["類別", "項目", "值"], sheets["說明"][0]);
         Assert.Contains(sheets["說明"], row => row.SequenceEqual(["沿革", "姓名統計 tw-name-statistics.txt", "倍數 5，同名同姓上限 100"]));
-        foreach (var name in new[] { "警示", "比對", "證據", "證據分數", "來源", "新聞人物", "新聞事件", "模型人物", "模型事件" })
+        foreach (var name in new[] { "警示", "比對", "證據", "證據分數", "來源", "新聞人物", "新聞事件", Unresolved, "模型人物", "模型事件" })
             Assert.All(sheets[name].Skip(1), row => Assert.Contains(alerts, h => h.AlertNumber.ToString(System.Globalization.CultureInfo.InvariantCulture) == row[0]));
         AssertEveryColumnIsDescribed(sheets);
         Assert.All(sheets["代碼"].Skip(1), row => Assert.NotNull(CodeCatalog.Find(row[1]!, row[0]!)));
@@ -62,8 +63,11 @@ public class ReportGoldenTests
         Assert.Equal(alerts.Sum(h => h.Comparison.Count), sheets["比對"].Count - 1);
         Assert.Equal(alerts.Sum(h => h.Support.Count + h.Conflicts.Count), sheets["證據"].Count - 1);
         Assert.Equal(alerts.Sum(h => h.Sources.Count), sheets["來源"].Count - 1);
-        Assert.Equal(digests.Sum(d => d.Events.Count), sheets["新聞事件"].Count - 1);
+        var unresolved = digests.Sum(d => d.Events.Count(e => e.ActorBlank == NewsActorBlank.Unresolved));
+        Assert.Equal((digests.Sum(d => d.Events.Count) - unresolved, unresolved), (sheets["新聞事件"].Count - 1, sheets[Unresolved].Count - 1));
     }
+
+    private const string Unresolved = "對象待核，請看原文";
 
     private static void AssertTheScoreIsExplained(Dictionary<string, List<string?[]>> sheets)
     {

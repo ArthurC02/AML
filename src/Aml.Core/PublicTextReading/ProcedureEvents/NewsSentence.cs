@@ -8,23 +8,25 @@ internal sealed class NewsSentence(NewsText news, int start, int length)
     public const int CueWindow = 200;
     private const int MaxQuote = 200;
 
-    private string? _text;
+    private WrittenText? _text;
     private EventSlots? _slots;
     private List<(string Word, string? Category)>? _offences;
-    private HashSet<(NewsEventType, string?, NewsCertainty)>? _told;
+    private List<NewsClause>? _clauses, _amountClauses;
 
     public NewsText News => news;
     public int Start => start;
-    public int TextStart => start + Text.Length - Text.TrimStart().Length;
-    public string Quote => Text.Trim() is var whole && whole.Length > MaxQuote ? TextCharacters.Head(whole, MaxQuote) + "…" : whole;
+    public int TextStart => start + length - Text.Written.TrimStart().Length;
+    public string Quote => Text.Written.Trim() is var whole && whole.Length > MaxQuote ? TextCharacters.Head(whole, MaxQuote) + "…" : whole;
     public EventSlots Slots => _slots ??= news.SlotsOf(Text);
-    public List<(string Word, string? Category)> Offences => _offences ??= OffenceWords.Read(TextCharacters.Head(Text, EventSlots.MaxText));
+    public List<(string Word, string? Category)> Offences => _offences ??= OffenceWords.Read(EventSlots.Head(Text));
 
-    private string Text => _text ??= news.Text.Substring(start, length);
+    private WrittenText Text => _text ??= news.Text.Part(start, length);
 
-    public bool TellsFirst(NewsEventType type, string? actor, NewsCertainty certainty) => (_told ??= []).Add((type, actor, certainty));
+    public List<NewsClause> Clauses => _clauses ??= [.. ReadClauses()];
+    public List<NewsClause> AmountClauses => _amountClauses ??=
+        Clauses.FindAll(c => c.End <= start + EventSlots.MaxText && c.Triggers.Count == 0 && c.Amount is not null);
 
-    public IEnumerable<NewsClause> Clauses()
+    private IEnumerable<NewsClause> ReadClauses()
     {
         var conditional = false;
         var sentence = news.Blanked.Substring(start, length);

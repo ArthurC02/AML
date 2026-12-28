@@ -9,4 +9,6 @@ public enum NewsEventType
 
 public enum NewsCertainty { Stated, Negated, Hedged, Requested }
 
+public enum NewsActorBlank { NotNamed, Unresolved }
+
 public enum NewsSource { Media, Investigators, Court, Defence, UnnamedSource }

@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Text.RegularExpressions;
+using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.Identifiers;
@@ -8,15 +9,16 @@ internal static partial class EngagedOccupation
 {
     private const int MaxEngaged = 300;
 
-    internal static void Engaged(string text, int end, CollectedIdentifiers found)
+    internal static void Engaged(WrittenText text, int end, CollectedIdentifiers found)
     {
-        var sentence = text.AsSpan(end, Math.Min(MaxEngaged, text.Length - end));
-        if (sentence.IndexOfAny(EngagedEnds) is var stop and >= 0) sentence = sentence[..stop];
-        if (Relative().IsMatch(sentence)) return;
-        if (EngagedIn().Match(sentence.ToString()) is not { Success: true } m || CrimeRole().IsMatch(m.Groups["o"].Value)) return;
+        var length = Math.Min(MaxEngaged, text.Read.Length - end);
+        var stop = text.Read.AsSpan(end, length).IndexOfAny(EngagedEnds);
+        var sentence = text.Part(end, stop < 0 ? length : stop);
+        if (Relative().IsMatch(sentence.Read)) return;
+        if (EngagedIn().Match(sentence.Read) is not { Success: true } m || CrimeRole().IsMatch(m.Groups["o"].Value)) return;
         var job = m.Groups["o"].Value;
         if (!m.Groups["work"].Success && !IdentifierItem.Occupations.Any(o => job.EndsWith(o, StringComparison.Ordinal)) && !TradeEnd().IsMatch(job)) return;
-        found.Add(IdentifierItem.EmployerItem().IsMatch(job) ? NewsIdentifierKind.Employer : NewsIdentifierKind.Occupation, job);
+        found.Add(IdentifierItem.EmployerItem().IsMatch(job) ? NewsIdentifierKind.Employer : NewsIdentifierKind.Occupation, sentence.Part(m.Groups["o"]));
     }
 
     private static readonly SearchValues<char> EngagedEnds = SearchValues.Create(TextCharacters.CjkSentenceOrLineEnds + "，,");

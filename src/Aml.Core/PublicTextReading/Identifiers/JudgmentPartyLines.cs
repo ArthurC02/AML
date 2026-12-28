@@ -1,25 +1,26 @@
 using System.Buffers;
 using System.Text.RegularExpressions;
+using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.Identifiers;
 
 internal static partial class JudgmentPartyLines
 {
-    internal static void PartyLines(string text, int end, CollectedIdentifiers found)
+    internal static void PartyLines(WrittenText text, int end, CollectedIdentifiers found)
     {
-        var at = text.IndexOf('\n', end);
+        var at = text.Read.IndexOf('\n', end);
         if (at - end > MaxPartyLine) return;
         for (var n = 0; n < MaxPartyLines && at >= 0; n++) at = AddPartyLine(text, at, found);
     }
 
-    private static int AddPartyLine(string text, int at, CollectedIdentifiers found)
+    private static int AddPartyLine(WrittenText text, int at, CollectedIdentifiers found)
     {
-        var next = text.IndexOf('\n', at + 1);
-        var line = text[(at + 1)..(next < 0 ? text.Length : next)].Trim();
-        if (IdentifierItem.Kind(line) is null && line.AsSpan().IndexOfAny(PartyLineEnds) is var stop and >= 0) line = line[..stop];
-        var kind = IdentifierItem.Kind(line);
-        if (kind is not (NewsIdentifierKind.IdNumber or NewsIdentifierKind.Residence) || (kind == NewsIdentifierKind.Residence && !HomeWord().IsMatch(line))) return -1;
+        var next = text.Read.IndexOf('\n', at + 1);
+        var line = text.Part(at + 1, (next < 0 ? text.Read.Length : next) - at - 1).Trim();
+        if (IdentifierItem.Kind(line.Read) is null && line.Read.AsSpan().IndexOfAny(PartyLineEnds) is var stop and >= 0) line = line.Part(0, stop);
+        var kind = IdentifierItem.Kind(line.Read);
+        if (kind is not (NewsIdentifierKind.IdNumber or NewsIdentifierKind.Residence) || (kind == NewsIdentifierKind.Residence && !HomeWord().IsMatch(line.Read))) return -1;
         found.Add(kind.Value, line);
         return next;
     }

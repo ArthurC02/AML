@@ -11,10 +11,10 @@ internal static partial class StagePatterns
     [GeneratedRegex("(?<!" + StageGlossary.NotProsecutedBefore + ")提起公訴")]
     internal static partial Regex PublicProsecution();
 
-    [GeneratedRegex("(?<!" + StageGlossary.NotIndictedBefore + ")起訴(?!" + StageGlossary.IndictmentNouns + ")|聲請簡易判決處刑")]
+    [GeneratedRegex("(?<!" + StageGlossary.NotIndictedBefore + ")起訴(?!" + StageGlossary.IndictmentNouns + ")(?<![提發引一這該]起訴(?=[訟願求]))|聲請簡易判決處刑")]
     internal static partial Regex Indictment();
 
-    [GeneratedRegex(StageGlossary.ConvictionWords + @"|(?<!(?<![一二三更初原])審|[裁談批評誤研預])判(?>[決處]?)(?![前後時斷期])(?:[他她]|\p{IsCJKUnifiedIdeographs}{2,4}?)??(?:" + StageGlossary.Penalties + "|[0-9一二三四五六七八九十兩]+(?:" + StageGlossary.TermUnits + "))")]
+    [GeneratedRegex(StageGlossary.ConvictionWords + @"|獲刑(?!事(?![隔後實]))|(?<!(?<![一二三更初原])審|[裁談批評誤研預])判(?>[決處]?)(?![前後時斷期])(?:[他她]|\p{IsCJKUnifiedIdeographs}{2,4}?)??(?:" + StageGlossary.Penalties + "|[0-9一二三四五六七八九十兩]+(?:" + StageGlossary.TermUnits + "))")]
     internal static partial Regex Conviction();
 
     [GeneratedRegex("(?<!無罪)定讞(?!前)")]

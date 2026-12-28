@@ -5,30 +5,29 @@ namespace Aml.Core.PublicTextReading.NamedPersons;
 
 internal static partial class NewsNames
 {
-    internal static List<string> OtherNames(string text) =>
+    internal static IEnumerable<string> OtherNames(string read, string written) => Places(read).Select(p => written.Substring(p.At, p.Length));
+
+    private static List<(int At, int Length)> Places(string text) =>
     [
         .. Names(text, RoleThenNamePattern),
         .. Names(text, ClauseOpeningName()),
-        .. DottedName().Matches(text).Take(Mention.MaxMentions).Select(Dotted).OfType<string>(),
-        .. Pseudonym().Matches(text).Take(Mention.MaxMentions).Select(m => m.Groups["name"].Value),
-        .. LetteredParty().Matches(text).Take(Mention.MaxMentions).Select(m => m.Value),
+        .. DottedName().Matches(text).Take(Mention.MaxMentions).Select(Dotted).Where(p => p.Length > 0),
+        .. Pseudonym().Matches(text).Take(Mention.MaxMentions).Select(m => (m.Index, m.Groups["name"].Length)),
+        .. LetteredParty().Matches(text).Take(Mention.MaxMentions).Select(m => (m.Index, m.Length)),
         .. Names(text, HeadingTitleThenNamePattern),
     ];
 
-    private static IEnumerable<string> Names(string text, Regex pattern) =>
+    private static IEnumerable<(int At, int Length)> Names(string text, Regex pattern) =>
         pattern.Matches(text).Take(Mention.MaxMentions)
-            .Select(m => (Name: NameCandidates.TrimName(m.Groups["name"].Value), At: m.Groups["name"].Index))
-            .Where(x => x.Name is not null && !NameCandidates.HoldsOrganisation(text, x.At, x.Name.Length)).Select(x => x.Name!);
+            .Select(m => (At: m.Groups["name"].Index, NameCandidates.TrimName(m.Groups["name"].Value)?.Length))
+            .Where(x => x.Length is { } length && !NameCandidates.HoldsOrganisation(text, x.At, length)).Select(x => (x.At, x.Length!.Value));
 
-    private static string? Dotted(Match m)
+    private static (int At, int Length) Dotted(Match m)
     {
-        var head = m.Groups["head"].Value;
-        var start = head.AsSpan().IndexOfAny(Transliteration);
-        if (start < 0) return null;
-        var tail = m.Groups["tail"].Value;
-        var stop = tail.AsSpan().IndexOfAny(NameCandidates.AfterNameChars);
-        if (stop == 0) return null;
-        return head[start..] + m.Groups["dot"].Value + (stop > 0 ? tail[..stop] : tail);
+        var start = m.Groups["head"].ValueSpan.IndexOfAny(Transliteration);
+        var stop = m.Groups["tail"].ValueSpan.IndexOfAny(NameCandidates.AfterNameChars);
+        if (start < 0 || stop == 0) return default;
+        return (m.Index + start, (stop > 0 ? m.Groups["tail"].Index + stop : m.Index + m.Length) - m.Index - start);
     }
 
     private static readonly SearchValues<char> Transliteration = SearchValues.Create(

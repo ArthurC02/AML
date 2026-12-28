@@ -7,8 +7,6 @@ using Aml.Core.PublicTextReading.ProcedureEvents;
 using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
-using Aml.Core.SharedKernel.Normalization.NameForms;
-using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.Digest;
 
@@ -34,8 +32,9 @@ public sealed record NewsEvent(
     [property: Description("事件類型，見 /api/v1/codes")] NewsEventType Type,
     [property: Description("STATED：報導陳述；NEGATED：否定或遭駁回；HEDGED：推測、條件或疑問；REQUESTED：僅聲請、非裁定，裁定另列為事件")] NewsCertainty Certainty,
     [property: Description("說法來源：MEDIA（報導本身）、INVESTIGATORS（檢警調）、COURT（法院）、DEFENCE（被告方）、UNNAMED_SOURCE（不具名消息）")] NewsSource Source,
-    [property: Description("事件當事人；報導未指明時為 null")][property: Sensitivity(Sensitivity.Personal)] string? Actor,
-    [property: Description("當事人與名單人物的關係；未指明當事人時為 null")] NewsMatch? ActorMatch,
+    [property: Description("事件當事人；報導的句型未明確寫出時為 null，原因見 actorBlank")][property: Sensitivity(Sensitivity.Personal)] string? Actor,
+    [property: Description("當事人與名單人物的關係；沒有當事人時為 null")] NewsMatch? ActorMatch,
+    [property: Description("沒有當事人的原因：NOT_NAMED 為本句未指明對象；UNRESOLVED 為對象待核，請看原文；有當事人時為 null")] NewsActorBlank? ActorBlank,
     [property: Description("日期原文")] string? Date,
     [property: Description("以發布日期換算的日期（民國年、相對日期）；無法換算時為 null")] PartialDate? DateValue,
     [property: Description("機關：地檢署、法院、調查局、金管會等")] string? Agency,
@@ -78,15 +77,17 @@ public static partial class NewsDigests
 
     public static NewsDigestReading ReadDigest(NewsText news, IReadOnlyList<string> profileNames, INewsModel? model = null)
     {
-        var names = profileNames.Take(SentenceText.MaxNames).Where(n => n.Length > 1).Select(TextFolding.ForReading).ToList();
+        var names = profileNames.Take(SentenceText.MaxNames).Where(n => n.Length > 1).ToList();
         var (people, events) = Build(news, names);
-        return new(people.ConvertAll(p => p.Person), events.ConvertAll(e => e.Event), model is null ? null : NewsModelReading.Read(news.Text, names, model));
+        return new(people.ConvertAll(p => p.Person), events.ConvertAll(e => e.Event), model is null ? null : NewsModelReading.Read(news.Text.Written, names, model));
     }
 
     internal static (List<PlacedPerson> People, List<PlacedEvent> Events) Build(NewsText news, List<string> names)
     {
-        var surnames = names.Where(n => TextCharacters.IsCjk(n[0])).Select(NativeNameForms.Surname).ToHashSet(StringComparer.Ordinal);
-        var mentions = Mentions(news.Text, names, surnames);
-        return (People(news.Text, mentions), Events(news, new EventActors(mentions)));
+        var others = NewsNames.OtherNames(news.Text.Read, news.Text.Written).DistinctBy(SearchedText.Reading, StringComparer.Ordinal).Take(MaxPeople);
+        var searched = SearchedText.Of(news.Text, names.Concat(others));
+        var mentions = Mentions(searched, names.Count);
+        var read = news.ReadAs(searched.Text);
+        return (People(searched.Text, mentions), Events(read, new EventOwners(read, mentions)));
     }
 }

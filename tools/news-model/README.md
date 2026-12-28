@@ -1,5 +1,19 @@
 # news-model
 
+## Find an existing quote
+
+Run `dotnet run --project tools/Aml.NewsEval -- wi07 order <file>` on local UTF-8 JSON Lines. Run `wi07 selftest` for the invented controls. A row represents one procedure query for one person. Use an externally prepared development file only. The tool prints counts, never the input. No model or service is called.
+
+```json
+{"Route":"profile","Input":{"Text":"甲聲請。法院駁回。","Name":"甲","Terms":["羈押","聲押","駁回"]},"Start":4,"End":9}
+```
+
+Use the Profile query for `profile`. For `page` supply the exact name found by the automatic reader or null when absent. Never fill in a missing page candidate from a Profile. Supply both zero-based UTF-16 reference offsets (exclusive end) or neither. Missing page candidates count as missing and cannot hit. An absent reference contributes to queries and reading volume only. A quote spanning sentences cannot hit a single sentence.
+
+Compare source order with literal BM25, limited script folding for retrieval, and folded ranking restricted to sentences containing the literal name. Split on 。 and retain the delimiter in spans. Skip blank segments. BM25 counts nonoverlapping literal terms including the full name once in the query, with k1 = 2, b = 1, UTF-16 lengths excluding the delimiter and log((N+1)/(df+0.5)) weights. Equal scores keep source order. The folded view maps 羁声驳请释讯侦约谈问话诉处办调查 to 羈聲駁請釋訊偵約談問話訴處辦調查.
+
+Top1 and top2 count reference spans fully inside a selected sentence. Units sum the first two sentences per query, including repeats across queries. This measures quote location and potential reading volume. It cannot establish ownership, outcome, review time or accuracy. Full evidence stays available in the product.
+
 Prepare, train, export and measure the NER and event models used by `OnnxNewsModel` (`NewsModels:Directory`, or `AML_NEWS_MODELS` in tests). See the [models and acceptance gates](../../docs/plan/model-training.md#news-models).
 
 Run `prep.py` from the repository layout so it can import the [shared label text helpers](../label_text.py). The packaged Colab trainers consume the resulting rows.

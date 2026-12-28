@@ -72,7 +72,9 @@ public class NewsIdentifiersTests
     [Theory]
     [InlineData("歐陽張文華（1995年3月1日生）涉嫌詐欺。", "", "BIRTH_DATE:1995年3月1日生")]
     [InlineData("張文華，民國84年3月1日出生。", "BIRTH_DATE:民國84年3月1日出生", "BIRTH_DATE:民國84年3月1日出生")]
-    [InlineData("與張文華 1995年生 涉嫌詐欺。", "BIRTH_DATE:1995年生", "BIRTH_DATE:1995年生")]
+    [InlineData("與張文華 1995年生。", "BIRTH_DATE:1995年生", "BIRTH_DATE:1995年生")]
+    [InlineData("與張文華 1995年生 涉嫌詐欺。", "", "")]
+    [InlineData("張文華（1995年生，下稱張男）涉嫌詐欺。", "BIRTH_DATE:1995年生", "BIRTH_DATE:1995年生")]
     [InlineData("１張文華，84年次。", "BIRTH_DATE:84年次", "BIRTH_DATE:84年次")]
     [InlineData("歐陽張文華（1995年3月1日生）。張文華（1996年生）。", "BIRTH_DATE:1996年生", "BIRTH_DATE:1995年3月1日生|BIRTH_DATE:1996年生")]
     public void Whole_mentions_only_skips_a_name_that_may_end_another(string text, string with, string without)
@@ -96,7 +98,7 @@ public class NewsIdentifiersTests
         (string Text, string[] Forms) c = bound switch
         {
             "complete" => ("張文華（男，1995年生）。", ["張文華"]),
-            "forms" => ("張文華（男）。", ["張文華", .. Enumerable.Range(0, 20).Select(i => $"甲乙{(char)('丙' + i)}")]),
+            "forms" => ("張文華（男）。", ["張文華", .. Enumerable.Range(0, 20).Select(i => $"甲乙{(char)('佇' + i)}")]),
             "occurrences" => (string.Concat(Enumerable.Repeat("張文華。", 201)), ["張文華"]),
             "found" => (string.Concat(Enumerable.Range(1950, 21).Select(y => $"張文華（{y}年生）。")), ["張文華"]),
             "bracket" => ($"張文華（{string.Join("，", Enumerable.Repeat("男", 13))}）。", ["張文華"]),

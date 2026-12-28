@@ -110,7 +110,8 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>, IDispos
         var events = digest!["events"]!.AsArray();
         Assert.Contains(events, v => (v.At("type"), v.At("certainty"), v.At("requestedPenalty")) == ("INDICTMENT", "STATED", "十八年"));
         Assert.DoesNotContain(events, v => v.At("type") == "CONVICTION" || v.At("penalty") is not null);
-        Assert.Equal(events.Any(v => v.At("actor") is null), digest.Texts("summary").Any(l => l.Contains("未指明對象", StringComparison.Ordinal)));
+        Assert.All(events, v => Assert.Equal(v.At("actor") is null, v.At("actorBlank") is "NOT_NAMED" or "UNRESOLVED"));
+        Assert.Equal(events.Any(v => v.At("actorBlank") == "UNRESOLVED"), digest.Texts("summary").Any(l => l.StartsWith("對象待核，請看原文", StringComparison.Ordinal)));
     }
 
     [Fact]

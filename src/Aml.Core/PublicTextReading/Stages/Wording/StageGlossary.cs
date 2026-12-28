@@ -6,7 +6,7 @@ internal static class StageGlossary
 
     internal const string NotProsecutedBefore = "不|不予|未|未經";
 
-    internal const string NotIndictedBefore = "不|緩|撤回|予";
+    internal const string NotIndictedBefore = "不|緩|撤回|予|審查";
 
     internal const string IndictmentNouns = "罪名|法條";
 

@@ -23,7 +23,7 @@ internal static class EventQuestions
     {
         if (row.Length is <= 0 or > MaxQuote || row.At < 0 || row.At > text.Length - row.Length) return null;
         var quote = text.Substring(row.At, row.Length);
-        var name = TextFolding.ForReading(row.Name);
+        var name = row.Name;
         var owners = Enumerable.Range(0, entities.Count).Where(i => entities[i].Forms.Contains(name)).Take(2).ToArray();
         return owners is [var owner] && entities[owner].IsSuspect
             && CjkText.MaskedForm(entities[owner].Name) == CjkText.MaskedForm(name)

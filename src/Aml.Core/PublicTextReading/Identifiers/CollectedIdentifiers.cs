@@ -1,3 +1,4 @@
+using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Core.PublicTextReading.Identifiers;
@@ -6,17 +7,26 @@ internal sealed class CollectedIdentifiers(Action? bounded)
 {
     private const int MaxFound = 20;
 
-    public List<NewsIdentifier> Items { get; } = [];
-    public bool Full => Items.Count >= MaxFound;
+    private readonly HashSet<(NewsIdentifierKind, string)> _read = [];
 
-    public void Add(NewsIdentifierKind kind, string value)
+    private readonly List<NewsIdentifier> _items = [];
+    private bool _birthDateOpen;
+
+    public List<NewsIdentifier> Items => _birthDateOpen ? _items.FindAll(i => i.Kind != NewsIdentifierKind.BirthDate) : _items;
+    public bool Full => _items.Count >= MaxFound;
+    public bool TakesBirthDates { get; set; } = true;
+
+    public void Add(NewsIdentifierKind kind, WrittenText text)
     {
-        value = value.Trim();
+        _birthDateOpen |= kind == NewsIdentifierKind.BirthDate && !TakesBirthDates;
+        var item = text.Trim();
+        var value = item.Read;
         if (kind == NewsIdentifierKind.IdNumber) value = CjkText.Mask(IdentifierItem.IdCore().Match(value).Value);
         else if (IdentifierItem.IdCore().IsMatch(value)) return;
-        if (value.Length == 0 || Items.Exists(f => f.Kind == kind && (f.Text ?? f.Number) == value)) return;
+        if (value.Length == 0 || _read.Contains((kind, value))) return;
         if (Full) { Bound(); return; }
-        Items.Add(kind == NewsIdentifierKind.IdNumber ? new(kind, null, value) : new(kind, value));
+        _read.Add((kind, value));
+        _items.Add(kind == NewsIdentifierKind.IdNumber ? new(kind, null, value) : new(kind, item.Written));
     }
 
     public void Bound() => bounded?.Invoke();

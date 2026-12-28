@@ -10,8 +10,8 @@ public class NewsDigestPartyTests
     [Fact]
     public void A_role_word_says_the_party()
     {
-        var d = Digest("被告王明涉嫌背信，檢察官陳志強起訴王明，證人林大同出庭，告訴人李小華到庭。");
-        Assert.Equal([("王明", NewsParty.Suspect), ("陳志強", NewsParty.Official), ("林大同", NewsParty.Witness), ("李小華", NewsParty.Victim)],
+        var d = Digest("被告王明涉嫌背信，檢察官陳志強起訴王明，證人林志明出庭，告訴人李小華到庭。");
+        Assert.Equal([("王明", NewsParty.Suspect), ("陳志強", NewsParty.Official), ("林志明", NewsParty.Witness), ("李小華", NewsParty.Victim)],
             d.People.Select(p => (p.Name, p.Party!.Value)));
     }
 
@@ -52,8 +52,8 @@ public class NewsDigestPartyTests
     }
 
     [Theory]
-    [InlineData("被告王大明與書記官張文華到庭後遭起訴。", "王大明")]
-    [InlineData("被告王大明與前書記官張文華遭起訴。", "張文華")]
-    public void An_official_but_no_former_one_is_the_actor_only_when_nobody_else_is(string news, string actor) =>
-        Assert.Equal(actor, Assert.Single(Digest(news, "陳大同").Events).Actor);
+    [InlineData("書記官張文華到庭，被告王大明遭起訴。", "王大明")]
+    [InlineData("被告王大明與前書記官張文華遭起訴。", "王大明,張文華")]
+    public void A_former_official_can_be_an_actor_and_one_in_office_is_not(string news, string actors) =>
+        Assert.Equal(actors, string.Join(",", Digest(news, "陳大同").Events.Select(e => e.Actor)));
 }

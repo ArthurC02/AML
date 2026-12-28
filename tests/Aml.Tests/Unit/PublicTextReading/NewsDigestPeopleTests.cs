@@ -28,8 +28,8 @@ public class NewsDigestPeopleTests
     [Fact]
     public void A_role_before_a_name_is_kept_and_a_two_character_name_is_not_run_on()
     {
-        var d = Digest("被告王明涉嫌背信，檢察官陳志強起訴王明，前立委林大同出庭作證。");
-        Assert.Equal([("王明", "被告"), ("陳志強", "檢察官"), ("林大同", "前立委")],
+        var d = Digest("被告王明涉嫌背信，檢察官陳志強起訴王明，前立委林志明出庭作證。");
+        Assert.Equal([("王明", "被告"), ("陳志強", "檢察官"), ("林志明", "前立委")],
             d.People.Select(p => (p.Name, Assert.Single(p.Roles))));
         Assert.All(d.People, p => Assert.Equal(NewsMatch.OtherPerson, p.Match));
         Assert.Equal("王明", Assert.Single(d.Events, e => e.Type == NewsEventType.Indictment).Actor);
@@ -61,16 +61,42 @@ public class NewsDigestPeopleTests
     }
 
     [Theory]
+    [InlineData("裁定許可羈押")]
+    [InlineData("裁定許可之羈押期間為二月")]
+    [InlineData("裁定許可延長羈押")]
+    [InlineData("裁定高額保金交保")]
+    [InlineData("何時可交保仍未知")]
+    [InlineData("馬上就交保")]
+    [InlineData("金額十萬元交保")]
+    [InlineData("高雄地院裁定羈押")]
+    [InlineData("任意性羈押不得為之")]
+    [InlineData("對高齡者羈押應審慎")]
+    [InlineData("對于被告羈押的聲請未決")]
+    [InlineData("将于被告羁押前讯问")]
+    [InlineData("裁定于明日羈押")]
+    [InlineData("對任何人羈押應審慎")]
+    [InlineData("對連續犯羈押應審慎")]
+    [InlineData("裁定古董商羈押")]
+    [InlineData("裁定童裝店以十萬元交保")]
+    [InlineData("裁定毛孩子交保")]
+    [InlineData("裁定白銀五十萬元交保")]
+    [InlineData("起訴任何人")]
+    [InlineData("起訴高雄市")]
+    [InlineData("逮捕白手套")]
+    public void An_everyday_word_in_a_names_place_before_a_decision_is_no_person(string clause) =>
+        Assert.Equal(["王大明"], Digest($"被告王大明遭聲請羈押，{clause}。").People.Select(p => p.Name));
+
+    [Theory]
     [InlineData("高層被約談。")]
     [InlineData("連嫌犯也被約談。")]
     public void Common_words_and_organisations_are_not_people(string news) =>
         Assert.Null(Assert.Single(Digest(news).Events).Actor);
 
     [Fact]
-    public void A_bystander_is_the_actor_only_when_nobody_else_is_named()
+    public void A_bystander_is_named_and_never_the_actor()
     {
         var d = Digest("檢察官陳志強偵辦此案。");
-        Assert.Equal("陳志強", Assert.Single(d.Events).Actor);
+        Assert.Equal(("陳志強", null), (Assert.Single(d.People).Name, Assert.Single(d.Events).Actor));
     }
 
     [Fact]

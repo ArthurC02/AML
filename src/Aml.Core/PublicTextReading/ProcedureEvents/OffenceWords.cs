@@ -1,4 +1,5 @@
 using Aml.Core.PublicTextReading.NamedPersons;
+using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.ProcedureEvents;
@@ -7,12 +8,12 @@ internal static class OffenceWords
 {
     private const int MaxOffences = 5;
 
-    public static List<(string Word, string? Category)> Read(string sentence)
+    public static List<(string Word, string? Category)> Read(WrittenText text)
     {
-        sentence = WithoutInnocentCompounds(sentence);
+        var sentence = WithoutInnocentCompounds(text.Read);
         var covered = new bool[sentence.Length];
         return Table.Select(w => (At: Cover(sentence, w.Word, covered), w.Word, w.Category)).Where(f => f.At >= 0)
-            .DistinctBy(f => f.Word, StringComparer.Ordinal).OrderBy(f => f.At).Take(MaxOffences).Select(f => (f.Word, f.Category)).ToList();
+            .DistinctBy(f => f.Word, StringComparer.Ordinal).OrderBy(f => f.At).Take(MaxOffences).Select(f => (text.Written.Substring(f.At, f.Word.Length), f.Category)).ToList();
     }
 
     private static int Cover(string sentence, string word, bool[] covered)
@@ -24,7 +25,7 @@ internal static class OffenceWords
     }
 
     private static readonly (string Phrase, string Blank)[] InnocentCompounds =
-        [.. new[] { "企圖利用", "意圖利用", "自行車手", "賽車手", "情緒勒索", "道德綁架" }.Select(p => (p, TextSpacing.Blank(p.Length)))];
+        [.. new[] { "企圖利用", "意圖利用", "自行車手", "賽車手", "情緒勒索", "道德綁架", "違背信" }.Select(p => (p, TextSpacing.Blank(p.Length)))];
 
     internal static string WithoutInnocentCompounds(string text)
     {
@@ -51,7 +52,7 @@ internal static class OffenceWords
         ("擄人勒贖", "VIOLENT_CRIME"), ("綁架", "VIOLENT_CRIME"), ("殺人", "VIOLENT_CRIME"), ("強盜", "VIOLENT_CRIME"),
         ("竊盜", "THEFT"), ("搶奪", "THEFT"), ("贓物", "THEFT"), ("恐嚇取財", "EXTORTION"), ("恐嚇得利", "EXTORTION"), ("勒索", "EXTORTION"),
         ("妨害性自主", "SEXUAL_OFFENCE"), ("性剝削", "SEXUAL_OFFENCE"),
-        ("盜採", "ENVIRONMENTAL_CRIME"), ("非法傾倒", "ENVIRONMENTAL_CRIME"), ("違反公司法", "CORPORATE_CRIME"),
+        ("盜採", "ENVIRONMENTAL_CRIME"), ("盜采", "ENVIRONMENTAL_CRIME"),("非法傾倒", "ENVIRONMENTAL_CRIME"), ("違反公司法", "CORPORATE_CRIME"),
         ("公共危險", null), ("賭博", null), ("傷害", null), ("恐嚇", null), ("妨害自由", null),
     }.OrderByDescending(w => w.Item1.Length).ToArray();
 }

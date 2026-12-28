@@ -1,6 +1,8 @@
 using System.Buffers;
+using Aml.Core.PartiesAndLists.NameStatistics;
 using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.SharedKernel.Normalization.NameForms;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.NamedPersons;
 
@@ -19,6 +21,9 @@ internal static class NameCandidates
         return given.Length == 2 && Organisation.Contains(given[1], StringComparison.Ordinal) ? null : name;
     }
 
+    internal static bool SurelyEnds(string text, int start, int end) =>
+        end - start < 3 || text[start..end].Any(c => !TextCharacters.IsCjk(c)) || end == text.Length || !char.IsLetterOrDigit(text[end]) || EndsName.Contains(text[end], StringComparison.Ordinal) || NameFrequencyProfiles.Taiwan.Tables.EndsGivenName(text[end - 1]);
+
     internal static bool HoldsOrganisation(string text, int at, int length)
     {
         var k = 0;
@@ -30,7 +35,7 @@ internal static class NameCandidates
         (k > 0 && SentenceText.StartsWithAny(rest, OrganisationWords)) || (k < length && SentenceText.StartsWithAny(rest, AssetWords));
 
     private static readonly string[] AssetWords =
-        ["帳戶", "帳號", "金融", "資產", "財產", "田產", "房產", "地產", "金條", "金飾", "存款", "股票", "股份", "車輛", "名下"];
+        ["帳戶", "帳號", "金融", "金額", "資產", "財產", "田產", "房產", "地產", "金條", "金飾", "存款", "股票", "股份", "車輛", "名下"];
 
     private static readonly string[] OrganisationWords =
     [
@@ -38,7 +43,8 @@ internal static class NameCandidates
         "地檢", "法院", "地院", "分局", "派出所", "大學", "醫院", "國小", "國中", "高中", "宮", "廟", "寺",
     ];
 
-    internal const string AfterName = "涉遭被於在與和及等因已則也亦向將稱表說為以今昨日前後是並經對到把從坦供否辯指曾仍再又均都一的獲未不有無";
+    internal const string AfterName = "涉遭被於在與和及等因已則也亦向將稱表說為以今昨日前後是並經對到把從坦供否辯指曾仍再又均都一的獲未不有無竟卻改得應隨";
+    private const string EndsName = "及與和";
     private const string NotGivenName = "多姓男女嫌翁婦某家氏方達等們層務官司局會署院校部處所隊組系廠業界商";
     private const string Organisation = "局會司署院校部處所隊組廠行社團";
 

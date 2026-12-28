@@ -1,9 +1,11 @@
+using System.Text.Json;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.Documents;
+using Aml.Core.PublicTextReading.ProcedureEvents;
 using Aml.Core.PublicTextReading.Stages;
 
 namespace Aml.Tests.Unit.Cases;
@@ -45,6 +47,21 @@ public sealed class CaseNewsTests
         Assert.Equal([("DJ:9", 2), ("DJ:1", 0), ($"WEB:{new string('7', 64)}-1", 1)], explanation.Alerts.Select(h => (h.ProfileKey.ToString(), h.NewsDigests.Count)));
         Assert.All(explanation.Alerts.SelectMany(h => h.NewsDigests), d => Assert.Equal(model.Version, d.Model?.Version));
     }
+
+    [Fact]
+    public void A_case_with_an_event_of_nobody_settled_decides_as_the_case_without_it()
+    {
+        var (input, plain) = CaseWithNews();
+        var items = input.NewsByProfileId.ToDictionary(n => n.Key, n => (IReadOnlyList<NewsItem>)[.. n.Value.Select(i => i with { Text = i.Text + "他遭羈押。" })]);
+        var with = input with { NewsByProfileId = items };
+        var analysis = CaseAnalyzer.Analyze(with, asOf: new DateOnly(2026, 11, 27));
+
+        Assert.Contains(CaseNews.Digests(with, analysis)[0].SelectMany(d => d.Events), e => e.ActorBlank == NewsActorBlank.Unresolved);
+        Assert.Equal(Decided(input, plain), Decided(with, analysis));
+    }
+
+    private static string Decided(CaseInput input, CaseAnalysis analysis) => string.Join('|', ExplanationBuilder.Build(input, analysis).Alerts.Zip(analysis.Alerts,
+        (h, a) => $"{a.PairResult} {a.Identity.Decision} {string.Join(',', a.Conditions.Select(c => $"{c.Type} {c.Status} {c.LegalStage}"))} {JsonSerializer.Serialize(h.EvidenceScore)}"));
 
     private static (CaseInput Input, CaseAnalysis Analysis) CaseWithNews(bool includeDocument = false)
     {

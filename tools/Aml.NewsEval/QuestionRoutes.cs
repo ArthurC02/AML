@@ -56,7 +56,7 @@ internal static partial class NewsGate
             this.targets = targets;
             release = EventQuestions.IsRelease(sentences);
             listed = CourtOrder.Defendants(sentences, entities, release);
-            Questions = EventQuestions.Asked(sentences, entities, release).Take(1200).ToList();
+            Questions = EventQuestions.Asked(sentences, entities, release).Take(EventQuestions.MaxClassifications).ToList();
             wholeCount = Questions.Where(q => q.Whole && !q.CaseOnly).Select(q => q.Entity).Distinct().Count();
         }
 
@@ -124,7 +124,7 @@ internal static partial class NewsGate
         targets = people.Count(Target);
         var batch = new ProseBatch(EventQuestions.Sentences(text), people, targets);
         if (!people.Select(e => (e.Name, Profile: Target(e))).SequenceEqual(output.Entities.Select(e => (e.Name, e.ProfileName))) ||
-            !batch.Questions.Select(q => (q.Form, q.Sentence)).SequenceEqual(recorder.Sequence)) throw new InvalidDataException();
+            !batch.Questions.Select(q => (q.Form, q.Sentence)).Distinct().SequenceEqual(recorder.Sequence)) throw new InvalidDataException();
         return batch;
     }
 

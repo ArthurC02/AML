@@ -1,4 +1,5 @@
 using System.Text;
+using Aml.Core.PublicTextReading.Sentences;
 using static Aml.Core.PublicTextReading.Stages.SecondLooks.SecondLookText;
 
 namespace Aml.Core.PublicTextReading.Stages.SecondLooks;
@@ -6,6 +7,7 @@ namespace Aml.Core.PublicTextReading.Stages.SecondLooks;
 internal sealed class SecondLookPassages(string text, IReadOnlyList<string> names, Func<IReadOnlyList<string>, IReadOnlyList<float[]>> embed)
 {
     private readonly Range[] _sentences = SecondLookText.Sentences(text).ToArray();
+    private readonly SearchedText _searched = SearchedText.Of(text, names);
     private readonly Dictionary<string, float[]> _embeddings = new(StringComparer.Ordinal);
 
     public IReadOnlyList<string> Names => names;
@@ -71,9 +73,9 @@ internal sealed class SecondLookPassages(string text, IReadOnlyList<string> name
 
     private bool HasName(int i)
     {
-        var sentence = text.AsSpan(_sentences[i]);
+        var sentence = _searched.Text.Read.AsSpan(_sentences[i]);
         var n = 0;
-        while (n < names.Count && !sentence.Contains(names[n], StringComparison.Ordinal)) n++;
+        while (n < names.Count && !sentence.Contains(_searched.Names[n], StringComparison.Ordinal)) n++;
         return n < names.Count;
     }
 

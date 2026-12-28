@@ -6,19 +6,23 @@ namespace Aml.Core.PublicTextReading.ProcedureEvents;
 internal sealed partial class NewsClause(NewsSentence sentence, int start, string blanked)
 {
     private EventSlots? _slots;
+    private List<EventTrigger>? _triggers;
     private int? _modalEnd;
-    private bool? _hasPronoun;
 
     public NewsSentence Sentence => sentence;
     public int Start => start;
     public int End => start + blanked.Length;
     public required bool UnderCondition { get; init; }
-    public bool HasPronoun => _hasPronoun ??= Pronoun().IsMatch(blanked);
-    public EventSlots Slots => _slots ??= sentence.News.SlotsOf(sentence.News.Text.Substring(start, blanked.Length));
+    public EventSlots Slots => _slots ??= sentence.News.SlotsOf(Text);
+    public string? Amount => EventSlots.Amount(Text);
+    public List<EventTrigger> Triggers => _triggers ??= EventTriggers.Placed(blanked);
+    public bool TellsBail => Triggers.Exists(t => t.Type == NewsEventType.Bail);
+    public bool PaysBail => blanked.AsSpan().ContainsAny(EventWords.BailMoney);
+    public bool MayPayBail => PaysBail || BareAmount().IsMatch(blanked);
+    public bool SpeaksOfAnotherPerson => AnotherPerson().IsMatch(blanked);
 
+    private WrittenText Text => sentence.News.Text.Part(start, blanked.Length);
     private int ModalEnd => _modalEnd ??= SentenceText.FirstModalEnd(blanked);
-
-    public List<EventTrigger> Triggers() => EventTriggers.Placed(blanked);
 
     public NewsCertainty Certainty(EventTrigger trigger)
     {
@@ -27,7 +31,7 @@ internal sealed partial class NewsClause(NewsSentence sentence, int start, strin
         var after = blanked.AsSpan(trigger.End, to - trigger.End);
         var requested = !trigger.Word.StartsWith(EventWords.SummaryJudgmentRequest, StringComparison.Ordinal)
             && (trigger.Word == EventWords.DetentionRequest || before.Contains(EventWords.Request, StringComparison.Ordinal) || after.Contains(EventWords.Request, StringComparison.Ordinal));
-        if (requested && blanked.AsSpan(from, to - from).ContainsAny(EventWords.Refused)) return NewsCertainty.Negated;
+        if (requested && blanked.AsSpan(from, to - from) is var around && around.ContainsAny(EventWords.Refusals) && Refusal().IsMatch(around)) return NewsCertainty.Negated;
         if (InQuestion(before)) return NewsCertainty.Hedged;
         if (SentenceText.EndsWithAny(SentenceText.WithoutPassive(before), EventWords.Denials) || SentenceText.Negated(blanked, trigger.At)) return NewsCertainty.Negated;
         if (ModalEnd <= trigger.At || UnderCondition) return NewsCertainty.Hedged;
@@ -38,6 +42,17 @@ internal sealed partial class NewsClause(NewsSentence sentence, int start, strin
         SentenceText.WithoutPassive(before).EndsWith(EventWords.Whether, StringComparison.Ordinal)
         || before.Contains(EventWords.NotNecessarily, StringComparison.Ordinal) || before.Contains(EventWords.NotRuledOut, StringComparison.Ordinal);
 
-    [GeneratedRegex("(?<!其)他(?![們人])|她(?!們)|該男|該女|渠(?!道)|(?<![尤極])其(?![他中餘實後次])")]
-    private static partial Regex Pronoun();
+    private const string DeniedOrAsked = $"(?:{SentenceWords.NegationWords})(?:(?:{SentenceWords.PassiveWords})(?:{EventWords.CourtWords})?)?";
+
+    [GeneratedRegex($"(?<!{DeniedOrAsked}|(?:{EventWords.HopeWords})(?:{EventWords.CourtWords}))(?:{EventWords.RefusalWords})(?<!反駁回(?=應)|不准(?=確(?!認)))")]
+    private static partial Regex Refusal();
+
+    internal const string SomePeopleWords = "[0-9一兩二三四五六七八九十](?:人(?!民)|名)";
+    internal const string AnotherPersonWords = "[甲乙丙丁戊](?!基)|被害人|某人|乘客|民眾|路人|(?<!姓|[該這]名?)[男女]子";
+
+    [GeneratedRegex(SomePeopleWords + "|" + AnotherPersonWords)]
+    private static partial Regex AnotherPerson();
+
+    [GeneratedRegex(@"^\s*(?:金額[^\d一兩二三四五六七八九十百]{0,4})?(?:新[臺台]幣|[臺台]幣)?[\d,.一兩二三四五六七八九十百千萬億]+元\s*$")]
+    private static partial Regex BareAmount();
 }

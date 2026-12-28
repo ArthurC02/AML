@@ -949,7 +949,7 @@
         "tags": [
           "Cases"
         ],
-        "summary": "The report of one revision (the effective one, or ?revision=), twelve tables: 說明, 警示, 比對, 證據, 證據分數, 來源, 新聞人物, 新聞事件, 模型人物, 模型事件, 變更 and 代碼, in the format asked for (format=xlsx, the default: a sheet a table)",
+        "summary": "The report of one revision (the effective one, or ?revision=), thirteen tables: 說明, 警示, 比對, 證據, 證據分數, 來源, 新聞人物, 新聞事件, 「對象待核，請看原文」, 模型人物, 模型事件, 變更 and 代碼, in the format asked for (format=xlsx, the default: a sheet a table)",
         "description": "Each table has one header row; the alert number joins them. The report restates the stored revision and adds nothing. view=summary (default) holds no identifier values, compared values or source titles and, of personal data, only the Profile's main name; view=full adds them, as GET /api/v1/cases/{caseId}/revisions/{revision}. In xlsx each sheet has a frozen, filterable header and text is never a formula. An unknown format is refused as an unknown view is. The response is not cached (Cache-Control: no-store). Reports are built a few at a time (Api:ReportConcurrency, default 16, with Api:ReportQueue, default 64, waiting); past that the answer is 429 with Retry-After.",
         "operationId": "getCaseReport",
         "parameters": [
@@ -5512,6 +5512,13 @@
           }
         }
       },
+      "NewsActorBlank": {
+        "enum": [
+          "NOT_NAMED",
+          "UNRESOLVED",
+          null
+        ]
+      },
       "NewsCertainty": {
         "enum": [
           "STATED",
@@ -5596,7 +5603,7 @@
               "null",
               "string"
             ],
-            "description": "事件當事人；報導未指明時為 null"
+            "description": "事件當事人；報導的句型未明確寫出時為 null，原因見 actorBlank"
           },
           "actorMatch": {
             "oneOf": [
@@ -5604,8 +5611,19 @@
                 "type": "null"
               },
               {
-                "description": "當事人與名單人物的關係；未指明當事人時為 null",
+                "description": "當事人與名單人物的關係；沒有當事人時為 null",
                 "$ref": "#/components/schemas/NewsMatch"
+              }
+            ]
+          },
+          "actorBlank": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "沒有當事人的原因：NOT_NAMED 為本句未指明對象；UNRESOLVED 為對象待核，請看原文；有當事人時為 null",
+                "$ref": "#/components/schemas/NewsActorBlank"
               }
             ]
           },

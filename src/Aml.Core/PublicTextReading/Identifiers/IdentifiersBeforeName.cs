@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Text.RegularExpressions;
+using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.SharedKernel.TextCleaning;
 using static Aml.Core.PublicTextReading.Ages.StatedAgeWording;
 
@@ -9,24 +10,26 @@ internal static partial class IdentifiersBeforeName
 {
     private const int MaxPeel = 6;
 
-    internal static void Before(string before, CollectedIdentifiers found)
+    internal static void Before(WrittenText before, CollectedIdentifiers found)
     {
-        var cut = before.AsSpan().LastIndexOfAny(ClauseBreaks);
-        string? run = TextSpacing.RemoveWhiteSpace(before[(cut + 1)..]).TrimEnd(IdentifierWords.Possessive);
-        for (var i = 0; i < MaxPeel && run is { Length: > 0 }; i++) run = Peeled(run, found);
+        var cut = before.Read.AsSpan().LastIndexOfAny(ClauseBreaks);
+        var run = WithoutPossessive(before.Part(cut + 1).WithoutWhiteSpace());
+        for (var i = 0; i < MaxPeel && run.Read.Length > 0; i++) run = Peeled(run, found);
     }
 
-    private static string? Peeled(string run, CollectedIdentifiers found)
+    private static WrittenText Peeled(WrittenText text, CollectedIdentifiers found)
     {
+        var run = text.Read;
         Match m;
         if ((m = GenderBefore().Match(run)).Success) found.Add(NewsIdentifierKind.Gender, m.Value[..1]);
-        else if ((m = AgeBefore().Match(run)).Success) found.Add(NewsIdentifierKind.Age, m.Groups["a"].Value);
-        else if ((m = NationalityBefore().Match(run)).Success) found.Add(NewsIdentifierKind.Nationality, m.Value);
-        else if ((m = PlaceBefore().Match(run)).Success) found.Add(NewsIdentifierKind.Residence, m.Groups["p"].Value);
-        else if ((m = OccupationBefore.Match(run)).Success) found.Add(NewsIdentifierKind.Occupation, m.Value);
-        else return null;
-        return run[..m.Index].TrimEnd(IdentifierWords.Possessive);
+        else if ((m = AgeBefore().Match(run)).Success) found.Add(NewsIdentifierKind.Age, text.Part(m.Groups["a"]));
+        else if ((m = NationalityBefore().Match(run)).Success) found.Add(NewsIdentifierKind.Nationality, text.Part(m));
+        else if ((m = PlaceBefore().Match(run)).Success) found.Add(NewsIdentifierKind.Residence, text.Part(m.Groups["p"]));
+        else if ((m = OccupationBefore.Match(run)).Success) found.Add(NewsIdentifierKind.Occupation, text.Part(m));
+        return WithoutPossessive(text.Part(0, m.Index));
     }
+
+    private static WrittenText WithoutPossessive(WrittenText run) => run.Part(0, run.Read.TrimEnd(IdentifierWords.Possessive).Length);
 
     private static readonly SearchValues<char> ClauseBreaks = SearchValues.Create(TextCharacters.CjkSentenceOrLineEnds + "，,、「」『』（）()：:");
 

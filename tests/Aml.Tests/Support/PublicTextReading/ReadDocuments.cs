@@ -17,7 +17,7 @@ internal static class ReadDocuments
 {
     internal const string Text = "被告張文華（男，45歲）涉嫌詐欺，遭起訴。";
 
-    private static NewsEvent Indictment => new(NewsEventType.Indictment, NewsCertainty.Stated, NewsSource.Media, "張文華", NewsMatch.OtherPerson, null, null, null, ["詐欺"], [],
+    private static NewsEvent Indictment => new(NewsEventType.Indictment, NewsCertainty.Stated, NewsSource.Media, "張文華", NewsMatch.OtherPerson, null, null, null, null, ["詐欺"], [],
         null, null, null, false, "遭起訴。");
 
     private static DocumentPerson Person => new(ProfileKey.Of($"WEB:{Id}-1"), "張文華", ["張文華"], ["被告"], NewsParty.Suspect, [new DocumentMention(2, 3)],

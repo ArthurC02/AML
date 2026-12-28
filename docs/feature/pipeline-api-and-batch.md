@@ -330,7 +330,8 @@ Each revision is stored with:
 | 證據 | one per support and conflict item: group, direction, status, strength and detail |
 | 證據分數 | one per row of the [evidence score](scoring-rule.md#explanation); it decides nothing |
 | 來源 | one per source: ref, id, name, URL, dates, use and whether it is attached to the Profile |
-| 新聞人物, 新聞事件 | one per person and per event of the [news digest](watchlist-and-adverse-information.md#news-digest) |
+| 新聞人物, 新聞事件 | one per person and per event of the [news digest](watchlist-and-adverse-information.md#news-digest), but for the events of the next table |
+| 對象待核，請看原文 | one per event whose person the reader does not settle (`UNRESOLVED`), with its sentence in the full view |
 | 模型人物, 模型事件 | one per person or organisation, and per event, the [news models](watchlist-and-adverse-information.md#news-models) found; empty without the models |
 | 變更 | one per change from the previous effective revision; none for a Profile this revision could not evaluate, which 說明 lists (its pair is not gone) |
 | 代碼 | every catalogued code the other tables show, with its kind, name and meaning |

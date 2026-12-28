@@ -2635,7 +2635,7 @@
                                 ]
                               },
                               "actor": {
-                                "description": "事件當事人；報導未指明時為 null",
+                                "description": "事件當事人；報導的句型未明確寫出時為 null，原因見 actorBlank",
                                 "type": [
                                   "string",
                                   "null"
@@ -2643,11 +2643,19 @@
                                 "x-sensitivity": "PERSONAL"
                               },
                               "actorMatch": {
-                                "description": "當事人與名單人物的關係；未指明當事人時為 null",
+                                "description": "當事人與名單人物的關係；沒有當事人時為 null",
                                 "enum": [
                                   "PROFILE_NAME",
                                   "PROFILE_SURNAME",
                                   "OTHER_PERSON",
+                                  null
+                                ]
+                              },
+                              "actorBlank": {
+                                "description": "沒有當事人的原因：NOT_NAMED 為本句未指明對象；UNRESOLVED 為對象待核，請看原文；有當事人時為 null",
+                                "enum": [
+                                  "NOT_NAMED",
+                                  "UNRESOLVED",
                                   null
                                 ]
                               },

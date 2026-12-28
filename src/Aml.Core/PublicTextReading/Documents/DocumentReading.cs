@@ -124,13 +124,13 @@ public static class DocumentReadings
     public static DocumentFindings Find(DocumentToRead document, INewsModel? model)
     {
         var news = new NewsText(document.Text, document.PublishedOn, document.AsOf);
-        var (people, events) = NewsDigests.Build(news, []);
-        var readout = model is null ? null : NewsModelReading.Read(new DocumentText(news.Text, document.TableRows), [], model);
+        var (text, (people, events)) = (news.Text.Written, NewsDigests.Build(news, []));
+        var readout = model is null ? null : NewsModelReading.Read(new DocumentText(text, document.TableRows), [], model);
         var located = events.ConvertAll(e => new DocumentEvent(e.Event, e.At));
         var found = people.Select(p => new FoundPerson(p.Person.Name, p.Mentions, p.Person.Roles, p.Person.Party, p.Person.Identifiers,
                 [.. located.Where(e => e.Event.Actor == p.Person.Name)], PersonReadBy.RuleRead))
-            .Concat(ModelPersons(news.Text, readout, people.Select(p => p.Mentions)));
-        return new(document with { Text = news.Text }, [.. found], located, readout);
+            .Concat(ModelPersons(text, readout, people.Select(p => p.Mentions)));
+        return new(document with { Text = text }, [.. found], located, readout);
     }
 
     private static List<FoundPerson> ModelPersons(string text, NewsModelReadout? readout, IEnumerable<IEnumerable<(int At, int Length)>> ruleMentions)

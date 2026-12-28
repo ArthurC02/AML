@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.Stages;
@@ -19,12 +20,14 @@ public static partial class QuoteGrounding
 
         var (compact, offsets) = TextSpacing.RemoveWhiteSpaceAndInformationSeparatorsWithOffsets(TextFolding.ForReading(text));
         var matches = Array.ConvertAll(keys, k => compact.IndexOf(k, StringComparison.Ordinal));
-        return Array.IndexOf(matches, -1) < 0
-            && keys.Select((k, i) => Compact(PassageAround(text, offsets[matches[i]], offsets[matches[i] + k.Length - 1])))
-                .Any(passage => names.Any(n => passage.Contains(Compact(n), StringComparison.Ordinal)));
+        if (Array.IndexOf(matches, -1) >= 0) return false;
+        var searched = SearchedText.Of(compact, names.Select(Compact));
+        var passages = keys.Select((k, i) => PassageAround(text, offsets[matches[i]], offsets[matches[i] + k.Length - 1]));
+        return passages.Select(p => searched.Text.Read[offsets.Count(o => o < p.Start)..offsets.Count(o => o < p.End)])
+            .Any(passage => searched.Names.Any(n => passage.Contains(n, StringComparison.Ordinal)));
     }
 
-    private static string PassageAround(string text, int start, int end)
+    private static (int Start, int End) PassageAround(string text, int start, int end)
     {
         int Left(int i)
         {
@@ -40,7 +43,7 @@ public static partial class QuoteGrounding
         var right = Right(end);
         if (left > 0) left = Left(left - 1);
         if (right < text.Length - 1) right = Right(right + 1);
-        return text[left..(right + 1)];
+        return (left, right + 1);
     }
 
     internal static string[] Parts(string quote) => [.. Ellipsis().Split(quote).Where(p => p.Any(c => !TextCharacters.IsWhiteSpaceOrInformationSeparator(c)))];

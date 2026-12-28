@@ -10,6 +10,7 @@ internal static partial class NewsGate
         FreshAnswers.SelfTest();
         EvidenceSelfTest();
         ContextProbe.SelfTest();
+        EvidenceOrderCheck.Run();
         EvidenceProbe.SelfTest();
         AnswerCoverage.SelfTest();
         MissTrace.SelfTest();

@@ -12,11 +12,21 @@ internal static class SentenceText
     {
         for (var start = 0; start <= text.Length;)
         {
-            var next = text.IndexOfAny(separators, start) is >= 0 and var at ? at : text.Length;
+            var next = NextEnd(text, separators, start);
             yield return (start, next - start);
             start = next + 1;
         }
     }
+
+    private static int NextEnd(string text, char[] separators, int start)
+    {
+        var next = text.IndexOfAny(separators, start);
+        while (next >= 0 && GroupsDigits(text, next)) next = text.IndexOfAny(separators, next + 1);
+        return next < 0 ? text.Length : next;
+    }
+
+    private static bool GroupsDigits(string text, int at) =>
+        text[at] == ',' && at > 0 && at + 1 < text.Length && char.IsAsciiDigit(text[at - 1]) && char.IsAsciiDigit(text[at + 1]);
 
     internal static IEnumerable<int> Occurrences(string text, string word, StringComparison how)
     {

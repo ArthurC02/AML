@@ -1,6 +1,7 @@
 using Aml.Core.PublicTextReading.Ages;
 using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.NamedPersons;
+using Aml.Core.PublicTextReading.Sentences;
 
 namespace Aml.Core.PublicTextReading;
 
@@ -13,7 +14,7 @@ public sealed record NewsStated(
     IReadOnlyList<StatedAge> FullFormAges,
     string? ChildRole)
 {
-    public static NewsStated Read(string text, IReadOnlyList<string> names)
+    public static NewsStated Read(WrittenText text, IReadOnlyList<string> names)
     {
         var complete = true;
         var identifiers = NewsIdentifiers.Read(text, names, bounded: () => complete = false);

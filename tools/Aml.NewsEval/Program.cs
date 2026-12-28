@@ -5,7 +5,7 @@ using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 if (args is ["wi07", ..]) { NewsGate.Wi07(args); return; }
-const string usage = "Aml.NewsEval wi07 [diversity [review|contrasts|links|wording|gaps|priorities|questions|routes|sentences|rosters|boundaries] [export]|compare|families|live|paired|parity|context|scope|local|reuse|selftest|evidence|coverage|trace]\nAml.NewsEval <models dir> [dev|train|test] [e2e|profile|stage|idents|stated|frag|tagcache|ids|evids|bench|read|tagger] [key=value ...]";
+const string usage = "Aml.NewsEval wi07 [diversity [review|contrasts|links|wording|gaps|priorities|questions|routes|sentences|rosters|boundaries] [export]|compare|families|live|paired|parity|context|scope|local|reuse|order <file>|selftest|evidence|coverage|trace]\nAml.NewsEval <models dir> [dev|train|test] [e2e|profile|stage|idents|stated|frag|tagcache|ids|evids|bench|read|tagger] [key=value ...]";
 if (args is ["--help"] or ["-h"])
 {
     Console.WriteLine(usage);

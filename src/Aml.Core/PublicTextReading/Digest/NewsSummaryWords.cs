@@ -12,7 +12,12 @@ internal static class NewsSummaryWords
 
     public const string NoEvents = "報導中未讀到偵查、起訴、判決等事件。";
 
-    public static string ActorEvents(string? actor, IEnumerable<string> phrases, string cite) => $"{actor ?? "未指明對象"}：{string.Join("；", phrases)}{cite}。";
+    public const string NotNamed = "本句未指明對象";
+    public const string Unresolved = "對象待核，請看原文";
+
+    public static string ActorEvents(string actor, IEnumerable<string> phrases, string cite) => $"{actor}：{string.Join("；", phrases)}{cite}。";
+
+    public static string Quoted(string phrase, string quote) => $"{phrase}「{quote}」";
 
     public const string ProfileName = "名單人物";
     public const string ProfileSurname = "與名單人物同姓的匿稱";

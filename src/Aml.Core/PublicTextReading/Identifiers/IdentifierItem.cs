@@ -36,6 +36,7 @@ internal static partial class IdentifierItem
     internal static readonly string OccupationAlternatives =
         $"(?:副|前|代理|常務|政務|主任|執業|承辦)?(?:{string.Join('|', Occupations.OrderByDescending(o => o.Length))})";
 
+    internal const string BornIn = @"出?生[於于]\s?(?:民國\s?\d{2,3}|\d{4})\s?年(?:\s?\d{1,2}\s?月(?:\s?\d{1,2}\s?日)?)?";
     internal const string AgeNumber = StatedAgeForms.IdentifierAgeNumber + StatedAgeForms.AgeUnit;
     internal const string Places = "臺北|台北|新北|桃園|臺中|台中|臺南|台南|高雄|基隆|新竹|苗栗|彰化|南投|雲林|嘉義|屏東|宜蘭|花蓮|臺東|台東|澎湖|金門|連江|馬祖";
 
@@ -48,7 +49,7 @@ internal static partial class IdentifierItem
     [GeneratedRegex($@"^(?:今年|現年|時年)?\s?{AgeNumber}$")]
     private static partial Regex AgeItem();
 
-    [GeneratedRegex(@"^(?:民國)?\s?\d{2,4}\s?年(?:\s?\d{1,2}\s?月(?:\s?\d{1,2}\s?日)?)?\s?出?生$|^\d{2,3}\s?年次$")]
+    [GeneratedRegex(@"^(?:民國)?\s?\d{2,4}\s?年(?:\s?\d{1,2}\s?月(?:\s?\d{1,2}\s?日)?)?\s?出?生$|^\d{2,3}\s?年次$|^" + BornIn + "$")]
     private static partial Regex BirthItem();
 
     [GeneratedRegex(@"^(?:(?:國民)?身分證(?:統一編號|字號|號碼)?\s?[:：]?\s?)?[" + TaiwanNationalId.Letters + "Ａ-Ｚ][" + TaiwanNationalId.GenderDigits + TextCharacters.IdNumberMasks + @"][\d" + TextCharacters.IdNumberMasks + "]{8}號?$")]

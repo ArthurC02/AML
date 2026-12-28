@@ -1,15 +1,14 @@
-using Aml.Core.SharedKernel.TextCleaning;
+using Aml.Core.PublicTextReading.Sentences;
 
 namespace Aml.Core.PublicTextReading.Stages.Rules;
 
 internal static class LegalStageReading
 {
-    internal static StageReading FromNews(string news, IReadOnlyList<string> names)
+    internal static StageReading FromNews(WrittenText news, IReadOnlyList<string> names)
     {
-        news = TextFolding.ForReading(news);
-        names = [.. names.Select(TextFolding.ForReading)];
-        var ruling = RulingText.Parse(news, names);
+        var searched = SearchedText.Of(news, names);
+        var ruling = RulingText.Parse(searched);
         var bystander = ruling is { Defendant: false };
-        return ruling?.Stage() ?? new ReportText(news, names, bystander).Stage();
+        return ruling?.Stage() ?? new ReportText(searched.Text.Read, searched.Names, bystander).Stage();
     }
 }

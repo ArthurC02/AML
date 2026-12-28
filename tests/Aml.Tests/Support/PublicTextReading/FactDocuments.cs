@@ -26,7 +26,7 @@ public static class FactDocuments
         new(ProfileKey.DocumentPerson(Id, n), name, [name], [], null, [], [], null, [], null, LegalStage.Unknown, null, null, [], [], PersonReadBy.ModelRead);
 
     public static NewsEvent Event(NewsEventType type, string quote, string? date = null, PartialDate? value = null) =>
-        new(type, NewsCertainty.Stated, NewsSource.Media, null, null, date, value, "臺北地檢署", ["詐欺"], ["FRAUD"], null, null, null, false, quote);
+        new(type, NewsCertainty.Stated, NewsSource.Media, null, null, NewsActorBlank.Unresolved, date, value, "臺北地檢署", ["詐欺"], ["FRAUD"], null, null, null, false, quote);
 
     public static DocumentRecord Read(params DocumentPerson[] persons) =>
         new(Id, Url, DocumentStatus.Read, Fetched, FetchedAt: Fetched, ContentHash: Hash, Text: "內文", Persons: persons, OtherEvents: [], PublishedOnSource: PublicationSource.Missing);

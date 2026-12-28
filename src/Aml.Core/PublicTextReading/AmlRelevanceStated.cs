@@ -2,7 +2,6 @@ using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.ProcedureEvents;
 using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.SharedKernel.Normalization;
-using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading;
 
@@ -20,7 +19,7 @@ public sealed partial record AmlRelevanceStated(bool DatelineStatesJurisdiction,
         [.. OffenceWords.Table.Where(w => w.Category is not null).Select(w => w.Word), .. OtherPredicateConduct];
 
     private static readonly string[] SeriousConsequence =
-        ["致死", "致人於死", "致重傷", "逃逸", "撞死", "撞斃", "輾斃", "身亡", "喪命", "hit-and-run", "death", "killed", "kills"];
+        ["致死", "致人於死", "致人于死", "致重傷", "逃逸", "撞死", "撞斃", "輾斃", "身亡", "喪命", "hit-and-run", "death", "killed", "kills"];
 
     private static readonly string[] NonPredicateConduct =
     [
@@ -40,14 +39,14 @@ public sealed partial record AmlRelevanceStated(bool DatelineStatesJurisdiction,
         return text => cjk.Any(w => text.Contains(w, StringComparison.Ordinal)) || (english.Count > 0 && regex.IsMatch(text));
     }
 
-    public static AmlRelevanceStated Read(string text, IReadOnlyList<string> names)
+    public static AmlRelevanceStated Read(string news, IReadOnlyList<string> names)
     {
-        text = TextFolding.ForReading(text);
-        names = [.. names.Select(TextFolding.ForReading)];
+        var searched = SearchedText.Of(news, names);
+        var text = searched.Text.Read;
         var offenceText = OffenceWords.WithoutInnocentCompounds(text);
         return new(Dateline().IsMatch(text),
             MentionsPredicateWord(offenceText) || ThreatForProperty().IsMatch(offenceText),
-            CjkText.Sentences(text).Where(s => SentenceText.MentionsAnyName(s, names)).Any(MentionsNonPredicateWord));
+            CjkText.Sentences(text).Where(s => SentenceText.MentionsAnyName(s, searched.Names)).Any(MentionsNonPredicateWord));
     }
 
     [GeneratedRegex("／\\p{IsCJKUnifiedIdeographs}{2,4}報導|中央社\\p{IsCJKUnifiedIdeographs}{2,4}\\d{1,2}日電")]

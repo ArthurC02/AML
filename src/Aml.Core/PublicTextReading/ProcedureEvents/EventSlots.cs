@@ -6,22 +6,31 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.ProcedureEvents;
 
-internal sealed partial record EventSlots(string? Date, PartialDate? DateValue, string? Agency, string? Amount, string? Penalty, string? RequestedPenalty, bool Final)
+internal sealed partial record EventSlots(string? Date, PartialDate? DateValue, string? Agency, string? Penalty, string? RequestedPenalty, bool Final)
 {
     public const int MaxText = 2000;
     private const int MaxDates = 10;
+    private const char AmountUnit = '元';
+    private const string PlaceName = @"(?:呼和浩特|[\p{IsCJKUnifiedIdeographs}-[由在經被向對將及和與的是於从從日月省市縣區]]{2,3})";
+    private const string MainlandPlace = $"(?:(?:內蒙古|廣西壯族|寧夏回族|新疆維吾爾|西藏)自治區|{PlaceName}[省市縣區州])(?:{PlaceName}[市縣區])?";
 
-    public static EventSlots Of(string text, PartialDate? published, int? latestYear)
+    public static WrittenText Head(WrittenText text) => text.Part(0, TextCharacters.Head(text.Read, MaxText).Length);
+
+    public static EventSlots Of(WrittenText whole, PartialDate? published, int? latestYear)
     {
-        text = TextCharacters.Head(text, MaxText);
-        var date = DatePattern().Matches(text).Take(MaxDates).FirstOrDefault(m => !IsTerm(text, m))?.Value;
+        var written = Head(whole);
+        var text = written.Read;
+        string? Value(Capture? found) => found is null or Group { Success: false } ? null : written.Cut(found);
+        var date = DatePattern().Matches(text).Take(MaxDates).FirstOrDefault(m => !IsTerm(text, m));
         var sentenced = RequestedPenaltyPattern().Replace(text, m => TextSpacing.Blank(m.Length));
-        var penalties = PenaltyPattern().Matches(sentenced).Take(5).Select(Years).Distinct(StringComparer.Ordinal).ToList();
-        return new(date, EventDates.Resolve(date, published, latestYear), Value(AgencyPattern().Match(text)), Value(AmountPattern().Match(text)),
-            penalties.Count > 0 ? string.Join("，", penalties) : null,
-            RequestedPenaltyPattern().Match(text) is { Success: true } r ? Years(r) : null,
+        var penalties = PenaltyPattern().Matches(sentenced).Take(5).Select(Years).DistinctBy(y => y.Value, StringComparer.Ordinal).Select(Value).ToList();
+        return new(Value(date), EventDates.Resolve(date?.Value, published, latestYear), Value(AgencyPattern().Match(text)),
+            penalties.Count > 0 ? string.Join("，", penalties) : null, Value(Years(RequestedPenaltyPattern().Match(text))),
             FinalPattern().IsMatch(text) && !NotFinalPattern().IsMatch(text));
     }
+
+    public static string? Amount(WrittenText whole) =>
+        Head(whole) is var head && head.Read.Contains(AmountUnit) && AmountPattern().Match(head.Read) is { Success: true } found ? head.Cut(found) : null;
 
     private static bool IsTerm(string text, Match m)
     {
@@ -31,22 +40,20 @@ internal sealed partial record EventSlots(string? Date, PartialDate? DateValue, 
     }
 
     private static readonly string[] TermWords =
-        ["徒刑", "拘役", "羈押", "收押", "延押", "緩刑", "褫奪公權", "判處", "判刑", "求刑", "求處", "為期", "長達"];
+        ["徒刑", "拘役", "羈押", "收押", "延押", "緩刑", "褫奪公權", "判處", "判刑", "獲刑", "求刑", "求處", "為期", "長達"];
 
-    private static string? Value(Match m) => m.Success ? m.Value : null;
-
-    private static string Years(Match m) => m.Groups["years"].Success ? m.Groups["years"].Value : m.Value;
+    private static Group Years(Match m) => m.Groups["years"] is { Success: true } years ? years : m;
 
     [GeneratedRegex(@"(?:民國)?\d{2,4}年\d{1,2}月(?:\d{1,2}日)?|(?:去|今)年\d{1,2}月(?:\d{1,2}日)?|\d{1,2}月(?:\d{1,2}日)?|[昨今前][（(]\d{1,2}[）)]日|\d{1,2}日|昨天|昨日|今天|今日|前天|前日|日前|去年|今年|上月|本月|上週", RegexOptions.NonBacktracking)]
     private static partial Regex DatePattern();
 
-    [GeneratedRegex(@"\p{IsCJKUnifiedIdeographs}{2}(?:地方檢察署|地檢署|地方法院|地院|分局|地檢)|法務部調查局|\p{IsCJKUnifiedIdeographs}{2}市?調查[處站]|洗錢防制處|最高法院|最高檢察署|最高檢|[臺台]灣高等(?:法院|檢察署)|高等法院|高院|高檢署|智慧財產及商業法院|調查局|刑事警察局|刑事局|廉政署|金融監督管理委員會|金管會|證期局|銀行局|保險局|檢查局|證交所|櫃買中心|海巡署|移民署|國稅局|法務部|新北檢|(?:[北士桃竹苗中彰投雲嘉南雄橋屏宜花東基澎金]檢|北院)(?![方察舉查驗測討視])")]
+    [GeneratedRegex(@"(?:最高|" + MainlandPlace + "(?:第[一二三四五六])?(?:高級|中級)?)人民(?:法院|檢察院(?:第[一二三四五六]分院)?)|" + MainlandPlace + @"公安(?:廳|局(?:\p{IsCJKUnifiedIdeographs}{2,3}分局)?)|國家監察?委|\p{IsCJKUnifiedIdeographs}{2}(?:地方檢察署|地檢署|地方法院|地院|分局|地檢)|法務部調查局|\p{IsCJKUnifiedIdeographs}{2}市?調查[處站]|洗錢防制處|最高法院|最高檢察署|最高檢|[臺台]灣高等(?:法院|檢察署)|高等法院|高院|高檢署|智慧財產及商業法院|調查局|刑事警察局|刑事局|廉政署|金融監督管理委員會|金管會|證期局|銀行局|保險局|檢查局|證交所|櫃買中心|海巡署|移民署|國稅局|法務部|新北檢|(?:[北士桃竹苗中彰投雲嘉南雄橋屏宜花東基澎金]檢|北院)(?![方察舉查驗測討視])")]
     private static partial Regex AgencyPattern();
 
-    [GeneratedRegex(@"(?:逾|超過|近|約|高達|上看)?(?:新[台臺]幣|台幣|NT\$|美金|美元|人民幣|港幣|日圓)?[\d,.一二三四五六七八九十兩百千]+(?:多|餘)?[萬億]*(?:多|餘)?(?:美元|元)", RegexOptions.NonBacktracking)]
+    [GeneratedRegex(@"(?:逾|超過|近|約|高達|上看)?(?:新[台臺]幣|台幣|NT\$|美金|美元|人民幣|港幣|日圓)?[\d,.一二三四五六七八九十兩百千]+[多餘余]?[萬億]*[多餘余]?(?:美元|元)", RegexOptions.NonBacktracking)]
     private static partial Regex AmountPattern();
 
-    [GeneratedRegex(@"有期徒刑[\d一二三四五六七八九十兩]+年(?:[\d一二三四五六七八九十兩]+個?月)?|(?:判處|判刑)(?<years>[\d一二三四五六七八九十兩]+年(?:[\d一二三四五六七八九十兩]+個?月)?)|無期徒刑|死刑|拘役[\d一二三四五六七八九十兩]+日|緩刑[\d一二三四五六七八九十兩]+年|併科罰金(?:新[台臺]幣)?[\d,.一二三四五六七八九十兩百千萬億]+元|得易科罰金|易科罰金|褫奪公權[\d一二三四五六七八九十兩]+年", RegexOptions.NonBacktracking)]
+    [GeneratedRegex(@"有期徒刑[\d一二三四五六七八九十兩]+年(?:[\d一二三四五六七八九十兩]+個?月)?|(?:判處|判刑|獲刑)(?<years>[\d一二三四五六七八九十兩]+年(?:[\d一二三四五六七八九十兩]+個?月)?)|無期徒刑|死刑(?:[，,；、（(]?緩期[二兩2]年(?:執行)?)?|死緩|拘役[\d一二三四五六七八九十兩]+日|緩刑[\d一二三四五六七八九十兩]+年|(?:剝奪政治權利|並處沒收個人(?:全部|部分)?財產)(?:終身|[\d一二三四五六七八九十兩]+年|人民幣[\d,.一二三四五六七八九十兩百千萬億]+元)?|(?:併科|並處)罰金(?:新[台臺]幣|人民幣)?[\d,.一二三四五六七八九十兩百千萬億]+元|得易科罰金|易科罰金|褫奪公權[\d一二三四五六七八九十兩]+年", RegexOptions.NonBacktracking)]
     private static partial Regex PenaltyPattern();
 
     [GeneratedRegex(@"(?:具體)?求(?:刑|處)各?(?:有期徒刑)?各?(?<years>[\d一二三四五六七八九十兩]+年(?:[\d一二三四五六七八九十兩]+個?月)?)|求處無期徒刑|求處死刑", RegexOptions.NonBacktracking)]

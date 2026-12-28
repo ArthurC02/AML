@@ -44,12 +44,16 @@ public sealed class NameTables
 {
     private readonly Dictionary<(NameTable Kind, Gender? Gender, string Name), int> table;
     private readonly Dictionary<(NameTable Kind, Gender? Gender), (int Fewest, int Rows)> bound;
+    private readonly HashSet<char> givenNameEnds;
 
     private NameTables(List<(NameTable Kind, Gender? Gender, string Name, int Holders)> rows)
     {
         table = rows.GroupBy(r => (r.Kind, r.Gender, r.Name)).ToDictionary(g => g.Key, g => g.Sum(r => r.Holders));
         bound = rows.GroupBy(r => (r.Kind, r.Gender)).ToDictionary(g => g.Key, g => (g.Min(r => r.Holders), g.Count()));
+        givenNameEnds = [.. rows.Where(r => r.Kind == NameTable.TwoCharacterGiven).Select(r => r.Name[^1])];
     }
+
+    public bool EndsGivenName(char last) => givenNameEnds.Contains(NameComparison.NameKey(last.ToString(), foldVariants: true)[0]);
 
     public static NameTables Parse(IEnumerable<string> lines) =>
         new([.. lines.Select(l => l.Split('\t')).Select(c =>

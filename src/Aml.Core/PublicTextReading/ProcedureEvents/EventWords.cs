@@ -28,10 +28,15 @@ internal static class EventWords
     public static readonly string[] Contrasts = ["但", "然而", "不過", "卻", "惟", "只是"];
     public static readonly SearchValues<string> ContrastClauses = SearchValues.Create([.. Contrasts.Select(c => "，" + c)], StringComparison.Ordinal);
     public static readonly string[] Conditions = ["若", "如果", "倘若", "假如", "一旦"];
-    public static readonly string[] Denials = ["不予", "不得", "免予", "無須", "不准"];
+    public static readonly string[] Denials = ["不", "不予", "不得", "免予", "無須", "不准"];
 
     public static readonly SearchValues<string> Granted = SearchValues.Create(["獲准", "裁准", "准予", "裁定羈押"], StringComparison.Ordinal);
-    public static readonly SearchValues<string> Refused = SearchValues.Create(["駁回", "未獲准", "不准", "無保請回"], StringComparison.Ordinal);
+    public static readonly SearchValues<string> Outcomes = SearchValues.Create(["遭", "獲准", "駁回", "不予"], StringComparison.Ordinal);
+    public const string RefusalWords = "駁回|未獲准|不准|無保請回";
+    public static readonly SearchValues<string> Refusals = SearchValues.Create(RefusalWords.Split('|'), StringComparison.Ordinal);
+    public const string CourtWords = "法院|法官|合議庭|[臺台]灣高等法院|高等法院|最高法院|高院|\\p{IsCJKUnifiedIdeographs}{2}(?:地方法院|地院)";
+    public const string HopeWords = "盼|盼望|希望|請求";
+    public static readonly SearchValues<string> BailMoney = SearchValues.Create(["繳納", "保證金", "保金", "籌"], StringComparison.Ordinal);
 
     public static readonly (string Cue, NewsSource Source)[] Attributions =
     [

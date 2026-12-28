@@ -7,7 +7,11 @@ public enum NewsParty { Suspect, Victim, Witness, Official }
 
 internal static class NewsRoles
 {
-    internal static string? RoleBefore(string text, int at) => WordBefore(text, at, Roles) ?? HeadingTitleBefore(text, at);
+    internal static (string Role, string Written)? RoleBefore(WrittenText text, int at)
+    {
+        if ((WordBefore(text.Read, at, Roles) ?? HeadingTitleBefore(text.Read, at)) is not { } role) return null;
+        return (role, text.ReadsAsWritten ? role : TextSpacing.RemoveWhiteSpace(text.Written[Math.Max(0, at - HeadingLength)..at])[^role.Length..]);
+    }
 
     internal static readonly string[] HeadingTitles = ["檢察官", "書記官", "辯護人", "被告", "法官"];
 

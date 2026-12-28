@@ -6,8 +6,9 @@ using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.NewsModels.AskingAgain;
 using Aml.Core.PublicTextReading.NewsModels.Corrections;
 using Aml.Core.PublicTextReading.NewsModels.PairedEvidence;
+using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.TextCleaning;
+using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Core.PublicTextReading.NewsModels;
 
@@ -35,16 +36,22 @@ public static class NewsModelReading
     public static NewsModelReadout Read(DocumentText document, IReadOnlyList<string> profileNames, INewsModel model)
     {
         var log = new AnswerLog(model);
-        var folded = document with { Text = TextFolding.ForReading(document.Text) };
-        var roster = Asked(Tagged(folded, [.. profileNames.Select(TextFolding.ForReading)], model), log);
+        var (roster, text) = Tagged(document, profileNames, model);
+        roster = Asked(roster, log);
         var best = Listed(roster, log, pooled: model.EventEvidence is not null);
         var evidence = model.EventEvidence is null ? null : Guarded(() => new PairedEvidenceReading(roster, log.Answers, model).Evidence(best));
         if (model.EventEvidence is not null && evidence is null) best = Listed(roster, model, pooled: false);
         var decided = (evidence?.Subjects ?? []).Select(s => (s.Actors, Steps: Guarded(() => new SubjectEvidence(s.Index, s.Actors, evidence!).Decided()))).ToList();
         foreach (var (actors, steps) in decided.Where(d => d.Steps is not null)) PairedEvidenceReading.Settle(best, actors, steps!);
-        return new NewsModelReadout(model.Version, roster.Entities.Select((e, i) => new NewsModelEntity(e.Name, e.Forms.Where(f => f != e.Name).ToList(),
-            e.Organisation, e.Party, roster.Profile[i], e.Mentions, best[i].Ordered(),
-            e.Organisation ? [] : NewsIdentifiers.Read(roster.Text, e.Forms))).ToList());
+        return new NewsModelReadout(model.Version, [.. roster.Entities.Select((e, i) => Entity(text, e, best[i]) with { ProfileName = roster.Profile[i] })]);
+    }
+
+    private static NewsModelEntity Entity(WrittenText text, TaggedEntity read, EventAnswers.ListedEvents listed)
+    {
+        var forms = read.Forms.SelectMany(text.Writings).ToList();
+        var name = text.FirstWriting(read.Name) ?? CjkText.MaskedForm(forms.First(f => SearchedText.NameKey(CjkText.MaskedForm(f)) == SearchedText.NameKey(read.Name)));
+        return new(name, forms.FindAll(f => f != name), read.Organisation, read.Party, ProfileName: false, read.Mentions,
+            listed.Ordered().ConvertAll(e => e with { Quote = text.FirstWriting(e.Quote) ?? "" }), read.Organisation ? [] : NewsIdentifiers.Read(text, read.Forms));
     }
 
     private static T? Guarded<T>(Func<T> read) where T : class
@@ -59,9 +66,19 @@ public static class NewsModelReading
         }
     }
 
-    private static EventRoster Tagged(DocumentText document, IReadOnlyList<string> profileNames, INewsModel model)
+    private static (EventRoster Roster, WrittenText Text) Tagged(DocumentText written, IReadOnlyList<string> searchedNames, INewsModel model)
     {
-        var tagged = TaggedEntities.Entities(document.Text, model.Tag(document.Text)).ToList();
+        var searched = SearchedText.Of(written.Text, searchedNames);
+        var spans = model.Tag(searched.Text.Read);
+        var rows = written.DefendantRows ?? [];
+        searched = SearchedText.Of(written.Text, [.. searchedNames, .. rows.Select(r => r.Name), .. TaggedEntities.PersonNames(searched.Text, spans)]);
+        var document = new DocumentText(searched.Text.Read, [.. rows.Select((r, i) => r with { Name = searched.Names[searchedNames.Count + i] })]);
+        return (Tagged(document, [.. searched.Names.Take(searchedNames.Count)], spans), searched.Text);
+    }
+
+    private static EventRoster Tagged(DocumentText document, IReadOnlyList<string> profileNames, IReadOnlyList<TaggedSpan> spans)
+    {
+        var tagged = TaggedEntities.Entities(document.Text, spans).ToList();
         List<string> names = [.. tagged.Select(e => e.Name)];
         TaggedEntities.TakeWrittenProfileName(document.Text, tagged, profileNames);
         var entities = tagged

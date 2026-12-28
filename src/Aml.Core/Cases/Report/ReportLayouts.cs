@@ -111,7 +111,7 @@ internal static class ReportLayouts
         new("事件", "newsDigests[].events[].type", "事件類型"),
         new("確定程度", "newsDigests[].events[].certainty", "STATED、NEGATED、HEDGED 或 REQUESTED"),
         new("說法來源", "newsDigests[].events[].source", "MEDIA、INVESTIGATORS、COURT、DEFENCE 或 UNNAMED_SOURCE"),
-        new("當事人", "newsDigests[].events[].actor", "事件當事人；空白為報導未指明", Identifying: true),
+        new("當事人", "newsDigests[].events[].actor", "事件當事人；空白為本句未指明對象", Identifying: true),
         new("與名單人物", "newsDigests[].events[].actorMatch", "當事人與名單人物的關係"),
         new("日期", "newsDigests[].events[].date", "日期原文"),
         new("換算日期", "newsDigests[].events[].dateValue", "以發布日期換算的日期"),
@@ -124,6 +124,9 @@ internal static class ReportLayouts
         new("判決確定", "newsDigests[].events[].final", "報導寫明判決確定或定讞"),
         new("原文", "newsDigests[].events[].quote", "事件所在句子的原文", Identifying: true),
     ]);
+
+    public static readonly ReportTable UnresolvedEventsTable = new("對象待核，請看原文",
+        [.. NewsEventsTable.Columns.Where(c => !c.Field.StartsWith("newsDigests[].events[].actor", StringComparison.Ordinal))]);
 
     public static readonly ReportTable ModelEntitiesTable = new("模型人物",
     [

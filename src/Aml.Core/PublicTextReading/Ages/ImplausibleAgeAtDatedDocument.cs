@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.NamedPersons;
+using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.TextCleaning;
 using static Aml.Core.PublicTextReading.Ages.ImplausibleAgeWords;
@@ -18,15 +19,17 @@ internal static partial class ImplausibleAgeAtDatedDocument
 
     private static readonly SearchValues<char> SentenceEnds = SearchValues.Create(TextCharacters.SentenceOrLineEnds);
 
-    internal static string? RoleAChildCannotHold(string text, IReadOnlyList<string> fullNames, IReadOnlyList<string> names)
+    internal static string? RoleAChildCannotHold(WrittenText written, IReadOnlyList<string> fullNames, IReadOnlyList<string> names)
     {
-        text = TextFolding.ForReading(text);
-        fullNames = [.. fullNames.Select(TextFolding.ForReading)];
-        var mentions = SearchedNameForms.Mentions(text, names.Select(TextFolding.ForReading)).Select(m => (At: m.Start, Length: m.End - m.Start))
+        var searched = SearchedText.Of(written, [.. fullNames, .. names]);
+        var text = searched.Text.Read;
+        fullNames = [.. searched.Names.Take(fullNames.Count)];
+        var mentions = SearchedNameForms.Mentions(text, searched.Names.Skip(fullNames.Count)).Select(m => (At: m.Start, Length: m.End - m.Start))
             .Where(m => fullNames.Any(f => text.AsSpan(m.At, m.Length).Equals(f, StringComparison.OrdinalIgnoreCase))).Take(MaxMatchesInItem + 1).ToList();
         if (mentions.Count > MaxMatchesInItem || mentions.Exists(m => Blocks(text, m.At, m.Length))) return null;
         var cues = new SentenceCueSpans(text);
-        var basis = mentions.Where(m => HoldsRole(text, m.At, m.Length) && !cues.HasCue(m.At)).Select(m => QualifyingWord(text, m.At, m.Length)).FirstOrDefault();
+        var basis = mentions.Where(m => HoldsRole(text, m.At, m.Length) && !cues.HasCue(m.At))
+            .Select(m => QualifyingWord(text, m.At, m.Length) is { } word ? searched.Text.Written.Substring(m.At - word.Length, word.Length) : null).FirstOrDefault();
         return basis is null || text.AsSpan().ContainsAny(SilentCues) || StatesMinorAge(text) ? null : basis;
     }
 

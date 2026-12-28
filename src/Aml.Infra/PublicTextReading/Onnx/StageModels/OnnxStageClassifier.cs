@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel.TextCleaning;
 using Aml.Services.Ports;
@@ -30,9 +31,10 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
 
     public Task<StageAnswer?> ReadAsync(string text, IReadOnlyList<string> names, TimeSpan timeout, CancellationToken ct)
     {
-        var normalized = TextFolding.NfkcKeepingLength(text, false);
-        var forms = names.Select(n => TextFolding.NfkcKeepingLength(n, false)).Where(f => f.EnumerateRunes().Count() >= MinFormChars).Distinct(StringComparer.Ordinal).ToList();
-        var name = AskedName(forms, names);
+        var searched = SearchedText.Of(text, names);
+        var normalized = TextFolding.NfkcKeepingLength(searched.Text.Read, false);
+        var forms = searched.Names.Select(n => TextFolding.NfkcKeepingLength(n, false)).Where(f => f.EnumerateRunes().Count() >= MinFormChars).Distinct(StringComparer.Ordinal).ToList();
+        var name = AskedName(forms, searched.Names);
         var budget = maxLength - 3 - Math.Min(MaxNameTokens, Encode(name).Count);
         var evidence = new StageEvidence(normalized, forms).Within(budget, s => Encode(s).Count);
         return Task.FromResult<StageAnswer?>(new(Classify(name, evidence)));

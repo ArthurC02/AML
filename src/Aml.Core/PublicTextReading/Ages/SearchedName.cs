@@ -1,7 +1,6 @@
 using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.Sentences;
-using Aml.Core.SharedKernel.TextCleaning;
 using static Aml.Core.PublicTextReading.Ages.StatedAgeWording;
 
 namespace Aml.Core.PublicTextReading.Ages;
@@ -16,7 +15,7 @@ internal sealed class SearchedName(string name)
     internal bool FullForm { get; } = SearchedNameForms.IsFullForm(name);
 
     internal static SearchedName[] Of(IEnumerable<string> names) =>
-        [.. names.Where(n => n.Length > 0).Select(TextFolding.ForReading).Distinct(StringComparer.OrdinalIgnoreCase).Take(SentenceText.MaxNames).Select(n => new SearchedName(n))];
+        [.. names.Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(SentenceText.MaxNames).Select(n => new SearchedName(n))];
 
     internal NameAges AgesIn(NumberChains chains)
     {

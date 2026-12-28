@@ -19,22 +19,17 @@ internal static class EncoderSession
         var opened = new List<T>(factories.Count);
         try
         {
-            OpenEach(factories, check, opened);
+            foreach (var open in factories)
+            {
+                opened.Add(open());
+                check?.Invoke(opened[^1], opened.Count - 1);
+            }
             return [.. opened];
         }
         catch
         {
             opened.ForEach(o => o.Dispose());
             throw;
-        }
-    }
-
-    private static void OpenEach<T>(IReadOnlyList<Func<T>> factories, Action<T, int>? check, List<T> opened)
-    {
-        foreach (var open in factories)
-        {
-            opened.Add(open());
-            check?.Invoke(opened[^1], opened.Count - 1);
         }
     }
 

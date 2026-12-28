@@ -24,7 +24,7 @@ internal sealed class SentenceMarks
         this.lines = lines;
         this.models = models;
         Phase = CasePhases.Of(lines, people);
-        Spans = [.. lines.Select(s => people.SelectMany((p, a) => p.Forms.Distinct().Where(f => f.Length >= 2)
+        Spans = [.. lines.Select(s => people.SelectMany((p, a) => p.Forms.Distinct()
             .SelectMany(f => Regex.Matches(s, Regex.Escape(f), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant).Select(m => new PersonSpan(a, f, m.Index))))
             .OrderBy(t => t.Start).ThenByDescending(t => t.End).ToArray())];
         Tags = [.. lines.Select(Marks)];

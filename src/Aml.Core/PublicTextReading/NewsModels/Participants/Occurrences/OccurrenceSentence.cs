@@ -2,7 +2,6 @@ using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 using Aml.Core.PublicTextReading.NewsModels.Participants.Words;
 using Aml.Core.PublicTextReading.ProcedureEvents;
-using Aml.Core.PublicTextReading.Sentences;
 using static Aml.Core.PublicTextReading.NewsModels.EvidenceTerms.FeatureScales;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Participants.Occurrences;
@@ -26,7 +25,7 @@ internal sealed class OccurrenceSentence
         Part = part;
         Words = document.Words(s);
         Asks = [.. Enumerable.Range(0, roster.Entities.Count).Select(a => part.Where(i => roster.Questions[i].Entity == a).ToArray())];
-        Starts = [.. roster.Entities.Select(e => e.Forms.Where(f => f.Length > 1).SelectMany(f => SentenceText.Occurrences(s, f, StringComparison.OrdinalIgnoreCase)).Distinct().Order().ToArray())];
+        Starts = [.. roster.Entities.Select(e => e.PlacesIn(s).Order().ToArray())];
         Triggers = [.. EventTriggers.Placed(s).Select(t => new PlacedTrigger(t.Type.ToString(), t.At, t.End))];
         Clause = Clauses(s);
         Probabilities = [.. Asks.Select(ii => EventLabels.All.Take(EventLabels.WithoutLast).Select(h => ii.Select(u => roster.Answers[u].GetValueOrDefault(h)).DefaultIfEmpty().Max()).ToArray())];

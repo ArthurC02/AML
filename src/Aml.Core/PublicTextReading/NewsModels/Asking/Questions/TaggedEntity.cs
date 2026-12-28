@@ -13,6 +13,10 @@ internal sealed record TaggedEntity(string Name, IReadOnlyList<string> Forms, st
 
     internal bool WrittenIn(string text) => Forms.Any(f => text.Contains(f, StringComparison.Ordinal));
 
+    internal bool MentionedIn(string text) => WrittenIn(text) || text.Contains(Name, StringComparison.Ordinal);
+
+    internal IEnumerable<int> PlacesIn(string text) => Forms.SelectMany(f => SentenceText.Occurrences(text, f, StringComparison.OrdinalIgnoreCase)).Distinct();
+
     internal bool NamedIn(string text) => WrittenIn(text) && !SentenceText.OnlyAsRelation(text, Forms);
 
     internal static bool IsOrganisation(string role) => role.StartsWith("ORG-", StringComparison.Ordinal);

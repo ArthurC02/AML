@@ -18,7 +18,7 @@ public sealed class NestingDepthAnalyzer() : RepositoryAnalyzer("AML0010", "Nest
         IfStatementSyntax => node.Parent is not ElseClauseSyntax,
         UsingStatementSyntax => node.Parent is not UsingStatementSyntax,
         ForStatementSyntax or CommonForEachStatementSyntax or WhileStatementSyntax or DoStatementSyntax => true,
-        SwitchStatementSyntax or TryStatementSyntax or LockStatementSyntax => true,
+        SwitchStatementSyntax or LockStatementSyntax => true,
         _ => false,
     };
 }

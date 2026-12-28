@@ -19,19 +19,14 @@ public sealed class PlatformSubmission(PlatformCall platform, string path, Actio
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
         try
         {
-            return await EachAsync(canonicalUrls.Chunk(ReadUrlsRequest.MaxUrls), linked.Token).ConfigureAwait(false);
+            var receipts = new List<DocumentReceipt>();
+            foreach (var urls in canonicalUrls.Chunk(ReadUrlsRequest.MaxUrls)) receipts.AddRange(await ReadUrlsAsync(urls, linked.Token).ConfigureAwait(false));
+            return receipts;
         }
         catch (OperationCanceledException e) when (!ct.IsCancellationRequested)
         {
             throw new PlatformUnavailableException("The platform did not answer every request of the call within the timeout.", e);
         }
-    }
-
-    private async Task<IReadOnlyList<DocumentReceipt>> EachAsync(IEnumerable<string[]> chunks, CancellationToken within)
-    {
-        var receipts = new List<DocumentReceipt>();
-        foreach (var urls in chunks) receipts.AddRange(await ReadUrlsAsync(urls, within).ConfigureAwait(false));
-        return receipts;
     }
 
     private async Task<IReadOnlyList<DocumentReceipt>> ReadUrlsAsync(string[] urls, CancellationToken within)

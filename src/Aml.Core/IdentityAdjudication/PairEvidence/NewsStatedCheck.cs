@@ -33,11 +33,10 @@ public static class NewsStatedCheck
                 SourcesStating(news, _ => true));
 
         bool Near(PartialDate d) => !dob.IsMoreThanYearsApart(d, IdentityParameters.DobToleranceYears);
-        bool Differs(PartialDate d) => !dob.AgreesWith(d);
         var profileAgrees = EvidenceBuilder.DateOfBirthEvidence(subject, profile).IsSupport;
         var note = EvidenceNoteWords.NewsBirthDatesBeside(written, dob);
         if (BirthDateComparison.AgreedPrecision(dob, stated) is not { } precision)
-            return Differing(profileAgrees, withinTolerance: profile.ProfileKey.IsOfDocument ? stated.Exists(Near) : stated.TrueForAll(Near)) with { Note = note, Sources = SourcesStating(news, Differs) };
+            return Differing(profileAgrees, withinTolerance: profile.ProfileKey.IsOfDocument ? stated.Exists(Near) : stated.TrueForAll(Near)) with { Note = note, Sources = SourcesStating(news, d => !dob.AgreesWith(d)) };
         return BirthDateComparison.AreScattered(stated)
             ? Neutral(StatusAt(precision), ReasonCodes.NewsBirthDateAmbiguous) with { Note = note, Sources = SourcesStating(news, _ => true) }
             : Agreeing(precision, profileAgrees) with { Note = note, Sources = SourcesStating(news, dob.AgreesWith) };

@@ -72,15 +72,10 @@ public sealed class CaseLookupJob(IJudgmentLookupStore store, IPublicDocuments d
 
     private async Task<(JudgmentLookup, int?)> LookUpAsync(JudgmentLookupRun run, CaseBasis basis, JobAttempt attempt, CancellationToken ct)
     {
-        var (result, read) = await FoundAsync(run, basis, ct).ConfigureAwait(false);
-        return (result, await reanalysis.ReanalyzeAsync(basis, Updated(basis, result, read), attempt, ct).ConfigureAwait(false));
-    }
-
-    private async Task<(JudgmentLookup Result, Dictionary<DocumentId, string?> Read)> FoundAsync(JudgmentLookupRun run, CaseBasis basis, CancellationToken ct)
-    {
+        var (result, read) = (JudgmentLookup.NotAsked(run.LookupId, JudgmentLookupGap.PlatformNotAnswering), new Dictionary<DocumentId, string?>());
         try
         {
-            return await FindAsync(run.LookupId, caseFiles.Read(basis.Files), ct).ConfigureAwait(false);
+            (result, read) = await FindAsync(run.LookupId, caseFiles.Read(basis.Files), ct).ConfigureAwait(false);
         }
         catch (PlatformUnavailableException) when (wait.GoesOnAfter(clock.GetUtcNow() - run.RequestedAt))
         {
@@ -89,8 +84,9 @@ public sealed class CaseLookupJob(IJudgmentLookupStore store, IPublicDocuments d
         catch (PlatformUnavailableException) when (CaseFiles.JudgmentLookup.In(basis.Files) is null)
         {
             PlatformTelemetry.PlatformUnavailable.Add(1);
-            return (JudgmentLookup.NotAsked(run.LookupId, JudgmentLookupGap.PlatformNotAnswering), []);
         }
+        var updated = Updated(basis, result, read);
+        return (result, basis.HasFiles(updated) ? null : await reanalysis.WriteAsync(basis, updated, RevisionWrite.Of(attempt), ct).ConfigureAwait(false));
     }
 
     private async Task<(JudgmentLookup Result, Dictionary<DocumentId, string?> Read)> FindAsync(LookupId lookupId, CaseInput input, CancellationToken ct)

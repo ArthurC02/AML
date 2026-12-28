@@ -34,7 +34,7 @@ internal sealed record ClausePeople(FrameClause Clause, PersonSpan[] People, boo
     }
 
     private static IEnumerable<PersonSpan> Names(EventRoster roster, string span) =>
-        roster.Entities.Select((e, a) => (a, Form: e.Forms.Where(t => t.Length > 1 && span.Contains(t, StringComparison.OrdinalIgnoreCase))
+        roster.Entities.Select((e, a) => (a, Form: e.Forms.Where(t => span.Contains(t, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(t => t.Length).ThenBy(t => t, StringComparer.Ordinal).FirstOrDefault()))
             .Where(x => x.Form is not null).Select(x => new PersonSpan(x.a, x.Form!, span.LastIndexOf(x.Form!, StringComparison.OrdinalIgnoreCase)));
 

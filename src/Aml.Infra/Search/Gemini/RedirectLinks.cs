@@ -32,26 +32,20 @@ internal sealed class RedirectLinks(HttpClient http, Func<string, CancellationTo
         if (await UrlGuard.RefusalAsync(url, resolve, ct).ConfigureAwait(false) is { } refused) return (null, null, refused);
         if (!url.Host.Equals(RedirectHost, StringComparison.OrdinalIgnoreCase)) return (null, url.AbsoluteUri, null);
         if (hop == Replies.MaxRedirects) return (null, null, DocumentProblems.TooManyRedirects);
-        var (next, problem) = await RedirectAsync(url, ct).ConfigureAwait(false);
-        return (next, null, next is null ? problem : null);
-    }
-
-    private async Task<(Uri? Next, string? Problem)> RedirectAsync(Uri url, CancellationToken ct)
-    {
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, url) { Version = HttpVersion.Version11 };
             using var reply = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             var status = (int)reply.StatusCode;
-            return status is not (>= 300 and < 400) || reply.Headers.Location is not { } location ? (null, DocumentProblems.HttpStatus(status)) : (new Uri(url, location), null);
+            return status is not (>= 300 and < 400) || reply.Headers.Location is not { } location ? (null, null, DocumentProblems.HttpStatus(status)) : (new Uri(url, location), null, null);
         }
         catch (HttpRequestException e) when (e.InnerException is AddressRefusedException)
         {
-            return (null, DocumentProblems.UrlNotAllowed);
+            return (null, null, DocumentProblems.UrlNotAllowed);
         }
         catch (Exception e) when (e is HttpRequestException or IOException && !ct.IsCancellationRequested)
         {
-            return (null, DocumentProblems.Unreachable);
+            return (null, null, DocumentProblems.Unreachable);
         }
     }
 }

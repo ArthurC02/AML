@@ -24,33 +24,21 @@ public sealed partial class LlmChat(HttpClient http, string model, string? reaso
 
     public TimeProvider Clock { get; init; } = TimeProvider.System;
 
-    internal async Task<string> AskAsync(ChatAsk ask, TimeSpan timeout, CancellationToken ct) =>
-        ReadMessageContent(
-            await PostAsync(Body(ask.Prompt, ask.Response, ask.MaxTokens), timeout, ask.TimeoutMessage, ct).ConfigureAwait(false),
-            MinPromptTokens(ask.Prompt));
-
-    private async Task<string> PostAsync(JsonObject body, TimeSpan timeout, string timeoutMessage, CancellationToken ct)
+    internal async Task<string> AskAsync(ChatAsk ask, TimeSpan timeout, CancellationToken ct)
     {
+        var (body, due) = (Body(ask.Prompt, ask.Response, ask.MaxTokens).ToJsonString(), Clock.GetUtcNow() + timeout);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(timeout);
+        if (!await Turns.WaitAsync(timeout, ct).ConfigureAwait(false)) throw new TimeoutException(ask.TimeoutMessage);
         try
         {
-            return await InTurnAsync(body.ToJsonString(), Clock.GetUtcNow() + timeout, limit.Token).ConfigureAwait(false);
+            using var response = await AnsweredAsync(body, due, limit.Token).ConfigureAwait(false);
+            var reply = await response.EnsureSuccessStatusCode().Content.ReadAsStringAsync(limit.Token).ConfigureAwait(false);
+            return ReadMessageContent(reply, MinPromptTokens(ask.Prompt));
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new TimeoutException(timeoutMessage);
-        }
-    }
-
-    private async Task<string> InTurnAsync(string body, DateTimeOffset due, CancellationToken ct)
-    {
-        await Turns.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            using var response = await AnsweredAsync(body, due, ct).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            return await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            throw new TimeoutException(ask.TimeoutMessage);
         }
         finally
         {
@@ -79,7 +67,7 @@ public sealed partial class LlmChat(HttpClient http, string model, string? reaso
     private async Task<HttpResponseMessage> SendAsync(string body, CancellationToken ct)
     {
         using var content = new StringContent(body, Encoding.UTF8, "application/json");
-        return await http.PostAsync(Endpoint(), content, ct).ConfigureAwait(false);
+        return await http.PostAsync(new Uri(http.BaseAddress!.AbsoluteUri.TrimEnd('/') + "/chat/completions"), content, ct).ConfigureAwait(false);
     }
 
     private static string ReadMessageContent(string reply, int minPromptTokens)
@@ -87,10 +75,10 @@ public sealed partial class LlmChat(HttpClient http, string model, string? reaso
         try
         {
             using var outer = JsonDocument.Parse(reply);
-            EnsureNotTruncated(outer.RootElement, minPromptTokens);
+            if (minPromptTokens > 0 && outer.RootElement.GetProperty("usage").GetProperty("prompt_tokens").GetInt32() < minPromptTokens) throw UnreadableReply();
             return outer.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString() ?? throw UnreadableReply();
         }
-        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException)
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException or FormatException)
         {
             throw UnreadableReply();
         }
@@ -103,17 +91,7 @@ public sealed partial class LlmChat(HttpClient http, string model, string? reaso
         return cjk / 2 + (prompt.Length - cjk) / 5;
     }
 
-    private static void EnsureNotTruncated(JsonElement root, int minPromptTokens)
-    {
-        if (minPromptTokens <= 0) return;
-        if (!root.TryGetProperty("usage", out var usage) || !usage.TryGetProperty("prompt_tokens", out var tokens)
-            || !tokens.TryGetInt32(out var count) || count < minPromptTokens)
-            throw UnreadableReply();
-    }
-
     internal static InvalidDataException UnreadableReply() => new("The language model's reply cannot be read");
-
-    private Uri Endpoint() => new(http.BaseAddress!.AbsoluteUri.TrimEnd('/') + "/chat/completions");
 
     private JsonObject Body(string prompt, ChatSchema response, int maxTokens)
     {

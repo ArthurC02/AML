@@ -26,21 +26,16 @@ public sealed class BucketSiteTurns(GoogleApi api, CloudDocumentSettings setting
 
     public async Task<bool> TakeAsync(string authority, TimeSpan gap, bool gapKnown, CancellationToken ct)
     {
+        bool? taken = null;
         try
         {
-            return await TakeAnyAsync(NameOf(authority), gap, gapKnown, ct).ConfigureAwait(false);
+            for (var tried = 0; taken is null && tried < Tries; tried++) taken = await TryTakeAsync(NameOf(authority), gap, gapKnown, ct).ConfigureAwait(false);
+            return taken ?? false;
         }
         catch (GoogleApiException e) when (e.Status is null or HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or >= HttpStatusCode.InternalServerError)
         {
             return false;
         }
-    }
-
-    private async Task<bool> TakeAnyAsync(string name, TimeSpan gap, bool gapKnown, CancellationToken ct)
-    {
-        bool? taken = null;
-        for (var tried = 0; taken is null && tried < Tries; tried++) taken = await TryTakeAsync(name, gap, gapKnown, ct).ConfigureAwait(false);
-        return taken ?? false;
     }
 
     private static Turn? LastTurn(byte[] content, DateTimeOffset now)

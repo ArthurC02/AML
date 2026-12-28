@@ -8,7 +8,7 @@ internal readonly record struct PersonSpan(int Person, string Form, int Start)
     internal int End => Start + Form.Length;
 
     internal static (int Person, string Form)[] FormsOfOnePerson(IReadOnlyList<TaggedEntity> people) =>
-        [.. people.SelectMany((e, a) => e.Forms.Where(f => f.Length > 1).Distinct().Select(f => (a, f)))
+        [.. people.SelectMany((e, a) => e.Forms.Distinct().Select(f => (a, f)))
             .GroupBy(t => t.f, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() == 1).Select(g => g.First())];
 
     internal static IEnumerable<PersonSpan> Within(string s, (int Person, string Form)[] forms) =>

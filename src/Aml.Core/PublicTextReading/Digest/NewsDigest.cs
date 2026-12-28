@@ -48,6 +48,31 @@ public sealed record NewsEvent(
     [property: Description("報導寫明判決確定或定讞")] bool Final,
     [property: Description("事件所在句子的原文，最多 200 字")][property: Sensitivity(Sensitivity.Personal)] string Quote)
 {
+    internal bool IsOfThePerson => ActorMatch == NewsMatch.ProfileName;
+
+    internal bool IsOfTheCase => ActorBlank is not null && Type is NewsEventType.Investigation or NewsEventType.Search;
+
+    internal NewsEvent WithoutTheSentence() => this with { Offences = [], Penalty = null, RequestedPenalty = null, Final = false };
+
+    internal NewsEvent ByItsAgency()
+    {
+        var (prosecutors, court) = (Agency?.Contains('檢') == true, Agency?.Contains('院') == true);
+        var acted = Type switch
+        {
+            NewsEventType.Indictment or NewsEventType.NonIndictment => prosecutors,
+            NewsEventType.Conviction or NewsEventType.Acquittal => court && !prosecutors,
+            NewsEventType.RegulatoryPenalty => !court && !prosecutors,
+            _ => false,
+        };
+        return acted ? this : this with { Agency = null };
+    }
+
+    internal bool Covers(NewsEvent narrow) =>
+        (Type, Certainty, Actor) == (narrow.Type, narrow.Certainty, narrow.Actor) && narrow.Details().IsSubsetOf(Details());
+
+    internal HashSet<string> Details() =>
+        [.. new[] { DateValue?.ToString() ?? Date, Agency, Amount, Penalty, RequestedPenalty }.OfType<string>(), .. Offences, .. Final ? new[] { NewsSummaryWords.Final } : []];
+
     internal string Phrase()
     {
         var extra = new List<string>();

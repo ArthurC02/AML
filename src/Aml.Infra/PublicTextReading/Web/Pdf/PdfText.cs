@@ -13,19 +13,15 @@ public static partial class PdfText
     {
         try
         {
-            return Read(pdf, new ParseSpending(budget ?? HtmlParse.ParseBudget));
+            var spending = new ParseSpending(budget ?? HtmlParse.ParseBudget);
+            using var doc = PdfDocument.Open(pdf);
+            if (doc.NumberOfPages > MaxPages) throw new FormatException($"The PDF has more than {MaxPages} pages.");
+            return string.Join('\n', WithoutRunningLines(PageTexts(doc, spending)));
         }
         catch (Exception e) when (e is not (FormatException or OutOfMemoryException or OperationCanceledException))
         {
             throw new FormatException("The PDF could not be read.", e);
         }
-    }
-
-    private static string Read(byte[] pdf, ParseSpending spending)
-    {
-        using var doc = PdfDocument.Open(pdf);
-        if (doc.NumberOfPages > MaxPages) throw new FormatException($"The PDF has more than {MaxPages} pages.");
-        return string.Join('\n', WithoutRunningLines(PageTexts(doc, spending)));
     }
 
     private static List<string> PageTexts(PdfDocument doc, ParseSpending spending)

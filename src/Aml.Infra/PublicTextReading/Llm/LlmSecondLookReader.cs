@@ -44,23 +44,19 @@ public sealed class LlmSecondLookReader(LlmChat chat)
         try
         {
             using var inner = JsonDocument.Parse(content);
-            return Reply(inner.RootElement, verify);
+            var root = inner.RootElement;
+            if (!TryString(root, "quote", out var quote)) return null;
+            if (!verify)
+                return TryString(root, "answer", out var answer) && SecondLookAnswers.OfFact.Contains(answer)
+                    ? new SecondLookReply.Fact(answer, quote) : null;
+            return TryString(root, "subject", out var subject) && SecondLookAnswers.OfSubject.Contains(subject)
+                && TryString(root, "status", out var status) && SecondLookAnswers.OfStatus.Contains(status)
+                ? new SecondLookReply.Verification(subject, status, quote) : null;
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             return null;
         }
-    }
-
-    private static SecondLookReply? Reply(JsonElement root, bool verify)
-    {
-        if (!TryString(root, "quote", out var quote)) return null;
-        if (!verify)
-            return TryString(root, "answer", out var answer) && SecondLookAnswers.OfFact.Contains(answer)
-                ? new SecondLookReply.Fact(answer, quote) : null;
-        return TryString(root, "subject", out var subject) && SecondLookAnswers.OfSubject.Contains(subject)
-            && TryString(root, "status", out var status) && SecondLookAnswers.OfStatus.Contains(status)
-            ? new SecondLookReply.Verification(subject, status, quote) : null;
     }
 
     private static bool TryString(JsonElement obj, string name, [NotNullWhen(true)] out string? value)

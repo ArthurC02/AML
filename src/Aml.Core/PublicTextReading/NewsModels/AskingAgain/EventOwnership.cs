@@ -25,19 +25,16 @@ internal sealed class EventOwnership(EventRoster roster, INewsModel model, int r
         return sentences.Skip(from + 1).Take(to - from - 1).Any(changesSubject) ? null : sentences[nearest];
     }
 
-    private static bool HasForm(TaggedEntity owner, string sentence) =>
-        owner.Forms.Append(owner.Name).Any(f => sentence.Contains(f, StringComparison.Ordinal));
-
     private bool Eligible(TaggedEntity owner, string form) =>
         form.Length > 1 && !roster.Entities.Any(e => !ReferenceEquals(owner, e) && e.Forms.Append(e.Name).Any(f => f.Contains(form, StringComparison.Ordinal)));
 
     private bool Rival(TaggedEntity owner, string sentence) =>
-        roster.Entities.Any(e => e.IsSuspect && !ReferenceEquals(owner, e) && HasForm(e, sentence));
+        roster.Entities.Any(e => e.IsSuspect && !ReferenceEquals(owner, e) && e.MentionedIn(sentence));
 
     internal void Check(List<ListedEvents> listed)
     {
         var carried = roster.Questions.Where(q => !q.Whole && roster.Entities[q.Entity].IsSuspect &&
-            !HasForm(roster.Entities[q.Entity], q.Sentence)).Select(q => q.Sentence).ToHashSet();
+            !roster.Entities[q.Entity].MentionedIn(q.Sentence)).Select(q => q.Sentence).ToHashSet();
         var questions = roster.Answered.Where(x => !x.Question.Whole || !carried.Contains(x.Question.Sentence)).ToLookup(x => x.Question.Entity);
         foreach (var i in roster.Suspects.TakeWhile(_ => remaining >= 3))
             Paired(roster.Entities[i], questions[i], listed[i]);
@@ -60,7 +57,7 @@ internal sealed class EventOwnership(EventRoster roster, INewsModel model, int r
     {
         var (q, label, score) = answer;
         var type = Enum.Parse<NewsEventType>(label);
-        if (listed.Contains(type) || q.Sentence.Length > MaxQuote || HasForm(owner, q.Sentence) ||
+        if (listed.Contains(type) || q.Sentence.Length > MaxQuote || owner.MentionedIn(q.Sentence) ||
             !Eligible(owner, q.Form) || Rival(owner, q.Sentence)) return;
         bool individual = type is not (NewsEventType.Investigation or NewsEventType.Referral);
         var named = Nearest(q, s => individual && Rival(owner, s));

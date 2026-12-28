@@ -140,7 +140,7 @@ Findings:
 | `CountryCode` | an ISO 3166-1 alpha-2 code and nothing else; Taiwan is named once. The country text of a subject, a Profile or an identification stays as read, since text that names no country decides that it stays unknown |
 | `Finding` | the written form `CODE:place`, and the question whether a field is ambiguous, unreadable or a placeholder. A field covers its numbered ones (`國籍` covers the reader's `國籍 1`), so equality of the place would change decisions. JSON turns it to text in one place, `AmlJson` |
 
-Control statements in `src/` nest at most one level deep (user, 2026-12-12), held by the build (`AML0010`); no method is excepted.
+Control statements in `src/` nest at most one level deep (user, 2026-12-12), a `try` not counted (user, 2026-12-29), held by the build (`AML0010`); no method is excepted.
 
 ## Identity and authorization
 

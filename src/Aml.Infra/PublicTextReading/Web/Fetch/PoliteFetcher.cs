@@ -36,7 +36,13 @@ public sealed class PoliteFetcher : IDisposable
     {
         try
         {
-            return await FollowAsync(url, ct).ConfigureAwait(false);
+            FetchResult? result = null;
+            for (var hop = 0; hop <= Replies.MaxRedirects && result is null; hop++)
+            {
+                var (robots, problem) = await _robots.RobotsOf(url, ct).ConfigureAwait(false);
+                (result, url) = robots is null ? (Problem(problem!), url) : await HopAsync(url, robots, ct).ConfigureAwait(false);
+            }
+            return result ?? Problem(DocumentProblems.TooManyRedirects);
         }
         catch (HttpRequestException e) when (e.InnerException is AddressRefusedException)
         {
@@ -46,17 +52,6 @@ public sealed class PoliteFetcher : IDisposable
         {
             return Problem(DocumentProblems.Unreachable);
         }
-    }
-
-    private async Task<FetchResult> FollowAsync(Uri url, CancellationToken ct)
-    {
-        FetchResult? result = null;
-        for (var hop = 0; hop <= Replies.MaxRedirects && result is null; hop++)
-        {
-            var (robots, problem) = await _robots.RobotsOf(url, ct).ConfigureAwait(false);
-            (result, url) = robots is null ? (Problem(problem!), url) : await HopAsync(url, robots, ct).ConfigureAwait(false);
-        }
-        return result ?? Problem(DocumentProblems.TooManyRedirects);
     }
 
     private async Task<(FetchResult? Result, Uri Next)> HopAsync(Uri url, Robots robots, CancellationToken ct)

@@ -94,7 +94,7 @@ public sealed class CaseReading(INewsStageReadings readings, IdentityRules rules
         if (requests.Count == 0) return made;
         try
         {
-            await GatherAsync(readings.ReadAsync(requests, asOf, ct), made).ConfigureAwait(false);
+            await foreach (var (key, reading) in readings.ReadAsync(requests, asOf, ct).ConfigureAwait(false)) made[key] = reading;
             return made;
         }
         catch (PlatformUnavailableException) when (ifNotRead is not null)
@@ -102,11 +102,6 @@ public sealed class CaseReading(INewsStageReadings readings, IdentityRules rules
             PlatformTelemetry.PlatformUnavailable.Add(1);
             return requests.ToDictionary(r => r.ReadingKey, r => made.GetValueOrDefault(r.ReadingKey) ?? NewsReading.NotRead(r, ifNotRead.Value), StringComparer.Ordinal);
         }
-    }
-
-    private static async Task GatherAsync(IAsyncEnumerable<(string ReadingKey, NewsReading Reading)> read, Dictionary<string, NewsReading> made)
-    {
-        await foreach (var (key, reading) in read.ConfigureAwait(false)) made[key] = reading;
     }
 }
 

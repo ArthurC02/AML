@@ -1,7 +1,6 @@
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 using Aml.Core.PublicTextReading.NewsModels.Participants.Words;
-using Aml.Core.PublicTextReading.Sentences;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Participants.Occurrences;
 
@@ -16,10 +15,8 @@ internal sealed class EventOccurrences
         Positions = positions;
         var sentences = roster.Sentences;
         once = sentences.Select((line, j) => (line, j)).GroupBy(t => t.line).ToDictionary(t => t.Key, t => t.Count() == 1 ? t.First().j : -1);
-        Located = [.. roster.Entities.Select(e => sentences.Select((s, j) => (s, j))
-            .Where(t => e.Forms.Any(f => f.Length > 1 && t.s.Contains(f, StringComparison.OrdinalIgnoreCase))).Select(t => t.j).ToArray())];
-        Mentions = [.. roster.Entities.Select((e, a) => Located[a].SelectMany(j => e.Forms.Where(f => f.Length > 1)
-            .SelectMany(f => SentenceText.Occurrences(sentences[j], f, StringComparison.OrdinalIgnoreCase)).Select(i => positions.Position(j, i))).Distinct().Order().ToArray())];
+        Located = [.. roster.Entities.Select(e => Enumerable.Range(0, sentences.Count).Where(j => e.PlacesIn(sentences[j]).Any()).ToArray())];
+        Mentions = [.. roster.Entities.Select((e, a) => Located[a].SelectMany(j => e.PlacesIn(sentences[j]).Select(i => positions.Position(j, i))).Distinct().Order().ToArray())];
         words = [.. sentences.Select(l => WordClasses.Of(l, roster.Entities).ToArray())];
     }
 

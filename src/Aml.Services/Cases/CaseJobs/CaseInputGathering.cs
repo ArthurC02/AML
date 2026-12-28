@@ -11,10 +11,7 @@ namespace Aml.Services.Cases.CaseJobs;
 [method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected: the Case's stored input, its pages, the lists, the files, and the day and the rules the list is read by")]
 public sealed class CaseInputGathering(ICaseStore cases, CaseDocumentsService documents, ListService lists, ICaseInputFiles caseFiles, TimeProvider clock, TimeZoneInfo timeZone, IdentityRules rules)
 {
-    public Task<GatheredInput> GatherAsync(CaseAnalysisRequest request, CancellationToken ct) =>
-        request.Sent is { } sent ? SentAsync(request.CaseId, sent, ct) : AskedAgainAsync(request.CaseId, ct);
-
-    private async Task<GatheredInput> SentAsync(CaseId caseId, CaseUpload sent, CancellationToken ct)
+    public async Task<GatheredInput> SentAsync(CaseId caseId, CaseUpload sent, CancellationToken ct)
     {
         var (files, input) = (sent.Files, caseFiles.Read(sent.Files));
         if (sent.SearchList) (files, input) = With(files, await CaseListSearch.FilesAsync(lists, input.Subject, files.Keys, ct).ConfigureAwait(false));
@@ -31,7 +28,7 @@ public sealed class CaseInputGathering(ICaseStore cases, CaseDocumentsService do
         return (all, caseFiles.Read(all));
     }
 
-    private async Task<GatheredInput> AskedAgainAsync(CaseId caseId, CancellationToken ct)
+    public async Task<GatheredInput> AskedAgainAsync(CaseId caseId, CancellationToken ct)
     {
         var held = await cases.LatestInputAsync(caseId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Case {caseId} has no stored input");
         var files = new Dictionary<string, string>(held);

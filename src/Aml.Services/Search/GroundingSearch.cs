@@ -23,26 +23,20 @@ public sealed class GroundingSearch(IWebSearch provider, IDocumentStore store, I
         using var deadline = new CancellationTokenSource(SubmitWithin, clock);
         using var within = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
         ct.ThrowIfCancellationRequested();
-        var submitted = await SucceededAsync(documents.SubmitAsync(kept, within.Token), ct).ConfigureAwait(false);
-        return new GroundingAnswer(submitted ? results : [.. results.Select(NotSubmitted)], allowedHosts, answer.SearchSuggestions);
-    }
-
-    private static FoundResult NotSubmitted(FoundResult r) =>
-        r.Outcome == SearchResultOutcome.Allowed ? r with { Outcome = SearchResultOutcome.NotSubmitted, DocumentId = null } : r;
-
-    private async Task<bool> SucceededAsync(Task submitting, CancellationToken ct)
-    {
         try
         {
-            await submitting.ConfigureAwait(false);
-            return true;
+            await documents.SubmitAsync(kept, within.Token).ConfigureAwait(false);
         }
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
             submitFailed?.Invoke(e);
-            return false;
+            results = [.. results.Select(NotSubmitted)];
         }
+        return new GroundingAnswer(results, allowedHosts, answer.SearchSuggestions);
     }
+
+    private static FoundResult NotSubmitted(FoundResult r) =>
+        r.Outcome == SearchResultOutcome.Allowed ? r with { Outcome = SearchResultOutcome.NotSubmitted, DocumentId = null } : r;
 
     public static IReadOnlyList<string> Hosts(IEnumerable<string> allowedHosts) =>
         [.. allowedHosts.Select(h => PageHosts.Entry(h) ?? throw new InvalidOperationException($"Search:AllowedHosts holds '{h}', which is no host name."))];

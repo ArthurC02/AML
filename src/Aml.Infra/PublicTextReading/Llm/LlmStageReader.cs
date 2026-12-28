@@ -32,7 +32,11 @@ public sealed class LlmStageReader(LlmChat chat, StageLimits limits) : IStageRea
     {
         try
         {
-            return Answer(content);
+            using var inner = JsonDocument.Parse(content);
+            var personOne = inner.RootElement.GetProperty("persons").EnumerateArray().Where(p => (p.TryGetProperty("id", out var i) ? i.ToString() : "") == PersonId);
+            var (person, stage) = personOne.Select(p => (Person: p, Stage: KnownStage(p))).FirstOrDefault(x => x.Stage is not null);
+            if (stage is not null) return new(Enum.Parse<LegalStage>(stage, ignoreCase: true), Quote(person));
+            return personOne.Any() ? throw LlmChat.UnreadableReply() : new(LegalStage.Unknown);
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException)
         {
@@ -67,15 +71,6 @@ public sealed class LlmStageReader(LlmChat chat, StageLimits limits) : IStageRea
             ["quote"] = new JsonObject { ["type"] = "string" },
         },
     };
-
-    private static StageAnswer Answer(string content)
-    {
-        using var inner = JsonDocument.Parse(content);
-        var personOne = inner.RootElement.GetProperty("persons").EnumerateArray().Where(p => (p.TryGetProperty("id", out var i) ? i.ToString() : "") == PersonId);
-        var (person, stage) = personOne.Select(p => (Person: p, Stage: KnownStage(p))).FirstOrDefault(x => x.Stage is not null);
-        if (stage is not null) return new(Enum.Parse<LegalStage>(stage, ignoreCase: true), Quote(person));
-        return personOne.Any() ? throw new InvalidOperationException("No known stage for person 1") : new(LegalStage.Unknown);
-    }
 
     private static string? KnownStage(JsonElement person) =>
         person.TryGetProperty("stage", out var s) && s.ValueKind == JsonValueKind.String && Stages.Contains(s.GetString()) ? s.GetString() : null;

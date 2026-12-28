@@ -83,7 +83,9 @@ public sealed class ListService(IListStore lists, IProfileExports exports, TimeP
         await _oneBuild.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            return await IndexOfTheListAsync(ct).ConfigureAwait(false);
+            ListIndex? index = null;
+            for (var attempt = 0; attempt < SnapshotAttempts && index is null; attempt++) index = await IndexOfOneVersionAsync(ct).ConfigureAwait(false);
+            return index ?? throw new ListChangingException($"The list database changed during each of {SnapshotAttempts} reads; retry the request.");
         }
         finally
         {
@@ -92,14 +94,6 @@ public sealed class ListService(IListStore lists, IProfileExports exports, TimeP
     }
 
     public void Dispose() => _oneBuild.Dispose();
-
-    private async Task<ListIndex> IndexOfTheListAsync(CancellationToken ct)
-    {
-        ListIndex? index = null;
-        for (var attempt = 0; attempt < SnapshotAttempts && index is null; attempt++)
-            index = await IndexOfOneVersionAsync(ct).ConfigureAwait(false);
-        return index ?? throw new ListChangingException($"The list database changed during each of {SnapshotAttempts} reads; retry the request.");
-    }
 
     private async Task<ListIndex?> IndexOfOneVersionAsync(CancellationToken ct)
     {

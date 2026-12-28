@@ -61,7 +61,7 @@ public sealed class CaseSearchJob(SearchService searches, ISearchStore store, He
     {
         var updated = write.Updated();
         if (write.IntentOf(updated) is { } intent) await searches.SaveIntentAsync(write.SearchId, intent, attempt, ct).ConfigureAwait(false);
-        return await reanalysis.ReanalyzeAsync(write.Basis, updated, attempt, ct).ConfigureAwait(false);
+        return write.Basis.HasFiles(updated) ? null : await reanalysis.WriteAsync(write.Basis, updated, RevisionWrite.Of(attempt), ct).ConfigureAwait(false);
     }
 
     private async Task<int?> WrittenAsync(CaseBasis basis, SearchWriteIntent? intent, CancellationToken ct) =>

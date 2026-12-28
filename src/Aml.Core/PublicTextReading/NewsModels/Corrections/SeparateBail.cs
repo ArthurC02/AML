@@ -53,7 +53,7 @@ internal static class SeparateBail
             !Introduction.IsMatch(detained[..at]) || !Order.IsMatch(detained[(at + form.Length)..])) return false;
         var rivals = entities.Where(e => !ReferenceEquals(e, owner)).SelectMany(e => e.Forms);
         if (rivals.Any(f => f.Contains(form, StringComparison.Ordinal) || detained.Contains(f, StringComparison.Ordinal)) ||
-            owner.Forms.Append(owner.Name).Any(rest.Contains) || Uncertain.IsMatch(detained)) return false;
+            owner.MentionedIn(rest) || Uncertain.IsMatch(detained)) return false;
 
         var counted = Others.Match(rest);
         if (counted.Success) return Grant.IsMatch(rest[counted.Length..]);

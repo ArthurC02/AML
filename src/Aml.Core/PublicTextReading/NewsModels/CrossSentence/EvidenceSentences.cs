@@ -31,5 +31,5 @@ internal static class EvidenceSentences
         Enumerable.Range(0, people.Count).Where(a => asked.Contains(a) || (people[a].IsSuspect && Named(line, people[a])));
 
     private static bool Named(string line, TaggedEntity person) =>
-        person.Forms.Where(f => f.Length > 1).Any(f => Regex.IsMatch(line, Regex.Escape(f), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
+        person.Forms.Any(f => Regex.IsMatch(line, Regex.Escape(f), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
 }

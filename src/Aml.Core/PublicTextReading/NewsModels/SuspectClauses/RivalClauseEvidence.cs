@@ -16,7 +16,7 @@ internal sealed record RivalClauseEvidence(bool ReadForAnother, bool Matched, bo
         var told = views.Where(g => !claim.Of(g.Key)).SelectMany(g => g).Where(t => t.Window.Solo && t.Window.Local && t.Window.Types.Contains(label.Kind)
             && t.Prob.GetValueOrDefault(h) >= Strong).Select(t => roster.Sentences[t.Window.SentenceIndex]);
         var answered = roster.Answered.Where(t => claim.Of(t.Question.Entity) && t.Answer.GetValueOrDefault(h) >= EventAnswers.EventThresholdAsFloat)
-            .Select(t => t.Question.Sentence).Where(s => !label.IsPrior || Shared(s) || Names(claim, roster, s)).ToArray();
+            .Select(t => t.Question.Sentence).Where(s => !label.IsPrior || Shared(s) || claim.Actors.Any(a => roster.Entities[a].WrittenIn(s))).ToArray();
         var local = claim.Actors.SelectMany(a => views[a]).Where(w => w.Window.Local && w.Window.Solo && w.Window.Cues(label)).ToArray();
         var match = local.Any(w => w.Prob.GetValueOrDefault(h) >= EventAnswers.EventThresholdAsFloat);
         var contrary = local.Any(w => !label.IsCertainty && w.Prob.Any(p => p.Key.StartsWith(h + "-", StringComparison.Ordinal) && p.Value >= Strong));
@@ -24,7 +24,4 @@ internal sealed record RivalClauseEvidence(bool ReadForAnother, bool Matched, bo
     }
 
     private static bool Shared(string s) => NamesGroup(s) || Together.IsMatch(s);
-
-    private static bool Names(EventClaim claim, EventRoster roster, string s) =>
-        claim.Actors.Any(a => roster.Entities[a].Forms.Any(t => t.Length > 1 && s.Contains(t)));
 }

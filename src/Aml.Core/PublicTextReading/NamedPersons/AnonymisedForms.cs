@@ -15,7 +15,7 @@ internal static class AnonymisedForms
         if (!m.Groups["named"].Success && !StandsAlone(text.Read, m)) return null;
         var surname = SearchedText.Reading(text.Cut(read));
         return new(m.Index, m.Length, "~" + surname, text.Cut(m), surnames.Contains(SearchedText.NameKey(surname)) ? NewsMatch.ProfileSurname : NewsMatch.OtherPerson,
-            AnonymousRole(m.Groups["kind"].Value), Anonymous: true);
+            NewsRoles.AnonymousRoles.GetValueOrDefault(m.Groups["kind"].Value), Anonymous: true);
     }
 
     internal static string SurnameKey(string name) => NativeNameForms.Surname(SearchedText.NameKey(name));
@@ -31,8 +31,6 @@ internal static class AnonymisedForms
     }
 
     private static readonly SearchValues<char> Dots = SearchValues.Create(SharedKernel.TextCleaning.TextCharacters.NewsNameDots);
-
-    private static string? AnonymousRole(string kind) => NewsRoles.AnonymousRoles.GetValueOrDefault(kind);
 
     private static bool StandsAlone(string text, Match m)
     {

@@ -29,9 +29,6 @@ public sealed class CaseDocumentReanalysis(ICaseStore cases, CaseService analyse
             .Select(async (int revision, CancellationToken token) => await cases.GetAnalysisAsync(basis.Case.CaseId, revision, token).ConfigureAwait(false))
             .FirstOrDefaultAsync(found => found is not null && own(found), ct).ConfigureAwait(false);
 
-    public async Task<int?> ReanalyzeAsync(CaseBasis basis, IReadOnlyDictionary<string, string> updated, JobAttempt attempt, CancellationToken ct) =>
-        basis.HasFiles(updated) ? null : await WriteAsync(basis, updated, RevisionWrite.Of(attempt), ct).ConfigureAwait(false);
-
     public async Task<int> WriteAsync(CaseBasis basis, IReadOnlyDictionary<string, string> files, RevisionWrite write, CancellationToken ct) =>
         (await analyses.AnalyzeAsync(basis.Case, new(caseFiles.Read(files), files), write, ct).ConfigureAwait(false)).CurrentRevision;
 

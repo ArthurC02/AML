@@ -1,15 +1,13 @@
 # Vocabulary
 
-- [CandidateHit](/vocabulary/candidate-hit) — One retrieval occurrence from a name or route.
-- [CandidateProfile](/vocabulary/candidate-profile) — A unique source Profile after hit deduplication.
+- [Alert](/vocabulary/alert) — One distinct Profile matched by the customer or a related party; aliases and repeated rows do not add alerts.
+- [Alert prerequisite](/vocabulary/alert-prerequisite) — NAME, NATIONALITY, GENDER; compared and shown, never counted as support.
 - [Code catalog](/vocabulary/code-catalog) — The meaning of every code the system emits (reason codes, evidence details, findings, problem types); it is the reference for codes, ahead of any list in the d….
 - [Delivered judgment](/vocabulary/delivered-judgment) — Any instance has ruled, final or not; indictment, procedural rulings and investigation do not count.
-- [Direct identifier](/vocabulary/direct-identifier) — A full DOB or comparable document key, usable only when present on both sides; birth year or age alone does not count.
+- [Direct identifier](/vocabulary/direct-identifier) — A full DOB or comparable identification key, usable only when present on both sides; birth year or age alone does not count.
 - [DispositionRecommendation](/vocabulary/disposition-recommendation) — The Article 22 recommendation, ON_LIST or NOT_ON_LIST, separate from identity.
 - [EvidenceGroup](/vocabulary/evidence-group) — Correlated evidence for one identity dimension.
 - [HardConflict](/vocabulary/hard-conflict) — An approved, source-supported conflict that can exclude a pair.
-- [Hit](/vocabulary/hit) — One distinct Profile matched by the customer or a related party; aliases and repeated rows do not add hits.
-- [Hit prerequisite](/vocabulary/hit-prerequisite) — NAME, NATIONALITY, GENDER; compared and shown, never counted as support.
 - [ImportedDecision](/vocabulary/imported-decision) — A decision imported from a legacy or external process.
 - [Lineage](/vocabulary/lineage) — What an analysis revision was computed from: input file hashes, Profile list versions and rule-set versions.
 - [PEP](/vocabulary/pep) — A politically exposed person.
@@ -20,5 +18,5 @@
 - [Screened subject](/vocabulary/screened-subject) — The customer or related party actually compared with a Profile; comparisons use only that person's data.
 - [SIE](/vocabulary/sie) — A state-owned or state-invested enterprise.
 - [SIP](/vocabulary/sip) — A Dow Jones Special Interest Person; mapped by subcategory, not SIE.
-- [SystemDecision](/vocabulary/system-decision) — The automated result of the system's rules, as opposed to an ImportedDecision.
-- [VerificationRecord](/vocabulary/verification-record) — A check (employment, region, identity, judgment party, other) with search outcome and conclusion, performed and recorded outside the system; the system lists t….
+- [SystemDecision](/vocabulary/system-decision) — The automated result of the system's rules, as opposed to an imported decision.
+- [VerificationRecord](/vocabulary/verification-record) — A check (employment, region, identity, judgment party, other) of what the evidence leaves open, performed and recorded outside the system with its result; the….

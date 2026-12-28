@@ -3,14 +3,14 @@ type: Business Rule
 status: draft
 owner: ArthurC
 sources:
-  - resource: "docs/domain/screening-and-sources.md#L308-314"
-    excerpt_sha256: "sha256:98144d861e3ec6093525abf0893bfb2c59a1a5f396470feabb2fa9a30a29b27c"
-  - resource: "docs/domain/screening-and-sources.md#L316-316"
+  - resource: "docs/domain/screening-and-sources.md#L338-344"
+    excerpt_sha256: "sha256:88910b7d3752bb26345eaf321bad30b13fe415de2da3fed42783653831f23e75"
+  - resource: "docs/domain/screening-and-sources.md#L346-346"
     excerpt_sha256: "sha256:c087a0556011ddbe59a2beaead8bc04a07023e6be496576d532d208b467ef896"
-  - resource: "docs/domain/screening-and-sources.md#L333-333"
+  - resource: "docs/domain/screening-and-sources.md#L363-363"
     excerpt_sha256: "sha256:9bac6d0130dba756f249b8d565480688429eeadfbc88c1d9bb0d103e52318c70"
 ---
-A pair whose result is REVIEW leans toward MATCH, whatever the list type, when its identity decision is PROBABLE_MATCH resting on a unique identifier or strong support (stage 3 row 2 or 3, an equal registration or IMO number that does not conclude included) and nothing that refuses a MATCH stands beside it: against a person record no strong counter-evidence and a settled document evidence; against an organisation or ship record no differing identifier of another kind and no second number of the same registry. The leaning concludes nothing: the result stays REVIEW and the pair is not a decided pair. The two leanings never meet on one pair. A MATCH whose condition is UNKNOWN is REVIEW without a leaning.
+A pair whose result is REVIEW leans toward MATCH, whatever the list type, when its identity decision is PROBABLE_MATCH resting on a unique identifier or strong support (stage 3 row 2 or 3, an equal registration or IMO number that does not conclude included) and nothing that refuses a MATCH stands beside it: against a person record no strong counter-evidence and a settled identification evidence; against an organisation or ship record no differing identifier of another kind and no second number of the same registry. The leaning concludes nothing: the result stays REVIEW and the pair is not a decided pair. The two leanings never meet on one pair. A MATCH whose condition is UNKNOWN is REVIEW without a leaning.
 
 # Relations
 - Contexts: [case](/contexts/case)

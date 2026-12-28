@@ -1,11 +1,11 @@
 ---
 type: Term
-title: Hit prerequisite
+title: Alert prerequisite
 status: draft
 owner: ArthurC
 sources:
-  - resource: "docs/domain/glossary.md#L22-22"
-    excerpt_sha256: "sha256:c522701f2fccfcb0601f7501d186e1bb1e753d9fe9accce6b5293d2b9e365d4a"
+  - resource: "docs/domain/glossary.md#L18-18"
+    excerpt_sha256: "sha256:282344077e90dc8644ccda65540906de4e644b5dfe83f2fce279b1d2a3697d8c"
 ---
 NAME, NATIONALITY, GENDER; compared and shown, never counted as support.
 

@@ -4,10 +4,10 @@ title: SystemDecision
 status: draft
 owner: ArthurC
 sources:
-  - resource: "docs/domain/glossary.md#L16-16"
-    excerpt_sha256: "sha256:c25efe528b952609273859d810e0ab6e54aa5a63f3a38bf01577d640f829cd91"
+  - resource: "docs/domain/glossary.md#L14-14"
+    excerpt_sha256: "sha256:47100706b7dc886f85f3da96be76fb0cee7a9fa04c352c95febfcdcea0a6d7f3"
 ---
-The automated result of the system's rules, as opposed to an ImportedDecision.
+The automated result of the system's rules, as opposed to an imported decision.
 
 # Relations
 - Contexts: [case](/contexts/case)

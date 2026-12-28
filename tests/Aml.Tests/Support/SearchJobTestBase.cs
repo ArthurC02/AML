@@ -87,7 +87,7 @@ public abstract class SearchJobTestBase : ServiceTestBase
 
     protected LocalDocuments Documents(IPageAssessor? assessor = null) =>
         new(_documentStore, (url, _) => Task.FromResult(_texts.TryGetValue(url.AbsoluteUri, out var text)
-            ? new PageFetch(_redirects.GetValueOrDefault(url.AbsoluteUri, url.AbsoluteUri), "text/html", DocumentSnapshots.TextHash(text), "標題", text)
+            ? new PageFetch(_redirects.GetValueOrDefault(url.AbsoluteUri, url.AbsoluteUri), "text/html", DocumentRecord.TextHash(text), "標題", text)
             : new PageFetch(url.AbsoluteUri, "text/html", null, null, null, DocumentProblems.RobotsDisallowed)), _clock, pageAssessor: assessor);
 
     protected SearchRuns Finding(params string[] urls) => Job(new(FakeWebSearch.Finding(urls)));

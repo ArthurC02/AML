@@ -67,18 +67,16 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
 [method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected: the readings, the rules and the two optional readers of the news")]
 public sealed class CaseReading(INewsStageReadings readings, IdentityRules rules, INewsModel? newsModel = null, ArticleFactReadings? facts = null)
 {
-    private static readonly IReadOnlyDictionary<string, NewsReading> NoReadings = new Dictionary<string, NewsReading>();
-
     internal async Task<(AnalysedCase Analysed, IReadOnlyList<IReadOnlyList<NewsDigest>> Digests)> ReadAsync(CaseInput input, DateOnly asOf, RevisionWrite write, CancellationToken ct)
     {
         if (!readings.ReadsDigests)
         {
             var started = facts?.Started() ?? 0;
-            var (analysed, digests) = await DigestsBeside.ReadAsync(async () => Analysed(await MadeAsync(CaseAnalyzer.StageReadingRequests(input), asOf, ct).ConfigureAwait(false)),
+            var (analysed, digests) = await DigestsBeside.ReadAsync(async () => Analysed(await MadeAsync(CaseAnalyzer.StageReadingRequests(input), asOf, ifNotRead: null, ct).ConfigureAwait(false)),
                 stop => CaseNews.Digests(input, CaseAnalyzer.AlertProfiles(input), CaseNews.ReadBy(newsModel is null ? null : new NewsModelMemo(newsModel, stop), asOf)), ct).ConfigureAwait(false);
             return (analysed, facts is null ? digests : CaseNews.WithFacts(digests, await facts.ReadAsync(analysed.Articles(digests), started, ct).ConfigureAwait(false)));
         }
-        var made = await MadeOrNotReadAsync(CaseAnalyzer.NewsReadingRequests(input), asOf, write.IfNewsNotRead, ct).ConfigureAwait(false);
+        var made = await MadeAsync(CaseAnalyzer.NewsReadingRequests(input), asOf, write.IfNewsNotRead, ct).ConfigureAwait(false);
         return (Analysed(made), CaseNews.Digests(input, CaseAnalyzer.AlertProfiles(input), CaseNews.ReadIn(made)));
 
         AnalysedCase Analysed(IReadOnlyDictionary<string, NewsReading> read)
@@ -90,21 +88,26 @@ public sealed class CaseReading(INewsStageReadings readings, IdentityRules rules
         }
     }
 
-    private async Task<IReadOnlyDictionary<string, NewsReading>> MadeOrNotReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, UnreadNews? ifNotRead, CancellationToken ct)
+    private async Task<IReadOnlyDictionary<string, NewsReading>> MadeAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, UnreadNews? ifNotRead, CancellationToken ct)
     {
+        var made = new Dictionary<string, NewsReading>(StringComparer.Ordinal);
+        if (requests.Count == 0) return made;
         try
         {
-            return await MadeAsync(requests, asOf, ct).ConfigureAwait(false);
+            await GatherAsync(readings.ReadAsync(requests, asOf, ct), made).ConfigureAwait(false);
+            return made;
         }
         catch (PlatformUnavailableException) when (ifNotRead is not null)
         {
             PlatformTelemetry.PlatformUnavailable.Add(1);
-            return requests.ToDictionary(request => request.ReadingKey, request => NewsReading.NotRead(request, ifNotRead.Value), StringComparer.Ordinal);
+            return requests.ToDictionary(r => r.ReadingKey, r => made.GetValueOrDefault(r.ReadingKey) ?? NewsReading.NotRead(r, ifNotRead.Value), StringComparer.Ordinal);
         }
     }
 
-    private Task<IReadOnlyDictionary<string, NewsReading>> MadeAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct) =>
-        requests.Count > 0 ? readings.ReadAsync(requests, asOf, ct) : Task.FromResult(NoReadings);
+    private static async Task GatherAsync(IAsyncEnumerable<(string ReadingKey, NewsReading Reading)> read, Dictionary<string, NewsReading> made)
+    {
+        await foreach (var (key, reading) in read.ConfigureAwait(false)) made[key] = reading;
+    }
 }
 
 public sealed class CaseInputSupersededException : Exception

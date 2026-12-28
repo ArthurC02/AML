@@ -3,11 +3,11 @@ using Aml.Core.PublicTextReading.Lookups;
 
 namespace Aml.Contracts.PublicTextReading;
 
-public sealed record LookupPersonsRequest(IReadOnlyList<string?>? NameForms,
-    [property: AllowedValues(LookupPersonsRequest.NaturalPerson, LookupPersonsRequest.LegalPerson)] string? SubjectKind = null,
+public sealed record LookupPersonsRequest([property: Required, MinLength(1), MaxLength(LookupPersonsRequest.MaxNameForms)] IReadOnlyList<string?>? NameForms,
+    [property: Required, AllowedValues(LookupPersonsRequest.NaturalPerson, LookupPersonsRequest.LegalPerson)] string? SubjectKind = null,
     int? BirthYear = null,
     [property: AllowedValues(LookupPersonsRequest.Judgment, LookupPersonsRequest.WebPage)] IReadOnlyList<string?>? Sources = null,
-    int? PageSize = null, string? PageToken = null)
+    [property: Range(1, LookupPersonsRequest.MaxPageSize)] int? PageSize = null, string? PageToken = null)
 {
     public const string NaturalPerson = "NATURAL_PERSON";
 

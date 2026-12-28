@@ -81,6 +81,7 @@ public sealed class DocumentWorkTests : DocumentWorkTestBase
         Assert.Equal(lastCounted == "SUCCEEDED " ? new JobOutcome.Done() : new JobOutcome.DeadLetter(code), await _work.RunAsync(order, 2, 3, Ct));
 
         Assert.Equal(["RETRY " + code, "RETRY " + code, lastCounted], Counted(attempts));
+        Assert.Equal([code], _ended);
         Assert.Equal(new DocumentRecord(Id, Url, DocumentStatus.Failed, T0, code, FetchedAt: _clock.GetUtcNow()), await _documents.GetAsync(Id, Ct));
         Assert.False(Marked);
         Assert.Empty(_facts);
@@ -118,6 +119,7 @@ public sealed class DocumentWorkTests : DocumentWorkTestBase
         Assert.Equal(new DocumentSweep(1, 0, 0), await _sweeper.SweepAsync(Ct));
         Assert.Equal(new JobOutcome.Done(), await _work.RunAsync(order, 0, 2, Ct));
         Assert.Equal((1, 1, false), (_fetches, _facts.Count, Marked));
+        Assert.Equal(["READ"], _ended);
     }
 
     [Fact]

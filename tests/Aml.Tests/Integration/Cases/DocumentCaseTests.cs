@@ -29,7 +29,7 @@ public sealed class DocumentCaseTests : ServiceTestBase
         _documents = new DocumentStore(_db);
         _documentService = new LocalDocuments(_documents, (_, _) => Task.FromResult(_served.Length == 0
             ? new PageFetch(Url, "text/html", null, null, null, DocumentProblems.RobotsDisallowed)
-            : new PageFetch(Url, "text/html", DocumentSnapshots.TextHash(_served), "詐欺案", _served)), _clock);
+            : new PageFetch(Url, "text/html", DocumentRecord.TextHash(_served), "詐欺案", _served)), _clock);
     }
 
     private string Customer => _case.Subject.Names[0];
@@ -58,7 +58,7 @@ public sealed class DocumentCaseTests : ServiceTestBase
 
         AnalysisRecord Revision(int n) => _cases.GetAnalysisAsync(c.CaseId, n, ct).GetAwaiter().GetResult()!;
         (string Key, string Stage, string Result, string TextHash) DocumentAlert(int n) => DocumentAlertOf(Revision(n));
-        Assert.Equal(($"WEB:{document.DocumentId}-1", "INDICTED", "REVIEW", DocumentSnapshots.TextHash(first)), DocumentAlert(1));
+        Assert.Equal(($"WEB:{document.DocumentId}-1", "INDICTED", "REVIEW", DocumentRecord.TextHash(first)), DocumentAlert(1));
         Assert.Equal([(Customer, true), ("張文華", false)], Assert.Single(Revision(1).Result.Documents!).Persons.Select(p => (p.Name, p.Candidate)));
         Assert.Contains(Revision(1).Lineage!.InputFiles, f => f.Name == DocumentSnapshots.FileName(document.DocumentId));
 
@@ -67,11 +67,11 @@ public sealed class DocumentCaseTests : ServiceTestBase
         var changed = await FetchAsync(second, ct);
         var stored = (await _cases.LatestInputAsync(c.CaseId, ct))!;
         await _caseService.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(stored), ct, stored);
-        Assert.Equal(($"WEB:{document.DocumentId}-1", "INDICTED", "REVIEW", DocumentSnapshots.TextHash(first)), DocumentAlert(2));
+        Assert.Equal(($"WEB:{document.DocumentId}-1", "INDICTED", "REVIEW", DocumentRecord.TextHash(first)), DocumentAlert(2));
 
         var again = With(stored, changed);
         await _caseService.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(again), ct, again);
-        Assert.Equal(($"WEB:{document.DocumentId}-1", "CONVICTED", "REVIEW", DocumentSnapshots.TextHash(second)), DocumentAlert(3));
+        Assert.Equal(($"WEB:{document.DocumentId}-1", "CONVICTED", "REVIEW", DocumentRecord.TextHash(second)), DocumentAlert(3));
 
         await AssertRowNamesNoCaseAsync(document, c, ct);
     }

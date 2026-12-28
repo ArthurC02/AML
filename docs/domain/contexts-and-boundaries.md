@@ -72,11 +72,13 @@ So a technology's or vendor's name appears only in its adapter and at the compos
 - A candidate is in the Case because its name is like the customer's, so the request shows the platform which list persons the bank is looking at, as a grounding search shows the name.
 - The platform stores nothing of such a request that ties it to a Case.
 
-One request per analysis carries exactly:
+The requests of one analysis carry exactly:
 
-- per list Profile with an alert and attached news: its news texts, the text of each page read from its source URLs included, its names, each text's publication date (a plain date, public metadata of the item), and whether the Profile is read for its digests only;
-- per other pinned page, every person of the page with a readable name, in the page's order: the page's text, the names the platform itself read for that person, the page's publication date, and whether the page is read for its digests only, which it is exactly when it is a court judgment;
+- per list Profile with an alert and attached news: its news texts, each page read from its source URLs included, its names, each text's publication date (a plain date, public metadata of the item), and whether the Profile is read for its digests only;
+- per other pinned page, every person of the page with a readable name, in the page's order: the page, the names the platform itself read for that person, the page's publication date, and whether the page is read for its digests only, which it is exactly when it is a court judgment;
 - once per request, the analysis date (a plain date, the day the analysis runs).
+
+A page is named by its page id (user, 2026-12-28) and the hash of its text as the bank pinned it, a text the platform itself gave; the text is sent in their place only when the platform says it no longer holds that text. Attached news without a page is sent as its text.
 
 What is sent and what it shows:
 
@@ -90,11 +92,12 @@ What is sent and what it shows:
 - The request shows the names of every list person the Case holds an alert on whose Profile has news, of every list type.
 - So a Case whose only alerts are Sanction, PEP or RCA Profiles with attached news sends their texts, which shows that the customer was screened with an alert of that kind.
 - Whether a Profile is read for its digests only shows, per Profile, whether its categories and the candidate row's flags gave an `ADVERSE_MEDIA` condition.
-- One request groups a Case's texts: the platform sees which Profiles and pages one analysis read together.
+- A request groups a Case's texts: the platform sees which Profiles and pages one analysis read together.
 - A re-analysis asks again with the same public inputs, so the platform sees the same request again.
-- No title, publisher, document id, Profile id, Case id or customer field is sent, and no trace context or cookie.
+- The page id shows the platform nothing that the page's full text does not.
+- No title, publisher, Profile id, Case id or customer field is sent, and no trace context or cookie.
 - The platform's requests and a Case are tied together only by their time and, inside the bank alone, by the request id.
-- Every request to the platform, of every operation, carries a request id (`X-Request-Id`): 128 random bits written as 32 lower-case hex digits, made by the bank for that one request and derived from nothing (no trace id, nothing of a Case, customer, URL, time or counter). The bank logs it beside the Case before sending; the platform records it with the operation and the status and can tie it to nothing ([request id](../feature/platform-contract.md#request-id)).
+- Every request to the platform, of every operation, carries a request id (`X-Request-Id`): 128 random bits written as 32 lower-case hex digits, made by the bank for that one request and derived from nothing (no trace id, nothing of a Case, customer, URL, time or counter). The bank logs it beside the Case before sending; the platform records it with the operation and the status, and with the outcome of each page fetch the request caused (the fetch's task holds it beside the page id until the fetch ends, no log line does), and can tie it to nothing of the bank's ([request id](../feature/platform-contract.md#request-id)).
 - A digest's citation and summary are made in the bank.
 
 ### What never leaves
@@ -114,7 +117,7 @@ What is sent and what it shows:
 ### What the platform keeps
 
 - Of a page received by its URL: the page and what was read of it. It is public data, named by its URL alone.
-- Of a grounding search: nothing of the query and nothing of its results as an answer; it logs nothing of a query, its request line holding the operation, the status, the calling service and the request id (keeping the results would be a new decision).
+- Of a grounding search: nothing of the query and nothing of its results as an answer; it logs nothing of a query, its [usage line](../feature/platform-contract.md#usage-lines) holding the operation, the status, the calling service, the request id and a count (keeping the results would be a new decision).
 - Of the pages a search's results named and the allowlist kept: the page is held only as long as the run that searched for it can still need it, then removed by the platform itself. No caller says how long a page is held, and none can remove a page. Such a page carries no query and no name of the customer, and the platform never learns which of them, or which person or firm on them, resembled the customer.
 - A page both received by its URL and found by a search is kept as received.
 - Of a lookup: nothing.

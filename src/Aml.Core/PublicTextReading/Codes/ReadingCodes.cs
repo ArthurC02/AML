@@ -38,6 +38,7 @@ public static class ReadingCodes
         [typeof(PageTier)] = "PAGE_TIER",
         [typeof(PagePartyKind)] = "PAGE_PARTY_KIND",
         [typeof(LookupIncompleteness)] = "LOOKUP_INCOMPLETE",
+        [typeof(ReadTextProblem)] = "READ_TEXT_PROBLEM",
         [typeof(DocumentStatus)] = "DOCUMENT_STATUS",
         [typeof(PublicationSource)] = "PUBLICATION_SOURCE",
         [typeof(NewsIdentifierKind)] = "NEWS_IDENTIFIER_KIND",
@@ -84,6 +85,8 @@ public static class ReadingCodes
         ("LOOKUP_INCOMPLETE", "INDEX_ROW_UNREADABLE", "索引有無法讀取的資料", "lookupPersons 的回答不完整：人物索引有無法讀取的資料列，可能漏掉此姓名所在的裁判書或網頁；未列出的人不得視為不存在。", "FreshPersonIndex", Platform + "#operations"),
         ("LOOKUP_INCOMPLETE", "DOCUMENT_NOT_READ", "有文件目前沒有讀取結果", "lookupPersons 的回答不完整：此姓名所在的裁判書或網頁，至少一份目前沒有讀取結果（重新讀取中、失敗、被拒絕或已移除）；未列出的人不得視為不存在。", "PersonLookup", Platform + "#operations"),
         ("LOOKUP_INCOMPLETE", "JUDGMENTS_NOT_READ", "有裁判書未能讀取", "lookupPersons 的回答不完整：收集範圍內有裁判書未能讀取，件數見 coverage.judgments.notRead；其中所載的人物不在索引中，未列出的人不得視為不存在。", "PersonLookup", Platform + "#operations"),
+        ("READ_TEXT_PROBLEM", "PAGE_NOT_HELD", "平台沒有這個網頁", "readText 的項目以 documentId 與 textHash 指名的網頁，平台沒有持有、尚未讀出，或持有的內文不同，因此沒有判讀這個項目；銀行主機改送自己釘選的內文再問一次。", "ReadingsEndpoints", Platform + "#readtext"),
+        ("READ_TEXT_PROBLEM", "ITEM_NOT_READ", "項目判讀失敗", "readText 判讀這個項目時失敗（例如新聞模型故障），其他項目不受影響；銀行主機視為公開資料平台無法使用，只再問這個項目。", "ReadingsEndpoints", Platform + "#readtext"),
 
         ("LEGAL_STAGE", "ALLEGED", "涉嫌", "僅有指控或報導。", "SourceConditions.Determine", Screening + "#legal-stage"),
         ("LEGAL_STAGE", "INDICTED", "起訴", "已起訴，尚未判決。", "SourceConditions.Determine", Screening + "#legal-stage"),

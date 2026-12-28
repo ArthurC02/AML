@@ -14,12 +14,12 @@ How both APIs are to change before launch, from who calls them, where each half 
 | 6 | The bank host reads a Case's news, by the hundred at worst | bank to cloud | partial results kept; no text sent twice |
 | 7 | The bank host looks up judgments and searches the web for a pair still in REVIEW | bank to cloud | the two name-carrying exits and no third; a paid query not repeated |
 | 8 | The cloud collects judgments at night | cloud | nothing of the bank |
-| 9 | Another system of the bank, later an Agent, reads public data | to cloud | its own identity, rights and quota; no harm to scenario 6 |
+| 9 | Another system of the bank, later an Agent, reads public data | to cloud | its own identity and rights; what it used is known |
 | 10 | The cloud, a provider or its quota is away | both | the Case still ends, and says what is missing |
 
 ## What stood in the way
 
-As found on 2026-12-28; A to D are mended by slices 1 and 2, F by slice 3.
+As found on 2026-12-28; A to D are mended by slices 1 and 2, F by slice 3, E by slice 4, G by slice 5.
 
 | | Finding | Hurts |
 |---|---|---|
@@ -29,7 +29,7 @@ As found on 2026-12-28; A to D are mended by slices 1 and 2, F by slice 3.
 | D | A rerun is by batch id, and each workflow job has a batch of its own | 4 |
 | E | `readText` is one answer for all news of a Case: one failure loses all of it, and it is read and paid for again. A page the platform holds goes down to the bank and back up as text, once for each person asked about | 6, 10 |
 | F | A changed answer is announced twice, by the path (`/v1`) and by `schemaVersion`, and the bank refuses any other `schemaVersion` as "unavailable". A platform released first would so cut the bank off until the bank releases too | 6, 7 |
-| G | No caller is told apart for rights, quota or turn in the queue | 9 |
+| G | No caller is told apart, for rights or for what it used | 9 |
 
 ## The bank's API
 
@@ -59,8 +59,8 @@ The six operations stay: judgments, news and Grounding Search are the three capa
 | **`readText` by page** | an item names a page the platform holds by `documentId` instead of sending its text back; attached text without a page is sent as today. When the platform no longer holds the page, the bank sends the text it pinned | E |
 | **`readText` as a stream** | one line an item, in the form `readUrls` already streams, and at most 100 items or 10 MB a request. What arrived is kept, only the rest is asked again | E |
 | **One version mechanism** | the path alone. Within `/v1` only additions; a breaking change is `/v2`, served beside `/v1` until the last caller has moved. `schemaVersion` goes | F |
-| **`429` with `Retry-After`** | for the caller's own quota and the provider's, told apart by code. The bank waits as told and spends no attempt | C, G |
-| **Caller, rights, quota, turn** | the caller from its token, never a field; rights by operation; a quota in URLs and queries; the fetch queue taken by caller in turn. Built before a second caller is let in, not before launch | G |
+| **`429` with `Retry-After`** | for the provider's quota. The bank waits as told and spends no attempt | C |
+| **Caller, rights, usage** | the caller from its token, never a field; rights by operation; who used what, down to each fetch. The quota and the turns by caller proposed here at first were ruled out ([decided](#decided)) | G |
 
 Rights to start with:
 
@@ -76,7 +76,7 @@ Rights to start with:
 - The platform never calls the bank, and gets no Case id and no trace context.
 - The bank checks every answer before using it.
 
-**Effect on the personal data boundary.** `readText` by page sends less than today. It does send a page id, which [the boundary](../domain/contexts-and-boundaries.md#list-data-that-leaves-with-a-case) now rules out beside a Case's request. The id shows the platform nothing that the page's full text does not. The user allowed it; the rule there changes with slice 4, which builds it.
+**Effect on the personal data boundary.** `readText` by page sends less than before, and a page id beside a Case's request, which the user allowed; the rule is in [the boundary](../domain/contexts-and-boundaries.md#list-data-that-leaves-with-a-case).
 
 ## Non-functional requirements
 
@@ -94,7 +94,7 @@ Numbers marked *target* are adopted to start with and are to be corrected by mea
 | Security | every caller known by a token of the bank's Entra ID; the platform by service account | waits for the bank's tenant; until then a closed network only | — |
 | Evolution | either side can be released first | additions only within a version; the older version served beside | the bank's client of the last release run against the new platform |
 | Observability | each Case's state and age, each source's failures, the quota left | `progress` and the metrics there are; an alert on a Case running past its bound | alert rules |
-| Cost | what a Case cost can be told; no text read twice for one failure | streamed readings; usage by caller, later | usage records |
+| Cost | what a Case cost can be told; no text read twice for one failure | streamed readings; [usage lines](../feature/platform-contract.md#usage-lines) by caller | the usage table |
 
 ## Order of work
 
@@ -104,9 +104,9 @@ Each slice stands alone and can be merged alone.
 |---|---|---|---|
 | 1 | **Built**: a Case always finishes, a failed first analysis too; `progress` and `notChecked`; the report says when it is not final ([in force](../feature/pipeline-api-and-batch.md#the-cases-workflow)) | bank | yes |
 | 2 | **Built**: the create and the re-analysis queued ([in force](../feature/pipeline-api-and-batch.md#rest-resources)); [the change feed](../feature/pipeline-api-and-batch.md#the-change-feed); [`resume`](../feature/pipeline-api-and-batch.md#resume); batches, documents and the two requests removed, 22 operations left | bank | yes |
-| 3 | **Built**: [one version mechanism](../feature/platform-contract.md#limits-identity-and-versions); [`429` with `Retry-After`](../feature/platform-contract.md#a-spent-quota) for the provider's quota, the caller's own comes with slice 5 | both | yes |
-| 4 | `readText` by page and as a stream | both | yes |
-| 5 | Caller, rights, quota, turns, usage records | cloud | before a second caller |
+| 3 | **Built**: [one version mechanism](../feature/platform-contract.md#limits-identity-and-versions); [`429` with `Retry-After`](../feature/platform-contract.md#a-spent-quota) for the provider's quota | both | yes |
+| 4 | **Built**: [`readText`](../feature/platform-contract.md#readtext) by page and as a stream | both | yes |
+| 5 | **Built**: [callers and their rights](../feature/platform-contract.md#callers), [usage lines](../feature/platform-contract.md#usage-lines) down to the fetch, [an Agent as a caller](../feature/platform-contract.md#an-agent-as-a-caller) | cloud | before a second caller |
 
 Slice 1 comes first because it mends what stops Cases today and needs no decision on the shape of the API.
 
@@ -117,3 +117,5 @@ By the user, 2026-12-28 (「全部採用」):
 1. The create is queued, and the batch operations go. "Batch execution" is in the PoC's [scope](../feature/system-overview.md#included): the ability stays, its own endpoints do not.
 2. A page id may be sent in `readText`.
 3. The targets above, and 4 hours as the most a Case waits for one source.
+
+By the user, 2026-12-29: no precedence between callers and no quota a caller ([the ruling](../decisions.md#business-api-data-and-case-report)). So turns by caller, interactive work ahead of bulk, and a caller's daily number are no requirements any more.

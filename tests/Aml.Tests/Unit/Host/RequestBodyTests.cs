@@ -47,10 +47,12 @@ public class RequestBodyTests
     }
 
     [Theory]
-    [InlineData("""{"items":[{"texts":["a"],"names":[],"publishedOn":[{"year":2026,"month":5,"day":1}],"digestOnly":true}],"asOf":"2026-12-01"}""", null)]
-    [InlineData("""{"items":[{"texts":["a"],"names":[],"digestonly":true}]}""", "UNKNOWN_FIELD")]
-    [InlineData("""{"items":[{"texts":["a"],"names":[],"publishedOn":[{"year":2026,"Month":5}]}]}""", "UNKNOWN_FIELD")]
-    [InlineData("""{"items":[{"texts":["a"],"names":[],"publishedOn":[{"year":2026,"month":13}]}]}""", "MALFORMED")]
+    [InlineData("""{"items":[{"texts":[{"text":"a"},{"documentId":"b","textHash":"c"}],"names":[],"publishedOn":[{"year":2026,"month":5,"day":1}],"digestOnly":true}],"asOf":"2026-12-01"}""", null)]
+    [InlineData("""{"items":[{"texts":[{"text":"a"}],"names":[],"digestonly":true}]}""", "UNKNOWN_FIELD")]
+    [InlineData("""{"items":[{"texts":[{"text":"a","url":"b"}],"names":[]}]}""", "UNKNOWN_FIELD")]
+    [InlineData("""{"items":[{"texts":["a"],"names":[]}]}""", "MALFORMED")]
+    [InlineData("""{"items":[{"texts":[{"text":"a"}],"names":[],"publishedOn":[{"year":2026,"Month":5}]}]}""", "UNKNOWN_FIELD")]
+    [InlineData("""{"items":[{"texts":[{"text":"a"}],"names":[],"publishedOn":[{"year":2026,"month":13}]}]}""", "MALFORMED")]
     public async Task A_field_of_an_item_or_a_date_is_matched_too(string body, string? problem)
     {
         var (request, refused) = await Read<ReadTextRequest>(body);

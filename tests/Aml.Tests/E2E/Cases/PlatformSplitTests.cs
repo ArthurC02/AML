@@ -29,7 +29,7 @@ public sealed class PlatformSplitTests
     private static async Task<bool> ReachesSecondLookAsync(SyntheticCase c, LegalStage stage)
     {
         var requests = CaseAnalyzer.StageReadingRequests(TxtCaseReader.ReadFiles(c.Files));
-        var readings = await new InProcessNewsStageReadings(new(SecondLookReaders(stage), TimeProvider.System)).ReadAsync(requests, default, TestContext.Current.CancellationToken);
+        var readings = await new InProcessNewsStageReadings(new(SecondLookReaders(stage), TimeProvider.System)).ReadAsync(requests, default, TestContext.Current.CancellationToken).AllAsync();
         return readings.Values.Any(r => r.Stage?.StageReaders?.Any(x => x.Reader == StageReaderNames.SecondLook) == true);
     }
 

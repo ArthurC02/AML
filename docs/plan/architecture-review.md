@@ -8,15 +8,15 @@ Everything marked **Proposed** is Claude's proposal and is not built; none of it
 
 | Lens | State | The gap that matters most |
 |---|---|---|
-| C4 1, context | sound | the Agent is a named actor with no identity |
+| C4 1, context | sound | none open |
 | C4 2, containers | two deployables with one versioned contract, the platform also as [three services on GCP](cloud-platform.md#services) | nothing applied to a real project |
 | C4 3, components | dependency rules enforced by the build | none open |
 | C4 4, code | one owner per rule, tests by decision table | outcomes passed as exceptions between a job and its worker ([code](#c4-level-4-code)) |
 | DDD | the namespace order is a usable context map | one `Aml.Core` assembly serves both deployables |
 | Core as POCO | no package, no I/O, no clock, no JSON | the match weight's default set is a fallback where a caller gives none |
-| Identity and authorization | the bank host proves itself to the platform ([identity of the caller](../feature/platform-contract.md#operating-it)) | no person and no Agent is known on either host; everything below depends on it |
-| Observability | traces, metrics, logs exported; alert rules; a platform request joined to its bank call by the caller's request id | no actor, no audit trail |
-| Cost allocation | nothing that can be reconciled | no usage record; the caller only on the request line |
+| Identity and authorization | the bank host proves itself to the platform ([identity of the caller](../feature/platform-contract.md#operating-it)) | no person is known on either host; the platform knows its callers and [what each may do](../feature/platform-contract.md#callers) |
+| Observability | traces, metrics, logs exported; alert rules; a platform request joined to its bank call by the caller's request id | no actor on the bank host, no audit trail |
+| Cost allocation | [usage lines](../feature/platform-contract.md#usage-lines) by caller, request and fetch | no model tokens, seconds or bytes; log lines, not a ledger |
 
 ## Requirements that shape the architecture
 
@@ -30,8 +30,7 @@ A requirement is listed here only if it forces a structural choice.
 | A Case can carry news by the hundred | user, 2026-12-09 | many URLs a request, fetch jobs independent of the connection, a streamed answer, a Case analysed at once and again when its pages settle | built |
 | A site is asked one request at a time, at its own delay | [fetching](../feature/external-sources.md#fetching) | a floor on first-read latency (URLs on one site × delay); the reason reuse by URL matters | built |
 | What was read of a news URL is kept; what a search found is not | user, 2026-12-09 | two retention classes in one page store (`transient`) | built |
-| A second caller, an Agent, whose volume the bank does not control | user, 2026-12-09 | caller identity, authorization by operation and by resource, a quota and a usage record per caller | **not built** |
-| One caller's burst must not starve another's work | follows from the row above | the fetch queue shared fairly between callers; interactive work ahead of bulk | **not built**: one queue, first come first served |
+| A second caller, an Agent, whose volume the bank does not control | user, 2026-12-09 | caller identity, authorization by operation, a usage record per caller | built: [callers](../feature/platform-contract.md#callers), [usage lines](../feature/platform-contract.md#usage-lines). No quota and no precedence between callers, by the user's ruling (2026-12-29, [decisions](../decisions.md#business-api-data-and-case-report)) |
 | Who did what can be shown and not denied | the bank's audit needs | an audit record apart from telemetry, written with the act | **not built** |
 | The platform fetches what callers name, and holds a provider's key | [URL guard](../feature/system-overview.md#external-lookups) | every fetch through the address guard; egress limited by the network; keys in a secret store | guard built and tested; the rest [defined](cloud-platform.md#packages-of-work), never applied |
 | The platform scales out | cloud-native base | a stateless platform host: state in managed stores, work in a queue any instance can take | built as the [cloud roles](cloud-platform.md#state), not run in a real project |
@@ -55,7 +54,7 @@ flowchart LR
   vendor[List vendor] -->|list Profiles| aml
 ```
 
-**Gap.** The Agent appears in the user's plan and in no part of the system: there is no notion of who is calling, in code, in a stored row or in telemetry.
+The Agent is a caller of the platform like any other system ([an Agent as a caller](../feature/platform-contract.md#an-agent-as-a-caller)). **Gap:** the bank host has no notion of who is calling, in code, in a stored row or in telemetry.
 
 ## C4 level 2: containers
 
@@ -145,7 +144,7 @@ Control statements in `src/` nest at most one level deep (user, 2026-12-12), hel
 
 ## Identity and authorization
 
-**As built.** Between the bank host and the platform: an identity token on every call where `Platform:Audience` is set, checked by Cloud Run and not by the code ([identity of the caller](../feature/platform-contract.md#operating-it)). Of a person or an Agent: nothing. No stored row names who created a Case, started a search, imported a list or downloaded a report, and the bank host's request limit is per instance.
+**As built.** Between the bank host and the platform: an identity token on every call where `Platform:Audience` is set, checked by Cloud Run ([identity of the caller](../feature/platform-contract.md#operating-it)); the platform reads from it which caller it is and [what that caller may do](../feature/platform-contract.md#callers). Of a person: nothing. No stored row names who created a Case, started a search, imported a list or downloaded a report, and the bank host's request limit is per instance.
 
 **Proposed.**
 
@@ -153,9 +152,7 @@ Control statements in `src/` nest at most one level deep (user, 2026-12-12), hel
 2. **The platform sees a service or an Agent, never a person.** No token, tag or record that reaches the platform names a bank employee, as none names a customer.
 3. **Authorization by operation and by resource.** A scope per operation family on each host; on top of it, on the bank host, which Cases a person or an Agent may read (a decision asked for below), an Agent never more than the person it acts for. On the platform every page is public data and shared. A policy per endpoint; no check inside domain code.
 4. **The caller as a value the application layer receives**, a small record made by the host from the validated token; Core never sees it. The platform reads the bank's identity token again to learn *which* caller it is.
-5. **Quota per caller on the platform**, counted in the units queued (URLs, queries), not in requests, held in a counter that is updated atomically with the acceptance of the work and is separate from the usage ledger; refused with a problem code of its own. A ledger read at request time would be slow and would let a burst through before its rows are visible.
-6. **Fair use of the fetch queue.** Work is taken by caller in turn, interactive before bulk, so one caller's 500 URLs do not hold another's ten.
-7. **Who did what.** Each stored write names its caller; reads of Cases and report downloads leave an audit event, on the bank host.
+5. **Who did what.** Each stored write names its caller; reads of Cases and report downloads leave an audit event, on the bank host.
 
 ## Observability
 
@@ -163,25 +160,23 @@ Control statements in `src/` nest at most one level deep (user, 2026-12-12), hel
 
 **Gaps.**
 
-1. **No actor on anything**: no span, metric or log says who asked.
+1. **No actor on the bank host**: no span, metric or log says who asked. The platform's request line and request span do.
 2. **No audit trail distinct from telemetry.** Telemetry is sampled and lossy by design; who read which Case must be neither.
 3. **Unmeasured work.** No instrument for the news models, the second look, bytes fetched, a search provider call, or the model's token counts. No sampler is set. No resource attribute but the service name.
-4. **No alert watches a caller's quota or cost.**
+4. **No alert watches a caller's cost**, and nothing limits it.
 
 **Proposed.**
 
-1. **Caller on every platform span and log**, as a low-cardinality attribute (the service or Agent).
-2. **An audit event store** on the bank host, append-only: who (caller, actor, subject), what operation, on what (Case id, search id, page id), when, outcome. On the platform the audit record names the service or Agent and the operation only. Where the store has no transaction with the write it describes, the event is written first and the write refers to it, so a write without an event cannot exist.
-3. **Instruments for the units cost is counted in** (next section), and a stated sampler.
+1. **An audit event store** on the bank host, append-only: who (caller, actor, subject), what operation, on what (Case id, search id, page id), when, outcome. On the platform the audit record names the service or Agent and the operation only. Where the store has no transaction with the write it describes, the event is written first and the write refers to it, so a write without an event cannot exist.
+2. **Instruments for the units cost is counted in** (next section), and a stated sampler.
 
 ## Cost allocation
 
-**As built: nothing that can be reconciled.** There are counters of model calls and logs of queries sent and pages kept for a search, but no token or character counts, no fetch volume, the caller only on the platform's [request line](../feature/platform-contract.md#request-id), and metrics are not a ledger.
+**As built: [usage lines](../feature/platform-contract.md#usage-lines)** on the platform, one a request and one a page fetched, each with its caller, request id and units, copied to a BigQuery table. They show who used what; they do not count tokens, characters, bytes or a fetch's retries, a log line can be lost, and the bank host has none.
 
-**Proposed: a usage record, written once per billable attempt, by the one place that makes it**: an id and time per attempt that reached a provider or did the work (a retry is a second record, because it is a second cost; a failed or refused one is recorded with its outcome); the caller, from the validated token; the operation; the unit and quantity (queries; pages fetched with their hops; bytes; characters read by a model; model calls, seconds and tokens); the provider or model and its version; the caller's request id.
+**Proposed beyond it: a usage record, written once per billable attempt, by the one place that makes it**: an id and time per attempt that reached a provider or did the work (a retry is a second record, because it is a second cost; a failed or refused one is recorded with its outcome); the caller, from the validated token; the operation; the unit and quantity (queries; pages fetched with their hops; bytes; characters read by a model; model calls, seconds and tokens); the provider or model and its version; the caller's request id.
 
-- **A fetch job carries its caller and request id**, so work done after the request ended is still attributed. Today the job's payload holds the page id and URL only.
-- **A page fetched once and read by many.** The fetch is recorded against the caller whose request queued it; a later caller answered from the store gets a record of a stored read at no provider cost. Whether the first caller alone bears the fetch is [asked below](#decisions-asked-for).
+- **A page fetched once and read by many.** As built, the fetch is recorded against the caller whose request queued it, and a later caller has only its own request's line. Whether the first caller alone bears the fetch is [asked below](#decisions-asked-for).
 - **No free-text tag crosses.** A caller-declared allocation tag would be a channel for Case-derived values and a key that joins a customer's search, URLs and readings on the platform. Allocation finer than the caller (a Case, a business line) is done by the caller in its own systems by joining on the request id.
 - **On the platform** the records go to an append-only table beside the fact store; the platform's own running cost is shared out by each caller's share of the recorded units. **On the bank host** the same record covers the work done in the bank, and there it may name the Case.
 - **Kept work nobody collects.** The platform finishes every queued fetch whether or not the caller returns (user, 2026-12-09); the usage record is what shows that cost and whom it belongs to.
@@ -192,9 +187,9 @@ Each step is usable alone; later steps depend on earlier ones.
 
 | # | Step | Why here |
 |---|---|---|
-| 1 | Caller identity: the record, the token checks on both hosts, scopes by operation | everything Agentic and every cost figure needs it |
+| 1 | Caller identity on the bank host; the platform's is built | every audit record needs it |
 | 2 | The dead letter's page failure out of the job store's transaction | the last place where the page store needs one |
-| 3 | Usage records, audit events, the quota counter, fair use of the queue | needs 1 |
+| 3 | Audit events on the bank host | needs 1 |
 | 4 | If still wanted, Core split by context (kernel, public data, screening) so the platform's image holds no deciding code | the build's checks give most of it |
 | 5 | Images built and deployed by a pipeline; a first real deployment, with the stream run through its load balancer | needs the user's word and a project |
 

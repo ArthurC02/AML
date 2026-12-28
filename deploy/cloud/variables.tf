@@ -164,3 +164,43 @@ variable "kept_document_retention_days" {
   type        = number
   default     = null
 }
+
+variable "other_callers" {
+  description = "The other systems of the bank, and an Agent, that may call the platform, each by a name of 1 to 20 small letters that stands in the usage records: its own service account, the operations it may call, and whether it may ask for the pages' texts. The bank host has its entry already. lookupPersons and searchWeb carry a person's name out of the caller's system: give either only by a decision of the bank for that caller. Nothing limits how much a caller asks for."
+  type = map(object({
+    account    = string
+    operations = list(string)
+    page_text  = optional(bool, false)
+  }))
+  default = {}
+
+  validation {
+    condition     = alltrue([for name in keys(var.other_callers) : can(regex("^[a-z]{1,20}$", name)) && name != "bank"])
+    error_message = "A caller's name is 1 to 20 small letters, and bank is taken by the bank host."
+  }
+
+  validation {
+    condition = (
+      alltrue([for c in values(var.other_callers) : can(regex("^[a-z0-9-]+@[a-z0-9.-]+\\.iam\\.gserviceaccount\\.com$", c.account)) && !startswith(c.account, "aml-bank-host@")])
+      && length(distinct([for c in values(var.other_callers) : c.account])) == length(var.other_callers)
+    )
+    error_message = "Each caller has a service account of its own, never the bank host's."
+  }
+
+  validation {
+    condition = alltrue([for c in values(var.other_callers) : length(c.operations) > 0
+    && length(setsubtract(c.operations, ["readUrls", "getDocument", "getDocuments", "searchWeb", "readText", "lookupPersons"])) == 0])
+    error_message = "Each caller has at least one operation, by its name in the platform contract."
+  }
+}
+
+variable "usage_retention_days" {
+  description = "Days a day's usage lines are kept in BigQuery (the dataset aml_usage). Unset, nothing expires."
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.usage_retention_days == null || try(var.usage_retention_days >= 1 && floor(var.usage_retention_days) == var.usage_retention_days, false)
+    error_message = "usage_retention_days must be a whole number of at least 1."
+  }
+}

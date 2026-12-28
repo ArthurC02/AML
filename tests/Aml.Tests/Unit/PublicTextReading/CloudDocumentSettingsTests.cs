@@ -120,7 +120,7 @@ public class CloudDocumentSettingsTests
 
         var (works, noQueue) = Compose(QueueKeys);
         works.AddSingleton<IWebPages>(new FakeWebPages((_, _) => throw new NotSupportedException()));
-        works.AddSingleton<DocumentReader>().AddSingleton<PageFetcher>().AddSingleton<IFactStore, NoFacts>();
+        works.AddLogging().AddSingleton<DocumentReader>().AddSingleton<PageFetcher>().AddSingleton<IFactStore, NoFacts>();
         works.AddCloudDocumentWork(noQueue!, new BatchOptions());
         using (var host = works.BuildServiceProvider()) Assert.NotNull(host.GetRequiredService<DocumentWork>());
     }

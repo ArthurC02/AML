@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Core.Cases;
@@ -34,12 +33,9 @@ public sealed class DocumentFirmBoundaryTests : ServiceTestBase
     private static PlatformStub Platform() => new((request, ct) =>
     {
         var items = JsonNode.Parse(request.Content!.ReadAsStringAsync(ct).GetAwaiter().GetResult())!["items"]!.AsArray();
-        var answer = JsonSerializer.Serialize(new
-        {
-            readings = items.Select(_ => NewsStageReading.Read([Text], ["王大明"], [])).ToArray(),
-            digests = items.Select(i => i!["texts"]!.AsArray().Select(_ => new NewsDigestReading([], [])).ToArray()).ToArray(),
-        }, AmlJson.Options);
-        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer, System.Text.Encoding.UTF8, "application/json") });
+        var lines = items.Select((item, i) => JsonSerializer.Serialize(new ReadTextLine($"{i}", NewsStageReading.Read([Text], ["王大明"], []),
+            [.. item!["texts"]!.AsArray().Select(_ => new NewsDigestReading([], []))]), AmlJson.Options));
+        return Task.FromResult(StageReadingWire.Streamed(StageReadingWire.Lines([.. lines, StageReadingWire.End])));
     });
 
     private async Task<(string Request, IReadOnlyList<string> Alerts)> AnalyseAsync(string company, CaseId caseId)
@@ -68,6 +64,6 @@ public sealed class DocumentFirmBoundaryTests : ServiceTestBase
         Assert.Equal(resembled, none);
         Assert.All(new[] { Agrees, AgreesWithNone, "永泰", Reference }, marker => Assert.DoesNotContain(marker, resembled, StringComparison.Ordinal));
         var body = resembled[(resembled.IndexOf('{', StringComparison.Ordinal))..];
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse($$"""{"items":[{"texts":["{{Text}}"],"names":["王大明"]}],"asOf":"2026-11-04"}"""), JsonNode.Parse(body)), body);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse($$"""{"items":[{"texts":[{"documentId":"{{DocumentId}}","textHash":"{{DocumentRecord.TextHash(Text)}}"}],"names":["王大明"]}],"asOf":"2026-11-04"}"""), JsonNode.Parse(body)), body);
     }
 }

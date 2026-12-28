@@ -27,6 +27,8 @@ public static class GoogleCloudConfiguration
         return token is [{ } only] ? CloudRunCaller.Of(only) : null;
     }
 
+    public static bool IsCaller(this string account) => CloudRunCaller.IsServiceAccount(account);
+
     private static void AddClient(this IServiceCollection services, string name, bool useProxy) =>
         services.AddHttpClient(name, c => c.Timeout = TimeSpan.FromSeconds(30))
             .ConfigurePrimaryHttpMessageHandler(() => ServiceHandler.Create(useProxy))

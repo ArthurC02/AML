@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Net;
 using System.Text.Json;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Identifiers;
@@ -20,7 +19,7 @@ public class PlatformNewsStageReadingsTests
     public async Task One_post_carries_only_the_texts_names_dates_and_analysis_date_and_no_trace_context()
     {
         var observed = new List<(int, int?)>();
-        var platform = PlatformStub.Replying(HttpStatusCode.OK, Answer("null"));
+        var platform = Answering(Answer("null"));
         using var source = new ActivitySource("platform-client-test");
         using var listener = new StoppedActivities(source.Name);
         using var activity = source.StartActivity("analysis")!;
@@ -32,8 +31,8 @@ public class PlatformNewsStageReadingsTests
         var (request, body) = Assert.Single(platform.Sent);
         Assert.Equal((HttpMethod.Post, "http://platform.test/v1/readings"), (request.Method, request.RequestUri!.AbsoluteUri));
         var date = JsonSerializer.Serialize(new PartialDate(2026, 5, 20), AmlJson.Options);
-        Assert.Equal($$"""{"items":[{"texts":["Prosecutors indicted Chang Wen-hua.","A court heard the case."],"names":["Chang Wen-hua"],"publishedOn":[{{date}},null]},"""
-            + """{"texts":["Chang Wen-hua was convicted."],"names":["Chang Wen-hua","CHANG WEN HUA"],"digestOnly":true}],"asOf":"2026-12-05"}""", body);
+        Assert.Equal($$"""{"items":[{"texts":[{"text":"Prosecutors indicted Chang Wen-hua."},{"text":"A court heard the case."}],"names":["Chang Wen-hua"],"publishedOn":[{{date}},null]},"""
+            + """{"texts":[{"text":"Chang Wen-hua was convicted."}],"names":["Chang Wen-hua","CHANG WEN HUA"],"digestOnly":true}],"asOf":"2026-12-05"}""", body);
         Assert.Equal(["Accept"], request.Headers.Select(h => h.Key));
         Assert.Equal(["Content-Type"], request.Content!.Headers.Where(h => h.Key != "Content-Length").Select(h => h.Key));
         Assert.Equal(("application/json", "application/json"), (request.Headers.Accept.Single().MediaType, request.Content.Headers.ContentType!.MediaType));
@@ -43,10 +42,92 @@ public class PlatformNewsStageReadingsTests
     [Fact]
     public async Task No_request_asks_nothing()
     {
-        var platform = PlatformStub.Replying(HttpStatusCode.OK, Answer());
+        var platform = Answering();
 
-        Assert.Empty(await Client(platform).ReadAsync([], new(2026, 12, 5), TestContext.Current.CancellationToken));
+        Assert.Empty(await Client(platform).ReadAsync([], AsOf, TestContext.Current.CancellationToken).AllAsync());
         Assert.Empty(platform.Sent);
+    }
+
+    private static readonly DocumentId Page = DocumentId.Of("https://news.example.test/case/7");
+
+    private static readonly NewsStageRequest ByPage = Requests[0] with { Pages = [null, Page] };
+
+    private static readonly string Named = $$"""{"text":"Prosecutors indicted Chang Wen-hua."},{"documentId":"{{Page}}","textHash":"FC402743B23AFD5E0045D7DA26C50076425EDE707DCAC03CD1212B77DF66A2E9"}""";
+
+    [Fact]
+    public async Task A_page_is_named_not_sent_and_its_reading_is_checked_against_the_pinned_text()
+    {
+        var platform = Answering(Lines(First, End), Lines(Line(0, Row, NoDigest, Digest), End));
+        var client = Client(platform);
+
+        Assert.Equal(2, (await client.AskAsync(ByPage))["P-2"].Digests!.Count);
+        var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() => client.AskAsync(ByPage));
+
+        Assert.Equal("""{"items":[{"texts":[""" + Named + """],"names":["Chang Wen-hua"]}],"asOf":"2026-12-05"}""", platform.Sent[0].Body);
+        Assert.Contains("no valid value at $.digests[1].", e.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_item_whose_page_is_not_held_is_asked_again_with_its_text_and_no_other_is()
+    {
+        var platform = Answering(Lines(Problem(0, "PAGE_NOT_HELD"), Line(1, Row, NoDigest), End), Lines(First, End));
+
+        var read = await Client(platform).AskAsync(ByPage, Requests[1]);
+
+        Assert.Equal(["P-1", "P-2"], read.Keys);
+        Assert.Contains(Named, platform.Sent[0].Body, StringComparison.Ordinal);
+        Assert.Equal("""{"items":[{"texts":[{"text":"Prosecutors indicted Chang Wen-hua."},{"text":"A court heard the case."}],"names":["Chang Wen-hua"]}],"asOf":"2026-12-05"}""", platform.Sent[1].Body);
+    }
+
+    private static NewsStageRequest[] Many(int count, string text) => [.. Enumerable.Range(0, count).Select(i => new NewsStageRequest($"P-{i}", [text], ["Chang Wen-hua"], DigestOnly: true))];
+
+    private static PlatformStub AnsweringAll() => new(request =>
+    {
+        var items = System.Text.Json.Nodes.JsonNode.Parse(request.Content!.ReadAsStream())!["items"]!.AsArray();
+        return Streamed(Lines([.. items.Select((_, i) => Line(i, "null", NoDigest)), End]));
+    });
+
+    [Theory]
+    [InlineData(100, 1, "100")]
+    [InlineData(201, 1, "100 100 1")]
+    [InlineData(3, 4 * 1024 * 1024, "2 1")]
+    public async Task At_most_100_items_or_10_MB_are_one_request(int count, int length, string items)
+    {
+        var asked = new List<int>();
+
+        var read = await Client(AnsweringAll(), observe: (n, _, _) => asked.Add(n)).AskAsync(Many(count, new string('a', length)));
+
+        Assert.Equal((count, items), (read.Count, string.Join(' ', asked)));
+    }
+
+    [Fact]
+    public async Task An_answer_that_ends_with_an_item_pending_is_the_platform_unavailable_after_what_came_was_given()
+    {
+        var given = new List<string>();
+
+        var e = await Assert.ThrowsAsync<PlatformUnavailableException>(async () =>
+        {
+            await foreach (var (key, _) in Client(Answering(Lines(First, """{"end":true,"complete":false,"pending":["1"]}"""))).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken)) given.Add(key);
+        });
+
+        Assert.Equal("The platform left items unanswered.", e.Message);
+        Assert.Equal(["P-2"], given);
+    }
+
+    [Fact]
+    public async Task An_item_not_read_or_not_readable_fails_the_read_after_every_other_item_was_given()
+    {
+        var unfaithful = Line(1, Row, Digest.Replace("was…", "was acquitted.", StringComparison.Ordinal));
+        var platform = Answering(Lines(Problem(0, "ITEM_NOT_READ"), unfaithful, Line(2, Row, NoDigest), End));
+        var given = new List<string>();
+
+        var e = await Assert.ThrowsAsync<PlatformUnavailableException>(async () =>
+        {
+            await foreach (var (key, _) in Client(platform).ReadAsync([.. Requests, Requests[1] with { ReadingKey = "P-3" }], AsOf, TestContext.Current.CancellationToken)) given.Add(key);
+        });
+
+        Assert.Equal("The platform did not read an item: ITEM_NOT_READ.", e.Message);
+        Assert.Equal(["P-3"], given);
     }
 
     [Fact]
@@ -55,7 +136,7 @@ public class PlatformNewsStageReadingsTests
             JsonSerializer.Serialize(await AskAsync(Answer().Replace("{\"", "{\"added\":{\"later\":[1]},\"", StringComparison.Ordinal)), AmlJson.Options));
 
     [Fact]
-    public async Task A_full_answer_on_the_wire_maps_every_field_to_the_request_of_its_position()
+    public async Task A_full_answer_on_the_wire_maps_every_field_to_the_request_of_its_item()
     {
         var readings = await AskAsync(Answer(Row.Replace("\"stage\":\"CONVICTED\",\"basis\"", "\"stage\":\"ACQUITTED\",\"basis\"", StringComparison.Ordinal)));
 
@@ -106,7 +187,7 @@ public class PlatformNewsStageReadingsTests
         const string digest = """{"people":[{"name":"CHANG WEN-HUA","match":"PROFILE_NAME","roles":[],"mentions":1,"identifiers":[]}],"events":[]"""
             + ""","model":{"version":"v","entities":[{"name":"王○○","otherForms":["王OO"],"organisation":false,"profileName":false,"mentions":1,"events":[],"identifiers":[]}]}}""";
 
-        var read = await AskAsync($$"""{"readings":[{{Row}}],"digests":[[{{digest}}]]}""", new NewsStageRequest("P-9", ["被告王OO涉嫌詐欺，chang wen-hua為證人。"], ["Chang Wen-hua"]));
+        var read = await AskAsync(Lines(Line(0, Row, digest), End), new NewsStageRequest("P-9", ["被告王OO涉嫌詐欺，chang wen-hua為證人。"], ["Chang Wen-hua"]));
 
         var only = Assert.Single(read["P-9"].Digests!);
         Assert.Equal(("CHANG WEN-HUA", "王○○"), (Assert.Single(only.People).Name, Assert.Single(only.Model!.Entities).Name));
@@ -121,6 +202,6 @@ public class PlatformNewsStageReadingsTests
         var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() => AskAsync(Answer(), requests));
 
         Assert.Equal(((NewsStageReading?)null, 1), (read["P-1"].Stage, read["P-1"].Digests!.Count));
-        Assert.Contains("no valid value at $.readings[1]", e.Message, StringComparison.Ordinal);
+        Assert.Contains("no valid value at $.reading", e.Message, StringComparison.Ordinal);
     }
 }

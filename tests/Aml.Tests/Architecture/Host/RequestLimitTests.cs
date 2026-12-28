@@ -24,6 +24,7 @@ public sealed class RequestLimitTests
         api.UseKestrel();
         api.StartServer();
         using var client = api.CreateClient();
+        client.DefaultRequestHeaders.ExpectContinue = true;
 
         using var response = await PostTooLargeAsync(client, multipart, ct);
 

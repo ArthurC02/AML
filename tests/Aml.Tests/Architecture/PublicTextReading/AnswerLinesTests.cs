@@ -2,13 +2,12 @@ extern alias platform;
 using System.Collections.Concurrent;
 using System.Text;
 using System.Threading.Channels;
-using Aml.Core.PublicTextReading.Documents;
 using platform::Aml.Platform.PublicTextReading;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 
-[Architecture(typeof(DocumentLines))]
-public class DocumentLinesTests
+[Architecture(typeof(AnswerLines))]
+public class AnswerLinesTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
     private static readonly string A = new('a', 64), B = new('b', 64);
@@ -63,32 +62,21 @@ public class DocumentLinesTests
 
     private static string Document(string id) => $$"""{"documentId":"{{id}}","document":null}""";
 
-    private static SettledDocument None(string id) => new(DocumentId.Parse(id), null);
+    private static DocumentLine None(string id) => new(id, null);
 
-    [Fact]
-    public async Task An_id_of_another_shape_is_answered_first_as_asked()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var documents = Channel.CreateUnbounded<SettledDocument>();
-        var sink = new Sink();
-        await documents.Writer.WriteAsync(None(A), ct);
-        documents.Writer.Complete();
-
-        await new DocumentLines(sink, [A, "QZMARK7", ""], new ManualTimeProvider(T0)).WriteAsync(documents.Reader.ReadAllAsync(ct), ct);
-
-        Assert.Equal([Document("QZMARK7"), Document(""), Document(A), """{"end":true,"complete":true,"pending":[]}"""], sink.Lines);
-    }
+    private static Task WriteAsync(Stream body, IReadOnlyList<string> asked, TimeProvider clock, IAsyncEnumerable<DocumentLine> lines, CancellationToken ct) =>
+        new AnswerLines(body, asked, clock).WriteAsync(lines, line => line.DocumentId, ct);
 
     [Fact]
     public async Task A_heartbeat_is_written_every_interval_without_a_line()
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
-        var documents = Channel.CreateUnbounded<SettledDocument>();
+        var documents = Channel.CreateUnbounded<DocumentLine>();
         var sink = new Sink();
         await documents.Writer.WriteAsync(None(A), ct);
 
-        var writing = new DocumentLines(sink, [A, B], clock).WriteAsync(documents.Reader.ReadAllAsync(ct), ct);
+        var writing = WriteAsync(sink, [A, B], clock, documents.Reader.ReadAllAsync(ct), ct);
         await LinesAsync(sink, 1, ct);
         await AdvanceAsync(clock, GetDocumentsRequest.HeartbeatInterval, ct);
         await LinesAsync(sink, 2, ct);
@@ -108,12 +96,9 @@ public class DocumentLinesTests
     public async Task The_last_line_names_the_ids_never_yielded()
     {
         var ct = TestContext.Current.CancellationToken;
-        var documents = Channel.CreateUnbounded<SettledDocument>();
         var sink = new Sink();
-        await documents.Writer.WriteAsync(None(A), ct);
-        documents.Writer.Complete();
 
-        await new DocumentLines(sink, [A, B, B], new ManualTimeProvider(T0)).WriteAsync(documents.Reader.ReadAllAsync(ct), ct);
+        await WriteAsync(sink, [A, B, B], new ManualTimeProvider(T0), new[] { None(A) }.ToAsyncEnumerable(), ct);
 
         Assert.Equal([Document(A), $$"""{"end":true,"complete":false,"pending":["{{B}}"]}"""], sink.Lines);
     }
@@ -134,7 +119,7 @@ public class DocumentLinesTests
         public override void SetLength(long value) => throw new NotSupportedException();
     }
 
-    private static async IAsyncEnumerable<SettledDocument> Waiting(TimeProvider clock, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    private static async IAsyncEnumerable<DocumentLine> Waiting(TimeProvider clock, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         await Task.Delay(TimeSpan.FromSeconds(300), clock, ct);
         yield break;
@@ -146,7 +131,7 @@ public class DocumentLinesTests
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
 
-        var writing = new DocumentLines(new Broken(), [A], clock).WriteAsync(Waiting(clock, ct), ct);
+        var writing = WriteAsync(new Broken(), [A], clock, Waiting(clock, ct), ct);
         await Wait.UntilAsync(() => Task.FromResult(clock.TimersPending), n => n >= 2, "the wait's and the heartbeat's timers", ct);
         clock.Advance(GetDocumentsRequest.HeartbeatInterval);
 
@@ -159,11 +144,11 @@ public class DocumentLinesTests
     public async Task A_failure_or_a_cancellation_ends_the_stream_without_its_last_line(bool cancelled)
     {
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var documents = Channel.CreateUnbounded<SettledDocument>();
+        var documents = Channel.CreateUnbounded<DocumentLine>();
         var sink = new Sink();
         await documents.Writer.WriteAsync(None(A), cancel.Token);
 
-        var writing = new DocumentLines(sink, [A, B], new ManualTimeProvider(T0)).WriteAsync(documents.Reader.ReadAllAsync(cancel.Token), cancel.Token);
+        var writing = WriteAsync(sink, [A, B], new ManualTimeProvider(T0), documents.Reader.ReadAllAsync(cancel.Token), cancel.Token);
         await LinesAsync(sink, 1, TestContext.Current.CancellationToken);
         if (cancelled) await cancel.CancelAsync();
         else documents.Writer.Complete(new InvalidOperationException("the store failed"));

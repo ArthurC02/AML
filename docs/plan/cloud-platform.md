@@ -131,6 +131,22 @@ Under `GoogleCloud:`. `Bucket` and `Platform:Role` are set together or not at al
 
 Beside them: `Platform:Role`; `Platform:SearchUrl`, where `evidence-api` finds `search`, and `Platform:Audience`, the audience of the identity token it (or the bank host) sends, both required there; `Platform:TimeoutSeconds`, how long `evidence-api` waits for `search`, required there; on `search`, `Search:Provider`, required, `vertex` with `Search:Vertex:Model` and `Search:Vertex:Location`, project from `GoogleCloud:Project`, and `Search:AllowedHosts:<n>`, at least one required; on `evidence-api` and `acquisition`, `StageModels:LlmUrl`, the Gemini API, with `StageModels:LlmModel`, both required, and `StageModels:LlmApiKey` from its secret ([why](../feature/pipeline-api-and-batch.md#platform-settings)); on `search` and `acquisition`, `Judgments:User` with `Judgments:Password`, and on `search` `Judgments:Kinds:<n>` and `Judgments:Courts:<n>` ([what they mean](../feature/external-sources.md#court-judgments-source-1)).
 
+### Callers
+
+`Callers:<name>:` on `evidence-api`, for each caller; what they do: [callers](../feature/platform-contract.md#callers). `<name>` is 1 to 20 small letters and stands in the [usage lines](../feature/platform-contract.md#usage-lines), so it is a system's name, never a person's. A setting misspelt, an unknown operation and an account given to two callers stop the start by the setting's name. In `deploy/cloud` the bank host's entry is built in (`bank`: every operation, with texts); the others are the variable `other_callers`, which also lets their accounts invoke the service. How another system reaches the load balancer's address is not defined.
+
+| Setting | Means |
+|---|---|
+| `Account` | the service account its token names; one of its own for each caller |
+| `Operations:<n>` | the operations it may call, by their names in the contract, at least one |
+| `PageText` | `true`: it may ask for the documents' texts (`includeText`) |
+
+### Usage
+
+A log sink (`deploy/cloud/callers.tf`) copies the [usage lines](../feature/platform-contract.md#usage-lines) of `evidence-api` and `acquisition`, and nothing else, to the BigQuery dataset `aml_usage`, a partition a day; `usage_retention_days` says how long, unset for ever. `search`'s lines repeat `evidence-api`'s and are left out. The services write their log as JSON (`Logging:Console:FormatterName`), so that Cloud Logging has each field apart: the category in `jsonPayload.Category`, the line's fields in `jsonPayload.State`. The sink takes every line with units, 0 for a caller refused at the door, so who was refused is in the table too.
+
+Only the first deployment shows that Cloud Logging reads the line so, what Google names the table and its columns (`run_googleapis_com_stdout` is expected), and that the sink's account may write to a dataset with the project's own key. A log line can be lost or come twice, so the table is for sharing out cost, not an audit record.
+
 ## Open, the user's or the architect's
 
 - **How long kept pages and facts are held.** Until set, nothing expires them.

@@ -26,7 +26,7 @@ printf '%s\n' "$r" | grep -qE '張文華|[\]u5F35[\]u6587[\]u83EF' && ok "page n
 i=0; f=; while [ $i -lt 16 ] && [ -z "$f" ]; do r=$(api POST /v1/lookups '{"nameForms":["張文華"],"subjectKind":"NATURAL_PERSON","sources":["WEB_PAGE"]}' "$TOKEN"); printf '%s\n' "$r" | grep '"complete":true' | grep -q "$id" && f=1 || { i=$((i+1)); sleep "${POLL:-30}"; }; done
 [ -n "$f" ] && ok "lookupPersons finds the page" || fail "lookupPersons does not find the page in a complete answer after $i polls (the name index reloads every 5 minutes; last incomplete: $(printf '%s\n' "$r" | grep -o '"incomplete":\[[^]]*\]' | head -1))"
 
-t=$(api POST /v1/readings '{"items":[{"texts":["張文華被檢察官起訴。"],"names":["張文華"]}]}' "$TOKEN")
+t=$(api POST /v1/readings '{"items":[{"texts":[{"text":"張文華被檢察官起訴。"}],"names":["張文華"]}]}' "$TOKEN")
 [ "$(code "$t")" = 200 ] && printf '%s\n' "$t" | grep -q '"reader":"llm"' && ! printf '%s\n' "$t" | grep -q STAGE_READER_NO_ANSWER && ok "the language model read a text" || fail "readText: the language model gave no answer (status $(code "$t"))"
 
 n=$(gcloud monitoring policies list --project="$P" --filter='displayName:"AML platform"' --format='value(enabled)' | grep -c True)

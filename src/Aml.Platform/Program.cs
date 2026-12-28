@@ -6,7 +6,7 @@ using Aml.Platform.Roles;
 var builder = WebApplication.CreateBuilder(args);
 var role = PlatformRole.Of(builder.Configuration);
 builder.AddHostDefaults(new("aml-platform", PlatformProblemTexts.Of, KnowsRequestsById: true));
-DocumentStream.AddDocumentLinesSchema(builder.Services);
+AnswerLineSchemas.Add(builder.Services);
 builder.Services.AddProblemSchema();
 builder.Services.AddHealthChecks();
 role.Compose(builder);

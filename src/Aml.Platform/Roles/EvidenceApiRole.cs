@@ -1,8 +1,10 @@
 using Aml.Hosting.Host;
 using Aml.Hosting.PublicTextReading;
+using Aml.Platform.Host;
 using Aml.Platform.PublicTextReading;
 using Aml.Platform.Search;
 using Aml.Services.PublicTextReading.Documents;
+
 namespace Aml.Platform.Roles;
 
 internal static class EvidenceApiRole
@@ -16,10 +18,12 @@ internal static class EvidenceApiRole
         builder.Services.AddReadings(builder.Configuration, batchOptions);
         builder.Services.AddPersonLookup(builder.Configuration);
         builder.Services.AddSearchClients(builder.Configuration, batchOptions);
+        builder.Services.AddSingleton(Callers.Read(builder.Configuration));
     }
 
     public static void Map(WebApplication app)
     {
+        app.UseCallerChecks();
         app.MapOpenApi();
         app.MapReadings();
         app.MapDocuments();

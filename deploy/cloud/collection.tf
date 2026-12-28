@@ -9,6 +9,8 @@ locals {
     GoogleCloud__Project  = var.project_id
     GoogleCloud__Location = local.region
     GoogleCloud__Bucket   = google_storage_bucket.documents.name
+
+    Logging__Console__FormatterName = "json"
   }
 
   reader_env = merge(local.models_env, {

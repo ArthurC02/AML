@@ -1,5 +1,7 @@
+using Aml.Hosting.Host;
 using Aml.Hosting.PublicTextReading;
 using Aml.Hosting.Search;
+using Aml.Platform.Host;
 using Aml.Platform.PublicTextReading;
 using Aml.Platform.Search;
 using Aml.Services.PublicTextReading.Documents;
@@ -19,6 +21,11 @@ internal static class SearchRole
 
     public static void Map(WebApplication app)
     {
+        app.Use((context, next) =>
+        {
+            RequestUse.Of(context).Caller = Callers.NamedIn(context.Request);
+            return next(context);
+        });
         app.MapSubmission();
         app.MapInternalSearch();
         app.MapDocumentSweep();

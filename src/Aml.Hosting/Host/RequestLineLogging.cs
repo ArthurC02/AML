@@ -1,4 +1,5 @@
 using Aml.Infra.Platform;
+using Aml.Services.PublicTextReading.Documents;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -19,28 +20,36 @@ public static partial class RequestLineLogging
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(RequestLineLogging).FullName!);
         app.Use(async (context, next) =>
         {
+            var operation = context.GetEndpoint()?.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName;
             try
             {
                 await next(context).ConfigureAwait(false);
             }
             finally
             {
-                WriteLine(logger, context);
+                WriteLine(logger, operation, context);
             }
         });
     }
 
-    private static void WriteLine(ILogger logger, HttpContext context)
+    private static void WriteLine(ILogger logger, string? operation, HttpContext context)
     {
         if (!logger.IsEnabled(LogLevel.Information)) return;
-        var operation = context.GetEndpoint()?.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName;
-        var caller = context.Request.Caller();
-        var requestId = RequestId(context.Request);
-        Served(logger, operation, context.Response.StatusCode, caller, requestId);
+        var (caller, requestId, use) = (context.Request.Caller(), RequestId(context.Request), RequestUse.Of(context));
+        Served(logger, operation, context.Response.StatusCode, caller, requestId, use.Caller, use.Units);
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Request {Operation}: status {Status}, caller {Caller}, request id {RequestId}")]
-    private static partial void Served(ILogger logger, string? operation, int status, string? caller, string? requestId);
+    public static FetchEnded FetchLine(ILoggerFactory loggers)
+    {
+        var logger = loggers.CreateLogger(typeof(RequestLineLogging).FullName!);
+        return (order, outcome) => Fetched(logger, "fetchPage", outcome, order.Asker?.RequestId, order.Asker?.Caller, 1);
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Request {Operation}: status {Status}, caller {Caller}, request id {RequestId}, name {CallerName}, units {Units}")]
+    private static partial void Served(ILogger logger, string? operation, int status, string? caller, string? requestId, string? callerName, int? units);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Work {Operation}: outcome {Outcome}, request id {RequestId}, name {CallerName}, units {Units}")]
+    private static partial void Fetched(ILogger logger, string operation, string outcome, string? requestId, string? callerName, int units);
 
     public static readonly IReadOnlyList<(string Category, LogLevel Level)> Categories =
     [

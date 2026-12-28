@@ -5,6 +5,7 @@ using Aml.Hosting.Host;
 using Aml.Infra.Platform;
 using Aml.Infra.PublicTextReading.Platform;
 using Aml.Infra.Search.Platform;
+using Aml.Platform.Host;
 using Aml.Services.Jobs;
 using Microsoft.AspNetCore.Diagnostics;
 
@@ -21,7 +22,7 @@ public static partial class SearchClients
         PlatformRole.Require(configuration, "Platform:TimeoutSeconds");
         var timeout = configuration.PlatformCallTimeout(batchOptions);
         services.AddHttpContextAccessor();
-        services.AddHttpClient(HttpClientName).ToPlatform(configuration, "SearchUrl").AddHttpMessageHandler(sp => new CallersRequestId(sp.GetRequiredService<IHttpContextAccessor>()));
+        services.AddHttpClient(HttpClientName).ToPlatform(configuration, "SearchUrl").AddHttpMessageHandler(sp => new CallerHeaders(sp.GetRequiredService<IHttpContextAccessor>()));
         services.AddSingleton<IDocumentSubmission>(sp => new PlatformSubmission(Call(sp, timeout), PlatformSubmission.Internal));
         services.AddSingleton<IGroundingSearch>(sp => new PlatformSearch(Call(sp, timeout), PlatformSearch.Internal));
         services.AddExceptionHandler<SearchUnavailable>();
@@ -30,11 +31,12 @@ public static partial class SearchClients
     private static PlatformCall Call(IServiceProvider services, TimeSpan timeout) =>
         new(services.GetRequiredService<IHttpClientFactory>().CreateClient(HttpClientName), timeout, services.GetRequiredService<TimeProvider>());
 
-    private sealed class CallersRequestId(IHttpContextAccessor caller) : DelegatingHandler
+    private sealed class CallerHeaders(IHttpContextAccessor served) : DelegatingHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            if (caller.HttpContext is { } http && RequestLineLogging.RequestId(http.Request) is { } id) request.Headers.Add(PlatformRequestIds.Header, id);
+            if (served.HttpContext is { } http && RequestLineLogging.RequestId(http.Request) is { } id) request.Headers.Add(PlatformRequestIds.Header, id);
+            if (served.HttpContext?.Features.Get<Caller>() is { } caller) request.Headers.Add(Callers.Header, caller.Name);
             return base.SendAsync(request, cancellationToken);
         }
     }

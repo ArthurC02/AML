@@ -20,7 +20,7 @@ internal static class SearchesEndpoints
         + $"not blank, a count from 1 to {SearchWebRequest.MaxCount}, optionally \"waitSeconds\" from 0 to {GetDocumentsRequest.MaxWaitSeconds} (absent: 0) and \"includeText\" (absent: false), and no other field.";
 
     private static readonly string Description =
-            $"The body is {{query, count, waitSeconds, includeText}}: one query string, any, and how many results, 1 to {SearchWebRequest.MaxCount}. The query is asked of this host's provider "
+            $"Use it to find news when no URL is known; readUrls takes known ones. The body is {{query, count, waitSeconds, includeText}}: one query string, any, and how many results, 1 to {SearchWebRequest.MaxCount}. The query is asked of this host's provider "
             + "(Search:Provider, its settings in docs/feature/external-sources.md#grounding-search-source-3; its cited web sources the results, each of its redirect links resolved here to its real URL "
             + "through the URL guard), within its time limit (Search:TimeoutSeconds); each result is judged by this host's allowlist (Search:AllowedHosts) and the pages of those kept are fetched and read as "
             + $"readUrls' are. The answer is 200 {GetDocumentsRequest.MediaType}, one JSON object a line; the schema is that of one line. The head line first, {{results, allowedHosts, searchSuggestions}}: "
@@ -54,7 +54,7 @@ internal static class SearchesEndpoints
     public static void MapInternalSearch(this IEndpointRouteBuilder app) =>
         app.MapPost("/" + PlatformSearch.Internal, SearchAsync).WithName("searchAndSubmit").ExcludeFromDescription();
 
-    private static async Task<Results<DocumentStream, ProblemHttpResult>> SearchWebAsync(IGroundingSearch? search, HttpRequest http, DocumentReceiver documents, CancellationToken ct)
+    private static async Task<Results<AnswerStream<DocumentLine>, ProblemHttpResult>> SearchWebAsync(IGroundingSearch? search, HttpRequest http, DocumentReceiver documents, CancellationToken ct)
     {
         if (search is null)
             return new CodedProblem(StatusCodes.Status501NotImplemented, WebSearchCodes.NotConfigured, "This host has no web search provider configured, so it searches nothing.",
@@ -89,10 +89,11 @@ internal static class SearchesEndpoints
 
     private static async Task<(SearchWebRequest? Request, ProblemHttpResult? Refused)> QueryAsync(HttpRequest http, CancellationToken ct)
     {
+        RequestUse.Of(http.HttpContext).Units = 1;
         var (request, refused) = await RequestBody.ReadAsync<SearchWebRequest>(http, Fix, ct);
         if (refused is null && Errors(request) is { Count: > 0 } errors)
             refused = ProblemResponses.Invalid("The request cannot be searched.", Fix, [.. errors]);
-        return (request, refused ?? DocumentsEndpoints.WaitRefused(request!.WaitSeconds, Fix));
+        return (request, refused ?? DocumentsEndpoints.WaitRefused(request!.WaitSeconds, Fix) ?? CallerChecks.TextRefused(http, request.IncludeText));
     }
 
     private static ProblemHttpResult? Problem(Exception e) => e switch

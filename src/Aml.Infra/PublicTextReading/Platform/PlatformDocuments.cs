@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Aml.Contracts.PublicTextReading;
 using Aml.Core.PublicTextReading.Documents;
+using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.Platform;
 
@@ -12,6 +13,8 @@ public sealed class PlatformDocuments(PlatformCall platform, Func<string, string
     public const string GetDocuments = "getDocuments";
 
     private const string LookupPath = "v1/documents/lookup";
+
+    private static readonly PlatformOperation Lookup = new(GetDocuments);
 
     public Task<IReadOnlyList<DocumentReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, CancellationToken ct) =>
         new PlatformSubmission(platform, PlatformSubmission.Contract, Observer(PlatformSubmission.ReadUrls)).SubmitAsync(canonicalUrls, ct);
@@ -27,25 +30,23 @@ public sealed class PlatformDocuments(PlatformCall platform, Func<string, string
         IPublicDocuments.CheckWaited(ids.Count, wait);
         var waitSeconds = (int)wait.TotalSeconds;
         using var overall = new CancellationTokenSource(wait + platform.Timeout, platform.Clock);
-        using var idle = new CancellationTokenSource(Timeout.InfiniteTimeSpan, platform.Clock);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, overall.Token, idle.Token);
-        var documents = ids.Chunk(GetDocumentsRequest.MaxDocumentIds).ToAsyncEnumerable().SelectMany(chunk => RequestAsync(chunk, waitSeconds, idle, linked.Token, ct));
+        var documents = ids.Chunk(GetDocumentsRequest.MaxDocumentIds).ToAsyncEnumerable().SelectMany(chunk => RequestAsync(chunk, waitSeconds, overall.Token, ct));
         await foreach (var document in documents.ConfigureAwait(false))
             yield return document;
     }
 
-    private async IAsyncEnumerable<SettledDocument> RequestAsync(DocumentId[] chunk, int waitSeconds, CancellationTokenSource idle, CancellationToken bounded,
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    private IAsyncEnumerable<SettledDocument> RequestAsync(DocumentId[] chunk, int waitSeconds, CancellationToken overall, CancellationToken ct)
     {
-        string[] texts = [.. chunk.Select(id => id.ToString())];
-        using var message = PlatformCall.Request(HttpMethod.Post, LookupPath,
-            JsonSerializer.Serialize(new GetDocumentsRequest(texts, waitSeconds == 0 ? null : waitSeconds, IncludeText: true), PlatformJson.Outbound));
-        var asked = texts.ToHashSet(StringComparer.Ordinal);
-        using var observation = new PlatformCall.Observation(platform.Clock, Observer(GetDocuments));
-        idle.CancelAfter(IdleBound);
-        using var response = await platform.SendStreamedAsync(message, GetDocumentsRequest.MediaType, observation, bounded, ct).ConfigureAwait(false);
-        await foreach (var document in new DocumentStream(asked, knownCode).DocumentsAsync(response, idle, bounded, ct).ConfigureAwait(false))
-            yield return document;
+        string[] ids = [.. chunk.Select(id => id.ToString())];
+        var body = JsonSerializer.Serialize(new GetDocumentsRequest(ids, waitSeconds == 0 ? null : waitSeconds, IncludeText: true), PlatformJson.Outbound);
+        return new AnswerLines<DocumentLine>(Lookup, new(LookupPath, body, ids), line => line.DocumentId).ReadAsync(platform, Observer(GetDocuments), overall, ct).Select(Settled);
+    }
+
+    private SettledDocument Settled(DocumentLine line)
+    {
+        if (line.Document is { Status: DocumentStatus.Pending }) throw new PlatformUnavailableException("The platform answered a document still PENDING as settled.");
+        var documentId = DocumentId.Parse(line.DocumentId);
+        return new(documentId, line.Document is { } document ? DocumentAnswers.Checked(document, documentId, knownCode) : null);
     }
 
     private Action<int?, TimeSpan>? Observer(string operation) => observe is null ? null : (status, elapsed) => observe(operation, status, elapsed);

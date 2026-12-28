@@ -56,7 +56,7 @@ public sealed class PlatformRoleContractTests : PlatformRoleTestBase
     }
 
     [Theory]
-    [InlineData("/v1/readings", "items texts names publishedOn year month day digestOnly asOf")]
+    [InlineData("/v1/readings", "items texts text documentId textHash names publishedOn year month day digestOnly asOf")]
     [InlineData("/v1/documents", "urls waitSeconds includeText")]
     [InlineData("/v1/documents/lookup", "documentIds waitSeconds includeText")]
     [InlineData("/v1/searches", "query count waitSeconds includeText")]

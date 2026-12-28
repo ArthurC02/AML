@@ -48,7 +48,7 @@ public abstract class CaseDocumentsTestBase : ServiceTestBase
         foreach (var n in documents)
         {
             var text = $"〔本報記者／臺北報導〕被告{Name}涉嫌詐欺，遭臺北地檢署提起公訴（第 {n} 則）。";
-            _web[Url(n)] = new PageFetch(Url(n), "text/html", DocumentSnapshots.TextHash(text), "標題", text);
+            _web[Url(n)] = new PageFetch(Url(n), "text/html", DocumentRecord.TextHash(text), "標題", text);
         }
     }
 

@@ -1,6 +1,7 @@
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Services.PublicTextReading.Stages;
 
@@ -31,10 +32,10 @@ public class KeptReadingsTests
 
         public bool ReadsDigests => true;
 
-        public Task<IReadOnlyDictionary<string, NewsReading>> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct)
+        public IAsyncEnumerable<(string ReadingKey, NewsReading Reading)> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct)
         {
             Asked.AddRange(requests.Select(r => r.ReadingKey));
-            return Task.FromResult<IReadOnlyDictionary<string, NewsReading>>(requests.ToDictionary(r => r.ReadingKey, Answer));
+            return requests.Each(Answer);
         }
     }
 
@@ -46,7 +47,20 @@ public class KeptReadingsTests
 
     private static readonly NewsReading StageMissing = new(new NewsStageReading(LegalStage.Unknown, "STAGE_KEYWORD", ["STAGE_READER_NO_ANSWER"], null, new(false, false, false)), [WithFacts]);
 
-    private Task<IReadOnlyDictionary<string, NewsReading>> ReadAsync(params NewsStageRequest[] requests) => _kept.ReadAsync(requests, Day, TestContext.Current.CancellationToken);
+    private Task<Dictionary<string, NewsReading>> ReadAsync(params NewsStageRequest[] requests) => _kept.ReadAsync(requests, Day, TestContext.Current.CancellationToken).AllAsync();
+
+    [Fact]
+    public async Task What_came_whole_before_the_read_broke_is_held_and_an_item_without_its_facts_is_asked_again()
+    {
+        var broken = Convicted with { ReadingKey = "P-3", DigestOnly = true };
+        _platform.Answer = r => r.ReadingKey switch { "P-1" => Whole, "P-2" => WithoutFacts, _ => throw new PlatformUnavailableException("cut off") };
+        await Assert.ThrowsAsync<PlatformUnavailableException>(() => ReadAsync(Indicted, Convicted, broken));
+        _platform.Answer = _ => Whole;
+
+        await ReadAsync(Indicted, Convicted, broken);
+
+        Assert.Equal(["P-1", "P-2", "P-3", "P-2", "P-3"], _platform.Asked);
+    }
 
     [Fact]
     public async Task The_next_analysis_of_a_Case_asks_only_for_the_news_that_was_added()
@@ -91,7 +105,7 @@ public class KeptReadingsTests
     public async Task Another_analysis_date_is_asked()
     {
         await ReadAsync(Indicted);
-        await _kept.ReadAsync([Indicted], Day.AddDays(1), TestContext.Current.CancellationToken);
+        await _kept.ReadAsync([Indicted], Day.AddDays(1), TestContext.Current.CancellationToken).AllAsync();
 
         Assert.Equal(["P-1", "P-1"], _platform.Asked);
     }

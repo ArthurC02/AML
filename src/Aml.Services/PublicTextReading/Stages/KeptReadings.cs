@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Aml.Contracts.Json;
@@ -16,17 +17,22 @@ public sealed class KeptReadings(INewsStageReadings inner, TimeProvider clock) :
 
     public bool ReadsDigests => inner.ReadsDigests;
 
-    public async Task<IReadOnlyDictionary<string, NewsReading>> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct)
+    public async IAsyncEnumerable<(string ReadingKey, NewsReading Reading)> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, [EnumeratorCancellation] CancellationToken ct)
     {
         DropExpired();
         var contents = requests.ToDictionary(r => r.ReadingKey, r => Content(r, asOf), StringComparer.Ordinal);
-        var held = contents.Select(c => (c.Key, kept.GetValueOrDefault(c.Value).Reading)).Where(h => h.Reading is not null).ToDictionary(h => h.Key, h => h.Reading, StringComparer.Ordinal);
-        var asked = requests.Where(r => !held.ContainsKey(r.ReadingKey)).ToList();
-        if (asked.Count == 0) return held;
+        var held = contents.Select(c => (c.Key, kept.GetValueOrDefault(c.Value).Reading)).Where(h => h.Reading is not null).ToDictionary(StringComparer.Ordinal);
+        foreach (var (key, reading) in held) yield return (key, reading);
+        await foreach (var (key, reading) in inner.ReadAsync([.. requests.Where(r => !held.ContainsKey(r.ReadingKey))], asOf, ct).ConfigureAwait(false))
+        {
+            Keep(contents[key], reading);
+            yield return (key, reading);
+        }
+    }
 
-        var answered = await inner.ReadAsync(asked, asOf, ct).ConfigureAwait(false);
-        foreach (var (key, reading) in answered.Where(a => a.Value.IsWhole()).Take(MaxKept - kept.Count)) kept[contents[key]] = (reading, clock.GetUtcNow() + KeptFor);
-        return held.Concat(answered).ToDictionary(StringComparer.Ordinal);
+    private void Keep(string content, NewsReading reading)
+    {
+        if (reading.IsWhole() && kept.Count < MaxKept) kept[content] = (reading, clock.GetUtcNow() + KeptFor);
     }
 
     private void DropExpired()

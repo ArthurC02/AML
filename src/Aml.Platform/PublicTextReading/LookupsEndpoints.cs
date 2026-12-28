@@ -22,7 +22,7 @@ public static class LookupsEndpoints
         + $"or none for {LookupPersonsRequest.MaxPageSize}, a pageToken only as the nextPageToken of the answer before, and no other field.";
 
     private static readonly string Description =
-            $"The documents are court judgments ({LookupPersonsRequest.Judgment}), collected on a schedule, and web pages ({LookupPersonsRequest.WebPage}), the news submitted before by its URL and kept. "
+            $"Use it to ask which documents already held name a person; it fetches nothing and searches no web. The documents are court judgments ({LookupPersonsRequest.Judgment}), collected on a schedule, and web pages ({LookupPersonsRequest.WebPage}), the news submitted before by its URL and kept. "
             + $"The body is {{nameForms, subjectKind, birthYear?, sources?, pageSize?, pageToken?}}: 1 to {LookupPersonsRequest.MaxNameForms} name forms of at most {LookupPersonsRequest.MaxNameFormLength} characters each, "
             + $"whether they are of a {LookupPersonsRequest.NaturalPerson} or a {LookupPersonsRequest.LegalPerson}, "
             + "optionally a birth year (the year only, sent only for a customer whose full date of birth is known), the sources to look in (absent: both), how many persons one answer holds "
@@ -61,6 +61,7 @@ public static class LookupsEndpoints
 
     private static async Task<Results<Ok<LookupPersonsResponse>, ProblemHttpResult>> LookupPersonsAsync(PersonLookup lookup, TimeProvider clock, HttpRequest http, CancellationToken ct)
     {
+        RequestUse.Of(http.HttpContext).Units = 1;
         try
         {
             await lookup.ReadyAsync(ct);

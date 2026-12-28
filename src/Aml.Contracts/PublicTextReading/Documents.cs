@@ -1,16 +1,19 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 using Aml.Core.PublicTextReading.Documents;
 
 namespace Aml.Contracts.PublicTextReading;
 
-public sealed record ReadUrlsRequest(IReadOnlyList<string?>? Urls, int? WaitSeconds = null, bool? IncludeText = null)
+public sealed record ReadUrlsRequest([property: Required, MinLength(1), MaxLength(ReadUrlsRequest.MaxUrls)] IReadOnlyList<string?>? Urls,
+    [property: Range(0, GetDocumentsRequest.MaxWaitSeconds)] int? WaitSeconds = null, bool? IncludeText = null)
 {
     public const int MaxUrls = 500;
 }
 
 public sealed record ReadUrlsResponse(IReadOnlyList<ReceivedUrl> Documents);
 
-public sealed record GetDocumentsRequest(IReadOnlyList<string?>? DocumentIds, int? WaitSeconds = null, bool? IncludeText = null)
+public sealed record GetDocumentsRequest([property: Required, MinLength(1), MaxLength(GetDocumentsRequest.MaxDocumentIds)] IReadOnlyList<string?>? DocumentIds,
+    [property: Range(0, GetDocumentsRequest.MaxWaitSeconds)] int? WaitSeconds = null, bool? IncludeText = null)
 {
     public const int MaxDocumentIds = 500;
 
@@ -27,9 +30,9 @@ public sealed record DocumentLine(string DocumentId,
     [property: JsonRequired]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] DocumentRecord? Document);
 
-public sealed record DocumentsWaiting(IReadOnlyList<string> Waiting);
+public sealed record LinesWaiting(IReadOnlyList<string> Waiting);
 
-public sealed record DocumentsEnd(bool End, bool Complete, IReadOnlyList<string> Pending)
+public sealed record LinesEnd(bool End, bool Complete, IReadOnlyList<string> Pending)
 {
-    public static DocumentsEnd Of(IReadOnlyList<string> pending) => new(true, pending.Count == 0, pending);
+    public static LinesEnd Of(IReadOnlyList<string> pending) => new(true, pending.Count == 0, pending);
 }

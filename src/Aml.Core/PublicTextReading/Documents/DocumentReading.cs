@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.NamedPersons;
@@ -41,6 +43,8 @@ public record DocumentRecord(
 
     [System.ComponentModel.Description("文件鍵，引用此文件時使用：網頁為 WEB:<documentId>，裁判書為 JY:<judgmentId>")]
     public string DocumentKey => DocumentKeys.Of(DocumentId, JudgmentId);
+
+    public static string TextHash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
     public PartialDate? ReportedOn() => PublishedOnSource == PublicationSource.UpdateDate ? null : PublishedOn;
 

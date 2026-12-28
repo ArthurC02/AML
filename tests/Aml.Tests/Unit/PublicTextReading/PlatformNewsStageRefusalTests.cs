@@ -6,26 +6,26 @@ namespace Aml.Tests.Unit.PublicTextReading;
 [Unit(typeof(PlatformNewsStageReadings))]
 public class PlatformNewsStageRefusalTests
 {
-    private const string Empty = $"[{NoDigest},{NoDigest}],[{NoDigest}]";
+    [Theory]
+    [InlineData($$"""{"item":"1","reading":{{Row}},"digests":[]}""", "0 digests for the 1 texts of item 1")]
+    [InlineData($$"""{"item":"1","reading":{{Row}}}""", "0 digests for the 1 texts of item 1")]
+    [InlineData($$"""{"reading":{{Row}},"digests":[{{NoDigest}}]}""", "no valid value at $")]
+    [InlineData($$"""{"item":"1","reading":{{Row}},"digests":[null]}""", "no valid value at $.digests[0]")]
+    [InlineData($$"""{"item":"1","digests":[{{NoDigest}}]}""", "no valid value at $.reading")]
+    [InlineData($$"""{"item":"2","reading":{{Row}},"digests":[{{NoDigest}}]}""", "readText answered what was not asked for")]
+    [InlineData("""{"item":"1","problem":"PAGE_NOT_HELD"}""", "did not read an item: PAGE_NOT_HELD")]
+    [InlineData("""{"item":"1","problem":"MADE_UP"}""", "no valid value at $.problem")]
+    public Task A_line_of_another_shape_or_count_is_refused(string line, string message) => RefusedAsync(Lines(First, line, End), message);
 
     [Theory]
-    [InlineData($$"""{"readings":[{{Row}}],"digests":[{{Empty}}]}""", "1 readings and 2 digest lists for 2 items")]
-    [InlineData($$"""{"readings":[{{Row}},{{Row}}],"digests":[[{{NoDigest}}],[{{NoDigest}}]]}""", "1 digests for the 2 texts of item 0")]
-    [InlineData($$"""{"readings":[{{Row}},{{Row}}],"digests":[[{{NoDigest}},{{NoDigest}}],null]}""", "no valid value at $.digests[1]")]
-    [InlineData($$"""{"readings":[{{Row}},{{Row}}]}""", "no valid value at $")]
-    [InlineData($$"""{"readings":[{{Row}},{{Row}}],"digests":[[null,{{NoDigest}}],[{{NoDigest}}]]}""", "no valid value at $.digests[0][0]")]
-    [InlineData($$"""{"readings":[null,{{Row}}],"digests":[{{Empty}}]}""", "no valid value at $.readings[0]")]
-    public Task An_answer_of_another_shape_or_count_is_refused(string answer, string message) => RefusedAsync(answer, message);
-
-    [Theory]
-    [InlineData("\"stage\":\"CONVICTED\",\"basis\"", "\"stage\":\"PAROLED\",\"basis\"", "$.readings[1].stage.")]
-    [InlineData("\"reasonCodes\":[\"STAGE_READERS_DISAGREE\"],", "", "$.readings[1].")]
-    [InlineData("[\"STAGE_READERS_DISAGREE\"]", "[\"MADE_UP\"]", "$.readings[1].reasonCodes[0]")]
-    [InlineData("[\"STAGE_READERS_DISAGREE\"]", "[\"STAGE_READERS_DISAGREE\",\"DOCUMENT_STAGE_NOT_READ\"]", "$.readings[1].reasonCodes[1]")]
-    [InlineData(""","relevance":{"datelineStatesJurisdiction":true,"mentionsPredicateOffence":true,"namedInNonPredicateConduct":false}""", "", "$.readings[1].")]
-    [InlineData("\"mentionsPredicateOffence\":true,", "", "$.readings[1].relevance.")]
-    [InlineData("\"mentionsPredicateOffence\":true,", "\"mentionsPredicateOffence\":\"yes\",", "$.readings[1].relevance.mentionsPredicateOffence.")]
-    [InlineData("{\"reader\":\"llm\"}", "{\"stage\":\"CONVICTED\"}", "$.readings[1].stageReaders[1].")]
+    [InlineData("\"stage\":\"CONVICTED\",\"basis\"", "\"stage\":\"PAROLED\",\"basis\"", "$.reading.stage.")]
+    [InlineData("\"reasonCodes\":[\"STAGE_READERS_DISAGREE\"],", "", "$.reading.")]
+    [InlineData("[\"STAGE_READERS_DISAGREE\"]", "[\"MADE_UP\"]", "$.reading.reasonCodes[0]")]
+    [InlineData("[\"STAGE_READERS_DISAGREE\"]", "[\"STAGE_READERS_DISAGREE\",\"DOCUMENT_STAGE_NOT_READ\"]", "$.reading.reasonCodes[1]")]
+    [InlineData(""","relevance":{"datelineStatesJurisdiction":true,"mentionsPredicateOffence":true,"namedInNonPredicateConduct":false}""", "", "$.reading.")]
+    [InlineData("\"mentionsPredicateOffence\":true,", "", "$.reading.relevance.")]
+    [InlineData("\"mentionsPredicateOffence\":true,", "\"mentionsPredicateOffence\":\"yes\",", "$.reading.relevance.mentionsPredicateOffence.")]
+    [InlineData("{\"reader\":\"llm\"}", "{\"stage\":\"CONVICTED\"}", "$.reading.stageReaders[1].")]
     public Task A_reading_the_contract_does_not_allow_refuses_the_answer(string part, string replacement, string message)
     {
         Assert.Contains(part, Row, StringComparison.Ordinal);
@@ -44,7 +44,7 @@ public class PlatformNewsStageRefusalTests
     [InlineData("""{"reader":"second-look","stage":"CONVICTED","pattern":"MADE_UP"}""", "pattern")]
     [InlineData("""{"reader":"second-look","stage":"CONVICTED","outcome":"STAGE_KEYWORD"}""", "outcome")]
     public Task A_stage_reader_the_reading_cannot_have_given_refuses_the_answer(string reader, string field) =>
-        RefusedAsync(Answer(Row.Replace(Readers, $"[{reader}]", StringComparison.Ordinal)), $"$.readings[1].stageReaders[0]{(field.Length == 0 ? "" : "." + field)}");
+        RefusedAsync(Answer(Row.Replace(Readers, $"[{reader}]", StringComparison.Ordinal)), $"$.reading.stageReaders[0]{(field.Length == 0 ? "" : "." + field)}");
 
     [Theory]
     [InlineData("\"people\":[{", "\"people\":[null,{", ".people[0]")]
@@ -68,7 +68,7 @@ public class PlatformNewsStageRefusalTests
     public Task A_digest_the_contract_does_not_allow_refuses_the_answer(string part, string replacement, string at)
     {
         Assert.Contains(part, Digest, StringComparison.Ordinal);
-        return RefusedAsync(Answer(digest: Digest.Replace(part, replacement, StringComparison.Ordinal)), "$.digests[1][0]" + at);
+        return RefusedAsync(Answer(digest: Digest.Replace(part, replacement, StringComparison.Ordinal)), "$.digests[0]" + at);
     }
 
     [Theory]
@@ -79,7 +79,7 @@ public class PlatformNewsStageRefusalTests
         var facts = $$$""","articleFacts":{"version":"v","facts":[{"kind":"DEED_METHOD","quote":"{{{quote}}}"}],"dropped":[{"reason":"NOT_IN_TEXT","count":2}]}}""";
         var answer = Answer(digest: Digest[..^1] + facts);
 
-        if (!inText) await RefusedAsync(answer, "$.digests[1][0].articleFacts.facts[0].quote");
+        if (!inText) await RefusedAsync(answer, "$.digests[0].articleFacts.facts[0].quote");
         else Assert.Equal(quote, Assert.Single(Assert.Single((await AskAsync(answer))["P-1"].Digests!).ArticleFacts!.Facts).Quote);
     }
 

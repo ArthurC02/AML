@@ -3,11 +3,13 @@ set -euo pipefail
 cd "${1:-$(dirname "$0")/..}"
 
 expected='google_bigquery_dataset_iam_member.read
+google_bigquery_dataset_iam_member.usage_writer
 google_bigquery_table_iam_member.write
 google_cloud_run_v2_service.acquisition
 google_cloud_run_v2_service.evidence_api
 google_cloud_run_v2_service.search
 google_cloud_run_v2_service_iam_member.invokers
+google_cloud_run_v2_service_iam_member.other_callers
 google_cloud_tasks_queue_iam_member.enqueue
 google_compute_firewall.allow_web_egress
 google_compute_firewall.deny_other_egress

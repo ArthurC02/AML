@@ -41,7 +41,7 @@ public sealed class RequestIdTests
 
         Assert.Equal(HttpStatusCode.NotFound, await GetAsync(client, Id, ct));
 
-        Assert.Contains($"| Request getDocument: status 404, caller (null), request id {Id} |", await LineAsync(log, ct), StringComparison.Ordinal);
+        Assert.Contains($"| Request getDocument: status 404, caller (null), request id {Id}, name (null), units 1 |", await LineAsync(log, ct), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public sealed class RequestIdTests
 
         Assert.Equal(HttpStatusCode.NotFound, await GetAsync(client, Id, ct));
 
-        Assert.Contains($"| Request getDocument: status 404, caller aml-bank-host@project.iam.gserviceaccount.com, request id {Id} | ", await LineAsync(log, ct), StringComparison.Ordinal);
+        Assert.Contains($"| Request getDocument: status 404, caller aml-bank-host@project.iam.gserviceaccount.com, request id {Id}, name (null), units 1 | ", await LineAsync(log, ct), StringComparison.Ordinal);
         Assert.DoesNotContain(log.Entries, e => e.Contains(claims, StringComparison.Ordinal));
     }
 
@@ -72,7 +72,7 @@ public sealed class RequestIdTests
 
         Assert.Equal(HttpStatusCode.NotFound, await GetAsync(client, requestId, ct));
 
-        Assert.Contains("| Request getDocument: status 404, caller (null), request id (null) |", await LineAsync(log, ct), StringComparison.Ordinal);
+        Assert.Contains("| Request getDocument: status 404, caller (null), request id (null), name (null), units 1 |", await LineAsync(log, ct), StringComparison.Ordinal);
         Assert.DoesNotContain(log.Entries, e => requestId is { Length: > 0 } && e.Contains(requestId.Trim(), StringComparison.OrdinalIgnoreCase));
     }
 
@@ -98,6 +98,6 @@ public sealed class RequestIdTests
         var sent = Assert.Single(bankLog.Entries, e => e.Contains("| Platform getDocuments: sending request ", StringComparison.Ordinal));
         var id = sent.Split("RequestId=")[1][..32];
         Assert.True(PlatformRequestIds.IsWellFormed(id), sent);
-        Assert.Contains($"| Request getDocuments: status 200, caller (null), request id {id} |", await LineAsync(platformLog, ct, "getDocuments: status 200"), StringComparison.Ordinal);
+        Assert.Contains($"| Request getDocuments: status 200, caller (null), request id {id}, name (null), units 1 |", await LineAsync(platformLog, ct, "getDocuments: status 200"), StringComparison.Ordinal);
     }
 }

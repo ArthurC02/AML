@@ -18,7 +18,7 @@ public class JudgmentCaseTests
     private static DocumentRecord Judgment()
     {
         var read = DocumentLookups.Judgment($"被告{Name}犯詐欺取財罪，處有期徒刑一年。");
-        return read with { ContentHash = DocumentSnapshots.TextHash(read.Text!), Persons = [.. read.Persons!.Select((p, i) => p with { ProfileKey = ProfileKey.DocumentPerson(read.DocumentId, i + 1, read.JudgmentId) })] };
+        return read with { ContentHash = DocumentRecord.TextHash(read.Text!), Persons = [.. read.Persons!.Select((p, i) => p with { ProfileKey = ProfileKey.DocumentPerson(read.DocumentId, i + 1, read.JudgmentId) })] };
     }
 
     private static CaseInput Input(DocumentRecord judgment, JudgmentLookup? lookup = null)

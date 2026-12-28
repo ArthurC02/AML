@@ -6,7 +6,7 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Infra.Platform;
 
-internal sealed record PlatformOperation(string Name, Func<HttpResponseMessage, string?, Exception?>? Refusal = null, string? NullableItems = null);
+internal sealed record PlatformOperation(string Name, Func<HttpResponseMessage, string?, Exception?>? Refusal = null);
 
 public sealed class PlatformCall(HttpClient http, TimeSpan timeout, TimeProvider clock)
 {

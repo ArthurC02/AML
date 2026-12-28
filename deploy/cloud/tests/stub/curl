@@ -29,7 +29,10 @@ case "$auth" in
         case "$body" in *'"subjectKind":"NATURAL_PERSON"'*) ;; *) out '{"type":"/api/v1/codes/INVALID_REQUEST"}' 400; exit 0 ;; esac
         case "$body" in *'"sources":["WEB_PAGE"]'*) ;; *) out "{\"complete\":false,\"incomplete\":[\"JUDGMENTS_NOT_COLLECTED\"],$p" 200; exit 0 ;; esac
         if f lookup || ! cnt lu 1; then out "{\"complete\":false,\"incomplete\":[\"DOCUMENT_NOT_READ\"],$p" 200; else out "{\"complete\":true,\"incomplete\":[],$p" 200; fi ;;
-    /v1/readings) if f llm; then out '{"readings":[{"stageReaders":[{"reader":"llm"}],"reasonCodes":["STAGE_READER_NO_ANSWER"]}]}' 200; else out '{"readings":[{"stageReaders":[{"reader":"llm"}]}]}' 200; fi ;;
+    /v1/readings) case "$body" in *'"texts":[{"text":'*) ;; *) out '{"type":"/api/v1/codes/INVALID_REQUEST"}' 400; exit 0 ;; esac
+        rc=; f llm && rc=',"reasonCodes":["STAGE_READER_NO_ANSWER"]'
+        out "{\"item\":\"0\",\"reading\":{\"stageReaders\":[{\"reader\":\"llm\"}]$rc},\"digests\":[]}
+{\"end\":true,\"complete\":true,\"pending\":[]}" 200 ;;
     *) out notfound 404 ;; esac ;;
 esac
 exit 0

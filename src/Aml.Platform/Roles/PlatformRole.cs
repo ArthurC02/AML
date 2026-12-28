@@ -1,4 +1,5 @@
 using Aml.Hosting.PublicTextReading;
+using Aml.Platform.Host;
 using Aml.Platform.PublicTextReading;
 
 namespace Aml.Platform.Roles;
@@ -24,6 +25,8 @@ public sealed record PlatformRole(Action<WebApplicationBuilder> Compose, Action<
     private static PlatformRole OneProcess(IConfiguration configuration)
     {
         configuration.RequireNoCloudDocuments();
+        if (configuration.GetSection(Callers.Section).Exists())
+            throw new InvalidOperationException("Callers is set but Platform:Role is not: nothing in front of the one process proves who calls.");
         return new(OneProcessRole.Compose, OneProcessRole.Map);
     }
 

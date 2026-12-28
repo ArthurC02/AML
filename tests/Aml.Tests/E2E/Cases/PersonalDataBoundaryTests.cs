@@ -21,7 +21,10 @@ public sealed class PersonalDataBoundaryTests : IDisposable
     public void Dispose() => _log.Dispose();
 
     private static readonly string[] BodyPaths =
-        ["urls", "urls[]", "documentIds", "documentIds[]", "includeText", "asOf", "items", "items[]", "items[].texts", "items[].texts[]", "items[].names", "items[].names[]"];
+    [
+        "urls", "urls[]", "documentIds", "documentIds[]", "includeText", "asOf", "items", "items[]", "items[].names", "items[].names[]",
+        "items[].texts", "items[].texts[]", "items[].texts[].text", "items[].texts[].documentId", "items[].texts[].textHash",
+    ];
 
     private static readonly string[] Headers = ["Accept: application/json", "Content-Type: application/json; charset=utf-8"];
 
@@ -71,7 +74,7 @@ public sealed class PersonalDataBoundaryTests : IDisposable
 
     private static HashSet<string> PublicInputs(string url, DocumentRecord document, AnalysisRecord analysis) =>
     [
-        url, document.DocumentId.ToString(), document.Text!, MarkedCustomer.Files()[$"新聞資訊_{MarkedCustomer.ProfileId}.txt"],
+        url, document.DocumentId.ToString(), DocumentRecord.TextHash(document.Text!), MarkedCustomer.Files()[$"新聞資訊_{MarkedCustomer.ProfileId}.txt"],
         .. document.Persons!.SelectMany(p => p.Forms.Append(p.Name)),
         .. analysis.Result.Alerts.Where(h => h.Profile.ProfileKey.ToString() == $"DJ:{MarkedCustomer.ProfileId}").SelectMany(h => h.Profile.Names),
         analysis.Lineage!.AsOf.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),

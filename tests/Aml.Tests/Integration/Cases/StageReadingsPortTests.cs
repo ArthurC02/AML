@@ -19,19 +19,18 @@ public sealed class StageReadingsPortTests : ServiceTestBase
 
     private static CaseInput Input() => TxtCaseReader.ReadFiles(GoldenCaseFiles.Read("GC-02"));
 
-    private sealed class Port(Func<IReadOnlyList<NewsStageRequest>, CancellationToken, Task<IReadOnlyDictionary<string, NewsReading>>> read) : INewsStageReadings
+    private sealed class Port(Func<NewsStageRequest, NewsReading> read) : INewsStageReadings
     {
         public int Calls { get; private set; }
 
-        public Task<IReadOnlyDictionary<string, NewsReading>> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct)
+        public IAsyncEnumerable<(string ReadingKey, NewsReading Reading)> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct)
         {
             Calls++;
-            return read(requests, ct);
+            return requests.Each(read);
         }
     }
 
-    private static Port Prepared(params IStageReader[] readers) => new((requests, _) => Task.FromResult<IReadOnlyDictionary<string, NewsReading>>(
-        requests.ToDictionary(r => r.ReadingKey, r => new NewsReading(NewsStageReading.Read(r.Texts, r.Names, readers)))));
+    private static Port Prepared(params IStageReader[] readers) => new(r => new NewsReading(NewsStageReading.Read(r.Texts, r.Names, readers)));
 
     private static Dictionary<string, NewsStageReading> Stages(IReadOnlyDictionary<string, NewsReading> readings) => readings.ToDictionary(r => r.Key, r => r.Value.Stage!);
 
@@ -46,7 +45,7 @@ public sealed class StageReadingsPortTests : ServiceTestBase
 
         await Service(port).CreateAsync("s-port", new TriggerEventId("e-port"), input, ct, caseId: new CaseId("c-port"));
 
-        var expected = CaseAnalyzer.Analyze(input, AsOf, Stages(await port.ReadAsync(CaseAnalyzer.StageReadingRequests(input), AsOf, ct)));
+        var expected = CaseAnalyzer.Analyze(input, AsOf, Stages(await port.ReadAsync(CaseAnalyzer.StageReadingRequests(input), AsOf, ct).AllAsync()));
         var stored = (await _cases.GetAnalysisAsync(new CaseId("c-port"), 1, ct))!.Result;
         Assert.Equal(JsonSerializer.Serialize(expected, AmlJson.Options), JsonSerializer.Serialize(stored, AmlJson.Options));
         Assert.Equal(2, port.Calls);
@@ -101,7 +100,7 @@ public sealed class StageReadingsPortTests : ServiceTestBase
         var news = new CountingNewsModel();
         var llm = new FakeStageReader(StageReaderNames.LanguageModel, LegalStage.Indicted);
         var clock = new ManualTimeProvider(T0);
-        var reading = readings == "port" ? TestCases.Reading(new Port((_, _) => throw new InvalidOperationException("not called")), news) : TestCases.Reading(clock, news, llm);
+        var reading = readings == "port" ? TestCases.Reading(new Port(_ => throw new InvalidOperationException("not called")), news) : TestCases.Reading(clock, news, llm);
         var input = SanctionOnly();
         Assert.Empty(CaseAnalyzer.StageReadingRequests(input));
 
@@ -116,7 +115,7 @@ public sealed class StageReadingsPortTests : ServiceTestBase
     public async Task A_Case_without_a_request_does_not_call_the_port()
     {
         var ct = TestContext.Current.CancellationToken;
-        var port = new Port((_, _) => throw new InvalidOperationException("not called"));
+        var port = new Port(_ => throw new InvalidOperationException("not called"));
         var input = Input() with { NewsByProfileId = new Dictionary<ProfileId, IReadOnlyList<NewsItem>>() };
 
         var created = await Service(port).CreateAsync("s-none", new TriggerEventId("e-none"), input, ct, caseId: new CaseId("c-none"));

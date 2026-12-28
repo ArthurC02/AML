@@ -42,7 +42,7 @@ resource "google_cloud_run_v2_service" "evidence_api" {
       }
 
       dynamic "env" {
-        for_each = merge(local.store_env, local.reader_env, {
+        for_each = merge(local.store_env, local.reader_env, local.caller_env, {
           Platform__Role           = "evidence-api"
           Platform__SearchUrl      = google_cloud_run_v2_service.search.uri
           Platform__Audience       = google_cloud_run_v2_service.search.uri

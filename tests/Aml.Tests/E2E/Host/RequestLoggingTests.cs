@@ -17,14 +17,14 @@ namespace Aml.Tests.E2E.Host;
 public sealed class RequestLoggingTests
 {
     private const string Items = """
-        {"items":[{"texts":["檢方今日起訴張文華，指其涉嫌詐欺。"],"names":["張文華"]},
-                  {"texts":["張文華詐欺案，法院判決有罪確定。","張文華另案仍在審理。"],"names":["張文華","Chang Wen-hua"]}]}
+        {"items":[{"texts":[{"text":"檢方今日起訴張文華，指其涉嫌詐欺。"}],"names":["張文華"]},
+                  {"texts":[{"text":"張文華詐欺案，法院判決有罪確定。"},{"text":"張文華另案仍在審理。"}],"names":["張文華","Chang Wen-hua"]}]}
         """;
 
     private static readonly string[] Malformed =
     [
-        """{"items":[{"texts":["檢方起訴\☃張文華"],"names":["張文華"]}]}""",
-        """{"items":[{"texts":["檢方起訴張文華"],"names":["張\☃文華"]}]}""",
+        """{"items":[{"texts":[{"text":"檢方起訴\☃張文華"}],"names":["張文華"]}]}""",
+        """{"items":[{"texts":[{"text":"檢方起訴張文華"}],"names":["張\☃文華"]}]}""",
         """{"items":[{"texts":[☃],"names":["張文華"]}]}""",
     ];
 
@@ -45,6 +45,7 @@ public sealed class RequestLoggingTests
         using var answer = await client.PostAsync("/v1/readings", new StringContent(Items, Encoding.UTF8, "application/json"), ct);
 
         Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+        await answer.Content.ReadAsStringAsync(ct);
         Assert.Contains(log.Entries, e => e.Contains("gave no answer", StringComparison.Ordinal));
         string[] request = ["張文華", "Chang Wen-hua", "起訴", "判決", "審理", "\\u5F35", "\\u5f35"];
         Assert.DoesNotContain(log.Entries, e => request.Any(r => e.Contains(r, StringComparison.Ordinal)));

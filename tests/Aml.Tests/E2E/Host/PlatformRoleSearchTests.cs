@@ -18,13 +18,13 @@ public sealed class PlatformRoleSearchTests : PlatformRoleTestBase
         Content = CloudRoles.Json(Query.Replace("}", ",\"waitSeconds\":0,\"includeText\":true}", StringComparison.Ordinal)),
         Headers =
         {
-            { "Authorization", "Bearer of-the-bank" }, { "X-Request-Id", RequestId }, { "Cookie", "a=b" }, { "X-Case", "CASE-1" },
+            { "Authorization", CloudRoles.TokenOf("bank") }, { "X-Aml-Caller", "agent" }, { "X-Request-Id", RequestId }, { "Cookie", "a=b" }, { "X-Case", "CASE-1" },
             { "traceparent", "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01" },
         },
     };
 
     [Fact]
-    public async Task Search_is_asked_with_the_query_and_the_count_and_no_other_header_but_the_request_id()
+    public async Task Search_is_asked_with_the_query_and_the_count_and_no_other_header_but_the_request_id_and_the_name_of_the_token_s_caller()
     {
         var provider = new RoleWebSearch(Url);
         await using var search = CloudRoles.Host("search", _cloud, _clock, services: s => s.AddSingleton<IWebSearch>(provider));
@@ -35,7 +35,7 @@ public sealed class PlatformRoleSearchTests : PlatformRoleTestBase
 
         using var answer = await bank.SendAsync(request, Ct);
 
-        Assert.Equal([$"POST {CloudRoles.SearchUrl}/internal/searches Accept=application/json; Authorization=Bearer identity-for-{CloudRoles.SearchUrl}; X-Request-ID={RequestId}; "
+        Assert.Equal([$"POST {CloudRoles.SearchUrl}/internal/searches Accept=application/json; Authorization=Bearer identity-for-{CloudRoles.SearchUrl}; X-Request-ID={RequestId}; X-Aml-Caller=bank; "
             + "Content-Type=application/json; charset=utf-8"], arrivals.Seen);
         Assert.Equal(["\"司徒標記\" (詐欺 OR 洗錢)"], provider.Asked);
         Assert.Equal("application/x-ndjson", answer.Content.Headers.ContentType?.MediaType);

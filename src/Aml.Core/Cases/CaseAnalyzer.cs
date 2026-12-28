@@ -32,7 +32,10 @@ public static class CaseAnalyzer
 
     private static IReadOnlyList<NewsStageRequest> ListStageRequests(CaseInput input) =>
         [.. ListAlerts(input).Alerts.DistinctBy(alert => alert.ProfileId).Where(alert => alert.News.Count > 0 && SourceConditions.TakesNewsReading(alert.Listed))
-            .Select(alert => new NewsStageRequest(alert.ProfileId.Value, [.. alert.News.Select(n => n.Text)], alert.Listed.Profile.Names, [.. alert.News.Select(n => n.PublishedOn)]))];
+            .Select(alert => Request(alert.ProfileId.Value, alert.News, alert.Listed.Profile.Names))];
+
+    private static NewsStageRequest Request(string key, IReadOnlyList<NewsItem> news, IReadOnlyList<string> names) =>
+        new(key, [.. news.Select(n => n.Text)], names, [.. news.Select(n => n.PublishedOn)], Pages: [.. news.Select(n => n.Page)]);
 
     public static IReadOnlyList<NewsStageRequest> NewsReadingRequests(CaseInput input)
     {
@@ -41,7 +44,7 @@ public static class CaseAnalyzer
         var lists = ListAlerts(input).Alerts.Select(alert => alert.Listed.Profile)
             .SelectMany(p => new[] { (Key: CaseNews.ReadingKey(p), News: input.EvidenceNewsOf(p.ProfileKey), p.Names), (Key: CaseNews.NotNamingKey(p), News: input.NewsNotNaming(p.ProfileKey), p.Names) })
             .Where(x => x.News.Count > 0 && asked.Add(x.Key))
-            .Select(x => new NewsStageRequest(x.Key, [.. x.News.Select(n => n.Text)], x.Names, [.. x.News.Select(n => n.PublishedOn)], DigestOnly: true)).ToList();
+            .Select(x => Request(x.Key, x.News, x.Names) with { DigestOnly = true }).ToList();
         return [.. staged, .. lists, .. DocumentRequests(input)];
     }
 
@@ -49,7 +52,7 @@ public static class CaseAnalyzer
         (input.ScreenedDocuments() ?? []).DistinctBy(document => document.DocumentId)
             .SelectMany(document => (document.Persons ?? []).Select(person => (Document: document, Person: person, News: DocumentCandidates.News(document), DocumentCandidates.Profile(person).Names)))
             .Where(x => x.Names.Count > 0)
-            .Select(x => new NewsStageRequest(x.Person.ProfileKey.ToString(), [x.News.Text], x.Names, [x.News.PublishedOn], DigestOnly: x.Document.JudgmentId is not null));
+            .Select(x => Request(x.Person.ProfileKey.ToString(), [x.News], x.Names) with { DigestOnly = x.Document.JudgmentId is not null });
 
     public static IReadOnlyList<SourceProfile> AlertProfiles(CaseInput input)
     {

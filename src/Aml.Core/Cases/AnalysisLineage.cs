@@ -33,7 +33,7 @@ public sealed record DocumentUse(
     public static DocumentUse Of(DocumentRecord document, ModelInUse inUse)
     {
         var readBy = document.Model?.Version;
-        return new(document.DocumentId, document.Url, document.FetchedAt, document.ContentHash, DocumentSnapshots.TextHash(document.Text!), readBy, readBy is null ? null : inUse.StandingOf(readBy));
+        return new(document.DocumentId, document.Url, document.FetchedAt, document.ContentHash, DocumentRecord.TextHash(document.Text!), readBy, readBy is null ? null : inUse.StandingOf(readBy));
     }
 }
 

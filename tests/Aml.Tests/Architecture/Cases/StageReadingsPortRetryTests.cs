@@ -16,11 +16,11 @@ public sealed class StageReadingsPortRetryTests : ServiceTestBase
 
     private static CaseInput Input() => TxtCaseReader.ReadFiles(GoldenCaseFiles.Read("GC-02"));
 
-    private sealed class Port(Func<IReadOnlyList<NewsStageRequest>, CancellationToken, Task<IReadOnlyDictionary<string, NewsReading>>> read) : INewsStageReadings
+    private sealed class Port(Func<IReadOnlyList<NewsStageRequest>, CancellationToken, IAsyncEnumerable<(string ReadingKey, NewsReading Reading)>> read) : INewsStageReadings
     {
         public int Calls { get; private set; }
 
-        public Task<IReadOnlyDictionary<string, NewsReading>> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct)
+        public IAsyncEnumerable<(string ReadingKey, NewsReading Reading)> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct)
         {
             Calls++;
             return read(requests, ct);
@@ -34,8 +34,7 @@ public sealed class StageReadingsPortRetryTests : ServiceTestBase
     public async Task A_reading_with_a_missing_model_answer_is_not_written_when_the_caller_retries()
     {
         var ct = TestContext.Current.CancellationToken;
-        var port = new Port((requests, _) => Task.FromResult<IReadOnlyDictionary<string, NewsReading>>(
-            requests.ToDictionary(r => r.ReadingKey, r => new NewsReading(NewsStageReading.Read(r.Texts, r.Names, [new FakeStageReader(StageReaderNames.LanguageModel, stage: null)])))));
+        var port = new Port((requests, _) => requests.Each(r => new(NewsStageReading.Read(r.Texts, r.Names, [new FakeStageReader(StageReaderNames.LanguageModel, stage: null)]))));
 
         var attempt = new JobAttempt(new("j-1"), "", LastAttempt: false, T0, () => Task.CompletedTask, "test-worker");
 
@@ -84,8 +83,8 @@ public sealed class StageReadingsPortRetryTests : ServiceTestBase
             inTag.TrySetResult();
             release.Task.Wait(ct);
         });
-        var answer = new TaskCompletionSource<IReadOnlyDictionary<string, NewsReading>>();
-        var port = new Port((_, _) => answer.Task);
+        var answer = new TaskCompletionSource<(string, NewsReading)>();
+        var port = new Port((_, _) => new[] { answer.Task }.ToAsyncEnumerable().Select(async (Task<(string, NewsReading)> read, CancellationToken _) => await read));
 
         var create = Service(port, newsModel: model).CreateAsync("s-cancel", new TriggerEventId("e-cancel"), Input(), cts.Token, caseId: new CaseId("c-cancel"));
         await inTag.Task.WaitAsync(Bound, ct);

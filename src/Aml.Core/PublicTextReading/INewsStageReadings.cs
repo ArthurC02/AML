@@ -1,11 +1,12 @@
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.Stages.Vote;
 using Aml.Core.SharedKernel.Dates;
+using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.PublicTextReading;
 
 public sealed record NewsStageRequest(string ReadingKey, IReadOnlyList<string> Texts, IReadOnlyList<string> Names, IReadOnlyList<PartialDate?>? PublishedOn = null,
-    bool DigestOnly = false);
+    bool DigestOnly = false, IReadOnlyList<DocumentId?>? Pages = null);
 
 public sealed record NewsReading(NewsStageReading? Stage, IReadOnlyList<NewsDigestReading>? Digests = null, UnreadNews? Unread = null)
 {
@@ -15,9 +16,11 @@ public sealed record NewsReading(NewsStageReading? Stage, IReadOnlyList<NewsDige
         && Digests is { } digests && digests.All(d => d.ArticleFacts is not null);
 }
 
+public enum ReadTextProblem { PageNotHeld, ItemNotRead }
+
 public interface INewsStageReadings
 {
     bool ReadsDigests => false;
 
-    Task<IReadOnlyDictionary<string, NewsReading>> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct);
+    IAsyncEnumerable<(string ReadingKey, NewsReading Reading)> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct);
 }

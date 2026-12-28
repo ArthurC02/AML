@@ -15,9 +15,9 @@ public sealed class StageModelsTests
     private readonly ManualTimeProvider _clock = new(DateTimeOffset.UnixEpoch);
     private readonly List<(string Reader, string Failure, double Milliseconds)> _missing = [];
 
-    private Task<IReadOnlyList<PersonNews>> AskAsync(IStageReader model, CancellationToken ct, int texts = 1) =>
-        new StageModels([model], _clock, (reader, failure, elapsed) => _missing.Add((reader, failure, elapsed.TotalMilliseconds)))
-            .AnswerAsync([new(Enumerable.Repeat(News, texts), ["張文華"])], ct);
+    private Task<PersonNews[]> AskAsync(IStageReader model, CancellationToken ct, int texts = 1) =>
+        Task.WhenAll(new StageModels([model], _clock, (reader, failure, elapsed) => _missing.Add((reader, failure, elapsed.TotalMilliseconds)))
+            .Answer([new(Enumerable.Repeat(News, texts), ["張文華"])], ct));
 
     private FakeStageReader Script(params string[] steps)
     {

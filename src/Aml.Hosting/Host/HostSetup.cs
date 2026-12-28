@@ -78,7 +78,7 @@ public static class HostSetup
     {
         if (AmlJson.WritesAsString(ctx.JsonTypeInfo.Type)) AsString(schema, ctx);
         if (AmlJson.ListsAsStrings(ctx.JsonTypeInfo.Type)) schema.Items ??= new OpenApiSchema { Type = JsonSchemaType.String };
-        foreach (var property in ctx.JsonTypeInfo.Properties.Where(p => p.IsGetNullable && !p.IsRequired)) schema.Required?.Remove(property.Name);
+        foreach (var property in ctx.JsonTypeInfo.Properties.Where(p => p.IsGetNullable && !p.IsRequired && p.AttributeProvider?.IsDefined(typeof(RequiredAttribute), true) != true)) schema.Required?.Remove(property.Name);
         foreach (var property in ctx.JsonTypeInfo.Properties) NullableItems.Mark(schema, property);
         foreach (var property in ctx.JsonTypeInfo.Properties) DeclareValues(schema, property);
         if (ctx.JsonTypeInfo.Type.IsEnum) schema.Default = null;

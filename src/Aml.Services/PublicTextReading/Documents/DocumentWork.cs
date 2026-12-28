@@ -1,11 +1,14 @@
 using Aml.Core.PublicTextReading.Documents;
+using Aml.Core.SharedKernel;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 
 namespace Aml.Services.PublicTextReading.Documents;
 
+public delegate void FetchEnded(DocumentTaskOrder order, string outcome);
+
 [method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected services, one for each step of the task")]
-public sealed class DocumentWork(IDocumentTasks tasks, PageFetcher fetcher, IFactStore facts, BatchOptions options, TimeProvider clock)
+public sealed class DocumentWork(IDocumentTasks tasks, PageFetcher fetcher, IFactStore facts, BatchOptions options, TimeProvider clock, FetchEnded? fetchEnded = null)
 {
     public const string DocumentNotWritten = "DOCUMENT_NOT_WRITTEN";
 
@@ -51,6 +54,7 @@ public sealed class DocumentWork(IDocumentTasks tasks, PageFetcher fetcher, IFac
         {
             await fetcher.FetchAsync(new PageJob(order.DocumentId, pending.Record.Url), new(jobId, last, due, () => Task.CompletedTask), ct).ConfigureAwait(false);
             found = await tasks.ClaimAsync(order, ct).ConfigureAwait(false);
+            fetchEnded?.Invoke(order, found.Stored is { Record: var ended } ? ended.Problem ?? EnumCodes.Code(ended.Status) : EnumCodes.Code(found.Step));
         }
         if (found is { Step: DocumentStep.Facts, Stored.Record: { FetchedAt: { } readAt } document })
         {
@@ -69,6 +73,7 @@ public sealed class DocumentWork(IDocumentTasks tasks, PageFetcher fetcher, IFac
     private async Task<JobOutcome> FailedAsync(DocumentTaskOrder order, string problem, bool last, CancellationToken ct)
     {
         if (!last || problem == JudgmentProblems.SourceClosed || !await tasks.FailAsync(order, problem, ct).ConfigureAwait(false)) return new JobOutcome.Retry(problem);
+        fetchEnded?.Invoke(order, problem);
         await tasks.FinishAsync(order, ct).ConfigureAwait(false);
         return new JobOutcome.DeadLetter(problem);
     }

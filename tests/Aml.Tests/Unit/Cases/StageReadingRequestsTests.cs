@@ -157,13 +157,12 @@ public class StageReadingRequestsTests
     [Fact]
     public async Task A_candidate_the_list_search_gives_twice_is_read_once_and_both_alerts_take_that_reading()
     {
-        var ct = TestContext.Current.CancellationToken;
         var input = new CaseInput(Subject, [], new Dictionary<ProfileId, SourceProfile> { [new("D")] = Fraud with { ProfileKey = ProfileKey.Of("DJ:D") } },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("D")] = [Item("檢方今日起訴張文華。")] }, [],
             Retrieved: new ListSearchSnapshot(7, [Found("D"), Found("D")]));
 
         var request = Assert.Single(CaseAnalyzer.StageReadingRequests(input));
-        var readings = await new InProcessNewsStageReadings(new([], TimeProvider.System)).ReadAsync([request], TestDates.AsOf, ct);
+        var readings = await new InProcessNewsStageReadings(new([], TimeProvider.System)).ReadAsync([request], TestDates.AsOf, TestContext.Current.CancellationToken).AllAsync();
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf, readings.ToDictionary(r => r.Key, r => r.Value.Stage!));
 
         Assert.Equal("D", request.ReadingKey);

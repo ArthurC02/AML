@@ -19,6 +19,14 @@ public sealed class PlatformHost(Action<IServiceCollection>? services = null, st
 
     public string ConnectionString => _db.ConnectionString;
 
+    public IReadOnlyList<(string Name, string Value)> ClientHeaders { get; init; } = [];
+
+    protected override void ConfigureClient(HttpClient client)
+    {
+        base.ConfigureClient(client);
+        foreach (var (name, value) in ClientHeaders) client.DefaultRequestHeaders.Add(name, value);
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(environment);

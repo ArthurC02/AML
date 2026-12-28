@@ -11,6 +11,7 @@ using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Cases.Intake;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
+using Aml.Services.PublicTextReading.Stages;
 
 namespace Aml.Tests.Architecture.Cases;
 
@@ -33,11 +34,19 @@ public sealed class PlatformOutageTests : CaseDocumentsTestBase
         public IAsyncEnumerable<SettledDocument> GetAllAsync(IReadOnlyList<DocumentId> documentIds, TimeSpan wait, CancellationToken ct) =>
             Answered(Down && !PagesAnswer, () => inner.GetAllAsync(documentIds, wait, ct));
 
-        public Task<IReadOnlyDictionary<string, NewsReading>> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct) =>
-            Answered(Down, () => Task.FromResult<IReadOnlyDictionary<string, NewsReading>>(requests.ToDictionary(r => r.ReadingKey, Read)));
+        public IAsyncEnumerable<(string ReadingKey, NewsReading Reading)> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct) =>
+            requests.Each(r => Answered(Down && Given.Count >= ItemsBeforeTheCut, () => Read(r)));
 
-        private static NewsReading Read(NewsStageRequest request) => new(request.DigestOnly ? null : NewsStageReading.Read(new(request.Texts, request.Names)),
-            [.. request.Texts.Select((text, i) => NewsDigests.ReadDigest(new(text, request.PublishedOn?[i], null), request.Names))]);
+        public int ItemsBeforeTheCut { get; set; }
+
+        public List<string> Given { get; } = [];
+
+        private NewsReading Read(NewsStageRequest request)
+        {
+            Given.Add(request.ReadingKey);
+            return new(request.DigestOnly ? null : NewsStageReading.Read(new(request.Texts, request.Names)),
+                [.. request.Texts.Select((text, i) => NewsDigests.ReadDigest(new(text, request.PublishedOn?[i], null), request.Names) with { ArticleFacts = new("v", [], []) })]);
+        }
     }
 
     private readonly Platform _platform;
@@ -48,7 +57,7 @@ public sealed class PlatformOutageTests : CaseDocumentsTestBase
     public PlatformOutageTests()
     {
         _platform = new(_documents);
-        _analyses = TestCases.Service(_cases, _clock, TestCases.Reading(_platform));
+        _analyses = TestCases.Service(_cases, _clock, TestCases.Reading(new KeptReadings(_platform, _clock)));
         _onPlatform = new(_cases, new(_cases, _analyses, new TxtCaseReader()), _platform, new CaseDocumentsOptions { DocumentWait = TimeSpan.Zero }, _clock);
         _intake = Intake();
     }
@@ -130,6 +139,22 @@ public sealed class PlatformOutageTests : CaseDocumentsTestBase
         Assert.Equal(Decided(read), Decided(unread));
         Assert.Null(await _onPlatform.RunAsync(await PayloadAsync(), NoWrite, lastAttempt: false, Ct));
         Assert.Equal(2, await CurrentRevisionAsync(caseId));
+    }
+
+    [Fact]
+    public async Task A_read_cut_after_one_item_uses_that_item_and_asks_only_for_the_rest()
+    {
+        var files = Synthetic.SyntheticCaseGenerator.Generate().First(c => !c.Html && CaseAnalyzer.NewsReadingRequests(TxtCaseReader.ReadFiles(c.Files)).Count > 1).Files;
+        _platform.ItemsBeforeTheCut = 1;
+        var caseId = await CreateAsync(Upload(files));
+        var digests = (await RevisionAsync(caseId, 1)).Explanation.Alerts.SelectMany(a => a.NewsDigests);
+        Assert.Equal([null, UnreadNews.Pending], digests.Select(d => d.NotRead).Distinct().Order());
+
+        _platform.Down = false;
+        await RunUntilDoneAsync(Worker(_onPlatform), caseId);
+
+        Assert.Null((await RevisionAsync(caseId, 2)).Explanation.NewsNotRead());
+        Assert.Equal(CaseAnalyzer.NewsReadingRequests(TxtCaseReader.ReadFiles(files)).Select(r => r.ReadingKey), _platform.Given);
     }
 
     private async Task AssertEndedAsync(CaseId caseId, UnreadNews? news)

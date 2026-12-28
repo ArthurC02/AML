@@ -1,68 +1,24 @@
 using Aml.Contracts.PublicTextReading;
-using Aml.Contracts.Search;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Platform.PublicTextReading;
 
-internal sealed class DocumentStream(IReadOnlyList<string> documentIds, IAsyncEnumerable<SettledDocument> documents, Func<Stream, CancellationToken, Task>? head = null)
-    : IResult, Microsoft.AspNetCore.Http.Metadata.IEndpointMetadataProvider
+internal static class DocumentStream
 {
-    public static DocumentStream Under<T>(T head, IReadOnlyList<DocumentId> documentIds, IAsyncEnumerable<SettledDocument> documents) =>
-        new([.. documentIds.Select(id => id.ToString())], documents, (body, stop) => DocumentLines.LineAsync(body, head, stop));
+    public static AnswerStream<DocumentLine> Under(object head, IReadOnlyList<DocumentId> documentIds, IAsyncEnumerable<SettledDocument> documents) =>
+        new([.. documentIds.Select(id => id.ToString())], documents.Select(Line), line => line.DocumentId) { Head = head };
+
+    public static AnswerStream<DocumentLine> Of(IReadOnlyList<string> documentIds, IAsyncEnumerable<SettledDocument> documents)
+    {
+        var none = documentIds.Distinct(StringComparer.Ordinal).Where(id => !DocumentId.TryParse(id, out _)).Select(id => new DocumentLine(id, null));
+        return new(documentIds, none.ToAsyncEnumerable().Concat(documents.Select(Line)), line => line.DocumentId);
+    }
+
+    private static DocumentLine Line(SettledDocument settled) => new(settled.DocumentId.ToString(), settled.Record);
 
     public static IAsyncEnumerable<SettledDocument> Shown(IAsyncEnumerable<SettledDocument> documents, bool? includeText) =>
         includeText == true ? documents : documents.Select(settled => settled with { Record = Evidence(settled.Record) });
 
     public static DocumentRecord? Evidence(DocumentRecord? document) => document is null ? null : document with { Text = null };
-
-    public async Task ExecuteAsync(HttpContext httpContext)
-    {
-        var headAlone = head is not null && HeadAlone(httpContext.Request);
-        httpContext.Response.StatusCode = StatusCodes.Status200OK;
-        httpContext.Response.ContentType = headAlone ? Json : GetDocumentsRequest.MediaType;
-        await httpContext.Response.StartAsync(httpContext.RequestAborted);
-        if (head is not null) await head(httpContext.Response.Body, httpContext.RequestAborted);
-        if (headAlone) return;
-        var clock = httpContext.RequestServices.GetRequiredService<TimeProvider>();
-        await new DocumentLines(httpContext.Response.Body, documentIds, clock).WriteAsync(documents, httpContext.RequestAborted);
-    }
-
-    private const string Json = "application/json";
-
-    private static bool HeadAlone(HttpRequest request) =>
-        request.GetTypedHeaders().Accept is { Count: > 0 } accepted && accepted.All(a => a.MediaType.Equals(Json, StringComparison.OrdinalIgnoreCase));
-
-    public static void PopulateMetadata(System.Reflection.MethodInfo method, EndpointBuilder builder) =>
-        builder.Metadata.Add(new Microsoft.AspNetCore.Http.ProducesResponseTypeMetadata(StatusCodes.Status200OK, typeof(DocumentLine), [GetDocumentsRequest.MediaType]));
-
-    private static readonly Type[] DocumentLineTypes = [typeof(DocumentLine), typeof(DocumentsWaiting), typeof(DocumentsEnd)];
-
-    private static readonly Dictionary<string, Type[]> Lines = new(StringComparer.Ordinal)
-    {
-        ["getDocuments"] = DocumentLineTypes,
-        ["readUrls"] = [typeof(ReadUrlsResponse), .. DocumentLineTypes],
-        ["searchWeb"] = [typeof(SearchWebResponse), .. DocumentLineTypes],
-    };
-
-    public static void AddDocumentLinesSchema(IServiceCollection services) =>
-        services.Configure<Microsoft.AspNetCore.OpenApi.OpenApiOptions>("v1", o => o.AddOperationTransformer(async (operation, context, ct) =>
-        {
-            if (!Lines.TryGetValue(operation.OperationId ?? "", out var lines) || operation.Responses is null || !operation.Responses.TryGetValue("200", out var answer)
-                || answer.Content is null || !answer.Content.TryGetValue(GetDocumentsRequest.MediaType, out var media))
-                return;
-            var shapes = new List<Microsoft.OpenApi.IOpenApiSchema>();
-            foreach (var type in lines) shapes.Add(await LineShapeAsync(context, type, ct));
-            media.Schema = new Microsoft.OpenApi.OpenApiSchema { OneOf = shapes };
-            if (lines != DocumentLineTypes) answer.Content[Json] = new Microsoft.OpenApi.OpenApiMediaType { Schema = shapes[0] };
-        }));
-
-    private static async Task<Microsoft.OpenApi.IOpenApiSchema> LineShapeAsync(Microsoft.AspNetCore.OpenApi.OpenApiOperationTransformerContext context,
-        Type type, CancellationToken ct)
-    {
-        var document = context.Document!;
-        if (document.Components?.Schemas?.ContainsKey(type.Name) != true)
-            document.AddComponent(type.Name, await context.GetOrCreateSchemaAsync(type, null, ct));
-        return new Microsoft.OpenApi.OpenApiSchemaReference(type.Name, document);
-    }
 }

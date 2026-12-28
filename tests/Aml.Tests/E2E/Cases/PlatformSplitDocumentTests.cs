@@ -93,6 +93,35 @@ public sealed class PlatformSplitDocumentTests
     }
 
     [Fact]
+    public async Task A_page_the_platform_since_reads_as_another_text_is_read_as_pinned_and_the_Case_is_settled_in_that_read()
+    {
+        const string name = "林志強";
+        await using var platform = new PlatformHost(Reading(ArticleSite.Of(ArticleSite.Indicted(name)), new(name, PagePartyKind.Person)));
+        using var inner = new HttpMessageInvoker(platform.Server.CreateHandler());
+        var asked = new PlatformStub(async (request, stop) =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/v1/readings") await ReadAgainAsync(platform);
+            return await inner.SendAsync(request, stop);
+        });
+        await using var bank = new ApiHost();
+        await using var split = bank.OnPlatform(asked).With(s => s.AddSingleton<TimeProvider>(_clock));
+
+        var (analysis, _) = await DocumentCaseAsync(split, ListSearchFiles.Case(name));
+
+        var readings = asked.Sent.Where(s => s.Request.RequestUri!.AbsolutePath == "/v1/readings").Select(s => s.Body).ToList();
+        Assert.Equal([(true, false), (false, true)], readings.Select(body => (body.Contains("\"textHash\":", StringComparison.Ordinal), body.Contains("\"text\":", StringComparison.Ordinal))));
+        var digest = Assert.Single(Assert.Single(analysis.Explanation.Alerts).NewsDigests);
+        Assert.Equal((null, "INDICTMENT"), (digest.NotRead, EnumCodes.Code(Assert.Single(digest.Events).Type)));
+    }
+
+    private static async Task ReadAgainAsync(PlatformHost platform)
+    {
+        await using var c = new Microsoft.Data.Sqlite.SqliteConnection(platform.ConnectionString);
+        Assert.Equal(1, await Dapper.SqlMapper.ExecuteAsync(c, "UPDATE document SET main_text = '更正：' || main_text"));
+        Microsoft.Data.Sqlite.SqliteConnection.ClearPool(c);
+    }
+
+    [Fact]
     public async Task A_firm_a_document_names_is_a_legal_person_s_alert_the_same_through_the_platform_as_in_one_application()
     {
         var reading = Reading(ArticleSite.Of("〔本報記者／臺北報導〕鼎盛資產管理公司涉嫌違法吸金，遭臺北地檢署提起公訴。"), new("鼎盛資產管理公司", PagePartyKind.Firm));

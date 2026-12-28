@@ -2,6 +2,10 @@ mock_provider "google" {
   mock_data "google_project" {
     defaults = { number = "123456789012" }
   }
+
+  mock_resource "google_logging_project_sink" {
+    defaults = { writer_identity = "serviceAccount:sink@example-project.iam.gserviceaccount.com" }
+  }
 }
 
 variables {
@@ -68,6 +72,36 @@ run "platform" {
       task         = ["roles/run.invoker", "serviceAccount:aml-task@example-project.iam.gserviceaccount.com", "aml-acquisition"]
     }
     error_message = "The four invokers, and no other."
+  }
+
+  assert {
+    condition = (
+      length(google_cloud_run_v2_service_iam_member.other_callers) == 0
+      && { for e in google_cloud_run_v2_service.evidence_api.template[0].containers[0].env : e.name => e.value if startswith(e.name, "Callers__") } == {
+        Callers__bank__Account       = "aml-bank-host@example-project.iam.gserviceaccount.com"
+        Callers__bank__PageText      = "true"
+        Callers__bank__Operations__0 = "readUrls"
+        Callers__bank__Operations__1 = "getDocument"
+        Callers__bank__Operations__2 = "getDocuments"
+        Callers__bank__Operations__3 = "searchWeb"
+        Callers__bank__Operations__4 = "readText"
+        Callers__bank__Operations__5 = "lookupPersons"
+      }
+    )
+    error_message = "With no other caller named, the bank host alone has rights, and all of them."
+  }
+
+  assert {
+    condition = (
+      google_logging_project_sink.usage.destination == "bigquery.googleapis.com/projects/example-project/datasets/aml_usage"
+      && google_logging_project_sink.usage.filter == "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = (\"aml-evidence-api\" OR \"aml-acquisition\") AND log_id(\"run.googleapis.com/stdout\") AND jsonPayload.Category = \"Aml.Hosting.Host.RequestLineLogging\" AND jsonPayload.State.Units >= 0"
+      && google_logging_project_sink.usage.bigquery_options[0].use_partitioned_tables
+      && google_bigquery_dataset.usage.default_partition_expiration_ms == null
+      && google_bigquery_dataset_iam_member.usage_writer.dataset_id == "aml_usage"
+      && alltrue([for s in [google_cloud_run_v2_service.evidence_api, google_cloud_run_v2_service.acquisition] :
+      one([for e in s.template[0].containers[0].env : e.value if e.name == "Logging__Console__FormatterName"]) == "json"])
+    )
+    error_message = "The usage lines alone go to their own dataset, by day, from two services that write their log as JSON."
   }
 
   assert {
@@ -315,6 +349,45 @@ run "with_models" {
     }
     error_message = "The two services that read text load the named version, read-only; search has none of it."
   }
+}
+
+run "other_callers" {
+  command = plan
+
+  variables {
+    usage_retention_days = 400
+    other_callers = {
+      agent = { account = "agent@other-project.iam.gserviceaccount.com", operations = ["readUrls", "getDocument"] }
+    }
+  }
+
+  assert {
+    condition = (
+      { for k, m in google_cloud_run_v2_service_iam_member.other_callers : k => [m.role, m.member, m.name] } == {
+        agent = ["roles/run.invoker", "serviceAccount:agent@other-project.iam.gserviceaccount.com", "aml-evidence-api"]
+      }
+      && { for e in google_cloud_run_v2_service.evidence_api.template[0].containers[0].env : e.name => e.value if startswith(e.name, "Callers__agent__") } == {
+        Callers__agent__Account       = "agent@other-project.iam.gserviceaccount.com"
+        Callers__agent__PageText      = "false"
+        Callers__agent__Operations__0 = "readUrls"
+        Callers__agent__Operations__1 = "getDocument"
+      }
+      && google_bigquery_dataset.usage.default_partition_expiration_ms == 34560000000
+    )
+    error_message = "Another caller may invoke evidence-api alone, with the operations it was given and no page text unless said; usage expires when asked."
+  }
+}
+
+run "a_caller_named_bank" {
+  command = plan
+
+  variables {
+    other_callers = {
+      bank = { account = "agent@other-project.iam.gserviceaccount.com", operations = ["readUrls"] }
+    }
+  }
+
+  expect_failures = [var.other_callers]
 }
 
 run "a_moving_models_version" {

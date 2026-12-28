@@ -40,7 +40,7 @@ public sealed class PlatformCaseRetryTests : IAsyncDisposable
 
     [Theory]
     [InlineData(HttpStatusCode.ServiceUnavailable, "")]
-    [InlineData(HttpStatusCode.OK, """{"readings":[]}""")]
+    [InlineData(HttpStatusCode.OK, """{"end":true,"complete":true,"pending":[]}""")]
     public async Task A_Case_created_while_the_platform_fails_has_its_first_revision_from_one_attempt_with_its_news_not_read(HttpStatusCode status, string body)
     {
         await using var split = Split(new Down(status, body));

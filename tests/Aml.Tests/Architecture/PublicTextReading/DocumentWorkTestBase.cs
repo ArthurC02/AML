@@ -19,6 +19,7 @@ public abstract class DocumentWorkTestBase : IDisposable, IFactStore
     protected readonly DocumentSweeper _sweeper;
     protected readonly List<(DocumentId DocumentId, string? Text, DateTimeOffset ReadAt)> _facts = [];
     protected Func<CancellationToken, Task<PageFetch>> _fetch = _ => Task.FromResult(Article);
+    protected readonly List<string> _ended = [];
     protected int _fetches;
     protected Exception? _factsFail;
 
@@ -27,7 +28,7 @@ public abstract class DocumentWorkTestBase : IDisposable, IFactStore
         _cloud = new(_clock);
         var store = _cloud.Store();
         _documents = new(store, (_, ct) => { _fetches++; return _fetch(ct); }, _clock);
-        _work = new(_cloud.WorkStore(), _documents.Fetcher, this, new BatchOptions(), _clock);
+        _work = new(_cloud.WorkStore(), _documents.Fetcher, this, new BatchOptions(), _clock, (_, outcome) => _ended.Add(outcome));
         _sweeper = new(store, store, _clock);
     }
 

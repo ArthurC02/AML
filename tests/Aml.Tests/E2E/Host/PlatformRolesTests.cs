@@ -57,6 +57,8 @@ public sealed class PlatformRolesTests : PlatformRoleTestBase
 
     [Theory]
     [InlineData("", "GoogleCloud:Bucket", "bucket-1", "GoogleCloud:Bucket is set but Platform:Role is not.")]
+    [InlineData("", "Callers:bank:Account", "aml-bank@project-1.iam.gserviceaccount.com", "Callers is set but Platform:Role is not: nothing in front of the one process proves who calls.")]
+    [InlineData("evidence-api", "Callers:bank:Account", "", "Callers:bank:Account is not set, or is no service account's address.")]
     [InlineData("reader", "", "", "Platform:Role must be evidence-api, search or acquisition, or unset.")]
     [InlineData("evidence-api", "GoogleCloud:Bucket", "", "Platform:Role is set but GoogleCloud:Bucket is not.")]
     [InlineData("evidence-api", "Platform:SearchUrl", "", "Platform:SearchUrl is not set.")]

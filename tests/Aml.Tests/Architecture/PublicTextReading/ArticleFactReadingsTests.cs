@@ -1,3 +1,4 @@
+using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.ProcedureEvents;
 using Aml.Core.PublicTextReading.Stages;
@@ -67,12 +68,13 @@ public sealed class ArticleFactReadingsTests
             return Task.FromResult<StageAnswer?>(new(LegalStage.Unknown));
         });
         var reader = new FakeArticleFactReader((_, _) => []);
-        var news = new AttachedNewsReadings(new InProcessNewsStageReadings(new([stage], _clock)), facts: Readings(reader));
+        var news = new AttachedNewsReadings(new([stage], _clock), facts: Readings(reader));
 
-        var (_, digests) = await news.ReadAsync([new("P-1", [First], ["張文華"])], new(2026, 12, 5), TestContext.Current.CancellationToken);
+        var read = await news.ReadAsync([new("P-1", [First], ["張文華"])], new(2026, 12, 5), TestContext.Current.CancellationToken)
+            .Select(async ((string Key, Task<NewsReading> Reading) item, CancellationToken _) => await item.Reading).SingleAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(Enumerable.Repeat(TimeSpan.FromSeconds(limit), asked), reader.Calls.Select(c => c.Timeout));
-        Assert.Equal(asked == 1, digests[0][0].ArticleFacts is not null);
+        Assert.Equal(asked == 1, read.Digests![0].ArticleFacts is not null);
         Assert.Equal(asked == 1 ? [] : [("article-facts", nameof(StageBudgetSpentException))], _missing);
     }
 

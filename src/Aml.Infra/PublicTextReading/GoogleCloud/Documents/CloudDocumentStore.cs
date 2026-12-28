@@ -29,6 +29,8 @@ public sealed class CloudDocumentStore(GoogleApi api, CloudDocumentSettings sett
 
     private static readonly JsonSerializerOptions Json = new(AmlJson.Options) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
+    public Func<DocumentAsker?> AskedBy { get; init; } = () => null;
+
     private readonly ObjectBucket bucket = new(api, settings.Bucket);
     private readonly DocumentTaskQueue? queue = settings.Queue is null ? null : new(api, settings.Queue);
 
@@ -116,7 +118,7 @@ public sealed class CloudDocumentStore(GoogleApi api, CloudDocumentSettings sett
             var (id, url, at) = (p.Document.DocumentId, p.Document.Url, p.Document.RequestedAt);
             var asked = new DocumentObject(new DocumentRecord(id, url, DocumentStatus.Pending, at), transient, p.Job.JobId, LastRequestedAt: transient ? at : null);
             var document = (await ChangeAsync(id, current => current is null ? asked : current.QueuedAgain(asked), ct).ConfigureAwait(false)).Document!.Object;
-            if (document.Unfinished()) await Tasks.CreateAsync(document.Order(), ct).ConfigureAwait(false);
+            if (document.Unfinished()) await Tasks.CreateAsync(document.Order() with { Asker = AskedBy() }, ct).ConfigureAwait(false);
             return document.Pending() && document.Record.RequestedAt == at ? p.Document : document.Record.Receipt();
         }, ct);
 

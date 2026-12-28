@@ -23,7 +23,7 @@ public sealed class ReusedReadingTests : CaseDocumentsTestBase
 
     private async Task<Dictionary<string, string>> FilesAsync(INewsModel? reader)
     {
-        var documents = new LocalDocuments(new DocumentStore(_db), (url, _) => Task.FromResult(new PageFetch(url.AbsoluteUri, "text/html", DocumentSnapshots.TextHash(Text), "標題", Text)), _clock, reader);
+        var documents = new LocalDocuments(new DocumentStore(_db), (url, _) => Task.FromResult(new PageFetch(url.AbsoluteUri, "text/html", DocumentRecord.TextHash(Text), "標題", Text)), _clock, reader);
         await documents.SubmitAsync([Url(1)], transient: false, Ct);
         await new JobDispatcher(_jobs, new BatchOptions(), _clock, documents.Fetcher).RunOnceAsync(Ct);
         var page = (await documents.GetAsync(Id(1), Ct))!;

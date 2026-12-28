@@ -25,6 +25,8 @@ public enum DocumentStep { NotWritten, Superseded, Fetch, Facts, Withdraw, Finis
 
 public sealed record DocumentProgress(DocumentStep Step, DocumentUnderJob? Stored = null);
 
-public sealed record DocumentTaskOrder(DocumentId DocumentId, long Marker, bool Judgment = false);
+public sealed record DocumentAsker(string? Caller, string? RequestId);
+
+public sealed record DocumentTaskOrder(DocumentId DocumentId, long Marker, bool Judgment = false, DocumentAsker? Asker = null);
 
 public sealed record DocumentSweep(int Queued, int Failed, int Removed, int Skipped = 0);

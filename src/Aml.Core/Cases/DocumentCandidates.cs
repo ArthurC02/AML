@@ -1,6 +1,4 @@
 using System.ComponentModel;
-using System.Security.Cryptography;
-using System.Text;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
@@ -63,7 +61,8 @@ public static class DocumentCandidates
         var update = document.PublishedOnSource == PublicationSource.UpdateDate;
         return new(document.JudgmentId is null ? document.DocumentId.ToString() : document.DocumentKey, document.Title ?? "", Uri.TryCreate(document.Url, UriKind.Absolute, out var u) ? u.Host : null,
             update ? null : document.PublishedOn, TextFolding.ForReading(document.Text ?? ""), document.Url,
-            document.FetchedAt?.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), update ? document.PublishedOn : null);
+            document.FetchedAt?.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), update ? document.PublishedOn : null,
+            document.DocumentId);
     }
 
     public static IEnumerable<(ProfileKey Key, string Name)> Firms(DocumentRecord document) =>
@@ -111,6 +110,4 @@ public static class DocumentSnapshots
 
     private static bool IsFile(string name, string prefix) =>
         ProfileFileNames.LastSegment(name) is var n && n.StartsWith(prefix, StringComparison.Ordinal) && n.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
-
-    public static string TextHash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 }

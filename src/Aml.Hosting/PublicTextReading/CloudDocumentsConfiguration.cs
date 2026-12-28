@@ -7,8 +7,10 @@ using Aml.Infra.PublicTextReading.Web.Fetch;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Documents;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Aml.Hosting.PublicTextReading;
 
@@ -27,7 +29,8 @@ public static class CloudDocumentsConfiguration
         var settings = CloudDocumentSettings.Read(key => section[key]) ?? throw new InvalidOperationException("Platform:Role is set but GoogleCloud:Bucket is not.");
         services.AddGoogleCloud(configuration);
         services.AddSingleton(settings);
-        services.AddSingleton(sp => new CloudDocumentStore(sp.GetRequiredService<GoogleApi>(), settings, sp.GetRequiredService<TimeProvider>()));
+        services.AddHttpContextAccessor();
+        services.AddSingleton(sp => new CloudDocumentStore(sp.GetRequiredService<GoogleApi>(), settings, sp.GetRequiredService<TimeProvider>()) { AskedBy = AskedBy(sp.GetRequiredService<IHttpContextAccessor>()) });
         services.AddSingleton<IDocumentStore>(sp => sp.GetRequiredService<CloudDocumentStore>());
         services.AddSingleton<IDocumentTasks>(sp => sp.GetRequiredService<CloudDocumentStore>());
         services.AddSingleton<IJudgmentDocuments>(sp => sp.GetRequiredService<CloudDocumentStore>());
@@ -35,6 +38,9 @@ public static class CloudDocumentsConfiguration
         services.AddSingleton<ISiteTurns>(sp => new BucketSiteTurns(sp.GetRequiredService<GoogleApi>(), settings, sp.GetRequiredService<TimeProvider>()));
         return settings;
     }
+
+    private static Func<DocumentAsker?> AskedBy(IHttpContextAccessor served) =>
+        () => served.HttpContext is { } context ? new(RequestUse.Of(context).Caller, RequestLineLogging.RequestId(context.Request)) : null;
 
     public static void AddCloudDocumentSweep(this IServiceCollection services, CloudDocumentSettings settings)
     {
@@ -48,6 +54,7 @@ public static class CloudDocumentsConfiguration
         if (batchOptions.Timeout <= TimeSpan.Zero || batchOptions.Timeout + AnswerMargin > DocumentQueueSettings.DispatchDeadline)
             throw new InvalidOperationException("Batch:Timeout must be above zero and at most 9.5 minutes where document tasks are run.");
         services.AddSingleton(batchOptions with { MaxAttempts = attempts });
+        services.AddSingleton(sp => RequestLineLogging.FetchLine(sp.GetRequiredService<ILoggerFactory>()));
         services.AddSingleton<DocumentWork>();
     }
 }

@@ -16,7 +16,7 @@ public static class CloudRunCaller
         if (!header.Scheme.Equals("Bearer", StringComparison.OrdinalIgnoreCase)) return null;
         try
         {
-            return GoogleToken.Email(jwt) is { Length: <= LongestAddress } email && IsServiceAccount(email) ? email : null;
+            return GoogleToken.Email(jwt) is { } email && IsServiceAccount(email) ? email : null;
         }
         catch (GoogleApiException)
         {
@@ -24,7 +24,7 @@ public static class CloudRunCaller
         }
     }
 
-    private static bool IsServiceAccount(string email) =>
-        email.EndsWith(ServiceAccounts, StringComparison.Ordinal) && email.Count(c => c == '@') == 1
+    public static bool IsServiceAccount(string email) =>
+        email.Length <= LongestAddress && email.EndsWith(ServiceAccounts, StringComparison.Ordinal) && email.Count(c => c == '@') == 1
         && email.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '-' or '.' or '@');
 }

@@ -32,8 +32,8 @@ internal static class ProductShortcuts
             NewsStageReading.Read(Answered([new(texts, names)], stageReaders)[0]);
     }
 
-    private static IReadOnlyList<PersonNews> Answered(IReadOnlyList<PersonNews> news, IReadOnlyList<IStageReader> stageReaders) =>
-        new StageModels(stageReaders, TimeProvider.System).AnswerAsync(news, CancellationToken.None).GetAwaiter().GetResult();
+    private static PersonNews[] Answered(IReadOnlyList<PersonNews> news, IReadOnlyList<IStageReader> stageReaders) =>
+        Task.WhenAll(new StageModels(stageReaders, TimeProvider.System).Answer(news, CancellationToken.None)).GetAwaiter().GetResult();
 
     extension(SourceConditions)
     {

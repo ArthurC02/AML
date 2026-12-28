@@ -21,11 +21,22 @@ public static class CloudRoles
     private static readonly (string, string)[] Store =
         [("GoogleCloud:Project", "project-1"), ("GoogleCloud:Location", "asia-east1"), ("GoogleCloud:Bucket", "bucket-1")];
 
+    public static readonly string[] Operations = ["readUrls", "getDocument", "getDocuments", "searchWeb", "readText", "lookupPersons"];
+
+    private static readonly (string, string)[] Bank = Caller("bank", Operations, ("PageText", "true"));
+
+    public static string AccountOf(string caller) => $"aml-{caller}@project-1.iam.gserviceaccount.com";
+
+    public static string TokenOf(string caller) => $"Bearer {TestJwt.Naming(AccountOf(caller))}";
+
+    public static (string Key, string Value)[] Caller(string name, string[] operations, params (string Key, string Value)[] rights) =>
+        [($"Callers:{name}:Account", AccountOf(name)), .. operations.Select((o, i) => ($"Callers:{name}:Operations:{i}", o)), .. rights.Select(r => ($"Callers:{name}:{r.Key}", r.Value))];
+
     public static (string Key, string Value)[] Settings(string role) =>
     [
         ("Platform:Role", role), .. Store, .. role switch
         {
-            "evidence-api" => [.. Reader, ("Platform:SearchUrl", SearchUrl), ("Platform:Audience", SearchUrl), ("Platform:TimeoutSeconds", "90")],
+            "evidence-api" => [.. Bank, .. Reader, ("Platform:SearchUrl", SearchUrl), ("Platform:Audience", SearchUrl), ("Platform:TimeoutSeconds", "90")],
             "search" => [("GoogleCloud:Tasks:Queue", "pages"), ("GoogleCloud:Tasks:JudgmentQueue", "judgments"), ("GoogleCloud:Tasks:Url", "https://acquisition.example.test"),
                 ("GoogleCloud:Tasks:ServiceAccount", CloudStandIn.Queue.ServiceAccount), ("GoogleCloud:Tasks:MaxAttempts", "3"),
                 ("Search:Provider", "vertex"), ("Search:Vertex:Model", "gemini-test"), ("Search:Vertex:Location", "asia-east1"),
@@ -48,7 +59,8 @@ public static class CloudRoles
             if (web is not null) s.AddSingleton(new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web, clock));
             if (log is not null) s.AddSingleton(log);
             services?.Invoke(s);
-        }, log is null ? "Warning" : "Trace", "Development", [.. Settings(role), .. settings]);
+        }, log is null ? "Warning" : "Trace", "Development", [.. Settings(role), .. settings])
+        { ClientHeaders = [("Authorization", TokenOf("bank")), ("X-Aml-Caller", "bank")] };
 
     public static WebStub Web(Func<(HttpStatusCode, string, byte[])> article) => WebStub.Site(_ => article());
 

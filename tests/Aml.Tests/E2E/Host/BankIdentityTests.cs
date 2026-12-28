@@ -127,7 +127,7 @@ public sealed class BankIdentityTests
         Assert.Single(log.Entries, e => e.Contains(warning, StringComparison.Ordinal));
 
         await Assert.ThrowsAsync<PlatformUnavailableException>(() => host.Services.GetRequiredService<Core.PublicTextReading.INewsStageReadings>()
-            .ReadAsync([new("k", ["text"], ["name"])], new DateOnly(2026, 12, 24), ct));
+            .ReadAsync([new("k", ["text"], ["name"])], new DateOnly(2026, 12, 24), ct).AllAsync());
         Assert.Equal(2, log.Entries.Count(e => e.Contains(warning, StringComparison.Ordinal)));
     }
 

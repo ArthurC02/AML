@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Aml.Core.Cases;
 using Aml.Core.Cases.JudgmentLookups;
 using Aml.Core.PublicTextReading.Lookups;
 using Aml.Core.PublicTextReading.Documents;
@@ -76,7 +75,7 @@ internal sealed class LookupJobs
     public static DocumentRecord Judgment(string id, string text)
     {
         var court = JudgmentId.Parse(id);
-        var document = DocumentLookups.Judgment(text) with { DocumentId = DocumentKeys.IdOf(court), JudgmentId = court, ContentHash = DocumentSnapshots.TextHash(text) };
+        var document = DocumentLookups.Judgment(text) with { DocumentId = DocumentKeys.IdOf(court), JudgmentId = court, ContentHash = DocumentRecord.TextHash(text) };
         return document with { Persons = [.. document.Persons!.Select((p, i) => p with { ProfileKey = ProfileKey.DocumentPerson(document.DocumentId, i + 1, court) })] };
     }
 

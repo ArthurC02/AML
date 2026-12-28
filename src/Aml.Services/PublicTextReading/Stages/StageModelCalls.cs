@@ -4,7 +4,7 @@ using Aml.Services.Ports;
 
 namespace Aml.Services.PublicTextReading.Stages;
 
-internal sealed class StageModelCalls(IStageReader model, BudgetedCalls calls, CancellationToken ct)
+internal sealed class StageModelCalls(IStageReader model, BudgetedCalls calls, SemaphoreSlim oneLook, CancellationToken ct)
 {
     public bool LooksAgain => model.SecondLook is not null;
 
@@ -14,8 +14,16 @@ internal sealed class StageModelCalls(IStageReader model, BudgetedCalls calls, C
     public async Task<StageReaderResult> LookAgainAsync(SecondLookRequest request)
     {
         var (embedding, readAsync, version) = model.SecondLook!;
-        var (result, _) = await calls.TryAsync(StageReaderNames.SecondLook, () => SecondLook.ReadAsync(request, Embed, Ask)).ConfigureAwait(false);
-        return (result ?? SecondLook.Unanswered) with { Version = version };
+        await oneLook.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var (result, _) = await calls.TryAsync(StageReaderNames.SecondLook, () => SecondLook.ReadAsync(request, Embed, Ask)).ConfigureAwait(false);
+            return (result ?? SecondLook.Unanswered) with { Version = version };
+        }
+        finally
+        {
+            oneLook.Release();
+        }
 
         IReadOnlyList<float[]> Embed(IReadOnlyList<string> inputs)
         {

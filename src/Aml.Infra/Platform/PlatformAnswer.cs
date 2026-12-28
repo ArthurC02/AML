@@ -11,7 +11,7 @@ internal static class PlatformAnswer
         try
         {
             var read = answer.Deserialize<T>(PlatformJson.Wire) ?? throw Refused(operation.Name, "$");
-            return NullItem(answer.RootElement, "$", operation.NullableItems) is { } at ? throw Refused(operation.Name, at) : read;
+            return NullItem(answer.RootElement, "$") is { } at ? throw Refused(operation.Name, at) : read;
         }
         catch (JsonException e)
         {
@@ -27,11 +27,11 @@ internal static class PlatformAnswer
 
     public static string N(int i) => i.ToString(CultureInfo.InvariantCulture);
 
-    private static string? NullItem(JsonElement value, string path, string? nullable) => value.ValueKind switch
+    private static string? NullItem(JsonElement value, string path) => value.ValueKind switch
     {
-        JsonValueKind.Object => value.EnumerateObject().Select(p => NullItem(p.Value, $"{path}.{p.Name}", nullable)).FirstOrDefault(at => at is not null),
-        JsonValueKind.Array => value.EnumerateArray().Select((item, i) => item.ValueKind == JsonValueKind.Null && path != nullable
-            ? $"{path}[{N(i)}]" : NullItem(item, $"{path}[{N(i)}]", nullable)).FirstOrDefault(at => at is not null),
+        JsonValueKind.Object => value.EnumerateObject().Select(p => NullItem(p.Value, $"{path}.{p.Name}")).FirstOrDefault(at => at is not null),
+        JsonValueKind.Array => value.EnumerateArray().Select((item, i) => item.ValueKind == JsonValueKind.Null
+            ? $"{path}[{N(i)}]" : NullItem(item, $"{path}[{N(i)}]")).FirstOrDefault(at => at is not null),
         _ => null,
     };
 }

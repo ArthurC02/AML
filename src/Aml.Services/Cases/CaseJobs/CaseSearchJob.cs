@@ -28,7 +28,7 @@ internal sealed record SearchWrite(SettledSearch Settled, SearchWriteIntent? Ear
     public SearchWriteIntent? IntentOf(Dictionary<string, string> updated)
     {
         List<WrittenFile> written = [.. updated.Where(f => !Basis.Files.TryGetValue(f.Key, out var held) || held != f.Value)
-            .Select(f => new WrittenFile(f.Key, DocumentSnapshots.TextHash(f.Value)))];
+            .Select(f => new WrittenFile(f.Key, DocumentRecord.TextHash(f.Value)))];
         return written.Count == 0 ? null : new(Basis.Case.CurrentRevision, [.. written.Union(Earlier?.Files ?? [])]);
     }
 

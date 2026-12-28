@@ -75,8 +75,8 @@ public sealed class AnalysisDataTests : ServiceTestBase
     {
         public bool ReadsDigests => true;
 
-        public Task<IReadOnlyDictionary<string, NewsReading>> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct) =>
-            Task.FromResult<IReadOnlyDictionary<string, NewsReading>>(requests.ToDictionary(r => r.ReadingKey, _ => new NewsReading(null, digests)));
+        public IAsyncEnumerable<(string ReadingKey, NewsReading Reading)> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct) =>
+            requests.Each(_ => new NewsReading(null, digests));
     }
 
     [Fact]

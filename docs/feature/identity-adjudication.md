@@ -254,7 +254,7 @@ The rules: [identity rules: age stated in a source](../domain/identity-rules.md#
 
 The rules, their tables included: [identity rules: values stated in a source](../domain/identity-rules.md#values-stated-in-a-source), [birth date](../domain/identity-rules.md#birth-date-stated-in-a-source) and [gender](../domain/identity-rules.md#gender-stated-in-a-source). `NewsStatedCheck` sets the values written next to the Profile person's names against the customer's. They are read by the [identifier rules](watchlist-and-adverse-information.md#news-digest), not by the news models, which feed no decision.
 
-- Birth date (`STATED_BIRTH_DATE`; 民國70年1月1日生, 70年次 and others): an agreeing date `NEWS_BIRTH_DATE_AGREES`; scattered news dates `NEWS_BIRTH_DATE_AMBIGUOUS`; none agreeing `NEWS_BIRTH_DATE_DIFFERENCE`, recorded alongside row 2 with UNIQUE support; the customer without a birth date gives no code, and the news date is shown. Every form the reader takes writes the date after the name, so the open side judged is the left (`NewsIdentifiers.Read` with `wholeMentions`).
+- Birth date (`STATED_BIRTH_DATE`; 民國70年1月1日生, 70年次 and others): an agreeing date `NEWS_BIRTH_DATE_AGREES`; scattered news dates `NEWS_BIRTH_DATE_AMBIGUOUS`; none agreeing `STATED_BIRTH_DATE_WITHIN_TOLERANCE` within two years, else `NEWS_BIRTH_DATE_DIFFERENCE`, recorded alongside row 2 with UNIQUE support; the customer without a birth date gives no code, and the news date is shown. Every form the reader takes writes the date after the name, so the open side judged is the left (`NewsIdentifiers.Read` with `wholeMentions`).
 - Gender (`STATED_GENDER`): the same gender `NEWS_GENDER_AGREES`; a different one `NEWS_GENDER_DIFFERENCE`, recorded alongside the row's code.
 
 The comparison table has no row for news values: the note and code sit on the 出生日期 and 性別 rows, which keep the status of the Profile's own field. A conflict from the news is therefore named in the summary's 不一致 list (報導年齡, 新聞所載出生日期, 新聞所載性別).
@@ -269,10 +269,10 @@ A Profile can have several attached news files ([extraction](extraction-and-norm
 
 ### Two-year conflict on stated values
 
-The rule, its table included: [identity rules: two-year conflict on stated values](../domain/identity-rules.md#two-year-conflict-on-stated-values). `HardConflictGate` checks it for attached news of a list Profile, a received page (`WEB:` key) and a court judgment (`JY:` key). The differences keep their own codes (`NEWS_BIRTH_DATE_DIFFERENCE`, `AGE_DIFFERENCE_AT_REPORT`) and the conflict is `STATED_DOB_CONFLICT`; a page's birth date within two years is NEUTRAL, PARTIAL, `DOCUMENT_BIRTH_DATE_WITHIN_TOLERANCE`, with no score; a value not compared stays explicitly `AGE_NOT_COMPARABLE` or `SUBJECT_MISSING`.
+The rule, its table included: [identity rules: two-year conflict on stated values](../domain/identity-rules.md#two-year-conflict-on-stated-values). `HardConflictGate` checks it for attached news of a list Profile, a received page (`WEB:` key) and a court judgment (`JY:` key). The differences keep their own codes (`NEWS_BIRTH_DATE_DIFFERENCE`, `AGE_DIFFERENCE_AT_REPORT`) and the conflict is `STATED_DOB_CONFLICT`; a birth date within two years (in attached news every one) is NEUTRAL, PARTIAL, `STATED_BIRTH_DATE_WITHIN_TOLERANCE`, with no score; a value not compared stays explicitly `AGE_NOT_COMPARABLE` or `SUBJECT_MISSING`.
 
 - A birth date is compared by `PartialDate.IsMoreThanYearsApart` at its precision: 67年次 may be two years from 1980-05-20, 66年次 cannot. An age N at the report date stands for the births from the day after the date N + 1 years before up to the date N years before.
-- Why a page and attached news differ within two years: on the synthetic pages agreement would lift 12 same-name strangers, while the conflict side concludes 10 strangers and no customer ([measurement](../plan/poc-delivery-plan.md#received-url-matched-against-the-customer)). On the synthetic list set the conflict concludes 34 pairs, none the same person ([measurement](../plan/poc-delivery-plan.md#synthetic-end-to-end-set)).
+- Why a stated birth date within two years is neutral and no support: on the synthetic pages agreement would lift 12 same-name strangers, while the conflict side concludes 10 strangers and no customer ([measurement](../plan/poc-delivery-plan.md#received-url-matched-against-the-customer)). On the synthetic list set the conflict concludes 34 pairs, none the same person ([measurement](../plan/poc-delivery-plan.md#synthetic-end-to-end-set)).
 - Anonymised is a surname followed by 姓 and any noun (林姓男子) or by a short mark of the news digest (歐陽男); 姓 counts only right after the surname. Masked is a form holding 某, or one whose characters other than ideographs are all masks (歐陽○明).
 - A pending impossible-role conflict (`IMPOSSIBLE_ROLE_AT_REPORTED_EVENT`) beside it does not hold the pair, by the gate's order.
 
@@ -490,7 +490,7 @@ A level key is `GROUP:LEVEL` (`NAME:PARTIAL_FAR`); `FellegiSunter.AllLevels` lis
 |---|---|
 | `STATED_GENDER` (only one gender read across the items) | every item stating that gender |
 | `STATED_BIRTH_DATE` agreeing (`NEWS_BIRTH_DATE_AGREES`) | the items stating a date that agrees with the customer's |
-| `STATED_BIRTH_DATE` differing (`NEWS_BIRTH_DATE_DIFFERENCE`, `DOCUMENT_BIRTH_DATE_WITHIN_TOLERANCE`) | the items stating a date that does not agree |
+| `STATED_BIRTH_DATE` differing (`NEWS_BIRTH_DATE_DIFFERENCE`, `STATED_BIRTH_DATE_WITHIN_TOLERANCE`) | the items stating a date that does not agree |
 | `STATED_BIRTH_DATE` ambiguous, or the customer without a birth date | every item stating a date |
 | `STATED_AGE` | the items with an age of the outcome that stands: a far age for `AGE_DIFFERENCE_AT_REPORT`, a compatible one for `AGE_COMPATIBLE_AT_REPORT`, else one not comparable |
 | `TEMPORAL_ROLE` `AGE_IMPLAUSIBLE_AT_DOCUMENT` | the item the hint read, or the notes |

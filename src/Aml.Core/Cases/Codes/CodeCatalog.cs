@@ -26,7 +26,7 @@ public sealed record CodeEntry(string Code, string Kind, string Name, string Des
 
 public static class CodeCatalog
 {
-    public const string Version = "codes-85";
+    public const string Version = "codes-86";
 
     private const string Sources = "docs/feature/external-sources.md";
     private const string Lookup = Sources + "#the-judgment-lookup-of-a-case";
@@ -153,9 +153,9 @@ public static class CodeCatalog
         ("IDENTITY_REASON", "AGE_DIFFERENCE_AT_REPORT", "報導年齡不符", "新聞所述年齡依報導日期推得的出生區間都與受檢對象的出生日期相差超過 2 年（即年齡相差超過 2 歲；2 月 29 日附近可差一天）；第三階段第 1 列，同類證件相符時為第 2 列，本代碼並列記錄。沒有其他相容的所載值、名單本身也沒有出生日期時，另以 STATED_DOB_CONFLICT 排除。", "StatedAgeCheck.Check", Identity + "#age-stated-in-a-source"),
         ("IDENTITY_REASON", "AGE_NOT_COMPARABLE", "報導年齡無法比對", "新聞有年齡，但缺完整出生日期或報導日期，或年齡是事件當時（時年、歲時）。", "StatedAgeCheck.Check", Identity + "#age-stated-in-a-source"),
         ("IDENTITY_REASON", "NEWS_BIRTH_DATE_AGREES", "新聞所載出生日期相符", "新聞在名單人物姓名旁所載的出生日期與受檢對象相符；名單本身沒有相符的出生日期時是佐證（完整日期 MEDIUM，其餘 LOW），不是直接識別資料。", "NewsStatedCheck.CheckBirthDate", Identity + "#birth-date-and-gender-stated-in-a-source"),
-        ("IDENTITY_REASON", "NEWS_BIRTH_DATE_DIFFERENCE", "新聞所載出生日期不符", "新聞在名單人物姓名旁所載的出生日期都與受檢對象不符；軟衝突，第三階段第 1 列。同類證件相符時為第 2 列，本代碼並列記錄。名單本身的出生日期相符時只顯示，不是不一致。都相差超過 2 年、名單本身沒有出生日期時，另以 STATED_DOB_CONFLICT 排除。", "NewsStatedCheck.CheckBirthDate", Identity + "#birth-date-and-gender-stated-in-a-source"),
+        ("IDENTITY_REASON", "NEWS_BIRTH_DATE_DIFFERENCE", "新聞所載出生日期不符", "新聞在名單人物姓名旁所載的出生日期都與受檢對象不符，且至少一個相差超過 2 年；軟衝突，第三階段第 1 列。同類證件相符時為第 2 列，本代碼並列記錄。名單本身的出生日期相符時只顯示，不是不一致。都相差超過 2 年、名單本身沒有出生日期時，另以 STATED_DOB_CONFLICT 排除。", "NewsStatedCheck.CheckBirthDate", Identity + "#birth-date-and-gender-stated-in-a-source"),
         ("IDENTITY_REASON", "NEWS_BIRTH_DATE_AMBIGUOUS", "新聞所載出生日期分歧", "同一寫法的姓名旁有分散的出生日期，其中之一與受檢對象相符；不是佐證。", "NewsStatedCheck.CheckBirthDate", Identity + "#birth-date-and-gender-stated-in-a-source"),
-        ("IDENTITY_REASON", "DOCUMENT_BIRTH_DATE_WITHIN_TOLERANCE", "來源文件所載出生日期在兩年內", "收到網頁或裁判書在此人姓名旁所載的出生日期與受檢對象不同，但有一個相差未逾 2 年；中性：不是佐證，也不是不一致（收到網頁與裁判書依同一比對）。", "NewsStatedCheck.CheckBirthDate", Identity + "#birth-date-and-gender-stated-in-a-source"),
+        ("IDENTITY_REASON", "STATED_BIRTH_DATE_WITHIN_TOLERANCE", "來源所載出生日期在兩年內", "新聞、收到網頁或裁判書在此人姓名旁所載的出生日期與受檢對象不同，但相差未逾 2 年（名單附帶的新聞須每個日期都是，收到網頁與裁判書有一個即可）；中性：不是佐證，也不是不一致。", "NewsStatedCheck.CheckBirthDate", Identity + "#birth-date-and-gender-stated-in-a-source"),
         ("IDENTITY_REASON", "NEWS_GENDER_AGREES", "新聞所載性別相符", "新聞在名單人物姓名旁所載的性別與受檢對象相同；只顯示，不是佐證。", "NewsStatedCheck.CheckGender", Identity + "#birth-date-and-gender-stated-in-a-source"),
         ("IDENTITY_REASON", "NOTES_BIRTH_DATE_CONFLICT", "名單附註出生日期不符", "名單本身沒有出生日期，名單英文附註在以名單人物完整姓名開頭的句子載明出生日期，且附註中所有出生日期與年份都與受檢對象相差超過 2 年、未載年齡，也沒有相容的新聞所載值，且沒有其他硬衝突規則成立。覆核提示，不自動判定：記在出生日期證據上並列為理由碼，身分依其餘證據判斷（通常 REVIEW），並作為阻止證件直接相符的反面證據（第三階段第 2 列）。2026-12-03 曾決定此碼排除身分，三次獨立審查都構造出被排除的同一人，2026-12-04 撤回。", "ComparedPair.WithNotesBirth", Identity + "#birth-date-stated-in-the-profile-notes"),
         ("IDENTITY_REASON", "DEATH_BEFORE_ACCOUNT_OPENING", "死亡日期早於開戶日期", "受檢對象是客戶且有開戶日期，名單是自然人記錄，名單死亡日期可代表的每一天都早於開戶日期可代表的每一天（缺月或日的部分不排序），沒有高強度佐證，也沒有第一階段規則（已驗證或待驗證）成立：已故者不可能開戶，可能是另一人。排除第三階段第 3、4 列，不是硬衝突，不自動判定 NO_MATCH（在實際案件量測前只作提示）。同類證件相符時不論佐證強度仍會讀取，作為阻止證件直接相符的反面證據。", "IdentityDecisionPolicy.Decide", Identity + "#death-before-account-opening"),

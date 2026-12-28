@@ -46,7 +46,7 @@ public class StatedValueConflictTests
     [InlineData(ListProfile, "張文華（60歲）涉嫌詐欺。", null, 6)]
     [InlineData(ListProfile, "張文華（男，民國60年5月20日生）涉嫌詐欺。另一名張文華（男，民國50年3月3日生）遭通緝。", null, null)]
     [InlineData(ListProfile, "張文華（男，民國70年1月1日生）涉嫌詐欺。另一名張文華（男，民國50年3月3日生）遭通緝。", null, 1)]
-    [InlineData(ListProfile, "張文華（男，民國71年5月20日生）涉嫌詐欺。", null, 1)]
+    [InlineData(ListProfile, "張文華（男，民國71年5月20日生）涉嫌詐欺。", null, 6)]
     [InlineData(ListProfile, "張文華（男，民國70年5月20日生）涉嫌詐欺。張文華（60歲）否認。", "2026-05-20", 1)]
     [InlineData(ListProfile, "張文華（49歲）涉嫌詐欺。", "2026-05-20", 1, "1980-05-20")]
     [InlineData(ListProfile, "張文華（49歲）涉嫌詐欺。", "2026-05-20", 1, "1981-01-01")]
@@ -61,7 +61,7 @@ public class StatedValueConflictTests
     }
 
     [Theory]
-    [InlineData("71年5月20日", DocumentBirthDateWithinTolerance, null, Review)]
+    [InlineData("71年5月20日", StatedBirthDateWithinTolerance, null, Review)]
     [InlineData("71年5月21日", NewsBirthDateDifference, StatedDobConflict, NoMatch)]
     public void A_judgments_stated_birth_date_is_compared_as_a_documents(string born, string detail, string? hard, IdentityDecision decision)
     {
@@ -160,7 +160,7 @@ public class StatedValueConflictTests
     }
 
     [Theory]
-    [InlineData("張文華（男，民國70年1月1日生）涉嫌詐欺。", null, NewsBirthDateDifference, null)]
+    [InlineData("張文華（男，民國70年1月1日生）涉嫌詐欺。張文華（民國50年3月3日生）否認。", null, NewsBirthDateDifference, null)]
     [InlineData("張文華（60歲）涉嫌詐欺。", "2026-03-01", AgeDifferenceAtReport, StatedDobConflict)]
     public void An_agreeing_document_outranks_what_the_news_states(string text, string? on, string alongside, string? hardWithout)
     {

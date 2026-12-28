@@ -22,7 +22,8 @@ public class StatedSourcesTests
     [InlineData("STATED_GENDER", "NEWS_GENDER_DIFFERENCE", "DJ:1#news,DJ:1#news-2", " =張文華（女）涉嫌詐欺。", " =張文華（女）遭起訴。")]
     [InlineData("STATED_BIRTH_DATE", "NEWS_BIRTH_DATE_AGREES", "DJ:1#news", "張文華（民國69年5月20日生）涉嫌詐欺。", "張文華（民國70年1月1日生）遭起訴。")]
     [InlineData("STATED_AGE", "AGE_DIFFERENCE_AT_REPORT", "DJ:1#news-2", "張文華（46歲）涉嫌詐欺。", "張文華（60歲）遭起訴。")]
-    [InlineData("STATED_BIRTH_DATE", "NEWS_BIRTH_DATE_DIFFERENCE", "DJ:1#news,DJ:1#news-3", "張文華（民國70年1月1日生）涉嫌詐欺。", "張文華涉嫌詐欺。", "張文華（民國70年2月1日生）遭起訴。")]
+    [InlineData("STATED_BIRTH_DATE", "NEWS_BIRTH_DATE_DIFFERENCE", "DJ:1#news,DJ:1#news-3", "張文華（民國60年1月1日生）涉嫌詐欺。", "張文華涉嫌詐欺。", "張文華（民國60年2月1日生）遭起訴。")]
+    [InlineData("STATED_BIRTH_DATE", "STATED_BIRTH_DATE_WITHIN_TOLERANCE", "DJ:1#news,DJ:1#news-3", "張文華（民國70年1月1日生）涉嫌詐欺。", "張文華涉嫌詐欺。", "張文華（民國70年2月1日生）遭起訴。")]
     [InlineData("STATED_AGE", "AGE_COMPATIBLE_AT_REPORT", "DJ:1#news-2", "張文華涉嫌詐欺。", "張文華（45歲）遭起訴。")]
     [InlineData("STATED_BIRTH_DATE", "NEWS_BIRTH_DATE_AMBIGUOUS", "DJ:1#news,DJ:1#news-3", "張文華（民國69年5月20日生）涉嫌詐欺。", "張文華涉嫌詐欺。", "張文華（民國50年3月3日生）遭通緝。")]
     public void Each_stated_evidence_names_the_items_its_outcome_rests_on(string group, string detail, string sources, params string[] texts)
@@ -91,8 +92,8 @@ public class StatedSourcesTests
     public void One_article_stating_both_differences_is_one_piece_of_evidence(bool twoArticles, bool lowerThreshold, IdentityDecision decision, string codes)
     {
         NewsItem[] news = twoArticles
-            ? [Item("張文懷（女）涉嫌詐欺。"), Item("張文懷（民國70年5月20日生）遭起訴。")]
-            : [Item("張文懷（女，民國70年5月20日生）涉嫌詐欺。")];
+            ? [Item("張文懷（女）涉嫌詐欺。"), Item("張文懷（民國70年5月20日生）遭起訴。張文懷（民國60年5月20日生）否認。")]
+            : [Item("張文懷（女，民國70年5月20日生）涉嫌詐欺。張文懷（民國60年5月20日生）否認。")];
         var set = lowerThreshold ? FellegiSunterParameters.Default with { Version = "fs-measured-lower", NoMatchAtOrBelow = -7.07 } : FellegiSunterParameters.Default;
         var r = IdentityDecisionPolicy.Decide(Customer(), Profile("張文懷"), news, rules: IdentityRules.Weighing(set));
         Assert.Equal("NAME:PARTIAL_NEAR,STATED_BIRTH_DATE:DIFFERENT,STATED_GENDER:DIFFERENT",

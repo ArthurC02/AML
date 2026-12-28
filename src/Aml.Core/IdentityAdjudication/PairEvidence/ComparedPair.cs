@@ -65,5 +65,6 @@ internal sealed record ComparedPair(CandidatePair Candidate, ComparedEvidence Ev
     }
 
     private bool AStatedValueAgrees() =>
-        Evidence.Values.Any(v => v.Group is EvidenceGroup.StatedAge or EvidenceGroup.StatedBirthDate && v.Status is ComparisonStatus.Exact or ComparisonStatus.Partial);
+        Evidence.Values.Any(v => v.Group is EvidenceGroup.StatedAge or EvidenceGroup.StatedBirthDate && v.Status is ComparisonStatus.Exact or ComparisonStatus.Partial
+            && v.Detail != ReasonCodes.StatedBirthDateWithinTolerance);
 }

@@ -44,7 +44,7 @@ public class SyntheticDocumentCaseTests
         ["stated age: another person AGE_NOT_COMPARABLE"] = 2,
         ["stated birth date: customer NEWS_BIRTH_DATE_AGREES"] = 4,
         ["stated birth date: another person NEWS_BIRTH_DATE_DIFFERENCE"] = 4,
-        ["stated birth date: another person DOCUMENT_BIRTH_DATE_WITHIN_TOLERANCE"] = 4,
+        ["stated birth date: another person STATED_BIRTH_DATE_WITHIN_TOLERANCE"] = 4,
     };
 
     private static readonly Dictionary<string, int> ExpectedLosses = new()

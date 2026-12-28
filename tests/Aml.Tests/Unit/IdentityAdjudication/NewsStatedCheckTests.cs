@@ -21,9 +21,11 @@ public class NewsStatedCheckTests
     [InlineData("張文華（男，民國69年5月20日生）涉嫌詐欺。", "", Direction.Support, Exact, Strength.Medium, NewsBirthDateAgrees, 5)]
     [InlineData("張文華（男，民國69年5月生）涉嫌詐欺。", "", Direction.Support, Partial, Strength.Low, NewsBirthDateAgrees, 5)]
     [InlineData("張文華（男，69年次）涉嫌詐欺。", "", Direction.Support, Partial, Strength.Low, NewsBirthDateAgrees, 5)]
-    [InlineData("張文華（男，民國70年1月1日生）涉嫌詐欺。", "", Direction.Conflict, Conflict, Strength.None, NewsBirthDateDifference, 1)]
+    [InlineData("張文華（男，民國70年1月1日生）涉嫌詐欺。", "", Direction.Neutral, Partial, Strength.None, StatedBirthDateWithinTolerance, 6)]
+    [InlineData("張文華（男，民國71年5月20日生）涉嫌詐欺。", "", Direction.Neutral, Partial, Strength.None, StatedBirthDateWithinTolerance, 6)]
+    [InlineData("張文華（男，民國71年5月21日生）涉嫌詐欺。", "1980-05-20", Direction.Neutral, Uncertain, Strength.None, NewsBirthDateDifference, 4)]
     [InlineData("張文華（男，民國69年5月20日生）涉嫌詐欺。", "1980-05-20", Direction.Neutral, Exact, Strength.None, NewsBirthDateAgrees, 4)]
-    [InlineData("張文華（男，民國70年1月1日生）涉嫌詐欺。", "1980-05-20", Direction.Neutral, Uncertain, Strength.None, NewsBirthDateDifference, 4)]
+    [InlineData("張文華（男，民國70年1月1日生）涉嫌詐欺。", "1980-05-20", Direction.Neutral, Partial, Strength.None, StatedBirthDateWithinTolerance, 4)]
     [InlineData("張文華（男，民國69年5月20日生）涉嫌詐欺。", "1979-01-01", Direction.Neutral, Exact, Strength.None, NewsBirthDateAgrees, 4)]
     [InlineData("張文華（男，民國69年5月20日生）涉嫌詐欺。", "1970-01-02", Direction.Support, Exact, Strength.Medium, NewsBirthDateAgrees, null)]
     [InlineData("張文華（男，民國69年5月20日生）涉嫌詐欺。另一名張文華（男，民國50年3月3日生）遭通緝。", "", Direction.Neutral, Exact, Strength.None, NewsBirthDateAmbiguous, 6)]
@@ -58,14 +60,12 @@ public class NewsStatedCheckTests
         Assert.Equal((null, Review), (r.HardConflict, r.Decision));
     }
 
-    [Theory]
-    [InlineData("張文華（男，民國70年1月1日生）涉嫌詐欺。", "新聞所載出生日期 1981-01-01；客戶出生日期 1980-05-20")]
-    [InlineData("張文華（男，民國70年1月1日生）涉嫌詐欺。|張文華（男，民國50年1月1日生）涉嫌詐欺。", "新聞所載出生日期 1981-01-01、1961-01-01；客戶出生日期 1980-05-20")]
-    public void A_near_birth_date_is_the_reason_of_row_1_and_keeps_a_far_one_from_concluding(string texts, string note)
+    [Fact]
+    public void A_near_birth_date_keeps_a_far_one_beside_it_from_concluding_and_the_far_one_stays_a_difference()
     {
-        var r = IdentityDecisionPolicy.Decide(Customer(), Listed(), Items(texts));
+        var r = IdentityDecisionPolicy.Decide(Customer(), Listed(), Items("張文華（男，民國70年1月1日生）涉嫌詐欺。|張文華（男，民國50年1月1日生）涉嫌詐欺。"));
         var e = r.Evidence[EvidenceGroup.StatedBirthDate];
-        Assert.Equal((Conflict, NewsBirthDateDifference, note), (e.Status, e.Detail, e.Note));
+        Assert.Equal((Conflict, NewsBirthDateDifference, "新聞所載出生日期 1981-01-01、1961-01-01；客戶出生日期 1980-05-20"), (e.Status, e.Detail, e.Note));
         Assert.Equal((null, Review, 1, NewsBirthDateDifference), (r.HardConflict, r.Decision, r.Stage3Row, r.ReasonCodes[0]));
         Assert.Equal(StatedDobConflict, IdentityDecisionPolicy.Decide(Customer(), Listed(), Undated("張文華（男，民國50年1月1日生）涉嫌詐欺。")).HardConflict);
     }

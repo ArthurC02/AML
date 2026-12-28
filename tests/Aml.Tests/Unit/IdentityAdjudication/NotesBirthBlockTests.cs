@@ -41,6 +41,15 @@ public class NotesBirthBlockTests
         Assert.EndsWith("相差逾 2 年；未自動判定，請覆核", IdentityDecisionPolicy.Decide(Holder, Held(Notes(text))).Evidence[EvidenceGroup.DateOfBirth].Note, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("張文華（1981年1月1日生）涉嫌詐欺。", ProbableMatch)]
+    [InlineData("張文華（1980年5月20日生）涉嫌詐欺。", Match)]
+    public void A_near_birth_date_in_the_news_does_not_hide_a_far_one_in_the_notes(string news, IdentityDecision decision)
+    {
+        var r = IdentityDecisionPolicy.Decide(Holder, Held(Born1950), News(news));
+        Assert.Equal((decision, decision != Match), (r.Decision, r.ReasonCodes.Contains(NotesBirthDateConflict)));
+    }
+
     public static TheoryData<ProfileNotes, string[], bool, string?> NotesRead() => new()
     {
         { Charged, [], false, null },

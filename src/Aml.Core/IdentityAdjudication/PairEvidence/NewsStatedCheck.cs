@@ -37,7 +37,7 @@ public static class NewsStatedCheck
         var profileAgrees = EvidenceBuilder.DateOfBirthEvidence(subject, profile).IsSupport;
         var note = EvidenceNoteWords.NewsBirthDatesBeside(written, dob);
         if (BirthDateComparison.AgreedPrecision(dob, stated) is not { } precision)
-            return Differing(profileAgrees, withinTolerance: profile.ProfileKey.IsOfDocument && stated.Exists(Near)) with { Note = note, Sources = SourcesStating(news, Differs) };
+            return Differing(profileAgrees, withinTolerance: profile.ProfileKey.IsOfDocument ? stated.Exists(Near) : stated.TrueForAll(Near)) with { Note = note, Sources = SourcesStating(news, Differs) };
         return BirthDateComparison.AreScattered(stated)
             ? Neutral(StatusAt(precision), ReasonCodes.NewsBirthDateAmbiguous) with { Note = note, Sources = SourcesStating(news, _ => true) }
             : Agreeing(precision, profileAgrees) with { Note = note, Sources = SourcesStating(news, dob.AgreesWith) };
@@ -45,9 +45,9 @@ public static class NewsStatedCheck
 
     private static Evidence Differing(bool profileAgrees, bool withinTolerance)
     {
-        if (profileAgrees) return Neutral(ComparisonStatus.Uncertain, ReasonCodes.NewsBirthDateDifference);
-        return withinTolerance
-            ? Neutral(ComparisonStatus.Partial, ReasonCodes.DocumentBirthDateWithinTolerance)
+        if (withinTolerance) return Neutral(ComparisonStatus.Partial, ReasonCodes.StatedBirthDateWithinTolerance);
+        return profileAgrees
+            ? Neutral(ComparisonStatus.Uncertain, ReasonCodes.NewsBirthDateDifference)
             : new(EvidenceGroup.StatedBirthDate, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.NewsBirthDateDifference);
     }
 

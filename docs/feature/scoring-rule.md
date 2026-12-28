@@ -24,7 +24,7 @@ The rules decide and the score accounts for the evidence (user, 2026-12-07; [the
 | a far birth date the Profile notes state (`NOTES_BIRTH_DATE_CONFLICT`) | no points; note `SCORE_CAPPED_NOTES_BIRTH_DATE_CONFLICT` |
 | a Profile date of death before the customer's account opening (`DEATH_BEFORE_ACCOUNT_OPENING`) | no points; note `SCORE_CAPPED_DEATH_BEFORE_ACCOUNT_OPENING` (read from the pair's reason codes: no evidence group carries it) |
 | a Profile full DOB exactly 11 years from the customer's on the same month and day (`DOB_CALENDAR_YEAR_PATTERN`) | no points; note `SCORE_CAPPED_DOB_CALENDAR_YEAR_PATTERN` |
-| stated age, birth date, gender in a source | rows at most MEDIUM, times the source's reliability; a difference is a negative row; a page birth date within two years (`DOCUMENT_BIRTH_DATE_WITHIN_TOLERANCE`) is neutral, 0 |
+| stated age, birth date, gender in a source | rows at most MEDIUM, times the source's reliability; a difference is a negative row; a stated birth date within two years (`STATED_BIRTH_DATE_WITHIN_TOLERANCE`) is neutral, 0 |
 | entity records | rows from `ENTITY_IDENTIFIER` (an equal number +40, as an identification); note `SCORE_CAPPED_ENTITY_RECORD` until an entity Golden Case, also beside a MATCH: the note marks the record type, whose points no Golden Case checks; an equal valid registration or IMO number concludes by its own rule ([direct entity identifier match](identity-adjudication.md#direct-entity-identifier-match)), not by the points |
 | the match weight | not part of the score: a rule that may decide under guards ([calibration weight](identity-adjudication.md#calibration-weight)) |
 | retrieval score (BM25, n-gram, RRF) | not scored: ranks candidates only |
@@ -103,7 +103,7 @@ One factor per kind of source, applied to stated identity values and to conditio
 | stated birth dates and dated age all more than two years apart, no Profile DOB (validated hard rule, 2026-11-27) | `STATED_DOB_CONFLICT` | veto listed |
 | a birth date the Profile notes state for the person more than two years apart, no Profile DOB (a review note) | `NOTES_BIRTH_DATE_CONFLICT` | 0, note `SCORE_CAPPED_NOTES_BIRTH_DATE_CONFLICT` |
 | customer under 14 at a dated document naming the person as accused or officer (advisory, 2026-11-27) | `AGE_IMPLAUSIBLE_AT_DOCUMENT` | 0: a weight would be a new unapproved one; the hint is for the reviewer |
-| a received page's stated birth date within two years, not equal | `DOCUMENT_BIRTH_DATE_WITHIN_TOLERANCE` | 0 (neutral) |
+| a stated birth date within two years, not equal | `STATED_BIRTH_DATE_WITHIN_TOLERANCE` | 0 (neutral) |
 | DOCUMENT conflict (pending hard rule) | `DOCUMENT_IDENTITY_CONFLICT` | −40 |
 | stated age or birth date differs | `AGE_DIFFERENCE_AT_REPORT` / `NEWS_BIRTH_DATE_DIFFERENCE` | −8 × reliability |
 | NAME: romanised names agree, complete Chinese-character names differ (pending signal) | `NATIVE_NAME_CONFLICT` | −15 × the record's reliability |

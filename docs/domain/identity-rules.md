@@ -187,7 +187,7 @@ The customer's date of birth against the Profile's own date-of-birth field (user
 - A conflict needs every Profile date of birth to be more than two years from the customer's.
 - Agreeing with one of many or scattered Profile dates of birth (three or more values, or a span of more than two years) is no rare coincidence: it is neutral and never support.
 - A conflict with all of scattered Profile dates of birth is held at REVIEW by the source-quality downgrade.
-- The tolerance applies only to the Profile's own date-of-birth field; a birth date or age stated in a source keeps its own rules.
+- Within two years counts as support only in the Profile's own date-of-birth field; a birth date stated in a source within two years is [neutral](#birth-date-stated-in-a-source).
 
 ### The calendar pattern
 
@@ -204,7 +204,7 @@ The customer's date of birth against the Profile's own date-of-birth field (user
 
 - A birth date the Profile's own notes state for the person, more than two years from the customer's, is a review note that concludes nothing: it is no rule of the gate and never gives NO_MATCH.
 - It blocks every automatic MATCH: the direct matches and the match weight.
-- It is recorded only when the customer has a birth date, the Profile has none of its own and is a person, no age or birth date a text states is compatible, and no rule of the gate, validated or pending, fires.
+- It is recorded only when the customer has a birth date, the Profile has none of its own and is a person, no age a text states is compatible and no birth date it states agrees (one only within two years hides nothing), and no rule of the gate, validated or pending, fires.
 - It is recorded only for a sentence that gives the birth date to the person by a whole name of two words or more; a pronoun, a one-word alias or a label alone gives nothing.
 - It is recorded only when nothing in the notes may fit the customer: every birth date any birth sentence holds is more than two years off, no year anywhere in the notes is within two years of the customer's birth year, and the notes state no age.
 - The reading that blocks is deliberately generous: when in doubt it reads a birth date and blocks, since its only effect is PROBABLE_MATCH instead of MATCH.
@@ -220,7 +220,7 @@ The customer's date of birth against the Profile's own date-of-birth field (user
 - Its agreement is at most MEDIUM, scaled by the source's reliability, and it is never a direct identifier.
 - It does not count twice when the Profile's own field says the same.
 - A difference is a soft conflict that never takes a pair below REVIEW, save the [two-year conflict on stated values](#two-year-conflict-on-stated-values).
-- A stated birth date, gender or age that differs from the customer's blocks every automatic MATCH: the direct matches and the match weight. A received page's birth date within two years is neutral and blocks nothing.
+- A stated birth date, gender or age that differs from the customer's blocks every automatic MATCH: the direct matches and the match weight. A birth date within two years is neutral and blocks nothing: in attached news when every stated date is that near, on a received page or a judgment when one is (user, 2026-12-28: 「之前有說過相差兩年內可以視為同一人」).
 - The values are read by fixed rules, not by a model, beside a mention of a Profile name form by the rule of [age stated in a source](#age-stated-in-a-source), in either case (JOHN SMITH（1980年1月1日生）); a form an apostrophe-like mark touches is read but never concludes (O'Connor for Connor, 'John Smith'（男，1980年1月1日生）), one in quotation marks is read as the bare one (「John Smith」（男，1980年1月1日生）), and a shorter form inside an occurrence that is no mention is read as itself (Smith in McJohn Smith gives the loose values, no full-form value, Smith being one word); the full forms are read where the mention set over all the Profile's names keeps them.
 - A place in a text, in either script, is a searched name exactly when the [name comparison](#names) calls the two the same name and the text does not also hold the searched name itself in other characters: 张文华 is 張文華, 後文華 is not 后文華, and 鍾大明 beside 鐘大明 is somebody else (user, 2026-12-27).
 - A nationality or residence written next to the name is shown and never compared.
@@ -261,6 +261,7 @@ The customer's date of birth against the Profile's own date-of-birth field (user
 | a stated date agrees | not support | support one level below a Profile field: MEDIUM for a full date on both sides, else LOW |
 | a stated date agrees | support | neutral: the same fact told twice is one piece of evidence |
 | a stated date agrees, but the stated dates are scattered (three or more, or over two years apart) | any | neutral: several people written the same way |
+| no stated date agrees, none further than two years off | any | neutral: no support and no difference |
 | no stated date agrees | not support | conflict, stage 3 row 1, REVIEW; every one more than two years off and no Profile date of birth: the [two-year conflict](#two-year-conflict-on-stated-values) |
 | no stated date agrees | support | neutral, uncertain: two sources disagree with each other, not with the customer |
 | the customer has no birth date | any | neutral, the customer's side missing |
@@ -305,7 +306,7 @@ What attached news of a list Profile, or a received page, states next to the nam
 | every comparable value (each stated birth date; the age at the report date) more than two years off, the Profile with no date of birth of its own and no HIGH or UNIQUE support | the values' own differences | hard conflict, the stated-value conflict: NO_MATCH |
 | the same, but the Profile has a date of birth (which, reaching the check, agrees with the customer's exactly or within two years) | the values' own rules: the age a conflict, the birth date neutral | stage 3: the text may be about someone else |
 | the same, but HIGH or UNIQUE support for the pair | the values' own rules | stage 3 row 2, the difference recorded alongside |
-| a birth date not equal but within two years | attached news: a conflict, row 1; a received page: neutral | stage 3; blocks the conflict |
+| a birth date not equal but within two years | neutral; in attached news beside a date further off: a conflict, row 1 | stage 3; blocks the conflict |
 | an age compatible, or an equal birth date | the values' own rules | stage 3; blocks the conflict |
 | an age not comparable, or no customer date of birth | not compared | nothing changes |
 

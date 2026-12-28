@@ -31,9 +31,9 @@ public class NewsStatedScoreTests
         var r = IdentityDecisionPolicy.Decide(Subject(Born), IdentificationProfile, [News("張文華（男，民國70年1月1日生）涉嫌詐欺。")]);
 
         var e = r.Evidence[EvidenceGroup.StatedBirthDate];
-        Assert.Equal((Direction.Neutral, Partial, Strength.None, ReasonCodes.DocumentBirthDateWithinTolerance), (e.Direction, e.Status, e.Strength, e.Detail));
+        Assert.Equal((Direction.Neutral, Partial, Strength.None, ReasonCodes.StatedBirthDateWithinTolerance), (e.Direction, e.Status, e.Strength, e.Detail));
         Assert.Equal((6, ReasonCodes.NoNonPrerequisiteSupport), (r.Stage3Row, r.ReasonCodes[0]));
         Assert.All(ScoringRule.Identity(r, entityRecord: false, SourceKind.AllowlistedNews).Items, i => Assert.Equal(0m, i.Points));
-        Assert.Equal(1, IdentityDecisionPolicy.Decide(Subject(Born), Profile(), [News("張文華（男，民國70年1月1日生）涉嫌詐欺。")]).Stage3Row);
+        Assert.Equal(6, IdentityDecisionPolicy.Decide(Subject(Born), Profile(), [News("張文華（男，民國70年1月1日生）涉嫌詐欺。")]).Stage3Row);
     }
 }

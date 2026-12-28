@@ -55,6 +55,15 @@ public class DirectDocumentMatchTests
         if (group is { } g) Assert.Equal(detail, r.Evidence[g].Detail);
     }
 
+    [Theory]
+    [InlineData(false, "張文華（1982年5月20日生）", Match)]
+    [InlineData(true, "張文華（1982年5月20日生）", Match)]
+    [InlineData(false, "張文華（1982年5月21日生）", ProbableMatch)]
+    [InlineData(true, "張文華（1982年5月21日生）", ProbableMatch)]
+    [InlineData(false, "張文華（1982年5月20日生）。張文華（1982年5月21日生）", ProbableMatch)]
+    public void A_birth_date_the_news_states_blocks_only_when_more_than_two_years_off(bool profileAgrees, string news, IdentityDecision decision) =>
+        Assert.Equal(decision, IdentityDecisionPolicy.Decide(Holder, Held with { DatesOfBirth = profileAgrees ? [Born] : [] }, News(news)).Decision);
+
     private static SourceProfile Numbered(string number) => Held with { Identifications = [Passport with { Number = number }] };
 
     public static TheoryData<string, ScreenedSubject, SourceProfile, string?, IdentityDecision, int?, string?, string?> Blocked { get; } = new()

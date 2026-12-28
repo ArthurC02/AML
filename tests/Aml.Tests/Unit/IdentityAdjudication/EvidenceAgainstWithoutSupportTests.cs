@@ -62,7 +62,15 @@ public class EvidenceAgainstWithoutSupportTests
     public void Differences_that_all_come_from_one_document_keep_the_pair_at_REVIEW()
     {
         var set = FellegiSunterParameters.Default with { Version = "fs-measured-lower", NoMatchAtOrBelow = -7.07 };
-        var r = IdentityDecisionPolicy.Decide(Subject, OtherName, [Item("張文懷（女，民國70年5月20日生）涉嫌詐欺。")], rules: IdentityRules.Weighing(set));
+        var r = IdentityDecisionPolicy.Decide(Subject, OtherName, [Item("張文懷（女，民國70年5月20日生）涉嫌詐欺。張文懷（民國60年5月20日生）否認。")], rules: IdentityRules.Weighing(set));
         Assert.Equal((Review, (true, true)), (r.Decision, Notes(r)));
+    }
+
+    [Fact]
+    public void A_near_birth_date_adds_nothing_to_a_gender_difference_from_another_document()
+    {
+        var set = FellegiSunterParameters.Default with { Version = "fs-measured-lower", NoMatchAtOrBelow = -7.07 };
+        var r = IdentityDecisionPolicy.Decide(Subject, OtherName, [Item("張文懷（女）涉嫌詐欺。"), Item("張文懷（民國70年5月20日生）遭起訴。")], rules: IdentityRules.Weighing(set));
+        Assert.Equal((Review, -4.65), (r.Decision, Math.Round(r.MatchWeight!.Total, 3)));
     }
 }

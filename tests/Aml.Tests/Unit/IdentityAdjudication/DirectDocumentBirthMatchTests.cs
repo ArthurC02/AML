@@ -102,7 +102,7 @@ public class DirectDocumentBirthMatchTests
         var (s, p) = (S with { Identification = type is null ? null : new(type, "24536817", "TW") }, Holding());
         var r = IdentityDecisionPolicy.Decide(s, p, [], TestDates.AsOf, IdentityRules.Weighing(NoThresholds));
         Assert.Equal((Review, Row5), (r.Decision, r.Stage3Row));
-        var agree = DecisionContrast.Of(r, new(s, p, [], TestDates.AsOf), IdentityRules.Weighing(NoThresholds)).Where(c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
+        var agree = DecisionContrast.Of(r, new(s, p, [], TestDates.AsOf), IdentityRules.Weighing(NoThresholds)).Where(c => c is { Field: EvidenceGroup.IdentityDocument, Assumption: Assumption.Agree });
         Assert.Equal(said ? [(Match, null, Rule, $"若同類證件相符：身分判斷為證件與完整出生日期直接相符 {Rule}（MATCH）")] : [],
             agree.Select(c => (c.Decision, c.Stage3Row, c.ReasonCode, c.Text)));
     }

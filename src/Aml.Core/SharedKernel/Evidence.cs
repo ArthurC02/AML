@@ -2,7 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 namespace Aml.Core.SharedKernel;
 
-public enum EvidenceGroup { Name, Gender, Nationality, DateOfBirth, Document, OtherIdentifier, Employment, Relationship, CompanyAssociation, Address, StatedAge, TemporalRole, EntityIdentifier, StatedBirthDate, StatedGender }
+public enum EvidenceGroup { Name, Gender, Nationality, DateOfBirth, IdentityDocument, OtherIdentifier, Employment, Relationship, CompanyAssociation, Address, StatedAge, TemporalRole, EntityIdentifier, StatedBirthDate, StatedGender }
 
 public enum Direction { Prerequisite, Support, Conflict, Neutral }
 

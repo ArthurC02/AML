@@ -20,7 +20,7 @@ public abstract class FetchedPagesTestBase : ServiceTestBase
     protected readonly Dictionary<string, (HttpStatusCode Status, string Type, byte[] Body)> _web = new(StringComparer.Ordinal);
     protected readonly WebStub _stub;
     protected readonly PoliteFetcher _fetcher;
-    protected readonly List<(DocumentId DocumentId, int Pieces, PageJudgmentStatus Status)> _judgments = [];
+    protected readonly List<(DocumentId DocumentId, int Pieces, PageAssessmentStatus Status)> _assessments = [];
 
     protected FetchedPagesTestBase()
     {
@@ -34,9 +34,9 @@ public abstract class FetchedPagesTestBase : ServiceTestBase
 
     protected LocalDocuments Documents() => new(_documents, new WebPages(_fetcher).FetchAsync, _clock);
 
-    protected LocalDocuments Judged(IPageJudge judge) =>
-        new(_documents, new WebPages(_fetcher).FetchAsync, _clock, pageJudge: judge,
-            observeJudgment: page => _judgments.Add((page.DocumentId, page.PiecesAsked, page.Judgment.Status)));
+    protected LocalDocuments Assessed(IPageAssessor assessor) =>
+        new(_documents, new WebPages(_fetcher).FetchAsync, _clock, pageAssessor: assessor,
+            observeAssessment: page => _assessments.Add((page.DocumentId, page.PiecesAsked, page.Assessment.Status)));
 
     protected CaseAnalysisJob Analyses() => TestCases.AnalysisJob(_db, _caseService);
 
@@ -50,14 +50,14 @@ public abstract class FetchedPagesTestBase : ServiceTestBase
     }
 }
 
-public sealed class RecordingPageJudge(PageJudgeAnswer? answer, Action<TimeSpan>? onCall = null) : IPageJudge
+public sealed class RecordingPageAssessor(PageAssessorAnswer? answer, Action<TimeSpan>? onCall = null) : IPageAssessor
 {
     public List<string> Sent { get; } = [];
     public List<TimeSpan> Limits { get; } = [];
 
     public string Version => "fake:0123456789ab";
 
-    public Task<PageJudgeAnswer?> JudgeAsync(string text, TimeSpan timeout, CancellationToken ct)
+    public Task<PageAssessorAnswer?> AssessAsync(string text, TimeSpan timeout, CancellationToken ct)
     {
         Sent.Add(text);
         Limits.Add(timeout);

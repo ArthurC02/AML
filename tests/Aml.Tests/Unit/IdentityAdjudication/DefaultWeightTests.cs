@@ -49,7 +49,7 @@ public class DefaultWeightTests
         Evidence[] evidence =
         [
             new(Name, Direction.Prerequisite, Exact), new(EvidenceGroup.Gender, Direction.Prerequisite, Conflict), new(Nationality, Direction.Prerequisite, Exact),
-            new(DateOfBirth, Direction.Support, Exact, Strength.Medium), new(EvidenceGroup.Document, Direction.Conflict, Conflict), new(EvidenceGroup.Address, Direction.Neutral, Uncertain),
+            new(DateOfBirth, Direction.Support, Exact, Strength.Medium), new(EvidenceGroup.IdentityDocument, Direction.Conflict, Conflict), new(EvidenceGroup.Address, Direction.Neutral, Uncertain),
         ];
         var expected = Math.Log2(0.7840165721761884 / 0.2805881848580983) + Math.Log2(0.004346926102256262 / 0.13647381178206344) + Math.Log2(0.5174506828528073 / 0.9956803455723542);
         var s = WeighedCustomer() with { DateOfBirth = null, Nationalities = [] };

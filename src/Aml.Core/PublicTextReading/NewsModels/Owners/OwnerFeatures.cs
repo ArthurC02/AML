@@ -58,8 +58,8 @@ internal sealed class OwnerFeatures
         var carried = mine.Except(direct).ToArray();
         var checks = a.Calls.Where(q => !q.First).ToArray();
         var places = Lines.Select((s, j) => (s, j)).Where(z => a.Has(z.s)).Select(z => z.j).ToList();
-        float[] flags = [Flag(!roster.ProfileMode),Flag(a.Suspect), Flag(a.People.Any(e => e.Organisation)), Flag(a.People.Any(e => e.Party == NamedPersons.NewsParty.Victim)),
-            Flag(a.People.Any(e => e.Party == NamedPersons.NewsParty.Official)), Count(a.Forms.Count), Count(a.People.Sum(e => e.Mentions)), Count(places.Count), Count(mine.Length),
+        float[] flags = [Flag(!roster.ProfileMode),Flag(a.Suspect), Flag(a.People.Any(e => e.Organisation)), Flag(a.People.Any(e => e.Party == NamedPersons.NewsPartyRole.Victim)),
+            Flag(a.People.Any(e => e.Party == NamedPersons.NewsPartyRole.Official)), Count(a.Forms.Count), Count(a.People.Sum(e => e.Mentions)), Count(places.Count), Count(mine.Length),
             Count(direct.Length), Count(carried.Length), Count(checks.Length), Count(Nodes.Count), Count(Interested.Count), Count(Lines.Count), Flag(roster.TableRows), Flag(roster.Release),
             Flag(a.People.Count == 0)];
         return new(this, a, peers, mine, direct, carried, checks, places, flags);

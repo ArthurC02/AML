@@ -132,15 +132,15 @@ public static class FoundPages
     {
         { Status: not DocumentStatus.Read } => DocumentOutcome.DocumentNotRead,
         _ when !PageHosts.Allowed(document.FinalUrl ?? document.Url, entries) => DocumentOutcome.PageOffAllowlist,
-        { PageJudgment: { Status: PageJudgmentStatus.Judged, Tier: PageTier.NotNegative } } => DocumentOutcome.JudgedNotNegative,
+        { PageAssessment: { Status: PageAssessmentStatus.Assessed, Tier: PageTier.NotNegative } } => DocumentOutcome.AssessedNotNegative,
         _ => DocumentOutcome.Pinned,
     };
 
     public static SearchResult Settle(SearchResult result, DocumentRecord? document, IReadOnlyCollection<string> entries) => result with
     {
         DocumentStatus = document?.Status,
-        JudgmentStatus = document?.PageJudgment?.Status,
-        Tier = document?.PageJudgment?.Tier,
+        AssessmentStatus = document?.PageAssessment?.Status,
+        Tier = document?.PageAssessment?.Tier,
         Use = document is null ? DocumentOutcome.DocumentNotRead : Use(document, entries),
     };
 

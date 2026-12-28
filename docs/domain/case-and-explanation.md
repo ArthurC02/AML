@@ -100,7 +100,7 @@ Per pair:
 
 - why it is an alert: the alert's number, the screened subject (customer or related party, with the name), the Profile with its key and main name, the names the candidate table matched, whether the candidate table marks it RCA, the list categories, whether news is attached, and the source conditions, which say why the flags or the category were used;
 - the [comparison table](#the-comparison-table);
-- the related parties named by the bank data and by the Profile;
+- the relationships the bank data and the Profile name;
 - the evidence, conflicts, unknown fields and reason codes;
 - [what would change the decision](#what-would-change-the-decision);
 - the source conditions, the Article 22 recommendation and the pending verifications;

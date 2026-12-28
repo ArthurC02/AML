@@ -16,7 +16,7 @@ public class DocumentCandidateTests
 {
     private static readonly DocumentId DocumentId = Id;
 
-    private static DocumentPerson Person(string name, string[] forms, NewsParty? party = null, LegalStage stage = LegalStage.Alleged,
+    private static DocumentPerson Person(string name, string[] forms, NewsPartyRole? party = null, LegalStage stage = LegalStage.Alleged,
         PersonReadBy readBy = PersonReadBy.RuleRead) =>
         new(ProfileKey.Of($"WEB:{DocumentId}-1"), name, forms, [], party, [], [], null, [], null, stage, stage == LegalStage.Unknown ? null : StageBasis.Keyword, [], readBy);
 
@@ -61,8 +61,8 @@ public class DocumentCandidateTests
     public void A_web_key_finds_the_document_that_holds_its_person_or_firm()
     {
         var otherId = DocumentId.Parse("fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210");
-        var judged = new PageJudgment(PageJudgmentStatus.Judged, PageCategory.Crime, false, PageTier.Key, [new PageParty("鼎盛資產管理公司", PagePartyKind.Firm)], "test:0123456789ab");
-        var firmDocument = Document("y") with { DocumentId = otherId, Persons = null, PageJudgment = judged };
+        var assessed = new PageAssessment(PageAssessmentStatus.Assessed, PageCategory.Crime, false, PageTier.Key, [new PageParty("鼎盛資產管理公司", PagePartyKind.Firm)], "test:0123456789ab");
+        var firmDocument = Document("y") with { DocumentId = otherId, Persons = null, PageAssessment = assessed };
         var personDocument = Document("x") with { Persons = [Person("王大明", ["王大明"])] };
         var input = Input(personDocument) with { Documents = [firmDocument, personDocument] };
 
@@ -83,13 +83,13 @@ public class DocumentCandidateTests
     }
 
     [Theory]
-    [InlineData(PersonReadBy.RuleRead, NewsParty.Victim, LegalStage.Alleged, "STAGE_SECOND_LOOK_CONFIRMED", "NOT_HIT", "STAGE_SECOND_LOOK_CONFIRMED,DOCUMENT_PERSON_NOT_SUSPECT")]
-    [InlineData(PersonReadBy.RuleRead, NewsParty.Official, LegalStage.Convicted, "STAGE_SECOND_LOOK_CONFIRMED", "UNKNOWN", "STAGE_SECOND_LOOK_CONFIRMED,DOCUMENT_ROLE_AGAINST_CONVICTION")]
-    [InlineData(PersonReadBy.ModelRead, NewsParty.Official, LegalStage.Convicted, "", "HIT", "")]
-    [InlineData(PersonReadBy.ModelRead, NewsParty.Victim, LegalStage.Alleged, "", "HIT", "")]
+    [InlineData(PersonReadBy.RuleRead, NewsPartyRole.Victim, LegalStage.Alleged, "STAGE_SECOND_LOOK_CONFIRMED", "NOT_HIT", "STAGE_SECOND_LOOK_CONFIRMED,DOCUMENT_PERSON_NOT_SUSPECT")]
+    [InlineData(PersonReadBy.RuleRead, NewsPartyRole.Official, LegalStage.Convicted, "STAGE_SECOND_LOOK_CONFIRMED", "UNKNOWN", "STAGE_SECOND_LOOK_CONFIRMED,DOCUMENT_ROLE_AGAINST_CONVICTION")]
+    [InlineData(PersonReadBy.ModelRead, NewsPartyRole.Official, LegalStage.Convicted, "", "HIT", "")]
+    [InlineData(PersonReadBy.ModelRead, NewsPartyRole.Victim, LegalStage.Alleged, "", "HIT", "")]
     [InlineData(PersonReadBy.RuleRead, null, LegalStage.Unknown, "STAGE_READERS_DISAGREE", "UNKNOWN", "STAGE_READERS_DISAGREE")]
     public void A_document_person_s_condition_is_the_stage_the_reading_gave_and_a_role_word_the_rules_read_that_is_no_suspect_s_raises_none(
-        PersonReadBy readBy, NewsParty? party, LegalStage stage, string stageCodes, string status, string codes)
+        PersonReadBy readBy, NewsPartyRole? party, LegalStage stage, string stageCodes, string status, string codes)
     {
         var person = Person("王大明", ["王大明"], party, stage, readBy);
 
@@ -127,13 +127,13 @@ public class DocumentCandidateTests
     public void A_victim_s_or_an_official_s_word_concludes_not_hit_at_every_stage_but_a_conviction(
         LegalStage stage, string suspect, string victim, string witness, string official, string noParty)
     {
-        string Read(NewsParty? party)
+        string Read(NewsPartyRole? party)
         {
             var person = Person("張文華", ["張文華"], party, stage);
             var c = Assert.Single(SourceConditions.FromDocument(person, DocumentCandidates.Profile(person), person.ReadByTheRules("張文華出席。")));
             return $"{EnumCodes.Code(c.Status)} {string.Join(",", c.ReasonCodes)}";
         }
         Assert.Equal([suspect, victim, witness, official, noParty],
-            new[] { Read(NewsParty.Suspect), Read(NewsParty.Victim), Read(NewsParty.Witness), Read(NewsParty.Official), Read(null) });
+            new[] { Read(NewsPartyRole.Suspect), Read(NewsPartyRole.Victim), Read(NewsPartyRole.Witness), Read(NewsPartyRole.Official), Read(null) });
     }
 }

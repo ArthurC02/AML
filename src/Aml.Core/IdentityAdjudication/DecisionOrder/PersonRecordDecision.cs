@@ -37,7 +37,7 @@ internal sealed class PersonRecordDecision
     private IdentityResult? HeldForSuspectRecord() =>
         pair.Profile.HasSuspectDateOfDeath()
         || !pair.Subject.IsEntity && pair.Profile.DeceasedFlagContradictsDate()
-        || pair.Candidate.Ids.Suspect && !pair.Evidence.Conflicts(EvidenceGroup.Document)
+        || pair.Candidate.Ids.Suspect && !pair.Evidence.Conflicts(EvidenceGroup.IdentityDocument)
             ? IdentityResult.HeldForSuspectRecord(pair.Evidence, NotesBirthCode()) : null;
 
     private IdentityResult? DirectIdentificationMatch() =>
@@ -50,7 +50,7 @@ internal sealed class PersonRecordDecision
     {
         if (!DirectDocumentBirthMatch.Holds(pair)) return null;
         var note = DirectDocumentBirthMatch.IdentificationNote(pair.Subject.Identification!);
-        return IdentityResult.MatchedDirectly(Shown.With(pair.Evidence[EvidenceGroup.Document] with { Note = note }), IdentityBasis.DirectDocumentBirth);
+        return IdentityResult.MatchedDirectly(Shown.With(pair.Evidence[EvidenceGroup.IdentityDocument] with { Note = note }), IdentityBasis.DirectDocumentBirth);
     }
 
     private IdentityResult AtStage3()

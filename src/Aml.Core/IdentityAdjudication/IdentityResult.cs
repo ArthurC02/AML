@@ -8,7 +8,7 @@ public enum IdentityDecision { NoMatch, Review, ProbableMatch, Match }
 public enum Assumption { Agree, Conflict }
 
 public sealed record WouldChangeIf(
-    [property: Description("假設的項目：DOCUMENT 或 DATE_OF_BIRTH")] EvidenceGroup Field,
+    [property: Description("假設的項目：IDENTITY_DOCUMENT 或 DATE_OF_BIRTH")] EvidenceGroup Field,
     [property: Description("假設相符（AGREE）或不一致（CONFLICT）")] Assumption Assumption,
     [property: Description("假設成立時的第三階段列號；完整出生日期衝突與身分證字號不符是第一階段硬衝突、證件直接相符與姓名與出生日期直接相符（MATCH）不經第三階段，皆為 null")] int? Stage3Row,
     [property: Description("假設成立時的身分判斷（不是對外結果）")] IdentityDecision Decision,

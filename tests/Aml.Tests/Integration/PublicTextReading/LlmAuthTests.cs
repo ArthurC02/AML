@@ -26,7 +26,7 @@ public sealed class LlmAuthTests
         await server.StartAsync(ct);
         await using var provider = BuildProvider(server.Urls.Single() + "/v1", apiKey, effort);
 
-        Assert.NotNull(await provider.GetRequiredService<IPageJudge>().JudgeAsync("測試頁面。", TimeSpan.FromSeconds(10), ct));
+        Assert.NotNull(await provider.GetRequiredService<IPageAssessor>().AssessAsync("測試頁面。", TimeSpan.FromSeconds(10), ct));
         Assert.Equal((expectedAuth, expectedEffort), (seenAuth, seenEffort));
     }
 
@@ -43,7 +43,7 @@ public sealed class LlmAuthTests
     public void An_api_key_is_allowed_over_https_on_a_remote_host()
     {
         using var provider = BuildProvider("https://example.test", "test-secret-key", "none");
-        Assert.NotNull(provider.GetRequiredService<IPageJudge>());
+        Assert.NotNull(provider.GetRequiredService<IPageAssessor>());
     }
 
     private static ServiceProvider BuildProvider(string url, string? apiKey, string? effort)

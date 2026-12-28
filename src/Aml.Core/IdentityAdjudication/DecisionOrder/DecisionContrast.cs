@@ -26,10 +26,10 @@ internal static class DecisionContrast
     }
 
     private static readonly AssumedEvidence DocumentAgrees =
-        new(new(EvidenceGroup.Document, Direction.Support, ComparisonStatus.Exact, Strength.Unique), Assumption.Agree);
+        new(new(EvidenceGroup.IdentityDocument, Direction.Support, ComparisonStatus.Exact, Strength.Unique), Assumption.Agree);
 
     private static readonly AssumedEvidence DocumentDiffers =
-        new(new(EvidenceGroup.Document, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.DocumentIdentityConflict), Assumption.Conflict);
+        new(new(EvidenceGroup.IdentityDocument, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.DocumentIdentityConflict), Assumption.Conflict);
 
     private static readonly AssumedEvidence BirthAgrees =
         new(new(EvidenceGroup.DateOfBirth, Direction.Support, ComparisonStatus.Exact, Strength.High), Assumption.Agree);

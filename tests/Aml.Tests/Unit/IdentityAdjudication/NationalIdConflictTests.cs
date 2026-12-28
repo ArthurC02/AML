@@ -57,7 +57,7 @@ public class NationalIdConflictTests
     public void A_materially_different_valid_national_id_concludes_no_match(string cell, ScreenedSubject s, SourceProfile p, IdentityDecision decision, string? hard, int? row)
     {
         var r = IdentityDecisionPolicy.Decide(s, p);
-        var document = r.Evidence[EvidenceGroup.Document];
+        var document = r.Evidence[EvidenceGroup.IdentityDocument];
         Assert.Equal((cell, decision, hard, row), (cell, r.Decision, r.HardConflict, r.Stage3Row));
         if (hard is not null) Assert.Equal(decision == Review ? [hard, SourceQualityDowngrade] : [hard], r.ReasonCodes);
         if (hard == NationalIdConflict) Assert.Equal((Direction.Conflict, NationalIdConflict), (document.Direction, document.Detail));
@@ -81,7 +81,7 @@ public class NationalIdConflictTests
     public void A_mask_the_loose_key_drops_or_a_non_citizens_number_is_missing_as_a_national_id(string number)
     {
         var r = IdentityDecisionPolicy.Decide(Holder, Holding(number));
-        Assert.Equal((Review, null, Row6, ProfileMissing), (r.Decision, r.HardConflict, r.Stage3Row, r.Evidence[EvidenceGroup.Document].Status));
+        Assert.Equal((Review, null, Row6, ProfileMissing), (r.Decision, r.HardConflict, r.Stage3Row, r.Evidence[EvidenceGroup.IdentityDocument].Status));
     }
 
     public static TheoryData<string, ScreenedSubject, SourceProfile, string?, int?> Contradictions() => new()
@@ -130,11 +130,11 @@ public class NationalIdConflictTests
         Assert.True(TaiwanIds.IsNationalId(national) && TaiwanIds.IsNationalId(NationalId.Number));
         var ids = NationalIds.Of(Holder, p);
         var r = IdentityDecisionPolicy.Decide(Holder, p);
-        var document = r.Evidence[EvidenceGroup.Document];
+        var document = r.Evidence[EvidenceGroup.IdentityDocument];
         Assert.Equal((cancelled, !cancelled), (ids.SharesNumber, ids.Conflict));
         Assert.Equal(cancelled ? (Review, null, Row6) : (NoMatch, NationalIdConflict, null), (r.Decision, r.HardConflict, r.Stage3Row));
         if (cancelled) Assert.Equal((Uncertain, Direction.Neutral, Strength.None), (document.Status, document.Direction, document.Strength));
-        Assert.DoesNotContain(DecisionContrast.Of(r, new(Holder, p, [], TestDates.AsOf)), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Conflict });
+        Assert.DoesNotContain(DecisionContrast.Of(r, new(Holder, p, [], TestDates.AsOf)), c => c is { Field: EvidenceGroup.IdentityDocument, Assumption: Assumption.Conflict });
     }
 
     [Theory]

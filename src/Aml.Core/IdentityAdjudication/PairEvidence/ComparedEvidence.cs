@@ -15,7 +15,7 @@ internal sealed class ComparedEvidence : ReadOnlyDictionary<EvidenceGroup, Evide
 
     internal Evidence? DateOfBirth => this.GetValueOrDefault(EvidenceGroup.DateOfBirth);
 
-    internal Evidence? Document => this.GetValueOrDefault(EvidenceGroup.Document);
+    internal Evidence? Document => this.GetValueOrDefault(EvidenceGroup.IdentityDocument);
 
     internal bool Conflicts(EvidenceGroup group) => this.GetValueOrDefault(group)?.Status == ComparisonStatus.Conflict;
 

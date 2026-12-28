@@ -85,10 +85,10 @@ public abstract class SearchJobTestBase : ServiceTestBase
 
     protected static (string Outcome, string? Use) Outcome(SearchResult r) => (EnumCodes.Code(r.Outcome), r.Use is { } u ? EnumCodes.Code(u) : null);
 
-    protected LocalDocuments Documents(IPageJudge? judge = null) =>
+    protected LocalDocuments Documents(IPageAssessor? assessor = null) =>
         new(_documentStore, (url, _) => Task.FromResult(_texts.TryGetValue(url.AbsoluteUri, out var text)
             ? new PageFetch(_redirects.GetValueOrDefault(url.AbsoluteUri, url.AbsoluteUri), "text/html", DocumentSnapshots.TextHash(text), "標題", text)
-            : new PageFetch(url.AbsoluteUri, "text/html", null, null, null, DocumentProblems.RobotsDisallowed)), _clock, pageJudge: judge);
+            : new PageFetch(url.AbsoluteUri, "text/html", null, null, null, DocumentProblems.RobotsDisallowed)), _clock, pageAssessor: assessor);
 
     protected SearchRuns Finding(params string[] urls) => Job(new(FakeWebSearch.Finding(urls)));
 

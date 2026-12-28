@@ -69,7 +69,7 @@ public class MatchWeightTests
         { "direct document match", Holder, Held(Same), Set, Match, null, "DIRECT_DOCUMENT_MATCH," + Unique },
         { "support HIGH: a birth year", Subject, ListPerson(Same, "TW", Year), Set, Review, 5, PartlyOneSided },
         { "support UNIQUE: a full birth date", Subject, ListPerson(Same, "TW", Born), Set with { MatchSupportStrength = Strength.Unique }, Review, 5, Partly },
-        { "discriminating DOCUMENT only: a full birth date", Subject, ListPerson(Same, "TW", Born), Set with { DiscriminatingGroups = [EvidenceGroup.Document] }, Review, 5, Partly },
+        { "discriminating IDENTITY_DOCUMENT only: a full birth date", Subject, ListPerson(Same, "TW", Born), Set with { DiscriminatingGroups = [EvidenceGroup.IdentityDocument] }, Review, 5, Partly },
     };
 
     [Theory]

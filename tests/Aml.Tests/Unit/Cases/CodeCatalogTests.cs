@@ -32,7 +32,7 @@ public class CodeCatalogTests
         { "RETRIEVAL_ROUTE", [ProfileIndex.ExactAlias, ProfileIndex.Bm25, ProfileIndex.NGram, ProfileIndex.Reading, ProfileIndex.Document, ProfileIndex.OrganisationStem, "CASE_TABLE"] },
         { "PROFILE_ORIGIN", [Core.Cases.AnalysisLineage.ListDatabase, Core.Cases.AnalysisLineage.CaseFiles] },
         { "U_SOURCE", [Core.IdentityAdjudication.MatchWeights.FellegiSunter.NameStatisticsSource] },
-        { "RELATED_PARTY_SIDE", [Core.Cases.Explanation.RelatedPartySide.Subject, Core.Cases.Explanation.RelatedPartySide.Profile] },
+        { "PARTY_RELATIONSHIP_SIDE", [Core.Cases.Explanation.PartyRelationshipSide.Subject, Core.Cases.Explanation.PartyRelationshipSide.Profile] },
         { "JUDGMENT_PROBLEM", [.. typeof(Core.PublicTextReading.Documents.JudgmentProblems).GetFields().Select(f => (string)f.GetRawConstantValue()!)] },
         { "DOCUMENT_PROBLEM", ["HTTP_STATUS", .. typeof(Core.PublicTextReading.Documents.DocumentProblems).GetFields().Select(f => (string)f.GetRawConstantValue()!)] },
         { "SOURCE_USE", [Core.Cases.Explanation.SourceUse.ProfileRecord, Core.Cases.Explanation.SourceUse.LegalStage, Core.Cases.Explanation.SourceUse.Context] },
@@ -110,7 +110,7 @@ public class CodeCatalogTests
     public void Only_these_codes_are_spelled_in_several_kinds() =>
         Assert.Equal(
             ["COMPLETED: LOOKUP_RUN_STATUS, SEARCH_RUN_STATUS", "CONFLICT: ASSUMPTION, COMPARISON_STATUS, EVIDENCE_DIRECTION",
-                "DOCUMENT_NOT_READ: DOCUMENT_OUTCOME, LOOKUP_INCOMPLETE", "DOCUMENT: EVIDENCE_GROUP, RETRIEVAL_ROUTE",
+                "DOCUMENT_NOT_READ: DOCUMENT_OUTCOME, LOOKUP_INCOMPLETE",
                 "FAILED: DOCUMENT_STATUS, LOOKUP_RUN_STATUS, SEARCH_RUN_STATUS", "GENDER: EVIDENCE_GROUP, NEWS_IDENTIFIER_KIND",
                 "HIGH: EVIDENCE_STRENGTH, REVIEW_PRIORITY", "LIST_CHANGING: JOB_ERROR, PROBLEM", "LOOK_UP_JUDGMENTS: CASE_STEP, JOB_TYPE", "LOW: EVIDENCE_STRENGTH, REVIEW_PRIORITY", "MISSING: INPUT_PROBLEM, PUBLICATION_SOURCE",
                 "NATIONALITY: EVIDENCE_GROUP, NEWS_IDENTIFIER_KIND", "NONE: EVIDENCE_STRENGTH, PAGE_CATEGORY, REVIEW_LEANING", "PENDING: DOCUMENT_STATUS, UNREAD_NEWS",

@@ -16,7 +16,7 @@ The parts the domain is cut into, the side of the bank's boundary each runs on, 
 |---|---|---|
 | Shared kernel | the values every other Context shares: evidence, dates known to the year, month or day, the codes evidence carries, text cleaning, the reading and comparing of names, countries, identification numbers and addresses, the ways a call through the platform contract fails, and the identifiers passed between Contexts (a Case's, a job's and an idempotency key, each its text and never null; a public document's id, a court judgment's own id and the document key; a Profile's key, a list's or that of a person or firm of a public document) | both |
 | Parties and lists | the screened subject and the list Profiles as read, with their identifications' comparable keys; finding a subject's candidate Profiles in the list; merging Profiles that describe the same person when the list is built; each country's published name statistics and the estimate of how many people bear a name | the bank |
-| Public text reading | collecting court judgments; reading public text (attached news, received pages, court judgments; not a Profile's notes) into the persons it names, their legal stage, the events and the values stated next to a name, and judging a page's finance-related negative content; it decides nothing | the platform reads attached news for the legal stage and the digests, reads and judges received pages, and collects and reads court judgments; the bank reads the values attached news states next to a Profile person's name, and cites and summarises each digest |
+| Public text reading | collecting court judgments; reading public text (attached news, received pages, court judgments; not a Profile's notes) into the persons it names, their legal stage, the events and the values stated next to a name, and assessing a page's finance-related negative content; it decides nothing | the platform reads attached news for the legal stage and the digests, reads and assesses received pages, and collects and reads court judgments; the bank reads the values attached news states next to a Profile person's name, and cites and summarises each digest |
 | Search | the grounding search's rules: the queries built from the screened subject's names, the judging of results by the allowlist, and whether a found page may enter the Case | the bank builds the queries and lets a found page into the Case; the platform runs a query on the search service, judges its results by the allowlist and reads the pages of those kept |
 | Identity adjudication | whether a screened subject and a candidate Profile are the same person: `NO_MATCH`, `REVIEW`, `PROBABLE_MATCH` or `MATCH`, each on its evidence; reading a Profile's notes for the birth dates and events the identity rules weigh; the judgement numbers applied to a name's estimate (dependence factor, namesake limit) | the bank |
 | Case | one Case analysed: the Case's own received URLs; a page person or firm taken as a candidate; each candidate's source condition, its combination with identity, the advisory disposition recommendation, the score's account of the evidence, the explanation, the code catalog, and the Case's append-only revisions | the bank |
@@ -29,8 +29,8 @@ Each Context owns the codes it emits; the code catalog, the Case's, lists them a
 - Parties and lists supplies Public text reading with the attached news of a Profile, the text it reads.
 - Public text reading supplies Identity adjudication with the values a text states next to a name.
 - Parties and lists supplies Search with the screened subject's names, and whether the subject is a legal person, for its queries.
-- Public text reading supplies the Case with the legal stage, the digests, the persons and firms a page names, and the page's judgment.
-- Public text reading supplies Search with each found page's judgment, by which Search lets a found page into the Case or not.
+- Public text reading supplies the Case with the legal stage, the digests, the persons and firms a page names, and the page's assessment.
+- Public text reading supplies Search with each found page's assessment, by which Search lets a found page into the Case or not.
 - Search supplies the Case with the found pages it lets in.
 - Identity adjudication supplies the Case with the identity decision of each pair; the Case combines it with the source condition.
 - The other Contexts use the Shared kernel.
@@ -84,7 +84,7 @@ What is sent and what it shows:
 - A Profile the list search alone found carries no attached text, so it is sent only with a page read from its source URLs.
 - Every other pinned page is asked, whether or not anyone on it resembled the customer: the page items are a function of the Case's pinned pages and its Profiles' URLs alone, so neither which page, nor which person, nor which firm resembled the customer leaves.
 - What is not asked follows from the Case's decisions: the source URLs of a candidate the list data excludes are left out, and a lookup or a search is made only while a pair is REVIEW. The platform is told neither the reason nor the Case's list, so an absent question names nobody to it.
-- A firm a page names is compared with the customer inside the bank, from the page's judgment, and nothing is asked of the platform for it.
+- A firm a page names is compared with the customer inside the bank, from the page's assessment, and nothing is asked of the platform for it.
 - The bank picks the digests of the persons with an alert from the answer itself and does not use the rest.
 - Which pages a Case pins is known to the platform anyway: it keeps them and serves them by id.
 - The request shows the names of every list person the Case holds an alert on whose Profile has news, of every list type.
@@ -124,6 +124,6 @@ What is sent and what it shows:
 ### Models that read for the bank
 
 - A call to the language model that reads attached news carries only the news text and the Profile's names: never a customer or related-party field, nothing the customer side supplied.
-- The page judgment is given a page's text alone, a received page's and a found page's alike; a court judgment's text is not given to it.
+- The page assessment is given a page's text alone, a received page's and a found page's alike; a court judgment's text is not given to it.
 - What the language model is given is public data, so it may be a hosted model outside the bank ([the ruling](../decisions.md#licences)). The first two rules hold there as anywhere.
 - Of the search service's answer, only the cited sources are used, never its generated text.

@@ -24,9 +24,9 @@ internal static class NameEvaluation
     {
         return NewsDigests.ReadDigest(new(d.Text), []).People.Where(p => !p.Name.Contains('姓') && p.Name.Length > 1).Select(p => (p.Name, p.Party switch
         {
-            NewsParty.Suspect => "PER-Suspect",
-            NewsParty.Victim => "PER-Victim",
-            NewsParty.Official => "PER-Official",
+            NewsPartyRole.Suspect => "PER-Suspect",
+            NewsPartyRole.Victim => "PER-Victim",
+            NewsPartyRole.Official => "PER-Official",
             _ => "PER-Other",
         }));
     }

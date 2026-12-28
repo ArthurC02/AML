@@ -1,3 +1,3 @@
 namespace Aml.Core.Search;
 
-public enum DocumentOutcome { Pinned, JudgedNotNegative, DocumentNotRead, PageOffAllowlist, DocumentNotSettled, NotTheArticle }
+public enum DocumentOutcome { Pinned, AssessedNotNegative, DocumentNotRead, PageOffAllowlist, DocumentNotSettled, NotTheArticle }

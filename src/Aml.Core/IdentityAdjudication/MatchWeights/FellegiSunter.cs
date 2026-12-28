@@ -22,7 +22,7 @@ public static class FellegiSunter
         ("NATIONALITY:EXACT", LevelSense.Agrees), ("NATIONALITY:DIFFERENT", LevelSense.Differs),
         ("DATE_OF_BIRTH:DAY", LevelSense.Agrees), ("DATE_OF_BIRTH:MONTH", LevelSense.Agrees), ("DATE_OF_BIRTH:YEAR", LevelSense.Agrees),
         ("DATE_OF_BIRTH:WITHIN_TOLERANCE", LevelSense.Partial),
-        ("DOCUMENT:AGREES", LevelSense.Agrees), ("DOCUMENT:DIFFERENT", LevelSense.Differs),
+        ("IDENTITY_DOCUMENT:AGREES", LevelSense.Agrees), ("IDENTITY_DOCUMENT:DIFFERENT", LevelSense.Differs),
         ("STATED_GENDER:AGREES", LevelSense.Agrees), ("STATED_GENDER:DIFFERENT", LevelSense.Differs),
         ("STATED_AGE:AGREES", LevelSense.Agrees), ("STATED_AGE:DIFFERENT", LevelSense.Differs),
         ("STATED_BIRTH_DATE:AGREES", LevelSense.Agrees), ("STATED_BIRTH_DATE:DIFFERENT", LevelSense.Differs),
@@ -104,7 +104,7 @@ public static class FellegiSunter
             EvidenceGroup.Gender or EvidenceGroup.Nationality => e.Status switch { ComparisonStatus.Exact => "EXACT", ComparisonStatus.Conflict => "DIFFERENT", _ => null },
             EvidenceGroup.DateOfBirth when e.IsSupport => e.AgreesWithinTolerance() ? "WITHIN_TOLERANCE"
                 : e.Strength switch { Strength.High => "DAY", Strength.Medium => "MONTH", Strength.Low => "YEAR", _ => null },
-            EvidenceGroup.Document or EvidenceGroup.StatedBirthDate => e.Direction switch { Direction.Support => "AGREES", Direction.Conflict => "DIFFERENT", _ => null },
+            EvidenceGroup.IdentityDocument or EvidenceGroup.StatedBirthDate => e.Direction switch { Direction.Support => "AGREES", Direction.Conflict => "DIFFERENT", _ => null },
             EvidenceGroup.StatedGender or EvidenceGroup.StatedAge => e.Status switch { ComparisonStatus.Exact => "AGREES", ComparisonStatus.Conflict => "DIFFERENT", _ => null },
             EvidenceGroup.TemporalRole => e.IsImplausibleAgeAtDocument() ? "AGE_IMPLAUSIBLE" : null,
             _ when e.IsSupport && e.Strength > Strength.None => SupportStrengths[(int)e.Strength - 1],

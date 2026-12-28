@@ -72,7 +72,7 @@ public class NotesBirthBlockTests
         Assert.Equal(by == Findings.NotesUnparseable, r.Findings?.Contains(Findings.NotesUnparseable) == true);
 
         var without = p with { Identifications = [], DatesOfBirth = [] };
-        var agree = Assert.Single(DecisionContrast.Of(IdentityDecisionPolicy.Decide(Customer(), without), new(Customer(), without, [], TestDates.AsOf)), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
+        var agree = Assert.Single(DecisionContrast.Of(IdentityDecisionPolicy.Decide(Customer(), without), new(Customer(), without, [], TestDates.AsOf)), c => c is { Field: EvidenceGroup.IdentityDocument, Assumption: Assumption.Agree });
         if (!profileBirth) Assert.Equal((r.Decision, r.Stage3Row, r.ReasonCodes[0]), (agree.Decision, agree.Stage3Row, agree.ReasonCode));
     }
 

@@ -91,7 +91,7 @@ A submit by URL makes the page kept before it is read. A stored page has at most
 - *What it checks of a page* (`PlatformReadDocumentTests`, one row a rule; beside [the value checked](#the-value-checked-is-the-value-used)):
   - the page: `schemaVersion` 2 on every line; a canonical URL that is the page id's, a judgment under the id its key gives; the fields its status needs and no others; a `contentHash` of 64 hex digits, which the bank cannot recompute; a publication date exactly when the source is not `MISSING`, 1990 or later and not after the fetch;
   - the reading against the text: names, forms, mentions, offsets, quotes, the stage's basis, the models' readout, as for a digest; the text no longer than `readText` takes, so a pinned page never makes a later `readText` fail;
-  - the page judgment: only on a `READ` page; `JUDGED` with the `tier` the fixed rule gives its category, `organised` only with `SCAM_CLAIM`, no party with `NONE`, at most 30 parties, each written in the text and none twice; `UNANSWERED` with nothing else.
+  - the page assessment: only on a `READ` page; `ASSESSED` with the `tier` the fixed rule gives its category, `organised` only with `SCAM_CLAIM`, no party with `NONE`, at most 30 parties, each written in the text and none twice; `UNANSWERED` with nothing else.
 
   A wrong value refuses the whole answer and nothing is defaulted. The persons' keys are not taken from the platform: the client numbers them itself, so a key cannot name a list Profile or another person.
 

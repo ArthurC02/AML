@@ -11,19 +11,19 @@ public sealed partial class ReadingLog
     [LoggerMessage(EventName = "StageReaderNoAnswer", Level = LogLevel.Warning, Message = "Stage reader {Reader} gave no answer ({Failure}) after {ElapsedMs:0} ms")]
     private static partial void StageReaderNoAnswer(ILogger logger, string reader, string failure, double elapsedMs);
 
-    public static PageJudgmentObserver ObservePageJudgments(ILogger logger) => page =>
+    public static PageAssessmentObserver ObservePageAssessments(ILogger logger) => page =>
     {
-        var judgment = page.Judgment;
-        var (id, outcome, category, tier) = (page.DocumentId.ToString(), EnumCodes.Code(judgment.Status), judgment.Category is { } c ? EnumCodes.Code(c) : "-", judgment.Tier is { } t ? EnumCodes.Code(t) : "-");
-        LogPageJudgment(logger, id, page.PiecesAsked, outcome, category, tier, judgment.Parties.Count, page.Elapsed.TotalMilliseconds);
+        var assessment = page.Assessment;
+        var (id, outcome, category, tier) = (page.DocumentId.ToString(), EnumCodes.Code(assessment.Status), assessment.Category is { } c ? EnumCodes.Code(c) : "-", assessment.Tier is { } t ? EnumCodes.Code(t) : "-");
+        LogPageAssessment(logger, id, page.PiecesAsked, outcome, category, tier, assessment.Parties.Count, page.Elapsed.TotalMilliseconds);
     };
 
-    [LoggerMessage(EventName = "PageJudgment", Level = LogLevel.Information,
-        Message = "Page {DocumentId} judged: {Pieces} pieces asked, {Outcome}, category {Category}, tier {Tier}, {Parties} parties, {ElapsedMs:0} ms")]
-    private static partial void LogPageJudgment(ILogger logger, string documentId, int pieces, string outcome, string category, string tier, int parties, double elapsedMs);
+    [LoggerMessage(EventName = "PageAssessment", Level = LogLevel.Information,
+        Message = "Page {DocumentId} assessed: {Pieces} pieces asked, {Outcome}, category {Category}, tier {Tier}, {Parties} parties, {ElapsedMs:0} ms")]
+    private static partial void LogPageAssessment(ILogger logger, string documentId, int pieces, string outcome, string category, string tier, int parties, double elapsedMs);
 
-    public static Action<string> ObservePageJudgeFailures(ILogger logger) => failure => PageJudgeNoAnswer(logger, failure);
+    public static Action<string> ObservePageAssessorFailures(ILogger logger) => failure => PageAssessorNoAnswer(logger, failure);
 
-    [LoggerMessage(EventName = "PageJudgeNoAnswer", Level = LogLevel.Warning, Message = "Page judge gave no answer ({Failure})")]
-    private static partial void PageJudgeNoAnswer(ILogger logger, string failure);
+    [LoggerMessage(EventName = "PageAssessorNoAnswer", Level = LogLevel.Warning, Message = "Page assessor gave no answer ({Failure})")]
+    private static partial void PageAssessorNoAnswer(ILogger logger, string failure);
 }

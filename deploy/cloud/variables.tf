@@ -79,7 +79,7 @@ variable "judgment_courts" {
 }
 
 variable "llm_model" {
-  description = "The Gemini model that reads news and judges pages, asked through the Gemini API with the key in the secret aml-llm-key (deploy/README.md)."
+  description = "The Gemini model that reads news and assesses pages, asked through the Gemini API with the key in the secret aml-llm-key (deploy/README.md)."
   type        = string
   default     = "gemini-3.5-flash-lite"
 }

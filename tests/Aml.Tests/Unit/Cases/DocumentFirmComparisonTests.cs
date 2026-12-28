@@ -23,7 +23,7 @@ public class DocumentFirmComparisonTests
     [Fact]
     public void The_explanation_of_a_document_firm_names_it_as_a_firm_with_the_document_s_category_and_tier_and_compares_names_as_organisations()
     {
-        var input = Input(Document(Judged(PageTier.Key, Parties)), Company());
+        var input = Input(Document(Assessed(PageTier.Key, Parties)), Company());
         var analysis = CaseAnalyzer.Analyze(input, AsOf);
         var e = ExplanationBuilder.Build(input, analysis, asOf: AsOf).Alerts[0];
 
@@ -42,7 +42,7 @@ public class DocumentFirmComparisonTests
     private static DocumentRecord FirmWithAnAgeAndABirthDate()
     {
         const string text = "〔本報記者／臺北報導〕鼎盛資產管理公司（45歲，1980年5月3日生）涉嫌違法吸金，遭臺北地檢署提起公訴。";
-        return Document(Judged(PageTier.Key, new PageParty("鼎盛資產管理公司", PagePartyKind.Firm))) with
+        return Document(Assessed(PageTier.Key, new PageParty("鼎盛資產管理公司", PagePartyKind.Firm))) with
         {
             Text = text,
             Persons = DocumentReadings.Read(new(DocumentId, text), null).Persons,
@@ -84,7 +84,7 @@ public class DocumentFirmComparisonTests
     {
         var profile = DocumentCandidates.FirmProfile(Key(1), firm.Split('|'));
         var identity = IdentityDecisionPolicy.Decide(Company() with { Names = subject.Split('|'), TaxId = "53917462" }, profile, [], AsOf);
-        var pair = AssessmentPolicy.Assess(SourceConditions.FromPageJudgment(Judged(PageTier.Key)), identity);
+        var pair = AssessmentPolicy.Assess(SourceConditions.FromPageAssessment(Assessed(PageTier.Key)), identity);
 
         Assert.Equal((IdentityDecision.Review, reason, row, (string?)null, status, detail, Enum.Parse<ReviewPriority>(priority), (double?)null),
             (identity.Decision, Assert.Single(identity.ReasonCodes), identity.Stage3Row, identity.HardConflict,
@@ -104,8 +104,8 @@ public class DocumentFirmComparisonTests
     [Fact]
     public void A_natural_person_s_analysis_is_the_same_with_firm_parties_and_without()
     {
-        var withFirms = Input(Document(Judged(PageTier.Key, Parties)), Person());
-        var withoutFirms = Input(Document(Judged(PageTier.Key, new PageParty("王大明", PagePartyKind.Person))), Person());
+        var withFirms = Input(Document(Assessed(PageTier.Key, Parties)), Person());
+        var withoutFirms = Input(Document(Assessed(PageTier.Key, new PageParty("王大明", PagePartyKind.Person))), Person());
         var (a, b) = (CaseAnalyzer.Analyze(withFirms, AsOf), CaseAnalyzer.Analyze(withoutFirms, AsOf));
 
         Assert.Null(Assert.Single(a.Documents!).Firms);

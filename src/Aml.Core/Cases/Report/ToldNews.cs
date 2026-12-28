@@ -45,7 +45,7 @@ internal sealed partial class ToldNews(NewsDigest digest)
     public bool NamesAnother(NewsEvent told) => told.Actor is not null && SharesItsSentence(told);
 
     private bool SharesItsSentence(NewsEvent told) =>
-        digest.People.Any(p => p.Party != NewsParty.Official && !IsActor(p, told) && told.Quote.Contains(p.Name, StringComparison.Ordinal))
+        digest.People.Any(p => p.Party != NewsPartyRole.Official && !IsActor(p, told) && told.Quote.Contains(p.Name, StringComparison.Ordinal))
         || digest.Events.Any(e => e.Quote == told.Quote && e.Actor != told.Actor && e.ActorBlank != NewsActorBlank.NotNamed && !IsOfTheCase(e));
 
     private static bool IsOfTheCase(NewsEvent e) => e.ActorBlank is not null && e.Type is NewsEventType.Investigation or NewsEventType.Search;

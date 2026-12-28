@@ -91,17 +91,17 @@ public class CaseViewsTests
         var alert = Pair with
         {
             Stage3Row = 4,
-            Support = [E(EvidenceGroup.Name, Strength.Low), E(EvidenceGroup.DateOfBirth, Strength.High), E(EvidenceGroup.Employment, Strength.Medium), E(EvidenceGroup.Document, Strength.Unique)],
+            Support = [E(EvidenceGroup.Name, Strength.Low), E(EvidenceGroup.DateOfBirth, Strength.High), E(EvidenceGroup.Employment, Strength.Medium), E(EvidenceGroup.IdentityDocument, Strength.Unique)],
             Conflicts = [Gender],
         };
-        Assert.Equal([EvidenceGroup.Document, EvidenceGroup.DateOfBirth, EvidenceGroup.Employment], Decisive(alert));
+        Assert.Equal([EvidenceGroup.IdentityDocument, EvidenceGroup.DateOfBirth, EvidenceGroup.Employment], Decisive(alert));
         Assert.Null(CaseViews.Alert(new CaseId("c1"), 1, alert).EvidenceNote);
-        Assert.Equal(EvidenceGroup.Document, Decisive(alert with { Stage3Row = 5 })[0]);
+        Assert.Equal(EvidenceGroup.IdentityDocument, Decisive(alert with { Stage3Row = 5 })[0]);
     }
 
     [Theory]
-    [InlineData(ReasonCodes.FsWeightMatch, new[] { EvidenceGroup.Document, EvidenceGroup.DateOfBirth, EvidenceGroup.Employment })]
-    [InlineData(ReasonCodes.DirectMatchOnDocument, new[] { EvidenceGroup.Document })]
+    [InlineData(ReasonCodes.FsWeightMatch, new[] { EvidenceGroup.IdentityDocument, EvidenceGroup.DateOfBirth, EvidenceGroup.Employment })]
+    [InlineData(ReasonCodes.DirectMatchOnDocument, new[] { EvidenceGroup.IdentityDocument })]
     public void A_match_shows_the_support_its_rule_rests_on(string rule, EvidenceGroup[] decisive)
     {
         var alert = Pair with
@@ -110,7 +110,7 @@ public class CaseViewsTests
             HardConflict = null,
             Stage3Row = null,
             ReasonCodes = [rule],
-            Support = [Address, E(EvidenceGroup.DateOfBirth, Strength.High), E(EvidenceGroup.Employment, Strength.Medium), E(EvidenceGroup.Document, Strength.Unique)],
+            Support = [Address, E(EvidenceGroup.DateOfBirth, Strength.High), E(EvidenceGroup.Employment, Strength.Medium), E(EvidenceGroup.IdentityDocument, Strength.Unique)],
             Conflicts = [Gender],
         };
         Assert.Equal(decisive, Decisive(alert));

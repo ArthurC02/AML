@@ -25,8 +25,8 @@ public class ContrastTests
         Assert.Equal(expected, DecisionContrast.Of(r, new(s, p, [], TestDates.AsOf)).Select(c => $"{c.Field}:{c.Assumption}→{c.Stage3Row}:{c.ReasonCode}"));
     }
 
-    private const string DocAgree = $"Document:Agree→:{DirectDocumentMatch.Reason}";
-    private const string DocConflict = $"Document:Conflict→1:{ReasonCodes.DocumentIdentityConflict}";
+    private const string DocAgree = $"IdentityDocument:Agree→:{DirectDocumentMatch.Reason}";
+    private const string DocConflict = $"IdentityDocument:Conflict→1:{ReasonCodes.DocumentIdentityConflict}";
     private const string DobAgreeRow4 = $"DateOfBirth:Agree→4:{ReasonCodes.ConsistentAtAvailablePrecision}";
     private const string DobConflict = $"DateOfBirth:Conflict→:{ReasonCodes.FullDobConflict}";
 
@@ -66,7 +66,7 @@ public class ContrastTests
             : (Subject() with { AccountOpenedOn = new PartialDate(2020, 1, 1) }, Profile() with { DateOfDeath = new PartialDate(2010, 1, 1) });
         var r = IdentityDecisionPolicy.Decide(s, p);
         Assert.Equal(6, r.Stage3Row);
-        var agree = Assert.Single(DecisionContrast.Of(r, new(s, p, [], TestDates.AsOf)), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
+        var agree = Assert.Single(DecisionContrast.Of(r, new(s, p, [], TestDates.AsOf)), c => c is { Field: EvidenceGroup.IdentityDocument, Assumption: Assumption.Agree });
         Assert.Equal((2, IdentityDecision.ProbableMatch, ReasonCodes.UniqueIdentifierAgreement), (agree.Stage3Row, agree.Decision, agree.ReasonCode));
     }
 
@@ -85,7 +85,7 @@ public class ContrastTests
         if (profileIdOtherCountry) p = p with { Identifications = [new("TW_NATIONAL_ID", "B123456780", "JP")] };
         var r = IdentityDecisionPolicy.Decide(s, p);
         Assert.Equal(row, r.Stage3Row);
-        var conflict = Assert.Single(DecisionContrast.Of(r, new(s, p, [], TestDates.AsOf)), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Conflict });
+        var conflict = Assert.Single(DecisionContrast.Of(r, new(s, p, [], TestDates.AsOf)), c => c is { Field: EvidenceGroup.IdentityDocument, Assumption: Assumption.Conflict });
         Assert.Equal((code == ReasonCodes.NationalIdConflict ? null : 1, decision, code), (conflict.Stage3Row, conflict.Decision, conflict.ReasonCode));
         Assert.Equal(ConflictText(code, decision), conflict.Text);
     }
@@ -104,7 +104,7 @@ public class ContrastTests
         var p = Profile();
         var result = IdentityDecisionPolicy.Decide(s, p);
         Assert.Equal(6, result.Stage3Row);
-        var agree = Assert.Single(DecisionContrast.Of(result, new(s, p, [], TestDates.AsOf)), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
+        var agree = Assert.Single(DecisionContrast.Of(result, new(s, p, [], TestDates.AsOf)), c => c is { Field: EvidenceGroup.IdentityDocument, Assumption: Assumption.Agree });
         Assert.Equal((null, IdentityDecision.Review, ReasonCodes.SourceQualityDowngrade, $"若同類證件相符：因來源品質降級仍需覆核 {ReasonCodes.SourceQualityDowngrade}"),
             (agree.Stage3Row, agree.Decision, agree.ReasonCode, agree.Text));
     }

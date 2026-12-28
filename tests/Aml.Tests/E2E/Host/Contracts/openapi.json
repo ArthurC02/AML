@@ -747,14 +747,14 @@
                       ],
                       "wouldChangeIf": [
                         {
-                          "field": "DOCUMENT",
+                          "field": "IDENTITY_DOCUMENT",
                           "assumption": "AGREE",
                           "decision": "MATCH",
                           "reasonCode": "DIRECT_DOCUMENT_MATCH",
                           "text": "若同類證件相符：身分判斷為證件直接相符 DIRECT_DOCUMENT_MATCH（MATCH）"
                         },
                         {
-                          "field": "DOCUMENT",
+                          "field": "IDENTITY_DOCUMENT",
                           "assumption": "CONFLICT",
                           "stage3Row": 1,
                           "decision": "REVIEW",
@@ -1448,8 +1448,8 @@
         "tags": [
           "Sources"
         ],
-        "summary": "One search run: its queries, each result with its allowlist outcome, page status, page judgment tier and use",
-        "description": "status QUEUED (the job not yet run), WAITING (searched, the pages found being read), COMPLETED (with revision when this run itself wrote one) or FAILED (its SEARCH_WEB job dead-lettered; problem is the job's JOB_ERROR code; POST /api/v1/cases/{caseId}/resume searches again as a new run). queries[] holds each query's text (the subject's name form: personal data, kept with the Case and never logged) and outcome: SENT; FORM_REFUSED (a search operator, fewer than two letters, or over 100 characters); TOO_MANY_DIGITS (four or more digits in total); neither of the last two is sent; PROVIDER_REFUSED (the provider refused this query); PROVIDER_FAULT (it refused this host), PROVIDER_NOT_ANSWERING or PLATFORM_NOT_ANSWERING (still so when the wait or the attempts ended); only SENT was answered, and with any other the search is not complete; and for a sent query the provider's searchSuggestions, the HTML block it requires to be shown with the results (absent when it gave none). results[] holds each result's query number, rank, URL (the real URL after the provider's redirect link, at most 2,048 characters; absent when none was given or resolved) and title (at most 300; never evidence), outcome (ALLOWED, NOT_ALLOWED, DUPLICATE_URL, URL_REFUSED with the rule, LINK_UNRESOLVED with the page problem that stopped the redirect link's resolution, NOT_SUBMITTED for a page to keep that could not be submitted for reading after the provider had answered, so it is not read and has no documentId), and for an ALLOWED result its documentId (the page is kept for a bounded time only: the copy that stays is the snapshot pinned with the Case), page status, judgment status and tier when judged, and use once settled: PINNED; JUDGED_NOT_NEGATIVE; DOCUMENT_NOT_READ (REFUSED or FAILED, or removed before the run read it, then without a page status); PAGE_OFF_ALLOWLIST (its final URL after redirects is on a host not allowed); DOCUMENT_NOT_SETTLED (still PENDING when the wait, Search:MaxWaitMinutes, ended). documentsNotRead, once settled, counts the pages the run should have read and did not (DOCUMENT_NOT_READ, DOCUMENT_NOT_SETTLED, NOT_SUBMITTED, each page once): above 0 the search is not complete, and the Case's conclusion, explanation and report say so. allowedHosts is the allowlist the results were judged by. The snippet is not kept. A searchId unknown or of another Case is 404.",
+        "summary": "One search run: its queries, each result with its allowlist outcome, page status, page assessment tier and use",
+        "description": "status QUEUED (the job not yet run), WAITING (searched, the pages found being read), COMPLETED (with revision when this run itself wrote one) or FAILED (its SEARCH_WEB job dead-lettered; problem is the job's JOB_ERROR code; POST /api/v1/cases/{caseId}/resume searches again as a new run). queries[] holds each query's text (the subject's name form: personal data, kept with the Case and never logged) and outcome: SENT; FORM_REFUSED (a search operator, fewer than two letters, or over 100 characters); TOO_MANY_DIGITS (four or more digits in total); neither of the last two is sent; PROVIDER_REFUSED (the provider refused this query); PROVIDER_FAULT (it refused this host), PROVIDER_NOT_ANSWERING or PLATFORM_NOT_ANSWERING (still so when the wait or the attempts ended); only SENT was answered, and with any other the search is not complete; and for a sent query the provider's searchSuggestions, the HTML block it requires to be shown with the results (absent when it gave none). results[] holds each result's query number, rank, URL (the real URL after the provider's redirect link, at most 2,048 characters; absent when none was given or resolved) and title (at most 300; never evidence), outcome (ALLOWED, NOT_ALLOWED, DUPLICATE_URL, URL_REFUSED with the rule, LINK_UNRESOLVED with the page problem that stopped the redirect link's resolution, NOT_SUBMITTED for a page to keep that could not be submitted for reading after the provider had answered, so it is not read and has no documentId), and for an ALLOWED result its documentId (the page is kept for a bounded time only: the copy that stays is the snapshot pinned with the Case), page status, assessment status and tier when assessed, and use once settled: PINNED; ASSESSED_NOT_NEGATIVE; DOCUMENT_NOT_READ (REFUSED or FAILED, or removed before the run read it, then without a page status); PAGE_OFF_ALLOWLIST (its final URL after redirects is on a host not allowed); DOCUMENT_NOT_SETTLED (still PENDING when the wait, Search:MaxWaitMinutes, ended). documentsNotRead, once settled, counts the pages the run should have read and did not (DOCUMENT_NOT_READ, DOCUMENT_NOT_SETTLED, NOT_SUBMITTED, each page once): above 0 the search is not complete, and the Case's conclusion, explanation and report say so. allowedHosts is the allowlist the results were judged by. The snippet is not kept. A searchId unknown or of another Case is 404.",
         "operationId": "getSearch",
         "parameters": [
           {
@@ -1519,7 +1519,7 @@
                       "outcome": "ALLOWED",
                       "documentId": "4c2a8b1f6e3d9a0c7b5e2f8d1a6c3e9b0d7f4a2c8e5b1d9f6a3c0e7b4d2f8a1c",
                       "documentStatus": "READ",
-                      "judgmentStatus": "JUDGED",
+                      "assessmentStatus": "ASSESSED",
                       "tier": "KEY",
                       "use": "PINNED"
                     },
@@ -1943,7 +1943,7 @@
           "sourceConditions",
           "attachedNews",
           "comparison",
-          "relatedParties",
+          "relationships",
           "support",
           "conflicts",
           "unknownFields",
@@ -2023,10 +2023,10 @@
             },
             "description": "固定順序的比對表"
           },
-          "relatedParties": {
+          "relationships": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/RelatedParty"
+              "$ref": "#/components/schemas/PartyRelationship"
             },
             "description": "雙方記載的關係人"
           },
@@ -3321,7 +3321,7 @@
           "CATEGORY_MAPPING",
           "UNMAPPED",
           "DOCUMENT_READING",
-          "PAGE_JUDGMENT"
+          "PAGE_ASSESSMENT"
         ]
       },
       "ConditionScore": {
@@ -3469,7 +3469,7 @@
       "DocumentOutcome": {
         "enum": [
           "PINNED",
-          "JUDGED_NOT_NEGATIVE",
+          "ASSESSED_NOT_NEGATIVE",
           "DOCUMENT_NOT_READ",
           "PAGE_OFF_ALLOWLIST",
           "DOCUMENT_NOT_SETTLED",
@@ -3539,14 +3539,14 @@
             },
             "description": "文件上的每一個人與比對結果；不是候選人的人也列出，不會靜默略過"
           },
-          "pageJudgment": {
+          "pageAssessment": {
             "oneOf": [
               {
                 "type": "null"
               },
               {
                 "description": "文件判斷（類別、層級、當事人）；受檢對象是法人時，所列的公司（FIRM）比對為候選人並決定其條件，其餘只顯示；文件未判斷時省略",
-                "$ref": "#/components/schemas/PageJudgment"
+                "$ref": "#/components/schemas/PageAssessment"
               }
             ]
           },
@@ -3558,7 +3558,7 @@
             "items": {
               "$ref": "#/components/schemas/DocumentFirmScreening"
             },
-            "description": "受檢對象是法人且文件判斷為 JUDGED 時，文件判斷所列的每一個公司（FIRM）與比對結果，不是候選人的也列出；否則省略"
+            "description": "受檢對象是法人且文件判斷為 ASSESSED 時，文件判斷所列的每一個公司（FIRM）與比對結果，不是候選人的也列出；否則省略"
           }
         }
       },
@@ -3708,7 +3708,7 @@
           "GENDER",
           "NATIONALITY",
           "DATE_OF_BIRTH",
-          "DOCUMENT",
+          "IDENTITY_DOCUMENT",
           "OTHER_IDENTIFIER",
           "EMPLOYMENT",
           "RELATIONSHIP",
@@ -5007,7 +5007,7 @@
               },
               {
                 "description": "模型判斷的身分：SUSPECT、VICTIM、OFFICIAL；其他或看不出時為 null",
-                "$ref": "#/components/schemas/NewsParty"
+                "$ref": "#/components/schemas/NewsPartyRole"
               }
             ]
           },
@@ -5092,7 +5092,7 @@
           }
         }
       },
-      "NewsParty": {
+      "NewsPartyRole": {
         "enum": [
           "SUSPECT",
           "VICTIM",
@@ -5133,7 +5133,7 @@
               },
               {
                 "description": "依身分或職稱歸類：SUSPECT、VICTIM、WITNESS、OFFICIAL；看不出時為 null",
-                "$ref": "#/components/schemas/NewsParty"
+                "$ref": "#/components/schemas/NewsPartyRole"
               }
             ]
           },
@@ -5221,19 +5221,7 @@
           }
         }
       },
-      "PageCategory": {
-        "enum": [
-          "NONE",
-          "CRIME",
-          "REGULATORY",
-          "CIVIL",
-          "OTHER_CRIME",
-          "SCAM_CLAIM",
-          "PRODUCT_COMPLAINT",
-          null
-        ]
-      },
-      "PageJudgment": {
+      "PageAssessment": {
         "required": [
           "status",
           "organised",
@@ -5242,8 +5230,8 @@
         "type": "object",
         "properties": {
           "status": {
-            "description": "JUDGED 已判斷；UNANSWERED 模型回答缺值",
-            "$ref": "#/components/schemas/PageJudgmentStatus"
+            "description": "ASSESSED 已判斷；UNANSWERED 模型回答缺值",
+            "$ref": "#/components/schemas/PageAssessmentStatus"
           },
           "category": {
             "oneOf": [
@@ -5287,10 +5275,22 @@
           }
         }
       },
-      "PageJudgmentStatus": {
+      "PageAssessmentStatus": {
         "enum": [
-          "JUDGED",
+          "ASSESSED",
           "UNANSWERED"
+        ]
+      },
+      "PageCategory": {
+        "enum": [
+          "NONE",
+          "CRIME",
+          "REGULATORY",
+          "CIVIL",
+          "OTHER_CRIME",
+          "SCAM_CLAIM",
+          "PRODUCT_COMPLAINT",
+          null
         ]
       },
       "PageParty": {
@@ -5461,6 +5461,40 @@
               "string"
             ],
             "description": "發證國；台灣證件類型隱含 TW"
+          }
+        }
+      },
+      "PartyRelationship": {
+        "required": [
+          "side",
+          "name",
+          "relation",
+          "isEntity"
+        ],
+        "type": "object",
+        "properties": {
+          "side": {
+            "type": "string",
+            "description": "SUBJECT：銀行資料記載；PROFILE：名單記載"
+          },
+          "name": {
+            "type": "string",
+            "description": "關係人姓名或公司名稱"
+          },
+          "relation": {
+            "type": "string",
+            "description": "關係，依來源原文"
+          },
+          "isEntity": {
+            "type": "boolean",
+            "description": "是否為公司或組織"
+          },
+          "profileId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "名單記載的關係人名單編號"
           }
         }
       },
@@ -5918,40 +5952,6 @@
           null
         ]
       },
-      "RelatedParty": {
-        "required": [
-          "side",
-          "name",
-          "relation",
-          "isEntity"
-        ],
-        "type": "object",
-        "properties": {
-          "side": {
-            "type": "string",
-            "description": "SUBJECT：銀行資料記載；PROFILE：名單記載"
-          },
-          "name": {
-            "type": "string",
-            "description": "關係人姓名或公司名稱"
-          },
-          "relation": {
-            "type": "string",
-            "description": "關係，依來源原文"
-          },
-          "isEntity": {
-            "type": "boolean",
-            "description": "是否為公司或組織"
-          },
-          "profileId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "名單記載的關係人名單編號"
-          }
-        }
-      },
       "RequestedDocument": {
         "required": [
           "documentId"
@@ -6357,14 +6357,14 @@
               }
             ]
           },
-          "judgmentStatus": {
+          "assessmentStatus": {
             "oneOf": [
               {
                 "type": "null"
               },
               {
-                "description": "網頁判斷的狀態：JUDGED 或 UNANSWERED；主機未設定判斷模型或網頁未讀時省略",
-                "$ref": "#/components/schemas/PageJudgmentStatus"
+                "description": "網頁判斷的狀態：ASSESSED 或 UNANSWERED；主機未設定判斷模型或網頁未讀時省略",
+                "$ref": "#/components/schemas/PageAssessmentStatus"
               }
             ]
           },
@@ -6374,7 +6374,7 @@
                 "type": "null"
               },
               {
-                "description": "網頁判斷的層級；JUDGED 時才有",
+                "description": "網頁判斷的層級；ASSESSED 時才有",
                 "$ref": "#/components/schemas/PageTier"
               }
             ]
@@ -6385,7 +6385,7 @@
                 "type": "null"
               },
               {
-                "description": "網頁對案件的用途：PINNED 固定為案件輸入並比對；JUDGED_NOT_NEGATIVE 判斷為非負面，只記錄；DOCUMENT_NOT_READ 網頁 REFUSED、FAILED，或已超過暫存時限而不存在（此時無 documentStatus）；PAGE_OFF_ALLOWLIST 轉址後的最終網址主機不在允許清單；DOCUMENT_NOT_SETTLED 等待時限到時仍未讀完；網頁尚未讀完且仍在等待時省略",
+                "description": "網頁對案件的用途：PINNED 固定為案件輸入並比對；ASSESSED_NOT_NEGATIVE 判斷為非負面，只記錄；DOCUMENT_NOT_READ 網頁 REFUSED、FAILED，或已超過暫存時限而不存在（此時無 documentStatus）；PAGE_OFF_ALLOWLIST 轉址後的最終網址主機不在允許清單；DOCUMENT_NOT_SETTLED 等待時限到時仍未讀完；網頁尚未讀完且仍在等待時省略",
                 "$ref": "#/components/schemas/DocumentOutcome"
               }
             ]
@@ -7012,7 +7012,7 @@
         "type": "object",
         "properties": {
           "field": {
-            "description": "假設的項目：DOCUMENT 或 DATE_OF_BIRTH",
+            "description": "假設的項目：IDENTITY_DOCUMENT 或 DATE_OF_BIRTH",
             "$ref": "#/components/schemas/EvidenceGroup"
           },
           "assumption": {

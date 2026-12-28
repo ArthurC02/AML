@@ -69,7 +69,7 @@ internal static class FreshPool
 
     private static Input Extract(string id, string text, OnnxNewsModel model)
     {
-        var people = DocumentReadings.Read(new(DocumentId.Of(id), text), model).Persons.Where(p => p.Party == NewsParty.Suspect)
+        var people = DocumentReadings.Read(new(DocumentId.Of(id), text), model).Persons.Where(p => p.Party == NewsPartyRole.Suspect)
             .Select((p, i) => new Suspect((i + 1).ToString(CultureInfo.InvariantCulture),
                 p.Forms.Prepend(p.Name).Distinct(StringComparer.Ordinal).ToArray())).ToArray();
         return new Input(id, text, people);

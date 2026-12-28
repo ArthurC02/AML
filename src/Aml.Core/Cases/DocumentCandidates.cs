@@ -32,14 +32,14 @@ public sealed record DocumentFirmScreening(
 public sealed record DocumentScreening(
     [property: Description("文件編號：網頁為正規化網址的 SHA-256，裁判書為其文件鍵的 SHA-256")] DocumentId DocumentId,
     [property: Description("文件上的每一個人與比對結果；不是候選人的人也列出，不會靜默略過")] IReadOnlyList<DocumentPersonScreening> Persons,
-    [property: Description("文件判斷（類別、層級、當事人）；受檢對象是法人時，所列的公司（FIRM）比對為候選人並決定其條件，其餘只顯示；文件未判斷時省略")] PageJudgment? PageJudgment = null,
-    [property: Description("受檢對象是法人且文件判斷為 JUDGED 時，文件判斷所列的每一個公司（FIRM）與比對結果，不是候選人的也列出；否則省略")] IReadOnlyList<DocumentFirmScreening>? Firms = null);
+    [property: Description("文件判斷（類別、層級、當事人）；受檢對象是法人時，所列的公司（FIRM）比對為候選人並決定其條件，其餘只顯示；文件未判斷時省略")] PageAssessment? PageAssessment = null,
+    [property: Description("受檢對象是法人且文件判斷為 ASSESSED 時，文件判斷所列的每一個公司（FIRM）與比對結果，不是候選人的也列出；否則省略")] IReadOnlyList<DocumentFirmScreening>? Firms = null);
 
 public static class DocumentCandidates
 {
     public static DocumentScreening Screen(ScreenedSubject subject, DocumentRecord document, RetrievalMode mode = RetrievalMode.SourcePage) =>
-        new(document.DocumentId, [.. (document.Persons ?? []).Select(p => Screen(subject, p, mode))], document.PageJudgment,
-            subject.IsEntity && document.PageJudgment is { Status: PageJudgmentStatus.Judged } ? OneCandidate([.. Firms(document).Select(f => ScreenFirm(subject, f))]) : null);
+        new(document.DocumentId, [.. (document.Persons ?? []).Select(p => Screen(subject, p, mode))], document.PageAssessment,
+            subject.IsEntity && document.PageAssessment is { Status: PageAssessmentStatus.Assessed } ? OneCandidate([.. Firms(document).Select(f => ScreenFirm(subject, f))]) : null);
 
     private static List<DocumentFirmScreening> OneCandidate(List<DocumentFirmScreening> rows)
     {
@@ -67,7 +67,7 @@ public static class DocumentCandidates
     }
 
     public static IEnumerable<(ProfileKey Key, string Name)> Firms(DocumentRecord document) =>
-        (document.PageJudgment is { Status: PageJudgmentStatus.Judged } j ? j.Parties : []).Where(p => p.Kind == PagePartyKind.Firm)
+        (document.PageAssessment is { Status: PageAssessmentStatus.Assessed } j ? j.Parties : []).Where(p => p.Kind == PagePartyKind.Firm)
             .Select((p, i) => (ProfileKey.DocumentFirm(document.DocumentId, i + 1, document.JudgmentId), p.Name));
 
     private static DocumentFirmScreening ScreenFirm(ScreenedSubject subject, (ProfileKey Key, string Name) firm)

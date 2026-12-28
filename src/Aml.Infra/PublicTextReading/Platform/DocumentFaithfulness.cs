@@ -11,7 +11,7 @@ internal sealed class DocumentFaithfulness(DocumentRecord document, Func<string,
     private readonly string text = document is { Status: DocumentStatus.Read, Text.Length: <= ReadTextItem.MaxTextLength }
         ? Aml.Core.SharedKernel.TextCleaning.TextFolding.ForReading(document.Text) : "";
 
-    public string? Unfaithful() => (document.Status == DocumentStatus.Read ? ReadingUnfaithful() : null) ?? JudgmentUnfaithful();
+    public string? Unfaithful() => (document.Status == DocumentStatus.Read ? ReadingUnfaithful() : null) ?? PageAssessmentUnfaithful();
 
     private string? ReadingUnfaithful()
     {
@@ -44,18 +44,18 @@ internal sealed class DocumentFaithfulness(DocumentRecord document, Func<string,
 
     private static bool Within(string text, int at, int length) => at >= 0 && length >= 0 && at <= text.Length - length;
 
-    private string? JudgmentUnfaithful()
+    private string? PageAssessmentUnfaithful()
     {
-        var at = $"{Path}.pageJudgment";
-        if (document.PageJudgment is not { } j) return null;
+        var at = $"{Path}.pageAssessment";
+        if (document.PageAssessment is not { } j) return null;
         if (document.Status != DocumentStatus.Read) return at;
-        if (string.IsNullOrWhiteSpace(j.Version) || j.Version.Length > PageJudgments.MaxVersionLength) return $"{at}.version";
-        if (j.Status == PageJudgmentStatus.Unanswered)
+        if (string.IsNullOrWhiteSpace(j.Version) || j.Version.Length > PageAssessments.MaxVersionLength) return $"{at}.version";
+        if (j.Status == PageAssessmentStatus.Unanswered)
             return j.Category is null && j.Tier is null && !j.Organised && j.Parties.Count == 0 ? null : at;
         if (j.Category is not { } category) return $"{at}.category";
         if (j.Organised && category != PageCategory.ScamClaim) return $"{at}.organised";
-        if (j.Tier != PageJudgments.Tier(category, j.Organised)) return $"{at}.tier";
-        if (j.Parties.Count > PageJudgments.MaxParties || (category == PageCategory.None && j.Parties.Count > 0)) return $"{at}.parties";
+        if (j.Tier != PageAssessments.Tier(category, j.Organised)) return $"{at}.tier";
+        if (j.Parties.Count > PageAssessments.MaxParties || (category == PageCategory.None && j.Parties.Count > 0)) return $"{at}.parties";
         if (j.Parties.Select((p, k) => (p, k)).FirstOrDefault(x => string.IsNullOrWhiteSpace(x.p.Name) || !ReadingFaithfulness.Written(x.p.Name, text)) is { p: not null } unwritten)
             return $"{at}.parties[{N(unwritten.k)}].name";
         var seen = new HashSet<(string, PagePartyKind)>();

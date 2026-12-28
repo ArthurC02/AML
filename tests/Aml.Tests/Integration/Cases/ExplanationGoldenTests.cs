@@ -135,8 +135,8 @@ public class ExplanationGoldenTests
         Assert.Equal(4, alert.Stage3Row);
         Assert.Equal(
             [
-                (EvidenceGroup.Document, Assumption.Agree, (int?)null, "DIRECT_DOCUMENT_MATCH"),
-                (EvidenceGroup.Document, Assumption.Conflict, 1, ReasonCodes.DocumentIdentityConflict),
+                (EvidenceGroup.IdentityDocument, Assumption.Agree, (int?)null, "DIRECT_DOCUMENT_MATCH"),
+                (EvidenceGroup.IdentityDocument, Assumption.Conflict, 1, ReasonCodes.DocumentIdentityConflict),
                 (EvidenceGroup.DateOfBirth, Assumption.Conflict, null, ReasonCodes.FullDobConflict),
             ],
             alert.WouldChangeIf.Select(w => (w.Field, w.Assumption, w.Stage3Row, w.ReasonCode)));
@@ -146,7 +146,7 @@ public class ExplanationGoldenTests
     }
 
     [Fact]
-    public void GC12_names_the_profile_cites_sources_by_ref_and_lists_related_parties()
+    public void GC12_names_the_profile_cites_sources_by_ref_and_lists_relationships()
     {
         var alert = Alert("GC-12");
 
@@ -154,7 +154,7 @@ public class ExplanationGoldenTests
         Assert.Equal(["S1", "S2", "S3"], alert.Sources.Select(s => s.Ref));
         Assert.Contains("）[S1][S3]判定為", alert.Summary.ExternalData, StringComparison.Ordinal);
         Assert.EndsWith("附加新聞有[S2]。", alert.Summary.ExternalData, StringComparison.Ordinal);
-        Assert.Contains(alert.RelatedParties, r => r is { Side: "PROFILE", Relation: "Employer" });
+        Assert.Contains(alert.Relationships, r => r is { Side: "PROFILE", Relation: "Employer" });
     }
 
 }

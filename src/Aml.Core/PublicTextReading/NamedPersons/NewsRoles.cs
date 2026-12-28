@@ -3,7 +3,7 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.NamedPersons;
 
-public enum NewsParty { Suspect, Victim, Witness, Official }
+public enum NewsPartyRole { Suspect, Victim, Witness, Official }
 
 internal static class NewsRoles
 {
@@ -54,14 +54,14 @@ internal static class NewsRoles
     private static readonly HashSet<string> VictimRoles = new(["被害人", "告訴人"], StringComparer.Ordinal);
     private static readonly HashSet<string> OfficialRoles = new(["主任檢察官", "檢察官", "書記官", "審判長", "法官", "律師", "辯護人", "警員", "員警", "警官"], StringComparer.Ordinal);
 
-    internal static NewsParty? Party(IReadOnlyList<string> roles) => roles.Min(PartyOf);
+    internal static NewsPartyRole? Party(IReadOnlyList<string> roles) => roles.Min(PartyOf);
 
-    internal static NewsParty? PartyOf(string role)
+    internal static NewsPartyRole? PartyOf(string role)
     {
         var plain = role.TrimStart(FormerMark);
-        if (SuspectRoles.Contains(plain)) return NewsParty.Suspect;
-        if (VictimRoles.Contains(plain)) return NewsParty.Victim;
-        if (plain == Witness) return NewsParty.Witness;
-        return OfficialRoles.Contains(role) ? NewsParty.Official : null;
+        if (SuspectRoles.Contains(plain)) return NewsPartyRole.Suspect;
+        if (VictimRoles.Contains(plain)) return NewsPartyRole.Victim;
+        if (plain == Witness) return NewsPartyRole.Witness;
+        return OfficialRoles.Contains(role) ? NewsPartyRole.Official : null;
     }
 }

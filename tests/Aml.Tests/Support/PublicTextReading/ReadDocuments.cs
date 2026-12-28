@@ -20,12 +20,12 @@ internal static class ReadDocuments
     private static NewsEvent Indictment => new(NewsEventType.Indictment, NewsCertainty.Stated, NewsSource.Media, "張文華", NewsMatch.OtherPerson, null, null, null, null, ["詐欺"], [],
         null, null, null, false, "遭起訴。");
 
-    private static DocumentPerson Person => new(ProfileKey.Of($"WEB:{Id}-1"), "張文華", ["張文華"], ["被告"], NewsParty.Suspect, [new DocumentMention(2, 3)],
+    private static DocumentPerson Person => new(ProfileKey.Of($"WEB:{Id}-1"), "張文華", ["張文華"], ["被告"], NewsPartyRole.Suspect, [new DocumentMention(2, 3)],
         [new DocumentIdentifier(NewsIdentifierKind.Gender, "男", null, 6)], 45, [], Gender.Male, LegalStage.Indicted, "STAGE_KEYWORD",
         [new DocumentEvent(Indictment, 17)], PersonReadBy.RuleRead);
 
     private static NewsModelReadout Model =>
-        new("v1", [new NewsModelEntity("張文華", [], false, NewsParty.Suspect, true, 1, [new NewsModelEvent(NewsEventType.Indictment, NewsCertainty.Stated, 0.9, "遭起訴。")], [])]);
+        new("v1", [new NewsModelEntity("張文華", [], false, NewsPartyRole.Suspect, true, 1, [new NewsModelEvent(NewsEventType.Indictment, NewsCertainty.Stated, 0.9, "遭起訴。")], [])]);
 
     internal static JsonObject Rich() => Written(new DocumentRecord(Id, Url, DocumentStatus.Read, T0, null, Url, "text/html", "詐欺案", T0, new('a', 64), Text, [Person], [], Model,
         new PartialDate(2026, 12, 4), PublicationSource.Metadata));

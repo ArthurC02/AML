@@ -44,7 +44,7 @@ public class TaggedEntitiesTests
     {
         var r = Read("王大明遭起訴。大明否認，王大明等三人交保。約翰到場。", Roles("王大明等|王大明|大明=PER-Other|約翰=PER-Other"));
 
-        Assert.Equal([("王大明", NewsParty.Suspect), ("約翰", (NewsParty?)null)], r.Entities.Select(e => (e.Name, e.Party)));
+        Assert.Equal([("王大明", NewsPartyRole.Suspect), ("約翰", (NewsPartyRole?)null)], r.Entities.Select(e => (e.Name, e.Party)));
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public class TaggedEntitiesTests
         var r = Read("大明公司負責人王大明遭搜索，大明公司與大明營造均遭調查，大明另有子公司。", Roles("大明公司=ORG-Suspect|大明營造=ORG-Other|大明=ORG-Other|王大明"));
 
         Assert.Equal([("王大明", false), ("大明公司", true), ("大明營造", true), ("大明", true)], r.Entities.Select(e => (e.Name, e.Organisation)));
-        Assert.Equal(NewsParty.Suspect, r.Entities[1].Party);
+        Assert.Equal(NewsPartyRole.Suspect, r.Entities[1].Party);
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public class TaggedEntitiesTests
             new FakeNewsModel(Suspects("陳小華", "歐陽大"), ("歐陽大明", "起訴", "Indictment", 0.9f), ("陳小華", "逮捕", "Arrest", 0.9f)));
 
         var profile = r.Entities[0];
-        Assert.Equal(("歐陽大明", true, NewsParty.Suspect), (profile.Name, profile.ProfileName, profile.Party));
+        Assert.Equal(("歐陽大明", true, NewsPartyRole.Suspect), (profile.Name, profile.ProfileName, profile.Party));
         Assert.Equal(["歐陽大"], profile.OtherForms);
         Assert.Equal([NewsEventType.Indictment], profile.Events.Select(v => v.Type));
     }

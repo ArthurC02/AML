@@ -154,7 +154,7 @@ public static class SourceConditions
     public static IReadOnlyList<SourceCondition> FromDocument(PublicTextReading.Documents.DocumentPerson person, SourceProfile profile, NewsStageReading reading)
     {
         var rulesReadNonSuspect = person.ReadBy == PublicTextReading.Documents.PersonReadBy.RuleRead
-            && person.Party is PublicTextReading.NamedPersons.NewsParty.Victim or PublicTextReading.NamedPersons.NewsParty.Official;
+            && person.Party is PublicTextReading.NamedPersons.NewsPartyRole.Victim or PublicTextReading.NamedPersons.NewsPartyRole.Official;
         (ConditionStatus Status, string? Code) read = (rulesReadNonSuspect, reading.Stage) switch
         {
             (true, LegalStage.Convicted) => (ConditionStatus.Unknown, DocumentRoleAgainstConviction),
@@ -170,16 +170,16 @@ public static class SourceConditions
         ];
     }
 
-    public const string PageJudgedNotNegative = "PAGE_JUDGED_NOT_NEGATIVE";
+    public const string PageAssessedNotNegative = "PAGE_ASSESSED_NOT_NEGATIVE";
     public const string DocumentFirmStageNotRead = "DOCUMENT_FIRM_STAGE_NOT_READ";
 
-    public static IReadOnlyList<SourceCondition> FromPageJudgment(PublicTextReading.Documents.PageJudgment judgment)
+    public static IReadOnlyList<SourceCondition> FromPageAssessment(PublicTextReading.Documents.PageAssessment assessment)
     {
-        var notNegative = judgment.Tier == PublicTextReading.Documents.PageTier.NotNegative;
+        var notNegative = assessment.Tier == PublicTextReading.Documents.PageTier.NotNegative;
         return
         [
-            new(ListType.AdverseMedia, notNegative ? ConditionStatus.NotHit : ConditionStatus.Unknown, ConditionBasis.PageJudgment, [], LegalStage.Unknown, null,
-                [notNegative ? PageJudgedNotNegative : DocumentFirmStageNotRead]),
+            new(ListType.AdverseMedia, notNegative ? ConditionStatus.NotHit : ConditionStatus.Unknown, ConditionBasis.PageAssessment, [], LegalStage.Unknown, null,
+                [notNegative ? PageAssessedNotNegative : DocumentFirmStageNotRead]),
         ];
     }
 

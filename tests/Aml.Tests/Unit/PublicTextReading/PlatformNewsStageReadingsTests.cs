@@ -67,7 +67,7 @@ public class PlatformNewsStageReadingsTests
         var digest = Assert.Single((await AskAsync(Answer()))["P-1"].Digests!);
 
         var person = Assert.Single(digest.People);
-        Assert.Equal(("Chang Wen-hua", NewsMatch.ProfileName, NewsParty.Suspect, 1, NewsIdentifierKind.Gender, "男"),
+        Assert.Equal(("Chang Wen-hua", NewsMatch.ProfileName, NewsPartyRole.Suspect, 1, NewsIdentifierKind.Gender, "男"),
             (person.Name, person.Match, person.Party, person.Mentions, Assert.Single(person.Identifiers).Kind, person.Identifiers[0].Text));
         var e = Assert.Single(digest.Events);
         Assert.Equal((NewsEventType.Conviction, NewsCertainty.Stated, NewsSource.Media, "Chang Wen-hua", (PartialDate?)new PartialDate(2026, 5), false, "Chang Wen-hua was…"),

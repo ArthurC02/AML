@@ -21,7 +21,7 @@
       "outcome": "ALLOWED",
       "documentId": "4c2a8b1f6e3d9a0c7b5e2f8d1a6c3e9b0d7f4a2c8e5b1d9f6a3c0e7b4d2f8a1c",
       "documentStatus": "READ",
-      "judgmentStatus": "JUDGED",
+      "assessmentStatus": "ASSESSED",
       "tier": "KEY",
       "use": "PINNED"
     },

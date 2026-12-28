@@ -91,11 +91,11 @@ internal static partial class CaseLoad
     private static string ExtraLevel(IdentityResult identity)
     {
         var extra = identity.Evidence.Values.Where(e => e.Group is not (EvidenceGroup.Name or EvidenceGroup.Gender or EvidenceGroup.Nationality
-            or EvidenceGroup.DateOfBirth or EvidenceGroup.Document or EvidenceGroup.Address or EvidenceGroup.Employment)).ToArray();
+            or EvidenceGroup.DateOfBirth or EvidenceGroup.IdentityDocument or EvidenceGroup.Address or EvidenceGroup.Employment)).ToArray();
         bool extraDifference = extra.Any(e => e.Direction == Direction.Conflict || e.Status == ComparisonStatus.Conflict ||
             e.Detail is ReasonCodes.NewsBirthDateDifference or ReasonCodes.NewsGenderDifference or ReasonCodes.AgeDifferenceAtReport);
         bool otherConflict = identity.Evidence.Values.Any(e => e.Direction == Direction.Conflict &&
-            e.Group is not (EvidenceGroup.Name or EvidenceGroup.DateOfBirth or EvidenceGroup.Gender or EvidenceGroup.Nationality or EvidenceGroup.Document or EvidenceGroup.Address)) ||
+            e.Group is not (EvidenceGroup.Name or EvidenceGroup.DateOfBirth or EvidenceGroup.Gender or EvidenceGroup.Nationality or EvidenceGroup.IdentityDocument or EvidenceGroup.Address)) ||
             identity.HardConflict is not (null or ReasonCodes.FullDobConflict or ReasonCodes.DobConflict or ReasonCodes.GenderConflict or ReasonCodes.NationalIdConflict or ReasonCodes.DocumentIdentityConflict);
         if (extraDifference || otherConflict) return "conflict";
         return extra.Any(e => e.IsSupport) ? "agree" : "missing";

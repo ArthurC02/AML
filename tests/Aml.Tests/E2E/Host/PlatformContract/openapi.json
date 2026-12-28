@@ -750,7 +750,7 @@
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/NewsParty"
+                "$ref": "#/components/schemas/NewsPartyRole"
               }
             ]
           },
@@ -924,14 +924,14 @@
               }
             ]
           },
-          "pageJudgment": {
+          "pageAssessment": {
             "oneOf": [
               {
                 "type": "null"
               },
               {
                 "description": "網頁判斷（只顯示；受檢對象是法人時，所列公司成為候選人並依層級決定其條件）；此主機未設定判斷模型時省略",
-                "$ref": "#/components/schemas/PageJudgment"
+                "$ref": "#/components/schemas/PageAssessment"
               }
             ]
           },
@@ -1396,7 +1396,7 @@
               },
               {
                 "description": "模型判斷的身分：SUSPECT、VICTIM、OFFICIAL；其他或看不出時為 null",
-                "$ref": "#/components/schemas/NewsParty"
+                "$ref": "#/components/schemas/NewsPartyRole"
               }
             ]
           },
@@ -1481,7 +1481,7 @@
           }
         }
       },
-      "NewsParty": {
+      "NewsPartyRole": {
         "enum": [
           "SUSPECT",
           "VICTIM",
@@ -1522,7 +1522,7 @@
               },
               {
                 "description": "依身分或職稱歸類：SUSPECT、VICTIM、WITNESS、OFFICIAL；看不出時為 null",
-                "$ref": "#/components/schemas/NewsParty"
+                "$ref": "#/components/schemas/NewsPartyRole"
               }
             ]
           },
@@ -1590,19 +1590,7 @@
           }
         }
       },
-      "PageCategory": {
-        "enum": [
-          "NONE",
-          "CRIME",
-          "REGULATORY",
-          "CIVIL",
-          "OTHER_CRIME",
-          "SCAM_CLAIM",
-          "PRODUCT_COMPLAINT",
-          null
-        ]
-      },
-      "PageJudgment": {
+      "PageAssessment": {
         "required": [
           "status",
           "organised",
@@ -1611,8 +1599,8 @@
         "type": "object",
         "properties": {
           "status": {
-            "description": "JUDGED 已判斷；UNANSWERED 模型回答缺值",
-            "$ref": "#/components/schemas/PageJudgmentStatus"
+            "description": "ASSESSED 已判斷；UNANSWERED 模型回答缺值",
+            "$ref": "#/components/schemas/PageAssessmentStatus"
           },
           "category": {
             "oneOf": [
@@ -1656,10 +1644,22 @@
           }
         }
       },
-      "PageJudgmentStatus": {
+      "PageAssessmentStatus": {
         "enum": [
-          "JUDGED",
+          "ASSESSED",
           "UNANSWERED"
+        ]
+      },
+      "PageCategory": {
+        "enum": [
+          "NONE",
+          "CRIME",
+          "REGULATORY",
+          "CIVIL",
+          "OTHER_CRIME",
+          "SCAM_CLAIM",
+          "PRODUCT_COMPLAINT",
+          null
         ]
       },
       "PageParty": {

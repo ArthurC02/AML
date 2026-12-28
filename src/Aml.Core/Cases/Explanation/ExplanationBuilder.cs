@@ -36,7 +36,7 @@ public static class ExplanationBuilder
         var candidates = input.RowsOf(key);
         return new(index + 1, pair.SubjectLabel, key, profile.Names is [var name, ..] ? name : null,
             candidates.Select(r => r.MatchedName).Distinct().ToList(), candidates.Any(r => r.IsRca),
-            pair.Categories, alert.Conditions, pair.News.Count > 0, pair.Comparison.Rows, RelatedParties(input.Subject, profile),
+            pair.Categories, alert.Conditions, pair.News.Count > 0, pair.Comparison.Rows, Relationships(input.Subject, profile),
             identity.Evidence.Values.Where(e => e.IsSupport).ToList(), identity.Evidence.Values.Where(e => e.Status == ComparisonStatus.Conflict).ToList(),
             [.. pair.Comparison.Unknown()], identity.HardConflict, identity.Stage3Row, DecisionContrast.Of(identity, pair.Supplied, analysed.Rules), identity.Decision,
             alert.PairResult, alert.ReviewPriority, alert.PairReasonCodes, alert.Leaning, alert.Disposition,
@@ -48,7 +48,7 @@ public static class ExplanationBuilder
         };
     }
 
-    private static List<RelatedParty> RelatedParties(ScreenedSubject subject, SourceProfile profile) =>
-        (subject.Relatives ?? []).Select(r => new RelatedParty(RelatedPartySide.Subject, r.Name, r.Relation, r.IsEntity))
-            .Concat(profile.Relationships.Select(r => new RelatedParty(RelatedPartySide.Profile, r.Name, r.Relation, r.IsEntity, r.ProfileId))).ToList();
+    private static List<PartyRelationship> Relationships(ScreenedSubject subject, SourceProfile profile) =>
+        (subject.Relatives ?? []).Select(r => new PartyRelationship(PartyRelationshipSide.Subject, r.Name, r.Relation, r.IsEntity))
+            .Concat(profile.Relationships.Select(r => new PartyRelationship(PartyRelationshipSide.Profile, r.Name, r.Relation, r.IsEntity, r.ProfileId))).ToList();
 }

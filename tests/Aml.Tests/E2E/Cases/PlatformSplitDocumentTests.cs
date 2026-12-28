@@ -26,15 +26,15 @@ public sealed class PlatformSplitDocumentTests
 
     private readonly ManualTimeProvider _clock = new(T0);
 
-    private sealed class FixedJudge(string party, PagePartyKind kind) : IPageJudge
+    private sealed class FixedAssessor(string party, PagePartyKind kind) : IPageAssessor
     {
         public string Version => "fake:0123456789ab";
 
-        public Task<PageJudgeAnswer?> JudgeAsync(string text, TimeSpan timeout, CancellationToken ct) => Task.FromResult<PageJudgeAnswer?>(new(PageCategory.Crime, false, [new(party, kind)]));
+        public Task<PageAssessorAnswer?> AssessAsync(string text, TimeSpan timeout, CancellationToken ct) => Task.FromResult<PageAssessorAnswer?>(new(PageCategory.Crime, false, [new(party, kind)]));
     }
 
-    private Action<IServiceCollection> Reading(WebStub site, FixedJudge judge) => s =>
-        s.AddSingleton<TimeProvider>(_clock).AddSite(site, _clock).AddSingleton<IPageJudge>(judge).AddSingleton<PageJudging>();
+    private Action<IServiceCollection> Reading(WebStub site, FixedAssessor assessor) => s =>
+        s.AddSingleton<TimeProvider>(_clock).AddSite(site, _clock).AddSingleton<IPageAssessor>(assessor).AddSingleton<PageAssessing>();
 
     private const string Page = "https://news.example.test/split/1";
 
@@ -79,17 +79,17 @@ public sealed class PlatformSplitDocumentTests
 
         var analysis = await SameOnBothAsync(customer.Files, reading);
 
-        AssertJudgedKeyDocumentOf(name, analysis);
+        AssertAssessedKeyDocumentOf(name, analysis);
         Assert.Equal(("ner:test ev:test", ModelStanding.Unknown), Assert.Single(analysis.Lineage!.Documents!) is var use ? (use.NewsModelVersion, use.NewsModelStanding) : default);
     }
 
-    private static void AssertJudgedKeyDocumentOf(string name, AnalysisRecord analysis)
+    private static void AssertAssessedKeyDocumentOf(string name, AnalysisRecord analysis)
     {
         var document = Assert.Single(analysis.Result.Documents!);
         var key = $"WEB:{document.DocumentId}-1";
         Assert.Contains(analysis.Result.Alerts, h => h.Profile.ProfileKey.ToString() == key);
         Assert.NotNull(Assert.Single(analysis.Explanation.Alerts.Single(h => h.ProfileKey.ToString() == key).NewsDigests).Model);
-        Assert.Equal((PageCategory.Crime, PageTier.Key, name), (document.PageJudgment!.Category!.Value, document.PageJudgment.Tier!.Value, Assert.Single(document.PageJudgment.Parties).Name));
+        Assert.Equal((PageCategory.Crime, PageTier.Key, name), (document.PageAssessment!.Category!.Value, document.PageAssessment.Tier!.Value, Assert.Single(document.PageAssessment.Parties).Name));
     }
 
     [Fact]

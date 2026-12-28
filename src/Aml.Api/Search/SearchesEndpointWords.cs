@@ -2,7 +2,7 @@ namespace Aml.Api.Search;
 
 internal static class SearchesEndpointWords
 {
-    public const string GetSummary = "One search run: its queries, each result with its allowlist outcome, page status, page judgment tier and use";
+    public const string GetSummary = "One search run: its queries, each result with its allowlist outcome, page status, page assessment tier and use";
 
     public const string GetDescription =
         "status QUEUED (the job not yet run), WAITING (searched, the pages found being read), COMPLETED (with revision when this run itself wrote one) or FAILED (its SEARCH_WEB job "
@@ -17,7 +17,7 @@ internal static class SearchesEndpointWords
         + "outcome (ALLOWED, NOT_ALLOWED, DUPLICATE_URL, URL_REFUSED with the rule, LINK_UNRESOLVED with the page problem that stopped the redirect link's resolution, "
         + "NOT_SUBMITTED for a page to keep that could not be submitted for reading after the provider had answered, so it is not read and has no documentId), "
         + "and for an ALLOWED result its documentId (the page is kept for a bounded time only: the copy that stays is the snapshot pinned with the Case), "
-        + "page status, judgment status and tier when judged, and use once settled: PINNED; JUDGED_NOT_NEGATIVE; "
+        + "page status, assessment status and tier when assessed, and use once settled: PINNED; ASSESSED_NOT_NEGATIVE; "
         + "DOCUMENT_NOT_READ (REFUSED or FAILED, or removed before the run read it, then without a page status); "
         + "PAGE_OFF_ALLOWLIST (its final URL after redirects is on a host not allowed); DOCUMENT_NOT_SETTLED (still PENDING when the wait, Search:MaxWaitMinutes, ended). "
         + "documentsNotRead, once settled, counts the pages the run should have read and did not (DOCUMENT_NOT_READ, DOCUMENT_NOT_SETTLED, NOT_SUBMITTED, each page once): "

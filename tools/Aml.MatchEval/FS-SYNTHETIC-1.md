@@ -2,7 +2,7 @@
 
 Training retained 7 of 46 levels. Both decision thresholds are disabled because too few pairs reached the product guards to establish the required error bounds. At 5% target hit share, both the baseline and trained set left 7,434 of 9,246 Cases in REVIEW.
 
-Reproduce the set with the [training command](README.md#train-a-fellegisunter-parameter-set) at commit `89980d8`, which released it; the SHA-256 of the generated `fs-synthetic-1.json` there is `8a7040df721b5c1bea12fbea1f29a5317f4177147f65230728f1ffcf1b66c322`. This set is kept as a historical record and is not regenerated: since the parameter set gained its policy fields (handoff 111) the command writes them too, so a run on later code gives other bytes. The packaged file differs from it by one line, `nameFrequencyAsU`, a setting the parameter set no longer has; its SHA-256 is `2067f668fc36fda26c64e5eb0af4853bb8e8cd262794646e6bd5bbcf9a3f1278`. `selfcheck` still verifies the packaged file's hash and replays a sample through the current product.
+Reproduce the set with the [training command](README.md#train-a-fellegisunter-parameter-set) at commit `89980d8`, which released it; the SHA-256 of the generated `fs-synthetic-1.json` there is `8a7040df721b5c1bea12fbea1f29a5317f4177147f65230728f1ffcf1b66c322`. This set is kept as a historical record and is not regenerated: since the parameter set gained its policy fields (handoff 111) the command writes them too, so a run on later code gives other bytes. The packaged file differs from it by one line, `nameFrequencyAsU`, a setting the parameter set no longer has, and by the name of the level `IDENTITY_DOCUMENT:DIFFERENT`, then `DOCUMENT:DIFFERENT`; its SHA-256 is `9205d175d404f0a7c9aa6c2d771c34ac878b9497880e45fdc09b0b6c0e396650`. `selfcheck` still verifies the packaged file's hash and replays a sample through the current product.
 
 ## Synthetic population and intake
 
@@ -82,8 +82,8 @@ Counts are observations / comparable pairs for each truth class. Smoothed m and 
 | `DATE_OF_BIRTH:MONTH` | 263/2377 | 3/2346 | 0.110738 | 0.00149031 | 0 | below minimum |
 | `DATE_OF_BIRTH:WITHIN_TOLERANCE` | 269/2377 | 476/2346 | 0.113259 | 0.202895 | 0 | opposite sign |
 | `DATE_OF_BIRTH:YEAR` | 983/2377 | 50/2346 | 0.413322 | 0.0215031 | 4.26465 | weighted |
-| `DOCUMENT:AGREES` | 158/328 | 0/230 | 0.481032 | 0.00215983 | 0 | below minimum |
-| `DOCUMENT:DIFFERENT` | 170/328 | 230/230 | 0.517451 | 0.99568 | -0.944261 | weighted |
+| `IDENTITY_DOCUMENT:AGREES` | 158/328 | 0/230 | 0.481032 | 0.00215983 | 0 | below minimum |
+| `IDENTITY_DOCUMENT:DIFFERENT` | 170/328 | 230/230 | 0.517451 | 0.99568 | -0.944261 | weighted |
 | `EMPLOYMENT:SUPPORT_HIGH` | 0/0 | 0/0 | — | — | 0 | below minimum |
 | `EMPLOYMENT:SUPPORT_LOW` | 0/0 | 0/0 | — | — | 0 | below minimum |
 | `EMPLOYMENT:SUPPORT_MEDIUM` | 0/0 | 0/0 | — | — | 0 | below minimum |
@@ -125,7 +125,7 @@ The product substitutes population name frequency for u on an exact name when av
 |---|---:|---:|---:|---:|---:|---:|
 | `DATE_OF_BIRTH:DAY` | 784 | 5.49446 to 6.49446 | 0 | 634 | 5.49446 to 6.49446 | 0 |
 | `DATE_OF_BIRTH:YEAR` | 1033 | 3.26465 to 4.26465 | 0 | 963 | 3.26465 to 4.26465 | 0 |
-| `DOCUMENT:DIFFERENT` | 400 | -0.944261 to -0.944261 | 0 | 364 | -0.944261 to -0.944261 | 0 |
+| `IDENTITY_DOCUMENT:DIFFERENT` | 400 | -0.944261 to -0.944261 | 0 | 364 | -0.944261 to -0.944261 | 0 |
 | `GENDER:DIFFERENT` | 657 | -4.97248 to -4.97248 | 0 | 665 | -4.97248 to -4.97248 | 0 |
 | `GENDER:EXACT` | 6500 | 0.205279 to 0.205279 | 0 | 6111 | 0.205279 to 0.205279 | 0 |
 | `NAME:EXACT` | 6867 | 1.48243 to 20.3832 | 0 | 6552 | 1.48243 to 20.3832 | 0 |

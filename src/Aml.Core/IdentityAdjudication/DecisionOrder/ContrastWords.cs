@@ -15,13 +15,13 @@ internal static class ContrastWords
 
     public static string Assumed(EvidenceGroup field, Assumption assumption) => (field, assumption) switch
     {
-        (EvidenceGroup.Document, Assumption.Agree) => SameDocumentAgrees,
-        (EvidenceGroup.Document, _) => SameDocumentDiffers,
+        (EvidenceGroup.IdentityDocument, Assumption.Agree) => SameDocumentAgrees,
+        (EvidenceGroup.IdentityDocument, _) => SameDocumentDiffers,
         (_, Assumption.Agree) => FullBirthDateAgrees,
         _ => FullBirthDateApart,
     };
 
-    public static string Assumed(WouldChangeIf change) => change is { Field: EvidenceGroup.Document, Assumption: Assumption.Conflict, ReasonCode: ReasonCodes.NationalIdConflict }
+    public static string Assumed(WouldChangeIf change) => change is { Field: EvidenceGroup.IdentityDocument, Assumption: Assumption.Conflict, ReasonCode: ReasonCodes.NationalIdConflict }
         ? NationalIdsFarApart : Assumed(change.Field, change.Assumption);
 
     public const string NationalIdConflictDowngraded = $"若{NationalIdsFarApart}：第一階段硬衝突 {ReasonCodes.NationalIdConflict}，因來源品質降級仍需覆核";

@@ -13,7 +13,7 @@ public sealed class PlatformApiTests
     [InlineData(true, 200, true)]
     [InlineData(true, 201, false)]
     [InlineData(false, 201, true)]
-    public void Only_the_platform_host_refuses_to_start_with_a_judge_version_over_200_characters(bool platformHost, int versionLength, bool starts)
+    public void Only_the_platform_host_refuses_to_start_with_an_assessor_version_over_200_characters(bool platformHost, int versionLength, bool starts)
     {
         (string Key, string Value)[] settings = [("StageModels:LlmUrl", "http://ollama.test:11434"), ("StageModels:LlmModel", new string('m', versionLength - ":0123456789ab".Length))];
         using var platform = new PlatformHost(null, "Warning", "Development", settings);
@@ -21,8 +21,8 @@ public sealed class PlatformApiTests
         using var bankHost = bank.WithWebHostBuilder(b => Array.ForEach(settings, s => b.UseSetting(s.Key, s.Value)));
         IServiceProvider Start() => platformHost ? platform.Services : bankHost.Services;
 
-        if (starts) Assert.NotNull(Start().GetService<Core.PublicTextReading.Documents.IPageJudge>());
-        else Assert.Equal("StageModels:LlmModel gives a page judgment version over 200 characters; name the model by a shorter tag, or set StageModels:PageJudgment to false.",
+        if (starts) Assert.NotNull(Start().GetService<Core.PublicTextReading.Documents.IPageAssessor>());
+        else Assert.Equal("StageModels:LlmModel gives a page assessment version over 200 characters; name the model by a shorter tag, or set StageModels:PageAssessment to false.",
             Assert.Throws<InvalidOperationException>(Start).Message);
     }
 

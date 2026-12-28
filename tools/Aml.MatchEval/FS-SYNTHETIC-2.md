@@ -2,7 +2,7 @@
 
 The second set is trained on a world that also carries the text the product reads beside the fields: a gender, an age or a birth date stated beside the name in attached news, a birth year and a dated act in English Profile notes. Training retained 12 of 46 levels, five more than [the first set](FS-SYNTHETIC-1.md): five stated levels (`STATED_AGE:AGREES`, `STATED_AGE:DIFFERENT`, `STATED_BIRTH_DATE:DIFFERENT`, `STATED_GENDER:AGREES`, `STATED_GENDER:DIFFERENT`). Both decision thresholds stay disabled at every error setting. At the high setting, 5 same persons per cohort reached the `NO_MATCH` guard on other lists and none on Sanction, against the 299 and 598 the bounds need. 1 stranger on calibration and 4 on test reached the `MATCH` guard, against 299. The trained set therefore contributes no weight-based decisions on either world.
 
-The [text-world command](README.md#the-text-world) trains all three error settings and writes the high setting's parameter set. The SHA-256 of `fs-synthetic-2.json` is `1d750b6a28ab2b65f6a876cc18753bb8002a9e50cbe196536a176aa38ef84ad9` (`56861a0aebec284801e24170e9f07ecdbd45882600e94018548c7c6df7cd79ae` as released, before the settings nobody changed left the parameter set on 2026-12-28; the levels are the same).
+The [text-world command](README.md#the-text-world) trains all three error settings and writes the high setting's parameter set. The SHA-256 of `fs-synthetic-2.json` is `789f619b48a471914406f7a6e8a6d05ba62cf08046b5497290246012d6270129` (`56861a0aebec284801e24170e9f07ecdbd45882600e94018548c7c6df7cd79ae` as released, before the settings nobody changed left the parameter set on 2026-12-28 and the group `DOCUMENT` became `IDENTITY_DOCUMENT` on 2026-12-29; the numbers are the same).
 
 ## The text world
 
@@ -124,8 +124,8 @@ Counts are observations / comparable pairs for each truth class, on the high set
 | `DATE_OF_BIRTH:MONTH` | 263/2377 | 3/2346 | 0.110738 | 0.00149031 | 0 | below minimum |
 | `DATE_OF_BIRTH:WITHIN_TOLERANCE` | 269/2377 | 476/2346 | 0.113259 | 0.202895 | 0 | opposite sign |
 | `DATE_OF_BIRTH:YEAR` | 983/2377 | 50/2346 | 0.413322 | 0.0215031 | 4.26465 | weighted |
-| `DOCUMENT:AGREES` | 158/328 | 0/230 | 0.481032 | 0.00215983 | 0 | below minimum |
-| `DOCUMENT:DIFFERENT` | 170/328 | 230/230 | 0.517451 | 0.99568 | -0.944261 | weighted |
+| `IDENTITY_DOCUMENT:AGREES` | 158/328 | 0/230 | 0.481032 | 0.00215983 | 0 | below minimum |
+| `IDENTITY_DOCUMENT:DIFFERENT` | 170/328 | 230/230 | 0.517451 | 0.99568 | -0.944261 | weighted |
 | `GENDER:DIFFERENT` | 10/2414 | 647/4743 | 0.00434693 | 0.136474 | -4.97248 | weighted |
 | `GENDER:EXACT` | 2404/2414 | 4096/4743 | 0.995446 | 0.863421 | 0.205279 | weighted |
 | `NAME:EXACT` | 3595/4583 | 3272/11660 | 0.784017 | 0.280588 | 1.48243 | weighted |
@@ -153,7 +153,7 @@ The structured levels are the first set's to the digit: the added text changes n
 |---|---:|---:|---:|---:|---|
 | `DATE_OF_BIRTH:DAY` | 784 | 5.49446 to 6.49446 | 634 | 5.49446 to 6.49446 | 0, 0 |
 | `DATE_OF_BIRTH:YEAR` | 1033 | 3.26465 to 4.26465 | 963 | 3.26465 to 4.26465 | 0, 0 |
-| `DOCUMENT:DIFFERENT` | 400 | -0.944261 | 364 | -0.944261 | 0, 0 |
+| `IDENTITY_DOCUMENT:DIFFERENT` | 400 | -0.944261 | 364 | -0.944261 | 0, 0 |
 | `GENDER:DIFFERENT` | 657 | -4.97248 | 665 | -4.97248 | 0, 0 |
 | `GENDER:EXACT` | 6500 | 0.205279 | 6111 | 0.205279 | 0, 0 |
 | `NAME:EXACT` | 6867 | 1.48243 to 20.3832 | 6552 | 1.48243 to 20.3832 | 0, 0 |

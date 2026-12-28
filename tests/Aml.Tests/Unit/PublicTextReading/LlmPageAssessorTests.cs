@@ -4,26 +4,26 @@ using static Aml.Tests.LlmStandIn;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-[Unit(typeof(LlmPageJudge))]
-public class LlmPageJudgeTests
+[Unit(typeof(LlmPageAssessor))]
+public class LlmPageAssessorTests
 {
     private const string NoneOfThem = """{"category":"NONE","organised":false,"parties":[]}""";
 
-    private static async Task<(PageJudgeAnswer? Answer, Server Server, List<string> Failures)> Judge(Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> reply,
+    private static async Task<(PageAssessorAnswer? Answer, Server Server, List<string> Failures)> Assess(Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> reply,
         string text = "宏達投資公司涉嫌違法吸金，負責人張文華遭起訴。")
     {
         var server = new Server(reply);
         var failures = new List<string>();
         using var http = new HttpClient(server) { BaseAddress = new Uri("http://ollama.test:11434/v1"), Timeout = TimeSpan.FromSeconds(120) };
-        var answer = await new LlmPageJudge(new LlmChat(http, "gemma4:12b-it-q4_K_M"), failures.Add)
-            .JudgeAsync(text, TimeSpan.FromSeconds(120), TestContext.Current.CancellationToken);
+        var answer = await new LlmPageAssessor(new LlmChat(http, "gemma4:12b-it-q4_K_M"), failures.Add)
+            .AssessAsync(text, TimeSpan.FromSeconds(120), TestContext.Current.CancellationToken);
         return (answer, server, failures);
     }
 
     [Fact]
     public async Task A_good_reply_gives_the_category_organised_and_parties_as_written()
     {
-        var (answer, _, failures) = await Judge((_, _) => Reply("""{"category":"SCAM_CLAIM","organised":true,"parties":[{"name":"宏達投資公司","kind":"FIRM"},{"name":"張文華","kind":"PERSON"},{"name":"穩賺專案","kind":"PRODUCT"}]}"""));
+        var (answer, _, failures) = await Assess((_, _) => Reply("""{"category":"SCAM_CLAIM","organised":true,"parties":[{"name":"宏達投資公司","kind":"FIRM"},{"name":"張文華","kind":"PERSON"},{"name":"穩賺專案","kind":"PRODUCT"}]}"""));
 
         Assert.Equal((PageCategory.ScamClaim, true), (answer!.Category, answer.Organised));
         Assert.Equal([new PageParty("宏達投資公司", PagePartyKind.Firm), new PageParty("張文華", PagePartyKind.Person), new PageParty("穩賺專案", PagePartyKind.Product)], answer.Parties);
@@ -41,7 +41,7 @@ public class LlmPageJudgeTests
     [InlineData("""[]""")]
     public async Task An_unreadable_reply_is_no_answer_reported_as_invalid_data(string content)
     {
-        var (answer, _, failures) = await Judge((_, _) => Reply(content));
+        var (answer, _, failures) = await Assess((_, _) => Reply(content));
 
         Assert.Null(answer);
         Assert.Equal(["InvalidDataException"], failures);
@@ -50,7 +50,7 @@ public class LlmPageJudgeTests
     [Fact]
     public async Task It_sends_the_measured_prompt_with_the_page_text_the_schema_and_the_options()
     {
-        var (_, server, _) = await Judge((_, _) => Reply(NoneOfThem));
+        var (_, server, _) = await Assess((_, _) => Reply(NoneOfThem));
         var body = server.Body!;
 
         Assert.Equal("http://ollama.test:11434/v1/chat/completions", server.Uri!.ToString());
@@ -75,7 +75,7 @@ public class LlmPageJudgeTests
     [InlineData("a >> b << c <> $& {{TEXT}}", "| a >> b << c <> $& {{TEXT}}")]
     public async Task A_fence_in_the_page_text_is_broken_and_every_line_is_marked(string text, string sent)
     {
-        var (_, server, _) = await Judge((_, _) => Reply(NoneOfThem), text);
+        var (_, server, _) = await Assess((_, _) => Reply(NoneOfThem), text);
         Assert.EndsWith(Sent(sent), (string)server.Body!["messages"]![0]!["content"]!, StringComparison.Ordinal);
     }
 
@@ -84,7 +84,7 @@ public class LlmPageJudgeTests
     {
         using var http = new HttpClient();
 
-        Assert.Equal("gemma4:12b-it-q4_K_M:a066d22f38d9", new LlmPageJudge(new LlmChat(http, "gemma4:12b-it-q4_K_M")).Version);
+        Assert.Equal("gemma4:12b-it-q4_K_M:a066d22f38d9", new LlmPageAssessor(new LlmChat(http, "gemma4:12b-it-q4_K_M")).Version);
     }
 
     [Theory]
@@ -99,8 +99,8 @@ public class LlmPageJudgeTests
         var json = System.Text.Json.JsonSerializer.Serialize(payload);
         var server = new Server((_, _) => new(System.Net.HttpStatusCode.OK) { Content = new StringContent(json) });
         using var http = new HttpClient(server) { BaseAddress = new Uri("http://ollama.test:11434") };
-        var answer = await new LlmPageJudge(new LlmChat(http, "gemma4", "none"), failures.Add)
-            .JudgeAsync(new string('甲', 12000), TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        var answer = await new LlmPageAssessor(new LlmChat(http, "gemma4", "none"), failures.Add)
+            .AssessAsync(new string('甲', 12000), TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         Assert.Null(answer);
         Assert.Equal(["InvalidDataException"], failures);

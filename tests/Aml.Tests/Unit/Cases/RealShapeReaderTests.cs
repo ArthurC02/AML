@@ -108,7 +108,7 @@ public class RealShapeReaderTests
         var input = Read(Profile() + $"身分證明:\n編號\t類型\t號碼\t國家\n1\tPassport\tP00123456\t{listValue}\n", customer);
         Assert.Equal((country, finding), (input.Subject.Identification!.Country, FindingsOf(input.Subject.Findings, "發照地")));
         var identity = IdentityDecisionPolicy.Decide(input.Subject, input.Profiles[new(Pid)]);
-        Assert.Equal((decision, country is null ? ComparisonStatus.SubjectMissing : ComparisonStatus.Exact), (identity.Decision, identity.Evidence[EvidenceGroup.Document].Status));
+        Assert.Equal((decision, country is null ? ComparisonStatus.SubjectMissing : ComparisonStatus.Exact), (identity.Decision, identity.Evidence[EvidenceGroup.IdentityDocument].Status));
     }
 
     [Theory]

@@ -49,7 +49,7 @@ public class DirectDocumentMatchTests
     public void The_same_document_and_name_decide_before_the_stage_three_table(string beside, ScreenedSubject s, SourceProfile p, EvidenceGroup? group, string? detail)
     {
         var r = IdentityDecisionPolicy.Decide(s, p, beside == "a stated age that cannot be compared" ? News("張文華（70歲）") : null);
-        Assert.Equal(Strength.Unique, r.Evidence[EvidenceGroup.Document].Strength);
+        Assert.Equal(Strength.Unique, r.Evidence[EvidenceGroup.IdentityDocument].Strength);
         Assert.Equal((Match, (int?)null), (r.Decision, r.Stage3Row));
         Assert.Equal([Rule, UniqueIdentifierAgreement], r.ReasonCodes);
         if (group is { } g) Assert.Equal(detail, r.Evidence[g].Detail);
@@ -136,7 +136,7 @@ public class DirectDocumentMatchTests
         var s = Customer() with { Identification = new(type, number, "TW") };
         var p = Listed() with { Identifications = [new(type, candidate, "TW")] };
         var r = IdentityDecisionPolicy.Decide(s, p);
-        var document = r.Evidence[EvidenceGroup.Document];
+        var document = r.Evidence[EvidenceGroup.IdentityDocument];
         Assert.False(s.Identification.IsComparableWith(p.Identifications[0], person: false));
         Assert.Equal((SubjectMissing, Strength.None, Review), (document.Status, document.Strength, r.Decision));
         var conflict = IdentityDecisionPolicy.Decide(s, p with { DatesOfBirth = [new PartialDate(1950, 3, 12)] });
@@ -162,8 +162,8 @@ public class DirectDocumentMatchTests
     {
         var identification = new PartyIdentification(type, number, country);
         var r = IdentityDecisionPolicy.Decide(Customer() with { Identification = identification }, Listed() with { Identifications = [identification] });
-        Assert.Equal((strength, decision), (r.Evidence[EvidenceGroup.Document].Strength, r.Decision));
-        if (decision == Match) Assert.Equal(Exact, r.Evidence[EvidenceGroup.Document].Status);
+        Assert.Equal((strength, decision), (r.Evidence[EvidenceGroup.IdentityDocument].Strength, r.Decision));
+        if (decision == Match) Assert.Equal(Exact, r.Evidence[EvidenceGroup.IdentityDocument].Status);
     }
 
     [Theory]
@@ -172,7 +172,7 @@ public class DirectDocumentMatchTests
     public void Document_metadata_is_compared_trimmed_and_without_regard_to_case(string number, ComparisonStatus status, IdentityDecision decision)
     {
         var r = IdentityDecisionPolicy.Decide(Customer() with { Identification = new("PASSPORT", "Ｐ００１２３４５６", "TW") }, Listed() with { Identifications = [new(" passport ", number, " TW ")] });
-        Assert.Equal((status, decision), (r.Evidence[EvidenceGroup.Document].Status, r.Decision));
+        Assert.Equal((status, decision), (r.Evidence[EvidenceGroup.IdentityDocument].Status, r.Decision));
     }
 
     [Theory]
@@ -195,7 +195,7 @@ public class DirectDocumentMatchTests
         var p = Listed() with { Identifications = [NationalId with { IssuingCountry = "TW" }] };
         Assert.Equal((true, true), (s.Identification.IssuingCountryAmbiguous, RoundTrip(s).Identification!.IssuingCountryAmbiguous));
         foreach (var r in new[] { IdentityDecisionPolicy.Decide(s, p), IdentityDecisionPolicy.Decide(RoundTrip(s), p) })
-            Assert.Equal((SubjectMissing, Review), (r.Evidence[EvidenceGroup.Document].Status, r.Decision));
+            Assert.Equal((SubjectMissing, Review), (r.Evidence[EvidenceGroup.IdentityDocument].Status, r.Decision));
         Assert.False(RoundTrip(s with { Identification = NationalId }).Identification!.IssuingCountryAmbiguous);
     }
 

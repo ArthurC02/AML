@@ -16,7 +16,7 @@ The words of the domain and the values its states take, one statement a line or 
 - **Related party (關聯方)**: a person screened together with the customer in a Case. Not the list type RCA.
 - **Alert (警示)**: one distinct Profile matched by the customer or a related party; aliases and repeated rows do not add alerts. An alert is a possible match, a word of the Wolfsberg sanctions screening guidance (2019): its result confirms it (HIT), discounts it (NO_HIT, NOT_APPLICABLE) or leaves it to a person (REVIEW). Not a monitoring alert of the operations.
 - **Alert prerequisite**: NAME, NATIONALITY, GENDER; compared and shown, never counted as support ([alert prerequisites](identity-rules.md#alert-prerequisites-and-direct-identifiers)).
-- **Party identification**: what identifies a party or a listed Profile by a number: an identity document (national ID, passport), a registration number or an IMO number, with its type and issuing country; compared as DOCUMENT or ENTITY_IDENTIFIER evidence.
+- **Party identification**: what identifies a party or a listed Profile by a number: an identity document (national ID, passport), a registration number or an IMO number, with its type and issuing country; compared as IDENTITY_DOCUMENT or ENTITY_IDENTIFIER evidence.
 - **Direct identifier**: full DOB or comparable identification key, usable only when present on both sides; birth year or age alone does not count ([direct identifiers](identity-rules.md#alert-prerequisites-and-direct-identifiers)).
 - **DispositionRecommendation**: Article 22 recommendation, ON_LIST (符合名單) or NOT_ON_LIST (非名單), separate from identity.
 - **Verification (查核)**: a check (employment, region, identity, judgment party, other) of what the evidence leaves open, performed and recorded outside the system with its result; the system only lists those a pair raises as pending.
@@ -28,7 +28,7 @@ The words of the domain and the values its states take, one statement a line or 
 - **Delivered judgment (已宣判)**: any instance has ruled, final or not; indictment, procedural rulings and investigation do not count.
 - **Case report (案件報告)**: one analysis revision of a Case restated for a person to read as the answers of the bank's KYC PoC workbook, a page for each alert and one for the whole Case; it adds nothing and decides nothing. It holds identifying data and knows no file format.
 - **Report sink**: what writes a Case report in one format (xlsx today). The report is built once; each sink writes it its own way, and a new format is one more sink.
-- **Document**: one public text stored and read by its id: a web page received or found by its URL, or a court judgment. "Page" names only the web page itself, its URL and what was judged of it, and a page of a paged answer.
+- **Document**: one public text stored and read by its id: a web page received or found by its URL, or a court judgment. "Page" names only the web page itself, its URL and its assessment, and a page of a paged answer.
 - **Allowed**, **held** and **kept**: a search result is allowed when its host is on the allowlist; a document only a search submitted is held for a bounded time; a document received by its URL is kept.
 - **Query**, **court judgment**, **lookup** and **judgment coverage**: [contexts and boundaries: terms](contexts-and-boundaries.md#terms).
 

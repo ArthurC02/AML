@@ -74,9 +74,9 @@ internal static partial class BankAgreementCheck
         Expect(counts, $"pair/deciding-rule/DIRECT_DOCUMENT_MATCH/MATCH/{bank}", 1);
         Expect(counts, $"pair/deciding-rule/GENDER_CONFLICT/NO_MATCH/{bank}", 1);
         Expect(counts, $"pair/reason/SOURCE_QUALITY_DOWNGRADE/REVIEW/{bank}", 1);
-        Expect(counts, $"pair/evidence/Document/Exact/{bank}", 2);
+        Expect(counts, $"pair/evidence/IdentityDocument/Exact/{bank}", 2);
         Expect(counts, $"pair/evidence/Gender/Conflict/{bank}", 2);
-        Expect(counts, $"pair/weight-term/DOCUMENT/AGREES/{bank}", 2);
+        Expect(counts, $"pair/weight-term/IDENTITY_DOCUMENT/AGREES/{bank}", 2);
         Expect(counts, $"pair/weight-term/GENDER/EXACT/{bank}", 1);
         Expect(counts, $"pair/score/40/{bank}", 2);
         Expect(counts, $"pair/score/0/{bank}", 1);

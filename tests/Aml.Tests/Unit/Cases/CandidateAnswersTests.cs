@@ -166,7 +166,7 @@ public class CandidateAnswersTests
     [Fact]
     public void A_firm_on_a_page_is_an_entity_compared_by_name_alone()
     {
-        var page = Page(NamedOnDocument.Input(FirmOnDocument.Document(FirmOnDocument.Judged(PageTier.Key, FirmOnDocument.Parties)), FirmOnDocument.Company()));
+        var page = Page(NamedOnDocument.Input(FirmOnDocument.Document(FirmOnDocument.Assessed(PageTier.Key, FirmOnDocument.Parties)), FirmOnDocument.Company()));
 
         Assert.Equal("不適用：名單對象不是自然人", page.Said("P04"));
         Assert.Equal("部分一致（公司名稱主體相同）：客戶 鼎盛資產管理股份有限公司；名單 鼎盛資產管理公司、鼎盛資產管理股份有限公司高雄分公司", page.Said("P23"));

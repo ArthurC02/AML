@@ -22,7 +22,7 @@ public static class CaseAnalyzer
         [
             .. listed.Select(a => new RaisedAlert(Pair(a.Listed.Profile, a.News), a.Conditions(stageReadings, asOf), a.Rows)),
             .. DocumentAlerts(input, documents).Select(x => new RaisedAlert(Pair(x.Profile, x.News), SourceConditions.FromDocument(x.Person, x.Profile, Read(x.Person, x.News.Text)))),
-            .. FirmAlerts(input, documents).Select(x => new RaisedAlert(Pair(x.Profile), SourceConditions.FromPageJudgment(x.Record.PageJudgment!))),
+            .. FirmAlerts(input, documents).Select(x => new RaisedAlert(Pair(x.Profile), SourceConditions.FromPageAssessment(x.Record.PageAssessment!))),
         ];
         return new CaseAnalysis(raised.ConvertAll(alert => alert.Decide(rules)), notEvaluated, input.ImportedDecisions, documents, input.Retrieved?.Candidates, input.DocumentOutcomes(), input.UnreadCandidateRows,
             input.JudgmentLookup, input.LatestSearch);

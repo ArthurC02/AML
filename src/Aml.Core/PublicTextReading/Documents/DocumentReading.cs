@@ -33,7 +33,7 @@ public record DocumentRecord(
     NewsModelReadout? Model = null,
     PartialDate? PublishedOn = null,
     PublicationSource? PublishedOnSource = null,
-    [property: System.ComponentModel.Description("網頁判斷（只顯示；受檢對象是法人時，所列公司成為候選人並依層級決定其條件）；此主機未設定判斷模型時省略")] PageJudgment? PageJudgment = null,
+    [property: System.ComponentModel.Description("網頁判斷（只顯示；受檢對象是法人時，所列公司成為候選人並依層級決定其條件）；此主機未設定判斷模型時省略")] PageAssessment? PageAssessment = null,
     [property: System.ComponentModel.Description("裁判書的裁判字號識別碼（法院自己的 id）；網頁省略")] JudgmentId? JudgmentId = null)
 {
     [System.ComponentModel.Description("文件來源：WEB_PAGE 網頁，JUDGMENT 裁判書")]
@@ -65,14 +65,14 @@ public sealed record PageFetch(string? FinalUrl, string? MediaType, string? Cont
 public sealed record DocumentToRead(DocumentId DocumentId, string Text, IReadOnlyList<DefendantRow>? TableRows = null, PartialDate? PublishedOn = null, DateOnly? AsOf = null,
     JudgmentId? JudgmentId = null);
 
-public sealed record DocumentReading(IReadOnlyList<DocumentPerson> Persons, IReadOnlyList<DocumentEvent> OtherEvents, NewsModelReadout? Model, PageJudgment? PageJudgment = null);
+public sealed record DocumentReading(IReadOnlyList<DocumentPerson> Persons, IReadOnlyList<DocumentEvent> OtherEvents, NewsModelReadout? Model, PageAssessment? PageAssessment = null);
 
 public sealed record DocumentPerson(
     ProfileKey ProfileKey,
     string Name,
     IReadOnlyList<string> Forms,
     IReadOnlyList<string> Roles,
-    NewsParty? Party,
+    NewsPartyRole? Party,
     IReadOnlyList<DocumentMention> Mentions,
     IReadOnlyList<DocumentIdentifier> Identifiers,
     int? StatedAge,

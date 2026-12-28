@@ -10,10 +10,10 @@ internal static class ScoredPair
 {
     public static readonly Dictionary<string, Evidence> Named = new()
     {
-        ["DocAgree"] = new(EvidenceGroup.Document, Direction.Support, Exact, Strength.Unique),
-        ["DocConflict"] = new(EvidenceGroup.Document, Direction.Conflict, Conflict, Strength.None, ReasonCodes.DocumentIdentityConflict),
-        ["DocNationalId"] = new(EvidenceGroup.Document, Direction.Conflict, Conflict, Strength.None, ReasonCodes.NationalIdConflict),
-        ["DocMissing"] = new(EvidenceGroup.Document, Direction.Neutral, ProfileMissing),
+        ["DocAgree"] = new(EvidenceGroup.IdentityDocument, Direction.Support, Exact, Strength.Unique),
+        ["DocConflict"] = new(EvidenceGroup.IdentityDocument, Direction.Conflict, Conflict, Strength.None, ReasonCodes.DocumentIdentityConflict),
+        ["DocNationalId"] = new(EvidenceGroup.IdentityDocument, Direction.Conflict, Conflict, Strength.None, ReasonCodes.NationalIdConflict),
+        ["DocMissing"] = new(EvidenceGroup.IdentityDocument, Direction.Neutral, ProfileMissing),
         ["DobDay"] = new(EvidenceGroup.DateOfBirth, Direction.Support, Exact, Strength.High),
         ["DobMonth"] = new(EvidenceGroup.DateOfBirth, Direction.Support, Partial, Strength.Medium),
         ["DobYear"] = new(EvidenceGroup.DateOfBirth, Direction.Support, Partial, Strength.Low, ReasonCodes.BirthYearMatchFullDateNotComparable),

@@ -27,7 +27,7 @@ public class AugmentedCaseTests
     {
         var (_, a) = Analyse(WithNationalId("A123456789"));
         var id = Assert.Single(a.Alerts).Identity;
-        Assert.Equal((Exact, Strength.Unique), (id.Evidence[EvidenceGroup.Document].Status, id.Evidence[EvidenceGroup.Document].Strength));
+        Assert.Equal((Exact, Strength.Unique), (id.Evidence[EvidenceGroup.IdentityDocument].Status, id.Evidence[EvidenceGroup.IdentityDocument].Strength));
         Assert.Equal(((int?)null, IdentityDecision.Match), (id.Stage3Row, id.Decision));
         Assert.Equal(["DIRECT_DOCUMENT_MATCH", ReasonCodes.UniqueIdentifierAgreement], id.ReasonCodes);
         Assert.Equal(ScreeningAssessment.Hit, a.CaseResult());
@@ -39,7 +39,7 @@ public class AugmentedCaseTests
         var alert = Alert(WithNationalId("A124556788"));
         Assert.Equal((ReasonCodes.NationalIdConflict, IdentityDecision.NoMatch, ScreeningAssessment.NoHit), (alert.Identity.HardConflict, alert.Identity.Decision, alert.PairResult));
         Assert.Equal([ReasonCodes.NationalIdConflict], alert.Identity.ReasonCodes);
-        Assert.Equal(ReasonCodes.NationalIdConflict, alert.Identity.Evidence[EvidenceGroup.Document].Detail);
+        Assert.Equal(ReasonCodes.NationalIdConflict, alert.Identity.Evidence[EvidenceGroup.IdentityDocument].Detail);
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public class AugmentedCaseTests
     {
         var id = Alert(new EditedCase("GC-12").Add(Profile("90000012"), "其他識別碼:\n編號\t類型\t號碼\n1\tReference\tB123456780")).Identity;
         Assert.Equal((Exact, Strength.Low), (id.Evidence[EvidenceGroup.OtherIdentifier].Status, id.Evidence[EvidenceGroup.OtherIdentifier].Strength));
-        Assert.Equal((SubjectMissing, 5, IdentityDecision.Review), (id.Evidence[EvidenceGroup.Document].Status, id.Stage3Row, id.Decision));
+        Assert.Equal((SubjectMissing, 5, IdentityDecision.Review), (id.Evidence[EvidenceGroup.IdentityDocument].Status, id.Stage3Row, id.Decision));
     }
 
     private static (IdentityResult Chairman, IdentityResult Manager, CaseStatus Status) Directors(string born)
@@ -178,7 +178,7 @@ public class AugmentedCaseTests
     {
         var id = Alert(new EditedCase("GC-02").Edit(News21, "負責人林美玲涉嫌", "被告 林美玲 女 民國64年9月2日生\n身分證統一編號：A223456788號\n住臺北市○○區○○路1號\n負責人林美玲涉嫌")).Identity;
         AssertSupportedByBirthDate(id);
-        Assert.Equal(SubjectMissing, id.Evidence[EvidenceGroup.Document].Status);
+        Assert.Equal(SubjectMissing, id.Evidence[EvidenceGroup.IdentityDocument].Status);
     }
 
     [Fact]

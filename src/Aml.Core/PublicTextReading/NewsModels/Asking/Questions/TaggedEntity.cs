@@ -17,11 +17,11 @@ internal sealed record TaggedEntity(string Name, IReadOnlyList<string> Forms, st
 
     internal static bool IsOrganisation(string role) => role.StartsWith("ORG-", StringComparison.Ordinal);
 
-    internal NewsParty? Party => Role[(Role.IndexOf('-', StringComparison.Ordinal) + 1)..] switch
+    internal NewsPartyRole? Party => Role[(Role.IndexOf('-', StringComparison.Ordinal) + 1)..] switch
     {
-        "Suspect" => NewsParty.Suspect,
-        "Victim" => NewsParty.Victim,
-        "Official" => NewsParty.Official,
+        "Suspect" => NewsPartyRole.Suspect,
+        "Victim" => NewsPartyRole.Victim,
+        "Official" => NewsPartyRole.Official,
         _ => null,
     };
 }

@@ -162,7 +162,7 @@ public class SearchRulesTests
         static string Url(string page) => $"https://news.example.com/{page}";
         static SearchResult Kept(string page, DocumentOutcome use) => new(1, 1, Url(page), null, SearchResultOutcome.Allowed, DocumentId: DocumentId.Of(Url(page)), Use: use);
         static SearchResult Unsent(int query, string page) => new(query, 1, Url(page), null, SearchResultOutcome.NotSubmitted);
-        IReadOnlyList<SearchResult> read = [Kept("d", DocumentOutcome.Pinned), Unsent(2, "d"), Kept("e", DocumentOutcome.JudgedNotNegative), Kept("f", DocumentOutcome.PageOffAllowlist),
+        IReadOnlyList<SearchResult> read = [Kept("d", DocumentOutcome.Pinned), Unsent(2, "d"), Kept("e", DocumentOutcome.AssessedNotNegative), Kept("f", DocumentOutcome.PageOffAllowlist),
             new(1, 5, "https://other.example.org/x", null, SearchResultOutcome.NotAllowed)];
 
         Assert.Equal(0, FoundPages.NotRead(read));
@@ -172,20 +172,20 @@ public class SearchRulesTests
     [Theory]
     [InlineData("READ", null, null, null, "PINNED")]
     [InlineData("READ", "UNANSWERED", null, null, "PINNED")]
-    [InlineData("READ", "JUDGED", "COUNTED", null, "PINNED")]
-    [InlineData("READ", "JUDGED", "NOT_NEGATIVE", null, "JUDGED_NOT_NEGATIVE")]
-    [InlineData("READ", "JUDGED", "KEY", "https://news.example.com/moved", "PINNED")]
-    [InlineData("READ", "JUDGED", "KEY", "https://a.news.example.com/moved", "PAGE_OFF_ALLOWLIST")]
-    [InlineData("READ", "JUDGED", "NOT_NEGATIVE", "https://evil.example.org/x", "PAGE_OFF_ALLOWLIST")]
+    [InlineData("READ", "ASSESSED", "COUNTED", null, "PINNED")]
+    [InlineData("READ", "ASSESSED", "NOT_NEGATIVE", null, "ASSESSED_NOT_NEGATIVE")]
+    [InlineData("READ", "ASSESSED", "KEY", "https://news.example.com/moved", "PINNED")]
+    [InlineData("READ", "ASSESSED", "KEY", "https://a.news.example.com/moved", "PAGE_OFF_ALLOWLIST")]
+    [InlineData("READ", "ASSESSED", "NOT_NEGATIVE", "https://evil.example.org/x", "PAGE_OFF_ALLOWLIST")]
     [InlineData("REFUSED", null, null, null, "DOCUMENT_NOT_READ")]
-    public void A_found_page_is_pinned_only_when_read_on_an_allowed_host_and_not_judged_not_negative(string status, string? judged, string? tier, string? finalUrl, string use)
+    public void A_found_page_is_pinned_only_when_read_on_an_allowed_host_and_not_assessed_not_negative(string status, string? assessed, string? tier, string? finalUrl, string use)
     {
-        PageTier? judgedTier = tier is null ? null : EnumCodes.ParseCode<PageTier>(tier);
-        var judgment = judged is null ? null : new PageJudgment(EnumCodes.ParseCode<PageJudgmentStatus>(judged), null, false, judgedTier, [], "v");
+        PageTier? assessedTier = tier is null ? null : EnumCodes.ParseCode<PageTier>(tier);
+        var assessment = assessed is null ? null : new PageAssessment(EnumCodes.ParseCode<PageAssessmentStatus>(assessed), null, false, assessedTier, [], "v");
         var document = new DocumentRecord(DocumentId.Parse(new string('a', 64)), "https://news.example.com/a", EnumCodes.ParseCode<DocumentStatus>(status), DateTimeOffset.UnixEpoch,
-            FinalUrl: finalUrl, PageJudgment: judgment);
+            FinalUrl: finalUrl, PageAssessment: assessment);
         var settled = FoundPages.Settle(new SearchResult(1, 1, document.Url, null, SearchResultOutcome.Allowed, DocumentId: document.DocumentId), document, ["news.example.com"]);
-        Assert.Equal((status, judged, tier, use), (EnumCodes.Code(settled.DocumentStatus!.Value), settled.JudgmentStatus is { } j ? EnumCodes.Code(j) : null,
+        Assert.Equal((status, assessed, tier, use), (EnumCodes.Code(settled.DocumentStatus!.Value), settled.AssessmentStatus is { } j ? EnumCodes.Code(j) : null,
             settled.Tier is { } t ? EnumCodes.Code(t) : null, settled.Use is { } u ? EnumCodes.Code(u) : null));
     }
 }

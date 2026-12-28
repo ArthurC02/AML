@@ -90,7 +90,7 @@ public static class SyntheticMeasure
 
     private static readonly EvidenceGroup[] Carried =
     [
-        EvidenceGroup.DateOfBirth, EvidenceGroup.Document, EvidenceGroup.Address, EvidenceGroup.Employment, EvidenceGroup.Relationship,
+        EvidenceGroup.DateOfBirth, EvidenceGroup.IdentityDocument, EvidenceGroup.Address, EvidenceGroup.Employment, EvidenceGroup.Relationship,
         EvidenceGroup.CompanyAssociation, EvidenceGroup.OtherIdentifier, EvidenceGroup.StatedAge, EvidenceGroup.StatedBirthDate,
     ];
 

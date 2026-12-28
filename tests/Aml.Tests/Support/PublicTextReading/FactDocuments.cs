@@ -35,7 +35,7 @@ public static class FactDocuments
     {
         Forms = ["張文華", "張男"],
         Roles = ["被告"],
-        Party = NewsParty.Suspect,
+        Party = NewsPartyRole.Suspect,
         Mentions = [new(2, 3), new(20, 2)],
         Identifiers = [new(NewsIdentifierKind.Residence, "臺北市", null, 9), new(NewsIdentifierKind.IdNumber, null, "A12****789", null), new(NewsIdentifierKind.Occupation, "會計", null, 14)],
         StatedAge = 45,

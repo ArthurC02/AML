@@ -114,9 +114,9 @@ public static class ScoringRule
         var applied = new List<string>();
         bool Conflicts(EvidenceGroup group) => evidence.GetValueOrDefault(group)?.Status == ComparisonStatus.Conflict;
         if (entityRecord) applied.Add(CappedEntityRecord);
-        if (Conflicts(Document)) applied.Add(CappedProfileConflict);
+        if (Conflicts(IdentityDocument)) applied.Add(CappedProfileConflict);
         if (Conflicts(EvidenceGroup.Gender) || Conflicts(StatedGender)) applied.Add(CappedGenderConflict);
-        if (NativeNames.In(evidence.GetValueOrDefault(Name)) && evidence.GetValueOrDefault(Document)?.IsSupport != true) applied.Add(CappedNativeNameConflict);
+        if (NativeNames.In(evidence.GetValueOrDefault(Name)) && evidence.GetValueOrDefault(IdentityDocument)?.IsSupport != true) applied.Add(CappedNativeNameConflict);
         if (evidence.GetValueOrDefault(DateOfBirth).DiffersFromTheNotes()) applied.Add(CappedNotesBirthDateConflict);
         if (identity.RecordsDeathBeforeAccountOpening()) applied.Add(CappedDeathBeforeAccountOpening);
         if (evidence.GetValueOrDefault(DateOfBirth).IsAYearConversionApart()) applied.Add(CappedDobCalendarYearPattern);
@@ -133,8 +133,8 @@ public static class ScoringRule
 
     private static (decimal Points, string? Code) Points(Evidence e) => (e.Group, e.Direction, e.Strength) switch
     {
-        (Document, Direction.Support, _) => (ScoringPolicy.Document, ReasonCodes.UniqueIdentifierAgreement),
-        (Document, Direction.Conflict, _) => (ScoringPolicy.DocumentConflict, ReasonCodes.DocumentIdentityConflict),
+        (IdentityDocument, Direction.Support, _) => (ScoringPolicy.Document, ReasonCodes.UniqueIdentifierAgreement),
+        (IdentityDocument, Direction.Conflict, _) => (ScoringPolicy.DocumentConflict, ReasonCodes.DocumentIdentityConflict),
         (DateOfBirth, Direction.Support, _) when e.AgreesWithinTolerance() => (ScoringPolicy.DobWithinTolerance, ReasonCodes.DobAgreesWithinTolerance),
         (DateOfBirth, Direction.Support, Strength.High) => (ScoringPolicy.DobDay, DobDay),
         (DateOfBirth, Direction.Support, Strength.Medium) => (ScoringPolicy.DobMonth, DobMonth),
@@ -152,7 +152,7 @@ public static class ScoringRule
     public static ConditionScore Condition(SourceCondition condition) => condition.Basis switch
     {
         Cases.Conditions.ConditionBasis.DocumentReading => DocumentPerson(condition),
-        Cases.Conditions.ConditionBasis.PageJudgment => PageFirm(condition),
+        Cases.Conditions.ConditionBasis.PageAssessment => PageFirm(condition),
         _ => ListCondition(condition),
     };
 

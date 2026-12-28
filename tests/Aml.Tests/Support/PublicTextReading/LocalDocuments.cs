@@ -19,14 +19,14 @@ public static class PublicDocumentsTestExtensions
 }
 
 public sealed class LocalDocuments(IDocumentStore store, Func<Uri, CancellationToken, Task<PageFetch>> fetch, TimeProvider clock,
-    INewsModel? newsModel = null, IPageJudge? pageJudge = null, PageJudgmentObserver? observeJudgment = null) : IPublicDocuments
+    INewsModel? newsModel = null, IPageAssessor? pageAssessor = null, PageAssessmentObserver? observeAssessment = null) : IPublicDocuments
 {
     public DocumentReceiver Receiver { get; } = new(store, clock);
 
     public DocumentReceiver TransientReceiver { get; } = new(store, clock, transient: true);
 
     public PageFetcher Fetcher { get; } = new(store, new FakeWebPages(fetch),
-        new DocumentReader(newsModel, pageJudge is null ? null : new(pageJudge, clock, observeJudgment)), clock);
+        new DocumentReader(newsModel, pageAssessor is null ? null : new(pageAssessor, clock, observeAssessment)), clock);
 
     public Task<IReadOnlyList<DocumentReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, CancellationToken ct) => Receiver.SubmitAsync(canonicalUrls, ct);
 

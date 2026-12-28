@@ -4,11 +4,11 @@ using Aml.Core.PublicTextReading.Documents;
 
 namespace Aml.Infra.PublicTextReading.Llm;
 
-public sealed class LlmPageJudge(LlmChat chat, Action<string>? failed = null) : IPageJudge
+public sealed class LlmPageAssessor(LlmChat chat, Action<string>? failed = null) : IPageAssessor
 {
     private const int AnswerTokens = 1024;
 
-    internal static readonly string Prompt = LlmChat.LoadPrompt("page-judgment-prompt.txt");
+    internal static readonly string Prompt = LlmChat.LoadPrompt("page-assessment-prompt.txt");
 
     private static readonly string PromptHash = LlmChat.HashOf(Prompt);
 
@@ -19,12 +19,12 @@ public sealed class LlmPageJudge(LlmChat chat, Action<string>? failed = null) : 
 
     public static string VersionOf(string model) => $"{model}:{PromptHash}";
 
-    public async Task<PageJudgeAnswer?> JudgeAsync(string text, TimeSpan timeout, CancellationToken ct)
+    public async Task<PageAssessorAnswer?> AssessAsync(string text, TimeSpan timeout, CancellationToken ct)
     {
         try
         {
             var content = await chat.AskAsync(
-                new(FormatPrompt(text), new("page_judgment", Schema()), AnswerTokens, "The language model did not judge the page in time"),
+                new(FormatPrompt(text), new("page_judgment", Schema()), AnswerTokens, "The language model did not assess the page in time"),
                 timeout, ct).ConfigureAwait(false);
             return ParseContent(content) ?? throw new InvalidDataException();
         }
@@ -47,7 +47,7 @@ public sealed class LlmPageJudge(LlmChat chat, Action<string>? failed = null) : 
         {
             ["category"] = LlmChat.Choice([.. Categories.Keys.Where(k => k != "NONE"), "NONE"]),
             ["organised"] = new JsonObject { ["type"] = "boolean" },
-            ["parties"] = new JsonObject { ["type"] = "array", ["maxItems"] = PageJudgments.MaxParties, ["items"] = PartySchema() },
+            ["parties"] = new JsonObject { ["type"] = "array", ["maxItems"] = PageAssessments.MaxParties, ["items"] = PartySchema() },
         },
     };
 
@@ -59,7 +59,7 @@ public sealed class LlmPageJudge(LlmChat chat, Action<string>? failed = null) : 
         ["properties"] = new JsonObject { ["name"] = new JsonObject { ["type"] = "string" }, ["kind"] = LlmChat.Choice(Kinds.Keys) },
     };
 
-    private static PageJudgeAnswer? ParseContent(string content)
+    private static PageAssessorAnswer? ParseContent(string content)
     {
         using var inner = Json(content);
         if (inner is null) return null;

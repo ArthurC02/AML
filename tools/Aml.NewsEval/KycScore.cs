@@ -128,7 +128,7 @@ internal sealed class KycScore(double threshold)
         var predicted = matching.Select(e => e.Party?.ToString()).ToHashSet();
         foreach (var role in ProtectedRoles) AddRole(role, owner.Parties.Contains(role), predicted.Contains(role));
         if (suspect && (predicted.Contains("Victim") || predicted.Contains("Official"))) suspectsCleared++;
-        if (matching.Any(e => e.Party == NewsParty.Suspect)) pred.Add(involvement);
+        if (matching.Any(e => e.Party == NewsPartyRole.Suspect)) pred.Add(involvement);
         var facts = matching.SelectMany(entity => entity.Events).Where(e => e.Probability >= threshold)
             .Select(e => Event(owner.Id, e.Type.ToString(), e.Certainty.ToString()));
         pred.UnionWith(facts.Where(f => f.Group != "case"));
@@ -151,7 +151,7 @@ internal sealed class KycScore(double threshold)
             var linked = owners.Values.Distinct().Where(o => o.Forms.Overlaps(forms)).ToArray();
             var id = linked.Length == 1 ? linked[0].Id : candidate.ProfileKey.ToString();
             var roles = pageEntities.Where(e => forms.Contains(e.Name) || forms.Overlaps(e.OtherForms))
-                .Where(e => e.Party is NewsParty.Victim or NewsParty.Official).Select(e => (id, e.Party.ToString()!));
+                .Where(e => e.Party is NewsPartyRole.Victim or NewsPartyRole.Official).Select(e => (id, e.Party.ToString()!));
             readRoles.UnionWith(roles);
         }
         PageRoles(goldRoles, readRoles);

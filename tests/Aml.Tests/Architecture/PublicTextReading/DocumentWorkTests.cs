@@ -89,7 +89,7 @@ public sealed class DocumentWorkTests : DocumentWorkTestBase
     [Fact]
     public async Task A_model_s_missing_answer_is_retried_and_the_last_attempt_stores_the_reading_without_it()
     {
-        var documents = new LocalDocuments(_cloud.Store(), (_, _) => Task.FromResult(Article), _clock, pageJudge: new RecordingPageJudge(null));
+        var documents = new LocalDocuments(_cloud.Store(), (_, _) => Task.FromResult(Article), _clock, pageAssessor: new RecordingPageAssessor(null));
         var work = new DocumentWork(_cloud.Store(), documents.Fetcher, this, new BatchOptions(), _clock);
         var order = await SubmittedAsync();
 

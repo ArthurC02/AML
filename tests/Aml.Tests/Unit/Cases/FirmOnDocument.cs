@@ -20,10 +20,10 @@ internal static class FirmOnDocument
     public static ScreenedSubject Company(string name = "鼎盛資產管理股份有限公司") =>
         new(SubjectRole.Customer, null, [name], null, null, ["TW"], null, null, null, null, [], [], PartyType: "法人");
 
-    public static PageJudgment Judged(PageTier tier, params PageParty[] parties) =>
-        new(PageJudgmentStatus.Judged, tier == PageTier.NotNegative ? PageCategory.None : PageCategory.Crime, false, tier, parties, "test:0123456789ab");
+    public static PageAssessment Assessed(PageTier tier, params PageParty[] parties) =>
+        new(PageAssessmentStatus.Assessed, tier == PageTier.NotNegative ? PageCategory.None : PageCategory.Crime, false, tier, parties, "test:0123456789ab");
 
-    public static DocumentRecord Document(PageJudgment? judgment) => NamedOnDocument.Document(Text) with { Title = "吸金案起訴", PageJudgment = judgment };
+    public static DocumentRecord Document(PageAssessment? assessment) => NamedOnDocument.Document(Text) with { Title = "吸金案起訴", PageAssessment = assessment };
 
     public static ProfileKey Key(int n) => ProfileKey.Of($"WEB:{NamedOnDocument.Id}-F{n}");
 }

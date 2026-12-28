@@ -5,7 +5,7 @@ using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Owners;
 
-internal sealed record OwnerEntity(string Name, IReadOnlyList<string> OtherForms, bool Organisation, NewsParty? Party, bool ProfileName, int Mentions,
+internal sealed record OwnerEntity(string Name, IReadOnlyList<string> OtherForms, bool Organisation, NewsPartyRole? Party, bool ProfileName, int Mentions,
     IReadOnlyList<NewsModelEvent> Events);
 
 internal sealed class EventSubject
@@ -26,7 +26,7 @@ internal sealed class EventSubject
 
     internal IReadOnlyList<LoggedAnswer> Calls => calls;
 
-    internal bool Suspect => People.Any(e => e.Party == NewsParty.Suspect);
+    internal bool Suspect => People.Any(e => e.Party == NewsPartyRole.Suspect);
 
     internal bool Has(string s) => Forms.Any(f => f.Length > 1 && s.Contains(f, StringComparison.OrdinalIgnoreCase));
 

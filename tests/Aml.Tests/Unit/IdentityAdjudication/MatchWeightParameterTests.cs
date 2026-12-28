@@ -27,7 +27,7 @@ public class MatchWeightParameterTests
             MinimumNegativeGroups = 3,
             InformativeNegativeWeight = -2,
             MatchSupportStrength = Strength.Unique,
-            DiscriminatingGroups = [EvidenceGroup.Document, DateOfBirth],
+            DiscriminatingGroups = [EvidenceGroup.IdentityDocument, DateOfBirth],
         };
         Assert.All([Set, everyField, FellegiSunterParameters.Default], set => Assert.Equal(set.ToJson(), FellegiSunterParameters.FromJson(set.ToJson()).ToJson()));
         Assert.Contains("\"matchSupportStrength\": \"UNIQUE\"", everyField.ToJson(), StringComparison.Ordinal);
@@ -64,10 +64,10 @@ public class MatchWeightParameterTests
     [InlineData("""{"version":"t","levels":{},"noMatchAtOrBelow":-5,"matchAtOrAbove":null}""", NoLevel)]
     [InlineData("""{"version":"t","levels":{"NAME:EXACT":{"m":1,"u":0.5}}}""", "Fellegi-Sunter level NAME:EXACT: m and u must each be in (0, 1), not m 1, u 0.5.")]
     [InlineData("""{"version":"t","levels":{"NAME:EXACT":{"m":0.5,"u":0}}}""", "Fellegi-Sunter level NAME:EXACT: m and u must each be in (0, 1), not m 0.5, u 0.")]
-    [InlineData("""{"version":"t","levels":{"DOCUMENT:DIFFERENT":{"m":0.8,"u":0.1}}}""",
-        "Fellegi-Sunter level DOCUMENT:DIFFERENT states a difference and may not weigh toward a match (m above u), not m 0.8, u 0.1.")]
-    [InlineData("""{"version":"fs-review","noMatchAtOrBelow":-5,"levels":{"NAME:PARTIAL_FAR":{"m":0.1,"u":0.8},"NATIONALITY:DIFFERENT":{"m":0.1,"u":0.8},"DOCUMENT:DIFFERENT":{"m":0.8,"u":0.1}}}""",
-        "Fellegi-Sunter level DOCUMENT:DIFFERENT states a difference and may not weigh toward a match (m above u), not m 0.8, u 0.1.")]
+    [InlineData("""{"version":"t","levels":{"IDENTITY_DOCUMENT:DIFFERENT":{"m":0.8,"u":0.1}}}""",
+        "Fellegi-Sunter level IDENTITY_DOCUMENT:DIFFERENT states a difference and may not weigh toward a match (m above u), not m 0.8, u 0.1.")]
+    [InlineData("""{"version":"fs-review","noMatchAtOrBelow":-5,"levels":{"NAME:PARTIAL_FAR":{"m":0.1,"u":0.8},"NATIONALITY:DIFFERENT":{"m":0.1,"u":0.8},"IDENTITY_DOCUMENT:DIFFERENT":{"m":0.8,"u":0.1}}}""",
+        "Fellegi-Sunter level IDENTITY_DOCUMENT:DIFFERENT states a difference and may not weigh toward a match (m above u), not m 0.8, u 0.1.")]
     [InlineData("""{"version":"t","noMatchAtOrBelow":0}""", "NoMatchAtOrBelow must be below 0 (a NO_MATCH needs weight against), not 0.")]
     [InlineData("""{"version":"t","matchAtOrAbove":0}""", "MatchAtOrAbove must be above 0 (a MATCH needs weight for), not 0.")]
     [InlineData("""{"version":"t","minimumNegativeGroups":1}""", "MinimumNegativeGroups must be at least 2 (the name alone never concludes), not 1.")]
@@ -76,10 +76,10 @@ public class MatchWeightParameterTests
     [InlineData("""{"version":"v","levels":null}""", "The Fellegi-Sunter parameter set has no levels: 'levels' is null; give an object of GROUP:LEVEL to { m, u }.")]
     [InlineData("""{"version":"v","levels":{"NAME:EXACT":null}}""", "Fellegi-Sunter level NAME:EXACT is null; give { \"m\": ..., \"u\": ... }.")]
     [InlineData("""{"version":"t","matchSupportStrength":"MEDIUM"}""", "MatchSupportStrength must be HIGH or UNIQUE (a MATCH needs direct evidence), not MEDIUM.")]
-    [InlineData("""{"version":"t","discriminatingGroups":["DOCUMENT","STATED_BIRTH_DATE"]}""", "DiscriminatingGroups cannot hold STATED_BIRTH_DATE: what news states is supplementary and never concludes a MATCH.")]
+    [InlineData("""{"version":"t","discriminatingGroups":["IDENTITY_DOCUMENT","STATED_BIRTH_DATE"]}""", "DiscriminatingGroups cannot hold STATED_BIRTH_DATE: what news states is supplementary and never concludes a MATCH.")]
     [InlineData("""{"version":"t","discriminatingGroups":[]}""", "DiscriminatingGroups must name at least one evidence group.")]
     [InlineData("""{"version":"t","discriminatingGroups":null}""", "DiscriminatingGroups must name at least one evidence group.")]
-    [InlineData("""{"version":"t","discriminatingGroups":["DOCUMENT","NAME"]}""", "DiscriminatingGroups cannot hold NAME: the name, gender and nationality alone never conclude.")]
+    [InlineData("""{"version":"t","discriminatingGroups":["IDENTITY_DOCUMENT","NAME"]}""", "DiscriminatingGroups cannot hold NAME: the name, gender and nationality alone never conclude.")]
     public void A_parameter_set_that_cannot_work_is_refused_with_what_is_wrong(string json, string message) => Assert.Equal(message, FileRefusal(json));
 
     [Theory]
@@ -99,9 +99,9 @@ public class MatchWeightParameterTests
     }
 
     [Theory]
-    [InlineData("NAME:EXACT,GENDER:EXACT,NATIONALITY:EXACT,DATE_OF_BIRTH:DAY,DATE_OF_BIRTH:MONTH,DATE_OF_BIRTH:YEAR,DOCUMENT:AGREES,"
+    [InlineData("NAME:EXACT,GENDER:EXACT,NATIONALITY:EXACT,DATE_OF_BIRTH:DAY,DATE_OF_BIRTH:MONTH,DATE_OF_BIRTH:YEAR,IDENTITY_DOCUMENT:AGREES,"
         + "STATED_GENDER:AGREES,STATED_AGE:AGREES,STATED_BIRTH_DATE:AGREES,OTHER_IDENTIFIER:SUPPORT_LOW", false, true)]
-    [InlineData("NAME:NATIVE_CONFLICT,GENDER:DIFFERENT,NATIONALITY:DIFFERENT,DOCUMENT:DIFFERENT,STATED_GENDER:DIFFERENT,STATED_AGE:DIFFERENT,"
+    [InlineData("NAME:NATIVE_CONFLICT,GENDER:DIFFERENT,NATIONALITY:DIFFERENT,IDENTITY_DOCUMENT:DIFFERENT,STATED_GENDER:DIFFERENT,STATED_AGE:DIFFERENT,"
         + "STATED_BIRTH_DATE:DIFFERENT,TEMPORAL_ROLE:AGE_IMPLAUSIBLE", true, false)]
     [InlineData("NAME:PARTIAL_READING,NAME:PARTIAL_NEAR,NAME:PARTIAL_FAR,DATE_OF_BIRTH:WITHIN_TOLERANCE", false, false)]
     public void A_level_weighing_against_what_it_states_is_refused(string levels, bool above, bool below) => Assert.All(levels.Split(','), level =>
@@ -132,7 +132,7 @@ public class MatchWeightParameterTests
             { set with { InformativeNegativeWeight = double.NaN }, "InformativeNegativeWeight must be a finite number, not NaN." },
             { set with { Levels = Levels("NAME:EXACT", double.NaN, 0.1) }, "Fellegi-Sunter level NAME:EXACT: m and u must each be in (0, 1), not m NaN, u 0.1." },
             { set with { Levels = Levels("NAME:EXACT", 0.5, double.NaN) }, "Fellegi-Sunter level NAME:EXACT: m and u must each be in (0, 1), not m 0.5, u NaN." },
-            { Set with { DiscriminatingGroups = [EvidenceGroup.Document, (EvidenceGroup)99] }, "DiscriminatingGroups: 99 is not an evidence group." },
+            { Set with { DiscriminatingGroups = [EvidenceGroup.IdentityDocument, (EvidenceGroup)99] }, "DiscriminatingGroups: 99 is not an evidence group." },
             { set with { Levels = new Dictionary<string, FellegiSunterLevel>(), MatchAtOrAbove = 5 }, NoLevel },
         };
     }

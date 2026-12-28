@@ -17,7 +17,7 @@ public static class StageModelsConfiguration
     public static void AddStageModels(this IServiceCollection services, IConfiguration configuration, BatchOptions batchOptions)
     {
         services.AddSingleton(sp => ReadingLog.ObserveNoAnswers(sp.GetRequiredService<ILogger<ReadingLog>>()));
-        services.AddSingleton(sp => ReadingLog.ObservePageJudgments(sp.GetRequiredService<ILogger<ReadingLog>>()));
+        services.AddSingleton(sp => ReadingLog.ObservePageAssessments(sp.GetRequiredService<ILogger<ReadingLog>>()));
         services.AddSingleton<StageModels>();
         var stageModels = configuration.GetSection("StageModels");
         if (stageModels["ClassifierDirectory"] is { Length: > 0 } classifierDirectory)
@@ -26,7 +26,7 @@ public static class StageModelsConfiguration
 
         var limits = LlmLimits(stageModels, batchOptions);
         var chat = CreateChat(stageModels, CreateHttpClient(stageModels, llmUrl, limits.Call));
-        if (JudgesPages(stageModels)) AddPageJudge(services, chat);
+        if (AssessesPages(stageModels)) AddPageAssessor(services, chat);
         services.AddSingleton<IArticleFactReader>(new LlmArticleFactReader(chat, limits));
         services.AddSingleton<ArticleFactReadings>();
         var secondLook = AddsSecondLook(services, stageModels) ? new LlmSecondLookReader(chat) : null;
@@ -77,17 +77,17 @@ public static class StageModelsConfiguration
     public static void RequireServedJudgmentVersion(this IConfiguration configuration)
     {
         var stageModels = configuration.GetSection("StageModels");
-        if (stageModels["LlmUrl"] is { Length: > 0 } && JudgesPages(stageModels) && LlmPageJudge.VersionOf(stageModels["LlmModel"]!).Length > PageJudgments.MaxVersionLength)
-            throw new InvalidOperationException($"StageModels:LlmModel gives a page judgment version over {PageJudgments.MaxVersionLength} characters; name the model by a shorter tag, or set StageModels:PageJudgment to false.");
+        if (stageModels["LlmUrl"] is { Length: > 0 } && AssessesPages(stageModels) && LlmPageAssessor.VersionOf(stageModels["LlmModel"]!).Length > PageAssessments.MaxVersionLength)
+            throw new InvalidOperationException($"StageModels:LlmModel gives a page assessment version over {PageAssessments.MaxVersionLength} characters; name the model by a shorter tag, or set StageModels:PageAssessment to false.");
     }
 
-    private static bool JudgesPages(IConfigurationSection stageModels) => stageModels.GetValue<bool?>("PageJudgment") != false;
+    private static bool AssessesPages(IConfigurationSection stageModels) => stageModels.GetValue<bool?>("PageAssessment") != false;
 
-    private static void AddPageJudge(IServiceCollection services, LlmChat chat)
+    private static void AddPageAssessor(IServiceCollection services, LlmChat chat)
     {
-        services.AddSingleton<IPageJudge>(sp =>
-            new LlmPageJudge(chat, ReadingLog.ObservePageJudgeFailures(sp.GetRequiredService<ILogger<ReadingLog>>())));
-        services.AddSingleton<PageJudging>();
+        services.AddSingleton<IPageAssessor>(sp =>
+            new LlmPageAssessor(chat, ReadingLog.ObservePageAssessorFailures(sp.GetRequiredService<ILogger<ReadingLog>>())));
+        services.AddSingleton<PageAssessing>();
     }
 
     private static bool AddsSecondLook(IServiceCollection services, IConfigurationSection stageModels)

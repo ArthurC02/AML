@@ -63,7 +63,7 @@ public class ContrastAssumptionTests
     public void An_entity_subjects_agreeing_document_is_row_2_whatever_the_weight_would_say()
     {
         var set = FellegiSunterParameters.Default with { Version = "fs-test-entity", MatchAtOrAbove = 1 };
-        var agree = Only(EvidenceGroup.Document, Assumption.Agree, Undated with { PartyType = "公司" }, Profile(), [], set);
+        var agree = Only(EvidenceGroup.IdentityDocument, Assumption.Agree, Undated with { PartyType = "公司" }, Profile(), [], set);
         Assert.Equal((Stage3Rows.UniqueIdentifier, IdentityDecision.ProbableMatch, ReasonCodes.UniqueIdentifierAgreement), (agree.Stage3Row, agree.Decision, agree.ReasonCode));
     }
 }

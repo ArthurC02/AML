@@ -19,7 +19,7 @@ public sealed record ComparisonRow(
     [property: Description("差異代碼，多個以「；」連接，見 /api/v1/codes")] string? Difference,
     [property: Description("給複核人員的說明文字，例如報導年齡的推算")][property: Sensitivity(Sensitivity.Personal)] string? Note = null);
 
-public sealed record RelatedParty(
+public sealed record PartyRelationship(
     [property: Description("SUBJECT：銀行資料記載；PROFILE：名單記載")] string Side,
     [property: Description("關係人姓名或公司名稱")][property: Sensitivity(Sensitivity.Personal)] string Name,
     [property: Description("關係，依來源原文")] string Relation,
@@ -44,7 +44,7 @@ public sealed record AlertExplanation(
     [property: Description("名單條件（與身分判斷各自獨立）")] IReadOnlyList<SourceCondition> SourceConditions,
     [property: Description("是否附有新聞")] bool AttachedNews,
     [property: Description("固定順序的比對表")] IReadOnlyList<ComparisonRow> Comparison,
-    [property: Description("雙方記載的關係人")] IReadOnlyList<RelatedParty> RelatedParties,
+    [property: Description("雙方記載的關係人")] IReadOnlyList<PartyRelationship> Relationships,
     [property: Description("支持同一人的證據")] IReadOnlyList<Evidence> Support,
     [property: Description("不一致的證據")] IReadOnlyList<Evidence> Conflicts,
     [property: Description("無資料或無法判定的比對項目")] IReadOnlyList<string> UnknownFields,
@@ -88,8 +88,8 @@ public sealed record AlertExplanation(
     {
         IdentityBasis.MatchByWeight => StrongestSupport(),
         IdentityBasis.DirectNameBirth => SupportIn(EvidenceGroup.DateOfBirth),
-        IdentityBasis.DirectDocument => SupportIn(EvidenceGroup.Document),
-        IdentityBasis.DirectDocumentBirth => SupportIn(EvidenceGroup.Document, EvidenceGroup.DateOfBirth),
+        IdentityBasis.DirectDocument => SupportIn(EvidenceGroup.IdentityDocument),
+        IdentityBasis.DirectDocumentBirth => SupportIn(EvidenceGroup.IdentityDocument, EvidenceGroup.DateOfBirth),
         IdentityBasis.DirectEntityIdentifier => SupportIn(EvidenceGroup.EntityIdentifier),
         _ => [],
     };
@@ -137,7 +137,7 @@ public static class SourceUse
     public const string Context = "CONTEXT";
 }
 
-public static class RelatedPartySide
+public static class PartyRelationshipSide
 {
     public const string Subject = "SUBJECT";
     public const string Profile = "PROFILE";

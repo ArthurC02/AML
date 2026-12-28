@@ -4,8 +4,8 @@ using static Aml.Tests.LlmStandIn;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 
-[Architecture(typeof(LlmPageJudge))]
-public class LlmPageJudgeFailureTests
+[Architecture(typeof(LlmPageAssessor))]
+public class LlmPageAssessorFailureTests
 {
     [Theory]
     [InlineData("server error", "HttpRequestException")]
@@ -25,7 +25,7 @@ public class LlmPageJudgeFailureTests
         });
         using var http = new HttpClient(server) { BaseAddress = new Uri("http://ollama.test:11434") };
 
-        Assert.Null(await new LlmPageJudge(new LlmChat(http, "gemma4"), failures.Add).JudgeAsync("某頁", limit, TestContext.Current.CancellationToken));
+        Assert.Null(await new LlmPageAssessor(new LlmChat(http, "gemma4"), failures.Add).AssessAsync("某頁", limit, TestContext.Current.CancellationToken));
         Assert.Equal([kind], failures);
     }
 
@@ -36,7 +36,7 @@ public class LlmPageJudgeFailureTests
         using var http = new HttpClient(new Server((_, ct) => Held(ct))) { BaseAddress = new Uri("http://ollama.test:11434") };
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            new LlmPageJudge(new LlmChat(http, "gemma4"), failures.Add).JudgeAsync("某頁", TimeSpan.FromSeconds(120), new CancellationToken(canceled: true)));
+            new LlmPageAssessor(new LlmChat(http, "gemma4"), failures.Add).AssessAsync("某頁", TimeSpan.FromSeconds(120), new CancellationToken(canceled: true)));
         Assert.Empty(failures);
     }
 }

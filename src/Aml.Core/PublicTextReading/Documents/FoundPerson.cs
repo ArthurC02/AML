@@ -8,7 +8,7 @@ using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.PublicTextReading.Documents;
 
-public sealed record FoundPerson(string Name, IReadOnlyList<DocumentMention> Spans, IReadOnlyList<string> Roles, NewsParty? Party,
+public sealed record FoundPerson(string Name, IReadOnlyList<DocumentMention> Spans, IReadOnlyList<string> Roles, NewsPartyRole? Party,
     IReadOnlyList<NewsIdentifier> Identifiers, IReadOnlyList<DocumentEvent> Events, PersonReadBy ReadBy)
 {
     internal const int MaxOccurrences = 1000;

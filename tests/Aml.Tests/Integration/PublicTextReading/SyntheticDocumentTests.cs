@@ -54,7 +54,7 @@ public class SyntheticDocumentTests
     {
         var who = expected.IsCustomer ? "customer" : "co-named person";
         if (read is null) return Missed(m, $"{who} not found");
-        var (suspect, right) = (read.Party == NewsParty.Suspect, read.Stage == expected.Stage);
+        var (suspect, right) = (read.Party == NewsPartyRole.Suspect, read.Stage == expected.Stage);
         if (!suspect) Missed(m, $"{who}: party {read.Party?.ToString() ?? "none"} for Suspect");
         if (!right) Missed(m, $"{who}: stage {read.Stage} for {expected.Stage}");
         return m with

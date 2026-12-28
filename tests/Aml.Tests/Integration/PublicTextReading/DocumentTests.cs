@@ -34,7 +34,7 @@ public sealed class DocumentTests : FetchedPagesTestBase
         var wang = Assert.Single(document.Persons!);
         Assert.Equal(($"WEB:{queued.DocumentId}-1", "王大明", 45, LegalStage.Indicted), (wang.ProfileKey.ToString(), wang.Name, wang.StatedAge, wang.Stage));
         AssertReadByTheRules(document);
-        Assert.Null(document.PageJudgment);
+        Assert.Null(document.PageAssessment);
 
         var item = Assert.Single(await _db.JobsAsync(ct));
         Assert.Equal((JobStatus.Succeeded, (CaseId?)null, (int?)null), (item.Status, item.CaseId, item.AnalysisRevision));
@@ -102,23 +102,23 @@ public sealed class DocumentTests : FetchedPagesTestBase
     }
 
     [Fact]
-    public async Task A_page_is_judged_and_the_judgment_stored_and_read_back_with_the_persons_unchanged()
+    public async Task A_page_is_assessed_and_the_assessment_stored_and_read_back_with_the_persons_unchanged()
     {
         var ct = TestContext.Current.CancellationToken;
-        var judge = new RecordingPageJudge(new PageJudgeAnswer(PageCategory.Crime, true, [new PageParty("王大明", PagePartyKind.Person), new PageParty("林志強", PagePartyKind.Person)]));
-        var documents = Judged(judge);
+        var assessor = new RecordingPageAssessor(new PageAssessorAnswer(PageCategory.Crime, true, [new PageParty("王大明", PagePartyKind.Person), new PageParty("林志強", PagePartyKind.Person)]));
+        var documents = Assessed(assessor);
         var queued = (await documents.SubmittedDocumentAsync(Url, transient: false, ct));
 
         Assert.Equal(1, await Worker(documents).RunOnceAsync(ct));
 
         var document = (await documents.GetAsync(queued.DocumentId, ct))!;
-        var judgment = document.PageJudgment!;
-        Assert.Equal((PageJudgmentStatus.Judged, (PageCategory?)PageCategory.Crime, false, (PageTier?)PageTier.Key, "fake:0123456789ab"),
-            (judgment.Status, judgment.Category, judgment.Organised, judgment.Tier, judgment.Version));
-        Assert.Equal([new PageParty("王大明", PagePartyKind.Person)], judgment.Parties);
-        Assert.Equal(["被告王大明（男，45歲）涉嫌詐欺，遭臺北地檢署提起公訴。"], judge.Sent);
-        Assert.Equal([new BatchOptions().Timeout - PageJudging.Margin], judge.Limits);
-        Assert.Equal([(queued.DocumentId, 1, PageJudgmentStatus.Judged)], _judgments);
+        var assessment = document.PageAssessment!;
+        Assert.Equal((PageAssessmentStatus.Assessed, (PageCategory?)PageCategory.Crime, false, (PageTier?)PageTier.Key, "fake:0123456789ab"),
+            (assessment.Status, assessment.Category, assessment.Organised, assessment.Tier, assessment.Version));
+        Assert.Equal([new PageParty("王大明", PagePartyKind.Person)], assessment.Parties);
+        Assert.Equal(["被告王大明（男，45歲）涉嫌詐欺，遭臺北地檢署提起公訴。"], assessor.Sent);
+        Assert.Equal([new BatchOptions().Timeout - PageAssessing.Margin], assessor.Limits);
+        Assert.Equal([(queued.DocumentId, 1, PageAssessmentStatus.Assessed)], _assessments);
         AssertReadByTheRules(document);
     }
 }

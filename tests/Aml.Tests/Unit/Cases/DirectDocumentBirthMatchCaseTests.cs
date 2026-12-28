@@ -32,7 +32,7 @@ public class DirectDocumentBirthMatchCaseTests
         Assert.StartsWith("身分判斷：是同一人（MATCH），名單與受檢對象的證件號碼、類型及發證國相符（證件類型 PASSPORT（發證國 TW）號碼相符），完整出生日期相同，"
             + "姓名不完全相同（NOT_IDENTICAL_AFTER_NORMALIZATION（Jaro-Winkler 0.82，Levenshtein 1，DISSIMILAR））；", alert.Summary.Conclusion, StringComparison.Ordinal);
         Assert.Contains("系統判定身分，由人員決定處置。", alert.Summary.Conclusion, StringComparison.Ordinal);
-        Assert.Equal([new EvidenceLine(EvidenceGroup.Document, ComparisonStatus.Exact, Strength.Unique, null), new EvidenceLine(EvidenceGroup.DateOfBirth, ComparisonStatus.Exact, Strength.High, null)],
+        Assert.Equal([new EvidenceLine(EvidenceGroup.IdentityDocument, ComparisonStatus.Exact, Strength.Unique, null), new EvidenceLine(EvidenceGroup.DateOfBirth, ComparisonStatus.Exact, Strength.High, null)],
             CaseViews.Alert(new CaseId("C1"), 1, alert).DecisiveEvidence);
         Assert.Null(Assert.Single(alert.Comparison, r => r.Field == "證件號碼／統編").Note);
     }

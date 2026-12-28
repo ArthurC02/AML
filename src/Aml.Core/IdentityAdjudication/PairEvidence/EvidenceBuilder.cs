@@ -40,13 +40,13 @@ public static class EvidenceBuilder
     {
         var document = DocumentEvidence(pair.Subject.Identification, pair.Profile.Identifications ?? [], person: !pair.Subject.IsEntity || pair.Profile.IsPersonRecord);
         if (document.Status != ComparisonStatus.Conflict) return document;
-        if (pair.Ids.SharesNumber) return new Evidence(EvidenceGroup.Document, Direction.Neutral, ComparisonStatus.Uncertain);
+        if (pair.Ids.SharesNumber) return new Evidence(EvidenceGroup.IdentityDocument, Direction.Neutral, ComparisonStatus.Uncertain);
         return pair.Ids.Conflict ? document with { Detail = ReasonCodes.NationalIdConflict } : document;
     }
 
     public static Evidence DocumentEvidence(PartyIdentification? subject, IReadOnlyList<PartyIdentification> profile, bool person = true)
     {
-        const EvidenceGroup group = EvidenceGroup.Document;
+        const EvidenceGroup group = EvidenceGroup.IdentityDocument;
         if (subject is null || subject.ComparableNumber(person) is not { } key)
             return new(group, Direction.Neutral, ComparisonStatus.SubjectMissing);
         var identified = profile.Select(d => (Identification: d, Key: d.ComparableNumber(person))).Where(d => d.Key is not null).ToList();

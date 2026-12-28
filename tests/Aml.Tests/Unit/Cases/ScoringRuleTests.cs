@@ -55,7 +55,7 @@ public class ScoringRuleTests
         var s = ScoringRule.Identity(r, entityRecord: false);
         Assert.Equal(r.Evidence.Keys.Order().Select(EnumCodes.Code), s.Items.Select(i => i.Of));
         Assert.Equal((SubjectMissing, 0m, (string?)null), (Row(s, EvidenceGroup.Gender).Status, Row(s, EvidenceGroup.Gender).Points, Row(s, EvidenceGroup.Gender).Code));
-        Assert.Equal((ProfileMissing, 0m), (Row(s, EvidenceGroup.Document).Status, Row(s, EvidenceGroup.Document).Points));
+        Assert.Equal((ProfileMissing, 0m), (Row(s, EvidenceGroup.IdentityDocument).Status, Row(s, EvidenceGroup.IdentityDocument).Points));
         Assert.Equal((SubjectMissing, 0m), (Row(s, EvidenceGroup.Address).Status, Row(s, EvidenceGroup.Address).Points));
         Assert.Equal((8m, 8m), (s.Total, s.Items.Sum(i => i.Points)));
         Assert.Empty(s.Applied);
@@ -66,7 +66,7 @@ public class ScoringRuleTests
     {
         var s = ScoringRule.Identity(Pair(["DocAgree", "DobDay", "Employer"], e => IdentityResults.Of(IdentityDecision.Match, evidence: e)), entityRecord: false);
         Assert.Equal(new[] { ("NAME", (string?)null, 0m), ("GENDER", null, 0m), ("NATIONALITY", null, 0m), ("DATE_OF_BIRTH", "SCORE_DOB_DAY", 25m),
-            ("DOCUMENT", "UNIQUE_IDENTIFIER_AGREEMENT", 40m), ("EMPLOYMENT", "SCORE_ASSOCIATION", 15m) }, s.Items.Select(i => (i.Of, i.Code, i.Points)));
+            ("IDENTITY_DOCUMENT", "UNIQUE_IDENTIFIER_AGREEMENT", 40m), ("EMPLOYMENT", "SCORE_ASSOCIATION", 15m) }, s.Items.Select(i => (i.Of, i.Code, i.Points)));
         Assert.Equal((80m, 80m), (s.Total, s.Items.Sum(i => i.Points)));
         Assert.Equal([DirectDocumentMatch.Reason], s.Applied);
     }
@@ -98,7 +98,7 @@ public class ScoringRuleTests
     public void A_vetoing_document_conflict_is_a_row_at_zero(IdentityBasis basis, string row, string total)
     {
         var s = ScoringRule.Identity(Pair(["DocNationalId", "DobDay"], Gate(basis, ReasonCodes.NationalIdConflict)), entityRecord: false);
-        Assert.Equal((Direction.Conflict, Conflict, D(row)), (Row(s, EvidenceGroup.Document).Direction, Row(s, EvidenceGroup.Document).Status, Row(s, EvidenceGroup.Document).Points));
+        Assert.Equal((Direction.Conflict, Conflict, D(row)), (Row(s, EvidenceGroup.IdentityDocument).Direction, Row(s, EvidenceGroup.IdentityDocument).Status, Row(s, EvidenceGroup.IdentityDocument).Points));
         Assert.Equal((D(total), D(total)), (s.Total, s.Items.Sum(i => i.Points)));
     }
 

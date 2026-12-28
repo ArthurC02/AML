@@ -66,10 +66,10 @@ The rules by which the system decides whether a screened subject and a candidate
 
 ## Evidence
 
-- Evidence is grouped by the identity dimension it bears on: NAME, DATE_OF_BIRTH, GENDER, NATIONALITY, DOCUMENT, ADDRESS, RELATIONSHIP, EMPLOYMENT, COMPANY_ASSOCIATION, STATED_AGE, STATED_BIRTH_DATE, STATED_GENDER, TEMPORAL_ROLE, OTHER_IDENTIFIER and ENTITY_IDENTIFIER.
+- Evidence is grouped by the identity dimension it bears on: NAME, DATE_OF_BIRTH, GENDER, NATIONALITY, IDENTITY_DOCUMENT, ADDRESS, RELATIONSHIP, EMPLOYMENT, COMPANY_ASSOCIATION, STATED_AGE, STATED_BIRTH_DATE, STATED_GENDER, TEMPORAL_ROLE, OTHER_IDENTIFIER and ENTITY_IDENTIFIER.
 - Correlated measures of one dimension are one group: aliases, former names, maiden names and transliterations are compared inside NAME, not as extra groups.
 - These groups describe natural persons; an organisation or vessel record uses ENTITY_IDENTIFIER, the names and the senior managers instead.
-- Reference numbers and other labelled identifiers that are not identity documents are OTHER_IDENTIFIER; they keep their source label and never become DOCUMENT evidence, however much they look like one, even when a reference number passes a national-ID check.
+- Reference numbers and other labelled identifiers that are not identity documents are OTHER_IDENTIFIER; they keep their source label and never become IDENTITY_DOCUMENT evidence, however much they look like one, even when a reference number passes a national-ID check.
 - Customer number, tax number, Profile id and identity-document number are never treated as one because their strings match.
 - Photos are not evidence: appearance is never used to support or oppose identity, nor to estimate age, nationality, gender or name.
 
@@ -175,7 +175,7 @@ The customer's date of birth against the Profile's own date-of-birth field (user
 | Customer against the Profile's dates of birth (the best value first) | Evidence | Decision |
 |---|---|---|
 | a value agrees at the precision both sides have | support at that level: HIGH to the day, MEDIUM to the month, LOW to the year | stage 3 by its level |
-| none agrees, a value is two years or less away | support at the weakest level, LOW, as a birth year agreeing | stage 3 like a birth year: row 4 with every prerequisite EXACT and nothing unsettled in DOCUMENT or EMPLOYMENT, else row 5; never row 3 |
+| none agrees, a value is two years or less away | support at the weakest level, LOW, as a birth year agreeing | stage 3 like a birth year: row 4 with every prerequisite EXACT and nothing unsettled in IDENTITY_DOCUMENT or EMPLOYMENT, else row 5; never row 3 |
 | none agrees or is within two years; both are full dates and a Profile value has the customer's month and day with the year exactly 11 apart, either way (the calendar pattern) | neutral, uncertain: no support, no conflict | no hard conflict from the date of birth; stage 3 as with no date-of-birth support, unless another rule decides |
 | every value is more than two years away | conflict | [hard conflict](#hard-conflict-gate), validated: NO_MATCH |
 | either side has no date of birth | neutral, missing | no conflict, no support |
@@ -523,8 +523,8 @@ The level of an agreement follows the chance that it occurs by accident: the rar
 
 | Group | Comparison | Strength |
 |---|---|---|
-| DOCUMENT | comparable, equal, a type issued to one natural person | UNIQUE |
-| DOCUMENT | comparable, equal, any other type | LOW |
+| IDENTITY_DOCUMENT | comparable, equal, a type issued to one natural person | UNIQUE |
+| IDENTITY_DOCUMENT | comparable, equal, any other type | LOW |
 | DATE_OF_BIRTH | to the day on both sides, equal | HIGH |
 | DATE_OF_BIRTH | to the month, agrees | MEDIUM |
 | DATE_OF_BIRTH | the year only agrees | LOW |
@@ -545,10 +545,10 @@ Applied when no hard conflict fired and no direct match concluded. The first mat
 
 | # | Condition | Decision |
 |---|---|---|
-| 1 | a conflict in DOCUMENT; or, without UNIQUE support, the advisory implausible age at a dated document, a stated age that differs, or a stated birth date in conflict | REVIEW |
+| 1 | a conflict in IDENTITY_DOCUMENT; or, without UNIQUE support, the advisory implausible age at a dated document, a stated age that differs, or a stated birth date in conflict | REVIEW |
 | 2 | UNIQUE support | PROBABLE_MATCH |
 | 3 | HIGH support plus at least one other non-prerequisite support, and no stated gender that differs and no native-script name conflict | PROBABLE_MATCH |
-| 4 | every alert prerequisite EXACT (the name without a native-script name conflict; gender; nationality), DATE_OF_BIRTH support at the finest precision both sides allow, and no DOCUMENT or EMPLOYMENT value in conflict or uncertain, other than not comparable or a possibly overlapping period | PROBABLE_MATCH |
+| 4 | every alert prerequisite EXACT (the name without a native-script name conflict; gender; nationality), DATE_OF_BIRTH support at the finest precision both sides allow, and no IDENTITY_DOCUMENT or EMPLOYMENT value in conflict or uncertain, other than not comparable or a possibly overlapping period | PROBABLE_MATCH |
 | 5 | at least one non-prerequisite support | REVIEW |
 | 6 | none | REVIEW |
 
@@ -693,7 +693,7 @@ The structure (which levels exist, how evidence maps to a level, which groups re
 
 ### A firm named on a received page
 
-- A legal-person subject against a firm a received page's judgment names is decided by the entity decision like any organisation record.
+- A legal-person subject against a firm a received page's assessment names is decided by the entity decision like any organisation record.
 - Nothing about a person is read from the page: no stated age, birth date, gender, identifier or dated event beside the firm's name.
 - The page gives no identifier, so the pair is always REVIEW.
 - A natural-person subject is never compared with a page firm.

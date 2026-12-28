@@ -841,7 +841,7 @@
                             "CATEGORY_MAPPING",
                             "UNMAPPED",
                             "DOCUMENT_READING",
-                            "PAGE_JUDGMENT"
+                            "PAGE_ASSESSMENT"
                           ]
                         },
                         "riskCategories": {
@@ -1041,7 +1041,7 @@
                                 "GENDER",
                                 "NATIONALITY",
                                 "DATE_OF_BIRTH",
-                                "DOCUMENT",
+                                "IDENTITY_DOCUMENT",
                                 "OTHER_IDENTIFIER",
                                 "EMPLOYMENT",
                                 "RELATIONSHIP",
@@ -1284,7 +1284,7 @@
                             "GENDER",
                             "NATIONALITY",
                             "DATE_OF_BIRTH",
-                            "DOCUMENT",
+                            "IDENTITY_DOCUMENT",
                             "OTHER_IDENTIFIER",
                             "EMPLOYMENT",
                             "RELATIONSHIP",
@@ -1530,7 +1530,7 @@
                       ]
                     }
                   },
-                  "pageJudgment": {
+                  "pageAssessment": {
                     "description": "文件判斷（類別、層級、當事人）；受檢對象是法人時，所列的公司（FIRM）比對為候選人並決定其條件，其餘只顯示；文件未判斷時省略",
                     "type": [
                       "object",
@@ -1538,9 +1538,9 @@
                     ],
                     "properties": {
                       "status": {
-                        "description": "JUDGED 已判斷；UNANSWERED 模型回答缺值",
+                        "description": "ASSESSED 已判斷；UNANSWERED 模型回答缺值",
                         "enum": [
-                          "JUDGED",
+                          "ASSESSED",
                           "UNANSWERED"
                         ]
                       },
@@ -1616,7 +1616,7 @@
                     "default": null
                   },
                   "firms": {
-                    "description": "受檢對象是法人且文件判斷為 JUDGED 時，文件判斷所列的每一個公司（FIRM）與比對結果，不是候選人的也列出；否則省略",
+                    "description": "受檢對象是法人且文件判斷為 ASSESSED 時，文件判斷所列的每一個公司（FIRM）與比對結果，不是候選人的也列出；否則省略",
                     "type": [
                       "array",
                       "null"
@@ -1782,7 +1782,7 @@
                     "description": "網頁對案件的用途：PINNED 固定為案件輸入（網頁_<documentId>.json）並使用；NOT_THE_ARTICLE 名單來源網址轉到另一頁，不使用；DOCUMENT_NOT_READ 網頁 REFUSED、FAILED、不存在或須訂閱者登入；DOCUMENT_NOT_SETTLED 等待時限（CaseDocuments:MaxWaitMinutes）到時仍未讀完；仍在讀取時省略（PIN_CASE_DOCUMENTS 工作讀完後寫入新的 revision）",
                     "enum": [
                       "PINNED",
-                      "JUDGED_NOT_NEGATIVE",
+                      "ASSESSED_NOT_NEGATIVE",
                       "DOCUMENT_NOT_READ",
                       "PAGE_OFF_ALLOWLIST",
                       "DOCUMENT_NOT_SETTLED",
@@ -2171,7 +2171,7 @@
                       ]
                     }
                   },
-                  "relatedParties": {
+                  "relationships": {
                     "description": "雙方記載的關係人",
                     "type": "array",
                     "items": {
@@ -2264,13 +2264,13 @@
                       ],
                       "properties": {
                         "field": {
-                          "description": "假設的項目：DOCUMENT 或 DATE_OF_BIRTH",
+                          "description": "假設的項目：IDENTITY_DOCUMENT 或 DATE_OF_BIRTH",
                           "enum": [
                             "NAME",
                             "GENDER",
                             "NATIONALITY",
                             "DATE_OF_BIRTH",
-                            "DOCUMENT",
+                            "IDENTITY_DOCUMENT",
                             "OTHER_IDENTIFIER",
                             "EMPLOYMENT",
                             "RELATIONSHIP",
@@ -3337,7 +3337,7 @@
                   "sourceConditions",
                   "attachedNews",
                   "comparison",
-                  "relatedParties",
+                  "relationships",
                   "support",
                   "conflicts",
                   "unknownFields",

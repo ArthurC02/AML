@@ -78,16 +78,16 @@ public class NewsModelCaseTests : ServiceTestBase
     }
 
     [Theory]
-    [InlineData("judgment", NewsParty.Suspect, "Conviction", "Acquittal", "王大明", "Acquittal", "Conviction")]
-    [InlineData("victim", NewsParty.Victim, "", "Indictment,Conviction,Arrest", "王大明", "Indictment", "Conviction")]
-    [InlineData("group", NewsParty.Suspect, "Arrest,Referral", "Indictment,Conviction", null, "", "")]
-    [InlineData("dismissed", NewsParty.Suspect, "NonIndictment", "Conviction", null, "", "")]
-    [InlineData("sentence", NewsParty.Suspect, "Indictment,Conviction", "Acquittal", null, "", "")]
-    [InlineData("acquitted", NewsParty.Suspect, "Acquittal", "Conviction", null, "", "")]
-    [InlineData("reversed", NewsParty.Suspect, "Conviction,Acquittal", "", null, "", "")]
-    [InlineData("wanted", NewsParty.Suspect, "WantedNotice", "Indictment,Conviction", null, "", "")]
+    [InlineData("judgment", NewsPartyRole.Suspect, "Conviction", "Acquittal", "王大明", "Acquittal", "Conviction")]
+    [InlineData("victim", NewsPartyRole.Victim, "", "Indictment,Conviction,Arrest", "王大明", "Indictment", "Conviction")]
+    [InlineData("group", NewsPartyRole.Suspect, "Arrest,Referral", "Indictment,Conviction", null, "", "")]
+    [InlineData("dismissed", NewsPartyRole.Suspect, "NonIndictment", "Conviction", null, "", "")]
+    [InlineData("sentence", NewsPartyRole.Suspect, "Indictment,Conviction", "Acquittal", null, "", "")]
+    [InlineData("acquitted", NewsPartyRole.Suspect, "Acquittal", "Conviction", null, "", "")]
+    [InlineData("reversed", NewsPartyRole.Suspect, "Conviction,Acquittal", "", null, "", "")]
+    [InlineData("wanted", NewsPartyRole.Suspect, "WantedNotice", "Indictment,Conviction", null, "", "")]
     [InlineData("relative", null, "", "Indictment,Conviction", "王大明", "Indictment", "Conviction")]
-    public async Task The_trained_models_and_the_rules_read_the_same_case(string key, NewsParty? party,
+    public async Task The_trained_models_and_the_rules_read_the_same_case(string key, NewsPartyRole? party,
         string stated, string notStated, string? other, string otherStated, string otherNotStated)
     {
         var directory = Environment.GetEnvironmentVariable("AML_NEWS_MODELS");
@@ -164,7 +164,7 @@ public class NewsModelCaseTests : ServiceTestBase
         Assert.Equal(LegalStage.Indicted, Assert.Single(Assert.Single(withModels.Result.Alerts).Conditions).LegalStage);
         var readout = Assert.Single(withModels.Explanation!.Alerts).NewsDigests[0].Model!;
         var first = readout.Entities[0];
-        Assert.Equal(("林美玲", true, false, NewsParty.Suspect), (first.Name, first.ProfileName, first.Organisation, first.Party));
+        Assert.Equal(("林美玲", true, false, NewsPartyRole.Suspect), (first.Name, first.ProfileName, first.Organisation, first.Party));
         Assert.Contains(first.Events, e => e is { Type: NewsEventType.Indictment, Certainty: NewsCertainty.Stated });
         Assert.DoesNotContain(first.Events, e => e.Type is NewsEventType.Conviction or NewsEventType.Acquittal);
         Assert.Matches(@"^ner:[0-9a-f]{12}\S* ev:[0-9a-f]{12}", withModels.Lineage!.NewsModelVersion);

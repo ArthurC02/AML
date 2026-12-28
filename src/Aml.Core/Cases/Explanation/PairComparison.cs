@@ -86,7 +86,7 @@ internal sealed class PairComparison(ScreenedPair kept, IReadOnlyDictionary<Evid
     private ComparisonRow IdentifierRow()
     {
         var entity = evidence.GetValueOrDefault(EvidenceGroup.EntityIdentifier);
-        var compared = entity is null ? EvidenceGroup.Document : EvidenceGroup.EntityIdentifier;
+        var compared = entity is null ? EvidenceGroup.IdentityDocument : EvidenceGroup.EntityIdentifier;
         var document = _subject.Identification is { } d ? $"{d.Type} {CjkText.Mask(d.Number)}" : null;
         var taxNumber = _subject.IsEntity && _subject.TaxId is { } tax ? $"{ComparisonWords.TaxNumber} {CjkText.Mask(tax)}" : null;
         return new(ComparisonWords.Identifier, NullIfEmpty(Join(new[] { document, taxNumber }.OfType<string>())),

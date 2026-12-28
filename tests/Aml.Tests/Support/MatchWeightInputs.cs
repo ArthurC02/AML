@@ -24,7 +24,7 @@ internal static class MatchWeightInputs
             ["NATIONALITY:DIFFERENT"] = new(0.0125, 0.8),
             ["DATE_OF_BIRTH:YEAR"] = new(0.8, 0.1),
             ["DATE_OF_BIRTH:DAY"] = new(0.8, 0.0125),
-            ["DOCUMENT:AGREES"] = new(0.8, 0.0125),
+            ["IDENTITY_DOCUMENT:AGREES"] = new(0.8, 0.0125),
         },
     }.Validated();
 

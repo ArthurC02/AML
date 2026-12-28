@@ -155,7 +155,7 @@ The narrowing (`StatedBirthYears`; `LookupNarrowingSweepTests` compares it with 
 
 **Whom the name finds** is whom the bank would make a candidate: a document's person one of whose names, none masked, is EXACT to one of the customer's in the bank's own name comparison (`PersonKeys`). Not found, since the bank makes none of them a candidate: a masked or anonymised person (王○明, 王姓男子), and a name that agrees by its romanized reading alone.
 
-**A legal person is not covered.** The keys are made of the persons a document names; the firms on a page are the [page judgment](external-sources.md#page-judgment)'s parties and have none. A lookup for a legal person is refused as not supported yet, never answered with nobody found ([open](../plan/open-questions.md#target-architecture)).
+**A legal person is not covered.** The keys are made of the persons a document names; the firms on a page are the [page assessment](external-sources.md#page-assessment)'s parties and have none. A lookup for a legal person is refused as not supported yet, never answered with nobody found ([open](../plan/open-questions.md#target-architecture)).
 
 **An answer can be incomplete, and says so and why** ([the codes](platform-contract.md#operations)); the bank must not then take a missing person as none. A common name comes in several answers, each with a token for the next; all of them together are the lookup. The answer also says which days' judgments are collected and read, how many of theirs could not be read, and of which kinds and courts: a judgment of another day, kind or court, or one of that number, is not known to be absent.
 

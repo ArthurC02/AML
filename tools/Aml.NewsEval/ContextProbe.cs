@@ -48,7 +48,7 @@ internal sealed partial class ContextProbe(INewsModel reader, INewsModel head, B
     }
 
     private static IEnumerable<string> Forms(NewsModelEntity e) => e.OtherForms.Append(e.Name).Distinct();
-    private static bool Suspect(NewsModelEntity e) => !e.Organisation && e.Party == NewsParty.Suspect;
+    private static bool Suspect(NewsModelEntity e) => !e.Organisation && e.Party == NewsPartyRole.Suspect;
 
     private static bool InScope(string action, IEnumerable<string> others) =>
         !others.Any(s => action.Contains(s, StringComparison.Ordinal)) || Collective.IsMatch(action);

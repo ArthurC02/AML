@@ -80,7 +80,7 @@ public sealed class PersonalDataBoundaryTests : IDisposable
     private static void AssertReadsNothingItself(IServiceProvider services)
     {
         Assert.Null(services.GetService<PoliteFetcher>());
-        Assert.Null(services.GetService<IPageJudge>());
+        Assert.Null(services.GetService<IPageAssessor>());
         Assert.Empty(services.GetServices<IStageReader>());
     }
 

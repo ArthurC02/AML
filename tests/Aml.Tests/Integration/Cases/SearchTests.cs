@@ -13,12 +13,12 @@ namespace Aml.Tests.Integration.Cases;
 [Integration(typeof(CaseSearchJob))]
 public sealed class SearchTests : SearchJobTestBase
 {
-    private sealed class FakeJudge : IPageJudge
+    private sealed class FakeAssessor : IPageAssessor
     {
         public string Version => "fake";
 
-        public Task<PageJudgeAnswer?> JudgeAsync(string text, TimeSpan timeout, CancellationToken ct) =>
-            Task.FromResult<PageJudgeAnswer?>(new(text.Contains("天氣", StringComparison.Ordinal) ? PageCategory.None : PageCategory.Crime, false, []));
+        public Task<PageAssessorAnswer?> AssessAsync(string text, TimeSpan timeout, CancellationToken ct) =>
+            Task.FromResult<PageAssessorAnswer?>(new(text.Contains("天氣", StringComparison.Ordinal) ? PageCategory.None : PageCategory.Crime, false, []));
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public sealed class SearchTests : SearchJobTestBase
         async Task<SearchRun> DoneAsync()
         {
             var run = (await searches.SubmitAsync(caseId, Ct))!;
-            return await RunUntilSettledAsync(new(_jobs, new() { RetryDelay = TimeSpan.Zero }, _clock, Documents(new FakeJudge()).Fetcher, searches.Job), run);
+            return await RunUntilSettledAsync(new(_jobs, new() { RetryDelay = TimeSpan.Zero }, _clock, Documents(new FakeAssessor()).Fetcher, searches.Job), run);
         }
 
         var done = await DoneAsync();
@@ -92,7 +92,7 @@ public sealed class SearchTests : SearchJobTestBase
         found = [Page, OtherPage];
         done = await DoneAsync();
         Assert.Equal((SearchRunStatus.Completed, (int?)3, 1), (done.Status, done.Revision, done.DocumentsNotRead));
-        Assert.Equal([("ALLOWED", "JUDGED_NOT_NEGATIVE"), ("ALLOWED", "DOCUMENT_NOT_READ"), ("DUPLICATE_URL", null), ("DUPLICATE_URL", null)], done.Results!.Select(Outcome));
+        Assert.Equal([("ALLOWED", "ASSESSED_NOT_NEGATIVE"), ("ALLOWED", "DOCUMENT_NOT_READ"), ("DUPLICATE_URL", null), ("DUPLICATE_URL", null)], done.Results!.Select(Outcome));
         Assert.Equal(DocumentStatus.Refused, done.Results![1].DocumentStatus);
         var revision = (await _cases.GetAnalysisAsync(caseId, 3, Ct))!;
         Assert.Equal((new LatestSearch(done.SearchId, 1), null), (revision.Result.LatestSearch, revision.Result.Documents));
@@ -104,7 +104,7 @@ public sealed class SearchTests : SearchJobTestBase
     private async Task AssertNothingFoundAsync(SearchRun done, CaseId caseId)
     {
         Assert.Equal((SearchRunStatus.Completed, (int?)2, 0), (done.Status, done.Revision, done.DocumentsNotRead));
-        Assert.Equal((("ALLOWED", "JUDGED_NOT_NEGATIVE"), PageTier.NotNegative), (Outcome(done.Results![0]), done.Results[0].Tier));
+        Assert.Equal((("ALLOWED", "ASSESSED_NOT_NEGATIVE"), PageTier.NotNegative), (Outcome(done.Results![0]), done.Results[0].Tier));
         Assert.Equal(new LatestSearchState(done.SearchId, SearchRunStatus.Completed, 0), (await _storedCases.GetSummaryAsync(caseId, Ct))!.WebSearch);
     }
 

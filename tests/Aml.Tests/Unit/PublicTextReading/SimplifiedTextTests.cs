@@ -23,7 +23,7 @@ public class SimplifiedTextTests
     {
         var digest = NewsDigests.ReadDigest(new(text, new(2024, 5, 20)), ["張文華"]);
         var (person, indictment) = (Assert.Single(digest.People), Assert.Single(digest.Events));
-        Assert.Equal((NewsMatch.ProfileName, NewsParty.Suspect, NewsEventType.Indictment, NewsCertainty.Stated, "2023-03"),
+        Assert.Equal((NewsMatch.ProfileName, NewsPartyRole.Suspect, NewsEventType.Indictment, NewsCertainty.Stated, "2023-03"),
             (person.Match, person.Party, indictment.Type, indictment.Certainty, indictment.DateValue?.ToString()));
         Assert.Equal(shown, string.Join("/", person.Identifiers.Select(i => i.Text).Prepend(person.Name).Concat(indictment.Offences).Append(indictment.Agency).Append(indictment.Amount)));
         Assert.Equal((person.Name, text[..^1], "FRAUD"), (indictment.Actor, indictment.Quote, Assert.Single(indictment.OffenceCategories)));

@@ -94,9 +94,9 @@ public sealed record SearchResult(
     [property: Description("URL_REFUSED 時不符的規則；LINK_UNRESOLVED 時的網頁問題碼（URL_NOT_ALLOWED、UNREACHABLE、TOO_MANY_REDIRECTS、HTTP_STATUS:<狀態碼>）；其他時省略")] string? Rule = null,
     [property: Description("ALLOWED 時的網頁編號（正規化網址的 SHA-256）")] DocumentId? DocumentId = null,
     [property: Description("ALLOWED 且等待結束後網頁的狀態：PENDING、READ、REFUSED、FAILED；等待中，或網頁已超過暫存時限而不存在時省略")] DocumentStatus? DocumentStatus = null,
-    [property: Description("網頁判斷的狀態：JUDGED 或 UNANSWERED；主機未設定判斷模型或網頁未讀時省略")] PageJudgmentStatus? JudgmentStatus = null,
-    [property: Description("網頁判斷的層級；JUDGED 時才有")] PageTier? Tier = null,
-    [property: Description("網頁對案件的用途：PINNED 固定為案件輸入並比對；JUDGED_NOT_NEGATIVE 判斷為非負面，只記錄；DOCUMENT_NOT_READ 網頁 REFUSED、FAILED，或已超過暫存時限而不存在（此時無 documentStatus）；PAGE_OFF_ALLOWLIST 轉址後的最終網址主機不在允許清單；DOCUMENT_NOT_SETTLED 等待時限到時仍未讀完；網頁尚未讀完且仍在等待時省略")] DocumentOutcome? Use = null);
+    [property: Description("網頁判斷的狀態：ASSESSED 或 UNANSWERED；主機未設定判斷模型或網頁未讀時省略")] PageAssessmentStatus? AssessmentStatus = null,
+    [property: Description("網頁判斷的層級；ASSESSED 時才有")] PageTier? Tier = null,
+    [property: Description("網頁對案件的用途：PINNED 固定為案件輸入並比對；ASSESSED_NOT_NEGATIVE 判斷為非負面，只記錄；DOCUMENT_NOT_READ 網頁 REFUSED、FAILED，或已超過暫存時限而不存在（此時無 documentStatus）；PAGE_OFF_ALLOWLIST 轉址後的最終網址主機不在允許清單；DOCUMENT_NOT_SETTLED 等待時限到時仍未讀完；網頁尚未讀完且仍在等待時省略")] DocumentOutcome? Use = null);
 
 public sealed record SearchRun(
     [property: Description("搜尋編號（隨機）")] SearchId SearchId,

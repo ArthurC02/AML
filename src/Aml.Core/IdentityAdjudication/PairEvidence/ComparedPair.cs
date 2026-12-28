@@ -40,7 +40,7 @@ internal sealed record ComparedPair(CandidatePair Candidate, ComparedEvidence Ev
         (EvidenceGroup Group, bool OnRecord)[] fields =
             [
                 (EvidenceGroup.DateOfBirth, Profile.DatesOfBirth.Count > 0),
-                (EvidenceGroup.Document, Profile.Identifications?.Any(d => d.ComparableNumber(person: true) is not null) == true),
+                (EvidenceGroup.IdentityDocument, Profile.Identifications?.Any(d => d.ComparableNumber(person: true) is not null) == true),
                 (EvidenceGroup.Gender, Profile.Gender is not null),
                 (EvidenceGroup.Nationality, Profile.StatedCitizenship.Codes.Count > 0),
             ];

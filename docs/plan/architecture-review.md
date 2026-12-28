@@ -117,7 +117,7 @@ Findings:
 
 | Kind | Verdict (Claude's, not ruled) |
 |---|---|
-| Source ports with `Task` signatures (page judge, web search, received pages, stage readings) and the synchronous model ports | keep: they are the domain's questions to the outside |
+| Source ports with `Task` signatures (page assessor, web search, received pages, stage readings) and the synchronous model ports | keep: they are the domain's questions to the outside |
 | Exceptions about transport (`Platform…Exception`, `WebSearch…Exception`) | keep with their ports, named for what the port could not do, not for HTTP statuses |
 | Embedded reference tables (romanization, variants, name statistics, the match weight's parameters) | keep: reference data of the domain; one table (`hans-hant`) is loaded by two owners and should have one |
 | `Description` and `Sensitivity` attributes | keep for now (finding 3 above) |

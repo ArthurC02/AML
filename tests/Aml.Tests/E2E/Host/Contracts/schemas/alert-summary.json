@@ -128,7 +128,7 @@
               "GENDER",
               "NATIONALITY",
               "DATE_OF_BIRTH",
-              "DOCUMENT",
+              "IDENTITY_DOCUMENT",
               "OTHER_IDENTIFIER",
               "EMPLOYMENT",
               "RELATIONSHIP",
@@ -197,13 +197,13 @@
         ],
         "properties": {
           "field": {
-            "description": "假設的項目：DOCUMENT 或 DATE_OF_BIRTH",
+            "description": "假設的項目：IDENTITY_DOCUMENT 或 DATE_OF_BIRTH",
             "enum": [
               "NAME",
               "GENDER",
               "NATIONALITY",
               "DATE_OF_BIRTH",
-              "DOCUMENT",
+              "IDENTITY_DOCUMENT",
               "OTHER_IDENTIFIER",
               "EMPLOYMENT",
               "RELATIONSHIP",

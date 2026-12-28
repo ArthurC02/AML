@@ -52,11 +52,11 @@ public sealed class DocumentRetryTests : FetchedPagesTestBase
     [InlineData(HttpStatusCode.Found, HttpStatusCode.OK, DocumentStatus.Refused, 1, 0, 2)]
     [InlineData(HttpStatusCode.ServiceUnavailable, HttpStatusCode.OK, DocumentStatus.Read, 2, 1, 3)]
     public async Task A_retry_after_a_failed_completion_write_keeps_the_document_the_job_stored(HttpStatusCode first, HttpStatusCode second,
-        DocumentStatus status, int fetches, int judged, int attempts)
+        DocumentStatus status, int fetches, int assessed, int attempts)
     {
         var ct = TestContext.Current.CancellationToken;
-        var judge = new RecordingPageJudge(new PageJudgeAnswer(PageCategory.Crime, false, []));
-        var documents = Judged(judge);
+        var assessor = new RecordingPageAssessor(new PageAssessorAnswer(PageCategory.Crime, false, []));
+        var documents = Assessed(assessor);
         var queued = await documents.StoredAsync((await documents.SubmitOneAsync(Url, transient: false, ct)).DocumentId, ct);
         var worker = new JobDispatcher(new ScriptedQueue(_jobs, completeFailures: 1), new BatchOptions { RetryDelay = TimeSpan.Zero }, _clock, Analyses(), documents.Fetcher);
         AnswerWith(first);
@@ -68,9 +68,9 @@ public sealed class DocumentRetryTests : FetchedPagesTestBase
         Assert.Equal(1, await worker.RunOnceAsync(ct));
 
         var item = await _db.JobAsync(queued.JobId!, ct);
-        Assert.Equal((status, queued.JobId, fetches, judged, JobStatus.Succeeded, attempts),
+        Assert.Equal((status, queued.JobId, fetches, assessed, JobStatus.Succeeded, attempts),
             ((await documents.GetAsync(queued.Record.DocumentId, ct))!.Status, (await documents.StoredAsync(queued.Record.DocumentId, ct)).JobId,
-            _stub.RequestedUrls.Count(u => u.AbsoluteUri == Url), judge.Sent.Count, item.Status, item.AttemptCount));
+            _stub.RequestedUrls.Count(u => u.AbsoluteUri == Url), assessor.Sent.Count, item.Status, item.AttemptCount));
     }
 
     private void AnswerWith(HttpStatusCode code)

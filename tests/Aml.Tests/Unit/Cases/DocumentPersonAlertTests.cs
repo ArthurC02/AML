@@ -59,21 +59,21 @@ public class DocumentPersonAlertTests
     [Theory]
     [InlineData(PageCategory.Crime, PageTier.Key)]
     [InlineData(PageCategory.None, PageTier.NotNegative)]
-    public void A_page_judgment_is_shown_on_the_case_s_pages_and_changes_nothing_else(PageCategory category, PageTier tier)
+    public void A_page_assessment_is_shown_on_the_case_s_pages_and_changes_nothing_else(PageCategory category, PageTier tier)
     {
         var document = Document("〔本報記者／臺北報導〕被告王大明（男，民國69年5月20日生）涉嫌詐欺，遭臺北地檢署提起公訴。");
-        var judgment = new PageJudgment(PageJudgmentStatus.Judged, category, false, tier,
+        var assessment = new PageAssessment(PageAssessmentStatus.Assessed, category, false, tier,
             category == PageCategory.None ? [] : [new PageParty("王大明", PagePartyKind.Person)], "test:0123456789ab");
         var asOf = new DateOnly(2026, 11, 27);
         var plain = CaseAnalyzer.Analyze(Input(document), asOf);
-        var judgedInput = Input(document with { PageJudgment = judgment });
-        var judged = CaseAnalyzer.Analyze(judgedInput, asOf);
+        var assessedInput = Input(document with { PageAssessment = assessment });
+        var assessed = CaseAnalyzer.Analyze(assessedInput, asOf);
 
-        Assert.Same(judgment, Assert.Single(judged.Documents!).PageJudgment);
-        Assert.Null(Assert.Single(plain.Documents!).PageJudgment);
+        Assert.Same(assessment, Assert.Single(assessed.Documents!).PageAssessment);
+        Assert.Null(Assert.Single(plain.Documents!).PageAssessment);
         static string Json(object o) => System.Text.Json.JsonSerializer.Serialize(o, AmlJson.Options);
-        Assert.Equal(Json(plain), Json(judged with { Documents = plain.Documents }));
-        Assert.Equal(Json(ExplanationBuilder.Build(Input(document), plain)), Json(ExplanationBuilder.Build(judgedInput, judged)));
+        Assert.Equal(Json(plain), Json(assessed with { Documents = plain.Documents }));
+        Assert.Equal(Json(ExplanationBuilder.Build(Input(document), plain)), Json(ExplanationBuilder.Build(assessedInput, assessed)));
     }
 
     [Theory]

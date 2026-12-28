@@ -42,7 +42,7 @@ public static class CloudRoles
         new(s =>
         {
             s.AddSingleton(clock).AddSingleton<IGoogleTokens>(cloud);
-            s.RemoveAll<IStageReader>().RemoveAll<IPageJudge>().RemoveAll<PageJudging>();
+            s.RemoveAll<IStageReader>().RemoveAll<IPageAssessor>().RemoveAll<PageAssessing>();
             s.AddHttpClient(GoogleApi.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => cloud);
             if (search is not null) s.AddHttpClient(SearchClients.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => search);
             if (web is not null) s.AddSingleton(new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web, clock));

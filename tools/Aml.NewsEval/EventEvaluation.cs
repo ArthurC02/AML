@@ -73,11 +73,11 @@ internal sealed partial class EventEvaluation(string[] args, Func<Doc, INewsMode
             var hid = DumpId(id);
             var gl = d.Events.Where(e => e.Labels.Contains(l0)).ToList();
             totals.pvs.Add(string.Join("	", d.Name, hid, l0, v.Probability.ToString(System.Globalization.CultureInfo.InvariantCulture), forms0.Any(qt.Contains) ? 1 : 0, qt.Length,
-                r.Entities.Count(x => !x.Organisation && x.Party == NewsParty.Suspect && new[] { x.Name }.Concat(x.OtherForms).Any(qt.Contains)),
+                r.Entities.Count(x => !x.Organisation && x.Party == NewsPartyRole.Suspect && new[] { x.Name }.Concat(x.OtherForms).Any(qt.Contains)),
                 gl.Any(e => d.MentionOwners.GetValueOrDefault(e.Mention) != id && Same(e.Sentence)) ? 1 : 0,
                 gl.Any(e => d.MentionOwners.GetValueOrDefault(e.Mention) != id) ? 1 : 0,
                 d.Events.Any(e => d.MentionOwners.GetValueOrDefault(e.Mention) == id && Same(e.Sentence)) ? 1 : 0,
-                d.Events.Any(e => Same(e.Sentence)) ? 1 : 0, r.Entities.Count(x => !x.Organisation && x.Party == NewsParty.Suspect), en.Party, d.Text.IndexOf(qt, StringComparison.Ordinal)));
+                d.Events.Any(e => Same(e.Sentence)) ? 1 : 0, r.Entities.Count(x => !x.Organisation && x.Party == NewsPartyRole.Suspect), en.Party, d.Text.IndexOf(qt, StringComparison.Ordinal)));
         }
         private void Person(string k)
         {

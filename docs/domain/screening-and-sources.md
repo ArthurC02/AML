@@ -187,8 +187,8 @@ The mapping applies to every mapped category whose flag is `MISSING`, and so to 
 
 ### A firm named on a received page
 
-- A firm a page's judgment names, a candidate of a legal-person subject, has one condition: ADVERSE_MEDIA from the page's judgment, by a fixed rule, its legal stage not read.
-- The page judgment's tier `NOT_NEGATIVE` gives `NOT_HIT` with `PAGE_JUDGED_NOT_NEGATIVE`; any other tier gives `UNKNOWN` with `DOCUMENT_FIRM_STAGE_NOT_READ`; never `HIT`.
+- A firm a page's assessment names, a candidate of a legal-person subject, has one condition: ADVERSE_MEDIA from the page's assessment, by a fixed rule, its legal stage not read.
+- The page assessment's tier `NOT_NEGATIVE` gives `NOT_HIT` with `PAGE_ASSESSED_NOT_NEGATIVE`; any other tier gives `UNKNOWN` with `DOCUMENT_FIRM_STAGE_NOT_READ`; never `HIT`.
 
 ## AML relevance of adverse news
 
@@ -519,7 +519,7 @@ A pair whose result is REVIEW carries `SUBJECT_KEY_DATA_MISSING`, 資料不足, 
 
 ### Judgments found by a lookup
 
-- A judgment the [lookup](contexts-and-boundaries.md#terms) finds is taken into the Case without a page judgment: the [found-page gate](#the-found-page-gate) is for what a search engine returned from anywhere, and a judgment comes from the court alone, found by a name it states. (*briefing*, 2026-12-24, not a user ruling).
+- A judgment the [lookup](contexts-and-boundaries.md#terms) finds is taken into the Case without a page assessment: the [found-page gate](#the-found-page-gate) is for what a search engine returned from anywhere, and a judgment comes from the court alone, found by a name it states. (*briefing*, 2026-12-24, not a user ruling).
 - A lookup is complete only when nothing could have been missed; otherwise the Case says why, and that no judgment found is not that none exists.
 - What a lookup does not list says nothing of a judgment the Case holds. Each judgment held is asked for by its own id at every lookup, and leaves the Case's input only when the platform answers that it has no such document, whatever the lookup's completeness; one found, still waiting to be read or not answered for stays. Earlier revisions keep it (*briefing*, 2026-12-25, not a user ruling).
 - An incomplete lookup does not hold a Case open (*briefing*, not a user ruling; [open](../plan/open-questions.md#target-architecture)).
@@ -549,10 +549,10 @@ A pair whose result is REVIEW carries `SUBJECT_KEY_DATA_MISSING`, 資料不足, 
 - A Profile whose page was not read is judged without it, and the Case says so as for a page it named by URL ([Case states](case-and-explanation.md#case-states)).
 - A Factiva link opens only with a subscriber's login, so it is never fetched: the login page read as news would be wrong evidence. It is recorded as attached but unread (`DOCUMENT_NOT_READ`), whoever gave it. The same holds for a page that redirected there, and for one pinned by its id or stored before: it is used as no evidence.
 
-### Page judgment
+### Page assessment
 
-- Whether a page is worth reading is judged first, from the page alone: is it finance-related negative content? The page need not be a news report; a forum thread counts.
-- The scope of that judgment is wide, more than the [predicate offences](#aml-relevance-of-adverse-news) that weigh a condition: it decides what is worth reading, not what is a HIT.
+- Whether a page is worth reading is assessed first, from the page alone: is it finance-related negative content? The page need not be a news report; a forum thread counts.
+- The scope of that assessment is wide, more than the [predicate offences](#aml-relevance-of-adverse-news) that weigh a condition: it decides what is worth reading, not what is a HIT.
 - Then, in the bank, from what was extracted: is the person the customer? That is the identity decision, and it never leaves the bank.
 - The page's category:
 
@@ -566,8 +566,8 @@ A pair whose result is REVIEW carries `SUBJECT_KEY_DATA_MISSING`, 資料不足, 
 | `PRODUCT_COMPLAINT` | a complaint about a financial product or firm |
 | `NONE` | none of these |
 
-- The judgment marks victims as organised only with `SCAM_CLAIM`.
-- The tier belongs to one page's judgment: a fixed rule over that page's category, never the model's answer:
+- The assessment marks victims as organised only with `SCAM_CLAIM`.
+- The tier belongs to one page's assessment: a fixed rule over that page's category, never the model's answer:
 
 | Category | Tier |
 |---|---|
@@ -582,23 +582,23 @@ A pair whose result is REVIEW carries `SUBJECT_KEY_DATA_MISSING`, 資料不足, 
 - On one page, a regulator's penalty, warning or licence action is key; a claim of illegal fund-raising or an investment scam with no official action is reference, and is key when its victims organise.
 - Across several sources, not on one page: a claim of illegal fund-raising or an investment scam that several independent sources carry becomes key. This rule is over the claim as several sources carry it; it does not change any one page's tier.
 - A page read in pieces takes the highest category any piece gave, in the order `CRIME`, `REGULATORY`, organised `SCAM_CLAIM`, `SCAM_CLAIM`, `CIVIL`, `OTHER_CRIME`, `PRODUCT_COMPLAINT`, `NONE`.
-- The judgment names the page's parties, each a person, a firm or a product; `NONE` has none. A party whose name is blank or not written in the text is dropped.
+- The assessment names the page's parties, each a person, a firm or a product; `NONE` has none. A party whose name is blank or not written in the text is dropped.
 - A firm party is a candidate of a legal-person subject ([firms on pages](#firms-on-pages)); person and product parties are shown only.
-- A court judgment gets no page judgment.
-- A missing answer for any part of the page leaves the page's judgment unanswered, with no category, tier or party: nothing partial, nothing imputed.
-- For a natural-person subject the page judgment decides nothing: no identity decision, source condition, candidate or score reads it.
+- A court judgment gets no page assessment.
+- A missing answer for any part of the page leaves the page's assessment unanswered, with no category, tier or party: nothing partial, nothing imputed.
+- For a natural-person subject the page assessment decides nothing: no identity decision, source condition, candidate or score reads it.
 - For a legal-person subject its firm parties are candidates and its tier decides their condition; nothing else reads it.
-- A received URL takes the same judgment, and is read in full whatever it says, with the judgment's outcome shown beside what was read: it was supplied on purpose, and a wrong judgment must not leave it unread.
+- A received URL takes the same assessment, and is read in full whatever it says, with the assessment's outcome shown beside what was read: it was supplied on purpose, and a wrong assessment must not leave it unread.
 
 ### The found-page gate
 
-- A page the grounding search found is read further into the Case only when judged negative or not judged; the others are recorded with their outcome, and nothing of them reaches the Case.
+- A page the grounding search found is read further into the Case only when assessed negative or not assessed; the others are recorded with their outcome, and nothing of them reaches the Case.
 - A found page not read (refused, failed, gone, not settled in time, or never submitted for reading) gives the Case no evidence, and the Case says how many there were: a search with pages not read is not a search that found nothing.
 - A found page whose final URL, after its redirects, is off the allowlist is recorded and not taken into the Case.
-- A found page judged `NOT_NEGATIVE` is recorded with that outcome and not taken into the Case.
-- Every other found page read is taken into the Case: judged negative, judged without an answer, or not judged, the missing judgment shown.
-- Taking a page judged without an answer, or not judged, is the briefing session's choice (2026-12-08), not a user ruling: an unread adverse page is the costlier miss, and a missing answer stays explicitly missing.
-- The gate decides only what the Case takes; the page itself is read in full whatever the judgment.
+- A found page assessed `NOT_NEGATIVE` is recorded with that outcome and not taken into the Case.
+- Every other found page read is taken into the Case: assessed negative, assessed without an answer, or not assessed, the missing assessment shown.
+- Taking a page assessed without an answer, or not assessed, is the briefing session's choice (2026-12-08), not a user ruling: an unread adverse page is the costlier miss, and a missing answer stays explicitly missing.
+- The gate decides only what the Case takes; the page itself is read in full whatever the assessment.
 
 ### Page persons as candidates
 
@@ -613,9 +613,9 @@ A pair whose result is REVIEW carries `SUBJECT_KEY_DATA_MISSING`, 資料不足, 
 
 ### Firms on pages
 
-- A firm named on a page is extracted and matched as a person is, from the page judgment's firm parties.
+- A firm named on a page is extracted and matched as a person is, from the page assessment's firm parties.
 - Only a legal-person subject (customer or related party) is screened against firms. For a natural-person subject nothing changes: no firm is screened.
 - Each firm party is compared with the subject's names by the [organisation name comparison](../feature/identity-adjudication.md#organisation-name-comparison).
 - One firm is one alert a page: the parties that agree are one candidate, the party with the best agreement; parties that do not agree are not candidates.
-- A page not judged, or judged without an answer, gives no firms; person and product parties are not screened.
+- A page not assessed, or assessed without an answer, gives no firms; person and product parties are not screened.
 - A firm's identity decision: [a firm named on a received page](../feature/identity-adjudication.md#a-firm-named-on-a-received-page); its condition: [a firm named on a received page](#a-firm-named-on-a-received-page).

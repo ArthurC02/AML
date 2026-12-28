@@ -139,7 +139,7 @@ Why a short stem is weak: on the business registration open data a company's ste
 
 ### A firm named on a received page
 
-The rule for a firm a received page's judgment names (an `Entity` record, key `WEB:<documentId>-F<n>`, [external sources](external-sources.md#a-firm-named-on-a-received-page)): [identity rules](../domain/identity-rules.md#a-firm-named-on-a-received-page). In the explanation every comparison row but the two name rows says the page lists the firm's name alone and the field is not read for a firm (Profile side empty, `PROFILE_MISSING`). NAME, its reason code and row are a list organisation record's; the key tells a page firm apart, so it has no code of its own. A direct call for a pair that is no candidate gives `NON_PERSON_SUBJECT_REVIEW`.
+The rule for a firm a received page's assessment names (an `Entity` record, key `WEB:<documentId>-F<n>`, [external sources](external-sources.md#a-firm-named-on-a-received-page)): [identity rules](../domain/identity-rules.md#a-firm-named-on-a-received-page). In the explanation every comparison row but the two name rows says the page lists the firm's name alone and the field is not read for a firm (Profile side empty, `PROFILE_MISSING`). NAME, its reason code and row are a list organisation record's; the key tells a page firm apart, so it has no code of its own. A direct call for a pair that is no candidate gives `NON_PERSON_SUBJECT_REVIEW`.
 
 ## Alert prerequisites and direct identifiers
 
@@ -192,7 +192,7 @@ How each evidence group is measured; what each comparison may support or conflic
 |---|---|
 | NAME | exact after normalization, with disclosed relaxations; romanization variants and Jaro-Winkler / Levenshtein as `PARTIAL` features ([name comparison](#name-comparison)) |
 | DATE_OF_BIRTH | precision-aware, two-year tolerance and conflict check ([birth-date tolerance](#birth-date-tolerance)) |
-| DOCUMENT | type + issuing country/authority + number: equal is `UNIQUE` support; the same key with a different number is `DOCUMENT_IDENTITY_CONFLICT`, except under the [national-ID rule](#hard-conflict-gate); another type or country is UNCERTAIN `NOT_COMPARABLE`, which does not block row 4 |
+| IDENTITY_DOCUMENT | type + issuing country/authority + number: equal is `UNIQUE` support; the same key with a different number is `DOCUMENT_IDENTITY_CONFLICT`, except under the [national-ID rule](#hard-conflict-gate); another type or country is UNCERTAIN `NOT_COMPARABLE`, which does not block row 4 |
 | ADDRESS | city to floor key (old names and full-width digits folded), else token Jaccard over words and CJK bigrams; always UNCERTAIN (`SAME_ADDRESS_NO_PERIOD` or `SOFT_DIFFERENCE`), since neither source gives validity periods |
 | EMPLOYMENT | employer company, same period: periods that overlap under every reading are `MEDIUM` support; an overlap only possible is UNCERTAIN `SAME_ORGANIZATION_POSSIBLE_PERIOD`; periods apart, or a start missing (a period that ends before it starts counts as one), `SAME_ORGANIZATION_NO_COMMON_PERIOD`; another employer `DIFFERENT_ORGANIZATION`. A placeholder organisation is read by `SourceValues.HasValue`. The bank export has an occupation category only, which against Profile roles is `NOT_COMPARABLE` (subject employer missing) and does not block row 4 |
 | STATED_BIRTH_DATE, STATED_GENDER | what attached news writes next to the Profile person's name ([below](#birth-date-and-gender-stated-in-a-source)) |
@@ -295,7 +295,7 @@ The rules, their validation, their order and the source-quality downgrade: [iden
 | death before the customer's birth | `DEATH_BEFORE_CUSTOMER_BIRTH` | unit tests and AUG-11-06 |
 
 - The title list of the impossible role (董事, 董事長, 副董事長, 常務董事, 獨立董事, 監察人, Director, Supervisor) is pending approval; "Director of Marketing" is not a board director.
-- The customer's national ID is looked for on the Profile by the loose identifier key ([identifications](extraction-and-normalization.md#identifications)). When the gate records `NATIONAL_ID_CONFLICT`, it is the DOCUMENT detail instead of `DOCUMENT_IDENTITY_CONFLICT`.
+- The customer's national ID is looked for on the Profile by the loose identifier key ([identifications](extraction-and-normalization.md#identifications)). When the gate records `NATIONAL_ID_CONFLICT`, it is the IDENTITY_DOCUMENT detail instead of `DOCUMENT_IDENTITY_CONFLICT`.
 - The downgrade is `HardConflictGate.SourceQualityConcern` (pending approval), with `SOURCE_QUALITY_DOWNGRADE`; a role without its organisation is one with none or a placeholder (`SourceValues.HasValue`); the suspect Profile dates are recorded as `FIELD_CONFLICT:Date of Death` and `AMBIGUOUS:Date of Death`.
 
 ### Opposite genders
@@ -304,7 +304,7 @@ The rule: [identity rules: opposite genders](../domain/identity-rules.md#opposit
 
 ### Implausible age at a dated document (advisory)
 
-The rule: [identity rules: implausible age at a dated document](../domain/identity-rules.md#implausible-age-at-a-dated-document). `TemporalConsistency.ImplausibleAgeAtDocument` gives the TEMPORAL_ROLE evidence a CONFLICT with the advisory code `AGE_IMPLAUSIBLE_AT_DOCUMENT`, on [stage 3](#stage-3-table) row 1. With a DOCUMENT conflict that conflict's code comes first: the note and the explanation line still appear, but `AGE_IMPLAUSIBLE_AT_DOCUMENT` is not among the pair's reason codes (a known limit). The age threshold is `MinimumRoleAge` (14), the constant the role-table rule uses.
+The rule: [identity rules: implausible age at a dated document](../domain/identity-rules.md#implausible-age-at-a-dated-document). `TemporalConsistency.ImplausibleAgeAtDocument` gives the TEMPORAL_ROLE evidence a CONFLICT with the advisory code `AGE_IMPLAUSIBLE_AT_DOCUMENT`, on [stage 3](#stage-3-table) row 1. With an IDENTITY_DOCUMENT conflict that conflict's code comes first: the note and the explanation line still appear, but `AGE_IMPLAUSIBLE_AT_DOCUMENT` is not among the pair's reason codes (a known limit). The age threshold is `MinimumRoleAge` (14), the constant the role-table rule uses.
 
 **From an attached item** (`ImplausibleAgeAtDatedDocument.RoleAChildCannotHold`, beside the item's stated reading; its closed word lists are `PublicTextReading/Ages/ImplausibleAgeWords.cs`):
 
@@ -351,7 +351,7 @@ The outcomes and the order of the rules: [identity rules: outcomes](../domain/id
 
 The rule (B′; measured in the [scoring rule](scoring-rule.md#candidate-match-condition-b)): [identity rules: direct identification match](../domain/identity-rules.md#direct-identification-match) and [strong counter-evidence](../domain/identity-rules.md#strong-counter-evidence). `DirectDocumentMatch` gives MATCH with `DIRECT_DOCUMENT_MATCH` and `UNIQUE_IDENTIFIER_AGREEMENT`; the explanation names the agreement in identification number, type and issuing country.
 
-- **An identification agrees**: the direct match and the DOCUMENT evidence share the same checks ([valid identifications](extraction-and-normalization.md#identifications); the types issued to one natural person are `TW_NATIONAL_ID`, `PASSPORT`, `TW_RESIDENT_CERTIFICATE`). The same number under another type is `SAME_IDENTIFIER_NATURE_UNCONFIRMED`, LOW support. A suspect date of death (`SourceProfile.HasSuspectDateOfDeath`), a death flag against the date, and suspect national IDs while the DOCUMENT evidence is no conflict are checked in `PersonRecordDecision.Decide` before the rule is tried; the unparseable findings of `SourceProfile.IsSuspect` are not read by it.
+- **An identification agrees**: the direct match and the IDENTITY_DOCUMENT evidence share the same checks ([valid identifications](extraction-and-normalization.md#identifications); the types issued to one natural person are `TW_NATIONAL_ID`, `PASSPORT`, `TW_RESIDENT_CERTIFICATE`). The same number under another type is `SAME_IDENTIFIER_NATURE_UNCONFIRMED`, LOW support. A suspect date of death (`SourceProfile.HasSuspectDateOfDeath`), a death flag against the date, and suspect national IDs while the IDENTITY_DOCUMENT evidence is no conflict are checked in `PersonRecordDecision.Decide` before the rule is tried; the unparseable findings of `SourceProfile.IsSuspect` are not read by it.
 - **Strong counter-evidence**, by code (`ComparedPair.BlocksMatch`, asked by every rule that gives a person MATCH): `DEATH_BEFORE_ACCOUNT_OPENING`, `NOTES_BIRTH_DATE_CONFLICT`, `UNPARSEABLE:ProfileNotes` and `FIELD_TRUNCATED:ProfileNotes` (these four read whatever the support), `NEWS_BIRTH_DATE_DIFFERENCE`, `NEWS_GENDER_DIFFERENCE`, `AGE_DIFFERENCE_AT_REPORT`, `DOB_CALENDAR_YEAR_PATTERN` (with a reissued number the birth date is the only brake), `NATIVE_NAME_CONFLICT`, `SOURCE_QUALITY_DOWNGRADE`, a `MODEL_READ` person, and any evidence group with conflict status or direction. A blocked pair carries the finding among its reason codes.
 - **Not counter-evidence**, by code: `ROMANIZATION_VARIANT`, `PROFILE_MULTIPLE_DOB`, `DOB_AGREES_WITHIN_TOLERANCE`, `AGE_NOT_COMPARABLE`.
 
@@ -384,12 +384,12 @@ A pair left undecided because of another number on a side, or of differing numbe
 
 The rule: [identity rules: direct identification and birth match](../domain/identity-rules.md#direct-identification-and-birth-match). `DirectDocumentBirthMatch` gives MATCH with `DIRECT_DOCUMENT_BIRTH_MATCH` and `UNIQUE_IDENTIFIER_AGREEMENT`.
 
-1. **Identification.** `ComparedEvidence.IdentificationAgrees`, the DOCUMENT evidence UNIQUE.
+1. **Identification.** `ComparedEvidence.IdentificationAgrees`, the IDENTITY_DOCUMENT evidence UNIQUE.
 2. **Full birth date.** DATE_OF_BIRTH EXACT HIGH, and `DirectNameBirthMatch.BirthAgrees` on the dates as supplied, which declines a 1 January.
 3. **The names relate.** The NAME evidence EXACT, or PARTIAL with any detail but `NOT_COMPARABLE_CROSS_SCRIPT`, SIMILAR or DISSIMILAR (a one-character slip in a three-character Han name is DISSIMILAR at Jaro-Winkler 0.82).
 4. **Nothing against the pair.** `ComparedPair.BlocksMatch`, then `SourceProfile.IsSuspect`, whose unparseable findings the direct identification match does not read. The notes' findings never meet this rule, since they need a Profile without a birth date.
 
-The DOCUMENT evidence's note names the identification by type and issuing country, never the number; the conclusion says the identification, the full birth date and that the name differs, with the NAME evidence's detail; the alert summary gives the identification and the birth date as the decisive evidence.
+The IDENTITY_DOCUMENT evidence's note names the identification by type and issuing country, never the number; the conclusion says the identification, the full birth date and that the name differs, with the NAME evidence's detail; the alert summary gives the identification and the birth date as the decisive evidence.
 
 Another holder of the same identification number (a reissued or recycled passport) passes only if the full birth date also agrees; the rule holds on none of the adversarial set's recycled-number kinds. The measurement (44 MATCH, 0 wrong) and its limits: [plan](../plan/poc-delivery-plan.md#direct-identification-and-birth-match-measured).
 
@@ -468,7 +468,7 @@ The rule, when the weight may conclude and under which guards: [identity rules: 
 | NAME | `EXACT`; `PARTIAL_READING` (`ROMANIZATION_VARIANT`); `PARTIAL_NEAR` (not identical, lowest edit distance between the names' keys sharing a script at most 1, `NameComparison.LowestEditDistance`); `PARTIAL_FAR` (farther); `NATIVE_CONFLICT` (`NATIVE_NAME_CONFLICT`, which outranks the status) | `NOT_COMPARABLE_CROSS_SCRIPT`, missing |
 | GENDER, NATIONALITY | `EXACT`; `DIFFERENT` (CONFLICT, or PARTIAL) | missing, uncertain |
 | DATE_OF_BIRTH (support only) | `DAY` (HIGH), `MONTH` (MEDIUM), `YEAR` (LOW), `WITHIN_TOLERANCE` (`DOB_AGREES_WITHIN_TOLERANCE`) | a conflict (the gate's), the calendar pattern, `PROFILE_MULTIPLE_DOB`, missing |
-| DOCUMENT | `AGREES` (support), `DIFFERENT` (conflict) | uncertain, not comparable, missing |
+| IDENTITY_DOCUMENT | `AGREES` (support), `DIFFERENT` (conflict) | uncertain, not comparable, missing |
 | STATED_GENDER, STATED_AGE | `AGREES` (EXACT), `DIFFERENT` (CONFLICT) | uncertain (the Profile's own field already agrees), missing |
 | STATED_BIRTH_DATE | `AGREES` (support), `DIFFERENT` (conflict) | neutral (the Profile's own DOB agrees, ambiguous, a page within tolerance) |
 | TEMPORAL_ROLE | `AGE_IMPLAUSIBLE` (the advisory `AGE_IMPLAUSIBLE_AT_DOCUMENT`) | anything else |

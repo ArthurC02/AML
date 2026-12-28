@@ -30,7 +30,7 @@ public class DocumentReadingTests
         Assert.Equal(["WEB:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef-1", "WEB:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef-2"], reading.Persons.Select(p => p.ProfileKey.ToString()));
         var (wang, li) = (reading.Persons[0], reading.Persons[1]);
 
-        Assert.Equal(("王大明", "王大明", "被告", NewsParty.Suspect), (wang.Name, string.Join(",", wang.Forms), string.Join(",", wang.Roles), wang.Party));
+        Assert.Equal(("王大明", "王大明", "被告", NewsPartyRole.Suspect), (wang.Name, string.Join(",", wang.Forms), string.Join(",", wang.Roles), wang.Party));
         Assert.Equal([new DocumentMention(2, 3)], wang.Mentions);
         Assert.Equal((45, Gender.Male), (wang.StatedAge, wang.StatedGender));
         Assert.Empty(wang.StatedBirthDates);
@@ -38,7 +38,7 @@ public class DocumentReadingTests
         Assert.Equal((LegalStage.Indicted, "STAGE_KEYWORD"), (wang.Stage, wang.StageBasis));
         Assert.Equal([(NewsEventType.Indictment, (int?)0)], wang.Events.Select(e => (e.Event.Type, e.At)));
 
-        Assert.Equal(("李小華", "證人", NewsParty.Witness), (li.Name, string.Join(",", li.Roles), li.Party));
+        Assert.Equal(("李小華", "證人", NewsPartyRole.Witness), (li.Name, string.Join(",", li.Roles), li.Party));
         Assert.Equal([new DocumentMention(Text.IndexOf("李小華", StringComparison.Ordinal), 3)], li.Mentions);
         Assert.Equal((null, null), (li.StatedAge, li.StatedGender));
         Assert.Empty(li.Events);
@@ -73,7 +73,7 @@ public class DocumentReadingTests
         Assert.Equal([($"WEB:{IdText}-1", "王大明", PersonReadBy.RuleRead), ($"WEB:{IdText}-2", "陳小華", PersonReadBy.ModelRead)],
             reading.Persons.Select(p => (p.ProfileKey.ToString(), p.Name, p.ReadBy)));
         var chen = reading.Persons[1];
-        Assert.Equal((NewsParty.Suspect, 0, LegalStage.Alleged), (chen.Party, chen.Roles.Count, chen.Stage));
+        Assert.Equal((NewsPartyRole.Suspect, 0, LegalStage.Alleged), (chen.Party, chen.Roles.Count, chen.Stage));
         Assert.Equal([new DocumentMention(text.IndexOf("陳小華", StringComparison.Ordinal), 3)], chen.Mentions);
 
         Assert.Equal(["王大明"], DocumentReadings.Read(new(Id, text), null).Persons.Select(p => p.Name));

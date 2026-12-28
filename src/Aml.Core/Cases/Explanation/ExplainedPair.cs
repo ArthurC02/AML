@@ -86,10 +86,10 @@ internal sealed class ExplainedPair
 
     private string FirmOnPage()
     {
-        var page = _analysed.Input.DocumentOf(_profile.ProfileKey)?.PageJudgment;
+        var page = _analysed.Input.DocumentOf(_profile.ProfileKey)?.PageAssessment;
         var category = OrMissing(page?.Category is { } c ? EnumCodes.Code(c) : null);
         var tier = OrMissing(page?.Tier is { } t ? EnumCodes.Code(t) : null);
-        return DocumentFirm(_profile.ProfileKey, Cite(Sources)) + JudgedParty(_profile.ProfileKey, category, tier) + JudgedConditions() + DocumentFirmLimits(_profile.ProfileKey);
+        return DocumentFirm(_profile.ProfileKey, Cite(Sources)) + AssessedParty(_profile.ProfileKey, category, tier) + JudgedConditions() + DocumentFirmLimits(_profile.ProfileKey);
     }
 
     private string ExternalData()
@@ -169,7 +169,7 @@ internal sealed class ExplainedPair
             IdentityBasis.MatchByWeight => SummarySentences.MatchByWeight,
             IdentityBasis.DirectNameBirth => MatchByNameAndBirth(_evidence.GetValueOrDefault(EvidenceGroup.Name)?.Note),
             IdentityBasis.DirectDocument => MatchByDocument,
-            IdentityBasis.DirectDocumentBirth => MatchByDocumentAndBirth(_evidence.GetValueOrDefault(EvidenceGroup.Document)?.Note, _evidence.GetValueOrDefault(EvidenceGroup.Name)?.Detail),
+            IdentityBasis.DirectDocumentBirth => MatchByDocumentAndBirth(_evidence.GetValueOrDefault(EvidenceGroup.IdentityDocument)?.Note, _evidence.GetValueOrDefault(EvidenceGroup.Name)?.Detail),
             IdentityBasis.DirectEntityIdentifier =>
                 (entity?.IsTheSameShip() == true ? MatchByImoNumber : MatchByRegistration) + (entity?.Note is { } differ ? InBrackets(differ) : ""),
             var basis => throw new InvalidOperationException($"{basis} is no MATCH rule."),

@@ -5,6 +5,6 @@ namespace Aml.Services.PublicTextReading;
 
 public delegate void StageNoAnswerObserver(string reader, string failure, TimeSpan elapsed);
 
-public sealed record JudgedPage(DocumentId DocumentId, int PiecesAsked, PageJudgment Judgment, TimeSpan Elapsed);
+public sealed record AssessedPage(DocumentId DocumentId, int PiecesAsked, PageAssessment Assessment, TimeSpan Elapsed);
 
-public delegate void PageJudgmentObserver(JudgedPage page);
+public delegate void PageAssessmentObserver(AssessedPage page);

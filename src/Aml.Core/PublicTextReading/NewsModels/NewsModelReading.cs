@@ -16,7 +16,7 @@ public sealed record NewsModelEntity(
     [property: Description("姓名或機構名；同一對象有多種寫法時取完整姓名")][property: Sensitivity(Sensitivity.Personal)] string Name,
     [property: Description("同一對象在報導中的其他寫法（如只寫名、名字後接「等」）")][property: Sensitivity(Sensitivity.Personal)] IReadOnlyList<string> OtherForms,
     [property: Description("true：機構；false：個人")] bool Organisation,
-    [property: Description("模型判斷的身分：SUSPECT、VICTIM、OFFICIAL；其他或看不出時為 null")] NewsParty? Party,
+    [property: Description("模型判斷的身分：SUSPECT、VICTIM、OFFICIAL；其他或看不出時為 null")] NewsPartyRole? Party,
     [property: Description("姓名或其他寫法與名單人物的姓名相同")] bool ProfileName,
     [property: Description("出現次數")] int Mentions,
     [property: Description("模型讀出此對象涉及的事件，依機率由高到低")] IReadOnlyList<NewsModelEvent> Events,

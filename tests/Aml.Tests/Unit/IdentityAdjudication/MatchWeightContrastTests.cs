@@ -45,7 +45,7 @@ public class MatchWeightContrastTests
     [Fact]
     public void The_contrast_with_a_conflicting_document_says_the_weight_no_match_decide_would_give()
     {
-        var set = Set with { Levels = new Dictionary<string, FellegiSunterLevel>(Set.Levels) { ["DOCUMENT:DIFFERENT"] = new(0.0125, 0.8) } };
+        var set = Set with { Levels = new Dictionary<string, FellegiSunterLevel>(Set.Levels) { ["IDENTITY_DOCUMENT:DIFFERENT"] = new(0.0125, 0.8) } };
         var (s, p) = (WeighedCustomer() with { Identification = Passport }, ListPerson("Chang Wen-hua"));
         var conflict = Changed(set, (s, p), Assumption.Conflict);
         Assert.Equal(0.0, DecideWith(set, s, p).MatchWeight!.Total);
@@ -57,6 +57,6 @@ public class MatchWeightContrastTests
     {
         var r = DecideWith(set, pair.S, pair.P);
         Assert.Equal((Review, 6), (r.Decision, r.Stage3Row));
-        return Assert.Single(DecisionContrast.Of(r, new(pair.S, pair.P, [], TestDates.AsOf), IdentityRules.Weighing(set)), c => c.Field == EvidenceGroup.Document && c.Assumption == assumption);
+        return Assert.Single(DecisionContrast.Of(r, new(pair.S, pair.P, [], TestDates.AsOf), IdentityRules.Weighing(set)), c => c.Field == EvidenceGroup.IdentityDocument && c.Assumption == assumption);
     }
 }

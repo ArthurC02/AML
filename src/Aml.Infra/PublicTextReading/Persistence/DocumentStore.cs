@@ -42,7 +42,7 @@ public sealed class DocumentStore(SqliteDatabase db) : IDocumentStore, IJobOwner
             return new DocumentUnderJob(new DocumentRecord(DocumentId.Parse(row.DocumentId), row.CanonicalUrl, EnumCodes.ParseCode<DocumentStatus>(row.Status), ParseTime(row.RequestedAt),
                 row.Problem, row.FinalUrl, row.MediaType, row.Title, row.FetchedAt is null ? null : ParseTime(row.FetchedAt), row.ContentHash, row.MainText,
                 reading?.Persons, reading?.OtherEvents, reading?.Model, PartialDate.Parse(row.PublishedOn),
-                row.PublishedOnSource is null ? null : EnumCodes.ParseCode<PublicationSource>(row.PublishedOnSource), reading?.PageJudgment), row.JobId is null ? null : new JobId(row.JobId));
+                row.PublishedOnSource is null ? null : EnumCodes.ParseCode<PublicationSource>(row.PublishedOnSource), reading?.PageAssessment), row.JobId is null ? null : new JobId(row.JobId));
         })];
     }
 
@@ -177,7 +177,7 @@ public sealed class DocumentStore(SqliteDatabase db) : IDocumentStore, IJobOwner
             mainText = document.Text,
             publishedOn = document.PublishedOn?.ToString(),
             publishedOnSource = document.PublishedOnSource is { } source ? EnumCodes.Code(source) : null,
-            readingJson = document.Persons is null ? null : JsonSerializer.Serialize(new DocumentReading(document.Persons, document.OtherEvents ?? [], document.Model, document.PageJudgment), AmlJson.Options),
+            readingJson = document.Persons is null ? null : JsonSerializer.Serialize(new DocumentReading(document.Persons, document.OtherEvents ?? [], document.Model, document.PageAssessment), AmlJson.Options),
         }, tx, cancellationToken: ct)).ConfigureAwait(false) == 1, ct);
     }
 }

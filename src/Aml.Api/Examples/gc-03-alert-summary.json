@@ -24,14 +24,14 @@
   ],
   "wouldChangeIf": [
     {
-      "field": "DOCUMENT",
+      "field": "IDENTITY_DOCUMENT",
       "assumption": "AGREE",
       "decision": "MATCH",
       "reasonCode": "DIRECT_DOCUMENT_MATCH",
       "text": "若同類證件相符：身分判斷為證件直接相符 DIRECT_DOCUMENT_MATCH（MATCH）"
     },
     {
-      "field": "DOCUMENT",
+      "field": "IDENTITY_DOCUMENT",
       "assumption": "CONFLICT",
       "stage3Row": 1,
       "decision": "REVIEW",

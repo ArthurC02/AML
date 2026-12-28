@@ -88,7 +88,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>, IDispos
         Assert.Contains("是同一人（MATCH），名單與受檢對象的證件號碼、類型及發證國相符", explained.At("summary/conclusion"), StringComparison.Ordinal);
         Assert.Contains("系統判定身分，由人員決定處置。", explained.At("summary/conclusion"), StringComparison.Ordinal);
         var evidence = Assert.Single((await _client.GetNodeAsync($"/api/v1/cases/{caseId}/alerts/1?view=summary"))["decisiveEvidence"]!.AsArray());
-        Assert.Equal(("DOCUMENT", "EXACT", "UNIQUE"), (evidence.At("group"), evidence.At("status"), evidence.At("strength")));
+        Assert.Equal(("IDENTITY_DOCUMENT", "EXACT", "UNIQUE"), (evidence.At("group"), evidence.At("status"), evidence.At("strength")));
     }
 
     [Fact]

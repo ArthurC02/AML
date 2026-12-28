@@ -55,7 +55,7 @@ internal static class SummarySentences
 
     public static string DocumentFirm(ProfileKey key, string cites) => $"{Received(key)}的公司 {key}{cites}";
 
-    public static string JudgedParty(ProfileKey key, string category, string tier) => $"由{Document(key)}判斷的模型列為負面事件的當事人（{Document(key)}類別 {category}，層級 {tier}），";
+    public static string AssessedParty(ProfileKey key, string category, string tier) => $"由{Document(key)}判斷的模型列為負面事件的當事人（{Document(key)}類別 {category}，層級 {tier}），";
 
     public static string DocumentFirmLimits(ProfileKey key) => $"{Document(key)}沒有此公司的識別碼或其他欄位，只比對名稱；模型列出的當事人只是候選，不是此事件屬於此公司的證據。";
 

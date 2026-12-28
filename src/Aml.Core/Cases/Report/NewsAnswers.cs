@@ -72,7 +72,7 @@ internal static class NewsAnswers
 
     private static IEnumerable<string> PartiesOf(ToldNews news)
     {
-        var involved = news.Digest.People.Select(p => (Person: p, Told: news.SumsAndSentences(EventsOf(news, p)).ToList())).Where(x => x.Person.Party != NewsParty.Official || x.Told.Count > 0).ToList();
+        var involved = news.Digest.People.Select(p => (Person: p, Told: news.SumsAndSentences(EventsOf(news, p)).ToList())).Where(x => x.Person.Party != NewsPartyRole.Official || x.Told.Count > 0).ToList();
         var known = involved.FindAll(x => x.Person.Match == NewsMatch.ProfileName || x.Told.Count > 0 || x.Person.Roles.Count > 0);
         var none = news.OfNobody(NewsActorBlank.Unresolved).Count > 0 ? PartUnsettled : NoPart;
         foreach (var (person, told) in known) yield return Part(person.Label(), told.Count == 0 && person.Match == NewsMatch.ProfileName ? [none] : told);

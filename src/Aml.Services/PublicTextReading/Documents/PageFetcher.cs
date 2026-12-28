@@ -82,7 +82,7 @@ public sealed class PageFetcher(IDocumentStore store, IWebPages webPages, Docume
             Persons = null,
             OtherEvents = null,
             Model = null,
-            PageJudgment = null,
+            PageAssessment = null,
         };
     }
 
@@ -92,7 +92,7 @@ public sealed class PageFetcher(IDocumentStore store, IWebPages webPages, Docume
         Persons = reading.Persons,
         OtherEvents = reading.OtherEvents,
         Model = reading.Model,
-        PageJudgment = reading.PageJudgment,
+        PageAssessment = reading.PageAssessment,
     };
 
     private Task<PageFetch> FetchAsync(JudgmentId judgment, CancellationToken ct) =>

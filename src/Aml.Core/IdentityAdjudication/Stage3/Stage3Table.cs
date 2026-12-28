@@ -6,7 +6,7 @@ namespace Aml.Core.IdentityAdjudication.Stage3;
 
 internal static class Stage3Table
 {
-    private static readonly EvidenceGroup[] ProfileGroupsWithConflictCode = [EvidenceGroup.Document];
+    private static readonly EvidenceGroup[] ProfileGroupsWithConflictCode = [EvidenceGroup.IdentityDocument];
     private static readonly EvidenceGroup[] NewsGroupsWithConflictCode = [EvidenceGroup.TemporalRole, EvidenceGroup.StatedAge, EvidenceGroup.StatedBirthDate];
 
     internal readonly record struct Outcome(int Row, string Code, bool DeathFirst);
@@ -49,5 +49,5 @@ internal static class Stage3Table
 
     private static bool PrerequisitesSettled(ComparedEvidence e) =>
         AlertPrerequisites.Groups.All(e.AgreesExactly)
-        && !new[] { EvidenceGroup.Document, EvidenceGroup.Employment }.Any(g => e.GetValueOrDefault(g).IsUnsettled());
+        && !new[] { EvidenceGroup.IdentityDocument, EvidenceGroup.Employment }.Any(g => e.GetValueOrDefault(g).IsUnsettled());
 }

@@ -41,7 +41,7 @@ public class FoundPageCaseTests
         var document = Document($"金管會今日裁罰{firm}新臺幣三百萬元。") with
         {
             Persons = [],
-            PageJudgment = new PageJudgment(PageJudgmentStatus.Judged, PageCategory.Regulatory, false, PageTier.Key, [new PageParty(firm, PagePartyKind.Firm)], "v"),
+            PageAssessment = new PageAssessment(PageAssessmentStatus.Assessed, PageCategory.Regulatory, false, PageTier.Key, [new PageParty(firm, PagePartyKind.Firm)], "v"),
         };
         var input = new Dictionary<string, string>(ListSearchFiles.Case(firm, taxId: "12345675")) { [DocumentSnapshots.FoundFileName(document.DocumentId)] = DocumentSnapshots.Write(document) };
 

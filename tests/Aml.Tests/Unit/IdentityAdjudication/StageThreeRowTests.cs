@@ -36,7 +36,7 @@ public class StageThreeRowTests
         { "diacritics", Customer("Nguyễn Văn An") with { Nationalities = ["VN"] }, SameYear with { Names = ["Nguyen Van An"], Citizenship = ["VN"] }, EvidenceGroup.Name, Exact, "DIACRITIC_VARIANT", Row4, ProbableMatch },
         { "romanisation variant", Customer("Chang Wen-hua"), SameYear with { Names = ["Zhang Wenhua"] }, EvidenceGroup.Name, Partial, Findings.RomanizationVariant, Row5, Review },
         { "a near name", Customer(), SameYear with { Names = ["張文樺"] }, EvidenceGroup.DateOfBirth, Partial, BirthYearMatchFullDateNotComparable, Row5, Review },
-        { "a document of another type", Customer() with { Identification = StatedId }, SameYear with { Identifications = [new("PASSPORT", "300000001", "TW")] }, EvidenceGroup.Document, Uncertain, EvidenceDetails.NotComparable, Row4, ProbableMatch },
+        { "a document of another type", Customer() with { Identification = StatedId }, SameYear with { Identifications = [new("PASSPORT", "300000001", "TW")] }, EvidenceGroup.IdentityDocument, Uncertain, EvidenceDetails.NotComparable, Row4, ProbableMatch },
         { "another employer", Customer() with { Employments = [new Employment("和平商業銀行", null, null, null)] }, SameYear with { Roles = [new ProfileRole("總經理", Org, new(2015))] }, EvidenceGroup.Employment, Uncertain, "DIFFERENT_ORGANIZATION", Row5, Review },
         { "a possible common period", Employed("2015", "2018"), Serving("2018", "2021"), EvidenceGroup.Employment, Uncertain, SameOrganizationPossiblePeriod, Row4, ProbableMatch },
         { "no common period", Employed("2021", null), Serving("2016", "2019"), EvidenceGroup.Employment, Uncertain, SameOrganizationNoCommonPeriod, Row5, Review },
@@ -62,7 +62,7 @@ public class StageThreeRowTests
         var r = IdentityDecisionPolicy.Decide(Customer() with { Identification = NationalId }, Listed() with { Identifications = type is null ? [] : [new(type, number!, "TW")] });
         Assert.Equal(compared, !r.ReasonCodes.Contains(NoBilateralDirectIdentifier));
         Assert.Equal((compared, compared), (r.Stage3Row == Stage3Rows.Conflict, r.ReasonCodes[0] == DocumentIdentityConflict));
-        if (type is null) Assert.Equal(ProfileMissing, r.Evidence[EvidenceGroup.Document].Status);
+        if (type is null) Assert.Equal(ProfileMissing, r.Evidence[EvidenceGroup.IdentityDocument].Status);
     }
 
     [Fact]

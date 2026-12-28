@@ -4,6 +4,7 @@ using Aml.Services.Ports;
 
 namespace Aml.Services.PublicTextReading.Documents;
 
+[method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected services, one for each step of the task")]
 public sealed class DocumentWork(IDocumentTasks tasks, PageFetcher fetcher, IFactStore facts, BatchOptions options, TimeProvider clock)
 {
     public const string DocumentNotWritten = "DOCUMENT_NOT_WRITTEN";
@@ -56,7 +57,7 @@ public sealed class DocumentWork(IDocumentTasks tasks, PageFetcher fetcher, IFac
         if (found.Step == DocumentStep.NotWritten) return new JobOutcome.Retry(DocumentNotWritten);
         if (found is { Step: DocumentStep.Fetch, Stored: { JobId: { } jobId } pending })
         {
-            await fetcher.FetchAsync(new PageJob(order.DocumentId, pending.Record.Url), jobId, last, () => Task.CompletedTask, ct, due).ConfigureAwait(false);
+            await fetcher.FetchAsync(new PageJob(order.DocumentId, pending.Record.Url), new(jobId, last, due, () => Task.CompletedTask), ct).ConfigureAwait(false);
             found = await tasks.ClaimAsync(order, ct).ConfigureAwait(false);
         }
         if (found is { Step: DocumentStep.Facts, Stored.Record: { FetchedAt: { } readAt } document })
@@ -90,7 +91,8 @@ public sealed class DocumentSweeper(IDocumentTasks tasks, TimeProvider clock)
     public async Task<DocumentSweep> SweepAsync(CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        var swept = await tasks.SweepAsync(now - IDocumentTasks.StrandedAfter, now - DocumentReceiver.MaxAge, now - DocumentReceiver.TransientFor, JobOutcome.LeaseExpired, ct).ConfigureAwait(false);
+        var cutoffs = new SweepCutoffs(now - IDocumentTasks.StrandedAfter, now - DocumentReceiver.MaxAge, now - DocumentReceiver.TransientFor);
+        var swept = await tasks.SweepAsync(cutoffs, JobOutcome.LeaseExpired, ct).ConfigureAwait(false);
         if (swept.Failed > 0) JobTelemetry.Failed(JobOutcome.LeaseExpired, deadLetter: true, swept.Failed);
         return swept;
     }

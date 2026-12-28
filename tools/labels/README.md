@@ -17,7 +17,13 @@ The labels hold real names. They stay outside the repo (`AML_DATA`, `AML_TRAIN` 
 | `merge.py <round> <out.jsonl> [--fin] [--force]` | the evaluator's documents for the persons both passes give the same stage (`--fin`: an adjudicated folder taken whole); refuses a round with format errors (counts of bad persons and files per pass) and an existing output unless `--force` |
 | `recheck.py pick <set> <eval out> <dir>` / `compare <set> <dir>` | choose the hard persons of a development set; score two recheck passes against the reference |
 
-Each script has `--selfcheck` (made-up input, no data).
+Before sampling, merging or rechecking, run the corresponding check on invented inputs from the repository root.
+
+```bash
+python -I -X utf8 tools/labels/choose.py --selfcheck
+python -I -X utf8 tools/labels/merge.py --selfcheck
+python -I -X utf8 tools/labels/recheck.py --selfcheck
+```
 
 ## The procedure
 

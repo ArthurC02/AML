@@ -67,9 +67,14 @@ public class ExplanationGoldenTests
         Assert.Contains(Findings.PostalCodeOnly, h.DataQualityFindings);
         Assert.Contains(Findings.DuplicatedAddressLine, h.DataQualityFindings);
         Assert.Contains("沒有任何佐證", h.Summary.KeyEvidenceOrGaps, StringComparison.Ordinal);
-        Assert.Contains("ADVERSE_MEDIA（FINANCIAL_CRIME、TAX_CRIME；法律階段 INDICTED（依據：階段關鍵詞（STAGE_KEYWORD））", h.Summary.ExternalData, StringComparison.Ordinal);
+        Assert.Contains("判定為 ADVERSE_MEDIA（FINANCIAL_CRIME、TAX_CRIME；法律階段 INDICTED（依據：階段關鍵詞（STAGE_KEYWORD））", h.Summary.ExternalData, StringComparison.Ordinal);
         Assert.Contains("身分判斷：無法確定是否同一人（REVIEW，第三階段第 6 列）", h.Summary.Conclusion, StringComparison.Ordinal);
 
+        AssertSourcesOfGc12(h);
+        Assert.DoesNotContain("B123456780", System.Text.Json.JsonSerializer.Serialize(h), StringComparison.Ordinal);
+    }
+
+    private static void AssertSourcesOfGc12(HitExplanation h) =>
         Assert.Collection(h.Sources,
             s =>
             {
@@ -89,8 +94,6 @@ public class ExplanationGoldenTests
                 Assert.True(s.AttachedToProfile);
             },
             s => Assert.Equal(("DJ:90000012#notes", "Watchlist ProfileNotes", "PROFILE_RECORD"), (s.Id, s.Name, s.UsedFor)));
-        Assert.DoesNotContain("B123456780", System.Text.Json.JsonSerializer.Serialize(h), StringComparison.Ordinal);
-    }
 
     [Fact]
     public void GC01_shows_the_hard_conflict_and_the_dated_role()
@@ -103,6 +106,11 @@ public class ExplanationGoldenTests
         Assert.Contains("董事長，宏遠投資股份有限公司（1990-07 起）", Row(h, "職業／任職機構").ProfileValue, StringComparison.Ordinal);
         Assert.Equal("硬衝突 IMPOSSIBLE_AGE_AT_REPORTED_EVENT，足以排除。除姓名、國籍、性別等前提條件外，沒有任何佐證。", h.Summary.KeyEvidenceOrGaps);
         Assert.Contains("身分判斷：不是同一人（NO_MATCH，第一階段硬衝突", h.Summary.Conclusion, StringComparison.Ordinal);
+        Assert.All([h, Hit("GC-01", 1)], x =>
+        {
+            Assert.Equal((false, null), (x.AttachedNews, x.NewsDigest));
+            Assert.Contains("判定為 ADVERSE_MEDIA", x.Summary.ExternalData, StringComparison.Ordinal);
+        });
     }
 
     [Fact]
@@ -116,7 +124,8 @@ public class ExplanationGoldenTests
         Assert.Equal(Uncertain, address.Status);
         Assert.Equal("Thôn Example, Xã An Hòa, Tỉnh Example（VN）", address.ProfileValue);
         Assert.Equal("SOFT_DIFFERENCE", address.Difference);
-        Assert.Contains("OFFICIAL_WANTED_LIST（法律階段 WANTED（依據：官方通緝名單（STAGE_OFFICIAL_WANTED_LIST）））", h.Summary.ExternalData, StringComparison.Ordinal);
+        Assert.Equal((false, null), (h.AttachedNews, h.NewsDigest));
+        Assert.Contains("判定為 OFFICIAL_WANTED_LIST（法律階段 WANTED（依據：官方通緝名單（STAGE_OFFICIAL_WANTED_LIST）））", h.Summary.ExternalData, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -11,7 +11,7 @@ public sealed class ListImportTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         foreach (var (id, hash) in new[] { ("101", "ha"), ("101", "hb"), ("101", "ha"), ("102", "hc"), ("104", "hd") })
-            await _lists.CaptureAsync(new(id), hash, "text " + hash, T0, ct);
+            await _lists.CaptureAsync(new(new(id), hash, "text " + hash), T0, ct);
 
         var versions = await _lists.ContentVersionsAsync([new("101"), new("102"), new("103")], ct);
 

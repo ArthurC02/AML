@@ -9,12 +9,10 @@ internal sealed class SiteRobots
 {
     private readonly Sites _sites;
     private readonly SiteRequests _requests;
-    private readonly string _agent;
     private readonly Func<string, CancellationToken, Task<IPAddress[]>> _resolve;
-    private readonly TimeProvider _clock;
 
-    public SiteRobots(Sites sites, SiteRequests requests, string agent, Func<string, CancellationToken, Task<IPAddress[]>> resolve, TimeProvider clock) =>
-        (_sites, _requests, _agent, _resolve, _clock) = (sites, requests, agent, resolve, clock);
+    public SiteRobots(Sites sites, SiteRequests requests, Func<string, CancellationToken, Task<IPAddress[]>> resolve) =>
+        (_sites, _requests, _resolve) = (sites, requests, resolve);
 
     public async Task<(Robots? Robots, string? Problem)> RobotsOf(Uri url, CancellationToken ct)
     {
@@ -53,7 +51,7 @@ internal sealed class SiteRobots
         if (await UrlGuard.RefusalAsync(at, _resolve, ct).ConfigureAwait(false) is { } refused) return (null, refused, at);
         using var site = await _sites.EnterAsync(at.Authority, robotsGate: false, ct).ConfigureAwait(false);
         if (!await _sites.WaitTurnAsync(site.Site, robots: null, ct).ConfigureAwait(false)) return (null, DocumentProblems.RobotsUnavailable, at);
-        using var limit = new CancellationTokenSource(PoliteFetcher.RequestTimeout, _clock);
+        using var limit = _sites.RequestLimit();
         using var request = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
         using var reply = await _requests.SendAsync(at, site.Site, Robots.AllowAll, request.Token).ConfigureAwait(false);
         var status = (int)reply.StatusCode;
@@ -61,7 +59,7 @@ internal sealed class SiteRobots
         if (reply.IsSuccessStatusCode)
         {
             var text = await Replies.ReadAtMost(reply, Robots.MaxBytes, request.Token, truncate: true).ConfigureAwait(false);
-            return (Robots.Parse(System.Text.Encoding.UTF8.GetString(text!), _agent), null, at);
+            return (Robots.Parse(System.Text.Encoding.UTF8.GetString(text!), _requests.Agent), null, at);
         }
         return status is >= 300 and < 500 and not 429 ? (Robots.AllowAll, null, at) : (null, DocumentProblems.RobotsUnavailable, at);
     }

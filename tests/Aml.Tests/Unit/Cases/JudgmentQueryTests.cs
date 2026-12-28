@@ -21,7 +21,7 @@ public class JudgmentQueryTests
     {
         var query = Of(null, names.Split('|', StringSplitOptions.RemoveEmptyEntries));
 
-        Assert.Equal((sent, every), (string.Join('|', query.NameForms), query.EveryNameSent));
+        Assert.Equal((sent, every), (string.Join('|', query.Person.NameForms), query.EveryNameSent));
     }
 
     [Fact]
@@ -30,8 +30,8 @@ public class JudgmentQueryTests
         var (fits, tooLong) = (new string('張', 200), new string('華', 201));
         var many = Enumerable.Range(0, 51).Select(i => $"Chang Wen-hua {(char)('A' + (i / 26))}{(char)('A' + (i % 26))}").ToArray();
 
-        Assert.Equal(([fits], false), (Of(null, fits, tooLong).NameForms.ToArray(), Of(null, fits, tooLong).EveryNameSent), (a, b) => a.Item1.SequenceEqual(b.Item1) && a.Item2 == b.Item2);
-        Assert.Equal((50, false), (Of(null, many).NameForms.Count, Of(null, many).EveryNameSent));
+        Assert.Equal(([fits], false), (Of(null, fits, tooLong).Person.NameForms.ToArray(), Of(null, fits, tooLong).EveryNameSent), (a, b) => a.Item1.SequenceEqual(b.Item1) && a.Item2 == b.Item2);
+        Assert.Equal((50, false), (Of(null, many).Person.NameForms.Count, Of(null, many).EveryNameSent));
         Assert.True(Of(null, many[..50]).EveryNameSent);
     }
 
@@ -40,8 +40,8 @@ public class JudgmentQueryTests
     [InlineData(1980, 5, null, null)]
     [InlineData(2030, 1, 1, null)]
     public void The_birth_year_is_sent_only_of_a_whole_birth_date(int year, int? month, int? day, int? sent) =>
-        Assert.Equal(sent, Of(new PartialDate(year, month, day), "張文華").BirthYear);
+        Assert.Equal(sent, Of(new PartialDate(year, month, day), "張文華").Person.BirthYear);
 
     [Fact]
-    public void No_birth_date_sends_no_year() => Assert.Null(Of(null, "張文華").BirthYear);
+    public void No_birth_date_sends_no_year() => Assert.Null(Of(null, "張文華").Person.BirthYear);
 }

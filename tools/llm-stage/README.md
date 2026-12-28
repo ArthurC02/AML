@@ -15,7 +15,11 @@ Build the suspect set with the retained news models, supplying the expected SHA-
 lists each main-text file's path, id and SHA-256. All inputs are checked before the models run. The output directory
 receives `fresh1.jsonl` and `no_person.txt`. Use a new output path for a rerun.
 
+Before creating a fresh set, check both commands on invented documents with NER20/event43 and aml47.
+
 ```powershell
+dotnet build -c Release tools/Aml.StageEval
+python -I -X utf8 tools/Aml.StageEval/selfcheck.py tools/Aml.StageEval/bin/Release/net10.0/Aml.StageEval.dll $newsModels $stageModel
 dotnet run -c Release --project tools/Aml.StageEval -- fresh-set $manifest $manifestHash $newsModels $pool
 python -I -X utf8 tools/llm-stage/build_job.py infer $job --sets fresh1
 ```
@@ -26,12 +30,15 @@ answer as `MISSING`. The fresh set is opt-in and is excluded from the default me
 
 ```powershell
 dotnet run -c Release --project tools/Aml.StageEval -- fresh-readers "$pool/fresh1.jsonl" $answers $stageModel $newTsv
-python -I -X utf8 tools/Aml.StageEval/selfcheck.py tools/Aml.StageEval/bin/Release/net10.0/Aml.StageEval.dll $newsModels $stageModel
 ```
 
 ## Profile names on synthetic Cases
 
-From the repo root, choose an external output directory. The second command needs aml47 (`AML_STAGE_MODEL` or `AML_TRAIN`) and local Ollama serving `gemma4:12b-it-q4_K_M`.
+From the repo root, choose a fresh external output directory. Run `prepare` first.
+It checks the plain and dated-role cohorts pinned by `RealShapeSetTests` (32 Cases,
+42 news items) without loading a model. For the original inputs before the identity
+fixtures changed, use the script and generator together at `f0216bc3^`.
+The second command needs aml47 (`AML_STAGE_MODEL` or `AML_TRAIN`) and local Ollama serving `gemma4:12b-it-q4_K_M`.
 
 ```bash
 dotnet run --file tools/llm-stage/ProfileNames.cs -- prepare <out>

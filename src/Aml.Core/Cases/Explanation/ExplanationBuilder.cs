@@ -1,10 +1,8 @@
-using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
-using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.IdentityAdjudication.PairEvidence.PairDates;
 using Aml.Core.PartiesAndLists.Parties;
@@ -15,105 +13,73 @@ using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.Cases.Explanation;
 
+public sealed record AnalysedCase(CaseInput Input, CaseAnalysis Analysis, DateOnly? AsOf, IdentityRules Rules);
+
 public static partial class ExplanationBuilder
 {
-    public static CaseExplanation Build(CaseInput input, CaseAnalysis analysis, IReadOnlyList<PairChange>? changes = null,
-        IReadOnlyList<IReadOnlyList<NewsDigest>>? digests = null, DateOnly? asOf = null, IdentityRules? rules = null)
+    public static CaseExplanation Build(AnalysedCase analysed, IReadOnlyList<IReadOnlyList<NewsDigest>>? digests = null)
     {
-        digests ??= CaseNews.Digests(input, analysis, asOf: asOf);
+        var (input, analysis, asOf, _) = analysed;
+        digests ??= CaseNews.Digests(CaseNews.OfHits(input, analysis.Hits.Select(h => h.Profile)), null, asOf);
         if (digests.Count != analysis.Hits.Count)
             throw new ArgumentException("Expected one digest list per hit.", nameof(digests));
 
-        var explained = new ExplainedCase(input, input.Rows.ToLookup(r => ProfileKey.Of(r.ProfileId)), asOf, rules ?? IdentityRules.Default);
+        var rowsByProfile = input.Rows.ToLookup(r => ProfileKey.Of(r.ProfileId));
         return new(CaseLifecycle.Aggregate(analysis),
-            analysis.Hits.Select((h, i) => Hit(i + 1, h, digests[i], explained)).ToList(),
+            analysis.Hits.Select(h => Compared(h, analysed))
+                .Select((c, i) => WithDigests(Hit(i + 1, c, [.. rowsByProfile[c.Hit.Profile.ProfileKey]]), digests[i], c.News.Count)).ToList(),
             analysis.NotEvaluatedProfiles,
             input.ImportedDecisions,
-            changes,
+            null,
             RequestedDocuments.NotRead(analysis.RequestedDocuments) is > 0 and var notRead ? notRead : null,
             JudgmentLookupWords.Said(analysis.JudgmentLookup),
             SearchWords.Said(analysis.LatestSearch));
     }
 
-    private sealed record ExplainedCase(CaseInput Input, ILookup<ProfileKey, CandidateRow> RowsByProfile, DateOnly? AsOf, IdentityRules Rules);
-
-    private static HitExplanation Hit(int number, HitResult h, IReadOnlyList<NewsDigest> digests, ExplainedCase explained)
+    private static HitExplanation Hit(int number, ComparedHit c, List<CandidateRow> candidateRows)
     {
+        var (h, identity) = (c.Hit, c.Hit.Identity);
         var p = h.Profile;
-        var news = CaseNews.Of(explained.Input, p);
-        if (digests.Count != news.Count)
-            throw new ArgumentException($"Expected one digest per news item of hit {number}.", nameof(digests));
-
-        var c = Compared(h, news, explained);
-        var candidateRows = explained.RowsByProfile[p.ProfileKey].ToList();
-        return new HitExplanation(
-            HitNumber: number,
-            ScreenedSubject: c.SubjectLabel,
-            ProfileId: p.ProfileKey.Id,
-            ProfileKey: p.ProfileKey,
-            ProfileName: p.Names.Count > 0 ? p.Names[0] : null,
-            MatchedNames: candidateRows.Select(r => r.MatchedName).Distinct().ToList(),
-            IsRca: candidateRows.Any(r => r.IsRca),
-            SourceCategories: c.Categories,
-            SourceConditions: h.Conditions,
-            AttachedNews: news.Count > 0,
-            Comparison: c.Rows,
-            RelatedParties: RelatedParties(explained.Input.Subject, p),
-            Support: c.Support,
-            Conflicts: h.Identity.Evidence.Values.Where(v => v.Status == ComparisonStatus.Conflict).ToList(),
-            UnknownFields: c.Unknown,
-            HardConflict: h.Identity.HardConflict,
-            Stage3Row: h.Identity.Stage3Row,
-            WouldChangeIf: DecisionContrast.Of(h.Identity, explained.Input.Subject, p, news, explained.AsOf, explained.Rules),
-            IdentityDecision: h.Identity.Decision,
-            PairResult: h.PairResult,
-            ReviewPriority: h.ReviewPriority,
-            PairReasonCodes: h.PairReasonCodes,
-            Leaning: h.Leaning,
-            Disposition: h.Disposition,
-            ReasonCodes: h.Identity.ReasonCodes,
-            DataQualityFindings: DataQualityFindings(c.Real.Subject, c.Real.Profile, h.Identity),
-            Sources: c.Sources,
-            Summary: Summary(c, explained),
-            NewsDigest: digests.Count > 0 ? digests[0] : null)
+        var subject = c.Case.Input.Subject;
+        return new HitExplanation(number, c.SubjectLabel, p.ProfileKey.Id, p.ProfileKey, p.Names.Count > 0 ? p.Names[0] : null,
+            MatchedNames: candidateRows.Select(r => r.MatchedName).Distinct().ToList(), IsRca: candidateRows.Any(r => r.IsRca),
+            SourceCategories: c.Categories, SourceConditions: h.Conditions, AttachedNews: c.News.Count > 0, Comparison: c.Rows, RelatedParties: RelatedParties(subject, p),
+            Support: c.Support, Conflicts: identity.Evidence.Values.Where(v => v.Status == ComparisonStatus.Conflict).ToList(), UnknownFields: c.Unknown,
+            HardConflict: identity.HardConflict, Stage3Row: identity.Stage3Row,
+            WouldChangeIf: DecisionContrast.Of(identity, new(subject, p, c.News, c.Case.AsOf), c.Case.Rules), IdentityDecision: identity.Decision,
+            PairResult: h.PairResult, ReviewPriority: h.ReviewPriority, PairReasonCodes: h.PairReasonCodes, Leaning: h.Leaning, Disposition: h.Disposition,
+            ReasonCodes: identity.ReasonCodes, DataQualityFindings: DataQualityFindings(c.Real.Subject, c.Real.Profile, identity), Sources: c.Sources, Summary: Summary(c))
         {
-            MoreNewsDigests = digests.Count > 1 ? digests.Skip(1).ToList() : null,
-            EvidenceScore = ScoringRule.Account(h.Identity, h.Conditions, entityRecord: !p.IsPersonRecord, fromDocument: p.ProfileKey.IsOfDocument),
+            EvidenceScore = ScoringRule.Account(ScoringRule.Identity(identity, !p.IsPersonRecord, ScoringRule.RecordSource(p.ProfileKey)), h.Conditions),
         };
     }
 
-    private sealed record ComparedHit(HitResult Hit, IReadOnlyList<NewsItem> News, RealDates.Pair Real, List<ComparisonRow> Rows, string SubjectLabel,
+    private static HitExplanation WithDigests(HitExplanation hit, IReadOnlyList<NewsDigest> digests, int newsItems) =>
+        digests.Count != newsItems ? throw new ArgumentException($"Expected one digest per news item of hit {hit.HitNumber}.", nameof(digests))
+        : hit with { NewsDigest = digests.Count > 0 ? digests[0] : null, MoreNewsDigests = digests.Count > 1 ? digests.Skip(1).ToList() : null };
+
+    private sealed record ComparedHit(AnalysedCase Case, HitResult Hit, IReadOnlyList<NewsItem> News, RealDates.Pair Real, List<ComparisonRow> Rows, string SubjectLabel,
         List<string> Categories, List<Evidence> Support, List<string> Unknown, List<ExplanationSource> Sources);
 
-    private static ComparedHit Compared(HitResult h, IReadOnlyList<NewsItem> news, ExplainedCase explained)
+    private static ComparedHit Compared(HitResult h, AnalysedCase analysed)
     {
         var p = h.Profile;
-        var real = RealDates.Keep(explained.Input.Subject, p, news, explained.AsOf);
-        var rows = Comparison(real.Subject, real.Profile, h.Identity.Evidence, explained.AsOf);
-        return new ComparedHit(h, news, real, rows, ScreenedSubjectLabel(explained.Input.Subject),
+        var news = CaseNews.Of(analysed.Input, p);
+        var real = RealDates.Keep(new(analysed.Input.Subject, p, news, analysed.AsOf));
+        var rows = Comparison(real, h.Identity.Evidence, analysed.AsOf);
+        return new ComparedHit(analysed, h, news, real, rows, ScreenedSubjectLabel(analysed.Input.Subject),
             p.Categories.Select(c => c.Subcategory is null ? c.Category : $"{c.Category} / {c.Subcategory}").ToList(),
             h.Identity.Evidence.Values.Where(v => v.IsSupport).ToList(),
             rows.Where(r => IsUnknown(r.Status)).Select(r => r.Field).ToList(),
             Sources(p, news, h.Conditions));
     }
 
-    private static ExplanationSummary Summary(ComparedHit c, ExplainedCase explained)
-    {
-        var h = c.Hit;
-        return new ExplanationSummary(
-            InternalData: InternalData(c.Real.Subject, c.SubjectLabel),
-            ExternalData: ExternalData(h with { Profile = c.Real.Profile }, c.Categories, c.Sources, c.News, DocumentCandidates.Find(explained.Input, h.Profile.ProfileKey)?.PageJudgment),
-            AgreementsAndDifferences: AgreementsAndDifferences(c.Rows, c.Unknown, h.Identity.Evidence, NewsItem.NotesSourceId(h.Profile.ProfileKey),
-                h.PairReasonCodes.Contains(AssessmentPolicy.AttachedNewsDisagreesWithProfile),
-                DeathBeforeAccountOpening(h.Identity, c.Real), h.Identity.ReasonCodes.Contains(DirectNameBirthMatch.CommonName)),
-            KeyEvidenceOrGaps: KeyEvidence(h, c.Support, explained.Rules.MatchWeight),
-            Conclusion: Conclusion(h));
-    }
-
-    private static string? DeathBeforeAccountOpening(IdentityResult identity, RealDates.Pair real) =>
-        identity.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening)
-            ? SummarySentences.DeathBeforeAccountOpening(real.Profile.DateOfDeath, real.Subject.AccountOpenedOn)
-            : null;
+    private static ExplanationSummary Summary(ComparedHit c) => new(
+        InternalData: InternalData(c.Real.Subject, c.SubjectLabel),
+        ExternalData: ExternalData(c),
+        AgreementsAndDifferences: AgreementsAndDifferences(c),
+        KeyEvidenceOrGaps: KeyEvidence(c.Hit, c.Support, c.Case.Rules.MatchWeight),
+        Conclusion: Conclusion(c.Hit));
 
     private static string ScreenedSubjectLabel(ScreenedSubject s)
     {

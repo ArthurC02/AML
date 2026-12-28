@@ -5,18 +5,17 @@ using Aml.Core.SharedKernel.Normalization.NameForms;
 
 namespace Aml.Core.PartiesAndLists.Retrieval;
 
-internal sealed class ReadingTier(TermPostings readings, Alias[] aliases, AliasProfiles aliasProfiles)
+internal sealed class ReadingTier(TermPostings readings, AliasProfiles aliasProfiles)
 {
     public int[] Aliases(IEnumerable<string> names, HashSet<int> excluded, bool confirm)
     {
         var found = new HashSet<int>();
         var hits = names.SelectMany(name => readings.AliasesWithAny(TierKeys.Reading(name)), (name, at) => (Name: name, At: at));
-        foreach (var hit in hits.Where(h => !found.Contains(h.At) && Admits(h.Name, h.At, excluded, confirm))) found.Add(hit.At);
+        var admitted = hits.Where(h => !found.Contains(h.At) && !excluded.Contains(aliasProfiles.ProfileOf(h.At))
+            && (!confirm || Confirms(h.Name, aliasProfiles.Aliases[h.At])));
+        foreach (var hit in admitted) found.Add(hit.At);
         return [.. found];
     }
-
-    private bool Admits(string name, int at, HashSet<int> excluded, bool confirm) =>
-        !excluded.Contains(aliasProfiles.ProfileOf(at)) && (!confirm || Confirms(name, aliases[at]));
 
     private static bool Confirms(string name, Alias alias) =>
         (alias.Cjk && NameTerms.IsCjk(NameTerms.Key(name))) || ComparisonAccepts(name, alias.Name);

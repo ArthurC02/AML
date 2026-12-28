@@ -31,12 +31,15 @@ public static class SecondLook
             ? new(TextFolding.ForReading(item.Text), forms, a, item.Rules)
             : null;
 
-    internal static void Apply(StageVoteResult[] votes, IReadOnlyList<string> texts, IReadOnlyList<string> names, IReadOnlyList<IStageReader> models)
+    internal static IStageSecondLook? Replay(IReadOnlyList<IStageReader> models) =>
+        Applies(models) ? models.SingleOrDefault(m => m.Name == LanguageModel) as IStageSecondLook : null;
+
+    internal static SecondLookItem[] Items(StageVoteResult[] votes, IReadOnlyList<string> texts) =>
+        [.. votes.Select((v, i) => new SecondLookItem(texts[i], v.Readers[0].Stage!.Value,
+            v.Readers.Single(r => r.Reader == Classifier).Stage, v.Readers.Single(r => r.Reader == LanguageModel).Stage))];
+
+    internal static void Apply(StageVoteResult[] votes, IReadOnlyList<StageReaderResult?> results)
     {
-        if (!Applies(models) || models.SingleOrDefault(m => m.Name == LanguageModel) is not IStageSecondLook replay) return;
-        var items = votes.Select((v, i) => new SecondLookItem(texts[i], v.Readers[0].Stage!.Value,
-            v.Readers.Single(r => r.Reader == Classifier).Stage, v.Readers.Single(r => r.Reader == LanguageModel).Stage)).ToArray();
-        var results = replay.Revisit(items, names);
         if (results.Count != votes.Length) throw new InvalidOperationException("The second look did not replay the same group of votes.");
         for (var i = 0; i < votes.Length; i++) votes[i] = results[i] is { } result ? Revisited(votes[i], result) : votes[i];
     }
@@ -48,32 +51,30 @@ public static class SecondLook
         Readers = [.. vote.Readers, result],
     };
 
-    public static async Task<(LegalStage? Proposed, StageReaderResult Entry)> ReadAsync(SecondLookRequest request, IStageEmbedding embedding,
-        Func<SecondLookQuestion, CancellationToken, Task<SecondLookReply?>> ask, CancellationToken ct, Action<Exception>? observeFailure = null)
+    public static async Task<(LegalStage? Proposed, StageReaderResult Entry, Exception? Failure)> ReadAsync(SecondLookRequest request, IStageEmbedding embedding,
+        Func<SecondLookQuestion, CancellationToken, Task<SecondLookReply?>> ask, CancellationToken ct)
     {
         var fact = SecondLookGlossary.Fact(request.Proposed) ?? throw new ArgumentException("The proposed stage has no fact.", nameof(request));
         var forms = NonBlankForms(request.Names);
-        if (forms.Length == 0) return (null, Result(NotConfirmed));
+        if (forms.Length == 0) return (null, Result(NotConfirmed), null);
         var text = TextFolding.ForReading(request.Text);
-        var names = string.Join(SecondLookGlossary.NameSeparator, forms);
         LegalStage? proposed = null;
         try
         {
-            var factQuote = await SecondLookFacts.ProposedFactQuote(request, fact, new SecondLookPassages(text, forms, embedding), names, ask, ct).ConfigureAwait(false);
+            var passages = new SecondLookPassages(text, forms, embedding);
+            var factQuote = await new SecondLookFacts(passages, ask).ProposedFactQuote(fact, request.Competing, ct).ConfigureAwait(false);
             proposed = factQuote is null ? null : request.Proposed;
-            return factQuote is null ? (null, Result(NotConfirmed)) : (proposed, await SecondLookVerification.Verify(request.Proposed, fact, factQuote, text, names, ask, ct).ConfigureAwait(false));
+            return (proposed, factQuote is null ? Result(NotConfirmed) : await new SecondLookVerification(passages, ask).Verify(request.Proposed, factQuote, ct).ConfigureAwait(false), null);
         }
 #pragma warning disable CA1031
         catch (Exception e) when (e is not OutOfMemoryException && !ct.IsCancellationRequested)
 #pragma warning restore CA1031
         {
-            observeFailure?.Invoke(e);
-            return (proposed, Result(NoAnswer));
+            return (proposed, Result(NoAnswer), e);
         }
     }
 
-    internal static StageReaderResult Result(string outcome, LegalStage? stage = null, string? quote = null, bool? grounded = null) =>
-        new(StageReaderNames.SecondLook, stage, Quote: quote, QuoteInText: grounded, Pattern: Pattern, Outcome: outcome);
+    internal static StageReaderResult Result(string outcome) => new(StageReaderNames.SecondLook, null, Pattern: Pattern, Outcome: outcome);
 
     private static string[] NonBlankForms(IReadOnlyList<string> names) =>
         [.. names.Where(n => n.Any(c => !TextCharacters.IsWhiteSpaceOrInformationSeparator(c))).Select(TextFolding.ForReading)];

@@ -5,40 +5,11 @@ using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Dates;
-using Aml.Core.SharedKernel.Normalization.Documents;
 using Aml.Infra.Cases.Txt;
 using Aml.Tests.Synthetic;
+using static Aml.Core.IdentityAdjudication.IdentityDecision;
 
 namespace Aml.Tests.Integration.Cases;
-
-public enum DocumentRule { B, BPrime, BPrimeOrNoCountry, BDoublePrimeExact, BDoublePrimeTolerance }
-
-public static class DocumentMatch
-{
-    public static bool Matches(DocumentRule rule, ScreenedSubject subject, HitResult hit) =>
-        rule switch
-        {
-            DocumentRule.B or DocumentRule.BPrimeOrNoCountry => subject.Document is { } doc
-                && (hit.Profile.Documents ?? []).Any(d => DocumentNumbers.Key(doc.Number) == DocumentNumbers.Key(d.Number)
-                    && (rule == DocumentRule.B || doc.Type == d.Type && doc.Country == d.Country))
-                && DirectDocumentMatch.NameHolds(hit.Identity.Evidence)
-                && DirectDocumentMatch.NothingAgainst(hit.Profile, hit.Identity.Evidence, hit.Identity.HardConflict, hit.Identity.ReasonCodes),
-            DocumentRule.BPrime => BPrime(hit),
-            DocumentRule.BDoublePrimeExact => BPrime(hit) && AgreesExactly(subject.DateOfBirth, hit.Profile.DatesOfBirth),
-            DocumentRule.BDoublePrimeTolerance => BPrime(hit) && hit.Identity.Evidence[EvidenceGroup.DateOfBirth].IsSupport,
-            _ => throw new ArgumentOutOfRangeException(nameof(rule), rule, null),
-        };
-
-    private static bool BPrime(HitResult hit) =>
-        DirectDocumentMatch.Holds(hit.Profile, hit.Identity.Evidence, hit.Identity.HardConflict, hit.Identity.ReasonCodes)
-        && DirectDocumentMatch.Against(hit.Identity.Evidence, hit.Identity.ReasonCodes).Count == 0;
-
-    public static bool AgreesExactly(PartialDate? customer, IReadOnlyList<PartialDate> list) =>
-        customer is { } c && list.Any(d => (d is { Precision: DatePrecision.Day, Month: 1, Day: 1 } ? new PartialDate(d.Year) : d) is var x
-            && x.Year == c.Year && (x.Month is null || x.Month == c.Month) && (x.Day is null || x.Day == c.Day));
-
-}
 
 [Integration(typeof(CaseAnalyzer), typeof(TxtCaseReader))]
 public class AdversarialSetTests
@@ -98,42 +69,45 @@ public class AdversarialSetTests
         Assert.Equal(335, o.Count(x => x.ConditionRight));
     }
 
+    private const string Consistent = ReasonCodes.ConsistentAtAvailablePrecision,
+        None = ReasonCodes.NoNonPrerequisiteSupport, Partial = ReasonCodes.PartialSupportOnly, DocConflict = ReasonCodes.DocumentIdentityConflict,
+        Downgraded = ReasonCodes.FullDobConflict + "+" + ReasonCodes.SourceQualityDowngrade;
+
+    private static readonly Dictionary<(string, IdentityDecision, string), int> DecisionsPerKind = new()
+    {
+        [("SAME_NAME_FULL_DOB", ProbableMatch, Consistent)] = 15,
+        [("SAME_NAME_BIRTH_YEAR", ProbableMatch, Consistent)] = 15,
+        [("JAN1_LIST_SIDE", ProbableMatch, Consistent)] = 15,
+        [("JAN1_BOTH_SIDES", ProbableMatch, Consistent)] = 15,
+        [("NUMBER_OTHER_TYPE", Review, None)] = 15,
+        [("NUMBER_OTHER_COUNTRY", Review, None)] = 15,
+        [("NUMBER_ONE_OFF", Review, DocConflict)] = 15,
+        [("NUMBER_TRANSPOSED", NoMatch, ReasonCodes.NationalIdConflict)] = 15,
+        [("RECYCLED_WITH_DOB_GENDER", Review, Downgraded)] = 9,
+        [("RECYCLED_WITH_DOB_GENDER", Review, ReasonCodes.GenderConflict + "+" + ReasonCodes.SourceQualityDowngrade)] = 1,
+        [("RECYCLED_BARE", Match, DirectDocumentMatch.Reason)] = 10,
+        [("RECYCLED_SAME_YEAR", Match, DirectDocumentMatch.Reason)] = 10,
+        [("RELATIVE_FAR", NoMatch, ReasonCodes.FullDobConflict)] = 10,
+        [("RELATIVE_NEAR", Review, Partial)] = 10,
+        [("TWIN", Review, Partial)] = 15,
+        [("SAME_NAME_DOB_ADDRESS", ProbableMatch, Consistent)] = 15,
+        [("SAME_NAME_ADDRESS", Review, None)] = 10,
+        [("NUMBER_NO_COUNTRY", Review, None)] = 10,
+        [("C_NUMBER_TYPO", ProbableMatch, Consistent)] = 15,
+        [("C_NAME_FORM", Match, DirectDocumentMatch.Reason)] = 15,
+        [("C_NO_LIST_DOB", Match, DirectDocumentMatch.Reason)] = 15,
+        [("C_LIST_DOB_YEAR", Match, DirectDocumentMatch.Reason)] = 15,
+        [("C_PASSPORT_RENEWED", Review, DocConflict)] = 15,
+        [("C_DOB_WITHIN_TWO", Match, DirectDocumentMatch.Reason)] = 15,
+        [("C_DOB_BEYOND_TWO", Review, Downgraded)] = 15,
+        [("C_NUMBER_NO_COUNTRY", ProbableMatch, Consistent)] = 10,
+    };
+
     [Fact]
     public void Product_today_per_kind()
     {
-        const string Consistent = ReasonCodes.ConsistentAtAvailablePrecision,
-            None = ReasonCodes.NoNonPrerequisiteSupport, Partial = ReasonCodes.PartialSupportOnly, DocConflict = ReasonCodes.DocumentIdentityConflict,
-            Downgraded = ReasonCodes.FullDobConflict + "+" + ReasonCodes.SourceQualityDowngrade;
-        var (m, p, r, n) = (IdentityDecision.Match, IdentityDecision.ProbableMatch, IdentityDecision.Review, IdentityDecision.NoMatch);
-        Assert.Equal(new Dictionary<(string, IdentityDecision, string), int>
-        {
-            [("SAME_NAME_FULL_DOB", p, Consistent)] = 15,
-            [("SAME_NAME_BIRTH_YEAR", p, Consistent)] = 15,
-            [("JAN1_LIST_SIDE", p, Consistent)] = 15,
-            [("JAN1_BOTH_SIDES", p, Consistent)] = 15,
-            [("NUMBER_OTHER_TYPE", r, None)] = 15,
-            [("NUMBER_OTHER_COUNTRY", r, None)] = 15,
-            [("NUMBER_ONE_OFF", r, DocConflict)] = 15,
-            [("NUMBER_TRANSPOSED", n, ReasonCodes.NationalIdConflict)] = 15,
-            [("RECYCLED_WITH_DOB_GENDER", r, Downgraded)] = 9,
-            [("RECYCLED_WITH_DOB_GENDER", r, ReasonCodes.GenderConflict + "+" + ReasonCodes.SourceQualityDowngrade)] = 1,
-            [("RECYCLED_BARE", m, DirectDocumentMatch.Reason)] = 10,
-            [("RECYCLED_SAME_YEAR", m, DirectDocumentMatch.Reason)] = 10,
-            [("RELATIVE_FAR", n, ReasonCodes.FullDobConflict)] = 10,
-            [("RELATIVE_NEAR", r, Partial)] = 10,
-            [("TWIN", r, Partial)] = 15,
-            [("SAME_NAME_DOB_ADDRESS", p, Consistent)] = 15,
-            [("SAME_NAME_ADDRESS", r, None)] = 10,
-            [("NUMBER_NO_COUNTRY", r, None)] = 10,
-            [("C_NUMBER_TYPO", p, Consistent)] = 15,
-            [("C_NAME_FORM", m, DirectDocumentMatch.Reason)] = 15,
-            [("C_NO_LIST_DOB", m, DirectDocumentMatch.Reason)] = 15,
-            [("C_LIST_DOB_YEAR", m, DirectDocumentMatch.Reason)] = 15,
-            [("C_PASSPORT_RENEWED", r, DocConflict)] = 15,
-            [("C_DOB_WITHIN_TWO", m, DirectDocumentMatch.Reason)] = 15,
-            [("C_DOB_BEYOND_TWO", r, Downgraded)] = 15,
-            [("C_NUMBER_NO_COUNTRY", p, Consistent)] = 10,
-        }, Rows.Value.GroupBy(x => (x.Kind, x.Outcome.Hit!.Identity.Decision, Code(x.Outcome.Hit.Identity))).ToDictionary(g => g.Key, g => g.Count()));
+        var (p, n) = (ProbableMatch, NoMatch);
+        Assert.Equal(DecisionsPerKind, Rows.Value.GroupBy(x => (x.Kind, x.Outcome.Hit!.Identity.Decision, Code(x.Outcome.Hit.Identity))).ToDictionary(g => g.Key, g => g.Count()));
 
         var hits = Rows.Value.Select(x => x.Outcome).ToList();
         Assert.Equal((0, 25, 105), (hits.Count(x => x.Truth.SamePerson && x.Hit!.Identity.Decision == n),

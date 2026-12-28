@@ -21,10 +21,18 @@ public class GoldenMetricsTests
         ["GC-12"] = null,
     };
 
-    [Fact]
-    public void Golden_case_metrics()
+    private sealed record Pair(string Gc, HitResult Hit, HitExplanation Explanation, bool? Truth);
+
+    private sealed record Measured(List<Pair> Pairs, int Rows, int StableCases)
     {
-        var pairs = new List<(string Gc, HitResult Hit, HitExplanation Explanation, bool? Truth)>();
+        public List<Pair> AutoNoMatch => [.. Pairs.Where(p => p.Hit.PairResult == ScreeningAssessment.NoHit)];
+
+        public List<Pair> Probable => [.. Pairs.Where(p => p.Hit.Identity.Decision == IdentityDecision.ProbableMatch && p.Truth is not null)];
+    }
+
+    private static Measured Measure()
+    {
+        var pairs = new List<Pair>();
         int rows = 0, stableCases = 0;
         foreach (var (gc, truth) in SamePerson)
         {
@@ -32,19 +40,21 @@ public class GoldenMetricsTests
             var a = CaseAnalyzer.Analyze(input, TestDates.AsOf);
             var e = ExplanationBuilder.Build(input, a);
             rows += input.Rows.Count;
-            pairs.AddRange(a.Hits.Zip(e.Hits, (h, x) => (gc, h, x, truth)));
+            pairs.AddRange(a.Hits.Zip(e.Hits, (h, x) => new Pair(gc, h, x, truth)));
             if (RevisionChanges.Compare(RevisionChanges.Snapshot(a), RevisionChanges.Snapshot(CaseAnalyzer.Analyze(input, TestDates.AsOf)), []).Count == 0) stableCases++;
         }
+        return new(pairs, rows, stableCases);
+    }
 
-        var autoNoMatch = pairs.Where(p => p.Hit.PairResult == ScreeningAssessment.NoHit).ToList();
-        var probable = pairs.Where(p => p.Hit.Identity.Decision == IdentityDecision.ProbableMatch && p.Truth is not null).ToList();
+    private static (string Name, double Value)[] Metrics(Measured m)
+    {
+        var (pairs, autoNoMatch, probable) = (m.Pairs, m.AutoNoMatch, m.Probable);
         var quality = AnalysisQuality.Of(pairs.Select(p => p.Explanation).ToList(), [], 0);
         double Rate(int n, int d) => d == 0 ? double.NaN : (double)n / d;
-
-        var metrics = new (string Name, double Value)[]
-        {
+        return
+        [
             ("Duplicate Hit Rate", Rate(pairs.Count - pairs.Select(p => (p.Gc, p.Hit.Profile.ProfileKey)).Distinct().Count(), pairs.Count)),
-            ("Candidate rows folded into one hit", Rate(rows - pairs.Count, rows)),
+            ("Candidate rows folded into one hit", Rate(m.Rows - pairs.Count, m.Rows)),
             ("Auto-NO_MATCH Precision", Rate(autoNoMatch.Count(p => p.Truth == false), autoNoMatch.Count)),
             ("Auto-MATCH Precision (no auto MATCH in Phase 1)", Rate(0, 0)),
             ("Review Rate", Rate(pairs.Count(p => p.Hit.PairResult == ScreeningAssessment.Review), pairs.Count)),
@@ -54,9 +64,17 @@ public class GoldenMetricsTests
             ("Missing rate (comparison cells)", quality.MissingRate ?? double.NaN),
             ("Ambiguous rate (comparison cells)", quality.UncertainRate ?? double.NaN),
             ("Conflict rate (comparison cells)", quality.ConflictRate ?? double.NaN),
-            ("Re-adjudication Stability", Rate(stableCases, SamePerson.Count)),
-        };
-        foreach (var (name, value) in metrics)
+            ("Re-adjudication Stability", Rate(m.StableCases, SamePerson.Count)),
+        ];
+    }
+
+    [Fact]
+    public void Golden_case_metrics()
+    {
+        var measured = Measure();
+        var (pairs, _, stableCases) = measured;
+        var (autoNoMatch, probable) = (measured.AutoNoMatch, measured.Probable);
+        foreach (var (name, value) in Metrics(measured))
             TestContext.Current.TestOutputHelper?.WriteLine($"{name}: {(double.IsNaN(value) ? "n/a" : value.ToString("P0", System.Globalization.CultureInfo.InvariantCulture))}");
 
         Assert.All(autoNoMatch, p => Assert.False(p.Truth, $"{p.Gc} auto-closed a confirmed match"));

@@ -21,5 +21,5 @@ public sealed class JudgmentProgressObject(GoogleApi api, CloudDocumentSettings 
             : (null, 0);
 
     public Task<long?> WriteAsync(JudgmentProgress progress, long over, CancellationToken ct) =>
-        bucket.WriteAsync(Name, JsonSerializer.SerializeToUtf8Bytes(progress, AmlJson.Options), over, ct);
+        bucket.WriteAsync(new(Name, JsonSerializer.SerializeToUtf8Bytes(progress, AmlJson.Options)), over, ct);
 }

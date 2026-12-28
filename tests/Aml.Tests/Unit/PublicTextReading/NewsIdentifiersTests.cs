@@ -77,9 +77,9 @@ public class NewsIdentifiersTests
     [InlineData("歐陽張文華（1995年3月1日生）。張文華（1996年生）。", "BIRTH_DATE:1996年生", "BIRTH_DATE:1995年3月1日生|BIRTH_DATE:1996年生")]
     public void Whole_mentions_only_skips_a_name_that_may_end_another(string text, string with, string without)
     {
-        string Found(bool whole) => string.Join("|", NewsIdentifiers.Read(text, ["張文華"], wholeMentions: whole).Select(i => $"{Code(i.Kind)}:{i.Text}"));
+        static string Shown(IEnumerable<NewsIdentifier> found) => string.Join("|", found.Select(i => $"{Code(i.Kind)}:{i.Text}"));
 
-        Assert.Equal((with, without), (Found(true), Found(false)));
+        Assert.Equal((with, without), (Shown(NewsIdentifiers.Read(text, ["張文華"], wholeMentionsAmong: ["張文華"])), Shown(NewsIdentifiers.Read(text, ["張文華"]))));
     }
 
     [Theory]

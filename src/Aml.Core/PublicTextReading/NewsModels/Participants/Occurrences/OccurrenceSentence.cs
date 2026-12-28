@@ -13,30 +13,31 @@ internal sealed class OccurrenceSentence
     internal const int Labels = EventLabels.WithoutLast;
     private const float Present = .001f;
 
-    internal OccurrenceSentence(EventRoster roster, SentencePositions positions, EntityPlaces places, string s, int j, int[] part, Word[] words)
+    private readonly EventOccurrences document;
+    private readonly int named;
+    private readonly bool group;
+
+    internal OccurrenceSentence(EventOccurrences document, string s, int[] part)
     {
-        var located = places.Located;
-        Roster = roster;
-        Positions = positions;
-        Mentions = places.Mentions;
+        this.document = document;
+        var roster = document.Roster;
         Text = s;
-        Index = j;
+        Index = document.Index(s);
         Part = part;
-        Words = words;
-        var n = roster.Entities.Count;
-        Asks = [.. Enumerable.Range(0, n).Select(a => part.Where(i => roster.Questions[i].Entity == a).ToArray())];
+        Words = document.Words(s);
+        Asks = [.. Enumerable.Range(0, roster.Entities.Count).Select(a => part.Where(i => roster.Questions[i].Entity == a).ToArray())];
         Starts = [.. roster.Entities.Select(e => e.Forms.Where(f => f.Length > 1).SelectMany(f => FormPlaces.Apart(s, f)).Distinct().Order().ToArray())];
         Triggers = [.. EventTriggers.Placed(s).Select(t => new PlacedTrigger(t.Type.ToString(), t.Match.Index, t.Match.Index + t.Match.Length))];
         Clause = Clauses(s);
         Probabilities = [.. Asks.Select(ii => EventLabels.All.Take(Labels).Select(h => ii.Select(u => roster.Answers[u].GetValueOrDefault(h)).DefaultIfEmpty().Max()).ToArray())];
-        var named = Starts.Count(z => z.Length > 0);
-        var group = EventQuestions.NamesGroup(s);
-        Base = [.. Enumerable.Range(0, n).Select(a => BaseFeatures(a, located[a], named, group))];
+        named = Starts.Count(z => z.Length > 0);
+        group = EventQuestions.NamesGroup(s);
+        Base = [.. Enumerable.Range(0, roster.Entities.Count).Select(BaseFeatures)];
     }
 
-    internal EventRoster Roster { get; }
-    internal SentencePositions Positions { get; }
-    internal int[][] Mentions { get; }
+    internal EventRoster Roster => document.Roster;
+    internal SentencePositions Positions => document.Positions;
+    internal int[][] Mentions => document.Mentions;
     internal string Text { get; }
     internal int Index { get; }
     internal int[] Part { get; }
@@ -75,13 +76,13 @@ internal sealed class OccurrenceSentence
     private EventOccurrence Occurrence(int k, int anchor)
     {
         var place = OccurrenceAnchor.Of(this, k, anchor);
-        var rows = Enumerable.Range(0, Roster.Entities.Count).Select(a => OccurrenceRow.Of(this, place, k, a)).ToArray();
+        var rows = Enumerable.Range(0, Roster.Entities.Count).Select(a => OccurrenceRow.Of(this, place, a)).ToArray();
         return new(Index, k, Asks, rows, anchor, place.End);
     }
 
-    private float[] BaseFeatures(int a, int[] located, int named, bool group)
+    private float[] BaseFeatures(int a)
     {
-        var (s, j, e, ii) = (Text, Index, Roster.Entities[a], Asks[a]);
+        var (s, j, e, ii, located) = (Text, Index, Roster.Entities[a], Asks[a], document.Located[a]);
         var first = Starts[a].FirstOrDefault(-1);
         var prev = j < 0 ? -1 : located.Where(x => x < j).DefaultIfEmpty(-1).Max();
         var following = j < 0 ? -1 : located.FirstOrDefault(x => x > j, -1);

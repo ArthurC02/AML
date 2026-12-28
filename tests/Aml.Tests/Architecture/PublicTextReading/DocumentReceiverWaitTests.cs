@@ -1,6 +1,4 @@
-using System.Collections.Concurrent;
 using Aml.Core.PublicTextReading.Documents;
-using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Documents;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
@@ -16,40 +14,9 @@ public class DocumentReceiverWaitTests
         new(id, $"https://news.example.test/{id.ToString()[^4..]}", status, T0, Problem: status is DocumentStatus.Refused or DocumentStatus.Failed ? "ROBOTS_DISALLOWED" : null,
             FetchedAt: status == DocumentStatus.Pending ? null : T0);
 
-    private sealed class Store : IDocumentStore
-    {
-        public ConcurrentDictionary<DocumentId, DocumentRecord> Documents { get; } = new();
-        public ConcurrentQueue<int> Reads { get; } = new();
+    private static DocumentReceiver Service(SettlingDocumentStore store, ManualTimeProvider clock) => new(store, clock);
 
-        public ConcurrentDictionary<DocumentId, DocumentStatus> ReceiptStatus { get; } = new();
-
-        private int _polls;
-        public int Polls => Volatile.Read(ref _polls);
-
-        public Task<IReadOnlyList<DocumentUnderJob>> GetAllAsync(IReadOnlyList<DocumentId> documentIds, CancellationToken ct)
-        {
-            Reads.Enqueue(documentIds.Count);
-            return Task.FromResult<IReadOnlyList<DocumentUnderJob>>([.. documentIds.Where(Documents.ContainsKey).Select(id => new DocumentUnderJob(Documents[id], new JobId("j-1"), new BatchId("b-1")))]);
-        }
-
-        public Task<IReadOnlyList<DocumentReceipt>> GetReceiptsAsync(IReadOnlyList<DocumentId> documentIds, CancellationToken ct)
-        {
-            IReadOnlyList<DocumentReceipt> receipts = [.. documentIds.Where(Documents.ContainsKey).Select(id => Documents[id])
-                .Select(p => new DocumentReceipt(p.DocumentId, p.Url, ReceiptStatus.TryRemove(p.DocumentId, out var said) ? said : p.Status, p.RequestedAt, p.Problem, p.FetchedAt))];
-            Interlocked.Increment(ref _polls);
-            return Task.FromResult(receipts);
-        }
-
-        public Task<DocumentUnderJob?> GetAsync(DocumentId documentId, CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<StoredDocument>> SubmittedAsync(IReadOnlyList<DocumentId> documentIds, bool transient, DateTimeOffset now, DateTimeOffset before, CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<DocumentReceipt>> QueueAsync(IReadOnlyList<(DocumentReceipt Document, NewJob Job)> documents, bool transient, CancellationToken ct) => throw new NotSupportedException();
-        public Task<bool> SaveAsync(DocumentUnderJob stored, CancellationToken ct) => throw new NotSupportedException();
-        public Task<int> QueueStrandedAsync(DateTimeOffset before, Func<DocumentReceipt, NewJob> job, CancellationToken ct) => throw new NotSupportedException();
-    }
-
-    private static DocumentReceiver Service(Store store, ManualTimeProvider clock) => new(store, clock);
-
-    private static async Task PollAsync(Store store, ManualTimeProvider clock, CancellationToken ct, TimeSpan? by = null)
+    private static async Task PollAsync(SettlingDocumentStore store, ManualTimeProvider clock, CancellationToken ct, TimeSpan? by = null)
     {
         var polls = store.Polls;
         await WaitingAsync(clock, ct);
@@ -64,7 +31,7 @@ public class DocumentReceiverWaitTests
     public async Task A_wait_of_zero_ends_at_once_leaving_the_pending_document_unyielded()
     {
         var ct = TestContext.Current.CancellationToken;
-        var store = new Store();
+        var store = new SettlingDocumentStore();
         store.Documents[Id(1)] = Document(Id(1), DocumentStatus.Pending);
         store.Documents[Id(2)] = Document(Id(2), DocumentStatus.Read);
 
@@ -79,7 +46,7 @@ public class DocumentReceiverWaitTests
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
-        var store = new Store();
+        var store = new SettlingDocumentStore();
         store.Documents[Id(1)] = Document(Id(1), DocumentStatus.Pending);
         store.Documents[Id(2)] = Document(Id(2), DocumentStatus.Read);
         await using var read = Service(store, clock).GetAllAsync([Id(1), Id(2)], TimeSpan.FromSeconds(30), ct).GetAsyncEnumerator(ct);
@@ -104,7 +71,7 @@ public class DocumentReceiverWaitTests
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
-        var store = new Store();
+        var store = new SettlingDocumentStore();
         store.Documents[Id(1)] = Document(Id(1), DocumentStatus.Pending);
 
         var reading = Service(store, clock).GetAllAsync([Id(1)], TimeSpan.FromSeconds(3), ct).ToListAsync(ct).AsTask();
@@ -118,7 +85,7 @@ public class DocumentReceiverWaitTests
     public async Task Five_hundred_stored_documents_are_read_in_chunks_of_twenty()
     {
         var ct = TestContext.Current.CancellationToken;
-        var store = new Store();
+        var store = new SettlingDocumentStore();
         DocumentId[] ids = [.. Enumerable.Range(1, 500).Select(Id)];
         foreach (var id in ids) store.Documents[id] = Document(id, DocumentStatus.Read);
 
@@ -135,7 +102,7 @@ public class DocumentReceiverWaitTests
     public async Task A_wait_is_taken_for_at_most_500_distinct_ids(int count, int waitSeconds, bool refused)
     {
         var ct = TestContext.Current.CancellationToken;
-        var store = new Store();
+        var store = new SettlingDocumentStore();
         DocumentId[] ids = [.. Enumerable.Range(1, count).Select(Id), Id(1)];
         foreach (var id in ids) store.Documents[id] = Document(id, DocumentStatus.Read);
 
@@ -150,7 +117,7 @@ public class DocumentReceiverWaitTests
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
-        var store = new Store();
+        var store = new SettlingDocumentStore();
         store.Documents[Id(1)] = Document(Id(1), DocumentStatus.Pending);
         store.ReceiptStatus[Id(1)] = DocumentStatus.Read;
         var reading = Service(store, clock).GetAllAsync([Id(1)], TimeSpan.FromSeconds(30), ct).ToListAsync(ct).AsTask();
@@ -170,7 +137,7 @@ public class DocumentReceiverWaitTests
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
-        var store = new Store();
+        var store = new SettlingDocumentStore();
         store.Documents[Id(1)] = Document(Id(1), DocumentStatus.Pending);
         var reading = Service(store, clock).GetAllAsync([Id(1)], TimeSpan.FromSeconds(2.5), ct).ToListAsync(ct).AsTask();
 
@@ -187,7 +154,7 @@ public class DocumentReceiverWaitTests
     {
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var clock = new ManualTimeProvider(T0);
-        var store = new Store();
+        var store = new SettlingDocumentStore();
         store.Documents[Id(1)] = Document(Id(1), DocumentStatus.Pending);
         var reading = Service(store, clock).GetAllAsync([Id(1)], TimeSpan.FromSeconds(30), cancel.Token).ToListAsync(cancel.Token).AsTask();
 
@@ -203,7 +170,7 @@ public class DocumentReceiverWaitTests
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
-        var store = new Store();
+        var store = new SettlingDocumentStore();
         store.Documents[Id(1)] = Document(Id(1), DocumentStatus.Pending);
         var reading = Service(store, clock).GetAllAsync([Id(1)], TimeSpan.FromSeconds(30), ct).ToListAsync(ct).AsTask();
 

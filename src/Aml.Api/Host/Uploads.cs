@@ -1,4 +1,5 @@
 using System.Text;
+using Aml.Hosting.Host;
 using Aml.Infra.SharedKernel.Html;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -8,7 +9,7 @@ internal static class Uploads
 {
     private const int BytesPerMegabyte = 1024 * 1024;
 
-    public const int MaxBytes = Aml.Hosting.Host.HostSetup.MaxFileBytes;
+    public const int MaxBytes = HostSetup.MaxFileBytes;
 
     public static readonly string MaxSizeText = $"{MaxBytes / BytesPerMegabyte} MB";
 
@@ -43,10 +44,10 @@ internal static class Uploads
     public static async Task<(Dictionary<string, byte[]>? Bytes, ProblemHttpResult? Error)> ReadBytesAsync(IFormFileCollection files, CancellationToken ct)
     {
         if (files.Count == 0)
-            return (null, Problems.Of(Problems.InvalidRequest, "No files uploaded", "Send the export files as multipart form field 'files'.", new { parameter = "files" }));
+            return (null, ProblemResponses.Invalid("No files uploaded", "Send the export files as multipart form field 'files'.", new { parameter = "files" }));
         var names = files.Select(f => NameOf(f.FileName)).ToList();
         if (FileErrors(names.Zip(files, (n, f) => (n, f.Length)).ToList()).ToArray() is { Length: > 0 } refused)
-            return (null, Problems.Of(Problems.UnsupportedFile, "Some files cannot be read", FileFix, refused));
+            return (null, Problems.FilesRefused(refused));
         var bytes = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         foreach (var (f, name) in files.Zip(names))
         {

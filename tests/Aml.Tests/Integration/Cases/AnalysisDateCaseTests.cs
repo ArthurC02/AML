@@ -28,7 +28,7 @@ public sealed class AnalysisDateCaseTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 7, 18, 0, 0, TimeSpan.Zero));
-        await new CaseService(_cases, clock, TestDates.Taipei, "9.9.9-host", new ProfileLineage(FakeProfileExports.AsIs)).CreateAsync("s-local", new TriggerEventId("e-local"), Input(new PartialDate(1980, 5, 20), new PartialDate(2026, 12, 8), new PartialDate(2020, 1, 1)), ct, caseId: new CaseId("c-local"));
+        await new CaseService(_cases, clock, TestDates.Taipei, new ProfileLineage(FakeProfileExports.AsIs, "9.9.9-host"), TestCases.Reading(clock)).CreateAsync("s-local", new TriggerEventId("e-local"), Input(new PartialDate(1980, 5, 20), new PartialDate(2026, 12, 8), new PartialDate(2020, 1, 1)), ct, caseId: new CaseId("c-local"));
 
         var stored = (await _cases.GetAnalysisAsync(new CaseId("c-local"), 1, ct))!;
         var identity = Assert.Single(stored.Result.Hits).Identity;
@@ -45,7 +45,7 @@ public sealed class AnalysisDateCaseTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 7, hour, minute, second, TimeSpan.Zero));
-        await new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs)).CreateAsync("s-midnight", new TriggerEventId("e-midnight"), Input(new PartialDate(1980, 12, 8), null, null), ct, caseId: new CaseId("c-midnight"));
+        await TestCases.Service(_cases, clock).CreateAsync("s-midnight", new TriggerEventId("e-midnight"), Input(new PartialDate(1980, 12, 8), null, null), ct, caseId: new CaseId("c-midnight"));
 
         var stored = (await _cases.GetAnalysisAsync(new CaseId("c-midnight"), 1, ct))!;
         Assert.Equal(DateOnly.Parse(asOf, System.Globalization.CultureInfo.InvariantCulture), stored.Lineage!.AsOf);

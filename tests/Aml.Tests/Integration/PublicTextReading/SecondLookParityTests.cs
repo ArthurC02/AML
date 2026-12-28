@@ -43,45 +43,34 @@ public sealed class SecondLookParityTests
             "The embedding, in-bank LLM or AML_SECOND_LOOK_PARITY_ROWS is not configured.");
         using var embedding = new OnnxStageEmbedding(model!);
         using var http = new HttpClient { BaseAddress = new Uri(url!), Timeout = TimeSpan.FromSeconds(300) };
-        var ct = TestContext.Current.CancellationToken;
         var reader = new OllamaSecondLookReader(http, tag!);
-        var total = 0;
-        var asked = 0;
-        var different = 0;
-        var differentProposals = 0;
-        var differentStanding = 0;
-        var noAnswer = 0;
-        var missingByType = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        var looks = new List<Look>();
         foreach (var line in File.ReadLines(rows!))
-        {
-            ct.ThrowIfCancellationRequested();
-            using var json = JsonDocument.Parse(line);
-            var row = json.RootElement;
-            var text = row.GetProperty("text").GetString()!;
-            var names = row.GetProperty("names").EnumerateArray().Select(n => n.GetString()!).ToArray();
-            var rules = Stage(row, "rules") ?? throw new InvalidDataException("A parity row has no rules stage.");
-            var request = Assert.Single(SecondLook.Plan([new(text, rules, Stage(row, "classifier"), Stage(row, "llm"))], names));
-            if (request is not null) asked++;
-            var (proposal, entry) = request is null ? default
-                : await SecondLook.ReadAsync(request, embedding, (q, token) => reader.ReadAsync(q, http.Timeout, token), ct, e =>
-                {
-                    var type = e.GetType().Name;
-                    missingByType[type] = missingByType.GetValueOrDefault(type) + 1;
-                });
-            var proposalDiffers = proposal != Stage(row, "proposed");
-            var standingDiffers = entry?.Stage != Stage(row, "standing");
-            if (proposalDiffers) differentProposals++;
-            if (standingDiffers) differentStanding++;
-            if (proposalDiffers || standingDiffers) different++;
-            if (entry?.Outcome == SecondLook.NoAnswer) noAnswer++;
-            total++;
-        }
+            looks.Add(await LookAsync(line, embedding, (q, token) => reader.ReadAsync(q, http.Timeout, token)));
 
-        var types = missingByType.Count == 0 ? "none" : string.Join(", ", missingByType.Select(pair => $"{pair.Key}: {pair.Value}"));
-        var counts = $"{total} rows, {asked} eligible, {different} differing, {noAnswer} missing answers. "
-            + $"Proposal differences: {differentProposals}; standing differences: {differentStanding}; missing answer types: {types}.";
+        var (asked, noAnswer, different) = (looks.Count(l => l.Asked), looks.Count(l => l.NoAnswer), looks.Count(l => l.ProposalDiffers || l.StandingDiffers));
+        var missing = looks.Where(l => l.Missing is not null).GroupBy(l => l.Missing!).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key}: {g.Count()}").ToList();
+        var types = missing.Count == 0 ? "none" : string.Join(", ", missing);
+        var counts = $"{looks.Count} rows, {asked} eligible, {different} differing, {noAnswer} missing answers. "
+            + $"Proposal differences: {looks.Count(l => l.ProposalDiffers)}; standing differences: {looks.Count(l => l.StandingDiffers)}; missing answer types: {types}.";
         TestContext.Current.SendDiagnosticMessage(counts);
-        Assert.True(asked > 0 && noAnswer == 0 && different * 100L <= total * 2L, counts);
+        Assert.True(asked > 0 && noAnswer == 0 && different * 100L <= looks.Count * 2L, counts);
+    }
+
+    private sealed record Look(bool Asked, bool ProposalDiffers, bool StandingDiffers, bool NoAnswer, string? Missing);
+
+    private static async Task<Look> LookAsync(string line, OnnxStageEmbedding embedding, Func<SecondLookQuestion, CancellationToken, Task<SecondLookReply?>> read)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        ct.ThrowIfCancellationRequested();
+        using var json = JsonDocument.Parse(line);
+        var row = json.RootElement;
+        var text = row.GetProperty("text").GetString()!;
+        var names = row.GetProperty("names").EnumerateArray().Select(n => n.GetString()!).ToArray();
+        var rules = Stage(row, "rules") ?? throw new InvalidDataException("A parity row has no rules stage.");
+        var request = Assert.Single(SecondLook.Plan([new(text, rules, Stage(row, "classifier"), Stage(row, "llm"))], names));
+        var (proposal, entry, failure) = request is null ? default : await SecondLook.ReadAsync(request, embedding, read, ct);
+        return new(request is not null, proposal != Stage(row, "proposed"), entry?.Stage != Stage(row, "standing"), entry?.Outcome == SecondLook.NoAnswer, failure?.GetType().Name);
     }
 
     private static LegalStage? Stage(JsonElement row, string property) =>

@@ -76,7 +76,7 @@ internal static class FsTrainingCases
     internal static void SelfCheck(ScreenedSubject subject, SourceProfile profile)
     {
         var date = new DateOnly(2026, 11, 26);
-        var identity = IdentityDecisionPolicy.Decide(subject, profile, [], date);
+        var identity = IdentityDecisionPolicy.Decide(new(subject, profile, [], date));
         var hit = new FsPair(profile, [], identity, 0, "Sanction", ConditionStatus.Hit, ConditionStatus.Hit, StrictGrade.SameName);
         var sameNoHit = hit with { SourceTruth = ConditionStatus.NotHit };
         var stranger = hit with { IdentityTruth = 1 };

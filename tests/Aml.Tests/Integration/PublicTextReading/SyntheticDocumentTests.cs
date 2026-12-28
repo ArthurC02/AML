@@ -3,6 +3,7 @@ using System.Text;
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.Documents;
+using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 using Aml.Infra.PublicTextReading.Web;
 using Aml.Infra.PublicTextReading.Web.Fetch;
@@ -19,41 +20,59 @@ public class SyntheticDocumentTests
     private static async Task<Measure> Run(INewsModel? model)
     {
         var fixtures = SyntheticCaseGenerator.External(SyntheticCaseGenerator.Generate()).Where(f => f.Scenario == "RECEIVED_URL").ToList();
-        var byUrl = fixtures.ToDictionary(f => f.Url, f => f.Content, StringComparer.Ordinal);
-        var stub = new WebStub(u => u.AbsolutePath == "/robots.txt" ? (HttpStatusCode.NotFound, "text/plain", [])
-            : byUrl.TryGetValue(u.AbsoluteUri, out var document) ? (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(document)) : (HttpStatusCode.NotFound, "text/html", []));
-        using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), stub);
+        using var fetcher = Fetcher(fixtures.ToDictionary(f => f.Url, f => f.Content, StringComparer.Ordinal));
 
-        var misses = new Dictionary<string, int>();
-        void Miss(string kind) => misses[kind] = misses.GetValueOrDefault(kind) + 1;
-        int documentsRead = 0, persons = 0, found = 0, stageRight = 0, stated = 0, extra = 0, suspects = 0, modelRead = 0;
+        var m = new Measure(0, fixtures.Count, 0, 0, 0, 0, 0, 0, 0, []);
         foreach (var f in fixtures)
         {
             var (canonical, _) = PageUrl.Read(f.Url);
             var fetched = await WebPages.ReadAsync(fetcher, new Uri(canonical!), TestContext.Current.CancellationToken);
-            if (fetched.Text is null) { Miss("page not read: " + fetched.Problem); continue; }
-            documentsRead++;
-            var reading = DocumentReadings.Read(DocumentId.Of(canonical!), fetched.Text, model, []);
-            stated += reading.Persons.Count(p => p.StatedAge is not null || p.StatedBirthDates.Count > 0 || p.StatedGender is not null);
-            extra += reading.Persons.Count(p => !f.Persons.Any(t => p.Forms.Contains(t.WrittenName)));
-            foreach (var (name, isCustomer, stage) in f.Persons)
-            {
-                persons++;
-                var who = isCustomer ? "customer" : "co-named person";
-                if (reading.Persons.FirstOrDefault(p => p.Forms.Contains(name)) is not { } read) { Miss($"{who} not found"); continue; }
-                found++;
-                if (read.Party == NewsParty.Suspect) suspects++;
-                else Miss($"{who}: party {read.Party?.ToString() ?? "none"} for Suspect");
-                if (read.ReadBy == PersonReadBy.ModelRead) modelRead++;
-                if (read.Stage == stage) stageRight++;
-                else Miss($"{who}: stage {read.Stage} for {stage}");
-            }
+            m = fetched.Text is null ? Missed(m, "page not read: " + fetched.Problem) : Measured(m, f, DocumentReadings.Read(new(DocumentId.Of(canonical!), fetched.Text), model, []));
         }
-        var m = new Measure(documentsRead, fixtures.Count, found, persons, stageRight, stated, extra, suspects, modelRead, misses);
-        TestContext.Current.TestOutputHelper?.WriteLine($"pages read {documentsRead}/{fixtures.Count}; persons found {found}/{persons} ({modelRead} model-read); "
-            + $"suspect party {suspects}/{found}; stage right {stageRight}/{found}; stated values read {stated}; extra persons {extra}; "
-            + $"misses: {string.Join("; ", misses.Select(x => $"{x.Key} {x.Value}"))}");
+        TestContext.Current.TestOutputHelper?.WriteLine($"pages read {m.DocumentsRead}/{fixtures.Count}; persons found {m.Found}/{m.Persons} ({m.ModelRead} model-read); "
+            + $"suspect party {m.Suspects}/{m.Found}; stage right {m.StageRight}/{m.Found}; stated values read {m.Stated}; extra persons {m.Extra}; "
+            + $"misses: {string.Join("; ", m.Misses.Select(x => $"{x.Key} {x.Value}"))}");
         return m;
+    }
+
+    private static PoliteFetcher Fetcher(Dictionary<string, string> byUrl)
+    {
+        var stub = new WebStub(u => u.AbsolutePath == "/robots.txt" ? (HttpStatusCode.NotFound, "text/plain", [])
+            : byUrl.TryGetValue(u.AbsoluteUri, out var document) ? (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(document)) : (HttpStatusCode.NotFound, "text/html", []));
+        return new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), stub);
+    }
+
+    private static Measure Missed(Measure m, string kind)
+    {
+        m.Misses[kind] = m.Misses.GetValueOrDefault(kind) + 1;
+        return m;
+    }
+
+    private static Measure Measured(Measure m, ExternalFixture f, DocumentReading reading)
+    {
+        m = m with
+        {
+            DocumentsRead = m.DocumentsRead + 1,
+            Stated = m.Stated + reading.Persons.Count(p => p.StatedAge is not null || p.StatedBirthDates.Count > 0 || p.StatedGender is not null),
+            Extra = m.Extra + reading.Persons.Count(p => !f.Persons.Any(t => p.Forms.Contains(t.WrittenName))),
+        };
+        return f.Persons.Aggregate(m, (sum, t) => Measured(sum with { Persons = sum.Persons + 1 }, t, reading.Persons.FirstOrDefault(p => p.Forms.Contains(t.WrittenName))));
+    }
+
+    private static Measure Measured(Measure m, (string WrittenName, bool IsCustomer, LegalStage Stage) expected, DocumentPerson? read)
+    {
+        var who = expected.IsCustomer ? "customer" : "co-named person";
+        if (read is null) return Missed(m, $"{who} not found");
+        var (suspect, right) = (read.Party == NewsParty.Suspect, read.Stage == expected.Stage);
+        if (!suspect) Missed(m, $"{who}: party {read.Party?.ToString() ?? "none"} for Suspect");
+        if (!right) Missed(m, $"{who}: stage {read.Stage} for {expected.Stage}");
+        return m with
+        {
+            Found = m.Found + 1,
+            Suspects = m.Suspects + (suspect ? 1 : 0),
+            ModelRead = m.ModelRead + (read.ReadBy == PersonReadBy.ModelRead ? 1 : 0),
+            StageRight = m.StageRight + (right ? 1 : 0),
+        };
     }
 
     [Fact]

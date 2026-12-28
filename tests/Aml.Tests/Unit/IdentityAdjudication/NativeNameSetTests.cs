@@ -49,8 +49,8 @@ public class NativeNameSetTests
 
     private static IdentityResult Decide(IEnumerable<string> customer, IEnumerable<string> profile) =>
         IdentityDecisionPolicy.Decide(
-            new(SubjectRole.Customer, null, [.. customer], Gender.Male, new PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []),
-            new(ProfileKey.Of("DJ:1"), Gender.Male, [.. profile], [new PartialDate(1980)], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []));
+            new ScreenedSubject(SubjectRole.Customer, null, [.. customer], Gender.Male, new PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []),
+            new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, [.. profile], [new PartialDate(1980)], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []));
 
     private static bool IsLatin(string name) => !name.Any(c => c > 'ɏ');
 

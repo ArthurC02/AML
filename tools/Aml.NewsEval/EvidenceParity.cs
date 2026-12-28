@@ -64,7 +64,7 @@ internal static partial class NewsGate
                 int ordinal = 0;
                 foreach (var (_, names, ids) in Profiles(doc))
                 {
-                    var reading = NewsModelReading.Read(doc.Text, names, measured, doc.TableRows);
+                    var reading = NewsModelReading.Read(doc.Document, names, measured);
                     var labels = reading.Entities.Where(e => e.ProfileName).SelectMany(e => e.Events)
                         .Where(e => e.Probability >= 0.40).Select(EventLabel).ToHashSet();
                     var digest = DecisionDigest(labels.Select(label => new Fact("", "", label)));
@@ -73,7 +73,7 @@ internal static partial class NewsGate
                     profile += counts;
                     profiles++;
                 }
-                var all = NewsModelReading.Read(doc.Text, [], measured, doc.TableRows);
+                var all = NewsModelReading.Read(doc.Document, [], measured);
                 var facts = new HashSet<Fact>();
                 foreach (var entity in all.Entities)
                 {

@@ -3,8 +3,8 @@
 Run the product's second look on a development replay with the measured ONNX embedding model and recorded language-model replies.
 
 ```powershell
-rtk proxy dotnet run -c Release --project tools/Aml.StageEval -- second-look-replay <replay.jsonl> embedding=<model-directory> [out=<output-directory>]
 rtk proxy dotnet run -c Release --project tools/Aml.StageEval -- second-look-replay --selfcheck
+rtk proxy dotnet run -c Release --project tools/Aml.StageEval -- second-look-replay <replay.jsonl> embedding=<model-directory> [out=<output-directory>]
 ```
 
 Use the directory containing `tokenizer.json` and `onnx/model.onnx` with its external weights. Each input line represents one person. A reply is available only for that person's call kind, question and passage. The kind and question match exactly. Recorded passages use the same length-preserving reading fold as planned passages. The console counts calls and matches, people with mismatches, and agreement on proposed and standing stages. Agreement includes cases where both stages are absent. Differences are measurement results and return exit code 0. A missing input or model returns 2. The self-check uses invented data and runs without a model.
@@ -14,10 +14,12 @@ With `out=`, choose a directory outside the repository with no existing `persons
 ## Count identity evidence in text
 
 ```powershell
-rtk proxy dotnet run -c Release --project tools/Aml.StageEval -- identity-evidence "mixed=$env:AML_MIXED_SET" "news=$env:AML_NEWS_SET" "out=$env:AML_EVIDENCE_TSV"
 rtk proxy dotnet run -c Release --project tools/Aml.StageEval -- identity-evidence --selfcheck
+rtk proxy dotnet run -c Release --project tools/Aml.StageEval -- identity-evidence "mixed=$env:AML_MIXED_SET" "news=$env:AML_NEWS_SET" "out=$env:AML_EVIDENCE_TSV"
 ```
 
 Pass one or more development JSONL files using repeatable `judgment=`, `news=` or `mixed=` arguments. Use `news=` for a known news or press-release corpus. For `mixed=`, the stage-training rule classifies a document as a judgment when a line contains exactly 主文 after removing whitespace. Other documents count as news. Each input document supplies `doc`, `text` and `people`. Each person supplies `id` and `mentions` (name forms). Where the collection mixes people and organizations, the `PER-` and `ORG-` prefixes of `role` distinguish them. Person-only inputs may omit `role`. The count reads the document and its labelled names in the product's reading fold and keeps document and person IDs as supplied. Duplicate document/person keys cause an error.
+
+Run the self-check before counting. An age counts when the reader attributes it to a labelled name, including a masked name or an age stated at the time of the event. Uncertain readings are excluded.
 
 Choose a new TSV file outside the repository. The console and file contain the same aggregate rows. Each row gives the source and name-mask group, metric, total units, units with evidence, and their fraction. A unit is one labelled person in one document. A share with a zero denominator is empty. The overall count and each source and mask group use their own denominators. For the count of distinct evidence kinds, full and masked identity numbers together count as one kind. The command runs locally and loads no model.

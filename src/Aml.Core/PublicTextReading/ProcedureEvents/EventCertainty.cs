@@ -18,8 +18,9 @@ internal static class EventCertainty
         return SentenceText.StartsWithAny(opening, Conditions) || (before && !SentenceText.StartsWithAny(opening, Contrasts));
     }
 
-    public static NewsCertainty Of(string clause, Match m, int modalEnd, bool underCondition)
+    public static NewsCertainty Of(NewsClause read, Match m)
     {
+        var clause = read.Blanked;
         var from = Math.Max(0, m.Index - CueWindow);
         var to = Math.Min(clause.Length, m.Index + m.Length + CueWindow);
         var before = clause.AsSpan(from, m.Index - from);
@@ -31,7 +32,7 @@ internal static class EventCertainty
         if (bare.EndsWith(EventWords.Whether, StringComparison.Ordinal) || before.Contains(EventWords.NotNecessarily, StringComparison.Ordinal) || before.Contains(EventWords.NotRuledOut, StringComparison.Ordinal))
             return NewsCertainty.Hedged;
         if (SentenceText.EndsWithAny(bare, Denials) || SentenceText.Negated(clause, m.Index)) return NewsCertainty.Negated;
-        if (modalEnd <= m.Index || underCondition) return NewsCertainty.Hedged;
+        if (read.ModalEnd <= m.Index || read.UnderCondition) return NewsCertainty.Hedged;
         return requested && !after.ContainsAny(Granted) ? NewsCertainty.Requested : NewsCertainty.Stated;
     }
 

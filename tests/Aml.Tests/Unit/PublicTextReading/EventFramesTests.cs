@@ -6,17 +6,17 @@ using static Aml.Tests.Unit.PublicTextReading.ParticipantInputs;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-[Unit(typeof(EventFrames), typeof(FrameClause))]
+[Unit(typeof(EventFrames), typeof(ClausePeople), typeof(FrameClause))]
 public sealed class EventFramesTests
 {
     private static readonly float One = FeatureScales.Count(1), Two = FeatureScales.Count(2);
 
     private static (float[][][] Frames, FakeNewsModel Model) Read(string text, TaggedEntity[] entities, int questions = 0)
     {
-        var model = new FakeNewsModel(new Dictionary<string, string>(), ("張文華", "羈押", "Detention", .9f), ("李大明", "羈押", "Detention", .9f));
+        var model = new FakeNewsModel(new Dictionary<string, string>(), ("張文華", "羈押", "Detention", .9f), ("李大明", "羈押", "Detention", .9f)) { EventInputFits = (_, _) => true };
         List<Question> asked = [.. Enumerable.Repeat(new Question(0, "張文華", "（表）", false, false), questions)];
         var roster = Roster(text, entities, asked, [.. asked.Select(_ => (IReadOnlyDictionary<string, float>)new Dictionary<string, float>())]);
-        return (EventFrames.Read(roster, Occurrences(roster), model, (_, _) => true)!, model);
+        return (EventFrames.Read(roster, Occurrences(roster), model)!, model);
     }
 
     [Theory]

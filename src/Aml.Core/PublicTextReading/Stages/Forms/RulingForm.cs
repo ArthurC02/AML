@@ -77,23 +77,19 @@ internal static class RulingForm
         for (var i = text.IndexOf(n, StringComparison.OrdinalIgnoreCase); i >= 0; i = text.IndexOf(n, i + n.Length, StringComparison.OrdinalIgnoreCase)) yield return i + n.Length;
     }
 
-    internal static IEnumerable<string> SaidOfPerson(RulingText t, string[] rows)
+    internal static IEnumerable<string> SaidOfPerson(RulingText t, string[] rows) => SentenceText.Sentences(Text(t, rows)).Select(sentence => SaidInSentence(t, sentence));
+
+    private static string SaidInSentence(RulingText t, string sentence)
     {
-        var text = Text(t, rows);
-        foreach (var (at, length) in SentenceText.Spans(text, 0, text.Length, SentenceText.SentenceEnds)) yield return SaidInSentence(t, text, at, length);
+        var from = FirstClauseOfPerson(t, sentence);
+        return from < 0 ? "" : string.Concat(sentence.AsSpan(from), "，").Replace(',', '，');
     }
 
-    private static string SaidInSentence(RulingText t, string text, int at, int length)
+    private static int FirstClauseOfPerson(RulingText t, string sentence)
     {
-        var from = FirstClauseOfPerson(t, text, at, length);
-        return from < 0 ? "" : string.Concat(text.AsSpan(from, at + length - from), "，").Replace(',', '，');
-    }
-
-    private static int FirstClauseOfPerson(RulingText t, string text, int at, int length)
-    {
-        using var clauses = SentenceText.Spans(text, at, length, SentenceText.ClauseEnds).GetEnumerator();
+        using var clauses = SentenceText.Spans(sentence, SentenceText.ClauseEnds).GetEnumerator();
         var found = false;
-        while (!found && clauses.MoveNext()) found = PersonIsSubject(t, text.Substring(clauses.Current.Start, clauses.Current.Length));
+        while (!found && clauses.MoveNext()) found = PersonIsSubject(t, sentence.Substring(clauses.Current.Start, clauses.Current.Length));
         return found ? clauses.Current.Start : -1;
     }
 

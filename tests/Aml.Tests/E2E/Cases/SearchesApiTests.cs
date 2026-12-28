@@ -1,12 +1,9 @@
-using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
-using System.Text;
 using System.Text.Json.Nodes;
 using Aml.Core.Search;
-using Aml.Infra.PublicTextReading.Web.Fetch;
+using Aml.Core.SharedKernel;
 using Aml.Services.Cases.CaseJobs;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -17,100 +14,55 @@ public sealed class SearchesApiTests(ApiHost api) : IClassFixture<ApiHost>
 {
     private const string Name = "司徒標記";
 
-    private sealed class FakeSearch : IWebSearch
-    {
-        public string Provider => "fake";
+    private static readonly string[] RunKeys =
+        ["searchId", "caseId", "status", "problem", "jobId", "batchId", "requestedAt", "provider", "searchedAt", "completedAt", "revision", "queries", "results", "allowedHosts", "documentsNotRead"];
 
-        public Task<WebSearchAnswer> SearchAsync(string query, int count, CancellationToken ct) =>
-            Task.FromResult(new WebSearchAnswer([new(1, "https://news.example.test/s/1", "標題", "摘要")]));
-    }
-
-    private sealed class Lines : ILoggerProvider, ILogger
-    {
-        public ConcurrentQueue<string> Written { get; } = new();
-        public ILogger CreateLogger(string categoryName) => this;
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel logLevel) => true;
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-            Written.Enqueue($"{formatter(state, exception)} {exception}");
-        public void Dispose() { }
-    }
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task A_search_on_a_host_without_a_provider_is_SEARCH_NOT_CONFIGURED()
+    public async Task A_host_without_a_provider_searches_nothing_and_the_operations_describe_every_code_a_run_carries()
     {
-        var ct = TestContext.Current.CancellationToken;
-        await using var host = api.WithWebHostBuilder(_ => { });
+        await using var host = api.With(_ => { });
         using var client = host.CreateClient();
 
-        using var response = await client.PostAsync("/api/v1/cases/any-case/searches", null, ct);
+        Assert.Equal("/api/v1/codes/SEARCH_NOT_CONFIGURED", (await client.PostAsync("/api/v1/cases/any-case/searches", null, Ct).JsonAsync(HttpStatusCode.NotImplemented)).At("type"));
 
-        Assert.Equal(HttpStatusCode.NotImplemented, response.StatusCode);
-        Assert.Equal("/api/v1/codes/SEARCH_NOT_CONFIGURED", (string?)JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!["type"]);
-    }
-
-    [Fact]
-    public async Task The_search_operations_describe_every_code_a_run_carries()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await using var host = api.WithWebHostBuilder(_ => { });
-        using var client = host.CreateClient();
-        var paths = JsonNode.Parse(await client.GetStringAsync("/openapi/v1.json", ct))!["paths"]!;
+        var paths = (await client.GetNodeAsync("/openapi/v1.json"))["paths"]!;
         var get = (string)paths["/api/v1/cases/{caseId}/searches/{searchId}"]!["get"]!["description"]!;
         var post = (string)paths["/api/v1/cases/{caseId}/searches"]!["post"]!["description"]!;
-
-        var codes = Enum.GetValues<SearchQueryOutcome>().Select(Aml.Core.SharedKernel.EnumCodes.Code)
-            .Concat(Enum.GetValues<SearchResultOutcome>().Select(Aml.Core.SharedKernel.EnumCodes.Code))
-            .Concat(Enum.GetValues<DocumentOutcome>().Select(Aml.Core.SharedKernel.EnumCodes.Code))
-            .Concat(Enum.GetValues<SearchRunStatus>().Select(Aml.Core.SharedKernel.EnumCodes.Code));
+        var codes = Enum.GetValues<SearchQueryOutcome>().Select(EnumCodes.Code).Concat(Enum.GetValues<SearchResultOutcome>().Select(EnumCodes.Code))
+            .Concat(Enum.GetValues<DocumentOutcome>().Select(EnumCodes.Code)).Concat(Enum.GetValues<SearchRunStatus>().Select(EnumCodes.Code));
+        Assert.DoesNotContain("DIGIT_RUN", get + post, StringComparison.Ordinal);
         Assert.All(codes, code => Assert.Contains(code, get, StringComparison.Ordinal));
-        Assert.All(new[] { get, post }, d => Assert.DoesNotContain("DIGIT_RUN", d, StringComparison.Ordinal));
         Assert.Contains("Search:MaxWaitMinutes", post, StringComparison.Ordinal);
     }
+
+    private static IEnumerable<string> Keys(JsonNode? node) => node!.AsObject().Select(p => p.Key);
 
     [Fact]
     public async Task A_search_is_queued_and_read_back_over_http_and_logged_without_the_name()
     {
-        var ct = TestContext.Current.CancellationToken;
-        var article = $"<html><body><article><p>〔本報記者／臺北報導〕被告{Name}涉嫌詐欺，遭臺北地檢署提起公訴。</p></article></body></html>";
-        var stub = new WebStub(u => u.AbsolutePath == "/robots.txt" ? (HttpStatusCode.NotFound, "text/plain", []) : (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(article)));
-        var log = new Lines();
-        await using var host = api.WithWebHostBuilder(b =>
-        {
-            b.UseSetting("Search:AllowedHosts:0", "news.example.test");
-            b.UseSetting("Logging:LogLevel:Default", "Trace");
-            b.ConfigureTestServices(s =>
-            {
-                s.AddSingleton(new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), stub));
-                s.AddSingleton<IWebSearch, FakeSearch>();
-                s.AddSingleton<ILoggerProvider>(log);
-            });
-        });
+        using var log = new EveryLog();
+        await using var host = api.With(s => s.AddSite(ArticleSite.Of(ArticleSite.Indicted(Name))).AddSingleton<ILoggerProvider>(log)
+            .AddSingleton<IWebSearch>(FakeWebSearch.Finding("https://news.example.test/s/1")), ("Search:AllowedHosts:0", "news.example.test"), ("Logging:LogLevel:Default", "Trace"));
         using var client = host.CreateClient();
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync("/api/v1/cases/no-such-case/searches", null, ct)).StatusCode);
-        using var created = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-search", triggerEventId = "e-search", files = ListSearchFiles.Case(Name) }, ct);
-        var caseId = (string)JsonNode.Parse(await created.Content.ReadAsStringAsync(ct))!["caseId"]!;
+        await client.PostAsync("/api/v1/cases/no-such-case/searches", null, Ct).JsonAsync(HttpStatusCode.NotFound);
+        var caseId = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-search", triggerEventId = "e-search", files = ListSearchFiles.Case(Name) }, Ct).CreatedIdAsync();
 
-        using var posted = await client.PostAsync($"/api/v1/cases/{caseId}/searches", null, ct);
+        using var posted = await client.PostAsync($"/api/v1/cases/{caseId}/searches", null, Ct);
 
-        Assert.Equal(HttpStatusCode.Accepted, posted.StatusCode);
-        var queued = JsonNode.Parse(await posted.Content.ReadAsStringAsync(ct))!;
-        var searchId = (string)queued["searchId"]!;
-        Assert.Equal(("QUEUED", caseId, $"/api/v1/cases/{caseId}/searches/{searchId}"), ((string)queued["status"]!, (string)queued["caseId"]!, posted.Headers.Location!.ToString()));
-        string[] runKeys = ["searchId", "caseId", "status", "problem", "jobId", "batchId", "requestedAt", "provider", "searchedAt", "completedAt", "revision", "queries", "results", "allowedHosts", "documentsNotRead"];
-        Assert.Equal(runKeys, queued.AsObject().Select(p => p.Key));
-        var run = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/v1/cases/{caseId}/searches/{searchId}", ct))!,
-            r => (string?)r["status"] is "COMPLETED" or "FAILED", "the search to complete", ct);
-        Assert.Equal(("COMPLETED", (string?)null), ((string)run["status"]!, (string?)run["problem"]));
-        Assert.Equal(runKeys, run.AsObject().Select(p => p.Key));
-        Assert.Equal(["text", "keywordList", "outcome", "searchSuggestions"], run["queries"]![0]!.AsObject().Select(p => p.Key));
-        Assert.Equal(["query", "rank", "url", "title", "outcome", "rule", "documentId", "documentStatus", "judgmentStatus", "tier", "use"],
-            run["results"]![0]!.AsObject().Select(p => p.Key));
+        var queued = await Task.FromResult(posted).JsonAsync(HttpStatusCode.Accepted);
+        var searchId = queued.At("searchId");
+        Assert.Equal(("QUEUED", caseId, $"/api/v1/cases/{caseId}/searches/{searchId}"), (queued.At("status"), queued.At("caseId"), posted.Headers.Location!.ToString()));
+        Assert.Equal(RunKeys, Keys(queued));
+        var run = await client.FinishedRunAsync($"/api/v1/cases/{caseId}/searches/{searchId}");
+        Assert.Equal(("COMPLETED", "null"), (run.At("status"), run.At("problem")));
+        Assert.Equal(RunKeys, Keys(run));
+        Assert.Equal(["text", "keywordList", "outcome", "searchSuggestions"], Keys(run["queries"]![0]));
+        Assert.Equal(["query", "rank", "url", "title", "outcome", "rule", "documentId", "documentStatus", "judgmentStatus", "tier", "use"], Keys(run["results"]![0]));
 
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/v1/cases/other-case/searches/{searchId}", ct)).StatusCode);
-        await Wait.UntilAsync(() => Task.FromResult(log.Written.Any(l => l.StartsWith($"Search {searchId}: Completed", StringComparison.Ordinal))),
-            seen => seen, "the completed run to be logged", ct);
-        Assert.DoesNotContain(log.Written, l => l.Contains(Name, StringComparison.Ordinal));
+        await client.GetAsync($"/api/v1/cases/other-case/searches/{searchId}", Ct).JsonAsync(HttpStatusCode.NotFound);
+        await Wait.UntilAsync(() => Task.FromResult(log.Entries.Any(l => l.Contains($"Search {searchId}: Completed", StringComparison.Ordinal))), seen => seen, "the completed run to be logged", Ct);
+        Assert.DoesNotContain(log.Entries, l => l.Contains(Name, StringComparison.Ordinal));
     }
-
 }

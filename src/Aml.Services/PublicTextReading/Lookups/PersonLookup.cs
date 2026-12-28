@@ -60,7 +60,7 @@ public sealed class PersonLookup(IPersonIndex index, IDocumentStore store, TimeP
 
         private void Add(DocumentRecord document, DocumentPerson person, int before)
         {
-            if (StatedBirthYears.LeaveOut(document, person, sought.BirthYear, today)) LeftOut++;
+            if (StatedBirthYears.LeaveOut(new(document, person), sought.BirthYear, today)) LeftOut++;
             else if (Persons.Count == sought.PageSize) Next = LookupPosition.In(document, before);
             else Persons.Add(new(document with { Text = null, Persons = null, OtherEvents = null, Model = null }, person));
         }

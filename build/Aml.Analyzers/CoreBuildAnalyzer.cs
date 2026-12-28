@@ -1,47 +1,40 @@
-using System.Collections.Immutable;
 using System.Xml;
 using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Text;
 
 namespace Aml.Analyzers;
 
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class CoreBuildAnalyzer : DiagnosticAnalyzer
+public sealed class CoreBuildAnalyzer() : RepositoryAnalyzer("AML0005", "Core build")
 {
-    public const string Id = "AML0005";
-    private static readonly DiagnosticDescriptor Rule = Report.Rule(Id, "Core build");
+    private const string CoreProject = "src/Aml.Core/Aml.Core.csproj";
     private static readonly string[] RootBuildFiles = ["Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props"];
+    private static readonly string[] References = ["PackageReference", "FrameworkReference", "GlobalPackageReference", "Reference"];
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule);
-
-    public override void Initialize(AnalysisContext context)
+    protected override IEnumerable<Finding> Findings(Repository repo)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.RegisterCompilationAction(Report.Guarded(Rule, Analyze));
-    }
-
-    private static void Analyze(CompilationAnalysisContext context, Repository repo)
-    {
-        if (repo.Project == CoreLayoutAnalyzer.Core || !repo.IsProduct)
-            foreach (var (path, file) in repo.Files("src/", "").Where(f => System.IO.Path.GetFileName(f.Path).StartsWith("Directory.Build.", System.StringComparison.Ordinal)))
-                context.At(Rule, Location.Create(file.Path, default, default), $"{path}: no build file under src/");
-        if (repo.Project != CoreLayoutAnalyzer.Core) return;
-        var core = repo.Files(CoreLayoutAnalyzer.Core + "Aml.Core.csproj", "").ToList();
-        if (core.Count == 0 || !repo.Files("Directory.Build.props", "").Any())
+        var underSource = repo.IsCore || !repo.IsProduct
+            ? repo.Files("src/", "").Where(f => Path.GetFileName(f.Path).StartsWith("Directory.Build.", StringComparison.Ordinal))
+                .Select(f => (Location.Create(f.File.Path, default, default), $"{f.Path}: no build file under src/"))
+            : [];
+        if (!repo.IsCore) return underSource;
+        var files = repo.Files("", "").Where(f => f.Path == CoreProject || RootBuildFiles.Contains(f.Path)).ToList();
+        if (files.Count(f => f.Path == CoreProject || f.Path == RootBuildFiles[0]) < 2)
             throw new RuleDataException(Location.None, "Aml.Core.csproj and Directory.Build.props are read as additional files (Directory.Build.props)");
-        foreach (var (path, file) in core.Concat(repo.Files("", "").Where(f => RootBuildFiles.Contains(f.Path))))
-        {
-            if (file.GetText(context.CancellationToken) is not { } text) continue;
-            var document = XDocument.Parse(text.ToString(), LoadOptions.SetLineInfo);
-            foreach (var item in document.Descendants().Where(e => e.Name.LocalName is "PackageReference" or "FrameworkReference" or "GlobalPackageReference"))
-                context.At(Rule, At(file, text, ((IXmlLineInfo)item).LineNumber), $"{path}: {item.Name.LocalName} {item.Attribute("Include")?.Value}");
-            if (path.EndsWith(".csproj", System.StringComparison.Ordinal) && document.Root?.Attribute("Sdk")?.Value != "Microsoft.NET.Sdk")
-                context.At(Rule, At(file, text, 1), $"{path}: Aml.Core builds on Microsoft.NET.Sdk alone");
-        }
+        return underSource.Concat(files.SelectMany(f => Taken(repo, f.Path, f.File)));
     }
 
-    private static Location At(AdditionalText file, SourceText text, int line) => Report.At(file, text, text.Lines[line - 1].Start);
+    private static IEnumerable<Finding> Taken(Repository repo, string path, AdditionalText file)
+    {
+        var text = file.GetText(repo.Cancellation)!;
+        var document = XDocument.Parse(text.ToString(), LoadOptions.SetLineInfo);
+        var references = document.Descendants().Where(e => References.Contains(e.Name.LocalName) && !IsLinter(e))
+            .Select(e => (Place.OfLine(file, text, ((IXmlLineInfo)e).LineNumber), $"{path}: {e.Name.LocalName} {e.Attribute("Include")?.Value}"));
+        return path == CoreProject && document.Root?.Attribute("Sdk")?.Value != "Microsoft.NET.Sdk"
+            ? references.Append((Place.OfLine(file, text, 1), $"{path}: Aml.Core builds on Microsoft.NET.Sdk alone"))
+            : references;
+    }
+
+    private static bool IsLinter(XElement item) => item.Attribute("Include")?.Value == "SonarAnalyzer.CSharp" && item.Attribute("PrivateAssets")?.Value == "all";
 }

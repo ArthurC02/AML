@@ -24,6 +24,8 @@ public class DecisionTotalityTests
 
     private sealed record Cell(Kind Kind, string ProfileName, Level Gender, CustomerDob CustomerDob, ProfileDob ProfileDob, Level Nationality, Level Document, News News)
     {
+        public bool WithDocuments => Document != Level.Missing;
+
         public override string ToString() =>
             $"{Kind}, profile name {ProfileName}, gender {Gender}, customer DOB {CustomerDob}, profile DOB {ProfileDob}, nationality {Nationality}, document {Document}, news {News}";
     }
@@ -73,13 +75,21 @@ public class DecisionTotalityTests
             : null);
     }
 
-    private static IdentityResult Decide(Cell c)
+    private static IdentityResult Decide(Cell c) => IdentityDecisionPolicy.Decide(Subject(c), Profile(c), Articles(c), new DateOnly(2026, 12, 3));
+
+    private static ScreenedSubject Subject(Cell c)
     {
         var legal = c.Kind is Kind.LegalPersonAndEntityRecord or Kind.LegalPersonAndPersonRecord;
-        var entityRecord = c.Kind is Kind.LegalPersonAndEntityRecord or Kind.PersonAndEntityRecord;
-        var withDocuments = c.Document != Level.Missing;
-        var differs = c.Document == Level.Differs;
         PartialDate? customerDob = c.CustomerDob switch { CustomerDob.Full => new(1980, 5, 20), CustomerDob.YearOnly => new(1980), _ => null };
+        return new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, customerDob, ["TW"],
+            c.WithDocuments ? new Document("TW_NATIONAL_ID", ValidId) : null, null,
+            legal && c.WithDocuments ? new FieldValue(ValidNumber, ValueState.Present) : null, null, [], [], PartyType: legal ? "法人" : null);
+    }
+
+    private static SourceProfile Profile(Cell c)
+    {
+        var entityRecord = c.Kind is Kind.LegalPersonAndEntityRecord or Kind.PersonAndEntityRecord;
+        var differs = c.Document == Level.Differs;
         IReadOnlyList<PartialDate> profileDobs = c.ProfileDob switch
         {
             ProfileDob.Same => [new(1980, 5, 20)],
@@ -87,17 +97,14 @@ public class DecisionTotalityTests
             ProfileDob.MoreThanTwoYearsOff => [new(1950, 1, 1)],
             _ => [],
         };
-        var s = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, customerDob, ["TW"],
-            withDocuments ? new Document("TW_NATIONAL_ID", ValidId) : null, null,
-            legal && withDocuments ? new FieldValue(ValidNumber, ValueState.Present) : null, null, [], [], PartyType: legal ? "法人" : null);
-        IReadOnlyList<Document>? documents = withDocuments
+        IReadOnlyList<Document>? documents = c.WithDocuments
             ? [new Document("TW_NATIONAL_ID", differs ? OtherValidId : ValidId), new Document("REGISTRATION_NUMBER", differs ? OtherValidNumber : ValidNumber, "TW") { TypeAsWritten = "統一編號" }]
             : null;
-        var p = new SourceProfile(ProfileKey.Of("DJ:1"), c.Gender switch { Level.Agrees => Gender.Male, Level.Differs => Gender.Female, _ => null }, [c.ProfileName],
+        return new SourceProfile(ProfileKey.Of("DJ:1"), c.Gender switch { Level.Agrees => Gender.Male, Level.Differs => Gender.Female, _ => null }, [c.ProfileName],
             profileDobs, c.Nationality switch { Level.Agrees => ["TW"], Level.Differs => ["JP"], _ => [] }, [],
             [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [], documents, RecordType: entityRecord ? "Entity" : "Person");
-        IReadOnlyList<NewsItem> news = c.News == News.None ? []
-            : [new NewsItem(new("1"), "DOC1", "標題", "某報", new PartialDate(2020, 1, 1), $"{c.ProfileName}（{(c.News == News.StatedAgeAgrees ? 39 : 60)}歲）涉嫌詐欺。")];
-        return IdentityDecisionPolicy.Decide(s, p, news, new DateOnly(2026, 12, 3));
     }
+
+    private static IReadOnlyList<NewsItem> Articles(Cell c) => c.News == News.None ? []
+        : [new NewsItem(new("1"), "DOC1", "標題", "某報", new PartialDate(2020, 1, 1), $"{c.ProfileName}（{(c.News == News.StatedAgeAgrees ? 39 : 60)}歲）涉嫌詐欺。")];
 }

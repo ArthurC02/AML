@@ -51,9 +51,9 @@ public static partial class PdfText
     {
         var lines = text.Split('\n');
         if (FullLineWidth(lines) is not { } full) return text;
-        var sb = new System.Text.StringBuilder(lines[0]);
-        for (var i = 1; i < lines.Length; i++) AppendLine(sb, lines[i - 1], lines[i], full);
-        return sb.ToString();
+        var unwrapped = new UnwrappedLines(lines[0], full);
+        foreach (var line in lines.Skip(1)) unwrapped.Add(line);
+        return unwrapped.ToString();
     }
 
     private static double? FullLineWidth(string[] lines)
@@ -64,18 +64,28 @@ public static partial class PdfText
         return widths[(int)(widths.Count * 0.8)] * 0.8;
     }
 
-    private static void AppendLine(System.Text.StringBuilder sb, string previous, string line, double full)
+    private sealed class UnwrappedLines(string first, double full)
     {
-        string prev = previous.TrimEnd(), next = line.TrimStart();
-        if (Width(prev) < full || next.Length == 0 || SentenceEnd().IsMatch(prev) || ListItem().IsMatch(next))
+        private readonly System.Text.StringBuilder text = new(first);
+        private string previous = first;
+
+        public void Add(string line)
         {
-            sb.Append('\n').Append(line);
-            return;
+            string prev = previous.TrimEnd(), next = line.TrimStart();
+            if (Width(prev) < full || next.Length == 0 || SentenceEnd().IsMatch(prev) || ListItem().IsMatch(next)) text.Append('\n').Append(line);
+            else Join(prev, next);
+            previous = line;
         }
-        sb.Length -= previous.Length - prev.Length;
-        char a = prev[^1], b = next[0];
-        var space = char.IsAsciiLetterOrDigit(a) && char.IsAsciiLetterOrDigit(b) && !(char.IsAsciiDigit(a) && char.IsAsciiDigit(b));
-        sb.Append(space ? " " : "").Append(next);
+
+        private void Join(string prev, string next)
+        {
+            text.Length -= previous.Length - prev.Length;
+            char a = prev[^1], b = next[0];
+            var space = char.IsAsciiLetterOrDigit(a) && char.IsAsciiLetterOrDigit(b) && !(char.IsAsciiDigit(a) && char.IsAsciiDigit(b));
+            text.Append(space ? " " : "").Append(next);
+        }
+
+        public override string ToString() => text.ToString();
     }
 
     private static int Width(string line) =>

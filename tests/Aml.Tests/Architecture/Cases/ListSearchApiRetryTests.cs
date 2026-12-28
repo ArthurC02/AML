@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Aml.Services.Cases.Intake;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -32,10 +33,7 @@ public sealed class ListSearchApiRetryTests(ApiHost api) : IClassFixture<ApiHost
     {
         var ct = TestContext.Current.CancellationToken;
         var logs = new ErrorLogs();
-        await using var changing = api.WithWebHostBuilder(b => b
-            .ConfigureTestServices(s => s.AddSingleton<ILoggerProvider>(logs).AddSingleton<Services.Ports.IListStore>(sp =>
-                new AlwaysChangingStore(ActivatorUtilities.CreateInstance<Infra.PartiesAndLists.Persistence.ListStore>(sp)))
-                .Configure<Microsoft.AspNetCore.TestHost.TestServerOptions>(o => o.PreserveExecutionContext = true)));
+        await using var changing = WithAChangingList(logs);
         using var http = changing.CreateClient();
         using var platformUnavailable = new FlowMeasurements("aml.platform.unavailable");
         using var analyses = new FlowMeasurements("aml.analyses");
@@ -43,30 +41,35 @@ public sealed class ListSearchApiRetryTests(ApiHost api) : IClassFixture<ApiHost
         using var created = await http.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-changing", triggerEventId = "e-plain", files }, ct);
         var caseId = await CaseIdAsync(created, ct);
 
-        async Task Unavailable(HttpResponseMessage r)
-        {
-            Assert.Equal(HttpStatusCode.ServiceUnavailable, r.StatusCode);
-            Assert.Equal(["1"], r.Headers.GetValues("Retry-After"));
-            Assert.Equal("/api/v1/codes/LIST_CHANGING", (await r.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("type").GetString());
-        }
-
-        using (var r = await http.PostAsJsonAsync("/api/v1/profiles/search", new { name = "林志豪" }, ct)) await Unavailable(r);
-        using (var r = await http.PostAsync("/api/v1/cases", Form(files, ("subjectRef", "s-changing"), ("triggerEventId", "e-form"), ("searchList", "true")), ct)) await Unavailable(r);
-        using (var r = await http.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-changing", triggerEventId = "e-json", files, searchList = true }, ct)) await Unavailable(r);
-        using (var r = await http.PostAsync($"/api/v1/cases/{caseId}/analyses", Form(files, ("searchList", "true")), ct)) await Unavailable(r);
+        using (var r = await http.PostAsJsonAsync("/api/v1/profiles/search", new { name = "林志豪" }, ct)) await Unavailable(r, ct);
+        using (var r = await http.PostAsync("/api/v1/cases", Form(files, ("subjectRef", "s-changing"), ("triggerEventId", "e-form"), ("searchList", "true")), ct)) await Unavailable(r, ct);
+        using (var r = await http.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-changing", triggerEventId = "e-json", files, searchList = true }, ct)) await Unavailable(r, ct);
+        using (var r = await http.PostAsync($"/api/v1/cases/{caseId}/analyses", Form(files, ("searchList", "true")), ct)) await Unavailable(r, ct);
         using (var r = await http.PostAsJsonAsync("/api/v1/batches", new[] { new { subjectRef = "s-changing", triggerEventId = "e-batch", files, searchList = true } }, ct))
-            await Unavailable(r);
+            await Unavailable(r, ct);
         Assert.Empty(logs.Errors);
         Assert.Empty(platformUnavailable.Seen);
         Assert.Single(analyses.Seen);
+    }
+
+    private WebApplicationFactory<Program> WithAChangingList(ErrorLogs logs) => api.WithWebHostBuilder(b => b
+        .ConfigureTestServices(s => s.AddSingleton<ILoggerProvider>(logs).AddSingleton<Services.Ports.IListStore>(sp =>
+            new AlwaysChangingStore(ActivatorUtilities.CreateInstance<Infra.PartiesAndLists.Persistence.ListStore>(sp)))
+            .Configure<TestServerOptions>(o => o.PreserveExecutionContext = true)));
+
+    private static async Task Unavailable(HttpResponseMessage r, CancellationToken ct)
+    {
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, r.StatusCode);
+        Assert.Equal(["1"], r.Headers.GetValues("Retry-After"));
+        Assert.Equal("/api/v1/codes/LIST_CHANGING", (await r.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("type").GetString());
     }
 
     private sealed class AlwaysChangingStore(Services.Ports.IListStore inner) : Services.Ports.IListStore
     {
         private long _version;
 
-        public Task<(Services.Ports.ListProfileRecord Current, bool Changed)> CaptureAsync(ProfileId profileId, string contentHash, string sourceText,
-            DateTimeOffset now, CancellationToken ct) => inner.CaptureAsync(profileId, contentHash, sourceText, now, ct);
+        public Task<(Services.Ports.ListProfileRecord Current, bool Changed)> CaptureAsync(Services.Ports.ListProfileContent profile, DateTimeOffset now, CancellationToken ct) =>
+            inner.CaptureAsync(profile, now, ct);
 
         public Task<IReadOnlyList<Services.Ports.ListProfileRecord>> LatestAsync(CancellationToken ct) => inner.LatestAsync(ct);
 

@@ -11,28 +11,26 @@ internal static class EvidenceSentences
     internal const float Answered = .01f;
     private const string Suspect = "PER-Suspect";
 
-    internal static List<(int Person, int SentenceIndex)>? Of(IReadOnlyList<string> lines, IReadOnlyList<TaggedEntity> people, IReadOnlyList<Question> q,
-        IReadOnlyList<IReadOnlyDictionary<string, float>> raw, IReadOnlyDictionary<(string Form, string Sentence), float[]> context)
+    internal static List<(int Person, int SentenceIndex)>? Of(EventRoster roster, IReadOnlyDictionary<(string Form, string Sentence), float[]> context)
     {
-        if (q.Count != raw.Count) return null;
+        if (roster.Questions.Count != roster.Answers.Count) return null;
+        var (lines, people) = (roster.Sentences, roster.Entities);
         var phase = CasePhases.Of(lines, people);
-        var index = q.Select((u, i) => (u, i)).ToLookup(t => t.u.Sentence);
+        var asked = roster.Questions.Zip(roster.Answers).ToLookup(t => t.First.Sentence);
         var written = lines.CountBy(l => l).ToDictionary();
         return [.. Enumerable.Range(0, lines.Count).Where(j => written[lines[j]] == 1)
-            .SelectMany(j => Persons(lines[j], phase[j], people, [.. index[lines[j]]], raw, context).Select(a => (a, j)))];
+            .Where(j => phase[j] > 0 || Triggered(lines[j]) || asked[lines[j]].Any(t => HasAnswer(t.First, t.Second, context)))
+            .SelectMany(j => Persons(lines[j], people, [.. asked[lines[j]].Select(t => t.First.Entity)]).Select(a => (a, j)))];
     }
 
-    private static IEnumerable<int> Persons(string line, int phase, IReadOnlyList<TaggedEntity> people, (Question u, int i)[] asked,
-        IReadOnlyList<IReadOnlyDictionary<string, float>> raw, IReadOnlyDictionary<(string Form, string Sentence), float[]> context)
-    {
-        var pool = Enumerable.Range(0, people.Count).Where(a => people[a].Role == Suspect || asked.Any(t => t.u.Entity == a)).ToArray();
-        var kinds = SentenceMarks.Kinds;
-        var triggered = EventTriggers.Placed(line).Any(t => kinds.Contains(t.Type.ToString()));
-        var answered = asked.Any(t => EventLabels.All.Any(h => raw[t.i].GetValueOrDefault(h) >= Answered)
-            || (context.TryGetValue((t.u.Form, t.u.Sentence), out var extra) && extra.Take(EventLabels.All.Count).Any(v => v >= Answered)));
-        if (pool.Length == 0 || !(triggered || answered || phase > 0)) return [];
-        return pool.Where(a => asked.Any(t => t.u.Entity == a) || Named(line, people[a]));
-    }
+    private static bool Triggered(string line) => EventTriggers.Placed(line).Any(t => SentenceMarks.Kinds.Contains(t.Type.ToString()));
+
+    private static bool HasAnswer(Question q, IReadOnlyDictionary<string, float> answer, IReadOnlyDictionary<(string Form, string Sentence), float[]> context) =>
+        EventLabels.All.Any(h => answer.GetValueOrDefault(h) >= Answered)
+            || (context.TryGetValue((q.Form, q.Sentence), out var extra) && extra.Take(EventLabels.All.Count).Any(v => v >= Answered));
+
+    private static IEnumerable<int> Persons(string line, IReadOnlyList<TaggedEntity> people, HashSet<int> asked) =>
+        Enumerable.Range(0, people.Count).Where(a => asked.Contains(a) || (people[a].Role == Suspect && Named(line, people[a])));
 
     private static bool Named(string line, TaggedEntity person) =>
         person.Forms.Where(f => f.Length > 1).Any(f => Regex.IsMatch(line, Regex.Escape(f), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));

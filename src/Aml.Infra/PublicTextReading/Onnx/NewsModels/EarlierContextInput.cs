@@ -4,17 +4,17 @@ internal static class EarlierContextInput
 {
     private const int MaxQuestion = 280, MaxInput = 320, MaxEarlier = 120;
 
-    internal static (int[] Ids, int Segment)? Assemble(BertWordPiece tokenizer, string form, string sentence, string earlier)
+    internal static (int[] Ids, int Segment)? Assemble(EncoderInput question, Func<EncoderInput> earlier)
     {
-        var (ids, types) = EventQuery.Input(tokenizer, form, sentence);
-        var cut = Array.IndexOf(types, 1L);
+        var ids = question.Ids;
+        var cut = Array.IndexOf(question.Types, 1L);
         if (cut < 2 || ids.Length > MaxQuestion) return null;
-        var (before, beforeTypes) = EventQuery.Input(tokenizer, form, earlier);
-        var words = Crop(before[Array.IndexOf(beforeTypes, 1L)..^1], Math.Min(MaxEarlier, MaxInput - ids.Length - 1));
+        var before = earlier();
+        var words = Crop(before.Ids[Array.IndexOf(before.Types, 1L)..^1], Math.Min(MaxEarlier, MaxInput - ids.Length - 1));
         var open = Array.LastIndexOf(words, EventQuery.MentionOpen);
         if (open > Array.LastIndexOf(words, EventQuery.MentionClose)) words = words[..open];
         if (words.Length == 0) return null;
-        return ([.. ids.Take(cut).Concat(words).Append(tokenizer.Separator).Concat(ids.Skip(cut)).Select(x => (int)x)], cut + words.Length + 1);
+        return ([.. ids.Take(cut).Concat(words).Append(ids[^1]).Concat(ids.Skip(cut)).Select(x => (int)x)], cut + words.Length + 1);
     }
 
     private static long[] Crop(long[] words, int room)

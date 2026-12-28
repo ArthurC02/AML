@@ -148,10 +148,12 @@ public sealed class EventEvidenceFilesTests : IDisposable
         Assert.StartsWith(message, Assert.Throws<InvalidDataException>(() => EventEvidenceDirectory.Check(Evidence, PairHashes)).Message);
     }
 
+    private (int[] Ids, int Segment)? InEarlierContext(string sentence, string earlier) => EarlierContextInput.Assemble(EventQuery.Input(tokenizer, "王大明", sentence), () => EventQuery.Input(tokenizer, "王大明", earlier));
+
     [Fact]
     public void The_earlier_words_go_between_the_form_and_the_sentence_with_a_separator_after_them()
     {
-        var input = EarlierContextInput.Assemble(tokenizer, "王大明", "案起訴。", "王大明遭起訴。");
+        var input = InEarlierContext("案起訴。", "王大明遭起訴。");
 
         Assert.Equal([4, 6, 7, 8, 5, 1, 6, 7, 8, 2, 9, 10, 11, 12, 5, 13, 10, 11, 12, 5], input!.Value.Ids);
         Assert.Equal(15, input.Value.Segment);
@@ -160,7 +162,7 @@ public sealed class EventEvidenceFilesTests : IDisposable
     [Fact]
     public void A_cropped_earlier_text_ends_before_a_form_whose_closing_marker_was_cut()
     {
-        var input = EarlierContextInput.Assemble(tokenizer, "王大明", new string('案', 274), "王大明" + new string('案', 33) + "王大明");
+        var input = InEarlierContext(new string('案', 274), "王大明" + new string('案', 33) + "王大明");
 
         Assert.Equal([1, 6, 7, 8, 2, .. Enumerable.Repeat(13, 33)], input!.Value.Ids[5..43]);
         Assert.Equal(5 + 38 + 1, input.Value.Segment);
@@ -172,5 +174,5 @@ public sealed class EventEvidenceFilesTests : IDisposable
     [InlineData(274, "", false)]
     [InlineData(274, "王大明遭起訴。", true)]
     public void A_question_over_280_tokens_or_no_earlier_words_gives_no_input(int sentence, string earlier, bool given) =>
-        Assert.Equal(given, EarlierContextInput.Assemble(tokenizer, "王大明", new string('案', sentence), earlier) is not null);
+        Assert.Equal(given, InEarlierContext(new string('案', sentence), earlier) is not null);
 }

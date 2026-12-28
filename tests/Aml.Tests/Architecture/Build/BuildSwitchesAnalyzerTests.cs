@@ -11,11 +11,13 @@ public class BuildSwitchesAnalyzerTests
     private const string Reference = "<ProjectReference Include=\"$(MSBuildThisFileDirectory)build/Aml.Analyzers/Aml.Analyzers.csproj\" OutputItemType=\"Analyzer\" />";
     private const string Props = "<Project><ItemGroup Condition=\"" + Condition + "\">" + Reference + "</ItemGroup></Project>";
 
-    private static readonly Switches Switches = Switches.Read(new RuleFile("/repo/" + Repository.RulesFolder + BuildSwitchesAnalyzer.RuleFileName, SourceText.From(
+    private static readonly string[] Configs = [".editorconfig", "src/Aml.Core/Cases/.editorconfig", "src/Aml.Core/x.globalconfig"];
+    private static readonly Switches Switches = new(new RuleFile("/repo/" + Repository.RulesFolder + BuildSwitchesAnalyzer.RuleFileName, SourceText.From(
         "reference build/Aml.Analyzers/Aml.Analyzers.csproj\ncondition " + Condition + "\nsetting RunAnalyzers\n"
-        + "quiet NoWarn\nquiet WarningsNotAsErrors\nid AML\nid AD0001\n"
+        + "quiet NoWarn\nquiet WarningsNotAsErrors\nid AML\nid AD0001\nid S104\nid S138\noff src/Table.cs S104 one table\n"
         + "subset AmlTestModule\nsubset _AmlTestSubset tests/Aml.Tests/Aml.Tests.csproj\n")));
     private const string SubsetOnly = ": only harness/mutate.ps1 chooses a subset build of the tests";
+    private const string ErrorAlone = ": it stays an error, but for a file with an off row in build-switches.txt";
 
     [Theory]
     [InlineData("src/Aml.Api/Aml.Api.csproj", "<Target Name=\"T\"><MSBuild Projects=\"a.csproj\" Properties=\"X=1;AmlTestModule = Cases\" /></Target>", "sets AmlTestModule")]
@@ -34,6 +36,36 @@ public class BuildSwitchesAnalyzerTests
     [InlineData(".editorconfig", "root = true\n[*.cs]\nindent_size = 4\n", 0, null)]
     public void No_analyzer_config_names_a_subset_property(string path, string text, int line, string? name) =>
         Assert.Equal(name is null ? [] : [(line, $"{path}: names build_property.{name}{SubsetOnly}")], BuildSwitchesAnalyzer.Find(path, text, Switches));
+
+    [Theory]
+    [InlineData("[src/**.cs]\ndotnet_diagnostic.AML0023.severity = none", "AML0023 to none")]
+    [InlineData("[src/A.cs]\n  DotNet_Diagnostic.s104.Severity=Silent  ", "s104 to Silent")]
+    [InlineData("[build/**.cs]\ndotnet_diagnostic.S138.severity : suggestion # later", "S138 to suggestion")]
+    [InlineData("[*.cs] ; all\ndotnet_diagnostic.S138.severity = warning ; error", "S138 to warning")]
+    [InlineData("[*.cs]\rdotnet_diagnostic.aml0001.severity = default", "aml0001 to default")]
+    [InlineData("is_global = true\ndotnet_diagnostic.S104.severity = none", "S104 to none")]
+    [InlineData("[tests/**.cs]\ndotnet_diagnostic.S104.severity = Error # a limit", null)]
+    [InlineData("[*.cs]\n# dotnet_diagnostic.S104.severity = none", null)]
+    [InlineData("[*.cs]\ndotnet_diagnostic.S1048.severity = none", null)]
+    public void An_analyzer_config_sets_a_rule_of_ours_to_error_alone(string text, string? set) =>
+        Assert.All(Configs, path =>
+            Assert.Equal(set is null ? [] : [(2, $"{path}: sets {set}{ErrorAlone}")], BuildSwitchesAnalyzer.Find(path, text, Switches)));
+
+    [Theory]
+    [InlineData(".editorconfig", "src/Table.cs", "S104", false)]
+    [InlineData(".editorconfig", "src/Table.cs", "S138", true)]
+    [InlineData(".editorconfig", "src/*.cs", "S104", true)]
+    [InlineData("src/.editorconfig", "src/Table.cs", "S104", true)]
+    public void An_off_row_lets_off_its_one_file_and_rule_in_the_root_config(string path, string section, string id, bool fails) =>
+        Assert.Equal(fails ? [(2, $"{path}: sets {id} to none{ErrorAlone}")] : [],
+            BuildSwitchesAnalyzer.Find(path, $"[{section}]\ndotnet_diagnostic.{id}.severity = none", Switches));
+
+    [Theory]
+    [InlineData(".editorconfig", "root = true", false)]
+    [InlineData("src/Aml.Core/.editorconfig", "root = false", false)]
+    [InlineData("src/Aml.Core/.editorconfig", " Root : TRUE # own", true)]
+    public void No_nested_analyzer_config_drops_the_sections_of_the_root(string path, string text, bool fails) =>
+        Assert.Equal(fails ? [(1, $"{path}: root = true drops the severities the root .editorconfig sets")] : [], BuildSwitchesAnalyzer.Find(path, text, Switches));
 
     [Theory]
     [InlineData("<RunAnalyzers>false</RunAnalyzers>", "RunAnalyzers can switch the analyzers off")]
@@ -74,12 +106,13 @@ public class BuildSwitchesAnalyzerTests
             BuildSwitchesAnalyzer.Find("Directory.Build.rsp", "-p:Configuration=Debug", Switches));
 
     [Theory]
-    [InlineData("[System.Diagnostics.CodeAnalysis." + Name + "(\"Design\", \"CA1001\", Justification = \"x\")] class C { }", "1 CA1001")]
-    [InlineData("class C\n{\n    [" + Name + "(\n        \"Design\",\n        \"AML0009\")]\n    void M() { }\n}", "3 AML0009")]
-    [InlineData("using S = System.Diagnostics.CodeAnalysis." + Name + "Attribute;\n[S(\"Design\", \"AML\" + \"0009\")] class C { }", "1 ")]
-    [InlineData("[assembly: Unconditional" + Name + "(\"Trimming\", \"IL2026\")]", "1 IL2026")]
-    public void Each_naming_of_the_suppression_attribute_is_found_with_the_id_it_names(string source, string expected) =>
-        Assert.Equal([expected], BuildSwitchesAnalyzer.Suppressions(source).Select(s => $"{s.Line} {s.Id}"));
+    [InlineData("[System.Diagnostics.CodeAnalysis." + Name + "(\"Design\", \"CA1001\", Justification = \"x\")] class C { }", "1 CA1001 True")]
+    [InlineData("class C\n{\n    [" + Name + "(\n        \"Design\",\n        \"AML0009\")]\n    void M() { }\n}", "3 AML0009 False")]
+    [InlineData("[" + Name + "(\"Design\", \"AML0023\", Justification = \"\")] class C { }", "1 AML0023 False")]
+    [InlineData("using S = System.Diagnostics.CodeAnalysis." + Name + "Attribute;\n[S(\"Design\", \"AML\" + \"0009\")] class C { }", "1  False")]
+    [InlineData("[assembly: Unconditional" + Name + "(\"Trimming\", \"IL2026\")]", "1 IL2026 False")]
+    public void Each_naming_of_the_suppression_attribute_is_found_with_the_id_it_names_and_whether_it_gives_a_reason(string source, string expected) =>
+        Assert.Equal([expected], BuildSwitchesAnalyzer.Suppressions(source).Select(s => $"{s.Line} {s.Id} {s.HasReason}"));
 
     [Theory]
     [InlineData("src/Aml.Core/Aml.Core.csproj", true)]

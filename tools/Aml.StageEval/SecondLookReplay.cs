@@ -122,9 +122,7 @@ internal static class SecondLookReplay
         var differences = new List<Difference>();
         var calls = person.Asked.Select(c => c with { Passage = TextFolding.ForReading(c.Passage) }).ToArray();
         var plan = SecondLook.Plan([new(person.Text, person.B, person.A, person.A)], person.Forms).Single();
-        Exception? failure = null;
-        var (proposal, entry) = plan is null ? default
-            : await SecondLook.ReadAsync(plan, embedding, Ask, CancellationToken.None, ex => failure = ex);
+        var (proposal, entry, failure) = plan is null ? default : await SecondLook.ReadAsync(plan, embedding, Ask, CancellationToken.None);
         if (failure is not null) throw new InvalidOperationException("Second look failed during replay.", failure);
         return new(person.Set, person.Doc, person.Pid, person.First, proposal, person.Standing, entry?.Stage, questions, differences);
 

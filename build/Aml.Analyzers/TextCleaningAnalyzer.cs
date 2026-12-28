@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
@@ -7,11 +6,9 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace Aml.Analyzers;
 
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class TextCleaningAnalyzer : DiagnosticAnalyzer
+public sealed class TextCleaningAnalyzer() : RepositoryAnalyzer("AML0011", "Text cleaning outside its module")
 {
-    public const string Id = "AML0011";
-    public const string RuleFileName = "text-cleaning.txt";
-    private static readonly DiagnosticDescriptor Rule = Report.Rule(Id, "Text cleaning outside its module");
+    private const string RuleFileName = "text-cleaning.txt";
 
     private static readonly (string Rule, Regex Pattern)[] ForbiddenCode =
     [
@@ -29,50 +26,32 @@ public sealed class TextCleaningAnalyzer : DiagnosticAnalyzer
         0xFF10, 0xFF19, 0xFF21, 0xFF3A, 0xFF41, 0xFF5A, 0xFF01, 0xFF1F, 0x00B7, 0x2027, 0x30FB, 0xFF65, 0x3400, 0x9FFF,
     }.Select(c => (char)c));
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule);
-
-    public override void Initialize(AnalysisContext context)
+    protected override IEnumerable<Finding> Findings(Repository repo)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.RegisterCompilationAction(Report.Guarded(Rule, Analyze));
-    }
-
-    private static void Analyze(CompilationAnalysisContext context, Repository repo)
-    {
-        if (!repo.IsProduct) return;
+        if (!repo.IsProduct) return [];
         var rules = repo.Rules(RuleFileName);
         rules.OnlyKeys("module", "allow");
-        var module = new HashSet<string>(rules.Values("module"), StringComparer.Ordinal);
-        var allows = rules.Keyed("allow").Select(a => (a.Row, Allowance: rules.Split(a.Row, a.Value, " "))).ToList();
+        var allows = rules.Keyed("allow").Select(a => (a.Row, Allowance: rules.Split(a, " "))).ToList();
         var allowed = new HashSet<(string File, string Rule)>(allows.Select(a => a.Allowance));
-        var compiled = new HashSet<string>(repo.Sources(repo.Project).Select(f => f.Path), StringComparer.Ordinal);
-        foreach (var (path, tree) in repo.Sources(repo.Project).Where(f => !module.Contains(f.Path)))
-            foreach (var (index, message) in Violations(path, tree.GetText(context.CancellationToken).ToString(), allowed))
-                context.At(Rule, Report.At(tree, index), message);
-        foreach (var (row, path) in rules.Keyed("module").Concat(allows.Select(a => (a.Row, a.Allowance.Before))).Where(r => repo.Missing(r.Item2, compiled)))
-            context.At(Rule, rules.At(row), $"{RuleFileName}: {path}: no such file: update its row");
-        foreach (var (row, _) in allows.Where(a => !ForbiddenCode.Any(f => f.Rule == a.Allowance.After)
-            && !(a.Allowance.After.Length == 1 && ForbiddenCharacters.Contains(a.Allowance.After[0]))))
-            context.At(Rule, rules.At(row), $"{RuleFileName}: no rule of this name or character: {row.Text}");
+        var missing = rules.Keyed("module").Concat(allows.Select(a => (a.Row, a.Allowance.Before))).Where(r => repo.Missing(r.Item2))
+            .Select(r => (rules.At(r.Item1), $"{RuleFileName}: {r.Item2}: no such file: update its row"));
+        var unknown = allows.Where(a => !IsRule(a.Allowance.After)).Select(a => (rules.At(a.Row), $"{RuleFileName}: no rule of this name or character: {a.Row.Text}"));
+        return repo.Sources().Where(f => !rules.Values("module").Contains(f.Path))
+            .SelectMany(f => Violations(f.Path, repo.Text(f.Tree), allowed), (f, v) => (Place.Of(f.Tree, v.Index), v.Message)).Concat(missing).Concat(unknown);
     }
 
-    public static (string File, string Rule) Allowance(string value)
-    {
-        var space = value.IndexOf(' ');
-        return (value.Substring(0, space), value.Substring(space + 1).Trim());
-    }
+    private static bool IsRule(string name) => ForbiddenCode.Any(f => f.Rule == name) || (name.Length == 1 && ForbiddenCharacters.Contains(name[0]));
 
     public static IEnumerable<(int Index, string Message)> Violations(string path, string text, ISet<(string File, string Rule)> allowed)
     {
         var code = CSharpText.Mask(text);
-        foreach (var (rule, pattern) in ForbiddenCode.Where(f => !allowed.Contains((path, f.Rule))))
-            foreach (Match m in pattern.Matches(code))
-                yield return (m.Index, $"{path}: {rule}: {m.Value}");
-        foreach (Match m in CSharpText.NonCode.Matches(text))
-            if (m.Value[0] == '\'' && Decode(m.Value.Substring(1, m.Value.Length - 2)) is { } c && ForbiddenCharacters.Contains(c)
-                && !allowed.Contains((path, c.ToString())))
-                yield return (m.Index, $"{path}: {m.Value} (U+{(int)c:X4})");
+        var characters = from m in CSharpText.NonCode.All(text)
+                         where m.Value[0] == '\''
+                         let c = Decode(m.Value.Substring(1, m.Value.Length - 2))
+                         where c is not null && ForbiddenCharacters.Contains(c.Value) && !allowed.Contains((path, c.Value.ToString()))
+                         select (m.Index, $"{path}: {m.Value} (U+{(int)c.Value:X4})");
+        return ForbiddenCode.Where(f => !allowed.Contains((path, f.Rule)))
+            .SelectMany(f => f.Pattern.All(code), (f, m) => (m.Index, $"{path}: {f.Rule}: {m.Value}")).Concat(characters);
     }
 
     private static char? Decode(string body)

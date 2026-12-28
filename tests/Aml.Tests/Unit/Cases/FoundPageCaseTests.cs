@@ -57,7 +57,7 @@ public class FoundPageCaseTests
     {
         const string url = "https://news.example.com/a";
         var id = DocumentId.Of(url);
-        var reading = DocumentReadings.Read(id, text, null, []);
+        var reading = DocumentReadings.Read(new(id, text), null, []);
         return new DocumentRecord(id, url, DocumentStatus.Read, DateTimeOffset.UnixEpoch, FinalUrl: url, MediaType: "text/html",
             FetchedAt: DateTimeOffset.UnixEpoch, ContentHash: DocumentSnapshots.TextHash(text), Text: text, Persons: reading.Persons, OtherEvents: reading.OtherEvents);
     }

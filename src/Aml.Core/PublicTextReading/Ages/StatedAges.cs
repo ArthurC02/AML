@@ -21,13 +21,12 @@ internal static class StatedAges
         var (any, full) = (SentenceAges.AgeSearch.Of(names, fullFormsOnly: false), SentenceAges.AgeSearch.Of(names, fullFormsOnly: true));
         var (closed, unread, fullForms) = (new List<StatedAge>(), new List<StatedAge>(), new List<StatedAge>());
         var (invalid, holdsUnread) = (0, false);
-        var readings = CjkText.Sentences(TextFolding.ForReading(text)).Select(sentence => (Sentence: sentence, First: SentenceAges.ReadAll(sentence, any)));
-        foreach (var (sentence, first) in readings.Where(r => r.First is not null).Select(r => (r.Sentence, r.First!)))
+        foreach (var first in CjkText.Sentences(TextFolding.ForReading(text)).Select(sentence => SentenceAges.ReadAll(sentence, any)).OfType<SentenceAges.SentenceReading>())
         {
             closed.AddRange(first.Closed);
             unread.AddRange(first.Unread);
             (invalid, holdsUnread) = (invalid + first.InvalidAges, holdsUnread || first.HoldsUnreadAge);
-            fullForms.AddRange(SentenceAges.ReadAgain(sentence, full, first));
+            fullForms.AddRange(SentenceAges.ReadAgain(full, first));
         }
         return new([.. closed, .. unread], fullForms, invalid, holdsUnread);
     }

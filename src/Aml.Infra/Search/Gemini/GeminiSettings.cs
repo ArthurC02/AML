@@ -14,7 +14,8 @@ public sealed record GeminiSettings(string? ApiKey, string Model, Uri BaseUrl, T
 
     public override string ToString() => $"GeminiSettings {{ Model = {Model}, BaseUrl = {BaseUrl}, Timeout = {Timeout} }}";
 
-    public static GeminiSettings? Read(string? provider, string? apiKey, string? model, string? baseUrl, TimeSpan? timeout = null)
+    [SuppressMessage("Design", "AML0023", Justification = "Four configuration values, checked in a fixed order")]
+    public static GeminiSettings? Read(string? provider, string? apiKey, string? model, string? baseUrl)
     {
         if (apiKey is not null && string.IsNullOrWhiteSpace(apiKey)) throw new InvalidOperationException("Search:Gemini:ApiKey is set but empty.");
         if (apiKey is not null && !IsHeaderValue(apiKey)) throw new InvalidOperationException("Search:Gemini:ApiKey must be visible ASCII characters with no white space.");
@@ -27,19 +28,19 @@ public sealed record GeminiSettings(string? ApiKey, string Model, Uri BaseUrl, T
             || root.UserInfo.Length > 0 || root.Query.Length > 0 || root.Fragment.Length > 0)
             throw new InvalidOperationException("Search:Gemini:BaseUrl must be an absolute https URL without user info, query or fragment.");
         if (!root.AbsolutePath.EndsWith('/')) root = new Uri(root.GetLeftPart(UriPartial.Path) + "/");
-        return new GeminiSettings(apiKey, model, root, Checked(timeout));
+        return new GeminiSettings(apiKey, model, root, DefaultTimeout);
     }
 
     public static bool NamesVertex(string? provider) => string.Equals(provider, "vertex", StringComparison.OrdinalIgnoreCase);
 
-    public static GeminiSettings ReadVertex(string? project, string? location, string? model, TimeSpan? timeout = null)
+    public static GeminiSettings ReadVertex(string? project, string? location, string? model)
     {
         if (string.IsNullOrWhiteSpace(project)) throw new InvalidOperationException("Search:Provider is vertex but GoogleCloud:Project is not set.");
         if (!project.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '-'))
             throw new InvalidOperationException("GoogleCloud:Project must be a project id of lower-case letters, digits and '-'.");
         if (string.IsNullOrWhiteSpace(location)) throw new InvalidOperationException("Search:Provider is vertex but Search:Vertex:Location is not set.");
         RequireModel(model, "vertex", "Search:Vertex:Model");
-        return new GeminiSettings(null, model, new Uri($"https://{VertexHost(location)}/v1/projects/{project}/locations/{location}/publishers/google/"), Checked(timeout));
+        return new GeminiSettings(null, model, new Uri($"https://{VertexHost(location)}/v1/projects/{project}/locations/{location}/publishers/google/"), DefaultTimeout);
     }
 
     private static string VertexHost(string location) => location switch
@@ -58,8 +59,8 @@ public sealed record GeminiSettings(string? ApiKey, string Model, Uri BaseUrl, T
             throw new InvalidOperationException($"{setting} must be a model name of letters, digits, '.', '-' and '_'.");
     }
 
-    private static TimeSpan Checked(TimeSpan? timeout) =>
-        timeout is { } t && t <= TimeSpan.Zero ? throw new InvalidOperationException("Search:TimeoutSeconds must be above zero.") : timeout ?? DefaultTimeout;
+    public GeminiSettings Within(TimeSpan timeout) =>
+        timeout <= TimeSpan.Zero ? throw new InvalidOperationException("Search:TimeoutSeconds must be above zero.") : this with { Timeout = timeout };
 
     public static bool IsHeaderValue(string value) => value.Length > 0 && value.All(c => c is > ' ' and < '\u007f');
 }

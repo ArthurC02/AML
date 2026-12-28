@@ -23,6 +23,7 @@ public static class PersonLookupConfiguration
     }
 }
 
+[method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected services: the index, its coverage, clock and log")]
 public sealed partial class FreshPersonIndex(PersonIndex table, IJudgmentCoverage coverage, TimeProvider clock, ILogger<FreshPersonIndex> log) : IPersonIndex, IDisposable
 {
     private sealed record Read(KeyedDocuments Documents, DateTimeOffset At, JudgmentCoverage? Judgments);
@@ -69,12 +70,12 @@ public sealed partial class FreshPersonIndex(PersonIndex table, IJudgmentCoverag
         {
             var judgments = await coverage.GetAsync(limit.Token).ConfigureAwait(false);
             var documents = await table.ReadAsync(limit.Token).ConfigureAwait(false);
-            WasRead(log, documents.Skipped == 0 ? LogLevel.Information : LogLevel.Warning, documents.Rows, documents.Skipped);
+            WasRead(documents.Skipped == 0 ? LogLevel.Information : LogLevel.Warning, documents.Rows, documents.Skipped);
             return new(documents, at, judgments);
         }
         catch (Exception e)
         {
-            NotRead(log, e);
+            NotRead(e);
             throw new PersonIndexUnavailableException(e);
         }
     }
@@ -82,8 +83,8 @@ public sealed partial class FreshPersonIndex(PersonIndex table, IJudgmentCoverag
     public void Dispose() => _gate.Dispose();
 
     [LoggerMessage(Message = "Person index read: {Rows} rows, {Skipped} skipped that could not be read")]
-    private static partial void WasRead(ILogger logger, LogLevel level, int rows, int skipped);
+    private partial void WasRead(LogLevel level, int rows, int skipped);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Person index not read")]
-    private static partial void NotRead(ILogger logger, Exception e);
+    private partial void NotRead(Exception e);
 }

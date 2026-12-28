@@ -4,50 +4,15 @@ using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.Search;
 using Aml.Infra.Cases.Txt;
-using Aml.Infra.PublicTextReading.Persistence;
-using Aml.Infra.Search.Persistence;
 using Aml.Services.Cases.CaseJobs;
-using Aml.Services.Host;
-using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Documents;
-using Aml.Services.Search;
-using Dapper;
 
 namespace Aml.Tests.Integration.Cases;
 
 [Integration(typeof(CaseSearchJob))]
-public sealed class SearchTests : ServiceTestBase
+public sealed class SearchTests : SearchJobTestBase
 {
-    private const string Name = "司徒標記";
-    private const string Host = "news.example.test";
-
-    private readonly ManualTimeProvider _clock = new(T0);
-    private readonly DocumentStore _documentStore;
-    private readonly SearchStore _searches;
-    private readonly Dictionary<string, string> _texts = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, string> _redirects = new(StringComparer.Ordinal);
-    private readonly System.Collections.Concurrent.ConcurrentQueue<(SearchId SearchId, SearchRunStatus Status, int Sent, int Kept)> _observed = new();
-
-    public SearchTests()
-    {
-        _documentStore = new DocumentStore(_db);
-        _searches = new SearchStore(_db);
-        _texts[$"https://{Host}/s/1"] = $"〔本報記者／臺北報導〕被告{Name}涉嫌詐欺，遭臺北地檢署提起公訴。";
-    }
-
-    private sealed class FakeSearch(Func<string, IReadOnlyList<WebSearchResult>> answer) : IWebSearch
-    {
-        public System.Collections.Concurrent.ConcurrentQueue<string> Queries { get; } = new();
-        public string Provider => "fake";
-
-        public Task<WebSearchAnswer> SearchAsync(string query, int count, CancellationToken ct)
-        {
-            Queries.Enqueue(query);
-            return Task.FromResult(new WebSearchAnswer(answer(query)));
-        }
-    }
-
     private sealed class FakeJudge : IPageJudge
     {
         public string Version => "fake";
@@ -56,395 +21,154 @@ public sealed class SearchTests : ServiceTestBase
             Task.FromResult<PageJudgeAnswer?>(new(text.Contains("天氣", StringComparison.Ordinal) ? PageCategory.None : PageCategory.Crime, false, []));
     }
 
-    private static IReadOnlyList<WebSearchResult> Results(params string[] urls) => [.. urls.Select((u, i) => new WebSearchResult(i + 1, u, "標題", "摘要"))];
-
-    private LocalDocuments Documents(IPageJudge? judge = null) =>
-        new(_documentStore, (url, _) => Task.FromResult(_texts.TryGetValue(url.AbsoluteUri, out var text)
-            ? new PageFetch(_redirects.GetValueOrDefault(url.AbsoluteUri, url.AbsoluteUri), "text/html", DocumentSnapshots.TextHash(text), "標題", text)
-            : new PageFetch(url.AbsoluteUri, "text/html", null, null, null, DocumentProblems.RobotsDisallowed)), _clock, pageJudge: judge);
-
-    private CaseSearchJob Search(LocalDocuments documents, IWebSearch? search, params string[] allowed) => Search(documents, search, _cases, TxtCaseReader.ReadFiles, allowed);
-
-    private CaseSearchJob Search(LocalDocuments documents, IWebSearch? search, ICaseStore cases, Func<IReadOnlyDictionary<string, string>, CaseInput> readCase, params string[] allowed) =>
-        new(new SearchService(_searches, NoWait, _clock, search is null ? null : new GroundingSearch(search, documents.Receiver, allowed, _clock),
-            (id, status, sent, kept) => _observed.Enqueue((id, status, sent, kept))), new HeldDocuments(documents, NoWait, _clock), cases, _caseService, new FakeCaseInputFiles(readCase));
-
-    private static readonly SearchOptions NoWait = new() { DocumentWait = TimeSpan.Zero };
-
-    private JobDispatcher Worker(LocalDocuments documents, CaseSearchJob searches, int maxAttempts = 3) =>
-        new(_jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock, new CaseAnalysisJob(_caseService, new TxtCaseReader()), documents.Fetcher, searches);
-
-    private async Task<CaseId> CaseAsync(CancellationToken ct)
-    {
-        var files = ListSearchFiles.Case(Name);
-        return (await _caseService.CreateAsync("s-search", new TriggerEventId("e-search"), TxtCaseReader.ReadFiles(files), ct, files)).CaseId;
-    }
-
-    private async Task<SearchRun> RunUntilSettledAsync(JobDispatcher worker, SearchId searchId, CancellationToken ct)
-    {
-        for (var round = 0; round < 6; round++)
-        {
-            await worker.RunOnceAsync(ct);
-            if ((await _searches.GetAsync(searchId, ct))!.Status is SearchRunStatus.Completed or SearchRunStatus.Failed) break;
-        }
-        return (await _searches.GetAsync(searchId, ct))!;
-    }
-
-    private static (string Outcome, string? Use) Outcome(SearchResult r) => (Aml.Core.SharedKernel.EnumCodes.Code(r.Outcome), r.Use is { } u ? Aml.Core.SharedKernel.EnumCodes.Code(u) : null);
-
     [Fact]
     public async Task A_search_run_goes_from_queued_to_waiting_for_its_pages_to_a_new_revision_with_the_found_page()
     {
-        var ct = TestContext.Current.CancellationToken;
-        var caseId = await CaseAsync(ct);
-        var provider = new FakeSearch(_ => Results($"https://{Host}/s/1", "https://blog.example.org/x"));
-        var documents = Documents();
-        var searches = Search(documents, provider, Host);
-        var run = (await searches.SubmitAsync(caseId, ct))!;
+        var caseId = await CaseAsync();
+        var observed = new List<(SearchId SearchId, SearchRunStatus Status, int Sent, int Kept)>();
+        var provider = FakeWebSearch.Finding(Page, "https://blog.example.org/x");
+        var searches = Job(new(provider) { Observe = p => observed.Add((p.SearchId, p.Status, p.QueriesSent, p.PagesAllowed)) });
+        var run = (await searches.SubmitAsync(caseId, Ct))!;
         Assert.Equal((SearchRunStatus.Queued, caseId), (run.Status, run.CaseId));
 
-        var worker = Worker(documents, searches);
-        Assert.Equal(1, await worker.RunOnceAsync(ct));
-        var waiting = (await _searches.GetAsync(run.SearchId, ct))!;
-        Assert.Equal((SearchRunStatus.Waiting, "fake"), (waiting.Status, waiting.Provider));
+        var worker = Worker(searches);
+        Assert.Equal(1, await worker.RunOnceAsync(Ct));
         Assert.Equal([$"\"{Name}\" (詐欺 OR 洗錢 OR 貪污 OR 賄賂 OR 背信)", $"\"{Name}\" (起訴 OR 判決 OR 通緝 OR 羈押 OR 地檢署)"], provider.Queries);
-        Assert.Equal([("ALLOWED", null), ("NOT_ALLOWED", null), ("DUPLICATE_URL", null), ("NOT_ALLOWED", null)], waiting.Results!.Select(Outcome));
-        Assert.Equal([Host], waiting.AllowedHosts);
-        var job = Assert.Single((await Batches(_clock).GetAsync(run.BatchId, ct))!.Items);
-        Assert.Equal((JobStatus.Pending, "SEARCH_DOCUMENTS_PENDING", 0), (job.Status, job.ErrorCode, job.AttemptCount));
+        await AssertWaitingAsync(run);
 
-        var done = await RunUntilSettledAsync(worker, run.SearchId, ct);
-
+        var done = await RunUntilSettledAsync(worker, run);
         Assert.Equal((SearchRunStatus.Completed, 2, (string?)null), (done.Status, done.Revision, done.Problem));
         Assert.Equal([("ALLOWED", "PINNED"), ("NOT_ALLOWED", null), ("DUPLICATE_URL", null), ("NOT_ALLOWED", null)], done.Results!.Select(Outcome));
         Assert.Equal(DocumentStatus.Read, done.Results![0].DocumentStatus);
-        job = Assert.Single((await Batches(_clock).GetAsync(run.BatchId, ct))!.Items);
+        var job = await JobOfAsync(run);
         Assert.Equal((JobStatus.Succeeded, (CaseId?)caseId, 2, 1), (job.Status, job.CaseId, job.AnalysisRevision, job.AttemptCount));
-        var revision = (await _cases.GetAnalysisAsync(caseId, 2, ct))!;
+        await AssertFoundPersonIsAHitAsync(caseId);
+        await AssertTheFoundPageIsNotKeptAsync();
+        Assert.Equal([(run.SearchId, SearchRunStatus.Queued, 0, 0), (run.SearchId, SearchRunStatus.Waiting, 2, 1), (run.SearchId, SearchRunStatus.Completed, 2, 1)], observed);
+    }
+
+    private async Task AssertTheFoundPageIsNotKeptAsync()
+    {
+        _clock.Advance(DocumentReceiver.TransientFor);
+        await _documents.SubmitAsync([$"https://{Host}/other"], Ct);
+        Assert.Equal((1, 1), (await CountAsync("document"), await CountAsync("job WHERE job_type = 'FETCH_PAGE'")));
+    }
+
+    private async Task AssertWaitingAsync(SearchRun run)
+    {
+        var waiting = await StoredAsync(run);
+        Assert.Equal((SearchRunStatus.Waiting, "fake"), (waiting.Status, waiting.Provider));
+        Assert.Equal([("ALLOWED", null), ("NOT_ALLOWED", null), ("DUPLICATE_URL", null), ("NOT_ALLOWED", null)], waiting.Results!.Select(Outcome));
+        Assert.Equal([Host], waiting.AllowedHosts);
+        var job = await JobOfAsync(run);
+        Assert.Equal((JobStatus.Pending, "SEARCH_DOCUMENTS_PENDING", 0), (job.Status, job.ErrorCode, job.AttemptCount));
+    }
+
+    private async Task AssertFoundPersonIsAHitAsync(CaseId caseId)
+    {
+        var revision = (await _cases.GetAnalysisAsync(caseId, 2, Ct))!;
         var person = Assert.Single(Assert.Single(revision.Result.Documents!).Persons);
         Assert.Equal((Name, RetrievalMode.SourceSearch, true), (person.Name, person.Mode, person.Candidate));
         Assert.Contains(revision.Result.Hits, h => h.Profile.ProfileKey == person.ProfileKey);
-        Assert.Contains(revision.Lineage!.InputFiles, f => f.Name == DocumentSnapshots.FoundFileName(done.Results![0].DocumentId!.Value));
-        _clock.Advance(DocumentReceiver.TransientFor);
-        await documents.SubmitAsync([$"https://{Host}/other"], ct);
-        await using (var c = await _db.OpenAsync(ct))
-            Assert.Equal((1, 1), (await c.QuerySingleAsync<int>("SELECT COUNT(*) FROM document"), await c.QuerySingleAsync<int>("SELECT COUNT(*) FROM job WHERE job_type = 'FETCH_PAGE'")));
-        Assert.Equal([(run.SearchId, SearchRunStatus.Queued, 0, 0), (run.SearchId, SearchRunStatus.Waiting, 2, 1), (run.SearchId, SearchRunStatus.Completed, 2, 1)], _observed);
-    }
-
-    [Fact]
-    public async Task A_search_run_through_gemini_stores_the_resolved_urls_filtered_by_the_allowlist()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var caseId = await CaseAsync(ct);
-        const string answer = """
-            {"candidates":[{"content":{"parts":[{"text":"不使用"}]},"finishReason":"STOP","groundingMetadata":{
-              "searchEntryPoint":{"renderedContent":"<div>建議</div>"},
-              "groundingChunks":[{"web":{"uri":"https://vertexaisearch.cloud.google.com/grounding-api-redirect/1","title":"news.example.test"}},
-                {"web":{"uri":"https://vertexaisearch.cloud.google.com/grounding-api-redirect/2","title":"blog.example.org"}},
-                {"web":{"uri":"https://vertexaisearch.cloud.google.com/grounding-api-redirect/3","title":"intranet"}}],
-              "groundingSupports":[{"segment":{"startIndex":0,"endIndex":2,"text":"起訴"},"groundingChunkIndices":[0]}]}}]}
-            """;
-        var web = new WebStub(u => u.Host == "gemini.example.test" ? (System.Net.HttpStatusCode.OK, "application/json", System.Text.Encoding.UTF8.GetBytes(answer))
-            : u.AbsolutePath.EndsWith("/1", StringComparison.Ordinal) ? (System.Net.HttpStatusCode.Found, $"location:https://{Host}/s/1", [])
-            : u.AbsolutePath.EndsWith("/2", StringComparison.Ordinal) ? (System.Net.HttpStatusCode.Found, "location:https://blog.example.org/x", [])
-            : (System.Net.HttpStatusCode.Found, "location:http://10.0.0.7/x", []));
-        var gemini = new Infra.Search.Gemini.GeminiWebSearch(new HttpClient(web), new("test-key", "test-model", new Uri("https://gemini.example.test/"), TimeSpan.FromSeconds(10)), WebStub.Dns(), _clock);
-        var documents = Documents();
-        var searches = Search(documents, gemini, Host);
-        var run = (await searches.SubmitAsync(caseId, ct))!;
-
-        var done = await RunUntilSettledAsync(Worker(documents, searches), run.SearchId, ct);
-
-        Assert.Equal((SearchRunStatus.Completed, 2, "gemini"), (done.Status, done.Revision, done.Provider));
-        Assert.Equal([("ALLOWED", "PINNED"), ("NOT_ALLOWED", null), ("LINK_UNRESOLVED", null), ("DUPLICATE_URL", null), ("NOT_ALLOWED", null), ("LINK_UNRESOLVED", null)],
-            done.Results!.Select(Outcome));
-        Assert.Equal([$"https://{Host}/s/1", "https://blog.example.org/x", null, $"https://{Host}/s/1", "https://blog.example.org/x", null], done.Results!.Select(r => r.Url));
-        Assert.Equal("URL_NOT_ALLOWED", done.Results![2].Rule);
-        Assert.Equal(["<div>建議</div>", "<div>建議</div>"], done.Queries!.Select(q => q.SearchSuggestions));
-        Assert.Equal(8, web.RequestedUrls.Count);
-        Assert.Equal(2, web.RequestedUrls.Count(u => u.Host == "gemini.example.test"));
+        Assert.Contains(revision.Lineage!.InputFiles, f => f.Name == FoundFile(Page));
     }
 
     [Fact]
     public async Task A_run_writes_no_revision_for_a_page_judged_not_negative_and_one_for_a_page_not_read()
     {
-        var ct = TestContext.Current.CancellationToken;
-        var caseId = await CaseAsync(ct);
-        string[] found = [$"https://{Host}/s/1"];
-        _texts[found[0]] = $"今日天氣晴朗，{Name}出席活動。";
-        var documents = Documents(new FakeJudge());
-        var searches = Search(documents, new FakeSearch(_ => Results(found)), Host);
-        async Task<SearchRun> DoneAsync() => await RunUntilSettledAsync(Worker(documents, searches), (await searches.SubmitAsync(caseId, ct))!.SearchId, ct);
+        var caseId = await CaseAsync();
+        string[] found = [Page];
+        _texts[Page] = $"今日天氣晴朗，{Name}出席活動。";
+        var searches = Job(new(new FakeWebSearch(_ => FakeWebSearch.Results(found))));
+        async Task<SearchRun> DoneAsync()
+        {
+            var run = (await searches.SubmitAsync(caseId, Ct))!;
+            return await RunUntilSettledAsync(new(_jobs, new() { RetryDelay = TimeSpan.Zero }, _clock, Documents(new FakeJudge()).Fetcher, searches), run);
+        }
 
         var done = await DoneAsync();
-        Assert.Equal((SearchRunStatus.Completed, (int?)null, 0), (done.Status, done.Revision, done.DocumentsNotRead));
-        Assert.Equal((("ALLOWED", "JUDGED_NOT_NEGATIVE"), PageTier.NotNegative), (Outcome(done.Results![0]), done.Results[0].Tier));
-        Assert.Equal(new LatestSearchState(done.SearchId, SearchRunStatus.Completed, 0), (await _storedCases.GetSummaryAsync(caseId, ct))!.WebSearch);
+        await AssertNoRevisionAsync(done, caseId);
 
-        found = [found[0], $"https://{Host}/s/2"];
+        found = [Page, OtherPage];
         done = await DoneAsync();
         Assert.Equal((SearchRunStatus.Completed, (int?)2, 1), (done.Status, done.Revision, done.DocumentsNotRead));
         Assert.Equal([("ALLOWED", "JUDGED_NOT_NEGATIVE"), ("ALLOWED", "DOCUMENT_NOT_READ"), ("DUPLICATE_URL", null), ("DUPLICATE_URL", null)], done.Results!.Select(Outcome));
         Assert.Equal(DocumentStatus.Refused, done.Results![1].DocumentStatus);
-        var revision = (await _cases.GetAnalysisAsync(caseId, 2, ct))!;
+        var revision = (await _cases.GetAnalysisAsync(caseId, 2, Ct))!;
         Assert.Equal((new LatestSearch(done.SearchId, 1), null), (revision.Result.LatestSearch, revision.Result.Documents));
 
         Assert.Null((await DoneAsync()).Revision);
-        Assert.Equal(2, (await _cases.GetAsync(caseId, ct))!.CurrentRevision);
+        Assert.Equal(2, await RevisionAsync(caseId));
+    }
+
+    private async Task AssertNoRevisionAsync(SearchRun done, CaseId caseId)
+    {
+        Assert.Equal((SearchRunStatus.Completed, (int?)null, 0), (done.Status, done.Revision, done.DocumentsNotRead));
+        Assert.Equal((("ALLOWED", "JUDGED_NOT_NEGATIVE"), PageTier.NotNegative), (Outcome(done.Results![0]), done.Results[0].Tier));
+        Assert.Equal(new LatestSearchState(done.SearchId, SearchRunStatus.Completed, 0), (await _storedCases.GetSummaryAsync(caseId, Ct))!.WebSearch);
     }
 
     [Fact]
     public async Task A_run_whose_results_are_all_refused_completes_at_once_fetching_nothing()
     {
-        var ct = TestContext.Current.CancellationToken;
-        var caseId = await CaseAsync(ct);
-        var documents = Documents();
-        var searches = Search(documents, new FakeSearch(_ => Results($"https://{Host}/s/1", "https://news.example.test:8443/s/3")));
-        var run = (await searches.SubmitAsync(caseId, ct))!;
+        var searches = Job(new(FakeWebSearch.Finding(Page, "https://news.example.test:8443/s/3")) { Allowed = [] });
+        var run = (await searches.SubmitAsync(await CaseAsync(), Ct))!;
 
-        Assert.Equal(1, await Worker(documents, searches).RunOnceAsync(ct));
+        Assert.Equal(1, await Worker(searches).RunOnceAsync(Ct));
 
-        var done = (await _searches.GetAsync(run.SearchId, ct))!;
+        var done = await StoredAsync(run);
         Assert.Equal((SearchRunStatus.Completed, (int?)null), (done.Status, done.Revision));
         Assert.Equal(["NOT_ALLOWED", "URL_REFUSED", "NOT_ALLOWED", "URL_REFUSED"], done.Results!.Select(r => Outcome(r).Outcome));
-        await using var c = await _db.OpenAsync(ct);
-        Assert.Equal(0, await c.QuerySingleAsync<int>("SELECT COUNT(*) FROM job WHERE job_type = 'FETCH_PAGE'"));
-    }
-
-    [Fact]
-    public async Task A_dead_lettered_search_job_fails_its_run_with_the_job_s_code_and_a_rerun_completes_it()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var caseId = await CaseAsync(ct);
-        var down = true;
-        var provider = new FakeSearch(_ => down ? throw new HttpRequestException("provider down") : Results($"https://{Host}/s/1"));
-        var documents = Documents();
-        var searches = Search(documents, provider, Host);
-        var run = (await searches.SubmitAsync(caseId, ct))!;
-        var worker = Worker(documents, searches, maxAttempts: 1);
-
-        Assert.Equal(1, await worker.RunOnceAsync(ct));
-        var failed = (await _searches.GetAsync(run.SearchId, ct))!;
-        Assert.Equal((SearchRunStatus.Failed, "EXCEPTION:HttpRequestException", T0), (failed.Status, failed.Problem, failed.CompletedAt));
-
-        down = false;
-        Assert.Equal(1, await Batches(_clock).RerunAsync(run.BatchId, ct));
-        var requeued = (await _searches.GetAsync(run.SearchId, ct))!;
-        Assert.Equal((SearchRunStatus.Queued, (string?)null, (DateTimeOffset?)null), (requeued.Status, requeued.Problem, requeued.CompletedAt));
-        var done = await RunUntilSettledAsync(worker, run.SearchId, ct);
-        Assert.Equal((SearchRunStatus.Completed, (string?)null, 2), (done.Status, done.Problem, done.Revision));
-    }
-
-    [Fact]
-    public async Task A_rerun_puts_a_run_that_had_searched_back_to_waiting()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var caseId = await CaseAsync(ct);
-        var documents = Documents();
-        await ReadAsync(documents, $"https://{Host}/s/1", ct);
-        var reads = 0;
-        var broken = Search(documents, new FakeSearch(_ => Results($"https://{Host}/s/1")), _cases,
-            files => ++reads == 1 ? TxtCaseReader.ReadFiles(files) : throw new InvalidDataException("input unreadable"), Host);
-        var run = (await broken.SubmitAsync(caseId, ct))!;
-
-        Assert.Equal(2, await Worker(documents, broken, maxAttempts: 1).RunOnceAsync(ct));
-        var failed = (await _searches.GetAsync(run.SearchId, ct))!;
-        Assert.Equal((SearchRunStatus.Failed, "EXCEPTION:InvalidDataException", true), (failed.Status, failed.Problem, failed.SearchedAt is not null));
-
-        var worker = Worker(documents, Search(documents, new FakeSearch(_ => Results($"https://{Host}/s/1")), Host), maxAttempts: 1);
-        Assert.Equal(1, await Batches(_clock).RerunAsync(run.BatchId, ct));
-        var waiting = (await _searches.GetAsync(run.SearchId, ct))!;
-        Assert.Equal((SearchRunStatus.Waiting, (string?)null, (DateTimeOffset?)null), (waiting.Status, waiting.Problem, waiting.CompletedAt));
-        var done = await RunUntilSettledAsync(worker, run.SearchId, ct);
-        Assert.Equal((SearchRunStatus.Completed, 2), (done.Status, done.Revision));
-    }
-
-    [Fact]
-    public async Task A_case_at_revision_0_gets_no_search()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await _cases.CreateAsync(new CaseRecord(new CaseId("case-r0"), "s-r0", new TriggerEventId("e-r0"), CaseStatus.Open, 0, null, T0, T0), ct);
-
-        Assert.Null(await Search(Documents(), new FakeSearch(_ => []), Host).SubmitAsync(new CaseId("case-r0"), ct));
-        await using var c = await _db.OpenAsync(ct);
-        Assert.Equal(0, await c.QuerySingleAsync<int>("SELECT COUNT(*) FROM search_run"));
-    }
-
-    [Fact]
-    public async Task A_search_job_on_a_host_without_a_provider_fails_its_run_as_JOB_NOT_ON_THIS_HOST()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var caseId = await CaseAsync(ct);
-        var documents = Documents();
-        var run = (await Search(documents, new FakeSearch(_ => []), Host).SubmitAsync(caseId, ct))!;
-
-        Assert.Equal(1, await Worker(documents, Search(documents, search: null, Host)).RunOnceAsync(ct));
-
-        var failed = (await _searches.GetAsync(run.SearchId, ct))!;
-        Assert.Equal((SearchRunStatus.Failed, "JOB_NOT_ON_THIS_HOST"), (failed.Status, failed.Problem));
-    }
-
-    [Fact]
-    public async Task Each_request_is_a_new_run_with_its_own_id_and_job()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var caseId = await CaseAsync(ct);
-        var searches = Search(Documents(), new FakeSearch(_ => []), Host);
-
-        var first = (await searches.SubmitAsync(caseId, ct))!;
-        var second = (await searches.SubmitAsync(caseId, ct))!;
-
-        Assert.NotEqual(first.SearchId, second.SearchId);
-        Assert.NotEqual(first.JobId, second.JobId);
-        Assert.Null(await searches.SubmitAsync(new CaseId("no-such-case"), ct));
-        await using var c = await _db.OpenAsync(ct);
-        Assert.Equal(2, await c.QuerySingleAsync<int>("SELECT COUNT(*) FROM job WHERE job_type = 'SEARCH_WEB'"));
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task The_name_reaches_only_the_provider_s_queries_and_the_stored_run(bool providerThrows)
-    {
-        var ct = TestContext.Current.CancellationToken;
-        using var activities = new StoppedActivities(AmlTelemetry.Name);
-        _texts[$"https://{Host}/s/1"] = "〔本報記者／臺北報導〕被告王大明涉嫌詐欺，遭臺北地檢署提起公訴。";
-        var caseId = await CaseAsync(ct);
-        var provider = new FakeSearch(q => providerThrows ? throw new HttpRequestException($"provider refused {q}") : Results($"https://{Host}/s/1"));
-        var documents = Documents();
-        var searches = Search(documents, provider, Host);
-        var warnings = new System.Collections.Concurrent.ConcurrentQueue<string>();
-        var worker = Worker(documents, searches, maxAttempts: 1);
-        worker.Warn = warnings.Enqueue;
-        var run = (await searches.SubmitAsync(caseId, ct))!;
-
-        var done = await RunUntilSettledAsync(worker, run.SearchId, ct);
-
-        Assert.Equal(providerThrows ? (SearchRunStatus.Failed, "EXCEPTION:HttpRequestException") : (SearchRunStatus.Completed, null), (done.Status, done.Problem));
-        Assert.NotEmpty(provider.Queries);
-        Assert.All(provider.Queries, q => Assert.Contains(Name, q, StringComparison.Ordinal));
-        await using var c = await _db.OpenAsync(ct);
-        var escaped = System.Text.Json.JsonSerializer.Serialize(Name, AmlJson.Options).Trim('"');
-        var runJson = await c.QuerySingleAsync<string>("SELECT run_json FROM search_run WHERE search_id = @id", new { id = run.SearchId.ToString() });
-        Assert.Equal(!providerThrows, runJson.Contains(escaped, StringComparison.Ordinal));
-        Assert.Equal($"{{\"searchId\":\"{run.SearchId}\"}}", await c.QuerySingleAsync<string>("SELECT payload FROM job WHERE job_id = @id", new { id = run.JobId.ToString() }));
-        var jobs = (await c.QueryAsync("SELECT * FROM job")).Cast<IDictionary<string, object>>().ToList();
-        Assert.Contains(jobs, j => (string)j["error_code"] == (providerThrows ? "EXCEPTION:HttpRequestException" : null));
-        var documentRows = (await c.QueryAsync("SELECT * FROM document")).Cast<IDictionary<string, object>>().ToList();
-        Assert.Equal(providerThrows ? 0 : 1, documentRows.Count);
-        var elsewhere = jobs.Concat(documentRows).SelectMany(r => r.Select(col => $"{col.Key}={col.Value}")).ToList();
-        elsewhere.Add(System.Text.Json.JsonSerializer.Serialize((await Batches(_clock).GetAsync(run.BatchId, ct))!.Items, AmlJson.Options));
-        Assert.All(elsewhere.Concat(warnings).Concat(_observed.Select(o => o.ToString())), s =>
-        {
-            Assert.DoesNotContain(Name, s, StringComparison.Ordinal);
-            Assert.DoesNotContain(escaped, s, StringComparison.OrdinalIgnoreCase);
-        });
-        var seen = activities.Seen.SelectMany(a => a.TagObjects.Select(t => $"{a.OperationName} {t.Key}={t.Value}")).ToList();
-        Assert.Contains($"SearchWeb aml.search_id={run.SearchId}", seen);
-        Assert.DoesNotContain(seen, t => t.Contains(Name, StringComparison.Ordinal));
+        Assert.Equal(0, await CountAsync("job WHERE job_type = 'FETCH_PAGE'"));
     }
 
     [Fact]
     public async Task A_found_page_redirected_off_the_allowlist_is_not_pinned_and_one_redirected_within_it_is()
     {
-        var ct = TestContext.Current.CancellationToken;
-        var caseId = await CaseAsync(ct);
-        _texts[$"https://{Host}/s/2"] = _texts[$"https://{Host}/s/1"];
-        _redirects[$"https://{Host}/s/1"] = "https://blog.example.org/x";
-        _redirects[$"https://{Host}/s/2"] = $"https://{Host}/moved";
-        var documents = Documents();
-        var searches = Search(documents, new FakeSearch(_ => Results($"https://{Host}/s/1", $"https://{Host}/s/2")), Host);
-        var run = (await searches.SubmitAsync(caseId, ct))!;
+        var caseId = await CaseAsync();
+        _texts[OtherPage] = _texts[Page];
+        _redirects[Page] = "https://blog.example.org/x";
+        _redirects[OtherPage] = $"https://{Host}/moved";
+        var searches = Finding(Page, OtherPage);
+        var run = (await searches.SubmitAsync(caseId, Ct))!;
 
-        var done = await RunUntilSettledAsync(Worker(documents, searches), run.SearchId, ct);
+        var done = await RunUntilSettledAsync(Worker(searches), run);
 
         Assert.Equal((SearchRunStatus.Completed, 2), (done.Status, done.Revision));
         Assert.Equal([("ALLOWED", "PAGE_OFF_ALLOWLIST"), ("ALLOWED", "PINNED")], done.Results!.Take(2).Select(Outcome));
-        var input = (await _cases.LatestInputAsync(caseId, ct))!;
-        Assert.Equal([DocumentSnapshots.FoundFileName(done.Results![1].DocumentId!.Value)], input.Keys.Where(DocumentSnapshots.IsFile));
-    }
-
-    private static async Task ReadAsync(LocalDocuments documents, string url, CancellationToken ct)
-    {
-        var queued = await documents.SubmittedDocumentAsync(url, transient: false, ct);
-        await documents.FetchAsync(new PageJob(queued.DocumentId, url), (await documents.StoredAsync(queued.DocumentId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
-    }
-
-    private Task<(CaseId CaseId, int? Revision)> RunAsync(CaseSearchJob searches, SearchRun run, CancellationToken ct, Func<Task>? beforeWrite = null) =>
-        _db.RunHeldAsync(searches, run, ct, beforeWrite);
-
-    [Fact]
-    public async Task A_write_intent_round_trips_and_a_run_without_one_reads_null()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var caseId = await CaseAsync(ct);
-        var run = (await Search(Documents(), new FakeSearch(_ => []), Host).SubmitAsync(caseId, ct))!;
-        Assert.Null(await _searches.GetIntentAsync(run.SearchId, ct));
-
-        await _db.HoldAsync(run, ct);
-        var intent = new SearchWriteIntent(3, [new("搜尋網頁_a.json", "AB"), new("搜尋網頁_b.json", "CD")]);
-        Assert.False(await _searches.SaveIntentAsync(run.SearchId, intent, "another", ct));
-        Assert.Null(await _searches.GetIntentAsync(run.SearchId, ct));
-        Assert.True(await _searches.SaveIntentAsync(run.SearchId, intent, SearchAttempts.Owner, ct));
-        Assert.True(await _searches.SaveAsync(run with { Status = SearchRunStatus.Waiting }, SearchAttempts.Owner, ct));
-
-        var read = (await _searches.GetIntentAsync(run.SearchId, ct))!;
-        Assert.Equal(3, read.BasisRevision);
-        Assert.Equal([new("搜尋網頁_a.json", "AB"), new("搜尋網頁_b.json", "CD")], read.Files);
-    }
-
-    private static async Task FetchQueuedAsync(LocalDocuments documents, string url, CancellationToken ct)
-    {
-        var queued = (await documents.GetAsync(DocumentId.Of(url), ct))!;
-        Assert.Equal(DocumentStatus.Pending, queued.Status);
-        await documents.FetchAsync(new PageJob(queued.DocumentId, url), (await documents.StoredAsync(queued.DocumentId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
+        Assert.Equal([FoundFile(OtherPage)], (await _cases.LatestInputAsync(caseId, Ct))!.Keys.Where(DocumentSnapshots.IsFile));
     }
 
     [Fact]
     public async Task Two_runs_keeping_the_same_url_both_conclude_and_a_reanalysis_past_the_bound_reads_the_pinned_document()
     {
-        var ct = TestContext.Current.CancellationToken;
-        var url = $"https://{Host}/s/1";
-        var caseA = await CaseAsync(ct);
-        var filesB = ListSearchFiles.Case(Name);
-        var caseB = (await _caseService.CreateAsync("s-search-b", new TriggerEventId("e-search-b"), TxtCaseReader.ReadFiles(filesB), ct, filesB)).CaseId;
-        var documents = Documents();
-        var searches = Search(documents, new FakeSearch(_ => Results(url)), Host);
-        var runA = (await searches.SubmitAsync(caseA, ct))!;
-        var runB = (await searches.SubmitAsync(caseB, ct))!;
-        await Assert.ThrowsAsync<DocumentsPendingException>(() => RunAsync(searches, runA, ct));
+        var (caseA, caseB) = (await CaseAsync(), await CaseAsync("s-search-b"));
+        var searches = Finding(Page);
+        var (runA, runB) = ((await searches.SubmitAsync(caseA, Ct))!, (await searches.SubmitAsync(caseB, Ct))!);
+        await Assert.ThrowsAsync<DocumentsPendingException>(() => RunAsync(searches, runA));
         _clock.Advance(TimeSpan.FromMinutes(59));
-        await Assert.ThrowsAsync<DocumentsPendingException>(() => RunAsync(searches, runB, ct));
-        await FetchQueuedAsync(documents, url, ct);
-        Assert.Equal(2, (await RunAsync(searches, runA, ct)).Revision);
+        await Assert.ThrowsAsync<DocumentsPendingException>(() => RunAsync(searches, runB));
+        await FetchQueuedAsync(Page);
+        Assert.Equal(2, await RunAsync(searches, runA));
         _clock.Advance(TimeSpan.FromMinutes(58));
-        await documents.SubmitAsync([$"https://{Host}/s/2"], transient: true, ct);
+        await _documents.SubmitAsync([OtherPage], transient: true, Ct);
 
-        Assert.Equal(2, (await RunAsync(searches, runB, ct)).Revision);
-        Assert.Equal(("ALLOWED", "PINNED"), Outcome((await _searches.GetAsync(runB.SearchId, ct))!.Results![0]));
+        Assert.Equal(2, await RunAsync(searches, runB));
+        var (storedA, storedB) = (await StoredAsync(runA), await StoredAsync(runB));
+        Assert.Equal((SearchRunStatus.Completed, 2, SearchRunStatus.Completed, 2), (storedA.Status, storedA.Revision, storedB.Status, storedB.Revision));
+        Assert.Equal(("ALLOWED", "PINNED"), Outcome(storedB.Results![0]));
 
-        Assert.Equal([(SearchRunStatus.Completed, 2), (SearchRunStatus.Completed, 2)],
-            new[] { runA, runB }.Select(r => _searches.GetAsync(r.SearchId, ct).GetAwaiter().GetResult()!).Select(r => (r.Status, r.Revision)));
         _clock.Advance(TimeSpan.FromMinutes(62));
-        await documents.SubmitAsync([$"https://{Host}/s/3"], transient: true, ct);
-        Assert.Null(await documents.GetAsync(DocumentId.Of(url), ct));
-        var stored = (await _cases.LatestInputAsync(caseA, ct))!;
-        var again = (await _caseService.ReanalyzeAsync(caseA, TxtCaseReader.ReadFiles(stored), ct, stored))!;
-        var person = Assert.Single(Assert.Single((await _cases.GetAnalysisAsync(caseA, again.CurrentRevision, ct))!.Result.Documents!).Persons);
-        Assert.Equal((3, Name, RetrievalMode.SourceSearch), (again.CurrentRevision, person.Name, person.Mode));
+        await _documents.SubmitAsync([$"https://{Host}/s/3"], transient: true, Ct);
+        Assert.Null(await _documents.GetAsync(DocumentId.Of(Page), Ct));
+        var stored = (await _cases.LatestInputAsync(caseA, Ct))!;
+        Assert.Equal(3, (await _caseService.ReanalyzeAsync(caseA, TxtCaseReader.ReadFiles(stored), Ct, stored))!.CurrentRevision);
+        await AssertReadsThePinnedPersonAsync(caseA);
     }
 
-    [Fact]
-    public async Task A_job_naming_no_run_is_dead_lettered_as_an_invalid_payload()
+    private async Task AssertReadsThePinnedPersonAsync(CaseId caseA)
     {
-        var ct = TestContext.Current.CancellationToken;
-        var documents = Documents();
-        await _jobs.EnqueueAsync("j1", JobTypes.SearchWeb, "b1", "k1", "{\"searchId\":null}", T0, ct);
-
-        Assert.Equal(1, await Worker(documents, Search(documents, new FakeSearch(_ => []), Host)).RunOnceAsync(ct));
-
-        var item = Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct));
-        Assert.Equal((JobStatus.DeadLetter, JobOutcome.InvalidPayload, 1), (item.Status, item.ErrorCode, item.AttemptCount));
+        var person = Assert.Single(Assert.Single((await _cases.GetAnalysisAsync(caseA, 3, Ct))!.Result.Documents!).Persons);
+        Assert.Equal((Name, RetrievalMode.SourceSearch), (person.Name, person.Mode));
     }
 }

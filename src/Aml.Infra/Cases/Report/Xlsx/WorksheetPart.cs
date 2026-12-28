@@ -60,8 +60,8 @@ internal static class WorksheetPart
     private static void SheetData(XmlWriter x, Sheet sheet)
     {
         x.WriteStartElement("sheetData", Main);
-        Row(x, 1, [.. sheet.Header], StylesPart.HeaderStyle);
-        for (var r = 0; r < sheet.Rows.Count; r++) Row(x, r + 2, sheet.Rows[r], null);
+        Row(x, 1, [.. sheet.Header]);
+        for (var r = 0; r < sheet.Rows.Count; r++) Row(x, r + 2, sheet.Rows[r]);
         x.WriteEndElement();
     }
 
@@ -75,19 +75,23 @@ internal static class WorksheetPart
         x.WriteEndElement();
     }
 
-    private static void Row(XmlWriter x, int row, IReadOnlyList<object?> cells, int? style)
+    private static void Row(XmlWriter x, int row, IReadOnlyList<object?> cells)
     {
+        var number = row.ToString(CultureInfo.InvariantCulture);
         x.WriteStartElement("row", Main);
-        x.WriteAttributeString("r", row.ToString(CultureInfo.InvariantCulture));
-        for (var c = 0; c < cells.Count; c++) Cell(x, row, c, cells[c], style);
+        x.WriteAttributeString("r", number);
+        foreach (var c in Enumerable.Range(0, cells.Count).Where(c => cells[c] is not null))
+        {
+            x.WriteStartElement("c", Main);
+            x.WriteAttributeString("r", CellReference.Column(c) + number);
+            Value(x, cells[c]!, row == 1 ? StylesPart.HeaderStyle : StylesPart.TextStyle);
+            x.WriteEndElement();
+        }
         x.WriteEndElement();
     }
 
-    private static void Cell(XmlWriter x, int row, int column, object? value, int? style)
+    private static void Value(XmlWriter x, object value, int textStyle)
     {
-        if (value is null) return;
-        x.WriteStartElement("c", Main);
-        x.WriteAttributeString("r", CellReference.Column(column) + row.ToString(CultureInfo.InvariantCulture));
         switch (value)
         {
             case DateTimeOffset t:
@@ -98,10 +102,9 @@ internal static class WorksheetPart
                 x.WriteElementString("v", Main, Convert.ToDouble(value, CultureInfo.InvariantCulture).ToString("R", CultureInfo.InvariantCulture));
                 break;
             default:
-                InlineString.Write(x, value.ToString() ?? "", style ?? StylesPart.TextStyle);
+                InlineString.Write(x, value.ToString() ?? "", textStyle);
                 break;
         }
-        x.WriteEndElement();
     }
 
     private static double Width(Sheet sheet, int column)

@@ -1,6 +1,5 @@
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
-using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Owners;
 
@@ -8,14 +7,14 @@ internal static class SharedListEvents
 {
     private sealed record Support(ListSite Site, HashSet<string> Full, HashSet<string> Part);
 
-    internal static HashSet<string>[]? Of(string text, SubjectOptions[] options, OwnerVote vote, INewsModel model, Func<string, string, bool> fits,
-        int maxQuestions = EvidenceBounds.MaxScopeQuestions)
+    internal static HashSet<string>[]? Of(string text, OwnerVote vote, PairedModels models)
     {
+        var options = vote.Options;
         var roster = options.Select((o, s) => (o, s)).Where(x => x.o.Target || (x.o.Who.Suspect && !x.o.Who.People[0].Organisation)).Select(x => x.s).ToArray();
-        var qs = NameLists.Sites(text, [.. roster.Select(s => options[s].Who.Forms)], fits).ToArray();
+        var qs = NameLists.Sites(text, [.. roster.Select(s => options[s].Who.Forms)], models.Fits).ToArray();
         var pairs = qs.SelectMany(q => new[] { (q.Name, q.Whole), (q.Name, q.Local) }).Distinct().ToArray();
-        if (pairs.Length > maxQuestions) return null;
-        var answers = pairs.Length > 0 ? model.Events(text, pairs) : [];
+        if (pairs.Length > models.Bounds.ScopeQuestions) return null;
+        var answers = pairs.Length > 0 ? models.Events.Events(text, pairs) : [];
         if (answers.Count != pairs.Length) return null;
         var votes = pairs.Zip(answers).ToDictionary(t => t.First, t => t.Second.Where(kv => kv.Value >= EventAnswers.EventThreshold).Select(kv => kv.Key).ToHashSet());
         var info = qs.Select(q => new Support(q, votes[(q.Name, q.Whole)], votes[(q.Name, q.Local)])).ToArray();

@@ -34,11 +34,11 @@ public static partial class WebSearchConfiguration
     private static void AddProvider(this IServiceCollection services, IConfiguration configuration)
     {
         var section = configuration.GetSection("Search");
-        var timeout = section.GetValue<double?>("TimeoutSeconds") is { } seconds ? TimeSpan.FromSeconds(seconds) : (TimeSpan?)null;
+        var timeout = section.GetValue<double?>("TimeoutSeconds") is { } seconds ? TimeSpan.FromSeconds(seconds) : GeminiSettings.DefaultTimeout;
         var settings = GeminiSettings.NamesVertex(section["Provider"])
-            ? GeminiSettings.ReadVertex(configuration["GoogleCloud:Project"], section["Vertex:Location"], section["Vertex:Model"], timeout)
-            : GeminiSettings.Read(section["Provider"], section["Gemini:ApiKey"], section["Gemini:Model"], section["Gemini:BaseUrl"], timeout);
-        if (settings is not { } gemini) return;
+            ? GeminiSettings.ReadVertex(configuration["GoogleCloud:Project"], section["Vertex:Location"], section["Vertex:Model"])
+            : GeminiSettings.Read(section["Provider"], section["Gemini:ApiKey"], section["Gemini:Model"], section["Gemini:BaseUrl"]);
+        if (settings?.Within(timeout) is not { } gemini) return;
         if (gemini.OnVertex) services.AddGoogleCloud(configuration);
         services.AddHttpClient(GeminiWebSearch.HttpClientName, c => c.Timeout = Timeout.InfiniteTimeSpan)
             .ConfigurePrimaryHttpMessageHandler(() => GeminiWebSearch.Handler(Dns.GetHostAddressesAsync))

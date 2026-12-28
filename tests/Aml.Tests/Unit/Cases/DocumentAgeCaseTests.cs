@@ -76,7 +76,7 @@ public class DocumentAgeCaseTests
         const string text = "〔本報記者／臺北報導〕被告張文華涉嫌詐欺，遭臺北地檢署提起公訴。";
         return new DocumentRecord(DocumentId, "https://news.example.test/a/1", DocumentStatus.Read, new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero), null,
             "https://news.example.test/a/1", "text/html", "詐欺案起訴", new DateTimeOffset(2026, 11, 20, 8, 0, 0, TimeSpan.Zero), "C0FFEE", text,
-            DocumentReadings.Read(DocumentId, text, null, []).Persons, [])
+            DocumentReadings.Read(new(DocumentId, text), null, []).Persons, [])
         { PublishedOn = on, PublishedOnSource = source };
     }
 

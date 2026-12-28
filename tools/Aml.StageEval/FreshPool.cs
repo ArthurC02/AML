@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Aml.Core.Cases.Conditions;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.Documents;
@@ -72,7 +73,7 @@ internal static class FreshPool
         using var model = new OnnxNewsModel(models);
         foreach (var (id, text) in docs)
         {
-            var people = DocumentReadings.Read(DocumentId.Of(id), text, model, []).Persons.Where(p => p.Party == NewsParty.Suspect)
+            var people = DocumentReadings.Read(new(DocumentId.Of(id), text), model, []).Persons.Where(p => p.Party == NewsParty.Suspect)
                 .Select((p, i) => new Suspect((i + 1).ToString(CultureInfo.InvariantCulture),
                     p.Forms.Prepend(p.Name).Distinct(StringComparer.Ordinal).ToArray())).ToArray();
             if (people.Length == 0) empty.Add(id);
@@ -115,7 +116,7 @@ internal static class FreshPool
             {
                 var profile = MeasurementProfile.For(person.Forms);
                 replay.Key = (doc.Doc, person.Id);
-                var readers = SourceConditions.Determine(profile, false, NewsStageReading.Read([doc.Text], profile.Names, [stage, replay]), DateOnly.FromDateTime(DateTime.UtcNow)).Single().StageReaders;
+                var readers = SourceConditions.Determine(new(profile, false, ListFlags.None), NewsStageReading.Read([doc.Text], profile.Names, [stage, replay]), DateOnly.FromDateTime(DateTime.UtcNow)).Single().StageReaders;
                 string Of(string name) => readers?.FirstOrDefault(r => r.Reader == name)?.Stage?.ToString() ?? "MISSING";
                 rows.Add(string.Join('\t', doc.Doc, person.Id, Of("rules"), Of("classifier"), Of("llm")));
             }

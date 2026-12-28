@@ -46,8 +46,8 @@ internal static partial class CaseReportEndpoints
     {
         var reportLog = app.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Aml.Api.Report");
         var sinks = app.ServiceProvider.GetServices<ICaseReportSink>().ToDictionary(s => s.Format.Name, StringComparer.Ordinal);
-        cases.MapGet("/{caseId}/report", (CaseId caseId, string? view, string? format, int? revision, StoredCases stored, CancellationToken ct) =>
-            GetCaseReportAsync(caseId, view, format, revision, stored, sinks, reportLog, ct))
+        var issue = new ReportIssue(sinks, reportLog);
+        cases.MapGet("/{caseId}/report", issue.GetAsync)
         .RequireRateLimiting(ReportLimit)
         .WithOkReportFormats()
         .WithSummary("The report of one revision (the effective one, or ?revision=), twelve tables: 說明, 命中, 比對, 證據, 證據分數, 來源, 新聞人物, 新聞事件, 模型人物, 模型事件, 變更 and 代碼, in the format asked for (format=xlsx, the default: a sheet a table)")
@@ -57,30 +57,42 @@ internal static partial class CaseReportEndpoints
         .ProducesProblems(400, 404, 429);
     }
 
-    private static async Task<Results<FileContentHttpResult, NotFound, ProblemHttpResult>> GetCaseReportAsync(CaseId caseId, string? view, string? format, int? revision,
-        StoredCases stored, Dictionary<string, ICaseReportSink> sinks, ILogger reportLog, CancellationToken ct)
+    private sealed partial class ReportIssue(Dictionary<string, ICaseReportSink> sinks, ILogger log)
     {
-        if (view is not (null or "summary" or "full"))
-            return Problems.Of(Problems.InvalidRequest, $"Unknown view '{view}'.", "Send view=summary or view=full.", new { parameter = "view" });
-        if (!sinks.TryGetValue(format ?? "xlsx", out var sink))
-            return Problems.Of(Problems.InvalidRequest, $"Unknown format '{format}'.", $"Send format={string.Join(" or format=", sinks.Keys)}.", new { parameter = "format" });
-        var shown = view ?? "summary";
-        using var activity = AmlTelemetry.Source.StartActivity("BuildCaseReport");
-        activity?.SetTag("aml.view", shown);
-        var started = Stopwatch.GetTimestamp();
-        if (await stored.GetAsync(caseId, ct) is not { } c || (revision ?? c.EffectiveRevision) is not { } rev
-            || await stored.GetAnalysisAsync(c.CaseId, rev, ct) is not { } a)
-            return TypedResults.NotFound();
-        activity?.SetTag("aml.case_id", c.CaseId.ToString());
-        using var bytes = new MemoryStream();
-        sink.Emit(CaseReport.Of(c, a, view == "full" ? ReportView.Full : ReportView.Summary), bytes);
-        ReportIssued(reportLog, caseId.Value, rev, shown);
-        KeyValuePair<string, object?> tag = new("view", shown);
-        CaseTelemetry.Reports.Add(1, tag);
-        CaseTelemetry.ReportDuration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds, tag);
-        CaseTelemetry.ReportSize.Record(bytes.Length, tag);
-        activity?.SetTag("aml.revision", rev);
-        return TypedResults.File(bytes.ToArray(), sink.Format.MediaType, $"case-{caseId}-revision-{rev}.{sink.Format.Extension}");
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Route handler: its parameters are bound from the request")]
+        public async Task<Results<FileContentHttpResult, NotFound, ProblemHttpResult>> GetAsync(CaseId caseId, string? view, string? format, int? revision,
+            StoredCases stored, CancellationToken ct)
+        {
+            if (view is not (null or "summary" or "full"))
+                return ProblemResponses.Invalid($"Unknown view '{view}'.", "Send view=summary or view=full.", new { parameter = "view" });
+            if (!sinks.TryGetValue(format ?? "xlsx", out var sink))
+                return ProblemResponses.Invalid($"Unknown format '{format}'.", $"Send format={string.Join(" or format=", sinks.Keys)}.", new { parameter = "format" });
+            var shown = view ?? "summary";
+            using var activity = AmlTelemetry.Source.StartActivity("BuildCaseReport");
+            activity?.SetTag("aml.view", shown);
+            var started = Stopwatch.GetTimestamp();
+            if (await stored.GetAsync(caseId, ct) is not { } c || (revision ?? c.EffectiveRevision) is not { } rev
+                || await stored.GetAnalysisAsync(c.CaseId, rev, ct) is not { } a)
+                return TypedResults.NotFound();
+            activity?.SetTag("aml.case_id", c.CaseId.ToString());
+            using var bytes = new MemoryStream();
+            sink.Emit(CaseReport.Of(c, a, shown == "full" ? ReportView.Full : ReportView.Summary), bytes);
+            ReportIssued(caseId.Value, rev, shown);
+            Measure(shown, started, bytes.Length);
+            activity?.SetTag("aml.revision", rev);
+            return TypedResults.File(bytes.ToArray(), sink.Format.MediaType, $"case-{caseId}-revision-{rev}.{sink.Format.Extension}");
+        }
+
+        private static void Measure(string view, long started, long size)
+        {
+            KeyValuePair<string, object?> tag = new("view", view);
+            CaseTelemetry.Reports.Add(1, tag);
+            CaseTelemetry.ReportDuration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds, tag);
+            CaseTelemetry.ReportSize.Record(size, tag);
+        }
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "Case report issued: case {CaseId}, revision {Revision}, view {View}")]
+        private partial void ReportIssued(string caseId, int revision, string view);
     }
 
     private static RouteHandlerBuilder WithOkReportFormats(this RouteHandlerBuilder builder) =>
@@ -94,7 +106,4 @@ internal static partial class CaseReportEndpoints
             };
             return Task.CompletedTask;
         });
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "Case report issued: case {CaseId}, revision {Revision}, view {View}")]
-    private static partial void ReportIssued(ILogger logger, string caseId, int revision, string view);
 }

@@ -1,4 +1,4 @@
-using Aml.Api.Host;
+using Aml.Hosting.Host;
 using Aml.Services.Cases.CaseJobs;
 using Microsoft.AspNetCore.Http.HttpResults;
 using static Aml.Api.Host.Uploads;
@@ -34,7 +34,7 @@ internal static class CaseUploads
         var values = form["searchList"];
         if (values.Count == 0 || (values.Count == 1 && string.IsNullOrEmpty(values[0]))) return null;
         if (values.Count == 1 && bool.TryParse(values[0], out searchList)) return null;
-        return Problems.Of(Problems.InvalidRequest, "searchList must be true or false, once.", "Send searchList=true to search the list database for candidates, or leave it out.",
+        return ProblemResponses.Invalid("searchList must be true or false, once.", "Send searchList=true to search the list database for candidates, or leave it out.",
             new { parameter = "searchList", problem = "MALFORMED" });
     }
 }

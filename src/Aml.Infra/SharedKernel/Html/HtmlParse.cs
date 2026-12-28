@@ -16,19 +16,8 @@ public static class HtmlParse
     internal static IHtmlDocument Parse(Func<HtmlParser, CancellationToken, Task<IHtmlDocument>> parse)
     {
         using var stop = new CancellationTokenSource();
-        var (thread, mark, spent, asked) = (Environment.CurrentManagedThreadId, ThreadTime.Now, TimeSpan.Zero, Stopwatch.GetTimestamp());
-        var options = new HtmlParserOptions
-        {
-            OnToken = (_, _) =>
-            {
-                if (Stopwatch.GetElapsedTime(asked) < CheckEvery) return;
-                asked = Stopwatch.GetTimestamp();
-                var now = ThreadTime.Now;
-                if (Environment.CurrentManagedThreadId == thread) spent += now - mark;
-                (thread, mark) = (Environment.CurrentManagedThreadId, now);
-                if (spent > ParseBudget) stop.Cancel();
-            },
-        };
+        var spending = new Spending(stop);
+        var options = new HtmlParserOptions { OnToken = (_, _) => spending.Check() };
         try
         {
             return parse(new HtmlParser(options), stop.Token).GetAwaiter().GetResult();
@@ -36,6 +25,23 @@ public static class HtmlParse
         catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
             throw new ParseBudgetException();
+        }
+    }
+
+    private sealed class Spending(CancellationTokenSource stop)
+    {
+        private int thread = Environment.CurrentManagedThreadId;
+        private TimeSpan mark = ThreadTime.Now, spent = TimeSpan.Zero;
+        private long asked = Stopwatch.GetTimestamp();
+
+        public void Check()
+        {
+            if (Stopwatch.GetElapsedTime(asked) < CheckEvery) return;
+            asked = Stopwatch.GetTimestamp();
+            var now = ThreadTime.Now;
+            if (Environment.CurrentManagedThreadId == thread) spent += now - mark;
+            (thread, mark) = (Environment.CurrentManagedThreadId, now);
+            if (spent > ParseBudget) stop.Cancel();
         }
     }
 

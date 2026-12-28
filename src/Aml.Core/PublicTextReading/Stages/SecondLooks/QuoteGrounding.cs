@@ -20,10 +20,11 @@ internal static partial class QuoteGrounding
         var (compact, offsets) = TextSpacing.RemoveWhiteSpaceAndInformationSeparatorsWithOffsets(TextFolding.ForReading(text));
         var matches = Array.ConvertAll(keys, k => compact.IndexOf(k, StringComparison.Ordinal));
         return Array.IndexOf(matches, -1) < 0
-            && Enumerable.Range(0, keys.Length).Any(i => NearName(text, offsets[matches[i]], offsets[matches[i] + keys[i].Length - 1], names));
+            && keys.Select((k, i) => Compact(PassageAround(text, offsets[matches[i]], offsets[matches[i] + k.Length - 1])))
+                .Any(passage => names.Any(n => passage.Contains(Compact(n), StringComparison.Ordinal)));
     }
 
-    private static bool NearName(string text, int start, int end, IReadOnlyList<string> names)
+    private static string PassageAround(string text, int start, int end)
     {
         int Left(int i)
         {
@@ -39,8 +40,7 @@ internal static partial class QuoteGrounding
         var right = Right(end);
         if (left > 0) left = Left(left - 1);
         if (right < text.Length - 1) right = Right(right + 1);
-        var span = Compact(text[left..(right + 1)]);
-        return names.Any(n => span.Contains(Compact(n), StringComparison.Ordinal));
+        return text[left..(right + 1)];
     }
 
     internal static string[] Parts(string quote) => [.. Ellipsis().Split(quote).Where(p => p.Any(c => !TextCharacters.IsWhiteSpaceOrInformationSeparator(c)))];

@@ -17,9 +17,11 @@ public static class RequestedDocuments
 
     public static bool IsFile(string name) => string.Equals(ProfileFileNames.LastSegment(name), FileName, StringComparison.OrdinalIgnoreCase);
 
-    public static RequestedDocument Of(DocumentId documentId, bool settled, DocumentRecord? document, bool waitOver) =>
-        !settled ? new(documentId, DocumentStatus.Pending, waitOver ? DocumentOutcome.DocumentNotSettled : null)
-        : new(documentId, document?.Status, document is { Status: DocumentStatus.Read } ? DocumentOutcome.Pinned : DocumentOutcome.DocumentNotRead);
+    public static RequestedDocument Settled(DocumentId documentId, DocumentRecord? document) =>
+        new(documentId, document?.Status, document is { Status: DocumentStatus.Read } ? DocumentOutcome.Pinned : DocumentOutcome.DocumentNotRead);
+
+    public static RequestedDocument Unsettled(DocumentId documentId, bool waitOver) =>
+        new(documentId, DocumentStatus.Pending, waitOver ? DocumentOutcome.DocumentNotSettled : null);
 
     public static IReadOnlyList<DocumentId> Pending(IReadOnlyList<RequestedDocument> documents) => [.. documents.Where(p => p.Use is null).Select(p => p.DocumentId)];
 

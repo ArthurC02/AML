@@ -10,59 +10,48 @@ internal static class RealDates
     internal const string CustomerBirthField = "dateOfBirth";
     internal const string ProfileBirthField = "datesOfBirth";
 
-    internal sealed record Pair(ScreenedSubject Subject, SourceProfile Profile, IReadOnlyList<NewsItem> News, IReadOnlyList<string> Findings);
-
-    internal static Pair Keep(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, DateOnly? asOf)
+    internal sealed record Pair(ScreenedPair Kept, SuppliedBirth Supplied, IReadOnlyList<string> Findings)
     {
-        var subjectFindings = new List<string>();
-        var profileFindings = new List<string>();
-        var newsFindings = new List<string>();
+        internal ScreenedSubject Subject => Kept.Subject;
 
-        PartialDate? Real(PartialDate? date, string field, List<string> findings, bool publication = false)
-        {
-            if (date is not { } d) return null;
-            if (!(publication ? d.IsRealPublicationDate() : d.IsRealDate()))
-            {
-                findings.Add($"{Findings.Unparseable}:{field}");
-                return null;
-            }
-            if (d.IsRealDate(asOf)) return d;
-            findings.Add($"{Findings.DateAfterAnalysisDate}:{field}");
-            return null;
-        }
-
-        var subject = SubjectWithRealDates(s, (d, field) => Real(d, field, subjectFindings));
-        var profile = ProfileWithRealDates(p, (d, field) => Real(d, field, profileFindings));
-        var items = news.Select(n => n with { PublishedOn = Real(n.PublishedOn, "publishedOn", newsFindings, publication: true) }).ToList();
-
-        var all = subjectFindings.Concat(profileFindings).Concat(newsFindings).Distinct().ToList();
-        if (all.Count == 0) return new(s, p, news, []);
-        return new(
-            subjectFindings.Count == 0 ? s : subject with { Findings = [.. s.Findings, .. subjectFindings.Distinct()] },
-            profileFindings.Count == 0 ? p : profile with { Findings = [.. profile.Findings, .. profileFindings.Distinct()] },
-            newsFindings.Count == 0 ? news : items,
-            all);
+        internal SourceProfile Profile => Kept.Profile;
     }
 
-    private static ScreenedSubject SubjectWithRealDates(ScreenedSubject s, Func<PartialDate?, string, PartialDate?> real) => s with
+    internal static Pair Keep(ScreenedPair supplied)
     {
-        DateOfBirth = real(s.DateOfBirth, CustomerBirthField),
-        AccountOpenedOn = real(s.AccountOpenedOn, "accountOpenedOn"),
-        Employments = s.Employments is null ? null : [.. s.Employments.Select(e => e with { From = real(e.From, "employments"), To = real(e.To, "employments") })],
+        var (s, p, news, asOf) = supplied;
+        var (subjectDates, profileDates, newsDates) = (new DateCheck(asOf), new DateCheck(asOf), new DateCheck(asOf));
+        var subject = SubjectWithRealDates(s, subjectDates);
+        var profile = ProfileWithRealDates(p, profileDates);
+        var items = news.Select(n => n with { PublishedOn = newsDates.RealPublication(n.PublishedOn, "publishedOn") }).ToList();
+        var kept = new ScreenedPair(
+            subjectDates.Found.Count == 0 ? s : subject with { Findings = [.. s.Findings, .. subjectDates.Found.Distinct()] },
+            profileDates.Found.Count == 0 ? p : profile with { Findings = [.. profile.Findings, .. profileDates.Found.Distinct()] },
+            newsDates.Found.Count == 0 ? news : items,
+            asOf);
+        return new(kept, SuppliedBirth.Of(s, p), [.. subjectDates.Found.Concat(profileDates.Found).Concat(newsDates.Found).Distinct()]);
+    }
+
+    private static ScreenedSubject SubjectWithRealDates(ScreenedSubject s, DateCheck dates) => s with
+    {
+        DateOfBirth = dates.Real(s.DateOfBirth, CustomerBirthField),
+        AccountOpenedOn = dates.Real(s.AccountOpenedOn, "accountOpenedOn"),
+        Employments = s.Employments is null ? null
+            : [.. s.Employments.Select(e => e with { From = dates.Real(e.From, "employments"), To = dates.Real(e.To, "employments") })],
     };
 
-    private static SourceProfile ProfileWithRealDates(SourceProfile p, Func<PartialDate?, string, PartialDate?> real)
+    private static SourceProfile ProfileWithRealDates(SourceProfile p, DateCheck dates)
     {
-        var deaths = p.DeathDateCandidates?.Select(d => real(d, "dateOfDeath")).OfType<PartialDate>().ToList();
+        var deaths = p.DeathDateCandidates?.Select(d => dates.Real(d, "dateOfDeath")).OfType<PartialDate>().ToList();
         var differingDeaths = p.DeathDateCandidates?.Where(d => d.IsRealDate()).Distinct().Count() > 1;
         return p with
         {
-            DatesOfBirth = [.. p.DatesOfBirth.Select(d => real(d, ProfileBirthField)).OfType<PartialDate>()],
-            DateOfDeath = deaths is null ? real(p.DateOfDeath, "dateOfDeath") : deaths is [var death] && !differingDeaths ? death : null,
+            DatesOfBirth = [.. p.DatesOfBirth.Select(d => dates.Real(d, ProfileBirthField)).OfType<PartialDate>()],
+            DateOfDeath = deaths is null ? dates.Real(p.DateOfDeath, "dateOfDeath") : deaths is [var death] && !differingDeaths ? death : null,
             Findings = deaths is not null && !differingDeaths
                 ? [.. p.Findings.Where(f => f != $"{Findings.Ambiguous}:{Findings.DateOfDeathField}")]
                 : p.Findings,
-            Roles = [.. p.Roles.Select(r => r with { From = real(r.From, "roles"), To = real(r.To, "roles") })],
+            Roles = [.. p.Roles.Select(r => r with { From = dates.Real(r.From, "roles"), To = dates.Real(r.To, "roles") })],
         };
     }
 

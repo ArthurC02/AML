@@ -14,13 +14,9 @@ internal static class ReportRules
     internal static bool SaysSuspected(SentenceScope sentence) =>
         sentence.Own && (StagePatterns.Suspicion().IsMatch(sentence.Text) || StagePatterns.Group().IsMatch(sentence.Text));
 
-    internal static StageReading Closing(RulingResult ruling, LegalStage stage, string? basis, bool bystander, bool suspected, string news, IReadOnlyList<string> names)
-    {
-        if (ruling.Stage is { } outcome) return new(outcome, ruling.Basis);
-        var underInvestigation = !bystander && (suspected || !SentenceText.MentionsAnyName(news, names))
-            && SentenceText.ContainsAny(news, StageGlossary.Investigation);
-        return stage == LegalStage.Unknown && underInvestigation ? new(LegalStage.Alleged, StageBasis.UnderInvestigation) : new(stage, basis);
-    }
+    internal static StageReading Closing(StageReading last, bool onSuspicion, string news) =>
+        last.Stage == LegalStage.Unknown && onSuspicion && SentenceText.ContainsAny(news, StageGlossary.Investigation)
+            ? new(LegalStage.Alleged, StageBasis.UnderInvestigation) : last;
 
     private static LegalStage? LastStageIn(ClauseScope c)
     {
@@ -28,23 +24,22 @@ internal static class ReportRules
         var attributable = c.Sentence.Attributable && (!c.Bystander || c.Mine);
         var own = c.Sentence.Own && (!c.Bystander || c.Mine);
         var unnamed = c.Unnamed && c.Sentence.Attributable;
-        var found = new List<(int End, LegalStage Stage)>();
-        if (attributable)
+        if (!attributable && !unnamed) return null;
+        var last = new (int End, LegalStage Stage)[]
         {
-            Find(found, clause, StagePatterns.Dismissal(), LegalStage.Dismissed);
-            Find(found, clause, StagePatterns.Indictment(), LegalStage.Indicted);
-        }
-        if (own || unnamed) Find(found, clause, StagePatterns.PublicProsecution(), LegalStage.Indicted);
-        if (own)
-        {
-            Find(found, clause, StagePatterns.Conviction(), LegalStage.Convicted);
-            Find(found, clause, StagePatterns.Acquittal(), LegalStage.Acquitted);
-        }
-        return found.Count > 0 ? found.MaxBy(f => f.End).Stage : null;
+            (attributable ? LastEnd(StagePatterns.Dismissal(), clause) : -1, LegalStage.Dismissed),
+            (attributable ? LastEnd(StagePatterns.Indictment(), clause) : -1, LegalStage.Indicted),
+            (own || unnamed ? LastEnd(StagePatterns.PublicProsecution(), clause) : -1, LegalStage.Indicted),
+            (own ? LastEnd(StagePatterns.Conviction(), clause) : -1, LegalStage.Convicted),
+            (own ? LastEnd(StagePatterns.Acquittal(), clause) : -1, LegalStage.Acquitted),
+        }.MaxBy(f => f.End);
+        return last.End < 0 ? null : last.Stage;
     }
 
-    private static void Find(List<(int, LegalStage)> found, string clause, Regex pattern, LegalStage stage)
+    private static int LastEnd(Regex pattern, string clause)
     {
-        foreach (Match m in pattern.Matches(clause)) found.Add((m.Index + m.Length, stage));
+        var end = -1;
+        foreach (var match in pattern.EnumerateMatches(clause)) end = match.Index + match.Length;
+        return end;
     }
 }

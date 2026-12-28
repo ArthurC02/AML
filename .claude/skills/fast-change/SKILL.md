@@ -46,17 +46,17 @@ What costs time is preparing tools, editing by hand what a tool can edit, and ru
 |---|---|
 | one module's tests | seconds to half a minute |
 | build and format | 0.5 and 1 minute |
-| the whole suite | 1.5 minutes |
+| the whole suite | 1.5 minutes, before a push only |
 | the gate | 4 to 5 minutes; 8 to 13 beside other agents' suites |
 
-- Editing: the module's tests. Merging: one gate on the merged change. A step that touches every layer is one commit and one suite, not one a file.
+- Editing and merging: the tests of the modules touched. Pushing: the gate, once. A step that touches every layer is one commit, not one a file.
 - Code that runs per character, pair or alias: time it right after the change against the old form. A cleaner index search was 34 to 44 percent slower, found only at the end, and had to go back.
 
 ## Handing work out
 
 - Prove the tool on one case first, then put the working command in the brief.
 - Split by folder, so that no two agents write one file; a rename that crosses folders goes alone, before the split.
-- Ask for finished parts as they stand. Read the diff while the gate runs, and let the reviewer read at the same time.
+- Ask for finished parts as they stand. Read the diff while the modules' tests run, and let the reviewer read at the same time.
 
 ## When a tool fails
 

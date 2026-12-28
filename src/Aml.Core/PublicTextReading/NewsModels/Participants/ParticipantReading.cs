@@ -25,32 +25,30 @@ internal sealed class ParticipantReading
     internal float[][][] Frames { get; }
     internal IReadOnlyList<FramedEvidence> Evidence { get; }
 
-    internal static ParticipantReading? Read(EventRoster roster, INewsModel model, IEventEvidenceModels evidence, Func<string, string, bool> fits,
-        int maxRows = EvidenceBounds.MaxOccurrenceRows)
+    internal static ParticipantReading? Read(EventRoster roster, PairedModels models)
     {
         if (roster.Entities.Count == 0) return roster.Questions.Count == roster.Answers.Count ? new([], [], []) : null;
-        var vectors = evidence.Vectors(roster.Text);
+        var vectors = models.Evidence.Vectors(roster.Text);
         if (vectors.Values.Length != vectors.Tokens.Count * VectorWidth) return null;
         var positions = SentencePositions.Of(roster.Text, roster.Sentences, vectors.Tokens);
-        var occurrences = positions is null ? null : EventOccurrences.Of(roster, positions, maxRows);
-        var frames = occurrences is null ? null : EventFrames.Read(roster, occurrences, model, fits);
+        var occurrences = positions is null ? null : EventOccurrences.Of(roster, positions, models.Bounds.OccurrenceRows);
+        var frames = occurrences is null ? null : EventFrames.Read(roster, occurrences, models.Events);
         if (occurrences is null || frames is null || occurrences.Any(o => o.People.Any(r => Math.Max(r.Centre, Math.Max(r.Person, r.Midpoint)) > vectors.Tokens.Count)))
             return null;
-        var scored = Enumerable.Range(0, occurrences.Count).Chunk(Chunk).Select(c => Score(c, occurrences, frames, vectors, roster.Entities.Count, evidence)).ToList();
+        var scored = occurrences.Zip(frames).Chunk(Chunk).Select(c => Score(c, vectors, models.Evidence)).ToList();
         return scored.Any(s => s is null) ? null : new(occurrences, frames, [.. scored.SelectMany(s => s!)]);
     }
 
-    private static List<FramedEvidence>? Score(int[] chunk, List<EventOccurrence> occurrences, float[][][] frames, TokenVectors vectors, int people, IEventEvidenceModels models)
+    private static List<FramedEvidence>? Score((EventOccurrence Occurrence, float[][] Frames)[] chunk, TokenVectors vectors, IEventEvidenceModels models)
     {
-        var count = chunk.Length;
-        var current = chunk.SelectMany(i => occurrences[i].People.SelectMany((row, a) => CurrentRow(row, frames[i][a], vectors))).ToArray();
-        var earlier = chunk.SelectMany(i => occurrences[i].People.SelectMany(row => row.Features)).ToArray();
+        var (count, people) = (chunk.Length, chunk[0].Occurrence.People.Length);
+        var current = chunk.SelectMany(o => o.Occurrence.People.SelectMany((row, a) => CurrentRow(row, o.Frames[a], vectors))).ToArray();
+        var earlier = chunk.SelectMany(o => o.Occurrence.People.SelectMany(row => row.Features)).ToArray();
         var (person, none) = models.Participants(current, count, people);
         var before = models.EarlierParticipants(earlier, count, people);
         if (person.Length != count * people || none.Length != count || before.Length != count * people) return null;
         if (Enumerable.Range(0, count * people).Any(x => !InRange(person[x], none[x / people]))) return null;
-        return [.. chunk.SelectMany((i, c) => Enumerable.Range(0, people).Select(a => Framed(occurrences[i], frames[i][a], a, c * people, person, before)))
-            .OfType<FramedEvidence>()];
+        return [.. chunk.Zip(before.Zip(person).Chunk(people)).SelectMany(o => Framed(o.First.Occurrence, o.First.Frames, o.Second))];
     }
 
     private static bool InRange(float score, float none) => float.IsFinite(score) && score >= 0 && score <= Tolerance && score + none <= Tolerance;
@@ -62,17 +60,19 @@ internal sealed class ParticipantReading
         index == 0 ? Enumerable.Repeat(0f, VectorWidth)
             : vectors.Values.Skip((index - SentencePositions.FirstToken) * VectorWidth).Take(VectorWidth).Select(v => (float)v);
 
-    private static FramedEvidence? Framed(EventOccurrence z, float[] frame, int a, int at, float[] current, float[] earlier)
+    private static IEnumerable<FramedEvidence> Framed(EventOccurrence z, float[][] frames, (float Earlier, float Current)[] scores) =>
+        Enumerable.Range(0, scores.Length).Where(a => !(scores[a].Earlier < ParticipantEvidence.Bar && scores[a].Current < ParticipantEvidence.Bar))
+            .Select(a => new FramedEvidence(Site(z, a, scores), frames[a][EventFrames.Inside] > SameRow, frames[a][EventFrames.Crossed] > SameRow,
+                frames[a][EventFrames.Multiple] > SameRow, frames[a][EventFrames.Again] >= EventAnswers.EventThresholdAsFloat));
+
+    private static ParticipantEvidence Site(EventOccurrence z, int a, (float Earlier, float Current)[] scores)
     {
-        var (aScore, score) = (earlier[at + a], current[at + a]);
-        if (aScore < ParticipantEvidence.Bar && score < ParticipantEvidence.Bar) return null;
+        var (earlier, current) = scores[a];
         var rival = Enumerable.Range(0, z.People.Length).Where(j => j != a && z.People[j].Features[OccurrenceRow.SameClause] > SameRow)
-            .Select(j => Math.Min(earlier[at + j], current[at + j])).Aggregate(0f, (m, v) => Math.Max(m, v));
-        var lost = rival >= ParticipantEvidence.Bar && rival > Math.Min(aScore, score);
+            .Select(j => Math.Min(scores[j].Earlier, scores[j].Current)).Aggregate(0f, (m, v) => Math.Max(m, v));
+        var lost = rival >= ParticipantEvidence.Bar && rival > Math.Min(earlier, current);
         var x = z.People[a].Features;
-        var site = new ParticipantEvidence(a, EventLabels.All[z.Label], z.SentenceIndex, z.Anchor, x[OccurrenceRow.SameClause] > SameRow,
-            x[OccurrenceRow.JointCue] > SameRow || x[OccurrenceRow.GroupSentence] > SameRow, lost, x[OccurrenceRow.Probability], aScore, score);
-        return new(site, frame[EventFrames.Inside] > SameRow, frame[EventFrames.Crossed] > SameRow,
-            frame[EventFrames.Multiple] > SameRow, frame[EventFrames.Again] >= EventAnswers.EventThresholdAsFloat);
+        return new(a, EventLabels.All[z.Label], z.SentenceIndex, z.Anchor, x[OccurrenceRow.SameClause] > SameRow,
+            x[OccurrenceRow.JointCue] > SameRow || x[OccurrenceRow.GroupSentence] > SameRow, lost, x[OccurrenceRow.Probability], earlier, current);
     }
 }

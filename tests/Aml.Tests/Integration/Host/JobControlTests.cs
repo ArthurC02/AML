@@ -1,6 +1,5 @@
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.Jobs;
-using Aml.Services.Cases;
 using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
@@ -56,7 +55,7 @@ public sealed class JobControlTests : ServiceTestBase
         var seen = new System.Collections.Concurrent.ConcurrentBag<(string Call, bool Replayable)>();
         var queue = Record<IJobStore>(_jobs, seen);
         var dispatcher = new JobDispatcher(queue, new BatchOptions(), TimeProvider.System,
-            new CaseAnalysisJob(new CaseService(Record<ICaseStore>(_cases, seen), TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs)), new TxtCaseReader()));
+            new CaseAnalysisJob(TestCases.Service(Record<ICaseStore>(_cases, seen), TimeProvider.System), new TxtCaseReader()));
         await new BatchService(queue, TimeProvider.System).SubmitAsync([new BatchItemRequest("subject-13", "event-13", CaseFiles())], ct);
         seen.Clear();
         await dispatcher.RunOnceAsync(ct);
@@ -92,10 +91,10 @@ public sealed class JobControlTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         await _jobs.EnqueueAsync("j1", "T", "b1", "k1", "{}", T0, ct);
-        await _jobs.ClaimAsync("a", 1, T0, T0.AddMinutes(1), ct);
-        Assert.True(await _jobs.CompleteAsync(new("j1"), "a", new CaseId("c"), 1, T0, ct));
-        Assert.False(await _jobs.FailAsync(new("j1"), "a", true, "X", T0, T0, ct));
-        Assert.Null(await _jobs.ReleaseAsync(new("j1"), "a", 5, 3, T0, ct));
+        var lease = Assert.Single(await _jobs.ClaimAsync("a", 1, new(T0, T0.AddMinutes(1)), ct)).Lease;
+        Assert.True(await _jobs.CompleteAsync(lease, new(new CaseId("c"), 1), T0, ct));
+        Assert.False(await _jobs.FailAsync(lease, new("X", DeadLetter: true, T0), T0, ct));
+        Assert.Null(await _jobs.ReleaseAsync(lease, new(5, 3), T0, ct));
         Assert.Equal((JobStatus.Succeeded, (CaseId?)new CaseId("c")), Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct)) is var i ? (i.Status, i.CaseId) : default);
     }
 }

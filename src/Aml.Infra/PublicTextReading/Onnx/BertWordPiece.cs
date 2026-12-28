@@ -22,39 +22,45 @@ internal sealed class BertWordPiece
 
     public List<Token> Encode(string text)
     {
-        var tokens = new List<Token>();
-        var word = new StringBuilder();
-        var at = new List<int>();
+        var reading = new Reading(this, text);
         var i = 0;
-        while (i < text.Length) i += ReadUnit(text, i, word, at, tokens);
-        EndWord(word, at, tokens);
-        return tokens;
+        while (i < text.Length) i += reading.ReadUnit(i);
+        reading.EndWord();
+        return reading.Tokens;
     }
 
-    private int ReadUnit(string text, int i, StringBuilder word, List<int> at, List<Token> tokens)
+    private sealed class Reading(BertWordPiece vocabulary, string text)
     {
-        if (!Rune.TryGetRuneAt(text, i, out var rune)) return 1;
-        var n = rune.Utf16SequenceLength;
-        if (IsRemoved(rune)) return n;
-        if (Rune.IsWhiteSpace(rune)) { EndWord(word, at, tokens); return n; }
-        if (IsPunctuation(rune) || IsCjk(rune.Value))
+        private readonly StringBuilder word = new();
+        private readonly List<int> at = [];
+
+        internal List<Token> Tokens { get; } = [];
+
+        internal int ReadUnit(int i)
         {
-            EndWord(word, at, tokens);
-            Pieces(text.Substring(i, n), n == 1 ? [i] : [i, i + 1], tokens);
+            if (!Rune.TryGetRuneAt(text, i, out var rune)) return 1;
+            var n = rune.Utf16SequenceLength;
+            if (IsRemoved(rune)) return n;
+            if (Rune.IsWhiteSpace(rune)) { EndWord(); return n; }
+            if (IsPunctuation(rune) || IsCjk(rune.Value))
+            {
+                EndWord();
+                vocabulary.Pieces(text.Substring(i, n), n == 1 ? [i] : [i, i + 1], Tokens);
+                return n;
+            }
+            word.Append(text, i, n);
+            at.Add(i);
+            if (n == 2) at.Add(i + 1);
             return n;
         }
-        word.Append(text, i, n);
-        at.Add(i);
-        if (n == 2) at.Add(i + 1);
-        return n;
-    }
 
-    private void EndWord(StringBuilder word, List<int> at, List<Token> tokens)
-    {
-        if (word.Length == 0) return;
-        Pieces(word.ToString(), at, tokens);
-        word.Clear();
-        at.Clear();
+        internal void EndWord()
+        {
+            if (word.Length == 0) return;
+            vocabulary.Pieces(word.ToString(), at, Tokens);
+            word.Clear();
+            at.Clear();
+        }
     }
 
     private static bool IsRemoved(Rune r) =>

@@ -12,7 +12,7 @@ public class PlatformSearchFailureTests
     private static readonly DateTimeOffset T0 = new(2026, 12, 8, 0, 0, 0, TimeSpan.Zero);
 
     private static PlatformSearch Client(PlatformStub platform) =>
-        new(PlatformStub.Client(platform), PlatformSearch.Contract, TimeSpan.FromSeconds(120), new ManualTimeProvider(T0));
+        new(new(PlatformStub.Client(platform), TimeSpan.FromSeconds(120), new ManualTimeProvider(T0)), PlatformSearch.Contract);
 
     [Theory]
     [InlineData(HttpStatusCode.ServiceUnavailable, "SEARCH_UNAVAILABLE", typeof(WebSearchUnavailableException), "The platform's search provider could not answer now (503).")]

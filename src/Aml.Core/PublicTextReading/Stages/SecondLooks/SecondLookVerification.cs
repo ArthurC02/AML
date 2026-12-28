@@ -5,22 +5,20 @@ using static Aml.Core.PublicTextReading.Stages.SecondLooks.SecondLookText;
 
 namespace Aml.Core.PublicTextReading.Stages.SecondLooks;
 
-internal static class SecondLookVerification
+internal sealed class SecondLookVerification(SecondLookPassages passages, Func<SecondLookQuestion, CancellationToken, Task<SecondLookReply?>> ask)
 {
-    internal static async Task<StageReaderResult> Verify(LegalStage proposed, StageFact fact, string factQuote, string text, string names,
-        Func<SecondLookQuestion, CancellationToken, Task<SecondLookReply?>> ask, CancellationToken ct)
+    internal async Task<StageReaderResult> Verify(LegalStage proposed, string factQuote, CancellationToken ct)
     {
-        var context = VerificationContext(text, factQuote);
+        var context = VerificationContext(passages.Text, factQuote);
         ct.ThrowIfCancellationRequested();
-        var verified = await ask(new(names, fact.Verification, context, Verify: true), ct).ConfigureAwait(false);
+        var verified = await ask(new(passages.JoinedNames, SecondLookGlossary.Fact(proposed)!.Verification, context, Verify: true), ct).ConfigureAwait(false);
         if (verified is not SecondLookReply.Verification { Subject: "yes" or "other_person" or "no", Happened: "happened" or "not_happened" } reply)
             return Result(NotConfirmed);
         var quote = string.IsNullOrWhiteSpace(reply.Quote) ? null : reply.Quote;
         var grounded = quote is not null && Grounded(quote, context);
-        bool? inArticle = quote is null ? null : grounded || Grounded(quote, text);
-        return reply is { Subject: "yes", Happened: "happened" } && grounded
-            ? Result(Confirmed, proposed, quote, inArticle)
-            : Result(NotConfirmed, quote: quote, grounded: inArticle);
+        bool? inArticle = quote is null ? null : grounded || Grounded(quote, passages.Text);
+        var entry = reply is { Subject: "yes", Happened: "happened" } && grounded ? Result(Confirmed) with { Stage = proposed } : Result(NotConfirmed);
+        return entry with { Quote = quote, QuoteInText = inArticle };
     }
 
     private static string VerificationContext(string text, string quote)

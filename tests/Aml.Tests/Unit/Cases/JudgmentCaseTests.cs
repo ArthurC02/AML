@@ -63,7 +63,7 @@ public class JudgmentCaseTests
     [Fact]
     public void The_explanation_says_what_the_lookup_did_not_check()
     {
-        var lookup = JudgmentLookup.Of(new("l-1"), null, [LookupIncompleteness.IndexRowUnreadable], null, 0, []);
+        var lookup = JudgmentLookup.Of(new("l-1"), null, [LookupIncompleteness.IndexRowUnreadable]);
         var input = Input(Judgment(), lookup);
 
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);

@@ -28,7 +28,7 @@ public class StatedReadingDecisionTests
             JsonSerializer.Serialize(news.Select(n => NewsStated.Read(n.Text, Profile.Names)).ToList(), AmlJson.Options), AmlJson.Options)!;
 
         var fromText = IdentityDecisionPolicy.Decide(Customer, Profile, news);
-        var fromReading = IdentityDecisionPolicy.Decide(Customer, Profile, [.. news.Select(n => n with { Text = "" })], carried);
+        var fromReading = IdentityDecisionPolicy.Decide(new(Customer, Profile, [.. news.Select(n => n with { Text = "" })]), carried);
 
         Assert.Equal((decision, hard, age), (fromText.Decision, fromText.HardConflict, fromText.Evidence[EvidenceGroup.StatedAge].Detail));
         Assert.Equivalent(fromText, fromReading, strict: true);
@@ -40,7 +40,7 @@ public class StatedReadingDecisionTests
         List<NewsItem> news = [new(new("1"), null, "標題", "某報", new PartialDate(2026, 5, 20), ""), new(new("1"), null, "標題", "某報", new PartialDate(2026, 5, 20), "")];
         List<NewsStated> one = [NewsStated.Read("張文華（46歲）涉嫌詐欺。", Profile.Names)];
 
-        var e = Assert.Throws<ArgumentException>(() => IdentityDecisionPolicy.Decide(Customer, Profile, news, one));
+        var e = Assert.Throws<ArgumentException>(() => IdentityDecisionPolicy.Decide(new(Customer, Profile, news), one));
 
         Assert.Equal(("stated", "One stated reading per news item is needed: 1 readings for 2 items. (Parameter 'stated')"), (e.ParamName, e.Message));
     }

@@ -21,7 +21,7 @@ public sealed record NewsStated(
         complete &= !ages.HoldsUnreadAge;
         var full = names.Where(SearchedNameForms.IsFullForm).ToList();
         var fullBirthDates = complete && !identifiers.Any(i => i.Kind == NewsIdentifierKind.BirthDate) ? []
-            : NewsIdentifiers.Read(text, full, wholeWords: true, wholeMentions: true, among: names)
+            : NewsIdentifiers.Read(text, full, wholeMentionsAmong: names)
                 .Where(i => i.Kind == NewsIdentifierKind.BirthDate && !string.IsNullOrEmpty(i.Text)).Select(i => i.Text!).ToList();
         return new(identifiers, complete, ages.Ages, ages.InvalidAges, fullBirthDates, ages.FullFormAges,
             full.Count == 0 ? null : ImplausibleAgeAtDatedDocument.RoleAChildCannotHold(text, full, names));

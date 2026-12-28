@@ -12,26 +12,25 @@ public class SourceConditionsReadNoNewsTextAnalyzerTests
         allow SourceConditions.cs: ? NewsStageReading.Read(news, readers) : null;
         """;
 
-    [Fact]
-    public async Task The_deciding_files_read_no_text_but_on_an_allowed_line()
-    {
-        (string, string)[] sources =
-        [
-            ("src/Aml.Core/Screening/SourceConditions.cs", """
-                class SourceConditions
-                {
-                    object R(bool a) => a ? NewsStageReading.Read(news, readers) : null;
-                    bool S(Item i) => i.Text.Length > 0;
-                    bool T() => Regex.IsMatch("", "");
-                    bool U() => QuoteGrounding.Grounded("", "");
-                    object V() => SecondLookFacts.Quote;
-                    object W() => NewsNames.OtherNames("") ?? NameCandidates.TrimName("");
-                    object X() => AnonymisedForms.LinkAliases([]) ?? NewsRoles.Party([]) ?? NameOccurrences.Any;
-                }
-                """),
-            ("src/Aml.Core/Screening/Other.cs", "class Other { bool S(Item i) => i.Text.Length > 0; }"),
-        ];
+    private static readonly (string, string)[] Sources =
+    [
+        ("src/Aml.Core/Screening/SourceConditions.cs", """
+            class SourceConditions
+            {
+                object R(bool a) => a ? NewsStageReading.Read(news, readers) : null;
+                bool S(Item i) => i.Text.Length > 0;
+                bool T() => Regex.IsMatch("", "");
+                bool U() => QuoteGrounding.Grounded("", "");
+                object V() => SecondLookFacts.Quote;
+                object W() => NewsNames.OtherNames("") ?? NameCandidates.TrimName("");
+                object X() => AnonymisedForms.LinkAliases([]) ?? NewsRoles.Party([]) ?? NameOccurrences.Any;
+            }
+            """),
+        ("src/Aml.Core/Screening/Other.cs", "class Other { bool S(Item i) => i.Text.Length > 0; }"),
+    ];
 
+    [Fact]
+    public async Task The_deciding_files_read_no_text_but_on_an_allowed_line() =>
         Assert.Equal(
             [
                 $"AML0015 {Rules}:2: src/Aml.Core/Screening/Gone.cs: no such file: update its row",
@@ -45,6 +44,5 @@ public class SourceConditionsReadNoNewsTextAnalyzerTests
                 "AML0015 src/Aml.Core/Screening/SourceConditions.cs:9: src/Aml.Core/Screening/SourceConditions.cs: NameOccurrences in object X() => AnonymisedForms.LinkAliases([]) ?? NewsRoles.Party([]) ?? NameOccurrences.Any;",
                 "AML0015 src/Aml.Core/Screening/SourceConditions.cs:9: src/Aml.Core/Screening/SourceConditions.cs: NewsRoles in object X() => AnonymisedForms.LinkAliases([]) ?? NewsRoles.Party([]) ?? NameOccurrences.Any;",
             ],
-            await AnalyzerRun.Diagnostics(new SourceConditionsReadNoNewsTextAnalyzer(), "src/Aml.Core/", sources, [(Rules, Data)]));
-    }
+            await AnalyzerRun.Diagnostics(new SourceConditionsReadNoNewsTextAnalyzer(), "src/Aml.Core/", Sources, [(Rules, Data)]));
 }

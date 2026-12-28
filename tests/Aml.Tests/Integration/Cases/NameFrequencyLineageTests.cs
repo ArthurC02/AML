@@ -2,11 +2,13 @@ using System.Globalization;
 using Aml.Core.Cases;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DirectMatches;
+using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Services.Cases;
+using Aml.Services.PublicTextReading.Stages;
 using Dapper;
 
 namespace Aml.Tests.Integration.Cases;
@@ -60,6 +62,9 @@ public sealed class NameFrequencyLineageTests : ServiceTestBase
             && w.ReasonCode == DirectNameBirthMatch.Reason));
     }
 
-    private CaseService Service(int? limit) => new(_cases, TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs, _lists),
-        nameFrequency: limit is { } l ? NameFrequencyPolicy.Default.With("TW", new NameFrequencySettings(5, l)) : null);
+    private CaseService Service(int? limit)
+    {
+        var rules = new IdentityRules(limit is { } l ? NameFrequencyPolicy.Default.With("TW", new NameFrequencySettings(5, l)) : null);
+        return TestCases.Service(_cases, TimeProvider.System, new CaseReading(new InProcessNewsStageReadings([], TimeProvider.System), rules));
+    }
 }

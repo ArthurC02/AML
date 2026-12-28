@@ -34,7 +34,8 @@ public static class RevisionChanges
         var before = previous.ToDictionary(p => p.ProfileKey);
         var after = current.ToDictionary(p => p.ProfileKey);
         var changed = after.SelectMany(x => Changes(x.Key, before.GetValueOrDefault(x.Key), x.Value));
-        var removed = before.Where(x => !after.ContainsKey(x.Key) && !notEvaluated.Contains(x.Key)).Select(x => Change(x.Key, PairChangeKind.Removed, EnumCodes.Code(x.Value.PairResult), null, x.Value.Leaning));
+        var removed = before.Where(x => !after.ContainsKey(x.Key) && !notEvaluated.Contains(x.Key))
+            .Select(x => new PairChange(x.Key.Id, x.Key, PairChangeKind.Removed, EnumCodes.Code(x.Value.PairResult), null, x.Value.Leaning));
         return changed.Concat(removed).ToList();
     }
 
@@ -42,15 +43,14 @@ public static class RevisionChanges
     {
         if (was is null)
         {
-            yield return Change(key, PairChangeKind.Added, null, EnumCodes.Code(now.PairResult), toLeaning: now.Leaning);
+            yield return new(key.Id, key, PairChangeKind.Added, null, EnumCodes.Code(now.PairResult), ToLeaning: now.Leaning);
             yield break;
         }
         if (was.PairResult != now.PairResult)
-            yield return Change(key, PairChangeKind.ResultChanged, EnumCodes.Code(was.PairResult), EnumCodes.Code(now.PairResult), was.Leaning, now.Leaning);
-        if (was.IdentityDecision != now.IdentityDecision) yield return Change(key, PairChangeKind.IdentityChanged, EnumCodes.Code(was.IdentityDecision), EnumCodes.Code(now.IdentityDecision));
-        if (!was.ReasonCodes.SequenceEqual(now.ReasonCodes)) yield return Change(key, PairChangeKind.ReasonsChanged, string.Join(",", was.ReasonCodes), string.Join(",", now.ReasonCodes));
+            yield return new(key.Id, key, PairChangeKind.ResultChanged, EnumCodes.Code(was.PairResult), EnumCodes.Code(now.PairResult), was.Leaning, now.Leaning);
+        if (was.IdentityDecision != now.IdentityDecision)
+            yield return new(key.Id, key, PairChangeKind.IdentityChanged, EnumCodes.Code(was.IdentityDecision), EnumCodes.Code(now.IdentityDecision));
+        if (!was.ReasonCodes.SequenceEqual(now.ReasonCodes))
+            yield return new(key.Id, key, PairChangeKind.ReasonsChanged, string.Join(",", was.ReasonCodes), string.Join(",", now.ReasonCodes));
     }
-
-    private static PairChange Change(ProfileKey key, PairChangeKind kind, string? from, string? to, Leaning fromLeaning = Leaning.None, Leaning toLeaning = Leaning.None) =>
-        new(key.Id, key, kind, from, to, fromLeaning, toLeaning);
 }

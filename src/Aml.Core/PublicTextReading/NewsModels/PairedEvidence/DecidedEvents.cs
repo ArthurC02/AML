@@ -1,57 +1,15 @@
-using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
-using Aml.Core.PublicTextReading.NewsModels.CrossSentence;
 using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
-using Aml.Core.PublicTextReading.NewsModels.SuspectClauses;
 
 namespace Aml.Core.PublicTextReading.NewsModels.PairedEvidence;
 
 internal sealed record DecidedEvents(int[] Entities, HashSet<string> Labels, IReadOnlyDictionary<string, (double P, string Quote)> Admitted)
 {
-    internal static DecidedEvents Of(int s, int[] actors, DocumentEvidence d, bool auto)
+    internal static DecidedEvents Of(int s, int[] actors, DocumentEvidence d)
     {
-        var who = d.Options[s].Who;
-        var accepted = d.Core[s].Concat(actors.SelectMany(a => d.Supported[a])).ToHashSet();
-        var bag = actors.SelectMany(a => d.Rows[a]).ToArray();
-        var subject = new Lazy<float[]>(() => BagScore.Read(bag.Select(r => ((int[], int)?)d.Subject.Build(r.Person, r.SentenceIndex)), d.Models.SubjectReader)
-            ?? throw new InvalidDataException("The subject reader's bag has an unexpected shape"));
-        var cast = new Lazy<float[]>(() => (d.Cast is null ? null : BagScore.Read(bag.Select(r => d.Cast.Build(r.Person, r.SentenceIndex)), d.Models.CastReader))
-            ?? throw new InvalidDataException("The cast reader's bag has an unexpected shape"));
-        var decided = Enumerable.Range(0, EventLabels.All.Count).Select(Decide).Where(x => x.Listed).ToList();
-        var admitted = decided.Select(x => (x.K, x.P, Quote: Quote(x.K, actors, d))).Where(x => x.Quote is not null)
+        var subject = new SubjectEvidence(s, actors, d);
+        var decided = Enumerable.Range(0, EventLabels.All.Count).Select(k => (K: k, P: subject.Probability(k))).Where(x => x.P.HasValue).ToList();
+        var admitted = decided.Select(x => (x.K, P: (double)x.P!.Value, Quote: subject.Quote(x.K))).Where(x => x.Quote is not null)
             .ToDictionary(x => EventLabels.All[x.K], x => (x.P, x.Quote!));
         return new(actors, [.. decided.Select(x => EventLabels.All[x.K])], admitted);
-
-        (int K, bool Listed, double P) Decide(int k)
-        {
-            string h = EventLabels.All[k];
-            var found = accepted.Contains(h);
-            var verifier = d.Vote.Scores.GetValueOrDefault((s, k));
-            var x = AdditionFeatures.Of(k, actors, who, d.RosterReading, new LabelStanding(d.Core[s].Contains(h), found, verifier), auto);
-            var score = x is null ? 0 : d.Models.Addition(x);
-            var (evidenced, paired) = LabelWitnesses.Of(k, actors, d.RosterReading);
-            var rival = RivalClauseEvidence.Of(k, actors, d.Roster.Sentences, d.Roster.Entities, d.Roster.Questions, d.Roster.Answers, d.Views)
-                ?? throw new InvalidDataException("The clause evidence has an unexpected shape");
-            var settled = new EventSettlement(found, score, d.Models.AdditionBar, evidenced, paired, OwnClauseEvidence.Of(k, actors, d.Views), rival).Settled;
-            var listed = PairedEvidenceRule.Lists(settled, paired, () => subject.Value[k], () => cast.Value[k]);
-            if (!listed) return (k, false, 0);
-            float[] readers = settled ? [] : subject.Value[k] >= PairedEvidenceRule.Bar ? [subject.Value[k]] : [cast.Value[k]];
-            var scores = d.Vote.Scores.TryGetValue((s, k), out var vote) ? [vote, score] : new[] { score };
-            var agreements = d.Reading.Evidence.Where(t => t.Site.Label == h && actors.Contains(t.Site.Who) && t.Site.Paired).Select(t => t.Site.Agreement);
-            var clauses = actors.SelectMany(a => d.Views[a]).Select(r => r.Prob.GetValueOrDefault(h));
-            var p = scores.Concat(agreements).Concat(clauses).Concat(readers).Where(float.IsFinite).Append(EventAnswers.EventThresholdAsFloat).Max();
-            return (k, true, p);
-        }
-    }
-
-    private static string? Quote(int k, int[] actors, DocumentEvidence d)
-    {
-        string h = EventLabels.All[k];
-        var roster = d.Roster;
-        var site = d.Reading.Evidence.Where(t => t.Site.Label == h && actors.Contains(t.Site.Who) && t.Site.SentenceIndex >= 0)
-            .OrderByDescending(t => t.Site.Agreement).Select(t => roster.Sentences[t.Site.SentenceIndex]);
-        var asked = roster.Questions.Select((q, i) => (q, i)).Where(t => actors.Contains(t.q.Entity))
-            .OrderByDescending(t => roster.Answers[t.i].GetValueOrDefault(h)).Select(t => t.q.Sentence);
-        var rows = actors.SelectMany(a => d.Rows[a]).Select(r => roster.Sentences[r.SentenceIndex]);
-        return site.Concat(asked).Concat(rows).Select(EventAnswers.Quote).FirstOrDefault();
     }
 }

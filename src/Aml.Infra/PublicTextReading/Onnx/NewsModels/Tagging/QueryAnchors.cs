@@ -4,49 +4,41 @@ namespace Aml.Infra.PublicTextReading.Onnx.NewsModels.Tagging;
 
 internal static class QueryAnchors
 {
-    internal static float[,] Anchored(int version, float[,] values, string normalized, string mention, string sentence)
-    {
-        if (version < 2) return values;
-        var flags = EventAnchors(normalized, mention, TextFolding.NfkcKeepingLength(sentence, false));
-        if (flags.GetLength(0) != values.GetLength(0)) throw new InvalidDataException("Query anchors differ from the source mention contexts");
-        return WithAnchors(values, flags);
-    }
-
     internal static float[,] WithAnchors(float[,] values, float[,] flags)
     {
-        var augmented = new float[values.GetLength(0), values.GetLength(1) + 3];
-        for (var i = 0; i < values.GetLength(0); i++) WriteAnchoredRow(augmented, values, flags, i);
+        if (flags.GetLength(0) != values.GetLength(0)) throw new InvalidDataException("Query anchors differ from the source mention contexts");
+        int rows = values.GetLength(0), own = values.GetLength(1), width = own + 3;
+        var augmented = new float[rows, width];
+        for (var i = 0; i < rows; i++)
+        {
+            Array.Copy(values, i * own, augmented, i * width, own);
+            Array.Copy(flags, i * 3, augmented, i * width + own, 3);
+        }
         return augmented;
-    }
-
-    private static void WriteAnchoredRow(float[,] augmented, float[,] values, float[,] flags, int i)
-    {
-        for (var j = 0; j < values.GetLength(1); j++) augmented[i, j] = values[i, j];
-        for (var j = 0; j < 3; j++) augmented[i, values.GetLength(1) + j] = flags[i, j];
     }
 
     internal static float[,] EventAnchors(string text, string mention, string sentence)
     {
         var mentions = MentionContexts.Occurrences(text, mention);
         var flags = new float[mentions.Count + 1, 3];
-        foreach (var (start, end) in MentionContexts.Occurrences(text, sentence)) MarkAnchors(flags, mentions, start, end);
+        foreach (var span in MentionContexts.Occurrences(text, TextFolding.NfkcKeepingLength(sentence, false))) MarkAnchors(flags, mentions, span);
         return flags;
     }
 
     private enum Placement { Inside, Before, After, Across }
 
-    private static Placement Place((int Start, int End) mention, int start, int end) =>
-        mention.Start >= start && mention.End <= end ? Placement.Inside
-        : mention.End <= start ? Placement.Before
-        : mention.Start >= end ? Placement.After
+    private static Placement Place((int Start, int End) mention, (int Start, int End) sentence) =>
+        mention.Start >= sentence.Start && mention.End <= sentence.End ? Placement.Inside
+        : mention.End <= sentence.Start ? Placement.Before
+        : mention.Start >= sentence.End ? Placement.After
         : Placement.Across;
 
-    internal static void MarkAnchors(float[,] flags, List<(int Start, int End)> mentions, int start, int end)
+    internal static void MarkAnchors(float[,] flags, List<(int Start, int End)> mentions, (int Start, int End) sentence)
     {
         int before = 0, after = 0;
         for (var i = 0; i < mentions.Count; i++)
         {
-            var place = Place(mentions[i], start, end);
+            var place = Place(mentions[i], sentence);
             flags[i + 1, 0] = place == Placement.Inside ? 1 : flags[i + 1, 0];
             before = place == Placement.Before ? i + 1 : before;
             after = place == Placement.After && after == 0 ? i + 1 : after;

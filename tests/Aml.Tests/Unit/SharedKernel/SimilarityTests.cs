@@ -15,6 +15,17 @@ public class SimilarityTests
         Assert.Equal(distance, Similarity.Levenshtein(x, y));
 
     [Theory]
+    [InlineData("MARTHA", "MARHTA", 0.961)]
+    [InlineData("DWAYNE", "DUANE", 0.840)]
+    [InlineData("DIXON", "DICKSONX", 0.813)]
+    [InlineData("HANNAH", "HANAHN", 0.942)]
+    [InlineData("ABCDEFGH", "ABXYZWVU", 0.5)]
+    [InlineData("ABC", "ABC", 1.0)]
+    [InlineData("ABC", "XYZ", 0.0)]
+    [InlineData("", "ABC", 0.0)]
+    public void Jaro_winkler_known_values(string a, string b, double expected) => Assert.Equal(expected, Similarity.JaroWinkler(a, b), 3);
+
+    [Theory]
     [InlineData("", 2, 64)]
     [InlineData("C", 3, 65)]
     public void Sixty_four_code_points_and_sixty_five_give_the_textbook_values(string more, int distance, int length)

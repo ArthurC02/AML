@@ -2,29 +2,29 @@ using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 
 namespace Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
-internal static class TokenEmbedding
+internal sealed class TokenEmbedding(int classification, int separator, Func<int[], float[]> encode)
 {
     internal const int Step = 192, Overlap = 24;
     private const int Width = TokenVectors.Width;
     private const float StdFloor = .001f;
     private const int Limit = 126, Scale = 4, CentreWeight = 2;
 
-    internal static sbyte[] Vectors(int[] ids, int classification, int separator, Func<int[], float[]> encode)
+    internal sbyte[] Vectors(int[] ids)
     {
         if (ids.Length > int.MaxValue / Width) throw new InvalidDataException($"{ids.Length} tokens are more vectors than one array holds");
-        var hidden = Hidden(ids, classification, separator, encode);
+        var hidden = Hidden(ids);
         Standardise(hidden);
         return Smooth(hidden);
     }
 
-    internal static float[] Hidden(int[] ids, int classification, int separator, Func<int[], float[]> encode)
+    internal float[] Hidden(int[] ids)
     {
         var h = new float[ids.Length * Width];
-        for (var i = 0; i < ids.Length; i += Step) Window(h, ids, i, classification, separator, encode);
+        for (var i = 0; i < ids.Length; i += Step) Window(h, ids, i);
         return h;
     }
 
-    private static void Window(float[] h, int[] ids, int i, int classification, int separator, Func<int[], float[]> encode)
+    private void Window(float[] h, int[] ids, int i)
     {
         int a = Math.Max(0, i - Overlap), b = Math.Min(ids.Length, i + Step + Overlap);
         int[] x = [classification, .. ids[a..b], separator];

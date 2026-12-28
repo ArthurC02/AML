@@ -11,58 +11,64 @@ public sealed partial class LoggingStageReader(IStageReader inner, ILogger logge
 
     public StageAnswer? Read(string text, IReadOnlyList<string> names)
     {
-        var started = clock.GetTimestamp();
+        var asked = new Asked(inner.Name, logger, clock);
         try
         {
             var answer = inner.Read(text, names);
-            Settled(logger, clock, started, inner.Name, answer, discarded: false);
+            asked.Settled(answer, discarded: false);
             return answer;
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
-            NoAnswer(logger, inner.Name, e.GetType().Name, clock.GetElapsedTime(started).TotalMilliseconds);
+            asked.NoAnswer(e.GetType().Name);
             throw;
         }
     }
 
     public static StageCallObserver ObserveCalls(ILogger logger, TimeProvider clock) => async (reader, call, ct) =>
     {
-        var started = clock.GetTimestamp();
+        var asked = new Asked(reader, logger, clock);
         try
         {
             var answer = await call().ConfigureAwait(false);
-            Settled(logger, clock, started, reader, answer, discarded: ct.IsCancellationRequested);
+            asked.Settled(answer, discarded: ct.IsCancellationRequested);
             return answer;
         }
         catch (Exception e) when (e is not OutOfMemoryException && !ct.IsCancellationRequested)
         {
-            NoAnswer(logger, reader, e.GetType().Name, clock.GetElapsedTime(started).TotalMilliseconds);
+            asked.NoAnswer(e.GetType().Name);
             throw;
         }
     };
 
-    private static void Settled(ILogger logger, TimeProvider clock, long started, string reader, StageAnswer? answer, bool discarded)
+    private sealed partial class Asked(string name, ILogger logger, TimeProvider clock)
     {
-        if (answer is not null) Answered(reader);
-        else if (!discarded) NoAnswer(logger, reader, "no answer", clock.GetElapsedTime(started).TotalMilliseconds);
+        private readonly long _started = clock.GetTimestamp();
+
+        public void Settled(StageAnswer? answer, bool discarded)
+        {
+            if (answer is not null) Count("ANSWERED");
+            else if (!discarded) NoAnswer("no answer");
+        }
+
+        public void NoAnswer(string failure)
+        {
+            var elapsedMs = clock.GetElapsedTime(_started).TotalMilliseconds;
+            Count(failure);
+            LogNoAnswer(name, failure, elapsedMs);
+        }
+
+        private void Count(string outcome) => ReadingTelemetry.StageReaderCalls.Add(1, new("reader", name), new("outcome", outcome));
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "Stage reader {Reader} gave no answer ({Failure}) after {ElapsedMs:0} ms")]
+        private partial void LogNoAnswer(string reader, string failure, double elapsedMs);
     }
 
-    private static void Answered(string reader) =>
-        ReadingTelemetry.StageReaderCalls.Add(1, new("reader", reader), new("outcome", "ANSWERED"));
-
-    private static void NoAnswer(ILogger logger, string reader, string failure, double elapsedMs)
+    public static PageJudgmentObserver ObservePageJudgments(ILogger logger) => page =>
     {
-        ReadingTelemetry.StageReaderCalls.Add(1, new("reader", reader), new("outcome", failure));
-        LogNoAnswer(logger, reader, failure, elapsedMs);
-    }
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Stage reader {Reader} gave no answer ({Failure}) after {ElapsedMs:0} ms")]
-    private static partial void LogNoAnswer(ILogger logger, string reader, string failure, double elapsedMs);
-
-    public static PageJudgmentObserver ObservePageJudgments(ILogger logger) => (documentId, asked, judgment, elapsed) =>
-    {
-        var (id, outcome, category, tier) = (documentId.ToString(), EnumCodes.Code(judgment.Status), judgment.Category is { } c ? EnumCodes.Code(c) : "-", judgment.Tier is { } t ? EnumCodes.Code(t) : "-");
-        LogPageJudgment(logger, id, asked, outcome, category, tier, judgment.Parties.Count, elapsed.TotalMilliseconds);
+        var judgment = page.Judgment;
+        var (id, outcome, category, tier) = (page.DocumentId.ToString(), EnumCodes.Code(judgment.Status), judgment.Category is { } c ? EnumCodes.Code(c) : "-", judgment.Tier is { } t ? EnumCodes.Code(t) : "-");
+        LogPageJudgment(logger, id, page.PiecesAsked, outcome, category, tier, judgment.Parties.Count, page.Elapsed.TotalMilliseconds);
     };
 
     [LoggerMessage(EventName = "PageJudgment", Level = LogLevel.Information,

@@ -25,7 +25,8 @@ public sealed record JudgmentLookupOptions
     }
 }
 
-public sealed class CaseLookupJob(IJudgmentLookupStore store, IPublicDocuments documents, ICaseStore cases, CaseService analyses, ICaseInputFiles caseFiles,
+[method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected services of one job, each used by it")]
+public sealed class CaseLookupJob(IJudgmentLookupStore store, IPublicDocuments documents, CaseDocumentReanalysis reanalysis,
     JudgmentLookupOptions options, TimeProvider clock, IJudgmentLookup? judgments = null) : IJobHandler
 {
     public string JobType => JobTypes.LookUpJudgments;
@@ -35,7 +36,7 @@ public sealed class CaseLookupJob(IJudgmentLookupStore store, IPublicDocuments d
     public async Task<JudgmentLookupRun?> SubmitAsync(CaseId caseId, CancellationToken ct)
     {
         if (!Configured) throw new InvalidOperationException("No judgment lookup is configured.");
-        if (await cases.GetAsync(caseId, ct).ConfigureAwait(false) is not { CurrentRevision: > 0 } basis) return null;
+        if (await reanalysis.AnalyzedCaseAsync(caseId, ct).ConfigureAwait(false) is not { } basis) return null;
         var lookupId = new LookupId(Guid.NewGuid().ToString());
         var job = new NewJob(new JobId(Guid.CreateVersion7().ToString()), JobType, new BatchId(Guid.CreateVersion7().ToString()), new IdempotencyKey($"{JobType}:{lookupId}"),
             JsonSerializer.Serialize(new LookupJob(lookupId), AmlJson.Options));
@@ -59,8 +60,8 @@ public sealed class CaseLookupJob(IJudgmentLookupStore store, IPublicDocuments d
 
     private async Task<JudgmentLookupRun> CompleteAsync(JudgmentLookupRun run, JobAttempt attempt, CancellationToken ct)
     {
-        var (basis, files) = await CaseDocumentReanalysis.ReadCaseAsync(cases, run.CaseId, ct).ConfigureAwait(false);
-        var (result, revision) = await WrittenAsync(run, basis.CurrentRevision, ct).ConfigureAwait(false) ?? await LookUpAsync(run.LookupId, basis, files, attempt, ct).ConfigureAwait(false);
+        var basis = await reanalysis.BasisAsync(run.CaseId, ct).ConfigureAwait(false);
+        var (result, revision) = await WrittenAsync(run, basis, ct).ConfigureAwait(false) ?? await LookUpAsync(run.LookupId, basis, attempt, ct).ConfigureAwait(false);
         run = run with
         {
             Status = result.IsBecause(JudgmentLookupGap.SubjectKindNotSupported) ? LookupRunStatus.NotSupported : LookupRunStatus.Completed,
@@ -72,17 +73,14 @@ public sealed class CaseLookupJob(IJudgmentLookupStore store, IPublicDocuments d
         return await store.SaveAsync(run, attempt.LeaseOwner, ct).ConfigureAwait(false) ? run : throw new InvalidOperationException($"Lookup {run.LookupId}: its job lost its lease");
     }
 
-    private async Task<(JudgmentLookup, int?)?> WrittenAsync(JudgmentLookupRun run, int current, CancellationToken ct) =>
-        await CaseDocumentReanalysis.WrittenAsync(cases, run.CaseId, run.BasisRevision, current, a => a.Result.JudgmentLookup?.LookupId == run.LookupId, ct).ConfigureAwait(false)
+    private async Task<(JudgmentLookup, int?)?> WrittenAsync(JudgmentLookupRun run, CaseBasis basis, CancellationToken ct) =>
+        await reanalysis.WrittenAsync(basis, run.BasisRevision, a => a.Result.JudgmentLookup?.LookupId == run.LookupId, ct).ConfigureAwait(false)
             is { } written ? (written.Analysis.Result.JudgmentLookup!, written.Revision) : null;
 
-    private async Task<(JudgmentLookup, int?)> LookUpAsync(LookupId lookupId, Core.Cases.State.CaseRecord basis, IReadOnlyDictionary<string, string> files, JobAttempt attempt,
-        CancellationToken ct)
+    private async Task<(JudgmentLookup, int?)> LookUpAsync(LookupId lookupId, CaseBasis basis, JobAttempt attempt, CancellationToken ct)
     {
-        var (result, read) = await FindAsync(lookupId, caseFiles.Read(files), ct).ConfigureAwait(false);
-        var revision = await CaseDocumentReanalysis.ReanalyzeAsync(analyses, caseFiles, basis, files, Updated(files, result, read),
-            attempt.BeforeWrite, attempt.LastAttempt, ct).ConfigureAwait(false);
-        return (result, revision);
+        var (result, read) = await FindAsync(lookupId, reanalysis.Read(basis), ct).ConfigureAwait(false);
+        return (result, await reanalysis.ReanalyzeAsync(basis, Updated(basis, result, read), RevisionWrite.Of(attempt), ct).ConfigureAwait(false));
     }
 
     private async Task<(JudgmentLookup Result, Dictionary<DocumentId, string?> Read)> FindAsync(LookupId lookupId, CaseInput input, CancellationToken ct)
@@ -90,15 +88,16 @@ public sealed class CaseLookupJob(IJudgmentLookupStore store, IPublicDocuments d
         var heldIds = (input.Documents ?? []).Select(p => p.JudgmentId).OfType<JudgmentId>().ToHashSet();
         HashSet<DocumentId> held = [.. heldIds.Select(DocumentKeys.IdOf)];
         var query = input.Subject.IsEntity ? null : JudgmentQuery.Of(input.Subject, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
-        if (query is not { NameForms.Count: > 0 })
+        if (query is not { Person.NameForms.Count: > 0 })
             return (JudgmentLookup.NotAsked(lookupId, query is null ? JudgmentLookupGap.SubjectKindNotSupported : JudgmentLookupGap.NameNotSent),
                 await ReadAsync([], held, ct).ConfigureAwait(false));
-        var found = await judgments!.FindAsync(query.NameForms, query.BirthYear, heldIds, options.MaxJudgments, ct).ConfigureAwait(false);
+        var found = await judgments!.FindAsync(query.Person, heldIds, options.MaxJudgments, ct).ConfigureAwait(false);
         var read = await ReadAsync([.. found.Judgments.Select(DocumentKeys.IdOf)], held, ct).ConfigureAwait(false);
         List<LookedUpJudgment> looked = [.. found.Judgments.Select(id => (Id: id, Page: DocumentKeys.IdOf(id)))
             .Select(j => new LookedUpJudgment(j.Id, j.Page, read.TryGetValue(j.Page, out var file) ? file is not null : held.Contains(j.Page)))];
         var notChecked = looked.Exists(j => read.GetValueOrDefault(j.DocumentId) is null) ? found.Incomplete.Append(LookupIncompleteness.DocumentNotRead) : found.Incomplete;
-        return (JudgmentLookup.Of(lookupId, query.EveryNameSent ? null : JudgmentLookupGap.NameNotSent, notChecked, found.Coverage, found.LeftOut, looked), read);
+        var lookup = JudgmentLookup.Of(lookupId, query.EveryNameSent ? null : JudgmentLookupGap.NameNotSent, notChecked);
+        return (lookup with { Coverage = found.Coverage, LeftOut = found.LeftOut, Judgments = looked }, read);
     }
 
     private async Task<Dictionary<DocumentId, string?>> ReadAsync(HashSet<DocumentId> found, IEnumerable<DocumentId> held, CancellationToken ct)
@@ -109,12 +108,12 @@ public sealed class CaseLookupJob(IJudgmentLookupStore store, IPublicDocuments d
         return read;
     }
 
-    private static Dictionary<string, string> Updated(IReadOnlyDictionary<string, string> files, JudgmentLookup result, Dictionary<DocumentId, string?> read)
+    private static Dictionary<string, string> Updated(CaseBasis basis, JudgmentLookup result, Dictionary<DocumentId, string?> read)
     {
         var gone = read.Where(r => r.Value is null).SelectMany(r => new[] { DocumentSnapshots.JudgmentFileName(r.Key), DocumentSnapshots.FileName(r.Key) }).ToHashSet(StringComparer.Ordinal);
-        var updated = files.Where(f => !gone.Contains(f.Key)).ToDictionary(f => f.Key, f => f.Value);
+        var updated = basis.Files.Where(f => !gone.Contains(f.Key)).ToDictionary(f => f.Key, f => f.Value);
         foreach (var (id, file) in read.Where(r => r.Value is not null)) updated[DocumentSnapshots.JudgmentFileName(id)] = file!;
-        if (!CaseDocumentReanalysis.Same(files, updated) || JudgmentLookupFile.In(files)?.StillHoldsAfter(result) != true) updated[JudgmentLookupFile.FileName] = JudgmentLookupFile.Write(result);
+        if (!basis.HasFiles(updated) || JudgmentLookupFile.In(basis.Files)?.StillHoldsAfter(result) != true) updated[JudgmentLookupFile.FileName] = JudgmentLookupFile.Write(result);
         return updated;
     }
 }

@@ -29,8 +29,8 @@ public sealed class BatchControlTests : IDisposable
         Assert.True(await _jobs.EnqueueAsync("j1", "T", "b1", "k1", "{}", T0, ct));
         Assert.False(await _jobs.EnqueueAsync("j2", "T", "b2", "k1", "{}", T0, ct));
 
-        Assert.Single(await _jobs.ClaimAsync("a", 10, T0, T0.AddMinutes(5), ct));
-        Assert.Empty(await _jobs.ClaimAsync("b", 10, T0, T0.AddMinutes(5), ct));
+        Assert.Single(await _jobs.ClaimAsync("a", 10, new(T0, T0.AddMinutes(5)), ct));
+        Assert.Empty(await _jobs.ClaimAsync("b", 10, new(T0, T0.AddMinutes(5)), ct));
         Assert.Equal(1, (await _jobs.ListItemsAsync(new("b1"), ct))[0].AttemptCount);
     }
 
@@ -76,9 +76,10 @@ public sealed class BatchControlTests : IDisposable
     {
         var ct = TestContext.Current.CancellationToken;
         await _jobs.EnqueueAsync("j1", jobType, "b1", "k1", "{}", T0, ct);
-        await _jobs.ClaimAsync("a", 1, T0, T0.AddMinutes(5), ct);
+        await _jobs.ClaimAsync("a", 1, new(T0, T0.AddMinutes(5)), ct);
 
-        Assert.True(succeeds ? await _jobs.CompleteAsync(new("j1"), "a", null, null, T0, ct) : await _jobs.FailAsync(new("j1"), "a", true, "X", T0, T0, ct));
+        var lease = new JobLease(new("j1"), "a");
+        Assert.True(succeeds ? await _jobs.CompleteAsync(lease, new(null, null), T0, ct) : await _jobs.FailAsync(lease, new("X", DeadLetter: true, T0), T0, ct));
 
         await using var c = await _db.OpenAsync(ct);
         Assert.Equal(payload, await c.QuerySingleAsync<string?>("SELECT payload FROM job WHERE job_id = 'j1'"));
@@ -90,11 +91,11 @@ public sealed class BatchControlTests : IDisposable
         var ct = TestContext.Current.CancellationToken;
         for (var i = 1; i <= 4; i++) await _jobs.EnqueueAsync($"j{i}", "T", "b1", $"k{i}", "{}", T0.AddSeconds(i), ct);
         await _jobs.EnqueueAsync("other", "T", "b2", "k-other", "{}", T0, ct);
-        await _jobs.ClaimAsync("a", 3, T0.AddMinutes(1), T0.AddMinutes(5), ct);
-        await _jobs.FailAsync(new("other"), "a", true, "X", T0, T0.AddMinutes(1), ct);
-        await _jobs.CompleteAsync(new("j1"), "a", new CaseId("c1"), 1, T0.AddMinutes(1), ct);
-        await _jobs.FailAsync(new("j2"), "a", true, "X", T0, T0.AddMinutes(1), ct);
-        await _jobs.ClaimAsync("a", 1, T0.AddMinutes(1), T0.AddMinutes(5), ct);
+        await _jobs.ClaimAsync("a", 3, new(T0.AddMinutes(1), T0.AddMinutes(5)), ct);
+        await _jobs.FailAsync(new(new("other"), "a"), new("X", DeadLetter: true, T0), T0.AddMinutes(1), ct);
+        await _jobs.CompleteAsync(new(new("j1"), "a"), new(new CaseId("c1"), 1), T0.AddMinutes(1), ct);
+        await _jobs.FailAsync(new(new("j2"), "a"), new("X", DeadLetter: true, T0), T0.AddMinutes(1), ct);
+        await _jobs.ClaimAsync("a", 1, new(T0.AddMinutes(1), T0.AddMinutes(5)), ct);
 
         Assert.Equal(1, await _jobs.RerunAsync(new("b1"), T0.AddMinutes(2), ct));
 

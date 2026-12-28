@@ -8,8 +8,7 @@ using Aml.Infra.Platform;
 
 namespace Aml.Infra.PublicTextReading.Platform;
 
-public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimeProvider clock, Func<string, string, bool> knownCode,
-    Action<string, int?, TimeSpan>? observe = null) : IPublicDocuments
+public sealed class PlatformDocuments(PlatformCall platform, Func<string, string, bool> knownCode, Action<string, int?, TimeSpan>? observe = null) : IPublicDocuments
 {
     public const string GetDocument = "getDocument";
     public const string GetDocuments = "getDocuments";
@@ -17,12 +16,12 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
     private const string LookupPath = "v1/documents/lookup";
 
     public Task<IReadOnlyList<DocumentReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, CancellationToken ct) =>
-        new PlatformSubmission(http, PlatformSubmission.Contract, timeout, clock, Observer(PlatformSubmission.ReadUrls)).SubmitAsync(canonicalUrls, ct);
+        new PlatformSubmission(platform, PlatformSubmission.Contract, Observer(PlatformSubmission.ReadUrls)).SubmitAsync(canonicalUrls, ct);
 
     public async Task<DocumentRecord?> GetAsync(DocumentId documentId, CancellationToken ct)
     {
         using var message = PlatformCall.Request(HttpMethod.Get, $"{PlatformSubmission.Contract}/{documentId}");
-        var (status, answer) = await PlatformCall.SendAsync(http, message, timeout, clock, Observer(GetDocument), ct, bodilessAnswer: HttpStatusCode.NotFound).ConfigureAwait(false);
+        var (status, answer) = await platform.SendAsync(message, Observer(GetDocument), ct, bodilessAnswer: HttpStatusCode.NotFound).ConfigureAwait(false);
         if (answer is null) return null;
         using var document = answer;
         if (status != HttpStatusCode.OK) throw new InvalidDataException($"The platform answered getDocument with {(int)status}; the contract answers 200 or 404.");
@@ -41,8 +40,8 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
         var ids = documentIds.Distinct().ToList();
         IPublicDocuments.CheckWaited(ids.Count, wait);
         var waitSeconds = (int)wait.TotalSeconds;
-        using var overall = new CancellationTokenSource(wait + timeout, clock);
-        using var idle = new CancellationTokenSource(Timeout.InfiniteTimeSpan, clock);
+        using var overall = new CancellationTokenSource(wait + platform.Timeout, platform.Clock);
+        using var idle = new CancellationTokenSource(Timeout.InfiniteTimeSpan, platform.Clock);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, overall.Token, idle.Token);
         var documents = ids.Chunk(GetDocumentsRequest.MaxDocumentIds).ToAsyncEnumerable().SelectMany(chunk => RequestAsync(chunk, waitSeconds, idle, linked.Token, ct));
         await foreach (var document in documents.ConfigureAwait(false))
@@ -56,10 +55,10 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
         using var message = PlatformCall.Request(HttpMethod.Post, LookupPath,
             JsonSerializer.Serialize(new GetDocumentsRequest(texts, waitSeconds == 0 ? null : waitSeconds, IncludeText: true), PlatformJson.Outbound));
         var asked = texts.ToHashSet(StringComparer.Ordinal);
-        using var observation = new PlatformCall.Observation(clock, Observer(GetDocuments));
+        using var observation = new PlatformCall.Observation(platform.Clock, Observer(GetDocuments));
         idle.CancelAfter(IdleBound);
-        using var response = await PlatformCall.SendStreamedAsync(http, message, GetDocumentsRequest.MediaType, observation, bounded, ct).ConfigureAwait(false);
-        await foreach (var document in DocumentStream.DocumentsAsync(response, asked, idle, knownCode, bounded, ct).ConfigureAwait(false))
+        using var response = await platform.SendStreamedAsync(message, GetDocumentsRequest.MediaType, observation, bounded, ct).ConfigureAwait(false);
+        await foreach (var document in new DocumentStream(asked, knownCode).DocumentsAsync(response, idle, bounded, ct).ConfigureAwait(false))
             yield return document;
     }
 

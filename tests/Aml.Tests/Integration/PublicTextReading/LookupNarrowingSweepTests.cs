@@ -81,7 +81,7 @@ public class LookupNarrowingSweepTests
     {
         var (profile, news) = (DocumentCandidates.Profile(person), DocumentCandidates.News(document, person));
         var read = NewsStated.Read(news.Text, profile.Names);
-        bool Concludes(PartialDate birth, DateOnly on) => IdentityDecisionPolicy.Decide(Customer(birth, everyField), profile, [news], [read], on)
+        bool Concludes(PartialDate birth, DateOnly on) => IdentityDecisionPolicy.Decide(new(Customer(birth, everyField), profile, [news], on), [read])
             is { Decision: IdentityDecision.NoMatch, HardConflict: ReasonCodes.StatedDobConflict };
         var analysed = Analysed(document);
         var stated = analysed.Select(on => StatedBirthYears.Of(document, person, on)).ToList();
@@ -90,7 +90,7 @@ public class LookupNarrowingSweepTests
         bool Held(int year, StatedBirthYears? values) => person.Identifiers.Any(i => i.Kind == NewsIdentifierKind.IdNumber) || (values is { } s && year > s.Min && year < s.Max);
         var checks = (from year in years
                       from day in Enumerable.Range(0, analysed.Length)
-                      select (Year: year, On: analysed[day], Stated: stated[day], LeftOut: StatedBirthYears.LeaveOut(document, person, year, analysed[day]), Bank: bank[year].Skip(day).All(concluded => concluded))).ToList();
+                      select (Year: year, On: analysed[day], Stated: stated[day], LeftOut: StatedBirthYears.LeaveOut(new(document, person), year, analysed[day]), Bank: bank[year].Skip(day).All(concluded => concluded))).ToList();
         return new([.. checks.Where(c => c.LeftOut ? !c.Bank : c.Bank && !Held(c.Year, c.Stated)).Select(c => $"{c.Year}, left out {c.LeftOut} on {c.On}, {c.Stated}, {document.PublishedOn}: {person.Name} in {document.Text}")],
             checks.Count(c => c.LeftOut), checks.Count(c => !c.LeftOut), checks.Count(c => !c.LeftOut && c.Bank), years.Sum(y => Births(y).Count()) * analysed.Length);
     }

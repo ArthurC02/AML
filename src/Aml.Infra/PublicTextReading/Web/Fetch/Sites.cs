@@ -12,6 +12,8 @@ internal sealed class Sites
 
     public Sites(TimeSpan delay, TimeProvider clock, ISiteTurns? turns) => (_delay, _clock, _turns) = (delay, clock, turns);
 
+    public CancellationTokenSource RequestLimit() => new(PoliteFetcher.RequestTimeout, _clock);
+
     private TimeSpan Gap(Robots? robots) => robots?.CrawlDelay is { } d && d > _delay ? d : _delay;
 
     public void Remember(Site host, Robots robots)

@@ -8,17 +8,21 @@ namespace Aml.Infra.PublicTextReading.GoogleCloud.Facts;
 
 public sealed class KeyedDocuments
 {
-    private readonly record struct Digest(UInt128 High, UInt128 Low);
+    internal readonly record struct Digest(UInt128 High, UInt128 Low);
 
     private readonly ulong[] _hashes;
     private readonly int[] _rows;
     private readonly Digest[] _documents;
     private readonly BitArray _judgments;
 
-    private KeyedDocuments(ulong[] hashes, int[] rows, Digest[] documents, BitArray judgments, int skipped)
+    private KeyedDocuments(Builder read)
     {
-        Array.Sort(hashes, rows);
-        (_hashes, _rows, _documents, _judgments, Skipped) = (hashes, rows, documents, judgments, skipped);
+        (_hashes, _rows, Skipped) = ([.. read.Hashes], [.. read.Rows], read.Skipped);
+        Array.Sort(_hashes, _rows);
+        _documents = new Digest[read.Documents.Count];
+        foreach (var (document, place) in read.Documents) _documents[place] = document;
+        _judgments = new BitArray(_documents.Length);
+        foreach (var place in read.Judgments) _judgments[place] = true;
     }
 
     public int Rows => _rows.Length;
@@ -49,10 +53,10 @@ public sealed class KeyedDocuments
 
     internal sealed class Builder
     {
-        private readonly List<ulong> _hashes = [];
-        private readonly List<int> _rows = [];
-        private readonly Dictionary<Digest, int> _documents = [];
-        private readonly HashSet<int> _judgments = [];
+        internal List<ulong> Hashes { get; } = [];
+        internal List<int> Rows { get; } = [];
+        internal Dictionary<Digest, int> Documents { get; } = [];
+        internal HashSet<int> Judgments { get; } = [];
 
         public int Skipped { get; set; }
 
@@ -60,19 +64,12 @@ public sealed class KeyedDocuments
         {
             var bytes = Convert.FromHexString(documentId.ToString());
             var document = new Digest(BinaryPrimitives.ReadUInt128BigEndian(bytes), BinaryPrimitives.ReadUInt128BigEndian(bytes.AsSpan(16)));
-            if (!_documents.TryGetValue(document, out var place)) _documents.Add(document, place = _documents.Count);
-            if (source == DocumentSource.Judgment) _judgments.Add(place);
-            _hashes.Add(Hash(key));
-            _rows.Add(place);
+            if (!Documents.TryGetValue(document, out var place)) Documents.Add(document, place = Documents.Count);
+            if (source == DocumentSource.Judgment) Judgments.Add(place);
+            Hashes.Add(Hash(key));
+            Rows.Add(place);
         }
 
-        public KeyedDocuments Build()
-        {
-            var documents = new Digest[_documents.Count];
-            foreach (var (document, place) in _documents) documents[place] = document;
-            var judgments = new BitArray(documents.Length);
-            foreach (var place in _judgments) judgments[place] = true;
-            return new([.. _hashes], [.. _rows], documents, judgments, Skipped);
-        }
+        public KeyedDocuments Build() => new(this);
     }
 }

@@ -1,32 +1,21 @@
 using System.Net;
 using Aml.Core.Cases;
-using Aml.Core.PartiesAndLists.Parties;
-using Aml.Core.PartiesAndLists.Profiles;
+using Aml.Core.Cases.Conditions;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.PublicTextReading.Stages.SecondLooks;
 using Aml.Core.PublicTextReading.Stages.Vote;
-using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Dates;
 using Aml.Infra.PublicTextReading.Ollama;
-using Aml.Infra.PublicTextReading.Onnx.StageModels;
 using Aml.Services.Cases;
 using Aml.Services.PublicTextReading.Stages;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using static Aml.Core.PublicTextReading.Stages.LegalStage;
+using static Aml.Tests.Integration.Cases.AttachedNewsCase;
 
 namespace Aml.Tests.Integration.Cases;
 
 [Integration(typeof(CaseService))]
 public sealed class SecondLookCaseTests : ServiceTestBase
 {
-    private const string Name = "張文華";
-    private const string Indicts = "檢方今日起訴張文華。";
     private const string ItemOne = Name + "出席活動。";
     private const string ItemTwo = Name + "另出席會議。";
 
@@ -43,12 +32,17 @@ public sealed class SecondLookCaseTests : ServiceTestBase
         var clock = new ManualTimeProvider(T0);
         var failures = new List<Exception>();
         var (llm, classifier) = Readers(_ => Convicted, transport.ReadAsync, failure: failures.Add);
-        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: [classifier, llm]);
+        var service = TestCases.Service(_cases, clock, classifier, llm);
         var c = await service.CreateAsync("bad-reply", new TriggerEventId("analyze"), Input(Indicts), ct);
         var condition = Assert.Single(Assert.Single((await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Hits).Conditions);
 
         Assert.Equal((Unknown, StageBasis.VoteMajority), (condition.LegalStage, condition.LegalStageBasis));
         Assert.Equal(outcome, Assert.Single(condition.StageReaders!, r => r.Reader == "second-look").Outcome);
+        AssertFailureShownOnlyWhenMissing(outcome, condition, failures);
+    }
+
+    private static void AssertFailureShownOnlyWhenMissing(string outcome, SourceCondition condition, List<Exception> failures)
+    {
         if (outcome == "NO_ANSWER")
         {
             Assert.Equal([StageVote.ReadersDisagree, StageVote.ReaderNoAnswer], condition.ReasonCodes);
@@ -58,62 +52,6 @@ public sealed class SecondLookCaseTests : ServiceTestBase
         {
             Assert.Equal([StageVote.ReadersDisagree], condition.ReasonCodes);
             Assert.Empty(failures);
-        }
-    }
-
-    [Theory]
-    [InlineData("false", true)]
-    [InlineData("true", false)]
-    public async Task The_host_keeps_the_first_vote_when_the_switch_is_off_or_the_embedding_directory_is_absent(string enabled, bool embeddingConfigured)
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var upstream = WebApplication.CreateSlimBuilder();
-        upstream.Logging.ClearProviders();
-        upstream.WebHost.UseUrls("http://127.0.0.1:0");
-        await using var ollama = upstream.Build();
-        var calls = 0;
-        ollama.MapPost("/api/chat", () =>
-        {
-            Interlocked.Increment(ref calls);
-            return Results.Json(new { message = new { content = """{"persons":[{"id":"1","stage":"CONVICTED","quote":""}]}""" } });
-        });
-        await ollama.StartAsync(ct);
-
-        const string graph = "CAg6rgESD0Fsd2F5c0NvbnZpY3RlZCoSCAEQAUIGbG9naXRzSgQAAIA/WiEKCWlucHV0X2lkcxIUChIIBxIOCgIIAQoIEgZsZW5ndGhaJgoOYXR0ZW50aW9uX21hc2sSFAoSCAcSDgoCCAEKCBIGbGVuZ3RoWiYKDnRva2VuX3R5cGVfaWRzEhQKEggHEg4KAggBCggSBmxlbmd0aGIUCgZsb2dpdHMSCgoICAESBAoCCAFCAhAN";
-        var directory = Directory.CreateTempSubdirectory("aml-stage-test-").FullName;
-        var model = Path.Combine(directory, "model.onnx");
-        var vocab = Path.Combine(directory, "vocab.txt");
-        var labels = Path.Combine(directory, "labels.json");
-        try
-        {
-            await File.WriteAllBytesAsync(model, Convert.FromBase64String(graph), ct);
-            await File.WriteAllTextAsync(vocab, "[PAD]\n[unused1]\n[unused2]\n[UNK]\n[CLS]\n[SEP]\n", ct);
-            await File.WriteAllTextAsync(labels, """{"labels":["CONVICTED"],"max_length":256}""", ct);
-            await using var api = new ApiHost();
-            await using var host = api.WithWebHostBuilder(b => b
-                .UseSetting("StageModels:ClassifierDirectory", directory)
-                .UseSetting("StageModels:LlmUrl", ollama.Urls.Single())
-                .UseSetting("StageModels:LlmModel", "gemma4")
-                .UseSetting("StageModels:SecondLook", enabled)
-                .ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["StageModels:EmbeddingDirectory"] = embeddingConfigured ? directory : null,
-                })));
-            using var classifier = Assert.Single(host.Services.GetServices<IStageReader>().OfType<OnnxStageClassifier>());
-            var service = host.Services.GetRequiredService<CaseService>();
-            var c = await service.CreateAsync("second-look-off", new TriggerEventId("analyze"), Input(Indicts), ct);
-            var condition = Assert.Single(Assert.Single((await host.Services.GetRequiredService<StoredCases>().GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Hits).Conditions);
-
-            Assert.Equal(1, calls);
-            Assert.Equal((Unknown, StageBasis.VoteMajority), (condition.LegalStage, condition.LegalStageBasis));
-            Assert.Equal([StageVote.ReadersDisagree], condition.ReasonCodes);
-            Assert.Equal([("rules", (LegalStage?)Indicted), ("classifier", Convicted), ("llm", Convicted)],
-                condition.StageReaders!.Select(r => (r.Reader, r.Stage)));
-        }
-        finally
-        {
-            foreach (var file in new[] { model, vocab, labels }) File.Delete(file);
-            Directory.Delete(directory);
         }
     }
 
@@ -130,17 +68,9 @@ public sealed class SecondLookCaseTests : ServiceTestBase
         var clock = new ManualTimeProvider(T0);
         var first = scenario == "decided" ? Indicts : ItemOne;
         var seen = new List<string>();
-        var (llm, classifier) = Readers(text => text == Indicts ? Indicted
-            : text == ItemTwo && scenario == "missing-first-vote" ? null
-            : text == ItemTwo && scenario == "different" ? Wanted : Convicted, (q, _, _) =>
-        {
-            seen.Add(q.Passage);
-            if (scenario == "failed" && q.Passage == ItemTwo) throw new HttpRequestException("not logged");
-            return Task.FromResult<SecondLookReply?>(q.Verify ? new SecondLookReply.Verification("yes", "happened", q.Passage)
-                : new SecondLookReply.Fact("yes", q.Passage));
-        });
+        var (llm, classifier) = ReadersOf(scenario, seen);
 
-        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: [classifier, llm]);
+        var service = TestCases.Service(_cases, clock, classifier, llm);
         var c = await service.CreateAsync(scenario, new TriggerEventId("analyze"), Input(first, ItemTwo), ct);
         var condition = Assert.Single(Assert.Single((await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Hits).Conditions);
         Assert.Equal((stage, basis), (condition.LegalStage, condition.LegalStageBasis));
@@ -154,13 +84,16 @@ public sealed class SecondLookCaseTests : ServiceTestBase
             entries.Select(r => (r.Item!.Value, r.Outcome)));
     }
 
-    private static CaseInput Input(params string[] news)
-    {
-        var customer = new ScreenedSubject(SubjectRole.Customer, null, [Name], Gender.Male, null, ["TW"], null, null, null, null, [], []);
-        var profile = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, [Name], [], ["TW"], [], [new("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
-        return new(customer, [new(Name, new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = profile },
-            new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [.. news.Select(t => new NewsItem(new("1"), null, "", null, new PartialDate(2026, 5, 20), t))] }, []);
-    }
+    private static (BudgetedStageReader Llm, Reader Classifier) ReadersOf(string scenario, List<string> seen) =>
+        Readers(text => text == Indicts ? Indicted
+            : text == ItemTwo && scenario == "missing-first-vote" ? null
+            : text == ItemTwo && scenario == "different" ? Wanted : Convicted, (q, _, _) =>
+        {
+            seen.Add(q.Passage);
+            if (scenario == "failed" && q.Passage == ItemTwo) throw new HttpRequestException("not logged");
+            return Task.FromResult<SecondLookReply?>(q.Verify ? new SecondLookReply.Verification("yes", "happened", q.Passage)
+                : new SecondLookReply.Fact("yes", q.Passage));
+        });
 
     private static (BudgetedStageReader Llm, Reader Classifier) Readers(Func<string, LegalStage?> stages,
         Func<SecondLookQuestion, TimeSpan, CancellationToken, Task<SecondLookReply?>> followUp, Action<Exception>? failure = null)

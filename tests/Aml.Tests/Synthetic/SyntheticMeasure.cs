@@ -21,42 +21,39 @@ public static class SyntheticMeasure
     public static IReadOnlyList<PairOutcome> Run(IReadOnlyList<SyntheticCase> cases, DateOnly asOf, IReadOnlyList<IStageReader>? stageReaders = null)
     {
         var outcomes = new List<PairOutcome>();
-        foreach (var c in cases)
-        {
-            CaseInput input;
-            try
-            {
-                input = TxtCaseReader.ReadFiles(c.Files);
-            }
-            catch (CaseInputException e)
-            {
-                outcomes.AddRange(c.Candidates.Select(t => new PairOutcome(c, t, null, null, [$"ingest:{e.File}:{e.Problem}"], false, null, "extraction: Case not ingested", "-")));
-                continue;
-            }
-            var analysis = CaseAnalyzer.Analyze(input, asOf: asOf, stageReaders: stageReaders);
-            var subjectErrors = SubjectErrors(c.Subject, input);
-            foreach (var t in c.Candidates)
-            {
-                var errors = subjectErrors.Concat(ProfileErrors(t, input)).ToList();
-                var hit = analysis.Hits.FirstOrDefault(h => h.Profile.ProfileKey.ToString() == t.ProfileKey);
-                if (hit is null)
-                {
-                    outcomes.Add(new(c, t, null, null, errors, false, null, "candidate: no hit", "-"));
-                    continue;
-                }
-                if (hit.CandidateRows != t.CandidateRows) errors.Add("candidate:rows-not-folded");
-                var condition = hit.Conditions.FirstOrDefault(x => x.Type == t.ListType);
-                var conditionRight = condition is not null && (t.ConditionHolds ? condition.Status == ConditionStatus.Hit : condition.Status == ConditionStatus.NotHit);
-                bool? stageRight = t.Stage is { } s ? condition?.LegalStage == s : null;
-                outcomes.Add(new(c, t, hit, Score(t, hit.Identity), errors, conditionRight, stageRight,
-                    Loss(t, hit.PairResult, hit, errors, condition, conditionRight), DataCarried(hit.Identity)));
-            }
-        }
+        foreach (var c in cases) outcomes.AddRange(Outcomes(c, asOf, stageReaders));
         return outcomes;
     }
 
+    private static IEnumerable<PairOutcome> Outcomes(SyntheticCase c, DateOnly asOf, IReadOnlyList<IStageReader>? stageReaders)
+    {
+        CaseInput input;
+        try
+        {
+            input = TxtCaseReader.ReadFiles(c.Files);
+        }
+        catch (CaseInputException e)
+        {
+            return c.Candidates.Select(t => new PairOutcome(c, t, null, null, [$"ingest:{e.File}:{e.Problem}"], false, null, "extraction: Case not ingested", "-"));
+        }
+        var analysis = CaseAnalyzer.Analyze(input, asOf: asOf, stageReaders: stageReaders);
+        var subjectErrors = SubjectErrors(c.Subject, input);
+        return c.Candidates.Select(t => Outcome(new(c, t), analysis.Hits.FirstOrDefault(h => h.Profile.ProfileKey.ToString() == t.ProfileKey), [.. subjectErrors, .. ProfileErrors(t, input)]));
+    }
+
+    private static PairOutcome Outcome((SyntheticCase Case, CandidateTruth Truth) pair, HitResult? hit, List<string> errors)
+    {
+        var (c, t) = pair;
+        if (hit is null) return new(c, t, null, null, errors, false, null, "candidate: no hit", "-");
+        if (hit.CandidateRows != t.CandidateRows) errors.Add("candidate:rows-not-folded");
+        var condition = hit.Conditions.FirstOrDefault(x => x.Type == t.ListType);
+        var conditionRight = condition is not null && (t.ConditionHolds ? condition.Status == ConditionStatus.Hit : condition.Status == ConditionStatus.NotHit);
+        bool? stageRight = t.Stage is { } s ? condition?.LegalStage == s : null;
+        return new(c, t, hit, Score(t, hit.Identity), errors, conditionRight, stageRight, Loss(t, hit.PairResult, hit, errors, condition, conditionRight), DataCarried(hit.Identity));
+    }
+
     public static IdentityScore Score(CandidateTruth t, IdentityResult identity) =>
-        ScoringRule.Account(identity, [], entityRecord: false, fromDocument: Aml.Core.SharedKernel.Ids.ProfileKey.Of(t.ProfileKey).IsOfDocument).Identity;
+        ScoringRule.Identity(identity, entityRecord: false, ScoringRule.RecordSource(Aml.Core.SharedKernel.Ids.ProfileKey.Of(t.ProfileKey)));
 
     public static bool IsAutomatic(ScreeningAssessment? r) => r is ScreeningAssessment.Hit or ScreeningAssessment.NoHit or ScreeningAssessment.NotApplicable;
 

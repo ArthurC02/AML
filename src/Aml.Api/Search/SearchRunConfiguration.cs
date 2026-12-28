@@ -28,14 +28,14 @@ internal static partial class SearchRunConfiguration
         {
             var logger = sp.GetRequiredService<ILogger<SearchService>>();
             return new SearchService(sp.GetRequiredService<ISearchStore>(), options, sp.GetRequiredService<TimeProvider>(), sp.GetService<IGroundingSearch>(),
-                (id, status, sent, kept) => Changed(logger, id, status, sent, kept));
+                progress => Changed(logger, progress));
         });
     }
 
-    private static void Changed(ILogger logger, SearchId searchId, SearchRunStatus status, int queriesSent, int pagesAllowed)
+    private static void Changed(ILogger logger, SearchProgress progress)
     {
-        var text = searchId.ToString();
-        LogChanged(logger, text, status, queriesSent, pagesAllowed);
+        var text = progress.SearchId.ToString();
+        LogChanged(logger, text, progress.Status, progress.QueriesSent, progress.PagesAllowed);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Search {SearchId}: {Status}, {QueriesSent} queries sent, {PagesAllowed} pages allowed")]

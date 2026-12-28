@@ -605,10 +605,10 @@ experiment, then compares events ignoring order and finally compares
 only entity, type and certainty. This diagnostic preserves the
 product ordering by unrounded probability.
 
-For the original scope and roster experiments below, use 73cb54f5
-and 04d13235 respectively. Each experiment uses the product at its
-own revision. The current [reader](../../docs/feature/watchlist-and-adverse-information.md#news-models)
-already checks separate investigations and counted detention groups.
+The [reader](../../docs/feature/watchlist-and-adverse-information.md#news-models)
+checks separate investigations and counted detention groups. To reproduce the
+earlier experiments, use the evaluator and instructions together at `73cb54f5`
+for scope or `04d13235` for rosters and their combination.
 
 Use the Profile rows for the gate. Each split must independently exceed
 0.95 at 0.40. Pooled F1 is descriptive. The Profile names come from the
@@ -1062,56 +1062,6 @@ after excluding unresolved-only events. The filter was selected on
 development material. Its vocabulary is an experimental constraint,
 not a definition of what constitutes evidence.
 
-### Case and seizure scope challenge
-
-`wi07 challenge` compares the unmodified product with two experimental
-exclusions after the read. It makes no extra model calls. It uses the
-original first sentence batch for each Profile or no-name reading,
-without table rows. For a natural-person suspect, take raw answers at
-0.40 or above to the entity's spellings for the stated event. At least
-one must reproduce the displayed quote, all must fit the event input,
-and the quote and every such sentence must meet the challenge.
-
-- Investigation requires a separate-case term in the same clause as an
-  investigation term. None of the strong sentences may name the suspect.
-- Asset restraint requires both a seized-item term and a seizure term in
-  the sentence, without an asset term. The two terms may be in different
-  clauses. The vocabulary is in ScopeChallenge.cs.
-
-These tests can suppress a real earlier investigation or a financial
-asset described in other words. They were selected on the measured sets.
-The production line scores the unchanged readout. The Profile, strict,
-historical and pooled counts describe the experimental exclusions.
-Changed documents count only resolved Profile key changes.
-
-### Earlier rosters and later group references
-
-Run `wi07 roster` for experimental additions alone, or `wi07 combined`
-to try them on the output of the case and seizure challenge. Both compare
-against the same unchanged product, on both Profile and no-name readings.
-No extra calls to the tagger or event model. No tables or court releases
-are eligible for the additions.
-
-For a suspect with a listed event, take the highest strong first-batch
-answer to their own unambiguous forms for each missing stated procedure
-of the seven. Require a full input and no strong competing certainty
-for those forms on that sentence. The sentence must omit this suspect,
-occur once and have a unique displayed quote. A complete clause inside
-the quote must contain a group expression, a procedure term and another
-named suspect who has that stated event with the same quote.
-
-Look back from the action until a boundary term indicating another
-case or earlier time. Require both suspects named together in that
-window, including the queried spelling. Exclude names used solely as
-relations. Both suspects must also have a different stated step with
-the same uniquely located earlier quote, excluding prior markers.
-The list and the shared step can be in different sentences. Use only
-the events already present before this pass. The new event uses the
-original query's score and the action quote. RosterProbe.cs defines
-the terms. A shared earlier step cannot prove that every group member
-undergoes a later individual procedure. The action quote alone does
-not show the earlier link. These additions are for measurement only.
-
 ### Paired context experiments
 
 Run the same development command with `context`, `scope`, `local` or `reuse`.
@@ -1233,7 +1183,9 @@ label folder to `paths.ROUND_LABELS` under a new round name.
 
 ## Train, export, measure
 
-Training needs the user's yes per run. Small models on **T4**.
+For each Colab run, follow [colab-job](../../.claude/skills/colab-job/SKILL.md).
+Tell the user before starting and after confirming the session is closed, including the remaining compute units.
+No separate approval is required. Use **T4** for small models.
 
 ```bash
 python -I tools/colab/colabjob.py package $AML_COLAB_HOME/job<name> <name>
@@ -1271,6 +1223,8 @@ bash tools/news-model/e2e.sh "$tag" "$pair"
 ```
 
 `e2e.sh` prints strict person/role/event, fragment and written-name scores for both splits. Native NER scores original witness labels for both seven- and eight-role models under the [acceptance gates](../../docs/plan/model-training.md#acceptance-has-three-gates).
+Before measuring a checkpoint, run `python -I -X utf8 tools/news-model/measure_dev.py --self-test`
+from the repository root in the training environment. This checks the F1 boundary and BIO decoding without loading weights.
 For event rows, run `measure_dev.py ev <model> <out>` in a folder holding the job's `data/` and `split.json`.
 Use `score_rows.py` on the reserved synthetic and court rows only at final validation.
 The test split only through `measure_dev.py --split test --dev-metrics` after all three dev gates pass.

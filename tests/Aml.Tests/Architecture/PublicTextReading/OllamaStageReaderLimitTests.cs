@@ -54,21 +54,20 @@ public class OllamaStageReaderLimitTests
         using var http = new HttpClient(server) { BaseAddress = new Uri("http://ollama.test:11434"), Timeout = TimeSpan.FromSeconds(120) };
         var clock = new ManualTimeProvider(DateTimeOffset.UnixEpoch);
         var reader = new OllamaStageReader(http, "gemma4:12b-it-q4_K_M", clock);
-        try
-        {
-            var held = Task.Factory.StartNew(() => reader.Read("檢方今日起訴張文華。", ["張文華"], TimeSpan.FromSeconds(50)),
-                TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
-            Assert.True(arrived.Wait(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken));
-            clock.Advance(TimeSpan.FromSeconds(49));
-            Assert.False(held.IsCompleted);
-            clock.Advance(TimeSpan.FromSeconds(1));
-            Assert.True(((IAsyncResult)held).AsyncWaitHandle.WaitOne(TimeSpan.FromMinutes(1)));
-            Assert.IsType<TimeoutException>(held.Exception?.InnerException);
-        }
-        finally
-        {
-            gate.Set();
-        }
+        try { AssertTimesOut(reader, arrived, clock); }
+        finally { gate.Set(); }
         Assert.Equal(new StageAnswer(LegalStage.Indicted), reader.Read("檢方今日起訴張文華。", ["張文華"], TimeSpan.FromSeconds(120)));
+    }
+
+    private static void AssertTimesOut(OllamaStageReader reader, ManualResetEventSlim arrived, ManualTimeProvider clock)
+    {
+        var held = Task.Factory.StartNew(() => reader.Read("檢方今日起訴張文華。", ["張文華"], TimeSpan.FromSeconds(50)),
+            TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        Assert.True(arrived.Wait(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken));
+        clock.Advance(TimeSpan.FromSeconds(49));
+        Assert.False(held.IsCompleted);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.True(((IAsyncResult)held).AsyncWaitHandle.WaitOne(TimeSpan.FromMinutes(1)));
+        Assert.IsType<TimeoutException>(held.Exception?.InnerException);
     }
 }

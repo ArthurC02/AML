@@ -14,7 +14,7 @@ public class DocumentCandidateSyntheticTests
 
     private static DocumentRecord Document(string text) =>
         new(DocumentId, Url, DocumentStatus.Read, new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero), null, Url, "text/html", "詐欺案起訴",
-            new DateTimeOffset(2026, 11, 20, 8, 0, 0, TimeSpan.Zero), "C0FFEE", text, DocumentReadings.Read(DocumentId, text, null, []).Persons, []);
+            new DateTimeOffset(2026, 11, 20, 8, 0, 0, TimeSpan.Zero), "C0FFEE", text, DocumentReadings.Read(new(DocumentId, text), null, []).Persons, []);
 
     [Theory]
     [InlineData("")]

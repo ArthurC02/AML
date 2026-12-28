@@ -13,27 +13,22 @@ public static class CaseNews
     public static string ReadingKey(SourceProfile profile) =>
         profile.ProfileKey.IsOfDocument ? profile.ProfileKey.ToString() : profile.ProfileKey.Id.Value;
 
-    public static IReadOnlyList<IReadOnlyList<NewsDigest>> Digests(CaseInput input, CaseAnalysis analysis, INewsModel? model = null, DateOnly? asOf = null,
-        IReadOnlyDictionary<string, IReadOnlyList<NewsDigestReading>>? read = null) =>
-        Digests(input, [.. analysis.Hits.Select(h => h.Profile)], model, asOf, read);
+    public static IReadOnlyList<ProfileNews> OfHits(CaseInput input, IEnumerable<SourceProfile> profiles) => [.. profiles.Select(p => new ProfileNews(p, Of(input, p)))];
 
-    public static IReadOnlyList<IReadOnlyList<NewsDigest>> Digests(CaseInput input, IReadOnlyList<SourceProfile> profiles, INewsModel? model = null, DateOnly? asOf = null,
-        IReadOnlyDictionary<string, IReadOnlyList<NewsDigestReading>>? read = null)
-    {
-        var digests = new List<IReadOnlyList<NewsDigest>>(profiles.Count);
-        foreach (var profile in profiles)
-        {
-            var news = Of(input, profile);
-            digests.Add(profile.ProfileKey.IsDocumentFirm
-                ? news.Select((item, i) => NewsDigests.Cite(item, NotRead, SourceRef(profile, i))).ToList()
-                : read is null || news.Count == 0
-                ? news.Select((item, i) => NewsDigests.Build(item, profile.Names, SourceRef(profile, i), model, asOf)!).ToList()
-                : news.Select((item, i) => NewsDigests.Cite(item, read[ReadingKey(profile)][i], SourceRef(profile, i))).ToList());
-        }
-        return digests;
-    }
+    public static IReadOnlyList<IReadOnlyList<NewsDigest>> Digests(IReadOnlyList<ProfileNews> hits, INewsModel? model, DateOnly? asOf) =>
+        [.. hits.Select(h => h.Digests((item, i) =>
+            NewsDigests.Cite(item, NewsDigests.ReadDigest(new(item.Text, item.PublishedOn, asOf), h.Profile.Names, model), SourceRef(h.Profile, i))))];
 
-    private static readonly NewsDigestReading NotRead = new([], []);
+    public static IReadOnlyList<IReadOnlyList<NewsDigest>> Digests(IReadOnlyList<ProfileNews> hits, IReadOnlyDictionary<string, IReadOnlyList<NewsDigestReading>> read) =>
+        [.. hits.Select(h => h.Digests((item, i) => NewsDigests.Cite(item, read[ReadingKey(h.Profile)][i], SourceRef(h.Profile, i))))];
 
     internal static string SourceRef(SourceProfile profile, int itemIndex) => $"S{profile.Sources.Count + itemIndex + 1}";
+}
+
+public sealed record ProfileNews(SourceProfile Profile, IReadOnlyList<NewsItem> Items)
+{
+    private static readonly NewsDigestReading NotRead = new([], []);
+
+    internal List<NewsDigest> Digests(Func<NewsItem, int, NewsDigest> digest) =>
+        [.. Items.Select(Profile.ProfileKey.IsDocumentFirm ? (item, i) => NewsDigests.Cite(item, NotRead, CaseNews.SourceRef(Profile, i)) : digest)];
 }

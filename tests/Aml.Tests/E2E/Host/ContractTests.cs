@@ -19,26 +19,10 @@ public sealed class ContractTests(ApiHost api) : IClassFixture<ApiHost>
 
         var openApi = JsonNode.Parse(await client.GetStringAsync("/openapi/v1.json", ct))!;
         var operations = openApi["paths"]!.AsObject().SelectMany(p => p.Value!.AsObject().Select(o => (Route: $"{o.Key} {p.Key}", Op: o.Value!))).ToList();
-        Assert.All(operations, o =>
-        {
-            Assert.False(string.IsNullOrEmpty((string?)o.Op["operationId"]), o.Route);
-            Assert.False(string.IsNullOrEmpty((string?)o.Op["description"]), o.Route);
-            var tags = o.Op["tags"]?.AsArray().Select(t => (string?)t).ToList() ?? [];
-            Assert.True(tags.Count == 1 && Tags.Contains(tags[0]), $"{o.Route} has tags [{string.Join(", ", tags)}]");
-        });
+        Assert.All(operations, AssertDescribed);
         Assert.Equal(operations.Count, operations.Select(o => (string?)o.Op["operationId"]).Distinct().Count());
-        foreach (var (operation, shapes) in new[] { ("getCase", new[] { "CaseDetail", "CaseSummary" }), ("getHit", ["HitExplanation", "HitSummary"]), ("getProfile", ["ProfileView", "ProfileSummary"]) })
-        {
-            var oneOf = operations.Single(o => (string?)o.Op["operationId"] == operation).Op["responses"]!["200"]!["content"]!["application/json"]!["schema"]!["oneOf"]!.AsArray();
-            Assert.Equal(shapes.Select(s => $"#/components/schemas/{s}"), oneOf.Select(s => (string?)s!["$ref"]));
-            Assert.All(shapes, name => Assert.NotNull(openApi["components"]!["schemas"]![name]));
-        }
-
-        var media = operations.SelectMany(o => o.Op["responses"]!.AsObject().Select(r => r.Value!["content"]?["application/json"])).OfType<JsonNode>().ToList();
-        var examples = media.Where(m => m["example"] is not null).Select(m => (Schema: m["schema"]!, Value: m["example"]!))
-            .Concat(media.SelectMany(m => (m["examples"]?.AsObject() ?? []).Select(e => (Schema: m["schema"]!, Value: e.Value!["value"]!)))).ToList();
-        Assert.Equal(6, examples.Count);
-        Assert.All(examples, e => Assert.Empty(Missing(openApi, e.Schema, e.Value, "$")));
+        AssertBothShapesOfEachView(openApi, operations);
+        AssertExamplesFitTheirSchemas(openApi, operations);
 
         openApi.AsObject().Remove("servers");
         var snapshots = new Dictionary<string, JsonNode> { ["openapi.json"] = openApi };
@@ -47,6 +31,33 @@ public sealed class ContractTests(ApiHost api) : IClassFixture<ApiHost>
             snapshots[$"schemas/{name}.json"] = JsonNode.Parse(await client.GetStringAsync($"/api/v1/schemas/{name}", ct))!;
 
         await AssertSnapshotsAsync(Folder(), snapshots, ct);
+    }
+
+    private static void AssertDescribed((string Route, JsonNode Op) o)
+    {
+        Assert.False(string.IsNullOrEmpty((string?)o.Op["operationId"]), o.Route);
+        Assert.False(string.IsNullOrEmpty((string?)o.Op["description"]), o.Route);
+        var tags = o.Op["tags"]?.AsArray().Select(t => (string?)t).ToList() ?? [];
+        Assert.True(tags.Count == 1 && Tags.Contains(tags[0]), $"{o.Route} has tags [{string.Join(", ", tags)}]");
+    }
+
+    private static void AssertBothShapesOfEachView(JsonNode openApi, List<(string Route, JsonNode Op)> operations)
+    {
+        foreach (var (operation, shapes) in new[] { ("getCase", new[] { "CaseDetail", "CaseSummary" }), ("getHit", ["HitExplanation", "HitSummary"]), ("getProfile", ["ProfileView", "ProfileSummary"]) })
+        {
+            var oneOf = operations.Single(o => (string?)o.Op["operationId"] == operation).Op["responses"]!["200"]!["content"]!["application/json"]!["schema"]!["oneOf"]!.AsArray();
+            Assert.Equal(shapes.Select(s => $"#/components/schemas/{s}"), oneOf.Select(s => (string?)s!["$ref"]));
+            Assert.All(shapes, name => Assert.NotNull(openApi["components"]!["schemas"]![name]));
+        }
+    }
+
+    private static void AssertExamplesFitTheirSchemas(JsonNode openApi, List<(string Route, JsonNode Op)> operations)
+    {
+        var media = operations.SelectMany(o => o.Op["responses"]!.AsObject().Select(r => r.Value!["content"]?["application/json"])).OfType<JsonNode>().ToList();
+        var examples = media.Where(m => m["example"] is not null).Select(m => (Schema: m["schema"]!, Value: m["example"]!))
+            .Concat(media.SelectMany(m => (m["examples"]?.AsObject() ?? []).Select(e => (Schema: m["schema"]!, Value: e.Value!["value"]!)))).ToList();
+        Assert.Equal(6, examples.Count);
+        Assert.All(examples, e => Assert.Empty(Missing(openApi, e.Schema, e.Value, "$")));
     }
 
     [Fact]

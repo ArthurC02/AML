@@ -16,10 +16,10 @@ internal static class EventQuestions
 
     internal readonly record struct Question(int Entity, string Form, string Sentence, bool Whole, bool CaseOnly);
 
-    internal static IEnumerable<(int Entity, string Form, string Quote)> TableQuestions(string text, List<TaggedEntity> entities, IReadOnlyList<DefendantRow>? rows) =>
-        (rows ?? []).Select(row => TableQuestion(text, entities, row)).Where(q => q.HasValue).Select(q => q!.Value);
+    internal static IEnumerable<(int Entity, string Form, string Quote)> TableQuestions(DocumentText document, IReadOnlyList<TaggedEntity> entities) =>
+        (document.DefendantRows ?? []).Select(row => TableQuestion(document.Text, entities, row)).Where(q => q.HasValue).Select(q => q!.Value);
 
-    private static (int Entity, string Form, string Quote)? TableQuestion(string text, List<TaggedEntity> entities, DefendantRow row)
+    private static (int Entity, string Form, string Quote)? TableQuestion(string text, IReadOnlyList<TaggedEntity> entities, DefendantRow row)
     {
         if (row.Length is <= 0 or > MaxQuote || row.At < 0 || row.At > text.Length - row.Length) return null;
         var quote = text.Substring(row.At, row.Length);
@@ -40,35 +40,50 @@ internal static class EventQuestions
 
     internal static bool IsRelease(List<string> sentences) => RulingForm.IsCourtRelease(string.Join('\n', sentences.Take(ReleaseHeadSentences)));
 
-    internal static IEnumerable<Question> Asked(List<string> sentences, List<TaggedEntity> entities, bool release)
+    internal static IEnumerable<Question> Asked(List<string> sentences, IReadOnlyList<TaggedEntity> entities, bool release)
     {
-        var carry = new LastNamed(entities, release);
         var suspects = Enumerable.Range(0, entities.Count).Where(i => entities[i].Role == "PER-Suspect").ToList();
-        var unnamed = new List<Question>();
         if (CourtOrder.Defendants(sentences, entities, release) is { Count: > 0 } defendants) suspects = defendants;
-        return sentences.Where(s => !ClosingFormula.IsMatch(s)).SelectMany(s => SentenceQuestions(s, entities, carry, suspects, unnamed))
-            .Concat(unnamed.OrderBy(q => q.CaseOnly));
+        var reading = new SentenceQuestions(entities, suspects, new LastNamed(entities, release));
+        return sentences.Where(s => !ClosingFormula.IsMatch(s)).SelectMany(reading.Of).Concat(reading.Unnamed.OrderBy(q => q.CaseOnly));
     }
 
-    private static List<Question> SentenceQuestions(string s, List<TaggedEntity> entities, LastNamed carry, List<int> suspects, List<Question> unnamed)
+    private sealed class SentenceQuestions(IReadOnlyList<TaggedEntity> entities, List<int> suspects, LastNamed carry)
     {
-        var named = entities.Select((e, i) => (i, Form: e.Forms.FirstOrDefault(f => Names(s, f, i, entities)), e.Role))
-            .Where(x => x.Form is not null).ToList();
-        List<Question> questions = [.. named.Where(x => !SentenceText.OnlyAsRelation(s, entities[x.i].Forms)).Select(x => new Question(x.i, x.Form!, s, false, false))];
-        var carried = Carried(s, entities, named, carry);
-        questions.AddRange(carried.Select(c => new Question(c.Entity, c.Form, s, false, false)));
-        var caseOnly = named.Exists(x => x.Role == "PER-Suspect") && !NamesGroup(s);
-        unnamed.AddRange(suspects.Where(i => !LastNamed.Holds(carried, i) && !named.Exists(x => x.i == i)).Select(i => new Question(i, entities[i].Name, s, true, caseOnly)));
-        return questions;
-    }
+        internal List<Question> Unnamed { get; } = [];
 
-    private static bool Names(string s, string form, int entity, List<TaggedEntity> entities)
-    {
-        if (!s.Contains(form, StringComparison.Ordinal)) return false;
-        var longer = entities.Where((_, j) => j != entity).SelectMany(e => e.Forms)
-            .Where(f => f.Length > form.Length && f.Contains(form, StringComparison.Ordinal))
-            .SelectMany(f => Places(s, f).Select(at => (At: at, End: at + f.Length))).ToList();
-        return Places(s, form).Any(at => !longer.Exists(l => l.At <= at && at + form.Length <= l.End));
+        internal List<Question> Of(string s)
+        {
+            var named = entities.Select((e, i) => (i, Form: e.Forms.FirstOrDefault(f => Names(s, f, i)), e.Role))
+                .Where(x => x.Form is not null).ToList();
+            List<Question> questions = [.. named.Where(x => !SentenceText.OnlyAsRelation(s, entities[x.i].Forms)).Select(x => new Question(x.i, x.Form!, s, false, false))];
+            var carried = Carried(s, named);
+            questions.AddRange(carried.Select(c => new Question(c.Entity, c.Form, s, false, false)));
+            var caseOnly = named.Exists(x => x.Role == "PER-Suspect") && !NamesGroup(s);
+            Unnamed.AddRange(suspects.Where(i => !LastNamed.Holds(carried, i) && !named.Exists(x => x.i == i)).Select(i => new Question(i, entities[i].Name, s, true, caseOnly)));
+            return questions;
+        }
+
+        private bool Names(string s, string form, int entity)
+        {
+            if (!s.Contains(form, StringComparison.Ordinal)) return false;
+            var longer = entities.Where((_, j) => j != entity).SelectMany(e => e.Forms)
+                .Where(f => f.Length > form.Length && f.Contains(form, StringComparison.Ordinal))
+                .SelectMany(f => Places(s, f).Select(at => (At: at, End: at + f.Length))).ToList();
+            return Places(s, form).Any(at => !longer.Exists(l => l.At <= at && at + form.Length <= l.End));
+        }
+
+        private List<(int Entity, string Form)> Carried(string s, List<(int i, string? Form, string Role)> named)
+        {
+            var person = named.Where(x => !IsOrganisation(x.Role))
+                .SelectMany(x => entities[x.i].Forms.Where(f => s.Contains(f, StringComparison.Ordinal))
+                    .Select(f => (x.i, Form: f, At: s.LastIndexOf(f, StringComparison.Ordinal) + f.Length)))
+                .OrderByDescending(x => x.At).ThenByDescending(x => x.Form.Length).FirstOrDefault();
+            if (person.Form is null) return carry.Unnamed();
+            carry.Named(person.i, person.Form);
+            carry.Listed([.. named.Where(x => x.Role == "PER-Suspect").Select(x => x.i)], s);
+            return [];
+        }
     }
 
     private static IEnumerable<int> Places(string s, string form)
@@ -76,29 +91,22 @@ internal static class EventQuestions
         for (var at = form.Length == 0 ? -1 : s.IndexOf(form, StringComparison.Ordinal); at >= 0; at = s.IndexOf(form, at + 1, StringComparison.Ordinal)) yield return at;
     }
 
-    private static List<(int Entity, string Form)> Carried(string s, List<TaggedEntity> entities, List<(int i, string? Form, string Role)> named, LastNamed carry)
-    {
-        var person = named.Where(x => !IsOrganisation(x.Role))
-            .SelectMany(x => entities[x.i].Forms.Where(f => s.Contains(f, StringComparison.Ordinal))
-                .Select(f => (x.i, Form: f, At: s.LastIndexOf(f, StringComparison.Ordinal) + f.Length)))
-            .OrderByDescending(x => x.At).ThenByDescending(x => x.Form.Length).FirstOrDefault();
-        if (person.Form is null) return carry.Unnamed();
-        carry.Named(person.i, person.Form, [.. named.Where(x => x.Role == "PER-Suspect").Select(x => x.i)], s);
-        return [];
-    }
-
-    private sealed class LastNamed(List<TaggedEntity> entities, bool release)
+    private sealed class LastNamed(IReadOnlyList<TaggedEntity> entities, bool release)
     {
         private (int Entity, string Form)? _last;
         private int _since;
         private List<int> _group = [];
         private bool _open;
 
-        public void Named(int person, string form, List<int> listed, string sentence)
+        public void Named(int person, string form)
         {
             _last = entities[person].Role == "PER-Suspect" ? (person, form) : null;
             _since = 0;
-            _group = listed.Count == 0 ? [] : _open ? [.. _group.Union(listed)] : listed;
+        }
+
+        public void Listed(List<int> suspects, string sentence)
+        {
+            _group = suspects.Count == 0 ? [] : _open ? [.. _group.Union(suspects)] : suspects;
             _open = !SentenceEnds.Contains(sentence[^1]);
         }
 

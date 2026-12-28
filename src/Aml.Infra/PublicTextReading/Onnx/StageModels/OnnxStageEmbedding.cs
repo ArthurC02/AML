@@ -64,17 +64,12 @@ public sealed class OnnxStageEmbedding : IStageEmbedding, IDisposable
         var shape = new[] { tokens.Length, length };
         var ids = new DenseTensor<long>(shape);
         var mask = new DenseTensor<long>(shape);
-        for (var i = 0; i < tokens.Length; i++) WriteRow(ids, mask, i, tokens[i]);
-        return (ids, mask);
-    }
-
-    private static void WriteRow(DenseTensor<long> ids, DenseTensor<long> mask, int row, long[] tokens)
-    {
-        for (var j = 0; j < tokens.Length; j++)
+        for (var i = 0; i < tokens.Length; i++)
         {
-            ids[row, j] = tokens[j];
-            mask[row, j] = 1;
+            tokens[i].CopyTo(ids.Buffer.Span[(i * length)..]);
+            mask.Buffer.Span.Slice(i * length, tokens[i].Length).Fill(1);
         }
+        return (ids, mask);
     }
 
     internal static void AddEmbeddings(Tensor<float> vectors, int count, List<float[]> result)

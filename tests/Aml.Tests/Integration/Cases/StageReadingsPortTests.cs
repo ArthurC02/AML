@@ -21,13 +21,8 @@ public sealed class StageReadingsPortTests : ServiceTestBase
 
     private sealed class Model(string name, LegalStage? stage) : IStageReader
     {
-        public int Calls { get; private set; }
         public string Name => name;
-        public StageAnswer? Read(string text, IReadOnlyList<string> names)
-        {
-            Calls++;
-            return stage is { } s ? new(s) : null;
-        }
+        public StageAnswer? Read(string text, IReadOnlyList<string> names) => stage is { } s ? new(s) : null;
     }
 
     private sealed class Port(Func<IReadOnlyList<NewsStageRequest>, CancellationToken, Task<IReadOnlyDictionary<string, NewsReading>>> read) : INewsStageReadings
@@ -46,23 +41,21 @@ public sealed class StageReadingsPortTests : ServiceTestBase
 
     private static Dictionary<string, NewsStageReading> Stages(IReadOnlyDictionary<string, NewsReading> readings) => readings.ToDictionary(r => r.Key, r => r.Value.Stage!);
 
-    private CaseService Service(INewsStageReadings port, IStageReader? reader = null, INewsModel? newsModel = null) =>
-        new(_cases, new ManualTimeProvider(T0), TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), newsModel: newsModel, stageReaders: reader is null ? null : [reader], stageReadings: port);
+    private CaseService Service(INewsStageReadings port) => TestCases.Service(_cases, new ManualTimeProvider(T0), TestCases.Reading(port));
 
     [Fact]
-    public async Task The_stored_analysis_is_the_one_the_port_s_readings_give_and_no_stage_reader_is_asked()
+    public async Task The_stored_analysis_is_the_one_the_port_s_readings_give()
     {
         var ct = TestContext.Current.CancellationToken;
         var input = Input();
         var port = Prepared(new Model(StageReaderNames.Classifier, LegalStage.Indicted), new Model(StageReaderNames.LanguageModel, LegalStage.Indicted));
-        var configured = new Model(StageReaderNames.Classifier, LegalStage.Convicted);
 
-        await Service(port, configured).CreateAsync("s-port", new TriggerEventId("e-port"), input, ct, caseId: new CaseId("c-port"));
+        await Service(port).CreateAsync("s-port", new TriggerEventId("e-port"), input, ct, caseId: new CaseId("c-port"));
 
         var expected = CaseAnalyzer.Analyze(input, AsOf, Stages(await port.ReadAsync(CaseAnalyzer.StageReadingRequests(input), AsOf, ct)));
         var stored = (await _cases.GetAnalysisAsync(new CaseId("c-port"), 1, ct))!.Result;
         Assert.Equal(JsonSerializer.Serialize(expected, AmlJson.Options), JsonSerializer.Serialize(stored, AmlJson.Options));
-        Assert.Equal((0, 2), (configured.Calls, port.Calls));
+        Assert.Equal(2, port.Calls);
     }
 
     [Fact]
@@ -71,7 +64,7 @@ public sealed class StageReadingsPortTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         IStageReader[] Readers() => [new Model(StageReaderNames.Classifier, LegalStage.Indicted), new Model(StageReaderNames.LanguageModel, LegalStage.Convicted)];
 
-        await new CaseService(_cases, new ManualTimeProvider(T0), TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: Readers()).CreateAsync("s-inproc", new TriggerEventId("e-inproc"), Input(), ct, caseId: new CaseId("c-inproc"));
+        await TestCases.Service(_cases, new ManualTimeProvider(T0), Readers()).CreateAsync("s-inproc", new TriggerEventId("e-inproc"), Input(), ct, caseId: new CaseId("c-inproc"));
         await Service(Prepared(Readers())).CreateAsync("s-fake", new TriggerEventId("e-fake"), Input(), ct, caseId: new CaseId("c-fake"));
 
         var (inProcess, fake) = ((await _cases.GetAnalysisAsync(new CaseId("c-inproc"), 1, ct))!, (await _cases.GetAnalysisAsync(new CaseId("c-fake"), 1, ct))!);
@@ -113,11 +106,12 @@ public sealed class StageReadingsPortTests : ServiceTestBase
         var news = new CountingNewsModel();
         var llm = new BudgetedStageReader(StageReaderNames.LanguageModel, (_, _, _) => new(LegalStage.Indicted), TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90),
             (_, _, _, _) => Task.FromResult<StageAnswer?>(new(LegalStage.Indicted)));
-        var port = readings == "port" ? new Port((_, _) => throw new InvalidOperationException("not called")) : null;
+        var clock = new ManualTimeProvider(T0);
+        var reading = readings == "port" ? TestCases.Reading(new Port((_, _) => throw new InvalidOperationException("not called")), news) : TestCases.Reading(clock, news, llm);
         var input = SanctionOnly();
         Assert.Empty(CaseAnalyzer.StageReadingRequests(input));
 
-        await new CaseService(_cases, new ManualTimeProvider(T0), TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), newsModel: news, stageReaders: [llm], stageReadings: port)
+        await TestCases.Service(_cases, clock, reading)
             .CreateAsync("s-" + readings, new TriggerEventId("e-" + readings), input, ct, caseId: new CaseId("c-" + readings));
 
         Assert.Equal(2, news.Tagged.Count);

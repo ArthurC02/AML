@@ -156,8 +156,8 @@ public class GeminiWebSearchFailureTests
     [InlineData(0.0, "Search:TimeoutSeconds must be above zero.")]
     public void The_time_limit_is_read_with_the_settings(double? seconds, string expected)
     {
-        var timeout = seconds is { } s ? TimeSpan.FromSeconds(s) : (TimeSpan?)null;
-        var read = Record.Exception(() => Assert.Equal(expected, GeminiSettings.Read("gemini", Key, "m", null, timeout)!.Timeout.ToString()));
+        var settings = GeminiSettings.Read("gemini", Key, "m", null)!;
+        var read = Record.Exception(() => Assert.Equal(expected, (seconds is { } s ? settings.Within(TimeSpan.FromSeconds(s)) : settings).Timeout.ToString()));
 
         if (read is InvalidOperationException e) Assert.Equal(expected, e.Message);
         else Assert.Null(read);

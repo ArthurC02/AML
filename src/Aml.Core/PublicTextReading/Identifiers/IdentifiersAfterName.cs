@@ -9,33 +9,33 @@ internal static partial class IdentifiersAfterName
 {
     private const int MaxAfter = 200, MaxCommaItems = 6, MaxBracketItems = 12;
 
-    internal static void After(string text, int end, CollectedIdentifiers found, Action? bounded)
+    internal static void After(string text, int end, CollectedIdentifiers found)
     {
         var cut = text.Length - end > MaxAfter;
         var rest = text.AsSpan(end, Math.Min(MaxAfter, text.Length - end)).ToString();
         var spaced = rest.Length > 0 && char.IsWhiteSpace(rest[0]) && rest[0] != '\n';
         rest = rest.TrimStart(InlineSpaces);
         if (rest.Length == 0) return;
-        if (rest[0] is '（' or '(') { Bracketed(rest, cut, found, bounded); return; }
-        if (rest[0] is '，' or ',' || spaced) { Listed(rest, cut, found, bounded); return; }
+        if (rest[0] is '（' or '(') { Bracketed(rest, cut, found); return; }
+        if (rest[0] is '，' or ',' || spaced) { Listed(rest, cut, found); return; }
         if (AgeRightAfter().Match(rest) is { Success: true } a) found.Add(NewsIdentifierKind.Age, a.Groups["a"].Value);
         else if (OccupationAfter().Match(rest) is { Success: true } o) found.Add(NewsIdentifierKind.Occupation, o.Value);
         else if (HomeAt().Match(rest) is { Success: true } h && !NotAHome().IsMatch(h.Groups["p"].Value)) found.Add(NewsIdentifierKind.Residence, h.Groups["p"].Value);
     }
 
-    private static void Bracketed(string rest, bool cut, CollectedIdentifiers found, Action? bounded)
+    private static void Bracketed(string rest, bool cut, CollectedIdentifiers found)
     {
         var close = rest.IndexOfAny(['）', ')'], 1);
         var inside = rest[1..(close < 0 ? rest.Length : close)];
         var stop = inside.AsSpan().IndexOfAny(SentenceEnds);
         if (stop >= 0) inside = inside[..stop];
-        else if (close < 0 && cut) bounded?.Invoke();
+        else if (close < 0 && cut) found.Bound();
         var items = inside.Split(ItemSeparators);
-        if (items.Length > MaxBracketItems) bounded?.Invoke();
+        if (items.Length > MaxBracketItems) found.Bound();
         foreach (var item in items.Take(MaxBracketItems)) found.AddItem(item);
     }
 
-    private static void Listed(string rest, bool cut, CollectedIdentifiers found, Action? bounded)
+    private static void Listed(string rest, bool cut, CollectedIdentifiers found)
     {
         var list = rest[0] is '，' or ',' ? rest[1..] : rest;
         var stop = list.AsSpan().IndexOfAny(ListEnds);
@@ -44,7 +44,7 @@ internal static partial class IdentifiersAfterName
         var count = Math.Min(items.Length, MaxCommaItems);
         var read = 0;
         while (read < count && ListItemKind(items[read]) is { } kind) found.Add(kind, items[read++]);
-        if (read == count && (items.Length > MaxCommaItems || (stop < 0 && cut))) bounded?.Invoke();
+        if (read == count && (items.Length > MaxCommaItems || (stop < 0 && cut))) found.Bound();
     }
 
     private static NewsIdentifierKind? ListItemKind(string item) =>

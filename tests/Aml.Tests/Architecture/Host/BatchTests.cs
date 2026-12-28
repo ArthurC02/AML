@@ -2,7 +2,6 @@ using System.Reflection;
 using Aml.Infra.Jobs;
 using Aml.Infra.Persistence;
 using Aml.Infra.Cases.Persistence;
-using Aml.Services.Cases;
 using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
@@ -31,13 +30,13 @@ public sealed class BatchTests : IDisposable
     {
         var ct = TestContext.Current.CancellationToken;
         await _jobs.EnqueueAsync("j1", "T", "b1", "k1", "{}", T0, ct);
-        await _jobs.ClaimAsync("dead-worker", 1, T0, T0.AddMinutes(1), ct);
+        await _jobs.ClaimAsync("dead-worker", 1, new(T0, T0.AddMinutes(1)), ct);
 
         Assert.Equal((1, 0), await _jobs.ReclaimExpiredAsync(maxAttempts: 2, T0.AddMinutes(2), retryAt: T0.AddMinutes(2.5), ct));
         Assert.Equal(JobStatus.Pending, (await _jobs.ListItemsAsync(new("b1"), ct))[0].Status);
 
-        Assert.Empty(await _jobs.ClaimAsync("next-worker", 1, T0.AddMinutes(2.4), T0.AddMinutes(3), ct));
-        await _jobs.ClaimAsync("dead-worker", 1, T0.AddMinutes(2.5), T0.AddMinutes(3), ct);
+        Assert.Empty(await _jobs.ClaimAsync("next-worker", 1, new(T0.AddMinutes(2.4), T0.AddMinutes(3)), ct));
+        await _jobs.ClaimAsync("dead-worker", 1, new(T0.AddMinutes(2.5), T0.AddMinutes(3)), ct);
         Assert.Equal((0, 1), await _jobs.ReclaimExpiredAsync(maxAttempts: 2, T0.AddMinutes(4), T0.AddMinutes(4), ct));
         var item = (await _jobs.ListItemsAsync(new("b1"), ct))[0];
         Assert.Equal((JobStatus.DeadLetter, JobOutcome.LeaseExpired), (item.Status, item.ErrorCode));
@@ -55,12 +54,7 @@ public sealed class BatchTests : IDisposable
         var holding = _db.WriteAsync(async (c, tx) => { await release.Task; return 0; }, ct);
         var first = _db.WriteAsync((c, tx) => Task.FromResult(tx), ct);
         var writes = Enumerable.Range(0, 40).Select(i => _jobs.EnqueueAsync($"j{i}", "T", "b1", $"k{i}", "{}", T0, ct)).ToList();
-        var failing = _db.WriteAsync<int>(async (c, tx) =>
-        {
-            await c.ExecuteAsync(new CommandDefinition(_db.Sql["Job.Enqueue"],
-                new { jobId = "bad", jobType = "T", batchId = "b1", idempotencyKey = "bad", payload = "{}", now = T0.UtcDateTime.ToString("O") }, tx, cancellationToken: ct));
-            throw new InvalidOperationException("fails after its insert");
-        }, ct);
+        var failing = InsertThenFailAsync(ct);
         var duplicates = _jobs.EnqueueAsync([new NewJob(new("d1"), "T", new("b1"), new("k0"), "{}"), new NewJob(new("d2"), "T", new("b1"), new("dk"), "{}"), new NewJob(new("d3"), "T", new("b1"), new("dk"), "{}")], T0, ct);
         var last = _db.WriteAsync((c, tx) => Task.FromResult(tx), ct);
         release.SetResult();
@@ -75,6 +69,13 @@ public sealed class BatchTests : IDisposable
         Assert.DoesNotContain(items, j => j.JobId == new JobId("bad"));
         Assert.Equal([new JobId("d2")], queued);
     }
+
+    private Task<int> InsertThenFailAsync(CancellationToken ct) => _db.WriteAsync<int>(async (c, tx) =>
+    {
+        await c.ExecuteAsync(new CommandDefinition(_db.Sql["Job.Enqueue"],
+            new { jobId = "bad", jobType = "T", batchId = "b1", idempotencyKey = "bad", payload = "{}", now = T0.UtcDateTime.ToString("O") }, tx, cancellationToken: ct));
+        throw new InvalidOperationException("fails after its insert");
+    }, ct);
 
     private sealed class UnavailableStore : ICaseStore
     {
@@ -94,7 +95,7 @@ public sealed class BatchTests : IDisposable
     {
         var ct = TestContext.Current.CancellationToken;
         var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = 2, RetryDelay = TimeSpan.Zero }, TimeProvider.System,
-            new CaseAnalysisJob(new CaseService(new CaseStore(_db), TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs)), new FakeCaseInputFiles(_ => throw new NotSupportedException("reader bug"))));
+            new CaseAnalysisJob(TestCases.Service(new CaseStore(_db), TimeProvider.System), new FakeCaseInputFiles(_ => throw new NotSupportedException("reader bug"))));
         var batch = new BatchService(_jobs, TimeProvider.System);
         var b = await batch.SubmitAsync([Item("a.txt")], ct);
 
@@ -116,7 +117,7 @@ public sealed class BatchTests : IDisposable
         gate.Inner = _jobs;
         var clock = new ManualTimeProvider(T0);
         var dispatcher = new JobDispatcher(store, new BatchOptions { MaxWorkers = 4 }, clock,
-            new CaseAnalysisJob(new CaseService(new CaseStore(_db), clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs)), FakeCaseInputFiles.Unusable));
+            new CaseAnalysisJob(TestCases.Service(new CaseStore(_db), clock), FakeCaseInputFiles.Unusable));
         var submitted = await new BatchService(store, clock).SubmitAsync([.. Enumerable.Range(1, 4).Select(i => new BatchItemRequest("s1", $"e{i}", new Dictionary<string, string>()))], ct);
 
         var run = dispatcher.RunOnceAsync(ct);
@@ -157,7 +158,7 @@ public sealed class BatchTests : IDisposable
         var input = Aml.Infra.Cases.Txt.TxtCaseReader.Read(GoldenCaseFiles.Folder("GC-01"));
         var clock = new ManualTimeProvider(T0);
         var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = 3, RetryDelay = TimeSpan.FromSeconds(10) }, clock,
-            new CaseAnalysisJob(new CaseService(new UnavailableStore(), clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs)), new FakeCaseInputFiles(_ => input)));
+            new CaseAnalysisJob(TestCases.Service(new UnavailableStore(), clock), new FakeCaseInputFiles(_ => input)));
         var batch = new BatchService(_jobs, clock);
         var b = await batch.SubmitAsync([Item("a.txt")], ct);
         Assert.Equal(1, await dispatcher.RunOnceAsync(ct));

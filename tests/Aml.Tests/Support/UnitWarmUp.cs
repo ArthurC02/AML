@@ -1,6 +1,7 @@
 using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
+using Aml.Core.IdentityAdjudication.PairEvidence.Notes;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
@@ -31,13 +32,10 @@ public sealed class UnitWarmUp
         var decision = IdentityDecisionPolicy.Decide(subject, profile, [], asOf);
         _ = DecisionContrast.Of(decision, subject, profile, [], asOf);
         _ = new ProfileIndex([profile]).Search("王大明");
+        const string notes = "Chang Wen-hua was born on 12 March 1965. He was charged in 2005.";
+        _ = NotesEvents.Read(new ProfileNotes(notes, "", [new ProfileNotePart(null, notes)]), ["Chang Wen-hua"]);
 
-        const string text = "臺北地檢署偵結一起詐欺案，被告王大明涉嫌以投資名義吸收資金，依詐欺及洗錢罪嫌提起公訴。";
-        var page = MainText.FromHtml(System.Text.Encoding.UTF8.GetBytes(
-            $"<html><head><meta property='article:published_time' content='2026-11-20'></head><body><article><p>{text}</p></article></body></html>"));
-        var id = DocumentId.Parse(new string('0', 64));
-        var record = new DocumentRecord(id, "https://news.example.test/a", DocumentStatus.Read, DateTimeOffset.UnixEpoch, null, "https://news.example.test/a",
-            "text/html", "詐欺案", DateTimeOffset.UnixEpoch, "C0FFEE", page.Text, DocumentReadings.Read(id, page.Text, null, []).Persons, []);
+        var record = ReadPage();
         _ = DocumentCandidates.Screen(subject, record);
 
         var input = new CaseInput(subject, [new CandidateRow("王大明", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = profile },
@@ -46,6 +44,16 @@ public sealed class UnitWarmUp
         _ = System.Text.Json.JsonSerializer.Serialize(analysis, AmlJson.Options);
         _ = System.Text.Json.JsonSerializer.Serialize(ExplanationBuilder.Build(input, analysis), AmlJson.Options);
         WarmPairedEvidence();
+    }
+
+    private static DocumentRecord ReadPage()
+    {
+        const string text = "臺北地檢署偵結一起詐欺案，被告王大明涉嫌以投資名義吸收資金，依詐欺及洗錢罪嫌提起公訴。";
+        var page = MainText.FromHtml(System.Text.Encoding.UTF8.GetBytes(
+            $"<html><head><meta property='article:published_time' content='2026-11-20'></head><body><article><p>{text}</p></article></body></html>"));
+        var id = DocumentId.Parse(new string('0', 64));
+        return new DocumentRecord(id, "https://news.example.test/a", DocumentStatus.Read, DateTimeOffset.UnixEpoch, null, "https://news.example.test/a",
+            "text/html", "詐欺案", DateTimeOffset.UnixEpoch, "C0FFEE", page.Text, DocumentReadings.Read(new(id, page.Text), null, []).Persons, []);
     }
 
     private static void WarmPairedEvidence()
@@ -58,11 +66,14 @@ public sealed class UnitWarmUp
             OnParticipants = (_, n, p) => ([.. Enumerable.Repeat(.5f, n * p)], new float[n]),
             OnEarlierParticipants = (_, n, p) => [.. Enumerable.Repeat(.5f, n * p)],
         };
-        var model = new FakeNewsModel(new Dictionary<string, string> { ["張文華"] = "PER-Suspect" }, ("張文華", "逮捕", "Arrest", .3f))
+        var model = new FakeNewsModel(new Dictionary<string, string> { ["張文華"] = "PER-Suspect", ["李大明"] = "PER-Suspect", ["檢方"] = "ORG-Other" },
+            ("張文華", "逮捕", "Arrest", .3f), ("李大明", "起訴", "Indictment", .9f))
         {
             EventInputFits = (_, _) => true,
             EventEvidence = evidence,
         };
-        _ = NewsModelReading.Read("張文華昨日出庭，警方隨後逮捕。", ["張文華"], model);
+        const string text = "張文華與李大明共同涉嫌詐欺，遭檢方起訴。法院裁定張文華羈押，李大明以十萬元交保。隨後警方另案逮捕。";
+        _ = NewsModelReading.Read(text, ["張文華"], model);
+        _ = NewsModelReading.Read(text, [], model);
     }
 }

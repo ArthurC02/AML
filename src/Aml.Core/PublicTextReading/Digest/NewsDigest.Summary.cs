@@ -5,10 +5,11 @@ namespace Aml.Core.PublicTextReading.Digest;
 
 public static partial class NewsDigests
 {
-    private static List<string> Summary(NewsItem news, string sourceRef, IReadOnlyList<NewsPerson> people, IReadOnlyList<NewsEvent> events)
+    private static List<string> Summary(NewsItem news, NewsDigestReading reading, string sourceRef)
     {
+        var (people, events) = (reading.People, reading.Events);
         var cite = sourceRef.Length > 0 ? $"[{sourceRef}]" : "";
-        var lines = new List<string> { NewsSummaryWords.Reported(news.Publisher, news.PublishedOn, news.Title, cite) };
+        var lines = new List<string> { NewsSummaryWords.Reported(news, cite) };
         if (people.Count > 0) lines.Add(NewsSummaryWords.People(people.Select(PersonLabel)));
         var actors = people.Select(p => p.Name).Concat(events.Select(e => e.Actor).OfType<string>()).Distinct(StringComparer.Ordinal).Select(a => (string?)a).Append(null);
         lines.AddRange(actors.Select(actor => ActorLine(actor, events, cite)).OfType<string>());
@@ -35,7 +36,6 @@ public static partial class NewsDigests
 
     private static string Phrase(NewsEvent e)
     {
-        var verb = NewsSummaryWords.Verb(e.Certainty, e.Type);
         var extra = new List<string>();
         if (e.Offences.Count > 0) extra.Add(NewsSummaryWords.Offences(e.Offences));
         if (e.Amount is { } amount) extra.Add(amount);
@@ -43,7 +43,6 @@ public static partial class NewsDigests
         if (e.RequestedPenalty is { } asked) extra.Add(NewsSummaryWords.RequestedPenalty(asked));
         if (e.Final) extra.Add(NewsSummaryWords.Final);
         if (NewsSummaryWords.Source(e.Source) is { } source) extra.Add(source);
-        var date = e.DateValue?.ToString() ?? e.Date;
-        return NewsSummaryWords.Phrase(date, e.Agency, verb, extra);
+        return NewsSummaryWords.Phrase(e, extra);
     }
 }

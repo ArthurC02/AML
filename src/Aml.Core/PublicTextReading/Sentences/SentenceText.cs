@@ -6,19 +6,18 @@ internal static class SentenceText
 {
     internal static readonly char[] SentenceEnds = TextCharacters.CjkSentenceOrLineEnds.ToCharArray(), ClauseEnds = ['，', ','];
 
-    internal static IEnumerable<(int Start, int Length)> Spans(string text, int from, int length, char[] separators)
+    internal static IEnumerable<(int Start, int Length)> Spans(string text, char[] separators)
     {
-        var end = from + length;
-        for (var start = from; start <= end;)
+        for (var start = 0; start <= text.Length;)
         {
-            var next = text.IndexOfAny(separators, start, end - start) is >= 0 and var at ? at : end;
+            var next = text.IndexOfAny(separators, start) is >= 0 and var at ? at : text.Length;
             yield return (start, next - start);
             start = next + 1;
         }
     }
 
     internal static IEnumerable<string> Sentences(string text) =>
-        Spans(text, 0, text.Length, SentenceEnds).Select(s => text.Substring(s.Start, s.Length));
+        Spans(text, SentenceEnds).Select(s => text.Substring(s.Start, s.Length));
 
     internal static string Compact(string s) => TextSpacing.RemoveWhiteSpace(s);
 

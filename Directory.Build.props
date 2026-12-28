@@ -19,6 +19,10 @@
   <PropertyGroup>
     <AmlRepositoryRoot>$(MSBuildThisFileDirectory)</AmlRepositoryRoot>
   </PropertyGroup>
+  <ItemGroup Condition="!$(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)tools'))">
+    <PackageReference Include="SonarAnalyzer.CSharp" PrivateAssets="all" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)build/SonarLint.xml" />
+  </ItemGroup>
   <ItemGroup Condition="'$(MSBuildProjectName)' != 'Aml.Analyzers' and !$(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)tools'))">
     <ProjectReference Include="$(MSBuildThisFileDirectory)build/Aml.Analyzers/Aml.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <CompilerVisibleProperty Include="AmlRepositoryRoot;AmlAnalyzers" />

@@ -1,10 +1,16 @@
 using System.Text;
 using Aml.Core.Cases;
+using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
+using Aml.Core.Cases.Explanation;
+using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.MatchWeights;
+using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Digest;
+using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.PublicTextReading.Web.Html;
 
@@ -28,7 +34,25 @@ internal static class ProductShortcuts
     {
         public static IReadOnlyList<SourceCondition> Determine(SourceProfile profile, bool isRca, string? news, DateOnly asOf, ListFlags? flags = null,
             IReadOnlyList<IStageReader>? stageReaders = null) =>
-            SourceConditions.Determine(profile, isRca, NewsStageReading.Read(news is null ? [] : [news], profile.Names, stageReaders ?? []), asOf, flags);
+            SourceConditions.Determine(new(profile, isRca, flags ?? ListFlags.None), NewsStageReading.Read(news is null ? [] : [news], profile.Names, stageReaders ?? []), asOf);
+    }
+
+    extension(DispositionPolicy)
+    {
+        public static DispositionRecommendation Recommend(ScreenedSubject subject, SourceProfile profile, IReadOnlyList<SourceCondition> conditions, IdentityResult identity, bool hasNews, DateOnly asOf) =>
+            DispositionPolicy.Recommend(new(subject, profile, conditions, hasNews), identity, asOf);
+    }
+
+    extension(CaseNews)
+    {
+        public static IReadOnlyList<IReadOnlyList<NewsDigest>> Digests(CaseInput input, CaseAnalysis analysis, INewsModel? model = null) =>
+            CaseNews.Digests(CaseNews.OfHits(input, analysis.Hits.Select(h => h.Profile)), model, null);
+    }
+
+    extension(ExplanationBuilder)
+    {
+        public static CaseExplanation Build(CaseInput input, CaseAnalysis analysis, IReadOnlyList<IReadOnlyList<NewsDigest>>? digests = null, DateOnly? asOf = null, IdentityRules? rules = null) =>
+            ExplanationBuilder.Build(new(input, analysis, asOf, rules ?? IdentityRules.Default), digests);
     }
 
     extension(MainText)

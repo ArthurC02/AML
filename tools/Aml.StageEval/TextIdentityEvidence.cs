@@ -1,11 +1,6 @@
 using System.Text.RegularExpressions;
-using Aml.Core.IdentityAdjudication.PairEvidence;
-using Aml.Core.PartiesAndLists;
-using Aml.Core.PartiesAndLists.Parties;
-using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Identifiers;
-using Aml.Core.SharedKernel.Ids;
 using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.StageEval;
@@ -24,7 +19,6 @@ internal static class TextIdentityEvidence
     internal const string Party = @"(?:被告|告訴人|原告|上訴人|被上訴人|聲請人|相對人|被害人|證人|受刑人|抗告人)$";
     private static readonly Regex Id = new(IdPattern), Before = new(GenderBefore), After = new(GenderAfter),
         Anonymous = new(AnonymousForm), Residence = new(Home), PartyRole = new(Party), NumberLabel = new(IdLabel);
-    private static readonly ScreenedSubject EmptySubject = new(SubjectRole.Customer, null, [], null, null, [], null, null, null, null, [], []);
     // NewsIdentifiers masks each number before returning it. Two fixed stand-ins preserve the
     // distinction without retaining any original number, while using its normal attribution.
     private const string FullStandIn = "A100000001", MaskedStandIn = "B100000002";
@@ -36,12 +30,9 @@ internal static class TextIdentityEvidence
         var maskedName = forms.All(f => CjkText.IsMasked(f) || Anonymous.IsMatch(f));
         forms = forms.Where(f => IsPresent(text, f)).ToArray();
         if (forms.Length == 0) return new(MaskedName: maskedName);
-        // StatedAges splits sentences itself. Its full-form option gives Latin names word
-        // boundaries, but excludes anonymised CJK names, which this measurement also counts.
-        var profiles = forms.GroupBy(f => !f.Any(CjkText.IsCjk)).Select(group =>
-            (Latin: group.Key, Profile: new SourceProfile(ProfileKey.Of(""), null, group.ToArray(), [], [], [], [], [], [], [], null, [], []))).ToArray();
-        bool HasAge(string passage) => profiles.Any(p => StatedAgeCheck.Check(EmptySubject, p.Profile,
-            [new NewsItem(new(""), null, "", null, null, passage)], fullFormsOnly: p.Latin) is not null);
+        // A possible age can hold an identity decision open even when it belongs to a
+        // witness. Count only ages attributed to a labelled form, including masked names.
+        bool HasAge(string passage) => NewsStated.Read(passage, forms).Ages.Any(a => !a.Uncertain);
         var result = new EvidenceFlags(Age: HasAge(text), MaskedName: maskedName);
 
         // Test an isolated party-field item beside a neutral name. An anonymised form such as
@@ -57,8 +48,9 @@ internal static class TextIdentityEvidence
 
         void ReadItems(string passage, string[] names)
         {
-            var items = NewsIdentifiers.Read(passage, names, wholeWords: true);
-            foreach (var item in items)
+            var items = NewsIdentifiers.Read(passage, names.Where(n => n.Any(CjkText.IsCjk)));
+            var ofWords = NewsIdentifiers.Read(passage, names.Where(n => !n.Any(CjkText.IsCjk)), wholeMentionsAmong: names);
+            foreach (var item in items.Concat(ofWords))
                 result = item.Kind switch
                 {
                     NewsIdentifierKind.Gender => result with { Gender = true },
@@ -140,6 +132,8 @@ internal static class TextIdentityEvidence
         (string Sentence, EvidenceFlags Expected)[] cases =
         [
             ("張文華今年四十五歲。", empty with { Age = true }),
+            ("張文華到庭，證人（45歲）陳述。", empty),
+            ("張文華（時年45歲）到庭，證人（30歲）陳述。", empty with { Age = true }),
             ("張文華（民國70年2月3日生）。", empty with { BirthDate = true }),
             ("張文華（70年次）。", empty with { BirthDate = true }),
             ("張文華民國70年出生。", empty with { BirthDate = true }),
@@ -161,7 +155,8 @@ internal static class TextIdentityEvidence
         for (int i = 0; i < cases.Length; i++)
             if (Read(cases[i].Sentence, [name]) != cases[i].Expected)
                 throw new InvalidOperationException($"Identity evidence self-check row {i + 1} failed.");
-        if (!Read("被告張○華到庭。", [name, "張○華"]).MaskedName ||
+        if (!Read("張○華（45歲）。", ["張○華"]).Age ||
+            !Read("被告張○華到庭。", [name, "張○華"]).MaskedName ||
             Read("張○華又名張文華。", [name, "張○華"]).MaskedName)
             throw new InvalidOperationException("Identity evidence name masking self-check failed.");
         if (Read("被告 張男\n被告 甲○明\nA123456789", ["張男"]).FullId)

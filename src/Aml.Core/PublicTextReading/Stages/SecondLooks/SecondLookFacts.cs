@@ -2,22 +2,20 @@ using static Aml.Core.PublicTextReading.Stages.SecondLooks.QuoteGrounding;
 
 namespace Aml.Core.PublicTextReading.Stages.SecondLooks;
 
-internal static class SecondLookFacts
+internal sealed class SecondLookFacts(SecondLookPassages passages, Func<SecondLookQuestion, CancellationToken, Task<SecondLookReply?>> ask)
 {
-    internal static async Task<string?> ProposedFactQuote(SecondLookRequest request, StageFact fact, SecondLookPassages passages, string names,
-        Func<SecondLookQuestion, CancellationToken, Task<SecondLookReply?>> ask, CancellationToken ct)
+    internal async Task<string?> ProposedFactQuote(StageFact proposed, LegalStage competingStage, CancellationToken ct)
     {
-        if (await ReadFact(fact, passages, names, ask, ct).ConfigureAwait(false) is not { Answer: "yes", Quote: { } factQuote }) return null;
-        return SecondLookGlossary.Fact(request.Competing) is not { } competing
-            || await ReadFact(competing, passages, names, ask, ct).ConfigureAwait(false) is { Answer: "no" or "not_stated" } ? factQuote : null;
+        if (await ReadFact(proposed, ct).ConfigureAwait(false) is not { Answer: "yes", Quote: { } factQuote }) return null;
+        return SecondLookGlossary.Fact(competingStage) is not { } competing
+            || await ReadFact(competing, ct).ConfigureAwait(false) is { Answer: "no" or "not_stated" } ? factQuote : null;
     }
 
     private readonly record struct FactValue(string Answer, string? Quote = null);
 
-    private static async Task<FactValue?> ReadFact(StageFact fact, SecondLookPassages passages, string names,
-        Func<SecondLookQuestion, CancellationToken, Task<SecondLookReply?>> ask, CancellationToken ct)
+    private async Task<FactValue?> ReadFact(StageFact fact, CancellationToken ct)
     {
-        var first = passages.Retrieve(fact.FirstQuery, names, [], ct);
+        var first = passages.Retrieve(fact.FirstQuery, passages.JoinedNames, [], ct);
         var answer = await In(first).ConfigureAwait(false);
         return answer is { Answer: "not_stated" } && first is not null
             ? await In(passages.Retrieve(fact.SecondQuery, passages.ReverseNames, first.Indices, ct)).ConfigureAwait(false)
@@ -27,7 +25,7 @@ internal static class SecondLookFacts
         {
             if (passage is null) return new("not_stated");
             ct.ThrowIfCancellationRequested();
-            var reply = await ask(new(SecondLookGlossary.PersonLabel + names, fact.Question, passage.Text, Verify: false), ct).ConfigureAwait(false);
+            var reply = await ask(new(SecondLookGlossary.PersonLabel + passages.JoinedNames, fact.Question, passage.Text, Verify: false), ct).ConfigureAwait(false);
             return reply switch
             {
                 SecondLookReply.Fact { Answer: "not_stated" } => new("not_stated"),

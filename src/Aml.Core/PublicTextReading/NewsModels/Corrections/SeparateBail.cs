@@ -26,27 +26,24 @@ internal static class SeparateBail
     private static readonly Regex Change = new(CorrectionText.OtherCaseWords + "|改裁|改判|撤銷|撤回|抗告|重新裁定|原審|解除羈押|無保");
     private static readonly Regex Uncertain = new(EventCertainty.DoubtWords + "|後|改|撤|停|前|曾|尚|駁回|除外|重新|聲押|如|但|再次");
 
-    internal static void Check(List<TaggedEntity> entities, List<EventQuestions.Question> asked,
-        IReadOnlyList<IReadOnlyDictionary<string, float>> answers, List<EventAnswers.ListedEvents> listed, Func<string, string, bool> fits)
+    internal static void Check(EventRoster roster, List<EventAnswers.ListedEvents> listed, Func<string, string, bool> fits)
     {
-        var suspects = asked.Zip(answers).Where(r => entities[r.First.Entity].Role == "PER-Suspect");
-        foreach (var group in suspects.GroupBy(r => r.First.Entity))
-            CheckPerson(entities[group.Key], entities, listed[group.Key], group, fits);
+        var suspects = roster.Questions.Zip(roster.Answers).Where(r => roster.IsSuspect(r.First.Entity)).GroupBy(r => r.First.Entity);
+        foreach (var rows in suspects.Where(g => listed[g.Key].Contains(NewsEventType.Bail) && listed[g.Key].Contains(NewsEventType.Detention)))
+        {
+            var detained = Detained(rows);
+            listed[rows.Key].DropUnsupported(NewsEventType.Bail, rows.Select(r => (r.First, r.Second.GetValueOrDefault("Bail"))),
+                q => detained.Contains(q) && Excludes(q, roster.Entities) && fits(q.Form, q.Sentence));
+        }
     }
 
-    private static void CheckPerson(TaggedEntity owner, List<TaggedEntity> entities, EventAnswers.ListedEvents listed,
-        IEnumerable<(EventQuestions.Question First, IReadOnlyDictionary<string, float> Second)> rows, Func<string, string, bool> fits)
-    {
-        if (!listed.Contains(NewsEventType.Bail) || !listed.Contains(NewsEventType.Detention)) return;
-        var detention = rows.Where(r => !r.First.Whole && EventAnswers.Strong(r.Second.GetValueOrDefault("Detention")) &&
+    private static HashSet<EventQuestions.Question> Detained(IEnumerable<(EventQuestions.Question First, IReadOnlyDictionary<string, float> Second)> rows) =>
+        rows.Where(r => !r.First.Whole && EventAnswers.Strong(r.Second.GetValueOrDefault("Detention")) &&
             !EventAnswers.Contrary(r.Second, "Detention")).Select(r => r.First).ToHashSet();
-        ListedEventRules.CheckSupport(listed, (NewsEventType.Bail, NewsCertainty.Stated),
-            rows.Select(r => (r.First, r.Second.GetValueOrDefault("Bail"))),
-            q => detention.Contains(q) && Excludes(q.Sentence, q.Form, owner, entities) && fits(q.Form, q.Sentence));
-    }
 
-    private static bool Excludes(string sentence, string form, TaggedEntity owner, List<TaggedEntity> entities)
+    private static bool Excludes(EventQuestions.Question q, IReadOnlyList<TaggedEntity> entities)
     {
+        var (owner, form, sentence) = (entities[q.Entity], q.Form, q.Sentence);
         if (BailWord.Count(sentence) != 1 || Change.IsMatch(sentence)) return false;
         var parts = sentence.Split('，', ',');
         if (parts.Length < 2) return false;

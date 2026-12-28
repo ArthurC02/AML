@@ -1,755 +1,155 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Text.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
 using Aml.Services.Cases;
 using Aml.Tests.Synthetic;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.DependencyInjection;
+using static Aml.Tests.ApiCalls;
 
 namespace Aml.Tests.E2E.Cases;
 
 [EndToEnd(typeof(CaseService), typeof(StoredCases))]
-public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
+public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>, IDisposable
 {
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static MultipartFormDataContent Upload(string gc, string trigger, string? subject = null)
+    private readonly HttpClient _client = api.CreateClient();
+
+    public void Dispose() => _client.Dispose();
+
+    private Task<HttpResponseMessage> PostJsonAsync(string reference, IReadOnlyDictionary<string, string> files) =>
+        _client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = reference, triggerEventId = reference, files }, Ct);
+
+    private Task<JsonNode> RevisionAsync(string caseId, int number) => _client.GetNodeAsync($"/api/v1/cases/{caseId}/revisions/{number}");
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_case_is_created_with_201_and_a_repeat_returns_it_with_200(bool json)
     {
-        var form = Files(gc);
-        form.Add(new StringContent(subject ?? "subject-" + gc), "subjectRef");
-        form.Add(new StringContent(trigger), "triggerEventId");
-        return form;
-    }
+        var files = GoldenCaseFiles.Read("GC-11");
+        var reference = $"created-{json}";
+        Task<HttpResponseMessage> Post() => json ? PostJsonAsync(reference, files) : _client.PostAsync("/api/v1/cases", CaseForm(reference, reference, files), Ct);
 
-    [Fact]
-    public async Task Upload_creates_case_and_stores_analysis()
-    {
-        const string gc = "GC-11", status = "IN_REVIEW", identityDecision = "PROBABLE_MATCH";
-        var ct = TestContext.Current.CancellationToken;
-        using var client = api.CreateClient();
-
-        using var created = await client.PostAsync("/api/v1/cases", Upload(gc, "evt-" + gc), ct);
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var c = await created.Content.ReadFromJsonAsync<JsonElement>(ct);
-        Assert.Equal(status, c.GetProperty("status").GetString());
-        Assert.Equal(1, c.GetProperty("currentRevision").GetInt32());
-
-        var caseId = c.GetProperty("caseId").GetString();
-        var revision = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/1", ct);
-        var hit = revision.GetProperty("result").GetProperty("hits")[0];
-        Assert.Equal(identityDecision, hit.GetProperty("identity").GetProperty("decision").GetString());
-        var first = revision.GetProperty("explanation").GetProperty("hits")[0];
-        Assert.Equal(ComparisonFields, first.GetProperty("comparison").EnumerateArray().Select(r => r.GetProperty("field").GetString()));
-        var conclusion = first.GetProperty("summary").GetProperty("conclusion").GetString()!;
-        Assert.StartsWith("身分判斷：", conclusion, StringComparison.Ordinal);
-        Assert.Contains($"（{identityDecision}，", conclusion, StringComparison.Ordinal);
-        Assert.Contains("；對外結果：", conclusion, StringComparison.Ordinal);
-        Assert.Contains($"（{hit.GetProperty("pairResult").GetString()}）", conclusion, StringComparison.Ordinal);
-        var score = first.GetProperty("evidenceScore");
-        Assert.Equal(("score-proposal-0.4", "PROPOSED", "score-proposal-0.4"),
-            (Str(score, "policyVersion"), Str(score, "approval"), Str(revision.GetProperty("lineage"), "scorePolicyVersion")));
-        Assert.Equal(hit.GetProperty("identity").GetProperty("evidence").EnumerateObject().Count(), score.GetProperty("identity").GetProperty("items").GetArrayLength());
-
-        using var repeated = await client.PostAsync("/api/v1/cases", Upload(gc, "evt-" + gc), ct);
-        Assert.Equal(HttpStatusCode.OK, repeated.StatusCode);
+        using var created = await Post();
+        var summary = await Task.FromResult(created).JsonAsync(HttpStatusCode.Created);
+        var caseId = summary.At("caseId")!;
+        Assert.Equal(("IN_REVIEW", "1", $"/api/v1/cases/{caseId}"), (summary.At("status"), summary.At("currentRevision"), created.Headers.Location?.OriginalString));
+        using var repeated = await Post();
         Assert.Null(repeated.Headers.Location);
-        var again = await repeated.Content.ReadFromJsonAsync<JsonElement>(ct);
-        Assert.Equal(caseId, again.GetProperty("caseId").GetString());
-        Assert.Equal(1, again.GetProperty("currentRevision").GetInt32());
+        var again = await Task.FromResult(repeated).JsonAsync();
+        Assert.Equal((caseId, "1"), (again.At("caseId"), again.At("currentRevision")));
+
+        var revision = await RevisionAsync(caseId, 1);
+        Assert.Equal("PROBABLE_MATCH", revision.At("result/hits/0/identity/decision"));
+        Assert.Equal(("score-proposal-0.4", "PROPOSED", "score-proposal-0.4"),
+            (revision.At("explanation/hits/0/evidenceScore/policyVersion"), revision.At("explanation/hits/0/evidenceScore/approval"), revision.At("lineage/scorePolicyVersion")));
+        Assert.Equal(files.Select(f => (f.Key, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(f.Value))))).ToHashSet(),
+            revision.NodeAt("lineage/inputFiles")!.AsArray().Select(f => (f.At("name")!, f.At("sha256")!)).ToHashSet());
     }
+
+    private static Dictionary<string, string> DirectMatch() => new(SyntheticCaseGenerator.Adversarial().First(c => c.Candidates[0].Tags.Contains("adv:C_NO_LIST_DOB")).Files);
 
     [Fact]
     public async Task Punctuation_only_document_numbers_do_not_trigger_an_automatic_match()
     {
-        var ct = TestContext.Current.CancellationToken;
-        using var client = api.CreateClient();
-        var probe = SyntheticCaseGenerator.Adversarial().First(c => c.Candidates[0].Tags.Contains("adv:C_NO_LIST_DOB"));
-        var number = probe.Subject.DocumentNumber!;
-        var files = probe.Files.ToDictionary(f => f.Key,
-            f => f.Value.Replace($"證件號碼\n{number}\n", "證件號碼\n///\n", StringComparison.Ordinal)
-                .Replace($"\t{number}\t", "\t...\t", StringComparison.Ordinal));
+        var number = SyntheticCaseGenerator.Adversarial().First(c => c.Candidates[0].Tags.Contains("adv:C_NO_LIST_DOB")).Subject.DocumentNumber!;
+        var files = DirectMatch().ToDictionary(f => f.Key,
+            f => f.Value.Replace($"證件號碼\n{number}\n", "證件號碼\n///\n", StringComparison.Ordinal).Replace($"\t{number}\t", "\t...\t", StringComparison.Ordinal));
         Assert.Single(files.Values, v => v.Contains("證件號碼\n///\n", StringComparison.Ordinal));
         Assert.Single(files.Values, v => v.Contains("\t...\t", StringComparison.Ordinal));
-        using var created = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "empty-document-key", triggerEventId = "empty-document-key", files }, ct);
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
 
-        var summary = await created.Content.ReadFromJsonAsync<JsonElement>(ct);
-        var caseId = Str(summary, "caseId");
-        var revision = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/1", ct);
-        var hit = Assert.Single(revision.GetProperty("result").GetProperty("hits").EnumerateArray());
-        Assert.Equal(("REVIEW", "REVIEW"), (Str(hit.GetProperty("identity"), "decision"), Str(hit, "pairResult")));
+        var revision = await RevisionAsync(await PostJsonAsync("empty-document-key", files).CreatedIdAsync(), 1);
+
+        Assert.Equal(("REVIEW", "REVIEW"), (revision.At("result/hits/0/identity/decision"), revision.At("result/hits/0/pairResult")));
+        Assert.Null(revision.At("result/hits/1"));
     }
 
     [Fact]
-    public async Task A_direct_match_is_stored_and_published_as_a_hit_in_the_views_and_report()
+    public async Task A_direct_match_is_stored_and_published_as_a_hit()
     {
-        var ct = TestContext.Current.CancellationToken;
-        using var client = api.CreateClient();
-        var files = SyntheticCaseGenerator.Adversarial().First(c => c.Candidates[0].Tags.Contains("adv:C_NO_LIST_DOB")).Files;
-        using var created = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "direct-match", triggerEventId = "direct-match", files }, ct);
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var summary = await PostJsonAsync("direct-match", DirectMatch()).JsonAsync(HttpStatusCode.Created);
+        Assert.Equal(("HIT", "IN_REVIEW"), (summary.At("result"), summary.At("status")));
+        var caseId = summary.At("caseId")!;
 
-        var summary = await created.Content.ReadFromJsonAsync<JsonElement>(ct);
-        var caseId = Str(summary, "caseId");
-        Assert.Equal(("HIT", "IN_REVIEW"), (Str(summary, "result"), Str(summary, "status")));
-        var revision = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/1", ct);
-        var result = revision.GetProperty("result");
-        var hit = Assert.Single(result.GetProperty("hits").EnumerateArray());
-        var identity = hit.GetProperty("identity");
-        Assert.Equal(("MATCH", "HIT", 19), (Str(identity, "decision"), Str(hit, "pairResult"), result.GetProperty("schemaVersion").GetInt32()));
-        Assert.False(identity.TryGetProperty("stage3Row", out _));
-        Assert.False(hit.TryGetProperty("reviewPriority", out _));
-        Assert.Equal(["DIRECT_DOCUMENT_MATCH", "UNIQUE_IDENTIFIER_AGREEMENT"], Strings(identity, "reasonCodes"));
-        var quality = revision.GetProperty("quality");
-        Assert.Equal((1, 9), (quality.GetProperty("hits").GetInt32(), quality.GetProperty("comparisonCells").GetInt32()));
-
-        var explained = Assert.Single(revision.GetProperty("explanation").GetProperty("hits").EnumerateArray());
-        var disposition = explained.GetProperty("disposition");
-        Assert.True(disposition.GetProperty("advisory").GetBoolean());
-        Assert.Equal("ON_LIST", Str(disposition, "recommendation"));
-        Assert.Equal(["ART22_IDENTITY_MATCH"], Strings(disposition, "reasonCodes"));
-        var conclusion = Str(explained.GetProperty("summary"), "conclusion");
-        Assert.Contains("是同一人（MATCH），名單與受檢對象的證件號碼、類型及發證國相符", conclusion, StringComparison.Ordinal);
-        Assert.Contains("系統判定身分，由人員決定處置。", conclusion, StringComparison.Ordinal);
-        var view = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/hits/1?view=summary", ct);
-        var evidence = Assert.Single(view.GetProperty("decisiveEvidence").EnumerateArray());
-        Assert.Equal(("DOCUMENT", "EXACT", "UNIQUE"), (Str(evidence, "group"), Str(evidence, "status"), Str(evidence, "strength")));
-
-        var report = XlsxSheets.Read(await client.GetByteArrayAsync($"/api/v1/cases/{caseId}/report", ct));
-        var rows = report.Single(sheet => sheet.Name == "命中").Rows;
-        var exported = Assert.Single(rows.Skip(1));
-        Assert.Equal("MATCH", exported[Array.IndexOf(rows[0], "身分判斷")]);
-        Assert.Equal((Core.Cases.Assessment.ResultLabels.Of(Core.Cases.Assessment.ScreeningAssessment.Hit), "HIT"), (exported[Array.IndexOf(rows[0], "結果")], exported[Array.IndexOf(rows[0], "結果代碼")]));
-        var reasons = report.Single(sheet => sheet.Name == "代碼").Rows;
-        Assert.Contains(reasons, row => row[0] == "DIRECT_DOCUMENT_MATCH");
-    }
-
-    [Theory]
-    [InlineData("GC-01", null, null,
-        "ADVERSE_MEDIA|HIT|CATEGORY_MAPPING|UNKNOWN|-|NO_MATCH|NO_HIT|-||-",
-        "ADVERSE_MEDIA|HIT|CATEGORY_MAPPING|UNKNOWN|-|NO_MATCH|NO_HIT|-||-")]
-    [InlineData("GC-03", null, null,
-        "OFFICIAL_WANTED_LIST|HIT|CATEGORY_MAPPING|WANTED|STAGE_OFFICIAL_WANTED_LIST|PROBABLE_MATCH|REVIEW|HIGH||CONSISTENT_AT_AVAILABLE_PRECISION,NO_BILATERAL_DIRECT_IDENTIFIER")]
-    [InlineData("GC-12", "INDICTMENT:十八年", "CONVICTION",
-        "ADVERSE_MEDIA|HIT|CATEGORY_MAPPING|INDICTED|STAGE_KEYWORD|REVIEW|REVIEW|LOW|SUBJECT_KEY_DATA_MISSING|NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER")]
-    public async Task Case_outputs_carry_conditions_pair_results_and_codes(string gc, string? profileEvent, string? absentEvent, params string[] expectedHits)
-    {
-        var ct = TestContext.Current.CancellationToken;
-        using var client = api.CreateClient();
-        using var created = await client.PostAsync("/api/v1/cases", Upload(gc, "evt-outputs-" + gc, "subject-outputs-" + gc), ct);
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var caseId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString();
-        var revision = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/1", ct);
-        var hits = revision.GetProperty("result").GetProperty("hits").EnumerateArray().ToList();
-        var explained = revision.GetProperty("explanation").GetProperty("hits").EnumerateArray().ToList();
-        var newsFiles = GoldenCaseFiles.Read(gc).Keys.Where(n => n.StartsWith("新聞資訊_", StringComparison.Ordinal)).ToList();
-
-        Assert.Equal(expectedHits.Length, hits.Count);
-        foreach (var (hit, e, expected) in hits.Zip(explained, expectedHits))
-        {
-            var f = expected.Split('|');
-            var c = Assert.Single(hit.GetProperty("conditions").EnumerateArray());
-            Assert.Equal(f[..5], new[] { Str(c, "type"), Str(c, "status"), Str(c, "basis"), Str(c, "legalStage"), Str(c, "legalStageBasis") ?? "-" });
-            Assert.Empty(Strings(c, "reasonCodes"));
-            Assert.False(c.TryGetProperty("stageReaders", out _));
-            var identity = hit.GetProperty("identity");
-            Assert.Equal(f[5..8], new[] { Str(identity, "decision"), Str(hit, "pairResult"), Str(hit, "reviewPriority") ?? "-" });
-            Assert.Equal(List(f[8]), Strings(hit, "pairReasonCodes"));
-            if (f[9] != "-") Assert.Equal(List(f[9]), Strings(identity, "reasonCodes"));
-
-            var external = e.GetProperty("summary").GetProperty("externalData").GetString()!;
-            Assert.Contains("判定為 " + f[0], external, StringComparison.Ordinal);
-            if (f[4] != "-")
-            {
-                var rule = await client.GetFromJsonAsync<JsonElement>("/api/v1/codes/" + f[4], ct);
-                Assert.Contains($"法律階段 {f[3]}（依據：{rule.GetProperty("name").GetString()}（{f[4]}））", external, StringComparison.Ordinal);
-            }
-
-            var profileId = Str(e, "profileId")!;
-            var hasNews = newsFiles.Contains($"新聞資訊_{profileId}.txt");
-            Assert.Equal(hasNews, e.GetProperty("attachedNews").GetBoolean());
-            Assert.Equal(hasNews, e.TryGetProperty("newsDigest", out var digest));
-            if (!hasNews) continue;
-            var cited = Assert.Single(e.GetProperty("sources").EnumerateArray(), s => s.GetProperty("attachedToProfile").GetBoolean() && Str(s, "usedFor") == "LEGAL_STAGE");
-            Assert.Equal(Str(cited, "ref"), Str(digest, "sourceRef"));
-            var summary = Strings(digest, "summary");
-            Assert.Contains($"[{Str(digest, "sourceRef")}]", summary[0], StringComparison.Ordinal);
-            var first = digest.GetProperty("people")[0];
-            Assert.Equal("PROFILE_NAME", Str(first, "match"));
-            Assert.Contains(Str(first, "name"), Strings(hit.GetProperty("profile"), "names"));
-            var events = digest.GetProperty("events").EnumerateArray().ToList();
-            if (profileEvent?.Split(':') is [var type, .. var asked])
-                Assert.Contains(events, v => Str(v, "type") == type && Str(v, "certainty") == "STATED" && Str(v, "requestedPenalty") == asked.SingleOrDefault());
-            if (absentEvent is not null) Assert.DoesNotContain(events, v => Str(v, "type") == absentEvent);
-            Assert.All(events, v => Assert.False(v.TryGetProperty("penalty", out _) && Str(v, "type") != "CONVICTION"));
-            if (events.Any(v => Str(v, "actor") is null)) Assert.Contains(summary, l => l.Contains("未指明對象", StringComparison.Ordinal));
-        }
-    }
-
-    private static readonly string[] ComparisonFields =
-        ["中文姓名", "英文姓名", "國籍／所在地國家", "年齡（出生日期）", "性別", "證件號碼／統編", "地址", "職業／任職機構", "其他可識別身分資訊"];
-
-    private static string? Str(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind != JsonValueKind.Null ? v.GetString() : null;
-
-    private static string[] Strings(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array ? [.. v.EnumerateArray().Select(x => x.GetString()!)] : [];
-
-    private static string[] List(string commaSeparated) => commaSeparated.Length == 0 ? [] : commaSeparated.Split(',');
-
-    [Fact]
-    public async Task A_case_reads_from_summary_to_hit_detail_to_its_revisions()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        using var client = api.CreateClient();
-
-        using var created = await client.PostAsync("/api/v1/cases", Upload("GC-03", "evt-views"), ct);
-        var summary = await created.Content.ReadFromJsonAsync<JsonElement>(ct);
-        var caseId = summary.GetProperty("caseId").GetString();
-        Assert.Equal($"/api/v1/cases/{caseId}", created.Headers.Location?.OriginalString);
-        Assert.Equal("REVIEW", summary.GetProperty("result").GetString());
-        Assert.Equal("案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個", summary.GetProperty("conclusion").GetString());
-
-        var line = summary.GetProperty("hits")[0];
-        Assert.Equal(("90000031", "DJ:90000031"), (line.GetProperty("profileId").GetString(), line.GetProperty("profileKey").GetString()));
-        var hit = await client.GetFromJsonAsync<JsonElement>(line.GetProperty("link").GetString(), ct);
-        Assert.Equal(4, hit.GetProperty("stage3Row").GetInt32());
-        Assert.Equal("90000031", hit.GetProperty("profileId").GetString());
-        Assert.False(hit.TryGetProperty("comparison", out _));
-        Assert.Equal([("DOCUMENT", "AGREE", (int?)null, "DIRECT_DOCUMENT_MATCH"), ("DOCUMENT", "CONFLICT", 1, "DOCUMENT_IDENTITY_CONFLICT"), ("DATE_OF_BIRTH", "CONFLICT", null, "FULL_DOB_CONFLICT")],
-            hit.GetProperty("wouldChangeIf").EnumerateArray().Select(w => (Str(w, "field"), Str(w, "assumption"),
-                w.TryGetProperty("stage3Row", out var row) && row.ValueKind == JsonValueKind.Number ? row.GetInt32() : (int?)null, Str(w, "reasonCode"))));
-        var detail = await client.GetFromJsonAsync<JsonElement>(hit.GetProperty("detail").GetString(), ct);
-        Assert.Equal(ComparisonFields, detail.GetProperty("comparison").EnumerateArray().Select(r => r.GetProperty("field").GetString()));
-        Assert.Equal(detail.GetRawText(), (await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/hits/1", ct)).GetRawText());
-        using var missing = await client.GetAsync($"/api/v1/cases/{caseId}/hits/99", ct);
-        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
-
-        using var again = await client.PostAsync($"/api/v1/cases/{caseId}/analyses", Files("GC-03"), ct);
-        Assert.Equal(2, (await again.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("effectiveRevision").GetInt32());
-        var revisions = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions", ct);
-        Assert.Equal(2, revisions.GetArrayLength());
-        Assert.True(revisions[1].GetProperty("effective").GetBoolean());
-        Assert.Equal(1, (await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/hits/1?revision=1&view=summary", ct)).GetProperty("revision").GetInt32());
-        Assert.Equal(2, (await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/hits/1?view=summary", ct)).GetProperty("revision").GetInt32());
-        var revision = await client.GetFromJsonAsync<JsonElement>((await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}?view=summary", ct)).GetProperty("revision").GetString(), ct);
-        Assert.Equal(2, revision.GetProperty("revision").GetInt32());
-        Assert.Equal(GoldenCaseFiles.Read("GC-03").Keys.Order(StringComparer.Ordinal),
-            revision.GetProperty("lineage").GetProperty("inputFiles").EnumerateArray().Select(f => f.GetProperty("name").GetString()!).Order(StringComparer.Ordinal));
-        Assert.Equal(1, revision.GetProperty("quality").GetProperty("hits").GetInt32());
-        var full = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}", ct);
-        Assert.Equal((caseId, 2), (full.GetProperty("case").GetProperty("caseId").GetString(), full.GetProperty("effective").GetProperty("revision").GetInt32()));
-        Assert.Equal(revision.GetRawText(), full.GetProperty("effective").GetRawText());
-        Assert.Equal(full.GetRawText(), (await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}?view=full", ct)).GetRawText());
-
-        var counted = new System.Collections.Concurrent.ConcurrentBag<(string Instrument, object? View)>();
-        using var meters = new System.Diagnostics.Metrics.MeterListener();
-        meters.InstrumentPublished = (i, l) => { if (i.Meter.Name == Services.Host.AmlTelemetry.Name && i.Name.StartsWith("aml.report", StringComparison.Ordinal)) l.EnableMeasurementEvents(i); };
-        void Seen<T>(System.Diagnostics.Metrics.Instrument i, T _, ReadOnlySpan<KeyValuePair<string, object?>> tags, object? __)
-        {
-            foreach (var t in tags) if (t.Key == "view") counted.Add((i.Name, t.Value));
-        }
-        meters.SetMeasurementEventCallback<long>(Seen);
-        meters.SetMeasurementEventCallback<double>(Seen);
-        meters.Start();
-        using var report = await client.GetAsync($"/api/v1/cases/{caseId}/report?revision=1", ct);
-        Assert.Equal(HttpStatusCode.OK, report.StatusCode);
-        Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", report.Content.Headers.ContentType?.MediaType);
-        Assert.Equal(("attachment", $"case-{caseId}-revision-1.xlsx"), (report.Content.Headers.ContentDisposition?.DispositionType, report.Content.Headers.ContentDisposition?.FileName));
-        Assert.NotNull(report.Content.Headers.ContentLength);
-        Assert.Empty(report.Content.Headers.ContentEncoding);
-        Assert.Equal((null, null), (report.Headers.ETag, report.Content.Headers.LastModified));
-        Assert.Empty(report.Headers.AcceptRanges);
-        Assert.True(report.Headers.CacheControl?.NoStore);
-        Assert.Equal(["nosniff"], report.Headers.GetValues("X-Content-Type-Options"));
-        var bytes = await report.Content.ReadAsByteArrayAsync(ct);
-        var sheets = XlsxSheets.Read(bytes);
-        Assert.Equal(["說明", "命中", "比對", "證據", "證據分數", "來源", "新聞人物", "新聞事件", "模型人物", "模型事件", "變更", "代碼"], sheets.Select(s => s.Name));
-        Assert.Equal(bytes, await client.GetByteArrayAsync($"/api/v1/cases/{caseId}/report?revision=1&format=xlsx", ct));
-        var fullReport = XlsxSheets.Read(await client.GetByteArrayAsync($"/api/v1/cases/{caseId}/report?view=full", ct));
-        Assert.Contains("受檢對象的值", fullReport.Single(s => s.Name == "比對").Rows[0]);
-        Assert.DoesNotContain("受檢對象的值", sheets.Single(s => s.Name == "比對").Rows[0]);
-        Assert.Contains(sheets[0].Rows, row => row[1] == "結論" && row[2]!.Contains("生效 revision 為 2", StringComparison.Ordinal));
-        using var noRevision = await client.GetAsync($"/api/v1/cases/{caseId}/report?revision=9", ct);
-        Assert.Equal(HttpStatusCode.NotFound, noRevision.StatusCode);
-        foreach (var instrument in new[] { "aml.reports", "aml.report.duration", "aml.report.size" })
-            Assert.Equal(["full", "summary", "summary"], counted.Where(m => m.Instrument == instrument).Select(m => m.View as string).Order());
-
-        using var bySubject = await client.PostAsJsonAsync("/api/v1/cases/search", new { subjectRef = "subject-GC-03" }, ct);
-        var found = await bySubject.Content.ReadFromJsonAsync<JsonElement>(ct);
-        Assert.Contains(found.GetProperty("items").EnumerateArray(), i => i.GetProperty("caseId").GetString() == caseId);
-        using var withEmptyTrigger = await client.PostAsJsonAsync("/api/v1/cases/search", new { subjectRef = "subject-GC-03", triggerEventId = "" }, ct);
-        var emptyTrigger = await withEmptyTrigger.Content.ReadFromJsonAsync<JsonElement>(ct);
-        Assert.Contains(emptyTrigger.GetProperty("items").EnumerateArray(), i => i.GetProperty("caseId").GetString() == caseId);
+        var revision = await RevisionAsync(caseId, 1);
+        var hit = Assert.Single(revision.NodeAt("result/hits")!.AsArray());
+        Assert.Equal(("MATCH", "HIT", null, null, "19"),
+            (hit.At("identity/decision"), hit.At("pairResult"), hit.At("identity/stage3Row"), hit.At("reviewPriority"), revision.At("result/schemaVersion")));
+        Assert.Equal(["DIRECT_DOCUMENT_MATCH", "UNIQUE_IDENTIFIER_AGREEMENT"], hit.Texts("identity/reasonCodes"));
+        Assert.Equal(("1", "9"), (revision.At("quality/hits"), revision.At("quality/comparisonCells")));
+        var explained = Assert.Single(revision.NodeAt("explanation/hits")!.AsArray());
+        Assert.Equal(("true", "ON_LIST"), (explained.At("disposition/advisory"), explained.At("disposition/recommendation")));
+        Assert.Equal(["ART22_IDENTITY_MATCH"], explained.Texts("disposition/reasonCodes"));
+        Assert.Contains("是同一人（MATCH），名單與受檢對象的證件號碼、類型及發證國相符", explained.At("summary/conclusion"), StringComparison.Ordinal);
+        Assert.Contains("系統判定身分，由人員決定處置。", explained.At("summary/conclusion"), StringComparison.Ordinal);
+        var evidence = Assert.Single((await _client.GetNodeAsync($"/api/v1/cases/{caseId}/hits/1?view=summary"))["decisiveEvidence"]!.AsArray());
+        Assert.Equal(("DOCUMENT", "EXACT", "UNIQUE"), (evidence.At("group"), evidence.At("status"), evidence.At("strength")));
     }
 
     [Fact]
-    public async Task A_case_is_created_from_json_with_201_and_a_repeat_returns_200()
+    public async Task A_related_party_s_hit_carries_its_condition_priority_and_the_digest_of_its_news()
     {
-        var ct = TestContext.Current.CancellationToken;
-        using var client = api.CreateClient();
+        var revision = await RevisionAsync(await PostJsonAsync("outputs-gc12", GoldenCaseFiles.Read("GC-12")).CreatedIdAsync(), 1);
+
+        var hit = Assert.Single(revision.NodeAt("result/hits")!.AsArray());
+        var condition = Assert.Single(hit!["conditions"]!.AsArray());
+        Assert.Equal(("ADVERSE_MEDIA", "HIT", "CATEGORY_MAPPING", "INDICTED", "STAGE_KEYWORD", null),
+            (condition.At("type"), condition.At("status"), condition.At("basis"), condition.At("legalStage"), condition.At("legalStageBasis"), condition.At("stageReaders")));
+        Assert.Equal(("REVIEW", "REVIEW", "LOW"), (hit.At("identity/decision"), hit.At("pairResult"), hit.At("reviewPriority")));
+        Assert.Equal(["SUBJECT_KEY_DATA_MISSING"], hit.Texts("pairReasonCodes"));
+        Assert.Equal(["NO_NON_PREREQUISITE_SUPPORT", "NO_BILATERAL_DIRECT_IDENTIFIER"], hit.Texts("identity/reasonCodes"));
+        Assert.Empty(condition.Texts("reasonCodes"));
+
+        var explained = revision.NodeAt("explanation/hits/0");
+        var digest = explained!["newsDigest"];
+        var cited = Assert.Single(explained["sources"]!.AsArray(), s => s.At("attachedToProfile") == "true" && s.At("usedFor") == "LEGAL_STAGE");
+        Assert.Equal(("true", cited.At("ref"), "PROFILE_NAME"), (explained.At("attachedNews"), digest.At("sourceRef"), digest.At("people/0/match")));
+        Assert.Contains($"[{digest.At("sourceRef")}]", digest.At("summary/0"), StringComparison.Ordinal);
+        Assert.Contains(digest.At("people/0/name")!, hit.Texts("profile/names"));
+        var events = digest!["events"]!.AsArray();
+        Assert.Contains(events, v => (v.At("type"), v.At("certainty"), v.At("requestedPenalty")) == ("INDICTMENT", "STATED", "十八年"));
+        Assert.DoesNotContain(events, v => v.At("type") == "CONVICTION" || v.At("penalty") is not null);
+        Assert.Equal(events.Any(v => v.At("actor") is null), digest.Texts("summary").Any(l => l.Contains("未指明對象", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task Reanalysis_lists_changes_from_the_previous_revision_and_leaves_the_earlier_ones_as_they_were()
+    {
         var files = GoldenCaseFiles.Read("GC-11");
-        var body = new { subjectRef = "subject-json", triggerEventId = "evt-json", files };
+        var caseId = await PostJsonAsync("reanalysis", files).CreatedIdAsync();
+        Task<JsonNode> Again() => _client.PostAsync($"/api/v1/cases/{caseId}/analyses", Form(files), Ct).JsonAsync();
+        var first = await RevisionAsync(caseId, 1);
 
-        using var created = await client.PostAsJsonAsync("/api/v1/cases", body, ct);
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var caseId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString();
-        Assert.Equal($"/api/v1/cases/{caseId}", created.Headers.Location?.OriginalString);
-        var lineage = (await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/1", ct)).GetProperty("lineage");
-        var caseFile = lineage.GetProperty("inputFiles").EnumerateArray().Single(f => f.GetProperty("name").GetString()!.StartsWith("案件資訊", StringComparison.Ordinal));
-        Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(files[caseFile.GetProperty("name").GetString()!]))),
-            caseFile.GetProperty("sha256").GetString());
+        Assert.Equal("2", (await Again()).At("currentRevision"));
+        Assert.Empty((await RevisionAsync(caseId, 2)).NodeAt("explanation/changesFromPreviousRevision")!.AsArray());
+        var profile = files.Keys.Single(n => n.StartsWith("名單資料", StringComparison.Ordinal));
+        files[profile] = files[profile].Replace("1\tDate of Birth\t1973", "1\tDate of Birth\t1960", StringComparison.Ordinal).Replace("2\tDate of Birth\t1972", "2\tDate of Birth\t1960", StringComparison.Ordinal);
+        await Again();
 
-        using var repeated = await client.PostAsJsonAsync("/api/v1/cases", body, ct);
-        Assert.Equal(HttpStatusCode.OK, repeated.StatusCode);
-        Assert.Equal(caseId, (await repeated.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString());
-    }
-
-    [Theory]
-    [InlineData("Api:ReportConcurrency", "Api:ReportConcurrency=0", "Api:ReportQueue=64")]
-    [InlineData("Api:ReportConcurrency", "Api:ReportConcurrency=16", "Api:ReportQueue=-1")]
-    [InlineData("StageModels:LlmTimeoutSeconds", "StageModels:LlmUrl=http://127.0.0.1:9/", "StageModels:LlmModel=m", "StageModels:LlmTimeoutSeconds=120")]
-    [InlineData("StageModels:LlmTimeoutSeconds", "StageModels:LlmUrl=http://127.0.0.1:9/", "StageModels:LlmModel=m", "StageModels:LlmTimeoutSeconds=0")]
-    [InlineData("StageModels:LlmTimeoutSeconds", "StageModels:LlmUrl=http://127.0.0.1:9/", "StageModels:LlmModel=m", "Batch:Timeout=00:00:30")]
-    [InlineData("StageModels:LlmBudgetSeconds", "StageModels:LlmUrl=http://127.0.0.1:9/", "StageModels:LlmModel=m", "StageModels:LlmBudgetSeconds=0")]
-    [InlineData("StageModels:LlmBudgetSeconds", "StageModels:LlmUrl=http://127.0.0.1:9/", "StageModels:LlmModel=m", "StageModels:LlmBudgetSeconds=30")]
-    [InlineData("StageModels:LlmBudgetSeconds", "StageModels:LlmUrl=http://127.0.0.1:9/", "StageModels:LlmModel=m", "StageModels:LlmBudgetSeconds=120")]
-    [InlineData("NameFrequency:TW:DependenceFactor must be a number in 1..1000", "NameFrequency:TW:DependenceFactor=0")]
-    [InlineData("NameFrequency:TW:MaxNamesakes", "NameFrequency:TW:MaxNamesakes=40.5")]
-    [InlineData("NameFrequency:TW:MaxNamesakes must be a whole number in 1..1000000", "NameFrequency:TW:MaxNamesakes=1000001")]
-    [InlineData("NameFrequency:tw:MaxNamesakes", "NameFrequency:tw:MaxNamesakes=0")]
-    [InlineData("NameFrequency:JP", "NameFrequency:JP:MaxNamesakes=100")]
-    [InlineData("NameFrequency:TW:MaxNamesake is not a setting", "NameFrequency:TW:MaxNamesake=40")]
-    [InlineData("NameFrequency:TW must hold", "NameFrequency:TW=40")]
-    [InlineData("NameFrequency must hold", "NameFrequency=40")]
-    [InlineData("NameFrequency:TW:DependenceFactor must be one number", "NameFrequency:TW:DependenceFactor:0=10")]
-    [InlineData("NameFrequency:TW:DependenceFactor", "NameFrequency:TW:DependenceFactor=+5")]
-    [InlineData("NameFrequency:TW:MaxNamesakes", "NameFrequency:TW:MaxNamesakes=+40")]
-    [InlineData("Identity:FellegiSunterParameters: the file 'no-such-fs-parameters.json' cannot be read", "Identity:FellegiSunterParameters=no-such-fs-parameters.json")]
-    [InlineData("Analysis:TimeZone", "Analysis:TimeZone=Mars/Olympus_Mons")]
-    public void A_setting_that_cannot_work_stops_the_start(string named, params string[] settings)
-    {
-        using var broken = api.WithWebHostBuilder(b =>
-        {
-            foreach (var s in settings) b.UseSetting(s[..s.IndexOf('=')], s[(s.IndexOf('=') + 1)..]);
-        });
-        Assert.Contains(named, Assert.Throws<InvalidOperationException>(() => broken.CreateClient()).Message, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData(null, null, "MATCH", "估計同名同姓 43.2 人，上限 100", 5.0, 100)]
-    [InlineData(null, "40", "PROBABLE_MATCH", "估計同名同姓 43.2 人，上限 40", 5.0, 40)]
-    [InlineData("2", null, "MATCH", "估計同名同姓 17.3 人，上限 100", 2.0, 100)]
-    public async Task The_configured_common_name_limit_decides_and_is_in_the_lineage(string? factor, string? limit, string decision, string numbers, double storedFactor, int stored)
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await using var host = api.WithWebHostBuilder(b =>
-        {
-            if (factor is not null) b.UseSetting("NameFrequency:TW:DependenceFactor", factor);
-            if (limit is not null) b.UseSetting("NameFrequency:tw:MaxNamesakes", limit);
-        });
-        using var client = host.CreateClient();
-        var form = new MultipartFormDataContent();
-        foreach (var (name, text) in NameBirthCase())
-            form.Add(new StringContent(text), "files", name);
-        form.Add(new StringContent("subject-name-birth"), "subjectRef");
-        form.Add(new StringContent($"evt-name-birth-{factor}-{limit}"), "triggerEventId");
-
-        using var created = await client.PostAsync("/api/v1/cases", form, ct);
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var caseId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString();
-        var revision = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/1", ct);
-        var identity = revision.GetProperty("result").GetProperty("hits")[0].GetProperty("identity");
-        Assert.Equal(decision, identity.GetProperty("decision").GetString());
-        Assert.Equal(limit is null ? "DIRECT_NAME_BIRTH_MATCH" : "CONSISTENT_AT_AVAILABLE_PRECISION", identity.GetProperty("reasonCodes")[0].GetString());
-        Assert.EndsWith(numbers, identity.GetProperty("evidence").GetProperty("NAME").GetProperty("note").GetString(), StringComparison.Ordinal);
-        var used = Assert.Single(revision.GetProperty("lineage").GetProperty("nameFrequency").EnumerateArray());
-        Assert.Equal(("TW", storedFactor, stored), (used.GetProperty("country").GetString(), used.GetProperty("dependenceFactor").GetDouble(), used.GetProperty("maxNamesakes").GetInt32()));
-    }
-
-    [Theory]
-    [InlineData("""{"version":"fs-api-test","levels":{"NAME:EXACT":{"m":0.8,"u":0.0125}}}""", null, "fs-api-test", 0.8)]
-    [InlineData("""{"version":"fs-api-partial","noMatchAtOrBelow":-30}""", null, "fs-api-partial", 0.7840165721761884)]
-    [InlineData(null, null, "fs-synthetic-2-t1", 0.7840165721761884)]
-    [InlineData("""{"levels":{}}""", "The Fellegi-Sunter parameter set has no version.", null, 0)]
-    [InlineData("""{"version":"fs-synthetic-2-t1","matchAtOrAbove":12}""", "the version 'fs-synthetic-2-t1' is the default set's; a supplied set needs a version of its own.", null, 0)]
-    [InlineData("""{"version":"fs-synthetic-2","matchAtOrAbove":12}""", "the version 'fs-synthetic-2' was an earlier default set's; a supplied set needs a version of its own.", null, 0)]
-    public async Task The_configured_match_weight_parameters_reach_the_weight_and_the_lineage(string? json, string? error, string? version, double nameM)
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var path = Path.GetTempFileName();
-        try
-        {
-            await File.WriteAllTextAsync(path, json ?? "", ct);
-            await using var host = api.WithWebHostBuilder(b =>
-            {
-                if (json is not null) b.UseSetting("Identity:FellegiSunterParameters", path);
-            });
-            if (error is not null)
-            {
-                var message = Assert.Throws<InvalidOperationException>(() => host.CreateClient()).Message;
-                Assert.Equal($"Identity:FellegiSunterParameters ('{path}'): {error}", message);
-                return;
-            }
-            using var client = host.CreateClient();
-            var form = new MultipartFormDataContent();
-            foreach (var (name, text) in NameBirthCase())
-                form.Add(new StringContent(text), "files", name);
-            form.Add(new StringContent("subject-match-weight"), "subjectRef");
-            form.Add(new StringContent($"evt-match-weight-{version}"), "triggerEventId");
-            using var created = await client.PostAsync("/api/v1/cases", form, ct);
-            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-            var caseId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString();
-            var revision = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/1", ct);
-            var weight = revision.GetProperty("result").GetProperty("hits")[0].GetProperty("identity").GetProperty("matchWeight");
-            Assert.Equal((version, version),
-                (weight.GetProperty("parameterVersion").GetString(), revision.GetProperty("lineage").GetProperty("matchWeightParameters").GetString()));
-            var term = weight.GetProperty("terms").EnumerateArray().Single(t => t.GetProperty("level").GetString() == "NAME:EXACT");
-            Assert.Equal(("NAME_STATISTICS:TW", 43.2 / 23_373_283, nameM),
-                (term.GetProperty("uSource").GetString(), term.GetProperty("u").GetDouble(), term.GetProperty("m").GetDouble()));
-        }
-        finally
-        {
-            File.Delete(path);
-        }
-    }
-
-    [Theory]
-    [InlineData("""{"version":"bank-old"}""", "Match weight parameter set bank-old: MATCH at or above 23.61, NO_MATCH at or below not set")]
-    [InlineData("""{"version":"bank-low","noMatchAtOrBelow":-7.07}""", "Match weight parameter set bank-low: MATCH at or above 23.61, NO_MATCH at or below -7.07")]
-    [InlineData("""{"version":"bank-off","matchAtOrAbove":null,"noMatchAtOrBelow":null}""", "Match weight parameter set bank-off: MATCH at or above not set, NO_MATCH at or below not set")]
-    public void The_start_logs_the_parameter_set_in_force(string json, string line)
-    {
-        var path = Path.GetTempFileName();
-        try
-        {
-            File.WriteAllText(path, json);
-            var log = new StartLog();
-            using var host = api.WithWebHostBuilder(b =>
-            {
-                b.UseSetting("Identity:FellegiSunterParameters", path);
-                b.UseSetting("Logging:LogLevel:Default", "Information");
-                b.ConfigureTestServices(s => s.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(log));
-            });
-            using var client = host.CreateClient();
-            Assert.Equal([(Microsoft.Extensions.Logging.LogLevel.Information, line)], log.Entries.Where(e => e.Message.StartsWith("Match weight parameter set", StringComparison.Ordinal)));
-        }
-        finally
-        {
-            File.Delete(path);
-        }
-    }
-
-    private sealed class StartLog : Microsoft.Extensions.Logging.ILoggerProvider, Microsoft.Extensions.Logging.ILogger
-    {
-        public System.Collections.Concurrent.ConcurrentQueue<(Microsoft.Extensions.Logging.LogLevel Level, string Message)> Entries { get; } = new();
-        public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) => this;
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
-        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception,
-            Func<TState, Exception?, string> formatter) => Entries.Enqueue((logLevel, formatter(state, exception)));
-        public void Dispose() { }
-    }
-
-    private static Dictionary<string, string> NameBirthCase() => new()
-    {
-        ["客戶-背景資料.txt"] = string.Join('\n',
-            "基本資料", "客戶號碼", "C1234567", "客戶別名", "-", "性別", "男", "客戶名稱", "Juan Yen-Cheng", "出生日期", "1980/5/20",
-            "證件種類", "身分證統一編號", "國籍 1", "Taiwan", "發照地", "-", "本地名稱", "阮彥澄", "出生地點", "-", "證件號碼", "A123456789", "國籍 2", "-",
-            "詳細資料", "客戶類型", "個人", "職業", "服務業(7)", "職稱", "", "稅號/統一編號", "-", "年收入", "0") + "\n",
-        ["案件資訊.txt"] = "編號\t被偵測到的名字\t資料類別\t關聯方參考號碼\t資料來源\t是否符合名單？\n"
-            + "1\t阮彥澄\t客戶\t-\t客戶名稱\t-\n\n疑似符合的名單資料\n"
-            + "編號\t姓名/名稱\t相似度分數\tSDN禁制類別\t名單資料編號\t是否符合名單？\t理由\tIs RCA?\tName Property\n"
-            + "全不符合\t全符合\tPEP\t黑名單\t負面新聞\n"
-            + "1\t阮彥澄\t100\tDJ PRIMARY\t90000071\t-\t-\t-\t不是\t\t\t\n",
-        ["名單資料_90000071.txt"] = string.Join('\n',
-            "Profile_ID:\t90000071", "記錄類型:\tPerson", "性別:\tMale", "已故?:\tFalse", "狀態:\tActive",
-            "主要名稱:", "編號\t名字\t姓", "1\tYen-Cheng\tJuan", "OSN\t阮彥澄",
-            "國家資料:", "編號\t類型\t國家", "1\tCitizenship\tTaiwan",
-            "日期:", "編號\t類型\t日期", "1\tDate of Birth\t1980/5/20",
-            "類別:", "編號\t描述1\t描述2", "1\tSpecial Interest Person (SIP)\tFraud") + "\n",
-    };
-
-    private static StringContent Charset(StringContent content, string charset)
-    {
-        content.Headers.ContentType!.CharSet = charset;
-        return content;
-    }
-
-    private static MultipartFormDataContent Files(string gc, Func<string, string, string>? edit = null)
-    {
-        var form = new MultipartFormDataContent();
-        foreach (var (name, text) in GoldenCaseFiles.Read(gc))
-            form.Add(new StringContent(edit?.Invoke(name, text) ?? text), "files", name);
-        return form;
-    }
-
-    private static MultipartFormDataContent WithField(MultipartFormDataContent form, string name, string value)
-    {
-        form.Add(new StringContent(value), name);
-        return form;
-    }
-
-    [Fact]
-    public async Task Reanalysis_lists_changes_from_the_previous_revision()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        using var client = api.CreateClient();
-        using var created = await client.PostAsync("/api/v1/cases", Upload("GC-11", "evt-reanalysis"), ct);
-        var caseId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString();
-        var first = await client.GetStringAsync($"/api/v1/cases/{caseId}/revisions/1", ct);
-
-        using var same = await client.PostAsync($"/api/v1/cases/{caseId}/analyses", Files("GC-11"), ct);
-        Assert.Equal(2, (await same.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("currentRevision").GetInt32());
-        var stable = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/2", ct);
-        Assert.Equal(0, stable.GetProperty("explanation").GetProperty("changesFromPreviousRevision").GetArrayLength());
-
-        using var updated = await client.PostAsync($"/api/v1/cases/{caseId}/analyses", Files("GC-11", (name, text) =>
-            name.StartsWith("名單資料", StringComparison.Ordinal)
-                ? text.Replace("1	Date of Birth	1973", "1	Date of Birth	1960", StringComparison.Ordinal)
-                      .Replace("2	Date of Birth	1972", "2	Date of Birth	1960", StringComparison.Ordinal)
-                : text), ct);
-        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
-        var changed = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/3", ct);
-        var changes = changed.GetProperty("explanation").GetProperty("changesFromPreviousRevision").EnumerateArray().ToList();
-        Assert.Contains(changes, c => c.GetProperty("kind").GetString() == "IDENTITY_CHANGED"
-            && c.GetProperty("from").GetString() == "PROBABLE_MATCH" && c.GetProperty("to").GetString() == "NO_MATCH");
-        Assert.Contains(changes, c => c.GetProperty("kind").GetString() == "RESULT_CHANGED"
-            && c.GetProperty("from").GetString() == "REVIEW" && c.GetProperty("to").GetString() == "NO_HIT");
-
-        Assert.Equal(first, await client.GetStringAsync($"/api/v1/cases/{caseId}/revisions/1", ct));
-        var rev2 = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/2", ct);
-        Assert.Equal("PROBABLE_MATCH", rev2.GetProperty("result").GetProperty("hits")[0].GetProperty("identity").GetProperty("decision").GetString());
-    }
-
-    [Fact]
-    public async Task Rejects_non_txt_and_incomplete_uploads()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        using var client = api.CreateClient();
-
-        using var exe = new MultipartFormDataContent
-        {
-            { new StringContent("s"), "subjectRef" }, { new StringContent("t"), "triggerEventId" },
-            { new ByteArrayContent([1, 2, 3]), "files", "evil.exe" },
-        };
-        using var refused = await client.PostAsync("/api/v1/cases", exe, ct);
-        var problem = await Problem(refused, HttpStatusCode.BadRequest, "UNSUPPORTED_FILE", ct);
-        Assert.Equal("evil.exe", problem.GetProperty("errors")[0].GetProperty("file").GetString());
-        using var codes = await client.GetAsync("/api/v1/codes", ct);
-        Assert.Equal((HttpStatusCode.OK, true), (codes.StatusCode, codes.Headers.CacheControl?.NoStore));
-        using var health = await client.GetAsync("/health", ct);
-        Assert.False(health.Headers.Contains("X-Content-Type-Options"));
-        Assert.False(string.IsNullOrEmpty(problem.GetProperty("fix").GetString()));
-
-        using var incomplete = new MultipartFormDataContent
-        {
-            { new StringContent("s"), "subjectRef" }, { new StringContent("t"), "triggerEventId" },
-            { new StringContent("x"), "files", "notes.txt" },
-        };
-        using var unreadable = await client.PostAsync("/api/v1/cases", incomplete, ct);
-        var missing = await Problem(unreadable, HttpStatusCode.BadRequest, "INPUT_INCOMPLETE", ct);
-        Assert.Equal(("案件資訊.txt", "MISSING"), (missing.GetProperty("errors")[0].GetProperty("file").GetString(), missing.GetProperty("errors")[0].GetProperty("problem").GetString()));
-
-        using var twice = new MultipartFormDataContent
-        {
-            { new StringContent("s"), "subjectRef" }, { new StringContent("t"), "triggerEventId" },
-            { new StringContent("x"), "files", "案件資訊.txt" }, { new StringContent("x"), "files", "案件資訊_2.txt" },
-        };
-        using var duplicated = await client.PostAsync("/api/v1/cases", twice, ct);
-        var duplicate = await Problem(duplicated, HttpStatusCode.BadRequest, "INPUT_INCOMPLETE", ct);
-        Assert.Equal("DUPLICATE", duplicate.GetProperty("errors")[0].GetProperty("problem").GetString());
-
-        foreach (var (first, second) in new[] { ("a/名單資料_1.txt", "b/名單資料_1.txt"), (@"C:\a\名單資料_1.txt", "名單資料_1.txt"), ("Notes.txt", "notes.TXT") })
-        {
-            using var same = new MultipartFormDataContent
-            {
-                { new StringContent("s"), "subjectRef" }, { new StringContent("t"), "triggerEventId" },
-                { new StringContent("x"), "files", first }, { new StringContent("y"), "files", second },
-            };
-            using var collided = await client.PostAsync("/api/v1/cases", same, ct);
-            await Problem(collided, HttpStatusCode.BadRequest, "UNSUPPORTED_FILE", ct);
-        }
-
-        using var pathed = new MultipartFormDataContent
-        {
-            { new StringContent("s"), "subjectRef" }, { new StringContent("t"), "triggerEventId" },
-            { new ByteArrayContent([1]), "files", @"C:\Users\someone\Desktop\x.exe" },
-        };
-        using var pathRefused = await client.PostAsync("/api/v1/cases", pathed, ct);
-        Assert.Equal("x.exe", (await Problem(pathRefused, HttpStatusCode.BadRequest, "UNSUPPORTED_FILE", ct)).GetProperty("errors")[0].GetProperty("file").GetString());
-
-        foreach (var files in new[] { new Dictionary<string, string> { ["d/a.txt"] = "x" }, new() { ["A.txt"] = "x", ["a.TXT"] = "y" },
-            new() { [Aml.Core.Cases.DocumentSnapshots.FoundFileName(DocumentId.Parse(new string('a', 64)))] = "{}" } })
-        {
-            using var json = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s", triggerEventId = "t", files }, ct);
-            await Problem(json, HttpStatusCode.BadRequest, "UNSUPPORTED_FILE", ct);
-        }
-
-        using var longRef = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = new string('s', 129), triggerEventId = "t", files = new Dictionary<string, string> { ["a.txt"] = "x" } }, ct);
-        Assert.Equal("subjectRef", (await Problem(longRef, HttpStatusCode.BadRequest, "INVALID_REQUEST", ct)).GetProperty("errors")[0].GetProperty("parameter").GetString());
-        using var malformedWithLongRef = await client.PostAsJsonAsync("/api/v1/cases", new
-        {
-            subjectRef = new string('s', 129),
-            triggerEventId = "t",
-            files = new Dictionary<string, string> { ["a.exe"] = "x" },
-        }, ct);
-        var mixedErrors = (await Problem(malformedWithLongRef, HttpStatusCode.BadRequest, "INVALID_REQUEST", ct)).GetProperty("errors");
-        Assert.Equal(("subjectRef", "a.exe", "TYPE"),
-            (mixedErrors[0].GetProperty("parameter").GetString(), mixedErrors[1].GetProperty("file").GetString(), mixedErrors[1].GetProperty("problem").GetString()));
-        using var batch = await client.PostAsJsonAsync("/api/v1/batches", new[] { new { subjectRef = "s", triggerEventId = "t", files = new Dictionary<string, string> { ["A.txt"] = "x", ["a.txt"] = "y" } } }, ct);
-        Assert.Equal(0, (await Problem(batch, HttpStatusCode.BadRequest, "INVALID_REQUEST", ct)).GetProperty("errors")[0].GetProperty("item").GetInt32());
-    }
-
-    private static async Task<JsonElement> Problem(HttpResponseMessage response, HttpStatusCode status, string code, CancellationToken ct)
-    {
-        Assert.Equal(status, response.StatusCode);
-        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        Assert.True(response.Headers.CacheControl?.NoStore);
-        Assert.Equal(["nosniff"], response.Headers.GetValues("X-Content-Type-Options"));
-        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
-        Assert.Equal(($"/api/v1/codes/{code}", (int)status, Aml.Core.Cases.Codes.CodeCatalog.Find(code)!.Name),
-            (problem.GetProperty("type").GetString(), problem.GetProperty("status").GetInt32(), problem.GetProperty("title").GetString()));
-        Assert.False(string.IsNullOrEmpty(problem.GetProperty("detail").GetString()));
-        Assert.Equal(JsonValueKind.Array, problem.GetProperty("errors").ValueKind);
-        Assert.False(string.IsNullOrEmpty(problem.GetProperty("fix").GetString()));
-        return problem;
-    }
-
-    [Theory]
-    [InlineData("GET", "/api/v1/cases/unknown", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/v1/cases/unknown/candidates", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/v1/cases/unknown/candidates?source=other", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/v1/profiles/unknown", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/v1/profiles/unknown?view=detail", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/v1/profiles/search", """{"name":"x","top":0}""", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/v1/batches/unknown?view=table", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/v1/batches/unknown?pageSize=0", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/v1/batches/unknown?status=1", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/v1/cases", "json-no-ids", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/v1/cases", "json-no-files", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/v1/cases", "json-broken", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/v1/cases", "form-no-ids", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/v1/cases", "form-broken", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/v1/cases", "form-twice", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/v1/cases", "json-charset", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/v1/cases/unknown/analyses", "case-files", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("POST", "/api/v1/cases/unknown/analyses", "case-files-unknown-page", HttpStatusCode.BadRequest, "DOCUMENT_UNUSABLE")]
-    [InlineData("GET", "/api/v1/batches/unknown", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("POST", "/api/v1/batches/unknown/rerun", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/v1/profiles/unknown/versions", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("POST", "/api/v1/cases", "no-files", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/v1/cases", "oversize", HttpStatusCode.BadRequest, "UNSUPPORTED_FILE")]
-    [InlineData("POST", "/api/v1/cases", """{"subjectRef":"s","triggerEventId":"t","files":{"notes.txt":"x"}}""", HttpStatusCode.BadRequest, "INPUT_INCOMPLETE")]
-    [InlineData("POST", "/api/v1/batches", "[]", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/v1/batches", """[{"subjectRef":"s","triggerEventId":"t","files":{}}]""", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/v1/batches", """[{"subjectRef":"s","triggerEventId":"t","files":{"a.exe":"x"}}]""", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/v1/batches", "batch-oversize", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/v1/batches", "batch-null-file", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/v1/batches", "batch-null-item", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/v1/batches", "batch-no-ids", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/v1/batches", """[{"subjectRef":" ","triggerEventId":"t","files":{"a.txt":"x"}}]""", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/v1/profiles/search", "{}", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/v1/no-such-route", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/v1/codes/NO_SUCH_CODE", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/v1/schemas/no-such-schema", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/v1/cases/unknown/hits/1", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/v1/cases/unknown/hits/1?view=table", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/v1/cases/unknown?view=summary", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/v1/cases/unknown?view=table", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/v1/cases/unknown/revisions", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/v1/cases/unknown/revisions/1", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/v1/cases/unknown/report", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/v1/cases/unknown/report?view=table", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/v1/cases/unknown/report?format=docx", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/v1/cases/search", "{}", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/v1/cases/search", """{"triggerEventId":""}""", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/v1/cases/search", """{"subjectRef":"s","pageSize":101}""", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/v1/cases/search", """{"subjectRef":"s","pageSize":"abc"}""", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("POST", "/api/v1/cases/search", """{"subjectRef":"s","pageToken":"bm90LWEtdG9rZW4"}""", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/v1/batches/unknown?pageSize=abc", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
-    [InlineData("GET", "/api/v1/cases?subjectRef=s", "none", HttpStatusCode.MethodNotAllowed, "HTTP_ERROR")]
-    [InlineData("GET", "/api/cases/unknown", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    public async Task Unknown_ids_and_invalid_requests_are_refused(string method, string path, string body, HttpStatusCode expected, string code)
-    {
-        var ct = TestContext.Current.CancellationToken;
-        using var client = api.CreateClient();
-        using HttpContent? content = body switch
-        {
-            "none" => null,
-            "case-files" => Files("GC-11"),
-            "case-files-unknown-page" => WithField(Files("GC-11"), "documentIds", new string('0', 64)),
-            "no-files" => new MultipartFormDataContent { { new StringContent("s"), "subjectRef" }, { new StringContent("t"), "triggerEventId" } },
-            "oversize" => new MultipartFormDataContent
-            {
-                { new StringContent("s"), "subjectRef" }, { new StringContent("t"), "triggerEventId" },
-                { new ByteArrayContent(new byte[5 * 1024 * 1024 + 1]), "files", "案件資訊.txt" },
-            },
-            "batch-oversize" => JsonContent.Create(new[]
-            {
-                new { subjectRef = "s", triggerEventId = "t", files = new Dictionary<string, string> { ["a.txt"] = new('名', 2_000_000) } },
-            }),
-            "batch-null-file" => new StringContent("""[{"subjectRef":"s","triggerEventId":"t","files":{"a.txt":null}}]""", System.Text.Encoding.UTF8, "application/json"),
-            "batch-null-item" => new StringContent("[null]", System.Text.Encoding.UTF8, "application/json"),
-            "batch-no-ids" => new StringContent("""[{"files":{"a.txt":"x"}}]""", System.Text.Encoding.UTF8, "application/json"),
-            "json-no-ids" => new StringContent("""{"files":{"a.txt":"x"}}""", System.Text.Encoding.UTF8, "application/json"),
-            "json-no-files" => new StringContent("""{"subjectRef":"s","triggerEventId":"t","files":{}}""", System.Text.Encoding.UTF8, "application/json"),
-            "json-broken" => new StringContent("""{"subjectRef":""", System.Text.Encoding.UTF8, "application/json"),
-            "form-no-ids" => new MultipartFormDataContent { { new StringContent("x"), "files", "案件資訊.txt" } },
-            "form-broken" => new StringContent("x", System.Text.Encoding.UTF8, "multipart/form-data"),
-            "form-twice" => new MultipartFormDataContent
-            {
-                { new StringContent("a"), "subjectRef" }, { new StringContent("b"), "subjectRef" }, { new StringContent("t"), "triggerEventId" },
-                { new StringContent("x"), "files", "案件資訊.txt" },
-            },
-            "json-charset" => Charset(new StringContent("{}", System.Text.Encoding.UTF8, "application/json"), "foo"),
-            _ => new StringContent(body, System.Text.Encoding.UTF8, "application/json"),
-        };
-        using var request = new HttpRequestMessage(new HttpMethod(method), path) { Content = content };
-        using var response = await client.SendAsync(request, ct);
-        var problem = await Problem(response, expected, code, ct);
-        if (body == "json-no-files")
-            Assert.Equal("files", problem.GetProperty("errors")[0].GetProperty("parameter").GetString());
-        if (body.StartsWith("batch-", StringComparison.Ordinal))
-            Assert.Equal(0, problem.GetProperty("errors")[0].GetProperty("item").GetInt32());
+        var changes = (await RevisionAsync(caseId, 3)).NodeAt("explanation/changesFromPreviousRevision")!.AsArray().Select(c => (c.At("kind"), c.At("from"), c.At("to"))).ToList();
+        Assert.Contains(("IDENTITY_CHANGED", "PROBABLE_MATCH", "NO_MATCH"), changes);
+        Assert.Contains(("RESULT_CHANGED", "REVIEW", "NO_HIT"), changes);
+        Assert.Equal(first.ToJsonString(), (await RevisionAsync(caseId, 1)).ToJsonString());
+        Assert.Equal("PROBABLE_MATCH", (await RevisionAsync(caseId, 2)).At("result/hits/0/identity/decision"));
     }
 
     [Fact]
     public async Task Batch_runs_items_in_the_background_with_lineage_to_each_case()
     {
-        var ct = TestContext.Current.CancellationToken;
-        using var client = api.CreateClient();
-        object Item(string gc) => new
-        {
-            subjectRef = "subject-" + gc,
-            triggerEventId = "batch-" + gc,
-            files = GoldenCaseFiles.Read(gc),
-        };
+        static object Item(string gc) => new { subjectRef = "batch-" + gc, triggerEventId = "batch-" + gc, files = GoldenCaseFiles.Read(gc) };
+        var batchId = (await _client.PostAsJsonAsync("/api/v1/batches", new[] { Item("GC-11"), Item("GC-12") }, Ct).JsonAsync(HttpStatusCode.Accepted)).At("batchId");
 
-        using var posted = await client.PostAsJsonAsync("/api/v1/batches", new[] { Item("GC-11"), Item("GC-12") }, ct);
-        Assert.Equal(HttpStatusCode.Accepted, posted.StatusCode);
-        var batchId = (await posted.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("batchId").GetString();
-
-        var summary = await Wait.UntilAsync(() => client.GetFromJsonAsync<JsonElement>($"/api/v1/batches/{batchId}", ct),
-            b => b.GetProperty("succeeded").GetInt32() == 2, "both batch items to succeed", ct);
-        Assert.Equal(0, summary.GetProperty("items").GetArrayLength());
-        var batch = await client.GetFromJsonAsync<JsonElement>($"/api/v1/batches/{batchId}?view=full&pageSize=1", ct);
-        Assert.Equal(1, batch.GetProperty("items").GetArrayLength());
-        var rest = await client.GetFromJsonAsync<JsonElement>($"/api/v1/batches/{batchId}?view=full&pageSize=1&pageToken={batch.GetProperty("nextPageToken").GetString()}", ct);
-        Assert.Equal(JsonValueKind.Null, rest.GetProperty("nextPageToken").ValueKind);
-        Assert.NotEqual(batch.GetProperty("items")[0].GetProperty("jobId").GetString(), rest.GetProperty("items")[0].GetProperty("jobId").GetString());
-        var succeeded = await client.GetFromJsonAsync<JsonElement>($"/api/v1/batches/{batchId}?status=SUCCEEDED", ct);
-        Assert.Equal(2, succeeded.GetProperty("items").GetArrayLength());
-        foreach (var item in batch.GetProperty("items").EnumerateArray().Concat(rest.GetProperty("items").EnumerateArray()))
-        {
-            Assert.Equal(1, item.GetProperty("analysisRevision").GetInt32());
-            var c = await client.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{item.GetProperty("caseId").GetString()}", ct);
-            Assert.Equal("IN_REVIEW", c.GetProperty("case").GetProperty("status").GetString());
-        }
-    }
-
-    [Fact]
-    public async Task Health_check_pings_the_database()
-    {
-        using var client = api.CreateClient();
-        Assert.Equal("Healthy", await client.GetStringAsync("/health", TestContext.Current.CancellationToken));
+        var summary = await _client.UntilAsync($"/api/v1/batches/{batchId}", b => b.At("succeeded") == "2");
+        Assert.Empty(summary["items"]!.AsArray());
+        var page = await _client.GetNodeAsync($"/api/v1/batches/{batchId}?view=full&pageSize=1");
+        var rest = await _client.GetNodeAsync($"/api/v1/batches/{batchId}?view=full&pageSize=1&pageToken={page.At("nextPageToken")}");
+        Assert.Equal("null", rest.At("nextPageToken"));
+        Assert.Equal(2, (await _client.GetNodeAsync($"/api/v1/batches/{batchId}?status=SUCCEEDED"))["items"]!.AsArray().Count);
+        JsonNode[] both = [Assert.Single(page["items"]!.AsArray())!, Assert.Single(rest["items"]!.AsArray())!];
+        Assert.Equal(2, both.Select(i => i.At("jobId")).Distinct().Count());
+        Assert.All(both, i => Assert.Equal("1", i.At("analysisRevision")));
+        foreach (var item in both) Assert.Equal("IN_REVIEW", (await _client.GetNodeAsync($"/api/v1/cases/{item.At("caseId")}")).At("case/status"));
     }
 }

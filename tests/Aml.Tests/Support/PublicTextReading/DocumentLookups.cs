@@ -19,7 +19,7 @@ internal static class DocumentLookups
     {
         var id = DocumentId.Of(url);
         return new(id, url, DocumentStatus.Read, FactDocuments.Fetched, FetchedAt: FactDocuments.Fetched, ContentHash: FactDocuments.Hash, Title: "標題", Text: text,
-            Persons: DocumentReadings.Read(id, text, model: null, []).Persons, OtherEvents: [], PublishedOn: publishedOn,
+            Persons: DocumentReadings.Read(new(id, text), model: null, []).Persons, OtherEvents: [], PublishedOn: publishedOn,
             PublishedOnSource: publishedOn is null ? PublicationSource.Missing : source);
     }
 
@@ -70,7 +70,7 @@ internal sealed class ReadOnlyDocuments(params DocumentRecord[] documents) : IDo
 
     public Task<DocumentUnderJob?> GetAsync(DocumentId documentId, CancellationToken ct) => throw new NotSupportedException();
     public Task<IReadOnlyList<DocumentReceipt>> GetReceiptsAsync(IReadOnlyList<DocumentId> documentIds, CancellationToken ct) => throw new NotSupportedException();
-    public Task<IReadOnlyList<StoredDocument>> SubmittedAsync(IReadOnlyList<DocumentId> documentIds, bool transient, DateTimeOffset now, DateTimeOffset before, CancellationToken ct) => throw new NotSupportedException();
+    public Task<IReadOnlyList<StoredDocument>> SubmittedAsync(IReadOnlyList<DocumentId> documentIds, bool transient, TransientPeriod period, CancellationToken ct) => throw new NotSupportedException();
     public Task<IReadOnlyList<DocumentReceipt>> QueueAsync(IReadOnlyList<(DocumentReceipt Document, NewJob Job)> queued, bool transient, CancellationToken ct) => throw new NotSupportedException();
     public Task<int> QueueStrandedAsync(DateTimeOffset before, Func<DocumentReceipt, NewJob> job, CancellationToken ct) => throw new NotSupportedException();
     public Task<bool> SaveAsync(DocumentUnderJob stored, CancellationToken ct) => throw new NotSupportedException();

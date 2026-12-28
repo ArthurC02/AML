@@ -10,6 +10,4 @@ public sealed record NewsItem(ProfileId ProfileId, string? ItemId, string Title,
         !string.IsNullOrWhiteSpace(ItemId) ? ItemId : index == 0 ? $"{profileKey}#news" : $"{profileKey}#news-{index + 1}";
 
     public static string NotesSourceId(ProfileKey profileKey) => $"{profileKey}#notes";
-
-    public static IReadOnlyList<string> SourceIds(ProfileKey profileKey, IReadOnlyList<NewsItem> news) => [.. news.Select((n, i) => n.SourceId(profileKey, i))];
 }

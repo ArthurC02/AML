@@ -8,7 +8,9 @@ internal sealed class SecondLookPassages(string text, IReadOnlyList<string> name
     private readonly Range[] _sentences = SecondLookText.Sentences(text).ToArray();
     private readonly Dictionary<string, float[]> _embeddings = new(StringComparer.Ordinal);
 
+    public string Text => text;
     public IReadOnlyList<string> Names => names;
+    public string JoinedNames { get; } = string.Join(SecondLookGlossary.NameSeparator, names);
     public string ReverseNames => string.Join(SecondLookGlossary.NameSeparator, names.Reverse());
 
     public Passage? Retrieve(string query, string queryNames, HashSet<int> exclude, CancellationToken ct)
@@ -25,7 +27,7 @@ internal sealed class SecondLookPassages(string text, IReadOnlyList<string> name
         var near = ranked.Where(i => neighbours[i].Any(HasName)).Take(SecondLookGlossary.TopPassages).ToArray();
         var selected = near.Length >= SecondLookGlossary.MinNearName ? near : ranked.Take(SecondLookGlossary.TopPassages).ToArray();
         Passage? passage = null;
-        for (var keep = selected.Length; keep > 0 && passage is null; keep--) passage = Fitting(selected, keep, neighbours, exclude);
+        for (var keep = selected.Length; keep > 0 && passage is null; keep--) passage = Fitting(selected[..keep], neighbours, exclude);
         return passage;
     }
 
@@ -43,12 +45,12 @@ internal sealed class SecondLookPassages(string text, IReadOnlyList<string> name
         for (var i = 0; i < missing.Length; i++) _embeddings.Add(missing[i], vectors[i]);
     }
 
-    private Passage? Fitting(int[] selected, int keep, Dictionary<int, int[]> neighbours, HashSet<int> exclude)
+    private Passage? Fitting(int[] kept, Dictionary<int, int[]> neighbours, HashSet<int> exclude)
     {
-        var included = selected.Take(keep).SelectMany(i => neighbours[i]).Where(i => !exclude.Contains(i)).Distinct().Order().ToArray();
+        var included = kept.SelectMany(i => neighbours[i]).Where(i => !exclude.Contains(i)).Distinct().Order().ToArray();
         var joined = Joined(included);
         var end = Advance(joined, 0, SecondLookGlossary.MaxPassageChars);
-        return end < joined.Length && keep > 1 ? null : new(joined[..end], [.. included]);
+        return end < joined.Length && kept.Length > 1 ? null : new(joined[..end], [.. included]);
     }
 
     private string Joined(int[] included)

@@ -28,6 +28,18 @@ public class SimilaritySweepTests
         if (x == y) return 1;
         var (a, b) = (CodePoints(x), CodePoints(y));
         if (a.Length == 0 || b.Length == 0) return 0;
+        var matched = Matched(a, b);
+        if (matched.Count == 0) return 0;
+        double m = matched.Count;
+        var jaro = (m / a.Length + m / b.Length + (m - Transpositions(a, b, matched) / 2.0) / m) / 3;
+        if (jaro <= Similarity.JaroWinklerBoostThreshold) return jaro;
+        var prefix = 0;
+        while (prefix < Math.Min(4, Math.Min(a.Length, b.Length)) && a[prefix] == b[prefix]) prefix++;
+        return jaro + prefix * 0.1 * (1 - jaro);
+    }
+
+    private static (bool[] A, bool[] B, int Count) Matched(int[] a, int[] b)
+    {
         var window = Math.Max(0, Math.Max(a.Length, b.Length) / 2 - 1);
         var ma = new bool[a.Length];
         var mb = new bool[b.Length];
@@ -35,20 +47,19 @@ public class SimilaritySweepTests
         for (var i = 0; i < a.Length; i++)
             for (var j = Math.Max(0, i - window); j < Math.Min(b.Length, i + window + 1); j++)
                 if (!mb[j] && a[i] == b[j]) { ma[i] = mb[j] = true; matches++; break; }
-        if (matches == 0) return 0;
+        return (ma, mb, matches);
+    }
+
+    private static int Transpositions(int[] a, int[] b, (bool[] A, bool[] B, int Count) matched)
+    {
         var transpositions = 0;
         for (int i = 0, k = 0; i < a.Length; i++)
         {
-            if (!ma[i]) continue;
-            while (!mb[k]) k++;
+            if (!matched.A[i]) continue;
+            while (!matched.B[k]) k++;
             if (a[i] != b[k++]) transpositions++;
         }
-        double m = matches;
-        var jaro = (m / a.Length + m / b.Length + (m - transpositions / 2.0) / m) / 3;
-        if (jaro <= Similarity.JaroWinklerBoostThreshold) return jaro;
-        var prefix = 0;
-        while (prefix < Math.Min(4, Math.Min(a.Length, b.Length)) && a[prefix] == b[prefix]) prefix++;
-        return jaro + prefix * 0.1 * (1 - jaro);
+        return transpositions;
     }
 
     private static readonly string[][] Alphabets = [["A", "B", "C"], ["陳", "志", "明", "𥕢"], ["A", "B", "陳", "𥕢", "?"]];

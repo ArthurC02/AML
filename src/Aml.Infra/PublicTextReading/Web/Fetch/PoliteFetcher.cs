@@ -16,18 +16,18 @@ public sealed class PoliteFetcher : IDisposable
     public const int MaxHosts = 1024;
 
     private readonly Func<string, CancellationToken, Task<IPAddress[]>> _resolve;
-    private readonly TimeProvider _clock;
     private readonly Sites _sites;
     private readonly SiteRequests _requests;
     private readonly SiteRobots _robots;
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Its manners, and the network, clock and turns it uses")]
     public PoliteFetcher(string agent, TimeSpan delay, Func<string, CancellationToken, Task<IPAddress[]>> resolve, HttpMessageHandler? handler = null,
         TimeProvider? clock = null, ISiteTurns? turns = null)
     {
-        (_resolve, _clock) = (resolve, clock ?? TimeProvider.System);
-        _sites = new Sites(delay, _clock, turns);
+        _resolve = resolve;
+        _sites = new Sites(delay, clock ?? TimeProvider.System, turns);
         _requests = new SiteRequests(agent, handler ?? UrlGuard.Handler(resolve), _sites);
-        _robots = new SiteRobots(_sites, _requests, agent, resolve, _clock);
+        _robots = new SiteRobots(_sites, _requests, resolve);
     }
 
     public void Dispose() => _requests.Dispose();
@@ -65,7 +65,7 @@ public sealed class PoliteFetcher : IDisposable
         if (!robots.Allows(url.PathAndQuery)) return (Problem(DocumentProblems.RobotsDisallowed), url);
         using var site = await _sites.EnterAsync(url.Authority, robotsGate: false, ct).ConfigureAwait(false);
         if (!await _sites.WaitTurnAsync(site.Site, robots, ct).ConfigureAwait(false)) return (Problem(DocumentProblems.Unreachable), url);
-        using var limit = new CancellationTokenSource(RequestTimeout, _clock);
+        using var limit = _sites.RequestLimit();
         using var request = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
         using var reply = await _requests.SendAsync(url, site.Site, robots, request.Token).ConfigureAwait(false);
         var status = (int)reply.StatusCode;

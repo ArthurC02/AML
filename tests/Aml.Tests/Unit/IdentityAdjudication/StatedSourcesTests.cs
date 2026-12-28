@@ -87,7 +87,7 @@ public class StatedSourcesTests
             terms.Add(new($"{code}:DIFFERENT", 0.1, 0.8, weight));
         }
         var w = new MatchWeight("fs-test", terms.Sum(t => t.Weight), terms);
-        Assert.Equal(closed, NoMatchByWeight.NegativesRestOnOneDocument(w, e, FellegiSunterParameters.Default));
+        Assert.Equal(closed, NoMatchByWeight.NegativesRestOnOneDocument(new(w, e, Profile(), SuspectNationalIds: false, FellegiSunterParameters.Default)));
     }
 
     [Theory]

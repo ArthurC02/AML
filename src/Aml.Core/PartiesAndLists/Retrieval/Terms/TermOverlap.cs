@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace Aml.Core.PartiesAndLists.Retrieval.Terms;
 
+internal readonly record struct TermSet(int Count, ulong Signature);
+
 internal static class TermOverlap
 {
     public static double Dice(int queryCount, int aliasCount, int shared) =>
@@ -14,8 +16,8 @@ internal static class TermOverlap
         return signature;
     }
 
-    public static int MaxSharedCount(int queryCount, ulong querySignature, int aliasCount, ulong aliasSignature) =>
-        Math.Min(Math.Min(queryCount, aliasCount), (queryCount + aliasCount - BitOperations.PopCount(querySignature ^ aliasSignature)) / 2);
+    public static int MaxSharedCount(TermSet query, TermSet alias) =>
+        Math.Min(Math.Min(query.Count, alias.Count), (query.Count + alias.Count - BitOperations.PopCount(query.Signature ^ alias.Signature)) / 2);
 
     public static int SharedCount(ReadOnlySpan<bool> isQueryTerm, ReadOnlySpan<int> aliasTerms)
     {

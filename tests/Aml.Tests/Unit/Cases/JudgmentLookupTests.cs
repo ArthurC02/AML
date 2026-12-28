@@ -18,7 +18,7 @@ public class JudgmentLookupTests
     }
 
     private static JudgmentLookup Looked(LookupCoverage? coverage, int leftOut, IReadOnlyList<LookedUpJudgment> judgments, params LookupIncompleteness[] causes) =>
-        JudgmentLookup.Of(Id, null, causes, coverage, leftOut, judgments);
+        JudgmentLookup.Of(Id, null, causes) with { Coverage = coverage, LeftOut = leftOut, Judgments = judgments };
 
     [Fact]
     public void A_complete_lookup_says_what_was_compared_and_which_days_it_covers()
@@ -67,7 +67,7 @@ public class JudgmentLookupTests
     public void Each_cause_is_listed_once_what_was_not_asked_for_first()
     {
         var lookup = JudgmentLookup.Of(Id, JudgmentLookupGap.NameNotSent,
-            [LookupIncompleteness.DocumentNotRead, LookupIncompleteness.JudgmentsNotCollected, LookupIncompleteness.DocumentNotRead], Covered, 0, []);
+            [LookupIncompleteness.DocumentNotRead, LookupIncompleteness.JudgmentsNotCollected, LookupIncompleteness.DocumentNotRead]);
 
         Assert.Equal(["NAME_NOT_SENT", "JUDGMENTS_NOT_COLLECTED", "DOCUMENT_NOT_READ"], lookup.Incomplete);
     }

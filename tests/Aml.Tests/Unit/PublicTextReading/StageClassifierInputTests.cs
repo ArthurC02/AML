@@ -2,14 +2,14 @@ using Aml.Infra.PublicTextReading.Onnx.StageModels;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-[Unit(typeof(OnnxStageClassifier))]
+[Unit(typeof(StageEvidence))]
 public class StageClassifierInputTests
 {
-    private const string M = OnnxStageClassifier.Open + "張文華" + OnnxStageClassifier.Close;
+    private const string M = StageEvidence.Open + "張文華" + StageEvidence.Close;
     private static readonly string Head = new string('甲', 59) + "。";
 
     private static string Evidence(string text, string[] forms, int budget = 509, int tokensPerPiece = 1) =>
-        OnnxStageClassifier.Evidence(text, forms, budget, _ => tokensPerPiece, s => OnnxStageClassifier.NamesAPerson(s, forms));
+        new StageEvidence(text, forms).Within(budget, _ => tokensPerPiece);
 
     [Fact]
     public void The_head_the_persons_sentences_and_a_following_sentence_that_names_no_one()
@@ -22,7 +22,7 @@ public class StageClassifierInputTests
     public void Longer_forms_are_marked_first_and_whitespace_between_pieces_is_one_space()
     {
         var text = Head + "張文華到案。\n另有消息。\n文華稱冤。";
-        Assert.Equal(Head + M + "到案。 另有消息。 " + OnnxStageClassifier.Open + "文華" + OnnxStageClassifier.Close + "稱冤。", Evidence(text, ["文華", "張文華"]));
+        Assert.Equal(Head + M + "到案。 另有消息。 " + StageEvidence.Open + "文華" + StageEvidence.Close + "稱冤。", Evidence(text, ["文華", "張文華"]));
     }
 
     [Fact]
@@ -39,5 +39,5 @@ public class StageClassifierInputTests
     [InlineData("被告坦承犯行。", false)]
     [InlineData("法院審理中。", false)]
     public void At_run_time_a_sentence_names_a_person_by_a_profile_form_or_an_accused_name(string sentence, bool names) =>
-        Assert.Equal(names, OnnxStageClassifier.NamesAPerson(sentence, ["張文華"]));
+        Assert.Equal(names, StageEvidence.NamesAPerson(sentence, ["張文華"]));
 }

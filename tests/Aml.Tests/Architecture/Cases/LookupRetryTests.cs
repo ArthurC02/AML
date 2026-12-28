@@ -129,7 +129,7 @@ public sealed class LookupRetryTests : ServiceTestBase
     {
         var lookups = new LookupJobs(_db, _cases, _caseService, _clock);
         var run = await lookups.SubmitAsync(await CaseAsync(), Ct);
-        var unconfigured = new CaseLookupJob(lookups.Store, lookups.Documents, _cases, _caseService, new FakeCaseInputFiles(TxtCaseReader.ReadFiles), new(), _clock);
+        var unconfigured = new CaseLookupJob(lookups.Store, lookups.Documents, new(_cases, _caseService, new FakeCaseInputFiles(TxtCaseReader.ReadFiles)), new(), _clock);
 
         Assert.Equal(new JobOutcome.DeadLetter(JobOutcome.JobNotOnThisHost), await unconfigured.RunAsync(LookupJobs.Attempt(run), Ct));
         Assert.False(unconfigured.Configured);

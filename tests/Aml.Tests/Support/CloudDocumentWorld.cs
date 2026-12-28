@@ -42,7 +42,7 @@ public sealed class CloudDocumentWorld : IDisposable, IFactStore
     Task IFactStore.RemoveAsync(DocumentRecord document, DateTimeOffset removedAt, CancellationToken ct) => throw new NotSupportedException();
 
     public async Task<StoredDocument?> StoredAsync(CancellationToken ct) =>
-        (await Store.SubmittedAsync([Id], transient: true, DateTimeOffset.MinValue, DateTimeOffset.MinValue, ct)).SingleOrDefault();
+        (await Store.SubmittedAsync([Id], transient: true, new(DateTimeOffset.MinValue, DateTimeOffset.MinValue), ct)).SingleOrDefault();
 
     public bool Marked => Cloud.Names.Contains("pending/" + Id);
 

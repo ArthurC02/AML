@@ -21,13 +21,14 @@ public static partial class SearchClients
         PlatformRole.Require(configuration, "Platform:TimeoutSeconds");
         var timeout = configuration.PlatformCallTimeout(batchOptions);
         services.AddHttpContextAccessor();
-        services.AddPlatformClient(configuration, HttpClientName, "SearchUrl").AddHttpMessageHandler(sp => new CallersRequestId(sp.GetRequiredService<IHttpContextAccessor>()));
-        services.AddSingleton<IDocumentSubmission>(sp => new PlatformSubmission(Client(sp), PlatformSubmission.Internal, timeout, sp.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<IGroundingSearch>(sp => new PlatformSearch(Client(sp), PlatformSearch.Internal, timeout, sp.GetRequiredService<TimeProvider>()));
+        services.AddHttpClient(HttpClientName).ToPlatform(configuration, "SearchUrl").AddHttpMessageHandler(sp => new CallersRequestId(sp.GetRequiredService<IHttpContextAccessor>()));
+        services.AddSingleton<IDocumentSubmission>(sp => new PlatformSubmission(Call(sp, timeout), PlatformSubmission.Internal));
+        services.AddSingleton<IGroundingSearch>(sp => new PlatformSearch(Call(sp, timeout), PlatformSearch.Internal));
         services.AddExceptionHandler<SearchUnavailable>();
     }
 
-    private static HttpClient Client(IServiceProvider services) => services.GetRequiredService<IHttpClientFactory>().CreateClient(HttpClientName);
+    private static PlatformCall Call(IServiceProvider services, TimeSpan timeout) =>
+        new(services.GetRequiredService<IHttpClientFactory>().CreateClient(HttpClientName), timeout, services.GetRequiredService<TimeProvider>());
 
     private sealed class CallersRequestId(IHttpContextAccessor caller) : DelegatingHandler
     {
@@ -44,8 +45,8 @@ public static partial class SearchClients
         {
             if (exception is not (PlatformUnavailableException or PlatformRequestRejectedException)) return false;
             NoAnswer(logger, httpContext.Features.Get<IExceptionHandlerFeature>()?.Endpoint?.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName, exception.Message);
-            await ProblemResponses.Of(StatusCodes.Status503ServiceUnavailable, PlatformUnavailableException.Code, "The platform's search service did not answer.",
-                "Send the same request again later; the request need not change.", new { problem = PlatformUnavailableException.Code }).ExecuteAsync(httpContext);
+            await new CodedProblem(StatusCodes.Status503ServiceUnavailable, PlatformUnavailableException.Code, "The platform's search service did not answer.",
+                "Send the same request again later; the request need not change.").With(new { problem = PlatformUnavailableException.Code }).ExecuteAsync(httpContext);
             return true;
         }
 

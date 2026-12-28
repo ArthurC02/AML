@@ -9,9 +9,10 @@ public sealed class ListStore(SqliteDatabase db) : IListStore
 {
     private sealed record Row(string ProfileId, long Version, string ContentHash, string SourceText, string CapturedAt);
 
-    public Task<(ListProfileRecord Current, bool Changed)> CaptureAsync(ProfileId profileId, string contentHash, string sourceText, DateTimeOffset now, CancellationToken ct) =>
+    public Task<(ListProfileRecord Current, bool Changed)> CaptureAsync(ListProfileContent profile, DateTimeOffset now, CancellationToken ct) =>
         db.WriteAsync(async (c, tx) =>
         {
+            var (profileId, contentHash, sourceText) = profile;
             var current = await c.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(db.Sql["List.GetLatestProfile"], new { profileId = profileId.Value }, tx, cancellationToken: ct)).ConfigureAwait(false);
             if (current?.ContentHash == contentHash) return (Map(current), false);
 

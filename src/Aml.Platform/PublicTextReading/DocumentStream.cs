@@ -6,17 +6,21 @@ using Aml.Services.PublicTextReading.Documents;
 
 namespace Aml.Platform.PublicTextReading;
 
-internal sealed class DocumentStream(IReadOnlyList<string> documentIds, IAsyncEnumerable<SettledDocument> documents, TimeProvider clock, Func<Stream, CancellationToken, Task>? head = null)
+internal sealed record DocumentsAsked(IEnumerable<DocumentId> Ids, int? WaitSeconds, bool? IncludeText)
+{
+    public IAsyncEnumerable<SettledDocument> From(DocumentReceiver documents, CancellationToken ct) =>
+        documents.GetAllAsync([.. Ids], TimeSpan.FromSeconds(WaitSeconds ?? 0), ct)
+            .Select(settled => IncludeText == true ? settled : settled with { Record = DocumentStream.Evidence(settled.Record) });
+}
+
+internal sealed class DocumentStream(IReadOnlyList<string> documentIds, IAsyncEnumerable<SettledDocument> documents, Func<Stream, CancellationToken, Task>? head = null)
     : IResult, Microsoft.AspNetCore.Http.Metadata.IEndpointMetadataProvider
 {
-    public static DocumentStream Under<T>(T head, IEnumerable<DocumentId> submitted, DocumentReceiver documents, TimeProvider clock, int? waitSeconds, bool? includeText, CancellationToken ct)
+    public static DocumentStream Under<T>(T head, DocumentsAsked asked, DocumentReceiver documents, CancellationToken ct)
     {
-        List<DocumentId> ids = [.. submitted.Distinct()];
-        return new DocumentStream([.. ids.Select(id => id.ToString())], Documents(documents, ids, waitSeconds, includeText, ct), clock, (body, stop) => DocumentLines.LineAsync(body, head, stop));
+        List<DocumentId> ids = [.. asked.Ids.Distinct()];
+        return new DocumentStream([.. ids.Select(id => id.ToString())], (asked with { Ids = ids }).From(documents, ct), (body, stop) => DocumentLines.LineAsync(body, head, stop));
     }
-
-    public static IAsyncEnumerable<SettledDocument> Documents(DocumentReceiver documents, IReadOnlyList<DocumentId> ids, int? waitSeconds, bool? includeText, CancellationToken ct) =>
-        documents.GetAllAsync(ids, TimeSpan.FromSeconds(waitSeconds ?? 0), ct).Select(settled => includeText == true ? settled : settled with { Record = Evidence(settled.Record) });
 
     public static DocumentRecord? Evidence(DocumentRecord? document) => document is null ? null : document with { Text = null };
 
@@ -27,7 +31,9 @@ internal sealed class DocumentStream(IReadOnlyList<string> documentIds, IAsyncEn
         httpContext.Response.ContentType = headAlone ? Json : GetDocumentsRequest.MediaType;
         await httpContext.Response.StartAsync(httpContext.RequestAborted);
         if (head is not null) await head(httpContext.Response.Body, httpContext.RequestAborted);
-        if (!headAlone) await DocumentLines.WriteAsync(httpContext.Response.Body, documentIds, documents, clock, httpContext.RequestAborted);
+        if (headAlone) return;
+        var clock = httpContext.RequestServices.GetRequiredService<TimeProvider>();
+        await new DocumentLines(httpContext.Response.Body, clock).WriteAsync(documentIds, documents, httpContext.RequestAborted);
     }
 
     private const string Json = "application/json";
@@ -53,16 +59,16 @@ internal sealed class DocumentStream(IReadOnlyList<string> documentIds, IAsyncEn
             if (!Lines.TryGetValue(operation.OperationId ?? "", out var lines) || operation.Responses is null || !operation.Responses.TryGetValue("200", out var answer)
                 || answer.Content is null || !answer.Content.TryGetValue(GetDocumentsRequest.MediaType, out var media))
                 return;
-            var document = context.Document!;
             var shapes = new List<Microsoft.OpenApi.IOpenApiSchema>();
-            foreach (var type in lines) shapes.Add(await LineShapeAsync(context, document, type, ct));
+            foreach (var type in lines) shapes.Add(await LineShapeAsync(context, type, ct));
             media.Schema = new Microsoft.OpenApi.OpenApiSchema { OneOf = shapes };
             if (lines != DocumentLineTypes) answer.Content[Json] = new Microsoft.OpenApi.OpenApiMediaType { Schema = shapes[0] };
         }));
 
     private static async Task<Microsoft.OpenApi.IOpenApiSchema> LineShapeAsync(Microsoft.AspNetCore.OpenApi.OpenApiOperationTransformerContext context,
-        Microsoft.OpenApi.OpenApiDocument document, Type type, CancellationToken ct)
+        Type type, CancellationToken ct)
     {
+        var document = context.Document!;
         if (document.Components?.Schemas?.ContainsKey(type.Name) != true)
             document.AddComponent(type.Name, await context.GetOrCreateSchemaAsync(type, null, ct));
         return new Microsoft.OpenApi.OpenApiSchemaReference(type.Name, document);

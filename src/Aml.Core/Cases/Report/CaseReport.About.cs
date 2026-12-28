@@ -10,16 +10,18 @@ namespace Aml.Core.Cases.Report;
 
 public sealed partial record CaseReport
 {
-    private static ReportTable About(CaseRecord c, AnalysisRecord r, bool withIdentifierValues, IEnumerable<ReportTable> tables)
+    private static List<IReadOnlyList<object?>> AboutItems(CaseRecord c, AnalysisRecord r, bool withIdentifierValues)
     {
         var rows = CaseItems(c, r, withIdentifierValues);
         if (r.Lineage is { } l) rows.AddRange(LineageItems(l));
         if (r.Quality is { } q) rows.AddRange(QualityItems(q));
         rows.Add(Item(DictionaryWords.TableGroup, ScoreTable.Name, ScoringRule.Note));
-        rows.AddRange(tables.SelectMany(t => t.Columns.Select(col =>
-            Item(DictionaryWords.ColumnGroup, DictionaryWords.Column(t.Name, col.Header), DictionaryWords.ColumnMeaning(col.Field, col.Meaning)))));
-        return new(AboutTable.Name, AboutTable.Columns, rows);
+        return rows;
     }
+
+    private static IEnumerable<IReadOnlyList<object?>> ColumnItems(IEnumerable<ReportTable> tables) =>
+        tables.SelectMany(t => t.Columns.Select(col =>
+            Item(DictionaryWords.ColumnGroup, DictionaryWords.Column(t.Name, col.Header), DictionaryWords.ColumnMeaning(col.Field, col.Meaning))));
 
     private static IReadOnlyList<object?> Item(string group, string name, object? value) => [group, name, value];
 

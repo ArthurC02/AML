@@ -54,23 +54,14 @@ public sealed class DocumentCaseTests : ServiceTestBase
     public async Task A_case_naming_a_read_document_has_its_matching_person_as_a_hit_and_a_reanalysis_reads_the_document_version_it_used()
     {
         var ct = TestContext.Current.CancellationToken;
-        var queued = await _documentService.SubmitOneAsync(Url, transient: false, ct);
-        Assert.Equal([queued.DocumentId.ToString()], (await _documentService.PinAsync([queued.DocumentId.ToString()], ct)).NotReady);
+        await AssertNotReadyBeforeItIsReadAsync(ct);
 
         var first = $"〔本報記者／臺北報導〕被告{Customer}涉嫌詐欺，遭臺北地檢署提起公訴。證人張文華到庭作證。";
         var document = await FetchAsync(first, ct);
-        var pinned = await _documentService.PinAsync([document.DocumentId.ToString(), document.DocumentId.ToString()], ct);
-        Assert.Equal((DocumentSnapshots.FileName(document.DocumentId), 0, 0), (Assert.Single(pinned.Files.Keys), pinned.Unusable.Count, pinned.NotReady.Count));
-        var files = With(_case.Files, pinned.Files);
-        var c = await _caseService.CreateAsync("s-page", new TriggerEventId("e-page"), TxtCaseReader.ReadFiles(files), ct, files);
+        var c = await CaseNamingAsync(document, ct);
 
         AnalysisRecord Revision(int n) => _cases.GetAnalysisAsync(c.CaseId, n, ct).GetAwaiter().GetResult()!;
-        (string Key, string Stage, string Result, string TextHash) DocumentHit(int n)
-        {
-            var r = Revision(n);
-            var hit = r.Result.Hits.Single(h => h.Profile.ProfileKey.IsOfDocument);
-            return (hit.Profile.ProfileKey.ToString(), EnumCodes.Code(hit.Conditions[0].LegalStage), EnumCodes.Code(hit.PairResult), Assert.Single(r.Lineage!.Documents!).TextHash);
-        }
+        (string Key, string Stage, string Result, string TextHash) DocumentHit(int n) => DocumentHitOf(Revision(n));
         Assert.Equal(($"WEB:{document.DocumentId}-1", "INDICTED", "REVIEW", DocumentSnapshots.TextHash(first)), DocumentHit(1));
         Assert.Equal([(Customer, true), ("張文華", false)], Assert.Single(Revision(1).Result.Documents!).Persons.Select(p => (p.Name, p.Candidate)));
         Assert.Contains(Revision(1).Lineage!.InputFiles, f => f.Name == DocumentSnapshots.FileName(document.DocumentId));
@@ -86,6 +77,31 @@ public sealed class DocumentCaseTests : ServiceTestBase
         await _caseService.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(again), ct, again);
         Assert.Equal(($"WEB:{document.DocumentId}-1", "CONVICTED", "REVIEW", DocumentSnapshots.TextHash(second)), DocumentHit(3));
 
+        await AssertRowNamesNoCaseAsync(document, c, ct);
+    }
+
+    private async Task AssertNotReadyBeforeItIsReadAsync(CancellationToken ct)
+    {
+        var queued = await _documentService.SubmitOneAsync(Url, transient: false, ct);
+        Assert.Equal([queued.DocumentId.ToString()], (await _documentService.PinAsync([queued.DocumentId.ToString()], ct)).NotReady);
+    }
+
+    private async Task<CaseRecord> CaseNamingAsync(DocumentRecord document, CancellationToken ct)
+    {
+        var pinned = await _documentService.PinAsync([document.DocumentId.ToString(), document.DocumentId.ToString()], ct);
+        Assert.Equal((DocumentSnapshots.FileName(document.DocumentId), 0, 0), (Assert.Single(pinned.Files.Keys), pinned.Unusable.Count, pinned.NotReady.Count));
+        var files = With(_case.Files, pinned.Files);
+        return await _caseService.CreateAsync("s-page", new TriggerEventId("e-page"), TxtCaseReader.ReadFiles(files), ct, files);
+    }
+
+    private static (string Key, string Stage, string Result, string TextHash) DocumentHitOf(AnalysisRecord r)
+    {
+        var hit = r.Result.Hits.Single(h => h.Profile.ProfileKey.IsOfDocument);
+        return (hit.Profile.ProfileKey.ToString(), EnumCodes.Code(hit.Conditions[0].LegalStage), EnumCodes.Code(hit.PairResult), Assert.Single(r.Lineage!.Documents!).TextHash);
+    }
+
+    private async Task AssertRowNamesNoCaseAsync(DocumentRecord document, CaseRecord c, CancellationToken ct)
+    {
         await using var conn = await _db.OpenAsync(ct);
         var row = string.Join("|", (await conn.QuerySingleAsync("SELECT * FROM document WHERE document_id = @id", new { id = document.DocumentId.ToString() }) as IDictionary<string, object>)!.Values);
         Assert.DoesNotContain(c.CaseId.ToString(), row, StringComparison.Ordinal);

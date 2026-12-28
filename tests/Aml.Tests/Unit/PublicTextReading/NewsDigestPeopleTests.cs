@@ -1,0 +1,125 @@
+using Aml.Core.PublicTextReading.Digest;
+using Aml.Core.PublicTextReading.NamedPersons;
+using Aml.Core.PublicTextReading.ProcedureEvents;
+using static Aml.Tests.NewsDigestInputs;
+
+namespace Aml.Tests.Unit.PublicTextReading;
+
+[Unit(typeof(NewsDigest))]
+public class NewsDigestPeopleTests
+{
+    [Fact]
+    public void A_profile_name_with_a_compatibility_ideograph_is_found_in_the_text()
+    {
+        var d = Digest("李小四涉嫌詐欺，李小四遭起訴。", "\U0000F9E1小四");
+        Assert.Equal(("李小四", NewsMatch.ProfileName, 2), (Assert.Single(d.People).Name, d.People[0].Match, d.People[0].Mentions));
+        var indictment = Assert.Single(d.Events, e => e.Type == NewsEventType.Indictment);
+        Assert.Equal(("李小四", NewsMatch.ProfileName), (indictment.Actor, indictment.ActorMatch));
+    }
+
+    [Fact]
+    public void An_event_of_another_named_person_is_theirs()
+    {
+        var d = Digest("王大明與李四涉詐欺，李四遭起訴。");
+        Assert.Equal([("王大明", NewsMatch.ProfileName), ("李四", NewsMatch.OtherPerson)], d.People.Select(p => (p.Name, p.Match)));
+        Assert.Equal(("李四", NewsMatch.OtherPerson), (Assert.Single(d.Events).Actor, d.Events[0].ActorMatch));
+    }
+
+    [Fact]
+    public void A_role_before_a_name_is_kept_and_a_two_character_name_is_not_run_on()
+    {
+        var d = Digest("被告王明涉嫌背信，檢察官陳志強起訴王明，前立委林大同出庭作證。");
+        Assert.Equal([("王明", "被告"), ("陳志強", "檢察官"), ("林大同", "前立委")],
+            d.People.Select(p => (p.Name, Assert.Single(p.Roles))));
+        Assert.All(d.People, p => Assert.Equal(NewsMatch.OtherPerson, p.Match));
+        Assert.Equal("王明", Assert.Single(d.Events, e => e.Type == NewsEventType.Indictment).Actor);
+    }
+
+    [Fact]
+    public void Anonymised_forms_are_one_person_and_a_shared_surname_is_marked()
+    {
+        var d = Digest("一名林姓男子遭羈押，林男坦承犯行。陳姓女子則獲不起訴。", "林志明");
+        Assert.Equal([("林姓男子", NewsMatch.ProfileSurname, 2), ("陳姓女子", NewsMatch.OtherPerson, 1)],
+            d.People.Select(p => (p.Name, p.Match, p.Mentions)));
+        Assert.Equal([(NewsEventType.Detention, "林姓男子"), (NewsEventType.NonIndictment, "陳姓女子")], d.Events.Select(e => (e.Type, e.Actor)));
+    }
+
+    [Theory]
+    [InlineData("被告Chang Wen-Huason涉嫌詐欺。", "Chang Wen-Hua|Chang", 1)]
+    [InlineData("被告Chang Wen-hua涉嫌詐欺。Chang另案審理。", "Chang Wen|Wen-hua", 1)]
+    [InlineData("被告Chang Wen-hua涉嫌詐欺。Chang另案審理。", "Chang Wen-hua|Chang", 2)]
+    public void The_profile_is_mentioned_where_the_one_mention_set_says(string text, string names, int mentions) =>
+        Assert.Equal(mentions, Digest(text, names.Split('|')).People.Where(p => p.Match == NewsMatch.ProfileName).Sum(p => p.Mentions));
+
+    [Fact]
+    public void A_name_that_only_starts_like_the_profile_name_is_another_person()
+    {
+        var d = Digest("被告王明涉嫌詐欺，遭起訴。王明華另案審理。", "王明華");
+        Assert.Equal([("王明", NewsMatch.OtherPerson), ("王明華", NewsMatch.ProfileName)], d.People.Select(p => (p.Name, p.Match)).OrderBy(p => p.Item1));
+        Assert.Equal(1, d.People.Single(p => p.Name == "王明").Mentions);
+        Assert.Equal(("王明", NewsMatch.OtherPerson), (Assert.Single(d.Events).Actor, d.Events[0].ActorMatch));
+    }
+
+    [Theory]
+    [InlineData("高層被約談。")]
+    [InlineData("連嫌犯也被約談。")]
+    public void Common_words_and_organisations_are_not_people(string news) =>
+        Assert.Null(Assert.Single(Digest(news).Events).Actor);
+
+    [Fact]
+    public void A_bystander_is_the_actor_only_when_nobody_else_is_named()
+    {
+        var d = Digest("檢察官陳志強偵辦此案。");
+        Assert.Equal("陳志強", Assert.Single(d.Events).Actor);
+    }
+
+    [Fact]
+    public void An_actor_past_the_people_cap_keeps_their_summary_line()
+    {
+        var d = Digest(string.Concat("陳林黃張李王吳劉蔡楊許鄭謝郭洪曾邱廖賴周徐蘇葉莊呂江何蕭羅高潘簡朱鍾鐘游彭詹胡施沈余盧梁趙顏柯翁魏孫戴范方宋鄧杜傅侯曹薛丁卓阮".Distinct().Take(60).Select(s => $"{s}姓男子遭起訴。")));
+        Assert.Equal(50, d.People.Count);
+        Assert.Equal(60, d.Events.Count);
+        Assert.Equal(60, d.Summary.Count(l => l.Contains("起訴[S2]", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData("被告歐陽志明涉嫌詐欺遭起訴。", "歐陽志明")]
+    [InlineData("被告約翰·史密斯遭起訴。", "約翰·史密斯")]
+    [InlineData("小美（化名）遭起訴。", "小美")]
+    [InlineData("少年A遭起訴。", "少年A")]
+    [InlineData("〔記者丙／台北報導〕張文華涉嫌詐欺遭起訴。", "張文華")]
+    public void Compound_dotted_pseudonymous_and_lettered_names_are_people(string news, string name)
+    {
+        var d = Digest(news);
+        Assert.Contains(name, d.People.Select(p => p.Name));
+        Assert.Equal(name, Assert.Single(d.Events, e => e.Type == NewsEventType.Indictment).Actor);
+    }
+
+    [Theory]
+    [InlineData("王品集團遭裁罰。")]
+    [InlineData("金融帳戶遭凍結。")]
+    [InlineData("【記者丙／台北報導】金融帳戶遭凍結。")]
+    public void An_organisation_is_not_a_person(string news)
+    {
+        var d = Digest(news);
+        Assert.Empty(d.People);
+        Assert.Null(Assert.Single(d.Events).Actor);
+    }
+
+    [Fact]
+    public void An_anonymised_form_is_the_one_full_name_of_its_surname()
+    {
+        var d = Digest("王大明涉嫌詐欺。王男昨遭羈押。");
+        var person = Assert.Single(d.People);
+        Assert.Equal(("王大明", NewsMatch.ProfileName, 2), (person.Name, person.Match, person.Mentions));
+        Assert.Equal(("王大明", NewsMatch.ProfileName), (d.Events[0].Actor, d.Events[0].ActorMatch));
+    }
+
+    [Fact]
+    public void An_anonymised_form_with_two_full_names_of_its_surname_stays_apart()
+    {
+        var d = Digest("被告王大明與被告王小華涉詐欺，王男遭起訴。");
+        Assert.Equal(["王大明", "王男", "王小華"], d.People.Select(p => p.Name));
+        Assert.Equal(NewsMatch.ProfileSurname, d.People[1].Match);
+    }
+}

@@ -37,8 +37,8 @@ public class PlatformJudgmentLookupTests
     }
 
     private static Task<JudgmentsFound> LookUp(PlatformStub platform, int? birthYear = 1980, Action<int?, TimeSpan>? observe = null, int most = 100, params int[] held) =>
-        new PlatformJudgmentLookup(PlatformStub.Client(platform), TimeSpan.FromSeconds(120), new ManualTimeProvider(T0), observe)
-            .FindAsync(["張文華", "Chang Wen-hua"], birthYear, held.Select(Id).ToHashSet(), most, TestContext.Current.CancellationToken);
+        new PlatformJudgmentLookup(new(PlatformStub.Client(platform), TimeSpan.FromSeconds(120), new ManualTimeProvider(T0)), observe)
+            .FindAsync(new(["張文華", "Chang Wen-hua"], birthYear), held.Select(Id).ToHashSet(), most, TestContext.Current.CancellationToken);
 
     [Theory]
     [InlineData(1980, ""","birthYear":1980""")]

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Aml.Api.Host;
 using Aml.Contracts.Json;
 using Aml.Core.Cases;
@@ -14,7 +13,6 @@ using Aml.Services.Ports;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.OpenApi;
 using static Aml.Api.Cases.CaseUploads;
-using static Aml.Api.Host.Uploads;
 
 namespace Aml.Api.Cases;
 
@@ -23,7 +21,18 @@ internal static class CasesEndpoints
     public static void MapCases(this IEndpointRouteBuilder app)
     {
         var cases = app.MapGroup("/cases").DisableAntiforgery();
+        cases.MapCreateCase();
+        cases.MapReanalyzeCase();
+        cases.MapFindCases();
+        cases.MapGetCase();
+        cases.MapGetHit();
+        cases.MapCaseCandidates();
+        cases.MapListRevisions();
+        cases.MapGetRevision();
+        cases.MapCaseReport(app);
+    }
 
+    private static void MapCreateCase(this RouteGroupBuilder cases) =>
         cases.MapPost("/", CreateCaseAsync)
         .WithRequestBody(typeof(CaseUploadForm), typeof(BatchItemRequest))
         .Produces<CaseSummary>(StatusCodes.Status201Created)
@@ -35,6 +44,7 @@ internal static class CasesEndpoints
         .WithTags(Tags.Cases)
         .ProducesProblems(400, 408, 409, 413, 503);
 
+    private static void MapReanalyzeCase(this RouteGroupBuilder cases) =>
         cases.MapPost("/{caseId}/analyses", ReanalyzeCaseAsync)
         .WithRequestBody(typeof(ReanalysisForm))
         .Produces<CaseSummary>()
@@ -44,6 +54,7 @@ internal static class CasesEndpoints
         .WithTags(Tags.Cases)
         .ProducesProblems(400, 404, 408, 409, 413, 415, 503);
 
+    private static void MapFindCases(this RouteGroupBuilder cases) =>
         cases.MapPost("/search", FindCasesAsync)
         .Produces<CasePage>()
         .WithSummary("Find Cases by subject and/or trigger event, oldest first, one page at a time")
@@ -52,6 +63,7 @@ internal static class CasesEndpoints
         .WithTags(Tags.Cases)
         .ProducesProblems(400, 408, 413, 415);
 
+    private static void MapGetCase(this RouteGroupBuilder cases) =>
         cases.MapGet("/{caseId}", GetCaseAsync)
         .Produces<CaseDetail>()
         .WithOkOneOfByView(nameof(CaseDetail), nameof(CaseSummary))
@@ -62,6 +74,7 @@ internal static class CasesEndpoints
         .WithTags(Tags.Cases)
         .ProducesProblems(400, 404);
 
+    private static void MapGetHit(this RouteGroupBuilder cases) =>
         cases.MapGet("/{caseId}/hits/{hit:int}", GetHitAsync)
         .Produces<HitSummary>()
         .WithOkOneOfByView(nameof(HitExplanation), nameof(HitSummary))
@@ -72,8 +85,7 @@ internal static class CasesEndpoints
         .WithTags(Tags.Cases)
         .ProducesProblems(400, 404);
 
-        cases.MapCaseCandidates();
-
+    private static void MapListRevisions(this RouteGroupBuilder cases) =>
         cases.MapGet("/{caseId}/revisions", ListRevisionsAsync)
         .Produces<IReadOnlyList<RevisionLine>>()
         .WithSummary("Every analysis revision: time, result, whether it is effective and how many changes it made")
@@ -82,6 +94,7 @@ internal static class CasesEndpoints
         .WithTags(Tags.Cases)
         .ProducesProblems(404);
 
+    private static void MapGetRevision(this RouteGroupBuilder cases) =>
         cases.MapGet("/{caseId}/revisions/{revision:int}", GetRevisionAsync)
         .Produces<AnalysisRecord>()
         .WithSummary("The full record of one revision: result, explanation, lineage and data quality")
@@ -90,18 +103,16 @@ internal static class CasesEndpoints
         .WithTags(Tags.Cases)
         .ProducesProblems(404);
 
-        cases.MapCaseReport(app);
-    }
-
     private static async Task<Results<JsonHttpResult<CaseSummary>, ProblemHttpResult>> CreateCaseAsync(HttpRequest request, CaseIntake intake, CancellationToken ct)
     {
-        var (taken, error) = request.HasFormContentType ? await CreateFromFormAsync(request, intake, ct) : await CreateFromJsonAsync(request, intake, ct);
+        var (taken, error) = request.HasFormContentType ? await CaseCreation.FromFormAsync(request, intake, ct) : await CaseCreation.FromJsonAsync(request, intake, ct);
         if (taken is null) return error!;
         if (!taken.Created) return View(taken.Summary);
         request.HttpContext.Response.Headers.Location = $"{BusinessApi.Root}/cases/{taken.Summary.CaseId}";
         return View(taken.Summary, StatusCodes.Status201Created);
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Route handler: its parameters are bound from the request")]
     private static async Task<Results<JsonHttpResult<CaseSummary>, NotFound, ProblemHttpResult>> ReanalyzeCaseAsync(
         CaseId caseId, IFormFileCollection files, HttpRequest request, CaseIntake intake, CancellationToken ct)
     {
@@ -117,28 +128,30 @@ internal static class CasesEndpoints
     private static async Task<Results<JsonHttpResult<CasePage>, ProblemHttpResult>> FindCasesAsync(FindCasesRequest request, StoredCases stored, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(request.SubjectRef) && string.IsNullOrEmpty(request.TriggerEventId))
-            return Problems.Of(Problems.InvalidRequest, "Give subjectRef, triggerEventId or both.", "Send {\"subjectRef\": \"…\"} or {\"triggerEventId\": \"…\"}.", new { parameter = "subjectRef" });
-        if (Problems.Paging(request.PageSize, request.PageToken, out var size, out var after) is { } paging) return paging;
+            return ProblemResponses.Invalid("Give subjectRef, triggerEventId or both.", "Send {\"subjectRef\": \"…\"} or {\"triggerEventId\": \"…\"}.", new { parameter = "subjectRef" });
+        if (Problems.Paging(request.PageSize, request.PageToken, out var page) is { } paging) return paging;
         var query = new CaseQuery(NullIfEmpty(request.SubjectRef), NullIfEmpty(request.TriggerEventId) is { } trigger ? new TriggerEventId(trigger) : null);
-        return View(await stored.SearchAsync(query, size, after, ct));
+        return View(await stored.SearchAsync(query, page.Size, page.After, ct));
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Route handler: its parameters are bound from the request")]
     private static async Task<Results<JsonHttpResult<CaseDetail>, JsonHttpResult<CaseSummary>, NotFound, ProblemHttpResult>> GetCaseAsync(
         CaseId caseId, string? view, StoredCases stored, CaseDocumentsService caseDocuments, CancellationToken ct)
     {
         if (view is not (null or "full" or "summary"))
-            return Problems.Of(Problems.InvalidRequest, $"Unknown view '{view}'.", "Send view=full or view=summary.", new { parameter = "view" });
+            return ProblemResponses.Invalid($"Unknown view '{view}'.", "Send view=full or view=summary.", new { parameter = "view" });
         var job = await caseDocuments.JobAsync(caseId, ct);
         if (view == "summary")
             return await stored.GetSummaryAsync(caseId, ct) is { } s ? View(s with { DocumentPinning = job }) : TypedResults.NotFound();
         return await stored.GetDetailAsync(caseId, ct) is { } d ? View(d with { DocumentPinning = job }) : TypedResults.NotFound();
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Route handler: its parameters are bound from the request")]
     private static async Task<Results<JsonHttpResult<HitExplanation>, JsonHttpResult<HitSummary>, NotFound, ProblemHttpResult>> GetHitAsync(
         CaseId caseId, int hit, string? view, int? revision, StoredCases stored, CancellationToken ct)
     {
         if (view is not (null or "detail" or "summary"))
-            return Problems.Of(Problems.InvalidRequest, $"Unknown view '{view}'.", "Send view=detail or view=summary.", new { parameter = "view" });
+            return ProblemResponses.Invalid($"Unknown view '{view}'.", "Send view=detail or view=summary.", new { parameter = "view" });
         if (await stored.GetHitAsync(caseId, hit, revision, ct) is not var (rev, h)) return TypedResults.NotFound();
         return view == "summary" ? View(CaseViews.Hit(caseId, rev, h)) : View(h);
     }
@@ -168,62 +181,6 @@ internal static class CasesEndpoints
         });
 
     private static string? NullIfEmpty(string? s) => string.IsNullOrEmpty(s) ? null : s;
-
-    private static readonly string[] RefParameters = ["subjectRef", "triggerEventId"];
-
-    private static readonly string ItemFix = $"Send subjectRef, triggerEventId and files: .txt, .html or .htm files up to {MaxSizeText} each.";
-
-    private static async Task<(CaseTaken? Taken, ProblemHttpResult? Error)> CreateFromFormAsync(HttpRequest request, CaseIntake intake, CancellationToken ct)
-    {
-        IFormCollection form;
-        try
-        {
-            form = await request.ReadFormAsync(ct);
-        }
-        catch (Exception e) when (e is InvalidDataException or IOException and not BadHttpRequestException)
-        {
-            return (null, Problems.Of(Problems.InvalidRequest, "The body is not a readable multipart form.", ItemFix, new { parameter = "body" }));
-        }
-        if (RequestFields.Unknown<CaseUploadForm>(form) is { } unknown) return (null, unknown);
-        var (subjectRef, triggerEventId) = (form["subjectRef"].ToString(), form["triggerEventId"].ToString());
-        var refErrors = RefErrors(subjectRef, triggerEventId);
-        refErrors.AddRange(RefParameters.Where(p => form[p].Count > 1).Select(p => (object)new { parameter = p, problem = "REPEATED" }));
-        if (refErrors.Count > 0)
-            return (null, Problems.Of(Problems.InvalidRequest, $"subjectRef and triggerEventId are required, once each, up to {MaxRefLength} characters.", ItemFix, [.. refErrors]));
-        if (SearchListField(form, out var searchList) is { } searchError) return (null, searchError);
-        var urls = PageUrls.Read(form["pageUrls"].ToArray());
-        if (!urls.Taken) return (null, CaseProblems.PageUrlsRefused(CaseProblems.PageUrlErrors(urls)));
-        var upload = new UploadedFiles(form.Files);
-        var taken = await intake.CreateAsync(subjectRef, new TriggerEventId(triggerEventId), new CaseUpload(upload.ReadAsync, [.. form["documentIds"].OfType<string>()], searchList, urls), ct);
-        return taken.Match<(CaseTaken?, ProblemHttpResult?)>(t => (t, null), refusal => (null, CaseProblems.Refused(refusal, upload.Problem)));
-    }
-
-    private static async Task<(CaseTaken? Taken, ProblemHttpResult? Error)> CreateFromJsonAsync(HttpRequest request, CaseIntake intake, CancellationToken ct)
-    {
-        if (!request.HasJsonContentType())
-            return (null, Problems.Of(Problems.InvalidRequest, "Send multipart/form-data or application/json.", ItemFix, new { parameter = "Content-Type" }));
-        BatchItemRequest? item;
-        try
-        {
-            item = await request.ReadFromJsonAsync<BatchItemRequest>(ct);
-        }
-        catch (JsonException e) when (RequestFields.Unknown(e, typeof(BatchItemRequest)) is { } unknown)
-        {
-            return (null, unknown);
-        }
-        catch (Exception e) when (e is JsonException or InvalidOperationException)
-        {
-            return (null, Problems.Of(Problems.InvalidRequest, "The body is not a JSON object with subjectRef, triggerEventId and files.", ItemFix, new { parameter = "body" }));
-        }
-        var validation = CaseUploads.ValidateItem(item);
-        if (item is null || validation.ReferenceErrorCount > 0 || !validation.HasFiles)
-            return (null, Problems.Of(Problems.InvalidRequest, $"subjectRef and triggerEventId (up to {MaxRefLength} characters) and files are required.", ItemFix, [.. validation.Errors]));
-        if (validation.Errors.Count > 0)
-            return (null, Problems.Of(Problems.UnsupportedFile, "Some files cannot be read", FileFix, [.. validation.Errors]));
-        var urls = PageUrls.Read(item.PageUrls);
-        if (!urls.Taken) return (null, CaseProblems.PageUrlsRefused(CaseProblems.PageUrlErrors(urls)));
-        return (await intake.CreateAsync(item, urls, ct)).Match<(CaseTaken?, ProblemHttpResult?)>(t => (t, null), refused => (null, CaseProblems.Documents(refused)));
-    }
 
     private static JsonHttpResult<T> View<T>(T value, int status = StatusCodes.Status200OK) => TypedResults.Json(value, AmlJson.Options, statusCode: status);
 }

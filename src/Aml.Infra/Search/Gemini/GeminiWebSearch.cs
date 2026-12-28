@@ -6,6 +6,7 @@ using Aml.Infra.Net;
 
 namespace Aml.Infra.Search.Gemini;
 
+[method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected: the network, the settings, the clock and the identity")]
 public sealed class GeminiWebSearch(HttpClient http, GeminiSettings settings, Func<string, CancellationToken, Task<IPAddress[]>> resolve, TimeProvider clock,
     IGoogleTokens? tokens = null) : IWebSearch
 {

@@ -8,26 +8,13 @@ internal sealed class AliasProfiles
     private readonly int[] _profileOf;
     private readonly int[] _nameOrder;
 
-    public AliasProfiles(IReadOnlyList<int> profileOf, int profileCount, IReadOnlyList<int> nameOrder)
-    {
-        if (nameOrder.Count != profileOf.Count) throw new ArgumentException("One name order rank per alias is required.", nameof(nameOrder));
-        _profileOf = [.. profileOf];
-        _nameOrder = [.. nameOrder];
-        ProfileCount = profileCount;
-        if (_profileOf.Any(p => p < 0 || p >= profileCount)) throw new ArgumentOutOfRangeException(nameof(profileOf));
-    }
-
-    public static AliasProfiles Of(Alias[] aliases)
-    {
-        var (profileOf, profileCount) = ProfileNumbers(aliases);
-        return new AliasProfiles(profileOf, profileCount, NameOrder(aliases));
-    }
-
-    private static (int[] ProfileOf, int Count) ProfileNumbers(Alias[] aliases)
+    public AliasProfiles(Alias[] aliases)
     {
         var numbers = new Dictionary<ProfileKey, int>();
-        var profileOf = aliases.Select(a => numbers.TryGetValue(a.ProfileKey, out var n) ? n : numbers[a.ProfileKey] = numbers.Count).ToArray();
-        return (profileOf, numbers.Count);
+        Aliases = aliases;
+        _profileOf = [.. aliases.Select(a => numbers.TryGetValue(a.ProfileKey, out var n) ? n : numbers[a.ProfileKey] = numbers.Count)];
+        _nameOrder = NameOrder(aliases);
+        ProfileCount = numbers.Count;
     }
 
     private static int[] NameOrder(Alias[] aliases)
@@ -39,61 +26,93 @@ internal sealed class AliasProfiles
         return order;
     }
 
+    public Alias[] Aliases { get; }
+
     public int ProfileCount { get; }
 
     public int ProfileOf(int alias) => _profileOf[alias];
 
     public bool NamedBefore(int x, int y) => _nameOrder[x] < _nameOrder[y];
 
-    public int BestAliasPerProfile(PooledArray<int> reached, int reachedCount, PooledArray<double> scores, double floor, Span<int> ranked)
+    public int BestAliasPerProfile(ScoredAliases scored, Span<int> ranked)
     {
         using var bestOf = new PooledArray<int>(ProfileCount);
-        using var winners = new PooledArray<int>(ProfileCount);
-        var best = bestOf.Span;
-        var winner = winners.Span;
-        var reachedSpan = reached.Span[..reachedCount];
-        var scoreSpan = scores.Span[..reachedCount];
-        best.Fill(-1);
-        var count = 0;
-        for (var i = 0; i < reachedSpan.Length; i++) count = Offer(i, floor, scoreSpan, reachedSpan, best, winner, count);
-        var order = winner[..count];
-        for (var w = 0; w < order.Length; w++) order[w] = best[order[w]];
-        SortByScoreThenName(order, scoreSpan, reachedSpan);
-        for (var w = 0; w < order.Length; w++) ranked[w] = reachedSpan[order[w]];
-        return count;
+        using var profiles = new PooledArray<int>(ProfileCount);
+        var winners = new Winners(bestOf.Span, profiles.Span);
+        for (var i = 0; i < scored.Aliases.Length; i++) Offer(scored, i, ref winners);
+        var order = winners.Positions();
+        SortByScoreThenName(order, scored);
+        for (var w = 0; w < order.Length; w++) ranked[w] = scored.Aliases[order[w]];
+        return order.Length;
     }
 
-    private int Offer(int i, double floor, ReadOnlySpan<double> scores, ReadOnlySpan<int> reached, Span<int> best, Span<int> winner, int count)
+    private void Offer(in ScoredAliases scored, int i, ref Winners winners)
     {
-        var score = scores[i];
-        if (!(score > 0 && score >= floor)) return count;
-        var p = _profileOf[reached[i]];
-        if (best[p] < 0) winner[count++] = p;
-        if (best[p] < 0 || Before(scores, reached, i, best[p])) best[p] = i;
-        return count;
+        if (!scored.Counts(i)) return;
+        var p = _profileOf[scored.Aliases[i]];
+        if (winners.IsNew(p) || Before(scored, i, winners.PositionOf(p))) winners.Take(p, i);
     }
 
-    private bool Before(ReadOnlySpan<double> scores, ReadOnlySpan<int> reached, int i, int j) =>
-        scores[i] > scores[j] || (scores[i] == scores[j] && NamedBefore(reached[i], reached[j]));
+    private bool Before(in ScoredAliases scored, int i, int j) =>
+        scored.Scores[i] > scored.Scores[j] || (scored.Scores[i] == scored.Scores[j] && NamedBefore(scored.Aliases[i], scored.Aliases[j]));
 
-    private void SortByScoreThenName(Span<int> order, ReadOnlySpan<double> scores, ReadOnlySpan<int> reached)
+    private void SortByScoreThenName(Span<int> order, in ScoredAliases scored)
     {
         using var keyBuffer = new PooledArray<double>(order.Length);
         using var nameBuffer = new PooledArray<int>(order.Length);
         var byScore = keyBuffer.Span;
-        for (var w = 0; w < order.Length; w++) byScore[w] = -scores[order[w]];
-        byScore.Sort(order);
         var byName = nameBuffer.Span;
-        for (var start = 0; start < order.Length;) start = SortTieByName(start, order, byScore, byName, reached);
+        for (var w = 0; w < order.Length; w++) byScore[w] = -scored.Scores[order[w]];
+        byScore.Sort(order);
+        for (int start = 0, end; start < order.Length; start = end)
+        {
+            end = TieEnd(byScore, start);
+            SortByName(order[start..end], byName[start..end], scored.Aliases);
+        }
     }
 
-    private int SortTieByName(int start, Span<int> order, ReadOnlySpan<double> byScore, Span<int> byName, ReadOnlySpan<int> reached)
+    private static int TieEnd(ReadOnlySpan<double> byScore, int start)
     {
         var end = start + 1;
-        while (end < order.Length && byScore[end] == byScore[start]) end++;
-        if (end - start == 1) return end;
-        for (var w = start; w < end; w++) byName[w] = _nameOrder[reached[order[w]]];
-        byName[start..end].Sort(order[start..end]);
+        while (end < byScore.Length && byScore[end] == byScore[start]) end++;
         return end;
+    }
+
+    private void SortByName(Span<int> tie, Span<int> names, ReadOnlySpan<int> aliases)
+    {
+        if (tie.Length == 1) return;
+        for (var w = 0; w < tie.Length; w++) names[w] = _nameOrder[aliases[tie[w]]];
+        names.Sort(tie);
+    }
+
+    private ref struct Winners
+    {
+        private readonly Span<int> _best;
+        private readonly Span<int> _profiles;
+        private int _count;
+
+        public Winners(Span<int> best, Span<int> profiles)
+        {
+            best.Fill(-1);
+            _best = best;
+            _profiles = profiles;
+        }
+
+        public readonly bool IsNew(int profile) => _best[profile] < 0;
+
+        public readonly int PositionOf(int profile) => _best[profile];
+
+        public void Take(int profile, int position)
+        {
+            if (IsNew(profile)) _profiles[_count++] = profile;
+            _best[profile] = position;
+        }
+
+        public readonly Span<int> Positions()
+        {
+            var positions = _profiles[.._count];
+            foreach (ref var at in positions) at = _best[at];
+            return positions;
+        }
     }
 }

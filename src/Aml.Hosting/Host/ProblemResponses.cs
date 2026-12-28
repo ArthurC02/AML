@@ -10,6 +10,13 @@ namespace Aml.Hosting.Host;
 
 public delegate (string Name, string Description)? ProblemCodeTexts(string code);
 
+public sealed record CodedProblem(int Status, string Code, string Detail, string Fix)
+{
+    public ProblemHttpResult With(params object[] errors) =>
+        TypedResults.Problem(Detail, type: ProblemResponses.Type(Code), statusCode: Status,
+            extensions: new Dictionary<string, object?> { ["errors"] = errors, ["fix"] = Fix });
+}
+
 public static partial class ProblemResponses
 {
     public const string InvalidRequest = ProblemCodes.InvalidRequest;
@@ -40,37 +47,33 @@ public static partial class ProblemResponses
         _ => "Use the method and content type the operation declares in /openapi/v1.json.",
     };
 
-    public static ProblemHttpResult Of(string code, string detail, string fix, params object[] errors) =>
-        Of(StatusCodes.Status400BadRequest, code, detail, fix, errors);
-
-    public static ProblemHttpResult Of(int status, string code, string detail, string fix, params object[] errors) =>
-        TypedResults.Problem(detail, type: Type(code), statusCode: status,
-            extensions: new Dictionary<string, object?> { ["errors"] = errors, ["fix"] = fix });
+    public static ProblemHttpResult Invalid(string detail, string fix, params object[] errors) =>
+        new CodedProblem(StatusCodes.Status400BadRequest, InvalidRequest, detail, fix).With(errors);
 
     public static bool IsUnknownField(JsonException e) => e.Message.Contains("could not be mapped to any .NET member", StringComparison.Ordinal);
 
-    public static IServiceCollection AddCodedProblemDetails(this IServiceCollection services, ProblemCodeTexts texts, bool echoPath = true) =>
+    public static IServiceCollection AddCodedProblemDetails(this IServiceCollection services, ServiceHost host) =>
         services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
         {
             var problem = ctx.ProblemDetails;
             var writtenByFramework = problem.Type is null || problem.Type.StartsWith("https://", StringComparison.Ordinal);
-            if (writtenByFramework) CompleteFrameworkProblem(ctx, texts, echoPath);
-            else if (problem.Type!.StartsWith(TypePrefix, StringComparison.Ordinal)) problem.Title = Title(texts, problem.Type[TypePrefix.Length..], ctx.HttpContext);
+            if (writtenByFramework) CompleteFrameworkProblem(ctx, host);
+            else if (problem.Type!.StartsWith(TypePrefix, StringComparison.Ordinal)) problem.Title = Title(host.CodeTexts, problem.Type[TypePrefix.Length..], ctx.HttpContext);
         });
 
-    private static void CompleteFrameworkProblem(ProblemDetailsContext ctx, ProblemCodeTexts texts, bool echoPath)
+    private static void CompleteFrameworkProblem(ProblemDetailsContext ctx, ServiceHost host)
     {
         var problem = ctx.ProblemDetails;
         var status = problem.Status ?? ctx.HttpContext.Response.StatusCode;
         var code = CodeOf(status);
-        (problem.Type, problem.Title) = (Type(code), Title(texts, code, ctx.HttpContext));
-        problem.Detail ??= texts(code)?.Description;
+        (problem.Type, problem.Title) = (Type(code), Title(host.CodeTexts, code, ctx.HttpContext));
+        problem.Detail ??= host.CodeTexts(code)?.Description;
         var method = ctx.HttpContext.Request.Method;
-        problem.Extensions.TryAdd("errors", echoPath
-            ? new object[] { new { method, path = ctx.HttpContext.Request.Path.Value } }
-            : [new { method, route = (ctx.HttpContext.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText }]);
+        problem.Extensions.TryAdd("errors", host.KnowsRequestsById
+            ? new object[] { new { method, route = (ctx.HttpContext.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText } }
+            : [new { method, path = ctx.HttpContext.Request.Path.Value }]);
         problem.Extensions.TryAdd("fix", Fix(status));
-        if (!echoPath) problem.Instance = null;
+        if (host.KnowsRequestsById) problem.Instance = null;
     }
 
     private static string Title(ProblemCodeTexts texts, string code, HttpContext http)

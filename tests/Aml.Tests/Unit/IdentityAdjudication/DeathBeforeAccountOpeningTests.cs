@@ -1,9 +1,11 @@
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.PartiesAndLists.Parties;
-using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
+using static Aml.Core.IdentityAdjudication.IdentityDecision;
+using static Aml.Core.SharedKernel.ReasonCodes;
+using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
@@ -11,56 +13,47 @@ namespace Aml.Tests.Unit.IdentityAdjudication;
 public class DeathBeforeAccountOpeningTests
 {
     private static readonly PartialDate Opened = new(2015, 3, 2);
-
-    private static ScreenedSubject Customer(PartialDate? opened) =>
-        new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []) { AccountOpenedOn = opened };
-
-    private static SourceProfile Profile(PartialDate? death, params PartialDate[] dobs) =>
-        new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], dobs, ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [], DateOfDeath: death);
-
-    private static bool Signals(IdentityResult r) => r.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening);
+    private static readonly PartialDate Died = new(2010, 6, 1);
 
     [Theory]
-    [InlineData("2015-03-01", "2015-03-02", "", true)]
-    [InlineData("2015-03-02", "2015-03-02", "", false)]
-    [InlineData("2010", "2015-03-02", "", true)]
-    [InlineData("2015", "2015-03-02", "", false)]
-    [InlineData("2010-06-01", null, "", false)]
-    [InlineData(null, "2015-03-02", "", false)]
-    [InlineData("2010-06-01", "2015-03-02", "related", false)]
-    [InlineData("2010-06-01", "2015-03-02", "entity", false)]
-    [InlineData("2010-06-01", "2015-03-02", "high", true)]
-    [InlineData("2010-06-01", "2015-03-02", "high:張文華明", false)]
-    public void A_death_before_the_account_opening_is_recorded_and_never_concludes(string? death, string? opened, string variant, bool signals)
+    [InlineData("2015-03-01", "2015-03-02", true)]
+    [InlineData("2015-03-02", "2015-03-02", false)]
+    [InlineData("2010", "2015-03-02", true)]
+    [InlineData("2015", "2015-03-02", false)]
+    [InlineData("2010-06-01", null, false)]
+    [InlineData(null, "2015-03-02", false)]
+    public void It_is_recorded_only_when_every_day_precedes_and_never_concludes(string? death, string? opened, bool recorded)
     {
-        var s = Customer(PartialDate.Parse(opened));
-        if (variant == "related") s = s with { Role = SubjectRole.RelatedParty, Relationship = "配偶" };
-        var p = Profile(PartialDate.Parse(death));
-        if (variant == "entity") p = p with { RecordType = "Entity" };
-        if (variant.StartsWith("high", StringComparison.Ordinal)) p = p with { DatesOfBirth = [new PartialDate(1980, 5, 20)] };
-        if (variant.StartsWith("high:", StringComparison.Ordinal)) p = p with { Names = [variant[5..]] };
-        var r = IdentityDecisionPolicy.Decide(s, p, []);
-        Assert.Equal((signals, (string?)null), (Signals(r), r.HardConflict));
-        if (variant.StartsWith("high", StringComparison.Ordinal)) Assert.Equal(Strength.High, r.Evidence[EvidenceGroup.DateOfBirth].Strength);
-        if (signals || variant.StartsWith("high:", StringComparison.Ordinal)) Assert.Equal(variant == "high" ? IdentityDecision.ProbableMatch : IdentityDecision.Review, r.Decision);
+        var r = IdentityDecisionPolicy.Decide(Customer() with { AccountOpenedOn = Date(opened) }, Listed() with { DateOfDeath = Date(death) });
+        Assert.Equal((recorded, null, Review, Stage3Rows.NoSupport), (r.ReasonCodes.Contains(DeathBeforeAccountOpening), r.HardConflict, r.Decision, r.Stage3Row));
+    }
+
+    [Fact]
+    public void Only_the_customer_against_a_person_record_is_read()
+    {
+        var (s, p) = (Customer() with { AccountOpenedOn = Opened }, Listed() with { DateOfDeath = Died });
+        var related = IdentityDecisionPolicy.Decide(s with { Role = SubjectRole.RelatedParty, Relationship = "配偶" }, p);
+        var entity = IdentityDecisionPolicy.Decide(s, p with { RecordType = "Entity" });
+        Assert.All([related, entity], r => Assert.Equal((false, null), (r.ReasonCodes.Contains(DeathBeforeAccountOpening), r.HardConflict)));
     }
 
     [Theory]
-    [InlineData("張文華")]
-    [InlineData("阮彥澄")]
-    public void Where_the_name_and_birth_match_applies_the_death_is_among_the_reasons(string name)
+    [InlineData("張文華", "張文華", ProbableMatch, new[] { ConsistentAtAvailablePrecision, DeathBeforeAccountOpening })]
+    [InlineData("阮彥澄", "阮彥澄", ProbableMatch, new[] { ConsistentAtAvailablePrecision, DeathBeforeAccountOpening })]
+    [InlineData("張文華", "張文華明", Review, new[] { PartialSupportOnly })]
+    public void Beside_an_agreeing_full_birth_date_it_is_a_reason_only_where_the_name_and_birth_match_applies(string name, string listed,
+        IdentityDecision decision, string[] reasons)
     {
-        var p = Profile(new PartialDate(2010, 6, 1), new PartialDate(1980, 5, 20)) with { Names = [name] };
-        var r = IdentityDecisionPolicy.Decide(Customer(Opened) with { Names = [name] }, p, []);
-        Assert.Equal((IdentityDecision.ProbableMatch, (string?)null), (r.Decision, r.HardConflict));
-        Assert.Equal([ReasonCodes.ConsistentAtAvailablePrecision, ReasonCodes.DeathBeforeAccountOpening], r.ReasonCodes);
+        var r = IdentityDecisionPolicy.Decide(Customer(name) with { AccountOpenedOn = Opened }, Listed(listed) with { DateOfDeath = Died, DatesOfBirth = [Born] });
+        Assert.Equal((decision, null, Strength.High), (r.Decision, r.HardConflict, r.Evidence[EvidenceGroup.DateOfBirth].Strength));
+        Assert.Equal(reasons, r.ReasonCodes);
     }
 
     [Fact]
     public void A_death_before_the_customers_birth_stands_alone_and_concludes()
     {
-        var r = IdentityDecisionPolicy.Decide(Customer(Opened), Profile(new PartialDate(1970, 1, 2)), []);
-        Assert.Equal((IdentityDecision.NoMatch, ReasonCodes.DeathBeforeCustomerBirth), (r.Decision, r.HardConflict));
-        Assert.Equal([ReasonCodes.DeathBeforeCustomerBirth], r.ReasonCodes);
+        var r = IdentityDecisionPolicy.Decide(Customer() with { AccountOpenedOn = Opened }, Listed() with { DateOfDeath = new PartialDate(1970, 1, 2) });
+        Assert.Equal((NoMatch, DeathBeforeCustomerBirth), (r.Decision, r.HardConflict));
+        Assert.Equal([DeathBeforeCustomerBirth], r.ReasonCodes);
     }
 }

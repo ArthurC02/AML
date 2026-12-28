@@ -34,7 +34,7 @@ internal static partial class CaseLoad
         CheckCaseWorld();
         var profile = new SourceProfile(ProfileKey.Of("DJ:1"), null, [], [], [], [], [], [], [], [], null, [], []);
         var row = new CandidateRow("", new("1"), null, false, ListFlags.None with { Rca = FlagValue.No });
-        var conditions = SourceConditions.Determine(profile, row.IsRca, null, new DateOnly(2026, 11, 26), row.Flags);
+        var conditions = SourceConditions.Determine(new(profile, row.IsRca, row.Flags ?? ListFlags.None), null, new DateOnly(2026, 11, 26));
         var unmapped = ReadCondition(conditions, ListType.Rca);
         if (unmapped != ConditionStatus.Unknown || Result(unmapped, IdentityDecision.Review) != Verdict.Review ||
             Result(unmapped, IdentityDecision.NoMatch) != Verdict.NoHit)
@@ -123,8 +123,8 @@ internal static partial class CaseLoad
                     news[key] = [.. news[key].Select(n => n with { Text = n.Text + "\n" + (p.Names.Count > 0 ? p.Names[0] : "當事人") + story })];
                 }
                 var type = list switch { "PEP" => ListType.Pep, "RCA" => ListType.Rca, "Sanction" => ListType.Sanction, "Election" => ListType.OtherOfficialList, _ => ListType.AdverseMedia };
-                var conditions = SourceConditions.Determine(p, row?.IsRca ?? list == "RCA",
-                    NewsStageReading.Read(news.GetValueOrDefault(key)?.Select(n => n.Text).ToArray() ?? [], p.Names, []), date, row?.Flags);
+                var conditions = SourceConditions.Determine(new(p, row?.IsRca ?? list == "RCA", row?.Flags ?? ListFlags.None),
+                    NewsStageReading.Read(news.GetValueOrDefault(key)?.Select(n => n.Text).ToArray() ?? [], p.Names, []), date);
                 var read = ReadCondition(conditions, type);
                 var expected = SourceTruth(list, truth);
                 Increment(sourceLabels, $"{list}/{truth}/{expected}/{read}");

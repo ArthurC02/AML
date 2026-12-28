@@ -18,7 +18,7 @@ internal static class EventQuery
             .SequenceEqual(sentence.Split(form, StringSplitOptions.None).Select(s => s.Length));
     }
 
-    internal static (long[] Ids, long[] Types) Input(BertWordPiece tokenizer, string mention, string sentence)
+    internal static EncoderInput Input(BertWordPiece tokenizer, string mention, string sentence)
     {
         mention = TextFolding.NfkcKeepingLength(mention, false); sentence = TextFolding.NfkcKeepingLength(sentence, false);
         var at = Math.Max(sentence.IndexOf(mention, StringComparison.Ordinal), 0);
@@ -36,7 +36,7 @@ internal static class EventQuery
         ids.AddRange(first); ids.Add(tokenizer.Separator);
         var segment = ids.Count;
         ids.AddRange(second.Take(Math.Max(0, EventMaxTokens - 1 - segment))); ids.Add(tokenizer.Separator);
-        return ([.. ids], [.. Enumerable.Range(0, ids.Count).Select(i => i < segment ? 0L : 1L)]);
+        return new([.. ids], [.. Enumerable.Range(0, ids.Count).Select(i => i < segment ? 0L : 1L)]);
     }
 
     internal static string? EventCaption(string text)
@@ -46,11 +46,11 @@ internal static class EventQuery
         return match.Success && match.Index > 0 ? normalized[..match.Index] : null;
     }
 
-    internal static (long[] Ids, long[] Types) CaptionObservation(long[] ids, long[] types, string? caption, string mention)
+    internal static EncoderInput CaptionObservation(EncoderInput query, string? caption, string mention)
     {
-        if (ids.Length >= EventMaxTokens) return (ids, types);
+        if (query.Ids.Length >= EventMaxTokens) return query;
         mention = TextFolding.NfkcKeepingLength(mention, false);
         var marker = caption is null || mention.Length == 0 ? 5L : caption.Contains(mention, StringComparison.Ordinal) ? 3L : 4L;
-        return ([.. ids, marker], [.. types, 1L]);
+        return new([.. query.Ids, marker], [.. query.Types, 1L]);
     }
 }

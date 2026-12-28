@@ -5,14 +5,9 @@ namespace Aml.Core.PublicTextReading.NamedPersons;
 
 internal static class NameOccurrences
 {
-    internal static void AddAll(List<Mention> found, string text, string name, string key, string shown, NewsMatch match)
+    internal static IEnumerable<int> Of(string text, string name)
     {
-        var added = 0;
-        for (var at = NextMention(text, name, 0); at >= 0; at = added < Mention.MaxPerName ? NextMention(text, name, at + name.Length) : -1)
-        {
-            found.Add(new(at, name.Length, key, shown, match, null));
-            added++;
-        }
+        for (var at = NextMention(text, name, 0); at >= 0; at = NextMention(text, name, at + name.Length)) yield return at;
     }
 
     private static int NextMention(string text, string name, int from)

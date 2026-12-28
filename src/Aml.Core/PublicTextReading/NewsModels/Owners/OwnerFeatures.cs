@@ -13,14 +13,13 @@ internal sealed class OwnerFeatures
     private const double Listed = EventAnswers.EventThreshold;
     private static readonly IReadOnlyList<string> Labels = EventLabels.All;
 
-    private OwnerFeatures(string text, List<EventSubject> nodes, IReadOnlyList<LoggedAnswer> answers, bool profileMode, bool tableRows)
+    private readonly EventRoster roster;
+
+    private OwnerFeatures(EventRoster roster, List<EventSubject> nodes, IReadOnlyList<LoggedAnswer> answers)
     {
-        Profile = profileMode;
-        TableRows = tableRows;
+        this.roster = roster;
         Nodes = nodes;
-        Lines = EventQuestions.Sentences(text);
-        Release = EventQuestions.IsRelease(Lines);
-        Interested = [.. nodes.Where(n => n.Suspect || (profileMode && n == nodes[0]))];
+        Interested = [.. nodes.Where(n => n.Suspect || (roster.ProfileMode && n == nodes[0]))];
         var unique = answers.Select(x => x.Sentence).Distinct().ToArray();
         Primary = answers.Where(q => q.First).GroupBy(q => q.Sentence).ToDictionary(g => g.Key, g => g.ToArray());
         ByLine = unique.ToDictionary(t => t, t => nodes.Where(a => a.Has(t)).ToArray());
@@ -31,11 +30,8 @@ internal sealed class OwnerFeatures
         Buckets = Interested.ToDictionary(a => a, a => a.Calls.Where(q => q.First).Select(q => q.Sentence).ToHashSet());
     }
 
-    internal bool Profile { get; }
-    internal bool TableRows { get; }
-    internal bool Release { get; }
+    internal List<string> Lines => roster.Sentences;
     internal List<EventSubject> Nodes { get; }
-    internal List<string> Lines { get; }
     internal List<EventSubject> Interested { get; }
     internal Dictionary<string, LoggedAnswer[]> Primary { get; }
     internal Dictionary<string, EventSubject[]> ByLine { get; }
@@ -45,15 +41,15 @@ internal sealed class OwnerFeatures
     internal float[] High { get; }
     internal Dictionary<EventSubject, HashSet<string>> Buckets { get; }
 
-    internal static SubjectOptions[] Of(string text, IReadOnlyList<OwnerEntity> entities, bool profileMode, IReadOnlyList<LoggedAnswer> answers, bool tableRows)
+    internal static SubjectOptions[] Of(EventRoster roster, IReadOnlyList<OwnerEntity> entities, IReadOnlyList<LoggedAnswer> answers)
     {
-        var reading = new OwnerFeatures(text, EventSubject.Of(entities, profileMode, answers), answers, profileMode, tableRows);
+        var reading = new OwnerFeatures(roster, EventSubject.Of(entities, roster.ProfileMode, answers), answers);
         return [.. reading.Nodes.Select(reading.Options)];
     }
 
     private SubjectOptions Options(EventSubject a)
     {
-        var target = Profile ? a == Nodes[0] : a.Suspect && !a.People[0].Organisation;
+        var target = roster.ProfileMode ? a == Nodes[0] : a.Suspect && !a.People[0].Organisation;
         if (!target) return new(a, false, []);
         var view = View(a);
         return new(a, true, [.. Enumerable.Range(0, Labels.Count).Select(k => Row(view, k) ?? [])]);
@@ -67,11 +63,11 @@ internal sealed class OwnerFeatures
         var carried = mine.Except(direct).ToArray();
         var checks = a.Calls.Where(q => !q.First).ToArray();
         var places = Lines.Select((s, j) => (s, j)).Where(z => a.Has(z.s)).Select(z => z.j).ToList();
-        float[] flags = [Flag(!Profile), Flag(a.Suspect), Flag(a.People.Any(e => e.Organisation)), Flag(a.People.Any(e => e.Party == NamedPersons.NewsParty.Victim)),
+        float[] flags = [Flag(!roster.ProfileMode),Flag(a.Suspect), Flag(a.People.Any(e => e.Organisation)), Flag(a.People.Any(e => e.Party == NamedPersons.NewsParty.Victim)),
             Flag(a.People.Any(e => e.Party == NamedPersons.NewsParty.Official)), Count(a.Forms.Count), Count(a.People.Sum(e => e.Mentions)), Count(places.Count), Count(mine.Length),
-            Count(direct.Length), Count(carried.Length), Count(checks.Length), Count(Nodes.Count), Count(Interested.Count), Count(Lines.Count), Flag(TableRows), Flag(Release),
+            Count(direct.Length), Count(carried.Length), Count(checks.Length), Count(Nodes.Count), Count(Interested.Count), Count(Lines.Count), Flag(roster.TableRows), Flag(roster.Release),
             Flag(a.People.Count == 0)];
-        return new(a, peers, mine, direct, carried, checks, places, flags);
+        return new(this, a, peers, mine, direct, carried, checks, places, flags);
     }
 
     private float[]? Row(OwnerView v, int k)
@@ -87,7 +83,7 @@ internal sealed class OwnerFeatures
             Count(orig.Where((u, i) => i != k && u >= Listed).Count()), Flag(orig.Where((u, i) => i != k && u >= Listed && EventLabels.Kind(Labels[i]) == kind).Any()),
             Count(rival.Count), Count(v.Peers.Count), High[k], Flag(label.IsCertainty), Flag(label.IsPrior), Flag(orig[EventLabels.PriorIndex] >= Listed),
             .. Stats(v.Direct, k), .. Stats(v.Carried, k), .. Stats(v.Checks, k),
-            .. OwnerSentenceFeatures.Of(this, v, k, v.Direct), .. OwnerSentenceFeatures.Of(this, v, k, v.Carried), .. OwnerRivalFeatures.Of(this, v, k, rival)];
+            .. OwnerSentenceFeatures.Of(v, k, v.Direct), .. OwnerSentenceFeatures.Of(v, k, v.Carried), .. OwnerRivalFeatures.Of(v, k, rival)];
     }
 
     private static float[] Stats(LoggedAnswer[] qs, int k)

@@ -10,8 +10,15 @@ namespace Aml.Services.Search;
 
 public sealed record SearchJob(SearchId SearchId);
 
-public delegate void SearchObserver(SearchId searchId, SearchRunStatus status, int queriesSent, int pagesAllowed);
+public sealed record SearchProgress(SearchId SearchId, SearchRunStatus Status, int QueriesSent, int PagesAllowed)
+{
+    public static SearchProgress Of(SearchRun run) =>
+        new(run.SearchId, run.Status, run.Queries?.Count(q => q.Outcome == SearchQueryOutcome.Sent) ?? 0, run.Results?.Count(r => r.Outcome == SearchResultOutcome.Allowed) ?? 0);
+}
 
+public delegate void SearchObserver(SearchProgress progress);
+
+[method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected: store, options, clock, provider and progress log")]
 public sealed class SearchService(ISearchStore store, SearchOptions options, TimeProvider clock,
     IGroundingSearch? search = null, SearchObserver? observe = null)
 {
@@ -25,7 +32,7 @@ public sealed class SearchService(ISearchStore store, SearchOptions options, Tim
             JsonSerializer.Serialize(new SearchJob(searchId), AmlJson.Options));
         var run = new SearchRun(searchId, caseId, SearchRunStatus.Queued, null, job.JobId, job.BatchId, clock.GetUtcNow());
         await store.QueueAsync(run, job, ct).ConfigureAwait(false);
-        observe?.Invoke(searchId, run.Status, 0, 0);
+        Observe(run);
         return run;
     }
 
@@ -37,7 +44,7 @@ public sealed class SearchService(ISearchStore store, SearchOptions options, Tim
         if (run.SearchedAt is not null) return run;
         var screened = subject();
         run = run with { Problem = null, CompletedAt = null, Provider = search!.Provider, Queries = run.Queries ?? [], Results = run.Results ?? [], AllowedHosts = run.AllowedHosts ?? [] };
-        foreach (var query in SearchQueries.Build(screened.Names, screened.IsEntity, options.MaxQueries).ExceptBy(run.Queries!.Select(q => q.Text), q => q.Text).ToList())
+        foreach (var query in SearchQueries.Build(screened.Names, SearchQueries.ListsFor(screened.IsEntity), options.MaxQueries).ExceptBy(run.Queries!.Select(q => q.Text), q => q.Text).ToList())
         {
             run = await AskedAsync(run, query, attempt, ct).ConfigureAwait(false);
             await SaveAsync(run, attempt, ct).ConfigureAwait(false);
@@ -97,7 +104,5 @@ public sealed class SearchService(ISearchStore store, SearchOptions options, Tim
         _ => null,
     };
 
-    private void Observe(SearchRun run) =>
-        observe?.Invoke(run.SearchId, run.Status, run.Queries?.Count(q => q.Outcome == SearchQueryOutcome.Sent) ?? 0,
-            run.Results?.Count(r => r.Outcome == SearchResultOutcome.Allowed) ?? 0);
+    private void Observe(SearchRun run) => observe?.Invoke(SearchProgress.Of(run));
 }

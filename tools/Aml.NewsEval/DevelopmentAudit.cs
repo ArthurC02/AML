@@ -515,7 +515,7 @@ internal static partial class NewsGate
         if (!new Signature("abcdefghijklmnopqrstuvwxy").Related(new("abcdefghijklmnopqrstuvwxy678")) ||
             new Signature("abcdefghijklmnopqrstuvwx").Related(new("abcdefghijklmnopqrstuvwx678")))
             throw new InvalidDataException();
-        var doc = new Doc("sample", false, "aa one。bb two。", [], [new("a", "PER-Suspect", ["aa"])], []);
+        var doc = new Doc("sample", "aa one。bb two。", [], [new("a", "PER-Suspect", ["aa"])], []);
         using var fixture = JsonDocument.Parse("""
             {
               "persons":[{"id":"a","party":"Suspect"}],

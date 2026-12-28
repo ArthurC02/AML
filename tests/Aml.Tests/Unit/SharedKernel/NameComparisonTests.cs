@@ -5,35 +5,24 @@ using static Aml.Core.SharedKernel.ComparisonStatus;
 
 namespace Aml.Tests.Unit.SharedKernel;
 
-[Unit(typeof(NameComparison), typeof(Romanization))]
+[Unit(typeof(NameComparison))]
 public class NameComparisonTests
 {
-    private static (ComparisonStatus Status, string? Detail) Compare(string subject, string profile) =>
-        NameComparison.CompareNames([subject], [profile]);
+    private const string BothFindings = Findings.VariantCharacters + "；" + NameComparison.NameOrderVariant;
+
+    private static (ComparisonStatus Status, string? Detail) Compare(string subject, string profile) => NameComparison.CompareNames([subject], [profile]);
 
     [Theory]
     [InlineData("黃𥕢明", "黃明")]
     [InlineData("陳𡔙明", "陳𠀀明")]
     [InlineData("陳明", "陳明")]
-    public void Rare_characters_are_kept_per_code_point(string subject, string profile) =>
-        Assert.NotEqual(Exact, Compare(subject, profile).Status);
-
-    [Theory]
-    [InlineData("黃?明")]
-    [InlineData("黃＊明")]
-    [InlineData("黃�明")]
-    public void Unknown_characters_are_never_exact(string name)
-    {
-        Assert.NotEqual(Exact, Compare(name, name).Status);
-        Assert.NotEqual(Exact, Compare(name, "黃明").Status);
-    }
-
-    [Fact]
-    public void Name_key_keeps_supplementary_characters_and_marks_unknown_ones()
-    {
-        Assert.Equal("黃𥕢明", NameComparison.NameKey("黃𥕢明"));
-        Assert.Equal("黃?明", NameComparison.NameKey("黃＊明"));
-    }
+    [InlineData("黃?明", "黃?明")]
+    [InlineData("黃?明", "黃明")]
+    [InlineData("黃＊明", "黃＊明")]
+    [InlineData("黃＊明", "黃明")]
+    [InlineData("黃�明", "黃�明")]
+    [InlineData("黃�明", "黃明")]
+    public void A_rare_character_is_kept_and_an_unknown_one_is_never_exact(string subject, string profile) => Assert.NotEqual(Exact, Compare(subject, profile).Status);
 
     [Theory]
     [InlineData("張華", "張○華", Partial)]
@@ -65,206 +54,112 @@ public class NameComparisonTests
         Assert.Equal(status, Compare(subject, profile).Status);
 
     [Theory]
-    [InlineData("張文華", true)]
-    [InlineData("Chang Wen-hua", true)]
-    [InlineData("張○華", true)]
-    [InlineData("", false)]
-    [InlineData("-", false)]
-    [InlineData("N/A", false)]
-    [InlineData("無", false)]
-    [InlineData("UNKNOWN", false)]
-    [InlineData("NULL", false)]
-    [InlineData("1980/05/20", false)]
-    [InlineData("A123456789", false)]
-    [InlineData("AB-123456", false)]
-    [InlineData("A-12345", true)]
-    [InlineData("ABC123456", true)]
-    [InlineData("Chang1Wen2Hua2", true)]
-    [InlineData("Hans Null", true)]
-    [InlineData("Na", false)]
-    [InlineData("None", false)]
-    [InlineData("S1234567A", false)]
-    [InlineData("A123456(A)", false)]
-    [InlineData("A1234567(0)", false)]
-    [InlineData("A123456AB", true)]
-    public void Is_name_is_the_one_validity_check_of_a_name(string value, bool isName) =>
-        Assert.Equal(isName, NameComparison.IsName(value));
-
-    [Fact]
-    public void Masks_are_read_only_by_the_equality_test() =>
-        Assert.Equal(("張華", "張O華"), (NameComparison.NameKey("張○華"), NameComparison.NameKey("張O華")));
+    [InlineData("張文華|Chang Wen-hua|張○華|A-12345|ABC123456|Chang1Wen2Hua2|Hans Null|A123456AB", true)]
+    [InlineData("|-|N/A|無|UNKNOWN|NULL|1980/05/20|A123456789|AB-123456|Na|None|S1234567A|A123456(A)|A1234567(0)", false)]
+    public void Is_name_is_the_one_validity_check_of_a_name(string values, bool isName) => Assert.All(values.Split('|'), value => Assert.Equal(isName, NameComparison.IsName(value)));
 
     [Theory]
-    [InlineData("Nguyễn Văn Hùng", "Nguyễn Văn Hưng")]
-    [InlineData("José", "Jose")]
-    public void Match_only_after_diacritic_folding_is_disclosed(string subject, string profile)
-    {
-        Assert.Equal((Exact, NameComparison.DiacriticVariant), Compare(subject, profile));
-        Assert.Equal((Exact, (string?)null), Compare(subject, subject));
-    }
+    [InlineData("黃𥕢明", "黃𥕢明")]
+    [InlineData("黃＊明", "黃?明")]
+    [InlineData("張○華", "張華")]
+    [InlineData("張O華", "張O華")]
+    [InlineData("Đặng Văn Đức", "DANGVANDUC")]
+    [InlineData("đặng văn đức", "DANGVANDUC")]
+    [InlineData("ゴウダ", "ゴウダ")]
+    [InlineData("パク", "パク")]
+    public void The_name_key_folds_accents_and_keeps_rare_masked_and_voiced_characters_apart(string name, string key) => Assert.Equal(key, NameComparison.NameKey(name));
 
     [Theory]
-    [InlineData("ゴウダ", "コウダ", Partial, null)]
-    [InlineData("パク", "ハク", Partial, null)]
-    [InlineData("みすゞ", "みすゝ", Partial, null)]
-    [InlineData("ミスヾ", "ミスヽ", Partial, null)]
-    [InlineData("ゴウダ", "ゴウダ", Exact, null)]
-    [InlineData("ゴウダ", "ゴウダ", Exact, null)]
-    [InlineData("ゴウダ Nguyễn", "ゴウダ Nguyen", Exact, NameComparison.DiacriticVariant)]
-    public void Kana_voicing_marks_are_not_accents(string subject, string profile, ComparisonStatus status, string? detail)
-    {
-        var r = Compare(subject, profile);
-        Assert.Equal(status, r.Status);
-        if (status == Exact) Assert.Equal(detail, r.Detail);
-        Assert.Equal(status == Exact, NameComparison.ExactKeys(subject).Intersect(NameComparison.ExactKeys(profile)).Any());
-    }
+    [InlineData("Nguyễn Văn Hùng", "Nguyễn Văn Hưng", NameComparison.DiacriticVariant)]
+    [InlineData("José", "Jose", NameComparison.DiacriticVariant)]
+    [InlineData("Đặng Văn Đức", "Dang Van Duc", NameComparison.DiacriticVariant)]
+    [InlineData("đặng văn đức", "DANG VAN DUC", NameComparison.DiacriticVariant)]
+    [InlineData("ゴウダ Nguyễn", "ゴウダ Nguyen", NameComparison.DiacriticVariant)]
+    [InlineData("Nguyễn Văn Hùng", "Nguyễn Văn Hùng", null)]
+    [InlineData("José", "José", null)]
+    [InlineData("ゴウダ", "ゴウダ", null)]
+    [InlineData("WEN-HUA　CHANG", "CHANG WEN-HUA", NameComparison.NameOrderVariant)]
+    [InlineData("穆罕默德·阿里", "阿里·穆罕默德", NameComparison.NameOrderVariant)]
+    [InlineData("Ming Chen", "Chen Ming", NameComparison.NameOrderVariant)]
+    [InlineData("Chen Ming", "CHEN  MING", null)]
+    [InlineData("ＷＡＮＧ ＭＩＮＧ", "Wang Ming", null)]
+    [InlineData("文華 张", "張 文華", BothFindings)]
+    [InlineData("蒋经国", "蔣經國", Findings.VariantCharacters)]
+    [InlineData("鍾仁聲", "鐘仁聲", Findings.VariantCharacters)]
+    [InlineData("鐘仁聲", "鐘仁聲", null)]
+    public void A_match_only_after_folding_or_reordering_is_exact_and_disclosed(string subject, string profile, string? finding) =>
+        Assert.Equal((Exact, finding), Compare(subject, profile));
 
     [Theory]
+    [InlineData("ゴウダ", "コウダ", Partial)]
+    [InlineData("パク", "ハク", Partial)]
+    [InlineData("みすゞ", "みすゝ", Partial)]
+    [InlineData("ミスヾ", "ミスヽ", Partial)]
+    [InlineData("ゴウダ", "ゴウダ", Exact)]
+    [InlineData("ゴウダ", "ゴウダ", Exact)]
+    [InlineData("ｺﾞｳﾀﾞ", "ゴウダ", Exact)]
     [InlineData("Alexͅ Vale", "AlexΙ Vale", Partial)]
     [InlineData("Alexͅ Vale", "Alex Vale", Exact)]
-    public void A_mark_never_equals_a_letter(string subject, string profile, ComparisonStatus status)
+    public void A_voicing_mark_is_no_accent_and_a_mark_never_equals_a_letter(string subject, string profile, ComparisonStatus status)
     {
         Assert.Equal(status, Compare(subject, profile).Status);
         Assert.Equal(status == Exact, NameComparison.ExactKeys(subject).Intersect(NameComparison.ExactKeys(profile)).Any());
     }
 
-    [Fact]
-    public void A_folded_key_keeps_the_voiced_kana_composed() =>
-        Assert.Equal(("ゴウダ", "パク"), (NameComparison.NameKey("ゴウダ"), NameComparison.NameKey("パク")));
+    [Theory]
+    [InlineData("傑杰 啟啓 啟启 啓启 眾衆 眾众 衆众 涂凃 真眞 衛衞 青靑 清淸 為爲 高髙 寶寳 柏栢 妍姸 嫻嫺 敘敍 珍珎 裏裡 麵麪 匯滙 產産 教敎 線綫 妙玅 柳栁 勳勛 坤堃 广廣 万萬 党黨 须須 为為 麺麵", true)]
+    [InlineData("哲喆 梁樑 凌淩 岡崗 著着 妝粧 凃塗 后後 余餘 涂塗", false)]
+    public void Only_controlled_variant_pairs_fold_and_both_ways(string pairs, bool folds) => Assert.All(pairs.Split(' '), pair =>
+    {
+        var (one, other) = ($"林{pair[0]}明", $"林{pair[1]}明");
+        Assert.Equal((folds ? Exact : Partial, folds), (Compare(one, other).Status, Compare(one, other).Detail == Findings.VariantCharacters));
+        Assert.Equal((folds ? Exact : Partial, folds), (Compare(other, one).Status, Compare(other, one).Detail == Findings.VariantCharacters));
+    });
 
     [Theory]
-    [InlineData("Đặng Văn Đức", "Dang Van Duc")]
-    [InlineData("đặng văn đức", "DANG VAN DUC")]
-    public void Vietnamese_d_with_stroke_folds_to_d_in_comparison_and_retrieval_keys(string subject, string profile)
-    {
-        Assert.Equal((Exact, NameComparison.DiacriticVariant), Compare(subject, profile));
-        Assert.Equal("DANGVANDUC", NameComparison.NameKey(subject));
-        Assert.Contains("DUCDANGVAN", NameComparison.NameKeys(subject));
-    }
+    [InlineData("后志明", "後志明")]
+    [InlineData("余志明", "餘志明")]
+    [InlineData("涂志明", "塗志明")]
+    public void Surnames_that_look_alike_are_never_folded(string one, string other) => Assert.Equal(Partial, Compare(one, other).Status);
 
     [Fact]
-    public void Names_without_letters_are_never_exact() =>
-        Assert.Equal((Partial, NameComparison.NotComparableCrossScript), Compare("、", "·"));
-
-    [Theory]
-    [InlineData("WEN-HUA　CHANG", "CHANG WEN-HUA")]
-    [InlineData("穆罕默德·阿里", "阿里·穆罕默德")]
-    [InlineData("Ming Chen", "Chen Ming")]
-    public void Match_only_after_reordering_is_disclosed(string subject, string profile) =>
-        Assert.Equal((Exact, NameComparison.NameOrderVariant), Compare(subject, profile));
-
-    [Fact]
-    public void Source_order_match_has_no_order_finding()
+    public void Voiced_kana_agree_composed_and_decomposed_and_beside_a_folded_accent()
     {
-        Assert.Equal((Exact, (string?)null), Compare("Chen Ming", "CHEN  MING"));
-        Assert.Equal((Exact, $"{Findings.VariantCharacters}；{NameComparison.NameOrderVariant}"), Compare("文華 张", "張 文華"));
+        var (composed, decomposed) = (CodePoints.Chars("{30B4}{30A6}{30C0}"), CodePoints.Chars("{30B3}{3099}{30A6}{30C0}"));
+        Assert.All([composed, decomposed], other => Assert.Equal((Exact, null), Compare(composed, other)));
+        Assert.Equal(composed, NameComparison.NameKey(decomposed));
+        Assert.NotEmpty(NameComparison.ExactKeys(composed + " Nguyễn").Intersect(NameComparison.ExactKeys(composed + " Nguyen")));
     }
 
     [Theory]
-    [InlineData("Zhang Wenhua", "Chang Wen-Hua")]
-    [InlineData("Ouyang Xiu", "Ou-Yang Hsiu")]
-    [InlineData("Hsueh Liou", "Syue Liu")]
-    [InlineData("JHONG JENN SHENG", "Ren Sheng Zhong")]
-    public void Romanization_segments_syllables_across_systems(string subject, string profile) =>
-        Assert.Equal((Partial, Findings.RomanizationVariant), Compare(subject, profile));
-
-    [Fact]
-    public void Different_taiwanese_syllables_are_not_a_romanization_variant() =>
-        Assert.NotEqual(Findings.RomanizationVariant, Compare("Chang Chih-Hung", "Chang Chi-Hung").Detail);
-
-    [Fact]
-    public void Opencc_one_to_one_characters_fold()
+    [InlineData("Zhang Wenhua", "Chang Wen-Hua", true)]
+    [InlineData("Ouyang Xiu", "Ou-Yang Hsiu", true)]
+    [InlineData("Hsueh Liou", "Syue Liu", true)]
+    [InlineData("JHONG JENN SHENG", "Ren Sheng Zhong", true)]
+    [InlineData("Chang Chih-Hung", "Chang Chi-Hung", false)]
+    [InlineData("CHUNG JEN", "Zhong Ren Sheng", false)]
+    [InlineData("CHUNG JEN SHENG", "Zhong Lin Sheng", false)]
+    [InlineData("CHUNG JEN SHENG", "鍾仁聲", false)]
+    public void Romanization_agrees_across_systems_only_with_every_syllable(string subject, string profile, bool variant)
     {
-        Assert.Equal((Exact, Findings.VariantCharacters), Compare("蒋经国", "蔣經國"));
-        Assert.Equal(Partial, Compare("后志明", "後志明").Status);
-        Assert.Equal(Partial, Compare("余志明", "餘志明").Status);
-        Assert.Equal(Partial, Compare("涂志明", "塗志明").Status);
+        Assert.Equal((Partial, variant), (Compare(subject, profile).Status, Compare(subject, profile).Detail == Findings.RomanizationVariant));
     }
 
     [Theory]
-    [InlineData("傑", "杰")]
-    [InlineData("啟", "啓")]
-    [InlineData("啟", "启")]
-    [InlineData("啓", "启")]
-    [InlineData("眾", "衆")]
-    [InlineData("眾", "众")]
-    [InlineData("衆", "众")]
-    [InlineData("涂", "凃")]
-    [InlineData("真", "眞")]
-    [InlineData("衛", "衞")]
-    [InlineData("青", "靑")]
-    [InlineData("清", "淸")]
-    [InlineData("為", "爲")]
-    [InlineData("高", "髙")]
-    [InlineData("寶", "寳")]
-    [InlineData("柏", "栢")]
-    [InlineData("妍", "姸")]
-    [InlineData("嫻", "嫺")]
-    [InlineData("敘", "敍")]
-    [InlineData("珍", "珎")]
-    [InlineData("裏", "裡")]
-    [InlineData("麵", "麪")]
-    [InlineData("匯", "滙")]
-    [InlineData("產", "産")]
-    [InlineData("教", "敎")]
-    [InlineData("線", "綫")]
-    [InlineData("妙", "玅")]
-    [InlineData("柳", "栁")]
-    [InlineData("勳", "勛")]
-    [InlineData("坤", "堃")]
-    [InlineData("广", "廣")]
-    [InlineData("万", "萬")]
-    [InlineData("党", "黨")]
-    [InlineData("须", "須")]
-    [InlineData("为", "為")]
-    [InlineData("麺", "麵")]
-    public void Controlled_variant_pairs_fold_both_ways(string a, string b)
-    {
-        Assert.Equal((Exact, Findings.VariantCharacters), Compare($"林{a}明", $"林{b}明"));
-        Assert.Equal((Exact, Findings.VariantCharacters), Compare($"林{b}明", $"林{a}明"));
-    }
-
-    [Theory]
-    [InlineData("哲", "喆")]
-    [InlineData("梁", "樑")]
-    [InlineData("凌", "淩")]
-    [InlineData("岡", "崗")]
-    [InlineData("著", "着")]
-    [InlineData("妝", "粧")]
-    [InlineData("凃", "塗")]
-    public void Characters_kept_apart_do_not_fold(string a, string b) =>
-        Assert.Equal(Partial, Compare($"林{a}明", $"林{b}明").Status);
+    [InlineData("張文華", "CHANG Wen-Hua", NameComparison.NotComparableCrossScript)]
+    [InlineData("、", "·", NameComparison.NotComparableCrossScript)]
+    [InlineData("張文華", "張文樺", "NOT_IDENTICAL_AFTER_NORMALIZATION（Jaro-Winkler 0.82，Levenshtein 1，DISSIMILAR）")]
+    [InlineData("KARINA", "KORINA", "NOT_IDENTICAL_AFTER_NORMALIZATION（Jaro-Winkler 0.90，Levenshtein 1，SIMILAR）")]
+    public void A_partial_name_discloses_its_similarity_or_that_the_scripts_differ(string subject, string profile, string detail) =>
+        Assert.Equal((Partial, detail), Compare(subject, profile));
 
     [Fact]
-    public void Cross_script_names_are_not_compared()
+    public void The_similarity_threshold_itself_is_similar_and_a_name_in_the_same_script_is_compared()
     {
-        Assert.Equal((Partial, NameComparison.NotComparableCrossScript), Compare("張文華", "CHANG Wen-Hua"));
+        Assert.Equal(NameComparison.NameSimilarityThresholdLatin, Similarity.JaroWinkler("KARINA", "KORINA"));
         Assert.StartsWith("NOT_IDENTICAL_AFTER_NORMALIZATION", NameComparison.CompareNames(["張文華", "CHANG Wen-Hua"], ["張文樺"]).Detail, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("MARTHA", "MARHTA", 0.961)]
-    [InlineData("DWAYNE", "DUANE", 0.840)]
-    [InlineData("DIXON", "DICKSONX", 0.813)]
-    [InlineData("HANNAH", "HANAHN", 0.942)]
-    [InlineData("ABCDEFGH", "ABXYZWVU", 0.5)]
-    [InlineData("ABC", "ABC", 1.0)]
-    [InlineData("ABC", "XYZ", 0.0)]
-    [InlineData("", "ABC", 0.0)]
-    public void Jaro_winkler_known_values(string a, string b, double expected) =>
-        Assert.Equal(expected, Similarity.JaroWinkler(a, b), 3);
-
-    [Fact]
-    public void Reading_keys_meet_across_scripts()
-    {
-        var han = Romanization.ReadingKeys("陳水扁");
-        Assert.Contains("CHENSHUIBIAN", han);
-        Assert.Contains("CHENSHUIBIAN", Romanization.ReadingKeys("Chen Shui-bian"));
-        Assert.NotEmpty(han.Intersect(Romanization.ReadingKeys("Shui-bian Chen")));
-        Assert.Contains("ZENGGUOFAN", Romanization.ReadingKeys("曾國藩"));
-        Assert.InRange(Romanization.ReadingKeys("單單單單單").Count, 1, Romanization.MaxReadingKeys);
-        Assert.Empty(Romanization.ReadingKeys("黃?明"));
-        Assert.Empty(Romanization.ReadingKeys("Smith-Jones"));
+        Assert.Equal(Partial, Compare("鍾仁聲", "鐘任聲").Status);
+        Assert.Contains("DUCDANGVAN", NameComparison.NameKeys("Đặng Văn Đức"));
     }
 
     [Theory]
@@ -276,48 +171,5 @@ public class NameComparisonTests
     [InlineData("JOHN O", "JOHN O")]
     [InlineData("○○", "○○")]
     [InlineData("王O明A", "王O明A")]
-    public void A_masked_name_writes_every_masking_character_as_one(string name, string expected) =>
-        Assert.Equal(expected, CjkText.MaskedForm(name));
-
-    [Theory]
-    [InlineData("那哪咯")]
-    [InlineData("那哪呵欸")]
-    public void A_chinese_name_keeps_at_most_64_reading_keys(string name)
-    {
-        var read = Romanization.ReadingKeys(name);
-        Assert.Equal((64, 64), (read.Count, read.Distinct().Count()));
-    }
-
-    [Fact]
-    public void Full_width_latin_letters_and_the_surname_variant_fold()
-    {
-        Assert.Equal(Exact, Compare("ＷＡＮＧ ＭＩＮＧ", "Wang Ming").Status);
-        Assert.Equal((Exact, Findings.VariantCharacters), Compare("鍾仁聲", "鐘仁聲"));
-        Assert.Equal((Exact, (string?)null), Compare("鐘仁聲", "鐘仁聲"));
-        Assert.Equal(Partial, Compare("鍾仁聲", "鐘任聲").Status);
-    }
-
-    [Fact]
-    public void Romanization_needs_every_syllable_and_never_reaches_chinese()
-    {
-        Assert.NotEqual(Findings.RomanizationVariant, NameComparison.CompareNames(["CHUNG JEN"], ["Zhong Ren Sheng"]).Detail);
-        Assert.NotEqual(Findings.RomanizationVariant, NameComparison.CompareNames(["CHUNG JEN SHENG"], ["Zhong Lin Sheng"]).Detail);
-        Assert.NotEqual(Findings.RomanizationVariant, NameComparison.CompareNames(["CHUNG JEN SHENG"], ["鍾仁聲"]).Detail);
-    }
-
-    [Fact]
-    public void Name_similarity_is_disclosed_on_partial_only()
-    {
-        var (status, detail) = NameComparison.CompareNames(["張文華"], ["張文樺"]);
-        Assert.Equal(Partial, status);
-        Assert.Equal("NOT_IDENTICAL_AFTER_NORMALIZATION（Jaro-Winkler 0.82，Levenshtein 1，DISSIMILAR）", detail);
-    }
-
-    [Fact]
-    public void Name_similarity_exactly_at_the_threshold_is_similar()
-    {
-        Assert.Equal(NameComparison.NameSimilarityThresholdLatin, Similarity.JaroWinkler("KARINA", "KORINA"));
-        Assert.Equal((Partial, "NOT_IDENTICAL_AFTER_NORMALIZATION（Jaro-Winkler 0.90，Levenshtein 1，SIMILAR）"),
-            NameComparison.CompareNames(["KARINA"], ["KORINA"]));
-    }
+    public void A_masked_name_writes_every_masking_character_as_one(string name, string expected) => Assert.Equal(expected, CjkText.MaskedForm(name));
 }

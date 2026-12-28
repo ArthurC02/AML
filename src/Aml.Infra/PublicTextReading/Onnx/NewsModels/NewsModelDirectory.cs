@@ -27,37 +27,54 @@ internal static class NewsModelDirectory
 
     internal static bool Enabled(JsonElement config, string name) => config.TryGetProperty(name, out var value) && value.GetBoolean();
 
-    internal static (InferenceSession? Session, int HiddenSize) LoadDocumentRoles(ModelPair pair)
+    internal static JsonElement Config(string file)
     {
-        var (directory, nerRoot, tags, ner, options) = (pair.Directory, pair.NerRoot, pair.Tags, pair.Ner, pair.Options);
-        var roles = nerRoot.GetProperty("aml_ner_document_role_labels").EnumerateArray().Select(x => x.GetString()).ToArray();
-        if (RoleLabelsDifferFromTags(roles, tags)) throw new InvalidDataException("Document-role labels differ from the NER tag order");
-        var hidden = nerRoot.GetProperty("hidden_size").GetInt32();
-        if (hidden <= 0 || !ner.OutputMetadata.ContainsKey("hidden")) throw new InvalidDataException("Document roles require encoder hidden states");
-        return (new InferenceSession(NerFile(directory, "document-roles.onnx"), options), hidden);
+        using var config = JsonDocument.Parse(File.ReadAllText(file));
+        return config.RootElement.Clone();
     }
+
+    internal static ModelPair Open(string directory, JsonElement evRoot)
+    {
+        string ner = NerFile(directory, Model), ev = EventFile(directory, Model);
+        var tags = Labels(NerFile(directory, "config.json"));
+        var nerRoot = Config(NerFile(directory, "config.json"));
+        var hashes = (CompleteHash(ner), CompleteHash(ev));
+        var options = EncoderSession.Options();
+        var sessions = EncoderSession.OpenAll<InferenceSession>([() => new(ner, options), () => new(ev, options)]);
+        return new(directory, nerRoot, evRoot, tags, sessions[0], sessions[1], options, hashes);
+    }
+
+    internal static InferenceSession? DocumentRoles(ModelPair pair)
+    {
+        if (!Enabled(pair.NerRoot, "aml_ner_document_roles")) return null;
+        var roles = pair.NerRoot.GetProperty("aml_ner_document_role_labels").EnumerateArray().Select(x => x.GetString()).ToArray();
+        if (RoleLabelsDifferFromTags(roles, pair.Tags)) throw new InvalidDataException("Document-role labels differ from the NER tag order");
+        if (HiddenSize(pair.NerRoot) <= 0 || !pair.Ner.OutputMetadata.ContainsKey("hidden")) throw new InvalidDataException("Document roles require encoder hidden states");
+        return new(NerFile(pair.Directory, "document-roles.onnx"), pair.Options);
+    }
+
+    internal static int HiddenSize(JsonElement config) => config.GetProperty("hidden_size").GetInt32();
 
     private static bool RoleLabelsDifferFromTags(string?[] roles, string[] tags) =>
         roles.Length < 2 || tags.Length != 2 * roles.Length - 1 || tags[0] != "O" || !roles.SequenceEqual(tags.Where(t => t.StartsWith("B-", StringComparison.Ordinal)).Select(t => t[2..]).Prepend("O"))
         || !Enumerable.Range(0, roles.Length - 1).All(i => tags[2 * i + 1] == "B-" + roles[i + 1] && tags[2 * i + 2] == "I-" + roles[i + 1]);
 
-    internal static (InferenceSession? Session, int Version, int HiddenSize, int EventHiddenSize) LoadEventContext(ModelPair pair)
+    internal static InferenceSession? EventContext(ModelPair pair)
     {
-        var (directory, evRoot, nerRoot, tags, ner, ev) = (pair.Directory, pair.EvRoot, pair.NerRoot, pair.Tags, pair.Ner, pair.Ev);
-        var version = ContextVersion(evRoot);
-        if (version is not (1 or 2 or 3)
+        var (directory, evRoot) = (pair.Directory, pair.EvRoot);
+        if (!Enabled(evRoot, "aml_event_document_context")) return null;
+        if (ContextVersion(evRoot) is not (1 or 2 or 3)
             || evRoot.GetProperty("aml_event_context_ner_onnx_sha256").GetString() != pair.Hashes.Ner
             || evRoot.GetProperty("aml_event_context_ner_config_sha256").GetString() != CompleteHash(NerFile(directory, "config.json"))
             || evRoot.GetProperty("aml_event_context_ner_vocab_sha256").GetString() != CompleteHash(NerFile(directory, "vocab.txt")))
             throw new InvalidDataException("Event document context requires its matching NER encoder");
-        var hidden = nerRoot.GetProperty("hidden_size").GetInt32();
-        var eventHidden = evRoot.GetProperty("hidden_size").GetInt32();
-        if (tags.Length != 15 || hidden <= 0 || eventHidden <= 0 || !ner.OutputMetadata.ContainsKey("hidden") || !ev.OutputMetadata.ContainsKey("pooled"))
+        var (hidden, eventHidden) = (HiddenSize(pair.NerRoot), HiddenSize(evRoot));
+        if (pair.Tags.Length != 15 || hidden <= 0 || eventHidden <= 0 || !pair.Ner.OutputMetadata.ContainsKey("hidden") || !pair.Ev.OutputMetadata.ContainsKey("pooled"))
             throw new InvalidDataException("Event document context requires encoder representations");
-        return (new InferenceSession(EventFile(directory, "event-context.onnx"), pair.Options), version, hidden, eventHidden);
+        return new(EventFile(directory, "event-context.onnx"), pair.Options);
     }
 
-    private static int ContextVersion(JsonElement evRoot) => evRoot.GetProperty("aml_event_context_version").GetInt32();
+    internal static int ContextVersion(JsonElement evRoot) => evRoot.GetProperty("aml_event_context_version").GetInt32();
 
     internal static string ModelVersion(ModelPair pair)
     {

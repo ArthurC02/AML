@@ -31,40 +31,47 @@ public class SchemaTests
 
 internal static class SchemaCheck
 {
-    public static List<string> Errors(JsonNode? schema, JsonNode? value, string path, JsonNode? root = null)
+    private sealed record Place(string Path, JsonNode? Root)
     {
-        var errors = new List<string>();
-        root ??= schema;
+        public Place Under(string step) => this with { Path = Path + step };
+    }
+
+    public static List<string> Errors(JsonNode? schema, JsonNode? value, string path) => Errors(schema, value, new Place(path, schema));
+
+    private static List<string> Errors(JsonNode? schema, JsonNode? value, Place at)
+    {
         if (schema is JsonObject { } r && (string?)r["$ref"] is { } pointer)
         {
-            schema = pointer.TrimStart('#', '/').Split('/', StringSplitOptions.RemoveEmptyEntries).Aggregate(root, (n, part) => n?[part]);
-            if (schema is not JsonObject) return [$"{path}: unresolved $ref {pointer}"];
+            schema = pointer.TrimStart('#', '/').Split('/', StringSplitOptions.RemoveEmptyEntries).Aggregate(at.Root, (n, part) => n?[part]);
+            if (schema is not JsonObject) return [$"{at.Path}: unresolved $ref {pointer}"];
         }
-        if (schema is not JsonObject s) return errors;
-        if (s["type"] is { } t)
+        if (schema is not JsonObject s) return [];
+        if (s["type"] is { } t && WrongType(t, value) is { } wrong) return [$"{at.Path}: {wrong}"];
+        var errors = new List<string>();
+        if (s["enum"] is JsonArray values && !values.Any(v => JsonNode.DeepEquals(v, value))) errors.Add($"{at.Path}: {value} not in enum");
+        if (value is JsonObject o) errors.AddRange(ErrorsInside(s, o, at));
+        if (value is JsonArray items) errors.AddRange(items.SelectMany((item, i) => Errors(s["items"], item, at.Under($"[{i}]"))));
+        return errors;
+    }
+
+    private static string? WrongType(JsonNode type, JsonNode? value)
+    {
+        var types = type is JsonArray a ? a.Select(x => (string)x!).ToList() : [(string)type!];
+        return types.Contains(Kind(value)) || Kind(value) == "integer" && types.Contains("number") ? null : $"{Kind(value)} is not {string.Join("|", types)}";
+    }
+
+    private static List<string> ErrorsInside(JsonObject s, JsonObject o, Place at)
+    {
+        var errors = new List<string>();
+        if (s["required"] is JsonArray required)
+            errors.AddRange(required.Select(r => (string)r!).Where(r => !o.ContainsKey(r)).Select(r => $"{at.Path}.{r}: required"));
+        var props = s["properties"] as JsonObject;
+        foreach (var (name, child) in o)
         {
-            var types = t is JsonArray a ? a.Select(x => (string)x!).ToList() : [(string)t!];
-            if (!types.Contains(Kind(value)) && !(Kind(value) == "integer" && types.Contains("number")))
-            {
-                errors.Add($"{path}: {Kind(value)} is not {string.Join("|", types)}");
-                return errors;
-            }
+            var sub = props?[name] ?? s["additionalProperties"];
+            if (sub is null && props is not null) errors.Add($"{at.Path}.{name}: not in schema");
+            errors.AddRange(Errors(sub, child, at.Under($".{name}")));
         }
-        if (s["enum"] is JsonArray values && !values.Any(v => JsonNode.DeepEquals(v, value))) errors.Add($"{path}: {value} not in enum");
-        if (value is JsonObject o)
-        {
-            if (s["required"] is JsonArray required)
-                errors.AddRange(required.Select(r => (string)r!).Where(r => !o.ContainsKey(r)).Select(r => $"{path}.{r}: required"));
-            var props = s["properties"] as JsonObject;
-            foreach (var (name, child) in o)
-            {
-                var sub = props?[name] ?? s["additionalProperties"];
-                if (sub is null && props is not null) errors.Add($"{path}.{name}: not in schema");
-                errors.AddRange(Errors(sub, child, $"{path}.{name}", root));
-            }
-        }
-        if (value is JsonArray items)
-            for (var i = 0; i < items.Count; i++) errors.AddRange(Errors(s["items"], items[i], $"{path}[{i}]", root));
         return errors;
     }
 

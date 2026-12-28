@@ -36,10 +36,10 @@ public sealed class ProfileIndex
         var grams = new TermPostings([.. terms.Select(t => t.Grams)], out var gramIds);
         var readings = new TermPostings([.. terms.Select(t => t.ReadingKeys)], out _);
         _aliases = [.. terms.Select((t, i) => new Alias(t.ProfileKey, t.Name, t.Key, t.Cjk, tokenIds[i], gramIds[i]))];
-        _aliasProfiles = AliasProfiles.Of(_aliases);
+        _aliasProfiles = new AliasProfiles(_aliases);
         _exact = new ExactAliasTier(terms);
-        _reading = new ReadingTier(readings, _aliases, _aliasProfiles);
-        _fused = new FusedRoutes(tokens, grams, _aliases, _aliasProfiles);
+        _reading = new ReadingTier(readings, _aliasProfiles);
+        _fused = new FusedRoutes(tokens, grams, _aliasProfiles);
         _documents = new DocumentRoute(unique);
         _organisations = new OrganisationStemRoute(unique);
     }
@@ -58,9 +58,8 @@ public sealed class ProfileIndex
         if (queries.Count == 0) return [];
 
         var take = Math.Max(0, top - exact.Count - reading.Count);
-        var fusedProfiles = new HashSet<int>();
-        var rest = _fused.Best(queries, tiered, take, fusedProfiles);
-        var truncated = exact.Count + reading.Count + fusedProfiles.Count > top;
+        var (rest, fusedProfiles) = _fused.Best(queries, tiered, take);
+        var truncated = exact.Count + reading.Count + fusedProfiles > top;
         return exact.Concat(reading).Concat(rest)
             .Select(c => truncated ? c with { Truncated = true } : c)
             .ToList();

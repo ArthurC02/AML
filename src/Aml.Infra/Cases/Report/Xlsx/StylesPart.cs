@@ -7,6 +7,7 @@ internal static class StylesPart
 {
     public const int HeaderStyle = 1, TimeStyle = 2, TextStyle = 3;
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "S138", Justification = "One style table, its elements in the schema's order")]
     public static void Write(XmlWriter x)
     {
         x.WriteStartElement("styleSheet", Main);

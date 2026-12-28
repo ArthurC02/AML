@@ -10,11 +10,11 @@ namespace Aml.Hosting.Host;
 
 public static partial class PlatformClientConfiguration
 {
-    public static IHttpClientBuilder AddPlatformClient(this IServiceCollection services, IConfiguration configuration, string name, string urlSetting)
+    public static IHttpClientBuilder ToPlatform(this IHttpClientBuilder client, IConfiguration configuration, string urlSetting)
     {
         var platform = configuration.GetSection("Platform");
         var root = Root(platform, urlSetting);
-        var client = services.AddHttpClient(name, c =>
+        client.ConfigureHttpClient(c =>
             {
                 c.BaseAddress = root;
                 c.Timeout = Timeout.InfiniteTimeSpan;

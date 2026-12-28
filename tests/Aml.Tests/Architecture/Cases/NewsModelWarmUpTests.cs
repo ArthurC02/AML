@@ -35,42 +35,10 @@ public sealed class NewsModelWarmUpTests : ServiceTestBase
             return new(LegalStage.Convicted);
         }, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90), ahead is null ? null : (_, _, _, ct) => ahead(ct));
 
-    private sealed class Model(Action? onTag = null, Exception? fail = null, ConcurrentQueue<string>? order = null) : INewsModel
-    {
-        private int _active;
-        public ConcurrentDictionary<string, int> Asked { get; } = new(StringComparer.Ordinal);
-        public int Active => Volatile.Read(ref _active);
-        public string Version => "test";
-
-        public IReadOnlyList<TaggedSpan> Tag(string text)
-        {
-            Interlocked.Increment(ref _active);
-            try
-            {
-                Asked.AddOrUpdate("T" + text, 1, (_, n) => n + 1);
-                order?.Enqueue("tag");
-                onTag?.Invoke();
-                if (fail is not null) throw fail;
-                var spans = new List<TaggedSpan>();
-                for (var at = text.IndexOf("張文華", StringComparison.Ordinal); at >= 0; at = text.IndexOf("張文華", at + 3, StringComparison.Ordinal))
-                    spans.Add(new(at, 3, "PER-Suspect"));
-                return spans;
-            }
-            finally
-            {
-                Interlocked.Decrement(ref _active);
-            }
-        }
-
-        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs)
-        {
-            Asked.AddOrUpdate("E" + string.Join('|', pairs), 1, (_, n) => n + 1);
-            return [.. pairs.Select(_ => (IReadOnlyDictionary<string, float>)new Dictionary<string, float> { ["Indictment"] = 0.9f })];
-        }
-    }
+    private static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private CaseService Service(INewsModel model, BudgetedStageReader llm) =>
-        new(_cases, new ManualTimeProvider(T0), TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), newsModel: model, stageReaders: [new Classifier(), llm]);
+        TestCases.Service(_cases, new ManualTimeProvider(T0), TestCases.Reading(new ManualTimeProvider(T0), model, new Classifier(), llm));
 
     private async Task<(string Result, string Explanation, string? Version)> Stored(CaseService service, string key, CancellationToken ct)
     {
@@ -96,7 +64,7 @@ public sealed class NewsModelWarmUpTests : ServiceTestBase
     public async Task The_news_model_reads_while_the_language_model_is_awaited()
     {
         var ct = TestContext.Current.CancellationToken;
-        var tagged = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tagged = Signal();
         var taggedBeforeAnswer = false;
         var llm = Llm(ahead: async token =>
         {
@@ -104,7 +72,7 @@ public sealed class NewsModelWarmUpTests : ServiceTestBase
             return new(LegalStage.Convicted);
         });
 
-        await Service(new Model(onTag: () => tagged.TrySetResult()), llm).CreateAsync("s-overlap", new TriggerEventId("e-overlap"), Input(), ct, caseId: new CaseId("c-overlap"));
+        await Service(new CountedNewsModel(onTag: () => tagged.TrySetResult()), llm).CreateAsync("s-overlap", new TriggerEventId("e-overlap"), Input(), ct, caseId: new CaseId("c-overlap"));
 
         Assert.True(taggedBeforeAnswer);
     }
@@ -113,7 +81,7 @@ public sealed class NewsModelWarmUpTests : ServiceTestBase
     public async Task Each_question_is_computed_once_and_the_Case_is_stored_as_without_the_wait()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (warm, inline) = (new Model(), new Model());
+        var (warm, inline) = (new CountedNewsModel(), new CountedNewsModel());
 
         var withWait = await Stored(Service(warm, Llm(ahead: _ => Task.FromResult<StageAnswer?>(new(LegalStage.Convicted)))), "warm", ct);
         var without = await Stored(Service(inline, Llm()), "inline", ct);
@@ -125,61 +93,70 @@ public sealed class NewsModelWarmUpTests : ServiceTestBase
         Assert.Equal(inline.Asked.OrderBy(a => a.Key, StringComparer.Ordinal), warm.Asked.OrderBy(a => a.Key, StringComparer.Ordinal));
     }
 
+    private sealed class UnobservedFailures : IDisposable
+    {
+        private readonly string _message;
+
+        public UnobservedFailures(string message)
+        {
+            _message = message;
+            TaskScheduler.UnobservedTaskException += Note;
+        }
+
+        public ConcurrentQueue<Exception> Seen { get; } = new();
+
+        public void Dispose() => TaskScheduler.UnobservedTaskException -= Note;
+
+        private void Note(object? sender, UnobservedTaskExceptionEventArgs e)
+        {
+            if (e.Exception.Flatten().InnerExceptions.Any(x => x.Message == _message)) Seen.Enqueue(e.Exception);
+        }
+    }
+
     [Fact]
     public async Task A_failing_news_model_fails_the_Case_as_without_the_wait_and_leaves_no_unobserved_exception()
     {
         var ct = TestContext.Current.CancellationToken;
         const string Marker = "tagger failed (warm-up test)";
-        var unobserved = new ConcurrentQueue<Exception>();
-        void Note(object? sender, UnobservedTaskExceptionEventArgs e)
-        {
-            if (e.Exception.Flatten().InnerExceptions.Any(x => x.Message == Marker)) unobserved.Enqueue(e.Exception);
-        }
-        TaskScheduler.UnobservedTaskException += Note;
-        try
-        {
-            var warm = new Model(fail: new InvalidOperationException(Marker));
-            var withWait = await Assert.ThrowsAnyAsync<Exception>(() => Service(warm, Llm(ahead: _ => Task.FromResult<StageAnswer?>(new(LegalStage.Convicted))))
-                .CreateAsync("s-warm", new TriggerEventId("e-warm"), Input(), ct, caseId: new CaseId("c-warm")));
-            var without = await Assert.ThrowsAnyAsync<Exception>(() => Service(new Model(fail: new InvalidOperationException(Marker)), Llm())
-                .CreateAsync("s-inline", new TriggerEventId("e-inline"), Input(), ct, caseId: new CaseId("c-inline")));
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
+        using var watch = new UnobservedFailures(Marker);
+        var unobserved = watch.Seen;
+        var warm = new CountedNewsModel(fail: new InvalidOperationException(Marker));
+        var withWait = await Assert.ThrowsAnyAsync<Exception>(() => Service(warm, Llm(ahead: _ => Task.FromResult<StageAnswer?>(new(LegalStage.Convicted))))
+            .CreateAsync("s-warm", new TriggerEventId("e-warm"), Input(), ct, caseId: new CaseId("c-warm")));
+        var without = await Assert.ThrowsAnyAsync<Exception>(() => Service(new CountedNewsModel(fail: new InvalidOperationException(Marker)), Llm())
+            .CreateAsync("s-inline", new TriggerEventId("e-inline"), Input(), ct, caseId: new CaseId("c-inline")));
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
 
-            Assert.Equal((typeof(InvalidOperationException), Marker), (without.GetType(), without.Message));
-            Assert.Equal((without.GetType(), without.Message), (withWait.GetType(), withWait.Message));
-            Assert.Equal(1, Assert.Single(warm.Asked).Value);
-            Assert.Equal(0, (await _cases.GetAsync(new CaseId("c-warm"), ct))!.CurrentRevision);
-            Assert.Empty(unobserved);
-        }
-        finally
-        {
-            TaskScheduler.UnobservedTaskException -= Note;
-        }
+        Assert.Equal((typeof(InvalidOperationException), Marker), (without.GetType(), without.Message));
+        Assert.Equal((without.GetType(), without.Message), (withWait.GetType(), withWait.Message));
+        Assert.Equal(1, Assert.Single(warm.Asked).Value);
+        Assert.Equal(0, (await _cases.GetAsync(new CaseId("c-warm"), ct))!.CurrentRevision);
+        Assert.Empty(unobserved);
     }
+
+    private static BudgetedStageReader CancellingOnceTagging(Task inTag, CancellationTokenSource cts, CancellationToken ct) => Llm(ahead: async token =>
+    {
+        await inTag.WaitAsync(Bound, ct);
+        await cts.CancelAsync();
+        await Task.Delay(Timeout.Infinite, token);
+        throw new InvalidOperationException("not reached");
+    });
 
     [Fact]
     public async Task A_cancellation_while_the_language_model_is_awaited_ends_the_news_model_s_reading_first()
     {
         var ct = TestContext.Current.CancellationToken;
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var (inTag, release) = (new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
-            new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
-        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (inTag, release, cancelled) = (Signal(), Signal(), Signal());
         using var registration = cts.Token.Register(() => cancelled.TrySetResult());
-        var model = new Model(onTag: () =>
+        var model = new CountedNewsModel(onTag: () =>
         {
             inTag.TrySetResult();
             release.Task.Wait(ct);
         });
-        var llm = Llm(ahead: async token =>
-        {
-            await inTag.Task.WaitAsync(Bound, ct);
-            await cts.CancelAsync();
-            await Task.Delay(Timeout.Infinite, token);
-            throw new InvalidOperationException("not reached");
-        });
+        var llm = CancellingOnceTagging(inTag.Task, cts, ct);
 
         var create = Service(model, llm).CreateAsync("s-cancel", new TriggerEventId("e-cancel"), Input(), cts.Token, caseId: new CaseId("c-cancel"));
         await cancelled.Task.WaitAsync(Bound, ct);
@@ -198,7 +175,7 @@ public sealed class NewsModelWarmUpTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var order = new ConcurrentQueue<string>();
 
-        await Service(new Model(order: order), Llm(order)).CreateAsync("s-sync", new TriggerEventId("e-sync"), Input(), ct, caseId: new CaseId("c-sync"));
+        await Service(new CountedNewsModel(order: order), Llm(order)).CreateAsync("s-sync", new TriggerEventId("e-sync"), Input(), ct, caseId: new CaseId("c-sync"));
 
         Assert.Equal(["llm", "tag"], order);
     }

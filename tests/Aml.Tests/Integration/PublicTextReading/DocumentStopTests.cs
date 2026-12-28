@@ -46,6 +46,12 @@ public sealed class DocumentStopTests : IDisposable
         await c.ExecuteAsync("DROP TRIGGER stop");
     }
 
+    private static async Task ReadTransientAsync(LocalDocuments documents, string url, CancellationToken ct)
+    {
+        var queued = await documents.SubmittedDocumentAsync(url, transient: true, ct);
+        await documents.FetchAsync(new PageJob(queued.DocumentId, url), (await documents.StoredAsync(queued.DocumentId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
+    }
+
     [Fact]
     public async Task A_document_marked_without_its_job_is_queued_by_the_next_submit()
     {
@@ -76,11 +82,7 @@ public sealed class DocumentStopTests : IDisposable
         var clock = new ManualTimeProvider(T0);
         var documents = Documents(_stopped, clock);
         await documents.SubmitAsync(["https://news.example.test/a/2"], transient: false, ct);
-        foreach (var url in new[] { Url, "https://news.example.test/a/3" })
-        {
-            var queued = await documents.SubmittedDocumentAsync(url, transient: true, ct);
-            await documents.FetchAsync(new PageJob(queued.DocumentId, url), (await documents.StoredAsync(queued.DocumentId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
-        }
+        foreach (var url in new[] { Url, "https://news.example.test/a/3" }) await ReadTransientAsync(documents, url, ct);
         await using (var c = await _stopped.Db.OpenAsync(ct))
             await c.ExecuteAsync($"DELETE FROM job WHERE idempotency_key LIKE 'FETCH_PAGE:{DocumentId}:%'");
         var before = await StateAsync(_stopped, ct);
@@ -103,8 +105,7 @@ public sealed class DocumentStopTests : IDisposable
         var documents = Documents(_stopped, clock);
         foreach (var url in new[] { Url, Second })
         {
-            var queued = await documents.SubmittedDocumentAsync(url, transient: true, ct);
-            await documents.FetchAsync(new PageJob(queued.DocumentId, url), (await documents.StoredAsync(queued.DocumentId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
+            await ReadTransientAsync(documents, url, ct);
             clock.Advance(TimeSpan.FromSeconds(1));
         }
         clock.Advance(DocumentReceiver.MaxAge);
@@ -125,33 +126,34 @@ public sealed class DocumentStopTests : IDisposable
     public async Task A_document_whose_jobs_went_before_it_is_removed_by_the_next_removal()
     {
         var ct = TestContext.Current.CancellationToken;
-        const string Other = "https://news.example.test/a/2";
-        var clocks = (Stopped: new ManualTimeProvider(T0), Uninterrupted: new ManualTimeProvider(T0));
-        var (stopped, uninterrupted) = (Documents(_stopped, clocks.Stopped), Documents(_uninterrupted, clocks.Uninterrupted));
-        foreach (var documents in new[] { stopped, uninterrupted })
-        {
-            var queued = await documents.SubmittedDocumentAsync(Url, transient: true, ct);
-            await documents.FetchAsync(new PageJob(DocumentId, Url), (await documents.StoredAsync(queued.DocumentId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
-        }
-        clocks.Stopped.Advance(DocumentReceiver.TransientFor);
-        clocks.Uninterrupted.Advance(DocumentReceiver.TransientFor);
-        Task RemoveAsync(LocalDocuments documents) => documents.SubmitAsync([Other], transient: false, ct);
+        var (stopped, uninterrupted) = (await ReadLongAgoAsync(_stopped, ct), await ReadLongAgoAsync(_uninterrupted, ct));
 
         await StopBeforeAsync(_stopped, "DELETE ON document", ct);
-        await Assert.ThrowsAsync<SqliteException>(() => RemoveAsync(stopped));
+        await Assert.ThrowsAsync<SqliteException>(() => RemoveAsync(stopped, ct));
         var half = await StateAsync(_stopped, ct);
         await RestartAsync(_stopped, ct);
-        await RemoveAsync(stopped);
-        await RemoveAsync(uninterrupted);
+        await RemoveAsync(stopped, ct);
+        await RemoveAsync(uninterrupted, ct);
 
         Assert.Equal([$"{DocumentId}|READ"], half.Select(s => string.Join('|', s.Split('|')[..2])));
         var removed = await StateAsync(_uninterrupted, ct);
         Assert.Equal(2, removed.Length);
         Assert.Equal(removed, await StateAsync(_stopped, ct));
-        await RemoveAsync(stopped);
+        await RemoveAsync(stopped, ct);
         Assert.Equal(removed, await StateAsync(_stopped, ct));
         Assert.Equal(DocumentStatus.Pending, (await stopped.SubmitOneAsync(Url, transient: true, ct)).Status);
         Assert.Equal(DocumentStatus.Pending, (await uninterrupted.SubmitOneAsync(Url, transient: true, ct)).Status);
         Assert.Equal(await StateAsync(_uninterrupted, ct), await StateAsync(_stopped, ct));
     }
+
+    private static async Task<LocalDocuments> ReadLongAgoAsync(TestDatabase db, CancellationToken ct)
+    {
+        var clock = new ManualTimeProvider(T0);
+        var documents = Documents(db, clock);
+        await ReadTransientAsync(documents, Url, ct);
+        clock.Advance(DocumentReceiver.TransientFor);
+        return documents;
+    }
+
+    private static Task<IReadOnlyList<DocumentReceipt>> RemoveAsync(LocalDocuments documents, CancellationToken ct) => documents.SubmitAsync(["https://news.example.test/a/2"], transient: false, ct);
 }

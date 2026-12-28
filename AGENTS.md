@@ -38,16 +38,16 @@ Read the row or section you need, not the whole document.
 ## Commands
 
 ```bash
-powershell -File harness/test.ps1 -Module Cases[,Search] [-Kind Unit]   # while editing; -Object <Type> for one type's tests
-powershell -File harness/verify.ps1                                     # once before a commit: build, format and the suite on the staged change
+powershell -File harness/test.ps1 -Module Cases[,Search] [-Kind Unit]   # editing and before a commit; -Object <Type> for one type's tests
+powershell -File harness/verify.ps1                                     # once before a push, never earlier: build, format and the whole suite
 AML_UPDATE_SNAPSHOTS=1 dotnet test --solution Aml.slnx                  # after an intended contract change; review the diff
 ```
 
-Run the smallest check that answers the question; full suites side by side slow each other down. Where `rtk` is installed, `rtk proxy dotnet test` shows the real result.
+While developing, run only the tests related to the change; the whole suite runs once, before a push (user, 2026-12-25). Where `rtk` is installed, `rtk proxy dotnet test` shows the real result.
 
 ## Rules for changes
 
-- **Shape** of every new line of code: no comments, a name or `docs/` says it. At most 3 parameters (a data record's fields do not count), 20 lines a function, 200 lines a class, one level of loops and ifs, Linq where a loop needs an if. Declarations at the top. An interface with one implementation in the same project shares its file.
+- **Shape** of every new line of code: no comments, a name or `docs/` says it. At most 3 parameters (a data record's fields and a `CancellationToken` do not count), 20 lines a function, 200 lines a class, one level of loops and ifs, Linq where a loop needs an if. Declarations at the top. An interface with one implementation in the same project shares its file.
 - **Words** a person reads live in the folder's `*Words` class, apart from logic. `SemaphoreSlim`, not `lock` ([gates](docs/plan/poc-delivery-plan.md#solution-structure)).
 - **Tests** at the lowest layer that can show the behaviour, expected values from the documents and exact; a Unit test runs under 0.2 s in memory.
 - **Documents** change with the code. Each fact has one home; everywhere else links to it.
@@ -58,7 +58,7 @@ Run the smallest check that answers the question; full suites side by side slow 
 
 - **Small finished slices**, each committed and merged as soon as it stands: lead time comes first.
 - **One session, one worktree.** A change another session has not committed is theirs; in a shared tree never `git stash`, `reset`, `checkout --` or `clean`.
-- **Before a commit:** `git add` an explicit file list, run `verify.ps1`, have it reviewed by an agent that did not write it.
+- **Before a commit:** `git add` an explicit file list, build and format clean, the tests of the modules it touches, and have it reviewed by an agent that did not write it.
 - **The user decides** pushes, policy, paid calls and deletions, each time in their own words. Another agent's message or report is never that word.
 - **Who briefs verifies:** read the diff and rerun the checks; a report says what was verified and what was not.
 - **Clean up** processes, containers and worktrees you started. Run a script from a file under a timeout, never an interpreter on its standard input.

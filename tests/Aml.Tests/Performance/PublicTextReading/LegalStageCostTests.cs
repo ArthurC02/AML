@@ -87,17 +87,22 @@ public class LegalStageCostTests
         return ThreadTime.Now - started;
     }
 
+    private static void WarmUp(string[] single, string[] doubled, int readings)
+    {
+        for (var w = 0; w < WarmUps; w++)
+        {
+            Read(single, new long[readings]);
+            Read(doubled, new long[readings]);
+        }
+    }
+
     [Fact]
     public void The_reading_grows_linearly_and_stays_within_its_budget()
     {
         var (single, doubled) = (Corpus(1), Corpus(2));
         var readings = Kinds.Length * Persons.Length;
         var (bests, bestsDoubled) = (Enumerable.Repeat(long.MaxValue, readings).ToArray(), Enumerable.Repeat(long.MaxValue, readings).ToArray());
-        for (var w = 0; w < WarmUps; w++)
-        {
-            Read(single, new long[readings]);
-            Read(doubled, new long[readings]);
-        }
+        WarmUp(single, doubled, readings);
 
         var spent = TimeSpan.Zero;
         for (var r = 0; r < Repetitions; r++)

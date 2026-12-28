@@ -9,7 +9,7 @@ namespace Aml.Core.Cases.Report;
 
 public sealed partial record CaseReport
 {
-    private static ReportTable Hits(IReadOnlyList<HitExplanation> hits) => new(HitsTable.Name, HitsTable.Columns, hits.Select(h => (IReadOnlyList<object?>)
+    private static ReportTable Hits(IReadOnlyList<HitExplanation> hits) => new(HitsTable, hits.Select(h => (IReadOnlyList<object?>)
     [
         h.HitNumber, h.ScreenedSubject, h.ProfileId.Value, h.ProfileKey.ToString(), h.ProfileName, Joined(h.MatchedNames), Joined(h.SourceCategories),
         YesNo(h.IsRca), YesNo(h.AttachedNews), Joined(h.SourceConditions.Where(s => s.Status == ConditionStatus.Hit).Select(s => Code(s.Type))),
@@ -22,12 +22,12 @@ public sealed partial record CaseReport
     ]), hits.SelectMany(h => new[] { (Headers.IdentityDecision, CodeCatalog.Find(h.IdentityDecision)), (Headers.PairResultCode, CodeCatalog.Find(h.PairResult)),
         (Headers.ReviewPriority, h.ReviewPriority is { } p ? CodeCatalog.Find(p) : null), (Headers.Article22, h.Disposition.Recommendation is { } d ? CodeCatalog.Find(d) : null) }));
 
-    private static ReportTable Comparison(IReadOnlyList<HitExplanation> hits) => new(ComparisonTable.Name, ComparisonTable.Columns,
+    private static ReportTable Comparison(IReadOnlyList<HitExplanation> hits) => new(ComparisonTable,
         hits.SelectMany(h => h.Comparison.Select(row => (IReadOnlyList<object?>)
         [h.HitNumber, row.Field, row.SubjectValue ?? NoData, row.ProfileValue ?? NoData, Worded(row.Status), row.Difference, row.Note])),
         hits.SelectMany(h => h.Comparison.Select(row => (Headers.Status, CodeCatalog.Find(row.Status)))));
 
-    private static ReportTable Evidence(IReadOnlyList<HitExplanation> hits) => new(EvidenceTable.Name, EvidenceTable.Columns,
+    private static ReportTable Evidence(IReadOnlyList<HitExplanation> hits) => new(EvidenceTable,
         hits.SelectMany(h => EvidenceOf(h).Select(e => (IReadOnlyList<object?>)
         [h.HitNumber, Code(e.Group), Worded(e.Direction), Worded(e.Status), Worded(e.Strength), e.Detail, e.Note])),
         hits.SelectMany(h => EvidenceOf(h).SelectMany(e => new[]
@@ -37,7 +37,7 @@ public sealed partial record CaseReport
 
     private static IEnumerable<SharedKernel.Evidence> EvidenceOf(HitExplanation h) => h.Support.Concat(h.Conflicts);
 
-    private static ReportTable Score(IReadOnlyList<HitExplanation> hits) => new(ScoreTable.Name, ScoreTable.Columns,
+    private static ReportTable Score(IReadOnlyList<HitExplanation> hits) => new(ScoreTable,
         hits.SelectMany(h => h.EvidenceScore.Identity.Items.Select(i => (Of: IdentityRows, Item: i))
             .Concat(h.EvidenceScore.Conditions.SelectMany(c => c.Items.Select(i => (Of: Code(c.Type), Item: i))))
             .Select(x => (IReadOnlyList<object?>)
@@ -50,7 +50,7 @@ public sealed partial record CaseReport
                 (Headers.Direction, i.Direction is { } d ? CodeCatalog.Find(d) : null), (Headers.Status, i.Status is { } s ? CodeCatalog.Find(s) : null),
                 (Headers.Strength, i.Level is { } l ? CodeCatalog.Find(l) : null) }));
 
-    private static ReportTable Sources(IReadOnlyList<HitExplanation> hits) => new(SourcesTable.Name, SourcesTable.Columns,
+    private static ReportTable Sources(IReadOnlyList<HitExplanation> hits) => new(SourcesTable,
         hits.SelectMany(h => h.Sources.Select(s => (IReadOnlyList<object?>)
         [h.HitNumber, s.Ref, s.Id, s.Name, s.Url, s.PublishedOn, s.RetrievedOn, s.UsedFor, YesNo(s.AttachedToProfile)])));
 }

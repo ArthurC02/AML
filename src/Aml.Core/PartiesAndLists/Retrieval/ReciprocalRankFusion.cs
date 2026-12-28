@@ -62,7 +62,7 @@ internal sealed class ReciprocalRankFusion : IDisposable
             : _aliasProfiles.NamedBefore(_matchedAlias[x], _matchedAlias[y]) ? 1
             : _aliasProfiles.NamedBefore(_matchedAlias[y], _matchedAlias[x]) ? -1 : 0);
         var kept = new PriorityQueue<int, int>(Math.Min(take, Count) + 1, worstFirst);
-        foreach (var p in _present.Span[..Count]) Offer(kept, worstFirst, take, p);
+        foreach (var p in _present.Span[..Count]) Offer(kept, take, p);
         var best = new List<FusedProfile>(kept.Count);
         while (kept.Count > 0)
         {
@@ -73,10 +73,10 @@ internal sealed class ReciprocalRankFusion : IDisposable
         return best;
     }
 
-    private static void Offer(PriorityQueue<int, int> kept, Comparer<int> worstFirst, int take, int profile)
+    private static void Offer(PriorityQueue<int, int> kept, int take, int profile)
     {
         if (kept.Count < take) kept.Enqueue(profile, profile);
-        else if (worstFirst.Compare(profile, kept.Peek()) > 0) kept.EnqueueDequeue(profile, profile);
+        else if (kept.Comparer.Compare(profile, kept.Peek()) > 0) kept.EnqueueDequeue(profile, profile);
     }
 
     public void Dispose()

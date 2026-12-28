@@ -12,7 +12,7 @@ public class StatedBirthYearsTests
     private static readonly DateOnly Today = new(2026, 12, 4);
 
     private static bool LeftOut(DocumentRecord document, string name, int? year, DateOnly? today = null) =>
-        StatedBirthYears.LeaveOut(document, DocumentLookups.Person(document, name), year, today ?? Today);
+        StatedBirthYears.LeaveOut(new(document, DocumentLookups.Person(document, name)), year, today ?? Today);
 
     [Theory]
     [InlineData("no birth year is sent", Far, "張文華", null, false)]

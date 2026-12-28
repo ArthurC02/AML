@@ -61,8 +61,8 @@ public class StageReadAheadCaseBudgetTests : ServiceTestBase
         var read = Slow(answers, clock, calls);
         var llm = new BudgetedStageReader("llm", read, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90),
             ahead ? (t, n, limit, _) => Task.FromResult(read(t, n, limit)) : null);
-        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: [new Classifier(), llm],
-            observeStageReader: r => new LoggingStageReader(r, log, clock), observeStageCall: LoggingStageReader.ObserveCalls(log, clock));
+        var service = TestCases.Service(_cases, clock, TestCases.Reading(new InProcessNewsStageReadings([new Classifier(), llm], clock,
+            new(r => new LoggingStageReader(r, log, clock), LoggingStageReader.ObserveCalls(log, clock)))));
         var key = $"{answers}-{ahead}";
         await service.CreateAsync("s-" + key, new TriggerEventId("e-" + key), Input(), ct, caseId: new CaseId("c-" + key));
         return (JsonSerializer.Serialize((await _cases.GetAnalysisAsync(new CaseId("c-" + key), 1, ct))!.Result, AmlJson.Options), calls, log.Messages);
@@ -92,7 +92,7 @@ public class StageReadAheadCaseBudgetTests : ServiceTestBase
         using var http = new HttpClient(server) { BaseAddress = new Uri("http://ollama.test:11434") };
         var ollama = new OllamaStageReader(http, "gemma4");
         var llm = new BudgetedStageReader("llm", ollama.Read, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90), ollama.ReadAsync);
-        var service = new CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: [llm]);
+        var service = TestCases.Service(_cases, TimeProvider.System, llm);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.CreateAsync("s-cancel", new TriggerEventId("e-cancel"), Input(), cts.Token, caseId: new CaseId("c-cancel")));
 

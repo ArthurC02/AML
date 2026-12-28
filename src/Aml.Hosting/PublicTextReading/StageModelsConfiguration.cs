@@ -14,7 +14,7 @@ namespace Aml.Hosting.PublicTextReading;
 
 public static class StageModelsConfiguration
 {
-    public static void AddStageModels(this IServiceCollection services, IConfiguration configuration, BatchOptions batchOptions, bool servesJudgments = false)
+    public static void AddStageModels(this IServiceCollection services, IConfiguration configuration, BatchOptions batchOptions)
     {
         AddObservers(services);
         var stageModels = configuration.GetSection("StageModels");
@@ -26,8 +26,8 @@ public static class StageModelsConfiguration
         var llmModel = stageModels["LlmModel"] is { Length: > 0 } tag ? tag : throw new InvalidOperationException("StageModels:LlmUrl needs StageModels:LlmModel.");
         var http = new HttpClient { BaseAddress = new Uri(llmUrl), Timeout = llmTimeout };
         var llm = new OllamaStageReader(http, llmModel);
-        AddPageJudge(services, stageModels, http, llmModel, servesJudgments);
-        var followUp = SecondLookReader(services, stageModels, http, llmModel);
+        if (JudgesPages(stageModels)) AddPageJudge(services, http, llmModel);
+        var followUp = AddsSecondLook(services, stageModels) ? new OllamaSecondLookReader(http, llmModel) : null;
         services.AddSingleton<IStageReader>(sp =>
         {
             var logger = sp.GetRequiredService<ILogger<LoggingStageReader>>();
@@ -39,12 +39,11 @@ public static class StageModelsConfiguration
 
     private static void AddObservers(IServiceCollection services)
     {
-        services.AddSingleton<StageReaderObserver>(sp =>
+        services.AddSingleton(sp =>
         {
             var (logger, clock) = (sp.GetRequiredService<ILogger<LoggingStageReader>>(), sp.GetRequiredService<TimeProvider>());
-            return reader => new LoggingStageReader(reader, logger, clock);
+            return new StageObservers(reader => new LoggingStageReader(reader, logger, clock), LoggingStageReader.ObserveCalls(logger, clock));
         });
-        services.AddSingleton<StageCallObserver>(sp => LoggingStageReader.ObserveCalls(sp.GetRequiredService<ILogger<LoggingStageReader>>(), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton(sp => LoggingStageReader.ObservePageJudgments(sp.GetRequiredService<ILogger<LoggingStageReader>>()));
     }
 
@@ -59,21 +58,25 @@ public static class StageModelsConfiguration
         return (llmTimeout, llmBudget);
     }
 
-    private static void AddPageJudge(IServiceCollection services, IConfigurationSection stageModels, HttpClient http, string llmModel, bool servesJudgments)
+    public static void RequireServedJudgmentVersion(this IConfiguration configuration)
     {
-        if (stageModels.GetValue<bool?>("PageJudgment") == false) return;
-        if (servesJudgments && OllamaPageJudge.VersionOf(llmModel).Length > PageJudgments.MaxVersionLength)
+        var stageModels = configuration.GetSection("StageModels");
+        if (stageModels["LlmUrl"] is { Length: > 0 } && JudgesPages(stageModels) && OllamaPageJudge.VersionOf(stageModels["LlmModel"]!).Length > PageJudgments.MaxVersionLength)
             throw new InvalidOperationException($"StageModels:LlmModel gives a page judgment version over {PageJudgments.MaxVersionLength} characters; name the model by a shorter tag, or set StageModels:PageJudgment to false.");
-        services.AddSingleton<IPageJudge>(sp =>
-            new OllamaPageJudge(http, llmModel, LoggingStageReader.ObservePageJudgeFailures(sp.GetRequiredService<ILogger<LoggingStageReader>>())));
     }
 
-    private static OllamaSecondLookReader? SecondLookReader(IServiceCollection services, IConfigurationSection stageModels, HttpClient http, string llmModel)
+    private static bool JudgesPages(IConfigurationSection stageModels) => stageModels.GetValue<bool?>("PageJudgment") != false;
+
+    private static void AddPageJudge(IServiceCollection services, HttpClient http, string llmModel) =>
+        services.AddSingleton<IPageJudge>(sp =>
+            new OllamaPageJudge(http, llmModel, LoggingStageReader.ObservePageJudgeFailures(sp.GetRequiredService<ILogger<LoggingStageReader>>())));
+
+    private static bool AddsSecondLook(IServiceCollection services, IConfigurationSection stageModels)
     {
         if (stageModels.GetValue<bool?>("SecondLook") == false || stageModels["ClassifierDirectory"] is not { Length: > 0 }
             || stageModels["EmbeddingDirectory"] is not { Length: > 0 } embeddingDirectory)
-            return null;
+            return false;
         services.AddSingleton<IStageEmbedding>(_ => new OnnxStageEmbedding(embeddingDirectory));
-        return new OllamaSecondLookReader(http, llmModel);
+        return true;
     }
 }

@@ -11,16 +11,16 @@ Where each task's code starts. The folder tree is the first map: a Context is a 
 | The bank's input files | `Infra/Cases/Txt/TxtCaseReader.cs`, a reader a file; a list Profile and its news `Infra/PartiesAndLists/Txt/ProfileExportReader.cs`; the HTML layout `Infra/SharedKernel/Html/HtmlExport.cs`; [spec](feature/extraction-and-normalization.md#file-layouts) |
 | Explanation | `Core/Cases/Explanation/ExplanationBuilder.cs` chooses each sentence; the wording is in `SummarySentences.cs` and `ComparisonWords.cs` beside it |
 | Evidence score | `Core/Cases/Scoring/ScoringRule.cs`; [spec](feature/scoring-rule.md) |
-| Case report | `Core/Cases/Report/CaseReport.cs` (content only; its wording in `CaseReport.Wording.cs`), the port `Services/Ports/ICaseReportSink.cs`, the sink `Infra/Cases/Report/Xlsx/XlsxReportSink.cs`, `Api/Cases/CaseReportEndpoints.cs`; [spec](feature/pipeline-api-and-batch.md#case-report) |
+| Case report | `Core/Cases/Report/CaseReport.cs` (content only; its wording in `CaseReport.Wording.cs` and `CaseReport.AboutWords.cs`), the port `Services/Ports/ICaseReportSink.cs`, the sink `Infra/Cases/Report/Xlsx/XlsxReportSink.cs`, `Api/Cases/CaseReportEndpoints.cs`; [spec](feature/pipeline-api-and-batch.md#case-report) |
 | Codes | `Core/Cases/Codes/CodeCatalog.cs` |
 
 ## Identity and lists
 
 | Task | Start with |
 |---|---|
-| Identity decision | `Core/IdentityAdjudication/DecisionOrder/IdentityDecisionPolicy.cs`, the rule order; the rules it asks are a folder each: `HardConflicts/`, `DirectMatches/`, `LegalPersons/`, `Stage3/`, `MatchWeights/`; what would change the decision `DecisionOrder/DecisionContrast.cs`; [rules](domain/identity-rules.md), [spec](feature/identity-adjudication.md) |
+| Identity decision | `Core/IdentityAdjudication/DecisionOrder/IdentityDecisionPolicy.cs`, then `PersonRecordDecision.cs` for a person record, the rule order; the rules it asks are a folder each: `HardConflicts/`, `DirectMatches/`, `LegalPersons/`, `Stage3/`, `MatchWeights/`; what would change the decision `DecisionOrder/DecisionContrast.cs`; [rules](domain/identity-rules.md), [spec](feature/identity-adjudication.md) |
 | A pair's evidence | `Core/IdentityAdjudication/PairEvidence/CandidatePair.cs` (the pair prepared once), `EvidenceBuilder.cs`, the texts read `PairTexts.cs`, the Profile's notes `PairNotes.cs` |
-| Match weight | `Core/IdentityAdjudication/MatchWeights/FellegiSunter.cs` with its default set in code; a file at `Identity:FellegiSunterParameters` overrides it, read by `Infra/IdentityAdjudication/MatchWeights/FellegiSunterParameterJson.cs`; [spec](feature/identity-adjudication.md#calibration-weight) |
+| Match weight | `Core/IdentityAdjudication/MatchWeights/FellegiSunter.cs`, its default set in `FellegiSunterParameters.cs`; a file at `Identity:FellegiSunterParameters` overrides it, read by `Infra/IdentityAdjudication/MatchWeights/FellegiSunterParameterJson.cs`; [spec](feature/identity-adjudication.md#calibration-weight) |
 | Common names | `Core/PartiesAndLists/NameStatistics/` (country profiles, estimate), the judgement numbers `Core/IdentityAdjudication/DirectMatches/NameFrequencyPolicy.cs` |
 | Finding candidates in the list | `Core/PartiesAndLists/Retrieval/ProfileIndex.cs`, the import `Services/PartiesAndLists/ListService.cs`; [spec](feature/identity-adjudication.md#retrieval-modes) |
 | Names, dates, addresses, documents | `Core/SharedKernel/Normalization/`, `Core/SharedKernel/Dates/PartialDate.cs`; [spec](feature/extraction-and-normalization.md) |

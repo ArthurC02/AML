@@ -15,6 +15,10 @@ quiet WarningsNotAsErrors
 quiet WarningsAsMessages
 id AML
 id AD0001
+id S104
+id S138
+
+off src/Aml.Core/Cases/Codes/CodeCatalog.cs S104 one table of every code, and no attribute reaches a file's first line
 
 attribute src/Aml.Infra/Persistence/SqliteDatabase.cs CA1001 the writer slot lives as long as the database and never creates a wait handle
 attribute src/Aml.Infra/PublicTextReading/Web/Fetch/Site.cs CA1001 the gates never create a wait handle; a dropped site's gates are left to the collector

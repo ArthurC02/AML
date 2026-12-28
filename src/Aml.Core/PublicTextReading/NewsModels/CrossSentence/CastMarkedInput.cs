@@ -22,7 +22,7 @@ internal sealed class CastMarkedInput(SentenceMarks marks, int[][] codes, Asking
             v.AddRange([.. prev, models.Separator]);
         }
         int seg = v.Count;
-        AppendBody(v, body, marks.Phase[j], models);
+        marks.AppendBody(v, body, j);
         return (named || (back > 0 && back <= j)) && !v.Contains(Open) ? null : ([.. v], seg);
     }
 
@@ -49,16 +49,10 @@ internal sealed class CastMarkedInput(SentenceMarks marks, int[][] codes, Asking
     {
         if (memo.TryGetValue((j, a), out var existing)) return existing;
         var spans = marks.Spans[j];
-        var (v, from) = spans.Aggregate((v: new List<int>(), from: 0), (acc, r) => Step(acc, r, spans, j, a));
-        v.AddRange(marks.Piece(j, from, marks.Lines[j].Length));
-        return memo[(j, a)] = [.. v];
+        return memo[(j, a)] = marks.Marked(j, spans, r => Coded(r, spans, a));
     }
 
-    private (List<int> v, int from) Step((List<int> v, int from) acc, PersonSpan r, PersonSpan[] spans, int j, int a)
-    {
-        if (r.Start < acc.from) return acc;
-        acc.v.AddRange(marks.Piece(j, acc.from, r.Start));
-        acc.v.AddRange(spans.Any(t => t.Start == r.Start && t.End == r.End && t.Person != r.Person) ? [OtherPerson] : r.Person == a ? [Open, .. codes[a], Close] : [OtherPerson, .. codes[r.Person]]);
-        return (acc.v, r.End);
-    }
+    private int[] Coded(PersonSpan r, PersonSpan[] spans, int a) =>
+        spans.Any(t => t.Start == r.Start && t.End == r.End && t.Person != r.Person) ? [OtherPerson]
+            : r.Person == a ? [Open, .. codes[a], Close] : [OtherPerson, .. codes[r.Person]];
 }

@@ -14,6 +14,9 @@ public sealed class OllamaPageJudge(HttpClient http, string model, Action<string
 
     private static readonly Dictionary<string, PageCategory> Categories = Names<PageCategory>();
     private static readonly Dictionary<string, PagePartyKind> Kinds = Names<PagePartyKind>();
+    private static readonly TokenLimits Limits = new(16384, 1024);
+
+    private readonly OllamaChat chat = new(http, model);
 
     public string Version { get; } = VersionOf(model);
 
@@ -24,28 +27,32 @@ public sealed class OllamaPageJudge(HttpClient http, string model, Action<string
         string reply;
         try
         {
-            reply = await OllamaChat.PostAsync(http, Body(text), timeout, "The language model did not judge the page in time", ct).ConfigureAwait(false);
+            reply = await chat.PostAsync(Body(text), timeout, "The language model did not judge the page in time", ct).ConfigureAwait(false);
         }
         catch (Exception e) when ((e is TimeoutException or HttpRequestException or IOException) && !ct.IsCancellationRequested)
         {
             failed?.Invoke(e.GetType().Name);
             return null;
         }
-        PageJudgeAnswer? answer;
-        try
-        {
-            answer = Parse(reply);
-        }
-        catch (InvalidDataException)
-        {
-            answer = null;
-        }
+        var answer = Readable(reply);
         if (answer is null) failed?.Invoke(nameof(InvalidDataException));
         return answer;
     }
 
+    private static PageJudgeAnswer? Readable(string reply)
+    {
+        try
+        {
+            return Parse(reply);
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
+    }
+
     internal JsonObject Body(string text) =>
-        OllamaChat.Body(model, OllamaChat.Fill(Prompt, ("TEXT", "| " + text.ReplaceLineEndings("\n| "))), Schema(), contextTokens: 16384, answerTokens: 1024);
+        chat.Body(OllamaChat.Fill(Prompt, ("TEXT", "| " + text.ReplaceLineEndings("\n| "))), Schema(), Limits);
 
     private static JsonObject Schema() => new()
     {
@@ -55,18 +62,15 @@ public sealed class OllamaPageJudge(HttpClient http, string model, Action<string
         {
             ["category"] = OllamaChat.Choice([.. Categories.Keys.Where(k => k != "NONE"), "NONE"]),
             ["organised"] = new JsonObject { ["type"] = "boolean" },
-            ["parties"] = new JsonObject
-            {
-                ["type"] = "array",
-                ["maxItems"] = PageJudgments.MaxParties,
-                ["items"] = new JsonObject
-                {
-                    ["type"] = "object",
-                    ["required"] = new JsonArray("name", "kind"),
-                    ["properties"] = new JsonObject { ["name"] = new JsonObject { ["type"] = "string" }, ["kind"] = OllamaChat.Choice(Kinds.Keys) },
-                },
-            },
+            ["parties"] = new JsonObject { ["type"] = "array", ["maxItems"] = PageJudgments.MaxParties, ["items"] = PartySchema() },
         },
+    };
+
+    private static JsonObject PartySchema() => new()
+    {
+        ["type"] = "object",
+        ["required"] = new JsonArray("name", "kind"),
+        ["properties"] = new JsonObject { ["name"] = new JsonObject { ["type"] = "string" }, ["kind"] = OllamaChat.Choice(Kinds.Keys) },
     };
 
     internal static PageJudgeAnswer? Parse(string reply)

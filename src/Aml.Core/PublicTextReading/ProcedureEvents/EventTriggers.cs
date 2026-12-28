@@ -11,19 +11,12 @@ internal static partial class EventTriggers
     {
         var found = Triggers.SelectMany(t => t.Pattern.Matches(clause).Take(MaxTriggers).Select(m => (t.Type, m))).OrderBy(x => x.m.Index);
         var placed = new List<(NewsEventType Type, Match Match)>();
-        var end = 0;
-        foreach (var trigger in found) end = Place(clause, trigger, end, placed);
+        foreach (var trigger in found.Where(t => placed.Count == 0 || t.m.Index >= End(placed[^1].Match))) placed.Add(trigger);
+        placed.RemoveAll(t => t.Type == NewsEventType.Indictment && End(t.Match) < clause.Length && clause[End(t.Match)] == EventWords.DocumentMark);
         return placed;
     }
 
-    private static int Place(string clause, (NewsEventType Type, Match Match) trigger, int end, List<(NewsEventType Type, Match Match)> placed)
-    {
-        var (type, m) = trigger;
-        if (m.Index < end) return end;
-        var after = m.Index + m.Length;
-        if (!(type == NewsEventType.Indictment && after < clause.Length && clause[after] == EventWords.DocumentMark)) placed.Add(trigger);
-        return after;
-    }
+    private static int End(Match m) => m.Index + m.Length;
 
     private static readonly (NewsEventType Type, Regex Pattern)[] Triggers =
     [

@@ -24,7 +24,7 @@ public sealed class DocumentFirmBoundaryTests : ServiceTestBase
         [new("王大明", PagePartyKind.Person), new("鼎盛資產管理公司", PagePartyKind.Firm), new("宏遠投資股份有限公司", PagePartyKind.Firm)], "test:0123456789ab");
 
     private static readonly DocumentRecord Record = new(DocumentId, Url, DocumentStatus.Read, new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero), null, Url,
-        "text/html", "吸金案起訴", new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero), "C0FFEE", Text, DocumentReadings.Read(DocumentId, Text, null, []).Persons, [],
+        "text/html", "吸金案起訴", new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero), "C0FFEE", Text, DocumentReadings.Read(new(DocumentId, Text), null, []).Persons, [],
         PageJudgment: Judgment);
 
     private static CaseInput Input(string company) =>
@@ -48,7 +48,8 @@ public sealed class DocumentFirmBoundaryTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
         var platform = Platform();
-        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReadings: new PlatformNewsStageReadings(PlatformStub.Client(platform), TimeSpan.FromSeconds(30), clock, PlatformStub.KnownCode));
+        var service = TestCases.Service(_cases, clock, TestCases.Reading(
+            new PlatformNewsStageReadings(new(PlatformStub.Client(platform), TimeSpan.FromSeconds(30), clock), PlatformStub.KnownCode)));
         await service.CreateAsync($"s-{caseId}", new TriggerEventId($"e-{caseId}"), Input(company), ct, caseId: caseId);
         var (request, body) = Assert.Single(platform.Sent);
         var hits = (await _cases.GetAnalysisAsync(caseId, 1, ct))!.Result.Hits.Select(h => h.Profile.ProfileKey.ToString()).ToList();

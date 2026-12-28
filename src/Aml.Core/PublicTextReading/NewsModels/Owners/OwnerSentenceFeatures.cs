@@ -10,11 +10,11 @@ internal static class OwnerSentenceFeatures
     private const int Width = 13, NoTrigger = 9999, NearTrigger = 12, FarTrigger = 40;
     private const int NotALine = -10000, NoPlace = 10000;
 
-    internal static float[] Of(OwnerFeatures reading, OwnerView v, int k, LoggedAnswer[] records)
+    internal static float[] Of(OwnerView v, int k, LoggedAnswer[] records)
     {
         var best = records.MaxBy(q => q.Probabilities[k]);
         if (best == null) return new float[Width];
-        var a = v.Who;
+        var (reading, a) = (v.Reading, v.Who);
         var kind = new EventLabel(k).Kind;
         var s = best.Sentence;
         var other = reading.ByLine[s].Where(o => o != a).ToArray();

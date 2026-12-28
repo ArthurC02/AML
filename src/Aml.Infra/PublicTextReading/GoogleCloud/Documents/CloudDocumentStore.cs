@@ -6,6 +6,7 @@ using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.GoogleCloud;
 using Aml.Services.Ports;
+using static Aml.Infra.PublicTextReading.GoogleCloud.Documents.DocumentObjects;
 
 namespace Aml.Infra.PublicTextReading.GoogleCloud.Documents;
 
@@ -20,8 +21,6 @@ public sealed class CloudDocumentStore(GoogleApi api, CloudDocumentSettings sett
     private const string PendingPrefix = "pending/";
     private const string JudgmentMark = "judgment-";
     private const string TransientPrefix = "transient/";
-
-    private sealed record DocumentObject(DocumentRecord Record, bool Transient, JobId JobId, BatchId BatchId, long Marker = 0, DateTimeOffset? FactsAt = null, DateTimeOffset? LastRequestedAt = null);
 
     private sealed record Held(DocumentObject Object, long Generation);
 
@@ -38,25 +37,9 @@ public sealed class CloudDocumentStore(GoogleApi api, CloudDocumentSettings sett
 
     private static string MarkerName(DocumentTaskOrder order) => PendingPrefix + (order.Judgment ? JudgmentMark : "") + order.DocumentId;
 
-    private static DocumentTaskOrder Order(DocumentObject o) => new(o.Record.DocumentId, o.Marker, o.Record.JudgmentId is not null);
-
     private static string Time(DateTimeOffset at) => at.UtcDateTime.ToString("yyyyMMdd'T'HHmmssfffffff", CultureInfo.InvariantCulture);
 
     private static string TransientName(DocumentObject o) => $"{TransientPrefix}{Time(o.LastRequestedAt!.Value)}-{o.Record.DocumentId}";
-
-    private static bool Pending(DocumentObject o) => o.Record.Status == DocumentStatus.Pending;
-
-    private static bool FactsDue(DocumentObject o) => o is { Transient: false, FactsAt: null, Record.Status: DocumentStatus.Read };
-
-    private static bool Withdrawn(DocumentObject o) => o.Record is { Status: DocumentStatus.Refused, Problem: JudgmentProblems.Withdrawn };
-
-    private static bool Unfinished(DocumentObject o) => Pending(o) || FactsDue(o) || Withdrawn(o);
-
-    private static DocumentUnderJob UnderJob(DocumentObject o) => new(o.Record, o.JobId, o.BatchId);
-
-    private static DocumentReceipt Receipt(DocumentObject o) => new(o.Record.DocumentId, o.Record.Url, o.Record.Status, o.Record.RequestedAt, o.Record.Problem, o.Record.FetchedAt);
-
-    private static StoredDocument Stored(DocumentObject o) => new(Receipt(o), !o.Transient);
 
     private static async Task<IReadOnlyList<TResult>> EachAsync<T, TResult>(IEnumerable<T> items, Func<T, Task<TResult>> one, CancellationToken ct)
     {
@@ -100,8 +83,7 @@ public sealed class CloudDocumentStore(GoogleApi api, CloudDocumentSettings sett
         if (change(current?.Object) is not { } next) return (current, false);
         var started = clock.GetUtcNow();
         var marked = await MarkAsync(next, current?.Object, ct).ConfigureAwait(false);
-        var written = await bucket.WriteAsync(DocumentName(id), JsonSerializer.SerializeToUtf8Bytes(marked, Json), current?.Generation ?? 0, ct,
-            customTime: marked.LastRequestedAt).ConfigureAwait(false);
+        var written = await bucket.WriteAsync(new(DocumentName(id), JsonSerializer.SerializeToUtf8Bytes(marked, Json), marked.LastRequestedAt), current?.Generation ?? 0, ct).ConfigureAwait(false);
         if (written is not { } generation) return null;
         if (marked.Marker != next.Marker && clock.GetUtcNow() - started >= IDocumentTasks.StrandedAfter) marked = await MarkAsync(next, current?.Object, ct).ConfigureAwait(false);
         return (new Held(marked, generation), true);
@@ -110,19 +92,19 @@ public sealed class CloudDocumentStore(GoogleApi api, CloudDocumentSettings sett
     private async Task<DocumentObject> MarkAsync(DocumentObject next, DocumentObject? current, CancellationToken ct)
     {
         if (next.Transient && next.LastRequestedAt != current?.LastRequestedAt)
-            await bucket.WriteAsync(TransientName(next), [], over: null, ct).ConfigureAwait(false);
+            await bucket.WriteAsync(new(TransientName(next), []), over: null, ct).ConfigureAwait(false);
         return next.Marker == 0 && Unfinished(next)
-            ? next with { Marker = (await bucket.WriteAsync(MarkerName(Order(next)), [], over: null, ct).ConfigureAwait(false))!.Value }
+            ? next with { Marker = (await bucket.WriteAsync(new(MarkerName(Order(next)), []), over: null, ct).ConfigureAwait(false))!.Value }
             : next;
     }
 
     private Task<bool> QueueTaskAsync(DocumentTaskOrder order, CancellationToken ct) =>
         (queue ?? throw new InvalidOperationException("GoogleCloud:Tasks:Queue is not set: this service makes no document tasks.")).CreateAsync(order, ct);
 
-    public async Task<IReadOnlyList<StoredDocument>> SubmittedAsync(IReadOnlyList<DocumentId> documentIds, bool transient, DateTimeOffset now, DateTimeOffset before, CancellationToken ct)
+    public async Task<IReadOnlyList<StoredDocument>> SubmittedAsync(IReadOnlyList<DocumentId> documentIds, bool transient, TransientPeriod period, CancellationToken ct)
     {
-        await RemoveExpiredAsync(before, ct).ConfigureAwait(false);
-        return await PartsAsync(documentIds, id => transient ? RequestAgainAsync(id, now, ct) : KeepAsync(id, ct), Stored, ct).ConfigureAwait(false);
+        await RemoveExpiredAsync(period.ExpiredBefore, ct).ConfigureAwait(false);
+        return await PartsAsync(documentIds, id => transient ? RequestAgainAsync(id, period.Now, ct) : KeepAsync(id, ct), Stored, ct).ConfigureAwait(false);
     }
 
     private async Task<Held?> RequestAgainAsync(DocumentId id, DateTimeOffset now, CancellationToken ct) =>
@@ -135,24 +117,15 @@ public sealed class CloudDocumentStore(GoogleApi api, CloudDocumentSettings sett
         return document;
     }
 
-    private static DocumentObject? Kept(DocumentObject? current) =>
-        current is { Transient: true } ? current with { Transient = false, LastRequestedAt = null, Marker = Pending(current) ? current.Marker : 0 } : null;
-
     public Task<IReadOnlyList<DocumentReceipt>> QueueAsync(IReadOnlyList<(DocumentReceipt Document, NewJob Job)> documents, bool transient, CancellationToken ct) =>
         EachAsync(documents, async p =>
         {
-            var document = (await ChangeAsync(p.Document.DocumentId, current => Queued(current, p.Document, p.Job, transient), ct).ConfigureAwait(false)).Document!.Object;
+            var (id, url, at) = (p.Document.DocumentId, p.Document.Url, p.Document.RequestedAt);
+            var asked = new DocumentObject(new DocumentRecord(id, url, DocumentStatus.Pending, at), transient, p.Job.JobId, p.Job.BatchId, LastRequestedAt: transient ? at : null);
+            var document = (await ChangeAsync(id, current => Queued(current, asked), ct).ConfigureAwait(false)).Document!.Object;
             if (Unfinished(document)) await QueueTaskAsync(Order(document), ct).ConfigureAwait(false);
-            return document.Record is { Status: DocumentStatus.Pending } marked && marked.RequestedAt == p.Document.RequestedAt ? p.Document : Receipt(document);
+            return document.Record is { Status: DocumentStatus.Pending } marked && marked.RequestedAt == at ? p.Document : Receipt(document);
         }, ct);
-
-    private static DocumentObject? Queued(DocumentObject? current, DocumentReceipt document, NewJob job, bool transient) => current switch
-    {
-        null => new DocumentObject(new DocumentRecord(document.DocumentId, document.Url, DocumentStatus.Pending, document.RequestedAt), transient, job.JobId, job.BatchId, LastRequestedAt: transient ? document.RequestedAt : null),
-        _ when current.JobId == job.JobId => transient ? null : Kept(current),
-        _ => new DocumentObject(current.Record with { Status = DocumentStatus.Pending, Problem = null, RequestedAt = document.RequestedAt }, current.Transient && transient, job.JobId, job.BatchId,
-            LastRequestedAt: current.Transient && transient ? document.RequestedAt : null),
-    };
 
     public async Task<int> QueueAsync(IReadOnlyList<JudgmentRequest> judgments, DateTimeOffset changedBefore, CancellationToken ct) =>
         (await EachAsync(judgments, async judgment =>
@@ -161,17 +134,6 @@ public sealed class CloudDocumentStore(GoogleApi api, CloudDocumentSettings sett
             if (Unfinished(document)) await QueueTaskAsync(Order(document), ct).ConfigureAwait(false);
             return Pending(document);
         }, ct).ConfigureAwait(false)).Count(pending => pending);
-
-    private static DocumentObject? Queued(DocumentObject? current, JudgmentRequest judgment, DateTimeOffset changedBefore)
-    {
-        var (id, url, status, at) = (judgment.Document.DocumentId, judgment.Document.Url, DocumentStatus.Pending, judgment.Document.RequestedAt);
-        return current switch
-        {
-            null => new DocumentObject(new DocumentRecord(id, url, status, at, JudgmentId: judgment.Id), Transient: false, judgment.Job.JobId, judgment.Job.BatchId),
-            _ when Pending(current) || (current.Record.Status != DocumentStatus.Failed && current.Record.FetchedAt >= changedBefore) => null,
-            _ => new DocumentObject(current.Record with { Url = url, Status = status, Problem = null, RequestedAt = at }, Transient: false, judgment.Job.JobId, judgment.Job.BatchId),
-        };
-    }
 
     public async Task<IReadOnlyList<JudgmentStanding>> StandingAsync(IReadOnlyList<JudgmentId> judgments, CancellationToken ct)
     {
@@ -183,23 +145,8 @@ public sealed class CloudDocumentStore(GoogleApi api, CloudDocumentSettings sett
         }, ct).ConfigureAwait(false);
     }
 
-    private static JudgmentStanding Standing(JudgmentId id, DocumentObject? document) => document switch
-    {
-        null => new(id, JudgmentState.Settled, default),
-        _ when Unfinished(document) => new(id, JudgmentState.Waiting, document.Record.RequestedAt),
-        { Record.Status: DocumentStatus.Read } => new(id, JudgmentState.Settled, default),
-        _ => new(id, JudgmentState.Unread, document.Record.FetchedAt!.Value),
-    };
-
     public async Task<bool> SaveAsync(DocumentUnderJob stored, CancellationToken ct) =>
         (await ChangeAsync(stored.Record.DocumentId, current => Saved(current, stored), ct).ConfigureAwait(false)).Written;
-
-    private static DocumentObject? Saved(DocumentObject? current, DocumentUnderJob stored) =>
-        current is null || current.JobId != stored.JobId || current.Record.RequestedAt != stored.Record.RequestedAt || current.Record.Status is DocumentStatus.Read or DocumentStatus.Refused ? null
-            : current with { Record = stored.Record with { Url = current.Record.Url, FetchedAt = After(current, stored.Record.FetchedAt) }, Marker = Pending(current) ? current.Marker : 0 };
-
-    private static DateTimeOffset? After(DocumentObject earlier, DateTimeOffset? now) =>
-        earlier.Record.FetchedAt?.AddMicroseconds(1) is { } next && next > now ? next : now;
 
     private static DocumentId? IdAtEnd(string marker) => marker.Length > 64 && DocumentId.TryParse(marker[^64..], out var id) ? id : null;
 
@@ -233,7 +180,7 @@ public sealed class CloudDocumentStore(GoogleApi api, CloudDocumentSettings sett
     }
 
     public async Task<int> QueueStrandedAsync(DateTimeOffset before, Func<DocumentReceipt, NewJob> job, CancellationToken ct) =>
-        (await SweepAsync(before, DateTimeOffset.MinValue, DateTimeOffset.MinValue, "", ct).ConfigureAwait(false)).Queued;
+        (await SweepAsync(new(before, DateTimeOffset.MinValue, DateTimeOffset.MinValue), "", ct).ConfigureAwait(false)).Queued;
 
     public async Task<DocumentProgress> ClaimAsync(DocumentTaskOrder order, CancellationToken ct)
     {
@@ -268,8 +215,9 @@ public sealed class CloudDocumentStore(GoogleApi api, CloudDocumentSettings sett
             await bucket.DeleteAsync(MarkerName(order), order.Marker, ct).ConfigureAwait(false);
     }
 
-    public async Task<DocumentSweep> SweepAsync(DateTimeOffset markedBefore, DateTimeOffset givenUpBefore, DateTimeOffset requestedBefore, string problem, CancellationToken ct)
+    public async Task<DocumentSweep> SweepAsync(SweepCutoffs cutoffs, string problem, CancellationToken ct)
     {
+        var (markedBefore, givenUpBefore, requestedBefore) = cutoffs;
         var strays = await RemoveExpiredAsync(requestedBefore, ct).ConfigureAwait(false);
         var listed = (await bucket.ListAsync(PendingPrefix, endName: null, ct).ConfigureAwait(false)).ToLookup(m => IdAtEnd(m.Name) is not null);
         var swept = await EachAsync(listed[true].Where(m => m.CreatedAt <= markedBefore), marker =>

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 using Aml.Core.SharedKernel.TextCleaning;
@@ -10,44 +9,30 @@ namespace Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
 public sealed class OnnxNewsModel : INewsModel, IDisposable
 {
-    private readonly InferenceSession ner, ev;
+    private readonly ModelPair pair;
     private readonly BertWordPiece tokenizer;
-    private readonly string[] tags, eventLabels;
+    private readonly string[] eventLabels;
     private readonly NerReader reader;
     private readonly InferenceSession? documentRoles, eventContext;
     private readonly OnnxEventEvidence? evidence;
-    private readonly int eventHiddenSize, eventContextVersion, eventCaptionVersion;
+    private readonly int eventCaptionVersion;
 
     public OnnxNewsModel(string directory, string? evidenceDirectory = null)
     {
-        using var eventConfig = JsonDocument.Parse(File.ReadAllText(NewsModelDirectory.EventFile(directory, "config.json")));
-        var evRoot = eventConfig.RootElement;
-        eventCaptionVersion = NewsModelDirectory.CaptionVersion(evRoot);
-        if (evidenceDirectory is not null && (eventCaptionVersion != 0 || NewsModelDirectory.Enabled(evRoot, "aml_event_document_context")))
+        var eventConfig = NewsModelDirectory.Config(NewsModelDirectory.EventFile(directory, "config.json"));
+        eventCaptionVersion = NewsModelDirectory.CaptionVersion(eventConfig);
+        if (evidenceDirectory is not null && (eventCaptionVersion != 0 || NewsModelDirectory.Enabled(eventConfig, "aml_event_document_context")))
             throw new InvalidDataException("Paired evidence needs an event model that reads sentences alone");
-        var options = EncoderSession.Options();
-        var pair = EncoderSession.OpenAll<InferenceSession>([
-            () => new(NewsModelDirectory.NerFile(directory, NewsModelDirectory.Model), options),
-            () => new(NewsModelDirectory.EventFile(directory, NewsModelDirectory.Model), options)]);
-        (ner, ev) = (pair[0], pair[1]);
+        tokenizer = new BertWordPiece(NewsModelDirectory.NerFile(directory, "vocab.txt"));
+        eventLabels = NewsModelDirectory.Labels(NewsModelDirectory.EventFile(directory, "config.json"));
+        pair = NewsModelDirectory.Open(directory, eventConfig);
+        reader = new NerReader(pair.Ner, tokenizer, pair.Tags.Length);
         try
         {
-            tokenizer = new BertWordPiece(NewsModelDirectory.NerFile(directory, "vocab.txt"));
-            tags = NewsModelDirectory.Labels(NewsModelDirectory.NerFile(directory, "config.json"));
-            using var nerConfig = JsonDocument.Parse(File.ReadAllText(NewsModelDirectory.NerFile(directory, "config.json")));
-            var nerRoot = nerConfig.RootElement;
-            var nerAsciiLower = NewsModelDirectory.Enabled(nerRoot, "aml_ner_ascii_lower");
-            var hashes = (Ner: NewsModelDirectory.CompleteHash(NewsModelDirectory.NerFile(directory, NewsModelDirectory.Model)),
-                Event: NewsModelDirectory.CompleteHash(NewsModelDirectory.EventFile(directory, NewsModelDirectory.Model)));
-            var opened = new ModelPair(directory, nerRoot, evRoot, tags, ner, ev, options, hashes);
-            (documentRoles, var hiddenSize) = NewsModelDirectory.Enabled(nerRoot, "aml_ner_document_roles")
-                ? NewsModelDirectory.LoadDocumentRoles(opened) : (null, 0);
-            eventLabels = NewsModelDirectory.Labels(NewsModelDirectory.EventFile(directory, "config.json"));
-            (eventContext, eventContextVersion, hiddenSize, eventHiddenSize) = NewsModelDirectory.Enabled(evRoot, "aml_event_document_context")
-                ? NewsModelDirectory.LoadEventContext(opened) : (null, 0, hiddenSize, 0);
-            reader = new NerReader(ner, tokenizer, tags.Length, hiddenSize, nerAsciiLower);
-            evidence = evidenceDirectory is null ? null : new OnnxEventEvidence(evidenceDirectory, hashes, tokenizer);
-            Version = NewsModelDirectory.ModelVersion(opened) + (evidence is null ? "" : $" evidence:{evidence.Version}");
+            documentRoles = NewsModelDirectory.DocumentRoles(pair);
+            eventContext = NewsModelDirectory.EventContext(pair);
+            evidence = evidenceDirectory is null ? null : new OnnxEventEvidence(evidenceDirectory, pair.Hashes, tokenizer);
+            Version = NewsModelDirectory.ModelVersion(pair) + (evidence is null ? "" : $" evidence:{evidence.Version}");
         }
         catch
         {
@@ -66,10 +51,11 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
 
     public IReadOnlyList<TaggedSpan> Tag(string text)
     {
-        var (tokens, probs, hidden) = reader.Read(text, documentRoles is not null);
+        var states = reader.Read(Folded(text), documentRoles is null ? 0 : NewsModelDirectory.HiddenSize(pair.NerRoot));
+        var tokens = states.Tokens;
         if (tokens.Count == 0) return [];
-        if (hidden is not null) DocumentRoles.Apply(documentRoles!, TextFolding.NfkcKeepingLength(text), tokens, probs, hidden, tags);
-        return NerTags.Spans(NerTags.Decode(probs, tags))
+        if (documentRoles is not null) DocumentRoles.Apply(documentRoles, DocumentRoles.Groups(TextFolding.NfkcKeepingLength(text), states, pair.Tags), states);
+        return NerTags.Spans(NerTags.Decode(states.Probabilities, pair.Tags))
             .Select(x => new TaggedSpan(tokens[x.From].Start, tokens[x.To - 1].End - tokens[x.From].Start, x.Role)).ToList();
     }
 
@@ -90,37 +76,37 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
 
     private Dictionary<string, float> EventFromSentence(string mention, string sentence, string? caption)
     {
-        var (ids, types) = EventQuery.Input(tokenizer, mention, sentence);
-        if (eventCaptionVersion == 1) (ids, types) = EventQuery.CaptionObservation(ids, types, caption, mention);
-        var logits = EncoderSession.Run(ev, ids, types);
+        var query = EventQuery.Input(tokenizer, mention, sentence);
+        if (eventCaptionVersion == 1) query = EventQuery.CaptionObservation(query, caption, mention);
+        var logits = EncoderSession.Run(pair.Ev, query);
         return EventProbabilities(i => logits[i]);
     }
 
     private List<IReadOnlyDictionary<string, float>> EventsInDocument(string text, IReadOnlyList<(string Mention, string Sentence)> pairs)
     {
         if (pairs.Count == 0) return [];
-        var (tokens, probabilities, hidden) = reader.Read(text, true);
-        var document = new EncodedDocument(TextFolding.NfkcKeepingLength(text), tokens, probabilities, hidden!);
-        return pairs.Select(pair => (IReadOnlyDictionary<string, float>)EventInDocument(pair.Mention, pair.Sentence, document)).ToList();
+        var document = new EncodedDocument(TextFolding.NfkcKeepingLength(text), reader.Read(Folded(text), NewsModelDirectory.HiddenSize(pair.NerRoot)));
+        return pairs.Select(p => (IReadOnlyDictionary<string, float>)EventInDocument(p.Mention, p.Sentence, document)).ToList();
     }
 
     private Dictionary<string, float> EventInDocument(string rawMention, string sentence, EncodedDocument document)
     {
         var mention = TextFolding.NfkcKeepingLength(rawMention);
-        var values = QueryAnchors.Anchored(eventContextVersion, document.ContextsOf(mention), document.Normalized, mention, sentence);
-        var (ids, types) = EventQuery.Input(tokenizer, rawMention, sentence);
-        var logits = EncoderSession.Run(ev, ids, types, out var pooled, "pooled");
-        if (pooled is null || pooled.Length != eventHiddenSize) throw new InvalidDataException("Invalid event query representation");
+        var version = NewsModelDirectory.ContextVersion(pair.EvRoot);
+        var values = document.ContextsOf(mention);
+        if (version >= 2) values = QueryAnchors.WithAnchors(values, QueryAnchors.EventAnchors(document.Normalized, mention, sentence));
+        var (logits, pooled) = EncoderSession.RunWithState(pair.Ev, EventQuery.Input(tokenizer, rawMention, sentence), "pooled");
+        if (pooled is null || pooled.Length != NewsModelDirectory.HiddenSize(pair.EvRoot)) throw new InvalidDataException("Invalid event query representation");
         var bias = ContextBias(pooled, values);
         if (bias.Length != eventLabels.Length || logits.Length != eventLabels.Length || bias.Any(v => !float.IsFinite(v))) throw new InvalidDataException("Invalid event context logits");
-        return EventProbabilities(i => eventContextVersion == 3 ? bias[i] : logits[i] + bias[i]);
+        return EventProbabilities(i => version == 3 ? bias[i] : logits[i] + bias[i]);
     }
 
     private float[] ContextBias(float[] pooled, float[,] values)
     {
         var mask = Enumerable.Repeat(1f, values.GetLength(0)).ToArray();
         using var result = eventContext!.Run([
-            NamedOnnxValue.CreateFromTensor("query", new DenseTensor<float>(pooled, new[] { 1, eventHiddenSize })),
+            NamedOnnxValue.CreateFromTensor("query", new DenseTensor<float>(pooled, new[] { 1, pooled.Length })),
             NamedOnnxValue.CreateFromTensor("contexts", new DenseTensor<float>(values.Cast<float>().ToArray(), new[] { 1, values.GetLength(0), values.GetLength(1) })),
             NamedOnnxValue.CreateFromTensor("mask", new DenseTensor<float>(mask, new[] { 1, mask.Length }))]);
         return result[0].AsEnumerable<float>().ToArray();
@@ -131,12 +117,14 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
 
     public void Dispose()
     {
-        ner.Dispose();
-        ev.Dispose();
+        pair.Ner.Dispose();
+        pair.Ev.Dispose();
         documentRoles?.Dispose();
         eventContext?.Dispose();
         evidence?.Dispose();
     }
 
-    internal List<BertWordPiece.Token> Tokens(string text) => reader.Tokens(text);
+    internal List<BertWordPiece.Token> Tokens(string text) => tokenizer.Encode(Folded(text));
+
+    private string Folded(string text) => TextFolding.NfkcKeepingLength(text, NewsModelDirectory.Enabled(pair.NerRoot, "aml_ner_ascii_lower"));
 }

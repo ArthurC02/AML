@@ -58,7 +58,7 @@ public sealed class JobWorkerPollTests
 
         public int FailingClaims { get; init; }
 
-        public Task<IReadOnlyList<ClaimedJob>> ClaimAsync(string leaseOwner, int take, DateTimeOffset now, DateTimeOffset leaseExpiry, CancellationToken ct) =>
+        public Task<IReadOnlyList<ClaimedJob>> ClaimAsync(string leaseOwner, int take, LeaseTerm term, CancellationToken ct) =>
             Interlocked.Increment(ref _claims) <= FailingClaims
                 ? Task.FromException<IReadOnlyList<ClaimedJob>>(new InvalidOperationException("the job table cannot be read"))
                 : Task.FromResult<IReadOnlyList<ClaimedJob>>([]);
@@ -67,17 +67,13 @@ public sealed class JobWorkerPollTests
             Task.FromResult((0, 0));
 
         public Task<IReadOnlyList<JobId>> EnqueueAsync(IReadOnlyList<NewJob> jobs, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
-        public Task<bool> RenewLeaseAsync(JobId jobId, string leaseOwner, DateTimeOffset leaseExpiry, CancellationToken ct) => throw new NotSupportedException();
-        public Task<bool> CompleteAsync(JobId jobId, string leaseOwner, CaseId? caseId, int? revision, DateTimeOffset now, CancellationToken ct) =>
+        public Task<bool> RenewLeaseAsync(JobLease lease, DateTimeOffset until, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> CompleteAsync(JobLease lease, JobResult result, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> FailAsync(JobLease lease, JobFailure failure, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> DeferAsync(JobLease lease, string errorCode, DateTimeOffset nextAttemptAt, CancellationToken ct) => throw new NotSupportedException();
+        public Task<JobStatus?> ReleaseAsync(JobLease lease, JobLimits limits, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<JobItem>> ListItemsAsync(BatchId batchId, CancellationToken ct, IReadOnlyCollection<JobStatus>? statuses = null, PageAsked? page = null) =>
             throw new NotSupportedException();
-        public Task<bool> FailAsync(JobId jobId, string leaseOwner, bool deadLetter, string errorCode, DateTimeOffset nextAttemptAt, DateTimeOffset now, CancellationToken ct) =>
-            throw new NotSupportedException();
-        public Task<bool> DeferAsync(JobId jobId, string leaseOwner, string errorCode, DateTimeOffset nextAttemptAt, CancellationToken ct) =>
-            throw new NotSupportedException();
-        public Task<JobStatus?> ReleaseAsync(JobId jobId, string leaseOwner, int maxReleases, int maxAttempts, DateTimeOffset now, CancellationToken ct) =>
-            throw new NotSupportedException();
-        public Task<IReadOnlyList<JobItem>> ListItemsAsync(BatchId batchId, CancellationToken ct, IReadOnlyCollection<JobStatus>? statuses = null,
-            (DateTimeOffset At, string Id)? after = null, int limit = int.MaxValue) => throw new NotSupportedException();
         public Task<IReadOnlyDictionary<JobStatus, int>> CountsAsync(BatchId batchId, CancellationToken ct) => throw new NotSupportedException();
         public Task<(BatchId? BatchId, JobItem Item)?> GetByKeyAsync(IdempotencyKey idempotencyKey, CancellationToken ct) => throw new NotSupportedException();
         public Task<int> RerunAsync(BatchId batchId, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();

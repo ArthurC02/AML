@@ -1,3 +1,4 @@
+using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
@@ -18,7 +19,10 @@ internal static class ParticipantInputs
     }
 
     internal static EventRoster Roster(string text, TaggedEntity[] entities, List<Question>? questions = null, List<IReadOnlyDictionary<string, float>>? answers = null) =>
-        new(text, entities, Sentences(text), questions ?? [], answers ?? [], false, [.. entities.Select(_ => false)], false);
+        new(new(text), entities, Sentences(text), questions ?? [], answers ?? [], false, [.. entities.Select(_ => false)], false, []);
+
+    internal static PairedModels Models(FakeEventEvidence evidence) =>
+        new(new FakeNewsModel(new Dictionary<string, string>()) { EventInputFits = (_, _) => true, EventEvidence = evidence }, EvidenceBounds.Default);
 
     internal static SentencePositions Positions(EventRoster roster) => SentencePositions.Of(roster.Text, roster.Sentences, Characters(roster.Text))!;
 

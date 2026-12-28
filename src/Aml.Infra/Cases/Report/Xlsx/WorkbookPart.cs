@@ -10,6 +10,13 @@ internal static class WorkbookPart
     {
         x.WriteStartElement("workbook", Main);
         x.WriteAttributeString("xmlns", "r", null, Relationships);
+        Sheets(x, sheets);
+        FilterRanges(x, sheets);
+        x.WriteEndElement();
+    }
+
+    private static void Sheets(XmlWriter x, IReadOnlyList<Sheet> sheets)
+    {
         x.WriteStartElement("sheets", Main);
         for (var i = 0; i < sheets.Count; i++)
         {
@@ -20,6 +27,10 @@ internal static class WorkbookPart
             x.WriteEndElement();
         }
         x.WriteEndElement();
+    }
+
+    private static void FilterRanges(XmlWriter x, IReadOnlyList<Sheet> sheets)
+    {
         x.WriteStartElement("definedNames", Main);
         for (var i = 0; i < sheets.Count; i++)
         {
@@ -30,7 +41,6 @@ internal static class WorkbookPart
             x.WriteString($"'{sheets[i].Name.Replace("'", "''", StringComparison.Ordinal)}'!{CellReference.Absolute(CellReference.Range(sheets[i]))}");
             x.WriteEndElement();
         }
-        x.WriteEndElement();
         x.WriteEndElement();
     }
 }

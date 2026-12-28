@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -6,47 +5,29 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace Aml.Analyzers;
 
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class DecidingNamesAnalyzer : DiagnosticAnalyzer
+public sealed class DecidingNamesAnalyzer() : RepositoryAnalyzer("AML0008", "No deciding namespace named")
 {
-    public const string Id = "AML0008";
-    public const string RuleFileName = "deciding-names.txt";
-    private static readonly DiagnosticDescriptor Rule = Report.Rule(Id, "No deciding namespace named");
+    private const string RuleFileName = "deciding-names.txt";
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule);
-
-    public override void Initialize(AnalysisContext context)
+    protected override IEnumerable<Finding> Findings(Repository repo)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.RegisterCompilationAction(Report.Guarded(Rule, Analyze));
+        if (!repo.IsCore && !repo.HasRules(RuleFileName)) return [];
+        var rules = repo.Rules(RuleFileName);
+        var rows = rules.Rows.Select(r => (Row: r, Prefix: rules.Fields(r, 2)[0], Name: r.Fields[1])).ToList();
+        var own = rows.Where(r => repo.InProject(r.Prefix)).ToList();
+        return rows.Where(r => repo.IsCore && repo.InNoProject(r.Prefix)).Select(r => (r.Row, $"no project under src/ holds {r.Prefix}"))
+            .Concat(rows.Where(r => repo.IsCore && !repo.HasNamespace("Aml.Core." + r.Name)).Select(r => (r.Row, $"Aml.Core.{r.Name} is no namespace of Aml.Core")))
+            .Concat(own.Where(r => repo.MissingFolder(r.Prefix) && !repo.Files(r.Prefix, ".csproj").Any()).Select(r => (r.Row, $"{r.Prefix} holds no compiled file")))
+            .Select(r => (rules.At(r.Row), $"{RuleFileName}: {r.Item2}"))
+            .Concat(own.SelectMany(r => Named(repo, r.Prefix, r.Name)));
     }
 
-    public static Regex Pattern(string name) => new($@"(?<![\w.@])(?:global\s*::\s*)?(?:@?Aml\s*\.\s*)?@?Core\s*\.\s*@?{name.Replace(".", @"\s*\.\s*@?")}\b");
-
-    private static void Analyze(CompilationAnalysisContext context, Repository repo)
+    private static IEnumerable<Finding> Named(Repository repo, string prefix, string name)
     {
-        if (!repo.IsCore && !repo.Files(Repository.RulesFolder + RuleFileName, "").Any()) return;
-        var rules = repo.Rules(RuleFileName);
-        rules.AllFields(2);
-        foreach (var row in rules.Rows.Where(r => repo.IsCore))
-        {
-            if (!repo.SourceProjects().Any(p => row.Fields[0].StartsWith(p, System.StringComparison.Ordinal)))
-                context.At(Rule, rules.At(row), $"{RuleFileName}: no project under src/ holds {row.Fields[0]}");
-            if (!repo.HasNamespace("Aml.Core." + row.Fields[1]))
-                context.At(Rule, rules.At(row), $"{RuleFileName}: Aml.Core.{row.Fields[1]} is no namespace of Aml.Core");
-        }
-        foreach (var row in rules.Rows.Where(r => repo.InProject(r.Fields[0])))
-        {
-            var (prefix, name) = (row.Fields[0], row.Fields[1]);
-            if (repo.MissingFolder(prefix) && !repo.Files(prefix, ".csproj").Any())
-                context.At(Rule, rules.At(row), $"{RuleFileName}: {prefix} holds no compiled file");
-            var pattern = Pattern(name);
-            foreach (var (path, tree) in repo.Sources(prefix))
-                if (pattern.Match(CSharpText.MaskKeepingHoles(tree.GetText(context.CancellationToken).ToString())) is { Success: true } m)
-                    context.At(Rule, Report.At(tree, m.Index), $"{path} names Aml.Core.{name}: {m.Value}");
-            foreach (var (path, file) in repo.Files(prefix, ".csproj").Where(f => repo.InProject(f.Path)))
-                if (file.GetText(context.CancellationToken) is { } text && pattern.Match(text.ToString()) is { Success: true } m)
-                    context.At(Rule, Report.At(file, text, m.Index), $"{path} names Aml.Core.{name}: {m.Value}");
-        }
+        var pattern = new Regex($@"(?<![\w.@])(?:global\s*::\s*)?(?:@?Aml\s*\.\s*)?@?Core\s*\.\s*@?{name.Replace(".", @"\s*\.\s*@?")}\b");
+        var sources = repo.Sources(prefix).Select(s => (s.Path, Match: pattern.Match(CSharpText.MaskKeepingHoles(repo.Text(s.Tree))), At: (Func<int, Location>)(i => Place.Of(s.Tree, i))));
+        var projects = repo.Files(prefix, ".csproj").Select(f => (f.Path, f.File, Text: f.File.GetText(repo.Cancellation)!))
+            .Select(f => (f.Path, Match: pattern.Match(f.Text.ToString()), At: (Func<int, Location>)(i => Place.Of(f.File, f.Text, i))));
+        return sources.Concat(projects).Where(f => f.Match.Success).Select(f => (f.At(f.Match.Index), $"{f.Path} names Aml.Core.{name}: {f.Match.Value}"));
     }
 }

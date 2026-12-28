@@ -30,6 +30,13 @@ public sealed class SqliteDatabaseTests : IDisposable
         Assert.Contains("Delete the database file", e.Message, StringComparison.Ordinal);
     }
 
+    private const string BeforeTheBaseline = """
+        CREATE TABLE SchemaVersions (SchemaVersionID INTEGER PRIMARY KEY AUTOINCREMENT, ScriptName TEXT NOT NULL, Applied DATETIME NOT NULL);
+        INSERT INTO SchemaVersions (ScriptName, Applied) VALUES ('Aml.Infra.Persistence.Scripts.Sqlite.0001_schema.sql', '2026-12-01');
+        CREATE TABLE aml_case (case_id TEXT NOT NULL PRIMARY KEY);
+        PRAGMA user_version = 17;
+        """;
+
     [Fact]
     public void A_database_of_the_scripts_before_the_baseline_is_refused_and_left_as_it_was()
     {
@@ -38,12 +45,7 @@ public sealed class SqliteDatabaseTests : IDisposable
         {
             using var c = new SqliteConnection(TestDatabase.ConnectionStringFor(path));
             c.Open();
-            c.Execute("""
-                CREATE TABLE SchemaVersions (SchemaVersionID INTEGER PRIMARY KEY AUTOINCREMENT, ScriptName TEXT NOT NULL, Applied DATETIME NOT NULL);
-                INSERT INTO SchemaVersions (ScriptName, Applied) VALUES ('Aml.Infra.Persistence.Scripts.Sqlite.0001_schema.sql', '2026-12-01');
-                CREATE TABLE aml_case (case_id TEXT NOT NULL PRIMARY KEY);
-                PRAGMA user_version = 17;
-                """);
+            c.Execute(BeforeTheBaseline);
 
             var e = Assert.Throws<InvalidOperationException>(new SqliteDatabase(TestDatabase.ConnectionStringFor(path)).Upgrade);
 

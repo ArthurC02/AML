@@ -7,7 +7,7 @@ internal static class CourtOrder
     internal static int Heading(List<string> sentences) =>
         sentences.FindIndex(s => TextSpacing.RemoveWhiteSpace(s) == CourtOrderWords.Heading);
 
-    internal static List<int> Defendants(List<string> sentences, List<TaggedEntity> entities, bool release)
+    internal static List<int> Defendants(List<string> sentences, IReadOnlyList<TaggedEntity> entities, bool release)
     {
         var order = Heading(sentences);
         if (order < 0 && release)

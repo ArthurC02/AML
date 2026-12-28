@@ -40,14 +40,7 @@ internal sealed class LookupHost : IAsyncDisposable
         tables.Hold([.. documents]);
         if (!loaded) tables.Instead = _ => new HttpResponseMessage(HttpStatusCode.Forbidden);
 
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
-        if (onPort) builder.WebHost.UseSetting("urls", "http://127.0.0.1:0");
-        else builder.WebHost.UseTestServer();
-        builder.AddHostDefaults("aml-platform", PlatformProblemTexts.Of, echoRequestPath: false, recordRequestId: true);
-        builder.Logging.SetMinimumLevel(log is null ? LogLevel.Warning : LogLevel.Trace);
-        if (log is not null) builder.Logging.AddProvider(log);
-        foreach (var (key, value) in new[] { ("Project", "aml-public"), ("Dataset", "aml_public"), ("Location", "asia-east1"), ("Bucket", "bucket-1") })
-            builder.Configuration[$"GoogleCloud:{key}"] = value;
+        var builder = PlatformBuilder(log, onPort);
         builder.Services.AddSingleton<IGoogleTokens>(tables);
         builder.Services.AddSingleton(new GoogleApi(new HttpClient(new Cloud(tables, objects, sent)), tables, clock));
         builder.Services.AddCloudDocuments(builder.Configuration);
@@ -60,6 +53,19 @@ internal sealed class LookupHost : IAsyncDisposable
         app.MapLookups();
         await app.StartAsync();
         return new(app, tables, objects, sent);
+    }
+
+    private static WebApplicationBuilder PlatformBuilder(ILoggerProvider? log, bool onPort)
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
+        if (onPort) builder.WebHost.UseSetting("urls", "http://127.0.0.1:0");
+        else builder.WebHost.UseTestServer();
+        builder.AddHostDefaults(new("aml-platform", PlatformProblemTexts.Of, KnowsRequestsById: true));
+        builder.Logging.SetMinimumLevel(log is null ? LogLevel.Warning : LogLevel.Trace);
+        if (log is not null) builder.Logging.AddProvider(log);
+        foreach (var (key, value) in new[] { ("Project", "aml-public"), ("Dataset", "aml_public"), ("Location", "asia-east1"), ("Bucket", "bucket-1") })
+            builder.Configuration[$"GoogleCloud:{key}"] = value;
+        return builder;
     }
 
     private static async Task KeepAsync(CloudStandIn objects, DocumentRecord document)

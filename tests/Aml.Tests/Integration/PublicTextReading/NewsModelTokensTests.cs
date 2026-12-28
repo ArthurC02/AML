@@ -5,8 +5,7 @@ using Aml.Infra.PublicTextReading.Onnx.NewsModels.Tagging;
 
 namespace Aml.Tests.Integration.PublicTextReading;
 
-[Integration(typeof(BertWordPiece), typeof(OnnxNewsModel), typeof(NerReader), typeof(NerTags), typeof(EventQuery), typeof(DocumentRoles),
-    typeof(MentionContexts), typeof(QueryAnchors))]
+[Integration(typeof(BertWordPiece), typeof(OnnxNewsModel), typeof(NerReader), typeof(NerTags), typeof(EventQuery), typeof(DocumentRoles))]
 public sealed class NewsModelTokensTests : IDisposable
 {
     private readonly string vocab = Path.Combine(Path.GetTempPath(), $"vocab-{Guid.NewGuid():N}.txt");
@@ -64,32 +63,6 @@ public sealed class NewsModelTokensTests : IDisposable
     }
 
     [Theory]
-    [InlineData("法院\n被告甲甲\n主 文\n甲甲與乙乙", "甲甲", 3)]
-    [InlineData("法院\n被告甲甲\n主 文\n甲甲與乙乙", "乙乙", 4)]
-    [InlineData("文內提及判決主文內容。", "甲甲", 5)]
-    [InlineData("法院\n主文\n內容", "", 5)]
-    [InlineData("主文", "甲甲", 5)]
-    [InlineData("😀法院\n被告Ａ０１\n主\r\n文\n內容", "A01", 3)]
-    public void Caption_observations_append_literal_presence_absence_or_unknown_after_the_unchanged_query(string text, string mention, long marker)
-    {
-        long[] ids = [2, 4, 3, 1, 4, 2, 5, 3], types = [0, 0, 0, 1, 1, 1, 1, 1];
-        var (actual, segments) = EventQuery.CaptionObservation(ids, types, EventQuery.EventCaption(text), mention);
-        Assert.Equal([.. ids, marker], actual);
-        Assert.Equal([.. types, 1L], segments);
-        Assert.Equal(new long[] { 2, 4, 3, 1, 4, 2, 5, 3 }, ids);
-    }
-
-    [Fact]
-    public void A_full_event_input_keeps_every_original_token_without_a_caption_observation()
-    {
-        var ids = Enumerable.Repeat(7L, 512).ToArray();
-        var types = Enumerable.Repeat(1L, 512).ToArray();
-        var (actual, segments) = EventQuery.CaptionObservation(ids, types, "甲甲", "甲甲");
-        Assert.Same(ids, actual);
-        Assert.Same(types, segments);
-    }
-
-    [Theory]
     [InlineData(10, "0-10")]
     [InlineData(510, "0-510")]
     [InlineData(511, "0-510 1-511")]
@@ -130,21 +103,27 @@ public sealed class NewsModelTokensTests : IDisposable
         probabilities[0, 1] = 0.8f; probabilities[0, 3] = 0.2f;
         probabilities[1, 1] = 0.2f; probabilities[1, 3] = 0.8f;
         probabilities[2, 0] = 1;
-        var (groups, features, mask) = DocumentRoles.RoleGroups("A A B", tokens, probabilities, new float[,] { { 2 }, { 6 }, { 9 } }, labels);
+        var states = new TokenStates(tokens, probabilities, new float[,] { { 2 }, { 6 }, { 9 } });
+        var groups = DocumentRoles.Groups("A A B", states, labels);
         Assert.Single(groups);
         Assert.Equal([(0, 1), (1, 2)], groups[0]);
-        Assert.Equal(2, features[0, 0, 0]); Assert.Equal(6, features[0, 1, 0]);
-        Assert.Equal(0.8f, features[0, 0, 2]); Assert.Equal(0.8f, features[0, 1, 3]);
-        Assert.Equal(roles.Length + 2, features.GetLength(2));
-        Assert.Equal(1, mask[0, 0]); Assert.Equal(1, mask[0, 1]);
+        AssertShared(groups, states, roles.Length);
         var original = (float[,])probabilities.Clone();
         DocumentRoles.ApplyRoleBiases(probabilities, groups, new float[roles.Length + 1]);
         Assert.True(Math.Abs(probabilities[0, 1] - original[0, 1]) < 1e-6);
-        float[] bias = new float[roles.Length + 1];
-        bias[1] = 3;
+        float[] bias = [0, 3, .. new float[roles.Length - 1]];
         DocumentRoles.ApplyRoleBiases(probabilities, groups, bias);
         Assert.True(probabilities[1, 1] > probabilities[1, 3]);
         Assert.Equal(1, probabilities[2, 0]);
+    }
+
+    private static void AssertShared(List<List<(int, int)>> groups, TokenStates states, int roles)
+    {
+        var (features, mask) = DocumentRoles.Inputs(groups, states);
+        Assert.Equal(2, features[0, 0, 0]); Assert.Equal(6, features[0, 1, 0]);
+        Assert.Equal(0.8f, features[0, 0, 2]); Assert.Equal(0.8f, features[0, 1, 3]);
+        Assert.Equal(roles + 2, features.Dimensions[2]);
+        Assert.Equal(1, mask[0, 0]); Assert.Equal(1, mask[0, 1]);
     }
 
     [Fact]
@@ -157,7 +136,8 @@ public sealed class NewsModelTokensTests : IDisposable
         probabilities[0, 0] = 0.2f;
         probabilities[0, 15] = 0.8f;
 
-        var (_, features, _) = DocumentRoles.RoleGroups("A", tokens, probabilities, new float[,] { { 1 } }, labels);
+        var states = new TokenStates(tokens, probabilities, new float[,] { { 1 } });
+        var (features, _) = DocumentRoles.Inputs(DocumentRoles.Groups("A", states, labels), states);
 
         Assert.Equal(0.8f, features[0, 0, 9]);
         for (var role = 0; role < roles.Length; role++)
@@ -174,7 +154,7 @@ public sealed class NewsModelTokensTests : IDisposable
         probabilities[0, 0] = 0.4f; probabilities[0, 15] = 0.6f;
         probabilities[1, 0] = 0.4f; probabilities[1, 1] = 0.6f;
         probabilities[2, 0] = 1;
-        var (groups, _, _) = DocumentRoles.RoleGroups("A B C", tokens, probabilities, new float[,] { { 1 }, { 2 }, { 3 } }, labels);
+        var groups = DocumentRoles.Groups("A B C", new(tokens, probabilities, new float[,] { { 1 }, { 2 }, { 3 } }), labels);
         Assert.Equal(2, groups.Count);
 
         var biases = new float[groups.Count * (roles.Length + 1)];
@@ -185,38 +165,6 @@ public sealed class NewsModelTokensTests : IDisposable
         Assert.True(probabilities[0, 15] > 0.6f);
         Assert.True(probabilities[1, 1] > 0.6f);
         Assert.Equal(1, probabilities[2, 0]);
-    }
-
-    [Fact]
-    public void Event_contexts_include_the_prefix_and_all_requested_form_occurrences_without_NER_predictions()
-    {
-        var tokens = new List<BertWordPiece.Token> { new(1, 0, 1), new(1, 1, 3), new(1, 4, 5), new(1, 6, 7), new(1, 7, 9) };
-        var probabilities = new float[5, 15];
-        for (var i = 0; i < 5; i++) probabilities[i, 0] = 1;
-        var hidden = new float[,] { { 2 }, { 4 }, { 10 }, { 6 }, { 8 } };
-        var found = MentionContexts.EventContexts("A01 X A01", "A01", tokens, probabilities, hidden);
-        Assert.Equal(3, found.GetLength(0));
-        Assert.Equal(6, found[0, 0]); Assert.Equal(3, found[1, 0]); Assert.Equal(7, found[2, 0]);
-        Assert.Equal(1, found[0, 1]);
-        Assert.Equal(1, found[0, 9]); Assert.Equal(0, found[0, 10]);
-        Assert.Equal(0, found[1, 9]); Assert.Equal(1, found[1, 10]);
-        Assert.Equal(1, MentionContexts.EventContexts("A01 X A01", "missing", tokens, probabilities, hidden).GetLength(0));
-        Assert.Equal(1, MentionContexts.EventContexts("A01 X A01", "", tokens, probabilities, hidden).GetLength(0));
-    }
-
-    [Fact]
-    public void Event_query_anchors_follow_the_current_sentence_and_all_repeated_occurrences()
-    {
-        Assert.Equal(new float[] { 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1 },
-            QueryAnchors.EventAnchors("A one. A two. A three.", "A", "A two.").Cast<float>());
-        Assert.Equal(new float[] { 0, 0, 0, 0, 1, 0, 0, 0, 1 },
-            QueryAnchors.EventAnchors("A one. unnamed. A two.", "A", "unnamed.").Cast<float>());
-        Assert.Equal(new float[] { 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 0, 0 },
-            QueryAnchors.EventAnchors("A one. A two. A one.", "A", "A one.").Cast<float>());
-        Assert.All(QueryAnchors.EventAnchors("AB", "AB", "B").Cast<float>(), value => Assert.Equal(0, value));
-        Assert.All(QueryAnchors.EventAnchors("A", "A", "missing").Cast<float>(), value => Assert.Equal(0, value));
-        Assert.Equal(1, QueryAnchors.EventAnchors("", "", "").GetLength(0));
-        Assert.Equal(1, QueryAnchors.EventAnchors("\U00020000 first. \U00020000 next.", "\U00020000", "\U00020000 next.")[2, 0]);
     }
 
     [Fact]

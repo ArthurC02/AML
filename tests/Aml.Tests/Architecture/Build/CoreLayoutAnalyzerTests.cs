@@ -10,14 +10,15 @@ public class CoreLayoutAnalyzerTests
 
     [Theory]
     [InlineData("using System;\nnamespace Aml.Core.Shared;\nclass C { void M() { using var x = F(); } }", null, 0)]
-    [InlineData("// namespace X;\nnamespace Aml.Core.Shared;\nclass C { }", null, 0)]
-    [InlineData("namespace Aml.Core.Shared;\nusing System;\nclass C { }", UsingError, 27)]
-    [InlineData("namespace Aml.Core;\nclass C { }", NamespaceError, 0)]
-    [InlineData("namespace Aml.Core.Shared { class C { } }", NamespaceError, 0)]
-    [InlineData("namespace Aml.Core.Shared;\nnamespace Aml.Core.Cases;", NamespaceError, 27)]
-    [InlineData("class C { }", NamespaceError, 0)]
-    public void A_core_file_has_one_file_scoped_namespace_and_no_import_after_it(string source, string? message, int index) =>
-        Assert.Equal(message is null ? ((string, int)?)null : (message, index), CoreLayoutAnalyzer.Violation(CSharpText.Mask(source)));
+    [InlineData("// namespace X;\nnamespace Aml . @Core.Shared;\nclass C { }", null, 0)]
+    [InlineData("namespace Aml.Core.Shared;\nusing System;\nclass C { }", UsingError, 2)]
+    [InlineData("using System;\nnamespace Aml.Core;\nclass C { }", NamespaceError, 2)]
+    [InlineData("namespace Aml.Core.Shared { class C { } }", NamespaceError, 1)]
+    [InlineData("namespace Aml.Core.Shared;\nnamespace Aml.Core.Cases;", NamespaceError, 2)]
+    [InlineData("class C { }", NamespaceError, 1)]
+    public async Task A_core_file_has_one_file_scoped_namespace_and_no_import_after_it(string source, string? message, int line) =>
+        Assert.Equal(message is null ? [] : [$"AML0002 src/Aml.Core/Shared/A.cs:{line}: src/Aml.Core/Shared/A.cs: {message}"],
+            await AnalyzerRun.Diagnostics(new CoreLayoutAnalyzer(), "src/Aml.Core/", [("src/Aml.Core/Shared/A.cs", source)], []));
 
     [Fact]
     public async Task Build_output_and_projects_outside_the_layout_are_not_read()

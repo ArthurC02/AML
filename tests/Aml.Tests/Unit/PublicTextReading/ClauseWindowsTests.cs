@@ -8,6 +8,12 @@ public sealed class ClauseWindowsTests
 {
     private static readonly TaggedEntity[] People = [new("張文華", ["張文華"], "PER-Suspect", 1), new("李大明", ["李大明"], "PER-Suspect", 1)];
 
+    private static ILookup<int, ClauseReading> Read(List<string> lines, FakeNewsModel model)
+    {
+        model.EventInputFits = (_, _) => true;
+        return ClauseWindows.Read(ParticipantInputs.Roster(string.Join("。", lines), People) with { Sentences = lines }, model)!;
+    }
+
     [Fact]
     public void Each_suspects_clause_and_a_short_sentence_after_one_suspect_are_windows()
     {
@@ -29,7 +35,7 @@ public sealed class ClauseWindowsTests
         List<string> lines = [.. Enumerable.Range(0, sentences).Select(i => $"張文華第{i}次遭起訴")];
         var model = new FakeNewsModel(new Dictionary<string, string>());
 
-        var read = ClauseWindows.Read(string.Join("。", lines), lines, People, model, (_, _) => true)!;
+        var read = Read(lines, model);
 
         Assert.Equal((asked, asked), (model.Classifications, read.Sum(g => g.Count())));
     }
@@ -40,7 +46,7 @@ public sealed class ClauseWindowsTests
         List<string> lines = ["張文華、張文華遭起訴"];
         var model = new FakeNewsModel(new Dictionary<string, string>());
 
-        var read = ClauseWindows.Read(lines[0], lines, People, model, (_, _) => true)!;
+        var read = Read(lines, model);
 
         Assert.Equal((1, "張文華、張文華遭起訴"), (model.Classifications, read[0].Single().Window.Span));
     }

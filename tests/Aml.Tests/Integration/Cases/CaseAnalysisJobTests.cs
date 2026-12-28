@@ -1,6 +1,4 @@
-using Aml.Infra.Cases.Persistence;
 using Aml.Infra.Cases.Txt;
-using Aml.Services.Cases;
 using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
@@ -17,7 +15,7 @@ public sealed class CaseAnalysisJobTests : ServiceTestBase
     public async Task Invalid_input_dead_letters_at_once_and_its_item_may_be_submitted_again()
     {
         var ct = TestContext.Current.CancellationToken;
-        var cases = new CaseService(new CaseStore(_db), TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs));
+        var cases = TestCases.Service(_cases, TimeProvider.System);
         var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, new CaseAnalysisJob(cases, FakeCaseInputFiles.Unusable));
         var batch = Batches();
 
@@ -31,17 +29,27 @@ public sealed class CaseAnalysisJobTests : ServiceTestBase
         var again = await batch.SubmitAsync([fixedItem], ct);
         Assert.Equal((1, 0), (again.Queued, again.Duplicates.Count));
         Assert.Equal(0, await batch.RerunAsync(b.BatchId, ct));
-        var dead = Assert.Single((await batch.GetAsync(b.BatchId, ct))!.Items);
-        Assert.Equal((item.JobId, JobStatus.DeadLetter, CaseAnalysisJob.InvalidInput, (IdempotencyKey?)null), (dead.JobId, dead.Status, dead.ErrorCode, dead.IdempotencyKey));
-        await using (var c = await _db.OpenAsync(ct))
-            Assert.Null(await c.QuerySingleAsync<string?>("SELECT payload FROM job WHERE job_id = @id", new { id = item.JobId.ToString() }));
+        await AssertDeadWithoutItsPayloadAsync(item, b, ct);
 
         var waiting = Assert.Single((await batch.SubmitAsync([fixedItem], ct)).Duplicates);
         Assert.Equal((again.BatchId, JobStatus.Pending), (waiting.BatchId, waiting.Status));
         Assert.Equal(1, await new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, new CaseAnalysisJob(cases, new TxtCaseReader())).RunOnceAsync(ct));
         var done = Assert.Single((await batch.SubmitAsync([fixedItem], ct)).Duplicates);
         Assert.Equal((again.BatchId, JobStatus.Succeeded), (done.BatchId, done.Status));
+        await AssertSameItemWithinOneBatchIsADuplicateAsync(batch, ct);
+    }
 
+    private async Task AssertDeadWithoutItsPayloadAsync(JobItem item, BatchSubmitted b, CancellationToken ct)
+    {
+        var batch = Batches();
+        var dead = Assert.Single((await batch.GetAsync(b.BatchId, ct))!.Items);
+        Assert.Equal((item.JobId, JobStatus.DeadLetter, CaseAnalysisJob.InvalidInput, (IdempotencyKey?)null), (dead.JobId, dead.Status, dead.ErrorCode, dead.IdempotencyKey));
+        await using var c = await _db.OpenAsync(ct);
+        Assert.Null(await c.QuerySingleAsync<string?>("SELECT payload FROM job WHERE job_id = @id", new { id = item.JobId.ToString() }));
+    }
+
+    private static async Task AssertSameItemWithinOneBatchIsADuplicateAsync(BatchService batch, CancellationToken ct)
+    {
         var twice = new BatchItemRequest("s2", "e2", Item("a.txt").Files);
         var both = await batch.SubmitAsync([twice, twice], ct);
         var first = Assert.Single((await batch.GetAsync(both.BatchId, ct))!.Items);

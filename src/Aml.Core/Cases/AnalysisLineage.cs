@@ -54,6 +54,7 @@ public sealed record AnalysisLineage(
     public const string ListDatabase = "LIST_DATABASE";
     public const string CaseFiles = "CASE_FILES";
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Five separate origins that the lineage records")]
     public static AnalysisLineage Of(CaseInput input, IReadOnlyList<ProfileUse> profiles, DateOnly asOf, string appVersion,
         IdentityRules? rules = null) => new(
         InputFilesByName(input), profiles, SourceConditions.PolicyVersion, CodeCatalog.Version, StoredFormat.Version, appVersion, asOf,

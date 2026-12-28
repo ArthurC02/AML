@@ -1,5 +1,4 @@
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
-using Aml.Core.SharedKernel.TextCleaning;
 using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
 
@@ -19,9 +18,8 @@ internal static class CourtTables
     {
         var rows = table.Rows.ToList();
         if (rows.Count < 2) return [];
-        var header = rows[0].Cells.Select(c => TextSpacing.RemoveWhiteSpace(c.TextContent)).ToArray();
-        if (!IsDefendantHeader(header, rows[0], table)) return [];
-        var read = new DefendantTable(rows, header, ranges, text);
+        var read = new DefendantTable(rows, ranges, text);
+        if (!IsDefendantHeader(read.Header, rows[0], table)) return [];
         var fits = true;
         for (var i = 1; fits && i < rows.Count; i++) fits = read.Row(i);
         return fits ? read.Confirmed : [];

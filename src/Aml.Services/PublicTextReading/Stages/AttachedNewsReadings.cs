@@ -14,7 +14,7 @@ public sealed class AttachedNewsReadings(INewsStageReadings readings, INewsModel
         var digesting = Task.Run(() => requests.Select(r => (IReadOnlyList<NewsDigestReading>)[.. r.Texts.Select((text, t) =>
         {
             stop.Token.ThrowIfCancellationRequested();
-            return NewsDigests.ReadDigest(text, r.Names, reader, r.PublishedOn?[t], asOf);
+            return NewsDigests.ReadDigest(new(text, r.PublishedOn?[t], asOf), r.Names, reader);
         })]).ToList(), CancellationToken.None);
         IReadOnlyDictionary<string, NewsReading> read;
         try

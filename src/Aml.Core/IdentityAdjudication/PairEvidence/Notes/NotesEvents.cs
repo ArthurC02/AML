@@ -50,21 +50,21 @@ public static partial class NotesEvents
             if (!MayHoldBirth(part.Text) && !MayHoldBirth(withLineBreaks)) return;
             var spans = SentenceSpans(part.Text, cjkEnds: true).ToList();
             var froms = spans.Select(s => s.From).ToArray();
-            foreach (var (from, sentence) in spans) ReadSentence(part, froms, from, sentence, counted: true);
-            foreach (var (from, sentence) in SentenceSpans(withLineBreaks, lineEnds: true, cjkEnds: true).Concat(LineOpenings(withLineBreaks)))
-                ReadSentence(part, froms, from, sentence, counted: false);
+            foreach (var span in spans) Dates += ReadSentence(part, froms, span);
+            foreach (var span in SentenceSpans(withLineBreaks, lineEnds: true, cjkEnds: true).Concat(LineOpenings(withLineBreaks))) ReadSentence(part, froms, span);
         }
 
-        private void ReadSentence(ProfileNotePart part, int[] froms, int at, string sentence, bool counted)
+        private int ReadSentence(ProfileNotePart part, int[] froms, SentenceSpan span)
         {
-            if (!HasAny(sentence, NotesEventWords.Births)) return;
+            var (at, sentence) = span;
+            if (!HasAny(sentence, NotesEventWords.Births)) return 0;
             var mentions = AnyDate().Matches(sentence);
-            if (counted) Dates += mentions.Count;
             All.AddRange(mentions.SelectMany(ToDates));
-            if (!NotesEventWords.ReadLabels.Contains(part.Label) || PersonBirth(sentence, latinNames) is not var (word, on)) return;
+            if (!NotesEventWords.ReadLabels.Contains(part.Label) || PersonBirth(sentence, latinNames) is not var (word, on)) return mentions.Count;
             var found = Array.BinarySearch(froms, at);
             var n = Math.Max(1, found >= 0 ? found + 1 : ~found);
             OfPerson.AddRange(on.Select(d => new Event(d, word, Place(notes, part, n))));
+            return mentions.Count;
         }
     }
 
@@ -135,25 +135,25 @@ public static partial class NotesEvents
 
     private static IEnumerable<string> Sentences(string text) => SentenceSpans(text).Select(s => s.Text);
 
-    private static IEnumerable<(int From, string Text)> SentenceSpans(string text, bool lineEnds = false, bool cjkEnds = false)
+    private readonly record struct SentenceSpan(int From, string Text);
+
+    private static IEnumerable<SentenceSpan> SentenceSpans(string text, bool lineEnds = false, bool cjkEnds = false)
     {
-        int[] ends = [.. Enumerable.Range(0, text.Length).Where(i => EndsSentence(text, i, lineEnds, cjkEnds)), text.Length];
-        return ends.Select((to, k) => (From: k == 0 ? 0 : ends[k - 1] + 1, To: to)).Where(s => s.To > s.From).Select(s => (s.From, text[s.From..s.To]));
+        bool Ends(char c) => (lineEnds && c == '\n') || (cjkEnds && TextCharacters.IsCjkSentenceEnd(c));
+        int[] ends = [.. Enumerable.Range(0, text.Length).Where(i => Ends(text[i]) || EndsSentence(text, i)), text.Length];
+        return ends.Select((to, k) => (From: k == 0 ? 0 : ends[k - 1] + 1, To: to)).Where(s => s.To > s.From).Select(s => new SentenceSpan(s.From, text[s.From..s.To]));
     }
 
-    private static bool EndsSentence(string text, int i, bool lineEnds, bool cjkEnds)
+    private static bool EndsSentence(string text, int i)
     {
         var c = text[i];
-        return c is ';' || (lineEnds && c == '\n') || (cjkEnds && TextCharacters.IsCjkSentenceEnd(c))
-            || (c is '.' or '!' or '?' && i + 2 < text.Length && char.IsWhiteSpace(text[i + 1]) && (char.IsUpper(text[i + 2]) || text[i + 2] is '"' or '(')
+        return c is ';' || (c is '.' or '!' or '?' && i + 2 < text.Length && char.IsWhiteSpace(text[i + 1]) && (char.IsUpper(text[i + 2]) || text[i + 2] is '"' or '(')
                 && !(c == '.' && IsAbbreviationDot(text, i)));
     }
 
-    private const int MaxLineStartLookAhead = 300;
+    private const int MaxLineStartLookAhead = 300, MaxWrappedLines = 4;
 
-    private const int MaxWrappedLines = 4;
-
-    private static IEnumerable<(int From, string Text)> LineOpenings(string text)
+    private static IEnumerable<SentenceSpan> LineOpenings(string text)
     {
         List<int> starts = [0];
         for (var at = text.IndexOf('\n', StringComparison.Ordinal); at >= 0; at = text.IndexOf('\n', at + 1)) starts.Add(at + 1);
@@ -163,7 +163,7 @@ public static partial class NotesEvents
                    .Append(text.Length).Distinct()
                let first = SentenceSpans(LookAhead(text, starts[l], end), cjkEnds: true).FirstOrDefault()
                where first.Text is not null
-               select (starts[l], first.Text);
+               select first with { From = starts[l] };
     }
     private static string LookAhead(string text, int from, int to)
     {

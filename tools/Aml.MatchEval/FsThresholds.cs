@@ -287,7 +287,7 @@ internal static class FsThresholds
             cases.Count(o => read(o) == ScreeningAssessment.Hit && o.Truth == ScreeningAssessment.NoHit));
 
     private static IdentityResult Decide(FsCase c, FsPair p, FellegiSunterParameters set) =>
-        IdentityDecisionPolicy.Decide(c.Subject, p.Profile, p.News, c.Date, new(matchWeight: set));
+        IdentityDecisionPolicy.Decide(new(c.Subject, p.Profile, p.News, c.Date), new(matchWeight: set));
 
     private static ScreeningAssessment Answer(ConditionStatus condition, IdentityDecision identity) =>
         AssessmentPolicy.Combine(condition, identity) switch { ScreeningAssessment.NotApplicable => ScreeningAssessment.NoHit, var answer => answer };
@@ -341,7 +341,7 @@ internal static class FsThresholds
         FsPair Listed(string key, string name, string country, int truth, ConditionStatus sourceRead)
         {
             var profile = new SourceProfile(ProfileKey.Of(key), null, [name], [], [country], [], [], [], [], [], null, [], []);
-            return new(profile, [], IdentityDecisionPolicy.Decide(customer, profile, [], date), truth,
+            return new(profile, [], IdentityDecisionPolicy.Decide(new(customer, profile, [], date)), truth,
                 "Sanction", sourceRead, ConditionStatus.Hit, StrictGrade.OneError);
         }
         var missed = Listed("DJ:1", "Chang Wen-hua", "TW", 0, ConditionStatus.NotHit);

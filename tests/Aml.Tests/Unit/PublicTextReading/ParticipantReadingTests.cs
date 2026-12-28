@@ -24,7 +24,7 @@ public sealed class ParticipantReadingTests
     };
 
     private static ParticipantReading? Read(string text, TaggedEntity[] entities, FakeEventEvidence models) =>
-        ParticipantReading.Read(Roster(text, entities), new FakeNewsModel(new Dictionary<string, string>()), models, (_, _) => true);
+        ParticipantReading.Read(Roster(text, entities), ParticipantInputs.Models(models));
 
     [Theory]
     [InlineData(.40f, .40f, true)]

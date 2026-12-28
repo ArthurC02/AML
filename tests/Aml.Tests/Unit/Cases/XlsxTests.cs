@@ -19,8 +19,8 @@ public class XlsxTests
     {
         var report = new CaseReport(
         [
-            new ReportTable("b", [new("h1", "f1", "m1"), new("h2", "f2", "m2", Identifying: true)], [["x", 2.5]]),
-            new ReportTable("a", [new("only", "f", "m")], []),
+            new ReportTable(new("b", [new("h1", "f1", "m1"), new("h2", "f2", "m2", Identifying: true)]), [["x", 2.5]]),
+            new ReportTable(new("a", [new("only", "f", "m")]), []),
         ], DateTimeOffset.UnixEpoch);
         using var emitted = new MemoryStream();
         new XlsxReportSink().Emit(report, emitted);
@@ -52,19 +52,28 @@ public class XlsxTests
         Assert.Equal(InlineString.MaxCellText - 1, cut.Length);
         Assert.EndsWith("x" + InlineString.CutNote, cut, StringComparison.Ordinal);
         Assert.Equal("ok", InlineString.CellText("ok"));
-        Assert.Throws<ArgumentException>(() => Xlsx.Write(Stream.Null, [new Sheet("a/b", [], [])], DateTimeOffset.UnixEpoch));
-        foreach (var bad in new[] { new string('s', 32), "'a", "a'", "history", "" })
-            Assert.Throws<ArgumentException>(() => Xlsx.Write(Stream.Null, [new Sheet(bad, [], [])], DateTimeOffset.UnixEpoch));
-        Assert.Throws<ArgumentException>(() => Xlsx.Write(Stream.Null, [new Sheet("A", [], []), new Sheet("a", [], [])], DateTimeOffset.UnixEpoch));
-
-        Assert.Equal("_x005F_x0041_ and _x005F_x005F_ but _x12_", InlineString.Escaped("_x0041_ and _x005F_ but _x12_"));
-        using var escaped = new MemoryStream();
-        Xlsx.Write(escaped, [new Sheet("s", ["_x0041_"], [["a_x0041_"]])], DateTimeOffset.UnixEpoch);
-        Assert.Equal(["_x005F_x0041_", "a_x005F_x0041_"], Read(escaped.ToArray())[0].Rows.Select(r => r[0]));
+        SheetNamesExcelRefusesAreRefused();
+        TextThatLooksLikeAnEscapeIsEscaped();
 
         var worksheet = XDocument.Load(zip.GetEntry("xl/worksheets/sheet1.xml")!.Open()).Root!;
         Assert.Equal(["dimension", "sheetViews", "cols", "sheetData", "autoFilter", "ignoredErrors"], worksheet.Elements().Select(e => e.Name.LocalName));
         Assert.Single(worksheet.Descendants(Main + "ignoredError"), e => (string?)e.Attribute("numberStoredAsText") == "1");
+    }
+
+    private static void SheetNamesExcelRefusesAreRefused()
+    {
+        Assert.Throws<ArgumentException>(() => Xlsx.Write(Stream.Null, [new Sheet("a/b", [], [])], DateTimeOffset.UnixEpoch));
+        foreach (var bad in new[] { new string('s', 32), "'a", "a'", "history", "" })
+            Assert.Throws<ArgumentException>(() => Xlsx.Write(Stream.Null, [new Sheet(bad, [], [])], DateTimeOffset.UnixEpoch));
+        Assert.Throws<ArgumentException>(() => Xlsx.Write(Stream.Null, [new Sheet("A", [], []), new Sheet("a", [], [])], DateTimeOffset.UnixEpoch));
+    }
+
+    private static void TextThatLooksLikeAnEscapeIsEscaped()
+    {
+        Assert.Equal("_x005F_x0041_ and _x005F_x005F_ but _x12_", InlineString.Escaped("_x0041_ and _x005F_ but _x12_"));
+        using var escaped = new MemoryStream();
+        Xlsx.Write(escaped, [new Sheet("s", ["_x0041_"], [["a_x0041_"]])], DateTimeOffset.UnixEpoch);
+        Assert.Equal(["_x005F_x0041_", "a_x005F_x0041_"], Read(escaped.ToArray())[0].Rows.Select(r => r[0]));
     }
 
     [Fact]

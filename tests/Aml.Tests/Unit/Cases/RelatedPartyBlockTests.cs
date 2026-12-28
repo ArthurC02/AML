@@ -1,53 +1,14 @@
 using Aml.Core.Cases;
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.IdentityAdjudication.DecisionOrder;
-using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Infra.Cases.Txt;
 using Aml.Services.Ports;
+using static Aml.Tests.Unit.Cases.RelatedPartyFiles;
 
 namespace Aml.Tests.Unit.Cases;
 
 [Unit(typeof(RelatedPartyReader))]
 public class RelatedPartyBlockTests
 {
-    private const string RefA = "R0000001";
-    private const string RefB = "R0000002";
-    private const string PersonPid = "79000101";
-    private const string FirmPid = "79000102";
-
-    private static string PersonA(string reference = RefA) => Block(reference, "張文華", "男", "1970/3/5", "Taiwan", "身分證統一編號", "F131104093", "個人", "台北市中正區重慶南路一段100號");
-    private static string PersonB(string reference = RefB, string name = "林美玲") => Block(reference, name, "女", "1982/11/20", "Japan", "身分證統一編號", "A223456781", "個人", "高雄市苓雅區四維三路2號");
-    private static string FirmA(string reference = RefA, string docType = "統一編號", string issuing = "[TW] Taiwan", string type = "法人") =>
-        Block(reference, "鼎盛資產管理股份有限公司", "-", "1998/4/1", "Taiwan", docType, "53917462", type, "台北市信義區松仁路1號", issuing);
-    private static string FirmB(string reference = RefB) => Block(reference, "宏遠投資股份有限公司", "-", "2005/6/7", "Taiwan", "統一編號", "24536817", "法人", "台中市西屯區台灣大道三段99號");
-
-    private static string Block(string reference, string name, string gender, string dob, string nationality, string docType, string doc, string type, string address, string issuing = "[TW] Taiwan") =>
-        $"參考號碼 ：\n{reference}\n姓名/名稱 ：\n{name}\n性別 ：\n{gender}\n出生日期 ：\n{dob}\n國籍 ：\n{nationality}\n"
-        + $"證件種類 ：\n{docType}\n證件號碼 ：\n{doc}\n發照地 ：\n{issuing}\n類型 ：\n{type}\n永久地址 1 ：\n{address}\n";
-
-    private static string CaseTable(string subjectName, string? reference, string pid) =>
-        "編號\t被偵測到的名字\t資料類別\t關聯方參考號碼\t資料來源\t是否符合名單？\n"
-        + $"1\t{subjectName}\t配偶\t{reference ?? "-"}\t姓名/名稱\t-\n\n疑似符合的名單資料\n"
-        + "編號\t姓名/名稱\t相似度分數\tSDN禁制類別\t名單資料編號\t是否符合名單？\t理由\tIs RCA?\tName Property\n"
-        + "全不符合\t全符合\tPEP\t黑名單\t負面新聞\n"
-        + $"1\t{subjectName}\t100\tDJ PRIMARY\t{pid}\t-\t-\t-\t是\t\t\t\n";
-
-    private const string PersonProfileA =
-        "Profile_ID:\t" + PersonPid + "\n記錄類型:\tPerson\n性別:\tMale\n已故?:\tFalse\n狀態:\tActive\n"
-        + "主要名稱:\n編號\t名字\t姓\n1\tWen-hua\tChang\nOSN\t張文華\n"
-        + "日期:\n編號\t類型\t日期\n1\tDate of Birth\t05-Mar-1970\n"
-        + "國家資料:\n編號\t類型\t國家\n1\tCitizenship\tTaiwan\n"
-        + "身分證明:\n編號\t類型\t號碼\t國家\n1\tNational ID\tF131104093\tTaiwan\n"
-        + "類別:\n編號\t描述1\t描述2\n1\tRelative or Close Associate (RCA)\t-\n";
-
-    private static CaseInput Read(string relatedFile, string? reference = RefB, string subjectName = "林美玲", string pid = PersonPid, string? profile = null) =>
-        TxtCaseReader.ReadFiles(new Dictionary<string, string>
-        {
-            ["案件資訊.txt"] = CaseTable(subjectName, reference, pid),
-            ["客戶-關聯人背景資料.txt"] = relatedFile,
-            [$"名單資料_{pid}.txt"] = profile ?? (pid == PersonPid ? PersonProfileA : ListSearchFiles.EntityProfile(FirmPid, "鼎盛資產管理股份有限公司", "53917462")),
-        });
-
     private static string Fields(CaseInput input)
     {
         var s = input.Subject;
@@ -106,23 +67,7 @@ public class RelatedPartyBlockTests
     [InlineData("a reference with a half-width colon and its value on one line inside the block", "AMBIGUOUS:參考號碼")]
     public void A_subject_not_bound_to_one_block_gives_no_field(string layout, string finding)
     {
-        var noBirthDate = PersonB().Replace("出生日期 ：\n1982/11/20\n", "", StringComparison.Ordinal);
-        var namelessA = PersonA()[PersonA().IndexOf("性別", StringComparison.Ordinal)..];
-        var beforeType = PersonB().IndexOf("類型", StringComparison.Ordinal);
-        var (file, reference) = layout switch
-        {
-            "no birth date, then another party's lines without name or reference" => (noBirthDate + namelessA, RefB),
-            "no birth date, then another party's lines under a misspelled reference key" => (noBirthDate + "參考號碼2 ：\nR0000001\n" + namelessA, RefB),
-            "a reference and its value on one line inside the block" => (PersonB().Insert(beforeType, "參考號碼：R0000001\n"), RefB),
-            "a reference with a half-width colon and its value on one line inside the block" => (PersonB().Insert(beforeType, "參考號碼:R0000001\n"), RefB),
-            "only another party" => (PersonA(), RefB),
-            "one party, no reference in the file" => (Unreferenced(PersonB()), RefB),
-            "one party, no reference in the table" => (PersonB(), (string?)null),
-            "no reference in the table, two parties" => (PersonA() + PersonB(), null),
-            "no reference in the file, two parties" => (Unreferenced(PersonA()) + Unreferenced(PersonB()), RefB),
-            "twice, different values" => (PersonB() + PersonA() + PersonB(name: "林美鈴"), RefB),
-            _ => (PersonB() + Unreferenced(PersonA()), RefB),
-        };
+        var (file, reference) = Unbound(layout);
 
         var input = Read(file, reference);
 
@@ -131,7 +76,26 @@ public class RelatedPartyBlockTests
             input.Subject.Findings);
     }
 
-    private static string Unreferenced(string block) => block[(block.IndexOf("姓名/名稱", StringComparison.Ordinal))..];
+    private static (string File, string? Reference) Unbound(string layout)
+    {
+        var noBirthDate = PersonB().Replace("出生日期 ：\n1982/11/20\n", "", StringComparison.Ordinal);
+        var namelessA = PersonA()[PersonA().IndexOf("性別", StringComparison.Ordinal)..];
+        var beforeType = PersonB().IndexOf("類型", StringComparison.Ordinal);
+        return layout switch
+        {
+            "no birth date, then another party's lines without name or reference" => (noBirthDate + namelessA, RefB),
+            "no birth date, then another party's lines under a misspelled reference key" => (noBirthDate + "參考號碼2 ：\nR0000001\n" + namelessA, RefB),
+            "a reference and its value on one line inside the block" => (PersonB().Insert(beforeType, "參考號碼：R0000001\n"), RefB),
+            "a reference with a half-width colon and its value on one line inside the block" => (PersonB().Insert(beforeType, "參考號碼:R0000001\n"), RefB),
+            "only another party" => (PersonA(), RefB),
+            "one party, no reference in the file" => (Unreferenced(PersonB()), RefB),
+            "one party, no reference in the table" => (PersonB(), null),
+            "no reference in the table, two parties" => (PersonA() + PersonB(), null),
+            "no reference in the file, two parties" => (Unreferenced(PersonA()) + Unreferenced(PersonB()), RefB),
+            "twice, different values" => (PersonB() + PersonA() + PersonB(name: "林美鈴"), RefB),
+            _ => (PersonB() + Unreferenced(PersonA()), RefB),
+        };
+    }
 
     [Fact]
     public void A_block_repeated_unchanged_is_read_once()
@@ -196,54 +160,5 @@ public class RelatedPartyBlockTests
         var hit = Assert.Single(CaseAnalyzer.Analyze(input, TestDates.AsOf).Hits);
 
         Assert.Equal((ownDocument, IdentityDecision.Match), (input.Subject.Document!.Number, hit.Identity.Decision));
-    }
-
-    [Theory]
-    [InlineData("統一編號", "法人", "[TW] Taiwan", "REGISTRATION_NUMBER TW 統一編號")]
-    [InlineData("營利事業統一編號", "法人", "[TW] Taiwan", "REGISTRATION_NUMBER TW 營利事業統一編號")]
-    [InlineData("公司統一編號", "法人", "[TW] Taiwan", "REGISTRATION_NUMBER TW 公司統一編號")]
-    [InlineData("公司登記", "法人", "[TW] Taiwan", "REGISTRATION_NUMBER TW 公司登記")]
-    [InlineData("商業登記", "法人", "[TW] Taiwan", "REGISTRATION_NUMBER TW 商業登記")]
-    [InlineData("Registration Number", "法人", "[TW] Taiwan", "REGISTRATION_NUMBER TW Registration Number")]
-    [InlineData("Company Registration", "法人", "[TW] Taiwan", "REGISTRATION_NUMBER TW Company Registration")]
-    [InlineData("Company Registration Number", "法人", "[TW] Taiwan", "REGISTRATION_NUMBER TW Company Registration Number")]
-    [InlineData("Company Identification Number", "法人", "[TW] Taiwan", "REGISTRATION_NUMBER TW Company Identification Number")]
-    [InlineData("ｒｅｇｉｓｔｒａｔｉｏｎ　ｎｕｍｂｅｒ", "法人", "[TW] Taiwan", "REGISTRATION_NUMBER TW ｒｅｇｉｓｔｒａｔｉｏｎ　ｎｕｍｂｅｒ")]
-    [InlineData("統一 編號", "Company", "[TW] Taiwan", "REGISTRATION_NUMBER TW 統一 編號")]
-    [InlineData("統一編號", "法人", "-", "REGISTRATION_NUMBER  統一編號")]
-    [InlineData("統一編號", "法人", "Atlantis", "REGISTRATION_NUMBER  統一編號")]
-    [InlineData("統一編號", "法人", "[TW] Japanese registry", "REGISTRATION_NUMBER  統一編號")]
-    [InlineData("營業登記證", "法人", "[TW] Taiwan", "營業登記證 TW ")]
-    [InlineData("Tax ID", "法人", "[TW] Taiwan", "Tax ID TW ")]
-    [InlineData("統一編號", "個人", "[TW] Taiwan", "統一編號 TW ")]
-    [InlineData("統一編號", "-", "[TW] Taiwan", "統一編號 TW ")]
-    public void A_legal_persons_registration_wording_is_a_registration_number_of_the_stated_country(string docType, string type, string issuing, string expected)
-    {
-        var input = Read(FirmA(docType: docType, issuing: issuing, type: type), RefA, "鼎盛資產管理股份有限公司", FirmPid);
-
-        var d = input.Subject.Document!;
-        Assert.Equal(expected, $"{d.Type} {d.IssuingCountry} {d.TypeAsWritten}");
-    }
-
-    [Theory]
-    [InlineData("ＣＯＭＰＡＮＹ　ＲＥＧＩＳＴＲＡＴＩＯＮ", "Taiwan", "REGISTRATION_NUMBER TW ＣＯＭＰＡＮＹ　ＲＥＧＩＳＴＲＡＴＩＯＮ")]
-    [InlineData("統一編號", "[TW] Japanese registry", "REGISTRATION_NUMBER  統一編號")]
-    [InlineData("Tax ID", "Taiwan", "TAX ID TW ")]
-    public void A_profiles_registration_wording_is_a_registration_number(string listedType, string country, string expected)
-    {
-        var profile = ListSearchFiles.EntityProfile(FirmPid, "鼎盛資產管理股份有限公司", "53917462", listedType, country);
-
-        var d = Assert.Single(Read(FirmA(), RefA, "鼎盛資產管理股份有限公司", FirmPid, profile).Profiles[new(FirmPid)].Documents!);
-
-        Assert.Equal(expected, $"{d.Type} {d.IssuingCountry} {d.TypeAsWritten}");
-    }
-
-    [Fact]
-    public void A_legal_person_related_party_is_searched_by_its_registration_number()
-    {
-        var input = Read(FirmA(), RefA, "鼎盛資產管理股份有限公司", FirmPid);
-
-        var found = Assert.Single(new ProfileIndex(input.Profiles.Values).Candidates([], IdentityDecisionPolicy.SearchDocuments(input.Subject)));
-        Assert.Equal(($"DJ:{FirmPid}", ProfileIndex.Document), (found.ProfileKey.ToString(), found.Route));
     }
 }

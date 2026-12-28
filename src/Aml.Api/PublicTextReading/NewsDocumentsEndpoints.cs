@@ -35,17 +35,18 @@ internal static class NewsDocumentsEndpoints
     private static async Task<Results<Ok<DocumentsReceived>, ProblemHttpResult>> SubmitDocumentsAsync(DocumentRequest request, IPublicDocuments service, CancellationToken ct)
     {
         if (request.Urls is not { Count: > 0 and <= DocumentRequest.MaxUrls } urls)
-            return Problems.Of(Problems.InvalidRequest, $"Send 1 to {DocumentRequest.MaxUrls} URLs.",
+            return ProblemResponses.Invalid($"Send 1 to {DocumentRequest.MaxUrls} URLs.",
                 $"Send {{\"urls\": [\"…\"]}} with 1 to {DocumentRequest.MaxUrls} URLs, each an absolute http or https URL, without a user name or password, on port 80 or 443, of at most {PageUrl.MaxLength} characters.",
                 new { parameter = "urls", problem = request.Urls is { Count: > 0 } ? "COUNT" : "MISSING" });
         return TypedResults.Ok(new DocumentsReceived(await service.ReceiveAsync(urls, ct)));
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Route handler: its parameters are bound from the request")]
     private static async Task<Results<Ok<ReceivedDocument>, NotFound, ProblemHttpResult>> GetDocumentAsync(string documentId, string? view, IPublicDocuments service,
         [FromServices] DocumentReceiver? local, CancellationToken ct)
     {
         if (view is not (null or "summary" or "full"))
-            return Problems.Of(Problems.InvalidRequest, $"Unknown view '{view}'.", "Send view=summary (default) or view=full.", new { parameter = "view" });
+            return ProblemResponses.Invalid($"Unknown view '{view}'.", "Send view=summary (default) or view=full.", new { parameter = "view" });
         if (!DocumentId.TryParse(documentId, out var id)) return TypedResults.NotFound();
         var found = local is not null ? await local.GetWithJobAsync(id, ct)
             : await service.GetAsync(id, ct) is { } platformDocument ? new DocumentUnderJob(platformDocument, null, null) : null;
@@ -59,6 +60,7 @@ internal sealed record ReceivedDocument : DocumentRecord
     public ReceivedDocument(DocumentRecord document, JobId? jobId, BatchId? batchId) : base(document) => (JobId, BatchId) = (jobId, batchId);
 
     [JsonConstructor]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "The JSON constructor names the record's own required fields")]
     internal ReceivedDocument(DocumentId documentId, string url, DocumentStatus status, DateTimeOffset requestedAt, JobId? jobId, BatchId? batchId)
         : this(new DocumentRecord(documentId, url, status, requestedAt), jobId, batchId) { }
 

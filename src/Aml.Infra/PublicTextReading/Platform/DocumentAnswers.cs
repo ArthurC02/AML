@@ -24,7 +24,7 @@ internal static class DocumentAnswers
     {
         DocumentShape.Shape(DocumentOf(answer), documentId, DocumentShape.Missing);
         var document = DocumentShape.Strict<DocumentResponse>(answer, "document", "document").Document ?? throw DocumentShape.Lacks("document");
-        return Checked(document, documentId, "$.document", knownCode);
+        return Checked(document, documentId, knownCode);
     }
 
     public static DocumentStatus StatusOf(JsonDocument answer, DocumentId documentId) => DocumentShape.Status(DocumentOf(answer), documentId);
@@ -35,10 +35,10 @@ internal static class DocumentAnswers
         return answer.RootElement.TryGetProperty("document", out var document) && document.ValueKind == JsonValueKind.Object ? document : throw DocumentShape.Lacks("document");
     }
 
-    public static DocumentRecord Checked(DocumentRecord document, DocumentId documentId, string path, Func<string, string, bool> knownCode)
+    public static DocumentRecord Checked(DocumentRecord document, DocumentId documentId, Func<string, string, bool> knownCode)
     {
         if (document.DocumentId != documentId) throw new InvalidDataException("The platform answered with another document than the one asked for.");
-        if ((PlatformAnswer.Invalid(document, path) ?? DocumentFaithfulness.Unfaithful(document, path, knownCode) ?? DocumentFaithfulness.JudgmentUnfaithful(document, path)) is { } at)
+        if ((PlatformAnswer.Invalid(document, DocumentFaithfulness.Path) ?? new DocumentFaithfulness(document, knownCode).Unfaithful()) is { } at)
             throw new InvalidDataException($"The platform's document holds no valid value at {at}.");
         if (PageUrl.Read(document.Url).Canonical != document.Url || (document.JudgmentId is null && DocumentId.Of(document.Url) != documentId)) throw DocumentShape.Lacks("url");
         if (document.JudgmentId is { } judgment && DocumentKeys.IdOf(judgment) != documentId) throw DocumentShape.Lacks("judgmentId");

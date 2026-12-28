@@ -19,7 +19,7 @@ public sealed class SearchStore(SqliteDatabase db) : ISearchStore, IJobOwner
     public Task QueueAsync(SearchRun run, NewJob job, CancellationToken ct) =>
         db.WriteAsync(async (c, tx) =>
         {
-            if (!await JobStore.TryEnqueueAsync(db, c, tx, job, FormatTime(run.RequestedAt), ct).ConfigureAwait(false))
+            if (!await new JobQueue(db).TryEnqueueAsync(tx, job, FormatTime(run.RequestedAt), ct).ConfigureAwait(false))
                 throw new InvalidOperationException($"Search {run.SearchId}: its job is already queued");
             await c.ExecuteAsync(new CommandDefinition(db.Sql["Search.InsertRun"], Args(run), tx, cancellationToken: ct)).ConfigureAwait(false);
             return 0;

@@ -58,28 +58,31 @@ public sealed record CaseAnalysis(
 
 public static class CaseAnalyzer
 {
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "The Case, the day, the stage readings and the rules")]
     public static CaseAnalysis Analyze(CaseInput input, DateOnly asOf, IReadOnlyDictionary<string, NewsStageReading> stageReadings, IdentityRules? rules = null)
     {
-        rules ??= IdentityRules.Default;
         var (listed, notEvaluated) = ListHits(input);
-        var hits = listed.Select(h => Hit(input, h.ProfileId, h.Rows, asOf, stageReadings, rules)).ToList();
         var documents = Screen(input);
-        hits.AddRange(DocumentHits(input, documents).Select(x => DocumentHit(input, x.Record, x.Person, asOf, rules)));
-        hits.AddRange(FirmHits(input, documents).Select(x => FirmHit(input, x.Record, x.Profile, asOf, rules)));
+        List<UndecidedHit> undecided =
+        [
+            .. listed.Select(h => h.Undecided(input.Subject, stageReadings, asOf)),
+            .. DocumentHits(input, documents).Select(x => DocumentHit(input.Subject, x.Record, x.Person)),
+            .. FirmHits(input, documents).Select(x => FirmHit(input.Subject, x.Record, x.Profile)),
+        ];
+        var hits = undecided.Select(h => h.Decided(IdentityDecisionPolicy.Decide(new(input.Subject, h.Pair.Profile, h.News, asOf), rules), asOf)).ToList();
         return new CaseAnalysis(hits, notEvaluated, input.ImportedDecisions, documents, input.Retrieved?.Candidates, input.RequestedDocuments, input.UnreadCandidateRows,
             input.JudgmentLookup, input.LatestSearch);
     }
 
     public static IReadOnlyList<NewsStageRequest> StageReadingRequests(CaseInput input) =>
-        [.. ListHits(input).Hits.DistinctBy(h => h.ProfileId).Select(h => (h.ProfileId, Profile: input.Profiles[h.ProfileId], News: input.NewsByProfileId.GetValueOrDefault(h.ProfileId) ?? [], h.Rows))
-            .Where(h => h.News.Count > 0 && SourceConditions.TakesNewsReading(h.Profile, IsRca(h.Rows), Flags(h.Rows)))
-            .Select(h => new NewsStageRequest(h.ProfileId.Value, [.. h.News.Select(n => n.Text)], h.Profile.Names, [.. h.News.Select(n => n.PublishedOn)]))];
+        [.. ListHits(input).Hits.DistinctBy(h => h.ProfileId).Where(h => h.News.Count > 0 && SourceConditions.TakesNewsReading(h.Listed))
+            .Select(h => new NewsStageRequest(h.ProfileId.Value, [.. h.News.Select(n => n.Text)], h.Listed.Profile.Names, [.. h.News.Select(n => n.PublishedOn)]))];
 
     public static IReadOnlyList<NewsStageRequest> NewsReadingRequests(CaseInput input)
     {
         var staged = StageReadingRequests(input);
         var asked = staged.Select(r => r.ReadingKey).ToHashSet(StringComparer.Ordinal);
-        var lists = ListHits(input).Hits.Select(h => input.Profiles[h.ProfileId]).Select(p => (Key: CaseNews.ReadingKey(p), News: CaseNews.Of(input, p), p.Names))
+        var lists = ListHits(input).Hits.Select(h => h.Listed.Profile).Select(p => (Key: CaseNews.ReadingKey(p), News: CaseNews.Of(input, p), p.Names))
             .Where(x => x.News.Count > 0 && asked.Add(x.Key))
             .Select(x => new NewsStageRequest(x.Key, [.. x.News.Select(n => n.Text)], x.Names, [.. x.News.Select(n => n.PublishedOn)], DigestOnly: true)).ToList();
         var documents = (input.Documents ?? [])
@@ -90,19 +93,19 @@ public static class CaseAnalyzer
     }
 
     public static IReadOnlyList<SourceProfile> HitProfiles(CaseInput input) =>
-        [.. ListHits(input).Hits.Select(h => input.Profiles[h.ProfileId]), .. DocumentHits(input, Screen(input)).Select(x => DocumentCandidates.Profile(x.Person)),
+        [.. ListHits(input).Hits.Select(h => h.Listed.Profile), .. DocumentHits(input, Screen(input)).Select(x => DocumentCandidates.Profile(x.Person)),
             .. FirmHits(input, Screen(input)).Select(x => x.Profile)];
 
-    private static (List<(ProfileId ProfileId, IReadOnlyList<CandidateRow> Rows)> Hits, List<ProfileKey> NotEvaluated) ListHits(CaseInput input)
+    private static (List<ListedHit> Hits, List<ProfileKey> NotEvaluated) ListHits(CaseInput input)
     {
         var rowsByProfile = input.Rows.GroupBy(r => r.ProfileId).ToList();
-        var hits = rowsByProfile.Where(g => input.Profiles.ContainsKey(g.Key)).Select(g => (g.Key, (IReadOnlyList<CandidateRow>)[.. g])).ToList();
+        var hits = rowsByProfile.Where(g => input.Profiles.ContainsKey(g.Key)).Select(g => ListedHit.Of(input, g.Key, [.. g])).ToList();
         var notEvaluated = rowsByProfile.Where(g => !input.Profiles.ContainsKey(g.Key)).Select(g => ProfileKey.Of(g.Key)).ToList();
         var inTable = rowsByProfile.Select(g => g.Key).ToHashSet();
         var searched = (input.Retrieved?.Candidates ?? []).Select((c, i) => (Candidate: c, At: i))
             .Where(x => !inTable.Contains(x.Candidate.ProfileId))
             .Select(x => (x.Candidate, Evaluated: x.At < ProfileIndex.MaxCandidates && input.Profiles.ContainsKey(x.Candidate.ProfileId))).ToList();
-        hits.AddRange(searched.Where(x => x.Evaluated).Select(x => (x.Candidate.ProfileId, (IReadOnlyList<CandidateRow>)[])));
+        hits.AddRange(searched.Where(x => x.Evaluated).Select(x => ListedHit.Of(input, x.Candidate.ProfileId, [])));
         notEvaluated.AddRange(searched.Where(x => !x.Evaluated).Select(x => x.Candidate.ProfileKey));
         return (hits, notEvaluated);
     }
@@ -117,41 +120,39 @@ public static class CaseAnalyzer
     private static IEnumerable<(DocumentRecord Record, SourceProfile Profile)> FirmHits(CaseInput input, List<DocumentScreening>? documents) =>
         (input.Documents ?? []).Zip(documents ?? []).SelectMany(x => (x.Second.Firms ?? []).Where(f => f.Candidate).Select(f => (x.First, DocumentCandidates.FirmProfile(x.Second.Firms!, f))));
 
-    private static bool IsRca(IReadOnlyList<CandidateRow> rows) => rows.Any(r => r.IsRca);
-
-    private static ListFlags Flags(IReadOnlyList<CandidateRow> rows) => ListFlags.Merge(rows.Select(r => r.Flags ?? ListFlags.None));
-
-    private sealed record UndecidedHit(SourceProfile Profile, int Rows, IReadOnlyList<SourceCondition> Conditions, IReadOnlyList<NewsItem> News);
-
-    private static HitResult Hit(CaseInput input, ProfileId profileId, IReadOnlyList<CandidateRow> rows, DateOnly today,
-        IReadOnlyDictionary<string, NewsStageReading> stageReadings, IdentityRules rules)
+    private sealed record ListedHit(ProfileId ProfileId, ListedProfile Listed, int Rows, IReadOnlyList<NewsItem> News)
     {
-        var profile = input.Profiles[profileId];
-        var news = input.NewsByProfileId.GetValueOrDefault(profileId) ?? [];
-        var (isRca, flags) = (IsRca(rows), Flags(rows));
-        var reading = stageReadings.GetValueOrDefault(profileId.Value);
-        var conditions = SourceConditions.Determine(profile, isRca, news.Count == 0 ? null : reading, today, flags);
-        if (news.Count > 0 && reading is null && conditions.Any(c => c.Type == ListType.AdverseMedia))
-            throw new ArgumentException($"A stage reading is needed for the attached news of {profile.ProfileKey}, which has an ADVERSE_MEDIA condition.", nameof(stageReadings));
-        return Pair(input.Subject, new(profile, rows.Count, conditions, news), today, rules);
+        public static ListedHit Of(CaseInput input, ProfileId profileId, IReadOnlyList<CandidateRow> rows) =>
+            new(profileId, new(input.Profiles[profileId], rows.Any(r => r.IsRca), ListFlags.Merge(rows.Select(r => r.Flags ?? ListFlags.None))), rows.Count,
+                input.NewsByProfileId.GetValueOrDefault(profileId) ?? []);
+
+        public UndecidedHit Undecided(ScreenedSubject subject, IReadOnlyDictionary<string, NewsStageReading> stageReadings, DateOnly today)
+        {
+            var reading = stageReadings.GetValueOrDefault(ProfileId.Value);
+            var conditions = SourceConditions.Determine(Listed, News.Count == 0 ? null : reading, today);
+            if (News.Count > 0 && reading is null && conditions.Any(c => c.Type == ListType.AdverseMedia))
+                throw new ArgumentException($"A stage reading is needed for the attached news of {Listed.Profile.ProfileKey}, which has an ADVERSE_MEDIA condition.", nameof(stageReadings));
+            return new(new(subject, Listed.Profile, conditions, News.Count > 0), Rows, News);
+        }
     }
 
-    private static HitResult DocumentHit(CaseInput input, DocumentRecord document, DocumentPerson person, DateOnly today, IdentityRules rules)
+    private sealed record UndecidedHit(PairWithConditions Pair, int Rows, IReadOnlyList<NewsItem> News)
+    {
+        public HitResult Decided(IdentityResult identity, DateOnly today)
+        {
+            var pair = AssessmentPolicy.Assess(Pair.Conditions, identity);
+            return new(Pair.Profile, Rows, Pair.Conditions, identity, pair.Result, pair.Priority, pair.ReasonCodes, pair.Leaning, DispositionPolicy.Recommend(Pair, identity, today));
+        }
+    }
+
+    private static UndecidedHit DocumentHit(ScreenedSubject subject, DocumentRecord document, DocumentPerson person)
     {
         var profile = DocumentCandidates.Profile(person);
         var news = DocumentCandidates.News(document, person);
-        return Pair(input.Subject, new(profile, 0, SourceConditions.FromDocument(person, profile, AmlRelevanceStated.Read(news.Text, profile.Names)), [news]), today, rules);
+        var conditions = SourceConditions.FromDocument(person, profile, AmlRelevanceStated.Read(news.Text, profile.Names));
+        return new(new(subject, profile, conditions, HasNews: true), 0, [news]);
     }
 
-    private static HitResult FirmHit(CaseInput input, DocumentRecord document, SourceProfile profile, DateOnly today, IdentityRules rules) =>
-        Pair(input.Subject, new(profile, 0, SourceConditions.FromPageJudgment(document.PageJudgment!), [DocumentCandidates.News(document, profile.ProfileKey)]), today, rules, readNews: false);
-
-    private static HitResult Pair(ScreenedSubject subject, UndecidedHit hit, DateOnly today, IdentityRules rules, bool readNews = true)
-    {
-        var (profile, rows, conditions, news) = hit;
-        var identity = IdentityDecisionPolicy.Decide(subject, profile, readNews ? news : [], today, rules);
-        var pair = AssessmentPolicy.Assess(conditions, identity);
-        var disposition = DispositionPolicy.Recommend(subject, profile, conditions, identity, news.Count > 0, today);
-        return new HitResult(profile, rows, conditions, identity, pair.Result, pair.Priority, pair.ReasonCodes, pair.Leaning, disposition);
-    }
+    private static UndecidedHit FirmHit(ScreenedSubject subject, DocumentRecord document, SourceProfile profile) =>
+        new(new(subject, profile, SourceConditions.FromPageJudgment(document.PageJudgment!), HasNews: true), 0, []);
 }

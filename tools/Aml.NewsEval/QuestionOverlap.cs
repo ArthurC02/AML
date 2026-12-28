@@ -143,7 +143,7 @@ internal static partial class NewsGate
             index.Support([[], ["unasked"], ["first", "next"], ["next", "new"], ["last"], ["new"]], pairs) !=
             new KeyCounts(5, 4, 2, 1, 3)) throw new InvalidDataException();
 
-        var doc = new Doc("sample", false, "aa bb x。", [], [new("a", "PER-Suspect", ["aa"])], []);
+        var doc = new Doc("sample", "aa bb x。", [], [new("a", "PER-Suspect", ["aa"])], []);
         var tags = new TagCache(doc.Name, ["PER-Suspect"], [[0, 2, 0], [3, 2, 0]]);
         using var gold = JsonDocument.Parse("""
             {
@@ -159,7 +159,7 @@ internal static partial class NewsGate
         index.Add("bb", doc.Text);
         var result = index.Inspect(doc, reference, tags);
         if (result != new Overlap(new(2, 1, 1, 2), new(1, 0, 0, 1), new(1, 1, 0, 0, 1), new(1, 1, 0, 0, 1))) throw new InvalidDataException();
-        var longer = new Doc("alias", false, "aa bb x。aaxy。", [], [new("a", "PER-Suspect", ["aaxy"])], []);
+        var longer = new Doc("alias", "aa bb x。aaxy。", [], [new("a", "PER-Suspect", ["aaxy"])], []);
         var shortTag = new TagCache(longer.Name, ["PER-Suspect"], [[0, 2, 0]]);
         var linked = index.Inspect(longer, new Reference(gold.RootElement, new TriggerIndex(longer.Text)), shortTag);
         if (linked.Keys != new KeyCounts(1, 0, 0, 0, 0) || linked.Expanded != new KeyCounts(1, 1, 0, 0, 1))

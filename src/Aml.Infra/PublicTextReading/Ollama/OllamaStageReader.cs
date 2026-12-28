@@ -14,6 +14,8 @@ public sealed class OllamaStageReader(HttpClient http, string model, TimeProvide
 
     private static readonly string[] Stages = ["CONVICTED", "ACQUITTED", "DISMISSED", "INDICTED", "WANTED", "ALLEGED", "UNKNOWN"];
 
+    private readonly OllamaChat chat = new(http, model);
+
     public string Name => StageReaderNames.LanguageModel;
 
     public StageAnswer? Read(string text, IReadOnlyList<string> names) => Read(text, names, Timeout.InfiniteTimeSpan);
@@ -24,11 +26,7 @@ public sealed class OllamaStageReader(HttpClient http, string model, TimeProvide
         try
         {
             using var limit = new CancellationTokenSource(timeout, time ?? TimeProvider.System);
-            using var request = Request(text, names);
-            using var response = http.Send(request, limit.Token);
-            response.EnsureSuccessStatusCode();
-            using var reader = new StreamReader(response.Content.ReadAsStream(limit.Token));
-            reply = reader.ReadToEnd();
+            reply = chat.Post(Body(text, names), limit.Token);
         }
         catch (OperationCanceledException)
         {
@@ -38,9 +36,7 @@ public sealed class OllamaStageReader(HttpClient http, string model, TimeProvide
     }
 
     public async Task<StageAnswer?> ReadAsync(string text, IReadOnlyList<string> names, TimeSpan timeout, CancellationToken ct) =>
-        Parse(await OllamaChat.PostAsync(http, Body(text, names), timeout, TimeoutMessage, ct).ConfigureAwait(false));
-
-    private HttpRequestMessage Request(string text, IReadOnlyList<string> names) => OllamaChat.Request(Body(text, names));
+        Parse(await chat.PostAsync(Body(text, names), timeout, TimeoutMessage, ct).ConfigureAwait(false));
 
     private const string TimeoutMessage = "The language model did not answer in time";
 
@@ -63,30 +59,25 @@ public sealed class OllamaStageReader(HttpClient http, string model, TimeProvide
     {
         if (text.Length > LongText) text = text[..Head] + CutMark + text[^Tail..];
         var persons = PersonId + "：" + string.Join("、", names.Where(n => n.Length > 0).Distinct(StringComparer.Ordinal));
-        return OllamaChat.Body(model, OllamaChat.Fill(Prompt, ("PERSONS", persons), ("TEXT", text)), Schema());
+        return chat.Body(OllamaChat.Fill(Prompt, ("PERSONS", persons), ("TEXT", text)), Schema(), TokenLimits.Standard);
     }
 
     private static JsonObject Schema() => new()
     {
         ["type"] = "object",
         ["required"] = new JsonArray("persons"),
+        ["properties"] = new JsonObject { ["persons"] = new JsonObject { ["type"] = "array", ["items"] = PersonSchema() } },
+    };
+
+    private static JsonObject PersonSchema() => new()
+    {
+        ["type"] = "object",
+        ["required"] = new JsonArray("id", "stage", "quote"),
         ["properties"] = new JsonObject
         {
-            ["persons"] = new JsonObject
-            {
-                ["type"] = "array",
-                ["items"] = new JsonObject
-                {
-                    ["type"] = "object",
-                    ["required"] = new JsonArray("id", "stage", "quote"),
-                    ["properties"] = new JsonObject
-                    {
-                        ["id"] = new JsonObject { ["type"] = "string" },
-                        ["stage"] = OllamaChat.Choice(Stages),
-                        ["quote"] = new JsonObject { ["type"] = "string" },
-                    },
-                },
-            },
+            ["id"] = new JsonObject { ["type"] = "string" },
+            ["stage"] = OllamaChat.Choice(Stages),
+            ["quote"] = new JsonObject { ["type"] = "string" },
         },
     };
 

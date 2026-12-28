@@ -27,8 +27,8 @@ public sealed class CaseAnalysisJob(CaseService cases, ICaseInputFiles caseFiles
         if (JobPayload.Read<BatchItemRequest>(attempt.Payload) is not { SubjectRef: not null, TriggerEventId: not null, Files: not null } item)
             return new JobOutcome.DeadLetter(JobOutcome.InvalidPayload);
         if (Read(item.Files) is not { } input) return new JobOutcome.DeadLetter(InvalidInput);
-        var record = await cases.CreateAsync(item.SubjectRef, new TriggerEventId(item.TriggerEventId), input, ct, item.Files,
-            new RevisionWrite(attempt.BeforeWrite, IfStageAnswerMissing: attempt.LastAttempt), new CaseId(attempt.JobId.Value)).ConfigureAwait(false);
+        var asked = new NewCase(item.SubjectRef, new TriggerEventId(item.TriggerEventId), new CaseId(attempt.JobId.Value));
+        var record = await cases.CreateAsync(asked, new(input, item.Files), RevisionWrite.Of(attempt), ct).ConfigureAwait(false);
         if (caseDocuments is not null) await caseDocuments.QueueAsync(record.CaseId, item.Files, ct).ConfigureAwait(false);
         return new JobOutcome.Done(record.CaseId, record.CurrentRevision);
     }

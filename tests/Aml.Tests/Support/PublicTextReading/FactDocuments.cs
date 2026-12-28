@@ -31,25 +31,25 @@ public static class FactDocuments
     public static DocumentRecord Read(params DocumentPerson[] persons) =>
         new(Id, Url, DocumentStatus.Read, Fetched, FetchedAt: Fetched, ContentHash: Hash, Text: "內文", Persons: persons, OtherEvents: [], PublishedOnSource: PublicationSource.Missing);
 
-    public static DocumentRecord Full() => Read(
-        Person(1) with
-        {
-            Forms = ["張文華", "張男"],
-            Roles = ["被告"],
-            Party = NewsParty.Suspect,
-            Mentions = [new(2, 3), new(20, 2)],
-            Identifiers = [new(NewsIdentifierKind.Residence, "臺北市", null, 9), new(NewsIdentifierKind.IdNumber, null, "A12****789", null), new(NewsIdentifierKind.Occupation, "會計", null, 14)],
-            StatedAge = 45,
-            StatedBirthDates = [new(1981, 5)],
-            StatedGender = Gender.Male,
-            Stage = LegalStage.Indicted,
-            StageBasis = "STAGE_VOTE_UNANIMOUS",
-            StageReaders = [new("rules", LegalStage.Indicted, "STAGE_KEYWORD"), new("llm", null), new("classifier", LegalStage.Unknown, Quote: "遭起訴")],
-            StageReasonCodes = ["STAGE_READER_NO_ANSWER"],
-            Events = [new(Event(NewsEventType.Indictment, "遭起訴。", "12月3日", new(2026, 12, 3)), 17)],
-            ReadBy = PersonReadBy.RuleRead,
-        },
-        Person(2, "林雅婷")) with
+    private static DocumentPerson Suspect() => Person(1) with
+    {
+        Forms = ["張文華", "張男"],
+        Roles = ["被告"],
+        Party = NewsParty.Suspect,
+        Mentions = [new(2, 3), new(20, 2)],
+        Identifiers = [new(NewsIdentifierKind.Residence, "臺北市", null, 9), new(NewsIdentifierKind.IdNumber, null, "A12****789", null), new(NewsIdentifierKind.Occupation, "會計", null, 14)],
+        StatedAge = 45,
+        StatedBirthDates = [new(1981, 5)],
+        StatedGender = Gender.Male,
+        Stage = LegalStage.Indicted,
+        StageBasis = "STAGE_VOTE_UNANIMOUS",
+        StageReaders = [new("rules", LegalStage.Indicted, "STAGE_KEYWORD"), new("llm", null), new("classifier", LegalStage.Unknown, Quote: "遭起訴")],
+        StageReasonCodes = ["STAGE_READER_NO_ANSWER"],
+        Events = [new(Event(NewsEventType.Indictment, "遭起訴。", "12月3日", new(2026, 12, 3)), 17)],
+        ReadBy = PersonReadBy.RuleRead,
+    };
+
+    public static DocumentRecord Full() => Read(Suspect(), Person(2, "林雅婷")) with
     {
         FinalUrl = "https://news.example.test/b",
         Title = "詐欺案",

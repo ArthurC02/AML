@@ -61,7 +61,7 @@ public sealed class RevisionConcurrencyTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var files = CaseFiles();
         var c = await _cases.CreateAsync(new CaseRecord(new CaseId($"case-taken-{taken}"), "s", new TriggerEventId($"e-{taken}"), CaseStatus.Open, 0, null, T0, T0), ct);
-        var service = new Aml.Services.Cases.CaseService(new TakenFirst(_cases, taken), TimeProvider.System, TestDates.Taipei, "test", new Aml.Services.Cases.ProfileLineage(FakeProfileExports.AsIs));
+        var service = TestCases.Service(new TakenFirst(_cases, taken), TimeProvider.System);
 
         var analysis = service.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(files), ct, files);
 

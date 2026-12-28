@@ -1,6 +1,6 @@
 namespace Aml.Core.PublicTextReading.NewsModels.Participants.Occurrences;
 
-internal sealed record OccurrenceAnchor(int Anchor, int End, int[] Cues, string Chunk, bool[] Same)
+internal sealed record OccurrenceAnchor(int Label, int Anchor, int End, int[] Cues, string Chunk, bool[] Same)
 {
     private static readonly string[] PriorWords = ["曾經", "先前", "前案", "前科", "曾因", "刑滿", "前次", "前已", "曾遭"];
     private static readonly string[] OtherCaseWords = ["另案", "他案", "別案", "本案以外"];
@@ -25,9 +25,9 @@ internal sealed record OccurrenceAnchor(int Anchor, int End, int[] Cues, string 
         var (s, clause) = (sentence.Text, sentence.Clause);
         var end = anchor < 0 ? -1 : sentence.Triggers.First(t => t.At == anchor).End;
         var left = anchor < 0 ? 0 : ClauseStart(clause, anchor, anchor);
-        var right = anchor < 0 ? s.Length : ClauseEnd(clause, anchor, end, s.Length);
+        var right = anchor < 0 ? s.Length : ClauseEnd(clause, anchor, end);
         var same = sentence.Starts.Select(b => anchor >= 0 && b.Any(x => clause[x] == clause[anchor])).ToArray();
-        return new(anchor, end, sentence.Cues(k), s[left..right], same);
+        return new(k, anchor, end, sentence.Cues(k), s[left..right], same);
     }
 
     private static int ClauseStart(int[] clause, int anchor, int left)
@@ -36,9 +36,9 @@ internal sealed record OccurrenceAnchor(int Anchor, int End, int[] Cues, string 
         return left;
     }
 
-    private static int ClauseEnd(int[] clause, int anchor, int right, int length)
+    private static int ClauseEnd(int[] clause, int anchor, int right)
     {
-        while (right < length && clause[right] == clause[anchor]) right++;
+        while (right < clause.Length - 1 && clause[right] == clause[anchor]) right++;
         return right;
     }
 }

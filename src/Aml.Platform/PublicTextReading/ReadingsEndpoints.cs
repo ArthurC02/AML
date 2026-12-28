@@ -21,7 +21,8 @@ internal static class ReadingsEndpoints
 
     public static void AddReadings(this IServiceCollection services, IConfiguration configuration, BatchOptions batchOptions)
     {
-        services.AddStageModels(configuration, batchOptions, servesJudgments: true);
+        services.AddStageModels(configuration, batchOptions);
+        configuration.RequireServedJudgmentVersion();
         services.AddSingleton<INewsStageReadings, InProcessNewsStageReadings>();
         services.AddNewsModel(configuration);
         services.AddSingleton<AttachedNewsReadings>();
@@ -53,7 +54,7 @@ internal static class ReadingsEndpoints
         var (request, refused) = await RequestBody.ReadAsync<ReadTextRequest>(http, Fix, ct);
         if (refused is not null) return refused;
         if (Errors(request) is { Count: > 0 } errors)
-            return ProblemResponses.Of(ProblemResponses.InvalidRequest, "Some items cannot be read.", Fix, [.. errors]);
+            return ProblemResponses.Invalid("Some items cannot be read.", Fix, [.. errors]);
         var requests = request!.Items!.Select((item, i) => new NewsStageRequest(i.ToString(CultureInfo.InvariantCulture), [.. item!.Texts!.Select(t => t!)],
             [.. item.Names!.Select(n => n!)], item.PublishedOn, item.DigestOnly == true)).ToList();
         var (read, digests) = await readings.ReadAsync(requests, request.AsOf, ct);

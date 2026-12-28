@@ -76,8 +76,14 @@ public sealed class PairedEvidenceCharacterisationTests
             ["陳美玲"] = "PER-Victim",
             ["檢方"] = "ORG-Other",
         });
-        var log = model.Log;
-        var e = model.Evidence;
+        AnswerTexts(model.Evidence, model.Log);
+        AnswerRows(model.Evidence, model.Log);
+        AnswerReaders(model.Evidence, model.Log);
+        return model;
+    }
+
+    private static void AnswerTexts(FakeEventEvidence e, List<(string Member, string Entry)> log)
+    {
         e.OnTokens = t => [.. t.Select((c, i) => (c, i)).Where(x => !char.IsWhiteSpace(x.c)).Select(x => new TextToken(100000 + x.c, x.i, x.i + 1))];
         e.OnVectors = t =>
         {
@@ -89,6 +95,10 @@ public sealed class PairedEvidenceCharacterisationTests
             log.Add(("InEarlierContext", form + "@" + s + "@" + earlier));
             return [.. Enumerable.Range(0, 25).Select(k => Frac((form.Length * 13 + s.Length * 7 + earlier.Length * 3 + k * 17) / 97.0))];
         };
+    }
+
+    private static void AnswerRows(FakeEventEvidence e, List<(string Member, string Entry)> log)
+    {
         e.OnParticipants = (rows, n, p) =>
         {
             log.Add(("Participants", $"{n}x{p}:{Hash(rows)}"));
@@ -104,6 +114,10 @@ public sealed class PairedEvidenceCharacterisationTests
             log.Add(("Owner", $"{n}:{Hash(rows)}"));
             return [.. Enumerable.Range(0, n).Select(x => Frac(Sum(rows, x * OwnerFeatures.Width, OwnerFeatures.Width) * .023))];
         };
+    }
+
+    private static void AnswerReaders(FakeEventEvidence e, List<(string Member, string Entry)> log)
+    {
         e.OnAddition = x =>
         {
             log.Add(("Addition", Hash(x)));
@@ -119,7 +133,6 @@ public sealed class PairedEvidenceCharacterisationTests
             log.Add(("CastReader", $"{seg}:{Hash(ids)}"));
             return [.. Enumerable.Range(0, 26).Select(k => (float)((ids.Sum() * 3 + seg + k * 41) % 200 / 20.0 - 5))];
         };
-        return model;
     }
 
     private static (string Member, int Calls, string Hash)[] Calls(Recorder model) =>

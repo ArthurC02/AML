@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Aml.Core.PublicTextReading.NewsModels.Participants.Occurrences;
 using Aml.Core.PublicTextReading.NewsModels.Participants.Words;
 using Aml.Core.PublicTextReading.ProcedureEvents;
 
@@ -11,11 +12,13 @@ internal sealed record FrameClause(IReadOnlyList<string> Sentences, int Sentence
 
     internal static readonly Regex Stop = new(@"另案|他案|前案|前科|本案|本件|另因|至於|另涉|另一起|[；;]");
 
-    internal static FrameClause Around(IReadOnlyList<string> sentences, int j, int at, int end)
+    internal bool WholeSentence => Span == Sentences[SentenceIndex];
+
+    internal static FrameClause Around(IReadOnlyList<string> sentences, EventOccurrence occurrence)
     {
-        var line = sentences[j];
-        int left = ClauseStart(line, at), right = ClauseEnd(line, end);
-        return new(sentences, j, left, right, line[left..right], 0, false);
+        var line = sentences[occurrence.SentenceIndex];
+        int left = ClauseStart(line, occurrence.Anchor), right = ClauseEnd(line, occurrence.End);
+        return new(sentences, occurrence.SentenceIndex, left, right, line[left..right], 0, false);
     }
 
     internal FrameClause? Extend()

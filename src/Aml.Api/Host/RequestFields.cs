@@ -32,7 +32,7 @@ internal static class RequestFields
     private static ProblemHttpResult Refused(string[] fields, int? item)
     {
         var error = new { parameter = "body", problem = "UNKNOWN_FIELD" };
-        return Problems.Of(Problems.InvalidRequest, "The request has a field the operation does not take.",
+        return ProblemResponses.Invalid("The request has a field the operation does not take.",
             $"Send only the fields the operation takes: {string.Join(", ", fields)}.", item is { } i ? new { item = i, error } : error);
     }
 }

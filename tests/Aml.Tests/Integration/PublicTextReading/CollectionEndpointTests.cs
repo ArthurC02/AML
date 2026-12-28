@@ -74,17 +74,6 @@ public sealed class CollectionEndpointTests : IDisposable
     [Fact]
     public async Task A_judgment_is_found_by_its_persons_until_it_is_withdrawn_and_again_once_published_again()
     {
-        async Task ChangeAsync(string? text)
-        {
-            _world.Clock.Advance(TimeSpan.FromDays(1));
-            _world.Server.Changed.Clear();
-            _world.Server.Changed[DateOnly.FromDateTime(_world.Clock.GetUtcNow().UtcDateTime.AddHours(8)).AddDays(-7).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)] = [JudgmentWorld.First];
-            if (text is null) _world.Server.Texts.Remove(JudgmentWorld.First);
-            else _world.Server.Texts[JudgmentWorld.First] = text;
-            await _world.CollectAsync();
-            Assert.Equal(new JobOutcome.Done(), await _world.RunAsync(JudgmentWorld.First));
-            Assert.False(_world.Marked(JudgmentWorld.First));
-        }
         var id = JudgmentWorld.IdOf(JudgmentWorld.First);
         await _world.CollectAsync();
         Assert.Equal(new JobOutcome.Done(), await _world.RunAsync(JudgmentWorld.First));
@@ -96,21 +85,35 @@ public sealed class CollectionEndpointTests : IDisposable
 
         await _world.CollectAsync();
         var fetches = _world.Server.Asked.Count(a => a.Operation == "JDoc");
-        _world.Clock.Advance(TimeSpan.FromDays(7));
-        await ChangeAsync("主文\r\n被告王大明犯詐欺罪，處有期徒刑一年。");
+        await ChangeAWeekOnAsync("主文\r\n被告王大明犯詐欺罪，處有期徒刑一年。");
         Assert.Equal(fetches + 1, _world.Server.Asked.Count(a => a.Operation == "JDoc"));
         Assert.Equal([id], await _world.FindAsync("王大明"));
 
-        _world.Clock.Advance(TimeSpan.FromDays(7));
-        await ChangeAsync(text: null);
+        await ChangeAWeekOnAsync(text: null);
+        await AssertWithdrawnAsync();
+
+        await ChangeAWeekOnAsync(JudgmentWorld.Text);
+        Assert.Equal([id], await _world.FindAsync("張文華"));
+    }
+
+    private async Task ChangeAWeekOnAsync(string? text)
+    {
+        _world.Clock.Advance(TimeSpan.FromDays(8));
+        _world.Server.Changed.Clear();
+        _world.Server.Changed[DateOnly.FromDateTime(_world.Clock.GetUtcNow().UtcDateTime.AddHours(8)).AddDays(-7).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)] = [JudgmentWorld.First];
+        if (text is null) _world.Server.Texts.Remove(JudgmentWorld.First);
+        else _world.Server.Texts[JudgmentWorld.First] = text;
+        await _world.CollectAsync();
+        Assert.Equal(new JobOutcome.Done(), await _world.RunAsync(JudgmentWorld.First));
+        Assert.False(_world.Marked(JudgmentWorld.First));
+    }
+
+    private async Task AssertWithdrawnAsync()
+    {
         Assert.Null(await _world.DocumentAsync(JudgmentWorld.First));
         Assert.Empty(await _world.FindAsync("王大明"));
         Assert.Equal(["document_key", "reason", "removed_at", "tombstone"], Assert.Single(_world.Cloud.Facts).Keys.Order(StringComparer.Ordinal));
         Assert.DoesNotContain(_world.Cloud.Names, n => n.StartsWith("documents/", StringComparison.Ordinal) || n.StartsWith("pending/", StringComparison.Ordinal));
-
-        _world.Clock.Advance(TimeSpan.FromDays(7));
-        await ChangeAsync(JudgmentWorld.Text);
-        Assert.Equal([id], await _world.FindAsync("張文華"));
     }
 
     [Fact]

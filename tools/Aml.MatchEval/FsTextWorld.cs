@@ -232,7 +232,7 @@ internal static class FsTextWorld
         Bare(p) with { Notes = new("Profile: " + sentence, p.ProfileKey.ToString(), [new("Profile", sentence)]) };
 
     private static IdentityResult Decide(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, DateOnly asOf) =>
-        IdentityDecisionPolicy.Decide(s, p, news, asOf);
+        IdentityDecisionPolicy.Decide(new(s, p, news, asOf));
 
     private static void Probe(FsTextStats.Tally tally, ScreenedSubject s, SourceProfile p, NewsItem item, DateOnly asOf, string level)
     {
@@ -251,7 +251,7 @@ internal static class FsTextWorld
             {
                 if (p.IdentityTruth == 0)
                 {
-                    var low = IdentityDecisionPolicy.Decide(c.Subject, p.Profile, p.News, c.Date,
+                    var low = IdentityDecisionPolicy.Decide(new(c.Subject, p.Profile, p.News, c.Date),
                         new(matchWeight: set with { NoMatchAtOrBelow = double.MaxValue, MatchAtOrAbove = null }));
                     if (!low.ReasonCodes.Contains(ReasonCodes.FsWeightNoMatch)) continue;
                     sameByList[p.List] = sameByList.GetValueOrDefault(p.List) + 1;
@@ -261,7 +261,7 @@ internal static class FsTextWorld
                 }
                 else if (p.IdentityTruth == 1)
                 {
-                    var high = IdentityDecisionPolicy.Decide(c.Subject, p.Profile, p.News, c.Date,
+                    var high = IdentityDecisionPolicy.Decide(new(c.Subject, p.Profile, p.News, c.Date),
                         new(matchWeight: set with { NoMatchAtOrBelow = null, MatchAtOrAbove = double.MinValue }));
                     if (!high.ReasonCodes.Contains(ReasonCodes.FsWeightMatch)) continue;
                     var key = string.Join(" + ", high.Evidence.Values.Where(e => e.IsSupport && e.Strength >= Strength.High)

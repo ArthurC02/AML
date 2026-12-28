@@ -6,9 +6,11 @@ public sealed record ListProfileRecord(ProfileId ProfileId, int Version, string 
 
 public sealed record ListContentVersion(ProfileId ProfileId, string ContentHash, int Version);
 
+public sealed record ListProfileContent(ProfileId ProfileId, string ContentHash, string SourceText);
+
 public interface IListStore
 {
-    Task<(ListProfileRecord Current, bool Changed)> CaptureAsync(ProfileId profileId, string contentHash, string sourceText, DateTimeOffset now, CancellationToken ct);
+    Task<(ListProfileRecord Current, bool Changed)> CaptureAsync(ListProfileContent profile, DateTimeOffset now, CancellationToken ct);
 
     Task<IReadOnlyList<ListProfileRecord>> LatestAsync(CancellationToken ct);
 

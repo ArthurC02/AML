@@ -141,7 +141,7 @@ public static class CaseViews
         var lines = HitLinesByPriority(c.CaseId, effective.Revision, hits);
         var newer = c.EffectiveRevision is { } e && c.CurrentRevision > e;
         return new(c.CaseId, c.SubjectRef, c.TriggerEventId, c.Status, c.CurrentRevision, effective.Revision, effective.CreatedAt, newer,
-            effective.CaseResult, Conclusion(c, effective, hits, newer), NullIfEmpty(lines.Take(MaxHits).ToList()), lines.Count > MaxHits ? lines.Count - MaxHits : null,
+            effective.CaseResult, Conclusion(effective, hits) + (newer ? CaseViewWords.NewerIncomplete(c.CurrentRevision) : ""), NullIfEmpty(lines.Take(MaxHits).ToList()), lines.Count > MaxHits ? lines.Count - MaxHits : null,
             NullIfEmpty(effective.Result.NotEvaluatedProfiles), RevisionLink(c.CaseId, effective.Revision), RevisionsLink(c.CaseId));
     }
 
@@ -158,15 +158,15 @@ public static class CaseViews
             .Select(h => new HitLine(h.HitNumber, h.ProfileKey.Id, h.ProfileKey, h.ProfileName, h.PairResult, h.ReviewPriority, h.IdentityDecision, HitLink(caseId, h.HitNumber, revision)))
             .ToList();
 
-    private static string Conclusion(CaseRecord c, AnalysisRecord effective, IReadOnlyList<HitExplanation> hits, bool newerRevisionIncomplete)
+    private static string Conclusion(AnalysisRecord effective, IReadOnlyList<HitExplanation> hits)
     {
         var counts = hits.CountBy(h => ResultLabels.Of(h.PairResult)).ToDictionary();
         var byResult = ResultLabels.InOrder.Where(counts.ContainsKey).Select(label => CaseViewWords.LabelCount(label, counts[label]));
-        return CaseViewWords.Conclusion(ResultLabels.Of(effective.CaseResult), EnumCodes.Code(effective.CaseResult), effective.Revision, hits.Count, string.Concat(byResult))
+        return CaseViewWords.CaseResult(ResultLabels.Of(effective.CaseResult), EnumCodes.Code(effective.CaseResult), effective.Revision)
+            + CaseViewWords.HitCount(hits.Count) + string.Concat(byResult)
             + (RequestedDocuments.NotRead(effective.Result.RequestedDocuments) is > 0 and var notRead ? CaseViewWords.DocumentsNotRead(effective.Result.RequestedDocuments!.Count, notRead) : "")
             + CaseViewWords.Added(JudgmentLookupWords.Said(effective.Result.JudgmentLookup))
-            + CaseViewWords.Added(SearchWords.Said(effective.Result.LatestSearch))
-            + (newerRevisionIncomplete ? CaseViewWords.NewerIncomplete(c.CurrentRevision) : "");
+            + CaseViewWords.Added(SearchWords.Said(effective.Result.LatestSearch));
     }
 
     public static HitSummary Hit(CaseId caseId, int revision, HitExplanation h)

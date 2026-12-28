@@ -1,3 +1,4 @@
+using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Hosting.Host;
 using Aml.Infra.Cases.Persistence;
 using Aml.Infra.Cases.Txt;
@@ -16,10 +17,13 @@ internal static class CasesConfiguration
     {
         services.AddSingleton(AnalysisConfiguration.Read(configuration));
         services.AddSingleton<ICaseStore, CaseStore>();
-        services.AddSingleton<ProfileLineage>();
-        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<CaseService>(sp, HostSetup.AppVersion));
+        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<ProfileLineage>(sp, HostSetup.AppVersion));
+        services.AddSingleton<IdentityRules>();
+        services.AddSingleton<CaseReading>();
+        services.AddSingleton<CaseService>();
         services.AddSingleton<StoredCases>();
         services.AddSingleton<ICaseInputFiles, TxtCaseReader>();
+        services.AddSingleton<CaseDocumentReanalysis>();
         services.AddSingleton<CaseCandidates>();
         services.AddSingleton<CaseInputGathering>();
         services.AddSingleton<CaseIntake>();

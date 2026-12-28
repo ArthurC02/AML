@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -6,81 +5,61 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace Aml.Analyzers;
 
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class ProjectReferencesAnalyzer : DiagnosticAnalyzer
+public sealed class ProjectReferencesAnalyzer() : RepositoryAnalyzer("AML0004", "Project references")
 {
-    public const string Id = "AML0004";
-    public const string RuleFileName = "project-references.txt";
-    private static readonly DiagnosticDescriptor Rule = Report.Rule(Id, "Project references");
+    private const string RuleFileName = "project-references.txt";
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule);
-
-    public override void Initialize(AnalysisContext context)
+    protected override IEnumerable<Finding> Findings(Repository repo)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.RegisterCompilationAction(Report.Guarded(Rule, Analyze));
-    }
-
-    private static void Analyze(CompilationAnalysisContext context, Repository repo)
-    {
-        if (!repo.IsCore) return;
+        if (!repo.IsCore) return [];
         var rules = repo.Rules(RuleFileName);
-        var projects = Projects(repo, context.CancellationToken);
-        if (rules.Rows.FirstOrDefault(r => !r.Fields[0].EndsWith(":", StringComparison.Ordinal) && (r.Fields[0] != "never" || r.Fields.Length != 3)) is { } odd)
-            throw rules.Error(rules.At(odd), $"expected \"<project>: <references>\" or \"never <project> <project>\": {odd.Text}");
-        var named = rules.Rows.Where(r => r.Fields[0].EndsWith(":", StringComparison.Ordinal)).ToList();
-        rules.Distinct(named, r => r.Fields[0]);
-        var rows = named.ToDictionary(r => r.Fields[0].TrimEnd(':'), r => r);
-        foreach (var (name, project) in projects.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => (p.Key, p.Value)))
-        {
-            if (!rows.TryGetValue(name, out var row))
-            {
-                context.At(Rule, project.Location, $"{name} has no row in {RuleFileName}");
-                continue;
-            }
-            var expected = row.Fields.Skip(1).OrderBy(r => r, StringComparer.Ordinal);
-            if (!expected.SequenceEqual(project.References.OrderBy(r => r, StringComparer.Ordinal)))
-                context.At(Rule, rules.At(row), $"{name} references {string.Join(", ", project.References.OrderBy(r => r, StringComparer.Ordinal))}; its row lists {string.Join(", ", expected)}");
-        }
-        foreach (var (name, row) in rows.Where(r => !projects.ContainsKey(r.Key)).Select(r => (r.Key, r.Value)))
-            context.At(Rule, rules.At(row), $"{RuleFileName} lists {name}, which is no project under src/");
-        foreach (var row in rules.Rows.Where(r => r.Fields[0] == "never"))
-        {
-            var (host, other) = (row.Fields[1], row.Fields[2]);
-            if (!projects.ContainsKey(host) || !projects.ContainsKey(other))
-                context.At(Rule, rules.At(row), $"{RuleFileName}: a never row names no project under src/: {row.Text}");
-            else if (Reached(projects, host).Contains(other)) context.At(Rule, rules.At(row), $"{host} reaches {other} through its project references");
-        }
+        rules.Refuse(r => !IsProject(r) && (r.Fields[0] != "never" || r.Fields.Length != 3), "expected \"<project>: <references>\" or \"never <project> <project>\"");
+        rules.Distinct(rules.Rows.Where(IsProject));
+        var projects = repo.Files("src/", ".csproj").Select(f => new Project(f.Path, f.File, repo.Cancellation)).ToDictionary(p => p.Name, StringComparer.Ordinal);
+        var rows = rules.Rows.ToLookup(IsProject);
+        var unlisted = projects.Values.Where(p => rows[true].All(r => Listed(r) != p.Name)).Select(p => (p.Location, $"{p.Name} has no row in {RuleFileName}"));
+        return rows[true].Select(r => (Row: r, Problem: Broken(r, projects))).Concat(rows[false].Select(r => (Row: r, Problem: Reaching(r, projects))))
+            .Where(r => r.Problem is not null).Select(r => (rules.At(r.Row), r.Problem!)).Concat(unlisted);
     }
 
-    private static HashSet<string> Reached(Dictionary<string, Project> projects, string host)
+    private static bool IsProject(RuleRow row) => row.Fields[0].EndsWith(":", StringComparison.Ordinal);
+
+    private static string Listed(RuleRow row) => row.Fields[0].TrimEnd(':');
+
+    private static string? Broken(RuleRow row, Dictionary<string, Project> projects)
     {
+        if (!projects.TryGetValue(Listed(row), out var project)) return $"{RuleFileName} lists {Listed(row)}, which is no project under src/";
+        var expected = row.Fields.Skip(1).OrderBy(r => r, StringComparer.Ordinal).ToList();
+        return expected.SequenceEqual(project.References) ? null : $"{project.Name} references {string.Join(", ", project.References)}; its row lists {string.Join(", ", expected)}";
+    }
+
+    private static string? Reaching(RuleRow row, Dictionary<string, Project> projects)
+    {
+        var (host, other) = (row.Fields[1], row.Fields[2]);
+        if (!projects.ContainsKey(host) || !projects.ContainsKey(other)) return $"{RuleFileName}: a never row names no project under src/: {row.Text}";
         var reached = new HashSet<string>(StringComparer.Ordinal);
         var queue = new Queue<string>([host]);
         while (queue.Count > 0)
-            foreach (var next in projects.TryGetValue(queue.Dequeue(), out var p) ? p.References.Where(reached.Add) : [])
-                queue.Enqueue(next);
-        return reached;
+            (projects.TryGetValue(queue.Dequeue(), out var p) ? p.References : []).Where(reached.Add).ToList().ForEach(queue.Enqueue);
+        return reached.Contains(other) ? $"{host} reaches {other} through its project references" : null;
     }
 
-    public sealed class Project(string path, XDocument document, Location location)
+    private sealed class Project
     {
-        public string Path { get; } = path;
-        public XDocument Document { get; } = document;
-        public Location Location { get; } = location;
+        public Project(string path, AdditionalText file, CancellationToken cancellationToken)
+        {
+            var text = file.GetText(cancellationToken)!;
+            Name = Path.GetFileNameWithoutExtension(path);
+            Location = Place.Of(file, text, 0);
+            References = [.. XDocument.Parse(text.ToString()).Descendants().Where(e => e.Name.LocalName == "ProjectReference")
+                .Select(e => e.Attribute("Include")?.Value is { Length: > 0 } include
+                    ? Path.GetFileNameWithoutExtension(include.Replace('\\', '/'))
+                    : throw new RuleDataException(Location, $"{path}: a ProjectReference without Include ({e}) is not read by this rule"))
+                .OrderBy(r => r, StringComparer.Ordinal)];
+        }
 
-        public List<string> References { get; } = document.Descendants().Where(e => e.Name.LocalName == "ProjectReference")
-            .Select(e => e.Attribute("Include")?.Value is { Length: > 0 } include
-                ? System.IO.Path.GetFileNameWithoutExtension(include.Replace('\\', '/'))
-                : throw new RuleDataException(location, $"{path}: a ProjectReference without Include ({e}) is not read by this rule"))
-            .ToList();
+        public string Name { get; }
+        public Location Location { get; }
+        public IReadOnlyList<string> References { get; }
     }
-
-    public static Dictionary<string, Project> Projects(Repository repo, CancellationToken cancellationToken) =>
-        repo.Files("src/", ".csproj")
-            .Select(f => (f.Path, f.File, Text: f.File.GetText(cancellationToken)))
-            .Where(f => f.Text is not null)
-            .ToDictionary(f => System.IO.Path.GetFileNameWithoutExtension(f.Path), f => new Project(f.Path,
-                XDocument.Parse(f.Text!.ToString(), LoadOptions.SetLineInfo),
-                Location.Create(f.File.Path, default, f.Text.Lines.GetLinePositionSpan(default))), StringComparer.Ordinal);
 }

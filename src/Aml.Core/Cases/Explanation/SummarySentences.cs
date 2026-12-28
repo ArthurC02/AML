@@ -1,3 +1,6 @@
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Ids;
 
@@ -26,28 +29,32 @@ internal static class SummarySentences
     public static string DeathBeforeAccountOpening(PartialDate? death, PartialDate? opened) =>
         $"名單記載死亡日期 {death}，早於客戶開戶日期 {opened}；已故者不能開戶，可能是另一人，未自動判定，請覆核";
 
-    public static string InternalData(string subject, string dateOfBirth, string nationalities, string gender, string document) =>
-        $"受檢對象為{subject}；出生日期 {dateOfBirth}；國籍 {nationalities}；性別 {gender}；證件 {document}。";
+    public static string PersonalData(string datesOfBirth, string nationalities, string gender) => $"出生日期 {datesOfBirth}；國籍 {nationalities}；性別 {gender}；";
+
+    public static string InternalData(string subject, string personalData, string document) => $"受檢對象為{subject}；{personalData}證件 {document}。";
+
+    public static string Judged(string conditions) => $"判定為 {conditions}；";
 
     private static string Received(ProfileKey key) => key.IsJudgment ? "法院裁判書" : "收到網頁";
 
     private static string Document(ProfileKey key) => key.IsJudgment ? "裁判書" : "網頁";
 
-    public static string DocumentFirmData(ProfileKey key, string cites, string category, string tier, string conditions) =>
-        $"{Received(key)}的公司 {key}{cites}由{Document(key)}判斷的模型列為負面事件的當事人（{Document(key)}類別 {category}，"
-        + $"層級 {tier}），判定為 {conditions}；{Document(key)}沒有此公司的識別碼或其他欄位，只比對名稱；"
-        + "模型列出的當事人只是候選，不是此事件屬於此公司的證據。";
+    public static string DocumentFirm(ProfileKey key, string cites) => $"{Received(key)}的公司 {key}{cites}";
 
-    public static string DocumentPersonData(ProfileKey key, string cites, string conditions, PartialDate? updatedOn, string? modelRead) =>
-        $"{Received(key)}的人物 {key}{cites}判定為 {conditions}；{Document(key)}除姓名旁所載者外沒有出生日期、國籍或性別欄位"
+    public static string JudgedParty(ProfileKey key, string category, string tier) => $"由{Document(key)}判斷的模型列為負面事件的當事人（{Document(key)}類別 {category}，層級 {tier}），";
+
+    public static string DocumentFirmLimits(ProfileKey key) => $"{Document(key)}沒有此公司的識別碼或其他欄位，只比對名稱；模型列出的當事人只是候選，不是此事件屬於此公司的證據。";
+
+    public static string DocumentPerson(ProfileKey key, string cites) => $"{Received(key)}的人物 {key}{cites}";
+
+    public static string DocumentPersonLimits(ProfileKey key, PartialDate? updatedOn, string? modelRead) =>
+        $"{Document(key)}除姓名旁所載者外沒有出生日期、國籍或性別欄位"
         + (updatedOn is { } updated ? $"；{Document(key)}未載發布日期，只載更新日期 {updated}（UPDATE_DATE），不作報導日期，所載年齡不比對" : "")
         + (modelRead is { } code ? $"；此人由新聞模型讀出（{code}）" : "") + "。";
 
-    public static string ProfileData(ProfileKey key, string categories, string cites, string conditions, string datesOfBirth, string citizenship, string gender,
-        string? newsCites) =>
-        $"名單 {key}（{categories}）{cites}判定為 {conditions}；"
-        + $"出生日期 {datesOfBirth}；國籍 {citizenship}；性別 {gender}；"
-        + $"附加新聞{(newsCites is { } news ? "有" + news : "無")}。";
+    public static string ListProfile(ProfileKey key, string categories, string cites) => $"名單 {key}（{categories}）{cites}";
+
+    public static string AttachedNews(string? cites) => $"附加新聞{(cites is { } news ? "有" + news : "無")}。";
 
     public const string NotesAge = "名單附註事件時的年齡";
     public const string NewsDateAge = "附加新聞日期時的年齡";
@@ -104,17 +111,19 @@ internal static class SummarySentences
 
     public const string HumansDispose = "系統判定身分，由人員決定處置。";
 
-    public static string WeightTerm(string group, string level, string weight, string? uSource, string? parametersFrom) =>
-        group + $"（{level}，{weight}{(uSource is { } source ? $"，u 取自 {source}" : "")}{(parametersFrom is { } from ? $"，沿用 {from} 的參數" : "")}）";
+    public static string WeightTerm(string group, string weight, MatchWeightTerm term) =>
+        group + $"（{term.Level}，{weight}{(term.USource is { } source ? $"，u 取自 {source}" : "")}{(term.ParametersFrom is { } from ? $"，沿用 {from} 的參數" : "")}）";
 
-    private static string WeightTail(string version) =>
-        $"（參數版本 {version}）；權重是各項權重的總和（每項為 log2(m/u)，表示相符的層級最低為 0），不是機率。";
+    public static string TotalWeight(string total, string threshold, string version) =>
+        $"總權重 {total}{threshold}（參數版本 {version}）；權重是各項權重的總和（每項為 log2(m/u)，表示相符的層級最低為 0），不是機率。";
 
-    public static string NoMatchByWeight(string code, string terms, string total, string? threshold, string version) =>
-        $"比對權重判定不是同一人（{code}）：不利的證據為{terms}；" + $"總權重 {total}" + (threshold is { } low ? $"，不高於門檻 {low}" : "") + WeightTail(version);
+    public static string NotAbove(string threshold) => $"，不高於門檻 {threshold}";
 
-    public static string MatchByWeightTerms(string code, string terms, string total, string? threshold, string version) =>
-        $"比對權重判定是同一人（{code}）：相符的證據為{terms}；" + $"總權重 {total}" + (threshold is { } high ? $"，不低於門檻 {high}" : "") + WeightTail(version);
+    public static string NotBelow(string threshold) => $"，不低於門檻 {threshold}";
+
+    public static string NoMatchByWeight(string code, string terms) => $"比對權重判定不是同一人（{code}）：不利的證據為{terms}；";
+
+    public static string MatchByWeightTerms(string code, string terms) => $"比對權重判定是同一人（{code}）：相符的證據為{terms}；";
 
     public static string HardConflict(string hardConflict, string consequence) => "硬衝突 " + hardConflict + consequence;
 
@@ -127,8 +136,8 @@ internal static class SummarySentences
 
     public static string Support(string items) => "佐證：" + items + "。";
 
-    public static string SupportItem(string group, string code, string strength, string? detail) =>
-        $"{group}（{code}，強度 {strength}{(detail is null ? "" : "，" + detail)}）";
+    public static string SupportItem(string group, Evidence support, string? detail) =>
+        $"{group}（{EnumCodes.Code(support.Group)}，強度 {EnumCodes.Code(support.Strength)}{(detail is null ? "" : "，" + detail)}）";
 
     public const string NoBilateralDirectIdentifier = "雙方沒有可共同比對的直接識別資料（完整出生日期或證件）。";
 
@@ -146,9 +155,9 @@ internal static class SummarySentences
 
     public const string NoAnswer = "回答缺值";
 
-    public static string ReaderAnswer(int? item, string reader, string answer, string? quote, bool quoteInText) =>
-        (item is { } i ? $"第 {i} 則新聞 " : "") + $"{reader} {answer}"
-        + (quote is { } q ? $"（引文「{q}」，{(quoteInText ? "原文可查到" : "原文查無")}）" : "");
+    public static string ReaderAnswer(StageReaderResult read, string answer) =>
+        (read.Item is { } i ? $"第 {i} 則新聞 " : "") + $"{read.Reader} {answer}"
+        + (read.Quote is { } q ? $"（引文「{q}」，{(read.QuoteInText == true ? "原文可查到" : "原文查無")}）" : "");
 
     public static string ConditionStatus(string status, string? codes) => "條件狀態 " + status + (codes is { } c ? "，" + c : "");
 }

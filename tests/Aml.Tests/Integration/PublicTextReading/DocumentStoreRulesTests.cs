@@ -12,8 +12,7 @@ public sealed class DocumentStoreRulesTests : IDisposable
 {
     public enum Store { Database, Bucket }
 
-    private const string Url = "https://news.example.test/a/1";
-    private const string Other = "https://news.example.test/a/2";
+    private const string Url = "https://news.example.test/a/1", Other = "https://news.example.test/a/2";
     private static readonly DateTimeOffset T0 = new(2026, 11, 4, 0, 0, 0, TimeSpan.Zero);
     private static readonly DocumentId Id = DocumentId.Of(Url);
 
@@ -44,7 +43,7 @@ public sealed class DocumentStoreRulesTests : IDisposable
     }
 
     private static async Task<bool> KeptAsync(IDocumentStore store) =>
-        Assert.Single(await store.SubmittedAsync([Id], transient: true, DateTimeOffset.MinValue, DateTimeOffset.MinValue, Ct)).Kept;
+        Assert.Single(await store.SubmittedAsync([Id], transient: true, new(DateTimeOffset.MinValue, DateTimeOffset.MinValue), Ct)).Kept;
 
     [Theory]
     [InlineData(Store.Database)]

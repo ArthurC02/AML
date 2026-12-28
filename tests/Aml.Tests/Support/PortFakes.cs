@@ -7,7 +7,7 @@ namespace Aml.Tests;
 
 public sealed class FakeCaseInputFiles(Func<IReadOnlyDictionary<string, string>, CaseInput> read) : ICaseInputFiles
 {
-    public static FakeCaseInputFiles Unusable { get; } = new(_ => throw new CaseInputException("案件資訊.txt", null, CaseInputException.Missing, "unusable"));
+    public static FakeCaseInputFiles Unusable { get; } = new(_ => throw new CaseInputException("案件資訊.txt", CaseInputException.Missing, "unusable"));
 
     public CaseInput Read(IReadOnlyDictionary<string, string> files) => read(files);
 

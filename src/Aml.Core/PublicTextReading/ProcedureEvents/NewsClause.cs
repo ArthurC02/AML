@@ -1,10 +1,9 @@
 using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.Sentences;
-using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Core.PublicTextReading.ProcedureEvents;
 
-internal sealed class NewsClause(NewsSentence sentence, string text, int start, string blanked, bool underCondition, PartialDate? published, int? latestYear)
+internal sealed class NewsClause(NewsSentence sentence, int start, string blanked)
 {
     private EventSlots? _slots;
     private int? _modalEnd;
@@ -12,12 +11,12 @@ internal sealed class NewsClause(NewsSentence sentence, string text, int start, 
 
     public NewsSentence Sentence => sentence;
     public int Start => start;
-    public int Length => blanked.Length;
+    public int End => start + blanked.Length;
     public string Blanked => blanked;
-    public bool UnderCondition => underCondition;
+    public required bool UnderCondition { get; init; }
     public int ModalEnd => _modalEnd ??= SentenceText.FirstModalEnd(blanked);
-    public bool HasPronoun => _hasPronoun ??= EventActor.Pronoun().IsMatch(blanked);
-    public EventSlots Slots => _slots ??= EventSlots.Of(EventSlots.Head(text.Substring(start, blanked.Length)), published, latestYear, withOffences: false);
+    public bool HasPronoun => _hasPronoun ??= EventActors.Pronoun().IsMatch(blanked);
+    public EventSlots Slots => _slots ??= EventSlots.Of(sentence.News.Text.Substring(start, blanked.Length), sentence.News.PublishedOn, sentence.News.LatestYear);
 
     public List<(NewsEventType Type, Match Match)> Triggers() => EventTriggers.Placed(blanked);
 }

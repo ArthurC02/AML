@@ -2,29 +2,22 @@ namespace Aml.Infra.PublicTextReading.Onnx.NewsModels.Tagging;
 
 internal static class MentionContexts
 {
-    internal static float[,] EventContexts(string text, string mention, IReadOnlyList<BertWordPiece.Token> tokens, float[,] probabilities, float[,] hidden)
+    internal static float[,] EventContexts(string text, string mention, TokenStates states)
     {
-        var size = hidden.GetLength(1);
-        var contexts = new List<float[]> { ContextFeature(hidden, probabilities, 0, Math.Min(256, tokens.Count), true) };
-        contexts.AddRange(Occurrences(text, mention).Select(o => Covering(tokens, o.Start, o.End)).Where(c => c.From < c.To)
-            .Select(c => ContextFeature(hidden, probabilities, c.From, c.To, false)));
-        var output = new float[contexts.Count, size + 10];
-        for (var i = 0; i < contexts.Count; i++) SetRow(output, i, contexts[i]);
+        List<(int From, int To)> contexts = [(0, Math.Min(256, states.Tokens.Count)),
+            .. Occurrences(text, mention).Select(o => Covering(states.Tokens, o.Start, o.End)).Where(c => c.From < c.To)];
+        var output = new float[contexts.Count, states.Features + 2];
+        for (var i = 0; i < contexts.Count; i++)
+        {
+            SetRow(output, i, states.Means(contexts[i]));
+            output[i, states.Features + (i == 0 ? 0 : 1)] = contexts[i].To > contexts[i].From ? 1 : 0;
+        }
         return output;
-    }
-
-    private static float[] ContextFeature(float[,] hidden, float[,] probabilities, int a, int b, bool header)
-    {
-        var values = MentionMeans.Over(hidden, probabilities, a, b, hidden.GetLength(1), 7, 2);
-        if (a == b) return values;
-        values[^2] = header ? 1 : 0;
-        values[^1] = header ? 0 : 1;
-        return values;
     }
 
     private static void SetRow(float[,] matrix, int row, float[] values)
     {
-        for (var j = 0; j < matrix.GetLength(1); j++) matrix[row, j] = values[j];
+        for (var j = 0; j < values.Length; j++) matrix[row, j] = values[j];
     }
 
     internal static (int From, int To) Covering(IReadOnlyList<BertWordPiece.Token> tokens, int start, int end) =>

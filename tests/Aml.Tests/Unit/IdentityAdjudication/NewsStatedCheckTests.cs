@@ -1,371 +1,116 @@
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.PairEvidence;
-using Aml.Core.PartiesAndLists;
-using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
-using Aml.Core.PublicTextReading;
 using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Dates;
+using static Aml.Core.IdentityAdjudication.IdentityDecision;
 using static Aml.Core.SharedKernel.ComparisonStatus;
+using static Aml.Core.SharedKernel.ReasonCodes;
+using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
 [Unit(typeof(NewsStatedCheck))]
 public class NewsStatedCheckTests
 {
-    private static readonly PartialDate Born = new(1980, 5, 20);
+    private static NewsItem Undated(string text) => News(text) with { PublishedOn = null };
 
-    private static ScreenedSubject Subject(PartialDate? dob, Gender? gender = Gender.Male, string? reference = null) =>
-        new(SubjectRole.Customer, null, ["張文華"], gender, dob, ["TW"], null, reference, null, null, [], []);
+    private static NewsItem[] Items(string texts) => [.. texts.Split('|').Select(Undated)];
 
-    private static SourceProfile Profile(Gender? gender = Gender.Male, params PartialDate[] dobs) =>
-        new(ProfileKey.Of("DJ:1"), gender, ["張文華"], dobs, ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
-
-    private static NewsItem News(string text) => new(new("1"), "DOC1", "標題", "某報", null, text);
+    [Theory]
+    [InlineData("張文華（男，民國69年5月20日生）涉嫌詐欺。", "", Direction.Support, Exact, Strength.Medium, NewsBirthDateAgrees, 5)]
+    [InlineData("張文華（男，民國69年5月生）涉嫌詐欺。", "", Direction.Support, Partial, Strength.Low, NewsBirthDateAgrees, 5)]
+    [InlineData("張文華（男，69年次）涉嫌詐欺。", "", Direction.Support, Partial, Strength.Low, NewsBirthDateAgrees, 5)]
+    [InlineData("張文華（男，民國70年1月1日生）涉嫌詐欺。", "", Direction.Conflict, Conflict, Strength.None, NewsBirthDateDifference, 1)]
+    [InlineData("張文華（男，民國69年5月20日生）涉嫌詐欺。", "1980-05-20", Direction.Neutral, Exact, Strength.None, NewsBirthDateAgrees, 4)]
+    [InlineData("張文華（男，民國70年1月1日生）涉嫌詐欺。", "1980-05-20", Direction.Neutral, Uncertain, Strength.None, NewsBirthDateDifference, 4)]
+    [InlineData("張文華（男，民國69年5月20日生）涉嫌詐欺。", "1979-01-01", Direction.Neutral, Exact, Strength.None, NewsBirthDateAgrees, 4)]
+    [InlineData("張文華（男，民國69年5月20日生）涉嫌詐欺。", "1970-01-02", Direction.Support, Exact, Strength.Medium, NewsBirthDateAgrees, null)]
+    [InlineData("張文華（男，民國69年5月20日生）涉嫌詐欺。另一名張文華（男，民國50年3月3日生）遭通緝。", "", Direction.Neutral, Exact, Strength.None, NewsBirthDateAmbiguous, 6)]
+    [InlineData("張文華（民國69年5月20日生）、張文華（民國69年6月1日生）、張文華（民國70年1月1日生）均遭起訴。", "", Direction.Neutral, Exact, Strength.None, NewsBirthDateAmbiguous, 6)]
+    [InlineData("張文華（男，民國69年5月20日生）涉嫌詐欺。張文華（69年次）否認。", "", Direction.Support, Exact, Strength.Medium, NewsBirthDateAgrees, 5)]
+    public void A_stated_birth_date_against_the_customer(string text, string profileBorn, Direction direction, ComparisonStatus status, Strength strength, string detail, int? row)
+    {
+        var r = IdentityDecisionPolicy.Decide(Customer(), ListedBorn(Dates(profileBorn)), Undated(text));
+        var e = r.Evidence[EvidenceGroup.StatedBirthDate];
+        Assert.Equal((direction, status, strength, detail, row), (e.Direction, e.Status, e.Strength, e.Detail, r.Stage3Row));
+        Assert.Equal((row is null ? FullDobConflict : null, row is null), (r.HardConflict, r.Decision == NoMatch));
+    }
 
     [Theory]
     [InlineData("2026年12月31日生", "DATE_AFTER_ANALYSIS_DATE:statedBirthDate")]
     [InlineData("1900年1月1日生", "UNPARSEABLE:statedBirthDate")]
-    public void A_news_non_date_is_not_compared_and_leaves_a_finding(string date, string finding)
+    public void A_stated_date_that_is_no_date_is_not_compared_and_leaves_a_finding(string date, string finding)
     {
-        var r = IdentityDecisionPolicy.Decide(Subject(Born), Profile(), News($"張文華（{date}）涉嫌詐欺。"), new DateOnly(2026, 12, 1));
-        Assert.Equal(IdentityDecision.Review, r.Decision);
-        Assert.False(r.Evidence.ContainsKey(EvidenceGroup.StatedBirthDate));
+        var r = IdentityDecisionPolicy.Decide(Customer(), Listed(), Undated($"張文華（{date}）涉嫌詐欺。"), new DateOnly(2026, 12, 1));
+        Assert.Equal((Review, false), (r.Decision, r.Evidence.ContainsKey(EvidenceGroup.StatedBirthDate)));
         Assert.Equal([finding], r.Findings);
     }
 
     [Theory]
-    [InlineData("張文華（男，民國69年5月20日生）涉嫌詐欺。", 0, Direction.Support, Exact, Strength.Medium, ReasonCodes.NewsBirthDateAgrees, 5)]
-    [InlineData("張文華（男，民國69年5月生）涉嫌詐欺。", 0, Direction.Support, Partial, Strength.Low, ReasonCodes.NewsBirthDateAgrees, 5)]
-    [InlineData("張文華（男，69年次）涉嫌詐欺。", 0, Direction.Support, Partial, Strength.Low, ReasonCodes.NewsBirthDateAgrees, 5)]
-    [InlineData("張文華（男，民國70年1月1日生）涉嫌詐欺。", 0, Direction.Conflict, Conflict, Strength.None, ReasonCodes.NewsBirthDateDifference, 1)]
-    [InlineData("張文華（男，民國69年5月20日生）涉嫌詐欺。", 19800520, Direction.Neutral, Exact, Strength.None, ReasonCodes.NewsBirthDateAgrees, 4)]
-    [InlineData("張文華（男，民國70年1月1日生）涉嫌詐欺。", 19800520, Direction.Neutral, Uncertain, Strength.None, ReasonCodes.NewsBirthDateDifference, 4)]
-    [InlineData("張文華（男，民國69年5月20日生）涉嫌詐欺。", 19790101, Direction.Neutral, Exact, Strength.None, ReasonCodes.NewsBirthDateAgrees, 4)]
-    [InlineData("張文華（男，民國69年5月20日生）涉嫌詐欺。另一名張文華（男，民國50年3月3日生）遭通緝。", 0, Direction.Neutral, Exact, Strength.None, ReasonCodes.NewsBirthDateAmbiguous, 6)]
-    [InlineData("張文華（民國69年5月20日生）、張文華（民國69年6月1日生）、張文華（民國70年1月1日生）均遭起訴。", 0, Direction.Neutral, Exact, Strength.None, ReasonCodes.NewsBirthDateAmbiguous, 6)]
-    [InlineData("張文華（男，民國69年5月20日生）涉嫌詐欺。張文華（69年次）否認。", 0, Direction.Support, Exact, Strength.Medium, ReasonCodes.NewsBirthDateAgrees, 5)]
-    public void News_birth_date_against_the_customer(string text, int profileDob, Direction direction, ComparisonStatus status, Strength strength, string detail, int row)
+    [InlineData("張文華（男，民國69年5月20日生）涉嫌詐欺。", "新聞所載出生日期 1980-05-20")]
+    [InlineData("張文華（男，民國50年1月1日生）涉嫌詐欺。", "新聞所載出生日期 1961-01-01")]
+    public void Without_a_customer_birth_date_the_stated_one_is_shown_and_concludes_nothing(string text, string note)
     {
-        var profile = profileDob == 0 ? Profile() : Profile(Gender.Male, new PartialDate(profileDob / 10000, profileDob / 100 % 100, profileDob % 100));
-
-        var r = IdentityDecisionPolicy.Decide(Subject(Born), profile, News(text));
-
+        var r = IdentityDecisionPolicy.Decide(Customer() with { DateOfBirth = null }, Listed(), Undated(text));
         var e = r.Evidence[EvidenceGroup.StatedBirthDate];
-        Assert.Equal((direction, status, strength, detail), (e.Direction, e.Status, e.Strength, e.Detail));
-        Assert.Equal(row, r.Stage3Row);
-        Assert.Null(r.HardConflict);
-        Assert.NotEqual(IdentityDecision.NoMatch, r.Decision);
+        Assert.Equal((Direction.Neutral, SubjectMissing, null, note), (e.Direction, e.Status, e.Detail, e.Note));
+        Assert.Equal((null, Review), (r.HardConflict, r.Decision));
     }
 
-    [Fact]
-    public void A_profile_dob_more_than_two_years_off_closes_the_pair_whatever_the_news_states()
+    [Theory]
+    [InlineData("張文華（男，民國70年1月1日生）涉嫌詐欺。", "新聞所載出生日期 1981-01-01；客戶出生日期 1980-05-20")]
+    [InlineData("張文華（男，民國70年1月1日生）涉嫌詐欺。|張文華（男，民國50年1月1日生）涉嫌詐欺。", "新聞所載出生日期 1981-01-01、1961-01-01；客戶出生日期 1980-05-20")]
+    public void A_near_birth_date_is_the_reason_of_row_1_and_keeps_a_far_one_from_concluding(string texts, string note)
     {
-        var r = IdentityDecisionPolicy.Decide(Subject(Born), Profile(Gender.Male, new PartialDate(1970, 1, 2)), News("張文華（男，民國69年5月20日生）涉嫌詐欺。"));
+        var r = IdentityDecisionPolicy.Decide(Customer(), Listed(), Items(texts));
         var e = r.Evidence[EvidenceGroup.StatedBirthDate];
-        Assert.Equal((Direction.Support, Exact, Strength.Medium, ReasonCodes.NewsBirthDateAgrees), (e.Direction, e.Status, e.Strength, e.Detail));
-        Assert.Equal((ReasonCodes.FullDobConflict, (int?)null, IdentityDecision.NoMatch), (r.HardConflict, r.Stage3Row, r.Decision));
+        Assert.Equal((Conflict, NewsBirthDateDifference, note), (e.Status, e.Detail, e.Note));
+        Assert.Equal((null, Review, 1, NewsBirthDateDifference), (r.HardConflict, r.Decision, r.Stage3Row, r.ReasonCodes[0]));
+        Assert.Equal(StatedDobConflict, IdentityDecisionPolicy.Decide(Customer(), Listed(), Undated("張文華（男，民國50年1月1日生）涉嫌詐欺。")).HardConflict);
     }
 
     [Theory]
-    [InlineData("張文華（男，民國71年5月20日生）涉嫌詐欺。", 0, null, IdentityDecision.Review, 6)]
-    [InlineData("張文華（男，民國71年5月21日生）涉嫌詐欺。", 0, ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch, null)]
-    [InlineData("張文華（男，民國67年5月19日生）涉嫌詐欺。", 0, ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch, null)]
-    [InlineData("張文華（男，67年次）涉嫌詐欺。", 0, null, IdentityDecision.Review, 6)]
-    [InlineData("張文華（男，66年次）涉嫌詐欺。", 0, ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch, null)]
-    [InlineData("張文華（48歲）涉嫌詐欺。", 20260520, null, IdentityDecision.Review, 6)]
-    [InlineData("張文華（49歲）涉嫌詐欺。", 20260520, ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch, null)]
-    [InlineData("張文華（44歲）涉嫌詐欺。", 20260520, null, IdentityDecision.Review, 6)]
-    [InlineData("張文華（43歲）涉嫌詐欺。", 20260520, ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch, null)]
-    [InlineData("張文華（60歲）涉嫌詐欺。", 0, null, IdentityDecision.Review, 6)]
-    [InlineData("張文華時年60歲涉嫌詐欺。", 20260520, null, IdentityDecision.Review, 6)]
-    [InlineData("張文華（男，民國60年1月1日生）涉嫌詐欺。張文華（46歲）否認。", 20260520, null, IdentityDecision.Review, 1)]
-    [InlineData("張文華（男，民國60年1月1日生）涉嫌詐欺。張文華（46歲）否認。", 0, ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch, null)]
-    public void A_document_stated_value_more_than_two_years_off_concludes_no_match(string text, int published, string? hard, IdentityDecision decision, int? row)
+    [InlineData("張文華（男）涉嫌詐欺。", null, Direction.Neutral, Exact, NewsGenderAgrees, "新聞所載性別 男")]
+    [InlineData("張文華（女）涉嫌詐欺。", null, Direction.Conflict, Conflict, NewsGenderDifference, "新聞所載性別 女")]
+    [InlineData("張文華（女）涉嫌詐欺。", Gender.Female, Direction.Conflict, Conflict, NewsGenderDifference, "新聞所載性別 女")]
+    [InlineData("張文華（女）涉嫌詐欺。", Gender.Male, Direction.Neutral, Uncertain, NewsGenderDifference, "新聞所載性別 女")]
+    [InlineData("張文華（男）涉嫌詐欺。|張文華涉嫌詐欺。", null, Direction.Neutral, Exact, NewsGenderAgrees, "新聞所載性別 男")]
+    public void A_stated_gender_against_the_customer(string texts, Gender? profileGender, Direction direction, ComparisonStatus status, string detail, string note)
     {
-        var news = News(text) with { PublishedOn = published == 0 ? null : new PartialDate(published / 10000, published / 100 % 100, published % 100) };
-
-        var r = IdentityDecisionPolicy.Decide(Subject(Born), DocumentProfile, news);
-
-        Assert.Equal((hard, decision, row), (r.HardConflict, r.Decision, r.Stage3Row));
-        Assert.DoesNotContain(r.Evidence.Values, e => e.IsSupport && e.Group is EvidenceGroup.StatedAge or EvidenceGroup.StatedBirthDate);
+        var p = Listed() with { Gender = profileGender };
+        Assert.All([NewsStatedCheck.CheckGender(Customer(), p, Items(texts)), IdentityDecisionPolicy.Decide(Customer(), p, Items(texts)).Evidence[EvidenceGroup.StatedGender]],
+            e => Assert.Equal((direction, status, Strength.None, detail, note), (e!.Direction, e.Status, e.Strength, e.Detail, e.Note)));
     }
 
     [Theory]
-    [InlineData("71年5月20日", ReasonCodes.DocumentBirthDateWithinTolerance, null, IdentityDecision.Review)]
-    [InlineData("71年5月21日", ReasonCodes.NewsBirthDateDifference, ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch)]
-    public void A_judgment_s_stated_birth_date_is_compared_as_a_document_s(string born, string detail, string? hard, IdentityDecision decision)
+    [InlineData(null)]
+    [InlineData("張文華涉嫌詐欺。")]
+    [InlineData("張文華涉嫌詐欺。王大明（女，民國70年1月1日生）另案偵辦。")]
+    [InlineData("張文華（女裝店店長）涉嫌詐欺。")]
+    [InlineData("張文華（男）涉嫌詐欺。另一名張文華（女）遭通緝。")]
+    [InlineData("張文華（男）涉嫌詐欺。|張文華（女）涉嫌詐欺。")]
+    public void Without_exactly_one_gender_next_to_the_name_there_is_no_reading(string? texts)
     {
-        var r = IdentityDecisionPolicy.Decide(Subject(Born), DocumentProfile with { ProfileKey = ProfileKey.Of("JY:TPDM,115,金訴,1,20260615,1-1") }, News($"張文華（男，民國{born}生）涉嫌詐欺。"));
-
-        Assert.Equal((detail, hard, decision), (r.Evidence[EvidenceGroup.StatedBirthDate].Detail, r.HardConflict, r.Decision));
+        var items = texts is null ? [] : Items(texts);
+        var r = IdentityDecisionPolicy.Decide(Customer(), Listed(), items);
+        Assert.Equal((false, false), (r.Evidence.ContainsKey(EvidenceGroup.StatedGender), r.Evidence.ContainsKey(EvidenceGroup.StatedBirthDate)));
+        Assert.Null(NewsStatedCheck.CheckGender(Customer(), Listed() with { Gender = null }, items));
     }
 
     [Theory]
-    [InlineData("被告張文華(1)涉嫌詐欺遭起訴。")]
-    [InlineData("張文華（0歲）涉嫌詐欺。")]
-    [InlineData("張文華（200歲）涉嫌詐欺。")]
-    public void A_number_that_is_not_an_age_is_missing_and_concludes_nothing(string text)
-    {
-        var r = IdentityDecisionPolicy.Decide(Subject(Born), DocumentProfile, News(text) with { PublishedOn = new PartialDate(2026, 1, 10) });
-
-        Assert.False(r.Evidence.ContainsKey(EvidenceGroup.StatedAge));
-        Assert.Equal(((string?)null, IdentityDecision.Review, (int?)6), (r.HardConflict, r.Decision, r.Stage3Row));
-        Assert.Equal(text.Contains('歲') ? ["UNPARSEABLE:statedAge"] : [], r.Findings ?? []);
-    }
+    [InlineData(null)]
+    [InlineData(Gender.Male)]
+    public void Without_a_customer_gender_a_stated_one_is_no_reading(Gender? profileGender) =>
+        Assert.Null(NewsStatedCheck.CheckGender(Customer() with { Gender = null }, Listed() with { Gender = profileGender }, Items("張文華（女）涉嫌詐欺。")));
 
     [Theory]
-    [InlineData("張文華（男，民國91年2月28日生）涉嫌詐欺。", 0, null)]
-    [InlineData("張文華（男，民國91年3月1日生）涉嫌詐欺。", 0, ReasonCodes.StatedDobConflict)]
-    [InlineData("張文華（男，民國87年3月1日生）涉嫌詐欺。", 0, null)]
-    [InlineData("張文華（男，民國87年2月28日生）涉嫌詐欺。", 0, ReasonCodes.StatedDobConflict)]
-    [InlineData("張文華（23歲）涉嫌詐欺。", 20260227, null)]
-    [InlineData("張文華（23歲）涉嫌詐欺。", 20260228, ReasonCodes.StatedDobConflict)]
-    [InlineData("張文華（28歲）涉嫌詐欺。", 20260301, null)]
-    [InlineData("張文華（28歲）涉嫌詐欺。", 20260228, ReasonCodes.StatedDobConflict)]
-    public void A_29_february_customer_is_two_years_from_28_february_by_birth_date_and_by_age(string text, int published, string? hard)
+    [InlineData("張文華（男）涉嫌詐欺。", 3, ProbableMatch, false)]
+    [InlineData("張文華（女）涉嫌詐欺。", 5, Review, true)]
+    public void A_stated_gender_that_differs_rules_out_row_3(string text, int row, IdentityDecision decision, bool coded)
     {
-        var news = News(text) with { PublishedOn = published == 0 ? null : new PartialDate(published / 10000, published / 100 % 100, published % 100) };
-
-        var r = IdentityDecisionPolicy.Decide(Subject(new PartialDate(2000, 2, 29)), DocumentProfile, news);
-
-        Assert.Equal((hard, hard is null ? IdentityDecision.Review : IdentityDecision.NoMatch), (r.HardConflict, r.Decision));
-    }
-
-    [Fact]
-    public void Known_limitation_an_age_stated_for_a_past_event_without_shi_nian_is_compared_at_publication_and_closes_the_same_person()
-    {
-        var news = News("張文華（36歲）於2016年間涉嫌詐欺，十年後案件仍未審結。") with { PublishedOn = new PartialDate(2026, 5, 20) };
-
-        var r = IdentityDecisionPolicy.Decide(Subject(Born), DocumentProfile, news);
-
-        Assert.Equal((ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch), (r.HardConflict, r.Decision));
-    }
-
-    [Fact]
-    public void Without_a_customer_birth_date_a_document_value_concludes_nothing()
-    {
-        var r = IdentityDecisionPolicy.Decide(Subject(null), DocumentProfile, News("張文華（男，民國50年1月1日生）涉嫌詐欺。") with { PublishedOn = new(2026, 5, 20) });
-
-        Assert.Equal(((string?)null, IdentityDecision.Review), (r.HardConflict, r.Decision));
-    }
-
-    [Theory]
-    [InlineData("張文華（49歲）涉嫌詐欺。", 20260520, 0, ReasonCodes.StatedDobConflict, null, IdentityDecision.NoMatch)]
-    [InlineData("張文華（男，民國67年5月19日生）涉嫌詐欺。", 0, 0, ReasonCodes.StatedDobConflict, null, IdentityDecision.NoMatch)]
-    [InlineData("張文華（男，民國60年5月20日生）涉嫌詐欺。另一名張文華（男，民國50年3月3日生）遭通緝。", 0, 0, ReasonCodes.StatedDobConflict, null, IdentityDecision.NoMatch)]
-    [InlineData("張文華（48歲）涉嫌詐欺。", 20260520, 0, null, 6, IdentityDecision.Review)]
-    [InlineData("張文華（男，民國71年5月20日生）涉嫌詐欺。", 0, 0, null, 1, IdentityDecision.Review)]
-    [InlineData("張文華（男，民國70年5月20日生）涉嫌詐欺。張文華（60歲）否認。", 20260520, 0, null, 1, IdentityDecision.Review)]
-    [InlineData("張文華（49歲）涉嫌詐欺。", 20260520, 19800520, null, 1, IdentityDecision.Review)]
-    [InlineData("張文華（49歲）涉嫌詐欺。", 20260520, 19810101, null, 1, IdentityDecision.Review)]
-    [InlineData("張文華（60歲）涉嫌詐欺。", 0, 0, null, 6, IdentityDecision.Review)]
-    public void A_list_profile_news_value_more_than_two_years_off_concludes_no_match(string text, int reported, int profileDob, string? hard, int? row, IdentityDecision decision)
-    {
-        var profile = profileDob == 0 ? Profile() : Profile(Gender.Male, new PartialDate(profileDob / 10000, profileDob / 100 % 100, profileDob % 100));
-        var news = News(text) with { PublishedOn = reported == 0 ? null : new PartialDate(reported / 10000, reported / 100 % 100, reported % 100) };
-
-        var r = IdentityDecisionPolicy.Decide(Subject(Born), profile, news);
-
-        Assert.Equal((hard, row, decision), (r.HardConflict, r.Stage3Row, r.Decision));
-    }
-
-    [Theory]
-    [InlineData("陳大華|志明", "林志明（30歲）涉嫌詐欺。", null, 1)]
-    [InlineData("陳大華|志明", "林志明（男，民國50年1月1日生）涉嫌詐欺。", null, 1)]
-    [InlineData("陳大華|志明", "陳大華（30歲）涉嫌詐欺。", ReasonCodes.StatedDobConflict, null)]
-    [InlineData("陳大華|志明", "陳大華（男，民國50年1月1日生）涉嫌詐欺。", ReasonCodes.StatedDobConflict, null)]
-    [InlineData("陳大華|Hua", "Chang Wen-Hua, aged 30, was charged.", null, 1)]
-    [InlineData("陳大華|Wen-Hua Chang", "Wen-Hua Chang, aged 30, was charged.", ReasonCodes.StatedDobConflict, null)]
-    [InlineData("陳大華|志明", "林志明（46歲）涉嫌詐欺。陳大華（男，民國50年1月1日生）遭通緝。", null, 1)]
-    [InlineData("陳大華|志明", "林志明（46歲）涉嫌詐欺。陳大華（30歲）遭通緝。", null, 1)]
-    [InlineData("陽大華", "歐陽大華（30歲）涉嫌詐欺。", null, 1)]
-    [InlineData("陳大華|林姓男子", "林姓男子（30歲）涉嫌詐欺。", null, 1)]
-    [InlineData("陳大華|歐陽○明", "歐陽○明（30歲）涉嫌詐欺。", null, 1)]
-    [InlineData("張文●華", "張文●華（20歲）涉嫌詐欺。", null, 1)]
-    [InlineData("歐陽志明", "歐陽志明（30歲）涉嫌詐欺。", ReasonCodes.StatedDobConflict, null)]
-    public void Only_a_value_read_next_to_a_full_name_form_concludes(string names, string text, string? hard, int? row)
-    {
-        var profile = Profile() with { Names = names.Split('|') };
-        var news = News(text) with { PublishedOn = new PartialDate(2026, 5, 20) };
-
-        var r = IdentityDecisionPolicy.Decide(Subject(Born), profile, news);
-
-        Assert.Equal((hard, row), (r.HardConflict, r.Stage3Row));
-    }
-
-    [Fact]
-    public void A_near_and_a_far_news_birth_date_none_agreeing_stay_on_row_1()
-    {
-        var r = IdentityDecisionPolicy.Decide(Subject(Born), Profile(), News("張文華（男，民國70年1月1日生）涉嫌詐欺。另一名張文華（男，民國50年3月3日生）遭通緝。"));
-
-        Assert.Equal(((string?)null, 1, ReasonCodes.NewsBirthDateDifference), (r.HardConflict, r.Stage3Row, r.ReasonCodes[0]));
-    }
-
-    [Fact]
-    public void An_unparseable_profile_value_downgrades_the_stated_conflict_to_review()
-    {
-        var profile = Profile() with { Findings = [Findings.Unparseable + ":出生日期"] };
-
-        var r = IdentityDecisionPolicy.Decide(Subject(Born), profile, News("張文華（49歲）涉嫌詐欺。") with { PublishedOn = new(2026, 5, 20) });
-
-        Assert.Equal((ReasonCodes.StatedDobConflict, (int?)null, IdentityDecision.Review), (r.HardConflict, r.Stage3Row, r.Decision));
-        Assert.Equal([ReasonCodes.StatedDobConflict, ReasonCodes.SourceQualityDowngrade], r.ReasonCodes);
-    }
-
-    [Fact]
-    public void Scattered_profile_dobs_keep_a_far_news_age_from_concluding()
-    {
-        var profile = Profile(Gender.Male, new PartialDate(1979, 1, 1), new PartialDate(1960, 1, 1), new PartialDate(1990, 1, 1));
-
-        var r = IdentityDecisionPolicy.Decide(Subject(Born), profile, News("張文華（49歲）涉嫌詐欺。") with { PublishedOn = new(2026, 5, 20) });
-
-        Assert.Equal(Findings.ProfileMultipleDob, r.Evidence[EvidenceGroup.DateOfBirth].Detail);
-        Assert.Equal(((string?)null, 1, IdentityDecision.Review), (r.HardConflict, r.Stage3Row, r.Decision));
-    }
-
-    [Fact]
-    public void A_medium_support_does_not_keep_a_far_news_age_from_concluding()
-    {
-        var subject = Subject(Born) with { Employments = [new Employment("宏遠投資股份有限公司", null, new PartialDate(2010), new PartialDate(2016))] };
-        var profile = Profile() with { Roles = [new ProfileRole("經理", "宏遠投資股份有限公司", new PartialDate(2012, 1, 1), new PartialDate(2015))] };
-
-        var r = IdentityDecisionPolicy.Decide(subject, profile, News("張文華（49歲）涉嫌詐欺。") with { PublishedOn = new(2026, 5, 20) });
-
-        Assert.Equal((Direction.Support, Strength.Medium), (r.Evidence[EvidenceGroup.Employment].Direction, r.Evidence[EvidenceGroup.Employment].Strength));
-        Assert.Equal((ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch), (r.HardConflict, r.Decision));
-    }
-
-    private static readonly SourceProfile DocumentProfile =
-        new(ProfileKey.Of("WEB:P1-1"), null, ["張文華"], [], [], [], [], [], [], [], null, [], []);
-
-    [Fact]
-    public void A_news_birth_date_conflict_is_the_reason_of_row_1_and_stays_in_review()
-    {
-        var r = IdentityDecisionPolicy.Decide(Subject(Born), Profile(), News("張文華（男，民國70年1月1日生）涉嫌詐欺。"));
-
-        Assert.Equal((IdentityDecision.Review, ReasonCodes.NewsBirthDateDifference), (r.Decision, r.ReasonCodes[0]));
-        Assert.Equal("新聞所載出生日期 1981-01-01；客戶出生日期 1980-05-20", r.Evidence[EvidenceGroup.StatedBirthDate].Note);
-    }
-
-    [Theory]
-    [InlineData("張文華（男，民國70年1月1日生）涉嫌詐欺。", null, ReasonCodes.NewsBirthDateDifference, null)]
-    [InlineData("張文華（60歲）涉嫌詐欺。", 2026, ReasonCodes.AgeDifferenceAtReport, ReasonCodes.StatedDobConflict)]
-    public void An_agreeing_document_outranks_a_news_conflict(string text, int? reportYear, string alongside, string? hardWithout)
-    {
-        var document = new Document("PASSPORT", "X1234567", "TW");
-        var subject = Subject(Born) with { Document = document };
-        var news = News(text) with { PublishedOn = reportYear is { } y ? new PartialDate(y, 3, 1) : null };
-
-        var r = IdentityDecisionPolicy.Decide(subject, Profile() with { Documents = [document] }, news);
-
-        Assert.Equal((2, IdentityDecision.ProbableMatch), (r.Stage3Row, r.Decision));
-        Assert.Equal([ReasonCodes.UniqueIdentifierAgreement, alongside], r.ReasonCodes);
-        var without = IdentityDecisionPolicy.Decide(Subject(Born), Profile(), news);
-        Assert.Equal((hardWithout, hardWithout is null ? 1 : (int?)null), (without.HardConflict, without.Stage3Row));
-    }
-
-    [Fact]
-    public void Without_a_customer_birth_date_the_news_date_is_shown_only()
-    {
-        var e = IdentityDecisionPolicy.Decide(Subject(null), Profile(), News("張文華（男，民國69年5月20日生）涉嫌詐欺。")).Evidence[EvidenceGroup.StatedBirthDate];
-
-        Assert.Equal((Direction.Neutral, SubjectMissing, (string?)null, "新聞所載出生日期 1980-05-20"), (e.Direction, e.Status, e.Detail, e.Note));
-    }
-
-    [Fact]
-    public void News_without_a_birth_date_or_gender_next_to_the_name_adds_no_evidence()
-    {
-        var e = IdentityDecisionPolicy.Decide(Subject(Born), Profile(), News("張文華涉嫌詐欺。王大明（女，民國70年1月1日生）另案偵辦。")).Evidence;
-
-        Assert.False(e.ContainsKey(EvidenceGroup.StatedBirthDate));
-        Assert.False(e.ContainsKey(EvidenceGroup.StatedGender));
-        Assert.False(IdentityDecisionPolicy.Decide(Subject(Born), Profile()).Evidence.ContainsKey(EvidenceGroup.StatedGender));
-    }
-
-    [Theory]
-    [InlineData("張文華（女）涉嫌詐欺。", Gender.Female, Direction.Conflict, Conflict, ReasonCodes.NewsGenderDifference)]
-    [InlineData("張文華（女）涉嫌詐欺。", Gender.Male, Direction.Neutral, Uncertain, ReasonCodes.NewsGenderDifference)]
-    public void News_gender_against_the_customer(string text, Gender? profileGender, Direction direction, ComparisonStatus status, string detail)
-    {
-        var e = IdentityDecisionPolicy.Decide(Subject(Born), Profile(profileGender), News(text)).Evidence[EvidenceGroup.StatedGender];
-
-        Assert.Equal((direction, status, Strength.None, detail), (e.Direction, e.Status, e.Strength, e.Detail));
-    }
-
-    [Fact]
-    public void Both_genders_next_to_one_written_name_or_no_customer_gender_is_no_reading()
-    {
-        Assert.Null(NewsStatedCheck.CheckGender(Subject(Born), Profile(null), [News("張文華（男）涉嫌詐欺。另一名張文華（女）遭通緝。")]));
-        Assert.Null(NewsStatedCheck.CheckGender(Subject(Born, gender: null), Profile(null), [News("張文華（女）涉嫌詐欺。")]));
-    }
-
-    [Theory]
-    [InlineData("張文華（男）涉嫌詐欺。", Direction.Neutral, Exact, ReasonCodes.NewsGenderAgrees, "新聞所載性別 男")]
-    [InlineData("張文華（女）涉嫌詐欺。", Direction.Conflict, Conflict, ReasonCodes.NewsGenderDifference, "新聞所載性別 女")]
-    [InlineData("張文華涉嫌詐欺。", null, null, null, null)]
-    [InlineData("張文華（女裝店店長）涉嫌詐欺。", null, null, null, null)]
-    [InlineData(null, null, null, null, null)]
-    public void One_item_s_gender_against_the_customer(string? text, Direction? direction, ComparisonStatus? status, string? detail, string? note)
-    {
-        var e = NewsStatedCheck.CheckGender(Subject(Born), Profile(null), text is null ? [] : [News(text)]);
-
-        Assert.Equal((direction, status, detail, note), (e?.Direction, e?.Status, e?.Detail, e?.Note));
-    }
-
-    [Fact]
-    public void A_far_age_of_a_profile_with_more_name_forms_than_searched_never_concludes()
-    {
-        var profile = Profile() with { Names = ["張文華", .. Enumerable.Range(1, 100).Select(i => $"Alias Number{i}")] };
-        var news = News("張文華（30歲）涉嫌詐欺。") with { PublishedOn = new PartialDate(2026, 5, 20) };
-
-        var r = IdentityDecisionPolicy.Decide(Subject(Born), profile, news);
-
-        Assert.Equal(((string?)null, (int?)1, ReasonCodes.AgeDifferenceAtReport), (r.HardConflict, r.Stage3Row, r.Evidence[EvidenceGroup.StatedAge].Detail));
-        Assert.False(StatedAgeCheck.Concludes(Subject(Born), profile, [news], PairTexts.ReadNews(profile, [news])));
-    }
-
-    [Fact]
-    public void One_item_read_incompletely_keeps_a_far_age_of_another_item_from_concluding()
-    {
-        var far = News("張文華（30歲）涉嫌詐欺。") with { PublishedOn = new PartialDate(2026, 5, 20) };
-        var cut = News(string.Concat(Enumerable.Repeat("張文華涉嫌詐欺。", 201))) with { ItemId = "DOC2", PublishedOn = new PartialDate(2026, 5, 20) };
-        Assert.False(NewsStated.Read(cut.Text, ["張文華"]).ReadsCompletely);
-
-        var r = IdentityDecisionPolicy.Decide(Subject(Born), Profile(), [far, cut]);
-
-        Assert.Equal(((string?)null, (int?)1, IdentityDecision.Review), (r.HardConflict, r.Stage3Row, r.Decision));
-        var alone = IdentityDecisionPolicy.Decide(Subject(Born), Profile(), [far]);
-        Assert.Equal((ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch), (alone.HardConflict, alone.Decision));
-    }
-
-    [Theory]
-    [InlineData(46, false, 46, true, Exact, ReasonCodes.AgeCompatibleAtReport,
-        "報導年齡 46 歲；缺少完整出生日期或報導日期，無法換算；報導年齡 46 歲；依報導日期 2026-05-20 推算 46 歲")]
-    [InlineData(46, true, 30, true, Conflict, ReasonCodes.AgeDifferenceAtReport,
-        "報導年齡 46 歲；依報導日期 2026-05-20 推算 46 歲；報導年齡 30 歲；依報導日期 2026-05-20 推算 46 歲")]
-    public void A_far_age_anywhere_stands_else_a_compatible_one(int firstAge, bool firstDated, int secondAge, bool secondDated,
-        ComparisonStatus status, string detail, string note)
-    {
-        NewsItem Item(int age, bool dated, string id) =>
-            News($"張文華（{age}歲）涉嫌詐欺。") with { ItemId = id, PublishedOn = dated ? new PartialDate(2026, 5, 20) : null };
-
-        var e = StatedAgeCheck.Check(Subject(Born), Profile(), [Item(firstAge, firstDated, "DOC1"), Item(secondAge, secondDated, "DOC2")]);
-
-        Assert.Equal((status, detail, note), (e?.Status, e?.Detail, e?.Note));
-    }
-
-    [Theory]
-    [InlineData("張文華（男）涉嫌詐欺。", 3, IdentityDecision.ProbableMatch, false)]
-    [InlineData("張文華（女）涉嫌詐欺。", 5, IdentityDecision.Review, true)]
-    public void A_news_gender_difference_rules_out_row_3(string text, int row, IdentityDecision decision, bool coded)
-    {
-        var profile = Profile(null, Born) with { OtherIdentifiers = [new OtherIdentifier("Ref", "X123")] };
-
-        var r = IdentityDecisionPolicy.Decide(Subject(Born, reference: "X123"), profile, News(text));
-
-        Assert.Equal((row, decision), (r.Stage3Row, r.Decision));
-        Assert.Equal(coded, r.ReasonCodes.Contains(ReasonCodes.NewsGenderDifference));
+        var p = ListedBorn(Born) with { Gender = null, OtherIdentifiers = [new OtherIdentifier("Ref", "X123")] };
+        var r = IdentityDecisionPolicy.Decide(Customer() with { ReferenceNumber = "X123" }, p, Undated(text));
+        Assert.Equal((row, decision, coded), (r.Stage3Row, r.Decision, r.ReasonCodes.Contains(NewsGenderDifference)));
     }
 }

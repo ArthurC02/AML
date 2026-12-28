@@ -1,3 +1,4 @@
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.NewsModels.Owners;
 using Aml.Core.PublicTextReading.ProcedureEvents;
 using static Aml.Tests.Unit.PublicTextReading.OwnerInputs;
@@ -7,7 +8,7 @@ namespace Aml.Tests.Unit.PublicTextReading;
 [Unit(typeof(OwnerFeatures), typeof(OwnerSentenceFeatures), typeof(OwnerRivalFeatures), typeof(EventSubject))]
 public sealed class OwnerFeaturesTests
 {
-    private const string Text = "張文華遭羈押。李大明到庭。";
+    private static readonly EventRoster Roster = ParticipantInputs.Roster("張文華遭羈押。李大明到庭。", []);
     private static readonly float One = Participants(1);
 
     private static float Participants(int n) => Aml.Core.PublicTextReading.NewsModels.EvidenceTerms.FeatureScales.Count(n);
@@ -23,8 +24,8 @@ public sealed class OwnerFeaturesTests
     [InlineData(0, 0f, 0, .0499f, false)]
     public void A_label_is_active_when_listed_answered_first_held_by_a_rival_or_checked_again(double own, float first, double rival, float check, bool active)
     {
-        var options = OwnerFeatures.Of(Text, [Suspect("張文華", (NewsEventType.Fine, own)), Suspect("李大明", (NewsEventType.Fine, rival))], false,
-            [Asked("李大明", "李大明到庭。", true, "Fine", first), Asked("張文華", "李大明到庭。", false, "Fine", check)], false);
+        var options = OwnerFeatures.Of(Roster, [Suspect("張文華", (NewsEventType.Fine, own)), Suspect("李大明", (NewsEventType.Fine, rival))],
+            [Asked("李大明", "李大明到庭。", true, "Fine", first), Asked("張文華", "李大明到庭。", false, "Fine", check)]);
 
         Assert.Equal(active, options[0].Active(Label("Fine")));
         Assert.Equal(active ? 122 : 0, options[0].Rows[Label("Fine")].Length);
@@ -33,9 +34,9 @@ public sealed class OwnerFeaturesTests
     [Fact]
     public void The_chosen_features_of_a_suspect_listed_in_the_sentence_asked()
     {
-        var options = OwnerFeatures.Of(Text, [Suspect("張文華", (NewsEventType.Detention, .9)), Suspect("李大明")], false,
+        var options = OwnerFeatures.Of(Roster, [Suspect("張文華", (NewsEventType.Detention, .9)), Suspect("李大明")],
             [Asked("張文華", "張文華遭羈押。", true, "Detention", .9f), Asked("李大明", "張文華遭羈押。", true, "Detention", .2f),
-                Asked("張文華", "李大明到庭。", false, "Detention", .1f)], false);
+                Asked("張文華", "李大明到庭。", false, "Detention", .1f)]);
         var x = options[0].Rows[Label("Detention")];
 
         Assert.Equal([1f, .9f, 1f, 1f, One, One, Participants(2), 1f], new[] { x[0], x[1], x[2], x[3], x[7], x[13], x[14], x[20 + Label("Detention")] });
@@ -48,7 +49,7 @@ public sealed class OwnerFeaturesTests
     [Fact]
     public void With_Profile_names_the_Profiles_subject_is_the_only_target_even_without_an_entity()
     {
-        var options = OwnerFeatures.Of(Text, [Suspect("張文華"), Suspect("李大明")], true, [Asked("李大明", "李大明到庭。", true, "Fine", .5f)], false);
+        var options = OwnerFeatures.Of(Roster with { ProfileMode = true }, [Suspect("張文華"), Suspect("李大明")], [Asked("李大明", "李大明到庭。", true, "Fine", .5f)]);
         var x = options[0].Rows[Label("Fine")];
 
         Assert.Equal([true, false, false], options.Select(o => o.Target));

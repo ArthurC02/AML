@@ -10,9 +10,9 @@ public readonly record struct StatedBirthYears(int Min, int Max)
 {
     public const int ToleranceYears = 2;
 
-    public static bool LeaveOut(DocumentRecord document, DocumentPerson person, int? birthYear, DateOnly today) =>
-        birthYear is { } year && EveryDayIsReal(year, today) && !person.Identifiers.Any(i => i.Kind == NewsIdentifierKind.IdNumber)
-        && Of(document, person, today) is { } stated && stated.AllFarFrom(year);
+    public static bool LeaveOut(LookedUpPerson found, int? birthYear, DateOnly today) =>
+        birthYear is { } year && EveryDayIsReal(year, today) && !found.Person.Identifiers.Any(i => i.Kind == NewsIdentifierKind.IdNumber)
+        && Of(found.Document, found.Person, today) is { } stated && stated.AllFarFrom(year);
 
     private bool AllFarFrom(int birthYear) => birthYear - Max > ToleranceYears || Min - birthYear > ToleranceYears;
 

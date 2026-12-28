@@ -8,8 +8,9 @@ internal static class CaseViewWords
 
     public static string LabelCount(string label, int count) => $"，{label} {count} 個";
 
-    public static string Conclusion(string resultLabel, string resultCode, int revision, int hitCount, string byResult) =>
-        $"案件結果 {resultLabel}（{resultCode}，revision {revision}）：{hitCount} 個 hit{byResult}";
+    public static string CaseResult(string label, string code, int revision) => $"案件結果 {label}（{code}，revision {revision}）：";
+
+    public static string HitCount(int count) => $"{count} 個 hit";
 
     public static string DocumentsNotRead(int named, int notRead) => $"；案件網址 {named} 頁中有 {notRead} 頁未讀入";
 

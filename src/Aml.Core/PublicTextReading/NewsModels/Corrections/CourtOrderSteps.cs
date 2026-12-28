@@ -15,7 +15,7 @@ internal static class CourtOrderSteps
     ];
     private static readonly System.Text.RegularExpressions.Regex OrderEnd = new("^(?:犯罪)?(?:事實|理由).{0,12}$");
 
-    internal static Dictionary<int, HashSet<NewsEventType>> Order(List<string> sentences, List<TaggedEntity> entities, List<int> defendants)
+    internal static Dictionary<int, HashSet<NewsEventType>> Order(List<string> sentences, IReadOnlyList<TaggedEntity> entities, List<int> defendants)
     {
         var stated = new Dictionary<int, HashSet<NewsEventType>>();
         var start = CourtOrder.Heading(sentences);

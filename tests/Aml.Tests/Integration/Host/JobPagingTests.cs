@@ -42,25 +42,26 @@ public sealed class JobPagingTests : ServiceTestBase
         await using (var conn = await _db.OpenAsync(ct))
             await conn.ExecuteAsync("UPDATE job SET status = 'SUCCEEDED' WHERE job_id = 'j0'; UPDATE job SET status = 'DEAD_LETTER' WHERE job_id = 'j3';");
 
-        async Task<List<string>> All(BatchView view, JobStatus? status = null)
-        {
-            var seen = new List<string>();
-            (DateTimeOffset, string)? after = null;
-            while (true)
-            {
-                var page = (await batch.GetAsync(new("b1"), ct, view, status, 2, after))!;
-                Assert.InRange(page.Items.Count, 1, 2);
-                Assert.Equal((3, 0, 1, 1), (page.Pending, page.Running, page.Succeeded, page.DeadLetter));
-                seen.AddRange(page.Items.Select(i => i.JobId.ToString()));
-                if (page.NextPageToken is null) return seen;
-                Assert.True(PageToken.TryDecode(page.NextPageToken, out var key));
-                after = key;
-            }
-        }
-
+        Task<List<string>> All(BatchView view, JobStatus? status = null) => PagedAsync(batch, BatchService.StatusesToList(view, status), ct);
         Assert.Equal(ids, await All(BatchView.Every));
         Assert.Equal(["j1", "j2", "j3", "j4"], await All(BatchView.NotYetSucceeded));
         Assert.Equal(["j3"], await All(BatchView.Every, JobStatus.DeadLetter));
         Assert.Null(await batch.GetAsync(new("unknown"), ct));
+    }
+
+    private static async Task<List<string>> PagedAsync(BatchService batch, IReadOnlyCollection<JobStatus>? statuses, CancellationToken ct)
+    {
+        var seen = new List<string>();
+        (DateTimeOffset, string)? after = null;
+        while (true)
+        {
+            var page = (await batch.GetAsync(new("b1"), ct, statuses, new(2, after)))!;
+            Assert.InRange(page.Items.Count, 1, 2);
+            Assert.Equal((3, 0, 1, 1), (page.Pending, page.Running, page.Succeeded, page.DeadLetter));
+            seen.AddRange(page.Items.Select(i => i.JobId.ToString()));
+            if (page.NextPageToken is null) return seen;
+            Assert.True(PageToken.TryDecode(page.NextPageToken, out var key));
+            after = key;
+        }
     }
 }

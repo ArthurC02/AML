@@ -23,13 +23,8 @@ internal static class SearchesEndpoints
     private static readonly string Fix = $"Send {{\"query\": \"…\", \"count\": {SearchWebRequest.MaxCount}}}: a query of at most {SearchWebRequest.MaxQueryLength} characters, "
         + $"not blank, a count from 1 to {SearchWebRequest.MaxCount}, optionally \"waitSeconds\" from 0 to {GetDocumentsRequest.MaxWaitSeconds} (absent: 0) and \"includeText\" (absent: false), and no other field.";
 
-    public static void MapSearches(this IEndpointRouteBuilder app)
-    {
-        var search = app.ServiceProvider.GetService<IGroundingSearch>();
-        app.MapPost("/" + PlatformSearch.Contract, (HttpRequest http, DocumentReceiver documents, TimeProvider clock, CancellationToken ct) => SearchWebAsync(search, http, documents, clock, ct))
-        .Accepts<SearchWebRequest>("application/json")
-        .WithSummary("Grounding Search, in one call: the results of one query, then the evidence of the pages kept, streamed a page a line as they settle")
-        .WithDescription($"The body is {{query, count, waitSeconds, includeText}}: one query string, any, and how many results, 1 to {SearchWebRequest.MaxCount}. The query is asked of this host's provider "
+    private static readonly string Description =
+            $"The body is {{query, count, waitSeconds, includeText}}: one query string, any, and how many results, 1 to {SearchWebRequest.MaxCount}. The query is asked of this host's provider "
             + "(Search:Provider, its settings in docs/feature/external-sources.md#grounding-search-source-3; its cited web sources the results, each of its redirect links resolved here to its real URL "
             + "through the URL guard), within its time limit (Search:TimeoutSeconds); each result is judged by this host's allowlist (Search:AllowedHosts) and the pages of those kept are fetched and read as "
             + $"readUrls' are. The answer is 200 {GetDocumentsRequest.MediaType}, one JSON object a line; the schema is that of one line. The head line first, {{schemaVersion: 1, results, allowedHosts, searchSuggestions}}: "
@@ -45,7 +40,15 @@ internal static class SearchesEndpoints
             + " A host with no provider answers 501 SEARCH_NOT_CONFIGURED without reading the body; a provider that cannot answer now (unreachable, past its time limit, 408, 429, 5xx, an "
             + "answer it cannot read, a 400 it cannot classify) 503 SEARCH_UNAVAILABLE; a provider that refuses the query (a 400 INVALID_ARGUMENT naming no host "
             + "reason, the query blocked) 422 SEARCH_REJECTED; a provider that refuses this host (401, 403, 404, another 4xx, a 400 FAILED_PRECONDITION or naming a "
-            + "host reason such as API_KEY_INVALID, a key that is no header value) 424 SEARCH_PROVIDER_FAULT.")
+            + "host reason such as API_KEY_INVALID, a key that is no header value) 424 SEARCH_PROVIDER_FAULT.";
+
+    public static void MapSearches(this IEndpointRouteBuilder app)
+    {
+        var search = app.ServiceProvider.GetService<IGroundingSearch>();
+        app.MapPost("/" + PlatformSearch.Contract, (HttpRequest http, DocumentReceiver documents, CancellationToken ct) => SearchWebAsync(search, http, documents, ct))
+        .Accepts<SearchWebRequest>("application/json")
+        .WithSummary("Grounding Search, in one call: the results of one query, then the evidence of the pages kept, streamed a page a line as they settle")
+        .WithDescription(Description)
         .ProducesBodyProblems(StatusCodes.Status422UnprocessableEntity, StatusCodes.Status424FailedDependency, StatusCodes.Status501NotImplemented, StatusCodes.Status503ServiceUnavailable)
         .WithName(PlatformSearch.SearchWeb)
         .WithTags(Tag);
@@ -54,14 +57,15 @@ internal static class SearchesEndpoints
     public static void MapInternalSearch(this IEndpointRouteBuilder app) =>
         app.MapPost("/" + PlatformSearch.Internal, SearchAsync).WithName("searchAndSubmit").ExcludeFromDescription();
 
-    private static async Task<Results<DocumentStream, ProblemHttpResult>> SearchWebAsync(IGroundingSearch? search, HttpRequest http, DocumentReceiver documents, TimeProvider clock, CancellationToken ct)
+    private static async Task<Results<DocumentStream, ProblemHttpResult>> SearchWebAsync(IGroundingSearch? search, HttpRequest http, DocumentReceiver documents, CancellationToken ct)
     {
         if (search is null)
-            return ProblemResponses.Of(StatusCodes.Status501NotImplemented, NotConfigured, "This host has no web search provider configured, so it searches nothing.",
-                "Set Search:Provider with the provider's settings on the platform (docs/feature/external-sources.md#grounding-search-source-3).", new { problem = NotConfigured });
+            return new CodedProblem(StatusCodes.Status501NotImplemented, NotConfigured, "This host has no web search provider configured, so it searches nothing.",
+                "Set Search:Provider with the provider's settings on the platform (docs/feature/external-sources.md#grounding-search-source-3).").With(new { problem = NotConfigured });
         var (request, head, refused) = await AskAsync(search, http, ct);
         if (refused is not null) return refused;
-        return DocumentStream.Under(head, head!.Results.Select(r => r.DocumentId).OfType<DocumentId>(), documents, clock, request!.WaitSeconds, request.IncludeText, ct);
+        var asked = new DocumentsAsked(head!.Results.Select(r => r.DocumentId).OfType<DocumentId>(), request!.WaitSeconds, request.IncludeText);
+        return DocumentStream.Under(head, asked, documents, ct);
     }
 
     private static async Task<Results<Ok<SearchWebResponse>, ProblemHttpResult>> SearchAsync(HttpRequest http, IGroundingSearch search, CancellationToken ct)
@@ -74,7 +78,7 @@ internal static class SearchesEndpoints
     {
         var (request, refused) = await RequestBody.ReadAsync<SearchWebRequest>(http, Fix, ct);
         if (refused is null && Errors(request) is { Count: > 0 } errors)
-            refused = ProblemResponses.Of(ProblemResponses.InvalidRequest, "The request cannot be searched.", Fix, [.. errors]);
+            refused = ProblemResponses.Invalid("The request cannot be searched.", Fix, [.. errors]);
         refused ??= DocumentsEndpoints.WaitRefused(request!.WaitSeconds, Fix);
         if (refused is not null) return (null, null, refused);
         try
@@ -89,12 +93,12 @@ internal static class SearchesEndpoints
 
     private static ProblemHttpResult? Problem(Exception e) => e switch
     {
-        WebSearchUnavailableException => ProblemResponses.Of(StatusCodes.Status503ServiceUnavailable, Unavailable, "The web search provider could not answer now.",
-            "Send the same request again later.", new { problem = Unavailable }),
-        WebSearchRejectedException => ProblemResponses.Of(StatusCodes.Status422UnprocessableEntity, Rejected, "The web search provider refused the query.",
-            "The same query is refused again; do not resend it.", new { problem = Rejected }),
-        WebSearchProviderFaultException => ProblemResponses.Of(StatusCodes.Status424FailedDependency, ProviderFault, "The web search provider refused this host's request: its key, model, project or region.",
-            "Fix the platform's search provider settings (docs/feature/external-sources.md#grounding-search-source-3) or the provider account; every query meets it until then.", new { problem = ProviderFault }),
+        WebSearchUnavailableException => new CodedProblem(StatusCodes.Status503ServiceUnavailable, Unavailable, "The web search provider could not answer now.",
+            "Send the same request again later.").With(new { problem = Unavailable }),
+        WebSearchRejectedException => new CodedProblem(StatusCodes.Status422UnprocessableEntity, Rejected, "The web search provider refused the query.",
+            "The same query is refused again; do not resend it.").With(new { problem = Rejected }),
+        WebSearchProviderFaultException => new CodedProblem(StatusCodes.Status424FailedDependency, ProviderFault, "The web search provider refused this host's request: its key, model, project or region.",
+            "Fix the platform's search provider settings (docs/feature/external-sources.md#grounding-search-source-3) or the provider account; every query meets it until then.").With(new { problem = ProviderFault }),
         _ => null,
     };
 

@@ -31,18 +31,18 @@ public sealed class BatchService(IJobStore queue, TimeProvider clock)
         return new BatchDuplicate(key, batchId, job.JobId, job.Status);
     }
 
-    public async Task<BatchStatus?> GetAsync(BatchId batchId, CancellationToken ct, BatchView view = BatchView.Every, JobStatus? status = null,
-        int pageSize = int.MaxValue - 1, (DateTimeOffset At, string Id)? after = null)
+    public async Task<BatchStatus?> GetAsync(BatchId batchId, CancellationToken ct, IReadOnlyCollection<JobStatus>? listed = null, PageAsked? page = null)
     {
+        var asked = page ?? PageAsked.Every;
         var counts = await queue.CountsAsync(batchId, ct).ConfigureAwait(false);
         if (counts.Count == 0) return null;
-        var rows = await queue.ListItemsAsync(batchId, ct, StatusesToList(view, status), after, pageSize + 1).ConfigureAwait(false);
-        var (page, next) = PageToken.Page(rows, pageSize, j => (j.CreatedAt, j.JobId.ToString()));
+        var rows = await queue.ListItemsAsync(batchId, ct, listed, asked with { Size = asked.Size + 1 }).ConfigureAwait(false);
+        var (items, next) = PageToken.Page(rows, asked.Size, j => (j.CreatedAt, j.JobId.ToString()));
         int Count(JobStatus st) => counts.GetValueOrDefault(st);
-        return new BatchStatus(batchId, Count(JobStatus.Pending), Count(JobStatus.Running), Count(JobStatus.Succeeded), Count(JobStatus.DeadLetter), page, next);
+        return new BatchStatus(batchId, Count(JobStatus.Pending), Count(JobStatus.Running), Count(JobStatus.Succeeded), Count(JobStatus.DeadLetter), items, next);
     }
 
-    private static IReadOnlyCollection<JobStatus>? StatusesToList(BatchView view, JobStatus? status) =>
+    public static IReadOnlyCollection<JobStatus>? StatusesToList(BatchView view, JobStatus? status) =>
         status is { } only ? [only]
         : view == BatchView.NotYetSucceeded ? [JobStatus.Pending, JobStatus.Running, JobStatus.DeadLetter]
         : null;

@@ -19,6 +19,8 @@ public sealed record DispositionRecommendation(
     public bool Advisory { get; init; } = true;
 }
 
+public sealed record PairWithConditions(ScreenedSubject Subject, SourceProfile Profile, IReadOnlyList<SourceCondition> Conditions, bool HasNews);
+
 public static class DispositionPolicy
 {
     public const string ForeignPepPresumption = "ART22_FOREIGN_PEP_PRESUMPTION";
@@ -40,10 +42,10 @@ public static class DispositionPolicy
 
     private enum Nationality { Taiwan, Foreign, Unknown }
 
-    public static DispositionRecommendation Recommend(ScreenedSubject s, SourceProfile p, IReadOnlyList<SourceCondition> conditions,
-        IdentityResult identity, bool hasNews, DateOnly asOf)
+    public static DispositionRecommendation Recommend(PairWithConditions pair, IdentityResult identity, DateOnly asOf)
     {
-        var pending = PendingChecks(p, conditions, hasNews, asOf);
+        var conditions = pair.Conditions;
+        var pending = PendingChecks(pair, asOf);
         var reasons = new List<string>();
 
         var counted = conditions.Where(c => !PredicateOffences.IsUnrelatedAdverseMedia(c)).ToList();
@@ -54,7 +56,7 @@ public static class DispositionPolicy
 
         if (identity.Decision == IdentityDecision.Match) return MatchRecommendation(counted, reasons, pending);
 
-        PepNationalities? nationalities = RaisesPossiblePep(conditions, counted) ? PepNationalities.Of(s, p) : null;
+        PepNationalities? nationalities = RaisesPossiblePep(conditions, counted) ? PepNationalities.Of(pair.Subject, pair.Profile) : null;
         if (nationalities is { BothForeign: true }) return new(Recommendation.OnList, [.. reasons, ForeignPepPresumption], pending);
         if (nationalities is { NeitherTaiwan: true }) pending = [ConfirmNationality, .. pending];
 
@@ -100,8 +102,9 @@ public static class DispositionPolicy
             : Nationality.Foreign;
     }
 
-    private static List<string> PendingChecks(SourceProfile p, IReadOnlyList<SourceCondition> conditions, bool hasNews, DateOnly today)
+    private static List<string> PendingChecks(PairWithConditions pair, DateOnly today)
     {
+        var (_, p, conditions, hasNews) = pair;
         bool RaisedOrUnmapped(ListType t) => conditions.Any(c => c.Status != ConditionStatus.NotHit && (c.Type == t || c.Type == ListType.Unknown));
         bool Raised(ListType t) => conditions.Any(c => c.Type == t && c.Status != ConditionStatus.NotHit);
         var formerPepInfluence = (Raised(ListType.Pep) && PepScope.IsFormerPep(p, ownRoles: true, today))

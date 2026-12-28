@@ -4,9 +4,7 @@ using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
-using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.ProcedureEvents;
-using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Normalization;
@@ -52,36 +50,22 @@ public sealed record NewsDigestReading(IReadOnlyList<NewsPerson> People, IReadOn
 public static partial class NewsDigests
 {
     private const string ProfileKey = "#profile";
-    private const int MaxFound = 50_000, MaxPeople = 50, MaxEvents = 100, MaxQuote = 200, MaxPhrases = 8;
+    private const int MaxFound = 50_000, MaxNames = 100, MaxPeople = 50, MaxEvents = 100, MaxQuote = 200, MaxPhrases = 8;
 
-    public static NewsDigest? Build(NewsItem? news, IReadOnlyList<string> profileNames, string sourceRef, INewsModel? model = null, DateOnly? asOf = null) =>
-        news is null ? null : Cite(news, ReadDigest(news.Text, profileNames, model, news.PublishedOn, asOf), sourceRef);
-
-    public static NewsDigestReading ReadDigest(string text, IReadOnlyList<string> profileNames, INewsModel? model = null, PartialDate? publishedOn = null, DateOnly? asOf = null)
+    public static NewsDigestReading ReadDigest(NewsText news, IReadOnlyList<string> profileNames, INewsModel? model = null)
     {
-        var (people, events, _, readout, _) = Read(text, profileNames, model, publishedOn: publishedOn, asOf: asOf);
-        return new(people, events, readout);
+        var names = profileNames.Take(MaxNames).Where(n => n.Length > 1).Select(TextFolding.ForReading).ToList();
+        var (people, events) = Build(news, names);
+        return new(people.ConvertAll(p => p.Person), events.ConvertAll(e => e.Event), model is null ? null : NewsModelReading.Read(news.Text, names, model));
     }
 
     public static NewsDigest Cite(NewsItem news, NewsDigestReading reading, string sourceRef) =>
-        new(sourceRef, reading.People, reading.Events, Summary(news, sourceRef, reading.People, reading.Events), reading.Model);
+        new(sourceRef, reading.People, reading.Events, Summary(news, reading, sourceRef), reading.Model);
 
-    internal static (List<NewsPerson> People, List<NewsEvent> Events, IReadOnlyList<int> EventsAt, NewsModelReadout? Model,
-        IReadOnlyList<IReadOnlyList<(int At, int Length)>> Mentions) Read(string text, IReadOnlyList<string> profileNames,
-        INewsModel? model, IReadOnlyList<DefendantRow>? tableRows = null, PartialDate? publishedOn = null, DateOnly? asOf = null)
+    internal static (List<(NewsPerson Person, IReadOnlyList<(int At, int Length)> Mentions)> People, List<(NewsEvent Event, int At)> Events) Build(NewsText news, List<string> names)
     {
-        text = TextFolding.ForReading(text);
-        var names = profileNames.Take(100).Where(n => n.Length > 1).Select(TextFolding.ForReading).ToList();
         var surnames = names.Where(n => CjkText.IsCjk(n[0])).Select(NativeNameForms.Surname).ToHashSet(StringComparer.Ordinal);
-        var mentions = Mentions(text, names, surnames);
-        var blanked = SentencePatterns.Quoted().Replace(text, m => TextSpacing.Blank(m.Length));
-        var grouped = People(text, mentions);
-        var people = grouped.Select(g => g.Person).ToList();
-        var shownAs = mentions.GroupBy(m => m.Key, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => (g.FirstOrDefault(m => !m.Anonymous) ?? g.First()).Name, StringComparer.Ordinal);
-        var eventsAt = new List<int>();
-        var events = Events(text, blanked, mentions, shownAs, publishedOn, publishedOn?.Year ?? asOf?.Year, eventsAt);
-        return (people, events, eventsAt, model is null ? null : NewsModelReading.Read(text, names, model, tableRows), grouped.Select(g => g.Mentions).ToList());
+        var mentions = Mentions(news.Text, names, surnames);
+        return (People(news.Text, mentions), Events(news, new EventActors(mentions)));
     }
-
 }

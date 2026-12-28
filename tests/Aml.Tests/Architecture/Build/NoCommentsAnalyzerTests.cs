@@ -19,6 +19,17 @@ public class NoCommentsAnalyzerTests
         Assert.Equal(line is null ? [] : [$"AML0001 src/Aml.Api/T.cs:{line}: {Message}"],
             await AnalyzerRun.Diagnostics(new NoCommentsAnalyzer(), "src/Aml.Api/", [("src/Aml.Api/T.cs", source), ("src/Aml.Api/obj/G.cs", "// generated")], []));
 
+    [Theory]
+    [InlineData("#pragma warning disable AML0023\nclass C { }", 1)]
+    [InlineData("class C { }\n#pragma warning disable CA1031, S104", 2)]
+    [InlineData("#pragma warning disable S138\nclass C { }", 1)]
+    [InlineData("#pragma warning disable\nclass C { }", 1)]
+    [InlineData("#pragma warning disable CA1031\nclass C { }\n#pragma warning restore CA1031", null)]
+    [InlineData("#pragma warning restore AML0023\nclass C { }", null)]
+    public async Task A_pragma_that_silences_a_rule_of_ours_is_an_error(string source, int? line) =>
+        Assert.Equal(line is null ? [] : [$"AML0001 src/Aml.Api/T.cs:{line}: a pragma silences a rule of ours: give the place a suppression attribute with its reason"],
+            await AnalyzerRun.Diagnostics(new NoCommentsAnalyzer(), "src/Aml.Api/", [("src/Aml.Api/T.cs", source)], []));
+
     [Fact]
     public async Task The_analyzers_own_sources_are_read_as_files() =>
         Assert.Equal([$"AML0001 build/Aml.Analyzers/Own.cs:2: {Message}"],

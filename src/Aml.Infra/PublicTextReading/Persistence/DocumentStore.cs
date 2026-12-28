@@ -31,7 +31,7 @@ public sealed class DocumentStore(SqliteDatabase db) : IDocumentStore, IJobOwner
     {
         if (documentIds.Count == 0) return [];
         await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
-        var rows = await QueryAsync<Row>(c, null, "Document.GetDocuments", Texts(documentIds), ct).ConfigureAwait(false);
+        var rows = await QueryAsync<Row>(c, Chunks("Document.GetDocuments", Texts(documentIds), null, ct)).ConfigureAwait(false);
         return [.. rows.Select(row =>
         {
             var reading = row.ReadingJson is null ? null : JsonSerializer.Deserialize<DocumentReading>(row.ReadingJson, AmlJson.Options);
@@ -42,11 +42,13 @@ public sealed class DocumentStore(SqliteDatabase db) : IDocumentStore, IJobOwner
         })];
     }
 
-    private async Task<List<T>> QueryAsync<T>(SqliteConnection c, SqliteTransaction? tx, string statement, IReadOnlyList<string> documentIds, CancellationToken ct)
+    private IEnumerable<CommandDefinition> Chunks(string statement, IReadOnlyList<string> documentIds, SqliteTransaction? tx, CancellationToken ct) =>
+        documentIds.Chunk(IdsPerStatement).Select(chunk => new CommandDefinition(db.Sql[statement], new { documentIds = chunk }, tx, cancellationToken: ct));
+
+    private static async Task<List<T>> QueryAsync<T>(SqliteConnection c, IEnumerable<CommandDefinition> chunks)
     {
         var rows = new List<T>();
-        foreach (var chunk in documentIds.Chunk(IdsPerStatement))
-            rows.AddRange(await c.QueryAsync<T>(new CommandDefinition(db.Sql[statement], new { documentIds = chunk }, tx, cancellationToken: ct)).ConfigureAwait(false));
+        foreach (var chunk in chunks) rows.AddRange(await c.QueryAsync<T>(chunk).ConfigureAwait(false));
         return rows;
     }
 
@@ -58,32 +60,32 @@ public sealed class DocumentStore(SqliteDatabase db) : IDocumentStore, IJobOwner
     }
 
     private async Task<IReadOnlyList<StoredDocument>> ReceiptsAsync(SqliteConnection c, SqliteTransaction? tx, IReadOnlyList<string> documentIds, CancellationToken ct) =>
-        [.. (await QueryAsync<ReceiptRow>(c, tx, "Document.GetDocumentReceipts", documentIds, ct).ConfigureAwait(false)).Select(row =>
+        [.. (await QueryAsync<ReceiptRow>(c, Chunks("Document.GetDocumentReceipts", documentIds, tx, ct)).ConfigureAwait(false)).Select(row =>
             new StoredDocument(new DocumentReceipt(DocumentId.Parse(row.DocumentId), row.CanonicalUrl, EnumCodes.ParseCode<DocumentStatus>(row.Status), ParseTime(row.RequestedAt), row.Problem,
                 row.FetchedAt is null ? null : ParseTime(row.FetchedAt)), row.Transient == 0))];
 
     private async Task KeepAsync(SqliteConnection c, SqliteTransaction tx, IReadOnlyList<string> documentIds, CancellationToken ct)
     {
-        foreach (var chunk in documentIds.Chunk(IdsPerStatement))
-            await c.ExecuteAsync(new CommandDefinition(db.Sql["Document.KeepDocuments"], new { documentIds = chunk }, tx, cancellationToken: ct)).ConfigureAwait(false);
+        foreach (var chunk in Chunks("Document.KeepDocuments", documentIds, tx, ct)) await c.ExecuteAsync(chunk).ConfigureAwait(false);
     }
 
-    private async Task RequestAgainAsync(SqliteConnection c, SqliteTransaction tx, IReadOnlyList<string> documentIds, DateTimeOffset now, CancellationToken ct)
+    private async Task RequestAgainAsync(SqliteTransaction tx, IReadOnlyList<string> documentIds, DateTimeOffset now, CancellationToken ct)
     {
         foreach (var chunk in documentIds.Chunk(IdsPerStatement))
-            await c.ExecuteAsync(new CommandDefinition(db.Sql["Document.RequestAgain"], new { documentIds = chunk, now = FormatTime(now) }, tx, cancellationToken: ct)).ConfigureAwait(false);
+            await tx.Connection!.ExecuteAsync(new CommandDefinition(db.Sql["Document.RequestAgain"], new { documentIds = chunk, now = FormatTime(now) }, tx, cancellationToken: ct)).ConfigureAwait(false);
     }
 
-    public async Task<IReadOnlyList<StoredDocument>> SubmittedAsync(IReadOnlyList<DocumentId> documentIds, bool transient, DateTimeOffset now, DateTimeOffset before, CancellationToken ct)
+    public async Task<IReadOnlyList<StoredDocument>> SubmittedAsync(IReadOnlyList<DocumentId> documentIds, bool transient, TransientPeriod period, CancellationToken ct)
     {
-        var expired = await ForgetJobsAsync(FormatTime(before), ct).ConfigureAwait(false);
+        var before = FormatTime(period.ExpiredBefore);
+        var expired = await ForgetJobsAsync(before, ct).ConfigureAwait(false);
         var ids = Texts(documentIds);
         return await db.WriteAsync(async (c, tx) =>
         {
             foreach (var chunk in expired.Chunk(IdsPerStatement))
-                await c.ExecuteAsync(new CommandDefinition(db.Sql["Document.RemoveExpiredDocuments"], new { documentIds = chunk, before = FormatTime(before) }, tx, cancellationToken: ct)).ConfigureAwait(false);
+                await c.ExecuteAsync(new CommandDefinition(db.Sql["Document.RemoveExpiredDocuments"], new { documentIds = chunk, before }, tx, cancellationToken: ct)).ConfigureAwait(false);
             if (ids.Length == 0) return (IReadOnlyList<StoredDocument>)[];
-            await (transient ? RequestAgainAsync(c, tx, ids, now, ct) : KeepAsync(c, tx, ids, ct)).ConfigureAwait(false);
+            await (transient ? RequestAgainAsync(tx, ids, period.Now, ct) : KeepAsync(c, tx, ids, ct)).ConfigureAwait(false);
             return await ReceiptsAsync(c, tx, ids, ct).ConfigureAwait(false);
         }, ct).ConfigureAwait(false);
     }
@@ -105,7 +107,7 @@ public sealed class DocumentStore(SqliteDatabase db) : IDocumentStore, IJobOwner
                 var (document, job) = documents[i];
                 var args = new { documentId = document.DocumentId.ToString(), canonicalUrl = document.Url, now = FormatTime(document.RequestedAt), jobId = job.JobId.ToString(), batchId = job.BatchId.ToString(), transient };
                 marked[i] = await c.ExecuteAsync(new CommandDefinition(db.Sql["Document.QueueDocument"], args, tx, cancellationToken: ct)).ConfigureAwait(false) == 1
-                    || await InsertedAsync(c, tx, "Document.InsertDocument", args, ct).ConfigureAwait(false);
+                    || await InsertedAsync(tx, args, ct).ConfigureAwait(false);
             }
             if (documents.Count > 0 && !transient) await KeepAsync(c, tx, Texts(documents.Select(p => p.Document.DocumentId)), ct).ConfigureAwait(false);
             var left = Texts(documents.Where((_, i) => !marked[i]).Select(p => p.Document.DocumentId));
@@ -116,15 +118,15 @@ public sealed class DocumentStore(SqliteDatabase db) : IDocumentStore, IJobOwner
     private Task<int> QueueJobsAsync(List<(DocumentReceipt Document, NewJob Job)> jobs, CancellationToken ct) =>
         db.WriteAsync(async (c, tx) =>
         {
-            foreach (var (document, job) in jobs) await QueueJobAsync(c, tx, job, document.RequestedAt, ct).ConfigureAwait(false);
+            foreach (var (document, job) in jobs) await QueueJobAsync(tx, job, document.RequestedAt, ct).ConfigureAwait(false);
             return jobs.Count;
         }, ct);
 
-    private async Task<bool> InsertedAsync(SqliteConnection c, SqliteTransaction tx, string statement, object args, CancellationToken ct)
+    private async Task<bool> InsertedAsync(SqliteTransaction tx, object args, CancellationToken ct)
     {
         try
         {
-            await c.ExecuteAsync(new CommandDefinition(db.Sql[statement], args, tx, cancellationToken: ct)).ConfigureAwait(false);
+            await tx.Connection!.ExecuteAsync(new CommandDefinition(db.Sql["Document.InsertDocument"], args, tx, cancellationToken: ct)).ConfigureAwait(false);
             return true;
         }
         catch (SqliteException e) when (e.SqliteExtendedErrorCode is SqliteDatabase.SqliteUniqueViolation or SqliteDatabase.SqlitePrimaryKeyViolation)
@@ -159,13 +161,13 @@ public sealed class DocumentStore(SqliteDatabase db) : IDocumentStore, IJobOwner
         return await db.WriteAsync(async (c, tx) =>
         {
             var queued = 0;
-            foreach (var (built, requestedAt) in jobs) queued += await QueueJobAsync(c, tx, built, requestedAt, ct).ConfigureAwait(false) ? 1 : 0;
+            foreach (var (built, requestedAt) in jobs) queued += await QueueJobAsync(tx, built, requestedAt, ct).ConfigureAwait(false) ? 1 : 0;
             return queued;
         }, ct).ConfigureAwait(false);
     }
 
-    private Task<bool> QueueJobAsync(SqliteConnection c, SqliteTransaction tx, NewJob job, DateTimeOffset requestedAt, CancellationToken ct) =>
-        JobStore.TryEnqueueAsync(db, c, tx, job with { CaseId = null }, FormatTime(requestedAt), ct);
+    private Task<bool> QueueJobAsync(SqliteTransaction tx, NewJob job, DateTimeOffset requestedAt, CancellationToken ct) =>
+        new JobQueue(db).TryEnqueueAsync(tx, job with { CaseId = null }, FormatTime(requestedAt), ct);
 
     Task IJobOwner.FailDeadLetteredAsync(SqliteConnection c, SqliteTransaction tx, CancellationToken ct) =>
         c.ExecuteAsync(new CommandDefinition(db.Sql["Document.FailDeadLettered"], null, tx, cancellationToken: ct));

@@ -14,6 +14,7 @@ internal static partial class DocumentWorkEndpoints
 
     public static void MapDocumentSweep(this IEndpointRouteBuilder app) => app.MapPost("/internal/sweep", SweepAsync).WithName("sweepDocuments").ExcludeFromDescription();
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Route handler: the request and the services it is given")]
     private static async Task<StatusCodeHttpResult> RunAsync(HttpRequest http, DocumentWork work, BatchOptions options, IHostApplicationLifetime host, ILoggerFactory loggers, CancellationToken ct)
     {
         var logger = loggers.CreateLogger(typeof(DocumentWorkEndpoints));

@@ -1,6 +1,7 @@
 using Aml.Core.Cases;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.PublicTextReading.Persistence;
+using Aml.Services.Cases;
 using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Cases.Intake;
 
@@ -19,7 +20,7 @@ public sealed class CaseInputGatheringTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
         var documents = new LocalDocuments(new DocumentStore(_db), (url, _) => throw new InvalidOperationException("nothing is fetched"), clock);
-        var caseDocuments = new CaseDocumentsService(_jobs, _cases, _caseService, documents, new TxtCaseReader(), new CaseDocumentsOptions(), clock);
+        var caseDocuments = new CaseDocumentsService(_jobs, _cases, new(_cases, _caseService, new TxtCaseReader()), documents, new CaseDocumentsOptions(), clock);
         var gathering = new CaseInputGathering(documents, _listService, caseDocuments, new TxtCaseReader());
         var read = false;
         var upload = new CaseUpload(_ =>

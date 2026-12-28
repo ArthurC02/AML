@@ -52,7 +52,7 @@ public sealed class ReadingsApiTests
         Assert.Equal(2, (int)body["schemaVersion"]!);
         Assert.True(JsonNode.DeepEquals(expected, body["readings"]), body["readings"]!.ToJsonString());
         Assert.Equal(["INDICTED", "CONVICTED"], body["readings"]!.AsArray().Select(r => (string?)r!["stage"]));
-        var digests = JsonSerializer.SerializeToNode(Items.Select(i => i.Texts.Select(t => NewsDigests.ReadDigest(t, i.Names))), AmlJson.Options);
+        var digests = JsonSerializer.SerializeToNode(Items.Select(i => i.Texts.Select(t => NewsDigests.ReadDigest(new(t), i.Names))), AmlJson.Options);
         Assert.True(JsonNode.DeepEquals(digests, body["digests"]), body["digests"]!.ToJsonString());
     }
 
@@ -63,8 +63,7 @@ public sealed class ReadingsApiTests
     public async Task Each_text_s_digest_is_read_with_the_platform_s_news_model_and_dates_and_a_digest_only_item_asks_no_stage_model()
     {
         var ct = TestContext.Current.CancellationToken;
-        var stage = new Counting();
-        var model = NewsModel();
+        var (stage, model) = (new Counting(), NewsModel());
         await using var host = new PlatformHost(s => s.AddSingleton<IStageReader>(stage).AddSingleton<INewsModel>(model));
         using var client = host.CreateClient();
         const string body = """{"items":[{"texts":["檢方5月20日起訴張文華。","張文華去年遭搜索。"],"names":["張文華"],"publishedOn":[{"year":2026,"month":5,"day":21},null]},"""
@@ -77,8 +76,8 @@ public sealed class ReadingsApiTests
         var asOf = new DateOnly(2026, 12, 5);
         IReadOnlyList<NewsDigestReading>[] expected =
         [
-            [NewsDigests.ReadDigest("檢方5月20日起訴張文華。", ["張文華"], model, new PartialDate(2026, 5, 21), asOf), NewsDigests.ReadDigest("張文華去年遭搜索。", ["張文華"], model, null, asOf)],
-            [NewsDigests.ReadDigest("法院判處張文華有期徒刑一年。", ["張文華"], model, null, asOf)],
+            [NewsDigests.ReadDigest(new("檢方5月20日起訴張文華。", new PartialDate(2026, 5, 21), asOf), ["張文華"], model), NewsDigests.ReadDigest(new("張文華去年遭搜索。", null, asOf), ["張文華"], model)],
+            [NewsDigests.ReadDigest(new("法院判處張文華有期徒刑一年。", null, asOf), ["張文華"], model)],
         ];
         Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(expected, AmlJson.Options), read["digests"]), read["digests"]!.ToJsonString());
         Assert.Equal(("ner:test ev:test", 2026, 5), ((string?)read["digests"]![0]![0]!["model"]!["version"], (int)read["digests"]![0]![0]!["events"]![0]!["dateValue"]!["year"]!,

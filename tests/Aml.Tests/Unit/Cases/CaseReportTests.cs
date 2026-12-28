@@ -2,39 +2,19 @@ using System.Globalization;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Explanation;
-using Aml.Core.Cases.JudgmentLookups;
 using Aml.Core.Cases.Report;
 using Aml.Core.Cases.State;
-using Aml.Core.PartiesAndLists.Parties;
-using Aml.Core.PartiesAndLists.Profiles;
-using Aml.Core.PublicTextReading.Documents;
-using Aml.Core.Search;
-using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
+using static Aml.Tests.Unit.Cases.ReportedCase;
 
 namespace Aml.Tests.Unit.Cases;
 
 [Unit(typeof(CaseReport))]
 public class CaseReportTests
 {
-    private static readonly DateTimeOffset T0 = new(2026, 12, 1, 8, 0, 0, TimeSpan.Zero);
-
-    private static CaseReport Report(ReportView view) => CaseReport.Of(
-        new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 1, 1, T0, T0),
+    private static CaseReport Report(ReportView view) => CaseReport.Of(Record(),
         new AnalysisRecord(new CaseId("c1"), 1, ScreeningAssessment.NoHit, new CaseAnalysis([], [], []), null, null, null, T0.AddMinutes(5)),
         view);
-
-    private static AnalysisRecord PairRevision(PartialDate? profileBorn = null, string? newsText = null)
-    {
-        var s = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1981, 3, 5), ["TW"], null, null, null, null, [], []);
-        var p = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["Chang Wen-hua"], [profileBorn ?? new PartialDate(1970, 3, 5)], ["TW"], [],
-            [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
-        var news = new Dictionary<ProfileId, IReadOnlyList<NewsItem>>();
-        if (newsText is not null) news[new("1")] = [new NewsItem(new("1"), null, "詐欺案起訴", "news.example.test", new PartialDate(2026, 11, 1), newsText)];
-        var input = new CaseInput(s, [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p }, news, []);
-        var analysis = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 3));
-        return new AnalysisRecord(new CaseId("c1"), 1, ScreeningAssessment.Review, analysis, ExplanationBuilder.Build(input, analysis), null, null, T0);
-    }
 
     [Theory]
     [InlineData(ReportView.Summary)]
@@ -82,7 +62,7 @@ public class CaseReportTests
     public void The_comparison_table_words_its_statuses_and_says_when_a_value_is_missing()
     {
         var revision = PairRevision();
-        var table = CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 1, 1, T0, T0), revision, ReportView.Full).Tables;
+        var table = Tables(revision, ReportView.Full);
         var rows = table.Single(t => t.Name == "比對").Rows.ToDictionary(r => (string)r[1]!, r => (Subject: r[2], Profile: r[3], Status: r[4]));
 
         Assert.Equal(("張文華", "無資料"), (rows["中文姓名"].Subject, rows["中文姓名"].Profile));
@@ -95,65 +75,10 @@ public class CaseReportTests
     }
 
     [Fact]
-    public void The_report_and_the_explanation_say_what_was_not_read()
-    {
-        IReadOnlyList<RequestedDocument> documents = [new(DocumentId.Of("https://news.example.test/1"), DocumentStatus.Read, DocumentOutcome.Pinned),
-            new(DocumentId.Of("https://news.example.test/2"), DocumentStatus.Refused, DocumentOutcome.DocumentNotRead), new(DocumentId.Of("https://news.example.test/3"), DocumentStatus.Pending)];
-        var unseen = PairRevision().Result with { RequestedDocuments = documents, UnreadCandidateRows = [8, 11] };
-        var record = new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.InReview, 1, 1, T0, T0);
-        Dictionary<string, object?> About(CaseAnalysis result) => CaseReport.Of(record, PairRevision() with { Result = result }, ReportView.Summary).Tables[0].Rows
-            .Where(r => (string?)r[0] == "案件").ToDictionary(r => (string)r[1]!, r => r[2]);
-
-        var about = About(unseen);
-        Assert.Equal(("8；11", 2), (about["無法讀取的疑似名單列（案件資訊行號）"], about["案件網址中未讀入的網頁數"]));
-        Assert.Equal("案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個；案件網址 3 頁中有 2 頁未讀入", about["結論"]);
-        var read = About(PairRevision().Result with { RequestedDocuments = [documents[0]] });
-        Assert.Equal("案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個", read["結論"]);
-        Assert.DoesNotContain(read.Keys, k => k is "無法讀取的疑似名單列（案件資訊行號）" or "案件網址中未讀入的網頁數");
-
-        int? Explained(IReadOnlyList<RequestedDocument>? named) => ExplanationBuilder.Build(EmptyInput, new CaseAnalysis([], [], [], RequestedDocuments: named)).RequestedDocumentsNotRead;
-        Assert.Equal((2, null, null), (Explained(documents), Explained([documents[0]]), Explained(null)));
-    }
-
-    [Theory]
-    [InlineData(2, "網頁搜尋不完整，不得視為查無相關網頁（保留的網頁中有 2 頁未讀取）")]
-    [InlineData(0, null)]
-    [InlineData(null, null)]
-    public void A_search_s_unread_documents_are_said_in_the_conclusion_the_explanation_and_the_report(int? notRead, string? said)
-    {
-        var search = notRead is { } n ? new LatestSearch(new SearchId("s-1"), n) : null;
-        var record = new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.InReview, 1, 1, T0, T0);
-        var revision = PairRevision();
-        var about = CaseReport.Of(record, revision with { Result = revision.Result with { LatestSearch = search } }, ReportView.Summary).Tables[0].Rows
-            .Where(r => (string?)r[0] == "案件").ToDictionary(r => (string)r[1]!, r => r[2]);
-
-        Assert.Equal("案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個" + (said is null ? "" : $"；{said}"), about["結論"]);
-        Assert.Equal((said, said is not null), (about.GetValueOrDefault("網頁搜尋"), about.ContainsKey("網頁搜尋")));
-        Assert.Equal(said, ExplanationBuilder.Build(EmptyInput, new CaseAnalysis([], [], [], LatestSearch: search)).WebSearch);
-    }
-
-    [Fact]
-    public void The_report_names_the_judgment_lookup_it_speaks_of()
-    {
-        var revision = PairRevision();
-        var record = new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.InReview, 1, 1, T0, T0);
-        IReadOnlyList<object?> Named(JudgmentLookup? lookup) =>
-            [.. CaseReport.Of(record, revision with { Result = revision.Result with { JudgmentLookup = lookup } }, ReportView.Summary).Tables[0].Rows.Where(r => (string?)r[1] == "裁判書查詢編號").Select(r => r[2])];
-
-        Assert.Equal(["l-1（此 revision 所載的查詢；之後的查詢若結果相同，不另寫 revision，最近一次見案件摘要的 judgmentLookup）"],
-            Named(JudgmentLookup.NotAsked(new LookupId("l-1"), JudgmentLookupGap.NameNotSent)));
-        Assert.Empty(Named(null));
-    }
-
-    private static readonly CaseInput EmptyInput = new(new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], null, null, [], null, null, null, null, [], []), [],
-        new Dictionary<ProfileId, SourceProfile>(), new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
-
-    [Fact]
     public void Quality_rows_count_in_the_status_words()
     {
-        var quality = AnalysisQuality.FromCounts(1, 9, 3, 1, 2, 0, new Dictionary<string, int>());
-        var report = CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 1, 1, T0, T0), PairRevision() with { Quality = quality }, ReportView.Summary);
-        var items = report.Tables[0].Rows.Where(r => (string?)r[0] == "品質").Select(r => (string)r[1]!).ToList();
+        var quality = new AnalysisQuality(1, 9, 3, 1, 2, null, null, null, 0, new Dictionary<string, int>()).WithRates();
+        var items = Tables(PairRevision() with { Quality = quality })[0].Rows.Where(r => (string?)r[0] == "品質").Select(r => (string)r[1]!).ToList();
 
         Assert.Equal(["hit 數", "比對格數", "無資料格數", "無法判定格數", "不一致格數", "無資料率", "無法判定率", "不一致率", "無法評估的名單數"], items);
     }
@@ -161,8 +86,8 @@ public class CaseReportTests
     [Fact]
     public void The_evidence_tables_word_their_directions_and_statuses()
     {
-        var agreeing = CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 1, 1, T0, T0), PairRevision(new PartialDate(1981, 3, 5)), ReportView.Summary).Tables;
-        var score = CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 1, 1, T0, T0), PairRevision(), ReportView.Summary).Tables;
+        var agreeing = Tables(PairRevision(new PartialDate(1981, 3, 5)));
+        var score = Tables(PairRevision());
         var evidence = agreeing.Single(t => t.Name == "證據").Rows.Single(r => (string)r[1]! == "DATE_OF_BIRTH");
         var scored = score.Single(t => t.Name == "證據分數").Rows.Where(r => (string)r[2]! is "NATIONALITY" or "DATE_OF_BIRTH").ToDictionary(r => (string)r[2]!, r => (r[3], r[4]));
 
@@ -171,74 +96,6 @@ public class CaseReportTests
         Assert.Equal(("中性（NEUTRAL）", "無法判定（UNCERTAIN）"), scored["DATE_OF_BIRTH"]);
         Assert.Contains(agreeing.Single(t => t.Name == "代碼").Rows, r => (string)r[0]! == "SUPPORT");
         Assert.Equal(["NEUTRAL", "PREREQUISITE"], score.Single(t => t.Name == "代碼").Rows.Select(r => (string)r[0]!).Where(c => c is "NEUTRAL" or "PREREQUISITE").Order());
-    }
-
-    [Fact]
-    public void Strengths_and_review_priorities_are_worded_and_listed_under_their_kinds()
-    {
-        var tables = CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 1, 1, T0, T0), PairRevision(new PartialDate(1981, 3, 5)), ReportView.Summary).Tables;
-        var evidence = tables.Single(t => t.Name == "證據").Rows.Single(r => (string)r[1]! == "DATE_OF_BIRTH");
-        var scored = tables.Single(t => t.Name == "證據分數").Rows.Where(r => (string)r[2]! is "NATIONALITY" or "DATE_OF_BIRTH").ToDictionary(r => (string)r[2]!, r => r[5]);
-        var hit = tables.Single(t => t.Name == "命中");
-        var codes = tables.Single(t => t.Name == "代碼").Rows.Select(r => ((string)r[0]!, (string)r[1]!, (string)r[2]!)).ToList();
-
-        Assert.Equal("高（HIGH）", evidence[4]);
-        Assert.Equal(("無（NONE）", "高（HIGH）"), (scored["NATIONALITY"], scored["DATE_OF_BIRTH"]));
-        Assert.Equal("一般（NORMAL）", hit.Rows.Single()[hit.Columns.ToList().FindIndex(c => c.Header == "複核優先序")]);
-        Assert.Subset(codes.ToHashSet(), new HashSet<(string, string, string)> { ("HIGH", "EVIDENCE_STRENGTH", "高"), ("NONE", "EVIDENCE_STRENGTH", "無"), ("NORMAL", "REVIEW_PRIORITY", "一般") });
-        Assert.DoesNotContain(codes, c => c.Item2 == "PAGE_CATEGORY");
-    }
-
-    [Fact]
-    public void Codes_of_several_kinds_are_listed_under_the_kind_of_their_value()
-    {
-        var codes = CodesOf(ReportView.Full);
-
-        Assert.Subset(codes, new HashSet<(string, string, string)>
-        {
-            ("REVIEW", "IDENTITY_DECISION", "待審核"), ("REVIEW", "SCREENING_RESULT", "待審核"), ("GENDER", "EVIDENCE_GROUP", "性別"),
-            ("NATIONALITY", "EVIDENCE_GROUP", "國籍"), ("IN_REVIEW", "CASE_STATUS", "審查中"), ("GENDER", "NEWS_IDENTIFIER_KIND", "性別"),
-            ("AGE", "NEWS_IDENTIFIER_KIND", "年齡"),
-        });
-    }
-
-    [Theory]
-    [InlineData(ReportView.Summary, false)]
-    [InlineData(ReportView.Full, true)]
-    public void A_left_out_column_takes_its_codes_out_of_the_code_table(ReportView view, bool listed) =>
-        Assert.Equal(listed, CodesOf(view).Any(c => c.Item2 == "NEWS_IDENTIFIER_KIND"));
-
-    [Fact]
-    public void Each_profile_origin_of_the_lineage_is_listed_under_its_kind()
-    {
-        var lineage = new AnalysisLineage([], [new ProfileUse(new("1"), AnalysisLineage.ListDatabase, 2, "h1"), new ProfileUse(new("2"), AnalysisLineage.CaseFiles, null, "h2")],
-            "policy", "codes", StoredFormat.Version, "app", new DateOnly(2026, 12, 1), [], "weights", "score");
-        var revision = new AnalysisRecord(new CaseId("c1"), 1, ScreeningAssessment.NoHit, new CaseAnalysis([], [], []), null, lineage, null, T0);
-        var codes = CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 1, 1, T0, T0), revision, ReportView.Summary).Tables
-            .Single(t => t.Name == "代碼").Rows.Select(r => ((string)r[0]!, (string)r[1]!, (string)r[2]!));
-
-        Assert.Subset(codes.ToHashSet(), new HashSet<(string, string, string)> { ("LIST_DATABASE", "PROFILE_ORIGIN", "名單庫"), ("CASE_FILES", "PROFILE_ORIGIN", "案件檔") });
-    }
-
-    [Fact]
-    public void A_code_of_a_column_the_table_does_not_have_is_refused() =>
-        Assert.Throws<ArgumentException>(() => new ReportTable("t", [new("a", "a", "a")], [], [("b", Core.Cases.Codes.CodeCatalog.Find(Gender.Male))]));
-
-    private static HashSet<(string, string, string)> CodesOf(ReportView view) =>
-        CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.InReview, 1, 1, T0, T0),
-                PairRevision(new PartialDate(1981, 3, 5), "地檢署起訴被告王大明，男，45歲，涉嫌詐欺。"), view).Tables
-            .Single(t => t.Name == "代碼").Rows.Select(r => ((string)r[0]!, (string)r[1]!, (string)r[2]!)).ToHashSet();
-
-    [Fact]
-    public void The_changes_table_lists_a_changed_identity_decision_under_its_kind()
-    {
-        PairChange[] changes = [new(new("1"), ProfileKey.Of("DJ:1"), PairChangeKind.IdentityChanged, "REVIEW", "NO_MATCH")];
-        var revision = new AnalysisRecord(new CaseId("c1"), 2, ScreeningAssessment.NoHit, new CaseAnalysis([], [], []),
-            new CaseExplanation(ScreeningAssessment.NoHit, [], [], [], changes), null, null, T0);
-        var codes = CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 2, 1, T0, T0), revision, ReportView.Summary).Tables
-            .Single(t => t.Name == "代碼").Rows.Select(r => ((string)r[0]!, (string)r[1]!)).Where(c => c.Item2 is "IDENTITY_DECISION" or "PAIR_CHANGE");
-
-        Assert.Equal([("IDENTITY_CHANGED", "PAIR_CHANGE"), ("NO_MATCH", "IDENTITY_DECISION"), ("REVIEW", "IDENTITY_DECISION")], codes.Order());
     }
 
     [Fact]
@@ -252,7 +109,7 @@ public class CaseReportTests
         ];
         var revision = new AnalysisRecord(new CaseId("c1"), 2, ScreeningAssessment.Review, new CaseAnalysis([], [], []),
             new CaseExplanation(ScreeningAssessment.Review, [], [], [], changes), null, null, T0);
-        var rows = CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 2, 1, T0, T0), revision, ReportView.Summary).Tables.Single(t => t.Name == "變更").Rows;
+        var rows = CaseReport.Of(Record(revision: 2), revision, ReportView.Summary).Tables.Single(t => t.Name == "變更").Rows;
 
         Assert.Equal([("不符合（NO_HIT）", "不符合（待審核）（REVIEW）"), (null, "不符合（待審核）（REVIEW）"), ("符合（待審核）（REVIEW）", null)],
             rows.Select(r => ((string?)r[3], (string?)r[4])));
@@ -262,8 +119,7 @@ public class CaseReportTests
     public void No_summary_view_cell_holds_a_compared_value_or_the_customers_name()
     {
         var revision = PairRevision();
-        string[] Cells(ReportView view) => [.. CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 1, 1, T0, T0), revision, view)
-            .Tables.SelectMany(t => t.Rows.SelectMany(r => r)).Select(v => Convert.ToString(v, CultureInfo.InvariantCulture) ?? "")];
+        string[] Cells(ReportView view) => [.. Tables(revision, view).SelectMany(t => t.Rows.SelectMany(r => r)).Select(v => Convert.ToString(v, CultureInfo.InvariantCulture) ?? "")];
         string[] personal = ["1981-03-05", "1970-03-05", "張文華"];
 
         Assert.All(personal, value => Assert.Contains(Cells(ReportView.Full), c => c.Contains(value, StringComparison.Ordinal)));

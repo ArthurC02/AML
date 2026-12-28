@@ -74,7 +74,7 @@ public class DocumentLinesTests
         await documents.Writer.WriteAsync(None(A), ct);
         documents.Writer.Complete();
 
-        await DocumentLines.WriteAsync(sink, [A, "QZMARK7", ""], documents.Reader.ReadAllAsync(ct), new ManualTimeProvider(T0), ct);
+        await new DocumentLines(sink, new ManualTimeProvider(T0)).WriteAsync([A, "QZMARK7", ""], documents.Reader.ReadAllAsync(ct), ct);
 
         Assert.Equal([Document("QZMARK7"), Document(""), Document(A), """{"schemaVersion":2,"end":true,"complete":true,"pending":[]}"""], sink.Lines);
     }
@@ -88,7 +88,7 @@ public class DocumentLinesTests
         var sink = new Sink();
         await documents.Writer.WriteAsync(None(A), ct);
 
-        var writing = DocumentLines.WriteAsync(sink, [A, B], documents.Reader.ReadAllAsync(ct), clock, ct);
+        var writing = new DocumentLines(sink, clock).WriteAsync([A, B], documents.Reader.ReadAllAsync(ct), ct);
         await LinesAsync(sink, 1, ct);
         await AdvanceAsync(clock, GetDocumentsRequest.HeartbeatInterval, ct);
         await LinesAsync(sink, 2, ct);
@@ -113,7 +113,7 @@ public class DocumentLinesTests
         await documents.Writer.WriteAsync(None(A), ct);
         documents.Writer.Complete();
 
-        await DocumentLines.WriteAsync(sink, [A, B, B], documents.Reader.ReadAllAsync(ct), new ManualTimeProvider(T0), ct);
+        await new DocumentLines(sink, new ManualTimeProvider(T0)).WriteAsync([A, B, B], documents.Reader.ReadAllAsync(ct), ct);
 
         Assert.Equal([Document(A), $$"""{"schemaVersion":2,"end":true,"complete":false,"pending":["{{B}}"]}"""], sink.Lines);
     }
@@ -146,7 +146,7 @@ public class DocumentLinesTests
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
 
-        var writing = DocumentLines.WriteAsync(new Broken(), [A], Waiting(clock, ct), clock, ct);
+        var writing = new DocumentLines(new Broken(), clock).WriteAsync([A], Waiting(clock, ct), ct);
         await Wait.UntilAsync(() => Task.FromResult(clock.TimersPending), n => n >= 2, "the wait's and the heartbeat's timers", ct);
         clock.Advance(GetDocumentsRequest.HeartbeatInterval);
 
@@ -163,7 +163,7 @@ public class DocumentLinesTests
         var sink = new Sink();
         await documents.Writer.WriteAsync(None(A), cancel.Token);
 
-        var writing = DocumentLines.WriteAsync(sink, [A, B], documents.Reader.ReadAllAsync(cancel.Token), new ManualTimeProvider(T0), cancel.Token);
+        var writing = new DocumentLines(sink, new ManualTimeProvider(T0)).WriteAsync([A, B], documents.Reader.ReadAllAsync(cancel.Token), cancel.Token);
         await LinesAsync(sink, 1, TestContext.Current.CancellationToken);
         if (cancelled) await cancel.CancelAsync();
         else documents.Writer.Complete(new InvalidOperationException("the store failed"));

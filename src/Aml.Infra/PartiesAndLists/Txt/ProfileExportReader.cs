@@ -25,6 +25,7 @@ public sealed class ProfileExportReader : IProfileExports
 
     public const int MaxNotesCharacters = ProfileNotes.MaxCharacters;
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "S138", Justification = "The findings keep the order the tables are read in")]
     public static SourceProfile ParseProfile(string content)
     {
         var (scalars, tableMap, notesLines) = ProfileSections.Read(ProfileExportText(content));
@@ -32,26 +33,26 @@ public sealed class ProfileExportReader : IProfileExports
         var findings = tables.Findings;
 
         var names = ProfileNameReader.Read(tables);
-        var countries = ProfileCountryReader.Rows(tables);
-        var dates = ProfileDateReader.Rows(tables);
-        var datesOfBirth = ProfileDateReader.DatesOfBirth(dates, findings);
+        var countries = new ProfileCountryReader(tables);
+        var dates = new ProfileDateReader(tables);
+        var datesOfBirth = dates.DatesOfBirth();
         var roles = ProfileRoleReader.Roles(tables);
         var relationships = ProfileRoleReader.Relationships(tables);
-        var deathDates = ProfileDateReader.DeathDates(dates, findings);
+        var deathDates = dates.DeathDates();
         var documents = ProfileDocumentReader.Documents(tables);
         var officialLists = ProfileListingReader.OfficialLists(tables);
         var addressRows = ProfileAddressReader.Rows(tables);
-        var citizenship = ProfileCountryReader.OfKind(countries, "Citizenship", findings, strict: true);
+        var citizenship = countries.OfKind("Citizenship", strict: true);
         var addressCountries = ProfileAddressReader.Countries(addressRows, findings);
-        var allegation = ProfileCountryReader.OfKind(countries, "Country of Reported Allegation", findings);
+        var allegation = countries.OfKind("Country of Reported Allegation");
         var categories = ProfileListingReader.Categories(tables);
         var sources = ProfileListingReader.Sources(tables, scalars);
         var otherIds = ProfileDocumentReader.OtherIdentifiers(tables);
-        var residence = ProfileCountryReader.OfKind(countries, "Resident of", findings);
+        var residence = countries.OfKind("Resident of");
         var deceased = ProfileDateReader.DeceasedFlag(scalars.GetValueOrDefault(ProfileSections.DeceasedKey), findings);
         var profileId = new ProfileId(scalars[ProfileSections.ProfileIdKey]);
         var notes = ProfileNotesReader.Read(notesLines, profileId, findings);
-        var gender = ExportValues.ReadGender(scalars.GetValueOrDefault("性別"), findings);
+        var gender = new ExportField("性別", scalars.GetValueOrDefault("性別"), findings).ReadGender();
         if (scalars.TryGetValue("性別", out var genderCell)) findings.AddRange(ExportCells.MissingFieldFindings([("性別", true, genderCell)]));
 
         return new SourceProfile(

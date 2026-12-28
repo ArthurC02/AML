@@ -1,3 +1,4 @@
+using Aml.Core.IdentityAdjudication.HardConflicts;
 using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.IdentityAdjudication.PairEvidence.PairDates;
 using Aml.Core.PartiesAndLists.NameStatistics;
@@ -31,17 +32,17 @@ internal static class DirectNameBirthMatch
     private static readonly string[] BirthDateFields = ["出生日期", RealDates.CustomerBirthField, "Date of Birth", RealDates.ProfileBirthField];
     private const string ProfileCitizenshipField = "Citizenship";
 
-    internal static Outcome? Read(CandidatePair pair, IReadOnlyDictionary<EvidenceGroup, Evidence> e, IReadOnlyList<string> recorded, NameFrequencyPolicy names)
+    internal static Outcome? Read(CandidatePair pair, IReadOnlyDictionary<EvidenceGroup, Evidence> e, NameFrequencyPolicy names)
     {
         var (s, p) = (pair.Subject, pair.Profile);
-        if (s.IsEntity || !FullBirthOnBothSides(pair)) return null;
+        if (s.IsEntity || !FullBirthOnBothSides(pair.Real)) return null;
         var country = Country(s, p, names);
         List<string> agreeing = country is null ? [] : AgreeingNames(s, p, country.Profile);
         if (agreeing.Count == 0 && e[EvidenceGroup.Name].Status != ComparisonStatus.Exact) return null;
-        if (country is null || agreeing.Count == 0 || !BirthAgrees(s, p, pair.Supplied) || e[EvidenceGroup.Gender].Status != ComparisonStatus.Exact
-            || !DirectDocumentMatch.NothingAgainst(p, e, hardConflict: null, reasonCodes: [])
+        if (country is null || agreeing.Count == 0 || !BirthAgrees(pair.Real) || e[EvidenceGroup.Gender].Status != ComparisonStatus.Exact
+            || !DirectDocumentMatch.NothingAgainst(p, e, reasonCodes: [])
             || EvidenceBuilder.IsUnsettled(e.GetValueOrDefault(EvidenceGroup.Document))
-            || DirectDocumentMatch.Against(e, recorded).Count > 0) return new(Verdict.Declined);
+            || DirectDocumentMatch.Against(e, HardConflictGate.RecordedReasons(s, p)).Count > 0) return new(Verdict.Declined);
 
         var source = DirectMatchWords.NameStatistics(country.Profile.Country);
         var judged = agreeing.Select(n => country.Judge(n, s.Gender)).ToList();
@@ -57,18 +58,18 @@ internal static class DirectNameBirthMatch
         return estimates.Count == 0 || estimates.Any(x => x is null) ? null : (estimates.OfType<NameEstimate>().MaxBy(x => x.Namesakes)!, country);
     }
 
-    internal static bool BirthAgrees(ScreenedSubject s, SourceProfile p, SuppliedBirth supplied) =>
-        s.DateOfBirth is { Precision: DatePrecision.Day } dob && !FirstOfJanuary(dob) && supplied.Customer == dob
-        && supplied.Profile.Distinct().ToList() is [{ Precision: DatePrecision.Day } only] && only == dob
-        && p.DatesOfBirth.Distinct().ToList() is [var kept] && kept == dob
-        && !s.Findings.Concat(p.Findings).Any(f => BirthDateFields.Contains(FieldOf(f)));
+    internal static bool BirthAgrees(RealDates.Pair pair) =>
+        pair.Subject.DateOfBirth is { Precision: DatePrecision.Day } dob && !FirstOfJanuary(dob) && pair.Supplied.Customer == dob
+        && pair.Supplied.Profile.Distinct().ToList() is [{ Precision: DatePrecision.Day } only] && only == dob
+        && pair.Profile.DatesOfBirth.Distinct().ToList() is [var kept] && kept == dob
+        && !pair.Subject.Findings.Concat(pair.Profile.Findings).Any(f => BirthDateFields.Contains(FieldOf(f)));
 
     private static bool FirstOfJanuary(PartialDate? d) => d is { Precision: DatePrecision.Day, Month: 1, Day: 1 };
 
     internal static bool RestsOnFirstOfJanuary(ScreenedSubject s, Evidence? birth) =>
         birth is { IsSupport: true, Strength: Strength.High } && FirstOfJanuary(s.DateOfBirth);
 
-    private static bool FullBirthOnBothSides(CandidatePair pair) =>
+    private static bool FullBirthOnBothSides(RealDates.Pair pair) =>
         pair.Subject.DateOfBirth is { Precision: DatePrecision.Day } dob && pair.Supplied.Customer == dob && pair.Supplied.Profile.Contains(dob);
 
     private static string FieldOf(string finding) => finding.IndexOf(':', StringComparison.Ordinal) is var at and >= 0 ? finding[(at + 1)..] : "";

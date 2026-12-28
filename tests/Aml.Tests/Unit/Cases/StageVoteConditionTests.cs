@@ -40,6 +40,13 @@ public class StageVoteConditionTests
         public StageAnswer? Read(string text, IReadOnlyList<string> names) => throw e;
     }
 
+    private static IStageReader Failing(string name, string failure) => failure switch
+    {
+        "throw" => new Throwing(name, new InvalidOperationException("model failed")),
+        "timeout" => new Throwing(name, new TaskCanceledException("model timed out")),
+        _ => new Reader(name, null),
+    };
+
     [Theory]
     [InlineData("throw", "fails")]
     [InlineData("null", "answers")]
@@ -47,17 +54,11 @@ public class StageVoteConditionTests
     [InlineData("null", "absent")]
     public void A_model_that_does_not_answer_is_named_without_a_stage_and_the_stage_is_unknown(string failure, string classifier)
     {
-        IStageReader Failing(string name) => failure switch
-        {
-            "throw" => new Throwing(name, new InvalidOperationException("model failed")),
-            "timeout" => new Throwing(name, new TaskCanceledException("model timed out")),
-            _ => new Reader(name, null),
-        };
         IStageReader[] models = classifier switch
         {
-            "answers" => [new Reader("classifier", new(Convicted)), Failing("llm")],
-            "fails" => [Failing("classifier"), Failing("llm")],
-            _ => [Failing("llm")],
+            "answers" => [new Reader("classifier", new(Convicted)), Failing("llm", failure)],
+            "fails" => [Failing("classifier", failure), Failing("llm", failure)],
+            _ => [Failing("llm", failure)],
         };
         var c = Adverse(News, models);
         Assert.Equal((Unknown, (string?)null), (c.LegalStage, c.LegalStageBasis));

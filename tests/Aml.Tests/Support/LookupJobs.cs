@@ -31,10 +31,10 @@ internal sealed class FakeJudgmentLookup : IJudgmentLookup
 
     public int? Most { get; private set; }
 
-    public Task<JudgmentsFound> FindAsync(IReadOnlyList<string> nameForms, int? birthYear, IReadOnlySet<JudgmentId> held, int most, CancellationToken ct)
+    public Task<JudgmentsFound> FindAsync(PersonAsked person, IReadOnlySet<JudgmentId> held, int most, CancellationToken ct)
     {
         Most = most;
-        Asked.Enqueue((string.Join('|', nameForms), birthYear));
+        Asked.Enqueue((string.Join('|', person.NameForms), person.BirthYear));
         return Failure is { } e ? Task.FromException<JudgmentsFound>(e) : Task.FromResult(Found);
     }
 }
@@ -45,7 +45,7 @@ internal sealed class PagedJudgments(int pageSize)
 
     public int Asked { get; private set; }
 
-    public IJudgmentLookup Client(TimeProvider clock) => new PlatformJudgmentLookup(PlatformStub.Client(new(AnswerAsync)), TimeSpan.FromSeconds(120), clock);
+    public IJudgmentLookup Client(TimeProvider clock) => new PlatformJudgmentLookup(new(PlatformStub.Client(new(AnswerAsync)), TimeSpan.FromSeconds(120), clock));
 
     private async Task<HttpResponseMessage> AnswerAsync(HttpRequestMessage request, CancellationToken ct)
     {
@@ -69,7 +69,7 @@ internal sealed class LookupJobs
     {
         _db = db;
         Store = new JudgmentLookupStore(db);
-        Job = new CaseLookupJob(store?.Invoke(Store) ?? Store, Documents, cases, analyses, new FakeCaseInputFiles(TxtCaseReader.ReadFiles), new(), clock, platform ?? Platform);
+        Job = new CaseLookupJob(store?.Invoke(Store) ?? Store, Documents, new(cases, analyses, new FakeCaseInputFiles(TxtCaseReader.ReadFiles)), new(), clock, platform ?? Platform);
     }
 
     public static DocumentRecord Judgment(string id, string text)

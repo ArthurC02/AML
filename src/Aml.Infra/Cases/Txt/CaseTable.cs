@@ -42,23 +42,21 @@ internal sealed record CaseTable(CaseTable.SubjectRow Subject, List<CandidateRow
 
         var sectionStart = Array.FindIndex(lines, l => l.StartsWith(CandidateSection, StringComparison.Ordinal));
         if (sectionStart < 0 || sectionStart + 1 >= lines.Length)
-            throw new CaseInputException(FileName, CandidateSection, CaseInputException.MissingSection, "案件資訊 has no 疑似符合的名單資料 section");
+            throw new CaseInputException(FileName, CaseInputException.MissingSection, "案件資訊 has no 疑似符合的名單資料 section") { Table = CandidateSection };
         var recordStart = Array.FindIndex(lines, sectionStart, l => l.Trim() is var heading && heading.StartsWith(ProcessingRecord, StringComparison.Ordinal) && !heading.Contains('\t'));
         var sectionEnd = recordStart < 0 ? lines.Length : recordStart;
 
-        var findings = new List<string>();
-        var header = ReadCandidateHeader(lines, sectionStart, sectionEnd, findings);
+        var header = ReadCandidateHeader(lines, sectionStart, sectionEnd);
         var read = Enumerable.Range(header.FirstRowLine, Math.Max(0, sectionEnd - header.FirstRowLine))
-            .Where(i => !string.IsNullOrWhiteSpace(lines[i]))
-            .Select(i => (Line: i + 1, Row: ReadCandidateRow(Cells(lines[i]), header, lineNumber: i + 1, findings)))
-            .ToList();
-        var rows = read.Select(r => r.Row).OfType<CandidateRow>().ToList();
+            .Where(i => !string.IsNullOrWhiteSpace(lines[i])).Select(i => (Line: i + 1, Cells: Cells(lines[i]))).ToList();
+        var rows = read.Where(r => IsCandidate(r.Cells, header)).Select(r => ReadCandidateRow(r.Cells, header)).ToList();
         var misplaced = Enumerable.Range(sectionEnd, lines.Length - sectionEnd).Where(i => IsCandidate(Cells(lines[i]), header)).Select(i => i + 1).ToList();
-        findings.AddRange(misplaced.Select(line => $"{Unparseable}:candidate_row:{line}"));
-        List<int> unread = [.. read.Where(r => r.Row is null).Select(r => r.Line), .. misplaced];
+        List<int> unread = [.. read.Where(r => !IsCandidate(r.Cells, header)).Select(r => r.Line), .. misplaced];
+        var unfit = read.Where(r => !IsCandidate(r.Cells, header) || IsWider(r.Cells, header)).Select(r => r.Line).Concat(misplaced);
+        string[] headerFindings = header.FlagsReadable ? [] : [$"{Unparseable}:candidate_header"];
 
         var (records, recordFindings) = recordStart < 0 ? (new List<string>(), new List<string>()) : ReadProcessingRecord(lines[(recordStart + 1)..]);
-        return new CaseTable(subject, rows, unread, records, [.. findings, .. recordFindings]);
+        return new CaseTable(subject, rows, unread, records, [.. headerFindings, .. unfit.Select(line => $"{Unparseable}:candidate_row:{line}"), .. recordFindings]);
     }
 
     internal List<ImportedDecision> ImportedDecisions()
@@ -83,7 +81,7 @@ internal sealed record CaseTable(CaseTable.SubjectRow Subject, List<CandidateRow
             SourceValues.NullIfPlaceholder(cells.ElementAtOrDefault(ListMatchColumn)));
     }
 
-    private static CandidateHeader ReadCandidateHeader(string[] lines, int sectionStart, int sectionEnd, List<string> findings)
+    private static CandidateHeader ReadCandidateHeader(string[] lines, int sectionStart, int sectionEnd)
     {
         var header = Cells(lines[sectionStart + 1]);
         var secondLine = sectionStart + 2;
@@ -97,9 +95,8 @@ internal sealed record CaseTable(CaseTable.SubjectRow Subject, List<CandidateRow
             : subLabels ? header.SelectMany(h => SubHeaders.TryGetValue(h, out var kids) ? kids : [h]).ToArray()
             : header;
         var flagsReadable = !(subLabels || carriedDown) || written.Where(c => !header.Contains(c)).SequenceEqual(expected);
-        if (!flagsReadable) findings.Add($"{Unparseable}:candidate_header");
         if (RequiredCandidateColumns.FirstOrDefault(r => !columns.Contains(r)) is { } absent)
-            throw new CaseInputException(FileName, CandidateSection, CaseInputException.MissingColumn, $"疑似符合的名單資料 has no {absent} column");
+            throw new CaseInputException(FileName, CaseInputException.MissingColumn, $"疑似符合的名單資料 has no {absent} column") { Table = CandidateSection };
         var columnsKnown = subLabels || carriedDown || expected.Length == 0 || written.Length == 0
             || IsRowNumber(second.ElementAtOrDefault(Array.IndexOf(header, RowNumberColumn)));
         var minCells = columnsKnown ? RequiredCandidateColumns.Max(r => Array.IndexOf(columns, r)) + 1 : int.MaxValue;
@@ -109,16 +106,12 @@ internal sealed record CaseTable(CaseTable.SubjectRow Subject, List<CandidateRow
     private static bool IsCandidate(string[] cells, CandidateHeader header) =>
         cells.Length >= header.MinCells && IsRowNumber(cells[Array.IndexOf(header.Columns, RowNumberColumn)]);
 
-    private static CandidateRow? ReadCandidateRow(string[] cells, CandidateHeader header, int lineNumber, List<string> findings)
+    private static bool IsWider(string[] cells, CandidateHeader header) => cells.Length > header.Columns.Length;
+
+    private static CandidateRow ReadCandidateRow(string[] cells, CandidateHeader header)
     {
         string? Column(string name) => Array.IndexOf(header.Columns, name) is var k and >= 0 ? cells.ElementAtOrDefault(k) : null;
-        if (!IsCandidate(cells, header))
-        {
-            findings.Add($"{Unparseable}:candidate_row:{lineNumber}");
-            return null;
-        }
-        var wider = cells.Length > header.Columns.Length;
-        if (wider) findings.Add($"{Unparseable}:candidate_row:{lineNumber}");
+        var wider = IsWider(cells, header);
         var rca = wider ? FlagValue.Unparseable : SourceValues.Flag(Column("Is RCA?"));
         var flags = wider || !header.FlagsReadable ? new ListFlags(FlagValue.Unparseable, FlagValue.Unparseable, FlagValue.Unparseable, rca)
             : new ListFlags(SourceValues.Flag(Column("PEP")), SourceValues.Flag(Column("黑名單")), SourceValues.Flag(Column("負面新聞")), rca);

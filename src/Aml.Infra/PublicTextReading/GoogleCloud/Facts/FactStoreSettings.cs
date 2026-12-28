@@ -5,14 +5,14 @@ namespace Aml.Infra.PublicTextReading.GoogleCloud.Facts;
 public sealed partial record FactStoreSettings(string Project, string Dataset, string Location)
 {
     public static FactStoreSettings Read(string? project, string? dataset, string? location) => new(
-        Checked("GoogleCloud:Project", project, ProjectId(), "a project id: 6 to 30 lower-case letters, digits and hyphens, a letter first and no hyphen last"),
-        Checked("GoogleCloud:Dataset", dataset, DatasetId(), "a dataset name: at most 1024 letters, digits and underscores"),
-        Checked("GoogleCloud:Location", location, Region(), "a region such as asia-east1"));
+        ProjectId().IsMatch(Given("Project", project)) ? project! : throw Not("Project", "a project id: 6 to 30 lower-case letters, digits and hyphens, a letter first and no hyphen last"),
+        DatasetId().IsMatch(Given("Dataset", dataset)) ? dataset! : throw Not("Dataset", "a dataset name: at most 1024 letters, digits and underscores"),
+        Region().IsMatch(Given("Location", location)) ? location! : throw Not("Location", "a region such as asia-east1"));
 
-    private static string Checked(string setting, string? value, Regex shape, string expected) =>
-        string.IsNullOrWhiteSpace(value) ? throw new InvalidOperationException($"{setting} is not set.")
-        : shape.IsMatch(value) ? value
-        : throw new InvalidOperationException($"{setting} must be {expected}.");
+    private static string Given(string setting, string? value) =>
+        string.IsNullOrWhiteSpace(value) ? throw new InvalidOperationException($"GoogleCloud:{setting} is not set.") : value;
+
+    private static InvalidOperationException Not(string setting, string expected) => new($"GoogleCloud:{setting} must be {expected}.");
 
     [GeneratedRegex(@"\A[a-z][a-z0-9-]{4,28}[a-z0-9]\z")]
     private static partial Regex ProjectId();

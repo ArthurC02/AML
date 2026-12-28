@@ -36,7 +36,8 @@ public class NewsStageReadingCaseTests
     {
         var reading = NewsStageReading.Read([Indicts, Convicts], Fraud.Names, [Classifier(AsRules), Llm(AsRules)]);
         var carried = JsonSerializer.Deserialize<NewsStageReading>(JsonSerializer.Serialize(reading, AmlJson.Options), AmlJson.Options);
-        var (from, fromCarried) = (SourceConditions.Determine(Fraud, false, reading, TestDates.AsOf), SourceConditions.Determine(Fraud, false, carried, TestDates.AsOf));
+        var listed = new ListedProfile(Fraud, false, ListFlags.None);
+        var (from, fromCarried) = (SourceConditions.Determine(listed, reading, TestDates.AsOf), SourceConditions.Determine(listed, carried, TestDates.AsOf));
 
         Assert.Equal(6, Assert.Single(from).StageReaders!.Count);
         Assert.Equal(JsonSerializer.Serialize(from, AmlJson.Options), JsonSerializer.Serialize(fromCarried, AmlJson.Options));

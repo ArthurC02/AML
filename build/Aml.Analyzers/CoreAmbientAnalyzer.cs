@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -6,11 +5,9 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace Aml.Analyzers;
 
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class CoreAmbientAnalyzer : DiagnosticAnalyzer
+public sealed class CoreAmbientAnalyzer() : RepositoryAnalyzer("AML0009", "Core ambient resources")
 {
-    public const string Id = "AML0009";
-    public const string RuleFileName = "core-ambient-uses.txt";
-    private static readonly DiagnosticDescriptor Rule = Report.Rule(Id, "Core ambient resources");
+    private const string RuleFileName = "core-ambient-uses.txt";
 
     private static string Static(string types, string members) =>
         $@"(?:\bSystem(?:\s*\.\s*\w+)*\s*\.\s*|(?<![\w.@]))(?:{types})\s*\.\s*(?:{members})\b";
@@ -60,39 +57,20 @@ public sealed class CoreAmbientAnalyzer : DiagnosticAnalyzer
     private static readonly Regex Whitespace = new(@"\s+");
     private static readonly Regex SpacedDot = new(@"\s*\.\s*");
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule);
-
-    public override void Initialize(AnalysisContext context)
+    protected override IEnumerable<Finding> Findings(Repository repo)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.RegisterCompilationAction(Report.Guarded(Rule, Analyze));
-    }
-
-    private static void Analyze(CompilationAnalysisContext context, Repository repo)
-    {
-        if (!repo.IsCore) return;
+        if (!repo.IsCore) return [];
         var rules = repo.Rules(RuleFileName);
-        if (rules.Rows.FirstOrDefault(r => r.Fields.Length < 3 || !Patterns.ContainsKey(r.Fields[0])) is { } odd)
-            throw rules.Error(rules.At(odd), $"expected \"<pattern> <file> <use>\" with a known pattern: {odd.Text}");
-        var left = rules.Rows.ToList();
-        foreach (var (path, tree) in repo.Sources(CoreLayoutAnalyzer.Core))
-        {
-            var code = CSharpText.MaskKeepingHoles(tree.GetText(context.CancellationToken).ToString());
-            foreach (var pattern in Patterns)
-                foreach (Match m in pattern.Value.Matches(code))
-                {
-                    var use = Use(m.Value);
-                    var row = left.FindIndex(r => r.Fields[0] == pattern.Key && r.Fields[1] == path && Use(r.Fields.Skip(2)) == use);
-                    if (row >= 0) left.RemoveAt(row);
-                    else context.At(Rule, Report.At(tree, m.Index), $"{path}: {pattern.Key} {use}, not listed in {RuleFileName}");
-                }
-        }
-        foreach (var row in left)
-            context.At(Rule, rules.At(row), $"{row.Fields[1]}: {row.Fields[0]} {Use(row.Fields.Skip(2))}, listed but not used: remove its row");
+        rules.Refuse(r => r.Fields.Length < 3 || !Patterns.ContainsKey(r.Fields[0]), "expected \"<pattern> <file> <use>\" with a known pattern");
+        var listed = rules.Rows.ToLookup(r => (Pattern: r.Fields[0], Path: r.Fields[1], Use: string.Join(" ", r.Fields.Skip(2))));
+        var used = (from file in repo.Sources()
+                    let code = CSharpText.MaskKeepingHoles(repo.Text(file.Tree))
+                    from pattern in Patterns
+                    from m in pattern.Value.All(code)
+                    let use = Whitespace.Replace(SpacedDot.Replace(m.Value, "."), " ")
+                    select (Key: (Pattern: pattern.Key, file.Path, Use: use), At: Place.Of(file.Tree, m.Index))).ToLookup(u => u.Key, u => u.At);
+        return used.SelectMany(u => u.Skip(listed[u.Key].Count()).Select(at => (at, $"{u.Key.Path}: {u.Key.Pattern} {u.Key.Use}, not listed in {RuleFileName}")))
+            .Concat(listed.SelectMany(l => l.Skip(used[l.Key].Count())
+                .Select(r => (rules.At(r), $"{l.Key.Path}: {l.Key.Pattern} {l.Key.Use}, listed but not used: remove its row"))));
     }
-
-    public static string Use(string match) => Whitespace.Replace(SpacedDot.Replace(match, "."), " ");
-
-    private static string Use(IEnumerable<string> fields) => string.Join(" ", fields);
 }

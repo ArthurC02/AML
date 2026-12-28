@@ -13,6 +13,7 @@ namespace Aml.Services.PublicTextReading.Documents;
 
 public sealed record PageJob(DocumentId DocumentId, string Url);
 
+[method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected: the store, both page sources, the reader, the clock")]
 public sealed class PageFetcher(IDocumentStore store, IWebPages webPages, DocumentReader reader, TimeProvider clock, IPublicJudgments? judgments = null) : IJobHandler
 {
     public string JobType => JobTypes.FetchPage;
@@ -36,7 +37,7 @@ public sealed class PageFetcher(IDocumentStore store, IWebPages webPages, Docume
     public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)
     {
         if (JobPayload.Read<PageJob>(attempt.Payload) is not { Url: not null } page) return new JobOutcome.DeadLetter(JobOutcome.InvalidPayload);
-        await FetchAsync(page, attempt.JobId, attempt.LastAttempt, attempt.BeforeWrite, ct, attempt.Due).ConfigureAwait(false);
+        await FetchAsync(page, new(attempt.JobId, attempt.LastAttempt, attempt.Due, attempt.BeforeWrite), ct).ConfigureAwait(false);
         return new JobOutcome.Done();
     }
 
@@ -47,36 +48,50 @@ public sealed class PageFetcher(IDocumentStore store, IWebPages webPages, Docume
         _ => null,
     };
 
-    public async Task FetchAsync(PageJob job, JobId jobId, bool lastAttempt, Func<Task> beforeWrite, CancellationToken ct, DateTimeOffset? deadline = null)
+    public async Task FetchAsync(PageJob job, ReadingAttempt attempt, CancellationToken ct)
     {
         var stored = await store.GetAsync(job.DocumentId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Page {job.DocumentId} is not stored");
-        if (StoredByJob(stored, jobId)) return;
+        if (StoredByJob(stored, attempt.JobId)) return;
         var fetched = stored.Record.JudgmentId is { } judgment ? await FetchAsync(judgment, ct).ConfigureAwait(false) : await webPages.FetchAsync(new Uri(job.Url), ct).ConfigureAwait(false);
-        if (fetched.Retryable && (!lastAttempt || fetched.Problem == JudgmentProblems.SourceClosed)) throw new PageFetchRetryException(fetched.Problem!);
-        var fetchedAt = clock.GetUtcNow();
-        var published = DocumentReadings.Published(fetched, fetchedAt);
-        var reading = await reader.ReadAsync(stored.Record, fetched, fetchedAt, published, lastAttempt, deadline, ct).ConfigureAwait(false);
-        var outcome = stored.Record with
+        if (fetched.Retryable && (!attempt.Last || fetched.Problem == JudgmentProblems.SourceClosed)) throw new PageFetchRetryException(fetched.Problem!);
+        var document = Fetched(stored.Record, fetched, clock.GetUtcNow());
+        var reading = await reader.ReadAsync(document, fetched.TableRows, attempt, ct).ConfigureAwait(false);
+        var outcome = reading is null ? document with { PublishedOn = null, PublishedOnSource = null } : Read(document, reading);
+        ct.ThrowIfCancellationRequested();
+        await attempt.BeforeWrite().ConfigureAwait(false);
+        await store.SaveAsync(stored with { Record = outcome, JobId = attempt.JobId }, ct).ConfigureAwait(false);
+    }
+
+    private static DocumentRecord Fetched(DocumentRecord stored, PageFetch fetched, DateTimeOffset fetchedAt)
+    {
+        var (publishedOn, source) = DocumentReadings.Published(fetched, fetchedAt);
+        return stored with
         {
-            Status = reading is not null ? DocumentStatus.Read : fetched.Retryable ? DocumentStatus.Failed : DocumentStatus.Refused,
+            Status = fetched.Retryable ? DocumentStatus.Failed : DocumentStatus.Refused,
             Problem = fetched.Problem,
             FinalUrl = fetched.FinalUrl,
             MediaType = fetched.MediaType,
             Title = fetched.Title,
             FetchedAt = fetchedAt,
             ContentHash = fetched.ContentHash,
-            PublishedOn = reading is null ? null : published.On,
-            PublishedOnSource = reading is null ? null : published.Source,
+            PublishedOn = publishedOn,
+            PublishedOnSource = source,
             Text = fetched.Text,
-            Persons = reading?.Persons,
-            OtherEvents = reading?.OtherEvents,
-            Model = reading?.Model,
-            PageJudgment = reading?.PageJudgment,
+            Persons = null,
+            OtherEvents = null,
+            Model = null,
+            PageJudgment = null,
         };
-        ct.ThrowIfCancellationRequested();
-        await beforeWrite().ConfigureAwait(false);
-        await store.SaveAsync(stored with { Record = outcome, JobId = jobId }, ct).ConfigureAwait(false);
     }
+
+    private static DocumentRecord Read(DocumentRecord document, DocumentReading reading) => document with
+    {
+        Status = DocumentStatus.Read,
+        Persons = reading.Persons,
+        OtherEvents = reading.OtherEvents,
+        Model = reading.Model,
+        PageJudgment = reading.PageJudgment,
+    };
 
     private Task<PageFetch> FetchAsync(JudgmentId judgment, CancellationToken ct) =>
         judgments?.FetchAsync(judgment, ct) ?? Task.FromResult(new PageFetch(null, null, null, null, null, JudgmentProblems.NotConfigured, Retryable: true));

@@ -26,33 +26,34 @@ internal sealed class XlsxPackage : IDisposable
 
     public void Dispose() => zip.Dispose();
 
+    private const string ContentTypesNamespace = "http://schemas.openxmlformats.org/package/2006/content-types";
+
     public static void ContentTypes(XmlWriter x, int sheetCount)
     {
-        const string ns = "http://schemas.openxmlformats.org/package/2006/content-types";
         const string ml = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
-        x.WriteStartElement("Types", ns);
-        Default("rels", "application/vnd.openxmlformats-package.relationships+xml");
-        Default("xml", "application/xml");
-        Override("/xl/workbook.xml", ml + "sheet.main+xml");
-        Override("/xl/styles.xml", ml + "styles+xml");
-        for (var i = 1; i <= sheetCount; i++) Override($"/xl/worksheets/sheet{i}.xml", ml + "worksheet+xml");
+        x.WriteStartElement("Types", ContentTypesNamespace);
+        Default(x, "rels", "application/vnd.openxmlformats-package.relationships+xml");
+        Default(x, "xml", "application/xml");
+        Override(x, "/xl/workbook.xml", ml + "sheet.main+xml");
+        Override(x, "/xl/styles.xml", ml + "styles+xml");
+        for (var i = 1; i <= sheetCount; i++) Override(x, $"/xl/worksheets/sheet{i}.xml", ml + "worksheet+xml");
         x.WriteEndElement();
+    }
 
-        void Default(string extension, string type)
-        {
-            x.WriteStartElement("Default", ns);
-            x.WriteAttributeString("Extension", extension);
-            x.WriteAttributeString("ContentType", type);
-            x.WriteEndElement();
-        }
+    private static void Default(XmlWriter x, string extension, string type)
+    {
+        x.WriteStartElement("Default", ContentTypesNamespace);
+        x.WriteAttributeString("Extension", extension);
+        x.WriteAttributeString("ContentType", type);
+        x.WriteEndElement();
+    }
 
-        void Override(string part, string type)
-        {
-            x.WriteStartElement("Override", ns);
-            x.WriteAttributeString("PartName", part);
-            x.WriteAttributeString("ContentType", type);
-            x.WriteEndElement();
-        }
+    private static void Override(XmlWriter x, string part, string type)
+    {
+        x.WriteStartElement("Override", ContentTypesNamespace);
+        x.WriteAttributeString("PartName", part);
+        x.WriteAttributeString("ContentType", type);
+        x.WriteEndElement();
     }
 
     public static void Rels(XmlWriter x, string ns, IEnumerable<(string Id, string Type, string Target)> rels)

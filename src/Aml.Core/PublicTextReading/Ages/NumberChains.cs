@@ -39,9 +39,11 @@ internal sealed partial class NumberChains
     internal List<int> MentionStarts { get; }
     internal List<int> MentionEnds { get; }
 
-    private NumberChains(List<NumberToken> tokens, List<(int Start, int End)> mentions)
+    internal string Sentence { get; }
+
+    private NumberChains(string sentence, List<NumberToken> tokens, List<(int Start, int End)> mentions)
     {
-        (_tokens, _mentions) = (tokens, [.. mentions]);
+        (Sentence, _tokens, _mentions) = (sentence, tokens, [.. mentions]);
         (MentionStarts, MentionEnds) = ([.. mentions.Select(m => m.Start).Distinct().Order()], [.. mentions.Select(m => m.End).Distinct().Order()]);
         _numberStarts = [.. tokens.Where((_, p) => p % 2 == 0).Select(t => t.Index)];
         (_chainStart, _chainEnd) = (new int[tokens.Count], new int[tokens.Count]);
@@ -54,11 +56,10 @@ internal sealed partial class NumberChains
         var mentions = SearchedNameForms.Mentions(sentence, names);
         var inMention = new bool[sentence.Length];
         foreach (var (start, end) in mentions) Array.Fill(inMention, true, start, end - start);
-        return new(Classify(sentence, inMention), mentions);
+        return new(sentence, Classify(sentence, inMention), mentions);
     }
 
     internal bool IsMention(Group name) => _mentions.Contains((name.Index, name.Index + name.Length));
-
 
     internal NumberToken this[int position] => _tokens[position];
 
@@ -108,24 +109,25 @@ internal sealed partial class NumberChains
         && int.Parse(group, CultureInfo.InvariantCulture) is >= FirstYear and <= LastYear;
 
     private static NumberToken Digits(string sentence, int at, string digits) =>
-        TextCharacters.TouchesDecimalDigit(sentence, at, digits.Length) ? Number(sentence, at, digits.Length, null)
+        TextCharacters.TouchesDecimalDigit(sentence, at, digits.Length) ? NumberOrDuration(sentence, new(NumberKind.Number, at, at + digits.Length, null))
             : IsYear(sentence, at, digits) ? new(NumberKind.Year, at, at + digits.Length, null)
-            : Number(sentence, at, digits.Length, ChineseNumerals.Parse(digits.Split(DecimalPoints.ToCharArray())[0]));
+            : NumberOrDuration(sentence, new(NumberKind.Number, at, at + digits.Length, Age(digits.Split(DecimalPoints.ToCharArray())[0])));
 
     private static IEnumerable<NumberToken> Numeral(string sentence, Match run, bool[] inMention) =>
-        IsOrdinal(sentence, run, inMention) ? [] : [Number(sentence, run.Index, run.Length, ChineseNumerals.Parse(run.Value))];
+        IsOrdinal(sentence, run, inMention) ? [] : [NumberOrDuration(sentence, new(NumberKind.Number, run.Index, run.Index + run.Length, Age(run.Value)))];
 
     private static bool IsOrdinal(string sentence, Match run, bool[] inMention) =>
         run.Length == 1 && !AgeUnitAfter().IsMatch(sentence, run.Index + 1)
-        && (Weekdays.Contains(run.Value[0], StringComparison.Ordinal) && WeekWords.Any(w => After(sentence, run.Index, w, inMention))
-            || run.Value == FirstNumeral && After(sentence, run.Index, PartWord, inMention));
+        && (Weekdays.Contains(run.Value[0], StringComparison.Ordinal) && WeekWords.Any(w => IsAfter(sentence.AsSpan(0, run.Index), w, inMention))
+            || run.Value == FirstNumeral && IsAfter(sentence.AsSpan(0, run.Index), PartWord, inMention));
 
-    private static bool After(string sentence, int at, string word, bool[] inMention) =>
-        sentence.AsSpan(0, at).EndsWith(word, StringComparison.Ordinal) && !inMention.AsSpan(at - word.Length, word.Length).Contains(true);
+    private static bool IsAfter(ReadOnlySpan<char> before, string word, bool[] inMention) =>
+        before.EndsWith(word, StringComparison.Ordinal) && !inMention.AsSpan(before.Length - word.Length, word.Length).Contains(true);
 
-    private static NumberToken Number(string sentence, int at, int length, int? value) =>
-        DurationUnit().IsMatch(sentence, at + length) ? new(NumberKind.Duration, at, at + length, null)
-            : new(NumberKind.Number, at, at + length, StatedAgeValue.Plausible(value));
+    private static int? Age(string number) => StatedAgeValue.Plausible(ChineseNumerals.Parse(number));
+
+    private static NumberToken NumberOrDuration(string sentence, NumberToken number) =>
+        DurationUnit().IsMatch(sentence, number.End) ? number with { Kind = NumberKind.Duration, Age = null } : number;
 
     private static NumberToken Between(string sentence, int from, int to) =>
         new(LinkMaterial().IsMatch(sentence.AsSpan(from, to - from)) ? NumberKind.Link : NumberKind.Other, from, to, null);

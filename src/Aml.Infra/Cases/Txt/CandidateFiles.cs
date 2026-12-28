@@ -14,7 +14,10 @@ internal static class CandidateFiles
     internal static (Dictionary<ProfileId, SourceProfile> Profiles, Dictionary<ProfileId, IReadOnlyList<NewsItem>> News, List<string> UnreadHeaders) Read(
         CaseExport export, List<ProfileId> profileIds)
     {
-        var profiles = ReadPerProfileFilesPresent(export, profileIds, "名單資料", (id, file) => OfItsFile(id, file, ProfileExportReader.ParseProfile(export.Text(file))));
+        var profiles = profileIds
+            .Select(id => (id, file: $"名單資料_{id}.txt"))
+            .Where(x => export.Contains(x.file))
+            .ToDictionary(x => x.id, x => CaseExport.ReadOrMalformed(x.file, () => OfItsFile(x.id, x.file, ProfileExportReader.ParseProfile(export.Text(x.file)))));
         var read = profileIds
             .Select(id => (id, Items: NewsFilesOf(export, id).Select(file => (File: file, Item: CaseExport.ReadOrMalformed(file, () => ProfileNewsReader.Read(id, export.Lines(file))))).ToList()))
             .Where(x => x.Items.Count > 0)
@@ -27,13 +30,7 @@ internal static class CandidateFiles
     private static SourceProfile OfItsFile(ProfileId profileId, string file, SourceProfile profile) =>
         ProfileKey.Of(CjkText.HalfWidth(profile.ProfileKey.ToString())) == ProfileKey.Of(CjkText.HalfWidth(profileId.Value))
             ? profile with { ProfileKey = ProfileKey.Of(profileId) }
-            : throw new CaseInputException(file, null, TxtCaseReader.ProfileIdMismatch, $"{file} declares Profile_ID {profile.ProfileKey.Id}, not {profileId}.");
-
-    private static Dictionary<ProfileId, T> ReadPerProfileFilesPresent<T>(CaseExport export, IEnumerable<ProfileId> profileIds, string filePrefix, Func<ProfileId, string, T> read) =>
-        profileIds
-            .Select(id => (id, file: $"{filePrefix}_{id}.txt"))
-            .Where(x => export.Contains(x.file))
-            .ToDictionary(x => x.id, x => CaseExport.ReadOrMalformed(x.file, () => read(x.id, x.file)));
+            : throw new CaseInputException(file, TxtCaseReader.ProfileIdMismatch, $"{file} declares Profile_ID {profile.ProfileKey.Id}, not {profileId}.");
 
     private static List<string> NewsFilesOf(CaseExport export, ProfileId profileId) =>
         export.Names

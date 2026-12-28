@@ -36,11 +36,11 @@ public sealed class OnnxEventEvidenceChecksTests
     [Fact]
     public void Rows_of_the_width_given_are_accepted_and_others_refused()
     {
-        OnnxEventEvidence.CheckRows(2 * 3 * 117, 2, 3, 117);
+        OnnxEventEvidence.CheckRows(2 * 3 * 117, new(2, 3, 117));
         OnnxEventEvidence.CheckOwnerRows(2 * OnnxEventEvidence.OwnerWidth, 2);
 
         Assert.Equal("The participant model takes 117 values a row",
-            Assert.Throws<InvalidDataException>(() => OnnxEventEvidence.CheckRows(2 * 3 * 117 - 1, 2, 3, 117)).Message);
+            Assert.Throws<InvalidDataException>(() => OnnxEventEvidence.CheckRows(2 * 3 * 117 - 1, new(2, 3, 117))).Message);
         Assert.Equal("The owner model takes 122 features a row",
             Assert.Throws<InvalidDataException>(() => OnnxEventEvidence.CheckOwnerRows(2 * OnnxEventEvidence.OwnerWidth + 1, 2)).Message);
     }

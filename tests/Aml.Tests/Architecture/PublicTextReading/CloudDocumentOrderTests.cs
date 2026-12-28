@@ -79,32 +79,33 @@ public sealed class CloudDocumentOrderTests
     {
         using var world = new CloudDocumentWorld();
         await StartAsync(world, start);
-        var kept = start is Start.FailedADayAgo or Start.PendingKept;
-        var place = 0;
-        async Task AtAsync(Func<int, bool> here)
-        {
-            foreach (var (other, _) in others.Where(o => here(o.Place)))
-            {
-                await RunAsync(world, other);
-                kept |= other == Step.KeptSubmit;
-            }
-        }
-        world.Cloud.BeforeChange = async () =>
-        {
-            var at = place++;
-            await AtAsync(p => p == at);
-            if (at == stop) throw new InvalidOperationException("stopped");
-        };
-        var stopped = await Record.ExceptionAsync(() => RunAsync(world, interrupted));
-        world.Cloud.BeforeChange = null;
-        Assert.True(stopped is null or InvalidOperationException { Message: "stopped" }, stopped?.ToString());
-        kept |= stopped is null && interrupted == Step.KeptSubmit;
-        await AtAsync(p => p >= place);
+        var completed = await InterruptedAsync(world, interrupted, (others, stop));
+        var kept = start is Start.FailedADayAgo or Start.PendingKept || others.Any(o => o.Other == Step.KeptSubmit) || (completed && interrupted == Step.KeptSubmit);
 
         var law = await SettleAsync(world, 2, IDocumentTasks.StrandedAfter) ?? await SettleAsync(world, 3, DocumentReceiver.MaxAge + IDocumentTasks.StrandedAfter)
             ?? (await UnfinishedAsync(world) ? "work is left after days of sweeps" : null) ?? await SettleAsync(world, 1, TimeSpan.FromDays(7));
         if (stop >= 0 && interrupted == Step.TransientSubmit && others[0].Other is Step.SweepADayOn or Step.Bound) world.Cloud.RunLifecycle();
         return law ?? await EndAsync(world, kept);
+    }
+
+    private static async Task<bool> InterruptedAsync(CloudDocumentWorld world, Step interrupted, ((Step Other, int Place)[] Others, int Stop) by)
+    {
+        var place = 0;
+        async Task AtAsync(Func<int, bool> here)
+        {
+            foreach (var (other, _) in by.Others.Where(o => here(o.Place))) await RunAsync(world, other);
+        }
+        world.Cloud.BeforeChange = async () =>
+        {
+            var at = place++;
+            await AtAsync(p => p == at);
+            if (at == by.Stop) throw new InvalidOperationException("stopped");
+        };
+        var stopped = await Record.ExceptionAsync(() => RunAsync(world, interrupted));
+        world.Cloud.BeforeChange = null;
+        Assert.True(stopped is null or InvalidOperationException { Message: "stopped" }, stopped?.ToString());
+        await AtAsync(p => p >= place);
+        return stopped is null;
     }
 
     private static async Task StartAsync(CloudDocumentWorld world, Start start)

@@ -18,8 +18,8 @@ public sealed partial record CaseReport(IReadOnlyList<ReportTable> Tables, DateT
             .Select(t => Shown(t, withIdentifierValues)).ToList();
         CodeEntry?[] aboutCodes = [CodeCatalog.Find(r.CaseResult), CodeCatalog.Find("CASE_STATUS", Code(c.Status)),
             .. (r.Lineage?.Profiles ?? []).Select(p => CodeCatalog.Find("PROFILE_ORIGIN", p.Origin))];
-        var codes = Codes(tables.Append(new ReportTable("", [new(Headers.Value, "", "")], [], aboutCodes.Select(e => (Headers.Value, e)))));
-        var about = About(c, r, withIdentifierValues, tables.Append(codes));
+        var codes = Codes(tables.Append(new ReportTable(new("", [new(Headers.Value, "", "")]), [], aboutCodes.Select(e => (Headers.Value, e)))));
+        var about = new ReportTable(AboutTable, [.. AboutItems(c, r, withIdentifierValues), .. ColumnItems(tables.Append(codes))]);
         return new([.. new[] { about }.Concat(tables).Append(codes)], r.CreatedAt);
     }
 
@@ -36,7 +36,7 @@ public sealed partial record CaseReport(IReadOnlyList<ReportTable> Tables, DateT
         };
     }
 
-    private static ReportTable Changes(IReadOnlyList<PairChange>? changes) => new(ChangesTable.Name, ChangesTable.Columns,
+    private static ReportTable Changes(IReadOnlyList<PairChange>? changes) => new(ChangesTable,
         (changes ?? []).Select(ch => (IReadOnlyList<object?>)
             [Code(ch.Kind), ch.ProfileId.Value, ch.ProfileKey.ToString(), Changed(ch, ch.From, ch.FromLeaning), Changed(ch, ch.To, ch.ToLeaning)]),
         (changes ?? []).SelectMany(ch => new[] { (Headers.Before, ChangedCode(ch, ch.From)), (Headers.After, ChangedCode(ch, ch.To)) }));
@@ -57,7 +57,7 @@ public sealed partial record CaseReport(IReadOnlyList<ReportTable> Tables, DateT
         var used = tables.SelectMany(t => t.Rows.SelectMany(row => row).OfType<string>().SelectMany(v => v.Split([Join[0], ',']))
                 .Select(v => CodeCatalog.Entries(v) is [var only] ? only : null).OfType<CodeEntry>().Concat(t.Codes.Select(c => c.Entry)))
             .Distinct().OrderBy(e => e.Kind, StringComparer.Ordinal).ThenBy(e => e.Code, StringComparer.Ordinal).ToList();
-        return new(CodesTable.Name, CodesTable.Columns, used.Select(e => (IReadOnlyList<object?>)[e.Code, e.Kind, e.Name, e.Description]));
+        return new(CodesTable, used.Select(e => (IReadOnlyList<object?>)[e.Code, e.Kind, e.Name, e.Description]));
     }
 
     private static string? Joined(IEnumerable<string> values) => string.Join(Join, values) is { Length: > 0 } s ? s : null;

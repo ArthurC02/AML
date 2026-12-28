@@ -29,21 +29,37 @@ internal sealed class SentenceMarks
         Tags = [.. lines.Select(Marks)];
     }
 
-    internal IReadOnlyList<string> Lines => lines;
     internal int[] Phase { get; }
     internal PersonSpan[][] Spans { get; }
     internal Dictionary<int, int>[] Tags { get; }
 
-    internal IEnumerable<int> Piece(int j, int from, int until)
+    private IEnumerable<int> Piece(int j, int from, int until)
     {
         var s = lines[j];
         return models.Tokens(s[from..until]).SelectMany(t =>
             (Tags[j].TryGetValue(from + t.Start, out var id) ? new[] { id } : []).Append(char.IsDigit(s[from + t.Start]) ? models.Unknown : t.Id));
     }
 
-    internal static void AppendBody(List<int> v, int[] body, int phase, IEventEvidenceModels models)
+    internal int[] Marked(int j, IEnumerable<PersonSpan> spans, Func<PersonSpan, int[]> named)
     {
-        if (phase != 0) v.Add(phase > 0 ? EarlierPhase : LaterPhase);
+        var (v, from) = (new List<int>(), 0);
+        foreach (var r in spans.Aggregate(new List<PersonSpan>(), KeepApart))
+        {
+            v.AddRange([.. Piece(j, from, r.Start), .. named(r)]);
+            from = r.End;
+        }
+        return [.. v, .. Piece(j, from, lines[j].Length)];
+    }
+
+    private static List<PersonSpan> KeepApart(List<PersonSpan> kept, PersonSpan r)
+    {
+        if (kept.Count == 0 || r.Start >= kept[^1].End) kept.Add(r);
+        return kept;
+    }
+
+    internal void AppendBody(List<int> v, int[] body, int j)
+    {
+        if (Phase[j] != 0) v.Add(Phase[j] > 0 ? EarlierPhase : LaterPhase);
         int room = MaxInput - v.Count - 1;
         int center = Array.IndexOf(body, Open);
         if (center < 0) center = Array.FindIndex(body, z => z >= FirstKind && z < Then);

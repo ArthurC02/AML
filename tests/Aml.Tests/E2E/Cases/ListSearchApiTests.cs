@@ -1,152 +1,101 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Text;
-using System.Text.Json;
 using Aml.Services.Cases.Intake;
-using Microsoft.Extensions.DependencyInjection;
+using static Aml.Tests.ApiCalls;
 using static Aml.Tests.ListSearchFiles;
 
 namespace Aml.Tests.E2E.Cases;
 
 [EndToEnd(typeof(CaseListSearch))]
-public sealed class ListSearchApiTests(ApiHost api) : IClassFixture<ApiHost>
+public sealed class ListSearchApiTests(ApiHost api) : IClassFixture<ApiHost>, IDisposable
 {
-    private static MultipartFormDataContent Form(IReadOnlyDictionary<string, string> files, params (string Name, string Value)[] fields)
-    {
-        var form = new MultipartFormDataContent();
-        foreach (var (name, content) in files) form.Add(new ByteArrayContent(Encoding.UTF8.GetBytes(content)), "files", name);
-        foreach (var (name, value) in fields) form.Add(new StringContent(value), name);
-        return form;
-    }
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static async Task ImportAsync(HttpClient http, string id, string text, CancellationToken ct)
-    {
-        using var r = await http.PostAsync("/api/v1/profiles/import", Form(new Dictionary<string, string> { [FileName(id)] = text }), ct);
-        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
-    }
+    private readonly HttpClient _http = api.CreateClient();
 
-    private static async Task<List<(string Key, string Decision)>> HitsAsync(HttpClient http, string caseId, CancellationToken ct, int revisionNumber = 1)
-    {
-        var revision = await http.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/{revisionNumber}", ct);
-        return [.. revision.GetProperty("result").GetProperty("hits").EnumerateArray()
-            .Select(h => (h.GetProperty("profile").GetProperty("profileKey").GetString()!, h.GetProperty("identity").GetProperty("decision").GetString()!))];
-    }
+    public void Dispose() => _http.Dispose();
+
+    private Task<System.Text.Json.Nodes.JsonNode> ImportAsync(string id, string text) => _http.PostAsync("/api/v1/profiles/import", Form(new Dictionary<string, string> { [FileName(id)] = text }), Ct).JsonAsync();
+
+    private async Task<List<(string? Key, string? Decision)>> HitsAsync(string caseId, int revision = 1) =>
+        [.. (await _http.GetNodeAsync($"/api/v1/cases/{caseId}/revisions/{revision}")).NodeAt("result/hits")!.AsArray().Select(h => (h.At("profile/profileKey"), h.At("identity/decision")))];
+
+    private Task<HttpResponseMessage> PostAsync(string reference, Dictionary<string, string> files, bool searchList) =>
+        _http.PostAsJsonAsync("/api/v1/cases", new { subjectRef = reference, triggerEventId = reference, files, searchList }, Ct);
+
+    private Task<HttpResponseMessage> BatchAsync(string reference, Dictionary<string, string> files) =>
+        _http.PostAsJsonAsync("/api/v1/batches", new[] { new { subjectRef = reference, triggerEventId = reference, files, searchList = true } }, Ct);
 
     [Fact]
     public async Task A_multipart_case_asking_for_the_search_has_the_profile_holding_its_document_as_a_hit()
     {
-        var ct = TestContext.Current.CancellationToken;
-        using var http = api.CreateClient();
-        await ImportAsync(http, "801", Profile("801", ["張文華"], ["Wen-hua|Chang"], NationalId), ct);
+        await ImportAsync("801", Profile("801", ["張文華"], ["Wen-hua|Chang"], NationalId));
         var files = Case("張文華", "CHANG WEN HUA", NationalId);
 
-        using var refused = await http.PostAsync("/api/v1/cases", Form(files, ("subjectRef", "s-form"), ("triggerEventId", "e-form"), ("searchList", "maybe")), ct);
-        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
-        var problem = await refused.Content.ReadFromJsonAsync<JsonElement>(ct);
-        Assert.Equal(("/api/v1/codes/INVALID_REQUEST", "searchList"),
-            (problem.GetProperty("type").GetString(), problem.GetProperty("errors")[0].GetProperty("parameter").GetString()));
+        var problem = await _http.PostAsync("/api/v1/cases", CaseForm("s-form", "e-form", files, ("searchList", "maybe")), Ct).JsonAsync(HttpStatusCode.BadRequest);
+        Assert.Equal(("/api/v1/codes/INVALID_REQUEST", "searchList"), (problem.At("type"), problem.At("errors/0/parameter")));
 
-        using var created = await http.PostAsync("/api/v1/cases", Form(files, ("subjectRef", "s-form"), ("triggerEventId", "e-form"), ("searchList", "true")), ct);
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var caseId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString()!;
-        Assert.Equal([("DJ:801", "MATCH")], await HitsAsync(http, caseId, ct));
-        var found = await http.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/candidates?source=search", ct);
-        Assert.Equal(("DJ:801", "DOCUMENT", "INDEX_SEARCH"),
-            (found[0].GetProperty("profileKey").GetString(), found[0].GetProperty("route").GetString(), found[0].GetProperty("mode").GetString()));
+        var caseId = await _http.PostAsync("/api/v1/cases", CaseForm("s-form", "e-form", files, ("searchList", "true")), Ct).CreatedIdAsync();
+        Assert.Equal([("DJ:801", "MATCH")], await HitsAsync(caseId));
+        var found = (await _http.GetNodeAsync($"/api/v1/cases/{caseId}/candidates?source=search"))[0];
+        Assert.Equal(("DJ:801", "DOCUMENT", "INDEX_SEARCH"), (found.At("profileKey"), found.At("route"), found.At("mode")));
     }
 
     [Fact]
     public async Task A_json_case_without_the_search_has_no_hits_and_a_batch_item_with_it_has_the_namesake()
     {
-        var ct = TestContext.Current.CancellationToken;
-        using var http = api.CreateClient();
-        await ImportAsync(http, "811", Profile("811", ["王建宏"], []), ct);
+        await ImportAsync("811", Profile("811", ["王建宏"], []));
+        var plain = await _http.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-json", triggerEventId = "e-json", files = Case("王建宏") }, Ct).CreatedIdAsync();
+        Assert.Empty(await HitsAsync(plain));
 
-        using var plain = await http.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-json", triggerEventId = "e-json", files = Case("王建宏") }, ct);
-        Assert.Equal(HttpStatusCode.Created, plain.StatusCode);
-        Assert.Empty(await HitsAsync(http, (await plain.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString()!, ct));
+        var item = await _http.FinishedBatchItemAsync((await BatchAsync("s-batch", Case("王建宏")).JsonAsync(HttpStatusCode.Accepted)).At("batchId")!);
 
-        using var posted = await http.PostAsJsonAsync("/api/v1/batches",
-            new[] { new { subjectRef = "s-batch", triggerEventId = "e-batch", files = Case("王建宏"), searchList = true } }, ct);
-        Assert.Equal(HttpStatusCode.Accepted, posted.StatusCode);
-        var batchId = (await posted.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("batchId").GetString();
-        await Wait.UntilAsync(() => http.GetFromJsonAsync<JsonElement>($"/api/v1/batches/{batchId}", ct),
-            b => b.GetProperty("succeeded").GetInt32() == 1, "the batch item to succeed", ct);
-        var item = (await http.GetFromJsonAsync<JsonElement>($"/api/v1/batches/{batchId}?view=full", ct)).GetProperty("items")[0];
-        Assert.Equal(["DJ:811"], (await HitsAsync(http, item.GetProperty("caseId").GetString()!, ct)).Select(h => h.Key));
-    }
-
-    private static async Task<string> CaseIdAsync(HttpResponseMessage created, CancellationToken ct)
-    {
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        return (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString()!;
+        Assert.Equal(["DJ:811"], (await HitsAsync(item.At("caseId")!)).Select(h => h.Key));
     }
 
     [Fact]
     public async Task A_json_case_with_the_search_has_its_namesake_and_a_reanalysis_searches_the_list_again_only_when_asked()
     {
-        var ct = TestContext.Current.CancellationToken;
-        using var http = api.CreateClient();
-        await ImportAsync(http, "821", Profile("821", ["陳志明"], []), ct);
+        await ImportAsync("821", Profile("821", ["陳志明"], []));
         var files = Case("陳志明");
+        var caseId = await PostAsync("s-json-search", files, searchList: true).CreatedIdAsync();
+        Assert.Equal(["DJ:821"], (await HitsAsync(caseId)).Select(h => h.Key));
 
-        using var created = await http.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-json-search", triggerEventId = "e-json-search", files, searchList = true }, ct);
-        var caseId = await CaseIdAsync(created, ct);
-        Assert.Equal(["DJ:821"], (await HitsAsync(http, caseId, ct)).Select(h => h.Key));
-
-        await ImportAsync(http, "822", Profile("822", ["陳志明"], []), ct);
-        using (var again = await http.PostAsync($"/api/v1/cases/{caseId}/analyses", Form(files, ("searchList", "true")), ct))
-            Assert.Equal(HttpStatusCode.OK, again.StatusCode);
-        Assert.Equal(["DJ:821", "DJ:822"], (await HitsAsync(http, caseId, ct, 2)).Select(h => h.Key).Order(StringComparer.Ordinal));
-        using (var plain = await http.PostAsync($"/api/v1/cases/{caseId}/analyses", Form(files), ct))
-            Assert.Equal(HttpStatusCode.OK, plain.StatusCode);
-        Assert.Empty(await HitsAsync(http, caseId, ct, 3));
-        var third = await http.GetFromJsonAsync<JsonElement>($"/api/v1/cases/{caseId}/revisions/3", ct);
-        Assert.False(third.GetProperty("result").TryGetProperty("retrieved", out _));
+        await ImportAsync("822", Profile("822", ["陳志明"], []));
+        await _http.PostAsync($"/api/v1/cases/{caseId}/analyses", Form(files, ("searchList", "true")), Ct).JsonAsync();
+        Assert.Equal(["DJ:821", "DJ:822"], (await HitsAsync(caseId, 2)).Select(h => h.Key).Order(StringComparer.Ordinal));
+        await _http.PostAsync($"/api/v1/cases/{caseId}/analyses", Form(files), Ct).JsonAsync();
+        Assert.Empty(await HitsAsync(caseId, 3));
+        Assert.Null((await _http.GetNodeAsync($"/api/v1/cases/{caseId}/revisions/3")).At("result/retrieved"));
     }
 
     [Fact]
     public async Task With_the_search_a_file_for_a_profile_outside_the_table_is_refused_on_every_entry_point()
     {
-        var ct = TestContext.Current.CancellationToken;
-        using var http = api.CreateClient();
-        await ImportAsync(http, "831", Profile("831", ["黃美華"], []), ct);
+        await ImportAsync("831", Profile("831", ["黃美華"], []));
         var files = Case("黃美華");
-        var steering = new Dictionary<string, string>(files) { [FileName("831")] = Profile("831", ["黃美華"], [], dob: "1950/1/1") };
+        var caseId = await PostAsync("s-steer", files, searchList: false).CreatedIdAsync();
+        files[FileName("831")] = Profile("831", ["黃美華"], [], dob: "1950/1/1");
 
-        async Task Refused(HttpResponseMessage r)
+        Task<HttpResponseMessage>[] answers =
+        [
+            _http.PostAsync("/api/v1/cases", CaseForm("s-steer", "e-form", files, ("searchList", "true")), Ct),
+            PostAsync("s-steer-json", files, searchList: true),
+            BatchAsync("s-steer-batch", files),
+            _http.PostAsync($"/api/v1/cases/{caseId}/analyses", Form(files, ("searchList", "true")), Ct),
+        ];
+        foreach (var answer in answers)
         {
-            Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
-            var problem = await r.Content.ReadFromJsonAsync<JsonElement>(ct);
-            var error = problem.GetProperty("errors")[0];
-            Assert.Equal(("/api/v1/codes/INPUT_UNREADABLE", FileName("831"), "NOT_IN_CASE_TABLE"),
-                (problem.GetProperty("type").GetString(), error.GetProperty("file").GetString(), error.GetProperty("problem").GetString()));
+            var problem = await answer.JsonAsync(HttpStatusCode.BadRequest);
+            Assert.Equal(("/api/v1/codes/INPUT_UNREADABLE", FileName("831"), "NOT_IN_CASE_TABLE"), (problem.At("type"), problem.At("errors/0/file"), problem.At("errors/0/problem")));
         }
-
-        using (var r = await http.PostAsync("/api/v1/cases", Form(steering, ("subjectRef", "s-steer"), ("triggerEventId", "e-form"), ("searchList", "true")), ct)) await Refused(r);
-        using (var r = await http.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-steer", triggerEventId = "e-json", files = steering, searchList = true }, ct)) await Refused(r);
-        using (var r = await http.PostAsJsonAsync("/api/v1/batches", new[] { new { subjectRef = "s-steer", triggerEventId = "e-batch", files = steering, searchList = true } }, ct))
-            await Refused(r);
-
-        using var created = await http.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-steer", triggerEventId = "e-reanalysis", files }, ct);
-        var caseId = await CaseIdAsync(created, ct);
-        using (var r = await http.PostAsync($"/api/v1/cases/{caseId}/analyses", Form(steering, ("searchList", "true")), ct)) await Refused(r);
     }
 
     [Fact]
     public async Task A_batch_item_asking_for_the_search_whose_files_cannot_be_read_is_queued_and_dead_letters_as_invalid_input()
     {
-        var ct = TestContext.Current.CancellationToken;
-        using var http = api.CreateClient();
-        var files = new Dictionary<string, string> { ["案件資訊.txt"] = "x", ["客戶-背景資料.txt"] = "x" };
-
-        using var posted = await http.PostAsJsonAsync("/api/v1/batches", new[] { new { subjectRef = "s-bad", triggerEventId = "e-bad", files, searchList = true } }, ct);
-        Assert.Equal(HttpStatusCode.Accepted, posted.StatusCode);
-        var batchId = (await posted.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("batchId").GetString();
-        await Wait.UntilAsync(() => http.GetFromJsonAsync<JsonElement>($"/api/v1/batches/{batchId}", ct),
-            b => b.GetProperty("deadLetter").GetInt32() == 1, "the batch item to dead-letter", ct);
-        var item = (await http.GetFromJsonAsync<JsonElement>($"/api/v1/batches/{batchId}?view=full", ct)).GetProperty("items")[0];
-        Assert.Equal("INVALID_INPUT", item.GetProperty("errorCode").GetString());
+        var submitted = await BatchAsync("s-bad", new() { ["案件資訊.txt"] = "x", ["客戶-背景資料.txt"] = "x" }).JsonAsync(HttpStatusCode.Accepted);
+        var item = await _http.FinishedBatchItemAsync(submitted.At("batchId")!);
+        Assert.Equal(("DEAD_LETTER", "INVALID_INPUT"), (item.At("status"), item.At("errorCode")));
     }
-
 }

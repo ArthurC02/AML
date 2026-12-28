@@ -24,6 +24,11 @@ public class TestPyramidAnalyzerTests
         Assert.Equal(expected, await AnalyzerRun.Diagnostics(new TestPyramidAnalyzer(), "tests/Aml.Tests/", sources, [(Rules, Data)]));
     }
 
+    [Fact]
+    public async Task A_ratio_that_is_no_number_is_the_rules_error() =>
+        Assert.Equal([$"AML0017 {Rules}:2: test-pyramid.txt: expected a number, not \"two\""],
+            await AnalyzerRun.Diagnostics(new TestPyramidAnalyzer(), "tests/Aml.Tests/", [Layer("Unit", 1)], [(Rules, "project tests/Aml.Tests/\nUnit >= two x E2E")]));
+
     [Theory]
     [InlineData(null, true)]
     [InlineData("false", true)]

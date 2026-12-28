@@ -106,13 +106,17 @@ public sealed class PlatformSearchApiTests
         Assert.True(JsonNode.DeepEquals(expected, lines), lines.ToJsonString());
         Assert.Equal([(Query, 10)], provider.Asked);
 
+        await AssertMalformedAsync(client, ct);
+        string[] request = [Name, "\\u53F8", "\\u53f8", "☃", "詐欺 OR"];
+        Assert.DoesNotContain(log.Entries, e => request.Any(r => e.Contains(r, StringComparison.Ordinal)));
+    }
+
+    private static async Task AssertMalformedAsync(HttpClient client, CancellationToken ct)
+    {
         using var malformed = await client.PostAsync("/v1/searches", Json($$"""{"query":"{{Name}}\☃","count":10}"""), ct);
         var problem = await malformed.Content.ReadAsStringAsync(ct);
         Assert.Equal((HttpStatusCode.BadRequest, "MALFORMED"), (malformed.StatusCode, (string?)JsonNode.Parse(problem)!["errors"]![0]!["problem"]));
         Assert.DoesNotContain(Name, problem, StringComparison.Ordinal);
-
-        string[] request = [Name, "\\u53F8", "\\u53f8", "☃", "詐欺 OR"];
-        Assert.DoesNotContain(log.Entries, e => request.Any(r => e.Contains(r, StringComparison.Ordinal)));
     }
 
     [Theory]

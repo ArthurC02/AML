@@ -1,61 +1,46 @@
-using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Text;
 
 namespace Aml.Analyzers;
 
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class BuildSwitchesAnalyzer : DiagnosticAnalyzer
+public sealed class BuildSwitchesAnalyzer() : RepositoryAnalyzer("AML0020", "Build files keep the rules on")
 {
-    public const string Id = "AML0020";
     public const string RuleFileName = "build-switches.txt";
-
     public const string SuppressionName = "Suppress" + "Message";
-    private static readonly DiagnosticDescriptor Rule = Report.Rule(Id, "Build files keep the rules on");
     private const string SubsetOnly = "only harness/mutate.ps1 chooses a subset build of the tests";
+    private const string RootConfig = ".editorconfig";
     private static readonly string[] BuildExtensions = [".csproj", ".props", ".targets", ".rsp", ".globalconfig"];
-    private static readonly Regex NamedId = new(@"\G(?:Attribute)?\s*\(\s*""[^""]*""\s*,\s*""(?<id>[^""]+)""");
+    private static readonly Regex OwnRoot = new(@"^\s*root\s*[=:]\s*true\s*([#;].*)?$", RegexOptions.IgnoreCase);
+    private static readonly Regex SectionOrSeverity = new(
+        @"^\s*(?:\[(?<section>(?:[^#;]|\\#|\\;)+)\]|dotnet_diagnostic\.(?<id>[\w.\-]+)\.severity\s*[=:]\s*(?<value>.*?))\s*(?:[#;].*)?$", RegexOptions.IgnoreCase);
+    private static readonly Regex NamedId = new(@"\G(?:Attribute)?\s*\(\s*""[^""]*""\s*,\s*""(?<id>[^""]+)""(?<reason>\s*,\s*Justification\s*=\s*""[^""]+"")?");
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule);
-
-    public override void Initialize(AnalysisContext context)
+    protected override IEnumerable<Finding> Findings(Repository repo)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.RegisterCompilationAction(Report.Guarded(Rule, Analyze));
-    }
-
-    private static void Analyze(CompilationAnalysisContext context, Repository repo)
-    {
-        if (!repo.IsCore) return;
-        var switches = Switches.Read(repo.Rules(RuleFileName));
-        var files = repo.Files("", "").Where(f => IsBuildFile(f.Path)).ToList();
-        if (!files.Any(f => f.Path == "Directory.Build.props"))
-            throw new RuleDataException(Location.None, "Directory.Build.props is read as an additional file (Directory.Build.props)");
-        foreach (var (path, file) in files)
-        {
-            if (file.GetText(context.CancellationToken) is not { } text) continue;
-            foreach (var (line, message) in Find(path, text.ToString(), switches))
-                context.At(Rule, Report.At(file, text, text.Lines[line - 1].Start), message);
-        }
+        if (!repo.IsCore) return [];
+        var switches = new Switches(repo.Rules(RuleFileName));
+        var files = repo.Files("", "").Where(f => IsBuildFile(f.Path)).Select(f => (f.Path, f.File, Text: f.File.GetText(repo.Cancellation)!)).ToList();
+        return files.Any(f => f.Path == "Directory.Build.props")
+            ? files.SelectMany(f => Find(f.Path, f.Text.ToString(), switches), (f, found) => (Place.OfLine(f.File, f.Text, found.Line), found.Message))
+            : throw new RuleDataException(Location.None, "Directory.Build.props is read as an additional file (Directory.Build.props)");
     }
 
     public static bool IsBuildFile(string path)
     {
         var name = path.Substring(path.LastIndexOf('/') + 1);
         return !path.StartsWith("tools/", StringComparison.Ordinal)
-            && (name.StartsWith("Directory.Build.", StringComparison.Ordinal) || name == ".editorconfig" || BuildExtensions.Any(e => name.EndsWith(e, StringComparison.Ordinal)));
+            && (name.StartsWith("Directory.Build.", StringComparison.Ordinal) || name == RootConfig || BuildExtensions.Any(e => name.EndsWith(e, StringComparison.Ordinal)));
     }
 
     public static IEnumerable<(int Line, string Message)> Find(string path, string text, Switches switches)
     {
         if (path.EndsWith(".rsp", StringComparison.Ordinal)) return [(1, $"{path}: a response file can set any property: none is read")];
-        if (path.EndsWith("config", StringComparison.Ordinal))
-            return [.. text.Split('\n').Select((line, i) => (Line: i + 1, Name: switches.Subset.FirstOrDefault(s => line.IndexOf("build_property." + s.Name, StringComparison.OrdinalIgnoreCase) >= 0).Name))
-                .Where(f => f.Name is not null).Select(f => (f.Line, $"{path}: names build_property.{f.Name}: {SubsetOnly}"))];
+        if (path.EndsWith("config", StringComparison.Ordinal)) return Config(path, text, switches);
         var found = Suppressions(text).Select(s => (s.Line, $"{path}: names the {SuppressionName} attribute")).ToList();
         XDocument document;
         try { document = XDocument.Parse(text, LoadOptions.SetLineInfo); }
@@ -64,6 +49,30 @@ public sealed class BuildSwitchesAnalyzer : DiagnosticAnalyzer
         if (path == "Directory.Build.props" && !document.Descendants().Any(e => IsReference(e, switches) && e.Attribute("Include") is not null))
             found.Add((1, $"{path}: no ProjectReference includes {switches.Reference}"));
         return found;
+    }
+
+    private static IEnumerable<(int Line, string Message)> Config(string path, string text, Switches switches)
+    {
+        var lines = SourceText.From(text).Lines.Select(l => (Line: l.LineNumber + 1, Text: l.ToString())).ToList();
+        var subsets = lines.SelectMany(l => switches.Subset.Where(s => l.Text.IndexOf("build_property." + s.Name, StringComparison.OrdinalIgnoreCase) >= 0).Take(1),
+            (l, s) => (l.Line, $"{path}: names build_property.{s.Name}: {SubsetOnly}"));
+        var roots = lines.Where(l => path != RootConfig && OwnRoot.IsMatch(l.Text))
+            .Select(l => (l.Line, $"{path}: root = true drops the severities the root {RootConfig} sets"));
+        var lowered = Lowered(text, switches).Where(s => path != RootConfig || !switches.Off.Contains((s.Section, s.Id)))
+            .Select(s => (s.Line, $"{path}: sets {s.Id} to {s.Value}: it stays an error, but for a file with an off row in {RuleFileName}"));
+        return subsets.Concat(roots).Concat(lowered);
+    }
+
+    public static IEnumerable<(int Line, string Section, string Id, string Value)> Lowered(string text, Switches switches)
+    {
+        var section = "";
+        foreach (var line in SourceText.From(text).Lines)
+        {
+            var parts = SectionOrSeverity.Match(line.ToString()).Groups;
+            if (parts["section"].Success) section = parts["section"].Value;
+            if (switches.Names(parts["id"].Value) is not null && !string.Equals(parts["value"].Value, "error", StringComparison.OrdinalIgnoreCase))
+                yield return (line.LineNumber + 1, section, parts["id"].Value, parts["value"].Value);
+        }
     }
 
     private static IEnumerable<string> Element(string path, XElement e, Switches switches)
@@ -76,7 +85,7 @@ public sealed class BuildSwitchesAnalyzer : DiagnosticAnalyzer
             yield return $"{path}: sets {subset}: {SubsetOnly}";
         if (name == "TreatWarningsAsErrors" && !string.Equals(e.Value.Trim(), "true", StringComparison.OrdinalIgnoreCase))
             yield return $"{path}: TreatWarningsAsErrors is {e.Value.Trim()}";
-        if (switches.Quiet.Contains(name) && switches.Ids.FirstOrDefault(id => e.Value.IndexOf(id, StringComparison.OrdinalIgnoreCase) >= 0) is { } quieted)
+        if (switches.Quiet.Contains(name) && switches.Names(e.Value) is { } quieted)
             yield return $"{path}: {name} names {quieted}";
         if (name == "Analyzer" && (e.Attribute("Remove") ?? e.Attribute("Update")) is { } change)
             yield return $"{path}: an Analyzer item {change.Name} changes the analyzers a project runs";
@@ -91,29 +100,29 @@ public sealed class BuildSwitchesAnalyzer : DiagnosticAnalyzer
     private static bool IsReference(XElement e, Switches switches) =>
         e.Name.LocalName == "ProjectReference" && e.Attributes().Any(a => a.Value.IndexOf(switches.ReferenceName, StringComparison.OrdinalIgnoreCase) >= 0);
 
-    public static IEnumerable<(int Line, string? Id)> Suppressions(string text)
+    public static IEnumerable<(int Line, string? Id, bool HasReason)> Suppressions(string text)
     {
         for (var at = text.IndexOf(SuppressionName, StringComparison.Ordinal); at >= 0; at = text.IndexOf(SuppressionName, at + 1, StringComparison.Ordinal))
         {
             var id = NamedId.Match(text, at + SuppressionName.Length);
-            yield return (text.Take(at).Count(c => c == '\n') + 1, id.Success ? id.Groups["id"].Value : null);
+            yield return (text.Take(at).Count(c => c == '\n') + 1, id.Success ? id.Groups["id"].Value : null, id.Groups["reason"].Success);
         }
     }
 }
 
 public sealed class Switches
 {
-    private Switches(RuleFile rules)
+    public Switches(RuleFile rules)
     {
-        rules.OnlyKeys("reference", "condition", "setting", "quiet", "id", "attribute", "subset");
+        rules.OnlyKeys("reference", "condition", "setting", "quiet", "id", "attribute", "off", "subset");
         Subset = [.. rules.Keyed("subset").Select(s => (s.Row.Fields[1], s.Row.Fields.Length > 2 ? s.Row.Fields[2] : null))];
         Reference = rules.One("reference").Value;
         Condition = rules.One("condition").Value;
         Settings = [.. rules.Values("setting")];
         Quiet = [.. rules.Values("quiet")];
         Ids = [.. rules.Values("id")];
-        Attributes = [.. rules.Keyed("attribute").Select(a => a.Row.Fields is { Length: >= 4 } f ? (a.Row, f[1], f[2])
-            : throw rules.Error(rules.At(a.Row), $"expected \"attribute <file> <id> <reason>\": {a.Row.Text}"))];
+        Attributes = LetOff(rules, "attribute");
+        Off = LetOff(rules, "off");
     }
 
     public string Reference { get; }
@@ -122,9 +131,13 @@ public sealed class Switches
     public IReadOnlyList<string> Settings { get; }
     public IReadOnlyList<string> Quiet { get; }
     public IReadOnlyList<string> Ids { get; }
-    public IReadOnlyList<(RuleRow Row, string Path, string Id)> Attributes { get; }
-
+    public IReadOnlyList<(string Path, string Id)> Attributes { get; }
+    public IReadOnlyList<(string Path, string Id)> Off { get; }
     public IReadOnlyList<(string Name, string? File)> Subset { get; }
 
-    public static Switches Read(RuleFile rules) => new(rules);
+    public string? Names(string text) => Ids.FirstOrDefault(id => Regex.IsMatch(text, $@"(?<!\w){id}(?!(?<=\d)\w)", RegexOptions.IgnoreCase));
+
+    private static IReadOnlyList<(string Path, string Id)> LetOff(RuleFile rules, string key) =>
+        [.. rules.Keyed(key).Select(a => a.Row.Fields is { Length: >= 4 } f ? (f[1], f[2])
+            : throw rules.Error(rules.At(a.Row), $"expected \"{key} <file> <id> <reason>\": {a.Row.Text}"))];
 }

@@ -80,7 +80,7 @@ internal static partial class NewsGate
             Relation(first, index.Placements("x。aa", "。a")) != "apart" ||
             Relation(index.Placements("z", "z"), first) != "missing") throw new InvalidDataException();
 
-        var doc = new Doc("sample", false, "aa x。bb y。", [], [
+        var doc = new Doc("sample", "aa x。bb y。", [], [
             new("a", "PER-Suspect", ["aa"]), new("b", "PER-Suspect", ["bb"])], []);
         using var fixture = JsonDocument.Parse("""
             {

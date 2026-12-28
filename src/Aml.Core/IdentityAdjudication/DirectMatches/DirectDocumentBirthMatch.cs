@@ -1,8 +1,6 @@
 using Aml.Core.IdentityAdjudication.HardConflicts;
 using Aml.Core.IdentityAdjudication.PairEvidence.PairDates;
 using Aml.Core.PartiesAndLists;
-using Aml.Core.PartiesAndLists.Parties;
-using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization.NameForms;
 
@@ -12,13 +10,12 @@ internal static class DirectDocumentBirthMatch
 {
     public const string Reason = "DIRECT_DOCUMENT_BIRTH_MATCH";
 
-    internal static bool Holds(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> e,
-        IReadOnlyList<string> recorded, SuppliedBirth supplied) =>
-        !s.IsEntity && DirectDocumentMatch.DocumentAgrees(e) && NameRelates(e[EvidenceGroup.Name])
+    internal static bool Holds(RealDates.Pair pair, IReadOnlyDictionary<EvidenceGroup, Evidence> e, IReadOnlyList<string> recorded) =>
+        !pair.Subject.IsEntity && DirectDocumentMatch.DocumentAgrees(e) && NameRelates(e[EvidenceGroup.Name])
         && e.GetValueOrDefault(EvidenceGroup.DateOfBirth) is { Direction: Direction.Support, Status: ComparisonStatus.Exact, Strength: Strength.High }
-        && DirectNameBirthMatch.BirthAgrees(s, p, supplied)
-        && !HardConflictGate.SuspectSourceRecord(p)
-        && DirectDocumentMatch.NothingAgainst(p, e, hardConflict: null, reasonCodes: [])
+        && DirectNameBirthMatch.BirthAgrees(pair)
+        && !HardConflictGate.SuspectSourceRecord(pair.Profile)
+        && DirectDocumentMatch.NothingAgainst(pair.Profile, e, reasonCodes: [])
         && DirectDocumentMatch.Against(e, recorded).Count == 0;
 
     internal static bool NameRelates(Evidence name) =>

@@ -32,7 +32,8 @@ internal static class PlatformAnswer
             return $"{path}.{twice.Key}";
         var nullability = new System.Reflection.NullabilityInfoContext();
         return info.Properties.Where(p => p.AssociatedParameter is not null || p.Set is not null)
-            .Select(property => Absent(element, property, nullability, path)).FirstOrDefault(at => at is not null);
+            .Select(property => Given(element, property.Name) is { } value ? Absent(value, property.PropertyType, $"{path}.{property.Name}")
+                : IsNeeded(property, nullability) ? $"{path}.{property.Name}" : null).FirstOrDefault(at => at is not null);
     }
 
     private static string? AbsentInItems(JsonElement list, Type itemType, string path) =>
@@ -40,14 +41,11 @@ internal static class PlatformAnswer
 
     private static string N(int i) => i.ToString(CultureInfo.InvariantCulture);
 
-    private static string? Absent(JsonElement element, System.Text.Json.Serialization.Metadata.JsonPropertyInfo property,
-        System.Reflection.NullabilityInfoContext nullability, string path)
-    {
-        if (element.TryGetProperty(property.Name, out var value) && value.ValueKind != JsonValueKind.Null)
-            return Absent(value, property.PropertyType, $"{path}.{property.Name}");
-        return property.AttributeProvider is System.Reflection.PropertyInfo p && nullability.Create(p).ReadState == System.Reflection.NullabilityState.NotNull
-            ? $"{path}.{property.Name}" : null;
-    }
+    private static JsonElement? Given(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.ValueKind != JsonValueKind.Null ? value : null;
+
+    private static bool IsNeeded(System.Text.Json.Serialization.Metadata.JsonPropertyInfo property, System.Reflection.NullabilityInfoContext nullability) =>
+        property.AttributeProvider is System.Reflection.PropertyInfo p && nullability.Create(p).ReadState == System.Reflection.NullabilityState.NotNull;
 
     private static Type? ElementType(Type type) =>
         type.IsArray ? type.GetElementType()

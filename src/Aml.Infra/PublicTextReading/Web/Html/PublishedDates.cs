@@ -61,17 +61,14 @@ public static partial class PublishedDates
         var written = text.Split('\n', FirstLabelLines + 1).Take(FirstLabelLines).Select(l => l.Trim()).ToList();
         var lines = written.ConvertAll(l => CjkText.HalfWidth(Cut(l, MaxLine)));
         if (lines.Exists(BothLabels)) return null;
-        return Readable(written.SelectMany((w, i) => LineMatches(w, lines[i], i, update)).Select(Parse));
+        var (label, bareLines) = update ? (UpdateLine(), 0) : (LabelledLine(), FirstLines);
+        return Readable(lines.SelectMany((line, i) => (i < bareLines ? BareDates(line) : []).Append(written[i].Length > MaxLine ? Match.Empty : label.Match(line)))
+            .Where(m => m.Success).Select(Parse));
     }
 
     private static bool BothLabels(string text) => PublishedLabel().IsMatch(text) && UpdateLabel().IsMatch(text);
 
-    private static IEnumerable<Match> LineMatches(string written, string line, int i, bool update)
-    {
-        var labelled = written.Length > MaxLine ? Match.Empty : update ? UpdateLine().Match(line) : LabelledLine().Match(line);
-        var bare = i < FirstLines && !update ? new[] { DateLine().Match(line), Dateline().Match(line) } : [];
-        return bare.Append(labelled).Where(m => m.Success);
-    }
+    private static Match[] BareDates(string line) => [DateLine().Match(line), Dateline().Match(line)];
 
     internal static List<PartialDate>? Labelled(IHtmlDocument doc, OtherArticles others, bool update = false)
     {

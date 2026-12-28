@@ -7,7 +7,7 @@ using Aml.Infra.Platform;
 
 namespace Aml.Infra.PublicTextReading.Platform;
 
-public sealed class PlatformSubmission(HttpClient http, string path, TimeSpan timeout, TimeProvider clock, Action<int?, TimeSpan>? observe = null) : IDocumentSubmission
+public sealed class PlatformSubmission(PlatformCall platform, string path, Action<int?, TimeSpan>? observe = null) : IDocumentSubmission
 {
     public const string ReadUrls = "readUrls";
 
@@ -15,7 +15,7 @@ public sealed class PlatformSubmission(HttpClient http, string path, TimeSpan ti
 
     public async Task<IReadOnlyList<DocumentReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, CancellationToken ct)
     {
-        using var deadline = new CancellationTokenSource(timeout, clock);
+        using var deadline = new CancellationTokenSource(platform.Timeout, platform.Clock);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
         try
         {
@@ -37,7 +37,7 @@ public sealed class PlatformSubmission(HttpClient http, string path, TimeSpan ti
     private async Task<IReadOnlyList<DocumentReceipt>> ReadUrlsAsync(string[] urls, CancellationToken within)
     {
         using var message = PlatformCall.Request(HttpMethod.Post, path, JsonSerializer.Serialize(new ReadUrlsRequest(urls), PlatformJson.Outbound));
-        using var head = await PlatformCall.HeadAsync(http, message, ReadUrls, timeout, clock, observe, within).ConfigureAwait(false);
+        using var head = await platform.HeadAsync(message, new(ReadUrls), observe, within).ConfigureAwait(false);
         return DocumentAnswers.Receipts(head, [.. urls.Select(DocumentId.Of)]);
     }
 }

@@ -38,8 +38,10 @@ public sealed class SentencePositionsTests
     {
         var positions = SentencePositions.Of(Text, ["張文華 遭起訴。", "李大明 獲釋。"], ParticipantInputs.Characters(Text))!;
 
-        Assert.Equal((5, 1, 3), positions.Vectors(0, 5, 7, [0, 10]));
-        Assert.Equal((4, 0, 0), positions.Vectors(0, -1, -1, []));
-        Assert.Equal((0, 0, 0), positions.Vectors(-1, 5, 7, [0]));
+        static OccurrenceAnchor At(int anchor, int end) => new(0, anchor, end, [], "", []);
+
+        Assert.Equal((5, 1, 3), positions.Vectors(0, At(5, 7), [0, 10]));
+        Assert.Equal((4, 0, 0), positions.Vectors(0, At(-1, -1), []));
+        Assert.Equal((0, 0, 0), positions.Vectors(-1, At(5, 7), [0]));
     }
 }

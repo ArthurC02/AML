@@ -1,9 +1,9 @@
 using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 using Aml.Core.PublicTextReading.NewsModels.Owners;
 using Aml.Core.PublicTextReading.NewsModels.PairedEvidence;
 using Aml.Core.PublicTextReading.NewsModels.Participants;
-using Aml.Core.PublicTextReading.NewsModels.Participants.Occurrences;
 using Aml.Core.PublicTextReading.ProcedureEvents;
 using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventQuestions;
 using static Aml.Tests.Unit.PublicTextReading.ParticipantInputs;
@@ -24,8 +24,10 @@ public sealed class AdditionFeaturesTests
             OnParticipants = (_, n, p) => ([.. Enumerable.Repeat(.45f, n * p)], new float[n]),
             OnEarlierParticipants = (_, n, p) => [.. Enumerable.Repeat(.5f, n * p)],
         };
-        return (roster, ParticipantReading.Read(roster, new FakeNewsModel(new Dictionary<string, string>()), models, (_, _) => true)!);
+        return (roster, ParticipantReading.Read(roster, Models(models))!);
     }
+
+    private static LabelStanding Standing(string label, bool core, float verifier) => new(new(new(Label(label)), [0]), core, Found: false, verifier);
 
     private static EventSubject Subject(double original) => OwnerInputs.Subjects(OwnerInputs.Suspect("張文華", (NewsEventType.Arrest, original)))[0];
 
@@ -36,7 +38,7 @@ public sealed class AdditionFeaturesTests
         var context = new Dictionary<(string Form, string Sentence), float[]> { [("張文華", Text)] = new float[25] };
         context[("張文華", Text)][Label("Arrest")] = .7f;
 
-        var x = AdditionFeatures.Of(Label("Arrest"), [0], Subject(.5), new(roster, reading, context), new(Core: true, Found: false, Verifier: .3f), auto: true)!;
+        var x = AdditionFeatures.Of(Standing("Arrest", core: true, verifier: .3f), Subject(.5), new(roster, reading, context))!;
 
         var one = FeatureScales.Count(1);
         Assert.Equal(50, x.Length);
@@ -51,6 +53,6 @@ public sealed class AdditionFeaturesTests
     {
         var (roster, reading) = Read(0f);
 
-        Assert.Null(AdditionFeatures.Of(Label("Indictment"), [0], Subject(0), new(roster, reading, new Dictionary<(string, string), float[]>()), new(Core: false, Found: false, Verifier: 0), auto: true));
+        Assert.Null(AdditionFeatures.Of(Standing("Indictment", core: false, verifier: 0), Subject(0), new(roster, reading, new Dictionary<(string, string), float[]>())));
     }
 }

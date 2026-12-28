@@ -11,13 +11,15 @@ public sealed class OllamaSecondLookReader(HttpClient http, string model)
     internal static readonly string VerifyPrompt = OllamaChat.LoadPrompt("second-look-verify-prompt.txt");
     private static readonly string[] Answers = ["yes", "no", "not_stated"], Subjects = ["yes", "other_person", "no"], Statuses = ["happened", "not_happened"];
 
+    private readonly OllamaChat chat = new(http, model);
+
     public async Task<SecondLookReply?> ReadAsync(SecondLookQuestion question, TimeSpan timeout, CancellationToken ct) =>
-        Parse(await OllamaChat.PostAsync(http, Body(question), timeout,
+        Parse(await chat.PostAsync(Body(question), timeout,
             "The language model did not answer the second look in time", ct).ConfigureAwait(false), question.Verify);
 
     internal JsonObject Body(SecondLookQuestion question) =>
-        OllamaChat.Body(model, OllamaChat.Fill(question.Verify ? VerifyPrompt : FactPrompt,
-            ("PERSON", question.Person), ("QUESTION", question.Question), ("PASSAGE", question.Passage)), Schema(question.Verify));
+        chat.Body(OllamaChat.Fill(question.Verify ? VerifyPrompt : FactPrompt,
+            ("PERSON", question.Person), ("QUESTION", question.Question), ("PASSAGE", question.Passage)), Schema(question.Verify), TokenLimits.Standard);
 
     private static JsonObject Schema(bool verify)
     {

@@ -15,12 +15,12 @@ internal static class WordPath
         return Enumerable.Repeat(0f, Before - before.Length)
             .Concat(before.Concat(after).Select(t => (float)(t.Actor == actor ? WordClasses.Own : t.Class)))
             .Concat(Enumerable.Repeat(0f, After - after.Length))
-            .Concat(Side(words, centre, actor, -1)).Concat(Side(words, centre, actor, 1));
+            .Concat(Side(words.Where(w => w.Actor >= 0 && w.At <= centre), centre, actor)).Concat(Side(words.Where(w => w.Actor >= 0 && w.At >= centre), centre, actor));
     }
 
-    private static float[] Side(Word[] words, int centre, int actor, int sign)
+    private static float[] Side(IEnumerable<Word> names, int centre, int actor)
     {
-        var candidates = words.Where(w => w.Actor >= 0 && (w.At - centre) * sign >= 0).OrderBy(w => Math.Abs(w.At - centre)).ToArray();
+        var candidates = names.OrderBy(w => Math.Abs(w.At - centre)).ToArray();
         var own = Array.FindIndex(candidates, w => w.Actor == actor);
         return [own < 0 ? 0 : 1f / (own + 1), own < 0 ? 0 : 1f / (1f + Math.Abs(candidates[own].At - centre) / Reach), FeatureScales.Flag(own == 0)];
     }

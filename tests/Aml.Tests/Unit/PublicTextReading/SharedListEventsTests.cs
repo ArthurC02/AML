@@ -1,3 +1,4 @@
+using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 using Aml.Core.PublicTextReading.NewsModels.Owners;
 using static Aml.Tests.Unit.PublicTextReading.OwnerInputs;
 
@@ -11,8 +12,9 @@ public sealed class SharedListEventsTests
     private static HashSet<string>[]? Core(string[][] kept, string[][] confident, params (string Mention, string Word, string Label, float P)[] answers)
     {
         var options = Subjects(Suspect("張文華"), Suspect("李大明"), Suspect("王小明")).Select(s => new SubjectOptions(s, true, [])).ToArray();
-        var vote = new OwnerVote([.. kept.Select(k => k.ToHashSet())], [.. confident.Select(k => k.ToHashSet())], []);
-        return SharedListEvents.Of(Text, options, vote, new FakeNewsModel(new Dictionary<string, string>(), answers), (_, _) => true);
+        var vote = new OwnerVote(options, [.. kept.Select(k => k.ToHashSet())], [.. confident.Select(k => k.ToHashSet())], []);
+        var model = new FakeNewsModel(new Dictionary<string, string>(), answers) { EventInputFits = (_, _) => true };
+        return SharedListEvents.Of(Text, vote, new(model, EvidenceBounds.Default));
     }
 
     [Fact]

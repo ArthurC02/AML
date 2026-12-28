@@ -23,15 +23,12 @@ internal sealed class SentencePositions
         var counts = TextSpacing.NonWhiteSpaceBefore(text);
         var map = new int[sentences.Count][];
         var at = 0;
-        for (var j = 0; j < sentences.Count; j++) at = Map(sentences[j], at, map, j);
+        for (var j = 0; j < sentences.Count; j++)
+        {
+            map[j] = [.. TextSpacing.NonWhiteSpaceBefore(sentences[j]).Select(c => at + c)];
+            at = map[j][^1];
+        }
         return at == counts[^1] ? new([.. tokens.Select(t => counts[t.Start])], map) : null;
-    }
-
-    private static int Map(string sentence, int at, int[][] map, int j)
-    {
-        var counts = TextSpacing.NonWhiteSpaceBefore(sentence);
-        map[j] = [.. counts.Select(c => at + c)];
-        return at + counts[^1];
     }
 
     internal int Position(int sentence, int index) => map[sentence][index];
@@ -43,10 +40,10 @@ internal sealed class SentencePositions
         return FirstToken + i;
     }
 
-    internal (int Centre, int Person, int Midpoint) Vectors(int sentence, int anchor, int end, int[] mentions)
+    internal (int Centre, int Person, int Midpoint) Vectors(int sentence, OccurrenceAnchor place, int[] mentions)
     {
         if (sentence < 0) return (0, 0, 0);
-        var centre = anchor < 0 ? (map[sentence][0] + map[sentence][^1]) / 2 : map[sentence][(anchor + end - 1) / 2];
+        var centre = place.Anchor < 0 ? (map[sentence][0] + map[sentence][^1]) / 2 : map[sentence][(place.Anchor + place.End - 1) / 2];
         var person = mentions.Length == 0 ? -1 : mentions.MinBy(t => Math.Abs(centre - t));
         return (Token(centre), person < 0 ? 0 : Token(person), person < 0 ? 0 : Token((centre + person) / 2));
     }

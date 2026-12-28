@@ -42,7 +42,7 @@ internal static class OccurrenceProbe
                 }
                 string Read(long[] tokens, long[] segments)
                 {
-                    var logits = EncoderSession.Run(session, tokens, segments);
+                    var logits = EncoderSession.Run(session, new(tokens, segments));
                     if (logits.Length != labels.Length || !logits.All(float.IsFinite)) throw new InvalidDataException();
                     return string.Concat(logits.Select(x => 1f / (1f + MathF.Exp(-x)) >= 0.4f ? '1' : '0'));
                 }

@@ -11,6 +11,7 @@ public sealed record CollectedDay(DateOnly Day, int Listed, int Unreadable, int 
 
 public sealed record JudgmentRun(IReadOnlyList<CollectedDay> Days, JudgmentCoverage? Coverage, int Waiting, string? Problem = null);
 
+[method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected: source, documents, progress, scope and clock")]
 public sealed class JudgmentCollector(IJudgmentDocuments documents, IJudgmentProgress progress, JudgmentScope scope, TimeProvider clock, IPublicJudgments? source = null)
 {
     public static readonly TimeSpan Budget = TimeSpan.FromMinutes(4);
@@ -32,11 +33,11 @@ public sealed class JudgmentCollector(IJudgmentDocuments documents, IJudgmentPro
             now = await KeepAsync(kept.At with { Unlisted = [.. kept.At.Unlisted, asked] }, version, ct).ConfigureAwait(false);
         foreach (var day in Due(changes.Days, now?.At ?? kept.At).TakeWhile(_ => days.All(d => d.Completed) && now is not null))
         {
-            var (collected, after) = await CollectAsync(source, day, now!, until, ct).ConfigureAwait(false);
+            var (collected, after) = await CollectAsync(day, now!, until, ct).ConfigureAwait(false);
             days.Add(collected);
             now = after;
         }
-        if (now is not null) now = await SettleAsync(source, now, until, ct).ConfigureAwait(false);
+        if (now is not null) now = await SettleAsync(now, until, ct).ConfigureAwait(false);
         var at = now?.At ?? (await progress.ReadAsync(ct).ConfigureAwait(false)).Progress;
         return new(days, at?.Covered, at?.Unread.Count(u => !u.GivenUp) ?? 0, now is null ? null : clock.GetUtcNow() < until ? changes.Problem : JobOutcome.Timeout);
     }
@@ -48,7 +49,7 @@ public sealed class JudgmentCollector(IJudgmentDocuments documents, IJudgmentPro
         return listed.Concat(unchanged).Where(d => !(d.Day <= last)).OrderBy(d => d.Day);
     }
 
-    private async Task<(CollectedDay, Kept?)> CollectAsync(IPublicJudgments judgments, ChangedDay day, Kept from, DateTimeOffset until, CancellationToken ct)
+    private async Task<(CollectedDay, Kept?)> CollectAsync(ChangedDay day, Kept from, DateTimeOffset until, CancellationToken ct)
     {
         var read = day.Ids.Select(text => JudgmentId.TryParse(text, out var id) ? id : null).ToList();
         var inScope = read.OfType<JudgmentId>().Where(scope.Covers).Distinct().OrderBy(id => id.Value, StringComparer.Ordinal).ToList();
@@ -58,7 +59,7 @@ public sealed class JudgmentCollector(IJudgmentDocuments documents, IJudgmentPro
         for (; done < parts.Count && kept is not null && clock.GetUtcNow() < until; done++)
         {
             var part = parts[done];
-            pending += await documents.QueueAsync([.. part.Select(id => Request(judgments, id))], day.EndsAt, ct).ConfigureAwait(false);
+            pending += await documents.QueueAsync([.. part.Select(Request)], day.EndsAt, ct).ConfigureAwait(false);
             submitted += part.Length;
             kept = await KeepAsync(kept.At with { Day = day.Day, After = part[^1].Value, Unread = [.. kept.At.Unread, .. part.Select(id => new UnreadJudgment(id, day.Day))] }, kept.Version, ct)
                 .ConfigureAwait(false);
@@ -78,24 +79,24 @@ public sealed class JudgmentCollector(IJudgmentDocuments documents, IJudgmentPro
         Unparsed = unparsed == 0 ? at.Unparsed : [.. at.Unparsed, new(day, unparsed)],
     };
 
-    private async Task<Kept?> SettleAsync(IPublicJudgments judgments, Kept from, DateTimeOffset until, CancellationToken ct)
+    private async Task<Kept?> SettleAsync(Kept from, DateTimeOffset until, CancellationToken ct)
     {
         if (from.At is { Submitted.Count: 0, Unread.Count: 0 }) return from;
         var standings = new List<JudgmentStanding>();
         foreach (var part in from.At.Unread.OrderBy(u => u.GivenUp).Select(u => u.Id).Distinct().Chunk(PerPart).TakeWhile(_ => clock.GetUtcNow() < until))
             standings.AddRange(await documents.StandingAsync(part, ct).ConfigureAwait(false));
-        var settled = JudgmentSettling.Of(from.At, standings, scope, clock.GetUtcNow(), PerPart, out var again);
-        var kept = await KeepAsync(settled, from.Version, ct).ConfigureAwait(false);
-        if (kept is not null && again.Count > 0) await documents.QueueAsync([.. again.Select(id => Request(judgments, id))], clock.GetUtcNow(), ct).ConfigureAwait(false);
+        var (settled, again) = JudgmentSettling.Of(from.At, standings, clock.GetUtcNow());
+        var kept = await KeepAsync(JudgmentSettling.Covered(settled, scope), from.Version, ct).ConfigureAwait(false);
+        if (kept is not null && again.Count > 0) await documents.QueueAsync([.. again.Select(Request)], clock.GetUtcNow(), ct).ConfigureAwait(false);
         return kept;
     }
 
     private async Task<Kept?> KeepAsync(JudgmentProgress now, long over, CancellationToken ct) =>
         await progress.WriteAsync(now, over, ct).ConfigureAwait(false) is { } version ? new(now, version) : null;
 
-    private JudgmentRequest Request(IPublicJudgments judgments, JudgmentId id)
+    private JudgmentRequest Request(JudgmentId id)
     {
-        var document = new DocumentReceipt(DocumentKeys.IdOf(id), judgments.AddressOf(id), DocumentStatus.Pending, clock.GetUtcNow());
+        var document = new DocumentReceipt(DocumentKeys.IdOf(id), source!.AddressOf(id), DocumentStatus.Pending, clock.GetUtcNow());
         return new(id, document, PageFetcher.Job(document));
     }
 }

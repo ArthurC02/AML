@@ -42,6 +42,11 @@ public class InsufficientDataTests
         "nationality" => (Complete with { Nationalities = [] }, Listed),
         "nationality, on neither side" => (Complete with { Nationalities = [] }, Listed with { Citizenship = [] }),
         "all four" => (Complete with { DateOfBirth = null, Document = null, Gender = null, Nationalities = [] }, ListedWithBirthDate with { Documents = [Passport] }),
+        _ => PairWithoutABirthDate(input),
+    };
+
+    private static (ScreenedSubject Subject, SourceProfile Profile) PairWithoutABirthDate(string input) => input switch
+    {
         "birth date and gender, the record without a birth date" => (Complete with { DateOfBirth = null, Gender = null }, Listed),
         "birth date, leaning toward MATCH" => (Complete with { DateOfBirth = null }, ListedWithBirthDate with { Names = ["張文"], Documents = [Passport] }),
         "birth date, MATCH by document" => (Complete with { DateOfBirth = null }, ListedWithBirthDate with { Documents = [Passport] }),

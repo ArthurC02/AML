@@ -57,7 +57,7 @@ public class PageJudgmentHostingTests
             ? new PageJudgment(PageJudgmentStatus.Judged, PageCategory.Crime, false, PageTier.Key, [new PageParty(Party, PagePartyKind.Person)], "gemma4:b64492afbfab")
             : new PageJudgment(PageJudgmentStatus.Unanswered, null, false, null, [], "gemma4:b64492afbfab");
 
-        LoggingStageReader.ObservePageJudgments(log)(DocumentId, 2, judgment, TimeSpan.FromMilliseconds(1234));
+        LoggingStageReader.ObservePageJudgments(log)(new(DocumentId, 2, judgment, TimeSpan.FromMilliseconds(1234)));
 
         var (level, message, state) = Assert.Single(log.Entries);
         Assert.Equal(LogLevel.Information, level);

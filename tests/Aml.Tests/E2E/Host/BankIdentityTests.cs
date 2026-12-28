@@ -72,20 +72,7 @@ public sealed class BankIdentityTests
         var ct = TestContext.Current.CancellationToken;
         var log = new EveryLog();
         await using var bank = new ApiHost();
-        await using var host = bank.WithWebHostBuilder(b =>
-        {
-            Array.ForEach(Called, s => b.UseSetting(s.Key, s.Value));
-            b.UseSetting("Logging:LogLevel:Default", "Trace");
-            b.ConfigureTestServices(s =>
-            {
-                s.AddHttpClient(MetadataTokens.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new PlatformStub(r => new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new StringContent(r.RequestUri!.AbsolutePath.EndsWith("/token", StringComparison.Ordinal) ? """{"access_token":"SECRET","expires_in":3600}""" : TestJwt.Expiring(DateTimeOffset.UtcNow.AddHours(1))),
-                }));
-                s.AddHttpClient(GoogleApi.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => PlatformStub.Replying(HttpStatusCode.OK, "{}"));
-                s.AddSingleton<ILoggerProvider>(log);
-            });
-        });
+        await using var host = AskingGoogle(bank, log);
 
         await host.Services.GetRequiredService<IGoogleTokens>().IdentityAsync("https://AUDIENCE.test", ct);
         using var answer = await host.Services.GetRequiredService<GoogleApi>().SendAsync(() => new HttpRequestMessage(HttpMethod.Get, "https://storage.googleapis.com/b/OBJECT"), ct);
@@ -94,6 +81,21 @@ public sealed class BankIdentityTests
         string[] unnamed = ["googleapis.com", "metadata.google.internal", "AUDIENCE", "OBJECT", "SECRET"];
         Assert.All(unnamed, word => Assert.DoesNotContain(log.Entries, e => e.Contains(word, StringComparison.OrdinalIgnoreCase)));
     }
+
+    private static WebApplicationFactory<Program> AskingGoogle(ApiHost bank, EveryLog log) => bank.WithWebHostBuilder(b =>
+    {
+        Array.ForEach(Called, s => b.UseSetting(s.Key, s.Value));
+        b.UseSetting("Logging:LogLevel:Default", "Trace");
+        b.ConfigureTestServices(s =>
+        {
+            s.AddHttpClient(MetadataTokens.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new PlatformStub(r => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(r.RequestUri!.AbsolutePath.EndsWith("/token", StringComparison.Ordinal) ? """{"access_token":"SECRET","expires_in":3600}""" : TestJwt.Expiring(DateTimeOffset.UtcNow.AddHours(1))),
+            }));
+            s.AddHttpClient(GoogleApi.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => PlatformStub.Replying(HttpStatusCode.OK, "{}"));
+            s.AddSingleton<ILoggerProvider>(log);
+        });
+    });
 
     private static readonly (string Key, string Value)[] Called = [("Platform:Url", "https://platform.test"), ("Platform:Audience", "https://platform.test")];
 

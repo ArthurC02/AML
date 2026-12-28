@@ -16,17 +16,14 @@ namespace Aml.Services.Cases.CaseJobs;
 
 public sealed record CaseDocumentsJob(CaseId CaseId, IReadOnlyList<DocumentId> DocumentIds, DateTimeOffset RequestedAt);
 
-public sealed record CaseDocumentsOptions
+public sealed record CaseDocumentsOptions : DocumentWaits
 {
-    public TimeSpan MaxWait { get; init; } = TimeSpan.FromMinutes(60);
-
-    public TimeSpan DocumentWait { get; init; } = TimeSpan.FromSeconds(30);
-
-    public void Validate(TimeSpan batchTimeout) => DocumentReceiving.ValidateWaits(MaxWait, DocumentWait, batchTimeout, "CaseDocuments");
+    public void Validate(TimeSpan batchTimeout) => ValidateWaits(batchTimeout, "CaseDocuments");
 }
 
-public sealed class CaseDocumentsService(IJobStore jobs, ICaseStore cases, CaseService analyses, IPublicDocuments documents,
-    ICaseInputFiles caseFiles, CaseDocumentsOptions options, TimeProvider clock) : IJobHandler
+[method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected stores and services that receive and pin documents")]
+public sealed class CaseDocumentsService(IJobStore jobs, ICaseStore cases, CaseDocumentReanalysis reanalysis, IPublicDocuments documents,
+    CaseDocumentsOptions options, TimeProvider clock) : IJobHandler
 {
     public const string DocumentsPending = "CASE_DOCUMENTS_PENDING";
 
@@ -44,7 +41,7 @@ public sealed class CaseDocumentsService(IJobStore jobs, ICaseStore cases, CaseS
         await documents.SubmitAsync(all, ct).ConfigureAwait(false);
         var found = await documents.SettleAsync(all.Select(DocumentId.Of), TimeSpan.Zero, ct).ConfigureAwait(false);
         return [.. urls.Select(u => u.Canonical.Count == 0 ? new Dictionary<string, string>()
-            : Files(u.Canonical.Select(DocumentId.Of), found, waitOver: false, new Dictionary<string, string>(StringComparer.Ordinal), null))];
+            : WithDocuments(new Dictionary<string, string>(), Requested(u.Canonical.Select(DocumentId.Of), found, waitOver: false), found))];
     }
 
     public async Task QueueAsync(CaseId caseId, IReadOnlyDictionary<string, string>? files, CancellationToken ct)
@@ -67,16 +64,14 @@ public sealed class CaseDocumentsService(IJobStore jobs, ICaseStore cases, CaseS
     {
         using var activity = AmlTelemetry.Source.StartActivity("PinCaseDocuments");
         activity?.SetTag("aml.case_id", job.CaseId.ToString());
-        var (basis, files) = await CaseDocumentReanalysis.ReadCaseAsync(cases, job.CaseId, ct).ConfigureAwait(false);
-        if (Settled(RequestedDocuments.In(files), job.DocumentIds))
-            return (job.CaseId, await RevisionWrittenAsync(job, basis.CurrentRevision, ct).ConfigureAwait(false));
+        var basis = await reanalysis.BasisAsync(job.CaseId, ct).ConfigureAwait(false);
+        if (Settled(RequestedDocuments.In(basis.Files), job.DocumentIds))
+            return (job.CaseId, await RevisionWrittenAsync(job, basis.Case.CurrentRevision, ct).ConfigureAwait(false));
         var waitOver = clock.GetUtcNow() >= job.RequestedAt + options.MaxWait;
         var found = await documents.SettleAsync(job.DocumentIds, waitOver ? TimeSpan.Zero : options.DocumentWait, ct).ConfigureAwait(false);
         if (!waitOver && job.DocumentIds.Any(id => !found.ContainsKey(id))) throw new DocumentsPendingException(DocumentsPending);
-        var updated = Files(job.DocumentIds.Distinct(), found, waitOver: true, new Dictionary<string, string>(files),
-            files.Any(f => RequestedDocuments.IsFile(f.Key)) ? RequestedDocuments.In(files) : null);
-        return (job.CaseId, await CaseDocumentReanalysis.ReanalyzeAsync(analyses, caseFiles, basis, files, updated,
-            beforeWrite, lastAttempt, ct).ConfigureAwait(false));
+        var updated = WithDocuments(basis.Files, Requested(job.DocumentIds, found, waitOver: true), found);
+        return (job.CaseId, await reanalysis.ReanalyzeAsync(basis, updated, new(beforeWrite, IfStageAnswerMissing: lastAttempt), ct).ConfigureAwait(false));
     }
 
     public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)
@@ -99,14 +94,17 @@ public sealed class CaseDocumentsService(IJobStore jobs, ICaseStore cases, CaseS
         return revision;
     }
 
-    private static Dictionary<string, string> Files(IEnumerable<DocumentId> documentIds, Dictionary<DocumentId, DocumentRecord?> found, bool waitOver,
-        Dictionary<string, string> files, IReadOnlyList<RequestedDocument>? current)
+    private static List<RequestedDocument> Requested(IEnumerable<DocumentId> documentIds, Dictionary<DocumentId, DocumentRecord?> found, bool waitOver) =>
+        [.. documentIds.Distinct()
+            .Select(id => found.TryGetValue(id, out var document) ? RequestedDocuments.Settled(id, document) : RequestedDocuments.Unsettled(id, waitOver))];
+
+    private static Dictionary<string, string> WithDocuments(IReadOnlyDictionary<string, string> files, List<RequestedDocument> requested, Dictionary<DocumentId, DocumentRecord?> found)
     {
-        var requested = documentIds.Distinct()
-            .Select(id => RequestedDocuments.Of(id, found.TryGetValue(id, out var document), document, waitOver)).ToList();
+        var current = files.Any(f => RequestedDocuments.IsFile(f.Key)) ? RequestedDocuments.In(files) : null;
+        var updated = new Dictionary<string, string>(files);
         foreach (var document in requested.Where(p => p.Use == DocumentOutcome.Pinned))
-            files[DocumentSnapshots.FileName(document.DocumentId)] = DocumentSnapshots.Write(found[document.DocumentId]!);
-        files[RequestedDocuments.FileName] = RequestedDocuments.Write(RequestedDocuments.Merge(current, requested));
-        return files;
+            updated[DocumentSnapshots.FileName(document.DocumentId)] = DocumentSnapshots.Write(found[document.DocumentId]!);
+        updated[RequestedDocuments.FileName] = RequestedDocuments.Write(RequestedDocuments.Merge(current, requested));
+        return updated;
     }
 }

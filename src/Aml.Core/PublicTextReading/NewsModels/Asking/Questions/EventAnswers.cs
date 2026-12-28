@@ -15,16 +15,15 @@ internal static class EventAnswers
     internal static bool Contrary(IReadOnlyDictionary<string, float> answer, string type) =>
         answer.Any(x => x.Key.StartsWith(type + "-", StringComparison.Ordinal) && Strong(x.Value));
 
-    internal static List<SaidOverSentences> Said(List<TaggedEntity> entities, List<Question> asked, IReadOnlyList<IReadOnlyDictionary<string, float>> answers,
-        List<int> defendants, bool release)
+    internal static List<SaidOverSentences> Said(EventRoster roster, List<int> defendants)
     {
-        var said = entities.Select(_ => new SaidOverSentences()).ToList();
-        var many = asked.Where(q => q.Whole && !q.CaseOnly).Select(q => q.Entity).Distinct().Count() > ManySuspects;
-        StepLimits Limits(Question q) => new(Organisation: IsOrganisation(entities[q.Entity].Role), ManySuspects: many, Release: release);
-        foreach (var (q, labels) in asked.Zip(answers).Where(x => !x.First.Whole))
+        var said = roster.Entities.Select(_ => new SaidOverSentences()).ToList();
+        var many = roster.Questions.Where(q => q.Whole && !q.CaseOnly).Select(q => q.Entity).Distinct().Count() > ManySuspects;
+        StepLimits Limits(Question q) => new(Organisation: IsOrganisation(roster.Entities[q.Entity].Role), ManySuspects: many, Release: roster.Release);
+        foreach (var (q, labels) in roster.Questions.Zip(roster.Answers).Where(x => !x.First.Whole))
             said[q.Entity].Add(q, labels, Limits(q));
         var anchored = said.Select((d, i) => defendants.Contains(i) || d.ListsAny).ToList();
-        foreach (var (q, labels) in asked.Zip(answers).Where(x => x.First.Whole && anchored[x.First.Entity]))
+        foreach (var (q, labels) in roster.Questions.Zip(roster.Answers).Where(x => x.First.Whole && anchored[x.First.Entity]))
             said[q.Entity].Add(q, labels, Limits(q));
         return said;
     }
@@ -44,14 +43,14 @@ internal static class EventAnswers
 
         public void Add(Question q, IReadOnlyDictionary<string, float> answer, StepLimits limits)
         {
-            foreach (var (label, p) in answer) Add(q, label, p, limits);
+            foreach (var (key, p) in answer.Select(x => (Key: Label(x.Key), P: x.Value)).Where(x => x.Key is { } key && limits.Gives(q, key.Type)))
+                Add(key!.Value, p, q.Sentence);
         }
 
-        private void Add(Question q, string label, float p, StepLimits limits)
+        private void Add((NewsEventType, NewsCertainty) key, float p, string sentence)
         {
-            if (Label(label) is not { } key || !limits.Gives(q, key.Type)) return;
             var (none, top, quote) = _labels.TryGetValue(key, out var f) ? f : (1.0, -1.0, "");
-            _labels[key] = (none * (1.0 - p), Math.Max(top, p), p > top ? Quote(q.Sentence) : quote);
+            _labels[key] = (none * (1.0 - p), Math.Max(top, p), p > top ? Quote(sentence) : quote);
         }
 
         public bool ListsAny => _labels.Values.Any(v => 1 - v.None >= EventThreshold);
@@ -76,6 +75,15 @@ internal static class EventAnswers
 
         internal void AddStated(NewsEventType type, float probability, string quote) =>
             events.Add((type, NewsCertainty.Stated), (probability, quote));
+
+        internal void DropUnsupported(NewsEventType type, IEnumerable<(Question Question, float Score)> rows, Func<Question, bool> excluded)
+        {
+            if (!events.TryGetValue((type, NewsCertainty.Stated), out var step)) return;
+            var strong = rows.Where(r => Strong(r.Score)).ToList();
+            if (strong.Any(r => Quote(r.Question.Sentence) == step.Quote) && strong.All(r => excluded(r.Question)) &&
+                !Strong(1 - rows.Where(r => !Strong(r.Score)).Aggregate(1d, (none, r) => none * (1.0 - r.Score))))
+                events.Remove((type, NewsCertainty.Stated));
+        }
 
         public void KeepStronger(IReadOnlyDictionary<string, float> answer, string quote)
         {

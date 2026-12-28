@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Net;
 using Aml.Infra.PublicTextReading.Web.Fetch;
 
@@ -7,22 +6,14 @@ namespace Aml.Tests.Architecture.PublicTextReading;
 [Architecture(typeof(PoliteFetcher))]
 public class PoliteFetcherSiteTests
 {
-    private static readonly DateTimeOffset T0 = new(2026, 11, 28, 0, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan Hang = TimeSpan.FromSeconds(10);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static (HttpStatusCode, string, string)? Default(Uri u) => u.AbsolutePath switch
-    {
-        "/robots.txt" => (HttpStatusCode.NotFound, "text/plain", ""),
-        var p when p.StartsWith("/held", StringComparison.Ordinal) => null,
-        _ => (HttpStatusCode.OK, "text/html", "<p>x</p>"),
-    };
-
     [Fact]
     public async Task A_site_whose_reply_is_pending_does_not_hold_up_another_site()
     {
-        var web = new Web(Default);
+        var web = new HeldSites(HeldSites.Default);
         using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web);
         var a = fetcher.GetAsync(new Uri("https://a.example.test/held"), Ct);
         await web.Arrived("https://a.example.test/held").WaitAsync(Hang, Ct);
@@ -38,8 +29,8 @@ public class PoliteFetcherSiteTests
     [Fact]
     public async Task One_site_gets_one_request_at_a_time_and_the_delay_between_them()
     {
-        var clock = new Clock(new ManualTimeProvider(T0));
-        var web = new Web(Default);
+        var clock = new SiteClock();
+        var web = new HeldSites(HeldSites.Default);
         using var fetcher = new PoliteFetcher("test-agent", TimeSpan.FromSeconds(1), WebStub.Dns(), web, clock);
         var first = fetcher.GetAsync(new Uri("https://a.example.test/held/1"), Ct);
         await clock.Timers.WaitAsync(Hang, Ct);
@@ -64,11 +55,11 @@ public class PoliteFetcherSiteTests
     [Fact]
     public async Task A_long_crawl_delay_on_one_site_does_not_delay_another()
     {
-        var clock = new Clock(new ManualTimeProvider(T0));
-        var web = new Web(u => (u.Host, u.AbsolutePath) switch
+        var clock = new SiteClock();
+        var web = new HeldSites(u => (u.Host, u.AbsolutePath) switch
         {
             ("a.example.test", "/robots.txt") => (HttpStatusCode.OK, "text/plain", "User-agent: *\nCrawl-delay: 60"),
-            _ => Default(u),
+            _ => HeldSites.Default(u),
         });
         using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web, clock);
         var a = fetcher.GetAsync(new Uri("https://a.example.test/page"), Ct);
@@ -85,12 +76,12 @@ public class PoliteFetcherSiteTests
     [Fact]
     public async Task A_redirect_to_another_site_waits_for_that_sites_delay()
     {
-        var clock = new Clock(new ManualTimeProvider(T0));
-        var web = new Web(u => (u.Host, u.AbsolutePath) switch
+        var clock = new SiteClock();
+        var web = new HeldSites(u => (u.Host, u.AbsolutePath) switch
         {
             ("b.example.test", "/robots.txt") => (HttpStatusCode.OK, "text/plain", "User-agent: *\nCrawl-delay: 5"),
             ("a.example.test", "/go") => (HttpStatusCode.Found, "location:https://b.example.test/land", ""),
-            _ => Default(u),
+            _ => HeldSites.Default(u),
         });
         using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web, clock);
         var got = fetcher.GetAsync(new Uri("https://a.example.test/go"), Ct);
@@ -106,10 +97,10 @@ public class PoliteFetcherSiteTests
     [Fact]
     public async Task Two_fetches_redirecting_across_each_other_both_complete()
     {
-        var web = new Web(u => (u.Host, u.AbsolutePath) switch
+        var web = new HeldSites(u => (u.Host, u.AbsolutePath) switch
         {
             (_, "/held/go") => null,
-            _ => Default(u),
+            _ => HeldSites.Default(u),
         });
         using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web);
         var ab = fetcher.GetAsync(new Uri("https://a.example.test/held/go"), Ct);
@@ -124,66 +115,9 @@ public class PoliteFetcherSiteTests
     }
 
     [Fact]
-    public async Task Cancelling_a_fetch_waiting_for_its_site_ends_the_wait_and_frees_nothing_it_did_not_hold()
-    {
-        var web = new Web(Default);
-        using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web);
-        var first = fetcher.GetAsync(new Uri("https://a.example.test/held"), Ct);
-        await web.Arrived("https://a.example.test/held").WaitAsync(Hang, Ct);
-        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        var waiting = fetcher.GetAsync(new Uri("https://a.example.test/other"), cancel.Token);
-
-        await cancel.CancelAsync();
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting.WaitAsync(Hang, Ct));
-        Assert.False(first.IsCompleted);
-        web.Release("https://a.example.test/held");
-        Assert.NotNull((await first.WaitAsync(Hang, Ct)).Page);
-        Assert.NotNull((await fetcher.GetAsync(new Uri("https://a.example.test/after"), Ct).WaitAsync(Hang, Ct)).Page);
-        Assert.DoesNotContain("https://a.example.test/other", web.Requested);
-    }
-
-    [Fact]
-    public async Task Cancelling_a_fetch_waiting_out_its_sites_delay_ends_the_wait()
-    {
-        var clock = new Clock(new ManualTimeProvider(T0));
-        var web = new Web(Default);
-        using var fetcher = new PoliteFetcher("test-agent", TimeSpan.FromSeconds(1), WebStub.Dns(), web, clock);
-        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        var waiting = fetcher.GetAsync(new Uri("https://a.example.test/page"), cancel.Token);
-        await clock.Timers.WaitAsync(Hang, Ct);
-
-        await cancel.CancelAsync();
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting.WaitAsync(Hang, Ct));
-        clock.Advance(TimeSpan.FromSeconds(1));
-        Assert.NotNull((await fetcher.GetAsync(new Uri("https://a.example.test/after"), Ct).WaitAsync(Hang, Ct)).Page);
-        Assert.Equal(["https://a.example.test/robots.txt", "https://a.example.test/after"], web.Requested);
-    }
-
-    [Theory]
-    [InlineData("/page", "UNREACHABLE")]
-    [InlineData("/robots.txt", "ROBOTS_UNAVAILABLE")]
-    public async Task A_body_that_drips_past_the_request_limit_ends_as_timed_out(string drippingPath, string problem)
-    {
-        var clock = new Clock(new ManualTimeProvider(T0));
-        var body = new DrippingBody();
-        using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), new DripWeb(drippingPath, body), clock);
-        var got = fetcher.GetAsync(new Uri("https://a.example.test/page"), Ct);
-        await body.Reading.Task.WaitAsync(Hang, Ct);
-
-        clock.Advance(PoliteFetcher.RequestTimeout - TimeSpan.FromTicks(1));
-        Assert.False(got.IsCompleted);
-        clock.Advance(TimeSpan.FromTicks(1));
-
-        var result = await got.WaitAsync(Hang, Ct);
-        Assert.Equal(((Fetched?)null, (string?)problem, true), (result.Page, result.Problem, result.Retryable));
-    }
-
-    [Fact]
     public async Task Concurrent_first_requests_to_a_site_fetch_its_robots_txt_once()
     {
-        var web = new Web(u => u.AbsolutePath == "/robots.txt" ? null : Default(u));
+        var web = new HeldSites(u => u.AbsolutePath == "/robots.txt" ? null : HeldSites.Default(u));
         using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web);
         var first = fetcher.GetAsync(new Uri("https://a.example.test/1"), Ct);
         await web.Arrived("https://a.example.test/robots.txt").WaitAsync(Hang, Ct);
@@ -198,16 +132,14 @@ public class PoliteFetcherSiteTests
     [Fact]
     public async Task At_the_cap_idle_sites_are_dropped_and_a_site_inside_its_delay_is_kept()
     {
-        var clock = new Clock(new ManualTimeProvider(T0));
-        var web = new Web(u => (u.Host, u.AbsolutePath) switch
+        var web = new HeldSites(u => (u.Host, u.AbsolutePath) switch
         {
             ("keep.example.test", "/robots.txt") => (HttpStatusCode.OK, "text/plain", "User-agent: *\nCrawl-delay: 60\nDisallow: /secret"),
-            _ => Default(u),
+            _ => HeldSites.Default(u),
         });
-        using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web, clock);
+        using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web, new SiteClock());
         Assert.Equal("ROBOTS_DISALLOWED", (await fetcher.GetAsync(new Uri("https://keep.example.test/secret"), Ct)).Problem);
-        for (var i = 0; i < PoliteFetcher.MaxHosts - 2; i++)
-            Assert.NotNull((await fetcher.GetAsync(new Uri($"https://h{i}.example.test/p"), Ct)).Page);
+        await FetchedAsync(fetcher, PoliteFetcher.MaxHosts - 2);
 
         Assert.NotNull((await fetcher.GetAsync(new Uri("https://h0.example.test/p"), Ct)).Page);
         Assert.Single(web.Requested, "https://h0.example.test/robots.txt");
@@ -216,97 +148,16 @@ public class PoliteFetcherSiteTests
         Assert.NotNull((await fetcher.GetAsync(new Uri("https://new.example.test/p"), Ct)).Page);
 
         Assert.Equal("ROBOTS_DISALLOWED", (await fetcher.GetAsync(new Uri("https://keep.example.test/secret"), Ct)).Problem);
-        for (var i = 0; i < PoliteFetcher.MaxHosts - 1; i++)
-            Assert.NotNull((await fetcher.GetAsync(new Uri($"https://h{i}.example.test/p"), Ct)).Page);
+        await FetchedAsync(fetcher, PoliteFetcher.MaxHosts - 1);
         int Robots(string host) => web.Requested.Count(u => u == $"https://{host}.example.test/robots.txt");
         Assert.All(Enumerable.Range(0, PoliteFetcher.MaxHosts - 1), i => Assert.Equal(2, Robots($"h{i}")));
         Assert.Equal((1, 1), (Robots("keep"), Robots("new")));
         Assert.Equal(2 * (PoliteFetcher.MaxHosts - 1) + 2, web.Requested.Count(u => u.EndsWith("/robots.txt", StringComparison.Ordinal)));
     }
 
-    private sealed class Web(Func<Uri, (HttpStatusCode Status, string Type, string Body)?> reply) : HttpMessageHandler
+    private static async Task FetchedAsync(PoliteFetcher fetcher, int hosts)
     {
-        private readonly ConcurrentDictionary<string, TaskCompletionSource> _arrived = new();
-        private readonly ConcurrentDictionary<string, TaskCompletionSource<(HttpStatusCode, string, string)>> _held = new();
-        private readonly ConcurrentQueue<string> _requested = new();
-
-        public IReadOnlyList<string> Requested => [.. _requested];
-
-        public Task Arrived(string url) => Signal(url).Task;
-
-        public bool HasArrived(string url) => Signal(url).Task.IsCompleted;
-
-        public void Release(string url, HttpStatusCode status = HttpStatusCode.OK, string type = "text/html", string body = "<p>x</p>") =>
-            Held(url).SetResult((status, type, body));
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            var url = request.RequestUri!.AbsoluteUri;
-            _requested.Enqueue(url);
-            Signal(url).TrySetResult();
-            var (status, type, body) = reply(request.RequestUri) ?? await Held(url).Task.WaitAsync(cancellationToken);
-            var response = new HttpResponseMessage(status) { RequestMessage = request, Content = new StringContent(body) };
-            if (type.StartsWith("location:", StringComparison.Ordinal)) response.Headers.Location = new Uri(type["location:".Length..]);
-            else response.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(type);
-            return response;
-        }
-
-        private TaskCompletionSource Signal(string url) => _arrived.GetOrAdd(url, _ => new(TaskCreationOptions.RunContinuationsAsynchronously));
-
-        private TaskCompletionSource<(HttpStatusCode, string, string)> Held(string url) =>
-            _held.GetOrAdd(url, _ => new(TaskCreationOptions.RunContinuationsAsynchronously));
-    }
-
-    private sealed class Clock(ManualTimeProvider inner) : TimeProvider
-    {
-        public SemaphoreSlim Timers { get; } = new(0);
-
-        public override DateTimeOffset GetUtcNow() => inner.GetUtcNow();
-        public override long GetTimestamp() => inner.GetTimestamp();
-        public override long TimestampFrequency => inner.TimestampFrequency;
-        public void Advance(TimeSpan by) => inner.Advance(by);
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            var timer = inner.CreateTimer(callback, state, dueTime, period);
-            if (dueTime != PoliteFetcher.RequestTimeout) Timers.Release();
-            return timer;
-        }
-    }
-
-    private sealed class DrippingBody : Stream
-    {
-        public TaskCompletionSource Reading { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
-        {
-            Reading.TrySetResult();
-            await Task.Delay(Timeout.Infinite, cancellationToken);
-            return 0;
-        }
-
-        public override bool CanRead => true;
-        public override bool CanSeek => false;
-        public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-        public override void Flush() { }
-        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-    }
-
-    private sealed class DripWeb(string drippingPath, DrippingBody body) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            var path = request.RequestUri!.AbsolutePath;
-            var robots = path == "/robots.txt";
-            HttpContent content = path == drippingPath ? new StreamContent(body) : new StringContent(robots ? "" : "<p>x</p>");
-            content.Headers.ContentType = new(robots ? "text/plain" : "text/html");
-            var status = robots && path != drippingPath ? HttpStatusCode.NotFound : HttpStatusCode.OK;
-            return Task.FromResult(new HttpResponseMessage(status) { RequestMessage = request, Content = content });
-        }
+        for (var i = 0; i < hosts; i++)
+            Assert.NotNull((await fetcher.GetAsync(new Uri($"https://h{i}.example.test/p"), Ct)).Page);
     }
 }

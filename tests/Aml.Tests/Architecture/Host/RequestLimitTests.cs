@@ -25,16 +25,7 @@ public sealed class RequestLimitTests
         api.StartServer();
         using var client = api.CreateClient();
 
-        using var form = new MultipartFormDataContent
-        {
-            { new StringContent("S1"), "subjectRef" },
-            { new StringContent("T1"), "triggerEventId" },
-            { new StringContent(new string('x', 4096)), "files", "案件資訊.txt" },
-        };
-        using var response = multipart
-            ? await client.PostAsync("/api/v1/cases", form, ct)
-            : await client.PostAsJsonAsync("/api/v1/cases",
-                new { subjectRef = "S1", triggerEventId = "T1", files = new Dictionary<string, string> { ["案件資訊.txt"] = new('x', 4096) } }, ct);
+        using var response = await PostTooLargeAsync(client, multipart, ct);
 
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
@@ -45,5 +36,19 @@ public sealed class RequestLimitTests
         Assert.Equal("Send fewer or smaller files per request: the request body is over the operation's limit, at most Api:MaxRequestBytes.",
             problem.GetProperty("fix").GetString());
         Assert.DoesNotContain(log.Entries, e => e.StartsWith("Error", StringComparison.Ordinal) || e.Contains("BadHttpRequestException", StringComparison.Ordinal));
+    }
+
+    private static async Task<HttpResponseMessage> PostTooLargeAsync(HttpClient client, bool multipart, CancellationToken ct)
+    {
+        using var form = new MultipartFormDataContent
+        {
+            { new StringContent("S1"), "subjectRef" },
+            { new StringContent("T1"), "triggerEventId" },
+            { new StringContent(new string('x', 4096)), "files", "案件資訊.txt" },
+        };
+        return multipart
+            ? await client.PostAsync("/api/v1/cases", form, ct)
+            : await client.PostAsJsonAsync("/api/v1/cases",
+                new { subjectRef = "S1", triggerEventId = "T1", files = new Dictionary<string, string> { ["案件資訊.txt"] = new('x', 4096) } }, ct);
     }
 }

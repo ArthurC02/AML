@@ -35,17 +35,7 @@ public sealed class StageReadAheadDocumentConditionTests : ServiceTestBase
         var firstCalls = 0;
         var follows = new List<bool>();
         var model = new CountingModel();
-        var llm = new BudgetedStageReader("llm", (_, _, _) => throw new InvalidOperationException("The first vote must be awaited."),
-            TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90), (_, _, _, _) =>
-            {
-                firstCalls++;
-                return Task.FromResult<StageAnswer?>(new(LegalStage.Indicted));
-            }, new(new Embedding(_ => 1f), (q, _, _) =>
-            {
-                follows.Add(q.Verify);
-                return Task.FromResult<SecondLookReply?>(q.Verify ? new SecondLookReply.Verification("yes", "happened", q.Passage)
-                    : new SecondLookReply.Fact(follows.Count == 1 ? "yes" : "no", q.Passage));
-            }));
+        var llm = LookingAgain(() => firstCalls++, follows);
         const string text = "被告張文華已遭通緝。";
         var documents = new LocalDocuments(_documents, (url, _) => Task.FromResult(new PageFetch(url.AbsoluteUri, "text/html", null, null, text)),
             new ManualTimeProvider(T0), model, [new Classifier(), llm]);
@@ -64,6 +54,19 @@ public sealed class StageReadAheadDocumentConditionTests : ServiceTestBase
         Assert.Equal((ConditionStatus.Hit, person.Stage, person.StageBasis), (condition.Status, condition.LegalStage, condition.LegalStageBasis));
         Assert.Equal(person.StageReaders, condition.StageReaders);
     }
+
+    private static BudgetedStageReader LookingAgain(Action firstVote, List<bool> follows) =>
+        new("llm", (_, _, _) => throw new InvalidOperationException("The first vote must be awaited."),
+            TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90), (_, _, _, _) =>
+            {
+                firstVote();
+                return Task.FromResult<StageAnswer?>(new(LegalStage.Indicted));
+            }, new(new Embedding(_ => 1f), (q, _, _) =>
+            {
+                follows.Add(q.Verify);
+                return Task.FromResult<SecondLookReply?>(q.Verify ? new SecondLookReply.Verification("yes", "happened", q.Passage)
+                    : new SecondLookReply.Fact(follows.Count == 1 ? "yes" : "no", q.Passage));
+            }));
 
     private sealed class Classifier : IStageReader
     {

@@ -9,7 +9,6 @@ allow NotesEvents.cs: if (!MayHoldBirth(part.Text) && !MayHoldBirth(withLineBrea
 allow NotesEvents.cs: var spans = SentenceSpans(part.Text, cjkEnds: true).ToList();
 allow NotesEvents.cs: .SelectMany(part => Sentences(part.Text).Select(
 allow NotesEvents.cs: where first.Text is not null
-allow NotesEvents.cs: select (starts[l], first.Text);
 allow NotesEvents.cs: var at = flat.IndexOf(p.Text, from, StringComparison.Ordinal);
 allow NotesEvents.cs: if (at < 0) return p.Text;
 allow NotesEvents.cs: from = at + p.Text.Length;

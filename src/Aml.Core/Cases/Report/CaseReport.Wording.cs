@@ -1,7 +1,5 @@
-using System.Globalization;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.Cases.Report;
 
@@ -40,91 +38,7 @@ public sealed partial record CaseReport
         public const string Identifiers = "識別資訊";
     }
 
-    private static readonly (string Name, IReadOnlyList<ReportColumn> Columns) AboutTable =
-        ("說明", [new("類別", "", ""), new(Headers.Item, "", ""), new(Headers.Value, "", "")]);
-
-    private static class CaseWords
-    {
-        public const string Group = "案件";
-        public const string CaseId = "案件編號";
-        public const string SubjectRef = "受檢對象參考碼";
-        public const string TriggerEventId = "觸發事件編號";
-        public const string Status = "案件狀態";
-        public const string Revision = "revision";
-        public const string EffectiveRevision = "生效 revision";
-        public const string AnalysedAt = "分析時間（UTC）";
-        public const string Result = "結果";
-        public const string ResultCode = "結果代碼";
-        public const string Conclusion = "結論";
-        public const string NotEvaluated = "無法評估的名單";
-        public const string UnreadRows = "無法讀取的疑似名單列（案件資訊行號）";
-        public const string DocumentsNotRead = "案件網址中未讀入的網頁數";
-        public const string JudgmentLookup = "裁判書查詢";
-        public const string JudgmentLookupRun = "裁判書查詢編號";
-        public const string WebSearch = "網頁搜尋";
-        public const string Content = "內容";
-        public const string FullContent = "完整：含識別值與比對值，依個人資料規定保管";
-        public const string SummaryContent = "摘要：不含識別值與比對值，個人資料只含姓名";
-        public const string Changes = "與前一生效 revision 的變更";
-        public const string FirstAnalysis = "無前一個生效 revision";
-
-        public static string NotEffective(int? effective) =>
-            $"此 revision 不是生效 revision；{(effective is { } e ? $"生效 revision 為 {e}" : "尚無生效 revision")}";
-
-        public static string LookupOfRevision(string lookupId) => $"{lookupId}（此 revision 所載的查詢；之後的查詢若結果相同，不另寫 revision，最近一次見案件摘要的 judgmentLookup）";
-
-        public static string ChangeCount(int count) => $"{count} 項，見「變更」";
-    }
-
-    private static class LineageWords
-    {
-        public const string Group = "沿革";
-        public const string SourcePolicyVersion = "名單條件規則版本";
-        public const string CodeCatalogVersion = "代碼字典版本";
-        public const string SchemaVersion = "儲存格式版本";
-        public const string AppVersion = "應用程式版本";
-        public const string AsOf = "分析基準日";
-        public const string NewsModelVersion = "新聞模型版本";
-        public const string ScorePolicyVersion = "評分規則版本（證據分數，提案未核准）";
-
-        public static string InputFile(string name) => $"輸入檔 {name}";
-
-        public static string Profile(ProfileId profileId) => $"名單 {profileId}";
-
-        public static string ProfileSource(string origin, int? listVersion, string? contentHash) =>
-            $"{origin}{(listVersion is { } v ? $" 第 {v} 版" : "")}{(contentHash is { } h ? $"，內容雜湊 {h}" : "")}";
-
-        public static string NameStatistics(string source) => $"姓名統計 {source}";
-
-        public static string NameStatisticsSettings(double dependenceFactor, int maxNamesakes) =>
-            string.Create(CultureInfo.InvariantCulture, $"倍數 {dependenceFactor}，同名同姓上限 {maxNamesakes}");
-    }
-
-    private static class QualityWords
-    {
-        public const string Group = "品質";
-        public const string Hits = "hit 數";
-        public const string Cells = "比對格數";
-        public const string NotEvaluated = "無法評估的名單數";
-
-        public static string CellsOf(string status) => $"{status}格數";
-
-        public static string RateOf(string status) => $"{status}率";
-
-        public static string Finding(string code) => $"finding {code}";
-    }
-
-    private static class DictionaryWords
-    {
-        public const string TableGroup = "表";
-        public const string ColumnGroup = "欄位";
-
-        public static string Column(string table, string header) => $"{table}．{header}";
-
-        public static string ColumnMeaning(string field, string meaning) => $"{field}：{meaning}";
-    }
-
-    private static readonly (string Name, IReadOnlyList<ReportColumn> Columns) HitsTable = ("命中",
+    private static readonly TableLayout HitsTable = new("命中",
     [
         new("命中編號", "hitNumber", "hit 編號，各表以此對應"),
         new("受檢對象", "screenedSubject", "客戶或關聯人（關係）與姓名", Identifying: true),
@@ -160,7 +74,7 @@ public sealed partial record CaseReport
         new("證據分數：註記", "evidenceScore.identity.applied / conditions[].applied", "規則所做而分數未顯示的事的代碼：作成結論的規則、否決、上限與暫停註記；不是判定"),
     ]);
 
-    private static readonly (string Name, IReadOnlyList<ReportColumn> Columns) ComparisonTable = ("比對",
+    private static readonly TableLayout ComparisonTable = new("比對",
     [
         new("命中編號", "hitNumber", "hit 編號"),
         new("比對項目", "comparison[].field", "固定順序：中文姓名、英文姓名、國籍／所在地國家、年齡（出生日期）、性別、證件號碼／統編、地址、職業／任職機構、其他可識別身分資訊"),
@@ -171,7 +85,7 @@ public sealed partial record CaseReport
         new("備註", "comparison[].note", "給複核人員的說明文字", Identifying: true),
     ]);
 
-    private static readonly (string Name, IReadOnlyList<ReportColumn> Columns) EvidenceTable = ("證據",
+    private static readonly TableLayout EvidenceTable = new("證據",
     [
         new("命中編號", "hitNumber", "hit 編號"),
         new(Headers.Group, "support[] / conflicts[].group", "證據群組"),
@@ -182,7 +96,7 @@ public sealed partial record CaseReport
         new("說明", "note", "給複核人員的說明文字", Identifying: true),
     ]);
 
-    private static readonly (string Name, IReadOnlyList<ReportColumn> Columns) ScoreTable = ("證據分數",
+    private static readonly TableLayout ScoreTable = new("證據分數",
     [
         new("命中編號", "hitNumber", "hit 編號"),
         new("問題", "evidenceScore.identity / conditions[].type", "IDENTITY（身分）或名單類型（名單條件）"),
@@ -197,7 +111,7 @@ public sealed partial record CaseReport
         new("依據文件", "items[].sources", "此項所依據的文件，對應來源表的來源編號"),
     ]);
 
-    private static readonly (string Name, IReadOnlyList<ReportColumn> Columns) SourcesTable = ("來源",
+    private static readonly TableLayout SourcesTable = new("來源",
     [
         new("命中編號", "hitNumber", "hit 編號"),
         new("引用編號", "sources[].ref", "摘要中以 [S#] 引用"),
@@ -210,7 +124,7 @@ public sealed partial record CaseReport
         new("附於名單", "sources[].attachedToProfile", "是否附於名單"),
     ]);
 
-    private static readonly (string Name, IReadOnlyList<ReportColumn> Columns) NewsPeopleTable = ("新聞人物",
+    private static readonly TableLayout NewsPeopleTable = new("新聞人物",
     [
         new("命中編號", "hitNumber", "hit 編號"),
         new("姓名", "newsDigest.people[].name", "報導中的姓名或匿稱", Identifying: true),
@@ -221,7 +135,7 @@ public sealed partial record CaseReport
         new(Headers.Identifiers, "newsDigest.people[].identifiers", "報導緊接姓名寫出的性別、年齡、出生日期、身分證字號（已遮罩）、國籍、住居地、職業與任職機構", Identifying: true),
     ]);
 
-    private static readonly (string Name, IReadOnlyList<ReportColumn> Columns) NewsEventsTable = ("新聞事件",
+    private static readonly TableLayout NewsEventsTable = new("新聞事件",
     [
         new("命中編號", "hitNumber", "hit 編號"),
         new("事件", "newsDigest.events[].type", "事件類型"),
@@ -241,7 +155,7 @@ public sealed partial record CaseReport
         new("原文", "newsDigest.events[].quote", "事件所在句子的原文", Identifying: true),
     ]);
 
-    private static readonly (string Name, IReadOnlyList<ReportColumn> Columns) ModelEntitiesTable = ("模型人物",
+    private static readonly TableLayout ModelEntitiesTable = new("模型人物",
     [
         new("命中編號", "hitNumber", "hit 編號"),
         new("名稱", "newsDigest.model.entities[].name", "新聞模型找到的姓名或機構名", Identifying: true),
@@ -253,7 +167,7 @@ public sealed partial record CaseReport
         new("模型版本", "newsDigest.model.version", "人物模型與事件模型的檔案雜湊"),
     ]);
 
-    private static readonly (string Name, IReadOnlyList<ReportColumn> Columns) ModelEventsTable = ("模型事件",
+    private static readonly TableLayout ModelEventsTable = new("模型事件",
     [
         new("命中編號", "hitNumber", "hit 編號"),
         new("名稱", "newsDigest.model.entities[].name", "事件當事人，對應模型人物", Identifying: true),
@@ -263,7 +177,7 @@ public sealed partial record CaseReport
         new("原文", "newsDigest.model.entities[].events[].quote", "機率最高的句子原文", Identifying: true),
     ]);
 
-    private static readonly (string Name, IReadOnlyList<ReportColumn> Columns) ChangesTable = ("變更",
+    private static readonly TableLayout ChangesTable = new("變更",
     [
         new("變更種類", "changesFromPreviousRevision[].kind", "與前一個生效 revision 相比：ADDED、REMOVED、RESULT_CHANGED、IDENTITY_CHANGED 或 REASONS_CHANGED"),
         new("名單編號", "profileId", "名單編號"),
@@ -272,7 +186,7 @@ public sealed partial record CaseReport
         new(Headers.After, "to", "變更後；結果寫成結果標示（代碼）"),
     ]);
 
-    private static readonly (string Name, IReadOnlyList<ReportColumn> Columns) CodesTable = ("代碼",
+    private static readonly TableLayout CodesTable = new("代碼",
     [
         new("代碼", "code", "代碼（/api/v1/codes/{code}）"),
         new("類別", "kind", "代碼類別"),

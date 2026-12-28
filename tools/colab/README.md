@@ -23,6 +23,16 @@ Prerequisites:
   person running the jobs). The credentials live only in the container's keyring: never print, copy, move or commit
   them, and never put them in a job folder.
 
+## Check changes to the runner
+
+Run these checks from the repository root before relying on a changed runner.
+Both use temporary directories and simulated sessions. Neither needs a login or a GPU.
+
+- After changing allocation, start retries or cleanup, run `bash tools/colab/test_start_retry.sh`.
+  It checks how many times each operation runs and whether the final listing follows cleanup.
+- After changing downloads, archive verification or shutdown, run `bash tools/colab/test_completed_backup.sh`.
+  It checks that a finished session stays open when recovery is incomplete.
+
 ## 1. Make a job folder
 
 `run.sh` runs on the VM as `bash /content/job<name>/run.sh` with that folder as working directory, detached; its

@@ -1,3 +1,4 @@
+using Aml.Core.PublicTextReading.Stages.Rules;
 using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.Stages.Vote;
@@ -18,9 +19,10 @@ internal static class StageVote
         return (LegalStage.Unknown, distinct < all.Length ? StageBasis.VoteMajority : StageBasis.VoteSplit, true, false);
     }
 
-    internal static StageVoteResult Read(
-        StageReading rules, string news, IReadOnlyList<string> names, IReadOnlyList<IStageReader> models)
+    internal static StageVoteResult Read(string news, IReadOnlyList<string> names, IReadOnlyList<IStageReader> models)
     {
+        var rules = LegalStageReading.FromNews(news, names);
+        if (models.Count == 0) return new(rules, false, false, []);
         var squashed = TextSpacing.RemoveWhiteSpace(TextFolding.ForReading(news));
         var readers = new List<StageReaderResult> { new(StageReaderNames.Rules, rules.Stage, rules.Basis) };
         foreach (var model in models) readers.Add(Ask(model, news, names) is { } answer ? Answered(model.Name, answer, squashed) : new(model.Name, null));

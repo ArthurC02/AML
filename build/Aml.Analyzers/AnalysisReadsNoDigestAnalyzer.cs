@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -6,62 +5,47 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace Aml.Analyzers;
 
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class AnalysisReadsNoDigestAnalyzer : DiagnosticAnalyzer
+public sealed class AnalysisReadsNoDigestAnalyzer() : RepositoryAnalyzer("AML0013", "Analysis reads no digest")
 {
-    public const string Id = "AML0013";
-    public const string RuleFileName = "analysis-reads-no-digest.txt";
-    private static readonly DiagnosticDescriptor Rule = Report.Rule(Id, "Analysis reads no digest");
+    private const string RuleFileName = "analysis-reads-no-digest.txt";
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule);
-
-    public override void Initialize(AnalysisContext context)
+    protected override IEnumerable<Finding> Findings(Repository repo)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.RegisterCompilationAction(Report.Guarded(Rule, Analyze));
-    }
-
-    private static void Analyze(CompilationAnalysisContext context, Repository repo)
-    {
-        if (!repo.IsProduct) return;
+        if (!repo.IsProduct) return [];
         var rules = repo.Rules(RuleFileName);
         rules.OnlyKeys("folder", "input", "name", "member", "analysis", "parameter", "service");
-        var members = rules.Keyed("member").Select(m => (m.Row, Type: rules.Fields(m.Row, 3)[1], Member: rules.Fields(m.Row, 3)[2])).ToList();
-        var names = rules.Values("name").Select(n => n.Substring(n.LastIndexOf('.') + 1));
-        var digest = new Regex($@"\b(?:{string.Join("|", names)})\b|\.\s*(?:{string.Join("|", members.Select(m => m.Member))})\b");
-        var folders = rules.Values("folder").Select(f => f + "/").ToList();
-        var inputs = rules.Keyed("input").ToList();
-        var compiled = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (path, tree) in repo.Sources(repo.Project))
-        {
-            compiled.Add(path);
-            if (!folders.Any(f => path.StartsWith(f, StringComparison.Ordinal)) && !inputs.Any(i => i.Value == path)) continue;
-            foreach (Match m in digest.Matches(CSharpText.Mask(tree.GetText(context.CancellationToken).ToString())))
-                context.At(Rule, Report.At(tree, m.Index), $"{path}: {m.Value}");
-        }
-        foreach (var (row, path) in inputs.Concat(rules.Keyed("service")).Where(i => repo.Missing(i.Value, compiled)))
-            context.At(Rule, rules.At(row), $"{path}: no such file: update its row");
-        foreach (var (row, folder) in rules.Keyed("folder").Where(f => repo.MissingFolder(f.Value + "/")))
-            context.At(Rule, rules.At(row), $"{RuleFileName}: {folder} holds no compiled file: update its row");
-        foreach (var (path, tree) in repo.Sources(repo.Project).Where(f => rules.Values("service").Contains(f.Path)))
-            if (Service(CSharpText.Mask(tree.GetText(context.CancellationToken).ToString())) is { } message)
-                context.At(Rule, Report.At(tree, 0), $"{path}: {message}");
-        if (!repo.IsCore) return;
-        foreach (var (row, type) in rules.Keyed("name").Concat(rules.Keyed("parameter")).Where(n => context.Compilation.GetTypeByMetadataName(n.Value) is null))
-            context.At(Rule, rules.At(row), $"{RuleFileName}: Aml.Core declares no type {type}: update its row");
-        foreach (var (row, type, member) in members.Where(m => context.Compilation.GetTypeByMetadataName(m.Type)?.GetMembers(m.Member).Any() != true))
-            context.At(Rule, rules.At(row), $"{RuleFileName}: Aml.Core declares no {type}.{member}: update its row");
-        var (analyzer, method, analysisRow) = Members.Analysis(context.Compilation, rules);
-        foreach (var message in Taken(analyzer, method, new HashSet<string>(rules.Values("parameter"), StringComparer.Ordinal)))
-            context.At(Rule, analyzer.Locations.FirstOrDefault() ?? rules.At(analysisRow), message);
+        var types = rules.Values("name").Select(n => n.Substring(n.LastIndexOf('.') + 1));
+        var members = rules.Keyed("member").Select(m => rules.Fields(m.Row, 3)[2]);
+        var digest = new Regex($@"\b(?:{string.Join("|", types)})\b|\.\s*(?:{string.Join("|", members)})\b");
+        var deciding = repo.Sources().Where(s => rules.Values("folder").Any(f => s.Path.StartsWith(f + "/", StringComparison.Ordinal)) || rules.Values("input").Contains(s.Path));
+        var services = from s in repo.Sources()
+                       where rules.Values("service").Contains(s.Path)
+                       let message = Service(CSharpText.Mask(repo.Text(s.Tree)))
+                       where message is not null
+                       select (Place.Of(s.Tree, 0), $"{s.Path}: {message}");
+        return repo.Matches(deciding, digest).Concat(services).Concat(Gone(repo, rules)).Concat(repo.IsCore ? Taken(repo, rules) : []);
     }
 
-    public static IEnumerable<string> Taken(INamedTypeSymbol analyzer, string method, ISet<string> digestTypes)
+    private static IEnumerable<Finding> Gone(Repository repo, RuleFile rules)
     {
-        var taken = Members.PublicStaticMethods(analyzer, method).SelectMany(m => m.Parameters).SelectMany(p => Members.Within(p.Type)).ToList();
-        if (taken.Count == 0) yield return $"{analyzer.Name}.{method} takes nothing: update {RuleFileName}";
-        foreach (var t in taken.Where(t => digestTypes.Contains(t.OriginalDefinition.ToDisplayString())))
-            yield return $"{analyzer.Name}.{method} takes {t.Name}";
+        var core = repo.Compilation;
+        var files = rules.Keyed("input").Concat(rules.Keyed("service")).Where(i => repo.Missing(i.Value)).Select(i => (i.Row, $"{i.Value}: no such file"));
+        var folders = rules.Keyed("folder").Where(f => repo.MissingFolder(f.Value + "/")).Select(f => (f.Row, $"{RuleFileName}: {f.Value} holds no compiled file"));
+        var types = rules.Keyed("name").Concat(rules.Keyed("parameter")).Where(n => repo.IsCore && core.GetTypeByMetadataName(n.Value) is null)
+            .Select(n => (n.Row, $"{RuleFileName}: Aml.Core declares no type {n.Value}"));
+        var members = rules.Keyed("member").Select(m => (m.Row, Fields: rules.Fields(m.Row, 3)))
+            .Where(m => repo.IsCore && core.GetTypeByMetadataName(m.Fields[1])?.GetMembers(m.Fields[2]).Any() != true)
+            .Select(m => (m.Row, $"{RuleFileName}: Aml.Core declares no {m.Fields[1]}.{m.Fields[2]}"));
+        return files.Concat(folders).Concat(types).Concat(members).Select(g => (rules.At(g.Row), g.Item2 + ": update its row"));
+    }
+
+    private static IEnumerable<Finding> Taken(Repository repo, RuleFile rules)
+    {
+        var analysis = new AnalysisMethod(repo.Compilation, rules);
+        var taken = analysis.Taken.ToList();
+        return taken.Count == 0
+            ? [(analysis.At, $"{analysis.Name} takes nothing: update {RuleFileName}")]
+            : taken.Where(t => rules.Values("parameter").Contains(t.OriginalDefinition.ToDisplayString())).Select(t => (analysis.At, $"{analysis.Name} takes {t.Name}"));
     }
 
     public static string? Service(string code)

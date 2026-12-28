@@ -13,7 +13,7 @@ public class PlatformSearchTests
     private static readonly DateTimeOffset T0 = new(2026, 12, 8, 0, 0, 0, TimeSpan.Zero);
 
     private static PlatformSearch Client(PlatformStub platform, Action<int?, TimeSpan>? observe = null) =>
-        new(PlatformStub.Client(platform), PlatformSearch.Contract, TimeSpan.FromSeconds(120), new ManualTimeProvider(T0), observe);
+        new(new(PlatformStub.Client(platform), TimeSpan.FromSeconds(120), new ManualTimeProvider(T0)), PlatformSearch.Contract, observe);
 
     private static string Answer(string results) =>
         $$"""{"schemaVersion":1,"results":{{results.Replace("{id}", DocumentId.Of(Url).ToString(), StringComparison.Ordinal)}},"allowedHosts":["news.example.test"],"searchSuggestions":"<div></div>"}""";

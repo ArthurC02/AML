@@ -36,8 +36,8 @@ internal static class CaseLookupsEndpoints
     private static async Task<Results<Accepted<JudgmentLookupRun>, NotFound, ProblemHttpResult>> LookUpJudgmentsAsync(CaseId caseId, CaseLookupJob service, CancellationToken ct)
     {
         if (!service.Configured)
-            return Problems.Of(StatusCodes.Status501NotImplemented, LookupNotConfigured, "This host has no public-data platform configured, so it looks up no judgments.",
-                "Set Platform:Url to look up judgments through the public-data platform; this is not an answer that no judgment names the customer.", new { problem = LookupNotConfigured });
+            return new CodedProblem(StatusCodes.Status501NotImplemented, LookupNotConfigured, "This host has no public-data platform configured, so it looks up no judgments.",
+                "Set Platform:Url to look up judgments through the public-data platform; this is not an answer that no judgment names the customer.").With(new { problem = LookupNotConfigured });
         if (await service.SubmitAsync(caseId, ct) is not { } run) return TypedResults.NotFound();
         return TypedResults.Accepted($"{BusinessApi.Root}/cases/{caseId}/lookups/{run.LookupId}", run);
     }

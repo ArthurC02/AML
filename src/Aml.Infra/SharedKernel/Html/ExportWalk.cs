@@ -33,28 +33,28 @@ internal sealed class ExportWalk
 
     private string? Visit(INode child, string? heading)
     {
-        switch (child)
+        if (child is IElement e) return HiddenContent.Is(e) ? heading : VisitShown(e, heading);
+        if (child is IText t && TextSpacing.CollapseWhiteSpace(t.Text) is { Length: > 0 } text) _lines.Add(text);
+        return heading;
+    }
+
+    private string? VisitShown(IElement shown, string? heading)
+    {
+        switch (shown)
         {
-            case IElement e when HiddenContent.Is(e):
-                return heading;
             case IHtmlTableElement table:
                 Table(table, table.Caption is { } caption && _text.Value(caption) is { Length: > 0 } c ? c : heading);
                 return null;
-            case IElement e when PageSurvey.IsHeading(e):
+            case var e when PageSurvey.IsHeading(e):
                 return Heading(e);
-            case IElement e when _survey.HoldsStructure(e):
+            case var e when _survey.HoldsStructure(e):
                 Walk(e, heading);
                 return heading;
-            case IElement e when e.LocalName == "dl":
-                DescriptionList(e);
-                return heading;
-            case IElement e:
-                _lines.AddRange(_text.Of(e).Split('\n').Select(TextSpacing.CollapseWhiteSpace).Where(l => l.Length > 0));
-                return heading;
-            case IText t when TextSpacing.CollapseWhiteSpace(t.Text) is { Length: > 0 } text:
-                _lines.Add(text);
+            case { LocalName: "dl" }:
+                DescriptionList(shown);
                 return heading;
             default:
+                _lines.AddRange(_text.Of(shown).Split('\n').Select(TextSpacing.CollapseWhiteSpace).Where(l => l.Length > 0));
                 return heading;
         }
     }

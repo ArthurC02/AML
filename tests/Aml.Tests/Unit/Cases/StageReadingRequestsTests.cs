@@ -143,16 +143,19 @@ public class StageReadingRequestsTests
             [new("P")] = Fraud with { ProfileKey = ProfileKey.Of("DJ:P") },
         };
         foreach (var f in fillers) profiles[new(f)] = Fraud with { ProfileKey = ProfileKey.Of("DJ:" + f) };
-        const string Person = "張文華";
-        var document = new DocumentRecord(DocumentId, "https://news.example.test/a/1", DocumentStatus.Read, new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero), null,
-            "https://news.example.test/a/1", "text/html", "詐欺案起訴", new DateTimeOffset(2026, 11, 20, 8, 0, 0, TimeSpan.Zero), "C0FFEE", "檢方今日起訴張文華。",
-            [new(ProfileKey.Of($"WEB:{DocumentId}-1"), Person, [Person], [], null, [], [], null, [], null, LegalStage.Indicted, StageBasis.Keyword, null, [], [], PersonReadBy.RuleRead)], []);
         return new CaseInput(Subject,
             [new(Person, new("B"), null, false, none), new(Person, new("U"), null, false, unparseable), new(Person, new("R"), null, true), new(Person, new("T"), null, false)],
             profiles,
             WithNews.ToDictionary(id => new ProfileId(id), id => (IReadOnlyList<NewsItem>)[Item(id, $"檢方今日起訴張文華（{id}）。")]),
-            [], Documents: [document], Retrieved: new ListSearchSnapshot(7, [.. retrieved.Select(Found)]));
+            [], Documents: [IndictmentNaming(Person)], Retrieved: new ListSearchSnapshot(7, [.. retrieved.Select(Found)]));
     }
+
+    private const string Person = "張文華";
+
+    private static DocumentRecord IndictmentNaming(string person) =>
+        new(DocumentId, "https://news.example.test/a/1", DocumentStatus.Read, new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero), null,
+            "https://news.example.test/a/1", "text/html", "詐欺案起訴", new DateTimeOffset(2026, 11, 20, 8, 0, 0, TimeSpan.Zero), "C0FFEE", "檢方今日起訴張文華。",
+            [new(ProfileKey.Of($"WEB:{DocumentId}-1"), person, [person], [], null, [], [], null, [], null, LegalStage.Indicted, StageBasis.Keyword, null, [], [], PersonReadBy.RuleRead)], []);
 
     [Fact]
     public async Task A_candidate_the_list_search_gives_twice_is_read_once_and_both_hits_take_that_reading()

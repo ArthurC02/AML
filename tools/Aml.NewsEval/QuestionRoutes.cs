@@ -33,8 +33,9 @@ internal static partial class NewsGate
             questions.Add(new(i, "bb", "yy", true, false));
             answers.Add(new Dictionary<string, float>());
         }
+        EventRoster roster = new(new(""), people, [], questions, answers, release, [], false, []);
         bool Admits(bool anchor) =>
-            EventAnswers.Said(people, questions, answers, anchor ? [0] : [], release)[0].Listed().States(type, "xx");
+            EventAnswers.Said(roster, anchor ? [0] : [])[0].Listed().States(type, "xx");
         if (!Admits(listed)) return !listed && Admits(true) ? Route.Conditional : Route.Filtered;
         if (q.Whole) return Route.Listed;
         return q.Sentence.Contains(q.Form, StringComparison.Ordinal) ? Route.Named : Route.Carried;

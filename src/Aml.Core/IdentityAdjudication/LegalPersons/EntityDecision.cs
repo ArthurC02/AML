@@ -2,7 +2,6 @@ using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.IdentityAdjudication.PairEvidence.Parameters;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
-using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.Normalization.Documents;
@@ -14,31 +13,22 @@ internal static class EntityDecision
 {
     internal static IdentityResult Decide(CandidatePair pair, Dictionary<EvidenceGroup, Evidence> e)
     {
-        var (s, p) = (pair.Subject, pair.Profile);
-        if (!s.IsEntity) return new IdentityResult(e, null, null, IdentityDecision.Review, [ReasonCodes.NonPersonSubjectReview]);
-        var subject = new[] { s.Document, TaxRegistration(s) }.OfType<Document>().Where(d => d.DocumentType.IsEntity).ToList();
-        var profile = (p.Documents ?? []).Where(d => d.DocumentType.IsEntity).ToList();
-        var comparable = Comparable(subject, profile);
-        return comparable.Count == 0 ? NoComparableIdentifier(e, subject, profile) : Compared(pair, e, comparable, subject, profile);
-    }
-
-    private static List<(Document a, Document b)> Comparable(List<Document> subject, List<Document> profile) =>
-        subject.SelectMany(a => profile.Where(b => EvidenceBuilder.AreComparable(a, b)), (a, b) => (a, b)).ToList();
-
-    private static IdentityResult Compared(CandidatePair pair, Dictionary<EvidenceGroup, Evidence> e, List<(Document a, Document b)> comparable,
-        List<Document> subject, List<Document> profile)
-    {
+        if (!pair.Subject.IsEntity) return new IdentityResult(e, null, null, IdentityDecision.Review, [ReasonCodes.NonPersonSubjectReview]);
+        var identifiers = EntityIdentifiers.Of(pair);
+        if (identifiers.Comparable.Count == 0) return NoComparableIdentifier(e, identifiers);
+        if (identifiers.Comparable.Exists(SameNumber)) return EqualIdentifiers(pair, e, identifiers);
         const EvidenceGroup g = EvidenceGroup.EntityIdentifier;
-        var equal = comparable.Where(x => x.a.ComparableNumber(person: false) == x.b.ComparableNumber(person: false)).ToList();
-        if (equal.Count > 0) return EqualIdentifiers(pair, e, equal, comparable, subject, profile);
         e[g] = new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.EntityIdentifierConflict);
         return new IdentityResult(e, null, Stage3Rows.Conflict, IdentityDecision.Review, [ReasonCodes.EntityIdentifierConflict]);
     }
 
-    private static IdentityResult NoComparableIdentifier(Dictionary<EvidenceGroup, Evidence> e, List<Document> subject, List<Document> profile)
+    private static bool SameNumber((Document Own, Document Listed) x) => x.Own.ComparableNumber(person: false) == x.Listed.ComparableNumber(person: false);
+
+    private static IdentityResult NoComparableIdentifier(Dictionary<EvidenceGroup, Evidence> e, EntityIdentifiers identifiers)
     {
         const EvidenceGroup g = EvidenceGroup.EntityIdentifier;
-        e[g] = new(g, Direction.Neutral, subject.Count == 0 ? ComparisonStatus.SubjectMissing : profile.Count == 0 ? ComparisonStatus.ProfileMissing : ComparisonStatus.Uncertain);
+        e[g] = new(g, Direction.Neutral, identifiers.Subject.Count == 0 ? ComparisonStatus.SubjectMissing
+            : identifiers.Profile.Count == 0 ? ComparisonStatus.ProfileMissing : ComparisonStatus.Uncertain);
         if (e.GetValueOrDefault(EvidenceGroup.Relationship)?.Detail == EvidenceDetails.SameNamedSeniorManager)
             return new IdentityResult(e, null, Stage3Rows.PartialSupport, IdentityDecision.Review, [ReasonCodes.EntitySeniorManagerAgreement]);
         return e[EvidenceGroup.Name].OrganisationNames?.Names is { Agrees: true } names
@@ -47,24 +37,23 @@ internal static class EntityDecision
             : new IdentityResult(e, null, null, IdentityDecision.Review, [ReasonCodes.NonPersonSubjectReview]);
     }
 
-    private static IdentityResult EqualIdentifiers(CandidatePair pair, Dictionary<EvidenceGroup, Evidence> e, List<(Document a, Document b)> equal,
-        List<(Document a, Document b)> comparable, List<Document> subject, List<Document> profile)
+    private static IdentityResult EqualIdentifiers(CandidatePair pair, Dictionary<EvidenceGroup, Evidence> e, EntityIdentifiers identifiers)
     {
         const EvidenceGroup g = EvidenceGroup.EntityIdentifier;
         var (s, p) = (pair.Subject, pair.Profile);
-        var identifiers = equal.GroupBy(x => (Type: x.a.DocumentType, Key: x.a.ComparableNumber(person: false)!, Country: x.a.KeyCountry()))
+        var equal = identifiers.Comparable.Where(SameNumber).GroupBy(x => (Type: x.Own.DocumentType, Key: x.Own.ComparableNumber(person: false)!, Country: x.Own.KeyCountry()))
             .Select(g => (g.Key.Type, g.Key.Key, g.Key.Country,
-                Labelled: g.Any(x => DocumentNumbers.IsUniformNumberLabel(x.a.TypeAsWritten) && DocumentNumbers.IsUniformNumberLabel(x.b.TypeAsWritten)),
-                Other: OtherNumberOfKind(g.Key.Type, g.Key.Key, g.Key.Country, subject, profile, p) ?? OtherKindDiffers(g.Key.Type, comparable))).ToList();
-        var deciding = identifiers.Where(i => i.Other is null && (i.Type.IsImo
+                Labelled: g.Any(x => DocumentNumbers.IsUniformNumberLabel(x.Own.TypeAsWritten) && DocumentNumbers.IsUniformNumberLabel(x.Listed.TypeAsWritten)),
+                Other: identifiers.OtherNumberOfKind(g.First().Own) ?? identifiers.OtherKindDiffers(g.Key.Type))).ToList();
+        var deciding = equal.Where(i => i.Other is null && (i.Type.IsImo
             ? s.IsVessel && p.IsVesselRecord && RegistrationNumbers.IsValidImo(i.Key)
             : s.IsLegalPerson && p.IsOrganisationRecord && RegistrationNumbers.IsValid(i.Key, i.Country)
                 && (i.Country != TaiwanIdentity.RegistrationCountry || i.Labelled))).Select(i => i.Type).ToList();
         if (deciding.Count == 0)
         {
-            e[g] = new(g, Direction.Support, ComparisonStatus.Exact, Strength.Unique, Note: identifiers.Select(i => i.Other).FirstOrDefault(n => n is not null));
+            e[g] = new(g, Direction.Support, ComparisonStatus.Exact, Strength.Unique, Note: equal.Select(i => i.Other).FirstOrDefault(n => n is not null));
             return new IdentityResult(e, null, Stage3Rows.UniqueIdentifier, IdentityDecision.ProbableMatch, [ReasonCodes.EntityIdentifierAgreement])
-            { StrongWithoutConcludingRule = identifiers.TrueForAll(i => i.Other is null) };
+            { StrongWithoutConcludingRule = equal.TrueForAll(i => i.Other is null) };
         }
         var imo = !deciding.Exists(t => t.IsRegistration);
         e[g] = new(g, Direction.Support, ComparisonStatus.Exact, Strength.Unique, imo ? EvidenceDetails.SameImoNumber : null,
@@ -78,24 +67,8 @@ internal static class EntityDecision
         static string Named(IEnumerable<string> names) => EntityWords.Names(names.Where(n => OrganisationNames.Key(n) is not null));
         var (subject, profile) = (Named(pair.Subject.Names), Named(pair.Profile.Names));
         return subject.Length == 0 || profile.Length == 0 ? null
-            : EntityWords.NamesDiffer(identifier, subject, pair.Profile.ProfileKey, profile);
+            : EntityWords.NamesDiffer(identifier, subject, EntityWords.ProfileSide(pair.Profile.ProfileKey) + profile);
     }
-
-    private static string? OtherNumberOfKind(DocumentType type, string key, string? country, List<Document> subject, List<Document> profile, SourceProfile p)
-    {
-        bool Other(Document d) => d.DocumentType == type && d.KeyCountry() == country && d.ComparableNumber(person: false) is { } other && other != key;
-        var side = subject.Exists(Other) ? EntityWords.SubjectSide : profile.Exists(Other) ? EntityWords.ProfileSide(p.ProfileKey) : null;
-        return side is null ? null
-            : type.IsImo ? EntityWords.OtherImoNumber(side)
-            : EntityWords.OtherRegistrationNumber(side, country);
-    }
-
-    private static string? OtherKindDiffers(DocumentType type, List<(Document a, Document b)> comparable) =>
-        comparable.Where(x => x.a.DocumentType != type && x.a.ComparableNumber(person: false) != x.b.ComparableNumber(person: false))
-            .Select(x => type.IsImo
-                ? EntityWords.RegistrationDiffers(x.a.ComparedCountry())
-                : EntityWords.ImoDiffers)
-            .FirstOrDefault();
 
     internal static Document? TaxRegistration(ScreenedSubject s) => s.TaxId is { State: ValueState.Present, Value: { } tax }
         ? new Document(DocumentType.RegistrationNumber, tax, TaxJurisdiction(s)) { TypeAsWritten = TaxFieldLabel }

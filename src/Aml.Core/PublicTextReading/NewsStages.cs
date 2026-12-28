@@ -1,5 +1,4 @@
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Core.PublicTextReading.Stages.Rules;
 using Aml.Core.PublicTextReading.Stages.SecondLooks;
 using Aml.Core.PublicTextReading.Stages.Vote;
 
@@ -18,26 +17,24 @@ public static class NewsStages
         IReadOnlyList<string> news, IReadOnlyList<string> names, IReadOnlyList<IStageReader> stageReaders)
     {
         var several = news.Count > 1;
-        var items = news.Select(text =>
-        {
-            var rules = LegalStageReading.FromNews(text, names);
-            return stageReaders.Count == 0 ? new StageVoteResult(rules, false, false, []) : StageVote.Read(rules, text, names, stageReaders);
-        }).ToArray();
-        SecondLook.Apply(items, news, names, stageReaders);
-        var noAnswerAnywhere = items.Any(x => x.NoAnswer);
+        var items = news.Select(text => StageVote.Read(text, names, stageReaders)).ToArray();
+        if (SecondLook.Replay(stageReaders) is { } replay) SecondLook.Apply(items, replay.Revisit(SecondLook.Items(items, news), names));
         var known = items.Where(x => x.Reading.Stage != LegalStage.Unknown).ToList();
         var differ = known.Select(x => x.Reading.Stage).Distinct().Count() > 1;
-        var reading = several && (noAnswerAnywhere || differ) ? new StageReading(LegalStage.Unknown, null)
+        var reading = several && (differ || items.Any(x => x.NoAnswer)) ? new StageReading(LegalStage.Unknown, null)
             : known.Count > 0 ? known[^1].Reading
             : items[^1].Reading;
-        var codes = new[]
-        {
-            items.Any(x => x.Disagree) ? StageVote.ReadersDisagree : null,
-            noAnswerAnywhere ? StageVote.ReaderNoAnswer : null,
-            differ ? NewsItemsDiffer : null,
-            reading.Basis == StageBasis.SecondLookConfirmed ? StageBasis.SecondLookConfirmed : null,
-        }.OfType<string>().ToList();
-        return (reading, codes, stageReaders.Count == 0 ? null
+        return (reading, Codes(items, differ, reading.Basis), stageReaders.Count == 0 ? null
             : [.. items.SelectMany((x, i) => several ? x.Readers.Select(r => r with { Item = i + 1 }) : x.Readers)]);
+    }
+
+    private static List<string> Codes(StageVoteResult[] items, bool differ, string? basis)
+    {
+        var codes = new List<string>();
+        if (items.Any(x => x.Disagree)) codes.Add(StageVote.ReadersDisagree);
+        if (items.Any(x => x.NoAnswer)) codes.Add(StageVote.ReaderNoAnswer);
+        if (differ) codes.Add(NewsItemsDiffer);
+        if (basis == StageBasis.SecondLookConfirmed) codes.Add(basis);
+        return codes;
     }
 }

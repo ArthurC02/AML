@@ -29,9 +29,12 @@ public static class DocumentReadingConfiguration
         services.AddSingleton(sp => new PoliteFetcher("Mozilla/5.0 (compatible; AmlPoC-research/0.1)", TimeSpan.FromSeconds(1), Dns.GetHostAddressesAsync,
             turns: sp.GetService<ISiteTurns>()));
         services.AddSingleton<IWebPages, WebPages>();
-        services.AddSingleton<DocumentReader>();
+        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<DocumentReader>(sp, [.. Judging(sp)]));
         services.AddSingleton<PageFetcher>();
     }
+
+    private static IEnumerable<PageJudging> Judging(IServiceProvider services) =>
+        services.GetServices<IPageJudge>().TakeLast(1).Select(judge => ActivatorUtilities.CreateInstance<PageJudging>(services, judge));
 
     public static void AddDocumentJobOwner(this IServiceCollection services)
     {

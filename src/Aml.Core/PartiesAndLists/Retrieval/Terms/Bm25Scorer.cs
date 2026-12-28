@@ -1,5 +1,7 @@
 namespace Aml.Core.PartiesAndLists.Retrieval.Terms;
 
+internal readonly record struct AverageLength(double Latin, double Cjk);
+
 internal sealed class Bm25Scorer
 {
     private const double K1 = 1.2;
@@ -7,15 +9,14 @@ internal sealed class Bm25Scorer
 
     private readonly TermPostings _tokens;
     private readonly int _documents;
-    private readonly double _averageLengthLatin;
-    private readonly double _averageLengthCjk;
+    private readonly AverageLength _average;
 
-    public Bm25Scorer(TermPostings tokens, int documents, double averageLengthLatin, double averageLengthCjk)
+    public Bm25Scorer(TermPostings tokens, int documents, AverageLength average)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(documents);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(averageLengthLatin);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(averageLengthCjk);
-        (_tokens, _documents, _averageLengthLatin, _averageLengthCjk) = (tokens, documents, averageLengthLatin, averageLengthCjk);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(average.Latin);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(average.Cjk);
+        (_tokens, _documents, _average) = (tokens, documents, average);
     }
 
     public Query For(IEnumerable<string> distinctQueryTokens)
@@ -35,7 +36,7 @@ internal sealed class Bm25Scorer
 
         public double Score(ReadOnlySpan<int> tokenIds, bool cjk)
         {
-            var averageLength = cjk ? scorer._averageLengthCjk : scorer._averageLengthLatin;
+            var averageLength = cjk ? scorer._average.Cjk : scorer._average.Latin;
             var lengthNorm = 1 - B + B * tokenIds.Length / averageLength;
             var score = 0.0;
             for (var q = 0; q < ids.Length; q++) score += TermWeight(idf[q], tokenIds.Count(ids[q]), lengthNorm);

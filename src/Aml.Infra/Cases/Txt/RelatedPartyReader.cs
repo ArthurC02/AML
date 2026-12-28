@@ -2,9 +2,9 @@ using System.Text.RegularExpressions;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.TextCleaning;
+using Aml.Infra.PartiesAndLists.Txt;
 using static Aml.Infra.Cases.Txt.SubjectFields;
 using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
-using static Aml.Infra.PartiesAndLists.Txt.ExportValues;
 
 namespace Aml.Infra.Cases.Txt;
 
@@ -58,27 +58,21 @@ internal static partial class RelatedPartyReader
     {
         var (fields, blockFinding) = SubjectBlock(ReadKeyValueLines(lines), referenceNumber);
         var firstByKey = fields.GroupBy(f => f.Key).ToDictionary(g => g.Key, g => g.First().Value);
-        string? RawValue(string key) => firstByKey.GetValueOrDefault(key);
-        string? Value(string key) => SourceValues.NullIfPlaceholder(RawValue(key));
+        List<string> findings = [.. new[] { blockFinding }.OfType<string>(),
+            .. MissingFieldFindings(RelatedPartyFields.Select(k => (k, firstByKey.ContainsKey(k), firstByKey.GetValueOrDefault(k)))),
+            .. MissingFieldFindings(OptionalRelatedPartyFields.Where(firstByKey.ContainsKey).Select(k => (k, true, firstByKey[k])))];
+        ExportField Field(string key) => new(key, firstByKey.GetValueOrDefault(key), findings);
 
-        var findings = new[] { blockFinding }.OfType<string>().Concat(MissingFieldFindings(RelatedPartyFields.Select(k => (k, firstByKey.ContainsKey(k), RawValue(k))))).ToList();
-        findings.AddRange(MissingFieldFindings(OptionalRelatedPartyFields.Where(firstByKey.ContainsKey).Select(f => (f, true, RawValue(f)))));
-        var addresses = fields
-            .Where(f => f.Value is not null && AddressKey().IsMatch(f.Key))
-            .Select(f =>
-            {
-                var role = AddressKey().Match(f.Key).Groups[1].Value;
-                return MakeAddress(role, f.Value!, RawValue(role + CountryHeadingSuffix), findings);
-            })
-            .ToList();
-        var dob = Date("出生日期", Value("出生日期"), findings);
-        var partyType = Value("類型");
+        var addresses = fields.Where(f => f.Value is not null && AddressKey().IsMatch(f.Key))
+            .Select(f => (Role: AddressKey().Match(f.Key).Groups[1].Value, Raw: f.Value!))
+            .Select(a => MakeAddress(a.Role, a.Raw, Field(a.Role + CountryHeadingSuffix))).ToList();
+        var dob = Date(Field("出生日期"));
+        var (partyType, documentType) = (Field("類型").Value, Field("證件種類").Value);
 
         return new ScreenedSubject(
-            SubjectRole.RelatedParty, relationship, new[] { Name("姓名/名稱", Value("姓名/名稱"), findings) }.OfType<string>().ToList(),
-            ReadGender(RawValue("性別"), findings), dob,
-            ReadCountries("國籍", RawValue("國籍"), findings, strict: true),
-            ReadDocument(DocumentType(Value("證件種類"), partyType), RawValue("證件號碼"), RawValue("發照地"), "發照地", findings, Value("證件種類")),
+            SubjectRole.RelatedParty, relationship, new[] { Name(Field("姓名/名稱")) }.OfType<string>().ToList(),
+            Field("性別").ReadGender(), dob, Field("國籍").ReadCountries(strict: true),
+            Field("證件號碼").ReadDocument(DocumentType(documentType, partyType), Field("發照地").ReadIssuingCountry(), documentType),
             referenceNumber, null, null, Dedupe(addresses, out var dup), AddressFindings(addresses, dup, findings), PartyType: partyType);
     }
 

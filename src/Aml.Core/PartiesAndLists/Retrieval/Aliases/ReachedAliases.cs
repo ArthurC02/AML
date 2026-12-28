@@ -1,21 +1,13 @@
 using Aml.Core.PartiesAndLists.Retrieval.Terms;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Core.PartiesAndLists.Retrieval.Aliases;
 
-internal ref struct ReachedAliases
+internal sealed class ReachedAliases(AliasProfiles profiles, HashSet<int> tiered) : IDisposable
 {
-    private readonly Span<bool> _seen;
-    private readonly Span<int> _reached;
-    private readonly HashSet<int> _tiered;
-    private readonly AliasProfiles _profiles;
+    private readonly PooledArray<bool> _seen = new(profiles.Aliases.Length, clear: true);
 
-    public ReachedAliases(Span<bool> seen, Span<int> reached, HashSet<int> tiered, AliasProfiles profiles)
-    {
-        _seen = seen;
-        _reached = reached;
-        _tiered = tiered;
-        _profiles = profiles;
-    }
+    public PooledArray<int> Aliases { get; } = new(profiles.Aliases.Length);
 
     public int Count { get; private set; }
 
@@ -26,13 +18,21 @@ internal ref struct ReachedAliases
 
     private void AddPosting(ReadOnlySpan<int> aliases)
     {
-        foreach (var at in aliases) Add(at);
+        var seen = _seen.Span;
+        var reached = Aliases.Span;
+        foreach (var at in aliases) Add(at, seen, reached);
     }
 
-    private void Add(int at)
+    private void Add(int at, Span<bool> seen, Span<int> reached)
     {
-        if (_seen[at] || _tiered.Contains(_profiles.ProfileOf(at))) return;
-        _seen[at] = true;
-        _reached[Count++] = at;
+        if (seen[at] || tiered.Contains(profiles.ProfileOf(at))) return;
+        seen[at] = true;
+        reached[Count++] = at;
+    }
+
+    public void Dispose()
+    {
+        _seen.Dispose();
+        Aliases.Dispose();
     }
 }

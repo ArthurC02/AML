@@ -55,7 +55,7 @@ public sealed class ListService(IListStore lists, IProfileExports exports, TimeP
         var imported = new List<ProfileImport>();
         foreach (var (id, content) in accepted)
         {
-            var (current, changed) = await lists.CaptureAsync(id, Hash(content), content, clock.GetUtcNow(), ct).ConfigureAwait(false);
+            var (current, changed) = await lists.CaptureAsync(new(id, Hash(content), content), clock.GetUtcNow(), ct).ConfigureAwait(false);
             imported.Add(new ProfileImport(current.ProfileId, ProfileKey.Of(current.ProfileId), current.Version, changed));
         }
         return new ImportReport(imported, rejected, encodingFallback ?? []);

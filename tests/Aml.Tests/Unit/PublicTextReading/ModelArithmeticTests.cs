@@ -5,36 +5,39 @@ using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-[Unit(typeof(NerReader), typeof(NerTags), typeof(DocumentRoles), typeof(QueryAnchors), typeof(MentionContexts), typeof(OnnxStageEmbedding),
-    typeof(OnnxStageClassifier))]
+[Unit(typeof(WindowSums), typeof(NerTags), typeof(DocumentRoles), typeof(QueryAnchors), typeof(MentionContexts), typeof(OnnxStageEmbedding),
+    typeof(StageEvidence))]
 public class ModelArithmeticTests
 {
     [Fact]
     public void A_windows_states_add_to_the_rows_of_the_tokens_it_holds_after_its_classification_token()
     {
-        var hidden = new float[4, 2];
+        var sums = new WindowSums(4, 1, 2);
         float[] states = [9, 9, 1, 2, 3, 4, 9, 9];
 
-        NerReader.AddWindowStates(hidden, states, 1, 3, 4, 2);
-        NerReader.AddWindowStates(hidden, states, 1, 3, 4, 2);
+        sums.Add((1, 3), new float[4], states);
+        sums.Add((1, 3), new float[4], states);
 
-        Assert.Equal(new float[] { 0, 0, 2, 4, 6, 8, 0, 0 }, hidden.Cast<float>());
+        Assert.Equal(new float[] { 0, 0, 2, 4, 6, 8, 0, 0 }, sums.Hidden.Cast<float>());
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void States_of_another_size_than_the_window_are_refused(bool missing) =>
-        Assert.Throws<InvalidDataException>(() => NerReader.AddWindowStates(new float[4, 2], missing ? null : new float[7], 1, 3, 4, 2));
+        Assert.Throws<InvalidDataException>(() => new WindowSums(4, 1, 2).Add((1, 3), new float[4], missing ? null : new float[7]));
 
     [Fact]
-    public void Each_row_is_divided_by_its_windows_up_to_the_columns_given()
+    public void Each_tokens_probabilities_and_states_are_their_means_over_the_windows_that_hold_it()
     {
-        var sums = new float[,] { { 2, 4, 9 }, { 3, 6, 9 } };
+        var sums = new WindowSums(2, 2, 1);
+        sums.Add((0, 2), [9, 9, 0, 0, MathF.Log(3), 0, 9, 9], [9, 2, 3, 9]);
+        sums.Add((1, 2), [9, 9, 0, 0, 9, 9], [9, 5, 9]);
 
-        NerReader.Average(sums, [2, 3], 2, 2);
+        sums.Average();
 
-        Assert.Equal(new float[] { 1, 2, 9, 1, 2, 9 }, sums.Cast<float>());
+        Assert.Equal([0.5f, 0.5f, 0.625f, 0.375f], sums.Probabilities.Cast<float>(), (a, b) => MathF.Abs(a - b) < 1e-6);
+        Assert.Equal(new float[] { 2, 4 }, sums.Hidden.Cast<float>());
     }
 
     [Theory]
@@ -60,22 +63,22 @@ public class ModelArithmeticTests
     [Fact]
     public void A_mentions_features_are_the_means_of_its_tokens_hidden_states_O_and_role_probabilities()
     {
-        var features = new float[2, 2, 3];
         var hidden = new float[,] { { 2 }, { 4 }, { 8 } };
         var probabilities = new float[,] { { 0.5f, 0.25f, 0.25f }, { 1, 0, 0 }, { 0, 1, 0 } };
 
-        DocumentRoles.AddMentionFeatures(features, 1, 0, (0, 2), new(hidden, probabilities, Roles: 1));
+        var (features, mask) = DocumentRoles.Inputs([[(2, 3), (1, 2)], [(0, 2)]], new([], probabilities, hidden));
 
-        Assert.Equal(new float[] { 0, 0, 0, 0, 0, 0, 3, 0.75f, 0.25f, 0, 0, 0 }, features.Cast<float>());
+        Assert.Equal(new float[] { 8, 0, 1, 4, 1, 0, 3, 0.75f, 0.25f, 0, 0, 0 }, features.ToArray());
+        Assert.Equal(new float[] { 1, 1, 1, 0 }, mask.ToArray());
     }
 
     [Fact]
     public void A_role_bias_reweights_the_mentions_tokens_B_and_I_and_leaves_the_others()
     {
         var probabilities = new float[,] { { 0.5f, 0.25f, 0.25f }, { 0.2f, 0.3f, 0.5f } };
-        float[] biases = [9, 9, 0, MathF.Log(2)];
+        float[] bias = [0, MathF.Log(2)];
 
-        DocumentRoles.ApplyRoleBias(probabilities, (0, 1), biases, 1, new float[3]);
+        DocumentRoles.ApplyRoleBias(probabilities, (0, 1), bias);
 
         Assert.All(new[] { probabilities[0, 0], probabilities[0, 1], probabilities[0, 2] }, p => Assert.Equal(1 / 3f, p, 6));
         Assert.Equal((0.2f, 0.3f, 0.5f), (probabilities[1, 0], probabilities[1, 1], probabilities[1, 2]));
@@ -106,7 +109,7 @@ public class ModelArithmeticTests
     {
         var flags = new float[4, 3];
 
-        QueryAnchors.MarkAnchors(flags, [(0, 1), (7, 8), (14, 15)], 7, 13);
+        QueryAnchors.MarkAnchors(flags, [(0, 1), (7, 8), (14, 15)], (7, 13));
 
         Assert.Equal(new float[] { 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1 }, flags.Cast<float>());
     }
@@ -167,5 +170,5 @@ public class ModelArithmeticTests
     [InlineData(new[] { 2, 3, 3, 3, 3 }, 12, new[] { 0, 1, 3, 4 })]
     [InlineData(new[] { 30, 1 }, 20, new[] { 0 })]
     public void Over_the_budget_the_head_the_pieces_up_to_60_percent_and_the_last_that_fit_are_kept(int[] lengths, int budget, int[] kept) =>
-        Assert.Equal(kept, OnnxStageClassifier.WithinBudget([.. lengths], budget));
+        Assert.Equal(kept, StageEvidence.WithinBudget([.. lengths], budget));
 }

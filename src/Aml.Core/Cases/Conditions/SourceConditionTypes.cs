@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Stages;
 
 namespace Aml.Core.Cases.Conditions;
@@ -10,6 +11,8 @@ public enum ConditionStatus { Hit, NotHit, Unknown }
 public enum ConditionBasis { Flag, CategoryMapping, Unmapped, DocumentReading, PageJudgment }
 
 public enum AmlRelevance { Uncertain, Unrelated }
+
+public sealed record ListedProfile(SourceProfile Profile, bool IsRca, ListFlags Flags);
 
 public sealed record SourceCondition(
     [property: Description("名單類型")] ListType Type,

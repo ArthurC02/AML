@@ -55,15 +55,15 @@ public class SearchRulesTests
     [InlineData("「site:example.com」 張文華", "「site:example.com」 張文華", "FORM_REFUSED")]
     [InlineData("Chang OR 1234", "Chang OR 1234", "FORM_REFUSED")]
     public void Invisible_characters_and_the_pipe_are_removed_before_a_form_is_checked(string name, string form, string outcome) =>
-        Assert.Equal(Both(form, outcome), SearchQueries.Build([name], false, 10).Select(q => $"{q.Text}|{EnumCodes.Code(q.Outcome)}"));
+        Assert.Equal(Both(form, outcome), SearchQueries.Build([name], SearchQueries.ListsFor(legalPerson: false), 10).Select(q => $"{q.Text}|{EnumCodes.Code(q.Outcome)}"));
 
     [Fact]
     public void A_name_of_invisible_characters_alone_is_no_form() =>
-        Assert.Empty(SearchQueries.Build(["\x200B"], false, 10));
+        Assert.Empty(SearchQueries.Build(["\x200B"], SearchQueries.ListsFor(legalPerson: false), 10));
 
     [Fact]
     public void An_orphan_surrogate_is_removed() =>
-        Assert.Equal(Both("王大明", "SENT"), SearchQueries.Build(["王" + (char)0xD800 + "大明"], false, 10).Select(q => $"{q.Text}|{EnumCodes.Code(q.Outcome)}"));
+        Assert.Equal(Both("王大明", "SENT"), SearchQueries.Build(["王" + (char)0xD800 + "大明"], SearchQueries.ListsFor(legalPerson: false), 10).Select(q => $"{q.Text}|{EnumCodes.Code(q.Outcome)}"));
 
     [Theory]
     [InlineData("Wang OR Lee", "Wang OR Lee", "FORM_REFUSED")]
@@ -100,7 +100,7 @@ public class SearchRulesTests
         Assert.Equal(Both(form, outcome), Built(name, false));
 
     private static IEnumerable<string> Built(string names, bool legalPerson, int maxQueries = 10) =>
-        SearchQueries.Build(names.Split('|'), legalPerson, maxQueries).Select(q => $"{q.Text}|{EnumCodes.Code(q.Outcome)}");
+        SearchQueries.Build(names.Split('|'), SearchQueries.ListsFor(legalPerson), maxQueries).Select(q => $"{q.Text}|{EnumCodes.Code(q.Outcome)}");
 
     [Theory]
     [InlineData(-1, 0)]
@@ -117,8 +117,8 @@ public class SearchRulesTests
     public void Another_profile_s_keyword_lists_replace_taiwan_s()
     {
         KeywordList[] lists = [new("A", ["詐欺罪"]), new("B", ["法人"], LegalPersonOnly: true)];
-        Assert.Equal([("\"山田太郎\" (詐欺罪)", "A")], SearchQueries.Build(["山田太郎"], false, 4, lists).Select(q => (q.Text, q.KeywordList)));
-        Assert.Equal(["A", "B"], SearchQueries.Build(["山田商事"], true, 4, lists).Select(q => q.KeywordList));
+        Assert.Equal([("\"山田太郎\" (詐欺罪)", "A")], SearchQueries.Build(["山田太郎"], SearchQueries.ListsFor(false, lists), 4).Select(q => (q.Text, q.KeywordList)));
+        Assert.Equal(["A", "B"], SearchQueries.Build(["山田商事"], SearchQueries.ListsFor(true, lists), 4).Select(q => q.KeywordList));
     }
 
     [Theory]

@@ -29,6 +29,47 @@ public class RealShapeSetTests
             new[] { plain, dated, notes, births }.Select(n => SyntheticCaseGenerator.Digest([.. cases.Take(n).Select(c => c.Case)])));
     }
 
+    private static readonly Dictionary<string, (int, int)> PairsAndHintsPerKind = new()
+    {
+        ["plain"] = (20, 0),
+        ["dated-role:ChildDirector"] = (4, 4),
+        ["dated-role:ChildDefendant"] = (2, 2),
+        ["dated-role:ChildVictim"] = (2, 0),
+        ["dated-role:ChildJudge"] = (2, 0),
+        ["dated-role:AdultDirector"] = (2, 0),
+        ["notes-event:ChargedAtThree"] = (1, 1),
+        ["notes-event:ActsBeforeBirth"] = (1, 1),
+        ["notes-event:ConvictedAtTen"] = (1, 1),
+        ["notes-event:RelativeConviction"] = (1, 0),
+        ["notes-event:CompanyFounded"] = (1, 0),
+        ["notes-event:ReviewDate"] = (1, 0),
+        ["notes-event:PersonsBirth"] = (1, 0),
+        ["notes-event:LawByYear"] = (1, 0),
+        ["notes-event:ThirtyAtEvent"] = (1, 0),
+        ["notes-event:FifteenAtEvent"] = (1, 0),
+        ["notes-event:LaterEventOnly"] = (1, 0),
+        ["notes-event:NoDates"] = (1, 0),
+        ["notes-birth:FarFullDate"] = (1, 0),
+        ["notes-birth:FarYear"] = (1, 0),
+        ["notes-birth:LabelForm"] = (1, 0),
+        ["notes-birth:BornLater"] = (1, 0),
+        ["notes-birth:OwnBirthDate"] = (1, 0),
+        ["notes-birth:RelativeBirth"] = (1, 0),
+        ["notes-birth:RelativeLabelLine"] = (1, 0),
+        ["notes-birth:PronounAfterRelative"] = (1, 0),
+        ["notes-birth:Namesake"] = (1, 0),
+        ["notes-birth:YearTypo"] = (1, 0),
+        ["notes-birth:FarAndNear"] = (1, 0),
+        ["notes-birth:DifferentNamesake"] = (1, 0),
+        ["notes-birth:FatherWithHonorific"] = (1, 0),
+        ["notes-birth:LongerName"] = (1, 0),
+        ["death-opening:DiedYearsBefore"] = (1, 0),
+        ["death-opening:DiedYearBefore"] = (1, 0),
+        ["death-opening:DiedAfterOpening"] = (1, 0),
+        ["death-opening:DeceasedWithoutDate"] = (1, 0),
+        ["death-opening:DiedOpeningYear"] = (1, 0),
+    };
+
     [Fact]
     public void A_child_customer_against_a_namesake_a_dated_item_reads_as_a_sentenced_director_or_a_defendant_is_hinted_not_concluded()
     {
@@ -44,46 +85,7 @@ public class RealShapeSetTests
             noMatch.Select(o => (o.Hit!.Identity.HardConflict!, o.Truth.SamePerson, KindOf(o))).OrderBy(x => x.Item1, StringComparer.Ordinal).ThenBy(x => x.Item3, StringComparer.Ordinal));
         var byKind = outcomes.GroupBy(KindOf).ToDictionary(g => g.Key, g => (g.Count(), g.Count(Hinted)));
         Assert.DoesNotContain(outcomes, o => o.Truth.SamePerson && Hinted(o));
-        Assert.Equal(new Dictionary<string, (int, int)>
-        {
-            ["plain"] = (20, 0),
-            ["dated-role:ChildDirector"] = (4, 4),
-            ["dated-role:ChildDefendant"] = (2, 2),
-            ["dated-role:ChildVictim"] = (2, 0),
-            ["dated-role:ChildJudge"] = (2, 0),
-            ["dated-role:AdultDirector"] = (2, 0),
-            ["notes-event:ChargedAtThree"] = (1, 1),
-            ["notes-event:ActsBeforeBirth"] = (1, 1),
-            ["notes-event:ConvictedAtTen"] = (1, 1),
-            ["notes-event:RelativeConviction"] = (1, 0),
-            ["notes-event:CompanyFounded"] = (1, 0),
-            ["notes-event:ReviewDate"] = (1, 0),
-            ["notes-event:PersonsBirth"] = (1, 0),
-            ["notes-event:LawByYear"] = (1, 0),
-            ["notes-event:ThirtyAtEvent"] = (1, 0),
-            ["notes-event:FifteenAtEvent"] = (1, 0),
-            ["notes-event:LaterEventOnly"] = (1, 0),
-            ["notes-event:NoDates"] = (1, 0),
-            ["notes-birth:FarFullDate"] = (1, 0),
-            ["notes-birth:FarYear"] = (1, 0),
-            ["notes-birth:LabelForm"] = (1, 0),
-            ["notes-birth:BornLater"] = (1, 0),
-            ["notes-birth:OwnBirthDate"] = (1, 0),
-            ["notes-birth:RelativeBirth"] = (1, 0),
-            ["notes-birth:RelativeLabelLine"] = (1, 0),
-            ["notes-birth:PronounAfterRelative"] = (1, 0),
-            ["notes-birth:Namesake"] = (1, 0),
-            ["notes-birth:YearTypo"] = (1, 0),
-            ["notes-birth:FarAndNear"] = (1, 0),
-            ["notes-birth:DifferentNamesake"] = (1, 0),
-            ["notes-birth:FatherWithHonorific"] = (1, 0),
-            ["notes-birth:LongerName"] = (1, 0),
-            ["death-opening:DiedYearsBefore"] = (1, 0),
-            ["death-opening:DiedYearBefore"] = (1, 0),
-            ["death-opening:DiedAfterOpening"] = (1, 0),
-            ["death-opening:DeceasedWithoutDate"] = (1, 0),
-            ["death-opening:DiedOpeningYear"] = (1, 0),
-        }, byKind);
+        Assert.Equal(PairsAndHintsPerKind, byKind);
     }
 
     [Fact]

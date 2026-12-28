@@ -5,19 +5,18 @@ namespace Aml.Core.PublicTextReading.Stages.Forms;
 
 internal static class ReportForm
 {
-    internal static SentenceScope Scope(string news, int start, int length, IReadOnlyList<string> names, bool bystander)
+    internal static SentenceScope Scope(string sentence, IReadOnlyList<string> names, bool bystander)
     {
-        var sentence = news.Substring(start, length);
         var own = SentenceText.MentionsAnyName(sentence, names);
         return new(sentence, own, own || !bystander);
     }
 
-    internal static IEnumerable<(string Read, string Clause)> Clauses(string news, int start, int length)
+    internal static IEnumerable<(string Read, string Clause)> Clauses(string sentence)
     {
         string? pronounced = null;
-        foreach (var (at, size) in SentenceText.Spans(news, start, length, SentenceText.ClauseEnds))
+        foreach (var (at, size) in SentenceText.Spans(sentence, SentenceText.ClauseEnds))
         {
-            var clause = news.Substring(at, size);
+            var clause = sentence.Substring(at, size);
             yield return (pronounced + clause, clause);
             pronounced = clause.EndsWith(StageGlossary.Pronounced, StringComparison.Ordinal) ? clause : null;
         }

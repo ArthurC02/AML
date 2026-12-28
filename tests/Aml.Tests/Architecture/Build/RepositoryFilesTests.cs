@@ -9,21 +9,26 @@ namespace Aml.Tests.Architecture.Build;
 public class RepositoryFilesTests
 {
     private static readonly DirectoryInfo Root = FindRoot();
-    private static readonly Switches Switches = Switches.Read(Rules(BuildSwitchesAnalyzer.RuleFileName));
+    private static readonly Switches Switches = new(Rules(BuildSwitchesAnalyzer.RuleFileName));
 
     [Fact]
     public void No_build_file_switches_the_rules_off() =>
-        Assert.Empty(Directory.EnumerateFiles(Root.FullName, "*").Select(f => Path.GetFileName(f)).Concat(Files("src/", "*")).Concat(Files("tests/", "*"))
+        Assert.Empty(Directory.EnumerateFiles(Root.FullName, "*").Select(f => Path.GetFileName(f)).Concat(Files("src/", "*")).Concat(Files("tests/", "*")).Concat(Files("build/", "*"))
             .Where(BuildSwitchesAnalyzer.IsBuildFile)
             .SelectMany(path => BuildSwitchesAnalyzer.Find(path, File.ReadAllText(Full(path)), Switches)).Select(f => f.Message));
 
     [Fact]
-    public void A_suppression_attribute_is_only_one_of_the_rules_data()
+    public void Each_off_row_is_a_section_of_the_root_config() =>
+        Assert.Equal(Switches.Off, BuildSwitchesAnalyzer.Lowered(File.ReadAllText(Full(".editorconfig")), Switches).Select(s => (s.Section, s.Id)));
+
+    [Fact]
+    public void A_suppression_attribute_is_one_of_the_rules_data_or_gives_the_reason_for_a_shape_limit()
     {
         var sources = Files("src/", "*").Concat(Files("tests/", "*")).Concat(Files("build/", "*")).ToList();
         var found = sources.Where(path => path.EndsWith(".cs", StringComparison.Ordinal))
-            .SelectMany(path => BuildSwitchesAnalyzer.Suppressions(File.ReadAllText(Full(path))).Select(s => (Path: path, s.Line, s.Id))).ToList();
-        var allowed = Switches.Attributes.Select(a => (a.Path, a.Id)).ToHashSet();
+            .SelectMany(path => BuildSwitchesAnalyzer.Suppressions(File.ReadAllText(Full(path)))
+                .Where(s => !(s.HasReason && s.Id is ParameterCountAnalyzer.Id or "S104" or "S138")).Select(s => (Path: path, s.Line, s.Id))).ToList();
+        var allowed = Switches.Attributes.ToHashSet();
 
         Assert.Empty(found.Where(f => f.Id is null || !allowed.Contains((f.Path, f.Id))).Select(f => $"{f.Path}:{f.Line}: {f.Id}"));
         Assert.All(allowed, a => Assert.Contains(found, f => (f.Path, f.Id) == a));

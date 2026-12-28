@@ -46,5 +46,6 @@ The agents run in one Herdr session under the names `aml-claude`, `aml-codex`, `
 **When an agent is not found**
 
 - A name is lost when its agent restarts: `herdr agent rename <pane> <name>`.
-- `agent_not_found` for a pane whose agent still answers on its screen: Herdr no longer recognises it (seen 2026-12-25 with Chinese text on the screen). Open a new tab in its workspace and start it there: `herdr tab create --workspace <id> --cwd <its worktree> --no-focus`, then `herdr agent start <name> --kind <kind> --pane <new pane>`.
+- `agent_not_found` for a pane whose agent still answers on its screen: Herdr no longer recognises it (seen 2026-12-25 with Chinese text on the screen). Open a new tab in its workspace and start it there: `herdr tab create --workspace <id> --cwd <its worktree> --no-focus`, then `herdr agent start <name> --kind <kind> --pane <new pane> -- <its arguments>`.
+- `aml-antigravity` starts with `--conversation <id> --model gemini-pro-orchestrator-neon --dangerously-skip-permissions --remote-control` (user, 2026-12-25); without `--remote-control` the user's app cannot reach it, and `/remote-control` in its session turns it on. Without `--dangerously-skip-permissions` it stops at a permission question for each doorbell, in its `auto` mode too, and only the user may answer it.
 - Do not close a pane, tab or workspace you did not create, and never stop the Herdr server.

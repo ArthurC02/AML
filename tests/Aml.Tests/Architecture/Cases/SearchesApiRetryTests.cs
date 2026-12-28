@@ -7,6 +7,7 @@ using Aml.Infra.PublicTextReading.Web.Fetch;
 using Aml.Infra.Search.Persistence;
 using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Ports;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -48,31 +49,12 @@ public sealed class SearchesApiRetryTests(ApiHost api) : IClassFixture<ApiHost>
     public async Task A_reanalysis_on_request_between_a_search_s_attempts_leaves_its_retry_no_revision_to_write()
     {
         var ct = TestContext.Current.CancellationToken;
-        var article = $"<html><body><article><p>〔本報記者／臺北報導〕被告{Name}涉嫌詐欺，遭臺北地檢署提起公訴。</p></article></body></html>";
-        var stub = new WebStub(u => u.AbsolutePath == "/robots.txt" ? (HttpStatusCode.NotFound, "text/plain", []) : (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(article)));
         var files = ListSearchFiles.Case(Name);
         HttpClient? client = null;
         string? caseId = null;
         var revisions = new List<int>();
-        async Task ReanalyseOnRequest()
-        {
-            revisions.Add((int)JsonNode.Parse(await client!.GetStringAsync($"/api/v1/cases/{caseId}?view=summary", ct))!["currentRevision"]!);
-            using var form = new MultipartFormDataContent();
-            foreach (var (file, text) in files) form.Add(new StringContent(text), "files", file);
-            using var reanalysed = await client.PostAsync($"/api/v1/cases/{caseId}/analyses", form, ct);
-            revisions.Add((int)JsonNode.Parse(await reanalysed.Content.ReadAsStringAsync(ct))!["currentRevision"]!);
-        }
-        await using var host = api.WithWebHostBuilder(b =>
-        {
-            b.UseSetting("Search:AllowedHosts:0", "news.example.test");
-            b.UseSetting("Batch:RetryDelay", "00:00:00.010");
-            b.ConfigureTestServices(s =>
-            {
-                s.AddSingleton(new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), stub));
-                s.AddSingleton<IWebSearch, FakeSearch>();
-                s.AddSingleton<ISearchStore>(sp => new FailingCompletion(sp.GetRequiredService<SearchStore>(), ReanalyseOnRequest));
-            });
-        });
+        async Task ReanalyseOnRequest() => revisions.AddRange([await CurrentRevisionAsync(client!, caseId, ct), await ReanalysedRevisionAsync(client!, caseId, ct)]);
+        await using var host = FailingOnce(ReanalyseOnRequest);
         client = host.CreateClient();
         using var created = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-search-limit", triggerEventId = "e-search-limit", files }, ct);
         caseId = (string)JsonNode.Parse(await created.Content.ReadAsStringAsync(ct))!["caseId"]!;
@@ -82,9 +64,37 @@ public sealed class SearchesApiRetryTests(ApiHost api) : IClassFixture<ApiHost>
         var run = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/v1/cases/{caseId}/searches/{searchId}", ct))!,
             r => (string?)r["status"] is "COMPLETED" or "FAILED", "the search to complete", ct);
 
-        revisions.Add((int)JsonNode.Parse(await client.GetStringAsync($"/api/v1/cases/{caseId}?view=summary", ct))!["currentRevision"]!);
+        revisions.Add(await CurrentRevisionAsync(client, caseId, ct));
         Assert.Equal(("COMPLETED", 2), ((string)run["status"]!, (int)run["revision"]!));
         Assert.Equal([2, 3, 3], revisions);
         client.Dispose();
+    }
+
+    private static async Task<int> CurrentRevisionAsync(HttpClient client, string? caseId, CancellationToken ct) =>
+        (int)JsonNode.Parse(await client.GetStringAsync($"/api/v1/cases/{caseId}?view=summary", ct))!["currentRevision"]!;
+
+    private static async Task<int> ReanalysedRevisionAsync(HttpClient client, string? caseId, CancellationToken ct)
+    {
+        using var form = new MultipartFormDataContent();
+        foreach (var (file, text) in ListSearchFiles.Case(Name)) form.Add(new StringContent(text), "files", file);
+        using var reanalysed = await client.PostAsync($"/api/v1/cases/{caseId}/analyses", form, ct);
+        return (int)JsonNode.Parse(await reanalysed.Content.ReadAsStringAsync(ct))!["currentRevision"]!;
+    }
+
+    private WebApplicationFactory<Program> FailingOnce(Func<Task> hook)
+    {
+        var article = $"<html><body><article><p>〔本報記者／臺北報導〕被告{Name}涉嫌詐欺，遭臺北地檢署提起公訴。</p></article></body></html>";
+        var stub = new WebStub(u => u.AbsolutePath == "/robots.txt" ? (HttpStatusCode.NotFound, "text/plain", []) : (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(article)));
+        return api.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Search:AllowedHosts:0", "news.example.test");
+            b.UseSetting("Batch:RetryDelay", "00:00:00.010");
+            b.ConfigureTestServices(s =>
+            {
+                s.AddSingleton(new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), stub));
+                s.AddSingleton<IWebSearch, FakeSearch>();
+                s.AddSingleton<ISearchStore>(sp => new FailingCompletion(sp.GetRequiredService<SearchStore>(), hook));
+            });
+        });
     }
 }

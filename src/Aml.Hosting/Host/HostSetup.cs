@@ -21,6 +21,8 @@ using OpenTelemetry.Trace;
 
 namespace Aml.Hosting.Host;
 
+public sealed record ServiceHost(string Name, ProblemCodeTexts CodeTexts, bool KnowsRequestsById);
+
 public static class HostSetup
 {
     private const int BytesPerMegabyte = 1024 * 1024;
@@ -32,25 +34,24 @@ public static class HostSetup
     public static string AppVersion { get; } =
         Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
 
-    public static void AddHostDefaults(this WebApplicationBuilder builder, string serviceName, ProblemCodeTexts codeTexts, bool echoRequestPath = true,
-        bool recordRequestId = false)
+    public static void AddHostDefaults(this WebApplicationBuilder builder, ServiceHost host)
     {
         builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = builder.Configuration.GetValue<long?>("Api:MaxRequestBytes") ?? DefaultMaxRequestBytes);
         RequestLineLogging.Silence(builder.Logging);
         builder.Services.AddOpenApi(o => o.AddSchemaTransformer(DescribeSchema).AddDocumentTransformer((document, _, _) =>
         {
             NullableItems.Apply(document);
-            if (recordRequestId) DeclareRequestId(document);
+            if (host.KnowsRequestsById) DeclareRequestId(document);
             return Task.CompletedTask;
         }).CreateSchemaReferenceId = t => AmlJson.WritesAsString(t.Type) ? null : OpenApiOptions.CreateDefaultSchemaReferenceId(t));
-        builder.Services.AddCodedProblemDetails(codeTexts, echoRequestPath);
+        builder.Services.AddCodedProblemDetails(host);
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.ConfigureHttpJsonOptions(o =>
         {
             foreach (var c in AmlJson.Options.Converters) o.SerializerOptions.Converters.Add(c);
             o.SerializerOptions.TypeInfoResolver = o.SerializerOptions.TypeInfoResolver?.WithAddedModifier(AmlJson.CoreMembers);
         });
-        AddTelemetry(builder, serviceName, echoRequestPath, recordRequestId);
+        AddTelemetry(builder, host);
     }
 
     private const string RequestIdParameter = "RequestId";
@@ -90,15 +91,16 @@ public static class HostSetup
         (value.Items as OpenApiSchema ?? value).Enum = [.. allowed.Values.Select(v => (JsonNode)JsonValue.Create((string)v!))];
     }
 
-    private static void AddTelemetry(WebApplicationBuilder builder, string serviceName, bool echoRequestPath, bool recordRequestId)
+    private static void AddTelemetry(WebApplicationBuilder builder, ServiceHost host)
     {
         var otel = builder.Services.AddOpenTelemetry()
-            .ConfigureResource(r => r.AddService(serviceName))
+            .ConfigureResource(r => r.AddService(host.Name))
             .WithTracing(t => t.AddAspNetCoreInstrumentation(o => o.EnrichWithHttpRequest = (activity, request) =>
             {
                 activity.SetTag("url.query", null);
-                if (!echoRequestPath) activity.SetTag("url.path", null);
-                if (recordRequestId) activity.SetTag(PlatformRequestIds.Tag, RequestLineLogging.RequestId(request));
+                if (!host.KnowsRequestsById) return;
+                activity.SetTag("url.path", null);
+                activity.SetTag(PlatformRequestIds.Tag, RequestLineLogging.RequestId(request));
             }).AddSource(AmlTelemetry.Name))
             .WithMetrics(m => m.AddAspNetCoreInstrumentation().AddMeter(AmlTelemetry.Name))
             .WithLogging();

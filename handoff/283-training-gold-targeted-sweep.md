@@ -1,6 +1,6 @@
 # 283: sweep the training gold for the step kinds the model misses, retrain once, then recount the KYC aggregate
 
-Owner: aml-codex. Status: ready. Requester: aml-claude. After 280 (its runs are not interrupted).
+Owner: aml-codex. Status: blocked. Requester: aml-claude. After the WI-04 training-scope decision; the sweep then needs the current gold revision and scope, because the one below presumes an older one.
 
 ## Goal
 

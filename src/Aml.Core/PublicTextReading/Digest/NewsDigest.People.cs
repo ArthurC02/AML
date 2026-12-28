@@ -16,9 +16,10 @@ public static partial class NewsDigests
         foreach (var name in NewsNames.OtherNames(text).Distinct(StringComparer.Ordinal).Take(MaxPeople))
         {
             var profile = names.Contains(name, StringComparer.OrdinalIgnoreCase);
-            NameOccurrences.AddAll(found, text, name, profile ? ProfileKey : name, profile ? shown ?? name : name, profile ? NewsMatch.ProfileName : NewsMatch.OtherPerson);
+            var (key, written, match) = profile ? (ProfileKey, shown ?? name, NewsMatch.ProfileName) : (name, name, NewsMatch.OtherPerson);
+            found.AddRange(NameOccurrences.Of(text, name).Take(Mention.MaxPerName).Select(at => new Mention(at, name.Length, key, written, match, null)));
         }
-        foreach (var m in NativeNameForms.Anonymised().Matches(text).TakeWhile(_ => found.Count < MaxFound)) AnonymisedForms.AddAnonymous(found, text, m, surnames);
+        found.AddRange(NativeNameForms.Anonymised().Matches(text).Select(m => AnonymisedForms.Anonymous(text, m, surnames)).OfType<Mention>().Take(MaxFound - found.Count));
         return AnonymisedForms.LinkAliases(OnePerPlace(text, found));
     }
 

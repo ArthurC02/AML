@@ -4,9 +4,23 @@ using System.Text.RegularExpressions;
 
 namespace Aml.Infra.PublicTextReading.Ollama;
 
-internal static partial class OllamaChat
+internal sealed record TokenLimits(int Context, int Answer)
 {
-    internal static async Task<string> PostAsync(HttpClient http, JsonObject body, TimeSpan timeout, string timeoutMessage, CancellationToken ct)
+    public static readonly TokenLimits Standard = new(24576, 4096);
+}
+
+internal sealed partial class OllamaChat(HttpClient http, string model)
+{
+    internal string Post(JsonObject body, CancellationToken limit)
+    {
+        using var request = Request(body);
+        using var response = http.Send(request, limit);
+        response.EnsureSuccessStatusCode();
+        using var reader = new StreamReader(response.Content.ReadAsStream(limit));
+        return reader.ReadToEnd();
+    }
+
+    internal async Task<string> PostAsync(JsonObject body, TimeSpan timeout, string timeoutMessage, CancellationToken ct)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(timeout);
@@ -24,7 +38,7 @@ internal static partial class OllamaChat
         }
     }
 
-    internal static HttpRequestMessage Request(JsonObject body) => new(HttpMethod.Post, "api/chat")
+    private static HttpRequestMessage Request(JsonObject body) => new(HttpMethod.Post, "api/chat")
     {
         Content = new StringContent(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json"),
     };
@@ -44,13 +58,13 @@ internal static partial class OllamaChat
 
     internal static InvalidDataException UnreadableReply() => new("The language model's reply cannot be read");
 
-    internal static JsonObject Body(string model, string prompt, JsonObject schema, int contextTokens = 24576, int answerTokens = 4096) => new()
+    internal JsonObject Body(string prompt, JsonObject schema, TokenLimits limits) => new()
     {
         ["model"] = model,
         ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = prompt }),
         ["stream"] = false,
         ["format"] = schema,
-        ["options"] = new JsonObject { ["temperature"] = 0, ["seed"] = 1, ["num_ctx"] = contextTokens, ["num_predict"] = answerTokens },
+        ["options"] = new JsonObject { ["temperature"] = 0, ["seed"] = 1, ["num_ctx"] = limits.Context, ["num_predict"] = limits.Answer },
         ["think"] = false,
     };
 

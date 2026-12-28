@@ -10,7 +10,7 @@ Everything marked **Proposed** is Claude's proposal and is not built; none of it
 |---|---|---|
 | C4 1, context | sound | the Agent is a named actor with no identity |
 | C4 2, containers | two deployables with one versioned contract, the platform also as [three services on GCP](cloud-platform.md#services) | nothing applied to a real project |
-| C4 3, components | dependency rules enforced by the build | `CaseService` is wide ([bank host](#bank-host)) |
+| C4 3, components | dependency rules enforced by the build | none open |
 | C4 4, code | one owner per rule, tests by decision table | outcomes passed as exceptions between a job and its worker ([code](#c4-level-4-code)) |
 | DDD | the namespace order is a usable context map | one `Aml.Core` assembly serves both deployables |
 | Core as POCO | no package, no I/O, no clock, no JSON | the match weight's default set is a fallback where a caller gives none |
@@ -91,8 +91,7 @@ flowchart TB
   ep --> Infra
 ```
 
-`Aml.Platform` sits where `Aml.Api` does, over the same `Aml.Hosting`. The [dependency rules](../../AGENTS.md#projects-and-dependency-rules) and what the deciding code may read are held by the [build checks](poc-delivery-plan.md#build-checks). **Gap:** `CaseService`, the writer alone, takes 12 constructor parameters.
-
+`Aml.Platform` sits where `Aml.Api` does, over the same `Aml.Hosting`. The [dependency rules](../../AGENTS.md#projects-and-dependency-rules) and what the deciding code may read are held by the [build checks](poc-delivery-plan.md#build-checks).
 ### Platform host
 
 What each role holds is in [services](cloud-platform.md#services). One component of the target picture is rules and no component: the evidence quality check, whether a quote matches its source. The second look keeps only a quote found in the text, and the bank's client refuses a reading whose quote is not in the text it sent (`NewsStages.QuoteFound`, `ReadingFaithfulness.StageUnfaithful`). No separate step checks a digest's events or marks omissions.
@@ -113,7 +112,7 @@ Findings:
 
 ## How plain is Core
 
-`Aml.Core` has no package and no framework reference, no logger, no HTTP, no file access, no clock, no random source, no generated identifier, no JSON and no storage port (`AML0006`, `AML0009`). What is not plain domain code, and why it stays:
+`Aml.Core` has no package and no framework reference, no logger, no HTTP, no file access, no clock, no random source, no generated identifier, no JSON and no storage port (`AML0004`, `AML0005`, `AML0009`). What is not plain domain code, and why it stays:
 
 | Kind | Verdict (Claude's, not ruled) |
 |---|---|

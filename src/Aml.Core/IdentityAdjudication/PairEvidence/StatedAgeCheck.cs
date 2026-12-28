@@ -1,6 +1,5 @@
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
-using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Ages;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
@@ -9,34 +8,33 @@ namespace Aml.Core.IdentityAdjudication.PairEvidence;
 
 public static class StatedAgeCheck
 {
-    public static Evidence? Check(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, bool fullFormsOnly = false) =>
-        Check(s, news, PairTexts.ReadNews(p, news), findings: null, NewsItem.SourceIds(p.ProfileKey, news), fullFormsOnly);
+    public static Evidence? Check(ScreenedPair pair, bool fullFormsOnly = false) => Check(pair.Subject, PairTexts.Items(pair), fullFormsOnly);
 
-    internal static Evidence? Check(ScreenedSubject s, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated, List<string>? findings,
-        IReadOnlyList<string>? ids = null, bool fullFormsOnly = false)
+    internal static IEnumerable<string> InvalidAges(IReadOnlyList<ReadItem> news) =>
+        news.SelectMany(n => Enumerable.Repeat($"{Findings.Unparseable}:statedAge", Math.Max(0, n.Stated.InvalidAges)));
+
+    internal static Evidence? Check(ScreenedSubject s, IReadOnlyList<ReadItem> news, bool fullFormsOnly = false)
     {
-        findings?.AddRange(stated.SelectMany(r => Enumerable.Repeat($"{Findings.Unparseable}:statedAge", Math.Max(0, r.InvalidAges))));
-        var compared = Compared(s, news, stated, fullFormsOnly).ToList();
+        var compared = Compared(s, news, fullFormsOnly).ToList();
         var read = compared.Select(a => a.Evidence).ToList();
         if (read.Count == 0) return null;
         var stands = read.FirstOrDefault(e => e.Status == ComparisonStatus.Conflict) ?? read.FirstOrDefault(e => e.Status == ComparisonStatus.Exact) ?? read[0];
         var notes = read.Select(e => e.Note).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
-        IReadOnlyList<string>? sources = ids is null ? null
-            : [.. compared.Where(a => a.Evidence.Status == stands.Status).Select(a => ids[a.Item]).Distinct(StringComparer.Ordinal)];
+        IReadOnlyList<string> sources = [.. compared.Where(a => a.Evidence.Status == stands.Status).Select(a => a.SourceId).Distinct(StringComparer.Ordinal)];
         return (notes.Count <= 1 ? stands : stands with { Note = EvidenceNoteWords.Joined(notes) }) with { Sources = sources };
     }
 
-    internal static bool HoldsOpen(ScreenedSubject s, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated) =>
-        Compared(s, news, stated, fullFormsOnly: false).Any(a => a.Evidence.Status == ComparisonStatus.Exact);
+    internal static bool HoldsOpen(ScreenedSubject s, IReadOnlyList<ReadItem> news) =>
+        Compared(s, news, fullFormsOnly: false).Any(a => a.Evidence.Status == ComparisonStatus.Exact);
 
-    internal static bool Concludes(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated) =>
-        StatedAges.SearchesEveryName(p.Names) && !HoldsOpen(s, news, stated)
-        && Compared(s, news, stated, fullFormsOnly: true).Any(a => !a.Age.Uncertain && a.Evidence.Status == ComparisonStatus.Conflict);
+    internal static bool Concludes(ScreenedSubject s, SourceProfile p, IReadOnlyList<ReadItem> news) =>
+        StatedAges.SearchesEveryName(p.Names) && !HoldsOpen(s, news)
+        && Compared(s, news, fullFormsOnly: true).Any(a => !a.Age.Uncertain && a.Evidence.Status == ComparisonStatus.Conflict);
 
-    private readonly record struct ComparedAge(Evidence Evidence, StatedAge Age, int Item);
+    private readonly record struct ComparedAge(Evidence Evidence, StatedAge Age, string SourceId);
 
-    private static IEnumerable<ComparedAge> Compared(ScreenedSubject s, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated, bool fullFormsOnly) =>
-        news.SelectMany((n, i) => (fullFormsOnly ? stated[i].FullFormAges : stated[i].Ages).Select(a => new ComparedAge(Compare(s, n, a), a, i)));
+    private static IEnumerable<ComparedAge> Compared(ScreenedSubject s, IReadOnlyList<ReadItem> news, bool fullFormsOnly) =>
+        news.SelectMany(n => (fullFormsOnly ? n.Stated.FullFormAges : n.Stated.Ages).Select(a => new ComparedAge(Compare(s, n.Item, a), a, n.SourceId)));
 
     private static Evidence Compare(ScreenedSubject s, NewsItem news, StatedAge age)
     {
@@ -50,16 +48,17 @@ public static class StatedAgeCheck
 
         var exactAge = dob.MaxAgeAt(at);
         var note = EvidenceNoteWords.AgeAtReport(stated, at, exactAge);
-        return !BirthsMoreThanYearsFrom(dob, age.Age, age.Upper ?? age.Age, at, EvidenceBuilder.DobToleranceYears)
+        return !BirthsBeyondTolerance(dob, age, at)
             ? new Evidence(EvidenceGroup.StatedAge, Direction.Neutral, ComparisonStatus.Exact, Strength.None, ReasonCodes.AgeCompatibleAtReport, note)
             : new Evidence(EvidenceGroup.StatedAge, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.AgeDifferenceAtReport, note);
     }
 
-    private static bool BirthsMoreThanYearsFrom(PartialDate dob, int low, int high, PartialDate at, int years)
+    private static bool BirthsBeyondTolerance(PartialDate dob, StatedAge age, PartialDate at)
     {
-        var (on, born) = (at.LatestDay, dob.LatestDay);
+        const int years = EvidenceBuilder.DobToleranceYears;
+        var (on, born, high) = (at.LatestDay, dob.LatestDay, age.Upper ?? age.Age);
         if (high + 1 >= on.Year) return false;
-        var (earliest, latest) = (on.AddYears(-(high + 1)).AddDays(1), on.AddYears(-low));
+        var (earliest, latest) = (on.AddYears(-(high + 1)).AddDays(1), on.AddYears(-age.Age));
         return born > latest.AddYears(years) || earliest > born.AddYears(years);
     }
 

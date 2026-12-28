@@ -23,6 +23,11 @@ internal static class CodesEndpoints
             .WithTags(Tags.ReferenceData)
             .ProducesProblems(400, 404);
 
+        app.MapSchemas();
+    }
+
+    private static void MapSchemas(this IEndpointRouteBuilder app)
+    {
         app.MapGet("/schemas", ListSchemas)
             .WithSummary("Names of the published JSON Schemas and the schema version")
             .WithDescription("The schema names of the stored records and views, and the current schemaVersion.")
@@ -45,7 +50,7 @@ internal static class CodesEndpoints
         {
             [] => TypedResults.NotFound(),
             [var e] => TypedResults.Ok(e),
-            var several => Problems.Of(Problems.InvalidRequest, $"{CodeCatalog.Key(code)} is a code of several kinds: {string.Join(", ", several.Select(e => e.Kind))}.",
+            var several => ProblemResponses.Invalid($"{CodeCatalog.Key(code)} is a code of several kinds: {string.Join(", ", several.Select(e => e.Kind))}.",
                 "Send kind= with one of the kinds named.", new { parameter = "kind" }),
         };
 

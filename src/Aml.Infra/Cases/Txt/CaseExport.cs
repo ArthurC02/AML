@@ -37,7 +37,7 @@ internal sealed partial class CaseExport
     {
         var ordered = sources.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).ToList();
         if (ordered.Zip(ordered.Skip(1)).FirstOrDefault(p => string.Equals(p.First.Name, p.Second.Name, StringComparison.OrdinalIgnoreCase)).Second.Name is { } name)
-            throw new CaseInputException(name, null, CaseInputException.Duplicate, $"Two input files named {name}");
+            throw new CaseInputException(name, CaseInputException.Duplicate, $"Two input files named {name}");
         return new CaseExport(ordered);
     }
 
@@ -46,7 +46,7 @@ internal sealed partial class CaseExport
         var known = IsKnown(ExportName(name));
         var target = known ? ExportName(name) : name;
         if (Contains(target))
-            throw new CaseInputException(target, null, CaseInputException.Duplicate, $"Two input files read as {target}");
+            throw new CaseInputException(target, CaseInputException.Duplicate, $"Two input files read as {target}");
         if (!known)
         {
             _attachments[target] = content;
@@ -67,7 +67,7 @@ internal sealed partial class CaseExport
         }
         catch (Exception e) when (ProfileExportReader.IsUnreadable(e))
         {
-            throw new CaseInputException(file, null, CaseInputException.Malformed, $"{file} is not in the export layout.", e);
+            throw new CaseInputException(file, e);
         }
     }
 

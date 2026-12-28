@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -6,47 +5,37 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace Aml.Analyzers;
 
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class AdapterNamesAnalyzer : DiagnosticAnalyzer
+public sealed class AdapterNamesAnalyzer() : RepositoryAnalyzer("AML0022", "A technology's name outside its adapter")
 {
-    public const string Id = "AML0022";
-    public const string RuleFileName = "adapter-names.txt";
+    private const string RuleFileName = "adapter-names.txt";
     private const string Composition = "composition";
-    private static readonly DiagnosticDescriptor Rule = Report.Rule(Id, "A technology's name outside its adapter");
     private static readonly Regex Name = new("^[a-z0-9]+$");
     private static readonly Regex PathForm = new(@"^src/(?:(?:[^/*\s]+|\*)/)*(?:[^/*\s]+|\*)?$");
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule);
-
-    public override void Initialize(AnalysisContext context)
+    protected override IEnumerable<Finding> Findings(Repository repo)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.RegisterCompilationAction(Report.Guarded(Rule, Analyze));
+        if (!repo.IsProduct) return [];
+        var rules = repo.Rules(RuleFileName);
+        rules.Refuse(r => r.Fields.Length < 2 || (r.Fields[0] != Composition && !Name.IsMatch(r.Fields[0])),
+            $"expected \"{Composition} <path>…\" or \"<name in lower case> <path>…\"");
+        rules.Distinct(rules.Rows);
+        var paths = rules.Rows.SelectMany(r => r.Fields.Skip(1), (r, path) => (Row: r, Path: path)).ToList();
+        if (paths.FirstOrDefault(p => !PathForm.IsMatch(p.Path)) is { Row: { } bad, Path: { } badPath })
+            throw rules.Error(rules.At(bad), $"{badPath}: a path is under src/, a folder ending in /, * one whole segment: {bad.Text}");
+        return paths.Where(p => NamesNothing(repo, p.Path)).Select(p => (rules.At(p.Row), $"{RuleFileName}: {p.Path}: no such file or folder: update its row"))
+            .Concat(Outside(repo, rules.Rows.ToLookup(r => r.Fields[0], r => r.Fields.Skip(1).Select(Pattern))));
     }
 
-    private static void Analyze(CompilationAnalysisContext context, Repository repo)
+    private static IEnumerable<Finding> Outside(Repository repo, ILookup<string, IEnumerable<Regex>> allowed)
     {
-        if (!repo.IsProduct) return;
-        var rules = repo.Rules(RuleFileName);
-        if (rules.Rows.FirstOrDefault(r => r.Fields.Length < 2 || (r.Fields[0] != Composition && !Name.IsMatch(r.Fields[0]))) is { } bad)
-            throw rules.Error(rules.At(bad), $"expected \"{Composition} <path>…\" or \"<name in lower case> <path>…\": {bad.Text}");
-        rules.Distinct(rules.Rows, r => r.Fields[0]);
-        var paths = rules.Rows.SelectMany(r => r.Fields.Skip(1).Select(path => (Row: r, Path: path))).ToList();
-        if (paths.FirstOrDefault(p => !PathForm.IsMatch(p.Path)) is { Row: { } badRow } badPath)
-            throw rules.Error(rules.At(badRow), $"{badPath.Path}: a path is under src/, a folder ending in /, * one whole segment: {badRow.Text}");
-        var compiled = repo.Sources(repo.Project).Select(f => f.Path).ToList();
-        foreach (var (row, path) in paths.Where(p => NamesNothing(repo, p.Path, compiled)))
-            context.At(Rule, rules.At(row), $"{RuleFileName}: {path}: no such file or folder: update its row");
-        var composition = rules.Rows.Where(r => r.Fields[0] == Composition).SelectMany(r => r.Fields.Skip(1)).Select(Pattern).ToList();
-        var names = rules.Rows.Where(r => r.Fields[0] != Composition)
-            .Select(r => (Name: r.Fields[0], Allowed: r.Fields.Skip(1).Select(Pattern).Concat(composition).ToList())).ToList();
-        var found = repo.Sources(repo.Project).SelectMany(f =>
-        {
-            var text = f.Tree.GetText(context.CancellationToken).ToString();
-            return names.Where(n => !n.Allowed.Any(a => a.IsMatch(f.Path))).SelectMany(n => Find(text, n.Name).Select(at => (f.Path, f.Tree, n.Name, At: at)));
-        });
-        foreach (var (path, tree, name, at) in found)
-            context.At(Rule, Report.At(tree, at), $"{path}: {name} is named outside its adapter: {RuleFileName} lists where it may be");
+        var composition = allowed[Composition].SelectMany(p => p).ToList();
+        return from file in repo.Sources()
+               where !composition.Any(p => p.IsMatch(file.Path))
+               let text = repo.Text(file.Tree)
+               from name in allowed
+               where name.Key != Composition && !name.SelectMany(p => p).Any(p => p.IsMatch(file.Path))
+               from at in Find(text, name.Key)
+               select (Place.Of(file.Tree, at), $"{file.Path}: {name.Key} is named outside its adapter: {RuleFileName} lists where it may be");
     }
 
     public static IEnumerable<int> Find(string text, string name) =>
@@ -69,10 +58,9 @@ public sealed class AdapterNamesAnalyzer : DiagnosticAnalyzer
     private static Regex Pattern(string path) =>
         new("^" + Regex.Escape(path).Replace(@"\*", "[^/]+") + (path.EndsWith("/", StringComparison.Ordinal) ? "" : "$"));
 
-    private static bool NamesNothing(Repository repo, string path, List<string> compiled)
+    private static bool NamesNothing(Repository repo, string path)
     {
         var head = path.Split('*')[0];
-        if (repo.InProject(head)) return !compiled.Any(Pattern(path).IsMatch);
-        return repo.IsCore && !repo.SourceProjects().Any(p => head.StartsWith(p, StringComparison.Ordinal));
+        return repo.InProject(head) ? !repo.Sources(head).Any(s => Pattern(path).IsMatch(s.Path)) : repo.IsCore && repo.InNoProject(head);
     }
 }

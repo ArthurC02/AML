@@ -18,11 +18,12 @@ internal static class CaseCandidatesEndpoints
         .WithTags(Tags.Cases)
         .ProducesProblems(400, 404);
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Route handler: its parameters are bound from the request")]
     private static async Task<Results<Ok<IReadOnlyList<RetrievedCandidate>>, NotFound, ProblemHttpResult>> ListCaseCandidatesAsync(
         CaseId caseId, string? source, int? top, CaseCandidates candidates, CancellationToken ct)
     {
         if (source is not (null or "table" or "search"))
-            return Problems.Of(Problems.InvalidRequest, $"Unknown source '{source}'.", "Send source=table (the Case's candidate table) or source=search (the list search kept with its latest input).", new { parameter = "source" });
+            return ProblemResponses.Invalid($"Unknown source '{source}'.", "Send source=table (the Case's candidate table) or source=search (the list search kept with its latest input).", new { parameter = "source" });
         if (ListProblems.Top(top) is { } invalid) return invalid;
         var from = source == "search" ? CandidateSource.ListSearch : CandidateSource.CaseTable;
         var found = await candidates.GetAsync(caseId, from, top ?? ProfilesEndpoints.DefaultTop, ct);

@@ -9,6 +9,8 @@ namespace Aml.Infra.PublicTextReading.GoogleCloud.Documents;
 
 internal sealed record StoredObject(long Generation, byte[] Content);
 
+internal sealed record NewObject(string Name, byte[] Content, DateTimeOffset? CustomTime = null);
+
 internal sealed record ListedObject(string Name, long Generation, DateTimeOffset CreatedAt);
 
 internal sealed class ObjectBucket(GoogleApi api, string bucket)
@@ -25,8 +27,9 @@ internal sealed class ObjectBucket(GoogleApi api, string bucket)
         return new StoredObject(Number(generation), await answer.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false));
     }
 
-    public async Task<long?> WriteAsync(string name, byte[] content, long? over, CancellationToken ct, DateTimeOffset? customTime = null)
+    public async Task<long?> WriteAsync(NewObject item, long? over, CancellationToken ct)
     {
+        var (name, content, customTime) = item;
         var condition = over is { } generation ? $"&ifGenerationMatch={generation.ToString(CultureInfo.InvariantCulture)}" : "";
         var metadata = new Dictionary<string, object> { ["name"] = name };
         if (customTime is { } time) metadata["customTime"] = time.UtcDateTime;

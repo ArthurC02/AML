@@ -181,7 +181,7 @@ internal static partial class LayerScreen
                 var grade = StrictName(own, profileForms[pi].Select(id => forms[id]).ToArray(), config);
                 // Only exact names and one near name can be attached to the corrected Case.
                 if (!exact && grade is not (StrictGrade.OneError or StrictGrade.SameReading)) continue;
-                var identity = IdentityDecisionPolicy.Decide(s, p, pop.News?.GetValueOrDefault(p.ProfileKey.ToString()) ?? [], date);
+                var identity = IdentityDecisionPolicy.Decide(new(s, p, pop.News?.GetValueOrDefault(p.ProfileKey.ToString()) ?? [], date));
                 bool nameDiffers = (m.Grade is 0 or 2) && own.Length > 0 && profileForms[pi].Length > 0;
                 result.Add(new(p.ProfileKey.ToString(), m.Rank, grade, exact, nameDiffers, identity));
             }

@@ -3,10 +3,9 @@ using Aml.Core.PublicTextReading.Stages;
 
 namespace Aml.Services.PublicTextReading.Stages;
 
-public sealed class InProcessNewsStageReadings(IEnumerable<IStageReader> stageReaders, TimeProvider clock, StageReaderObserver? observeStageReader = null,
-    StageCallObserver? observeStageCall = null) : INewsStageReadings
+public sealed class InProcessNewsStageReadings(IEnumerable<IStageReader> stageReaders, TimeProvider clock, StageObservers? observers = null) : INewsStageReadings
 {
-    private readonly IStageReader[] stageModels = [.. stageReaders];
+    private readonly StageReadAhead stages = new([.. stageReaders], clock, observers ?? new());
 
     public async Task<IReadOnlyDictionary<string, NewsReading>> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct)
     {
@@ -15,8 +14,7 @@ public sealed class InProcessNewsStageReadings(IEnumerable<IStageReader> stageRe
         if (requests.FirstOrDefault(r => r.Texts.Count == 0) is { } empty)
             throw new ArgumentException($"Request {empty.ReadingKey} has no text.", nameof(requests));
         var staged = requests.Where(r => !r.DigestOnly).ToList();
-        var readers = await StageReadAhead.ReadersAsync(stageModels, staged.Count > 0, r => Read(staged, r), clock, observeStageReader, observeStageCall, ct)
-            .ConfigureAwait(false);
+        var readers = await stages.ReadersAsync(staged.Count > 0, r => Read(staged, r), ct).ConfigureAwait(false);
         var read = Read(staged, readers);
         return requests.ToDictionary(r => r.ReadingKey, r => new NewsReading(read.GetValueOrDefault(r.ReadingKey)), StringComparer.Ordinal);
     }

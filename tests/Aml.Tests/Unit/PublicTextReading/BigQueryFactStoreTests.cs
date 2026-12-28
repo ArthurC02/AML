@@ -2,18 +2,32 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Aml.Core.PublicTextReading.Documents;
-using Aml.Hosting.PublicTextReading;
 using Aml.Infra.GoogleCloud;
 using Aml.Infra.PublicTextReading.GoogleCloud.Facts;
-using Aml.Services.Ports;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-[Unit(typeof(BigQueryFactStore), typeof(FactStatements), typeof(FactStoreSettings), typeof(FactStoreConfiguration))]
+[Unit(typeof(BigQueryFactStore), typeof(FactStatements))]
 public class BigQueryFactStoreTests
 {
+    private const string Removal = """
+        BEGIN TRANSACTION;
+        IF NOT EXISTS (SELECT 1 FROM `aml-public.aml_public.document` WHERE `fetched_at` > TIMESTAMP '2026-12-04T01:30:05.000000Z' AND `document_key` = @document_key) THEN
+        DELETE FROM `aml-public.aml_public.document` WHERE `fetched_at` >= TIMESTAMP '1970-01-01' AND `document_key` = @document_key;
+        DELETE FROM `aml-public.aml_public.extraction` WHERE `read_at` >= TIMESTAMP '1970-01-01' AND `document_key` = @document_key;
+        DELETE FROM `aml-public.aml_public.person` WHERE `read_at` >= TIMESTAMP '1970-01-01' AND `document_key` = @document_key;
+        DELETE FROM `aml-public.aml_public.event` WHERE `read_at` >= TIMESTAMP '1970-01-01' AND `document_key` = @document_key;
+        DELETE FROM `aml-public.aml_public.name_key` WHERE `document_key` = @document_key;
+        IF EXISTS (SELECT 1 FROM `aml-public.aml_public.tombstone` WHERE `document_key` = @document_key AND `removed_at` < TIMESTAMP '2026-12-04T01:30:05.000000Z') THEN
+        DELETE FROM `aml-public.aml_public.tombstone` WHERE `document_key` = @document_key;
+        END IF;
+        INSERT INTO `aml-public.aml_public.tombstone` (`document_key`, `removed_at`, `reason`)
+        SELECT @document_key, TIMESTAMP '2026-12-04T01:30:05.000000Z', @reason FROM UNNEST([1])
+        WHERE NOT EXISTS (SELECT 1 FROM `aml-public.aml_public.tombstone` WHERE `document_key` = @document_key);
+        END IF;
+        COMMIT TRANSACTION;
+        """;
+
     [Fact]
     public async Task A_reading_is_one_transaction_with_its_rows_as_parameters()
     {
@@ -33,7 +47,11 @@ public class BigQueryFactStoreTests
         Assert.StartsWith("BEGIN TRANSACTION;\nINSERT INTO `aml-public.aml_public.document` (", sql, StringComparison.Ordinal);
         Assert.EndsWith(");\nCOMMIT TRANSACTION;", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("張文華", sql, StringComparison.Ordinal);
+        AssertSentAsParameters(body);
+    }
 
+    private static void AssertSentAsParameters(string body)
+    {
         var rows = FactRows.Of(new FactReading(FactDocuments.Full(), FactDocuments.ReadAt)).Select(r => r.Json).ToList();
         Assert.Equal(new Dictionary<string, string>
         {
@@ -96,23 +114,7 @@ public class BigQueryFactStoreTests
         Assert.Matches("^removal-[0-9a-f]{64}-1$", Assert.Single(server.Made));
         var body = Assert.Single(server.Bodies);
         Assert.Equal(new Dictionary<string, string> { ["document_key"] = $"JY:{judgment.JudgmentId}", ["reason"] = "JUDGMENT_WITHDRAWN" }, FactStoreStub.Parameters(body));
-        Assert.Equal("""
-            BEGIN TRANSACTION;
-            IF NOT EXISTS (SELECT 1 FROM `aml-public.aml_public.document` WHERE `fetched_at` > TIMESTAMP '2026-12-04T01:30:05.000000Z' AND `document_key` = @document_key) THEN
-            DELETE FROM `aml-public.aml_public.document` WHERE `fetched_at` >= TIMESTAMP '1970-01-01' AND `document_key` = @document_key;
-            DELETE FROM `aml-public.aml_public.extraction` WHERE `read_at` >= TIMESTAMP '1970-01-01' AND `document_key` = @document_key;
-            DELETE FROM `aml-public.aml_public.person` WHERE `read_at` >= TIMESTAMP '1970-01-01' AND `document_key` = @document_key;
-            DELETE FROM `aml-public.aml_public.event` WHERE `read_at` >= TIMESTAMP '1970-01-01' AND `document_key` = @document_key;
-            DELETE FROM `aml-public.aml_public.name_key` WHERE `document_key` = @document_key;
-            IF EXISTS (SELECT 1 FROM `aml-public.aml_public.tombstone` WHERE `document_key` = @document_key AND `removed_at` < TIMESTAMP '2026-12-04T01:30:05.000000Z') THEN
-            DELETE FROM `aml-public.aml_public.tombstone` WHERE `document_key` = @document_key;
-            END IF;
-            INSERT INTO `aml-public.aml_public.tombstone` (`document_key`, `removed_at`, `reason`)
-            SELECT @document_key, TIMESTAMP '2026-12-04T01:30:05.000000Z', @reason FROM UNNEST([1])
-            WHERE NOT EXISTS (SELECT 1 FROM `aml-public.aml_public.tombstone` WHERE `document_key` = @document_key);
-            END IF;
-            COMMIT TRANSACTION;
-            """.ReplaceLineEndings("\n"), FactStoreStub.Query(body).GetProperty("query").GetString());
+        Assert.Equal(Removal.ReplaceLineEndings("\n"), FactStoreStub.Query(body).GetProperty("query").GetString());
     }
 
     [Fact]
@@ -181,34 +183,5 @@ public class BigQueryFactStoreTests
         await server.AppendAsync(pending with { Status = DocumentStatus.Failed, Problem = "UNREACHABLE", FetchedAt = FactDocuments.Fetched });
 
         Assert.Equal(["document", "document_key"], FactStoreStub.Parameters(Assert.Single(server.Bodies)).Keys.Order(StringComparer.Ordinal));
-    }
-
-    [Theory]
-    [InlineData(null, "aml_public", "asia-east1", "GoogleCloud:Project is not set.")]
-    [InlineData("aml-public", " ", "asia-east1", "GoogleCloud:Dataset is not set.")]
-    [InlineData("aml-public", "aml_public", "", "GoogleCloud:Location is not set.")]
-    [InlineData("Bad`x", "aml_public", "asia-east1", "GoogleCloud:Project must be a project id: 6 to 30 lower-case letters, digits and hyphens, a letter first and no hyphen last.")]
-    [InlineData("aml-public", "bad-x", "asia-east1", "GoogleCloud:Dataset must be a dataset name: at most 1024 letters, digits and underscores.")]
-    [InlineData("aml-public", "aml_public", "asia-east1\n", "GoogleCloud:Location must be a region such as asia-east1.")]
-    public void A_bad_setting_stops_the_start_by_name(string? project, string? dataset, string? location, string expected) =>
-        Assert.Equal(expected, Assert.Throws<InvalidOperationException>(() => FactStoreSettings.Read(project, dataset, location)).Message);
-
-    [Fact]
-    public void A_host_composes_the_store_from_its_settings()
-    {
-        using var server = new FactStoreStub();
-        using var http = new HttpClient(server, disposeHandler: false);
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["GoogleCloud:Project"] = "aml-public",
-            ["GoogleCloud:Dataset"] = "aml_public",
-            ["GoogleCloud:Location"] = "asia-east1",
-        }).Build();
-        var services = new ServiceCollection().AddSingleton(new GoogleApi(http, server, TimeProvider.System));
-        services.AddFactStore(configuration);
-        using var host = services.BuildServiceProvider();
-
-        Assert.IsType<BigQueryFactStore>(host.GetRequiredService<IFactStore>());
-        Assert.Equal(FactStoreStub.Settings, host.GetRequiredService<FactStoreSettings>());
     }
 }

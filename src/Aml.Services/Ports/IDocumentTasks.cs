@@ -16,8 +16,10 @@ public interface IDocumentTasks
 
     Task FinishAsync(DocumentTaskOrder order, CancellationToken ct);
 
-    Task<DocumentSweep> SweepAsync(DateTimeOffset markedBefore, DateTimeOffset givenUpBefore, DateTimeOffset requestedBefore, string problem, CancellationToken ct);
+    Task<DocumentSweep> SweepAsync(SweepCutoffs cutoffs, string problem, CancellationToken ct);
 }
+
+public sealed record SweepCutoffs(DateTimeOffset MarkedBefore, DateTimeOffset GivenUpBefore, DateTimeOffset RequestedBefore);
 
 public enum DocumentStep { NotWritten, Superseded, Fetch, Facts, Withdraw, Finish }
 

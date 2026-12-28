@@ -138,7 +138,7 @@ internal sealed class BankPairCounts
     {
         // Turning off the cuts can only change a result that one of the two weight rules decided.
         var withoutWeight = hit.Identity.ReasonCodes is [ReasonCodes.FsWeightMatch or ReasonCodes.FsWeightNoMatch, ..]
-            ? IdentityDecisionPolicy.Decide(subject, hit.Profile, news, date,
+            ? IdentityDecisionPolicy.Decide(new(subject, hit.Profile, news, date),
                 new(frequency, set with { MatchAtOrAbove = null, NoMatchAtOrBelow = null })).Decision
             : hit.Identity.Decision;
         var baseline = EnumCodes.Code(withoutWeight);
@@ -155,9 +155,9 @@ internal sealed class BankPairCounts
         }
 
         // As in fs-train, force just the numeric cut and ask the actual decision path whether the entire guard holds.
-        var low = IdentityDecisionPolicy.Decide(subject, hit.Profile, news, date,
+        var low = IdentityDecisionPolicy.Decide(new(subject, hit.Profile, news, date),
             new(frequency, set with { NoMatchAtOrBelow = double.MaxValue, MatchAtOrAbove = null }));
-        var high = IdentityDecisionPolicy.Decide(subject, hit.Profile, news, date,
+        var high = IdentityDecisionPolicy.Decide(new(subject, hit.Profile, news, date),
             new(frequency, set with { NoMatchAtOrBelow = null, MatchAtOrAbove = double.MinValue }));
         var canReject = low.ReasonCodes.Contains(ReasonCodes.FsWeightNoMatch);
         var canMatch = high.ReasonCodes.Contains(ReasonCodes.FsWeightMatch);

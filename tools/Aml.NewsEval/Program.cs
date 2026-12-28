@@ -1,5 +1,5 @@
 // Evaluates the news readers on the annotated test documents. Prints rates only, never text.
-// Usage: Aml.NewsEval <models dir> [old] [out=<dir>]    (old = only the 49 documents of the v4 test split)
+// Usage: Aml.NewsEval <models dir> [dev|train|test] [out=<dir>]
 // The working folder is out=<dir>, else AML_EVAL, outside the repository: it holds dev.jsonl / train.jsonl /
 // test.jsonl and evids-dev.jsonl, and every relative path argument (dump=, stageout=, rowdump=, …) and net-ids.json
 // are written there. Pass absolute paths for the models dir and caches.
@@ -93,9 +93,6 @@ if (args is ["wi07", ..])
             ["wi07", "live"] => Mode.Live,
             ["wi07", "compare"] => Mode.Compare,
             ["wi07", "families"] => Mode.Families,
-            ["wi07", "challenge"] => Mode.Challenge,
-            ["wi07", "roster"] => Mode.Roster,
-            ["wi07", "combined"] => Mode.Combined,
             ["wi07", "parity"] => Mode.Parity,
             ["wi07", "coverage"] => Mode.Coverage,
             ["wi07", "trace"] => Mode.Trace,
@@ -114,7 +111,7 @@ if (args is ["wi07", ..])
     }
     return;
 }
-const string usage = "Aml.NewsEval wi07 [diversity [review|contrasts|links|wording|gaps|priorities|questions|routes|sentences|rosters|boundaries] [export]|compare|families|challenge|roster|combined|live|paired|parity|context|scope|local|reuse|selftest|evidence|coverage|trace]\nAml.NewsEval <models dir> [dev|train|test] [e2e|profile|stage|idents|stated|frag|tagcache|ids|evids|bench|read|tagger] [key=value ...]\nAml.NewsEval <models dir> eventpairs (redirected streams)";
+const string usage = "Aml.NewsEval wi07 [diversity [review|contrasts|links|wording|gaps|priorities|questions|routes|sentences|rosters|boundaries] [export]|compare|families|live|paired|parity|context|scope|local|reuse|selftest|evidence|coverage|trace]\nAml.NewsEval <models dir> [dev|train|test] [e2e|profile|stage|idents|stated|frag|tagcache|ids|evids|bench|read|tagger] [key=value ...]\nAml.NewsEval <models dir> eventpairs|eventoccurrences (redirected streams)";
 if (args is ["--help"] or ["-h"])
 {
     Console.WriteLine(usage);
@@ -122,7 +119,7 @@ if (args is ["--help"] or ["-h"])
 }
 if (args.Length == 0 || args.Skip(1).Any(a => a.Split('=', 2) switch
     {
-        [var flag] => flag is not ("dev" or "train" or "test" or "old" or "unwrap" or "cached" or "e2e" or "profile"
+        [var flag] => flag is not ("dev" or "train" or "test" or "unwrap" or "cached" or "e2e" or "profile"
             or "stage" or "idents" or "stated" or "frag" or "tagcache" or "ids" or "evids" or "bench" or "read" or "tagger" or "perlabel"
             or "profile-members"),
         [var key, _] => key is not ("out" or "cache" or "docs" or "rawpages" or "idsref" or "stageout" or "fpout" or "fnout"
@@ -146,7 +143,7 @@ if (args.FirstOrDefault(a => a.StartsWith("kyc=")) is { } requestedKyc)
 {
     bool primary = requestedKyc == "kyc=dev" && args.Contains("dev") && !args.Contains("train");
     bool secondary = requestedKyc == "kyc=dev2" && args.Contains("train") && !args.Contains("dev");
-    if (!(primary || secondary) || args.Any(a => a.StartsWith("docs=") || a.StartsWith("rawpages=") || a is "old" or "unwrap"))
+    if (!(primary || secondary) || args.Any(a => a.StartsWith("docs=") || a.StartsWith("rawpages=") || a == "unwrap"))
         throw new ArgumentException("KYC measurement requires the complete matching development split");
 }
 var docs = File.ReadLines(args.FirstOrDefault(a => a.StartsWith("docs="))?[5..] ?? (args.Contains("dev") ? "dev.jsonl" : args.Contains("train") ? "train.jsonl" : "test.jsonl")).Select(l => JsonSerializer.Deserialize<Doc>(l, Json.Options)!).ToList();
@@ -167,7 +164,6 @@ if (args.FirstOrDefault(a => a.StartsWith("rawpages=")) is { } pages)
         return d with { Text = read.Text, TableRows = read.TableRows };
     }).ToList();
 }
-if (args.Contains("old")) docs = docs.Where(d => d.Old).ToList();
 if (args.Contains("unwrap")) docs = docs.Select(d => d with { Text = Aml.Infra.PublicTextReading.Web.Pdf.PdfText.Unwrap(d.Text) }).ToList();
 docs = docs.Select(d => d.ForReading()).ToList();
 var idsReferenceFile = args.FirstOrDefault(a => a.StartsWith("idsref=", StringComparison.Ordinal))?[7..];
@@ -198,8 +194,8 @@ if (args.Contains("stated"))
             if (births.Count > 0)
             {
                 var b = births[0];
-                Count("birth, same person:  " + Show(Aml.Core.IdentityAdjudication.PairEvidence.NewsStatedCheck.CheckBirthDate(Subj(profile.Names, null, b), profile, [news], null)));
-                Count("birth, other person: " + Show(Aml.Core.IdentityAdjudication.PairEvidence.NewsStatedCheck.CheckBirthDate(Subj(profile.Names, null, b with { Year = b.Year + 7 }), profile, [news], null)));
+                Count("birth, same person:  " + Show(Aml.Core.IdentityAdjudication.PairEvidence.NewsStatedCheck.CheckBirthDate(Subj(profile.Names, null, b), profile, [news])));
+                Count("birth, other person: " + Show(Aml.Core.IdentityAdjudication.PairEvidence.NewsStatedCheck.CheckBirthDate(Subj(profile.Names, null, b with { Year = b.Year + 7 }), profile, [news])));
             }
             var gs = (p.Descriptors ?? []).Where(x => x.Kind == "GENDER").Select(x => x.Text.Contains('男') ? Aml.Core.SharedKernel.Gender.Male : x.Text.Contains('女') ? Aml.Core.SharedKernel.Gender.Female : (Aml.Core.SharedKernel.Gender?)null).OfType<Aml.Core.SharedKernel.Gender>().Distinct().ToList();
             if (gs.Count == 1)
@@ -244,7 +240,7 @@ if (args.Contains("stage"))
             var mine = d.Events.Where(e => p.Mentions.Contains(e.Mention)).ToList();
             var gold = ReferenceStage.Of(mine.Where(e => !e.Labels.Contains("prior")).SelectMany(e => e.Labels));
             var profile = new SourceProfile(ProfileKey.Of("DJ:1"), null, p.Forms.ToList(), [], ["TW"], [], [new SourceCategory("Adverse Media", null)], [], [], [], null, [], []);
-            var condition = Aml.Core.Cases.Conditions.SourceConditions.Determine(profile, false, NewsStageReading.Read([d.Text], profile.Names, []), DateOnly.FromDateTime(DateTime.UtcNow)).Single();
+            var condition = Aml.Core.Cases.Conditions.SourceConditions.Determine(new(profile, false, ListFlags.None), NewsStageReading.Read([d.Text], profile.Names, []), DateOnly.FromDateTime(DateTime.UtcNow)).Single();
             var rule = condition.LegalStage.ToString(); var basis = condition.LegalStageBasis ?? "(none)";
             c[(gold, rule)] = c.GetValueOrDefault((gold, rule)) + 1;
             var bc = basisCounts.GetValueOrDefault(basis); basisCounts[basis] = (bc.N + 1, bc.Correct + (gold == rule ? 1 : 0));
@@ -433,7 +429,7 @@ if (args.Contains("profile"))
         {
             var who = d.People.SelectMany(x => x.Mentions.Select(m => (m, x.Id))).GroupBy(x => x.m).ToDictionary(g => g.Key, g => g.First().Id);
             var gold = d.Events.Where(e => ids.Contains(who.GetValueOrDefault(e.Mention, "?"))).SelectMany(e => e.Labels).ToHashSet();
-            var r = NewsModelReading.Read(d.Text, names, ModelFor(d), d.TableRows);
+            var r = NewsModelReading.Read(d.Document, names, ModelFor(d));
             var mine = r.Entities.Where(en => en.ProfileName).ToList();
             var pred = mine.SelectMany(en => en.Events.Where(v => v.Probability >= min)).Select(v => EventLabel(v)).ToHashSet();
             n++; if (mine.Count == 0) unfound++; if (gold.Count == 0) goldNone++;
@@ -462,7 +458,7 @@ if (args.Contains("e2e"))
     var rows = new List<string>(); var ents = new List<string>(); var fnRows = new List<string>(); var pvs = new List<string>();
     foreach (var d in docs)
     {
-        var r = NewsModelReading.Read(d.Text, [], ModelFor(d), d.TableRows);
+        var r = NewsModelReading.Read(d.Document, [], ModelFor(d));
         var who = d.People.SelectMany(p => p.Mentions.Select(m => (m, p.Id))).GroupBy(x => x.m).ToDictionary(g => g.Key, g => g.First().Id);
         var gold = new Dictionary<string, HashSet<string>>();
         foreach (var e in d.Events)
@@ -565,7 +561,7 @@ if (args.Contains("read"))
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         model.Tag(d.Text); var tagMs = sw.ElapsedMilliseconds; sw.Restart();
-        var r = NewsModelReading.Read(d.Text, [], model, d.TableRows);
+        var r = NewsModelReading.Read(d.Document, [], model);
         Console.Write($"tag {tagMs} ms; ");
         Console.WriteLine($"{d.Text.Length} chars: {r.Entities.Count} entities, {r.Entities.Sum(e => e.Events.Count)} events, {sw.ElapsedMilliseconds} ms");
     }
@@ -635,8 +631,7 @@ static IEnumerable<(string Name, string Role)> Merged(string text, IReadOnlyList
 
 static IEnumerable<(string Name, string Role)> Rules(Doc d)
 {
-    var digest = NewsDigests.Build(new NewsItem(new("p"), null, "", null, null, d.Text), [], "S1");
-    return digest!.People.Where(p => !p.Name.Contains('姓') && p.Name.Length > 1).Select(p => (p.Name, p.Party switch
+    return NewsDigests.ReadDigest(new(d.Text), []).People.Where(p => !p.Name.Contains('姓') && p.Name.Length > 1).Select(p => (p.Name, p.Party switch
     {
         NewsParty.Suspect => "PER-Suspect",
         NewsParty.Victim => "PER-Victim",
@@ -726,7 +721,7 @@ record Ev(string Mention, string Sentence, List<string> Labels)
     public string Form { get; } = TextFolding.ForReading(Mention);
     public string Sentence { get; init; } = TextFolding.ForReading(Sentence);
 }
-record Doc([property: System.Text.Json.Serialization.JsonPropertyName("doc")] string Name, bool Old, string Text, List<int> Ids, List<Person> People, List<Ev> Events)
+record Doc([property: System.Text.Json.Serialization.JsonPropertyName("doc")] string Name, string Text, List<int> Ids, List<Person> People, List<Ev> Events)
 {
     // Exact annotation spellings still own the gold events. A folded prediction can identify a gold
     // owner only if the fold did not collapse different written forms belonging to different ids.
@@ -751,6 +746,8 @@ record Doc([property: System.Text.Json.Serialization.JsonPropertyName("doc")] st
     }
 
     [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyList<DefendantRow>? TableRows { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore] public DocumentText Document => new(Text, TableRows);
 }
 static class Json
 {

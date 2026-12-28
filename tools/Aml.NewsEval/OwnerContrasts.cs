@@ -129,7 +129,7 @@ internal static partial class NewsGate
         if (NameContext([left, right], ["one", "two"], [["one"], ["two"]]) != "adjacent" ||
             NameContext([left, right], ["one", "two", "three"], [["one"], ["three"]]) != "not-nearby")
             throw new InvalidDataException();
-        var doc = new Doc("sample", false, "aa bb x。cc y。", [],
+        var doc = new Doc("sample", "aa bb x。cc y。", [],
             [new("a", "PER-Suspect", ["aa"]), new("b", "PER-Suspect", ["bb"]), new("c", "PER-Suspect", ["aa", "cc"])], []);
         using var fixture = JsonDocument.Parse("""
             {"events":[

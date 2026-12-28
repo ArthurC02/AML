@@ -16,14 +16,12 @@ public static class HardConflictGate
         { ReasonCodes.ImpossibleAgeAtReportedEvent, ReasonCodes.FullDobConflict, ReasonCodes.DobConflict, ReasonCodes.StatedDobConflict, ReasonCodes.GenderConflict,
           ReasonCodes.DeathBeforeCustomerBirth, ReasonCodes.NationalIdConflict };
 
-    public static bool SourceQualityConcern(SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence = null, string? rule = null,
-        bool suspectNationalIds = false) =>
+    public static bool SourceQualityConcern(SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence = null, string? rule = null) =>
         (rule switch
         {
             ReasonCodes.FullDobConflict or ReasonCodes.DobConflict => EvidenceBuilder.ProfileDatesScattered(p),
             ReasonCodes.DeathBeforeCustomerBirth => DeathFlagContradictsDate(p) || EvidenceBuilder.ProfileDatesScattered(p),
-            ReasonCodes.GenderConflict => false,
-            ReasonCodes.NationalIdConflict => suspectNationalIds,
+            ReasonCodes.GenderConflict or ReasonCodes.NationalIdConflict => false,
             _ => SuspectRoleDate(p),
         })
         || SharedSourceQualityConcern(p, evidence);
@@ -67,7 +65,7 @@ public static class HardConflictGate
     internal static IdentityResult Decision(CandidatePair pair, IReadOnlyDictionary<EvidenceGroup, Evidence> e, string hard)
     {
         if (!ValidatedReasonCodes.Contains(hard)) return new IdentityResult(e, hard, null, IdentityDecision.Review, [hard]);
-        if (SourceQualityConcern(pair.Profile, e, hard, pair.Ids.Suspect))
+        if (hard == ReasonCodes.NationalIdConflict && pair.Ids.Suspect || SourceQualityConcern(pair.Profile, e, hard))
             return new IdentityResult(e, hard, null, IdentityDecision.Review, [hard, ReasonCodes.SourceQualityDowngrade]);
         return new IdentityResult(e, hard, null, IdentityDecision.NoMatch, [hard]);
     }
@@ -93,19 +91,22 @@ public static class HardConflictGate
         s is { Role: SubjectRole.Customer, IsEntity: false, AccountOpenedOn: { } opened } && p.DateOfDeath is { } death && RealDates.Before(death, opened)
         && p.IsPersonRecord;
 
+    internal static List<string> RecordedReasons(ScreenedSubject s, SourceProfile p) =>
+        DeathBeforeAccountOpening(s, p) ? [ReasonCodes.DeathBeforeAccountOpening] : [];
+
     private static string? StatedConflict(CandidatePair pair, PartialDate dob, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence)
     {
-        var (s, p, news, texts) = (pair.Subject, pair.Profile, pair.News, pair.Texts);
+        var (s, p, news) = (pair.Subject, pair.Profile, pair.Texts.News);
         if (evidence is null || p.DatesOfBirth.Count > 0 || HasStrongSupport(evidence)) return null;
         var compared = new[] { EvidenceGroup.StatedAge, EvidenceGroup.StatedBirthDate }.Select(evidence.GetValueOrDefault)
             .OfType<Evidence>().Where(v => v.Status is not (ComparisonStatus.Uncertain or ComparisonStatus.SubjectMissing)).ToList();
         bool FarDates(List<PartialDate> dates) => dates.Count > 0 && dates.TrueForAll(d => dob.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears));
-        bool Far(Evidence v) => v.Status == ComparisonStatus.Conflict && (v.Group != EvidenceGroup.StatedBirthDate || FarDates(NewsStatedCheck.StatedBirthDates(texts.Stated)));
+        bool Far(Evidence v) => v.Status == ComparisonStatus.Conflict && (v.Group != EvidenceGroup.StatedBirthDate || FarDates(NewsStatedCheck.StatedBirthDates(news)));
         if (compared.Count == 0 || !compared.All(Far)) return null;
-        if (!StatedAges.SearchesEveryName(p.Names) || !texts.News.All(r => r.ReadsCompletely)) return null;
+        if (!StatedAges.SearchesEveryName(p.Names) || !news.All(n => n.Stated.ReadsCompletely)) return null;
 
-        if (StatedAgeCheck.HoldsOpen(s, news, texts.News)) return null;
-        return StatedAgeCheck.Concludes(s, p, news, texts.News) || FarDates(NewsStatedCheck.FullFormBirthDates(texts.News, pair.AsOf))
+        if (StatedAgeCheck.HoldsOpen(s, news)) return null;
+        return StatedAgeCheck.Concludes(s, p, news) || FarDates(NewsStatedCheck.FullFormBirthDates(news, pair.Real.Kept.AsOf))
             ? ReasonCodes.StatedDobConflict : null;
     }
 }

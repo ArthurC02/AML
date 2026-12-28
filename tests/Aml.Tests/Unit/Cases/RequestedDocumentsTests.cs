@@ -29,7 +29,7 @@ public class RequestedDocumentsTests
     {
         var document = stored is null ? null : Document(A, EnumCodes.ParseCode<DocumentStatus>(stored));
 
-        var requested = RequestedDocuments.Of(A, settled, document, waitOver);
+        var requested = settled ? RequestedDocuments.Settled(A, document) : RequestedDocuments.Unsettled(A, waitOver);
 
         Assert.Equal((A, status, use), (requested.DocumentId, requested.Status is { } s ? EnumCodes.Code(s) : null, requested.Use is { } u ? EnumCodes.Code(u) : null));
     }

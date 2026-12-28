@@ -13,21 +13,20 @@ public class IdentityReadsNoNewsTextAnalyzerTests
         allow Notes.cs: var gone = x.Text;
         """;
 
-    [Fact]
-    public async Task Outside_the_adapter_no_identity_file_reads_a_text_but_on_an_allowed_line()
-    {
-        (string, string)[] sources =
-        [
-            ("src/Aml.Core/Identity/PairTexts.cs", "class P { object R(N n) => NewsStated.Read(n.Text); }"),
-            ("src/Aml.Core/Identity/Notes.cs", "class Notes\n{\n    string A(Part part) { return part.Text; }\n    string B(Item i) => i.Text;\n    object C(N n) => NewsIdentifiers.Read(n);\n    object D(string s) => IdentifierItem.Kind(s);\n    object E(string s) => (UnreadAges.A, SearchedNameForms.B, SentenceAges.C, StatedAgeForms.D, StatedAgeValue.E, WholeMentions.F, StatedAgeWording.G, ImplausibleAgeAtDatedDocument.H, ImplausibleAgeWords.I);\n}"),
-            ("src/Aml.Core/Identity/Pattern.cs", "class Pattern { bool M(object o) => o is Item { Text: \"\" }; string S = \".Text\"; }"),
-            ("src/Aml.Core/Cases/Other.cs", "class Other { string M(Item i) => i.Text; }"),
-        ];
+    private static readonly (string, string)[] Sources =
+    [
+        ("src/Aml.Core/Identity/PairTexts.cs", "class P { object R(N n) => NewsStated.Read(n.Text); }"),
+        ("src/Aml.Core/Identity/Notes.cs", "class Notes\n{\n    string A(Part part) { return part.Text; }\n    string B(Item i) => i.Text;\n    object C(N n) => NewsIdentifiers.Read(n);\n    object D(string s) => IdentifierItem.Kind(s);\n    object E(string s) => (UnreadAges.A, SearchedNameForms.B, SentenceAges.C, StatedAgeForms.D, StatedAgeValue.E, WholeMentions.F, StatedAgeWording.G, ImplausibleAgeAtDatedDocument.H, ImplausibleAgeWords.I);\n}"),
+        ("src/Aml.Core/Identity/Pattern.cs", "class Pattern { bool M(object o) => o is Item { Text: \"\" }; string S = \".Text\"; }"),
+        ("src/Aml.Core/Cases/Other.cs", "class Other { string M(Item i) => i.Text; }"),
+    ];
 
+    [Fact]
+    public async Task Outside_the_adapter_no_identity_file_reads_a_text_but_on_an_allowed_line() =>
         Assert.Equal(
             [
                 $"AML0014 {Rules}:4: allowed line no longer found: allow Notes.cs: var gone = x.Text;",
-                "AML0014 src/Aml.Core/Identity/Notes.cs:4: src/Aml.Core/Identity/Notes.cs: string B(Item i) => i.Text;",
+                "AML0014 src/Aml.Core/Identity/Notes.cs:4: src/Aml.Core/Identity/Notes.cs: .Text in string B(Item i) => i.Text;",
                 "AML0014 src/Aml.Core/Identity/Notes.cs:5: src/Aml.Core/Identity/Notes.cs: NewsIdentifiers.Read(",
                 "AML0014 src/Aml.Core/Identity/Notes.cs:6: src/Aml.Core/Identity/Notes.cs: IdentifierItem",
                 "AML0014 src/Aml.Core/Identity/Notes.cs:7: src/Aml.Core/Identity/Notes.cs: ImplausibleAgeAtDatedDocument",
@@ -39,8 +38,7 @@ public class IdentityReadsNoNewsTextAnalyzerTests
                 "AML0014 src/Aml.Core/Identity/Notes.cs:7: src/Aml.Core/Identity/Notes.cs: StatedAgeWording",
                 "AML0014 src/Aml.Core/Identity/Notes.cs:7: src/Aml.Core/Identity/Notes.cs: UnreadAges",
                 "AML0014 src/Aml.Core/Identity/Notes.cs:7: src/Aml.Core/Identity/Notes.cs: WholeMentions",
-                "AML0014 src/Aml.Core/Identity/Pattern.cs:1: src/Aml.Core/Identity/Pattern.cs: class Pattern { bool M(object o) => o is Item { Text: \"\" }; string S = \".Text\"; }",
+                "AML0014 src/Aml.Core/Identity/Pattern.cs:1: src/Aml.Core/Identity/Pattern.cs: Text: in class Pattern { bool M(object o) => o is Item { Text: \"\" }; string S = \".Text\"; }",
             ],
-            await AnalyzerRun.Diagnostics(new IdentityReadsNoNewsTextAnalyzer(), "src/Aml.Core/", sources, [(Rules, Data)]));
-    }
+            await AnalyzerRun.Diagnostics(new IdentityReadsNoNewsTextAnalyzer(), "src/Aml.Core/", Sources, [(Rules, Data)]));
 }

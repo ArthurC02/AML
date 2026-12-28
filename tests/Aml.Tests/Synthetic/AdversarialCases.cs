@@ -1,7 +1,6 @@
 using Aml.Core.Cases.Conditions;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
-using Aml.Core.SharedKernel.Normalization.Documents;
 
 namespace Aml.Tests.Synthetic;
 
@@ -40,8 +39,6 @@ public sealed partial class SyntheticCaseGenerator
         new("C_NUMBER_NO_COUNTRY", true, 10, true, "the customer: same passport number, no issuing country on either side; birth date agrees"),
     ];
 
-    private static string WithCheckDigit(string id) => id[..9] + TaiwanNationalId.CheckDigit(id);
-
     public static IReadOnlyList<SyntheticCase> Adversarial()
     {
         var g = new SyntheticCaseGenerator(SyntheticAssumptions.Default with { Seed = AdversarialSeed });
@@ -51,86 +48,15 @@ public sealed partial class SyntheticCaseGenerator
         return cases;
     }
 
-    private sealed record ListSide(List<string> Chinese, List<(string Given, string Surname)> Roman, Gender? Gender, List<PartialDate> Dobs,
-        bool Citizenship, string? Address, List<(string Type, string Number, string Country)> Documents);
-
     private SyntheticCase AdversarialCase(string id, AdversarialKind kind, int i)
     {
-        var form = i % 3;
-        var c = NewPerson();
-        while (kind.Code == "JAN1_LIST_SIDE" && c.Dob is { Month: 1, Day: 1 }
-            || kind.Code == "C_NAME_FORM" && (form < 2 && Spelled(c.PinyinSurname + c.PinyinGiven) == Spelled(c.RomanSurname + c.RomanGiven) || form == 2 && c.Hans == c.Hant))
-            c = NewPerson();
-        if (kind.Code == "JAN1_BOTH_SIDES") c = c with { Dob = new PartialDate(c.Dob.Year, 1, 1) };
-        var nationalId = ("身分證統一編號", c.NationalId, "-");
-        var passport = ("護照", c.Passport, "[TW] Taiwan");
-        var doc = nationalId;
-        var tags = new List<string> { "adv:" + kind.Code };
-        var list = new ListSide([c.Hant], [(c.RomanGiven, c.RomanSurname)], c.Gender, [], true, null, []);
-        PartialDate Shift(int years) => new(c.Dob.Year + years, c.Dob.Month, c.Dob.Day);
-        int Sign() => P(0.5) ? 1 : -1;
-        ListSide Related(PartialDate dob) => list with { Chinese = [Relative(c).Hant], Roman = [], Dobs = [dob], Address = c.Address };
-
-        switch (kind.Code)
-        {
-            case "SAME_NAME_FULL_DOB": list = list with { Dobs = [c.Dob] }; break;
-            case "SAME_NAME_BIRTH_YEAR": list = list with { Dobs = [new(c.Dob.Year)] }; break;
-            case "JAN1_LIST_SIDE" or "JAN1_BOTH_SIDES": list = list with { Dobs = [new(c.Dob.Year, 1, 1)] }; break;
-            case "NUMBER_OTHER_TYPE": doc = passport; list = list with { Documents = [("National ID", c.Passport, "Taiwan")] }; break;
-            case "NUMBER_OTHER_COUNTRY": doc = passport; list = list with { Citizenship = false, Documents = [("Passport", c.Passport, "Japan")] }; break;
-            case "NUMBER_ONE_OFF": list = list with { Documents = [("National ID", WithCheckDigit(OneOff(c.NationalId, 2, 8)), "Taiwan")] }; break;
-            case "NUMBER_TRANSPOSED": list = list with { Documents = [("National ID", WithCheckDigit(Transposed(c.NationalId, 2, 8)), "Taiwan")] }; break;
-            case "RECYCLED_WITH_DOB_GENDER":
-                doc = passport;
-                list = list with { Gender = c.Gender == Gender.Male ? Gender.Female : Gender.Male, Dobs = [Shift(Sign() * r.Next(3, 16))], Documents = [("Passport", c.Passport, "Taiwan")] };
-                break;
-            case "RECYCLED_BARE": doc = passport; list = list with { Gender = null, Documents = [("Passport", c.Passport, "Taiwan")] }; break;
-            case "RECYCLED_SAME_YEAR": doc = passport; list = list with { Dobs = [new(c.Dob.Year)], Documents = [("Passport", c.Passport, "Taiwan")] }; break;
-            case "RELATIVE_FAR": list = Related(new(c.Dob.Year + (P(0.5) ? -r.Next(20, 36) : Sign() * r.Next(3, 9)), r.Next(1, 13), r.Next(1, 29))); break;
-            case "RELATIVE_NEAR": list = Related(new(c.Dob.Year + Sign(), r.Next(1, 13), r.Next(1, 29))); break;
-            case "TWIN": list = Related(c.Dob); break;
-            case "SAME_NAME_DOB_ADDRESS": list = list with { Dobs = [c.Dob], Address = c.Address }; break;
-            case "SAME_NAME_ADDRESS": list = list with { Address = c.Address }; break;
-            case "NUMBER_NO_COUNTRY": doc = ("護照", c.Passport, "-"); list = list with { Documents = [("Passport", c.Passport, "-")] }; break;
-            case "C_NUMBER_TYPO":
-                tags.Add(i % 2 == 0 ? "typo:one-off" : "typo:transposed");
-                var typo = c.NationalId;
-                while (TaiwanIds.IsNationalId(typo)) typo = i % 2 == 0 ? OneOff(c.NationalId, 2, 9) : Transposed(c.NationalId, 2, 9);
-                list = list with { Dobs = [c.Dob], Documents = [("National ID", typo, "Taiwan")] };
-                break;
-            case "C_NAME_FORM":
-                tags.Add(form switch { 0 => "name:wade-giles-only", 1 => "name:pinyin-only", _ => "name:simplified-only" });
-                list = list with
-                {
-                    Chinese = form == 2 ? [c.Hans] : [],
-                    Roman = form switch { 0 => [(c.RomanGiven.Replace('-', ' '), c.RomanSurname)], 1 => [(c.PinyinGiven, c.PinyinSurname)], _ => [] },
-                    Dobs = [c.Dob],
-                    Documents = [("National ID", c.NationalId, "Taiwan")],
-                };
-                break;
-            case "C_NO_LIST_DOB": list = list with { Documents = [("National ID", c.NationalId, "Taiwan")] }; break;
-            case "C_LIST_DOB_YEAR": list = list with { Dobs = [new(c.Dob.Year)], Documents = [("National ID", c.NationalId, "Taiwan")] }; break;
-            case "C_PASSPORT_RENEWED":
-                doc = passport;
-                var old = c.Passport;
-                while (old == c.Passport) old = $"3{r.Next(10_000_000, 99_999_999)}";
-                list = list with { Dobs = [c.Dob], Documents = [("Passport", old, "Taiwan")] };
-                break;
-            case "C_DOB_WITHIN_TWO":
-                tags.Add(i % 2 == 0 ? "dob:year-off" : "dob:days-off");
-                var day = c.Dob.Day!.Value;
-                list = list with { Dobs = [i % 2 == 0 ? Shift(Sign()) : new(c.Dob.Year, c.Dob.Month, day > 5 ? day - r.Next(1, 6) : day + r.Next(1, 6))], Documents = [("National ID", c.NationalId, "Taiwan")] };
-                break;
-            case "C_DOB_BEYOND_TWO": list = list with { Dobs = [Shift(Sign() * r.Next(3, 16))], Documents = [("National ID", c.NationalId, "Taiwan")] }; break;
-            case "C_NUMBER_NO_COUNTRY": doc = ("護照", c.Passport, "-"); list = list with { Dobs = [c.Dob], Documents = [("Passport", c.Passport, "-")] }; break;
-            default: throw new InvalidOperationException(kind.Code);
-        }
-
+        var c = AdversarialCustomer(kind.Code, i % 3);
+        var list = ListSideOf(kind, c, i);
         var profileId = $"79{++profileSeq:000000}";
-        var names = list.Chinese.Concat(list.Roman.Select(x => $"{x.Surname} {x.Given}")).ToList();
-        var fields = new ExpectedProfile(names, list.Gender, list.Dobs, list.Citizenship ? ["TW"] : [], [.. list.Documents.Select(d => d.Number)], "Active", null);
-        var truth = new CandidateTruth(profileId, RecordKind.Sanction, kind.SamePerson, ListType.Sanction, true, null, tags, fields, names.Count > 1 ? 2 : 1);
-        var (subjectFile, subject) = AdversarialSubject(c, doc);
+        List<string> tags = ["adv:" + kind.Code, .. VariationTag(kind.Code, i) is { } tag ? new[] { tag } : []];
+        var fields = new ExpectedProfile(list.Names, list.Gender, list.Dobs, list.Citizenship ? ["TW"] : [], [.. list.Documents.Select(d => d.Number)], "Active", null);
+        var truth = new CandidateTruth(profileId, RecordKind.Sanction, kind.SamePerson, ListType.Sanction, true, null, tags, fields, list.Names.Count > 1 ? 2 : 1);
+        var (subjectFile, subject) = AdversarialSubject(c, DocumentShown(kind.Code, c));
         var files = new Dictionary<string, string>
         {
             ["客戶-背景資料.txt"] = subjectFile,
@@ -141,47 +67,38 @@ public sealed partial class SyntheticCaseGenerator
         return new SyntheticCase(id, false, files, subject, [truth]);
     }
 
+    private Person AdversarialCustomer(string code, int form)
+    {
+        var c = NewPerson();
+        while (code == "JAN1_LIST_SIDE" && c.Dob is { Month: 1, Day: 1 } || code == "C_NAME_FORM" && SameInForm(c, form)) c = NewPerson();
+        return code == "JAN1_BOTH_SIDES" ? c with { Dob = new PartialDate(c.Dob.Year, 1, 1) } : c;
+    }
+
+    private static bool SameInForm(Person c, int form) =>
+        form < 2 && Spelled(c.PinyinSurname + c.PinyinGiven) == Spelled(c.RomanSurname + c.RomanGiven) || form == 2 && c.Hans == c.Hant;
+
     private static string Spelled(string roman) => roman.Replace("-", "", StringComparison.Ordinal).ToUpperInvariant();
 
-    private Person Relative(Person c)
+    private static (string Kind, string Number, string Issuing) DocumentShown(string code, Person c) => code switch
     {
-        while (true)
-        {
-            var p = c with { Given = [c.Given[0], r.Next(10)] };
-            if (p.Given[0] != p.Given[1] && p.Hant != c.Hant) return p;
-        }
-    }
-
-    private string OneOff(string n, int from, int to)
-    {
-        var i = r.Next(from, to + 1);
-        return n[..i] + (char)('0' + (n[i] - '0' + 1 + r.Next(9)) % 10) + n[(i + 1)..];
-    }
-
-    private string Transposed(string n, int from, int to)
-    {
-        while (true)
-        {
-            var i = r.Next(from, to);
-            if (n[i] != n[i + 1]) return n[..i] + n[i + 1] + n[i] + n[(i + 2)..];
-        }
-    }
+        "NUMBER_OTHER_TYPE" or "NUMBER_OTHER_COUNTRY" or "RECYCLED_WITH_DOB_GENDER" or "RECYCLED_BARE" or "RECYCLED_SAME_YEAR" or "C_PASSPORT_RENEWED" => ("護照", c.Passport, "[TW] Taiwan"),
+        "NUMBER_NO_COUNTRY" or "C_NUMBER_NO_COUNTRY" => ("護照", c.Passport, "-"),
+        _ => ("身分證統一編號", c.NationalId, "-"),
+    };
 
     private (string File, ExpectedSubject Subject) AdversarialSubject(Person c, (string Kind, string Number, string Issuing) doc)
     {
         var labels = new (string, string)[]
         {
-            ("客戶號碼", $"C{r.Next(1_000_000, 9_999_999)}"), ("性別", c.Gender == Gender.Male ? "男" : "女"), ("客戶名稱", c.BankEnglish),
-            ("出生日期", $"{c.Dob.Year}/{c.Dob.Month}/{c.Dob.Day}"), ("證件種類", doc.Kind), ("國籍 1", "Taiwan"), ("發照地", doc.Issuing),
+            ("客戶號碼", $"C{r.Next(1_000_000, 9_999_999)}"), ("性別", GenderWord(c.Gender)), ("客戶名稱", c.BankEnglish),
+            ("出生日期", DayOf(c.Dob)), ("證件種類", doc.Kind), ("國籍 1", "Taiwan"), ("發照地", doc.Issuing),
             ("本地名稱", c.Hant), ("證件號碼", doc.Number), ("國籍 2", "-"), ("客戶類型", "個人"), ("職業", "服務業(7)"),
         };
-        var file = "基本資料\n" + string.Concat(labels[..10].Select(l => $"{l.Item1}\n{l.Item2}\n")) + "詳細資料\n" + string.Concat(labels[10..].Select(l => $"{l.Item1}\n{l.Item2}\n"));
-        return (file, new([c.Hant, c.BankEnglish], c.Gender, c.Dob, "TW", doc.Number));
+        return ("基本資料\n" + Lines(labels[..10]) + "詳細資料\n" + Lines(labels[10..]), new([c.Hant, c.BankEnglish], c.Gender, c.Dob, "TW", doc.Number));
     }
 
     private static string AdversarialProfile(string id, ListSide l)
     {
-        static string D(PartialDate d) => d.Precision == DatePrecision.Day ? $"{d.Year}/{d.Month}/{d.Day}" : $"{d.Year}";
         var lines = new List<string> { $"Profile_ID:\t{id}", "記錄類型:\tPerson" };
         if (l.Gender is { } g) lines.Add($"性別:\t{(g == Gender.Male ? "Male" : "Female")}");
         lines.AddRange(["已故?:\tFalse", "狀態:\tActive", "主要名稱:", "編號\t名字\t姓"]);
@@ -189,7 +106,7 @@ public sealed partial class SyntheticCaseGenerator
         lines.AddRange(l.Chinese.Select(n => $"OSN\t{n}"));
         if (l.Citizenship) lines.AddRange(["國家資料:", "編號\t類型\t國家", "1\tCitizenship\tTaiwan"]);
         if (l.Address is { } a) lines.AddRange(["地址:", "編號\t地址\t城市\t國家", $"1\t{a}\t-\tTaiwan"]);
-        if (l.Dobs.Count > 0) lines.AddRange(["日期:", "編號\t類型\t日期", .. l.Dobs.Select((d, i) => $"{i + 1}\tDate of Birth\t{D(d)}")]);
+        if (l.Dobs.Count > 0) lines.AddRange(["日期:", "編號\t類型\t日期", .. l.Dobs.Select((d, i) => $"{i + 1}\tDate of Birth\t{Precisely(d)}")]);
         if (l.Documents.Count > 0) lines.AddRange(["身分證明:", "編號\t類型\t號碼\t國家", .. l.Documents.Select((d, i) => $"{i + 1}\t{d.Type}\t{d.Number}\t{d.Country}")]);
         lines.AddRange(["類別:", "編號\t描述1\t描述2", "1\tSanctions Lists\t", "名單資訊:", "機關\t名單\t狀態\t決定日期\t罪名",
             "Sample Ministry of Finance\tSample Sanctions List\tActive\t2024/5/1\t-"]);

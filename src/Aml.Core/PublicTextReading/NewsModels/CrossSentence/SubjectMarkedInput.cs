@@ -18,7 +18,7 @@ internal sealed class SubjectMarkedInput(SentenceMarks marks, Asking.EvidenceMod
         v.Add(models.Separator);
         if (!body.Contains(Open) && j > 0) v.AddRange([.. Earlier(a, j), models.Separator]);
         int seg = v.Count;
-        AppendBody(v, body, marks.Phase[j], models);
+        marks.AppendBody(v, body, j);
         return ([.. v], seg);
     }
 
@@ -36,16 +36,7 @@ internal sealed class SubjectMarkedInput(SentenceMarks marks, Asking.EvidenceMod
     private int[] Words(int j, int a)
     {
         if (memo.TryGetValue((j, a), out var existing)) return existing;
-        var (v, from) = marks.Spans[j].OrderBy(z => z.Start).ThenByDescending(z => z.Person == a).Aggregate((v: new List<int>(), from: 0), (acc, r) => Step(acc, r, j, a));
-        v.AddRange(marks.Piece(j, from, marks.Lines[j].Length));
-        return memo[(j, a)] = [.. v];
-    }
-
-    private (List<int> v, int from) Step((List<int> v, int from) acc, PersonSpan r, int j, int a)
-    {
-        if (r.Start < acc.from) return acc;
-        acc.v.AddRange(marks.Piece(j, acc.from, r.Start));
-        acc.v.AddRange(r.Person == a ? [Open, .. query, Close] : [OtherPerson]);
-        return (acc.v, r.End);
+        var spans = marks.Spans[j].OrderBy(z => z.Start).ThenByDescending(z => z.Person == a);
+        return memo[(j, a)] = marks.Marked(j, spans, r => r.Person == a ? [Open, .. query, Close] : [OtherPerson]);
     }
 }

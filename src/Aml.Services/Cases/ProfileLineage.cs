@@ -1,16 +1,20 @@
 using Aml.Core.Cases;
+using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Services.PartiesAndLists;
 using Aml.Services.Ports;
 
 namespace Aml.Services.Cases;
 
-public sealed class ProfileLineage(IProfileExports exports, IListStore? lists = null)
+public sealed class ProfileLineage(IProfileExports exports, string appVersion, IListStore? lists = null)
 {
-    public async Task<IReadOnlyList<ProfileUse>> UsesAsync(CaseInput input, IReadOnlyDictionary<string, string>? files, CancellationToken ct)
+    public async Task<AnalysisLineage> OfAsync(GatheredInput gathered, DateOnly asOf, IdentityRules rules, CancellationToken ct) =>
+        AnalysisLineage.Of(gathered.Input, await UsesAsync(gathered, ct).ConfigureAwait(false), asOf, appVersion, rules);
+
+    private async Task<IReadOnlyList<ProfileUse>> UsesAsync(GatheredInput gathered, CancellationToken ct)
     {
-        var hashes = input.Profiles.Keys.OrderBy(id => id.Value, StringComparer.Ordinal).Select(id =>
+        var hashes = gathered.Input.Profiles.Keys.OrderBy(id => id.Value, StringComparer.Ordinal).Select(id =>
         {
-            var content = files?.FirstOrDefault(f => ProfileFiles.IdOf(f.Key) == id).Value;
+            var content = gathered.Files.FirstOrDefault(f => ProfileFiles.IdOf(f.Key) == id).Value;
             return (Id: id, Hash: content is null ? null : ProfileFiles.Hash(content, exports));
         }).ToList();
         var withFiles = hashes.Where(h => h.Hash is not null).Select(h => h.Id).ToList();

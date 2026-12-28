@@ -15,9 +15,11 @@ internal sealed class CollectedIdentifiers(Action? bounded)
         if (kind == NewsIdentifierKind.IdNumber) value = CjkText.Mask(IdentifierItem.IdCore().Match(value).Value);
         else if (IdentifierItem.IdCore().IsMatch(value)) return;
         if (value.Length == 0 || Items.Exists(f => f.Kind == kind && (f.Text ?? f.Number) == value)) return;
-        if (Full) { bounded?.Invoke(); return; }
+        if (Full) { Bound(); return; }
         Items.Add(kind == NewsIdentifierKind.IdNumber ? new(kind, null, value) : new(kind, value));
     }
+
+    public void Bound() => bounded?.Invoke();
 
     public void AddItem(string item)
     {

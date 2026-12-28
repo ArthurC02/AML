@@ -151,7 +151,7 @@ The evaluator's built-in defaults are one machine's, so on another host pass `se
 
 ### Decisions in force and their evidence
 
-What `tools/Aml.StageEval` prints with aml47, the replayed answers and the rules in force (`stage-glossary-6`). It is the baseline a change is measured against; a change that moves it updates this table in the same commit.
+What `tools/Aml.StageEval` prints with aml47, the replayed answers and the rules in force (labelled `stage-glossary-6` when measured; the code no longer carries a label). It is the baseline a change is measured against; a change that moves it updates this table in the same commit.
 
 | Set | dev | dev2 | v9 | accept | accept3 | accept4 | v11 (held back) | accept5 (held back) |
 |---|---|---|---|---|---|---|---|---|
@@ -576,6 +576,7 @@ How to read the news rows. Pairs are dev / dev2, counts TP/FP/FN. **A** = the re
 | Occurrence patterns and hand-built resolvers | no unsupported link on their own set, 36 on new wording; 0 / 1 current owner on real caches | written patterns do not transfer |
 | Gemma 12B as owner filter, owner proposer or event reader | filter net −82 on both sets; owner links 0.845 / 0.865; event reader 0.672 / 0.719 | no better at whose step it is |
 | Procedural additions at 0.92 or 0.80, and withdrawals (565, 569) | no true positive on any panel; 14 and 6, then 24 and 4 false positives | support elsewhere does not establish a link; a missing score or a stronger rival is no exclusion |
+| Withdrawing a person's procedure when only some of the linked units were scored (572) | 184 of 960 person and procedure pairs on 190 development articles had no scored unit, 319 only some; one correct questioning lost, kept once all units must be covered | withdraw only when every linked unit is covered and each excludes the person; the product is unchanged |
 | Dropping a detention request because a grant or refusal also stands | no co-occurrence on dev or dev2 | a later request may be pending; settle the labels first |
 | Probability filters: one certainty per type, trigger-word filter, a step wherever its word stands, role or entity limits, rule events beside the model's, 前科 / 累犯 / 曾因 patterns, `prior` from another sentence, thresholds for single types | trigger filter 0.814 → 0.790; 3,520 wrong for 134 right; prior 0.79752 → 0.79282 | errors are whose step and which case |
 | Position rules (clause, preceding sentence, caption roster, shared quote), whole-case anchor bypassed | strict 0.839–0.844 / 0.859–0.862; anchor 0.84557 / 0.85340 | none rises on both sets |

@@ -95,7 +95,12 @@ public class CaseViewsGoldenTests
             ReasonCodes = [ReasonCodes.FullDobConflict, ReasonCodes.GenderConflict],
         };
         Assert.Equal([EvidenceGroup.DateOfBirth, EvidenceGroup.Gender], Decisive(row1));
+        AssertTheHardConflictDecidesAlone(hit);
+        AssertNothingDecides(hit);
+    }
 
+    private static void AssertTheHardConflictDecidesAlone(HitExplanation hit)
+    {
         var hard = hit with
         {
             Stage3Row = null,
@@ -109,7 +114,10 @@ public class CaseViewsGoldenTests
         Assert.Equal(ReasonCodes.ImpossibleAgeAtReportedEvent, h.HardConflict);
         Assert.Equal([ReasonCodes.ImpossibleAgeAtReportedEvent, ReasonCodes.SourceQualityDowngrade], h.ReasonCodes!);
         Assert.Null(h.EvidenceNote);
+    }
 
+    private static void AssertNothingDecides(HitExplanation hit)
+    {
         var death = CaseViews.Hit(new CaseId("c1"), 1, hit with
         {
             Stage3Row = null,

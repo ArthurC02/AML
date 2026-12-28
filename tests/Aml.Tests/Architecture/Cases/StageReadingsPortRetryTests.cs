@@ -33,7 +33,7 @@ public sealed class StageReadingsPortRetryTests : ServiceTestBase
     }
 
     private CaseService Service(INewsStageReadings port, INewsModel? newsModel = null) =>
-        new(_cases, new ManualTimeProvider(T0), TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), newsModel: newsModel, stageReadings: port);
+        TestCases.Service(_cases, new ManualTimeProvider(T0), TestCases.Reading(port, newsModel));
 
     [Fact]
     public async Task A_reading_with_a_missing_model_answer_is_not_written_when_the_caller_retries()

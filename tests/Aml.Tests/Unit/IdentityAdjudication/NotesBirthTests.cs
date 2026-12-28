@@ -1,50 +1,31 @@
-using Aml.Core.Cases.Codes;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
-using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.IdentityAdjudication.HardConflicts;
 using Aml.Core.IdentityAdjudication.PairEvidence;
-using Aml.Core.IdentityAdjudication.PairEvidence.Notes;
-using Aml.Core.PartiesAndLists;
-using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
-using Aml.Infra.PartiesAndLists.Txt;
+using static Aml.Core.IdentityAdjudication.IdentityDecision;
+using static Aml.Core.SharedKernel.ReasonCodes;
+using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
 [Unit(typeof(IdentityDecisionPolicy), typeof(EvidenceBuilder))]
 public class NotesBirthTests
 {
-    private static readonly PartialDate Born = new(1980, 5, 20);
-    private static readonly Document Id = new("TW_NATIONAL_ID", "A123456789", "TW");
+    private const string BornIn1950 = "Chang Wen-hua was born in 1950.";
     private const string ReviewEnding = "相差逾 2 年；未自動判定，請覆核";
 
-    private static ScreenedSubject Customer(Document? document = null, PartialDate? dob = null) =>
-        new(SubjectRole.Customer, null, ["張文華"], Gender.Male, dob ?? Born, ["TW"], document, null, null, null, [], []);
+    private static SourceProfile Noted(string text, string? keywords = null) => Listed("張文華", "Chang Wen-hua") with { Notes = Notes(text, keywords: keywords) };
 
-    private static SourceProfile Profile(string text, string? other = null) =>
-        new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華", "Chang Wen-hua"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [],
-            Notes: new ProfileNotes($"Last Reviewed Date: 14-Sep-2026 {(other is null ? "" : $"Keywords: {other} ")}Profile: {text}", "名單資料_1.txt:20",
-                [new ProfileNotePart("Last Reviewed Date", "14-Sep-2026"), .. other is null ? Array.Empty<ProfileNotePart>() : [new ProfileNotePart("Keywords", other)], new ProfileNotePart("Profile", text)]));
+    private static bool Signals(IdentityResult r) => r.ReasonCodes.Contains(NotesBirthDateConflict);
 
-    private static SourceProfile TxtProfile(string notes) => ProfileExportReader.ParseProfile(string.Join('\n',
-        "Profile_ID:\t1", "記錄類型:\tPerson", "性別:\tMale", "已故?:\tFalse", "狀態:\tActive",
-        "主要名稱:", "編號\t名字\t姓", "1\tWen-hua\tChang", "OSN\t張文華",
-        "國家資料:", "編號\t類型\t國家", "1\tCitizenship\tTaiwan",
-        "類別:", "編號\t描述1\t描述2", "1\tSpecial Interest Person (SIP)\tFraud",
-        $"Watchlist ProfileNotes: {notes}") + "\n");
-
-    private static IdentityResult Decide(string text, string? other = null) => IdentityDecisionPolicy.Decide(Customer(), Profile(text, other), []);
-
-    private static IdentityResult DecideWithId(SourceProfile p) => IdentityDecisionPolicy.Decide(Customer(Id), p with { Documents = [Id] }, []);
-
-    private static bool Signals(IdentityResult r) => r.ReasonCodes.Contains(ReasonCodes.NotesBirthDateConflict);
+    private static bool Signals(SourceProfile p) => Signals(IdentityDecisionPolicy.Decide(Customer(), p));
 
     [Theory]
     [InlineData("Chang Wen-hua was born on 12 March 1950.", true)]
-    [InlineData("Chang Wen-hua was born in 1950.", true)]
+    [InlineData(BornIn1950, true)]
     [InlineData("Chang Wen-hua, born 1950, was charged in 2005 with fraud.", true)]
     [InlineData("Chang Wen-hua (DOB: 1950-03-12) was charged with fraud.", true)]
     [InlineData("Chang Wen-hua, Date of Birth: 12 March 1950, was charged with fraud.", true)]
@@ -78,302 +59,96 @@ public class NotesBirthTests
     [InlineData("Chang Wen-hua was born in 1950. Other records give his date of birth as 20 May 1980.", false)]
     [InlineData("Chang Wen-hua was born in 1950. He was arrested in 1982.", false)]
     [InlineData("Chang Wen-hua, aged 70, was charged. Chang Wen-hua was born in 1950.", false)]
-    public void A_far_birth_date_stated_for_the_person_is_a_review_note_never_a_conclusion(string text, bool shown)
+    [InlineData(BornIn1950, false, "DOB: 1980")]
+    [InlineData(BornIn1950, true, "born 1950")]
+    [InlineData(BornIn1950, false, "Age: 70")]
+    [InlineData("Chang Wen-hua was charged in 2005.", false, BornIn1950)]
+    public void A_far_birth_date_stated_for_the_person_is_a_review_note_never_a_conclusion(string text, bool shown, string? keywords = null)
     {
-        var r = Decide(text);
-        Assert.Equal((IdentityDecision.Review, (string?)null), (r.Decision, r.HardConflict));
-        Assert.Equal(shown, Signals(r));
-        Assert.Equal(shown, r.Evidence[EvidenceGroup.DateOfBirth].Detail == ReasonCodes.NotesBirthDateConflict);
-        if (shown) Assert.EndsWith(ReviewEnding, r.Evidence[EvidenceGroup.DateOfBirth].Note, StringComparison.Ordinal);
+        var r = IdentityDecisionPolicy.Decide(Customer(), Noted(text, keywords));
+        var birth = r.Evidence[EvidenceGroup.DateOfBirth];
+        Assert.Equal((Review, null, shown, shown), (r.Decision, r.HardConflict, Signals(r), birth.Detail == NotesBirthDateConflict));
+        if (shown) Assert.EndsWith(ReviewEnding, birth.Note, StringComparison.Ordinal);
     }
 
     [Fact]
     public void The_plain_case_gives_the_review_note_and_the_code_beside_the_stage_3_codes()
     {
-        var r = Decide("Chang Wen-hua was born on 12 March 1950.");
-        Assert.Equal((IdentityDecision.Review, (string?)null), (r.Decision, r.HardConflict));
-        Assert.Equal([ReasonCodes.NoNonPrerequisiteSupport, ReasonCodes.NotesBirthDateConflict, ReasonCodes.NoBilateralDirectIdentifier], r.ReasonCodes);
-        Assert.DoesNotContain(ReasonCodes.NotesBirthDateConflict, HardConflictGate.ValidatedReasonCodes);
+        var r = IdentityDecisionPolicy.Decide(Customer(), Noted("Chang Wen-hua was born on 12 March 1950."));
+        Assert.Equal([NoNonPrerequisiteSupport, NotesBirthDateConflict, NoBilateralDirectIdentifier], r.ReasonCodes);
+        Assert.DoesNotContain(NotesBirthDateConflict, HardConflictGate.ValidatedReasonCodes);
         Assert.Equal("名單附註（名單資料_1.txt:20 Profile 第 1 句）記載名單人物出生日期 1950-03-12，附註所載出生日期都與客戶出生日期 1980-05-20 相差逾 2 年；未自動判定，請覆核",
             r.Evidence[EvidenceGroup.DateOfBirth].Note);
     }
 
+    [Fact]
+    public void A_one_token_alias_or_a_part_the_raw_notes_lack_gives_no_signal()
+    {
+        Assert.False(Signals(Listed("張文華", "Chang Wen-hua", "Wenhua") with { Notes = Notes("Wenhua, born 1950, was charged with fraud.") }));
+        Assert.False(Signals(Noted("Chang Wen-hua was born in 1981.") with { Notes = Notes("Chang Wen-hua was born in 1981.") with { Raw = "Profile: x" } }));
+    }
+
+    [Fact]
+    public void A_profile_birth_date_or_a_missing_customer_birth_date_keeps_the_notes_silent()
+    {
+        Assert.False(Signals(Noted(BornIn1950) with { DatesOfBirth = [new PartialDate(1980)] }));
+        Assert.False(Signals(IdentityDecisionPolicy.Decide(Customer() with { DateOfBirth = null }, Noted(BornIn1950))));
+    }
+
     [Theory]
-    [InlineData("DOB: 1980", false)]
-    [InlineData("born 1950", true)]
-    [InlineData("Age: 70", false)]
-    public void Every_birth_date_and_age_in_the_notes_counts_whatever_the_part(string other, bool shown)
+    [InlineData("張文華（男，民國39年3月12日生）涉嫌詐欺。", NoMatch, StatedDobConflict)]
+    [InlineData("張文華（男，民國69年5月20日生）涉嫌詐欺。", Review, null)]
+    public void Attached_news_keeps_its_own_rule(string text, IdentityDecision decision, string? hard)
     {
-        Assert.Equal(shown, Signals(Decide("Chang Wen-hua was born in 1950.", other)));
-    }
-
-    [Fact]
-    public void A_one_token_alias_and_another_part_alone_give_no_signal()
-    {
-        var p = Profile("Wenhua, born 1950, was charged with fraud.") with { Names = ["張文華", "Chang Wen-hua", "Wenhua"] };
-        Assert.False(Signals(IdentityDecisionPolicy.Decide(Customer(), p, [])));
-        Assert.False(Signals(Decide("Chang Wen-hua was charged in 2005.", "Chang Wen-hua was born in 1950.")));
-    }
-
-    [Fact]
-    public void Attached_news_keeps_its_own_rule()
-    {
-        var far = new NewsItem(new("1"), null, "標題", "某報", new PartialDate(2010, 5, 9), "張文華（男，民國39年3月12日生）涉嫌詐欺。");
-        var r = IdentityDecisionPolicy.Decide(Customer(), Profile("Chang Wen-hua was born in 1950."), [far]);
-        Assert.Equal((IdentityDecision.NoMatch, ReasonCodes.StatedDobConflict, false), (r.Decision, r.HardConflict, Signals(r)));
-        Assert.Null(r.Evidence[EvidenceGroup.DateOfBirth].Note);
-        var near = far with { Text = "張文華（男，民國69年5月20日生）涉嫌詐欺。" };
-        Assert.False(Signals(IdentityDecisionPolicy.Decide(Customer(), Profile("Chang Wen-hua was born in 1950."), [near])));
+        var r = IdentityDecisionPolicy.Decide(Customer(), Noted(BornIn1950), News(text, new(2010, 5, 9)));
+        Assert.Equal((decision, hard, false, null), (r.Decision, r.HardConflict, Signals(r), r.Evidence[EvidenceGroup.DateOfBirth].Note));
     }
 
     [Fact]
     public void A_news_birth_date_after_the_analysis_date_is_missing_for_the_notes_as_for_the_gate()
     {
-        var news = new NewsItem(new("1"), null, "標題", "某報", new PartialDate(2026, 5, 9), "文華（男，民國39年3月12日生）涉嫌詐欺。張文華（男，民國130年1月1日生）遭通緝。");
-        var p = Profile("Chang Wen-hua was born in 1950.") with { Names = ["張文華", "Chang Wen-hua", "文華"] };
-        var r = IdentityDecisionPolicy.Decide(Customer(), p, [news], asOf: new DateOnly(2026, 12, 3));
-        Assert.Equal((IdentityDecision.Review, (string?)null, true), (r.Decision, r.HardConflict, Signals(r)));
+        var p = Listed("張文華", "Chang Wen-hua", "文華") with { Notes = Notes(BornIn1950) };
+        var r = IdentityDecisionPolicy.Decide(Customer(), p, News("文華（男，民國39年3月12日生）涉嫌詐欺。張文華（男，民國130年1月1日生）遭通緝。", new(2026, 5, 9)), TestDates.AsOf);
+        Assert.Equal((Review, null, true), (r.Decision, r.HardConflict, Signals(r)));
         Assert.Contains($"{Findings.DateAfterAnalysisDate}:statedBirthDate", r.Findings ?? []);
     }
 
-    [Fact]
-    public void Guards_a_profile_birth_date_and_a_missing_customer_birth_date()
-    {
-        const string text = "Chang Wen-hua was born in 1950.";
-        Assert.False(Signals(IdentityDecisionPolicy.Decide(Customer(), Profile(text) with { DatesOfBirth = [new PartialDate(1980)] }, [])));
-        Assert.False(Signals(IdentityDecisionPolicy.Decide(Customer() with { DateOfBirth = null }, Profile(text), [])));
-    }
-
     [Theory]
-    [InlineData("Chang Wen-hua was born in 1950. This assertion was retracted as false.")]
-    [InlineData("Chang Wen-hua was born in 1975–1985.")]
-    public void It_blocks_the_direct_document_match(string text)
-    {
-        var r = DecideWithId(Profile(text));
-        Assert.Equal((IdentityDecision.ProbableMatch, (int?)Stage3Rows.UniqueIdentifier, (string?)null), (r.Decision, r.Stage3Row, r.HardConflict));
-        Assert.Equal([ReasonCodes.UniqueIdentifierAgreement, ReasonCodes.NotesBirthDateConflict], r.ReasonCodes);
-        Assert.EndsWith(ReviewEnding, r.Evidence[EvidenceGroup.DateOfBirth].Note, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData(0, false, IdentityDecision.Match, DirectDocumentMatch.Reason + "," + ReasonCodes.UniqueIdentifierAgreement)]
-    [InlineData(0, true, IdentityDecision.ProbableMatch, ReasonCodes.UniqueIdentifierAgreement + "," + ReasonCodes.NotesBirthDateConflict)]
-    [InlineData(1, false, IdentityDecision.ProbableMatch, ReasonCodes.UniqueIdentifierAgreement + "," + Findings.NotesUnparseable)]
-    [InlineData(1, true, IdentityDecision.ProbableMatch, ReasonCodes.UniqueIdentifierAgreement + "," + Findings.NotesUnparseable)]
-    public void Notes_over_the_cap_are_not_read_and_the_finding_blocks_the_direct_document_match(int over, bool withBirth, IdentityDecision decision, string codes)
-    {
-        var text = withBirth ? "Chang Wen-hua was born in 1950." : "Chang Wen-hua was charged in 2005.";
-        var p = Profile(text) with { Documents = [Id] };
-        var raw = (p.Notes!.Raw + " ").PadRight(ProfileNotes.MaxCharacters + over, 'x');
-        var r = IdentityDecisionPolicy.Decide(Customer(Id), p with { Notes = p.Notes with { Raw = raw } }, []);
-        Assert.Equal((decision, (string?)null), (r.Decision, r.HardConflict));
-        Assert.Equal(codes.Split(','), r.ReasonCodes);
-        Assert.Equal(over > 0, r.Findings?.Contains(Findings.NotesUnparseable) == true);
-        Assert.Equal("UNPARSEABLE", CodeCatalog.Key(Findings.NotesUnparseable));
-    }
-
-    [Theory]
-    [InlineData(EvidenceGroup.DateOfBirth, ReasonCodes.NotesBirthDateConflict, true)]
+    [InlineData(EvidenceGroup.DateOfBirth, NotesBirthDateConflict, true)]
     [InlineData(EvidenceGroup.DateOfBirth, null, false)]
     [InlineData(EvidenceGroup.DateOfBirth, Findings.NotesUnparseable, false)]
-    [InlineData(EvidenceGroup.StatedBirthDate, ReasonCodes.NotesBirthDateConflict, false)]
-    [InlineData(null, null, false)]
-    public void The_conflict_is_the_birth_date_evidence_s_detail(EvidenceGroup? group, string? detail, bool differs)
+    [InlineData(EvidenceGroup.StatedBirthDate, NotesBirthDateConflict, false)]
+    public void The_conflict_is_the_birth_date_evidences_detail(EvidenceGroup group, string? detail, bool differs)
     {
-        var evidence = new Dictionary<EvidenceGroup, Evidence>();
-        if (group is { } g) evidence[g] = new(g, Direction.Neutral, ComparisonStatus.ProfileMissing, Detail: detail);
-        Assert.Equal(differs, EvidenceBuilder.NotesBirthDiffers(evidence));
+        Assert.Equal(differs, EvidenceBuilder.NotesBirthDiffers(new Dictionary<EvidenceGroup, Evidence> { [group] = new(group, Direction.Neutral, ComparisonStatus.ProfileMissing, Detail: detail) }));
+        Assert.False(EvidenceBuilder.NotesBirthDiffers(new Dictionary<EvidenceGroup, Evidence>()));
     }
 
-    [Theory]
-    [InlineData(false, IdentityDecision.ProbableMatch)]
-    [InlineData(true, IdentityDecision.Match)]
-    public void Notes_cut_at_the_reader_s_limit_block_the_direct_document_match_where_the_rules_read_them(bool profileDob, IdentityDecision decision)
+    public static TheoryData<string, SourceProfile, IdentityDecision, string?, string[]> OtherRules()
     {
-        var p = Profile("Chang Wen-hua was charged in 2005.") with { Documents = [Id], Findings = [Findings.NotesTruncated], DatesOfBirth = profileDob ? [Born] : [] };
-        var r = IdentityDecisionPolicy.Decide(Customer(Id), p, []);
-        Assert.Equal(decision, r.Decision);
-        Assert.Equal(profileDob ? [DirectDocumentMatch.Reason, ReasonCodes.UniqueIdentifierAgreement] : [ReasonCodes.UniqueIdentifierAgreement, Findings.NotesTruncated], r.ReasonCodes);
-    }
-
-    [Theory]
-    [InlineData("plain", IdentityDecision.Match, null, DirectDocumentMatch.Reason)]
-    [InlineData("far birth date", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, ReasonCodes.UniqueIdentifierAgreement)]
-    [InlineData("over the cap", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, ReasonCodes.UniqueIdentifierAgreement)]
-    [InlineData("cut", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, ReasonCodes.UniqueIdentifierAgreement)]
-    public void The_contrast_keeps_what_the_notes_block(string cell, IdentityDecision decision, int? row, string code)
-    {
-        var p = Profile(cell == "far birth date" ? "Chang Wen-hua was born in 1950." : "Chang Wen-hua was charged in 2005.");
-        p = cell switch
+        var p = Noted(BornIn1950);
+        string[] downgraded = [SourceQualityDowngrade, NotesBirthDateConflict];
+        return new()
         {
-            "over the cap" => p with { Notes = p.Notes! with { Raw = (p.Notes.Raw + " ").PadRight(ProfileNotes.MaxCharacters + 1, 'x') } },
-            "cut" => p with { Findings = [Findings.NotesTruncated] },
-            _ => p,
+            { "an ambiguous death", p with { Findings = [$"{Findings.Ambiguous}:{Findings.DateOfDeathField}"] }, Review, null, downgraded },
+            { "a death date beside not deceased", p with { Deceased = false, DateOfDeath = new(2020, 1, 2) }, Review, null, downgraded },
+            { "a suspect national ID", p with { Documents = [StatedId with { Number = "A223456781" }] }, Review, null, downgraded },
+            { "death before birth", p with { DateOfDeath = new(1970, 1, 2) }, NoMatch, DeathBeforeCustomerBirth, [DeathBeforeCustomerBirth] },
+            { "gender", p with { Gender = Gender.Female }, NoMatch, GenderConflict, [GenderConflict] },
+            { "role", p with { Roles = [new("Director", "Sample Trading Co.", new(1996, 1, 1))] }, Review, ImpossibleRoleAtReportedEvent, [ImpossibleRoleAtReportedEvent] },
+            { "a record that is no person", p with { RecordType = "Entity" }, Review, null, [NonPersonSubjectReview] },
         };
-        var r = IdentityDecisionPolicy.Decide(Customer(), p, []);
-        Assert.Equal(IdentityDecision.Review, r.Decision);
-        var agree = Assert.Single(DecisionContrast.Of(r, Customer(), p, []), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
-        Assert.Equal((decision, row, code), (agree.Decision, agree.Stage3Row, agree.ReasonCode));
-    }
-
-    [Fact]
-    public void A_near_birth_date_in_a_part_its_raw_notes_lack_gives_no_note()
-    {
-        var notes = new ProfileNotes("Profile: x", "名單資料_1.txt:20", [new ProfileNotePart("Profile", "Chang Wen-hua was born in 1981.")]);
-        Assert.False(Signals(IdentityDecisionPolicy.Decide(Customer(), Profile("x") with { Notes = notes }, [])));
-    }
-
-    [Fact]
-    public void Over_the_date_maximum_the_note_and_the_block_stay()
-    {
-        var text = "Chang Wen-hua was born in 1950. " + string.Concat(Enumerable.Repeat("He was charged in 2005. ", 100));
-        Assert.Equal((IdentityDecision.Review, true), (Decide(text).Decision, Signals(Decide(text))));
-        var r = DecideWithId(Profile(text));
-        Assert.Equal((IdentityDecision.ProbableMatch, (string?)null), (r.Decision, r.HardConflict));
-        Assert.Equal([ReasonCodes.UniqueIdentifierAgreement, ReasonCodes.NotesBirthDateConflict], r.ReasonCodes);
-    }
-
-    [Fact]
-    public void A_repeated_notes_heading_in_a_txt_export_keeps_the_birth_sentence_and_the_block()
-    {
-        var r = DecideWithId(TxtProfile("Profile: Chang Wen-hua was born in 1950.\nWatchlist ProfileNotes: Keywords: fraud"));
-        Assert.Equal((IdentityDecision.ProbableMatch, (string?)null), (r.Decision, r.HardConflict));
-        Assert.Equal([ReasonCodes.UniqueIdentifierAgreement, ReasonCodes.NotesBirthDateConflict], r.ReasonCodes);
     }
 
     [Theory]
-    [InlineData("Profile: Record updated\nChang Wen-hua was born in 1950.")]
-    [InlineData("Profile: Chang Wen-hua was born\nin 1950.")]
-    [InlineData("Profile: Previous entry\nChang Wen-hua was born\nin 1950.")]
-    [InlineData("Profile: Chang\tWen-hua was born in 1950.")]
-    [InlineData("Profile: Chang　Wen-hua was born in 1950.")]
-    [InlineData("Profile: Chang  Wen-hua was born in 1950.")]
-    [InlineData("Profile: His father,\nChang Wen-hua, was born in 1950.")]
-    [InlineData("Profile: His father was a teacher\nChang Wen-hua was born\nin 1950\nHis mother was a nurse.")]
-    [InlineData("Profile: 前文。Chang Wen-hua was born in 1950。")]
-    [InlineData("Profile: Record updated\r\nChang Wen-hua was born in 1950.")]
-    [InlineData("Profile: Previous entry\vChang Wen-hua was born in 1950.")]
-    [InlineData("Profile: Chang Wen{2060}-hua was born in 1950.")]
-    [InlineData("Profile: Chang Wen-hua was born in 19{E0020}50.")]
-    public void A_line_break_in_a_txt_export_is_read_both_ways_for_the_birth(string notes)
+    [MemberData(nameof(OtherRules))]
+    public void A_source_quality_concern_carries_the_note_and_a_gate_rule_speaks_alone(string rule, SourceProfile p, IdentityDecision decision, string? hard, string[] codes)
     {
-        var r = DecideWithId(TxtProfile(Chars(notes)));
-        Assert.Equal((IdentityDecision.ProbableMatch, (string?)null), (r.Decision, r.HardConflict));
-        Assert.Equal([ReasonCodes.UniqueIdentifierAgreement, ReasonCodes.NotesBirthDateConflict], r.ReasonCodes);
-    }
-
-    private static string Chars(string s) =>
-        System.Text.RegularExpressions.Regex.Replace(s, "\\{([0-9A-F]{4,5})\\}", m => char.ConvertFromUtf32(Convert.ToInt32(m.Groups[1].Value, 16)));
-
-    [Fact]
-    public void Padding_inside_a_statement_costs_nothing_against_the_look_ahead()
-    {
-        var r = DecideWithId(TxtProfile("Profile: Prior entry\nChang Wen-hua" + new string(' ', 280) + "was born\nin 1950."));
-        Assert.Equal([ReasonCodes.UniqueIdentifierAgreement, ReasonCodes.NotesBirthDateConflict], r.ReasonCodes);
-    }
-
-    [Fact]
-    public void An_invalid_date_in_the_persons_birth_sentence_is_no_birth_date()
-    {
-        var r = DecideWithId(TxtProfile("Profile: Prior\nChang Wen-hua was born in 1950-02-31."));
-        Assert.Equal((IdentityDecision.Match, (string?)null), (r.Decision, r.HardConflict));
-    }
-
-    [Fact]
-    public void A_part_is_mapped_after_its_label_not_inside_it()
-    {
-        var notes = TxtProfile("Last Reviewed Date: Last\nReviewed Date\nProfile: Chang Wen-hua was born in 1950.").Notes!;
-        Assert.Equal(["Last\nReviewed Date", "Chang Wen-hua was born in 1950."], NotesEvents.WithLineBreaks(notes));
-    }
-
-    [Fact]
-    public void An_event_sentence_wrapped_in_a_txt_export_is_still_one_event()
-    {
-        var age = TemporalConsistency.ImplausibleAgeInNotes(Customer(dob: new PartialDate(2002, 6, 15)), TxtProfile("Profile: Chang Wen-hua was charged\non 12 March 2005."));
-        Assert.Equal(2, age?.MaxAge);
-    }
-
-    [Theory]
-    [InlineData("Profile: Chang Wen-hua was charged on 12\tMarch\t2005 with fraud.", 2000, 4)]
-    [InlineData("Profile: Chang Wen-hua was charged on 12 March 20{200B}05 with fraud.", 2000, 4)]
-    [InlineData("Profile: Chang Wen-hua was charged on 12  March 2005 with fraud.", 2000, 4)]
-    [InlineData("Profile: Chang Wen-hua was charged on 12\tMarch\t2005 with fraud.", 2010, -6)]
-    public void Events_read_the_compacted_notes(string notes, int bornYear, int maxAge)
-    {
-        var customer = Customer(Id, new PartialDate(bornYear, 6, 15));
-        var p = TxtProfile(Chars(notes));
-        var age = TemporalConsistency.ImplausibleAgeInNotes(customer, p);
-        Assert.Equal((new PartialDate(2005, 3, 12), maxAge), (age?.On, age?.MaxAge));
-        var r = IdentityDecisionPolicy.Decide(customer, p with { Documents = [Id] }, []);
-        Assert.Equal((IdentityDecision.ProbableMatch, (int?)Stage3Rows.UniqueIdentifier, (string?)null), (r.Decision, r.Stage3Row, r.HardConflict));
-        Assert.Equal([ReasonCodes.UniqueIdentifierAgreement, ReasonCodes.AgeImplausibleAtDocument], r.ReasonCodes);
-    }
-
-    [Fact]
-    public void An_unknown_table_after_the_txt_notes_leaves_the_block()
-    {
-        var r = DecideWithId(TxtProfile("Profile: Chang Wen-hua was born in 1950.\n相關資料:\n編號\t項目\t日期\n1\tUpdate\t1981-01-01"));
-        Assert.Equal((IdentityDecision.ProbableMatch, (string?)null), (r.Decision, r.HardConflict));
-        Assert.Equal([ReasonCodes.UniqueIdentifierAgreement, ReasonCodes.NotesBirthDateConflict], r.ReasonCodes);
-    }
-
-    [Fact]
-    public void Cut_notes_still_give_the_review_note()
-    {
-        var p = Profile("Chang Wen-hua was born on 12 March 1950.") with { Findings = [Findings.NotesTruncated] };
-        var r = IdentityDecisionPolicy.Decide(Customer(), p, []);
-        Assert.Equal((IdentityDecision.Review, (string?)null, true), (r.Decision, r.HardConflict, Signals(r)));
-        Assert.Equal((IdentityDecision.ProbableMatch, true), (DecideWithId(p).Decision, Signals(DecideWithId(p))));
-    }
-
-    [Theory]
-    [InlineData("ambiguousDeath")]
-    [InlineData("deathFlag")]
-    [InlineData("suspectIds")]
-    public void A_source_quality_concern_holds_the_pair_at_review_with_the_note(string concern)
-    {
-        var p = Profile("Chang Wen-hua was born on 12 March 1950.");
-        p = concern switch
-        {
-            "ambiguousDeath" => p with { Findings = [$"{Findings.Ambiguous}:{Findings.DateOfDeathField}"] },
-            "deathFlag" => p with { Deceased = false, DateOfDeath = new PartialDate(2020, 1, 2) },
-            _ => p with { Documents = [new Document("TW_NATIONAL_ID", "A223456781", "TW")] },
-        };
-        var r = IdentityDecisionPolicy.Decide(Customer(), p, []);
-        Assert.Equal((IdentityDecision.Review, (string?)null, (int?)null), (r.Decision, r.HardConflict, r.Stage3Row));
-        Assert.Equal([ReasonCodes.SourceQualityDowngrade, ReasonCodes.NotesBirthDateConflict], r.ReasonCodes);
-        Assert.EndsWith(ReviewEnding, r.Evidence[EvidenceGroup.DateOfBirth].Note, StringComparison.Ordinal);
-    }
-
-    public static TheoryData<string, string, IdentityDecision> OtherGateRules => new()
-    {
-        { "death", ReasonCodes.DeathBeforeCustomerBirth, IdentityDecision.NoMatch },
-        { "gender", ReasonCodes.GenderConflict, IdentityDecision.NoMatch },
-        { "role", ReasonCodes.ImpossibleRoleAtReportedEvent, IdentityDecision.Review },
-    };
-
-    [Theory]
-    [MemberData(nameof(OtherGateRules))]
-    public void A_pair_a_gate_rule_speaks_on_carries_that_rules_code_alone(string rule, string code, IdentityDecision decision)
-    {
-        var p = Profile("Chang Wen-hua was born in 1950.");
-        p = rule switch
-        {
-            "death" => p with { DateOfDeath = new PartialDate(1970, 1, 2) },
-            "gender" => p with { Gender = Gender.Female },
-            _ => p with { Roles = [new ProfileRole("Director", "Sample Trading Co.", new PartialDate(1996, 1, 1))] },
-        };
-        var r = IdentityDecisionPolicy.Decide(Customer(), p, []);
-        Assert.Equal((decision, code), (r.Decision, r.HardConflict));
-        Assert.Equal([code], r.ReasonCodes);
-        Assert.Null(r.Evidence[EvidenceGroup.DateOfBirth].Detail);
-    }
-
-    [Fact]
-    public void A_record_that_is_no_person_is_not_read()
-    {
-        var r = IdentityDecisionPolicy.Decide(Customer(), Profile("Chang Wen-hua was born in 1950.") with { RecordType = "Entity" }, []);
-        Assert.False(Signals(r));
-        Assert.Null(r.Evidence.GetValueOrDefault(EvidenceGroup.DateOfBirth)?.Detail);
+        var r = IdentityDecisionPolicy.Decide(Customer(), p);
+        Assert.Equal((rule, decision, hard, (int?)null), (rule, r.Decision, r.HardConflict, r.Stage3Row));
+        Assert.Equal(codes, r.ReasonCodes);
+        var birth = r.Evidence.GetValueOrDefault(EvidenceGroup.DateOfBirth);
+        Assert.Equal(Signals(r) ? NotesBirthDateConflict : null, birth?.Detail);
+        if (Signals(r)) Assert.EndsWith(ReviewEnding, birth?.Note, StringComparison.Ordinal);
     }
 }

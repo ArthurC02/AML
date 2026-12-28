@@ -7,6 +7,7 @@ using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Lookups;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using static Aml.Platform.Host.RequestBody;
 
 namespace Aml.Platform.PublicTextReading;
 
@@ -20,10 +21,8 @@ public static class LookupsEndpoints
         + $"{LookupPersonsRequest.EarliestBirthYear} to this year, or none, sources of {LookupPersonsRequest.Judgment} and {LookupPersonsRequest.WebPage}, or none for both, a pageSize of 1 to {LookupPersonsRequest.MaxPageSize}, "
         + $"or none for {LookupPersonsRequest.MaxPageSize}, a pageToken only as the nextPageToken of the answer before, and no other field.";
 
-    public static void MapLookups(this IEndpointRouteBuilder app) => app.MapPost("/v1/lookups", LookupPersonsAsync)
-        .Accepts<LookupPersonsRequest>("application/json")
-        .WithSummary("Look up the persons of the public documents the platform holds by name; nothing of the request kept")
-        .WithDescription($"The documents are court judgments ({LookupPersonsRequest.Judgment}), collected on a schedule, and web pages ({LookupPersonsRequest.WebPage}), the news submitted before by its URL and kept. "
+    private static readonly string Description =
+            $"The documents are court judgments ({LookupPersonsRequest.Judgment}), collected on a schedule, and web pages ({LookupPersonsRequest.WebPage}), the news submitted before by its URL and kept. "
             + $"The body is {{nameForms, subjectKind, birthYear?, sources?, pageSize?, pageToken?}}: 1 to {LookupPersonsRequest.MaxNameForms} name forms of at most {LookupPersonsRequest.MaxNameFormLength} characters each, "
             + $"whether they are of a {LookupPersonsRequest.NaturalPerson} or a {LookupPersonsRequest.LegalPerson}, "
             + "optionally a birth year (the year only, sent only for a customer whose full date of birth is known), the sources to look in (absent: both), how many persons one answer holds "
@@ -49,7 +48,12 @@ public static class LookupsEndpoints
             + "a year or pageSize out of range, or a pageToken of another shape is "
             + "INVALID_REQUEST naming the parameter, never its value; a body that is not readable JSON (MALFORMED) or has another field than these, matched by case (UNKNOWN_FIELD), is INVALID_REQUEST with a fixed detail, a body over "
             + $"{LookupPersonsRequest.MaxBytes} bytes is HTTP_ERROR (413), and a body that is not "
-            + "application/json is HTTP_ERROR (415). When the index cannot be read the answer is 503 LOOKUP_NOT_READY, before the body is read, whatever it holds, and never from an older index.")
+            + "application/json is HTTP_ERROR (415). When the index cannot be read the answer is 503 LOOKUP_NOT_READY, before the body is read, whatever it holds, and never from an older index.";
+
+    public static void MapLookups(this IEndpointRouteBuilder app) => app.MapPost("/v1/lookups", LookupPersonsAsync)
+        .Accepts<LookupPersonsRequest>("application/json")
+        .WithSummary("Look up the persons of the public documents the platform holds by name; nothing of the request kept")
+        .WithDescription(Description)
         .ProducesBodyProblems(StatusCodes.Status422UnprocessableEntity, StatusCodes.Status503ServiceUnavailable)
         .WithName("lookupPersons")
         .WithTags(Tag)
@@ -64,20 +68,20 @@ public static class LookupsEndpoints
         }
         catch (PersonIndexUnavailableException)
         {
-            return ProblemResponses.Of(StatusCodes.Status503ServiceUnavailable, PersonLookupCodes.NotReady, "The index of names could not be read.",
-                "Send the same request again later.", new { problem = PersonLookupCodes.NotReady });
+            return new CodedProblem(StatusCodes.Status503ServiceUnavailable, PersonLookupCodes.NotReady, "The index of names could not be read.",
+                "Send the same request again later.").With(new { problem = PersonLookupCodes.NotReady });
         }
     }
 
     private static async Task<Results<Ok<LookupPersonsResponse>, ProblemHttpResult>> AnswerAsync(PersonLookup lookup, TimeProvider clock, HttpRequest http, CancellationToken ct)
     {
-        var (request, refused) = await RequestBody.ReadAsync<LookupPersonsRequest>(http, Fix, ct);
+        var (request, refused) = await ReadAsync<LookupPersonsRequest>(http, Fix, ct);
         if (refused is not null) return refused;
         if (Errors(request, clock.GetUtcNow().Year) is { Count: > 0 } errors)
-            return ProblemResponses.Of(ProblemResponses.InvalidRequest, "The request cannot be looked up.", Fix, [.. errors]);
+            return ProblemResponses.Invalid("The request cannot be looked up.", Fix, [.. errors]);
         if (request!.SubjectKind == LookupPersonsRequest.LegalPerson)
-            return ProblemResponses.Of(StatusCodes.Status422UnprocessableEntity, PersonLookupCodes.KindNotSupported, "Legal persons are not looked up yet; nothing was searched.",
-                "Do not send a legal person: they are not looked up yet, and this is not an answer that nothing was found.", new { parameter = "subjectKind", problem = PersonLookupCodes.KindNotSupported });
+            return new CodedProblem(StatusCodes.Status422UnprocessableEntity, PersonLookupCodes.KindNotSupported, "Legal persons are not looked up yet; nothing was searched.",
+                "Do not send a legal person: they are not looked up yet, and this is not an answer that nothing was found.").With(new { parameter = "subjectKind", problem = PersonLookupCodes.KindNotSupported });
         return TypedResults.Ok(LookupPersonsResponse.Of(await lookup.FindAsync(Sought(request), ct)));
     }
 
@@ -96,21 +100,23 @@ public static class LookupsEndpoints
 
     private static List<object> Errors(LookupPersonsRequest? request, int thisYear)
     {
-        List<object> errors = [.. Listed("nameForms", request?.NameForms ?? [], LookupPersonsRequest.MaxNameForms, Broken)];
+        var forms = request?.NameForms ?? [];
+        List<object> errors = [.. Listed("nameForms", CountProblem(forms.Count, LookupPersonsRequest.MaxNameForms), forms.Select(Broken))];
         if (Kind(request?.SubjectKind) is { } kind) errors.Add(new { parameter = "subjectKind", problem = kind });
         if (request?.BirthYear is { } year && (year < LookupPersonsRequest.EarliestBirthYear || year > thisYear)) errors.Add(new { parameter = "birthYear", problem = "RANGE" });
-        if (request?.Sources is { } sources) errors.AddRange(Listed("sources", sources, LookupPersonsRequest.MaxSources, s => string.IsNullOrWhiteSpace(s) ? "MISSING" : Source(s) is null ? "MALFORMED" : null));
+        if (request?.Sources is { } sources) errors.AddRange(Listed("sources", CountProblem(sources.Count, LookupPersonsRequest.MaxSources), sources.Select(BrokenSource)));
         if (request?.PageSize is < 1 or > LookupPersonsRequest.MaxPageSize) errors.Add(new { parameter = "pageSize", problem = "RANGE" });
         if (request?.PageToken is { } token && Position(token) is null) errors.Add(new { parameter = "pageToken", problem = "MALFORMED" });
         return errors;
     }
 
-    private static IEnumerable<object> Listed(string parameter, IReadOnlyList<string?> values, int most, Func<string?, string?> broken)
+    private static IEnumerable<object> Listed(string parameter, string? countProblem, IEnumerable<string?> problems)
     {
-        if (values.Count == 0) return [new { parameter, problem = "MISSING" }];
-        if (values.Count > most) return [new { parameter, problem = "COUNT" }];
-        return values.Select((value, i) => (Parameter: $"{parameter}[{i}]", Problem: broken(value))).Where(v => v.Problem is not null).Select(v => new { parameter = v.Parameter, problem = v.Problem });
+        if (countProblem is not null) return [new { parameter, problem = countProblem }];
+        return problems.Select((problem, i) => new { parameter = $"{parameter}[{i}]", problem }).Where(e => e.problem is not null);
     }
+
+    private static string? BrokenSource(string? source) => string.IsNullOrWhiteSpace(source) ? "MISSING" : Source(source) is null ? "MALFORMED" : null;
 
     private static string? Kind(string? kind) =>
         string.IsNullOrWhiteSpace(kind) ? "MISSING" : kind is LookupPersonsRequest.NaturalPerson or LookupPersonsRequest.LegalPerson ? null : "MALFORMED";

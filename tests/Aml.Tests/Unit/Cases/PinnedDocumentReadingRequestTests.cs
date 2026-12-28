@@ -17,7 +17,7 @@ public class PinnedDocumentReadingRequestTests
     private static readonly DateOnly AsOf = new(2026, 12, 5);
 
     private static PlatformNewsStageReadings Client(PlatformStub platform) =>
-        new(PlatformStub.Client(platform), Timeout, new ManualTimeProvider(T0), PlatformStub.KnownCode, null);
+        new(new(PlatformStub.Client(platform), Timeout, new ManualTimeProvider(T0)), PlatformStub.KnownCode);
 
     private static DocumentRecord Pinned(char id, string text, params string[] names) =>
         new(DocumentId.Parse(new string(id, 64)), $"https://news.example.test/a/{id}", DocumentStatus.Read, T0, null, $"https://news.example.test/a/{id}", "text/html", "詐欺案起訴",

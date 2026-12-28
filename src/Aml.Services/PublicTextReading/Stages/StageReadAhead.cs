@@ -3,49 +3,50 @@ using Aml.Core.PublicTextReading.Stages.SecondLooks;
 
 namespace Aml.Services.PublicTextReading.Stages;
 
-internal static class StageReadAhead
+internal sealed class StageReadAhead(IReadOnlyList<IStageReader> models, TimeProvider clock, StageObservers observers)
 {
-    public static async Task<List<IStageReader>> ReadersAsync(IReadOnlyList<IStageReader> stageModels, bool asksModels, Action<IReadOnlyList<IStageReader>> pass,
-        TimeProvider clock, StageReaderObserver? observeStageReader,
-        StageCallObserver? observeStageCall, CancellationToken ct)
-    {
-        var ahead = asksModels ? Ahead(stageModels) : [];
-        if (ahead.Count == 0) return [.. stageModels.Select(ForReading)];
+    public IReadOnlyList<IStageReader> Models => models;
 
-        var llm = SecondLook.Applies(stageModels)
+    public async Task<List<IStageReader>> ReadersAsync(bool asksModels, Action<IReadOnlyList<IStageReader>> pass, CancellationToken ct)
+    {
+        var ahead = asksModels ? Ahead(models) : [];
+        if (ahead.Count == 0) return [.. models.Select(ForReading)];
+
+        var llm = SecondLook.Applies(models)
             ? ahead.Find(r => r.Name == StageReaderNames.LanguageModel && r.Revisits) : null;
         var grouped = llm is null ? null : new GroupRecorder(llm.Name);
-        var captured = llm is null ? ahead.Cast<IStageReader>() : stageModels;
+        var captured = llm is null ? ahead.Cast<IStageReader>() : models;
         var recorders = captured.Select(reader => (Reader: reader, Recorder: reader == llm ? grouped! : new Recorder(reader.Name))).ToArray();
         pass([.. recorders.Select(r => r.Recorder)]);
 
         var read = new Dictionary<IStageReader, BudgetedStageReader.ReadAheadSession>();
-        foreach (var (reader, recorder) in recorders)
-        {
-            ct.ThrowIfCancellationRequested();
-            read[reader] = reader is BudgetedStageReader { ReadsAsync: true } asyncReader
-                ? await asyncReader.ReadAheadSessionAsync(recorder.Questions, clock, observeStageCall, ct).ConfigureAwait(false)
-                : new(ReadSynchronous(ForReading(reader), recorder.Questions, ct), null);
-        }
+        foreach (var (reader, recorder) in recorders) read[reader] = await SessionAsync(reader, recorder.Questions, ct).ConfigureAwait(false);
 
-        var replay = stageModels.Select(r => read.TryGetValue(r, out var session) ? session.Answers.Replay() : ForReading(r)).ToList();
-        if (llm is not null && grouped is not null)
-        {
-            var index = replay.FindIndex(r => r.Name == llm.Name);
-            var classifier = read.Single(kv => kv.Key.Name == StageReaderNames.Classifier).Value.Answers.Replay();
-            var completed = await RevisitAsync(grouped.Groups, classifier, read[llm], ct).ConfigureAwait(false);
-            replay[index] = new ReplayedSecondLook(replay[index], completed);
-        }
+        var replay = models.Select(r => read.TryGetValue(r, out var session) ? session.Answers.Replay() : ForReading(r)).ToList();
+        if (llm is null || grouped is null) return replay;
+        var index = replay.FindIndex(r => r.Name == llm.Name);
+        var classifier = read.Single(kv => kv.Key.Name == StageReaderNames.Classifier).Value.Answers.Replay();
+        var completed = await RevisitAsync(grouped.Groups, classifier, read[llm], ct).ConfigureAwait(false);
+        replay[index] = new ReplayedSecondLook(replay[index], completed);
         return replay;
-
-        IStageReader ForReading(IStageReader reader) =>
-            Observed(reader is BudgetedStageReader b ? b.ForAnalysis(clock) : reader, observeStageReader);
     }
 
     public static List<BudgetedStageReader> Ahead(IReadOnlyList<IStageReader> stageModels) =>
         [.. stageModels.OfType<BudgetedStageReader>().Where(b => b.ReadsAsync)];
 
-    private static IStageReader Observed(IStageReader reader, StageReaderObserver? observe) => observe is null ? reader : observe(reader);
+    private IStageReader ForReading(IStageReader reader)
+    {
+        var budgeted = reader is BudgetedStageReader b ? b.ForAnalysis(clock) : reader;
+        return observers.Reader is { } observe ? observe(budgeted) : budgeted;
+    }
+
+    private async Task<BudgetedStageReader.ReadAheadSession> SessionAsync(IStageReader reader, IReadOnlyList<(string Text, IReadOnlyList<string> Names)> questions, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return reader is BudgetedStageReader { ReadsAsync: true } asyncReader
+            ? await asyncReader.ReadAheadSessionAsync(questions, clock, observers.Call, ct).ConfigureAwait(false)
+            : new(ReadSynchronous(ForReading(reader), questions, ct), null);
+    }
 
     private static StageAnswers ReadSynchronous(IStageReader reader, IReadOnlyList<(string Text, IReadOnlyList<string> Names)> questions, CancellationToken ct)
     {

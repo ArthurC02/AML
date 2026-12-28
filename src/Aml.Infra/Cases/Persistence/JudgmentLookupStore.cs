@@ -19,7 +19,7 @@ public sealed class JudgmentLookupStore(SqliteDatabase db) : IJudgmentLookupStor
     public Task QueueAsync(JudgmentLookupRun run, NewJob job, CancellationToken ct) =>
         db.WriteAsync(async (c, tx) =>
         {
-            if (!await JobStore.TryEnqueueAsync(db, c, tx, job, FormatTime(run.RequestedAt), ct).ConfigureAwait(false))
+            if (!await new JobQueue(db).TryEnqueueAsync(tx, job, FormatTime(run.RequestedAt), ct).ConfigureAwait(false))
                 throw new InvalidOperationException($"Lookup {run.LookupId}: its job is already queued");
             await c.ExecuteAsync(new CommandDefinition(db.Sql["JudgmentLookup.InsertRun"], Args(run), tx, cancellationToken: ct)).ConfigureAwait(false);
             return 0;

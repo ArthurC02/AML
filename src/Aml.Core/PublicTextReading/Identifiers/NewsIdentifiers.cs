@@ -9,40 +9,48 @@ public static partial class NewsIdentifiers
 {
     private const int MaxForms = 20, MaxPerForm = 200, MaxBefore = 24;
 
-    public static IReadOnlyList<NewsIdentifier> Read(string text, IEnumerable<string> forms, bool wholeWords = false, bool wholeMentions = false, Action? bounded = null,
-        IEnumerable<string>? among = null)
+    public static IReadOnlyList<NewsIdentifier> Read(string text, IEnumerable<string> forms, Action? bounded = null)
     {
-        text = TextFolding.ForReading(text);
-        var found = new CollectedIdentifiers(bounded);
         var distinct = Distinct(forms);
         if (distinct.Count > MaxForms) bounded?.Invoke();
-        var mentions = SearchedNameForms.Mentions(text, among is null ? distinct.Take(MaxForms) : Distinct(among)).ToHashSet();
-        foreach (var form in distinct.Take(MaxForms)) ReadForm(text, form, mentions, wholeWords, wholeMentions, found, bounded);
-        return found.Items;
+        return new MentionReader(TextFolding.ForReading(text), new(bounded), wholeOnly: false).Read(distinct, distinct.Take(MaxForms));
     }
+
+    public static IReadOnlyList<NewsIdentifier> Read(string text, IEnumerable<string> forms, IEnumerable<string> wholeMentionsAmong) =>
+        new MentionReader(TextFolding.ForReading(text), new(null), wholeOnly: true).Read(Distinct(forms), Distinct(wholeMentionsAmong));
 
     private static List<string> Distinct(IEnumerable<string> forms) =>
         [.. forms.Where(f => f.Length >= 2).Select(TextFolding.ForReading).Distinct(StringComparer.OrdinalIgnoreCase)];
 
-    private static void ReadForm(string text, string form, HashSet<(int Start, int End)> mentionsOfAll, bool wholeWords, bool wholeMentions, CollectedIdentifiers found, Action? bounded)
+    private sealed class MentionReader(string text, CollectedIdentifiers found, bool wholeOnly)
     {
-        var asWord = wholeWords && !form.Any(CjkText.IsCjk);
-        var mentions = SearchedNameForms.Occurrences(text, form).Select(at => (Start: at, End: at + form.Length)).Where(mentionsOfAll.Contains).Take(MaxPerForm + 1).ToList();
-        if (mentions.Count > 0 && AnonymisedGender().Match(form) is { Success: true } g) found.Add(NewsIdentifierKind.Gender, g.Groups["g"].Value);
-        var read = 0;
-        for (; read < Math.Min(MaxPerForm, mentions.Count) && !found.Full; read++) ReadMention(text, mentions[read].Start, mentions[read].End, asWord, wholeMentions, found, bounded);
-        if (read < mentions.Count) bounded?.Invoke();
-    }
+        internal List<NewsIdentifier> Read(List<string> forms, IEnumerable<string> among)
+        {
+            var mentions = SearchedNameForms.Mentions(text, among).ToHashSet();
+            foreach (var form in forms.Take(MaxForms)) ReadForm(form, mentions);
+            return found.Items;
+        }
 
-    private static void ReadMention(string text, int at, int end, bool asWord, bool wholeMentions, CollectedIdentifiers found, Action? bounded)
-    {
-        if (asWord && (InWord(text, at - 1) || InWord(text, end))) return;
-        if ((asWord || wholeMentions) && !WholeMentions.IsWholeMention(text, at, end)) return;
-        var (from, after) = (at > 0 && Opens.Contains(text[at - 1], StringComparison.Ordinal) ? at - 1 : at, end < text.Length && Closes.Contains(text[end], StringComparison.Ordinal) ? end + 1 : end);
-        IdentifiersAfterName.After(text, after, found, bounded);
-        JudgmentPartyLines.PartyLines(text, after, found);
-        IdentifiersBeforeName.Before(text[Math.Max(0, from - MaxBefore)..from], found);
-        EngagedOccupation.Engaged(text, after, found);
+        private void ReadForm(string form, HashSet<(int Start, int End)> mentionsOfAll)
+        {
+            var asWord = wholeOnly && !form.Any(CjkText.IsCjk);
+            var mentions = SearchedNameForms.Occurrences(text, form).Select(at => (Start: at, End: at + form.Length)).Where(mentionsOfAll.Contains).Take(MaxPerForm + 1).ToList();
+            if (mentions.Count > 0 && AnonymisedGender().Match(form) is { Success: true } g) found.Add(NewsIdentifierKind.Gender, g.Groups["g"].Value);
+            var read = 0;
+            for (; read < Math.Min(MaxPerForm, mentions.Count) && !found.Full; read++) ReadMention(mentions[read].Start, mentions[read].End, asWord);
+            if (read < mentions.Count) found.Bound();
+        }
+
+        private void ReadMention(int at, int end, bool asWord)
+        {
+            if (asWord && (InWord(text, at - 1) || InWord(text, end))) return;
+            if (wholeOnly && !WholeMentions.IsWholeMention(text, at, end)) return;
+            var (from, after) = (at > 0 && Opens.Contains(text[at - 1], StringComparison.Ordinal) ? at - 1 : at, end < text.Length && Closes.Contains(text[end], StringComparison.Ordinal) ? end + 1 : end);
+            IdentifiersAfterName.After(text, after, found);
+            JudgmentPartyLines.PartyLines(text, after, found);
+            IdentifiersBeforeName.Before(text[Math.Max(0, from - MaxBefore)..from], found);
+            EngagedOccupation.Engaged(text, after, found);
+        }
     }
 
     private const string Opens = "「『“‘'\"＇＂", Closes = "」』”’'\"＇＂";

@@ -20,7 +20,7 @@ public sealed class PairedEvidenceRuleTests
     [Theory]
     [MemberData(nameof(Rows))]
     public void A_label_is_listed_settled_or_paired_with_a_reader_at_40(bool settled, bool paired, float subject, float cast, bool listed) =>
-        Assert.Equal(listed, PairedEvidenceRule.Lists(settled, paired, () => subject, () => cast));
+        Assert.Equal(listed, PairedEvidenceRule.Lists(settled, paired, [subject, cast]));
 
     [Theory]
     [InlineData(true, true, 0, 0)]
@@ -30,7 +30,8 @@ public sealed class PairedEvidenceRuleTests
     public void The_cast_reader_is_asked_only_below_the_subject_readers_bar(bool settled, bool paired, float subject, int castAsked)
     {
         var asked = 0;
-        PairedEvidenceRule.Lists(settled, paired, () => subject, () => { asked++; return 0f; });
+        Func<float>[] readers = [() => subject, () => { asked++; return 0f; }];
+        PairedEvidenceRule.Lists(settled, paired, readers.Select(r => r()));
         Assert.Equal(castAsked, asked);
     }
 }

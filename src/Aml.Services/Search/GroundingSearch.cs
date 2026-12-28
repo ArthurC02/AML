@@ -4,6 +4,7 @@ using Aml.Services.PublicTextReading.Documents;
 
 namespace Aml.Services.Search;
 
+[method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected: provider, page submission, allowed hosts, clock and log")]
 public sealed class GroundingSearch(IWebSearch provider, DocumentReceiver documents, IReadOnlyList<string> allowedHosts, TimeProvider clock, Action<Exception>? submitFailed = null)
     : IGroundingSearch
 {

@@ -10,8 +10,7 @@ namespace Aml.Services.Cases.Intake;
 public sealed record CaseUpload(Func<CancellationToken, Task<IReadOnlyDictionary<string, byte[]>?>> ReadFiles, IReadOnlyCollection<string> DocumentIds, bool SearchList,
     PageUrls Urls);
 
-public sealed record GatheredInput(CaseInput Input, IReadOnlyDictionary<string, string> Files);
-
+[method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected services: one for each source of the input")]
 public sealed class CaseInputGathering(IPublicDocuments documents, ListService lists, CaseDocumentsService caseDocuments, ICaseInputFiles caseFiles)
 {
     private sealed record Gathered(BatchItemRequest Item, CaseInput? Input);

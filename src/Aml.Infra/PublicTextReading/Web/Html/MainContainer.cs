@@ -21,11 +21,7 @@ internal static class MainContainer
     {
         if (OwnText(e, counts) < MinParagraph || e.ParentElement is not { } parent) return;
         var c = counts[e];
-        GiveScore(parent, 1 + c.Commas + Math.Min(c.Visible / 100, 3), scores, counts);
-    }
-
-    private static void GiveScore(IElement parent, int score, Dictionary<IElement, double> scores, Dictionary<IElement, ElementCounts> counts)
-    {
+        var score = 1 + c.Commas + Math.Min(c.Visible / 100, 3);
         scores[parent] = scores.GetValueOrDefault(parent) + score;
         if (parent.ParentElement is { } grand && counts.ContainsKey(grand)) scores[grand] = scores.GetValueOrDefault(grand) + score / 2.0;
     }

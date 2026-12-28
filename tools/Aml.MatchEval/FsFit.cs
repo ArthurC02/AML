@@ -106,7 +106,7 @@ internal sealed class FsFit
             foreach (var pair in customer.Pairs)
             {
                 if (pair.IdentityTruth is not (0 or 1) || pair.Identity.MatchWeight is null) continue;
-                var decision = IdentityDecisionPolicy.Decide(customer.Subject, pair.Profile, pair.News, customer.Date, new(matchWeight: set));
+                var decision = IdentityDecisionPolicy.Decide(new(customer.Subject, pair.Profile, pair.News, customer.Date), new(matchWeight: set));
                 foreach (var term in decision.MatchWeight!.Terms)
                 {
                     if (term.M is null) continue;
@@ -207,7 +207,7 @@ internal sealed class FsFit
         ScreenedSubject customer = new(SubjectRole.Customer, null, ["Fixture"], null, dob, [], null, null, null, null, [], []);
         SourceProfile profile = new(ProfileKey.Of("1"), null, ["Fixture"], [dob, new(1980, 6, 20)], [], [], [], [], [], [], null, [], []);
         var date = new DateOnly(2026, 11, 26);
-        var identity = IdentityDecisionPolicy.Decide(customer, profile, [], date);
+        var identity = IdentityDecisionPolicy.Decide(new(customer, profile, [], date));
         var pair = new FsPair(profile, [], identity, 0, "PEP", ConditionStatus.Hit, ConditionStatus.Hit, default);
         var probabilities = new FellegiSunterLevel(0.6, 0.4);
         var set = new FellegiSunterParameters

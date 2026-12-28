@@ -17,20 +17,20 @@ public sealed class EventEvidenceArithmeticTests
         var lengths = new List<int>();
         int[] ids = [.. Enumerable.Range(0, 200)];
 
-        var hidden = TokenEmbedding.Hidden(ids, -1, -2, x =>
+        var hidden = new TokenEmbedding(-1, -2, x =>
         {
             lengths.Add(x.Length);
             return Tokens([.. x.Select(v => (float)v)]);
-        });
+        }).Hidden(ids);
 
         Assert.Equal([202, 34], lengths);
-        Assert.All(Enumerable.Range(0, 200), t => Assert.All(Row(hidden, t), v => Assert.Equal(t, v)));
+        Assert.Equal(Tokens([.. ids.Select(t => (float)t)]), hidden);
     }
 
     [Fact]
     public void A_state_is_rounded_through_half_precision()
     {
-        var hidden = TokenEmbedding.Hidden([7], 101, 102, x => Tokens(1f, .1f, 1f));
+        var hidden = new TokenEmbedding(101, 102, x => Tokens(1f, .1f, 1f)).Hidden([7]);
 
         Assert.All(hidden, v => Assert.Equal(0.0999755859375f, v));
     }

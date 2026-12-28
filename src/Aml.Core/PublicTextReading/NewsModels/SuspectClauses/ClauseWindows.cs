@@ -20,11 +20,13 @@ internal static class ClauseWindows
 
     private readonly record struct Hit(int Person, string Form, int Start, int End);
 
-    internal static ILookup<int, ClauseReading>? Read(string text, IReadOnlyList<string> lines, IReadOnlyList<TaggedEntity> people, INewsModel model,
-        Func<string, string, bool> fits)
+    private sealed record NamedSentence(int Index, string Text, List<Hit> Hits);
+
+    internal static ILookup<int, ClauseReading>? Read(EventRoster roster, INewsModel model)
     {
-        var windows = Propose(lines, people, fits).DistinctBy(z => (z.Person, z.SentenceIndex, z.Span, z.Form)).Take(EvidenceBounds.MaxClauseWindows).ToArray();
-        var answers = windows.Length == 0 ? [] : model.Events(text, [.. windows.Select(w => (w.Form, w.Span))]);
+        var windows = Propose(roster.Sentences, roster.Entities, model.EventInputFits!).DistinctBy(z => (z.Person, z.SentenceIndex, z.Span, z.Form))
+            .Take(EvidenceBounds.MaxClauseWindows).ToArray();
+        var answers = windows.Length == 0 ? [] : model.Events(roster.Text, [.. windows.Select(w => (w.Form, w.Span))]);
         return answers.Count != windows.Length ? null : windows.Zip(answers, (v, p) => new ClauseReading(v, p)).ToLookup(w => w.Window.Person);
     }
 
@@ -32,9 +34,9 @@ internal static class ClauseWindows
     {
         var all = people.SelectMany((e, a) => e.Forms.Where(f => f.Length > 1).Distinct().Select(f => (a, f)))
             .GroupBy(t => t.f, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() == 1).Select(g => g.First()).ToArray();
-        var hits = lines.Select(s => Hits(s, all, people)).ToArray();
-        return Enumerable.Range(0, lines.Count).Where(j => Hint.IsMatch(lines[j]))
-            .SelectMany(j => hits[j].SelectMany(hit => Own(lines[j], j, hit, hits[j], fits)).Concat(Carried(lines, j, hits, fits)));
+        var named = lines.Select((s, j) => new NamedSentence(j, s, Hits(s, all, people))).ToArray();
+        return named.Where(s => Hint.IsMatch(s.Text))
+            .SelectMany(s => s.Hits.SelectMany(hit => Own(s, hit)).Concat(s.Index > 0 ? Carried(named[s.Index - 1], s) : [])).Where(w => fits(w.Form, w.Span));
     }
 
     private static List<Hit> Hits(string s, (int a, string f)[] all, IReadOnlyList<TaggedEntity> people) =>
@@ -47,8 +49,9 @@ internal static class ClauseWindows
         return hits;
     }
 
-    private static List<ClauseWindow> Own(string s, int j, Hit hit, List<Hit> hits, Func<string, string, bool> fits)
+    private static IEnumerable<ClauseWindow> Own(NamedSentence sentence, Hit hit)
     {
+        var (j, s, hits) = sentence;
         var boundaries = Cut.Matches(s).Select(m => m.Index).Append(s.Length).Prepend(0).Distinct().Order().ToArray();
         var clauses = Enumerable.Range(0, s.Length).Where(i => ClauseMarks.Contains(s[i])).ToArray();
         var left = boundaries.Last(i => i <= hit.Start);
@@ -62,20 +65,17 @@ internal static class ClauseWindows
         int reducedR = hits.Any(t => t.Person != hit.Person && t.Start >= r && t.Start < nearR) ? r : nearR;
         return new[] { (l, r), (reducedL, reducedR), (Math.Max(left, hit.Start - Before), Math.Min(right, hit.End + After)) }.Distinct()
             .Where(x => !(x.Item2 <= x.Item1 || x.Item2 < hit.End)).Select(x => (b: x.Item1, e: x.Item2, part: s[x.Item1..x.Item2].Trim()))
-            .Where(x => !(x.part.Length < MinPart || !Hint.IsMatch(x.part) || !x.part.Contains(hit.Form, StringComparison.OrdinalIgnoreCase) || !fits(hit.Form, x.part)))
-            .Select(x => new ClauseWindow(hit.Person, j, hit.Form, x.part, !hits.Any(t => t.Person != hit.Person && t.Start >= x.b && t.Start < x.e), true, false, Types(x.part)))
-            .ToList();
+            .Where(x => x.part.Length >= MinPart && Hint.IsMatch(x.part) && x.part.Contains(hit.Form, StringComparison.OrdinalIgnoreCase))
+            .Select(x => new ClauseWindow(hit.Person, j, hit.Form, x.part, !hits.Any(t => t.Person != hit.Person && t.Start >= x.b && t.Start < x.e), true, false, Types(x.part)));
     }
 
-    private static IEnumerable<ClauseWindow> Carried(IReadOnlyList<string> lines, int j, List<Hit>[] hits, Func<string, string, bool> fits)
+    private static IEnumerable<ClauseWindow> Carried(NamedSentence before, NamedSentence sentence)
     {
-        var s = lines[j];
-        var prev = j > 0 ? hits[j - 1] : [];
-        if (!(j > 0 && hits[j].Count == 0 && prev.Count > 0 && s.Length <= MaxCarried && !Cut.IsMatch(TextSpacing.TrimEndFullStops(s)))) return [];
+        var (prev, s) = (before.Hits, sentence.Text);
+        if (!(sentence.Hits.Count == 0 && prev.Count > 0 && s.Length <= MaxCarried && !Cut.IsMatch(TextSpacing.TrimEndFullStops(s)))) return [];
         var last = prev[^1];
-        if (!(prev.All(t => t.Person == last.Person) && lines[j - 1].Length - last.Start <= MaxCarriedTail)) return [];
-        var part = lines[j - 1][last.Start..] + "\n" + s;
-        return fits(last.Form, part) ? [new ClauseWindow(last.Person, j, last.Form, part, true, false, true, Types(s))] : [];
+        if (!(prev.All(t => t.Person == last.Person) && before.Text.Length - last.Start <= MaxCarriedTail)) return [];
+        return [new ClauseWindow(last.Person, sentence.Index, last.Form, before.Text[last.Start..] + "\n" + s, true, false, true, Types(s))];
     }
 
     internal static bool Cue(ClauseWindow v, EventLabel label) => label.IsPrior ? Past.IsMatch(v.Span) : v.Types.Contains(label.Kind);

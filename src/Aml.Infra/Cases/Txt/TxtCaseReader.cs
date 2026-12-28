@@ -26,41 +26,59 @@ public sealed class TxtCaseReader : ICaseInputFiles
     public const string ProfileIdMismatch = "PROFILE_ID_MISMATCH";
     public const string NotInCaseTable = "NOT_IN_CASE_TABLE";
 
+    private static readonly AnswerFile<ListSearchSnapshot> SearchFile = new(ListSearchFile.FileName, ListSearchFile.IsFile, json => ListSearch.Read(json));
+    private static readonly AnswerFile<IReadOnlyList<RequestedDocument>> UrlsFile = new(RequestedDocuments.FileName, RequestedDocuments.IsFile, json => RequestedDocuments.Read(json));
+    private static readonly AnswerFile<JudgmentLookup> LookupFile = new(JudgmentLookupFile.FileName, JudgmentLookupFile.IsFile, json => JudgmentLookupFile.Read(json));
+    private static readonly AnswerFile<LatestSearch> LatestFile = new(LatestSearchFile.FileName, LatestSearchFile.IsFile, json => LatestSearchFile.Read(json));
+    private static readonly Func<string, bool>[] AnswerKinds = [SearchFile.Is, UrlsFile.Is, LookupFile.Is, LatestFile.Is];
+
     public static CaseInput ReadFiles(IReadOnlyDictionary<string, string> files) =>
         ReadFiles(files.ToDictionary(f => f.Key, f => Encoding.UTF8.GetBytes(f.Value)));
 
     public static CaseInput ReadFiles(IReadOnlyDictionary<string, byte[]> files)
     {
-        var documents = DocumentSnapshots.OnePerDocument(files.Keys).Order(StringComparer.Ordinal).Select(name => KeyValuePair.Create(name, files[name])).ToList();
-        var search = files.Where(f => ListSearchFile.IsFile(f.Key)).ToList();
-        var retrieved = search.Count == 0 ? null : ReadOrMalformed(ListSearchFile.FileName, () => ListSearch.Read(Encoding.UTF8.GetString(search[0].Value)));
-        var urls = files.Where(f => RequestedDocuments.IsFile(f.Key)).ToList();
-        var requested = urls.Count == 0 ? null : ReadOrMalformed(RequestedDocuments.FileName, () => RequestedDocuments.Read(Encoding.UTF8.GetString(urls[0].Value)));
-        var lookups = files.Where(f => JudgmentLookupFile.IsFile(f.Key)).ToList();
-        var lookup = lookups.Count == 0 ? null : ReadOrMalformed(JudgmentLookupFile.FileName, () => JudgmentLookupFile.Read(Encoding.UTF8.GetString(lookups[0].Value)));
-        var searched = files.Where(f => LatestSearchFile.IsFile(f.Key)).ToList();
-        var latest = searched.Count == 0 ? null : ReadOrMalformed(LatestSearchFile.FileName, () => LatestSearchFile.Read(Encoding.UTF8.GetString(searched[0].Value)));
+        var retrieved = SearchFile.In(files);
+        var requested = UrlsFile.In(files);
+        var lookup = LookupFile.In(files);
+        var latest = LatestFile.In(files);
         var input = ReadExport(CaseExport.Of(files.Where(f => !IsGiven(f.Key)).Select(f => (ProfileFileNames.LastSegment(f.Key), f.Value))),
             retrieved?.Candidates.Select(c => c.ProfileId) ?? []);
         if (!files.Keys.Any(IsGiven)) return input;
-        var hashes = new Dictionary<string, string>(input.SourceHashes!);
-        foreach (var (name, bytes) in documents.Concat(search).Concat(urls).Concat(lookups).Concat(searched))
-            hashes[ProfileFileNames.LastSegment(name)] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
-        var read = documents.Select(p => (Found: DocumentSnapshots.IsFound(p.Key), Page: ReadOrMalformed(ProfileFileNames.LastSegment(p.Key), () => DocumentSnapshots.Read(Encoding.UTF8.GetString(p.Value))))).ToList();
-        return input with
+        var documents = DocumentSnapshots.OnePerDocument(files.Keys).Order(StringComparer.Ordinal).Select(name => KeyValuePair.Create(name, files[name])).ToList();
+        return WithDocuments(input, documents) with
         {
-            SourceHashes = hashes,
-            Documents = read.Count == 0 ? null : [.. read.Select(r => r.Page)],
+            SourceHashes = Hashes(input.SourceHashes!, documents.Concat(AnswerKinds.SelectMany(kind => files.Where(f => kind(f.Key))))),
             Retrieved = retrieved,
-            FoundPageIds = read.Any(r => r.Found) ? [.. read.Where(r => r.Found).Select(r => r.Page.DocumentId)] : null,
             RequestedDocuments = requested,
             JudgmentLookup = lookup,
             LatestSearch = latest,
         };
     }
 
-    private static bool IsGiven(string name) =>
-        DocumentSnapshots.IsFile(name) || ListSearchFile.IsFile(name) || RequestedDocuments.IsFile(name) || JudgmentLookupFile.IsFile(name) || LatestSearchFile.IsFile(name);
+    private static CaseInput WithDocuments(CaseInput input, IEnumerable<KeyValuePair<string, byte[]>> documents)
+    {
+        var read = documents.Select(p => (Found: DocumentSnapshots.IsFound(p.Key), Page: ReadOrMalformed(ProfileFileNames.LastSegment(p.Key), () => DocumentSnapshots.Read(Encoding.UTF8.GetString(p.Value))))).ToList();
+        return input with
+        {
+            Documents = read.Count == 0 ? null : [.. read.Select(r => r.Page)],
+            FoundPageIds = read.Any(r => r.Found) ? [.. read.Where(r => r.Found).Select(r => r.Page.DocumentId)] : null,
+        };
+    }
+
+    private static Dictionary<string, string> Hashes(IReadOnlyDictionary<string, string> exported, IEnumerable<KeyValuePair<string, byte[]>> given)
+    {
+        var hashes = new Dictionary<string, string>(exported);
+        foreach (var (name, bytes) in given) hashes[ProfileFileNames.LastSegment(name)] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+        return hashes;
+    }
+
+    private sealed record AnswerFile<T>(string Name, Func<string, bool> Is, Func<string, T> Read) where T : class
+    {
+        public T? In(IReadOnlyDictionary<string, byte[]> files) =>
+            files.FirstOrDefault(f => Is(f.Key)).Value is { } content ? ReadOrMalformed(Name, () => Read(Encoding.UTF8.GetString(content))) : null;
+    }
+
+    private static bool IsGiven(string name) => DocumentSnapshots.IsFile(name) || AnswerKinds.Any(kind => kind(name));
 
     public static CaseInput Read(string folder) =>
         ReadExport(CaseExport.Of(Directory.GetFiles(folder).Select(f => (Path.GetFileName(f), File.ReadAllBytes(f)))));
@@ -81,7 +99,7 @@ public sealed class TxtCaseReader : ICaseInputFiles
             .Select(n => (Name: n, File: Core.PartiesAndLists.Retrieval.ProfileFileNames.Parse(n)))
             .FirstOrDefault(x => x.File is { } f && !rows.Contains(f.ProfileId));
         if (file is not null)
-            throw new CaseInputException(name, null, NotInCaseTable,
+            throw new CaseInputException(name, NotInCaseTable,
                 $"{name} is for Profile {file.ProfileId}, which is no row of the candidate table; with searchList a Profile found only by the search is read from the list database.");
     }
 
@@ -90,7 +108,7 @@ public sealed class TxtCaseReader : ICaseInputFiles
     private static void Require(CaseExport export, string? subjectCategory)
     {
         if (RequiredFileProblem(export.Names, subjectCategory) is var (file, problem))
-            throw new CaseInputException(file, null, problem, $"{file}: {problem}");
+            throw new CaseInputException(file, problem, $"{file}: {problem}");
     }
 
     private static T ReadOrMalformed<T>(string file, Func<T> read) => CaseExport.ReadOrMalformed(file, read);

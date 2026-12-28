@@ -1,4 +1,3 @@
-using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Ages;
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.Identifiers;
@@ -35,7 +34,7 @@ public class ReadingFoldDirectCallTests
     public void The_news_digest() =>
         Same(Li + "小四涉嫌詐欺，" + Li + "小四遭起訴。", t =>
         {
-            var p = Assert.Single(NewsDigests.Build(new NewsItem(new("1"), null, "", null, null, t), ["李小四"], "S1")!.People);
+            var p = Assert.Single(NewsDigests.ReadDigest(new(t), ["李小四"]).People);
             return (p.Name, p.Match, p.Mentions);
         }, ("李小四", NewsMatch.ProfileName, 2));
 
@@ -49,7 +48,7 @@ public class ReadingFoldDirectCallTests
     [InlineData(Li + "小四（男，４５歲）涉嫌詐欺。", "李小四")]
     [InlineData("Ｃｈａｎｇ Ｗｅｎ-ｈｕａ（男，45歲）涉嫌詐欺。", "Chang Wen-hua")]
     public void The_identifier_reader(string raw, string form) =>
-        Same(raw, t => string.Join("|", NewsIdentifiers.Read(t, [form], wholeMentions: true).Select(i => $"{i.Kind}:{i.Text}")), "Gender:男|Age:45歲");
+        Same(raw, t => string.Join("|", NewsIdentifiers.Read(t, [form], wholeMentionsAmong: [form]).Select(i => $"{i.Kind}:{i.Text}")), "Gender:男|Age:45歲");
 
     [Fact]
     public void The_stated_age_reader() => Same(Li + "小四（４５歲）涉嫌詐欺。", t => StatedAges.FindStatedAge(t, ["李小四"]), (int?)45);

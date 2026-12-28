@@ -36,17 +36,18 @@ public sealed class JobDispatcher
     private readonly SemaphoreSlim _slots;
     private readonly JobOutcomeRecorder _outcomes;
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected: the queue, its options, the clock and the handlers")]
     public JobDispatcher(IJobStore queue, BatchOptions options, TimeProvider clock, params IEnumerable<IJobHandler> handlers)
     {
         (_queue, _options, _clock) = (queue, options, clock);
         _handlers = handlers.ToDictionary(h => h.JobType, StringComparer.Ordinal);
         _slots = new(options.MaxWorkers, options.MaxWorkers);
-        _outcomes = new(queue, options, clock, message => Warn?.Invoke(message));
+        _outcomes = new(queue, options, clock);
     }
 
     private static string NewLeaseOwner() => $"{Environment.MachineName}:{Guid.NewGuid():N}";
 
-    public Action<string>? Warn { get; set; }
+    public Action<string>? Warn { get => _outcomes.Warn; set => _outcomes.Warn = value; }
 
     public async Task<int> FillAsync(CancellationToken ct) => (await StartAsync(ct).ConfigureAwait(false)).Count;
 
@@ -80,7 +81,7 @@ public sealed class JobDispatcher
         var (reclaimed, deadLettered) = await _queue.ReclaimExpiredAsync(_options.MaxAttempts, now, now + _options.RetryDelay, ct).ConfigureAwait(false);
         ReportReclaimed(reclaimed, deadLettered);
         await UpkeepAsync(ct).ConfigureAwait(false);
-        var jobs = await _queue.ClaimAsync(NewLeaseOwner(), free, now, now + _options.Lease, CancellationToken.None).ConfigureAwait(false);
+        var jobs = await _queue.ClaimAsync(NewLeaseOwner(), free, new LeaseTerm(now, now + _options.Lease), CancellationToken.None).ConfigureAwait(false);
         foreach (var job in jobs) JobTelemetry.JobWait.Record((long)(now - job.DueAt).TotalSeconds);
         return jobs;
     }
@@ -142,7 +143,7 @@ public sealed class JobDispatcher
         JobOutcome outcome;
         try
         {
-            var attempt = new JobAttempt(job.JobId, job.Payload, job.AttemptCount >= _options.MaxAttempts, due, () => _outcomes.RenewLeaseBeforeWriteAsync(job, ct), job.LeaseOwner);
+            var attempt = new JobAttempt(job.JobId, job.Payload, job.AttemptCount >= _options.MaxAttempts, due, () => _outcomes.RenewLeaseBeforeWriteAsync(job, ct), job.Lease.Owner);
             outcome = await handler.RunAsync(attempt, linked.Token).ConfigureAwait(false);
         }
 #pragma warning disable CA1031

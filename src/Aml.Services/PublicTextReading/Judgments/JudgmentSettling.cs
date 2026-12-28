@@ -11,13 +11,13 @@ public static class JudgmentSettling
 
     public const int MostAgain = 3;
 
-    public static JudgmentProgress Of(JudgmentProgress progress, IReadOnlyList<JudgmentStanding> standings, JudgmentScope scope, DateTimeOffset now, int mostNow, out IReadOnlyList<JudgmentId> again)
+    public static (JudgmentProgress Progress, IReadOnlyList<JudgmentId> Again) Of(JudgmentProgress progress, IReadOnlyList<JudgmentStanding> standings, DateTimeOffset now)
     {
         var at = standings.ToDictionary(s => s.Id);
         var unread = progress.Unread.Select(u => at.TryGetValue(u.Id, out var standing) ? Seen(u, standing, now) : u).OfType<UnreadJudgment>().ToList();
-        var due = again = [.. unread.Where(u => u.Again < MostAgain && at.TryGetValue(u.Id, out var s) && s.State == JudgmentState.Unread && now - s.Since >= DocumentReceiver.MaxAge)
-            .Select(u => u.Id).Distinct().Take(mostNow)];
-        return Covered(progress with { Unread = [.. unread.Select(u => due.Contains(u.Id) ? u with { Again = u.Again + 1 } : u)] }, scope);
+        List<JudgmentId> again = [.. unread.Where(u => u.Again < MostAgain && at.TryGetValue(u.Id, out var s) && s.State == JudgmentState.Unread && now - s.Since >= DocumentReceiver.MaxAge)
+            .Select(u => u.Id).Distinct().Take(JudgmentCollector.PerPart)];
+        return (progress with { Unread = [.. unread.Select(u => again.Contains(u.Id) ? u with { Again = u.Again + 1 } : u)] }, again);
     }
 
     private static UnreadJudgment? Seen(UnreadJudgment unread, JudgmentStanding at, DateTimeOffset now) => at.State switch
@@ -27,7 +27,7 @@ public static class JudgmentSettling
         _ => unread with { GivenUp = unread.GivenUp || now - at.Since >= WaitedFor },
     };
 
-    private static JudgmentProgress Covered(JudgmentProgress progress, JudgmentScope scope)
+    public static JudgmentProgress Covered(JudgmentProgress progress, JudgmentScope scope)
     {
         var settled = progress.Submitted.TakeWhile(day => !progress.Unread.Any(u => u.Day == day && !u.GivenUp)).ToList();
         if (settled.Aggregate(progress.Covered, (covered, day) => Joined(covered, day, scope)) is not { } covered) return progress;

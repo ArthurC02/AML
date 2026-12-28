@@ -1,6 +1,6 @@
 namespace Aml.Infra.PublicTextReading.Onnx.NewsModels.Tagging;
 
-internal sealed class EncodedDocument(string normalized, List<BertWordPiece.Token> tokens, float[,] probabilities, float[,] hidden)
+internal sealed class EncodedDocument(string normalized, TokenStates states)
 {
     private readonly Dictionary<string, float[,]> contexts = new(StringComparer.Ordinal);
 
@@ -9,7 +9,7 @@ internal sealed class EncodedDocument(string normalized, List<BertWordPiece.Toke
     public float[,] ContextsOf(string mention)
     {
         if (contexts.TryGetValue(mention, out var values)) return values;
-        values = MentionContexts.EventContexts(normalized, mention, tokens, probabilities, hidden);
+        values = MentionContexts.EventContexts(normalized, mention, states);
         contexts.Add(mention, values);
         return values;
     }

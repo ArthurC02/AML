@@ -29,5 +29,5 @@ public class RequestedDocumentsWaitTests
     [Fact]
     public void The_longest_document_wait_of_a_job_is_the_longest_getDocuments_takes() =>
         Assert.Equal((TimeSpan.FromSeconds(GetDocumentsRequest.MaxWaitSeconds), GetDocumentsRequest.MaxDocumentIds, ReadUrlsRequest.MaxUrls),
-            (DocumentReceiving.MaxDocumentWait, IPublicDocuments.MaxWaitedDocumentIds, PageUrls.Max));
+            (DocumentWaits.MaxDocumentWait, IPublicDocuments.MaxWaitedDocumentIds, PageUrls.Max));
 }

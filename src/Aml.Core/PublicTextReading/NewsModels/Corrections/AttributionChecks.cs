@@ -25,26 +25,25 @@ internal static class AttributionChecks
         "執行完|執畢|刑滿|假釋|獄|出監|入監|服刑|執行中|判刑|被判|判決確定|確定判決|行刑|已受|緩刑|起訴|公訴|同案被告|證人|被害人|" +
         "判處(?:有期徒刑|無期徒刑|拘役).*判處(?:有期徒刑|無期徒刑|拘役)");
 
-    private static bool CurrentCustodyOnly(string sentence, List<TaggedEntity> entities) =>
+    private static bool CurrentCustodyOnly(string sentence, IReadOnlyList<TaggedEntity> entities) =>
         sentence.Length <= MaxQuote && (CustodyHistory.IsMatch(sentence) || ReleaseMotion.IsMatch(sentence)) &&
         !SeparateRecord.IsMatch(FutureTerm.Replace(sentence, " ")) && !NamesPerson(sentence, entities);
 
-    private static bool NamesPerson(string text, List<TaggedEntity> entities) =>
+    private static bool NamesPerson(string text, IReadOnlyList<TaggedEntity> entities) =>
         entities.Any(e => !IsOrganisation(e.Role) && e.Forms.Any(text.Contains));
 
     private static readonly Regex SuspectedOffence = new("被告.*第[0-9０-９零一二三四五六七八九十百千之]+條.*罪嫌", RegexOptions.NonBacktracking);
     private static readonly Regex Prosecution = new("[訴檢控]|提告|聲請|簡易判決|求刑|移送");
 
-    internal static void CheckAttribution(List<TaggedEntity> entities, List<Question> asked,
-        IReadOnlyList<IReadOnlyDictionary<string, float>> answers, List<ListedEvents> listed,
-        Func<string, string, bool> fits, bool judgment)
+    internal static void CheckAttribution(EventRoster roster, List<ListedEvents> listed, Func<string, string, bool> fits)
     {
-        var suspects = asked.Zip(answers).Where(row => entities[row.First.Entity].Role == "PER-Suspect");
+        var judgment = roster.Judgment;
+        var suspects = roster.Questions.Zip(roster.Answers).Where(row => roster.IsSuspect(row.First.Entity));
         foreach (var rows in suspects.GroupBy(row => row.First.Entity))
-            CheckPerson(new Attribution(listed[rows.Key], [.. rows], fits), entities, judgment);
+            CheckPerson(new Attribution(listed[rows.Key], [.. rows], fits), roster.Entities, judgment);
     }
 
-    private static void CheckPerson(Attribution person, List<TaggedEntity> entities, bool judgment)
+    private static void CheckPerson(Attribution person, IReadOnlyList<TaggedEntity> entities, bool judgment)
     {
         person.Check(NewsEventType.PriorRecord, "prior", q => judgment && CurrentCustodyOnly(q.Sentence, entities));
         person.Check(NewsEventType.Indictment, "Indictment", q => judgment && !q.Whole &&
@@ -56,13 +55,12 @@ internal static class AttributionChecks
         Func<string, string, bool> fits)
     {
         public void Check(NewsEventType type, string label, Func<Question, bool> excluded) =>
-            ListedEventRules.CheckSupport(events, (type, NewsCertainty.Stated), rows.Select(r => (r.First, r.Second.GetValueOrDefault(label))),
-                q => excluded(q) && fits(q.Form, q.Sentence));
+            events.DropUnsupported(type, rows.Select(r => (r.First, r.Second.GetValueOrDefault(label))), q => excluded(q) && fits(q.Form, q.Sentence));
     }
 
     private static readonly Regex WholeGroup = new("全案|全體|全數|全部|所有|其餘|均|皆|一併|同案|其等|渠等");
 
-    private static bool SeparateOnly(string sentence, List<TaggedEntity> entities)
+    private static bool SeparateOnly(string sentence, IReadOnlyList<TaggedEntity> entities)
     {
         if (SeparateInquiry.Count(sentence) != 1 || EventTriggers.InvestigationPattern().IsMatch(SeparateInquiry.Replace(sentence, " "))) return false;
         var parts = Clauses(sentence).Select(m => m.Value).ToList();

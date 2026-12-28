@@ -26,59 +26,53 @@ public static class SourceConditions
 
     private static readonly Decision Unmapped = new(ListType.Unknown, ConditionStatus.Unknown, ConditionBasis.Unmapped, UnmappedCategory);
 
-    public static bool TakesNewsReading(SourceProfile profile, bool isRca, ListFlags? flags = null) =>
-        Decide(profile, isRca, flags ?? ListFlags.None).Decided.Any(d => d.Type == ListType.AdverseMedia);
+    public static bool TakesNewsReading(ListedProfile listed) => Decide(listed).Decided.Any(d => d.Type == ListType.AdverseMedia);
 
-    public static IReadOnlyList<SourceCondition> Determine(SourceProfile profile, bool isRca, NewsStageReading? reading, DateOnly asOf,
-        ListFlags? flags = null)
-    {
-        flags ??= ListFlags.None;
-        profile = WithMostSevereEntry(profile, isRca, flags, asOf);
-        var (decided, conflict) = Decide(profile, isRca, flags);
-        return Conditions(decided, conflict, profile, reading, asOf);
-    }
+    public static IReadOnlyList<SourceCondition> Determine(ListedProfile listed, NewsStageReading? reading, DateOnly asOf) =>
+        Conditions(WithMostSevereEntry(listed, asOf), reading, asOf);
 
-    private static SourceProfile WithMostSevereEntry(SourceProfile profile, bool isRca, ListFlags flags, DateOnly asOf) =>
-        profile is { OfficialList: { } first, FurtherOfficialLists: { } further }
-            ? further.Prepend(first).Select(e => profile with { OfficialList = e }).MinBy(p => ListSeverity(p, isRca, flags, asOf))!
-            : profile;
+    private static ListedProfile WithMostSevereEntry(ListedProfile listed, DateOnly asOf) =>
+        listed.Profile is { OfficialList: { } first, FurtherOfficialLists: { } further }
+            ? further.Prepend(first).Select(e => listed with { Profile = listed.Profile with { OfficialList = e } }).MinBy(l => ListSeverity(l, asOf))!
+            : listed;
 
-    private static (int Status, ListType Type) ListSeverity(SourceProfile profile, bool isRca, ListFlags flags, DateOnly asOf)
-    {
-        var (decided, conflict) = Decide(profile, isRca, flags);
-        return Conditions(decided, conflict, profile, null, asOf)
+    private static (int Status, ListType Type) ListSeverity(ListedProfile listed, DateOnly asOf) =>
+        Conditions(listed, null, asOf)
             .Where(c => c.Type is ListType.Sanction or ListType.OfficialWantedList or ListType.OtherOfficialList)
             .Select(c => (c.Status switch { ConditionStatus.Hit => 0, ConditionStatus.Unknown => 1, _ => 2 }, c.Type))
             .DefaultIfEmpty().Min();
-    }
 
-    private static (List<Decision> Decided, bool Conflict) Decide(SourceProfile profile, bool isRca, ListFlags flags)
+    private static (List<Decision> Decided, bool Conflict) Decide(ListedProfile listed)
     {
-        var mapped = profile.Categories.Select(ListCategories.MapCategory).Distinct().ToList();
-        var decided = new List<Decision>();
-        if (!flags.AllMissing) DecideFromFlags(decided, profile, mapped, flags);
+        var flags = listed.Flags;
+        var mapped = listed.Profile.Categories.Select(ListCategories.MapCategory).Distinct().ToList();
+        var decided = flags.AllMissing ? [] : DecidedByFlags(listed.Profile, mapped, flags);
         DecideFromUnflaggedCategories(decided, mapped, flags);
-        DecideRca(decided, mapped, flags, isRca);
+        DecideRca(decided, mapped, listed);
         if (decided.Count == 0) decided.Add(Unmapped);
         return (decided, !flags.AllMissing && FlagsContradictCategories(decided, mapped));
     }
 
-    private static List<SourceCondition> Conditions(List<Decision> decided, bool conflict, SourceProfile profile, NewsStageReading? reading, DateOnly asOf)
+    private static List<SourceCondition> Conditions(ListedProfile listed, NewsStageReading? reading, DateOnly asOf)
     {
-        var risks = ListCategories.AdverseMediaRiskCategories(profile);
-        return [.. decided.Select(d => Condition(d, profile, risks, reading, conflict, asOf))];
+        var (decided, conflict) = Decide(listed);
+        return [.. decided.Select(d => AsDecided(d.Type == ListType.AdverseMedia ? AdverseMedia(listed.Profile, reading) : Shape(d.Type, listed.Profile, asOf), d, conflict))];
     }
 
-    private static void DecideFromFlags(List<Decision> decided, SourceProfile profile, List<ListType> mapped, ListFlags flags)
+    private static List<Decision> DecidedByFlags(SourceProfile profile, List<ListType> mapped, ListFlags flags)
     {
         var blacklist = BlacklistType(profile, mapped);
-        FromFlag(decided, ListType.Pep, flags.Pep, null);
         var sanctionEntryInForce = profile.OfficialList is { } e && NamesSanction(e) && !NoLongerInForce(e);
-        if ((mapped.Contains(ListType.Sanction) || sanctionEntryInForce) && flags.Blacklist == FlagValue.No)
-            decided.Add(new(ListType.Sanction, ConditionStatus.Unknown, ConditionBasis.Flag, FlagCategoryConflict));
-        else
-            FromFlag(decided, blacklist, flags.Blacklist, blacklist == ListType.Unknown ? BlacklistTypeUndecided : null);
-        FromFlag(decided, ListType.AdverseMedia, flags.AdverseNews, null);
+        var sanctionDenied = (mapped.Contains(ListType.Sanction) || sanctionEntryInForce) && flags.Blacklist == FlagValue.No;
+        Decision?[] decided =
+        [
+            FromFlag(ListType.Pep, flags.Pep, null),
+            sanctionDenied
+                ? new(ListType.Sanction, ConditionStatus.Unknown, ConditionBasis.Flag, FlagCategoryConflict)
+                : FromFlag(blacklist, flags.Blacklist, blacklist == ListType.Unknown ? BlacklistTypeUndecided : null),
+            FromFlag(ListType.AdverseMedia, flags.AdverseNews, null),
+        ];
+        return [.. decided.OfType<Decision>()];
     }
 
     private static void DecideFromUnflaggedCategories(List<Decision> decided, List<ListType> mapped, ListFlags flags)
@@ -90,35 +84,30 @@ public static class SourceConditions
                 : new(t, ConditionStatus.Hit, ConditionBasis.CategoryMapping, null));
     }
 
-    private static void DecideRca(List<Decision> decided, List<ListType> mapped, ListFlags flags, bool isRca)
+    private static void DecideRca(List<Decision> decided, List<ListType> mapped, ListedProfile listed)
     {
-        if (mapped.Contains(ListType.Rca) && flags.Rca == FlagValue.No)
+        if (mapped.Contains(ListType.Rca) && listed.Flags.Rca == FlagValue.No)
             decided.Add(new(ListType.Rca, ConditionStatus.Unknown, ConditionBasis.Flag, FlagCategoryConflict));
-        if (isRca && !decided.Any(d => d.Type == ListType.Rca)) decided.Add(new(ListType.Rca, ConditionStatus.Hit, ConditionBasis.Flag, FlagIsRca));
+        if (listed.IsRca && !decided.Any(d => d.Type == ListType.Rca)) decided.Add(new(ListType.Rca, ConditionStatus.Hit, ConditionBasis.Flag, FlagIsRca));
     }
 
     private static bool FlagsContradictCategories(List<Decision> decided, List<ListType> mapped) =>
         mapped.Any(t => t is not ListType.Unknown && !decided.Any(d => d.Status == ConditionStatus.Hit && d.Type == t));
 
-    private static SourceCondition Condition(Decision d, SourceProfile profile, IReadOnlyList<string> risks, NewsStageReading? reading, bool conflict, DateOnly today)
+    private static SourceCondition AsDecided(SourceCondition c, Decision d, bool conflict)
     {
-        var c = Shape(d.Type, profile, risks, reading, today);
         if (d.Status != ConditionStatus.Hit) c = c with { Status = d.Status };
         var codes = c.ReasonCodes.Concat(new[] { d.Code, conflict ? FlagCategoryConflict : null }.OfType<string>()).Distinct().ToList();
         return c with { Basis = d.Basis, ReasonCodes = codes };
     }
 
-    private static void FromFlag(List<Decision> decided, ListType t, FlagValue v, string? codeWhenYes)
+    private static Decision? FromFlag(ListType t, FlagValue v, string? codeWhenYes) => v switch
     {
-        if (v == FlagValue.Missing) return;
-        var status = v switch
-        {
-            FlagValue.Yes => ConditionStatus.Hit,
-            FlagValue.No => ConditionStatus.NotHit,
-            _ => ConditionStatus.Unknown,
-        };
-        decided.Add(new(t, status, ConditionBasis.Flag, v == FlagValue.Unparseable ? FlagUnparseable : v == FlagValue.Yes ? codeWhenYes : null));
-    }
+        FlagValue.Missing => null,
+        FlagValue.Yes => new(t, ConditionStatus.Hit, ConditionBasis.Flag, codeWhenYes),
+        FlagValue.No => new(t, ConditionStatus.NotHit, ConditionBasis.Flag, null),
+        _ => new(t, ConditionStatus.Unknown, ConditionBasis.Flag, FlagUnparseable),
+    };
 
     private static FlagValue FlagFor(ListType t, ListFlags f) => t switch
     {
@@ -128,9 +117,8 @@ public static class SourceConditions
         _ => FlagValue.Missing,
     };
 
-    private static SourceCondition Shape(ListType t, SourceProfile profile, IReadOnlyList<string> risks, NewsStageReading? reading, DateOnly today) => t switch
+    private static SourceCondition Shape(ListType t, SourceProfile profile, DateOnly today) => t switch
     {
-        ListType.AdverseMedia => AdverseMedia(profile, risks, reading),
         ListType.OtherOfficialList when IsActiveWantedList(profile.OfficialList) =>
             Hit(ListType.OfficialWantedList) with { LegalStage = LegalStage.Wanted, LegalStageBasis = StageBasis.OfficialWantedList },
         ListType.Sanction => Sanction(profile),
@@ -145,8 +133,9 @@ public static class SourceConditions
         _ => Hit(t),
     };
 
-    private static SourceCondition AdverseMedia(SourceProfile profile, IReadOnlyList<string> risks, NewsStageReading? reading)
+    private static SourceCondition AdverseMedia(SourceProfile profile, NewsStageReading? reading)
     {
+        var risks = ListCategories.AdverseMediaRiskCategories(profile);
         var c = Hit(ListType.AdverseMedia) with { RiskCategories = risks, AmlRelevance = PredicateOffences.Relevance(risks, reading?.Relevance, profile) };
         return reading is null ? c
             : c with { LegalStage = reading.Stage, LegalStageBasis = reading.Basis, StageReaders = reading.StageReaders, ReasonCodes = reading.ReasonCodes };

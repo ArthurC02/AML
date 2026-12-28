@@ -7,13 +7,13 @@ namespace Aml.Core.PublicTextReading.NamedPersons;
 
 internal static class AnonymisedForms
 {
-    internal static void AddAnonymous(List<Mention> found, string text, Match m, HashSet<string> surnames)
+    internal static Mention? Anonymous(string text, Match m, HashSet<string> surnames)
     {
         var surname = m.Groups["surname"].Value;
-        if (surname.Length == 1 && !Surnames.IsCommonSurname(surname[0])) return;
-        if (!m.Groups["named"].Success && !StandsAlone(text, m)) return;
-        found.Add(new(m.Index, m.Length, "~" + surname, m.Value, surnames.Contains(surname) ? NewsMatch.ProfileSurname : NewsMatch.OtherPerson,
-            AnonymousRole(m.Groups["kind"].Value), Anonymous: true));
+        if (surname.Length == 1 && !Surnames.IsCommonSurname(surname[0])) return null;
+        if (!m.Groups["named"].Success && !StandsAlone(text, m)) return null;
+        return new(m.Index, m.Length, "~" + surname, m.Value, surnames.Contains(surname) ? NewsMatch.ProfileSurname : NewsMatch.OtherPerson,
+            AnonymousRole(m.Groups["kind"].Value), Anonymous: true);
     }
 
     internal static List<Mention> LinkAliases(List<Mention> kept)

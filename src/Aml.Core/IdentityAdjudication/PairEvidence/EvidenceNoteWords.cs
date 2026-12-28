@@ -26,8 +26,8 @@ internal static class EvidenceNoteWords
 
     public static string BirthYearsApart(int years) => $"出生年相差 {years} 年";
 
-    public static string WithinTolerance(PartialDate customer, PartialDate profile, string apart, int toleranceYears) =>
-        $"客戶 {customer}、名單 {profile}，{apart}，未逾 {toleranceYears} 年，依出生日期容許規則視為相符";
+    public static string WithinTolerance(PartialDate customer, PartialDate profile, string apart) =>
+        $"客戶 {customer}、名單 {profile}，{apart}，未逾 {EvidenceBuilder.DobToleranceYears} 年，依出生日期容許規則視為相符";
 
     public static string CalendarYearPattern(PartialDate customer, PartialDate profile, int years) =>
         $"客戶 {customer}、名單 {profile}，出生年恰相差 {years} 年而月日相同，符合紀年換算錯誤（民國紀年誤植）的樣態；未自動判定，請覆核";

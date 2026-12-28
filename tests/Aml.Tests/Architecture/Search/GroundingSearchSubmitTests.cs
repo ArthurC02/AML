@@ -28,7 +28,7 @@ public class GroundingSearchSubmitTests
     {
         private int _submitted;
 
-        public async Task<IReadOnlyList<StoredDocument>> SubmittedAsync(IReadOnlyList<DocumentId> documentIds, bool transient, DateTimeOffset now, DateTimeOffset before, CancellationToken ct)
+        public async Task<IReadOnlyList<StoredDocument>> SubmittedAsync(IReadOnlyList<DocumentId> documentIds, bool transient, TransientPeriod period, CancellationToken ct)
         {
             if (_submitted++ >= failures) return [];
             if (hangs) await Task.Delay(Timeout.Infinite, ct);

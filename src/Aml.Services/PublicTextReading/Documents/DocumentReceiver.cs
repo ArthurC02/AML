@@ -4,6 +4,22 @@ using Aml.Services.Ports;
 
 namespace Aml.Services.PublicTextReading.Documents;
 
+public abstract record DocumentWaits
+{
+    public static readonly TimeSpan MaxDocumentWait = TimeSpan.FromSeconds(300);
+
+    public TimeSpan MaxWait { get; init; } = TimeSpan.FromMinutes(60);
+
+    public TimeSpan DocumentWait { get; init; } = TimeSpan.FromSeconds(30);
+
+    protected void ValidateWaits(TimeSpan batchTimeout, string section)
+    {
+        if (MaxWait <= TimeSpan.Zero) throw new InvalidOperationException($"{section}:MaxWaitMinutes must be above zero.");
+        if (DocumentWait < TimeSpan.Zero || DocumentWait > batchTimeout / 2 || DocumentWait > MaxDocumentWait || DocumentWait.Ticks % TimeSpan.TicksPerSecond != 0)
+            throw new InvalidOperationException($"{section}:DocumentWaitSeconds must be whole seconds, not negative, and at most half of Batch:Timeout and at most 300.");
+    }
+}
+
 public static class DocumentReceiving
 {
     public static async Task<IReadOnlyList<ReceivedUrl>> ReceiveAsync(this IDocumentSubmission documents, IReadOnlyList<string?> urls, CancellationToken ct)
@@ -11,15 +27,6 @@ public static class DocumentReceiving
         var read = urls.Select(PageUrl.Read).ToList();
         var submitted = new Queue<DocumentReceipt>(await documents.SubmitAsync([.. read.Where(r => r.Canonical is not null).Select(r => r.Canonical!)], ct).ConfigureAwait(false));
         return [.. read.Select(r => r.Canonical is null ? new ReceivedUrl(null, r.Broken) : new ReceivedUrl(submitted.Dequeue(), null))];
-    }
-
-    public static readonly TimeSpan MaxDocumentWait = TimeSpan.FromSeconds(300);
-
-    public static void ValidateWaits(TimeSpan maxWait, TimeSpan documentWait, TimeSpan batchTimeout, string section)
-    {
-        if (maxWait <= TimeSpan.Zero) throw new InvalidOperationException($"{section}:MaxWaitMinutes must be above zero.");
-        if (documentWait < TimeSpan.Zero || documentWait > batchTimeout / 2 || documentWait > MaxDocumentWait || documentWait.Ticks % TimeSpan.TicksPerSecond != 0)
-            throw new InvalidOperationException($"{section}:DocumentWaitSeconds must be whole seconds, not negative, and at most half of Batch:Timeout and at most 300.");
     }
 
     public static async Task<Dictionary<DocumentId, DocumentRecord?>> SettleAsync(this IPublicDocuments documents, IEnumerable<DocumentId> documentIds, TimeSpan wait, CancellationToken ct)
@@ -60,7 +67,7 @@ public sealed class DocumentReceiver(IDocumentStore store, TimeProvider clock) :
     }
 
     private async Task<Dictionary<DocumentId, StoredDocument>> StoredAsync(IEnumerable<DocumentId> documentIds, bool transient, DateTimeOffset now, CancellationToken ct) =>
-        (await store.SubmittedAsync([.. documentIds], transient, now, now - TransientFor, ct).ConfigureAwait(false)).ToDictionary(s => s.Document.DocumentId);
+        (await store.SubmittedAsync([.. documentIds], transient, new(now - TransientFor, now), ct).ConfigureAwait(false)).ToDictionary(s => s.Document.DocumentId);
 
     private async Task<IReadOnlyList<DocumentReceipt>> QueueAsync(IEnumerable<string> urls, bool transient, DateTimeOffset now, CancellationToken ct)
     {

@@ -141,7 +141,7 @@ internal static partial class NewsGate
         if (DistinctPairs<int>([(1, "a"), (1, "b"), (2, "a"), (2, "a")]) != 2 ||
             DistinctPairs<int>([(1, "a"), (1, "b"), (1, "c"), (2, "a"), (3, "a")]) != 2)
             throw new InvalidDataException();
-        var doc = new Doc("test", false, "aa xx。aa bb yy。zz。oo。", [], [
+        var doc = new Doc("test", "aa xx。aa bb yy。zz。oo。", [], [
             new("a", "PER-Suspect", ["aa"]), new("b", "PER-Suspect", ["bb"])], []);
         using var fixture = JsonDocument.Parse("""
             {

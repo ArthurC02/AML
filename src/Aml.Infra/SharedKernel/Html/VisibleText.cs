@@ -23,29 +23,13 @@ internal sealed class VisibleText(PageSurvey survey)
             case IText t when !insideChoiceControlLabel:
                 sb.Append(t.Text);
                 return;
-            case IText:
-                return;
             case IElement e when HiddenContent.Is(e):
                 return;
             case IElement { LocalName: "br" }:
                 sb.Append('\n');
                 return;
-            case IHtmlInputElement { Type: "checkbox" } box:
-                sb.Append(box.IsChecked ? " 是 " : " 否 ");
-                return;
-            case IHtmlInputElement { Type: "radio", IsChecked: true } radio:
-                sb.Append(' ').Append(survey.LabelOf(radio)?.TextContent.Trim() is { Length: > 0 } l ? l : radio.Value).Append(' ');
-                return;
-            case IHtmlInputElement { Type: "radio" }:
-                return;
-            case IHtmlInputElement input:
-                sb.Append(' ').Append(input.Value).Append(' ');
-                return;
-            case IHtmlSelectElement select:
-                sb.Append(' ').Append(string.Join(", ", select.Options.Where(o => o.IsSelected).Select(o => TextSpacing.CollapseWhiteSpace(o.Text)))).Append(' ');
-                return;
-            case IHtmlTextAreaElement area:
-                sb.Append(' ').Append(area.Value).Append(' ');
+            case IHtmlInputElement or IHtmlSelectElement or IHtmlTextAreaElement:
+                sb.Append(Entered(node));
                 return;
             case IHtmlLabelElement label when survey.ControlOf(label) is IHtmlInputElement { Type: "checkbox" or "radio" }:
                 AppendChildren(label, sb, true);
@@ -55,6 +39,17 @@ internal sealed class VisibleText(PageSurvey survey)
                 return;
         }
     }
+
+    private string Entered(INode control) => control switch
+    {
+        IHtmlInputElement { Type: "checkbox" } box => box.IsChecked ? " 是 " : " 否 ",
+        IHtmlInputElement { Type: "radio", IsChecked: true } radio => $" {(survey.LabelOf(radio)?.TextContent.Trim() is { Length: > 0 } l ? l : radio.Value)} ",
+        IHtmlInputElement { Type: "radio" } => "",
+        IHtmlInputElement input => $" {input.Value} ",
+        IHtmlSelectElement select => $" {string.Join(", ", select.Options.Where(o => o.IsSelected).Select(o => TextSpacing.CollapseWhiteSpace(o.Text)))} ",
+        IHtmlTextAreaElement area => $" {area.Value} ",
+        _ => "",
+    };
 
     private void AppendElement(IElement e, StringBuilder sb, bool insideChoiceControlLabel)
     {

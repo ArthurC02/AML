@@ -9,8 +9,7 @@ using Aml.Infra.Platform;
 
 namespace Aml.Infra.PublicTextReading.Platform;
 
-public sealed class PlatformNewsStageReadings(HttpClient http, TimeSpan timeout, TimeProvider clock, Func<string, string, bool> knownCode,
-    Action<int, int?, TimeSpan>? observe = null) : INewsStageReadings
+public sealed class PlatformNewsStageReadings(PlatformCall platform, Func<string, string, bool> knownCode, Action<int, int?, TimeSpan>? observe = null) : INewsStageReadings
 {
     public const string HttpClientName = "aml-platform";
 
@@ -37,13 +36,12 @@ public sealed class PlatformNewsStageReadings(HttpClient http, TimeSpan timeout,
         var body = JsonSerializer.Serialize(new ReadTextRequest([.. requests.Select(r => new ReadTextItem([.. r.Texts], [.. r.Names],
             r.PublishedOn is { } dates && dates.Any(d => d is not null) ? [.. dates] : null, r.DigestOnly ? true : null))], asOf), PlatformJson.Outbound);
         using var message = PlatformCall.Request(HttpMethod.Post, Path, body);
-        var (_, answer) = await PlatformCall.SendAsync(http, message, timeout, clock,
-            observe is null ? null : (status, elapsed) => observe(requests.Count, status, elapsed), ct).ConfigureAwait(false);
+        var (_, answer) = await platform.SendAsync(message, observe is null ? null : (status, elapsed) => observe(requests.Count, status, elapsed), ct).ConfigureAwait(false);
         using var document = answer!;
-        return Map(requests, document, knownCode);
+        return Map(requests, document);
     }
 
-    private static Dictionary<string, NewsReading> Map(IReadOnlyList<NewsStageRequest> requests, JsonDocument document, Func<string, string, bool> knownCode)
+    private Dictionary<string, NewsReading> Map(IReadOnlyList<NewsStageRequest> requests, JsonDocument document)
     {
         var root = document.RootElement;
         PlatformAnswer.RequireSchemaVersion(root, ReadTextResponse.CurrentSchemaVersion);
@@ -56,20 +54,20 @@ public sealed class PlatformNewsStageReadings(HttpClient http, TimeSpan timeout,
             throw new InvalidDataException($"The platform answered {read?.Readings?.Count ?? 0} readings and {read?.Digests?.Count ?? 0} digest lists for {requests.Count} items.");
         var byKey = new Dictionary<string, NewsReading>(StringComparer.Ordinal);
         for (var i = 0; i < requests.Count; i++)
-            byKey.Add(requests[i].ReadingKey, Reading(requests[i], readings[i], digests[i], i, knownCode));
+            byKey.Add(requests[i].ReadingKey, Reading(requests[i], read, i));
         return byKey;
     }
 
-    private static NewsReading Reading(NewsStageRequest request, NewsStageReading? reading, IReadOnlyList<NewsDigestReading>? digests, int i, Func<string, string, bool> knownCode)
+    private NewsReading Reading(NewsStageRequest request, ReadTextResponse read, int i)
     {
-        var at = $"$.readings[{N(i)}]";
+        var (reading, digests, at) = (read.Readings[i], read.Digests[i], $"$.readings[{N(i)}]");
         if ((reading is null) != request.DigestOnly)
             throw new InvalidDataException($"The platform's answer holds no valid value at {at}.");
         if (digests is not { } own || own.Count != request.Texts.Count)
             throw new InvalidDataException($"The platform answered {digests?.Count ?? 0} digests for the {request.Texts.Count} texts of item {N(i)}.");
         if ((PlatformAnswer.Invalid(reading, at) ?? PlatformAnswer.Invalid(own, $"$.digests[{N(i)}]")
-            ?? (reading is { } r ? ReadingFaithfulness.StageUnfaithful(new(r.Basis, $"{at}.basis"), new(r.ReasonCodes, $"{at}.reasonCodes"),
-                new(r.StageReaders, $"{at}.stageReaders"), request.Texts, knownCode) : null)
+            ?? (reading is { } r ? new StageFaithfulness(request.Texts, knownCode).Unfaithful(new(r.Basis, $"{at}.basis"), new(r.ReasonCodes, $"{at}.reasonCodes"),
+                new(r.StageReaders, $"{at}.stageReaders")) : null)
             ?? Unfaithful(own, request.Texts, i)) is { } invalid)
             throw new InvalidDataException($"The platform's answer holds no valid value at {invalid}.");
         return new NewsReading(reading, own);

@@ -77,7 +77,7 @@ internal static class Sweep
                     foreach (var p in c.Pairs)
                     {
                         IdentityResult DecideWith(FellegiSunterParameters policy) =>
-                            IdentityDecisionPolicy.Decide(c.Subject, p.Profile, p.News, c.Date, new(matchWeight: policy));
+                            IdentityDecisionPolicy.Decide(new(c.Subject, p.Profile, p.News, c.Date), new(matchWeight: policy));
                         pairs.Add(Observe(p.IdentityTruth, DecideWith(BeforeWeight), p.Identity.Decision, DecideWith(OpenMatch), DecideWith(OpenReject)));
                     }
                 }

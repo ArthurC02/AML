@@ -6,9 +6,15 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Infra.Platform;
 
-internal static class PlatformCall
+internal sealed record PlatformOperation(string Name, Func<HttpStatusCode, string?, Exception?>? Refusal = null);
+
+public sealed class PlatformCall(HttpClient http, TimeSpan timeout, TimeProvider clock)
 {
-    public static HttpRequestMessage Request(HttpMethod method, string path, string? json = null)
+    internal TimeSpan Timeout => timeout;
+
+    internal TimeProvider Clock => clock;
+
+    internal static HttpRequestMessage Request(HttpMethod method, string path, string? json = null)
     {
         var message = new HttpRequestMessage(method, path);
         if (json is not null) message.Content = new StringContent(json, Encoding.UTF8, "application/json");
@@ -16,13 +22,13 @@ internal static class PlatformCall
         return message;
     }
 
-    public static async Task<(HttpStatusCode Status, JsonDocument? Answer)> SendAsync(HttpClient http, HttpRequestMessage message, TimeSpan timeout, TimeProvider clock,
-        Action<int?, TimeSpan>? observe, CancellationToken ct, HttpStatusCode? bodilessAnswer = null)
+    internal async Task<(HttpStatusCode Status, JsonDocument? Answer)> SendAsync(HttpRequestMessage message, Action<int?, TimeSpan>? observe, CancellationToken ct,
+        HttpStatusCode? bodilessAnswer = null)
     {
         using var deadline = new CancellationTokenSource(timeout, clock);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
         using var observation = new Observation(clock, observe);
-        using var response = await Send(http, message, linked.Token, ct).ConfigureAwait(false);
+        using var response = await Send(message, HttpCompletionOption.ResponseContentRead, linked.Token, ct).ConfigureAwait(false);
         observation.Status = (int)response.StatusCode;
         RequireAvailable(response.StatusCode);
         if (response.StatusCode == bodilessAnswer) return (response.StatusCode, null);
@@ -31,19 +37,18 @@ internal static class PlatformCall
         return (response.StatusCode, Json(response.Content.Headers.ContentType?.MediaType, answer));
     }
 
-    public static async Task<JsonDocument> HeadAsync(HttpClient http, HttpRequestMessage message, string operation, TimeSpan timeout, TimeProvider clock,
-        Action<int?, TimeSpan>? observe, CancellationToken ct, Func<HttpStatusCode, string?, Exception?>? refusal = null)
+    internal async Task<JsonDocument> HeadAsync(HttpRequestMessage message, PlatformOperation operation, Action<int?, TimeSpan>? observe, CancellationToken ct)
     {
         using var deadline = new CancellationTokenSource(timeout, clock);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
         using var observation = new Observation(clock, observe);
-        using var response = await Send(http, message, linked.Token, ct, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+        using var response = await Send(message, HttpCompletionOption.ResponseHeadersRead, linked.Token, ct).ConfigureAwait(false);
         observation.Status = (int)response.StatusCode;
-        if (!response.IsSuccessStatusCode && refusal is not null
-            && refusal(response.StatusCode, Code(await BodyAsync(() => response.Content.ReadAsStringAsync(linked.Token), ct).ConfigureAwait(false))) is { } refused) throw refused;
+        if (!response.IsSuccessStatusCode && operation.Refusal is not null
+            && operation.Refusal(response.StatusCode, Code(await BodyAsync(() => response.Content.ReadAsStringAsync(linked.Token), ct).ConfigureAwait(false))) is { } refused) throw refused;
         RequireAvailable(response.StatusCode);
         RequireAccepted(response);
-        if (response.StatusCode != HttpStatusCode.OK) throw new InvalidDataException($"The platform answered {operation} with {(int)response.StatusCode}; the contract answers 200.");
+        if (response.StatusCode != HttpStatusCode.OK) throw new InvalidDataException($"The platform answered {operation.Name} with {(int)response.StatusCode}; the contract answers 200.");
         var head = await BodyAsync(() => FirstLineAsync(response, linked.Token), ct).ConfigureAwait(false);
         return Json(response.Content.Headers.ContentType?.MediaType, head);
     }
@@ -93,7 +98,7 @@ internal static class PlatformCall
             throw new PlatformUnavailableException($"The platform answered {(int)status}.");
     }
 
-    public sealed class Observation(TimeProvider clock, Action<int?, TimeSpan>? observe) : IDisposable
+    internal sealed class Observation(TimeProvider clock, Action<int?, TimeSpan>? observe) : IDisposable
     {
         private readonly long started = clock.GetTimestamp();
 
@@ -102,10 +107,10 @@ internal static class PlatformCall
         public void Dispose() => observe?.Invoke(Status, clock.GetElapsedTime(started));
     }
 
-    public static async Task<HttpResponseMessage> SendStreamedAsync(HttpClient http, HttpRequestMessage message, string mediaType, Observation observation,
+    internal async Task<HttpResponseMessage> SendStreamedAsync(HttpRequestMessage message, string mediaType, Observation observation,
         CancellationToken linked, CancellationToken ct)
     {
-        var response = await Send(http, message, linked, ct, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+        var response = await Send(message, HttpCompletionOption.ResponseHeadersRead, linked, ct).ConfigureAwait(false);
         try
         {
             RequireStream(response, mediaType, observation);
@@ -130,8 +135,7 @@ internal static class PlatformCall
             throw new PlatformUnavailableException($"Something other than the platform answered: the answer is not {mediaType}.");
     }
 
-    private static async Task<HttpResponseMessage> Send(HttpClient http, HttpRequestMessage message, CancellationToken linked, CancellationToken ct,
-        HttpCompletionOption completion = HttpCompletionOption.ResponseContentRead)
+    private async Task<HttpResponseMessage> Send(HttpRequestMessage message, HttpCompletionOption completion, CancellationToken linked, CancellationToken ct)
     {
         try
         {

@@ -4,7 +4,7 @@ using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Owners;
 
-internal sealed record OwnerVote(HashSet<string>[] Kept, HashSet<string>[] Confident, Dictionary<(int Subject, int Label), float> Scores)
+internal sealed record OwnerVote(SubjectOptions[] Options, HashSet<string>[] Kept, HashSet<string>[] Confident, Dictionary<(int Subject, int Label), float> Scores)
 {
     internal const double Listed = EventAnswers.EventThreshold, KeepListed = .15, KeepUnlisted = .70, Sure = .40;
 
@@ -21,6 +21,6 @@ internal sealed record OwnerVote(HashSet<string>[] Kept, HashSet<string>[] Confi
         var kept = options.Select((_, s) => cells.Where(c => c.s == s && (c.Scored ? vote[(s, c.k)] >= (c.Yes ? KeepListed : KeepUnlisted) : c.Yes))
             .Select(c => labels[c.k]).ToHashSet()).ToArray();
         var confident = options.Select((_, s) => scored.Where(c => c.s == s && vote[(s, c.k)] >= Sure).Select(c => labels[c.k]).ToHashSet()).ToArray();
-        return new(kept, confident, vote);
+        return new(options, kept, confident, vote);
     }
 }

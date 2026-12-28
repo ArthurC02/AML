@@ -1,100 +1,97 @@
-using System.Collections.Immutable;
 using System.Xml;
 using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Text;
 
 namespace Aml.Analyzers;
 
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class SqlModulesAnalyzer : DiagnosticAnalyzer
+public sealed class SqlModulesAnalyzer() : RepositoryAnalyzer("AML0021", "SQL statements of the owned module only")
 {
-    public const string Id = "AML0021";
     public const string RuleFileName = "sql-modules.txt";
     public const string Catalog = "src/Aml.Infra/Persistence/Sql/Sql.sqlite.xml";
-    private static readonly DiagnosticDescriptor Rule = Report.Rule(Id, "SQL statements of the owned module only");
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule);
-
-    public override void Initialize(AnalysisContext context)
+    protected override IEnumerable<Finding> Findings(Repository repo)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.RegisterCompilationAction(Report.Guarded(Rule, Analyze));
-    }
-
-    private static void Analyze(CompilationAnalysisContext context, Repository repo)
-    {
-        if (!repo.IsProduct) return;
+        if (!repo.IsProduct) return [];
         var rules = repo.Rules(RuleFileName);
-        rules.AllFields(2);
-        rules.Distinct(rules.Rows, r => r.Fields[0]);
-        var (modules, statements) = Statements(repo, context.CancellationToken);
-        var compiled = repo.Sources(repo.Project).Select(s => s.Path).ToImmutableHashSet();
-        foreach (var row in rules.Rows.Where(r => repo.Missing(r.Fields[0], compiled)))
-            context.At(Rule, rules.At(row), $"{RuleFileName}: {row.Fields[0]}: no such file: update its row");
-        foreach (var row in rules.Rows.Where(r => repo.IsCore && !modules.Contains(r.Fields[1])))
-            context.At(Rule, rules.At(row), $"{RuleFileName}: {row.Fields[1]} is no module of {Catalog}");
-        var owners = rules.Rows.ToDictionary(r => r.Fields[0], r => r.Fields[1], StringComparer.Ordinal);
-        var strings = repo.Sources(repo.Project).SelectMany(s => s.Tree.GetRoot(context.CancellationToken).DescendantNodes()
-            .Select(n => (s.Path, s.Tree, Node: n, Text: Text(n))).Where(x => x.Text is not null)).ToList();
-        var uses = strings.Where(x => x.Text!.Value.Whole && statements.Contains(x.Text.Value.Value)).ToList();
-        foreach (var (path, tree, node, text) in strings)
-            if (Finding(path, node, text!.Value, modules, statements, owners) is { } message)
-                context.At(Rule, Report.At(tree, node.SpanStart), message);
-        var users = uses.Select(u => u.Path).ToImmutableHashSet();
-        foreach (var row in rules.Rows.Where(r => compiled.Contains(r.Fields[0]) && !users.Contains(r.Fields[0])))
-            context.At(Rule, rules.At(row), $"{row.Fields[0]} uses no SQL statement: remove its row");
+        rules.Distinct(rules.Rows);
+        var owners = rules.Rows.ToDictionary(r => r.Fields[0], r => rules.Fields(r, 2)[1], StringComparer.Ordinal);
+        var catalog = new SqlCatalog(repo);
+        var literals = repo.Sources().SelectMany(s => s.Tree.GetRoot(repo.Cancellation).DescendantNodes().Select(n => SqlText.Of(s.Path, n)).OfType<SqlText>()).ToList();
+        var broken = from literal in literals
+                     let problem = catalog.Problem(literal, owners)
+                     where problem is not null
+                     select (Place.Of(literal.Node.SyntaxTree, literal.Node.SpanStart), problem);
+        var rows = from row in rules.Rows
+                   let file = row.Fields[0]
+                   let problem = repo.Missing(file) ? $"{RuleFileName}: {file}: no such file: update its row"
+                       : repo.InProject(file) && !literals.Any(l => l.Path == file && catalog.IsStatement(l)) ? $"{file} uses no SQL statement: remove its row" : null
+                   where problem is not null
+                   select (rules.At(row), problem);
+        var modules = rules.Rows.Where(r => repo.IsCore && !catalog.Modules.Contains(r.Fields[1]))
+            .Select(r => (rules.At(r), $"{RuleFileName}: {r.Fields[1]} is no module of {Catalog}"));
+        return broken.Concat(rows).Concat(modules);
     }
+}
 
-    private static (string Value, bool Whole)? Text(SyntaxNode node) => node switch
+internal sealed class SqlText(string path, SyntaxNode node, (string Value, bool IsWhole) text)
+{
+    public string Path { get; } = path;
+    public SyntaxNode Node { get; } = node;
+    public string Value { get; } = text.Value;
+    public bool IsWhole { get; } = text.IsWhole;
+
+    public bool IsShared => Node.FirstAncestorOrSelf<MemberDeclarationSyntax>() is FieldDeclarationSyntax declaration
+        && declaration.Modifiers.Any(m => m.Kind() is SyntaxKind.PublicKeyword or SyntaxKind.InternalKeyword or SyntaxKind.ProtectedKeyword);
+
+    public static SqlText? Of(string path, SyntaxNode node) => node switch
     {
-        LiteralExpressionSyntax l when l.IsKind(SyntaxKind.StringLiteralExpression) || l.IsKind(SyntaxKind.Utf8StringLiteralExpression) => (l.Token.ValueText, true),
-        InterpolatedStringExpressionSyntax i => (string.Concat(i.Contents.TakeWhile(c => c is InterpolatedStringTextSyntax)
-            .Select(c => ((InterpolatedStringTextSyntax)c).TextToken.ValueText)), i.Contents.All(c => c is InterpolatedStringTextSyntax)),
+        LiteralExpressionSyntax l when l.Kind() is SyntaxKind.StringLiteralExpression or SyntaxKind.Utf8StringLiteralExpression => new(path, node, (l.Token.ValueText, true)),
+        InterpolatedStringExpressionSyntax i => new(path, node, (string.Concat(i.Contents.TakeWhile(c => c is InterpolatedStringTextSyntax)
+            .Select(c => ((InterpolatedStringTextSyntax)c).TextToken.ValueText)), i.Contents.All(c => c is InterpolatedStringTextSyntax))),
         _ => null,
     };
+}
 
-    private static string? Finding(string path, SyntaxNode node, (string Value, bool Whole) text, ImmutableHashSet<string> modules,
-        ImmutableHashSet<string> statements, Dictionary<string, string> owners)
+internal sealed class SqlCatalog
+{
+    private readonly HashSet<string> _statements;
+
+    public SqlCatalog(Repository repo)
     {
-        if (modules.FirstOrDefault(m => text.Whole ? text.Value == m + "." : text.Value.StartsWith(m + ".", StringComparison.Ordinal)) is { } built)
-            return $"{path} builds a key of module {built} from \"{text.Value}\": a statement is named whole, as one literal";
-        return text.Whole && statements.Contains(text.Value) ? Wrong(path, node, text.Value, owners) : null;
+        if (repo.Files(SqlModulesAnalyzer.Catalog, "").FirstOrDefault().File is not { } file)
+            throw new RuleDataException(Location.None, $"{SqlModulesAnalyzer.Catalog} is required as an additional file (Directory.Build.props)");
+        var elements = Parse(file, repo.Cancellation).Descendants().ToLookup(e => e.Name.LocalName);
+        Modules = [.. elements["module"].Select(e => (string?)e.Attribute("name")).OfType<string>()];
+        _statements = [.. elements["statement"].Select(e => (string?)e.Attribute("id")).OfType<string>()];
     }
 
-    private static string? Wrong(string path, SyntaxNode node, string key, Dictionary<string, string> owners)
+    public HashSet<string> Modules { get; }
+
+    public bool IsStatement(SqlText text) => text.IsWhole && _statements.Contains(text.Value);
+
+    public string? Problem(SqlText text, IReadOnlyDictionary<string, string> owners)
     {
-        var module = key.Substring(0, key.IndexOf('.'));
-        if (node.FirstAncestorOrSelf<MemberDeclarationSyntax>() is FieldDeclarationSyntax field
-            && field.Modifiers.Any(m => m.IsKind(SyntaxKind.PublicKeyword) || m.IsKind(SyntaxKind.InternalKeyword) || m.IsKind(SyntaxKind.ProtectedKeyword)))
-            return $"{path} keeps {key} in a field another file can read: a statement's key stays in the file that owns it";
-        if (!owners.TryGetValue(path, out var owned))
-            return $"{path} uses the SQL statement {key} but is not in {RuleFileName}: add its row with the module it owns";
-        return module == owned ? null : $"{path} uses {key}, a statement of module {module}: it may use only module {owned}'s statements";
+        if (Modules.FirstOrDefault(m => text.IsWhole ? text.Value == m + "." : text.Value.StartsWith(m + ".", StringComparison.Ordinal)) is { } built)
+            return $"{text.Path} builds a key of module {built} from \"{text.Value}\": a statement is named whole, as one literal";
+        if (!IsStatement(text)) return null;
+        if (text.IsShared) return $"{text.Path} keeps {text.Value} in a field another file can read: a statement's key stays in the file that owns it";
+        if (!owners.TryGetValue(text.Path, out var owned))
+            return $"{text.Path} uses the SQL statement {text.Value} but is not in {SqlModulesAnalyzer.RuleFileName}: add its row with the module it owns";
+        var module = text.Value.Substring(0, text.Value.IndexOf('.'));
+        return module == owned ? null : $"{text.Path} uses {text.Value}, a statement of module {module}: it may use only module {owned}'s statements";
     }
 
-    private static (ImmutableHashSet<string> Modules, ImmutableHashSet<string> Statements) Statements(Repository repo, CancellationToken ct)
+    private static XDocument Parse(AdditionalText file, CancellationToken cancellationToken)
     {
-        if (repo.Files(Catalog, "").FirstOrDefault() is not { File: { } file } || file.GetText(ct) is not { } text)
-            throw new RuleDataException(Location.None, $"{Catalog} is required as an additional file (Directory.Build.props)");
-        var elements = Parse(file, text).Descendants().ToList();
-        return (Attributes(elements, "module", "name"), Attributes(elements, "statement", "id"));
-    }
-
-    private static XDocument Parse(AdditionalText file, SourceText text)
-    {
+        var text = file.GetText(cancellationToken)!;
         try { return XDocument.Parse(text.ToString()); }
         catch (XmlException e)
         {
-            var at = e.LineNumber > 0 && e.LineNumber <= text.Lines.Count ? text.Lines[e.LineNumber - 1].Start : 0;
-            throw new RuleDataException(Report.At(file, text, at), $"{Catalog}: not read as XML: {e.Message}");
+            throw new RuleDataException(Place.OfLine(file, text, Math.Max(1, Math.Min(e.LineNumber, text.Lines.Count))), $"{SqlModulesAnalyzer.Catalog}: not read as XML: {e.Message}");
         }
     }
-
-    private static ImmutableHashSet<string> Attributes(IEnumerable<XElement> elements, string element, string attribute) =>
-        elements.Where(e => e.Name.LocalName == element).Select(e => (string?)e.Attribute(attribute)).OfType<string>().ToImmutableHashSet(StringComparer.Ordinal);
 }

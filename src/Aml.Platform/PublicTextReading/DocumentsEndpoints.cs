@@ -36,6 +36,12 @@ internal static class DocumentsEndpoints
 
     public static void MapDocuments(this IEndpointRouteBuilder app)
     {
+        app.MapReadUrls();
+        app.MapGetDocuments();
+        app.MapGetDocument();
+    }
+
+    private static void MapReadUrls(this IEndpointRouteBuilder app) =>
         app.MapPost(Route, ReadUrlsAsync)
         .Accepts<ReadUrlsRequest>("application/json")
         .WithSummary("News by URL: the URLs received, then their documents streamed a document a line as they settle")
@@ -54,6 +60,7 @@ internal static class DocumentsEndpoints
         .WithName(PlatformSubmission.ReadUrls)
         .WithTags(Tag);
 
+    private static void MapGetDocuments(this IEndpointRouteBuilder app) =>
         app.MapPost(Route + "/lookup", GetDocumentsAsync)
         .Accepts<GetDocumentsRequest>("application/json")
         .WithSummary("Documents by their ids, streamed a document a line as they settle: how an answer cut off, or not waited for, is gone on with")
@@ -65,6 +72,7 @@ internal static class DocumentsEndpoints
         .WithName(PlatformDocuments.GetDocuments)
         .WithTags(Tag);
 
+    private static void MapGetDocument(this IEndpointRouteBuilder app) =>
         app.MapGet(Route + "/{documentId}", GetDocumentAsync)
         .WithSummary("A document's evidence: status, persons, stated values, events and readers, never its text")
         .WithDescription("The document as stored but for its text, {schemaVersion: 2, document}, with its source (WEB_PAGE or JUDGMENT) and its documentKey, by which it is cited: PENDING while its job runs, then READ with the persons it names (each with profileKey "
@@ -75,16 +83,16 @@ internal static class DocumentsEndpoints
         .ProducesOwnProblems(StatusCodes.Status404NotFound)
         .WithName(PlatformDocuments.GetDocument)
         .WithTags(Tag);
-    }
 
     public static void MapSubmission(this IEndpointRouteBuilder app) =>
         app.MapPost("/" + PlatformSubmission.Internal, SubmitAsync).WithName("submitUrls").ExcludeFromDescription();
 
-    private static async Task<Results<DocumentStream, ProblemHttpResult>> ReadUrlsAsync(HttpRequest http, IDocumentSubmission submission, DocumentReceiver documents, TimeProvider clock, CancellationToken ct)
+    private static async Task<Results<DocumentStream, ProblemHttpResult>> ReadUrlsAsync(HttpRequest http, IDocumentSubmission submission, DocumentReceiver documents, CancellationToken ct)
     {
         var (request, head, refused) = await ReceiveAsync(http, submission, ct);
         if (refused is not null) return refused;
-        return DocumentStream.Under(head, head!.Documents.Select(p => p.Receipt?.DocumentId).OfType<DocumentId>(), documents, clock, request!.WaitSeconds, request.IncludeText, ct);
+        var asked = new DocumentsAsked(head!.Documents.Select(p => p.Receipt?.DocumentId).OfType<DocumentId>(), request!.WaitSeconds, request.IncludeText);
+        return DocumentStream.Under(head, asked, documents, ct);
     }
 
     private static async Task<Results<Ok<ReadUrlsResponse>, ProblemHttpResult>> SubmitAsync(HttpRequest http, DocumentReceiver documents, CancellationToken ct)
@@ -96,32 +104,28 @@ internal static class DocumentsEndpoints
     private static async Task<(ReadUrlsRequest? Request, ReadUrlsResponse? Head, ProblemHttpResult? Refused)> ReceiveAsync(HttpRequest http, IDocumentSubmission submission, CancellationToken ct)
     {
         var (request, refused) = await RequestBody.ReadAsync<ReadUrlsRequest>(http, UrlsFix, ct);
-        refused ??= Refused("urls", request?.Urls?.Count, ReadUrlsRequest.MaxUrls, UrlsFix) ?? WaitRefused(request!.WaitSeconds, UrlsFix);
+        refused ??= Refused("urls", RequestBody.CountProblem(request?.Urls?.Count, ReadUrlsRequest.MaxUrls), UrlsFix) ?? WaitRefused(request!.WaitSeconds, UrlsFix);
         return refused is not null ? (null, null, refused)
             : (request, new ReadUrlsResponse(DocumentResponse.CurrentSchemaVersion, await submission.ReceiveAsync(request!.Urls!, ct)), null);
     }
 
-    private static async Task<Results<DocumentStream, ProblemHttpResult>> GetDocumentsAsync(HttpRequest http, DocumentReceiver documents, TimeProvider clock, CancellationToken ct)
+    private static async Task<Results<DocumentStream, ProblemHttpResult>> GetDocumentsAsync(HttpRequest http, DocumentReceiver documents, CancellationToken ct)
     {
         var (request, refused) = await RequestBody.ReadAsync<GetDocumentsRequest>(http, DocumentIdsFix, ct);
-        refused ??= Refused("documentIds", request?.DocumentIds?.Count, GetDocumentsRequest.MaxDocumentIds, DocumentIdsFix) ?? WaitRefused(request!.WaitSeconds, DocumentIdsFix);
+        refused ??= Refused("documentIds", RequestBody.CountProblem(request?.DocumentIds?.Count, GetDocumentsRequest.MaxDocumentIds), DocumentIdsFix) ?? WaitRefused(request!.WaitSeconds, DocumentIdsFix);
         if (refused is not null) return refused;
         IReadOnlyList<string> ids = [.. request!.DocumentIds!.Select(id => id ?? "")];
-        IReadOnlyList<DocumentId> shaped = [.. ids.Select(id => DocumentId.TryParse(id, out var documentId) ? documentId : (DocumentId?)null).OfType<DocumentId>()];
-        return new DocumentStream(ids, DocumentStream.Documents(documents, shaped, request.WaitSeconds, request.IncludeText, ct), clock);
+        var shaped = ids.Select(id => DocumentId.TryParse(id, out var documentId) ? documentId : (DocumentId?)null).OfType<DocumentId>();
+        return new DocumentStream(ids, new DocumentsAsked(shaped, request.WaitSeconds, request.IncludeText).From(documents, ct));
     }
 
     private static async Task<Results<Ok<DocumentResponse>, NotFound>> GetDocumentAsync(string documentId, DocumentReceiver documents, CancellationToken ct) =>
         !DocumentId.TryParse(documentId, out var id) || DocumentStream.Evidence(await documents.GetAsync(id, ct)) is not { } document ? TypedResults.NotFound() : TypedResults.Ok(DocumentResponse.Of(document));
 
     public static ProblemHttpResult? WaitRefused(int? waitSeconds, string fix) => waitSeconds is < 0 or > GetDocumentsRequest.MaxWaitSeconds
-        ? ProblemResponses.Of(ProblemResponses.InvalidRequest, "The request's waitSeconds is out of its range.", fix, new { parameter = "waitSeconds", problem = "RANGE" })
+        ? ProblemResponses.Invalid("The request's waitSeconds is out of its range.", fix, new { parameter = "waitSeconds", problem = "RANGE" })
         : null;
 
-    private static ProblemHttpResult? Refused(string parameter, int? count, int max, string fix) => count switch
-    {
-        null or 0 => ProblemResponses.Of(ProblemResponses.InvalidRequest, $"The request has no {parameter}.", fix, new { parameter, problem = "MISSING" }),
-        { } n when n > max => ProblemResponses.Of(ProblemResponses.InvalidRequest, $"The request has more {parameter} than one request takes.", fix, new { parameter, problem = "COUNT" }),
-        _ => null,
-    };
+    private static ProblemHttpResult? Refused(string parameter, string? problem, string fix) => problem is null ? null
+        : ProblemResponses.Invalid(problem == "MISSING" ? $"The request has no {parameter}." : $"The request has more {parameter} than one request takes.", fix, new { parameter, problem });
 }

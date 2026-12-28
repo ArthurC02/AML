@@ -46,7 +46,7 @@ public class PlatformRequestIdsTests
             BaseAddress = new Uri("http://platform.test/"),
         };
         using var message = PlatformCall.Request(HttpMethod.Post, "v1/searches", json);
-        var (_, answer) = await PlatformCall.SendAsync(http, message, TimeSpan.FromSeconds(30), new ManualTimeProvider(T0), null, TestContext.Current.CancellationToken);
+        var (_, answer) = await new PlatformCall(http, TimeSpan.FromSeconds(30), new ManualTimeProvider(T0)).SendAsync(message, null, TestContext.Current.CancellationToken);
         answer!.Dispose();
         return (sent, logged);
     }

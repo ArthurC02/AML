@@ -263,7 +263,7 @@ public static class CodeCatalog
         ("EVIDENCE_DETAIL", "SAME_ORGANIZATION_POSSIBLE_PERIOD", "同機構期間可能重疊", "雙方任職同一機構，所載期間可能重疊但無法確定（日期只到年或月，或缺結束日期）；不計分，供審查人員參考。", "EvidenceBuilder.EmploymentEvidence", Identity + "#comparison-rules"),
         ("EVIDENCE_DETAIL", "SAME_ORGANIZATION_NO_COMMON_PERIOD", "同機構，無共同期間", "同一機構，但缺起始日期或期間確定不重疊；無法判定（UNCERTAIN）。", "EvidenceBuilder.EmploymentEvidence", Identity + "#comparison-rules"),
         ("EVIDENCE_DETAIL", "SAME_NAMED_RELATIVE", "同名關係人", "雙方記載同名且同關係的關係人（冒號後為關係）；佐證。", "EvidenceBuilder.RelativeEvidence", Identity + "#evidence-groups"),
-        ("EVIDENCE_DETAIL", "SAME_NAMED_SENIOR_MANAGER", "同名高階管理人", "法人件：雙方記載同名的高階管理人（職稱用語不必相同）；佐證。", "EvidenceBuilder.RelativeEvidence", Identity + "#evidence-groups"),
+        ("EVIDENCE_DETAIL", "SAME_NAMED_SENIOR_MANAGER", "同名高階管理人", "法人件：雙方記載同名的高階管理人（職稱用語不必相同）；佐證。", "EvidenceBuilder.SeniorManagerEvidence", Identity + "#evidence-groups"),
         ("EVIDENCE_DETAIL", "SAME_IMO_NUMBER", "船舶 IMO 號碼相同", "非自然人記錄：DIRECT_ENTITY_IDENTIFIER_MATCH 由雙方相同、通過檢查碼的船舶 IMO 號碼判定（不是登記號碼）；UNIQUE 佐證。", "EntityDecision.Decide", Identity + "#direct-entity-identifier-match"),
         ("EVIDENCE_DETAIL", "SOFT_DIFFERENCE", "地址軟差異", "地址差異只是弱訊號，從不構成不一致（CONFLICT）；括號內為 Jaccard 相似度。", "EvidenceBuilder.AddressEvidence", Identity + "#comparison-rules"),
         ("EVIDENCE_DETAIL", "SAME_ADDRESS_NO_PERIOD", "相同地址，無期間", "地址結構鍵相同，但雙方都沒有居住期間；不是佐證。", "EvidenceBuilder.AddressEvidence", Identity + "#comparison-rules"),

@@ -17,7 +17,8 @@ internal static class AnalyzerRun
     {
         var ct = TestContext.Current.CancellationToken;
         var trees = sources.Select(s => CSharpSyntaxTree.ParseText(s.Text, path: Root + s.Path, cancellationToken: ct));
-        var compilation = CSharpCompilation.Create("Sample", trees, [CoreLibrary.Value]);
+        var on = analyzer.SupportedDiagnostics.ToDictionary(d => d.Id, _ => ReportDiagnostic.Error);
+        var compilation = CSharpCompilation.Create("Sample", trees, [CoreLibrary.Value], new CSharpCompilationOptions(OutputKind.ConsoleApplication, specificDiagnosticOptions: on));
         var options = new AnalyzerOptions([.. files.Select(f => new Text(Root + f.Path, f.Text))], new Options(wired ? project : null, subset));
         var diagnostics = await compilation.WithAnalyzers([analyzer], options).GetAnalyzerDiagnosticsAsync(ct);
         return [.. diagnostics.Select(Format).Order(StringComparer.Ordinal)];

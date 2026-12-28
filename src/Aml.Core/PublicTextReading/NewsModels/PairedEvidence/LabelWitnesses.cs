@@ -10,10 +10,10 @@ internal static class LabelWitnesses
 {
     private const double Evidence = EventAnswers.EventThreshold;
 
-    internal static (bool Evidenced, bool Paired) Of(int k, int[] actors, RosterReading read)
+    internal static (bool Evidenced, bool Paired) Of(EventClaim claim, RosterReading read)
     {
         var (roster, reading, context) = read;
-        string h = EventLabels.All[k];
+        var (k, h, actors) = (claim.Label.Index, claim.Label.Name, claim.Actors);
         var questions = roster.Questions;
         var cells = reading.Occurrences.Select((o, i) => (o, i)).Where(t => t.o.Label == k && t.o.Anchor >= 0 && t.o.SentenceIndex >= 0)
             .SelectMany(t => actors.Select(a => (t.o, t.i, a, proof: reading.Evidence.FirstOrDefault(p =>

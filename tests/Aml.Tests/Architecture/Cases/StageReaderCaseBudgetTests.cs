@@ -46,7 +46,7 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
         var given = new List<TimeSpan>();
-        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: [Slow(clock, given, answers: true)]);
+        var service = TestCases.Service(_cases, clock, Slow(clock, given, answers: true));
         var created = await service.CreateAsync("s-budget", new TriggerEventId("e-budget"), ThreeHits(), ct);
 
         Assert.Equal(1, created.CurrentRevision);
@@ -70,40 +70,54 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
         var attempt = 0;
-        var options = new BatchOptions();
-        var llm = new BudgetedStageReader("llm", (_, _, timeout) =>
-        {
-            if (answersOnAttempt3 && attempt == 3) return new(LegalStage.Indicted);
-            clock.Advance(timeout);
-            return null;
-        }, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90));
-        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: [new Reader("classifier", LegalStage.Indicted), llm]);
-        var dispatcher = new JobDispatcher(_jobs, options, clock, new CaseAnalysisJob(service, new FakeCaseInputFiles(_ => ThreeHits())));
+        var llm = Answering(clock, () => answersOnAttempt3 && attempt == 3);
+        var service = TestCases.Service(_cases, clock, new Reader("classifier", LegalStage.Indicted), llm);
+        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), clock, new CaseAnalysisJob(service, new FakeCaseInputFiles(_ => ThreeHits())));
         var batch = new BatchService(_jobs, clock);
         var b = await batch.SubmitAsync([new BatchItemRequest("s-retry-" + answersOnAttempt3, "e-retry", new Dictionary<string, string>())], ct);
 
-        for (attempt = 1; attempt <= 2; attempt++)
-        {
-            var start = clock.GetUtcNow();
-            Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
-            Assert.True(clock.GetUtcNow() - start < options.Timeout);
-            var failed = Assert.Single((await batch.GetAsync(b.BatchId, ct))!.Items);
-            Assert.Equal((JobStatus.Pending, StageAnswerMissingException.Code, attempt, (CaseId?)null, (int?)null),
-                (failed.Status, failed.ErrorCode, failed.AttemptCount, failed.CaseId, failed.AnalysisRevision));
-            var caseId = new CaseId(failed.JobId.Value);
-            var summary = (await _storedCases.GetSummaryAsync(caseId, ct))!;
-            Assert.Equal((CaseStatus.Open, 0, (int?)null, (ScreeningAssessment?)null, "尚未分析", (IReadOnlyList<HitLine>?)null, (string?)null),
-                (summary.Status, summary.CurrentRevision, summary.EffectiveRevision, summary.Result, summary.Conclusion, summary.Hits, summary.Revision));
-            Assert.Null((await _storedCases.GetDetailAsync(caseId, ct))!.Effective);
-            Assert.Empty((await _storedCases.GetRevisionsAsync(caseId, ct))!);
-            clock.Advance(TimeSpan.FromMinutes(1));
-        }
+        for (attempt = 1; attempt <= 2; attempt++) await AttemptWritesNothingAsync(new(dispatcher, batch, b.BatchId), clock, attempt);
         Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
 
         var item = Assert.Single((await batch.GetAsync(b.BatchId, ct))!.Items);
         Assert.Equal((JobStatus.Succeeded, 3, (int?)1), (item.Status, item.AttemptCount, item.AnalysisRevision));
         var itemCase = item.CaseId!;
         Assert.Equal(1, (await _cases.GetAsync(itemCase, ct))!.CurrentRevision);
+        await TheThreeConditionsAreAsync(itemCase, answersOnAttempt3, ct);
+    }
+
+    private static BudgetedStageReader Answering(ManualTimeProvider clock, Func<bool> answers) =>
+        new("llm", (_, _, timeout) =>
+        {
+            if (answers()) return new(LegalStage.Indicted);
+            clock.Advance(timeout);
+            return null;
+        }, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90));
+
+    private sealed record Submitted(JobDispatcher Dispatcher, BatchService Batch, BatchId BatchId);
+
+    private async Task AttemptWritesNothingAsync(Submitted job, ManualTimeProvider clock, int attempt)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (dispatcher, batch, batchId) = job;
+        var options = new BatchOptions();
+        var start = clock.GetUtcNow();
+        Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
+        Assert.True(clock.GetUtcNow() - start < options.Timeout);
+        var failed = Assert.Single((await batch.GetAsync(batchId, ct))!.Items);
+        Assert.Equal((JobStatus.Pending, StageAnswerMissingException.Code, attempt, (CaseId?)null, (int?)null),
+            (failed.Status, failed.ErrorCode, failed.AttemptCount, failed.CaseId, failed.AnalysisRevision));
+        var caseId = new CaseId(failed.JobId.Value);
+        var summary = (await _storedCases.GetSummaryAsync(caseId, ct))!;
+        Assert.Equal((CaseStatus.Open, 0, (int?)null, (ScreeningAssessment?)null, "尚未分析", (IReadOnlyList<HitLine>?)null, (string?)null),
+            (summary.Status, summary.CurrentRevision, summary.EffectiveRevision, summary.Result, summary.Conclusion, summary.Hits, summary.Revision));
+        Assert.Null((await _storedCases.GetDetailAsync(caseId, ct))!.Effective);
+        Assert.Empty((await _storedCases.GetRevisionsAsync(caseId, ct))!);
+        clock.Advance(TimeSpan.FromMinutes(1));
+    }
+
+    private async Task TheThreeConditionsAreAsync(CaseId itemCase, bool answersOnAttempt3, CancellationToken ct)
+    {
         var conditions = (await _cases.GetAnalysisAsync(itemCase, 1, ct))!.Result.Hits.Select(h => Assert.Single(h.Conditions)).ToList();
         Assert.Equal(3, conditions.Count);
         if (answersOnAttempt3)
@@ -116,5 +130,4 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
                 Assert.Null(c.StageReaders![2].Stage);
             });
     }
-
 }

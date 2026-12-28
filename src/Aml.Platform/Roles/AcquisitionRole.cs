@@ -11,7 +11,8 @@ internal static class AcquisitionRole
         var batchOptions = builder.Configuration.ReadBatchOptions();
         builder.Services.AddCloudDocumentWork(builder.Services.AddCloudDocuments(builder.Configuration), batchOptions);
         PlatformRole.Require(builder.Configuration, "StageModels:LlmUrl");
-        builder.Services.AddStageModels(builder.Configuration, batchOptions, servesJudgments: true);
+        builder.Services.AddStageModels(builder.Configuration, batchOptions);
+        builder.Configuration.RequireServedJudgmentVersion();
         builder.Services.AddNewsModel(builder.Configuration);
         builder.Services.AddPageFetching();
         builder.Services.AddPublicJudgments(builder.Configuration);

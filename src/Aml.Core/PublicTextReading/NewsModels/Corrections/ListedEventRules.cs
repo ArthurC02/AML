@@ -1,21 +1,10 @@
 using Aml.Core.PublicTextReading.ProcedureEvents;
 using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventAnswers;
-using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventQuestions;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Corrections;
 
 internal static class ListedEventRules
 {
-    internal static void CheckSupport(ListedEvents events, (NewsEventType, NewsCertainty) key,
-        IEnumerable<(Question Question, float Score)> rows, Func<Question, bool> excluded)
-    {
-        if (!events.TryGet(key, out var step)) return;
-        var strong = rows.Where(r => Strong(r.Score)).ToList();
-        if (strong.Any(r => Quote(r.Question.Sentence) == step.Quote) && strong.All(r => excluded(r.Question)) &&
-            !Strong(1 - rows.Where(r => !Strong(r.Score)).Aggregate(1d, (none, r) => none * (1.0 - r.Score))))
-            events.Remove(key);
-    }
-
     internal static void DropFiledAppeal(ListedEvents events, bool release)
     {
         if (events.TryGet((NewsEventType.Appeal, NewsCertainty.Negated), out var dismissed) && events.TryGet((NewsEventType.Appeal, NewsCertainty.Stated), out var filed)

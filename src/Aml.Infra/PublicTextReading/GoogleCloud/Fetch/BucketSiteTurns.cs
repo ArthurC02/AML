@@ -64,7 +64,7 @@ public sealed class BucketSiteTurns(GoogleApi api, CloudDocumentSettings setting
         var at = last is not null && last.Until + longer > now ? last.Until + longer : now;
         if (at - now > MaxWait) return false;
         var turn = new Turn(at + Slack, gapKnown ? gap : longer, Guid.NewGuid());
-        if (await bucket.WriteAsync(name, JsonSerializer.SerializeToUtf8Bytes(turn), stored?.Generation ?? 0, ct, customTime: turn.Until).ConfigureAwait(false) is null) return null;
+        if (await bucket.WriteAsync(new(name, JsonSerializer.SerializeToUtf8Bytes(turn), turn.Until), stored?.Generation ?? 0, ct).ConfigureAwait(false) is null) return null;
         var wait = at - clock.GetUtcNow();
         if (wait > TimeSpan.Zero) await Task.Delay(wait, clock, ct).ConfigureAwait(false);
         return clock.GetUtcNow() <= turn.Until ? true : null;

@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -6,80 +5,77 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace Aml.Analyzers;
 
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class AnalysisReadsNoScoreAnalyzer : DiagnosticAnalyzer
+public sealed class AnalysisReadsNoScoreAnalyzer() : RepositoryAnalyzer("AML0012", "Analysis reads no score")
 {
-    public const string Id = "AML0012";
-    public const string RuleFileName = "analysis-reads-no-score.txt";
-    private static readonly DiagnosticDescriptor Rule = Report.Rule(Id, "Analysis reads no score");
+    private const string RuleFileName = "analysis-reads-no-score.txt";
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule);
-
-    public override void Initialize(AnalysisContext context)
+    protected override IEnumerable<Finding> Findings(Repository repo)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.RegisterCompilationAction(Report.Guarded(Rule, Analyze));
-    }
-
-    private static void Analyze(CompilationAnalysisContext context, Repository repo)
-    {
-        if (!repo.IsProduct) return;
+        if (!repo.IsProduct) return [];
         var rules = repo.Rules(RuleFileName);
         rules.OnlyKeys("name", "allow", "analysis", "result", "score");
         var score = new Regex($@"\b(?:{string.Join("|", rules.Values("name"))})\b");
-        var allowed = rules.Keyed("allow").ToList();
-        var naming = new HashSet<string>(StringComparer.Ordinal);
-        var compiled = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (path, tree) in repo.Sources(repo.Project))
-        {
-            compiled.Add(path);
-            var matches = score.Matches(CSharpText.Mask(tree.GetText(context.CancellationToken).ToString())).Cast<Match>().ToList();
-            if (matches.Count > 0) naming.Add(path);
-            if (allowed.Any(a => a.Value == path)) continue;
-            foreach (var m in matches) context.At(Rule, Report.At(tree, m.Index), $"{path}: {m.Value}");
-        }
-        foreach (var (row, path) in allowed.Where(a => repo.InProject(a.Value) ? !naming.Contains(a.Value) : repo.Missing(a.Value, compiled)))
-            context.At(Rule, rules.At(row), $"{path} is listed but does not name the score: remove its row");
-        if (!repo.IsCore) return;
-        foreach (var (row, name) in rules.Keyed("name").Where(n => !repo.Declares(n.Value)))
-            context.At(Rule, rules.At(row), $"{RuleFileName}: Aml.Core declares no {name}: update its row");
-        var (analyzer, method, analysisRow) = Members.Analysis(context.Compilation, rules);
-        var (resultRow, result) = rules.One("result");
-        var (scoreRow, scoreNamespace) = rules.One("score");
-        if (context.Compilation.Assembly.GetTypeByMetadataName(result) is null) throw rules.Error(rules.At(resultRow), $"{result} is no type of Aml.Core");
-        if (!repo.HasNamespace(scoreNamespace)) throw rules.Error(rules.At(scoreRow), $"{scoreNamespace} is no namespace of Aml.Core");
-        foreach (var message in Analysis(analyzer, method, result, scoreNamespace))
-            context.At(Rule, analyzer.Locations.FirstOrDefault() ?? rules.At(analysisRow), message);
+        var allowed = rules.Values("allow").ToList();
+        var naming = repo.Matches(repo.Sources().Where(s => !allowed.Contains(s.Path)), score);
+        var unused = rules.Keyed("allow").Where(a => repo.Missing(a.Value) || (repo.InProject(a.Value) && !repo.Matches(repo.Sources(a.Value), score).Any()))
+            .Select(a => (rules.At(a.Row), $"{a.Value} is listed but does not name the score: remove its row"));
+        return naming.Concat(unused).Concat(repo.IsCore ? InCore(repo, rules) : []);
     }
 
-    public static IEnumerable<string> Analysis(INamedTypeSymbol analyzer, string method, string result, string scoreNamespace)
+    private static IEnumerable<Finding> InCore(Repository repo, RuleFile rules)
     {
-        var analyze = Members.PublicStaticMethods(analyzer, method).ToList();
-        if (analyze.Count == 0) { yield return $"{analyzer.Name} has no public static {method}"; yield break; }
-        var taken = analyze.SelectMany(m => m.Parameters).SelectMany(p => Members.Within(p.Type));
-        var seen = Members.Reached(analyze.Select(m => m.ReturnType));
-        if (!seen.Any(t => FullName(t) == result)) yield return $"{analyzer.Name}.{method} no longer returns {result}: update {RuleFileName}";
-        foreach (var name in taken.Concat(seen).Where(t => t.ContainingNamespace?.ToDisplayString() == scoreNamespace).Select(FullName).Distinct())
-            yield return $"{analyzer.Name}.{method} takes or returns {name}, of the score";
+        var declared = new HashSet<string>(TestClasses.AllTypes(repo.Compilation.Assembly.GlobalNamespace)
+            .SelectMany(t => t.MemberNames.Prepend(t.Name).Concat(t.ContainingNamespace.ToDisplayString().Split('.'))), StringComparer.Ordinal);
+        var gone = rules.Keyed("name").Where(n => !declared.Contains(n.Value)).Select(n => (rules.At(n.Row), $"{RuleFileName}: Aml.Core declares no {n.Value}: update its row"));
+        var analysis = new AnalysisMethod(repo.Compilation, rules);
+        var (resultRow, result) = rules.One("result");
+        var (scoreRow, scoreNamespace) = rules.One("score");
+        if (repo.Compilation.Assembly.GetTypeByMetadataName(result) is null) throw rules.Error(rules.At(resultRow), $"{result} is no type of Aml.Core");
+        if (!repo.HasNamespace(scoreNamespace)) throw rules.Error(rules.At(scoreRow), $"{scoreNamespace} is no namespace of Aml.Core");
+        var returned = analysis.Returned.ToList();
+        var scores = analysis.Taken.Concat(returned).Where(t => t.ContainingNamespace?.ToDisplayString() == scoreNamespace).Select(FullName).Distinct()
+            .Select(name => (analysis.At, $"{analysis.Name} takes or returns {name}, of the score"));
+        return gone.Concat(returned.Any(t => FullName(t) == result) ? [] : [(analysis.At, $"{analysis.Name} no longer returns {result}: update {RuleFileName}")])
+            .Concat(scores);
     }
 
     private static string FullName(ITypeSymbol type) => $"{type.ContainingNamespace?.ToDisplayString()}.{type.Name}";
 }
 
-public static class Members
+public sealed class AnalysisMethod
 {
-    public static (INamedTypeSymbol Type, string Method, RuleRow Row) Analysis(Compilation compilation, RuleFile rules)
+    private readonly IReadOnlyList<IMethodSymbol> _overloads;
+
+    public AnalysisMethod(Compilation compilation, RuleFile rules)
     {
-        var (row, value) = rules.One("analysis");
-        var (typeName, method) = rules.Split(row, value, " ");
-        var type = compilation.Assembly.GetTypeByMetadataName(typeName) ?? throw rules.Error(rules.At(row), $"{typeName} is no type of Aml.Core");
-        return PublicStaticMethods(type, method).Any() ? (type, method, row) : throw rules.Error(rules.At(row), $"{typeName} has no public static {method}");
+        var keyed = rules.One("analysis");
+        var (typeName, method) = rules.Split(keyed, " ");
+        var type = compilation.Assembly.GetTypeByMetadataName(typeName) ?? throw rules.Error(rules.At(keyed.Row), $"{typeName} is no type of Aml.Core");
+        _overloads = [.. type.GetMembers(method).OfType<IMethodSymbol>()
+            .Where(m => m.IsStatic && m.DeclaredAccessibility == Accessibility.Public && m.MethodKind == MethodKind.Ordinary)];
+        if (_overloads.Count == 0) throw rules.Error(rules.At(keyed.Row), $"{typeName} has no public static {method}");
+        Name = $"{type.Name}.{method}";
+        At = type.Locations[0];
     }
 
-    public static IEnumerable<IMethodSymbol> PublicStaticMethods(INamedTypeSymbol type, string name) =>
-        type.GetMembers(name).OfType<IMethodSymbol>().Where(m => m.IsStatic && m.DeclaredAccessibility == Accessibility.Public && m.MethodKind == MethodKind.Ordinary);
+    public string Name { get; }
+    public Location At { get; }
 
-    public static IEnumerable<ITypeSymbol> Within(ITypeSymbol type) => type switch
+    public IEnumerable<ITypeSymbol> Taken => _overloads.SelectMany(m => m.Parameters).SelectMany(p => Within(p.Type));
+
+    public IEnumerable<ITypeSymbol> Returned
+    {
+        get
+        {
+            var seen = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+            var queue = new Queue<ITypeSymbol>(_overloads.Select(m => m.ReturnType));
+            while (queue.Count > 0)
+                Within(queue.Dequeue()).Where(t => InCore(t) && seen.Add(t)).SelectMany(PublicProperties).ToList().ForEach(p => queue.Enqueue(p.Type));
+            return seen;
+        }
+    }
+
+    private static IEnumerable<ITypeSymbol> Within(ITypeSymbol type) => type switch
     {
         INamedTypeSymbol { IsGenericType: true } named => named.TypeArguments.SelectMany(Within).Prepend(type),
         IArrayTypeSymbol array => Within(array.ElementType).Prepend(type),
@@ -87,23 +83,9 @@ public static class Members
         _ => [type],
     };
 
-    public static HashSet<ITypeSymbol> Reached(IEnumerable<ITypeSymbol> roots)
-    {
-        var seen = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
-        var queue = new Queue<ITypeSymbol>(roots);
-        while (queue.Count > 0)
-            foreach (var x in Within(queue.Dequeue()).Where(x => InCore(x) && seen.Add(x)))
-                foreach (var p in PublicProperties(x)) queue.Enqueue(p.Type);
-        return seen;
-    }
-
     private static bool InCore(ITypeSymbol type) =>
         (type is IArrayTypeSymbol array ? array.ElementType : type).ContainingNamespace?.ToDisplayString().StartsWith("Aml.Core", StringComparison.Ordinal) == true;
 
-    private static IEnumerable<IPropertySymbol> PublicProperties(ITypeSymbol type)
-    {
-        for (var t = type; t is not null; t = t.BaseType)
-            foreach (var p in t.GetMembers().OfType<IPropertySymbol>().Where(p => p.DeclaredAccessibility == Accessibility.Public))
-                yield return p;
-    }
+    private static IEnumerable<IPropertySymbol> PublicProperties(ITypeSymbol type) =>
+        TestClasses.Chain(type, t => t.BaseType).SelectMany(t => t.GetMembers()).OfType<IPropertySymbol>().Where(p => p.DeclaredAccessibility == Accessibility.Public);
 }

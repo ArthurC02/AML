@@ -1,96 +1,64 @@
 using System.Net;
-using Aml.Core.PublicTextReading;
 using Aml.Core.SharedKernel;
 using Aml.Infra.PublicTextReading.Platform;
+using static Aml.Tests.StageReadingWire;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 
 [Architecture(typeof(PlatformNewsStageReadings))]
 public class PlatformNewsStageReadingsFailureTests
 {
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(120);
-    private static readonly DateTimeOffset T0 = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
-    private static readonly DateOnly AsOf = new(2026, 12, 5);
-
-    private static readonly NewsStageRequest[] Requests =
-    [
-        new("P-2", ["Prosecutors indicted Chang Wen-hua.", "A court heard the case."], ["Chang Wen-hua"]),
-        new("P-1", ["Chang Wen-hua was convicted."], ["Chang Wen-hua", "CHANG WEN HUA"]),
-    ];
-
-    private static PlatformNewsStageReadings Client(PlatformStub platform, TimeProvider? clock = null, Action<int, int?, TimeSpan>? observe = null) =>
-        new(PlatformStub.Client(platform), Timeout, clock ?? new ManualTimeProvider(T0), PlatformStub.KnownCode, observe);
+    private static async Task FailsAsync<T>(PlatformStub platform, string message) where T : Exception =>
+        Assert.EndsWith(message, (await Assert.ThrowsAsync<T>(() => Client(platform).AskAsync())).Message, StringComparison.Ordinal);
 
     [Theory]
     [InlineData(HttpStatusCode.InternalServerError)]
     [InlineData(HttpStatusCode.RequestTimeout)]
-    public async Task A_server_error_is_the_platform_unavailable(HttpStatusCode status)
-    {
-        var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() =>
-            Client(PlatformStub.Replying(status)).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
-
-        Assert.Equal($"The platform answered {(int)status}.", e.Message);
-    }
+    public Task A_server_error_is_the_platform_unavailable(HttpStatusCode status) =>
+        FailsAsync<PlatformUnavailableException>(PlatformStub.Replying(status), $"The platform answered {(int)status}.");
 
     [Theory]
-    [InlineData("text/html", "<html><body>Proxy</body></html>", "the answer is not JSON")]
-    [InlineData("application/json", "{\"schemaVersion\":2,", "the answer does not parse as JSON")]
-    public async Task A_200_that_is_not_JSON_is_the_platform_unavailable(string mediaType, string body, string message)
-    {
-        var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() =>
-            Client(PlatformStub.Replying(HttpStatusCode.OK, body, mediaType)).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
-
-        Assert.EndsWith(message + ".", e.Message, StringComparison.Ordinal);
-    }
+    [InlineData("text/html", "<html><body>Proxy</body></html>", "the answer is not JSON.")]
+    [InlineData("application/json", "{\"schemaVersion\":2,", "the answer does not parse as JSON.")]
+    public Task A_200_that_is_not_JSON_is_the_platform_unavailable(string mediaType, string body, string message) =>
+        FailsAsync<PlatformUnavailableException>(PlatformStub.Replying(HttpStatusCode.OK, body, mediaType), message);
 
     [Fact]
-    public async Task JSON_of_another_shape_is_a_defect_not_unavailability()
-    {
-        var platform = PlatformStub.Replying(HttpStatusCode.OK, """{"schemaVersion":2,"readings":"none","digests":[]}""");
-
-        await Assert.ThrowsAsync<InvalidDataException>(() => Client(platform).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
-    }
+    public Task JSON_of_another_shape_is_a_defect_not_unavailability() =>
+        FailsAsync<InvalidDataException>(PlatformStub.Replying(HttpStatusCode.OK, """{"schemaVersion":2,"readings":"none","digests":[]}"""), "");
 
     [Theory]
     [InlineData(HttpStatusCode.BadRequest)]
     [InlineData(HttpStatusCode.TemporaryRedirect)]
-    public async Task A_refused_request_is_a_defect_of_the_client_not_unavailability(HttpStatusCode status)
-    {
-        var e = await Assert.ThrowsAsync<PlatformRequestRejectedException>(() =>
-            Client(PlatformStub.Replying(status)).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
-
-        Assert.Equal($"The platform refused the request with {(int)status}.", e.Message);
-    }
+    public Task A_refused_request_is_a_defect_of_the_client_not_unavailability(HttpStatusCode status) =>
+        FailsAsync<PlatformRequestRejectedException>(PlatformStub.Replying(status), $"The platform refused the request with {(int)status}.");
 
     [Fact]
-    public async Task A_platform_that_cannot_be_reached_is_unavailable()
+    public Task A_platform_that_cannot_be_reached_is_unavailable() =>
+        FailsAsync<PlatformUnavailableException>(new PlatformStub((_, _) => throw new HttpRequestException(HttpRequestError.ConnectionError, "refused")),
+            "The platform could not be reached (ConnectionError).");
+
+    private static PlatformStub Silent(TaskCompletionSource? sent = null) => new(async (_, ct) =>
     {
-        var platform = new PlatformStub((_, _) => throw new HttpRequestException(HttpRequestError.ConnectionError, "refused"));
-
-        var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() => Client(platform).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
-
-        Assert.Equal("The platform could not be reached (ConnectionError).", e.Message);
-    }
+        sent?.TrySetResult();
+        await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+        return new HttpResponseMessage(HttpStatusCode.OK);
+    });
 
     [Fact]
     public async Task A_platform_silent_past_the_timeout_is_unavailable()
     {
         var clock = new ManualTimeProvider(T0);
         var observed = new List<(int?, TimeSpan)>();
-        var platform = new PlatformStub(async (_, ct) =>
-        {
-            await Task.Delay(System.Threading.Timeout.InfiniteTimeSpan, ct);
-            return new HttpResponseMessage(HttpStatusCode.OK);
-        });
 
-        var read = Client(platform, clock, (_, status, elapsed) => observed.Add((status, elapsed))).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken);
-        clock.Advance(Timeout - TimeSpan.FromSeconds(1));
+        var read = Client(Silent(), clock, (_, status, elapsed) => observed.Add((status, elapsed))).AskAsync();
+        clock.Advance(Allowed - TimeSpan.FromSeconds(1));
         Assert.False(read.IsCompleted);
         clock.Advance(TimeSpan.FromSeconds(1));
 
         var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() => read);
         Assert.Equal("The platform did not answer within the timeout.", e.Message);
-        Assert.Equal([((int?)null, Timeout)], observed);
+        Assert.Equal([((int?)null, Allowed)], observed);
     }
 
     [Fact]
@@ -98,14 +66,8 @@ public class PlatformNewsStageReadingsFailureTests
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var sent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var platform = new PlatformStub(async (_, ct) =>
-        {
-            sent.TrySetResult();
-            await Task.Delay(System.Threading.Timeout.InfiniteTimeSpan, ct);
-            return new HttpResponseMessage(HttpStatusCode.OK);
-        });
 
-        var read = Client(platform).ReadAsync(Requests, AsOf, cts.Token);
+        var read = Client(Silent(sent)).ReadAsync(Requests, new(2026, 12, 5), cts.Token);
         await sent.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await cts.CancelAsync();
 

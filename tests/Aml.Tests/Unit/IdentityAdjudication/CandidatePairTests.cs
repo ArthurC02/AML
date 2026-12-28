@@ -24,7 +24,7 @@ public class CandidatePairTests
     private static NewsItem News(PartialDate? on) => new(new("1"), null, "標題", "某報", on, StatedAfter);
 
     private static CandidatePair Of(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news) =>
-        CandidatePair.Of(s, p, news, PairTexts.ReadNews(p, news), AsOf);
+        CandidatePair.Of(s, p, news, AsOf);
 
     [Fact]
     public void Findings_come_subject_profile_news_then_the_notes_then_the_stated_birth_dates()
@@ -42,9 +42,9 @@ public class CandidatePairTests
             Findings.NotesUnparseable,
             $"{Findings.DateAfterAnalysisDate}:statedBirthDate",
         ], pair.Findings);
-        Assert.Equal((null, 0, null, (DateOnly?)AsOf), (pair.Subject.AccountOpenedOn, pair.Profile.DatesOfBirth.Count, pair.News[0].PublishedOn, pair.AsOf));
+        Assert.Equal((null, 0, null, (DateOnly?)AsOf), (pair.Subject.AccountOpenedOn, pair.Profile.DatesOfBirth.Count, pair.Texts.News[0].Item.PublishedOn, pair.Real.Kept.AsOf));
         Assert.Null(pair.Texts.Notes);
-        Assert.Equal([NewsIdentifierKind.Gender], pair.Texts.Stated[0].Select(i => i.Kind));
+        Assert.Equal([NewsIdentifierKind.Gender], pair.Texts.News[0].Stated.Identifiers.Select(i => i.Kind));
     }
 
     [Fact]
@@ -63,8 +63,8 @@ public class CandidatePairTests
         ], pair.Findings);
         Assert.Null(pair.Subject.DateOfBirth);
         Assert.Equal([born], pair.Profile.DatesOfBirth);
-        Assert.Equal(After, pair.Supplied.Customer);
-        Assert.Equal([After, born], pair.Supplied.Profile);
+        Assert.Equal(After, pair.Real.Supplied.Customer);
+        Assert.Equal([After, born], pair.Real.Supplied.Profile);
     }
 
     [Fact]

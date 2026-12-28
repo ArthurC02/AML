@@ -1,5 +1,5 @@
-using System.Globalization;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Aml.Infra.GoogleCloud;
@@ -10,19 +10,20 @@ namespace Aml.Tests;
 
 public sealed class CloudStandIn(TimeProvider clock) : HttpMessageHandler, IGoogleTokens
 {
+    private const string Objects = "https://storage.googleapis.com/storage/v1/b/bucket-1/o";
     private const string FactJobs = "https://bigquery.googleapis.com/bigquery/v2/projects/project-1/jobs";
     private const string FactTables = "https://bigquery.googleapis.com/bigquery/v2/projects/project-1/datasets/facts/tables/";
 
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly HashSet<string> _factJobs = new(StringComparer.Ordinal);
-    private readonly SortedDictionary<string, (long Generation, byte[] Content, DateTimeOffset CreatedAt, string? CustomTime)> _objects = new(StringComparer.Ordinal);
-    private long _generation = 1000;
+    private readonly CloudBucket _bucket = new(clock);
+    private readonly CloudFacts _facts = new();
+    private readonly Dictionary<string, DateTimeOffset> _madeAt = new(StringComparer.Ordinal);
 
     public List<string> Landed { get; } = [];
 
     public Dictionary<string, JsonElement> Tasks { get; } = new(StringComparer.Ordinal);
 
-    public List<Dictionary<string, string>> Facts { get; } = [];
+    public List<Dictionary<string, string>> Facts => _facts.Rows;
 
     public int? ChangesLeft { get; set; }
 
@@ -32,30 +33,20 @@ public sealed class CloudStandIn(TimeProvider clock) : HttpMessageHandler, IGoog
 
     public Func<Task>? BeforeChange { get; set; }
 
-    private readonly Dictionary<string, DateTimeOffset> _madeAt = new(StringComparer.Ordinal);
-
     public DateTimeOffset MadeAt(string task) => _madeAt[task];
 
     public static DocumentTaskOrder OrderOf(JsonElement task) =>
         JsonSerializer.Deserialize<DocumentTaskOrder>(task.GetProperty("httpRequest").GetProperty("body").GetBytesFromBase64(), AmlJson.Options)!;
 
-    public void RunLifecycle()
-    {
-        foreach (var name in _objects.Where(o => o.Key.StartsWith("documents/", StringComparison.Ordinal) && o.Value.CustomTime is { } time
-            && clock.GetUtcNow() - DateTimeOffset.Parse(time, CultureInfo.InvariantCulture) >= TimeSpan.FromDays(2)).Select(o => o.Key).ToList())
-            _objects.Remove(name);
-    }
+    public void RunLifecycle() => _bucket.RunLifecycle();
 
-    public void Put(string name) => Write(name, [], customTime: null).Dispose();
+    public void Put(string name) => _bucket.Write(name, [], customTime: null).Dispose();
 
-    public IReadOnlyList<string> Names => [.. _objects.Keys];
+    public IReadOnlyList<string> Names => _bucket.Names;
 
-    public string? CustomTimeOf(string name) => _objects[name].CustomTime;
+    public string? CustomTimeOf(string name) => _bucket.CustomTimeOf(name);
 
-    public string[] State() => [.. _objects.Select(o => o.Key.StartsWith("documents/", StringComparison.Ordinal) ? $"{o.Key} {o.Value.CustomTime} {WithoutMarker(o.Value.Content)}" : o.Key)];
-
-    private static string WithoutMarker(byte[] content) =>
-        string.Join(',', JsonDocument.Parse(content).RootElement.EnumerateObject().Where(p => p.Name != "marker").Select(p => p.ToString()));
+    public string[] State() => _bucket.State();
 
     public Task<string> AccessAsync(CancellationToken ct) => Task.FromResult("access");
 
@@ -75,29 +66,14 @@ public sealed class CloudStandIn(TimeProvider clock) : HttpMessageHandler, IGoog
         string? customTime = null;
         var what = What(request);
         if (what == "write") (what, customTime, body) = Uploaded(request.Content!.Headers.ContentType!, body);
-        if (First is { } first && what.Contains(first.Change, StringComparison.Ordinal))
-        {
-            First = null;
-            await first.Other();
-        }
         var changes = !what.StartsWith("read", StringComparison.Ordinal) && !what.StartsWith("list", StringComparison.Ordinal);
-        if (changes && BeforeChange is { } before)
-        {
-            BeforeChange = null;
-            await before();
-            BeforeChange = before;
-        }
+        await OthersFirstAsync(what, changes);
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            if (changes && ChangesLeft is { } left)
-                ChangesLeft = left > 0 ? left - 1 : throw new InvalidOperationException("stopped");
+            if (changes) CountChange();
             Landed.Add(what);
-            var answer = Answer(what, Query(request), body, customTime);
-            if (LoseAnswerOf is not { } lost || !what.Contains(lost, StringComparison.Ordinal)) return answer;
-            LoseAnswerOf = null;
-            answer.Dispose();
-            throw new HttpRequestException("the answer was lost");
+            return Lost(what, Answer(what, Query(request), (body, customTime)));
         }
         finally
         {
@@ -105,7 +81,33 @@ public sealed class CloudStandIn(TimeProvider clock) : HttpMessageHandler, IGoog
         }
     }
 
-    private static (string What, string? CustomTime, byte[] Content) Uploaded(System.Net.Http.Headers.MediaTypeHeaderValue type, byte[] body)
+    private async Task OthersFirstAsync(string what, bool changes)
+    {
+        if (First is { } first && what.Contains(first.Change, StringComparison.Ordinal))
+        {
+            First = null;
+            await first.Other();
+        }
+        if (!changes || BeforeChange is not { } before) return;
+        BeforeChange = null;
+        await before();
+        BeforeChange = before;
+    }
+
+    private void CountChange()
+    {
+        if (ChangesLeft is { } left) ChangesLeft = left > 0 ? left - 1 : throw new InvalidOperationException("stopped");
+    }
+
+    private HttpResponseMessage Lost(string what, HttpResponseMessage answer)
+    {
+        if (LoseAnswerOf is not { } lost || !what.Contains(lost, StringComparison.Ordinal)) return answer;
+        LoseAnswerOf = null;
+        answer.Dispose();
+        throw new HttpRequestException("the answer was lost");
+    }
+
+    private static (string What, string? CustomTime, byte[] Content) Uploaded(MediaTypeHeaderValue type, byte[] body)
     {
         Assert.Equal("multipart/related", type.MediaType);
         var boundary = "--" + type.Parameters.Single(p => p.Name == "boundary").Value!.Trim('"');
@@ -122,7 +124,6 @@ public sealed class CloudStandIn(TimeProvider clock) : HttpMessageHandler, IGoog
     private static string What(HttpRequestMessage request)
     {
         var (path, query) = (request.RequestUri!.GetLeftPart(UriPartial.Path), Query(request));
-        const string Objects = "https://storage.googleapis.com/storage/v1/b/bucket-1/o";
         return (request.Method.Method, path) switch
         {
             ("POST", "https://storage.googleapis.com/upload/storage/v1/b/bucket-1/o") when query["uploadType"] == "multipart" => "write",
@@ -136,99 +137,25 @@ public sealed class CloudStandIn(TimeProvider clock) : HttpMessageHandler, IGoog
             ("GET", _) when path.StartsWith(FactTables, StringComparison.Ordinal) && path.EndsWith("/data", StringComparison.Ordinal) => "read-table " + path[FactTables.Length..^"/data".Length],
             _ => throw new NotSupportedException("No such operation."),
         };
-        static string Name(string path) => path[(Objects.Length + 1)..] is var name && !name.Contains('/', StringComparison.Ordinal)
-            ? Uri.UnescapeDataString(name) : throw new NotSupportedException("An object's name is one path segment.");
     }
 
-    private HttpResponseMessage Answer(string what, Dictionary<string, string> query, byte[] body, string? customTime)
+    private static string Name(string path) => path[(Objects.Length + 1)..] is var name && !name.Contains('/', StringComparison.Ordinal)
+        ? Uri.UnescapeDataString(name) : throw new NotSupportedException("An object's name is one path segment.");
+
+    private HttpResponseMessage Answer(string what, Dictionary<string, string> query, (byte[] Content, string? CustomTime) sent)
     {
         var (operation, name) = what.Split(' ', 2) is [var o, var n] ? (o, n) : (what, "");
         return operation switch
         {
-            "read" => Read(name),
-            "write" => Refused(name, query) ? new(HttpStatusCode.PreconditionFailed) : Write(name, body, customTime),
-            "delete" => !_objects.ContainsKey(name) ? new(HttpStatusCode.NotFound) : Refused(name, query) ? new(HttpStatusCode.PreconditionFailed) : Delete(name),
-            "list" => List(name, query),
-            "facts" => Insert(Encoding.UTF8.GetString(body)),
-            "read-job" => _factJobs.Contains(name) ? new(HttpStatusCode.OK) { Content = new StringContent(FactStoreStub.Done) } : new(HttpStatusCode.NotFound),
-            "read-table" => Table(name),
-            _ => Create(JsonDocument.Parse(body).RootElement.GetProperty("task")),
+            "read" => _bucket.Read(name),
+            "write" => _bucket.Write(name, query, sent),
+            "delete" => _bucket.Delete(name, query),
+            "list" => _bucket.List(name, query),
+            "facts" => _facts.Insert(Encoding.UTF8.GetString(sent.Content)),
+            "read-job" => _facts.Job(name),
+            "read-table" => _facts.Table(name),
+            _ => Create(JsonDocument.Parse(sent.Content).RootElement.GetProperty("task")),
         };
-    }
-
-    private bool Refused(string name, Dictionary<string, string> query) =>
-        query.TryGetValue("ifGenerationMatch", out var match) && match != Text(_objects.TryGetValue(name, out var there) ? there.Generation : 0);
-
-    private static string Text(long generation) => generation.ToString(CultureInfo.InvariantCulture);
-
-    private static HttpResponseMessage Json(object value) => new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(value), Encoding.UTF8, "application/json") };
-
-    private HttpResponseMessage Read(string name)
-    {
-        if (!_objects.TryGetValue(name, out var there)) return new(HttpStatusCode.NotFound);
-        var answer = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(there.Content) };
-        answer.Headers.Add("x-goog-generation", Text(there.Generation));
-        return answer;
-    }
-
-    private HttpResponseMessage Write(string name, byte[] body, string? customTime)
-    {
-        _objects[name] = (++_generation, body, clock.GetUtcNow(), customTime);
-        return Json(new { name, generation = Text(_generation) });
-    }
-
-    private HttpResponseMessage Delete(string name)
-    {
-        _objects.Remove(name);
-        return new(HttpStatusCode.NoContent);
-    }
-
-    private HttpResponseMessage List(string prefix, Dictionary<string, string> query)
-    {
-        var after = query.GetValueOrDefault("pageToken", "");
-        var found = _objects.Where(o => o.Key.StartsWith(prefix, StringComparison.Ordinal) && string.CompareOrdinal(o.Key, after) > 0
-            && (!query.TryGetValue("endOffset", out var end) || string.CompareOrdinal(o.Key, end) < 0)).ToList();
-        var items = found.Take(2).Select(o => new { name = o.Key, generation = Text(o.Value.Generation), timeCreated = o.Value.CreatedAt });
-        return found.Count == 0 ? Json(new { }) : found.Count <= 2 ? Json(new { items }) : Json(new { items, nextPageToken = found[1].Key });
-    }
-
-    private HttpResponseMessage Insert(string body)
-    {
-        var id = JsonDocument.Parse(body).RootElement.GetProperty("jobReference").GetProperty("jobId").GetString()!;
-        if (!_factJobs.Add(id)) return new(HttpStatusCode.Conflict);
-        var facts = FactStoreStub.Parameters(body);
-        var sql = FactStoreStub.Query(body).GetProperty("query").GetString()!;
-        if (facts.ContainsKey("reason")) Remove(facts, sql);
-        else if (Instant(sql, "`removed_at` >=") is not { } readAt) Facts.Add(facts);
-        else if (string.CompareOrdinal(RemovedAt(facts["document_key"]), readAt) < 0)
-        {
-            Forget(facts["document_key"], f => f.ContainsKey("tombstone"));
-            Facts.Add(facts);
-        }
-        return new(HttpStatusCode.OK);
-    }
-
-    private static string? Instant(string sql, string condition) => sql.Split($"{condition} TIMESTAMP '") is [_, var rest, ..] ? rest.Split('\'')[0] : null;
-
-    private string? RemovedAt(string document) => Facts.SingleOrDefault(f => f["document_key"] == document && f.ContainsKey("tombstone"))?["removed_at"];
-
-    private void Remove(Dictionary<string, string> removal, string sql)
-    {
-        var (document, at) = (removal["document_key"], Instant(sql, "SELECT @document_key,")!);
-        var read = Facts.Where(f => f["document_key"] == document && f.ContainsKey("document")).Select(f => JsonDocument.Parse(f["document"]).RootElement[0].GetProperty("fetched_at").GetString());
-        if (Instant(sql, "`fetched_at` >") is { } since && read.Any(r => string.CompareOrdinal(r, since) > 0)) return;
-        var earlier = RemovedAt(document);
-        (removal["tombstone"], removal["removed_at"]) = ($$"""[{"document_key":"{{document}}"}]""", string.CompareOrdinal(earlier, at) > 0 ? earlier! : at);
-        Forget(document, _ => true);
-        Facts.Add(removal);
-    }
-
-    private int Forget(string document, Predicate<Dictionary<string, string>> which) => Facts.RemoveAll(f => f["document_key"] == document && which(f));
-
-    private HttpResponseMessage Table(string name)
-    {
-        var rows = Facts.Where(f => f.ContainsKey(name)).SelectMany(f => JsonDocument.Parse(f[name]).RootElement.EnumerateArray()).Select(r => TableStub.Cells(r.GetRawText())).ToList();
-        return new(HttpStatusCode.OK) { Content = new StringContent($$"""{"totalRows":"{{rows.Count}}","rows":[{{string.Join(',', rows)}}]}""") };
     }
 
     private HttpResponseMessage Create(JsonElement task)
@@ -236,6 +163,6 @@ public sealed class CloudStandIn(TimeProvider clock) : HttpMessageHandler, IGoog
         var name = task.GetProperty("name").GetString()!;
         if (Tasks.ContainsKey(name) && clock.GetUtcNow() - _madeAt[name] < TimeSpan.FromDays(1)) return new(HttpStatusCode.Conflict);
         (Tasks[name], _madeAt[name]) = (task, clock.GetUtcNow());
-        return Json(new { name });
+        return CloudBucket.Json(new { name });
     }
 }

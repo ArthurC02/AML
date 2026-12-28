@@ -52,20 +52,21 @@ internal sealed class OnnxEventEvidence : IEventEvidenceModels, IDisposable
     public TokenVectors Vectors(string text) => Guarded(() => VectorsOf(text));
 
     public float[]? InEarlierContext(string form, string sentence, string earlier) => Guarded(() =>
-        EarlierContextInput.Assemble(tokenizer, form, sentence, earlier) is { } input ? EarlierContext(input.Ids, input.Segment) : null);
+        EarlierContextInput.Assemble(EventQuery.Input(tokenizer, form, sentence), () => EventQuery.Input(tokenizer, form, earlier)) is { } input
+            ? EarlierContext(input.Ids, input.Segment) : null);
 
     internal float[] EarlierContext(int[] ids, int segment) =>
-        [.. Encode(earlierContext, ids, segment, Probabilities, LogitsOutput).Select(v => 1f / (1f + MathF.Exp(-v)))];
+        [.. Checked(LogitsOutput, Encode(earlierContext, ids, segment), Probabilities).Select(v => 1f / (1f + MathF.Exp(-v)))];
 
-    public float[] SubjectReader(int[] ids, int segment) => Guarded(() => Encode(subjectReader, ids, segment, Logits, LogitsOutput));
+    public float[] SubjectReader(int[] ids, int segment) => Guarded(() => Checked(LogitsOutput, Encode(subjectReader, ids, segment), Logits));
 
-    public float[] CastReader(int[] ids, int segment) => Guarded(() => Encode(castReader, ids, segment, Logits, LogitsOutput));
+    public float[] CastReader(int[] ids, int segment) => Guarded(() => Checked(LogitsOutput, Encode(castReader, ids, segment), Logits));
 
     public (float[] Person, float[] None) Participants(float[] rows, int occurrences, int people) =>
-        Guarded(() => ParticipantScores(Rows(rows, occurrences, people, ParticipantWidth), occurrences, people));
+        Guarded(() => ParticipantScores(Rows(rows, new(occurrences, people, ParticipantWidth)), occurrences, people));
 
     public float[] EarlierParticipants(float[] rows, int occurrences, int people) =>
-        Guarded(() => EarlierParticipantScores(Rows(rows, occurrences, people, EarlierParticipantWidth), occurrences * people));
+        Guarded(() => EarlierParticipantScores(Rows(rows, new(occurrences, people, EarlierParticipantWidth)), occurrences * people));
 
     public float[] Owner(float[] rows, int count) => Guarded(() => OwnerScores(OwnerRows(rows, count), count));
 
@@ -108,9 +109,11 @@ internal sealed class OnnxEventEvidence : IEventEvidenceModels, IDisposable
         if (found.Count > 0) throw new InvalidDataException($"{model.File} {fault} {string.Join(", ", found)}");
     }
 
-    internal static void CheckRows(int length, int occurrences, int people, int width)
+    internal readonly record struct ParticipantTable(int Occurrences, int People, int Width);
+
+    internal static void CheckRows(int length, ParticipantTable table)
     {
-        if (length != occurrences * people * width) throw new InvalidDataException($"The participant model takes {width} values a row");
+        if (length != table.Occurrences * table.People * table.Width) throw new InvalidDataException($"The participant model takes {table.Width} values a row");
     }
 
     internal static void CheckOwnerRows(int length, int count)
@@ -128,12 +131,12 @@ internal sealed class OnnxEventEvidence : IEventEvidenceModels, IDisposable
     {
         var tokens = TokensOf(text);
         var ids = tokens.Select(t => t.Id).ToArray();
-        return new TokenVectors(tokens, TokenEmbedding.Vectors(ids, Classification, Separator, x => Encode(embedding, x, x.Length, x.Length * TokenVectors.Width, HiddenOutput)));
+        var embedded = new TokenEmbedding(Classification, Separator, x => Checked(HiddenOutput, Encode(embedding, x, x.Length), x.Length * TokenVectors.Width));
+        return new TokenVectors(tokens, embedded.Vectors(ids));
     }
 
-    private static float[] Encode(InferenceSession session, int[] ids, int segment, int length, string output) =>
-        EncoderSession.Run(session, [.. ids.Select(i => (long)i)], [.. Enumerable.Range(0, ids.Length).Select(j => j >= segment ? 1L : 0L)],
-            results => Output(results, output, length));
+    private static float[] Encode(InferenceSession session, int[] ids, int segment) =>
+        EncoderSession.Run(session, new([.. ids.Select(i => (long)i)], [.. Enumerable.Range(0, ids.Length).Select(j => j >= segment ? 1L : 0L)]));
 
     private (float[] Person, float[] None) ParticipantScores(List<NamedOnnxValue> rows, int occurrences, int people)
     {
@@ -159,9 +162,10 @@ internal sealed class OnnxEventEvidence : IEventEvidenceModels, IDisposable
         return Output(result, ProbabilityOutput, count);
     }
 
-    private static List<NamedOnnxValue> Rows(float[] rows, int occurrences, int people, int width)
+    private static List<NamedOnnxValue> Rows(float[] rows, ParticipantTable table)
     {
-        CheckRows(rows.Length, occurrences, people, width);
+        var (occurrences, people, width) = table;
+        CheckRows(rows.Length, table);
         return [
             NamedOnnxValue.CreateFromTensor("x", new DenseTensor<float>(rows, [occurrences, people, width])),
             NamedOnnxValue.CreateFromTensor("valid", new DenseTensor<bool>(Enumerable.Repeat(true, occurrences * people).ToArray(), [occurrences, people]))];

@@ -10,15 +10,15 @@ using Aml.Services.Ports;
 
 namespace Aml.Infra.PublicTextReading.Platform;
 
-public sealed class PlatformJudgmentLookup(HttpClient http, TimeSpan timeout, TimeProvider clock, Action<int?, TimeSpan>? observe = null) : IJudgmentLookup
+public sealed class PlatformJudgmentLookup(PlatformCall platform, Action<int?, TimeSpan>? observe = null) : IJudgmentLookup
 {
     public const string LookupPersons = "lookupPersons";
 
     private const string Path = "v1/lookups";
 
-    public async Task<JudgmentsFound> FindAsync(IReadOnlyList<string> nameForms, int? birthYear, IReadOnlySet<JudgmentId> held, int most, CancellationToken ct)
+    public async Task<JudgmentsFound> FindAsync(PersonAsked person, IReadOnlySet<JudgmentId> held, int most, CancellationToken ct)
     {
-        var first = new LookupPersonsRequest(nameForms, LookupPersonsRequest.NaturalPerson, birthYear, [LookupPersonsRequest.Judgment], LookupPersonsRequest.MaxPageSize);
+        var first = new LookupPersonsRequest(person.NameForms, LookupPersonsRequest.NaturalPerson, person.BirthYear, [LookupPersonsRequest.Judgment], LookupPersonsRequest.MaxPageSize);
         List<LookupPersonsResponse> answers = [];
         var tokens = new HashSet<string>(StringComparer.Ordinal);
         var judgments = new HashSet<JudgmentId>();
@@ -33,21 +33,22 @@ public sealed class PlatformJudgmentLookup(HttpClient http, TimeSpan timeout, Ti
         if (next is not null && judgments.Count(NotHeld) < most) throw Holds("$.nextPageToken");
         List<JudgmentId> ordered = [.. judgments.OrderBy(id => DocumentKeys.IdOf(id).ToString(), StringComparer.Ordinal)];
         List<JudgmentId> past = [.. ordered.Where(NotHeld).Skip(most)];
-        var more = next is not null || past.Count > 0;
-        return new(
-            [.. ordered.Except(past)],
-            answers.Sum(a => a.LeftOut),
-            [.. more ? [LookupIncompleteness.MorePages] : (LookupIncompleteness[])[],
-                .. answers.SelectMany(a => a.Incomplete).Where(c => c != LookupIncompleteness.MorePages).Distinct().Order()],
-            answers.Select(a => a.Coverage).MinBy(c => c.IndexReadAt)!);
+        return Found(answers, [.. ordered.Except(past)], next is not null || past.Count > 0);
 
         bool NotHeld(JudgmentId id) => !held.Contains(id);
     }
 
+    private static JudgmentsFound Found(List<LookupPersonsResponse> answers, IReadOnlyList<JudgmentId> judgments, bool more) => new(
+        judgments,
+        answers.Sum(a => a.LeftOut),
+        [.. more ? [LookupIncompleteness.MorePages] : (LookupIncompleteness[])[],
+            .. answers.SelectMany(a => a.Incomplete).Where(c => c != LookupIncompleteness.MorePages).Distinct().Order()],
+        answers.Select(a => a.Coverage).MinBy(c => c.IndexReadAt)!);
+
     private async Task<LookupPersonsResponse> AskAsync(LookupPersonsRequest request, CancellationToken ct)
     {
         using var message = PlatformCall.Request(HttpMethod.Post, Path, JsonSerializer.Serialize(request, PlatformJson.Outbound));
-        var (status, answer) = await PlatformCall.SendAsync(http, message, timeout, clock, observe, ct).ConfigureAwait(false);
+        var (status, answer) = await platform.SendAsync(message, observe, ct).ConfigureAwait(false);
         using var document = answer!;
         if (status != HttpStatusCode.OK) throw new InvalidDataException($"The platform answered {LookupPersons} with {(int)status}; the contract answers 200.");
         PlatformAnswer.RequireSchemaVersion(document.RootElement, LookupPersonsResponse.CurrentSchemaVersion);

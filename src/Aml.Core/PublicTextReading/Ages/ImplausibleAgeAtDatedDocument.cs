@@ -26,7 +26,7 @@ internal static partial class ImplausibleAgeAtDatedDocument
             .Where(m => fullNames.Any(f => text.AsSpan(m.At, m.Length).Equals(f, StringComparison.OrdinalIgnoreCase))).Take(MaxMatchesInItem + 1).ToList();
         if (mentions.Count > MaxMatchesInItem || mentions.Exists(m => Blocks(text, m.At, m.Length))) return null;
         var cues = new SentenceCueSpans(text);
-        var basis = mentions.Select(m => Basis(text, m.At, m.Length, cues)).FirstOrDefault(word => word is not null);
+        var basis = mentions.Where(m => HoldsRole(text, m.At, m.Length) && !cues.HasCue(m.At)).Select(m => QualifyingWord(text, m.At, m.Length)).FirstOrDefault();
         return basis is null || text.AsSpan().ContainsAny(SilentCues) || StatesMinorAge(text) ? null : basis;
     }
 
@@ -39,13 +39,11 @@ internal static partial class ImplausibleAgeAtDatedDocument
     private static string? QualifyingWord(string text, int at, int length) =>
         WholeMentions.IsWholeMention(text, at, at + length) ? WordBefore(text, at, Qualifying) : null;
 
-    private static string? Basis(string text, int at, int length, SentenceCueSpans cues)
+    private static bool HoldsRole(string text, int at, int length)
     {
-        if (QualifyingWord(text, at, length) is not { } word) return null;
+        if (QualifyingWord(text, at, length) is not { } word) return false;
         var wordAt = at - word.Length;
-        if (wordAt > 0 && text[wordAt - 1] == NegationBeforeRole) return null;
-        if (WordBefore(text, wordAt, NotRolePrefixes) is not null) return null;
-        return cues.HasCue(at) ? null : word;
+        return !(wordAt > 0 && text[wordAt - 1] == NegationBeforeRole) && WordBefore(text, wordAt, NotRolePrefixes) is null;
     }
 
     private sealed class SentenceCueSpans

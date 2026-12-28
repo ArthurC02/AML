@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
@@ -8,7 +7,6 @@ using Aml.Core.SharedKernel.Normalization.Addresses;
 using Aml.Core.SharedKernel.Normalization.NameForms;
 using Aml.Infra.PartiesAndLists.Txt;
 using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
-using static Aml.Infra.PartiesAndLists.Txt.ExportValues;
 
 namespace Aml.Infra.Cases.Txt;
 
@@ -18,17 +16,17 @@ internal static partial class SubjectFields
 
     private const string FieldConflict = Findings.FieldConflict;
 
-    internal static PartialDate? Date(string field, string? raw, List<string> findings)
+    internal static PartialDate? Date(ExportField field)
     {
-        var d = PartialDate.Parse(raw);
-        if (d is null && raw is not null) findings.Add($"{Unparseable}:{field}");
+        var d = PartialDate.Parse(field.Value);
+        if (d is null && field.Value is not null) field.Find(Unparseable);
         return d;
     }
 
-    internal static string? Name(string field, string? value, List<string> findings)
+    internal static string? Name(ExportField field)
     {
-        if (value is null || NameComparison.IsName(value)) return value;
-        findings.Add($"{Unparseable}:{field}");
+        if (field.Value is not { } value || NameComparison.IsName(value)) return field.Value;
+        field.Find(Unparseable);
         return null;
     }
 
@@ -39,14 +37,14 @@ internal static partial class SubjectFields
         return findings;
     }
 
-    internal static Address MakeAddress(string role, string raw, string? countryField, List<string> findings)
+    internal static Address MakeAddress(string role, string raw, ExportField countryField)
     {
         if (TaiwanAddresses.IsPostalCodeOnly(raw)) return new Address(role, raw, null, null, ValueState.Ambiguous, Findings.PostalCodeOnly);
         var (normalized, finding) = TaiwanAddresses.Normalize(raw);
         var textNamesTaiwanCity = TaiwanCity().IsMatch(normalized);
         var countryFromText = textNamesTaiwanCity ? "TW" : null;
-        var country = countryField is null ? countryFromText : Country($"{role}{CountryHeadingSuffix}", countryField, findings);
-        var fieldContradictsText = country is not null && countryField is not null && (country == "TW" ? !raw.Any(CjkText.IsCjk) : textNamesTaiwanCity);
+        var country = countryField.Raw is null ? countryFromText : countryField.ReadCountry();
+        var fieldContradictsText = country is not null && countryField.Raw is not null && (country == "TW" ? !raw.Any(CjkText.IsCjk) : textNamesTaiwanCity);
         return new Address(role, raw, normalized, country, ValueState.Present, finding) { Conflict = fieldContradictsText };
     }
 
@@ -65,13 +63,7 @@ internal static partial class SubjectFields
         "身分證統一編號" => "TW_NATIONAL_ID",
         "居留證" => "TW_RESIDENT_CERTIFICATE",
         "護照" => "PASSPORT",
-        _ when ScreenedSubject.IsRegistrationNumber(partyType, raw) => RegistrationNumberType,
+        _ when ScreenedSubject.IsRegistrationNumber(partyType, raw) => ExportField.RegistrationNumberType,
         _ => raw,
     };
-
-    internal static Document? ReadDocument(string? type, string? rawNumber, string? rawCountry, string countryField, List<string> findings, string? written)
-    {
-        var (countries, ambiguous) = ReadCountryCell(countryField, rawCountry, findings, single: true, strict: true);
-        return ExportValues.ReadDocument(type, rawNumber, !ambiguous && countries is [var code] ? code : null, ambiguous, findings, written);
-    }
 }

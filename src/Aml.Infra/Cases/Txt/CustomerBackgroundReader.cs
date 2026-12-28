@@ -2,10 +2,9 @@ using System.Text.RegularExpressions;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Normalization;
+using Aml.Infra.PartiesAndLists.Txt;
 using static Aml.Infra.Cases.Txt.SubjectFields;
 using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
-using static Aml.Infra.PartiesAndLists.Txt.ExportValues;
 
 namespace Aml.Infra.Cases.Txt;
 
@@ -30,19 +29,16 @@ internal static partial class CustomerBackgroundReader
     internal static ScreenedSubject Read(CaseExport export)
     {
         var background = new BackgroundFile(export.Lines(FileName).Select(l => l.Trim()).ToArray());
-        var findings = FieldFindings(background);
-        var aliases = new[] { Name("客戶別名", background.Value("客戶別名"), findings) }.OfType<string>().ToList();
-        var names = new[] { Name("本地名稱", background.Value("本地名稱"), findings), Name("客戶名稱", background.Value("客戶名稱"), findings) }
-            .OfType<string>().Concat(aliases).Distinct().ToList();
-        var nationalities = ReadCountries("國籍 1", background.Raw("國籍 1"), findings, strict: true)
-            .Concat(ReadCountries("國籍 2", background.Raw("國籍 2"), findings, strict: true)).Distinct().ToList();
-        var addresses = Addresses(export, findings);
-        var dob = Date("出生日期", background.Value("出生日期"), findings);
-        var opened = Date("開戶日期", background.Value("開戶日期"), findings);
+        var aliases = new[] { Name(background.Field("客戶別名")) }.OfType<string>().ToList();
+        var names = new[] { Name(background.Field("本地名稱")), Name(background.Field("客戶名稱")) }.OfType<string>().Concat(aliases).Distinct().ToList();
+        var nationalities = background.Field("國籍 1").ReadCountries(strict: true).Concat(background.Field("國籍 2").ReadCountries(strict: true)).Distinct().ToList();
+        var addresses = Addresses(export, background.Findings);
+        var dob = Date(background.Field("出生日期"));
+        var opened = Date(background.Field("開戶日期"));
 
         return new ScreenedSubject(
-            SubjectRole.Customer, null, names, ReadGender(background.Raw("性別"), findings), dob, nationalities, CustomerDocument(background, findings),
-            null, TaxId(background.Value("稅號/統一編號")), Occupation(background.Value("職業")), Dedupe(addresses, out var dup), AddressFindings(addresses, dup, findings),
+            SubjectRole.Customer, null, names, background.Field("性別").ReadGender(), dob, nationalities, CustomerDocument(background),
+            null, TaxId(background.Value("稅號/統一編號")), Occupation(background.Value("職業")), Dedupe(addresses, out var dup), AddressFindings(addresses, dup, background.Findings),
             PartyType: background.Value("客戶類型"))
         {
             Relatives = Relatives(export),
@@ -53,11 +49,24 @@ internal static partial class CustomerBackgroundReader
         };
     }
 
-    private sealed class BackgroundFile(string[] lines)
+    private sealed class BackgroundFile
     {
-        public bool Has(string label) => Array.IndexOf(lines, label) >= 0;
+        private readonly string[] lines;
 
-        public string? Raw(string label)
+        public BackgroundFile(string[] lines)
+        {
+            this.lines = lines;
+            Findings = [.. MissingFieldFindings(CustomerFields.Select(f => (f, Has(f), Raw(f)))),
+                .. MissingFieldFindings(OptionalCustomerFields.Where(Has).Select(f => (f, true, Raw(f))))];
+        }
+
+        public List<string> Findings { get; }
+
+        public ExportField Field(string label) => new(label, Raw(label), Findings);
+
+        private bool Has(string label) => Array.IndexOf(lines, label) >= 0;
+
+        private string? Raw(string label)
         {
             var at = Array.IndexOf(lines, label);
             if (at < 0 || at + 1 >= lines.Length) return null;
@@ -65,14 +74,7 @@ internal static partial class CustomerBackgroundReader
             return CustomerLabels.Contains(next) ? string.Empty : next;
         }
 
-        public string? Value(string label) => SourceValues.NullIfPlaceholder(Raw(label));
-    }
-
-    private static List<string> FieldFindings(BackgroundFile background)
-    {
-        var findings = MissingFieldFindings(CustomerFields.Select(f => (f, background.Has(f), background.Raw(f)))).ToList();
-        findings.AddRange(MissingFieldFindings(OptionalCustomerFields.Where(background.Has).Select(f => (f, true, background.Raw(f)))));
-        return findings;
+        public string? Value(string label) => Field(label).Value;
     }
 
     private static List<Address> Addresses(CaseExport export, List<string> findings) =>
@@ -80,8 +82,8 @@ internal static partial class CustomerBackgroundReader
             ? CaseExport.ReadOrMalformed(ContactAddressReader.FileName, () => ContactAddressReader.Read(export.Lines(ContactAddressReader.FileName), findings))
             : [];
 
-    private static Document? CustomerDocument(BackgroundFile background, List<string> findings) =>
-        ReadDocument(DocumentType(background.Value("證件種類")), background.Raw("證件號碼"), background.Raw("發照地"), "發照地", findings, background.Value("證件種類"));
+    private static Document? CustomerDocument(BackgroundFile background) =>
+        background.Field("證件號碼").ReadDocument(DocumentType(background.Value("證件種類")), background.Field("發照地").ReadIssuingCountry(), background.Value("證件種類"));
 
     private static List<Relative>? Relatives(CaseExport export) =>
         export.Contains(RelatedPartyReader.FileName)

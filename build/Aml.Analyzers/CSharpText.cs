@@ -21,27 +21,17 @@ public static class CSharpText
     private static readonly Regex LinePart = new(@"[^\r\n]+");
     private static readonly Regex InterpolationHole = new(@"\{((?:[^{}]|\{[^{}]*\})*)\}");
 
+    public static IEnumerable<Match> All(this Regex pattern, string text) => pattern.Matches(text).Cast<Match>();
+
     public static string Mask(string text) => NonCode.Replace(text, m => LinePart.Replace(m.Value, part => new string(' ', part.Length)));
 
     public static string MaskKeepingHoles(string text)
     {
         var code = Mask(text).ToCharArray();
-        foreach (Match literal in NonCode.Matches(text))
-        {
-            if (!literal.Value.StartsWith("$", System.StringComparison.Ordinal) && !literal.Value.StartsWith("@$", System.StringComparison.Ordinal)) continue;
-            var body = literal.Value.Replace("{{", "  ").Replace("}}", "  ");
-            foreach (Match hole in InterpolationHole.Matches(body))
-                Mask(hole.Groups[1].Value).CopyTo(0, code, literal.Index + hole.Groups[1].Index, hole.Groups[1].Length);
-        }
+        var holes = NonCode.All(text).Where(m => m.Value.StartsWith("$", StringComparison.Ordinal) || m.Value.StartsWith("@$", StringComparison.Ordinal))
+            .SelectMany(m => InterpolationHole.All(m.Value.Replace("{{", "  ").Replace("}}", "  ")), (m, hole) => (hole.Groups[1].Value, At: m.Index + hole.Groups[1].Index));
+        foreach (var (hole, at) in holes) Mask(hole).CopyTo(0, code, at, hole.Length);
         return new string(code);
-    }
-
-    public static int Line(string text, int index)
-    {
-        var line = 1;
-        for (var i = 0; i < index; i++)
-            if (text[i] == '\n') line++;
-        return line;
     }
 
     public static string LineText(string text, int index)

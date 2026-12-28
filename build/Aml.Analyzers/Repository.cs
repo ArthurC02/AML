@@ -1,8 +1,6 @@
-using System.Collections.Immutable;
-using System.Globalization;
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Text;
 
 namespace Aml.Analyzers;
 
@@ -11,67 +9,68 @@ public sealed class Repository
     public const string RulesFolder = "build/Aml.Analyzers/Rules/";
     public const string TestSubsetProperty = "build_property._AmlTestSubset";
     private readonly string _root;
-    private readonly Compilation _compilation;
-    private readonly ImmutableArray<AdditionalText> _files;
-    private readonly CancellationToken _cancellationToken;
-    private HashSet<string>? _names;
+    private readonly AnalyzerOptions _options;
 
-    private Repository(string root, string project, Compilation compilation, ImmutableArray<AdditionalText> files, CancellationToken cancellationToken)
+    private Repository(string root, AnalyzerOptions options, Compilation compilation)
     {
         _root = root;
-        Project = project;
-        _compilation = compilation;
-        _files = files;
-        _cancellationToken = cancellationToken;
+        _options = options;
+        Compilation = compilation;
+        Project = Folder(options, "ProjectDir")!.Substring(root.Length);
     }
 
     public string Project { get; }
+    public Compilation Compilation { get; }
+    public CancellationToken Cancellation { get; private set; }
 
-    public bool InProject(string path) => path.StartsWith(Project, StringComparison.Ordinal);
-
+    public string ProjectName => Project.Substring(Project.IndexOf('/') + 1).TrimEnd('/');
     public bool IsProduct => Project.StartsWith("src/", StringComparison.Ordinal);
+    public bool IsCore => Project == "src/Aml.Core/";
+    public bool IsTestSubset => string.Equals(Property(_options, TestSubsetProperty)?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
 
-    public bool IsCore => Project == CoreLayoutAnalyzer.Core;
+    public static Repository? Of(AnalyzerOptions options, Compilation compilation, CancellationToken cancellationToken) =>
+        Folder(options, "AmlRepositoryRoot") is { } root && Folder(options, "ProjectDir")?.StartsWith(root, StringComparison.OrdinalIgnoreCase) == true
+            ? new Repository(root, options, compilation) { Cancellation = cancellationToken }
+            : null;
 
-    public static Repository? Of(CompilationAnalysisContext context) => Of(context.Options, context.Compilation, context.CancellationToken);
+    private static string? Property(AnalyzerOptions options, string name) =>
+        options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue(name, out var value) ? value : null;
 
-    public static Repository? Of(AnalyzerOptions analyzerOptions, Compilation compilation, CancellationToken cancellationToken)
-    {
-        var options = analyzerOptions.AnalyzerConfigOptionsProvider.GlobalOptions;
-        if (!options.TryGetValue("build_property.AmlRepositoryRoot", out var root) || string.IsNullOrWhiteSpace(root)
-            || !options.TryGetValue("build_property.ProjectDir", out var project) || string.IsNullOrWhiteSpace(project))
-            return null;
-        root = Slashes(root).TrimEnd('/') + "/";
-        project = Slashes(project).TrimEnd('/') + "/";
-        if (!project.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return null;
-        return new Repository(root, project.Substring(root.Length), compilation, analyzerOptions.AdditionalFiles, cancellationToken);
-    }
+    private static string? Folder(AnalyzerOptions options, string name) =>
+        Property(options, "build_property." + name) is { } value && !string.IsNullOrWhiteSpace(value) ? Slashes(value).TrimEnd('/') + "/" : null;
 
-    public static bool IsTestSubset(AnalyzerOptions analyzerOptions) =>
-        analyzerOptions.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue(TestSubsetProperty, out var value)
-        && string.Equals(value.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+    private static string Slashes(string path) => path.Replace('\\', '/');
 
-    public string Relative(string path)
+    private string Relative(string path)
     {
         var full = Slashes(path);
         return full.StartsWith(_root, StringComparison.OrdinalIgnoreCase) ? full.Substring(_root.Length) : full;
     }
 
-    public IEnumerable<(string Path, SyntaxTree Tree)> Sources(string prefix) =>
-        _compilation.SyntaxTrees.Select(t => (Path: Relative(t.FilePath), Tree: t))
-            .Where(f => f.Path.StartsWith(prefix, StringComparison.Ordinal) && !IsBuildOutput(f.Path))
-            .OrderBy(f => f.Path, StringComparer.Ordinal);
-
     public static bool IsBuildOutput(string path) =>
         path.IndexOf("/bin/", StringComparison.Ordinal) >= 0 || path.IndexOf("/obj/", StringComparison.Ordinal) >= 0;
 
+    public IEnumerable<(string Path, SyntaxTree Tree)> Sources(string prefix) =>
+        Compilation.SyntaxTrees.Select(t => (Path: Relative(t.FilePath), Tree: t))
+            .Where(f => f.Path.StartsWith(prefix, StringComparison.Ordinal) && !IsBuildOutput(f.Path))
+            .OrderBy(f => f.Path, StringComparer.Ordinal);
+
+    public IEnumerable<(string Path, SyntaxTree Tree)> Sources() => Sources(Project);
+
+    public string Text(SyntaxTree tree) => tree.GetText(Cancellation).ToString();
+
+    public IEnumerable<Finding> Matches(IEnumerable<(string Path, SyntaxTree Tree)> sources, Regex pattern) =>
+        sources.SelectMany(s => pattern.All(CSharpText.Mask(Text(s.Tree))), (s, m) => (Place.Of(s.Tree, m.Index), $"{s.Path}: {m.Value}"));
+
     public IEnumerable<(string Path, AdditionalText File)> Files(string prefix, string suffix) =>
-        _files.Select(f => (Path: Relative(f.Path), File: f))
+        _options.AdditionalFiles.Select(f => (Path: Relative(f.Path), File: f))
             .Where(f => f.Path.StartsWith(prefix, StringComparison.Ordinal) && f.Path.EndsWith(suffix, StringComparison.Ordinal) && !IsBuildOutput(f.Path))
             .OrderBy(f => f.Path, StringComparer.Ordinal);
 
+    public bool HasRules(string name) => Files(RulesFolder + name, "").Any();
+
     public RuleFile Rules(string name) =>
-        Files(RulesFolder + name, "").Select(f => f.File.GetText(_cancellationToken) is { } text ? new RuleFile(f.File.Path, text) : null)
+        Files(RulesFolder + name, "").Select(f => f.File.GetText(Cancellation) is { } text ? new RuleFile(f.File.Path, text) : null)
             .FirstOrDefault() is { Rows.Count: > 0 } rules
             ? rules
             : throw new RuleDataException(Location.None, $"{RulesFolder}{name} is missing or has no row: the rule's data is required");
@@ -79,137 +78,15 @@ public sealed class Repository
     public IEnumerable<string> Projects(string under) =>
         Files(under, ".csproj").Select(f => f.Path.Substring(0, f.Path.LastIndexOf('/') + 1)).Distinct();
 
-    public IEnumerable<string> SourceProjects() => Projects("src/");
+    public bool InProject(string path) => path.StartsWith(Project, StringComparison.Ordinal);
 
-    public bool Missing(string path, ISet<string> compiled) =>
-        InProject(path) ? !compiled.Contains(path) : IsCore && !SourceProjects().Any(p => path.StartsWith(p, StringComparison.Ordinal));
+    public bool InNoProject(string path) => !Projects("src/").Any(p => path.StartsWith(p, StringComparison.Ordinal));
 
-    public bool MissingFolder(string folder) =>
-        InProject(folder) ? !Sources(folder).Any() : IsCore && !SourceProjects().Any(p => folder.StartsWith(p, StringComparison.Ordinal));
+    public bool Missing(string path) => InProject(path) ? !Sources(path).Any(s => s.Path == path) : IsCore && InNoProject(path);
+
+    public bool MissingFolder(string folder) => InProject(folder) ? !Sources(folder).Any() : IsCore && InNoProject(folder);
 
     public bool HasNamespace(string name) =>
-        name.Split('.').Aggregate((INamespaceSymbol?)_compilation.Assembly.GlobalNamespace,
+        name.Split('.').Aggregate((INamespaceSymbol?)Compilation.Assembly.GlobalNamespace,
             (ns, part) => ns?.GetNamespaceMembers().FirstOrDefault(n => n.Name == part)) is not null;
-
-    public bool Declares(string name) => (_names ??= Names(_compilation.Assembly.GlobalNamespace)).Contains(name);
-
-    private static HashSet<string> Names(INamespaceSymbol root)
-    {
-        var names = new HashSet<string>(TestClasses.AllTypes(root).SelectMany(t => t.MemberNames.Prepend(t.Name)), StringComparer.Ordinal);
-        var namespaces = new Stack<INamespaceSymbol>([root]);
-        while (namespaces.Count > 0)
-        {
-            var ns = namespaces.Pop();
-            names.Add(ns.Name);
-            foreach (var child in ns.GetNamespaceMembers()) namespaces.Push(child);
-        }
-        return names;
-    }
-
-    private static string Slashes(string path) => path.Replace('\\', '/');
-}
-
-public sealed class RuleFile
-{
-    private readonly string _path;
-    private readonly SourceText _text;
-
-    public RuleFile(string path, SourceText text)
-    {
-        _path = path;
-        _text = text;
-        Rows = text.Lines.Select(l => new RuleRow(l.LineNumber, l.Span, text.ToString(l.Span).Trim()))
-            .Where(r => r.Text.Length > 0).ToList();
-    }
-
-    public IReadOnlyList<RuleRow> Rows { get; }
-
-    public IEnumerable<(RuleRow Row, string Value)> Keyed(string key) =>
-        Rows.Where(r => r.Text.StartsWith(key + " ", StringComparison.Ordinal)).Select(r => (r, r.Text.Substring(key.Length + 1).Trim()));
-
-    public IEnumerable<string> Values(string key) => Keyed(key).Select(k => k.Value);
-
-    public (RuleRow Row, string Value) One(string key)
-    {
-        var rows = Keyed(key).ToList();
-        if (rows.Count == 0) throw Error(Start, $"no \"{key}\" row");
-        if (rows.Count > 1) throw Error(At(rows[1].Row), $"a second \"{key}\" row");
-        return rows[0];
-    }
-
-    public (string Before, string After) Split(RuleRow row, string value, string separator)
-    {
-        var at = value.IndexOf(separator, StringComparison.Ordinal);
-        if (at <= 0 || at + separator.Length >= value.Length) throw Error(At(row), $"expected \"…{separator}…\": {row.Text}");
-        return (value.Substring(0, at), value.Substring(at + separator.Length).Trim());
-    }
-
-    public string[] Fields(RuleRow row, int count) =>
-        row.Fields is { } fields && fields.Length == count ? fields : throw Error(At(row), $"expected {count} fields: {row.Text}");
-
-    public void AllFields(int count)
-    {
-        foreach (var row in Rows) Fields(row, count);
-    }
-
-    public int Number(RuleRow row, string value) =>
-        int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : throw Error(At(row), $"expected a number, not \"{value}\"");
-
-    public void OnlyKeys(params string[] keys)
-    {
-        if (Rows.FirstOrDefault(r => !keys.Contains(r.Fields[0]) || r.Fields.Length < 2) is { } row)
-            throw Error(At(row), $"a row of no known key ({string.Join(", ", keys)}) or without a value: {row.Text}");
-    }
-
-    public void Distinct(IEnumerable<RuleRow> rows, Func<RuleRow, string> key)
-    {
-        if (rows.GroupBy(key, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1) is { } twice)
-            throw Error(At(twice.ElementAt(1)), $"a second row for {twice.Key}");
-    }
-
-    public RuleDataException Error(Location location, string message) => new(location, $"{Path.GetFileName(_path)}: {message}");
-
-    public Location At(RuleRow row) => Location.Create(_path, row.Span, _text.Lines.GetLinePositionSpan(row.Span));
-
-    public Location Start => Location.Create(_path, new TextSpan(0, 0), new LinePositionSpan(default, default));
-}
-
-public sealed class RuleRow(int line, TextSpan span, string text)
-{
-    public int Line { get; } = line;
-    public TextSpan Span { get; } = span;
-    public string Text { get; } = text;
-    public string[] Fields => Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-}
-
-public sealed class RuleDataException(Location location, string message) : Exception(message)
-{
-    public Location Location { get; } = location;
-}
-
-internal static class Report
-{
-    public static DiagnosticDescriptor Rule(string id, string title) =>
-        new(id, title, "{0}", "Design", DiagnosticSeverity.Error, isEnabledByDefault: true,
-            customTags: [WellKnownDiagnosticTags.CompilationEnd, WellKnownDiagnosticTags.NotConfigurable]);
-
-    public static Action<CompilationAnalysisContext> Guarded(DiagnosticDescriptor rule, Action<CompilationAnalysisContext, Repository> analyze) =>
-        context =>
-        {
-            if (Repository.Of(context) is not { } repo) return;
-            try { analyze(context, repo); }
-            catch (RuleDataException e) { context.At(rule, e.Location, e.Message); }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                context.At(rule, Location.None, $"the rule failed on its data: {e.GetType().Name}: {e.Message}");
-            }
-        };
-
-    public static void At(this CompilationAnalysisContext context, DiagnosticDescriptor rule, Location location, string message) =>
-        context.ReportDiagnostic(Diagnostic.Create(rule, location, message));
-
-    public static Location At(SyntaxTree tree, int index) => Location.Create(tree, new TextSpan(index, 0));
-
-    public static Location At(AdditionalText file, SourceText text, int index) =>
-        Location.Create(file.Path, new TextSpan(index, 0), text.Lines.GetLinePositionSpan(new TextSpan(index, 0)));
 }

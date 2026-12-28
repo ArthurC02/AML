@@ -29,7 +29,7 @@ public sealed class CrossSentenceContextTests
         List<string> lines = ["張文華在家", "李大明到場", "王小明遭羈押", "隨後遭羈押", "隨後遭羈押"];
         var once = lines.Select((s, i) => (s, i)).GroupBy(x => x.s).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.First().i);
 
-        Assert.Equal(earlier, EarlierContext.Earlier(lines, once, form, lines[j]));
+        Assert.Equal(earlier, EarlierContext.Earlier(lines, form, once.GetValueOrDefault(lines[j], -1)));
     }
 
     [Fact]
@@ -51,7 +51,8 @@ public sealed class CrossSentenceContextTests
         var answers = q.Select(_ => (IReadOnlyDictionary<string, float>)new Dictionary<string, float> { ["Fine"] = raw }).ToList();
         var extra = new float[25];
         extra[3] = context;
-        return EvidenceSentences.Of(lines, People, q, answers, new Dictionary<(string, string), float[]> { [("王小明", lines[0])] = extra })!;
+        var roster = ParticipantInputs.Roster(string.Concat(lines), People, q, answers) with { Sentences = [.. lines] };
+        return EvidenceSentences.Of(roster, new Dictionary<(string, string), float[]> { [("王小明", lines[0])] = extra })!;
     }
 
     [Theory]

@@ -8,6 +8,7 @@ using System.Text.Json;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.PublicTextReading.Ollama;
 using Aml.Infra.PublicTextReading.Onnx.StageModels;
@@ -46,9 +47,11 @@ var resource = readerAssembly.GetManifestResourceNames()
 using var promptStream = readerAssembly.GetManifestResourceStream(resource)!;
 var promptDigest = Convert.ToHexString(SHA256.HashData(promptStream));
 
-var cases = SyntheticCaseGenerator.RealShape().Take(32).ToList();
+// The plain and dated-role cohorts pinned by RealShapeSetTests. Later cohorts have different news.
+var cases = SyntheticCaseGenerator.RealShape()
+    .Take(SyntheticCaseGenerator.RealShapeCount + SyntheticCaseGenerator.DatedRoleCases.Length).ToList();
 var inputDigest = SyntheticCaseGenerator.Digest([.. cases.Select(sample => sample.Case)]);
-if (inputDigest != "8F2C3008CF9B0BB5")
+if (inputDigest != "2B48293059CBFC3D")
     throw new InvalidOperationException("Synthetic input revision mismatch");
 
 var cache = Directory.CreateDirectory(Path.Combine(output, "cache")).FullName;
@@ -59,8 +62,9 @@ foreach (var sample in cases)
 {
     var input = TxtCaseReader.ReadFiles(sample.Case.Files);
     var truth = sample.Case.Candidates.Single();
-    var profile = input.Profiles[truth.ProfileId];
-    var items = input.NewsByProfileId[truth.ProfileId];
+    var idInFile = new ProfileId(truth.ProfileId);
+    var profile = input.Profiles[idInFile];
+    var items = input.NewsByProfileId[idInFile];
     if (items.Count != sample.News.Count)
         throw new InvalidOperationException("Item count mismatch");
 

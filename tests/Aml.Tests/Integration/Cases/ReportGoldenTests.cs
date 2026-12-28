@@ -1,6 +1,7 @@
 using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Codes;
+using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.Report;
 using Aml.Core.IdentityAdjudication;
 using Aml.Infra.Cases.Report.Xlsx;
@@ -39,28 +40,44 @@ public class ReportGoldenTests
 
         Assert.Equal(["說明", "命中", "比對", "證據", "證據分數", "來源", "新聞人物", "新聞事件", "模型人物", "模型事件", "變更", "代碼"], Read(Bytes(gc, full: false)).Select(s => s.Name));
         Assert.Equal(hits.Sum(h => h.EvidenceScore!.Identity.Items.Count + h.EvidenceScore.Conditions.Sum(c => c.Items.Count)), sheets["證據分數"].Count - 1);
+        AssertTheScoreIsExplained(sheets);
+        AssertOneRowForEachItem(hits, sheets);
+        Assert.Equal(["類別", "項目", "值"], sheets["說明"][0]);
+        Assert.Contains(sheets["說明"], row => row.SequenceEqual(["沿革", "姓名統計 tw-name-statistics.txt", "倍數 5，同名同姓上限 100"]));
+        foreach (var name in new[] { "命中", "比對", "證據", "證據分數", "來源", "新聞人物", "新聞事件", "模型人物", "模型事件" })
+            Assert.All(sheets[name].Skip(1), row => Assert.Contains(hits, h => h.HitNumber.ToString(System.Globalization.CultureInfo.InvariantCulture) == row[0]));
+        AssertEveryColumnIsDescribed(sheets);
+        Assert.All(sheets["代碼"].Skip(1), row => Assert.NotNull(CodeCatalog.Find(row[1]!, row[0]!)));
+        Assert.All(hits.SelectMany(h => h.ReasonCodes), code => Assert.Contains(sheets["代碼"], row => row[0] == code));
+        Assert.True(sheets["代碼"].Count > 1);
+    }
+
+    private static void AssertOneRowForEachItem(IReadOnlyList<HitExplanation> hits, Dictionary<string, List<string?[]>> sheets)
+    {
+        Assert.Equal(hits.Sum(h => h.NewsDigest?.Model?.Entities.Count ?? 0), sheets["模型人物"].Count - 1);
+        Assert.Equal(hits.Sum(h => h.NewsDigest?.Model?.Entities.Sum(e => e.Events.Count) ?? 0), sheets["模型事件"].Count - 1);
+        Assert.Equal(hits.Count, sheets["命中"].Count - 1);
+        Assert.Equal(hits.Sum(h => h.Comparison.Count), sheets["比對"].Count - 1);
+        Assert.Equal(hits.Sum(h => h.Support.Count + h.Conflicts.Count), sheets["證據"].Count - 1);
+        Assert.Equal(hits.Sum(h => h.Sources.Count), sheets["來源"].Count - 1);
+        Assert.Equal(hits.Sum(h => h.NewsDigest?.Events.Count ?? 0), sheets["新聞事件"].Count - 1);
+    }
+
+    private static void AssertTheScoreIsExplained(Dictionary<string, List<string?[]>> sheets)
+    {
         Assert.Contains(sheets["說明"], row => row.SequenceEqual(["沿革", "評分規則版本（證據分數，提案未核准）", "score-proposal-0.4"]));
         var note = Assert.Single(sheets["說明"], row => row[0] == "表" && row[1] == "證據分數")[2];
         Assert.Contains("身分與名單條件由規則判定", note, StringComparison.Ordinal);
         Assert.Contains("分數不判定任何結果", note, StringComparison.Ordinal);
         Assert.Contains(sheets["代碼"], row => row[0] == "IDENTITY" && row[1] == "SCORE_SUBJECT");
         Assert.Contains(sheets["代碼"], row => row[0] == "OFFICIAL_LIST" && row[1] == "SCORE_SOURCE");
-        Assert.Equal(hits.Sum(h => h.NewsDigest?.Model?.Entities.Count ?? 0), sheets["模型人物"].Count - 1);
-        Assert.Equal(hits.Sum(h => h.NewsDigest?.Model?.Entities.Sum(e => e.Events.Count) ?? 0), sheets["模型事件"].Count - 1);
-        Assert.Equal(["類別", "項目", "值"], sheets["說明"][0]);
-        Assert.Contains(sheets["說明"], row => row.SequenceEqual(["沿革", "姓名統計 tw-name-statistics.txt", "倍數 5，同名同姓上限 100"]));
-        Assert.Equal(hits.Count, sheets["命中"].Count - 1);
-        Assert.Equal(hits.Sum(h => h.Comparison.Count), sheets["比對"].Count - 1);
-        Assert.Equal(hits.Sum(h => h.Support.Count + h.Conflicts.Count), sheets["證據"].Count - 1);
-        Assert.Equal(hits.Sum(h => h.Sources.Count), sheets["來源"].Count - 1);
-        Assert.Equal(hits.Sum(h => h.NewsDigest?.Events.Count ?? 0), sheets["新聞事件"].Count - 1);
-        foreach (var name in new[] { "命中", "比對", "證據", "證據分數", "來源", "新聞人物", "新聞事件", "模型人物", "模型事件" })
-            Assert.All(sheets[name].Skip(1), row => Assert.Contains(hits, h => h.HitNumber.ToString(System.Globalization.CultureInfo.InvariantCulture) == row[0]));
+    }
+
+    private static void AssertEveryColumnIsDescribed(Dictionary<string, List<string?[]>> sheets)
+    {
         var dictionary = sheets["說明"].Where(row => row[0] == "欄位").Select(row => row[1]).ToHashSet();
         foreach (var (name, rows) in sheets.Where(s => s.Key != "說明"))
             Assert.All(rows[0], header => Assert.Contains($"{name}．{header}", dictionary));
-        Assert.All(sheets["代碼"].Skip(1), row => Assert.NotNull(CodeCatalog.Find(row[1]!, row[0]!)));
-        Assert.True(sheets["代碼"].Count > 1);
     }
 
     [Theory]
@@ -86,6 +103,19 @@ public class ReportGoldenTests
         Assert.Equal(Bytes(gc, full: true), Bytes(gc, full: true));
     }
 
+    private static CaseExplanation Changed(CaseExplanation explanation, IdentityDecision identity, ScreeningAssessment pair) => explanation with
+    {
+        Hits = [.. explanation.Hits.Select(h => h with { IdentityDecision = identity, PairResult = pair })],
+        ChangesFromPreviousRevision =
+        [
+            new(new("1"), ProfileKey.Of("DJ:1"), PairChangeKind.Added, null, Code(pair)),
+            new(new("2"), ProfileKey.Of("DJ:2"), PairChangeKind.Removed, Code(pair), null),
+            new(new("3"), ProfileKey.Of("DJ:3"), PairChangeKind.ResultChanged, "NO_HIT", Code(pair)),
+            new(new("3"), ProfileKey.Of("DJ:3"), PairChangeKind.IdentityChanged, "REVIEW", "MATCH"),
+            new(new("4"), ProfileKey.Of("DJ:4"), PairChangeKind.ResultChanged, "NOT_A_RESULT", null),
+        ],
+    };
+
     [Theory]
     [InlineData(IdentityDecision.Match, ScreeningAssessment.Hit, ScreeningAssessment.Hit)]
     [InlineData(IdentityDecision.ProbableMatch, ScreeningAssessment.Review, ScreeningAssessment.Review)]
@@ -94,22 +124,7 @@ public class ReportGoldenTests
     {
         var (c, stored) = CaseViewGoldenTests.Stored("GC-03");
         string Worded(ScreeningAssessment r) => $"{ResultLabels.Of(r)}（{Code(r)}）";
-        var rev = stored with
-        {
-            CaseResult = caseResult,
-            Explanation = stored.Explanation! with
-            {
-                Hits = [.. stored.Explanation.Hits.Select(h => h with { IdentityDecision = identity, PairResult = pair })],
-                ChangesFromPreviousRevision =
-                [
-                    new(new("1"), ProfileKey.Of("DJ:1"), PairChangeKind.Added, null, Code(pair)),
-                    new(new("2"), ProfileKey.Of("DJ:2"), PairChangeKind.Removed, Code(pair), null),
-                    new(new("3"), ProfileKey.Of("DJ:3"), PairChangeKind.ResultChanged, "NO_HIT", Code(pair)),
-                    new(new("3"), ProfileKey.Of("DJ:3"), PairChangeKind.IdentityChanged, "REVIEW", "MATCH"),
-                    new(new("4"), ProfileKey.Of("DJ:4"), PairChangeKind.ResultChanged, "NOT_A_RESULT", null),
-                ],
-            },
-        };
+        var rev = stored with { CaseResult = caseResult, Explanation = Changed(stored.Explanation!, identity, pair) };
         using var output = new MemoryStream();
         new XlsxReportSink().Emit(CaseReport.Of(c, rev, ReportView.Summary), output);
         var sheets = Read(output.ToArray()).ToDictionary(s => s.Name, s => s.Rows);

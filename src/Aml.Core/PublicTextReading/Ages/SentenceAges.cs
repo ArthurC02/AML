@@ -56,7 +56,7 @@ internal static class SentenceAges
     internal sealed record SentenceReading(List<StatedAge> Closed, List<StatedAge> Unread, int InvalidAges, bool HoldsUnreadAge, KeptAges Kept, NumberChains Chains);
 
     internal static IEnumerable<StatedAge> ReadClosed(string sentence, AgeSearch search) =>
-        StatedAgeForms.AgeMarkers().IsMatch(sentence) ? Closed(sentence, search, new KeptAges(), NumberChains.Of(sentence, search.Names)) : [];
+        StatedAgeForms.AgeMarkers().IsMatch(sentence) ? Closed(search, new KeptAges(), NumberChains.Of(sentence, search.Names)) : [];
 
     internal static SentenceReading? ReadAll(string sentence, AgeSearch search)
     {
@@ -67,28 +67,29 @@ internal static class SentenceAges
         var named = new List<NameAges>();
         foreach (var m in search.Matchers.Where(m => SearchedNameForms.CanAppearIn(sentence, m.Name)))
         {
-            var ages = ReadName(sentence, m, chains);
+            var ages = ReadName(m, chains);
             named.Add(ages);
             invalid += ages.InvalidAges;
             Mark(read, ages.Read);
             kept.Keep(m, ages);
         }
-        var unread = UnreadAges.Read(sentence, chains, markers, read);
+        var unread = UnreadAges.Read(chains, [.. markers.Where(m => !read[m.Index])]);
         return new([.. named.SelectMany(n => n.Ages)], unread ?? [], invalid, unread is not null, kept, chains);
     }
 
-    internal static IEnumerable<StatedAge> ReadAgain(string sentence, AgeSearch search, SentenceReading first) => Closed(sentence, search, first.Kept, first.Chains);
+    internal static IEnumerable<StatedAge> ReadAgain(AgeSearch search, SentenceReading first) => Closed(search, first.Kept, first.Chains);
 
-    private static IEnumerable<StatedAge> Closed(string sentence, AgeSearch search, KeptAges kept, NumberChains chains) =>
-        search.Matchers.Where(m => SearchedNameForms.CanAppearIn(sentence, m.Name)).SelectMany(m => (kept.Reused(m) ?? ReadName(sentence, m, chains)).Ages);
+    private static IEnumerable<StatedAge> Closed(AgeSearch search, KeptAges kept, NumberChains chains) =>
+        search.Matchers.Where(m => SearchedNameForms.CanAppearIn(chains.Sentence, m.Name)).SelectMany(m => (kept.Reused(m) ?? ReadName(m, chains)).Ages);
 
     private static void Mark(bool[] read, List<Match> matches)
     {
         foreach (var match in matches) Array.Fill(read, true, match.Index, match.Length);
     }
 
-    private static NameAges ReadName(string sentence, Matcher m, NumberChains chains)
+    private static NameAges ReadName(Matcher m, NumberChains chains)
     {
+        var sentence = chains.Sentence;
         var after = m.After.Value.Matches(sentence).Where(x => chains.IsMention(x.Groups["name"]) && !chains.IsLinked(x.Groups["n"])).ToList();
         var before = m.Before.Value.Matches(sentence)
             .Where(x => chains.IsMention(x.Groups["name"]) && (x.Groups["event"].Success || StartsClause(sentence, x.Groups["n"])) && !chains.IsLinked(x.Groups["n"])).ToList();

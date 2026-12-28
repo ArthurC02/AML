@@ -198,7 +198,7 @@ internal static partial class NewsGate
             }
             """);
         var reference = new Reference(fixture.RootElement);
-        var doc = new Doc("", false, "aa", [], [
+        var doc = new Doc("", "aa", [], [
             new("a", "PER-Suspect", ["aa"]), new("c", "PER-Suspect", ["bb"]),
             new("b", "PER-Victim", ["aa", "bb"]), new("d", "PER-Suspect", ["cc"])], []);
         var group = Profiles(doc).Single();
@@ -218,8 +218,6 @@ internal static partial class NewsGate
         AnswerCoverage.SelfTest();
         MissTrace.SelfTest();
         CheckMissingKeys();
-        ScopeChallenge.SelfTest();
-        RosterProbe.SelfTest();
         Console.WriteLine("WI-07 selftest OK");
     }
 
@@ -255,16 +253,12 @@ internal static partial class NewsGate
             => model.Events(text, pairs);
     }
 
-    internal enum Mode { Standard, Compare, Families, Challenge, Roster, Combined, Live, Parity, Coverage, Trace, Evidence, Context, Scope, Local, Reuse }
+    internal enum Mode { Standard, Compare, Families, Live, Parity, Coverage, Trace, Evidence, Context, Scope, Local, Reuse }
 
     internal static void Run(Mode mode)
     {
         bool parity = mode == Mode.Parity, live = parity || mode == Mode.Live, coverage = mode == Mode.Coverage;
         bool compare = mode == Mode.Compare;
-        bool challenge = mode is Mode.Challenge or Mode.Roster or Mode.Combined;
-        if (mode == Mode.Challenge) Console.WriteLine("Experimental case and seizure scope challenge");
-        if (mode == Mode.Roster) Console.WriteLine("Experimental roster additions");
-        if (mode == Mode.Combined) Console.WriteLine("Experimental scope challenge then roster additions");
         bool local = compare || mode is Mode.Local or Mode.Reuse;
         bool paired = local || mode is Mode.Context or Mode.Scope;
         bool evidence = mode == Mode.Evidence || paired;
@@ -320,14 +314,14 @@ internal static partial class NewsGate
                     compared += 2;
                     return candidate;
                 }
-                if ((evidence || challenge || trace is not null) && doc.TableRows is { Count: > 0 }) throw new InvalidDataException();
+                if ((evidence || trace is not null) && doc.TableRows is { Count: > 0 }) throw new InvalidDataException();
                 var reader = evidence ? new EvidenceProbe(baseline) : coverage ? new Original(baseline) : baseline;
                 NewsModelReadout Read(IReadOnlyList<string> names, INewsModel source)
                 {
-                    if (tokenizer is null) return NewsModelReading.Read(doc.Text, names, source, doc.TableRows);
+                    if (tokenizer is null) return NewsModelReading.Read(doc.Document, names, source);
                     var shared = compare || mode == Mode.Reuse ? new FreshAnswers(baseline, doc.Text) : null;
                     var probe = new ContextProbe(shared is null ? source : new EvidenceProbe(shared), shared ?? baseline, tokenizer);
-                    var reading = NewsModelReading.Read(doc.Text, names, probe, doc.TableRows);
+                    var reading = NewsModelReading.Read(doc.Document, names, probe);
                     var candidate = probe.Apply(doc.Text, reading, mode != Mode.Context, local, shared is not null);
                     if (shared?.Unique > 1200) throw new InvalidDataException();
                     cued += probe.Cued;
@@ -336,7 +330,7 @@ internal static partial class NewsGate
                     positive += probe.Positive;
                     localAdded += probe.Added;
                     if (!compare) return candidate;
-                    var current = NewsModelReading.Read(doc.Text, names, baseline, doc.TableRows);
+                    var current = NewsModelReading.Read(doc.Document, names, baseline);
                     if (!Same(current, candidate))
                     {
                         different++;
@@ -356,11 +350,10 @@ internal static partial class NewsGate
                         result.Entities.Where(e => e.ProfileName).SelectMany(e => e.Events)
                             .Where(e => e.Probability >= 0.40).Select(EventLabel).ToHashSet();
                     var audit = coverage ? new AnswerCoverage(reader) : null;
-                    var check = challenge ? new ScopeChallenge(reader) : null;
                     var observed = trace is null ? null : new FirstBatch(reader);
-                    INewsModel source = check is not null ? check : audit is not null ? audit : observed ?? reader;
+                    INewsModel source = audit is not null ? audit : observed ?? reader;
                     var result = Read(forms, source);
-                    var labels = Labels(check?.Apply(result, doc.Text, mode) ?? result);
+                    var labels = Labels(result);
                     var currentCounts = reference.Profile(ids, labels);
                     profile += currentCounts;
                     if (trace is not null && observed is not null)
@@ -382,12 +375,10 @@ internal static partial class NewsGate
                             omitted[support] = expectedKeys.Contains(key) ? (misses + 1, extras) : (misses, extras + 1);
                         }
                     }
-                    if (evidence || challenge || families is not null)
+                    if (evidence || families is not null)
                     {
-                        var original = Labels(challenge ? result :
-                            NewsModelReading.Read(doc.Text, forms, paired && !compare ? reader : new Original(baseline), doc.TableRows));
+                        var original = Labels(NewsModelReading.Read(doc.Document, forms, paired && !compare ? reader : new Original(baseline)));
                         var control = reference.Profile(ids, original);
-                        if (challenge) trial += control;
                         var removed = original.Except(labels).ToHashSet();
                         var added = labels.Except(original).ToHashSet();
                         if (removed.Count + added.Count != 0) changed.Add(doc.Name);
@@ -401,9 +392,7 @@ internal static partial class NewsGate
                     }
                     people++;
                 }
-                var strictCheck = challenge ? new ScopeChallenge(reader) : null;
-                var all = Read([], strictCheck ?? reader);
-                if (strictCheck is not null) all = strictCheck.Apply(all, doc.Text, mode);
+                var all = Read([], reader);
                 if (parity) Compare([], all);
                 var facts = new HashSet<Fact>();
                 foreach (var en in all.Entities)
@@ -430,9 +419,8 @@ internal static partial class NewsGate
             }
             Console.WriteLine($"{split.Name} docs={docs.Count} profiles={people} {profile} pass={profile.Pass}");
             Console.WriteLine($"{split.Name} strict {strict} typed={typed}/{typedGold} prior={markers}/{markerGold}");
-            if (challenge) Console.WriteLine($"{split.Name} production {trial}");
             families?.Report(split.Name, profile);
-            if (evidence || challenge || families is not null)
+            if (evidence || families is not null)
                 Console.WriteLine($"{split.Name} changedDocs={changed.Count} removedTP={losses} removedFP={fixes} addedTP={gains} addedFP={addedFalse}");
             if (compare) Console.WriteLine($"{split.Name} vs reuse compared={compared} different={different} changedValues={changedValues} changedKeys={changedKeys}");
             if (local && !compare)

@@ -16,33 +16,28 @@ public static class EvidenceBuilder
 {
     internal static IReadOnlyDictionary<EvidenceGroup, Evidence> Build(CandidatePair pair)
     {
-        var (s, p, news, texts, ids) = (pair.Subject, pair.Profile, pair.News, pair.Texts, pair.Ids);
-        var e = new Dictionary<EvidenceGroup, Evidence>();
-        void Add(Evidence? evidence)
-        {
-            if (evidence is not null) e[evidence.Group] = evidence;
-        }
-
-        foreach (var prerequisite in HitPrerequisites(s, p)) Add(prerequisite);
-        Add(DateOfBirthEvidence(s, p));
-        var document = DocumentEvidence(s.Document, p.Documents ?? [], person: !s.IsEntity || p.IsPersonRecord);
-        Add(document.Status != ComparisonStatus.Conflict ? document
-            : ids.SharesNumber ? new Evidence(EvidenceGroup.Document, Direction.Neutral, ComparisonStatus.Uncertain)
-            : ids.Conflict ? document with { Detail = ReasonCodes.NationalIdConflict } : document);
-        Add(OtherIdentifierEvidence(s.ReferenceNumber, p.OtherIdentifiers ?? []));
-        Add(TemporalEvidence(s, p, news, texts));
-        Add(EmploymentEvidence(s, p));
-        Add(RelativeEvidence(EvidenceGroup.Relationship, SubjectRelatives(s, isEntity: false),
-            p.Relationships.Where(r => !r.IsEntity).ToList(), Strength.Medium, seniorManagers: s.IsEntity && !p.IsPersonRecord));
-        Add(RelativeEvidence(EvidenceGroup.CompanyAssociation, SubjectRelatives(s, isEntity: true),
-            p.Relationships.Where(r => r.IsEntity && !r.IsEmployer()).ToList(), Strength.Low));
-        Add(AddressEvidence(s, p));
-        var sources = NewsItem.SourceIds(p.ProfileKey, news);
-        Add(StatedAgeCheck.Check(s, news, texts.News, pair.Findings, sources));
-        Add(NewsStatedCheck.CheckBirthDate(s, p, texts.Stated, e[EvidenceGroup.DateOfBirth], sources));
-        Add(NewsStatedCheck.CheckGender(s, p, texts.Stated, sources));
-        return e;
+        var (s, p, news) = (pair.Subject, pair.Profile, pair.Texts.News);
+        pair.Findings.AddRange(StatedAgeCheck.InvalidAges(news));
+        Evidence?[] compared =
+        [
+            .. HitPrerequisites.Of(s, p),
+            DateOfBirthEvidence(s, p),
+            PairDocumentEvidence(pair),
+            OtherIdentifierEvidence(s.ReferenceNumber, p.OtherIdentifiers ?? []),
+            TemporalEvidence(pair),
+            EmploymentEvidence(s, p),
+            RelationshipEvidence(s, p),
+            RelativeEvidence(EvidenceGroup.CompanyAssociation, SubjectRelatives(s, isEntity: true), p.Relationships.Where(r => r.IsEntity && !r.IsEmployer()).ToList()),
+            AddressEvidence(s, p),
+            StatedAgeCheck.Check(s, news),
+            NewsStatedCheck.CheckBirthDate(s, p, news),
+            NewsStatedCheck.CheckGender(s, p, news),
+        ];
+        return compared.OfType<Evidence>().ToDictionary(v => v.Group);
     }
+
+    internal static IReadOnlyDictionary<EvidenceGroup, Evidence> With(this IReadOnlyDictionary<EvidenceGroup, Evidence> e, Evidence changed) =>
+        new Dictionary<EvidenceGroup, Evidence>(e) { [changed.Group] = changed };
 
     internal static IReadOnlyList<EvidenceGroup>? MissingKeyFields(SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> e)
     {
@@ -63,43 +58,11 @@ public static class EvidenceBuilder
         Note = EvidenceNoteWords.NotesBirth(born, s.DateOfBirth, DobToleranceYears),
     };
 
-    private static OrganisationNameEvidence OrganisationNamesOf(ScreenedSubject s, SourceProfile p) => new(
-        OrganisationNames.Compare(s.Names, p.Names),
-        OrganisationNames.Compare(s.Names.Where(CjkText.HasCjk), p.Names.Where(CjkText.HasCjk)),
-        OrganisationNames.Compare(s.Names.Where(n => !CjkText.HasCjk(n)), p.Names.Where(n => !CjkText.HasCjk(n))));
-
-    private static IEnumerable<Evidence> HitPrerequisites(ScreenedSubject s, SourceProfile p)
-    {
-        var organisation = p.ComparesNamesAsOrganisation(s) ? OrganisationNamesOf(s, p) : null;
-        var (nameStatus, nameDetail) = organisation?.Names.AsEvidence ?? NameComparison.CompareNames(s.Names, p.Names);
-        var (subjectGender, profileGender) = (SourceValues.ComparedGender(s.Gender), SourceValues.ComparedGender(p.Gender));
-        var gender = Compare(subjectGender is null, profileGender is null, () => subjectGender == profileGender);
-        var subjectCountries = ComparedCountries(s.Nationalities);
-        var profileCountries = ComparedCountries(p.Citizenship);
-        var nationality = Compare(subjectCountries.Count == 0, profileCountries.Count == 0, () => subjectCountries.Overlaps(profileCountries));
-        var native = organisation is not null ? null : NativeNames.Find(s.Names, p.Names, nameStatus, nameDetail);
-        return
-        [
-            native is var (c, n)
-                ? new(EvidenceGroup.Name, Direction.Prerequisite, nameStatus, Strength.None, EvidenceDetails.WithCode(nameDetail, ReasonCodes.NativeNameConflict),
-                    EvidenceNoteWords.NativeNameDiffers(c, p.ProfileKey, n))
-                : Prerequisite(EvidenceGroup.Name, nameStatus, nameDetail) with { OrganisationNames = organisation },
-            Prerequisite(EvidenceGroup.Gender, gender, gender == ComparisonStatus.Conflict ? ReasonCodes.GenderConflict : null),
-            Prerequisite(EvidenceGroup.Nationality, nationality),
-        ];
-    }
-
     internal static HashSet<string> ComparedCountries(IEnumerable<string> values) =>
         values.SelectMany(SourceValues.TypedCountries).ToHashSet(StringComparer.Ordinal);
 
     internal static bool ReadAsCountries(string value) =>
         SourceValues.NullIfPlaceholder(value) is null || SourceValues.TypedCountries(value).Count > 0 && (Countries.IsAlpha2(value.Trim()) || !SourceValues.CountryValues(value).Ambiguous);
-
-    private static Evidence Prerequisite(EvidenceGroup g, ComparisonStatus status, string? detail = null) =>
-        new(g, Direction.Prerequisite, status, Strength.None, detail);
-
-    private static List<Relative> SubjectRelatives(ScreenedSubject s, bool isEntity) =>
-        s.Relatives?.Where(r => r.IsEntity == isEntity).ToList() ?? [];
 
     public const string NotComparable = EvidenceDetails.NotComparable;
 
@@ -109,6 +72,14 @@ public static class EvidenceBuilder
         && v.Detail != EvidenceDetails.SameOrganizationPossiblePeriod;
 
     public static bool AreComparable(Document a, Document b) => a.IsComparableWith(b, person: false);
+
+    private static Evidence PairDocumentEvidence(CandidatePair pair)
+    {
+        var document = DocumentEvidence(pair.Subject.Document, pair.Profile.Documents ?? [], person: !pair.Subject.IsEntity || pair.Profile.IsPersonRecord);
+        return document.Status != ComparisonStatus.Conflict ? document
+            : pair.Ids.SharesNumber ? new Evidence(EvidenceGroup.Document, Direction.Neutral, ComparisonStatus.Uncertain)
+            : pair.Ids.Conflict ? document with { Detail = ReasonCodes.NationalIdConflict } : document;
+    }
 
     public static Evidence DocumentEvidence(Document? subject, IReadOnlyList<Document> profile, bool person = true)
     {
@@ -137,29 +108,11 @@ public static class EvidenceBuilder
             : new(g, Direction.Neutral, ComparisonStatus.Uncertain);
     }
 
-    internal static Evidence? TemporalEvidence(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, PairTexts? texts)
-    {
-        const EvidenceGroup g = EvidenceGroup.TemporalRole;
-        if (s.DateOfBirth is not { Precision: DatePrecision.Day } dob) return null;
-        var events = p.Roles.Select(r => r.From).OfType<PartialDate>().ToList();
-        events.AddRange(news.Select(n => n.PublishedOn).OfType<PartialDate>());
-        if (TemporalConsistency.RoleConflict(dob, p) is { } hard)
-            return new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, hard);
-        if (texts is not null && TemporalConsistency.ImplausibleAgeAtDocument(s, p, news, texts) is { } d)
-            return new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.AgeImplausibleAtDocument,
-                EvidenceNoteWords.AgeAtNewsItem(d),
-                [news[d.Item - 1].SourceId(p.ProfileKey, d.Item - 1)]);
-        if (texts is not null && TemporalConsistency.ImplausibleAgeInNotes(s, p, texts.Notes) is { } n)
-            return new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.AgeImplausibleAtDocument,
-                EvidenceNoteWords.AgeInNotes(n),
-                [NewsItem.NotesSourceId(p.ProfileKey)]);
-        if (events.Count == 0) return null;
-        var youngest = events.Min(d => dob.MaxAgeAt(d));
-        var note = EvidenceNoteWords.YoungestAtEvent(youngest);
-        return youngest >= TemporalConsistency.MinimumRoleAge
-            ? new(g, Direction.Neutral, ComparisonStatus.Exact, Strength.None, ReasonCodes.TemporallyPlausible, note)
-            : new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, null, note);
-    }
+    internal static Evidence? TemporalEvidence(CandidatePair pair) =>
+        pair.Subject.DateOfBirth is not { Precision: DatePrecision.Day } dob ? null
+        : TemporalConsistency.RoleConflict(dob, pair.Profile) is { } hard
+            ? new(EvidenceGroup.TemporalRole, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, hard)
+            : TemporalConsistency.AgeHint(pair) ?? TemporalConsistency.YoungestAtEvent(pair);
 
     public static Evidence EmploymentEvidence(ScreenedSubject s, SourceProfile p)
     {
@@ -172,10 +125,10 @@ public static class EvidenceBuilder
         var sameOrganization = subject.SelectMany(a => profile, (a, b) => (a, b))
             .Where(x => NameComparison.NameKey(x.a.Organization, true) == NameComparison.NameKey(x.b.Organization, true)).ToList();
         if (sameOrganization.Count == 0) return new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, EvidenceDetails.DifferentOrganization);
-        var overlaps = sameOrganization.Select(x => ComparePeriods(x.a, x.b)).ToList();
-        if (overlaps.Contains(PeriodOverlap.Certain))
+        var overlaps = sameOrganization.Select(x => EmploymentPeriods.Compare(x.a, x.b)).ToList();
+        if (overlaps.Contains(EmploymentPeriods.Overlap.Certain))
             return new(g, Direction.Support, ComparisonStatus.Exact, Strength.Medium, EvidenceDetails.SameOrganizationSamePeriod);
-        return overlaps.Contains(PeriodOverlap.Possible)
+        return overlaps.Contains(EmploymentPeriods.Overlap.Possible)
             ? new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, EvidenceDetails.SameOrganizationPossiblePeriod)
             : new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, EvidenceDetails.SameOrganizationNoCommonPeriod);
     }
@@ -193,47 +146,38 @@ public static class EvidenceBuilder
             : new(g, Direction.Neutral, hasOccupation ? ComparisonStatus.ProfileMissing : ComparisonStatus.SubjectMissing);
     }
 
-    private enum PeriodOverlap { None, Possible, Certain }
-
-    private static PeriodOverlap ComparePeriods(Employment a, Employment b)
+    private static Evidence? RelationshipEvidence(ScreenedSubject s, SourceProfile p)
     {
-        if (a.From is not { } aFrom || b.From is not { } bFrom) return PeriodOverlap.None;
-
-        var aStart = DateBounds(aFrom);
-        var bStart = DateBounds(bFrom);
-        var aEnd = EndBounds(a.To);
-        var bEnd = EndBounds(b.To);
-        if (aStart.First > aEnd.Last || bStart.First > bEnd.Last) return PeriodOverlap.None;
-
-        if (a.To is not null && b.To is not null
-            && aStart.Last <= bEnd.First && bStart.Last <= aEnd.First)
-            return PeriodOverlap.Certain;
-
-        return aStart.First <= bEnd.Last && bStart.First <= aEnd.Last
-            ? PeriodOverlap.Possible
-            : PeriodOverlap.None;
+        var (subject, profile) = (SubjectRelatives(s, isEntity: false), p.Relationships.Where(r => !r.IsEntity).ToList());
+        return s.IsEntity && !p.IsPersonRecord ? SeniorManagerEvidence(subject, profile) : RelativeEvidence(EvidenceGroup.Relationship, subject, profile);
     }
 
-    private static (DateOnly First, DateOnly Last) DateBounds(PartialDate date) =>
-        (date.EarliestDay, date.LatestDay);
+    private static List<Relative> SubjectRelatives(ScreenedSubject s, bool isEntity) =>
+        s.Relatives?.Where(r => r.IsEntity == isEntity).ToList() ?? [];
 
-    private static (DateOnly First, DateOnly Last) EndBounds(PartialDate? date) =>
-        date is { } value ? DateBounds(value) : (DateOnly.MaxValue, DateOnly.MaxValue);
-
-    public static Evidence? RelativeEvidence(EvidenceGroup g, IReadOnlyList<Relative> subject, IReadOnlyList<ProfileRelationship> profile, Strength strength,
-        bool seniorManagers = false)
+    public static Evidence? RelativeEvidence(EvidenceGroup g, IReadOnlyList<Relative> subject, IReadOnlyList<ProfileRelationship> profile)
     {
-        if (subject.Count == 0)
-            return profile.Count > 0 ? new(g, Direction.Neutral, ComparisonStatus.SubjectMissing) : null;
-        if (profile.Count == 0) return new(g, Direction.Neutral, ComparisonStatus.ProfileMissing);
-        var same = subject.FirstOrDefault(a => profile.Any(b => (seniorManagers || CanonicalRelation(a.Relation) == CanonicalRelation(b.Relation))
-            && NameComparison.CompareNames([a.Name], [b.Name]).Status == ComparisonStatus.Exact));
+        if (subject.Count == 0 || profile.Count == 0) return RelativesMissing(g, subject.Count == 0, profile.Count == 0);
+        var same = subject.FirstOrDefault(a => profile.Any(b => ProfileRelations.Of(a.Relation) == ProfileRelations.Of(b.Relation) && SameName(a, b)));
         return same is null ? new(g, Direction.Neutral, ComparisonStatus.Uncertain)
-            : new(g, Direction.Support, ComparisonStatus.Exact, strength,
-                seniorManagers ? EvidenceDetails.SameNamedSeniorManager : $"{EvidenceDetails.SameNamedRelative}:{CanonicalRelation(same.Relation)}");
+            : new(g, Direction.Support, ComparisonStatus.Exact, g == EvidenceGroup.CompanyAssociation ? Strength.Low : Strength.Medium,
+                $"{EvidenceDetails.SameNamedRelative}:{ProfileRelations.Of(same.Relation)}");
     }
 
-    private static string CanonicalRelation(string raw) => ProfileRelations.Of(raw);
+    private static Evidence? SeniorManagerEvidence(List<Relative> subject, List<ProfileRelationship> profile)
+    {
+        const EvidenceGroup g = EvidenceGroup.Relationship;
+        if (subject.Count == 0 || profile.Count == 0) return RelativesMissing(g, subject.Count == 0, profile.Count == 0);
+        return subject.Exists(a => profile.Exists(b => SameName(a, b)))
+            ? new(g, Direction.Support, ComparisonStatus.Exact, Strength.Medium, EvidenceDetails.SameNamedSeniorManager)
+            : new(g, Direction.Neutral, ComparisonStatus.Uncertain);
+    }
+
+    private static Evidence? RelativesMissing(EvidenceGroup g, bool subjectMissing, bool profileMissing) =>
+        !subjectMissing ? new(g, Direction.Neutral, ComparisonStatus.ProfileMissing)
+        : profileMissing ? null : new(g, Direction.Neutral, ComparisonStatus.SubjectMissing);
+
+    private static bool SameName(Relative a, ProfileRelationship b) => NameComparison.CompareNames([a.Name], [b.Name]).Status == ComparisonStatus.Exact;
 
     public static Evidence AddressEvidence(ScreenedSubject s, SourceProfile p)
     {
@@ -267,49 +211,16 @@ public static class EvidenceBuilder
         var dobs = ProfileDatesOfBirth(p);
         if (dobs.Count == 0) return new(g, Direction.Neutral, ComparisonStatus.ProfileMissing);
 
-        if (AgreedPrecision(dob, dobs) is not { } precision)
-            return WithinToleranceEvidence(dob, dobs) ?? CalendarYearPatternEvidence(dob, dobs) ?? DobConflictEvidence(dob, dobs);
+        if (BirthDateComparison.AgreedPrecision(dob, dobs) is not { } precision)
+            return BirthDateComparison.WithinTolerance(dob, dobs) ?? BirthDateComparison.CalendarYearPattern(dob, dobs) ?? BirthDateComparison.Conflict(dob, dobs);
         var status = precision == DatePrecision.Day ? ComparisonStatus.Exact : ComparisonStatus.Partial;
-        if (AreScattered(dobs))
+        if (BirthDateComparison.AreScattered(dobs))
             return new(g, Direction.Neutral, status, Strength.None, Findings.ProfileMultipleDob);
-        return new(g, Direction.Support, status, SupportStrength(precision),
+        return new(g, Direction.Support, status, BirthDateComparison.SupportStrength(precision),
             precision == DatePrecision.Year ? ReasonCodes.BirthYearMatchFullDateNotComparable : null);
     }
 
-    private static Evidence? WithinToleranceEvidence(PartialDate dob, IReadOnlyList<PartialDate> profileDobs)
-    {
-        var near = profileDobs.Where(d => !dob.IsMoreThanYearsApart(d, DobToleranceYears)).OrderByDescending(d => d.Precision).ToList();
-        if (near.Count == 0) return null;
-        if (AreScattered(profileDobs))
-            return new(EvidenceGroup.DateOfBirth, Direction.Neutral, ComparisonStatus.Partial, Strength.None, Findings.ProfileMultipleDob);
-        var d = near[0];
-        var apart = dob.Precision == DatePrecision.Day && d.Precision == DatePrecision.Day
-            ? EvidenceNoteWords.DaysApart(Math.Abs(dob.LatestDay.DayNumber - d.LatestDay.DayNumber))
-            : EvidenceNoteWords.BirthYearsApart(Math.Abs(dob.Year - d.Year));
-        return new(EvidenceGroup.DateOfBirth, Direction.Support, ComparisonStatus.Partial, Strength.Low, ReasonCodes.DobAgreesWithinTolerance,
-            EvidenceNoteWords.WithinTolerance(dob, d, apart, DobToleranceYears));
-    }
-
-    private static Evidence? CalendarYearPatternEvidence(PartialDate dob, IReadOnlyList<PartialDate> profileDobs)
-    {
-        if (dob.Precision != DatePrecision.Day || profileDobs.Where(d => d.Precision == DatePrecision.Day && d.Month == dob.Month && d.Day == dob.Day
-            && CalendarYearOffsets.Contains(Math.Abs(d.Year - dob.Year))).OrderBy(d => d.Year).ToList() is not [var d, ..]) return null;
-        return new(EvidenceGroup.DateOfBirth, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, ReasonCodes.DobCalendarYearPattern,
-            EvidenceNoteWords.CalendarYearPattern(dob, d, Math.Abs(d.Year - dob.Year)));
-    }
-
-    private static Evidence DobConflictEvidence(PartialDate dob, IReadOnlyList<PartialDate> profileDobs)
-    {
-        var bothFullDates = dob.Precision == DatePrecision.Day && profileDobs.Any(d => d.Precision == DatePrecision.Day);
-        return new(EvidenceGroup.DateOfBirth, Direction.Conflict, ComparisonStatus.Conflict, Strength.None,
-            bothFullDates ? ReasonCodes.FullDobConflict : ReasonCodes.DobConflict);
-    }
-
-    internal static bool AreScattered(IReadOnlyList<PartialDate> dobs) =>
-        dobs.Count >= IdentityParameters.ScatteredDobCount
-        || dobs.Count > 1 && dobs.Max(d => d.Year) - dobs.Min(d => d.Year) > IdentityParameters.ScatteredDobSpanYears;
-
-    internal static bool ProfileDatesScattered(SourceProfile p) => AreScattered(ProfileDatesOfBirth(p));
+    internal static bool ProfileDatesScattered(SourceProfile p) => BirthDateComparison.AreScattered(ProfileDatesOfBirth(p));
 
     internal static bool NotesBirthDiffers(IReadOnlyDictionary<EvidenceGroup, Evidence> e) =>
         e.GetValueOrDefault(EvidenceGroup.DateOfBirth)?.Detail == ReasonCodes.NotesBirthDateConflict;
@@ -317,29 +228,5 @@ public static class EvidenceBuilder
     internal static bool CalendarYearPattern(IReadOnlyDictionary<EvidenceGroup, Evidence> e) =>
         e.GetValueOrDefault(EvidenceGroup.DateOfBirth)?.Detail == ReasonCodes.DobCalendarYearPattern;
 
-    private static Strength SupportStrength(DatePrecision agreedPrecision) => agreedPrecision switch
-    {
-        DatePrecision.Day => Strength.High,
-        DatePrecision.Month => Strength.Medium,
-        _ => Strength.Low,
-    };
-
-    public static IReadOnlyList<PartialDate> ProfileDatesOfBirth(SourceProfile p) => WithoutCovered(p.DatesOfBirth);
-
-    internal static List<PartialDate> WithoutCovered(IEnumerable<PartialDate> dates)
-    {
-        var distinct = dates.Distinct().ToList();
-        return distinct.Where(d => !distinct.Exists(x => x.Precision > d.Precision && d.AgreesWith(x))).ToList();
-    }
-
-    internal static DatePrecision? AgreedPrecision(PartialDate dob, IEnumerable<PartialDate> dates)
-    {
-        var agreeing = dates.Where(dob.AgreesWith).ToList();
-        return agreeing.Count == 0 ? null : (DatePrecision)Math.Min((int)dob.Precision, (int)agreeing.Max(d => d.Precision));
-    }
-
-    private static ComparisonStatus Compare(bool subjectMissing, bool profileMissing, Func<bool> agrees) =>
-        subjectMissing ? ComparisonStatus.SubjectMissing
-        : profileMissing ? ComparisonStatus.ProfileMissing
-        : agrees() ? ComparisonStatus.Exact : ComparisonStatus.Conflict;
+    public static IReadOnlyList<PartialDate> ProfileDatesOfBirth(SourceProfile p) => BirthDateComparison.WithoutCovered(p.DatesOfBirth);
 }

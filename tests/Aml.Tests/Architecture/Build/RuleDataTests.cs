@@ -17,7 +17,6 @@ public class RuleDataTests
     [InlineData(typeof(ProjectReferencesAnalyzer), "AML0004", "project-references.txt")]
     [InlineData(typeof(DecidingNamesAnalyzer), "AML0008", "deciding-names.txt")]
     [InlineData(typeof(CoreAmbientAnalyzer), "AML0009", "core-ambient-uses.txt")]
-    [InlineData(typeof(NestingDepthAnalyzer), "AML0010", "nesting-depth.txt")]
     [InlineData(typeof(TextCleaningAnalyzer), "AML0011", "text-cleaning.txt")]
     [InlineData(typeof(AnalysisReadsNoScoreAnalyzer), "AML0012", "analysis-reads-no-score.txt")]
     [InlineData(typeof(AnalysisReadsNoDigestAnalyzer), "AML0013", "analysis-reads-no-digest.txt")]
@@ -33,16 +32,14 @@ public class RuleDataTests
             await AnalyzerRun.Diagnostics((DiagnosticAnalyzer)Activator.CreateInstance(analyzer)!, Core, [("src/Aml.Core/Shared/A.cs", Shared)], []));
 
     [Theory]
-    [InlineData(typeof(CoreNamespaceOrderAnalyzer), "core-namespace-order.txt", "Shared\nScoring\nCases\nforbid Shared Gone\nallow src/Aml.Core/Shared/A.cs Codes.Add",
-        "4: core-namespace-order.txt: a forbid row names a namespace not in the order: forbid Shared Gone|5: core-namespace-order.txt: allowed Codes.Add in src/Aml.Core/Shared/A.cs is no longer found: remove its row")]
+    [InlineData(typeof(CoreNamespaceOrderAnalyzer), "core-namespace-order.txt", "Shared\nScoring\nCases\nforbid Shared Gone",
+        "4: core-namespace-order.txt: a forbid row names a namespace not in the order: forbid Shared Gone")]
     [InlineData(typeof(ProjectReferencesAnalyzer), "project-references.txt", "Aml.Core:\nAml.Gone:\nnever Aml.Core Aml.Nope",
         "2: project-references.txt lists Aml.Gone, which is no project under src/|3: project-references.txt: a never row names no project under src/: never Aml.Core Aml.Nope")]
     [InlineData(typeof(DecidingNamesAnalyzer), "deciding-names.txt", "src/Aml.Gone/ Shared\nsrc/Aml.Core/ Nope",
         "1: deciding-names.txt: no project under src/ holds src/Aml.Gone/|2: deciding-names.txt: Aml.Core.Nope is no namespace of Aml.Core")]
     [InlineData(typeof(CoreAmbientAnalyzer), "core-ambient-uses.txt", "System.IO src/Aml.Core/Shared/Gone.cs new StreamReader",
         "1: src/Aml.Core/Shared/Gone.cs: System.IO new StreamReader, listed but not used: remove its row")]
-    [InlineData(typeof(NestingDepthAnalyzer), "nesting-depth.txt", "limit 2\nsrc/Aml.Core/Gone.cs 1 0",
-        "2: src/Aml.Core/Gone.cs: no such file: remove its row")]
     [InlineData(typeof(TextCleaningAnalyzer), "text-cleaning.txt", "module src/Aml.Core/Gone.cs\nallow src/Aml.Core/Shared/A.cs nothing",
         "1: text-cleaning.txt: src/Aml.Core/Gone.cs: no such file: update its row|2: text-cleaning.txt: no rule of this name or character: allow src/Aml.Core/Shared/A.cs nothing")]
     [InlineData(typeof(AnalysisReadsNoScoreAnalyzer), "analysis-reads-no-score.txt",
@@ -81,11 +78,9 @@ public class RuleDataTests
     }
 
     [Theory]
-    [InlineData(typeof(NestingDepthAnalyzer), "nesting-depth.txt", "src/Aml.Core/Shared/A.cs 1 0", ":1: nesting-depth.txt: no \"limit\" row")]
-    [InlineData(typeof(NestingDepthAnalyzer), "nesting-depth.txt", "limit 2\nlimit 3", ":2: nesting-depth.txt: a second \"limit\" row")]
-    [InlineData(typeof(NestingDepthAnalyzer), "nesting-depth.txt", "limit two", ":1: nesting-depth.txt: expected a number, not \"two\"")]
     [InlineData(typeof(TextCleaningAnalyzer), "text-cleaning.txt", "allow src/Aml.Core/Shared/A.cs", ":1: text-cleaning.txt: expected \"… …\": allow src/Aml.Core/Shared/A.cs")]
     [InlineData(typeof(TestPyramidAnalyzer), "test-pyramid.txt", "Integration >= 2 x E2E", ":1: test-pyramid.txt: no \"project\" row")]
+    [InlineData(typeof(TestPyramidAnalyzer), "test-pyramid.txt", "project a\nproject b", ":2: test-pyramid.txt: a second \"project\" row")]
     [InlineData(typeof(AnalysisReadsNoScoreAnalyzer), "analysis-reads-no-score.txt", "name Scoring\nanalysis Aml.Core.Cases.CaseAnalyzer Analyze\nscore Aml.Core.Scoring\nallow src/Aml.Core/Cases/CaseAnalyzer.cs",
         ":1: analysis-reads-no-score.txt: no \"result\" row")]
     [InlineData(typeof(AnalysisReadsNoDigestAnalyzer), "analysis-reads-no-digest.txt", "folder src/Aml.Core/Shared\nmember Cite", ":2: analysis-reads-no-digest.txt: expected 3 fields: member Cite")]

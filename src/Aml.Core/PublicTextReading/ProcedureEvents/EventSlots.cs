@@ -6,22 +6,20 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.ProcedureEvents;
 
-internal sealed partial record EventSlots(string? Date, PartialDate? DateValue, string? Agency, string? Amount, string? Penalty, string? RequestedPenalty,
-    bool Final, IReadOnlyList<string> Offences, IReadOnlyList<string> Categories)
+internal sealed partial record EventSlots(string? Date, PartialDate? DateValue, string? Agency, string? Amount, string? Penalty, string? RequestedPenalty, bool Final)
 {
     private const int MaxSlotText = 2000, MaxDates = 10;
 
-    public static EventSlots Of(string text, PartialDate? published, int? latestYear, bool withOffences)
+    public static EventSlots Of(string text, PartialDate? published, int? latestYear)
     {
+        text = Head(text);
         var date = DatePattern().Matches(text).Take(MaxDates).FirstOrDefault(m => !IsTerm(text, m))?.Value;
         var sentenced = RequestedPenaltyPattern().Replace(text, m => TextSpacing.Blank(m.Length));
         var penalties = PenaltyPattern().Matches(sentenced).Take(5).Select(Years).Distinct(StringComparer.Ordinal).ToList();
-        var offences = withOffences ? OffenceWords.Read(text) : [];
         return new(date, EventDates.Resolve(date, published, latestYear), Value(AgencyPattern().Match(text)), Value(AmountPattern().Match(text)),
             penalties.Count > 0 ? string.Join("，", penalties) : null,
             RequestedPenaltyPattern().Match(text) is { Success: true } r ? Years(r) : null,
-            FinalPattern().IsMatch(text) && !NotFinalPattern().IsMatch(text),
-            offences.Select(o => o.Word).ToList(), offences.Select(o => o.Category).OfType<string>().Distinct(StringComparer.Ordinal).ToList());
+            FinalPattern().IsMatch(text) && !NotFinalPattern().IsMatch(text));
     }
 
     public static string Head(string s) => TextCharacters.Head(s, MaxSlotText);

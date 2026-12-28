@@ -21,14 +21,13 @@ public sealed record JudgmentLookup(
     [property: Description("裁判書上的同名者中，因所載年齡或出生日期都與受檢對象的出生年相差三年以上而未列出的人數；查詢期間重新讀取的裁判書可能重複計入，故為上限")] int LeftOut,
     [property: Description("載有同名者的裁判書，依文件編號的順序")] IReadOnlyList<LookedUpJudgment> Judgments)
 {
-    public static JudgmentLookup Of(LookupId lookupId, JudgmentLookupGap? notAsked, IEnumerable<LookupIncompleteness> notChecked, LookupCoverage? coverage, int leftOut,
-        IReadOnlyList<LookedUpJudgment> judgments)
+    public static JudgmentLookup Of(LookupId lookupId, JudgmentLookupGap? notAsked, IEnumerable<LookupIncompleteness> notChecked)
     {
         List<string> each = [.. notAsked is { } gap ? [EnumCodes.Code(gap)] : (string[])[], .. notChecked.Distinct().Order().Select(EnumCodes.Code)];
-        return new(lookupId, each.Count == 0, each, coverage, leftOut, judgments);
+        return new(lookupId, each.Count == 0, each, null, 0, []);
     }
 
-    public static JudgmentLookup NotAsked(LookupId lookupId, JudgmentLookupGap gap) => Of(lookupId, gap, [], null, 0, []);
+    public static JudgmentLookup NotAsked(LookupId lookupId, JudgmentLookupGap gap) => Of(lookupId, gap, []);
 
     public bool IsBecause(JudgmentLookupGap gap) => Incomplete.Contains(EnumCodes.Code(gap));
 

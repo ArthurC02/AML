@@ -1,38 +1,35 @@
-using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Aml.Analyzers;
 
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class NoCommentsAnalyzer : DiagnosticAnalyzer
+public sealed class NoCommentsAnalyzer() : RepositoryAnalyzer("AML0001", "The source has no comments and no pragma silences a rule of ours")
 {
-    public const string Id = "AML0001";
-    private const string Message = "a comment: say it in a name or in docs/";
-    private static readonly DiagnosticDescriptor Rule = Report.Rule(Id, "The source has no comments");
+    private const string Comment = "a comment: say it in a name or in docs/";
+    private const string Silencing = "a pragma silences a rule of ours: give the place a suppression attribute with its reason";
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule);
-
-    public override void Initialize(AnalysisContext context)
+    protected override IEnumerable<Finding> Findings(Repository repo)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.RegisterCompilationAction(Report.Guarded(Rule, Analyze));
-    }
-
-    private static void Analyze(CompilationAnalysisContext context, Repository repo)
-    {
-        var ct = context.CancellationToken;
-        var compiled = repo.Sources(repo.Project).SelectMany(s => Comments(s.Tree, ct), (s, at) => Report.At(s.Tree, at));
+        var ct = repo.Cancellation;
+        var compiled = repo.Sources().SelectMany(s => Found(s.Tree, ct), (s, f) => (Place.Of(s.Tree, f.At), f.Message));
         var own = repo.Files("build/", ".cs").Select(f => (f.File, Text: f.File.GetText(ct)!))
-            .SelectMany(f => Comments(CSharpSyntaxTree.ParseText(f.Text, cancellationToken: ct), ct), (f, at) => Report.At(f.File, f.Text, at));
-        foreach (var at in compiled.Concat(own)) context.At(Rule, at, Message);
+            .SelectMany(f => Found(CSharpSyntaxTree.ParseText(f.Text, cancellationToken: ct), ct), (f, found) => (Place.Of(f.File, f.Text, found.At), found.Message));
+        return compiled.Concat(own);
     }
 
-    private static IEnumerable<int> Comments(SyntaxTree tree, CancellationToken cancellationToken) =>
-        tree.GetRoot(cancellationToken).DescendantTrivia(descendIntoTrivia: true).Where(IsComment).Select(t => t.FullSpan.Start);
+    private static IEnumerable<(int At, string Message)> Found(SyntaxTree tree, CancellationToken cancellationToken) =>
+        tree.GetRoot(cancellationToken).DescendantTrivia(descendIntoTrivia: true).Where(t => IsComment(t) || IsSilencing(t))
+            .Select(t => (t.FullSpan.Start, IsComment(t) ? Comment : Silencing));
 
     private static bool IsComment(SyntaxTrivia trivia) => trivia.Kind() is SyntaxKind.SingleLineCommentTrivia or SyntaxKind.MultiLineCommentTrivia
         or SyntaxKind.SingleLineDocumentationCommentTrivia or SyntaxKind.MultiLineDocumentationCommentTrivia;
+
+    private static bool IsSilencing(SyntaxTrivia trivia) => trivia.GetStructure() is PragmaWarningDirectiveTriviaSyntax pragma
+        && pragma.DisableOrRestoreKeyword.IsKind(SyntaxKind.DisableKeyword)
+        && (pragma.ErrorCodes.Count == 0 || pragma.ErrorCodes.Any(code => IsOurs(code.ToString().Trim('"'))));
+
+    private static bool IsOurs(string id) => id.StartsWith("AML", StringComparison.OrdinalIgnoreCase) || id.ToUpperInvariant() is "S104" or "S138";
 }

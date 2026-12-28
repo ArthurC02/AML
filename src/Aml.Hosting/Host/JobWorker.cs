@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Aml.Hosting.Host;
 
+[method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected services; the poll clock is not the dispatcher's")]
 public sealed partial class JobWorker(JobDispatcher dispatcher, BatchOptions options, TimeProvider clock, ILogger<JobWorker> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

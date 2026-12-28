@@ -31,7 +31,7 @@ The rules decide and the score accounts for the evidence (user, 2026-12-07; [the
 
 ## Identity score
 
-`I` = sum of the identity rows. Each evidence group the pair has gives exactly one row: support points at its level, the conflict points, or 0. A stated value gives points × the reliability of its source; a list record's own fields count at the list's factor, and a person read from a received page counts at the news factor for its fields and its stated values (`ScoringRule.Account`, `fromPage`). The product does not record whether an item attached to a list Profile is a press release or a court text, so every stated value of attached text counts at the news factor (0.6); the press-release and court factors are kept in the table for a source that records its kind.
+`I` = sum of the identity rows. Each evidence group the pair has gives exactly one row: support points at its level, the conflict points, or 0. A stated value gives points × the reliability of its source; a list record's own fields count at the list's factor, and a person read from a received page counts at the news factor for its fields and its stated values (`ScoringRule.RecordSource`). The product does not record whether an item attached to a list Profile is a press release or a court text, so every stated value of attached text counts at the news factor (0.6); the press-release and court factors are kept in the table for a source that records its kind.
 
 Notes beside the points (`applied`: what the rules did that the points do not show, each by its code, listed whenever its condition holds; none changes the decision, which is the rules'):
 
@@ -132,4 +132,4 @@ The lineage records `scorePolicyVersion`; the [Case report](pipeline-api-and-bat
 
 The `SCORE_*` codes (kind `SCORE`) are in the code catalog, with each row's source kind (kind `SCORE_SOURCE`: `OFFICIAL_LIST`, `COURT_JUDGMENT`, `PRESS_RELEASE`, `ALLOWLISTED_NEWS`) and the report's `IDENTITY` marker (kind `SCORE_SUBJECT`); each note's text says what it tells the reader and that it changes no result. Each row otherwise reuses the evidence's own code (`UNIQUE_IDENTIFIER_AGREEMENT`, `NEWS_BIRTH_DATE_AGREES` …).
 
-Tests: `ScoringRuleTests` holds every cell of the proposal table, `EvidenceScoreTests` the Golden Case accounts and the stored format. No test re-scores stored revisions.
+Tests: `ScoringRuleTests` and `ConditionScoreTests` hold every cell of the proposal table, `EvidenceScoreTests` the Golden Case accounts and the stored format. No test re-scores stored revisions.

@@ -25,16 +25,12 @@ public sealed record AnalysisQuality(
         var uncertain = Count(ComparisonStatus.Uncertain);
         var conflict = Count(ComparisonStatus.Conflict);
         var findings = CountHitsPerFindingKey(FindingsPerHit(hits, subjectFindings));
-        return FromCounts(hits.Count, cells.Count, missing, uncertain, conflict, notEvaluated, findings);
+        return new AnalysisQuality(hits.Count, cells.Count, missing, uncertain, conflict, null, null, null, notEvaluated, findings).WithRates();
     }
 
-    public static AnalysisQuality FromCounts(int hits, int comparisonCells, int missingCells, int uncertainCells, int conflictCells,
-        int notEvaluatedProfiles, IReadOnlyDictionary<string, int> findingCounts)
-    {
-        double? Rate(int cells) => comparisonCells == 0 ? null : (double)cells / comparisonCells;
-        return new(hits, comparisonCells, missingCells, uncertainCells, conflictCells,
-            Rate(missingCells), Rate(uncertainCells), Rate(conflictCells), notEvaluatedProfiles, findingCounts);
-    }
+    public AnalysisQuality WithRates() => this with { MissingRate = Rate(MissingCells), UncertainRate = Rate(UncertainCells), ConflictRate = Rate(ConflictCells) };
+
+    private double? Rate(int cells) => ComparisonCells == 0 ? null : (double)cells / ComparisonCells;
 
     private static IEnumerable<IReadOnlyList<string>> FindingsPerHit(IReadOnlyList<HitExplanation> hits, IEnumerable<string> subjectFindings) =>
         hits.Count == 0 ? [subjectFindings.ToList()] : hits.Select(h => h.DataQualityFindings);

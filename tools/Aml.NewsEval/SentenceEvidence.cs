@@ -30,7 +30,7 @@ internal static partial class NewsGate
 
     private static void SentenceSelfTest()
     {
-        var doc = new Doc("sample", false, "aa xxx。yy。yy。", [], [new("a", "PER-Suspect", ["aa"])], []);
+        var doc = new Doc("sample", "aa xxx。yy。yy。", [], [new("a", "PER-Suspect", ["aa"])], []);
         var tags = new TagCache(doc.Name, ["PER-Suspect"], [[0, 2, 0]]);
         using var gold = JsonDocument.Parse("""
             {

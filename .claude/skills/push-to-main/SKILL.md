@@ -11,7 +11,7 @@ A push is outward-facing and each one needs the user's word that time: an earlie
 
 1. `git status --short`: the tree is clean apart from the files this repo never commits (`global.json`, `.agents/`, `.claude/launch.json`).
 2. `git fetch origin` and look at `git log --oneline origin/main..HEAD`: these are the commits to push. If `origin/main` has moved past the branch's base, stop and tell the user; do not rebase or merge on your own.
-3. Every commit in the range passed `harness/verify.ps1` when it was made. If you cannot show that for HEAD, run `powershell -File harness/verify.ps1 -Head` now.
+3. The whole suite runs here and only here: commits were made on the tests of their modules (user, 2026-12-25). It runs once, on the registry commit of step 6 below, which is the content that goes up; a failure is fixed before anything is pushed.
 
 ## Registry, before the squash
 
@@ -22,21 +22,29 @@ The registry cites the domain documents and the code by line and hash. It is bro
 3. `verify-sources` and `verify-evidence` name what moved. `refresh-citations` re-cites lines that only moved. For a citation whose text changed, check the fact still holds, then `recite --replace <path>:<start>-<end>`: it prints the revised record and writes nothing, so pass that record to `upsert-candidate`. Where the rule itself changed, revise the statement, or add a candidate, with `upsert-candidate`.
 4. `refresh-sources` retakes the snapshot (a source file that was deleted or moved leaves `domain-memory/source-map.json` with it), then `verify-sources`, `verify-evidence`, `verify-audit`, `validate`, all clean.
 5. `confirm-sources --confirmed-by <the user>` records a confirmation in the user's name: run it only when the user says so that time. Without it the selection reads agent-asserted, which is a correct state to push.
-6. Commit the registry in the LF checkout, bring that commit to the session tree (`git cherry-pick -n`), commit it through the gate, and remove the temporary worktree.
+6. Commit the registry in the LF checkout, bring that commit to the session tree (`git cherry-pick -n`), run `powershell -File harness/verify.ps1`, commit when it says `VERIFIED`, and remove the temporary worktree.
 7. Any later edit under `docs`, `src` or `tests` before the push makes the snapshot stale: redo steps 3 to 6.
 
 ## Squash by purpose
 
 The remote shows one commit per purpose, so a CI failure points at one purpose and the branch's working history (handoff commits, superseded attempts) stays local. The session branch itself is never rewritten.
 
-1. Cut the range where a purpose ends. Purposes that interleave in time are grouped by contiguous range, not cherry-picked, so every pushed tree is one the gate verified.
+1. Cut the range where a purpose ends. Purposes that interleave in time are grouped by contiguous range, not cherry-picked, so every pushed tree is one the branch held; the gate verified the last. Push them together, so that CI runs once, on that one.
 2. Starting from `origin/main`, build one commit per cut: `git commit-tree "<cut>^{tree}" -p <previous> -m "<message>"`. The message says what the purpose changed, ends with the attribution trailers the session uses, and names no handoff number.
 3. Check: `git diff --stat <last squashed> HEAD` prints nothing.
 
 ## Push and watch
 
-1. Push in order: `git push origin <sha>:main`, one purpose a push when the batch is large.
+1. `git push origin <last squashed sha>:main`: one push for the whole batch.
 2. `gh run list --branch main --limit 1`, then `gh run watch <id> --exit-status`. Stop at the first failure and report its output; push nothing further until it is understood.
+
+## Clean up, once CI is green
+
+Everything the work left behind goes (user, 2026-12-25), so that the repository holds what is in use and nothing else:
+
+1. Worktrees of finished work: `git worktree list`, each clean, merged and used by no process. One with uncommitted changes or a running agent stays, and is named in the report.
+2. Branches merged into the session branch. An unmerged one goes only when its content is superseded, after `git bundle create` of it outside the repository; one that holds something not yet taken is raised instead.
+3. Accepted handoff files, and the temporary folders and files outside the repository that this work made: benches, briefs, logs. Data, labels, models and measurement inputs are not temporary files.
 
 ## Report
 

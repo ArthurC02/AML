@@ -21,6 +21,8 @@ public class NativeNameTests
         new(ProfileKey.Of("DJ:1"), Gender.Male, names, dobs ?? [new PartialDate(1980)], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
             [], [], [], null, [], [], Documents: document is null ? null : [document], OtherIdentifiers: reference is null ? null : [new OtherIdentifier("Ref", reference)]);
 
+    private static Evidence Name(ComparisonStatus status, string? detail = null) => new(EvidenceGroup.Name, Direction.Prerequisite, status, Detail: detail);
+
     [Theory]
     [InlineData("張文華/Chang Wen-Hua", "Chang Wen-Hua/章文華", "張文華|章文華")]
     [InlineData("張文華/Chang Wen-Hua", "Zhang Wenhua/章文華", "張文華|章文華")]
@@ -36,7 +38,7 @@ public class NativeNameTests
         var s = customer.Split('/');
         var p = profile.Split('/');
         var (status, detail) = Core.SharedKernel.Normalization.NameForms.NameComparison.CompareNames(s, p);
-        var found = NativeNames.Find(s, p, status, detail);
+        var found = NativeNames.Find(s, p, Name(status, detail));
         Assert.Equal(expected, found is var (c, n) ? $"{c}|{n}" : "");
     }
 
@@ -51,13 +53,13 @@ public class NativeNameTests
     public void A_possibly_same_character_silences_the_signal(string pair)
     {
         string[] s = [$"林{pair[0]}明", "Lin Chih-Ming"], p = ["Lin Chih-Ming", $"林{pair[1]}明"];
-        Assert.Null(NativeNames.Find(s, p, ComparisonStatus.Exact, null));
-        Assert.Null(NativeNames.Find(p, s, ComparisonStatus.Exact, null));
+        Assert.Null(NativeNames.Find(s, p, Name(ComparisonStatus.Exact)));
+        Assert.Null(NativeNames.Find(p, s, Name(ComparisonStatus.Exact)));
     }
 
     [Fact]
     public void A_homophone_that_is_no_variant_still_signals() =>
-        Assert.Equal<(string, string)?>(("林志明", "林智銘"), NativeNames.Find(["林志明", "Lin Chih-Ming"], ["Lin Chih-Ming", "林智銘"], ComparisonStatus.Exact, null));
+        Assert.Equal<(string, string)?>(("林志明", "林智銘"), NativeNames.Find(["林志明", "Lin Chih-Ming"], ["Lin Chih-Ming", "林智銘"], Name(ComparisonStatus.Exact)));
 
     private static readonly Document Id = new("TW_NATIONAL_ID", "A123456789");
 

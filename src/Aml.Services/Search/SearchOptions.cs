@@ -5,13 +5,9 @@ using Aml.Services.PublicTextReading.Documents;
 
 namespace Aml.Services.Search;
 
-public sealed record SearchOptions
+public sealed record SearchOptions : DocumentWaits
 {
     public int MaxQueries { get; init; } = 4;
-
-    public TimeSpan MaxWait { get; init; } = TimeSpan.FromMinutes(60);
-
-    public TimeSpan DocumentWait { get; init; } = TimeSpan.FromSeconds(30);
 
     public TimeSpan LongestRun(BatchOptions batch)
     {
@@ -24,7 +20,7 @@ public sealed record SearchOptions
     public void Validate(BatchOptions batch, bool searches)
     {
         if (MaxQueries < 0) throw new InvalidOperationException("Search:MaxQueries must not be negative.");
-        DocumentReceiving.ValidateWaits(MaxWait, DocumentWait, batch.Timeout, "Search");
+        ValidateWaits(batch.Timeout, "Search");
         if (searches && LongestRun(batch) is var longest && longest > DocumentReceiver.TransientFor)
             throw new InvalidOperationException($"A search run can need its pages for {longest.TotalMinutes:0.#} minutes, and they are held for {DocumentReceiver.TransientFor.TotalMinutes:0}: lower "
                 + "Search:MaxWaitMinutes, Batch:Timeout, Batch:Lease, Batch:MaxAttempts, Batch:MaxReleases, Batch:RetryDelay or Batch:PollInterval.");

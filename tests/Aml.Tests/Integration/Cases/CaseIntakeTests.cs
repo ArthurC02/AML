@@ -22,7 +22,7 @@ public sealed class CaseIntakeTests : ServiceTestBase
         await documents.SubmitAsync([pendingUrl], transient: false, ct);
         var pending = DocumentId.Of(pendingUrl).ToString();
         var unknown = new string('0', 64);
-        var caseDocuments = new CaseDocumentsService(_jobs, _cases, _caseService, documents, new TxtCaseReader(), new CaseDocumentsOptions(), _clock);
+        var caseDocuments = new CaseDocumentsService(_jobs, _cases, new(_cases, _caseService, new TxtCaseReader()), documents, new CaseDocumentsOptions(), _clock);
         var intake = new CaseIntake(new CaseInputGathering(documents, _listService, caseDocuments, new TxtCaseReader()), _caseService, _storedCases, new BatchService(_jobs, _clock), caseDocuments);
         BatchItemRequest[] items =
         [

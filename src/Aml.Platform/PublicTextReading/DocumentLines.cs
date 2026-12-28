@@ -6,11 +6,11 @@ using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Platform.PublicTextReading;
 
-public static class DocumentLines
+public sealed class DocumentLines(Stream body, TimeProvider clock)
 {
     private static readonly byte[] NewLine = "\n"u8.ToArray();
 
-    public static async Task WriteAsync(Stream body, IReadOnlyList<string> documentIds, IAsyncEnumerable<SettledDocument> documents, TimeProvider clock, CancellationToken ct)
+    public async Task WriteAsync(IReadOnlyList<string> documentIds, IAsyncEnumerable<SettledDocument> documents, CancellationToken ct)
     {
         var answer = new Answer(body, documentIds.Distinct(StringComparer.Ordinal).ToList(), clock, ct);
         await answer.NoDocumentsAsync().ConfigureAwait(false);

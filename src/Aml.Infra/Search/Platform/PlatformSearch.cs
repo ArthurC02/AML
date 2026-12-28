@@ -7,7 +7,7 @@ using Aml.Infra.Platform;
 
 namespace Aml.Infra.Search.Platform;
 
-public sealed class PlatformSearch(HttpClient http, string path, TimeSpan timeout, TimeProvider clock, Action<int?, TimeSpan>? observe = null) : IGroundingSearch
+public sealed class PlatformSearch(PlatformCall platform, string path, Action<int?, TimeSpan>? observe = null) : IGroundingSearch
 {
     public const string SearchWeb = "searchWeb";
 
@@ -19,7 +19,7 @@ public sealed class PlatformSearch(HttpClient http, string path, TimeSpan timeou
     {
         IWebSearch.Require(query, count);
         using var message = PlatformCall.Request(HttpMethod.Post, path, JsonSerializer.Serialize(new SearchWebRequest(query, count), PlatformJson.Outbound));
-        using var head = await PlatformCall.HeadAsync(http, message, SearchWeb, timeout, clock, observe, ct, Refusal).ConfigureAwait(false);
+        using var head = await platform.HeadAsync(message, new(SearchWeb, Refusal), observe, ct).ConfigureAwait(false);
         return Answer(head, count);
     }
 

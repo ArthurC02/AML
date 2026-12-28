@@ -18,49 +18,47 @@ internal static partial class PlatformReadingsConfiguration
         if (configuration["Platform:Url"] is not { Length: > 0 }) return false;
         if (configuration.GetSection("Search:AllowedHosts").GetChildren().Any())
             throw new InvalidOperationException("Search:AllowedHosts is the platform's setting where Platform:Url is set, and this host's own would be ignored: set it on the platform and remove it here.");
-        var client = services.AddPlatformClient(configuration, PlatformNewsStageReadings.HttpClientName, "Url");
+        services.AddHttpClient(PlatformNewsStageReadings.HttpClientName).ToPlatform(configuration, "Url").AddHttpMessageHandler(RequestIds);
         var timeout = configuration.PlatformCallTimeout(batchOptions);
-        client.AddHttpMessageHandler(sp =>
-        {
-            var logger = sp.GetRequiredService<ILogger<PlatformRequestIds>>();
-            return new PlatformRequestIds((operation, id) => Sending(logger, operation, id));
-        });
-        services.AddSingleton<INewsStageReadings>(sp =>
-        {
-            var logger = sp.GetRequiredService<ILogger<PlatformNewsStageReadings>>();
-            return new PlatformNewsStageReadings(sp.GetRequiredService<IHttpClientFactory>().CreateClient(PlatformNewsStageReadings.HttpClientName), timeout,
-                sp.GetRequiredService<TimeProvider>(), KnownCode, (items, status, elapsed) =>
-                {
-                    Called(logger, items, status, elapsed.TotalMilliseconds);
-                    WarnIfRefused(logger, status);
-                });
-        });
-        services.AddSingleton<IPublicDocuments>(sp =>
-        {
-            var logger = sp.GetRequiredService<ILogger<PlatformDocuments>>();
-            return new PlatformDocuments(sp.GetRequiredService<IHttpClientFactory>().CreateClient(PlatformNewsStageReadings.HttpClientName), timeout,
-                sp.GetRequiredService<TimeProvider>(), KnownCode, (operation, status, elapsed) => Observed(logger, operation, status, elapsed));
-        });
-        services.AddSingleton<IGroundingSearch>(sp =>
-        {
-            var logger = sp.GetRequiredService<ILogger<PlatformSearch>>();
-            return new PlatformSearch(sp.GetRequiredService<IHttpClientFactory>().CreateClient(PlatformNewsStageReadings.HttpClientName), PlatformSearch.Contract, timeout,
-                sp.GetRequiredService<TimeProvider>(), (status, elapsed) => Observed(logger, PlatformSearch.SearchWeb, status, elapsed));
-        });
-        services.AddSingleton<IJudgmentLookup>(sp =>
-        {
-            var logger = sp.GetRequiredService<ILogger<PlatformJudgmentLookup>>();
-            return new PlatformJudgmentLookup(sp.GetRequiredService<IHttpClientFactory>().CreateClient(PlatformNewsStageReadings.HttpClientName), timeout,
-                sp.GetRequiredService<TimeProvider>(), (status, elapsed) => Observed(logger, PlatformJudgmentLookup.LookupPersons, status, elapsed));
-        });
+        services.AddSingleton(sp => new PlatformCall(sp.GetRequiredService<IHttpClientFactory>().CreateClient(PlatformNewsStageReadings.HttpClientName), timeout, sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<INewsStageReadings>(StageReadings);
+        services.AddSingleton<IPublicDocuments>(Documents);
+        services.AddSingleton<IGroundingSearch>(sp => new PlatformSearch(Call(sp), PlatformSearch.Contract, Observed(Logger<PlatformSearch>(sp), PlatformSearch.SearchWeb)));
+        services.AddSingleton<IJudgmentLookup>(sp => new PlatformJudgmentLookup(Call(sp), Observed(Logger<PlatformJudgmentLookup>(sp), PlatformJudgmentLookup.LookupPersons)));
         return true;
     }
 
-    private static void Observed(ILogger logger, string operation, int? status, TimeSpan elapsed)
+    private static PlatformRequestIds RequestIds(IServiceProvider services)
+    {
+        var logger = Logger<PlatformRequestIds>(services);
+        return new((operation, id) => Sending(logger, operation, id));
+    }
+
+    private static PlatformNewsStageReadings StageReadings(IServiceProvider services)
+    {
+        var logger = Logger<PlatformNewsStageReadings>(services);
+        return new(Call(services), KnownCode, (items, status, elapsed) =>
+        {
+            Called(logger, items, status, elapsed.TotalMilliseconds);
+            WarnIfRefused(logger, status);
+        });
+    }
+
+    private static PlatformDocuments Documents(IServiceProvider services)
+    {
+        var logger = Logger<PlatformDocuments>(services);
+        return new(Call(services), KnownCode, (operation, status, elapsed) => Observed(logger, operation)(status, elapsed));
+    }
+
+    private static PlatformCall Call(IServiceProvider services) => services.GetRequiredService<PlatformCall>();
+
+    private static ILogger<T> Logger<T>(IServiceProvider services) => services.GetRequiredService<ILogger<T>>();
+
+    private static Action<int?, TimeSpan> Observed(ILogger logger, string operation) => (status, elapsed) =>
     {
         DocumentCalled(logger, operation, status, elapsed.TotalMilliseconds);
         WarnIfRefused(logger, status);
-    }
+    };
 
     private static void WarnIfRefused(ILogger logger, int? status)
     {

@@ -74,7 +74,7 @@ internal static partial class NewsGate
 
     private static void RosterSelfTest()
     {
-        var doc = new Doc("sample", false, "aa。xx。bb yy。cc。zz。", [],
+        var doc = new Doc("sample", "aa。xx。bb yy。cc。zz。", [],
             [new("a", "PER-Suspect", ["aa"]), new("b", "PER-Suspect", ["bb"]), new("c", "PER-Suspect", ["cc"])], []);
         using var fixture = JsonDocument.Parse("""
             {"events":[

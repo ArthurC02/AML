@@ -12,31 +12,31 @@ internal static class LegalStageReading
         news = TextFolding.ForReading(news);
         names = [.. names.Select(TextFolding.ForReading)];
         var ruling = RulingReading.Read(news, names);
+        if (ruling.Stage is { } outcome) return new(outcome, ruling.Basis);
         var suspected = false;
         var bystander = ReportRules.Bystander(ruling);
         var unnamed = !SentenceText.MentionsAnyName(news, names);
-        (LegalStage Stage, string? Basis) last = (LegalStage.Unknown, null);
-        foreach (var (start, length) in SentenceText.Spans(news, 0, news.Length, SentenceText.SentenceEnds))
+        var last = new StageReading(LegalStage.Unknown, null);
+        foreach (var text in SentenceText.Sentences(news))
         {
-            var sentence = ReportForm.Scope(news, start, length, names, bystander);
+            var sentence = ReportForm.Scope(text, names, bystander);
             suspected |= ReportRules.SaysSuspected(sentence);
-            last = LastTransition(news, start, length, names, new(sentence, bystander, unnamed), last);
+            last = LastTransition(new(sentence, bystander, unnamed), names, last);
         }
-        return ReportRules.Closing(ruling, last.Stage, last.Basis, bystander, suspected, news, names);
+        return ReportRules.Closing(last, !bystander && (suspected || unnamed), news);
     }
 
     private readonly record struct SentenceContext(SentenceScope Sentence, bool Bystander, bool Unnamed);
 
-    private static (LegalStage Stage, string? Basis) LastTransition(string news, int start, int length, IReadOnlyList<string> names,
-        SentenceContext context, (LegalStage Stage, string? Basis) last)
+    private static StageReading LastTransition(SentenceContext context, IReadOnlyList<string> names, StageReading last)
     {
         var other = false;
-        foreach (var (clause, written) in ReportForm.Clauses(news, start, length))
+        foreach (var (clause, written) in ReportForm.Clauses(context.Sentence.Text))
         {
             var mine = SentenceText.MentionsAnyName(clause, names);
             other = !mine && (other || ReportForm.OpensOnOther(written));
             var scope = new ClauseScope(clause, mine, context.Sentence, context.Bystander, other, context.Unnamed);
-            last = DecisionList.FirstOf(Transitions, scope) is { } next ? (next.Stage, next.Code) : last;
+            last = DecisionList.FirstOf(Transitions, scope) is { } next ? new(next.Stage, next.Code) : last;
         }
         return last;
     }

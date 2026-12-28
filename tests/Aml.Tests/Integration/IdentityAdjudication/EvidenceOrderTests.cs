@@ -90,32 +90,45 @@ public class EvidenceOrderTests
         _ => 3,
     };
 
-    private static IdentityResult Decide(Pair c)
+    private static IdentityResult Decide(Pair c) => IdentityDecisionPolicy.Decide(Subject(c), Profile(c), News(c), new DateOnly(2026, 12, 3));
+
+    private static string ProfileName(Pair c) => c.Name switch { 0 => "張文華", 1 => "張文樺", _ => "李大明" };
+
+    private static Document Numbered(Pair c, bool own) =>
+        c.DocumentType == "PASSPORT" ? new("PASSPORT", own ? "P1234567" : "P7654321", "TW") : new("TW_NATIONAL_ID", own ? "A123456789" : "A124556788");
+
+    private static IReadOnlyList<PartialDate> Births(Pair c) => c.ProfileBirth switch
     {
-        var name = c.Name switch { 0 => "張文華", 1 => "張文樺", _ => "李大明" };
-        var passport = c.DocumentType == "PASSPORT";
-        Document Numbered(bool own) => passport ? new("PASSPORT", own ? "P1234567" : "P7654321", "TW") : new("TW_NATIONAL_ID", own ? "A123456789" : "A124556788");
+        0 => [new(1980, 5, 20)],
+        2 => [new(1950, 3, 4)],
+        3 => [new(1979, 5, 20)],
+        4 => [new(1980, 1, 1)],
+        5 => [new(1980, 5, 20), new(1950, 3, 4)],
+        _ => [],
+    };
+
+    private static ScreenedSubject Subject(Pair c)
+    {
         PartialDate? customerBirth = c.CustomerBirth switch { CustomerBirth.Full => new(1980, 5, 20), CustomerBirth.YearOnly => new(1980), _ => null };
-        IReadOnlyList<PartialDate> births = c.ProfileBirth switch
-        {
-            0 => [new(1980, 5, 20)],
-            2 => [new(1950, 3, 4)],
-            3 => [new(1979, 5, 20)],
-            4 => [new(1980, 1, 1)],
-            5 => [new(1980, 5, 20), new(1950, 3, 4)],
-            _ => [],
-        };
-        var s = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, customerBirth, ["TW"], Numbered(own: true), null, null, null, [], []);
+        return new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, customerBirth, ["TW"], Numbered(c, own: true), null, null, null, [], []);
+    }
+
+    private static SourceProfile Profile(Pair c)
+    {
+        var name = ProfileName(c);
         var notes = $"{name} was born on 12 March 1950.";
-        var p = new SourceProfile(ProfileKey.Of("DJ:1"), c.Gender switch { 0 => Gender.Male, 2 => Gender.Female, _ => null }, [name], births,
+        return new SourceProfile(ProfileKey.Of("DJ:1"), c.Gender switch { 0 => Gender.Male, 2 => Gender.Female, _ => null }, [name], Births(c),
             c.Nationality switch { 0 => ["TW"], 2 => ["JP"], _ => [] }, [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [],
-            c.Document == 1 ? null : [Numbered(own: c.Document == 0)],
+            c.Document == 1 ? null : [Numbered(c, own: c.Document == 0)],
             DateOfDeath: c.Beside == Beside.DeathFlagAgainstDate ? new PartialDate(2010, 1, 2) : null, Deceased: c.Beside == Beside.DeathFlagAgainstDate ? false : null,
             Notes: c.Beside != Beside.NotesBirthFar ? null : new ProfileNotes($"Last Reviewed Date: 14-Sep-2026 Profile: {notes}", "名單資料_1.txt:20",
                 [new ProfileNotePart("Last Reviewed Date", "14-Sep-2026"), new ProfileNotePart("Profile", notes)]));
+    }
+
+    private static IReadOnlyList<NewsItem> News(Pair c)
+    {
         string?[] stated = [c.NewsAge switch { 0 => "39歲", 2 => "69歲", _ => null }, c.Beside switch { Beside.NewsBirthFar => "1950年3月4日生", Beside.NewsBirthAgrees => "1980年5月20日生", _ => null }];
         var text = string.Join("，", stated.OfType<string>());
-        IReadOnlyList<NewsItem> news = text.Length == 0 ? [] : [new NewsItem(new("1"), "DOC1", "標題", "某報", new PartialDate(2020, 1, 1), $"{name}（{text}）涉嫌詐欺。")];
-        return IdentityDecisionPolicy.Decide(s, p, news, new DateOnly(2026, 12, 3));
+        return text.Length == 0 ? [] : [new NewsItem(new("1"), "DOC1", "標題", "某報", new PartialDate(2020, 1, 1), $"{ProfileName(c)}（{text}）涉嫌詐欺。")];
     }
 }

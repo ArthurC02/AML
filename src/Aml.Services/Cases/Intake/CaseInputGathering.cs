@@ -41,7 +41,7 @@ public sealed class CaseInputGathering(IPublicDocuments documents, ListService l
 
     public async Task<BatchItemRequest> SearchedAsync(BatchItemRequest item, CancellationToken ct)
     {
-        if (!item.SearchList || ReadOrNull(item.Files) is not { } input) return item;
+        if (!item.SearchList || caseFiles.ReadOrNull(item.Files) is not { } input) return item;
         caseFiles.RequireFilesOfTableRows(input, item.Files.Keys);
         var found = await CaseListSearch.FilesAsync(lists, input.Subject, item.Files.Keys, ct).ConfigureAwait(false);
         var searched = item.With(found);
@@ -49,17 +49,5 @@ public sealed class CaseInputGathering(IPublicDocuments documents, ListService l
         return searched;
     }
 
-    public IReadOnlyList<string> ProfileNewsUrls(BatchItemRequest item) => ReadOrNull(item.Files)?.ProfileNewsUrls() ?? [];
-
-    private CaseInput? ReadOrNull(IReadOnlyDictionary<string, string> files)
-    {
-        try
-        {
-            return caseFiles.Read(files);
-        }
-        catch (CaseInputException)
-        {
-            return null;
-        }
-    }
+    public IReadOnlyList<string> ProfileNewsUrls(BatchItemRequest item) => caseFiles.ReadOrNull(item.Files)?.ProfileNewsUrls() ?? [];
 }

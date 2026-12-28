@@ -50,6 +50,10 @@ public sealed class PairedEvidenceReadingTests
         Assert.Equal((subjectCalls, castCalls), (models.CallsTo(Subject), models.CallsTo(Cast)));
     }
 
+    [Fact]
+    public void A_reader_that_gives_no_number_adds_no_paired_event() =>
+        Assert.Empty(Steps(Read(Arrested, Model(Models(float.NaN, BelowBar), Answered)), "張文華"));
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -59,7 +63,7 @@ public sealed class PairedEvidenceReadingTests
         var roster = Roster(Arrested, [Suspect("張文華")], [new Question(0, "張文華", Arrested, false, false)], [Answer("Arrest", .3f)])
             with
         { Tagged = [.. Enumerable.Range(0, 3601).Select(i => $"N{i}")] };
-        var listed = new EventAnswers.ListedEvents(new() { [(NewsEventType.Bail, NewsCertainty.Stated)] = (.9, Arrested) });
+        var listed = new EventAnswers.ListedEvents(new() { [new(NewsEventType.Bail, NewsCertainty.Stated)] = new(.9, Arrested) });
 
         var evidence = new PairedEvidenceReading(roster, [], Model(models)).Evidence([listed]);
         PairedEvidenceReading.Settle([listed], [0], new SubjectEvidence(0, [0], evidence).Decided());

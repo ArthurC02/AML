@@ -35,22 +35,10 @@ public sealed class CaseAnalysisJob(CaseService cases, ICaseInputFiles caseFiles
     {
         if (JobPayload.Read<BatchItemRequest>(attempt.Payload) is not { SubjectRef: not null, TriggerEventId: not null, Files: not null } item)
             return new JobOutcome.DeadLetter(JobOutcome.InvalidPayload);
-        if (Read(item.Files) is not { } input) return new JobOutcome.DeadLetter(InvalidInput);
+        if (caseFiles.ReadOrNull(item.Files) is not { } input) return new JobOutcome.DeadLetter(InvalidInput);
         var asked = new NewCase(new CaseId(attempt.JobId.Value), item.SubjectRef, new TriggerEventId(item.TriggerEventId));
         var (record, _) = await cases.CreateOrGetAsync(asked, new(input, item.Files), attempt, ct).ConfigureAwait(false);
         return new JobOutcome.Done(record.CaseId, record.CurrentRevision);
-    }
-
-    private CaseInput? Read(IReadOnlyDictionary<string, string> files)
-    {
-        try
-        {
-            return caseFiles.Read(files);
-        }
-        catch (CaseInputException)
-        {
-            return null;
-        }
     }
 
     public JobOutcome? Outcome(Exception e) => e is StageAnswerMissingException ? new JobOutcome.Retry(StageAnswerMissingException.Code) : null;

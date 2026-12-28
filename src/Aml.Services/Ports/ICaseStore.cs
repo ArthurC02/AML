@@ -16,11 +16,11 @@ public interface ICaseStore
 
     Task<IReadOnlyList<RevisionLine>> RevisionsAsync(CaseId caseId, CancellationToken ct);
 
-    Task<IReadOnlyList<CaseRecord>> SearchAsync(CaseQuery query, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct);
+    Task<IReadOnlyList<CaseRecord>> SearchAsync(CaseQuery query, PageAsked page, CancellationToken ct);
 
     Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(CaseId caseId, CancellationToken ct);
 }
 
-public sealed record RevisionInput(IReadOnlyDictionary<string, string>? Files, NewJob? Next = null);
+public sealed record RevisionInput(IReadOnlyDictionary<string, string> Files, NewJob? Next = null);
 
 public sealed record CaseQuery(string? SubjectRef, TriggerEventId? TriggerEventId);

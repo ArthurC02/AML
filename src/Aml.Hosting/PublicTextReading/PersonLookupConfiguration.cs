@@ -1,5 +1,3 @@
-using Aml.Core.PublicTextReading.Lookups;
-using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.PublicTextReading.GoogleCloud.Facts;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Lookups;
@@ -9,76 +7,27 @@ using Microsoft.Extensions.Logging;
 
 namespace Aml.Hosting.PublicTextReading;
 
-public static class PersonLookupConfiguration
+public static partial class PersonLookupConfiguration
 {
     public static void AddPersonLookup(this IServiceCollection services, IConfiguration configuration)
     {
         var section = configuration.GetSection("GoogleCloud");
         services.AddSingleton(FactStoreSettings.Read(section["Project"], section["Dataset"], section["Location"]));
         services.AddSingleton<PersonIndex>();
-        services.AddSingleton<IPersonIndex, FreshPersonIndex>();
+        services.AddSingleton<IPersonIndex>(sp =>
+            ActivatorUtilities.CreateInstance<FreshPersonIndex>(sp, ObserveReads(sp.GetRequiredService<ILogger<FreshPersonIndex>>())));
         services.AddSingleton<PersonLookup>();
     }
-}
 
-[method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected services: the index, the collection's progress, clock and log")]
-public sealed partial class FreshPersonIndex(PersonIndex table, IJudgmentProgress collection, TimeProvider clock, ILogger<FreshPersonIndex> log) : IPersonIndex, IDisposable
-{
-    private sealed record Read(KeyedDocuments Documents, DateTimeOffset At, JudgmentCoverage? Judgments);
-
-    public static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(5);
-
-    public static readonly TimeSpan Limit = TimeSpan.FromSeconds(60);
-
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private Task<Read>? _read;
-    private DateTimeOffset _readAt;
-
-    public async Task<FoundPages> FindAsync(IReadOnlyList<string> keys, IReadOnlyCollection<DocumentSource> sources, CancellationToken ct)
+    public static Action<KeyedDocuments?, Exception?> ObserveReads(ILogger logger) => (read, failure) =>
     {
-        var (documents, at, judgments) = await Current().WaitAsync(ct).ConfigureAwait(false);
-        return new(documents.Find(keys, sources), documents.Skipped == 0, at, judgments);
-    }
-
-    private Task<Read> Current()
-    {
-        _gate.Wait();
-        try
-        {
-            var now = clock.GetUtcNow();
-            (_read, _readAt) = _read is { } read && StillServes(read, now) ? (read, _readAt) : (Task.Run(() => ReadAsync(now)), now);
-            return _read;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
-
-    private bool StillServes(Task<Read> read, DateTimeOffset now) => now - _readAt <= (read.IsCompleted ? MaxAge : Limit) && !read.IsFaulted;
-
-    private async Task<Read> ReadAsync(DateTimeOffset at)
-    {
-        using var limit = new CancellationTokenSource(Limit, clock);
-        try
-        {
-            var (progress, _) = await collection.ReadAsync(limit.Token).ConfigureAwait(false);
-            var documents = await table.ReadAsync(limit.Token).ConfigureAwait(false);
-            WasRead(documents.Skipped == 0 ? LogLevel.Information : LogLevel.Warning, documents.Rows, documents.Skipped);
-            return new(documents, at, progress?.Covered);
-        }
-        catch (Exception e)
-        {
-            NotRead(e);
-            throw new PersonIndexUnavailableException(e);
-        }
-    }
-
-    public void Dispose() => _gate.Dispose();
+        if (read is null) NotRead(logger, failure);
+        else WasRead(logger, read.Skipped == 0 ? LogLevel.Information : LogLevel.Warning, read.Rows, read.Skipped);
+    };
 
     [LoggerMessage(Message = "Person index read: {Rows} rows, {Skipped} skipped that could not be read")]
-    private partial void WasRead(LogLevel level, int rows, int skipped);
+    private static partial void WasRead(ILogger logger, LogLevel level, int rows, int skipped);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Person index not read")]
-    private partial void NotRead(Exception e);
+    private static partial void NotRead(ILogger logger, Exception? failure);
 }

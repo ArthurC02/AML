@@ -13,9 +13,9 @@ internal static partial class FsTrain
 
     internal static async Task CheckReleasedSet(CancellationToken token)
     {
-        await CheckSet(FsFit.Version, "8a7040df721b5c1bea12fbea1f29a5317f4177147f65230728f1ffcf1b66c322", null, token);
+        await CheckSet(FsFit.Version, "2067f668fc36fda26c64e5eb0af4853bb8e8cd262794646e6bd5bbcf9a3f1278", null, token);
         var text = FsTextSettings.Load(FsTextSettings.DefaultPath);
-        await CheckSet("fs-synthetic-2", "56861a0aebec284801e24170e9f07ecdbd45882600e94018548c7c6df7cd79ae",
+        await CheckSet("fs-synthetic-2", "1d750b6a28ab2b65f6a876cc18753bb8002a9e50cbe196536a176aa38ef84ad9",
             FsTextWorld.For(401, text, text.Errors.Settings[text.Errors.Deliver], new()), token);
     }
 

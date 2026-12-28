@@ -48,6 +48,7 @@ Decisions, MATCH of a person:
   - *The trained weights are the default* (user, 2026-12-03, after two training rounds, [FS-SYNTHETIC-1](../tools/Aml.MatchEval/FS-SYNTHETIC-1.md) and [FS-SYNTHETIC-2](../tools/Aml.MatchEval/FS-SYNTHETIC-2.md)). The set in force is `fs-synthetic-2-t1`, with MATCH at 23.61 or above by the ruling of 2026-12-06; the requester's method is one bit beyond the worst wrong pair seen in any measured set ([thresholds](plan/poc-delivery-plan.md#match-weight-thresholds)).
   - *The lower threshold, −7.07, is withheld by the requester*: behind the guard that closes a NO_MATCH resting on one document (`FS_WEIGHT_NEGATIVES_ONE_DOCUMENT`) it concluded none of the measured pairs, and a document id is not an origin, so excerpts or an update of one report, or two reports about the same namesake, split the stated facts across ids and pass the guard ([open questions](plan/open-questions.md#technology-governance)).
   - *Everything that is a judgment is a parameter* (user: 「記得盡可能參數化」); only the structure and the guards that reuse the product's own rules stay code. A parameter may move a judgment within safe bounds only, since a wrong conclusion costs far more than a REVIEW: validation refuses any value that removes a guard or lets weaker evidence conclude than the documented rule ([safe bounds](domain/identity-rules.md#safe-bounds-of-the-parameter-set)).
+  - *Six settings are fixed rules again* (user, 2026-12-28: 「同意」 to deleting them), an exception to the line above: name statistics as u, the several-dates factor, a near name's distance, the far name taking the near name's term, the restatement families, and MEDIUM support blocking a NO_MATCH. Nobody had set them; they keep their defaults, so no pair is decided differently (a second model family found the same), and a file that names one is refused.
 
 Decisions, legal persons and other records:
 
@@ -182,7 +183,7 @@ Decisions:
 | Use | Condition |
 |---|---|
 | Integration | typed records with published JSON Schemas; every field described; every emitted code in the code catalog |
-| Calibration, monitoring | fact tables (`case_alert`, `alert_evidence`, `alert_reason`) written with the JSON in one transaction rebuild every Golden decision; `analysis_quality` per revision |
+| Calibration, monitoring | the JSON of `case_analysis` holds every alert with its evidence and reason codes, and `analysis_quality` the counts of each revision; three fact tables that only repeated the JSON, read by nothing, were deleted (user, 2026-12-28) |
 | Audit | each revision's lineage names only what ran ([lineage](domain/case-and-explanation.md#lineage)); of the models, the news models record a version (`newsModelVersion`), and the language model its name and prompt with each reading, the second look's included (`stageReaders[].version`); the stage classifier and the embedding record none |
 | Minimization | `x-sensitivity` (`PERSONAL`, `IDENTIFIER`) on schema fields |
 

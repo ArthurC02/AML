@@ -87,7 +87,7 @@ public sealed class PlatformBatchRetryTests : IAsyncDisposable
             i => (string?)i["status"] is "SUCCEEDED" or "DEAD_LETTER", "the batch item to finish", ct);
 
         Assert.Equal(("SUCCEEDED", 2, 1), ((string?)item["status"], (int)item["attemptCount"]!, (int?)item["analysisRevision"]));
-        var stored = Assert.Single(await split.Services.GetRequiredService<ICaseStore>().SearchAsync(new CaseQuery("s-batch-retry", new TriggerEventId("evt-split")), null, 10, ct));
+        var stored = Assert.Single(await split.Services.GetRequiredService<ICaseStore>().SearchAsync(new CaseQuery("s-batch-retry", new TriggerEventId("evt-split")), new(10), ct));
         Assert.Equal(((string?)item["caseId"], 1), (stored.CaseId.ToString(), stored.CurrentRevision));
     }
 }

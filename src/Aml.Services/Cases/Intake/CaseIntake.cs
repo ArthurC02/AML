@@ -33,11 +33,7 @@ public sealed class CaseIntake(CaseInputGathering gathering, IPublicDocuments do
         [.. (documentIds ?? []).Select(DocumentId.Parse).ExceptBy(files, DocumentSnapshots.FileName)];
 
     private async Task<CaseSummary> SummaryAsync(CaseId caseId, CaseInput? analysed, CancellationToken ct) =>
-        (await stored.GetSummaryAsync(caseId, ct).ConfigureAwait(false))! with
-        {
-            PageUrls = analysed?.DocumentOutcomes() is { } outcomes ? PageUrlCounts.Of(outcomes) : null,
-            DocumentPinning = await caseDocuments.JobAsync(caseId, ct).ConfigureAwait(false),
-        };
+        (await stored.GetSummaryAsync(caseId, ct).ConfigureAwait(false))! with { PageUrls = analysed?.DocumentOutcomes() is { } outcomes ? PageUrlCounts.Of(outcomes) : null };
 
     public async Task<(CaseSummary? Summary, DocumentsRefused? Refused)> ReanalyzeAsync(CaseId caseId, CaseUpload upload, CancellationToken ct)
     {

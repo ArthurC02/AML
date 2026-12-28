@@ -105,8 +105,6 @@ public sealed record DocumentPerson(
 
 public enum PersonReadBy { RuleRead, ModelRead }
 
-public sealed record DocumentMention(int At, int Length);
-
 public sealed record DocumentIdentifier(NewsIdentifierKind Kind, string? Text, string? Number, int? At);
 
 public sealed record DocumentEvent(NewsEvent Event, int? At);
@@ -133,19 +131,20 @@ public static class DocumentReadings
         var located = events.ConvertAll(e => new DocumentEvent(e.Event, e.At));
         var found = people.Select(p => new FoundPerson(p.Person.Name, p.Mentions, p.Person.Roles, p.Person.Party, p.Person.Identifiers,
                 [.. located.Where(e => e.Event.Actor == p.Person.Name)], PersonReadBy.RuleRead))
-            .Concat(ModelPersons(text, readout, people.Select(p => p.Mentions)));
+            .Concat(ModelPersons(news.Text, readout, people.Select(p => p.Mentions)));
         return new(document with { Text = text }, [.. found], located, readout);
     }
 
-    private static List<FoundPerson> ModelPersons(string text, NewsModelReadout? readout, IEnumerable<IEnumerable<(int At, int Length)>> ruleMentions)
+    private static List<FoundPerson> ModelPersons(WrittenText text, NewsModelReadout? readout, IEnumerable<IEnumerable<DocumentMention>> ruleMentions)
     {
         var taken = ruleMentions.SelectMany(s => s).ToList();
+        var bylines = NewsNames.Bylines(text.Read);
         var entities = (readout?.Entities ?? []).Where(e => !e.Organisation).ToList();
-        var spansOf = new List<(int At, int Length)>[entities.Count];
-        var modelTaken = new List<(int At, int Length)>();
+        var spansOf = new List<DocumentMention>[entities.Count];
+        var modelTaken = new List<DocumentMention>();
         foreach (var i in Enumerable.Range(0, entities.Count).OrderByDescending(i => entities[i].OtherForms.Append(entities[i].Name).Max(f => f.Length)))
         {
-            var places = Places(text, [entities[i].Name, .. entities[i].OtherForms]);
+            var places = Places(text.Written, [entities[i].Name, .. entities[i].OtherForms]).FindAll(place => !bylines.Exists(b => Overlaps(b, place)));
             spansOf[i] = places.Exists(place => taken.Exists(t => Overlaps(t, place))) ? [] : Free(places, modelTaken);
             modelTaken.AddRange(spansOf[i]);
         }
@@ -153,15 +152,15 @@ public static class DocumentReadings
             .Select(i => new FoundPerson(entities[i].Name, spansOf[i], [], entities[i].Party, entities[i].Identifiers, [], PersonReadBy.ModelRead))];
     }
 
-    private static bool Overlaps((int At, int Length) a, (int At, int Length) b) => a.At < b.At + b.Length && b.At < a.At + a.Length;
+    private static bool Overlaps(DocumentMention a, DocumentMention b) => a.At < b.At + b.Length && b.At < a.At + a.Length;
 
-    private static List<(int At, int Length)> Places(string text, IEnumerable<string> forms) =>
+    private static List<DocumentMention> Places(string text, IEnumerable<string> forms) =>
         forms.Where(f => f.Length > 0).Distinct(StringComparer.Ordinal).OrderByDescending(f => f.Length)
-            .SelectMany(form => SentenceText.Occurrences(text, form, StringComparison.Ordinal).Take(FoundPerson.MaxOccurrences), (form, at) => (At: at, form.Length)).ToList();
+            .SelectMany(form => SentenceText.Occurrences(text, form, StringComparison.Ordinal).Take(FoundPerson.MaxOccurrences), (form, at) => new DocumentMention(at, form.Length)).ToList();
 
-    private static List<(int At, int Length)> Free(List<(int At, int Length)> places, List<(int At, int Length)> taken)
+    private static List<DocumentMention> Free(List<DocumentMention> places, List<DocumentMention> taken)
     {
-        var free = new List<(int At, int Length)>();
+        var free = new List<DocumentMention>();
         foreach (var place in places.Where(p => !taken.Exists(t => Overlaps(t, p)) && !free.Exists(f => Overlaps(f, p)))) free.Add(place);
         return [.. free.OrderBy(f => f.At)];
     }

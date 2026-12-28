@@ -14,15 +14,6 @@ public sealed record AnalysisQuality(
     [property: Description("無法評估的名單數")] int NotEvaluatedProfiles,
     [property: Description("資料品質 finding 依代碼計數（每個警示計一次）")] IReadOnlyDictionary<string, int> FindingCounts)
 {
-    [Description("無資料率；沒有比對格時為 null")]
-    public double? MissingRate => Rate(MissingCells);
-
-    [Description("無法判定率；沒有比對格時為 null")]
-    public double? UncertainRate => Rate(UncertainCells);
-
-    [Description("不一致率；沒有比對格時為 null")]
-    public double? ConflictRate => Rate(ConflictCells);
-
     public static AnalysisQuality Of(IReadOnlyList<AlertExplanation> alerts, IEnumerable<Finding> subjectFindings, int notEvaluated)
     {
         var cells = alerts.SelectMany(alert => alert.Comparison).ToList();
@@ -33,8 +24,6 @@ public sealed record AnalysisQuality(
         var findings = CountAlertsPerFindingKey(FindingsPerAlert(alerts, subjectFindings));
         return new AnalysisQuality(alerts.Count, cells.Count, missing, uncertain, conflict, notEvaluated, findings);
     }
-
-    private double? Rate(int cells) => ComparisonCells == 0 ? null : (double)cells / ComparisonCells;
 
     private static IEnumerable<IReadOnlyList<string>> FindingsPerAlert(IReadOnlyList<AlertExplanation> alerts, IEnumerable<Finding> subjectFindings) =>
         alerts.Count == 0 ? [subjectFindings.Select(f => f.ToString()).ToList()] : alerts.Select(alert => alert.DataQualityFindings);

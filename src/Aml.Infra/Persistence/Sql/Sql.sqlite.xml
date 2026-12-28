@@ -139,32 +139,6 @@
       ]]></sql>
     </statement>
 
-    <statement id="Case.InsertAlert" kind="Insert">
-      <description>Queryable facts of one alert.</description>
-      <sql><![CDATA[
-        INSERT INTO case_alert (case_id, revision, alert_number, profile_id, condition_types, legal_stage, identity_decision,
-                              stage3_row, hard_conflict, pair_result, review_priority)
-        VALUES (@caseId, @revision, @alertNumber, @profileId, @conditionTypes, @legalStage, @identityDecision,
-                @stage3Row, @hardConflict, @pairResult, @reviewPriority)
-      ]]></sql>
-    </statement>
-
-    <statement id="Case.InsertEvidence" kind="Insert">
-      <description>One evidence group of one alert.</description>
-      <sql><![CDATA[
-        INSERT INTO alert_evidence (case_id, revision, alert_number, evidence_group, direction, comparison_status, strength, detail_code)
-        VALUES (@caseId, @revision, @alertNumber, @evidenceGroup, @direction, @comparisonStatus, @strength, @detailCode)
-      ]]></sql>
-    </statement>
-
-    <statement id="Case.InsertReason" kind="Insert">
-      <description>One reason code of one alert, in emitted order.</description>
-      <sql><![CDATA[
-        INSERT INTO alert_reason (case_id, revision, alert_number, reason_kind, seq, reason_code)
-        VALUES (@caseId, @revision, @alertNumber, @reasonKind, @seq, @reasonCode)
-      ]]></sql>
-    </statement>
-
     <statement id="Case.InsertInput" kind="Insert">
       <description>Store the input files of one analysis revision.</description>
       <sql><![CDATA[

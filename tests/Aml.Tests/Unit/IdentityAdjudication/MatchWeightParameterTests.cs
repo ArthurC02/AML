@@ -9,9 +9,6 @@ namespace Aml.Tests.Unit.IdentityAdjudication;
 [Unit(typeof(FellegiSunterParameters))]
 public class MatchWeightParameterTests
 {
-    private const string Families = "Facts must hold exactly one fact per family, gender [GENDER, STATED_GENDER] and birth "
-        + "[DATE_OF_BIRTH, STATED_BIRTH_DATE, STATED_AGE], each with all of its groups and no other, the structured group first; "
-        + "only the order of the stated groups may change.";
     private const string NoLevel = "A Fellegi-Sunter parameter set with a threshold needs at least one level: with every level unweighted the rule would be its guards alone.";
     private const string NotASet = "Not a Fellegi-Sunter parameter set: ";
     private const string FarAboveNear = "Fellegi-Sunter level NAME:PARTIAL_FAR may not weigh more toward a match than NAME:PARTIAL_NEAR (a farther name is no better agreement), not m 0.9, u 0.1 beside ";
@@ -27,20 +24,14 @@ public class MatchWeightParameterTests
     {
         var everyField = Set with
         {
-            NameFrequencyAsU = false,
             MinimumNegativeGroups = 3,
             InformativeNegativeWeight = -2,
-            NoMatchBlockingSupport = Strength.Low,
             MatchSupportStrength = Strength.Unique,
             DiscriminatingGroups = [EvidenceGroup.Document, DateOfBirth],
-            Facts = [[EvidenceGroup.Gender, StatedGender], [DateOfBirth, StatedAge, StatedBirthDate]],
-            SeveralDatesFactor = false,
-            NearNameEditDistance = 2,
-            FarNameTakesNearWeight = false,
         };
         Assert.All([Set, everyField, FellegiSunterParameters.Default], set => Assert.Equal(set.ToJson(), FellegiSunterParameters.FromJson(set.ToJson()).ToJson()));
-        Assert.Contains("\"noMatchBlockingSupport\": \"LOW\"", everyField.ToJson(), StringComparison.Ordinal);
-        Assert.Contains("\"STATED_GENDER\"", everyField.ToJson(), StringComparison.Ordinal);
+        Assert.Contains("\"matchSupportStrength\": \"UNIQUE\"", everyField.ToJson(), StringComparison.Ordinal);
+        Assert.Contains("\"DATE_OF_BIRTH\"", everyField.ToJson(), StringComparison.Ordinal);
     }
 
     public static TheoryData<string, FellegiSunterParameters> PartialFiles()
@@ -49,7 +40,7 @@ public class MatchWeightParameterTests
         return new()
         {
             { """{"version":"bank"}""", code },
-            { """{"version":"bank","nearNameEditDistance":2,"noMatchAtOrBelow":-8}""", code with { NearNameEditDistance = 2, NoMatchAtOrBelow = -8 } },
+            { """{"version":"bank","minimumNegativeGroups":3,"noMatchAtOrBelow":-8}""", code with { MinimumNegativeGroups = 3, NoMatchAtOrBelow = -8 } },
             { """{"version":"bank","levels":{"NAME:EXACT":{"m":0.8,"u":0.0125}}}""", code with { Levels = Levels("NAME:EXACT", 0.8, 0.0125) } },
             { """{"version":"bank","matchAtOrAbove":30}""", code with { MatchAtOrAbove = 30 } },
             { """{"version":"bank","noMatchAtOrBelow":-7.07,"matchAtOrAbove":null}""", code with { NoMatchAtOrBelow = -7.07, MatchAtOrAbove = null } },
@@ -84,22 +75,11 @@ public class MatchWeightParameterTests
     [InlineData("null", "Not a Fellegi-Sunter parameter set: the file is empty.")]
     [InlineData("""{"version":"v","levels":null}""", "The Fellegi-Sunter parameter set has no levels: 'levels' is null; give an object of GROUP:LEVEL to { m, u }.")]
     [InlineData("""{"version":"v","levels":{"NAME:EXACT":null}}""", "Fellegi-Sunter level NAME:EXACT is null; give { \"m\": ..., \"u\": ... }.")]
-    [InlineData("""{"version":"t","noMatchBlockingSupport":"UNIQUE"}""", "NoMatchBlockingSupport must be NONE, LOW, MEDIUM or HIGH (strong support always blocks a NO_MATCH), not UNIQUE.")]
     [InlineData("""{"version":"t","matchSupportStrength":"MEDIUM"}""", "MatchSupportStrength must be HIGH or UNIQUE (a MATCH needs direct evidence), not MEDIUM.")]
     [InlineData("""{"version":"t","discriminatingGroups":["DOCUMENT","STATED_BIRTH_DATE"]}""", "DiscriminatingGroups cannot hold STATED_BIRTH_DATE: what news states is supplementary and never concludes a MATCH.")]
     [InlineData("""{"version":"t","discriminatingGroups":[]}""", "DiscriminatingGroups must name at least one evidence group.")]
     [InlineData("""{"version":"t","discriminatingGroups":null}""", "DiscriminatingGroups must name at least one evidence group.")]
     [InlineData("""{"version":"t","discriminatingGroups":["DOCUMENT","NAME"]}""", "DiscriminatingGroups cannot hold NAME: the name, gender and nationality alone never conclude.")]
-    [InlineData("""{"version":"t","facts":null}""", Families)]
-    [InlineData("""{"version":"t","facts":[["GENDER","STATED_GENDER"]]}""", Families)]
-    [InlineData("""{"version":"t","facts":[["NATIONALITY","DATE_OF_BIRTH"],["GENDER","STATED_GENDER"]]}""", Families)]
-    [InlineData("""{"version":"t","facts":[["GENDER","STATED_GENDER"],["DATE_OF_BIRTH","STATED_AGE"]]}""", Families)]
-    [InlineData("""{"version":"t","facts":[["GENDER","STATED_GENDER"],["DATE_OF_BIRTH","STATED_BIRTH_DATE","STATED_AGE","NATIONALITY"]]}""", Families)]
-    [InlineData("""{"version":"t","facts":[["STATED_GENDER","GENDER"],["DATE_OF_BIRTH","STATED_BIRTH_DATE","STATED_AGE"]]}""", Families)]
-    [InlineData("""{"version":"t","facts":[["GENDER","STATED_GENDER"],["GENDER","STATED_GENDER"]]}""", Families)]
-    [InlineData("""{"version":"t","facts":[["GENDER","GENDER"],["DATE_OF_BIRTH","STATED_BIRTH_DATE","STATED_AGE"]]}""", Families)]
-    [InlineData("""{"version":"t","nearNameEditDistance":-1}""", "NearNameEditDistance must be from 0 to 2, not -1.")]
-    [InlineData("""{"version":"t","nearNameEditDistance":3}""", "NearNameEditDistance must be from 0 to 2, not 3.")]
     public void A_parameter_set_that_cannot_work_is_refused_with_what_is_wrong(string json, string message) => Assert.Equal(message, FileRefusal(json));
 
     [Theory]
@@ -109,10 +89,9 @@ public class MatchWeightParameterTests
     [InlineData("""{"version":"v","levels":[]}""", NotASet, "Path: $.levels")]
     [InlineData("""{"version":"v","matchSupportStrength":3}""", NotASet, "Path: $.matchSupportStrength")]
     [InlineData("""{"version":"v","matchSupportStrength":"HIGH, UNIQUE"}""", NotASet, "Path: $.matchSupportStrength")]
-    [InlineData("""{"version":"v","noMatchBlockingSupport":"medium"}""", NotASet, "Path: $.noMatchBlockingSupport")]
+    [InlineData("""{"version":"v","matchSupportStrength":"high"}""", NotASet, "Path: $.matchSupportStrength")]
     [InlineData("""{"version":"v","noMatchAtOrBelow":"NaN"}""", "NoMatchAtOrBelow must be a finite number, not NaN.", "")]
     [InlineData("""{"version":"v","discriminatingGroups":["PASSPORT"]}""", NotASet, "Path: $.discriminatingGroups[0]")]
-    [InlineData("""{"version":"v","facts":[["GENDER","SEX"]]}""", NotASet, "Path: $.facts[0][1]")]
     public void An_unknown_level_or_a_wrong_shape_is_refused_naming_the_key(string json, string start, string names)
     {
         Assert.StartsWith(start, FileRefusal(json), StringComparison.Ordinal);

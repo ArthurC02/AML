@@ -13,7 +13,7 @@ public class StoredCasesTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
 
-    private static readonly StoredCases Stored = new(new Store(), null!, null!);
+    private static readonly StoredCases Stored = new(new Store(), null!, null!, null!);
 
     [Theory]
     [InlineData("effective", 1, null, 2)]
@@ -29,17 +29,6 @@ public class StoredCasesTests
 
         (int, ProfileKey)? expected = read is { } r ? (r, ProfileKey.Of($"DJ:{r}")) : null;
         Assert.Equal(expected, alert is { } h ? (h.Revision, h.Alert.ProfileKey) : null);
-    }
-
-    [Theory]
-    [InlineData("effective", true, 2)]
-    [InlineData("none", true, null)]
-    [InlineData("unknown", false, null)]
-    public async Task A_case_holds_its_effective_revision_s_record(string caseId, bool found, int? effective)
-    {
-        var detail = await Stored.GetDetailAsync(new CaseId(caseId), TestContext.Current.CancellationToken);
-
-        Assert.Equal((found, effective), (detail is not null, detail?.Effective?.Revision));
     }
 
     private sealed class Store : ICaseStore
@@ -68,8 +57,7 @@ public class StoredCasesTests
         public Task<bool> AcceptAnalysisAsync(CaseRecord accepted, AnalysisRecord analysis, RevisionInput input, CancellationToken ct) =>
             throw new NotSupportedException();
         public Task<IReadOnlyList<RevisionLine>> RevisionsAsync(CaseId caseId, CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<CaseRecord>> SearchAsync(CaseQuery query, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct) =>
-            throw new NotSupportedException();
+        public Task<IReadOnlyList<CaseRecord>> SearchAsync(CaseQuery query, PageAsked page, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(CaseId caseId, CancellationToken ct) => throw new NotSupportedException();
     }
 }

@@ -4,7 +4,6 @@ using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 using Aml.Core.PublicTextReading.NewsModels.CrossSentence;
 using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
-using Aml.Core.PublicTextReading.NewsModels.PairedEvidence;
 using static Aml.Tests.Unit.PublicTextReading.ParticipantInputs;
 
 namespace Aml.Tests.Unit.PublicTextReading;
@@ -16,7 +15,7 @@ internal static class PairedEvidenceInputs
     internal const string Subject = nameof(IEventEvidenceModels.SubjectReader), Cast = nameof(IEventEvidenceModels.CastReader);
     internal const float Low = -9f, High = 9f;
 
-    internal static readonly float AtBar = LogitAt(PairedEvidenceRule.Bar);
+    internal static readonly float AtBar = LogitAt(.40f);
     internal static readonly float BelowBar = MathF.BitDecrement(AtBar);
     internal static readonly (string, string, string, float) Answered = ("張文華", "逮捕", "Arrest", .3f);
 

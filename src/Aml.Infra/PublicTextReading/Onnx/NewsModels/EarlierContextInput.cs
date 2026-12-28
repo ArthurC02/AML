@@ -11,8 +11,8 @@ internal static class EarlierContextInput
         if (cut < 2 || ids.Length > MaxQuestion) return null;
         var before = earlier();
         var words = Crop(before.Ids[Array.IndexOf(before.Types, 1L)..^1], Math.Min(MaxEarlier, MaxInput - ids.Length - 1));
-        var open = Array.LastIndexOf(words, EventQuery.MentionOpen);
-        if (open > Array.LastIndexOf(words, EventQuery.MentionClose)) words = words[..open];
+        var open = Array.LastIndexOf(words, BertWordPiece.MentionOpen);
+        if (open > Array.LastIndexOf(words, BertWordPiece.MentionClose)) words = words[..open];
         if (words.Length == 0) return null;
         return ([.. ids.Take(cut).Concat(words).Append(ids[^1]).Concat(ids.Skip(cut)).Select(x => (int)x)], cut + words.Length + 1);
     }
@@ -20,7 +20,7 @@ internal static class EarlierContextInput
     private static long[] Crop(long[] words, int room)
     {
         if (words.Length <= room) return words;
-        var start = Array.IndexOf(words, EventQuery.MentionOpen);
+        var start = Array.IndexOf(words, BertWordPiece.MentionOpen);
         var from = start < 0 ? words.Length - room : Math.Clamp(start - room / 4, 0, words.Length - room);
         return words[from..(from + room)];
     }

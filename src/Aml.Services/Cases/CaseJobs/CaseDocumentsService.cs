@@ -19,7 +19,7 @@ public sealed record CaseDocumentsOptions : DocumentWaits
 }
 
 [method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected stores and services that receive and pin documents")]
-public sealed class CaseDocumentsService(IJobStore jobs, ICaseStore cases, CaseDocumentReanalysis reanalysis, IPublicDocuments documents,
+public sealed class CaseDocumentsService(ICaseStore cases, CaseDocumentReanalysis reanalysis, IPublicDocuments documents,
     CaseDocumentsOptions options, TimeProvider clock) : IJobHandler
 {
     public const string DocumentsPending = "CASE_DOCUMENTS_PENDING";
@@ -62,11 +62,6 @@ public sealed class CaseDocumentsService(IJobStore jobs, ICaseStore cases, CaseD
             return null;
         }
     }
-
-    public async Task<DocumentPinningJob?> JobAsync(CaseId caseId, CancellationToken ct) =>
-        await jobs.GetByKeyAsync(CaseDocumentsJob.IdempotencyKey(caseId), ct).ConfigureAwait(false) is { BatchId: { } batchId, Item: var item }
-            ? new DocumentPinningJob(item.JobId, batchId, EnumCodes.Code(item.Status), item.AnalysisRevision, item.ErrorCode)
-            : null;
 
     public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)
     {

@@ -53,7 +53,7 @@ public abstract class CaseDocumentsTestBase : ServiceTestBase
     }
 
     protected CaseDocumentsService Service(IPublicDocuments documents, ICaseStore? cases = null) =>
-        new(_jobs, cases ?? _cases, new(cases ?? _cases, _caseService, new TxtCaseReader()), documents, new CaseDocumentsOptions { DocumentWait = TimeSpan.Zero }, _clock);
+        new(cases ?? _cases, new(cases ?? _cases, _caseService, new TxtCaseReader()), documents, new CaseDocumentsOptions { DocumentWait = TimeSpan.Zero }, _clock);
 
     protected JobDispatcher Worker(CaseDocumentsService? service = null, IJobStore? queue = null, int maxAttempts = 3) =>
         new(queue ?? _jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock,

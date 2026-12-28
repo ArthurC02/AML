@@ -22,7 +22,7 @@ public sealed class FreshPersonIndexTests : IDisposable
     public FreshPersonIndexTests()
     {
         _logs = LoggerFactory.Create(b => b.AddProvider(_log));
-        _index = new(new PersonIndex(_tables.Api(_clock), FactStoreStub.Settings), _coverage, _clock, _logs.CreateLogger<FreshPersonIndex>());
+        _index = new(new PersonIndex(_tables.Api(_clock), FactStoreStub.Settings), _coverage, _clock, PersonLookupConfiguration.ObserveReads(_logs.CreateLogger<FreshPersonIndex>()));
     }
 
     public void Dispose()

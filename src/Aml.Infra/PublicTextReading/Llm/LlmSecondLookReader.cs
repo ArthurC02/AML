@@ -9,7 +9,6 @@ public sealed class LlmSecondLookReader(LlmChat chat)
 {
     internal static readonly string FactPrompt = LlmChat.LoadPrompt("second-look-prompt.txt");
     internal static readonly string VerifyPrompt = LlmChat.LoadPrompt("second-look-verify-prompt.txt");
-    private static readonly string[] Answers = ["yes", "no", "not_stated"], Subjects = ["yes", "other_person", "no"], Statuses = ["happened", "not_happened"];
 
     public string Version { get; } = $"{chat.Model}:{LlmChat.HashOf(FactPrompt + VerifyPrompt)}";
 
@@ -17,9 +16,6 @@ public sealed class LlmSecondLookReader(LlmChat chat)
         ParseContent(await chat.AskAsync(
             new(FormatPrompt(question), ChatSchema(question.Verify), LlmChat.StandardAnswerTokens, "The language model did not answer the second look in time"),
             timeout, ct).ConfigureAwait(false), question.Verify);
-
-    internal JsonObject Body(SecondLookQuestion question) =>
-        chat.Body(FormatPrompt(question), ChatSchema(question.Verify), LlmChat.StandardAnswerTokens);
 
     private static ChatSchema ChatSchema(bool verify) =>
         new(verify ? "second_look_verification" : "second_look_fact", Schema(verify));
@@ -31,8 +27,8 @@ public sealed class LlmSecondLookReader(LlmChat chat)
     private static JsonObject Schema(bool verify)
     {
         JsonObject properties = verify
-            ? new() { ["subject"] = LlmChat.Choice(Subjects), ["status"] = LlmChat.Choice(Statuses) }
-            : new() { ["answer"] = LlmChat.Choice(Answers) };
+            ? new() { ["subject"] = LlmChat.Choice(SecondLookAnswers.OfSubject), ["status"] = LlmChat.Choice(SecondLookAnswers.OfStatus) }
+            : new() { ["answer"] = LlmChat.Choice(SecondLookAnswers.OfFact) };
         properties["quote"] = new JsonObject { ["type"] = "string" };
         return new()
         {
@@ -60,10 +56,10 @@ public sealed class LlmSecondLookReader(LlmChat chat)
     {
         if (!TryString(root, "quote", out var quote)) return null;
         if (!verify)
-            return TryString(root, "answer", out var answer) && Answers.Contains(answer)
+            return TryString(root, "answer", out var answer) && SecondLookAnswers.OfFact.Contains(answer)
                 ? new SecondLookReply.Fact(answer, quote) : null;
-        return TryString(root, "subject", out var subject) && Subjects.Contains(subject)
-            && TryString(root, "status", out var status) && Statuses.Contains(status)
+        return TryString(root, "subject", out var subject) && SecondLookAnswers.OfSubject.Contains(subject)
+            && TryString(root, "status", out var status) && SecondLookAnswers.OfStatus.Contains(status)
             ? new SecondLookReply.Verification(subject, status, quote) : null;
     }
 

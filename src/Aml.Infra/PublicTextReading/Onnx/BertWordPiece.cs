@@ -5,6 +5,7 @@ namespace Aml.Infra.PublicTextReading.Onnx;
 
 internal sealed class BertWordPiece
 {
+    internal const long MentionOpen = 1, MentionClose = 2;
     private const int MaxWordChars = 100;
     private readonly Dictionary<string, int> vocab;
 

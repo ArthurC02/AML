@@ -79,7 +79,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>, IDispos
 
         var revision = await RevisionAsync(caseId, 1);
         var alert = Assert.Single(revision.NodeAt("result/alerts")!.AsArray());
-        Assert.Equal(("MATCH", "HIT", null, null, "23"),
+        Assert.Equal(("MATCH", "HIT", null, null, "24"),
             (alert.At("identity/decision"), alert.At("pairResult"), alert.At("identity/stage3Row"), alert.At("reviewPriority"), revision.At("result/schemaVersion")));
         Assert.Equal(["DIRECT_DOCUMENT_MATCH", "UNIQUE_IDENTIFIER_AGREEMENT"], alert.Texts("identity/reasonCodes"));
         Assert.Equal(("1", "9"), (revision.At("quality/alerts"), revision.At("quality/comparisonCells")));

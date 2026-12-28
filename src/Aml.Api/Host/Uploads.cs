@@ -1,6 +1,6 @@
 using System.Text;
 using Aml.Hosting.Host;
-using Aml.Infra.SharedKernel.Html;
+using Aml.Infra.SharedKernel;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Aml.Api.Host;

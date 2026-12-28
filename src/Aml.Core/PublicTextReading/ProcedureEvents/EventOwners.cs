@@ -20,22 +20,8 @@ internal sealed class EventOwners(NewsText news, List<Mention> mentions)
     public IEnumerable<Telling> In(NewsSentence sentence)
     {
         Telling? last = null;
-        return sentence.Clauses.SelectMany(c => c.Triggers, (clause, trigger) => last = Told(clause, trigger, last));
+        return sentence.Clauses.SelectMany(c => c.Triggers, (clause, trigger) => last = new(clause, trigger, Owners(clause, trigger, last), clause.Certainty(trigger)));
     }
-
-    private Telling Told(NewsClause clause, EventTrigger trigger, Telling? last)
-    {
-        var (owners, basis) = Owners(clause, trigger, last);
-        return new(clause, trigger, owners, clause.Certainty(trigger), basis);
-    }
-
-    public PersonStanding Standing(Mention person) => _marked[person.At] switch
-    {
-        OwnerForms.Named or OwnerForms.NameGoesOn => PersonStanding.MayOwn,
-        OwnerForms.Bystander => PersonStanding.Bystander,
-        OwnerForms.Unsettled => PersonStanding.Unsettled,
-        _ => PersonStanding.Quoted,
-    };
 
     public NewsActorBlank? Blank(Telling told)
     {
@@ -46,27 +32,27 @@ internal sealed class EventOwners(NewsText news, List<Mention> mentions)
         return impersonal ? NewsActorBlank.NotNamed : NewsActorBlank.Unresolved;
     }
 
-    private (List<Mention> Whose, OwnerBasis Basis) Owners(NewsClause clause, EventTrigger trigger, Telling? last)
+    private List<Mention> Owners(NewsClause clause, EventTrigger trigger, Telling? last)
     {
         var (at, end) = (clause.Start + trigger.At, clause.Start + trigger.End);
-        if (_marked.AsSpan(clause.Start, trigger.At).Contains(OwnerForms.Named)) return (Whose(Before(trigger.Type), clause.Start, at), OwnerBasis.NameBefore);
+        if (_marked.AsSpan(clause.Start, trigger.At).Contains(OwnerForms.Named)) return Whose(Before(trigger.Type), clause.Start, at);
         var after = TakesPerson(trigger.Type) && _marked.AsSpan(end, clause.End - end).Contains(OwnerForms.Named) ? Whose(OwnerForms.Object(), end, clause.End) : [];
-        if (after.Count > 0) return (after, OwnerBasis.NameAfter);
-        if (last is { Owners.Count: 0 } && IsDoneToSomebody(last.Trigger.Type)) return ([], OwnerBasis.StepOfSomebodyUnread);
-        if (!OwnerForms.Subjectless().IsMatch(_marked[clause.Start..at] + OwnerForms.Procedure + _marked[end..clause.End])) return ([], OwnerBasis.NoForm);
+        if (after.Count > 0) return after;
+        if (last is { Owners.Count: 0 } && IsDoneToSomebody(last.Trigger.Type)) return [];
+        if (!OwnerForms.Subjectless().IsMatch(_marked[clause.Start..at] + OwnerForms.Procedure + _marked[end..clause.End])) return [];
         return OwnersBefore(clause, last);
     }
 
-    private (List<Mention> Whose, OwnerBasis Basis) OwnersBefore(NewsClause clause, Telling? last)
+    private List<Mention> OwnersBefore(NewsClause clause, Telling? last)
     {
         var since = last is { Owners.Count: > 0 } ? last.Clause.Start + last.Trigger.End : clause.Sentence.Start;
         var from = Between(since, clause.Start).LastOrDefault() is { } latest ? latest.At + latest.Length : since;
-        if (OwnerForms.SomebodyElse().IsMatch(news.Blanked.AsSpan(from, Math.Max(0, clause.Start - from)))) return ([], OwnerBasis.SomebodyElseBetween);
+        if (OwnerForms.SomebodyElse().IsMatch(news.Blanked.AsSpan(from, Math.Max(0, clause.Start - from)))) return [];
         return People(since, clause.Start) switch
         {
-            [] => last is { Owners.Count: > 0 } ? (last.Owners, OwnerBasis.StepBefore) : ([], OwnerBasis.NobodyBefore),
-            [var only] when CanOwn(only) => ([only], OwnerBasis.OnlyPersonBefore),
-            _ => ([], OwnerBasis.NotOnePersonBefore),
+            [] => last?.Owners ?? [],
+            [var only] when CanOwn(only) => [only],
+            _ => [],
         };
     }
 
@@ -85,11 +71,11 @@ internal sealed class EventOwners(NewsText news, List<Mention> mentions)
     private List<Mention> Whose(Regex form, int start, int end) =>
         form.Match(_marked[start..end]).Groups["who"] is { Success: true } who ? People(start + who.Index, start + who.Index + who.Length).FindAll(CanOwn) : [];
 
-    private bool CanOwn(Mention person) => Standing(person) == PersonStanding.MayOwn;
+    private bool CanOwn(Mention person) => _marked[person.At] is OwnerForms.Named or OwnerForms.NameGoesOn;
 
     private List<Mention> People(int start, int end) => [.. Between(start, end).DistinctBy(m => m.Key, StringComparer.Ordinal)];
 
-    public IEnumerable<Mention> Between(int start, int end) => mentions.Skip(FirstAtOrAfter(start)).TakeWhile(m => m.At < end);
+    private IEnumerable<Mention> Between(int start, int end) => mentions.Skip(FirstAtOrAfter(start)).TakeWhile(m => m.At < end);
 
     private int FirstAtOrAfter(int at)
     {

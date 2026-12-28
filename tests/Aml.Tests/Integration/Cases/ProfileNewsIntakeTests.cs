@@ -119,7 +119,7 @@ public sealed class ProfileNewsIntakeTests : CaseDocumentsTestBase
     public async Task More_than_500_urls_of_one_case_are_all_waited_for()
     {
         Serve([.. Enumerable.Range(1, 501)]);
-        var service = new CaseDocumentsService(_jobs, _cases, new(_cases, _caseService, new TxtCaseReader()), _documents, new CaseDocumentsOptions { DocumentWait = TimeSpan.FromSeconds(1) }, _clock);
+        var service = new CaseDocumentsService(_cases, new(_cases, _caseService, new TxtCaseReader()), _documents, new CaseDocumentsOptions { DocumentWait = TimeSpan.FromSeconds(1) }, _clock);
         var caseId = (await CreateAsync(Upload(Files([.. Enumerable.Range(1, 501).Select(Url)])))).CaseId;
         await _documents.SubmitAsync([.. Enumerable.Range(1, 501).Select(Url)], transient: false, Ct);
         await HoldAsync(JobTypes.PinCaseDocuments);

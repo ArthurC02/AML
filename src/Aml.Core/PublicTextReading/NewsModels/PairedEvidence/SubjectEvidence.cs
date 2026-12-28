@@ -2,13 +2,14 @@ using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.NewsModels.CrossSentence;
 using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 using Aml.Core.PublicTextReading.NewsModels.SuspectClauses;
-using Aml.Core.PublicTextReading.ProcedureEvents;
 using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.NewsModels.PairedEvidence;
 
 internal sealed class SubjectEvidence
 {
+    private const float Bar = 0.40f;
+
     private readonly int subject;
     private readonly int[] actors;
     private readonly DocumentEvidence document;
@@ -27,9 +28,9 @@ internal sealed class SubjectEvidence
             : [own, new(() => BagScore.Read(bag.Select(r => cast.Build(r.Person, r.SentenceIndex)), models.CastReader))];
     }
 
-    internal Dictionary<(NewsEventType, NewsCertainty), (double P, string? Quote)> Decided() =>
+    internal Dictionary<EventStep, ListedEvent?> Decided() =>
         Enumerable.Range(0, EventLabels.Count).Select(k => (K: k, P: Probability(k))).Where(x => x.P.HasValue)
-            .ToDictionary(x => EventAnswers.Label(EventLabels.All[x.K])!.Value, x => ((double)x.P!.Value, Quote(x.K)));
+            .ToDictionary(x => EventAnswers.Label(EventLabels.All[x.K])!.Value, x => Quote(x.K) is { } quote ? new ListedEvent(x.P!.Value, quote) : (ListedEvent?)null);
 
     private float? Probability(int k)
     {
@@ -42,9 +43,11 @@ internal sealed class SubjectEvidence
         var (own, rival) = (OwnClauseEvidence.Of(claim, document.Views), RivalClauseEvidence.Of(claim, document.Roster, document.Views));
         var settled = new EventSettlement(standing.Found, score, document.Models.AdditionBar, evidenced, paired, own, rival).Settled;
         var votes = readers.Select(r => r.Value[k]);
-        if (!PairedEvidenceRule.Lists(settled, paired, votes)) return null;
-        return Highest(claim, settled ? [score] : [score, votes.First(p => p >= PairedEvidenceRule.Bar)]);
+        if (!Lists(settled, paired, votes)) return null;
+        return Highest(claim, settled ? [score] : [score, votes.First(p => p >= Bar)]);
     }
+
+    private static bool Lists(bool settled, bool paired, IEnumerable<float> readerScores) => settled || (paired && readerScores.Any(p => p >= Bar));
 
     private float Highest(EventClaim claim, float[] scores)
     {

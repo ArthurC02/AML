@@ -46,7 +46,7 @@ public static partial class NewsDigests
                     .Where(i => i.Kind != NewsIdentifierKind.Occupation || !roles.Contains(WrittenText.ForCues(i.Text!), StringComparer.Ordinal)).ToList();
                 var name = (g.FirstOrDefault(m => !m.Anonymous) ?? g.First()).Name;
                 var person = new NewsPerson(name, g.First().Match, written, NewsRoles.Party(roles), g.Count(), identifiers);
-                return new PlacedPerson(person, [.. g.Select(m => (m.At, m.Length))]);
+                return new PlacedPerson(person, [.. g.Select(m => new DocumentMention(m.At, m.Length))]);
             })
             .ToList();
 

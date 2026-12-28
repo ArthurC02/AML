@@ -5,7 +5,6 @@ using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.Cases.State;
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.IdentityAdjudication.HardConflicts;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
 using Aml.Services.Ports;
@@ -78,7 +77,7 @@ public static class SyntheticMeasure
     private static string Stage3Reason(IdentityResult id)
     {
         if (id.HardConflict is { } hard)
-            return HardConflictGate.ValidatedReasonCodes.Contains(hard) ? $"hard conflict {hard} downgraded (source quality)" : $"pending hard conflict {hard}";
+            return IdentityBases.ValidatedGateRules.Contains(hard) ? $"hard conflict {hard} downgraded (source quality)" : $"pending hard conflict {hard}";
         return id.Stage3Row switch
         {
             null when id.ReasonCodes.Contains(ReasonCodes.SourceQualityDowngrade) => "source quality downgrade",

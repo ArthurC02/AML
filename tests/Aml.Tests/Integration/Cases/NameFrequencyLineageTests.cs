@@ -10,7 +10,6 @@ using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Services.Cases;
 using Aml.Services.PublicTextReading.Stages;
-using Dapper;
 
 namespace Aml.Tests.Integration.Cases;
 
@@ -41,8 +40,7 @@ public sealed class NameFrequencyLineageTests : ServiceTestBase
         Assert.DoesNotContain("FS_WEIGHT_MATCH", identity.ReasonCodes);
         Assert.Equal([new NameFrequencyUse("TW", "tw-name-statistics.txt", 5, stored)], record.Lineage!.NameFrequency);
 
-        await using var db = await _db.OpenAsync(ct);
-        Assert.Equal(1, await db.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM alert_reason WHERE case_id = @caseId AND reason_code = @code", new { caseId = c.CaseId.ToString(), code }));
+        Assert.Contains(code, identity.ReasonCodes);
         var note = string.Create(CultureInfo.InvariantCulture, $"依 TW 姓名統計，讀法 阮＋彥澄：姓氏 49,289 人，名字在前 100 名外（以 4,094 人計），估計同名同姓 43.2 人，上限 {stored}");
         Assert.Equal(note, Assert.Single(record.Result.Alerts).Identity.Evidence[EvidenceGroup.Name].Note);
 

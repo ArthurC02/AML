@@ -1,6 +1,7 @@
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Hosting.PublicTextReading;
 using Aml.Services.Jobs;
+using Aml.Services.PublicTextReading.Documents;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -22,15 +23,21 @@ public class PageJudgmentHostingTests
     [Theory]
     [InlineData(null, true)]
     [InlineData("false", false)]
-    public void The_judge_is_registered_with_the_language_model_unless_page_judgment_is_false(string? setting, bool registered)
+    public async Task The_reader_judges_pages_with_the_language_model_unless_page_judgment_is_false(string? setting, bool judges)
     {
         var settings = new Dictionary<string, string?> { ["StageModels:LlmUrl"] = "http://ollama.test:11434", ["StageModels:LlmModel"] = "gemma4" };
         if (setting is not null) settings["StageModels:PageJudgment"] = setting;
-        var services = new ServiceCollection();
-
+        var services = new ServiceCollection().AddLogging().AddSingleton(TimeProvider.System);
         services.AddStageModels(new ConfigurationBuilder().AddInMemoryCollection(settings).Build(), new BatchOptions());
+        services.AddPageFetching();
+        await using var host = services.BuildServiceProvider();
+        var page = new DocumentRecord(DocumentId, "https://news.example.test/1", DocumentStatus.Pending, DateTimeOffset.UnixEpoch) { Text = "今天天氣晴朗。", FetchedAt = DateTimeOffset.UnixEpoch };
+        var dueAlready = new ReadingAttempt(new JobId("job-1"), Last: true, DateTimeOffset.UnixEpoch, () => Task.CompletedTask);
 
-        Assert.Equal(registered, services.Any(d => d.ServiceType == typeof(IPageJudge)));
+        var reading = await host.GetRequiredService<DocumentReader>().ReadAsync(page, null, dueAlready, TestContext.Current.CancellationToken);
+
+        Assert.Equal(judges ? PageJudgmentStatus.Unanswered : null, reading!.PageJudgment?.Status);
+        Assert.Equal(judges, services.Any(d => d.ServiceType == typeof(IPageJudge)));
     }
 
     [Fact]

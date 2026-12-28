@@ -3016,36 +3016,6 @@
               "format": "int32"
             },
             "description": "資料品質 finding 依代碼計數（每個警示計一次）"
-          },
-          "missingRate": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
-            "type": [
-              "null",
-              "number",
-              "string"
-            ],
-            "description": "無資料率；沒有比對格時為 null",
-            "format": "double"
-          },
-          "uncertainRate": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
-            "type": [
-              "null",
-              "number",
-              "string"
-            ],
-            "description": "無法判定率；沒有比對格時為 null",
-            "format": "double"
-          },
-          "conflictRate": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
-            "type": [
-              "null",
-              "number",
-              "string"
-            ],
-            "description": "不一致率；沒有比對格時為 null",
-            "format": "double"
           }
         }
       },

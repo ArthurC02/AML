@@ -7,6 +7,11 @@ internal static partial class NewsNames
 {
     internal static IEnumerable<string> OtherNames(string read, string written) => Places(read).Select(p => written.Substring(p.At, p.Length));
 
+    internal static List<DocumentMention> Bylines(string text) => [.. Byline().Matches(text).Select(m => new DocumentMention(m.Index, m.Length))];
+
+    [GeneratedRegex(@"記者\s?\p{IsCJKUnifiedIdeographs}{2,4}(?:[、\s]\p{IsCJKUnifiedIdeographs}{2,4}){0,3}\s?[／/]\p{IsCJKUnifiedIdeographs}{2,8}報[導道]|中央社記者\p{IsCJKUnifiedIdeographs}{4,8}\d{1,2}日電(?![話視影])")]
+    private static partial Regex Byline();
+
     private static List<(int At, int Length)> Places(string text) =>
     [
         .. Names(text, RoleThenNamePattern),

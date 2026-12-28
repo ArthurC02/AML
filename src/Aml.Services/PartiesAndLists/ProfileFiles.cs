@@ -10,7 +10,7 @@ public static class ProfileFiles
 {
     private const char ByteOrderMark = '﻿';
 
-    public static string FileName(ProfileId id) => $"名單資料_{id}.txt";
+    public static string FileName(ProfileId id) => new ProfileFileNames.Parsed(id, null).TxtName;
 
     public static ProfileId? IdOf(string fileName) => ProfileFileNames.Parse(fileName) is { IsNews: false } file ? file.ProfileId : null;
 

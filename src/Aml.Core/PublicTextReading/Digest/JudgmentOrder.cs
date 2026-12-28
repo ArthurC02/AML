@@ -56,11 +56,8 @@ internal sealed partial class JudgmentOrder
     {
         var (standing, ofRulingBelow) = (RulingText.WithoutRevoked(sentence.Text.Read), sentence.Text.Read.Contains(RulingBelow, StringComparison.Ordinal));
         return Parts(sentence).Where(p => p.Whose.Count > 0 || !ofRulingBelow)
-            .SelectMany(p => Outcomes(standing.Substring(p.Start, p.Length)), (p, type) => (Event: Event(type, sentence.Text.Part(p.Start, p.Length), sentence), Evidence: Evidence(p, type)))
-            .SelectMany(told => Placed(told.Evidence.Owners, new(told.Event, sentence.TextStart, [told.Evidence])));
-
-        EventEvidence Evidence((List<Mention> Whose, int Start, int Length) part, NewsEventType type) =>
-            new(sentence, sentence.Start + part.Start, sentence.Start + part.Start + part.Length, type, NewsCertainty.Stated, part.Whose, OwnerBasis.CourtOrder);
+            .SelectMany(p => Outcomes(standing.Substring(p.Start, p.Length)), (p, type) => (p.Whose, Event: Event(type, sentence.Text.Part(p.Start, p.Length), sentence)))
+            .SelectMany(told => Placed(told.Whose, new(told.Event, sentence.TextStart)));
     }
 
     private IEnumerable<PlacedEvent> Placed(List<Mention> whose, PlacedEvent told) => whose.Count == 0 ? [told]

@@ -4,7 +4,6 @@ using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
-using Aml.Core.IdentityAdjudication.HardConflicts;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel;
@@ -30,7 +29,7 @@ public class DocumentAgeCaseTests
         {
             var r = Decide(Child, Item(text));
             Assert.Equal((IdentityDecision.Review, (string?)null, 1, ReasonCodes.AgeImplausibleAtDocument), (r.Decision, r.HardConflict, r.Stage3Row, r.ReasonCodes[0]));
-            Assert.DoesNotContain(ReasonCodes.AgeImplausibleAtDocument, HardConflictGate.ValidatedReasonCodes);
+            Assert.DoesNotContain(ReasonCodes.AgeImplausibleAtDocument, IdentityBases.ValidatedGateRules);
             var t = r.Evidence[EvidenceGroup.TemporalRole];
             Assert.Equal((Direction.Conflict, ReasonCodes.AgeImplausibleAtDocument), (t.Direction, t.Detail));
             Assert.Equal($"第 1 則附加新聞（報導日期 2017-05-09）稱名單人物為「{(text == Director ? "董事" : "被告")}」，當日客戶最多 10 歲；未自動判定，請覆核", t.Note);

@@ -61,7 +61,6 @@ internal sealed partial class FsFit
         {
             Version = Version,
             Levels = parameters,
-            NameFrequencyAsU = true,
             NoMatchAtOrBelow = null,
             MatchAtOrAbove = null
         }.Validated(), estimates);

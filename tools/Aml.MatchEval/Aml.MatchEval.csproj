@@ -13,6 +13,7 @@
     <Compile Include="../../src/Aml.Api/IdentityAdjudication/NameFrequencyConfiguration.cs" Link="Configuration/NameFrequencyConfiguration.cs" />
     <Compile Include="../../src/Aml.Api/IdentityAdjudication/MatchWeightConfiguration.cs" Link="Configuration/MatchWeightConfiguration.cs" />
     <Using Include="Microsoft.Extensions.Configuration" />
+    <Using Include="Microsoft.Extensions.Logging" />
     <None Update="fs-synthetic-1.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="fs-synthetic-2.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="fs-text-world.json" CopyToOutputDirectory="PreserveNewest" />

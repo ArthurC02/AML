@@ -8,7 +8,7 @@ using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.PublicTextReading.Documents;
 
-public sealed record FoundPerson(string Name, IReadOnlyList<(int At, int Length)> Spans, IReadOnlyList<string> Roles, NewsParty? Party,
+public sealed record FoundPerson(string Name, IReadOnlyList<DocumentMention> Spans, IReadOnlyList<string> Roles, NewsParty? Party,
     IReadOnlyList<NewsIdentifier> Identifiers, IReadOnlyList<DocumentEvent> Events, PersonReadBy ReadBy)
 {
     internal const int MaxOccurrences = 1000;
@@ -19,7 +19,7 @@ public sealed record FoundPerson(string Name, IReadOnlyList<(int At, int Length)
     {
         var (text, forms) = (news.Texts[0], news.Names);
         var ((stage, basis), codes, readers) = NewsStages.Read(news);
-        return new DocumentPerson(key, Name, forms, Roles, Party, [.. Spans.Select(m => new DocumentMention(m.At, m.Length))],
+        return new DocumentPerson(key, Name, forms, Roles, Party, Spans,
             [.. Identifiers.Select(id => new DocumentIdentifier(id.Kind, id.Text, id.Number, Locate(text, id.Text)))],
             StatedAges.FindStatedAge(text, forms),
             [.. Stated(NewsIdentifierKind.BirthDate).Select(NewsBirthDates.Parse).OfType<PartialDate>().Distinct()],

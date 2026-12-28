@@ -89,7 +89,7 @@ public sealed class CaseDocumentsRetryTests : CaseDocumentsTestBase
 
         Assert.Equal((JobStatus.Succeeded, (CaseId?)caseId, (int?)2, 2), (done.Status, done.CaseId, done.AnalysisRevision, await CurrentRevisionAsync(caseId)));
         Assert.Equal([(Id(1), outcome)], Requested(await RevisionAsync(caseId, 2)));
-        Assert.Equal(2, (await _service.JobAsync(caseId, Ct))!.Revision);
+        Assert.Equal(2, (await _storedCases.GetDetailAsync(caseId, Ct))!.DocumentPinning!.Revision);
     }
 
     private Task<CaseRecord?> ReplaceInputAsync(CaseId caseId, IReadOnlyDictionary<string, string>? files = null) =>
@@ -195,7 +195,7 @@ public sealed class CaseDocumentsRetryTests : CaseDocumentsTestBase
             inner.AcceptAnalysisAsync(accepted, analysis, input, ct);
         public Task<AnalysisRecord?> GetAnalysisAsync(CaseId caseId, int revision, CancellationToken ct) => inner.GetAnalysisAsync(caseId, revision, ct);
         public Task<IReadOnlyList<RevisionLine>> RevisionsAsync(CaseId caseId, CancellationToken ct) => inner.RevisionsAsync(caseId, ct);
-        public Task<IReadOnlyList<CaseRecord>> SearchAsync(CaseQuery query, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct) => inner.SearchAsync(query, after, limit, ct);
+        public Task<IReadOnlyList<CaseRecord>> SearchAsync(CaseQuery query, PageAsked page, CancellationToken ct) => inner.SearchAsync(query, page, ct);
     }
 
     [Fact]

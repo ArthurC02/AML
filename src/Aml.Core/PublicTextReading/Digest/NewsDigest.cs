@@ -76,9 +76,9 @@ public sealed record NewsDigest(
         new(sourceRef, [], [], [NewsSummaryWords.Reported(news, $"[{sourceRef}]"), NewsSummaryWords.NoEventsKnown(unread)], NotRead: unread);
 }
 
-internal sealed record PlacedPerson(NewsPerson Person, IReadOnlyList<(int At, int Length)> Mentions);
+internal sealed record PlacedPerson(NewsPerson Person, IReadOnlyList<DocumentMention> Mentions);
 
-internal sealed record PlacedEvent(NewsEvent Event, int At, IReadOnlyList<EventEvidence> Evidence);
+internal sealed record PlacedEvent(NewsEvent Event, int At);
 
 public static partial class NewsDigests
 {
@@ -87,25 +87,17 @@ public static partial class NewsDigests
 
     public static NewsDigestReading ReadDigest(NewsText news, IReadOnlyList<string> profileNames, INewsModel? model = null)
     {
-        var names = Searched(profileNames);
+        List<string> names = [.. profileNames.Take(SentenceText.MaxNames).Where(n => n.Length > 1)];
         var (people, events) = Build(news, names);
         return new(people.ConvertAll(p => p.Person), events.ConvertAll(e => e.Event), model is null ? null : NewsModelReading.Read(news.Text.Written, names, model));
     }
 
     internal static (List<PlacedPerson> People, List<PlacedEvent> Events) Build(NewsText news, List<string> names)
     {
-        var (owners, _, kept) = Read(news, names);
-        return (People(owners.News.Text, owners.Mentions), kept);
-    }
-
-    private static List<string> Searched(IReadOnlyList<string> profileNames) => [.. profileNames.Take(SentenceText.MaxNames).Where(n => n.Length > 1)];
-
-    private static (EventOwners Owners, List<PlacedEvent> Told, List<PlacedEvent> Kept) Read(NewsText news, List<string> names)
-    {
         var others = NewsNames.OtherNames(news.Text.Read, news.Text.Written).DistinctBy(SearchedText.Reading, StringComparer.Ordinal).Take(MaxPeople);
         var searched = SearchedText.Of(news.Text, names.Concat(others));
         var owners = new EventOwners(news.ReadAs(searched.Text), Mentions(searched, names.Count));
         var told = Events(owners.News, owners);
-        return (owners, told, RulingText.Parse(searched) is { Release: false } ruling ? [.. new JudgmentOrder(ruling, owners).Over(told).Take(MaxEvents)] : told);
+        return (People(owners.News.Text, owners.Mentions), RulingText.Parse(searched) is { Release: false } ruling ? [.. new JudgmentOrder(ruling, owners).Over(told).Take(MaxEvents)] : told);
     }
 }

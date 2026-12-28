@@ -290,7 +290,7 @@ Every figure below is pinned by a test (the Golden Case tests in `tests/Aml.Test
 
 ### Golden Case results
 
-Measured, not pinned as rates, over the five [Golden Cases](#golden-cases) (six pairs), whose decisions and nine comparison rows the Golden Case tests pin. The comparison-cell rates come from `AnalysisQuality.Of`, the function that computes the data quality stored with every revision. Augmented cases are excluded. Five cases are too few for any rate to mean more than "the rules reproduce the cases".
+Measured, not pinned as rates, over the five [Golden Cases](#golden-cases) (six pairs), whose decisions and nine comparison rows the Golden Case tests pin. The cell counts behind the comparison-cell rates come from `AnalysisQuality.Of`, which computes the data quality stored with every revision. Augmented cases are excluded. Five cases are too few for any rate to mean more than "the rules reproduce the cases".
 
 | Metric | Value | Note |
 |---|---|---|

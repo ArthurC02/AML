@@ -22,7 +22,7 @@ internal static class LlmStandIn
     }
 
     internal static HttpResponseMessage Reply(string content, HttpStatusCode status = HttpStatusCode.OK) =>
-        new(status) { Content = new StringContent(JsonSerializer.Serialize(new { model = "gemma4", choices = new[] { new { message = new { role = "assistant", content } } } })) };
+        new(status) { Content = new StringContent(JsonSerializer.Serialize(new { model = "gemma4", choices = new[] { new { message = new { role = "assistant", content } } }, usage = new { prompt_tokens = 20_000 } })) };
 
     internal static HttpResponseMessage Held(CancellationToken ct)
     {

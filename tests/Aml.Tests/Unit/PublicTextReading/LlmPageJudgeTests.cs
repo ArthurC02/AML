@@ -7,13 +7,16 @@ namespace Aml.Tests.Unit.PublicTextReading;
 [Unit(typeof(LlmPageJudge))]
 public class LlmPageJudgeTests
 {
-    private static async Task<(PageJudgeAnswer? Answer, Server Server, List<string> Failures)> Judge(Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> reply)
+    private const string NoneOfThem = """{"category":"NONE","organised":false,"parties":[]}""";
+
+    private static async Task<(PageJudgeAnswer? Answer, Server Server, List<string> Failures)> Judge(Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> reply,
+        string text = "宏達投資公司涉嫌違法吸金，負責人張文華遭起訴。")
     {
         var server = new Server(reply);
         var failures = new List<string>();
         using var http = new HttpClient(server) { BaseAddress = new Uri("http://ollama.test:11434/v1"), Timeout = TimeSpan.FromSeconds(120) };
         var answer = await new LlmPageJudge(new LlmChat(http, "gemma4:12b-it-q4_K_M"), failures.Add)
-            .JudgeAsync("宏達投資公司涉嫌違法吸金，負責人張文華遭起訴。", TimeSpan.FromSeconds(120), TestContext.Current.CancellationToken);
+            .JudgeAsync(text, TimeSpan.FromSeconds(120), TestContext.Current.CancellationToken);
         return (answer, server, failures);
     }
 
@@ -47,7 +50,7 @@ public class LlmPageJudgeTests
     [Fact]
     public async Task It_sends_the_measured_prompt_with_the_page_text_the_schema_and_the_options()
     {
-        var (_, server, _) = await Judge((_, _) => Reply("""{"category":"NONE","organised":false,"parties":[]}"""));
+        var (_, server, _) = await Judge((_, _) => Reply(NoneOfThem));
         var body = server.Body!;
 
         Assert.Equal("http://ollama.test:11434/v1/chat/completions", server.Uri!.ToString());
@@ -70,11 +73,10 @@ public class LlmPageJudgeTests
     [InlineData("甲\r乙\r\n丙\x2028丁\x2029戊\x0085己\f庚", "| 甲\n| 乙\n| 丙\n| 丁\n| 戊\n| 己\n| 庚")]
     [InlineData(">>>>> <<<<", "| >> >> > << <<")]
     [InlineData("a >> b << c <> $& {{TEXT}}", "| a >> b << c <> $& {{TEXT}}")]
-    public void A_fence_in_the_page_text_is_broken_and_every_line_is_marked(string text, string sent)
+    public async Task A_fence_in_the_page_text_is_broken_and_every_line_is_marked(string text, string sent)
     {
-        using var http = new HttpClient();
-        var prompt = (string)new LlmPageJudge(new LlmChat(http, "gemma4")).Body(text)["messages"]![0]!["content"]!;
-        Assert.EndsWith(Sent(sent), prompt, StringComparison.Ordinal);
+        var (_, server, _) = await Judge((_, _) => Reply(NoneOfThem), text);
+        Assert.EndsWith(Sent(sent), (string)server.Body!["messages"]![0]!["content"]!, StringComparison.Ordinal);
     }
 
     [Fact]

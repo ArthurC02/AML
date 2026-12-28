@@ -11,7 +11,6 @@ namespace Aml.Infra.PublicTextReading.Onnx.StageModels;
 public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
 {
     private const int MaxNameTokens = 32, MinFormChars = 2;
-    private const long OpenMark = 1, CloseMark = 2;
     private readonly InferenceSession session;
     private readonly BertWordPiece tokenizer;
     private readonly LegalStage[] labels;
@@ -74,8 +73,8 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
 
     private void AddPiece(List<long> ids, string piece)
     {
-        if (piece == StageEvidence.Open) ids.Add(OpenMark);
-        else if (piece == StageEvidence.Close) ids.Add(CloseMark);
+        if (piece == StageEvidence.Open) ids.Add(BertWordPiece.MentionOpen);
+        else if (piece == StageEvidence.Close) ids.Add(BertWordPiece.MentionClose);
         else if (piece.Length > 0) ids.AddRange(tokenizer.Encode(piece).Select(t => (long)t.Id));
     }
 

@@ -60,7 +60,7 @@ public class MatchWeightTermTests
     [InlineData(EntityIdentifier, Support, Exact, Strength.Unique, null, "ENTITY_IDENTIFIER:SUPPORT_UNIQUE")]
     public void Each_compared_group_gives_one_level(EvidenceGroup group, Direction direction, ComparisonStatus status, Strength strength, string? detail, string? level, int? nameDistance = null)
     {
-        Assert.Equal(level, FellegiSunter.LevelOf(new Evidence(group, direction, status, strength, detail), () => nameDistance, near: 1));
+        Assert.Equal(level, FellegiSunter.LevelOf(new Evidence(group, direction, status, strength, detail), () => nameDistance));
         if (level is not null) Assert.Contains(level, FellegiSunter.AllLevels);
     }
 
@@ -74,15 +74,10 @@ public class MatchWeightTermTests
         new() { Version = "v", Levels = new Dictionary<string, FellegiSunterLevel> { [level] = new(m, u) } };
 
     [Theory]
-    [InlineData("Chang Wen-huai", 1, "NAME:PARTIAL_NEAR")]
-    [InlineData("Chang Wen-huaii", 1, "NAME:PARTIAL_FAR")]
-    [InlineData("Chang Wen-huaii", 2, "NAME:PARTIAL_NEAR")]
-    [InlineData("Chang Wen-huai", 0, "NAME:PARTIAL_FAR")]
-    public void The_name_distance_is_the_lowest_edit_distance_between_the_names(string profileName, int near, string level)
-    {
-        Assert.Equal([level], FellegiSunter.Levels(Groups(AnotherName), WeighedCustomer(), ListPerson(profileName), Set with { NearNameEditDistance = near }));
-        if (near == 1) Assert.Equal([level], FellegiSunter.Levels(Groups(AnotherName), WeighedCustomer(), ListPerson(profileName)));
-    }
+    [InlineData("Chang Wen-huai", "NAME:PARTIAL_NEAR")]
+    [InlineData("Chang Wen-huaii", "NAME:PARTIAL_FAR")]
+    public void The_name_distance_is_the_lowest_edit_distance_between_the_names(string profileName, string level) =>
+        Assert.Equal([level], FellegiSunter.Levels(Groups(AnotherName), WeighedCustomer(), ListPerson(profileName)));
 
     [Fact]
     public void The_weight_sums_one_term_a_group_and_lists_an_unweighted_level_at_zero()
@@ -100,13 +95,12 @@ public class MatchWeightTermTests
         WeighedCustomer(Core.SharedKernel.Gender.Male) with { Names = [name], Nationalities = [country] }, ListPerson(name, country) with { Gender = Core.SharedKernel.Gender.Male }, IdentityRules.Weighing(set)).Terms);
 
     [Theory]
-    [InlineData("張文華", "TW", true, 1_141.8 / 23_373_283, "NAME_STATISTICS:TW")]
-    [InlineData("阮彥澄", "TW", true, 43.2 / 23_373_283, "NAME_STATISTICS:TW")]
-    [InlineData("阮彥澄", "JP", true, 0.0125, null)]
-    [InlineData("阮彥澄", "TW", false, 0.0125, null)]
-    public void A_name_the_statistics_describe_takes_its_population_share_as_u(string name, string country, bool frequencyAsU, double u, string? source)
+    [InlineData("張文華", "TW", 1_141.8 / 23_373_283, "NAME_STATISTICS:TW")]
+    [InlineData("阮彥澄", "TW", 43.2 / 23_373_283, "NAME_STATISTICS:TW")]
+    [InlineData("阮彥澄", "JP", 0.0125, null)]
+    public void A_name_the_statistics_describe_takes_its_population_share_as_u(string name, string country, double u, string? source)
     {
-        var term = NameTerm(name, country, Set with { NameFrequencyAsU = frequencyAsU });
+        var term = NameTerm(name, country, Set);
         Assert.Equal(("NAME:EXACT", 0.8, source), (term.Level, term.M, term.USource));
         Assert.Equal(u, term.U!.Value, 15);
         Assert.Equal(Math.Log2(0.8 / u), term.Weight, 12);
@@ -119,21 +113,20 @@ public class MatchWeightTermTests
     [Fact]
     public void The_weight_stays_finite_for_any_m_and_u_in_the_open_interval()
     {
-        var set = (Only("NAME:EXACT", 0.9, 5e-324) with { NameFrequencyAsU = false }).Validated();
+        var set = Only("NAME:EXACT", 0.9, 5e-324).Validated();
         var w = FellegiSunter.Weigh(Groups(SameName), WeighedCustomer(), ListPerson("Chang Wen-hua"), IdentityRules.Weighing(set));
         Assert.True(double.IsFinite(w.Total));
         Assert.Equal(Math.Log2(0.9) + 1074, w.Total, 9);
     }
 
     [Theory]
-    [InlineData(1, 0.5, 1e-8, true, 1e-8, 25.5754)]
-    [InlineData(2, 0.8, 0.1, true, 0.2, 2.0)]
-    [InlineData(2, 0.8, 0.6, true, 0.999999, 0.0)]
-    [InlineData(2, 0.9999999, 0.9999999, true, 0.9999999, 0.0)]
-    [InlineData(2, 0.8, 0.1, false, 0.1, 3.0)]
-    public void A_birth_date_u_is_exact_for_one_date_and_bounded_only_for_several(int dates, double m, double u, bool factor, double used, double weight)
+    [InlineData(1, 0.5, 1e-8, 1e-8, 25.5754)]
+    [InlineData(2, 0.8, 0.1, 0.2, 2.0)]
+    [InlineData(2, 0.8, 0.6, 0.999999, 0.0)]
+    [InlineData(2, 0.9999999, 0.9999999, 0.9999999, 0.0)]
+    public void A_birth_date_u_is_exact_for_one_date_and_bounded_only_for_several(int dates, double m, double u, double used, double weight)
     {
-        var set = (Only("DATE_OF_BIRTH:YEAR", m, u) with { SeveralDatesFactor = factor }).Validated();
+        var set = Only("DATE_OF_BIRTH:YEAR", m, u).Validated();
         PartialDate[] births = [.. Enumerable.Range(1980, dates).Select(y => new PartialDate(y))];
         var term = Assert.Single(FellegiSunter.Weigh(Groups(SameYear), WeighedCustomer(), ListPerson(births: births), IdentityRules.Weighing(set)).Terms);
         Assert.Equal((used, weight), (term.U!.Value, Math.Round(term.Weight, 4)));
@@ -143,21 +136,19 @@ public class MatchWeightTermTests
     private static readonly Evidence StatedGenderAgrees = new(StatedGender, Neutral, Exact);
     private static readonly Evidence StatedYear = new(StatedBirthDate, Support, Partial, Strength.Low);
 
-    public static TheoryData<string, Evidence, Evidence, bool> Facts() => new()
+    public static TheoryData<string, Evidence, Evidence> Facts() => new()
     {
-        { "GENDER:EXACT=2;STATED_GENDER:AGREES=0 restates GENDER", new(EvidenceGroup.Gender, Prerequisite, Exact), StatedGenderAgrees, false },
-        { "STATED_GENDER:AGREES=2", new(EvidenceGroup.Gender, Prerequisite, ProfileMissing), StatedGenderAgrees, false },
-        { "DATE_OF_BIRTH:DAY=6;STATED_AGE:AGREES=0 restates DATE_OF_BIRTH", new(DateOfBirth, Support, Exact, Strength.High), StatedAgeAgrees, false },
-        { "STATED_AGE:AGREES=0 restates STATED_BIRTH_DATE;STATED_BIRTH_DATE:AGREES=3", StatedYear, StatedAgeAgrees, false },
-        { "STATED_AGE:AGREES=2;STATED_BIRTH_DATE:AGREES=0 restates STATED_AGE", StatedYear, StatedAgeAgrees, true },
+        { "GENDER:EXACT=2;STATED_GENDER:AGREES=0 restates GENDER", new(EvidenceGroup.Gender, Prerequisite, Exact), StatedGenderAgrees },
+        { "STATED_GENDER:AGREES=2", new(EvidenceGroup.Gender, Prerequisite, ProfileMissing), StatedGenderAgrees },
+        { "DATE_OF_BIRTH:DAY=6;STATED_AGE:AGREES=0 restates DATE_OF_BIRTH", new(DateOfBirth, Support, Exact, Strength.High), StatedAgeAgrees },
+        { "STATED_AGE:AGREES=0 restates STATED_BIRTH_DATE;STATED_BIRTH_DATE:AGREES=3", StatedYear, StatedAgeAgrees },
     };
 
     [Theory]
     [MemberData(nameof(Facts))]
-    public void Each_fact_gives_one_term(string terms, Evidence first, Evidence second, bool ageFirst)
+    public void Each_fact_gives_one_term(string terms, Evidence first, Evidence second)
     {
-        var set = ageFirst ? (FactSet with { Facts = [[EvidenceGroup.Gender, StatedGender], [DateOfBirth, StatedAge, StatedBirthDate]] }).Validated() : FactSet;
-        var w = FellegiSunter.Weigh(Groups(first, second), WeighedCustomer(Core.SharedKernel.Gender.Male), ListPerson(), IdentityRules.Weighing(set));
+        var w = FellegiSunter.Weigh(Groups(first, second), WeighedCustomer(Core.SharedKernel.Gender.Male), ListPerson(), IdentityRules.Weighing(FactSet));
         Assert.Equal(terms, string.Join(";", w.Terms.Select(t => $"{t.Level}={Math.Round(t.Weight, 12)}{(t.Restates is { } r ? $" restates {r}" : "")}")));
         Assert.Equal(w.Terms.Sum(t => t.Weight), w.Total);
     }
@@ -165,7 +156,6 @@ public class MatchWeightTermTests
     public static TheoryData<FellegiSunterParameters, double?, double?, string?, double> FarNames() => new()
     {
         { FellegiSunterParameters.Default, 0.13508504143044048, 0.6879447826459745, "NAME:PARTIAL_NEAR", -2.348 },
-        { FellegiSunterParameters.Default with { FarNameTakesNearWeight = false }, null, null, null, 0 },
         { Only("NAME:PARTIAL_NEAR", 0.4, 0.2), null, null, null, 0 },
         { Set, 0.1, 0.8, null, -3 },
     };

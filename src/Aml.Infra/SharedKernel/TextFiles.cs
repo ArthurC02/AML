@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Aml.Infra.SharedKernel.Html;
+namespace Aml.Infra.SharedKernel;
 
 public static class TextFiles
 {

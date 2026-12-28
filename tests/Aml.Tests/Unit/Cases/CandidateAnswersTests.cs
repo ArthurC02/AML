@@ -86,10 +86,10 @@ public class CandidateAnswersTests
         var page = Page(ScreenedPair.Input(Customer(), Listed(1) with { Gender = null }, News("張文華（女）涉嫌詐欺，遭檢方起訴。")));
 
         Assert.Equal("名單未記載；來源文件所載：性別 女", page.Said("P05"));
-        Assert.Equal("無法比對：名單未記載性別（新聞所載性別不符）；新聞所載性別 女", page.Said("P27"));
+        Assert.Equal("不一致：名單未記載性別（新聞所載性別不符）；新聞所載性別 女", page.Said("P27"));
         Assert.Equal("不符合（待審核）：無法確定是否為同一人（沒有姓名、國籍、性別以外的佐證、新聞所載性別不符、雙方沒有共同直接識別資料、有不利事實而沒有任何佐證）；名單條件：負面新聞成立。", page.Said("P32"));
         Assert.Equal("附加新聞 1 筆（某報：詐欺案起訴）。", page.Said("P34"));
-        Assert.Contains("無法比對 7 項：英文姓名、年齡、性別、證件號碼／統編、地址、職業或任職機構、其他可識別身分資訊。", page.Said("P35"), StringComparison.Ordinal);
+        Assert.Contains("不一致 1 項：性別；無法比對 6 項：英文姓名、年齡、證件號碼／統編、地址、職業或任職機構、其他可識別身分資訊。", page.Said("P35"), StringComparison.Ordinal);
     }
 
     [Fact]

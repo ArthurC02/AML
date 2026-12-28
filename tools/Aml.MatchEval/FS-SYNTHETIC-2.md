@@ -2,7 +2,7 @@
 
 The second set is trained on a world that also carries the text the product reads beside the fields: a gender, an age or a birth date stated beside the name in attached news, a birth year and a dated act in English Profile notes. Training retained 12 of 46 levels, five more than [the first set](FS-SYNTHETIC-1.md): five stated levels (`STATED_AGE:AGREES`, `STATED_AGE:DIFFERENT`, `STATED_BIRTH_DATE:DIFFERENT`, `STATED_GENDER:AGREES`, `STATED_GENDER:DIFFERENT`). Both decision thresholds stay disabled at every error setting. At the high setting, 5 same persons per cohort reached the `NO_MATCH` guard on other lists and none on Sanction, against the 299 and 598 the bounds need. 1 stranger on calibration and 4 on test reached the `MATCH` guard, against 299. The trained set therefore contributes no weight-based decisions on either world.
 
-The [text-world command](README.md#the-text-world) trains all three error settings and writes the high setting's parameter set. The SHA-256 of `fs-synthetic-2.json` is `56861a0aebec284801e24170e9f07ecdbd45882600e94018548c7c6df7cd79ae`.
+The [text-world command](README.md#the-text-world) trains all three error settings and writes the high setting's parameter set. The SHA-256 of `fs-synthetic-2.json` is `1d750b6a28ab2b65f6a876cc18753bb8002a9e50cbe196536a176aa38ef84ad9` (`56861a0aebec284801e24170e9f07ecdbd45882600e94018548c7c6df7cd79ae` as released, before the settings nobody changed left the parameter set on 2026-12-28; the levels are the same).
 
 ## The text world
 
@@ -145,7 +145,7 @@ Counts are observations / comparable pairs for each truth class, on the high set
 
 The structured levels are the first set's to the digit: the added text changes no structured comparison. Most stated `DIFFERENT` observations among strangers come from pairs that a gate rule closes (the weight is recorded whatever decided the pair). The same-person `DIFFERENT` rates (about 7–10%) follow from the 5% error rates: a misattributed item differs in most values, and a ±10 slip always does.
 
-`NAME:PARTIAL_FAR` is below minimum because no same person had a far name (0 of 4,583), not because a far name says little: it was seen among strangers only. Left at 0 it would count less against a pair than a one-letter difference (`NAME:PARTIAL_NEAR`, −2.35). The product therefore gives a far name the near name's term where the set has none for it and the near name weighs against (`farNameTakesNearWeight`, default true; the term names `NAME:PARTIAL_NEAR` as `parametersFrom`), so a farther name is never weaker evidence against than a nearer one ([calibration weight](../../docs/feature/identity-adjudication.md#calibration-weight)).
+`NAME:PARTIAL_FAR` is below minimum because no same person had a far name (0 of 4,583), not because a far name says little: it was seen among strangers only. Left at 0 it would count less against a pair than a one-letter difference (`NAME:PARTIAL_NEAR`, −2.35). The product therefore gives a far name the near name's term where the set has none for it and the near name weighs against (the term names `NAME:PARTIAL_NEAR` as `parametersFrom`), so a farther name is never weaker evidence against than a nearer one ([calibration weight](../../docs/feature/identity-adjudication.md#calibration-weight)).
 
 ## Effective product weights
 

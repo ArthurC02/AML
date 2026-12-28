@@ -30,11 +30,13 @@ public class EventOwnerTests
     [InlineData("王大明犯下強盜案，一審遭判處五年徒刑。")]
     [InlineData("王大明任職期間收賄，經檢方起訴。")]
     [InlineData("王大明犯詐欺罪，併科罰金五萬元。")]
+    [InlineData("Ａ１，王大明遭检方起诉。")]
     public void A_closed_form_shows_the_person_a_procedure_is_about(string news) =>
         Assert.Equal("王大明", Assert.Single(Digest(news).Events).Actor);
 
     [Theory]
     [InlineData("他遭起訴。")]
+    [InlineData("一審遭判處五年徒刑。")]
     [InlineData("市長王大明表示，一審遭判處五年徒刑。")]
     [InlineData("市長王大明宣布檢方起訴三人。")]
     [InlineData("王大明控告公司，負責人遭起訴。")]
@@ -68,6 +70,7 @@ public class EventOwnerTests
     [InlineData("王大明陪同兒子到案後遭羈押。")]
     [InlineData("王大明陪同儿子到案后遭羁押。")]
     [InlineData("王大明替女兒以十萬元交保。")]
+    [InlineData("嫌犯遭逮捕，隨後遭羈押。")]
     public void Somebody_without_a_name_is_somebody_else(string news) =>
         Assert.All(NewsDigests.ReadDigest(new(news), ["王大明"]).Events, e => Assert.Null(e.Actor));
 
@@ -179,7 +182,28 @@ public class EventOwnerTests
         Assert.Equal(("司徒標記", actor), (Assert.Single(digest.People).Name, Assert.Single(digest.Events).Actor));
     }
 
+    [Theory]
+    [InlineData("王大明與被告李小文聲請交保，法院准予王大明交保，駁回李小文交保之聲請。", "王大明 Bail Requested |李小文 Bail Requested |王大明 Bail Stated |李小文 Bail Negated ")]
+    [InlineData("被告李小文，為王大明之妻，替王大明以十萬元交保。", "王大明 Bail Stated 十萬元")]
+    [InlineData("王大明113年3月5日因詐欺案遭檢方起訴。另案王大明108年5月6日因洗錢案遭法院通緝。", "王大明 Indictment Stated |王大明 WantedNotice Stated ")]
+    [InlineData("王大明表示，李小文遭檢方起訴。", "李小文 Indictment Stated ")]
+    [InlineData("王大明遭檢方起訴，王大明遭檢方起訴。王大明遭檢方起訴。", "王大明 Indictment Stated |王大明 Indictment Stated ")]
+    public void Each_step_told_is_one_event_of_the_person_beside_it_and_a_repetition_in_the_sentence_none(string news, string expected) =>
+        Assert.Equal(expected.Split('|'), Digest(news).Events.Select(Row));
+
+    [Theory]
+    [InlineData(98, "王大明 Bail Requested |李小文 Bail Requested ")]
+    [InlineData(99, "王大明 Indictment Stated |王大明 Bail Requested ")]
+    [InlineData(100, "王大明 Indictment Stated |王大明 Indictment Stated ")]
+    public void A_digest_ends_at_its_hundredth_event_even_between_two_people_of_one_step(int before, string last)
+    {
+        var events = Digest(string.Concat(Enumerable.Repeat("被告王大明遭檢方起訴。", before)) + "王大明與被告李小文聲請交保。").Events;
+
+        Assert.Equal((100, last), (events.Count, string.Join('|', events.TakeLast(2).Select(Row))));
+    }
+
+    private static string Row(NewsEvent e) => $"{e.Actor} {e.Type} {e.Certainty} {e.Amount}";
+
     internal static IEnumerable<string> Ruled(string news, string profile) =>
-        NewsDigests.ReadDigest(new(news), [profile]).Events
-            .Where(e => e.Certainty != NewsCertainty.Requested).Select(e => $"{e.Actor} {e.Type} {e.Certainty} {e.Amount}");
+        NewsDigests.ReadDigest(new(news), [profile]).Events.Where(e => e.Certainty != NewsCertainty.Requested).Select(Row);
 }

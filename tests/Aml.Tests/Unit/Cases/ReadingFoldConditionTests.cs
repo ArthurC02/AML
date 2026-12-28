@@ -7,7 +7,7 @@ using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Tests.Unit.Cases;
 
-[Unit(typeof(SourceConditions), typeof(PredicateOffences))]
+[Unit(typeof(SourceConditions))]
 public class ReadingFoldConditionTests
 {
     private const string Li = "\U0000F9E1";
@@ -33,5 +33,5 @@ public class ReadingFoldConditionTests
 
     [Fact]
     public void The_aml_relevance() =>
-        Same("〔記者丙／台北報導〕" + Li + "小明 drunk driving on Carson Street.", t => PredicateOffences.Relevance([], AmlRelevanceStated.Read(t, ["李小明"]), Person("李小明")), AmlRelevance.Unrelated);
+        Same("〔記者丙／台北報導〕" + Li + "小明 drunk driving on Carson Street.", t => SourceConditions.Relevance([], AmlRelevanceStated.Read(t, ["李小明"]), Person("李小明")), AmlRelevance.Unrelated);
 }

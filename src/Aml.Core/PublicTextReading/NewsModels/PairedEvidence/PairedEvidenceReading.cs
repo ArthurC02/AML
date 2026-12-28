@@ -6,13 +6,12 @@ using Aml.Core.PublicTextReading.NewsModels.Owners;
 using Aml.Core.PublicTextReading.NewsModels.Participants;
 using Aml.Core.PublicTextReading.NewsModels.Participants.Frames;
 using Aml.Core.PublicTextReading.NewsModels.SuspectClauses;
-using Aml.Core.PublicTextReading.ProcedureEvents;
 
 namespace Aml.Core.PublicTextReading.NewsModels.PairedEvidence;
 
 internal sealed class PairedEvidenceReading(EventRoster roster, IReadOnlyList<LoggedAnswer> answers, INewsModel model)
 {
-    private static readonly HashSet<(NewsEventType, NewsCertainty)> ModelSteps = [.. EventLabels.All.Select(h => EventAnswers.Label(h)!.Value)];
+    private static readonly HashSet<EventStep> ModelSteps = [.. EventLabels.All.Select(h => EventAnswers.Label(h)!.Value)];
 
     internal DocumentEvidence Evidence(List<EventAnswers.ListedEvents> best)
     {
@@ -35,11 +34,11 @@ internal sealed class PairedEvidenceReading(EventRoster roster, IReadOnlyList<Lo
             views, new SubjectMarkedInput(marks, evidence), codes is null ? null : new CastMarkedInput(marks, codes, evidence), subjects);
     }
 
-    internal static void Settle(List<EventAnswers.ListedEvents> best, int[] actors, Dictionary<(NewsEventType, NewsCertainty), (double P, string? Quote)> decided)
+    internal static void Settle(List<EventAnswers.ListedEvents> best, int[] actors, Dictionary<EventStep, ListedEvent?> decided)
     {
-        var dropped = actors.SelectMany(a => best[a].Keys.Where(step => ModelSteps.Contains(step) && !decided.ContainsKey(step)).Select(step => (a, step))).ToList();
+        var dropped = actors.SelectMany(a => best[a].Steps.Where(step => ModelSteps.Contains(step) && !decided.ContainsKey(step)).Select(step => (a, step))).ToList();
         foreach (var (a, step) in dropped) best[a].Remove(step);
-        var added = decided.Where(t => t.Value.Quote is not null && !actors.Any(a => best[a].TryGet(t.Key, out _))).ToList();
-        foreach (var (step, (p, quote)) in added) best[actors[0]].Add(step, p, quote!);
+        var added = decided.Where(t => t.Value is not null && !actors.Any(a => best[a].Contains(t.Key))).ToList();
+        foreach (var (step, quoted) in added) best[actors[0]].Add(step, quoted!.Value);
     }
 }

@@ -90,7 +90,7 @@ public sealed class CaseDocumentsTests : CaseDocumentsTestBase
         var dead = await RunUntilDoneAsync(Worker(service), caseId);
 
         Assert.Equal((JobStatus.DeadLetter, 1), (dead.Status, dead.AttemptCount));
-        var view = (await service.JobAsync(caseId, Ct))!;
+        var view = (await _storedCases.GetDetailAsync(caseId, Ct))!.DocumentPinning!;
         Assert.Equal(new DocumentPinningJob(dead.JobId, view.BatchId, "DEAD_LETTER", null, "EXCEPTION:PlatformRequestRejectedException"), view);
         Assert.Equal(dead.JobId, Assert.Single(await _jobs.ListItemsAsync(view.BatchId, Ct), j => j.CaseId == caseId).JobId);
         refused.Refusing = false;
@@ -145,10 +145,10 @@ public sealed class CaseDocumentsTests : CaseDocumentsTestBase
     public async Task A_job_stored_without_a_batch_is_no_document_reading_job_of_the_case()
     {
         var caseId = await CreateAsync([1]);
-        Assert.NotNull(await _service.JobAsync(caseId, Ct));
+        Assert.NotNull((await _storedCases.GetSummaryAsync(caseId, Ct))!.DocumentPinning);
         await using (var c = await _db.OpenAsync(Ct)) await c.ExecuteAsync("UPDATE job SET batch_id = NULL WHERE job_type = 'PIN_CASE_DOCUMENTS'");
 
-        Assert.Null(await _service.JobAsync(caseId, Ct));
+        Assert.Null((await _storedCases.GetSummaryAsync(caseId, Ct))!.DocumentPinning);
         Assert.NotNull(await JobAsync(caseId));
     }
 }

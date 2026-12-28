@@ -29,7 +29,7 @@ public sealed partial class LlmChat(HttpClient http, string model, string? reaso
             await PostAsync(Body(ask.Prompt, ask.Response, ask.MaxTokens), timeout, ask.TimeoutMessage, ct).ConfigureAwait(false),
             MinPromptTokens(ask.Prompt));
 
-    internal async Task<string> PostAsync(JsonObject body, TimeSpan timeout, string timeoutMessage, CancellationToken ct)
+    private async Task<string> PostAsync(JsonObject body, TimeSpan timeout, string timeoutMessage, CancellationToken ct)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(timeout);
@@ -82,7 +82,7 @@ public sealed partial class LlmChat(HttpClient http, string model, string? reaso
         return await http.PostAsync(Endpoint(), content, ct).ConfigureAwait(false);
     }
 
-    internal static string ReadMessageContent(string reply, int minPromptTokens = 0)
+    private static string ReadMessageContent(string reply, int minPromptTokens)
     {
         try
         {
@@ -115,7 +115,7 @@ public sealed partial class LlmChat(HttpClient http, string model, string? reaso
 
     private Uri Endpoint() => new(http.BaseAddress!.AbsoluteUri.TrimEnd('/') + "/chat/completions");
 
-    internal JsonObject Body(string prompt, ChatSchema response, int maxTokens)
+    private JsonObject Body(string prompt, ChatSchema response, int maxTokens)
     {
         var body = new JsonObject
         {

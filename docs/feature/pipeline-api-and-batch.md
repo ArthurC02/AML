@@ -318,7 +318,7 @@ A decision is worded with its code in brackets: `身分判斷：很可能是同�
 Each revision is stored with:
 
 - **lineage** (what it records: [case and explanation: lineage](../domain/case-and-explanation.md#lineage)): each input file's SHA-256; each Profile's source, `LIST_DATABASE` with the list version or `CASE_FILES`; `StoredFormat.Version`; the analysis date `asOf`, the bank's local date in `Analysis:TimeZone` ([real dates](identity-adjudication.md#real-dates)); `newsModelVersion` and `documents` (each received page used with its text hash; the text is in `case_input`), left out when there is none; the name statistics with the factor and limit of the [common-name guard](identity-adjudication.md#direct-name-and-birth-match) (`nameFrequency`); `matchWeightParameters`; `scorePolicyVersion`;
-- **quality**: comparison cells in total and by missing, uncertain and conflict, with their rates; Profiles not evaluated; data quality findings counted by code, once per alert. The Golden metrics use the same function (`AnalysisQuality.Of`).
+- **quality**: comparison cells in total and by missing, uncertain and conflict; Profiles not evaluated; data quality findings counted by code, once per alert. The Golden metrics use the same function (`AnalysisQuality.Of`).
 
 ## Case report
 
@@ -331,7 +331,7 @@ A `CandidatePage` for each alert holds blocks A to E, and the overview block F; 
 | A, once a page | P01–P09, the nine fields of the list person | the alert's `comparison`, whose rows are these nine in this order |
 | B, once a news item | P10–P16, source, date, summary, persons and firms, offence, place, date of the event | the news item and its [digest](watchlist-and-adverse-information.md#news-digest) |
 | C, once a source | P17–P22, name, traceability, citation, relevance, reliability, nothing invented | the alert's `sources` |
-| D, once a page | P23–P31, the same nine fields, customer against list | each row's status, with the values or the reason nothing compares |
+| D, once a page | P23–P31, the same nine fields, customer against list | each row's status, with the values or the reason nothing compares; an age, birth date or gender the list lacks and the news states differently from the customer's is 不一致, named as the news' value |
 | E, once a page | P32–P36, the pair's judgement, internal and external data used, agreement and difference, recommendation | the [result label](#result-labels) with its leaning, the evidence, the reason codes |
 | F, once a Case | P37–P42, the same for the whole Case | every alert, the unread candidate rows and named pages, the judgment lookup, the search |
 
@@ -501,7 +501,6 @@ SQLite for the PoC, replaced later by Microsoft SQL Server or Oracle; Dapper + D
 | `case_input` | the input files (decoded text) of each revision, the pinned pages and judgments among them ([what is stored](external-sources.md#what-is-stored-for-how-long)), so the Case's link to a page lives here, never on `document` |
 | `search_run`, `judgment_lookup_run` | one row per run, keyed by its random id: status, problem, job and times as columns, the run as JSON; the search's queries hold the subject's name forms, the lookup's run no name |
 | `analysis_quality` | [quality](#lineage-and-quality) |
-| `case_alert`, `alert_evidence`, `alert_reason` | queryable facts of each alert |
 | `job` | [durable batch execution](#durable-batch-execution) |
 | `list_profile` | every captured Profile version with the SHA-256 of its normalized export text; rows are never updated or deleted |
 | `document` | one row per page, its latest fetch, its reading as JSON, the job it is queued under and whether it is `transient`; a fetch overwrites the previous one. With `Platform:Url` set it stays empty on the bank host |
@@ -511,8 +510,7 @@ What the names of the columns and indexes do not say:
 | Column or index | What it is |
 |---|---|
 | `case_input.files_json` | of the latest revision, what a search job re-analyzes and what the Case's candidates are read from |
-| `analysis_quality` | cell counts; a rate is a count over `comparison_cells` |
-| `alert_reason.reason_kind`, `seq` | `IDENTITY`, `PAIR` or `DISPOSITION`, and the order the reasons were emitted in |
+| `analysis_quality` | cell counts; no rate is stored, being a count over `comparison_cells` |
 | `job.payload`; `document.main_text`, `reading_json` | the long columns, kept last because SQLite reads a row's columns in order and a query for the others then never reads them |
 | `ix_job_batch_order` | a batch's items in page order, so `Job.ListItems` does not sort the batch |
 | `document.status`, `problem` | `PENDING`, `READ`, `REFUSED` or `FAILED`, the last two with a `DOCUMENT_PROBLEM` code |
@@ -525,8 +523,6 @@ What the names of the columns and indexes do not say:
 | `ix_search_case`, `ix_judgment_lookup_case` | a [Case summary](#views)'s read of the Case's latest run |
 
 The schema is one script, `0001_baseline.sql`. The PoC database is disposable ([decisions: business API, data and case report](../decisions.md#business-api-data-and-case-report)): a change to the script or to the stored JSON format raises `StoredFormat.Version` (Core, `SharedKernel`) and the same number in the script, its `PRAGMA user_version`. Startup refuses a database of another version, naming both and saying to delete the file (with its `-wal` and `-shm`). Old formats are never read; a stored record that does not read as its type fails, and so does one missing an enum its record's constructor takes without a default, which would otherwise read as the enum's first value, NO_MATCH or EXACT (`AmlJson`). From the first production database on, every change is an add-only script after this one.
-
-The JSON in `case_analysis` is the full record; the fact tables are an index of it for calibration and monitoring queries, written in the same transaction.
 
 The platform's host keeps its own SQLite file (`Database:ConnectionString`, default `aml-platform.db`; `/data` in its container image) with the same schema and upgrade; only its `document` and `job` tables are ever written, since no Case, list Profile or customer reaches it.
 
@@ -627,4 +623,4 @@ All DML, and the connection settings (`PRAGMA`), lives in XML catalogs, one comp
 
 ### Repository contract tests
 
-`tests/Aml.Tests/Integration/` verifies repository behaviour on SQLite: round-trip, idempotency keys, exclusive job claim, late revisions, fact tables that rebuild every decision in the stored JSON of each Golden Case, and lineage that follows a Profile into a new list version. Replacing the database means running the same suite against SQL Server or Oracle (Testcontainers); passing it is the acceptance criterion.
+`tests/Aml.Tests/Integration/` verifies repository behaviour on SQLite: round-trip, idempotency keys, exclusive job claim, late revisions, and lineage that follows a Profile into a new list version. Replacing the database means running the same suite against SQL Server or Oracle (Testcontainers); passing it is the acceptance criterion.

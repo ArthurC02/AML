@@ -1,6 +1,5 @@
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
-using Aml.Core.IdentityAdjudication.HardConflicts;
 using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
@@ -76,7 +75,7 @@ public class NotesBirthTests
     {
         var r = IdentityDecisionPolicy.Decide(Customer(), Noted("Chang Wen-hua was born on 12 March 1950."));
         Assert.Equal([NoNonPrerequisiteSupport, NotesBirthDateConflict, NoBilateralDirectIdentifier], r.ReasonCodes);
-        Assert.DoesNotContain(NotesBirthDateConflict, HardConflictGate.ValidatedReasonCodes);
+        Assert.DoesNotContain(NotesBirthDateConflict, IdentityBases.ValidatedGateRules);
         Assert.Equal("名單附註（名單資料_1.txt:20 Profile 第 1 句）記載名單人物出生日期 1950-03-12，附註所載出生日期都與客戶出生日期 1980-05-20 相差逾 2 年；未自動判定，請覆核",
             r.Evidence[EvidenceGroup.DateOfBirth].Note);
     }

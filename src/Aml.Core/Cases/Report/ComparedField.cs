@@ -22,6 +22,8 @@ internal sealed partial record ComparedField(ComparisonRow Row, string Item, str
 
     public bool DiffersFromTheNotes => Holds(ReasonCodes.NotesBirthDateConflict) && Row.Note is not null;
 
+    private bool DiffersFromTheNews => !Holds(ReasonCodes.NewsBirthDateAgrees) && AllCodes().Intersect([ReasonCodes.AgeDifferenceAtReport, ReasonCodes.NewsBirthDateDifference, ReasonCodes.NewsGenderDifference]).Any();
+
     public string Outcome => Row.Status switch
     {
         ComparisonStatus.Exact => Same,
@@ -29,6 +31,7 @@ internal sealed partial record ComparedField(ComparisonRow Row, string Item, str
         ComparisonStatus.Partial => Holds(EvidenceDetails.NotIdenticalAfterNormalization) ? NotIdentical : PartlySame,
         ComparisonStatus.Conflict => Different,
         ComparisonStatus.Uncertain => Undecided,
+        ComparisonStatus.ProfileMissing when DiffersFromTheNews => Different,
         _ => NotOfItsKind && Own is null ? NotApplicable : NotCompared,
     };
 
@@ -37,7 +40,7 @@ internal sealed partial record ComparedField(ComparisonRow Row, string Item, str
     private string Compared() => Row.Status switch
     {
         ComparisonStatus.Exact => SameAsCustomer(Side, Because(Codes())),
-        ComparisonStatus.SubjectMissing or ComparisonStatus.ProfileMissing => $"{NotCompared}：{Lacking()}{Because(Codes().Except([EvidenceDetails.NotComparable]))}",
+        ComparisonStatus.SubjectMissing or ComparisonStatus.ProfileMissing => $"{Outcome}：{Lacking()}{Because(Codes().Except([EvidenceDetails.NotComparable]))}",
         _ => Outcome + Because(Codes()) + (NoteHoldsTheValues ? "" : $"：{Values(Side, Own, Listed)}"),
     };
 

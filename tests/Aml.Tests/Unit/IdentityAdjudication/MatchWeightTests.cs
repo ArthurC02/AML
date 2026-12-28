@@ -50,8 +50,6 @@ public class MatchWeightTests
         { "calendar pattern", Subject, ListPerson(births: ElevenYearsOff), Set, Review, 6, "NO_NON_PREREQUISITE_SUPPORT,DOB_CALENDAR_YEAR_PATTERN" },
         { "scattered birth dates", Subject, ListPerson(births: [new(1979), Year, new(1981)]), Set, Review, 6, Base },
         { "a gate rule fires", WeighedCustomer(Gender.Male), Far with { Gender = Gender.Female }, Set, NoMatch, null, "GENDER_CONFLICT" },
-        { "blocking HIGH: MEDIUM support", Subject, ListPerson(births: new PartialDate(1980, 5)), Set with { NoMatchBlockingSupport = Strength.High }, NoMatch, 5, Weighed + PartlyOneSided },
-        { "blocking LOW: LOW support", Subject, ListPerson(births: Year), Set with { NoMatchBlockingSupport = Strength.Low }, Review, 5, PartlyOneSided },
     };
 
     public static TheoryData<string, ScreenedSubject, SourceProfile, FellegiSunterParameters, IdentityDecision, int?, string> MatchPairs() => new()
@@ -106,7 +104,6 @@ public class MatchWeightTests
             {
                 Version = "fs-measured-thresholds",
                 NoMatchAtOrBelow = -7.07,
-                NameFrequencyAsU = false,
                 Levels = new Dictionary<string, FellegiSunterLevel>(others) { [level] = new(0.5, u) },
             };
             var got = totalOf(set);

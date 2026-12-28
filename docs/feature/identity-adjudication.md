@@ -465,7 +465,7 @@ The rule, when the weight may conclude and under which guards: [identity rules: 
 
 | Group | Levels | No term |
 |---|---|---|
-| NAME | `EXACT`; `PARTIAL_READING` (`ROMANIZATION_VARIANT`); `PARTIAL_NEAR` (not identical, lowest edit distance between the names' keys sharing a script at most `nearNameEditDistance`, `NameComparison.LowestEditDistance`); `PARTIAL_FAR` (farther); `NATIVE_CONFLICT` (`NATIVE_NAME_CONFLICT`, which outranks the status) | `NOT_COMPARABLE_CROSS_SCRIPT`, missing |
+| NAME | `EXACT`; `PARTIAL_READING` (`ROMANIZATION_VARIANT`); `PARTIAL_NEAR` (not identical, lowest edit distance between the names' keys sharing a script at most 1, `NameComparison.LowestEditDistance`); `PARTIAL_FAR` (farther); `NATIVE_CONFLICT` (`NATIVE_NAME_CONFLICT`, which outranks the status) | `NOT_COMPARABLE_CROSS_SCRIPT`, missing |
 | GENDER, NATIONALITY | `EXACT`; `DIFFERENT` (CONFLICT, or PARTIAL) | missing, uncertain |
 | DATE_OF_BIRTH (support only) | `DAY` (HIGH), `MONTH` (MEDIUM), `YEAR` (LOW), `WITHIN_TOLERANCE` (`DOB_AGREES_WITHIN_TOLERANCE`) | a conflict (the gate's), the calendar pattern, `PROFILE_MULTIPLE_DOB`, missing |
 | DOCUMENT | `AGREES` (support), `DIFFERENT` (conflict) | uncertain, not comparable, missing |
@@ -476,7 +476,7 @@ The rule, when the weight may conclude and under which guards: [identity rules: 
 
 A level key is `GROUP:LEVEL` (`NAME:PARTIAL_FAR`); `FellegiSunter.AllLevels` lists all 46. A level the parameter set does not give weighs 0 and is listed with m and u null, never guessed, with one exception: where the set gives `NAME:PARTIAL_FAR` nothing and `NAME:PARTIAL_NEAR` weighs against, a far name takes the near name's m, u and weight, and its term names `NAME:PARTIAL_NEAR` in `parametersFrom`. The trained default needs it: no same person had a far name, so `PARTIAL_FAR` was not retained, while `PARTIAL_NEAR` weighs −2.35.
 
-**One term a fact.** Which groups restate which fact is structure in code (`FellegiSunter.RestatementFamilies`): gender (GENDER, STATED_GENDER) and birth (DATE_OF_BIRTH, STATED_BIRTH_DATE, STATED_AGE). Within a fact the first group in the set's `facts` order that gives a level key stands for the fact, whether or not the set weighs that level; every other group's level is still listed, with weight 0, m and u null and `restates` naming the group that stands for it.
+**One term a fact.** Which groups restate which fact is structure in code (`FellegiSunter.RestatementFamilies`): gender (GENDER, STATED_GENDER) and birth (DATE_OF_BIRTH, STATED_BIRTH_DATE, STATED_AGE). Within a fact the first group in that order that gives a level key stands for the fact, whether or not the set weighs that level; every other group's level is still listed, with weight 0, m and u null and `restates` naming the group that stands for it.
 
 **u from the pair.** For k ≥ 2 Profile DOBs a DATE_OF_BIRTH level's u is max(u, min(k·u, 0.999999)). Where the [direct name and birth match](#direct-name-and-birth-match)'s statistics apply to the pair, `NAME:EXACT` takes as u the largest namesake estimate among the agreeing names (at least one) over the population the tables count, with the source `NAME_STATISTICS:<country>` (`FellegiSunter.NameFrequencyU`); a name in the full-name table does not count as the most common here, since the exact-name term must never be larger than the commonest agreeing name allows. Where either u passes an agreeing level's m, the term weighs 0 and keeps the m and u used (`FellegiSunter.Weight`); under the default set neither does.
 
@@ -495,7 +495,7 @@ A level key is `GROUP:LEVEL` (`NAME:PARTIAL_FAR`); `FellegiSunter.AllLevels` lis
 | `STATED_AGE` | the items with an age of the outcome that stands: a far age for `AGE_DIFFERENCE_AT_REPORT`, a compatible one for `AGE_COMPATIBLE_AT_REPORT`, else one not comparable |
 | `TEMPORAL_ROLE` `AGE_IMPLAUSIBLE_AT_DOCUMENT` | the item the hint read, or the notes |
 
-**NO_MATCH by the weight** (`FS_WEIGHT_NO_MATCH`; [the conditions and the one-document guard](../domain/identity-rules.md#no_match-by-the-weight)). The threshold is `noMatchAtOrBelow`; a fact is informative when its own term is at or below `informativeNegativeWeight`, and `minimumNegativeGroups` of them are needed; the blocking strength is `noMatchBlockingSupport`; an uncertain Profile birth date is `DOB_CALENDAR_YEAR_PATTERN`, `PROFILE_MULTIPLE_DOB` or scattered DOBs. The one-document guard is `WeighedPair.NegativesRestOnOneDocument`: a text-read fact is a `STATED_*` group, or evidence that names its sources. Where it changed the outcome, `FS_WEIGHT_NEGATIVES_ONE_DOCUMENT` follows the row's codes.
+**NO_MATCH by the weight** (`FS_WEIGHT_NO_MATCH`; [the conditions and the one-document guard](../domain/identity-rules.md#no_match-by-the-weight)). The threshold is `noMatchAtOrBelow`; a fact is informative when its own term is at or below `informativeNegativeWeight`, and `minimumNegativeGroups` of them are needed; support at MEDIUM or stronger, in any group, blocks it; an uncertain Profile birth date is `DOB_CALENDAR_YEAR_PATTERN`, `PROFILE_MULTIPLE_DOB` or scattered DOBs. The one-document guard is `WeighedPair.NegativesRestOnOneDocument`: a text-read fact is a `STATED_*` group, or evidence that names its sources. Where it changed the outcome, `FS_WEIGHT_NEGATIVES_ONE_DOCUMENT` follows the row's codes.
 
 **MATCH by the weight** (`FS_WEIGHT_MATCH`; [the conditions](../domain/identity-rules.md#match-by-the-weight)). The threshold is `matchAtOrAbove`; the groups are `discriminatingGroups` at `matchSupportStrength`; what stands against the pair is what blocks the [direct identification match](#direct-identification-match), and any term at or below `informativeNegativeWeight`. A pair the direct name and birth match applied to and refused is closed (`DirectNameBirthMatch.Read` returns its verdict): without this the weight would reach 23.61 up to about 149 estimated namesakes, above that rule's limit of 100. The refusal is said by `COMMON_NAME_NO_DIRECT_MATCH` for a common name, and otherwise by `DIRECT_NAME_BIRTH_NOT_MET`, added only where it changed the outcome. The 1 January refusal where no name agrees as written is `DirectNameBirthMatch.RestsOnFirstOfJanuary`; under the default set such a pair never reaches 23.61, but a supplied set may weigh the day alone past its threshold.
 
@@ -507,16 +507,10 @@ A level key is `GROUP:LEVEL` (`NAME:PARTIAL_FAR`); `FellegiSunter.AllLevels` lis
 | `levels` | the trained table, 12 levels | m and u per level key | null; an unknown key; a level without its m and u; m or u outside (0, 1); a safe bound (an empty table must give both thresholds null; each level's sense in `FellegiSunter.Senses`) |
 | `noMatchAtOrBelow` | null | the lower threshold; null: the weight concludes no NO_MATCH | not finite; a safe bound |
 | `matchAtOrAbove` | 23.61 | the upper threshold; null: the weight concludes no MATCH | not finite; a safe bound |
-| `nameFrequencyAsU` | true | `NAME:EXACT` takes the name statistics' u where they apply | — |
 | `minimumNegativeGroups` | 2 | the fewest informative negative facts a NO_MATCH needs | a safe bound |
 | `informativeNegativeWeight` | −1 | a term at or below it is informative negative (both rules) | not finite; 0 or above |
-| `noMatchBlockingSupport` | `MEDIUM` | support at this strength or stronger, in any group, blocks a NO_MATCH | not a strength code; a safe bound |
 | `matchSupportStrength` | `HIGH` | the strength a discriminating group's support needs for a MATCH | not a strength code; a safe bound |
 | `discriminatingGroups` | every group but NAME, GENDER, NATIONALITY and the STATED_* groups | the groups whose support counts for a MATCH | null or empty; a safe bound |
-| `facts` | `[[GENDER, STATED_GENDER], [DATE_OF_BIRTH, STATED_BIRTH_DATE, STATED_AGE]]` | each restatement family's order of precedence | a safe bound (only the stated groups' order is free) |
-| `severalDatesFactor` | true | a DATE_OF_BIRTH level's u is multiplied by the number of Profile birth dates | — |
-| `nearNameEditDistance` | 1 | the edit distance up to which a PARTIAL name is `PARTIAL_NEAR` | below 0; a safe bound |
-| `farNameTakesNearWeight` | true | a far name the set does not weigh takes the near name's term where that weighs against | — |
 
 Strengths and groups are written as one exact code each (`MEDIUM`, `DATE_OF_BIRTH`); a number, another casing or a list is refused.
 

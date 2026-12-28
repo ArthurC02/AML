@@ -40,9 +40,6 @@ public sealed class LlmStageReader(LlmChat chat, StageLimits limits) : IStageRea
         }
     }
 
-    internal JsonObject Body(string text, IReadOnlyList<string> names) =>
-        chat.Body(FormatPrompt(text, names), new("stage_answer", Schema()), LlmChat.StandardAnswerTokens);
-
     private static string FormatPrompt(string text, IReadOnlyList<string> names)
     {
         if (text.Length > LongText) text = text[..Head] + CutMark + text[^Tail..];

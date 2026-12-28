@@ -32,8 +32,7 @@ internal sealed record WeighedPair(MatchWeight Weight, ComparedPair Pair, Felleg
     private bool EnoughWeighsAgainst() =>
         Parameters.NoMatchAtOrBelow is { } threshold && Weight.Total <= threshold
         && Weight.Terms.Count(WeighsAgainst) >= Parameters.MinimumNegativeGroups
-        && !Pair.Evidence.HasSupport(Parameters.NoMatchBlockingSupport)
-        && !Pair.Evidence.HasStrongSupport()
+        && !Pair.Evidence.HasSupport(Strength.Medium)
         && SourcesSound();
 
     private List<Evidence> AgainstBesideName() =>

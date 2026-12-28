@@ -36,6 +36,24 @@ public sealed class CaseReadTests : ServiceTestBase
     }
 
     [Fact]
+    public async Task A_case_holds_its_effective_revision_s_record()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var opened = await _cases.CreateAsync(CaseRevisions.Opened("c1"), ct);
+        CaseRecord[] stored = [CaseRevisions.After(CaseRevisions.Incomplete), CaseRevisions.After(CaseRevisions.Incomplete, CaseRevisions.Complete)];
+        Assert.True(await _cases.AcceptAsync(opened, opened.Next(CaseRevisions.Incomplete), ct));
+        var withoutEffective = await _storedCases.GetDetailAsync(opened.CaseId, ct);
+        Assert.True(await _cases.AcceptAsync(stored[0], stored[0].Next(CaseRevisions.Complete), ct));
+        Assert.True(await _cases.AcceptAsync(stored[1], stored[1].Next(CaseRevisions.Incomplete), ct));
+
+        var detail = (await _storedCases.GetDetailAsync(opened.CaseId, ct))!;
+
+        Assert.Equal((1, null), (withoutEffective!.Case.CurrentRevision, withoutEffective.Effective));
+        Assert.Equal((3, 2), (detail.Case.CurrentRevision, detail.Effective!.Revision));
+        Assert.Null(await _storedCases.GetDetailAsync(new CaseId("no-such-case"), ct));
+    }
+
+    [Fact]
     public async Task A_case_candidate_list_cut_by_top_is_marked_truncated()
     {
         const CandidateSource source = CandidateSource.CaseTable;
@@ -82,7 +100,7 @@ public sealed class CaseReadTests : ServiceTestBase
         (DateTimeOffset, string)? after = null;
         for (var pages = 0; ; pages++)
         {
-            var page = await _storedCases.SearchAsync(new CaseQuery("subject-a", null), 2, after, ct);
+            var page = await _storedCases.SearchAsync(new CaseQuery("subject-a", null), new(2, after), ct);
             seen.AddRange(page.Items.Select(i => i.CaseId.ToString()));
             if (page.NextPageToken is null) break;
             Assert.True(PageToken.TryDecode(page.NextPageToken, out var key));
@@ -91,7 +109,7 @@ public sealed class CaseReadTests : ServiceTestBase
         }
 
         Assert.Equal(["case-0", "case-1", "case-2", "case-3", "case-4"], seen);
-        Assert.Equal(["case-0", "case-other"], (await _storedCases.SearchAsync(new CaseQuery(null, new TriggerEventId("evt-0")), 10, null, ct)).Items.Select(i => i.CaseId.ToString()));
-        Assert.Equal(["case-other"], (await _storedCases.SearchAsync(new CaseQuery("subject-b", new TriggerEventId("evt-0")), 10, null, ct)).Items.Select(i => i.CaseId.ToString()));
+        Assert.Equal(["case-0", "case-other"], (await _storedCases.SearchAsync(new CaseQuery(null, new TriggerEventId("evt-0")), new(10), ct)).Items.Select(i => i.CaseId.ToString()));
+        Assert.Equal(["case-other"], (await _storedCases.SearchAsync(new CaseQuery("subject-b", new TriggerEventId("evt-0")), new(10), ct)).Items.Select(i => i.CaseId.ToString()));
     }
 }

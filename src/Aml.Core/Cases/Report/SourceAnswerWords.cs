@@ -39,7 +39,9 @@ internal static class SourceAnswerWords
 
     public static string ReadAs(string cite) => $"原文已讀入，見 {cite}";
 
-    public static string NotOpened(string? why) => $"未能開啟或讀入{(why is null ? "" : InBrackets(why))}";
+    public const string NotOpened = "系統未能取得網頁內容，請自行開啟網址查看";
+
+    public static string NotUsed(string why) => $"未能開啟或讀入{InBrackets(why)}";
 
     public static string NothingToOpen(string? given) => given is null ? "沒有可開啟的網頁" : "所附網址不完整或無法辨識，未開啟";
 

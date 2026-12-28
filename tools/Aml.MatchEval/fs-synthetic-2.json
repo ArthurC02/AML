@@ -52,10 +52,8 @@
   },
   "noMatchAtOrBelow": null,
   "matchAtOrAbove": null,
-  "nameFrequencyAsU": true,
   "minimumNegativeGroups": 2,
   "informativeNegativeWeight": -1,
-  "noMatchBlockingSupport": "MEDIUM",
   "matchSupportStrength": "HIGH",
   "discriminatingGroups": [
     "DATE_OF_BIRTH",
@@ -67,19 +65,5 @@
     "ADDRESS",
     "TEMPORAL_ROLE",
     "ENTITY_IDENTIFIER"
-  ],
-  "facts": [
-    [
-      "GENDER",
-      "STATED_GENDER"
-    ],
-    [
-      "DATE_OF_BIRTH",
-      "STATED_BIRTH_DATE",
-      "STATED_AGE"
-    ]
-  ],
-  "severalDatesFactor": true,
-  "nearNameEditDistance": 1,
-  "farNameTakesNearWeight": true
+  ]
 }

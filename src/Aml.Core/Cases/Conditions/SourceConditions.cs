@@ -136,10 +136,15 @@ public static class SourceConditions
     private static SourceCondition AdverseMedia(SourceProfile profile, NewsStageReading? reading)
     {
         var risks = ListCategories.AdverseMediaRiskCategories(profile);
-        var condition = Hit(ListType.AdverseMedia) with { RiskCategories = risks, AmlRelevance = PredicateOffences.Relevance(risks, reading?.Relevance, profile) };
+        var condition = Hit(ListType.AdverseMedia) with { RiskCategories = risks, AmlRelevance = Relevance(risks, reading?.Relevance, profile) };
         return reading is null ? condition
             : condition with { LegalStage = reading.Stage, LegalStageBasis = reading.Basis, StageReaders = reading.StageReaders, ReasonCodes = reading.ReasonCodes };
     }
+
+    internal static AmlRelevance Relevance(IReadOnlyList<string> risks, AmlRelevanceStated? stated, SourceProfile profile) =>
+        stated is { NamedInNonPredicateConduct: true, MentionsPredicateOffence: false } && risks.Count == 0
+        && ((profile.AllegationCountries ?? []).Count > 0 || stated.DatelineStatesJurisdiction)
+            ? AmlRelevance.Unrelated : AmlRelevance.Uncertain;
 
     public const string DocumentPersonNotSuspect = "DOCUMENT_PERSON_NOT_SUSPECT";
     public const string DocumentStageNotRead = "DOCUMENT_STAGE_NOT_READ";
@@ -160,7 +165,7 @@ public static class SourceConditions
         IReadOnlyList<string> codes = read.Code is { } code ? [.. person.StageReasonCodes, code] : person.StageReasonCodes;
         return
         [
-            new(ListType.AdverseMedia, read.Status, ConditionBasis.DocumentReading, [], person.Stage, PredicateOffences.Relevance([], stated, profile), codes,
+            new(ListType.AdverseMedia, read.Status, ConditionBasis.DocumentReading, [], person.Stage, Relevance([], stated, profile), codes,
                 LegalStageBasis: person.StageBasis, StageReaders: person.StageReaders),
         ];
     }

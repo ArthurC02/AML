@@ -35,8 +35,6 @@ public sealed class LlmPageJudge(LlmChat chat, Action<string>? failed = null) : 
         }
     }
 
-    internal JsonObject Body(string text) => chat.Body(FormatPrompt(text), new("page_judgment", Schema()), AnswerTokens);
-
     private static string FormatPrompt(string text) =>
         LlmChat.Fill(Prompt, ("TEXT", "| " + text.ReplaceLineEndings("\n| ")));
 

@@ -22,7 +22,7 @@ internal static class SplitCases
         http.PostAsync("/api/v1/cases", ApiCalls.CaseForm(subjectRef, TriggerId, files ?? WithNews.Files), Ct);
 
     public static async Task<IReadOnlyList<CaseRecord>> CasesOfAsync(this WebApplicationFactory<Program> host, string subjectRef) =>
-        await host.Services.GetRequiredService<ICaseStore>().SearchAsync(new CaseQuery(subjectRef, null), null, 10, Ct);
+        await host.Services.GetRequiredService<ICaseStore>().SearchAsync(new CaseQuery(subjectRef, null), new(10), Ct);
 
     public static async Task<AnalysisRecord> AnalysisAsync(this WebApplicationFactory<Program> host, string caseId, int revision = 1) =>
         (await host.Services.GetRequiredService<ICaseStore>().GetAnalysisAsync(new(caseId), revision, Ct))!;

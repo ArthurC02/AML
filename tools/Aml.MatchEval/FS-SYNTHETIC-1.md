@@ -2,7 +2,7 @@
 
 Training retained 7 of 46 levels. Both decision thresholds are disabled because too few pairs reached the product guards to establish the required error bounds. At 5% target hit share, both the baseline and trained set left 7,434 of 9,246 Cases in REVIEW.
 
-Reproduce the set with the [training command](README.md#train-a-fellegisunter-parameter-set) at commit `89980d8`, which released it; the SHA-256 of the generated `fs-synthetic-1.json` there is `8a7040df721b5c1bea12fbea1f29a5317f4177147f65230728f1ffcf1b66c322`. This set is kept as a historical record and is not regenerated: since the parameter set gained its policy fields (handoff 111) the command writes them too, so a run on later code gives other bytes. `selfcheck` still verifies the packaged file's hash and replays a sample through the current product.
+Reproduce the set with the [training command](README.md#train-a-fellegisunter-parameter-set) at commit `89980d8`, which released it; the SHA-256 of the generated `fs-synthetic-1.json` there is `8a7040df721b5c1bea12fbea1f29a5317f4177147f65230728f1ffcf1b66c322`. This set is kept as a historical record and is not regenerated: since the parameter set gained its policy fields (handoff 111) the command writes them too, so a run on later code gives other bytes. The packaged file differs from it by one line, `nameFrequencyAsU`, a setting the parameter set no longer has; its SHA-256 is `2067f668fc36fda26c64e5eb0af4853bb8e8cd262794646e6bd5bbcf9a3f1278`. `selfcheck` still verifies the packaged file's hash and replays a sample through the current product.
 
 ## Synthetic population and intake
 

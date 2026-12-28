@@ -1,4 +1,5 @@
 using System.Globalization;
+using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.SharedKernel;
 
 namespace Aml.Core.IdentityAdjudication.MatchWeights;
@@ -19,26 +20,14 @@ public sealed record FellegiSunterParameters
 
     public double? MatchAtOrAbove { get; init; } = 23.61;
 
-    public bool NameFrequencyAsU { get; init; } = true;
-
     public int MinimumNegativeGroups { get; init; } = 2;
 
     public double InformativeNegativeWeight { get; init; } = -1.0;
 
-    public Strength NoMatchBlockingSupport { get; init; } = Strength.Medium;
-
     public Strength MatchSupportStrength { get; init; } = Strength.High;
 
     public IReadOnlyList<EvidenceGroup> DiscriminatingGroups { get; init; } =
-        [.. Enum.GetValues<EvidenceGroup>().Except(FellegiSunter.PrerequisiteGroups).Except(FellegiSunter.StatedGroups)];
-
-    public IReadOnlyList<IReadOnlyList<EvidenceGroup>> Facts { get; init; } = FellegiSunter.RestatementFamilies;
-
-    public bool SeveralDatesFactor { get; init; } = true;
-
-    public int NearNameEditDistance { get; init; } = 1;
-
-    public bool FarNameTakesNearWeight { get; init; } = true;
+        [.. Enum.GetValues<EvidenceGroup>().Except(AlertPrerequisites.Groups).Except(FellegiSunter.StatedGroups)];
 
     public static FellegiSunterParameters Default { get; } = new FellegiSunterParameters
     {
@@ -70,16 +59,11 @@ public sealed record FellegiSunterParameters
         foreach (var (level, p) in Levels) ValidateLevel(level, p);
         ValidateFarName();
         ValidateThresholds();
-        if (!Enum.IsDefined(NoMatchBlockingSupport) || NoMatchBlockingSupport > Strength.High)
-            throw new InvalidOperationException($"NoMatchBlockingSupport must be NONE, LOW, MEDIUM or HIGH (strong support always blocks a NO_MATCH), not {Code(NoMatchBlockingSupport)}.");
         if (MatchSupportStrength is not (Strength.High or Strength.Unique))
             throw new InvalidOperationException($"MatchSupportStrength must be HIGH or UNIQUE (a MATCH needs direct evidence), not {Code(MatchSupportStrength)}.");
         if (DiscriminatingGroups is null || DiscriminatingGroups.Count == 0)
             throw new InvalidOperationException("DiscriminatingGroups must name at least one evidence group.");
         foreach (var g in DiscriminatingGroups) ValidateDiscriminatingGroup(g);
-        ValidateFacts();
-        if (NearNameEditDistance is < 0 or > 2)
-            throw new InvalidOperationException($"NearNameEditDistance must be from 0 to 2, not {NearNameEditDistance}.");
         return this;
     }
 
@@ -127,21 +111,10 @@ public sealed record FellegiSunterParameters
     private static void ValidateDiscriminatingGroup(EvidenceGroup g)
     {
         Defined(nameof(DiscriminatingGroups), g);
-        if (FellegiSunter.PrerequisiteGroups.Contains(g))
+        if (AlertPrerequisites.Groups.Contains(g))
             throw new InvalidOperationException($"DiscriminatingGroups cannot hold {Code(g)}: the name, gender and nationality alone never conclude.");
         if (FellegiSunter.StatedGroups.Contains(g))
             throw new InvalidOperationException($"DiscriminatingGroups cannot hold {Code(g)}: what news states is supplementary and never concludes a MATCH.");
-    }
-
-    private void ValidateFacts()
-    {
-        var families = FellegiSunter.RestatementFamilies;
-        static bool Holds(IReadOnlyList<EvidenceGroup>? fact, IReadOnlyList<EvidenceGroup> family) =>
-            fact is not null && fact.Count == family.Count && fact[0] == family[0] && family.All(fact.Contains);
-        if (Facts is null || Facts.Count != families.Count || !families.All(family => Facts.Count(f => Holds(f, family)) == 1))
-            throw new InvalidOperationException("Facts must hold exactly one fact per family, gender [GENDER, STATED_GENDER] and birth "
-                + "[DATE_OF_BIRTH, STATED_BIRTH_DATE, STATED_AGE], each with all of its groups and no other, the structured group first; "
-                + "only the order of the stated groups may change.");
     }
 
     private static string Code<T>(T value) where T : struct, Enum => Enum.IsDefined(value) ? EnumCodes.Code(value) : value.ToString();

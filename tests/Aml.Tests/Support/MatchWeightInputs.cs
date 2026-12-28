@@ -32,7 +32,6 @@ internal static class MatchWeightInputs
 
     internal static readonly FellegiSunterParameters FactSet = Set with
     {
-        NameFrequencyAsU = false,
         MatchAtOrAbove = 17,
         Levels = new Dictionary<string, FellegiSunterLevel>(Set.Levels)
         {

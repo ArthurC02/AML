@@ -13,6 +13,6 @@ dbup src/Aml.Infra/Persistence/
 anglesharp src/Aml.Infra/SharedKernel/Html/ src/Aml.Infra/PublicTextReading/Web/
 judicialyuan src/Aml.Infra/PublicTextReading/JudicialYuan/
 pdfpig src/Aml.Infra/PublicTextReading/Web/Pdf/PdfText.cs
-xlsx src/Aml.Infra/Cases/Report/Xlsx/ src/Aml.Api/Cases/CaseReportEndpoints.cs
+xlsx src/Aml.Infra/Cases/Report/Xlsx/ src/Aml.Api/Cases/CaseReportEndpoints.cs src/Aml.Api/Cases/CaseReportEndpointWords.cs
 excel src/Aml.Infra/Cases/Report/Xlsx/
 openxml src/Aml.Infra/Cases/Report/Xlsx/

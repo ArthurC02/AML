@@ -18,7 +18,7 @@ The bank's `.txt` exports and HTML pages of the same files are read by `Infra/Pa
 
 Input files are read as raw bytes, so the reader decides the encoding:
 
-- an export `.txt` is decoded as UTF-16 when a UTF-16 byte order mark says so, else as strict UTF-8 (a BOM is dropped); bytes that are not valid UTF-8 are decoded as CP950 (Big5) and an `ENCODING_FALLBACK:<file>` finding is recorded (one decoder, `Infra/SharedKernel/Html/TextFiles.Decode`, for the Case's files, an uploaded page and a Profile import; the Case reader records the finding, and a [Profile import](pipeline-api-and-batch.md#profile-import) names the file in its answer);
+- an export `.txt` is decoded as UTF-16 when a UTF-16 byte order mark says so, else as strict UTF-8 (a BOM is dropped); bytes that are not valid UTF-8 are decoded as CP950 (Big5) and an `ENCODING_FALLBACK:<file>` finding is recorded (one decoder, `Infra/SharedKernel/TextFiles.Decode`, for the Case's files, an uploaded page and a Profile import; the Case reader records the finding, and a [Profile import](pipeline-api-and-batch.md#profile-import) names the file in its answer);
 - an HTML page is decoded by the same rules before it is parsed; its `<meta charset>` is not followed. The upload keeps the bytes but a stored copy, or a file sent as JSON, is text re-encoded as UTF-8, and both must read the same: a Big5 page saying `<meta charset=big5>` would otherwise be read as Big5 a second time and garbled;
 - every input file's SHA-256 is taken on the bytes as uploaded, before any decoding or conversion, and kept as `CaseInput.SourceHashes`.
 

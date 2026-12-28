@@ -1,6 +1,7 @@
 using Aml.Core.SharedKernel.TextCleaning;
 using static Aml.Core.PublicTextReading.Stages.QuoteGrounding;
 using static Aml.Core.PublicTextReading.Stages.SecondLooks.SecondLook;
+using static Aml.Core.PublicTextReading.Stages.SecondLooks.SecondLookAnswers;
 using static Aml.Core.PublicTextReading.Stages.SecondLooks.SecondLookText;
 
 namespace Aml.Core.PublicTextReading.Stages.SecondLooks;
@@ -11,12 +12,11 @@ internal sealed class SecondLookVerification(SecondLookPassages passages, Func<S
     {
         var context = Context(request.Text, factQuote);
         var verified = await ask(new(passages.JoinedNames, SecondLookGlossary.Fact(request.Proposed)!.Verification, context, Verify: true)).ConfigureAwait(false);
-        if (verified is not SecondLookReply.Verification { Subject: "yes" or "other_person" or "no", Happened: "happened" or "not_happened" } reply)
-            return Result(NotConfirmed);
+        if (verified is not SecondLookReply.Verification reply || !OfSubject.Contains(reply.Subject) || !OfStatus.Contains(reply.Happened)) return Result(NotConfirmed);
         var quote = string.IsNullOrWhiteSpace(reply.Quote) ? null : reply.Quote;
         var grounded = quote is not null && Grounded(quote, context);
         bool? inArticle = quote is null ? null : grounded || Grounded(quote, request.Text);
-        var entry = reply is { Subject: "yes", Happened: "happened" } && grounded ? Result(Confirmed) with { Stage = request.Proposed } : Result(NotConfirmed);
+        var entry = reply is { Subject: Yes, Happened: Happened } && grounded ? Result(Confirmed) with { Stage = request.Proposed } : Result(NotConfirmed);
         return entry with { Quote = quote, QuoteInText = inArticle };
     }
 

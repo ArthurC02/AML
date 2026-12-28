@@ -8,6 +8,8 @@ namespace Aml.Core.IdentityAdjudication.PairEvidence;
 
 internal static class AlertPrerequisites
 {
+    internal static readonly IReadOnlySet<EvidenceGroup> Groups = new HashSet<EvidenceGroup> { EvidenceGroup.Name, EvidenceGroup.Gender, EvidenceGroup.Nationality };
+
     internal static Evidence NameEvidence(ScreenedSubject subject, SourceProfile profile)
     {
         var organisation = profile.ComparesNamesAsOrganisation(subject) ? OrganisationNamesOf(subject.Names, profile.Names) : null;

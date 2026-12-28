@@ -79,6 +79,21 @@ public class DocumentReadingTests
         Assert.Equal(["王大明"], DocumentReadings.Read(new(Id, text), null, []).Persons.Select(p => p.Name));
     }
 
+    [Theory]
+    [InlineData("〔記者陳小華／臺北報導〕被告王大明涉嫌詐欺。", "王大明")]
+    [InlineData("〔记者陳小華/台北报道〕被告王大明涉嫌詐欺。", "王大明")]
+    [InlineData("（中央社記者陳小華台北6日電）被告王大明涉嫌詐欺。", "王大明")]
+    [InlineData("〔記者陳小華／臺北報導〕被告王大明涉嫌詐欺，同案的陳小華亦遭約談。", "王大明,陳小華")]
+    [InlineData("〔記者陳小華、李明／綜合報導〕被告王大明涉嫌詐欺。", "王大明")]
+    [InlineData("記者陳小華涉嫌詐欺，與被告王大明遭約談。", "王大明,陳小華")]
+    [InlineData("中央社記者聯繫同案陳小華10日電話約談，被告王大明涉嫌詐欺。", "王大明,陳小華")]
+    [InlineData("記者向陳小華等人查證／檢方報導，被告王大明涉嫌詐欺。", "王大明,陳小華")]
+    public void A_reporter_named_only_in_the_byline_is_no_person_of_the_page(string text, string persons)
+    {
+        var model = new FakeNewsModel(new Dictionary<string, string> { ["王大明"] = "PER-Suspect", ["陳小華"] = "PER-Other" });
+        Assert.Equal(persons, string.Join(",", DocumentReadings.Read(new(Id, text), model, []).Persons.Select(p => p.Name).Order(StringComparer.Ordinal)));
+    }
+
     [Fact]
     public void A_short_model_name_written_inside_another_model_entity_s_longer_name_does_not_drop_that_person()
     {

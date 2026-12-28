@@ -34,8 +34,7 @@ public sealed class SearchWriteRaceTests : SearchJobTestBase
             inner.AcceptAnalysisAsync(accepted, analysis, input, ct);
         public Task<AnalysisRecord?> GetAnalysisAsync(CaseId caseId, int revision, CancellationToken ct) => inner.GetAnalysisAsync(caseId, revision, ct);
         public Task<IReadOnlyList<RevisionLine>> RevisionsAsync(CaseId caseId, CancellationToken ct) => inner.RevisionsAsync(caseId, ct);
-        public Task<IReadOnlyList<CaseRecord>> SearchAsync(CaseQuery query, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct) =>
-            inner.SearchAsync(query, after, limit, ct);
+        public Task<IReadOnlyList<CaseRecord>> SearchAsync(CaseQuery query, PageAsked page, CancellationToken ct) => inner.SearchAsync(query, page, ct);
     }
 
     [Fact]

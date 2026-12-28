@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Aml.Core.Cases;
 using Aml.Infra.Cases.Txt;
-using Aml.Infra.SharedKernel.Html;
+using Aml.Infra.SharedKernel;
 using Aml.Services.Ports;
 using static Aml.Tests.EditedCase;
 

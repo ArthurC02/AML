@@ -15,8 +15,6 @@ internal sealed class HardConflictGate(ComparedPair pair)
     private readonly SourceProfile p = pair.Profile;
     private readonly ComparedEvidence evidence = pair.Evidence;
 
-    internal static IReadOnlySet<string> ValidatedReasonCodes => IdentityBases.ValidatedGateRules;
-
     internal IdentityResult? Decide() => Check() is { } rule ? Decision(rule) : null;
 
     internal string? Check() =>
@@ -32,7 +30,7 @@ internal sealed class HardConflictGate(ComparedPair pair)
     private IdentityResult Decision(string rule)
     {
         var shown = TemporalConsistency.WithoutAgeHint(pair);
-        if (!ValidatedReasonCodes.Contains(rule)) return IdentityResult.HeldByPendingRule(shown, rule);
+        if (!IdentityBases.ValidatedGateRules.Contains(rule)) return IdentityResult.HeldByPendingRule(shown, rule);
         return SourceQualityConcern(rule) ? IdentityResult.HeldForSourceQuality(shown, rule) : IdentityResult.ExcludedByGate(shown, rule);
     }
 

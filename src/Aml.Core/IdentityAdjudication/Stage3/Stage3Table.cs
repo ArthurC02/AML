@@ -48,6 +48,6 @@ internal static class Stage3Table
     }
 
     private static bool PrerequisitesSettled(ComparedEvidence e) =>
-        new[] { EvidenceGroup.Name, EvidenceGroup.Gender, EvidenceGroup.Nationality }.All(e.AgreesExactly)
+        AlertPrerequisites.Groups.All(e.AgreesExactly)
         && !new[] { EvidenceGroup.Document, EvidenceGroup.Employment }.Any(g => e.GetValueOrDefault(g).IsUnsettled());
 }

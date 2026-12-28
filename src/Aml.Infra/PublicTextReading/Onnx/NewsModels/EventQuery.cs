@@ -6,7 +6,6 @@ internal static class EventQuery
 {
     private const int EventMaxTokens = 512;
     internal const int EventCrop = 460;
-    internal const long MentionOpen = 1, MentionClose = 2;
 
     internal static bool Fits(BertWordPiece tokenizer, string form, string sentence)
     {
@@ -28,7 +27,7 @@ internal static class EventQuery
         var second = tokenizer.Encode(pieces[0]).Select(t => (long)t.Id).ToList();
         for (var k = 1; k < pieces.Length; k++)
         {
-            second.Add(MentionOpen); second.AddRange(first); second.Add(MentionClose);
+            second.Add(BertWordPiece.MentionOpen); second.AddRange(first); second.Add(BertWordPiece.MentionClose);
             second.AddRange(tokenizer.Encode(pieces[k]).Select(t => (long)t.Id));
         }
         var ids = new List<long>(EventMaxTokens) { tokenizer.Classification };

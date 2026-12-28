@@ -1,5 +1,5 @@
 {
-  "$id": "aml:AnalysisQuality:v23",
+  "$id": "aml:AnalysisQuality:v24",
   "type": [
     "object",
     "null"
@@ -63,33 +63,6 @@
         ],
         "pattern": "^-?(?:0|[1-9]\\d*)$"
       }
-    },
-    "missingRate": {
-      "description": "無資料率；沒有比對格時為 null",
-      "type": [
-        "string",
-        "number",
-        "null"
-      ],
-      "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
-    },
-    "uncertainRate": {
-      "description": "無法判定率；沒有比對格時為 null",
-      "type": [
-        "string",
-        "number",
-        "null"
-      ],
-      "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
-    },
-    "conflictRate": {
-      "description": "不一致率；沒有比對格時為 null",
-      "type": [
-        "string",
-        "number",
-        "null"
-      ],
-      "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
     }
   },
   "required": [

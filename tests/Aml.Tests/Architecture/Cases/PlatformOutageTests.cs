@@ -51,7 +51,7 @@ public sealed class PlatformOutageTests : CaseDocumentsTestBase
     {
         _platform = new(_documents);
         _analyses = TestCases.Service(_cases, _clock, TestCases.Reading(_platform));
-        _onPlatform = new(_jobs, _cases, new(_cases, _analyses, new TxtCaseReader()), _platform, new CaseDocumentsOptions { DocumentWait = TimeSpan.Zero }, _clock);
+        _onPlatform = new(_cases, new(_cases, _analyses, new TxtCaseReader()), _platform, new CaseDocumentsOptions { DocumentWait = TimeSpan.Zero }, _clock);
         _intake = new(new CaseInputGathering(_platform, _listService, new TxtCaseReader()), _platform, _onPlatform, _analyses, _storedCases, new BatchService(_jobs, _clock));
     }
 

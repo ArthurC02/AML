@@ -11,6 +11,7 @@ using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.SharedKernel;
 using Aml.Services.Cases;
 using Aml.Services.Ports;
+using Aml.Services.PublicTextReading.Documents;
 using Aml.Tests.Synthetic;
 using Microsoft.Extensions.DependencyInjection;
 using static Aml.Tests.SplitCases;
@@ -34,7 +35,8 @@ public sealed class PlatformSplitDocumentTests
         public Task<PageJudgeAnswer?> JudgeAsync(string text, TimeSpan timeout, CancellationToken ct) => Task.FromResult<PageJudgeAnswer?>(new(PageCategory.Crime, false, [new(party, kind)]));
     }
 
-    private Action<IServiceCollection> Reading(WebStub site, FixedJudge judge) => s => s.AddSingleton<TimeProvider>(_clock).AddSite(site, _clock).AddSingleton<IPageJudge>(judge);
+    private Action<IServiceCollection> Reading(WebStub site, FixedJudge judge) => s =>
+        s.AddSingleton<TimeProvider>(_clock).AddSite(site, _clock).AddSingleton<IPageJudge>(judge).AddSingleton<PageJudging>();
 
     private static async Task<(string CaseId, string DocumentId)> DocumentCaseAsync(HttpClient client, string subjectRef, IReadOnlyDictionary<string, string> files)
     {

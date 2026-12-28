@@ -107,7 +107,7 @@ public static class NewsModelReading
         foreach (var (q, labels) in table.Zip(model.Events([.. table.Select(x => (x.Form, x.Quote))]))) best[q.Entity].KeepStronger(labels, q.Quote);
         new EventOwnership(roster, model, remaining - table.Count).Check(best);
         if (!roster.Release && !roster.TableRows) Corrected(roster, best, model);
-        foreach (var b in best) ListedEventRules.DropFiledAppeal(b, roster.Release);
+        foreach (var b in best) b.DropFiledAppeal(roster.Release);
         foreach (var (i, steps) in CourtOrderSteps.Order(roster.Sentences, roster.Entities, defendants)) CourtOrderSteps.KeepOrdered(best[i], steps);
         return best;
     }

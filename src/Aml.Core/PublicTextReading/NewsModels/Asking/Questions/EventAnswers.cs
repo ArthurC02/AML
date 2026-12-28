@@ -4,6 +4,10 @@ using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventQuestio
 
 namespace Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 
+internal readonly record struct EventStep(NewsEventType Type, NewsCertainty Certainty);
+
+internal readonly record struct ListedEvent(double P, string Quote);
+
 internal static class EventAnswers
 {
     public const double EventThreshold = 0.4;
@@ -38,7 +42,7 @@ internal static class EventAnswers
 
     internal sealed class SaidOverSentences
     {
-        private readonly Dictionary<(NewsEventType, NewsCertainty), (double None, double Top, string Quote)> _labels = [];
+        private readonly Dictionary<EventStep, (double None, double Top, string Quote)> _labels = [];
 
         public void Add(Question q, IReadOnlyDictionary<string, float> answer, StepLimits limits)
         {
@@ -46,42 +50,47 @@ internal static class EventAnswers
                 Add(key!.Value, p, q.Sentence);
         }
 
-        private void Add((NewsEventType, NewsCertainty) key, float p, string sentence)
+        private void Add(EventStep step, float p, string sentence)
         {
-            var (none, top, quote) = _labels.TryGetValue(key, out var f) ? f : (1.0, -1.0, "");
-            _labels[key] = (none * (1.0 - p), Math.Max(top, p), p > top ? TextCharacters.Head(sentence, MaxQuote) : quote);
+            var (none, top, quote) = _labels.TryGetValue(step, out var f) ? f : (1.0, -1.0, "");
+            _labels[step] = (none * (1.0 - p), Math.Max(top, p), p > top ? TextCharacters.Head(sentence, MaxQuote) : quote);
         }
 
         public bool ListsAny => _labels.Values.Any(v => 1 - v.None >= EventThreshold);
 
-        public ListedEvents Listed() => new(_labels.Where(x => 1 - x.Value.None >= EventThreshold).ToDictionary(x => x.Key, x => (1 - x.Value.None, x.Value.Quote)));
+        public ListedEvents Listed() => new(_labels.Where(x => 1 - x.Value.None >= EventThreshold).ToDictionary(x => x.Key, x => new ListedEvent(1 - x.Value.None, x.Value.Quote)));
     }
 
-    internal sealed class ListedEvents(Dictionary<(NewsEventType, NewsCertainty), (double P, string Quote)> events)
+    internal sealed class ListedEvents(Dictionary<EventStep, ListedEvent> events)
     {
-        internal bool Contains(NewsEventType type) => events.Keys.Any(k => k.Item1 == type);
+        internal IReadOnlyCollection<EventStep> Steps => events.Keys;
+
+        internal bool Contains(NewsEventType type) => events.Keys.Any(s => s.Type == type);
+
+        internal bool Contains(EventStep step) => events.ContainsKey(step);
 
         internal bool States(NewsEventType type, string sentence) =>
-            events.TryGetValue((type, NewsCertainty.Stated), out var step) && step.Quote == sentence;
+            events.TryGetValue(new(type, NewsCertainty.Stated), out var stated) && stated.Quote == sentence;
 
-        internal bool TryGet((NewsEventType, NewsCertainty) key, out (double P, string Quote) step) => events.TryGetValue(key, out step);
+        internal void Remove(EventStep step) => events.Remove(step);
 
-        internal void Remove((NewsEventType, NewsCertainty) key) => events.Remove(key);
+        internal void Add(EventStep step, ListedEvent listed) => events.Add(step, listed);
 
-        internal IEnumerable<(NewsEventType, NewsCertainty)> Keys => events.Keys;
-
-        internal void Add((NewsEventType, NewsCertainty) key, double p, string quote) => events.Add(key, (p, quote));
-
-        internal void AddStated(NewsEventType type, float probability, string quote) =>
-            events.Add((type, NewsCertainty.Stated), (probability, quote));
+        internal void AddStated(NewsEventType type, float probability, string quote) => events.Add(new(type, NewsCertainty.Stated), new(probability, quote));
 
         internal void DropUnsupported(NewsEventType type, IEnumerable<(Question Question, float Score)> rows, Func<Question, bool> excluded)
         {
-            if (!events.TryGetValue((type, NewsCertainty.Stated), out var step)) return;
+            if (!events.TryGetValue(new(type, NewsCertainty.Stated), out var stated)) return;
             var strong = rows.Where(r => Strong(r.Score)).ToList();
-            if (strong.Any(r => TextCharacters.Head(r.Question.Sentence, MaxQuote) == step.Quote) && strong.All(r => excluded(r.Question)) &&
+            if (strong.Any(r => TextCharacters.Head(r.Question.Sentence, MaxQuote) == stated.Quote) && strong.All(r => excluded(r.Question)) &&
                 !Strong(1 - rows.Where(r => !Strong(r.Score)).Aggregate(1d, (none, r) => none * (1.0 - r.Score))))
-                events.Remove((type, NewsCertainty.Stated));
+                events.Remove(new(type, NewsCertainty.Stated));
+        }
+
+        internal void DropFiledAppeal(bool release)
+        {
+            if (events.TryGetValue(new(NewsEventType.Appeal, NewsCertainty.Negated), out var dismissed) && events.TryGetValue(new(NewsEventType.Appeal, NewsCertainty.Stated), out var filed)
+                && dismissed.P >= 0.95 && (release || dismissed.P >= filed.P)) events.Remove(new(NewsEventType.Appeal, NewsCertainty.Stated));
         }
 
         public void KeepStronger(IReadOnlyDictionary<string, float> answer, string quote)
@@ -91,11 +100,11 @@ internal static class EventAnswers
 
         private void KeepStronger(string label, float p, string quote)
         {
-            if (p >= EventThreshold && Label(label) is { } key && p > events.GetValueOrDefault(key).P) events[key] = (p, quote);
+            if (p >= EventThreshold && Label(label) is { } step && p > events.GetValueOrDefault(step).P) events[step] = new(p, quote);
         }
 
-        public List<NewsModelEvent> Ordered() => events.OrderByDescending(v => v.Value.P).ThenBy(v => v.Key)
-            .Select(v => new NewsModelEvent(v.Key.Item1, v.Key.Item2, Math.Round(v.Value.P, 2), v.Value.Quote)).ToList();
+        public List<NewsModelEvent> Ordered() => events.OrderByDescending(v => v.Value.P).ThenBy(v => v.Key.Type).ThenBy(v => v.Key.Certainty)
+            .Select(v => new NewsModelEvent(v.Key.Type, v.Key.Certainty, Math.Round(v.Value.P, 2), v.Value.Quote)).ToList();
     }
 
     private static readonly HashSet<NewsEventType> OrganisationSteps =
@@ -109,14 +118,14 @@ internal static class EventAnswers
 
     private static readonly System.Text.RegularExpressions.Regex RulingBelow = new("前經[^，。；,;]{0,12}法院");
 
-    internal static (NewsEventType Type, NewsCertainty Certainty)? Label(string label)
+    internal static EventStep? Label(string label)
     {
-        if (label == "prior") return (NewsEventType.PriorRecord, NewsCertainty.Stated);
+        if (label == "prior") return new(NewsEventType.PriorRecord, NewsCertainty.Stated);
         var dash = label.IndexOf('-', StringComparison.Ordinal);
         if (dash < 0) return OfType(label, NewsCertainty.Stated);
         return Enum.TryParse<NewsCertainty>(label[(dash + 1)..], out var certainty) ? OfType(label[..dash], certainty) : null;
     }
 
-    private static (NewsEventType Type, NewsCertainty Certainty)? OfType(string type, NewsCertainty certainty) =>
-        Enum.TryParse<NewsEventType>(type, out var known) ? (known, certainty) : null;
+    private static EventStep? OfType(string type, NewsCertainty certainty) =>
+        Enum.TryParse<NewsEventType>(type, out var known) ? new(known, certainty) : null;
 }

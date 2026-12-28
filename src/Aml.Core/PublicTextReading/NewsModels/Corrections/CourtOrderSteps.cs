@@ -44,6 +44,6 @@ internal static class CourtOrderSteps
     internal static void KeepOrdered(EventAnswers.ListedEvents listed, HashSet<NewsEventType> steps)
     {
         if (!steps.Contains(NewsEventType.Conviction) && !steps.Contains(NewsEventType.Acquittal)) return;
-        foreach (var step in OrderedOnly.Where(s => !steps.Contains(s))) listed.Remove((step, NewsCertainty.Stated));
+        foreach (var step in OrderedOnly.Where(s => !steps.Contains(s))) listed.Remove(new(step, NewsCertainty.Stated));
     }
 }

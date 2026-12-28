@@ -19,6 +19,8 @@ public class ComparedFieldTests
     [InlineData("英文姓名（含拼音／順序）", "Chang Wen-hua", "Чан", ComparisonStatus.Partial, "NOT_COMPARABLE_CROSS_SCRIPT", "無法比對（雙方姓名使用不同文字）：客戶 Chang Wen-hua；名單 Чан")]
     [InlineData("英文姓名（含拼音／順序）", null, "Chang Wen-hua", ComparisonStatus.SubjectMissing, null, "無法比對：本行客戶資料未記載英文姓名")]
     [InlineData(Age, "1980（45～46 歲）", null, ComparisonStatus.ProfileMissing, null, "無法比對：名單未記載年齡")]
+    [InlineData(Age, "1980（45～46 歲）", null, ComparisonStatus.ProfileMissing, "AGE_DIFFERENCE_AT_REPORT", "不一致：名單未記載年齡（報導年齡不符）")]
+    [InlineData(Age, "1980（45～46 歲）", null, ComparisonStatus.ProfileMissing, "NEWS_BIRTH_DATE_AGREES；AGE_DIFFERENCE_AT_REPORT", "無法比對：名單未記載年齡（新聞所載出生日期相符、報導年齡不符）")]
     [InlineData(Age, null, null, ComparisonStatus.SubjectMissing, null, "無法比對：本行客戶資料與名單都未記載年齡")]
     [InlineData(Age, "1980-05-20（46 歲）", "1970-03-05（56 歲）", ComparisonStatus.Conflict, "FULL_DOB_CONFLICT", "不一致（完整出生日期相差逾兩年）：客戶 1980-05-20（46 歲）；名單 1970-03-05（56 歲）")]
     [InlineData(Age, "1980-05-20（46 歲）", "1980（45～46 歲）", ComparisonStatus.Partial, "BIRTH_YEAR_MATCH_FULL_DATE_NOT_COMPARABLE", "部分一致（出生年相符，完整日期無法比對）：客戶 1980-05-20（46 歲）；名單 1980（45～46 歲）")]

@@ -54,8 +54,8 @@ internal sealed record CitedSource(AlertExplanation Alert, ExplanationSource Sou
         if (PageHosts.OpensOnlyWithLogin(url)) return SourceAnswerWords.LoginOnly;
         var id = DocumentId.Of(url);
         if (analysis.RequestedDocuments?.FirstOrDefault(d => d.DocumentId == id) is not { } asked) return SourceAnswerWords.NotAsked;
-        if (asked.Use == DocumentOutcome.DocumentNotRead) return SourceAnswerWords.NotOpened(asked.Status is { } status ? CodeCatalog.Name(status) : null);
-        return asked.Use is { } use ? SourceAnswerWords.NotOpened(CodeCatalog.Name(use)) : SourceAnswerWords.StillRead;
+        if (asked.Use is not { } use) return SourceAnswerWords.StillRead;
+        return use == DocumentOutcome.DocumentNotRead ? SourceAnswerWords.NotOpened : SourceAnswerWords.NotUsed(CodeCatalog.Name(use));
     }
 
     private IEnumerable<CitedSource> SameAddress() =>

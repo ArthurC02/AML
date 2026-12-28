@@ -53,8 +53,8 @@ public class ReviewSourceAnswersTests
     }
 
     [Theory]
-    [InlineData(DocumentStatus.Refused, DocumentOutcome.DocumentNotRead, "未能開啟或讀入（已拒絕）")]
-    [InlineData(DocumentStatus.Failed, DocumentOutcome.DocumentNotRead, "未能開啟或讀入（失敗）")]
+    [InlineData(DocumentStatus.Refused, DocumentOutcome.DocumentNotRead, "系統未能取得網頁內容，請自行開啟網址查看")]
+    [InlineData(DocumentStatus.Failed, DocumentOutcome.DocumentNotRead, "系統未能取得網頁內容，請自行開啟網址查看")]
     [InlineData(DocumentStatus.Pending, DocumentOutcome.DocumentNotSettled, "未能開啟或讀入（等待逾時，網頁未讀完）")]
     [InlineData(DocumentStatus.Pending, null, "網頁仍在讀取，本報告產生時尚未讀入")]
     public void A_page_not_read_quotes_nothing_and_says_why(DocumentStatus status, DocumentOutcome? use, string said)

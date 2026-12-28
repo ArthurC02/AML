@@ -1,11 +1,12 @@
 using Aml.Core.PublicTextReading.NewsModels;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.NewsModels.Corrections;
 using Aml.Core.PublicTextReading.ProcedureEvents;
 using static Aml.Tests.Unit.PublicTextReading.SentenceReader;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-[Unit(typeof(NewsModelReading), typeof(AttributionChecks), typeof(ListedEventRules))]
+[Unit(typeof(NewsModelReading), typeof(AttributionChecks), typeof(EventAnswers))]
 public sealed class AttributionChecksTests
 {
     private const string Judgment = "主文\n理由\n";

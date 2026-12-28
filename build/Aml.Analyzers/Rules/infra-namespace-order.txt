@@ -3,6 +3,7 @@ GoogleCloud
 Persistence
 Platform
 Jobs
+SharedKernel
 SharedKernel.Html
 PartiesAndLists.Txt
 PartiesAndLists.Persistence

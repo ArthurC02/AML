@@ -4,6 +4,7 @@ using Aml.Infra.PublicTextReading.Llm;
 using Aml.Infra.PublicTextReading.Onnx.StageModels;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
+using Aml.Services.PublicTextReading.Documents;
 using Aml.Services.PublicTextReading.Stages;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -82,9 +83,12 @@ public static class StageModelsConfiguration
 
     private static bool JudgesPages(IConfigurationSection stageModels) => stageModels.GetValue<bool?>("PageJudgment") != false;
 
-    private static void AddPageJudge(IServiceCollection services, LlmChat chat) =>
+    private static void AddPageJudge(IServiceCollection services, LlmChat chat)
+    {
         services.AddSingleton<IPageJudge>(sp =>
             new LlmPageJudge(chat, ReadingLog.ObservePageJudgeFailures(sp.GetRequiredService<ILogger<ReadingLog>>())));
+        services.AddSingleton<PageJudging>();
+    }
 
     private static bool AddsSecondLook(IServiceCollection services, IConfigurationSection stageModels)
     {

@@ -18,7 +18,7 @@ public sealed class PageFetcher(IDocumentStore store, IWebPages webPages, Docume
 {
     public string JobType => JobTypes.FetchPage;
 
-    public static readonly TimeSpan StrandedAfter = TimeSpan.FromMinutes(1);
+    public static readonly TimeSpan JobMissingAfter = TimeSpan.FromMinutes(1);
 
     internal static NewJob Job(DocumentReceipt document)
     {
@@ -28,7 +28,7 @@ public sealed class PageFetcher(IDocumentStore store, IWebPages webPages, Docume
             JsonSerializer.Serialize(new PageJob(document.DocumentId, document.Url), AmlJson.Options));
     }
 
-    public Task<int> QueueStrandedAsync(CancellationToken ct) => store.QueueStrandedAsync(clock.GetUtcNow() - StrandedAfter, Job, ct);
+    public Task<int> QueueStrandedAsync(CancellationToken ct) => store.QueueStrandedAsync(clock.GetUtcNow() - JobMissingAfter, Job, ct);
 
     public async Task<string?> UpkeepAsync(CancellationToken ct)
     {

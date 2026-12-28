@@ -3,7 +3,6 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
-using Aml.Core.IdentityAdjudication.HardConflicts;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
@@ -31,7 +30,7 @@ public class NativeNameCaseTests
         var name = IdentityDecisionPolicy.Decide(s, p).Evidence[EvidenceGroup.Name];
         const string Note = "羅馬拼音姓名相同，但中文姓名不同：客戶姓名「張文華」、名單 DJ:1 姓名「章文華」；同音不同字可能是另一人，未自動判定，請覆核";
         Assert.Equal((Direction.Prerequisite, ComparisonStatus.Exact, ReasonCodes.NativeNameConflict, Note), (name.Direction, name.Status, name.Detail, name.Note));
-        Assert.DoesNotContain(ReasonCodes.NativeNameConflict, HardConflictGate.ValidatedReasonCodes);
+        Assert.DoesNotContain(ReasonCodes.NativeNameConflict, IdentityBases.ValidatedGateRules);
         var variant = IdentityDecisionPolicy.Decide(s, Profile(["Zhang Wenhua", "章文華"])).Evidence[EvidenceGroup.Name];
         Assert.Equal((ComparisonStatus.Partial, $"{Findings.RomanizationVariant}；{ReasonCodes.NativeNameConflict}"), (variant.Status, variant.Detail));
 

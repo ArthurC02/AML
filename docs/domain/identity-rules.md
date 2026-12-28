@@ -564,9 +564,9 @@ Applied when no hard conflict fired and no direct match concluded. The first mat
 - It is computed for every natural-person subject against a Person record, whatever decides the pair, and is part of the identity result; entity subjects and non-Person records carry none.
 - It concludes only at stage 3: after the gate and the direct matches, which run first and are never overridden by it.
 - One term a fact: a fact stated by more than one group (gender by the Profile and by a text; birth by the Profile's date, a stated date and a stated age) gives one term, the structured group first, so a fact never counts twice.
-- Unless the parameter set turns it off, agreeing with any one of several Profile dates of birth is as many times as likely by chance as there are dates; that never makes an agreement weigh more than with one date.
-- Unless the parameter set turns it off, a far name never counts less against than a near one.
-- Unless the parameter set turns it off, where a country's name statistics describe the pair's agreeing name, the chance of an accidental name agreement comes from those statistics, the commonest agreeing name deciding.
+- Agreeing with any one of several Profile dates of birth is as many times as likely by chance as there are dates; that never makes an agreement weigh more than with one date.
+- A far name never counts less against than a near one.
+- Where a country's name statistics describe the pair's agreeing name, the chance of an accidental name agreement comes from those statistics, the commonest agreeing name deciding.
 - Its weights and thresholds are a versioned, replaceable parameter set, named in each revision's lineage. The set in force and its values: [calibration weight](../feature/identity-adjudication.md#calibration-weight).
 - A side concludes only where its threshold is set; without a threshold that side never concludes. The default set has a MATCH threshold and no NO_MATCH threshold.
 
@@ -603,7 +603,7 @@ A person against a Person record is NO_MATCH by the weight, at stage 3 only, whe
 
 - a NO_MATCH threshold is set and the weight is at or below it;
 - at least the set's minimum number of facts, never fewer than two, weigh informatively against the pair: the name alone never concludes, a zero-information term never counts, nor a term that restates another fact;
-- no evidence group is support at the set's blocking strength or stronger; that strength is never above HIGH, so HIGH or UNIQUE support always blocks;
+- no evidence group is support at MEDIUM or stronger;
 - no source-quality concern (a suspect date of death, an unparseable Profile value) and no suspect national IDs;
 - the Profile's date of birth is not uncertain (the calendar pattern, several or scattered dates);
 - the informative facts against the pair beside the name do not all rest on one document (the one-document guard).
@@ -657,11 +657,8 @@ A parameter set may move a judgment within safe bounds only, since a wrong concl
 - a level that states an agreement weighing against a match, or one that states a difference weighing toward one; a partial agreement (a near or far name, a reading variant, a birth date within two years) may weigh either way (the requester's proposal, not a user ruling);
 - a far name weighing more toward a match than a near name, a near name the set does not weigh counting as zero: a worse name agreement never supports more than a better one (the requester's proposal, not a user ruling);
 - fewer than two informative facts against for a NO_MATCH;
-- strong (UNIQUE) support not blocking a NO_MATCH;
 - a MATCH on support weaker than HIGH;
 - the name, gender, nationality or a stated value as a discriminating group;
-- a near-name distance beyond two;
-- restatement families other than exactly gender and birth, each structured group first;
 - a supplied set under the default's version name or an earlier default's.
 
 A level that states an agreement never weighs below zero, whatever u the analysis puts in place of the set's (the name's population share, or a birth date's u times the Profile's dates): such a term weighs zero, neither for nor against, and shows the m and u used (the requester's proposal, not a user ruling).

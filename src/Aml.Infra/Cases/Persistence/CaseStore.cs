@@ -67,10 +67,9 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
         db.WriteAsync(async (c, tx) =>
         {
             if (!await InsertedAsync(tx, analysis, ct).ConfigureAwait(false)) return false;
-            await InsertFactsAsync(tx, analysis, ct).ConfigureAwait(false);
-            if (input.Files is { } files)
-                await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.InsertInput"],
-                    new { caseId = analysis.CaseId.ToString(), revision = analysis.Revision, filesJson = JsonSerializer.Serialize(files), now = FormatTime(analysis.CreatedAt) }, tx, cancellationToken: ct)).ConfigureAwait(false);
+            await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.InsertQuality"], QualityArgs(analysis), tx, cancellationToken: ct)).ConfigureAwait(false);
+            await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.InsertInput"],
+                new { caseId = analysis.CaseId.ToString(), revision = analysis.Revision, filesJson = JsonSerializer.Serialize(input.Files), now = FormatTime(analysis.CreatedAt) }, tx, cancellationToken: ct)).ConfigureAwait(false);
             if (input.Next is { } job) await _queue.EnqueueOrTakeKeyAsync(tx, job, FormatTime(analysis.CreatedAt), ct).ConfigureAwait(false);
             return await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.AcceptAnalysis"], Args(accepted), tx, cancellationToken: ct)).ConfigureAwait(false) == 1
                 ? true : throw new InvalidOperationException($"Case {accepted.CaseId} is not at the revision before {accepted.CurrentRevision}; nothing was written.");
@@ -132,8 +131,9 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
         return rows.Select(r => new RevisionLine((int)r.Revision, ParseTime(r.CreatedAt), ParseCode<ScreeningAssessment>(r.CaseResult), r.Effective, (int?)r.Changes)).ToList();
     }
 
-    public async Task<IReadOnlyList<CaseRecord>> SearchAsync(CaseQuery query, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct)
+    public async Task<IReadOnlyList<CaseRecord>> SearchAsync(CaseQuery query, PageAsked page, CancellationToken ct)
     {
+        var (limit, after) = page;
         await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
         var rows = await c.QueryAsync<CaseRow>(new CommandDefinition(db.Sql["Case.Search"],
             new { subjectRef = query.SubjectRef, triggerEventId = query.TriggerEventId?.ToString(), afterAt = after is { } a ? FormatTime(a.At) : null, afterId = after?.Id, limit }, cancellationToken: ct)).ConfigureAwait(false);
@@ -143,15 +143,18 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
     private static T Read<T>(string json) => JsonSerializer.Deserialize<T>(json, AmlJson.Options)
         ?? throw new InvalidOperationException($"Stored {typeof(T).Name} is empty");
 
-    private async Task InsertFactsAsync(SqliteTransaction tx, AnalysisRecord analysis, CancellationToken ct)
+    private static object QualityArgs(AnalysisRecord analysis) => new
     {
-        Task Run(string id, object args) => tx.Connection!.ExecuteAsync(new CommandDefinition(db.Sql[id], args, tx, cancellationToken: ct));
-        var rows = new AnalysisRows(analysis);
-        await Run("Case.InsertQuality", rows.Quality(analysis.Quality)).ConfigureAwait(false);
-        await Run("Case.InsertAlert", rows.Alerts()).ConfigureAwait(false);
-        await Run("Case.InsertEvidence", rows.Evidence()).ConfigureAwait(false);
-        await Run("Case.InsertReason", rows.Reasons()).ConfigureAwait(false);
-    }
+        caseId = analysis.CaseId.ToString(),
+        revision = analysis.Revision,
+        alerts = analysis.Quality.Alerts,
+        comparisonCells = analysis.Quality.ComparisonCells,
+        missingCells = analysis.Quality.MissingCells,
+        uncertainCells = analysis.Quality.UncertainCells,
+        conflictCells = analysis.Quality.ConflictCells,
+        notEvaluated = analysis.Quality.NotEvaluatedProfiles,
+        findingsJson = JsonSerializer.Serialize(analysis.Quality.FindingCounts, AmlJson.Options),
+    };
 
     public async Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(CaseId caseId, CancellationToken ct)
     {

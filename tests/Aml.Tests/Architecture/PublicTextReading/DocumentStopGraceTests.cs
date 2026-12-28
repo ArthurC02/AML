@@ -59,7 +59,7 @@ public sealed class DocumentStopGraceTests : IDisposable
         var half = await StateAsync(_stopped, ct);
         await Documents(_uninterrupted, new ManualTimeProvider(T0)).SubmitAsync([Url], transient: false, ct);
 
-        clock.Advance(PageFetcher.StrandedAfter - TimeSpan.FromTicks(1));
+        clock.Advance(PageFetcher.JobMissingAfter - TimeSpan.FromTicks(1));
         Assert.Equal(0, await stopped.Fetcher.QueueStrandedAsync(ct));
         Assert.Equal(half, await StateAsync(_stopped, ct));
         clock.Advance(TimeSpan.FromTicks(1));
@@ -83,7 +83,7 @@ public sealed class DocumentStopGraceTests : IDisposable
 
         var reading = stopped.GetAllAsync([DocumentId], TimeSpan.FromMinutes(10), ct).ToListAsync(ct).AsTask();
         await PollSetAsync(clock, ct);
-        clock.Advance(PageFetcher.StrandedAfter);
+        clock.Advance(PageFetcher.JobMissingAfter);
         await PollSetAsync(clock, ct);
         await worker.RunOnceAsync(ct);
         clock.Advance(DocumentReceiver.SettlePoll);

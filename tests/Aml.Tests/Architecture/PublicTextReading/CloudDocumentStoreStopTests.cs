@@ -101,7 +101,7 @@ public sealed class CloudDocumentStoreStopTests : IDisposable
         await Assert.ThrowsAsync<InvalidOperationException>(() => _world.Documents.SubmitAsync([Url], transient: false, Ct));
         _world.Cloud.ChangesLeft = null;
 
-        _world.Clock.Advance(PageFetcher.StrandedAfter - TimeSpan.FromTicks(1));
+        _world.Clock.Advance(PageFetcher.JobMissingAfter - TimeSpan.FromTicks(1));
         Assert.Equal(0, await _world.Documents.Fetcher.QueueStrandedAsync(Ct));
         _world.Clock.Advance(TimeSpan.FromTicks(1));
         Assert.Equal(1, await _world.Documents.Fetcher.QueueStrandedAsync(Ct));

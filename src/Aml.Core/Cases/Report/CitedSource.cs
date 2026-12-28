@@ -17,6 +17,8 @@ internal sealed record CitedSource(AlertExplanation Alert, ExplanationSource Sou
 
     public string Cite => $"[{Source.Ref}]";
 
+    public string Cites => string.Concat(SameAddress().Where(s => s.Digest is null).Append(this).Select(s => s.Cite));
+
     public NewsDigest? Digest => Alert.NewsDigests.FirstOrDefault(d => d.SourceRef == Source.Ref);
 
     public bool IsProfileNotes => Source.Id == NewsItem.NotesSourceId(Alert.ProfileKey);
@@ -27,7 +29,7 @@ internal sealed record CitedSource(AlertExplanation Alert, ExplanationSource Sou
 
     public string? Host => Canonical is { } url ? new Uri(url).Host : null;
 
-    public CitedSource? SameText => Digest is not null ? null : SameAddress().FirstOrDefault(s => s.Digest is not null);
+    public bool IsReadUnderAnother => Digest is null && SameAddress().Any(s => s.Digest is not null);
 
     public string Title => Digest is null ? Source.Name : Source.Name[(Source.Name.IndexOf(PublisherEnds, StringComparison.Ordinal) + 1)..];
 
@@ -46,7 +48,6 @@ internal sealed record CitedSource(AlertExplanation Alert, ExplanationSource Sou
         if (IsProfileNotes) return SourceAnswerWords.NotesHeld;
         if (IsDocument) return SourceAnswerWords.Opened(Source.RetrievedOn);
         if (Digest is not null) return SourceAnswerWords.TextAttached;
-        if (SameText is { } text) return SourceAnswerWords.ReadAs(text.Cite);
         return Canonical is { } url ? NotOpened(url, analysis) : SourceAnswerWords.NothingToOpen(Source.Url);
     }
 

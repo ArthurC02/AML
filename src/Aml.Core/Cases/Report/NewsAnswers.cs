@@ -3,6 +3,7 @@ using Aml.Core.Cases.Explanation;
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.NamedPersons;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.ProcedureEvents;
 using static Aml.Core.Cases.Explanation.SummarySentences;
 using static Aml.Core.Cases.Report.NewsAnswerWords;
@@ -42,9 +43,10 @@ internal static class NewsAnswers
         if (news.OfPerson.Count > 0) yield return NewsSummaryWords.ActorEvents(PersonOfTheList(news.Person?.Name), OwnEvents(news), source.Cite);
         else yield return TitleOf(source) + Nothing(source, news);
         foreach (var others in news.OfPerson.Count > 0 ? [] : news.OfOthers.Take(MaxTold)) yield return NewsSummaryWords.ActorEvents(Actor(others), news.Phrases(others), source.Cite);
-        if (Unsettled(news) is { Count: > 0 } unsettled) yield return NewsSummaryWords.ActorEvents(NewsSummaryWords.Unresolved, OutcomesFirst(unsettled), source.Cite);
-        if (news.OfPerson.Count == 0 && news.OfNobody(NewsActorBlank.NotNamed) is { Count: > 0 } unnamed) yield return NewsSummaryWords.ActorEvents(NewsSummaryWords.NotNamed, news.Phrases(unnamed).Distinct(), source.Cite);
-        if (Model(news) is { Length: > 0 } added) yield return ByModel(added);
+        if (Unsettled(news, source.Title) is { Count: > 0 } unsettled) yield return NewsSummaryWords.ActorEvents(NewsSummaryWords.Unresolved, unsettled, source.Cite);
+        if (news.OfPerson.Count == 0 && news.OfNobody(NewsActorBlank.NotNamed) is { Count: > 0 } unnamed) yield return NewsSummaryWords.ActorEvents(NewsSummaryWords.NotNamed, news.Phrases(unnamed), source.Cite);
+        if (news.Lead(source.Title) is { } lead) yield return LeadOf(lead, source.Cite);
+        if (Model(news.ModelEvents()) is { Length: > 0 } added) yield return ByModel(added);
     }
 
     private static IEnumerable<string> OwnEvents(ToldNews news) => news.SaysAppealable() ? [.. news.Phrases(news.OfPerson), Appealable] : news.Phrases(news.OfPerson);
@@ -57,28 +59,29 @@ internal static class NewsAnswers
         return news.OfNobody(NewsActorBlank.Unresolved).Count > 0 ? PersonUnsettled(person.Label(), source.Cite) : NothingOfPerson(person.Label(), source.Cite);
     }
 
-    private static List<IGrouping<string, NewsEvent>> Unsettled(ToldNews news) =>
-        [.. news.BesideThePerson(NewsActorBlank.Unresolved).Select(ToldNews.ByItsAgency).GroupBy(e => e.Quote, StringComparer.Ordinal)];
-
-    private static IEnumerable<string> OutcomesFirst(List<IGrouping<string, NewsEvent>> sentences)
+    private static List<string> Unsettled(ToldNews news, string title)
     {
-        var told = sentences.OrderByDescending(g => g.Any(e => Outcomes.Contains(e.Type))).Take(MaxTold).Select(g => NewsSummaryWords.Quoted(Join(g.Select(e => e.Phrase())), g.Key));
-        return sentences.Count > MaxTold ? told.Append(More(sentences.Count - MaxTold)) : told;
+        var beside = news.BesideThePerson(NewsActorBlank.Unresolved).Where(e => e.Quote != title || !news.OfPerson.Exists(own => (own.Type, own.Certainty) == (e.Type, e.Certainty)));
+        var told = news.Phrases(ToldNews.Fullest(beside).OrderByDescending(e => Outcomes.Contains(e.Type))).ToList();
+        return told.Count > MaxTold ? [.. told.Take(MaxTold), More(told.Count - MaxTold)] : told;
     }
 
-    private static string Model(ToldNews news) =>
-        JoinParts(news.ModelEvents().Select(m => OfActor(m.Name, NewsSummaryWords.Quoted(
+    private static string Model(IEnumerable<(string Name, NewsModelEvent Event)> events) =>
+        JoinParts(events.Select(m => OfActor(m.Name, NewsSummaryWords.Quoted(
             ModelStep(CodeCatalog.Name(m.Event.Type), m.Event.Certainty == NewsCertainty.Stated ? null : CodeCatalog.Name(m.Event.Certainty)), m.Event.Quote))));
 
     private static IEnumerable<string> PartiesOf(ToldNews news)
     {
         var involved = news.Digest.People.Select(p => (Person: p, Told: news.SumsAndSentences(EventsOf(news, p)).ToList())).Where(x => x.Person.Party != NewsParty.Official || x.Told.Count > 0).ToList();
         var known = involved.FindAll(x => x.Person.Match == NewsMatch.ProfileName || x.Told.Count > 0 || x.Person.Roles.Count > 0);
-        foreach (var (person, told) in known) yield return Part(person.Label(), told.Count == 0 && person.Match == NewsMatch.ProfileName ? [NoPart] : told);
+        var none = news.OfNobody(NewsActorBlank.Unresolved).Count > 0 ? PartUnsettled : NoPart;
+        foreach (var (person, told) in known) yield return Part(person.Label(), told.Count == 0 && person.Match == NewsMatch.ProfileName ? [none] : told);
         if (known.Count == 0) yield return NoPeople;
         if (involved.Except(known).Select(x => x.Person.Name).ToList() is { Count: > 0 } named) yield return AlsoNamed(named);
         if (news.OfNobody(NewsActorBlank.Unresolved).FindAll(e => e.Amount is not null) is { Count: > 0 } sums) yield return Part(NewsSummaryWords.Unresolved, news.SumsAndSentences(sums));
+        if (news.Gains() is { Count: > 0 } gains) yield return GainsOf(gains);
         yield return FirmsOf(news.Digest);
+        foreach (var states in news.StatesToCheck()) yield return CheckTheOrder(Model(states));
     }
 
     private static List<NewsEvent> EventsOf(ToldNews news, NewsPerson person) =>

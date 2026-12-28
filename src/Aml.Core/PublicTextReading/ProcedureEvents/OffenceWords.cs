@@ -41,6 +41,7 @@ internal static class OffenceWords
         ("違反銀行法", "FINANCIAL_CRIME"), ("地下匯兌", "FINANCIAL_CRIME"), ("地下通匯", "FINANCIAL_CRIME"), ("違法吸金", "FINANCIAL_CRIME"), ("吸金", "FINANCIAL_CRIME"),
         ("違反稅捐稽徵法", "TAX_EVASION"), ("逃漏稅", "TAX_EVASION"), ("逃稅", "TAX_EVASION"),
         ("違反商業會計法", "FORGERY"), ("偽造有價證券", "FORGERY"), ("偽造文書", "FORGERY"),
+        ("偽造公文書", "FORGERY"), ("變造公文書", "FORGERY"), ("偽造私文書", "FORGERY"), ("變造私文書", "FORGERY"),
         ("偽造貨幣", "COUNTERFEITING"), ("偽鈔", "COUNTERFEITING"), ("仿冒", "COUNTERFEITING"), ("盜版", "COUNTERFEITING"), ("侵害商標", "COUNTERFEITING"),
         ("違反著作權法", "COUNTERFEITING"),
         ("背信", "BREACH_OF_TRUST"), ("侵占", "BREACH_OF_TRUST"), ("掏空", "BREACH_OF_TRUST"),

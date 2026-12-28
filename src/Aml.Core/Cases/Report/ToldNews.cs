@@ -8,6 +8,8 @@ namespace Aml.Core.Cases.Report;
 
 internal sealed partial class ToldNews(NewsDigest digest)
 {
+    private static readonly NewsEventType[] WithStates = [NewsEventType.Arrest, NewsEventType.Indictment, NewsEventType.Detention, NewsEventType.Bail, NewsEventType.Conviction];
+
     public NewsDigest Digest => digest;
 
     public NewsPerson? Person { get; } = digest.People.FirstOrDefault(p => p.Match == NewsMatch.ProfileName);
@@ -28,12 +30,17 @@ internal sealed partial class ToldNews(NewsDigest digest)
     ];
 
     public List<string> Quotes() =>
-        [.. digest.Events.OrderByDescending(e => e.ActorMatch == NewsMatch.ProfileName).Select(e => e.Quote).Concat(ModelEvents().Select(e => e.Event.Quote)).Concat(PointedAt.Select(f => f.Quote)).Distinct(StringComparer.Ordinal)];
+        [.. digest.Events.OrderByDescending(e => e.ActorMatch == NewsMatch.ProfileName).Select(e => e.Quote).Concat(ModelEvents().Concat(StatesToCheck().SelectMany(s => s)).Select(e => e.Event.Quote)).Concat(PointedAt.Select(f => f.Quote)).DistinctBy(q => q.TrimEnd('。'), StringComparer.Ordinal)];
 
     public IReadOnlyList<ArticleFact> PointedAt => digest.ArticleFacts?.Facts ?? [];
 
     public IEnumerable<(string Name, NewsModelEvent Event)> ModelEvents() =>
         digest.Events.Count > 0 ? [] : (digest.Model?.Entities ?? []).SelectMany(e => e.Events, (entity, told) => (entity.Name, told));
+
+    public IEnumerable<List<(string Name, NewsModelEvent Event)>> StatesToCheck() =>
+        (digest.Model?.Entities ?? []).Where(e => e is { ProfileName: true, Organisation: false })
+            .SelectMany(e => e.Events.Where(told => told.Quote.Length > 0 && WithStates.Contains(told.Type)).GroupBy(told => told.Type, told => (e.Name, Event: told)))
+            .Select(states => states.ToList()).Where(states => states.DistinctBy(s => s.Event.Certainty).Skip(1).Any());
 
     public bool NamesAnother(NewsEvent told) => told.Actor is not null && SharesItsSentence(told);
 
@@ -44,9 +51,14 @@ internal sealed partial class ToldNews(NewsDigest digest)
     private static bool IsOfTheCase(NewsEvent e) => e.ActorBlank is not null && e.Type is NewsEventType.Investigation or NewsEventType.Search;
 
     public IEnumerable<string> Phrases(IEnumerable<NewsEvent> events) =>
-        events.Select(ByItsAgency).GroupBy(e => NamesAnother(e) ? (object)e.Quote : e).Select(g => g.Key is string quote
-            ? NewsSummaryWords.Quoted(string.Join("、", g.Select(e => WithoutTheSentence(e).Phrase()).Distinct()), quote)
-            : g.First().Phrase());
+        events.Select(ByItsAgency).Select(e => (NamesAnother(e) ? WithoutTheSentence(e) : e).Phrase()).Distinct();
+
+    public string? Lead(string title) =>
+        digest.Events.Where(e => e.Quote.TrimEnd('。') != title).GroupBy(e => e.Quote, StringComparer.Ordinal)
+            .OrderByDescending(told => told.Any(e => e.ActorMatch == NewsMatch.ProfileName)).ThenByDescending(told => told.SelectMany(Details).Distinct().Count())
+            .Select(told => Dateline().Replace(told.Key, "")).FirstOrDefault();
+
+    public List<string> Gains() => [.. digest.Events.Select(e => e.Quote).Distinct().SelectMany(quote => EventSlots.Gains(quote)).Distinct()];
 
     public static NewsEvent ByItsAgency(NewsEvent told)
     {
@@ -80,7 +92,7 @@ internal sealed partial class ToldNews(NewsDigest digest)
 
     private static NewsEvent WithoutTheSentence(NewsEvent told) => told with { Offences = [], Penalty = null, RequestedPenalty = null, Final = false };
 
-    private static List<NewsEvent> Fullest(IEnumerable<NewsEvent> events)
+    public static List<NewsEvent> Fullest(IEnumerable<NewsEvent> events)
     {
         var told = events.ToList();
         var kept = told.Where((e, i) => !told.Where((other, j) => j != i && Covers(other, e) && (j < i || !Covers(e, other))).Any()).ToList();
@@ -95,4 +107,7 @@ internal sealed partial class ToldNews(NewsDigest digest)
 
     [GeneratedRegex("(?<!不)(?:可|得|可提起)上訴")]
     private static partial Regex Appealable();
+
+    [GeneratedRegex("^(?:〔[^〕]*〕|【[^】]*】)")]
+    private static partial Regex Dateline();
 }

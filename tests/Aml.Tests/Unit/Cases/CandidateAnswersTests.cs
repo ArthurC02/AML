@@ -60,6 +60,15 @@ public class CandidateAnswersTests
     }
 
     [Fact]
+    public void A_death_before_the_customer_s_birth_is_said_as_the_evidence_against()
+    {
+        var report = Report(Input(Customer(), Listed(1) with { DateOfDeath = new PartialDate(1955, 5, 1) }));
+
+        Assert.EndsWith("；指向不是同一人的證據：名單人物死於受檢對象出生前；不利的證據足以排除同一對象。", report.Candidates[0].Said("P35"), StringComparison.Ordinal);
+        Assert.Equal("有指向不是同一人的證據：疑似名單 1（名單人物死於受檢對象出生前）。", report.Overall.Said("P40"));
+    }
+
+    [Fact]
     public void A_review_without_a_leaning_says_its_gap_and_what_would_change_it()
     {
         var page = Page(Input(Customer(), Listed(1)));
@@ -114,7 +123,7 @@ public class CandidateAnswersTests
 
     [Fact]
     public void A_related_party_is_not_called_the_customer() =>
-        Assert.Equal("與本行關聯人資料一致", Page(Input(Customer() with { Role = Core.PartiesAndLists.Parties.SubjectRole.RelatedParty, Relationship = "配偶" }, Listed(1))).Said("P23"));
+        Assert.Equal("張文華，與本行關聯人資料一致", Page(Input(Customer() with { Role = Core.PartiesAndLists.Parties.SubjectRole.RelatedParty, Relationship = "配偶" }, Listed(1))).Said("P23"));
 
     [Fact]
     public void A_person_on_a_received_page_is_not_a_list_record()

@@ -37,6 +37,7 @@ public class NewsDigestTests
     [InlineData("提起訴訟|提起訴願|發起訴求", "遭起訴|起訴求刑五年|起訴願意認罪的人", NewsEventType.Indictment)]
     [InlineData("線上訴求|網路上訴說|晚上訴苦|變更一審見解", "上訴|不服上訴|上訴求處重刑|上訴求輕判|上訴說明理由|更一審", NewsEventType.Appeal)]
     [InlineData("沒收到通知|没收到|沒收到手機簡訊|沒收到庭通知|没收到庭通知|稱沒收到庭期通知|表示沒收到手寫信|表示沒收到手術通知|表示沒收到手錶", "遭沒收|沒收到庭被告的犯罪所得|沒收到手的贓款|沒收入庫|沒收取得之財物|没收取得之财物|沒收入帳款項|沒收費用|沒收據以犯罪之物|沒收到案時查扣之物", NewsEventType.Confiscation)]
+    [InlineData("偽造臺北地院假扣押命令|交付假的假扣押裁定|偽造檢察官扣押命令", "假扣押命令送達|偽造文書案遭扣押現金|偽造文書後遭扣押命令|偽造印章並扣押執行命令|涉偽造文書案法院扣押裁定", NewsEventType.AssetRestraint)]
     public void A_cue_inside_a_longer_everyday_word_is_no_event(string everyday, string cues, NewsEventType type)
     {
         bool Tells(string words) => Digest($"被告王大明{words}。").Events.Any(e => e.Type == type);

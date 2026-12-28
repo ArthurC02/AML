@@ -102,7 +102,7 @@ public class ExplanationGoldenTests
         Assert.Equal(ReasonCodes.ImpossibleAgeAtReportedEvent, alert.HardConflict);
         Assert.Null(alert.Stage3Row);
         Assert.Equal("DJ:90000001#notes", Assert.Single(alert.Sources).Id);
-        Assert.Contains("董事長，宏遠投資股份有限公司（1990-07 起）", Row(alert, "職業／任職機構").ProfileValue, StringComparison.Ordinal);
+        Assert.Contains("董事長，宏遠投資股份有限公司（1990-07 至 1995-12）", Row(alert, "職業／任職機構").ProfileValue, StringComparison.Ordinal);
         Assert.Equal("硬衝突 IMPOSSIBLE_AGE_AT_REPORTED_EVENT，足以排除。除姓名、國籍、性別等前提條件外，沒有任何佐證。", alert.Summary.KeyEvidenceOrGaps);
         Assert.Contains("身分判斷：不是同一人（NO_MATCH，第一階段硬衝突", alert.Summary.Conclusion, StringComparison.Ordinal);
         Assert.All([alert, Alert("GC-01", 1)], x =>

@@ -38,8 +38,6 @@ internal static class SourceAnswerWords
 
     public static string Opened(string? on) => $"已開啟並讀入原文{(on is null ? "" : InBrackets("取得日期 " + on))}";
 
-    public static string ReadAs(string cite) => $"原文已讀入，見 {cite}";
-
     public const string NotOpened = "系統未能取得網頁內容，請自行開啟網址查看";
 
     public static string NotUsed(string why) => $"未能開啟或讀入{InBrackets(why)}";
@@ -64,8 +62,6 @@ internal static class SourceAnswerWords
 
     public static string UnreadNamesUnknown(UnreadNews unread) => $"原文{NewsSummaryWords.NotRead(unread)}，未能確認是否提到名單人物，請看原文。";
 
-    public static string QuotedUnder(string cite) => $"原文與引用句見 {cite}。";
-
     public static string Quotes(IEnumerable<string> quotes) => string.Join('\n', quotes.Select(q => $"「{q}」"));
 
     public static string Opening(string quote, bool whole) => $"「{quote}」{(whole ? "" : "（以下略，全文見名單附註）")}";
@@ -87,14 +83,18 @@ internal static class SourceAnswerWords
 
     public static string ListedFor(string? name) => $"名單列為名單人物「{name}」的資料來源；未讀入原文，未能確認原文是否提到此人。";
 
-    public const string Court = "政府或法院：司法院公開的裁判書。";
+    public const string Court = "可信：政府或法院，司法院公開的裁判書。";
     public const string ListProvider = "名單供應商自行撰寫的內容，不是原始文件。";
 
-    public static string Government(string? host) => $"政府或法院的網站（{host}）。";
+    public static string Government(string? host) => $"可信：政府或法院的網站（{host}）。";
 
-    public static string OfficialPublisher(string publisher) => $"政府或法院（依所載發布單位：{publisher}）。";
+    public static string OfficialPublisher(string publisher) => $"可信：政府或法院（依所載發布單位：{publisher}）。";
 
-    public static string OtherSite(string medium) => $"媒體或其他網站：{medium}。系統未評定其可信度，由審查人員確認。";
+    public static string Credible(string medium) => $"可信：{medium}。不在已知的論壇、社群與部落格網站之列；是否為廣告內容請看原文。";
+
+    public static string OpenPosting(string medium) => $"不視為可信：{medium}，屬論壇、社群或部落格，內容由使用者自行張貼，須由審查人員確認。";
+
+    public const string PublisherUnknown = "無法判定：未載明媒體或發布單位，也未附網址，由審查人員確認。";
 
     public static string Address(string? given) => $"網址：{given ?? "未附"}";
 

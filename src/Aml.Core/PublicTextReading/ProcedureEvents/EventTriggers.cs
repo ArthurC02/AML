@@ -62,7 +62,7 @@ internal static partial class EventTriggers
     [GeneratedRegex("羈押|收押|聲押|延押")]
     private static partial Regex DetentionPattern();
 
-    [GeneratedRegex("扣押|查扣|凍結|查封|禁止處分|警示帳戶|圈存")]
+    [GeneratedRegex("扣押(?<!(?:偽造|變造|假的)(?!文書|公文|私文)(?:[^，,。；經由被遭後案並而及]{0,8}[院署官])?的?假?扣押(?=(?:執行)?(?:命令|令|裁定|公文)))|查扣|凍結|查封|禁止處分|警示帳戶|圈存")]
     private static partial Regex AssetRestraintPattern();
 
     [GeneratedRegex("提起公訴|聲請簡易判決處刑")]

@@ -47,7 +47,8 @@ internal sealed class JudgedCandidate
 
     public IEnumerable<string> Supporting() => _explained.Support.Select(evidence => CodeCatalog.Name(evidence.Group));
 
-    public IEnumerable<string> Against() => _explained.Conflicts.Select(evidence => CodeCatalog.Name(evidence.Group));
+    public IEnumerable<string> Against() => _explained is { Conflicts.Count: 0, IdentityDecision: IdentityDecision.NoMatch } ? [Reason(_explained.ReasonCodes[0])!]
+        : _explained.Conflicts.Select(evidence => CodeCatalog.Name(evidence.Group));
 
     public string Grounds() => Result == ScreeningAssessment.NotApplicable ? WhoeverItIs(ConditionsJudged()) : JoinParts([Identity + Because(IdentityReasons()), ConditionsJudged()]);
 
@@ -59,7 +60,7 @@ internal sealed class JudgedCandidate
     {
         var outcomes = Fields.GroupBy(field => field.Outcome).OrderBy(group => Array.IndexOf(OutcomesInOrder, group.Key)).Select(group => Outcome(group.Key, [.. group.Select(field => field.Name)]));
         var support = _explained.Support.Count == 0 ? NothingSupports : CandidateWords.Supporting(Join(_explained.Support.Select(evidence => OfStrength(evidence.Group, evidence.Strength))));
-        IEnumerable<string> against = _explained.Conflicts.Count == 0 ? [] : [CandidateWords.Against(Join(Against()))];
+        IEnumerable<string> against = Against().Any() ? [CandidateWords.Against(Join(Against()))] : [];
         return Sentence(JoinParts(outcomes)) + Sentence(JoinParts([support, .. against, Weighed(_explained.IdentityDecision)]));
     }
 

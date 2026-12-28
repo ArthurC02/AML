@@ -32,6 +32,13 @@ internal static class ComparisonWords
 
     public static readonly CompositeFormat RelatedTotal = CompositeFormat.Parse("共 {0} 筆");
 
-    public static string Position(string? title, string organization, PartialDate? from) =>
-        (title is null ? "" : $"{title}，") + organization + (from is { } f ? $"（{f} 起）" : "");
+    public static string Position(string? title, string organization, string period) => (title is null ? "" : $"{title}，") + organization + period;
+
+    public static string Period(PartialDate? from, PartialDate? to) => (from, to) switch
+    {
+        (null, null) => "",
+        ({ } start, null) => $"（{start} 起）",
+        (null, { } end) => $"（至 {end}）",
+        ({ } start, { } end) => $"（{start} 至 {end}）",
+    };
 }

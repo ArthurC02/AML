@@ -33,13 +33,18 @@ internal static class NewsAnswerWords
 
     public static string PersonUnsettled(string person, string cite) => $"報導提到{person}，但所載事件的對象待核，未認定為其本人{cite}。";
 
-    public static string More(int sentences) => string.Create(CultureInfo.InvariantCulture, $"另有 {sentences} 句見引用來源的原句");
+    public static string More(int events) => string.Create(CultureInfo.InvariantCulture, $"另有 {events} 項見引用來源的原句");
+
+    public static string LeadOf(string quote, string cite) => $"報導原句：「{quote}」{cite}。";
+
+    public static string GainsOf(IEnumerable<string> gains) => $"報導所載涉案金額（未認定屬於誰）：{Join(gains)}";
 
     public static string Other(string name) => name + "（其他人）";
 
     public static string SameSurname(string name) => name + "（與名單人物同姓的匿稱，是否同一人待核）";
 
     public const string NoPart = "未讀到本人的案件事件";
+    public const string PartUnsettled = "報導載有案件事件，但對象待核，未認定為其本人";
 
     public static string OfActor(string actor, string told) => $"{actor} {told}";
 
@@ -48,6 +53,8 @@ internal static class NewsAnswerWords
     public const string Appealable = "報導載明可上訴";
 
     public static string ByModel(string told) => $"新聞模型補充（規則未讀出，僅供參考）：{told}。";
+
+    public static string CheckTheOrder(string told) => $"請核對先後順序與原文（新聞模型讀出同一程序的不同狀態，僅供參考）：{told}";
 
     public static string ModelStep(string step, string? certainty) => certainty is null ? step : step + InBrackets(certainty);
 

@@ -109,10 +109,10 @@ internal sealed class PairComparison(ScreenedPair kept, IReadOnlyDictionary<Evid
 
     private IEnumerable<string> SubjectOccupations() =>
         new[] { _subject.Occupation, _subject.Title is { } t ? $"{ComparisonWords.Title} {t}" : null }.OfType<string>()
-            .Concat((_subject.Employments ?? []).Select(x => ComparisonWords.Position(x.Title, x.Organization, x.From)));
+            .Concat((_subject.Employments ?? []).Select(x => ComparisonWords.Position(x.Title, x.Organization, ComparisonWords.Period(x.From, x.To))));
 
     private IEnumerable<string> ProfileRoles() =>
-        _profile.Roles.Select(r => ComparisonWords.Position(r.Title, r.Organization, r.From))
+        _profile.Roles.Select(r => ComparisonWords.Position(r.Title, r.Organization, ComparisonWords.Period(r.From, r.To)))
             .Concat(_profile.Relationships.Where(r => r.IsEmployer()).Select(r => $"{ComparisonWords.EmployedBy} {r.Name}"));
 
     private string? OfBirthGroups(Func<Evidence, string?> part) =>

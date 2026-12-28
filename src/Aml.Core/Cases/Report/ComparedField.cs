@@ -39,12 +39,13 @@ internal sealed partial record ComparedField(ComparisonRow Row, string Item, str
 
     private string Compared() => Row.Status switch
     {
-        ComparisonStatus.Exact => SameAsCustomer(Side, Because(Codes())),
+        ComparisonStatus.Exact when string.Equals(Own, Listed, StringComparison.OrdinalIgnoreCase) => $"{Listed}，{SameAsCustomer(Side, Because(Codes()))}",
+        ComparisonStatus.Exact => SameAsCustomer(Side, Because(Codes())) + BothValues(),
         ComparisonStatus.SubjectMissing or ComparisonStatus.ProfileMissing => $"{Outcome}：{Lacking()}{Because(Codes().Except([EvidenceDetails.NotComparable]))}",
-        _ => Outcome + Because(Codes()) + (NoteHoldsTheValues ? "" : $"：{Values(Side, Own, Listed)}"),
+        _ => Outcome + Because(Codes()) + BothValues(),
     };
 
-    private bool NoteHoldsTheValues => Row.Note?.StartsWith(SummarySentences.Customer, StringComparison.Ordinal) == true;
+    private string BothValues() => Row.Note?.StartsWith(SummarySentences.Customer, StringComparison.Ordinal) == true ? "" : $"：{Values(Side, Own, Listed)}";
 
     private string Lacking() => (Own, Listed) switch
     {

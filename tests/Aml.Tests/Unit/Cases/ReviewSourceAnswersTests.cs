@@ -11,7 +11,8 @@ namespace Aml.Tests.Unit.Cases;
 public class ReviewSourceAnswersTests
 {
     private const string Url = "https://news.example.test/a/1", Indicted = "臺北地檢署依詐欺罪起訴張文華";
-    private const string Unjudged = "系統未評定其可信度，由審查人員確認。", First = "C｜引用來源 1　P17–P22（含 AI 新增引用）", Second = "C｜引用來源 2　P17–P22（含 AI 新增引用）";
+    private const string NoForum = "。不在已知的論壇、社群與部落格網站之列；是否為廣告內容請看原文。", First = "C｜引用來源 1　P17–P22（含 AI 新增引用）";
+    private const string UserPosted = "，屬論壇、社群或部落格，內容由使用者自行張貼，須由審查人員確認。";
     private const string NotRead = "未讀入原文，本報告沒有引用其內文。", ListedOnly = "名單列為名單人物「張文華」的資料來源；未讀入原文，未能確認原文是否提到此人。";
 
     private static SourceReference Listed(string? url) => new("DJ:1#source-1", "某報", url, null, null);
@@ -27,28 +28,24 @@ public class ReviewSourceAnswersTests
             "原始出處：某報。未附網址；可由附於案件的原文追溯（來源編號 N1）。",
             $"「{Indicted}」",
             "原文載有名單人物姓名「張文華」（出現 1 次），並載有此人的案件事件。",
-            "媒體或其他網站：某報。" + Unjudged,
+            "可信：某報" + NoForum,
             "網址：未附；原文全文附於案件資料，已讀入；未另行開啟網頁；引用 1 句，均照錄讀入的原文。",
         ], Answers(Report(Article(Indicted + "。")), First).Values);
     }
 
     [Fact]
-    public void A_page_opened_from_the_list_s_url_is_named_by_the_list_and_the_list_s_own_source_points_at_it()
+    public void A_page_opened_from_the_list_s_url_is_named_by_the_list_and_is_one_source_with_it()
     {
         var page = NamedOnDocument.Document(Indicted + "。") with { DocumentId = DocumentId.Of(Url), Url = Url };
         var report = Report(Asked(DocumentStatus.Read, DocumentOutcome.Pinned) with { Documents = [page] });
 
+        Assert.Single(report.Candidates[0].Blocks, b => b.ScoreGroup == "1C");
         Assert.Equal(
         [
-            "[S1] 某報", "原始出處：某報。可追溯：有網址，且已讀入原文。", "原文與引用句見 [S2]。", "原文載有名單人物姓名「張文華」（出現 1 次），並載有此人的案件事件。",
-            "媒體或其他網站：某報。" + Unjudged, $"網址：{Url}；原文已讀入，見 [S2]；引用 1 句，均照錄讀入的原文。",
-        ], Answers(report, First).Values);
-        Assert.Equal(
-        [
-            "[S2] 某報（news.example.test）「詐欺案起訴」", "原始出處：某報（news.example.test）。可追溯：有網址，且已讀入原文。", $"「{Indicted}」",
-            "原文載有名單人物姓名「張文華」（出現 1 次），並載有此人的案件事件。", "媒體或其他網站：某報（news.example.test）。" + Unjudged,
+            "[S1][S2] 某報（news.example.test）「詐欺案起訴」", "原始出處：某報（news.example.test）。可追溯：有網址，且已讀入原文。", $"「{Indicted}」",
+            "原文載有名單人物姓名「張文華」（出現 1 次），並載有此人的案件事件。", "可信：某報（news.example.test）" + NoForum,
             $"網址：{Url}；已開啟並讀入原文（取得日期 2026-11-20）；引用 1 句，均照錄讀入的原文。",
-        ], Answers(report, Second).Values);
+        ], Answers(report, First).Values);
         Assert.Equal("某報（news.example.test）", Answers(report, "B｜")["P10"]);
     }
 
@@ -61,7 +58,7 @@ public class ReviewSourceAnswersTests
     {
         var report = Report(Asked(status, use));
 
-        Assert.Equal(["[S1] 某報", "原始出處：某報。有網址可追溯，但本報告未讀入原文。", NotRead, ListedOnly, "媒體或其他網站：某報。" + Unjudged, $"網址：{Url}；{said}；沒有引用句。"], Answers(report, First).Values);
+        Assert.Equal(["[S1] 某報", "原始出處：某報。有網址可追溯，但本報告未讀入原文。", NotRead, ListedOnly, "可信：某報" + NoForum, $"網址：{Url}；{said}；沒有引用句。"], Answers(report, First).Values);
         Assert.DoesNotContain(report.Candidates[0].Blocks, b => b.ScoreGroup == "1B");
     }
 
@@ -78,10 +75,15 @@ public class ReviewSourceAnswersTests
     }
 
     [Theory]
-    [InlineData("https://www.moj.gov.tw/1", "法務部", "政府或法院的網站（www.moj.gov.tw）。")]
-    [InlineData(null, "臺灣臺北地方檢察署", "政府或法院（依所載發布單位：臺灣臺北地方檢察署）。")]
-    [InlineData("https://gov.tw.example.test/1", "法務部", "媒體或其他網站：法務部。" + Unjudged)]
-    public void Only_a_government_host_or_publisher_is_called_official(string? url, string name, string said) =>
+    [InlineData("https://www.moj.gov.tw/1", "法務部", "可信：政府或法院的網站（www.moj.gov.tw）。")]
+    [InlineData(null, "臺灣臺北地方檢察署", "可信：政府或法院（依所載發布單位：臺灣臺北地方檢察署）。")]
+    [InlineData("https://gov.tw.example.test/1", "法務部", "可信：法務部" + NoForum)]
+    [InlineData("https://www.ptt.cc/bbs/Stock/1.html", "某板", "不視為可信：某板" + UserPosted)]
+    [InlineData("https://dcard.tw/f/money/p/1", "某板", "不視為可信：某板" + UserPosted)]
+    [InlineData("https://notptt.cc/1", "某報", "可信：某報" + NoForum)]
+    [InlineData(null, "Dcard 理財板", "不視為可信：Dcard 理財板" + UserPosted)]
+    [InlineData(null, "", "無法判定：未載明媒體或發布單位，也未附網址，由審查人員確認。")]
+    public void A_source_is_credible_unless_its_users_post_it_or_it_names_nobody(string? url, string name, string said) =>
         Assert.Equal(said, Answers(Report(Input([Listed(url) with { Name = name }])), First)["P21"]);
 
     [Fact]
@@ -92,8 +94,8 @@ public class ReviewSourceAnswersTests
         var report = Report(NamedOnDocument.Input(judgment, NamedOnDocument.Subject(Name)));
 
         var answers = Answers(report, First);
-        Assert.Equal(("[S1] 司法院裁判書系統，裁判書編號 JY:TPDM,115,金訴,1,20260615,1", "政府或法院：司法院公開的裁判書。", "司法院裁判書系統"), (answers["P17"], answers["P21"], Answers(report, "B｜")["P10"]));
-        Assert.Equal("名單人物張文華：臺北地方法院判決有罪（有期徒刑一年）[S1]。", Answers(report, "B｜")["P12"]);
+        Assert.Equal(("[S1] 司法院裁判書系統，裁判書編號 JY:TPDM,115,金訴,1,20260615,1", "可信：政府或法院，司法院公開的裁判書。", "司法院裁判書系統"), (answers["P17"], answers["P21"], Answers(report, "B｜")["P10"]));
+        Assert.Equal("名單人物張文華：臺北地方法院判決有罪（有期徒刑一年）[S1]。\n報導原句：「臺北地方法院判處被告張文華有期徒刑一年」[S1]。", Answers(report, "B｜")["P12"]);
     }
 
     [Fact]

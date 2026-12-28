@@ -17,11 +17,20 @@ internal static class SourceAnswers
 
     private static readonly string[] OfficialPublishers = ["法院", "檢察署", "地檢署", "檢察院", "調查局", "警察局", "刑事局", "廉政署", "金管會", "金融監督管理委員會"];
 
-    public static IEnumerable<ReviewBlock> Of(AlertExplanation alert, CaseAnalysis analysis) => alert.Sources.Select((source, i) => Block(i + 1, new(alert, source), analysis));
+    private static readonly string[] OpenPostingHosts = [.. new[]
+    {
+        "ptt.cc", "dcard.tw", "mobile01.com", "gamer.com.tw", "eyny.com", "komica.org", "lihkg.com", "reddit.com", "tieba.baidu.com", "zhihu.com", "weibo.com",
+        "facebook.com", "instagram.com", "threads.net", "threads.com", "x.com", "twitter.com", "youtube.com", "tiktok.com", "plurk.com", "pixnet.net", "blogspot.com",
+    }.SelectMany(host => new[] { host, "." + host })];
+
+    private static readonly string[] OpenPostingNames = ["PTT", "Dcard", "Mobile01", "論壇", "臉書", "Facebook"];
+
+    public static IEnumerable<ReviewBlock> Of(AlertExplanation alert, CaseAnalysis analysis) =>
+        alert.Sources.Select(source => new CitedSource(alert, source)).Where(source => !source.IsReadUnderAnother).Select((source, i) => Block(i + 1, source, analysis));
 
     private static ReviewBlock Block(int number, CitedSource source, CaseAnalysis analysis) => new(SourceAnswerWords.Block(number), "1C",
     [
-        new("P17", SourceName, $"{source.Cite} {Name(source)}"),
+        new("P17", SourceName, $"{source.Cites} {Name(source)}"),
         new("P18", Traceable, Origin(source.IsProfileNotes ? Notes : source.Medium(), Trace(source))),
         new("P19", SourceAnswerWords.Quoted, Quoted(source, analysis)),
         new("P20", SourceAnswerWords.Related, Related(source)),
@@ -40,18 +49,16 @@ internal static class SourceAnswers
     private static string Trace(CitedSource source)
     {
         if (source.IsProfileNotes) return TraceByList(source.Alert.ProfileKey.ToString());
-        var read = (source.Digest ?? source.SameText?.Digest) is not null;
-        if (source.Canonical is not null) return TraceByUrl(read);
-        return read ? TraceByText(source.Source.Id) : NoTrace;
+        if (source.Canonical is not null) return TraceByUrl(source.Digest is not null);
+        return source.Digest is not null ? TraceByText(source.Source.Id) : NoTrace;
     }
 
     private static List<string> QuotesOf(CitedSource source) =>
-        (source.SameText ?? source).Digest is { } digest && !source.Alert.ProfileKey.IsDocumentFirm ? new ToldNews(digest).Quotes() : [];
+        source.Digest is { } digest && !source.Alert.ProfileKey.IsDocumentFirm ? new ToldNews(digest).Quotes() : [];
 
     private static string Quoted(CitedSource source, CaseAnalysis analysis)
     {
         if (source.IsProfileNotes) return NotesOf(source, analysis);
-        if (source.SameText is { } text) return QuotedUnder(text.Cite);
         if (source.Digest is null) return NothingQuoted;
         if (source.Alert.ProfileKey.IsDocumentFirm) return FirmQuotesNothing;
         if (source.Digest.NotRead is { } unread) return UnreadQuotesNothing(unread);
@@ -68,7 +75,6 @@ internal static class SourceAnswers
     {
         var alert = source.Alert;
         if (source.IsProfileNotes) return OfTheList(alert.ProfileName, alert.ProfileKey.ToString());
-        if (source.SameText is { } text) return Related(text);
         if (source.Digest is not { } digest) return ListedFor(alert.ProfileName);
         if (alert.ProfileKey.IsDocumentFirm) return FirmOnDocument(alert.ProfileName);
         if (digest.NotRead is { } unread) return UnreadNamesUnknown(unread);
@@ -89,6 +95,8 @@ internal static class SourceAnswers
         if (source.Digest is not null && source.Alert.ProfileKey.IsJudgment) return Court;
         if (source.Canonical is { } url && PageHosts.Allowed(url, GovernmentHosts)) return Government(source.Host);
         var medium = source.Medium();
-        return source.Host is null && OfficialPublishers.Any(medium.EndsWith) ? OfficialPublisher(medium) : OtherSite(medium);
+        if (source.Host is null && OfficialPublishers.Any(medium.EndsWith)) return OfficialPublisher(medium);
+        if (source.Canonical is { } address ? PageHosts.Allowed(address, OpenPostingHosts) : OpenPostingNames.Any(name => medium.Contains(name, StringComparison.OrdinalIgnoreCase))) return OpenPosting(medium);
+        return source.Host is null && medium == NoPublisher ? PublisherUnknown : Credible(medium);
     }
 }

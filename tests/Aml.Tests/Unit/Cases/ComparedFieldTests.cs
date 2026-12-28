@@ -12,8 +12,9 @@ public class ComparedFieldTests
     private static ComparedField Field(string item, ComparisonRow row, bool entity = false) => new(row, item, Customer) { OfAnEntity = entity };
 
     [Theory]
-    [InlineData(Name, "張文華", "張文華", ComparisonStatus.Exact, null, "與本行客戶資料一致")]
-    [InlineData(Name, "張文華", "章文華", ComparisonStatus.Exact, "VARIANT_CHARACTERS；NAME_ORDER_VARIANT", "與本行客戶資料一致（異體字、姓名順序不同）")]
+    [InlineData(Name, "張文華", "張文華", ComparisonStatus.Exact, null, "張文華，與本行客戶資料一致")]
+    [InlineData(Name, "張文華", "章文華", ComparisonStatus.Exact, "VARIANT_CHARACTERS；NAME_ORDER_VARIANT", "與本行客戶資料一致（異體字、姓名順序不同）：客戶 張文華；名單 章文華")]
+    [InlineData("英文姓名（含拼音／順序）", "CHANG WEN-HUA", "Chang Wen-hua", ComparisonStatus.Exact, null, "Chang Wen-hua，與本行客戶資料一致")]
     [InlineData(Name, "張文華", "張文", ComparisonStatus.Partial, "NOT_IDENTICAL_AFTER_NORMALIZATION（Jaro-Winkler 0.91，Levenshtein 1，SIMILAR）", "不相同：客戶 張文華；名單 張文")]
     [InlineData("英文姓名（含拼音／順序）", "Chang Wen-hua", "Zhang Wenhua", ComparisonStatus.Partial, "ROMANIZATION_VARIANT", "部分一致（拼音系統差異）：客戶 Chang Wen-hua；名單 Zhang Wenhua")]
     [InlineData("英文姓名（含拼音／順序）", "Chang Wen-hua", "Чан", ComparisonStatus.Partial, "NOT_COMPARABLE_CROSS_SCRIPT", "無法比對（雙方姓名使用不同文字）：客戶 Chang Wen-hua；名單 Чан")]
@@ -30,14 +31,14 @@ public class ComparedFieldTests
     [InlineData(Identifier, "TW_NATIONAL_ID A12***788", "TW_NATIONAL_ID A12***789", ComparisonStatus.Conflict, "NATIONAL_ID_CONFLICT", "不一致（身分證字號不符）：客戶 身分證字號 A12***788；名單 身分證字號 A12***789")]
     [InlineData(Address, "臺北市某路1號", "臺北市某路2號", ComparisonStatus.Uncertain, "SOFT_DIFFERENCE（Jaccard 0.80，SIMILAR）", "無法判定（地址不完全相同，僅供參考）：客戶 臺北市某路1號；名單 臺北市某路2號")]
     [InlineData(Occupation, "工程師", "董事，某公司", ComparisonStatus.SubjectMissing, "NOT_COMPARABLE", "無法比對：雙方所載內容不同類或不完整，不能對照（客戶 工程師；名單 董事，某公司）")]
-    [InlineData(Other, "配偶 許雅婷", "Wife 許雅婷", ComparisonStatus.Exact, "NOT_A_DOCUMENT；SAME_NAMED_RELATIVE:SPOUSE", "與本行客戶資料一致（同名關係人）")]
+    [InlineData(Other, "配偶 許雅婷", "Wife 許雅婷", ComparisonStatus.Exact, "NOT_A_DOCUMENT；SAME_NAMED_RELATIVE:SPOUSE", "與本行客戶資料一致（同名關係人）：客戶 配偶 許雅婷；名單 Wife 許雅婷")]
     public void Every_status_is_said_in_words_with_the_values_or_the_side_that_lacks_one(string item, string? own, string? listed, ComparisonStatus status, string? difference, string said) =>
         Assert.Equal(said, Field(item, new(item == Identifier ? "證件號碼／統編" : item, own, listed, status, difference)).Answer);
 
     [Fact]
     public void A_note_follows_and_its_values_are_not_said_twice()
     {
-        Assert.Equal("與本行客戶資料一致；所在地國家不同", Field("國籍／所在地國家", new("國籍／所在地國家", "TW；所在地 TW", "TW；所在地 US", ComparisonStatus.Exact, null, "所在地國家不同")).Answer);
+        Assert.Equal("與本行客戶資料一致：客戶 台灣；所在地 台灣；名單 台灣；所在地 美國；所在地國家不同", Field("國籍／所在地國家", new("國籍／所在地國家", "TW；所在地 TW", "TW；所在地 US", ComparisonStatus.Exact, null, "所在地國家不同")).Answer);
         Assert.Equal("部分一致（出生日期在兩年容許內相符）；客戶 1980-05-20、名單 1980-05-25，相差 5 天，未逾 2 年，依出生日期容許規則視為相符", Field(Age, new("年齡（出生日期）", "1980-05-20（46 歲）", "1980-05-25（46 歲）",
             ComparisonStatus.Partial, "DOB_AGREES_WITHIN_TOLERANCE", "客戶 1980-05-20、名單 1980-05-25，相差 5 天，未逾 2 年，依出生日期容許規則視為相符")).Answer);
     }

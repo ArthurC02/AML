@@ -84,10 +84,12 @@ public class ExplanationTests
     }
 
     [Theory]
-    [InlineData("董事", "董事，某公司（1998-07 起）")]
-    [InlineData(null, "某公司（1998-07 起）")]
-    public void A_position_without_a_title_shows_the_organisation_alone(string? title, string shown) =>
-        Assert.Equal(shown, ComparisonWords.Position(title, "某公司", new PartialDate(1998, 7)));
+    [InlineData("董事", 1998, null, "董事，某公司（1998 起）")]
+    [InlineData(null, 1998, 2004, "某公司（1998 至 2004）")]
+    [InlineData("董事", null, 2004, "董事，某公司（至 2004）")]
+    [InlineData("董事", null, null, "董事，某公司")]
+    public void A_position_shows_its_organisation_and_the_years_known(string? title, int? from, int? to, string shown) =>
+        Assert.Equal(shown, ComparisonWords.Position(title, "某公司", ComparisonWords.Period(from is { } start ? new PartialDate(start) : null, to is { } end ? new PartialDate(end) : null)));
 
     [Fact]
     public void A_legal_person_with_a_senior_manager_both_sides_name_is_partial_support()

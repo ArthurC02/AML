@@ -16,6 +16,7 @@ public class NewsConditionTests
     [Theory]
     [InlineData("張文華酒駕。", "TW", AmlRelevance.Unrelated)]
     [InlineData("張文華酒駕。", null, AmlRelevance.Uncertain)]
+    [InlineData("張文華酒駕，另涉變造私文書。", "TW", AmlRelevance.Uncertain)]
     [InlineData("〔記者丙／台北報導〕張文華否認犯行。張文華酒駕被捕。", null, AmlRelevance.Unrelated)]
     public void Relevance_needs_a_jurisdiction_and_the_conduct_in_any_sentence_naming_the_person(string news, string? country, AmlRelevance relevance) =>
         Assert.Equal(relevance, Determined(ForeignInTheNews with { AllegationCountries = country is null ? null : [country] }, news).AmlRelevance);

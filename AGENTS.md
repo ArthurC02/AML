@@ -28,7 +28,7 @@ Read the row or section you need, not the whole document.
 | You are about to | Read |
 |---|---|
 | find where a task's code starts | [docs/code-map.md](docs/code-map.md) |
-| change a rule or a term | [docs/domain/](docs/README.md), the authority; the reason is in [docs/decisions.md](docs/decisions.md) |
+| change a rule or a term | [docs/domain/](docs/README.md), the authority; the reason is in [docs/decisions.md](docs/decisions.md). A domain name is checked against BIAN and FIBO in [standards](docs/domain/standards.md) first |
 | rename, move, clean up, or change over about ten files | the skill [fast-change](.claude/skills/fast-change/SKILL.md) |
 | write or place a test | [layers](docs/plan/poc-delivery-plan.md#layers) and [test design](docs/plan/poc-delivery-plan.md#test-design) |
 | write a document | [writing documents](docs/README.md#writing-documents) |

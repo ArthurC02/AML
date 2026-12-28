@@ -16,6 +16,7 @@ Start with the [system overview](feature/system-overview.md), then the domain do
 |---|---|
 | [Glossary](domain/glossary.md) | What the domain's terms mean and which values each state takes |
 | [Contexts and boundaries](domain/contexts-and-boundaries.md) | Which Contexts the domain is cut into, which side of the bank's boundary each runs on and how they relate, and what customer data may leave the bank |
+| [Standards](domain/standards.md) | How the terms and Contexts relate to BIAN and FIBO, and why ours are kept where they differ |
 | [Identity rules](domain/identity-rules.md) | When two records are the same person or firm: the hard conflicts, the direct matches, the stage 3 table and the match weight, and which of them may conclude MATCH or NO_MATCH |
 | [Screening and sources](domain/screening-and-sources.md) | When a source condition holds for each list type, the combination matrix and result labels, the stage vote, the disposition recommendation, and which sources may enter a Case |
 | [Case and explanation](domain/case-and-explanation.md) | What a Case is and which states it takes, what starts an analysis, what the explanation and the evidence score must hold |

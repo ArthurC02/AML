@@ -20,16 +20,16 @@ internal static class PlatformDocumentWire
 
     internal static DocumentId Numbered(int n) => DocumentId.Parse(n.ToString("x64", System.Globalization.CultureInfo.InvariantCulture));
 
-    internal static string Line(DocumentId documentId, string? document = null) => $$"""{"schemaVersion":2,"documentId":"{{documentId}}","document":{{document ?? "null"}}}""";
+    internal static string Line(DocumentId documentId, string? document = null) => $$"""{"documentId":"{{documentId}}","document":{{document ?? "null"}}}""";
 
     internal static string End(params string[] pending) =>
-        $$"""{"schemaVersion":2,"end":true,"complete":{{(pending.Length == 0 ? "true" : "false")}},"pending":[{{string.Join(',', pending.Select(p => $"\"{p}\""))}}]}""";
+        $$"""{"end":true,"complete":{{(pending.Length == 0 ? "true" : "false")}},"pending":[{{string.Join(',', pending.Select(p => $"\"{p}\""))}}]}""";
 
     internal static HttpResponseMessage Streamed(params string[] lines) =>
         new(HttpStatusCode.OK) { Content = new StringContent(string.Concat(lines.Select(l => l + "\n")), Encoding.UTF8, GetDocumentsRequest.MediaType) };
 
     internal static string Receipts(params string[] receipts) =>
-        $$"""{"schemaVersion":2,"documents":[{{string.Join(',', receipts.Select(r => $$"""{"receipt":{{r}}}"""))}}]}""";
+        $$"""{"documents":[{{string.Join(',', receipts.Select(r => $$"""{"receipt":{{r}}}"""))}}]}""";
 
     internal static string[] Asked(HttpRequestMessage request, string property) =>
         [.. JsonNode.Parse(request.Content!.ReadAsStream())![property]!.AsArray().Select(v => (string)v!)];

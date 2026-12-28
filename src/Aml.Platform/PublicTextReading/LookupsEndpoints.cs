@@ -29,7 +29,7 @@ public static class LookupsEndpoints
             + $"(1 to {LookupPersonsRequest.MaxPageSize}, absent {LookupPersonsRequest.MaxPageSize}) and the nextPageToken of the answer before; nothing else is sent but the request id. A person is found when "
             + "one of the names the document writes of them, none masked, is one of the request's but for case, accents, word order and variant characters (simplified as Traditional). "
             + $"Legal persons are not looked up yet: a valid request for one is 422 {PersonLookupCodes.KindNotSupported}, nothing searched, which is not an answer that nothing was found. "
-            + "The answer, with schemaVersion 1, gives complete, true exactly when incomplete is empty; incomplete, why a person missing from the answer is not known to be absent, each code "
+            + "The answer gives complete, true exactly when incomplete is empty; incomplete, why a person missing from the answer is not known to be absent, each code "
             + "once, in this order: MORE_PAGES (nextPageToken is given), JUDGMENTS_NOT_COLLECTED (judgments were asked for and no day's have all been collected and read), INDEX_ROW_UNREADABLE (a row of the "
             + "index could not be read), DOCUMENT_NOT_READ (a document the name was found on holds no reading now: being read again, failed, refused or gone) and JUDGMENTS_NOT_READ (coverage counts judgments not read); "
             + "coverage, when the read of the index began (indexReadAt) and, left out when judgments were not asked for or no day's have all been collected and read by then, judgments: the days collected (from, through), "

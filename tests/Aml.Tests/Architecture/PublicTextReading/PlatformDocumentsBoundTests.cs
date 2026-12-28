@@ -131,7 +131,7 @@ public class PlatformDocumentsBoundTests
         {
             read.Clock.Advance(TimeSpan.FromSeconds(25));
             var reads = read.Lines.Reads;
-            await read.Lines.WriteAsync($$"""{"schemaVersion":2,"waiting":["{{Numbered(2)}}"]}""");
+            await read.Lines.WriteAsync($$"""{"waiting":["{{Numbered(2)}}"]}""");
             await read.Lines.ReadingAsync(reads, ct);
         }
         read.Clock.Advance(TimeSpan.FromSeconds(25));

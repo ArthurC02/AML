@@ -9,14 +9,13 @@ public class PlatformNewsStageRefusalTests
     private const string Empty = $"[{NoDigest},{NoDigest}],[{NoDigest}]";
 
     [Theory]
-    [InlineData($$"""{"schemaVersion":3,"readings":[{{Row}},{{Row}}],"digests":[{{Empty}}]}""", "schemaVersion 3")]
-    [InlineData($$"""{"schemaVersion":2,"readings":[{{Row}}],"digests":[{{Empty}}]}""", "1 readings and 2 digest lists for 2 items")]
-    [InlineData($$"""{"schemaVersion":2,"readings":[{{Row}},{{Row}}],"digests":[[{{NoDigest}}],[{{NoDigest}}]]}""", "1 digests for the 2 texts of item 0")]
-    [InlineData($$"""{"schemaVersion":2,"readings":[{{Row}},{{Row}}],"digests":[[{{NoDigest}},{{NoDigest}}],null]}""", "no valid value at $.digests[1]")]
-    [InlineData($$"""{"schemaVersion":2,"readings":[{{Row}},{{Row}}]}""", "no valid value at $")]
-    [InlineData($$"""{"schemaVersion":2,"readings":[{{Row}},{{Row}}],"digests":[[null,{{NoDigest}}],[{{NoDigest}}]]}""", "no valid value at $.digests[0][0]")]
-    [InlineData($$"""{"schemaVersion":2,"readings":[null,{{Row}}],"digests":[{{Empty}}]}""", "no valid value at $.readings[0]")]
-    public Task An_answer_of_another_schema_or_count_is_refused(string answer, string message) => RefusedAsync(answer, message);
+    [InlineData($$"""{"readings":[{{Row}}],"digests":[{{Empty}}]}""", "1 readings and 2 digest lists for 2 items")]
+    [InlineData($$"""{"readings":[{{Row}},{{Row}}],"digests":[[{{NoDigest}}],[{{NoDigest}}]]}""", "1 digests for the 2 texts of item 0")]
+    [InlineData($$"""{"readings":[{{Row}},{{Row}}],"digests":[[{{NoDigest}},{{NoDigest}}],null]}""", "no valid value at $.digests[1]")]
+    [InlineData($$"""{"readings":[{{Row}},{{Row}}]}""", "no valid value at $")]
+    [InlineData($$"""{"readings":[{{Row}},{{Row}}],"digests":[[null,{{NoDigest}}],[{{NoDigest}}]]}""", "no valid value at $.digests[0][0]")]
+    [InlineData($$"""{"readings":[null,{{Row}}],"digests":[{{Empty}}]}""", "no valid value at $.readings[0]")]
+    public Task An_answer_of_another_shape_or_count_is_refused(string answer, string message) => RefusedAsync(answer, message);
 
     [Theory]
     [InlineData("\"stage\":\"CONVICTED\",\"basis\"", "\"stage\":\"PAROLED\",\"basis\"", "$.readings[1].stage.")]

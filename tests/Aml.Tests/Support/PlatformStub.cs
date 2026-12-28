@@ -15,7 +15,7 @@ public sealed class PlatformStub(Func<HttpRequestMessage, CancellationToken, Tas
 
     public static PlatformStub Document(DocumentId documentId, string document) => new(_ => new HttpResponseMessage(HttpStatusCode.OK)
     {
-        Content = new StringContent($$"""{"schemaVersion":2,"documentId":"{{documentId}}","document":{{document}}}""" + "\n" + """{"schemaVersion":2,"end":true,"complete":true,"pending":[]}""" + "\n",
+        Content = new StringContent($$"""{"documentId":"{{documentId}}","document":{{document}}}""" + "\n" + """{"end":true,"complete":true,"pending":[]}""" + "\n",
             Encoding.UTF8, GetDocumentsRequest.MediaType),
     });
 

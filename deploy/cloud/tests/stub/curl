@@ -18,17 +18,17 @@ case "$auth" in
   "") out forbidden "$(f noauth && echo 200 || echo 403)" ;;
   *) case "$path" in
     /health) if f health; then out unhealthy 503; else out Healthy 200; fi ;;
-    /v1/documents) if f receive; then out '{"schemaVersion":2,"documents":[{"rule":"no URL"}]}' 200; else out "{\"schemaVersion\":2,\"documents\":[{\"receipt\":{\"documentId\":\"$id\",\"status\":\"PENDING\"}}]}
-{\"schemaVersion\":2,\"end\":true,\"complete\":false,\"pending\":[\"$id\"]}" 200; fi ;;
-    /v1/documents/lookup) if ! cnt lk 1; then out "{\"schemaVersion\":2,\"end\":true,\"complete\":false,\"pending\":[\"$id\"]}" 200; else
+    /v1/documents) if f receive; then out '{"documents":[{"rule":"no URL"}]}' 200; else out "{\"documents\":[{\"receipt\":{\"documentId\":\"$id\",\"status\":\"PENDING\"}}]}
+{\"end\":true,\"complete\":false,\"pending\":[\"$id\"]}" 200; fi ;;
+    /v1/documents/lookup) if ! cnt lk 1; then out "{\"end\":true,\"complete\":false,\"pending\":[\"$id\"]}" 200; else
         if f read; then st='"status":"FAILED","problem":"TIMEOUT"'; else st='"status":"READ"'; fi
         pn=$name; f name && pn=nobody
         out "{\"documentId\":\"$id\",\"document\":{$st,\"persons\":[{\"name\":\"$pn\"}]}}
-{\"schemaVersion\":2,\"end\":true,\"complete\":true,\"pending\":[]}" 200; fi ;;
+{\"end\":true,\"complete\":true,\"pending\":[]}" 200; fi ;;
     /v1/lookups) p="\"coverage\":{\"indexReadAt\":\"2026-12-24T00:00:00+00:00\"},\"persons\":[{\"document\":{\"documentId\":\"$id\"}}],\"leftOut\":0}"
         case "$body" in *'"subjectKind":"NATURAL_PERSON"'*) ;; *) out '{"type":"/api/v1/codes/INVALID_REQUEST"}' 400; exit 0 ;; esac
-        case "$body" in *'"sources":["WEB_PAGE"]'*) ;; *) out "{\"schemaVersion\":1,\"complete\":false,\"incomplete\":[\"JUDGMENTS_NOT_COLLECTED\"],$p" 200; exit 0 ;; esac
-        if f lookup || ! cnt lu 1; then out "{\"schemaVersion\":1,\"complete\":false,\"incomplete\":[\"DOCUMENT_NOT_READ\"],$p" 200; else out "{\"schemaVersion\":1,\"complete\":true,\"incomplete\":[],$p" 200; fi ;;
+        case "$body" in *'"sources":["WEB_PAGE"]'*) ;; *) out "{\"complete\":false,\"incomplete\":[\"JUDGMENTS_NOT_COLLECTED\"],$p" 200; exit 0 ;; esac
+        if f lookup || ! cnt lu 1; then out "{\"complete\":false,\"incomplete\":[\"DOCUMENT_NOT_READ\"],$p" 200; else out "{\"complete\":true,\"incomplete\":[],$p" 200; fi ;;
     /v1/readings) if f llm; then out '{"readings":[{"stageReaders":[{"reader":"llm"}],"reasonCodes":["STAGE_READER_NO_ANSWER"]}]}' 200; else out '{"readings":[{"stageReaders":[{"reader":"llm"}]}]}' 200; fi ;;
     *) out notfound 404 ;; esac ;;
 esac

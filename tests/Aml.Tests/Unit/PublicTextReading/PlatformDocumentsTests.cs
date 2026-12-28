@@ -59,8 +59,8 @@ public class PlatformDocumentsTests
         {
             "page" => Receipts(Pending),
             "two" => Receipts(Pending, Pending),
-            "rule" => """{"schemaVersion":2,"documents":[{"rule":"not http or https"}]}""",
-            "null" => """{"schemaVersion":2,"documents":[null]}""",
+            "rule" => """{"documents":[{"rule":"not http or https"}]}""",
+            "null" => """{"documents":[null]}""",
             "other" => Receipts(Pending.Replace(Id.ToString(), new string('f', 64), StringComparison.Ordinal)),
             "url" => Receipts(Pending.Replace("case/7", "case/8", StringComparison.Ordinal)),
             "fetched" => Receipts(Pending.Replace("PENDING", "READ", StringComparison.Ordinal)),

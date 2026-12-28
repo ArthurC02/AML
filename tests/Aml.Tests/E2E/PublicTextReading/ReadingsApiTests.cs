@@ -44,7 +44,6 @@ public sealed class ReadingsApiTests
         Assert.Equal("no-store", answer.Headers.CacheControl?.ToString());
         var body = JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!;
         var expected = JsonSerializer.SerializeToNode(Items.Select(i => NewsStageReading.Read(i.Texts, i.Names, readers)), AmlJson.Options);
-        Assert.Equal(2, (int)body["schemaVersion"]!);
         Assert.True(JsonNode.DeepEquals(expected, body["readings"]), body["readings"]!.ToJsonString());
         Assert.Equal(["INDICTED", "CONVICTED"], body["readings"]!.AsArray().Select(r => (string?)r!["stage"]));
         var digests = JsonSerializer.SerializeToNode(Items.Select(i => i.Texts.Select(t => NewsDigests.ReadDigest(new(t), i.Names))), AmlJson.Options);

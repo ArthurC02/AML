@@ -32,7 +32,7 @@ public sealed class PlatformNewsStageReadings(PlatformCall platform, Func<string
         return requests.Select((request, i) => (request.ReadingKey, Reading: Reading(request, answer, i))).ToDictionary(r => r.ReadingKey, r => r.Reading, StringComparer.Ordinal);
     }
 
-    private static readonly PlatformOperation Operation = new("readText", ReadTextResponse.CurrentSchemaVersion, NullableItems: "$.readings");
+    private static readonly PlatformOperation Operation = new("readText", NullableItems: "$.readings");
 
     private NewsReading Reading(NewsStageRequest request, ReadTextResponse answer, int i)
     {

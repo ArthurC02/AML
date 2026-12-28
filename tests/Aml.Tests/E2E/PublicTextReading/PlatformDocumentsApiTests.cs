@@ -24,7 +24,7 @@ public sealed class PlatformDocumentsApiTests
 
         Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
         var lines = await Lines(answer, ct);
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""[{"schemaVersion":2,"documents":[{"rule":"a user name or password in the URL"},{"rule":"no URL"}]},{"schemaVersion":2,"end":true,"complete":true,"pending":[]}]"""),
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""[{"documents":[{"rule":"a user name or password in the URL"},{"rule":"no URL"}]},{"end":true,"complete":true,"pending":[]}]"""),
             new JsonArray([.. lines])), string.Join('\n', lines.Select(l => l.ToJsonString())));
         Assert.Empty(web.Requested);
     }

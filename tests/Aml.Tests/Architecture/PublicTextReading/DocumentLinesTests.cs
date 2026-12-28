@@ -61,7 +61,7 @@ public class DocumentLinesTests
         clock.Advance(by);
     }
 
-    private static string Document(string id) => $$"""{"schemaVersion":2,"documentId":"{{id}}","document":null}""";
+    private static string Document(string id) => $$"""{"documentId":"{{id}}","document":null}""";
 
     private static SettledDocument None(string id) => new(DocumentId.Parse(id), null);
 
@@ -76,7 +76,7 @@ public class DocumentLinesTests
 
         await new DocumentLines(sink, [A, "QZMARK7", ""], new ManualTimeProvider(T0)).WriteAsync(documents.Reader.ReadAllAsync(ct), ct);
 
-        Assert.Equal([Document("QZMARK7"), Document(""), Document(A), """{"schemaVersion":2,"end":true,"complete":true,"pending":[]}"""], sink.Lines);
+        Assert.Equal([Document("QZMARK7"), Document(""), Document(A), """{"end":true,"complete":true,"pending":[]}"""], sink.Lines);
     }
 
     [Fact]
@@ -100,8 +100,8 @@ public class DocumentLinesTests
         documents.Writer.Complete();
         await writing;
 
-        string waiting = $$"""{"schemaVersion":2,"waiting":["{{B}}"]}""";
-        Assert.Equal([Document(A), waiting, waiting, Document(B), """{"schemaVersion":2,"end":true,"complete":true,"pending":[]}"""], sink.Lines);
+        string waiting = $$"""{"waiting":["{{B}}"]}""";
+        Assert.Equal([Document(A), waiting, waiting, Document(B), """{"end":true,"complete":true,"pending":[]}"""], sink.Lines);
     }
 
     [Fact]
@@ -115,7 +115,7 @@ public class DocumentLinesTests
 
         await new DocumentLines(sink, [A, B, B], new ManualTimeProvider(T0)).WriteAsync(documents.Reader.ReadAllAsync(ct), ct);
 
-        Assert.Equal([Document(A), $$"""{"schemaVersion":2,"end":true,"complete":false,"pending":["{{B}}"]}"""], sink.Lines);
+        Assert.Equal([Document(A), $$"""{"end":true,"complete":false,"pending":["{{B}}"]}"""], sink.Lines);
     }
 
     private sealed class Broken : Stream

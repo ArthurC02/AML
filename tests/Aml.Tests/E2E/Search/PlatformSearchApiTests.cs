@@ -98,9 +98,9 @@ public sealed class PlatformSearchApiTests
 
         Assert.Equal((HttpStatusCode.OK, "no-store"), (answer.StatusCode, answer.Headers.CacheControl?.ToString()));
         var expected = JsonNode.Parse($$"""
-            [{"schemaVersion":1,"results":[{"rank":1,"outcome":"NOT_ALLOWED","url":"https://blog.example.org/s/1","title":"標題"},{"rank":2,"outcome":"LINK_UNRESOLVED","unresolved":"UNREACHABLE"},
+            [{"results":[{"rank":1,"outcome":"NOT_ALLOWED","url":"https://blog.example.org/s/1","title":"標題"},{"rank":2,"outcome":"LINK_UNRESOLVED","unresolved":"UNREACHABLE"},
               {"rank":3,"outcome":"URL_REFUSED","url":"{{longUrl[..2049]}}","title":"{{new string('題', 300)}}"}],"allowedHosts":["news.example.test"],"searchSuggestions":"<div></div>"},
-             {"schemaVersion":2,"end":true,"complete":true,"pending":[]}]
+             {"end":true,"complete":true,"pending":[]}]
             """);
         var lines = new JsonArray([.. await LinesAsync(answer, ct)]);
         Assert.True(JsonNode.DeepEquals(expected, lines), lines.ToJsonString());
@@ -155,6 +155,7 @@ public sealed class PlatformSearchApiTests
     [InlineData("none", "ok", "application/json", HttpStatusCode.NotImplemented, "/api/v1/codes/SEARCH_NOT_CONFIGURED")]
     [InlineData("none", "malformed", "application/json", HttpStatusCode.NotImplemented, "/api/v1/codes/SEARCH_NOT_CONFIGURED")]
     [InlineData("unavailable", "ok", "application/json", HttpStatusCode.ServiceUnavailable, "/api/v1/codes/SEARCH_UNAVAILABLE")]
+    [InlineData("quota", "ok", "application/json", HttpStatusCode.TooManyRequests, "/api/v1/codes/SEARCH_QUOTA_SPENT")]
     [InlineData("rejected", "ok", "application/json", HttpStatusCode.UnprocessableEntity, "/api/v1/codes/SEARCH_REJECTED")]
     [InlineData("fault", "ok", "application/json", HttpStatusCode.FailedDependency, "/api/v1/codes/SEARCH_PROVIDER_FAULT")]
     [InlineData("json", "ok", "text/plain", HttpStatusCode.UnsupportedMediaType, "/api/v1/codes/HTTP_ERROR")]
@@ -164,6 +165,7 @@ public sealed class PlatformSearchApiTests
         IWebSearch? search = provider switch
         {
             "unavailable" => new FakeProvider(() => throw new WebSearchUnavailableException($"Gemini answered 503 for {Name}.")),
+            "quota" => new FakeProvider(() => throw new WebSearchQuotaSpentException($"Gemini answered 429 for {Name}.", null)),
             "rejected" => new FakeProvider(() => throw new WebSearchRejectedException($"Gemini blocked {Name}.")),
             "fault" => new FakeProvider(() => throw new WebSearchProviderFaultException($"Gemini refused this host's request with 403 for {Name}.")),
             "json" => new FakeProvider(() => new WebSearchAnswer([])),
@@ -176,6 +178,7 @@ public sealed class PlatformSearchApiTests
 
         var problem = await answer.Content.ReadAsStringAsync(ct);
         var title = Aml.Core.SharedKernel.ProblemCodes.All.Concat(WebSearchCodes.All).Single(e => "/api/v1/codes/" + e.Code == type).Name;
+        Assert.Null(answer.Headers.RetryAfter);
         Assert.Equal((status, type, title), (answer.StatusCode, (string?)JsonNode.Parse(problem)!["type"], (string?)JsonNode.Parse(problem)!["title"]));
         Assert.DoesNotContain(Name, problem, StringComparison.Ordinal);
     }

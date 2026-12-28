@@ -44,7 +44,7 @@ public class PlatformDocumentsFailureTests
 
     [Theory]
     [InlineData("readUrls", "<html>Proxy</html>", "text/html", "the answer is not application/json.")]
-    [InlineData("getDocuments", """{"schemaVersion":2,"end":true,"complete":true,"pending":[]}""", "application/json", "Something other than the platform answered: the answer is not application/x-ndjson.")]
+    [InlineData("getDocuments", """{"end":true,"complete":true,"pending":[]}""", "application/json", "Something other than the platform answered: the answer is not application/x-ndjson.")]
     public Task An_answer_of_another_media_type_is_the_platform_unavailable(string operation, string body, string mediaType, string message) =>
         FailsAsync<PlatformUnavailableException>(PlatformStub.Replying(HttpStatusCode.OK, body, mediaType), operation, message);
 

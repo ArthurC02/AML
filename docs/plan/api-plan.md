@@ -19,7 +19,7 @@ How both APIs are to change before launch, from who calls them, where each half 
 
 ## What stood in the way
 
-As found on 2026-12-28; A to D are mended by slices 1 and 2.
+As found on 2026-12-28; A to D are mended by slices 1 and 2, F by slice 3.
 
 | | Finding | Hurts |
 |---|---|---|
@@ -104,7 +104,7 @@ Each slice stands alone and can be merged alone.
 |---|---|---|---|
 | 1 | **Built**: a Case always finishes, a failed first analysis too; `progress` and `notChecked`; the report says when it is not final ([in force](../feature/pipeline-api-and-batch.md#the-cases-workflow)) | bank | yes |
 | 2 | **Built**: the create and the re-analysis queued ([in force](../feature/pipeline-api-and-batch.md#rest-resources)); [the change feed](../feature/pipeline-api-and-batch.md#the-change-feed); [`resume`](../feature/pipeline-api-and-batch.md#resume); batches, documents and the two requests removed, 22 operations left | bank | yes |
-| 3 | One version mechanism; `429` with `Retry-After` | both | yes |
+| 3 | **Built**: [one version mechanism](../feature/platform-contract.md#limits-identity-and-versions); [`429` with `Retry-After`](../feature/platform-contract.md#a-spent-quota) for the provider's quota, the caller's own comes with slice 5 | both | yes |
 | 4 | `readText` by page and as a stream | both | yes |
 | 5 | Caller, rights, quota, turns, usage records | cloud | before a second caller |
 

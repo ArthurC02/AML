@@ -9,11 +9,9 @@ public sealed record SearchWebRequest(string? Query, int? Count, int? WaitSecond
     public const int MaxCount = IWebSearch.MaxCount;
 }
 
-public sealed record SearchWebResponse(int SchemaVersion, IReadOnlyList<FoundResult> Results, IReadOnlyList<string> AllowedHosts, string? SearchSuggestions = null)
+public sealed record SearchWebResponse(IReadOnlyList<FoundResult> Results, IReadOnlyList<string> AllowedHosts, string? SearchSuggestions = null)
 {
-    public const int CurrentSchemaVersion = 1;
-
     public const int MaxSuggestionsLength = 2 * 1024 * 1024;
 
-    public static SearchWebResponse Of(GroundingAnswer answer) => new(CurrentSchemaVersion, answer.Results, answer.AllowedHosts, answer.SearchSuggestions);
+    public static SearchWebResponse Of(GroundingAnswer answer) => new(answer.Results, answer.AllowedHosts, answer.SearchSuggestions);
 }

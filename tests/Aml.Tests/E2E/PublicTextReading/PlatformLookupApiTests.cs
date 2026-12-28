@@ -45,7 +45,7 @@ public sealed class PlatformLookupApiTests
 
         Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
         var body = JsonNode.Parse(await answer.Content.ReadAsStringAsync(Ct))!;
-        Assert.Equal((1, true, "[]", 1), ((int)body["schemaVersion"]!, (bool)body["complete"]!, body["incomplete"]!.ToJsonString(), (int)body["leftOut"]!));
+        Assert.Equal((true, "[]", 1), ((bool)body["complete"]!, body["incomplete"]!.ToJsonString(), (int)body["leftOut"]!));
         var found = Assert.Single(body["persons"]!.AsArray())!;
         Assert.Equal(["documentId", "url", "status", "requestedAt", "title", "fetchedAt", "contentHash", "publishedOn", "publishedOnSource", "source", "documentKey"], found["document"]!.AsObject().Select(p => p.Key));
         Assert.Equal(("https://news.example.test/1", "張文華", 39, "INDICTED"),
@@ -71,7 +71,7 @@ public sealed class PlatformLookupApiTests
 
         var body = JsonNode.Parse(await answer.Content.ReadAsStringAsync(Ct))!.AsObject();
         Assert.True(body["coverage"]!.AsObject().Remove("indexReadAt"));
-        Assert.Equal("""{"schemaVersion":1,"complete":false,"incomplete":["DOCUMENT_NOT_READ","JUDGMENTS_NOT_READ"],"""
+        Assert.Equal("""{"complete":false,"incomplete":["DOCUMENT_NOT_READ","JUDGMENTS_NOT_READ"],"""
             + "\"coverage\":" + """{"judgments":{"from":"2026-01-01","through":"2026-12-03","notRead":2,"kinds":["M"],"courts":[]}},"persons":[],"leftOut":0}""", body.ToJsonString());
     }
 

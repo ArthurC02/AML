@@ -25,7 +25,7 @@ public sealed class DocumentLines(Stream body, IReadOnlyList<string> documentIds
         foreach (var id in _asked.Where(id => !DocumentId.TryParse(id, out _)))
         {
             _yielded.Add(id);
-            await LineAsync(body, DocumentLine.NoDocument(id), ct).ConfigureAwait(false);
+            await LineAsync(body, new DocumentLine(id, null), ct).ConfigureAwait(false);
         }
     }
 
@@ -36,8 +36,9 @@ public sealed class DocumentLines(Stream body, IReadOnlyList<string> documentIds
         await using var scope = settling.ConfigureAwait(false);
         while (await NextAsync(settling.Next, ct).ConfigureAwait(false))
         {
-            _yielded.Add(settling.Current.DocumentId.ToString());
-            await LineAsync(body, DocumentLine.Of(settling.Current), ct).ConfigureAwait(false);
+            var line = new DocumentLine(settling.Current.DocumentId.ToString(), settling.Current.Record);
+            _yielded.Add(line.DocumentId);
+            await LineAsync(body, line, ct).ConfigureAwait(false);
             settling.Advance();
         }
     }
@@ -55,7 +56,7 @@ public sealed class DocumentLines(Stream body, IReadOnlyList<string> documentIds
         if (await Task.WhenAny(next, heartbeat).ConfigureAwait(false) == heartbeat)
         {
             await heartbeat.ConfigureAwait(false);
-            await LineAsync(body, new DocumentsWaiting(DocumentResponse.CurrentSchemaVersion, Unanswered()), ct).ConfigureAwait(false);
+            await LineAsync(body, new DocumentsWaiting(Unanswered()), ct).ConfigureAwait(false);
             return false;
         }
         await beat.CancelAsync().ConfigureAwait(false);

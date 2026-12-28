@@ -34,7 +34,7 @@ public class PlatformRequestIdsTests
             Headers.AddRange(request.Headers.Concat(request.Content?.Headers ?? Enumerable.Empty<KeyValuePair<string, IEnumerable<string>>>())
                 .SelectMany(h => h.Value.Select(v => (h.Key, v))));
             Body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"schemaVersion":1,"results":[],"allowedHosts":[]}""", Encoding.UTF8, "application/json") };
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"results":[],"allowedHosts":[]}""", Encoding.UTF8, "application/json") };
         }
     }
 

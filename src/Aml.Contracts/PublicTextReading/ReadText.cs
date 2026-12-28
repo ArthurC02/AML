@@ -11,7 +11,4 @@ public sealed record ReadTextItem(IReadOnlyList<string?>? Texts, IReadOnlyList<s
 
 public sealed record ReadTextRequest(IReadOnlyList<ReadTextItem?>? Items, DateOnly? AsOf = null);
 
-public sealed record ReadTextResponse(int SchemaVersion, IReadOnlyList<NewsStageReading?> Readings, IReadOnlyList<IReadOnlyList<NewsDigestReading>> Digests)
-{
-    public const int CurrentSchemaVersion = 2;
-}
+public sealed record ReadTextResponse(IReadOnlyList<NewsStageReading?> Readings, IReadOnlyList<IReadOnlyList<NewsDigestReading>> Digests);

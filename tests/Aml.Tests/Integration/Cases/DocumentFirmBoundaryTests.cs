@@ -36,7 +36,6 @@ public sealed class DocumentFirmBoundaryTests : ServiceTestBase
         var items = JsonNode.Parse(request.Content!.ReadAsStringAsync(ct).GetAwaiter().GetResult())!["items"]!.AsArray();
         var answer = JsonSerializer.Serialize(new
         {
-            schemaVersion = 2,
             readings = items.Select(_ => NewsStageReading.Read([Text], ["王大明"], [])).ToArray(),
             digests = items.Select(i => i!["texts"]!.AsArray().Select(_ => new NewsDigestReading([], [])).ToArray()).ToArray(),
         }, AmlJson.Options);

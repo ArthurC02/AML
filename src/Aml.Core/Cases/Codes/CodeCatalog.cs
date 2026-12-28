@@ -395,6 +395,7 @@ public static class CodeCatalog
         ("PROBLEM", "LIST_CHANGING", "名單匯入中", "名單資料庫正在匯入，名單搜尋每次讀取都遇到變動（503，附 Retry-After）；不需修改請求，稍後重送。", "ListService.CurrentIndexAsync", Identity + "#the-list-search-of-a-case"),
         WebSearchCodes.NotConfiguredEntry,
         WebSearchCodes.UnavailableEntry,
+        WebSearchCodes.QuotaSpentEntry,
         WebSearchCodes.RejectedEntry,
         PersonLookupCodes.NotReadyEntry,
         PersonLookupCodes.KindNotSupportedEntry,

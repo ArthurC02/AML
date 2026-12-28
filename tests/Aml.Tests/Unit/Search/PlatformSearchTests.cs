@@ -17,7 +17,7 @@ public class PlatformSearchTests
         new(new(PlatformStub.Client(platform), TimeSpan.FromSeconds(120), new ManualTimeProvider(T0)), PlatformSearch.Contract, observe);
 
     private static string Answer(string results) =>
-        $$"""{"schemaVersion":1,"results":{{results.Replace("{id}", DocumentId.Of(Url).ToString(), StringComparison.Ordinal)}},"allowedHosts":["news.example.test"],"searchSuggestions":"<div></div>"}""";
+        $$"""{"results":{{results.Replace("{id}", DocumentId.Of(Url).ToString(), StringComparison.Ordinal)}},"allowedHosts":["news.example.test"],"searchSuggestions":"<div></div>"}""";
 
     private static readonly string Two = Answer("""[{"rank":1,"outcome":"ALLOWED","url":"https://news.example.test/a","title":"標題","documentId":"{id}"},{"rank":2,"outcome":"LINK_UNRESOLVED","unresolved":"HTTP_STATUS:404"}]""");
 
@@ -43,15 +43,18 @@ public class PlatformSearchTests
     }
 
     [Fact]
+    public async Task A_field_this_client_does_not_know_is_taken_at_any_depth() =>
+        Assert.Equal((await Search(Two)).Results, (await Search(Two.Replace("{\"", "{\"added\":{\"later\":[1]},\"", StringComparison.Ordinal))).Results);
+
+    [Fact]
     public async Task A_document_the_platform_could_not_submit_is_taken_as_said() =>
         Assert.Equal([new FoundResult(1, Url, null, null, SearchResultOutcome.NotSubmitted)], (await Search(Answer($$"""[{"rank":1,"outcome":"NOT_SUBMITTED","url":"{{Url}}"}]"""))).Results);
 
     [Theory]
-    [InlineData("""{"schemaVersion":2,"results":[],"allowedHosts":[]}""", "schemaVersion 2")]
-    [InlineData("""{"schemaVersion":1,"results":null,"allowedHosts":[]}""", "no valid value at $.results.")]
-    [InlineData("""{"schemaVersion":1,"results":{},"allowedHosts":[]}""", "no valid value at $.results.")]
-    [InlineData("""{"schemaVersion":1,"results":[]}""", "no valid value at $.")]
-    [InlineData("""{"schemaVersion":1,"results":[],"allowedHosts":["News.Example.Test"]}""", "no valid value at $.allowedHosts")]
+    [InlineData("""{"results":null,"allowedHosts":[]}""", "no valid value at $.results.")]
+    [InlineData("""{"results":{},"allowedHosts":[]}""", "no valid value at $.results.")]
+    [InlineData("""{"results":[]}""", "no valid value at $.")]
+    [InlineData("""{"results":[],"allowedHosts":["News.Example.Test"]}""", "no valid value at $.allowedHosts")]
     public Task An_answer_that_is_not_the_contract_s_is_refused_whole(string answer, string message) => RefusedAsync(answer, message);
 
     private static async Task RefusedAsync(string answer, string message) =>
@@ -90,7 +93,7 @@ public class PlatformSearchTests
     {
         var value = field == "url" ? "https://news.example.test/" + new string('a', length - "https://news.example.test/".Length) : new string('字', length);
         var answer = field == "searchSuggestions"
-            ? $$"""{"schemaVersion":1,"results":[],"allowedHosts":[],"searchSuggestions":"{{value}}"}"""
+            ? $$"""{"results":[],"allowedHosts":[],"searchSuggestions":"{{value}}"}"""
             : Answer($$"""[{"rank":1,"outcome":"URL_REFUSED","{{field}}":"{{value}}"}]""");
 
         if (taken) Assert.NotNull(await Search(answer));

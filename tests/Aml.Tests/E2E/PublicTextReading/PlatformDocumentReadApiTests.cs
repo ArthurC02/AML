@@ -56,7 +56,7 @@ public sealed class PlatformDocumentReadApiTests
         using var posted = await client.PostAsync("/v1/documents", Urls("https://News.Example.test/case/7?utm_source=feed#top"), Ct);
 
         Assert.Equal(HttpStatusCode.OK, posted.StatusCode);
-        var expectedQueued = $$$"""{"schemaVersion":2,"documents":[{"receipt":{"documentId":"{{{Id}}}","url":"{{{Canonical}}}","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00"}}]}""";
+        var expectedQueued = $$$"""{"documents":[{"receipt":{"documentId":"{{{Id}}}","url":"{{{Canonical}}}","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00"}}]}""";
         var queued = await Lines(posted, Ct);
         Assert.Equal("application/x-ndjson", posted.Content.Headers.ContentType?.MediaType);
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(expectedQueued), queued[0]), queued[0].ToJsonString());
@@ -69,7 +69,7 @@ public sealed class PlatformDocumentReadApiTests
         Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(stored with { Text = null }, AmlJson.Options), read["document"]), read.ToJsonString());
         using var withText = await client.PostAsync("/v1/documents/lookup", Json(new { documentIds = new[] { Id }, includeText = true }), Ct);
         Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(stored, AmlJson.Options), (await Lines(withText, Ct))[0]["document"]));
-        Assert.Equal((2, "WEB_PAGE", $"WEB:{Id}"), ((int)read["schemaVersion"]!, (string?)read["document"]!["source"], (string?)read["document"]!["documentKey"]));
+        Assert.Equal(("WEB_PAGE", $"WEB:{Id}"), ((string?)read["document"]!["source"], (string?)read["document"]!["documentKey"]));
     }
 
     private static async Task<DocumentRecord> ReadByTheOneApplicationAsync(ManualTimeProvider clock)
@@ -87,8 +87,8 @@ public sealed class PlatformDocumentReadApiTests
         using var again = await client.PostAsync("/v1/documents", Urls(Canonical), Ct);
         var againLines = await Lines(again, Ct);
         Assert.True(JsonNode.DeepEquals(readReceipt, againLines[0]["documents"]![0]!["receipt"]), againLines[0].ToJsonString());
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse($$"""{"schemaVersion":2,"documentId":"{{Id}}","document":{{read["document"]!.ToJsonString()}}}"""), againLines[1]), againLines[1].ToJsonString());
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"schemaVersion":2,"end":true,"complete":true,"pending":[]}"""), againLines[2]));
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse($$"""{"documentId":"{{Id}}","document":{{read["document"]!.ToJsonString()}}}"""), againLines[1]), againLines[1].ToJsonString());
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"end":true,"complete":true,"pending":[]}"""), againLines[2]));
     }
 
     private static async Task AssertLookedUpAsync(HttpClient client, JsonNode read)
@@ -97,10 +97,10 @@ public sealed class PlatformDocumentReadApiTests
         var lines = await Lines(looked, Ct);
         Assert.Equal((HttpStatusCode.OK, "application/x-ndjson"), (looked.StatusCode, looked.Content.Headers.ContentType?.MediaType));
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse($$"""
-            [{"schemaVersion":2,"documentId":"QZMARK7","document":null},
-             {"schemaVersion":2,"documentId":"{{new string('0', 64)}}","document":null},
-             {"schemaVersion":2,"documentId":"{{Id}}","document":{{read["document"]!.ToJsonString()}}},
-             {"schemaVersion":2,"end":true,"complete":true,"pending":[]}]
+            [{"documentId":"QZMARK7","document":null},
+             {"documentId":"{{new string('0', 64)}}","document":null},
+             {"documentId":"{{Id}}","document":{{read["document"]!.ToJsonString()}}},
+             {"end":true,"complete":true,"pending":[]}]
             """), new JsonArray([.. lines])), string.Join('\n', lines.Select(l => l.ToJsonString())));
     }
 

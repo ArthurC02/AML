@@ -22,11 +22,11 @@ internal static class DocumentsEndpoints
 
     private static readonly string DocumentIdsFix = $"Send {{\"documentIds\": [\"…\"]}} with 1 to {GetDocumentsRequest.MaxDocumentIds} document ids; optionally {StreamFix}";
 
-    public static readonly string LinesDescription = "a document line {schemaVersion: 2, documentId, document} for every document already settled (READ, REFUSED, FAILED: document as getDocument answers it, "
+    public static readonly string LinesDescription = "a document line {documentId, document} for every document already settled (READ, REFUSED, FAILED: document as getDocument answers it, "
         + "with its text only when includeText is true: a document's text is untrusted and a caller that need not check quotes against it leaves it out); then, while waitSeconds (0 to "
         + $"{GetDocumentsRequest.MaxWaitSeconds}, absent: 0) has not passed, a document line for each document that settles meanwhile; whenever no line was written for "
-        + $"{GetDocumentsRequest.HeartbeatInterval.TotalSeconds:0} seconds, a heartbeat line {{schemaVersion: 2, waiting}}, the ids not yet answered, which answers nothing; then the last line "
-        + "{schemaVersion: 2, end: true, complete, pending}: pending the ids still PENDING, complete true exactly when there are none. A stream without its last line was cut off: an error after "
+        + $"{GetDocumentsRequest.HeartbeatInterval.TotalSeconds:0} seconds, a heartbeat line {{waiting}}, the ids not yet answered, which answers nothing; then the last line "
+        + "{end: true, complete, pending}: pending the ids still PENDING, complete true exactly when there are none. A stream without its last line was cut off: an error after "
         + "the status was sent cannot change it, so the stream just ends. Every fetch goes on whatever becomes of the connection, and getDocuments with the document ids goes on from there. ";
 
     public const string HeadAloneDescription = "A request that accepts application/json and nothing else is answered with the head line's object alone, and no document is read for it. ";
@@ -45,7 +45,7 @@ internal static class DocumentsEndpoints
         app.MapPost(Route, ReadUrlsAsync)
         .Accepts<ReadUrlsRequest>("application/json")
         .WithSummary("News by URL: the URLs received, then their documents streamed a document a line as they settle")
-        .WithDescription($"200 {GetDocumentsRequest.MediaType}, one JSON object a line, each written as soon as it is known; the schema is that of one line. The head line first, {{schemaVersion: 2, documents}}, "
+        .WithDescription($"200 {GetDocumentsRequest.MediaType}, one JSON object a line, each written as soon as it is known; the schema is that of one line. The head line first, {{documents}}, "
             + "one entry per URL in the request's order; the same URL twice is one document, answered at both places. "
             + "Each URL is canonicalised (lower-case host without a trailing dot, no default port, no fragment, no utm_* parameter); documentId is its whole SHA-256 as 64 lower-case hex digits. "
             + "An entry is {receipt}: the document's documentId, url, status, requestedAt, and its problem and fetchedAt when it has them. "
@@ -75,7 +75,7 @@ internal static class DocumentsEndpoints
     private static void MapGetDocument(this IEndpointRouteBuilder app) =>
         app.MapGet(Route + "/{documentId}", GetDocumentAsync)
         .WithSummary("A document's evidence: status, persons, stated values and events, never its text")
-        .WithDescription("The document as stored but for its text, {schemaVersion: 2, document}, with its source (WEB_PAGE or JUDGMENT) and its documentKey, by which it is cited: PENDING while its job runs, then READ with the persons it names (each with profileKey "
+        .WithDescription("The document as stored but for its text, {document}, with its source (WEB_PAGE or JUDGMENT) and its documentKey, by which it is cited: PENDING while its job runs, then READ with the persons it names (each with profileKey "
             + "<documentKey>-<n>, forms, roles, party, mentions, identifiers, stated age, birth dates and gender, legal stage by the rules with its basis, events), "
             + "or REFUSED or FAILED with its problem (a DOCUMENT_PROBLEM code, or the JOB_ERROR code of the document's dead-lettered FETCH_PAGE job: TIMEOUT, EXCEPTION:<type>, "
             + "LEASE_EXPIRED, RELEASE_LIMIT, INVALID_PAYLOAD, JOB_NOT_ON_THIS_HOST). Without the job's ids. The text is answered by getDocuments with includeText. "
@@ -91,7 +91,7 @@ internal static class DocumentsEndpoints
     {
         var (request, refused) = await UrlsAsync(http, ct);
         if (refused is not null) return refused;
-        var head = new ReadUrlsResponse(DocumentResponse.CurrentSchemaVersion, await submission.ReceiveAsync(request!.Urls!, ct));
+        var head = new ReadUrlsResponse(await submission.ReceiveAsync(request!.Urls!, ct));
         List<DocumentId> ids = [.. head.Documents.Select(p => p.Receipt?.DocumentId).OfType<DocumentId>().Distinct()];
         var settled = documents.GetAllAsync(ids, TimeSpan.FromSeconds(request.WaitSeconds ?? 0), ct);
         return DocumentStream.Under(head, ids, DocumentStream.Shown(settled, request.IncludeText));
@@ -101,7 +101,7 @@ internal static class DocumentsEndpoints
     {
         var (request, refused) = await UrlsAsync(http, ct);
         if (refused is not null) return refused;
-        return TypedResults.Ok(new ReadUrlsResponse(DocumentResponse.CurrentSchemaVersion, await documents.ReceiveAsync(request!.Urls!, ct)));
+        return TypedResults.Ok(new ReadUrlsResponse(await documents.ReceiveAsync(request!.Urls!, ct)));
     }
 
     private static async Task<(ReadUrlsRequest? Request, ProblemHttpResult? Refused)> UrlsAsync(HttpRequest http, CancellationToken ct)
@@ -122,7 +122,7 @@ internal static class DocumentsEndpoints
     }
 
     private static async Task<Results<Ok<DocumentResponse>, NotFound>> GetDocumentAsync(string documentId, DocumentReceiver documents, CancellationToken ct) =>
-        !DocumentId.TryParse(documentId, out var id) || DocumentStream.Evidence(await documents.GetAsync(id, ct)) is not { } document ? TypedResults.NotFound() : TypedResults.Ok(DocumentResponse.Of(document));
+        !DocumentId.TryParse(documentId, out var id) || DocumentStream.Evidence(await documents.GetAsync(id, ct)) is not { } document ? TypedResults.NotFound() : TypedResults.Ok(new DocumentResponse(document));
 
     public static ProblemHttpResult? WaitRefused(int? waitSeconds, string fix) => waitSeconds is < 0 or > GetDocumentsRequest.MaxWaitSeconds
         ? ProblemResponses.Invalid("The request's waitSeconds is out of its range.", fix, new { parameter = "waitSeconds", problem = "RANGE" })

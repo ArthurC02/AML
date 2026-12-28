@@ -344,16 +344,17 @@ Flow C: the last source a Case is read against ([order of the sources](../domain
 |---|---|---|
 | `WebSearchRejectedException` | the provider refused the query | records the query `PROVIDER_REFUSED` and asks the others |
 | `WebSearchProviderFaultException` | the provider refused this host: its key, model, project or region | waits, for an operator to fix it (`SEARCH_PROVIDER_FAULT`); past the wait `PROVIDER_FAULT` |
-| `WebSearchUnavailableException` | unavailable now, a spent quota (`429`) included | waits; past the wait `PROVIDER_NOT_ANSWERING` |
+| `WebSearchUnavailableException` | unavailable now | waits; past the wait `PROVIDER_NOT_ANSWERING` |
+| `WebSearchQuotaSpentException`, a kind of the former | the provider's quota is spent (`429`) | the same, but until the time the provider said, if it said one |
 | `PlatformUnavailableException` | the platform itself is unavailable | waits; past the wait `PLATFORM_NOT_ANSWERING` |
 | any other | unexpected | [the dispatcher's rule](pipeline-api-and-batch.md#job-handlers) |
 
-With `Platform:Url` set the platform's `422`, `424` and `503 SEARCH_UNAVAILABLE` are the first three.
+With `Platform:Url` set the platform's `422`, `424`, `503 SEARCH_UNAVAILABLE` and `429 SEARCH_QUOTA_SPENT` are the first four.
 
 How a run waits depends on whether a query of it was answered (`SearchService`):
 
 - *None answered*, a refused one not counted: the job is deferred, no attempt spent, for as long as the [wait for a source](pipeline-api-and-batch.md#the-cases-workflow) lasts.
-- *One answered*: the pages found are held for a [bounded time](platform-contract.md#transient-bound), so the job is retried under `Batch:MaxAttempts` instead.
+- *One answered*: the pages found are held for a [bounded time](platform-contract.md#transient-bound), so the job is retried under `Batch:MaxAttempts` instead, whatever time a provider with a spent quota said.
 - *Past the wait, or at the last attempt*: the query and those left are recorded with the reason, unasked, and the run goes on with what was found.
 
 **Filtering** (`SearchFilter.Judge`, within `GroundingSearch`). Only as many results as were asked for are read, by rank, a URL cut to 2,048 characters and a title to 300. In order:
@@ -391,7 +392,8 @@ The kept results' pages are submitted together, transient. It is tried once: the
 
   | Answer | Exception ([what the job does](#grounding-search-source-3)) |
   |---|---|
-  | past `Search:TimeoutSeconds`; connection failed; HTTP 408, 429 (quota included), 5xx | unavailable |
+  | past `Search:TimeoutSeconds`; connection failed; HTTP 408, 5xx | unavailable |
+  | HTTP 429 | quota spent, with its `Retry-After` when that is a number of seconds |
   | HTTP 400 `INVALID_ARGUMENT` without a host reason: about the request, whose only varying part is the query | rejected |
   | HTTP 400 whose first `google.rpc.ErrorInfo` in the `googleapis.com` domain has a reason of `google/api/error_reason.proto` (`API_KEY_INVALID` …), or `FAILED_PRECONDITION` (billing, region) | provider fault |
   | HTTP 400 that cannot be classified (no readable error body, another `error.status`) | unavailable: neither the query nor the settings are known to be at fault, and a lasting cause still ends the run |

@@ -30,7 +30,9 @@ public sealed class CaseAlwaysEndsTests : SearchJobTestBase
 
     private static Exception Fault(string failure) => failure switch
     {
-        "PROVIDER_NOT_ANSWERING" => new WebSearchUnavailableException("Gemini answered 429."),
+        "PROVIDER_NOT_ANSWERING" => new WebSearchUnavailableException("Gemini answered 503."),
+        "quota spent for half an hour" => new WebSearchQuotaSpentException("Gemini answered 429.", TimeSpan.FromMinutes(30)),
+        "quota spent for a day" => new WebSearchQuotaSpentException("Gemini answered 429.", TimeSpan.FromDays(1)),
         "PLATFORM_NOT_ANSWERING" => new PlatformUnavailableException("The platform answered 503."),
         "PROVIDER_FAULT" => new WebSearchProviderFaultException("Gemini refused this host's request with 403."),
         "PROVIDER_REFUSED" => new WebSearchRejectedException("Gemini refused the query with 400."),
@@ -100,6 +102,29 @@ public sealed class CaseAlwaysEndsTests : SearchJobTestBase
         Assert.Equal([failure], done.Queries!.Select(q => EnumCodes.Code(q.Outcome)).Distinct());
         Assert.Equal($"Finished LeftToReviewer: {NoLookup}, WebSearch {failure}", await ProgressAsync(run));
         Assert.EndsWith($"網頁搜尋不完整，不得視為查無相關網頁（{said}）", (await _searching.GetSummaryAsync(run.CaseId, Ct))!.Conclusion, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("quota spent for half an hour", 30, true, "")]
+    [InlineData("quota spent for a day", 240, false, ", WebSearch PROVIDER_NOT_ANSWERING")]
+    public async Task A_spent_quota_is_asked_again_when_the_provider_said_or_at_the_bound_and_spends_no_attempt(string failure, int minutes, bool back, string notChecked)
+    {
+        var provider = Provider(failure);
+        var searches = Job(new(provider));
+        var run = await OpenAsync(searches);
+        var worker = Worker(searches, maxAttempts: 1);
+        await worker.RunOnceAsync(Ct);
+        Assert.Equal((JobStatus.Pending, "EXCEPTION:WebSearchQuotaSpentException", 0), (await JobOfAsync(run) is var job ? (job.Status, job.ErrorCode, job.AttemptCount) : default));
+
+        _clock.Advance(TimeSpan.FromMinutes(minutes) - TimeSpan.FromSeconds(1));
+        Assert.Equal(0, await worker.RunOnceAsync(Ct));
+        if (back) _failure = null;
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        await worker.RunOnceAsync(Ct);
+
+        Assert.Equal(back ? 3 : 2, provider.Queries.Count);
+        Assert.Equal(SearchRunStatus.Completed, (await RunUntilSettledAsync(worker, run)).Status);
+        Assert.Equal($"Finished LeftToReviewer: {NoLookup}{notChecked}", await ProgressAsync(run));
     }
 
     [Fact]

@@ -19,13 +19,13 @@ public class PlatformNewsStageReadingsFailureTests
 
     [Theory]
     [InlineData("text/html", "<html><body>Proxy</body></html>", "the answer is not application/json.")]
-    [InlineData("application/json", "{\"schemaVersion\":2,", "the answer does not parse as JSON.")]
+    [InlineData("application/json", "{\"readings\":", "the answer does not parse as JSON.")]
     public Task A_200_that_is_not_JSON_is_the_platform_unavailable(string mediaType, string body, string message) =>
         FailsAsync<PlatformUnavailableException>(PlatformStub.Replying(HttpStatusCode.OK, body, mediaType), message);
 
     [Theory]
-    [InlineData("""{"schemaVersion":2,"readings":"none","digests":[]}""", "no valid value at $.readings.")]
-    [InlineData("""{"schemaVersion":3,"readings":[],"digests":[]}""", "this client reads 2 and refuses a newer one.")]
+    [InlineData("""{"readings":"none","digests":[]}""", "no valid value at $.readings.")]
+    [InlineData("null", "no valid value at $.")]
     public Task An_answer_this_client_cannot_read_is_the_platform_unavailable(string body, string message) =>
         FailsAsync<PlatformUnavailableException>(PlatformStub.Replying(HttpStatusCode.OK, body), message);
 

@@ -26,7 +26,7 @@ public sealed class PlatformDocumentsApiWaitTests
         Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
         Assert.Equal(ids, lines.SkipLast(1).Select(l => (string)l["documentId"]!));
         Assert.All(lines.SkipLast(1), l => Assert.Null(l["document"]));
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"schemaVersion":2,"end":true,"complete":true,"pending":[]}"""), lines[^1]));
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"end":true,"complete":true,"pending":[]}"""), lines[^1]));
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public sealed class PlatformDocumentsApiWaitTests
         using var again = await platform.Client.PostAsync("/v1/documents/lookup", Json(new { documentIds = new[] { FastId, SlowId } }), ct);
         var lines = await Lines(again, ct);
         Assert.Equal([(FastId, "READ"), (SlowId, "READ")], lines.SkipLast(1).Select(l => ((string)l["documentId"]!, (string)l["document"]!["status"]!)));
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"schemaVersion":2,"end":true,"complete":true,"pending":[]}"""), lines[^1]));
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"end":true,"complete":true,"pending":[]}"""), lines[^1]));
     }
 
     [Fact]
@@ -67,8 +67,8 @@ public sealed class PlatformDocumentsApiWaitTests
         Assert.Equal(FastId, (string?)lines[0]["documentId"]);
         var heartbeats = lines.Skip(1).SkipLast(1).ToList();
         Assert.NotEmpty(heartbeats);
-        Assert.All(heartbeats, h => Assert.True(JsonNode.DeepEquals(JsonNode.Parse($$"""{"schemaVersion":2,"waiting":["{{SlowId}}"]}"""), h)));
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse($$"""{"schemaVersion":2,"end":true,"complete":false,"pending":["{{SlowId}}"]}"""), lines[^1]));
+        Assert.All(heartbeats, h => Assert.True(JsonNode.DeepEquals(JsonNode.Parse($$"""{"waiting":["{{SlowId}}"]}"""), h)));
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse($$"""{"end":true,"complete":false,"pending":["{{SlowId}}"]}"""), lines[^1]));
         Assert.True(platform.Clock.GetUtcNow() - asked >= TimeSpan.FromSeconds(30));
     }
 
@@ -87,7 +87,7 @@ public sealed class PlatformDocumentsApiWaitTests
         var lines = (await platform.LinesToTheEndAsync(reader, ct)).Where(l => l["waiting"] is null).ToList();
 
         Assert.Equal((SlowId, "READ"), ((string)lines[0]["documentId"]!, (string)lines[0]["document"]!["status"]!));
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"schemaVersion":2,"end":true,"complete":true,"pending":[]}"""), lines[1]));
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{"end":true,"complete":true,"pending":[]}"""), lines[1]));
         Assert.True(platform.Clock.GetUtcNow() - asked < TimeSpan.FromSeconds(30));
     }
 

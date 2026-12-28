@@ -30,11 +30,9 @@ public sealed record LookupPersonsRequest(IReadOnlyList<string?>? NameForms,
     public const int MaxBytes = 64 * 1024;
 }
 
-public sealed record LookupPersonsResponse(int SchemaVersion, bool Complete, IReadOnlyList<LookupIncompleteness> Incomplete, LookupCoverage Coverage,
+public sealed record LookupPersonsResponse(bool Complete, IReadOnlyList<LookupIncompleteness> Incomplete, LookupCoverage Coverage,
     IReadOnlyList<LookedUpPerson> Persons, int LeftOut, string? NextPageToken = null)
 {
-    public const int CurrentSchemaVersion = 1;
-
     public static LookupPersonsResponse Of(PersonsFound found) =>
-        new(CurrentSchemaVersion, found.Incomplete.Count == 0, found.Incomplete, found.Coverage, found.Persons, found.LeftOut, found.Next?.ToString());
+        new(found.Incomplete.Count == 0, found.Incomplete, found.Coverage, found.Persons, found.LeftOut, found.Next?.ToString());
 }

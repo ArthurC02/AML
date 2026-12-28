@@ -27,7 +27,7 @@ public class PlatformJudgmentLookupTests
     private static string Answer(IReadOnlyList<LookedUpPerson> persons, int leftOut = 0, string? next = null, JudgmentCoverage? days = null, int minute = 0, params LookupIncompleteness[] causes)
     {
         LookupIncompleteness[] incomplete = next is null ? causes : [LookupIncompleteness.MorePages, .. causes];
-        return JsonSerializer.Serialize(new LookupPersonsResponse(1, incomplete.Length == 0, incomplete, new LookupCoverage(T0.AddMinutes(minute), days ?? Days), persons, leftOut, next), AmlJson.Options);
+        return JsonSerializer.Serialize(new LookupPersonsResponse(incomplete.Length == 0, incomplete, new LookupCoverage(T0.AddMinutes(minute), days ?? Days), persons, leftOut, next), AmlJson.Options);
     }
 
     private static PlatformStub Replying(params string[] answers)
@@ -174,7 +174,7 @@ public class PlatformJudgmentLookupTests
     [Fact]
     public async Task Every_value_a_lookup_must_carry_is_required()
     {
-        foreach (var property in new[] { "schemaVersion", "complete", "incomplete", "coverage", "persons", "leftOut" })
+        foreach (var property in new[] { "complete", "incomplete", "coverage", "persons", "leftOut" })
         {
             var answer = JsonNode.Parse(Answer([]))!.AsObject();
             answer.Remove(property);

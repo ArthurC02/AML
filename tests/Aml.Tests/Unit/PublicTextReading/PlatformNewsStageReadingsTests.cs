@@ -50,6 +50,11 @@ public class PlatformNewsStageReadingsTests
     }
 
     [Fact]
+    public async Task A_field_this_client_does_not_know_is_taken_at_any_depth() =>
+        Assert.Equal(JsonSerializer.Serialize(await AskAsync(Answer()), AmlJson.Options),
+            JsonSerializer.Serialize(await AskAsync(Answer().Replace("{\"", "{\"added\":{\"later\":[1]},\"", StringComparison.Ordinal)), AmlJson.Options));
+
+    [Fact]
     public async Task A_full_answer_on_the_wire_maps_every_field_to_the_request_of_its_position()
     {
         var readings = await AskAsync(Answer(Row.Replace("\"stage\":\"CONVICTED\",\"basis\"", "\"stage\":\"ACQUITTED\",\"basis\"", StringComparison.Ordinal)));
@@ -101,7 +106,7 @@ public class PlatformNewsStageReadingsTests
         const string digest = """{"people":[{"name":"CHANG WEN-HUA","match":"PROFILE_NAME","roles":[],"mentions":1,"identifiers":[]}],"events":[]"""
             + ""","model":{"version":"v","entities":[{"name":"王○○","otherForms":["王OO"],"organisation":false,"profileName":false,"mentions":1,"events":[],"identifiers":[]}]}}""";
 
-        var read = await AskAsync($$"""{"schemaVersion":2,"readings":[{{Row}}],"digests":[[{{digest}}]]}""", new NewsStageRequest("P-9", ["被告王OO涉嫌詐欺，chang wen-hua為證人。"], ["Chang Wen-hua"]));
+        var read = await AskAsync($$"""{"readings":[{{Row}}],"digests":[[{{digest}}]]}""", new NewsStageRequest("P-9", ["被告王OO涉嫌詐欺，chang wen-hua為證人。"], ["Chang Wen-hua"]));
 
         var only = Assert.Single(read["P-9"].Digests!);
         Assert.Equal(("CHANG WEN-HUA", "王○○"), (Assert.Single(only.People).Name, Assert.Single(only.Model!.Entities).Name));

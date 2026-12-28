@@ -51,7 +51,7 @@ internal sealed class PagedJudgments(int pageSize)
         Asked++;
         var from = int.Parse((string?)JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct))!["pageToken"] ?? "0", CultureInfo.InvariantCulture);
         var next = from + pageSize < Held.Count ? (from + pageSize).ToString(CultureInfo.InvariantCulture) : null;
-        var answer = new LookupPersonsResponse(1, next is null, next is null ? [] : [LookupIncompleteness.MorePages], FakeJudgmentLookup.Covered,
+        var answer = new LookupPersonsResponse(next is null, next is null ? [] : [LookupIncompleteness.MorePages], FakeJudgmentLookup.Covered,
             [.. Held.Skip(from).Take(pageSize).Select(j => new LookedUpPerson(j with { Text = null, Persons = null, OtherEvents = null }, j.Persons![0]))], 0, next);
         return new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(answer, AmlJson.Options), System.Text.Encoding.UTF8, "application/json") };
     }

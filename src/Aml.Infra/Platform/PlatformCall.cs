@@ -6,7 +6,7 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Infra.Platform;
 
-internal sealed record PlatformOperation(string Name, int SchemaVersion, Func<HttpStatusCode, string?, Exception?>? Refusal = null, string? NullableItems = null);
+internal sealed record PlatformOperation(string Name, Func<HttpResponseMessage, string?, Exception?>? Refusal = null, string? NullableItems = null);
 
 public sealed class PlatformCall(HttpClient http, TimeSpan timeout, TimeProvider clock)
 {
@@ -30,7 +30,7 @@ public sealed class PlatformCall(HttpClient http, TimeSpan timeout, TimeProvider
         using var response = await Send(message, HttpCompletionOption.ResponseContentRead, linked.Token, ct).ConfigureAwait(false);
         observation.Status = (int)response.StatusCode;
         var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode && operation.Refusal?.Invoke(response.StatusCode, Code(body)) is { } refused) throw refused;
+        if (!response.IsSuccessStatusCode && operation.Refusal?.Invoke(response, Code(body)) is { } refused) throw refused;
         RequireOk(response, "application/json");
         using var answer = Json(body);
         return PlatformAnswer.Read<T>(answer, operation);

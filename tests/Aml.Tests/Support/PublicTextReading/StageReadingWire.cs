@@ -26,7 +26,7 @@ internal static class StageReadingWire
         + ""","model":{"version":"ner:test ev:test","entities":[{"name":"Chang Wen-hua","otherForms":[],"organisation":false,"profileName":true,"mentions":1,"events":[{"type":"CONVICTION","certainty":"STATED","probability":0.91,"quote":"Chang Wen-hua was convicted."}],"identifiers":[]}]}}""";
 
     internal static string Answer(string row = Row, string digest = Digest) =>
-        $$"""{"schemaVersion":2,"readings":[{{Row}},{{row}}],"digests":[[{{NoDigest}},{{NoDigest}}],[{{digest}}]]}""";
+        $$"""{"readings":[{{Row}},{{row}}],"digests":[[{{NoDigest}},{{NoDigest}}],[{{digest}}]]}""";
 
     internal static PlatformNewsStageReadings Client(PlatformStub platform, TimeProvider? clock = null, Action<int, int?, TimeSpan>? observe = null) =>
         new(new(PlatformStub.Client(platform), Allowed, clock ?? new ManualTimeProvider(T0)), PlatformStub.KnownCode, observe);

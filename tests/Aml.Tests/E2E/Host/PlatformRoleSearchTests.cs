@@ -40,7 +40,7 @@ public sealed class PlatformRoleSearchTests : PlatformRoleTestBase
         Assert.Equal(["\"司徒標記\" (詐欺 OR 洗錢)"], provider.Asked);
         Assert.Equal("application/x-ndjson", answer.Content.Headers.ContentType?.MediaType);
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse($$"""
-            {"schemaVersion":1,"results":[{"rank":1,"outcome":"ALLOWED","url":"{{Url}}","title":"標題","documentId":"{{Id}}"}],"allowedHosts":["news.example.test"]}
+            {"results":[{"rank":1,"outcome":"ALLOWED","url":"{{Url}}","title":"標題","documentId":"{{Id}}"}],"allowedHosts":["news.example.test"]}
             """), await HeadAsync(answer)));
     }
 
@@ -56,6 +56,22 @@ public sealed class PlatformRoleSearchTests : PlatformRoleTestBase
         var primary = Assert.IsType<SocketsHttpHandler>(chain[^1]);
         Assert.Equal((false, false), (primary.AllowAutoRedirect, primary.UseCookies));
         Assert.IsType(System.Diagnostics.DistributedContextPropagator.CreateNoOutputPropagator().GetType(), primary.ActivityHeadersPropagator);
+    }
+
+    [Fact]
+    public async Task The_seconds_a_spent_quota_asks_for_come_through()
+    {
+        using var search = new PlatformStub(_ => new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+        {
+            Content = CloudRoles.Json("""{"type":"/api/v1/codes/SEARCH_QUOTA_SPENT"}"""),
+            Headers = { RetryAfter = new(TimeSpan.FromMinutes(30)) },
+        });
+        await using var evidence = CloudRoles.Host("evidence-api", _cloud, _clock, search);
+        using var bank = evidence.CreateClient();
+
+        using var answer = await bank.PostAsync("/v1/searches", CloudRoles.Json(Query), Ct);
+
+        Assert.Equal((429, "/api/v1/codes/SEARCH_QUOTA_SPENT", "1800"), ((int)answer.StatusCode, (string?)(await BodyAsync(answer))["type"], answer.Headers.RetryAfter?.ToString()));
     }
 
     [Theory]

@@ -69,7 +69,7 @@ public class GoogleIdentityTests
     private static HttpClient Bank(PlatformStub platform, Func<CancellationToken, Task<string>> token, List<string> failed) =>
         new(new PlatformIdentity(token, failed.Add) { InnerHandler = platform }) { BaseAddress = new Uri("https://platform.test/") };
 
-    private const string NoResults = """{"schemaVersion":1,"results":[],"allowedHosts":[]}""";
+    private const string NoResults = """{"results":[],"allowedHosts":[]}""";
 
     private static async Task Call(HttpClient http, CancellationToken ct) =>
         await new PlatformSearch(new(http, TimeSpan.FromSeconds(30), new ManualTimeProvider(T0)), PlatformSearch.Contract).SearchAsync("q", 10, ct);

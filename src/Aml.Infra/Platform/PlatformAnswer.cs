@@ -8,10 +8,9 @@ internal static class PlatformAnswer
 {
     public static T Read<T>(JsonDocument answer, PlatformOperation operation) where T : class
     {
-        RequireSchemaVersion(answer.RootElement, operation.SchemaVersion);
         try
         {
-            var read = answer.Deserialize<T>(PlatformJson.Wire)!;
+            var read = answer.Deserialize<T>(PlatformJson.Wire) ?? throw Refused(operation.Name, "$");
             return NullItem(answer.RootElement, "$", operation.NullableItems) is { } at ? throw Refused(operation.Name, at) : read;
         }
         catch (JsonException e)
@@ -35,13 +34,4 @@ internal static class PlatformAnswer
             ? $"{path}[{N(i)}]" : NullItem(item, $"{path}[{N(i)}]", nullable)).FirstOrDefault(at => at is not null),
         _ => null,
     };
-
-    private static void RequireSchemaVersion(JsonElement root, int current)
-    {
-        var version = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("schemaVersion", out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) ? n : 0;
-        if (version != current)
-            throw new PlatformUnavailableException(version > current
-                ? $"The platform answered schemaVersion {N(version)}; this client reads {N(current)} and refuses a newer one."
-                : "The platform's answer has no valid schemaVersion.");
-    }
 }

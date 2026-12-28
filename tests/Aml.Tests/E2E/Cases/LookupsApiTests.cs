@@ -24,10 +24,10 @@ public sealed class LookupsApiTests(ApiHost api) : IClassFixture<ApiHost>
 
     internal static HttpResponseMessage? Collected(HttpRequestMessage request) => request.RequestUri!.AbsolutePath switch
     {
-        "/v1/lookups" => Answer("application/json", Json(new LookupPersonsResponse(1, true, [], FakeJudgmentLookup.Covered,
+        "/v1/lookups" => Answer("application/json", Json(new LookupPersonsResponse(true, [], FakeJudgmentLookup.Covered,
             [new(Judgment with { Text = null, Persons = null, OtherEvents = null }, Judgment.Persons![0])], 0))),
         "/v1/documents/lookup" => Answer(GetDocumentsRequest.MediaType,
-            $$"""{"schemaVersion":2,"documentId":"{{Judgment.DocumentId}}","document":{{Json(Judgment)}}}""" + "\n" + """{"schemaVersion":2,"end":true,"complete":true,"pending":[]}""" + "\n"),
+            $$"""{"documentId":"{{Judgment.DocumentId}}","document":{{Json(Judgment)}}}""" + "\n" + """{"end":true,"complete":true,"pending":[]}""" + "\n"),
         _ => null,
     };
 

@@ -176,9 +176,9 @@ Decisions:
 - **The bank's URLs get a version, and when it rises is defined** (user, 2026-12-24). They start with `/api/v1`. The rule (*briefing*):
   - A change that can break a caller gets a new path version, served beside the old one until its callers have moved, because callers move at their own time: a field, route or code removed, renamed or given another meaning, a request refused that was accepted, a new required field.
   - An added route, optional request field or answer field raises nothing. So a caller ignores answer fields it does not know and treats a code it does not know as undecided.
-  - The platform's `/v1` follows the same rule. Its answers' `schemaVersion` rises with a change that can break a caller, a new enum value among them; its clients ignore an added field.
+  - The platform's `/v1` follows the same rule, and the path is its only version (user, 2026-12-28: 「全部採用」; the reason *briefing*): a version field in the answers announced each change twice and cut the bank off from a platform released first. What counts as an addition there: [versions](feature/platform-contract.md#limits-identity-and-versions).
   - **The platform will serve other systems beside the bank host** (user, 2026-12-28: 「雲端的部份未來會和其他系統共用」, 「都是行內」). So its contract names nothing of a Case or of the bank, no caller has to be deployed before a field another caller needs, and what a second caller requires is [listed](feature/platform-contract.md#limits-identity-and-versions).
-  - Before the first deployment neither rises: there is no caller to break.
+  - Before the first deployment no version rises: there is no caller to break.
 - **A customer's name or reference never travels in a URL** (user, 2026-12-24; the reason *briefing*): proxies and servers log URLs, so a search by one is a `POST` with a body.
 - **A request with a field the operation does not have is refused** (user, 2026-12-24; the reason *briefing*): a misspelt `pageUrls` would analyse a Case without the page, silently ([unknown fields](feature/pipeline-api-and-batch.md#unknown-fields)).
 - **Contracts.** The OpenAPI document and every published JSON Schema are snapshots in `tests/Aml.Tests/E2E/Host/Contracts`; any difference fails a test, and a change updates them in the same commit.

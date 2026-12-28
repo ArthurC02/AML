@@ -24,7 +24,8 @@ internal sealed class GenerateContentCall(HttpClient http, GeminiSettings settin
         request.Headers.Accept.ParseAdd("application/json");
         using var reply = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         var status = (int)reply.StatusCode;
-        if (status is 408 or 429 or >= 500) throw new WebSearchUnavailableException($"Gemini answered {status}.");
+        if (status == 429) throw new WebSearchQuotaSpentException("Gemini answered 429.", reply.Headers.RetryAfter?.Delta);
+        if (status is 408 or >= 500) throw new WebSearchUnavailableException($"Gemini answered {status}.");
         if (status == 400) throw await GeminiFailures.BadRequestAsync(reply, ct).ConfigureAwait(false);
         if (!reply.IsSuccessStatusCode) throw new WebSearchProviderFaultException($"Gemini refused this host's request with {status}.");
         return Parsed(await AnswerAsync(reply, ct).ConfigureAwait(false));

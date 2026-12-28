@@ -36,7 +36,7 @@ internal static class ReadingsEndpoints
         .WithDescription("Each item is one Profile's attached news texts, in file order, the Profile's names, optionally each text's publication date (publishedOn, null where "
             + "it has none) and digestOnly (true: the item's stage is not read); the request may give the analysis date (asOf), which bounds a written year of an undated text. "
             + "Nothing else is sent: no key, no Profile, no Case, nothing of a customer. "
-            + "The answer, with schemaVersion 2, gives in the items' order (the caller matches by position): readings, one stage reading per item, null for a digestOnly item: the "
+            + "The answer gives in the items' order (the caller matches by position): readings, one stage reading per item, null for a digestOnly item: the "
             + "stage, its basis, the condition reason codes (STAGE_READERS_DISAGREE, STAGE_READER_NO_ANSWER, STAGE_NEWS_ITEMS_DIFFER, STAGE_SECOND_LOOK_CONFIRMED), each stage "
             + "reader's result when models are configured, and the Article 22 relevance facts; and digests, per item the digest reading of each text in the texts' order: the "
             + "people, the legal events, when a news model is configured its readout with its version, and when a language model is configured the sentences of the "
@@ -59,7 +59,7 @@ internal static class ReadingsEndpoints
         var requests = request!.Items!.Select((item, i) => new NewsStageRequest(i.ToString(CultureInfo.InvariantCulture), [.. item!.Texts!.Select(t => t!)],
             [.. item.Names!.Select(n => n!)], item.PublishedOn, item.DigestOnly == true)).ToList();
         var (read, digests) = await readings.ReadAsync(requests, request.AsOf, ct);
-        return TypedResults.Ok(new ReadTextResponse(ReadTextResponse.CurrentSchemaVersion, [.. requests.Select(r => read[r.ReadingKey].Stage)], digests));
+        return TypedResults.Ok(new ReadTextResponse([.. requests.Select(r => read[r.ReadingKey].Stage)], digests));
     }
 
     private static List<object> Errors(ReadTextRequest? request)

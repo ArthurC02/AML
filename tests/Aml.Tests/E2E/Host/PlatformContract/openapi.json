@@ -11,7 +11,7 @@
           "Readings"
         ],
         "summary": "Read the stage and the digests of the news attached to list Profiles and received-page persons: per item, in the items' order",
-        "description": "Each item is one Profile's attached news texts, in file order, the Profile's names, optionally each text's publication date (publishedOn, null where it has none) and digestOnly (true: the item's stage is not read); the request may give the analysis date (asOf), which bounds a written year of an undated text. Nothing else is sent: no key, no Profile, no Case, nothing of a customer. The answer, with schemaVersion 2, gives in the items' order (the caller matches by position): readings, one stage reading per item, null for a digestOnly item: the stage, its basis, the condition reason codes (STAGE_READERS_DISAGREE, STAGE_READER_NO_ANSWER, STAGE_NEWS_ITEMS_DIFFER, STAGE_SECOND_LOOK_CONFIRMED), each stage reader's result when models are configured, and the Article 22 relevance facts; and digests, per item the digest reading of each text in the texts' order: the people, the legal events, when a news model is configured its readout with its version, and when a language model is configured the sentences of the article it pointed at for the method, place and date of the deed (articleFacts, each a literal sentence of the text; absent when the article was not read). The caller cites and summarises each digest itself. The items of one request are read as one analysis: the language model's single time budget is spent across them and its questions are asked in item order. Answered synchronously; nothing of the request is kept, logged or traced but its request id; a news model that fails answers 500. No items, an item without a text, without its names, with a blank name, with a text over 5,242,880 characters, with a publishedOn list of another length than its texts or with a publication date that is not a real one (before 1990, a placeholder) is INVALID_REQUEST, errors[] naming the item by index, and so is an asOf before 1990; a body that is not readable JSON (MALFORMED) or has another field than these, matched by case (UNKNOWN_FIELD), is INVALID_REQUEST with a fixed detail that quotes nothing of it, and a body that is not application/json is HTTP_ERROR (415).",
+        "description": "Each item is one Profile's attached news texts, in file order, the Profile's names, optionally each text's publication date (publishedOn, null where it has none) and digestOnly (true: the item's stage is not read); the request may give the analysis date (asOf), which bounds a written year of an undated text. Nothing else is sent: no key, no Profile, no Case, nothing of a customer. The answer gives in the items' order (the caller matches by position): readings, one stage reading per item, null for a digestOnly item: the stage, its basis, the condition reason codes (STAGE_READERS_DISAGREE, STAGE_READER_NO_ANSWER, STAGE_NEWS_ITEMS_DIFFER, STAGE_SECOND_LOOK_CONFIRMED), each stage reader's result when models are configured, and the Article 22 relevance facts; and digests, per item the digest reading of each text in the texts' order: the people, the legal events, when a news model is configured its readout with its version, and when a language model is configured the sentences of the article it pointed at for the method, place and date of the deed (articleFacts, each a literal sentence of the text; absent when the article was not read). The caller cites and summarises each digest itself. The items of one request are read as one analysis: the language model's single time budget is spent across them and its questions are asked in item order. Answered synchronously; nothing of the request is kept, logged or traced but its request id; a news model that fails answers 500. No items, an item without a text, without its names, with a blank name, with a text over 5,242,880 characters, with a publishedOn list of another length than its texts or with a publication date that is not a real one (before 1990, a placeholder) is INVALID_REQUEST, errors[] naming the item by index, and so is an asOf before 1990; a body that is not readable JSON (MALFORMED) or has another field than these, matched by case (UNKNOWN_FIELD), is INVALID_REQUEST with a fixed detail that quotes nothing of it, and a body that is not application/json is HTTP_ERROR (415).",
         "operationId": "readText",
         "parameters": [
           {
@@ -98,7 +98,7 @@
           "Documents"
         ],
         "summary": "News by URL: the URLs received, then their documents streamed a document a line as they settle",
-        "description": "200 application/x-ndjson, one JSON object a line, each written as soon as it is known; the schema is that of one line. The head line first, {schemaVersion: 2, documents}, one entry per URL in the request's order; the same URL twice is one document, answered at both places. Each URL is canonicalised (lower-case host without a trailing dot, no default port, no fragment, no utm_* parameter); documentId is its whole SHA-256 as 64 lower-case hex digits. An entry is {receipt}: the document's documentId, url, status, requestedAt, and its problem and fetchedAt when it has them. A document is answered as stored when it is reused: a document READ whatever its age, and any other outcome (REFUSED, FAILED) fetched within a day; else it is PENDING, its FETCH_PAGE job queued now or already today (a document has at most one job a UTC day, which tries again after a transient problem). The job here fetches it through the URL guard (every request and redirect hop must resolve to public addresses only, port 80 or 443, no credentials), follows robots.txt, reads the main text and keeps the document and its reading. A URL that is not absolute http(s), holds a user name or password, uses another port, has a host that is no host name or is over 2,048 characters is the entry {rule} naming the rule, never the URL, and nothing is queued for it. Then, for the accepted documents, a document line {schemaVersion: 2, documentId, document} for every document already settled (READ, REFUSED, FAILED: document as getDocument answers it, with its text only when includeText is true: a document's text is untrusted and a caller that need not check quotes against it leaves it out); then, while waitSeconds (0 to 300, absent: 0) has not passed, a document line for each document that settles meanwhile; whenever no line was written for 10 seconds, a heartbeat line {schemaVersion: 2, waiting}, the ids not yet answered, which answers nothing; then the last line {schemaVersion: 2, end: true, complete, pending}: pending the ids still PENDING, complete true exactly when there are none. A stream without its last line was cut off: an error after the status was sent cannot change it, so the stream just ends. Every fetch goes on whatever becomes of the connection, and getDocuments with the document ids goes on from there. A request that accepts application/json and nothing else is answered with the head line's object alone, and no document is read for it. No urls, an empty list or more than 500 URLs is INVALID_REQUEST. A waitSeconds out of its range is INVALID_REQUEST (RANGE); a body that is not readable JSON (MALFORMED) or has another field than these, matched by case (UNKNOWN_FIELD), is INVALID_REQUEST with a fixed detail, and a body that is not application/json is HTTP_ERROR (415).",
+        "description": "200 application/x-ndjson, one JSON object a line, each written as soon as it is known; the schema is that of one line. The head line first, {documents}, one entry per URL in the request's order; the same URL twice is one document, answered at both places. Each URL is canonicalised (lower-case host without a trailing dot, no default port, no fragment, no utm_* parameter); documentId is its whole SHA-256 as 64 lower-case hex digits. An entry is {receipt}: the document's documentId, url, status, requestedAt, and its problem and fetchedAt when it has them. A document is answered as stored when it is reused: a document READ whatever its age, and any other outcome (REFUSED, FAILED) fetched within a day; else it is PENDING, its FETCH_PAGE job queued now or already today (a document has at most one job a UTC day, which tries again after a transient problem). The job here fetches it through the URL guard (every request and redirect hop must resolve to public addresses only, port 80 or 443, no credentials), follows robots.txt, reads the main text and keeps the document and its reading. A URL that is not absolute http(s), holds a user name or password, uses another port, has a host that is no host name or is over 2,048 characters is the entry {rule} naming the rule, never the URL, and nothing is queued for it. Then, for the accepted documents, a document line {documentId, document} for every document already settled (READ, REFUSED, FAILED: document as getDocument answers it, with its text only when includeText is true: a document's text is untrusted and a caller that need not check quotes against it leaves it out); then, while waitSeconds (0 to 300, absent: 0) has not passed, a document line for each document that settles meanwhile; whenever no line was written for 10 seconds, a heartbeat line {waiting}, the ids not yet answered, which answers nothing; then the last line {end: true, complete, pending}: pending the ids still PENDING, complete true exactly when there are none. A stream without its last line was cut off: an error after the status was sent cannot change it, so the stream just ends. Every fetch goes on whatever becomes of the connection, and getDocuments with the document ids goes on from there. A request that accepts application/json and nothing else is answered with the head line's object alone, and no document is read for it. No urls, an empty list or more than 500 URLs is INVALID_REQUEST. A waitSeconds out of its range is INVALID_REQUEST (RANGE); a body that is not readable JSON (MALFORMED) or has another field than these, matched by case (UNKNOWN_FIELD), is INVALID_REQUEST with a fixed detail, and a body that is not application/json is HTTP_ERROR (415).",
         "operationId": "readUrls",
         "parameters": [
           {
@@ -213,7 +213,7 @@
           "Documents"
         ],
         "summary": "Documents by their ids, streamed a document a line as they settle: how an answer cut off, or not waited for, is gone on with",
-        "description": "200 application/x-ndjson: the status and headers are sent at once, then one JSON object a line, each written as soon as it is known; the schema is that of one line. For the documents of readUrls and of searchWeb alike, each distinct id once: a line with document null for an id no document has (also a searchWeb document past the bound it is held to, and an id that is not 64 lower-case hex digits, or null, named \"\"), and a document line {schemaVersion: 2, documentId, document} for every document already settled (READ, REFUSED, FAILED: document as getDocument answers it, with its text only when includeText is true: a document's text is untrusted and a caller that need not check quotes against it leaves it out); then, while waitSeconds (0 to 300, absent: 0) has not passed, a document line for each document that settles meanwhile; whenever no line was written for 10 seconds, a heartbeat line {schemaVersion: 2, waiting}, the ids not yet answered, which answers nothing; then the last line {schemaVersion: 2, end: true, complete, pending}: pending the ids still PENDING, complete true exactly when there are none. A stream without its last line was cut off: an error after the status was sent cannot change it, so the stream just ends. Every fetch goes on whatever becomes of the connection, and getDocuments with the document ids goes on from there. No documentIds, an empty list or more than 500 ids is INVALID_REQUEST (COUNT). A waitSeconds out of its range is INVALID_REQUEST (RANGE); a body that is not readable JSON (MALFORMED) or has another field than these, matched by case (UNKNOWN_FIELD), is INVALID_REQUEST with a fixed detail, and a body that is not application/json is HTTP_ERROR (415). Nothing is compared with anyone here.",
+        "description": "200 application/x-ndjson: the status and headers are sent at once, then one JSON object a line, each written as soon as it is known; the schema is that of one line. For the documents of readUrls and of searchWeb alike, each distinct id once: a line with document null for an id no document has (also a searchWeb document past the bound it is held to, and an id that is not 64 lower-case hex digits, or null, named \"\"), and a document line {documentId, document} for every document already settled (READ, REFUSED, FAILED: document as getDocument answers it, with its text only when includeText is true: a document's text is untrusted and a caller that need not check quotes against it leaves it out); then, while waitSeconds (0 to 300, absent: 0) has not passed, a document line for each document that settles meanwhile; whenever no line was written for 10 seconds, a heartbeat line {waiting}, the ids not yet answered, which answers nothing; then the last line {end: true, complete, pending}: pending the ids still PENDING, complete true exactly when there are none. A stream without its last line was cut off: an error after the status was sent cannot change it, so the stream just ends. Every fetch goes on whatever becomes of the connection, and getDocuments with the document ids goes on from there. No documentIds, an empty list or more than 500 ids is INVALID_REQUEST (COUNT). A waitSeconds out of its range is INVALID_REQUEST (RANGE); a body that is not readable JSON (MALFORMED) or has another field than these, matched by case (UNKNOWN_FIELD), is INVALID_REQUEST with a fixed detail, and a body that is not application/json is HTTP_ERROR (415). Nothing is compared with anyone here.",
         "operationId": "getDocuments",
         "parameters": [
           {
@@ -310,7 +310,7 @@
           "Documents"
         ],
         "summary": "A document's evidence: status, persons, stated values and events, never its text",
-        "description": "The document as stored but for its text, {schemaVersion: 2, document}, with its source (WEB_PAGE or JUDGMENT) and its documentKey, by which it is cited: PENDING while its job runs, then READ with the persons it names (each with profileKey <documentKey>-<n>, forms, roles, party, mentions, identifiers, stated age, birth dates and gender, legal stage by the rules with its basis, events), or REFUSED or FAILED with its problem (a DOCUMENT_PROBLEM code, or the JOB_ERROR code of the document's dead-lettered FETCH_PAGE job: TIMEOUT, EXCEPTION:<type>, LEASE_EXPIRED, RELEASE_LIMIT, INVALID_PAYLOAD, JOB_NOT_ON_THIS_HOST). Without the job's ids. The text is answered by getDocuments with includeText. A documentId that is not 64 lower-case hex digits, or no document, is 404. Nothing is compared with anyone here.",
+        "description": "The document as stored but for its text, {document}, with its source (WEB_PAGE or JUDGMENT) and its documentKey, by which it is cited: PENDING while its job runs, then READ with the persons it names (each with profileKey <documentKey>-<n>, forms, roles, party, mentions, identifiers, stated age, birth dates and gender, legal stage by the rules with its basis, events), or REFUSED or FAILED with its problem (a DOCUMENT_PROBLEM code, or the JOB_ERROR code of the document's dead-lettered FETCH_PAGE job: TIMEOUT, EXCEPTION:<type>, LEASE_EXPIRED, RELEASE_LIMIT, INVALID_PAYLOAD, JOB_NOT_ON_THIS_HOST). Without the job's ids. The text is answered by getDocuments with includeText. A documentId that is not 64 lower-case hex digits, or no document, is 404. Nothing is compared with anyone here.",
         "operationId": "getDocument",
         "parameters": [
           {
@@ -375,7 +375,7 @@
           "Searches"
         ],
         "summary": "Grounding Search, in one call: the results of one query, then the evidence of the pages kept, streamed a page a line as they settle",
-        "description": "The body is {query, count, waitSeconds, includeText}: one query string, any, and how many results, 1 to 10. The query is asked of this host's provider (Search:Provider, its settings in docs/feature/external-sources.md#grounding-search-source-3; its cited web sources the results, each of its redirect links resolved here to its real URL through the URL guard), within its time limit (Search:TimeoutSeconds); each result is judged by this host's allowlist (Search:AllowedHosts) and the pages of those kept are fetched and read as readUrls' are. The answer is 200 application/x-ndjson, one JSON object a line; the schema is that of one line. The head line first, {schemaVersion: 1, results, allowedHosts, searchSuggestions}: results in rank order (rank from 1, at most count) with url (the real URL, cut to 2049 characters; absent when none was given or resolved), title (cut to 300 characters), unresolved (URL_NOT_ALLOWED, UNREACHABLE, TOO_MANY_REDIRECTS or HTTP_STATUS:<n>, when the provider's link gave no URL), outcome (ALLOWED; NOT_ALLOWED, the host not on the allowlist; DUPLICATE_URL, a page an earlier result kept; URL_REFUSED, no page URL; LINK_UNRESOLVED; NOT_SUBMITTED, one to keep whose page could not be submitted after the provider had answered, so it is not read) and, when ALLOWED, its documentId; allowedHosts, the allowlist in force; no snippet; and searchSuggestions, the provider's HTML block, returned as data: this system never renders it, and a consumer must sanitise it before rendering. Then, for the pages kept, a document line {schemaVersion: 2, documentId, document} for every document already settled (READ, REFUSED, FAILED: document as getDocument answers it, with its text only when includeText is true: a document's text is untrusted and a caller that need not check quotes against it leaves it out); then, while waitSeconds (0 to 300, absent: 0) has not passed, a document line for each document that settles meanwhile; whenever no line was written for 10 seconds, a heartbeat line {schemaVersion: 2, waiting}, the ids not yet answered, which answers nothing; then the last line {schemaVersion: 2, end: true, complete, pending}: pending the ids still PENDING, complete true exactly when there are none. A stream without its last line was cut off: an error after the status was sent cannot change it, so the stream just ends. Every fetch goes on whatever becomes of the connection, and getDocuments with the document ids goes on from there. A request that accepts application/json and nothing else is answered with the head line's object alone, and no document is read for it. A page only searches submitted is not kept: it is removed 120 minutes after its latest request, never while PENDING; one readUrls also received stays. Nothing of the query is kept, logged or traced. A refusal comes before the head, with its status. A missing or blank query, a query over 500 characters, or a missing count or one out of range is INVALID_REQUEST naming the parameter, never its value. A waitSeconds out of its range is INVALID_REQUEST (RANGE); a body that is not readable JSON (MALFORMED) or has another field than these, matched by case (UNKNOWN_FIELD), is INVALID_REQUEST with a fixed detail, and a body that is not application/json is HTTP_ERROR (415). A host with no provider answers 501 SEARCH_NOT_CONFIGURED without reading the body; a provider that cannot answer now (unreachable, past its time limit, 408, 429, 5xx, an answer it cannot read, a 400 it cannot classify) 503 SEARCH_UNAVAILABLE; a provider that refuses the query (a 400 INVALID_ARGUMENT naming no host reason, the query blocked) 422 SEARCH_REJECTED; a provider that refuses this host (401, 403, 404, another 4xx, a 400 FAILED_PRECONDITION or naming a host reason such as API_KEY_INVALID) 424 SEARCH_PROVIDER_FAULT.",
+        "description": "The body is {query, count, waitSeconds, includeText}: one query string, any, and how many results, 1 to 10. The query is asked of this host's provider (Search:Provider, its settings in docs/feature/external-sources.md#grounding-search-source-3; its cited web sources the results, each of its redirect links resolved here to its real URL through the URL guard), within its time limit (Search:TimeoutSeconds); each result is judged by this host's allowlist (Search:AllowedHosts) and the pages of those kept are fetched and read as readUrls' are. The answer is 200 application/x-ndjson, one JSON object a line; the schema is that of one line. The head line first, {results, allowedHosts, searchSuggestions}: results in rank order (rank from 1, at most count) with url (the real URL, cut to 2049 characters; absent when none was given or resolved), title (cut to 300 characters), unresolved (URL_NOT_ALLOWED, UNREACHABLE, TOO_MANY_REDIRECTS or HTTP_STATUS:<n>, when the provider's link gave no URL), outcome (ALLOWED; NOT_ALLOWED, the host not on the allowlist; DUPLICATE_URL, a page an earlier result kept; URL_REFUSED, no page URL; LINK_UNRESOLVED; NOT_SUBMITTED, one to keep whose page could not be submitted after the provider had answered, so it is not read) and, when ALLOWED, its documentId; allowedHosts, the allowlist in force; no snippet; and searchSuggestions, the provider's HTML block, returned as data: this system never renders it, and a consumer must sanitise it before rendering. Then, for the pages kept, a document line {documentId, document} for every document already settled (READ, REFUSED, FAILED: document as getDocument answers it, with its text only when includeText is true: a document's text is untrusted and a caller that need not check quotes against it leaves it out); then, while waitSeconds (0 to 300, absent: 0) has not passed, a document line for each document that settles meanwhile; whenever no line was written for 10 seconds, a heartbeat line {waiting}, the ids not yet answered, which answers nothing; then the last line {end: true, complete, pending}: pending the ids still PENDING, complete true exactly when there are none. A stream without its last line was cut off: an error after the status was sent cannot change it, so the stream just ends. Every fetch goes on whatever becomes of the connection, and getDocuments with the document ids goes on from there. A request that accepts application/json and nothing else is answered with the head line's object alone, and no document is read for it. A page only searches submitted is not kept: it is removed 120 minutes after its latest request, never while PENDING; one readUrls also received stays. Nothing of the query is kept, logged or traced. A refusal comes before the head, with its status. A missing or blank query, a query over 500 characters, or a missing count or one out of range is INVALID_REQUEST naming the parameter, never its value. A waitSeconds out of its range is INVALID_REQUEST (RANGE); a body that is not readable JSON (MALFORMED) or has another field than these, matched by case (UNKNOWN_FIELD), is INVALID_REQUEST with a fixed detail, and a body that is not application/json is HTTP_ERROR (415). A host with no provider answers 501 SEARCH_NOT_CONFIGURED without reading the body; a provider that cannot answer now (unreachable, past its time limit, 408, 5xx, an answer it cannot read, a 400 it cannot classify) 503 SEARCH_UNAVAILABLE; a provider whose quota for this host is spent 429 SEARCH_QUOTA_SPENT, with the seconds in Retry-After when the provider said them; a provider that refuses the query (a 400 INVALID_ARGUMENT naming no host reason, the query blocked) 422 SEARCH_REJECTED; a provider that refuses this host (401, 403, 404, another 4xx, a 400 FAILED_PRECONDITION or naming a host reason such as API_KEY_INVALID) 424 SEARCH_PROVIDER_FAULT.",
         "operationId": "searchWeb",
         "parameters": [
           {
@@ -473,6 +473,16 @@
           },
           "424": {
             "description": "Failed Dependency",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -657,20 +667,11 @@
       },
       "DocumentLine": {
         "required": [
-          "schemaVersion",
           "documentId",
           "document"
         ],
         "type": "object",
         "properties": {
-          "schemaVersion": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
           "documentId": {
             "type": "string"
           },
@@ -957,19 +958,10 @@
       },
       "DocumentResponse": {
         "required": [
-          "schemaVersion",
           "document"
         ],
         "type": "object",
         "properties": {
-          "schemaVersion": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
           "document": {
             "$ref": "#/components/schemas/DocumentRecord"
           }
@@ -977,21 +969,12 @@
       },
       "DocumentsEnd": {
         "required": [
-          "schemaVersion",
           "end",
           "complete",
           "pending"
         ],
         "type": "object",
         "properties": {
-          "schemaVersion": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
           "end": {
             "type": "boolean"
           },
@@ -1022,19 +1005,10 @@
       },
       "DocumentsWaiting": {
         "required": [
-          "schemaVersion",
           "waiting"
         ],
         "type": "object",
         "properties": {
-          "schemaVersion": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
           "waiting": {
             "type": "array",
             "items": {
@@ -1883,20 +1857,11 @@
       },
       "ReadTextResponse": {
         "required": [
-          "schemaVersion",
           "readings",
           "digests"
         ],
         "type": "object",
         "properties": {
-          "schemaVersion": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
           "readings": {
             "type": "array",
             "items": {
@@ -1955,19 +1920,10 @@
       },
       "ReadUrlsResponse": {
         "required": [
-          "schemaVersion",
           "documents"
         ],
         "type": "object",
         "properties": {
-          "schemaVersion": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
           "documents": {
             "type": "array",
             "items": {
@@ -2063,20 +2019,11 @@
       },
       "SearchWebResponse": {
         "required": [
-          "schemaVersion",
           "results",
           "allowedHosts"
         ],
         "type": "object",
         "properties": {
-          "schemaVersion": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
           "results": {
             "type": "array",
             "items": {

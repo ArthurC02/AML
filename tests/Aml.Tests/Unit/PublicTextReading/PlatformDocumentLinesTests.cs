@@ -29,6 +29,17 @@ public class PlatformDocumentLinesTests
         Assert.Equal([("getDocuments", (int?)200)], observed);
     }
 
+    [Fact]
+    public async Task A_field_this_client_does_not_know_is_taken_on_every_line_at_any_depth()
+    {
+        string[] lines = [Line(Other), $$"""{"waiting":["{{Id}}"]}""", Line(Id, ReadDocuments.Rich().ToJsonString()), End()];
+        var platform = new PlatformStub(_ => Streamed([.. lines.Select(l => l.Replace("{\"", "{\"added\":{\"later\":[1]},\"", StringComparison.Ordinal))]));
+
+        var documents = await Client(platform).GetAllAsync([Other, Id], TimeSpan.Zero, TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal([Other, Id], documents.Select(d => d.DocumentId));
+    }
+
     [Theory]
     [InlineData("cut", nameof(PlatformUnavailableException), "The platform's answer ended before its last line.")]
     [InlineData("html", nameof(PlatformUnavailableException), "Something other than the platform answered: the answer does not parse as JSON.")]
@@ -37,10 +48,8 @@ public class PlatformDocumentLinesTests
     [InlineData("pending", nameof(PlatformUnavailableException), "The platform answered a document still PENDING as settled.")]
     [InlineData("unfaithful", nameof(PlatformUnavailableException), "The platform's document holds no valid value at $.document.persons[0].name.")]
     [InlineData("end", nameof(PlatformUnavailableException), "The platform's last line does not name every document asked for and not answered.")]
-    [InlineData("version", nameof(PlatformUnavailableException), "The platform's answer has no valid schemaVersion.")]
     [InlineData("heartbeat", nameof(PlatformUnavailableException), "The platform's heartbeat names a document not asked for or already answered.")]
     [InlineData("heartbeat-unasked", nameof(PlatformUnavailableException), "The platform's heartbeat names a document not asked for or already answered.")]
-    [InlineData("heartbeat-version", nameof(PlatformUnavailableException), "The platform answered schemaVersion 3; this client reads 2 and refuses a newer one.")]
     public async Task A_bad_line_after_a_valid_one_fails_the_read_and_the_valid_document_stays_yielded(string bad, string exception, string message)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -64,10 +73,8 @@ public class PlatformDocumentLinesTests
         "pending" => Line(Id, Pending),
         "unfaithful" => Line(Id, ReadDocuments.Rich().With("persons/0/name", "\"李四\"").ToJsonString()),
         "end" => End(),
-        "heartbeat" => $$"""{"schemaVersion":2,"waiting":["{{Other}}"]}""",
-        "heartbeat-unasked" => $$"""{"schemaVersion":2,"waiting":["{{Unasked}}"]}""",
-        "heartbeat-version" => $$"""{"schemaVersion":3,"waiting":["{{Id}}"]}""",
-        _ => $$"""{"documentId":"{{Id}}","document":null}""",
+        "heartbeat" => $$"""{"waiting":["{{Other}}"]}""",
+        _ => $$"""{"waiting":["{{Unasked}}"]}""",
     };
 
     private const string Contradicts = "The platform's last line contradicts itself: its end or its complete is not what its pending says.";
@@ -84,7 +91,7 @@ public class PlatformDocumentLinesTests
     public async Task The_last_line_s_end_and_complete_agree_with_its_pending(string ends, bool pending, string? message)
     {
         var ct = TestContext.Current.CancellationToken;
-        var last = $$"""{"schemaVersion":2,{{ends}}"pending":[{{(pending ? $"\"{Id}\"" : "")}}]}""";
+        var last = $$"""{{{ends}}"pending":[{{(pending ? $"\"{Id}\"" : "")}}]}""";
         string[] lines = pending ? [last] : [Line(Id), last];
         var reading = Client(new PlatformStub(_ => Streamed(lines))).GetAllAsync([Id], TimeSpan.Zero, ct).ToListAsync(ct).AsTask();
 

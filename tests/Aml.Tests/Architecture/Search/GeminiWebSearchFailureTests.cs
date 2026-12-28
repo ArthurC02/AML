@@ -54,7 +54,7 @@ public class GeminiWebSearchFailureTests
 
     public static TheoryData<string, int, string, Type> Failures => new()
     {
-        { "429", 429, "{\"error\":{\"status\":\"RESOURCE_EXHAUSTED\",\"message\":\"BODY-MARKER\"}}", typeof(WebSearchUnavailableException) },
+        { "429", 429, "{\"error\":{\"status\":\"RESOURCE_EXHAUSTED\",\"message\":\"BODY-MARKER\"}}", typeof(WebSearchQuotaSpentException) },
         { "503", 503, "BODY-MARKER", typeof(WebSearchUnavailableException) },
         { "408", 408, "BODY-MARKER", typeof(WebSearchUnavailableException) },
         { "400", 400, "{\"error\":{\"status\":\"INVALID_ARGUMENT\",\"message\":\"BODY-MARKER\"}}", typeof(WebSearchRejectedException) },
@@ -93,6 +93,20 @@ public class GeminiWebSearchFailureTests
         Assert.DoesNotContain(Key, e.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("BODY-MARKER", e.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("王大明", e.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("1800", 1800)]
+    [InlineData("soon", null)]
+    [InlineData(null, null)]
+    public async Task A_spent_quota_says_the_time_the_provider_told_and_none_when_it_cannot_be_read(string? retryAfter, int? seconds)
+    {
+        var reply = Json("{}", HttpStatusCode.TooManyRequests);
+        reply.Headers.TryAddWithoutValidation("Retry-After", retryAfter);
+
+        var e = await Assert.ThrowsAsync<WebSearchQuotaSpentException>(() => Search(new Fake(() => reply)).SearchAsync(Query, 10, TestContext.Current.CancellationToken));
+
+        Assert.Equal(seconds, e.RetryAfter?.TotalSeconds);
     }
 
     private sealed class NoToken(HttpStatusCode? status) : IGoogleTokens

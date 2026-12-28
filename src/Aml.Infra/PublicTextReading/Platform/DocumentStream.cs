@@ -60,7 +60,7 @@ internal sealed class DocumentStream(HashSet<string> asked, Func<string, string,
         return (false, Settled(PlatformAnswer.Read<DocumentLine>(line, Operation)));
     }
 
-    private static readonly PlatformOperation Operation = new(PlatformDocuments.GetDocuments, DocumentResponse.CurrentSchemaVersion);
+    private static readonly PlatformOperation Operation = new(PlatformDocuments.GetDocuments);
 
     private static bool Holds(JsonDocument line, string property) => line.RootElement.ValueKind == JsonValueKind.Object && line.RootElement.TryGetProperty(property, out _);
 

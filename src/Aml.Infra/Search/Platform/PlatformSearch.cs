@@ -23,10 +23,12 @@ public sealed class PlatformSearch(PlatformCall platform, string path, Action<in
         return new GroundingAnswer(answer.Results, answer.AllowedHosts, answer.SearchSuggestions);
     }
 
-    private static readonly PlatformOperation Operation = new(SearchWeb, SearchWebResponse.CurrentSchemaVersion, Refusal);
+    private static readonly PlatformOperation Operation = new(SearchWeb, Refusal);
 
-    private static Exception? Refusal(HttpStatusCode status, string? code) => (status, code) switch
+    private static Exception? Refusal(HttpResponseMessage response, string? code) => (response.StatusCode, code) switch
     {
+        (HttpStatusCode.TooManyRequests, WebSearchCodes.QuotaSpent) =>
+            new WebSearchQuotaSpentException("The quota of the platform's search provider is spent (429).", response.Headers.RetryAfter?.Delta),
         (HttpStatusCode.FailedDependency, _) => new WebSearchProviderFaultException("The platform's search provider refused the platform's request (424)."),
         (HttpStatusCode.UnprocessableEntity, _) => new WebSearchRejectedException("The platform's search provider refused the query (422)."),
         (HttpStatusCode.ServiceUnavailable, WebSearchCodes.Unavailable) => new WebSearchUnavailableException("The platform's search provider could not answer now (503)."),

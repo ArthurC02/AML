@@ -67,7 +67,7 @@ public sealed class SearchService(ISearchStore store, SearchOptions options, Sou
         }
         catch (Exception e) when (Unavailable(e) is not null && !run.Answered() && wait.GoesOnAfter(clock.GetUtcNow() - run.RequestedAt))
         {
-            throw wait.Awaited(clock.GetUtcNow() - run.RequestedAt, Unavailable(e)!.Value.Code);
+            throw wait.Awaited(clock.GetUtcNow() - run.RequestedAt, Unavailable(e)!.Value.Code, (e as WebSearchQuotaSpentException)?.RetryAfter ?? TimeSpan.Zero);
         }
         catch (Exception e) when (Unavailable(e) is not null && (attempt.LastAttempt || !run.Answered()))
         {

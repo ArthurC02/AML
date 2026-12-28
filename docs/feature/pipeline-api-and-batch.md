@@ -198,7 +198,7 @@ Every 4xx and 5xx response is an RFC 9457 problem (`application/problem+json`): 
 | `LIST_CHANGING` | 503 | a Profile search found the list database changing on each of three reads, as while a Profile import runs; `Retry-After: 1`. A Case's list search waits instead ([error codes](#job-handlers)) |
 | `INTERNAL_ERROR` | 5xx | an unexpected failure |
 
-Six more are the platform's, answered to the bank host only: `PLATFORM_UNAVAILABLE` (503, a service of its own did not answer), `SEARCH_NOT_CONFIGURED` (501), `SEARCH_UNAVAILABLE` (503), `SEARCH_REJECTED` (422), `LOOKUP_NOT_READY` (503) and `LOOKUP_KIND_NOT_SUPPORTED` (422) ([platform contract](platform-contract.md#operations)).
+Seven more are the platform's, answered to the bank host only: `PLATFORM_UNAVAILABLE` (503, a service of its own did not answer), `SEARCH_NOT_CONFIGURED` (501), `SEARCH_UNAVAILABLE` (503), `SEARCH_QUOTA_SPENT` (429), `SEARCH_REJECTED` (422), `LOOKUP_NOT_READY` (503) and `LOOKUP_KIND_NOT_SUPPORTED` (422) ([platform contract](platform-contract.md#operations)).
 
 ### Declared problems
 
@@ -393,7 +393,7 @@ Job statuses: `PENDING`, `RUNNING`, `SUCCEEDED`, `DEAD_LETTER`. Every job but a 
 The rule, its steps and what ends it: [order of the sources](../domain/screening-and-sources.md#order-of-the-sources). `CaseWorkflowJob.After` gives each revision the one job of its next step, written with it: `PIN_CASE_DOCUMENTS`, `ADVANCE_CASE` or none.
 
 - `ADVANCE_CASE` (`Services/Cases/CaseJobs/CaseAdvanceJob`) does nothing when the Case has a newer revision, whose own job goes on. Otherwise it queues the lookup or the search with its own job id as the run's id, so a repeated attempt starts none twice.
-- **Waiting for a source** (`SourceWait`). A lookup or a search whose source is unavailable is deferred, no attempt spent, until `CaseWorkflow:MaxWaitHours` (default 4, above zero) after the run was asked for. Nothing is stored for it: each pause is half of the time already waited, at least `Batch:RetryDelay`, at most 10 minutes and never past the bound. Then the source is asked once more, and still unavailable it is written as not asked, with the reason, and the Case goes on. What counts as unavailable, and why a search partly answered does not wait: [grounding search](external-sources.md#grounding-search-source-3), [judgment lookup](external-sources.md#the-judgment-lookup-of-a-case).
+- **Waiting for a source** (`SourceWait`). A lookup or a search whose source is unavailable is deferred, no attempt spent, until `CaseWorkflow:MaxWaitHours` (default 4, above zero) after the run was asked for. Nothing is stored for it: each pause is half of the time already waited, at least `Batch:RetryDelay`, at most 10 minutes and never past the bound. A provider that said when to ask it again ([a spent quota](platform-contract.md#a-spent-quota)) is not asked before that time, the bound excepted; a shorter time it names changes nothing, since a spent daily quota may come with a second or none. At the bound the source is asked once more, and still unavailable it is written as not asked, with the reason, and the Case goes on. What counts as unavailable, and why a search partly answered does not wait: [grounding search](external-sources.md#grounding-search-source-3), [judgment lookup](external-sources.md#the-judgment-lookup-of-a-case).
 - A lookup or search that ends dead-lettered (refused, timed out) ends the Case at that step, with its result standing and the reason in [`progress`](#views). Nothing starts it again by itself; a [resume](#resume) goes on from there.
 - A source the host has no configuration for is passed over. The Case's pages are read either way.
 
@@ -477,7 +477,7 @@ A handler reads its payload inside the attempt with `JobPayload.Read`: one that 
 | `SEARCH_PROVIDER_FAULT` | the search provider refused this host, not the query | deferred while the search [waits for its source](#the-cases-workflow), for an operator to fix the settings; retried once a query was answered |
 | `TIMEOUT` | past the deadline | retried |
 | `PLATFORM_UNAVAILABLE` | [which answers count](platform-contract.md#operating-it) | retried; a `PIN_CASE_DOCUMENTS` is deferred within the overall wait, a lookup or a search while it [waits for its source](#the-cases-workflow) |
-| `EXCEPTION:<type>` | an unexpected exception | retried; `PlatformRequestRejectedException` dead-lettered at once, `WebSearchUnavailableException` deferred as `SEARCH_PROVIDER_FAULT` is |
+| `EXCEPTION:<type>` | an unexpected exception | retried; `PlatformRequestRejectedException` dead-lettered at once, `WebSearchUnavailableException` and `WebSearchQuotaSpentException` deferred as `SEARCH_PROVIDER_FAULT` is |
 | `STAGE_NO_ANSWER` | a missing stage answer in an analysis; in a `FETCH_PAGE`, a missing page assessment | retried; the last attempt writes with the indicator, so it never dead-letters |
 | `HTTP_STATUS:<n>`, `ROBOTS_UNAVAILABLE`, `UNREACHABLE` | a transient page problem of a `FETCH_PAGE` | retried; the last attempt stores the page `FAILED`, so it never dead-letters |
 | `INPUT_SUPERSEDED` | a job's analysis overtaken by a newer revision; or an `ANALYZE_CASE` whose files newer ones replaced | deferred; the replaced one dead-lettered |

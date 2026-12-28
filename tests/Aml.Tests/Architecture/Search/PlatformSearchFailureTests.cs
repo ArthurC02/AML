@@ -17,6 +17,7 @@ public class PlatformSearchFailureTests
     [Theory]
     [InlineData(HttpStatusCode.ServiceUnavailable, "SEARCH_UNAVAILABLE", typeof(WebSearchUnavailableException), "The platform's search provider could not answer now (503).")]
     [InlineData(HttpStatusCode.ServiceUnavailable, "PLATFORM_UNAVAILABLE", typeof(PlatformUnavailableException), "The platform answered 503.")]
+    [InlineData(HttpStatusCode.TooManyRequests, "SEARCH_QUOTA_SPENT", typeof(WebSearchQuotaSpentException), "The quota of the platform's search provider is spent (429).")]
     [InlineData(HttpStatusCode.UnprocessableEntity, "SEARCH_REJECTED", typeof(WebSearchRejectedException), "The platform's search provider refused the query (422).")]
     [InlineData(HttpStatusCode.FailedDependency, "SEARCH_PROVIDER_FAULT", typeof(WebSearchProviderFaultException), "The platform's search provider refused the platform's request (424).")]
     [InlineData(HttpStatusCode.NotImplemented, "SEARCH_NOT_CONFIGURED", typeof(PlatformUnavailableException), "The platform answered 501.")]
@@ -43,7 +44,7 @@ public class PlatformSearchFailureTests
             (await Assert.ThrowsAsync<PlatformUnavailableException>(() => Client(platform).SearchAsync(Query, 10, TestContext.Current.CancellationToken))).Message;
 
         Assert.EndsWith("the answer is not application/json.", await MessageAsync(PlatformStub.Replying(HttpStatusCode.OK, "<html>Proxy</html>", "text/html")), StringComparison.Ordinal);
-        Assert.EndsWith("the answer does not parse as JSON.", await MessageAsync(PlatformStub.Replying(HttpStatusCode.OK, """{"schemaVersion":1,"resu""")), StringComparison.Ordinal);
+        Assert.EndsWith("the answer does not parse as JSON.", await MessageAsync(PlatformStub.Replying(HttpStatusCode.OK, """{"resu""")), StringComparison.Ordinal);
         Assert.Equal("The platform could not be reached (ConnectionError).",
             await MessageAsync(new PlatformStub(_ => throw new HttpRequestException(HttpRequestError.ConnectionError, "refused"))));
     }

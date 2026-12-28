@@ -4,6 +4,7 @@ using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.Normalization.Identifications;
 using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PartiesAndLists.Profiles;
@@ -48,4 +49,23 @@ public sealed record SourceProfile(
     internal StatedCountries StatedCitizenship => new(Citizenship, Findings, FieldLabels.Citizenship);
 
     internal bool ComparesNamesAsOrganisation(ScreenedSubject subject) => subject.IsEntity && IsOrganisationRecord;
+
+    internal List<string> LatinNames() => [.. Names.Where(n => n.Any(char.IsAsciiLetter))];
+
+    internal IEnumerable<Employment> Employments() =>
+        Roles.Select(r => new Employment(r.Organization, r.Title, r.From, r.To))
+            .Concat(Relationships.Where(r => r.IsEmployer()).Select(r => new Employment(r.Name, null, null, null)));
+
+    internal bool HoldsNumber(TaiwanNationalId id) =>
+        (Identifications ?? []).Any(d => id.IsWrittenIn(d.Number)) || (OtherIdentifiers ?? []).Any(d => id.IsWrittenIn(d.Number));
+
+    internal bool HasImpossibleDateOfDeath() => DateOfDeath is { } death && DatesOfBirth.Any(death.IsBefore);
+
+    internal bool HasSuspectDateOfDeath() => HasImpossibleDateOfDeath() || Findings.Contains(Finding.DeathDatesDiffer);
+
+    internal bool DeceasedFlagContradictsDate() => Deceased == false && DateOfDeath is not null;
+
+    internal bool IsSuspect() =>
+        HasSuspectDateOfDeath()
+        || Findings.Any(f => f.Code == SharedKernel.Findings.Unparseable && f.Place is not (FieldLabels.Gender or FieldLabels.IdentificationNumber));
 }

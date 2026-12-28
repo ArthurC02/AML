@@ -53,7 +53,7 @@ public sealed class PageFetcher(IDocumentStore store, IWebPages webPages, Docume
     public async Task FetchAsync(PageJob job, ReadingAttempt attempt, CancellationToken ct)
     {
         var stored = await store.GetAsync(job.DocumentId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Page {job.DocumentId} is not stored");
-        if (StoredByJob(stored, attempt.JobId)) return;
+        if (stored.StoredBy(attempt.JobId)) return;
         var fetched = stored.Record.JudgmentId is { } judgment ? await FetchAsync(judgment, ct).ConfigureAwait(false) : await webPages.FetchAsync(new Uri(job.Url), ct).ConfigureAwait(false);
         if (fetched.Retryable && (!attempt.Last || fetched.Problem == JudgmentProblems.SourceClosed)) throw new PageFetchRetryException(fetched.Problem!);
         var document = Fetched(stored.Record, fetched, clock.GetUtcNow());
@@ -66,7 +66,7 @@ public sealed class PageFetcher(IDocumentStore store, IWebPages webPages, Docume
 
     private static DocumentRecord Fetched(DocumentRecord stored, PageFetch fetched, DateTimeOffset fetchedAt)
     {
-        var (publishedOn, source) = DocumentReadings.Published(fetched, fetchedAt);
+        var (publishedOn, source) = fetched.Published(fetchedAt);
         return stored with
         {
             Status = fetched.Retryable ? DocumentStatus.Failed : DocumentStatus.Refused,
@@ -97,9 +97,6 @@ public sealed class PageFetcher(IDocumentStore store, IWebPages webPages, Docume
 
     private Task<PageFetch> FetchAsync(JudgmentId judgment, CancellationToken ct) =>
         judgments?.FetchAsync(judgment, ct) ?? Task.FromResult(new PageFetch(null, null, null, null, null, JudgmentProblems.NotConfigured, Retryable: true));
-
-    private static bool StoredByJob(DocumentUnderJob stored, JobId jobId) =>
-        stored.JobId == jobId && stored.Record.Status is DocumentStatus.Read or DocumentStatus.Refused;
 }
 
 public sealed class PageFetchRetryException : Exception

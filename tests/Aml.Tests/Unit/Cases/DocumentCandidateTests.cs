@@ -67,10 +67,10 @@ public class DocumentCandidateTests
         var personDocument = Document("x") with { Persons = [Person("王大明", ["王大明"])] };
         var input = Input(personDocument) with { Documents = [firmDocument, personDocument] };
 
-        Assert.Same(personDocument, DocumentCandidates.Find(input, ProfileKey.Of($"WEB:{DocumentId}-1")));
-        Assert.Same(firmDocument, DocumentCandidates.Find(input, ProfileKey.Of($"WEB:{otherId}-F1")));
-        Assert.Null(DocumentCandidates.Find(input, ProfileKey.Of($"WEB:{otherId}-9")));
-        Assert.Null(DocumentCandidates.Find(input with { Documents = null }, ProfileKey.Of($"WEB:{DocumentId}-1")));
+        Assert.Same(personDocument, input.DocumentOf(ProfileKey.Of($"WEB:{DocumentId}-1")));
+        Assert.Same(firmDocument, input.DocumentOf(ProfileKey.Of($"WEB:{otherId}-F1")));
+        Assert.Null(input.DocumentOf(ProfileKey.Of($"WEB:{otherId}-9")));
+        Assert.Null((input with { Documents = null }).DocumentOf(ProfileKey.Of($"WEB:{DocumentId}-1")));
         Assert.Empty(DocumentCandidates.Screen(Subject(), firmDocument).Persons);
     }
 

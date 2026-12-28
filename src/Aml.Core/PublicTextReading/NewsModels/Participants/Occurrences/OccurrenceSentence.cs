@@ -27,7 +27,7 @@ internal sealed class OccurrenceSentence
         Words = document.Words(s);
         Asks = [.. Enumerable.Range(0, roster.Entities.Count).Select(a => part.Where(i => roster.Questions[i].Entity == a).ToArray())];
         Starts = [.. roster.Entities.Select(e => e.Forms.Where(f => f.Length > 1).SelectMany(f => SentenceText.Occurrences(s, f, StringComparison.OrdinalIgnoreCase)).Distinct().Order().ToArray())];
-        Triggers = [.. EventTriggers.Placed(s).Select(t => new PlacedTrigger(t.Type.ToString(), t.Match.Index, t.Match.Index + t.Match.Length))];
+        Triggers = [.. EventTriggers.Placed(s).Select(t => new PlacedTrigger(t.Type.ToString(), t.At, t.End))];
         Clause = Clauses(s);
         Probabilities = [.. Asks.Select(ii => EventLabels.All.Take(EventLabels.WithoutLast).Select(h => ii.Select(u => roster.Answers[u].GetValueOrDefault(h)).DefaultIfEmpty().Max()).ToArray())];
         named = Starts.Count(z => z.Length > 0);

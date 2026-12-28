@@ -8,7 +8,7 @@ namespace Aml.Analyzers;
 public sealed class IdentityReadsNoNewsTextAnalyzer() : RepositoryAnalyzer("AML0014", "Identity reads no news text")
 {
     private static readonly Regex TextRead = new(
-        @"\bNewsIdentifiers\s*\.\s*Read\s*\(|\bStatedAges\s*\.\s*Find(?:All|Both)\s*\(|\bNewsStated\s*\.\s*Read\s*\(|\bRoleAChildCannotHold\s*\(|\b(?:IdentifierItem|IdentifiersAfterName|IdentifiersBeforeName|JudgmentPartyLines|EngagedOccupation|CollectedIdentifiers|SentenceAges|StatedAgeForms|StatedAgeWording|StatedAgeValue|UnreadAges|ImplausibleAgeAtDatedDocument|ImplausibleAgeWords|SearchedNameForms|WholeMentions)\b");
+        @"\bNewsIdentifiers\s*\.\s*Read\s*\(|\bStatedAges\s*\.\s*(?:FindStatedAge|Read)\s*\(|\bNewsStated\s*\.\s*Read\s*\(|\bRoleAChildCannotHold\s*\(|\b(?:IdentifierItem|IdentifiersAfterName|IdentifiersBeforeName|JudgmentPartyLines|EngagedOccupation|CollectedIdentifiers|SentenceAges|StatedAgeForms|StatedAgeWording|SearchedName|NameAges|NumberChains|UnreadAges|ImplausibleAgeAtDatedDocument|ImplausibleAgeWords|SearchedNameForms|WholeMentions)\b");
 
     private static readonly Regex TextMember = new(@"\.\s*Text\b|\bText\s*:");
 

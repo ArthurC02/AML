@@ -3,7 +3,6 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
@@ -96,7 +95,7 @@ internal static partial class LayerScreen
                 foreach (var k in RouteKeys(f)) names.TryAdd(k, []);
                 if (dob.HasValue) foreach (var key in f.Surnames) surnames.TryAdd((dob.Value.Year, key), []);
             }
-            foreach (var d in IdentityDecisionPolicy.SearchIdentifications(subject))
+            foreach (var d in subject.AllIdentifications())
                 if (IdentificationNumbers.ComparableKey(d.Number, d.Type) is { } number) documentNumbers.Add(number);
         }
 

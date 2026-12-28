@@ -2373,6 +2373,75 @@
   },
   "components": {
     "schemas": {
+      "Alert": {
+        "required": [
+          "profile",
+          "candidateRows",
+          "conditions",
+          "identity",
+          "pairResult",
+          "pairReasonCodes",
+          "leaning",
+          "disposition"
+        ],
+        "type": "object",
+        "properties": {
+          "profile": {
+            "description": "名單（讀入時的結構化內容）",
+            "$ref": "#/components/schemas/SourceProfile"
+          },
+          "candidateRows": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "疑似名單表中合併為此警示的列數；網頁（WEB:）與裁判書（JY:）的人物、只由名單搜尋找到的名單為 0",
+            "format": "int32"
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceCondition"
+            },
+            "description": "名單條件"
+          },
+          "identity": {
+            "description": "身分判斷與證據",
+            "$ref": "#/components/schemas/IdentityResult"
+          },
+          "pairResult": {
+            "description": "此組合的對外結果",
+            "$ref": "#/components/schemas/ScreeningAssessment"
+          },
+          "reviewPriority": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "複核優先序",
+                "$ref": "#/components/schemas/ReviewPriority"
+              }
+            ]
+          },
+          "pairReasonCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "對外結果的理由碼"
+          },
+          "leaning": {
+            "description": "待審核組合的傾向（只在 REVIEW 旁）：TOWARD_NO_MATCH 寫成不符合（待審核）、TOWARD_MATCH 寫成符合（待審核），結果仍為 REVIEW；其餘為 NONE",
+            "$ref": "#/components/schemas/Leaning"
+          },
+          "disposition": {
+            "description": "第 22 條建議，僅供參考",
+            "$ref": "#/components/schemas/DispositionRecommendation"
+          }
+        }
+      },
       "AlertExplanation": {
         "required": [
           "alertNumber",
@@ -2639,75 +2708,6 @@
           "link": {
             "type": "string",
             "description": "此 revision 的警示摘要連結"
-          }
-        }
-      },
-      "AlertResult": {
-        "required": [
-          "profile",
-          "candidateRows",
-          "conditions",
-          "identity",
-          "pairResult",
-          "pairReasonCodes",
-          "leaning",
-          "disposition"
-        ],
-        "type": "object",
-        "properties": {
-          "profile": {
-            "description": "名單（讀入時的結構化內容）",
-            "$ref": "#/components/schemas/SourceProfile"
-          },
-          "candidateRows": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "description": "疑似名單表中合併為此警示的列數；網頁（WEB:）與裁判書（JY:）的人物、只由名單搜尋找到的名單為 0",
-            "format": "int32"
-          },
-          "conditions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SourceCondition"
-            },
-            "description": "名單條件"
-          },
-          "identity": {
-            "description": "身分判斷與證據",
-            "$ref": "#/components/schemas/IdentityResult"
-          },
-          "pairResult": {
-            "description": "此組合的對外結果",
-            "$ref": "#/components/schemas/ScreeningAssessment"
-          },
-          "reviewPriority": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "複核優先序",
-                "$ref": "#/components/schemas/ReviewPriority"
-              }
-            ]
-          },
-          "pairReasonCodes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "對外結果的理由碼"
-          },
-          "leaning": {
-            "description": "待審核組合的傾向（只在 REVIEW 旁）：TOWARD_NO_MATCH 寫成不符合（待審核）、TOWARD_MATCH 寫成符合（待審核），結果仍為 REVIEW；其餘為 NONE",
-            "$ref": "#/components/schemas/Leaning"
-          },
-          "disposition": {
-            "description": "第 22 條建議，僅供參考",
-            "$ref": "#/components/schemas/DispositionRecommendation"
           }
         }
       },
@@ -3275,7 +3275,7 @@
           "alerts": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/AlertResult"
+              "$ref": "#/components/schemas/Alert"
             },
             "description": "每筆名單一個警示"
           },
@@ -5584,7 +5584,7 @@
             "$ref": "#/components/schemas/NewsEventType"
           },
           "certainty": {
-            "description": "STATED：報導陳述；NEGATED：否定或遭駁回；HEDGED：推測、條件或疑問；REQUESTED：已聲請、尚未裁定",
+            "description": "STATED：報導陳述；NEGATED：否定或遭駁回；HEDGED：推測、條件或疑問；REQUESTED：僅聲請、非裁定，裁定另列為事件",
             "$ref": "#/components/schemas/NewsCertainty"
           },
           "source": {

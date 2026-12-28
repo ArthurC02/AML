@@ -1,11 +1,6 @@
-using System.ComponentModel;
-using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
-using Aml.Core.Cases.JudgmentLookups;
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.MatchWeights;
-using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading;
@@ -14,32 +9,6 @@ using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.Cases;
 
-public sealed record CaseInput(
-    ScreenedSubject Subject,
-    IReadOnlyList<CandidateRow> Rows,
-    IReadOnlyDictionary<ProfileId, SourceProfile> Profiles,
-    IReadOnlyDictionary<ProfileId, IReadOnlyList<NewsItem>> NewsByProfileId,
-    IReadOnlyList<ImportedDecision> ImportedDecisions,
-    IReadOnlyDictionary<string, string>? SourceHashes = null,
-    IReadOnlyList<DocumentRecord>? Documents = null,
-    ListSearchSnapshot? Retrieved = null,
-    IReadOnlyList<DocumentId>? FoundPageIds = null,
-    IReadOnlyList<RequestedDocument>? RequestedDocuments = null,
-    IReadOnlyList<int>? UnreadCandidateRows = null,
-    JudgmentLookup? JudgmentLookup = null,
-    LatestSearch? LatestSearch = null);
-
-public sealed record AlertResult(
-    [property: Description("名單（讀入時的結構化內容）")] SourceProfile Profile,
-    [property: Description("疑似名單表中合併為此警示的列數；網頁（WEB:）與裁判書（JY:）的人物、只由名單搜尋找到的名單為 0")] int CandidateRows,
-    [property: Description("名單條件")] IReadOnlyList<SourceCondition> Conditions,
-    [property: Description("身分判斷與證據")] IdentityResult Identity,
-    [property: Description("此組合的對外結果")] ScreeningAssessment PairResult,
-    [property: Description("複核優先序")] ReviewPriority? ReviewPriority,
-    [property: Description("對外結果的理由碼")] IReadOnlyList<string> PairReasonCodes,
-    [property: Description("待審核組合的傾向（只在 REVIEW 旁）：TOWARD_NO_MATCH 寫成不符合（待審核）、TOWARD_MATCH 寫成符合（待審核），結果仍為 REVIEW；其餘為 NONE")] Leaning Leaning,
-    [property: Description("第 22 條建議，僅供參考")] DispositionRecommendation Disposition);
-
 public static class CaseAnalyzer
 {
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "The Case, the day, the stage readings and the rules")]
@@ -47,19 +16,14 @@ public static class CaseAnalyzer
     {
         var (listed, notEvaluated) = ListAlerts(input);
         var documents = Screen(input);
-        AlertResult Decided(PairWithConditions pair, IReadOnlyList<NewsItem> news, int rows = 0)
-        {
-            var identity = IdentityDecisionPolicy.Decide(new(pair.Subject, pair.Profile, news, asOf), rules);
-            var assessed = AssessmentPolicy.Assess(pair.Conditions, identity);
-            return new(pair.Profile, rows, pair.Conditions, identity, assessed.Result, assessed.Priority, assessed.ReasonCodes, assessed.Leaning, DispositionPolicy.Recommend(pair, identity, asOf));
-        }
-        List<AlertResult> alerts =
+        ScreenedPair Pair(SourceProfile profile, params IReadOnlyList<NewsItem> news) => new(input.Subject, profile, news, asOf);
+        List<RaisedAlert> raised =
         [
-            .. listed.Select(a => Decided(new(input.Subject, a.Listed.Profile, a.Conditions(stageReadings, asOf), a.News.Count > 0), a.News, a.Rows)),
-            .. DocumentAlerts(input, documents).Select(x => Decided(new(input.Subject, x.Profile, SourceConditions.FromDocument(x.Person, x.Profile, AmlRelevanceStated.Read(x.News.Text, x.Profile.Names)), HasNews: true), [x.News])),
-            .. FirmAlerts(input, documents).Select(x => Decided(new(input.Subject, x.Profile, SourceConditions.FromPageJudgment(x.Record.PageJudgment!), HasNews: true), [])),
+            .. listed.Select(a => new RaisedAlert(Pair(a.Listed.Profile, a.News), a.Conditions(stageReadings, asOf), a.Rows)),
+            .. DocumentAlerts(input, documents).Select(x => new RaisedAlert(Pair(x.Profile, x.News), SourceConditions.FromDocument(x.Person, x.Profile, AmlRelevanceStated.Read(x.News.Text, x.Profile.Names)))),
+            .. FirmAlerts(input, documents).Select(x => new RaisedAlert(Pair(x.Profile), SourceConditions.FromPageJudgment(x.Record.PageJudgment!))),
         ];
-        return new CaseAnalysis(alerts, notEvaluated, input.ImportedDecisions, documents, input.Retrieved?.Candidates, input.RequestedDocuments, input.UnreadCandidateRows,
+        return new CaseAnalysis(raised.ConvertAll(alert => alert.Decide(rules)), notEvaluated, input.ImportedDecisions, documents, input.Retrieved?.Candidates, input.RequestedDocuments, input.UnreadCandidateRows,
             input.JudgmentLookup, input.LatestSearch);
     }
 
@@ -71,7 +35,7 @@ public static class CaseAnalyzer
     {
         var staged = StageReadingRequests(input);
         var asked = staged.Select(r => r.ReadingKey).ToHashSet(StringComparer.Ordinal);
-        var lists = ListAlerts(input).Alerts.Select(alert => alert.Listed.Profile).Select(p => (Key: CaseNews.ReadingKey(p), News: CaseNews.Of(input, p), p.Names))
+        var lists = ListAlerts(input).Alerts.Select(alert => alert.Listed.Profile).Select(p => (Key: CaseNews.ReadingKey(p), News: input.NewsOf(p.ProfileKey), p.Names))
             .Where(x => x.News.Count > 0 && asked.Add(x.Key))
             .Select(x => new NewsStageRequest(x.Key, [.. x.News.Select(n => n.Text)], x.Names, [.. x.News.Select(n => n.PublishedOn)], DigestOnly: true)).ToList();
         var documents = (input.Documents ?? [])
@@ -103,13 +67,7 @@ public static class CaseAnalyzer
     }
 
     private static List<DocumentScreening>? Screen(CaseInput input) =>
-        input.Documents?.Select(p => DocumentCandidates.Screen(input.Subject, p, SourceOf(p, input.FoundPageIds))).ToList();
-
-    private static RetrievalMode SourceOf(DocumentRecord document, IReadOnlyList<DocumentId>? foundPageIds)
-    {
-        if (document.JudgmentId is not null) return RetrievalMode.SourceJudgment;
-        return foundPageIds?.Contains(document.DocumentId) == true ? RetrievalMode.SourceSearch : RetrievalMode.SourcePage;
-    }
+        input.Documents?.Select(p => DocumentCandidates.Screen(input.Subject, p, input.RetrievalOf(p))).ToList();
 
     private static IEnumerable<(DocumentPerson Person, SourceProfile Profile, NewsItem News)> DocumentAlerts(CaseInput input, List<DocumentScreening>? documents) =>
         (input.Documents ?? []).Zip(documents ?? []).SelectMany(x => x.First.Persons!.Zip(x.Second.Persons).Where(p => p.Second.Candidate)

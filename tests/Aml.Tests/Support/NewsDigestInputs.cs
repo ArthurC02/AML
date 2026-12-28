@@ -14,5 +14,5 @@ internal static class NewsDigestInputs
     internal static NewsItem News(string text, PartialDate? publishedOn = null) => new("d1", "測試新聞", "某報", publishedOn, text);
 
     private static NewsDigest Digest(NewsItem news, string[] names, INewsModel? model = null, DateOnly? asOf = null) =>
-        NewsDigests.Cite(news, NewsDigests.ReadDigest(new(news.Text, news.PublishedOn, asOf), names, model), "S2");
+        NewsDigests.ReadDigest(new(news.Text, news.PublishedOn, asOf), names, model).Cite(news, "S2");
 }

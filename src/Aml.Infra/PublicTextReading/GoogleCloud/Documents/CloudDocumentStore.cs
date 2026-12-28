@@ -6,7 +6,6 @@ using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.GoogleCloud;
 using Aml.Services.Ports;
-using static Aml.Infra.PublicTextReading.GoogleCloud.Documents.DocumentObjects;
 
 namespace Aml.Infra.PublicTextReading.GoogleCloud.Documents;
 
@@ -66,9 +65,9 @@ public sealed class CloudDocumentStore(GoogleApi api, CloudDocumentSettings sett
     private static async Task<IReadOnlyList<T>> PartsAsync<T>(IReadOnlyList<DocumentId> documentIds, Func<DocumentId, Task<Held?>> document, Func<DocumentObject, T> part, CancellationToken ct) where T : class =>
         [.. (await EachAsync(documentIds.Distinct(), async id => await document(id).ConfigureAwait(false) is { } held ? part(held.Object) : null, ct).ConfigureAwait(false)).OfType<T>()];
 
-    public async Task<DocumentUnderJob?> GetAsync(DocumentId documentId, CancellationToken ct) => await ReadAsync(documentId, ct).ConfigureAwait(false) is { } held ? UnderJob(held.Object) : null;
+    public async Task<DocumentUnderJob?> GetAsync(DocumentId documentId, CancellationToken ct) => await ReadAsync(documentId, ct).ConfigureAwait(false) is { } held ? held.Object.UnderJob() : null;
 
-    public Task<IReadOnlyList<DocumentUnderJob>> GetAllAsync(IReadOnlyList<DocumentId> documentIds, CancellationToken ct) => PartsAsync(documentIds, id => ReadAsync(id, ct), UnderJob, ct);
+    public Task<IReadOnlyList<DocumentUnderJob>> GetAllAsync(IReadOnlyList<DocumentId> documentIds, CancellationToken ct) => PartsAsync(documentIds, id => ReadAsync(id, ct), o => o.UnderJob(), ct);
 
     private async Task<(Held? Document, bool Written)> ChangeAsync(DocumentId id, Func<DocumentObject?, DocumentObject?> change, CancellationToken ct)
     {
@@ -93,21 +92,21 @@ public sealed class CloudDocumentStore(GoogleApi api, CloudDocumentSettings sett
     {
         if (next.Transient && next.LastRequestedAt != current?.LastRequestedAt)
             await bucket.WriteAsync(new(TransientName(next), []), over: null, ct).ConfigureAwait(false);
-        return next.Marker == 0 && Unfinished(next)
-            ? next with { Marker = (await bucket.WriteAsync(new(MarkerName(Order(next)), []), over: null, ct).ConfigureAwait(false))!.Value }
+        return next.Marker == 0 && next.Unfinished()
+            ? next with { Marker = (await bucket.WriteAsync(new(MarkerName(next.Order()), []), over: null, ct).ConfigureAwait(false))!.Value }
             : next;
     }
 
     public Task<IReadOnlyList<StoredDocument>> SubmittedAsync(IReadOnlyList<DocumentId> documentIds, bool transient, DateTimeOffset now, CancellationToken ct) =>
-        PartsAsync(documentIds, id => transient ? RequestAgainAsync(id, now, ct) : KeepAsync(id, ct), Stored, ct);
+        PartsAsync(documentIds, id => transient ? RequestAgainAsync(id, now, ct) : KeepAsync(id, ct), o => o.Stored(), ct);
 
     private async Task<Held?> RequestAgainAsync(DocumentId id, DateTimeOffset now, CancellationToken ct) =>
         (await ChangeAsync(id, current => current is { Transient: true } && current.LastRequestedAt < now ? current with { LastRequestedAt = now } : null, ct).ConfigureAwait(false)).Document;
 
     private async Task<Held?> KeepAsync(DocumentId id, CancellationToken ct)
     {
-        var (document, written) = await ChangeAsync(id, Kept, ct).ConfigureAwait(false);
-        if (written && FactsDue(document!.Object)) await Tasks.CreateAsync(Order(document.Object), ct).ConfigureAwait(false);
+        var (document, written) = await ChangeAsync(id, current => current?.Kept(), ct).ConfigureAwait(false);
+        if (written && document!.Object.FactsDue()) await Tasks.CreateAsync(document.Object.Order(), ct).ConfigureAwait(false);
         return document;
     }
 
@@ -116,24 +115,25 @@ public sealed class CloudDocumentStore(GoogleApi api, CloudDocumentSettings sett
         {
             var (id, url, at) = (p.Document.DocumentId, p.Document.Url, p.Document.RequestedAt);
             var asked = new DocumentObject(new DocumentRecord(id, url, DocumentStatus.Pending, at), transient, p.Job.JobId, p.Job.BatchId, LastRequestedAt: transient ? at : null);
-            var document = (await ChangeAsync(id, current => Queued(current, asked), ct).ConfigureAwait(false)).Document!.Object;
-            if (Unfinished(document)) await Tasks.CreateAsync(Order(document), ct).ConfigureAwait(false);
-            return document.Record is { Status: DocumentStatus.Pending } marked && marked.RequestedAt == at ? p.Document : Receipt(document);
+            var document = (await ChangeAsync(id, current => current is null ? asked : current.QueuedAgain(asked), ct).ConfigureAwait(false)).Document!.Object;
+            if (document.Unfinished()) await Tasks.CreateAsync(document.Order(), ct).ConfigureAwait(false);
+            return document.Pending() && document.Record.RequestedAt == at ? p.Document : document.Record.Receipt();
         }, ct);
 
     public async Task<int> QueueAsync(IReadOnlyList<JudgmentRequest> judgments, DateTimeOffset changedBefore, CancellationToken ct) =>
         (await EachAsync(judgments, async judgment =>
         {
-            var document = (await ChangeAsync(judgment.Document.DocumentId, current => Queued(current, judgment, changedBefore), ct).ConfigureAwait(false)).Document!.Object;
-            if (Unfinished(document)) await Tasks.CreateAsync(Order(document), ct).ConfigureAwait(false);
-            return Pending(document);
+            var document = (await ChangeAsync(judgment.Document.DocumentId, current => current is null ? DocumentObject.Queued(judgment) : current.QueuedAgain(judgment, changedBefore), ct)
+                .ConfigureAwait(false)).Document!.Object;
+            if (document.Unfinished()) await Tasks.CreateAsync(document.Order(), ct).ConfigureAwait(false);
+            return document.Pending();
         }, ct).ConfigureAwait(false)).Count(pending => pending);
 
     public Task<IReadOnlyList<JudgmentStanding>> StandingAsync(IReadOnlyList<JudgmentId> judgments, CancellationToken ct) =>
-        EachAsync(judgments, async id => Standing(id, (await ReadAsync(DocumentKeys.IdOf(id), ct).ConfigureAwait(false))?.Object), ct);
+        EachAsync(judgments, async id => (await ReadAsync(DocumentKeys.IdOf(id), ct).ConfigureAwait(false))?.Object.Standing(id) ?? new(id, JudgmentState.Settled, default), ct);
 
     public async Task<bool> SaveAsync(DocumentUnderJob stored, CancellationToken ct) =>
-        (await ChangeAsync(stored.Record.DocumentId, current => Saved(current, stored), ct).ConfigureAwait(false)).Written;
+        (await ChangeAsync(stored.Record.DocumentId, current => current?.Saved(stored), ct).ConfigureAwait(false)).Written;
 
     private static DocumentId? IdAtEnd(string marker) => marker.Length > 64 && DocumentId.TryParse(marker[^64..], out var id) ? id : null;
 
@@ -160,7 +160,7 @@ public sealed class CloudDocumentStore(GoogleApi api, CloudDocumentSettings sett
     private async Task<Removal?> TryRemoveAsync(DocumentId id, DateTimeOffset before, CancellationToken ct)
     {
         if (await ReadAsync(id, ct).ConfigureAwait(false) is not { Object: { Transient: true } document } held || document.LastRequestedAt > before) return Removal.NotDue;
-        if (Pending(document)) return Removal.StillPending;
+        if (document.Pending()) return Removal.StillPending;
         if (!await bucket.DeleteAsync(DocumentName(id), held.Generation, ct).ConfigureAwait(false)) return null;
         await bucket.DeleteAsync(TransientName(document), generation: null, ct).ConfigureAwait(false);
         return Removal.Removed;
@@ -174,7 +174,7 @@ public sealed class CloudDocumentStore(GoogleApi api, CloudDocumentSettings sett
         var document = (await ReadAsync(order.DocumentId, ct).ConfigureAwait(false))?.Object;
         if (document is not null && document.Marker != order.Marker) document = await NamedAsync(order, document, ct).ConfigureAwait(false);
         if (document is null) return new DocumentProgress(DocumentStep.NotWritten);
-        return document.Marker != order.Marker ? new DocumentProgress(DocumentStep.Superseded) : new DocumentProgress(NextStep(document), UnderJob(document));
+        return document.Marker != order.Marker ? new DocumentProgress(DocumentStep.Superseded) : new DocumentProgress(document.NextStep(), document.UnderJob());
     }
 
     private async Task<DocumentObject?> NamedAsync(DocumentTaskOrder order, DocumentObject read, CancellationToken ct) =>
@@ -182,22 +182,21 @@ public sealed class CloudDocumentStore(GoogleApi api, CloudDocumentSettings sett
         : (await ChangeAsync(order.DocumentId, current => current?.Marker == read.Marker ? current with { Marker = order.Marker } : null, ct).ConfigureAwait(false)).Document?.Object;
 
     public Task FactsWrittenAsync(DocumentTaskOrder order, DateTimeOffset readAt, CancellationToken ct) =>
-        ChangeAsync(order.DocumentId, current => current is not null && FactsDue(current) && current.Record.FetchedAt == readAt ? current with { FactsAt = clock.GetUtcNow() } : null, ct);
+        ChangeAsync(order.DocumentId, current => current is not null && current.FactsDue() && current.Record.FetchedAt == readAt ? current with { FactsAt = clock.GetUtcNow() } : null, ct);
 
     public async Task WithdrawAsync(DocumentTaskOrder order, CancellationToken ct)
     {
-        if (await ReadAsync(order.DocumentId, ct).ConfigureAwait(false) is { } held && Withdrawn(held.Object) && held.Object.Marker == order.Marker)
+        if (await ReadAsync(order.DocumentId, ct).ConfigureAwait(false) is { } held && held.Object.Withdrawn() && held.Object.Marker == order.Marker)
             await bucket.DeleteAsync(DocumentName(order.DocumentId), held.Generation, ct).ConfigureAwait(false);
     }
 
     public async Task<bool> FailAsync(DocumentTaskOrder order, string problem, CancellationToken ct) =>
-        (await ChangeAsync(order.DocumentId, current => current is not null && Pending(current) && current.Marker == order.Marker
-            ? current with { Record = new DocumentRecord(order.DocumentId, current.Record.Url, DocumentStatus.Failed, current.Record.RequestedAt, problem, FetchedAt: After(current, clock.GetUtcNow()), JudgmentId: current.Record.JudgmentId) }
-            : null, ct).ConfigureAwait(false)).Written;
+        (await ChangeAsync(order.DocumentId, current => current is not null && current.Pending() && current.Marker == order.Marker ? current.Failed(problem, clock.GetUtcNow()) : null, ct)
+            .ConfigureAwait(false)).Written;
 
     public async Task FinishAsync(DocumentTaskOrder order, CancellationToken ct)
     {
-        if ((await ReadAsync(order.DocumentId, ct).ConfigureAwait(false))?.Object is not { } document || !Unfinished(document))
+        if ((await ReadAsync(order.DocumentId, ct).ConfigureAwait(false))?.Object is not { } document || !document.Unfinished())
             await bucket.DeleteAsync(MarkerName(order), order.Marker, ct).ConfigureAwait(false);
     }
 

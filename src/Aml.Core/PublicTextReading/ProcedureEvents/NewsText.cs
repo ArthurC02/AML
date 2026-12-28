@@ -13,6 +13,8 @@ public sealed class NewsText(string text, PartialDate? publishedOn = null, DateO
     internal int? LatestYear => publishedOn?.Year ?? asOf?.Year;
     internal string Blanked => _blanked ??= SentencePatterns.Quoted().Replace(Text, m => TextSpacing.Blank(m.Length));
 
+    internal EventSlots SlotsOf(string part) => EventSlots.Of(part, publishedOn, LatestYear);
+
     internal IEnumerable<NewsSentence> Sentences() =>
         SentenceText.Spans(Blanked, SentenceText.SentenceEnds).Where(s => s.Length > 0).Select(s => new NewsSentence(this, s.Start, s.Length));
 }

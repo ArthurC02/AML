@@ -10,7 +10,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(NoMatchByWeight), typeof(IdentityDecisionPolicy))]
+[Unit(typeof(WeighedPair), typeof(IdentityDecisionPolicy))]
 public class EvidenceAgainstWithoutSupportTests
 {
     private const string Woman = "張文華（女）涉嫌詐欺。";

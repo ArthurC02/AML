@@ -1,7 +1,6 @@
 using Aml.Core.PublicTextReading.ProcedureEvents;
 using Aml.Core.SharedKernel.TextCleaning;
 using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventQuestions;
-using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.TaggedEntity;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 
@@ -19,11 +18,11 @@ internal static class EventAnswers
     {
         var said = roster.Entities.Select(_ => new SaidOverSentences()).ToList();
         var many = roster.Questions.Where(q => q.Whole && !q.CaseOnly).Select(q => q.Entity).Distinct().Count() > ManySuspects;
-        StepLimits Limits(Question q) => new(Organisation: IsOrganisation(roster.Entities[q.Entity].Role), ManySuspects: many, Release: roster.Release);
-        foreach (var (q, labels) in roster.Questions.Zip(roster.Answers).Where(x => !x.First.Whole))
+        StepLimits Limits(Question q) => new(Organisation: roster.Entities[q.Entity].Organisation, ManySuspects: many, Release: roster.Release);
+        foreach (var (q, labels) in roster.Answered.Where(x => !x.Question.Whole))
             said[q.Entity].Add(q, labels, Limits(q));
         var anchored = said.Select((d, i) => defendants.Contains(i) || d.ListsAny).ToList();
-        foreach (var (q, labels) in roster.Questions.Zip(roster.Answers).Where(x => x.First.Whole && anchored[x.First.Entity]))
+        foreach (var (q, labels) in roster.Answered.Where(x => x.Question.Whole && anchored[x.Question.Entity]))
             said[q.Entity].Add(q, labels, Limits(q));
         return said;
     }

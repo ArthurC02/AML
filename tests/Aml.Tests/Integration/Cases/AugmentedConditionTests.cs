@@ -14,11 +14,11 @@ public class AugmentedConditionTests
 
     private static readonly string Profile21 = Profile("90000021"), News21 = News("90000021"), Profile31 = Profile("90000031");
 
-    private static AlertResult Alert(EditedCase edited) => Assert.Single(EditedCaseAnalysis.Analyse(edited).Analysis.Alerts);
+    private static Alert Alert(EditedCase edited) => Assert.Single(EditedCaseAnalysis.Analyse(edited).Analysis.Alerts);
 
-    private static AlertResult Categorised(string category) => Alert(new EditedCase("GC-03").Edit(Profile31, "1\tOther Official List\t", $"1\t{category}\t"));
+    private static Alert Categorised(string category) => Alert(new EditedCase("GC-03").Edit(Profile31, "1\tOther Official List\t", $"1\t{category}\t"));
 
-    private static AlertResult Flagged(string flags) => Alert(new EditedCase("GC-03").Edit(Table, Listed, $"{Listed}\t{flags}"));
+    private static Alert Flagged(string flags) => Alert(new EditedCase("GC-03").Edit(Table, Listed, $"{Listed}\t{flags}"));
 
     [Fact]
     public void AUG_02_05_indictment_in_the_news_sets_legal_stage_indicted()

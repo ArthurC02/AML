@@ -28,7 +28,7 @@ public class GoldenCaseTests
         Assert.Equal(6, dob.MaxAgeAt(new PartialDate(1991, 3)));
     }
 
-    private static void AssertImpossibleAge(AlertResult alert)
+    private static void AssertImpossibleAge(Alert alert)
     {
         AssertEvidence(alert.Identity, EvidenceGroup.Name, Exact);
         AssertEvidence(alert.Identity, EvidenceGroup.Gender, Exact);

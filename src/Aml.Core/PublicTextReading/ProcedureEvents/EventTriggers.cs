@@ -3,20 +3,25 @@ using Aml.Core.PublicTextReading.Stages.Wording;
 
 namespace Aml.Core.PublicTextReading.ProcedureEvents;
 
+internal readonly record struct EventTrigger(NewsEventType Type, Match Match)
+{
+    public int At => Match.Index;
+    public int End => Match.Index + Match.Length;
+    public string Word => Match.Value;
+}
+
 internal static partial class EventTriggers
 {
     internal const int MaxTriggers = 1000;
 
-    public static List<(NewsEventType Type, Match Match)> Placed(string clause)
+    public static List<EventTrigger> Placed(string clause)
     {
-        var found = Triggers.SelectMany(t => t.Pattern.Matches(clause).Take(MaxTriggers).Select(m => (t.Type, m))).OrderBy(x => x.m.Index);
-        var placed = new List<(NewsEventType Type, Match Match)>();
-        foreach (var trigger in found.Where(t => placed.Count == 0 || t.m.Index >= End(placed[^1].Match))) placed.Add(trigger);
-        placed.RemoveAll(t => t.Type == NewsEventType.Indictment && End(t.Match) < clause.Length && clause[End(t.Match)] == EventWords.DocumentMark);
+        var found = Triggers.SelectMany(t => t.Pattern.Matches(clause).Take(MaxTriggers).Select(m => new EventTrigger(t.Type, m))).OrderBy(t => t.At);
+        var placed = new List<EventTrigger>();
+        foreach (var trigger in found.Where(t => placed.Count == 0 || t.At >= placed[^1].End)) placed.Add(trigger);
+        placed.RemoveAll(t => t.Type == NewsEventType.Indictment && t.End < clause.Length && clause[t.End] == EventWords.DocumentMark);
         return placed;
     }
-
-    private static int End(Match m) => m.Index + m.Length;
 
     private static readonly (NewsEventType Type, Regex Pattern)[] Triggers =
     [

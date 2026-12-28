@@ -39,10 +39,10 @@ internal static class AdditionFeatures
     private static QuestionAnswer[] Answers(EventClaim claim, EventSubject who, RosterReading read)
     {
         var (k, h) = (claim.Label.Index, claim.Label.Name);
-        return [.. from row in read.Roster.Questions.Zip(read.Roster.Answers)
-                   where claim.Of(row.First.Entity)
-                   let inContext = k < EventLabels.WithoutLast ? read.Context.GetValueOrDefault((row.First.Form, row.First.Sentence)) : null
-                   select new QuestionAnswer(row.Second.GetValueOrDefault(h), who.Has(row.First.Sentence), inContext?[k])];
+        return [.. from row in read.Roster.Answered
+                   where claim.Of(row.Question.Entity)
+                   let inContext = k < EventLabels.WithoutLast ? read.Context.GetValueOrDefault((row.Question.Form, row.Question.Sentence)) : null
+                   select new QuestionAnswer(row.Answer.GetValueOrDefault(h), who.Has(row.Question.Sentence), inContext?[k])];
     }
 
     private static float[] AnswerFeatures(QuestionAnswer[] raw, float[] context) =>

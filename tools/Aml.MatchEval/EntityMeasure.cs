@@ -1,7 +1,6 @@
 using System.Globalization;
 using Aml.Core.Cases;
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel;
@@ -73,7 +72,7 @@ internal static class EntityMeasure
         if (SearchesByStem(kind))
         {
             var candidates = new ProfileIndex(input.Profiles.Values)
-                .Candidates(input.Subject.Names, IdentityDecisionPolicy.SearchIdentifications(input.Subject), organisations: input.Subject.IsEntity);
+                .Candidates(input.Subject.Names, input.Subject.AllIdentifications(), organisations: input.Subject.IsEntity);
             route = candidates.SingleOrDefault()?.Route;
             input = input with { Rows = [], Retrieved = new(1, candidates) };
         }

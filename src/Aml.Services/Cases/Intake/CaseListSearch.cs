@@ -1,6 +1,4 @@
-using Aml.Contracts.PartiesAndLists;
-using Aml.Core.Cases;
-using Aml.Core.IdentityAdjudication.DecisionOrder;
+using Aml.Contracts.Cases;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel.Ids;
@@ -14,9 +12,9 @@ public static class CaseListSearch
         CancellationToken ct)
     {
         var (version, profiles, texts) = await lists.CurrentIndexAsync(ct).ConfigureAwait(false);
-        var candidates = profiles.Candidates(subject.Names, IdentityDecisionPolicy.SearchIdentifications(subject), organisations: subject.IsEntity);
+        var candidates = profiles.Candidates(subject.Names, subject.AllIdentifications(), organisations: subject.IsEntity);
         var sent = sentFileNames.Select(ProfileFiles.IdOf).OfType<ProfileId>().ToHashSet();
-        var files = new Dictionary<string, string>(StringComparer.Ordinal) { [ListSearchFile.FileName] = ListSearchSnapshot.Write(new(version, candidates)) };
+        var files = new Dictionary<string, string>(StringComparer.Ordinal) { [CaseFiles.ListSearch.FileName] = CaseFiles.ListSearch.Write(new(version, candidates)) };
         foreach (var id in candidates.Take(ProfileIndex.MaxCandidates).Select(c => c.ProfileId).Where(id => !sent.Contains(id) && texts.ContainsKey(id)))
             files[ProfileFiles.FileName(id)] = texts[id];
         return files;

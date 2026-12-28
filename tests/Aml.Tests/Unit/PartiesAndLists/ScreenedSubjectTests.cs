@@ -99,4 +99,15 @@ public class ScreenedSubjectTests
     [InlineData("法人", null, false)]
     public void A_registration_label_names_a_registration_number_only_for_a_legal_person(string? partyType, string? label, bool expected) =>
         Assert.Equal(expected, ScreenedSubject.IsRegistrationNumber(partyType, label));
+
+    [Theory]
+    [InlineData("個人", "", "PASSPORT:P00123456:TW")]
+    [InlineData("公司", "", "PASSPORT:P00123456:TW;REGISTRATION_NUMBER:24536817:TW")]
+    [InlineData("公司", "HK", "PASSPORT:P00123456:TW;REGISTRATION_NUMBER:24536817:HK")]
+    [InlineData("公司", "Atlantis", "PASSPORT:P00123456:TW;REGISTRATION_NUMBER:24536817:TW")]
+    public void The_subject_is_identified_by_its_document_and_a_legal_persons_tax_registration(string partyType, string nationality, string documents)
+    {
+        var s = Subject("福爾摩沙貿易") with { Nationalities = nationality is "" ? [] : [nationality], Identification = PairInputs.Passport, TaxId = "24536817", PartyType = partyType };
+        Assert.Equal(documents, string.Join(";", s.AllIdentifications().Select(d => $"{d.Type}:{d.Number}:{d.Country}")));
+    }
 }

@@ -24,7 +24,7 @@ internal sealed class OwnerFeatures
         Primary = answers.Where(q => q.First).GroupBy(q => q.Sentence).ToDictionary(g => g.Key, g => g.ToArray());
         ByLine = unique.ToDictionary(t => t, t => nodes.Where(a => a.Has(t)).ToArray());
         Group = unique.ToDictionary(t => t, EventQuestions.NamesGroup);
-        Triggers = unique.ToDictionary(t => t, t => EventTriggers.Placed(t).Select(g => (Kind: g.Type.ToString(), At: g.Match.Index)).ToArray());
+        Triggers = unique.ToDictionary(t => t, t => EventTriggers.Placed(t).Select(g => (Kind: g.Type.ToString(), g.At)).ToArray());
         Main = Lines.Select((s, j) => (s, j)).GroupBy(v => v.s).ToDictionary(g => g.Key, g => g.First().j);
         High = [.. Enumerable.Range(0, Labels.Count).Select(k => Primary.Values.SelectMany(x => x).Select(q => q.Probabilities[k]).DefaultIfEmpty().Max())];
         Buckets = Interested.ToDictionary(a => a, a => a.Calls.Where(q => q.First).Select(q => q.Sentence).ToHashSet());

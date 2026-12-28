@@ -17,7 +17,7 @@ public class LatestSearchTests
         var input = TxtCaseReader.ReadFiles(files);
 
         var search = new LatestSearch(new SearchId("s-1"), 2);
-        Assert.Equal((search, files["網頁搜尋.json"]), (LatestSearchFile.In(files), LatestSearchFile.Write(search)));
+        Assert.Equal((search, files["網頁搜尋.json"]), (CaseFiles.LatestSearch.In(files), CaseFiles.LatestSearch.Write(search)));
         Assert.Equal(search, CaseAnalyzer.Analyze(input, TestDates.AsOf).LatestSearch);
         Assert.Contains("網頁搜尋.json", input.SourceHashes!.Keys);
         Assert.Null(TxtCaseReader.ReadFiles(ListSearchFiles.Case("張文華")).LatestSearch);
@@ -28,5 +28,5 @@ public class LatestSearchTests
     [InlineData("[]")]
     [InlineData("""{"documentsNotRead":2}""")]
     [InlineData("""{"searchId":"s-1","documentsNotRead":-1}""")]
-    public void A_file_that_is_no_search_is_refused(string json) => Assert.ThrowsAny<JsonException>(() => LatestSearchFile.Read(json));
+    public void A_file_that_is_no_search_is_refused(string json) => Assert.ThrowsAny<JsonException>(() => CaseFiles.LatestSearch.Read(json));
 }

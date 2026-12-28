@@ -25,7 +25,7 @@ public sealed class SupportedEventsTests
         var site = new ParticipantEvidence(0, "Detention", 0, 3, same, shared, lost, answer, earlier, current);
         var evidence = new FramedEvidence(site, inside, cross, multi, local);
 
-        Assert.Equal(supported, SupportedEvents.Supported(evidence));
+        Assert.Equal(supported, evidence.Supported);
         Assert.Equal(supported, SupportedEvents.Of([evidence], 1)[0].Contains("Detention"));
     }
 }

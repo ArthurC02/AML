@@ -1,10 +1,8 @@
 using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.ProcedureEvents;
-using Aml.Core.PublicTextReading.Sentences;
 using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventAnswers;
 using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventQuestions;
-using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.TaggedEntity;
 using static Aml.Core.PublicTextReading.NewsModels.Corrections.CorrectionText;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Corrections;
@@ -27,10 +25,7 @@ internal static class AttributionChecks
 
     private static bool CurrentCustodyOnly(string sentence, IReadOnlyList<TaggedEntity> entities) =>
         sentence.Length <= MaxQuote && (CustodyHistory.IsMatch(sentence) || ReleaseMotion.IsMatch(sentence)) &&
-        !SeparateRecord.IsMatch(FutureTerm.Replace(sentence, " ")) && !NamesPerson(sentence, entities);
-
-    private static bool NamesPerson(string text, IReadOnlyList<TaggedEntity> entities) =>
-        entities.Any(e => !IsOrganisation(e.Role) && e.Forms.Any(text.Contains));
+        !SeparateRecord.IsMatch(FutureTerm.Replace(sentence, " ")) && !entities.Any(e => !e.Organisation && e.WrittenIn(sentence));
 
     private static readonly Regex SuspectedOffence = new("被告.*第[0-9０-９零一二三四五六七八九十百千之]+條.*罪嫌", RegexOptions.NonBacktracking);
     private static readonly Regex Prosecution = new("[訴檢控]|提告|聲請|簡易判決|求刑|移送");
@@ -38,15 +33,14 @@ internal static class AttributionChecks
     internal static void CheckAttribution(EventRoster roster, List<ListedEvents> listed, Func<string, string, bool> fits)
     {
         var (entities, judgment) = (roster.Entities, roster.Judgment);
-        var suspects = roster.Questions.Zip(roster.Answers).Where(row => entities[row.First.Entity].IsSuspect).GroupBy(row => row.First.Entity);
-        foreach (var rows in suspects)
+        foreach (var rows in roster.AnsweredBySuspect)
         {
             Drop(NewsEventType.PriorRecord, "prior", q => judgment && CurrentCustodyOnly(q.Sentence, entities));
             Drop(NewsEventType.Indictment, "Indictment", q => judgment && SuspectedOnly(q));
             Drop(NewsEventType.Investigation, "Investigation", q => q.Whole && SeparateOnly(q.Sentence, entities));
 
             void Drop(NewsEventType type, string label, Func<Question, bool> excluded) =>
-                listed[rows.Key].DropUnsupported(type, rows.Select(r => (r.First, r.Second.GetValueOrDefault(label))), q => excluded(q) && fits(q.Form, q.Sentence));
+                listed[rows.Key].DropUnsupported(type, rows.Select(r => (r.Question, r.Answer.GetValueOrDefault(label))), q => excluded(q) && fits(q.Form, q.Sentence));
         }
     }
 
@@ -63,7 +57,6 @@ internal static class AttributionChecks
         if (at < 0 || Regex.IsMatch(parts[at], CorrectionText.SameCaseWords)) return false;
         var subject = at == 0 ? parts[at] : parts[at - 1] + "，" + parts[at];
         if (WholeGroup.IsMatch(subject) || NamesGroup(subject)) return false;
-        return entities.Any(e => e.IsSuspect && e.Forms.Any(f => subject.Contains(f, StringComparison.Ordinal)) &&
-            !SentenceText.OnlyAsRelation(subject, e.Forms));
+        return entities.Any(e => e.IsSuspect && e.NamedIn(subject));
     }
 }

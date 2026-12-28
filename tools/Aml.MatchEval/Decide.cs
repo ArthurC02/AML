@@ -3,7 +3,6 @@ using System.Text.Json;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
@@ -56,7 +55,7 @@ internal static class Decide
         SyntheticMeasure.Run(cases, AsOf).Select(pair => Observe(pair.Alert ?? throw new InvalidDataException("Synthetic pair was not evaluated."),
             pair.Truth.SamePerson, pair.Score?.Total));
 
-    internal static Observation Observe(AlertResult alert, bool? same, decimal? score) =>
+    internal static Observation Observe(Alert alert, bool? same, decimal? score) =>
         new(same, alert.Identity.Decision switch
         {
             IdentityDecision.Match => "MATCH",
@@ -93,7 +92,7 @@ internal static class Decide
     private static void EvaluateFuzzyCase(FuzzyState state, int[] tops, CaseInput input, SyntheticCase syntheticCase)
     {
         var sameKeys = syntheticCase.Candidates.Where(t => t.SamePerson).Select(t => t.ProfileKey).ToHashSet(StringComparer.Ordinal);
-        var original = state.Index.Candidates(input.Subject.Names, IdentityDecisionPolicy.SearchIdentifications(input.Subject), organisations: input.Subject.IsEntity);
+        var original = state.Index.Candidates(input.Subject.Names, input.Subject.AllIdentifications(), organisations: input.Subject.IsEntity);
         var originalKeys = original.Select(c => c.ProfileKey.ToString()).ToHashSet(StringComparer.Ordinal);
         var fuzzyCase = new FuzzyCase(input, original, originalKeys, sameKeys, new Dictionary<string, Observation>(StringComparer.Ordinal));
         foreach (var n in tops)

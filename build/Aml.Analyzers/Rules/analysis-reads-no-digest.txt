@@ -3,6 +3,8 @@ folder src/Aml.Core/Cases/Conditions
 folder src/Aml.Core/Cases/Scoring
 folder src/Aml.Core/Cases/Assessment
 input src/Aml.Core/Cases/CaseAnalyzer.cs
+input src/Aml.Core/Cases/CaseInput.cs
+input src/Aml.Core/Cases/Alert.cs
 input src/Aml.Core/PublicTextReading/NewsStageReading.cs
 input src/Aml.Core/PublicTextReading/AmlRelevanceStated.cs
 
@@ -15,7 +17,7 @@ name Aml.Core.PublicTextReading.Digest.NewsEvent
 name Aml.Core.PublicTextReading.NewsModels.NewsModelEntity
 member Aml.Core.Cases.CaseNews Digests
 member Aml.Core.PublicTextReading.Digest.NewsDigests ReadDigest
-member Aml.Core.PublicTextReading.Digest.NewsDigests Cite
+member Aml.Core.PublicTextReading.Digest.NewsDigestReading Cite
 
 analysis Aml.Core.Cases.CaseAnalyzer Analyze
 parameter Aml.Core.PublicTextReading.Digest.NewsDigest

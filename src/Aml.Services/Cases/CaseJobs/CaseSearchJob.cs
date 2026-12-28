@@ -21,8 +21,8 @@ internal sealed record SearchWrite(SettledSearch Settled, SearchWriteIntent? Ear
         var earlierMayWrite = Earlier?.BasisRevision == Basis.Case.CurrentRevision;
         foreach (var document in Settled.Pinned.Where(p => !Basis.Files.ContainsKey(DocumentSnapshots.FileName(p.DocumentId)) && !HeldAsItIs(p)))
             updated[DocumentSnapshots.FoundFileName(document.DocumentId)] = DocumentSnapshots.Write(document, SearchId);
-        if (earlierMayWrite || (LatestSearchFile.In(Basis.Files)?.DocumentsNotRead ?? 0) != notRead)
-            updated[LatestSearchFile.FileName] = LatestSearchFile.Write(new LatestSearch(SearchId, notRead));
+        if (earlierMayWrite || (CaseFiles.LatestSearch.In(Basis.Files)?.DocumentsNotRead ?? 0) != notRead)
+            updated[CaseFiles.LatestSearch.FileName] = CaseFiles.LatestSearch.Write(new LatestSearch(SearchId, notRead));
         return updated;
     }
 

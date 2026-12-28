@@ -7,7 +7,6 @@ using Aml.Core.PublicTextReading.NewsModels.Participants;
 using Aml.Core.PublicTextReading.NewsModels.Participants.Frames;
 using Aml.Core.PublicTextReading.NewsModels.SuspectClauses;
 using Aml.Core.PublicTextReading.ProcedureEvents;
-using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.TaggedEntity;
 
 namespace Aml.Core.PublicTextReading.NewsModels.PairedEvidence;
 
@@ -19,7 +18,7 @@ internal sealed class PairedEvidenceReading(EventRoster roster, IReadOnlyList<Lo
     {
         var evidence = model.EventEvidence!;
         EvidenceBounds.Require(evidence.Tokens(roster.Text).Count, EvidenceBounds.MaxTokens);
-        var owners = roster.Entities.Select((e, i) => new OwnerEntity(e.Name, [.. e.Forms.Where(f => f != e.Name)], IsOrganisation(e.Role), Party(e.Role),
+        var owners = roster.Entities.Select((e, i) => new OwnerEntity(e.Name, [.. e.Forms.Where(f => f != e.Name)], e.Organisation, e.Party,
             roster.Profile[i], e.Mentions, best[i].Ordered())).ToList();
         var vote = OwnerVote.Of(OwnerFeatures.Of(roster, owners, answers), evidence);
         var core = SharedListEvents.Of(roster, vote, model);

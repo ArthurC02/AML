@@ -20,7 +20,7 @@ public static partial class NotesEvents
 
     public sealed record Reading(IReadOnlyList<Event> Events, IReadOnlyList<PartialDate> BirthDates, bool StatesAge, IReadOnlyList<Event> PersonBirths, IReadOnlyList<int> Years);
 
-    public static Reading? Read(ProfileNotes notes, IReadOnlyList<string> latinNames, DateOnly? asOf = null)
+    public static Reading? Read(ProfileNotes notes, IReadOnlyList<string> latinNames, DateOnly asOf)
     {
         if (notes.Raw.Length > ProfileNotes.MaxCharacters) return null;
         var statesAge = StatedAge().IsMatch(notes.Raw);

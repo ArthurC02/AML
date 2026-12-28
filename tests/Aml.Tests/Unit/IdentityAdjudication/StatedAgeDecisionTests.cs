@@ -128,7 +128,7 @@ public class StatedAgeDecisionTests
     public void An_age_is_compared_at_the_report_date_and_noted_with_its_arithmetic(string born, string? on, string text, string detail, string note)
     {
         var customer = Customer() with { DateOfBirth = Date(born) };
-        var e = StatedAgeCheck.Check(customer, PairTexts.Items(new(customer, Listed(), [News(text) with { PublishedOn = Date(on) }])));
+        var e = StatedAgeCheck.Check(customer, PairTexts.Items(customer, Listed(), [News(text) with { PublishedOn = Date(on) }]));
         var status = detail switch { AgeCompatibleAtReport => ComparisonStatus.Exact, AgeDifferenceAtReport => ComparisonStatus.Conflict, _ => ComparisonStatus.Uncertain };
         Assert.Equal((status, detail, note), (e?.Status, e?.Detail, e?.Note));
     }
@@ -139,7 +139,7 @@ public class StatedAgeDecisionTests
     public void A_far_age_in_any_item_stands_else_a_compatible_one(string? firstOn, int second, ComparisonStatus status, string detail, string note)
     {
         NewsItem[] news = [News("張文華（46歲）") with { PublishedOn = Date(firstOn) }, News($"張文華（{second}歲）", new PartialDate(2026, 5, 20))];
-        var e = StatedAgeCheck.Check(Customer(), PairTexts.Items(new(Customer(), Listed(), news)));
+        var e = StatedAgeCheck.Check(Customer(), PairTexts.Items(Customer(), Listed(), news));
         Assert.Equal((status, detail, note), (e?.Status, e?.Detail, e?.Note));
     }
 

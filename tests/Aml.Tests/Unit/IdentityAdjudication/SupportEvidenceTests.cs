@@ -1,4 +1,3 @@
-using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
@@ -117,16 +116,5 @@ public class SupportEvidenceTests
     {
         var s = Customer() with { Addresses = [new("通訊地址", "Alpha Beta", null, "US")] };
         Assert.Equal("SOFT_DIFFERENCE（Jaccard 0.50，SIMILAR）", EvidenceBuilder.AddressEvidence(s, Listed() with { AddressCountries = ["US"], AddressLines = ["Alpha"] }).Detail);
-    }
-
-    [Theory]
-    [InlineData("個人", "", "PASSPORT:P00123456:TW")]
-    [InlineData("公司", "", "PASSPORT:P00123456:TW;REGISTRATION_NUMBER:24536817:TW")]
-    [InlineData("公司", "HK", "PASSPORT:P00123456:TW;REGISTRATION_NUMBER:24536817:HK")]
-    [InlineData("公司", "Atlantis", "PASSPORT:P00123456:TW;REGISTRATION_NUMBER:24536817:TW")]
-    public void The_subject_is_searched_by_its_document_and_a_legal_persons_tax_registration(string partyType, string nationality, string documents)
-    {
-        var s = Customer("福爾摩沙貿易") with { Nationalities = nationality is "" ? [] : [nationality], Identification = Passport, TaxId = "24536817", PartyType = partyType };
-        Assert.Equal(documents, string.Join(";", IdentityDecisionPolicy.SearchIdentifications(s).Select(d => $"{d.Type}:{d.Number}:{d.Country}")));
     }
 }

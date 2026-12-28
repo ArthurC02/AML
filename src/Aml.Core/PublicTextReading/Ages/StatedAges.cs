@@ -13,8 +13,8 @@ internal static class StatedAges
 
     internal static TextAges Read(string text, IEnumerable<string> names)
     {
-        var search = SentenceAges.AgeSearch.Of(names);
-        var sentences = CjkText.Sentences(TextFolding.ForReading(text)).Select(s => SentenceAges.Read(s, search)).OfType<SentenceAges.SentenceReading>().ToList();
+        var searched = SearchedName.Of(names);
+        var sentences = CjkText.Sentences(TextFolding.ForReading(text)).Select(s => SentenceAges.Read(s, searched)).OfType<SentenceAges>().ToList();
         var named = sentences.SelectMany(s => s.Named).ToList();
         var unread = sentences.Select(s => s.Unread).OfType<List<StatedAge>>().ToList();
         return new([.. named.SelectMany(n => n.Ages), .. unread.SelectMany(ages => ages)], [.. named.Where(n => n.FullForm).SelectMany(n => n.Ages)],

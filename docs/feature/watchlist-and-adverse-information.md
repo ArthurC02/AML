@@ -53,12 +53,12 @@ What the stages are and say: [screening and sources: legal stage](../domain/scre
 
 The ADVERSE_MEDIA stage is read from the attached news by a keyword heuristic, and from a judgment's order by its fixed form. Both await a judgment Golden Case; until then they are checked on augmented cases (AUG-02-22) and made-up reports.
 
-**How the stage reading is built.** The code is in `Core/PublicTextReading/Stages/`, in layers that each use only those before them: the words (`Wording/StageGlossary`, plain words with no pattern syntax), the patterns built from them (`Wording/StagePatterns`), the form of a text (`Forms/`), and what a form means (`Rules/`). A change of one kind touches one layer. The common surnames are in `NamedPersons/Surnames`, where `tools/data/pseudonymise.py` reads them too.
+**How the stage reading is built.** The code is in `Core/PublicTextReading/Stages/`, in layers that each use only those before them: the words (`Wording/StageGlossary`, plain words with no pattern syntax), the patterns built from them (`Wording/StagePatterns`), and the two kinds of text (`Rules/`), each knowing its form and what that form says of one person. A change of one kind touches one layer. The common surnames are in `NamedPersons/Surnames`, where `tools/data/pseudonymise.py` reads them too.
 
-Both readings are decision lists, of which the first rule that speaks wins (`DecisionList.FirstOf`, with its code). `LegalStageReading.FromNews` reads a report and asks `RulingReading.Read` for a judgment's or release's order, which wins.
+`LegalStageReading.FromNews` takes the stage of a ruling, and where the text is none or its order says nothing of the person, the stage of a report.
 
-- *A ruling* (`RulingReading`): `RulingForm.Parse` reads the text once: judgment or court's release, the lines under the order's heading, the whole text, the person's names (with 被告 when they are the only defendant), and whether they are a defendant. A text that is neither gives no reading. The rules in order: the order under its heading, the whole release, proceeds confiscated, sentenced by row number.
-- *A report* (`LegalStageReading`) is read sentence by sentence (`SentenceScope`: does it name the person, may its steps be theirs) and clause by clause; the last stage read stands. The closing decision puts the ruling's order first, then ALLEGED.
+- *A ruling* (`RulingText`): `Parse` reads the text once: judgment or court's release, the lines under the order's heading, the whole text, the person's names (with 被告 when they are the only defendant), and whether they are a defendant. A text that is neither is no ruling. `Answers` holds its rules in order, each with its code: the order under its heading, the whole release, proceeds confiscated, sentenced by row number; `Stage` is the first that speaks.
+- *A report* (`ReportText`) is read sentence by sentence (does it name the person) and clause by clause (may its steps be theirs); the last stage read stands. With none, ALLEGED is considered.
 
 **Which rule gave the stage.** The condition carries the code of the rule that gave its stage as `legalStageBasis`. It is null exactly when the stage is UNKNOWN, save a vote of the [three readers](#three-readers). The explanation shows it beside the stage: `法律階段 CONVICTED（依據：主文沒收犯罪所得（STAGE_PROCEEDS_CONFISCATED））`.
 
@@ -257,7 +257,7 @@ A Profile may come with several news files (`新聞資訊_<id>`, `新聞資訊1_
 
 ### News digest
 
-What a digest is, and that it decides nothing: [case and explanation: the news digest](../domain/case-and-explanation.md#the-news-digest). The alert's explanation holds one for each news item, in item order, in `newsDigests` (`[S1]`, `[S2]` …). A digest has two parts: what is read from the text (`NewsDigests.ReadDigest`: the people, the events and the [news models](#news-models)' readout when configured, from the text, the Profile's names, the item's publication date and the analysis date), and what the Case adds (`NewsDigests.Cite`: the citation `S#` and the summary, which also uses the item's title and publisher). With `Platform:Url` the first comes from the platform with the stage reading in the one `readText` call ([platform contract](platform-contract.md#operations)); the second is always made on the bank host. The types, one a concern: [code map](../code-map.md).
+What a digest is, and that it decides nothing: [case and explanation: the news digest](../domain/case-and-explanation.md#the-news-digest). The alert's explanation holds one for each news item, in item order, in `newsDigests` (`[S1]`, `[S2]` …). A digest has two parts: what is read from the text (`NewsDigests.ReadDigest`: the people, the events and the [news models](#news-models)' readout when configured, from the text, the Profile's names, the item's publication date and the analysis date), and what the Case adds (`NewsDigestReading.Cite`: the citation `S#` and the summary, which also uses the item's title and publisher). With `Platform:Url` the first comes from the platform with the stage reading in the one `readText` call ([platform contract](platform-contract.md#operations)); the second is always made on the bank host. The types, one a concern: [code map](../code-map.md).
 
 - **People.**
   - Which mentions count:
@@ -328,7 +328,7 @@ What a digest is, and that it decides nothing: [case and explanation: the news d
 - **Summary.** The lines are:
   1. the report (publisher, date, title)
   2. the people with their roles
-  3. one line per person listing their events, one per event type and certainty and at most 8 (a person past the people cap included), in date order when every one is dated, else as reported. Each is written as date (resolved when it can be), agency, event, then offences, amount, penalty, requested penalty, finality and a source other than the report itself. Non-stated events are marked, and a request reads 聲請…（尚未裁定）
+  3. one line per person listing their events, one per event type and certainty and at most 8 (a person past the people cap included), in date order when every one is dated, else as reported. Each is written as date (resolved when it can be), agency, event, then offences, amount, penalty, requested penalty, finality and a source other than the report itself. Non-stated events are marked, and a request reads 聲請…（僅聲請，非裁定）: it says nothing of the outcome, which is an event of its own where the report states one
   4. a last line for events with no person, or 「報導中未讀到偵查、起訴、判決等事件」 when there are none
   How the lines cite: [the news digest](../domain/case-and-explanation.md#the-news-digest).
 - **Limits** (known, kept on the safe side of reading less):

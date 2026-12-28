@@ -22,7 +22,7 @@ public class StageVoteTests
     [InlineData(Indicted, StageBasis.Keyword, new[] { Unknown, Unknown }, Unknown, StageBasis.VoteMajority, true)]
     [InlineData(Indicted, StageBasis.Keyword, new[] { Convicted, Alleged }, Unknown, StageBasis.VoteSplit, true)]
     public void The_vote_follows_its_table(LegalStage rules, string? rulesBasis, LegalStage[] models, LegalStage stage, string? basis, bool disagree) =>
-        Assert.Equal((stage, basis, disagree, false), StageVote.Decide(new(rules, rulesBasis), [.. models.Select(m => (LegalStage?)m)]));
+        Assert.Equal((new StageReading(stage, basis), disagree, false), Told(StageVote.Decide(new(rules, rulesBasis), [.. models.Select(m => (LegalStage?)m)])));
 
     [Theory]
     [InlineData(Indicted, StageBasis.Keyword, new LegalStage[0], 1, false)]
@@ -31,6 +31,8 @@ public class StageVoteTests
     [InlineData(Indicted, StageBasis.Keyword, new[] { Convicted }, 1, true)]
     [InlineData(Convicted, StageBasis.ReleaseWholeText, new LegalStage[0], 2, false)]
     public void A_missing_answer_leaves_the_stage_unknown_with_the_indicator(LegalStage rules, string? rulesBasis, LegalStage[] answered, int missing, bool disagree) =>
-        Assert.Equal((Unknown, (string?)null, disagree, true),
-            StageVote.Decide(new(rules, rulesBasis), [.. answered.Select(m => (LegalStage?)m), .. Enumerable.Repeat((LegalStage?)null, missing)]));
+        Assert.Equal((new StageReading(Unknown, null), disagree, true),
+            Told(StageVote.Decide(new(rules, rulesBasis), [.. answered.Select(m => (LegalStage?)m), .. Enumerable.Repeat((LegalStage?)null, missing)])));
+
+    private static (StageReading, bool, bool) Told(StageVote vote) => (vote.Reading, vote.Disagree, vote.NoAnswer);
 }

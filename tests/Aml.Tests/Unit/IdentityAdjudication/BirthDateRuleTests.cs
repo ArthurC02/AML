@@ -81,7 +81,7 @@ public class BirthDateRuleTests
     public void Scattered_profile_dates_with_one_fitting_the_calendar_pattern_give_no_contrast()
     {
         var (s, p) = (BornOn("1981/3/5"), ListedBorn(Dates("1950/1/1,1970/3/5")));
-        Assert.Empty(DecisionContrast.Of(IdentityDecisionPolicy.Decide(s, p), new(s, p, [])));
+        Assert.Empty(DecisionContrast.Of(IdentityDecisionPolicy.Decide(s, p), new(s, p, [], TestDates.AsOf)));
     }
 
     [Fact]

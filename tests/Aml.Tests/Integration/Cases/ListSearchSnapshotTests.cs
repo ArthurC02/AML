@@ -1,4 +1,3 @@
-using Aml.Core.Cases;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.PartiesAndLists.Txt;
@@ -48,7 +47,7 @@ public sealed class ListSearchSnapshotTests : ServiceTestBase
     private async Task AssertOneVersionAsync(IReadOnlyDictionary<string, string> added)
     {
         var ct = TestContext.Current.CancellationToken;
-        var snapshot = ListSearchSnapshot.Read(added[ListSearchFile.FileName]);
+        var snapshot = Contracts.Cases.CaseFiles.ListSearch.Read(added[Contracts.Cases.CaseFiles.ListSearch.FileName]);
         Assert.Equal(await _lists.VersionAsync(ct), snapshot.ListVersion);
         var latest = (await _lists.LatestAsync(ct)).ToDictionary(r => r.ProfileId, r => r.SourceText);
         var expected = new ProfileIndex(latest.Values.Select(ProfileExportReader.ParseProfile)).Candidates(["張文華"], [new Aml.Core.PartiesAndLists.PartyIdentification("TW_NATIONAL_ID", NationalId)]);
@@ -66,7 +65,7 @@ public sealed class ListSearchSnapshotTests : ServiceTestBase
 
         var added = await CaseListSearch.FilesAsync(service, TxtCaseReader.ReadFiles(Case("張文華", nationalId: NationalId)).Subject, [], ct);
         await AssertOneVersionAsync(added);
-        Assert.Empty(ListSearchSnapshot.Read(added[ListSearchFile.FileName]).Candidates);
+        Assert.Empty(Contracts.Cases.CaseFiles.ListSearch.Read(added[Contracts.Cases.CaseFiles.ListSearch.FileName]).Candidates);
     }
 
     [Fact]
@@ -80,7 +79,7 @@ public sealed class ListSearchSnapshotTests : ServiceTestBase
 
         var added = await CaseListSearch.FilesAsync(service, TxtCaseReader.ReadFiles(Case("張文華")).Subject, [], ct);
         await AssertOneVersionAsync(added);
-        Assert.Equal(["DJ:782"], ListSearchSnapshot.Read(added[ListSearchFile.FileName]).Candidates.Select(c => c.ProfileKey.ToString()));
+        Assert.Equal(["DJ:782"], Contracts.Cases.CaseFiles.ListSearch.Read(added[Contracts.Cases.CaseFiles.ListSearch.FileName]).Candidates.Select(c => c.ProfileKey.ToString()));
     }
 
     [Fact]

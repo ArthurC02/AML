@@ -12,7 +12,7 @@ python -I -X utf8 tools/stage-rules/prune.py --selfcheck
 python -I -X utf8 tools/stage-rules/prune.py --dry-run Keyword
 ```
 
-The tool searches all folders under `Stages/` by filename. Each decision list and each source named
+The tool searches all folders under `Stages/` by filename. `RulingText.cs` and each source named
 in `EXTRA` must exist exactly once. The [data pseudonymiser](../data/README.md) finds its surname list independently.
 A missing source stops the tool with its name. An ambiguous name stops it with the matching paths.
 
@@ -34,14 +34,14 @@ Units:
 
 | Unit | Switched off by |
 |---|---|
-| every `StageBasis.X` entry of `RulingReading.Readers` and `LegalStageReading.Transitions` (found in the code) | removing the entry from its list |
-| `UnderInvestigation` (ALLEGED from 偵辦 / 調查) | `ReportRules.Closing` never returns it |
-| `Bystander` (a judgment's non-defendant) | `ReportRules.Bystander` is always false |
-| `Subjectless` (a sentence not naming the person tells their dismissal or indictment) | `ReportForm.Scope` makes only sentences naming them attributable |
+| every `StageBasis.X` answer of `RulingText.Answers` (found in the code) | never giving the answer |
+| `Keyword` (a stage keyword in a clause of a report) | `ReportText.LastKeyword` reads none |
+| `UnderInvestigation` (ALLEGED from 偵辦 / 調查) | `ReportText.Stage` never returns it |
+| `Bystander` (a judgment's non-defendant) | `bystander` in `LegalStageReading.FromNews` is always false |
+| `Subjectless` (a sentence not naming the person tells their dismissal or indictment) | in `ReportText.LastKeyword` only sentences naming them are theirs |
 
-The last three are exact texts in `EXTRA`; when the code changes, a unit whose text no longer occurs once is reported as
+The last four are exact texts in `EXTRA`; when the code changes, a unit whose text no longer occurs once is reported as
 not applying, and `EXTRA` is brought up to date.
 
-A unit off by a patch needs a build per unit. A switch inside the product (the evaluator naming rule codes to leave out
-of the two decision lists) would measure every unit in one build, but it is a hook in `src/` for measurement only, so
+A unit off by a patch needs a build per unit. A switch inside the product (the evaluator naming rule codes to leave out) would measure every unit in one build, but it is a hook in `src/` for measurement only, so
 it is not there.

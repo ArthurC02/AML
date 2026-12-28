@@ -137,10 +137,10 @@ public class NewsDigestTests
         Assert.Equal((offences, categories), (string.Join(",", e.Offences), string.Join(",", e.OffenceCategories)));
     }
 
-    [Fact]
-    public void A_request_says_so_in_the_summary()
-    {
-        var d = Digest("檢方向法院聲請羈押王大明。");
-        Assert.Equal("王大明：聲請羈押（尚未裁定）[S2]。", d.Summary[^1]);
-    }
+    [Theory]
+    [InlineData("檢方向法院聲請羈押王大明。", "聲請羈押（僅聲請，非裁定）")]
+    [InlineData("檢方向法院聲請羈押王大明。法院裁定王大明羈押禁見。", "聲請羈押（僅聲請，非裁定）；羈押")]
+    [InlineData("檢方向法院聲請羈押王大明。王大明另案遭羈押。", "聲請羈押（僅聲請，非裁定）；羈押")]
+    public void A_request_stays_in_the_summary_and_claims_no_outcome(string news, string events) =>
+        Assert.Equal($"王大明：{events}[S2]。", Digest(news).Summary[^1]);
 }

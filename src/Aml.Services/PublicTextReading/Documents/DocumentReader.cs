@@ -13,11 +13,10 @@ public sealed class DocumentReader(StageModels stageModels, INewsModel? newsMode
     public async Task<DocumentReading?> ReadAsync(DocumentRecord document, IReadOnlyList<DefendantRow>? tableRows, ReadingAttempt attempt, CancellationToken ct)
     {
         if (document is not { Text: { } text, FetchedAt: { } fetchedAt }) return null;
-        var reportDate = document.PublishedOnSource == PublicationSource.UpdateDate ? null : document.PublishedOn;
-        var toRead = new DocumentToRead(document.DocumentId, text, tableRows, reportDate, DateOnly.FromDateTime(fetchedAt.UtcDateTime), document.JudgmentId);
+        var toRead = new DocumentToRead(document.DocumentId, text, tableRows, document.ReportedOn(), DateOnly.FromDateTime(fetchedAt.UtcDateTime), document.JudgmentId);
         var found = DocumentReadings.Find(toRead, newsModel);
         var reading = found.Read(await stageModels.AnswerAsync(found.News, ct).ConfigureAwait(false));
-        if (!attempt.Last && DocumentReadings.StageAnswerMissing(reading)) throw new StageAnswerMissingException();
+        if (!attempt.Last && reading.StageAnswerMissing()) throw new StageAnswerMissingException();
         if (pageJudging is null) return reading;
         var judgment = await pageJudging.JudgeAsync(toRead, attempt.Due, ct).ConfigureAwait(false);
         if (!attempt.Last && judgment.Status == PageJudgmentStatus.Unanswered) throw new StageAnswerMissingException();

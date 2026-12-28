@@ -1,4 +1,3 @@
-using Aml.Core.IdentityAdjudication.PairEvidence.Notes;
 using Aml.Core.IdentityAdjudication.PairEvidence.Parameters;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
@@ -14,10 +13,9 @@ namespace Aml.Core.IdentityAdjudication.PairEvidence;
 
 public static class EvidenceBuilder
 {
-    internal static IReadOnlyDictionary<EvidenceGroup, Evidence> Build(CandidatePair pair)
+    internal static ComparedEvidence Build(CandidatePair pair)
     {
         var (subject, profile, news) = (pair.Subject, pair.Profile, pair.Texts.News);
-        pair.Findings.AddRange(StatedAgeCheck.InvalidAges(news));
         Evidence?[] compared =
         [
             AlertPrerequisites.NameEvidence(subject, profile),
@@ -35,31 +33,8 @@ public static class EvidenceBuilder
             NewsStatedCheck.CheckBirthDate(subject, profile, news),
             NewsStatedCheck.CheckGender(subject, profile, news),
         ];
-        return compared.OfType<Evidence>().ToDictionary(v => v.Group);
+        return ComparedEvidence.Of(compared.OfType<Evidence>());
     }
-
-    internal static IReadOnlyDictionary<EvidenceGroup, Evidence> With(this IReadOnlyDictionary<EvidenceGroup, Evidence> evidence, Evidence changed) =>
-        new Dictionary<EvidenceGroup, Evidence>(evidence) { [changed.Group] = changed };
-
-    internal static IReadOnlyList<EvidenceGroup>? MissingKeyFields(SourceProfile profile, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence)
-    {
-        (EvidenceGroup Group, bool OnRecord)[] fields =
-        [
-            (EvidenceGroup.DateOfBirth, profile.DatesOfBirth.Count > 0),
-            (EvidenceGroup.Document, profile.Identifications?.Any(d => d.ComparableNumber(person: true) is not null) == true),
-            (EvidenceGroup.Gender, profile.Gender is not null),
-            (EvidenceGroup.Nationality, profile.StatedCitizenship.Codes.Count > 0),
-        ];
-        List<EvidenceGroup> missing = [.. fields.Where(f => f.OnRecord && evidence[f.Group].Status == ComparisonStatus.SubjectMissing).Select(f => f.Group)];
-        return missing.Count == 0 ? null : missing;
-    }
-
-    internal static IReadOnlyDictionary<EvidenceGroup, Evidence> WithNotesBirth(IReadOnlyDictionary<EvidenceGroup, Evidence> evidence, ScreenedSubject subject, NotesEvents.Event? born) =>
-        born is null ? evidence : evidence.With(evidence[EvidenceGroup.DateOfBirth] with
-        {
-            Detail = ReasonCodes.NotesBirthDateConflict,
-            Note = EvidenceNoteWords.NotesBirth(born, subject.DateOfBirth),
-        });
 
     private static Evidence PairDocumentEvidence(CandidatePair pair)
     {
@@ -111,7 +86,7 @@ public static class EvidenceBuilder
     public static Evidence EmploymentEvidence(ScreenedSubject subject, SourceProfile profile)
     {
         const EvidenceGroup group = EvidenceGroup.Employment;
-        var listed = EmploymentPeriods.Of(profile).Where(e => SourceValues.HasValue(e.Organization)).ToList();
+        var listed = profile.Employments().Where(e => SourceValues.HasValue(e.Organization)).ToList();
         var own = (subject.Employments ?? []).Where(e => SourceValues.HasValue(e.Organization)).ToList();
         if (own.Count == 0) return EmploymentWithoutSubjectEmployer(hasOccupation: subject.Occupation is not null, profileHasEmployment: listed.Count > 0);
         if (listed.Count == 0) return new(group, Direction.Neutral, ComparisonStatus.ProfileMissing);
@@ -119,10 +94,10 @@ public static class EvidenceBuilder
         var sameOrganization = own.SelectMany(_ => listed, (o, l) => (Own: o, Listed: l))
             .Where(x => NameComparison.NameKey(x.Own.Organization, true) == NameComparison.NameKey(x.Listed.Organization, true)).ToList();
         if (sameOrganization.Count == 0) return new(group, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, EvidenceDetails.DifferentOrganization);
-        var overlaps = sameOrganization.Select(x => EmploymentPeriods.Compare(x.Own, x.Listed)).ToList();
-        if (overlaps.Contains(EmploymentPeriods.Overlap.Certain))
+        var overlaps = sameOrganization.Select(x => x.Own.OverlapWith(x.Listed)).ToList();
+        if (overlaps.Contains(PeriodOverlap.Certain))
             return new(group, Direction.Support, ComparisonStatus.Exact, Strength.Medium, EvidenceDetails.SameOrganizationSamePeriod);
-        return overlaps.Contains(EmploymentPeriods.Overlap.Possible)
+        return overlaps.Contains(PeriodOverlap.Possible)
             ? new(group, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, EvidenceDetails.SameOrganizationPossiblePeriod)
             : new(group, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, EvidenceDetails.SameOrganizationNoCommonPeriod);
     }

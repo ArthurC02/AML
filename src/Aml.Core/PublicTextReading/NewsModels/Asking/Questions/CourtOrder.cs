@@ -13,7 +13,7 @@ internal static class CourtOrder
         if (order < 0 && release)
             return [.. Enumerable.Range(0, entities.Count).Where(i => entities[i].IsSuspect && entities[i].Forms.Any(f => sentences.Any(s => AsDefendant(s, f))))];
         return [.. Enumerable.Range(0, entities.Count).Where(i => entities[i].IsSuspect
-            && sentences.Take(Math.Max(order, 0)).Any(s => entities[i].Forms.Any(f => s.Contains(f, StringComparison.Ordinal))))];
+            && sentences.Take(Math.Max(order, 0)).Any(entities[i].WrittenIn))];
     }
 
     private static bool AsDefendant(string s, string form)

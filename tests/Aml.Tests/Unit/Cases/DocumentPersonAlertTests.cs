@@ -91,7 +91,7 @@ public class DocumentPersonAlertTests
         var evidence = alert.Identity.Evidence[EvidenceGroup.StatedAge];
         Assert.Equal(code, evidence.Detail);
         var attached = new NewsItem(null, "詐欺案起訴", "news.example.test", on, text);
-        Assert.Equal(StatedAgeCheck.Check(Subject(), PairTexts.Items(new(Subject(), alert.Profile, [attached])))! with { Sources = null }, evidence with { Sources = null });
+        Assert.Equal(StatedAgeCheck.Check(Subject(), PairTexts.Items(Subject(), alert.Profile, [attached]))! with { Sources = null }, evidence with { Sources = null });
         Assert.Equal(DocumentId.ToString(), Assert.Single(evidence.Sources!));
         Assert.Equal(decision, alert.Identity.Decision);
         Assert.Equal(decision == IdentityDecision.NoMatch ? ReasonCodes.StatedDobConflict : null, alert.Identity.HardConflict);

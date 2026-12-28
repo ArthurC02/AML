@@ -8,7 +8,6 @@ using Aml.Core.PublicTextReading.NewsModels.Corrections;
 using Aml.Core.PublicTextReading.NewsModels.PairedEvidence;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.TextCleaning;
-using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.TaggedEntity;
 
 namespace Aml.Core.PublicTextReading.NewsModels;
 
@@ -44,8 +43,8 @@ public static class NewsModelReading
         var decided = (evidence?.Subjects ?? []).Select(s => (s.Actors, Steps: Guarded(() => new SubjectEvidence(s.Index, s.Actors, evidence!).Decided()))).ToList();
         foreach (var (actors, steps) in decided.Where(d => d.Steps is not null)) PairedEvidenceReading.Settle(best, actors, steps!);
         return new NewsModelReadout(model.Version, roster.Entities.Select((e, i) => new NewsModelEntity(e.Name, e.Forms.Where(f => f != e.Name).ToList(),
-            IsOrganisation(e.Role), Party(e.Role), roster.Profile[i], e.Mentions, best[i].Ordered(),
-            IsOrganisation(e.Role) ? [] : NewsIdentifiers.Read(roster.Text, e.Forms))).ToList());
+            e.Organisation, e.Party, roster.Profile[i], e.Mentions, best[i].Ordered(),
+            e.Organisation ? [] : NewsIdentifiers.Read(roster.Text, e.Forms))).ToList());
     }
 
     private static T? Guarded<T>(Func<T> read) where T : class

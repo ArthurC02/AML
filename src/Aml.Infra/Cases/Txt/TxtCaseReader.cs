@@ -1,8 +1,6 @@
 using System.Text;
 using Aml.Contracts.Cases;
-using Aml.Contracts.PartiesAndLists;
 using Aml.Core.Cases;
-using Aml.Core.Cases.JudgmentLookups;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel.Ids;
@@ -23,21 +21,18 @@ public sealed class TxtCaseReader : ICaseInputFiles
     public const string ProfileIdMismatch = "PROFILE_ID_MISMATCH";
     public const string NotInCaseTable = "NOT_IN_CASE_TABLE";
 
-    private static readonly AnswerFile<ListSearchSnapshot> SearchFile = new(ListSearchFile.FileName, ListSearchFile.IsFile, json => ListSearchSnapshot.Read(json));
-    private static readonly AnswerFile<IReadOnlyList<RequestedDocument>> UrlsFile = new(RequestedDocuments.FileName, RequestedDocuments.IsFile, json => RequestedDocuments.Read(json));
-    private static readonly AnswerFile<JudgmentLookup> LookupFile = new(JudgmentLookupFile.FileName, JudgmentLookupFile.IsFile, json => JudgmentLookupFile.Read(json));
-    private static readonly AnswerFile<LatestSearch> LatestFile = new(LatestSearchFile.FileName, LatestSearchFile.IsFile, json => LatestSearchFile.Read(json));
-    private static readonly Func<string, bool>[] AnswerKinds = [SearchFile.Is, UrlsFile.Is, LookupFile.Is, LatestFile.Is];
+    private static readonly Func<string, bool>[] AnswerKinds =
+        [CaseFiles.ListSearch.IsFile, CaseFiles.RequestedDocuments.IsFile, CaseFiles.JudgmentLookup.IsFile, CaseFiles.LatestSearch.IsFile];
 
     public static CaseInput ReadFiles(IReadOnlyDictionary<string, string> files) =>
         ReadFiles(files.ToDictionary(f => f.Key, f => Encoding.UTF8.GetBytes(f.Value)));
 
     public static CaseInput ReadFiles(IReadOnlyDictionary<string, byte[]> files)
     {
-        var retrieved = SearchFile.In(files);
-        var requested = UrlsFile.In(files);
-        var lookup = LookupFile.In(files);
-        var latest = LatestFile.In(files);
+        var retrieved = Given(CaseFiles.ListSearch, files);
+        var requested = Given(CaseFiles.RequestedDocuments, files);
+        var lookup = Given(CaseFiles.JudgmentLookup, files);
+        var latest = Given(CaseFiles.LatestSearch, files);
         var input = ReadExport(CaseExport.Of(files.Where(f => !IsGiven(f.Key)).Select(f => (ProfileFileNames.LastSegment(f.Key), f.Value))),
             retrieved?.Candidates.Select(c => c.ProfileId) ?? []);
         if (!files.Keys.Any(IsGiven)) return input;
@@ -69,11 +64,8 @@ public sealed class TxtCaseReader : ICaseInputFiles
         return hashes;
     }
 
-    private sealed record AnswerFile<T>(string Name, Func<string, bool> Is, Func<string, T> Read) where T : class
-    {
-        public T? In(IReadOnlyDictionary<string, byte[]> files) =>
-            files.FirstOrDefault(f => Is(f.Key)).Value is { } content ? CaseExport.ReadOrMalformed(Name, () => Read(Encoding.UTF8.GetString(content))) : null;
-    }
+    private static T? Given<T>(CaseFile<T> kind, IReadOnlyDictionary<string, byte[]> files) where T : class =>
+        files.FirstOrDefault(f => kind.IsFile(f.Key)).Value is { } content ? CaseExport.ReadOrMalformed(kind.FileName, () => kind.Read(Encoding.UTF8.GetString(content))) : null;
 
     private static bool IsGiven(string name) => DocumentSnapshots.IsFile(name) || AnswerKinds.Any(kind => kind(name));
 

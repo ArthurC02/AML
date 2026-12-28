@@ -133,7 +133,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         files[FileName("751")] = Profile("751", ["張文華"], [], dob: "1980");
 
         var added = await CaseListSearch.FilesAsync(_listService, TxtCaseReader.ReadFiles(files).Subject, files.Keys, ct);
-        Assert.Equal([ListSearchFile.FileName, FileName("752")], added.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal([Contracts.Cases.CaseFiles.ListSearch.FileName, FileName("752")], added.Keys.Order(StringComparer.Ordinal));
     }
 
     [Fact]

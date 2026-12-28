@@ -6,7 +6,7 @@ How a Case is created, analysed, served, batched and stored. What a Case is, and
 
 ### Case lifecycle
 
-[Case states](../domain/case-and-explanation.md#case-states) and complete and incomplete [revisions](../domain/case-and-explanation.md#revisions): `CaseRecord.Accept` gives the Case after an analysis, its status recomputed with the rules of the [hard conflict gate](identity-adjudication.md#hard-conflict-gate), the [match weight](identity-adjudication.md#calibration-weight) and the pages the Case named (`RequestedDocuments.NotRead`) for `CLOSED`; `CaseAnalysis.IsComplete` tells a complete analysis by its Case result (`CaseAnalysis.CaseResult`). A `CaseRecord` in a state those rules exclude is not built. Queued, running and failed work is the job's status ([durable batch execution](#durable-batch-execution)).
+[Case states](../domain/case-and-explanation.md#case-states) and complete and incomplete [revisions](../domain/case-and-explanation.md#revisions): `CaseRecord.Accept` gives the Case after an analysis, its status recomputed with the rules of the [hard conflict gate](identity-adjudication.md#hard-conflict-gate), the [match weight](identity-adjudication.md#calibration-weight) and the pages the Case named (`CaseAnalysis.DocumentsNotRead`) for `CLOSED`; `CaseAnalysis.IsComplete` tells a complete analysis by its Case result (`CaseAnalysis.CaseResult`). A `CaseRecord` in a state those rules exclude is not built. Queued, running and failed work is the job's status ([durable batch execution](#durable-batch-execution)).
 
 ### Version model
 

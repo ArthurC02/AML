@@ -2547,7 +2547,7 @@
                             ]
                           },
                           "certainty": {
-                            "description": "STATED：報導陳述；NEGATED：否定或遭駁回；HEDGED：推測、條件或疑問；REQUESTED：已聲請、尚未裁定",
+                            "description": "STATED：報導陳述；NEGATED：否定或遭駁回；HEDGED：推測、條件或疑問；REQUESTED：僅聲請、非裁定，裁定另列為事件",
                             "enum": [
                               "STATED",
                               "NEGATED",

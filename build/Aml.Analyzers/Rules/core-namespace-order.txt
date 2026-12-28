@@ -16,7 +16,6 @@ PartiesAndLists.NameStatistics
 PublicTextReading.Sentences
 PublicTextReading.Stages
 PublicTextReading.Stages.Wording
-PublicTextReading.Stages.Forms
 PublicTextReading.Stages.Rules
 PublicTextReading.Stages.Vote
 PublicTextReading.Stages.SecondLooks

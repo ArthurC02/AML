@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Aml.Api.IdentityAdjudication;
+using Aml.Contracts.Cases;
 using Aml.Core.Cases;
 using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.IdentityAdjudication.MatchWeights;
@@ -161,7 +162,7 @@ internal static class BankAgreement
         private IOException? ReadFile(string path, Dictionary<string, byte[]> files)
         {
             var filename = Path.GetFileName(path);
-            if (DocumentSnapshots.IsFile(filename) || ListSearchFile.IsFile(filename))
+            if (DocumentSnapshots.IsFile(filename) || CaseFiles.ListSearch.IsFile(filename))
             {
                 counts.Add("files/skipped");
                 return null;

@@ -1,5 +1,5 @@
 using Aml.Core.PublicTextReading.Sentences;
-using Aml.Core.PublicTextReading.Stages.Forms;
+using Aml.Core.PublicTextReading.Stages.Rules;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.TextCleaning;
 using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.TaggedEntity;
@@ -38,7 +38,7 @@ internal static class EventQuestions
 
     private static readonly System.Text.RegularExpressions.Regex ClosingFormula = new("(?:判決|裁定)如主文[。．.]?$");
 
-    internal static bool IsRelease(List<string> sentences) => RulingForm.IsCourtRelease(string.Join('\n', sentences.Take(ReleaseHeadSentences)));
+    internal static bool IsRelease(List<string> sentences) => RulingText.IsCourtRelease(string.Join('\n', sentences.Take(ReleaseHeadSentences)));
 
     internal static IEnumerable<Question> Asked(List<string> sentences, IReadOnlyList<TaggedEntity> entities, bool release)
     {

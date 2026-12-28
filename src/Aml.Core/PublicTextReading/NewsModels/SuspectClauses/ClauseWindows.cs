@@ -15,7 +15,6 @@ internal static class ClauseWindows
 
     internal static readonly Regex Cut = new(@"另案|他案|本案|本件|本次|這次|至於|另因|另涉|[；;。！？]");
     internal static readonly Regex Hint = new(@"偵|查|辦|案|嫌|捕|獲|扣|押|審|訊|傳|問|送|判|訴|保|釋|罰|裁|刑|搜|沒收|通緝|收監|拘|約談|移交|到案|具結");
-    internal static readonly Regex Past = new(@"前科|前案|他案|另案|刑滿|服刑|出獄|累犯|假釋|曾犯|曾因|曾遭|曾經|曾被|前曾|先前曾");
 
     private sealed record NamedSentence(int Index, string Text, List<PersonSpan> Hits);
 
@@ -62,8 +61,6 @@ internal static class ClauseWindows
         if (!(prev.All(t => t.Person == last.Person) && before.Text.Length - last.Start <= MaxCarriedTail)) return [];
         return [new ClauseWindow(last.Person, sentence.Index, last.Form, before.Text[last.Start..] + "\n" + s, Solo: true, Local: false, Types(s))];
     }
-
-    internal static bool Cue(ClauseWindow v, EventLabel label) => label.IsPrior ? Past.IsMatch(v.Span) : v.Types.Contains(label.Kind);
 
     private static HashSet<string> Types(string s) => EventTriggers.Placed(s).Select(z => z.Type.ToString()).ToHashSet();
 }

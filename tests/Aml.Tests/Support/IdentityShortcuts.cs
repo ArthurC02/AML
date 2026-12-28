@@ -3,6 +3,7 @@ using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.HardConflicts;
 using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.IdentityAdjudication.PairEvidence;
+using Aml.Core.IdentityAdjudication.PairEvidence.Notes;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
@@ -24,7 +25,7 @@ internal static class IdentityShortcuts
             IdentityDecisionPolicy.Decide(s, p, news is null ? [] : [news], asOf);
 
         public static IdentityResult Decide(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, DateOnly? asOf = null, IdentityRules? rules = null) =>
-            IdentityDecisionPolicy.Decide(new ScreenedPair(s, p, news, asOf), rules ?? IdentityRules.Default);
+            IdentityDecisionPolicy.Decide(new ScreenedPair(s, p, news, asOf ?? TestDates.AsOf), rules ?? IdentityRules.Default);
     }
 
     extension(DecisionContrast)
@@ -32,10 +33,15 @@ internal static class IdentityShortcuts
         public static IReadOnlyList<WouldChangeIf> Of(IdentityResult r, ScreenedPair pair) => DecisionContrast.Of(r, pair, IdentityRules.Default);
     }
 
+    extension(NotesEvents)
+    {
+        public static NotesEvents.Reading? Read(ProfileNotes notes, IReadOnlyList<string> latinNames) => NotesEvents.Read(notes, latinNames, TestDates.AsOf);
+    }
+
     extension(CandidatePair)
     {
         public static CandidatePair Of(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, DateOnly? asOf = null) =>
-            CandidatePair.Of(new ScreenedPair(s, p, news, asOf));
+            CandidatePair.Of(new ScreenedPair(s, p, news, asOf ?? TestDates.AsOf));
     }
 
     extension(EvidenceBuilder)
@@ -47,19 +53,22 @@ internal static class IdentityShortcuts
             EvidenceBuilder.TemporalEvidence(CandidatePair.Of(s, p, news));
     }
 
+    extension(PairTexts)
+    {
+        public static IReadOnlyList<ReadItem> Items(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news) =>
+            PairTexts.Items(new ScreenedPair(s, p, news, TestDates.AsOf), findings: []);
+    }
+
     extension(HardConflictGate)
     {
-        public static string? Check(ScreenedSubject s, SourceProfile p, NewsItem? news = null)
-        {
-            var pair = CandidatePair.Of(s, p, news is null ? [] : [news]);
-            return HardConflictGate.Check(pair, EvidenceBuilder.Build(pair));
-        }
+        public static string? Check(ScreenedSubject s, SourceProfile p, NewsItem? news = null) =>
+            new HardConflictGate(ComparedPair.Of(CandidatePair.Of(s, p, news is null ? [] : [news]))).Check();
     }
 
     extension(TemporalConsistency)
     {
         public static TemporalConsistency.DocumentAge? ImplausibleAgeAtDocument(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news) =>
-            TemporalConsistency.ImplausibleAgeAtDocument(s, p, PairTexts.Items(new ScreenedPair(s, p, news)));
+            TemporalConsistency.ImplausibleAgeAtDocument(s, p, PairTexts.Items(s, p, news));
 
         public static TemporalConsistency.NotesAge? ImplausibleAgeInNotes(ScreenedSubject s, SourceProfile p) =>
             TemporalConsistency.ImplausibleAgeInNotes(s, p, CandidatePair.Of(s, p, []).Texts.Notes);
@@ -68,7 +77,7 @@ internal static class IdentityShortcuts
     extension(FellegiSunter)
     {
         public static MatchWeight Weigh(IReadOnlyDictionary<EvidenceGroup, Evidence> evidence, ScreenedSubject s, SourceProfile p, IdentityRules? rules = null) =>
-            FellegiSunter.Weigh(evidence, new ScreenedPair(s, p, []), rules ?? IdentityRules.Default);
+            FellegiSunter.Weigh(evidence, new ScreenedPair(s, p, [], TestDates.AsOf), rules ?? IdentityRules.Default);
 
         public static IReadOnlyList<string> Levels(IReadOnlyDictionary<EvidenceGroup, Evidence> evidence, ScreenedSubject s, SourceProfile p,
             FellegiSunterParameters? parameters = null) =>

@@ -92,10 +92,10 @@ public class InsufficientDataTests
     [Fact]
     public void Filling_in_the_field_is_a_change_of_the_pairs_reasons_and_the_same_input_again_is_none()
     {
-        static IReadOnlyList<PairSnapshot> Analyzed(string input) => RevisionChanges.Snapshot(CaseAnalyzer.Analyze(Case(input), new DateOnly(2026, 12, 22)));
+        static CaseAnalysis Analyzed(string input) => CaseAnalyzer.Analyze(Case(input), new DateOnly(2026, 12, 22));
 
-        Assert.Empty(RevisionChanges.Compare(Analyzed("gender"), Analyzed("gender"), []));
-        var change = Assert.Single(RevisionChanges.Compare(Analyzed("gender"), Analyzed("complete"), []));
+        Assert.Empty(RevisionChanges.Compare(Analyzed("gender"), Analyzed("gender")));
+        var change = Assert.Single(RevisionChanges.Compare(Analyzed("gender"), Analyzed("complete")));
 
         Assert.Equal(PairChangeKind.ReasonsChanged, change.Kind);
         Assert.Contains("SUBJECT_KEY_DATA_MISSING", change.From, StringComparison.Ordinal);

@@ -66,8 +66,8 @@ internal sealed class SentenceMarks
     private static Dictionary<int, int> Marks(string s)
     {
         var marks = new Dictionary<int, int>();
-        foreach (var (kind, match) in EventTriggers.Placed(s).Where(t => Array.IndexOf(Kinds, t.Type.ToString()) >= 0))
-            marks[match.Index] = FirstKind + Array.IndexOf(Kinds, kind.ToString());
+        foreach (var trigger in EventTriggers.Placed(s).Where(t => Array.IndexOf(Kinds, t.Type.ToString()) >= 0))
+            marks[trigger.At] = FirstKind + Array.IndexOf(Kinds, trigger.Type.ToString());
         foreach (var m in Words.Matches(s).Where(m => Code(m) > 0)) marks[m.Index] = Code(m);
         return marks;
     }

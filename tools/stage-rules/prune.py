@@ -13,7 +13,7 @@ from stage_sources import STAGE, source
 
 REPO = str(Path(__file__).resolve().parents[2])
 DEV = ["dev", "dev2", "v9", "accept", "accept3", "accept4"]
-ENTRY = re.compile(r"new\(StageBasis\.(\w+), [\w.]+\),?\s*")
+ENTRY = re.compile(r"yield return \(StageBasis\.(\w+), [^;]+\);\s*")
 USAGE = (
     "usage: prune.py <llm answers report> <llm answers court> [only=X,Y] [onnx=<dir>] [sets=<dir>]\n"
     "       prune.py --selfcheck\n"
@@ -29,20 +29,25 @@ COPY_FILES = (
     "THIRD-PARTY-NOTICES.md",
 )
 EXTRA = {
+    "Keyword": (
+        "ReportText.cs",
+        "(theirs ? Keyword(clause, own) : null)",
+        "(theirs && clause is null ? Keyword(clause, own) : null)",
+    ),
     "UnderInvestigation": (
-        "ReportRules.cs",
-        "last.Stage == LegalStage.Unknown && onSuspicion && SentenceText.ContainsAny(news, StageGlossary.Investigation)",
-        "false",
+        "ReportText.cs",
+        "!bystander && UnderInvestigation()",
+        "news is null && UnderInvestigation()",
     ),
     "Bystander": (
-        "ReportRules.cs",
-        "internal static bool Bystander(RulingResult ruling) => ruling.Judgment && !ruling.Defendant;",
-        "internal static bool Bystander(RulingResult ruling) => false;",
+        "LegalStageReading.cs",
+        "var bystander = ruling is { Defendant: false };",
+        "var bystander = false;",
     ),
     "Subjectless": (
-        "ReportForm.cs",
-        "return new(sentence, own, own || !bystander, bystander);",
-        "return new(sentence, own, own, bystander);",
+        "ReportText.cs",
+        "(!bystander || (own && mine))",
+        "own && (!bystander || mine)",
     ),
 }
 
@@ -54,13 +59,13 @@ class Patch(NamedTuple):
 
 
 def units(copy):
-    required = {"LegalStageReading.cs", "RulingReading.cs"} | {f for f, _, _ in EXTRA.values()}
+    required = {"RulingText.cs"} | {f for f, _, _ in EXTRA.values()}
     paths = {f: source(copy, f) for f in sorted(required)}
     files = sorted((p for p in (Path(copy) / STAGE).rglob("*.cs") if p.is_file()), key=lambda p: p.name)
     found = {}
     for path, m in ((p, m) for p in files for m in ENTRY.finditer(p.read_bytes().decode("utf-8"))):
         paths.setdefault(path.name, source(copy, path.name))
-        found[m.group(1)] = Patch(path, m.group(0), "")
+        found[m.group(1)] = Patch(path, m.group(0), "if (subjects is null) " + m.group(0))
     for unit, (f, old, new) in EXTRA.items():
         found[unit] = Patch(paths[f], old, new)
     return found
@@ -139,9 +144,8 @@ def _check_temp_tree(tmp, expected):
         shutil.copyfile(path, folder / path.name)
     assert [(k, p.path.name, p.old, p.new) for k, p in units(tmp).items()] == expected
     moves = (
-        ("ReportForm.cs", "Forms"),
-        ("ReportRules.cs", "Rules"),
-        ("RulingReading.cs", "Rules"),
+        ("ReportText.cs", "Rules"),
+        ("RulingText.cs", "Rules"),
         ("LegalStageReading.cs", "Rules"),
     )
     for name, sub in moves:
@@ -152,12 +156,12 @@ def _check_temp_tree(tmp, expected):
         original = apply(patch)
         assert original is not None, unit
         patch.path.write_bytes(original.encode("utf-8"))
-    form, other = folder / "Forms/ReportForm.cs", folder / "ReportForm.cs"
-    shutil.copyfile(form, other)
-    _expect_error(tmp, "ambiguous", form, other)
+    report_text, other = folder / "Rules/ReportText.cs", folder / "ReportText.cs"
+    shutil.copyfile(report_text, other)
+    _expect_error(tmp, "ambiguous", report_text, other)
     other.unlink()
-    form.unlink()
-    _expect_error(tmp, "missing", "ReportForm.cs")
+    report_text.unlink()
+    _expect_error(tmp, "missing", "ReportText.cs")
 
 
 def selfcheck():
@@ -169,9 +173,9 @@ def selfcheck():
     assert falls((10, 0, 10, 10), (10, 0, 11, 10)) and falls((10, 0, 10, 9), (10, 0, 9, 8))
     assert not falls((10, 0, 10, 9), (10, 0, 9, 9)) and not falls((10, 0, 5, 5), (10, 0, 0, 0))
     m = ENTRY.findall(
-        "[ new(StageBasis.Keyword, ReportRules.KeywordStage), new(StageBasis.MadeUp, ReportRules.MadeUpStage), ]"
+        "yield return (StageBasis.OrderUnderHeading, Outcome(Order)); yield return (StageBasis.MadeUp, Release ? MadeUp() : null);"
     )
-    assert m == ["Keyword", "MadeUp"], m
+    assert m == ["OrderUnderHeading", "MadeUp"], m
     base = dict.fromkeys(DEV, (10, 4, 8, 7))
     assert verdict(base, dict(base)) == "no effect" and verdict(base, {**base, "v9": (10, 3, 8, 7)}) == "may go"
     assert (

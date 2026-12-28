@@ -39,6 +39,9 @@ public sealed record PartyIdentification(
         IdentificationType is not { IsNone: false } type || person && type.IsEntity || !type.IsImo && ComparedCountry() is null
             ? null : IdentificationNumbers.ComparableKey(Number, type.Code);
 
+    internal TaiwanNationalId? NationalId() =>
+        IdentificationType.IsNationalId && ComparedCountry() == CountryCode.Taiwan ? TaiwanNationalId.Read(IdentificationNumbers.ComparableKey(Number, Type)) : null;
+
     internal string? IdentificationKey() =>
         ComparableNumber(person: false) is { } number ? $"{IdentificationType.Code}|{KeyCountry()}|{number}" : null;
 

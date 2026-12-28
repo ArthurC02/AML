@@ -1,7 +1,6 @@
 using Aml.Core.Cases;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
@@ -102,7 +101,7 @@ internal static partial class OpenData
     private static Trial Check(Query trial, SourceProfile target, ProfileIndex index, DateOnly? date)
     {
         var subject = trial.Subject;
-        var candidates = index.Candidates(subject.Names, IdentityDecisionPolicy.SearchIdentifications(subject), organisations: subject.IsEntity);
+        var candidates = index.Candidates(subject.Names, subject.AllIdentifications(), organisations: subject.IsEntity);
         var top = index.Search(subject.Names[0], 10);
         var id = target.ProfileKey.Id;
         var input = new CaseInput(subject, [new(subject.Names[0], id, null)], new Dictionary<ProfileId, SourceProfile> { [id] = target },

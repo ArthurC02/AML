@@ -1,16 +1,15 @@
 using System.ComponentModel;
 using Aml.Core.Cases.Assessment;
-using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.JudgmentLookups;
 using Aml.Core.PartiesAndLists.Retrieval;
-using Aml.Core.PublicTextReading.Stages.Vote;
+using Aml.Core.Search;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.Cases;
 
 public sealed record CaseAnalysis(
-    [property: Description("每筆名單一個警示")] IReadOnlyList<AlertResult> Alerts,
+    [property: Description("每筆名單一個警示")] IReadOnlyList<Alert> Alerts,
     [property: Description("缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵；有任何一筆時 revision 不完整")] IReadOnlyList<ProfileKey> NotEvaluatedProfiles,
     [property: Description("自輸入檔讀入的舊決定，從不成為系統判斷")] IReadOnlyList<ImportedDecision> ImportedDecisions,
     [property: Description("分析所用的網頁與裁判書：每份文件每個人與受檢對象姓名的比對，候選人與非候選人都列出；都沒有時省略")] IReadOnlyList<DocumentScreening>? Documents = null,
@@ -31,10 +30,9 @@ public sealed record CaseAnalysis(
 
     public bool IsComplete() => CaseResult() != ScreeningAssessment.NotEvaluated;
 
-    public bool LeavesNothingToReview() =>
-        CaseResult() is ScreeningAssessment.NoHit or ScreeningAssessment.NotApplicable
-        && Alerts.Where(alert => alert.PairResult == ScreeningAssessment.NoHit).All(alert => alert.Identity.IsExcludedByAutomaticRule()) && Cases.RequestedDocuments.NotRead(RequestedDocuments) == 0;
+    public int DocumentsNotRead() => (RequestedDocuments ?? []).Count(document => document.Use != DocumentOutcome.Pinned);
 
-    public bool StageAnswerMissing() =>
-        Alerts.Any(alert => alert.Conditions.Any(c => c.Status != ConditionStatus.NotHit && c.Basis != ConditionBasis.DocumentReading && c.ReasonCodes.Contains(StageVote.ReaderNoAnswer)));
+    public bool LeavesNothingToReview() => IsComplete() && Alerts.All(alert => alert.LeavesNothingToReview()) && DocumentsNotRead() == 0;
+
+    public bool StageAnswerMissing() => Alerts.Any(alert => alert.StageAnswerMissing());
 }

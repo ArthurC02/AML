@@ -86,5 +86,5 @@ public class FormerPepTests
         }, Condition(ListType.Rca)));
 
     private static IReadOnlyList<string> PendingVerifications(SourceProfile p, params SourceCondition[] conditions) =>
-        DispositionPolicy.Recommend(new(Subject("TW"), p, conditions, HasNews: false), Identity(), TestDates.AsOf).PendingVerifications;
+        DispositionPolicy.Recommend(new(Subject("TW"), p, [], TestDates.AsOf), conditions, Identity()).PendingVerifications;
 }

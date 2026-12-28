@@ -58,8 +58,8 @@ path argument (`dump=`, `stageout=`, `rowdump=`, `fpout=`, `fnout=`) and `net-id
 pair and caches as absolute paths. Run `--help` for the console syntax. Modes include `e2e` (what `e2e.sh` runs), `profile` (each labelled suspect in turn as the
 Profile person), `stage` (the rules' legal stage against the annotated one; `stageout=sg-<set>-r17.tsv` writes the rows
 `tools/stage-model/score.py` reads), `idents`, `stated`, `frag`, `tagcache`, `ids`, `evids`, `rowdump=`, `bench`, `read`.
-The `stage` diagnostic calls every ruling rule to count disagreements. Keep its
-trace in the same order as `RulingReading`, which stops at the first answer.
+The `stage` diagnostic takes every answer of `RulingText.Answers` to count disagreements;
+the reading itself stops at the first.
 In `e2e` mode, `identities=<file>` writes entity roles, hashed name forms, scoring IDs and event offsets and probabilities as JSONL.
 To score a frozen annotation revision, add `profile-members min=0.4 dump=profile.tsv` to the evaluator's `profile`
 mode and pass that TSV with `--profile` to `score_role_event.py` alongside the same pair's strict `.pv` dump.

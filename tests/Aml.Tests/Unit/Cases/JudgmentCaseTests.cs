@@ -25,7 +25,7 @@ public class JudgmentCaseTests
     {
         var files = ListSearchFiles.Case(Name);
         files[DocumentSnapshots.JudgmentFileName(judgment.DocumentId)] = DocumentSnapshots.Write(judgment);
-        if (lookup is not null) files[JudgmentLookupFile.FileName] = JudgmentLookupFile.Write(lookup);
+        if (lookup is not null) files[CaseFiles.JudgmentLookup.FileName] = CaseFiles.JudgmentLookup.Write(lookup);
         return TxtCaseReader.ReadFiles(files);
     }
 
@@ -77,8 +77,8 @@ public class JudgmentCaseTests
     public void A_broken_lookup_file_is_a_malformed_input_and_not_an_absent_lookup()
     {
         var files = ListSearchFiles.Case(Name);
-        files[JudgmentLookupFile.FileName] = "{";
+        files[CaseFiles.JudgmentLookup.FileName] = "{";
 
-        Assert.Equal(JudgmentLookupFile.FileName, Assert.Throws<CaseInputException>(() => TxtCaseReader.ReadFiles(files)).File);
+        Assert.Equal(CaseFiles.JudgmentLookup.FileName, Assert.Throws<CaseInputException>(() => TxtCaseReader.ReadFiles(files)).File);
     }
 }

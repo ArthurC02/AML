@@ -1,8 +1,6 @@
 using Aml.Core.IdentityAdjudication.DirectMatches;
-using Aml.Core.IdentityAdjudication.HardConflicts;
 using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.IdentityAdjudication.PairEvidence;
-using Aml.Core.IdentityAdjudication.PairEvidence.PairDates;
 using Aml.Core.IdentityAdjudication.PairEvidence.Parameters;
 using Aml.Core.IdentityAdjudication.Stage3;
 using Aml.Core.PartiesAndLists.Parties;
@@ -20,11 +18,9 @@ internal static class DecisionContrast
         var dob = r.Evidence.GetValueOrDefault(EvidenceGroup.DateOfBirth);
         if (dob?.AgreesWithOneOfScatteredDates() == true) return [];
 
-        var real = RealDates.Keep(supplied);
-        if (BirthDateComparison.AreScattered(real.Profile)) return [];
-        var decided = new DecidedPair(r, real, NationalIdComparison.CompareNationalIds(real.Subject, real.Profile), rules);
-        List<WouldChangeIf?> changes =
-            [decided.UnderAgreeingDocument(), decided.UnderConflictingDocument(NationalIdComparison.NationalIdConflictWouldApply(real.Subject, real.Profile))];
+        var decided = new DecidedPair(r, CandidatePair.WithoutTexts(supplied), rules);
+        if (BirthDateComparison.AreScattered(decided.Pair.Profile)) return [];
+        List<WouldChangeIf?> changes = [decided.UnderAgreeingDocument(), decided.UnderConflictingDocument()];
         if (dob?.Status != ComparisonStatus.Exact)
             changes.AddRange([decided.UnderAgreeingBirth(AssumedBirth(supplied)), BirthApart.Gives(IdentityBasis.ExcludedByGate, BirthApart.Evidence.Detail!)]);
         return [.. changes.OfType<WouldChangeIf>()];
@@ -77,13 +73,14 @@ internal static class DecisionContrast
         };
     }
 
-    private sealed record DecidedPair(IdentityResult Result, RealDates.Pair Real, NationalIds Ids, IdentityRules Rules)
+    private sealed record DecidedPair(IdentityResult Result, CandidatePair Pair, IdentityRules Rules)
     {
-        private ScreenedSubject Subject => Real.Subject;
+        private ScreenedSubject Subject => Pair.Subject;
 
-        private SourceProfile Profile => Real.Profile;
+        private SourceProfile Profile => Pair.Profile;
 
-        private Dictionary<EvidenceGroup, Evidence> EvidenceUnder(AssumedEvidence a) => new(Result.Evidence) { [a.Evidence.Group] = a.Evidence };
+        private ComparedPair Under(AssumedEvidence a) =>
+            new(Pair, ComparedEvidence.Of(Result.Evidence.Values).With(a.Evidence), [.. Result.ReasonCodes.Where(CandidatePair.IsNotesGap)]);
 
         public WouldChangeIf? UnderAgreeingBirth(ScreenedPair assumed)
         {
@@ -92,11 +89,11 @@ internal static class DecisionContrast
                 : BirthAgrees.Gives(would.Basis(), would.ReasonCodes[0], would.Stage3Row);
         }
 
-        public WouldChangeIf? UnderConflictingDocument(bool nationalIdsConflict)
+        public WouldChangeIf? UnderConflictingDocument()
         {
-            if (Ids.SharesNumber) return null;
-            if (!nationalIdsConflict) return AtStage3(DocumentDiffers);
-            return HardConflictGate.SourceQualityConcern(Profile, EvidenceUnder(DocumentDiffers), ReasonCodes.NationalIdConflict)
+            if (Pair.Ids.SharesNumber) return null;
+            if (!NationalIds.AnotherNumberWouldConflict(Subject, Profile)) return AtStage3(DocumentDiffers);
+            return Profile.IsSuspect() || Under(DocumentDiffers).Evidence.HasStrongSupport()
                 ? DocumentDiffers.Says(IdentityDecision.Review, ReasonCodes.NationalIdConflict, ContrastWords.NationalIdConflictDowngraded)
                 : DocumentDiffers.Says(IdentityDecision.NoMatch, ReasonCodes.NationalIdConflict, ContrastWords.NationalIdConflict);
         }
@@ -104,29 +101,22 @@ internal static class DecisionContrast
         public WouldChangeIf? UnderAgreeingDocument()
         {
             if (Subject.Identification is { } held && !held.IdentificationType.IsPersonUnique) return null;
-            if (Subject.Identification is { } own && NationalIdComparison.CompareNationalIds(Subject, Profile with { Identifications = [.. Profile.Identifications ?? [], own] }).Suspect)
+            if (Subject.Identification is { } own && NationalIds.Of(Subject, Profile with { Identifications = [.. Profile.Identifications ?? [], own] }).Suspect)
                 return DocumentAgrees.Says(IdentityDecision.Review, ReasonCodes.SourceQualityDowngrade, ContrastWords.SourceQualityDowngraded);
-            var e = EvidenceUnder(DocumentAgrees);
-            if (!Subject.IsEntity && DirectDocumentMatch.Holds(Profile, e) && !Result.ReasonCodes.Contains(ReasonCodes.SourceQualityDowngrade)
-                && DirectDocumentMatch.Against(e, CodesWithRecorded()).Count == 0) return DocumentAgrees.Gives(IdentityBasis.DirectDocument);
-            return DirectDocumentBirthMatch.Holds(Real, e, CodesWithRecorded()) ? DocumentAgrees.Gives(IdentityBasis.DirectDocumentBirth) : AtStage3(DocumentAgrees);
+            var pair = Under(DocumentAgrees);
+            if (!Pair.Ids.Suspect && DirectDocumentMatch.Holds(pair)) return DocumentAgrees.Gives(IdentityBasis.DirectDocument);
+            return DirectDocumentBirthMatch.Holds(pair) ? DocumentAgrees.Gives(IdentityBasis.DirectDocumentBirth) : AtStage3(DocumentAgrees);
         }
 
         private WouldChangeIf AtStage3(AssumedEvidence a)
         {
-            var e = EvidenceUnder(a);
-            var outcome = Stage3Table.Row(e);
-            var weighed = Subject.IsEntity ? null : new WeighedPair(FellegiSunter.Weigh(e, Real.Kept, Rules), e, Profile, Ids.Suspect, Rules.MatchWeight);
-            var birthRefused = DirectNameBirthMatch.RestsOnFirstOfJanuary(Subject, e.GetValueOrDefault(EvidenceGroup.DateOfBirth));
-            if (weighed is not null && !birthRefused && MatchByWeight.Holds(weighed, CodesWithRecorded()))
-                return a.Gives(IdentityBasis.MatchByWeight);
-            if (weighed is not null && NoMatchByWeight.Holds(weighed) && !NoMatchByWeight.NegativesRestOnOneDocument(weighed))
-                return a.Gives(IdentityBasis.NoMatchByWeight, ReasonCodes.FsWeightNoMatch, outcome.Row);
-            return a.Gives(IdentityBasis.Stage3, outcome.Code, outcome.Row);
+            var pair = Under(a);
+            var outcome = Stage3Table.Row(pair);
+            var stage3 = a.Gives(IdentityBasis.Stage3, outcome.Code, outcome.Row);
+            if (Subject.IsEntity) return stage3;
+            var weighed = WeighedPair.Of(pair, Rules);
+            if (weighed.MatchHolds() && !DirectNameBirthMatch.RestsOnFirstOfJanuary(pair)) return a.Gives(IdentityBasis.MatchByWeight);
+            return weighed.NoMatchHolds() ? a.Gives(IdentityBasis.NoMatchByWeight, ReasonCodes.FsWeightNoMatch, outcome.Row) : stage3;
         }
-
-        private IReadOnlyList<string> CodesWithRecorded() =>
-            HardConflictGate.DeathBeforeAccountOpening(Subject, Profile) && !Result.RecordsDeathBeforeAccountOpening()
-                ? [.. Result.ReasonCodes, ReasonCodes.DeathBeforeAccountOpening] : Result.ReasonCodes;
     }
 }

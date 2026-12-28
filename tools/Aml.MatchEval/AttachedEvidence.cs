@@ -1,5 +1,4 @@
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
@@ -56,7 +55,7 @@ internal static partial class CaseLoad
     private static string DocLevel(ScreenedSubject s, SourceProfile profile)
     {
         bool agrees = false, differs = false;
-        foreach (var (own, other) in IdentityDecisionPolicy.SearchIdentifications(s)
+        foreach (var (own, other) in s.AllIdentifications()
             .SelectMany(o => (profile.Identifications ?? []).Select(p => (o, p))))
         {
             if (own.IssuingCountryAmbiguous || other.IssuingCountryAmbiguous || !own.IsComparableWith(other, person: false) ||

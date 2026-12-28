@@ -32,7 +32,24 @@ public sealed record ScreenedSubject(
     private static readonly HashSet<string> LegalAllowedLatinWords =
         ["private", "public", "domestic", "foreign", "local", "resident", "customer", "client", "account", "kyc", "a", "an", "the"];
 
+    private const string TaxFieldLabel = "稅號/統一編號";
+
     internal StatedCountries StatedNationalities => new(Nationalities, Findings, FieldLabels.Nationality);
+
+    public IReadOnlyList<PartyIdentification> AllIdentifications() =>
+        [.. new[] { Identification, IsEntity ? TaxRegistration() : null }.OfType<PartyIdentification>()];
+
+    private PartyIdentification? TaxRegistration() =>
+        TaxId is null ? null : new PartyIdentification(IdentificationType.RegistrationNumber, TaxId, TaxJurisdiction()?.Alpha2) { TypeAsWritten = TaxFieldLabel };
+
+    private CountryCode? TaxJurisdiction()
+    {
+        var stated = StatedNationalities;
+        var countries = stated.Codes;
+        if (countries.Contains(CountryCode.Taiwan) || countries.Count == 0) return CountryCode.Taiwan;
+        var allRead = stated.ReadWhole && !Findings.Any(f => f.Is(SharedKernel.Findings.PlaceholderText, stated.Field));
+        return allRead && countries.Count == 1 ? countries.First() : null;
+    }
 
     public bool IsEntity => IsEntityType(PartyType);
 

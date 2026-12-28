@@ -51,7 +51,7 @@ internal static class NewsDocumentsEndpoints
         var underJob = local is null ? null : await local.GetAsync(id, ct);
         var document = local is null ? await service.GetAsync(id, ct) : underJob?.Record;
         if (document is null) return TypedResults.NotFound();
-        return TypedResults.Ok(new ReceivedDocument(view == "full" ? document : DocumentReadings.Summary(document), underJob?.JobId, underJob?.BatchId));
+        return TypedResults.Ok(new ReceivedDocument(view == "full" ? document : document.Summary(), underJob?.JobId, underJob?.BatchId));
     }
 }
 

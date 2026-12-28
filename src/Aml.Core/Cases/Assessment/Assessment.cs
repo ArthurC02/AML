@@ -47,19 +47,17 @@ public static class AssessmentPolicy
         _ => null,
     };
 
-    private static bool IsRaised(SourceCondition condition) => condition.Status != ConditionStatus.NotHit;
-
     private static Leaning LeaningOf(IReadOnlyList<SourceCondition> conditions, IdentityResult identity)
     {
         if (identity.StrongWithoutConcludingRule) return Leaning.TowardMatch;
         if (!identity.IsReviewWithOnlyEvidenceAgainst()) return Leaning.None;
-        var raised = conditions.Where(IsRaised).ToList();
+        var raised = conditions.Where(c => c.IsRaised()).ToList();
         return raised.Count > 0 && raised.TrueForAll(c => c.Type == ListType.AdverseMedia) ? Leaning.TowardNoMatch : Leaning.None;
     }
 
     private static ReviewPriority Priority(IdentityResult identity, IReadOnlyList<SourceCondition> conditions, bool newsDisagrees)
     {
-        if (identity.Decision == IdentityDecision.Match || conditions.Any(c => c.Type == ListType.Sanction && IsRaised(c))) return ReviewPriority.High;
+        if (identity.Decision == IdentityDecision.Match || conditions.Any(c => c.Type == ListType.Sanction && c.IsRaised())) return ReviewPriority.High;
         if (identity.Decision == IdentityDecision.ProbableMatch) return newsDisagrees ? ReviewPriority.Normal : ReviewPriority.High;
         return identity.RestsOnPartialSupport() ? ReviewPriority.Normal : ReviewPriority.Low;
     }

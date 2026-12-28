@@ -38,8 +38,8 @@ public class ExplanationGoldenTests
         Assert.Equal(SubjectMissing, Row(alert, "其他可識別身分資訊").Status);
 
         var dob = Row(alert, "年齡（出生日期）");
-        Assert.Equal("1973-06-12", dob.SubjectValue);
-        Assert.Equal("1973、1972", dob.ProfileValue);
+        Assert.Equal("1973-06-12（53 歲）", dob.SubjectValue);
+        Assert.Equal("1973（52～53 歲）、1972（53～54 歲）", dob.ProfileValue);
         Assert.Equal(Partial, dob.Status);
         Assert.Equal(ReasonCodes.BirthYearMatchFullDateNotComparable, dob.Difference);
 

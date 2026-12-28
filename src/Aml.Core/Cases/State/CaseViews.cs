@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using Aml.Core.Cases.Assessment;
-using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.JudgmentLookups;
@@ -120,7 +119,6 @@ public sealed record CasePage(
 public static class CaseViews
 {
     public const int MaxAlerts = 10;
-    public const int MaxEvidence = 3;
 
     private static string AlertLink(CaseId caseId, int alert) => $"{BusinessApi.Root}/cases/{caseId}/alerts/{alert}";
     public static string RevisionsLink(CaseId caseId) => $"{BusinessApi.Root}/cases/{caseId}/revisions";
@@ -161,48 +159,16 @@ public static class CaseViews
         var byResult = ResultLabels.InOrder.Where(counts.ContainsKey).Select(label => CaseViewWords.LabelCount(label, counts[label]));
         return CaseViewWords.CaseResult(ResultLabels.Of(effective.CaseResult), EnumCodes.Code(effective.CaseResult), effective.Revision)
             + CaseViewWords.AlertCount(alerts.Count) + string.Concat(byResult)
-            + (RequestedDocuments.NotRead(effective.Result.RequestedDocuments) is > 0 and var notRead ? CaseViewWords.DocumentsNotRead(effective.Result.RequestedDocuments!.Count, notRead) : "")
+            + (effective.Result.DocumentsNotRead() is > 0 and var notRead ? CaseViewWords.DocumentsNotRead(effective.Result.RequestedDocuments!.Count, notRead) : "")
             + CaseViewWords.Added(NotCheckedWords.Said(effective.Result.JudgmentLookup))
             + CaseViewWords.Added(NotCheckedWords.Said(effective.Result.LatestSearch));
     }
 
     public static AlertSummary Alert(CaseId caseId, int revision, AlertExplanation alert)
     {
-        var decisive = DecisiveEvidence(alert);
-        return new(alert.AlertNumber, revision, alert.ProfileKey, alert.ProfileName,
-            NullIfEmpty(alert.SourceConditions.Where(s => s.Status == ConditionStatus.Hit).Select(s => s.Type).ToList()),
-            alert.IdentityDecision, alert.HardConflict, alert.Stage3Row, alert.PairResult, alert.ReviewPriority, NullIfEmpty(alert.ReasonCodes), NullIfEmpty(decisive),
+        IReadOnlyList<EvidenceLine> decisive = [.. alert.DecisiveEvidence().Select(e => new EvidenceLine(e.Group, e.Status, e.Strength, e.Detail))];
+        return new(alert.AlertNumber, revision, alert.ProfileKey, alert.ProfileName, NullIfEmpty(alert.ConditionsHit()), alert.IdentityDecision, alert.HardConflict, alert.Stage3Row, alert.PairResult, alert.ReviewPriority, NullIfEmpty(alert.ReasonCodes), NullIfEmpty(decisive),
             decisive.Count == 0 && Stage3Rows.IsWithoutSupport(alert.Stage3Row) ? CaseViewWords.PrerequisitesOnly : null, NullIfEmpty(alert.WouldChangeIf),
             $"{AlertLink(caseId, alert.AlertNumber)}?view=detail&revision={revision}");
     }
-
-    private static List<EvidenceLine> DecisiveEvidence(AlertExplanation alert)
-    {
-        if (alert.IdentityDecision == IdentityDecision.Match) return MatchEvidence(alert);
-        return Stage3Rows.IsDecidedBySupport(alert.Stage3Row) ? StrongestSupport(alert) : ConflictsInReasonCodeOrder(alert);
-    }
-
-    private static List<EvidenceLine> MatchEvidence(AlertExplanation alert) => IdentityBases.Of(alert.IdentityDecision, alert.HardConflict, alert.ReasonCodes) switch
-    {
-        IdentityBasis.MatchByWeight => StrongestSupport(alert),
-        IdentityBasis.DirectNameBirth => SupportIn(alert, EvidenceGroup.DateOfBirth),
-        IdentityBasis.DirectDocument => SupportIn(alert, EvidenceGroup.Document),
-        IdentityBasis.DirectDocumentBirth => [.. SupportIn(alert, EvidenceGroup.Document), .. SupportIn(alert, EvidenceGroup.DateOfBirth)],
-        IdentityBasis.DirectEntityIdentifier => SupportIn(alert, EvidenceGroup.EntityIdentifier),
-        _ => [],
-    };
-
-    private static List<EvidenceLine> SupportIn(AlertExplanation alert, EvidenceGroup group) => alert.Support.Where(e => e.Group == group).Select(Line).ToList();
-
-    private static List<EvidenceLine> StrongestSupport(AlertExplanation alert) =>
-        alert.Support.OrderByDescending(e => e.Strength).Take(MaxEvidence).Select(Line).ToList();
-
-    private static List<EvidenceLine> ConflictsInReasonCodeOrder(AlertExplanation alert)
-    {
-        var codes = alert.ReasonCodes.ToList();
-        return alert.Conflicts.Select(e => (e, Rank: e.Detail is { } d ? codes.IndexOf(CodeCatalog.Key(d)) : -1))
-            .Where(x => x.Rank >= 0).OrderBy(x => x.Rank).Take(MaxEvidence).Select(x => Line(x.e)).ToList();
-    }
-
-    private static EvidenceLine Line(Evidence e) => new(e.Group, e.Status, e.Strength, e.Detail);
 }

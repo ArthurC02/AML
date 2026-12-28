@@ -60,7 +60,7 @@ internal static class ProductShortcuts
     extension(ExplanationBuilder)
     {
         public static CaseExplanation Build(CaseInput input, CaseAnalysis analysis, IReadOnlyList<IReadOnlyList<NewsDigest>>? digests = null, DateOnly? asOf = null, IdentityRules? rules = null) =>
-            ExplanationBuilder.Build(new(input, analysis, asOf, rules ?? IdentityRules.Default), digests ?? CaseNews.Digests(input, analysis.Alerts.Select(alert => alert.Profile), CaseNews.ReadBy(null, asOf)));
+            ExplanationBuilder.Build(new(input, analysis, asOf ?? TestDates.AsOf, rules ?? IdentityRules.Default), digests ?? CaseNews.Digests(input, analysis.Alerts.Select(alert => alert.Profile), CaseNews.ReadBy(null, asOf)));
     }
 
     extension(JudgmentId)

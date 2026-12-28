@@ -71,7 +71,7 @@ internal sealed class BankPairCounts
             AddAlert(context, alert, rows[alert.Profile.ProfileKey]);
     }
 
-    private void AddAlert(PairContext context, AlertResult alert, IEnumerable<CandidateRow> candidates)
+    private void AddAlert(PairContext context, Alert alert, IEnumerable<CandidateRow> candidates)
     {
         var labelled = candidates.Where(r => Labels(r.LegacyDecision).Any(label => label.HasValue)).ToList();
         var labels = labelled.SelectMany(r => Labels(r.LegacyDecision)).OfType<bool>().Distinct().ToArray();
@@ -107,7 +107,7 @@ internal sealed class BankPairCounts
         counts.Add($"pair/deciding-rule/{rule}/{system}/{bank}");
     }
 
-    private static void AddReasonAndEvidenceCounts(BankCounts counts, AlertResult alert, List<CandidateRow> labelled, string system, string bank)
+    private static void AddReasonAndEvidenceCounts(BankCounts counts, Alert alert, List<CandidateRow> labelled, string system, string bank)
     {
         foreach (var code in Reasons(alert))
             counts.Add($"pair/reason/{code}/{system}/{bank}");
@@ -122,7 +122,7 @@ internal sealed class BankPairCounts
 
     private static string CatalogCode(string value) => CodeCatalog.Find(value)?.Code ?? "UnknownCode";
 
-    private static IEnumerable<string> Reasons(AlertResult alert)
+    private static IEnumerable<string> Reasons(Alert alert)
     {
         var evidenceReasons = alert.Identity.Evidence.Values.Select(e => e.Detail).OfType<string>()
             .SelectMany(detail => detail.Split('；')).Select(CodeCatalog.Find)
@@ -138,7 +138,7 @@ internal sealed class BankPairCounts
         return ReasonCategories.Where(c => reason.Contains(c, StringComparison.Ordinal)).DefaultIfEmpty("other");
     }
 
-    private void AddWeight(PairContext context, AlertResult alert, IReadOnlyList<NewsItem> news, MatchWeight weight, string bank)
+    private void AddWeight(PairContext context, Alert alert, IReadOnlyList<NewsItem> news, MatchWeight weight, string bank)
     {
         var withoutWeight = alert.Identity.ReasonCodes is [ReasonCodes.FsWeightMatch or ReasonCodes.FsWeightNoMatch, ..]
             ? IdentityDecisionPolicy.Decide(new(context.Input.Subject, alert.Profile, news, context.Date),

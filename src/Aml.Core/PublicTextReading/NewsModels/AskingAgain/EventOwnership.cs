@@ -38,20 +38,20 @@ internal sealed class EventOwnership(EventRoster roster, INewsModel model, int r
     {
         var carried = roster.Questions.Where(q => !q.Whole && roster.Entities[q.Entity].IsSuspect &&
             !HasForm(roster.Entities[q.Entity], q.Sentence)).Select(q => q.Sentence).ToHashSet();
-        var questions = roster.Questions.Zip(roster.Answers).Where(x => !x.First.Whole || !carried.Contains(x.First.Sentence)).ToLookup(x => x.First.Entity);
+        var questions = roster.Answered.Where(x => !x.Question.Whole || !carried.Contains(x.Question.Sentence)).ToLookup(x => x.Question.Entity);
         foreach (var i in roster.Suspects.TakeWhile(_ => remaining >= 3))
             Paired(roster.Entities[i], questions[i], listed[i]);
     }
 
-    private void Paired(TaggedEntity owner, IEnumerable<(Question First, IReadOnlyDictionary<string, float> Second)> rows, ListedEvents listed)
+    private void Paired(TaggedEntity owner, IEnumerable<(Question Question, IReadOnlyDictionary<string, float> Answer)> rows, ListedEvents listed)
     {
         var candidates = from row in rows
-                         from score in row.Second
+                         from score in row.Answer
                          where Strong(score.Value) && score.Key is
                              "Investigation" or "Referral" or "Indictment" or "Questioning" or "Arrest" or "Detention" or "Bail"
-                         where !Contrary(row.Second, score.Key)
+                         where !Contrary(row.Answer, score.Key)
                          orderby score.Value descending
-                         select new StrongAnswer(row.First, score.Key, score.Value);
+                         select new StrongAnswer(row.Question, score.Key, score.Value);
         foreach (var answer in candidates.TakeWhile(_ => remaining >= 3))
             TryPair(owner, answer, listed);
     }

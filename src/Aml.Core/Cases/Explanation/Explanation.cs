@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.IdentityAdjudication;
@@ -63,6 +64,37 @@ public sealed record AlertExplanation(
 {
     [property: Description("證據分數：此組合全部證據的完整說明，每個證據群組與名單條件一列與其分數（評分規則提案版，未核准）；分數不判定，身分與名單條件由規則判定")]
     public required EvidenceScore EvidenceScore { get; init; }
+
+    private const int MaxDecisiveEvidence = 3;
+
+    public IReadOnlyList<ListType> ConditionsHit() => [.. SourceConditions.Where(condition => condition.Status == ConditionStatus.Hit).Select(condition => condition.Type)];
+
+    public IReadOnlyList<Evidence> DecisiveEvidence()
+    {
+        if (IdentityDecision == IdentityDecision.Match) return [.. MatchEvidence()];
+        return [.. Stage3Rows.IsDecidedBySupport(Stage3Row) ? StrongestSupport() : ConflictsInReasonCodeOrder()];
+    }
+
+    private IEnumerable<Evidence> MatchEvidence() => IdentityBases.Of(IdentityDecision, HardConflict, ReasonCodes) switch
+    {
+        IdentityBasis.MatchByWeight => StrongestSupport(),
+        IdentityBasis.DirectNameBirth => SupportIn(EvidenceGroup.DateOfBirth),
+        IdentityBasis.DirectDocument => SupportIn(EvidenceGroup.Document),
+        IdentityBasis.DirectDocumentBirth => SupportIn(EvidenceGroup.Document, EvidenceGroup.DateOfBirth),
+        IdentityBasis.DirectEntityIdentifier => SupportIn(EvidenceGroup.EntityIdentifier),
+        _ => [],
+    };
+
+    private IEnumerable<Evidence> SupportIn(params EvidenceGroup[] groups) => groups.SelectMany(group => Support.Where(e => e.Group == group));
+
+    private IEnumerable<Evidence> StrongestSupport() => Support.OrderByDescending(e => e.Strength).Take(MaxDecisiveEvidence);
+
+    private IEnumerable<Evidence> ConflictsInReasonCodeOrder()
+    {
+        var codes = ReasonCodes.ToList();
+        return Conflicts.Select(e => (Evidence: e, Rank: e.Detail is { } d ? codes.IndexOf(CodeCatalog.Key(d)) : -1))
+            .Where(x => x.Rank >= 0).OrderBy(x => x.Rank).Take(MaxDecisiveEvidence).Select(x => x.Evidence);
+    }
 }
 
 public sealed record ExplanationSource(

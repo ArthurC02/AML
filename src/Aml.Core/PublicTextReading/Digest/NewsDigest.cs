@@ -18,11 +18,21 @@ public sealed record NewsPerson(
     [property: Description("報導中緊接在姓名前的身分或職稱，依出現順序")] IReadOnlyList<string> Roles,
     [property: Description("依身分或職稱歸類：SUSPECT、VICTIM、WITNESS、OFFICIAL；看不出時為 null")] NewsParty? Party,
     [property: Description("出現次數")] int Mentions,
-    [property: Description("報導緊接姓名寫出的識別資訊（性別、年齡、出生日期、身分證字號、國籍、住居地、職業、任職機構），依出現順序")] IReadOnlyList<NewsIdentifier> Identifiers);
+    [property: Description("報導緊接姓名寫出的識別資訊（性別、年齡、出生日期、身分證字號、國籍、住居地、職業、任職機構），依出現順序")] IReadOnlyList<NewsIdentifier> Identifiers)
+{
+    internal string Label()
+    {
+        var notes = new List<string>();
+        if (Match == NewsMatch.ProfileName) notes.Add(NewsSummaryWords.ProfileName);
+        if (Match == NewsMatch.ProfileSurname) notes.Add(NewsSummaryWords.ProfileSurname);
+        notes.AddRange(Roles);
+        return NewsSummaryWords.Person(Name, notes);
+    }
+}
 
 public sealed record NewsEvent(
     [property: Description("事件類型，見 /api/v1/codes")] NewsEventType Type,
-    [property: Description("STATED：報導陳述；NEGATED：否定或遭駁回；HEDGED：推測、條件或疑問；REQUESTED：已聲請、尚未裁定")] NewsCertainty Certainty,
+    [property: Description("STATED：報導陳述；NEGATED：否定或遭駁回；HEDGED：推測、條件或疑問；REQUESTED：僅聲請、非裁定，裁定另列為事件")] NewsCertainty Certainty,
     [property: Description("說法來源：MEDIA（報導本身）、INVESTIGATORS（檢警調）、COURT（法院）、DEFENCE（被告方）、UNNAMED_SOURCE（不具名消息）")] NewsSource Source,
     [property: Description("事件當事人；報導未指明時為 null")][property: Sensitivity(Sensitivity.Personal)] string? Actor,
     [property: Description("當事人與名單人物的關係；未指明當事人時為 null")] NewsMatch? ActorMatch,
@@ -35,7 +45,20 @@ public sealed record NewsEvent(
     [property: Description("刑度原文（徒刑、緩刑、併科罰金、易科罰金、褫奪公權），只用於判決有罪")] string? Penalty,
     [property: Description("檢方求刑原文，只用於起訴")] string? RequestedPenalty,
     [property: Description("報導寫明判決確定或定讞")] bool Final,
-    [property: Description("事件所在句子的原文，最多 200 字")][property: Sensitivity(Sensitivity.Personal)] string Quote);
+    [property: Description("事件所在句子的原文，最多 200 字")][property: Sensitivity(Sensitivity.Personal)] string Quote)
+{
+    internal string Phrase()
+    {
+        var extra = new List<string>();
+        if (Offences.Count > 0) extra.Add(NewsSummaryWords.Offences(Offences));
+        if (Amount is { } amount) extra.Add(amount);
+        if (Penalty is { } penalty) extra.Add(penalty);
+        if (RequestedPenalty is { } asked) extra.Add(NewsSummaryWords.RequestedPenalty(asked));
+        if (Final) extra.Add(NewsSummaryWords.Final);
+        if (NewsSummaryWords.Source(Source) is { } source) extra.Add(source);
+        return NewsSummaryWords.Phrase(this, extra);
+    }
+}
 
 public sealed record NewsDigest(
     [property: Description("新聞在來源中的引用編號（S#）")] string SourceRef,
@@ -44,12 +67,14 @@ public sealed record NewsDigest(
     [property: Description("由人物與事件依固定句型組成的摘要；每句都來自上列人物與事件")][property: Sensitivity(Sensitivity.Personal)] IReadOnlyList<string> Summary,
     [property: Description("新聞模型讀出的人物、機構與事件，與上列規則結果分開，不參與任何判斷；未設定模型時為 null")] NewsModelReadout? Model = null);
 
-public sealed record NewsDigestReading(IReadOnlyList<NewsPerson> People, IReadOnlyList<NewsEvent> Events, NewsModelReadout? Model = null);
+internal sealed record PlacedPerson(NewsPerson Person, IReadOnlyList<(int At, int Length)> Mentions);
+
+internal sealed record PlacedEvent(NewsEvent Event, int At);
 
 public static partial class NewsDigests
 {
     private const string ProfileKey = "#profile";
-    private const int MaxFound = 50_000, MaxPeople = 50, MaxEvents = 100, MaxQuote = 200, MaxPhrases = 8;
+    private const int MaxFound = 50_000, MaxPeople = 50, MaxEvents = 100;
 
     public static NewsDigestReading ReadDigest(NewsText news, IReadOnlyList<string> profileNames, INewsModel? model = null)
     {
@@ -58,7 +83,7 @@ public static partial class NewsDigests
         return new(people.ConvertAll(p => p.Person), events.ConvertAll(e => e.Event), model is null ? null : NewsModelReading.Read(news.Text, names, model));
     }
 
-    internal static (List<(NewsPerson Person, IReadOnlyList<(int At, int Length)> Mentions)> People, List<(NewsEvent Event, int At)> Events) Build(NewsText news, List<string> names)
+    internal static (List<PlacedPerson> People, List<PlacedEvent> Events) Build(NewsText news, List<string> names)
     {
         var surnames = names.Where(n => TextCharacters.IsCjk(n[0])).Select(NativeNameForms.Surname).ToHashSet(StringComparer.Ordinal);
         var mentions = Mentions(news.Text, names, surnames);

@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Aml.Core.PublicTextReading.ProcedureEvents;
 
 internal static class EventWords
@@ -21,4 +23,22 @@ internal static class EventWords
     public const string Whether = "是否";
     public const string NotNecessarily = "未必";
     public const string NotRuledOut = "不排除";
+    public const string DoubtWords = "不|未|無|非|否|沒|免|拒|請|擬|將|若|可能";
+
+    public static readonly string[] Contrasts = ["但", "然而", "不過", "卻", "惟", "只是"];
+    public static readonly SearchValues<string> ContrastClauses = SearchValues.Create([.. Contrasts.Select(c => "，" + c)], StringComparison.Ordinal);
+    public static readonly string[] Conditions = ["若", "如果", "倘若", "假如", "一旦"];
+    public static readonly string[] Denials = ["不予", "不得", "免予", "無須", "不准"];
+
+    public static readonly SearchValues<string> Granted = SearchValues.Create(["獲准", "裁准", "准予", "裁定羈押"], StringComparison.Ordinal);
+    public static readonly SearchValues<string> Refused = SearchValues.Create(["駁回", "未獲准", "不准", "無保請回"], StringComparison.Ordinal);
+
+    public static readonly (string Cue, NewsSource Source)[] Attributions =
+    [
+        .. new[] { "檢方指控", "檢方認定", "檢方指出", "檢方調查", "檢方查出", "起訴書指出", "起訴書", "檢調", "檢警", "警方調查", "警方指出", "警方查出",
+            "調查局指出", "檢察官認定", "檢察官指出", "據檢方", "據警方" }.Select(c => (c, NewsSource.Investigators)),
+        .. new[] { "判決指出", "判決書", "判決認定", "法院認定", "法院指出", "法院審理", "合議庭", "法官認為" }.Select(c => (c, NewsSource.Court)),
+        .. new[] { "否認", "堅稱", "辯稱", "喊冤", "律師表示", "律師指出" }.Select(c => (c, NewsSource.Defence)),
+        .. new[] { "據了解", "據悉", "據報", "據傳", "傳出", "消息指出", "知情人士" }.Select(c => (c, NewsSource.UnnamedSource)),
+    ];
 }

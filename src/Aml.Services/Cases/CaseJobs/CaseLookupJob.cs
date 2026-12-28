@@ -105,7 +105,8 @@ public sealed class CaseLookupJob(IJudgmentLookupStore store, IPublicDocuments d
         var gone = read.Where(r => r.Value is null).SelectMany(r => new[] { DocumentSnapshots.JudgmentFileName(r.Key), DocumentSnapshots.FileName(r.Key) }).ToHashSet(StringComparer.Ordinal);
         var updated = basis.Files.Where(f => !gone.Contains(f.Key)).ToDictionary(f => f.Key, f => f.Value);
         foreach (var (id, file) in read.Where(r => r.Value is not null)) updated[DocumentSnapshots.JudgmentFileName(id)] = file!;
-        if (!basis.HasFiles(updated) || JudgmentLookupFile.In(basis.Files)?.StillHoldsAfter(result) != true) updated[JudgmentLookupFile.FileName] = JudgmentLookupFile.Write(result);
+        if (!basis.HasFiles(updated) || CaseFiles.JudgmentLookup.In(basis.Files)?.StillHoldsAfter(result) != true)
+            updated[CaseFiles.JudgmentLookup.FileName] = CaseFiles.JudgmentLookup.Write(result);
         return updated;
     }
 }

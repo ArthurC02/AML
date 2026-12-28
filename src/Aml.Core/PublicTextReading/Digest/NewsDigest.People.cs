@@ -30,7 +30,7 @@ public static partial class NewsDigests
         return [.. kept.OrderBy(m => m.At).Take(Mention.MaxMentions).Select(m => m with { Role = m.Role ?? NewsRoles.RoleBefore(text, m.At) })];
     }
 
-    private static List<(NewsPerson Person, IReadOnlyList<(int At, int Length)> Mentions)> People(string text, List<Mention> mentions) =>
+    private static List<PlacedPerson> People(string text, List<Mention> mentions) =>
         mentions.GroupBy(m => m.Key, StringComparer.Ordinal)
             .OrderBy(g => ProfileFirst(g.First())).ThenBy(g => g.First().At)
             .Take(MaxPeople)
@@ -40,7 +40,7 @@ public static partial class NewsDigests
                 var identifiers = NewsIdentifiers.Read(text, g.Select(m => m.Name))
                     .Where(i => i.Kind != NewsIdentifierKind.Occupation || !roles.Contains(i.Text!, StringComparer.Ordinal)).ToList();
                 var person = new NewsPerson((g.FirstOrDefault(m => !m.Anonymous) ?? g.First()).Name, g.First().Match, roles, NewsRoles.Party(roles), g.Count(), identifiers);
-                return (person, (IReadOnlyList<(int, int)>)g.Select(m => (m.At, m.Length)).ToList());
+                return new PlacedPerson(person, [.. g.Select(m => (m.At, m.Length))]);
             })
             .ToList();
 

@@ -1,7 +1,6 @@
 using System.Globalization;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Codes;
-using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.Cases.State;
@@ -72,7 +71,7 @@ public sealed record CaseReport(IReadOnlyList<ReportTable> Tables, DateTimeOffse
     private static IEnumerable<(string Name, object? Value)> UnseenItems(CaseAnalysis analysis)
     {
         if (analysis.UnreadCandidateRows is { Count: > 0 } rows) yield return (UnreadRows, Joined(rows.Select(line => line.ToString(CultureInfo.InvariantCulture))));
-        if (RequestedDocuments.NotRead(analysis.RequestedDocuments) is > 0 and var documents) yield return (DocumentsNotRead, documents);
+        if (analysis.DocumentsNotRead() is > 0 and var documents) yield return (DocumentsNotRead, documents);
         if (NotCheckedWords.Said(analysis.JudgmentLookup) is { } lookup) yield return (LookupSaid, lookup);
         if (analysis.JudgmentLookup is { } run) yield return (LookupNumber, run.LookupId + LookupOfRevision);
         if (NotCheckedWords.Said(analysis.LatestSearch) is { } search) yield return (SearchSaid, search);
@@ -107,7 +106,7 @@ public sealed record CaseReport(IReadOnlyList<ReportTable> Tables, DateTimeOffse
     private static IReadOnlyList<object?> AlertRow(AlertExplanation alert) =>
     [
         alert.AlertNumber, alert.ScreenedSubject, alert.ProfileKey.ToString(), alert.ProfileName, Joined(alert.MatchedNames), Joined(alert.SourceCategories),
-        YesNo(alert.IsRca), YesNo(alert.AttachedNews), Joined(alert.SourceConditions.Where(s => s.Status == ConditionStatus.Hit).Select(s => Code(s.Type))),
+        YesNo(alert.IsRca), YesNo(alert.AttachedNews), Joined(alert.ConditionsHit().Select(Code)),
         Bare(alert.IdentityDecision), alert.Stage3Row, alert.HardConflict, Joined(alert.ReasonCodes), ResultLabels.Of(alert.PairResult, alert.Leaning), Bare(alert.PairResult), NamedIfAny(alert.ReviewPriority),
         Joined(alert.PairReasonCodes), alert.Disposition.Recommendation is { } d ? Bare(d) : null, Joined(alert.Disposition.ReasonCodes), Joined(alert.Disposition.PendingVerifications),
         Joined(alert.DataQualityFindings), Joined(alert.UnknownFields), Joined(alert.WouldChangeIf.Select(w => w.Text)),
@@ -163,7 +162,7 @@ public sealed record CaseReport(IReadOnlyList<ReportTable> Tables, DateTimeOffse
 
     private static object? Changed(PairChange change, string? value, Leaning leaning)
     {
-        if (RevisionChanges.Result(change, value) is { } result) return new CodedText(WithCode(ResultLabels.Of(result, leaning), value!), [CodeCatalog.Find(result)!]);
+        if (change.ResultIn(value) is { } result) return new CodedText(WithCode(ResultLabels.Of(result, leaning), value!), [CodeCatalog.Find(result)!]);
         return change.Kind == PairChangeKind.IdentityChanged && value is not null && TryParseCode<IdentityDecision>(value, out var decision) ? Bare(decision) : value;
     }
 }

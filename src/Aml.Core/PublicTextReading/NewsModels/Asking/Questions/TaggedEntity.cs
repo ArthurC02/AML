@@ -1,4 +1,5 @@
 using Aml.Core.PublicTextReading.NamedPersons;
+using Aml.Core.PublicTextReading.Sentences;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 
@@ -8,9 +9,15 @@ internal sealed record TaggedEntity(string Name, IReadOnlyList<string> Forms, st
 
     internal bool IsSuspect => Role == SuspectRole;
 
+    internal bool Organisation => IsOrganisation(Role);
+
+    internal bool WrittenIn(string text) => Forms.Any(f => text.Contains(f, StringComparison.Ordinal));
+
+    internal bool NamedIn(string text) => WrittenIn(text) && !SentenceText.OnlyAsRelation(text, Forms);
+
     internal static bool IsOrganisation(string role) => role.StartsWith("ORG-", StringComparison.Ordinal);
 
-    internal static NewsParty? Party(string role) => role[(role.IndexOf('-', StringComparison.Ordinal) + 1)..] switch
+    internal NewsParty? Party => Role[(Role.IndexOf('-', StringComparison.Ordinal) + 1)..] switch
     {
         "Suspect" => NewsParty.Suspect,
         "Victim" => NewsParty.Victim,

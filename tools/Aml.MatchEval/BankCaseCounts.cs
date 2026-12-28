@@ -47,7 +47,7 @@ internal static class BankCaseCounts
             CountFinding(counts, finding);
     }
 
-    private static void AddAlertCounts(BankCounts counts, AlertResult alert)
+    private static void AddAlertCounts(BankCounts counts, Alert alert)
     {
         var profile = alert.Profile;
         CountField(counts, "birth-date", profile.DatesOfBirth.Count > 0);
@@ -64,7 +64,7 @@ internal static class BankCaseCounts
 
     private static void AddFamilyCounts(BankCounts counts, CaseInput input, CaseAnalysis analysis, string system, string bank)
     {
-        var alerts = analysis.Alerts.ToDictionary<AlertResult, SourceProfile>(a => a.Profile, ReferenceEqualityComparer.Instance);
+        var alerts = analysis.Alerts.ToDictionary<Alert, SourceProfile>(a => a.Profile, ReferenceEqualityComparer.Instance);
         var duplicateFlags = input.Rows.GroupBy(r => r.ProfileId).Where(g => g.Count() > 1)
             .ToDictionary(g => g.Key, g => ListFlags.Merge(g.Select(r => r.Flags ?? ListFlags.None)));
         var byFamily = input.Rows.SelectMany(row => RowFamilyEntries(input, row, alerts, duplicateFlags)).GroupBy(f => f.Family);
@@ -76,7 +76,7 @@ internal static class BankCaseCounts
     }
 
     private static IEnumerable<(string Family, ScreeningAssessment System, bool? Bank)> RowFamilyEntries(
-        CaseInput input, CandidateRow row, Dictionary<SourceProfile, AlertResult> alerts, Dictionary<ProfileId, ListFlags> duplicateFlags)
+        CaseInput input, CandidateRow row, Dictionary<SourceProfile, Alert> alerts, Dictionary<ProfileId, ListFlags> duplicateFlags)
     {
         var alert = input.Profiles.TryGetValue(row.ProfileId, out var profile) ? alerts.GetValueOrDefault(profile) : null;
         var families = RowAssessments(row, alert, duplicateFlags.GetValueOrDefault(row.ProfileId));
@@ -98,7 +98,7 @@ internal static class BankCaseCounts
         return anyNegative && !incomplete ? "未符合" : "unknown";
     }
 
-    private static Dictionary<string, ScreeningAssessment> RowAssessments(CandidateRow row, AlertResult? alert, ListFlags? mergedFlags)
+    private static Dictionary<string, ScreeningAssessment> RowAssessments(CandidateRow row, Alert? alert, ListFlags? mergedFlags)
     {
         var flags = row.Flags ?? ListFlags.None;
         if (alert is null) return MissingAlertAssessments(row, flags);
@@ -128,7 +128,7 @@ internal static class BankCaseCounts
     }
 
     private static bool ShouldSkipCondition(SourceCondition condition, ListFlags flags, ListFlags? mergedFlags,
-        AlertResult alert, ref HashSet<ListType>? categoryTypes)
+        Alert alert, ref HashSet<ListType>? categoryTypes)
     {
         var flag = FlagFor(condition, flags);
         if (condition.Basis != ConditionBasis.Flag || flag is not (FlagValue.Missing or FlagValue.No))

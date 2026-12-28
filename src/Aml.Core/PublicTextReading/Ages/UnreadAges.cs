@@ -83,7 +83,7 @@ internal sealed class UnreadAges
         return NotGiven(window.Where(p => _chains[p].Kind == NumberKind.Number));
     }
 
-    private static StatedAge Uncertain(int low, int high) => new(low, StatedAtEventTime: false, Uncertain: true, Math.Min(high, StatedAgeValue.MaxAge));
+    private static StatedAge Uncertain(int low, int high) => new(low, StatedAtEventTime: false, Uncertain: true, Math.Min(high, StatedAgeForms.MaxAge));
 
     private static bool Vague(string sentence, int at) => at < sentence.Length
         && (VagueWords.Contains(sentence[at], StringComparison.Ordinal)

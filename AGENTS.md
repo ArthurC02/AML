@@ -47,7 +47,7 @@ While developing, run only the tests related to the change; the whole suite runs
 
 ## Rules for changes
 
-- **Shape** of every new line of code: no comments, a name or `docs/` says it. At most 3 parameters (a data record's fields and a `CancellationToken` do not count), 20 lines a function, 200 lines a class, one level of loops and ifs, Linq where a loop needs an if. Declarations at the top. An interface with one implementation in the same project shares its file.
+- **Shape** of every new line of code: no comments, a name or `docs/` says it. At most 3 parameters (a data record's fields and a `CancellationToken` do not count), 20 lines a function, 200 lines a class, one level of loops and ifs, Linq where a loop needs an if. Declarations at the top. An interface with one implementation in the same project shares its file. The limits are upper bounds, never a reason to split: a question is answered by the domain object that holds the data for it, and a function or type that saves its reader nothing goes.
 - **Words** a person reads live in the folder's `*Words` class, apart from logic. `SemaphoreSlim`, not `lock` ([gates](docs/plan/poc-delivery-plan.md#solution-structure)).
 - **Tests** at the lowest layer that can show the behaviour, expected values from the documents and exact; a Unit test runs under 0.2 s in memory.
 - **Documents** change with the code. Each fact has one home; everywhere else links to it.

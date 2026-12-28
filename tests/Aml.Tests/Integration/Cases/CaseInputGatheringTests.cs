@@ -1,5 +1,4 @@
 using Aml.Core.Cases;
-using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.PublicTextReading.Persistence;
@@ -32,7 +31,7 @@ public sealed class CaseInputGatheringTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         Assert.Empty((await _listService.ImportAsync(new Dictionary<string, string> { [ListSearchFiles.FileName("701")] = ListSearchFiles.Profile("701", ["張文華"], []) }, ct)).Rejected);
         var files = ListSearchFiles.Case("張文華");
-        files[ListSearchFile.FileName] = ListSearchSnapshot.Write(new(99, []));
+        files[Contracts.Cases.CaseFiles.ListSearch.FileName] = Contracts.Cases.CaseFiles.ListSearch.Write(new(99, []));
         var gathering = new CaseInputGathering(new ScriptedDocuments(), _listService, new TxtCaseReader());
 
         var searched = await gathering.SearchedAsync(new("s-1", "e-1", files, SearchList: true), ct);

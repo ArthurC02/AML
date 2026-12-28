@@ -35,7 +35,7 @@ public class StatedAgeReadingTests
         var news = News("張文華（30歲）涉嫌詐欺。", On);
         var r = IdentityDecisionPolicy.Decide(Customer(), p, news);
         Assert.Equal((null, 1, AgeDifferenceAtReport), (r.HardConflict, r.Stage3Row, r.Evidence[EvidenceGroup.StatedAge].Detail));
-        Assert.False(StatedAgeCheck.Concludes(Customer(), p, PairTexts.Items(new(Customer(), p, [news]))));
+        Assert.False(StatedAgeCheck.Concludes(Customer(), p, PairTexts.Items(Customer(), p, [news])));
     }
 
     [Theory]
@@ -57,14 +57,14 @@ public class StatedAgeReadingTests
     public void An_empty_name_form_finds_no_age()
     {
         Assert.Null(StatedAges.FindStatedAge("某人45歲", ["", "張文華"]));
-        Assert.Null(StatedAgeCheck.Check(Customer(), PairTexts.Items(new(Customer(), Listed("", "張文華"), [News("某人45歲")]))));
+        Assert.Null(StatedAgeCheck.Check(Customer(), PairTexts.Items(Customer(), Listed("", "張文華"), [News("某人45歲")])));
     }
 
     [Fact]
     public void An_age_reaching_before_year_1_is_never_a_conflict()
     {
         var customer = Customer() with { DateOfBirth = new PartialDate(10, 1, 1) };
-        var e = StatedAgeCheck.Check(customer, PairTexts.Items(new(customer, Listed(), [News("張文華（44歲）涉嫌詐欺。", new PartialDate(45, 3, 1))])));
+        var e = StatedAgeCheck.Check(customer, PairTexts.Items(customer, Listed(), [News("張文華（44歲）涉嫌詐欺。", new PartialDate(45, 3, 1))]));
         Assert.Equal((AgeCompatibleAtReport, Direction.Neutral), (e?.Detail, e?.Direction));
     }
 

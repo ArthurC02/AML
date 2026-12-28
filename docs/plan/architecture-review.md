@@ -108,7 +108,7 @@ The Contexts, their sides and relations have their home in [contexts and boundar
 Findings:
 
 1. **One assembly serves both deployables.** The platform's image contains the identity and Case code it must never run; only the build's checks keep the platform from calling it (`AML0008`).
-2. **`Cases` holds formats beside the analysis**: the Case input files' names (`ListSearchFile`, `RequestedDocuments`, the page snapshots' in `DocumentCandidates`).
+2. **`Cases` holds formats beside the analysis**: the page snapshots' file names (`DocumentCandidates`). The other Case input files are in `Contracts/Cases/CaseFiles.cs`.
 3. **Domain types are also the API's types.** `Description` attributes and `Sensitivity` marks on Core records are read by the bank host to build its schemas. The contract cannot move without moving the domain; a deliberate shortcut while the contract may still change.
 
 ## How plain is Core
@@ -134,6 +134,8 @@ Findings:
 |---|---|
 | `PartyIdentification` with `IdentificationType` | what a type is, the compared country, the comparable number and key, "same kind as". The merge filters identification types and the index's identification route does not |
 | `TaiwanNationalId` | the check digit, the gender digit, the three-position difference, and whether the number is written inside another ([hard conflict gate](../domain/identity-rules.md#hard-conflict-gate)) |
+| `SourceProfile` | what kind of record it is, and whether its own data puts it in doubt: a suspect date of death, a deceased flag against the date, an unreadable field |
+| `ScreenedPair` | what the subject and the Profile say together without a text or a rule's number: a death before the account opening, a direct identifier on both sides, whether the notes are read |
 | `CandidatePair` | the pair prepared once: real dates kept, texts and notes read, national IDs compared, the analysis date. The contrast keeps its own two steps: it reads no text, and a pair made without the texts would read as one whose texts say nothing |
 | `ProfileKey` and the ids in `SharedKernel/Ids` | a key's rules; an id of one kind cannot be passed as another's. Text only at the edges (JSON, SQL, a route, a log). Still text: `NewsStageRequest.ReadingKey` (an id, a key or a position by turns). Not typed, on purpose: a URL, whose reading already has an owner |
 | `CountryCode` | an ISO 3166-1 alpha-2 code and nothing else; Taiwan is named once. The country text of a subject, a Profile or an identification stays as read, since text that names no country decides that it stays unknown |

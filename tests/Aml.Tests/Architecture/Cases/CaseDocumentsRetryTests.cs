@@ -109,7 +109,7 @@ public sealed class CaseDocumentsRetryTests : CaseDocumentsTestBase
         var third = await RevisionAsync(caseId, 3);
         Assert.Equal([(Id(1), Pinned)], Requested(third));
         Assert.Equal([Id(1)], Read(third));
-        string[] expected = [.. ListSearchFiles.Case(Name).Keys, DocumentSnapshots.FileName(Id(1)), RequestedDocuments.FileName];
+        string[] expected = [.. ListSearchFiles.Case(Name).Keys, DocumentSnapshots.FileName(Id(1)), Contracts.Cases.CaseFiles.RequestedDocuments.FileName];
         Assert.Equal(expected.Order(StringComparer.Ordinal), (await _cases.LatestInputAsync(caseId, Ct))!.Keys.Order(StringComparer.Ordinal));
     }
 

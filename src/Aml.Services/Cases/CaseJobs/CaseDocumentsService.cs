@@ -32,7 +32,7 @@ public sealed class CaseDocumentsService(IJobStore jobs, ICaseStore cases, CaseD
     public static IdempotencyKey IdempotencyKey(CaseId caseId) => new($"{JobTypes.PinCaseDocuments}:{caseId}");
 
     public static PageUrlCounts? Counts(IReadOnlyDictionary<string, string> files) =>
-        RequestedDocuments.In(files) is { Count: > 0 } requested ? PageUrlCounts.Of(requested) : null;
+        CaseFiles.RequestedDocuments.In(files) is { Count: > 0 } requested ? PageUrlCounts.Of(requested) : null;
 
     public async Task<IReadOnlyList<IReadOnlyDictionary<string, string>>> ReceiveAsync(IReadOnlyList<PageUrls> urls, CancellationToken ct)
     {
@@ -47,7 +47,7 @@ public sealed class CaseDocumentsService(IJobStore jobs, ICaseStore cases, CaseD
     public async Task QueueAsync(CaseId caseId, IReadOnlyDictionary<string, string>? files, CancellationToken ct)
     {
         files ??= await cases.LatestInputAsync(caseId, ct).ConfigureAwait(false);
-        var pending = RequestedDocuments.Pending(files is null ? [] : RequestedDocuments.In(files));
+        var pending = RequestedDocuments.Pending(files is null ? [] : CaseFiles.RequestedDocuments.In(files) ?? []);
         if (pending.Count == 0) return;
         var now = clock.GetUtcNow();
         var job = new NewJob(new JobId(Guid.CreateVersion7().ToString()), JobTypes.PinCaseDocuments, new BatchId(Guid.CreateVersion7().ToString()), IdempotencyKey(caseId),
@@ -66,7 +66,7 @@ public sealed class CaseDocumentsService(IJobStore jobs, ICaseStore cases, CaseD
         using var activity = AmlTelemetry.Source.StartActivity("PinCaseDocuments");
         activity?.SetTag("aml.case_id", job.CaseId.ToString());
         var basis = await reanalysis.BasisAsync(job.CaseId, ct).ConfigureAwait(false);
-        if (Settled(RequestedDocuments.In(basis.Files), job.DocumentIds))
+        if (Settled(CaseFiles.RequestedDocuments.In(basis.Files), job.DocumentIds))
             return new JobOutcome.Done(job.CaseId, await RevisionWrittenAsync(job, basis.Case.CurrentRevision, ct).ConfigureAwait(false));
         var waitOver = clock.GetUtcNow() >= job.RequestedAt + options.MaxWait;
         var found = await documents.SettleAsync(job.DocumentIds, waitOver ? TimeSpan.Zero : options.DocumentWait, ct).ConfigureAwait(false);
@@ -94,11 +94,10 @@ public sealed class CaseDocumentsService(IJobStore jobs, ICaseStore cases, CaseD
 
     private static Dictionary<string, string> WithDocuments(IReadOnlyDictionary<string, string> files, List<RequestedDocument> requested, Dictionary<DocumentId, DocumentRecord?> found)
     {
-        var current = files.Any(f => RequestedDocuments.IsFile(f.Key)) ? RequestedDocuments.In(files) : null;
         var updated = new Dictionary<string, string>(files);
         foreach (var pinned in requested.Where(p => p.Use == DocumentOutcome.Pinned).Select(p => p.DocumentId))
             updated[DocumentSnapshots.FileName(pinned)] = DocumentSnapshots.Write(found[pinned]!);
-        updated[RequestedDocuments.FileName] = RequestedDocuments.Write(RequestedDocuments.Merge(current, requested));
+        updated[CaseFiles.RequestedDocuments.FileName] = CaseFiles.RequestedDocuments.Write(RequestedDocuments.Merge(CaseFiles.RequestedDocuments.In(files), requested));
         return updated;
     }
 }

@@ -1,13 +1,14 @@
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.MatchWeights;
+using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(IdentityDecisionPolicy), typeof(FellegiSunter), typeof(NoMatchByWeight))]
+[Unit(typeof(IdentityDecisionPolicy), typeof(FellegiSunter), typeof(WeighedPair))]
 public class StatedSourcesTests
 {
     private static SourceProfile Profile(string name = "張文華") => Listed(name) with { Gender = null };
@@ -65,7 +66,7 @@ public class StatedSourcesTests
     [InlineData("a structured negative just above the cut-off", "NATIONALITY:~@-0.99;STATED_AGE:A", true)]
     public void The_negatives_rest_on_one_document_unless_two_supply_them(string _, string negatives, bool closed)
     {
-        var e = new Dictionary<EvidenceGroup, Evidence> { [EvidenceGroup.Name] = new(EvidenceGroup.Name, Direction.Prerequisite, ComparisonStatus.Partial) };
+        List<Evidence> e = [new(EvidenceGroup.Name, Direction.Prerequisite, ComparisonStatus.Partial)];
         List<MatchWeightTerm> terms = [new("NAME:PARTIAL_NEAR", 0.1, 0.8, -3)];
         foreach (var n in negatives.Split(';'))
         {
@@ -74,12 +75,13 @@ public class StatedSourcesTests
             var (code, sources) = (n[..colon], at < 0 ? n[(colon + 1)..] : n[(colon + 1)..at]);
             var weight = at < 0 ? -3 : double.Parse(n[(at + 1)..], System.Globalization.CultureInfo.InvariantCulture);
             var g = EnumCodes.ParseCode<EvidenceGroup>(code);
-            e[g] = new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, null, null,
-                sources switch { "~" or "-" => null, "[]" => [], _ => sources.Split('|') });
+            e.Add(new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, null, null,
+                sources switch { "~" or "-" => null, "[]" => [], _ => sources.Split('|') }));
             terms.Add(new($"{code}:DIFFERENT", 0.1, 0.8, weight));
         }
         var w = new MatchWeight("fs-test", terms.Sum(t => t.Weight), terms);
-        Assert.Equal(closed, NoMatchByWeight.NegativesRestOnOneDocument(new(w, e, Profile(), SuspectNationalIds: false, FellegiSunterParameters.Default)));
+        var pair = new ComparedPair(CandidatePair.Of(Customer(), Profile(), []), ComparedEvidence.Of(e), []);
+        Assert.Equal(closed, new WeighedPair(w, pair, FellegiSunterParameters.Default).NegativesRestOnOneDocument());
     }
 
     [Theory]

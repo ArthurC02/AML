@@ -4,13 +4,12 @@ using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Core.PublicTextReading.Stages.Forms;
 using Aml.Core.PublicTextReading.Stages.Rules;
 using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-[Unit(typeof(RulingReading), typeof(RulingForm), typeof(NewsDigest), typeof(NewsIdentifiers), typeof(StatedAges), typeof(ImplausibleAgeAtDatedDocument))]
+[Unit(typeof(RulingText), typeof(NewsDigest), typeof(NewsIdentifiers), typeof(StatedAges), typeof(ImplausibleAgeAtDatedDocument))]
 public class ReadingFoldDirectCallTests
 {
     private const string Li = "\U0000F9E1";
@@ -25,9 +24,9 @@ public class ReadingFoldDirectCallTests
     public void The_ruling_readers()
     {
         var judgment = "被告 " + Li + "小明\n上列被告因詐欺案件，本院判決如下：\n主 文\n" + Li + "小明無罪。\n理 由\n略。";
-        Same(judgment, t => RulingReading.Read(RulingForm.Parse(t, ["李小明"])).Stage, LegalStage.Acquitted);
+        Same(judgment, t => RulingText.Parse(t, ["李小明"])?.Stage()?.Stage, LegalStage.Acquitted);
         var release = "本院１１４年度訴字第１號被告張文華詐欺案件，於今日宣判。\n張文華犯詐欺取財罪，處有期徒刑1年。";
-        Same(release, t => (RulingForm.IsCourtRelease(t), RulingForm.Parse(t, ["張文華"])?.Release), (true, (bool?)true));
+        Same(release, t => (RulingText.IsCourtRelease(t), RulingText.Parse(t, ["張文華"])?.Release), (true, (bool?)true));
     }
 
     [Fact]

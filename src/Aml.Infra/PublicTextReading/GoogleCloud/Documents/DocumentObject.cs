@@ -4,73 +4,67 @@ using Aml.Services.Ports;
 
 namespace Aml.Infra.PublicTextReading.GoogleCloud.Documents;
 
-internal sealed record DocumentObject(DocumentRecord Record, bool Transient, JobId JobId, BatchId BatchId, long Marker = 0, DateTimeOffset? FactsAt = null, DateTimeOffset? LastRequestedAt = null);
-
-internal static class DocumentObjects
+internal sealed record DocumentObject(DocumentRecord Record, bool Transient, JobId JobId, BatchId BatchId, long Marker = 0, DateTimeOffset? FactsAt = null, DateTimeOffset? LastRequestedAt = null)
 {
-    public static DocumentTaskOrder Order(DocumentObject o) => new(o.Record.DocumentId, o.Marker, o.Record.JudgmentId is not null);
+    public DocumentTaskOrder Order() => new(Record.DocumentId, Marker, Record.JudgmentId is not null);
 
-    public static bool Pending(DocumentObject o) => o.Record.Status == DocumentStatus.Pending;
+    public bool Pending() => Record.Status == DocumentStatus.Pending;
 
-    public static bool FactsDue(DocumentObject o) => o is { Transient: false, FactsAt: null, Record.Status: DocumentStatus.Read };
+    public bool FactsDue() => this is { Transient: false, FactsAt: null, Record.Status: DocumentStatus.Read };
 
-    public static bool Withdrawn(DocumentObject o) => o.Record is { Status: DocumentStatus.Refused, Problem: JudgmentProblems.Withdrawn };
+    public bool Withdrawn() => Record is { Status: DocumentStatus.Refused, Problem: JudgmentProblems.Withdrawn };
 
-    public static bool Unfinished(DocumentObject o) => Pending(o) || FactsDue(o) || Withdrawn(o);
+    public bool Unfinished() => Pending() || FactsDue() || Withdrawn();
 
-    public static DocumentStep NextStep(DocumentObject o)
+    public DocumentStep NextStep()
     {
-        if (Pending(o)) return DocumentStep.Fetch;
-        if (FactsDue(o)) return DocumentStep.Facts;
-        return Withdrawn(o) ? DocumentStep.Withdraw : DocumentStep.Finish;
+        if (Pending()) return DocumentStep.Fetch;
+        if (FactsDue()) return DocumentStep.Facts;
+        return Withdrawn() ? DocumentStep.Withdraw : DocumentStep.Finish;
     }
 
-    public static DocumentUnderJob UnderJob(DocumentObject o) => new(o.Record, o.JobId, o.BatchId);
+    public DocumentUnderJob UnderJob() => new(Record, JobId, BatchId);
 
-    public static DocumentReceipt Receipt(DocumentObject o) => new(o.Record.DocumentId, o.Record.Url, o.Record.Status, o.Record.RequestedAt, o.Record.Problem, o.Record.FetchedAt);
+    public StoredDocument Stored() => new(Record.Receipt(), !Transient);
 
-    public static StoredDocument Stored(DocumentObject o) => new(Receipt(o), !o.Transient);
+    private long MarkerWhilePending() => Pending() ? Marker : 0;
 
-    private static long MarkerWhilePending(DocumentObject o) => Pending(o) ? o.Marker : 0;
+    public DocumentObject? Kept() => Transient ? this with { Transient = false, LastRequestedAt = null, Marker = MarkerWhilePending() } : null;
 
-    public static DocumentObject? Kept(DocumentObject? current) =>
-        current is { Transient: true } ? current with { Transient = false, LastRequestedAt = null, Marker = MarkerWhilePending(current) } : null;
+    public static DocumentObject Queued(JudgmentRequest judgment) =>
+        Queued(judgment, new(judgment.Document.DocumentId, judgment.Document.Url, DocumentStatus.Pending, judgment.Document.RequestedAt, JudgmentId: judgment.Id));
 
-    public static DocumentObject? Queued(DocumentObject? current, DocumentObject asked) => current switch
+    private static DocumentObject Queued(JudgmentRequest judgment, DocumentRecord record) => new(record, Transient: false, judgment.Job.JobId, judgment.Job.BatchId);
+
+    public DocumentObject? QueuedAgain(DocumentObject asked)
     {
-        null => asked,
-        _ when current.JobId == asked.JobId => asked.Transient ? null : Kept(current),
-        _ => asked with
+        if (JobId == asked.JobId) return asked.Transient ? null : Kept();
+        return asked with
         {
-            Record = current.Record with { Status = DocumentStatus.Pending, Problem = null, RequestedAt = asked.Record.RequestedAt },
-            Transient = current.Transient && asked.Transient,
-            LastRequestedAt = current.Transient ? asked.LastRequestedAt : null,
-        },
-    };
-
-    public static DocumentObject? Queued(DocumentObject? current, JudgmentRequest judgment, DateTimeOffset changedBefore)
-    {
-        var (id, url, status, at) = (judgment.Document.DocumentId, judgment.Document.Url, DocumentStatus.Pending, judgment.Document.RequestedAt);
-        return current switch
-        {
-            null => new DocumentObject(new DocumentRecord(id, url, status, at, JudgmentId: judgment.Id), Transient: false, judgment.Job.JobId, judgment.Job.BatchId),
-            _ when Pending(current) || (current.Record.Status != DocumentStatus.Failed && current.Record.FetchedAt >= changedBefore) => null,
-            _ => new DocumentObject(current.Record with { Url = url, Status = status, Problem = null, RequestedAt = at }, Transient: false, judgment.Job.JobId, judgment.Job.BatchId),
+            Record = Record with { Status = DocumentStatus.Pending, Problem = null, RequestedAt = asked.Record.RequestedAt },
+            Transient = Transient && asked.Transient,
+            LastRequestedAt = Transient ? asked.LastRequestedAt : null,
         };
     }
 
-    public static JudgmentStanding Standing(JudgmentId id, DocumentObject? document) => document switch
+    public DocumentObject? QueuedAgain(JudgmentRequest judgment, DateTimeOffset changedBefore) =>
+        Pending() || (Record.Status != DocumentStatus.Failed && Record.FetchedAt >= changedBefore) ? null
+            : Queued(judgment, Record with { Url = judgment.Document.Url, Status = DocumentStatus.Pending, Problem = null, RequestedAt = judgment.Document.RequestedAt });
+
+    public JudgmentStanding Standing(JudgmentId id)
     {
-        null => new(id, JudgmentState.Settled, default),
-        _ when Unfinished(document) => new(id, JudgmentState.Waiting, document.Record.RequestedAt),
-        { Record.Status: DocumentStatus.Read } => new(id, JudgmentState.Settled, default),
-        _ => new(id, JudgmentState.Unread, document.Record.FetchedAt!.Value),
+        if (Unfinished()) return new(id, JudgmentState.Waiting, Record.RequestedAt);
+        return Record.Status == DocumentStatus.Read ? new(id, JudgmentState.Settled, default) : new(id, JudgmentState.Unread, Record.FetchedAt!.Value);
+    }
+
+    public DocumentObject? Saved(DocumentUnderJob stored) =>
+        JobId != stored.JobId || Record.RequestedAt != stored.Record.RequestedAt || Record.Status is DocumentStatus.Read or DocumentStatus.Refused ? null
+            : this with { Record = stored.Record with { Url = Record.Url, FetchedAt = After(stored.Record.FetchedAt) }, Marker = MarkerWhilePending() };
+
+    public DocumentObject Failed(string problem, DateTimeOffset now) => this with
+    {
+        Record = new DocumentRecord(Record.DocumentId, Record.Url, DocumentStatus.Failed, Record.RequestedAt, problem, FetchedAt: After(now), JudgmentId: Record.JudgmentId),
     };
 
-    public static DocumentObject? Saved(DocumentObject? current, DocumentUnderJob stored) =>
-        current is null || current.JobId != stored.JobId || current.Record.RequestedAt != stored.Record.RequestedAt || current.Record.Status is DocumentStatus.Read or DocumentStatus.Refused ? null
-            : current with { Record = stored.Record with { Url = current.Record.Url, FetchedAt = After(current, stored.Record.FetchedAt) }, Marker = MarkerWhilePending(current) };
-
-    public static DateTimeOffset? After(DocumentObject earlier, DateTimeOffset? now) =>
-        earlier.Record.FetchedAt?.AddMicroseconds(1) is { } next && next > now ? next : now;
+    private DateTimeOffset? After(DateTimeOffset? now) => Record.FetchedAt?.AddMicroseconds(1) is { } next && next > now ? next : now;
 }

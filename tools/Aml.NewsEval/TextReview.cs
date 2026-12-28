@@ -32,7 +32,7 @@ internal static class TextReview
         var profile = new SourceProfile(ProfileKey.Of("DJ:1"), null, p.Forms.ToList(), [], ["TW"], [], [], [], [], [], null, [], []);
         var news = new NewsItem(null, "", null, null, d.Text);
         string Show(EvidenceGroup group, Gender? sex, Aml.Core.SharedKernel.Dates.PartialDate? born) =>
-            IdentityDecisionPolicy.Decide(new(Subj(profile.Names, sex, born), profile, [news]), IdentityRules.Default).Evidence.GetValueOrDefault(group) is { } e
+            IdentityDecisionPolicy.Decide(new(Subj(profile.Names, sex, born), profile, [news], DateOnly.FromDateTime(DateTime.UtcNow)), IdentityRules.Default).Evidence.GetValueOrDefault(group) is { } e
                 ? $"{e.Direction} {e.Detail ?? e.Status.ToString()} {e.Strength}" : "no reading";
         var births = (p.Descriptors ?? []).Where(x => x.Kind == "BIRTH_DATE").Select(x => NewsBirthDates.Parse(x.Text)).OfType<Aml.Core.SharedKernel.Dates.PartialDate>().OrderByDescending(x => x.Precision).ToList();
         if ((p.Descriptors ?? []).Any(x => x.Kind == "BIRTH_DATE") && births.Count == 0) Count("birth: gold text not parsed");

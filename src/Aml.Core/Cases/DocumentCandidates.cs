@@ -66,10 +66,6 @@ public static class DocumentCandidates
             document.FetchedAt?.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), update ? document.PublishedOn : null);
     }
 
-    public static DocumentRecord? Find(CaseInput input, ProfileKey profileKey) =>
-        !profileKey.IsOfDocument ? null
-        : (input.Documents ?? []).FirstOrDefault(document => (document.Persons ?? []).Any(p => p.ProfileKey == profileKey) || Firms(document).Any(f => f.Key == profileKey));
-
     public static IEnumerable<(ProfileKey Key, string Name)> Firms(DocumentRecord document) =>
         (document.PageJudgment is { Status: PageJudgmentStatus.Judged } j ? j.Parties : []).Where(p => p.Kind == PagePartyKind.Firm)
             .Select((p, i) => (ProfileKey.DocumentFirm(document.DocumentId, i + 1, document.JudgmentId), p.Name));

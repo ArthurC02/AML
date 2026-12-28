@@ -99,6 +99,23 @@ public class CaseViewsTests
         Assert.Equal(EvidenceGroup.Document, Decisive(alert with { Stage3Row = 5 })[0]);
     }
 
+    [Theory]
+    [InlineData(ReasonCodes.FsWeightMatch, new[] { EvidenceGroup.Document, EvidenceGroup.DateOfBirth, EvidenceGroup.Employment })]
+    [InlineData(ReasonCodes.DirectMatchOnDocument, new[] { EvidenceGroup.Document })]
+    public void A_match_shows_the_support_its_rule_rests_on(string rule, EvidenceGroup[] decisive)
+    {
+        var alert = Pair with
+        {
+            IdentityDecision = IdentityDecision.Match,
+            HardConflict = null,
+            Stage3Row = null,
+            ReasonCodes = [rule],
+            Support = [Address, E(EvidenceGroup.DateOfBirth, Strength.High), E(EvidenceGroup.Employment, Strength.Medium), E(EvidenceGroup.Document, Strength.Unique)],
+            Conflicts = [Gender],
+        };
+        Assert.Equal(decisive, Decisive(alert));
+    }
+
     private static Evidence Conflict(EvidenceGroup g, string? detail = null) => E(g, Strength.None, Direction.Conflict, detail);
 
     [Fact]

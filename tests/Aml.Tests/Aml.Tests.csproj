@@ -23,7 +23,6 @@
     <PackageReference Include="xunit.v3" />
     <Using Include="Xunit" />
     <Using Include="Aml.Contracts.Json" />
-    <Using Include="Aml.Contracts.PartiesAndLists" />
     <Using Include="Aml.Contracts.PublicTextReading" />
     <Using Include="Aml.Contracts.Search" />
     <Using Include="Aml.Contracts.Cases" />

@@ -366,6 +366,8 @@ The optional [paired evidence](../feature/watchlist-and-adverse-information.md#p
 | Automatic strict dev | 496/79/74 | 0.866376 |
 | Automatic strict dev2 | 347/70/36 | 0.867500 |
 
+**What it is worth** (2026-12-27): against the retained pair without it, the same persons compared pairwise and case families drawn 10,000 times, the Profile F1 gains 0.0139 on dev (95 % interval 0.0028 to 0.0297, eight families better, one worse) and 0.0215 on dev2 (0.0073 to 0.0395, eight better, none worse). Over both sets the missed facts fall from 99 to 65 and the false ones rise from 66 to 73. Its rules were chosen on these same sets, so the gain on unseen text is not known and may be smaller.
+
 Neither development set passes 0.95. The largest of the 491 readings stays under each of the [bounds](../feature/watchlist-and-adverse-information.md#paired-evidence-opt-in). Time, one process on six cores: 31 s a reading on average, minutes for a long document.
 
 Run the [baseline suite](#model-enabled-tests-before-adoption) with the evidence variables unset (its synthetic page test measures NER20). For the paired tests use a separate shell after the Debug build:

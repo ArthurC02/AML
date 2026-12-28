@@ -9,6 +9,4 @@ internal static class PredicateOffences
         stated is { NamedInNonPredicateConduct: true, MentionsPredicateOffence: false } && risks.Count == 0
         && ((profile.AllegationCountries ?? []).Count > 0 || stated.DatelineStatesJurisdiction)
             ? AmlRelevance.Unrelated : AmlRelevance.Uncertain;
-
-    internal static bool IsUnrelatedAdverseMedia(SourceCondition condition) => condition.Type == ListType.AdverseMedia && condition.AmlRelevance == AmlRelevance.Unrelated;
 }

@@ -53,7 +53,7 @@ public sealed class AnalysisDataTests : ServiceTestBase
             (await db.QueryAsync<ReasonRow>("SELECT alert_number, reason_kind, seq, reason_code FROM alert_reason WHERE case_id = @caseId ORDER BY alert_number, reason_kind, seq", key)).ToList());
     }
 
-    private static void AssertRebuilt(AlertResult h, int i, FactTables facts)
+    private static void AssertRebuilt(Alert h, int i, FactTables facts)
     {
         var (alerts, evidence, reasons) = facts;
         static string E<T>(T v) where T : struct, Enum => System.Text.Json.JsonNamingPolicy.SnakeCaseUpper.ConvertName(v.ToString());

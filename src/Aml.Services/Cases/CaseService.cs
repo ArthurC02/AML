@@ -89,7 +89,7 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
     {
         if (basis.EffectiveRevision is not { } effective) return null;
         var stored = await store.GetAnalysisAsync(basis.CaseId, effective, ct).ConfigureAwait(false);
-        return RevisionChanges.Compare(stored is null ? [] : RevisionChanges.Snapshot(stored.Result), RevisionChanges.Snapshot(analysis), analysis.NotEvaluatedProfiles);
+        return RevisionChanges.Compare(stored?.Result, analysis);
     }
 }
 

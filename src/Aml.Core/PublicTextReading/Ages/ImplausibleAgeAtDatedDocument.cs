@@ -77,7 +77,7 @@ internal static partial class ImplausibleAgeAtDatedDocument
     }
 
     private static bool StatesMinorAge(string text) =>
-        AgeAnywhere().Matches(text).Take(MaxMatchesInItem).Where(m => !StatedAgeValue.TouchesOtherDigit(text, m.Groups["n"]))
+        AgeAnywhere().Matches(text).Take(MaxMatchesInItem).Where(m => !StatedAgeForms.TouchesOtherDigit(text, m.Groups["n"]))
             .Any(m => m.Groups["under"].Success || ChineseNumerals.Parse(m.Groups["n"].Value) is < MinorAge);
 
     [GeneratedRegex($"(?<under>{UnderAge})?\\s?{StatedAgeForms.AgeNumber}{StatedAgeForms.AgeUnit}|{OnlyAged}\\s?{StatedAgeForms.AgeNumber}")]

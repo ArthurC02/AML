@@ -25,7 +25,7 @@ internal static partial class LayerScreen
         {
             var members = new Dictionary<int, Member>();
             Member Include(int pi) => members.TryGetValue(pi, out var m) ? m : members[pi] = new();
-            foreach (var hit in baseline.Candidates([], IdentityDecisionPolicy.SearchIdentifications(s)))
+            foreach (var hit in baseline.Candidates([], s.AllIdentifications()))
                 Include(byKey[hit.ProfileKey.ToString()]).DocumentHit = true;
             foreach (var pi in own.SelectMany(RouteKeys).SelectMany(k => names[k])) Include(pi);
             if (dob is { Day: not null } full)
@@ -86,7 +86,7 @@ internal static partial class LayerScreen
             foreach (var (_, m) in members.OrderByDescending(kv => kv.Value.DocumentHit).ThenByDescending(kv => kv.Value.Grade)
                 .ThenBy(kv => keys[kv.Key]).ThenBy(kv => pop.Profiles[kv.Key].ProfileKey.ToString(), StringComparer.Ordinal))
                 m.Rank = ++rank;
-            foreach (var hit in baseline.Candidates(s.Names, IdentityDecisionPolicy.SearchIdentifications(s), organisations: s.IsEntity))
+            foreach (var hit in baseline.Candidates(s.Names, s.AllIdentifications(), organisations: s.IsEntity))
             {
                 var pi = byKey[hit.ProfileKey.ToString()];
                 (members.TryGetValue(pi, out var m) ? m : members[pi] = new()).BaselineCandidate = true;

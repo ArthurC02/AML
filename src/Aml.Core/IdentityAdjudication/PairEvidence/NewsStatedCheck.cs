@@ -10,12 +10,12 @@ namespace Aml.Core.IdentityAdjudication.PairEvidence;
 
 public static class NewsStatedCheck
 {
-    internal static NewsStated WithRealBirthDates(NewsStated read, DateOnly? asOf, List<Finding> findings) => read with
+    internal static NewsStated WithRealBirthDates(NewsStated read, DateOnly asOf, List<Finding> findings) => read with
     {
         Identifiers = [.. read.Identifiers.Where(i => i.Kind != NewsIdentifierKind.BirthDate || KeepBirthDate(i.Text, asOf, findings))],
     };
 
-    private static bool KeepBirthDate(string? text, DateOnly? asOf, List<Finding> findings)
+    private static bool KeepBirthDate(string? text, DateOnly asOf, List<Finding> findings)
     {
         var date = text is null ? null : NewsBirthDates.Parse(text);
         if (date is { } d && d.IsRealDate(asOf)) return true;
@@ -68,7 +68,7 @@ public static class NewsStatedCheck
     internal static List<PartialDate> StatedBirthDates(IReadOnlyList<ReadItem> news) =>
         MostPrecise(Values(news, NewsIdentifierKind.BirthDate));
 
-    internal static List<PartialDate> FullFormBirthDates(IReadOnlyList<ReadItem> news, DateOnly? asOf) =>
+    internal static List<PartialDate> FullFormBirthDates(IReadOnlyList<ReadItem> news, DateOnly asOf) =>
         MostPrecise(news.SelectMany(n => n.Stated.FullFormBirthDates), asOf);
 
     private static List<PartialDate> MostPrecise(IEnumerable<string> texts, DateOnly? asOf = null) =>

@@ -17,7 +17,7 @@ internal sealed class ReceivedDocumentMeasure(INewsModel? model)
 
     private sealed record Screened(DocumentRecord Record, CaseAnalysis Analysis);
 
-    private sealed record Candidate(string Who, AlertResult Alert)
+    private sealed record Candidate(string Who, Alert Alert)
     {
         public SourceCondition Condition => Alert.Conditions.Single();
     }
@@ -62,7 +62,7 @@ internal sealed class ReceivedDocumentMeasure(INewsModel? model)
         var documentId = DocumentId.Of(canonical);
         var reading = DocumentReadings.Read(new(documentId, fetched.Text!), model, []);
         var fetchedAt = new DateTimeOffset(AsOf.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-        var (publishedOn, publishedFrom) = DocumentReadings.Published(fetched, fetchedAt);
+        var (publishedOn, publishedFrom) = fetched.Published(fetchedAt);
         Count($"publication date {EnumCodes.Code(publishedFrom)}" + (publishedOn == f.PublishedOn ? "" : $", truth {f.PublishedOn?.ToString() ?? "none"}"));
         return new(documentId, canonical, DocumentStatus.Read, default, null, fetched.FinalUrl, fetched.MediaType, fetched.Title,
             fetchedAt, fetched.ContentHash, fetched.Text, reading.Persons, reading.OtherEvents, reading.Model, publishedOn, publishedFrom);

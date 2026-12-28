@@ -21,7 +21,7 @@ public class ContrastAssumptionTests
         var rules = IdentityRules.Weighing(set ?? FellegiSunterParameters.Default);
         var r = IdentityDecisionPolicy.Decide(s, p, news, rules: rules);
         Assert.Equal(Stage3Rows.NoSupport, r.Stage3Row);
-        return Assert.Single(DecisionContrast.Of(r, new(s, p, news), rules), c => c.Field == field && c.Assumption == assumption);
+        return Assert.Single(DecisionContrast.Of(r, new(s, p, news, TestDates.AsOf), rules), c => c.Field == field && c.Assumption == assumption);
     }
 
     [Fact]

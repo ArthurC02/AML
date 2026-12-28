@@ -102,8 +102,8 @@ public class DocumentReadingTests
         var missing = DocumentReadings.Read(new(Id, Text), null, [new FakeStageReader("classifier", LegalStage.Indicted), new FakeStageReader("llm", stage: null)]);
         Assert.Equal((LegalStage.Unknown, (string?)null), (missing.Persons[0].Stage, missing.Persons[0].StageBasis));
         Assert.Equal(["STAGE_READER_NO_ANSWER"], missing.Persons[0].StageReasonCodes);
-        Assert.True(DocumentReadings.StageAnswerMissing(missing));
-        Assert.False(DocumentReadings.StageAnswerMissing(DocumentReadings.Read(new(Id, Text), null, [])));
+        Assert.True(missing.StageAnswerMissing());
+        Assert.False(DocumentReadings.Read(new(Id, Text), null, []).StageAnswerMissing());
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public class DocumentReadingTests
         var reading = DocumentReadings.Read(new(Id, Text), null, [new FakeStageReader("classifier", LegalStage.Indicted)]);
         var document = new DocumentRecord(Id, "https://news.example.test/a", DocumentStatus.Read, DateTimeOffset.UnixEpoch, Text: Text,
             Persons: reading.Persons, OtherEvents: reading.OtherEvents, Model: reading.Model);
-        var summary = DocumentReadings.Summary(document);
+        var summary = document.Summary();
         Assert.Null(summary.Text);
         var wang = summary.Persons![0];
         Assert.Equal(("王大明", LegalStage.Indicted, 1), (wang.Name, wang.Stage, wang.Mentions.Count));

@@ -16,7 +16,7 @@ public class AugmentedCaseTests
 {
     private static readonly string Profile11 = Profile("90000011"), Profile21 = Profile("90000021"), News21 = News("90000021");
 
-    private static AlertResult Alert(EditedCase edited) => Assert.Single(Analyse(edited).Analysis.Alerts);
+    private static Alert Alert(EditedCase edited) => Assert.Single(Analyse(edited).Analysis.Alerts);
 
     private static (Direction, ComparisonStatus, Strength, string?) Of(IdentityResult id, EvidenceGroup group) => id.Evidence[group] is var e ? (e.Direction, e.Status, e.Strength, e.Detail) : default;
 

@@ -68,7 +68,7 @@ public static class SourceConditions
 
     private static Decision? FromBlacklistFlag(SourceProfile profile, List<ListType> mapped, FlagValue blacklist)
     {
-        var sanctionEntryInForce = profile.OfficialList is { } e && NamesSanction(e) && !NoLongerInForce(e);
+        var sanctionEntryInForce = profile.OfficialList is { } e && e.NamesSanction() && !e.NoLongerInForce();
         var sanctionDenied = (mapped.Contains(ListType.Sanction) || sanctionEntryInForce) && blacklist == FlagValue.No;
         if (sanctionDenied) return new(ListType.Sanction, ConditionStatus.Unknown, ConditionBasis.Flag, FlagCategoryConflict);
         var type = BlacklistType(profile, mapped);
@@ -119,10 +119,10 @@ public static class SourceConditions
 
     private static SourceCondition Shape(ListType t, SourceProfile profile, DateOnly today) => t switch
     {
-        ListType.OtherOfficialList when IsActiveWantedList(profile.OfficialList) =>
+        ListType.OtherOfficialList when profile.OfficialList?.IsActiveWantedList() == true =>
             Hit(ListType.OfficialWantedList) with { LegalStage = LegalStage.Wanted, LegalStageBasis = StageBasis.OfficialWantedList },
         ListType.Sanction => Sanction(profile),
-        ListType.OtherOfficialList when profile.OfficialList is { } e && !string.IsNullOrWhiteSpace(e.Status) && !IsActive(e) =>
+        ListType.OtherOfficialList when profile.OfficialList is { } e && !string.IsNullOrWhiteSpace(e.Status) && !e.IsActive() =>
             Hit(t) with { Status = ConditionStatus.Unknown, ReasonCodes = [OfficialListEntryNotActive] },
         ListType.Pep or ListType.Rca => Hit(t) with
         {
@@ -180,7 +180,7 @@ public static class SourceConditions
 
     private static ListType BlacklistType(SourceProfile profile, IReadOnlyList<ListType> mapped)
     {
-        if (profile.OfficialList is { } e && NamesSanction(e) || mapped.Contains(ListType.Sanction)) return ListType.Sanction;
+        if (profile.OfficialList is { } e && e.NamesSanction() || mapped.Contains(ListType.Sanction)) return ListType.Sanction;
         return mapped.Contains(ListType.OtherOfficialList) || profile.OfficialList is not null ? ListType.OtherOfficialList : ListType.Unknown;
     }
 
@@ -188,23 +188,7 @@ public static class SourceConditions
         new(t, ConditionStatus.Hit, ConditionBasis.CategoryMapping, [], LegalStage.Unknown, null, []);
 
     private static SourceCondition Sanction(SourceProfile profile) =>
-        profile.OfficialList is { } e && ConfirmsSanctionMeasure(e)
+        profile.OfficialList is { } e && e.IsActive() && !e.IsActiveWantedList()
             ? Hit(ListType.Sanction) with { Program = e.List, Jurisdiction = e.Authority }
             : Hit(ListType.Sanction) with { Status = ConditionStatus.Unknown, ReasonCodes = [SanctionMeasureNotConfirmed] };
-
-    private static bool ConfirmsSanctionMeasure(OfficialListEntry e) => IsActive(e) && !IsActiveWantedList(e);
-
-    private static bool NamesSanction(OfficialListEntry e) =>
-        e.List.Contains(OfficialListWords.Sanction, StringComparison.OrdinalIgnoreCase) || e.List.Contains(OfficialListWords.SpeciallyDesignated, StringComparison.OrdinalIgnoreCase)
-        || e.List.Contains(OfficialListWords.SanctionInTaiwan, StringComparison.Ordinal);
-
-    private static bool IsActive(OfficialListEntry e) => e.Status.Trim().Equals("Active", StringComparison.OrdinalIgnoreCase);
-
-    private static readonly string[] NotInForceStatuses = ["Delisted", "Inactive", "Removed", "Expired", "Revoked", "已除名", "解除"];
-
-    private static bool NoLongerInForce(OfficialListEntry e) => NotInForceStatuses.Contains(e.Status.Trim(), StringComparer.OrdinalIgnoreCase);
-
-    private static bool IsActiveWantedList(OfficialListEntry? e) =>
-        e is not null && IsActive(e)
-        && (e.List.Contains(OfficialListWords.Wanted, StringComparison.OrdinalIgnoreCase) || e.List.Contains(OfficialListWords.WantedInTaiwan, StringComparison.Ordinal));
 }

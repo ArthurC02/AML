@@ -6,10 +6,10 @@ Where each task's code starts. The folder tree is the first map: a Context is a 
 
 | Task | Start with |
 |---|---|
-| Whole flow of one Case | `Core/Cases/CaseAnalyzer.cs`, then the writer `Services/Cases/CaseService.cs` (reads: `StoredCases.cs`) |
+| Whole flow of one Case | `Core/Cases/CaseAnalyzer.cs`, one alert from its pair to its result and its changes `Core/Cases/Alert.cs`, then the writer `Services/Cases/CaseService.cs` (reads: `StoredCases.cs`) |
 | Intake: what `POST /api/v1/cases`, `…/analyses` and `/api/v1/batches` do with their input | `Services/Cases/Intake/CaseIntake.cs`, the input gathered by `CaseInputGathering.cs` (pages pinned `DocumentPinning.cs`, list search `CaseListSearch.cs`); [spec](feature/pipeline-api-and-batch.md#rest-resources) |
 | The bank's input files | `Infra/Cases/Txt/TxtCaseReader.cs`, a reader a file; a list Profile and its news `Infra/PartiesAndLists/Txt/ProfileExportReader.cs`; the HTML layout `Infra/SharedKernel/Html/HtmlExport.cs`; [spec](feature/extraction-and-normalization.md#file-layouts) |
-| Explanation | `Core/Cases/Explanation/ExplanationBuilder.cs`; beside it `ExplanationSummaries.cs` chooses each sentence and `ComparisonRows.cs` fills the nine fields, the wording is in `SummarySentences.cs` and `ComparisonWords.cs` |
+| Explanation | `Core/Cases/Explanation/ExplanationBuilder.cs`; beside it `ExplainedPair.cs` holds one alert's pair with its sources and chooses each sentence, `PairComparison.cs` fills the nine fields, the wording is in `SummarySentences.cs` and `ComparisonWords.cs` |
 | Evidence score | `Core/Cases/Scoring/ScoringRule.cs`; [spec](feature/scoring-rule.md) |
 | Case report | `Core/Cases/Report/CaseReport.cs` (content only; the columns in `ReportLayouts.cs`, the wording in `ReportWords.cs`), the port `Services/Ports/ICaseReportSink.cs`, the sink `Infra/Cases/Report/Xlsx/XlsxReportSink.cs`, `Api/Cases/CaseReportEndpoints.cs`; [spec](feature/pipeline-api-and-batch.md#case-report) |
 | Codes | `Core/Cases/Codes/CodeCatalog.cs` |
@@ -19,7 +19,7 @@ Where each task's code starts. The folder tree is the first map: a Context is a 
 | Task | Start with |
 |---|---|
 | Identity decision | `Core/IdentityAdjudication/DecisionOrder/IdentityDecisionPolicy.cs`, then `PersonRecordDecision.cs` for a person record, the rule order; the rules it asks are a folder each: `HardConflicts/`, `DirectMatches/`, `LegalPersons/`, `Stage3/`, `MatchWeights/`; what a result may be and the questions it answers `IdentityResult.cs`, `IdentityBasis.cs`; what would change the decision `DecisionOrder/DecisionContrast.cs`; [rules](domain/identity-rules.md), [spec](feature/identity-adjudication.md) |
-| A pair's evidence | `Core/IdentityAdjudication/PairEvidence/CandidatePair.cs` (the pair prepared once), `EvidenceBuilder.cs`, the texts read `PairTexts.cs`, the Profile's notes `PairNotes.cs` |
+| A pair's evidence | `Core/IdentityAdjudication/ScreenedPair.cs` (the subject and the Profile, and what the two say together), `PairEvidence/CandidatePair.cs` (the pair prepared once), `EvidenceBuilder.cs`, `ComparedPair.cs` (the pair with its `ComparedEvidence`, and what blocks a MATCH), the texts read `PairTexts.cs` |
 | Match weight | `Core/IdentityAdjudication/MatchWeights/FellegiSunter.cs`, its default set in `FellegiSunterParameters.cs`; a file at `Identity:FellegiSunterParameters` overrides it, read by `Infra/IdentityAdjudication/MatchWeights/FellegiSunterParameterJson.cs`; [spec](feature/identity-adjudication.md#calibration-weight) |
 | Common names | `Core/PartiesAndLists/NameStatistics/` (country profiles, estimate), the judgement numbers `Core/IdentityAdjudication/DirectMatches/NameFrequencyPolicy.cs` |
 | Finding candidates in the list | `Core/PartiesAndLists/Retrieval/ProfileIndex.cs`, the import `Services/PartiesAndLists/ListService.cs`; [spec](feature/identity-adjudication.md#retrieval-modes) |
@@ -32,9 +32,9 @@ Where each task's code starts. The folder tree is the first map: a Context is a 
 | Task | Start with |
 |---|---|
 | Source condition, list types | `Core/Cases/Conditions/SourceConditions.cs`; vendor categories `ListCategories.cs`, statutory scope `PepScope.cs`; AML relevance read by `Core/PublicTextReading/AmlRelevanceStated.cs`; [rules](domain/screening-and-sources.md) |
-| Legal stage by the rules | `Core/PublicTextReading/Stages/`: `Rules/LegalStageReading.cs` the entry, `Wording/`, `Forms/`, `Rules/`; over several items `Core/PublicTextReading/NewsStages.cs`. A new wording goes into the lowest folder that can hold it |
+| Legal stage by the rules | `Core/PublicTextReading/Stages/`: `Rules/LegalStageReading.cs` the entry, a judgment or release `Rules/RulingText.cs`, a report `Rules/ReportText.cs`, the words and patterns `Wording/`; over several items `Core/PublicTextReading/NewsStages.cs`. A new wording goes into `Wording/` where that can hold it |
 | Stage models and the vote | the questions and answers `Core/PublicTextReading/Stages/PersonNews.cs`, the vote `Stages/Vote/StageVote.cs`, the second look `Stages/SecondLooks/SecondLook.cs`; the models asked within the budget `Services/PublicTextReading/Stages/StageModels.cs`, the port `Services/Ports/IStageReader.cs`; adapters `Infra/PublicTextReading/Onnx/StageModels/`, `Infra/PublicTextReading/Ollama/`; composed by `Hosting/PublicTextReading/StageModelsConfiguration.cs`; [spec](feature/watchlist-and-adverse-information.md#three-readers) |
-| News digest | `Core/PublicTextReading/Digest/NewsDigest.cs` (`ReadDigest` reads the text, on the platform with `Platform:Url`; `Cite` makes the citation and summary, always on the bank host) |
+| News digest | `Core/PublicTextReading/Digest/NewsDigest.cs` (`ReadDigest` reads the text, on the platform with `Platform:Url`), the citation and summary `NewsDigestReading.cs` (always on the bank host); what a sentence and a clause say of an event `ProcedureEvents/NewsSentence.cs`, `NewsClause.cs` |
 | News models | `Core/PublicTextReading/NewsModels/NewsModelReading.cs`, the port `NewsModels/Asking/INewsModel.cs`, the adapter `Infra/PublicTextReading/Onnx/NewsModels/OnnxNewsModel.cs`; the opt-in paired evidence `NewsModels/PairedEvidence/PairedEvidenceReading.cs` |
 | Fetching a page or PDF | `Infra/PublicTextReading/Web/WebPages.cs` (`Fetch/`, `Html/`, `Pdf/`), the guard `Infra/Net/UrlGuard.cs`; [spec](feature/external-sources.md#fetching) |
 | Training or measuring a model, or judging a stage-rule change | [model training](plan/model-training.md); the tools and their READMEs under `tools/`, the skills in `.claude/skills/` |

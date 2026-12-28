@@ -1,11 +1,10 @@
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Core.PublicTextReading.Stages.Forms;
 using Aml.Core.PublicTextReading.Stages.Rules;
 using static Aml.Tests.RulingTexts;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-[Unit(typeof(LegalStageReading), typeof(RulingReading))]
+[Unit(typeof(LegalStageReading), typeof(RulingText), typeof(ReportText))]
 public class LegalStageReadingTests
 {
     [Theory]
@@ -63,11 +62,11 @@ public class LegalStageReadingTests
     [InlineData(RowOnlyInRequest, null, null)]
     [InlineData(RowInAcquittingSentence, null, null)]
     [InlineData(RowAtRangeEdges, LegalStage.Convicted, StageBasis.SentencedByRowNumber)]
-    public void ruling_reading_takes_the_first_reader_that_speaks(string news, LegalStage? expectedStage, string? expectedBasis)
+    public void a_ruling_takes_the_first_rule_that_speaks(string news, LegalStage? expectedStage, string? expectedBasis)
     {
         string[] names = ["張文華"];
-        var reading = RulingReading.Read(RulingForm.Parse(news, names));
-        Assert.Equal((expectedStage, expectedBasis), (reading.Stage, reading.Basis));
+        var reading = RulingText.Parse(news, names)!.Stage();
+        Assert.Equal((expectedStage, expectedBasis), (reading?.Stage, reading?.Basis));
         var stage = LegalStageReading.FromNews(news, names);
         Assert.Equal(stage.Stage == LegalStage.Unknown, stage.Basis is null);
     }

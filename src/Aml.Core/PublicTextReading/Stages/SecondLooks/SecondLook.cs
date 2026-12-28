@@ -9,7 +9,7 @@ public static class SecondLook
     internal const string Pattern = "CLASSIFIER_LLM";
     internal const string Confirmed = "CONFIRMED";
     internal const string NotConfirmed = "NOT_CONFIRMED";
-    internal const string NoAnswer = "NO_ANSWER";
+    internal const string NoAnswer = StageVote.SecondLookNoAnswer;
 
     public static readonly StageReaderResult Unanswered = Result(NoAnswer);
 
@@ -22,20 +22,13 @@ public static class SecondLook
         var items = rules.Select((stage, i) => (Rules: stage, Classifier: Answer(news.Answers[i], StageReaderNames.Classifier),
             LanguageModel: Answer(news.Answers[i], StageReaderNames.LanguageModel))).ToArray();
         var votes = items.Select(i => StageVote.Decide(new(i.Rules, null), [i.Classifier, i.LanguageModel]));
-        if (forms.Length == 0 || forms.Any(n => n.Any(TextCharacters.IsLineBreak)) || votes.Any(v => v.Missing || v.Stage != LegalStage.Unknown))
+        if (forms.Length == 0 || forms.Any(n => n.Any(TextCharacters.IsLineBreak)) || votes.Any(v => v.NoAnswer || v.Reading.Stage != LegalStage.Unknown))
             return new SecondLookRequest?[items.Length];
         return [.. items.Select((x, i) => x.Classifier is { } proposed && x.LanguageModel == proposed && x.Rules != proposed && SecondLookGlossary.Fact(proposed) is not null
             ? new SecondLookRequest(news.Texts[i], forms, proposed, x.Rules) : null)];
     }
 
     private static LegalStage? Answer(IReadOnlyList<StageReaderResult> answers, string reader) => answers.FirstOrDefault(a => a.Reader == reader)?.Stage;
-
-    internal static StageVoteResult Revisited(StageVoteResult vote, StageReaderResult result) => vote with
-    {
-        Reading = result.Stage is { } stage ? new(stage, StageBasis.SecondLookConfirmed) : vote.Reading,
-        NoAnswer = vote.NoAnswer || result.Outcome == NoAnswer,
-        Readers = [.. vote.Readers, result],
-    };
 
     public static async Task<StageReaderResult> ReadAsync(SecondLookRequest request, Func<IReadOnlyList<string>, IReadOnlyList<float[]>> embed,
         Func<SecondLookQuestion, Task<SecondLookReply?>> ask)

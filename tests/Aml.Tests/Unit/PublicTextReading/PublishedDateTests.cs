@@ -146,7 +146,7 @@ public class PublishedDateTests
         var page = MainText.FromHtml($"<html><body>{outside}<article><p>{Article}</p></article></body></html>");
         var fetched = new PageFetch("https://news.example.test/a", "text/html", null, "t", page.Text, PublishedOn: page.PublishedOn, PublishedOnSource: page.PublishedOnSource);
 
-        Assert.Equal(((PartialDate?)null, PublicationSource.Missing), DocumentReadings.Published(fetched, new DateTimeOffset(2026, 11, 26, 10, 0, 0, TimeSpan.Zero)));
+        Assert.Equal(((PartialDate?)null, PublicationSource.Missing), fetched.Published(new DateTimeOffset(2026, 11, 26, 10, 0, 0, TimeSpan.Zero)));
     }
 
     [Theory]
@@ -162,7 +162,7 @@ public class PublishedDateTests
         var fetched = new PageFetch("https://news.example.test/a", "text/html", null, "t", "x", PublishedOn: PartialDate.Parse(read),
             PublishedOnSource: EnumCodes.ParseCode<PublicationSource>(from));
 
-        var (date, kind) = DocumentReadings.Published(fetched, new DateTimeOffset(2026, 11, 26, 10, 0, 0, TimeSpan.Zero));
+        var (date, kind) = fetched.Published(new DateTimeOffset(2026, 11, 26, 10, 0, 0, TimeSpan.Zero));
 
         Assert.Equal((on, source), (date?.ToString(), EnumCodes.Code(kind)));
     }

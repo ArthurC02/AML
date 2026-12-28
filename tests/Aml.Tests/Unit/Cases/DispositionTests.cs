@@ -17,7 +17,7 @@ public class DispositionTests
     };
 
     private static DispositionRecommendation Recommend(ScreenedSubject s, SourceProfile p, params SourceCondition[] conditions) =>
-        DispositionPolicy.Recommend(new(s, p, conditions, HasNews: false), Identity(), TestDates.AsOf);
+        DispositionPolicy.Recommend(new(s, p, [], TestDates.AsOf), conditions, Identity());
 
     [Fact]
     public void An_unmapped_category_with_pep_flag_no_gives_no_presumption_and_without_flags_still_does()
@@ -54,7 +54,8 @@ public class DispositionTests
     {
         var profile = Profile("Politically Exposed Person") with { DatesOfBirth = dob ? [new PartialDate(1980, 5, 20)] : [], RecordType = recordType };
         var conditions = types.Split(',').Select(t => Condition(Enum.Parse<ListType>(t))).ToList();
-        Assert.Equal(expected, string.Join(",", DispositionPolicy.Recommend(new(Subject(), profile, conditions, news), Identity(), TestDates.AsOf).PendingVerifications));
+        NewsItem[] attached = news ? [new("DOC1", "標題", "某報", null, "張文華涉案。")] : [];
+        Assert.Equal(expected, string.Join(",", DispositionPolicy.Recommend(new(Subject(), profile, attached, TestDates.AsOf), conditions, Identity()).PendingVerifications));
     }
 
     [Fact]

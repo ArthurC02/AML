@@ -24,7 +24,7 @@ internal static class CourtOrderSteps
         for (var k = start + 1; k < end; k++)
         {
             var s = sentences[k];
-            var named = defendants.Where(i => entities[i].Forms.Any(f => s.Contains(f, StringComparison.Ordinal))).ToList();
+            var named = defendants.Where(i => entities[i].WrittenIn(s)).ToList();
             last = named.Count > 0 ? named : last;
             AddSteps(stated, last, StepsStated(s));
         }

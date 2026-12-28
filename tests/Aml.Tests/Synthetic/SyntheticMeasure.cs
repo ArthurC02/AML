@@ -12,7 +12,7 @@ using Aml.Services.Ports;
 
 namespace Aml.Tests.Synthetic;
 
-public sealed record PairOutcome(SyntheticCase Case, CandidateTruth Truth, AlertResult? Alert, IdentityScore? Score, IReadOnlyList<string> FieldErrors,
+public sealed record PairOutcome(SyntheticCase Case, CandidateTruth Truth, Alert? Alert, IdentityScore? Score, IReadOnlyList<string> FieldErrors,
     bool ConditionRight, bool? StageRight, string Loss, string DataCarried);
 
 public static class SyntheticMeasure
@@ -40,7 +40,7 @@ public static class SyntheticMeasure
         return c.Candidates.Select(t => Outcome(new(c, t), analysis.Alerts.FirstOrDefault(h => h.Profile.ProfileKey.ToString() == t.ProfileKey), [.. subjectErrors, .. ProfileErrors(t, input)]));
     }
 
-    private static PairOutcome Outcome((SyntheticCase Case, CandidateTruth Truth) pair, AlertResult? alert, List<string> errors)
+    private static PairOutcome Outcome((SyntheticCase Case, CandidateTruth Truth) pair, Alert? alert, List<string> errors)
     {
         var (c, t) = pair;
         if (alert is null) return new(c, t, null, null, errors, false, null, "candidate: no alert", "-");
@@ -56,7 +56,7 @@ public static class SyntheticMeasure
 
     public static bool IsAutomatic(ScreeningAssessment? r) => r is ScreeningAssessment.Hit or ScreeningAssessment.NoHit or ScreeningAssessment.NotApplicable;
 
-    private static string Loss(CandidateTruth t, ScreeningAssessment actual, AlertResult alert, List<string> errors, SourceCondition? condition, bool conditionRight)
+    private static string Loss(CandidateTruth t, ScreeningAssessment actual, Alert alert, List<string> errors, SourceCondition? condition, bool conditionRight)
     {
         var expected = t.Expected;
         if (actual == expected) return "right: " + actual;

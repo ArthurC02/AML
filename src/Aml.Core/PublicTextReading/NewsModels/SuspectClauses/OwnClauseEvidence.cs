@@ -12,7 +12,7 @@ internal sealed record OwnClauseEvidence(bool Alone, bool StatedTwiceAlone)
         var (label, h) = (claim.Label, claim.Label.Name);
         var own = claim.Actors.SelectMany(a => bank[a]).ToArray();
         var yes = own.Where(r => r.Prob.GetValueOrDefault(h) >= EventAnswers.EventThresholdAsFloat).ToArray();
-        var free = yes.Any(r => r.Window.Solo && r.Window.Local && r.Prob[h] >= StatedFirst && !ClauseWindows.Cue(r.Window, label)
+        var free = yes.Any(r => r.Window.Solo && r.Window.Local && r.Prob[h] >= StatedFirst && !r.Window.Cues(label)
             && yes.Any(t => t.Window.SentenceIndex == r.Window.SentenceIndex && t.Window.Span != r.Window.Span && t.Window.Solo && t.Prob[h] >= StatedAgain));
         return new(yes.Any(r => r.Window.Solo), free);
     }

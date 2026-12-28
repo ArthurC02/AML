@@ -23,7 +23,7 @@ internal static class NewsSummaryWords
     {
         NewsCertainty.Negated => "未" + Labels[type],
         NewsCertainty.Hedged => Labels[type] + "（報導為推測、條件或疑問）",
-        NewsCertainty.Requested => "聲請" + Labels[type] + "（尚未裁定）",
+        NewsCertainty.Requested => "聲請" + Labels[type] + "（僅聲請，非裁定）",
         _ => Labels[type],
     };
 

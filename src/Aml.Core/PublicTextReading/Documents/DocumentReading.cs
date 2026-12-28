@@ -42,17 +42,38 @@ public record DocumentRecord(
 
     [System.ComponentModel.Description("文件鍵，引用此文件時使用：網頁為 WEB:<documentId>，裁判書為 JY:<judgmentId>")]
     public string DocumentKey => DocumentKeys.Of(DocumentId, JudgmentId);
+
+    public PartialDate? ReportedOn() => PublishedOnSource == PublicationSource.UpdateDate ? null : PublishedOn;
+
+    public DocumentReceipt Receipt() => new(DocumentId, Url, Status, RequestedAt, Problem, FetchedAt);
+
+    public DocumentRecord Summary() => this with
+    {
+        Text = null,
+        Model = null,
+        OtherEvents = OtherEvents is null ? null : [],
+        Persons = Persons?.Select(p => p with { Identifiers = [], StatedAge = null, StatedBirthDates = [], StatedGender = null, StageReaders = null, Events = [] }).ToList(),
+    };
 }
 
 public enum PublicationSource { Metadata, Text, Missing, UpdateDate }
 
 public sealed record PageFetch(string? FinalUrl, string? MediaType, string? ContentHash, string? Title, string? Text, string? Problem = null, bool Retryable = false,
-    PartialDate? PublishedOn = null, PublicationSource PublishedOnSource = PublicationSource.Missing, IReadOnlyList<DefendantRow>? TableRows = null);
+    PartialDate? PublishedOn = null, PublicationSource PublishedOnSource = PublicationSource.Missing, IReadOnlyList<DefendantRow>? TableRows = null)
+{
+    public (PartialDate? On, PublicationSource Source) Published(DateTimeOffset fetchedAt) =>
+        PublishedOn is { } on && PublishedOnSource != PublicationSource.Missing && on.Year >= PartialDate.EarliestPublication
+        && new DateOnly(on.Year, on.Month ?? 1, on.Day ?? 1) <= DateOnly.FromDateTime(fetchedAt.UtcDateTime.AddHours(14))
+            ? (on, PublishedOnSource) : (null, PublicationSource.Missing);
+}
 
 public sealed record DocumentToRead(DocumentId DocumentId, string Text, IReadOnlyList<DefendantRow>? TableRows = null, PartialDate? PublishedOn = null, DateOnly? AsOf = null,
     JudgmentId? JudgmentId = null);
 
-public sealed record DocumentReading(IReadOnlyList<DocumentPerson> Persons, IReadOnlyList<DocumentEvent> OtherEvents, NewsModelReadout? Model, PageJudgment? PageJudgment = null);
+public sealed record DocumentReading(IReadOnlyList<DocumentPerson> Persons, IReadOnlyList<DocumentEvent> OtherEvents, NewsModelReadout? Model, PageJudgment? PageJudgment = null)
+{
+    public bool StageAnswerMissing() => Persons.Any(p => p.StageReasonCodes.Contains(StageVote.ReaderNoAnswer));
+}
 
 public sealed record DocumentPerson(
     ProfileKey ProfileKey,
@@ -140,20 +161,4 @@ public static class DocumentReadings
         foreach (var place in places.Where(p => !taken.Exists(t => Overlaps(t, p)) && !free.Exists(f => Overlaps(f, p)))) free.Add(place);
         return [.. free.OrderBy(f => f.At)];
     }
-
-    public static (PartialDate? On, PublicationSource Source) Published(PageFetch fetched, DateTimeOffset fetchedAt) =>
-        fetched is { PublishedOn: { } on, PublishedOnSource: not PublicationSource.Missing }
-        && on.Year >= PartialDate.EarliestPublication
-        && new DateOnly(on.Year, on.Month ?? 1, on.Day ?? 1) <= DateOnly.FromDateTime(fetchedAt.UtcDateTime.AddHours(14))
-            ? (on, fetched.PublishedOnSource) : (null, PublicationSource.Missing);
-
-    public static bool StageAnswerMissing(DocumentReading reading) => reading.Persons.Any(p => p.StageReasonCodes.Contains(StageVote.ReaderNoAnswer));
-
-    public static DocumentRecord Summary(DocumentRecord document) => document with
-    {
-        Text = null,
-        Model = null,
-        OtherEvents = document.OtherEvents is null ? null : [],
-        Persons = document.Persons?.Select(p => p with { Identifiers = [], StatedAge = null, StatedBirthDates = [], StatedGender = null, StageReaders = null, Events = [] }).ToList(),
-    };
 }

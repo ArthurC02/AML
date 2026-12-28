@@ -2,8 +2,6 @@ using System.ComponentModel;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists;
-using Aml.Core.PartiesAndLists.Parties;
-using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Core.Cases.Assessment;
@@ -18,8 +16,6 @@ public sealed record DispositionRecommendation(
     [property: Description("永遠為 true：建議僅供參考")]
     public bool Advisory { get; init; } = true;
 }
-
-public sealed record PairWithConditions(ScreenedSubject Subject, SourceProfile Profile, IReadOnlyList<SourceCondition> Conditions, bool HasNews);
 
 public static class DispositionPolicy
 {
@@ -40,13 +36,12 @@ public static class DispositionPolicy
 
     private enum Nationality { Taiwan, Foreign, Unknown }
 
-    public static DispositionRecommendation Recommend(PairWithConditions pair, IdentityResult identity, DateOnly asOf)
+    public static DispositionRecommendation Recommend(ScreenedPair pair, IReadOnlyList<SourceCondition> conditions, IdentityResult identity)
     {
-        var conditions = pair.Conditions;
-        var pending = PendingVerifications(pair, asOf);
+        var pending = PendingVerifications(pair, conditions);
         var reasons = new List<string>();
 
-        var counted = conditions.Where(c => !PredicateOffences.IsUnrelatedAdverseMedia(c)).ToList();
+        var counted = conditions.Where(c => !c.IsUnrelatedAdverseMedia()).ToList();
         if (counted.Count < conditions.Count) reasons.Add(AdverseUnrelated);
 
         if (identity.Decision == IdentityDecision.NoMatch)
@@ -59,7 +54,7 @@ public static class DispositionPolicy
         if (possiblePep && nationalities is (Nationality.Foreign, Nationality.Foreign)) return new(Recommendation.OnList, [.. reasons, ForeignPepPresumption], pending);
         if (possiblePep && nationalities is (not Nationality.Taiwan, not Nationality.Taiwan)) pending = [ConfirmNationality, .. pending];
 
-        if (reasons.Count > 0 && counted.All(c => c.Status == ConditionStatus.NotHit))
+        if (reasons.Count > 0 && !counted.Exists(c => c.IsRaised()))
             return new(Recommendation.NotOnList, reasons, pending);
 
         if (identity.LacksSupportAndDirectIdentifier()) reasons.Add(Ruling20261014MayApply);
@@ -70,9 +65,9 @@ public static class DispositionPolicy
     private static DispositionRecommendation MatchRecommendation(List<SourceCondition> counted, List<string> reasons, List<string> pending)
     {
         if (counted.Any(c => c.Status == ConditionStatus.Hit)) return new(Recommendation.OnList, [.. reasons, IdentityMatch], pending);
-        return counted.All(c => c.Status == ConditionStatus.NotHit)
-            ? new(Recommendation.NotOnList, [.. reasons, NoConditionHit], pending)
-            : new(null, [.. reasons, NotDetermined], pending);
+        return counted.Exists(c => c.IsRaised())
+            ? new(null, [.. reasons, NotDetermined], pending)
+            : new(Recommendation.NotOnList, [.. reasons, NoConditionHit], pending);
     }
 
     private static Nationality Classify(StatedCountries stated)
@@ -84,27 +79,26 @@ public static class DispositionPolicy
 
     private static bool RaisesPossiblePep(IReadOnlyList<SourceCondition> all, IReadOnlyList<SourceCondition> counted)
     {
-        var pepFlagSaysNo = all.Any(c => c.Type == ListType.Pep && c.Status == ConditionStatus.NotHit && c.Basis == ConditionBasis.Flag);
-        var raised = counted.Where(c => c.Status != ConditionStatus.NotHit);
+        var pepFlagSaysNo = all.Any(c => c.Type == ListType.Pep && !c.IsRaised() && c.Basis == ConditionBasis.Flag);
+        var raised = counted.Where(c => c.IsRaised());
         return raised.Any(c => c.Type == ListType.Pep || (!pepFlagSaysNo && c.Type == ListType.Unknown && c.ReasonCodes.Contains(SourceConditions.UnmappedCategory)));
     }
 
-    private static List<string> PendingVerifications(PairWithConditions pair, DateOnly today)
+    private static List<string> PendingVerifications(ScreenedPair pair, IReadOnlyList<SourceCondition> conditions)
     {
-        var (_, profile, conditions, hasNews) = pair;
-        bool RaisedOrUnmapped(ListType t) => conditions.Any(c => c.Status != ConditionStatus.NotHit && (c.Type == t || c.Type == ListType.Unknown));
-        bool Raised(ListType t) => conditions.Any(c => c.Type == t && c.Status != ConditionStatus.NotHit);
-        var formerPepInfluence = (Raised(ListType.Pep) && PepScope.IsFormerPep(profile, today)) || (Raised(ListType.Rca) && PepScope.HasFormerSubcategory(profile));
+        var profile = pair.Profile;
+        bool Raised(ListType t) => conditions.Any(c => c.Type == t && c.IsRaised());
+        bool RaisedOrUnmapped(ListType t) => Raised(t) || Raised(ListType.Unknown);
+        var formerPepInfluence = (Raised(ListType.Pep) && PepScope.IsFormerPep(profile, pair.AsOf)) || (Raised(ListType.Rca) && PepScope.HasFormerSubcategory(profile));
         var pepHitWithoutBirthDate = conditions.Any(c => c.Type == ListType.Pep && c.Status == ConditionStatus.Hit)
             && conditions.All(c => c.Type != ListType.Rca) && profile.DatesOfBirth.Count == 0;
-        var isPerson = profile.IsPersonRecord;
 
         var verifications = new List<string>();
         if (RaisedOrUnmapped(ListType.Pep)) verifications.Add(EmploymentRelevance);
         if (formerPepInfluence) verifications.Add(FormerPepInfluence);
         if (RaisedOrUnmapped(ListType.AdverseMedia)) verifications.Add(RegionRelevance);
         if (pepHitWithoutBirthDate) verifications.Add(IdentityCheck);
-        if (isPerson && (hasNews || RaisedOrUnmapped(ListType.AdverseMedia))) verifications.Add(JudgmentPartyIdentity);
+        if (profile.IsPersonRecord && (pair.News.Count > 0 || RaisedOrUnmapped(ListType.AdverseMedia))) verifications.Add(JudgmentPartyIdentity);
         return verifications;
     }
 }

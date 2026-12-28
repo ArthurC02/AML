@@ -13,7 +13,7 @@ using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
-[Unit(typeof(NationalIdComparison))]
+[Unit(typeof(NationalIds))]
 public class NationalIdConflictTests
 {
     private const int Row1 = Stage3Rows.Conflict;
@@ -128,13 +128,13 @@ public class NationalIdConflictTests
             _ => p with { Identifications = [.. p.Identifications!, new PartyIdentification(where, written, "TW")] },
         };
         Assert.True(TaiwanIds.IsNationalId(national) && TaiwanIds.IsNationalId(NationalId.Number));
-        var ids = NationalIdComparison.CompareNationalIds(Holder, p);
+        var ids = NationalIds.Of(Holder, p);
         var r = IdentityDecisionPolicy.Decide(Holder, p);
         var document = r.Evidence[EvidenceGroup.Document];
         Assert.Equal((cancelled, !cancelled), (ids.SharesNumber, ids.Conflict));
         Assert.Equal(cancelled ? (Review, null, Row6) : (NoMatch, NationalIdConflict, null), (r.Decision, r.HardConflict, r.Stage3Row));
         if (cancelled) Assert.Equal((Uncertain, Direction.Neutral, Strength.None), (document.Status, document.Direction, document.Strength));
-        Assert.DoesNotContain(DecisionContrast.Of(r, new(Holder, p, [])), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Conflict });
+        Assert.DoesNotContain(DecisionContrast.Of(r, new(Holder, p, [], TestDates.AsOf)), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Conflict });
     }
 
     [Theory]
@@ -163,8 +163,8 @@ public class NationalIdConflictTests
     [InlineData("A123456789", null, false)]
     public void A_gender_digit_contradicts_only_the_opposite_stated_gender(string number, Gender? stated, bool suspect)
     {
-        Assert.Equal(suspect, NationalIdComparison.CompareNationalIds(Numbered(number) with { Gender = stated }, Listed() with { Gender = null }).Suspect);
-        Assert.Equal(suspect, NationalIdComparison.CompareNationalIds(Customer() with { Gender = null }, Holding(number) with { Gender = stated }).Suspect);
+        Assert.Equal(suspect, NationalIds.Of(Numbered(number) with { Gender = stated }, Listed() with { Gender = null }).Suspect);
+        Assert.Equal(suspect, NationalIds.Of(Customer() with { Gender = null }, Holding(number) with { Gender = stated }).Suspect);
     }
 
     [Theory]
@@ -176,7 +176,7 @@ public class NationalIdConflictTests
     public void Three_differing_positions_are_a_material_difference(string other, int positions, bool material)
     {
         var (own, read) = (TaiwanNationalId.Read("A123456789")!.Value, TaiwanNationalId.Read(other)!.Value);
-        Assert.Equal((positions, material), (own.DifferingPositions(read), own.IsMateriallyDifferent(read)));
-        Assert.Equal((positions, material), (read.DifferingPositions(own), read.IsMateriallyDifferent(own)));
+        Assert.Equal((positions, material), (own.DifferingPositions(read), NationalIds.AreMateriallyDifferent(own, read)));
+        Assert.Equal((positions, material), (read.DifferingPositions(own), NationalIds.AreMateriallyDifferent(read, own)));
     }
 }

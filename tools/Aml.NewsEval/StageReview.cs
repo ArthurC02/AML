@@ -1,7 +1,6 @@
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Core.PublicTextReading.Stages.Forms;
 using Aml.Core.PublicTextReading.Stages.Rules;
 using Aml.Core.SharedKernel.Ids;
 using Aml.StageEval;
@@ -23,14 +22,7 @@ internal sealed class StageReview
         return $"order={(o >= 0 ? 1 : 0)} listed={(listed ? 1 : 0)} ownInd={ownInd} anyInd={anyInd} ownSent={ownSent}";
     }
     static IReadOnlyList<(string Code, LegalStage? Stage)> Trace(string news, IReadOnlyList<string> names) =>
-        RulingForm.Parse(news, names) is { } text
-            ? [
-                (StageBasis.OrderUnderHeading, RulingRules.OrderUnderHeading(text)),
-                (StageBasis.ReleaseWholeText, RulingRules.WholeRelease(text)),
-                (StageBasis.ProceedsConfiscated, RulingRules.ProceedsConfiscated(text)),
-                (StageBasis.SentencedByRowNumber, RulingRules.SentencedByRowNumber(text))
-            ]
-            : [];
+        [.. RulingText.Parse(news, names)?.Answers() ?? []];
     internal void Run(List<Doc> docs, string[] args)
     {
         var outFile = args.FirstOrDefault(a => a.StartsWith("stageout="))?[9..];

@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Aml.Contracts.Json;
 using Aml.Core.Cases;
 using Aml.Core.Cases.JudgmentLookups;
+using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.Search;
 
@@ -40,46 +41,28 @@ public static class DocumentSnapshotJson
     }
 }
 
-public static class JudgmentLookupJson
+public sealed record CaseFile<T>(string FileName, Func<T, bool> IsWhole, string Refusal) where T : class
 {
-    extension(JudgmentLookupFile)
-    {
-        public static string Write(JudgmentLookup lookup) => JsonSerializer.Serialize(lookup, AmlJson.Options);
+    public bool IsFile(string name) => string.Equals(ProfileFileNames.LastSegment(name), FileName, StringComparison.OrdinalIgnoreCase);
 
-        public static JudgmentLookup Read(string json) =>
-            JsonSerializer.Deserialize<JudgmentLookup>(json, AmlJson.Options) is { LookupId: not null, Incomplete: not null, Judgments: not null } lookup
-                ? lookup : throw new JsonException("Not a Case's judgment lookup");
+    public string Write(T content) => JsonSerializer.Serialize(content, AmlJson.Options);
 
-        public static JudgmentLookup? In(IReadOnlyDictionary<string, string> files) =>
-            files.FirstOrDefault(f => JudgmentLookupFile.IsFile(f.Key)).Value is { } json ? JudgmentLookupFile.Read(json) : null;
-    }
+    public T Read(string json) =>
+        JsonSerializer.Deserialize<T>(json, AmlJson.Options) is { } content && IsWhole(content) ? content : throw new JsonException(Refusal);
+
+    public T? In(IReadOnlyDictionary<string, string> files) => files.FirstOrDefault(f => IsFile(f.Key)).Value is { } json ? Read(json) : null;
 }
 
-public static class LatestSearchJson
+public static class CaseFiles
 {
-    extension(LatestSearchFile)
-    {
-        public static string Write(LatestSearch search) => JsonSerializer.Serialize(search, AmlJson.Options);
+    public static CaseFile<ListSearchSnapshot> ListSearch { get; } = new("名單搜尋.json", search => search.Candidates is not null, "Not a list search snapshot");
 
-        public static LatestSearch Read(string json) =>
-            JsonSerializer.Deserialize<LatestSearch>(json, AmlJson.Options) is { SearchId: not null, DocumentsNotRead: >= 0 } search ? search : throw new JsonException("Not a Case's latest search");
+    public static CaseFile<IReadOnlyList<RequestedDocument>> RequestedDocuments { get; } =
+        new("網頁網址.json", documents => documents.All(document => document is not null), "Not the pages of a Case's URLs");
 
-        public static LatestSearch? In(IReadOnlyDictionary<string, string> files) =>
-            files.FirstOrDefault(f => LatestSearchFile.IsFile(f.Key)).Value is { } json ? LatestSearchFile.Read(json) : null;
-    }
-}
+    public static CaseFile<JudgmentLookup> JudgmentLookup { get; } =
+        new("裁判書查詢.json", lookup => lookup is { LookupId: not null, Incomplete: not null, Judgments: not null }, "Not a Case's judgment lookup");
 
-public static class RequestedDocumentsJson
-{
-    extension(RequestedDocuments)
-    {
-        public static string Write(IReadOnlyList<RequestedDocument> documents) => JsonSerializer.Serialize(documents, AmlJson.Options);
-
-        public static IReadOnlyList<RequestedDocument> Read(string json) =>
-            JsonSerializer.Deserialize<List<RequestedDocument>>(json, AmlJson.Options) is { } documents && documents.All(p => p is not null)
-                ? documents : throw new JsonException("Not the pages of a Case's URLs");
-
-        public static IReadOnlyList<RequestedDocument> In(IReadOnlyDictionary<string, string> files) =>
-            files.FirstOrDefault(f => RequestedDocuments.IsFile(f.Key)).Value is { } json ? RequestedDocuments.Read(json) : [];
-    }
+    public static CaseFile<LatestSearch> LatestSearch { get; } =
+        new("網頁搜尋.json", search => search is { SearchId: not null, DocumentsNotRead: >= 0 }, "Not a Case's latest search");
 }

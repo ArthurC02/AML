@@ -24,8 +24,7 @@ public readonly record struct StatedBirthYears(int Min, int Max)
         if (document.Text is null || !StatedAges.SearchesEveryName(names)) return null;
         var stated = NewsStated.Read(TextFolding.ForReading(document.Text), names);
         if (!stated.ReadsCompletely) return null;
-        var reported = document is { PublishedOnSource: not PublicationSource.UpdateDate, PublishedOn: { Precision: DatePrecision.Day } on } && on.IsRealPublicationDate()
-            ? on.LatestDay : (DateOnly?)null;
+        var reported = document.ReportedOn() is { Precision: DatePrecision.Day } on && on.IsRealPublicationDate() ? on.LatestDay : (DateOnly?)null;
         var fullFormDates = Dates(stated.FullFormBirthDates).ToList();
         if (!fullFormDates.Exists(d => d.IsRealDate(today)) && (reported is null || reported > today || stated.FullFormAges.All(a => a.StatedAtEventTime || a.Uncertain))) return null;
 

@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading.Lookups;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Ids;
@@ -39,11 +38,4 @@ public sealed record JudgmentLookup(
         later is null || held is null ? later is null && held is null
         : later.Through >= held.Through && later with { Through = held.Through, Kinds = held.Kinds, Courts = held.Courts } == held
             && later.Kinds.SequenceEqual(held.Kinds) && later.Courts.SequenceEqual(held.Courts);
-}
-
-public static class JudgmentLookupFile
-{
-    public const string FileName = "裁判書查詢.json";
-
-    public static bool IsFile(string name) => string.Equals(ProfileFileNames.LastSegment(name), FileName, StringComparison.OrdinalIgnoreCase);
 }

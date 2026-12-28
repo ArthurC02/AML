@@ -31,7 +31,7 @@ public sealed class JudgmentCollector(IJudgmentDocuments documents, IJudgmentPro
         Kept? now = kept;
         if (changes.AskedFor is { } asked && changes.Days.All(d => d.Day != asked) && !kept.At.Unlisted.Contains(asked))
             now = await KeepAsync(kept.At with { Unlisted = [.. kept.At.Unlisted, asked] }, version, ct).ConfigureAwait(false);
-        foreach (var day in Due(changes.Days, now?.At ?? kept.At).TakeWhile(_ => days.All(d => d.Completed) && now is not null))
+        foreach (var day in (now?.At ?? kept.At).Due(changes.Days).TakeWhile(_ => days.All(d => d.Completed) && now is not null))
         {
             var (collected, after) = await CollectAsync(day, now!, until, ct).ConfigureAwait(false);
             days.Add(collected);
@@ -43,13 +43,6 @@ public sealed class JudgmentCollector(IJudgmentDocuments documents, IJudgmentPro
     }
 
     private string? WhyStopped(JudgmentChanges changes, DateTimeOffset until) => clock.GetUtcNow() < until ? changes.Problem : JobOutcome.Timeout;
-
-    private static IOrderedEnumerable<ChangedDay> Due(IReadOnlyList<ChangedDay> listed, JudgmentProgress at)
-    {
-        var last = at.Submitted.Count > 0 ? at.Submitted[^1] : at.Covered?.Through;
-        var unchanged = at.Unlisted.Where(day => listed.All(d => d.Day != day) && listed.Any(d => d.Day > day)).Select(day => new ChangedDay(day, default, []));
-        return listed.Concat(unchanged).Where(d => !(d.Day <= last)).OrderBy(d => d.Day);
-    }
 
     private async Task<(CollectedDay, Kept?)> CollectAsync(ChangedDay day, Kept from, DateTimeOffset until, CancellationToken ct)
     {
@@ -63,23 +56,13 @@ public sealed class JudgmentCollector(IJudgmentDocuments documents, IJudgmentPro
             var part = parts[done];
             pending += await documents.QueueAsync([.. part.Select(Request)], day.EndsAt, ct).ConfigureAwait(false);
             submitted += part.Length;
-            kept = await KeepAsync(kept.At with { Day = day.Day, After = part[^1].Value, Unread = [.. kept.At.Unread, .. part.Select(id => new UnreadJudgment(id, day.Day))] }, kept.Version, ct)
-                .ConfigureAwait(false);
+            kept = await KeepAsync(kept.At.WithPart(day.Day, part), kept.Version, ct).ConfigureAwait(false);
         }
         var completed = kept is not null && done == parts.Count;
         var unparsed = read.Count(id => id is null);
-        if (completed) kept = await KeepAsync(Whole(kept!.At, day.Day, unparsed), kept.Version, ct).ConfigureAwait(false);
+        if (completed) kept = await KeepAsync(kept!.At.WithWhole(day.Day, unparsed), kept.Version, ct).ConfigureAwait(false);
         return (new(day.Day, day.Ids.Count, unparsed, inScope.Count, submitted, pending, completed), kept);
     }
-
-    private static JudgmentProgress Whole(JudgmentProgress at, DateOnly day, int unparsed) => at with
-    {
-        Submitted = [.. at.Submitted, day],
-        Day = null,
-        After = null,
-        Unlisted = [.. at.Unlisted.Where(d => d > day)],
-        Unparsed = unparsed == 0 ? at.Unparsed : [.. at.Unparsed, new(day, unparsed)],
-    };
 
     private async Task<Kept?> SettleAsync(Kept from, DateTimeOffset until, CancellationToken ct)
     {

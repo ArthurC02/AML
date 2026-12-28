@@ -1,12 +1,9 @@
 using System.ComponentModel;
 using Aml.Core.Cases.Assessment;
-using Aml.Core.IdentityAdjudication;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.Cases;
-
-public sealed record PairSnapshot(ProfileKey ProfileKey, ScreeningAssessment PairResult, Leaning Leaning, IdentityDecision IdentityDecision, IReadOnlyList<string> ReasonCodes);
 
 public enum PairChangeKind { Added, Removed, ResultChanged, IdentityChanged, ReasonsChanged }
 
@@ -16,40 +13,21 @@ public sealed record PairChange(
     [property: Description("變更前")] string? From,
     [property: Description("變更後")] string? To,
     [property: Description("變更前的結果的傾向（只在 REVIEW 旁，否則 NONE）")] Leaning FromLeaning = Leaning.None,
-    [property: Description("變更後的結果的傾向（只在 REVIEW 旁，否則 NONE）")] Leaning ToLeaning = Leaning.None);
+    [property: Description("變更後的結果的傾向（只在 REVIEW 旁，否則 NONE）")] Leaning ToLeaning = Leaning.None)
+{
+    public ScreeningAssessment? ResultIn(string? value) =>
+        Kind is PairChangeKind.Added or PairChangeKind.Removed or PairChangeKind.ResultChanged
+            && value is not null && EnumCodes.TryParseCode<ScreeningAssessment>(value, out var result) ? result : null;
+}
 
 public static class RevisionChanges
 {
-    public static ScreeningAssessment? Result(PairChange change, string? value) =>
-        change.Kind is PairChangeKind.Added or PairChangeKind.Removed or PairChangeKind.ResultChanged
-            && value is not null && EnumCodes.TryParseCode<ScreeningAssessment>(value, out var result) ? result : null;
-
-    public static IReadOnlyList<PairSnapshot> Snapshot(CaseAnalysis analysis) =>
-        analysis.Alerts.Select(alert => new PairSnapshot(alert.Profile.ProfileKey, alert.PairResult, alert.Leaning, alert.Identity.Decision,
-            alert.Identity.ReasonCodes.Concat(alert.PairReasonCodes).Where(c => c != AssessmentPolicy.LeaningCode(alert.Leaning)).ToList())).ToList();
-
-    public static IReadOnlyList<PairChange> Compare(IReadOnlyList<PairSnapshot> previous, IReadOnlyList<PairSnapshot> current, IReadOnlyList<ProfileKey> notEvaluated)
+    public static IReadOnlyList<PairChange> Compare(CaseAnalysis? effective, CaseAnalysis current)
     {
-        var before = previous.ToDictionary(p => p.ProfileKey);
-        var after = current.ToDictionary(p => p.ProfileKey);
-        var changed = after.SelectMany(x => Changes(x.Key, before.GetValueOrDefault(x.Key), x.Value));
-        var removed = before.Where(x => !after.ContainsKey(x.Key) && !notEvaluated.Contains(x.Key))
+        var before = (effective?.Alerts ?? []).ToDictionary(alert => alert.Profile.ProfileKey);
+        var after = current.Alerts.ToDictionary(alert => alert.Profile.ProfileKey);
+        var removed = before.Where(x => !after.ContainsKey(x.Key) && !current.NotEvaluatedProfiles.Contains(x.Key))
             .Select(x => new PairChange(x.Key, PairChangeKind.Removed, EnumCodes.Code(x.Value.PairResult), null, x.Value.Leaning));
-        return changed.Concat(removed).ToList();
-    }
-
-    private static IEnumerable<PairChange> Changes(ProfileKey key, PairSnapshot? was, PairSnapshot now)
-    {
-        if (was is null)
-        {
-            yield return new(key, PairChangeKind.Added, null, EnumCodes.Code(now.PairResult), ToLeaning: now.Leaning);
-            yield break;
-        }
-        if (was.PairResult != now.PairResult)
-            yield return new(key, PairChangeKind.ResultChanged, EnumCodes.Code(was.PairResult), EnumCodes.Code(now.PairResult), was.Leaning, now.Leaning);
-        if (was.IdentityDecision != now.IdentityDecision)
-            yield return new(key, PairChangeKind.IdentityChanged, EnumCodes.Code(was.IdentityDecision), EnumCodes.Code(now.IdentityDecision));
-        if (!was.ReasonCodes.SequenceEqual(now.ReasonCodes))
-            yield return new(key, PairChangeKind.ReasonsChanged, string.Join(",", was.ReasonCodes), string.Join(",", now.ReasonCodes));
+        return [.. after.SelectMany(x => x.Value.ChangesSince(before.GetValueOrDefault(x.Key))), .. removed];
     }
 }

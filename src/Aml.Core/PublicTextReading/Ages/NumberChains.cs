@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.NamedPersons;
-using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.TextCleaning;
 using static Aml.Core.PublicTextReading.Ages.StatedAgeWording;
 
@@ -51,7 +50,7 @@ internal sealed partial class NumberChains
         for (var p = tokens.Count - 1; p >= 0; p -= 2) _chainEnd[p] = Joins(p) ? _chainEnd[p + 2] : p;
     }
 
-    internal static NumberChains Of(string sentence, IReadOnlyList<string> names)
+    internal static NumberChains Of(string sentence, IEnumerable<string> names)
     {
         var mentions = SearchedNameForms.Mentions(sentence, names);
         var inMention = new bool[sentence.Length];
@@ -128,7 +127,7 @@ internal sealed partial class NumberChains
     private static bool IsAfter(ReadOnlySpan<char> before, string word, bool[] inMention) =>
         before.EndsWith(word, StringComparison.Ordinal) && !inMention.AsSpan(before.Length - word.Length, word.Length).Contains(true);
 
-    private static int? Age(string number) => StatedAgeValue.Plausible(ChineseNumerals.Parse(number));
+    private static int? Age(string number) => StatedAgeForms.Plausible(number);
 
     private static NumberToken NumberOrDuration(string sentence, NumberToken number) =>
         DurationUnit().IsMatch(sentence, number.End) ? number with { Kind = NumberKind.Duration, Age = null } : number;

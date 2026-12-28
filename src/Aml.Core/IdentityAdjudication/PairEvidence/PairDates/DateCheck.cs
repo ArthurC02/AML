@@ -3,7 +3,7 @@ using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Core.IdentityAdjudication.PairEvidence.PairDates;
 
-internal sealed class DateCheck(DateOnly? asOf)
+internal sealed class DateCheck(DateOnly asOf)
 {
     internal List<Finding> Found { get; } = [];
 

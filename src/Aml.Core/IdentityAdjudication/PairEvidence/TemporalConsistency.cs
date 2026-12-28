@@ -48,13 +48,10 @@ public static class TemporalConsistency
             : new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, null, note);
     }
 
-    internal static IReadOnlyDictionary<EvidenceGroup, Evidence> WithoutAgeHint(CandidatePair pair, IReadOnlyDictionary<EvidenceGroup, Evidence> e)
+    internal static ComparedEvidence WithoutAgeHint(ComparedPair pair)
     {
-        if (e.GetValueOrDefault(EvidenceGroup.TemporalRole)?.IsImplausibleAgeAtDocument() != true) return e;
-        var without = new Dictionary<EvidenceGroup, Evidence>(e);
-        if (YoungestAtEvent(pair) is { } plain) without[EvidenceGroup.TemporalRole] = plain;
-        else without.Remove(EvidenceGroup.TemporalRole);
-        return without;
+        if (pair.Evidence.GetValueOrDefault(EvidenceGroup.TemporalRole)?.IsImplausibleAgeAtDocument() != true) return pair.Evidence;
+        return YoungestAtEvent(pair.Candidate) is { } plain ? pair.Evidence.With(plain) : pair.Evidence.Without(EvidenceGroup.TemporalRole);
     }
 
     public sealed record NotesAge(PartialDate On, string Act, int MaxAge, string Location);

@@ -14,11 +14,11 @@ internal static class EvidenceSentences
     {
         var (lines, people) = (roster.Sentences, roster.Entities);
         var phase = CasePhases.Of(lines, people);
-        var asked = roster.Questions.Zip(roster.Answers).ToLookup(t => t.First.Sentence);
+        var asked = roster.Answered.ToLookup(t => t.Question.Sentence);
         var written = lines.CountBy(l => l).ToDictionary();
         return [.. Enumerable.Range(0, lines.Count).Where(j => written[lines[j]] == 1)
-            .Where(j => phase[j] > 0 || Triggered(lines[j]) || asked[lines[j]].Any(t => HasAnswer(t.First, t.Second, context)))
-            .SelectMany(j => Persons(lines[j], people, [.. asked[lines[j]].Select(t => t.First.Entity)]).Select(a => (a, j)))];
+            .Where(j => phase[j] > 0 || Triggered(lines[j]) || asked[lines[j]].Any(t => HasAnswer(t.Question, t.Answer, context)))
+            .SelectMany(j => Persons(lines[j], people, [.. asked[lines[j]].Select(t => t.Question.Entity)]).Select(a => (a, j)))];
     }
 
     private static bool Triggered(string line) => EventTriggers.Placed(line).Any(t => SentenceMarks.Kinds.Contains(t.Type.ToString()));

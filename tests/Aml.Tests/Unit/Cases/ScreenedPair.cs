@@ -36,7 +36,7 @@ internal static class ScreenedPair
         return new(subject, [new CandidateRow(subject.Names[0], id, null)], new Dictionary<ProfileId, SourceProfile> { [id] = profile }, attached, []);
     }
 
-    public static AlertResult Analyze(SourceProfile p, ListFlags? flags = null, DateOnly? asOf = null) =>
+    public static Alert Analyze(SourceProfile p, ListFlags? flags = null, DateOnly? asOf = null) =>
         CaseAnalyzer.Analyze(new CaseInput(Subject(), [new CandidateRow("張文華", new("1"), null, flags)],
             new Dictionary<ProfileId, SourceProfile> { [new("1")] = p }, new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []), asOf ?? TestDates.AsOf).Alerts[0];
 

@@ -64,8 +64,8 @@ public sealed class StoredFormatTests : IDisposable
     public void A_stored_documents_file_of_a_Case_reads_back_and_writes_the_same_bytes()
     {
         const string file = $$"""[{"documentId":"{{P1}}","status":"PENDING"},{"documentId":"{{P2}}","status":"READ"}]""";
-        var documents = RequestedDocuments.Read(file);
+        var documents = CaseFiles.RequestedDocuments.Read(file);
         Assert.Equal([new RequestedDocument(DocumentId.Parse(P1), DocumentStatus.Pending), new RequestedDocument(DocumentId.Parse(P2), DocumentStatus.Read)], documents);
-        Assert.Equal(file, RequestedDocuments.Write(documents));
+        Assert.Equal(file, CaseFiles.RequestedDocuments.Write(documents));
     }
 }

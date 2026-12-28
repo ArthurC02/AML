@@ -60,12 +60,12 @@ public class RequestedDocumentsTests
     {
         IReadOnlyList<RequestedDocument> documents = [new(A, DocumentStatus.Read, DocumentOutcome.Pinned), new(B, DocumentStatus.Pending), new(C, null, DocumentOutcome.DocumentNotRead)];
 
-        var json = RequestedDocuments.Write(documents);
+        var json = CaseFiles.RequestedDocuments.Write(documents);
 
         Assert.Equal($$"""[{"documentId":"{{A}}","status":"READ","use":"PINNED"},{"documentId":"{{B}}","status":"PENDING"},{"documentId":"{{C}}","use":"DOCUMENT_NOT_READ"}]""", json);
-        Assert.Equal(documents, RequestedDocuments.Read(json));
-        Assert.Equal(documents, RequestedDocuments.In(new Dictionary<string, string> { ["案件資訊.txt"] = "", [RequestedDocuments.FileName] = json }));
-        Assert.Empty(RequestedDocuments.In(new Dictionary<string, string> { ["案件資訊.txt"] = "" }));
+        Assert.Equal(documents, CaseFiles.RequestedDocuments.Read(json));
+        Assert.Equal(documents, CaseFiles.RequestedDocuments.In(new Dictionary<string, string> { ["案件資訊.txt"] = "", ["網頁網址.json"] = json }));
+        Assert.Null(CaseFiles.RequestedDocuments.In(new Dictionary<string, string> { ["案件資訊.txt"] = "" }));
     }
 
     [Theory]
@@ -73,23 +73,23 @@ public class RequestedDocumentsTests
     [InlineData("[{\"status\":\"READ\"}]")]
     [InlineData("[{\"documentId\":\"QZMARK7\",\"status\":\"READ\"}]")]
     public void A_file_that_is_no_list_of_documents_is_refused(string json) =>
-        Assert.ThrowsAny<JsonException>(() => RequestedDocuments.Read(json));
+        Assert.ThrowsAny<JsonException>(() => CaseFiles.RequestedDocuments.Read(json));
 
     [Fact]
     public void A_case_input_reads_the_file_into_its_result_and_its_input_hashes()
     {
         var files = ListSearchFiles.Case("張文華");
         IReadOnlyList<RequestedDocument> documents = [new(A, DocumentStatus.Pending), new(B, null, DocumentOutcome.DocumentNotRead)];
-        files[RequestedDocuments.FileName] = RequestedDocuments.Write(documents);
+        files[CaseFiles.RequestedDocuments.FileName] = CaseFiles.RequestedDocuments.Write(documents);
 
         var input = TxtCaseReader.ReadFiles(files);
 
         Assert.Equal(documents, input.RequestedDocuments);
-        Assert.Contains(RequestedDocuments.FileName, input.SourceHashes!.Keys);
+        Assert.Contains(CaseFiles.RequestedDocuments.FileName, input.SourceHashes!.Keys);
         Assert.Equal(documents, CaseAnalyzer.Analyze(input, TestDates.AsOf).RequestedDocuments);
         Assert.Null(CaseAnalyzer.Analyze(TxtCaseReader.ReadFiles(ListSearchFiles.Case("張文華")), TestDates.AsOf).RequestedDocuments);
-        files[RequestedDocuments.FileName] = "[{}]";
-        Assert.Equal(RequestedDocuments.FileName, Assert.Throws<CaseInputException>(() => TxtCaseReader.ReadFiles(files)).File);
+        files[CaseFiles.RequestedDocuments.FileName] = "[{}]";
+        Assert.Equal(CaseFiles.RequestedDocuments.FileName, Assert.Throws<CaseInputException>(() => TxtCaseReader.ReadFiles(files)).File);
     }
 
     [Fact]
@@ -117,7 +117,7 @@ public class RequestedDocumentsTests
     public void The_counts_of_a_case_input_are_none_without_urls()
     {
         Assert.Null(CaseDocumentsService.Counts(ListSearchFiles.Case("張文華")));
-        Assert.Equal(new PageUrlCounts(0, 1, 0), CaseDocumentsService.Counts(new Dictionary<string, string> { [RequestedDocuments.FileName] = RequestedDocuments.Write([new(A, DocumentStatus.Pending)]) }));
+        Assert.Equal(new PageUrlCounts(0, 1, 0), CaseDocumentsService.Counts(new Dictionary<string, string> { [CaseFiles.RequestedDocuments.FileName] = CaseFiles.RequestedDocuments.Write([new(A, DocumentStatus.Pending)]) }));
     }
 
     [Fact]
@@ -129,5 +129,5 @@ public class RequestedDocumentsTests
     [Theory]
     [InlineData(@"in\網頁網址.json")]
     [InlineData("in/網頁網址.json")]
-    public void The_requested_documents_file_is_found_in_a_folder(string name) => Assert.True(RequestedDocuments.IsFile(name));
+    public void The_requested_documents_file_is_found_in_a_folder(string name) => Assert.True(CaseFiles.RequestedDocuments.IsFile(name));
 }

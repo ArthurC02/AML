@@ -1,5 +1,4 @@
 using Aml.Core.IdentityAdjudication.PairEvidence;
-using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 
 namespace Aml.Core.IdentityAdjudication.DirectMatches;
@@ -8,29 +7,13 @@ internal static class DirectDocumentMatch
 {
     public const string Reason = ReasonCodes.DirectMatchOnDocument;
 
-    internal static readonly string[] StrongCounterEvidence =
-    [
-        ReasonCodes.DeathBeforeAccountOpening, ReasonCodes.NotesBirthDateConflict, ReasonCodes.NewsBirthDateDifference,
-        Findings.NotesUnparseable, Findings.NotesTruncated,
-        ReasonCodes.NewsGenderDifference, ReasonCodes.AgeDifferenceAtReport,
-        ReasonCodes.DobCalendarYearPattern,
-    ];
+    internal static bool Holds(ComparedPair pair) => Identifies(pair) && !pair.BlocksMatch();
 
-    internal static bool Holds(SourceProfile profile, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence) =>
-        DocumentAgrees(evidence) && NameHolds(evidence) && NothingAgainst(profile, evidence);
+    internal static List<string> HeldBackBy(ComparedPair pair) => Identifies(pair) && pair.NothingConflicts() ? pair.CounterEvidence() : [];
 
-    internal static bool DocumentAgrees(IReadOnlyDictionary<EvidenceGroup, Evidence> evidence) =>
-        evidence.GetValueOrDefault(EvidenceGroup.Document) is { Direction: Direction.Support, Strength: Strength.Unique };
+    private static bool Identifies(ComparedPair pair) =>
+        !pair.Subject.IsEntity && pair.Evidence.IdentificationAgrees() && NameHolds(pair.Evidence.Name);
 
-    internal static List<string> Against(IReadOnlyDictionary<EvidenceGroup, Evidence> evidence, IEnumerable<string> reasonCodes) =>
-        [.. reasonCodes.Concat(evidence.Values.Select(v => v.Detail).OfType<string>()).Where(StrongCounterEvidence.Contains).Distinct()];
-
-    internal static bool NameHolds(IReadOnlyDictionary<EvidenceGroup, Evidence> evidence) =>
-        evidence[EvidenceGroup.Name] is var name
-        && (name.Status == ComparisonStatus.Exact || name.Status == ComparisonStatus.Partial && name.AgreesByReadingOnly());
-
-    internal static bool NothingAgainst(SourceProfile profile, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence) =>
-        profile.IsPersonRecord && !profile.Findings.Contains(Finding.ModelRead)
-        && !NativeNames.In(evidence[EvidenceGroup.Name])
-        && evidence.Values.All(v => v.Status != ComparisonStatus.Conflict && v.Direction != Direction.Conflict);
+    private static bool NameHolds(Evidence name) =>
+        name.Status == ComparisonStatus.Exact || name.Status == ComparisonStatus.Partial && name.AgreesByReadingOnly();
 }

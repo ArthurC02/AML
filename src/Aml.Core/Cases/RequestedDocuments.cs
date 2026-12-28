@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel.Ids;
@@ -13,10 +12,6 @@ public sealed record RequestedDocument(
 
 public static class RequestedDocuments
 {
-    public const string FileName = "網頁網址.json";
-
-    public static bool IsFile(string name) => string.Equals(ProfileFileNames.LastSegment(name), FileName, StringComparison.OrdinalIgnoreCase);
-
     public static RequestedDocument Settled(DocumentId documentId, DocumentRecord? document) =>
         new(documentId, document?.Status, document is { Status: DocumentStatus.Read } ? DocumentOutcome.Pinned : DocumentOutcome.DocumentNotRead);
 
@@ -24,8 +19,6 @@ public static class RequestedDocuments
         new(documentId, DocumentStatus.Pending, waitOver ? DocumentOutcome.DocumentNotSettled : null);
 
     public static IReadOnlyList<DocumentId> Pending(IReadOnlyList<RequestedDocument> documents) => [.. documents.Where(p => p.Use is null).Select(p => p.DocumentId)];
-
-    public static int NotRead(IReadOnlyList<RequestedDocument>? documents) => (documents ?? []).Count(p => p.Use != DocumentOutcome.Pinned);
 
     public static IReadOnlyList<RequestedDocument> Merge(IReadOnlyList<RequestedDocument>? current, IReadOnlyList<RequestedDocument> settled)
     {

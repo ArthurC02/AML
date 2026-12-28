@@ -85,7 +85,7 @@ public class ImpossibleAgeAndRoleTests
         Assert.Equal(concern, Concern(Serving("經理", new(2014, 5, day)) with { DatesOfBirth = [new PartialDate(2000, 5, 20)] }));
 
     private static bool Concern(SourceProfile p, params Evidence[] evidence) =>
-        HardConflictGate.SourceQualityConcern(p, evidence.ToDictionary(e => e.Group), ImpossibleAgeAtReportedEvent);
+        new HardConflictGate(new ComparedPair(CandidatePair.Of(Customer(), p, []), ComparedEvidence.Of(evidence), [])).SourceQualityConcern(ImpossibleAgeAtReportedEvent);
 
     [Theory]
     [InlineData(Strength.Medium, false)]

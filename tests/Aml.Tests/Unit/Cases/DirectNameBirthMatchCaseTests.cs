@@ -26,7 +26,7 @@ public class DirectNameBirthMatchCaseTests
     private static SourceProfile Profile() =>
         new(ProfileKey.Of("DJ:1"), Gender.Male, [Roman, Han], [Born], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
-    private static AlertExplanation Explain(ScreenedSubject s, SourceProfile p, out AlertResult alert)
+    private static AlertExplanation Explain(ScreenedSubject s, SourceProfile p, out Alert alert)
     {
         var input = ScreenedPair.Input(s, p);
         var analysis = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 2));

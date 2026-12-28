@@ -1,4 +1,3 @@
-using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
@@ -93,7 +92,7 @@ public class ProfileIndexCandidateTests
     private static IReadOnlyList<RetrievedProfile> CaseSearch(string partyType)
     {
         var s = PairInputs.Customer(Dingsheng) with { Gender = null, DateOfBirth = null, PartyType = partyType };
-        return Organisations.Candidates(s.Names, IdentityDecisionPolicy.SearchIdentifications(s), organisations: s.IsEntity);
+        return Organisations.Candidates(s.Names, s.AllIdentifications(), organisations: s.IsEntity);
     }
 
     [Fact]
@@ -126,7 +125,7 @@ public class ProfileIndexCandidateTests
         var hits = index.Candidates([LongName], [], organisations: true);
         Assert.Equal(Enumerable.Range(0, MaxCandidates).Select(i => $"DJ:{i:D3}"), hits.Keys());
         Assert.All(hits, h => Assert.Equal((OrganisationStem, truncated), (h.Route, h.Truncated)));
-        Assert.All(ListSearchSnapshot.Read(ListSearchSnapshot.Write(new(1, hits))).Candidates, c => Assert.Equal(truncated, c.Truncated));
+        Assert.All(CaseFiles.ListSearch.Read(CaseFiles.ListSearch.Write(new(1, hits))).Candidates, c => Assert.Equal(truncated, c.Truncated));
     }
 
     private static readonly ProfileIndex Identified = new(

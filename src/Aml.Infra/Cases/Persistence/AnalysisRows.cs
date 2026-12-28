@@ -12,7 +12,7 @@ internal sealed class AnalysisRows(AnalysisRecord analysis)
 {
     private readonly string caseId = analysis.CaseId.ToString();
     private readonly int revision = analysis.Revision;
-    private readonly List<(int Number, AlertResult Alert)> alerts = [.. analysis.Result.Alerts.Select((alert, i) => (i + 1, alert))];
+    private readonly List<(int Number, Alert Alert)> alerts = [.. analysis.Result.Alerts.Select((alert, i) => (i + 1, alert))];
 
     public object Quality(AnalysisQuality quality) => new
     {
@@ -33,7 +33,7 @@ internal sealed class AnalysisRows(AnalysisRecord analysis)
 
     public List<object> Reasons() => [.. alerts.SelectMany(x => Reasons(x.Number, x.Alert))];
 
-    private object Alert(int alertNumber, AlertResult alert) => new
+    private object Alert(int alertNumber, Alert alert) => new
     {
         caseId,
         revision,
@@ -60,7 +60,7 @@ internal sealed class AnalysisRows(AnalysisRecord analysis)
         detailCode = e.Detail is null ? null : CodeCatalog.Key(e.Detail),
     };
 
-    private IEnumerable<object> Reasons(int alertNumber, AlertResult alert) =>
+    private IEnumerable<object> Reasons(int alertNumber, Alert alert) =>
         new (string Kind, IReadOnlyList<string> Codes)[] { ("IDENTITY", alert.Identity.ReasonCodes), ("PAIR", alert.PairReasonCodes), ("DISPOSITION", alert.Disposition.ReasonCodes) }
             .SelectMany(k => k.Codes.Select((code, seq) => (object)new { caseId, revision, alertNumber, reasonKind = k.Kind, seq, reasonCode = code }));
 }

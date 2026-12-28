@@ -38,7 +38,7 @@ public class CandidatePairTests
             Findings.NotesUnparseable,
             $"{Findings.DateAfterAnalysisDate}:statedBirthDate",
         ], pair.Findings.Written());
-        Assert.Equal((null, 0, null, (DateOnly?)AsOf), (pair.Subject.AccountOpenedOn, pair.Profile.DatesOfBirth.Count, pair.Texts.News[0].Item.PublishedOn, pair.Real.Kept.AsOf));
+        Assert.Equal((null, 0, null, AsOf), (pair.Subject.AccountOpenedOn, pair.Profile.DatesOfBirth.Count, pair.Texts.News[0].Item.PublishedOn, pair.Kept.AsOf));
         Assert.Null(pair.Texts.Notes);
         Assert.Equal([NewsIdentifierKind.Gender], pair.Texts.News[0].Stated.Identifiers.Select(i => i.Kind));
     }
@@ -59,8 +59,8 @@ public class CandidatePairTests
         ], pair.Findings.Written());
         Assert.Null(pair.Subject.DateOfBirth);
         Assert.Equal([born], pair.Profile.DatesOfBirth);
-        Assert.Equal(After, pair.Real.Supplied.Subject.DateOfBirth);
-        Assert.Equal([After, born], pair.Real.Supplied.Profile.DatesOfBirth);
+        Assert.Equal(After, pair.Supplied.Subject.DateOfBirth);
+        Assert.Equal([After, born], pair.Supplied.Profile.DatesOfBirth);
     }
 
     [Fact]

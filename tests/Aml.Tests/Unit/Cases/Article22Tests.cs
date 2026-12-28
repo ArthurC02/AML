@@ -13,7 +13,7 @@ public class Article22Tests
     {
         var subject = Subject() with { Nationalities = subjectNationality };
         var profile = Profile("Politically Exposed Person") with { Citizenship = profileCitizenship };
-        return DispositionPolicy.Recommend(new(subject, profile, conditions, HasNews: false), Identity(decision), TestDates.AsOf);
+        return DispositionPolicy.Recommend(new(subject, profile, [], TestDates.AsOf), conditions, Identity(decision));
     }
 
     private static SourceCondition Condition(ListType type, AmlRelevance? relevance = null) => ScreenedPair.Condition(type, relevance: relevance);
@@ -87,8 +87,8 @@ public class Article22Tests
     {
         var open = IdentityResults.Undecided().Noting([ReasonCodes.NoBilateralDirectIdentifier]);
         var identity = decision == IdentityDecision.Match ? open.MatchedByWeight(IdentityResults.Weight) : open;
-        var d = DispositionPolicy.Recommend(new(Subject() with { Nationalities = ["TW"] }, Profile("Sanctions Lists"),
-            [Condition(ListType.Sanction) with { Status = ConditionStatus.Unknown }], HasNews: false), identity, TestDates.AsOf);
+        var d = DispositionPolicy.Recommend(new(Subject() with { Nationalities = ["TW"] }, Profile("Sanctions Lists"), [], TestDates.AsOf),
+            [Condition(ListType.Sanction) with { Status = ConditionStatus.Unknown }], identity);
         Assert.Equal(reasons, d.ReasonCodes);
     }
 

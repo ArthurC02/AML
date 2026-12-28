@@ -160,7 +160,7 @@ public sealed class SecondLookCaseBudgetTests : ServiceTestBase
         }, summary, StringComparison.Ordinal);
     }
 
-    private static void TheResultIsTheVotesOwn(AnalysisRecord revision, AlertResult stored, bool verifies)
+    private static void TheResultIsTheVotesOwn(AnalysisRecord revision, Alert stored, bool verifies)
     {
         var condition = stored.Conditions[0];
         var baselineReaders = new IStageReader[] { new FakeStageReader("classifier", Convicted), new FakeStageReader("llm", Convicted) };

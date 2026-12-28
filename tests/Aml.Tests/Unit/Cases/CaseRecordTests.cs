@@ -72,11 +72,11 @@ public sealed class CaseRecordTests
         Assert.Equal(accepted, Record.Exception(() => At(CaseStatus.InReview, 2, 2).Accept(analysis)) is not ArgumentException);
     }
 
-    private static AlertResult Pair(ScreeningAssessment result, IdentityResult? identity = null) =>
+    private static Alert Pair(ScreeningAssessment result, IdentityResult? identity = null) =>
         new(new SourceProfile(ProfileKey.Of("DJ:1"), null, ["王大明"], [], [], [], [], [], [], [], null, [], []), 1, [],
             identity ?? IdentityResults.Undecided(), result, null, [], Leaning.None, new DispositionRecommendation(null, [], []));
 
-    private static AlertResult Validated() => Pair(ScreeningAssessment.NoHit, IdentityResult.ExcludedByGate(IdentityResults.NoEvidence, ReasonCodes.GenderConflict));
+    private static Alert Validated() => Pair(ScreeningAssessment.NoHit, IdentityResult.ExcludedByGate(IdentityResults.NoEvidence, ReasonCodes.GenderConflict));
 
     [Theory]
     [InlineData("no alerts", "OPEN", "CLOSED")]
@@ -91,7 +91,7 @@ public sealed class CaseRecordTests
     [InlineData("not evaluated", "OPEN", "OPEN")]
     public void The_status_after_an_analysis(string scenario, string current, string expected)
     {
-        AlertResult[] alerts = scenario switch
+        Alert[] alerts = scenario switch
         {
             "no alerts" => [],
             "all not applicable" => [Pair(ScreeningAssessment.NotApplicable), Pair(ScreeningAssessment.NotApplicable)],
@@ -129,7 +129,7 @@ public sealed class CaseRecordTests
         var documents = uses.Select((use, i) => new RequestedDocument(DocumentId.Of($"https://news.example.test/{i}"), null, use is null ? null : EnumCodes.ParseCode<DocumentOutcome>(use))).ToList();
         var analysis = new CaseAnalysis([Validated()], [], [], RequestedDocuments: documents);
 
-        Assert.Equal(notRead, RequestedDocuments.NotRead(documents));
+        Assert.Equal(notRead, analysis.DocumentsNotRead());
         Assert.Equal((ScreeningAssessment.NoHit, status), (analysis.CaseResult(), After(analysis).Status));
     }
 

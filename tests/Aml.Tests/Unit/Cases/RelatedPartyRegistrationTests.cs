@@ -1,4 +1,3 @@
-using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Infra.Cases.Txt;
 using static Aml.Tests.Unit.Cases.RelatedPartyFiles;
@@ -53,7 +52,7 @@ public class RelatedPartyRegistrationTests
     {
         var input = Read(FirmA(), RefA, "鼎盛資產管理股份有限公司", FirmPid);
 
-        var found = Assert.Single(new ProfileIndex(input.Profiles.Values).Candidates([], IdentityDecisionPolicy.SearchIdentifications(input.Subject)));
+        var found = Assert.Single(new ProfileIndex(input.Profiles.Values).Candidates([], input.Subject.AllIdentifications()));
         Assert.Equal(($"DJ:{FirmPid}", ProfileIndex.Document), (found.ProfileKey.ToString(), found.Route));
     }
 }

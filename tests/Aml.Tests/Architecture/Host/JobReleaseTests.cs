@@ -109,7 +109,7 @@ public sealed class JobReleaseTests : ServiceTestBase
     [Theory]
     [InlineData("cancel", false, JobStatus.Pending, null, 0)]
     [InlineData("wrapped", false, JobStatus.Pending, null, 0)]
-    [InlineData("provider", false, JobStatus.DeadLetter, "SEARCH_PROVIDER_FAULT", 1)]
+    [InlineData("provider", false, JobStatus.Pending, "SEARCH_PROVIDER_FAULT", 1)]
     [InlineData("other", false, JobStatus.Pending, "EXCEPTION:InvalidOperationException", 1)]
     [InlineData("", true, JobStatus.Running, null, 1)]
     public async Task A_stopping_host_releases_only_a_job_the_stop_interrupted(string thrown, bool completionFails, JobStatus status, string? code, int attempts)

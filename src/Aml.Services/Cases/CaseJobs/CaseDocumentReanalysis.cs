@@ -50,6 +50,7 @@ public sealed class CaseDocumentReanalysis(ICaseStore cases, CaseService analyse
         StageAnswerMissingException => new JobOutcome.Retry(StageAnswerMissingException.Code),
         CaseInputSupersededException => new JobOutcome.Defer(InputSuperseded),
         DocumentsPendingException pending => new JobOutcome.Defer(pending.Message),
+        SourceAwaitedException awaited => awaited.Outcome,
         _ => null,
     };
 }

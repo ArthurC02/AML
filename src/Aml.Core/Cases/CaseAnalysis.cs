@@ -17,7 +17,7 @@ public sealed record CaseAnalysis(
     [property: Description("案件的網址（pageUrls，其後為負面新聞名單的來源網址）：每頁的編號、狀態與用途，依收到的順序；案件沒有網址時省略")] IReadOnlyList<RequestedDocument>? RequestedDocuments = null,
     [property: Description("疑似名單表中無法讀取的列（格數不足或編號不是數字）在案件資訊的行號，從 1 起算；有任何一列時 revision 不完整，沒有時省略")] IReadOnlyList<int>? UnreadCandidateRows = null,
     [property: Description("案件最近一次裁判書查詢的結果：是否完整、缺漏原因、收集範圍、未比對的人數與裁判書；案件未查詢裁判書時省略")] JudgmentLookup? JudgmentLookup = null,
-    [property: Description("案件最近一次寫入 revision 的網頁搜尋與其未讀取的網頁數；沒有時省略")] LatestSearch? LatestSearch = null)
+    [property: Description("案件最近一次寫入 revision 的網頁搜尋、其未得到回答的查詢的原因與未讀取的網頁數；沒有時省略")] LatestSearch? LatestSearch = null)
 {
     [property: Description("儲存格式版本")]
     public int SchemaVersion { get; init; } = StoredFormat.Version;

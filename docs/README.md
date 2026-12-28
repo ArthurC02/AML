@@ -45,4 +45,5 @@ Start with the [system overview](feature/system-overview.md), then the domain do
 | [Model training](plan/model-training.md) | How the news models and the stage readers are trained and measured, and the open work on them |
 | [Architecture review](plan/architecture-review.md) | The requirements that shape the architecture, its gaps, and what identity, observability and cost allocation still need (proposals, not built) |
 | [The platform on GCP](plan/cloud-platform.md) | How the public-data platform runs as three Cloud Run services: roles, state, settings, what was rehearsed, and what is open |
+| [API plan](plan/api-plan.md) | How both APIs are to change before launch: callers, on-premises and cloud, non-functional requirements, and the slices it is built in |
 | [Domain Memory adoption](plan/domain-memory.md) | Which sources the Registry of domain facts may cite, and what of it is built and open |

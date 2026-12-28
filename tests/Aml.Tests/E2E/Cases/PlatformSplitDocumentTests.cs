@@ -7,6 +7,7 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.State;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PublicTextReading.Documents;
+using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.SharedKernel;
 using Aml.Services.Cases;
@@ -74,7 +75,7 @@ public sealed class PlatformSplitDocumentTests
         var (analysis, inOne) = (await one.AnalysisAsync(splitId), await one.AnalysisAsync(oneId));
         AssertSame(inOne.Result, analysis.Result);
         AssertSame(inOne.Explanation, analysis.Explanation);
-        AssertSame(inOne.Lineage!.Documents, analysis.Lineage!.Documents);
+        AssertSame(inOne.Lineage!.Documents!.Select(use => use.NewsModelStanding is null ? use : use with { NewsModelStanding = ModelStanding.Unknown }), analysis.Lineage!.Documents);
         Assert.Equal(inOne.Lineage.NewsModelVersion, analysis.Lineage.NewsModelVersion);
         var (store, snapshot) = (one.Services.GetRequiredService<ICaseStore>(), DocumentSnapshots.FileName(DocumentId.Parse(documentId)));
         Assert.Equal((await store.LatestInputAsync(new(oneId), Ct))![snapshot], (await store.LatestInputAsync(new(splitId), Ct))![snapshot]);
@@ -103,6 +104,7 @@ public sealed class PlatformSplitDocumentTests
         });
 
         AssertJudgedKeyDocumentOf(name, analysis);
+        Assert.Equal(("ner:test ev:test", ModelStanding.Unknown), Assert.Single(analysis.Lineage!.Documents!) is var use ? (use.NewsModelVersion, use.NewsModelStanding) : default);
     }
 
     private static void AssertJudgedKeyDocumentOf(string name, AnalysisRecord analysis)

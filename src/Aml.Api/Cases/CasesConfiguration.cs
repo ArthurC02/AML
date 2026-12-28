@@ -48,6 +48,9 @@ internal static class CasesConfiguration
         var lookupOptions = configuration.GetSection("JudgmentLookup").Get<JudgmentLookupOptions>() ?? new JudgmentLookupOptions();
         lookupOptions.Validate();
         services.AddSingleton(lookupOptions);
+        var wait = new SourceWait(TimeSpan.FromHours(configuration.GetValue<double?>("CaseWorkflow:MaxWaitHours") ?? 4), batchOptions.RetryDelay);
+        wait.Validate();
+        services.AddSingleton(wait);
         services.AddSingleton<JudgmentLookupStore>();
         services.AddSingleton<IJudgmentLookupStore>(sp => sp.GetRequiredService<JudgmentLookupStore>());
         services.AddSingleton<IJobOwner>(sp => sp.GetRequiredService<JudgmentLookupStore>());

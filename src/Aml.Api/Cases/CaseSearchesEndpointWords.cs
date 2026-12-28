@@ -21,9 +21,10 @@ internal static class CaseSearchesEndpointWords
         + "A Case whose pages are still being read, or that came with news (attached, or by address), every page of it read and every pair concluded, is 409 SEARCH_NOT_NEEDED: "
         + "nothing is queued, since each search is paid for. "
         + "A host with no search provider (Search:Provider unset and no Platform:Url) answers 501 SEARCH_NOT_CONFIGURED. "
-        + "With Platform:Url set, a platform that cannot answer a query (unreachable, past Platform:TimeoutSeconds, a 5xx, or no provider on the platform: 501) fails the attempt as "
-        + "PLATFORM_UNAVAILABLE, and its provider unavailable as in one process, both retried under Batch:MaxAttempts; "
-        + "a refusal (its provider refused the query) dead-letters the job at once.";
+        + "While no query was answered and the platform (unreachable, past Platform:TimeoutSeconds, a 5xx, or no provider on it: 501), the provider or this host's settings at the provider stand in the way, "
+        + "the job is deferred without spending an attempt, until CaseWorkflow:MaxWaitHours (default 4) after the request; once a query was answered it is retried under Batch:MaxAttempts. "
+        + "Past either, the queries left are recorded with the reason and the Case goes on with what was found. "
+        + "A query the provider refused is recorded PROVIDER_REFUSED and the others are still asked.";
 
     public const string NotConfigured = "This host has no web search provider configured, so it searches nothing.";
 

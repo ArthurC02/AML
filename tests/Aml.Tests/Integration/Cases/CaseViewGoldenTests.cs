@@ -4,7 +4,6 @@ using System.Text.Json;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.State;
-using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Integration.Cases;
@@ -20,7 +19,7 @@ public class CaseViewGoldenTests
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
         var explanation = ExplanationBuilder.Build(input, analysis, digests: CaseNews.Digests(input, analysis, null));
         var revision = new AnalysisRecord(new CaseId("c1"), 1, analysis, explanation,
-            AnalysisLineage.Of(input, [], DateOnly.FromDateTime(T0.UtcDateTime), "test", IdentityRules.Default), AnalysisQuality.Of(explanation.Alerts, input.Subject.Findings, analysis.NotEvaluatedProfiles.Count), T0);
+            AnalysisLineage.Of(input, DateOnly.FromDateTime(T0.UtcDateTime)), AnalysisQuality.Of(explanation.Alerts, input.Subject.Findings, analysis.NotEvaluatedProfiles.Count), T0);
         return (CaseRecord.Opened(new(new CaseId("c1"), "s1", new TriggerEventId("e1")), T0).Accept(revision), revision);
     }
 

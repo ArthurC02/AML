@@ -4,11 +4,12 @@ using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Digest;
+using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.SharedKernel;
 
 namespace Aml.Core.Cases.Explanation;
 
-public sealed record AnalysedCase(CaseInput Input, CaseAnalysis Analysis, DateOnly AsOf, IdentityRules Rules)
+public sealed record AnalysedCase(CaseInput Input, CaseAnalysis Analysis, DateOnly AsOf, IdentityRules Rules, ModelInUse NewsModel)
 {
     public IReadOnlyList<ReadArticle?> Articles(IReadOnlyList<IReadOnlyList<NewsDigest>> digests) =>
         [.. Analysis.Alerts.Select(alert => alert.Profile.ProfileKey).Zip(digests).SelectMany(x => Input.NewsOf(x.First).Zip(x.Second, (item, digest) =>
@@ -43,6 +44,7 @@ public static class ExplanationBuilder
         {
             EvidenceScore = new(ScoringPolicy.Note, ScoringRule.Identity(identity, !profile.IsPersonRecord, ScoringRule.RecordSource(key)), [.. alert.Conditions.Select(ScoringRule.Condition)]),
             ScreensRelatedParty = input.Subject.Role == SubjectRole.RelatedParty,
+            NewsModelStanding = pair.NewsModelStanding,
         };
     }
 

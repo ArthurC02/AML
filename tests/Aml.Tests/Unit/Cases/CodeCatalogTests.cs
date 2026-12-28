@@ -86,6 +86,9 @@ public class CodeCatalogTests
     [InlineData(typeof(Core.Cases.PairChangeKind), "PAIR_CHANGE")]
     [InlineData(typeof(Core.Cases.CaseStatus), "CASE_STATUS")]
     [InlineData(typeof(Core.Cases.CaseStep), "CASE_STEP")]
+    [InlineData(typeof(Core.Cases.ProgressState), "PROGRESS_STATE")]
+    [InlineData(typeof(Core.Cases.CaseSource), "CASE_SOURCE")]
+    [InlineData(typeof(Core.Cases.SourceGap), "SOURCE_GAP")]
     public void Every_value_of_an_enum_the_catalog_cannot_name_has_an_entry_under_its_kind_and_nothing_else_is_of_it(Type type, string kind)
     {
         var codes = Enum.GetValues(type).Cast<Enum>().Select(v => System.Text.Json.JsonSerializer.Serialize(v, type, AmlJson.Options).Trim('"'));
@@ -111,8 +114,9 @@ public class CodeCatalogTests
                 "DOCUMENT_NOT_READ: DOCUMENT_OUTCOME, LOOKUP_INCOMPLETE", "DOCUMENT: EVIDENCE_GROUP, RETRIEVAL_ROUTE",
                 "FAILED: DOCUMENT_STATUS, LOOKUP_RUN_STATUS, SEARCH_RUN_STATUS", "GENDER: EVIDENCE_GROUP, NEWS_IDENTIFIER_KIND",
                 "HIGH: EVIDENCE_STRENGTH, REVIEW_PRIORITY", "LOOK_UP_JUDGMENTS: CASE_STEP, JOB_TYPE", "LOW: EVIDENCE_STRENGTH, REVIEW_PRIORITY", "MISSING: INPUT_PROBLEM, PUBLICATION_SOURCE",
-                "NATIONALITY: EVIDENCE_GROUP, NEWS_IDENTIFIER_KIND", "NONE: EVIDENCE_STRENGTH, PAGE_CATEGORY, REVIEW_LEANING", "PENDING: DOCUMENT_STATUS, JOB_STATUS, UNREAD_NEWS", "QUEUED: LOOKUP_RUN_STATUS, SEARCH_RUN_STATUS",
-                "REVIEW: IDENTITY_DECISION, SCREENING_RESULT", "SEARCH_WEB: CASE_STEP, JOB_TYPE", "UNCERTAIN: AML_RELEVANCE, COMPARISON_STATUS"],
+                "NATIONALITY: EVIDENCE_GROUP, NEWS_IDENTIFIER_KIND", "NONE: EVIDENCE_STRENGTH, PAGE_CATEGORY, REVIEW_LEANING", "PENDING: DOCUMENT_STATUS, JOB_STATUS, UNREAD_NEWS",
+                "PLATFORM_NOT_ANSWERING: JUDGMENT_LOOKUP_GAP, SEARCH_QUERY_OUTCOME", "QUEUED: LOOKUP_RUN_STATUS, SEARCH_RUN_STATUS",
+                "REVIEW: IDENTITY_DECISION, SCREENING_RESULT", "RUNNING: JOB_STATUS, PROGRESS_STATE", "SEARCH_WEB: CASE_STEP, JOB_TYPE", "UNCERTAIN: AML_RELEVANCE, COMPARISON_STATUS"],
             CodeCatalog.All.Values.GroupBy(e => e.Code).Where(g => g.Count() > 1)
                 .Select(g => $"{g.Key}: {string.Join(", ", g.Select(e => e.Kind).Order())}").Order());
 

@@ -5,7 +5,7 @@ namespace Aml.Tests;
 
 internal sealed class FakeNewsModel(IReadOnlyDictionary<string, string> roles, params (string Mention, string Word, string Label, float P)[] events) : INewsModel
 {
-    public string Version => "ner:test ev:test";
+    public string Version { get; init; } = "ner:test ev:test";
 
     public int Classifications { get; private set; }
 

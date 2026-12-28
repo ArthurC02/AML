@@ -19,6 +19,8 @@ public sealed record CaseWorkflowJob(CaseId CaseId, int Revision)
 
     private static NewJob Of(AnalysisRecord revision) =>
         new(new JobId(Guid.CreateVersion7().ToString()), JobTypes.AdvanceCase, new BatchId(Guid.CreateVersion7().ToString()),
-            new IdempotencyKey($"{JobTypes.AdvanceCase}:{revision.CaseId}:{revision.Revision}"),
+            IdempotencyKey(revision.CaseId, revision.Revision),
             JsonSerializer.Serialize(new CaseWorkflowJob(revision.CaseId, revision.Revision), AmlJson.Options), revision.CaseId);
+
+    public static IdempotencyKey IdempotencyKey(CaseId caseId, int revision) => new($"{JobTypes.AdvanceCase}:{caseId}:{revision}");
 }

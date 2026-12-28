@@ -40,7 +40,7 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
         var asOf = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), timeZone).DateTime);
         var (analysed, digests) = await reading.ReadAsync(gathered.Input, asOf, write, ct).ConfigureAwait(false);
         var explanation = ExplanationBuilder.Build(analysed, digests);
-        var lineage = await profiles.OfAsync(gathered, asOf, analysed.Rules, ct).ConfigureAwait(false);
+        var lineage = await profiles.OfAsync(gathered, analysed, ct).ConfigureAwait(false);
         var record = new AnalysisRecord(basis.CaseId, basis.NextRevision(), analysed.Analysis, explanation,
             lineage with { NewsModelVersion = NewsModelVersion(explanation) }, QualityOf(analysed, explanation), clock.GetUtcNow());
         var wrote = false;
@@ -115,7 +115,8 @@ public sealed class CaseReading(INewsStageReadings readings, IdentityRules rules
         {
             var stages = read.Where(r => r.Value.Stage is not null).ToDictionary(r => r.Key, r => r.Value.Stage!, StringComparer.Ordinal);
             var analysis = CaseAnalyzer.Analyze(input, asOf, stages, rules);
-            return write.IfStageAnswerMissing || !analysis.StageAnswerMissing() ? new(input, analysis, asOf, rules) : throw new StageAnswerMissingException();
+            return write.IfStageAnswerMissing || !analysis.StageAnswerMissing()
+                ? new(input, analysis, asOf, rules, new(KnownHere: !readings.ReadsDigests, newsModel?.Version)) : throw new StageAnswerMissingException();
         }
     }
 

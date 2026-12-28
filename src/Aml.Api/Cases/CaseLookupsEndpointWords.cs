@@ -19,7 +19,7 @@ internal static class CaseLookupsEndpointWords
         + "a later through or indexReadAt alone writes none, and the Case summary's judgmentLookup shows this run all the same. "
         + "A legal person is not looked up: no name is sent, the run is NOT_SUPPORTED and the Case says so. An unknown Case, or one without an analysis, is 404. "
         + "A host without Platform:Url answers 501 LOOKUP_NOT_CONFIGURED. "
-        + "A platform that cannot answer (unreachable, past Platform:TimeoutSeconds, a 5xx, its index not ready) fails the attempt as PLATFORM_UNAVAILABLE, retried under Batch:MaxAttempts, the last attempt completing a Case's first lookup as incomplete, PLATFORM_NOT_ANSWERING; "
+        + "A platform that cannot answer (unreachable, past Platform:TimeoutSeconds, a 5xx, its index not ready) defers the job as PLATFORM_UNAVAILABLE without spending an attempt, until CaseWorkflow:MaxWaitHours (default 4) after the request; a Case's first lookup then completes as incomplete, PLATFORM_NOT_ANSWERING; "
         + "a refusal dead-letters the job at once.";
 
     public const string GetSummary = "One judgment lookup: whether it was complete, what it could not check, and the judgments pinned";

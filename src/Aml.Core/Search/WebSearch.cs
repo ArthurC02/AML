@@ -56,22 +56,22 @@ public static class WebSearchCodes
     private const string Search = "docs/feature/external-sources.md#grounding-search-source-3";
 
     public static readonly (string Kind, string Code, string Name, string Description, string Rule, string Doc) NotConfiguredEntry =
-        ("PROBLEM", NotConfigured, "未設定網路搜尋", "此主機沒有設定網路搜尋服務（501）：銀行主機未設定 Search:Provider 也未設定 Platform:Url 時，未排入工作；公開資料平台未設定 Search:Provider 時，searchWeb 以此回應，銀行主機視為平台無法使用（PLATFORM_UNAVAILABLE，依重試預算重試）。", "SearchesEndpoints", Search);
+        ("PROBLEM", NotConfigured, "未設定網路搜尋", "此主機沒有設定網路搜尋服務（501）：銀行主機未設定 Search:Provider 也未設定 Platform:Url 時，未排入工作；公開資料平台未設定 Search:Provider 時，searchWeb 以此回應，銀行主機視為平台無法使用（PLATFORM_UNAVAILABLE）。", "SearchesEndpoints", Search);
 
     public static readonly (string Kind, string Code, string Name, string Description, string Rule, string Doc) UnavailableEntry =
-        ("PROBLEM", Unavailable, "網路搜尋服務暫時無法使用", "公開資料平台的 searchWeb：其搜尋服務連不上、逾時（Search:TimeoutSeconds）、回應 408、429、5xx、無法歸類的 400，或回應無法讀取（503）；銀行主機的 SEARCH_WEB 工作依重試預算重試（EXCEPTION:WebSearchUnavailableException，與單一應用程式模式相同）。", "SearchesEndpoints", Search);
+        ("PROBLEM", Unavailable, "網路搜尋服務暫時無法使用", "公開資料平台的 searchWeb：其搜尋服務連不上、逾時（Search:TimeoutSeconds）、回應 408、429、5xx、無法歸類的 400，或回應無法讀取（503）；銀行主機的 SEARCH_WEB 工作延後（EXCEPTION:WebSearchUnavailableException，與單一應用程式模式相同），等待時限到時記為 PROVIDER_NOT_ANSWERING。", "SearchesEndpoints", Search);
 
     public static readonly (string Kind, string Code, string Name, string Description, string Rule, string Doc) RejectedEntry =
-        ("PROBLEM", Rejected, "網路搜尋服務拒絕查詢", "公開資料平台的 searchWeb：其搜尋服務拒絕此查詢（未指明本主機原因的 400 INVALID_ARGUMENT、查詢被封鎖；422）；同一查詢再送仍被拒絕，銀行主機的 SEARCH_WEB 工作直接進入 DEAD_LETTER。", "SearchesEndpoints", Search);
+        ("PROBLEM", Rejected, "網路搜尋服務拒絕查詢", "公開資料平台的 searchWeb：其搜尋服務拒絕此查詢（未指明本主機原因的 400 INVALID_ARGUMENT、查詢被封鎖；422）；同一查詢再送仍被拒絕，銀行主機的 SEARCH_WEB 工作將此查詢記為 PROVIDER_REFUSED，其他查詢照常送出。", "SearchesEndpoints", Search);
 
     public static readonly (string Kind, string Code, string Name, string Description, string Rule, string Doc) ProviderFaultEntry =
-        ("JOB_ERROR", ProviderFault, "搜尋服務拒絕本主機", "SEARCH_WEB 工作：搜尋服務拒絕的是本主機而非查詢（API 金鑰、模型、專案或地區設定錯誤：401、403、404、其他 4xx、3xx、400 FAILED_PRECONDITION）；每個查詢都會遇到，直接進入 DEAD_LETTER，搜尋紀錄為 FAILED。由維運人員修正本主機的搜尋服務設定（設定 Platform:Url 時為平台上的搜尋服務設定；各設定項目見說明文件）後重跑批次。公開資料平台的 searchWeb 以 424 及此碼回應。", "SearchService.Outcome", "docs/feature/external-sources.md#grounding-search-source-3");
+        ("JOB_ERROR", ProviderFault, "搜尋服務拒絕本主機", "SEARCH_WEB 工作：搜尋服務拒絕的是本主機而非查詢（API 金鑰、模型、專案或地區設定錯誤：401、403、404、其他 4xx、3xx、400 FAILED_PRECONDITION）；每個查詢都會遇到，工作延後至等待時限（CaseWorkflow:MaxWaitHours），由維運人員在時限內修正本主機的搜尋服務設定（設定 Platform:Url 時為平台上的搜尋服務設定；各設定項目見說明文件）；時限到時記為 PROVIDER_FAULT，案件繼續。公開資料平台的 searchWeb 以 424 及此碼回應。", "SearchService", "docs/feature/external-sources.md#grounding-search-source-3");
 
     public static readonly IReadOnlyList<(string Kind, string Code, string Name, string Description, string Rule, string Doc)> All =
         [NotConfiguredEntry, UnavailableEntry, RejectedEntry, ProviderFaultEntry];
 }
 
-public enum SearchQueryOutcome { Sent, FormRefused, TooManyDigits }
+public enum SearchQueryOutcome { Sent, FormRefused, TooManyDigits, ProviderRefused, ProviderFault, ProviderNotAnswering, PlatformNotAnswering }
 
 public enum SearchResultOutcome { Allowed, NotAllowed, DuplicateUrl, UrlRefused, LinkUnresolved, NotSubmitted }
 
@@ -82,7 +82,7 @@ public sealed record KeywordList(string Name, IReadOnlyList<string> Words, bool 
 public sealed record SearchQuery(
     [property: Description("送出的查詢：受檢對象的一個姓名寫法加引號，與一組固定關鍵詞")][property: Sensitivity(Sensitivity.Personal)] string Text,
     [property: Description("關鍵詞組：OFFENCES、PROCEDURE、REGULATORY（只用於法人）")] string KeywordList,
-    [property: Description("SENT 已送出；FORM_REFUSED 姓名寫法含搜尋運算子、字母少於 2 個或超過 100 字（優先）；TOO_MANY_DIGITS 姓名寫法共含四位以上數字；後兩者拒絕送出，只記錄，不改寫")] SearchQueryOutcome Outcome,
+    [property: Description("SENT 已送出；FORM_REFUSED 姓名寫法含搜尋運算子、字母少於 2 個或超過 100 字（優先）；TOO_MANY_DIGITS 姓名寫法共含四位以上數字；這兩者拒絕送出，只記錄，不改寫；PROVIDER_REFUSED 搜尋服務拒絕此查詢；PROVIDER_FAULT 搜尋服務拒絕本主機、PROVIDER_NOT_ANSWERING 搜尋服務、PLATFORM_NOT_ANSWERING 公開資料平台，等待時限內都未能回答；SENT 以外都沒有結果，不得視為查無相關網頁")] SearchQueryOutcome Outcome,
     [property: Description("搜尋服務要求與結果一併顯示的搜尋建議區塊（HTML），照原樣保存供顯示；服務未給或查詢未送出時為 null")][property: Sensitivity(Sensitivity.Personal)] string? SearchSuggestions = null);
 
 public sealed record SearchResult(
@@ -113,4 +113,15 @@ public sealed record SearchRun(
     [property: Description("每個查詢與其結果")] IReadOnlyList<SearchQuery>? Queries = null,
     [property: Description("每筆搜尋結果與其允許清單結果、網頁狀態、網頁判斷層級與用途")] IReadOnlyList<SearchResult>? Results = null,
     [property: Description("本次搜尋所用的允許清單（公開資料平台或本主機的 Search:AllowedHosts）；轉址後的最終網址以同一清單判斷；搜尋前省略")] IReadOnlyList<string>? AllowedHosts = null,
-    [property: Description("應讀而未讀取的網頁數：DOCUMENT_NOT_READ、DOCUMENT_NOT_SETTLED 與 NOT_SUBMITTED，每頁計一次；大於 0 時不得視為查無相關網頁；完成前省略")] int? DocumentsNotRead = null);
+    [property: Description("應讀而未讀取的網頁數：DOCUMENT_NOT_READ、DOCUMENT_NOT_SETTLED 與 NOT_SUBMITTED，每頁計一次；大於 0 時不得視為查無相關網頁；完成前省略")] int? DocumentsNotRead = null)
+{
+    public bool Answered() => Queries?.Any(q => q.Outcome == SearchQueryOutcome.Sent) == true;
+
+    public IReadOnlyList<SearchQueryOutcome>? NotAsked() =>
+        (Queries ?? []).Select(q => q.Outcome).Where(o => o != SearchQueryOutcome.Sent).Distinct().Order().ToList() is { Count: > 0 } gaps ? gaps : null;
+
+    public SearchQueryOutcome? GivenUpFor() =>
+        Queries!.Select(q => (SearchQueryOutcome?)q.Outcome).FirstOrDefault(o => o is SearchQueryOutcome.ProviderFault or SearchQueryOutcome.ProviderNotAnswering or SearchQueryOutcome.PlatformNotAnswering);
+
+    public SearchRun With(SearchQuery query) => this with { Queries = [.. Queries!, query] };
+}

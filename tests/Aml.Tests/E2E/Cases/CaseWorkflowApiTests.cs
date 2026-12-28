@@ -22,7 +22,7 @@ public sealed class CaseWorkflowApiTests(ApiHost api) : IClassFixture<ApiHost>
         var files = ListSearchFiles.Case(Name, tableRows: ["7001"]);
         files[ListSearchFiles.FileName("7001")] = ListSearchFiles.Profile("7001", [Name], [], dob: listBirthDate);
         var caseId = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-flow", triggerEventId = "e-" + listBirthDate, files }, Ct).CreatedIdAsync();
-        return await client.UntilAsync($"/api/v1/cases/{caseId}?view=summary", s => s.At("step") is "DECIDED" || (s.At("step") is "LEFT_TO_REVIEWER" && s.At("webSearch/status") is "COMPLETED"));
+        return await client.UntilAsync($"/api/v1/cases/{caseId}?view=summary", s => s.At("progress/state") is "FINISHED" && (s.At("progress/step") is "DECIDED" || s.At("webSearch/status") is "COMPLETED"));
     }
 
     private WebApplicationFactory<Program> Bank(HttpMessageInvoker platform) =>
@@ -37,11 +37,11 @@ public sealed class CaseWorkflowApiTests(ApiHost api) : IClassFixture<ApiHost>
         using var client = bank.CreateClient();
 
         var decided = await SettledAsync(client, "2001/2/3");
-        Assert.Equal(("DECIDED", false, false), (decided.At("step"), decided.AsObject().ContainsKey("judgmentLookup"), decided.AsObject().ContainsKey("webSearch")));
+        Assert.Equal(("DECIDED", false, false), (decided.At("progress/step"), decided.AsObject().ContainsKey("judgmentLookup"), decided.AsObject().ContainsKey("webSearch")));
         Assert.Empty(_web.Queries);
 
         var open = await SettledAsync(client, "1981/5/20");
-        Assert.Equal(("LEFT_TO_REVIEWER", "COMPLETED", "COMPLETED"), (open.At("step"), open.At("judgmentLookup/status"), open.At("webSearch/status")));
+        Assert.Equal(("LEFT_TO_REVIEWER", "COMPLETED", "COMPLETED"), (open.At("progress/step"), open.At("judgmentLookup/status"), open.At("webSearch/status")));
         Assert.NotEmpty(_web.Queries);
     }
 }

@@ -2,8 +2,10 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Explanation;
+using Aml.Core.Cases.Report;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
+using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Documents;
@@ -146,6 +148,25 @@ public class DocumentPersonAlertTests
 
         var c = Assert.Single(alert.Conditions);
         Assert.Equal((status, stage, codes, ScreeningAssessment.Review), (c.Status, c.LegalStage, string.Join(",", c.ReasonCodes), alert.PairResult));
+    }
+
+    [Theory]
+    [InlineData(true, "v1", "")]
+    [InlineData(true, null, "，讀出此人的模型版本已停用或不同，請以原文為準")]
+    [InlineData(false, null, "，無法確認讀出此人的模型版本是否為目前版本")]
+    public void A_person_only_the_models_read_is_shown_with_the_standing_of_the_version_that_read_the_page(bool knownHere, string? version, string said)
+    {
+        var document = Document("被告李小華涉嫌詐欺。\n同案的王大明亦遭約談。");
+        var reader = new FakeNewsModel(new Dictionary<string, string> { ["王大明"] = "PER-Suspect" }) { Version = "v1" };
+        var reading = DocumentReadings.Read(new(DocumentId, document.Text!), reader);
+        var input = Input(document with { Persons = reading.Persons, Model = reading.Model });
+        var analysed = new AnalysedCase(input, CaseAnalyzer.Analyze(input, TestDates.AsOf), TestDates.AsOf, IdentityRules.Default, new(knownHere, version));
+
+        var explanation = ExplanationBuilder.Build(analysed, CaseNews.Digests(input, analysed.Analysis));
+
+        Assert.EndsWith($"；此人由新聞模型讀出（MODEL_READ）{said}。", Assert.Single(explanation.Alerts).Summary.ExternalData, StringComparison.Ordinal);
+        var page = Assert.Single(CaseReport.Of(ReportedCase.Record(), CaseRevisions.First(analysed.Analysis, explanation)).Candidates);
+        Assert.Equal($"網頁 1 筆（news.example.test：詐欺案起訴）；此人由新聞模型讀出{said}；已比對 1 份網頁或裁判書所載的人物或公司。", page.Said("P34"));
     }
 
     [Fact]

@@ -61,18 +61,18 @@ internal static partial class CaseReportEndpoints
     {
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Route handler: its parameters are bound from the request")]
         public async Task<Results<FileContentHttpResult, NotFound, ProblemHttpResult>> GetAsync(CaseId caseId, string? format, int? revision,
-            ICaseStore store, CancellationToken ct)
+            StoredCases storedCases, ICaseStore store, CancellationToken ct)
         {
             if (!sinks.TryGetValue(format ?? "xlsx", out var sink))
                 return ProblemResponses.Invalid($"Unknown format '{format}'.", $"Send format={string.Join(" or format=", sinks.Keys)}.", new { parameter = "format" });
             using var activity = AmlTelemetry.Source.StartActivity("BuildCaseReport");
             var started = Stopwatch.GetTimestamp();
-            if (await store.GetAsync(caseId, ct) is not { } caseRecord || (revision ?? caseRecord.EffectiveRevision) is not { } rev
+            if (await storedCases.GetDetailAsync(caseId, ct) is not { Case: var caseRecord, Progress: var progress } || (revision ?? caseRecord.EffectiveRevision) is not { } rev
                 || await store.GetAnalysisAsync(caseRecord.CaseId, rev, ct) is not { } analysis)
                 return TypedResults.NotFound();
             activity?.SetTag("aml.case_id", caseRecord.CaseId.ToString());
             using var bytes = new MemoryStream();
-            sink.Emit(CaseReport.Of(caseRecord, analysis), bytes);
+            sink.Emit(CaseReport.Of(caseRecord, analysis, progress), bytes);
             ReportIssued(caseId.Value, rev);
             Measure(started, bytes.Length);
             activity?.SetTag("aml.revision", rev);

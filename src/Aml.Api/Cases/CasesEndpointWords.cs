@@ -60,7 +60,9 @@ internal static class CasesEndpointWords
         + "Both views give documentPinning, the Case's PIN_CASE_DOCUMENTS job, when it was given pageUrls still being read. "
         + "view=summary holds no identifier values and, of personal data, only names; alerts are ordered by review priority, at most 10 are listed and the rest counted in omitted. "
         + "A result with no alert is not nobody found while judgmentLookup, the latest judgment lookup's status, complete, incomplete codes and coverage, is not complete, "
-        + "or webSearch, the latest search's status and documentsNotRead, is not COMPLETED with 0; each is absent when the Case never asked for one. "
+        + "or webSearch, the latest search's status, documentsNotRead and notAsked, is not COMPLETED with 0 and nothing not asked; each is absent when the Case never asked for one. "
+        + "Both views give progress: state RUNNING (a newer revision is still to come: the result is not final) or FINISHED (the system reads nothing more by itself), the step (CASE_STEP) since when, "
+        + "and notChecked, each source that was not, or not fully, checked with its reason: nothing there may be read as nothing found. "
         + "Example (view=summary): GC-03 gives result REVIEW with one alert, DJ:90000031, identityDecision PROBABLE_MATCH.";
 
     public const string GetAlertSummary =

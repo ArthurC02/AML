@@ -2,6 +2,7 @@ using System.Text.Json;
 using Aml.Contracts.Json;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.Search;
+using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
@@ -18,8 +19,8 @@ public sealed record SearchProgress(SearchId SearchId, SearchRunStatus Status, i
 
 public delegate void SearchObserver(SearchProgress progress);
 
-[method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected: store, options, clock, provider and progress log")]
-public sealed class SearchService(ISearchStore store, SearchOptions options, TimeProvider clock,
+[method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected: store, options, the wait, clock, provider and progress log")]
+public sealed class SearchService(ISearchStore store, SearchOptions options, SourceWait wait, TimeProvider clock,
     IGroundingSearch search, SearchObserver? observe = null)
 {
     public async Task<SearchRun> QueueAsync(SearchId searchId, CaseId caseId, CancellationToken ct)
@@ -43,9 +44,7 @@ public sealed class SearchService(ISearchStore store, SearchOptions options, Tim
         run = run with { Problem = null, CompletedAt = null, Provider = search.Provider, Queries = run.Queries ?? [], Results = run.Results ?? [], AllowedHosts = run.AllowedHosts ?? [] };
         foreach (var query in SearchQueries.Build(screened.Names, SearchQueries.ListsFor(screened.IsEntity), options.MaxQueries).ExceptBy(run.Queries!.Select(q => q.Text), q => q.Text).ToList())
         {
-            var sent = query.Outcome == SearchQueryOutcome.Sent;
-            await (sent ? attempt.BeforeWrite() : Task.CompletedTask).ConfigureAwait(false);
-            run = Answered(run, query, sent ? await search.SearchAsync(query.Text, SearchQueries.ResultsPerQuery, ct).ConfigureAwait(false) : null);
+            run = query.Outcome == SearchQueryOutcome.Sent ? await AskedAsync(run, query, attempt, ct).ConfigureAwait(false) : run.With(query);
             await SaveAsync(run, attempt, ct).ConfigureAwait(false);
         }
         run = run with { Status = SearchRunStatus.Waiting, SearchedAt = clock.GetUtcNow() };
@@ -54,16 +53,42 @@ public sealed class SearchService(ISearchStore store, SearchOptions options, Tim
         return run;
     }
 
-    private static SearchRun Answered(SearchRun run, SearchQuery query, GroundingAnswer? answer)
+    private async Task<SearchRun> AskedAsync(SearchRun run, SearchQuery query, JobAttempt attempt, CancellationToken ct)
     {
-        if (answer is null) return run with { Queries = [.. run.Queries!, query] };
-        return run with
+        if (run.GivenUpFor() is { } earlier) return run.With(query with { Outcome = earlier });
+        await attempt.BeforeWrite().ConfigureAwait(false);
+        try
         {
-            Queries = [.. run.Queries!, query with { SearchSuggestions = answer.SearchSuggestions }],
+            return Answered(run, query, await search.SearchAsync(query.Text, SearchQueries.ResultsPerQuery, ct).ConfigureAwait(false));
+        }
+        catch (WebSearchRejectedException)
+        {
+            return run.With(query with { Outcome = SearchQueryOutcome.ProviderRefused });
+        }
+        catch (Exception e) when (Unavailable(e) is not null && !run.Answered() && wait.GoesOnAfter(clock.GetUtcNow() - run.RequestedAt))
+        {
+            throw wait.Awaited(clock.GetUtcNow() - run.RequestedAt, Unavailable(e)!.Value.Code);
+        }
+        catch (Exception e) when (Unavailable(e) is not null && (attempt.LastAttempt || !run.Answered()))
+        {
+            return run.With(query with { Outcome = Unavailable(e)!.Value.Outcome });
+        }
+    }
+
+    private static (SearchQueryOutcome Outcome, string Code)? Unavailable(Exception e) => e switch
+    {
+        WebSearchUnavailableException => (SearchQueryOutcome.ProviderNotAnswering, JobOutcome.ExceptionCode(e)),
+        WebSearchProviderFaultException => (SearchQueryOutcome.ProviderFault, WebSearchCodes.ProviderFault),
+        PlatformUnavailableException => (SearchQueryOutcome.PlatformNotAnswering, PlatformUnavailableException.Code),
+        _ => null,
+    };
+
+    private static SearchRun Answered(SearchRun run, SearchQuery query, GroundingAnswer answer) =>
+        run.With(query with { SearchSuggestions = answer.SearchSuggestions }) with
+        {
             Results = SearchFilter.Joined(run.Results!, run.Queries!.Count + 1, answer.Results),
             AllowedHosts = [.. run.AllowedHosts!.Union(answer.AllowedHosts, StringComparer.Ordinal)],
         };
-    }
 
     private async Task SaveAsync(SearchRun run, JobAttempt attempt, CancellationToken ct)
     {
@@ -92,12 +117,7 @@ public sealed class SearchService(ISearchStore store, SearchOptions options, Tim
         Observe(run);
     }
 
-    public static JobOutcome? Outcome(Exception e) => e switch
-    {
-        WebSearchRejectedException => new JobOutcome.DeadLetter(JobOutcome.ExceptionCode(e)),
-        WebSearchProviderFaultException => new JobOutcome.DeadLetter(WebSearchCodes.ProviderFault),
-        _ => null,
-    };
+    public static JobOutcome? Outcome(Exception e) => Unavailable(e) is { } unavailable ? new JobOutcome.Retry(unavailable.Code) : null;
 
     private void Observe(SearchRun run) => observe?.Invoke(SearchProgress.Of(run));
 }

@@ -35,9 +35,11 @@ public class NotCheckedTests
     [InlineData(2, "網頁搜尋不完整，不得視為查無相關網頁（保留的網頁中有 2 頁未讀取）")]
     [InlineData(0, null)]
     [InlineData(null, null)]
-    public void A_search_s_unread_documents_are_said_in_the_conclusion_and_the_explanation(int? notRead, string? said)
+    [InlineData(0, "網頁搜尋不完整，不得視為查無相關網頁（搜尋服務未回應）", SearchQueryOutcome.ProviderNotAnswering)]
+    [InlineData(2, "網頁搜尋不完整，不得視為查無相關網頁（搜尋服務拒絕此查詢、公開資料平台未回應、保留的網頁中有 2 頁未讀取）", SearchQueryOutcome.ProviderRefused, SearchQueryOutcome.PlatformNotAnswering)]
+    public void What_a_search_did_not_ask_or_read_is_said_in_the_conclusion_and_the_explanation(int? notRead, string? said, params SearchQueryOutcome[] notAsked)
     {
-        var search = notRead is { } n ? new LatestSearch(new SearchId("s-1"), n) : null;
+        var search = notRead is { } n ? new LatestSearch(new SearchId("s-1"), n, notAsked) : null;
 
         Assert.Equal(Reviewed + (said is null ? "" : $"；{said}"), Conclusion(a => a with { LatestSearch = search }));
         Assert.Equal(said, Explained(new([], [], [], LatestSearch: search)).WebSearch);

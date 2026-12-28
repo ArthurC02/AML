@@ -25,12 +25,13 @@ public class CodeCatalogFileTests
         string[] contracts = ["Contracts", "PlatformContract"];
         var arrays = contracts.SelectMany(c => Directory.GetFiles(Path.Combine(host, c), "*.json", SearchOption.AllDirectories))
             .SelectMany(f => EnumArrays(System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(f))))
-            .Select(a => a.OfType<string>().Order(StringComparer.Ordinal).ToList())
-            .Where(a => a.Count > 0).ToList();
+            .Select(a => a.OfType<string>().Order(StringComparer.Ordinal).ToList()).Where(a => a.Count > 0).ToList();
         var byKind = CodeCatalog.EnumKinds.Concat(new Dictionary<Type, string>
         {
             [typeof(CaseStatus)] = "CASE_STATUS",
             [typeof(CaseStep)] = "CASE_STEP",
+            [typeof(ProgressState)] = "PROGRESS_STATE",
+            [typeof(CaseSource)] = "CASE_SOURCE",
             [typeof(PairChangeKind)] = "PAIR_CHANGE",
             [typeof(Aml.Services.Ports.JobStatus)] = "JOB_STATUS",
         });

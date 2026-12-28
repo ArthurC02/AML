@@ -36,6 +36,8 @@ internal sealed class JudgedCandidate
 
     public string? NewsNotRead => NotCheckedWords.Said(_explained.NewsNotRead());
 
+    public string? ReadByModel => _explained.NewsModelStanding is { } standing ? SummarySentences.ReadByModel(standing) : null;
+
     public int Page => _explained.AlertNumber;
 
     public ProfileKey Key => _explained.ProfileKey;

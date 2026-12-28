@@ -1,5 +1,4 @@
 using Aml.Core.Cases;
-using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Infra.Cases.Txt;
 using Aml.Services.Ports;
@@ -35,7 +34,7 @@ public class DocumentCandidateSyntheticTests
         Assert.Matches("^[0-9A-F]{64}$", input.SourceHashes![DocumentSnapshots.FileName(DocumentId)]);
         Assert.DoesNotContain(input.Subject.Findings.Written(), f => f.StartsWith(CaseExport.UnsupportedAttachment, StringComparison.Ordinal));
         Assert.Equal(DocumentSnapshots.TextHash("被告王大明涉嫌詐欺。"),
-            AnalysisLineage.Of(input, [], new DateOnly(2026, 11, 27), "test", IdentityRules.Default).Documents!.Single().TextHash);
+            AnalysisLineage.Of(input, new DateOnly(2026, 11, 27)).Documents!.Single().TextHash);
         Assert.Throws<CaseInputException>(() => TxtCaseReader.ReadFiles(new Dictionary<string, string>(files) { [DocumentSnapshots.FileName(DocumentId)] = "{}" }));
     }
 }

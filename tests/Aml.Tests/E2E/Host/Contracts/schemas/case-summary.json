@@ -372,7 +372,7 @@
       "default": null
     },
     "webSearch": {
-      "description": "案件最近一次網頁搜尋未讀取什麼；不是 COMPLETED 或 documentsNotRead 大於 0 時，不得將 result 視為查無相關網頁；從未搜尋時省略",
+      "description": "案件最近一次網頁搜尋未查到什麼；不是 COMPLETED、documentsNotRead 大於 0 或有 notAsked 時，不得將 result 視為查無相關網頁；從未搜尋時省略",
       "type": [
         "object",
         "null"
@@ -399,6 +399,25 @@
             "null"
           ],
           "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "notAsked": {
+          "description": "未得到回答的查詢的原因（SEARCH_QUERY_OUTCOME，SENT 以外），每項一次；有任何一項時不得視為查無相關網頁；沒有時省略",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "enum": [
+              "SENT",
+              "FORM_REFUSED",
+              "TOO_MANY_DIGITS",
+              "PROVIDER_REFUSED",
+              "PROVIDER_FAULT",
+              "PROVIDER_NOT_ANSWERING",
+              "PLATFORM_NOT_ANSWERING"
+            ]
+          },
+          "default": null
         }
       },
       "required": [
@@ -407,15 +426,72 @@
       ],
       "default": null
     },
-    "step": {
-      "description": "最新 revision 之後的流程步驟，見 /api/v1/codes 的 CASE_STEP：READ_NEWS、LOOK_UP_JUDGMENTS、SEARCH_WEB 表示系統仍會寫入新的 revision，除非 judgmentLookup 或 webSearch 為 FAILED（批次重跑後繼續）；DECIDED 每筆都已判定；LEFT_TO_REVIEWER 沒有下一步，由審查人員判斷；尚無 revision 時省略",
-      "enum": [
-        "READ_NEWS",
-        "LOOK_UP_JUDGMENTS",
-        "SEARCH_WEB",
-        "DECIDED",
-        "LEFT_TO_REVIEWER",
-        null
+    "progress": {
+      "description": "案件是否處理完、目前的步驟與未查完的來源；只在讀取案件的回應中",
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "state": {
+          "description": "RUNNING：系統仍會寫入新的 revision，result 不是最終結果；FINISHED：系統不會再自動讀取任何來源",
+          "enum": [
+            "RUNNING",
+            "FINISHED"
+          ]
+        },
+        "step": {
+          "description": "最新 revision 之後的流程步驟，見 /api/v1/codes 的 CASE_STEP；FINISHED 而步驟不是 DECIDED 或 LEFT_TO_REVIEWER 時，此步驟的工作失敗，批次重跑後繼續；尚無 revision 時省略",
+          "enum": [
+            "READ_NEWS",
+            "LOOK_UP_JUDGMENTS",
+            "SEARCH_WEB",
+            "DECIDED",
+            "LEFT_TO_REVIEWER",
+            null
+          ]
+        },
+        "since": {
+          "description": "進入此步驟的時間；步驟的工作失敗時為失敗的時間",
+          "type": "string",
+          "format": "date-time"
+        },
+        "notChecked": {
+          "description": "未查完的來源與其原因，每項一次；所列來源不得視為查無資料；沒有時省略",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "source": {
+                "description": "未查完的來源",
+                "enum": [
+                  "ADVERSE_NEWS",
+                  "JUDGMENTS",
+                  "WEB_SEARCH"
+                ]
+              },
+              "reason": {
+                "description": "原因代碼，見 /api/v1/codes：ADVERSE_NEWS 為 DOCUMENT_OUTCOME、UNREAD_NEWS，JUDGMENTS 為 JUDGMENT_LOOKUP_GAP、LOOKUP_INCOMPLETE，WEB_SEARCH 為 SEARCH_QUERY_OUTCOME、DOCUMENT_OUTCOME；來源沒有執行時為 SOURCE_GAP，其工作失敗時為 JOB_ERROR",
+                "type": "string"
+              }
+            },
+            "required": [
+              "source",
+              "reason"
+            ]
+          },
+          "default": null
+        }
+      },
+      "required": [
+        "state",
+        "since"
       ],
       "default": null
     }

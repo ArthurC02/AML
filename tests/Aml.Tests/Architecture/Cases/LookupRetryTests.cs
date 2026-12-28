@@ -109,16 +109,37 @@ public sealed class LookupRetryTests : ServiceTestBase
         var caseId = await CaseAsync();
         var run = await lookups.SubmitAsync(caseId, Ct);
         var worker = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = 2, RetryDelay = TimeSpan.Zero }, _clock, lookups.Job);
-        await worker.RunOnceAsync(Ct);
-        Assert.Equal(LookupRunStatus.Queued, (await lookups.Store.GetAsync(run.LookupId, Ct))!.Status);
+        for (var round = 0; round < 5; round++) await worker.RunOnceAsync(Ct);
+        Assert.Equal((LookupRunStatus.Queued, 5), ((await lookups.Store.GetAsync(run.LookupId, Ct))!.Status, lookups.Platform.Asked.Count));
+        _clock.Advance(TimeSpan.FromHours(4));
         await worker.RunOnceAsync(Ct);
 
         var gaveUp = (await lookups.Store.GetAsync(run.LookupId, Ct))!;
-        Assert.Equal((LookupRunStatus.Completed, (int?)2, 2), (gaveUp.Status, gaveUp.Revision, lookups.Platform.Asked.Count));
+        Assert.Equal((LookupRunStatus.Completed, (int?)2, 6), (gaveUp.Status, gaveUp.Revision, lookups.Platform.Asked.Count));
         Assert.Equal(["PLATFORM_NOT_ANSWERING"], (await _cases.GetAnalysisAsync(caseId, 2, Ct))!.Result.JudgmentLookup!.Incomplete);
 
         lookups.Platform.Failure = null;
         Assert.Equal(((int?)3, true), await lookups.LookUpAsync(caseId, Ct) is var later ? (later.Revision, later.Result!.Complete) : default);
+    }
+
+    [Fact]
+    public async Task A_platform_back_within_the_wait_is_asked_and_no_attempt_was_spent()
+    {
+        var lookups = new LookupJobs(_db, _cases, _caseService, _clock);
+        lookups.Platform.Failure = new PlatformUnavailableException("The platform answered 503.");
+        var caseId = await CaseAsync();
+        var run = await lookups.SubmitAsync(caseId, Ct);
+        var worker = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = 1, RetryDelay = TimeSpan.Zero }, _clock, lookups.Job);
+        _clock.Advance(TimeSpan.FromHours(3));
+        await worker.RunOnceAsync(Ct);
+
+        lookups.Platform.Failure = null;
+        _clock.Advance(TimeSpan.FromMinutes(10) - TimeSpan.FromSeconds(1));
+        Assert.Equal(0, await worker.RunOnceAsync(Ct));
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal(1, await worker.RunOnceAsync(Ct));
+
+        Assert.Equal(((int?)2, true), await lookups.Store.GetAsync(run.LookupId, Ct) is { } done ? (done.Revision, done.Result!.Complete) : default);
     }
 
     [Fact]

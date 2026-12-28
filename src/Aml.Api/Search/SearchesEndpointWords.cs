@@ -9,6 +9,8 @@ internal static class SearchesEndpointWords
         + "dead-lettered; problem is the job's JOB_ERROR code; a rerun of the batch puts it back to WAITING or QUEUED). "
         + "queries[] holds each query's text (the subject's name form: personal data, kept with the Case and never logged) and outcome: SENT; "
         + "FORM_REFUSED (a search operator, fewer than two letters, or over 100 characters); TOO_MANY_DIGITS (four or more digits in total); neither of the last two is sent; "
+        + "PROVIDER_REFUSED (the provider refused this query); PROVIDER_FAULT (it refused this host), PROVIDER_NOT_ANSWERING or PLATFORM_NOT_ANSWERING (still so when the wait or the attempts ended); "
+        + "only SENT was answered, and with any other the search is not complete; "
         + "and for a sent query the provider's searchSuggestions, the HTML block it requires to be shown with the results (absent when it gave none). "
         + "results[] holds each result's query number, rank, URL (the real URL after the provider's redirect link, at most 2,048 characters; absent when none was given or resolved) "
         + "and title (at most 300; never evidence), "

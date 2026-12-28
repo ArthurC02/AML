@@ -51,15 +51,20 @@ public abstract class SearchJobTestBase : ServiceTestBase
     protected const string Page = $"https://{Host}/s/1";
     protected const string OtherPage = $"https://{Host}/s/2";
 
-    protected readonly ManualTimeProvider _clock = new(T0);
+    protected static readonly SourceWait Wait = new(TimeSpan.FromHours(4), TimeSpan.Zero);
+
+    protected readonly ManualTimeProvider _clock;
     protected readonly DocumentStore _documentStore;
     protected readonly SearchStore _searches;
     protected readonly Dictionary<string, string> _texts = new() { [Page] = $"〔本報記者／臺北報導〕被告{Name}涉嫌詐欺，遭臺北地檢署提起公訴。" };
     protected readonly Dictionary<string, string> _redirects = [];
     protected readonly LocalDocuments _documents;
 
-    protected SearchJobTestBase()
+    protected SearchJobTestBase() : this(new ManualTimeProvider(T0)) { }
+
+    private SearchJobTestBase(ManualTimeProvider clock) : base(clock)
     {
+        _clock = clock;
         _documentStore = new DocumentStore(_db);
         _searches = new SearchStore(_db);
         _documents = Documents();
@@ -83,7 +88,7 @@ public abstract class SearchJobTestBase : ServiceTestBase
         var search = new GroundingSearch(parts.Provider, parts.SubmitsTo ?? _documentStore, parts.Allowed, _clock);
         var store = parts.Store ?? _searches;
         var caseFiles = new FakeCaseInputFiles(parts.ReadCase);
-        return new(new SearchService(store, parts.Options, _clock, search, parts.Observe), store, new HeldDocuments(parts.Documents ?? _documents, parts.Options, _clock),
+        return new(new SearchService(store, parts.Options, Wait, _clock, search, parts.Observe), store, new HeldDocuments(parts.Documents ?? _documents, parts.Options, _clock),
             new(parts.Cases ?? _cases, _caseService, caseFiles), caseFiles);
     }
 

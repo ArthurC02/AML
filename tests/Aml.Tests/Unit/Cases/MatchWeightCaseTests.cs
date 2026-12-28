@@ -86,7 +86,7 @@ public class MatchWeightCaseTests
         CodeCatalogAssert.AssertKnown(input, analysis);
 
         Assert.Equal(("fs-test-1", "fs-synthetic-2-t1"),
-            (AnalysisLineage.Of(input, [], AsOf, "test", IdentityRules.Weighing(Set)).MatchWeightParameters, AnalysisLineage.Of(input, [], AsOf, "test", IdentityRules.Default).MatchWeightParameters));
+            (AnalysisLineage.Of(input, AsOf, IdentityRules.Weighing(Set)).MatchWeightParameters, AnalysisLineage.Of(input, AsOf).MatchWeightParameters));
     }
 
     [Fact]

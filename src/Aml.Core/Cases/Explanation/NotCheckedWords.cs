@@ -10,7 +10,12 @@ public static class NotCheckedWords
 {
     public static string? Said(UnreadNews? news) => news is { } unread ? $"有新聞{NewsSummaryWords.NotRead(unread)}，不得視為沒有負面事件" : null;
 
-    public static string? Said(LatestSearch? search) => search is { DocumentsNotRead: > 0 } ? $"網頁搜尋不完整，不得視為查無相關網頁（保留的網頁中有 {N(search.DocumentsNotRead)} 頁未讀取）" : null;
+    public static string? Said(LatestSearch? search)
+    {
+        if (search is null || search.NotChecked().Count == 0) return null;
+        var notAsked = (search.NotAsked ?? []).Select(CodeCatalog.Name);
+        return $"網頁搜尋不完整，不得視為查無相關網頁（{string.Join("、", search.DocumentsNotRead > 0 ? notAsked.Append($"保留的網頁中有 {N(search.DocumentsNotRead)} 頁未讀取") : notAsked)}）";
+    }
 
     public static string? Said(JudgmentLookup? lookup)
     {

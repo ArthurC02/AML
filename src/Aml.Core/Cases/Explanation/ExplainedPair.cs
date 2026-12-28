@@ -8,6 +8,7 @@ using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.IdentityAdjudication.PairEvidence.PairDates;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
+using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 using static Aml.Core.Cases.Explanation.SummarySentences;
@@ -46,6 +47,9 @@ internal sealed class ExplainedPair
     public PairComparison Comparison { get; }
 
     public IReadOnlyList<ExplanationSource> Sources { get; }
+
+    public ModelStanding? NewsModelStanding =>
+        _profile.Findings.Contains(Finding.ModelRead) ? _analysed.NewsModel.StandingOf(_analysed.Input.DocumentOf(_profile.ProfileKey)?.Model?.Version) : null;
 
     public string SubjectLabel =>
         $"{(_kept.Subject.Role == SubjectRole.Customer ? Customer : SummarySentences.RelatedParty(_kept.Subject.Relationship))} {string.Join(" / ", _kept.Subject.Names)}";
@@ -93,7 +97,7 @@ internal sealed class ExplainedPair
         var (key, news) = (_profile.ProfileKey, _kept.News);
         if (key.IsOfDocument)
             return DocumentPerson(key, Cite(Sources)) + JudgedConditions()
-                + DocumentPersonLimits(key, news is [var first, ..] ? first.UpdatedOn : null, _profile.Findings.Contains(Finding.ModelRead) ? Findings.ModelRead : null);
+                + DocumentPersonLimits(key, news is [var first, ..] ? first.UpdatedOn : null, NewsModelStanding);
         return ListProfile(key, Join(Categories), Cite(Sources.Where(x => x.UsedFor == SourceUse.ProfileRecord))) + JudgedConditions()
             + PersonalData(OrMissing(Join(_profile.DatesOfBirth.Select(d => d.ToString()))), OrMissing(Join(_profile.Citizenship)), OrMissing(GenderName(_profile.Gender)))
             + AttachedNews(News.Count > 0 ? Cite(Sources.Where(x => x.UsedFor != SourceUse.ProfileRecord)) : null);

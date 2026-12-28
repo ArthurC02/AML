@@ -1,5 +1,6 @@
 using Aml.Core.Cases.Codes;
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
@@ -60,10 +61,17 @@ internal static class SummarySentences
 
     public static string DocumentPerson(ProfileKey key, string cites) => $"{Received(key)}的人物 {key}{cites}";
 
-    public static string DocumentPersonLimits(ProfileKey key, PartialDate? updatedOn, string? modelRead) =>
+    public static string DocumentPersonLimits(ProfileKey key, PartialDate? updatedOn, ModelStanding? readByModel) =>
         $"{Document(key)}除姓名旁所載者外沒有出生日期、國籍或性別欄位"
         + (updatedOn is { } updated ? $"；{Document(key)}未載發布日期，只載更新日期 {updated}（UPDATE_DATE），不作報導日期，所載年齡不比對" : "")
-        + (modelRead is { } code ? $"；此人由新聞模型讀出（{code}）" : "") + "。";
+        + (readByModel is { } standing ? PartSeparator + ReadByModel(standing, InBrackets(Findings.ModelRead)) : "") + "。";
+
+    public static string ReadByModel(ModelStanding standing, string code = "") => $"此人由新聞模型讀出{code}" + standing switch
+    {
+        ModelStanding.NotCurrent => "，讀出此人的模型版本已停用或不同，請以原文為準",
+        ModelStanding.Unknown => "，無法確認讀出此人的模型版本是否為目前版本",
+        _ => "",
+    };
 
     public static string ListProfile(ProfileKey key, string categories, string cites) => $"名單 {key}（{categories}）{cites}";
 

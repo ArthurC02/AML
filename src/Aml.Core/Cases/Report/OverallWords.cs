@@ -1,4 +1,6 @@
 using System.Globalization;
+using Aml.Core.Cases.Codes;
+using Aml.Core.Cases.State;
 using static Aml.Core.Cases.Explanation.SummarySentences;
 
 namespace Aml.Core.Cases.Report;
@@ -13,6 +15,8 @@ internal static class OverallWords
 
     public static string NotEffective(int revision, int? effective) =>
         InBrackets($"revision {Number(revision)}，不是生效 revision；{(effective is { } known ? $"生效 revision 為 {Number(known)}" : "尚無生效 revision")}");
+
+    public const string StillRunning = "（案件仍在處理中，結果尚非最終）";
 
     public const string NothingExternal = "未使用外部資料：沒有附加新聞，也沒有讀取網頁、查詢裁判書或搜尋網頁";
     public const string NoNews = "沒有附加新聞，已讀入的網頁中也沒有疑似名單的新聞";
@@ -74,6 +78,13 @@ internal static class OverallWords
     public const string LookUpByHand = "裁判書查詢不完整，由人員另行查核。";
     public const string SearchByHand = "網頁搜尋不完整，由人員另行查核。";
     public const string NothingLeft = "沒有須由人員覆核的疑似名單，處置仍由人員確認。";
+
+    public static string NotChecked(SourceNotChecked gap) => $"{Unfinished(gap)}，不得視為查無資料。";
+
+    public static string CheckByHand(SourceNotChecked gap) => $"{Unfinished(gap)}，由人員另行查核。";
+
+    private static string Unfinished(SourceNotChecked gap) =>
+        $"{CodeCatalog.Name(gap.Source)}未查完{InBrackets(CodeCatalog.Entries(gap.Reason) is [var reason, ..] ? reason.Name : gap.Reason)}";
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
 }

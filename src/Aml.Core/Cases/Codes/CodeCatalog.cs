@@ -11,6 +11,7 @@ using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.Lookups;
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.Documents;
+using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.ProcedureEvents;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.PublicTextReading.Stages.SecondLooks;
@@ -26,7 +27,7 @@ public sealed record CodeEntry(string Code, string Kind, string Name, string Des
 
 public static class CodeCatalog
 {
-    public const string Version = "codes-86";
+    public const string Version = "codes-87";
 
     private const string Sources = "docs/feature/external-sources.md";
     private const string Lookup = Sources + "#the-judgment-lookup-of-a-case";
@@ -93,6 +94,7 @@ public static class CodeCatalog
         [typeof(ArticleFactDrop)] = "ARTICLE_FACT_DROPPED",
         [typeof(NewsParty)] = "NEWS_PARTY",
         [typeof(PersonReadBy)] = "DOCUMENT_PERSON_READ_BY",
+        [typeof(ModelStanding)] = "NEWS_MODEL_STANDING",
         [typeof(PageJudgmentStatus)] = "PAGE_JUDGMENT_STATUS",
         [typeof(PageCategory)] = "PAGE_CATEGORY",
         [typeof(PageTier)] = "PAGE_TIER",
@@ -427,7 +429,7 @@ public static class CodeCatalog
         ("IDENTITY_DECISION", "REVIEW", ResultLabels.Review, "證據不足以判定是否同一人，由人員審核；這是其餘規則都不成立時的結果，不是預設。", "IdentityDecisionPolicy.Decide", Identity + "#decision-policy"),
         ("IDENTITY_DECISION", "NO_MATCH", "不是同一人", "受檢對象與名單記錄不是同一人，法人或船舶則不是同一實體：只由已驗證且未降級的硬衝突規則，或第三階段比對權重的防護（FS_WEIGHT_NO_MATCH）判定。", "IdentityDecisionPolicy.Decide", Identity + "#decision-policy"),
         ("CONDITION_STATUS", "NOT_HIT", "條件不成立", "名單條件不成立。", "SourceConditions.Determine", Watchlist + "#list-type-determination"),
-        ("CONDITION_STATUS", "UNKNOWN", "未知", "名單類型、條件狀態或法律階段無法確定（listType、status、legalStage 共用此代碼）。", "SourceConditions.Determine", Watchlist + "#list-type-determination"),
+        ("CONDITION_STATUS", "UNKNOWN", "未知", "名單類型、條件狀態、法律階段，或讀文件的新聞模型是否為目前版本，無法確定（listType、status、legalStage、newsModelStanding 共用此代碼）。", "SourceConditions.Determine", Watchlist + "#list-type-determination"),
         ("CONDITION_BASIS", "FLAG", "依旗標", "條件由名單旗標決定。", "SourceConditions.Determine", Watchlist + "#list-type-determination"),
         ("CONDITION_BASIS", "CATEGORY_MAPPING", "依類別對照", "條件由名單類別對照決定。", "SourceConditions.Determine", Watchlist + "#list-type-determination"),
         ("CONDITION_BASIS", "UNMAPPED", "未對照", "類別沒有對照，條件為 UNKNOWN。", "SourceConditions.Determine", Watchlist + "#list-type-determination"),
@@ -532,6 +534,13 @@ public static class CodeCatalog
         ("CASE_STEP", "SEARCH_WEB", "網路搜尋", "名單、新聞與裁判書未能判定每一筆，最後執行網路搜尋。", "CaseWorkflow.StepAfter", Workflow),
         ("CASE_STEP", "DECIDED", "已判定", "沒有待審的組合，不再讀取後面的來源。", "CaseWorkflow.StepAfter", Workflow),
         ("CASE_STEP", "LEFT_TO_REVIEWER", "交審查人員", "仍有待審或無法評估的組合，而系統沒有會自動讀取的下一個來源，由審查人員判斷。", "CaseWorkflow.StepAfter", Workflow),
+        ("PROGRESS_STATE", "RUNNING", "處理中", "系統仍會讀取下一個來源並寫入新的 revision，或案件尚未完成第一次分析；結果尚非最終。", "CaseProgress.After", Workflow),
+        ("PROGRESS_STATE", "FINISHED", "處理完畢", "系統不會再自動讀取任何來源：每筆都已判定、交審查人員，或目前步驟的工作失敗；未查完的來源見 notChecked。", "CaseProgress.After", Workflow),
+        ("CASE_SOURCE", "ADVERSE_NEWS", "負面新聞", "案件網址的網頁與附加新聞。", "CaseProgress.After", Workflow),
+        ("CASE_SOURCE", "JUDGMENTS", "裁判書", "案件的裁判書查詢。", "CaseProgress.After", Workflow),
+        ("CASE_SOURCE", "WEB_SEARCH", "網路搜尋", "案件的網頁搜尋。", "CaseProgress.After", Workflow),
+        ("SOURCE_GAP", "SOURCE_NOT_CONFIGURED", "未設定此來源", "仍有待審的組合，而本主機沒有設定此來源（Platform:Url 或 Search:Provider），或 CaseWorkflow:Automatic 為 false 而不自動查詢；不表示查無資料。", "CaseProgress.After", Workflow),
+        ("SOURCE_GAP", "EARLIER_SOURCE_FAILED", "前一個來源的工作失敗", "仍有待審的組合，而前一個步驟的工作失敗，流程沒有進行到此來源；批次重跑後繼續；不表示查無資料。", "CaseProgress.After", Workflow),
         ("JOB_TYPE", "PIN_CASE_DOCUMENTS", "固定案件網址的網頁", "等待案件網址（pageUrls）的網頁讀完後固定於案件輸入檔並重新分析；公開資料平台無法使用而尚未送出的網址與尚未判讀的新聞，也由此工作在平台恢復後讀取。銀行主機執行。", "CaseDocumentsService", Api + "#durable-batch-execution"),
         ("JOB_TYPE", "FETCH_PAGE", "讀取網頁", "抓取並讀取一個收到的網址；設定 Platform:Url 時由公開資料平台執行。", "PageFetcher", Api + "#durable-batch-execution"),
         ("JOB_TYPE", "LOOK_UP_JUDGMENTS", "查詢裁判書", "以受檢對象的姓名寫法向公開資料平台查詢一次裁判書，固定找到的裁判書並重新分析；銀行主機執行。", "CaseLookupJob", Api + "#durable-batch-execution"),
@@ -543,6 +552,8 @@ public static class CodeCatalog
         ("RELATED_PARTY_SIDE", "PROFILE", "名單", "關係人記載於名單。", "ExplanationBuilder", Api + "#explanation-contents"),
         ("DOCUMENT_PERSON_READ_BY", "RULE_READ", "規則讀出", "新聞摘要的規則讀出此人。", "DocumentReadings.Read", Sources + "#received-url-source-2"),
         ("DOCUMENT_PERSON_READ_BY", "MODEL_READ", "模型讀出", "只有新聞模型讀出此人（規則未讀出）；其姓名寫法為模型所讀，不是識別證據。成為案件的警示時也是該文件人物的資料品質 finding：姓名只是前提條件，姓名旁所載的值仍由規則讀出。", "DocumentReadings.Read", Sources + "#received-url-source-2"),
+        ("NEWS_MODEL_STANDING", "CURRENT", "目前版本", "分析當時，讀取此文件的新聞模型版本與本機新聞模型的版本相同。", "ModelInUse.StandingOf", Sources + "#which-news-model-read-a-page"),
+        ("NEWS_MODEL_STANDING", "NOT_CURRENT", "非目前版本", "分析當時，本機已停用新聞模型，或版本與讀取此文件的版本不同；模型讀出的人物仍為候選人，請以原文為準。", "ModelInUse.StandingOf", Sources + "#which-news-model-read-a-page"),
         ("PAGE_JUDGMENT_STATUS", "JUDGED", "已判斷", "判斷文件內容的模型對每一段都有回答；類別、層級與當事人如列。", "PageJudgments.JudgeAsync", Sources + "#page-judgment"),
         ("PAGE_JUDGMENT_STATUS", "UNANSWERED", "判斷模型回答缺值", "任何一段的呼叫失敗、逾時、回答無法讀取，或工作期限剩餘不足而未呼叫；沒有類別、層級與當事人，不補值、不留部分結果。非最後一次嘗試時工作重試（STAGE_NO_ANSWER），最後一次照此寫入。", "PageJudgments.JudgeAsync", Sources + "#page-judgment"),
         ("PAGE_CATEGORY", "CRIME", "金融犯罪與執法", "偵查、搜索、羈押、起訴、判決、通緝、凍結資產等金融犯罪（詐欺、洗錢、侵占、賄賂、背信、內線交易、操縱股價、違法吸金等）；層級 KEY。", "PageJudgments.JudgeAsync", Sources + "#page-judgment"),
@@ -567,6 +578,10 @@ public static class CodeCatalog
         ("DOCUMENT_FIRM_NAME_STATUS", "PROFILE_UNNAMED", "公司名稱無法比對", "文件所列的公司名稱沒有可比對的寫法（空白或遮蔽）；不是候選人，仍列出。", "DocumentCandidates.Screen", Identity + "#organisation-name-comparison"),
         ("PAGE_PARTY_KIND", "PRODUCT", "金融商品", "文件所載負面事件所涉的金融商品或方案名稱，照原文。", "PageJudgments.JudgeAsync", Sources + "#page-judgment"),
         ("SEARCH_QUERY_OUTCOME", "SENT", "已送出", "查詢已送給搜尋服務。", "SearchQueries.Build", Sources + "#grounding-search-source-3"),
+        ("SEARCH_QUERY_OUTCOME", "PROVIDER_REFUSED", "搜尋服務拒絕此查詢", "搜尋服務拒絕了這個查詢，再送仍會被拒絕；其他查詢照常送出。沒有結果，不得視為查無相關網頁。", "SearchService", Sources + "#grounding-search-source-3"),
+        ("SEARCH_QUERY_OUTCOME", "PROVIDER_FAULT", "搜尋服務拒絕本主機", "搜尋服務拒絕本主機的設定，等待時限（CaseWorkflow:MaxWaitHours）或最後一次嘗試時仍未修正；此查詢未得到回答，不得視為查無相關網頁。", "SearchService", Sources + "#grounding-search-source-3"),
+        ("SEARCH_QUERY_OUTCOME", "PROVIDER_NOT_ANSWERING", "搜尋服務未回應", "搜尋服務在等待時限（CaseWorkflow:MaxWaitHours）或最後一次嘗試時仍無法使用；此查詢未得到回答，不得視為查無相關網頁。", "SearchService", Sources + "#grounding-search-source-3"),
+        ("SEARCH_QUERY_OUTCOME", "PLATFORM_NOT_ANSWERING", "公開資料平台未回應", "公開資料平台在等待時限（CaseWorkflow:MaxWaitHours）或最後一次嘗試時仍無法使用；此查詢未得到回答，不得視為查無相關網頁。", "SearchService", Sources + "#grounding-search-source-3"),
         ("SEARCH_QUERY_OUTCOME", "FORM_REFUSED", "姓名寫法不能送出", "清理後的姓名寫法含搜尋運算子（OR、AND、以減號開頭的詞、詞首去掉非字母字元後的 site:、inurl:、intitle:、filetype:、括號）、字母少於 2 個或超過 100 字（優先於 TOO_MANY_DIGITS）；不送出，只記錄；不改寫，也不以其他查詢遞補。", "SearchQueries.Build", Sources + "#grounding-search-source-3"),
         ("SEARCH_QUERY_OUTCOME", "TOO_MANY_DIGITS", "數字過多，拒絕送出", "姓名寫法共含四位以上數字（任何 Unicode 數字，不論是否相連）；不送出，只記錄；不改寫，也不以其他查詢遞補。", "SearchQueries.Build", Sources + "#grounding-search-source-3"),
         ("SEARCH_RUN_STATUS", "QUEUED", "排隊中", "搜尋工作已排入，尚未執行。", "SearchService", Sources + "#grounding-search-source-3"),
@@ -578,7 +593,7 @@ public static class CodeCatalog
         ("LOOKUP_RUN_STATUS", "NOT_SUPPORTED", "不支援", "受檢對象是法人，尚不支援查詢；未送出查詢，不表示查無裁判書。", "CaseLookupJob", Lookup),
         ("LOOKUP_RUN_STATUS", "FAILED", "失敗", "查詢工作進入 DEAD_LETTER，problem 為其錯誤碼；批次重跑時回到 QUEUED。", "JudgmentLookupStore", Lookup),
         ("JUDGMENT_LOOKUP_GAP", "SUBJECT_KIND_NOT_SUPPORTED", "受檢對象是法人，尚不支援查詢","公開資料平台尚不查詢法人，未送出查詢；不得視為查無裁判書。", "CaseLookupJob", Lookup),
-        ("JUDGMENT_LOOKUP_GAP", "PLATFORM_NOT_ANSWERING", "公開資料平台未回應", "LOOK_UP_JUDGMENTS 工作最後一次嘗試時公開資料平台仍無法使用，裁判書未查詢；案件繼續下一個來源，平台恢復後可再查詢一次。", "CaseLookupJob", Lookup),
+        ("JUDGMENT_LOOKUP_GAP", "PLATFORM_NOT_ANSWERING", "公開資料平台未回應", "等待時限（CaseWorkflow:MaxWaitHours）到時公開資料平台仍無法使用，裁判書未查詢；案件繼續下一個來源，平台恢復後可再查詢一次。", "CaseLookupJob", Lookup),
         ("JUDGMENT_LOOKUP_GAP", "NAME_NOT_SENT", "有姓名寫法無法送出查詢", "受檢對象沒有可查詢的姓名寫法，或有寫法含遮蔽字元、超過 200 字或在 50 個寫法之後而未送出；這些寫法不得視為查無裁判書。", "JudgmentQuery", Lookup),
         ("SEARCH_RESULT_OUTCOME", "ALLOWED", "允許讀取", "網址符合網頁網址規則，正規化網址的主機在允許清單（Search:AllowedHosts），且是此正規化網址的第一筆；網頁排入讀取或沿用一天內已讀的結果。", "SearchFilter.Judge",Sources + "#grounding-search-source-3"),
         ("SEARCH_RESULT_OUTCOME", "NOT_ALLOWED", "主機不在允許清單", "正規化網址的主機不等於允許清單的任何主機，也不在任何以點開頭的項目之下；不讀取。", "SearchFilter.Judge",Sources + "#grounding-search-source-3"),

@@ -24,6 +24,7 @@ public sealed record CaseDetail(
     [property: Description("案件")] CaseRecord Case,
     [property: Description("生效 revision 的完整紀錄；尚無生效 revision 時為 null")] AnalysisRecord? Effective,
     [property: Description("revision 清單的連結")] string Revisions,
+    [property: Description("案件是否處理完、目前的步驟與未查完的來源")] CaseProgress Progress,
     [property: Description("讀取案件網址（pageUrls 與負面新聞名單的來源網址）的工作；案件沒有此工作時省略")] DocumentPinningJob? DocumentPinning = null);
 
 public sealed record PageUrlCounts(
@@ -61,8 +62,8 @@ public sealed record CaseSummary(
     [property: Description("案件網址（pageUrls 與負面新聞名單的來源網址）：已固定、仍在讀取與未讀入的網頁數；只在建立案件與重新分析的回應中")] PageUrlCounts? PageUrls = null,
     [property: Description("讀取案件網址的工作；案件沒有此工作時省略")] DocumentPinningJob? DocumentPinning = null,
     [property: Description("案件最近一次裁判書查詢未查到什麼；complete 為 false 時不得將 result 視為查無裁判書；從未查詢時省略")] LatestLookupState? JudgmentLookup = null,
-    [property: Description("案件最近一次網頁搜尋未讀取什麼；不是 COMPLETED 或 documentsNotRead 大於 0 時，不得將 result 視為查無相關網頁；從未搜尋時省略")] LatestSearchState? WebSearch = null,
-    [property: Description("最新 revision 之後的流程步驟，見 /api/v1/codes 的 CASE_STEP：READ_NEWS、LOOK_UP_JUDGMENTS、SEARCH_WEB 表示系統仍會寫入新的 revision，除非 judgmentLookup 或 webSearch 為 FAILED（批次重跑後繼續）；DECIDED 每筆都已判定；LEFT_TO_REVIEWER 沒有下一步，由審查人員判斷；尚無 revision 時省略")] CaseStep? Step = null);
+    [property: Description("案件最近一次網頁搜尋未查到什麼；不是 COMPLETED、documentsNotRead 大於 0 或有 notAsked 時，不得將 result 視為查無相關網頁；從未搜尋時省略")] LatestSearchState? WebSearch = null,
+    [property: Description("案件是否處理完、目前的步驟與未查完的來源；只在讀取案件的回應中")] CaseProgress? Progress = null);
 
 public sealed record LatestLookupState(
     [property: Description("查詢編號（GET /api/v1/cases/{caseId}/lookups/{lookupId}）")] LookupId LookupId,
@@ -78,9 +79,10 @@ public sealed record LatestLookupState(
 public sealed record LatestSearchState(
     [property: Description("搜尋編號（GET /api/v1/cases/{caseId}/searches/{searchId}）")] SearchId SearchId,
     [property: Description("QUEUED 尚未執行；WAITING 等待網頁讀完；COMPLETED 完成；FAILED 搜尋失敗")] SearchRunStatus Status,
-    [property: Description("應讀而未讀取的網頁數；大於 0 時不得視為查無相關網頁；完成前省略")] int? DocumentsNotRead)
+    [property: Description("應讀而未讀取的網頁數；大於 0 時不得視為查無相關網頁；完成前省略")] int? DocumentsNotRead,
+    [property: Description("未得到回答的查詢的原因（SEARCH_QUERY_OUTCOME，SENT 以外），每項一次；有任何一項時不得視為查無相關網頁；沒有時省略")] IReadOnlyList<SearchQueryOutcome>? NotAsked = null)
 {
-    public static LatestSearchState? Of(SearchRun? run) => run is null ? null : new(run.SearchId, run.Status, run.DocumentsNotRead);
+    public static LatestSearchState? Of(SearchRun? run) => run is null ? null : new(run.SearchId, run.Status, run.DocumentsNotRead, run.NotAsked());
 }
 
 public sealed record EvidenceLine(

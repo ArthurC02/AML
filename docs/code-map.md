@@ -44,7 +44,7 @@ Where each task's code starts. The folder tree is the first map: a Context is a 
 
 | Task | Start with |
 |---|---|
-| Which source a Case is read against next | the step `Core/Cases/State/CaseWorkflow.cs`, its job `Services/Cases/CaseWorkflowJob.cs`, `Services/Cases/CaseJobs/CaseAdvanceJob.cs`; [spec](feature/pipeline-api-and-batch.md#the-cases-workflow) |
+| Which source a Case is read against next, and when it ends | the step `Core/Cases/State/CaseWorkflow.cs`, whether the Case ended and what was not checked `CaseProgress.cs` beside it, how long a source is waited for `Services/Jobs/SourceWait.cs`, its job `Services/Cases/CaseWorkflowJob.cs`, `Services/Cases/CaseJobs/CaseAdvanceJob.cs`; [spec](feature/pipeline-api-and-batch.md#the-cases-workflow) |
 | A: collection of court judgments | `Services/PublicTextReading/Judgments/JudgmentCollector.cs`, the source `Infra/PublicTextReading/JudicialYuan/JudgmentApi.cs`, one judgment's reading and removal `Services/PublicTextReading/Documents/DocumentWork.cs`; [spec](feature/external-sources.md#court-judgments-source-1) |
 | A: the lookup on the platform | `Services/PublicTextReading/Lookups/PersonLookup.cs`, who is found and left out `Core/PublicTextReading/Lookups/`, the index `Infra/PublicTextReading/GoogleCloud/Facts/FreshPersonIndex.cs`, read by `PersonIndex.cs`; [spec](feature/platform-contract.md#operations) |
 | A: a Case's judgment lookup | `Services/Cases/CaseJobs/CaseLookupJob.cs`, the result `Core/Cases/JudgmentLookups/`, the client `Infra/PublicTextReading/Platform/PlatformJudgmentLookup.cs`; [spec](feature/external-sources.md#the-judgment-lookup-of-a-case) |

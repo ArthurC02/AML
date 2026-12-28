@@ -34,7 +34,7 @@ public abstract record JobOutcome
 
     public sealed record Retry(string Code) : JobOutcome;
 
-    public sealed record Defer(string Code) : JobOutcome;
+    public sealed record Defer(string Code, TimeSpan? Pause = null) : JobOutcome;
 }
 
 public interface IJobHandler

@@ -48,10 +48,16 @@ internal static class ProductShortcuts
             CaseNews.Digests(input, analysis.Alerts.Select(alert => alert.Profile), CaseNews.ReadBy(model, null));
     }
 
+    extension(AnalysisLineage)
+    {
+        public static AnalysisLineage Of(CaseInput input, DateOnly asOf, IdentityRules? rules = null) =>
+            AnalysisLineage.Of(input, [], asOf, "test", rules ?? IdentityRules.Default, new(KnownHere: true, null));
+    }
+
     extension(ExplanationBuilder)
     {
         public static CaseExplanation Build(CaseInput input, CaseAnalysis analysis, IReadOnlyList<IReadOnlyList<NewsDigest>>? digests = null, DateOnly? asOf = null, IdentityRules? rules = null) =>
-            ExplanationBuilder.Build(new(input, analysis, asOf ?? TestDates.AsOf, rules ?? IdentityRules.Default), digests ?? CaseNews.Digests(input, analysis.Alerts.Select(alert => alert.Profile), CaseNews.ReadBy(null, asOf)));
+            ExplanationBuilder.Build(new(input, analysis, asOf ?? TestDates.AsOf, rules ?? IdentityRules.Default, new(KnownHere: true, null)), digests ?? CaseNews.Digests(input, analysis.Alerts.Select(alert => alert.Profile), CaseNews.ReadBy(null, asOf)));
     }
 
     extension(JudgmentId)

@@ -172,7 +172,7 @@ public sealed class JobDispatcher
         JobOutcome.Done d => CompleteAsync(job, new(d.CaseId, d.Revision)),
         JobOutcome.DeadLetter d => FailAsync(job, d.Code, deadLetter: true),
         JobOutcome.Retry r => FailAsync(job, r.Code, IsLast(job)),
-        JobOutcome.Defer d => DeferAsync(job, d.Code),
+        JobOutcome.Defer d => DeferAsync(job, d),
         _ => throw new System.Diagnostics.UnreachableException($"Job outcome {outcome.GetType().Name} has no record"),
     };
 
@@ -190,10 +190,11 @@ public sealed class JobDispatcher
         JobTelemetry.Ended("SUCCEEDED");
     }
 
-    private async Task DeferAsync(ClaimedJob job, string errorCode)
+    private async Task DeferAsync(ClaimedJob job, JobOutcome.Defer deferred)
     {
-        WarnIfLeaseLost(job, await _queue.DeferAsync(job.Lease, errorCode, _clock.GetUtcNow() + _options.RetryDelay, CancellationToken.None).ConfigureAwait(false), errorCode);
-        JobTelemetry.Deferred(errorCode);
+        var due = _clock.GetUtcNow() + (deferred.Pause ?? _options.RetryDelay);
+        WarnIfLeaseLost(job, await _queue.DeferAsync(job.Lease, deferred.Code, due, CancellationToken.None).ConfigureAwait(false), deferred.Code);
+        JobTelemetry.Deferred(deferred.Code);
     }
 
     private async Task FailAsync(ClaimedJob job, string errorCode, bool deadLetter)

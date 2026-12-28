@@ -12,28 +12,34 @@ public sealed class StoredCases(ICaseStore store, IJobStore jobs, IJudgmentLooku
 {
     public async Task<CaseSummary?> GetSummaryAsync(CaseId caseId, CancellationToken ct)
     {
-        var lookup = await lookups.LatestAsync(caseId, ct).ConfigureAwait(false);
-        var search = await searches.LatestAsync(caseId, ct).ConfigureAwait(false);
-        if (await GetDetailAsync(caseId, ct).ConfigureAwait(false) is not { } d) return null;
-        var latest = await store.GetAnalysisAsync(caseId, d.Case.CurrentRevision, ct).ConfigureAwait(false);
+        if (await ReadAsync(caseId, ct).ConfigureAwait(false) is not var (d, work)) return null;
         return CaseViews.Summary(d.Case, d.Effective) with
         {
             DocumentPinning = d.DocumentPinning,
-            JudgmentLookup = LatestLookupState.Of(lookup),
-            WebSearch = LatestSearchState.Of(search),
-            Step = latest is null ? null : workflow.StepAfter(latest),
+            JudgmentLookup = LatestLookupState.Of(work.Lookup),
+            WebSearch = LatestSearchState.Of(work.Search),
+            Progress = d.Progress,
         };
     }
 
-    public async Task<CaseDetail?> GetDetailAsync(CaseId caseId, CancellationToken ct)
+    public async Task<CaseDetail?> GetDetailAsync(CaseId caseId, CancellationToken ct) => (await ReadAsync(caseId, ct).ConfigureAwait(false))?.Detail;
+
+    private async Task<(CaseDetail Detail, CaseWork Work)?> ReadAsync(CaseId caseId, CancellationToken ct)
     {
-        var pinning = await jobs.GetByKeyAsync(CaseDocumentsJob.IdempotencyKey(caseId), ct).ConfigureAwait(false) is { BatchId: { } batchId, Item: var item }
-            ? new DocumentPinningJob(item.JobId, batchId, EnumCodes.Code(item.Status), item.AnalysisRevision, item.ErrorCode) : null;
-        var caseRecord = await store.GetAsync(caseId, ct).ConfigureAwait(false);
-        if (caseRecord is null) return null;
+        var pages = await jobs.GetByKeyAsync(CaseDocumentsJob.IdempotencyKey(caseId), ct).ConfigureAwait(false);
+        var work = new CaseWork(await lookups.LatestAsync(caseId, ct).ConfigureAwait(false), await searches.LatestAsync(caseId, ct).ConfigureAwait(false), Failed(pages?.Item), null);
+        if (await store.GetAsync(caseId, ct).ConfigureAwait(false) is not { } caseRecord) return null;
         var effective = caseRecord.EffectiveRevision is { } rev ? await store.GetAnalysisAsync(caseId, rev, ct).ConfigureAwait(false) : null;
-        return new CaseDetail(caseRecord, effective, CaseViews.RevisionsLink(caseId), pinning);
+        var latest = caseRecord.HasNewerIncompleteRevision() || effective is null ? await store.GetAnalysisAsync(caseId, caseRecord.CurrentRevision, ct).ConfigureAwait(false) : effective;
+        var advance = await jobs.GetByKeyAsync(CaseWorkflowJob.IdempotencyKey(caseId, caseRecord.CurrentRevision), ct).ConfigureAwait(false);
+        var progress = latest is null ? CaseProgress.BeforeAnalysis(caseRecord) : CaseProgress.After(latest, workflow, work with { Advance = Failed(advance?.Item) });
+        return (new CaseDetail(caseRecord, effective, CaseViews.RevisionsLink(caseId), progress, Pinning(pages)), work);
     }
+
+    private static FailedWork? Failed(JobItem? job) => job is null ? null : CaseWork.Failed(job.Status == JobStatus.DeadLetter, job.ErrorCode, job.CompletedAt);
+
+    private static DocumentPinningJob? Pinning((BatchId? BatchId, JobItem Item)? job) =>
+        job is { BatchId: { } batchId, Item: var item } ? new(item.JobId, batchId, EnumCodes.Code(item.Status), item.AnalysisRevision, item.ErrorCode) : null;
 
     public async Task<(int Revision, AlertExplanation Alert)?> GetAlertAsync(CaseId caseId, int alertNumber, int? revision, CancellationToken ct)
     {

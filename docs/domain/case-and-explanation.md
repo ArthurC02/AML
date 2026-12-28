@@ -61,6 +61,7 @@ What a Case is, how its analyses are kept, who may change it, and what its answe
 - It records the analysis date the time-dependent rules ran on.
 - It records the news model version when the news models read an article.
 - It records each received page used, with its URL, fetch time, body hash and text hash.
+- It records, for each page the news models read, the version that read it and whether that was the version in use at the analysis, was not, or could not be known ([which news model read a page](../feature/external-sources.md#which-news-model-read-a-page)).
 - It records, for each country with name statistics, the statistics and the two numbers of the common-name guard in force, so that a decision made under other numbers can be told apart.
 - It records the version of the match weight's parameter set in force.
 - It records the scoring policy version the explanation's evidence score was built with.

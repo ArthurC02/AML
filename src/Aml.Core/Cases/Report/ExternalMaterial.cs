@@ -9,18 +9,19 @@ internal static class ExternalMaterial
 {
     public static string Of(JudgedCandidate judged, CaseAnalysis analysis)
     {
-        if (judged.Key.IsOfDocument) return Said([CandidateWords.Read(CandidateWords.Document(judged.Key), Names(judged.News)), .. NewsNotRead([judged])], analysis);
+        if (judged.Key.IsOfDocument)
+            return Said([CandidateWords.Read(CandidateWords.Document(judged.Key), Names(judged.News)), .. new[] { judged.ReadByModel }.OfType<string>(), .. NewsNotRead([judged])], analysis);
         var pages = (analysis.RequestedDocuments ?? []).Select(document => document.DocumentId.ToString()).ToHashSet(StringComparer.Ordinal);
         var byKind = judged.News.ToLookup(news => pages.Contains(news.Id) ? CandidateWords.PagesByUrl : CandidateWords.AttachedNews);
         return Said([.. byKind.OrderBy(kind => kind.Key == CandidateWords.PagesByUrl).Select(kind => CandidateWords.Read(kind.Key, Names(kind))), .. NewsNotRead([judged])], analysis);
     }
 
-    public static string Of(IReadOnlyList<JudgedCandidate> candidates, CaseAnalysis analysis)
+    public static string Of(IReadOnlyList<JudgedCandidate> candidates, CaseAnalysis analysis, IReadOnlyList<SourceNotChecked> notChecked)
     {
         var news = candidates.Where(judged => !judged.Key.IsOfDocument && judged.News.Count > 0).Select(judged => PageWith(judged.Page, NewsCount(judged.News.Count))).ToList();
         var documents = candidates.Where(judged => judged.Key.IsOfDocument).GroupBy(judged => CandidateWords.Document(judged.Key))
             .Select(group => TakenFrom(Pages(group.Select(judged => judged.Page)), group.Key));
-        return Said([.. news.Count > 0 ? [NewsOf(Join(news))] : (string[])[], .. documents, .. NewsNotRead(candidates)], analysis);
+        return Said([.. news.Count > 0 ? [NewsOf(Join(news))] : (string[])[], .. documents, .. NewsNotRead(candidates)], analysis) + string.Concat(notChecked.Select(NotChecked));
     }
 
     public static IEnumerable<string> NewsNotRead(IReadOnlyList<JudgedCandidate> candidates) => candidates.Select(judged => judged.NewsNotRead).OfType<string>().Distinct();

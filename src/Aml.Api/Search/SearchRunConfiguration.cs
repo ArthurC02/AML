@@ -33,7 +33,7 @@ internal static partial class SearchRunConfiguration
         services.AddSingleton(sp =>
         {
             var logger = sp.GetRequiredService<ILogger<SearchService>>();
-            return new SearchService(sp.GetRequiredService<ISearchStore>(), options, sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<IGroundingSearch>(),
+            return new SearchService(sp.GetRequiredService<ISearchStore>(), options, sp.GetRequiredService<SourceWait>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<IGroundingSearch>(),
                 progress => LogChanged(logger, progress.SearchId, progress.Status, progress.QueriesSent, progress.PagesAllowed));
         });
     }

@@ -14,18 +14,19 @@ internal sealed class OverallAnswers
 
     private readonly CaseAnalysis _analysis;
     private readonly IReadOnlyList<JudgedCandidate> _candidates;
+    private readonly IReadOnlyList<SourceNotChecked> _notChecked;
     private readonly string _label;
 
-    private OverallAnswers(AnalysisRecord analysis, IReadOnlyList<JudgedCandidate> candidates)
+    private OverallAnswers(AnalysisRecord analysis, IReadOnlyList<JudgedCandidate> candidates, IReadOnlyList<SourceNotChecked> notChecked)
     {
         (_analysis, _label) = (analysis.Result, ResultLabels.Of(analysis.CaseResult));
-        _candidates = candidates;
+        (_candidates, _notChecked) = (candidates, notChecked);
     }
 
-    public static ReviewBlock Of(AnalysisRecord analysis, IReadOnlyList<JudgedCandidate> candidates)
+    public static ReviewBlock Of(AnalysisRecord analysis, IReadOnlyList<JudgedCandidate> candidates, IReadOnlyList<SourceNotChecked> notChecked)
     {
-        var all = new OverallAnswers(analysis, candidates);
-        string[] answers = [all.Result(), all.InternalMaterial(), ExternalMaterial.Of(all._candidates, all._analysis), all.Weighing(), all.Grounds(), all.Conclusion()];
+        var all = new OverallAnswers(analysis, candidates, notChecked);
+        string[] answers = [all.Result(), all.InternalMaterial(), ExternalMaterial.Of(all._candidates, all._analysis, notChecked), all.Weighing(), all.Grounds(), all.Conclusion()];
         return new(Title, "4", CandidateAnswers.Numbered(First, Questions.Zip(answers)));
     }
 
@@ -84,7 +85,8 @@ internal sealed class OverallAnswers
         if (ExternalMaterial.NotRead(_analysis) is { } notRead) yield return ReadByHand(notRead);
         foreach (var unread in ExternalMaterial.NewsNotRead(_candidates)) yield return ReadByHand(unread);
         if (_analysis.JudgmentLookup is { Complete: false }) yield return LookUpByHand;
-        if (_analysis.LatestSearch is { DocumentsNotRead: > 0 }) yield return SearchByHand;
+        if (_analysis.LatestSearch?.NotChecked() is { Count: > 0 }) yield return SearchByHand;
+        foreach (var gap in _notChecked) yield return CheckByHand(gap);
     }
 
     private IEnumerable<string> Gaps()

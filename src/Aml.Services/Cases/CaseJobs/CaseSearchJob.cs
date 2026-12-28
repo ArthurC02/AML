@@ -17,12 +17,12 @@ internal sealed record SearchWrite(SettledSearch Settled, SearchWriteIntent? Ear
     public Dictionary<string, string> Updated()
     {
         var updated = new Dictionary<string, string>(Basis.Files);
-        var notRead = Settled.Run.DocumentsNotRead ?? 0;
+        var (held, latest) = (CaseFiles.LatestSearch.In(Basis.Files), new LatestSearch(SearchId, Settled.Run.DocumentsNotRead ?? 0, Settled.Run.NotAsked()));
         var earlierMayWrite = Earlier?.BasisRevision == Basis.Case.CurrentRevision;
         foreach (var document in Settled.Pinned.Where(p => !Basis.Files.ContainsKey(DocumentSnapshots.FileName(p.DocumentId)) && !HeldAsItIs(p)))
             updated[DocumentSnapshots.FoundFileName(document.DocumentId)] = DocumentSnapshots.Write(document, SearchId);
-        if (earlierMayWrite || CaseFiles.LatestSearch.In(Basis.Files)?.DocumentsNotRead != notRead)
-            updated[CaseFiles.LatestSearch.FileName] = CaseFiles.LatestSearch.Write(new LatestSearch(SearchId, notRead));
+        if (earlierMayWrite || held is null || (Settled.Run.Answered() && !held.StillHoldsAfter(latest)))
+            updated[CaseFiles.LatestSearch.FileName] = CaseFiles.LatestSearch.Write(latest);
         return updated;
     }
 

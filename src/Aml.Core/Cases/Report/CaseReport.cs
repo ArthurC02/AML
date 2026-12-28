@@ -13,12 +13,14 @@ public sealed record CaseReport(string CaseNumber, string CaseName, IReadOnlyLis
 {
     public required DateTimeOffset Stamp { get; init; }
 
-    public static CaseReport Of(CaseRecord caseRecord, AnalysisRecord analysis)
+    public static CaseReport Of(CaseRecord caseRecord, AnalysisRecord analysis, CaseProgress? progress = null)
     {
+        var state = progress is { State: ProgressState.Running } ? OverallWords.StillRunning : "";
         var alerts = analysis.Explanation.Alerts;
+        var notChecked = analysis.Revision == caseRecord.CurrentRevision ? progress?.NotRecordedIn(analysis) ?? [] : [];
         List<JudgedCandidate> judged = [.. alerts.Select(alert => new JudgedCandidate(alert, analysis.Result))];
-        return new(NumberOf(caseRecord, analysis.Revision), caseRecord.SubjectRef, [.. alerts.Zip(judged, (alert, candidate) => PageOf(alert, candidate, analysis.Result))],
-            OverallAnswers.Of(analysis, judged))
+        return new(NumberOf(caseRecord, analysis.Revision) + state, caseRecord.SubjectRef, [.. alerts.Zip(judged, (alert, candidate) => PageOf(alert, candidate, analysis.Result))],
+            OverallAnswers.Of(analysis, judged, notChecked))
         { Stamp = analysis.CreatedAt };
     }
 

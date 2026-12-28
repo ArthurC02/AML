@@ -22,9 +22,9 @@ public delegate void SearchObserver(SearchProgress progress);
 public sealed class SearchService(ISearchStore store, SearchOptions options, TimeProvider clock,
     IGroundingSearch search, SearchObserver? observe = null)
 {
-    public async Task<SearchRun> QueueAsync(CaseId caseId, CancellationToken ct)
+    public async Task<SearchRun> QueueAsync(SearchId searchId, CaseId caseId, CancellationToken ct)
     {
-        var searchId = new SearchId(Guid.NewGuid().ToString());
+        if (await store.GetAsync(searchId, ct).ConfigureAwait(false) is { } queued) return queued;
         var job = new NewJob(new JobId(Guid.CreateVersion7().ToString()), JobTypes.SearchWeb, new BatchId(Guid.CreateVersion7().ToString()), new IdempotencyKey($"{JobTypes.SearchWeb}:{searchId}"),
             JsonSerializer.Serialize(new SearchJob(searchId), AmlJson.Options));
         var run = new SearchRun(searchId, caseId, SearchRunStatus.Queued, null, job.JobId, job.BatchId, clock.GetUtcNow());

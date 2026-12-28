@@ -159,17 +159,6 @@ resource "google_bigquery_table" "person" {
     { name = "occupation", type = "STRING", mode = "REPEATED" },
     { name = "stage", type = "STRING", mode = "REQUIRED" },
     { name = "stage_basis", type = "STRING", mode = "NULLABLE" },
-    { name = "stage_reason_codes", type = "STRING", mode = "REPEATED" },
-    {
-      name = "stage_readers"
-      type = "RECORD"
-      mode = "REPEATED"
-      fields = [
-        { name = "reader", type = "STRING", mode = "REQUIRED" },
-        { name = "stage", type = "STRING", mode = "NULLABLE" },
-        { name = "quote", type = "STRING", mode = "NULLABLE" },
-      ]
-    },
     {
       name = "evidence"
       type = "RECORD"

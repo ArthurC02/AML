@@ -30,6 +30,7 @@ public class CodeCatalogFileTests
         var byKind = CodeCatalog.EnumKinds.Concat(new Dictionary<Type, string>
         {
             [typeof(CaseStatus)] = "CASE_STATUS",
+            [typeof(CaseStep)] = "CASE_STEP",
             [typeof(PairChangeKind)] = "PAIR_CHANGE",
             [typeof(Aml.Services.Ports.JobStatus)] = "JOB_STATUS",
         });

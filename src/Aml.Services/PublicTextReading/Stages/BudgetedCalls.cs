@@ -6,11 +6,11 @@ internal sealed class BudgetedCalls(StageLimits limits, TimeProvider clock, Stag
 {
     public static readonly TimeSpan MinCall = TimeSpan.FromSeconds(2);
 
-    private TimeSpan _spent;
+    private readonly long _started = clock.GetTimestamp();
 
     public async Task<T?> AnswerAsync<T>(string reader, Func<TimeSpan, Task<T?>> call) where T : class
     {
-        var (answer, failure) = await TryAsync(reader, () => SpendAsync(call)).ConfigureAwait(false);
+        var (answer, failure) = await TryAsync(reader, () => call(NextLimit())).ConfigureAwait(false);
         ReadingTelemetry.StageReaderCalls.Add(1, new("reader", reader), new("outcome", failure ?? "ANSWERED"));
         return answer;
     }
@@ -34,24 +34,10 @@ internal sealed class BudgetedCalls(StageLimits limits, TimeProvider clock, Stag
         return (null, failure);
     }
 
-    public async Task<T> SpendAsync<T>(Func<TimeSpan, Task<T>> call)
-    {
-        var limit = NextLimit();
-        var started = clock.GetTimestamp();
-        try
-        {
-            return await call(limit).ConfigureAwait(false);
-        }
-        finally
-        {
-            _spent += clock.GetElapsedTime(started);
-        }
-    }
-
     public TimeSpan NextLimit()
     {
         ct.ThrowIfCancellationRequested();
-        var left = limits.Analysis - _spent;
+        var left = limits.Analysis - clock.GetElapsedTime(_started);
         if (left < MinCall) throw new StageBudgetSpentException();
         return left < limits.Call ? left : limits.Call;
     }

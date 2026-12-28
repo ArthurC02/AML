@@ -72,7 +72,7 @@ public sealed class UnitWarmUp
             $"<html><head><meta property='article:published_time' content='2026-11-20'></head><body><article><p>{text}</p></article></body></html>"));
         var id = DocumentId.Parse(new string('0', 64));
         return new DocumentRecord(id, "https://news.example.test/a", DocumentStatus.Read, DateTimeOffset.UnixEpoch, null, "https://news.example.test/a",
-            "text/html", "詐欺案", DateTimeOffset.UnixEpoch, "C0FFEE", page.Text, DocumentReadings.Read(new(id, page.Text), null, []).Persons, []);
+            "text/html", "詐欺案", DateTimeOffset.UnixEpoch, "C0FFEE", page.Text, DocumentReadings.Read(new(id, page.Text), null).Persons, []);
     }
 
     private static void WarmPairedEvidence()

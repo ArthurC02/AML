@@ -21,7 +21,7 @@ public sealed class PersonalDataBoundaryTests : IDisposable
     public void Dispose() => _log.Dispose();
 
     private static readonly string[] BodyPaths =
-        ["urls", "urls[]", "documentIds", "documentIds[]", "includeText", "asOf", "items", "items[]", "items[].texts", "items[].texts[]", "items[].names", "items[].names[]", "items[].digestOnly"];
+        ["urls", "urls[]", "documentIds", "documentIds[]", "includeText", "asOf", "items", "items[]", "items[].texts", "items[].texts[]", "items[].names", "items[].names[]"];
 
     private static readonly string[] Headers = ["Accept: application/json", "Content-Type: application/json; charset=utf-8"];
 

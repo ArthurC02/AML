@@ -33,5 +33,5 @@ public sealed record SourceCondition(
 
     public bool IsUnrelatedAdverseMedia() => Type == ListType.AdverseMedia && AmlRelevance == Conditions.AmlRelevance.Unrelated;
 
-    public bool StageAnswerMissing() => IsRaised() && Basis != ConditionBasis.DocumentReading && ReasonCodes.Contains(StageVote.ReaderNoAnswer);
+    public bool StageAnswerMissing() => IsRaised() && ReasonCodes.Contains(StageVote.ReaderNoAnswer);
 }

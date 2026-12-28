@@ -2,6 +2,25 @@
 
 The rules by which a candidate Profile's source condition holds, how the condition meets the identity decision in the pair's result and in the advisory Article 22 recommendation, and which sources may enter a Case, one statement a line or a table row. This is their home: the other documents link here instead of restating a rule. The words are in the [glossary](glossary.md); the rulings and their reasons are in [decisions: sources and list types](../decisions.md#sources-and-list-types) and [decisions: identity and identification](../decisions.md#identity-and-identification); how each rule is read from text and built is in the feature specification it links to.
 
+## Order of the sources
+
+- The sources are asked in one order: official information (the list Profile against the customer's data), then adverse news, then court judgments, then external data (Grounding Search). Once an earlier source has decided, a later one need not be read (user, 2026-12-28: 「判斷的優先權順序：官方資訊 ＞ 負面新聞 ＞ 判決書 ＞ 外部資料(Grounding Search)。這也意味著，如果前面的資訊已經可以判定，不一定要讀取後面的資訊」).
+- The bank host walks this order by itself (user, 2026-12-28: 「地端要有這個Workflow，當然也可以使用DomainService中使用狀態機模式實現」). The step a Case is at follows from its latest revision alone (`CaseWorkflow.StepAfter`); nothing else is stored, so a restart goes on from it.
+
+| Step | The latest revision | What follows |
+|---|---|---|
+| `READ_NEWS` | a page is still being read, or news waits for the platform | the pages, as a new revision |
+| `DECIDED` | every candidate was evaluated and no pair is REVIEW | nothing |
+| `LOOK_UP_JUDGMENTS` | a pair is REVIEW, and no judgment lookup is in it | the lookup, as a new revision |
+| `SEARCH_WEB` | a pair is REVIEW, and no web search is in it | the search, as a new revision |
+| `LEFT_TO_REVIEWER` | a pair is REVIEW and no source is left that this host asks by itself, or no pair is REVIEW but a candidate could not be evaluated | the reviewer |
+
+- The rows are read from the top. A source the host is not configured for is passed over.
+- A Case without any candidate has no pair to decide, so it ends as `DECIDED`; a lookup or a search of such a Case is still made when the bank asks for one.
+- A re-analysis with new files starts the order again, since the lookup and the search belong to the customer data they were made with.
+- The news of a list Profile that the [hard conflict gate](identity-rules.md#hard-conflict-gate) excludes on the Profile's own fields is not fetched: news cannot turn that decision. The report says so beside the source (*the Claude session's reading of the user's order*). A NO_MATCH by the match weight is no such case, since an age or birth date in the news may still turn it.
+- The news of a Profile that is the customer is still read: it decides nothing more about the identity, but the report states it.
+
 ## Source and customer result
 
 - A Profile's category HIT remains a source fact, recorded as the risk categories of its source condition.
@@ -153,7 +172,8 @@ The mapping applies to every mapped category whose flag is `MISSING`, and so to 
 
 ### A received page's person
 
-- A person read from a page the Case names has no flags and no category. Its one condition is ADVERSE_MEDIA, from the page reading, with the stage the page reading voted for that person ([external sources](../feature/external-sources.md#matched-against-the-customer)).
+- A person read from a page the Case names has no flags and no category. Its one condition is ADVERSE_MEDIA. The stage of a web page's person is [the vote of the readers](#the-vote-of-three-readers) when the Case is analysed; that of a court judgment's person is the rules' alone.
+- When the platform could not be asked, a page person's news counts as [not read yet](#news-not-read-yet), as attached news does.
 - A victim's or an official's role word the rules read next to the name, with no suspect's, gives `NOT_HIT` with `DOCUMENT_PERSON_NOT_SUSPECT`; a suspect's word on any mention wins.
 - The same person with a stage read as CONVICTED is `UNKNOWN` with `DOCUMENT_ROLE_AGAINST_CONVICTION`, neither `NOT_HIT` nor `HIT`: the role and the conviction contradict each other, and a lawyer or a judge can be the one convicted (律師張文華遭判刑). Any other stage leaves `NOT_HIT`: the sentence saying whom a prosecutor indicted often gives the prosecutor or the victim that stage too ([measured](../plan/poc-delivery-plan.md#a-stage-read-for-a-victim-or-an-official-measured)).
 - A former official's title (前法官, 前檢察官, 前律師) is no official's word and gives no `NOT_HIT`: the title names a past post, not a part in the matter reported, and such a person may be its suspect. 前 before a suspect's, a victim's or a witness's word changes nothing.
@@ -212,7 +232,7 @@ The mapping applies to every mapped category whose flag is `MISSING`, and so to 
 ### The vote of three readers
 
 - No model makes a decision: models only read text, and the one reading that reaches a result, the legal stage, does so through the fixed vote rule below.
-- The stage of attached news is read by up to three readers: the rules, a person-stage classifier and a large language model; each model is optional ([the readers](../feature/watchlist-and-adverse-information.md#three-readers)).
+- The stage of attached news, and of a web page's person, is read by up to three readers: the rules, a person-stage classifier and a large language model; each model is optional ([the readers](../feature/watchlist-and-adverse-information.md#three-readers)).
 - The readers are the rules and every configured model. A configured model's answer is either a stage (UNKNOWN included: the model read no stage) or missing.
 - The vote, the first row taking precedence over the others:
 
@@ -497,7 +517,7 @@ A pair whose result is REVIEW carries `SUBJECT_KEY_DATA_MISSING`, 資料不足, 
 
 ### Judgments found by a lookup
 
-- A judgment the [lookup](contexts-and-boundaries.md#terms) finds is taken into the Case whatever its page judgment says: the [found-page gate](#the-found-page-gate) is for what a search engine returned from anywhere, and a judgment comes from the court alone, found by a name it states. (*briefing*, 2026-12-24, not a user ruling).
+- A judgment the [lookup](contexts-and-boundaries.md#terms) finds is taken into the Case without a page judgment: the [found-page gate](#the-found-page-gate) is for what a search engine returned from anywhere, and a judgment comes from the court alone, found by a name it states. (*briefing*, 2026-12-24, not a user ruling).
 - A lookup is complete only when nothing could have been missed; otherwise the Case says why, and that no judgment found is not that none exists.
 - What a lookup does not list says nothing of a judgment the Case holds. Each judgment held is asked for by its own id at every lookup, and leaves the Case's input only when the platform answers that it has no such document, whatever the lookup's completeness; one found, still waiting to be read or not answered for stays. Earlier revisions keep it (*briefing*, 2026-12-25, not a user ruling).
 - An incomplete lookup does not hold a Case open (*briefing*, not a user ruling; [open](../plan/open-questions.md#target-architecture)).
@@ -519,7 +539,7 @@ A pair whose result is REVIEW carries `SUBJECT_KEY_DATA_MISSING`, 資料不足, 
 - That exemption does not mean the full text was read or that the content supports identity.
 - A newly found URL is never marked as attached.
 - URL present, URL allowed and full text retrieved are recorded separately.
-- The source URLs of every list Profile of the Case with an ADVERSE_MEDIA condition, a Profile the list search found included, are read with the URLs the Case names (user, 2026-12-27). One that breaks a URL rule is left out and refuses nothing, since the caller did not write it.
+- The source URLs of every list Profile of the Case with an ADVERSE_MEDIA condition, a Profile the list search found included, are read with the URLs the Case names (user, 2026-12-27). Those of a Profile the list data alone excludes are [not fetched](#order-of-the-sources). One that breaks a URL rule is left out and refuses nothing, since the caller did not write it.
 - A page read from a Profile's source URL is that Profile's attached news: its stage, digest and stated values are read as attached text's are. It is one alert, the Profile's: the people and firms on the page are not screened as candidates of their own, also when the Case names the same URL (*briefing*, 2026-12-27, not a user ruling).
 - It is that news only when it is still the page asked for: after redirects its path and the parts of its query are those of the URL asked for, as written and in the same order: `a%2Fb` is not `a/b`, and a repeated part may name another article when turned round. The scheme, a leading `www.` or `m.` of the host, a trailing slash and the parts that only say how a link was shared (`utm_…`, `fbclid`, `gclid`) do not count; `ref` and `from` do, since a site may name its article by them. A home page is never an article. Anything else (a section, search, consent or login page, an article whose address was renamed) is `NOT_THE_ARTICLE`: no news, no evidence of identity or stage, and its people are not screened. Reason: a dead article often lands on the home page, whose namesake's birth date would exclude the Profile wrongly.
 - A page that is the article but names no name of the Profile stays the Profile's news with its digest, and says nothing about the Profile: its stage is not read, no stated birth date, age or gender is taken, and its date is no evidence. Text the bank attached keeps the rule that an article naming nobody of the Profile is about him ([stage from attached news](../feature/watchlist-and-adverse-information.md#stage-from-attached-news)). Two Profiles with one URL are each read by their own names.
@@ -562,6 +582,7 @@ A pair whose result is REVIEW carries `SUBJECT_KEY_DATA_MISSING`, 資料不足, 
 - A page read in pieces takes the highest category any piece gave, in the order `CRIME`, `REGULATORY`, organised `SCAM_CLAIM`, `SCAM_CLAIM`, `CIVIL`, `OTHER_CRIME`, `PRODUCT_COMPLAINT`, `NONE`.
 - The judgment names the page's parties, each a person, a firm or a product; `NONE` has none. A party whose name is blank or not written in the text is dropped.
 - A firm party is a candidate of a legal-person subject ([firms on pages](#firms-on-pages)); person and product parties are shown only.
+- A court judgment gets no page judgment.
 - A missing answer for any part of the page leaves the page's judgment unanswered, with no category, tier or party: nothing partial, nothing imputed.
 - For a natural-person subject the page judgment decides nothing: no identity decision, source condition, candidate or score reads it.
 - For a legal-person subject its firm parties are candidates and its tier decides their condition; nothing else reads it.

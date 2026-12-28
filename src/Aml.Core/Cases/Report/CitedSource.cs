@@ -1,5 +1,6 @@
 using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Explanation;
+using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.Documents;
@@ -49,11 +50,12 @@ internal sealed record CitedSource(AlertExplanation Alert, ExplanationSource Sou
         return Canonical is { } url ? NotOpened(url, analysis) : SourceAnswerWords.NothingToOpen(Source.Url);
     }
 
-    private static string NotOpened(string url, CaseAnalysis analysis)
+    private string NotOpened(string url, CaseAnalysis analysis)
     {
         if (PageHosts.OpensOnlyWithLogin(url)) return SourceAnswerWords.LoginOnly;
         var id = DocumentId.Of(url);
-        if (analysis.RequestedDocuments?.FirstOrDefault(d => d.DocumentId == id) is not { } asked) return SourceAnswerWords.NotAsked;
+        if (analysis.RequestedDocuments?.FirstOrDefault(d => d.DocumentId == id) is not { } asked)
+            return Alert is { IdentityDecision: IdentityDecision.NoMatch, HardConflict: not null } ? SourceAnswerWords.ExcludedByTheList : SourceAnswerWords.NotAsked;
         if (asked.Use is not { } use) return SourceAnswerWords.StillRead;
         return use == DocumentOutcome.DocumentNotRead ? SourceAnswerWords.NotOpened : SourceAnswerWords.NotUsed(CodeCatalog.Name(use));
     }

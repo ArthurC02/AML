@@ -15,8 +15,8 @@ using Aml.Services.PublicTextReading.Stages;
 
 namespace Aml.Services.Cases;
 
-[method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected: the store, two times, the lineage and the reading")]
-public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneInfo timeZone, ProfileLineage profiles, CaseReading reading)
+[method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected: the store, two times, the lineage, the reading and the workflow")]
+public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneInfo timeZone, ProfileLineage profiles, CaseReading reading, CaseWorkflow workflow)
 {
     public const int MaxRevisionAttempts = 3;
 
@@ -50,7 +50,7 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
             var accepted = basis.Accept(record);
             ct.ThrowIfCancellationRequested();
             await (write.BeforeWrite?.Invoke() ?? Task.CompletedTask).ConfigureAwait(false);
-            wrote = await store.AcceptAnalysisAsync(accepted, record, new(gathered.Files, CaseDocumentsJob.Of(record)), ct).ConfigureAwait(false);
+            wrote = await store.AcceptAnalysisAsync(accepted, record, new(gathered.Files, CaseWorkflowJob.After(record, workflow)), ct).ConfigureAwait(false);
             basis = wrote ? accepted : await LatestAsync(record, write.IfTaken, attempt, ct).ConfigureAwait(false);
         }
         if (wrote) Observe(record, started, activity);

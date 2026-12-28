@@ -74,9 +74,9 @@ internal static class DocumentsEndpoints
 
     private static void MapGetDocument(this IEndpointRouteBuilder app) =>
         app.MapGet(Route + "/{documentId}", GetDocumentAsync)
-        .WithSummary("A document's evidence: status, persons, stated values, events and readers, never its text")
+        .WithSummary("A document's evidence: status, persons, stated values and events, never its text")
         .WithDescription("The document as stored but for its text, {schemaVersion: 2, document}, with its source (WEB_PAGE or JUDGMENT) and its documentKey, by which it is cited: PENDING while its job runs, then READ with the persons it names (each with profileKey "
-            + "<documentKey>-<n>, forms, roles, party, mentions, identifiers, stated age, birth dates and gender, legal stage with its basis and each stage reader, events), "
+            + "<documentKey>-<n>, forms, roles, party, mentions, identifiers, stated age, birth dates and gender, legal stage by the rules with its basis, events), "
             + "or REFUSED or FAILED with its problem (a DOCUMENT_PROBLEM code, or the JOB_ERROR code of the document's dead-lettered FETCH_PAGE job: TIMEOUT, EXCEPTION:<type>, "
             + "LEASE_EXPIRED, RELEASE_LIMIT, INVALID_PAYLOAD, JOB_NOT_ON_THIS_HOST). Without the job's ids. The text is answered by getDocuments with includeText. "
             + "A documentId that is not 64 lower-case hex digits, or no document, is 404. Nothing is compared with anyone here.")

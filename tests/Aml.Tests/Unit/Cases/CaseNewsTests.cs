@@ -107,7 +107,7 @@ public sealed class CaseNewsTests
 
     private static DocumentRecord Document() =>
         new(DocumentId.Parse(new string('7', 64)), "https://example.test/article", DocumentStatus.Read, DateTimeOffset.UnixEpoch, null, null, Text: Third,
-            Persons: [new(ProfileKey.Of($"WEB:{new string('7', 64)}-1"), Name, [Name], [], null, [], [], null, [], null, LegalStage.Unknown, null, null, [], [], PersonReadBy.RuleRead)]);
+            Persons: [new(ProfileKey.Of($"WEB:{new string('7', 64)}-1"), Name, [Name], [], null, [], [], null, [], null, LegalStage.Unknown, null, [], PersonReadBy.RuleRead)]);
 
     private sealed class CountingModel : INewsModel
     {

@@ -60,7 +60,7 @@ internal sealed class ReceivedDocumentMeasure(INewsModel? model)
     private DocumentRecord Record(ReceivedDocument f, string canonical, PageFetch fetched)
     {
         var documentId = DocumentId.Of(canonical);
-        var reading = DocumentReadings.Read(new(documentId, fetched.Text!), model, []);
+        var reading = DocumentReadings.Read(new(documentId, fetched.Text!), model);
         var fetchedAt = new DateTimeOffset(AsOf.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
         var (publishedOn, publishedFrom) = fetched.Published(fetchedAt);
         Count($"publication date {EnumCodes.Code(publishedFrom)}" + (publishedOn == f.PublishedOn ? "" : $", truth {f.PublishedOn?.ToString() ?? "none"}"));

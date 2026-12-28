@@ -1,6 +1,7 @@
 using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading.Documents;
@@ -36,7 +37,7 @@ public class ProfileNewsPagesTests
             FinalUrl = landed ?? url,
             PublishedOn = new PartialDate(2026, 11, 19),
             PublishedOnSource = PublicationSource.Metadata,
-            Persons = DocumentReadings.Read(new(id, text), null, []).Persons,
+            Persons = DocumentReadings.Read(new(id, text), null).Persons,
         };
     }
 
@@ -54,6 +55,16 @@ public class ProfileNewsPagesTests
         }).ProfileNewsUrls();
 
         Assert.Equal([$"{Host}/a?id=7", $"{Host}/c", $"{Host}/found"], urls);
+    }
+
+    [Fact]
+    public void The_news_of_a_profile_the_list_data_alone_excludes_is_not_asked_for_unless_another_profile_has_the_same_url()
+    {
+        var excluded = Profile("1", $"{Host}/a", $"{Host}/shared") with { DatesOfBirth = [new PartialDate(2001, 2, 3)] };
+        var input = Input(excluded, Profile("2", $"{Host}/shared", $"{Host}/b"));
+
+        Assert.Equal([$"{Host}/shared", $"{Host}/b"], input.NewsUrlsToRead(TestDates.AsOf, IdentityRules.Default));
+        Assert.Equal([$"{Host}/a", $"{Host}/shared", $"{Host}/b"], input.ProfileNewsUrls());
     }
 
     [Fact]

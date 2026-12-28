@@ -33,6 +33,7 @@ internal static class SourceAnswerWords
     public const string TextAttached = "原文全文附於案件資料，已讀入；未另行開啟網頁";
     public const string LoginOnly = "網址須登入才能開啟，未讀取";
     public const string NotAsked = "本案未開啟此網址";
+    public const string ExcludedByTheList = "名單資料已可判定非同一人，未讀取此新聞";
     public const string StillRead = "網頁仍在讀取，本報告產生時尚未讀入";
 
     public static string Opened(string? on) => $"已開啟並讀入原文{(on is null ? "" : InBrackets("取得日期 " + on))}";

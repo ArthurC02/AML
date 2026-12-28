@@ -104,9 +104,9 @@ The Sanction / PEP list index is on-premises because the list arrives with the c
 
 Three Cloud Run services, the Gemini API for the language model, Cloud Storage for the documents, BigQuery for the facts and Cloud Scheduler for the collection of court judgments: [the platform on GCP](../plan/cloud-platform.md).
 
-One path serves every document, whatever flow brought it: fetch safely ([URL guard](#external-lookups)) and parse; extract the persons, organisations and events, each person's legal stage, each with the original text it rests on; check the format and that every quote is in the text, marking what is missing and keeping what is stated apart from what is inferred; store or not, by flow, once per content and with the extraction version; answer with the sources and the checker's findings.
+One path serves every document, whatever flow brought it: fetch safely ([URL guard](#external-lookups)) and parse; extract the persons, organisations and events, each person's legal stage by the rules, each with the original text it rests on; check the format and that every quote is in the text, marking what is missing and keeping what is stated apart from what is inferred; store or not, by flow, once per content and with the extraction version; answer with the sources and the checker's findings.
 
-The legal stage is read by the three readers and their vote ([three readers](watchlist-and-adverse-information.md#three-readers)); the classifier and the small news models are ONNX files, the language model is Gemini 3.5 Flash-Lite ([user, 2026-12-28](../decisions.md#licences)). Whether a person is the customer is not asked in the cloud at all.
+For a Case's news and web pages the legal stage is read by the three readers and their vote, when the Case is analysed ([three readers](watchlist-and-adverse-information.md#three-readers)); the classifier and the small news models are ONNX files, the language model is Gemini 3.5 Flash-Lite ([user, 2026-12-28](../decisions.md#licences)). Whether a person is the customer is not asked in the cloud at all.
 
 ### Three data flows
 
@@ -119,6 +119,7 @@ The legal stage is read by the three readers and their vote ([three readers](wat
 | Returned | on a lookup, the persons found, each with its document | the extraction, after it is stored | the results, and the extraction of the pages kept of them |
 | Specified in | [court judgments](external-sources.md#court-judgments-source-1) | [received URL](external-sources.md#received-url-source-2) | [grounding search](external-sources.md#grounding-search-source-3) |
 
+- **The bank asks for news first, then judgments, then a search**, and stops once every pair is decided ([order of the sources](../domain/screening-and-sources.md#order-of-the-sources)).
 - **A is collected without the bank and looked up by the bank.** The collection knows no customer. The bank then asks a lookup and receives the persons of that name with the judgments that name them; the news of flow B the platform has kept can be looked up with them. It is the only exit where more than the name leaves ([the lookup](#the-flow-a-lookup)).
 - **B returns only what is stored.** The answer is sent after the store succeeded, so the bank never holds a reading the platform cannot show again.
 - **C carries the customer's name**, since a search for a customer cannot be run without it; the platform runs one query at a time (`searchWeb`) and keeps nothing of it ([what the platform keeps](../domain/contexts-and-boundaries.md#what-the-platform-keeps)). The snapshot a Case uses is pinned in the Case inside the bank, and the record of the search (`search_run`) stays with the Case too.
@@ -237,7 +238,7 @@ What may leave the bank, and what never does, has its one home in [contexts and 
 | the lookup (flow A) | `lookupPersons`, for judgments alone, one Case at a time ([what is sent](external-sources.md#the-judgment-lookup-of-a-case)) |
 | list data that leaves with a Case | `readText`, one request per analysis (`CaseAnalyzer.NewsReadingRequests`, [platform contract](platform-contract.md#operations)). A Profile no stage is read for is sent as `digestOnly`, although that shows its kind: reading the stage of every item would spend the language model's one budget per analysis on texts the bank does not need, could leave an ADVERSE_MEDIA item without an answer (`STAGE_READER_NO_ANSWER`) and so change a decision |
 
-The grounding search sends a query only on a host with `Search:Provider` set, or with `Platform:Url` set to a platform with it set, and the lookup needs `Platform:Url`, so a host with neither setting sends no customer data out.
+The grounding search sends a query only on a host with `Search:Provider` set, or with `Platform:Url` set to a platform with it set, and the lookup needs `Platform:Url`, so a host with neither setting sends no customer data out. A host with them sends both by itself for a Case still in REVIEW, unless `CaseWorkflow:Automatic` is `false` ([the Case's workflow](pipeline-api-and-batch.md#the-cases-workflow)).
 
 No external AI service reads anything for a decision today; that is the state of the PoC, not a ruling. The hosted model is Gemini: the search provider (user, 2026-12-08), and in the cloud deployment the reader of news and pages, since it is given public data ([user, 2026-12-28](../decisions.md#licences)); still to settle is a pinned model version in the lineage. That reader is optional: it runs where `StageModels:LlmUrl` says, or with `Platform:Url` set on the platform's side; what a call carries: [models that read for the bank](../domain/contexts-and-boundaries.md#models-that-read-for-the-bank).
 

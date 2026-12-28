@@ -141,8 +141,7 @@ internal sealed class KycScore(double threshold)
     }
     private void Page(Doc doc, INewsModel model, Dictionary<string, Owner> owners, HashSet<Fact> pred)
     {
-        var found = Aml.Core.PublicTextReading.Documents.DocumentReadings.Find(new(Aml.Core.SharedKernel.Ids.DocumentId.Of(doc.Name), doc.Text), model);
-        var page = found.Read(found.News);
+        var page = Aml.Core.PublicTextReading.Documents.DocumentReadings.Read(new(Aml.Core.SharedKernel.Ids.DocumentId.Of(doc.Name), doc.Text), model);
         var pageEntities = page.Model?.Entities ?? [];
         var goldRoles = owners.Values.Distinct().SelectMany(o => o.Parties.Select(role => (o.Id, Role: role))).ToHashSet();
         var readRoles = new HashSet<(string Id, string Role)>();

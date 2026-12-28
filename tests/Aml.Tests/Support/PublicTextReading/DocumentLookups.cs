@@ -19,7 +19,7 @@ internal static class DocumentLookups
     {
         var id = DocumentId.Of(url);
         return new(id, url, DocumentStatus.Read, FactDocuments.Fetched, FetchedAt: FactDocuments.Fetched, ContentHash: FactDocuments.Hash, Title: "標題", Text: text,
-            Persons: DocumentReadings.Read(new(id, text), null, []).Persons, OtherEvents: [], PublishedOn: publishedOn,
+            Persons: DocumentReadings.Read(new(id, text), null).Persons, OtherEvents: [], PublishedOn: publishedOn,
             PublishedOnSource: publishedOn is null ? PublicationSource.Missing : source);
     }
 

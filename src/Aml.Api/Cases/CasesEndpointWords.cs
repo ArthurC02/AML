@@ -18,7 +18,7 @@ internal static class CasesEndpointWords
         + "The answer's pageUrls counts the pages pinned, still being read and not read; documentPinning is the Case's job (status PENDING or RUNNING while pages are being read); "
         + "each URL's outcome is the revision's result.requestedDocuments (page id, status, use). "
         + "The source URLs of every list Profile with an ADVERSE_MEDIA condition are read in the same way after the pageUrls, without being sent: the page is that Profile's attached news "
-        + "and no candidate of its own; one that breaks a URL rule is left out and refuses nothing. "
+        + "and no candidate of its own; one that breaks a URL rule is left out and refuses nothing, and those of a Profile the list data alone excludes are not read. "
         + "searchList=true (a form field, or a JSON boolean) also searches the list database for the subject: every Profile holding the subject's document, or with an alias whose name key or "
         + "whole-name reading equals one of the subject's names, becomes an alert (retrieval mode INDEX_SEARCH), at most 100, the rest listed as not evaluated; "
         + "the candidates found and each one's Profile text are kept with the Case's input (名單搜尋.json, 名單資料_<id>.txt; the bank's file of a candidate-table row wins; "

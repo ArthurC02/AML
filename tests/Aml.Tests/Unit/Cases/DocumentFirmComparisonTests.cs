@@ -45,7 +45,7 @@ public class DocumentFirmComparisonTests
         return Document(Judged(PageTier.Key, new PageParty("鼎盛資產管理公司", PagePartyKind.Firm))) with
         {
             Text = text,
-            Persons = DocumentReadings.Read(new(DocumentId, text), null, []).Persons,
+            Persons = DocumentReadings.Read(new(DocumentId, text), null).Persons,
             PublishedOn = new PartialDate(2026, 11, 20),
             PublishedOnSource = PublicationSource.Metadata,
         };

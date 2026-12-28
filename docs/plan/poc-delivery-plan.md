@@ -14,6 +14,7 @@ What is built, how it is validated and what was measured: the state of the PoC, 
 - a received URL ([external sources](../feature/external-sources.md)): `POST /api/v1/documents`, the `FETCH_PAGE` job, its [page judgment](../feature/external-sources.md#page-judgment) when `StageModels:LlmUrl` is set, its persons and [firms](../feature/external-sources.md#a-firm-named-on-a-received-page) as candidates of a Case naming it by `documentIds`;
 - the [grounding search](../feature/external-sources.md#grounding-search-source-3) in both modes, with the Gemini provider ([built from the documentation, not run live](../feature/external-sources.md#the-gemini-provider)) and an empty host allowlist;
 - a Case's [judgment lookup](../feature/external-sources.md#the-judgment-lookup-of-a-case) with `Platform:Url` set, tested against a platform in memory;
+- the bank host's own walk through a Case's sources, stopping once every pair is decided ([the Case's workflow](../feature/pipeline-api-and-batch.md#the-cases-workflow));
 - explanation, append-only revisions, batch on the job table, persistence on SQLite.
 
 **Not built, and why:**
@@ -557,7 +558,7 @@ None of the 1,645 labelled suspects is read as a victim or an official (at most 
 
 ### Pinned pages asked without an alert
 
-`readText` asks every pinned page whether or not anyone on it resembled the customer ([personal data boundary](../domain/contexts-and-boundaries.md#list-data-that-leaves-with-a-case)), so a Case whose only pinned page has no alert still makes one call: 13.7 ms median in process for two items (15 runs, 2026-12-07, rules only). With a news model it is not measured. With a language model each such page also costs one [article facts](../feature/watchlist-and-adverse-information.md#article-facts) call, list news first, since the platform must not learn which page has an alert.
+`readText` asks every pinned page whether or not anyone on it resembled the customer ([personal data boundary](../domain/contexts-and-boundaries.md#list-data-that-leaves-with-a-case)), so a Case whose only pinned page has no alert still makes one call: 13.7 ms median in process for two items (15 runs, 2026-12-07, rules only). With a news model it is not measured. With a language model each such web page also costs one stage call for each of its readable persons, and each such page one [article facts](../feature/watchlist-and-adverse-information.md#article-facts) call, list news first, since the platform must not learn which page has an alert.
 
 ## Delivery gates
 

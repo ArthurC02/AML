@@ -22,8 +22,7 @@ internal static class ReadDocuments
 
     private static DocumentPerson Person => new(ProfileKey.Of($"WEB:{Id}-1"), "張文華", ["張文華"], ["被告"], NewsParty.Suspect, [new DocumentMention(2, 3)],
         [new DocumentIdentifier(NewsIdentifierKind.Gender, "男", null, 6)], 45, [], Gender.Male, LegalStage.Indicted, "STAGE_KEYWORD",
-        [new StageReaderResult(StageReaderNames.Rules, LegalStage.Indicted, "STAGE_KEYWORD"), new StageReaderResult(StageReaderNames.LanguageModel, LegalStage.Indicted, Quote: "遭起訴", QuoteInText: true)],
-        [], [new DocumentEvent(Indictment, 17)], PersonReadBy.RuleRead);
+        [new DocumentEvent(Indictment, 17)], PersonReadBy.RuleRead);
 
     private static NewsModelReadout Model =>
         new("v1", [new NewsModelEntity("張文華", [], false, NewsParty.Suspect, true, 1, [new NewsModelEvent(NewsEventType.Indictment, NewsCertainty.Stated, 0.9, "遭起訴。")], [])]);

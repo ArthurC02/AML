@@ -36,6 +36,7 @@ public sealed class PlatformDocumentReadApiTests
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/v1/documents/{Id[..16]}", Ct)).StatusCode);
 
         await AssertReadAsTheOneApplicationAsync(client, clock, read);
+        Assert.Empty(Reader.Calls);
 
         var readReceipt = JsonNode.Parse($$$"""{"documentId":"{{{Id}}}","url":"{{{Canonical}}}","status":"READ","requestedAt":"2026-12-05T00:00:00+00:00","fetchedAt":{{{read["document"]!["fetchedAt"]!.ToJsonString()}}}}""")!;
         await AssertAnsweredAtOnceAsync(client, read, readReceipt);
@@ -75,7 +76,7 @@ public sealed class PlatformDocumentReadApiTests
     {
         using var oneApplicationDb = new TestDatabase();
         var oneApplication = new LocalDocuments(new DocumentStore(oneApplicationDb.Db),
-            (u, c) => new WebPages(new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), Web(Article()), clock)).FetchAsync(u, c), clock, stageReaders: [Reader]);
+            (u, c) => new WebPages(new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), Web(Article()), clock)).FetchAsync(u, c), clock);
         await oneApplication.SubmitOneAsync(Canonical, transient: false, Ct);
         await new JobDispatcher(JobStoreExtensions.Jobs(oneApplicationDb.Db), new BatchOptions(), clock, oneApplication.Fetcher).RunOnceAsync(Ct);
         return (await oneApplication.GetAsync(DocumentId.Parse(Id), Ct))!;

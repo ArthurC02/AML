@@ -102,7 +102,7 @@ public sealed class LookupRetryTests : ServiceTestBase
     }
 
     [Fact]
-    public async Task A_platform_that_never_answers_fails_the_run_and_a_rerun_completes_it()
+    public async Task A_platform_that_never_answers_is_said_on_the_Case_which_goes_on_and_a_further_lookup_makes_it_good()
     {
         var lookups = new LookupJobs(_db, _cases, _caseService, _clock);
         lookups.Platform.Failure = new PlatformUnavailableException("The platform answered 503.");
@@ -110,10 +110,29 @@ public sealed class LookupRetryTests : ServiceTestBase
         var run = await lookups.SubmitAsync(caseId, Ct);
         var worker = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = 2, RetryDelay = TimeSpan.Zero }, _clock, lookups.Job);
         await worker.RunOnceAsync(Ct);
+        Assert.Equal(LookupRunStatus.Queued, (await lookups.Store.GetAsync(run.LookupId, Ct))!.Status);
+        await worker.RunOnceAsync(Ct);
+
+        var gaveUp = (await lookups.Store.GetAsync(run.LookupId, Ct))!;
+        Assert.Equal((LookupRunStatus.Completed, (int?)2, 2), (gaveUp.Status, gaveUp.Revision, lookups.Platform.Asked.Count));
+        Assert.Equal(["PLATFORM_NOT_ANSWERING"], (await _cases.GetAnalysisAsync(caseId, 2, Ct))!.Result.JudgmentLookup!.Incomplete);
+
+        lookups.Platform.Failure = null;
+        Assert.Equal(((int?)3, true), await lookups.LookUpAsync(caseId, Ct) is var later ? (later.Revision, later.Result!.Complete) : default);
+    }
+
+    [Fact]
+    public async Task A_refused_lookup_fails_the_run_and_a_rerun_completes_it()
+    {
+        var lookups = new LookupJobs(_db, _cases, _caseService, _clock);
+        lookups.Platform.Failure = new PlatformRequestRejectedException("The platform refused the request with 400.");
+        var caseId = await CaseAsync();
+        var run = await lookups.SubmitAsync(caseId, Ct);
+        var worker = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = 2, RetryDelay = TimeSpan.Zero }, _clock, lookups.Job);
         await worker.RunOnceAsync(Ct);
 
         var failed = (await lookups.Store.GetAsync(run.LookupId, Ct))!;
-        Assert.Equal((LookupRunStatus.Failed, "PLATFORM_UNAVAILABLE", null, 2), (failed.Status, failed.Problem, failed.Result, lookups.Platform.Asked.Count));
+        Assert.Equal((LookupRunStatus.Failed, "EXCEPTION:PlatformRequestRejectedException", null, 1), (failed.Status, failed.Problem, failed.Result, lookups.Platform.Asked.Count));
         Assert.Equal(1, (await _cases.GetAsync(caseId, Ct))!.CurrentRevision);
 
         lookups.Platform.Failure = null;

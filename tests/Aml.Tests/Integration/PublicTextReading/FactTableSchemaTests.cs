@@ -11,7 +11,7 @@ public partial class FactTableSchemaTests
     [Theory]
     [InlineData("document", 11)]
     [InlineData("extraction", 5)]
-    [InlineData("person", 20)]
+    [InlineData("person", 18)]
     [InlineData("event", 11)]
     [InlineData("name_key", 2)]
     public void The_columns_written_are_the_table_s_by_name_type_and_mode(string name, int columns)

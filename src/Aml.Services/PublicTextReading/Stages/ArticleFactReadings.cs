@@ -15,10 +15,9 @@ public sealed class ArticleFactReadings(IArticleFactReader reader, TimeProvider 
         var left = reader.Limits.Analysis - clock.GetElapsedTime(started);
         var calls = new BudgetedCalls(reader.Limits with { Analysis = left }, clock, noAnswer, ct);
         var asked = articles.OfType<ReadArticle>().Where(a => !string.IsNullOrWhiteSpace(a.Text)).ToList();
-        var answers = new Dictionary<string, IReadOnlyList<ArticleFactClaim>?>(StringComparer.Ordinal);
-        foreach (var same in asked.GroupBy(a => a.Text, StringComparer.Ordinal))
-            answers[same.Key] = await calls.AnswerAsync(ReaderName, limit => reader.ReadAsync(ArticlePassages.Of([.. same]), limit, ct)).ConfigureAwait(false);
-        var read = asked.DistinctBy(a => a.Text).Where(a => answers[a.Text] is not null).ToDictionary(a => a.Text, a => Checked(a, answers[a.Text]!), StringComparer.Ordinal);
+        var answers = await Task.WhenAll(asked.GroupBy(a => a.Text, StringComparer.Ordinal).Select(async same => (Article: same.First(),
+            Claims: await calls.AnswerAsync(ReaderName, limit => reader.ReadAsync(ArticlePassages.Of([.. same]), limit, ct)).ConfigureAwait(false)))).ConfigureAwait(false);
+        var read = answers.Where(a => a.Claims is not null).ToDictionary(a => a.Article.Text, a => Checked(a.Article, a.Claims!), StringComparer.Ordinal);
         return [.. articles.Select(a => a is null ? null : read.GetValueOrDefault(a.Text))];
     }
 

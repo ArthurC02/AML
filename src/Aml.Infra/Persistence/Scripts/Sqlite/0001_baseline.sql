@@ -130,4 +130,4 @@ CREATE TABLE judgment_lookup_run (
 CREATE INDEX ix_judgment_lookup_job ON judgment_lookup_run (job_id);
 CREATE INDEX ix_judgment_lookup_case ON judgment_lookup_run (case_id, requested_at, lookup_id);
 
-PRAGMA user_version = 24;
+PRAGMA user_version = 25;

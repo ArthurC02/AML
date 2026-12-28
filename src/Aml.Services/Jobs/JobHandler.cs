@@ -7,6 +7,7 @@ namespace Aml.Services.Jobs;
 public static class JobTypes
 {
     public const string AnalyzeCase = "ANALYZE_CASE";
+    public const string AdvanceCase = "ADVANCE_CASE";
     public const string FetchPage = "FETCH_PAGE";
     public const string SearchWeb = "SEARCH_WEB";
     public const string PinCaseDocuments = "PIN_CASE_DOCUMENTS";

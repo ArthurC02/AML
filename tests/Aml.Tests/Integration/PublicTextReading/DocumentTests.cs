@@ -41,7 +41,7 @@ public sealed class DocumentTests : FetchedPagesTestBase
     }
 
     private static void AssertReadByTheRules(DocumentRecord document) =>
-        Assert.Equal(JsonSerializer.Serialize(DocumentReadings.Read(new(document.DocumentId, document.Text!), null, []), AmlJson.Options),
+        Assert.Equal(JsonSerializer.Serialize(DocumentReadings.Read(new(document.DocumentId, document.Text!), null), AmlJson.Options),
             JsonSerializer.Serialize(new DocumentReading(document.Persons!, document.OtherEvents!, document.Model), AmlJson.Options));
 
     [Fact]

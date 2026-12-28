@@ -15,7 +15,7 @@ public sealed class CaseInputGatheringTests : ServiceTestBase
     public async Task An_upload_naming_an_unknown_document_is_refused()
     {
         var documents = new LocalDocuments(new DocumentStore(_db), (url, _) => throw new InvalidOperationException("nothing is fetched"), new ManualTimeProvider(T0));
-        var gathering = new CaseInputGathering(documents, _listService, new TxtCaseReader());
+        var gathering = Gathering(documents);
         var upload = new CaseUpload(new Dictionary<string, SentFile>(), [Unknown], SearchList: false, PageUrls.None);
 
         var (gathered, refused) = await gathering.GatherAsync(upload, TestContext.Current.CancellationToken);
@@ -32,7 +32,7 @@ public sealed class CaseInputGatheringTests : ServiceTestBase
         Assert.Empty((await _listService.ImportAsync(new Dictionary<string, string> { [ListSearchFiles.FileName("701")] = ListSearchFiles.Profile("701", ["張文華"], []) }, ct)).Rejected);
         var files = ListSearchFiles.Case("張文華");
         files[Contracts.Cases.CaseFiles.ListSearch.FileName] = Contracts.Cases.CaseFiles.ListSearch.Write(new(99, []));
-        var gathering = new CaseInputGathering(new ScriptedDocuments(), _listService, new TxtCaseReader());
+        var gathering = Gathering(new ScriptedDocuments());
 
         var searched = await gathering.SearchedAsync(new("s-1", "e-1", files, SearchList: true), ct);
 
@@ -45,7 +45,7 @@ public sealed class CaseInputGatheringTests : ServiceTestBase
         var page = new DocumentRecord(DocumentId.Parse(Unknown), "https://news.example.test/1", DocumentStatus.Read, T0, null, null, Text: "x", Persons: []);
         var name = DocumentSnapshots.FileName(page.DocumentId);
         var files = ListSearchFiles.Case("張文華").Append(new(name, "sent")).ToDictionary(f => f.Key, f => SentFile.Of(f.Value));
-        var gathering = new CaseInputGathering(new ScriptedDocuments { Documents = { [page.DocumentId] = page } }, _listService, new TxtCaseReader());
+        var gathering = Gathering(new ScriptedDocuments { Documents = { [page.DocumentId] = page } });
         var upload = new CaseUpload(files, [Unknown], SearchList: false, PageUrls.None);
 
         var (gathered, _) = await gathering.GatherAsync(upload, TestContext.Current.CancellationToken);

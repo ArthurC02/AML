@@ -6,7 +6,6 @@ using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Digest;
-using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.PublicTextReading.Web.Html;
@@ -32,14 +31,6 @@ internal static class ProductShortcuts
         public static NewsStageReading Read(IReadOnlyList<string> texts, IReadOnlyList<string> names, IReadOnlyList<IStageReader> stageReaders) =>
             NewsStageReading.Read(Answered([new(texts, names)], stageReaders)[0]);
     }
-
-    extension(DocumentReadings)
-    {
-        public static DocumentReading Read(DocumentToRead document, INewsModel? model, IReadOnlyList<IStageReader> stageReaders) =>
-            Read(DocumentReadings.Find(document, model), stageReaders);
-    }
-
-    private static DocumentReading Read(DocumentFindings found, IReadOnlyList<IStageReader> stageReaders) => found.Read(Answered(found.News, stageReaders));
 
     private static IReadOnlyList<PersonNews> Answered(IReadOnlyList<PersonNews> news, IReadOnlyList<IStageReader> stageReaders) =>
         new StageModels(stageReaders, TimeProvider.System).AnswerAsync(news, CancellationToken.None).GetAwaiter().GetResult();

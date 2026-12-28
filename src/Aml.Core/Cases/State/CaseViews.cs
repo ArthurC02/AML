@@ -61,7 +61,8 @@ public sealed record CaseSummary(
     [property: Description("案件網址（pageUrls 與負面新聞名單的來源網址）：已固定、仍在讀取與未讀入的網頁數；只在建立案件與重新分析的回應中")] PageUrlCounts? PageUrls = null,
     [property: Description("讀取案件網址的工作；案件沒有此工作時省略")] DocumentPinningJob? DocumentPinning = null,
     [property: Description("案件最近一次裁判書查詢未查到什麼；complete 為 false 時不得將 result 視為查無裁判書；從未查詢時省略")] LatestLookupState? JudgmentLookup = null,
-    [property: Description("案件最近一次網頁搜尋未讀取什麼；不是 COMPLETED 或 documentsNotRead 大於 0 時，不得將 result 視為查無相關網頁；從未搜尋時省略")] LatestSearchState? WebSearch = null);
+    [property: Description("案件最近一次網頁搜尋未讀取什麼；不是 COMPLETED 或 documentsNotRead 大於 0 時，不得將 result 視為查無相關網頁；從未搜尋時省略")] LatestSearchState? WebSearch = null,
+    [property: Description("最新 revision 之後的流程步驟，見 /api/v1/codes 的 CASE_STEP：READ_NEWS、LOOK_UP_JUDGMENTS、SEARCH_WEB 表示系統仍會寫入新的 revision，除非 judgmentLookup 或 webSearch 為 FAILED（批次重跑後繼續）；DECIDED 每筆都已判定；LEFT_TO_REVIEWER 沒有下一步，由審查人員判斷；尚無 revision 時省略")] CaseStep? Step = null);
 
 public sealed record LatestLookupState(
     [property: Description("查詢編號（GET /api/v1/cases/{caseId}/lookups/{lookupId}）")] LookupId LookupId,

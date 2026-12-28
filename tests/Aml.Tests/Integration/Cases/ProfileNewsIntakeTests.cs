@@ -15,7 +15,7 @@ public sealed class ProfileNewsIntakeTests : CaseDocumentsTestBase
     private const string BehindLogin = "https://global.factiva.com/redir/default.aspx?P=sa&AN=EXAMPLE000000000099";
 
     private CaseIntake Intake() =>
-        new(new CaseInputGathering(_documents, _listService, new TxtCaseReader()), _documents, _service, _caseService, _storedCases, new BatchService(_jobs, _clock));
+        new(Gathering(_documents), _documents, _service, _caseService, _storedCases, new BatchService(_jobs, _clock));
 
     private static string Profile(string id, params string[] urls) =>
         ListSearchFiles.Profile(id, [Name], []) + "來源:\n編號\t來源\t日期\n" + string.Concat(urls.Select((url, i) => $"{i + 1}\t某報 ({url})\t-\n"));

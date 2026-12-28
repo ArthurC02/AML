@@ -24,7 +24,7 @@ public sealed class DocumentFirmBoundaryTests : ServiceTestBase
         [new("王大明", PagePartyKind.Person), new("鼎盛資產管理公司", PagePartyKind.Firm), new("宏遠投資股份有限公司", PagePartyKind.Firm)], "test:0123456789ab");
 
     private static readonly DocumentRecord Record = new(DocumentId, Url, DocumentStatus.Read, new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero), null, Url,
-        "text/html", "吸金案起訴", new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero), "C0FFEE", Text, DocumentReadings.Read(new(DocumentId, Text), null, []).Persons, [],
+        "text/html", "吸金案起訴", new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero), "C0FFEE", Text, DocumentReadings.Read(new(DocumentId, Text), null).Persons, [],
         PageJudgment: Judgment);
 
     private static CaseInput Input(string company) =>
@@ -37,7 +37,7 @@ public sealed class DocumentFirmBoundaryTests : ServiceTestBase
         var answer = JsonSerializer.Serialize(new
         {
             schemaVersion = 2,
-            readings = items.Select(_ => (NewsStageReading?)null).ToArray(),
+            readings = items.Select(_ => NewsStageReading.Read([Text], ["王大明"], [])).ToArray(),
             digests = items.Select(i => i!["texts"]!.AsArray().Select(_ => new NewsDigestReading([], [])).ToArray()).ToArray(),
         }, AmlJson.Options);
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer, System.Text.Encoding.UTF8, "application/json") });
@@ -69,6 +69,6 @@ public sealed class DocumentFirmBoundaryTests : ServiceTestBase
         Assert.Equal(resembled, none);
         Assert.All(new[] { Agrees, AgreesWithNone, "永泰", Reference }, marker => Assert.DoesNotContain(marker, resembled, StringComparison.Ordinal));
         var body = resembled[(resembled.IndexOf('{', StringComparison.Ordinal))..];
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse($$"""{"items":[{"texts":["{{Text}}"],"names":["王大明"],"digestOnly":true}],"asOf":"2026-11-04"}"""), JsonNode.Parse(body)), body);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse($$"""{"items":[{"texts":["{{Text}}"],"names":["王大明"]}],"asOf":"2026-11-04"}"""), JsonNode.Parse(body)), body);
     }
 }

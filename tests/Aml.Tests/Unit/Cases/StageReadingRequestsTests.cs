@@ -68,13 +68,13 @@ public class StageReadingRequestsTests
     private static readonly DocumentId DocumentId = NamedOnDocument.Id;
 
     [Fact]
-    public void Candidates_follow_the_table_and_neither_one_past_the_limit_nor_one_without_its_file_nor_a_document_person_is_asked()
+    public void Candidates_follow_the_table_and_page_persons_them_and_neither_one_past_the_limit_nor_one_without_its_file_is_asked()
     {
         var input = CandidatesInput();
 
         var requests = AskedAsTheAnalysisAsks(input);
 
-        Assert.Equal(["B", "U", "T", "C1"], requests.Select(r => r.ReadingKey));
+        Assert.Equal(["B", "U", "T", "C1", $"WEB:{DocumentId}-1"], requests.Select(r => r.ReadingKey));
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
         Assert.Equal(["DJ:N", "DJ:P"], analysis.NotEvaluatedProfiles.Select(k => k.ToString()));
         Assert.Equal($"WEB:{DocumentId}-1", analysis.Alerts[^1].Profile.ProfileKey.ToString());
@@ -94,24 +94,31 @@ public class StageReadingRequestsTests
             table.Select(r => (r.ReadingKey, r.DigestOnly, string.Join('|', r.Texts))));
         Assert.Equal(["陳志明"], table[2].Names);
         Assert.All(table, r => Assert.All(r.PublishedOn!, d => Assert.Equal(new PartialDate(2026, 5, 20), d)));
-        Assert.Equal([("B", false), ("U", false), ("T", false), ("C1", false), ("R", true), ($"WEB:{DocumentId}-1", true)], candidates.Select(r => (r.ReadingKey, r.DigestOnly)));
+        Assert.Equal([("B", false), ("U", false), ("T", false), ("C1", false), ("R", true), ($"WEB:{DocumentId}-1", false)], candidates.Select(r => (r.ReadingKey, r.DigestOnly)));
         Assert.Equal(["檢方今日起訴張文華。"], candidates[^1].Texts);
         Assert.Equal(["張文華"], candidates[^1].Names);
         Assert.Equal([("D", false)], twice.Select(r => (r.ReadingKey, r.DigestOnly)));
     }
 
     [Fact]
-    public void A_masked_document_person_is_not_asked_and_no_document_person_is_asked_twice()
+    public void Every_readable_person_of_a_page_is_asked_the_stage_once_a_masked_one_is_not_and_a_judgment_s_are_digested_only()
     {
         var input = CandidatesInput();
         var document = input.Documents![0];
-        var masked = document.Persons![0] with { ProfileKey = ProfileKey.Of($"WEB:{DocumentId}-2"), Name = "王○明", Forms = ["王○明"] };
-        var withPersons = document with { Persons = [document.Persons[0], masked] };
+        var other = document.Persons![0] with { ProfileKey = ProfileKey.Of($"WEB:{DocumentId}-2"), Name = "林美玲", Forms = ["林美玲"] };
+        var masked = document.Persons[0] with { ProfileKey = ProfileKey.Of($"WEB:{DocumentId}-3"), Name = "王○明", Forms = ["王○明"] };
+        var withPersons = document with { Persons = [document.Persons[0], other, masked] };
         var unread = document with { DocumentId = DocumentId.Parse(new string('f', 64)), Persons = null };
+        var judgmentId = JudgmentId.Parse("TPDM,115,金訴,101,20261130,1");
+        var judgmentPerson = other with { ProfileKey = ProfileKey.DocumentPerson(DocumentKeys.IdOf(judgmentId), 1, judgmentId) };
+        var judgment = document with { DocumentId = DocumentKeys.IdOf(judgmentId), JudgmentId = judgmentId, Persons = [judgmentPerson] };
+        var withDocuments = input with { Documents = [withPersons, unread, withPersons, judgment] };
 
-        var requests = CaseAnalyzer.NewsReadingRequests(input with { Documents = [withPersons, unread, withPersons] });
+        var requests = CaseAnalyzer.NewsReadingRequests(withDocuments);
 
-        Assert.Equal([("B", false), ("U", false), ("T", false), ("C1", false), ("R", true), ($"WEB:{DocumentId}-1", true)], requests.Select(r => (r.ReadingKey, r.DigestOnly)));
+        Assert.Equal([("B", false), ("U", false), ("T", false), ("C1", false), ("R", true), ($"WEB:{DocumentId}-1", false), ($"WEB:{DocumentId}-2", false), (judgmentPerson.ProfileKey.ToString(), true)],
+            requests.Select(r => (r.ReadingKey, r.DigestOnly)));
+        Assert.Equal(requests.Where(r => !r.DigestOnly).Select(r => r.ReadingKey), CaseAnalyzer.StageReadingRequests(withDocuments).Select(r => r.ReadingKey));
         Assert.Equal(["B", "U", "T", "C1", "R"], CaseAnalyzer.NewsReadingRequests(input with { Documents = null }).Select(r => r.ReadingKey));
     }
 
@@ -144,7 +151,7 @@ public class StageReadingRequestsTests
     private static DocumentRecord IndictmentNaming(string person) =>
         NamedOnDocument.Document("檢方今日起訴張文華。") with
         {
-            Persons = [new(ProfileKey.Of($"WEB:{DocumentId}-1"), person, [person], [], null, [], [], null, [], null, LegalStage.Indicted, StageBasis.Keyword, null, [], [], PersonReadBy.RuleRead)],
+            Persons = [new(ProfileKey.Of($"WEB:{DocumentId}-1"), person, [person], [], null, [], [], null, [], null, LegalStage.Indicted, StageBasis.Keyword, [], PersonReadBy.RuleRead)],
         };
 
     [Fact]

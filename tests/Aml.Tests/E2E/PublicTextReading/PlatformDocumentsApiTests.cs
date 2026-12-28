@@ -2,7 +2,6 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Aml.Core.PublicTextReading.Stages;
 using Aml.Services.PublicTextReading.Documents;
 using Dapper;
 using Microsoft.Data.Sqlite;
@@ -107,7 +106,7 @@ public sealed class PlatformDocumentsApiTests
         var ct = TestContext.Current.CancellationToken;
         var log = new EveryLog();
         await using var platform = new DocumentsPlatform(Web(Article("QZTEXT9")), new ManualTimeProvider(T0))
-        { Reader = new FakeStageReader(StageReaderNames.LanguageModel, stage: null), LogLevel = "Trace", Log = log, Settings = [("Batch:MaxAttempts", "1")] }.Start();
+        { LogLevel = "Trace", Log = log }.Start();
         using var client = platform.CreateClient();
 
         using var posted = await client.PostAsync("/v1/documents", Urls("https://news.example.test/QZPATH9/story?id=QZQUERY9"), ct);
@@ -116,7 +115,6 @@ public sealed class PlatformDocumentsApiTests
         using var refused = await client.PostAsync("/v1/documents", Urls("https://QZHOST9.example.test:8443/QZPATH9"), ct);
 
         Assert.Equal(("READ", "a port other than 80 or 443"), ((string?)read["document"]!["status"], (string?)(await Lines(refused, ct))[0]["documents"]![0]!["rule"]));
-        Assert.Contains(log.Entries, e => e.Contains("gave no answer", StringComparison.Ordinal));
         string[] markers = ["QZPATH9", "QZQUERY9", "QZTEXT9", "張文華", "李小華"];
         Assert.DoesNotContain(log.Entries, e => markers.Any(m => e.Contains(m, StringComparison.Ordinal)));
         var refusal = await refused.Content.ReadAsStringAsync(ct);

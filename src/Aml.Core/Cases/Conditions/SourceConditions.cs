@@ -151,22 +151,22 @@ public static class SourceConditions
 
     public const string DocumentRoleAgainstConviction = "DOCUMENT_ROLE_AGAINST_CONVICTION";
 
-    public static IReadOnlyList<SourceCondition> FromDocument(PublicTextReading.Documents.DocumentPerson person, SourceProfile profile, AmlRelevanceStated stated)
+    public static IReadOnlyList<SourceCondition> FromDocument(PublicTextReading.Documents.DocumentPerson person, SourceProfile profile, NewsStageReading reading)
     {
         var rulesReadNonSuspect = person.ReadBy == PublicTextReading.Documents.PersonReadBy.RuleRead
             && person.Party is PublicTextReading.NamedPersons.NewsParty.Victim or PublicTextReading.NamedPersons.NewsParty.Official;
-        (ConditionStatus Status, string? Code) read = (rulesReadNonSuspect, person.Stage) switch
+        (ConditionStatus Status, string? Code) read = (rulesReadNonSuspect, reading.Stage) switch
         {
             (true, LegalStage.Convicted) => (ConditionStatus.Unknown, DocumentRoleAgainstConviction),
             (true, _) => (ConditionStatus.NotHit, DocumentPersonNotSuspect),
-            (false, LegalStage.Unknown) => (ConditionStatus.Unknown, person.StageReasonCodes.Count == 0 ? DocumentStageNotRead : null),
+            (false, LegalStage.Unknown) => (ConditionStatus.Unknown, reading.ReasonCodes.Count == 0 ? DocumentStageNotRead : null),
             (false, _) => (ConditionStatus.Hit, null),
         };
-        IReadOnlyList<string> codes = read.Code is { } code ? [.. person.StageReasonCodes, code] : person.StageReasonCodes;
+        IReadOnlyList<string> codes = read.Code is { } code ? [.. reading.ReasonCodes, code] : reading.ReasonCodes;
         return
         [
-            new(ListType.AdverseMedia, read.Status, ConditionBasis.DocumentReading, [], person.Stage, Relevance([], stated, profile), codes,
-                LegalStageBasis: person.StageBasis, StageReaders: person.StageReaders),
+            new(ListType.AdverseMedia, read.Status, ConditionBasis.DocumentReading, [], reading.Stage, Relevance([], reading.Relevance, profile), codes,
+                LegalStageBasis: reading.Basis, StageReaders: reading.StageReaders),
         ];
     }
 

@@ -1,4 +1,5 @@
 using Aml.Core.Cases;
+using Aml.Core.Cases.State;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
@@ -28,7 +29,7 @@ public sealed class AnalysisDateCaseTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 7, 18, 0, 0, TimeSpan.Zero));
-        await new CaseService(_cases, clock, TestDates.Taipei, new ProfileLineage(FakeProfileExports.AsIs, "9.9.9-host"), TestCases.Reading(clock)).CreateAsync("s-local", new TriggerEventId("e-local"), Input(new PartialDate(1980, 5, 20), new PartialDate(2026, 12, 8), new PartialDate(2020, 1, 1)), ct, caseId: new CaseId("c-local"));
+        await new CaseService(_cases, clock, TestDates.Taipei, new ProfileLineage(FakeProfileExports.AsIs, "9.9.9-host"), TestCases.Reading(clock), CaseWorkflow.OnRequestOnly).CreateAsync("s-local", new TriggerEventId("e-local"), Input(new PartialDate(1980, 5, 20), new PartialDate(2026, 12, 8), new PartialDate(2020, 1, 1)), ct, caseId: new CaseId("c-local"));
 
         var stored = (await _cases.GetAnalysisAsync(new CaseId("c-local"), 1, ct))!;
         var identity = Assert.Single(stored.Result.Alerts).Identity;

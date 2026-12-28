@@ -7,7 +7,6 @@ using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.ProcedureEvents;
 using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Core.PublicTextReading.Stages.Vote;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Ids;
@@ -56,7 +55,7 @@ public record DocumentRecord(
         Text = null,
         Model = null,
         OtherEvents = OtherEvents is null ? null : [],
-        Persons = Persons?.Select(p => p with { Identifiers = [], StatedAge = null, StatedBirthDates = [], StatedGender = null, StageReaders = null, Events = [] }).ToList(),
+        Persons = Persons?.Select(p => p with { Identifiers = [], StatedAge = null, StatedBirthDates = [], StatedGender = null, Events = [] }).ToList(),
     };
 }
 
@@ -74,10 +73,7 @@ public sealed record PageFetch(string? FinalUrl, string? MediaType, string? Cont
 public sealed record DocumentToRead(DocumentId DocumentId, string Text, IReadOnlyList<DefendantRow>? TableRows = null, PartialDate? PublishedOn = null, DateOnly? AsOf = null,
     JudgmentId? JudgmentId = null);
 
-public sealed record DocumentReading(IReadOnlyList<DocumentPerson> Persons, IReadOnlyList<DocumentEvent> OtherEvents, NewsModelReadout? Model, PageJudgment? PageJudgment = null)
-{
-    public bool StageAnswerMissing() => Persons.Any(p => p.StageReasonCodes.Contains(StageVote.ReaderNoAnswer));
-}
+public sealed record DocumentReading(IReadOnlyList<DocumentPerson> Persons, IReadOnlyList<DocumentEvent> OtherEvents, NewsModelReadout? Model, PageJudgment? PageJudgment = null);
 
 public sealed record DocumentPerson(
     ProfileKey ProfileKey,
@@ -92,12 +88,12 @@ public sealed record DocumentPerson(
     Gender? StatedGender,
     LegalStage Stage,
     string? StageBasis,
-    IReadOnlyList<StageReaderResult>? StageReaders,
-    IReadOnlyList<string> StageReasonCodes,
     IReadOnlyList<DocumentEvent> Events,
     PersonReadBy ReadBy)
 {
     private static readonly char[] MaskCharacters = TextCharacters.PageNameMasks.ToCharArray();
+
+    public NewsStageReading ReadByTheRules(string text) => new(Stage, StageBasis, [], null, AmlRelevanceStated.Read(text, UnmaskedNames()));
 
     public IReadOnlyList<string> UnmaskedNames() =>
         [.. Forms.Prepend(Name).Where(f => f.Length > 0 && f.IndexOfAny(MaskCharacters) < 0).Distinct(StringComparer.Ordinal)];
@@ -109,21 +105,9 @@ public sealed record DocumentIdentifier(NewsIdentifierKind Kind, string? Text, s
 
 public sealed record DocumentEvent(NewsEvent Event, int? At);
 
-public sealed record DocumentFindings(DocumentToRead Document, IReadOnlyList<FoundPerson> Persons, IReadOnlyList<DocumentEvent> Events, NewsModelReadout? Model)
-{
-    public IReadOnlyList<PersonNews> News { get; } = [.. Persons.Select(p => p.News(Document.Text))];
-
-    public DocumentReading Read(IReadOnlyList<PersonNews> answered)
-    {
-        var persons = Persons.Select((p, i) => p.Read(ProfileKey.DocumentPerson(Document.DocumentId, i + 1, Document.JudgmentId), answered[i])).ToList();
-        var named = persons.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
-        return new(persons, [.. Events.Where(e => e.Event.Actor is null || !named.Contains(e.Event.Actor))], Model);
-    }
-}
-
 public static class DocumentReadings
 {
-    public static DocumentFindings Find(DocumentToRead document, INewsModel? model)
+    public static DocumentReading Read(DocumentToRead document, INewsModel? model)
     {
         var news = new NewsText(document.Text, document.PublishedOn, document.AsOf);
         var (text, (people, events)) = (news.Text.Written, NewsDigests.Build(news, []));
@@ -132,7 +116,9 @@ public static class DocumentReadings
         var found = people.Select(p => new FoundPerson(p.Person.Name, p.Mentions, p.Person.Roles, p.Person.Party, p.Person.Identifiers,
                 [.. located.Where(e => e.Event.Actor == p.Person.Name)], PersonReadBy.RuleRead))
             .Concat(ModelPersons(news.Text, readout, people.Select(p => p.Mentions)));
-        return new(document with { Text = text }, [.. found], located, readout);
+        var persons = found.Select((p, i) => p.Read(ProfileKey.DocumentPerson(document.DocumentId, i + 1, document.JudgmentId), text)).ToList();
+        var named = persons.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        return new(persons, [.. located.Where(e => e.Event.Actor is null || !named.Contains(e.Event.Actor))], readout);
     }
 
     private static List<FoundPerson> ModelPersons(WrittenText text, NewsModelReadout? readout, IEnumerable<IEnumerable<DocumentMention>> ruleMentions)

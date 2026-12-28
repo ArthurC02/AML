@@ -1,3 +1,4 @@
+using Aml.Core.Cases.State;
 using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Hosting.Host;
 using Aml.Infra.Cases.Persistence;
@@ -53,8 +54,17 @@ internal static class CasesConfiguration
 
         AddJob<CaseAnalysisJob>(services);
         AddJob<CaseDocumentsService>(services);
-        if (services.Any(s => s.ServiceType == typeof(SearchService))) AddJob<CaseSearchJob>(services);
-        if (services.Any(s => s.ServiceType == typeof(IJudgmentLookup))) AddJob<CaseLookupJob>(services);
+        AddWorkflow(services, configuration.GetValue<bool?>("CaseWorkflow:Automatic") ?? true);
+    }
+
+    private static void AddWorkflow(IServiceCollection services, bool automatic)
+    {
+        var searches = services.Any(s => s.ServiceType == typeof(SearchService));
+        if (searches) AddJob<CaseSearchJob>(services);
+        var looksUp = services.Any(s => s.ServiceType == typeof(IJudgmentLookup));
+        if (looksUp) AddJob<CaseLookupJob>(services);
+        services.AddSingleton(automatic ? new CaseWorkflow(looksUp, searches) : CaseWorkflow.OnRequestOnly);
+        AddJob<CaseAdvanceJob>(services);
     }
 
     private static void AddJob<T>(IServiceCollection services) where T : class, IJobHandler

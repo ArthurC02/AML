@@ -1,7 +1,7 @@
 using Aml.Core.Cases;
-using Aml.Core.Cases.Conditions;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
+using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.PublicTextReading.Stages.Vote;
@@ -17,19 +17,19 @@ public class DocumentCandidateRetryTests
     private const string Url = "https://news.example.test/a/1";
 
     [Fact]
-    public void A_missing_stage_answer_on_a_document_person_is_no_reason_to_retry_the_case_but_one_on_a_list_profile_is()
+    public void A_missing_stage_answer_on_a_document_person_holds_the_revision_back_and_an_unreachable_platform_does_not()
     {
         var subject = new ScreenedSubject(SubjectRole.Customer, null, ["王大明"], Gender.Male, new PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []);
-        var person = new DocumentPerson(ProfileKey.Of($"WEB:{DocumentId}-1"), "王大明", ["王大明"], [], null, [], [], null, [], null, LegalStage.Unknown, null, null,
-            [StageVote.ReaderNoAnswer], [], PersonReadBy.RuleRead);
+        var person = new DocumentPerson(ProfileKey.Of($"WEB:{DocumentId}-1"), "王大明", ["王大明"], [], null, [], [], null, [], null, LegalStage.Alleged, StageBasis.Keyword,
+            [], PersonReadBy.RuleRead);
         var document = new DocumentRecord(DocumentId, Url, DocumentStatus.Read, new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero), null, Url, "text/html", "詐欺案起訴",
             new DateTimeOffset(2026, 11, 20, 8, 0, 0, TimeSpan.Zero), "C0FFEE", "王大明涉嫌詐欺。", [person], []);
-        var analysis = CaseAnalyzer.Analyze(new CaseInput(subject, [], new Dictionary<ProfileId, SourceProfile>(), new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), [], Documents: [document]),
-            asOf: new DateOnly(2026, 11, 27));
-        Assert.Equal(ConditionStatus.Unknown, Assert.Single(analysis.Alerts).Conditions[0].Status);
-        Assert.False(analysis.StageAnswerMissing());
+        var input = new CaseInput(subject, [], new Dictionary<ProfileId, SourceProfile>(), new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), [], Documents: [document]);
 
-        var listed = analysis.Alerts[0] with { Conditions = [analysis.Alerts[0].Conditions[0] with { Basis = ConditionBasis.CategoryMapping }] };
-        Assert.True((analysis with { Alerts = [listed] }).StageAnswerMissing());
+        var unanswered = CaseAnalyzer.Analyze(input, new DateOnly(2026, 11, 27), [new FakeStageReader(StageReaderNames.LanguageModel, stage: null)]);
+        var unreachable = CaseAnalyzer.Analyze(input, new DateOnly(2026, 11, 27), new Dictionary<string, NewsStageReading> { [person.ProfileKey.ToString()] = NewsStageReading.NotRead });
+
+        Assert.Equal([StageVote.ReaderNoAnswer], Assert.Single(unanswered.Alerts).Conditions[0].ReasonCodes);
+        Assert.Equal((true, false), (unanswered.StageAnswerMissing(), unreachable.StageAnswerMissing()));
     }
 }

@@ -38,9 +38,8 @@ internal sealed class DocumentFaithfulness(DocumentRecord document, Func<string,
             return $"{at}.identifiers[{N(identifier.k)}].at";
         if (p.Events.Select((e, k) => (e, k)).FirstOrDefault(x => x.e.At is { } a && !Within(text, a, 1)) is { e: not null } located)
             return $"{at}.events[{N(located.k)}].at";
-        return new StageFaithfulness([document.Text!], knownCode).Unfaithful(new(p.StageBasis, $"{at}.stageBasis"), new(p.StageReasonCodes, $"{at}.stageReasonCodes"),
-                new(p.StageReaders, $"{at}.stageReaders"))
-            ?? ReadingFaithfulness.EventsUnfaithful(p.Events.Select(e => e.Event), text, $"{at}.events");
+        if (p.StageBasis is { } basis && !knownCode(basis, "LEGAL_STAGE_BASIS")) return $"{at}.stageBasis";
+        return ReadingFaithfulness.EventsUnfaithful(p.Events.Select(e => e.Event), text, $"{at}.events");
     }
 
     private static bool Within(string text, int at, int length) => at >= 0 && length >= 0 && at <= text.Length - length;

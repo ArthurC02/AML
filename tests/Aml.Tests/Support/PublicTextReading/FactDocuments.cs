@@ -23,7 +23,7 @@ public static class FactDocuments
     public const string ReadAtText = "2026-12-04T01:30:05.000000Z";
 
     public static DocumentPerson Person(int n, string name = "張文華") =>
-        new(ProfileKey.DocumentPerson(Id, n), name, [name], [], null, [], [], null, [], null, LegalStage.Unknown, null, null, [], [], PersonReadBy.ModelRead);
+        new(ProfileKey.DocumentPerson(Id, n), name, [name], [], null, [], [], null, [], null, LegalStage.Unknown, null, [], PersonReadBy.ModelRead);
 
     public static NewsEvent Event(NewsEventType type, string quote, string? date = null, PartialDate? value = null) =>
         new(type, NewsCertainty.Stated, NewsSource.Media, null, null, NewsActorBlank.Unresolved, date, value, "臺北地檢署", ["詐欺"], ["FRAUD"], null, null, null, false, quote);
@@ -42,9 +42,7 @@ public static class FactDocuments
         StatedBirthDates = [new(1981, 5)],
         StatedGender = Gender.Male,
         Stage = LegalStage.Indicted,
-        StageBasis = "STAGE_VOTE_UNANIMOUS",
-        StageReaders = [new("rules", LegalStage.Indicted, "STAGE_KEYWORD"), new("llm", null), new("classifier", LegalStage.Unknown, Quote: "遭起訴")],
-        StageReasonCodes = ["STAGE_READER_NO_ANSWER"],
+        StageBasis = "STAGE_KEYWORD",
         Events = [new(Event(NewsEventType.Indictment, "遭起訴。", "12月3日", new(2026, 12, 3)), 17)],
         ReadBy = PersonReadBy.RuleRead,
     };

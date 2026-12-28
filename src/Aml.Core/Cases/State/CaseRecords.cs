@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Explanation;
+using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.Cases.State;
@@ -73,4 +74,6 @@ public sealed record AnalysisRecord(
 {
     [Description("案件層級結果")]
     public ScreeningAssessment CaseResult => Result.CaseResult();
+
+    public bool AwaitsNews() => Result.AwaitsDocuments() || Explanation.NewsNotRead() is UnreadNews.Pending;
 }

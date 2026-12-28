@@ -3,8 +3,10 @@ using Aml.Contracts.Cases;
 using Aml.Contracts.Json;
 using Aml.Core.Cases;
 using Aml.Core.Cases.JudgmentLookups;
+using Aml.Core.Cases.State;
 using Aml.Core.PublicTextReading.Lookups;
 using Aml.Core.PublicTextReading.Documents;
+using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Host;
 using Aml.Services.Jobs;
@@ -34,10 +36,15 @@ public sealed class CaseLookupJob(IJudgmentLookupStore store, IPublicDocuments d
     public async Task<JudgmentLookupRun?> SubmitAsync(CaseId caseId, CancellationToken ct)
     {
         if (await reanalysis.AnalyzedCaseAsync(caseId, ct).ConfigureAwait(false) is not { } basis) return null;
-        var lookupId = new LookupId(Guid.NewGuid().ToString());
+        return await QueueAsync(new(Guid.NewGuid().ToString()), basis, ct).ConfigureAwait(false);
+    }
+
+    internal async Task<JudgmentLookupRun> QueueAsync(LookupId lookupId, CaseRecord basis, CancellationToken ct)
+    {
+        if (await store.GetAsync(lookupId, ct).ConfigureAwait(false) is { } queued) return queued;
         var job = new NewJob(new JobId(Guid.CreateVersion7().ToString()), JobType, new BatchId(Guid.CreateVersion7().ToString()), new IdempotencyKey($"{JobType}:{lookupId}"),
             JsonSerializer.Serialize(new LookupJob(lookupId), AmlJson.Options));
-        var run = new JudgmentLookupRun(lookupId, caseId, LookupRunStatus.Queued, null, job.JobId, job.BatchId, clock.GetUtcNow(), basis.CurrentRevision);
+        var run = new JudgmentLookupRun(lookupId, basis.CaseId, LookupRunStatus.Queued, null, job.JobId, job.BatchId, clock.GetUtcNow(), basis.CurrentRevision);
         await store.QueueAsync(run, job, ct).ConfigureAwait(false);
         return run;
     }
@@ -71,8 +78,21 @@ public sealed class CaseLookupJob(IJudgmentLookupStore store, IPublicDocuments d
 
     private async Task<(JudgmentLookup, int?)> LookUpAsync(LookupId lookupId, CaseBasis basis, JobAttempt attempt, CancellationToken ct)
     {
-        var (result, read) = await FindAsync(lookupId, caseFiles.Read(basis.Files), ct).ConfigureAwait(false);
+        var (result, read) = await FoundAsync(lookupId, basis, attempt.LastAttempt, ct).ConfigureAwait(false);
         return (result, await reanalysis.ReanalyzeAsync(basis, Updated(basis, result, read), attempt, ct).ConfigureAwait(false));
+    }
+
+    private async Task<(JudgmentLookup Result, Dictionary<DocumentId, string?> Read)> FoundAsync(LookupId lookupId, CaseBasis basis, bool lastAttempt, CancellationToken ct)
+    {
+        try
+        {
+            return await FindAsync(lookupId, caseFiles.Read(basis.Files), ct).ConfigureAwait(false);
+        }
+        catch (PlatformUnavailableException) when (lastAttempt && CaseFiles.JudgmentLookup.In(basis.Files) is null)
+        {
+            PlatformTelemetry.PlatformUnavailable.Add(1);
+            return (JudgmentLookup.NotAsked(lookupId, JudgmentLookupGap.PlatformNotAnswering), []);
+        }
     }
 
     private async Task<(JudgmentLookup Result, Dictionary<DocumentId, string?> Read)> FindAsync(LookupId lookupId, CaseInput input, CancellationToken ct)

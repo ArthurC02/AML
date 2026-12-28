@@ -98,17 +98,17 @@ public sealed class StageModelsTests
     }
 
     [Fact]
-    public async Task Sixty_four_analyses_wait_at_once_from_one_thread()
+    public async Task The_two_texts_of_each_of_thirty_two_analyses_wait_at_once_from_one_thread()
     {
         var gate = new TaskCompletionSource();
         var server = new Gated(gate.Task);
         using var http = new HttpClient(server) { BaseAddress = new Uri("http://ollama.test:11434") };
         var llm = new LlmStageReader(new LlmChat(http, "gemma4") { Turns = new(64) }, FakeStageReader.LlmLimits);
 
-        var pending = Enumerable.Range(0, 64).Select(_ => AskAsync(llm, TestContext.Current.CancellationToken)).ToList();
+        var pending = Enumerable.Range(0, 32).Select(_ => AskAsync(llm, TestContext.Current.CancellationToken, texts: 2)).ToList();
 
         Assert.Equal((64, 0), (server.Waiting, pending.Count(t => t.IsCompleted)));
         gate.SetResult();
-        Assert.All(await Task.WhenAll(pending), news => Assert.Equal(LegalStage.Indicted, Assert.Single(news[0].Answers[0]).Stage));
+        Assert.All(await Task.WhenAll(pending), news => Assert.Equal([LegalStage.Indicted, LegalStage.Indicted], news[0].Answers.Select(a => Assert.Single(a).Stage)));
     }
 }

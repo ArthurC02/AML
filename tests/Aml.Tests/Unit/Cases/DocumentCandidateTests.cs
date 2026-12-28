@@ -17,9 +17,8 @@ public class DocumentCandidateTests
     private static readonly DocumentId DocumentId = Id;
 
     private static DocumentPerson Person(string name, string[] forms, NewsParty? party = null, LegalStage stage = LegalStage.Alleged,
-        PersonReadBy readBy = PersonReadBy.RuleRead, string[]? stageCodes = null) =>
-        new(ProfileKey.Of($"WEB:{DocumentId}-1"), name, forms, [], party, [], [], null, [], null, stage, stage == LegalStage.Unknown ? null : StageBasis.Keyword, null,
-            stageCodes ?? [], [], readBy);
+        PersonReadBy readBy = PersonReadBy.RuleRead) =>
+        new(ProfileKey.Of($"WEB:{DocumentId}-1"), name, forms, [], party, [], [], null, [], null, stage, stage == LegalStage.Unknown ? null : StageBasis.Keyword, [], readBy);
 
     [Theory]
     [InlineData("王大明", "王大明|王男", "EXACT", null, true)]
@@ -89,15 +88,30 @@ public class DocumentCandidateTests
     [InlineData(PersonReadBy.ModelRead, NewsParty.Official, LegalStage.Convicted, "", "HIT", "")]
     [InlineData(PersonReadBy.ModelRead, NewsParty.Victim, LegalStage.Alleged, "", "HIT", "")]
     [InlineData(PersonReadBy.RuleRead, null, LegalStage.Unknown, "STAGE_READERS_DISAGREE", "UNKNOWN", "STAGE_READERS_DISAGREE")]
-    public void A_document_person_s_condition_is_the_stage_the_document_reading_gave_and_a_role_word_the_rules_read_that_is_no_suspect_s_raises_none(
+    public void A_document_person_s_condition_is_the_stage_the_reading_gave_and_a_role_word_the_rules_read_that_is_no_suspect_s_raises_none(
         PersonReadBy readBy, NewsParty? party, LegalStage stage, string stageCodes, string status, string codes)
     {
-        var person = Person("王大明", ["王大明"], party, stage, readBy, stageCodes.Length == 0 ? [] : [stageCodes]);
+        var person = Person("王大明", ["王大明"], party, stage, readBy);
 
-        var c = Assert.Single(SourceConditions.FromDocument(person, DocumentCandidates.Profile(person), AmlRelevanceStated.Read("王大明涉嫌詐欺。", DocumentCandidates.Profile(person).Names)));
+        var c = Assert.Single(SourceConditions.FromDocument(person, DocumentCandidates.Profile(person),
+            person.ReadByTheRules("王大明涉嫌詐欺。") with { ReasonCodes = stageCodes.Length == 0 ? [] : [stageCodes] }));
 
         Assert.Equal((ListType.AdverseMedia, status, ConditionBasis.DocumentReading, stage, person.StageBasis, codes),
             (c.Type, EnumCodes.Code(c.Status), c.Basis, c.LegalStage, c.LegalStageBasis, string.Join(",", c.ReasonCodes)));
+    }
+
+    [Fact]
+    public void The_models_votes_reach_a_page_person_s_condition_as_does_that_the_platform_was_not_asked_and_without_models_the_rules_stage_stands()
+    {
+        var input = Input(Document("被告王大明涉嫌詐欺，遭臺北地檢署提起公訴。"));
+        (LegalStage?, string?, string, int?) Condition(CaseAnalysis analysis) =>
+            Assert.Single(Assert.Single(analysis.Alerts).Conditions) is var c ? (c.LegalStage, c.LegalStageBasis, string.Join(",", c.ReasonCodes), c.StageReaders?.Count) : default;
+
+        Assert.Equal((LegalStage.Unknown, StageBasis.VoteSplit, "STAGE_READERS_DISAGREE", 3), Condition(CaseAnalyzer.Analyze(input, TestDates.AsOf,
+            [new FakeStageReader(StageReaderNames.Classifier, LegalStage.Convicted), new FakeStageReader(StageReaderNames.LanguageModel, LegalStage.Acquitted)])));
+        Assert.Equal((LegalStage.Indicted, StageBasis.Keyword, "", null), Condition(CaseAnalyzer.Analyze(input, TestDates.AsOf)));
+        Assert.Equal((LegalStage.Unknown, null, "STAGE_NEWS_NOT_READ", null), Condition(CaseAnalyzer.Analyze(input, TestDates.AsOf,
+            new Dictionary<string, NewsStageReading> { [$"WEB:{DocumentId}-1"] = NewsStageReading.NotRead })));
     }
 
     private const string NotHit = "NOT_HIT DOCUMENT_PERSON_NOT_SUSPECT", Hit = "HIT ", NotRead = "UNKNOWN DOCUMENT_STAGE_NOT_READ", Against = "UNKNOWN DOCUMENT_ROLE_AGAINST_CONVICTION";
@@ -115,9 +129,8 @@ public class DocumentCandidateTests
     {
         string Read(NewsParty? party)
         {
-            var person = Person("張文華", ["張文華"], party, stage, PersonReadBy.RuleRead, []);
-            var profile = DocumentCandidates.Profile(person);
-            var c = Assert.Single(SourceConditions.FromDocument(person, profile, AmlRelevanceStated.Read("張文華出席。", profile.Names)));
+            var person = Person("張文華", ["張文華"], party, stage);
+            var c = Assert.Single(SourceConditions.FromDocument(person, DocumentCandidates.Profile(person), person.ReadByTheRules("張文華出席。")));
             return $"{EnumCodes.Code(c.Status)} {string.Join(",", c.ReasonCodes)}";
         }
         Assert.Equal([suspect, victim, witness, official, noParty],

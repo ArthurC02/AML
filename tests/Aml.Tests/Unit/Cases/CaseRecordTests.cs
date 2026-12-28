@@ -137,9 +137,9 @@ public sealed class CaseRecordTests
     [InlineData(ConditionStatus.Unknown, ConditionBasis.CategoryMapping, StageVote.ReaderNoAnswer, true)]
     [InlineData(ConditionStatus.Hit, ConditionBasis.Flag, StageVote.ReaderNoAnswer, true)]
     [InlineData(ConditionStatus.NotHit, ConditionBasis.CategoryMapping, StageVote.ReaderNoAnswer, false)]
-    [InlineData(ConditionStatus.Unknown, ConditionBasis.DocumentReading, StageVote.ReaderNoAnswer, false)]
+    [InlineData(ConditionStatus.Unknown, ConditionBasis.DocumentReading, StageVote.ReaderNoAnswer, true)]
     [InlineData(ConditionStatus.Unknown, ConditionBasis.CategoryMapping, SourceConditions.UnmappedCategory, false)]
-    public void A_missing_stage_answer_is_one_on_a_condition_that_is_not_a_document_reading(ConditionStatus status, ConditionBasis basis, string code, bool missing)
+    public void A_missing_stage_answer_is_one_on_a_raised_condition_whatever_its_basis(ConditionStatus status, ConditionBasis basis, string code, bool missing)
     {
         static SourceCondition Condition(ConditionStatus status, ConditionBasis basis, string code) =>
             new(ListType.AdverseMedia, status, basis, [], LegalStage.Unknown, null, [code]);

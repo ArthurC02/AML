@@ -1,5 +1,7 @@
 using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.JudgmentLookups;
+using Aml.Core.IdentityAdjudication.DecisionOrder;
+using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
@@ -32,9 +34,15 @@ public sealed record CaseInput(
         return new(Profiles[id], rows.Exists(r => r.IsRca), ListFlags.Merge(rows.Select(r => r.Flags ?? ListFlags.None)));
     }
 
-    public bool HoldsNews() => RequestedDocuments is { Count: > 0 } || NewsByProfileId.Values.Any(news => news.Count > 0);
+    public bool HoldsNews() => RequestedDocuments is { Count: > 0 } || NewsByProfileId.Values.Any(news => news.Count > 0) || ProfileNewsUrls().Count > 0;
 
     public IReadOnlyList<string> ProfileNewsUrls() => [.. Profiles.Keys.SelectMany(NewsUrlsOf).Distinct(StringComparer.Ordinal)];
+
+    public IReadOnlyList<string> NewsUrlsToRead(DateOnly asOf, IdentityRules rules) =>
+        [.. Profiles.Where(p => !IsExcludedByTheList(p.Value, asOf, rules)).SelectMany(p => NewsUrlsOf(p.Key)).Distinct(StringComparer.Ordinal)];
+
+    private bool IsExcludedByTheList(SourceProfile profile, DateOnly asOf, IdentityRules rules) =>
+        IdentityDecisionPolicy.Decide(new(Subject, profile, [], asOf), rules).ExcludingGateRule() is not null;
 
     private IEnumerable<string> NewsUrlsOf(ProfileId id)
     {

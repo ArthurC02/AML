@@ -8,7 +8,7 @@ public sealed record PersonsSought(IReadOnlyList<string> NameForms, int? BirthYe
 
 public sealed record LookedUpPerson(
     [property: Description("人物所在的公開文件（裁判書或網頁）：網址、標題、擷取與發布日期、內容雜湊，裁判書另有 judgmentId；不含內文與其他人物")] DocumentRecord Document,
-    [property: Description("文件所載的此人：姓名寫法、位置、所載年齡與出生日期、識別資料、法律階段與各讀取者的答案及引文、事件")] DocumentPerson Person);
+    [property: Description("文件所載的此人：姓名寫法、位置、所載年齡與出生日期、識別資料、規則讀出的法律階段與依據、事件")] DocumentPerson Person);
 
 public enum LookupIncompleteness { MorePages, JudgmentsNotCollected, IndexRowUnreadable, DocumentNotRead, JudgmentsNotRead }
 

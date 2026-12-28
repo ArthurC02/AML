@@ -1,5 +1,5 @@
 {
-  "$id": "aml:CaseSummary:v24",
+  "$id": "aml:CaseSummary:v25",
   "type": [
     "object",
     "null"
@@ -404,6 +404,18 @@
       "required": [
         "searchId",
         "status"
+      ],
+      "default": null
+    },
+    "step": {
+      "description": "最新 revision 之後的流程步驟，見 /api/v1/codes 的 CASE_STEP：READ_NEWS、LOOK_UP_JUDGMENTS、SEARCH_WEB 表示系統仍會寫入新的 revision，除非 judgmentLookup 或 webSearch 為 FAILED（批次重跑後繼續）；DECIDED 每筆都已判定；LEFT_TO_REVIEWER 沒有下一步，由審查人員判斷；尚無 revision 時省略",
+      "enum": [
+        "READ_NEWS",
+        "LOOK_UP_JUDGMENTS",
+        "SEARCH_WEB",
+        "DECIDED",
+        "LEFT_TO_REVIEWER",
+        null
       ],
       "default": null
     }

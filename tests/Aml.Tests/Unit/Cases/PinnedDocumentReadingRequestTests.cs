@@ -22,7 +22,7 @@ public class PinnedDocumentReadingRequestTests
     private static DocumentRecord Pinned(char id, string text, params string[] names) =>
         new(DocumentId.Parse(new string(id, 64)), $"https://news.example.test/a/{id}", DocumentStatus.Read, T0, null, $"https://news.example.test/a/{id}", "text/html", "詐欺案起訴",
             T0, "C0FFEE", text, [.. names.Select((name, i) => new DocumentPerson(ProfileKey.Of($"WEB:{new string(id, 64)}-{i + 1}"), name, [name], [], null, [], [], null, [], null,
-                LegalStage.Indicted, StageBasis.Keyword, null, [], [], PersonReadBy.RuleRead))], []);
+                LegalStage.Indicted, StageBasis.Keyword, [], PersonReadBy.RuleRead))], []);
 
     private static async Task<string> DocumentsBody(IReadOnlyList<DocumentRecord> documents, params string[] names)
     {
@@ -42,7 +42,7 @@ public class PinnedDocumentReadingRequestTests
         string[] bodies = [await DocumentsBody(document, "王大明"), await DocumentsBody(document, "陳小華"), await DocumentsBody(document, "王大明", "陳小華"), await DocumentsBody(document, "林美玲")];
 
         Assert.Equal([bodies[0], bodies[0], bodies[0]], bodies[1..]);
-        Assert.Equal("""{"items":[{"texts":["檢方今日起訴王大明與陳小華。"],"names":["王大明"],"digestOnly":true},{"texts":["檢方今日起訴王大明與陳小華。"],"names":["陳小華"],"digestOnly":true}],"asOf":"2026-12-05"}""",
+        Assert.Equal("""{"items":[{"texts":["檢方今日起訴王大明與陳小華。"],"names":["王大明"]},{"texts":["檢方今日起訴王大明與陳小華。"],"names":["陳小華"]}],"asOf":"2026-12-05"}""",
             bodies[0]);
     }
 
@@ -56,7 +56,7 @@ public class PinnedDocumentReadingRequestTests
         string[] bodies = [await DocumentsBody(two, "張文華"), await DocumentsBody(two, "陳小華"), await DocumentsBody(two, "林美玲")];
 
         Assert.Equal([bodies[0], bodies[0]], bodies[1..]);
-        Assert.Equal("""{"items":[{"texts":["張文華遭起訴。"],"names":["張文華"],"digestOnly":true},{"texts":["李志明與陳小華遭起訴。"],"names":["李志明"],"digestOnly":true},"""
-            + """{"texts":["李志明與陳小華遭起訴。"],"names":["陳小華"],"digestOnly":true}],"asOf":"2026-12-05"}""", bodies[0]);
+        Assert.Equal("""{"items":[{"texts":["張文華遭起訴。"],"names":["張文華"]},{"texts":["李志明與陳小華遭起訴。"],"names":["李志明"]},"""
+            + """{"texts":["李志明與陳小華遭起訴。"],"names":["陳小華"]}],"asOf":"2026-12-05"}""", bodies[0]);
     }
 }

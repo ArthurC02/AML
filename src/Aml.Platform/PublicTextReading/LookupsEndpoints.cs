@@ -35,7 +35,7 @@ public static class LookupsEndpoints
             + "coverage, when the read of the index began (indexReadAt) and, left out when judgments were not asked for or no day's have all been collected and read by then, judgments: the days collected (from, through), "
             + "how many judgments of those days could not be read (notRead), whom they name not being found, and which kinds (V civil, M criminal, A administrative, P disciplinary, C constitutional) and "
             + "courts (three letters each, an empty list being every court) are collected: whoever is named only in a judgment of another kind or court was not looked for; persons, each with its "
-            + "document's facts (no text; a judgment's with its judgmentId) and the person as read there (stated values, identifiers with an ID number masked, legal stage with each reader's answer and quote), "
+            + "document's facts (no text; a judgment's with its judgmentId) and the person as read there (stated values, identifiers with an ID number masked, legal stage by the rules with its basis), "
             + "in the order of the documents' ids, which shows nothing of a comparison; leftOut, how many persons of the documents this answer covers "
             + "were not returned because every value stated of them is three or more years from the birth year; and nextPageToken, absent on the last answer. "
             + "A person in doubt is returned: no full name form, a published ID number, nothing stated, an age with no publication day to count from. Without a birth year nobody is "

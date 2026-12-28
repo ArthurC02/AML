@@ -6,7 +6,6 @@ using Aml.Infra.PublicTextReading.Web.Fetch;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Documents;
-using Aml.Services.PublicTextReading.Stages;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -121,7 +120,7 @@ public class CloudDocumentSettingsTests
 
         var (works, noQueue) = Compose(QueueKeys);
         works.AddSingleton<IWebPages>(new FakeWebPages((_, _) => throw new NotSupportedException()));
-        works.AddSingleton<StageModels>().AddSingleton<DocumentReader>().AddSingleton<PageFetcher>().AddSingleton<IFactStore, NoFacts>();
+        works.AddSingleton<DocumentReader>().AddSingleton<PageFetcher>().AddSingleton<IFactStore, NoFacts>();
         works.AddCloudDocumentWork(noQueue!, new BatchOptions());
         using (var host = works.BuildServiceProvider()) Assert.NotNull(host.GetRequiredService<DocumentWork>());
     }

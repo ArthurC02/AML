@@ -17,7 +17,7 @@ public class PlatformReadDocumentTests
         var read = await GetAsync(ReadDocuments.Rich().With("persons/0/profileKey", "\"DJ:99999\""));
 
         var person = Assert.Single(read!.Persons!);
-        Assert.Equal(($"WEB:{Id}-1", "遭起訴", 2, "v1"), (person.ProfileKey.ToString(), person.StageReaders![1].Quote, person.Mentions[0].At, read.Model!.Version));
+        Assert.Equal(($"WEB:{Id}-1", "STAGE_KEYWORD", 2, "v1"), (person.ProfileKey.ToString(), person.StageBasis, person.Mentions[0].At, read.Model!.Version));
     }
 
     [Fact]
@@ -64,14 +64,6 @@ public class PlatformReadDocumentTests
     [InlineData("persons/0/readBy", "\"rule_read\"", "$.document.persons[0].readBy")]
     [InlineData("persons/0/stage", "\"PAROLED\"", "$.document.persons[0].stage.")]
     [InlineData("persons/0/stageBasis", "\"MADE_UP\"", "$.document.persons[0].stageBasis")]
-    [InlineData("persons/0/stageReasonCodes", """["DOCUMENT_STAGE_NOT_READ"]""", "$.document.persons[0].stageReasonCodes[0]")]
-    [InlineData("persons/0/stageReaders/0/reader", null, "$.document.persons[0].stageReaders[0].")]
-    [InlineData("persons/0/stageReaders/0/reader", "\"oracle\"", "$.document.persons[0].stageReaders[0].reader")]
-    [InlineData("persons/0/stageReaders/0/basis", "\"MADE_UP\"", "$.document.persons[0].stageReaders[0].basis")]
-    [InlineData("persons/0/stageReaders/1/quote", "\"遭判刑\"", "$.document.persons[0].stageReaders[1].quote")]
-    [InlineData("persons/0/stageReaders/1/item", "2", "$.document.persons[0].stageReaders[1].item")]
-    [InlineData("persons/0/stageReaders/1/pattern", "\"STAGE_KEYWORD\"", "$.document.persons[0].stageReaders[1].pattern")]
-    [InlineData("persons/0/stageReaders/1/outcome", "\"MADE_UP\"", "$.document.persons[0].stageReaders[1].outcome")]
     [InlineData("persons/0/mentions/0/at", null, "$.document.persons[0].mentions[0].")]
     [InlineData("persons/0/mentions/0/at", "-1", "$.document.persons[0].mentions[0]")]
     [InlineData("persons/0/mentions/0/at", "30", "$.document.persons[0].mentions[0]")]

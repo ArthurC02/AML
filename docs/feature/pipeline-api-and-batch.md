@@ -11,7 +11,7 @@ How a Case is created, analysed, served, batched and stored. What a Case is, and
 ### Version model
 
 - `CaseService` is the only writer of Case state. `currentRevision` is the latest accepted analysis, `effectiveRevision` the effective one; publication has no endpoint.
-- An authorized manual re-analysis is `POST /api/v1/cases/{caseId}/analyses`. The other revisions come from a job: `SEARCH_WEB`, `PIN_CASE_DOCUMENTS` or `LOOK_UP_JUDGMENTS` ([job types](#durable-batch-execution)).
+- An authorized manual re-analysis is `POST /api/v1/cases/{caseId}/analyses`. The other revisions come from a job: `SEARCH_WEB`, `PIN_CASE_DOCUMENTS` or `LOOK_UP_JUDGMENTS` ([job types](#durable-batch-execution)); which source follows a revision: [the Case's workflow](#the-cases-workflow).
 - A revision is the Case's current revision + 1, allocated optimistically: the primary key of `case_analysis` rejects a number another analysis already took. `CaseService` then re-reads the Case, recomputes the number, status and changes, and tries again, at most `CaseService.MaxRevisionAttempts` (3) times before failing (`RevisionConflictException`, `409 REVISION_CONFLICT`, nothing written).
 - A job's re-analysis does not retry this way: it reads the Case before its latest input, so a revision that took its number may carry newer input. Its revision is not written and the job is deferred (`INPUT_SUPERSEDED`), so a lost race neither spends the retry budget nor dead-letters, and the next run reads the new input.
 - A revision and its input files are written in one transaction ([atomic writes](#atomic-writes)). `Case.AcceptAnalysis` writes the Case only while `current_revision` is the revision the change was made from, and the primary key refuses a taken revision number, so a late result never moves it.
@@ -151,6 +151,7 @@ A Case, an alert and a Profile are returned whole by default; `view=summary` lea
 - **Case**: the Case record, the full record of its effective revision (`effective`, left out when there is none) and the link to its revision list.
 - **Case summary** (also returned by `POST /api/v1/cases` and `POST …/analyses`): the Case's ids and status, the effective revision and its time, the case result, a conclusion sentence (`案件結果 <label>（<case result>，revision <n>）：<alerts> 個警示，<label> <k> 個…`, counted by [result label](#result-labels), followed by `；revision <m> 未完成，未取代此結果` when a newer revision is not complete, `newerRevisionIncomplete`) and one line per alert. HIT pairs come first, then the rest by review priority, then alert number; at most 10 are listed and the rest counted in `omitted`, so a HIT is never omitted while a non-HIT line is listed. Without an effective revision the conclusion says why and `revision` links the latest one.
   `judgmentLookup` (status, `complete`, `incomplete`, `coverage`) and `webSearch` (status, `documentsNotRead`) say what the Case's latest [judgment lookup](external-sources.md#the-judgment-lookup-of-a-case) and [grounding search](external-sources.md#grounding-search-source-3) did not check. They are the runs' own, not the effective revision's: a run queued or failed shows, and so does one that wrote no revision.
+  `step` (kind `CASE_STEP`) is the step of the [order of the sources](../domain/screening-and-sources.md#order-of-the-sources) that follows the latest revision; left out when there is none.
 - **Alert** (`view=detail`): the full alert explanation ([explanation contents](#explanation-contents)).
 - **Alert summary**: the Profile, the source condition types that are HIT, the identity decision with its hard conflict or stage 3 row and its reason codes, the pair result and priority, up to 3 decisive pieces of evidence (group, status, strength and code, without the compared values) and `wouldChangeIf`. Decisive is: DOCUMENT for a direct identification MATCH; DATE_OF_BIRTH for a [direct name and birth MATCH](identity-adjudication.md#direct-name-and-birth-match); the strongest support for stage 3 rows 2 to 5; otherwise the conflicts whose code appears in the alert's reason codes, in that order. A rule with no evidence of its own lists none; on row 6 without conflicts the note 「僅前提條件相符」 stands in.
 - **Revision**: the full record of one revision, the explanation and audit view: result, explanation, lineage and data quality. `GET …/revisions` lists every revision with its time, case result, whether it is effective and how many changes it made.
@@ -179,7 +180,7 @@ Every 4xx and 5xx response is an RFC 9457 problem (`application/problem+json`): 
 | `DOCUMENT_NOT_READY` | 409 | `documentIds` names a page still `PENDING` (and none unusable); fix: wait until `GET /api/v1/documents/{documentId}` says `READ` |
 | `REVISION_CONFLICT` | 409 | `POST …/analyses` while other analyses of the Case take its revision number at each attempt ([version model](#version-model)); fix: send the same request again |
 | `NOT_FOUND` | 404 | an unknown case, revision, alert, batch, Profile, page, search or lookup run (or one of another Case), code or schema, or no such route; a search or lookup asked for a Case without an analysis |
-| `SEARCH_NOT_NEEDED` | 409 | a web search for a Case whose pages are still being read, or that came with news, all of it read, and whose latest analysis concluded every pair; nothing queued; fix: ask again once the pages are read; none for a concluded Case |
+| `SEARCH_NOT_NEEDED` | 409 | a web search for a Case that [needs none](external-sources.md#grounding-search-source-3): its pages are still being read, or it came with news and its latest analysis concluded every pair; nothing queued; fix: ask again once the pages are read; none for a concluded Case |
 | `SEARCH_NOT_CONFIGURED` | 501 | a search on a host with no search provider and no `Platform:Url`; nothing queued |
 | `LOOKUP_NOT_CONFIGURED` | 501 | a judgment lookup on a host without `Platform:Url`; nothing queued, and not an answer that no judgment names the customer |
 | `HTTP_ERROR` | other 4xx | e.g. a method the route does not allow |
@@ -364,13 +365,22 @@ A database job table ([decisions: application, persistence and batch](../decisio
 |---|---|---|---|
 | `ANALYZE_CASE` | `POST /api/v1/batches` | subjectRef, triggerEventId, files | Case creation and first analysis, as `POST /api/v1/cases` |
 | `PIN_CASE_DOCUMENTS` | every revision that leaves a page of the Case's URLs still being read or its news not read, in the revision's transaction; `caseId` set from the start | caseId, the page ids | [a Case's URLs](external-sources.md#received-url-source-2) |
+| `ADVANCE_CASE` | every revision whose next step is `LOOK_UP_JUDGMENTS` or `SEARCH_WEB`, in the revision's transaction | caseId, revision | [the Case's workflow](#the-cases-workflow); writes no revision |
 | `FETCH_PAGE` | `POST /api/v1/documents` or the platform's `readUrls` and `searchWeb`, for each page that needs a fetch | documentId, url | [the `FETCH_PAGE` job](external-sources.md#received-url-source-2); completes with no Case |
-| `SEARCH_WEB` | `POST …/searches`, in the transaction that stores the search run | searchId | [grounding search](external-sources.md#grounding-search-source-3) |
-| `LOOK_UP_JUDGMENTS` | `POST …/lookups`, in the transaction that stores the lookup run | lookupId | [the judgment lookup](external-sources.md#the-judgment-lookup-of-a-case) |
+| `SEARCH_WEB` | `ADVANCE_CASE` or `POST …/searches`, in the transaction that stores the search run | searchId | [grounding search](external-sources.md#grounding-search-source-3) |
+| `LOOK_UP_JUDGMENTS` | `ADVANCE_CASE` or `POST …/lookups`, in the transaction that stores the lookup run | lookupId | [the judgment lookup](external-sources.md#the-judgment-lookup-of-a-case) |
 
 Each host runs the job types it has the services for, from its own job table, with the same `JobWorker` and `JobDispatcher` (`Aml.Hosting`): the platform `FETCH_PAGE` only; the bank host the Case's, `FETCH_PAGE` only without `Platform:Url`, `SEARCH_WEB` with a provider or `Platform:Url`, and `LOOK_UP_JUDGMENTS` only with `Platform:Url`. A job of a type the host does not run is dead-lettered at once as `JOB_NOT_ON_THIS_HOST`.
 
 Job statuses: `PENDING`, `RUNNING`, `SUCCEEDED`, `DEAD_LETTER`. A succeeded job has the `caseId` and the `analysisRevision` it wrote itself, none when it wrote none.
+
+### The Case's workflow
+
+The rule, its steps and what ends it: [order of the sources](../domain/screening-and-sources.md#order-of-the-sources). `CaseWorkflowJob.After` gives each revision the one job of its next step, written with it: `PIN_CASE_DOCUMENTS`, `ADVANCE_CASE` or none.
+
+- `ADVANCE_CASE` (`Services/Cases/CaseJobs/CaseAdvanceJob`) does nothing when the Case has a newer revision, whose own job goes on. Otherwise it queues the lookup or the search with its own job id as the run's id, so a repeated attempt starts none twice.
+- A platform that cannot be used at a lookup's last attempt does not hold the Case: the lookup is written as incomplete and the search follows. A lookup or search that ends dead-lettered (refused, timed out) leaves the Case at that step, with its result standing. Nothing starts it again by itself: a [rerun](#controls) or a request (`POST …/lookups`, `POST …/searches`) goes on from there.
+- `CaseWorkflow:Automatic` (default `true`): with `false` the lookup and the search run only on request, and `step` passes both over, as it does a source the host has no configuration for. The Case's pages are read either way.
 
 ### Job handlers
 
@@ -436,7 +446,8 @@ A handler reads its payload inside the attempt with `JobPayload.Read`: one that 
 **Idempotency keys**, unique across the job table:
 
 - `ANALYZE_CASE:{length of triggerEventId}:{triggerEventId}:{subjectRef}` (the length keeps a `:` inside a ref from making two trigger events one key): a repeat is reported as a duplicate, not queued. A dead-lettered job gives its key up to the same item submitted again (user, 2026-12-24): the item is queued as a new job in the new batch, with its own files; the dead job stays `DEAD_LETTER` without key and payload, and a rerun of its batch leaves it. If the Case already has a revision, the new job succeeds naming it, and the files sent are not analysed: they go to `POST …/analyses`.
-- `SEARCH_WEB:{searchId}` and `LOOK_UP_JUDGMENTS:{lookupId}`: the id is random, so two requests are two runs.
+- `ADVANCE_CASE:{caseId}:{revision}`: one a revision.
+- `SEARCH_WEB:{searchId}` and `LOOK_UP_JUDGMENTS:{lookupId}`: a request's id is random, so two requests are two runs; the workflow's is its `ADVANCE_CASE` job's id.
 - `PIN_CASE_DOCUMENTS:{caseId}`: held by the Case's newest one, since a job no longer `PENDING` gives it up; the Case's views find the job by it (`Job.GetByKey`).
 - `FETCH_PAGE:{documentId}:{UTC date}`.
 
@@ -451,7 +462,7 @@ A handler reads its payload inside the attempt with `JobPayload.Read`: one that 
 | `TIMEOUT` | past the deadline | retried |
 | `PLATFORM_UNAVAILABLE` | [which answers count](platform-contract.md#operating-it) | retried, and an `ANALYZE_CASE` writes at its last attempt; a `PIN_CASE_DOCUMENTS` is deferred within the overall wait |
 | `EXCEPTION:<type>` | an unexpected exception | retried; `PlatformRequestRejectedException` and `WebSearchRejectedException` dead-lettered at once |
-| `STAGE_NO_ANSWER` | a missing stage answer, or a missing page judgment answer in a `FETCH_PAGE` | retried; the last attempt writes with the indicator, so it never dead-letters |
+| `STAGE_NO_ANSWER` | a missing stage answer in an analysis; in a `FETCH_PAGE`, a missing page judgment | retried; the last attempt writes with the indicator, so it never dead-letters |
 | `HTTP_STATUS:<n>`, `ROBOTS_UNAVAILABLE`, `UNREACHABLE` | a transient page problem of a `FETCH_PAGE` | retried; the last attempt stores the page `FAILED`, so it never dead-letters |
 | `INPUT_SUPERSEDED` | a job's re-analysis overtaken by a newer revision | deferred |
 | `SEARCH_DOCUMENTS_PENDING`, `CASE_DOCUMENTS_PENDING` | pages still being fetched within the overall wait | deferred |

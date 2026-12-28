@@ -1,8 +1,6 @@
 using System.Net;
 using System.Text.Json;
 using Aml.Core.PublicTextReading.Documents;
-using Aml.Core.PublicTextReading.Stages;
-using Aml.Infra.PublicTextReading.Llm;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Documents;
@@ -47,39 +45,6 @@ public sealed class DocumentRetryTests : FetchedPagesTestBase
         Assert.DoesNotContain(_stub.RequestedUrls, u => u.Host == "169.254.169.254");
         var item = Assert.Single((await Batches(_clock).GetAsync((await documents.StoredAsync(queued.DocumentId, ct)).BatchId!, ct))!.Items);
         Assert.Equal((JobStatus.Succeeded, 1), (item.Status, item.AttemptCount));
-    }
-
-    [Fact]
-    public async Task A_missing_stage_answer_is_retried_and_the_last_attempt_stores_the_reading_with_the_indicator()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var documents = Documents(new FakeStageReader("classifier", LegalStage.Indicted), new FakeStageReader("llm", stage: null));
-        var queued = (await documents.SubmittedDocumentAsync(Url, transient: false, ct));
-        var worker = Worker(documents, maxAttempts: 2);
-
-        await worker.RunOnceAsync(ct);
-        Assert.Equal("STAGE_NO_ANSWER", Assert.Single((await Batches(_clock).GetAsync((await documents.StoredAsync(queued.DocumentId, ct)).BatchId!, ct))!.Items).ErrorCode);
-        Assert.Equal(DocumentStatus.Pending, (await documents.GetAsync(queued.DocumentId, ct))!.Status);
-
-        await worker.RunOnceAsync(ct);
-        var wang = Assert.Single((await documents.GetAsync(queued.DocumentId, ct))!.Persons!);
-        Assert.Equal((LegalStage.Unknown, "STAGE_READER_NO_ANSWER"), (wang.Stage, Assert.Single(wang.StageReasonCodes)));
-    }
-
-    [Fact]
-    public async Task A_cancellation_during_a_model_call_starts_no_further_call_and_stores_nothing()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var server = new HeldServer(cts);
-        using var http = new HttpClient(server) { BaseAddress = new Uri("http://ollama.test:11434") };
-        var documents = Documents(new LlmStageReader(new LlmChat(http, "gemma4"), FakeStageReader.LlmLimits));
-        var queued = await documents.StoredAsync((await documents.SubmitOneAsync(Url, transient: false, ct)).DocumentId, ct);
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            documents.FetchAsync(new PageJob(queued.Record.DocumentId, Url), queued.JobId!, lastAttempt: true, () => Task.CompletedTask, cts.Token));
-
-        Assert.Equal((1, DocumentStatus.Pending), (server.Calls, (await documents.GetAsync(queued.Record.DocumentId, ct))!.Status));
     }
 
     [Theory]

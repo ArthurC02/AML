@@ -126,8 +126,8 @@ public class SearchedTextTests
     {
         const string text = "被告張后華（45歲）遭起訴。被告張後華（30歲）遭羈押。被告王志傑遭起訴。被告王志杰遭羈押。被告張文華遭起訴。被告张文华遭羈押。";
         var model = new FakeNewsModel(new Dictionary<string, string> { ["張後華"] = "PER-Suspect" }, ("張後華", "羈押", "Detention", .9f));
-        var found = DocumentReadings.Find(new(DocumentId.Of("https://example.test/a"), text), model);
-        Assert.Equal(["張后華:45", "張後華:30", "王志傑:", "王志杰:", "張文華,张文华:"], found.Read(found.News).Persons.Select(p => $"{string.Join(",", p.Forms)}:{p.StatedAge}"));
+        var found = DocumentReadings.Read(new(DocumentId.Of("https://example.test/a"), text), model);
+        Assert.Equal(["張后華:45", "張後華:30", "王志傑:", "王志杰:", "張文華,张文华:"], found.Persons.Select(p => $"{string.Join(",", p.Forms)}:{p.StatedAge}"));
         Assert.Equal(["張后華", "張後華"], found.Model!.Entities.Select(e => e.Name).Order(StringComparer.Ordinal));
     }
 

@@ -6,7 +6,6 @@ using Aml.Infra.PublicTextReading.Web;
 using Aml.Infra.PublicTextReading.Web.Fetch;
 using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
-using Aml.Services.Ports;
 using Dapper;
 
 namespace Aml.Tests;
@@ -33,8 +32,7 @@ public abstract class FetchedPagesTestBase : ServiceTestBase
 
     protected void Serve(string url, HttpStatusCode status, string html) => _web[url] = (status, "text/html", Encoding.UTF8.GetBytes(html));
 
-    protected LocalDocuments Documents(params IStageReader[] stageReaders) =>
-        new(_documents, new WebPages(_fetcher).FetchAsync, _clock, stageReaders: stageReaders);
+    protected LocalDocuments Documents() => new(_documents, new WebPages(_fetcher).FetchAsync, _clock);
 
     protected LocalDocuments Judged(IPageJudge judge) =>
         new(_documents, new WebPages(_fetcher).FetchAsync, _clock, pageJudge: judge,

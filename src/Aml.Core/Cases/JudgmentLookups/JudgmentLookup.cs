@@ -5,7 +5,7 @@ using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.Cases.JudgmentLookups;
 
-public enum JudgmentLookupGap { SubjectKindNotSupported, NameNotSent }
+public enum JudgmentLookupGap { SubjectKindNotSupported, NameNotSent, PlatformNotAnswering }
 
 public sealed record LookedUpJudgment(
     [property: Description("裁判書的識別碼（法院自己的 id）")] JudgmentId JudgmentId,

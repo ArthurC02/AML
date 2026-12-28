@@ -1,7 +1,7 @@
 using Aml.Core.PublicTextReading.Ages;
 using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.NamedPersons;
-using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.PublicTextReading.Stages.Rules;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Ids;
@@ -13,17 +13,15 @@ public sealed record FoundPerson(string Name, IReadOnlyList<DocumentMention> Spa
 {
     internal const int MaxOccurrences = 1000;
 
-    internal PersonNews News(string text) => new([text], Spans.Select(m => text.Substring(m.At, m.Length)).Distinct(StringComparer.Ordinal));
-
-    internal DocumentPerson Read(ProfileKey key, PersonNews news)
+    internal DocumentPerson Read(ProfileKey key, string text)
     {
-        var (text, forms) = (news.Texts[0], news.Names);
-        var ((stage, basis), codes, readers) = NewsStages.Read(news);
+        string[] forms = [.. Spans.Select(m => text.Substring(m.At, m.Length)).Distinct(StringComparer.Ordinal)];
+        var (stage, basis) = LegalStageReading.FromNews(text, forms);
         return new DocumentPerson(key, Name, forms, Roles, Party, Spans,
             [.. Identifiers.Select(id => new DocumentIdentifier(id.Kind, id.Text, id.Number, Locate(text, id.Text)))],
             StatedAges.FindStatedAge(text, forms),
             [.. Stated(NewsIdentifierKind.BirthDate).Select(NewsBirthDates.Parse).OfType<PartialDate>().Distinct()],
-            StatedGender(), stage, basis, readers, codes, Events, ReadBy);
+            StatedGender(), stage, basis, Events, ReadBy);
     }
 
     private Gender? StatedGender() =>

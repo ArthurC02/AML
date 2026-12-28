@@ -23,6 +23,6 @@ internal sealed class StageModelCalls(IStageReader model, BudgetedCalls calls, C
             return embedding.Embed(inputs, ct);
         }
 
-        Task<SecondLookReply?> Ask(SecondLookQuestion question) => calls.SpendAsync(limit => readAsync(question, limit, ct));
+        Task<SecondLookReply?> Ask(SecondLookQuestion question) => readAsync(question, calls.NextLimit(), ct);
     }
 }

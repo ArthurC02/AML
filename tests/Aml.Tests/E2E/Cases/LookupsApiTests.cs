@@ -21,7 +21,7 @@ public sealed class LookupsApiTests(ApiHost api) : IClassFixture<ApiHost>
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static HttpResponseMessage? Collected(HttpRequestMessage request) => request.RequestUri!.AbsolutePath switch
+    internal static HttpResponseMessage? Collected(HttpRequestMessage request) => request.RequestUri!.AbsolutePath switch
     {
         "/v1/lookups" => Answer("application/json", Json(new LookupPersonsResponse(1, true, [], FakeJudgmentLookup.Covered,
             [new(Judgment with { Text = null, Persons = null, OtherEvents = null }, Judgment.Persons![0])], 0))),

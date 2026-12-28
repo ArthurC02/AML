@@ -1,3 +1,4 @@
+using Aml.Core.Cases.State;
 using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
@@ -14,7 +15,7 @@ internal static class TestCases
     public static CaseService Service(ICaseStore cases, TimeProvider clock, params IStageReader[] readers) => Service(cases, clock, Reading(clock, null, readers));
 
     public static CaseService Service(ICaseStore cases, TimeProvider clock, CaseReading reading) =>
-        new(cases, clock, TestDates.Taipei, new ProfileLineage(FakeProfileExports.AsIs, "test"), reading);
+        new(cases, clock, TestDates.Taipei, new ProfileLineage(FakeProfileExports.AsIs, "test"), reading, CaseWorkflow.OnRequestOnly);
 
     public static CaseReading Reading(TimeProvider clock, INewsModel? newsModel = null, params IStageReader[] readers) =>
         Reading(new InProcessNewsStageReadings(new(readers, clock)), newsModel);

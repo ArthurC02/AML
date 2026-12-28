@@ -105,10 +105,9 @@ public class SimplifiedTextTests
     public void A_document_keeps_its_text_and_every_writing_of_a_person()
     {
         const string text = "被告张文华涉嫌诈欺。張文華遭起诉。";
-        var found = DocumentReadings.Find(new(DocumentId.Of("https://example.test/a"), text), null);
-        var person = Assert.Single(found.Read(found.News).Persons);
-        Assert.Equal((text, text, "张文华", "张文华,張文華", LegalStage.Indicted),
-            (found.Document.Text, found.News[0].Texts[0], person.Name, string.Join(",", person.Forms), person.Stage));
+        var person = Assert.Single(DocumentReadings.Read(new(DocumentId.Of("https://example.test/a"), text), null).Persons);
+        Assert.Equal(("张文华", "张文华,張文華", LegalStage.Indicted), (person.Name, string.Join(",", person.Forms), person.Stage));
+        Assert.Equal(["张文华", "張文華"], person.Mentions.Select(m => text.Substring(m.At, m.Length)));
     }
 
     [Fact]

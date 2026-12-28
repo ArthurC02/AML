@@ -67,7 +67,7 @@ So a technology's or vendor's name appears only in its adapter and at the compos
 
 ### List data that leaves with a Case
 
-- Beside the two exits, list data that came with a Case leaves in two places: the news attached to a candidate Profile, with that Profile's names, sent to the platform to be read there (user, 2026-12-05); and before it the [source URLs](screening-and-sources.md#attached-urls) of the candidates that carry adverse news, sent alone, without a name (user, 2026-12-27).
+- Beside the two exits, list data that came with a Case leaves in two places: the news attached to a candidate Profile, with that Profile's names, sent to the platform to be read there (user, 2026-12-05); and before it the [source URLs](screening-and-sources.md#attached-urls) of the candidates that carry adverse news, sent alone, without a name (user, 2026-12-27), but for those the list data alone [excludes](screening-and-sources.md#order-of-the-sources).
 - It is the list vendor's public text and the list's names, no customer field.
 - A candidate is in the Case because its name is like the customer's, so the request shows the platform which list persons the bank is looking at, as a grounding search shows the name.
 - The platform stores nothing of such a request that ties it to a Case.
@@ -75,7 +75,7 @@ So a technology's or vendor's name appears only in its adapter and at the compos
 One request per analysis carries exactly:
 
 - per list Profile with an alert and attached news: its news texts, the text of each page read from its source URLs included, its names, each text's publication date (a plain date, public metadata of the item), and whether the Profile is read for its digests only;
-- per other pinned page, every person of the page with a readable name, in the page's order: the page's text, the names the platform itself read for that person, and the page's publication date;
+- per other pinned page, every person of the page with a readable name, in the page's order: the page's text, the names the platform itself read for that person, the page's publication date, and whether the page is read for its digests only, which it is exactly when it is a court judgment;
 - once per request, the analysis date (a plain date, the day the analysis runs).
 
 What is sent and what it shows:
@@ -83,6 +83,7 @@ What is sent and what it shows:
 - The list Profiles with an alert and news are the candidates the bank's own vendor screening returned for the customer, with the news the vendor attached.
 - A Profile the list search alone found carries no attached text, so it is sent only with a page read from its source URLs.
 - Every other pinned page is asked, whether or not anyone on it resembled the customer: the page items are a function of the Case's pinned pages and its Profiles' URLs alone, so neither which page, nor which person, nor which firm resembled the customer leaves.
+- What is not asked follows from the Case's decisions: the source URLs of a candidate the list data excludes are left out, and a lookup or a search is made only while a pair is REVIEW. The platform is told neither the reason nor the Case's list, so an absent question names nobody to it.
 - A firm a page names is compared with the customer inside the bank, from the page's judgment, and nothing is asked of the platform for it.
 - The bank picks the digests of the persons with an alert from the answer itself and does not use the rest.
 - Which pages a Case pins is known to the platform anyway: it keeps them and serves them by id.
@@ -123,6 +124,6 @@ What is sent and what it shows:
 ### Models that read for the bank
 
 - A call to the language model that reads attached news carries only the news text and the Profile's names: never a customer or related-party field, nothing the customer side supplied.
-- The page judgment is given a page's text alone, a received page's and a found page's alike.
+- The page judgment is given a page's text alone, a received page's and a found page's alike; a court judgment's text is not given to it.
 - What the language model is given is public data, so it may be a hosted model outside the bank ([the ruling](../decisions.md#licences)). The first two rules hold there as anywhere.
 - Of the search service's answer, only the cited sources are used, never its generated text.

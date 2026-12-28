@@ -16,9 +16,9 @@ internal static class NewsDocumentsEndpointWords
         + "With Platform:Url set the public-data platform fetches, reads and keeps the pages (their jobs run there; all URLs of the request in one call), "
         + "and a platform that cannot be reached or does not answer in time is 503 PLATFORM_UNAVAILABLE.";
 
-    public const string Stored = "Each person is read by the rules of the news digest, and by the news models and stage models when configured: "
-        + "profileKey (WEB:<documentId>-<n>), name and the forms written, roles, party, every mention's offset in the text, and the legal stage with its basis (and each stage reader when models vote). "
-        + "view=summary (default) leaves out the text, the identifiers written next to a name, the stated age, birth dates and gender, the events and the readers' quotes; "
+    public const string Stored = "Each person is read by the rules of the news digest, and by the news models when configured: "
+        + "profileKey (WEB:<documentId>-<n>), name and the forms written, roles, party, every mention's offset in the text, and the legal stage by the rules with its basis (the stage models vote when a Case is analysed with the page). "
+        + "view=summary (default) leaves out the text, the identifiers written next to a name, the stated age, birth dates and gender, and the events; "
         + "view=full adds them, each identifier and event with its offset. A page decides nothing: it is not matched against anyone here. "
         + "A problem is a DOCUMENT_PROBLEM code in /api/v1/codes, or, for a FAILED page whose FETCH_PAGE job was dead-lettered, that job's JOB_ERROR code "
         + "(TIMEOUT, EXCEPTION:<type>, LEASE_EXPIRED, RELEASE_LIMIT, INVALID_PAYLOAD, JOB_NOT_ON_THIS_HOST). "

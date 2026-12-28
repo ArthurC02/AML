@@ -7,15 +7,22 @@ using Aml.Services.Ports;
 
 namespace Aml.Services.Cases;
 
-[method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected: the store of the Case and one for each kind of work on it")]
-public sealed class StoredCases(ICaseStore store, IJobStore jobs, IJudgmentLookupStore lookups, ISearchStore searches)
+[method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected: the store of the Case, one for each kind of work on it, and the workflow")]
+public sealed class StoredCases(ICaseStore store, IJobStore jobs, IJudgmentLookupStore lookups, ISearchStore searches, CaseWorkflow workflow)
 {
     public async Task<CaseSummary?> GetSummaryAsync(CaseId caseId, CancellationToken ct)
     {
         var lookup = await lookups.LatestAsync(caseId, ct).ConfigureAwait(false);
         var search = await searches.LatestAsync(caseId, ct).ConfigureAwait(false);
-        return await GetDetailAsync(caseId, ct).ConfigureAwait(false) is { } d
-            ? CaseViews.Summary(d.Case, d.Effective) with { DocumentPinning = d.DocumentPinning, JudgmentLookup = LatestLookupState.Of(lookup), WebSearch = LatestSearchState.Of(search) } : null;
+        if (await GetDetailAsync(caseId, ct).ConfigureAwait(false) is not { } d) return null;
+        var latest = await store.GetAnalysisAsync(caseId, d.Case.CurrentRevision, ct).ConfigureAwait(false);
+        return CaseViews.Summary(d.Case, d.Effective) with
+        {
+            DocumentPinning = d.DocumentPinning,
+            JudgmentLookup = LatestLookupState.Of(lookup),
+            WebSearch = LatestSearchState.Of(search),
+            Step = latest is null ? null : workflow.StepAfter(latest),
+        };
     }
 
     public async Task<CaseDetail?> GetDetailAsync(CaseId caseId, CancellationToken ct)

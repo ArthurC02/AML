@@ -169,7 +169,7 @@ Settle(r, s) ==
 New(r, s) ==
   LET b == w[r][s].basis IN
   {<<p, r>> : p \in w[r][s].pinned \ Held(b)}
-    \cup (IF w[r][s].unread # revs[b].unread \/ (Announces /\ intent[r].basis = b) THEN {<<Said, r>>} ELSE {})
+    \cup (IF w[r][s].unread # revs[b].unread \/ (\A f \in revs[b].files : f[1] # Said) \/ (Announces /\ intent[r].basis = b) THEN {<<Said, r>>} ELSE {})
 
 Written(r, s) ==
   /\ At(r, s, "written")

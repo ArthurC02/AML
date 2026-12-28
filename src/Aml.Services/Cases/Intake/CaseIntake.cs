@@ -24,7 +24,7 @@ public sealed class CaseIntake(CaseInputGathering gathering, IPublicDocuments do
 
     private async Task<GatheredInput> WithNewsAsync(GatheredCase gathered, CaseUpload upload, CaseId? reanalysed, CancellationToken ct)
     {
-        var urls = upload.Urls.With(gathered.Input.ProfileNewsUrls()) with { NotAnswered = NotPinned(upload.DocumentIds, gathered.Sent.Keys) };
+        var urls = upload.Urls.With(gathering.NewsUrlsToRead(gathered.Input)) with { NotAnswered = NotPinned(upload.DocumentIds, gathered.Sent.Keys) };
         var received = (await caseDocuments.ReceiveAsync([urls], reanalysed, ct).ConfigureAwait(false))[0];
         return (received.Count == 0 ? gathered : gathering.With(gathered.Sent, received)).ToStore();
     }
@@ -55,7 +55,7 @@ public sealed class CaseIntake(CaseInputGathering gathering, IPublicDocuments do
             searched.Add(await gathering.SearchedAsync(item.With(pages) with { PageUrls = null }, ct).ConfigureAwait(false));
         }
         var received = await caseDocuments.ReceiveAsync([.. urls.Zip(searched, (named, item) =>
-            named.With(gathering.ProfileNewsUrls(item)) with { NotAnswered = NotPinned(item.DocumentIds, item.Files.Keys) })], null, ct).ConfigureAwait(false);
+            named.With(gathering.NewsUrlsToRead(item)) with { NotAnswered = NotPinned(item.DocumentIds, item.Files.Keys) })], null, ct).ConfigureAwait(false);
         List<BatchItemRequest> gathered = [.. searched.Zip(received, (item, files) => files.Count == 0 ? item : item.With(files))];
         return (await batches.SubmitAsync(batchId => CaseAnalysisJob.Jobs(batchId, gathered), ct).ConfigureAwait(false), null);
     }

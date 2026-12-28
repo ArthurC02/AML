@@ -17,34 +17,39 @@ public static class CaseAnalyzer
         var (listed, notEvaluated) = ListAlerts(input);
         var documents = Screen(input);
         ScreenedPair Pair(SourceProfile profile, params IReadOnlyList<NewsItem> news) => new(input.Subject, profile, news, asOf);
+        NewsStageReading Read(DocumentPerson person, string text) => stageReadings.GetValueOrDefault(person.ProfileKey.ToString()) ?? person.ReadByTheRules(text);
         List<RaisedAlert> raised =
         [
             .. listed.Select(a => new RaisedAlert(Pair(a.Listed.Profile, a.News), a.Conditions(stageReadings, asOf), a.Rows)),
-            .. DocumentAlerts(input, documents).Select(x => new RaisedAlert(Pair(x.Profile, x.News), SourceConditions.FromDocument(x.Person, x.Profile, AmlRelevanceStated.Read(x.News.Text, x.Profile.Names)))),
+            .. DocumentAlerts(input, documents).Select(x => new RaisedAlert(Pair(x.Profile, x.News), SourceConditions.FromDocument(x.Person, x.Profile, Read(x.Person, x.News.Text)))),
             .. FirmAlerts(input, documents).Select(x => new RaisedAlert(Pair(x.Profile), SourceConditions.FromPageJudgment(x.Record.PageJudgment!))),
         ];
         return new CaseAnalysis(raised.ConvertAll(alert => alert.Decide(rules)), notEvaluated, input.ImportedDecisions, documents, input.Retrieved?.Candidates, input.DocumentOutcomes(), input.UnreadCandidateRows,
             input.JudgmentLookup, input.LatestSearch);
     }
 
-    public static IReadOnlyList<NewsStageRequest> StageReadingRequests(CaseInput input) =>
+    public static IReadOnlyList<NewsStageRequest> StageReadingRequests(CaseInput input) => [.. ListStageRequests(input), .. DocumentRequests(input).Where(r => !r.DigestOnly)];
+
+    private static IReadOnlyList<NewsStageRequest> ListStageRequests(CaseInput input) =>
         [.. ListAlerts(input).Alerts.DistinctBy(alert => alert.ProfileId).Where(alert => alert.News.Count > 0 && SourceConditions.TakesNewsReading(alert.Listed))
             .Select(alert => new NewsStageRequest(alert.ProfileId.Value, [.. alert.News.Select(n => n.Text)], alert.Listed.Profile.Names, [.. alert.News.Select(n => n.PublishedOn)]))];
 
     public static IReadOnlyList<NewsStageRequest> NewsReadingRequests(CaseInput input)
     {
-        var staged = StageReadingRequests(input);
+        var staged = ListStageRequests(input);
         var asked = staged.Select(r => r.ReadingKey).ToHashSet(StringComparer.Ordinal);
         var lists = ListAlerts(input).Alerts.Select(alert => alert.Listed.Profile)
             .SelectMany(p => new[] { (Key: CaseNews.ReadingKey(p), News: input.EvidenceNewsOf(p.ProfileKey), p.Names), (Key: CaseNews.NotNamingKey(p), News: input.NewsNotNaming(p.ProfileKey), p.Names) })
             .Where(x => x.News.Count > 0 && asked.Add(x.Key))
             .Select(x => new NewsStageRequest(x.Key, [.. x.News.Select(n => n.Text)], x.Names, [.. x.News.Select(n => n.PublishedOn)], DigestOnly: true)).ToList();
-        var documents = (input.ScreenedDocuments() ?? [])
-            .SelectMany(document => (document.Persons ?? []).Select(person => (Person: person, News: DocumentCandidates.News(document), DocumentCandidates.Profile(person).Names)))
-            .Where(x => x.Names.Count > 0 && asked.Add(x.Person.ProfileKey.ToString()))
-            .Select(x => new NewsStageRequest(x.Person.ProfileKey.ToString(), [x.News.Text], x.Names, [x.News.PublishedOn], DigestOnly: true));
-        return [.. staged, .. lists, .. documents];
+        return [.. staged, .. lists, .. DocumentRequests(input)];
     }
+
+    private static IEnumerable<NewsStageRequest> DocumentRequests(CaseInput input) =>
+        (input.ScreenedDocuments() ?? []).DistinctBy(document => document.DocumentId)
+            .SelectMany(document => (document.Persons ?? []).Select(person => (Document: document, Person: person, News: DocumentCandidates.News(document), DocumentCandidates.Profile(person).Names)))
+            .Where(x => x.Names.Count > 0)
+            .Select(x => new NewsStageRequest(x.Person.ProfileKey.ToString(), [x.News.Text], x.Names, [x.News.PublishedOn], DigestOnly: x.Document.JudgmentId is not null));
 
     public static IReadOnlyList<SourceProfile> AlertProfiles(CaseInput input)
     {

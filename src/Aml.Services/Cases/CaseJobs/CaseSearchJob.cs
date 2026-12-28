@@ -21,7 +21,7 @@ internal sealed record SearchWrite(SettledSearch Settled, SearchWriteIntent? Ear
         var earlierMayWrite = Earlier?.BasisRevision == Basis.Case.CurrentRevision;
         foreach (var document in Settled.Pinned.Where(p => !Basis.Files.ContainsKey(DocumentSnapshots.FileName(p.DocumentId)) && !HeldAsItIs(p)))
             updated[DocumentSnapshots.FoundFileName(document.DocumentId)] = DocumentSnapshots.Write(document, SearchId);
-        if (earlierMayWrite || (CaseFiles.LatestSearch.In(Basis.Files)?.DocumentsNotRead ?? 0) != notRead)
+        if (earlierMayWrite || CaseFiles.LatestSearch.In(Basis.Files)?.DocumentsNotRead != notRead)
             updated[CaseFiles.LatestSearch.FileName] = CaseFiles.LatestSearch.Write(new LatestSearch(SearchId, notRead));
         return updated;
     }
@@ -48,7 +48,7 @@ public sealed class CaseSearchJob(SearchService searches, ISearchStore store, He
     {
         if (await reanalysis.AnalyzedCaseAsync(caseId, ct).ConfigureAwait(false) is not { } analysed) return null;
         if (await reanalysis.NeedsNoSearchAsync(analysed, ct).ConfigureAwait(false)) throw new SearchNotNeededException(caseId);
-        return await searches.QueueAsync(caseId, ct).ConfigureAwait(false);
+        return await searches.QueueAsync(new(Guid.NewGuid().ToString()), caseId, ct).ConfigureAwait(false);
     }
 
     public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)

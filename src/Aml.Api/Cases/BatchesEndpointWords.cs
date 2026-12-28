@@ -6,7 +6,7 @@ internal static class BatchesEndpointWords
 
     public const string SubmitDescription =
         "Each item has subjectRef, triggerEventId and files (file name → text content) and optional documentIds, pageUrls and searchList, the same inputs as POST /api/v1/cases; "
-        + "the list search runs at submission, every item's pageUrls and the source URLs of its adverse-news Profiles are submitted at submission in one call (of the pageUrls,a URL that breaks "
+        + "the list search runs at submission, every item's pageUrls and the source URLs POST /api/v1/cases reads are submitted at submission in one call (of the pageUrls, a URL that breaks "
         + "a rule, or more than 500 for one item, refuses the whole batch with 400 INVALID_REQUEST, errors[] naming the item, the URL's index and the rule), each page already READ pinned into "
         + "the item and those still being read pinned later by the Case's PIN_CASE_DOCUMENTS job, and each named page is taken as stored at submission (DOCUMENT_NOT_READY 409 while one is "
         + "PENDING, DOCUMENT_UNUSABLE 400 for an unknown, REFUSED or FAILED one, each for the whole batch). "

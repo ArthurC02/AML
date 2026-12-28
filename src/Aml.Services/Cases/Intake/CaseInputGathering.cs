@@ -1,5 +1,6 @@
 using System.Text;
 using Aml.Core.Cases;
+using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Services.Cases.CaseJobs;
 using Aml.Services.PartiesAndLists;
@@ -19,7 +20,8 @@ public sealed record GatheredCase(IReadOnlyDictionary<string, SentFile> Sent, Ca
     public GatheredInput ToStore() => new(Input, Sent.ToDictionary(f => f.Key, f => f.Value.Text));
 }
 
-public sealed class CaseInputGathering(IPublicDocuments documents, ListService lists, ICaseInputFiles caseFiles)
+[method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected: the documents, the lists, the files, and the day and the rules the list is read by")]
+public sealed class CaseInputGathering(IPublicDocuments documents, ListService lists, ICaseInputFiles caseFiles, TimeProvider clock, TimeZoneInfo timeZone, IdentityRules rules)
 {
     public async Task<(GatheredCase? Gathered, DocumentsRefused? Refused)> GatherAsync(CaseUpload upload, CancellationToken ct)
     {
@@ -49,5 +51,8 @@ public sealed class CaseInputGathering(IPublicDocuments documents, ListService l
         return searched;
     }
 
-    public IReadOnlyList<string> ProfileNewsUrls(BatchItemRequest item) => caseFiles.ReadOrNull(item.Files)?.ProfileNewsUrls() ?? [];
+    public IReadOnlyList<string> NewsUrlsToRead(BatchItemRequest item) => caseFiles.ReadOrNull(item.Files) is { } input ? NewsUrlsToRead(input) : [];
+
+    public IReadOnlyList<string> NewsUrlsToRead(CaseInput input) =>
+        input.NewsUrlsToRead(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), timeZone).DateTime), rules);
 }

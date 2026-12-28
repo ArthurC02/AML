@@ -23,7 +23,7 @@ public sealed class CaseIntakeTests : ServiceTestBase
         var pending = DocumentId.Of(pendingUrl).ToString();
         var unknown = new string('0', 64);
         var caseDocuments = new CaseDocumentsService(_cases, new(_cases, _caseService, new TxtCaseReader()), documents, new CaseDocumentsOptions(), _clock);
-        var intake = new CaseIntake(new CaseInputGathering(documents, _listService, new TxtCaseReader()), documents, caseDocuments, _caseService, _storedCases, new BatchService(_jobs, _clock));
+        var intake = new CaseIntake(Gathering(documents), documents, caseDocuments, _caseService, _storedCases, new BatchService(_jobs, _clock));
         BatchItemRequest[] items =
         [
             new("s-1", "e-1", ListSearchFiles.Case("張文華"), [pending], PageUrls: [urlOfItem]),

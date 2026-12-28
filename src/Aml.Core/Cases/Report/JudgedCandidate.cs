@@ -4,6 +4,7 @@ using Aml.Core.Cases.Explanation;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Ids;
 using static Aml.Core.Cases.Report.CandidateWords;
 using static Aml.Core.Cases.Explanation.SummarySentences;
@@ -15,12 +16,14 @@ internal sealed class JudgedCandidate
 {
     private readonly AlertExplanation _explained;
     private readonly IReadOnlyList<EvidenceGroup> _missingOfCustomer;
+    private readonly SourceProfile _profile;
     private readonly bool _isEntity;
 
     public JudgedCandidate(AlertExplanation explained, CaseAnalysis analysis)
     {
         var alert = analysis.Alerts[explained.AlertNumber - 1];
         (_explained, _missingOfCustomer, _isEntity) = (explained, alert.Identity.MissingKeyFields ?? [], !alert.Profile.IsPersonRecord);
+        _profile = alert.Profile;
         LeavesNothingToReview = alert.LeavesNothingToReview();
         Fields = [.. explained.Comparison.Select((row, i) => new ComparedField(row, CandidateWords.Fields[i], Side) { OfAnEntity = _isEntity })];
     }
@@ -47,8 +50,12 @@ internal sealed class JudgedCandidate
 
     public IEnumerable<string> Supporting() => _explained.Support.Select(evidence => CodeCatalog.Name(evidence.Group));
 
-    public IEnumerable<string> Against() => _explained is { Conflicts.Count: 0, IdentityDecision: IdentityDecision.NoMatch } ? [Reason(_explained.ReasonCodes[0])!]
-        : _explained.Conflicts.Select(evidence => CodeCatalog.Name(evidence.Group));
+    public IEnumerable<string> Against()
+    {
+        if (_explained.Conflicts.Count > 0) return _explained.Conflicts.Select(evidence => CodeCatalog.Name(evidence.Group));
+        var stated = _explained.IdentityDecision == IdentityDecision.NoMatch ? _explained.ReasonCodes.Take(1) : Fields.SelectMany(field => field.DifferencesFromTheNews);
+        return stated.Select(Reason).OfType<string>();
+    }
 
     public string Grounds() => Result == ScreeningAssessment.NotApplicable ? WhoeverItIs(ConditionsJudged()) : JoinParts([Identity + Because(IdentityReasons()), ConditionsJudged()]);
 
@@ -81,7 +88,12 @@ internal sealed class JudgedCandidate
     private string ListMaterial()
     {
         IEnumerable<string> notes = _explained.Sources.Any(source => source.Id == NewsItem.NotesSourceId(Key)) ? [CandidateWords.ProfileNotes] : [];
-        return ListData(Key.ToString(), Join(_explained.SourceCategories), Join([.. Fields.Where(field => field.Listed is not null).Select(field => field.Name), .. notes]));
+        var data = ListData(Key.ToString(), Join(_explained.SourceCategories), Join([.. Fields.Where(field => field.Listed is not null).Select(field => field.Name), .. notes]));
+        IReadOnlyList<PartialDate> dated = _profile.DateOfDeath is { } day ? [day] : [];
+        var deaths = _profile.DeathDateCandidates ?? dated;
+        string[] died = deaths.Count > 0 || _profile.Deceased == true ? [Died(deaths)] : [];
+        string[] status = _profile.IsRecordedAsActive ? [] : [NotActive(_profile.RecordStatus!)];
+        return JoinParts([data, .. died, .. status]);
     }
 
     private string Decided() => DecidedBy(Decisive() is { Length: > 0 } evidence ? evidence : Reason(_explained.ReasonCodes[0])!, Identity);

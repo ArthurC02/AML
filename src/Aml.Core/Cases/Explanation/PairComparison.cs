@@ -21,6 +21,14 @@ internal sealed class PairComparison(ScreenedPair kept, IReadOnlyDictionary<Evid
     private static readonly ComparisonStatus[] MostTellingFirst =
         [ComparisonStatus.Exact, ComparisonStatus.Partial, ComparisonStatus.Conflict, ComparisonStatus.Uncertain, ComparisonStatus.ProfileMissing, ComparisonStatus.SubjectMissing];
 
+    private static readonly Dictionary<string, (string Own, string Listed)> FieldsRead = new()
+    {
+        [ComparisonWords.Country] = (FieldLabels.Nationality, FieldLabels.Citizenship),
+        [ComparisonWords.Age] = (FieldLabels.SubjectBirthDate, FieldLabels.ProfileBirthDate),
+        [ComparisonWords.Gender] = (FieldLabels.Gender, FieldLabels.Gender),
+        [ComparisonWords.Identifier] = (FieldLabels.IdentificationNumber, FieldLabels.IdentificationNumber),
+    };
+
     private readonly ScreenedSubject _subject = kept.Subject;
     private readonly SourceProfile _profile = kept.Profile;
 
@@ -34,7 +42,18 @@ internal sealed class PairComparison(ScreenedPair kept, IReadOnlyDictionary<Evid
 
     private IEnumerable<string> FieldsThatAre(params ComparisonStatus[] statuses) => Rows.Where(r => statuses.Contains(r.Status)).Select(r => r.Field);
 
-    private List<ComparisonRow> AllRows() =>
+    private List<ComparisonRow> AllRows() => [.. ComparedRows().Select(WithUnread)];
+
+    private ComparisonRow WithUnread(ComparisonRow row)
+    {
+        if (!FieldsRead.TryGetValue(row.Field, out var read)) return row;
+        var findings = (row.SubjectValue is null ? _subject.Findings.Where(f => f.Place?.StartsWith(read.Own, StringComparison.Ordinal) == true) : [])
+            .Concat(row.ProfileValue is null ? _profile.Findings.Where(f => f.Place == read.Listed) : []);
+        var unread = findings.Select(f => f.Code).Intersect(Findings.NotReadable).ToList();
+        return unread.Count == 0 ? row : row with { Difference = JoinParts(new[] { row.Difference }.OfType<string>().Concat(unread)) };
+    }
+
+    private ComparisonRow[] ComparedRows() =>
     [
         .. NameRows(),
         CountryRow(),

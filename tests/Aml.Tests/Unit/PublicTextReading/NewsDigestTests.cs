@@ -98,6 +98,13 @@ public class NewsDigestTests
         Assert.Equal("報導中未讀到偵查、起訴、判決等事件。", d.Summary[^1]);
     }
 
+    [Theory]
+    [InlineData("有期徒刑6月")]
+    [InlineData("有期徒刑2年")]
+    [InlineData("有期徒刑3年6月")]
+    public void A_penalty_is_read_in_years_in_months_or_in_both(string penalty) =>
+        Assert.Equal(penalty, Assert.Single(Digest($"王大明因詐欺遭法院判處{penalty}。").Events, e => e.Type == NewsEventType.Conviction).Penalty);
+
     [Fact]
     public void A_conviction_carries_its_penalty_and_a_pronoun_shows_nobody()
     {

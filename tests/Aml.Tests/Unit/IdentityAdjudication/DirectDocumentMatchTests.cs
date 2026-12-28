@@ -23,7 +23,7 @@ public class DirectDocumentMatchTests
 
     private static readonly ScreenedSubject Holder = Customer("張文華", "Chang Wen-Hua") with { Identification = Passport };
     private static readonly SourceProfile Held = Listed("張文華", "Chang Wen-Hua") with { Identifications = [Passport] };
-    private static readonly PartyIdentification Certificate = new("TW_RESIDENT_CERTIFICATE", "A800000001");
+    private static readonly PartyIdentification Certificate = new("TW_RESIDENT_CERTIFICATE", "A800000014");
 
     public static TheoryData<string, ScreenedSubject, SourceProfile, EvidenceGroup?, string?> Matching() => new()
     {

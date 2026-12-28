@@ -22,7 +22,7 @@ public sealed class CaseWorkflowApiTests(ApiHost api) : IClassFixture<ApiHost>
         var files = ListSearchFiles.Case(Name, tableRows: ["7001"]);
         files[ListSearchFiles.FileName("7001")] = ListSearchFiles.Profile("7001", [Name], [], dob: listBirthDate);
         var caseId = await client.PostAsJsonAsync("/api/v1/cases", new { subjectRef = "s-flow", triggerEventId = "e-" + listBirthDate, files }, Ct).CreatedIdAsync();
-        return await client.UntilAsync($"/api/v1/cases/{caseId}?view=summary", s => s.At("step") is "DECIDED" or "LEFT_TO_REVIEWER");
+        return await client.UntilAsync($"/api/v1/cases/{caseId}?view=summary", s => s.At("step") is "DECIDED" || (s.At("step") is "LEFT_TO_REVIEWER" && s.At("webSearch/status") is "COMPLETED"));
     }
 
     private WebApplicationFactory<Program> Bank(HttpMessageInvoker platform) =>

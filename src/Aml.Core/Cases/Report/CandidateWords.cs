@@ -3,6 +3,7 @@ using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Core.SharedKernel.Normalization.Identifications;
 using static Aml.Core.Cases.Explanation.SummarySentences;
@@ -39,6 +40,8 @@ internal static class CandidateWords
     {
         [EvidenceDetails.NotComparable] = "證件類型或發證國不同",
         [EvidenceDetails.NotComparableCrossScript] = "雙方姓名使用不同文字",
+        [Findings.VariantCharacters] = "簡繁或異體字",
+        [ReasonCodes.SourceQualityDowngrade] = "資料互相矛盾或有疑慮，不自動認定",
         [EvidenceDetails.SoftDifference] = "地址不完全相同，僅供參考",
         [EvidenceDetails.SameAddressNoPeriod] = "地址相同，但沒有居住期間可核對",
         [EvidenceDetails.DifferentOrganization] = "任職機構不同，僅供參考",
@@ -76,6 +79,10 @@ internal static class CandidateWords
 
     public static string ListLacks(string item) => NotListed + item;
 
+    public const string ListUnread = "名單有記載但無法判讀，視同未記載；請看名單原文";
+
+    public static string Unread(string whose, string item) => $"{whose}所載{item}無法判讀，視同未記載";
+
     public const string NotOfOneKind = "雙方所載內容不同類或不完整，不能對照";
 
     public static string Identity(IdentityDecision decision, bool entity) => decision switch
@@ -102,6 +109,10 @@ internal static class CandidateWords
     public static string CustomerData(string side, IEnumerable<string> fields) => $"本行{side}資料：{OrMissing(Join(fields))}";
 
     public static string ListData(string key, string categories, string fields) => $"名單記錄 {key}{(categories.Length > 0 ? InBrackets(categories) : "")}：{OrMissing(fields)}";
+
+    public static string Died(IReadOnlyList<PartialDate> on) => on.Count > 0 ? $"名單記載此人已於 {string.Join(" 或 ", on)} 死亡，請核對客戶是否在世及所附新聞的日期" : "名單記載此人已故（未載死亡日期），請核對客戶是否在世";
+
+    public static string NotActive(string status) => $"名單記錄的狀態為「{status}」，請向名單供應商確認是否仍有效";
 
     public const string ProfileNotes = "名單附註";
 

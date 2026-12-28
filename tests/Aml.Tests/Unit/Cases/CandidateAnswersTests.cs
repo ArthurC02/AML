@@ -69,6 +69,21 @@ public class CandidateAnswersTests
     }
 
     [Fact]
+    public void A_recorded_death_and_an_inactive_record_are_shown_with_the_list_data()
+    {
+        string? ListData(SourceProfile listed) => Page(Input(Customer(), listed)).Said("P33")!.Split("、性別")[^1];
+
+        Assert.Equal("。", ListData(Listed(1) with { Deceased = false, RecordStatus = "Active" }));
+        Assert.Equal("；名單記載此人已於 2010-01 死亡，請核對客戶是否在世及所附新聞的日期。", ListData(Listed(1) with { DateOfDeath = new PartialDate(2010, 1) }));
+        Assert.Equal("；名單記載此人已於 2010-01 或 2012 死亡，請核對客戶是否在世及所附新聞的日期。", ListData(Listed(1) with { DeathDateCandidates = [new PartialDate(2010, 1), new PartialDate(2012)] }));
+        Assert.Equal("；名單記載此人已故（未載死亡日期），請核對客戶是否在世；名單記錄的狀態為「Inactive」，請向名單供應商確認是否仍有效。", ListData(Listed(1) with { Deceased = true, RecordStatus = "Inactive" }));
+    }
+
+    [Fact]
+    public void What_the_news_states_against_the_person_is_evidence_against_in_the_whole_Case() => Assert.Equal(
+        "有指向不是同一人的證據：疑似名單 1（新聞所載性別不符）。", Report(ScreenedPair.Input(Customer(), Listed(1), News("張文華（女）涉嫌詐欺，遭檢方起訴。"))).Overall.Said("P40"));
+
+    [Fact]
     public void A_review_without_a_leaning_says_its_gap_and_what_would_change_it()
     {
         var page = Page(Input(Customer(), Listed(1)));

@@ -91,6 +91,10 @@ public class ReviewNewsAnswersTests
     [InlineData("檢方起訴張文華，指他持假扣押命令詐得500萬元。", "詐得500萬元")]
     [InlineData("檢方起訴張文華，指他詐騙3名被害人500萬元、挪用公款20萬元。", "詐騙3名被害人500萬元、挪用公款20萬元")]
     [InlineData("检方起诉张文华，指他诈骗500万元。", "诈骗500万元")]
+    [InlineData("檢方起訴張文華，指他詐得新台幣800萬。", "詐得新台幣800萬")]
+    [InlineData("檢方起訴張文華，指他詐得800萬人民幣。", "詐得800萬人民幣")]
+    [InlineData("檢方起訴張文華，指他詐得1億2千萬元。", "詐得1億2千萬元")]
+    [InlineData("檢方起訴張文華，指他詐騙800萬人。", null)]
     public void A_sum_gained_is_quoted_and_a_seized_one_is_left_to_its_event(string text, string? gained)
     {
         var parties = Answered(text)["P13"]!;

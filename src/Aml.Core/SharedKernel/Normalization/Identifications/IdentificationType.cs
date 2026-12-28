@@ -24,5 +24,7 @@ internal readonly record struct IdentificationType
 
     internal bool IsNationalId => Code == NationalId;
 
-    internal bool IsPersonUnique => Code is NationalId or Passport or ResidentCertificate;
+    internal bool IsResidentCertificate => Code == ResidentCertificate;
+
+    internal bool IsPersonUnique => IsNationalId || IsResidentCertificate || Code == Passport;
 }

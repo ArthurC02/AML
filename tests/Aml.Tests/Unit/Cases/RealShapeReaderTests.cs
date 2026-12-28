@@ -111,6 +111,32 @@ public class RealShapeReaderTests
         Assert.Equal((decision, country is null ? ComparisonStatus.SubjectMissing : ComparisonStatus.Exact), (identity.Decision, identity.Evidence[EvidenceGroup.Document].Status));
     }
 
+    [Theory]
+    [InlineData("國民身分證", "-", "National ID No.", "Taiwan", IdentityDecision.Match)]
+    [InlineData("身份證", "[TW] Taiwan", "身分證統一編號", "Taiwan", IdentityDecision.Match)]
+    [InlineData("身分證", "[CN] China", "身分證", "China", IdentityDecision.Review)]
+    [InlineData("National ID", "-", "National ID", "Taiwan", IdentityDecision.Review)]
+    [InlineData("身分證", "-", "身分證", "-", IdentityDecision.Review)]
+    public void The_usual_names_of_the_national_ID_are_one_type_unless_another_country_issued_it(string own, string issued, string listed, string country, IdentityDecision decision)
+    {
+        var customer = Customer().Replace("A223456788", "A223456781", StringComparison.Ordinal).Replace("身分證統一編號", own, StringComparison.Ordinal).Replace("[TW] Taiwan", issued, StringComparison.Ordinal);
+        var input = Read(Profile() + $"身分證明:\n編號\t類型\t號碼\t國家\n1\t{listed}\tA223456781\t{country}\n", customer);
+
+        Assert.Equal(decision, IdentityDecisionPolicy.Decide(input.Subject, input.Profiles[new(Pid)]).Decision);
+    }
+
+    [Theory]
+    [InlineData("03-Feb-1955", "", "1955-02-03（71 歲）", "FULL_DOB_CONFLICT")]
+    [InlineData("Feb 1955", "", "1955-02（71 歲）", "DOB_CONFLICT")]
+    [InlineData("03/02/1955", "UNPARSEABLE:Date of Birth", null, "UNPARSEABLE")]
+    public void A_listed_birth_date_is_compared_or_said_to_be_unread(string written, string finding, string? shown, string difference)
+    {
+        var input = Read(Profile() + Dates + $"1\tDate of Birth\t{written}\n");
+        var row = ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Alerts[0].Comparison.Single(r => r.Field == "年齡（出生日期）");
+
+        Assert.Equal((finding, shown, difference), (FindingsOf(input.Profiles[new(Pid)].Findings, "Date of Birth"), row.ProfileValue, row.Difference));
+    }
+
     [Fact]
     public void The_explanation_discloses_a_date_excluded_at_analysis_time()
     {

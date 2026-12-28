@@ -10,6 +10,8 @@ public static class OrganisationNameWords
 
     public static readonly IReadOnlyList<string> LegalForms = ["股份有限公司", "有限公司", "無限公司", "兩合公司", "有限合夥", "公司"];
 
+    public static readonly IReadOnlyList<string> ShortForms = ["(股)公司", "（股）公司"];
+
     public static readonly IReadOnlyList<string> LatinLegalFormWords =
     [
         "CO", "COMPANY", "LTD", "LIMITED", "INC", "INCORPORATED", "CORP", "CORPORATION", "LLC", "PLC", "LLP", "LP", "GMBH", "AG", "SA", "ASA", "AB", "AS",
@@ -40,8 +42,10 @@ public static class OrganisationNames
     public static string? Stem(string name)
     {
         if (Key(name) is null) return null;
-        return Key(WithoutLatinLegalForms(name)) is { } key ? WithoutLegalForm(WithoutBranch(key)) : null;
+        return Key(WithoutLatinLegalForms(WithFullForm(name))) is { } key ? WithoutLegalForm(WithoutBranch(key)) : null;
     }
+
+    private static string WithFullForm(string name) => OrganisationNameWords.ShortForms.Aggregate(name, (text, shortened) => text.Replace(shortened, OrganisationNameWords.LegalForms[0], StringComparison.Ordinal));
 
     private static string WithoutLatinLegalForms(string name)
     {

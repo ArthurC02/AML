@@ -21,8 +21,9 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
     private const string LeadingZeroRocDate = @"(?<roc>0[0-9]{2})/(?<m>[0-9]{1,2})/(?<d>[0-9]{1,2})(?![0-9])";
     private const string CompactDate = @"(?<y>[0-9]{4})(?<m>[0-9]{2})(?<d>[0-9]{2})(?![0-9])";
     private const string YearOnly = @"(?<y>[0-9]{4})(?![0-9年])";
-    private const string DayMonthYear = @"(?<d>[0-9]{1,2})\s+(?<mon>[A-Za-z]{3,9}\.?)\s+(?<y>[0-9]{4})(?![0-9])";
+    private const string DayMonthYear = @"(?<d>[0-9]{1,2})(?:\s+|[-/])(?<mon>[A-Za-z]{3,9}\.?)(?:\s+|[-/])(?<y>[0-9]{4})(?![0-9])";
     private const string MonthDayYear = @"(?<mon>[A-Za-z]{3,9}\.?)\s+(?<d>[0-9]{1,2}),?\s+(?<y>[0-9]{4})(?![0-9])";
+    private const string MonthYear = @"(?<mon>[A-Za-z]{3,9}\.?)(?:\s+|[-/])(?<y>[0-9]{4})(?![0-9])";
     private const string ClockTail = @":[0-5][0-9](?::[0-5][0-9](?:\.[0-9]+)?)?";
     private const string Clock12 = @"(?:0?[1-9]|1[0-2])" + ClockTail;
     private const string Clock24 = @"(?:[01]?[0-9]|2[0-3])" + ClockTail;
@@ -151,7 +152,7 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
     }
 
     [GeneratedRegex(@"\G(?:" + RocDate + "|" + WesternCjkDate + "|" + NumericDate + "|" + LeadingZeroRocDate + "|" + CompactDate + "|" + YearOnly + "|" + DayMonthYear
-        + "|" + MonthDayYear + ")" + Time + @"\s*")]
+        + "|" + MonthDayYear + "|" + MonthYear + ")" + Time + @"\s*")]
     private static partial Regex OneDate();
 
     [GeneratedRegex(@"\G[/,;、|]\s*")]

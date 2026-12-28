@@ -1,9 +1,11 @@
 using System.Text.RegularExpressions;
+using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.Normalization.Addresses;
+using Aml.Core.SharedKernel.Normalization.Identifications;
 using Aml.Core.SharedKernel.Normalization.NameForms;
 using Aml.Infra.PartiesAndLists.Txt;
 using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
@@ -56,12 +58,10 @@ internal static partial class SubjectFields
         return result;
     }
 
-    internal static string? IdentificationType(string? raw, string? partyType = null) => raw switch
+    internal static PartyIdentification? Identification(Func<string, ExportField> field, string? partyType = null)
     {
-        "身分證統一編號" => "TW_NATIONAL_ID",
-        "居留證" => "TW_RESIDENT_CERTIFICATE",
-        "護照" => "PASSPORT",
-        _ when ScreenedSubject.IsRegistrationNumber(partyType, raw) => ExportField.RegistrationNumberType,
-        _ => raw,
-    };
+        var (written, issued) = (field("證件種類").Value, field("發照地").ReadIssuingCountry());
+        var type = ScreenedSubject.IsRegistrationNumber(partyType, written) ? ExportField.RegistrationNumberType : IdentificationNumbers.PersonTypeOfLabel(written, issued.Code) ?? written;
+        return field("證件號碼").ReadIdentification(type, issued, written);
+    }
 }

@@ -287,7 +287,7 @@ What a digest is, and that it decides nothing: [case and explanation: the news d
     - `ID_NUMBER` is in `number`, masked as everywhere else, never in `text`. An item holding an ID number is read only as one, so the number never reaches `text`.
     - `RESIDENCE`: a city or county, or an address opening with one, after 住 or 設籍 or alone; not 住院治療 or 前往臺北市.
     - `EMPLOYER`: a company, bank, office or association, alone or with the job there (某公司負責人); not a clause about one.
-  - Where they are read:
+  - Where they are read (a name inside a reporter's byline, 〔記者張文華／臺北報導〕, gives none: the job there is the reporter's):
     - every item of a bracket right after the name, up to its end or the sentence's, within 200 characters and 12 items: 王大明（男，民國70年1月1日生，身分證統一編號：…，住…）
     - after a comma or a space right after the name, the items that are identifiers by themselves, until the first that is not, an occupation or employer, or a bracket: 王大明，男，45歲，涉嫌… and a judgment's 被告 王大明 男 45歲 (王大明，男，司機 gives the gender only: a bare job word after a comma may open the next clause); one of the 56 ethnic groups among them (男，汉族，1969年11月生) is passed over, not another 族 (李氏家族, 上班族), and beside one a two-digit year without 民國 is not read (80年5月20日生 is 1980 on the mainland)
     - a judgment's party lines: the lines right after the name's own line (at most three, the name's line at most 60 characters long), as long as each opens with an ID number or with a residence after 住, 居, 設籍 or 戶籍 (身分證統一編號：…, then 住屏東縣○○鄉○○路1號; a published judgment masks parts of an address with ○). A bare place on its own line is a heading and is not read; an empty line or another party's line ends the reading
@@ -366,7 +366,7 @@ What a digest is, and that it decides nothing: [case and explanation: the news d
       - the number of a person's own victims reads as another person (詐騙30人300萬元 gives nothing)
       - bail money in other words than those above is not read (交保，並繳交十萬元)
   - A comma between digits (1,000萬元) ends no clause, here and in the stage rules.
-  - The penalty (徒刑, 拘役, 緩刑, 併科罰金, 易科罰金, 褫奪公權; of the mainland 並處罰金, 剝奪政治權利, 並處沒收個人財產, and 死刑緩期二年執行 as one penalty, never as 死刑) is read for convictions only. The requested penalty (求刑, 求處) is read for indictments only, as the term asked, also when it is asked of each defendant (具體求刑8年 and 求刑各8年 both give 8年). A sentencing request is never a sentence, so 求處有期徒刑10年 is left out of the penalty.
+  - The penalty (徒刑 in years, years and months, or months alone, 拘役, 緩刑, 併科罰金, 易科罰金, 褫奪公權; of the mainland 並處罰金, 剝奪政治權利, 並處沒收個人財產, and 死刑緩期二年執行 as one penalty, never as 死刑) is read for convictions only. The requested penalty (求刑, 求處) is read for indictments only, as the term asked, also when it is asked of each defendant (具體求刑8年 and 求刑各8年 both give 8年). A sentencing request is never a sentence, so 求處有期徒刑10年 is left out of the penalty.
   - 可上訴, 得上訴, 可提起上訴 and 得抗告 say a ruling can still be appealed and give no appeal event; 不得上訴 stays a `NEGATED` appeal.
   - `final` is set for a stated judgment or non-indictment whose sentence says 判決確定, 定讞, 全案確定 or 確定在案, and not 可上訴, 未定讞 or 未確定.
   - The offences found are mapped to risk categories (`offenceCategories`), after the FATF designated categories and 洗錢防制法 第 3 條: 內線交易 → MARKET_ABUSE, 地下匯兌 → FINANCIAL_CRIME, 背信 → BREACH_OF_TRUST, 恐嚇取財 → EXTORTION, and so on; 公共危險, 賭博, 傷害, 恐嚇 and 妨害自由 have none.

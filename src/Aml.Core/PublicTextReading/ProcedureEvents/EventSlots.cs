@@ -10,8 +10,12 @@ internal sealed partial record EventSlots(string? Date, PartialDate? DateValue, 
 {
     public const int MaxText = 2000;
     private const int MaxDates = 10;
-    private const char AmountUnit = '元';
-    private const string Sum = @"(?:逾|超過|近|約|高達|上看)?(?:新[台臺]幣|台幣|NT\$|美金|美元|人民幣|港幣|日圓)?[\d,.一二三四五六七八九十兩百千]+[多餘余]?[萬億]*[多餘余]?(?:美元|元)";
+    private const string CurrencyMarks = "元幣圓金$";
+    private const string Currency = @"(?:新[台臺]幣|台幣|NT\$|美金|美元|人民幣|港幣|日圓|歐元)";
+    private const string Digits = @"[\d,.一二三四五六七八九十兩百千]+";
+    private const string Counted = $"(?:{Digits}[萬億]+){{0,2}}{Digits}[多餘余]?";
+    private const string Sum = $"(?:逾|超過|近|約|高達|上看)?(?:{Currency}?{Counted}[萬億]*[多餘余]?(?:{Currency}|元)|{Currency}{Counted}[萬億]+)";
+    private const string Term = @"(?:[\d一二三四五六七八九十兩]+年(?:[\d一二三四五六七八九十兩]+個?月)?|[\d一二三四五六七八九十兩]+個?月)";
     private const string PlaceName = @"(?:呼和浩特|[\p{IsCJKUnifiedIdeographs}-[由在經被向對將及和與的是於从從日月省市縣區]]{2,3})";
     private const string MainlandPlace = $"(?:(?:內蒙古|廣西壯族|寧夏回族|新疆維吾爾|西藏)自治區|{PlaceName}[省市縣區州])(?:{PlaceName}[市縣區])?";
 
@@ -31,7 +35,7 @@ internal sealed partial record EventSlots(string? Date, PartialDate? DateValue, 
     }
 
     public static string? Amount(WrittenText whole) =>
-        Head(whole) is var head && head.Read.Contains(AmountUnit) && AmountPattern().Match(head.Read) is { Success: true } found ? head.Cut(found) : null;
+        Head(whole) is var head && head.Read.AsSpan().IndexOfAny(CurrencyMarks) >= 0 && AmountPattern().Match(head.Read) is { Success: true } found ? head.Cut(found) : null;
 
     public static IEnumerable<string> Gains(WrittenText whole) => Head(whole) is var head ? GainPattern().Matches(head.Read).Select(head.Cut) : [];
 
@@ -61,10 +65,10 @@ internal sealed partial record EventSlots(string? Date, PartialDate? DateValue, 
     [GeneratedRegex("(?:(?<!(?:沒收|追徵|追繳|(?<!假)扣押|查扣)[^，,。；;、]{0,6})(?:詐得|騙得|騙取|騙走|詐騙|詐取|詐貸|吸金|侵占|挪用|掏空|獲利)(?!所得)|(?<!(?:沒收|追徵|追繳|扣押|查扣)[^，,。；;、]{0,20})(?:不法|犯罪|詐騙|詐欺)所得)[^，,。；;、！？\n]{0,12}?" + Sum)]
     private static partial Regex GainPattern();
 
-    [GeneratedRegex(@"有期徒刑[\d一二三四五六七八九十兩]+年(?:[\d一二三四五六七八九十兩]+個?月)?|(?:判處|判刑|獲刑)(?<years>[\d一二三四五六七八九十兩]+年(?:[\d一二三四五六七八九十兩]+個?月)?)|無期徒刑|死刑(?:[，,；、（(]?緩期[二兩2]年(?:執行)?)?|死緩|拘役[\d一二三四五六七八九十兩]+日|緩刑[\d一二三四五六七八九十兩]+年|(?:剝奪政治權利|並處沒收個人(?:全部|部分)?財產)(?:終身|[\d一二三四五六七八九十兩]+年|人民幣[\d,.一二三四五六七八九十兩百千萬億]+元)?|(?:併科|並處)罰金(?:新[台臺]幣|人民幣)?[\d,.一二三四五六七八九十兩百千萬億]+元|得易科罰金|易科罰金|褫奪公權[\d一二三四五六七八九十兩]+年", RegexOptions.NonBacktracking)]
+    [GeneratedRegex("有期徒刑" + Term + "|(?:判處|判刑|獲刑)(?<years>" + Term + @")|無期徒刑|死刑(?:[，,；、（(]?緩期[二兩2]年(?:執行)?)?|死緩|拘役[\d一二三四五六七八九十兩]+日|緩刑[\d一二三四五六七八九十兩]+年|(?:剝奪政治權利|並處沒收個人(?:全部|部分)?財產)(?:終身|[\d一二三四五六七八九十兩]+年|人民幣[\d,.一二三四五六七八九十兩百千萬億]+元)?|(?:併科|並處)罰金(?:新[台臺]幣|人民幣)?[\d,.一二三四五六七八九十兩百千萬億]+元|得易科罰金|易科罰金|褫奪公權[\d一二三四五六七八九十兩]+年", RegexOptions.NonBacktracking)]
     private static partial Regex PenaltyPattern();
 
-    [GeneratedRegex(@"(?:具體)?求(?:刑|處)各?(?:有期徒刑)?各?(?<years>[\d一二三四五六七八九十兩]+年(?:[\d一二三四五六七八九十兩]+個?月)?)|求處無期徒刑|求處死刑", RegexOptions.NonBacktracking)]
+    [GeneratedRegex("(?:具體)?求(?:刑|處)各?(?:有期徒刑)?各?(?<years>" + Term + ")|求處無期徒刑|求處死刑", RegexOptions.NonBacktracking)]
     private static partial Regex RequestedPenaltyPattern();
 
     [GeneratedRegex("判決確定|定讞|全案確定|確定在案")]

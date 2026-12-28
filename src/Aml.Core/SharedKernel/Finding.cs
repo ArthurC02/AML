@@ -45,4 +45,6 @@ public static class Findings
     public const string NotesTruncated = FieldTruncated + ":ProfileNotes";
     public const string NotesUnparseable = Unparseable + ":ProfileNotes";
     public const string ModelRead = "MODEL_READ";
+
+    internal static readonly string[] NotReadable = [Unparseable, Ambiguous];
 }

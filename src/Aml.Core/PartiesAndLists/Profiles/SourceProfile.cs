@@ -35,7 +35,14 @@ public sealed record SourceProfile(
 {
     private static readonly HashSet<string> OrganisationRecordTypes = new(StringComparer.OrdinalIgnoreCase) { "Entity", "Organization", "Organisation", "Company" };
 
+    private const string ActiveStatus = "Active";
+
     public IReadOnlyList<PartialDate>? DeathDateCandidates { get; init; }
+
+    [Description("名單記錄的狀態（狀態），依原文；只供人員查看，不參與判斷")]
+    public string? RecordStatus { get; init; }
+
+    internal bool IsRecordedAsActive => RecordStatus is null || RecordStatus.Equals(ActiveStatus, StringComparison.OrdinalIgnoreCase);
 
     [Description("官方名單有多列時，第一列以外的各列；名單條件取最嚴重的一列")]
     public IReadOnlyList<OfficialListEntry>? FurtherOfficialLists { get; init; }

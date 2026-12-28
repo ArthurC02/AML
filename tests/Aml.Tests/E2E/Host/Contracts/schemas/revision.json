@@ -666,6 +666,13 @@
                     ],
                     "default": null
                   },
+                  "recordStatus": {
+                    "description": "名單記錄的狀態（狀態），依原文；只供人員查看，不參與判斷",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "furtherOfficialLists": {
                     "description": "官方名單有多列時，第一列以外的各列；名單條件取最嚴重的一列",
                     "type": [

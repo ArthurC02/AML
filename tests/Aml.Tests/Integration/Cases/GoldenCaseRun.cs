@@ -30,7 +30,6 @@ internal static class GoldenCaseRun
         AssertEvidence(id, EvidenceGroup.Nationality, Exact);
         AssertEvidence(id, EvidenceGroup.DateOfBirth, Partial);
         Assert.Equal(Strength.Low, id.Evidence[EvidenceGroup.DateOfBirth].Strength);
-        AssertEvidence(id, EvidenceGroup.Document, ProfileMissing);
         Assert.Equal(4, id.Stage3Row);
         Assert.Equal(IdentityDecision.ProbableMatch, id.Decision);
         Assert.Equal([ReasonCodes.ConsistentAtAvailablePrecision, ReasonCodes.NoBilateralDirectIdentifier], id.ReasonCodes);

@@ -107,9 +107,11 @@ The rules by which the system decides whether a screened subject and a candidate
 - An identification is comparable only by its type, its issuing country or authority, and its number together.
 - A number is comparable only when it is a real number: not a placeholder (one character or one digit repeated, a plain ascending or descending run of digits), not masked, not a date or a label, and at least four letters or digits.
 - A Taiwan national ID is a real number only with its format and check digit; a registration number only with at least one digit.
+- A Taiwan resident certificate number is a real number only with the format and check digit of either generation (user, 2026-12-28): one letter, 8 or 9 and eight digits since 2021-01-02; before, two letters, the second A to D, and eight digits.
 - A number that is not real is missing for comparison, even when its written form is kept.
 - An identification's type must not be a placeholder.
 - A Taiwan identification type without an issuing country is Taiwan's, unless the country was read as ambiguous.
+- A Profile's identification is of a Taiwan type by its Chinese or English name (身分證, 居留證, National ID) only where its country says Taiwan; the customer's own 證件種類 also where 發照地 is blank.
 - The types issued to one natural person are the national ID, the passport and the resident certificate; an entity identification type never identifies a natural person.
 - For a person, the same number under any other type (a household card, a membership number, a type kept as written) is LOW support and never UNIQUE, so never a direct match; a different number under such a type is still an identification conflict.
 - A related party's registration number has the issuing country its own record names, read strictly, never presumed.

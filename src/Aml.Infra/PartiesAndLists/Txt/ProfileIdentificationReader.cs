@@ -17,7 +17,7 @@ internal static class ProfileIdentificationReader
             {
                 var country = new ExportField("發照地", r[3], tables.Findings).ReadIssuingCountry();
                 tables.Findings.AddRange(MissingFieldFindings([("證件號碼", true, r[2]), ("證件種類", true, r[1]), ("發照地", true, r[3])]));
-                var type = IdentificationNumbers.BankTypeOfProfileLabel(r[1], ofTaiwan: country.Code == CountryCode.Taiwan);
+                var type = IdentificationNumbers.BankTypeOfProfileLabel(r[1], country.Code);
                 return new ExportField("證件號碼", r[2], tables.Findings).ReadIdentification(type, country, SourceValues.NullIfPlaceholder(r[1]));
             })
             .OfType<PartyIdentification>().ToList();

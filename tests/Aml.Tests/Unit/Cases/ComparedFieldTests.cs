@@ -13,7 +13,7 @@ public class ComparedFieldTests
 
     [Theory]
     [InlineData(Name, "張文華", "張文華", ComparisonStatus.Exact, null, "張文華，與本行客戶資料一致")]
-    [InlineData(Name, "張文華", "章文華", ComparisonStatus.Exact, "VARIANT_CHARACTERS；NAME_ORDER_VARIANT", "與本行客戶資料一致（異體字、姓名順序不同）：客戶 張文華；名單 章文華")]
+    [InlineData(Name, "張文華", "章文華", ComparisonStatus.Exact, "VARIANT_CHARACTERS；NAME_ORDER_VARIANT", "與本行客戶資料一致（簡繁或異體字、姓名順序不同）：客戶 張文華；名單 章文華")]
     [InlineData("英文姓名（含拼音／順序）", "CHANG WEN-HUA", "Chang Wen-hua", ComparisonStatus.Exact, null, "Chang Wen-hua，與本行客戶資料一致")]
     [InlineData(Name, "張文華", "張文", ComparisonStatus.Partial, "NOT_IDENTICAL_AFTER_NORMALIZATION（Jaro-Winkler 0.91，Levenshtein 1，SIMILAR）", "不相同：客戶 張文華；名單 張文")]
     [InlineData("英文姓名（含拼音／順序）", "Chang Wen-hua", "Zhang Wenhua", ComparisonStatus.Partial, "ROMANIZATION_VARIANT", "部分一致（拼音系統差異）：客戶 Chang Wen-hua；名單 Zhang Wenhua")]
@@ -23,6 +23,9 @@ public class ComparedFieldTests
     [InlineData(Age, "1980（45～46 歲）", null, ComparisonStatus.ProfileMissing, "AGE_DIFFERENCE_AT_REPORT", "不一致：名單未記載年齡（報導年齡不符）")]
     [InlineData(Age, "1980（45～46 歲）", null, ComparisonStatus.ProfileMissing, "NEWS_BIRTH_DATE_AGREES；AGE_DIFFERENCE_AT_REPORT", "無法比對：名單未記載年齡（新聞所載出生日期相符、報導年齡不符）")]
     [InlineData(Age, null, null, ComparisonStatus.SubjectMissing, null, "無法比對：本行客戶資料與名單都未記載年齡")]
+    [InlineData(Age, "1980（45～46 歲）", null, ComparisonStatus.ProfileMissing, "UNPARSEABLE", "無法比對：名單所載年齡無法判讀，視同未記載")]
+    [InlineData(Gender, null, "女", ComparisonStatus.SubjectMissing, "UNPARSEABLE", "無法比對：本行客戶資料所載性別無法判讀，視同未記載")]
+    [InlineData("國籍／所在地國家", null, null, ComparisonStatus.SubjectMissing, "AMBIGUOUS", "無法比對：本行客戶資料或名單所載國籍／所在地國家無法判讀，視同未記載")]
     [InlineData(Age, "1980-05-20（46 歲）", "1970-03-05（56 歲）", ComparisonStatus.Conflict, "FULL_DOB_CONFLICT", "不一致（完整出生日期相差逾兩年）：客戶 1980-05-20（46 歲）；名單 1970-03-05（56 歲）")]
     [InlineData(Age, "1980-05-20（46 歲）", "1980（45～46 歲）", ComparisonStatus.Partial, "BIRTH_YEAR_MATCH_FULL_DATE_NOT_COMPARABLE", "部分一致（出生年相符，完整日期無法比對）：客戶 1980-05-20（46 歲）；名單 1980（45～46 歲）")]
     [InlineData("國籍／所在地國家", "TW；所在地 VN、CN", "KY", ComparisonStatus.Conflict, null, "不一致：客戶 台灣；所在地 越南、中國；名單 Cayman Islands")]

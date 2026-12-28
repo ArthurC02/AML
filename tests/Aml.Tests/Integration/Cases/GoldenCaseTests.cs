@@ -97,6 +97,7 @@ public class GoldenCaseTests
         AssertConsistentAtTheBirthYear(id);
         Assert.Equal(ReasonCodes.BirthYearMatchFullDateNotComparable, id.Evidence[EvidenceGroup.DateOfBirth].Detail);
         AssertEvidence(id, EvidenceGroup.Address, Uncertain);
+        AssertEvidence(id, EvidenceGroup.Document, SubjectMissing);
         Assert.Equal(ScreeningAssessment.Review, alert.PairResult);
     }
 
@@ -118,6 +119,7 @@ public class GoldenCaseTests
         AssertConsistentAtTheBirthYear(id);
         AssertEvidence(id, EvidenceGroup.Employment, ProfileMissing);
         AssertEvidence(id, EvidenceGroup.Address, ProfileMissing);
+        AssertEvidence(id, EvidenceGroup.Document, ProfileMissing);
         Assert.Equal(ScreeningAssessment.Review, alert.PairResult);
 
         Assert.Contains(input.ImportedDecisions, d => d.Value == "確認後符合" && !d.IndependentlyVerified);

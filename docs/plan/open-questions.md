@@ -65,6 +65,7 @@ Questions that need a decision of the bank or the user. When one is answered, th
 
 ## Case and execution
 
+- How does the bank score a Case whose data does not suffice: 待審核 or 不符合? The report keeps 待審核 until the bank answers (user, 2026-12-28); concluding NO_MATCH on missing data was measured and rejected ([decisions](../decisions.md#identity-and-identification)).
 - What are batch volume, latency and retry expectations?
 - Mass download of personal data in Case reports: every report holds identifying data and leaves the system as a file, and one account pulling many is how personal data leaks in bulk. Today the endpoint has an instance-wide concurrency limit, a log entry and the `aml.reports` counter, but no per-user limit and no record of who downloaded. Once authentication is wired: limit each user; record the user in the log; alert on unusual counts; and decide whether the report needs its own permission ([Case report](../feature/pipeline-api-and-batch.md#case-report)). Deferred by the business owner on 2026-11-07.
 

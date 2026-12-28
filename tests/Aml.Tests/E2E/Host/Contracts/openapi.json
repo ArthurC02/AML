@@ -7945,6 +7945,13 @@
               }
             ]
           },
+          "recordStatus": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "名單記錄的狀態（狀態），依原文；只供人員查看，不參與判斷"
+          },
           "furtherOfficialLists": {
             "type": [
               "null",

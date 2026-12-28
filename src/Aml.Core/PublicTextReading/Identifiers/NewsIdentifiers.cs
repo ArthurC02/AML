@@ -35,7 +35,8 @@ public static partial class NewsIdentifiers
 
         internal List<NewsIdentifier> Read(List<string> forms, IEnumerable<string> among)
         {
-            var mentions = SearchedNameForms.Mentions(text, among).ToHashSet();
+            var bylines = NewsNames.Bylines(text);
+            var mentions = SearchedNameForms.Mentions(text, among).Where(m => !bylines.Exists(b => b.At <= m.Start && m.End <= b.At + b.Length)).ToHashSet();
             foreach (var form in forms.Take(MaxForms)) ReadForm(form, mentions);
             return found.Items;
         }

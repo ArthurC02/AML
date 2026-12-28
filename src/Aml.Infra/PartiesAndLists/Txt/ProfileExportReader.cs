@@ -101,6 +101,7 @@ public sealed class ProfileExportReader : IProfileExports
         {
             Gender = gender,
             RecordType = scalars.GetValueOrDefault("記錄類型", "Person"),
+            RecordStatus = SourceValues.NullIfPlaceholder(scalars.GetValueOrDefault("狀態")),
             Keywords = scalars.GetValueOrDefault("關鍵字", "").Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries),
         };
     }

@@ -122,6 +122,7 @@ The mapping applies to every mapped category whose flag is `MISSING`, and so to 
 ### Other official list condition
 
 - An OTHER_OFFICIAL_LIST condition (from its category or from 黑名單 = YES) is UNKNOWN with `OFFICIAL_LIST_ENTRY_NOT_ACTIVE` when the Profile's official-list entry states a status that is not `Active` (e.g. `Delisted`, `Inactive`): a listing no longer in force is not a HIT.
+- The status of the Profile record itself (狀態, such as `Inactive`) decides nothing, neither identity nor a condition: it is shown for the reviewer, who asks the list vendor whether the record still holds (user, 2026-12-28).
 - Without an entry, or with an entry whose status is blank, a category or 黑名單 = YES gives HIT.
 - 黑名單 = NO still gives NOT_HIT, and with a status that is not `Active` that NOT_HIT carries `OFFICIAL_LIST_ENTRY_NOT_ACTIVE`.
 

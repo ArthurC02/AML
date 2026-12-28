@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.SharedKernel;
 using Aml.Infra.PartiesAndLists.Txt;
@@ -35,7 +34,7 @@ internal static partial class CustomerBackgroundReader
         var opened = Date(background.Field("開戶日期"));
 
         return new ScreenedSubject(
-            SubjectRole.Customer, null, names, background.Field("性別").ReadGender(), dob, nationalities, CustomerIdentification(background),
+            SubjectRole.Customer, null, names, background.Field("性別").ReadGender(), dob, nationalities, Identification(background.Field),
             null, background.Value("稅號/統一編號") is { Length: >= MinTaxIdLength } taxId ? taxId : null, Occupation(background.Value("職業")), Dedupe(addresses, out var dup), AddressFindings(addresses, dup, background.Findings),
             PartyType: background.Value("客戶類型"))
         {
@@ -77,9 +76,6 @@ internal static partial class CustomerBackgroundReader
         export.Contains(ContactAddressReader.FileName)
             ? CaseExport.ReadOrMalformed(ContactAddressReader.FileName, () => ContactAddressReader.Read(export.Lines(ContactAddressReader.FileName), findings))
             : [];
-
-    private static PartyIdentification? CustomerIdentification(BackgroundFile background) =>
-        background.Field("證件號碼").ReadIdentification(IdentificationType(background.Value("證件種類")), background.Field("發照地").ReadIssuingCountry(), background.Value("證件種類"));
 
     private static List<Relative>? Relatives(CaseExport export) =>
         export.Contains(RelatedPartyReader.FileName)

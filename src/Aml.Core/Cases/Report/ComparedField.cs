@@ -22,7 +22,8 @@ internal sealed partial record ComparedField(ComparisonRow Row, string Item, str
 
     public bool DiffersFromTheNotes => Holds(ReasonCodes.NotesBirthDateConflict) && Row.Note is not null;
 
-    private bool DiffersFromTheNews => !Holds(ReasonCodes.NewsBirthDateAgrees) && AllCodes().Intersect([ReasonCodes.AgeDifferenceAtReport, ReasonCodes.NewsBirthDateDifference, ReasonCodes.NewsGenderDifference]).Any();
+    public IEnumerable<string> DifferencesFromTheNews => Holds(ReasonCodes.NewsBirthDateAgrees) ? []
+        : AllCodes().Intersect([ReasonCodes.AgeDifferenceAtReport, ReasonCodes.NewsBirthDateDifference, ReasonCodes.NewsGenderDifference]);
 
     public string Outcome => Row.Status switch
     {
@@ -31,7 +32,7 @@ internal sealed partial record ComparedField(ComparisonRow Row, string Item, str
         ComparisonStatus.Partial => Holds(EvidenceDetails.NotIdenticalAfterNormalization) ? NotIdentical : PartlySame,
         ComparisonStatus.Conflict => Different,
         ComparisonStatus.Uncertain => Undecided,
-        ComparisonStatus.ProfileMissing when DiffersFromTheNews => Different,
+        ComparisonStatus.ProfileMissing when DifferencesFromTheNews.Any() => Different,
         _ => NotOfItsKind && Own is null ? NotApplicable : NotCompared,
     };
 
@@ -47,15 +48,20 @@ internal sealed partial record ComparedField(ComparisonRow Row, string Item, str
 
     private string BothValues() => Row.Note?.StartsWith(SummarySentences.Customer, StringComparison.Ordinal) == true ? "" : $"：{Values(Side, Own, Listed)}";
 
+    public bool HoldsUnreadValue => AllCodes().Intersect(Findings.NotReadable).Any();
+
     private string Lacking() => (Own, Listed) switch
     {
+        (null, null) when HoldsUnreadValue => Unread($"本行{Side}資料或名單", Name),
+        (null, _) when HoldsUnreadValue => Unread($"本行{Side}資料", Name),
+        (_, null) when HoldsUnreadValue => Unread("名單", Name),
         (null, null) => NeitherHas(Side, Name),
         (null, _) => CustomerLacks(Side, Name),
         (_, null) => ListLacks(Name),
         _ => SummarySentences.Noted(NotOfOneKind, Values(Side, Own, Listed)),
     };
 
-    private IEnumerable<string> Codes() => AllCodes().Except([EvidenceDetails.NotADocument, EvidenceDetails.NotIdenticalAfterNormalization]);
+    private IEnumerable<string> Codes() => AllCodes().Except([EvidenceDetails.NotADocument, EvidenceDetails.NotIdenticalAfterNormalization, .. Findings.NotReadable]);
 
     private IEnumerable<string> AllCodes() => (Row.Difference?.Split(EvidenceDetails.Separator) ?? []).Select(CodeCatalog.Key);
 

@@ -43,6 +43,7 @@ internal static class CandidateAnswers
         if (field.Listed is { } listed) return listed;
         if (field.NotOfItsKind) return NotOfAnEntity;
         if (field.DiffersFromTheNotes) return OnlyInNotes(field.Row.Note!);
+        if (field.HoldsUnreadValue && field.Own is not null) return ListUnread;
         var kinds = StatedKinds.GetValueOrDefault(field.Row.Field) ?? [];
         var stated = alert.NewsDigests.SelectMany(digest => digest.People).Where(person => person.Match == NewsMatch.ProfileName).SelectMany(person => person.Identifiers)
             .Where(identifier => kinds.Contains(identifier.Kind)).Select(identifier => $"{CodeCatalog.Name(identifier.Kind)} {identifier.Text ?? identifier.Number}").Distinct().ToList();

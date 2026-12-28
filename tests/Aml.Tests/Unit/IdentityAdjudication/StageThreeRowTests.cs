@@ -90,7 +90,7 @@ public class StageThreeRowTests
 
     private static readonly SourceProfile Mixed = Listed("張文華", "Chang Wen-hua", "張文樺") with
     {
-        Identifications = [new("PASSPORT", "X9876543", "JP"), new("TW_RESIDENT_CERTIFICATE", "A800000001"), Passport with { Number = "P00654321", IssuingCountry = "US" }],
+        Identifications = [new("PASSPORT", "X9876543", "JP"), new("TW_RESIDENT_CERTIFICATE", "A800000014"), Passport with { Number = "P00654321", IssuingCountry = "US" }],
         Roles = [new ProfileRole("經理", Org, new(2010, 1, 1)), new ProfileRole("顧問", "某某股份有限公司", new(2015, 3, 1))],
     };
 

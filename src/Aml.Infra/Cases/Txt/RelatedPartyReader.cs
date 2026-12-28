@@ -68,12 +68,12 @@ internal static partial class RelatedPartyReader
             .Select(f => (Role: AddressKey().Match(f.Key).Groups[1].Value, Raw: f.Value!))
             .Select(a => MakeAddress(a.Role, a.Raw, Field(a.Role + CountryHeadingSuffix))).ToList();
         var dob = Date(Field("出生日期"));
-        var (partyType, identificationType) = (Field("類型").Value, Field("證件種類").Value);
+        var partyType = Field("類型").Value;
 
         return new ScreenedSubject(
             SubjectRole.RelatedParty, relationship, new[] { Name(Field("姓名/名稱")) }.OfType<string>().ToList(),
             Field("性別").ReadGender(), dob, Field("國籍").ReadCountries(strict: true),
-            Field("證件號碼").ReadIdentification(IdentificationType(identificationType, partyType), Field("發照地").ReadIssuingCountry(), identificationType),
+            Identification(Field, partyType),
             referenceNumber, null, null, Dedupe(addresses, out var dup), AddressFindings(addresses, dup, findings), PartyType: partyType);
     }
 

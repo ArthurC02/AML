@@ -16,13 +16,6 @@ public sealed class EventLabelsTests
             string.Join(',', EventLabels.All));
     }
 
-    [Fact]
-    public void The_label_places_are_those_of_the_order()
-    {
-        Assert.Equal((EventLabels.All.Count, EventLabels.All.Count - 1, EventLabels.All.ToList().IndexOf("prior")),
-            (EventLabels.Count, EventLabels.WithoutLast, EventLabels.PriorIndex));
-    }
-
     [Theory]
     [InlineData(3, "Arrest", "Arrest", false, false)]
     [InlineData(13, "Detention-Requested", "Detention", true, false)]

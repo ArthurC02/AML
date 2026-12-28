@@ -101,7 +101,8 @@ internal sealed partial class NumberChains
 
     private static IEnumerable<NumberToken> Numbers(string sentence, Match run, bool[] inMention)
     {
-        if (!char.IsAsciiDigit(run.Value[0])) return Numeral(sentence, run, inMention);
+        if (!char.IsAsciiDigit(run.Value[0]))
+            return IsOrdinal(sentence, run, inMention) ? [] : [NumberOrDuration(sentence, new(NumberKind.Number, run.Index, run.Index + run.Length, Age(run.Value)))];
         var groups = DigitGroup().Matches(run.Value);
         return groups.Any(g => IsYear(sentence, run.Index + g.Index, g.Value))
             ? groups.Select(g => Digits(sentence, run.Index + g.Index, g.Value)) : [Digits(sentence, run.Index, run.Value)];
@@ -118,9 +119,6 @@ internal sealed partial class NumberChains
         if (IsYear(sentence, at, digits)) return number with { Kind = NumberKind.Year };
         return NumberOrDuration(sentence, number with { Age = Age(digits.Split(DecimalPoints.ToCharArray())[0]) });
     }
-
-    private static IEnumerable<NumberToken> Numeral(string sentence, Match run, bool[] inMention) =>
-        IsOrdinal(sentence, run, inMention) ? [] : [NumberOrDuration(sentence, new(NumberKind.Number, run.Index, run.Index + run.Length, Age(run.Value)))];
 
     private static bool IsOrdinal(string sentence, Match run, bool[] inMention) =>
         run.Length == 1 && !AgeUnitAfter().IsMatch(sentence, run.Index + 1)

@@ -1,7 +1,11 @@
 """Exports one token/sequence-classification model dir to <out>/model.onnx with its config and vocab; checks ORT against torch.
 Usage: export_one.py <model dir> <out dir> [aml_input]"""
 
-import argparse, json, os, shutil, sys
+import argparse
+import json
+import os
+import shutil
+import sys
 from pathlib import Path
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -10,8 +14,10 @@ parser.add_argument("out")
 parser.add_argument("aml_input", nargs="?")
 options = parser.parse_args()
 
-import numpy as np, onnxruntime as ort, torch
-from transformers import AutoTokenizer, AutoModelForSequenceClassification, AutoModelForTokenClassification
+import numpy as np
+import onnxruntime as ort
+import torch
+from transformers import AutoModelForSequenceClassification, AutoModelForTokenClassification, AutoTokenizer
 
 sys.path.insert(0, str(Path(__file__).parent))
 from event_pooling import EventExport
@@ -19,7 +25,8 @@ from ner_document import NerExport, load_head
 
 src, out = options.source, options.out
 os.makedirs(out, exist_ok=True)
-cfg = json.load(open(f"{src}/config.json", encoding="utf-8"))
+with open(f"{src}/config.json", encoding="utf8") as source:
+    cfg = json.load(source)
 ner = any("TokenClassification" in name for name in cfg.get("architectures", []))
 cls = AutoModelForTokenClassification if ner else AutoModelForSequenceClassification
 tok = AutoTokenizer.from_pretrained(src)
@@ -48,9 +55,9 @@ torch.onnx.export(
 )
 reference = model(*args)
 refs = [r.detach().numpy() for r in reference] if document_roles else [reference.logits.detach().numpy()]
-got = ort.InferenceSession(f"{out}/model.onnx").run(None, {n: a.numpy() for n, a in zip(names, args)})
-print("max abs diff", max(float(np.abs(a - b).max()) for a, b in zip(refs, got)))
-for actual, expected in zip(got, refs):
+got = ort.InferenceSession(f"{out}/model.onnx").run(None, {n: a.numpy() for n, a in zip(names, args, strict=False)})
+print("max abs diff", max(float(np.abs(a - b).max()) for a, b in zip(refs, got, strict=False)))
+for actual, expected in zip(got, refs, strict=False):
     np.testing.assert_allclose(actual, expected, atol=1e-4, rtol=1e-3)
 if document_roles:
     head = load_head(src)
@@ -76,6 +83,7 @@ if document_roles:
     np.testing.assert_allclose(actual, head(features, mask).detach().numpy(), atol=1e-5, rtol=1e-4)
 if options.aml_input is not None:
     cfg["aml_input"] = options.aml_input
-json.dump(cfg, open(f"{out}/config.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+with open(f"{out}/config.json", "w", encoding="utf8") as target:
+    json.dump(cfg, target, ensure_ascii=False, indent=2)
 vocab = f"{src}/vocab.txt"
 shutil.copy(vocab if os.path.exists(vocab) else "models/bert-base-chinese/vocab.txt", f"{out}/vocab.txt")

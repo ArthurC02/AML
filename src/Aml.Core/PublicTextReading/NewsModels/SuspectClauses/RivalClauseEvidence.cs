@@ -10,9 +10,8 @@ internal sealed record RivalClauseEvidence(bool ReadForAnother, bool Matched, bo
     private const float Strong = .8f;
     private static readonly Regex Together = new(@"均遭|一併|分別|全案|共同|等人|一同|他們|兩人|全數|全體");
 
-    internal static RivalClauseEvidence? Of(EventClaim claim, EventRoster roster, ILookup<int, ClauseReading> views)
+    internal static RivalClauseEvidence Of(EventClaim claim, EventRoster roster, ILookup<int, ClauseReading> views)
     {
-        if (roster.Questions.Count != roster.Answers.Count) return null;
         var (label, h) = (claim.Label, claim.Label.Name);
         var told = views.Where(g => !claim.Of(g.Key)).SelectMany(g => g).Where(t => t.Window.Solo && t.Window.Local && t.Window.Types.Contains(label.Kind)
             && t.Prob.GetValueOrDefault(h) >= Strong).Select(t => roster.Sentences[t.Window.SentenceIndex]);

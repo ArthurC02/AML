@@ -1,12 +1,15 @@
 using System.Text.Json;
 using Aml.Core.PublicTextReading.NewsModels;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.NewsModels.PairedEvidence;
 using Aml.Core.PublicTextReading.ProcedureEvents;
+using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventQuestions;
 using static Aml.Tests.Unit.PublicTextReading.PairedEvidenceInputs;
+using static Aml.Tests.Unit.PublicTextReading.ParticipantInputs;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-[Unit(typeof(PairedEvidenceReading), typeof(DecidedEvents), typeof(SubjectEvidence), typeof(NewsModelReading))]
+[Unit(typeof(PairedEvidenceReading), typeof(SubjectEvidence), typeof(NewsModelReading))]
 public sealed class PairedEvidenceReadingTests
 {
     private const string TwoPersons = "李大明遭起訴。" + Arrested;
@@ -47,6 +50,24 @@ public sealed class PairedEvidenceReadingTests
         Assert.Equal((subjectCalls, castCalls), (models.CallsTo(Subject), models.CallsTo(Cast)));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Past_3600_names_the_cast_reader_is_not_asked_and_only_the_subject_reader_carries_a_label(bool subjectAt)
+    {
+        var models = Models(subjectAt ? AtBar : BelowBar, High);
+        var roster = Roster(Arrested, [Suspect("張文華")], [new Question(0, "張文華", Arrested, false, false)], [Answer("Arrest", .3f)])
+            with
+        { Tagged = [.. Enumerable.Range(0, 3601).Select(i => $"N{i}")] };
+        var listed = new EventAnswers.ListedEvents(new() { [(NewsEventType.Bail, NewsCertainty.Stated)] = (.9, Arrested) });
+
+        var evidence = new PairedEvidenceReading(roster, [], Model(models)).Evidence([listed]);
+        PairedEvidenceReading.Settle([listed], [0], new SubjectEvidence(0, [0], evidence).Decided());
+
+        Assert.Equal(subjectAt ? [NewsEventType.Arrest] : [], listed.Ordered().Select(e => e.Type));
+        Assert.Equal((1, 0), (models.CallsTo(Subject), models.CallsTo(Cast)));
+    }
+
     [Fact]
     public void An_added_event_quotes_its_sentence_with_the_pairs_agreement()
     {
@@ -54,7 +75,6 @@ public sealed class PairedEvidenceReadingTests
 
         var added = Assert.Single(Entity(r, "張文華").Events);
         Assert.Equal((NewsEventType.Arrest, NewsCertainty.Stated, .45, Arrested), (added.Type, added.Certainty, added.Probability, added.Quote));
-        Assert.Contains(added.Quote, Arrested, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -113,7 +133,7 @@ public sealed class PairedEvidenceReadingTests
         var models = Models(High);
         var model = new FakeNewsModel(new Dictionary<string, string> { ["張文華"] = "PER-Suspect", ["張阿華"] = "PER-Suspect", ["Chang Wen-hua"] = "PER-Suspect" },
             ("張文華", "逮捕", "Arrest", .3f), ("張阿華", "逮捕", "Arrest", .3f), ("Chang Wen-hua", "逮捕", "Arrest", .3f))
-        { EventInputFits = (_, _) => true, EventEvidence = models };
+        { EventEvidence = models };
 
         var r = NewsModelReading.Read(text, ["張文華", "張阿華", "Chang Wen-hua"], model);
 

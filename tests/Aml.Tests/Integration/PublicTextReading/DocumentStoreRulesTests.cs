@@ -43,7 +43,7 @@ public sealed class DocumentStoreRulesTests : IDisposable
     }
 
     private static async Task<bool> KeptAsync(IDocumentStore store) =>
-        Assert.Single(await store.SubmittedAsync([Id], transient: true, new(DateTimeOffset.MinValue, DateTimeOffset.MinValue), Ct)).Kept;
+        Assert.Single(await store.SubmittedAsync([Id], transient: true, DateTimeOffset.MinValue, Ct)).Kept;
 
     [Theory]
     [InlineData(Store.Database)]
@@ -65,8 +65,7 @@ public sealed class DocumentStoreRulesTests : IDisposable
         var read = await documents.StoredAsync(Id, Ct);
         Assert.Equal((DocumentStatus.Read, T0, _clock.GetUtcNow(), "h", "標題", "被告王大明涉嫌詐欺，遭臺北地檢署提起公訴。", "王大明"),
             (read.Record.Status, read.Record.RequestedAt, read.Record.FetchedAt!.Value, read.Record.ContentHash, read.Record.Title, read.Record.Text, Assert.Single(read.Record.Persons!).Name));
-        var receipt = new DocumentReceipt(Id, Url, DocumentStatus.Read, T0, FetchedAt: _clock.GetUtcNow());
-        Assert.Equal([receipt], await store.GetReceiptsAsync([Id, DocumentId.Of(Other)], Ct));
+        Assert.Equal([new DocumentReceipt(Id, Url, DocumentStatus.Read, T0, FetchedAt: _clock.GetUtcNow())], await documents.SubmitAsync([Url], transient: false, Ct));
         Assert.Equal(JsonSerializer.Serialize(read, AmlJson.Options), JsonSerializer.Serialize(Assert.Single(await store.GetAllAsync([Id, DocumentId.Of(Other)], Ct)), AmlJson.Options));
         Assert.Null(await store.GetAsync(DocumentId.Of(Other), Ct));
     }
@@ -144,14 +143,14 @@ public sealed class DocumentStoreRulesTests : IDisposable
     [InlineData(Store.Bucket, true, true, -1, false)]
     [InlineData(Store.Bucket, true, false, 0, false)]
     [InlineData(Store.Bucket, false, true, 0, false)]
-    public async Task A_transient_document_goes_at_its_bound_with_the_next_submit(Store kind, bool transient, bool read, int ticks, bool removed)
+    public async Task A_transient_document_goes_at_its_bound_once_read(Store kind, bool transient, bool read, int ticks, bool removed)
     {
         var (store, documents) = Open(kind);
         if (read) await ReadNowAsync(documents, Url, transient);
         else await documents.SubmitAsync([Url], transient, Ct);
         _clock.Advance(DocumentReceiver.TransientFor + TimeSpan.FromTicks(ticks));
 
-        await documents.SubmitAsync([Other], transient: false, Ct);
+        await documents.RunBoundAsync(Ct);
 
         Assert.Equal(removed, await store.GetAsync(Id, Ct) is null);
     }
@@ -195,6 +194,6 @@ public sealed class DocumentStoreRulesTests : IDisposable
         _clock.Advance(DocumentReceiver.MaxAge);
         await Task.WhenAll((await store.GetAllAsync([.. urls.Select(DocumentId.Of)], Ct)).Select(p => store.SaveAsync(p with { Record = p.Record with { Status = DocumentStatus.Refused, Problem = "P" } }, Ct)));
         await documents.RunBoundAsync(Ct);
-        Assert.Empty(await store.GetReceiptsAsync([.. urls.Select(DocumentId.Of)], Ct));
+        Assert.Empty(await store.GetAllAsync([.. urls.Select(DocumentId.Of)], Ct));
     }
 }

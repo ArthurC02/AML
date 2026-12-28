@@ -31,7 +31,7 @@ public class FactStoreSettingsTests
             ["GoogleCloud:Dataset"] = "aml_public",
             ["GoogleCloud:Location"] = "asia-east1",
         }).Build();
-        var services = new ServiceCollection().AddSingleton(new GoogleApi(http, server, TimeProvider.System));
+        var services = new ServiceCollection().AddSingleton(TimeProvider.System).AddSingleton(new GoogleApi(http, server, TimeProvider.System));
         services.AddFactStore(configuration);
         using var host = services.BuildServiceProvider();
 

@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Aml.Infra.PublicTextReading.Web.Fetch;
@@ -14,12 +13,15 @@ public sealed partial class Robots
     {
         private Regex? _pattern;
 
-        public bool Beats((int Length, bool Allow) best, string path) =>
-            (Path.Length > best.Length || Path.Length == best.Length && Allow) && Matches(path);
-
-        private bool Matches(string path) => (_pattern ??= new Regex(
-            "^" + Regex.Escape(Encoded(Path.TrimEnd('$'))).Replace(@"\*", ".*", StringComparison.Ordinal) + (Path.EndsWith('$') ? "$" : ""),
-            RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)).IsMatch(path);
+        public bool Beats((int Length, bool Allow) best, string path)
+        {
+            if (Path.Length < best.Length || Path.Length == best.Length && !Allow) return false;
+            if (_pattern is not null) return _pattern.IsMatch(path);
+            var encoded = UpperHex(string.Concat(Path.TrimEnd('$').EnumerateRunes().Select(r => r.IsAscii ? r.ToString() : Uri.EscapeDataString(r.ToString()))));
+            _pattern = new Regex("^" + Regex.Escape(encoded).Replace(@"\*", ".*", StringComparison.Ordinal) + (Path.EndsWith('$') ? "$" : ""),
+                RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+            return _pattern.IsMatch(path);
+        }
     }
 
     private sealed class Group
@@ -36,49 +38,25 @@ public sealed partial class Robots
 
         public List<Group> Groups { get; } = [];
 
-        public void Line(string raw)
+        public void Agent(string key, string value)
         {
-            var line = raw.Split('#')[0].Trim();
-            var colon = line.IndexOf(':', StringComparison.Ordinal);
-            if (colon <= 0) return;
-            Field(line[..colon].Trim().ToLowerInvariant(), line[(colon + 1)..].Trim());
-        }
-
-        private void Field(string key, string value)
-        {
-            switch (key)
-            {
-                case "user-agent":
-                    Agent(value);
-                    break;
-                case "allow" or "disallow":
-                    _lastWasAgent = false;
-                    AddRule(value, key == "allow");
-                    break;
-                case "crawl-delay":
-                    _lastWasAgent = false;
-                    Delay(value);
-                    break;
-                default:
-                    break;
-            }
-        }
-
-        private void Agent(string value)
-        {
-            if (value.Length == 0) return;
+            if (key != "user-agent" || value.Length == 0) return;
             if (!_lastWasAgent || _current is null) Groups.Add(_current = new Group());
             _current.Agents.Add(value.ToLowerInvariant());
             _lastWasAgent = true;
         }
 
-        private void AddRule(string value, bool allow)
+        public void AddRule(string key, string value)
         {
-            if (_current is not null && value.Length > 0 && _current.Rules.Count < 1_000) _current.Rules.Add(new Rule(value, allow));
+            if (key is not ("allow" or "disallow")) return;
+            _lastWasAgent = false;
+            if (_current is not null && value.Length > 0 && _current.Rules.Count < 1_000) _current.Rules.Add(new Rule(value, key == "allow"));
         }
 
-        private void Delay(string value)
+        public void Delay(string key, string value)
         {
+            if (key != "crawl-delay") return;
+            _lastWasAgent = false;
             if (_current is not null && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var s) && s >= 0)
                 _current.Delay = TimeSpan.FromSeconds(Math.Min(s, 60));
         }
@@ -93,7 +71,13 @@ public sealed partial class Robots
     public static Robots Parse(string text, string agent)
     {
         var read = new GroupsRead();
-        foreach (var raw in text.TrimStart((char)0xFEFF).Split('\n').Take(10_000)) read.Line(raw);
+        foreach (var field in text.TrimStart((char)0xFEFF).Split('\n').Take(10_000).Select(line => line.Split('#')[0].Trim().Split(':', 2)).Where(f => f.Length == 2))
+        {
+            var (key, value) = (field[0].Trim().ToLowerInvariant(), field[1].Trim());
+            read.Agent(key, value);
+            read.AddRule(key, value);
+            read.Delay(key, value);
+        }
         var groups = read.Groups;
         var tokens = ProductToken().Matches(agent).Select(m => m.Value.ToLowerInvariant()).Where(t => t is not ("mozilla" or "compatible")).ToHashSet();
         var chosen = groups.Where(g => g.Agents.Exists(tokens.Contains)).ToList();
@@ -107,25 +91,6 @@ public sealed partial class Robots
         (int Length, bool Allow) best = (-1, true);
         foreach (var rule in _rules) best = rule.Beats(best, path) ? (rule.Path.Length, rule.Allow) : best;
         return best.Allow;
-    }
-
-    private static string Encoded(string rule)
-    {
-        var sb = new StringBuilder();
-        Span<byte> bytes = stackalloc byte[4];
-        foreach (var rune in rule.EnumerateRunes()) AppendEncoded(sb, rune, bytes);
-        return UpperHex(sb.ToString());
-    }
-
-    private static void AppendEncoded(StringBuilder sb, Rune rune, Span<byte> bytes)
-    {
-        if (rune.IsAscii)
-        {
-            sb.Append((char)rune.Value);
-            return;
-        }
-        var n = rune.EncodeToUtf8(bytes);
-        foreach (var b in bytes[..n]) sb.Append('%').Append(b.ToString("X2", CultureInfo.InvariantCulture));
     }
 
     private static string UpperHex(string s) => Escape().Replace(s, m => m.Value.ToUpperInvariant());

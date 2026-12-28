@@ -1,6 +1,7 @@
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 using Aml.Core.PublicTextReading.NewsModels.Participants.Words;
+using Aml.Core.PublicTextReading.Sentences;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Participants.Occurrences;
 
@@ -18,7 +19,7 @@ internal sealed class EventOccurrences
         Located = [.. roster.Entities.Select(e => sentences.Select((s, j) => (s, j))
             .Where(t => e.Forms.Any(f => f.Length > 1 && t.s.Contains(f, StringComparison.OrdinalIgnoreCase))).Select(t => t.j).ToArray())];
         Mentions = [.. roster.Entities.Select((e, a) => Located[a].SelectMany(j => e.Forms.Where(f => f.Length > 1)
-            .SelectMany(f => FormPlaces.Apart(sentences[j], f)).Select(i => positions.Position(j, i))).Distinct().Order().ToArray())];
+            .SelectMany(f => SentenceText.Occurrences(sentences[j], f, StringComparison.OrdinalIgnoreCase)).Select(i => positions.Position(j, i))).Distinct().Order().ToArray())];
         words = [.. sentences.Select(l => WordClasses.Of(l, roster.Entities).ToArray())];
     }
 
@@ -27,16 +28,19 @@ internal sealed class EventOccurrences
     internal int[][] Located { get; }
     internal int[][] Mentions { get; }
 
-    internal static List<EventOccurrence>? Of(EventRoster roster, SentencePositions positions, int maxRows = EvidenceBounds.MaxOccurrenceRows)
+    internal static List<EventOccurrence> Of(EventRoster roster, SentencePositions positions)
     {
-        if (roster.Questions.Count != roster.Answers.Count) return null;
-        if (roster.Entities.Count == 0) return [];
         var reading = new EventOccurrences(roster, positions);
         var asked = Enumerable.Range(0, roster.Questions.Count).ToLookup(i => roster.Questions[i].Sentence);
         var sentences = asked.Select(t => t.Key).Concat(roster.Sentences.Where(t => !asked.Contains(t)).Distinct())
             .Select(s => new OccurrenceSentence(reading, s, [.. asked[s]])).ToList();
-        if ((long)sentences.Sum(s => s.Count) * roster.Entities.Count > maxRows) return null;
-        return [.. sentences.SelectMany(s => s.Occurrences())];
+        EvidenceBounds.Require((long)sentences.Sum(s => s.Count) * roster.Entities.Count, EvidenceBounds.MaxOccurrenceRows);
+        return [.. from s in sentences
+                   from k in Enumerable.Range(0, EventLabels.WithoutLast)
+                   from anchor in s.Anchors(k)
+                   let place = OccurrenceAnchor.Of(s, k, anchor)
+                   let rows = Enumerable.Range(0, roster.Entities.Count).Select(a => OccurrenceRow.Of(s, place, a)).ToArray()
+                   select new EventOccurrence(s.Index, k, s.Asks, rows, anchor, place.End)];
     }
 
     internal int Index(string s) => once.GetValueOrDefault(s, -1);

@@ -4,6 +4,7 @@ using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.TextCleaning;
 using static Aml.Core.PublicTextReading.Ages.ImplausibleAgeWords;
+using static Aml.Core.PublicTextReading.NamedPersons.NewsRoles;
 
 namespace Aml.Core.PublicTextReading.Ages;
 
@@ -17,12 +18,11 @@ internal static partial class ImplausibleAgeAtDatedDocument
 
     private static readonly SearchValues<char> SentenceEnds = SearchValues.Create(TextCharacters.SentenceOrLineEnds);
 
-    internal static string? RoleAChildCannotHold(string text, IReadOnlyList<string> fullNames, IReadOnlyList<string>? names = null)
+    internal static string? RoleAChildCannotHold(string text, IReadOnlyList<string> fullNames, IReadOnlyList<string> names)
     {
         text = TextFolding.ForReading(text);
         fullNames = [.. fullNames.Select(TextFolding.ForReading)];
-        var all = names is null ? fullNames : [.. names.Select(TextFolding.ForReading)];
-        var mentions = SearchedNameForms.Mentions(text, all).Select(m => (At: m.Start, Length: m.End - m.Start))
+        var mentions = SearchedNameForms.Mentions(text, names.Select(TextFolding.ForReading)).Select(m => (At: m.Start, Length: m.End - m.Start))
             .Where(m => fullNames.Any(f => text.AsSpan(m.At, m.Length).Equals(f, StringComparison.OrdinalIgnoreCase))).Take(MaxMatchesInItem + 1).ToList();
         if (mentions.Count > MaxMatchesInItem || mentions.Exists(m => Blocks(text, m.At, m.Length))) return null;
         var cues = new SentenceCueSpans(text);
@@ -82,6 +82,4 @@ internal static partial class ImplausibleAgeAtDatedDocument
 
     [GeneratedRegex($"(?<under>{UnderAge})?\\s?{StatedAgeForms.AgeNumber}{StatedAgeForms.AgeUnit}|{OnlyAged}\\s?{StatedAgeForms.AgeNumber}")]
     private static partial Regex AgeAnywhere();
-
-    private static string? WordBefore(string text, int at, string[] words) => NewsRoles.WordBefore(text, at, words);
 }

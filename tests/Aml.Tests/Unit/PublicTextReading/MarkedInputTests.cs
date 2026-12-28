@@ -23,7 +23,7 @@ public sealed class MarkedInputTests
 
     private static (int[] Ids, int Segment) Subject(List<string> lines, int a, int j) => new SubjectMarkedInput(new SentenceMarks(lines, People, Models), Models).Build(a, j);
 
-    private static (int[] Ids, int Segment)? Cast(List<string> lines, int a, int j, TaggedEntity[]? people = null)
+    private static (int[] Ids, int Segment) Cast(List<string> lines, int a, int j, TaggedEntity[]? people = null)
     {
         people ??= People;
         return new CastMarkedInput(new SentenceMarks(lines, people, Models), PersonCodes.Of(people.Select(p => p.Name), people)!, Models).Build(a, j);
@@ -75,11 +75,11 @@ public sealed class MarkedInputTests
     [Fact]
     public void In_the_cast_input_each_person_has_their_code_and_a_span_two_share_is_27_alone()
     {
-        var (ids, _) = Cast(["張文華與李大明遭羈押"], 0, 0)!.Value;
+        var (ids, _) = Cast(["張文華與李大明遭羈押"], 0, 0);
         TaggedEntity[] shared = [People[0], new("張文華先生", ["張文華先生", "張文華"], "PER-Suspect", 1)];
 
         Assert.Equal([Cls, 31, 31, Sep, Open, 31, 31, Close, T('與'), OtherPerson, 32, 31, T('遭'), Detention, T('羈'), T('押'), Sep], ids);
-        Assert.Equal([Cls, 31, 31, Sep, OtherPerson, T('遭'), Detention, T('羈'), T('押'), Sep], Cast(["張文華遭羈押"], 0, 0, shared)!.Value.Ids);
+        Assert.Equal([Cls, 31, 31, Sep, OtherPerson, T('遭'), Detention, T('羈'), T('押'), Sep], Cast(["張文華遭羈押"], 0, 0, shared).Ids);
     }
 
     [Theory]
@@ -88,7 +88,7 @@ public sealed class MarkedInputTests
     public void The_cast_input_takes_the_nearest_sentence_naming_the_subject_and_the_tail_of_the_one_before(bool adjacent, int named, int tail)
     {
         List<string> lines = ["張文華" + new string('甲', 100), .. adjacent ? Array.Empty<string>() : [new string('乙', 100)], "遭羈押"];
-        var (ids, seg) = Cast(lines, 0, lines.Count - 1)!.Value;
+        var (ids, seg) = Cast(lines, 0, lines.Count - 1);
 
         Assert.Equal(4 + named + 1 + (tail > 0 ? 1 + tail : 0) + 1, seg);
         Assert.Equal([Open, 31, 31, Close], ids[4..8]);
@@ -99,7 +99,7 @@ public sealed class MarkedInputTests
     [Fact]
     public void Never_named_before_the_cast_input_takes_60_of_the_sentence_before()
     {
-        var (ids, seg) = Cast([new string('乙', 100), "遭羈押"], 0, 1)!.Value;
+        var (ids, seg) = Cast([new string('乙', 100), "遭羈押"], 0, 1);
 
         Assert.Equal([Break, .. Enumerable.Repeat(T('乙'), 60), Sep], ids[4..seg]);
     }

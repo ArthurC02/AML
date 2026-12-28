@@ -28,12 +28,20 @@ internal static class ScreenedPair
     public static ListFlags Flags(FlagValue pep = FlagValue.Missing, FlagValue blacklist = FlagValue.Missing,
         FlagValue adverse = FlagValue.Missing, FlagValue rca = FlagValue.Missing) => new(pep, blacklist, adverse, rca);
 
+    public static CaseInput Input(ScreenedSubject subject, SourceProfile profile, params NewsItem[] news)
+    {
+        var id = profile.ProfileKey.Id;
+        var attached = new Dictionary<ProfileId, IReadOnlyList<NewsItem>>();
+        if (news.Length > 0) attached[id] = news;
+        return new(subject, [new CandidateRow(subject.Names[0], id, null)], new Dictionary<ProfileId, SourceProfile> { [id] = profile }, attached, []);
+    }
+
     public static AlertResult Analyze(SourceProfile p, ListFlags? flags = null, DateOnly? asOf = null) =>
-        CaseAnalyzer.Analyze(new CaseInput(Subject(), [new CandidateRow("張文華", new("1"), null, false, flags)],
+        CaseAnalyzer.Analyze(new CaseInput(Subject(), [new CandidateRow("張文華", new("1"), null, flags)],
             new Dictionary<ProfileId, SourceProfile> { [new("1")] = p }, new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []), asOf ?? TestDates.AsOf).Alerts[0];
 
     public static IdentityResult Identity(IdentityDecision decision = IdentityDecision.Review, int? row = null) => IdentityResults.Of(decision, row);
 
     public static SourceCondition Condition(ListType type, ConditionStatus status = ConditionStatus.Hit, AmlRelevance? relevance = null) =>
-        new(type, status, ConditionBasis.CategoryMapping, [], LegalStage.Unknown, relevance, SourceConditions.PolicyVersion, []);
+        new(type, status, ConditionBasis.CategoryMapping, [], LegalStage.Unknown, relevance, []);
 }

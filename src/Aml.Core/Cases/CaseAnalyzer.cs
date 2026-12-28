@@ -43,42 +43,50 @@ public sealed record AlertResult(
 public static class CaseAnalyzer
 {
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "The Case, the day, the stage readings and the rules")]
-    public static CaseAnalysis Analyze(CaseInput input, DateOnly asOf, IReadOnlyDictionary<string, NewsStageReading> stageReadings, IdentityRules? rules = null)
+    public static CaseAnalysis Analyze(CaseInput input, DateOnly asOf, IReadOnlyDictionary<string, NewsStageReading> stageReadings, IdentityRules rules)
     {
         var (listed, notEvaluated) = ListAlerts(input);
         var documents = Screen(input);
-        List<UndecidedAlert> undecided =
+        AlertResult Decided(PairWithConditions pair, IReadOnlyList<NewsItem> news, int rows = 0)
+        {
+            var identity = IdentityDecisionPolicy.Decide(new(pair.Subject, pair.Profile, news, asOf), rules);
+            var assessed = AssessmentPolicy.Assess(pair.Conditions, identity);
+            return new(pair.Profile, rows, pair.Conditions, identity, assessed.Result, assessed.Priority, assessed.ReasonCodes, assessed.Leaning, DispositionPolicy.Recommend(pair, identity, asOf));
+        }
+        List<AlertResult> alerts =
         [
-            .. listed.Select(h => h.Undecided(input.Subject, stageReadings, asOf)),
-            .. DocumentAlerts(input, documents).Select(x => DocumentAlert(input.Subject, x.Record, x.Person)),
-            .. FirmAlerts(input, documents).Select(x => FirmAlert(input.Subject, x.Record, x.Profile)),
+            .. listed.Select(a => Decided(new(input.Subject, a.Listed.Profile, a.Conditions(stageReadings, asOf), a.News.Count > 0), a.News, a.Rows)),
+            .. DocumentAlerts(input, documents).Select(x => Decided(new(input.Subject, x.Profile, SourceConditions.FromDocument(x.Person, x.Profile, AmlRelevanceStated.Read(x.News.Text, x.Profile.Names)), HasNews: true), [x.News])),
+            .. FirmAlerts(input, documents).Select(x => Decided(new(input.Subject, x.Profile, SourceConditions.FromPageJudgment(x.Record.PageJudgment!), HasNews: true), [])),
         ];
-        var alerts = undecided.Select(h => h.Decided(IdentityDecisionPolicy.Decide(new(input.Subject, h.Pair.Profile, h.News, asOf), rules), asOf)).ToList();
         return new CaseAnalysis(alerts, notEvaluated, input.ImportedDecisions, documents, input.Retrieved?.Candidates, input.RequestedDocuments, input.UnreadCandidateRows,
             input.JudgmentLookup, input.LatestSearch);
     }
 
     public static IReadOnlyList<NewsStageRequest> StageReadingRequests(CaseInput input) =>
-        [.. ListAlerts(input).Alerts.DistinctBy(h => h.ProfileId).Where(h => h.News.Count > 0 && SourceConditions.TakesNewsReading(h.Listed))
-            .Select(h => new NewsStageRequest(h.ProfileId.Value, [.. h.News.Select(n => n.Text)], h.Listed.Profile.Names, [.. h.News.Select(n => n.PublishedOn)]))];
+        [.. ListAlerts(input).Alerts.DistinctBy(alert => alert.ProfileId).Where(alert => alert.News.Count > 0 && SourceConditions.TakesNewsReading(alert.Listed))
+            .Select(alert => new NewsStageRequest(alert.ProfileId.Value, [.. alert.News.Select(n => n.Text)], alert.Listed.Profile.Names, [.. alert.News.Select(n => n.PublishedOn)]))];
 
     public static IReadOnlyList<NewsStageRequest> NewsReadingRequests(CaseInput input)
     {
         var staged = StageReadingRequests(input);
         var asked = staged.Select(r => r.ReadingKey).ToHashSet(StringComparer.Ordinal);
-        var lists = ListAlerts(input).Alerts.Select(h => h.Listed.Profile).Select(p => (Key: CaseNews.ReadingKey(p), News: CaseNews.Of(input, p), p.Names))
+        var lists = ListAlerts(input).Alerts.Select(alert => alert.Listed.Profile).Select(p => (Key: CaseNews.ReadingKey(p), News: CaseNews.Of(input, p), p.Names))
             .Where(x => x.News.Count > 0 && asked.Add(x.Key))
             .Select(x => new NewsStageRequest(x.Key, [.. x.News.Select(n => n.Text)], x.Names, [.. x.News.Select(n => n.PublishedOn)], DigestOnly: true)).ToList();
         var documents = (input.Documents ?? [])
-            .SelectMany(document => (document.Persons ?? []).Select(person => (Person: person, News: DocumentCandidates.News(document, person), DocumentCandidates.Profile(person).Names)))
+            .SelectMany(document => (document.Persons ?? []).Select(person => (Person: person, News: DocumentCandidates.News(document), DocumentCandidates.Profile(person).Names)))
             .Where(x => x.Names.Count > 0 && asked.Add(x.Person.ProfileKey.ToString()))
             .Select(x => new NewsStageRequest(x.Person.ProfileKey.ToString(), [x.News.Text], x.Names, [x.News.PublishedOn], DigestOnly: true));
         return [.. staged, .. lists, .. documents];
     }
 
-    public static IReadOnlyList<SourceProfile> AlertProfiles(CaseInput input) =>
-        [.. ListAlerts(input).Alerts.Select(h => h.Listed.Profile), .. DocumentAlerts(input, Screen(input)).Select(x => DocumentCandidates.Profile(x.Person)),
-            .. FirmAlerts(input, Screen(input)).Select(x => x.Profile)];
+    public static IReadOnlyList<SourceProfile> AlertProfiles(CaseInput input)
+    {
+        var documents = Screen(input);
+        return [.. ListAlerts(input).Alerts.Select(alert => alert.Listed.Profile), .. DocumentAlerts(input, documents).Select(x => x.Profile),
+            .. FirmAlerts(input, documents).Select(x => x.Profile)];
+    }
 
     private static (List<ListedAlert> Alerts, List<ProfileKey> NotEvaluated) ListAlerts(CaseInput input)
     {
@@ -103,8 +111,9 @@ public static class CaseAnalyzer
         return foundPageIds?.Contains(document.DocumentId) == true ? RetrievalMode.SourceSearch : RetrievalMode.SourcePage;
     }
 
-    private static IEnumerable<(DocumentRecord Record, DocumentPerson Person)> DocumentAlerts(CaseInput input, List<DocumentScreening>? documents) =>
-        (input.Documents ?? []).Zip(documents ?? []).SelectMany(x => x.First.Persons!.Zip(x.Second.Persons).Where(p => p.Second.Candidate).Select(p => (x.First, p.First)));
+    private static IEnumerable<(DocumentPerson Person, SourceProfile Profile, NewsItem News)> DocumentAlerts(CaseInput input, List<DocumentScreening>? documents) =>
+        (input.Documents ?? []).Zip(documents ?? []).SelectMany(x => x.First.Persons!.Zip(x.Second.Persons).Where(p => p.Second.Candidate)
+            .Select(p => (p.First, DocumentCandidates.Profile(p.First), DocumentCandidates.News(x.First))));
 
     private static IEnumerable<(DocumentRecord Record, SourceProfile Profile)> FirmAlerts(CaseInput input, List<DocumentScreening>? documents) =>
         (input.Documents ?? []).Zip(documents ?? []).SelectMany(x => (x.Second.Firms ?? []).Where(f => f.Candidate).Select(f => (x.First, DocumentCandidates.FirmProfile(x.Second.Firms!, f))));
@@ -115,33 +124,13 @@ public static class CaseAnalyzer
             new(profileId, new(input.Profiles[profileId], rows.Any(r => r.IsRca), ListFlags.Merge(rows.Select(r => r.Flags ?? ListFlags.None))), rows.Count,
                 input.NewsByProfileId.GetValueOrDefault(profileId) ?? []);
 
-        public UndecidedAlert Undecided(ScreenedSubject subject, IReadOnlyDictionary<string, NewsStageReading> stageReadings, DateOnly today)
+        public IReadOnlyList<SourceCondition> Conditions(IReadOnlyDictionary<string, NewsStageReading> stageReadings, DateOnly today)
         {
             var reading = stageReadings.GetValueOrDefault(ProfileId.Value);
             var conditions = SourceConditions.Determine(Listed, News.Count == 0 ? null : reading, today);
             if (News.Count > 0 && reading is null && conditions.Any(c => c.Type == ListType.AdverseMedia))
                 throw new ArgumentException($"A stage reading is needed for the attached news of {Listed.Profile.ProfileKey}, which has an ADVERSE_MEDIA condition.", nameof(stageReadings));
-            return new(new(subject, Listed.Profile, conditions, News.Count > 0), Rows, News);
+            return conditions;
         }
     }
-
-    private sealed record UndecidedAlert(PairWithConditions Pair, int Rows, IReadOnlyList<NewsItem> News)
-    {
-        public AlertResult Decided(IdentityResult identity, DateOnly today)
-        {
-            var pair = AssessmentPolicy.Assess(Pair.Conditions, identity);
-            return new(Pair.Profile, Rows, Pair.Conditions, identity, pair.Result, pair.Priority, pair.ReasonCodes, pair.Leaning, DispositionPolicy.Recommend(Pair, identity, today));
-        }
-    }
-
-    private static UndecidedAlert DocumentAlert(ScreenedSubject subject, DocumentRecord document, DocumentPerson person)
-    {
-        var profile = DocumentCandidates.Profile(person);
-        var news = DocumentCandidates.News(document, person);
-        var conditions = SourceConditions.FromDocument(person, profile, AmlRelevanceStated.Read(news.Text, profile.Names));
-        return new(new(subject, profile, conditions, HasNews: true), 0, [news]);
-    }
-
-    private static UndecidedAlert FirmAlert(ScreenedSubject subject, DocumentRecord document, SourceProfile profile) =>
-        new(new(subject, profile, SourceConditions.FromPageJudgment(document.PageJudgment!), HasNews: true), 0, []);
 }

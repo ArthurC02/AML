@@ -1,5 +1,6 @@
 using Aml.Contracts.PublicTextReading;
 using Aml.Core.PublicTextReading.Documents;
+using static Aml.Infra.Platform.PlatformAnswer;
 
 namespace Aml.Infra.PublicTextReading.Platform;
 
@@ -43,8 +44,6 @@ internal sealed class DocumentFaithfulness(DocumentRecord document, Func<string,
     }
 
     private static bool Within(string text, int at, int length) => at >= 0 && length >= 0 && at <= text.Length - length;
-
-    private static string N(int i) => i.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private string? JudgmentUnfaithful()
     {

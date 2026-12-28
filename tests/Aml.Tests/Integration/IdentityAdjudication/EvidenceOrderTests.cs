@@ -134,6 +134,6 @@ public class EvidenceOrderTests
     {
         string?[] stated = [c.NewsAge switch { 0 => "39歲", 2 => "69歲", _ => null }, c.Beside switch { Beside.NewsBirthFar => "1950年3月4日生", Beside.NewsBirthAgrees => "1980年5月20日生", _ => null }];
         var text = string.Join("，", stated.OfType<string>());
-        return text.Length == 0 ? [] : [new NewsItem(new("1"), "DOC1", "標題", "某報", new PartialDate(2020, 1, 1), $"{ProfileName(c)}（{text}）涉嫌詐欺。")];
+        return text.Length == 0 ? [] : [new NewsItem("DOC1", "標題", "某報", new PartialDate(2020, 1, 1), $"{ProfileName(c)}（{text}）涉嫌詐欺。")];
     }
 }

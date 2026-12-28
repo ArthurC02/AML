@@ -1,11 +1,9 @@
 using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
-using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Dates;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.PublicTextReading.Web;
 using Aml.Infra.PublicTextReading.Web.Fetch;
@@ -17,9 +15,9 @@ internal sealed class ReceivedDocumentMeasure(INewsModel? model)
 {
     private static readonly DateOnly AsOf = SyntheticAssumptions.Default.AsOf;
 
-    private sealed record Screened(DocumentRecord Record, CaseInput Input, CaseAnalysis Analysis);
+    private sealed record Screened(DocumentRecord Record, CaseAnalysis Analysis);
 
-    private sealed record Candidate(string Who, DocumentPerson Read, AlertResult Alert)
+    private sealed record Candidate(string Who, AlertResult Alert)
     {
         public SourceCondition Condition => Alert.Conditions.Single();
     }
@@ -37,7 +35,6 @@ internal sealed class ReceivedDocumentMeasure(INewsModel? model)
         using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(),
             WebStub.Site(documents.ToDictionary(f => f.Url, f => f.Content, StringComparer.Ordinal)));
         foreach (var f in documents) await measure.ReadAsync(f, fetcher);
-        measure.Write();
         return measure;
     }
 
@@ -49,7 +46,7 @@ internal sealed class ReceivedDocumentMeasure(INewsModel? model)
     {
         Count("documents");
         var (canonical, _) = PageUrl.Read(f.Url);
-        var fetched = await WebPages.ReadAsync(fetcher, new Uri(canonical!), TestContext.Current.CancellationToken);
+        var fetched = await new WebPages(fetcher).FetchAsync(new Uri(canonical!), TestContext.Current.CancellationToken);
         if (fetched.Text is null)
         {
             foreach (var _ in f.Persons) Lose("page not read");
@@ -79,7 +76,7 @@ internal sealed class ReceivedDocumentMeasure(INewsModel? model)
         Count("page persons screened", screened.Count);
         Count("page persons screened, not a candidate", screened.Count(s => !s.Candidate));
         Count("page persons screened, MODEL_READ", screened.Count(s => s.ReadBy == PersonReadBy.ModelRead));
-        return new(record, input, analysis);
+        return new(record, analysis);
     }
 
     private static string Named(DocumentPersonTruth t) => t switch
@@ -102,9 +99,8 @@ internal sealed class ReceivedDocumentMeasure(INewsModel? model)
             return;
         }
         Count($"{who}: candidate");
-        var candidate = new Candidate(who, read!, alert);
+        var candidate = new Candidate(who, alert);
         CountStated(candidate);
-        CountWhatIf(candidate, page);
         CountResult(t, candidate, CountCondition(t, candidate.Condition));
     }
 
@@ -118,23 +114,14 @@ internal sealed class ReceivedDocumentMeasure(INewsModel? model)
 
     private void CountStated(Candidate candidate)
     {
-        var (who, _, alert) = candidate;
+        var (who, alert) = candidate;
         if (alert.Identity.Evidence.TryGetValue(EvidenceGroup.StatedAge, out var age)) Count($"stated age: {who} {age.Detail}");
         if (alert.Identity.Evidence.TryGetValue(EvidenceGroup.StatedBirthDate, out var birth)) Count($"stated birth date: {who} {birth.Detail}");
     }
 
-    private void CountWhatIf(Candidate candidate, Screened page)
-    {
-        var (who, read, alert) = candidate;
-        if (read.StatedAge is not { } stated || page.Record.PublishedOn is not { Precision: DatePrecision.Day } at) return;
-        var asField = alert.Profile with { DatesOfBirth = [new PartialDate(at.Year - stated - 1), new PartialDate(at.Year - stated)] };
-        var ageIf = IdentityDecisionPolicy.Decide(page.Input.Subject, asField, DocumentCandidates.News(page.Record, read));
-        Count($"what-if stated age as a birth-year field: {who} {EnumCodes.Code(alert.Identity.Decision)} → {EnumCodes.Code(ageIf.Decision)}, DOB {EnumCodes.Code(ageIf.Evidence[EvidenceGroup.DateOfBirth].Direction)}");
-    }
-
     private void CountResult(DocumentPersonTruth t, Candidate candidate, bool conditionRight)
     {
-        var (who, _, alert) = candidate;
+        var (who, alert) = candidate;
         var result = alert.PairResult;
         if (result == ScreeningAssessment.Review)
         {
@@ -146,8 +133,4 @@ internal sealed class ReceivedDocumentMeasure(INewsModel? model)
         if (result == t.Expected) Count($"decided right: {EnumCodes.Code(result)}");
         else Lose($"wrong automatic {EnumCodes.Code(result)}: {who}, truth {EnumCodes.Code(t.Expected)}");
     }
-
-    private void Write() =>
-        TestContext.Current.TestOutputHelper?.WriteLine(string.Join("\n", Counts.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => $"{x.Key}: {x.Value}"))
-            + "\n-- losses --\n" + string.Join("\n", Losses.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => $"{x.Key}: {x.Value}")));
 }

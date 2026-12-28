@@ -1,15 +1,11 @@
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel.Ids;
-using Aml.Core.SharedKernel.Normalization.Identifications;
 
 namespace Aml.Core.PartiesAndLists.Retrieval;
 
 public sealed record MergeEdge(ProfileKey A, ProfileKey B, string Basis, string? IdentificationKey = null, string? Conflict = null);
 
-public sealed record MergedProfile(IReadOnlyList<ProfileId> ProfileIds, IReadOnlyList<ProfileKey> ProfileKeys, IReadOnlyList<MergeEdge> Edges)
-{
-    public IReadOnlyList<string> Basis => Edges.Select(e => e.Basis).Distinct().Order(StringComparer.Ordinal).ToList();
-}
+public sealed record MergedProfile(IReadOnlyList<ProfileKey> ProfileKeys, IReadOnlyList<MergeEdge> Edges);
 
 public sealed record MergeResult(IReadOnlyList<MergedProfile> Groups, IReadOnlyList<MergeEdge> Rejected);
 
@@ -27,12 +23,11 @@ public static class ProfileMerge
 
     public static MergeResult Resolve(IEnumerable<SourceProfile> profiles)
     {
-        var byKey = new Dictionary<ProfileKey, SourceProfile>();
-        foreach (var p in profiles) byKey[p.ProfileKey] = p;
+        var byKey = profiles.GroupBy(p => p.ProfileKey).ToDictionary(g => g.Key, g => g.Last());
         var list = byKey.Values.OrderBy(p => p.ProfileKey).ToList();
         var links = IdentificationLinks(list).Concat(SourceLinks(list, byKey)).Where(l => l.Holders.Count > 1).ToList();
 
-        var components = Components(list.Select(p => p.ProfileKey), links.Select(l => l.Holders)).Where(m => m.Count > 1).ToList();
+        var components = Components(list.ConvertAll(p => p.ProfileKey), links.Select(l => l.Holders)).Where(m => m.Count > 1).ToList();
         var refused = components.Select(m => (Members: m, Reason: Refusal(m, byKey))).Where(x => x.Reason is not null)
             .SelectMany(x => x.Members.Select(k => (Key: k, Reason: x.Reason!)))
             .ToDictionary(x => x.Key, x => x.Reason);
@@ -42,7 +37,7 @@ public static class ProfileMerge
         var rejected = star.Where(e => refused.ContainsKey(e.A)).Select(e => e with { Conflict = refused[e.A] }).ToList();
 
         var groups = components.Where(m => !refused.ContainsKey(m[0]))
-            .Select(m => new MergedProfile(m.Select(k => k.Id).ToList(), m, edges.Where(e => m.Contains(e.A)).ToList()))
+            .Select(m => new MergedProfile(m, edges.Where(e => m.Contains(e.A)).ToList()))
             .ToList();
         return new MergeResult(groups, rejected);
     }
@@ -53,7 +48,7 @@ public static class ProfileMerge
     }
 
     private static IEnumerable<Link> IdentificationLinks(List<SourceProfile> list) => list
-        .SelectMany(p => (p.Identifications ?? []).Where(d => IsRecognisedType(d.IdentificationType)).Select(d => (Key: d.IdentificationKey(), p.ProfileKey)))
+        .SelectMany(p => (p.Identifications ?? []).Where(d => d.IdentificationType.IsPersonUnique || d.IdentificationType.IsEntity).Select(d => (Key: d.IdentificationKey(), p.ProfileKey)))
         .Where(x => x.Key is not null).Distinct()
         .GroupBy(x => x.Key!, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
         .Select(g => new Link(SharedDocument, g.Key, g.Select(x => x.ProfileKey).Order().ToList()));
@@ -65,36 +60,28 @@ public static class ProfileMerge
         .Distinct().OrderBy(x => x.A).ThenBy(x => x.B)
         .Select(x => new Link(SourceLink, null, [x.A, x.B]));
 
-    private static string? Refusal(List<ProfileKey> group, Dictionary<ProfileKey, SourceProfile> byKey) =>
-        group.Count > MaxGroupSize ? OversizedGroup
-        : Pairs(group).Select(pair => Conflict(byKey[pair.A], byKey[pair.B]) is { } c ? $"{c}({pair.A},{pair.B})" : null).FirstOrDefault(r => r is not null);
-
-    private static IEnumerable<(ProfileKey A, ProfileKey B)> Pairs(List<ProfileKey> group) =>
-        group.SelectMany((a, i) => group.Skip(i + 1), (a, b) => (a, b));
-
-    private static List<List<ProfileKey>> Components(IEnumerable<ProfileKey> keys, IEnumerable<List<ProfileKey>> links)
+    private static string? Refusal(List<ProfileKey> group, Dictionary<ProfileKey, SourceProfile> byKey)
     {
-        var all = keys.Order().ToList();
-        var parent = all.ToDictionary(k => k, k => k);
-        var size = all.ToDictionary(k => k, _ => 1);
+        if (group.Count > MaxGroupSize) return OversizedGroup;
+        var pairs = group.SelectMany((a, i) => group.Skip(i + 1), (a, b) => (A: a, B: b));
+        var conflicts = from pair in pairs
+                        let conflict = Conflict(byKey[pair.A], byKey[pair.B])
+                        where conflict is not null
+                        select $"{conflict}({pair.A},{pair.B})";
+        return conflicts.FirstOrDefault();
+    }
+
+    private static List<List<ProfileKey>> Components(List<ProfileKey> keys, IEnumerable<List<ProfileKey>> links)
+    {
+        var parent = keys.ToDictionary(k => k, k => k);
         ProfileKey Find(ProfileKey k)
         {
             while (parent[k] != k) k = parent[k] = parent[parent[k]];
             return k;
         }
-        void Union(ProfileKey a, ProfileKey b)
-        {
-            var (ra, rb) = (Find(a), Find(b));
-            if (ra == rb) return;
-            if (size[ra] < size[rb]) (ra, rb) = (rb, ra);
-            parent[rb] = ra;
-            size[ra] += size[rb];
-        }
-        foreach (var (first, other) in links.SelectMany(link => link.Skip(1), (link, other) => (link[0], other))) Union(first, other);
-        return [.. all.GroupBy(Find).Select(g => g.ToList())];
+        foreach (var (first, other) in links.SelectMany(link => link.Skip(1), (link, other) => (link[0], other))) parent[Find(other)] = Find(first);
+        return [.. keys.GroupBy(Find).Select(g => g.ToList())];
     }
-
-    private static bool IsRecognisedType(IdentificationType type) => type.IsPersonUnique || type.IsEntity;
 
     private static string? Conflict(SourceProfile x, SourceProfile y)
     {

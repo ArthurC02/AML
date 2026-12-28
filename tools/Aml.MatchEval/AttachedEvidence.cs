@@ -59,7 +59,7 @@ internal static partial class CaseLoad
         foreach (var (own, other) in IdentityDecisionPolicy.SearchIdentifications(s)
             .SelectMany(o => (profile.Identifications ?? []).Select(p => (o, p))))
         {
-            if (own.IssuingCountryAmbiguous || other.IssuingCountryAmbiguous || !EvidenceBuilder.AreComparable(own, other) ||
+            if (own.IssuingCountryAmbiguous || other.IssuingCountryAmbiguous || !own.IsComparableWith(other, person: false) ||
                 IdentificationNumbers.ComparableKey(own.Number, own.Type) is not { } x ||
                 IdentificationNumbers.ComparableKey(other.Number, other.Type) is not { } y) continue;
             if (x == y) agrees = true; else differs = true;
@@ -121,8 +121,8 @@ internal static partial class CaseLoad
 
     private static string WorkLevel(ScreenedSubject s, SourceProfile profile)
     {
-        var employers = (s.Employments ?? []).Select(e => e.Organization).Where(SourceValues.IsOrganization).ToArray();
-        var organizations = profile.Roles.Select(r => r.Organization).Where(SourceValues.IsOrganization).ToArray();
+        var employers = (s.Employments ?? []).Select(e => e.Organization).Where(SourceValues.HasValue).ToArray();
+        var organizations = profile.Roles.Select(r => r.Organization).Where(SourceValues.HasValue).ToArray();
         var titles = profile.Roles.Select(r => SourceValues.NullIfPlaceholder(r.Title)).OfType<string>().ToArray();
         if (employers.Length > 0 && organizations.Length > 0)
             return employers.Intersect(organizations, StringComparer.OrdinalIgnoreCase).Any() ? "agree" : "conflict";

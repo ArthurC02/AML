@@ -1,4 +1,3 @@
-using Aml.Infra.Platform;
 using Aml.Infra.PublicTextReading.Platform;
 using static Aml.Tests.StageReadingWire;
 
@@ -11,25 +10,24 @@ public class PlatformNewsStageRefusalTests
 
     [Theory]
     [InlineData($$"""{"schemaVersion":3,"readings":[{{Row}},{{Row}}],"digests":[{{Empty}}]}""", "schemaVersion 3")]
-    [InlineData($$"""{"schemaVersion":1,"readings":[{{Row}},{{Row}}],"digests":[{{Empty}}]}""", "no valid schemaVersion")]
     [InlineData($$"""{"schemaVersion":2,"readings":[{{Row}}],"digests":[{{Empty}}]}""", "1 readings and 2 digest lists for 2 items")]
     [InlineData($$"""{"schemaVersion":2,"readings":[{{Row}},{{Row}}],"digests":[[{{NoDigest}}],[{{NoDigest}}]]}""", "1 digests for the 2 texts of item 0")]
-    [InlineData($$"""{"schemaVersion":2,"readings":[{{Row}},{{Row}}],"digests":[[{{NoDigest}},{{NoDigest}}],null]}""", "0 digests for the 1 texts of item 1")]
-    [InlineData($$"""{"schemaVersion":2,"readings":[{{Row}},{{Row}}]}""", "lacks a valid $.digests")]
+    [InlineData($$"""{"schemaVersion":2,"readings":[{{Row}},{{Row}}],"digests":[[{{NoDigest}},{{NoDigest}}],null]}""", "no valid value at $.digests[1]")]
+    [InlineData($$"""{"schemaVersion":2,"readings":[{{Row}},{{Row}}]}""", "no valid value at $")]
     [InlineData($$"""{"schemaVersion":2,"readings":[{{Row}},{{Row}}],"digests":[[null,{{NoDigest}}],[{{NoDigest}}]]}""", "no valid value at $.digests[0][0]")]
     [InlineData($$"""{"schemaVersion":2,"readings":[null,{{Row}}],"digests":[{{Empty}}]}""", "no valid value at $.readings[0]")]
     public Task An_answer_of_another_schema_or_count_is_refused(string answer, string message) => RefusedAsync(answer, message);
 
     [Theory]
-    [InlineData("\"stage\":\"CONVICTED\",\"basis\"", "\"stage\":\"PAROLED\",\"basis\"", "Reading 1 of the platform's answer lacks a valid stage.")]
-    [InlineData("\"stage\":\"CONVICTED\",\"basis\"", "\"stage\":\"CONVICTED\",\"Stage\":\"ACQUITTED\",\"basis\"", "The platform's answer lacks a valid $.readings[1].stage.")]
-    [InlineData("\"reasonCodes\":[\"STAGE_READERS_DISAGREE\"],", "", "Reading 1 of the platform's answer lacks a valid reasonCodes.")]
+    [InlineData("\"stage\":\"CONVICTED\",\"basis\"", "\"stage\":\"PAROLED\",\"basis\"", "$.readings[1].stage.")]
+    [InlineData("\"stage\":\"CONVICTED\",\"basis\"", "\"stage\":\"CONVICTED\",\"Stage\":\"ACQUITTED\",\"basis\"", "$.readings[1].Stage.")]
+    [InlineData("\"reasonCodes\":[\"STAGE_READERS_DISAGREE\"],", "", "$.readings[1].")]
     [InlineData("[\"STAGE_READERS_DISAGREE\"]", "[\"MADE_UP\"]", "$.readings[1].reasonCodes[0]")]
     [InlineData("[\"STAGE_READERS_DISAGREE\"]", "[\"STAGE_READERS_DISAGREE\",\"DOCUMENT_STAGE_NOT_READ\"]", "$.readings[1].reasonCodes[1]")]
-    [InlineData(""","relevance":{"datelineStatesJurisdiction":true,"mentionsPredicateOffence":true,"namedInNonPredicateConduct":false}""", "", "Reading 1 of the platform's answer lacks a valid relevance.")]
-    [InlineData("\"mentionsPredicateOffence\":true,", "", "Reading 1 of the platform's answer lacks a valid relevance.mentionsPredicateOffence.")]
-    [InlineData("\"mentionsPredicateOffence\":true,", "\"mentionsPredicateOffence\":\"yes\",", "Reading 1 of the platform's answer lacks a valid relevance.mentionsPredicateOffence.")]
-    [InlineData("{\"reader\":\"llm\"}", "{\"stage\":\"CONVICTED\"}", "Reading 1 of the platform's answer lacks a valid stageReaders[].reader.")]
+    [InlineData(""","relevance":{"datelineStatesJurisdiction":true,"mentionsPredicateOffence":true,"namedInNonPredicateConduct":false}""", "", "$.readings[1].")]
+    [InlineData("\"mentionsPredicateOffence\":true,", "", "$.readings[1].relevance.")]
+    [InlineData("\"mentionsPredicateOffence\":true,", "\"mentionsPredicateOffence\":\"yes\",", "$.readings[1].relevance.mentionsPredicateOffence.")]
+    [InlineData("{\"reader\":\"llm\"}", "{\"stage\":\"CONVICTED\"}", "$.readings[1].stageReaders[1].")]
     public Task A_reading_the_contract_does_not_allow_refuses_the_answer(string part, string replacement, string message)
     {
         Assert.Contains(part, Row, StringComparison.Ordinal);
@@ -52,7 +50,7 @@ public class PlatformNewsStageRefusalTests
 
     [Theory]
     [InlineData("\"people\":[{", "\"people\":[null,{", ".people[0]")]
-    [InlineData("\"match\":\"PROFILE_NAME\",", "", ".people[0].match")]
+    [InlineData("\"match\":\"PROFILE_NAME\",", "", ".people[0].")]
     [InlineData("{\"name\":\"Chang Wen-hua\",\"match\"", "{\"name\":\"Wang Da-ming\",\"match\"", ".people[0].name")]
     [InlineData("\"mentions\":1,\"identifiers\":[{", "\"mentions\":\"1\",\"identifiers\":[{", ".people[0].mentions")]
     [InlineData("\"mentions\":1,\"identifiers\":[{", "\"mentions\":0,\"identifiers\":[{", ".people[0].mentions")]
@@ -66,7 +64,7 @@ public class PlatformNewsStageRefusalTests
     [InlineData("{\"name\":\"Chang Wen-hua\",\"otherForms\":[]", "{\"name\":\"Wang Da-ming\",\"otherForms\":[\"Chang Wen-hua\"]", ".model.entities[0].name")]
     [InlineData("\"otherForms\":[]", "\"otherForms\":[\"Wang\"]", ".model.entities[0].otherForms[0]")]
     [InlineData("\"profileName\":true,\"mentions\":1", "\"profileName\":true,\"mentions\":0", ".model.entities[0].mentions")]
-    [InlineData("\"probability\":0.91,", "", ".model.entities[0].events[0].probability")]
+    [InlineData("\"probability\":0.91,", "", ".model.entities[0].events[0].")]
     [InlineData("\"probability\":0.91", "\"probability\":1.5", ".model.entities[0].events[0].probability")]
     [InlineData("\"probability\":0.91", "\"probability\":-0.1", ".model.entities[0].events[0].probability")]
     [InlineData("\"quote\":\"Chang Wen-hua was convicted.\"", "\"quote\":\"Chang Wen-hua was fined.\"", ".model.entities[0].events[0].quote")]
@@ -79,12 +77,4 @@ public class PlatformNewsStageRefusalTests
     [Fact]
     public Task A_month_that_is_none_refuses_the_answer() =>
         RefusedAsync(Answer(digest: Digest.Replace("\"month\":5", "\"month\":13", StringComparison.Ordinal)), "a value out of its range");
-
-    [Fact]
-    public void A_null_entry_of_a_map_is_named_by_its_key()
-    {
-        Assert.Equal("$[b]", PlatformAnswer.Invalid(new Dictionary<string, string?> { ["a"] = "x", ["b"] = null }));
-        Assert.Equal("$.m[k][1]", PlatformAnswer.Invalid(new Dictionary<string, List<string?>> { ["k"] = ["x", null] }, "$.m"));
-        Assert.Null(PlatformAnswer.Invalid(new Dictionary<string, string> { ["a"] = "x" }));
-    }
 }

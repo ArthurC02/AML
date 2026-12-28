@@ -33,7 +33,7 @@ def raw_text(doc):
         return f.read()
 
 
-def event_rows(raw, sentence, trigger, pid, rows):  # noqa: PLR0913
+def event_rows(raw, sentence, trigger, pid, rows):
     offset = sentence.find(trigger) if trigger else 0
     assert offset >= 0
     positions = [start + offset for start, _ in occurrences(raw, sentence)]
@@ -50,23 +50,7 @@ def sentences(text):
             yield m.start(), m.end()
 
 
-def add_whole_questions(rows, suspects, fullname, start, end, sentence, names_suspect):  # noqa: PLR0913
-    group = names_suspect and bool(GROUP.search(sentence))
-    for person in suspects:
-        rows.setdefault(
-            (person, start),
-            {
-                "mention": fullname[person],
-                "span": (start, end),
-                "labels": set(),
-                "wide": len(suspects) > 5,
-                "group": group,
-                "caseonly": names_suspect and not group,
-            },
-        )
-
-
-def label_event_rows(raw, rows, events, stats):  # noqa: PLR0913
+def label_event_rows(raw, rows, events, stats):
     for evn in events:
         if evn["sentence"] not in raw:
             stats["event sentence not found"] += 1
@@ -93,7 +77,7 @@ def _load_json(path, encoding="utf-8"):
         return json.load(f)
 
 
-def _build_split(path, dups, in_group, out_dir, only_train):  # noqa: PLR0913
+def _build_split(path, dups, in_group, out_dir, only_train):
     frozen_split = _load_json(out_dir + "split.json") if only_train else None
     split = {"train": [], "dev": [], "test": []}
     for rnd in ROUNDS:
@@ -178,7 +162,22 @@ class EventScanner:
             self.since += 1
             self.rows[(self.last[0], s)] = {"mention": self.last[1], "span": (s, e), "labels": set()}
         names_suspect = any(self.parties[q]["party"] == "Suspect" for _, _, q, _ in named)
-        add_whole_questions(self.rows, self.whole, self.fullname, s, e, sent, names_suspect)
+        self.add_whole_questions(s, e, sent, names_suspect)
+
+    def add_whole_questions(self, start, end, sentence, names_suspect):
+        group = names_suspect and bool(GROUP.search(sentence))
+        for person in self.whole:
+            self.rows.setdefault(
+                (person, start),
+                {
+                    "mention": self.fullname[person],
+                    "span": (start, end),
+                    "labels": set(),
+                    "wide": len(self.whole) > 5,
+                    "group": group,
+                    "caseonly": names_suspect and not group,
+                },
+            )
 
 
 def _build_event_rows(raw, lab):
@@ -217,7 +216,7 @@ class SplitWriter:
         label_event_rows(raw, rows, lab.get("events", []), self.stats)
         self._emit_ev_rows(doc, text, whole, rows)
 
-    def _emit_ev_rows(self, doc, text, whole, rows):  # noqa: PLR0913
+    def _emit_ev_rows(self, doc, text, whole, rows):
         for (pid, s), r in rows.items():
             if (
                 self.name == "train"

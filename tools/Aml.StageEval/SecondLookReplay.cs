@@ -4,6 +4,7 @@ using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.PublicTextReading.Stages.SecondLooks;
 using Aml.Core.SharedKernel.TextCleaning;
 using Aml.Infra.PublicTextReading.Onnx.StageModels;
+using Aml.Services.Ports;
 
 namespace Aml.StageEval;
 
@@ -23,7 +24,6 @@ internal static class SecondLookReplay
     internal sealed record Difference(string Kind, int? Round, int? ExpectedLength, int ActualLength, int? FirstDifference);
     internal sealed record Result(string Set, string Doc, string Pid, LegalStage? ExpectedProposed, LegalStage? ActualProposed,
         LegalStage? ExpectedStanding, LegalStage? ActualStanding, int Questions, List<Difference> Differences);
-    private sealed record Options(string Input, string Embedding, string? OutputFile);
 
     public static async Task<int> RunAsync(string[] args)
     {
@@ -46,25 +46,25 @@ internal static class SecondLookReplay
     private static async Task<int> ExecuteAsync(string[] args)
     {
         if (args is [_, "--selfcheck"])
-            return await RunSelfCheckAsync();
-        var options = ParseOptions(args);
-        if (options is null)
-            return 2;
-        var results = await ReplayFileAsync(options);
-        if (options.OutputFile is not null)
-            WriteDiagnostics(options.OutputFile, results);
+        {
+            await SecondLookReplayCheck.RunAsync();
+            Console.WriteLine("selfcheck passed");
+            return 0;
+        }
+        if (ParseOptions(args) is not { } options) return 2;
+        var results = new List<Result>();
+        using (var embedding = new OnnxStageEmbedding(options.Embedding))
+            foreach (var line in File.ReadLines(options.Input))
+            {
+                var person = JsonSerializer.Deserialize<Person>(line, Json) ?? throw new InvalidDataException();
+                results.Add(await ReplayAsync(person, embedding));
+            }
+        if (options.OutputFile is not null) WriteDiagnostics(options.OutputFile, results);
         PrintSummary(results);
         return 0;
     }
 
-    private static async Task<int> RunSelfCheckAsync()
-    {
-        await SecondLookReplayCheck.RunAsync();
-        Console.WriteLine("selfcheck passed");
-        return 0;
-    }
-
-    private static Options? ParseOptions(string[] args)
+    private static (string Input, string Embedding, string? OutputFile)? ParseOptions(string[] args)
     {
         if (args.Length is < 3 or > 4 || !args[2].StartsWith("embedding=", StringComparison.Ordinal) || args[2].Length == 10 ||
             args.Length == 4 && (!args[3].StartsWith("out=", StringComparison.Ordinal) || args[3].Length == 4))
@@ -81,20 +81,9 @@ internal static class SecondLookReplay
             Console.Error.WriteLine("Diagnostic output already exists.");
             return null;
         }
-        return new(input, args[2][10..], file);
+        return (input, args[2][10..], file);
     }
 
-    private static async Task<List<Result>> ReplayFileAsync(Options options)
-    {
-        using var embedding = new OnnxStageEmbedding(options.Embedding);
-        var results = new List<Result>();
-        foreach (var line in File.ReadLines(options.Input))
-        {
-            var person = JsonSerializer.Deserialize<Person>(line, Json) ?? throw new InvalidDataException();
-            results.Add(await ReplayAsync(person, embedding));
-        }
-        return results;
-    }
 
     private static void WriteDiagnostics(string file, List<Result> results)
     {
@@ -148,11 +137,10 @@ internal static class SecondLookReplay
     internal static async Task<Result> ReplayAsync(Person person, IStageEmbedding embedding)
     {
         var session = new ReplaySession(person.Asked.Select(c => c with { Passage = TextFolding.ForReading(c.Passage) }).ToArray());
-        var plan = SecondLook.Plan([new(person.Text, person.B, person.A, person.A)], person.Forms).Single();
-        var (proposal, entry, failure) = plan is null ? default : await SecondLook.ReadAsync(plan, embedding, session.AskAsync, CancellationToken.None);
-        if (failure is not null)
-            throw new InvalidOperationException("Second look failed during replay.", failure);
-        return new(person.Set, person.Doc, person.Pid, person.First, proposal, person.Standing, entry?.Stage, session.Questions, session.Differences);
+        var news = new PersonNews([person.Text], person.Forms) { Answers = [[new("classifier", person.A), new("llm", person.A)]] };
+        var plan = SecondLook.Plan(news, [person.B]).Single();
+        var entry = plan is null ? null : await SecondLook.ReadAsync(plan, inputs => embedding.Embed(inputs, CancellationToken.None), session.AskAsync);
+        return new(person.Set, person.Doc, person.Pid, person.First, session.Verified ? plan?.Proposed : null, person.Standing, entry?.Stage, session.Questions, session.Differences);
     }
 
     private sealed class ReplaySession(Call[] calls)
@@ -160,12 +148,13 @@ internal static class SecondLookReplay
         private readonly Dictionary<string, int> rounds = new(StringComparer.Ordinal);
 
         internal int Questions { get; private set; }
+        internal bool Verified { get; private set; }
         internal List<Difference> Differences { get; } = [];
 
-        internal Task<SecondLookReply?> AskAsync(SecondLookQuestion q, CancellationToken ct)
+        internal Task<SecondLookReply?> AskAsync(SecondLookQuestion q)
         {
-            ct.ThrowIfCancellationRequested();
             Questions++;
+            Verified |= q.Verify;
             var kind = q.Verify ? "verify" : "fact";
             int? round = q.Verify ? null : rounds[q.Question] = rounds.GetValueOrDefault(q.Question) + 1;
             var candidates = calls.Where(c => c.Fact != "role" && c.Kind == kind && c.Question == q.Question);

@@ -29,7 +29,7 @@ internal static class PairInputs
 
     internal static SourceProfile ListedBorn(params PartialDate[] births) => Listed() with { DatesOfBirth = births };
 
-    internal static NewsItem News(string text, PartialDate? on = null) => new(new("1"), "DOC1", "標題", "某報", on ?? new PartialDate(2026, 3, 1), text);
+    internal static NewsItem News(string text, PartialDate? on = null) => new("DOC1", "標題", "某報", on ?? new PartialDate(2026, 3, 1), text);
 
     internal static PartialDate? Date(string? written) => PartialDate.Parse(written);
 

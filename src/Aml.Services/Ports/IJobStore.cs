@@ -24,10 +24,7 @@ public sealed record NewJob(JobId JobId, string JobType, BatchId BatchId, Idempo
 public sealed record JobItem(JobId JobId, IdempotencyKey? IdempotencyKey, JobStatus Status, int AttemptCount,
     CaseId? CaseId, int? AnalysisRevision, string? ErrorCode, DateTimeOffset? CompletedAt, DateTimeOffset CreatedAt);
 
-public sealed record PageAsked(int Size, (DateTimeOffset At, string Id)? After = null)
-{
-    public static readonly PageAsked Every = new(int.MaxValue - 1);
-}
+public sealed record PageAsked(int Size, (DateTimeOffset At, string Id)? After = null);
 
 public interface IJobStore
 {
@@ -47,7 +44,7 @@ public interface IJobStore
 
     Task<(int Reclaimed, int DeadLettered)> ReclaimExpiredAsync(int maxAttempts, DateTimeOffset now, DateTimeOffset retryAt, CancellationToken ct);
 
-    Task<IReadOnlyList<JobItem>> ListItemsAsync(BatchId batchId, CancellationToken ct, IReadOnlyCollection<JobStatus>? statuses = null, PageAsked? page = null);
+    Task<IReadOnlyList<JobItem>> ListItemsAsync(BatchId batchId, IReadOnlyCollection<JobStatus> statuses, PageAsked page, CancellationToken ct);
 
     Task<IReadOnlyDictionary<JobStatus, int>> CountsAsync(BatchId batchId, CancellationToken ct);
 

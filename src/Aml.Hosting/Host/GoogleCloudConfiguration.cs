@@ -1,4 +1,5 @@
 using Aml.Infra.GoogleCloud;
+using Aml.Infra.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -21,7 +22,7 @@ public static class GoogleCloudConfiguration
 
     private static void AddClient(this IServiceCollection services, string name, bool useProxy) =>
         services.AddHttpClient(name, c => c.Timeout = TimeSpan.FromSeconds(30))
-            .ConfigurePrimaryHttpMessageHandler(() => GoogleApi.Handler(useProxy))
+            .ConfigurePrimaryHttpMessageHandler(() => ServiceHandler.Create(useProxy))
             .RemoveAllLoggers();
 
     private static HttpClient Client(IServiceProvider sp, string name) => sp.GetRequiredService<IHttpClientFactory>().CreateClient(name);

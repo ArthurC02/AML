@@ -19,15 +19,21 @@ internal static partial class SearchRunConfiguration
             MaxWait = TimeSpan.FromMinutes(section.GetValue<double?>("MaxWaitMinutes") ?? 60),
             DocumentWait = TimeSpan.FromSeconds(section.GetValue<double?>("DocumentWaitSeconds") ?? 30),
         };
-        options.Validate(batchOptions, searches: configuration["Platform:Url"] is { Length: > 0 } || section["Provider"] is { Length: > 0 });
+        var searches = configuration["Platform:Url"] is { Length: > 0 } || section["Provider"] is { Length: > 0 };
+        options.Validate(batchOptions, searches);
         services.AddSingleton<SearchStore>();
         services.AddSingleton<ISearchStore>(sp => sp.GetRequiredService<SearchStore>());
         services.AddSingleton<IJobOwner>(sp => sp.GetRequiredService<SearchStore>());
+        if (searches) services.AddSearch(options);
+    }
+
+    private static void AddSearch(this IServiceCollection services, SearchOptions options)
+    {
         services.AddSingleton(sp => new HeldDocuments(sp.GetRequiredService<IPublicDocuments>(), options, sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton(sp =>
         {
             var logger = sp.GetRequiredService<ILogger<SearchService>>();
-            return new SearchService(sp.GetRequiredService<ISearchStore>(), options, sp.GetRequiredService<TimeProvider>(), sp.GetService<IGroundingSearch>(),
+            return new SearchService(sp.GetRequiredService<ISearchStore>(), options, sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<IGroundingSearch>(),
                 progress => Changed(logger, progress));
         });
     }

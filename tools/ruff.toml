@@ -6,19 +6,5 @@ select = ["E", "F", "I", "UP", "B", "SIM", "C4", "PLR0913", "PLR0915", "RUF"]
 ignore = ["RUF001", "RUF002", "RUF003", "E501", "E402"]
 
 [lint.pylint]
-max-args = 3
+max-args = 5
 max-statements = 20
-
-[lint.per-file-ignores]
-"**/news-model/train_ner.py" = ["ALL"]
-"**/news-model/train_ev.py" = ["ALL"]
-"**/news-model/train_ev_reviewed.py" = ["ALL"]
-"**/news-model/train_ner_document.py" = ["ALL"]
-"**/news-model/ner_document.py" = ["ALL"]
-"**/news-model/measure_dev.py" = ["ALL"]
-"**/news-model/score_role_event.py" = ["ALL"]
-"**/news-model/export_one.py" = ["ALL"]
-"**/news-model/score_rows.py" = ["ALL"]
-"**/stage-model/train_stage.py" = ["ALL"]
-"**/stage-model/export_onnx.py" = ["ALL"]
-"**/llm-stage/jobs/infer/infer.py" = ["ALL"]

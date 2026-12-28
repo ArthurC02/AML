@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.Sentences;
 
 namespace Aml.Core.PublicTextReading.ProcedureEvents;
@@ -17,6 +16,4 @@ internal sealed class NewsClause(NewsSentence sentence, int start, string blanke
     public int ModalEnd => _modalEnd ??= SentenceText.FirstModalEnd(blanked);
     public bool HasPronoun => _hasPronoun ??= EventActors.Pronoun().IsMatch(blanked);
     public EventSlots Slots => _slots ??= EventSlots.Of(sentence.News.Text.Substring(start, blanked.Length), sentence.News.PublishedOn, sentence.News.LatestYear);
-
-    public List<(NewsEventType Type, Match Match)> Triggers() => EventTriggers.Placed(blanked);
 }

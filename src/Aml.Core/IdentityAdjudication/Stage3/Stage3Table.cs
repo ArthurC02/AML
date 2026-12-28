@@ -43,7 +43,7 @@ internal static class Stage3Table
         if (pair.Ids.Suspect) reasons.Add(ReasonCodes.SourceQualityDowngrade);
         if (e.GetValueOrDefault(EvidenceGroup.StatedGender)?.Status == ComparisonStatus.Conflict) reasons.Add(ReasonCodes.NewsGenderDifference);
         if (NativeNames.In(e[EvidenceGroup.Name])) reasons.Add(ReasonCodes.NativeNameConflict);
-        if (EvidenceBuilder.CalendarYearPattern(e)) reasons.Add(ReasonCodes.DobCalendarYearPattern);
+        if (e.GetValueOrDefault(EvidenceGroup.DateOfBirth).IsAYearConversionApart()) reasons.Add(ReasonCodes.DobCalendarYearPattern);
         if (outcome.DeathFirst) reasons.Add(ReasonCodes.DeathBeforeAccountOpening);
         if (outcome.Row == Stage3Rows.UniqueIdentifier)
             reasons.AddRange(NewsGroupsWithConflictCode.Select(g => e.GetValueOrDefault(g)).Where(v => v?.Status == ComparisonStatus.Conflict).Select(v => v!.Detail!));
@@ -52,7 +52,7 @@ internal static class Stage3Table
 
     internal static bool PrerequisitesSettled(IReadOnlyDictionary<EvidenceGroup, Evidence> e) =>
         new[] { EvidenceGroup.Name, EvidenceGroup.Gender, EvidenceGroup.Nationality }.All(g => e.GetValueOrDefault(g)?.Status == ComparisonStatus.Exact)
-        && !new[] { EvidenceGroup.Document, EvidenceGroup.Employment }.Any(g => EvidenceBuilder.IsUnsettled(e.GetValueOrDefault(g)));
+        && !new[] { EvidenceGroup.Document, EvidenceGroup.Employment }.Any(g => e.GetValueOrDefault(g).IsUnsettled());
 
     internal static bool NoBilateralDirectIdentifier(CandidatePair pair) =>
         !BothHaveFullDob(pair.Subject, pair.Profile) && !BothHaveComparableIdentification(pair.Subject, pair.Profile);

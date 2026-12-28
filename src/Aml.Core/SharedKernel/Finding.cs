@@ -22,13 +22,7 @@ public sealed record Finding
     public static Finding Parse(string written) =>
         written.IndexOf(Separator, StringComparison.Ordinal) is var at and >= 0 ? new(written[..at], written[(at + 1)..]) : new(written, null);
 
-    public bool IsAmbiguous(string field) => Is(Findings.Ambiguous, field);
-
-    public bool IsUnparseable(string field) => Is(Findings.Unparseable, field);
-
-    public bool IsPlaceholder(string field) => Is(Findings.PlaceholderText, field);
-
-    private bool Is(string code, string fieldOrItsNumberedOnes) => Code == code && Place?.StartsWith(fieldOrItsNumberedOnes, StringComparison.Ordinal) == true;
+    public bool Is(string code, string fieldOrItsNumberedOnes) => Code == code && Place?.StartsWith(fieldOrItsNumberedOnes, StringComparison.Ordinal) == true;
 
     public override string ToString() => Place is null ? Code : $"{Code}{Separator}{Place}";
 }

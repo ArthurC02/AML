@@ -55,12 +55,11 @@ public sealed record AnalysisLineage(
     public const string CaseFiles = "CASE_FILES";
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Five separate origins that the lineage records")]
-    public static AnalysisLineage Of(CaseInput input, IReadOnlyList<ProfileUse> profiles, DateOnly asOf, string appVersion,
-        IdentityRules? rules = null) => new(
-        InputFilesByName(input), profiles, SourceConditions.PolicyVersion, CodeCatalog.Version, StoredFormat.Version, appVersion, asOf,
-        NameFrequencyUse.Of((rules ?? IdentityRules.Default).NameFrequency), (rules ?? IdentityRules.Default).MatchWeight.Version, ScoringPolicy.Proposed.Version,
-        Documents: input.Documents?.Select(p => new DocumentUse(p.DocumentId, p.Url, p.FetchedAt, p.ContentHash, DocumentSnapshots.TextHash(p.Text!))).ToList());
-
-    private static List<InputFile> InputFilesByName(CaseInput input) =>
-        (input.SourceHashes ?? new Dictionary<string, string>()).OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => new InputFile(f.Key, f.Value)).ToList();
+    public static AnalysisLineage Of(CaseInput input, IReadOnlyList<ProfileUse> profiles, DateOnly asOf, string appVersion, IdentityRules rules)
+    {
+        var inputFiles = (input.SourceHashes ?? new Dictionary<string, string>()).OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => new InputFile(f.Key, f.Value)).ToList();
+        var documents = input.Documents?.Select(d => new DocumentUse(d.DocumentId, d.Url, d.FetchedAt, d.ContentHash, DocumentSnapshots.TextHash(d.Text!))).ToList();
+        return new(inputFiles, profiles, SourceConditions.PolicyVersion, CodeCatalog.Version, StoredFormat.Version, appVersion, asOf,
+            NameFrequencyUse.Of(rules.NameFrequency), rules.MatchWeight.Version, ScoringPolicy.Version, Documents: documents);
+    }
 }

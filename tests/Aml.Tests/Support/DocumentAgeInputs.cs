@@ -12,5 +12,5 @@ internal static class DocumentAgeInputs
 
     internal static ScreenedSubject Customer(PartialDate dob, PartyIdentification? identification = null) => PairInputs.Customer() with { DateOfBirth = dob, Identification = identification };
 
-    internal static NewsItem Item(string text, PartialDate? on = null) => new(new("1"), null, "標題", "某報", on ?? On, text);
+    internal static NewsItem Item(string text, PartialDate? on = null) => new(null, "標題", "某報", on ?? On, text);
 }

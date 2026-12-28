@@ -50,6 +50,8 @@ public static class FellegiSunter
     public const string NameExact = "NAME:EXACT";
     public const string NameStatisticsSource = "NAME_STATISTICS";
 
+    private const double HighestUOfSeveralDates = 1 - 1e-6;
+
     public static MatchWeight Weigh(IReadOnlyDictionary<EvidenceGroup, Evidence> evidence, ScreenedPair pair, IdentityRules rules)
     {
         var weighing = new Weighing(pair, rules.MatchWeight, rules.NameFrequency);
@@ -64,7 +66,7 @@ public static class FellegiSunter
 
     private sealed class Weighing(ScreenedPair pair, FellegiSunterParameters set, NameFrequencyPolicy names)
     {
-        private readonly int profileDobCount = Math.Max(1, EvidenceBuilder.ProfileDatesOfBirth(pair.Profile).Count);
+        private readonly int profileDobCount = Math.Max(1, BirthDateComparison.WithoutCovered(pair.Profile.DatesOfBirth).Count);
 
         public MatchWeightTerm Term(string level, string? restates)
         {
@@ -76,14 +78,14 @@ public static class FellegiSunter
             if (level == NameExact && set.NameFrequencyAsU && NameFrequencyU(pair.Subject, pair.Profile, names) is var (share, source))
                 return new(level, p.M, share, Weight(level, p.M, share), source);
             var u = set.SeveralDatesFactor && level.StartsWith("DATE_OF_BIRTH:", StringComparison.Ordinal) && profileDobCount > 1
-                ? Math.Max(p.U, Math.Min(p.U * profileDobCount, set.SeveralDatesUBound)) : p.U;
+                ? Math.Max(p.U, Math.Min(p.U * profileDobCount, HighestUOfSeveralDates)) : p.U;
             return new(level, p.M, u, Weight(level, p.M, u));
         }
 
         public List<(string Level, string? Restates)> Classified(IReadOnlyDictionary<EvidenceGroup, Evidence> evidence)
         {
             var levels = evidence.Values.OrderBy(e => e.Group)
-                .Select(e => (e.Group, Level: LevelOf(e, () => NameComparison.LowestEditDistance(pair.Subject.Names, pair.Profile.Names), set)))
+                .Select(e => (e.Group, Level: LevelOf(e, () => NameComparison.LowestEditDistance(pair.Subject.Names, pair.Profile.Names), set.NearNameEditDistance)))
                 .Where(x => x.Level is not null).ToList();
             string? Restates(EvidenceGroup g) => (set.Facts.FirstOrDefault(f => f.Contains(g)) ?? []).TakeWhile(x => x != g)
                 .Where(x => levels.Any(l => l.Group == x)).Select(x => EnumCodes.Code(x)).FirstOrDefault();
@@ -94,12 +96,12 @@ public static class FellegiSunter
             Senses[level] == LevelSense.Agrees ? Math.Max(0, AgreementWeight(m, u)) : AgreementWeight(m, u);
     }
 
-    internal static string? LevelOf(Evidence e, Func<int?> nameDistance, FellegiSunterParameters? parameters = null)
+    internal static string? LevelOf(Evidence e, Func<int?> nameDistance, int near)
     {
         var group = EnumCodes.Code(e.Group);
         var level = e.Group switch
         {
-            EvidenceGroup.Name => NameLevel(e, nameDistance, (parameters ?? FellegiSunterParameters.Default).NearNameEditDistance),
+            EvidenceGroup.Name => NameLevel(e, nameDistance, near),
             EvidenceGroup.Gender or EvidenceGroup.Nationality => e.Status switch { ComparisonStatus.Exact => "EXACT", ComparisonStatus.Conflict => "DIFFERENT", _ => null },
             EvidenceGroup.DateOfBirth when e.IsSupport => e.AgreesWithinTolerance() ? "WITHIN_TOLERANCE"
                 : e.Strength switch { Strength.High => "DAY", Strength.Medium => "MONTH", Strength.Low => "YEAR", _ => null },

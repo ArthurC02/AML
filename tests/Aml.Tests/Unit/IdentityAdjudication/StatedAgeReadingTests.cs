@@ -54,14 +54,6 @@ public class StatedAgeReadingTests
     }
 
     [Fact]
-    public void An_age_at_the_event_is_read_and_gives_no_age_difference()
-    {
-        const string text = "張文華時年30歲時涉嫌詐欺。";
-        Assert.Equal(30, StatedAges.FindStatedAge(text, ["張文華"]));
-        Assert.DoesNotContain(AgeDifferenceAtReport, IdentityDecisionPolicy.Decide(Customer(), Listed(), News(text)).ReasonCodes);
-    }
-
-    [Fact]
     public void An_empty_name_form_finds_no_age()
     {
         Assert.Null(StatedAges.FindStatedAge("某人45歲", ["", "張文華"]));

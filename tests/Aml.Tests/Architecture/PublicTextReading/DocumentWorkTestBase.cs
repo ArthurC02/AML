@@ -28,7 +28,7 @@ public abstract class DocumentWorkTestBase : IDisposable, IFactStore
         var store = _cloud.Store();
         _documents = new(store, (_, ct) => { _fetches++; return _fetch(ct); }, _clock);
         _work = new(_cloud.WorkStore(), _documents.Fetcher, this, new BatchOptions(), _clock);
-        _sweeper = new(store, _clock);
+        _sweeper = new(store, store, _clock);
     }
 
     public void Dispose()

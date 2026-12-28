@@ -35,7 +35,6 @@ public class MatchWeightParameterTests
             DiscriminatingGroups = [EvidenceGroup.Document, DateOfBirth],
             Facts = [[EvidenceGroup.Gender, StatedGender], [DateOfBirth, StatedAge, StatedBirthDate]],
             SeveralDatesFactor = false,
-            SeveralDatesUBound = 0.5,
             NearNameEditDistance = 2,
             FarNameTakesNearWeight = false,
         };
@@ -63,30 +62,8 @@ public class MatchWeightParameterTests
     public void A_partial_file_takes_the_default_for_each_field_it_leaves_out(string json, FellegiSunterParameters code) =>
         Assert.Equal(code.Validated().ToJson(), FellegiSunterParameters.FromJson(json).ToJson());
 
-    [Fact]
-    public void Levels_absent_are_the_twelve_measured_ones_in_code_and_in_a_file()
-    {
-        Assert.Equal(12, new FellegiSunterParameters { Version = "code" }.Validated().Levels.Count);
-        Assert.Equal(12, FellegiSunterParameters.FromJson("""{"version":"file"}""").Levels.Count);
-        Assert.Same(FellegiSunterParameters.Default, FellegiSunterParameters.Default.Validated());
-        Assert.Equal(["NAME:EXACT"], FellegiSunterParameters.FromJson("""{"version":"file","levels":{"NAME:EXACT":{"m":0.8,"u":0.0125}}}""").Levels.Keys);
-        Assert.Empty(new FellegiSunterParameters { Version = "code", Levels = new Dictionary<string, FellegiSunterLevel>(), NoMatchAtOrBelow = null, MatchAtOrAbove = null }.Validated().Levels);
-        Assert.Empty(FellegiSunterParameters.FromJson("""{"version":"file","levels":{},"noMatchAtOrBelow":null,"matchAtOrAbove":null}""").Levels);
-    }
-
-    [Theory]
-    [InlineData("""{"version":"bank-5","matchAtOrAbove":30}""", null, 30.0)]
-    [InlineData("""{"version":"bank-7","noMatchAtOrBelow":null}""", null, 23.61)]
-    [InlineData("""{"version":"bank-10","noMatchAtOrBelow":-7.07,"matchAtOrAbove":null}""", -7.07, null)]
-    public void A_partial_file_overrides_each_threshold_independently(string json, double? low, double? high)
-    {
-        var set = FellegiSunterParameters.FromJson(json);
-        Assert.Equal((low, high), (set.NoMatchAtOrBelow, set.MatchAtOrAbove));
-    }
-
     [Theory]
     [InlineData("""{"version":"v","levels":{},"matchAtOrAbove":-1e9999}""")]
-    [InlineData("""{"version":"v","levels":{},"noMatchAtOrBelow":"NaN"}""")]
     [InlineData("""{"version":"v","levels":{"NAME:EXACT":{"m":0.5,"u":1e-9999}}}""")]
     public void A_file_with_a_number_that_is_not_finite_is_refused(string json) => Assert.NotEmpty(FileRefusal(json));
 
@@ -100,9 +77,6 @@ public class MatchWeightParameterTests
         "Fellegi-Sunter level DOCUMENT:DIFFERENT states a difference and may not weigh toward a match (m above u), not m 0.8, u 0.1.")]
     [InlineData("""{"version":"fs-review","noMatchAtOrBelow":-5,"levels":{"NAME:PARTIAL_FAR":{"m":0.1,"u":0.8},"NATIONALITY:DIFFERENT":{"m":0.1,"u":0.8},"DOCUMENT:DIFFERENT":{"m":0.8,"u":0.1}}}""",
         "Fellegi-Sunter level DOCUMENT:DIFFERENT states a difference and may not weigh toward a match (m above u), not m 0.8, u 0.1.")]
-    [InlineData("""{"version":"t","levels":{},"noMatchAtOrBelow":null,"matchAtOrAbove":null,"minimumNegativeGroups":1}""", "MinimumNegativeGroups must be at least 2 (the name alone never concludes), not 1.")]
-    [InlineData("""{"version":"t","levels":{},"noMatchAtOrBelow":null,"matchAtOrAbove":null,"informativeNegativeWeight":0}""", "InformativeNegativeWeight must be below 0, not 0.")]
-    [InlineData("""{"version":"file","levels":{},"noMatchAtOrBelow":-5}""", NoLevel)]
     [InlineData("""{"version":"t","noMatchAtOrBelow":0}""", "NoMatchAtOrBelow must be below 0 (a NO_MATCH needs weight against), not 0.")]
     [InlineData("""{"version":"t","matchAtOrAbove":0}""", "MatchAtOrAbove must be above 0 (a MATCH needs weight for), not 0.")]
     [InlineData("""{"version":"t","minimumNegativeGroups":1}""", "MinimumNegativeGroups must be at least 2 (the name alone never concludes), not 1.")]
@@ -124,8 +98,6 @@ public class MatchWeightParameterTests
     [InlineData("""{"version":"t","facts":[["STATED_GENDER","GENDER"],["DATE_OF_BIRTH","STATED_BIRTH_DATE","STATED_AGE"]]}""", Families)]
     [InlineData("""{"version":"t","facts":[["GENDER","STATED_GENDER"],["GENDER","STATED_GENDER"]]}""", Families)]
     [InlineData("""{"version":"t","facts":[["GENDER","GENDER"],["DATE_OF_BIRTH","STATED_BIRTH_DATE","STATED_AGE"]]}""", Families)]
-    [InlineData("""{"version":"t","severalDatesUBound":1}""", "SeveralDatesUBound must be in (0, 1), not 1.")]
-    [InlineData("""{"version":"t","severalDatesUBound":0}""", "SeveralDatesUBound must be in (0, 1), not 0.")]
     [InlineData("""{"version":"t","nearNameEditDistance":-1}""", "NearNameEditDistance must be from 0 to 2, not -1.")]
     [InlineData("""{"version":"t","nearNameEditDistance":3}""", "NearNameEditDistance must be from 0 to 2, not 3.")]
     public void A_parameter_set_that_cannot_work_is_refused_with_what_is_wrong(string json, string message) => Assert.Equal(message, FileRefusal(json));

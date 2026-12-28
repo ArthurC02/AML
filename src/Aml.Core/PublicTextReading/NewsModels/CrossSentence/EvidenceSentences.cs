@@ -9,11 +9,9 @@ namespace Aml.Core.PublicTextReading.NewsModels.CrossSentence;
 internal static class EvidenceSentences
 {
     internal const float Answered = .01f;
-    private const string Suspect = "PER-Suspect";
 
-    internal static List<(int Person, int SentenceIndex)>? Of(EventRoster roster, IReadOnlyDictionary<(string Form, string Sentence), float[]> context)
+    internal static List<(int Person, int SentenceIndex)> Of(EventRoster roster, IReadOnlyDictionary<(string Form, string Sentence), float[]> context)
     {
-        if (roster.Questions.Count != roster.Answers.Count) return null;
         var (lines, people) = (roster.Sentences, roster.Entities);
         var phase = CasePhases.Of(lines, people);
         var asked = roster.Questions.Zip(roster.Answers).ToLookup(t => t.First.Sentence);
@@ -30,7 +28,7 @@ internal static class EvidenceSentences
             || (context.TryGetValue((q.Form, q.Sentence), out var extra) && extra.Take(EventLabels.All.Count).Any(v => v >= Answered));
 
     private static IEnumerable<int> Persons(string line, IReadOnlyList<TaggedEntity> people, HashSet<int> asked) =>
-        Enumerable.Range(0, people.Count).Where(a => asked.Contains(a) || (people[a].Role == Suspect && Named(line, people[a])));
+        Enumerable.Range(0, people.Count).Where(a => asked.Contains(a) || (people[a].IsSuspect && Named(line, people[a])));
 
     private static bool Named(string line, TaggedEntity person) =>
         person.Forms.Where(f => f.Length > 1).Any(f => Regex.IsMatch(line, Regex.Escape(f), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));

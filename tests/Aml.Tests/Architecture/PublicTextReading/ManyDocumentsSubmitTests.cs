@@ -27,12 +27,12 @@ public sealed class ManyDocumentsSubmitTests : FetchedPagesTestBase
 
         public Task<DocumentUnderJob?> GetAsync(DocumentId documentId, CancellationToken ct) { Calls.Add(nameof(GetAsync)); return inner.GetAsync(documentId, ct); }
         public Task<IReadOnlyList<DocumentUnderJob>> GetAllAsync(IReadOnlyList<DocumentId> documentIds, CancellationToken ct) { Calls.Add(nameof(GetAllAsync)); return inner.GetAllAsync(documentIds, ct); }
-        public Task<IReadOnlyList<DocumentReceipt>> GetReceiptsAsync(IReadOnlyList<DocumentId> documentIds, CancellationToken ct) { Calls.Add(nameof(GetReceiptsAsync)); return inner.GetReceiptsAsync(documentIds, ct); }
-        public Task<IReadOnlyList<StoredDocument>> SubmittedAsync(IReadOnlyList<DocumentId> documentIds, bool transient, TransientPeriod period, CancellationToken ct)
+        public Task<IReadOnlyList<StoredDocument>> SubmittedAsync(IReadOnlyList<DocumentId> documentIds, bool transient, DateTimeOffset now, CancellationToken ct)
         {
             Calls.Add(nameof(SubmittedAsync));
-            return inner.SubmittedAsync(documentIds, transient, period, ct);
+            return inner.SubmittedAsync(documentIds, transient, now, ct);
         }
+        public Task<int> RemoveExpiredAsync(DateTimeOffset requestedBefore, CancellationToken ct) { Calls.Add(nameof(RemoveExpiredAsync)); return inner.RemoveExpiredAsync(requestedBefore, ct); }
         public Task<IReadOnlyList<DocumentReceipt>> QueueAsync(IReadOnlyList<(DocumentReceipt Document, NewJob Job)> documents, bool transient, CancellationToken ct)
         {
             Calls.Add(nameof(QueueAsync));
@@ -69,10 +69,10 @@ public sealed class ManyDocumentsSubmitTests : FetchedPagesTestBase
         DocumentId[] ids = [.. urls.Select(DocumentId.Of), .. Enumerable.Range(1, 200).Select(i => DocumentId.Parse(i.ToString("x64", System.Globalization.CultureInfo.InvariantCulture)))];
 
         var found = await _documents.GetAllAsync(ids, ct);
-        var receipts = await _documents.GetReceiptsAsync(ids, ct);
+        var receipts = await _documents.SubmittedAsync(ids, transient: false, _clock.GetUtcNow(), ct);
 
         var stored = urls.Select(u => DocumentId.Of(u).ToString()).Order(StringComparer.Ordinal);
         Assert.Equal(stored, found.Select(p => p.Record.DocumentId.ToString()).Order(StringComparer.Ordinal));
-        Assert.Equal(stored, receipts.Select(p => p.DocumentId.ToString()).Order(StringComparer.Ordinal));
+        Assert.Equal(stored, receipts.Select(p => p.Document.DocumentId.ToString()).Order(StringComparer.Ordinal));
     }
 }

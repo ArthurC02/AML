@@ -43,8 +43,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>, IDispos
 
         var revision = await RevisionAsync(caseId, 1);
         Assert.Equal("PROBABLE_MATCH", revision.At("result/alerts/0/identity/decision"));
-        Assert.Equal(("score-proposal-0.4", "PROPOSED", "score-proposal-0.4"),
-            (revision.At("explanation/alerts/0/evidenceScore/policyVersion"), revision.At("explanation/alerts/0/evidenceScore/approval"), revision.At("lineage/scorePolicyVersion")));
+        Assert.Equal("score-proposal-0.4", revision.At("lineage/scorePolicyVersion"));
         Assert.Equal(files.Select(f => (f.Key, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(f.Value))))).ToHashSet(),
             revision.NodeAt("lineage/inputFiles")!.AsArray().Select(f => (f.At("name")!, f.At("sha256")!)).ToHashSet());
     }
@@ -75,7 +74,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>, IDispos
 
         var revision = await RevisionAsync(caseId, 1);
         var alert = Assert.Single(revision.NodeAt("result/alerts")!.AsArray());
-        Assert.Equal(("MATCH", "HIT", null, null, "20"),
+        Assert.Equal(("MATCH", "HIT", null, null, "23"),
             (alert.At("identity/decision"), alert.At("pairResult"), alert.At("identity/stage3Row"), alert.At("reviewPriority"), revision.At("result/schemaVersion")));
         Assert.Equal(["DIRECT_DOCUMENT_MATCH", "UNIQUE_IDENTIFIER_AGREEMENT"], alert.Texts("identity/reasonCodes"));
         Assert.Equal(("1", "9"), (revision.At("quality/alerts"), revision.At("quality/comparisonCells")));
@@ -103,7 +102,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>, IDispos
         Assert.Empty(condition.Texts("reasonCodes"));
 
         var explained = revision.NodeAt("explanation/alerts/0");
-        var digest = explained!["newsDigest"];
+        var digest = Assert.Single(explained!["newsDigests"]!.AsArray());
         var cited = Assert.Single(explained["sources"]!.AsArray(), s => s.At("attachedToProfile") == "true" && s.At("usedFor") == "LEGAL_STAGE");
         Assert.Equal(("true", cited.At("ref"), "PROFILE_NAME"), (explained.At("attachedNews"), digest.At("sourceRef"), digest.At("people/0/match")));
         Assert.Contains($"[{digest.At("sourceRef")}]", digest.At("summary/0"), StringComparison.Ordinal);
@@ -145,7 +144,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>, IDispos
         Assert.Empty(summary["items"]!.AsArray());
         var page = await _client.GetNodeAsync($"/api/v1/batches/{batchId}?view=full&pageSize=1");
         var rest = await _client.GetNodeAsync($"/api/v1/batches/{batchId}?view=full&pageSize=1&pageToken={page.At("nextPageToken")}");
-        Assert.Equal("null", rest.At("nextPageToken"));
+        Assert.Null(rest.At("nextPageToken"));
         Assert.Equal(2, (await _client.GetNodeAsync($"/api/v1/batches/{batchId}?status=SUCCEEDED"))["items"]!.AsArray().Count);
         JsonNode[] both = [Assert.Single(page["items"]!.AsArray())!, Assert.Single(rest["items"]!.AsArray())!];
         Assert.Equal(2, both.Select(i => i.At("jobId")).Distinct().Count());

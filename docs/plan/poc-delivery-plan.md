@@ -8,7 +8,7 @@ What is built, how it is validated and what was measured: the state of the PoC, 
 
 - readers for the bank's `.txt` and `.html` exports, in the real export's layout ([extraction](../feature/extraction-and-normalization.md));
 - candidates folded to one alert per Profile; source conditions per list type; legal stage from attached news by the rules, with the classifier and the language model voting when configured ([three readers](../feature/watchlist-and-adverse-information.md#three-readers));
-- identity ([identity adjudication](../feature/identity-adjudication.md)): automatic MATCH on [direct document evidence](../feature/identity-adjudication.md#direct-document-match), on an [uncommon name with its full birth date](../feature/identity-adjudication.md#direct-name-and-birth-match), on a [document with its birth date](../feature/identity-adjudication.md#direct-document-and-birth-match) and by the guarded [match weight](#match-weight-thresholds); automatic NO_MATCH on the validated rules of the [hard conflict gate](../feature/identity-adjudication.md#hard-conflict-gate); advisory signals that never conclude ([measured](#real-shape-synthetic-set));
+- identity ([identity adjudication](../feature/identity-adjudication.md)): automatic MATCH on [direct identification evidence](../feature/identity-adjudication.md#direct-identification-match), on an [uncommon name with its full birth date](../feature/identity-adjudication.md#direct-name-and-birth-match), on an [identification with its birth date](../feature/identity-adjudication.md#direct-identification-and-birth-match) and by the guarded [match weight](#match-weight-thresholds); automatic NO_MATCH on the validated rules of the [hard conflict gate](../feature/identity-adjudication.md#hard-conflict-gate); advisory signals that never conclude ([measured](#real-shape-synthetic-set));
 - legal persons: the [organisation name comparison](../feature/identity-adjudication.md#organisation-name-comparison), REVIEW on a name alone, the list search's `ORG_STEM` route, and MATCH on an [equal registration number](../feature/identity-adjudication.md#direct-entity-identifier-match);
 - the [scoring rule](../feature/scoring-rule.md) as each alert's account of its evidence; it decides nothing;
 - a received URL ([external sources](../feature/external-sources.md)): `POST /api/v1/documents`, the `FETCH_PAGE` job, its [page judgment](../feature/external-sources.md#page-judgment) when `StageModels:LlmUrl` is set, its persons and [firms](../feature/external-sources.md#a-firm-named-on-a-received-page) as candidates of a Case naming it by `documentIds`;
@@ -20,7 +20,7 @@ What is built, how it is validated and what was measured: the state of the PoC, 
 
 | Item | Why |
 |---|---|
-| automatic NO_MATCH on a document conflict other than two national identity numbers, an impossible role | no real case validates them |
+| automatic NO_MATCH on an identification conflict other than two national identity numbers, an impossible role | no real case validates them |
 | a veto on a gender stated next to the name, an age read through an anonymised form, ID digits | the values are almost never there on real material ([real material](#real-material)) |
 | reading a company and position beside a named person | the customer record has no employer field to compare it with |
 | a concluding rule for a firm-name agreement (a page firm or a list organisation without a comparable number stays REVIEW) | it needs pairs whose truth is known; a name alone does not show the page's firm is the customer ([firm names, measured](#firm-names-measured), [open questions](open-questions.md#external-sources)) |
@@ -34,14 +34,6 @@ What is built, how it is validated and what was measured: the state of the PoC, 
 | the target architecture's two systems (flows A and C, the cloud platform) | a plan; what the PoC has of it: [target architecture](../feature/system-overview.md#what-the-poc-has-of-it) |
 | entity Profiles beyond REVIEW, other than MATCH on an equal valid registration number of an organisation record or an equal valid IMO number between a ship and a vessel record | the entity rules are not validated ([decisions: validation backlog and deferred capabilities](../decisions.md#validation-backlog-and-deferred-capabilities)) |
 | authentication and authorization | the identity provider is the bank's Entra ID, integrated when the user says ([decisions](../decisions.md#application-persistence-and-batch)) |
-
-**Waiting for an owner decision** (the list of record is [open questions](open-questions.md)):
-
-- approving the scoring rule's points as the way the explanation describes evidence (approval decides nothing);
-- releasing the document conflict as a veto;
-- the advisory age hint as a veto: on the [real-shape set](#real-shape-synthetic-set) it would conclude 6 pairs, all strangers; it is unmeasured on real Cases;
-- stage 3 row 4: a birth year, or a birth date within two years, with exact prerequisites raises same-name strangers to PROBABLE_MATCH (6 on the end-to-end set: 2 by the year, 4 by the tolerance); require more than the year, if the bank finds that rate realistic;
-- Sanction priority: every Sanction pair of another person left in REVIEW is HIGH (8 of 8 on the end-to-end set), as the priority rule says, while [scorecard](#requirement-scorecard) row 2 asks for strangers at LOW.
 
 ## Metrics
 
@@ -122,7 +114,7 @@ Synthetic: [samples/golden/GC-02](../../samples/golden/GC-02/expected.yaml).
 
 - exact local-language name and same nationality;
 - source keyword explicitly contains Fraud and Tax Evasion;
-- no Profile DOB, document, address, contact or comparable employment identifier;
+- no Profile DOB, identification, address, contact or comparable employment identifier;
 - event timing is plausible, not contradictory;
 - legacy case says confirmed non-match without detailed evidence.
 
@@ -176,7 +168,7 @@ Real case, anonymized: [samples/golden/GC-11](../../samples/golden/GC-11/expecte
 
 - customer: Taiwanese man, a three-character local name and its English romanization, full DOB, national ID, occupation wholesale and retail, address written with the pre-2010 county name and full-width digits;
 - two candidate rows (the name in traditional and in simplified script), both pointing to the same Profile;
-- Profile: Taiwanese man, original-script names with one-character variants of the surname and of a given name, romanizations spelled otherwise than the customer's English name, two birth years (1973 and 1972), no document, no address, category SIP / Financial Crime;
+- Profile: Taiwanese man, original-script names with one-character variants of the surname and of a given name, romanizations spelled otherwise than the customer's English name, two birth years (1973 and 1972), no identification, no address, category SIP / Financial Crime;
 - attached news: a bank branch manager colluding with a fraud ring; the snippet does not state indictment or judgment;
 - the case already carries legacy manual results (符合, 確認後符合).
 
@@ -186,7 +178,7 @@ Real case, anonymized: [samples/golden/GC-11](../../samples/golden/GC-11/expecte
 - list type ADVERSE_MEDIA by category mapping, `riskCategories: [FINANCIAL_CRIME]`;
 - name, gender and nationality agree as alert prerequisites;
 - DOB: 1973 agrees at YEAR precision; 1972 is recorded as `PROFILE_MULTIPLE_DOB`, not as a conflict;
-- no document, employment or address on the Profile side;
+- no identification, employment or address on the Profile side;
 - stage 3 row 4: `PROBABLE_MATCH`, externally REVIEW, with `NO_BILATERAL_DIRECT_IDENTIFIER`;
 - Article 22 ① not applicable (both Taiwanese); `amlRelevance` stays UNCERTAIN until the reviewer sets it;
 - region relevance and judgment lookup are triggered;
@@ -207,8 +199,8 @@ Real case, anonymized; business label 無法判斷: [samples/golden/GC-12](../..
 
 **Conditions.**
 
-- screened subject: the account holder's legal representative (related party), a very common three-character name, full DOB, Taiwanese, no gender field, no document, an ID-shaped reference number, two addresses plus a postal-code-only line;
-- Profile: Taiwanese man of the same name, no DOB, no document, residence country only; related Profiles for an employer company and a wife; categories SIP / Financial Crime and Tax Crime; notes say he ran a nursing home and was indicted with six others;
+- screened subject: the account holder's legal representative (related party), a very common three-character name, full DOB, Taiwanese, no gender field, no identification, an ID-shaped reference number, two addresses plus a postal-code-only line;
+- Profile: Taiwanese man of the same name, no DOB, no identification, residence country only; related Profiles for an employer company and a wife; categories SIP / Financial Crime and Tax Crime; notes say he ran a nursing home and was indicted with six others;
 - attached news: indictment of seven people; the headline's 18-year sentencing request is for another couple; the subject is named among the others;
 - business outcome: 無法判斷, a grey area where identity cannot be decided; the legacy 理由 text 確認後不符合 is imported only and is not the identity outcome.
 
@@ -224,7 +216,7 @@ Real case, anonymized; business label 無法判斷: [samples/golden/GC-12](../..
 
 **Regression assertions.**
 
-- the reference number must not become a document;
+- the reference number must not become an identification;
 - a common-name exact match must add no support;
 - the other couple's sentencing request must not be attributed to the subject;
 - `NOT_ON_LIST` must not be reported as a different person.
@@ -280,7 +272,7 @@ Changes use the samples' dummy values (`A123456789`, `A223456788` failing the ch
 | AUG-03-14 | GC-03 | 黑名單 flag 是 | blacklist type from source fields | OFFICIAL_WANTED_LIST, WANTED |
 | AUG-03-15 | GC-03 | customer and Profile supplied as HTML pages | HTML reader | same result as the export; raw pages hashed |
 | AUG-03-16 | GC-03 | case table as HTML with flag checkboxes | checkbox flags | PEP HIT by FLAG; unchecked Is RCA? is NO |
-| AUG-11-01 | GC-11 | Profile ID table with the customer's national ID | document agreement | UNIQUE support; MATCH by the [direct document match](../domain/identity-rules.md#direct-document-match), HIT |
+| AUG-11-01 | GC-11 | Profile ID table with the customer's national ID | identification agreement | UNIQUE support; MATCH by the [direct identification match](../domain/identity-rules.md#direct-identification-match), HIT |
 | AUG-11-02 | GC-11 | Profile national ID with another number | `NATIONAL_ID_CONFLICT` | stage 1 NO_MATCH |
 | AUG-11-06 | GC-11 | Profile deceased, died 1970 | `DEATH_BEFORE_CUSTOMER_BIRTH` | fires, REVIEW, Case IN_REVIEW |
 | AUG-11-07 | GC-11 | Profile address = customer address in current form | structured address | `SAME_ADDRESS_NO_PERIOD`, never support, row 4 unchanged |
@@ -294,35 +286,35 @@ Changes use the samples' dummy values (`A123456789`, `A223456788` failing the ch
 
 ## Current evidence
 
-Every figure below is pinned by a test (the Golden Case tests in `tests/Aml.Tests/Integration/Cases`, the generated sets' beside the code they measure, [modules](#modules)) except the [real material](#real-material), which is measured outside the repository on data that stays outside it.
+Every figure below is pinned by a test (the Golden Case tests in `tests/Aml.Tests/Integration/Cases`, the generated sets' beside the code they measure, [modules](#modules)) except the [real material](#real-material), which is measured outside the repository on data that stays outside it, and the figures said to be measured, not pinned.
 
 ### Golden Case results
 
-`tests/Aml.Tests/Integration/Cases/GoldenMetricsTests` computes these over the five [Golden Cases](#golden-cases) (six pairs). The comparison-cell rates come from `AnalysisQuality.Of`, the function that computes the data quality stored with every revision. Augmented cases are excluded. Five cases are too few for any rate to mean more than "the rules reproduce the cases".
+Measured, not pinned as rates, over the five [Golden Cases](#golden-cases) (six pairs), whose decisions and nine comparison rows the Golden Case tests pin. The comparison-cell rates come from `AnalysisQuality.Of`, the function that computes the data quality stored with every revision. Augmented cases are excluded. Five cases are too few for any rate to mean more than "the rules reproduce the cases".
 
 | Metric | Value | Note |
 |---|---|---|
 | Decided rate | 33% (2/6) | both GC-01 pairs, NO_MATCH by the validated veto; no MATCH |
 | Duplicate Alert Rate | 0% | 9 candidate rows fold into 6 alerts, one per Profile |
 | Auto-NO_MATCH Precision | 100% (2/2) | both GC-01 pairs |
-| Auto-MATCH Precision | n/a on real pairs | MATCH is emitted on direct document evidence: synthetic probes 60 right and 0 wrong on the realistic adversarial group, 7 of 7 on the end-to-end set; no real labelled pair yet |
+| Auto-MATCH Precision | n/a on real pairs | MATCH is emitted on direct identification evidence: synthetic probes 60 right and 0 wrong on the realistic adversarial group, 7 of 7 on the end-to-end set; no real labelled pair yet |
 | Review Rate | 67% (4/6) | |
 | Probable-Match Yield | 100% (2/2) | GC-03, GC-11 |
 | Evidence Completeness | 100% | 9 comparison rows per pair |
 | Decision Traceability | 100% | reason codes and a conclusion on every pair |
-| Missing / ambiguous / conflict rate | 56% / 2% / 0% | comparison cells; missing is mostly Profile DOB, document and address, and the customer's employer (an occupation alone is not comparable with Profile roles, so GC-01's employment cell is missing, not ambiguous) |
+| Missing / ambiguous / conflict rate | 56% / 2% / 0% | comparison cells; missing is mostly Profile DOB, identification and address, and the customer's employer (an occupation alone is not comparable with Profile roles, so GC-01's employment cell is missing, not ambiguous) |
 | Re-adjudication Stability | 100% | an unchanged re-run lists no changes |
 
 ### Evidence score on the Golden Cases
 
-`GoldenMetricsTests.Golden_case_scores` pins the [evidence score](../feature/scoring-rule.md#identity-score) of the six pairs beside the rules' decision: GC-01 ×2 `I` = 0 with the veto `IMPOSSIBLE_AGE_AT_REPORTED_EVENT` listed (NO_MATCH); GC-02 and GC-12 `I` = 0, nothing beyond the prerequisites (REVIEW); GC-03 and GC-11 `I` = 8, the birth year (PROBABLE_MATCH). The score decides none of them.
+`EvidenceScoreTests.Golden_case_scores` pins the [evidence score](../feature/scoring-rule.md#identity-score) of the six pairs beside the rules' decision: GC-01 ×2 `I` = 0 with the veto `IMPOSSIBLE_AGE_AT_REPORTED_EVENT` listed (NO_MATCH); GC-02 and GC-12 `I` = 0, nothing beyond the prerequisites (REVIEW); GC-03 and GC-11 `I` = 8, the birth year (PROBABLE_MATCH). The score decides none of them.
 
 The four undecided pairs are a missing-data problem, not a rule problem:
 
 | Pairs | What the data lacks |
 |---|---|
-| GC-02, GC-12 (only the prerequisites agree) | GC-02: the Profile has no DOB, document, employment or address; GC-12: the Profile has no DOB, address or other identifier, the customer no document, employer or relatives |
-| GC-03, GC-11 (birth year only) | the Profile has no document, no full DOB and no employment; GC-11 no address |
+| GC-02, GC-12 (only the prerequisites agree) | GC-02: the Profile has no DOB, identification, employment or address; GC-12: the Profile has no DOB, address or other identifier, the customer no identification, employer or relatives |
+| GC-03, GC-11 (birth year only) | the Profile has no identification, no full DOB and no employment; GC-11 no address |
 
 ### Real material
 
@@ -347,7 +339,7 @@ Measured with the rules only, outside the repository, counts only; not re-run by
 
 ### Synthetic end-to-end set
 
-Six golden pairs cannot say how often the system concludes, so the system is also measured on synthesized data (the owner's decision). `tests/Aml.Tests/Synthetic` generates Cases from a fixed seed (no clock): invented customers and related parties, invented list Profiles and attached texts, written as the bank's `.txt` / `.html` export, each candidate with its truth. The set is generated at test time, not committed, and runs through `TxtCaseReader` (with `HtmlExport`) and `CaseAnalyzer` in process; `SyntheticCaseServiceTests` reads some of the Cases back through SQLite with the same alerts. The stage is the rules' (no model in CI); `SyntheticSetTests.Report_with_the_stage_models` runs the set with both stage models when `AML_STAGE_MODEL`, `AML_STAGE_LLM_URL` and `AML_STAGE_LLM_MODEL` are set. `SyntheticSetTests` pins the generator and the counts; `AML_SYNTHETIC_REPORT=<file>` writes every table.
+Six golden pairs cannot say how often the system concludes, so the system is also measured on synthesized data (the owner's decision). `tests/Aml.Tests/Synthetic` generates Cases from a fixed seed (no clock): invented customers and related parties, invented list Profiles and attached texts, written as the bank's `.txt` / `.html` export, each candidate with its truth. The set is generated at test time, not committed. The stage is the rules' (no model). `SyntheticSetTests` pins the counts.
 
 **What it can and cannot show.** It finds logic holes and reader holes, and compares thresholds under stated assumptions. Its precisions are not evidence for release: the chance agreements of strangers and the completeness of records are assumptions, and the texts are templates written for this set.
 
@@ -371,9 +363,9 @@ The 126 NO_MATCHes: 80 by the DOB conflict, 34 by a stated age or birth date (`S
 
 126 of 359 pairs (35.1%) are decided without a reviewer, every identity right; 121 cells are right, and 5 are `NO_HIT` where the truth's cell is `NOT_APPLICABLE` (another person on a delisted sanction, the condition UNKNOWN). No MATCH of another person, no NO_MATCH of the customer, no `NO_HIT` where the truth is HIT or REVIEW. By list type, strangers concluded NO_HIT: Sanction 23 of 31, PEP 15 of 30, RCA 12 of 25; customers at PROBABLE_MATCH: Sanction 10 of 14, PEP 8 of 22, RCA 2 of 13.
 
-What holds the 233 pairs in REVIEW: nothing comparable beyond name, gender and nationality 149 (row 6; missing data, no threshold decides them); the customer at PROBABLE_MATCH without direct evidence 49; partial support 25 (row 5); another person at PROBABLE_MATCH 5; a delisted sanction 4; a document conflict 1. The six strangers at PROBABLE_MATCH share the birth year by chance (2) or are born within two years (4), all on row 4 with exact prerequisites.
+What holds the 233 pairs in REVIEW: nothing comparable beyond name, gender and nationality 149 (row 6; missing data, no threshold decides them); the customer at PROBABLE_MATCH without direct evidence 49; partial support 25 (row 5); another person at PROBABLE_MATCH 5; a delisted sanction 4; an identification conflict 1. The six strangers at PROBABLE_MATCH share the birth year by chance (2) or are born within two years (4), all on row 4 with exact prerequisites.
 
-A one-day recording error in the customer's Profile birth date is no conflict (2 of 2). No same-person document conflict occurred (3 renewed passports, none met a comparable customer passport), so that known cost is not measured here.
+A one-day recording error in the customer's Profile birth date is no conflict (2 of 2). No same-person identification conflict occurred (3 renewed passports, none met a comparable customer passport), so that known cost is not measured here.
 
 #### External sources
 
@@ -402,7 +394,7 @@ The co-named person follows 同案的, which no rule takes as a name's place. Th
 
 The 4 wrong conditions are customers named as witnesses: 證人 concludes nothing and the indictment in the witness's own sentence is read for the name, so the pair stays `REVIEW` ([external sources](../feature/external-sources.md#matched-against-the-customer)). The other 47 pairs left wait on identity: a page has no field beside the name.
 
-A page value within two years stays neutral because support from it would raise the wrong person: counting a dated age as a birth-year field would raise 12 near strangers beside the 5 customers. An age on an undated page is recorded (`AGE_NOT_COMPARABLE`) and concludes nothing.
+A page value within two years stays neutral because support from it would raise the wrong person: counting a dated age as a birth-year field raised (measured once, not pinned) 12 near strangers beside the 5 customers. An age on an undated page is recorded (`AGE_NOT_COMPARABLE`) and concludes nothing.
 
 ### Adversarial synthetic set
 
@@ -414,7 +406,7 @@ Realistic (260 pairs: 115 customers, 145 strangers):
 
 | Kind | n | truth | the product |
 |---|---|---|---|
-| same name; same full birth date, birth year only, list 1 January, or 1 January on both sides; no list document | 4 × 15 | stranger | PROBABLE_MATCH, row 4 |
+| same name; same full birth date, birth year only, list 1 January, or 1 January on both sides; no list identification | 4 × 15 | stranger | PROBABLE_MATCH, row 4 |
 | same name, another valid national ID one body digit off | 15 | stranger | REVIEW, row 1 `DOCUMENT_IDENTITY_CONFLICT` |
 | same name, another valid national ID, three positions differ | 15 | stranger | NO_MATCH, `NATIONAL_ID_CONFLICT` |
 | relative born 3+ years apart | 10 | stranger | NO_MATCH, `FULL_DOB_CONFLICT` |
@@ -428,9 +420,9 @@ Realistic (260 pairs: 115 customers, 145 strangers):
 | same national ID, list birth date 3–15 years off | 15 | customer | REVIEW, `FULL_DOB_CONFLICT` downgraded |
 | same passport, no issuing country either side, birth date agrees | 10 | customer | PROBABLE_MATCH, row 4 |
 
-Theoretical limit (75 strangers): the customer's number under another type or issuer (30) stays REVIEW; a recycled passport with a far birth date and the opposite gender (10) REVIEW; a recycled passport on a record without a birth date (10) or with the customer's birth year only (10) is **MATCH, wrong**, the known limit; the same name, gender, birth date and address without a document (15) PROBABLE_MATCH.
+Theoretical limit (75 strangers): the customer's number under another type or issuer (30) stays REVIEW; a recycled passport with a far birth date and the opposite gender (10) REVIEW; a recycled passport on a record without a birth date (10) or with the customer's birth year only (10) is **MATCH, wrong**, the known limit; the same name, gender, birth date and address without an identification (15) PROBABLE_MATCH.
 
-**Why the rule in force is B′** (the document number, its type and its issuing country agree), against the variants measured in the test project:
+**Why the rule in force is B′** (the identification number, its type and its issuing country agree), against the variants. The variants were measured on these sets when the rule was chosen and are not pinned; `AdversarialSetTests` pins what the product, B′, decides per kind:
 
 | Rule | realistic: MATCH right / **wrong** | end-to-end set: right / wrong | wrong on the theoretical group |
 |---|---|---|---|
@@ -444,7 +436,7 @@ A missing issuing country must not count as agreement: the 10 wrong are another 
 
 **What no rule here can see.** A recycled number on a record that agrees with the customer on everything it carries. B″ removes the bare records and not the year-only ones; a holder sharing the full birth date would beat every rule (about one in 365 of the same-year holders if birth days are uniform).
 
-**What it does not prove.** The kinds and counts are probes, chosen, not sampled: no rate and no precision. Real labelled pairs, recycled and reissued documents among them, are still absent ([open questions](open-questions.md#identity-policy)). The list's 身分證明 layout is assumed; no supplied export has one.
+**What it does not prove.** The kinds and counts are probes, chosen, not sampled: no rate and no precision. Real labelled pairs, recycled and reissued identifications among them, are still absent ([open questions](open-questions.md#identity-policy)). The list's 身分證明 layout is assumed; no supplied export has one.
 
 `tools/Aml.MatchEval` ([README](../../tools/Aml.MatchEval/README.md)) reproduces the identity decisions (`decide set=all`) and generates the larger synthetic world (`world`); what the experiments on it concluded is in [screening funnel](funnel-experiments.md).
 
@@ -466,14 +458,14 @@ As vetoes they would conclude these strangers and no same-person pair; that is b
 
 ### Native-script name probes
 
-`NativeNameSetTests` runs 31 invented pairs through the identity policy for the [native-script name conflict](../feature/identity-adjudication.md#native-script-name-conflict). Every pair's romanised names agree and each is a row 4 shape (gender, nationality and the birth year agree), so the signal is what moves it; the baseline is the same pair with its Chinese-character forms removed. The probes are not the generated adversarial set (whose kinds, counts and digest are pinned), and they are chosen, not sampled.
+`NativeNameSetTests` runs 31 invented pairs through the identity policy for the [native-script name conflict](../feature/identity-adjudication.md#native-script-name-conflict). Every pair's romanised names agree and each is a row 4 shape (gender, nationality and the birth year agree), so the signal is what moves it; the baseline is the same pair with its Chinese-character forms removed. The probes are not the generated adversarial set (whose kinds and counts are pinned), and they are chosen, not sampled.
 
 - Different persons, 10: another surname of the same reading (3, among them 徐/許, both Hsu), one given character (3), both given characters (2), Wade-Giles against Pinyin (2). Signalled 10/10.
 - The same person, 13 the comparison joins or cannot compare: traditional against simplified, the controlled 鍾/鐘, the table variants 峰/峯 and 恆/恒, one of several Profile native forms equal, a space, a middle dot, the name order reversed, a masked form on either side, a Profile form in kana only, the customer's alias equal to the Profile form, two against three characters. Signalled 0/13.
 - The same person, 7 that equality does not join but the possibly-same list does: 杰/傑, 启/啟, 堃/坤, 珎/珍, 敍/敘, the Japanese shinjitai 沢/澤 and 広/廣. Signalled 0/7.
 - The same person, 1 variant in neither table: 喆/哲. Signalled 1/1, the measured residual wrong signal.
 
-PROBABLE_MATCH lost (row 4 to row 5): rightly 8 (the 2 Wade-Giles / Pinyin pairs were PARTIAL, row 5, before), wrongly 1; none gains it, none is NO_MATCH. What-if the signal concluded NO_MATCH (not enabled): where a table covers the forms, 10 right and 0 wrong; where neither does, 0 right and 1 wrong. So the signal cannot conclude before the lists cover the variant pairs real data holds ([open question](open-questions.md#data-and-source)). No golden, augmented or generated synthetic pair changes its result with it.
+Measured when the signal was added, not pinned: PROBABLE_MATCH lost (row 4 to row 5): rightly 8 (the 2 Wade-Giles / Pinyin pairs were PARTIAL, row 5, before), wrongly 1; none gains it, none is NO_MATCH. What-if the signal concluded NO_MATCH (not enabled): where a table covers the forms, 10 right and 0 wrong; where neither does, 0 right and 1 wrong. So the signal cannot conclude before the lists cover the variant pairs real data holds ([open question](open-questions.md#data-and-source)). No golden, augmented or generated synthetic pair changes its result with it.
 
 ### Match weight thresholds
 
@@ -482,17 +474,17 @@ In force in the default set: `matchAtOrAbove` 23.61, and no lower threshold ([ca
 The method: one bit beyond the worst wrong pair seen in any measured set, training included. The highest weight of a different person the weight could conclude was 22.61, the lowest of a same person −6.07. The least strict thresholds without a wrong pair (22.67 and −7.93) were 0.06 bit from the nearest one and were not taken.
 
 - **MATCH.** Of the pairs the earlier rules left, 23.61 concluded 74 on the non-training sets, 0 wrong. A guard added after the measurement closes the weight's MATCH on a pair the direct name and birth match refused (without it a rare Chinese name with its full birth date reaches the threshold up to about 149 estimated namesakes, above that rule's limit of 100). With the guard the default set concludes **0** on every set (`Aml.MatchEval sweep`): what is left to it is a rare exact name with a HIGH support other than a shared full birth date.
-- **NO_MATCH: withheld.** −7.07 is reached only by a partial name with a stated gender difference and a stated age or birth-date difference, both read from attached news. All 45 pairs it concluded (0 wrong) rested on one document, which the [one-document guard](../feature/identity-adjudication.md#calibration-weight) closes, so it gains nothing; and built pairs still pass the guard wrongly: two excerpts of one report under different document ids, two reports about the same namesake, a wrong gender in one item beside a compatible age. A document id is not an origin, and a news item carries no content hash or story id.
+- **NO_MATCH: withheld.** −7.07 is reached only by a partial name with a stated gender difference and a stated age or birth-date difference, both read from attached news. All 45 pairs it concluded (0 wrong) rested on one document, which the [one-document guard](../feature/identity-adjudication.md#calibration-weight) closes, so it gains nothing; and built pairs still pass the guard wrongly: two excerpts of one report under different document ids, two reports about the same namesake, a wrong gender in one item beside a compatible age.
 
 What it does not show: every pair is synthetic, and the sets share the generators. **The error bound is not met**: 0 wrong in 74 bounds the error rate (rule of three, 95 %) at 4.1 %, above the 1 % limit `fs-train` holds a cut to. The upper threshold is in force by the user's ruling, and is to be derived again when labelled real pairs exist.
 
-### Direct document and birth match, measured
+### Direct identification and birth match, measured
 
-Why the [direct document and birth match](../feature/identity-adjudication.md#direct-document-and-birth-match) exists ([decisions](../decisions.md#identity-and-identification), 2026-12-06). On the generated sets of the [match weight thresholds](#match-weight-thresholds), among pairs no direct match and no hard conflict settles, no different person scores above 25 on the scoring rule's table, and 76 pairs score 50 or more, all the same person: the same unique document and an agreeing birth date, beside a name written otherwise (a married surname in front, a homophone, a shape slip, a legal name change) or a differing nationality.
+Why the [direct identification and birth match](../feature/identity-adjudication.md#direct-identification-and-birth-match) exists ([decisions](../decisions.md#identity-and-identification), 2026-12-06). On the generated sets of the [match weight thresholds](#match-weight-thresholds), among pairs no direct match and no hard conflict settles, no different person scores above 25 on the scoring rule's table, and 76 pairs score 50 or more, all the same person: the same unique identification and an agreeing birth date, beside a name written otherwise (a married surname in front, a homophone, a shape slip, a legal name change) or a differing nationality.
 
 With the rule in the product (`Aml.MatchEval sweep`): **44 MATCH, 0 wrong**, on the non-training sets, 58 on the training seeds; none on the suite's own sets. The later guards (a type issued to one person, placeholder numbers, a 1 January date, a suspect record) change no count, and the generated sets do not exercise them.
 
-What it does not show: every pair is synthetic; 0 wrong in 44 bounds the error rate only at 6.8 % (rule of three, 95 %); and the sets hold no stranger sharing both a number and a full birth date, no relative's record carrying the customer's document, no Profile with several documents of one type, and no vendor's estimated birth date on a day other than 1 January ([limits](../feature/identity-adjudication.md#direct-document-and-birth-match)).
+What it does not show: every pair is synthetic; 0 wrong in 44 bounds the error rate only at 6.8 % (rule of three, 95 %); and the sets hold no stranger sharing both a number and a full birth date, no relative's record carrying the customer's identification, no Profile with several identifications of one type, and no vendor's estimated birth date on a day other than 1 January ([limits](../feature/identity-adjudication.md#direct-identification-and-birth-match)).
 
 ### Page judgment, first measured
 
@@ -582,7 +574,7 @@ None of the 1,645 labelled suspects is read as a victim or an official (at most 
 
 ## Phase 1 release controls
 
-What may conclude automatically is in [state](#state) and [decisions](../decisions.md#identity-and-identification); every candidate goes through the one [combination matrix](../feature/pipeline-api-and-batch.md#combination-matrix), with no blanket human review for PEP, Sanction or RCA, and what the validated rules are not yet checked on is [open](open-questions.md#identity-policy). Source changes create new revisions and do not silently rewrite results. A Golden Case failure blocks the release: the policy changes, not the expectation ([Golden Cases](#golden-cases)).
+Every candidate goes through the one [combination matrix](../feature/pipeline-api-and-batch.md#combination-matrix), with no blanket human review for PEP, Sanction or RCA. Source changes create new revisions and do not silently rewrite results. A Golden Case failure blocks the release: the policy changes, not the expectation ([Golden Cases](#golden-cases)).
 
 ## Operations
 
@@ -615,16 +607,16 @@ The Gate D draft runbook. It describes the PoC as built; items marked **Pending*
 
 1. `GET /api/v1/batches/{batchId}`: counts per status and the items not yet succeeded, with attempts and `errorCode` (`?view=full` lists every item, `?status=DEAD_LETTER` one status; follow `nextPageToken` for more).
 2. `INVALID_INPUT`: the files are incomplete or not in the export layout. Re-running fails the same way; submit the item again with the fixed files and the same `triggerEventId` and `subjectRef`, in a new batch (`POST /api/v1/batches`). The old item stays `DEAD_LETTER` in its batch and a re-run leaves it ([idempotency keys](../feature/pipeline-api-and-batch.md#durable-batch-execution)).
-3. `INVALID_PAYLOAD`: the job row has an unknown type, unreadable JSON or a missing field. It is dead-lettered at once; re-running it fails the same way.
+3. `INVALID_PAYLOAD`: the job row has unreadable JSON or a missing field. It is dead-lettered at once; re-running it fails the same way.
 4. `TIMEOUT` or `EXCEPTION:<type>` (for example `EXCEPTION:SqliteException`): fix the cause, then `POST /api/v1/batches/{batchId}/rerun`.
 5. `LEASE_EXPIRED`: a worker stopped mid-job without settling it (killed, crashed, or stopped past `Batch:ShutdownTimeout`). The job returns to the queue after `Batch:RetryDelay` while budget remains; otherwise re-run. Every job running in a process that crashed is charged an attempt, the job that caused the crash and its neighbours alike: a crash repeated `Batch:MaxAttempts` times dead-letters them all, and the re-run brings the innocent ones back. The warning "job(s) whose worker stopped without a word were reclaimed" counts them; `aml.job.attempts{outcome="RECLAIMED"}` those put back, `{outcome="DEAD_LETTER", error_code="LEASE_EXPIRED"}` those dead-lettered.
-6. Stopping: the worker cancels running analyses and waits for each job to settle, up to `Batch:ShutdownTimeout` (2.5 min, above `Batch:Timeout`); the log shows "waiting for running jobs" and then "settled in N s". A container's grace period (Kubernetes `terminationGracePeriodSeconds`, 30 s by default) must be longer, or the process is killed first: `deploy/onprem/bank.yaml` and `deploy/compose.yaml` set 180 s, to be raised with the setting; Cloud Run gives 10 s by default, a longer period being a preview feature. A job interrupted by a stop goes back to the queue without spending an attempt, at most `Batch:MaxReleases` (5) times; past that each interruption counts, so a job that keeps the host from stopping cleanly dead-letters with `RELEASE_LIMIT` (`aml.job.attempts{outcome="RELEASED"}` counts releases, `{outcome="DEAD_LETTER", error_code="RELEASE_LIMIT"}` those dead-letters); find why it outlasts a stop, then re-run.
-7. Scale-out: several instances may share one SQLite database only on one host with a local disk (WAL over a network share, NFS, SMB or a shared volume, is unsafe). Group commit is per process, so instances on one file contend for the write lock (`busy_timeout` 5 s) and a write that waits longer fails. More than one host needs a server database; the claim is optimistic, so a job still runs on one worker at a time.
+6. Stopping: the worker cancels running analyses and waits for each job to settle, up to `Batch:ShutdownTimeout` (2.5 min, above `Batch:Timeout`); the log shows "waiting for running jobs" and then "settled in N s". A container's grace period must be longer, or the process is killed first: `deploy/onprem/bank.yaml` and `deploy/compose.yaml` set 180 s, to be raised with the setting; Cloud Run gives 10 s by default. A job interrupted by a stop goes back to the queue without spending an attempt, at most `Batch:MaxReleases` (5) times; past that each interruption counts, so a job that keeps the host from stopping cleanly dead-letters with `RELEASE_LIMIT`; find why it outlasts a stop, then re-run.
+7. Scale-out: several instances may share one SQLite database only on one host with a local disk (WAL over a network share, NFS, SMB or a shared volume, is unsafe). Instances on one file contend for the write lock (`busy_timeout` 5 s), and a write that waits longer fails. More than one host needs a server database; the claim is optimistic, so a job still runs on one worker at a time.
 
 ### Audit
 
 - Every analysis revision is kept (`case_analysis`) with its result, explanation, lineage and data quality; nothing is overwritten, and a late revision never replaces a newer effective one.
-- Document and reference numbers are masked in the explanation (first 3 and last 2 characters). The input files of every revision are stored (`case_input`), as is the payload of a batch item until its job succeeds; they hold unmasked personal data, so database access is restricted accordingly.
+- Identification and reference numbers are masked in the explanation (first 3 and last 2 characters). The input files of every revision are stored (`case_input`), as is the payload of a batch item until its job succeeds; they hold unmasked personal data, so database access is restricted accordingly.
 - Every captured Profile version is kept with the SHA-256 of its normalized export text (`list_profile`), so an HTML page and its `.txt` export are one version; a changed Profile changes no Case.
 - A grounding search's re-analysis runs on the stored decoded text, so an `ENCODING_FALLBACK` finding of the original upload is not repeated in its revision.
 - **Pending:** retention period for revisions, Case inputs and dead-lettered jobs' payloads ([open](open-questions.md#external-sources)); who may read the audit view once roles exist.
@@ -640,16 +632,9 @@ When startup refuses the database as another format, delete it as [persistence](
 - After a restore, RUNNING jobs return to the queue when their lease expires; SUCCEEDED jobs are not repeated, and a repeated item returns the existing Case.
 - **Pending:** RPO and RTO; backup tooling and replication for the target database.
 
-### Release
-
-- CI (`.github/workflows/ci.yml`) runs a locked restore, a Release build with warnings as errors, a format check (`dotnet format --verify-no-changes`), and all tests including the Golden Cases.
-- A Golden Case failure blocks the release ([release controls](#phase-1-release-controls)); the approvals still pending are those of [Gate D](#gate-d-before-production).
-
 ## Implementation notes
 
 What the code does not say: the technology choices and their reasons, the rules the compiler does not enforce, how the tests are designed and measured, and the third-party data. The project map is in [AGENTS.md](../../AGENTS.md#projects-and-dependency-rules); the repository is the folder tree, and `Directory.Packages.props` is the package list.
-
-The technology choices and their reasons are in [decisions](../decisions.md#application-persistence-and-batch); they are subject to the bank's technology governance.
 
 ### Solution structure
 
@@ -662,7 +647,7 @@ The dependency rules are in [AGENTS.md](../../AGENTS.md#projects-and-dependency-
 - `Aml.Api`: the bank host's composition root (`Program.cs`) and endpoints; no business logic. With `Platform:Url` set, a Case's stage readings, news digests, received pages and search results come from the platform; unset, all are read in process.
 - `Aml.Platform`: the public-data platform's host, public data only, as one process on its SQLite file or, by `Platform:Role`, as one of [three cloud services](../feature/platform-contract.md#three-services). Neither host references the other.
 - `Aml.Hosting`: what both hosts compose alike: database, job worker, problem responses, telemetry, the models and the search provider.
-- `tools/`: measurement consoles, training pipelines, labels, data bundles and Colab jobs, built by CI and not checked by the analyzers. Data, labels and models stay outside the repo, found through `AML_*` environment variables or arguments; the tools print counts only, because the data is sensitive personal data.
+- `tools/`: measurement consoles, training pipelines, labels, data bundles and Colab jobs, built by CI and not checked by the repository's own analyzers. Data, labels and models stay outside the repo, found through `AML_*` environment variables or arguments; the tools print counts only, because the data is sensitive personal data.
 - `deploy/`: the images, both hosts on one machine, and the [infrastructure definitions](../feature/system-overview.md#infrastructure-definitions), never applied ([deploy/README.md](../../deploy/README.md)).
 
 What follows from the rules, or is kept by review rather than by the compiler:
@@ -674,7 +659,6 @@ What follows from the rules, or is kept by review rather than by the compiler:
 - `Aml.Contracts` is a project because its users are Services, Infra and both hosts, and Infra may name nothing of Services but its ports. The members of Core's records left out of the JSON are named in `AmlJson.CoreMembers`.
 - The test project references `Aml.Platform` under the alias `platform` (`platform::Program`), beside the bank host's `Program`; and `Aml.Analyzers` privately, to test the rules, so that a tool referencing the test project does not take the analyzers.
 - Mutual exclusion is a `SemaphoreSlim`, not `lock`; another primitive only where it is necessary, with its reason in these documents (user, 2026-12-12). A gate is released on every path and is not re-entrant. One that guards state is not held across an `await`; one that puts work in turn (the database's writer, a site's requests) is.
-- `tools/Aml.MatchEval` compiles `MatchWeightConfiguration.cs` and `NameFrequencyConfiguration.cs` of `Aml.Api` as linked files without logging, so the logging of the match weight stays in its own file, `MatchWeightConfiguration.Log.cs`.
 
 ### Namespace order
 
@@ -684,7 +668,7 @@ The source conditions' namespace is `Cases.Conditions`, not `Cases.SourceConditi
 
 ### Text cleaning phases
 
-Built: one cleaning module in `SharedKernel`, and one length-preserving reading fold of news text, page text and every searched name form ([text cleaning](../feature/extraction-and-normalization.md#text-cleaning)); stored files, hashes and offsets are of the unfolded text. The name must be folded with the text: with the text folded alone, 30 judgments lose their stage. Measured on 3,553 documents: 30 judgments gain a legal stage, U+F967 (the compatibility 不, in 204 documents) no longer hides words such as 不起訴; the stage vote over 13 sets gains 10 right decisions and loses none; KYC facts F1 0.8750 to 0.8830 on the primary set and 0.8824 to 0.8923 on the second. The language-model stage reader, the second-look prompts and the embedding passages receive the folded text; that change of their input is not measured.
+Built: one cleaning module in `SharedKernel`, and one length-preserving reading fold of news text, page text and every searched name form ([text cleaning](../feature/extraction-and-normalization.md#text-cleaning)); stored files, hashes and offsets are of the unfolded text. The name must be folded with the text: with the text folded alone, 30 judgments lose their stage. Measured on 3,553 documents, 30 judgments gain a legal stage by the fold, and the stage vote over 13 sets gains 10 right decisions and loses none. The language-model stage reader, the second-look prompts and the embedding passages receive the folded text; that change of their input is not measured.
 
 Not built, each changes decisions and is judged by measurement first:
 
@@ -759,17 +743,9 @@ A test that bounds a cost guards one known runaway cost, not speed. It counts wo
 
 - **Mutation testing** measures whether the tests find defects; a surviving mutant is a fault no test detects. Stryker.NET is a local tool (`dotnet-tools.json`, `stryker-config.json`); it runs only when the user asks (user, 2026-12-25), through `harness/mutate.ps1`, never by hand. Keep the Microsoft.Testing.Platform runner: under vstest every mutant survives.
 - **Against a subset of the tests.** Stryker's runner takes no test filter, so a run spends minutes on every test the project holds. `mutate.ps1` therefore builds only `Support`, `Synthetic` and the Unit folder of the files' modules (the MSBuild property `AmlTestModule`, set for Stryker's process alone). A subset never reaches a gate: `verify.ps1` and `test.ps1` clear the variable, the CI build fails on it, and no build file may set it (`AML0020`). In a subset build the analyzers skip what judges the whole test project.
-- **Why Unit of the module** (2026-12-12, eight files): 17 min in all against 3 h 02 min for the whole suite; Unit plus Integration took 22 min and detected 4 more of 979 mutants. What only the whole suite detected was mostly timeouts, or tests in the wrong module, since moved.
-- **Never rerun everything** (user, 2026-12-25). A run repeats the covering tests once per mutant, so its scope sets its cost. `mutate.ps1` holds the first three rules:
-  - Scope: the files whose code or tests changed, by name, all in one run: every run first builds and records each test's coverage, 3 to 14 min before the first mutant. Three folder-wide Unit runs took 25 to 44 min each; one with Integration added was stopped unfinished after 3 h 50 min, at more than 4.5 s a mutant against 0.4 to 1 s.
-  - Limit: 30 min, then the run ends and is narrowed. The script reads the process's `Handle` right after the start, because Windows PowerShell otherwise loses the exit code.
-  - One run at a time on the machine: a second one takes its processor time and turns mutants into timeouts.
-  - Before and after: keep the report of the unchanged code (`StrykerOutput/`, outside git) and compare with it; run it again only for a file that has changed since.
-  - A survivor, or a test of another kind: break the product line by hand, run the classes that should notice (`harness/test.ps1 -Object`), and restore the line. Only a break nothing notices needs a test.
-- **A timeout is not a catch.** Stryker scores a mutant whose run timed out as detected. Finding which tests catch what needs every covering test to run (`"disable-bail": true`) and a long limit (`"additional-timeout": 180000`): at the default limit 42 of 95 mutants of two files timed out under a score of 100 %, and one of the files really scored 86 %. Read the count of `Timeout` before a score.
-- **Redundant tests** (2026-12-24, six deciding files, every covering test run): 293 of 307 mutants are caught, by as few as 12 of the 28 classes that catch any; the other 16 also hold readers and words these files do not contain. A class goes only when the files it covers have all been mutated without it and the catch count stands.
+- **Never rerun everything** (user, 2026-12-25). A run repeats the covering tests once per mutant, so its scope sets its cost. Name only the files whose code or tests changed. The script ends a run after 30 min, and only one run may stand on the machine at a time. Keep the report of the unchanged code (`StrykerOutput/`, outside git) to compare with. For a survivor, or a test of another kind, break the product line by hand, run the classes that should notice (`harness/test.ps1 -Object`), and restore the line: only a break nothing notices needs a test.
+- **A timeout is not a catch.** Stryker scores a mutant whose run timed out as detected, so read the count of `Timeout` before a score. Finding which tests catch what needs every covering test to run (`"disable-bail": true`) and a long limit (`"additional-timeout": 180000`).
 - **False survivors.** A static field initializer (a vocabulary array, map or set) is built once per test run, so its mutants can be reported as survivors although a test kills them. Check one by hand before adding a test.
-- **Known equivalent mutants**, so a survivor among them needs no new look. `PersonRecordDecision.cs`: dropping `MatchWeight` at the three returns after the weight (`Decide` recomputes the same weight). `EntityDecision.cs`: `First` for `FirstOrDefault` on the one country. `RealDates.Before`: `<` against `<=` in the year and month comparisons. `NotesEvents.cs`: `<=` for `<` where two words of the fixed lists cannot start at one index, `from <= text.Length` in `Sentences`, `space <= from` in `LookAhead`, `MayHoldBirth` returning true (cost only); three mutants there never end and show as Timeout by nature. `RulingRules.cs`: `numbers.Count > 0` against `>= 0`, the heading choice read always as the order's text, and the replacement text for a revoked acquittal.
 - **Coverage** (`dotnet test --coverage --coverage-output-format cobertura`) shows which branches never run, not that a wrong result would be noticed.
 
 #### Speed and determinism
@@ -777,7 +753,7 @@ A test that bounds a cost guards one known runaway cost, not speed. It counts wo
 The whole suite runs in under a minute; one module's tests (`harness/test.ps1 -Module <name>`, [modules](#modules)) are the inner loop while editing it.
 
 - **The unit time limit: no Unit case over 0.2 s, judged warm** (user, 2026-12-11). The limit is on the test's own work; what a process pays once on the product's first use (static tables, JIT) is the process's cost. The limit and its guard have one home, `harness/unit-time.ps1`, which both runners dot-source: a case over the limit is run again, up to three times, in a process that `Support/UnitWarmUp` first warms by a hand-written list of the product's entry points (`AML_UNIT_WARM_UP`), and is cleared only by a run that passes there within the limit: slow code is slow in all three, a busy machine is not. A case that fails in a rerun fails at once. A first-use path the list does not cover is either added to it (an entry point of the product, never a test) or its cost is fixed in the product. There is no exclusion list. A case over the limit is re-kinded by its cause, never excused: a resource, a wait, a pipeline or a set is Integration, a cap or a retry Architecture, a sweep Integration or Performance, its data never shrunk.
-- **The first use of the product in a process costs 0.2 s or more, with no guard on it** (2026-12-11, Debug, one development host: about 0.2 s for the first identity decision, 0.3 to 0.5 s for the first Case, 0.26 s for the first publication-date reading). A bound in the shared test process would measure the order of the tests, not the cost.
+- **The first use of the product in a process costs 0.2 s or more, with no guard on it**. A bound in the shared test process would measure the order of the tests, not the cost.
 
 - `TestDatabase` creates the schema once in a template file and gives every test its own copy, so a test pays for a file copy rather than the script.
 - `ApiHost` is one API host per E2E class (`IClassFixture`) on its own database; its job worker polls every 20 ms and only warnings are logged. Each test uses its own trigger and subject ids, so the tests of a class do not depend on each other.
@@ -792,7 +768,6 @@ The whole suite runs in under a minute; one module's tests (`harness/test.ps1 -M
 - **What must hold**: a query is asked of the provider again only when the attempt or the answer was lost after the lease's check before it was sent and before the answer was stored, and never because the pages of an answer could not be submitted; a run that could not submit them says so in the revision it writes; a run writes at most one revision, and a completed run names exactly the one it wrote; no run or page waits behind an ended job; a completed run stays so; every run ends.
 - **What its switches mean**: `SaveEach`, the run is stored after each query, not once all are asked; `GuardedSave`, a run is written only under its job's lease; `Announces`, an attempt after an announced write always writes a revision (the code is all three); `GapInWrite`, a lease may pass to another worker between its renewal and the write it covers. `MaxLost` counts crashes and lost leases together, `MaxInputs` the re-analyses on request that leave out the found pages. In a run `unsent` means that no query so far could submit its pages, `unread` that a page it should have read was not.
 - **Bounds**: one run of two queries or two runs of one, one page, two attempts, one or two crashes or lost leases, one failed call or failed submission, one replaced input, one rerun. A fault needing more is not found. Not modelled: the leases of the `FETCH_PAGE` jobs, a stored page fetched again (past a day), a page whose text changes between runs, and a host's clean stop, which gives the attempt back.
-- **Measured** (2026-12-25): one run of two queries 264,483 states, two runs of one Case 11,964,543, two pauses past the lease 1,272,046, no fault.
 - **Rules the model gave**, each kept as a world that must break without it: the run is stored after each query, not once all are asked; where the Case is still at the revision an earlier attempt announced its write on, a later attempt always writes one, so the first one's late write is refused and a completed run always names a revision ([the job](../feature/external-sources.md#grounding-search-source-3)); and a run and its write intent are saved only while the job's lease is the attempt's, in the same statement (`Search.SaveRun`, `Search.SaveWriteIntent`), since an attempt paused past its lease (`Batch:Lease`, 5 min) otherwise writes over a run another attempt completed.
 
 #### Model of the page store
@@ -800,10 +775,10 @@ The whole suite runs in under a minute; one module's tests (`harness/test.ps1 -M
 `harness/models/DocumentMarkers.tla` (TLA+) states one page of the [cloud page store](cloud-platform.md#state): the page object under its generation, its marker, the transient markers, and the tasks with their names. Each step is one request to storage or to the queue; a process may stop or stand still between any two. `harness/check-models.ps1` runs it too, by the same rule. It checks the design, not the code, as the search job's does.
 
 - **What must hold**: a page with a step left has a marker listed; no kept page is deleted; no facts are written for a transient page; a fetch is stored only for the request it was begun for; a page goes only once its latest request is as old as the bound, and never while `PENDING`.
-- **Worlds**: a transient submit with, in turn, the sweep and a task; a second, kept submit, or the page kept, each once with a task and once with the sweep; a second search asking for the page while the transient bound passes, likewise; a lost answer while the page is kept. A stop or a failed call is allowed in the submit's and the two of a page kept. A world is a list of processes: `QT` a search's submit, `QK` a submit by URL, `KP` a page kept that is there, `OM` a submit that stopped at its marker, `RA` a search asking again for a page that is there, `EX` the bound, `SW` the sweep, `TK` one task delivery at a time.
+- **Worlds**: a transient submit with, in turn, the sweep and a task; a second, kept submit, or the page kept, each once with a task and once with the sweep; a second search asking for the page while the transient bound passes, likewise; a lost answer while the page is kept. A world is a list of processes: `QT` a search's submit, `QK` a submit by URL, `KP` a page kept that is there, `OM` a submit that stopped at its marker, `RA` a search asking again for a page that is there, `EX` the bound, `SW` the sweep, `TK` one task delivery at a time.
 - **Switches**, each `TRUE` for the store as it is: `Remark`, a write that stood still for the grace marks its work again; `Naming`, a task whose marker the page does not name makes the page name it; `GenDelete`, a marker is deleted only at the generation it was read by.
-- **Measured** (2026-12-24): eight worlds of 442,227 to 8,645,554 states, no fault. Three faults kept as worlds that must break: the marker of an absent page deleted after a day by a store that does not mark a slow write again; a marker deleted by its name instead of its generation; a page never made to name its marker.
-- **What it does not show.** The laws that something happens in the end (a `PENDING` page ends, the facts come, a transient page goes) are checked only partly: that a `PENDING` page ends, in one world alone (a submit, a marker written over its own, the sweep; 26,759 states), which is also where the missing naming is found. Everywhere else, and for the facts and the bound altogether, they rest on `CloudDocumentOrderTests`, which runs the store itself through some days of sweeps and tasks after every order.
+- **Worlds that must break**, each for a fault the model gave: the marker of an absent page deleted after a day by a store that does not mark a slow write again; a marker deleted by its name instead of its generation; a page never made to name its marker.
+- **What it does not show.** The laws that something happens in the end (a `PENDING` page ends, the facts come, a transient page goes) are checked only partly: that a `PENDING` page ends, in one world alone (a submit, a marker written over its own, the sweep). Everywhere else, and for the facts and the bound altogether, they rest on `CloudDocumentOrderTests`, which runs the store itself through some days of sweeps and tasks after every order.
 - **Left out**: a second page, a request under another day's job, the page's text and the fact store, more than one attempt of a task and the queue's spacing of attempts, more than two tries of a change, more than one stop, failed call or lost answer, clocks that differ, and the bucket's lifecycle rule. Time is four steps, in which the grace, the day and the wait of a marker with no page are one step each and a process lives two. A second submit with both the sweep and a task was too large to finish, so each is checked without the other.
 
 ### Third-party data
@@ -867,7 +842,7 @@ The rest, and what each does not see:
 - `AML0021` sees a SQL statement id only as a whole literal or as a key built from a module's prefix (`"Job."`, `$"Job.{x}"`), so a key assembled from characters, by a concatenation that does not start with the prefix, or from configuration is not seen.
 - `AML0022` finds a name in any letter case only where it starts and ends an identifier part (at a non-alphanumeric character, a lower-case letter or digit before an upper-case one, or between letters and digits): `SqliteDatabase` holds SQLite, `excellent` does not hold Excel.
 
-The shape limits a linter already knows are SonarAnalyzer's, with the numbers in `build/SonarLint.xml`: `S138` (20 lines a function) and `S104` (200 lines a file). `AML0023` holds the third, 3 parameters: a `CancellationToken` does not count (user, 2026-12-25), which Sonar's `S107` cannot be told, nor do a record's fields, the fields of a `[LoggerMessage]`, the parameters of a `[DllImport]` or `[LibraryImport]` method, an override or the implementation of an interface's member (the interface itself is reported); an indexer's parameters do. `.editorconfig` has the three on, as errors, for all of `src/`. Nested conditional operators (`S3358`) and parameters nobody reads (`S1172`) fail every project but `tools/`; the rules `.editorconfig` sets to `none` find mostly false hits here (measured 2026-12-26). An exception is a `[SuppressMessage]` at the place with its `Justification`: a route handler bound from its request, a class given its services, a list read in order. `S104` stands at a file's first line, where no attribute reaches, so the one file let off, `CodeCatalog.cs`, one table, has a section of its own in `.editorconfig` and an `off` row in `build-switches.txt`. `build/` and `tests/` have the two of Sonar on: a project cannot run its own analyzer, and a test's parameters are its row. A table of test rows is data, a field or a property's initializer, which `S138` does not count. Of the rules Sonar has on by default, the ones the code did not meet on 2026-12-25 are off (52, each place of those that name a bug read and found a false alarm); the others hold. `AML0010` holds the nesting.
+The shape limits a linter already knows are SonarAnalyzer's, with the numbers in `build/SonarLint.xml`: `S138` (20 lines a function) and `S104` (200 lines a file). `AML0023` holds the third, 3 parameters: a `CancellationToken` does not count (user, 2026-12-25), which Sonar's `S107` cannot be told, nor do a record's fields, the fields of a `[LoggerMessage]`, the parameters of a `[DllImport]` or `[LibraryImport]` method, an override or the implementation of an interface's member (the interface itself is reported); an indexer's parameters do. `.editorconfig` has the three on, as errors, for all of `src/`. Nested conditional operators (`S3358`) and parameters nobody reads (`S1172`) fail every project but `tools/`; the rules `.editorconfig` sets to `none` find mostly false hits here (measured 2026-12-26). An exception is a `[SuppressMessage]` at the place with its `Justification`: a route handler bound from its request, a class given its services, a list read in order. `CA1031` is off at the few places that catch everything on purpose, where one failed piece of work must not end the others and the failure is recorded or handed on. `S104` stands at a file's first line, where no attribute reaches, so the one file let off, `CodeCatalog.cs`, one table, has a section of its own in `.editorconfig` and an `off` row in `build-switches.txt`. `build/` and `tests/` have the two of Sonar on: a project cannot run its own analyzer, and a test's parameters are its row. A table of test rows is data, a field or a property's initializer, which `S138` does not count. Of the rules Sonar has on by default, the ones the code did not meet on 2026-12-25 are off (52, each place of those that name a bug read and found a false alarm); the others hold. `AML0010` holds the nesting.
 
 ### Packages
 

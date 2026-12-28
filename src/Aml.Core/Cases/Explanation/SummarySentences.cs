@@ -1,3 +1,4 @@
+using Aml.Core.Cases.Codes;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
@@ -10,6 +11,18 @@ internal static class SummarySentences
 {
     public const string ListSeparator = "、";
     public const string PartSeparator = "；";
+
+    public const string ProfileNotes = "Watchlist ProfileNotes";
+
+    public static string Join(IEnumerable<string> values) => string.Join(ListSeparator, values);
+
+    public static string JoinParts(IEnumerable<string> parts) => string.Join(PartSeparator, parts);
+
+    public static string? NullIfEmpty(string text) => text.Length == 0 ? null : text;
+
+    public static string OrMissing(string? text, string missing = NotProvided) => string.IsNullOrEmpty(text) ? missing : text;
+
+    public static string? GenderName(Gender? gender) => gender is { } known ? CodeCatalog.Name(known) : null;
 
     public static string Sentence(string text) => text + "。";
 
@@ -61,14 +74,14 @@ internal static class SummarySentences
     public const string NotesBirthDate = "名單附註所載出生日期";
     public const string DeathAndAccountOpening = "名單死亡日期與開戶日期";
 
-    public static string CommonName(string numbers, string code) => $"姓名常見，不以姓名與出生日期直接認定：{numbers}（{code}）";
+    public static string CommonName(string numbers) => $"姓名常見，不以姓名與出生日期直接認定：{numbers}（{ReasonCodes.CommonNameNoDirectMatch}）";
 
     public static string ComparedFields(string agreeing, string conflicting, string unknown) =>
         $"相符：{agreeing}；不一致：{conflicting}；無法比對：{unknown}。";
 
     public static string SourcesDisagree(string fields) => $"來源不一致：{fields}與名單記錄不同，附加新聞可能不是這位名單人物的。";
 
-    public static string MatchByWeight(string code) => $"身分判斷：是同一人（MATCH），比對權重達門檻，有高強度佐證且沒有反面證據（{code}）";
+    public const string MatchByWeight = $"身分判斷：是同一人（MATCH），比對權重達門檻，有高強度佐證且沒有反面證據（{ReasonCodes.FsWeightMatch}）";
 
     public static string MatchByNameAndBirth(string? nameNote) =>
         $"身分判斷：是同一人（MATCH），名單與受檢對象的姓名、完整出生日期、性別及國籍相符，且姓名在該國不常見（{nameNote}）";
@@ -84,24 +97,23 @@ internal static class SummarySentences
     public const string MatchByRegistration =
         "身分判斷：是同一實體（MATCH），名單與受檢對象的登記號碼及登記國相同，號碼符合該國格式（台灣為統一編號檢查碼），雙方沒有同一登記處的其他號碼";
 
-    public static string Decided(string words, string code, string basis) => $"身分判斷：{words}（{code}，{basis}）";
+    public static string Decided(IdentityResult identity, bool entity, string basis)
+    {
+        var words = identity.Decision switch
+        {
+            IdentityDecision.ProbableMatch => "很可能是",
+            IdentityDecision.NoMatch => "不是",
+            _ => "無法確定是否",
+        };
+        return $"身分判斷：{words}{(entity ? "同一實體" : "同一人")}（{EnumCodes.Code(identity.Decision)}，{basis}）";
+    }
 
-    public static string HardConflictBasis(string hardConflict) => $"第一階段硬衝突 {hardConflict}";
-
-    public static string WeightBasis(string code) => $"比對權重 {code}";
-
-    public static string Stage3Basis(int row) => $"第三階段第 {row} 列";
-
-    public const string SamePerson = "同一人";
-    public const string SameEntity = "同一實體";
-
-    public static string Is(string same) => $"是{same}";
-
-    public static string ProbablyIs(string same) => $"很可能是{same}";
-
-    public static string IsNot(string same) => $"不是{same}";
-
-    public static string CannotTell(string same) => $"無法確定是否{same}";
+    public static string DecisionBasis(IdentityResult identity)
+    {
+        if (identity.HardConflict is { } hardConflict) return $"第一階段硬衝突 {hardConflict}";
+        if (identity.Basis() == IdentityBasis.NoMatchByWeight) return $"比對權重 {ReasonCodes.FsWeightNoMatch}";
+        return identity.Stage3Row is { } row ? $"第三階段第 {row} 列" : identity.ReasonCodes[0];
+    }
 
     public static string PairResult(string label, string code) => $"；對外結果：{label}（{code}）";
 
@@ -121,18 +133,19 @@ internal static class SummarySentences
 
     public static string NotBelow(string threshold) => $"，不低於門檻 {threshold}";
 
-    public static string NoMatchByWeight(string code, string terms) => $"比對權重判定不是同一人（{code}）：不利的證據為{terms}；";
+    public static string NoMatchByWeight(string terms) => $"比對權重判定不是同一人（{ReasonCodes.FsWeightNoMatch}）：不利的證據為{terms}；";
 
-    public static string MatchByWeightTerms(string code, string terms) => $"比對權重判定是同一人（{code}）：相符的證據為{terms}；";
+    public static string MatchByWeightTerms(string terms) => $"比對權重判定是同一人（{ReasonCodes.FsWeightMatch}）：相符的證據為{terms}；";
 
-    public static string HardConflict(string hardConflict, string consequence) => "硬衝突 " + hardConflict + consequence;
+    public static string HardConflict(string hardConflict, IdentityBasis basis) => $"硬衝突 {hardConflict}" + basis switch
+    {
+        IdentityBasis.HeldByPendingRule => "，規則尚待驗證，不自動排除。",
+        IdentityBasis.HeldForSourceQuality => "，但來源品質有疑慮（SOURCE_QUALITY_DOWNGRADE），維持人工複核，不自動排除。",
+        _ => "，足以排除。",
+    };
 
-    public const string RuleNotValidated = "，規則尚待驗證，不自動排除。";
-    public const string SourceQualityHoldsReview = "，但來源品質有疑慮（SOURCE_QUALITY_DOWNGRADE），維持人工複核，不自動排除。";
-    public const string Excludes = "，足以排除。";
-
-    public const string DocumentFirmNoSupport = "來源文件只列公司名稱，沒有識別碼或其他欄位；除名稱外，沒有任何佐證。";
-    public const string NoSupport = "除姓名、國籍、性別等前提條件外，沒有任何佐證。";
+    public static string NoSupport(ProfileKey key) =>
+        key.IsDocumentFirm ? "來源文件只列公司名稱，沒有識別碼或其他欄位；除名稱外，沒有任何佐證。" : "除姓名、國籍、性別等前提條件外，沒有任何佐證。";
 
     public static string Support(string items) => "佐證：" + items + "。";
 
@@ -155,11 +168,11 @@ internal static class SummarySentences
 
     public const string NoAnswer = "回答缺值";
 
-    public static string ReaderAnswer(StageReaderResult read, string answer) =>
-        (read.Item is { } i ? $"第 {i} 則新聞 " : "") + $"{read.Reader} {answer}"
-        + (read.Quote is { } q ? Quoted(q, read.QuoteInText == true) : "");
-
-    private static string Quoted(string quote, bool inText) => $"（引文「{quote}」，{(inText ? "原文可查到" : "原文查無")}）";
+    public static string ReaderAnswer(StageReaderResult read, string answer)
+    {
+        var found = read.QuoteInText == true ? "原文可查到" : "原文查無";
+        return (read.Item is { } i ? $"第 {i} 則新聞 " : "") + $"{read.Reader} {answer}" + (read.Quote is { } quote ? $"（引文「{quote}」，{found}）" : "");
+    }
 
     public static string ConditionStatus(string status, string? codes) => "條件狀態 " + status + (codes is { } c ? "，" + c : "");
 }

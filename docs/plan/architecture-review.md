@@ -92,9 +92,10 @@ flowchart TB
 ```
 
 `Aml.Platform` sits where `Aml.Api` does, over the same `Aml.Hosting`. The [dependency rules](../../AGENTS.md#projects-and-dependency-rules) and what the deciding code may read are held by the [build checks](poc-delivery-plan.md#build-checks).
+
 ### Platform host
 
-What each role holds is in [services](cloud-platform.md#services). One component of the target picture is rules and no component: the evidence quality check, whether a quote matches its source. The second look keeps only a quote found in the text, and the bank's client refuses a reading whose quote is not in the text it sent (`NewsStages.QuoteFound`, `ReadingFaithfulness.StageUnfaithful`). No separate step checks a digest's events or marks omissions.
+What each role holds is in [services](cloud-platform.md#services). One component of the target picture is rules and no component: the evidence quality check, whether a quote matches its source. The second look keeps only a quote found in the text, and the bank's client refuses a reading whose quote is not in the text it sent (`QuoteGrounding.Grounded`, `StageFaithfulness`). No separate step checks a digest's events or marks omissions.
 
 **The page store's port needs no transaction**, since BigQuery has no cheap one and a managed queue shares none with the data: each operation writes in an order whose every prefix is harmless ([the page store's writes](../feature/pipeline-api-and-batch.md#the-page-stores-writes)). **Gap:** on SQLite the job store's dead letter still fails a dead fetch job's page in its own transaction (`Document.FailDeadLettered`).
 
@@ -127,15 +128,15 @@ Findings:
 - **Held.** One owner per rule. Decision tables are one theory with a row a cell, expected values from the documents. Time and outbound calls are injected. Missing values stay missing. Every emitted code is in the catalog.
 - **Gap.** `Aml.Services` uses exceptions as control flow between a job and its worker in four places (input superseded, stage answer missing, fetch to retry, search pages pending); typed results would say the same without a throw.
 
-**Values that own their rules** (survey of 2026-12-09; built without changing any decision, each step reviewed by a second model family with every output compared):
+**Values that own their rules**:
 
 | Value | Owns |
 |---|---|
-| `PartyIdentification` with `IdentificationType` | what a type is, the compared country, the comparable number and key, "same kind as". The merge filters identification types and the index's identification route does not (settled 2026-12-10) |
+| `PartyIdentification` with `IdentificationType` | what a type is, the compared country, the comparable number and key, "same kind as". The merge filters identification types and the index's identification route does not |
 | `TaiwanNationalId` | the check digit, the gender digit, the three-position difference, and whether the number is written inside another ([hard conflict gate](../domain/identity-rules.md#hard-conflict-gate)) |
 | `CandidatePair` | the pair prepared once: real dates kept, texts and notes read, national IDs compared, the analysis date. The contrast keeps its own two steps: it reads no text, and a pair made without the texts would read as one whose texts say nothing |
 | `ProfileKey` and the ids in `SharedKernel/Ids` | a key's rules; an id of one kind cannot be passed as another's. Text only at the edges (JSON, SQL, a route, a log). Still text: `NewsStageRequest.ReadingKey` (an id, a key or a position by turns). Not typed, on purpose: a URL, whose reading already has an owner |
-| `CountryCode` | an ISO 3166-1 alpha-2 code and nothing else; Taiwan is named once. The country text of a subject, a Profile or a document stays as read, since text that names no country decides that it stays unknown |
+| `CountryCode` | an ISO 3166-1 alpha-2 code and nothing else; Taiwan is named once. The country text of a subject, a Profile or an identification stays as read, since text that names no country decides that it stays unknown |
 | `Finding` | the written form `CODE:place`, and the question whether a field is ambiguous, unreadable or a placeholder. A field covers its numbered ones (`國籍` covers the reader's `國籍 1`), so equality of the place would change decisions. JSON turns it to text in one place, `AmlJson` |
 
 Control statements in `src/` nest at most one level deep (user, 2026-12-12), held by the build (`AML0010`); no method is excepted.
@@ -199,7 +200,7 @@ Each step is usable alone; later steps depend on earlier ones.
 
 1. **Latency targets**: an analysis (interactive and batch), a page answered from the store, a first fetch.
 2. **Availability and recovery objectives** for each host.
-3. **Retention**: Case revisions, kept pages, search runs, audit events, usage records.
+3. **Retention** of audit events and usage records, beside the stores the [open questions](open-questions.md#external-sources) ask about.
 4. The identity provider is the bank's Entra ID ([decisions](../decisions.md#application-persistence-and-batch), 2026-12-12). Still asked: whether workload identity federation to Google, as built, is acceptable from the bank's cluster, and **who may read which Case** (all officers, by branch, by assignment): the resource rule an Agent inherits.
 5. **What cost is allocated to on the platform**: the caller alone (proposed), with anything finer done by the caller in its own systems.
 6. **Who bears a fetch that others reuse**: the first requester, or shared among those who read it within a period.

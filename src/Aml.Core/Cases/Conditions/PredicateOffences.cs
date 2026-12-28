@@ -5,10 +5,10 @@ namespace Aml.Core.Cases.Conditions;
 
 internal static class PredicateOffences
 {
-    internal static AmlRelevance Relevance(IReadOnlyList<string> risks, AmlRelevanceStated? stated, SourceProfile p) =>
+    internal static AmlRelevance Relevance(IReadOnlyList<string> risks, AmlRelevanceStated? stated, SourceProfile profile) =>
         stated is { NamedInNonPredicateConduct: true, MentionsPredicateOffence: false } && risks.Count == 0
-        && ((p.AllegationCountries ?? []).Count > 0 || stated.DatelineStatesJurisdiction)
+        && ((profile.AllegationCountries ?? []).Count > 0 || stated.DatelineStatesJurisdiction)
             ? AmlRelevance.Unrelated : AmlRelevance.Uncertain;
 
-    internal static bool IsUnrelatedAdverseMedia(SourceCondition c) => c.Type == ListType.AdverseMedia && c.AmlRelevance == AmlRelevance.Unrelated;
+    internal static bool IsUnrelatedAdverseMedia(SourceCondition condition) => condition.Type == ListType.AdverseMedia && condition.AmlRelevance == AmlRelevance.Unrelated;
 }

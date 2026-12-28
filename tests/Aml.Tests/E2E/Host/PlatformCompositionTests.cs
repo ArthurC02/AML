@@ -1,7 +1,7 @@
 using Aml.Core.PublicTextReading.NewsModels.Asking;
-using Aml.Core.PublicTextReading.Stages;
 using Aml.Hosting.Host;
 using Aml.Infra.PublicTextReading.Platform;
+using Aml.Services.Ports;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 

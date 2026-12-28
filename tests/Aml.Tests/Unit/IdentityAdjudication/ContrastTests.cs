@@ -6,20 +6,17 @@ using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
+using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
 [Unit(typeof(DecisionContrast), typeof(IdentityDecisionPolicy))]
 public class ContrastTests
 {
-    private static readonly PartialDate Born = new(1980, 5, 20);
-
     private static ScreenedSubject Subject(PartialDate? dob = null, PartyIdentification? identification = null, IReadOnlyList<Employment>? jobs = null) =>
-        new(SubjectRole.Customer, null, ["張文華"], Gender.Male, dob ?? Born, ["TW"], identification, null, null, null, [], [], jobs);
+        Customer() with { DateOfBirth = dob ?? Born, Identification = identification, Employments = jobs };
 
-    private static SourceProfile Profile(PartialDate[]? dobs = null, Gender gender = Gender.Male) =>
-        new(ProfileKey.Of("DJ:1"), gender, ["張文華"], dobs ?? [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
-            [], [], [], null, [], []);
+    private static SourceProfile Profile(PartialDate[]? dobs = null, Gender gender = Gender.Male) => ListedBorn(dobs ?? []) with { Gender = gender };
 
     private static void Check(int row, string[] expected, ScreenedSubject s, SourceProfile p)
     {
@@ -78,7 +75,7 @@ public class ContrastTests
     [InlineData("valid, agreeing full DOB (row 3) downgrades it", "A123456789", true, 3, IdentityDecision.Review, ReasonCodes.NationalIdConflict, false)]
     [InlineData("wrong check digit", "A123456788", false, 6, IdentityDecision.Review, ReasonCodes.DocumentIdentityConflict, false)]
     [InlineData("valid, the Profile already holds a national ID stated another country", "A123456789", false, 6, IdentityDecision.Review, ReasonCodes.DocumentIdentityConflict, true)]
-    public void A_conflicting_national_id_is_the_stage_1_rule_where_it_would_apply(string why, string number, bool fullDob,
+    public void A_conflicting_national_id_is_the_stage_1_rule_where_it_would_apply(string _, string number, bool fullDob,
         int row, IdentityDecision decision, string code, bool profileIdOtherCountry)
     {
         var jobs = new[] { new Employment("宏遠投資", "經理", new PartialDate(2015), new PartialDate(2020)) };
@@ -91,7 +88,6 @@ public class ContrastTests
         var conflict = Assert.Single(DecisionContrast.Of(r, new(s, p, [])), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Conflict });
         Assert.Equal((code == ReasonCodes.NationalIdConflict ? null : 1, decision, code), (conflict.Stage3Row, conflict.Decision, conflict.ReasonCode));
         Assert.Equal(ConflictText(code, decision), conflict.Text);
-        Assert.NotEmpty(why);
     }
 
     private static string ConflictText(string code, IdentityDecision decision) => (code, decision) switch
@@ -116,7 +112,7 @@ public class ContrastTests
     public static TheoryData<string, ScreenedSubject, SourceProfile> Empty() => new()
     {
         { "row 1", Subject(), Profile([new(1970, 1, 2)]) },
-        { "row 2", Subject(identification: new("PASSPORT", "P00123456", "TW")), Profile() with { Identifications = [new("PASSPORT", "P00123456", "TW")] } },
+        { "row 2", Subject(identification: Passport), Profile() with { Identifications = [Passport] } },
         { "hard conflict", Subject(new PartialDate(2000, 3, 1)), Profile() with { Roles = [new ProfileRole("經理", "宏遠投資", new PartialDate(2010, 1, 5))] } },
         { "opposite genders", Subject(), Profile([new(1980)], Gender.Female) },
         { "non-Person", Subject(), Profile() with { RecordType = "Entity" } },

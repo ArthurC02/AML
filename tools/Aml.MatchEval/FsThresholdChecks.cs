@@ -72,7 +72,7 @@ internal static partial class FsThresholds
         FsPair Listed(string key, string name, string country, int truth, ConditionStatus sourceRead)
         {
             var profile = new SourceProfile(ProfileKey.Of(key), null, [name], [], [country], [], [], [], [], [], null, [], []);
-            return new(profile, [], IdentityDecisionPolicy.Decide(new(customer, profile, [], date)), truth,
+            return new(profile, [], IdentityDecisionPolicy.Decide(new(customer, profile, [], date), IdentityRules.Default), truth,
                 "Sanction", sourceRead, ConditionStatus.Hit, StrictGrade.OneError);
         }
         var missed = Listed("DJ:1", "Chang Wen-hua", "TW", 0, ConditionStatus.NotHit);

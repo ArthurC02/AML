@@ -1,4 +1,4 @@
-using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.SharedKernel.Normalization.NameForms;
 using Aml.Core.SharedKernel.TextCleaning;
 
@@ -7,24 +7,19 @@ namespace Aml.Core.PublicTextReading.NamedPersons;
 internal static class SearchedNameForms
 {
     internal static bool IsFullForm(string name) =>
-        TextFolding.ForReading(name) is var n && (IsCjkName(n) ? n.Count(CjkText.IsCjk) >= MinFullCjkForm && !NativeNameForms.NamesNobody(n) : !NameComparison.HasMask(n) && n.Split().Count(IsFullWord) >= 2);
+        TextFolding.ForReading(name) is var n && (IsCjkName(n) ? n.Count(TextCharacters.IsCjk) >= MinFullCjkForm && !NativeNameForms.NamesNobody(n) : !NameComparison.HasMask(n) && n.Split().Count(IsFullWord) >= 2);
 
     private static bool IsFullWord(string word) => word.Where(char.IsLetter).Select(char.ToUpperInvariant).Distinct().Count() >= 2;
 
-    internal static bool IsCjkName(string name) => name.Any(CjkText.IsCjk);
+    internal static bool IsCjkName(string name) => name.Any(TextCharacters.IsCjk);
 
     private const int MinFullCjkForm = 3;
 
     internal static bool CanAppearIn(string sentence, string name) =>
         !name.All(HasNoCaseEquivalent) || sentence.Contains(name, StringComparison.Ordinal);
 
-    private static StringComparison Comparison(string name) => name.All(HasNoCaseEquivalent) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-
-    internal static IEnumerable<int> Occurrences(string text, string name)
-    {
-        var how = Comparison(name);
-        for (var at = text.IndexOf(name, how); at >= 0; at = text.IndexOf(name, at + name.Length, how)) yield return at;
-    }
+    internal static IEnumerable<int> Occurrences(string text, string name) =>
+        SentenceText.Occurrences(text, name, name.All(HasNoCaseEquivalent) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
 
     internal static List<(int Start, int End)> Mentions(string text, IEnumerable<string> names)
     {
@@ -59,5 +54,5 @@ internal static class SearchedNameForms
     private const char LastLatin = 'ɏ', LatinAdditional = 'Ḁ', LastLatinAdditional = 'ỿ';
 
     internal static bool HasNoCaseEquivalent(char c) =>
-        CjkText.IsCjk(c) || (!char.IsLetter(c) && char.ToUpperInvariant(c) == c && char.ToLowerInvariant(c) == c);
+        TextCharacters.IsCjk(c) || (!char.IsLetter(c) && char.ToUpperInvariant(c) == c && char.ToLowerInvariant(c) == c);
 }

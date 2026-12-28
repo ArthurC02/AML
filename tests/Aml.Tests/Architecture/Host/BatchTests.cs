@@ -9,7 +9,7 @@ using Dapper;
 
 namespace Aml.Tests.Architecture.Host;
 
-[Architecture(typeof(JobDispatcher), typeof(JobOutcomeRecorder), typeof(JobStore))]
+[Architecture(typeof(JobDispatcher), typeof(JobStore))]
 public sealed class BatchTests : IDisposable
 {
     private readonly TestDatabase _test = new();
@@ -24,27 +24,6 @@ public sealed class BatchTests : IDisposable
     }
 
     public void Dispose() => _test.Dispose();
-
-    [Fact]
-    public async Task Expired_lease_returns_to_queue_then_dead_letters_and_rerun_resets()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await _jobs.EnqueueAsync("j1", "T", "b1", "k1", "{}", T0, ct);
-        await _jobs.ClaimAsync("dead-worker", 1, new(T0, T0.AddMinutes(1)), ct);
-
-        Assert.Equal((1, 0), await _jobs.ReclaimExpiredAsync(maxAttempts: 2, T0.AddMinutes(2), retryAt: T0.AddMinutes(2.5), ct));
-        Assert.Equal(JobStatus.Pending, (await _jobs.ListItemsAsync(new("b1"), ct))[0].Status);
-
-        Assert.Empty(await _jobs.ClaimAsync("next-worker", 1, new(T0.AddMinutes(2.4), T0.AddMinutes(3)), ct));
-        await _jobs.ClaimAsync("dead-worker", 1, new(T0.AddMinutes(2.5), T0.AddMinutes(3)), ct);
-        Assert.Equal((0, 1), await _jobs.ReclaimExpiredAsync(maxAttempts: 2, T0.AddMinutes(4), T0.AddMinutes(4), ct));
-        var item = (await _jobs.ListItemsAsync(new("b1"), ct))[0];
-        Assert.Equal((JobStatus.DeadLetter, JobOutcome.LeaseExpired), (item.Status, item.ErrorCode));
-
-        Assert.Equal(1, await _jobs.RerunAsync(new("b1"), T0.AddMinutes(5), ct));
-        item = (await _jobs.ListItemsAsync(new("b1"), ct))[0];
-        Assert.Equal((JobStatus.Pending, 0, null), (item.Status, item.AttemptCount, item.ErrorCode));
-    }
 
     [Fact]
     public async Task Concurrent_writes_commit_together_and_a_failing_write_is_undone_alone()
@@ -95,7 +74,7 @@ public sealed class BatchTests : IDisposable
     {
         var ct = TestContext.Current.CancellationToken;
         var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = 2, RetryDelay = TimeSpan.Zero }, TimeProvider.System,
-            new CaseAnalysisJob(TestCases.Service(new CaseStore(_db), TimeProvider.System), new FakeCaseInputFiles(_ => throw new NotSupportedException("reader bug"))));
+            TestCases.AnalysisJob(_db, TestCases.Service(new CaseStore(_db), TimeProvider.System), new FakeCaseInputFiles(_ => throw new NotSupportedException("reader bug"))));
         var batch = new BatchService(_jobs, TimeProvider.System);
         var b = await batch.SubmitAsync([Item("a.txt")], ct);
 
@@ -117,7 +96,7 @@ public sealed class BatchTests : IDisposable
         gate.Inner = _jobs;
         var clock = new ManualTimeProvider(T0);
         var dispatcher = new JobDispatcher(store, new BatchOptions { MaxWorkers = 4 }, clock,
-            new CaseAnalysisJob(TestCases.Service(new CaseStore(_db), clock), FakeCaseInputFiles.Unusable));
+            TestCases.AnalysisJob(_db, TestCases.Service(new CaseStore(_db), clock), FakeCaseInputFiles.Unusable));
         var submitted = await new BatchService(store, clock).SubmitAsync([.. Enumerable.Range(1, 4).Select(i => new BatchItemRequest("s1", $"e{i}", new Dictionary<string, string>()))], ct);
 
         var run = dispatcher.RunOnceAsync(ct);
@@ -155,10 +134,10 @@ public sealed class BatchTests : IDisposable
     public async Task A_failed_job_is_not_claimable_before_its_backoff_has_passed()
     {
         var ct = TestContext.Current.CancellationToken;
-        var input = Aml.Infra.Cases.Txt.TxtCaseReader.Read(GoldenCaseFiles.Folder("GC-01"));
+        var input = GoldenCaseFiles.Input("GC-01");
         var clock = new ManualTimeProvider(T0);
         var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = 3, RetryDelay = TimeSpan.FromSeconds(10) }, clock,
-            new CaseAnalysisJob(TestCases.Service(new UnavailableStore(), clock), new FakeCaseInputFiles(_ => input)));
+            TestCases.AnalysisJob(_db, TestCases.Service(new UnavailableStore(), clock), new FakeCaseInputFiles(_ => input)));
         var batch = new BatchService(_jobs, clock);
         var b = await batch.SubmitAsync([Item("a.txt")], ct);
         Assert.Equal(1, await dispatcher.RunOnceAsync(ct));

@@ -20,54 +20,52 @@ public class ConditionScoreTests
     [InlineData(ConditionStatus.NotHit, ConditionBasis.Flag, "0", "SCORE_CONDITION_BASIS")]
     public void A_list_condition_scores_its_basis(ConditionStatus status, ConditionBasis basis, string points, string code)
     {
-        var s = ScoringRule.Condition(new SourceCondition(ListType.Pep, status, basis, [], LegalStage.Unknown, null, "v", []));
+        var s = ScoringRule.Condition(new SourceCondition(ListType.Pep, status, basis, [], LegalStage.Unknown, null, []));
         var item = Assert.Single(s.Items);
         Assert.Equal((ListType.Pep, D(points), code, "PEP", SourceKind.OfficialList), (s.Type, s.Total, item.Code, item.Of, item.Source));
     }
 
-    [Theory]
-    [InlineData(LegalStage.Indicted, true, SourceKind.AllowlistedNews, "48")]
-    [InlineData(LegalStage.Indicted, true, SourceKind.PressRelease, "64")]
-    [InlineData(LegalStage.Alleged, true, SourceKind.AllowlistedNews, "30")]
-    [InlineData(LegalStage.Convicted, true, SourceKind.CourtJudgment, "100")]
-    [InlineData(LegalStage.Wanted, true, SourceKind.CourtJudgment, "90")]
-    [InlineData(LegalStage.Acquitted, true, SourceKind.CourtJudgment, "10")]
-    [InlineData(LegalStage.Dismissed, true, SourceKind.CourtJudgment, "10")]
-    [InlineData(LegalStage.Convicted, false, SourceKind.CourtJudgment, "0")]
-    public void A_source_person_scores_stage_times_reliability(LegalStage stage, bool suspect, SourceKind source, string points)
-    {
-        var s = ScoringRule.SourcePerson(stage, suspect, source);
-        Assert.Equal((D(points), "SCORE_CONDITION_STAGE"), (s.Total, Assert.Single(s.Items).Code));
-    }
+    private static SourceCondition DocumentPerson(ConditionStatus status, LegalStage stage, params string[] codes) =>
+        new(ListType.AdverseMedia, status, ConditionBasis.DocumentReading, [], stage, null, codes);
 
     [Theory]
-    [InlineData(LegalStage.Unknown, SourceKind.CourtJudgment)]
-    [InlineData(null, SourceKind.AllowlistedNews)]
-    public void An_unknown_stage_is_listed_and_scores_nothing(LegalStage? stage, SourceKind source)
+    [InlineData(LegalStage.Convicted, "CONVICTED", "60")]
+    [InlineData(LegalStage.Wanted, "WANTED", "54")]
+    [InlineData(LegalStage.Indicted, "INDICTED", "48")]
+    [InlineData(LegalStage.Alleged, "ALLEGED", "30")]
+    [InlineData(LegalStage.Acquitted, "ACQUITTED", "6")]
+    [InlineData(LegalStage.Dismissed, "DISMISSED", "6")]
+    public void A_document_person_scores_its_stage_at_the_news_factor(LegalStage stage, string of, string points)
     {
-        var s = ScoringRule.SourcePerson(stage, suspect: true, source);
+        var s = ScoringRule.Condition(DocumentPerson(ConditionStatus.Hit, stage));
+        var item = Assert.Single(s.Items);
+        Assert.Equal((ListType.AdverseMedia, D(points), of, "SCORE_CONDITION_STAGE", SourceKind.AllowlistedNews), (s.Type, s.Total, item.Of, item.Code, item.Source));
+        Assert.Empty(s.Applied);
+    }
+
+    [Fact]
+    public void An_unknown_stage_is_listed_and_scores_nothing()
+    {
+        var s = ScoringRule.Condition(DocumentPerson(ConditionStatus.Unknown, LegalStage.Unknown));
         Assert.Equal((0m, 0), (s.Total, s.Items.Count));
         Assert.Equal(["SCORE_CONDITION_STAGE_UNKNOWN"], s.Applied);
     }
 
     [Theory]
-    [InlineData(ConditionStatus.Hit, LegalStage.Indicted, false, "48")]
-    [InlineData(ConditionStatus.NotHit, LegalStage.Indicted, true, "0")]
-    public void A_document_person_condition_scores_its_stage_at_the_news_factor(ConditionStatus status, LegalStage stage, bool notSuspect, string points)
+    [InlineData(LegalStage.Indicted, "INDICTED")]
+    [InlineData(LegalStage.Unknown, "ADVERSE_MEDIA")]
+    public void A_document_person_who_is_no_suspect_scores_zero_whatever_the_stage(LegalStage stage, string of)
     {
-        var c = new SourceCondition(ListType.AdverseMedia, status, ConditionBasis.DocumentReading, [], stage, null, "v", notSuspect ? [SourceConditions.DocumentPersonNotSuspect] : []);
-        var s = ScoringRule.Condition(c);
+        var s = ScoringRule.Condition(DocumentPerson(ConditionStatus.NotHit, stage, SourceConditions.DocumentPersonNotSuspect));
         var item = Assert.Single(s.Items);
-        Assert.Equal((ListType.AdverseMedia, D(points), "INDICTED", SourceKind.AllowlistedNews), (s.Type, s.Total, item.Of, item.Source));
+        Assert.Equal((0m, of, "SCORE_CONDITION_STAGE", 0m), (s.Total, item.Of, item.Code, item.Points));
+        Assert.Empty(s.Applied);
     }
 
     [Fact]
-    public void The_account_carries_the_policy_its_approval_and_the_note_and_a_document_record_counts_at_the_news_factor()
+    public void A_document_record_counts_at_the_news_factor()
     {
-        var conditions = new[] { new SourceCondition(ListType.Pep, ConditionStatus.Hit, ConditionBasis.Flag, [], LegalStage.Unknown, null, "v", []) };
-        var list = ScoringRule.Account(ScoringRule.Identity(Pair(["DobYear"]), entityRecord: false, ScoringRule.RecordSource(ProfileKey.Of("DJ:1"))), conditions);
-        Assert.Equal(("score-proposal-0.4", "PROPOSED", ScoringRule.Note, 8m), (list.PolicyVersion, list.Approval, list.Note, list.Identity.Total));
-        Assert.Equal((ListType.Pep, 100m), (Assert.Single(list.Conditions).Type, list.Conditions[0].Total));
+        Assert.Equal(8m, ScoringRule.Identity(Pair(["DobYear"]), entityRecord: false, ScoringRule.RecordSource(ProfileKey.Of("DJ:1"))).Total);
         Assert.Equal(4.8m, ScoringRule.Identity(Pair(["DobYear"]), entityRecord: false, ScoringRule.RecordSource(ProfileKey.Of($"WEB:{new string('a', 64)}-1"))).Total);
     }
 
@@ -81,8 +79,8 @@ public class ConditionScoreTests
     {
         IdentityResult Conclude(IReadOnlyDictionary<EvidenceGroup, Evidence> e) =>
             decision == IdentityDecision.Review ? IdentityResult.HeldForSourceQuality(e, ReasonCodes.GenderConflict) : IdentityResults.Of(decision, evidence: e);
-        var account = ScoringRule.Account(ScoringRule.Identity(Pair(["DocAgree", "DobMonth", "OtherId", "NameNative"], Conclude), entityRecord: false),
-            [new SourceCondition(ListType.Sanction, ConditionStatus.Hit, ConditionBasis.Flag, [], LegalStage.Unknown, null, "v", [])]);
+        var account = new EvidenceScore(ScoringPolicy.Note, ScoringRule.Identity(Pair(["DocAgree", "DobMonth", "OtherId", "NameNative"], Conclude), entityRecord: false),
+            [ScoringRule.Condition(new SourceCondition(ListType.Sanction, ConditionStatus.Hit, ConditionBasis.Flag, [], LegalStage.Unknown, null, []))]);
         var decisionCodes = Enum.GetValues<IdentityDecision>().Select(EnumCodes.Code).Concat(Enum.GetValues<ScreeningAssessment>().Select(EnumCodes.Code))
             .Concat(Enum.GetValues<ConditionStatus>().Select(EnumCodes.Code)).ToHashSet();
         var displayNames = decisionCodes.SelectMany(CodeCatalog.Entries).Select(e => e.Name).ToList();

@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.StageEval;
 
@@ -73,7 +74,7 @@ internal static class TextIdentityEvidence
         {
             var before = line[..at];
             var after = line[(at + form.Length)..];
-            if (!form.Any(CjkText.IsCjk) && (InWord(before.LastOrDefault()) || InWord(after.FirstOrDefault())))
+            if (!form.Any(TextCharacters.IsCjk) && (InWord(before.LastOrDefault()) || InWord(after.FirstOrDefault())))
                 return;
             ReadInline(form, before, after);
             if (!PartyRole.IsMatch(string.Concat(before.Where(c => !char.IsWhiteSpace(c)))) || !PartyItems(after).All(IsPartyItem))
@@ -121,8 +122,8 @@ internal static class TextIdentityEvidence
 
         private void ReadItems(string passage, string[] names)
         {
-            var items = NewsIdentifiers.Read(passage, names.Where(n => n.Any(CjkText.IsCjk)));
-            var ofWords = NewsIdentifiers.Read(passage, names.Where(n => !n.Any(CjkText.IsCjk)), wholeMentionsAmong: names);
+            var items = NewsIdentifiers.Read(passage, names.Where(n => n.Any(TextCharacters.IsCjk)));
+            var ofWords = NewsIdentifiers.Read(passage, names.Where(n => !n.Any(TextCharacters.IsCjk)), wholeMentionsAmong: names);
             foreach (var item in items.Concat(ofWords))
                 result = ApplyItem(result, item);
         }
@@ -154,7 +155,7 @@ internal static class TextIdentityEvidence
 
     private static bool IsPresent(string text, string form)
     {
-        var isCjk = form.Any(CjkText.IsCjk);
+        var isCjk = form.Any(TextCharacters.IsCjk);
         for (var at = 0; (at = text.IndexOf(form, at, StringComparison.Ordinal)) >= 0; at += form.Length)
         {
             var end = at + form.Length;

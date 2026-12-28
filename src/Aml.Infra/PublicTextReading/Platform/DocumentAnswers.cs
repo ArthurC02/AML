@@ -1,54 +1,72 @@
-using System.Text.Json;
 using Aml.Contracts.PublicTextReading;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel.Ids;
-using Aml.Infra.Platform;
 
 namespace Aml.Infra.PublicTextReading.Platform;
 
 internal static class DocumentAnswers
 {
-    public static IReadOnlyList<DocumentReceipt> Receipts(JsonDocument answer, DocumentId[] documentIds)
+    public static IReadOnlyList<DocumentReceipt> Receipts(ReadUrlsResponse answer, DocumentId[] documentIds)
     {
-        var root = answer.RootElement;
-        PlatformAnswer.RequireSchemaVersion(root, DocumentResponse.CurrentSchemaVersion);
-        if (!root.TryGetProperty("documents", out var list) || list.ValueKind != JsonValueKind.Array) throw DocumentShape.Lacks("documents");
-        if (list.GetArrayLength() != documentIds.Length) throw new InvalidDataException("The platform answered readUrls for another number of documents than asked.");
-        foreach (var (entry, documentId) in list.EnumerateArray().Zip(documentIds)) DocumentShape.RequireReceipt(entry, documentId);
-        var read = DocumentShape.Strict<ReadUrlsResponse>(answer, PlatformSubmission.ReadUrls, "documents");
-        return [.. read.Documents.Select((entry, i) => entry.Receipt is { } receipt && receipt.DocumentId == documentIds[i]
-            && PageUrl.Read(receipt.Url).Canonical == receipt.Url && DocumentId.Of(receipt.Url) == documentIds[i] ? receipt : throw DocumentShape.Lacks("url"))];
+        if (answer.Documents.Count != documentIds.Length) throw new InvalidDataException("The platform answered readUrls for another number of documents than asked.");
+        return [.. answer.Documents.Zip(documentIds, Receipt)];
     }
 
-    public static DocumentRecord Document(JsonDocument answer, DocumentId documentId, Func<string, string, bool> knownCode)
+    private static DocumentReceipt Receipt(ReceivedUrl entry, DocumentId documentId)
     {
-        DocumentShape.Shape(DocumentOf(answer), documentId, DocumentShape.Missing);
-        var document = DocumentShape.Strict<DocumentResponse>(answer, "document", "document").Document ?? throw DocumentShape.Lacks("document");
-        return Checked(document, documentId, knownCode);
-    }
-
-    public static DocumentStatus StatusOf(JsonDocument answer, DocumentId documentId) => DocumentShape.Status(DocumentOf(answer), documentId);
-
-    private static JsonElement DocumentOf(JsonDocument answer)
-    {
-        PlatformAnswer.RequireSchemaVersion(answer.RootElement, DocumentResponse.CurrentSchemaVersion);
-        return answer.RootElement.TryGetProperty("document", out var document) && document.ValueKind == JsonValueKind.Object ? document : throw DocumentShape.Lacks("document");
+        if (entry.Rule is not null) throw new InvalidDataException("The platform answered a rule for a URL sent canonical.");
+        var receipt = entry.Receipt ?? throw Lacks("receipt");
+        RequireAsked(receipt.DocumentId, documentId);
+        if (Unsettled(receipt.Status, receipt.FetchedAt, receipt.Problem) is { } field) throw Lacks(field);
+        return IsAddressOf(receipt.Url, documentId) ? receipt : throw Lacks("url");
     }
 
     public static DocumentRecord Checked(DocumentRecord document, DocumentId documentId, Func<string, string, bool> knownCode)
     {
-        if (document.DocumentId != documentId) throw new InvalidDataException("The platform answered with another document than the one asked for.");
-        if ((PlatformAnswer.Invalid(document, DocumentFaithfulness.Path) ?? new DocumentFaithfulness(document, knownCode).Unfaithful()) is { } at)
-            throw new InvalidDataException($"The platform's document holds no valid value at {at}.");
-        if (PageUrl.Read(document.Url).Canonical != document.Url || (document.JudgmentId is null && DocumentId.Of(document.Url) != documentId)) throw DocumentShape.Lacks("url");
-        if (document.JudgmentId is { } judgment && DocumentKeys.IdOf(judgment) != documentId) throw DocumentShape.Lacks("judgmentId");
-        if (document.ContentHash is { } hash && !(hash.Length == 64 && hash.All(char.IsAsciiHexDigitLower))) throw DocumentShape.Lacks("contentHash");
-        if (!PublishedAsRead(document)) throw DocumentShape.Lacks("publishedOn");
+        RequireAsked(document.DocumentId, documentId);
+        if (Lacking(document, documentId) is { } field) throw Lacks(field);
+        if (new DocumentFaithfulness(document, knownCode).Unfaithful() is { } at) throw new InvalidDataException($"The platform's document holds no valid value at {at}.");
         return document with { Persons = document.Persons?.Select((p, i) => p with { ProfileKey = ProfileKey.DocumentPerson(documentId, i + 1, document.JudgmentId) }).ToList() };
     }
+
+    private static string? Lacking(DocumentRecord document, DocumentId documentId)
+    {
+        if ((Unsettled(document.Status, document.FetchedAt, document.Problem) ?? Unread(document)) is { } field) return field;
+        if (document.JudgmentId is { } judgment && DocumentKeys.IdOf(judgment) != documentId) return "judgmentId";
+        if (document.JudgmentId is null ? !IsAddressOf(document.Url, documentId) : !IsCanonical(document.Url)) return "url";
+        if (document.ContentHash is { } hash && !(hash.Length == 64 && hash.All(char.IsAsciiHexDigitLower))) return "contentHash";
+        return PublishedAsRead(document) ? null : "publishedOn";
+    }
+
+    private static string? Unsettled(DocumentStatus status, DateTimeOffset? fetchedAt, string? problem)
+    {
+        if (status == DocumentStatus.Pending) return null;
+        if (fetchedAt is null) return "fetchedAt";
+        return status == DocumentStatus.Read || problem is not null ? null : "problem";
+    }
+
+    private static string? Unread(DocumentRecord document) => document switch
+    {
+        { Status: not DocumentStatus.Read } => null,
+        { Text: null } => "text",
+        { ContentHash: null } => "contentHash",
+        { Persons: null } => "persons",
+        _ => null,
+    };
 
     private static bool PublishedAsRead(DocumentRecord document) => document.Status == DocumentStatus.Read
         ? document.PublishedOnSource is { } source && (source == PublicationSource.Missing) == (document.PublishedOn is null)
             && (document.PublishedOn is not { } on || on.IsRealPublicationDate(DateOnly.FromDateTime(document.FetchedAt!.Value.UtcDateTime.AddHours(14))))
         : document.PublishedOn is null && document.PublishedOnSource is null;
+
+    private static bool IsCanonical(string url) => PageUrl.Read(url).Canonical == url;
+
+    private static bool IsAddressOf(string url, DocumentId documentId) => IsCanonical(url) && DocumentId.Of(url) == documentId;
+
+    private static void RequireAsked(DocumentId answered, DocumentId asked)
+    {
+        if (answered != asked) throw new InvalidDataException("The platform answered with another document than the one asked for.");
+    }
+
+    private static InvalidDataException Lacks(string field) => new($"The platform's document lacks a valid {field}.");
 }

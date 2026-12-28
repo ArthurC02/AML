@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -36,14 +35,6 @@ public sealed class JudgmentApi(HttpClient http, JudgmentApiSettings settings, T
     private Task<Grant> granted = Task.FromResult(new Grant(null, null, DateTimeOffset.MinValue));
 
     public void Dispose() => gate.Dispose();
-
-    public static HttpMessageHandler Handler() => new SocketsHttpHandler
-    {
-        AllowAutoRedirect = false,
-        UseCookies = false,
-        ActivityHeadersPropagator = DistributedContextPropagator.CreateNoOutputPropagator(),
-        PooledConnectionLifetime = TimeSpan.FromMinutes(2),
-    };
 
     public static void Configure(HttpClient client)
     {

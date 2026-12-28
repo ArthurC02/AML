@@ -34,25 +34,24 @@ public sealed class SecondLookCaseBudgetTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
         var (asked, embedded) = (0, 0);
-        var failures = new List<Type>();
-        var (llm, classifier) = Readers(clock, _ => Convicted, (_, _, _) =>
+        var failures = new List<(string, string)>();
+        var (llm, classifier) = Readers(clock, 45, new(new Embedding(_ => { embedded++; return 1f; }), (_, _, _) =>
         {
             asked++;
             return Task.FromResult<SecondLookReply?>(null);
-        }, firstSeconds: 45, failure: e => failures.Add(e.GetType()),
-            embedding: new Embedding(_ => { embedded++; return 1f; }));
-        var cases = TestCases.Service(_cases, clock, classifier, llm);
+        }));
+        var cases = TestCases.Service(_cases, clock, TestCases.Reading(new InProcessNewsStageReadings(new([classifier, llm], clock, (reader, failure, _) => failures.Add((reader, failure))))));
         var batch = new BatchService(_jobs, clock);
         var queued = await batch.SubmitAsync([new BatchItemRequest("budget", "analyze", new Dictionary<string, string>())], ct);
 
-        Assert.Equal(1, await new JobDispatcher(_jobs, new BatchOptions(), clock, new CaseAnalysisJob(cases, new FakeCaseInputFiles(_ => Input(ItemOne, ItemTwo)))).RunOnceAsync(ct));
+        Assert.Equal(1, await new JobDispatcher(_jobs, new BatchOptions(), clock, TestCases.AnalysisJob(_db, cases, new FakeCaseInputFiles(_ => Input(ItemOne, ItemTwo)))).RunOnceAsync(ct));
 
         var item = Assert.Single((await batch.GetAsync(queued.BatchId, ct))!.Items);
         Assert.Equal((JobStatus.Pending, StageAnswerMissingException.Code), (item.Status, item.ErrorCode));
         Assert.Equal(0, (await _cases.GetAsync(new CaseId(item.JobId.Value), ct))!.CurrentRevision);
         Assert.Equal(0, asked);
         Assert.Equal(0, embedded);
-        Assert.Equal([typeof(StageBudgetSpentException), typeof(StageBudgetSpentException)], failures);
+        Assert.Equal(Enumerable.Repeat((StageReaderNames.SecondLook, nameof(StageBudgetSpentException)), 2), failures);
     }
 
     [Fact]
@@ -61,13 +60,13 @@ public sealed class SecondLookCaseBudgetTests : ServiceTestBase
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var clock = new ManualTimeProvider(T0);
         var calls = 0;
-        var (llm, classifier) = Readers(clock, _ => Convicted, async (_, _, token) =>
+        var (llm, classifier) = Readers(clock, 0, new(new Embedding(_ => 1f), async (_, _, token) =>
         {
             calls++;
             await cts.CancelAsync();
             token.ThrowIfCancellationRequested();
             return null;
-        });
+        }));
         var cases = TestCases.Service(_cases, clock, classifier, llm);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cases.CreateAsync("cancel", new TriggerEventId("analyze"), Input(ItemOne, ItemTwo), cts.Token, caseId: new CaseId("cancel")));
         Assert.Equal(1, calls);
@@ -78,33 +77,16 @@ public sealed class SecondLookCaseBudgetTests : ServiceTestBase
     {
         var customer = new ScreenedSubject(SubjectRole.Customer, null, [Name], Gender.Male, null, ["TW"], null, null, null, null, [], []);
         var profile = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, [Name], [], ["TW"], [], [new("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
-        return new(customer, [new(Name, new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = profile },
-            new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [.. news.Select(t => new NewsItem(new("1"), null, "", null, new PartialDate(2026, 5, 20), t))] }, []);
+        return new(customer, [new(Name, new("1"), null)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = profile },
+            new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [.. news.Select(t => new NewsItem(null, "", null, new PartialDate(2026, 5, 20), t))] }, []);
     }
 
-    private static (BudgetedStageReader Llm, Reader Classifier) Readers(ManualTimeProvider clock, Func<string, LegalStage?> stages,
-        Func<SecondLookQuestion, TimeSpan, CancellationToken, Task<SecondLookReply?>> followUp, int firstSeconds = 0, Action<Exception>? failure = null,
-        IStageEmbedding? embedding = null)
-    {
-        var llm = new BudgetedStageReader("llm", (_, _, _) => throw new InvalidOperationException("The first vote must be awaited."),
-            TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90), (text, _, _, _) =>
-            {
-                clock.Advance(TimeSpan.FromSeconds(firstSeconds));
-                return Task.FromResult(stages(text) is { } stage ? new StageAnswer(stage) : null);
-            }, new(embedding ?? new Embedding(_ => 1f), followUp, (e, _) => failure?.Invoke(e)));
-        return (llm, new Reader("classifier", text => stages(text) ?? Convicted));
-    }
-
-    private sealed class Reader(string name, Func<string, LegalStage> stage) : IStageReader
-    {
-        public string Name => name;
-        public int Calls { get; private set; }
-        public StageAnswer Read(string text, IReadOnlyList<string> names)
+    private static (FakeStageReader Llm, FakeStageReader Classifier) Readers(ManualTimeProvider clock, int firstSeconds, StageSecondLook secondLook) =>
+        (FakeStageReader.Llm(_ =>
         {
-            Calls++;
-            return new(stage(text));
-        }
-    }
+            clock.Advance(TimeSpan.FromSeconds(firstSeconds));
+            return Task.FromResult<StageAnswer?>(new(Convicted));
+        }, secondLook), new("classifier", Convicted));
 
     private sealed class SecondLooks(string outcome, ManualTimeProvider clock)
     {
@@ -133,7 +115,7 @@ public sealed class SecondLookCaseBudgetTests : ServiceTestBase
         var clock = new ManualTimeProvider(T0);
         var looks = new SecondLooks(outcome, clock);
         var seen = looks.Seen;
-        var (llm, classifier) = Readers(clock, _ => Convicted, looks.AnswerAsync, firstSeconds: 30);
+        var (llm, classifier) = Readers(clock, 30, new(new Embedding(_ => 1f), looks.AnswerAsync));
         var c = await TestCases.Service(_cases, clock, classifier, llm).CreateAsync("follow-up", new TriggerEventId("analyze"), Input(Indicts), ct);
         var revision = (await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!;
         var stored = Assert.Single(revision.Result.Alerts);
@@ -145,7 +127,7 @@ public sealed class SecondLookCaseBudgetTests : ServiceTestBase
             Assert.Equal(ct, x.Token);
             Assert.Equal(x.Question.Verify ? Name : "1：" + Name, x.Question.Person);
         });
-        Assert.Equal(1, classifier.Calls);
+        Assert.Single(classifier.Calls);
         Assert.Equal((stage, basis), (condition.LegalStage, condition.LegalStageBasis));
         TheConditionTellsTheOutcome(condition, outcome);
         TheSummaryTellsTheOutcome(revision, outcome);
@@ -181,7 +163,7 @@ public sealed class SecondLookCaseBudgetTests : ServiceTestBase
     private static void TheResultIsTheVotesOwn(AnalysisRecord revision, AlertResult stored, bool verifies)
     {
         var condition = stored.Conditions[0];
-        var baselineReaders = new IStageReader[] { new Reader("classifier", _ => Convicted), new Reader("llm", _ => Convicted) };
+        var baselineReaders = new IStageReader[] { new FakeStageReader("classifier", Convicted), new FakeStageReader("llm", Convicted) };
         var baselineAnalysis = CaseAnalyzer.Analyze(Input(verifies ? Convicts : Indicts), TestDates.AsOf, stageReaders: baselineReaders);
         var baseline = Assert.Single(baselineAnalysis.Alerts);
         Assert.Equal(verifies ? StageBasis.VoteUnanimous : StageBasis.VoteMajority, Assert.Single(baseline.Conditions).LegalStageBasis);

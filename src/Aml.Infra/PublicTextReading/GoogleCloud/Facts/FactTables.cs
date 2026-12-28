@@ -18,14 +18,11 @@ internal static class FactTables
     public static readonly FactTable<FactReading> Document = new("document", "fetched_at", "document_key",
     [
         new("document_key", Text, Required, r => r.DocumentKey),
-        new("kind", Text, Optional, _ => null),
         new("url", Text, Optional, r => r.Record.Url),
         new("final_url", Text, Optional, r => r.Record.FinalUrl),
-        new("publisher", Text, Optional, _ => null),
         new("title", Text, Optional, r => r.Record.Title),
         new("fetched_at", Instant, Required, r => r.Record.FetchedAt is { } at ? FactReading.Instant(at) : null),
         new("content_hash", Text, Optional, r => r.Record.ContentHash),
-        new("text_uri", Text, Optional, _ => null),
         new("published_on", Text, Optional, r => r.Record.PublishedOn?.ToString()),
         new("published_on_precision", Text, Optional, r => Code(r.Record.PublishedOn?.Precision)),
         new("published_on_source", Text, Optional, r => Code(r.Record.PublishedOnSource)),
@@ -39,14 +36,7 @@ internal static class FactTables
         new("document_key", Text, Required, r => r.DocumentKey),
         new("content_hash", Text, Required, r => r.Record.ContentHash),
         new("schema_version", Whole, Required, _ => SchemaVersion),
-        new("pipeline_version", Text, Optional, _ => null),
-        new("rules_version", Text, Optional, _ => null),
-        Records("models", (FactReading _) => Array.Empty<(string? Name, string? Version)>(),
-            new("name", Text, Optional, m => m.Name),
-            new("version", Text, Optional, m => m.Version)),
-        new("prompt_hash", Text, Optional, _ => null),
         new("read_at", Instant, Required, r => r.ReadAt),
-        new("findings", Text, Repeated, _ => Array.Empty<string>()),
     ]);
 
     public static readonly FactTable<PersonFact> Person = new("person", "read_at", "person_n",
@@ -57,7 +47,6 @@ internal static class FactTables
         new("person_n", Whole, Required, p => p.Number),
         new("name", Text, Required, p => p.Person.Name),
         new("forms", Text, Repeated, p => p.Person.Forms),
-        new("masked", Flag, Optional, _ => null),
         new("roles", Text, Repeated, p => p.Person.Roles),
         new("party", Text, Optional, p => Code(p.Person.Party)),
         new("read_by", Text, Required, p => EnumCodes.Code(p.Person.ReadBy)),
@@ -80,7 +69,6 @@ internal static class FactTables
             new("quote", Text, Optional, s => s.Quote)),
         Records("evidence", (PersonFact p) => Places(p.Person),
             new("field", Text, Optional, e => e.Field),
-            new("quote", Text, Optional, _ => null),
             new("offset", Whole, Optional, e => e.At),
             new("length", Whole, Optional, e => e.Length)),
     ]);
@@ -94,8 +82,6 @@ internal static class FactTables
         new("person_n", Whole, Optional, e => e.PersonNumber),
         new("step", Text, Required, e => EnumCodes.Code(e.Event.Event.Type)),
         new("offence_category", Text, Repeated, e => e.Event.Event.OffenceCategories),
-        new("court", Text, Optional, _ => null),
-        new("case_number", Text, Optional, _ => null),
         Records("dates", (EventFact e) => Dates(e.Event.Event),
             new("text", Text, Optional, d => d.Text),
             new("value", Text, Optional, d => d.Value?.ToString()),
@@ -103,7 +89,6 @@ internal static class FactTables
         new("certainty", Text, Required, e => EnumCodes.Code(e.Event.Event.Certainty)),
         new("quote", Text, Required, e => e.Event.Event.Quote),
         new("offset", Whole, Optional, e => e.Event.At),
-        new("length", Whole, Optional, _ => null),
     ]);
 
     public static readonly FactTable<NameKeyFact> NameKey = new("name_key", null, "name_key",

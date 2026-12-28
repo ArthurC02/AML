@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.SharedKernel.Normalization.NameForms;
 
@@ -14,7 +15,7 @@ internal static partial class NativeNameForms
         || name.IndexOf(SurnameMark, StringComparison.Ordinal) == Surname(name).Length;
 
     internal static bool IsCompleteNativeName(string name) =>
-        !NamesNobody(name) && NameComparison.NameKey(name).EnumerateRunes().All(CjkText.IsHanIdeograph);
+        !NamesNobody(name) && NameComparison.NameKey(name).EnumerateRunes().All(TextCharacters.IsHanIdeograph);
 
     internal static string Surname(string name) =>
         name.Length >= 3 && CompoundSurnames.Contains(name[..2]) ? name[..2] : name[..1];

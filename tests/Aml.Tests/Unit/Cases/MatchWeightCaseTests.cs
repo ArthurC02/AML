@@ -53,11 +53,11 @@ public class MatchWeightCaseTests
     {
         var set = Set with { MatchAtOrAbove = 5, InformativeNegativeWeight = -2 };
         var input = ConcludingCase("Wen-huai", "Taiwan", "1980/5/20");
-        var analysis = CaseAnalyzer.Analyze(input, asOf: AsOf, rules: new(matchWeight: set));
+        var analysis = CaseAnalyzer.Analyze(input, asOf: AsOf, rules: IdentityRules.Weighing(set));
         var identity = Assert.Single(analysis.Alerts).Identity;
         Assert.Equal((IdentityDecision.Match, (int?)null, ReasonCodes.FsWeightMatch), (identity.Decision, identity.Stage3Row, identity.ReasonCodes[0]));
 
-        var alert = Assert.Single(ExplanationBuilder.Build(input, analysis, asOf: AsOf, rules: new(matchWeight: set)).Alerts);
+        var alert = Assert.Single(ExplanationBuilder.Build(input, analysis, asOf: AsOf, rules: IdentityRules.Weighing(set)).Alerts);
         Assert.Equal("比對權重判定是同一人（FS_WEIGHT_MATCH）：相符的證據為國籍（NATIONALITY:EXACT，2.00）、出生日期（DATE_OF_BIRTH:DAY，6.00）；"
             + "總權重 7.00，不低於門檻 5.00（參數版本 fs-test-1）；權重是各項權重的總和（每項為 log2(m/u)，表示相符的層級最低為 0），不是機率。"
             + "佐證：出生日期（DATE_OF_BIRTH，強度 HIGH）。", alert.Summary.KeyEvidenceOrGaps);
@@ -72,11 +72,11 @@ public class MatchWeightCaseTests
     public void A_concluding_no_match_is_explained_scored_and_names_its_parameters()
     {
         var input = ConcludingCase();
-        var analysis = CaseAnalyzer.Analyze(input, asOf: AsOf, rules: new(matchWeight: Set));
+        var analysis = CaseAnalyzer.Analyze(input, asOf: AsOf, rules: IdentityRules.Weighing(Set));
         var identity = Assert.Single(analysis.Alerts).Identity;
         Assert.Equal((IdentityDecision.NoMatch, ReasonCodes.FsWeightNoMatch), (identity.Decision, identity.ReasonCodes[0]));
 
-        var alert = Assert.Single(ExplanationBuilder.Build(input, analysis, asOf: AsOf, rules: new(matchWeight: Set)).Alerts);
+        var alert = Assert.Single(ExplanationBuilder.Build(input, analysis, asOf: AsOf, rules: IdentityRules.Weighing(Set)).Alerts);
         Assert.Equal("比對權重判定不是同一人（FS_WEIGHT_NO_MATCH）：不利的證據為姓名（NAME:PARTIAL_FAR，-3.00）、國籍（NATIONALITY:DIFFERENT，-6.00）；"
             + "總權重 -9.00，不高於門檻 -6.00（參數版本 fs-test-1）；權重是各項權重的總和（每項為 log2(m/u)，表示相符的層級最低為 0），不是機率。"
             + "除姓名、國籍、性別等前提條件外，沒有任何佐證。雙方沒有可共同比對的直接識別資料（完整出生日期或證件）。", alert.Summary.KeyEvidenceOrGaps);
@@ -86,7 +86,7 @@ public class MatchWeightCaseTests
         CodeCatalogAssert.AssertKnown(input, analysis);
 
         Assert.Equal(("fs-test-1", "fs-synthetic-2-t1"),
-            (AnalysisLineage.Of(input, [], AsOf, "test", new(matchWeight: Set)).MatchWeightParameters, AnalysisLineage.Of(input, [], AsOf, "test").MatchWeightParameters));
+            (AnalysisLineage.Of(input, [], AsOf, "test", IdentityRules.Weighing(Set)).MatchWeightParameters, AnalysisLineage.Of(input, [], AsOf, "test", IdentityRules.Default).MatchWeightParameters));
     }
 
     [Fact]
@@ -96,9 +96,9 @@ public class MatchWeightCaseTests
         levels.Remove("NAME:PARTIAL_FAR");
         var set = (Set with { Version = "fs-test-borrow", Levels = levels }).Validated();
         var input = ConcludingCase();
-        var analysis = CaseAnalyzer.Analyze(input, asOf: AsOf, rules: new(matchWeight: set));
+        var analysis = CaseAnalyzer.Analyze(input, asOf: AsOf, rules: IdentityRules.Weighing(set));
 
-        var alert = Assert.Single(ExplanationBuilder.Build(input, analysis, asOf: AsOf, rules: new(matchWeight: set)).Alerts);
+        var alert = Assert.Single(ExplanationBuilder.Build(input, analysis, asOf: AsOf, rules: IdentityRules.Weighing(set)).Alerts);
         Assert.StartsWith("比對權重判定不是同一人（FS_WEIGHT_NO_MATCH）：不利的證據為姓名（NAME:PARTIAL_FAR，-3.00，沿用 NAME:PARTIAL_NEAR 的參數）、國籍（NATIONALITY:DIFFERENT，-6.00）；"
             + "總權重 -9.00，不高於門檻 -6.00（參數版本 fs-test-borrow）；", alert.Summary.KeyEvidenceOrGaps, StringComparison.Ordinal);
     }

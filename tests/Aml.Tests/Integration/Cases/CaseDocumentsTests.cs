@@ -59,9 +59,9 @@ public sealed class CaseDocumentsTests : CaseDocumentsTestBase
         Assert.Equal([(Id(1), Pinned), (Id(2), Pinned)], Requested(second));
         Assert.Equal(Both, Read(second));
         Assert.Equal(Both, second.Lineage!.Documents!.Select(p => p.DocumentId));
-        Assert.Contains(second.Result.Alerts, h => h.Profile.ProfileKey.ToString() == $"WEB:{Id(2)}-1");
+        Assert.Contains(second.Result.Alerts, alert => alert.Profile.ProfileKey.ToString() == $"WEB:{Id(2)}-1");
 
-        Assert.Equal((caseId, (int?)2), await _service.RunAsync(payload, NoWrite, lastAttempt: true, Ct));
+        Assert.Equal(2, await _service.RunAsync(payload, NoWrite, lastAttempt: true, Ct));
         Assert.Equal(2, await CurrentRevisionAsync(caseId));
     }
 
@@ -94,7 +94,7 @@ public sealed class CaseDocumentsTests : CaseDocumentsTestBase
         Assert.Equal(dead.JobId, Assert.Single(await _jobs.ListItemsAsync(view.BatchId, Ct), j => j.CaseId == caseId).JobId);
         refused.Refusing = false;
 
-        Assert.Equal(1, await Batches(_clock).RerunAsync(view.BatchId, Ct));
+        Assert.Equal(1, await _jobs.RerunAsync(view.BatchId, _clock.GetUtcNow(), Ct));
         var done = await RunUntilDoneAsync(Worker(service), caseId);
 
         Assert.Equal((JobStatus.Succeeded, 2), (done.Status, done.AnalysisRevision));

@@ -17,7 +17,8 @@ internal sealed record FrameClause(IReadOnlyList<string> Sentences, int Sentence
     internal static FrameClause Around(IReadOnlyList<string> sentences, EventOccurrence occurrence)
     {
         var line = sentences[occurrence.SentenceIndex];
-        int left = ClauseStart(line, occurrence.Anchor), right = ClauseEnd(line, occurrence.End);
+        var cut = line.AsSpan(occurrence.End).IndexOfAny(ClauseMarks.Cuts);
+        int left = ClauseStart(line, occurrence.Anchor), right = cut < 0 ? line.Length : occurrence.End + cut;
         return new(sentences, occurrence.SentenceIndex, left, right, line[left..right], 0, false);
     }
 
@@ -42,12 +43,6 @@ internal sealed record FrameClause(IReadOnlyList<string> Sentences, int Sentence
     private static int ClauseStart(string line, int i)
     {
         while (i > 0 && !ClauseMarks.Cuts.Contains(line[i - 1])) i--;
-        return i;
-    }
-
-    private static int ClauseEnd(string line, int i)
-    {
-        while (i < line.Length && !ClauseMarks.Cuts.Contains(line[i])) i++;
         return i;
     }
 }

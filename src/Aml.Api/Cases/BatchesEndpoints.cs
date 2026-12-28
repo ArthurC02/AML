@@ -44,8 +44,8 @@ internal static class BatchesEndpoints
         if (ItemsProblem(items) is { } itemsProblem) return itemsProblem;
         var urls = items.Select(i => PageUrls.Read(i.PageUrls)).ToList();
         if (urls.SelectMany((u, index) => CaseProblems.PageUrlErrors(u, index)).ToList() is { Count: > 0 } urlErrors) return CaseProblems.PageUrlsRefused(urlErrors);
-        return (await intake.SubmitAsync(items, urls, ct)).Match<Results<Accepted<BatchSubmitted>, ProblemHttpResult>>(
-            submitted => TypedResults.Accepted($"{BusinessApi.Root}/batches/{submitted.BatchId}", submitted), refused => CaseProblems.Documents(refused));
+        var (submitted, refused) = await intake.SubmitAsync(items, urls, ct);
+        return submitted is null ? CaseProblems.Documents(refused!) : TypedResults.Accepted($"{BusinessApi.Root}/batches/{submitted.BatchId}", submitted);
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Route handler: its parameters are bound from the request")]
@@ -56,18 +56,19 @@ internal static class BatchesEndpoints
             return ProblemResponses.Invalid($"Unknown view '{view}'.", "Send view=summary (items not yet succeeded) or view=full (every item).", new { parameter = "view" });
         if (StatusFilter(status, out var only) is { } statusProblem) return statusProblem;
         if (Problems.Paging(pageSize, pageToken, out var page) is { } paging) return paging;
-        var batch = await service.GetAsync(batchId, ct, BatchService.StatusesToList(view == "full" ? BatchView.Every : BatchView.NotYetSucceeded, only), page);
+        var ofView = view == "full" ? BatchService.Every : BatchService.NotYetSucceeded;
+        var batch = await service.GetAsync(batchId, only is { } asked ? [asked] : ofView, page, ct);
         return batch is null ? TypedResults.NotFound() : TypedResults.Ok(batch);
     }
 
-    private static async Task<Results<Ok<RerunResponse>, NotFound>> RerunBatchAsync(BatchId batchId, BatchService service, CancellationToken ct) =>
-        await service.GetAsync(batchId, ct, page: new(1)) is null ? TypedResults.NotFound() : TypedResults.Ok(new RerunResponse(await service.RerunAsync(batchId, ct)));
+    private static async Task<Results<Ok<RerunResponse>, NotFound>> RerunBatchAsync(BatchId batchId, IJobStore jobs, TimeProvider clock, CancellationToken ct) =>
+        (await jobs.CountsAsync(batchId, ct)).Count == 0 ? TypedResults.NotFound() : TypedResults.Ok(new RerunResponse(await jobs.RerunAsync(batchId, clock.GetUtcNow(), ct)));
 
     private static ProblemHttpResult? ItemsProblem(BatchItemRequest[] items)
     {
         var fix = $"Give every item subjectRef, triggerEventId and files: file name → text of a .txt, .html or .htm file up to {Uploads.MaxSizeText}.";
         if (items.Length == 0) return ProblemResponses.Invalid("No items", fix, new { parameter = "body" });
-        var invalid = items.SelectMany((item, index) => CaseUploads.ItemErrors(item).Select(error => new { item = index, error })).ToArray();
+        var invalid = items.SelectMany((item, index) => CaseUploads.MissingParts(item).Concat(CaseUploads.ItemFileErrors(item)).Select(error => new { item = index, error })).ToArray();
         return invalid.Length > 0
             ? ProblemResponses.Invalid($"Every item needs subjectRef and triggerEventId (up to {CaseUploads.MaxRefLength} characters) and readable files", fix, invalid)
             : null;

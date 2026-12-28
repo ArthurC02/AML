@@ -89,16 +89,11 @@ internal sealed class CountedDetention
     private bool AllState(NewsEventType type, string line) =>
         people.All(i => listed[i].States(type, line));
 
-    private static string Longest(TaggedEntity person, string clause) =>
-        person.Forms.Where(f => clause.Contains(f, StringComparison.Ordinal)).MaxBy(f => f.Length)!;
-
-    private static int Holding(List<string> names, string name) => names.Count(other => other.Contains(name, StringComparison.Ordinal));
-
     private bool Enumerates(string clause)
     {
         if (!people.All(i => Mentions(entities[i], clause))) return false;
-        var names = people.Select(i => Longest(entities[i], clause)).ToList();
-        if (names.Any(n => n.Length < 2 || Holding(names, n) != 1)) return false;
+        var names = people.Select(i => entities[i].Forms.Where(f => clause.Contains(f, StringComparison.Ordinal)).MaxBy(f => f.Length)!).ToList();
+        if (names.Any(n => n.Length < 2 || names.Count(other => other.Contains(n, StringComparison.Ordinal)) != 1)) return false;
         if (names.Any(n => clause.IndexOf(n, StringComparison.Ordinal) != clause.LastIndexOf(n, StringComparison.Ordinal))) return false;
         var spans = names.Select(n => (At: clause.IndexOf(n, StringComparison.Ordinal), n.Length)).OrderBy(x => x.At).ToArray();
         var end = spans[^1].At + spans[^1].Length;

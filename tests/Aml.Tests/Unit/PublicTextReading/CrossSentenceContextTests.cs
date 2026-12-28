@@ -39,10 +39,9 @@ public sealed class CrossSentenceContextTests
         var models = new FakeEventEvidence();
         Question q = new(0, "張文華", lines[1], false, false);
 
-        var read = EarlierContext.Read(lines, [q, q, q with { Entity = 1, Form = "李大明" }], models)!;
+        var read = EarlierContext.Read(lines, [q, q, q with { Entity = 1, Form = "李大明" }], models);
 
         Assert.Equal((1, 1), (models.CallsTo("InEarlierContext"), read.Count));
-        Assert.Null(EarlierContext.Read(lines, [q], new FakeEventEvidence { OnInEarlierContext = (_, _, _) => new float[26] }));
     }
 
     private static List<(int Person, int SentenceIndex)> Rows(string[] lines, float raw = 0, float context = 0, bool asked = true)
@@ -52,7 +51,7 @@ public sealed class CrossSentenceContextTests
         var extra = new float[25];
         extra[3] = context;
         var roster = ParticipantInputs.Roster(string.Concat(lines), People, q, answers) with { Sentences = [.. lines] };
-        return EvidenceSentences.Of(roster, new Dictionary<(string, string), float[]> { [("王小明", lines[0])] = extra })!;
+        return EvidenceSentences.Of(roster, new Dictionary<(string, string), float[]> { [("王小明", lines[0])] = extra });
     }
 
     [Theory]

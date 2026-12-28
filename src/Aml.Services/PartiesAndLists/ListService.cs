@@ -1,7 +1,5 @@
 using System.Collections.Frozen;
 using System.ComponentModel;
-using Aml.Core.PartiesAndLists;
-using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel;
@@ -38,16 +36,16 @@ public sealed record ProfileSummary(
         v.Profile.Roles, v.Profile.OfficialList, v.Profile.FurtherOfficialLists, v.Profile.Findings, $"{BusinessApi.Root}/profiles/{v.ProfileId}?version={v.Version}&view=full");
 }
 
-public sealed record SubjectSearch(ListSearchSnapshot Snapshot, IReadOnlyDictionary<ProfileId, string> Texts);
+public sealed record ListIndex(long Version, ProfileIndex Profiles, FrozenDictionary<ProfileId, string> Texts);
 
 public sealed record ImportReport(IReadOnlyList<ProfileImport> Profiles, IReadOnlyList<string> Rejected,
     [property: Description("不是 UTF-8、改以 CP950（Big5）讀取的檔名，請檢查內容是否為亂碼")] IReadOnlyList<string> EncodingFallback);
 
 public sealed class ListService(IListStore lists, IProfileExports exports, TimeProvider clock)
 {
-    private sealed record CachedIndex(long Version, ProfileIndex Index, FrozenDictionary<ProfileId, string> Texts);
+    private const int SnapshotAttempts = 3;
 
-    private CachedIndex? _index;
+    private ListIndex? _index;
 
     public async Task<ImportReport> ImportAsync(IReadOnlyDictionary<string, string> files, CancellationToken ct, IReadOnlyList<string>? encodingFallback = null)
     {
@@ -55,7 +53,7 @@ public sealed class ListService(IListStore lists, IProfileExports exports, TimeP
         var imported = new List<ProfileImport>();
         foreach (var (id, content) in accepted)
         {
-            var (current, changed) = await lists.CaptureAsync(new(id, Hash(content), content), clock.GetUtcNow(), ct).ConfigureAwait(false);
+            var (current, changed) = await lists.CaptureAsync(new(id, ProfileFiles.Hash(content, exports), content), clock.GetUtcNow(), ct).ConfigureAwait(false);
             imported.Add(new ProfileImport(current.ProfileId, ProfileKey.Of(current.ProfileId), current.Version, changed));
         }
         return new ImportReport(imported, rejected, encodingFallback ?? []);
@@ -63,27 +61,9 @@ public sealed class ListService(IListStore lists, IProfileExports exports, TimeP
 
     private (List<(ProfileId Id, string Content)> Accepted, List<string> Rejected) SplitImportable(IReadOnlyDictionary<string, string> files)
     {
-        var byImportable = files.GroupBy(f => ProfileFiles.IdOf(f.Key)).ToLookup(IsOneFileDescribingItsProfile);
+        var byImportable = files.GroupBy(f => ProfileFiles.IdOf(f.Key))
+            .ToLookup(ofOneProfile => ofOneProfile.Key is { } profileId && ofOneProfile.Count() == 1 && exports.KeyIfReadable(ofOneProfile.First().Value) == ProfileKey.Of(profileId));
         return ([.. byImportable[true].Select(g => (g.Key!, g.First().Value))], [.. byImportable[false].SelectMany(g => g.Select(f => f.Key))]);
-    }
-
-    private bool IsOneFileDescribingItsProfile(IGrouping<ProfileId?, KeyValuePair<string, string>> filesOfOneProfile) =>
-        filesOfOneProfile.Key is { } profileId && filesOfOneProfile.Count() == 1 && Describes(profileId, filesOfOneProfile.First().Value);
-
-    public async Task<IReadOnlyList<ListProfileRecord>> HistoryAsync(ProfileId profileId, CancellationToken ct) =>
-        await lists.HistoryAsync(profileId, ct).ConfigureAwait(false);
-
-    public async Task<IReadOnlyList<RetrievedCandidate>> SearchAsync(string name, int top, CancellationToken ct) =>
-        (await IndexForCurrentListVersionAsync(ct).ConfigureAwait(false)).Index.Search(name, top);
-
-    public async Task<SubjectSearch> SearchAsync(ScreenedSubject subject, IReadOnlyCollection<PartyIdentification> searchIdentifications, CancellationToken ct)
-    {
-        var (version, index, texts) = await IndexForCurrentListVersionAsync(ct).ConfigureAwait(false);
-        var candidates = ListSearch.Candidates(index, subject, searchIdentifications);
-        var evaluated = new Dictionary<ProfileId, string>();
-        foreach (var id in candidates.Take(ProfileIndex.MaxCandidates).Select(c => c.ProfileId).Where(texts.ContainsKey))
-            evaluated[id] = texts[id];
-        return new SubjectSearch(ListSearch.Of(version, candidates), evaluated);
     }
 
     public async Task<ProfileView?> GetProfileAsync(ProfileId profileId, int? version, CancellationToken ct)
@@ -97,53 +77,28 @@ public sealed class ListService(IListStore lists, IProfileExports exports, TimeP
     public async Task<MergeResult> MergesAsync(CancellationToken ct) =>
         ProfileMerge.Resolve(ParseInListOrder(await lists.LatestAsync(ct).ConfigureAwait(false)));
 
-    private async Task<CachedIndex> IndexForCurrentListVersionAsync(CancellationToken ct)
+    public async Task<ListIndex> CurrentIndexAsync(CancellationToken ct)
     {
-        CachedIndex? index = null;
+        ListIndex? index = null;
         for (var attempt = 0; attempt < SnapshotAttempts && index is null; attempt++)
             index = await IndexOfOneVersionAsync(ct).ConfigureAwait(false);
         return index ?? throw new ListChangingException($"The list database changed during each of {SnapshotAttempts} reads; retry the request.");
     }
 
-    private async Task<CachedIndex?> IndexOfOneVersionAsync(CancellationToken ct)
+    private async Task<ListIndex?> IndexOfOneVersionAsync(CancellationToken ct)
     {
         var version = await lists.VersionAsync(ct).ConfigureAwait(false);
         if (_index is { } cached && cached.Version == version) return cached;
         var records = await lists.LatestAsync(ct).ConfigureAwait(false);
         if (await lists.VersionAsync(ct).ConfigureAwait(false) != version) return null;
-        var index = new CachedIndex(version, new ProfileIndex(ParseInListOrder(records)),
+        var index = new ListIndex(version, new ProfileIndex(ParseInListOrder(records)),
             records.ToFrozenDictionary(r => r.ProfileId, r => r.SourceText));
         _index = index;
         return index;
     }
 
-    private const int SnapshotAttempts = 3;
-
-    private List<SourceProfile> ParseInListOrder(IReadOnlyList<ListProfileRecord> records)
-    {
-        try
-        {
-            return records.AsParallel().AsOrdered().Select(r => exports.Read(r.SourceText)).ToList();
-        }
-        catch (AggregateException)
-        {
-            return records.Select(r => exports.Read(r.SourceText)).ToList();
-        }
-    }
-
-    private bool Describes(ProfileId profileId, string content)
-    {
-        try
-        {
-            return exports.Read(content).ProfileKey == ProfileKey.Of(profileId);
-        }
-        catch (Exception e) when (exports.IsUnreadable(e))
-        {
-            return false;
-        }
-    }
-
-    private string Hash(string content) => ProfileFiles.Hash(content, exports);
+    private List<SourceProfile> ParseInListOrder(IReadOnlyList<ListProfileRecord> records) =>
+        records.AsParallel().AsOrdered().Select(r => exports.Read(r.SourceText)).ToList();
 }
 
 public sealed class ListChangingException : Exception

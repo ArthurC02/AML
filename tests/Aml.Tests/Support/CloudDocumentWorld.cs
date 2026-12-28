@@ -30,7 +30,7 @@ public sealed class CloudDocumentWorld : IDisposable, IFactStore
         Store = Cloud.Store();
         Documents = new(Store, (u, _) => Task.FromResult(new PageFetch(u.AbsoluteUri, "text/html", "h", "標題", "被告王大明涉嫌詐欺，遭臺北地檢署提起公訴。")), Clock);
         Work = new(Cloud.WorkStore(), Documents.Fetcher, this, new BatchOptions(), Clock);
-        Sweeper = new(Store, Clock);
+        Sweeper = new(Store, Store, Clock);
     }
 
     async Task IFactStore.AppendAsync(DocumentRecord document, DateTimeOffset readAt, CancellationToken ct)
@@ -42,7 +42,7 @@ public sealed class CloudDocumentWorld : IDisposable, IFactStore
     Task IFactStore.RemoveAsync(DocumentRecord document, DateTimeOffset removedAt, CancellationToken ct) => throw new NotSupportedException();
 
     public async Task<StoredDocument?> StoredAsync(CancellationToken ct) =>
-        (await Store.SubmittedAsync([Id], transient: true, new(DateTimeOffset.MinValue, DateTimeOffset.MinValue), ct)).SingleOrDefault();
+        (await Store.SubmittedAsync([Id], transient: true, DateTimeOffset.MinValue, ct)).SingleOrDefault();
 
     public bool Marked => Cloud.Names.Contains("pending/" + Id);
 

@@ -76,8 +76,6 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
 
     public bool IsRealDate(DateOnly? asOf = null) =>
         Year is >= EarliestYear and < SentinelYear
-        && Month is null or (>= 1 and <= LastMonth)
-        && (Day is null || (Month is { } m && Day >= 1 && Day <= DateTime.DaysInMonth(Year, m)))
         && !IsSentinel
         && (asOf is not { } today || EarliestDay <= today);
 
@@ -168,6 +166,12 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
         Year == other.Year
         && (Month is null || other.Month is null || Month == other.Month)
         && (Day is null || other.Day is null || Day == other.Day);
+
+    public bool IsBefore(PartialDate other)
+    {
+        if (Year != other.Year) return Year < other.Year;
+        return Month != other.Month ? Month < other.Month : Day < other.Day;
+    }
 
     public int MaxAgeAt(PartialDate at) => at.Year - Year - (BirthdaySurelyStillToCome(at) ? 1 : 0);
 

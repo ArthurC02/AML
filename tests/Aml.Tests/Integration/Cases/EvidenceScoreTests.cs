@@ -2,7 +2,6 @@ using System.Text.Json;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.IdentityAdjudication;
-using Aml.Infra.Cases.Txt;
 using Aml.Core.Cases.Scoring;
 
 namespace Aml.Tests.Integration.Cases;
@@ -12,7 +11,7 @@ public class EvidenceScoreTests
 {
     private static (CaseAnalysis Analysis, CaseExplanation Explanation) Build(string gc)
     {
-        var input = TxtCaseReader.Read(GoldenCaseFiles.Folder(gc));
+        var input = GoldenCaseFiles.Input(gc);
         var a = CaseAnalyzer.Analyze(input, TestDates.AsOf);
         return (a, ExplanationBuilder.Build(input, a, asOf: TestDates.AsOf));
     }
@@ -24,7 +23,7 @@ public class EvidenceScoreTests
         var alert = Assert.Single(e.Alerts);
         var score = alert.EvidenceScore;
 
-        Assert.Equal(("score-proposal-0.4", "PROPOSED", 8m), (score.PolicyVersion, score.Approval, score.Identity.Total));
+        Assert.Equal((ScoringPolicy.Note, 8m), (score.Note, score.Identity.Total));
         Assert.Equal(a.Alerts[0].Identity.Evidence.Count, score.Identity.Items.Count);
         Assert.Equal(("SCORE_DOB_YEAR", 8m), score.Identity.Items.Where(i => i.Code is not null).Select(i => (i.Code!, i.Points)).Single());
         Assert.Equal(score.Identity.Total, score.Identity.Items.Sum(i => i.Points));
@@ -32,10 +31,20 @@ public class EvidenceScoreTests
         Assert.Equal((IdentityDecision.ProbableMatch, a.Alerts[0].Identity.ReasonCodes), (alert.IdentityDecision, alert.ReasonCodes));
     }
 
+    [Theory]
+    [InlineData("GC-01", 0, ReasonCodes.ImpossibleAgeAtReportedEvent, IdentityDecision.NoMatch)]
+    [InlineData("GC-02", 0, null, IdentityDecision.Review)]
+    [InlineData("GC-03", 8, null, IdentityDecision.ProbableMatch)]
+    [InlineData("GC-11", 8, null, IdentityDecision.ProbableMatch)]
+    [InlineData("GC-12", 0, null, IdentityDecision.Review)]
+    public void Golden_case_scores(string gc, int total, string? veto, IdentityDecision decision) =>
+        Assert.All(Build(gc).Explanation.Alerts, alert => Assert.Equal((total, veto, decision),
+            (alert.EvidenceScore.Identity.Total, alert.EvidenceScore.Identity.Applied.SingleOrDefault(), alert.IdentityDecision)));
+
     [Fact]
     public void An_entity_record_alert_carries_the_entity_note_through_the_builder()
     {
-        var input = TxtCaseReader.Read(GoldenCaseFiles.Folder("GC-03"));
+        var input = GoldenCaseFiles.Input("GC-03");
         var entity = input with { Profiles = input.Profiles.ToDictionary(p => p.Key, p => p.Value with { RecordType = "Entity" }) };
 
         Assert.Equal([], Applied(input));

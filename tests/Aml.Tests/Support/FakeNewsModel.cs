@@ -9,9 +9,9 @@ internal sealed class FakeNewsModel(IReadOnlyDictionary<string, string> roles, p
 
     public int Classifications { get; private set; }
 
-    public Func<string, string, bool>? EventInputFits { get; set; }
+    public List<(string Mention, string Sentence)> Asked { get; } = [];
 
-    public IEventEvidenceModels? EventEvidence { get; set; }
+    public IEventEvidenceModels? EventEvidence { get; init; }
 
     public IReadOnlyList<TaggedSpan> Tag(string text)
     {
@@ -22,9 +22,14 @@ internal sealed class FakeNewsModel(IReadOnlyDictionary<string, string> roles, p
         return kept;
     }
 
-    public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs)
+    public bool Fits { get; init; } = true;
+
+    public bool EventInputFits(string form, string sentence) => Fits;
+
+    public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs)
     {
         Classifications += pairs.Count;
+        Asked.AddRange(pairs);
         return pairs.Select(p => (IReadOnlyDictionary<string, float>)events
             .Where(e => e.Mention == p.Mention && p.Sentence.Contains(e.Word, StringComparison.Ordinal))
             .GroupBy(e => e.Label).ToDictionary(g => g.Key, g => g.Max(e => e.P))).ToList();

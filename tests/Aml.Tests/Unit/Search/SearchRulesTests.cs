@@ -132,7 +132,7 @@ public class SearchRulesTests
     [InlineData("https://news.example.com/a", null, "NOT_ALLOWED", null)]
     public void A_result_is_kept_only_when_its_canonical_host_is_allowed(string url, string? entry, string outcome, string? rule)
     {
-        var result = Assert.Single(Filtered([[new WebSearchResult(1, url, "t", "snippet")]], entry is null ? [] : [PageHosts.Entry(entry)!]));
+        var result = Assert.Single(Filtered([[new WebSearchResult(1, url, "t")]], entry is null ? [] : [PageHosts.Entry(entry)!]));
         Assert.Equal((outcome, rule), (EnumCodes.Code(result.Outcome), result.Rule));
         Assert.Equal(outcome == "ALLOWED" ? DocumentId.Of(PageUrl.Read(url).Canonical!) : null, result.DocumentId);
     }

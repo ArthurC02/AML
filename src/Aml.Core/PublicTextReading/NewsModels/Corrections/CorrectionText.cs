@@ -3,9 +3,7 @@ namespace Aml.Core.PublicTextReading.NewsModels.Corrections;
 internal static class CorrectionText
 {
     internal const string OtherCaseWords = "另案|另一起|另一案|另宗|前案|另件|另有一案";
-    private static readonly System.Text.RegularExpressions.Regex OtherCase = new(OtherCaseWords);
-
-    internal static bool NamesOtherCase(string text) => OtherCase.IsMatch(text);
+    internal static readonly System.Text.RegularExpressions.Regex OtherCase = new(OtherCaseWords);
 
     private static readonly System.Text.RegularExpressions.Regex Clause = new(@"[^，,；;。！？!?\r\n]+");
 

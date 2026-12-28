@@ -1,9 +1,9 @@
 using System.Diagnostics;
 using System.Net;
-using System.Text;
 using System.Text.Json.Nodes;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Services.PublicTextReading.Lookups;
+using static Aml.Tests.CloudRoles;
 
 namespace Aml.Tests.E2E.PublicTextReading;
 
@@ -13,8 +13,6 @@ public sealed class PlatformLookupApiTests
     private const string Year = "1987";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private static StringContent Json(string body) => new(body, Encoding.UTF8, "application/json");
 
     [Fact]
     public async Task The_persons_are_answered_with_their_document_and_nothing_of_the_request_is_sent_logged_or_traced()

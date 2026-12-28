@@ -14,9 +14,11 @@ internal static partial class TypeWords
         ["本國", "本国", "外國", "外国", "境內", "境内", "境外", "國內", "国内", "國外", "国外", "居民", "非居民", "外籍", "本籍", "本行", "居住", "高資產",
         "一般", "戶", "户", "客戶", "客户", "帳戶", "账户"];
 
-    internal static readonly HashSet<string> VesselTypes = new(StringComparer.OrdinalIgnoreCase) { "Vessel", "Ship", "船舶" };
+    private static readonly HashSet<string> VesselTypes = new(StringComparer.OrdinalIgnoreCase) { "Vessel", "Ship", "船舶" };
 
     internal readonly record struct Word(bool Marks, int Length);
+
+    internal static bool IsVessel(string type) => VesselTypes.Contains(TextFolding.Nfkc(type).Trim());
 
     internal static bool Holds(List<string> tokens, Func<List<string>, int, Word?> wordAt)
     {

@@ -29,6 +29,13 @@ public class PartyIdentificationTests
 
     private static readonly PartyIdentification Ambiguous = new("TW_NATIONAL_ID", "A123456789") { IssuingCountryAmbiguous = true };
 
+    [Fact]
+    public void A_Taiwan_type_gives_the_country_only_where_none_was_read_as_ambiguous()
+    {
+        Assert.Null(Ambiguous.Country);
+        Assert.Equal("TW", (Ambiguous with { IssuingCountryAmbiguous = false }).Country);
+    }
+
     public static TheoryData<string, PartyIdentification, string?, string?, string?> Numbers() => new()
     {
         { "passport of a country", new("Passport", "P00654321", "TW"), "P00654321", "P00654321", "PASSPORT|TW|P00654321" },

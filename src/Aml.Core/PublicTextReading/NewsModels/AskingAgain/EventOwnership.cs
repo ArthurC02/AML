@@ -21,25 +21,22 @@ internal sealed class EventOwnership(EventRoster roster, INewsModel model, int r
             .OrderBy(i => Math.Abs(i - index)).FirstOrDefault(-1);
         if (nearest < 0 || SentenceText.OnlyAsRelation(sentences[nearest], [q.Form])) return null;
         var (from, to) = (Math.Min(nearest, index), Math.Max(nearest, index));
-        if (sentences.Skip(from).Take(to - from + 1).Any(NamesOtherCase)) return null;
+        if (sentences.Skip(from).Take(to - from + 1).Any(s => OtherCase.IsMatch(s))) return null;
         return sentences.Skip(from + 1).Take(to - from - 1).Any(changesSubject) ? null : sentences[nearest];
     }
 
     private static bool HasForm(TaggedEntity owner, string sentence) =>
         owner.Forms.Append(owner.Name).Any(f => sentence.Contains(f, StringComparison.Ordinal));
 
-    private static bool HoldsForm(TaggedEntity other, string form) =>
-        other.Forms.Append(other.Name).Any(f => f.Contains(form, StringComparison.Ordinal));
-
     private bool Eligible(TaggedEntity owner, string form) =>
-        form.Length > 1 && !roster.Entities.Any(e => !ReferenceEquals(owner, e) && HoldsForm(e, form));
+        form.Length > 1 && !roster.Entities.Any(e => !ReferenceEquals(owner, e) && e.Forms.Append(e.Name).Any(f => f.Contains(form, StringComparison.Ordinal)));
 
     private bool Rival(TaggedEntity owner, string sentence) =>
-        roster.Entities.Any(e => e.Role == "PER-Suspect" && !ReferenceEquals(owner, e) && HasForm(e, sentence));
+        roster.Entities.Any(e => e.IsSuspect && !ReferenceEquals(owner, e) && HasForm(e, sentence));
 
     internal void Check(List<ListedEvents> listed)
     {
-        var carried = roster.Questions.Where(q => !q.Whole && roster.IsSuspect(q.Entity) &&
+        var carried = roster.Questions.Where(q => !q.Whole && roster.Entities[q.Entity].IsSuspect &&
             !HasForm(roster.Entities[q.Entity], q.Sentence)).Select(q => q.Sentence).ToHashSet();
         var questions = roster.Questions.Zip(roster.Answers).Where(x => !x.First.Whole || !carried.Contains(x.First.Sentence)).ToLookup(x => x.First.Entity);
         foreach (var i in roster.Suspects.TakeWhile(_ => remaining >= 3))
@@ -73,11 +70,10 @@ internal sealed class EventOwnership(EventRoster roster, INewsModel model, int r
     private bool Confirm(Question q, string label, string named)
     {
         string[] windows = [named, named + "\n" + q.Sentence, q.Sentence + "\n" + named];
-        if (!windows.All(w => model.EventInputFits!(q.Form, w))) return false;
+        if (!windows.All(w => model.EventInputFits(q.Form, w))) return false;
         remaining -= windows.Length;
-        var scores = model.Events(roster.Text, windows.Select(w => (q.Form, w)).ToList());
-        return scores.Count == windows.Length && !Strong(scores[0].GetValueOrDefault(label)) &&
-            Joined(scores[1], label) && Joined(scores[2], label);
+        var scores = model.Events([.. windows.Select(w => (q.Form, w))]);
+        return !Strong(scores[0].GetValueOrDefault(label)) && Joined(scores[1], label) && Joined(scores[2], label);
     }
 
     private static bool Joined(IReadOnlyDictionary<string, float> answer, string label) =>

@@ -59,7 +59,13 @@ def main():
     global torch
     ev, torch = trainer.ev, trainer.torch
     assert ev.DEV == "cuda" and torch.cuda.is_available()
-    names = ("data/ev-train.jsonl", "data/ev-dev.jsonl", "models/ev-start/model.safetensors", "train_ev_reviewed.py")
+    names = (
+        "data/ev-train.jsonl",
+        "data/ev-dev.jsonl",
+        "models/ev-start/model.safetensors",
+        "train_ev_reviewed.py",
+        "reviewed_inputs.py",
+    )
     sources = {name: _sha(name) for name in names}
     ev.OUT = "models/ev-gpu-smoke"
     originals = (trainer.random.shuffle, trainer.random.random, torch.optim.AdamW.step)

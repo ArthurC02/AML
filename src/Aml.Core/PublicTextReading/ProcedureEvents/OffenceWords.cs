@@ -1,3 +1,4 @@
+using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.ProcedureEvents;
@@ -18,16 +19,8 @@ internal static class OffenceWords
     {
         var first = -1;
         for (var at = sentence.IndexOf(word, StringComparison.Ordinal); at >= 0; at = sentence.IndexOf(word, at + word.Length, StringComparison.Ordinal))
-            first = Claim(covered, at, word.Length) && first < 0 ? at : first;
+            first = SearchedNameForms.Claims(covered, at, word.Length) && first < 0 ? at : first;
         return first;
-    }
-
-    private static bool Claim(bool[] covered, int at, int length)
-    {
-        var place = covered.AsSpan(at, length);
-        if (place.Contains(true)) return false;
-        place.Fill(true);
-        return true;
     }
 
     private static readonly (string Phrase, string Blank)[] InnocentCompounds =

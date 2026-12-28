@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Aml.Contracts.Json;
 using Aml.Infra.Platform;
@@ -50,6 +51,7 @@ public static class HostSetup
         {
             foreach (var c in AmlJson.Options.Converters) o.SerializerOptions.Converters.Add(c);
             o.SerializerOptions.TypeInfoResolver = o.SerializerOptions.TypeInfoResolver?.WithAddedModifier(AmlJson.CoreMembers);
+            o.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
         });
         AddTelemetry(builder, host);
     }

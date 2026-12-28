@@ -9,6 +9,7 @@ using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.MatchEval;
 
@@ -51,7 +52,7 @@ internal static class BankCaseCounts
         var profile = alert.Profile;
         CountField(counts, "birth-date", profile.DatesOfBirth.Count > 0);
         CountField(counts, "notes", !string.IsNullOrWhiteSpace(profile.Notes?.Raw));
-        CountField(counts, "native-name", profile.Names.Any(n => n.EnumerateRunes().Any(CjkText.IsHanIdeograph)));
+        CountField(counts, "native-name", profile.Names.Any(n => n.EnumerateRunes().Any(TextCharacters.IsHanIdeograph)));
         foreach (var finding in profile.Findings.Select(f => f.ToString()).Concat(alert.Identity.Findings ?? []))
             CountFinding(counts, finding);
         foreach (var condition in alert.Conditions)

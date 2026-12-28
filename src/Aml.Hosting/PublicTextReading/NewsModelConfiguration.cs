@@ -24,7 +24,7 @@ public static class NewsModelConfiguration
         }
         catch (InvalidDataException e) when (evidence is not null)
         {
-            throw new InvalidOperationException($"NewsModels:EvidenceDirectory beside NewsModels:Directory: {e.Message}; unset the one or point the other at a model that fits.", e);
+            throw new InvalidOperationException($"NewsModels:EvidenceDirectory beside NewsModels:Directory: {e.Message}; point both at models that fit.", e);
         }
     }
 }

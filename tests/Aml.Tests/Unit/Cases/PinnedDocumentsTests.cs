@@ -4,53 +4,12 @@ using Aml.Services.Cases.Intake;
 
 namespace Aml.Tests.Unit.Cases;
 
-[Unit(typeof(PinnedDocuments))]
+[Unit(typeof(DocumentPinning))]
 public class PinnedDocumentsTests
 {
     private static readonly string Id1 = new('1', 64), Id2 = new('2', 64), Id3 = new('3', 64), Id4 = new('4', 64);
 
     private static string File(string id) => DocumentSnapshots.FileName(DocumentId.Parse(id));
-
-    private static PinnedDocuments Pinned() => new(new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        [File(Id1)] = "first page",
-        [File(Id2)] = "second page",
-    }, [], []);
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Join_returns_the_same_files_when_no_documents_are_requested(bool nullDocumentIds)
-    {
-        var files = new Dictionary<string, string> { ["x.txt"] = "case input" };
-
-        Assert.Same(files, Pinned().Join(files, nullDocumentIds ? null : []));
-    }
-
-    [Fact]
-    public void Join_adds_each_requested_snapshot_once_in_request_order()
-    {
-        var files = new Dictionary<string, string> { ["x.txt"] = "case input" };
-
-        var joined = Pinned().Join(files, [Id2, Id1, Id2]);
-
-        Assert.Equal([new("x.txt", "case input"), new(File(Id2), "second page"), new KeyValuePair<string, string>(File(Id1), "first page")], joined);
-        Assert.Equal([File(Id1)], Pinned().Join(new Dictionary<string, string>(), [Id1]).Keys);
-    }
-
-    [Theory]
-    [InlineData("1111111111111111111111111111111111111111111111111111111111111111­")]
-    [InlineData("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")]
-    public void Join_throws_on_text_that_is_no_document_id(string text) =>
-        Assert.Throws<FormatException>(() => Pinned().Join(new Dictionary<string, string> { ["x.txt"] = "case input" }, [text]));
-
-    [Fact]
-    public void Join_throws_when_a_requested_document_is_not_pinned() =>
-        Assert.Throws<KeyNotFoundException>(() => Pinned().Join(new Dictionary<string, string> { ["x.txt"] = "case input" }, [Id3]));
-
-    [Fact]
-    public void Join_throws_when_a_snapshot_name_already_exists_in_the_case_files() =>
-        Assert.Throws<ArgumentException>(() => Pinned().Join(new Dictionary<string, string> { [File(Id1)] = "case input" }, [Id1]));
 
     private static DocumentRecord Read(string id) =>
         new(DocumentId.Parse(id), "https://news.example.test/" + id[..1], DocumentStatus.Read, DateTimeOffset.UnixEpoch, null, null, Text: "x", Persons: []);
@@ -82,12 +41,21 @@ public class PinnedDocumentsTests
         var refused = Read(Id4) with { Status = DocumentStatus.Refused, Problem = "ROBOTS_DISALLOWED" };
         var host = new Yielding(null, Settled(Id3, null), Settled(Id1, Read(Id1)), Settled(Id4, refused));
 
-        var pinned = await host.PinAsync([Id1, Id2, Id3, Id4, Id1], TestContext.Current.CancellationToken);
+        var (files, refusal) = await host.PinAsync([Id1, Id2, Id3, Id4, Id1], TestContext.Current.CancellationToken);
 
         Assert.Equal((TimeSpan?)TimeSpan.Zero, host.Wait);
-        Assert.Equal([File(Id1)], pinned.Files.Keys);
-        Assert.Equal([Id2], pinned.NotReady);
-        Assert.Equal([new UnusableDocument(Id3, "NOT_FOUND", null), new UnusableDocument(Id4, "REFUSED", "ROBOTS_DISALLOWED")], pinned.Unusable);
+        Assert.Null(files);
+        Assert.Equal([Id2], refusal!.NotReady);
+        Assert.Equal([new UnusableDocument(Id3, "NOT_FOUND", null), new UnusableDocument(Id4, "REFUSED", "ROBOTS_DISALLOWED")], refusal.Unusable);
+    }
+
+    [Fact]
+    public async Task Documents_all_read_are_pinned_each_once()
+    {
+        var (files, refused) = await new Yielding(null, Settled(Id1, Read(Id1)), Settled(Id2, Read(Id2))).PinAsync([Id1, Id2, Id1], TestContext.Current.CancellationToken);
+
+        Assert.Null(refused);
+        Assert.Equal([File(Id1), File(Id2)], files!.Keys);
     }
 
     [Fact]
@@ -95,18 +63,18 @@ public class PinnedDocumentsTests
     {
         var host = new Yielding(null, Settled(Id1, null));
 
-        var pinned = await host.PinAsync(["QZMARK7", Id1, ""], TestContext.Current.CancellationToken);
+        var (_, refused) = await host.PinAsync(["QZMARK7", Id1, ""], TestContext.Current.CancellationToken);
 
         Assert.Equal([DocumentId.Parse(Id1)], host.Asked);
-        Assert.Equal([new UnusableDocument("QZMARK7", "NOT_FOUND", null), new UnusableDocument(Id1, "NOT_FOUND", null), new UnusableDocument("", "NOT_FOUND", null)], pinned.Unusable);
+        Assert.Equal([new UnusableDocument("QZMARK7", "NOT_FOUND", null), new UnusableDocument(Id1, "NOT_FOUND", null), new UnusableDocument("", "NOT_FOUND", null)], refused!.Unusable);
     }
 
     [Fact]
     public async Task A_null_entry_is_unusable_under_the_empty_id()
     {
-        var pinned = await new Yielding(null).PinAsync([null!], TestContext.Current.CancellationToken);
+        var (_, refused) = await new Yielding(null).PinAsync([null!], TestContext.Current.CancellationToken);
 
-        Assert.Equal([new UnusableDocument("", "NOT_FOUND", null)], pinned.Unusable);
+        Assert.Equal([new UnusableDocument("", "NOT_FOUND", null)], refused!.Unusable);
     }
 
     [Fact]

@@ -1,5 +1,5 @@
 {
-  "$id": "aml:AlertSummary:v20",
+  "$id": "aml:AlertSummary:v23",
   "type": [
     "object",
     "null"
@@ -21,12 +21,8 @@
       ],
       "pattern": "^-?(?:0|[1-9]\\d*)$"
     },
-    "profileId": {
-      "description": "名單編號（/api/v1/profiles 路由使用）",
-      "type": "string"
-    },
     "profileKey": {
-      "description": "名單鍵（DJ:<名單編號>）",
+      "description": "名單鍵（DJ:<名單編號>；/api/v1/profiles 路由使用）",
       "type": "string"
     },
     "profileName": {
@@ -271,7 +267,6 @@
   "required": [
     "alertNumber",
     "revision",
-    "profileId",
     "profileKey",
     "identityDecision",
     "pairResult",

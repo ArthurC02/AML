@@ -2,25 +2,17 @@ using Aml.Contracts.PublicTextReading;
 using Aml.Contracts.Search;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel.Ids;
-using Aml.Services.PublicTextReading.Documents;
 
 namespace Aml.Platform.PublicTextReading;
-
-internal sealed record DocumentsAsked(IEnumerable<DocumentId> Ids, int? WaitSeconds, bool? IncludeText)
-{
-    public IAsyncEnumerable<SettledDocument> From(DocumentReceiver documents, CancellationToken ct) =>
-        documents.GetAllAsync([.. Ids], TimeSpan.FromSeconds(WaitSeconds ?? 0), ct)
-            .Select(settled => IncludeText == true ? settled : settled with { Record = DocumentStream.Evidence(settled.Record) });
-}
 
 internal sealed class DocumentStream(IReadOnlyList<string> documentIds, IAsyncEnumerable<SettledDocument> documents, Func<Stream, CancellationToken, Task>? head = null)
     : IResult, Microsoft.AspNetCore.Http.Metadata.IEndpointMetadataProvider
 {
-    public static DocumentStream Under<T>(T head, DocumentsAsked asked, DocumentReceiver documents, CancellationToken ct)
-    {
-        List<DocumentId> ids = [.. asked.Ids.Distinct()];
-        return new DocumentStream([.. ids.Select(id => id.ToString())], (asked with { Ids = ids }).From(documents, ct), (body, stop) => DocumentLines.LineAsync(body, head, stop));
-    }
+    public static DocumentStream Under<T>(T head, IReadOnlyList<DocumentId> documentIds, IAsyncEnumerable<SettledDocument> documents) =>
+        new([.. documentIds.Select(id => id.ToString())], documents, (body, stop) => DocumentLines.LineAsync(body, head, stop));
+
+    public static IAsyncEnumerable<SettledDocument> Shown(IAsyncEnumerable<SettledDocument> documents, bool? includeText) =>
+        includeText == true ? documents : documents.Select(settled => settled with { Record = Evidence(settled.Record) });
 
     public static DocumentRecord? Evidence(DocumentRecord? document) => document is null ? null : document with { Text = null };
 
@@ -33,7 +25,7 @@ internal sealed class DocumentStream(IReadOnlyList<string> documentIds, IAsyncEn
         if (head is not null) await head(httpContext.Response.Body, httpContext.RequestAborted);
         if (headAlone) return;
         var clock = httpContext.RequestServices.GetRequiredService<TimeProvider>();
-        await new DocumentLines(httpContext.Response.Body, clock).WriteAsync(documentIds, documents, httpContext.RequestAborted);
+        await new DocumentLines(httpContext.Response.Body, documentIds, clock).WriteAsync(documents, httpContext.RequestAborted);
     }
 
     private const string Json = "application/json";

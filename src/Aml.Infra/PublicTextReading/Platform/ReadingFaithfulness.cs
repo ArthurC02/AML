@@ -1,19 +1,13 @@
-using System.Globalization;
-using System.Text.Json;
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
-using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel.Normalization;
+using static Aml.Infra.Platform.PlatformAnswer;
 
 namespace Aml.Infra.PublicTextReading.Platform;
 
 internal static class ReadingFaithfulness
 {
-    public static readonly HashSet<string> StageNames = [.. Enum.GetNames<LegalStage>().Select(JsonNamingPolicy.SnakeCaseUpper.ConvertName)];
-
-    private static string N(int i) => i.ToString(CultureInfo.InvariantCulture);
-
     public static string? EventsUnfaithful(IEnumerable<NewsEvent> events, string text, string path) =>
         events.Select((e, i) => EventUnfaithful(e, text, $"{path}[{N(i)}]")).FirstOrDefault(at => at is not null);
 

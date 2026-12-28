@@ -11,7 +11,7 @@ Build a traceable identity adjudication flow for customer and related-party scre
 ### Included
 
 - structured HTML or controlled source documents (PoC input: the supplied `.txt` exports and HTML pages);
-- multilingual names, partial dates, nationality, document and address evidence;
+- multilingual names, partial dates, nationality, identification and address evidence;
 - candidate retrieval and Profile-level deduplication;
 - identity decisions NO_MATCH, REVIEW, internal PROBABLE_MATCH and MATCH, concluded by the rules in [identity rules: outcomes](../domain/identity-rules.md#outcomes);
 - source-condition HIT, NOT_HIT and UNKNOWN;
@@ -41,7 +41,7 @@ The principles every reader, rule and measurement is judged by; the specs apply 
 2. **Three outcomes change a Case today**: NOT_APPLICABLE, NO_HIT and HIT, by the [combination matrix](../domain/screening-and-sources.md#combination-matrix) (`Cases/Assessment/Assessment.cs`, `AssessmentPolicy.Combine`). HIT needs an automatic MATCH on a HIT condition; every other pair is REVIEW. Support evidence short of MATCH (PROBABLE_MATCH, partial support) changes only review priority and the explanation, and the legal stage only the explanation and, for a page person, a condition's HIT or UNKNOWN, which combine alike unless the identity is MATCH.
 3. **A wrong MATCH or NO_MATCH costs far more than a REVIEW.** A rule concludes only where the evidence is direct or its error risk is measured; the decided rate, the primary measure, is judged after that, never in its place.
 4. **Synthetic sets check logic.** Decided rates on the synthetic sets show that the rules do what the specs say; they are not performance figures.
-5. **The real Case shape** (fields, no data). The customer side has a full birth date, gender, document number with its type and issuing country, nationalities, a coded occupation, alias, title, birth place and addresses; no employer name and no relatives. The vendor Profile is in English, often without a birth date, with names, gender, country rows, a relatives table, a category and free-text notes. Attached news has a dated header. The case file carries the bank's recorded decision and reason per candidate row, read as an imported decision and never used as evidence ([extraction](extraction-and-normalization.md#file-layouts), [legacy review records](extraction-and-normalization.md#legacy-review-records)).
+5. **The real Case shape** (fields, no data). The customer side has a full birth date, gender, identification number with its type and issuing country, nationalities, a coded occupation, alias, title, birth place and addresses; no employer name and no relatives. The vendor Profile is in English, often without a birth date, with names, gender, country rows, a relatives table, a category and free-text notes. Attached news has a dated header. The case file carries the bank's recorded decision and reason per candidate row, read as an imported decision and never used as evidence ([extraction](extraction-and-normalization.md#file-layouts), [legacy review records](extraction-and-normalization.md#legacy-review-records)).
 6. **What real documents allow** ([the counts](../plan/poc-delivery-plan.md#real-material)). On agency releases and judgments names are mostly masked and an age or birth date beside a full name is essentially absent, so the [stated-value rule](identity-adjudication.md#two-year-conflict-on-stated-values) rarely fires there. Readings too rare on real material, or without a counterpart on the customer record (company and position: no employer field), are not built.
 
 ## Operating architecture
@@ -54,7 +54,7 @@ Explicit rules decide the match, never a model; models only read text upstream: 
 | Step | Half | Content | Spec |
 |---|---|---|---|
 | 1 Acquisition and pre-processing | Data Processing | fetch files or data, clean and convert formats, parse structure | [extraction](extraction-and-normalization.md#sources-and-refresh), [external sources](external-sources.md) |
-| 2 Normalization | Data Processing | names, date precision, country, document, address | [extraction](extraction-and-normalization.md#name-normalization) |
+| 2 Normalization | Data Processing | names, date precision, country, identification, address | [extraction](extraction-and-normalization.md#name-normalization) |
 | 3 List index and Profile | Data Processing | list Profiles, the search index, Profile deduplication | [retrieval modes](identity-adjudication.md#retrieval-modes), [Profile import](pipeline-api-and-batch.md#profile-import) |
 | 4 Case input | Runtime Query | customer data and candidate table; every source in the input is used | [REST resources](pipeline-api-and-batch.md#rest-resources) |
 | 5 Candidate retrieval and deduplication | Runtime Query | the case table's candidates, the list search on request, one alert per Profile | [deduplication](identity-adjudication.md#profile-level-deduplication) |
@@ -253,7 +253,7 @@ The rules of what a query may hold: [queries](../domain/contexts-and-boundaries.
 - TLS and approved secret management;
 - authentication and policy-based authorization by the bank's Entra ID (not built, [decisions](../decisions.md#application-persistence-and-batch));
 - immutable or tamper-evident audit events (not built, [architecture review](../plan/architecture-review.md#observability));
-- no full document number, address, phone, email, DOB or raw Profile Notes in general application logs;
+- no full identification number, address, phone, email, DOB or raw Profile Notes in general application logs;
 - sensitive evidence returned only by authorized Case API endpoints;
 - retention, deletion and access policies aligned with bank compliance requirements.
 
@@ -261,6 +261,6 @@ The rules of what a query may hold: [queries](../domain/contexts-and-boundaries.
 
 The JSON Schemas of the stored records mark personal data with `x-sensitivity` ([published schemas](pipeline-api-and-batch.md#published-schemas)). The Case, alert and Profile are returned whole by default, identifier values included ([decisions: business API, data and case report](../decisions.md#business-api-data-and-case-report)). A consumer that passes data on, for example to a model, uses the marks to leave fields out, or asks for `view=summary`, which holds no `IDENTIFIER` field and no compared value, only names ([views](pipeline-api-and-batch.md#views)). The Case report leaves the system as a file, so it is the summary by default ([case report](pipeline-api-and-batch.md#case-report)).
 
-`subjectRef`, the caller's opaque reference for the screened subject, appears in summaries, so it must not be a customer, account or document number.
+`subjectRef`, the caller's opaque reference for the screened subject, appears in summaries, so it must not be a customer, account or identification number.
 
 The input files of every revision (`case_input`) are stored unmasked, so a later re-analysis can run on them, and so is an `ANALYZE_CASE` job's payload until the job succeeds; database access is restricted accordingly. What else is stored, and in which half: [external sources](external-sources.md#what-is-stored-for-how-long).

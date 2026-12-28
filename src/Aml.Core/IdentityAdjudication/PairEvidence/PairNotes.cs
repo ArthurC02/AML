@@ -1,4 +1,3 @@
-using Aml.Core.IdentityAdjudication.PairEvidence.Notes;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
@@ -7,19 +6,10 @@ namespace Aml.Core.IdentityAdjudication.PairEvidence;
 
 internal static class PairNotes
 {
-    internal static NotesEvents.Reading? ReadNotes(ScreenedPair pair, List<Finding> findings)
-    {
-        var p = pair.Profile;
-        if (!NotesRead(pair.Subject, p)) return null;
-        var reading = NotesEvents.Read(p.Notes!, LatinNames(p), pair.AsOf);
-        if (reading is null) findings.Add(Finding.NotesUnparseable);
-        return reading;
-    }
-
-    private static bool NotesRead(ScreenedSubject s, SourceProfile p) =>
+    internal static bool NotesRead(ScreenedSubject s, SourceProfile p) =>
         s.DateOfBirth is not null && p.DatesOfBirth.Count == 0 && p.Notes is not null && LatinNames(p).Count > 0;
 
-    private static List<string> LatinNames(SourceProfile p) => [.. p.Names.Where(n => n.Any(char.IsAsciiLetter))];
+    internal static List<string> LatinNames(SourceProfile p) => [.. p.Names.Where(n => n.Any(char.IsAsciiLetter))];
 
     internal static List<string> NotesGaps(CandidatePair pair)
     {

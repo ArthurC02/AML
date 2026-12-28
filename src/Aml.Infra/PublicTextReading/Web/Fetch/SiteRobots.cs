@@ -16,10 +16,11 @@ internal sealed class SiteRobots
 
     public async Task<(Robots? Robots, string? Problem)> RobotsOf(Uri url, CancellationToken ct)
     {
+        if (await UrlGuard.RefusalAsync(url, _resolve, ct).ConfigureAwait(false) is { } refused) return (null, refused);
         if (_sites.Known(url.Authority) is { } known) return (known, null);
         using var gate = await _sites.EnterAsync(url.Authority, robotsGate: true, ct).ConfigureAwait(false);
         if (_sites.Known(gate.Site) is { } remembered) return (remembered, null);
-        (Robots? Robots, string? Problem) read;
+        (string? Text, string? Problem) read;
         try
         {
             read = await FetchRobotsAsync(url, ct).ConfigureAwait(false);
@@ -32,21 +33,20 @@ internal sealed class SiteRobots
         {
             return (null, DocumentProblems.RobotsUnavailable);
         }
-        if (read.Robots is { } robots) _sites.Remember(gate.Site, robots);
-        return read;
+        if (read.Text is null) return (null, read.Problem);
+        return (_sites.Remember(gate.Site, Robots.Parse(read.Text, _requests.Agent)), null);
     }
 
-    private async Task<(Robots? Robots, string? Problem)> FetchRobotsAsync(Uri url, CancellationToken ct)
+    private async Task<(string? Text, string? Problem)> FetchRobotsAsync(Uri url, CancellationToken ct)
     {
         var at = new Uri(url, "/robots.txt");
-        Robots? robots = null;
-        string? problem = null;
-        for (var hop = 0; hop <= Replies.MaxRedirects && robots is null && problem is null; hop++)
-            (robots, problem, at) = await RobotsHopAsync(at, hop, ct).ConfigureAwait(false);
-        return problem is not null ? (null, problem) : (robots ?? Robots.AllowAll, null);
+        string? text = null, problem = null;
+        for (var hop = 0; hop <= Replies.MaxRedirects && text is null && problem is null; hop++)
+            (text, problem, at) = await RobotsHopAsync(at, hop, ct).ConfigureAwait(false);
+        return problem is not null ? (null, problem) : (text ?? "", null);
     }
 
-    private async Task<(Robots? Robots, string? Problem, Uri Next)> RobotsHopAsync(Uri at, int hop, CancellationToken ct)
+    private async Task<(string? Text, string? Problem, Uri Next)> RobotsHopAsync(Uri at, int hop, CancellationToken ct)
     {
         if (await UrlGuard.RefusalAsync(at, _resolve, ct).ConfigureAwait(false) is { } refused) return (null, refused, at);
         using var site = await _sites.EnterAsync(at.Authority, robotsGate: false, ct).ConfigureAwait(false);
@@ -59,8 +59,8 @@ internal sealed class SiteRobots
         if (reply.IsSuccessStatusCode)
         {
             var text = await Replies.ReadAtMost(reply, Robots.MaxBytes, request.Token, truncate: true).ConfigureAwait(false);
-            return (Robots.Parse(System.Text.Encoding.UTF8.GetString(text!), _requests.Agent), null, at);
+            return (System.Text.Encoding.UTF8.GetString(text!), null, at);
         }
-        return status is >= 300 and < 500 and not 429 ? (Robots.AllowAll, null, at) : (null, DocumentProblems.RobotsUnavailable, at);
+        return status is >= 300 and < 500 and not 429 ? ("", null, at) : (null, DocumentProblems.RobotsUnavailable, at);
     }
 }

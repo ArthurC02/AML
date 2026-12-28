@@ -3,7 +3,6 @@ using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
-using Aml.Core.SharedKernel;
 
 namespace Aml.Tests;
 
@@ -27,7 +26,7 @@ internal static class EntityInputs
     internal static PartyIdentification ImoNumber(string number) => new("IMO_NUMBER", number);
 
     internal static ScreenedSubject Company(string? taxId) =>
-        new(SubjectRole.Customer, null, [Firm], null, null, ["TW"], null, null, taxId is null ? null : new FieldValue(taxId, ValueState.Present), null, [], [], PartyType: "法人");
+        new(SubjectRole.Customer, null, [Firm], null, null, ["TW"], null, null, taxId, null, [], [], PartyType: "法人");
 
     internal static ScreenedSubject Vessel(string number = "IMO" + Imo, string? taxId = null) => Company(taxId) with { Identification = new("IMO_NUMBER", number, "PA"), PartyType = "船舶" };
 

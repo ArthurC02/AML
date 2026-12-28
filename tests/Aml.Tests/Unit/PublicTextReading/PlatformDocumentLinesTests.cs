@@ -31,7 +31,7 @@ public class PlatformDocumentLinesTests
 
     [Theory]
     [InlineData("cut", nameof(PlatformUnavailableException), "The platform's answer ended before its last line.")]
-    [InlineData("html", nameof(PlatformUnavailableException), "Something other than the platform answered: a line of the answer does not parse as JSON.")]
+    [InlineData("html", nameof(PlatformUnavailableException), "Something other than the platform answered: the answer does not parse as JSON.")]
     [InlineData("another", nameof(InvalidDataException), "The platform answered with another document than the one asked for.")]
     [InlineData("twice", nameof(InvalidDataException), "The platform answered a document twice.")]
     [InlineData("pending", nameof(InvalidDataException), "The platform answered a document still PENDING as settled.")]
@@ -79,8 +79,8 @@ public class PlatformDocumentLinesTests
     [InlineData("\"end\":true,\"complete\":false,", false, Contradicts)]
     [InlineData("\"end\":false,\"complete\":true,", false, Contradicts)]
     [InlineData("\"end\":false,\"complete\":false,", true, Contradicts)]
-    [InlineData("\"end\":true,", true, "The platform's document lacks a valid $.complete.")]
-    [InlineData("\"complete\":true,", false, "The platform's document lacks a valid documentId.")]
+    [InlineData("\"end\":true,", true, "The platform's getDocuments answer holds no valid value at $.")]
+    [InlineData("\"complete\":true,", false, "The platform's getDocuments answer holds no valid value at $.complete.")]
     public async Task The_last_line_s_end_and_complete_agree_with_its_pending(string ends, bool pending, string? message)
     {
         var ct = TestContext.Current.CancellationToken;

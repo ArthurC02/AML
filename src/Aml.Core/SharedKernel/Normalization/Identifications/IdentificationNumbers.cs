@@ -1,6 +1,5 @@
 using System.Text.RegularExpressions;
 using Aml.Core.SharedKernel.Dates;
-using Aml.Core.SharedKernel.Normalization.NameForms;
 using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.SharedKernel.Normalization.Identifications;
@@ -13,8 +12,6 @@ public static partial class IdentificationNumbers
     private static readonly HashSet<string> UniformNumberLabels = Labels("統一編號", "營利事業統一編號", "公司統一編號", "稅號/統一編號");
     private static readonly HashSet<string> GenericRegistrationLabels = Labels("公司登記", "商業登記",
         "Registration Number", "Company Registration", "Company Registration Number", "Company Identification Number");
-
-    internal static string Key(string n) => NameComparison.NameKey(CjkText.HalfWidth(n));
 
     public static string? ComparableKey(string? n, string? type = null) =>
         SourceValues.NullIfPlaceholder(n) is { } written ? ComparableKey(TextFolding.HalfWidthAscii(written), IdentificationType.Of(type)) : null;
@@ -43,6 +40,16 @@ public static partial class IdentificationNumbers
 
     public static bool IsRegistrationLabel(string? label) =>
         label is not null && (UniformNumberLabels.Contains(LabelKey(label)) || GenericRegistrationLabels.Contains(LabelKey(label)));
+
+    public static string? BankTypeOfProfileLabel(string label, bool ofTaiwan) => (SourceValues.NullIfPlaceholder(label)?.ToUpperInvariant(), ofTaiwan) switch
+    {
+        ("NATIONAL ID" or "NATIONAL IDENTIFICATION NUMBER", true) => IdentificationType.NationalId,
+        ("RESIDENT CERTIFICATE", true) => IdentificationType.ResidentCertificate,
+        ("PASSPORT" or "PASSPORT NO.", _) => IdentificationType.Passport,
+        var (written, _) when IsRegistrationLabel(written) => IdentificationType.RegistrationNumber,
+        ("IMO" or "IMO NUMBER" or "IMO NO.", _) => IdentificationType.ImoNumber,
+        var (other, _) => other,
+    };
 
     public static bool IsUniformNumberLabel(string? label) => label is not null && UniformNumberLabels.Contains(LabelKey(label));
 

@@ -1,7 +1,6 @@
 using System.Globalization;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
-using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.Report;
 using Aml.Core.Cases.State;
 using Aml.Core.SharedKernel.Dates;
@@ -13,7 +12,7 @@ namespace Aml.Tests.Unit.Cases;
 public class CaseReportTests
 {
     private static CaseReport Report(ReportView view) => CaseReport.Of(Record(),
-        new AnalysisRecord(new CaseId("c1"), 1, ScreeningAssessment.NoHit, new CaseAnalysis([], [], []), null, null, null, T0.AddMinutes(5)),
+        CaseRevisions.First(CaseRevisions.Complete, new([], null)) with { CreatedAt = T0.AddMinutes(5) },
         view);
 
     [Theory]
@@ -54,7 +53,7 @@ public class CaseReportTests
     [Fact]
     public void The_summary_views_alerts_table_holds_the_documented_columns() =>
         Assert.Equal(
-            ["警示編號", "名單編號", "名單鍵", "名單名稱", "名單類別", "RCA", "附新聞", "名單條件", "身分判斷", "第三階段列號", "硬衝突", "身分理由碼", "結果", "結果代碼",
+            ["警示編號", "名單鍵", "名單名稱", "名單類別", "RCA", "附新聞", "名單條件", "身分判斷", "第三階段列號", "硬衝突", "身分理由碼", "結果", "結果代碼",
              "複核優先序", "對外理由碼", "第 22 條建議", "第 22 條理由碼", "待查核事項", "資料品質", "無法比對項目", "若條件改變", "證據分數：身分合計", "證據分數：註記"],
             Report(ReportView.Summary).Tables.Single(t => t.Name == "警示").Columns.Select(c => c.Header));
 
@@ -63,7 +62,7 @@ public class CaseReportTests
     {
         var revision = PairRevision();
         var table = Tables(revision, ReportView.Full);
-        var rows = table.Single(t => t.Name == "比對").Rows.ToDictionary(r => (string)r[1]!, r => (Subject: r[2], Profile: r[3], Status: r[4]));
+        var rows = table.Single(t => t.Name == "比對").Rows.ToDictionary(r => (string)r[1]!, r => (Subject: r[2], Profile: r[3], Status: r[4]?.ToString()));
 
         Assert.Equal(("張文華", "無資料"), (rows["中文姓名"].Subject, rows["中文姓名"].Profile));
         Assert.Equal(("無資料", "Chang Wen-hua"), (rows["英文姓名"].Subject, rows["英文姓名"].Profile));
@@ -77,7 +76,7 @@ public class CaseReportTests
     [Fact]
     public void Quality_rows_count_in_the_status_words()
     {
-        var quality = new AnalysisQuality(1, 9, 3, 1, 2, null, null, null, 0, new Dictionary<string, int>()).WithRates();
+        var quality = new AnalysisQuality(1, 9, 3, 1, 2, 0, new Dictionary<string, int>());
         var items = Tables(PairRevision() with { Quality = quality })[0].Rows.Where(r => (string?)r[0] == "品質").Select(r => (string)r[1]!).ToList();
 
         Assert.Equal(["警示數", "比對格數", "無資料格數", "無法判定格數", "不一致格數", "無資料率", "無法判定率", "不一致率", "無法評估的名單數"], items);
@@ -88,10 +87,10 @@ public class CaseReportTests
     {
         var agreeing = Tables(PairRevision(new PartialDate(1981, 3, 5)));
         var score = Tables(PairRevision());
-        var evidence = agreeing.Single(t => t.Name == "證據").Rows.Single(r => (string)r[1]! == "DATE_OF_BIRTH");
-        var scored = score.Single(t => t.Name == "證據分數").Rows.Where(r => (string)r[2]! is "NATIONALITY" or "DATE_OF_BIRTH").ToDictionary(r => (string)r[2]!, r => (r[3], r[4]));
+        var evidence = agreeing.Single(t => t.Name == "證據").Rows.Single(r => r[1]!.ToString() == "DATE_OF_BIRTH");
+        var scored = score.Single(t => t.Name == "證據分數").Rows.Where(r => r[2]!.ToString() is "NATIONALITY" or "DATE_OF_BIRTH").ToDictionary(r => r[2]!.ToString()!, r => (r[3]?.ToString(), r[4]?.ToString()));
 
-        Assert.Equal(("支持（SUPPORT）", "一致（EXACT）"), (evidence[2], evidence[3]));
+        Assert.Equal(("支持（SUPPORT）", "一致（EXACT）"), (evidence[2]?.ToString(), evidence[3]?.ToString()));
         Assert.Equal(("前提（PREREQUISITE）", "一致（EXACT）"), scored["NATIONALITY"]);
         Assert.Equal(("中性（NEUTRAL）", "無法判定（UNCERTAIN）"), scored["DATE_OF_BIRTH"]);
         Assert.Contains(agreeing.Single(t => t.Name == "代碼").Rows, r => (string)r[0]! == "SUPPORT");
@@ -103,16 +102,15 @@ public class CaseReportTests
     {
         PairChange[] changes =
         [
-            new(new("1"), ProfileKey.Of("DJ:1"), PairChangeKind.ResultChanged, "NO_HIT", "REVIEW", ToLeaning: Leaning.TowardNoMatch),
-            new(new("2"), ProfileKey.Of("DJ:2"), PairChangeKind.Added, null, "REVIEW", ToLeaning: Leaning.TowardNoMatch),
-            new(new("3"), ProfileKey.Of("DJ:3"), PairChangeKind.Removed, "REVIEW", null, FromLeaning: Leaning.TowardMatch),
+            new(ProfileKey.Of("DJ:1"), PairChangeKind.ResultChanged, "NO_HIT", "REVIEW", ToLeaning: Leaning.TowardNoMatch),
+            new(ProfileKey.Of("DJ:2"), PairChangeKind.Added, null, "REVIEW", ToLeaning: Leaning.TowardNoMatch),
+            new(ProfileKey.Of("DJ:3"), PairChangeKind.Removed, "REVIEW", null, FromLeaning: Leaning.TowardMatch),
         ];
-        var revision = new AnalysisRecord(new CaseId("c1"), 2, ScreeningAssessment.Review, new CaseAnalysis([], [], []),
-            new CaseExplanation(ScreeningAssessment.Review, [], [], [], changes), null, null, T0);
+        var revision = CaseRevisions.First(CaseRevisions.Complete, new([], changes)) with { Revision = 2 };
         var rows = CaseReport.Of(Record(revision: 2), revision, ReportView.Summary).Tables.Single(t => t.Name == "變更").Rows;
 
         Assert.Equal([("不符合（NO_HIT）", "不符合（待審核）（REVIEW）"), (null, "不符合（待審核）（REVIEW）"), ("符合（待審核）（REVIEW）", null)],
-            rows.Select(r => ((string?)r[3], (string?)r[4])));
+            rows.Select(r => (r[2]?.ToString(), r[3]?.ToString())));
     }
 
     [Fact]

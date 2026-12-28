@@ -6,8 +6,13 @@ internal static class NameEstimateWords
 {
     public static string FullNameListed(string full) => $"全名「{full}」在同性別常見姓名表內";
 
-    public static string Reading(NameEstimate e) => string.Create(CultureInfo.InvariantCulture,
-        $"讀法 {e.Surname}＋{e.Given}：姓氏{Holders(e.SurnameHolders, e.SurnameListed, e.SurnameTableRows)}，名字{Holders(e.GivenHolders, e.GivenListed, e.GivenTableRows)}，估計同名同姓 {e.Namesakes:N1} 人");
+    public static string Reading(NameEstimate estimate)
+    {
+        var surname = Holders(estimate.SurnameHolders, estimate.SurnameListed, estimate.SurnameTableRows);
+        var given = Holders(estimate.GivenHolders, estimate.GivenListed, estimate.GivenTableRows);
+        return string.Create(CultureInfo.InvariantCulture,
+            $"讀法 {estimate.Surname}＋{estimate.Given}：姓氏{surname}，名字{given}，估計同名同姓 {estimate.Namesakes:N1} 人");
+    }
 
     private static string Holders(int holders, bool listed, int tableRows) => listed
         ? string.Create(CultureInfo.InvariantCulture, $" {holders:N0} 人")

@@ -2,7 +2,6 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.SharedKernel;
-using Aml.Infra.Cases.Txt;
 using static Aml.Core.SharedKernel.ComparisonStatus;
 
 namespace Aml.Tests.Integration.Cases;
@@ -11,7 +10,7 @@ internal static class GoldenCaseRun
 {
     public static (CaseInput Input, CaseAnalysis Analysis) Run(string gc)
     {
-        var input = TxtCaseReader.Read(GoldenCaseFiles.Folder(gc));
+        var input = GoldenCaseFiles.Input(gc);
         return (input, CaseAnalyzer.Analyze(input, TestDates.AsOf));
     }
 

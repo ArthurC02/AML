@@ -30,7 +30,7 @@ class Ner:
         e = np.exp(lo - lo.max(-1, keepdims=True))
         return e / e.sum(-1, keepdims=True)
 
-    def _extract_spans(self, pos, lab, prob, min_p):  # noqa: PLR0913
+    def _extract_spans(self, pos, lab, prob, min_p):
         out, i = [], 0
         while i < len(pos):
             name = self.labels[lab[i]]
@@ -45,7 +45,7 @@ class Ner:
             i = j
         return out
 
-    def spans(self, text, win=510, step=448, batch=8, min_p=0.0):  # noqa: PLR0913
+    def spans(self, text, win=510, step=448, batch=8, min_p=0.0):
         pos = [i for i, ch in enumerate(text) if not ch.isspace()]
         ids = [self.vocab.get(text[i].lower() if text[i].isascii() else text[i], self.unk) for i in pos]
         starts = list(range(0, max(1, len(ids) - win + step), step)) or [0]
@@ -83,7 +83,7 @@ def _tally(texts, finder, ps):
     return f"texts {len(texts)}, with candidates {docs}, candidates {total}, distinct {len(dist)}"
 
 
-def residual_raw(texts, tables, ner=None, sample=0):  # noqa: PLR0913
+def residual_raw(texts, tables, ner=None, sample=0):
     ps = trie_regex({v for v in tables["map"].values() if len(v) >= 2} | set(tables["latin"].values()))
     out = {"cue detector": _tally(texts, cue_names, ps)}
     if ner and sample:

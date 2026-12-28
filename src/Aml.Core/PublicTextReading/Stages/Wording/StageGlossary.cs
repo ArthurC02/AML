@@ -70,9 +70,7 @@ internal static class StageGlossary
 
     internal static readonly string[] ListGoesOn = ListGoesOnWords.Split('|');
 
-    internal const string OtherPersonOpenerWords = "同案";
-
-    internal static readonly string[] OtherPersonOpeners = OtherPersonOpenerWords.Split('|');
+    internal static readonly string[] OtherPersonOpeners = ["同案"];
 
     internal const string CourtBenches = "本院|合議庭|國民法官法庭";
 

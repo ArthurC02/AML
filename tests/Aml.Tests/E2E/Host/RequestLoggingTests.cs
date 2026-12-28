@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Hosting.Host;
+using Aml.Services.Ports;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -15,13 +16,6 @@ namespace Aml.Tests.E2E.Host;
 [EndToEnd(typeof(HostSetup))]
 public sealed class RequestLoggingTests
 {
-    private sealed class SilentModel : IStageReader
-    {
-        public string Name => StageReaderNames.LanguageModel;
-
-        public StageAnswer? Read(string text, IReadOnlyList<string> names) => null;
-    }
-
     private const string Items = """
         {"items":[{"texts":["檢方今日起訴張文華，指其涉嫌詐欺。"],"names":["張文華"]},
                   {"texts":["張文華詐欺案，法院判決有罪確定。","張文華另案仍在審理。"],"names":["張文華","Chang Wen-hua"]}]}
@@ -44,7 +38,7 @@ public sealed class RequestLoggingTests
         var ct = TestContext.Current.CancellationToken;
         var log = new EveryLog();
         var news = new FakeNewsModel(new Dictionary<string, string> { ["張文華"] = "PER-Suspect" }, ("張文華", "起訴", "Indictment", 0.9f));
-        await using var host = new PlatformHost(s => s.AddSingleton<ILoggerProvider>(log).AddSingleton<IStageReader>(new SilentModel()).AddSingleton<INewsModel>(news),
+        await using var host = new PlatformHost(s => s.AddSingleton<ILoggerProvider>(log).AddSingleton<IStageReader>(new FakeStageReader(StageReaderNames.LanguageModel, stage: null)).AddSingleton<INewsModel>(news),
             "Trace", environment);
         using var client = host.CreateClient();
 

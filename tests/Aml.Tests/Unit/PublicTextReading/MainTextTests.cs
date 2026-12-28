@@ -126,6 +126,10 @@ public class MainTextTests
     }
 
     [Fact]
+    public void A_paragraph_right_under_the_body_is_read_as_the_main_text() =>
+        Assert.Equal(Article, MainText.FromHtml($"<html><body><p>{Article}</p></body></html>").Text);
+
+    [Fact]
     public void A_big5_page_is_decoded_by_its_meta_charset()
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);

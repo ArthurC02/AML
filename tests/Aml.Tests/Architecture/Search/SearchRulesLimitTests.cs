@@ -9,7 +9,7 @@ namespace Aml.Tests.Architecture.Search;
 public class SearchRulesLimitTests
 {
     private static SearchResult Recorded(string url, string title) =>
-        Assert.Single(SearchFilter.Joined([], 1, SearchFilter.Judge([new WebSearchResult(1, url, title, null)], ["news.example.com"])));
+        Assert.Single(SearchFilter.Joined([], 1, SearchFilter.Judge([new WebSearchResult(1, url, title)], ["news.example.com"])));
 
     [Fact]
     public void A_result_s_url_is_refused_past_the_cap_and_both_are_cut()

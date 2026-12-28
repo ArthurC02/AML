@@ -57,7 +57,7 @@ internal static class PairedEvidenceInputs
     }
 
     internal static FakeNewsModel Model(FakeEventEvidence? evidence, params (string Mention, string Word, string Label, float P)[] events) =>
-        new(new Dictionary<string, string> { ["張文華"] = "PER-Suspect", ["李大明"] = "PER-Suspect" }, events) { EventInputFits = (_, _) => true, EventEvidence = evidence };
+        new(new Dictionary<string, string> { ["張文華"] = "PER-Suspect", ["李大明"] = "PER-Suspect" }, events) { EventEvidence = evidence };
 
     internal static NewsModelReadout Read(string text, INewsModel model) => NewsModelReading.Read(text, ["張文華"], model);
 

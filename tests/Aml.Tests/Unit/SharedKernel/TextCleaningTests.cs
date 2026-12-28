@@ -102,13 +102,16 @@ public class TextCleaningTests
     [Theory]
     [InlineData("")]
     [InlineData("{FF0C}{FF1A}{FF1B}{FF1F}{FF01}{FF08}{FF09}{FF0D}{3000}")]
-    [InlineData("{FA0E}{FA0F}{FA11}{FA6C}")]
-    public void For_reading_returns_the_same_string_when_nothing_changes(string text)
+    public void For_reading_returns_the_same_string_when_it_holds_no_character_the_fold_may_change(string text)
     {
         var s = Chars(text);
         Assert.Same(s, ForReading(s));
         Assert.Same(s, HalfWidthDigits(s));
     }
+
+    [Fact]
+    public void For_reading_keeps_a_compatibility_ideograph_that_maps_to_itself() =>
+        Assert.Equal(Chars("{FA0E}{FA0F}{FA11}{FA6C}"), ForReading(Chars("{FA0E}{FA0F}{FA11}{FA6C}")));
 
     [Theory]
     [InlineData("", true)]

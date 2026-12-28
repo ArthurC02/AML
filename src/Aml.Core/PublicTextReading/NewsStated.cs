@@ -17,7 +17,7 @@ public sealed record NewsStated(
     {
         var complete = true;
         var identifiers = NewsIdentifiers.Read(text, names, bounded: () => complete = false);
-        var ages = StatedAges.FindBoth(text, names);
+        var ages = StatedAges.Read(text, names);
         complete &= !ages.HoldsUnreadAge;
         var full = names.Where(SearchedNameForms.IsFullForm).ToList();
         var fullBirthDates = complete && !identifiers.Any(i => i.Kind == NewsIdentifierKind.BirthDate) ? []

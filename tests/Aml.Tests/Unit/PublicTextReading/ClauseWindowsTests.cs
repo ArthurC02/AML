@@ -8,11 +8,8 @@ public sealed class ClauseWindowsTests
 {
     private static readonly TaggedEntity[] People = [new("張文華", ["張文華"], "PER-Suspect", 1), new("李大明", ["李大明"], "PER-Suspect", 1)];
 
-    private static ILookup<int, ClauseReading> Read(List<string> lines, FakeNewsModel model)
-    {
-        model.EventInputFits = (_, _) => true;
-        return ClauseWindows.Read(ParticipantInputs.Roster(string.Join("。", lines), People) with { Sentences = lines }, model)!;
-    }
+    private static ILookup<int, ClauseReading> Read(List<string> lines, FakeNewsModel model) =>
+        ClauseWindows.Read(ParticipantInputs.Roster(string.Join("。", lines), People) with { Sentences = lines }, model);
 
     [Fact]
     public void Each_suspects_clause_and_a_short_sentence_after_one_suspect_are_windows()

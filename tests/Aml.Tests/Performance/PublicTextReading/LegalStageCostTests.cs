@@ -3,6 +3,7 @@ using Aml.Infra.SharedKernel.Html;
 
 namespace Aml.Tests.Performance.PublicTextReading;
 
+[Collection("Wall-clock bounded tests")]
 [Performance(typeof(LegalStageReading))]
 public class LegalStageCostTests
 {

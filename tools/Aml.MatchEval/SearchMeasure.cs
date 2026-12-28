@@ -34,12 +34,10 @@ internal static partial class SearchMeasure
             ? int.Parse(value, CultureInfo.InvariantCulture) : fallback;
         int size = Argument("profiles", 20000), count = Argument("targets", 400), seed = Argument("seed", 20261202), top = Argument("top", 10);
         if (size <= 0 || count <= 0 || count > size || top <= 0) throw new ArgumentException("Require 0 < targets <= profiles and top > 0.");
-        return new Measurement(new(size, count, seed, top)).Execute();
+        return new Measurement(seed, top).Execute(size, count);
     }
 
-    private sealed record Settings(int Size, int Count, int Seed, int Top);
-
-    private sealed class Measurement(Settings settings)
+    private sealed class Measurement(int seed, int top)
     {
         private readonly Dictionary<string, SourceProfile> fixtures = new(StringComparer.Ordinal);
         private readonly Dictionary<string, string[]> pairs = new(StringComparer.Ordinal);
@@ -47,9 +45,8 @@ internal static partial class SearchMeasure
         private readonly List<Row> rows = [];
         private int syntheticTargets;
 
-        public object Execute()
+        public object Execute(int size, int count)
         {
-            var (size, count, seed, top) = settings;
             foreach (var (prefix, cases) in new (string, IReadOnlyList<SyntheticCase>)[] {
                 ("G", SyntheticCaseGenerator.Generate()), ("A", SyntheticCaseGenerator.Adversarial()), ("R", SyntheticCaseGenerator.RealShape().Select(c => c.Case).ToArray()) })
                 foreach (var item in cases) AddFixture(prefix, item);
@@ -91,7 +88,7 @@ internal static partial class SearchMeasure
 
         private void FillTargets(int count)
         {
-            var random = new Random(unchecked(settings.Seed - 6));
+            var random = new Random(unchecked(seed - 6));
             for (int i = 0; targets.Count < count; i++)
             {
                 var pool = random.Next(2) == 0 ? SearchNameTables.MaleA : SearchNameTables.FemaleA;
@@ -106,8 +103,8 @@ internal static partial class SearchMeasure
             var naturalIndex = new ProfileIndex(background.Concat(natural));
             var naturalProbes = targets.Take(syntheticTargets).Select(target => pairs[target.Key].Select(name =>
                 (Han: name.Any(c => c is >= '㐀' and <= '鿿'),
-                 Search: naturalIndex.Search(name, settings.Top).Any(c => c.ProfileKey.ToString() == target.Key),
-                 Candidates: ListSearch.Candidates(naturalIndex, NameOnly(name), Aml.Core.IdentityAdjudication.DecisionOrder.IdentityDecisionPolicy.SearchIdentifications(NameOnly(name))).Any(c => c.ProfileKey.ToString() == target.Key))).ToArray()).ToArray();
+                 Search: naturalIndex.Search(name, top).Any(c => c.ProfileKey.ToString() == target.Key),
+                 Candidates: naturalIndex.Candidates([name], []).Any(c => c.ProfileKey.ToString() == target.Key))).ToArray()).ToArray();
             var forms = naturalProbes.SelectMany(q => q).ToArray();
             AddNatural(heavy, "natural: any of the case names", naturalProbes.Select(q => (q.Any(p => p.Search), q.Any(p => p.Candidates))));
             AddNatural(heavy, "natural: first listed name", naturalProbes.Select(q => (q[0].Search, q[0].Candidates)));
@@ -126,13 +123,13 @@ internal static partial class SearchMeasure
 
         private void Variants(bool heavy, SourceProfile[] background, IGrouping<string, Variant> group)
         {
-            var held = targets.Select((t, i) => Profile(t.Key, Holdings[group.Key](t.ProbeName, new Random(unchecked(settings.Seed + 1 + i)))));
+            var held = targets.Select((t, i) => Profile(t.Key, Holdings[group.Key](t.ProbeName, new Random(unchecked(seed + 1 + i)))));
             var index = new ProfileIndex(background.Concat(held));
             var queries = group.SelectMany(Queries).ToArray();
             var answers = queries.Select(q => q.Name).Distinct(StringComparer.Ordinal).AsParallel()
                 .WithDegreeOfParallelism(Math.Min(8, Environment.ProcessorCount))
-                .ToDictionary(q => q, q => (Search: index.Search(q, settings.Top).Select(c => c.ProfileKey.ToString()).ToHashSet(StringComparer.Ordinal),
-                    Candidates: ListSearch.Candidates(index, NameOnly(q), Aml.Core.IdentityAdjudication.DecisionOrder.IdentityDecisionPolicy.SearchIdentifications(NameOnly(q))).Select(c => c.ProfileKey.ToString()).ToHashSet(StringComparer.Ordinal)), StringComparer.Ordinal);
+                .ToDictionary(q => q, q => (Search: index.Search(q, top).Select(c => c.ProfileKey.ToString()).ToHashSet(StringComparer.Ordinal),
+                    Candidates: index.Candidates([q], []).Select(c => c.ProfileKey.ToString()).ToHashSet(StringComparer.Ordinal)), StringComparer.Ordinal);
             foreach (var kind in group)
             {
                 var tested = queries.Where(q => q.Kind == kind.Kind).ToArray();
@@ -145,7 +142,7 @@ internal static partial class SearchMeasure
 
         private IEnumerable<(string Kind, string Key, string Name)> Queries(Variant kind)
         {
-            var draw = new Random(unchecked(settings.Seed + 1 + kind.Kind.Length * 31 + kind.Kind[0]));
+            var draw = new Random(unchecked(seed + 1 + kind.Kind.Length * 31 + kind.Kind[0]));
             return from t in targets
                    from i in Enumerable.Range(0, kind.Draws)
                    let name = kind.Q(t.ProbeName, draw)
@@ -153,9 +150,6 @@ internal static partial class SearchMeasure
                    select (kind.Kind, t.Key, name);
         }
     }
-
-    private static ScreenedSubject NameOnly(string name) =>
-        new(SubjectRole.Customer, null, [name], null, null, [], null, null, null, null, [], []);
 
     private static double? Rate(int found, int total) => total == 0 ? null : (double)found / total;
 

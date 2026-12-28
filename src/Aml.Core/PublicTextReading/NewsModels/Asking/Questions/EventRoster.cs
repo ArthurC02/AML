@@ -11,7 +11,5 @@ internal sealed record EventRoster(DocumentText Document, IReadOnlyList<TaggedEn
 
     internal bool Judgment => CourtOrder.Heading(Sentences) >= 0;
 
-    internal List<int> Suspects => [.. Enumerable.Range(0, Entities.Count).Where(IsSuspect)];
-
-    internal bool IsSuspect(int entity) => Entities[entity].Role == "PER-Suspect";
+    internal List<int> Suspects => [.. Enumerable.Range(0, Entities.Count).Where(i => Entities[i].IsSuspect)];
 }

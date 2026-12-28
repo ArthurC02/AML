@@ -31,7 +31,7 @@ if (!address.IsLoopback || address.Scheme != Uri.UriSchemeHttp) throw new Argume
 
 using var http = new HttpClient { BaseAddress = address, Timeout = TimeSpan.FromMinutes(10) };
 var digest = run ? await ReadDigestAsync(http, tag) : "";
-var llm = new OllamaStageReader(http, tag);
+var llm = new OllamaStageReader(http, tag, new(http.Timeout, TimeSpan.MaxValue));
 using var classifier = run ? new OnnxStageClassifier(ClassifierPath()) : null;
 var promptDigest = PromptDigest();
 var cases = SyntheticCaseGenerator.RealShape().Take(SyntheticCaseGenerator.RealShapeCount + SyntheticCaseGenerator.DatedRoleCases.Length).ToList();
@@ -92,19 +92,21 @@ static async Task<(List<object> Fixtures, List<object> Rows)> RunCaseAsync(RealS
     return (fixtures, rows);
 }
 
-static Task<List<object>> EvaluateArmsAsync(CaseItem item, RunContext ctx)
+static async Task<List<object>> EvaluateArmsAsync(CaseItem item, RunContext ctx)
 {
     var rows = new List<object>();
     foreach (var arm in new[] { "document", "profile" })
-        rows.Add(EvaluateArm(item, arm, ctx));
-    return Task.FromResult(rows);
+        rows.Add(await EvaluateArmAsync(item, arm, ctx));
+    return rows;
 }
 
-static object EvaluateArm(CaseItem item, string arm, RunContext ctx)
+static async Task<object> EvaluateArmAsync(CaseItem item, string arm, RunContext ctx)
 {
     var request = new ArmRequest(item, arm, arm == "document" ? item.DocForms : item.Profile.Names);
-    var answer = LoadOrRead(request, ctx);
-    var reading = NewsStageReading.Read([item.Item.Text], item.Profile.Names, [ctx.Classifier!, new Replay(answer.Stage)]);
+    var answer = await LoadOrReadAsync(request, ctx);
+    var news = new PersonNews([item.Item.Text], item.Profile.Names);
+    var classified = await ctx.Classifier!.ReadAsync(news.Texts[0], news.Names, TimeSpan.MaxValue, CancellationToken.None);
+    var reading = NewsStageReading.Read(news with { Answers = [[new("classifier", classified?.Stage), new("llm", answer.Stage)]] });
     var condition = SourceConditions.Determine(new ListedProfile(item.Profile, false, ListFlags.None), reading, DateOnly.FromDateTime(DateTime.UtcNow)).Single(r => r.Type == ListType.AdverseMedia);
     var readers = condition.StageReaders!;
     if (readers.Count != 3 || readers.Any(r => r.Stage == null)) throw new InvalidOperationException("Missing reader");
@@ -122,7 +124,7 @@ static object EvaluateArm(CaseItem item, string arm, RunContext ctx)
     };
 }
 
-static Cached LoadOrRead(ArmRequest req, RunContext ctx)
+static async Task<Cached> LoadOrReadAsync(ArmRequest req, RunContext ctx)
 {
     var filename = Path.Combine(ctx.Cache, $"{req.Item.Id}-{req.Arm}.json");
     var key = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
@@ -132,17 +134,17 @@ static Cached LoadOrRead(ArmRequest req, RunContext ctx)
         var cached = JsonSerializer.Deserialize<Cached>(File.ReadAllText(filename))!;
         return cached.Key == key ? cached : throw new InvalidOperationException("Stale answer cache");
     }
-    var answer = ReadFresh(req, key, ctx);
+    var answer = await ReadFreshAsync(req, key, ctx);
     File.WriteAllText(filename + ".tmp", JsonSerializer.Serialize(answer));
     File.Move(filename + ".tmp", filename);
     return answer;
 }
 
-static Cached ReadFresh(ArmRequest req, string key, RunContext ctx)
+static async Task<Cached> ReadFreshAsync(ArmRequest req, string key, RunContext ctx)
 {
     try
     {
-        var result = ctx.Llm.Read(req.Item.Item.Text, req.Names) ?? throw new InvalidDataException("Missing stage");
+        var result = await ctx.Llm.ReadAsync(req.Item.Item.Text, req.Names, ctx.Llm.Limits.Call, CancellationToken.None) ?? throw new InvalidDataException("Missing stage");
         return new Cached(key, result.Stage);
     }
     catch (Exception ex) when (ex is TimeoutException or HttpRequestException or InvalidDataException)
@@ -185,10 +187,4 @@ sealed record CaseItem(RealShapeCase Sample, CandidateTruth Truth, SourceProfile
             throw new InvalidOperationException("Unexpected document forms or item ordering");
         return new { id = Id, stage = Gold.ToString(), names = Profile.Names.Count, forms = DocForms.Length };
     }
-}
-
-sealed class Replay(LegalStage stage) : IStageReader
-{
-    public string Name => "llm";
-    public StageAnswer Read(string text, IReadOnlyList<string> names) => new(stage);
 }

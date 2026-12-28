@@ -43,8 +43,7 @@ public sealed record CaseRecord(
     [Description("更新時間")]
     public DateTimeOffset UpdatedAt { get; init; } = UpdatedAt;
 
-    public static CaseRecord Opened(CaseId caseId, (string SubjectRef, TriggerEventId TriggerEventId) raisedFor, DateTimeOffset at) =>
-        new(caseId, raisedFor.SubjectRef, raisedFor.TriggerEventId, CaseStatus.Open, 0, null, at, at);
+    public static CaseRecord Opened(NewCase asked, DateTimeOffset at) => new(asked.CaseId, asked.SubjectRef, asked.TriggerEventId, CaseStatus.Open, 0, null, at, at);
 
     public bool HasRevision() => CurrentRevision > 0;
 
@@ -54,8 +53,8 @@ public sealed record CaseRecord(
 
     public CaseRecord Accept(AnalysisRecord analysis)
     {
-        if (analysis.CaseId != CaseId || analysis.Revision != NextRevision() || analysis.CaseResult != analysis.Result.CaseResult())
-            throw new ArgumentException($"Revision {analysis.Revision} of Case {analysis.CaseId} with result {analysis.CaseResult} is not the next revision of Case {CaseId} at revision {CurrentRevision}.", nameof(analysis));
+        if (analysis.CaseId != CaseId || analysis.Revision != NextRevision())
+            throw new ArgumentException($"Revision {analysis.Revision} of Case {analysis.CaseId} is not the next revision of Case {CaseId} at revision {CurrentRevision}.", nameof(analysis));
         var (status, effective) = analysis.Result.IsComplete() ? (StatusBy(analysis.Result), analysis.Revision) : (Status, EffectiveRevision);
         return new(CaseId, SubjectRef, TriggerEventId, status, analysis.Revision, effective, CreatedAt, analysis.CreatedAt);
     }
@@ -66,9 +65,12 @@ public sealed record CaseRecord(
 public sealed record AnalysisRecord(
     [property: Description("案件編號")] CaseId CaseId,
     [property: Description("revision 編號")] int Revision,
-    [property: Description("案件層級結果")] ScreeningAssessment CaseResult,
     [property: Description("分析結果")] CaseAnalysis Result,
-    [property: Description("解釋")] CaseExplanation? Explanation,
-    [property: Description("沿革：輸入檔、名單版本與規則版本")] AnalysisLineage? Lineage,
-    [property: Description("資料品質指標")] AnalysisQuality? Quality,
-    [property: Description("分析時間")] DateTimeOffset CreatedAt);
+    [property: Description("解釋")] CaseExplanation Explanation,
+    [property: Description("沿革：輸入檔、名單版本與規則版本")] AnalysisLineage Lineage,
+    [property: Description("資料品質指標")] AnalysisQuality Quality,
+    [property: Description("分析時間")] DateTimeOffset CreatedAt)
+{
+    [Description("案件層級結果")]
+    public ScreeningAssessment CaseResult => Result.CaseResult();
+}

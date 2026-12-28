@@ -24,9 +24,11 @@ public readonly record struct ProfileKey : IComparable<ProfileKey>
 
     public static ProfileKey Of(ProfileId id) => Of(id.Value);
 
-    public static ProfileKey DocumentPerson(DocumentId documentId, int n, JudgmentId? judgmentId = null) => new($"{DocumentKeys.Of(documentId, judgmentId)}-{n.ToString(CultureInfo.InvariantCulture)}");
+    public static ProfileKey DocumentPerson(DocumentId documentId, int ordinal, JudgmentId? judgmentId = null) =>
+        new($"{DocumentKeys.Of(documentId, judgmentId)}-{ordinal.ToString(CultureInfo.InvariantCulture)}");
 
-    public static ProfileKey DocumentFirm(DocumentId documentId, int n, JudgmentId? judgmentId = null) => new($"{DocumentKeys.Of(documentId, judgmentId)}{FirmMark}{n.ToString(CultureInfo.InvariantCulture)}");
+    public static ProfileKey DocumentFirm(DocumentId documentId, int ordinal, JudgmentId? judgmentId = null) =>
+        new($"{DocumentKeys.Of(documentId, judgmentId)}{FirmMark}{ordinal.ToString(CultureInfo.InvariantCulture)}");
 
     public ProfileId Id => new(Text[Namespace.Length..]);
 

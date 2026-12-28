@@ -24,7 +24,7 @@ def _parse_spans(row, text, stats):
     return spans, invalid
 
 
-def _read_span(item, ids, text, stats):  # noqa: PLR0913
+def _read_span(item, ids, text, stats):
     ident, tag, kind = item["id"], item["type"], item.get("kind", "")
     quote, n = item["quote"], item["occurrence"]
     valid_kind = (tag == "PRODUCT" and kind in KIND) or (tag in ("IDENTIFIER", "REFERENT") and not kind)

@@ -20,7 +20,7 @@ public class DispositionTests
         DispositionPolicy.Recommend(new(s, p, conditions, HasNews: false), Identity(), TestDates.AsOf);
 
     [Fact]
-    public void unmapped_category_with_pep_flag_no_gives_no_presumption_and_without_flags_still_does()
+    public void An_unmapped_category_with_pep_flag_no_gives_no_presumption_and_without_flags_still_does()
     {
         var pepNo = Condition(ListType.Pep, ConditionStatus.NotHit) with { Basis = ConditionBasis.Flag };
         var s = Subject("VN");
@@ -30,7 +30,7 @@ public class DispositionTests
     }
 
     [Fact]
-    public void article_22_2_gives_no_recommendation_while_an_unknown_sanction_remains()
+    public void Article_22_2_gives_no_recommendation_while_an_unknown_sanction_remains()
     {
         var unrelated = Condition(ListType.AdverseMedia, relevance: AmlRelevance.Unrelated);
         var unknown = Recommend(Subject(), Profile("Sanctions Lists"), unrelated, Condition(ListType.Sanction, ConditionStatus.Unknown));
@@ -50,7 +50,7 @@ public class DispositionTests
     [InlineData("AdverseMedia", false, false, "Entity", "REGION_RELEVANCE")]
     [InlineData("Sanction", false, true, "Person", "JUDGMENT_PARTY_IDENTITY")]
     [InlineData("Sanction", false, false, "Person", "")]
-    public void pending_verifications_table(string types, bool dob, bool news, string recordType, string expected)
+    public void Pending_verifications_table(string types, bool dob, bool news, string recordType, string expected)
     {
         var profile = Profile("Politically Exposed Person") with { DatesOfBirth = dob ? [new PartialDate(1980, 5, 20)] : [], RecordType = recordType };
         var conditions = types.Split(',').Select(t => Condition(Enum.Parse<ListType>(t))).ToList();
@@ -85,10 +85,12 @@ public class DispositionTests
         Assert.Equal(Recommendation.OnList, Recommend(Subject("VN") with { Gender = null, DateOfBirth = null, Findings = Found.Of("AMBIGUOUS:Citizenship") },
             ForeignProfile() with { Findings = Found.Of("AMBIGUOUS:國籍") }, Condition(ListType.Pep)).Recommendation);
 
-    [Fact]
-    public void A_nationality_value_that_is_not_a_code_needs_confirming()
+    [Theory]
+    [InlineData("Atlantis")]
+    [InlineData("ZZ")]
+    public void A_nationality_value_that_names_no_country_needs_confirming(string value)
     {
-        var d = Recommend(Subject("VN", "VIETNAM"), ForeignProfile(), Condition(ListType.Pep));
+        var d = Recommend(Subject("VN", value), ForeignProfile(), Condition(ListType.Pep));
         Assert.Null(d.Recommendation);
         Assert.Equal([DispositionPolicy.ConfirmNationality, DispositionPolicy.EmploymentRelevance, DispositionPolicy.IdentityCheck], d.PendingVerifications);
     }

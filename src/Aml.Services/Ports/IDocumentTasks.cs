@@ -19,7 +19,7 @@ public interface IDocumentTasks
     Task<DocumentSweep> SweepAsync(SweepCutoffs cutoffs, string problem, CancellationToken ct);
 }
 
-public sealed record SweepCutoffs(DateTimeOffset MarkedBefore, DateTimeOffset GivenUpBefore, DateTimeOffset RequestedBefore);
+public sealed record SweepCutoffs(DateTimeOffset MarkedBefore, DateTimeOffset GivenUpBefore);
 
 public enum DocumentStep { NotWritten, Superseded, Fetch, Facts, Withdraw, Finish }
 

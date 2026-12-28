@@ -34,8 +34,7 @@ public class ProfileMergeTests
     {
         var groups = ProfileMerge.Resolve([Profile("1", null, shared), Keyed("2", "Chang Wen-hua").Holding(shared), Profile("3", null), Profile("4", null) with { Relationships = [SameAs("5")] }, Profile("5", null)]).Groups;
         Assert.Equal([("DJ:1,DJ:2", ProfileMerge.SharedDocument), ("DJ:4,DJ:5", ProfileMerge.SourceLink)],
-            groups.Select(g => (string.Join(",", g.ProfileKeys.Select(k => k.ToString())), g.Basis.Single())).Order());
-        Assert.Contains(groups, g => g.ProfileIds.SequenceEqual([new ProfileId("1"), new ProfileId("2")]));
+            groups.Select(g => (string.Join(",", g.ProfileKeys.Select(k => k.ToString())), Assert.Single(g.Edges).Basis)).Order());
     }
 
     [Fact]

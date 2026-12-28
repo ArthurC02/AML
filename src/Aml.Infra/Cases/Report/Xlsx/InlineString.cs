@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Xml;
-using static Aml.Infra.Cases.Report.Xlsx.OpenXmlNamespaces;
+using static Aml.Infra.Cases.Report.Xlsx.OpenXml;
 
 namespace Aml.Infra.Cases.Report.Xlsx;
 

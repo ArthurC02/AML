@@ -1,11 +1,21 @@
+using System.Text;
 using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Core.Cases.Explanation;
 
 internal static class ComparisonWords
 {
-    public static readonly IReadOnlyList<string> Fields =
-        ["中文姓名", "英文姓名", "國籍／所在地國家", "年齡（出生日期）", "性別", "證件號碼／統編", "地址", "職業／任職機構", "其他可識別身分資訊"];
+    public const string ChineseName = "中文姓名";
+    public const string EnglishName = "英文姓名";
+    public const string Country = "國籍／所在地國家";
+    public const string Age = "年齡（出生日期）";
+    public const string Gender = "性別";
+    public const string Identifier = "證件號碼／統編";
+    public const string Address = "地址";
+    public const string Occupation = "職業／任職機構";
+    public const string Other = "其他可識別身分資訊";
+
+    public const string FieldsInOrder = $"{ChineseName}、{EnglishName}、{Country}、{Age}、{Gender}、{Identifier}、{Address}、{Occupation}、{Other}";
 
     public const string SameLocationCountry = "所在地國家相符";
     public const string DifferentLocationCountry = "所在地國家不同";
@@ -15,16 +25,13 @@ internal static class ComparisonWords
 
     public static string WithAge(PartialDate dob, int min, int max) => $"{dob}（{(min == max ? $"{max}" : $"{min}～{max}")} 歲）";
 
-    public static string TaxNumber(string masked) => $"統編 {masked}";
+    public const string TaxNumber = "統編";
+    public const string ReferenceNumber = "參考號碼";
+    public const string Title = "職稱";
+    public const string EmployedBy = "受僱於";
 
-    public static string ReferenceNumber(string masked) => $"參考號碼 {masked}";
-
-    public static string RelatedTotal(int count) => $"共 {count} 筆";
-
-    public static string Title(string title) => $"職稱 {title}";
-
-    public static string EmployedBy(string name) => $"受僱於 {name}";
+    public static readonly CompositeFormat RelatedTotal = CompositeFormat.Parse("共 {0} 筆");
 
     public static string Position(string? title, string organization, PartialDate? from) =>
-        $"{title}，{organization}" + (from is { } f ? $"（{f} 起）" : "");
+        (title is null ? "" : $"{title}，") + organization + (from is { } f ? $"（{f} 起）" : "");
 }

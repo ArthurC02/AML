@@ -28,14 +28,14 @@ internal static partial class LayerScreen
 
     private static Form MakeForm(string raw, Parameters config)
     {
-        var key = NameTerms.Key(raw);
+        var key = NameComparison.NameKey(raw, foldVariants: true);
         var tokens = NameTerms.Tokens(raw);
-        var surname = NameTerms.IsCjk(key) ? config.Compounds.FirstOrDefault(s => key.StartsWith(NameTerms.Key(s), StringComparison.Ordinal))
+        var surname = NameTerms.IsCjk(key) ? config.Compounds.FirstOrDefault(s => key.StartsWith(NameComparison.NameKey(s, foldVariants: true), StringComparison.Ordinal))
             ?? key.EnumerateRunes().First().ToString() : WesternSurname();
-        string WesternSurname() => raw.Contains(',') ? NameTerms.Key(raw.Split(',')[0]) : tokens.LastOrDefault() ?? "";
+        string WesternSurname() => raw.Contains(',') ? NameComparison.NameKey(raw.Split(',')[0], foldVariants: true) : tokens.LastOrDefault() ?? "";
         var shape = config.Shape.Where(g => surname.Length > 0 && g.EnumerateRunes().Any(r => r.ToString() == surname));
         string[] surnames = surname.Length == 0 ? [] : [surname, .. Romanization.ReadingKeys(surname), .. shape];
-        return new(raw, key, NameTerms.Grams(key), tokens, surnames, NameComparison.ExactKeys(raw).ToHashSet(StringComparer.Ordinal), NameTerms.ReadingKeys(raw));
+        return new(raw, key, NameTerms.Grams(key), tokens, surnames, NameComparison.ExactKeys(raw).ToHashSet(StringComparer.Ordinal), Romanization.ReadingKeys(raw).ToHashSet(StringComparer.Ordinal));
     }
 
     private static bool OneEdit(string a, string b, bool allowSwap = false)

@@ -47,7 +47,7 @@ internal sealed partial class FsFit
         if (emitted.Contains(e.Group) || e.Group is EvidenceGroup.StatedAge or EvidenceGroup.StatedBirthDate or EvidenceGroup.StatedGender)
             return false;
         return e.Status is not (ComparisonStatus.ProfileMissing or ComparisonStatus.SubjectMissing) &&
-            e.Detail is not (EvidenceBuilder.NotComparable or NameComparison.NotComparableCrossScript or ReasonCodes.AgeNotComparable);
+            e.Detail is not (EvidenceDetails.NotComparable or EvidenceDetails.NotComparableCrossScript or ReasonCodes.AgeNotComparable);
     }
 
     internal Result Finish(int minimum = DefaultMinimum)
@@ -108,7 +108,7 @@ internal sealed partial class FsFit
     private static void RecordEffectivePair(FsCase customer, FsPair pair, FellegiSunterParameters set,
         SortedDictionary<string, EffectiveRange> ranges)
     {
-        var decision = IdentityDecisionPolicy.Decide(new(customer.Subject, pair.Profile, pair.News, customer.Date), new(matchWeight: set));
+        var decision = FsThresholds.Decide(customer, pair, set);
         foreach (var term in decision.MatchWeight!.Terms.Where(t => t.M is not null))
         {
             if (!double.IsFinite(term.Weight)) throw new InvalidDataException($"Nonfinite observed weight for {term.Level}.");

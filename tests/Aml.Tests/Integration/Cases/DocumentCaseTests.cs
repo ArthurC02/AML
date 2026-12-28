@@ -73,7 +73,7 @@ public sealed class DocumentCaseTests : ServiceTestBase
         await _caseService.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(stored), ct, stored);
         Assert.Equal(($"WEB:{document.DocumentId}-1", "INDICTED", "REVIEW", DocumentSnapshots.TextHash(first)), DocumentAlert(2));
 
-        var again = With(stored, (await _documentService.PinAsync([document.DocumentId.ToString()], ct)).Files);
+        var again = With(stored, (await _documentService.PinAsync([document.DocumentId.ToString()], ct)).Files!);
         await _caseService.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(again), ct, again);
         Assert.Equal(($"WEB:{document.DocumentId}-1", "CONVICTED", "REVIEW", DocumentSnapshots.TextHash(second)), DocumentAlert(3));
 
@@ -83,14 +83,15 @@ public sealed class DocumentCaseTests : ServiceTestBase
     private async Task AssertNotReadyBeforeItIsReadAsync(CancellationToken ct)
     {
         var queued = await _documentService.SubmitOneAsync(Url, transient: false, ct);
-        Assert.Equal([queued.DocumentId.ToString()], (await _documentService.PinAsync([queued.DocumentId.ToString()], ct)).NotReady);
+        Assert.Equal([queued.DocumentId.ToString()], (await _documentService.PinAsync([queued.DocumentId.ToString()], ct)).Refused!.NotReady);
     }
 
     private async Task<CaseRecord> CaseNamingAsync(DocumentRecord document, CancellationToken ct)
     {
-        var pinned = await _documentService.PinAsync([document.DocumentId.ToString(), document.DocumentId.ToString()], ct);
-        Assert.Equal((DocumentSnapshots.FileName(document.DocumentId), 0, 0), (Assert.Single(pinned.Files.Keys), pinned.Unusable.Count, pinned.NotReady.Count));
-        var files = With(_case.Files, pinned.Files);
+        var (pinned, refused) = await _documentService.PinAsync([document.DocumentId.ToString(), document.DocumentId.ToString()], ct);
+        Assert.Null(refused);
+        Assert.Equal(DocumentSnapshots.FileName(document.DocumentId), Assert.Single(pinned!.Keys));
+        var files = With(_case.Files, pinned);
         return await _caseService.CreateAsync("s-page", new TriggerEventId("e-page"), TxtCaseReader.ReadFiles(files), ct, files);
     }
 
@@ -119,10 +120,10 @@ public sealed class DocumentCaseTests : ServiceTestBase
         var (refusedId, pendingId) = (refused.DocumentId.ToString(), pending.DocumentId.ToString());
         var pinned = await _documentService.PinAsync([unknown, refusedId, pendingId, refusedId[..16]], ct);
 
-        Assert.Empty(pinned.Files);
+        Assert.Null(pinned.Files);
         Assert.Equal([new UnusableDocument(unknown, "NOT_FOUND", null), new UnusableDocument(refusedId, "REFUSED", DocumentProblems.RobotsDisallowed),
-            new UnusableDocument(refusedId[..16], "NOT_FOUND", null)], pinned.Unusable);
-        Assert.Equal([pendingId], pinned.NotReady);
+            new UnusableDocument(refusedId[..16], "NOT_FOUND", null)], pinned.Refused!.Unusable);
+        Assert.Equal([pendingId], pinned.Refused.NotReady);
     }
 
     [Fact]
@@ -130,7 +131,7 @@ public sealed class DocumentCaseTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var document = await FetchAsync($"〔本報記者／臺北報導〕被害人{Customer}報案後，警方約談詐欺集團成員張文華，依詐欺罪嫌移送地檢署偵辦。", ct);
-        var files = With(_case.Files, (await _documentService.PinAsync([document.DocumentId.ToString()], ct)).Files);
+        var files = With(_case.Files, (await _documentService.PinAsync([document.DocumentId.ToString()], ct)).Files!);
         var batch = Batches();
         var submitted = await batch.SubmitAsync([new BatchItemRequest("s-batch", "e-batch", files, [document.DocumentId.ToString()])], ct);
 

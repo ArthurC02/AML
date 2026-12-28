@@ -29,7 +29,7 @@ internal static class CasesEndpoints
         cases.MapCaseCandidates();
         cases.MapListRevisions();
         cases.MapGetRevision();
-        cases.MapCaseReport(app);
+        cases.MapCaseReport();
     }
 
     private static void MapCreateCase(this RouteGroupBuilder cases) =>
@@ -105,8 +105,10 @@ internal static class CasesEndpoints
 
     private static async Task<Results<JsonHttpResult<CaseSummary>, ProblemHttpResult>> CreateCaseAsync(HttpRequest request, CaseIntake intake, CancellationToken ct)
     {
-        var (taken, error) = request.HasFormContentType ? await CaseCreation.FromFormAsync(request, intake, ct) : await CaseCreation.FromJsonAsync(request, intake, ct);
-        if (taken is null) return error!;
+        var (sent, error) = request.HasFormContentType ? await CaseCreation.ReadFormAsync(request, ct) : await CaseCreation.ReadJsonAsync(request, ct);
+        if (sent is null) return error!;
+        var (taken, refused) = await intake.CreateAsync(sent.SubjectRef, new TriggerEventId(sent.TriggerEventId), sent.Upload, ct);
+        if (taken is null) return CaseProblems.Documents(refused!);
         if (!taken.Created) return View(taken.Summary);
         request.HttpContext.Response.Headers.Location = $"{BusinessApi.Root}/cases/{taken.Summary.CaseId}";
         return View(taken.Summary, StatusCodes.Status201Created);
@@ -119,10 +121,11 @@ internal static class CasesEndpoints
         var form = await request.ReadFormAsync(ct);
         if (RequestFields.Unknown<ReanalysisForm>(form) is { } unknown) return unknown;
         if (SearchListField(form, out var searchList) is { } searchError) return searchError;
-        var upload = new UploadedFiles(files);
-        return (await intake.ReanalyzeAsync(caseId, new CaseUpload(upload.ReadAsync, [.. form["documentIds"].OfType<string>()], searchList, PageUrls.None), ct))
-            .Match<Results<JsonHttpResult<CaseSummary>, NotFound, ProblemHttpResult>>(
-                summary => summary is null ? TypedResults.NotFound() : View(summary), refusal => CaseProblems.Refused(refusal, upload.Problem));
+        var (sent, filesRefused) = await SentFilesAsync(files, ct);
+        if (sent is null) return filesRefused!;
+        var (summary, refused) = await intake.ReanalyzeAsync(caseId, new(sent, [.. form["documentIds"].OfType<string>()], searchList, PageUrls.None), ct);
+        if (refused is not null) return CaseProblems.Documents(refused);
+        return summary is null ? TypedResults.NotFound() : View(summary);
     }
 
     private static async Task<Results<JsonHttpResult<CasePage>, ProblemHttpResult>> FindCasesAsync(FindCasesRequest request, StoredCases stored, CancellationToken ct)
@@ -152,15 +155,15 @@ internal static class CasesEndpoints
     {
         if (view is not (null or "detail" or "summary"))
             return ProblemResponses.Invalid($"Unknown view '{view}'.", "Send view=detail or view=summary.", new { parameter = "view" });
-        if (await stored.GetAlertAsync(caseId, alert, revision, ct) is not var (rev, h)) return TypedResults.NotFound();
-        return view == "summary" ? View(CaseViews.Alert(caseId, rev, h)) : View(h);
+        if (await stored.GetAlertAsync(caseId, alert, revision, ct) is not var (rev, explained)) return TypedResults.NotFound();
+        return view == "summary" ? View(CaseViews.Alert(caseId, rev, explained)) : View(explained);
     }
 
     private static async Task<Results<JsonHttpResult<IReadOnlyList<RevisionLine>>, NotFound>> ListRevisionsAsync(CaseId caseId, StoredCases stored, CancellationToken ct) =>
         await stored.GetRevisionsAsync(caseId, ct) is { } list ? View(list) : TypedResults.NotFound();
 
-    private static async Task<Results<JsonHttpResult<AnalysisRecord>, NotFound>> GetRevisionAsync(CaseId caseId, int revision, StoredCases stored, CancellationToken ct) =>
-        await stored.GetAnalysisAsync(caseId, revision, ct) is { } a ? View(a) : TypedResults.NotFound();
+    private static async Task<Results<JsonHttpResult<AnalysisRecord>, NotFound>> GetRevisionAsync(CaseId caseId, int revision, ICaseStore store, CancellationToken ct) =>
+        await store.GetAnalysisAsync(caseId, revision, ct) is { } analysis ? View(analysis) : TypedResults.NotFound();
 
     private static RouteHandlerBuilder WithRequestBody(this RouteHandlerBuilder builder, Type form, Type? json = null) =>
         builder.AddOpenApiOperationTransformer(async (op, ctx, ct) =>

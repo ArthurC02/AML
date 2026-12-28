@@ -1,10 +1,11 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Core.PublicTextReading.Stages;
+using Aml.Services.Ports;
 
 namespace Aml.Infra.PublicTextReading.Ollama;
 
-public sealed class OllamaStageReader(HttpClient http, string model, TimeProvider? time = null) : IStageReader
+public sealed class OllamaStageReader(HttpClient http, string model, StageLimits limits) : IStageReader
 {
     internal const int LongText = 16000, Head = 10000, Tail = 6000;
     internal const string CutMark = "\n（中間省略）\n";
@@ -18,29 +19,12 @@ public sealed class OllamaStageReader(HttpClient http, string model, TimeProvide
 
     public string Name => StageReaderNames.LanguageModel;
 
-    public StageAnswer? Read(string text, IReadOnlyList<string> names) => Read(text, names, Timeout.InfiniteTimeSpan);
+    public StageLimits Limits => limits;
 
-    public StageAnswer? Read(string text, IReadOnlyList<string> names, TimeSpan timeout)
-    {
-        string reply;
-        try
-        {
-            using var limit = new CancellationTokenSource(timeout, time ?? TimeProvider.System);
-            reply = chat.Post(Body(text, names), limit.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            throw TimedOut();
-        }
-        return Parse(reply);
-    }
+    public StageSecondLook? SecondLook { get; init; }
 
     public async Task<StageAnswer?> ReadAsync(string text, IReadOnlyList<string> names, TimeSpan timeout, CancellationToken ct) =>
-        Parse(await chat.PostAsync(Body(text, names), timeout, TimeoutMessage, ct).ConfigureAwait(false));
-
-    private const string TimeoutMessage = "The language model did not answer in time";
-
-    private static TimeoutException TimedOut() => new(TimeoutMessage);
+        Parse(await chat.PostAsync(Body(text, names), timeout, "The language model did not answer in time", ct).ConfigureAwait(false));
 
     private static StageAnswer Parse(string reply)
     {

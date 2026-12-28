@@ -1,9 +1,9 @@
 using System.ComponentModel;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
-using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Core.Cases.Assessment;
@@ -54,9 +54,10 @@ public static class DispositionPolicy
 
         if (identity.Decision == IdentityDecision.Match) return MatchRecommendation(counted, reasons, pending);
 
-        PepNationalities? nationalities = RaisesPossiblePep(conditions, counted) ? PepNationalities.Of(pair.Subject, pair.Profile) : null;
-        if (nationalities is { BothForeign: true }) return new(Recommendation.OnList, [.. reasons, ForeignPepPresumption], pending);
-        if (nationalities is { NeitherTaiwan: true }) pending = [ConfirmNationality, .. pending];
+        var possiblePep = RaisesPossiblePep(conditions, counted);
+        var nationalities = (Classify(pair.Subject.StatedNationalities), Classify(pair.Profile.StatedCitizenship));
+        if (possiblePep && nationalities is (Nationality.Foreign, Nationality.Foreign)) return new(Recommendation.OnList, [.. reasons, ForeignPepPresumption], pending);
+        if (possiblePep && nationalities is (not Nationality.Taiwan, not Nationality.Taiwan)) pending = [ConfirmNationality, .. pending];
 
         if (reasons.Count > 0 && counted.All(c => c.Status == ConditionStatus.NotHit))
             return new(Recommendation.NotOnList, reasons, pending);
@@ -74,41 +75,29 @@ public static class DispositionPolicy
             : new(null, [.. reasons, NotDetermined], pending);
     }
 
-    private readonly record struct PepNationalities(Nationality Subject, Nationality Profile)
+    private static Nationality Classify(StatedCountries stated)
     {
-        public static PepNationalities Of(ScreenedSubject s, SourceProfile p) =>
-            new(Classify(s.Nationalities, s.Findings, FieldLabels.Nationality), Classify(p.Citizenship, p.Findings, "Citizenship"));
-
-        public bool BothForeign => Subject == Nationality.Foreign && Profile == Nationality.Foreign;
-
-        public bool NeitherTaiwan => Subject != Nationality.Taiwan && Profile != Nationality.Taiwan;
-
-        private static Nationality Classify(IReadOnlyList<string> codes, IReadOnlyList<Finding> findings, string field)
-        {
-            var unmappedToCountry = findings.Any(f => f.IsAmbiguous(field));
-            var handBuiltNonAlpha2 = codes.Any(c => c.Length != 2);
-            if (codes.Count == 0 || handBuiltNonAlpha2 || unmappedToCountry) return Nationality.Unknown;
-            return codes.Contains(CountryCode.Taiwan.Alpha2) ? Nationality.Taiwan : Nationality.Foreign;
-        }
+        var codes = stated.Codes;
+        if (codes.Count == 0 || !stated.ReadWhole) return Nationality.Unknown;
+        return codes.Contains(CountryCode.Taiwan) ? Nationality.Taiwan : Nationality.Foreign;
     }
 
     private static bool RaisesPossiblePep(IReadOnlyList<SourceCondition> all, IReadOnlyList<SourceCondition> counted)
     {
         var pepFlagSaysNo = all.Any(c => c.Type == ListType.Pep && c.Status == ConditionStatus.NotHit && c.Basis == ConditionBasis.Flag);
-        bool IsUnmappedCategory(SourceCondition c) => c.Type == ListType.Unknown && c.ReasonCodes.Contains(SourceConditions.UnmappedCategory);
-        return counted.Any(c => c.Status != ConditionStatus.NotHit && (c.Type == ListType.Pep || (IsUnmappedCategory(c) && !pepFlagSaysNo)));
+        var raised = counted.Where(c => c.Status != ConditionStatus.NotHit);
+        return raised.Any(c => c.Type == ListType.Pep || (!pepFlagSaysNo && c.Type == ListType.Unknown && c.ReasonCodes.Contains(SourceConditions.UnmappedCategory)));
     }
 
     private static List<string> PendingVerifications(PairWithConditions pair, DateOnly today)
     {
-        var (_, p, conditions, hasNews) = pair;
+        var (_, profile, conditions, hasNews) = pair;
         bool RaisedOrUnmapped(ListType t) => conditions.Any(c => c.Status != ConditionStatus.NotHit && (c.Type == t || c.Type == ListType.Unknown));
         bool Raised(ListType t) => conditions.Any(c => c.Type == t && c.Status != ConditionStatus.NotHit);
-        var formerPepInfluence = (Raised(ListType.Pep) && PepScope.IsFormerPep(p, ownRoles: true, today))
-            || (Raised(ListType.Rca) && PepScope.IsFormerPep(p, ownRoles: false, today));
+        var formerPepInfluence = (Raised(ListType.Pep) && PepScope.IsFormerPep(profile, today)) || (Raised(ListType.Rca) && PepScope.HasFormerSubcategory(profile));
         var pepHitWithoutBirthDate = conditions.Any(c => c.Type == ListType.Pep && c.Status == ConditionStatus.Hit)
-            && conditions.All(c => c.Type != ListType.Rca) && p.DatesOfBirth.Count == 0;
-        var isPerson = p.IsPersonRecord;
+            && conditions.All(c => c.Type != ListType.Rca) && profile.DatesOfBirth.Count == 0;
+        var isPerson = profile.IsPersonRecord;
 
         var verifications = new List<string>();
         if (RaisedOrUnmapped(ListType.Pep)) verifications.Add(EmploymentRelevance);

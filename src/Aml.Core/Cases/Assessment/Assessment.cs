@@ -47,7 +47,7 @@ public static class AssessmentPolicy
         _ => null,
     };
 
-    private static bool IsRaised(SourceCondition c) => c.Status != ConditionStatus.NotHit;
+    private static bool IsRaised(SourceCondition condition) => condition.Status != ConditionStatus.NotHit;
 
     private static Leaning LeaningOf(IReadOnlyList<SourceCondition> conditions, IdentityResult identity)
     {

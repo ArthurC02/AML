@@ -1,4 +1,5 @@
 using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.PublicTextReading.Stages.Forms;
 using Aml.Core.PublicTextReading.Stages.Rules;
 using static Aml.Tests.RulingTexts;
 
@@ -65,7 +66,7 @@ public class LegalStageReadingTests
     public void ruling_reading_takes_the_first_reader_that_speaks(string news, LegalStage? expectedStage, string? expectedBasis)
     {
         string[] names = ["張文華"];
-        var reading = RulingReading.Read(news, names);
+        var reading = RulingReading.Read(RulingForm.Parse(news, names));
         Assert.Equal((expectedStage, expectedBasis), (reading.Stage, reading.Basis));
         var stage = LegalStageReading.FromNews(news, names);
         Assert.Equal(stage.Stage == LegalStage.Unknown, stage.Basis is null);

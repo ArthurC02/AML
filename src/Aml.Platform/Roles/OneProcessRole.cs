@@ -11,7 +11,6 @@ internal static class OneProcessRole
     public static void Compose(WebApplicationBuilder builder)
     {
         var batchOptions = builder.Configuration.ReadBatchOptions();
-        batchOptions.Validate();
         builder.Services.AddReadings(builder.Configuration, batchOptions);
         builder.Services.AddDatabase(builder.Configuration, "aml-platform.db");
         builder.Services.AddDocumentReading();

@@ -10,11 +10,11 @@ internal static class ContrastWords
 
     private const string NationalIdsFarApart = "若有效身分證字號至少三個字元不同且與名單性別不矛盾";
 
-    public static string NationalIdConflictDowngraded(string code) => $"{NationalIdsFarApart}：第一階段硬衝突 {code}，因來源品質降級仍需覆核";
+    public const string NationalIdConflictDowngraded = $"{NationalIdsFarApart}：第一階段硬衝突 {ReasonCodes.NationalIdConflict}，因來源品質降級仍需覆核";
 
-    public static string NationalIdConflict(string code) => $"{NationalIdsFarApart}：身分判斷為第一階段硬衝突 {code}";
+    public const string NationalIdConflict = $"{NationalIdsFarApart}：身分判斷為第一階段硬衝突 {ReasonCodes.NationalIdConflict}";
 
-    public static string SourceQualityDowngraded(string label, string code) => $"若{label}：因來源品質降級仍需覆核 {code}";
+    public const string SourceQualityDowngraded = $"若{SameDocumentAgrees}：因來源品質降級仍需覆核 {ReasonCodes.SourceQualityDowngrade}";
 
     public static string DirectDocument(string label, string code) => $"若{label}：身分判斷為證件直接相符 {code}（MATCH）";
 

@@ -115,7 +115,7 @@ public class PlatformJudgmentLookupTests
     {
         var e = await Assert.ThrowsAsync<InvalidDataException>(() => LookUp(Replying(Answer([], next: "t1"), Answer([], next: "t1"))));
 
-        Assert.Equal("The platform's lookup answer holds no valid value at $.nextPageToken.", e.Message);
+        Assert.Equal("The platform's lookupPersons answer holds no valid value at $.nextPageToken.", e.Message);
     }
 
     [Theory]
@@ -151,7 +151,7 @@ public class PlatformJudgmentLookupTests
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() => LookUp(Replying(answer.ToJsonString())));
 
-        Assert.Equal($"The platform's lookup answer holds no valid value at {at}.", e.Message);
+        Assert.Equal($"The platform's lookupPersons answer holds no valid value at {at}.", e.Message);
     }
 
     [Theory]
@@ -168,7 +168,7 @@ public class PlatformJudgmentLookupTests
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() => LookUp(Replying(answer.ToJsonString())));
 
-        Assert.Equal("The platform's lookup answer holds no valid value at $.persons[0].document.", e.Message);
+        Assert.Equal("The platform's lookupPersons answer holds no valid value at $.persons[0].document.", e.Message);
     }
 
     [Fact]

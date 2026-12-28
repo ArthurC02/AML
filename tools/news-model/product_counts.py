@@ -112,7 +112,7 @@ class DocCounter:
             self.tags[kind, _tag_label(text, start, end, tagged)] += 1
 
 
-def _tag_label(text, start, end, tagged):  # noqa: PLR0913
+def _tag_label(text, start, end, tagged):
     if tagged is None:
         return "unavailable"
     left = len(text[:start].encode("utf-16-le")) // 2

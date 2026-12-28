@@ -19,7 +19,7 @@ public class DirectNameBirthRefusedTests
     private const string Rule = DirectNameBirthMatch.Reason;
     private const string NotMet = DirectNameBirthMatch.NotMet;
     private const string Common = DirectNameBirthMatch.CommonName;
-    private static readonly IdentityRules NoWeight = new(matchWeight: NoThresholds);
+    private static readonly IdentityRules NoWeight = IdentityRules.Weighing(NoThresholds);
     private static readonly NameFrequencyPolicy Stricter = NameFrequencyPolicy.Default.With(CountryCode.Taiwan, new NameFrequencySettings(5, 40));
 
     private static readonly ScreenedSubject S = Customer("阮彥澄", "Juan Yen-Cheng");
@@ -86,8 +86,6 @@ public class DirectNameBirthRefusedTests
         return new()
         {
             { "the configured limit 40", S, P, 43.2, Common },
-            { "an unparseable customer birth date finding", S with { Findings = Found.Of("UNPARSEABLE:出生日期") }, P, 43.2, NotMet },
-            { "a Profile birth date after the analysis date beside the agreeing one", S, Births(Born, new(2030, 5, 20)), 43.2, NotMet },
             { "a Profile with a birth year beside its full date", S, Births(new(1980), Born), 43.2, NotMet },
             { "born on 1 January on both sides", S with { DateOfBirth = firstDay }, Births(firstDay), 43.2, NotMet },
             { "no Profile gender", S, P with { Gender = null }, 43.2, NotMet },
@@ -104,9 +102,9 @@ public class DirectNameBirthRefusedTests
     [MemberData(nameof(Refused))]
     public void The_default_weight_does_not_conclude_where_the_rule_refused(string pair, ScreenedSubject s, SourceProfile p, double namesakes, string code)
     {
-        var frequency = pair == "the configured limit 40" ? Stricter : null;
+        var frequency = pair == "the configured limit 40" ? Stricter : NameFrequencyPolicy.Default;
         var weight = WeightOf(namesakes, p.Gender is not null);
-        var r = IdentityDecisionPolicy.Decide(s, p, [], TestDates.AsOf, new(frequency));
+        var r = IdentityDecisionPolicy.Decide(s, p, [], TestDates.AsOf, new(frequency, FellegiSunterParameters.Default));
         var without = IdentityDecisionPolicy.Decide(s, p, [], TestDates.AsOf, new(frequency, NoThresholds));
         Assert.Equal(weight, r.MatchWeight!.Total, 9);
         Assert.Equal(pair == "common name", weight < 23.61);
@@ -124,7 +122,7 @@ public class DirectNameBirthRefusedTests
     {
         var gender = new FellegiSunterLevel(0.9954460774166839, 0.8634208030350933);
         var levels = new Dictionary<string, FellegiSunterLevel> { ["DATE_OF_BIRTH:DAY"] = new(0.5, 0.5 / Math.Pow(2, 24)), ["GENDER:EXACT"] = gender };
-        var rules = new IdentityRules(matchWeight: FellegiSunterParameters.Default with { Version = "fs-default-thresholds", Levels = levels });
+        var rules = IdentityRules.Weighing(FellegiSunterParameters.Default with { Version = "fs-default-thresholds", Levels = levels });
         var born = new PartialDate(1980, month, day);
         var (s, p) = (S with { Names = ["阮彥澄"], DateOfBirth = born }, Births(born) with { Names = ["阮彥誠"] });
         var r = IdentityDecisionPolicy.Decide(s, p, [], TestDates.AsOf, rules);

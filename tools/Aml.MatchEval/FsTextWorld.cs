@@ -1,6 +1,7 @@
 using System.Globalization;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
+using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
@@ -209,7 +210,7 @@ internal static partial class FsTextWorld
         Bare(p) with { Notes = new("Profile: " + sentence, p.ProfileKey.ToString(), [new("Profile", sentence)]) };
 
     private static IdentityResult Decide(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, DateOnly asOf) =>
-        IdentityDecisionPolicy.Decide(new(s, p, news, asOf));
+        IdentityDecisionPolicy.Decide(new(s, p, news, asOf), IdentityRules.Default);
 
     private static void Probe(FsTextStats.Tally tally, ProbeTarget target, string level)
     {

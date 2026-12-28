@@ -4,6 +4,10 @@ Prepare, train, export and measure the NER and event models used by `OnnxNewsMod
 
 Run `prep.py` from the repository layout so it can import the [shared label text helpers](../label_text.py). The packaged Colab trainers consume the resulting rows.
 
+The job builder includes `ner_optimization.py` for token training and `reviewed_inputs.py` for event supervision. Event inputs mark the target mention with vocabulary IDs 1 and 2 and other mentions with 6 and 7. The BIO penalty applies only to adjacent supervised tokens. Each supervised entity fragment contributes one vote to the role loss. The seven-role training vocabulary maps witnesses to other people. The independent scorer in `ner_metrics.py` keeps the witness labels and reports constrained decoding separately from greedy span scores.
+
+The C# development evaluator reads documents and resolves relative cache and diagnostic paths under `AML_EVAL` or `out=`. Run it in a separate writable directory for each comparison. The console keeps its top-level entry point and its internal types in the global namespace. The same namespace convention applies throughout this project.
+
 The data holds real names. It stays outside the repo; the scripts print counts and hashes only. Run Python isolated
 (`python -I -X utf8 ...`).
 
@@ -781,9 +785,8 @@ NER20 / event43; its frozen inputs (paths relative to `AML_TRAIN`) hash:
 | `measurements/aml43-pair/ner/model.onnx` | `5fe102bb56cb0a5025c334888f178c0f5ab0940dff7134088affb491d90d9df1` |
 
 The runtime side of the contract is guarded by `tests/Aml.Tests/Integration/PublicTextReading/NewsModelTokensTests.cs` (tokens,
-offsets, role adjustment) and `tests/Aml.Tests/Unit/PublicTextReading/NewsModelReadingTests.cs` (context, anchor and caption
-behaviour, the same document forwarded). `INewsModel.Events` always takes the source text with the pairs: it
-is an inference input for models that use document context, not a decision input, and pair-only models ignore it.
+offsets), `tests/Aml.Tests/Unit/PublicTextReading/DocumentRolesTests.cs` (role adjustment) and
+`tests/Aml.Tests/Integration/PublicTextReading/EventEvidenceFilesTests.cs` (a checkpoint that reads more than the sentence is refused).
 
 ## What is not here
 

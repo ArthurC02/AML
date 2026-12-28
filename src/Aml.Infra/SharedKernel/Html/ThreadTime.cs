@@ -12,14 +12,13 @@ internal static class ThreadTime
                 return GetThreadTimes(GetCurrentThread(), out _, out _, out var kernel, out var user)
                     ? TimeSpan.FromTicks(kernel + user)
                     : throw new InvalidOperationException("GetThreadTimes failed");
-            var threadClock = OperatingSystem.IsMacOS() ? MacThreadClock : LinuxThreadClock;
-            return clock_gettime(threadClock, out var t) == 0
+            return clock_gettime(LinuxThreadClock, out var t) == 0
                 ? TimeSpan.FromTicks(t.Seconds * TimeSpan.TicksPerSecond + t.Nanoseconds / 100)
                 : throw new InvalidOperationException("clock_gettime failed");
         }
     }
 
-    private const int LinuxThreadClock = 3, MacThreadClock = 16;
+    private const int LinuxThreadClock = 3;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Timespec

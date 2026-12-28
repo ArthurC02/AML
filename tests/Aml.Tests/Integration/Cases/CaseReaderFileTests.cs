@@ -107,10 +107,10 @@ public class CaseReaderFileTests
     }
 
     [Theory]
-    [InlineData("1234567", ValueState.Ambiguous, "MALFORMED")]
-    [InlineData("12345678", ValueState.Present, null)]
-    public void Tax_id_shorter_than_eight_characters_is_malformed(string value, ValueState state, string? detail) =>
-        Assert.Equal(new FieldValue(value, state, detail), ReadCustomer("稅號/統一編號\nF", $"稅號/統一編號\n{value}").TaxId);
+    [InlineData("1234567", null)]
+    [InlineData("12345678", "12345678")]
+    public void Tax_id_shorter_than_eight_characters_is_none(string value, string? read) =>
+        Assert.Equal(read, ReadCustomer("稅號/統一編號\nF", $"稅號/統一編號\n{value}").TaxId);
 
     [Theory]
     [InlineData("33041台北市信義區市府路1號", null, "TW", false)]

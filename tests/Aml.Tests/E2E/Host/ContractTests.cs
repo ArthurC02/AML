@@ -29,8 +29,37 @@ public sealed class ContractTests(ApiHost api) : IClassFixture<ApiHost>
         var names = JsonNode.Parse(await client.GetStringAsync("/api/v1/schemas", ct))!["names"]!.AsArray().Select(n => (string)n!);
         foreach (var name in names)
             snapshots[$"schemas/{name}.json"] = JsonNode.Parse(await client.GetStringAsync($"/api/v1/schemas/{name}", ct))!;
+        AssertPartOfTheCaseDetail(snapshots, ("case-analysis", "CaseAnalysis"), "result");
+        AssertPartOfTheCaseDetail(snapshots, ("case-explanation", "CaseExplanation"), "explanation");
 
         await AssertSnapshotsAsync(Folder(), snapshots, ct);
+    }
+
+    private static void AssertPartOfTheCaseDetail(Dictionary<string, JsonNode> snapshots, (string Name, string Type) schema, string property)
+    {
+        Assert.True(snapshots.Remove($"schemas/{schema.Name}.json", out var own), $"{schema.Name} is not published");
+        var detail = snapshots["schemas/case-detail.json"];
+        var embedded = detail["properties"]!["effective"]!["properties"]![property]!;
+        Assert.Equal(((string)detail["$id"]!).Replace("CaseDetail", schema.Type, StringComparison.Ordinal), (string?)own["$id"]);
+        Assert.Equal("""["object","null"]""", own["type"]!.ToJsonString());
+        Assert.True(JsonNode.DeepEquals(Without(Resolved(detail, embedded), "description", "type"), Without(Resolved(own, own), "$id", "$schema", "definitions", "type")),
+            $"{schema.Name} differs from case-detail's {property}");
+    }
+
+    private static JsonObject Without(JsonNode? node, params string[] keys)
+    {
+        var schema = node!.AsObject();
+        foreach (var key in keys) schema.Remove(key);
+        return schema;
+    }
+
+    private static JsonNode? Resolved(JsonNode root, JsonNode? node)
+    {
+        if (node is JsonArray items) return new JsonArray([.. items.Select(item => Resolved(root, item))]);
+        if (node is not JsonObject o) return node?.DeepClone();
+        var target = (string?)o["$ref"] is { } r ? (JsonObject)Resolved(root, r.Split('/').Skip(1).Aggregate(root, (at, key) => at[key]!))! : [];
+        foreach (var (key, value) in o.Where(p => p.Key != "$ref")) target[key] = Resolved(root, value);
+        return target;
     }
 
     private static void AssertDescribed((string Route, JsonNode Op) o)

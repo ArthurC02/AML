@@ -38,7 +38,7 @@ def _write_manifest(root):
     return manifest, hashlib.sha256(manifest.read_bytes()).hexdigest(), rows
 
 
-def _check_fresh_readers(dll, root, dataset, classifier):  # noqa: PLR0913
+def _check_fresh_readers(dll, root, dataset, classifier):
     answers = root / "answers.jsonl"
     answers.write_text(json.dumps({"doc": "a", "persons": [{"id": "1", "stage": "INDICTED"}]}), encoding="utf-8")
     output = root / "readers.tsv"
@@ -49,7 +49,7 @@ def _check_fresh_readers(dll, root, dataset, classifier):  # noqa: PLR0913
     assert all(row[2] == "Indicted" and row[3] != "MISSING" for row in (first, second))
 
 
-def _check_fresh_set(dll, root, news, classifier):  # noqa: PLR0913
+def _check_fresh_set(dll, root, news, classifier):
     manifest, digest, rows = _write_manifest(root)
     directory = root / "output"
     bad_file = pathlib.Path(rows[1]["path"])

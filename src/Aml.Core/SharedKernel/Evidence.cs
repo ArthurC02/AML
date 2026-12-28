@@ -82,9 +82,11 @@ public static class EvidenceDetails
 
     public static string WithCode(string? detail, string code) => detail is null ? code : $"{detail}{Separator}{code}";
 
-    public static string SoftAddressDifference(double jaccard, string similarity) =>
-        string.Create(CultureInfo.InvariantCulture, $"{SoftDifference}（Jaccard {jaccard:0.00}，{similarity}）");
+    public static string SoftAddressDifference(double jaccard, bool similar) =>
+        string.Create(CultureInfo.InvariantCulture, $"{SoftDifference}（Jaccard {jaccard:0.00}，{Similarity(similar)}）");
 
-    public static string NameNotIdentical(double jaroWinkler, int levenshtein, string similarity) =>
-        string.Create(CultureInfo.InvariantCulture, $"{NotIdenticalAfterNormalization}（Jaro-Winkler {jaroWinkler:0.00}，Levenshtein {levenshtein}，{similarity}）");
+    public static string NameNotIdentical(double jaroWinkler, int levenshtein, bool similar) =>
+        string.Create(CultureInfo.InvariantCulture, $"{NotIdenticalAfterNormalization}（Jaro-Winkler {jaroWinkler:0.00}，Levenshtein {levenshtein}，{Similarity(similar)}）");
+
+    private static string Similarity(bool similar) => similar ? "SIMILAR" : "DISSIMILAR";
 }

@@ -84,31 +84,27 @@ public class ExtractionRuleTests
     [InlineData("Taiwan, Japan, N/A", "TW|JP", false)]
     [InlineData("[TW] Japan", "", true)]
     [InlineData("[TW] Taiwan", "TW", false)]
+    [InlineData("TW", "TW", false)]
+    [InlineData("TWN", "TW", false)]
+    [InlineData("Taiwan", "TW", false)]
+    [InlineData("Taiwan, Province of China", "TW", false)]
+    [InlineData("台灣", "TW", false)]
+    [InlineData("臺灣", "TW", false)]
+    [InlineData("中華民國", "TW", false)]
+    [InlineData("中華民國（臺灣）", "TW", false)]
+    [InlineData("ROC", "TW", false)]
+    [InlineData("Chinese Taipei", "TW", false)]
+    [InlineData("Viet Nam", "VN", false)]
+    [InlineData("VNM", "VN", false)]
+    [InlineData("united states of america", "US", false)]
+    [InlineData("Narnia", "", true)]
+    [InlineData("Korea", "", true)]
+    [InlineData("no", "", true)]
     public void Country_cells_keep_only_resolved_values(string raw, string expected, bool ambiguous)
     {
         var (codes, unclear) = SourceValues.CountryValues(raw);
         Assert.Equal((expected, ambiguous), (string.Join("|", codes), unclear));
     }
-
-    [Theory]
-    [InlineData("TW", "TW")]
-    [InlineData("TWN", "TW")]
-    [InlineData("Taiwan", "TW")]
-    [InlineData("Taiwan, Province of China", "TW")]
-    [InlineData("台灣", "TW")]
-    [InlineData("臺灣", "TW")]
-    [InlineData("中華民國", "TW")]
-    [InlineData("中華民國（臺灣）", "TW")]
-    [InlineData("ROC", "TW")]
-    [InlineData("Chinese Taipei", "TW")]
-    [InlineData("Viet Nam", "VN")]
-    [InlineData("VNM", "VN")]
-    [InlineData("united states of america", "US")]
-    [InlineData("Narnia", null)]
-    [InlineData("Korea", null)]
-    [InlineData("no", null)]
-    public void Country_maps_iso_codes_names_and_taiwan_aliases_else_null(string raw, string? code) =>
-        Assert.Equal(code, SourceValues.Country(raw));
 
     [Fact]
     public void Structured_taiwan_address_matches_across_old_names_and_full_width_digits()

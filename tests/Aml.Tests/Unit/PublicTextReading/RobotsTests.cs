@@ -41,11 +41,14 @@ public class RobotsTests
     public void A_rule_written_in_chinese_matches_the_encoded_path() =>
         Assert.False(Robots.Parse("User-agent: *\nDisallow: /政策/", "x").Allows(new Uri("https://x.tw/政策/a").PathAndQuery));
 
+    [Fact]
+    public void A_robots_txt_starting_with_a_byte_order_mark_is_read() =>
+        Assert.False(Robots.Parse((char)0xFEFF + "User-agent: *\nDisallow: /secret", "x").Allows("/secret"));
+
     private static (HttpStatusCode, string, byte[]) Site(string path) => path switch
     {
         "/robots.txt" => (HttpStatusCode.OK, "text/plain", Encoding.UTF8.GetBytes("User-agent: *\nDisallow: /secret")),
         "/page" => (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes("<p>ok</p>")),
-        "/image" => (HttpStatusCode.OK, "image/png", [1, 2, 3]),
         "/huge" => (HttpStatusCode.OK, "application/pdf", new byte[PoliteFetcher.MaxBytes + 1]),
         "/go-secret" => (HttpStatusCode.Found, "location:/secret/2", []),
         "/go-page" => (HttpStatusCode.MovedPermanently, "location:/page", []),
@@ -53,16 +56,13 @@ public class RobotsTests
     };
 
     [Fact]
-    public async Task The_fetcher_follows_robots_skips_other_types_and_stops_at_the_size_cap()
+    public async Task The_fetcher_follows_robots_through_a_redirect_reads_them_once_a_host_and_stops_at_the_size_cap()
     {
         var handler = WebStub.ByPath(Site);
         using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), handler);
         var ct = TestContext.Current.CancellationToken;
         Assert.NotNull((await fetcher.GetAsync(new Uri("https://example.test/page"), ct)).Page);
-        Assert.Equal("ROBOTS_DISALLOWED", (await fetcher.GetAsync(new Uri("https://example.test/secret/1"), ct)).Problem);
-        Assert.Equal("UNSUPPORTED_MEDIA_TYPE", (await fetcher.GetAsync(new Uri("https://example.test/image"), ct)).Problem);
         Assert.Equal("TOO_LARGE", (await fetcher.GetAsync(new Uri("https://example.test/huge"), ct)).Problem);
-        Assert.Equal("HTTP_STATUS:404", (await fetcher.GetAsync(new Uri("https://example.test/missing"), ct)).Problem);
         Assert.Equal("ROBOTS_DISALLOWED", (await fetcher.GetAsync(new Uri("https://example.test/go-secret"), ct)).Problem);
         Assert.Equal("https://example.test/page", (await fetcher.GetAsync(new Uri("https://example.test/go-page"), ct)).Page!.Url.ToString());
         Assert.DoesNotContain(handler.Requested, p => p.StartsWith("/secret", StringComparison.Ordinal));

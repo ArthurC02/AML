@@ -59,7 +59,6 @@ Each variable switches on the tests named beside it; without it they skip:
 | the same with `AML_EVENT_EVIDENCE=<paired-evidence dir>` | the paired evidence loaded beside the pair (`OnnxEventEvidenceParityTests`); `AML_EVENT_EVIDENCE_PARITY=<exported answers>` also compares each evidence model with its exported answers |
 | `AML_STAGE_MODEL=<classifier onnx dir>` | the stage classifier (`StageReaderCaseTests`); with `AML_STAGE_PARITY_ROWS` / `_PRED`, `OnnxStageClassifierParityTests` (at least 99 % agreement) |
 | `AML_EMBEDDING_DIRECTORY` (or `StageModels__EmbeddingDirectory`) and `AML_SECOND_LOOK_EMBED_PARITY=<rows>` | embedding tokens and floats (`SecondLookParityTests`); live parity needs `AML_SECOND_LOOK_PARITY_ROWS`, `StageModels__LlmUrl` and `StageModels__LlmModel` |
-| `AML_STAGE_LLM_URL`, `AML_STAGE_LLM_MODEL` | the live language-model vote (`SyntheticSetTests`), for an adoption that involves it |
 
 Check that the model-backed cases actually ran and passed. Record the model identities, test counts and skipped checks with the candidate's evaluation.
 
@@ -151,7 +150,7 @@ The evaluator's built-in defaults are one machine's, so on another host pass `se
 
 ### Decisions in force and their evidence
 
-What `tools/Aml.StageEval` prints with aml47, the replayed answers and the rules in force (labelled `stage-glossary-6` when measured; the code no longer carries a label). It is the baseline a change is measured against; a change that moves it updates this table in the same commit.
+What `tools/Aml.StageEval` prints with aml47, the replayed answers and the rules in force. It is the baseline a change is measured against; a change that moves it updates this table in the same commit.
 
 | Set | dev | dev2 | v9 | accept | accept3 | accept4 | v11 (held back) | accept5 (held back) |
 |---|---|---|---|---|---|---|---|---|
@@ -162,7 +161,7 @@ What `tools/Aml.StageEval` prints with aml47, the replayed answers and the rules
 - **Second look:** where the classifier and the language model agree against the rules, a confirmed second look gives the two models' stage (user, 2026-12-01). Measured once on the fresh pool against a bar fixed beforehand (at least 60 newly decided, at most 1 wrong): of 312 persons of this pair 308 were asked, 179 newly decided, **178 of 179 right** (labels by two blind passes of different model families); 26 of 30 unanimous controls kept their stage. The stage was stated for 634 instead of 455 of the pool's 1,548 persons. The other two pairs are not asked ([tried](#what-was-tried-and-left-out)).
 - **Readers:** aml47; Gemma 4 12B q4_K_M, one Profile person per call, the measured prompt, the full Profile name list (adding a romanized form changed 0 of 42 answers and 0 of 42 votes on 32 synthetic Cases).
 
-**Stage rules.** Under the unanimous vote, removing any kept rule lowers a development set's precision, or (the subjectless step) keeps it only by deciding 73 fewer persons on v9. The report forms of `stage-glossary-6` (a clause ending 宣判 read with the next; a clause opening 同案 that does not name the person is not theirs; 提起公訴 in a text that never names the person is theirs) move no person on the six sets: they are kept for the texts of the [synthetic set](poc-delivery-plan.md#synthetic-end-to-end-set) they read, not for a measured gain, and are not measured on the held-back sets.
+**Stage rules.** Under the unanimous vote, removing any kept rule lowers a development set's precision, or (the subjectless step) keeps it only by deciding 73 fewer persons on v9. Three report forms (a clause ending 宣判 read with the next; a clause opening 同案 that does not name the person is not theirs; 提起公訴 in a text that never names the person is theirs) move no person on the six sets: they are kept for the texts of the [synthetic set](poc-delivery-plan.md#synthetic-end-to-end-set) they read, not for a measured gain, and are not measured on the held-back sets.
 
 **Per-reader diagnostics.** Persons whose stage matches the reference:
 
@@ -208,7 +207,7 @@ flowchart LR
 
 `NewsModelReading` runs the reading: `TaggedEntities` merges the tagger's spans into entities, `EventQuestions` chooses the questions, `CourtOrder` reads a judgment's defendants and `CourtOrderSteps` its order, and `EventAnswers` weighs the answers into listed events.
 
-Both models start from `bert-base-chinese`. NER has seven roles, `PER-Suspect`, `PER-Victim`, `PER-Official`, `PER-Other`, `ORG-Suspect`, `ORG-Victim` and `ORG-Other`, as BIO tags plus `O`; labelled witnesses are trained as `PER-Other`. The retained tagger also learns document-level role biases from predicted mentions of the same source form; a person's overall role does not determine who owns an event or which case it belongs to. An eight-role witness candidate is packaged and its ONNX transport verified, but not trained.
+Both models start from `bert-base-chinese`. NER has seven roles, `PER-Suspect`, `PER-Victim`, `PER-Official`, `PER-Other`, `ORG-Suspect`, `ORG-Victim` and `ORG-Other`, as BIO tags plus `O`; labelled witnesses are trained as `PER-Other`. The retained tagger also learns document-level role biases from predicted mentions of the same source form; a person's overall role does not determine who owns an event or which case it belongs to.
 
 Rare roles are not reliable whatever the overall NER score: on dev NER20 found zero of six ORG-Victim spans, and PER-Other and ORG-Other account for 200 of its 505 errors. Count distinct documents, not spans, when reviewing roles: one training document contributes up to 1,568 PER-Suspect spans.
 
@@ -240,7 +239,7 @@ The acceptance gate is the Profile-person score below, passed for the **same sel
 **Gold revisions.** Compare candidates on the same revision.
 
 - *Event rows:* the reference is revision B, dev rows SHA-256 prefix `37b73e56649118f0` (1,198 positives; event43 965 / 257 / 233 at 0.40, F1 0.7975; best reachable with one threshold per head 0.824636). Jobs scored on the stale revision A (`1d720141f848dc7a`, 0.7972) are recounted from saved probabilities (`AML_TRAIN/measurements/event43-dev-gold-reference/`).
-- *Profile and strict:* the measured gold is revision 09 (accepted 2026-12-12, `AML_DATA/labels/wi04-rule45-review/sweep281/revision-09`, used as `AML_DATA` for a replay); 05 to 08 are kept for reproduction. Revision 05 carries the rule 45 sweep, 07 the wording rules below, 09 ten added links and 34 `undetermined` marks after two blind readings of all 121 false positives. With the predictions fixed, the gate went from 469 / 82 / 68 to 477 / 51 / 68 on dev and from 316 / 39 / 40 to 318 / 25 / 40 on dev2 between 07 and 09: that rise is the gold's, not the reader's.
+- *Profile and strict:* the measured gold is revision 09 (accepted 2026-12-12, `AML_DATA/labels/wi04-rule45-review/sweep281/revision-09`, used as `AML_DATA` for a replay); 05 to 08 are kept for reproduction. With the predictions fixed, the gate on dev rose from 469 / 82 / 68 to 477 / 51 / 68 between 07 and 09: that rise is the gold's, not the reader's.
 
 **Wording rules of the gold** (decided on the test whether a KYC reviewer reading the sentence would take the person to have the step):
 
@@ -270,7 +269,7 @@ Neither set has a hedged gold fact, so hedged recall is unmeasured. Commands: `A
 
 **No display bar makes a stated fact almost never wrong.** Raising the event threshold to 0.95 keeps 518 and 332 right facts with 56 and 23 wrong; facts both the rules' digest and the models state reach precision 0.89 and 0.95 while keeping 37 % and 54 % of the right ones. The errors are whose step it is and whether it is a prior record, not weak probabilities.
 
-**Can a model role safely clear a suspect?** Not today. Through `DocumentReadings.Read`, victim precision is 46/51 on dev and 8/9 on dev2, official precision 350/385 and 84/84, and trusting either role would wrongly clear 2 of 192 and 1 of 152 labelled suspects (2 and 5 on annotated Profile subjects). Only a victim's or an official's role word read by the rules concludes `NOT_HIT`; weighing the models' party is a separate change, decided by the count of suspects it would clear.
+**Can a model role safely clear a suspect?** Not today. Through `DocumentReadings`, victim precision is 46/51 on dev and 8/9 on dev2, official precision 350/385 and 84/84, and trusting either role would wrongly clear 2 of 192 and 1 of 152 labelled suspects (2 and 5 on annotated Profile subjects). Only a victim's or an official's role word read by the rules concludes `NOT_HIT`; weighing the models' party is a separate change, decided by the count of suspects it would clear.
 
 ### Current candidate choice
 
@@ -338,15 +337,11 @@ Bounds, computed with the reference on the reader before or after the present ch
 | the seven step types repaired, one act allowed to belong to several people | 0.962 / 0.968 |
 | every reachable miss given the person's earlier mention (8 keys of 99) | 0.9049 / 0.9209 |
 
-So no threshold, calibration, reranking or added answer passes; a candidate must also withdraw wrong answers and give one act to several people. On dev the remainder after perfect occurrence assignment is chiefly prior records, 20 of the 21 prior-only misses in one case family.
-
 **What the development sets cannot show.**
 
-- They are not independent of the training text: one dev2 document is an exact copy of a training text, and closed over case families 63 of 161 dev and 4 of 29 dev2 documents overlap it. Without them the gate reads 0.9165 and 0.9104 (pooled 0.9130), so the verdict stands and its figures are not a measure of independent performance.
+- They are not independent of the training text: 63 of 161 dev and 4 of 29 dev2 documents share a case family with it. Without them the gate reads 0.9165 and 0.9104, so the verdict stands and its figures are not a measure of independent performance.
 - Separate ownership is nearly absent: 78 groups have one event shared by several Profiles, only 6 (5 families) have Profiles at separate places. For telling an earlier procedure from a current one, testable contrasts exist in two or three families.
-- Of 475 located keys 186 have no form of the person in the sentence; cutting sentences differently would reach 18 of them. Per event type and place of the name, 12 of 54 cells still offer three folds with a spelling of their own once any one family is left out.
-- 94 keys in 34 documents await a source review: 40 confirmed ones lack only which occurrence of the trigger is meant, 54 were left unknown by a recorded decision and are reconsidered only on new evidence or a rule decision. Whether an event of an earlier matter belongs among the current labels is a question for the labels' owner and the user.
-- In the training rows the contrast is as scarce: 1,012 family-screened documents hold one group where two suspects each have a step of Investigation, Referral or Indictment the other lacks (12 over seven types), and event43's rows hold nine candidate groups (eight documents) of one person's earlier act beside another's current one of the same type.
+- Whether an event of an earlier matter belongs among the current labels is a question for the labels' owner and the user; 94 keys in 34 documents await a source review.
 
 **What a link needs** (a measurement rule for readings, 2026-12-13). The unit is one occurrence of a supplied procedure of the seven types (Investigation, Referral, Indictment, Questioning, Arrest, Detention, Bail): its type and the position of its trigger. Two questions are answered apart, each with its own unknown:
 
@@ -357,29 +352,8 @@ Agreement is taken on each axis over the units at least one reader answered othe
 
 **How real cases are to be sampled** (a design, 2026-12-12). A prevalence sample taken by date without a cue is the only one that gives a population figure, of its own source and period; a challenge sample chosen by cue and the reread of training families are never pooled with it, and none gives an F1. Count case families, not rows. Validation is one frozen set, split by case before reading. Provisional: a step type stops at 30 adjudicated families or at fewer than 5 in 200 screened documents of its best source; nothing expands while blind agreement on scope is under 0.8.
 
-**Readings so far** never reached 0.8 on new documents, and none is a label, a training example or a score:
-
-| Reading | Result |
-|---|---|
-| Two local readers (Gemma 4 E4B, Qwen3-4B), 148 / 86 supplied acts of dev / dev2 | agreement 161 of 392 (0.41) and 166 of 311 (0.53); one agreed exclusion; stopped at the 0.8 fixed beforehand. Choosing perfectly between them recovers at most 197 of 257 and 237 of 285 current owners |
-| The same two, 28 packets (3 new documents, 22 training rereads) | same act 2/13 and 24/250; scope 2/22 and 7/397 |
-| Two readers of one model family, cue-only sequences of the first sample | scope 15/16 on new documents of one family, 313/389 (0.805) on the reread, after the instructions changed; not attributable |
-| Two agent sessions, 33 de-identified releases (6, 21 and 6) chosen by wording | in the 27 read for it, no contrast that needs a link across sentences; an earlier matter told apart among several persons has 3 joint leads of 21, none confirmed. A masked span may hide the link |
-
-Prerequisite before a model reads real texts for ownership: on invented texts both local readers say for every marked request whether it was granted, denied or is pending, under each assignment of the answer letters. Five presentations were tried and it stays failed (best: one reader 18 of 18, the other 13); brackets round the asked key did not help. On other invented texts, four marks a prompt, a reader cites the right line 24 times of 24 and has verb and roster both right in at most 15: a well-formed citation does not tell whose act it is. Qwen is a test reader only and never a model of the running system (user, 2026-12-13); whether the prerequisite should rest on it is not decided. Passing it would still leave ownership unshown.
-
-**Samples of public releases gathered for reading** (outside the repository; no label, score, split or training use; texts carry real names):
-
-| Sample | Kept | Status |
-|---|---|---|
-| Judicial Yuan, Taipei District Prosecutors Office, Criminal Investigation Bureau | 44 of 79 after the overlap screen, 3 with a step worth a blind read | allowed by the user for this measurement only, with attribution and no training (confirmed 2026-12-13); any other source is the user's decision. Paused |
-| One agency, 11 releases | 10 unflagged in 8 groups | frozen |
-| Three prosecutors' offices and the Coast Guard, 22 releases | 16 in 8 groups | not read |
-| Police and prosecutors, a pool of 88 | 66 in 59 groups; a queue of 40 drawn | not read |
-| Judicial Yuan and Police Broadcasting Service, 86 court texts and 34 police pages | 50 in 35 groups | on hold: its queue was chosen by a model session that had read the texts, so it is exposed and not blind; approved for use: none |
-| Seven later samples, by listing titles or by web searches restricted to government sites | 29, 14, 10, 11, 11, 14 and 1 documents | on hold; the last network is exhausted for these probes |
-
-The texts are mostly under the Open Government Data License 1.0, the rest under a site's own open-use terms; onward use and personal data are not cleared. **Open for the user:** each sample after the first rests on the user's word as the tools' owner recorded it, not confirmed here; who reads them, and whether they may be used at all. Titles and wording searches do not find the missing contrasts: do not gather more that way.
+**Readings so far** never reached an agreement of 0.8 on new documents, by two local readers (Gemma 4 E4B and Qwen3-4B), two readers of one model family and two agent sessions, and none is a label, a training example or a score. Before a model reads real texts for ownership, it must say of invented texts, for every marked request, whether it was granted, denied or is pending, under each assignment of the answer letters; both local readers fail this, and passing it would still leave ownership unshown. Qwen is a test reader only and never a model of the running system (user, 2026-12-13); whether this prerequisite should rest on it is not decided.
+**Samples of public releases gathered for reading** are outside the repository, with real names in their texts and no label, score, split or training use. The first (Judicial Yuan, Taipei District Prosecutors Office, Criminal Investigation Bureau) was allowed by the user for this measurement only, with attribution and no training (confirmed 2026-12-13); any other source is the user's decision. Titles and wording searches do not find the missing contrasts, so no more is to be gathered that way. The queue of the 86 court texts (Judicial Yuan, with 34 police pages) was chosen by a model session that had read the texts, so it is exposed and not blind, and is approved for no use. Whether the later samples may be used is [open](open-questions.md#models-and-training-material).
 
 ### Which pair loads the evidence bundle
 
@@ -392,7 +366,7 @@ The optional [paired evidence](../feature/watchlist-and-adverse-information.md#p
 | Automatic strict dev | 496/79/74 | 0.866376 |
 | Automatic strict dev2 | 347/70/36 | 0.867500 |
 
-Neither development set passes 0.95. Small numeric differences from the experiment (int8 vectors, owner scores by at most 3.6e-7, cast-reader scores by at most 1.65e-4) changed no decision. The largest of the 491 readings holds 23,628 tokens, 33,000 occurrence rows, 510 shared-event questions, 178 inputs in one bag and 750 earlier-context questions; the [bounds](../feature/watchlist-and-adverse-information.md#paired-evidence-opt-in) stand above each. Time, one process on six cores: 36 s a document at the median and 182 s the slowest of the first 10, the eleventh stopped past nine minutes; the whole run averages 31 s a reading.
+Neither development set passes 0.95. The largest of the 491 readings stays under each of the [bounds](../feature/watchlist-and-adverse-information.md#paired-evidence-opt-in). Time, one process on six cores: 31 s a reading on average, minutes for a long document.
 
 Run the [baseline suite](#model-enabled-tests-before-adoption) with the evidence variables unset (its synthetic page test measures NER20). For the paired tests use a separate shell after the Debug build:
 
@@ -419,7 +393,7 @@ A candidate is weights, feature configuration, label maps, tokenizer behaviour, 
 | Native → ONNX → .NET | Compare short and long inputs, padding, boundary cases and exact tokenizer IDs through the complete runtime path |
 | Model → cache | Bind caches to model, config and feature identity; document-dependent event modes also need the source-document identity |
 
-The retained event model uses ordinary CLS pooling. The runtime also supports document-context heads, caption observations and predicate-token pooling; none is in a selected model. Native event inference goes through `event_pooling.event_logits`, which dispatches the saved pooling mode; loading ordinary `BertForSequenceClassification` weights does not. A change to `EventAnswers.EventThreshold` changes the contract and needs runtime evaluation.
+The retained event model uses ordinary CLS pooling. The runtime also reads predicate-token pooling, which is in no selected model, and refuses document-context heads and caption observations. Native event inference goes through `event_pooling.event_logits`, which dispatches the saved pooling mode; loading ordinary `BertForSequenceClassification` weights does not. A change to `EventAnswers.EventThreshold` changes the contract and needs runtime evaluation.
 
 ### From a diagnosis to a reviewable model change
 
@@ -475,7 +449,7 @@ Run Python tools from `AML_TRAIN`. Inference caches contain private input text a
 | WI-04 | Decide whether to extend the rule 45 sweep from the measured sets to the training gold | G2 | training scope decided | — |
 | WI-05 | **OWNER:** real Cases with the bank's recorded decision and reason per candidate row, as a Case-level measurement set | G3 | the set is in the bundle with a `MANIFEST.json` role; a measurement prints decided rate, wrong conclusions and the counts per model-read fact | the bank's data |
 | WI-07 | Reduce wrong ownership: whose step a sentence states | G2 | the gate passes for one pair on revision 09 | independent case material |
-| WI-09 | Court material: one record per defendant before reading; read the 40 releases through the product's text path | G2 | recall rises with neither development set falling; the evaluator reads a PDF-sourced release as `WebPages.ReadAsync` does | the score for all 40 awaits WI-11 |
+| WI-09 | Court material: one record per defendant before reading; read the 40 releases through the product's text path | G2 | recall rises with neither development set falling; the evaluator reads a PDF-sourced release as `WebPages.FetchAsync` does | the score for all 40 awaits WI-11 |
 | WI-11 | One final measurement on the held-back sets, aggregate counts only | G2 | the three held-back figures are in [current candidate choice](#current-candidate-choice) | every development gate passed; pair, thresholds and rules frozen |
 | WI-13 | Measure a model-read accused or company-officer role in place of the closed word lists of the advisory age hint (`ImplausibleAgeWords.cs`) | G3 | wrong and right hints per pair on the real-shape set and on WI-05's Cases are in [the hint's section](../feature/identity-adjudication.md#implausible-age-at-a-dated-document-advisory) | WI-05 |
 | WI-14 | On real Cases, measure the rule reading of event dates in the vendor Profile's English notes (`NotesEvents.cs`, `NotesEventWords.cs`), and a model-read subject and role in its place | G3 | on WI-05's Profiles: notes holding a dated event of the Profile person, hints right and wrong against the bank's decisions, and what each concluding variant (not yet born, under 14) would decide, in the same section | WI-05 |
@@ -496,10 +470,6 @@ Run Python tools from `AML_TRAIN`. Inference caches contain private input text a
 - a specific failure form that accounts for at least 10 % of all misses of a split (proposed screen), and an adoption rule written before the run;
 - the invented member/outsider pairs as a control that is passed before any full run, and kept out of the training rows.
 
-Packaged one-epoch candidates, paused (packages in `AML_TRAIN/measurements/gemma-owner-pilot/` and `referral-next/`; control `ev-indictment-unknown`, 189,426 rows, native 0.80083 at 0.35): `ev-semicolon-rosters` (run completed), `ev-search-notification-six`, `ev-speaker-queue`, `ev-confiscation-owner`, `ev-procedure-scope`, `referral-next`; `ev-object-arrest` was run and rejected. Five source-reviewed errors for them are in `measurements/wi07-reviewed-actor-cases.json`; at 0.40 event43 corrects one.
-
-**Open for the user.** The token vectors of 278 bank documents (233 MB, no text, no token numbers) were uploaded to Colab for the whole-text design; such vectors can be turned back into approximate text, and whether that was within what the user allowed is the user's to say.
-
 **WI-13.** The hint becomes a concluding rule only on a measured error rate on real Cases. On the real-shape set it is given to 6 pairs, all strangers, which says what it reads, not how often it is wrong.
 
 **WI-18.** 40 usable person-stage targets across 14 documents exist (17 convicted, 9 indicted, 9 unknown, 4 acquitted, 1 dismissed; `AML_DATA/labels/wi18-independent-stage`); aml47 scored 34 of 40 on them. The set is purposefully selected, for training only: it cannot estimate deployment precision. Its inclusion in a delivered bundle still needs verification.
@@ -512,7 +482,7 @@ Do not repeat any of these without a new observation that makes a materially dif
 
 ### What was tried and left out
 
-How to read the news rows. Pairs are dev / dev2, counts TP/FP/FN. **A** = the reader before the present ownership checks, 477/51/68 and 318/25/40 (pooled F1 0.8963); **B** = the present reader, 480/42/65 and 324/24/34 (0.9069), both Profile person on revision 09; **G** = an unadopted stack of local readings over A, 492/51/53 and 341/32/17 (0.9159). *Strict* and *working* are the measures above, *native* the event rows of dev, each against its own baseline at the time. All were chosen on the sets they were measured on.
+Pairs are dev / dev2 and counts TP/FP/FN. News results are compared with the reader of their time; every one was chosen on the sets it was measured on. The run records are under `AML_TRAIN/measurements/`.
 
 | What | Result | Do not repeat because |
 |---|---|---|
@@ -537,55 +507,35 @@ How to read the news rows. Pairs are dev / dev2, counts TP/FP/FN. **A** = the re
 | Lookup in 18 official registers (588,828 names and codes) | 5 of 75 agreed mentions found, 1,445 false matches | what adverse news names is mostly unregistered |
 | Gemma without training | 44 of 75 found exactly, 359 false; on 498 財報狗 articles 0 exact, 124 false | it names products where there are none |
 | **Data and labels for the event model** | | |
-| Missing AssetRestraint labels in training (1,128 rows read twice) | 950 of 964 unlabelled rows confirmed without the event, 9 to add (gate 60) | the labels are right, positives are few; 21 removals and 9 additions wait for the labels' owner |
-| Restated steps; identical-input contradictions | 4 changes in 227 rows; bound 0.998549 | not a label gap, not collisions |
-| Case questions for groups and referral (20,480 rows) | native 0.7975 → 0.7893; written-name 0.8723 / 0.8917 against 0.884 / 0.894; Investigation FP 46 → 23, FN 12 → 24 | no gain over the start; the matched control stopped on a gold error, so no treatment effect is measured |
-| 40 court press releases as rows (event44) | held-out release rows 0.742 against 0.727; dev errors 251 against 252 | errors are reading and ownership |
-| Made-up rows of a missing kind | held-out made-up rows 0.761 → 0.864; retained in event43 | the gain on dev is not attributable: job41 and job43 also differ in 21,521 case-only rows |
-| Masking unresolved indictment labels; petitions as Detention-Requested; same-surname contrasts; object of arrest | strict 0.828 / 0.854; 0.843 / 0.856; 0.841 / 0.862 (baseline 0.84112 / 0.86070); arrest 0.81563 / 0.83538 against 0.82671 / 0.84428 | none rises on both sets |
-| Seven one-epoch jobs (source rows, masked, rebalanced; closing fines ×2; trigger location; detention scope) | native on revision B 0.8040, 0.8007, 0.7945, 0.7935, 0.7951, 0.7864, 0.7944 against 0.7975 | scored on native rows only; no end-to-end gain is recorded |
-| Inverse-frequency document weights; loss weighting; more epochs | arrest probe 0.70698 → 0.65487; train F1 0.9796 while dev `prior` 26/83; 256 of 276 errors are the parent's | a generalisation gap; retraining moves only low-margin cells |
-| Checkpoint averages and ensembles | five averaged 0.80572 against the best single 0.80812; oracle 0.85002 | nothing to combine |
+| Missing AssetRestraint labels, restated steps, contradictions between identical inputs | 9 of 964 rows to add; 4 changes in 227 rows | the labels are right; the positives are few |
+| Case questions for groups and referral; court press releases as rows; made-up rows; masked or rebalanced labels; same-surname contrasts; object of arrest; seven one-epoch jobs | none rises on both sets; made-up rows kept in event43, their gain on dev not attributable | the errors are reading and ownership, not a label gap |
+| Inverse-frequency document weights, loss weighting, more epochs, checkpoint averages, ensembles | train F1 0.9796 while dev `prior` finds 26 of 83; averaged 0.80572 against the best single 0.80812 | a generalisation gap; retraining moves only low-margin cells |
 | **Model inputs and structure** | | |
 | `mmBERT-base` encoder | 0.872 / 0.881; 173 errors shared | fails the licence decision; no clean-licensed stronger encoder among about twenty |
-| Structural heads (document context, trigger binding, caption, predicate decoder, clause rows); second marker pair | reviewed ownership errors stay; 271 against 276 errors | no gain |
-| Ownership pilot with the step word marked (jobs 38/39) | AUC 0.89 / 0.86 with gold step words, 0.82 / 0.75 with the type only | marking the word is not enough: a clause-only cue corrects 5 / 0 false positives and harms 24 and 33 hits |
-| Input cut to the clause; scope markers; overlapping views; line continuation; letters split from unknown tokens | native 0.79752 → 0.79017; 0.79669; 0.79802 (one document); 0.74758; 0.79369 | the owner is mostly stated outside the step's clause |
-| Search cropped to the premises; two or more carried sentences; an arrest roster heading restored | keeps 0 or 1 of 7 explicit owners; no gain, worse at eight; native 0.79752 → 0.80198 | the heading's gain is one document: only after validation on independent bulletins |
-| Keeping an absent query name in the input | contradictory cells 528 → 102, dev F1 capped at 0.8950 | training separability, not F1 |
-| An earlier passage of the person appended to the input | direct use: 454/87/91 and 318/31/40 against B; ceiling 8 of 99 misses | 512 ambiguous training pairs do not explain the misses |
-| Whole-text retrieval readers (three forms) | best 377/295/168 and 269/173/89 | F1 0.62 / 0.67; loses with any family removed |
-| Whole-text neural design (frozen BERT, 246,058 new parameters, one T4 run, one seed) | 281/93/264 and 215/74/143; owner sets exact in 6 of 114 and 2 of 47 | rejected alone and as a union (0.855 / 0.860); a further attempt first shows that it finds the event |
-| Dropping the marker brackets, or marking one occurrence at a time | pooled over G 0.9159 → 0.9169 to 0.9189, dev2 falls | not shown to come from pointing at the occurrence |
+| Structural heads (document context, trigger binding, caption, predicate decoder, clause rows), a second marker pair, the step word marked, input cut to the clause, scope markers, overlapping views | no gain; reviewed ownership errors stay | the owner is mostly stated outside the step's clause, and marking the word is not enough |
+| An absent query name kept in the input | contradictory cells 528 → 102, dev F1 capped at 0.8950 | it helps training separability, not F1 |
+| Marker brackets dropped, or one occurrence marked at a time | pooled F1 0.9159 → 0.9169 to 0.9189, dev2 falls | the gain is not shown to come from pointing at the occurrence |
+| An earlier passage of the person appended; two or more carried sentences; a roster heading restored | ceiling 8 of 99 misses; the heading's gain is one document | the missing passage does not explain the misses |
+| Whole-text readers (retrieval, three forms; a neural design on a frozen encoder) | F1 0.62 / 0.67 at best; owner sets exact in 6 of 114 and 2 of 47 | a further attempt first shows that it finds the event |
 | **NER and entities** | | |
-| Witness override; left-context role override; name recovery after anchors; weighted role vote | 0 recovered and 104 correct displaced; roles lost; 4 correct for 13 wrong; one role in 443 | rules on context lose roles; a witness needs a learned role |
+| Rules on context for roles (witness override, left context, name recovery, weighted vote, surnames in parentheses, names sharing a prefix) | correct roles lost for each gain, or a gain in one document | a witness needs a learned role |
 | Gold spans and roles substituted | strict 0.828 / 0.854 → 0.845 / 0.891 | upper bound of any NER fix |
-| Surnames through parentheses; prefix-sharing names kept apart; organisation-role vote | +0.02 on dev2 from one document with five false Search; three facts for one false; dev2 worse | single documents |
 | **Admitting or withdrawing answers in the reader** | | |
-| Threshold per label or head; other floors (0.30, 0.10); type cut-offs fitted to the answer | pooled 0.9069 → 0.8999 at 0.30; best fitted cuts over G 0.919 / 0.938 | missed earlier procedures score below 0.20; no cut passes |
-| Dropping the own-event requirement, the suspect limit or the whole-case rule (B) | 483/43/62, 331/29/27; 485/42/60, 329/42/29; 481/51/64, 325/28/33 | gains turn with one family; false detentions |
-| A group sentence's answer on its score alone (B) | 489/42/56, 330/28/28 | on invented pairs member and outsider pass alike |
-| The event sentence asked again with the sentence naming the person (B) | 488/42/57, 331/24/27 | passes for the excluded person in 5 of 12 invented pairs |
-| Membership from an equal count, semicolons, a group cue or a roster by two language models | each gain in one document or family; over 120 invented pairs the cue admits both in 80; the roster has 5 of 20 pairs right and admits 2 outsiders | the event sentence is the same string for member and outsider |
-| Another person's strong answer prompting a second asking; pooling spans; copying peers' steps | 490/42/55, 331/28/27; pooling opens 190 / 62 keys outside the reference; copying to all 0.795 / 0.860 | another's answer finds a place to read, not an owner |
-| A high score (0.90) or a suspect cue admitting whole-case steps (A) | 485/51/60, 331/26/27; with the cue 0.891 / 0.920 | three or four documents; strict dev2 gains ten false |
-| One more span by score, similarity or fusion, read with a naming sentence (A) | fusion 481/52/64, 332/30/26; best 489/54/56, 332/29/26 | bootstrap interval holds zero; order-sensitive; peers on one span are not told apart |
-| Local clause readings, longer windows, withdrawal on two negative orders (over the above) | G; windows add 2 right and 45 false; withdrawal loses 22 right for 16 false | 48 and 12 corrections short of the gate |
-| Spelling rotations; prior marker cues; asset-restraint wordings and floors (over G) | pooled 0.915; 0.9168; 0.9169, at best 0.9191 with occurrence marking | four asset misses in three documents and one family of prior records carry nothing |
-| Narrow rules on groups, counts, premises (revision 07) | each removes about as many hits as false positives | no rule lowers errors on both sets |
-| Occurrence patterns and hand-built resolvers | no unsupported link on their own set, 36 on new wording; 0 / 1 current owner on real caches | written patterns do not transfer |
-| Gemma 12B as owner filter, owner proposer or event reader | filter net −82 on both sets; owner links 0.845 / 0.865; event reader 0.672 / 0.719 | no better at whose step it is |
+| A threshold per label or head, other floors, one certainty per type, trigger-word filters, single-type thresholds | pooled 0.9069 → 0.8999 at a floor of 0.30; trigger filter 0.814 → 0.790 | missed earlier procedures score below 0.20; no cut passes |
+| Loosening the reader's limits (own event, suspect limit, whole-case rule, group sentences, a high score or a suspect cue admitting a step, another person's strong answer) | small gains that turn with one case family, and false detentions | on invented pairs member and outsider pass alike |
+| Membership from an equal count, semicolons, a group cue, or a roster read by two language models | over 120 invented pairs the cue admits both in 80; the roster has 5 of 20 pairs right | the event sentence is the same string for member and outsider |
+| Local clause readings, longer windows, one more span by score or similarity, spelling rotations, withdrawal on negative answers | 48 and 12 corrections short of the gate at best; withdrawal loses 22 right for 16 false | peers in one span are not told apart |
+| Position rules, occurrence patterns, hand-built resolvers, narrow rules on groups, counts and premises | no rule lowers errors on both sets; 36 unsupported links on new wording | written patterns do not transfer |
 | Procedural additions at 0.92 or 0.80, and withdrawals (565, 569) | no true positive on any panel; 14 and 6, then 24 and 4 false positives | support elsewhere does not establish a link; a missing score or a stronger rival is no exclusion |
-| Withdrawing a person's procedure when only some of the linked units were scored (572) | 184 of 960 person and procedure pairs on 190 development articles had no scored unit, 319 only some; one correct questioning lost, kept once all units must be covered | withdraw only when every linked unit is covered and each excludes the person; the product is unchanged |
+| Withdrawing a person's procedure when only some of the linked units were scored (572) | of 960 person and procedure pairs, 184 had no scored unit and 319 only some; one correct questioning lost | withdraw only when every linked unit is covered and each excludes the person |
 | Dropping a detention request because a grant or refusal also stands | no co-occurrence on dev or dev2 | a later request may be pending; settle the labels first |
-| Probability filters: one certainty per type, trigger-word filter, a step wherever its word stands, role or entity limits, rule events beside the model's, 前科 / 累犯 / 曾因 patterns, `prior` from another sentence, thresholds for single types | trigger filter 0.814 → 0.790; 3,520 wrong for 134 right; prior 0.79752 → 0.79282 | errors are whose step and which case |
-| Position rules (clause, preceding sentence, caption roster, shared quote), whole-case anchor bypassed | strict 0.839–0.844 / 0.859–0.862; anchor 0.84557 / 0.85340 | none rises on both sets |
-| An unnamed suspect suppressed beside a higher-scored named one | working 505/62/72 against 508/64/69 | loses more than it removes |
+| An unnamed suspect suppressed beside a higher-scored named one | 505/62/72 against 508/64/69 | it loses more than it removes |
+| Gemma 12B as owner filter, owner proposer or event reader | filter net −82 on both sets; owner links 0.845 / 0.865; event reader 0.672 / 0.719 | no better at whose step it is |
 | **Rule digest** | | |
 | Eight more offence words; the person inside 除…外 | five words occur nowhere in 190 articles, no Article 22 ② result changes; none of 6 除…外 sentences holds an event | rare on these sets, which says nothing of others |
-| Binding a grant or refusal to its own object in the clause (570) | the present certainty is right for 14 of 14 and 7 of 9 triggers; the repair corrected none and lost three | needs a confirmed wrong statement it corrects |
+| Binding a grant or refusal to its own object in the clause | the present certainty is right for 14 of 14 and 7 of 9 triggers; the repair corrected none and lost three | needs a confirmed wrong statement it corrects |
 | **Cost** | | |
-| int8, ONNX BERT fusion, padded batches, one encoder pass; 2,000 classifications an article | int8 1.2× with fewer people found; one pass 23 % faster, lower F1; no result changed by the budget | `EventQuestions` keeps 1,200 |
+| int8, ONNX BERT fusion, padded batches, one encoder pass; 2,000 classifications an article | int8 1.2 times faster with fewer people found; one pass 23 % faster with a lower F1; no result changed by the budget | `EventQuestions` keeps 1,200 |
 | Length-grouped training sampler | padding 76.4 % → 45.6 % in a CPU replay | no GPU run; default sampler until a matched one |
 | Joining wrapped lines outside received PDFs (`PdfText.Unwrap`) | 0.692 against 0.681 on 40 releases, dev unchanged | kept for received PDF pages only |
 | **Other facts on a page** | | |

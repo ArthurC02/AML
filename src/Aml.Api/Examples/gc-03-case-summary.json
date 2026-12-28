@@ -12,7 +12,6 @@
   "alerts": [
     {
       "alertNumber": 1,
-      "profileId": "90000031",
       "profileKey": "DJ:90000031",
       "profileName": "王大明",
       "pairResult": "REVIEW",

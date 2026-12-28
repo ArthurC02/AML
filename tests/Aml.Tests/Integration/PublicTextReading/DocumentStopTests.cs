@@ -29,7 +29,7 @@ public sealed class DocumentStopTests : IDisposable
     {
         await using var c = await db.Db.OpenAsync(ct);
         var documents = await c.QueryAsync<string>("SELECT document_id || '|' || status || '|' || requested_at || '|' || IFNULL(job_id, '') || '|' || IFNULL(batch_id, '') || '|' || transient || '|' || IFNULL(fetched_at, '') FROM document ORDER BY document_id");
-        var jobs = await c.QueryAsync<string>("SELECT job_id || '|' || batch_id || '|' || idempotency_key || '|' || status || '|' || payload || '|' || priority || '|' || " +
+        var jobs = await c.QueryAsync<string>("SELECT job_id || '|' || batch_id || '|' || idempotency_key || '|' || status || '|' || payload || '|' || " +
             "attempt_count || '|' || created_at || '|' || next_attempt_at || '|' || IFNULL(case_id, '') FROM job WHERE job_type = 'FETCH_PAGE' ORDER BY job_id");
         return [.. documents, .. jobs];
     }
@@ -129,18 +129,15 @@ public sealed class DocumentStopTests : IDisposable
         var (stopped, uninterrupted) = (await ReadLongAgoAsync(_stopped, ct), await ReadLongAgoAsync(_uninterrupted, ct));
 
         await StopBeforeAsync(_stopped, "DELETE ON document", ct);
-        await Assert.ThrowsAsync<SqliteException>(() => RemoveAsync(stopped, ct));
+        await Assert.ThrowsAsync<SqliteException>(() => stopped.RunBoundAsync(ct));
         var half = await StateAsync(_stopped, ct);
         await RestartAsync(_stopped, ct);
-        await RemoveAsync(stopped, ct);
-        await RemoveAsync(uninterrupted, ct);
+        await stopped.RunBoundAsync(ct);
+        await uninterrupted.RunBoundAsync(ct);
 
         Assert.Equal([$"{DocumentId}|READ"], half.Select(s => string.Join('|', s.Split('|')[..2])));
-        var removed = await StateAsync(_uninterrupted, ct);
-        Assert.Equal(2, removed.Length);
-        Assert.Equal(removed, await StateAsync(_stopped, ct));
-        await RemoveAsync(stopped, ct);
-        Assert.Equal(removed, await StateAsync(_stopped, ct));
+        Assert.Empty(await StateAsync(_uninterrupted, ct));
+        Assert.Empty(await StateAsync(_stopped, ct));
         Assert.Equal(DocumentStatus.Pending, (await stopped.SubmitOneAsync(Url, transient: true, ct)).Status);
         Assert.Equal(DocumentStatus.Pending, (await uninterrupted.SubmitOneAsync(Url, transient: true, ct)).Status);
         Assert.Equal(await StateAsync(_uninterrupted, ct), await StateAsync(_stopped, ct));
@@ -154,6 +151,4 @@ public sealed class DocumentStopTests : IDisposable
         clock.Advance(DocumentReceiver.TransientFor);
         return documents;
     }
-
-    private static Task<IReadOnlyList<DocumentReceipt>> RemoveAsync(LocalDocuments documents, CancellationToken ct) => documents.SubmitAsync(["https://news.example.test/a/2"], transient: false, ct);
 }

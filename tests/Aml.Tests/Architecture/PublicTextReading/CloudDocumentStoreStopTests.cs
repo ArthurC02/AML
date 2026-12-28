@@ -75,7 +75,7 @@ public sealed class CloudDocumentStoreStopTests : IDisposable
     private static async Task SettleAsync(CloudDocumentWorld world, Step step)
     {
         if (step == Step.Bound) await RunAsync(world, step);
-        await world.Store.SweepAsync(new(world.Clock.GetUtcNow(), DateTimeOffset.MinValue, DateTimeOffset.MinValue), "", Ct);
+        await world.Store.SweepAsync(new(world.Clock.GetUtcNow(), DateTimeOffset.MinValue), "", Ct);
         await world.DeliverAsync(Ct);
     }
 

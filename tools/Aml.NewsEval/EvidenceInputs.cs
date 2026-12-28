@@ -7,9 +7,8 @@ internal sealed class EvidenceInputs(INewsModel reader) : INewsModel, IEventEvid
     private int tags, pairs, vectors, earlier, participants, previous, owners, additions, subjects, casts;
 
     public string Version => reader.Version;
-    public Func<string, string, bool>? EventInputFits => reader.EventInputFits;
+    public bool EventInputFits(string form, string sentence) => reader.EventInputFits(form, sentence);
     public IEventEvidenceModels EventEvidence => this;
-    string IEventEvidenceModels.Version => evidence.Version;
     public int Classification => evidence.Classification;
     public int Separator => evidence.Separator;
     public int Unknown => evidence.Unknown;
@@ -22,10 +21,10 @@ internal sealed class EvidenceInputs(INewsModel reader) : INewsModel, IEventEvid
         return reader.Tag(text);
     }
 
-    public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs)
+    public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs)
     {
         this.pairs += pairs.Count;
-        return reader.Events(text, pairs);
+        return reader.Events(pairs);
     }
 
     public TokenVectors Vectors(string text)

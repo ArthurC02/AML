@@ -1,12 +1,12 @@
 using System.Net;
 using System.Text;
 using Aml.Core.PublicTextReading.Documents;
-using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.PublicTextReading.Persistence;
 using Aml.Infra.PublicTextReading.Web;
 using Aml.Infra.PublicTextReading.Web.Fetch;
 using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
+using Aml.Services.Ports;
 using Dapper;
 
 namespace Aml.Tests;
@@ -34,13 +34,13 @@ public abstract class FetchedPagesTestBase : ServiceTestBase
     protected void Serve(string url, HttpStatusCode status, string html) => _web[url] = (status, "text/html", Encoding.UTF8.GetBytes(html));
 
     protected LocalDocuments Documents(params IStageReader[] stageReaders) =>
-        new(_documents, (url, ct) => WebPages.ReadAsync(_fetcher, url, ct), _clock, stageReaders: stageReaders);
+        new(_documents, new WebPages(_fetcher).FetchAsync, _clock, stageReaders: stageReaders);
 
     protected LocalDocuments Judged(IPageJudge judge) =>
-        new(_documents, (url, ct) => WebPages.ReadAsync(_fetcher, url, ct), _clock, pageJudge: judge,
+        new(_documents, new WebPages(_fetcher).FetchAsync, _clock, pageJudge: judge,
             observeJudgment: page => _judgments.Add((page.DocumentId, page.PiecesAsked, page.Judgment.Status)));
 
-    protected CaseAnalysisJob Analyses() => new(_caseService, new Aml.Infra.Cases.Txt.TxtCaseReader());
+    protected CaseAnalysisJob Analyses() => TestCases.AnalysisJob(_db, _caseService);
 
     protected JobDispatcher Worker(LocalDocuments documents, int maxAttempts = 3) =>
         new(_jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock, Analyses(), documents.Fetcher);
@@ -66,11 +66,4 @@ public sealed class RecordingPageJudge(PageJudgeAnswer? answer, Action<TimeSpan>
         onCall?.Invoke(timeout);
         return Task.FromResult(answer);
     }
-}
-
-public sealed class FixedStageReader(string name, LegalStage? stage) : IStageReader
-{
-    public string Name => name;
-
-    public StageAnswer? Read(string text, IReadOnlyList<string> names) => stage is { } s ? new StageAnswer(s) : null;
 }

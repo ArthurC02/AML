@@ -1,6 +1,7 @@
 using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.IdentityAdjudication.PairEvidence.Notes;
 using Aml.Core.IdentityAdjudication.PairEvidence.PairDates;
+using Aml.Core.IdentityAdjudication.PairEvidence.Parameters;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Ages;
@@ -14,17 +15,17 @@ public static class HardConflictGate
 {
     public static IReadOnlySet<string> ValidatedReasonCodes => IdentityBases.ValidatedGateRules;
 
-    public static bool SourceQualityConcern(SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence = null, string? rule = null) =>
+    internal static bool SourceQualityConcern(SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence, string rule) =>
         (rule switch
         {
-            ReasonCodes.FullDobConflict or ReasonCodes.DobConflict => EvidenceBuilder.ProfileDatesScattered(p),
-            ReasonCodes.DeathBeforeCustomerBirth => DeathFlagContradictsDate(p) || EvidenceBuilder.ProfileDatesScattered(p),
+            ReasonCodes.FullDobConflict or ReasonCodes.DobConflict => BirthDateComparison.AreScattered(p),
+            ReasonCodes.DeathBeforeCustomerBirth => DeathFlagContradictsDate(p) || BirthDateComparison.AreScattered(p),
             ReasonCodes.GenderConflict or ReasonCodes.NationalIdConflict => false,
             _ => SuspectRoleDate(p),
         })
         || SharedSourceQualityConcern(p, evidence);
 
-    internal static bool SharedSourceQualityConcern(SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence) =>
+    internal static bool SharedSourceQualityConcern(SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence) =>
         SuspectSourceRecord(p) || HasStrongSupport(evidence);
 
     internal static bool SuspectSourceRecord(SourceProfile p) =>
@@ -33,8 +34,8 @@ public static class HardConflictGate
     private static bool PutsRecordInDoubt(Finding finding) =>
         finding.Code == Findings.Unparseable && finding.Place is not (FieldLabels.Gender or FieldLabels.IdentificationNumber);
 
-    internal static bool HasStrongSupport(IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence) =>
-        evidence?.Values.Any(v => v.IsSupport && v.Strength >= Strength.High) ?? false;
+    internal static bool HasStrongSupport(IReadOnlyDictionary<EvidenceGroup, Evidence> evidence) =>
+        evidence.Values.Any(v => v.IsSupport && v.Strength >= Strength.High);
 
     internal static bool SuspectDeathDate(SourceProfile p) =>
         RealDates.SuspectDeathChronology(p) || p.Findings.Contains(Finding.DeathDatesDiffer);
@@ -44,17 +45,17 @@ public static class HardConflictGate
     private static bool SuspectRoleDate(SourceProfile p) => p.Roles.Any(r => r.From is { } from && IsSuspectRoleDate(p, r, from));
 
     private static bool IsSuspectRoleDate(SourceProfile p, ProfileRole role, PartialDate from) =>
-        !SourceValues.IsOrganization(role.Organization)
+        !SourceValues.HasValue(role.Organization)
         || from.Precision == DatePrecision.Year
-        || p.DatesOfBirth.Any(d => d.MaxAgeAt(from) < TemporalConsistency.MinimumRoleAge);
+        || p.DatesOfBirth.Any(d => d.MaxAgeAt(from) < IdentityParameters.MinimumRoleAge);
 
-    internal static string? Check(CandidatePair pair, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence)
+    internal static string? Check(CandidatePair pair, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence)
     {
         var (s, p) = (pair.Subject, pair.Profile);
         var idConflict = pair.Ids.Conflict ? ReasonCodes.NationalIdConflict : null;
         if (s.DateOfBirth is not { } dob) return GenderConflict(pair) ?? idConflict;
-        if (!s.IsEntity && p.IsPersonRecord && p.DateOfDeath is { } death
-            && RealDates.Before(death, dob) && death.IsMoreThanYearsApart(dob, EvidenceBuilder.DobToleranceYears))
+        if (!s.IsEntity && p.DateOfDeath is { } death
+            && death.IsBefore(dob) && death.IsMoreThanYearsApart(dob, IdentityParameters.DobToleranceYears))
             return ReasonCodes.DeathBeforeCustomerBirth;
         var role = TemporalConsistency.RoleConflict(dob, p);
         if (role == ReasonCodes.ImpossibleAgeAtReportedEvent) return role;
@@ -71,36 +72,33 @@ public static class HardConflictGate
     }
 
     private static string? GenderConflict(CandidatePair pair) =>
-        SourceValues.ComparedGender(pair.Subject.Gender) is { } g && SourceValues.ComparedGender(pair.Profile.Gender) is { } h
-        && g != h && pair.Profile.IsPersonRecord ? ReasonCodes.GenderConflict : null;
+        pair.Subject.Gender is { } own && pair.Profile.Gender is { } listed && own != listed ? ReasonCodes.GenderConflict : null;
 
     internal static NotesEvents.Event? NotesBirthFacts(CandidatePair pair, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence)
     {
         var p = pair.Profile;
         if (pair.Subject.DateOfBirth is not { } dob || p.DatesOfBirth.Count > 0 || p.Notes is null
             || evidence.Values.Any(v => v.Group is EvidenceGroup.StatedAge or EvidenceGroup.StatedBirthDate
-                && v.Status is ComparisonStatus.Exact or ComparisonStatus.Partial)
-            || !p.IsPersonRecord) return null;
+                && v.Status is ComparisonStatus.Exact or ComparisonStatus.Partial)) return null;
         if (pair.Texts.Notes is not { PersonBirths.Count: > 0, StatesAge: false } r
-            || r.Years.Any(y => Math.Abs(y - dob.Year) <= EvidenceBuilder.DobToleranceYears)) return null;
-        bool Far(PartialDate d) => dob.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears);
+            || r.Years.Any(y => Math.Abs(y - dob.Year) <= IdentityParameters.DobToleranceYears)) return null;
+        bool Far(PartialDate d) => dob.IsMoreThanYearsApart(d, IdentityParameters.DobToleranceYears);
         return r.BirthDates.All(Far) && r.PersonBirths.All(b => Far(b.On)) ? r.PersonBirths[0] : null;
     }
 
     internal static bool DeathBeforeAccountOpening(ScreenedSubject s, SourceProfile p) =>
-        s is { Role: SubjectRole.Customer, IsEntity: false, AccountOpenedOn: { } opened } && p.DateOfDeath is { } death && RealDates.Before(death, opened)
-        && p.IsPersonRecord;
+        s is { Role: SubjectRole.Customer, IsEntity: false, AccountOpenedOn: { } opened } && p.DateOfDeath is { } death && death.IsBefore(opened);
 
     internal static List<string> RecordedReasons(ScreenedSubject s, SourceProfile p) =>
         DeathBeforeAccountOpening(s, p) ? [ReasonCodes.DeathBeforeAccountOpening] : [];
 
-    private static string? StatedConflict(CandidatePair pair, PartialDate dob, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence)
+    private static string? StatedConflict(CandidatePair pair, PartialDate dob, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence)
     {
         var (s, p, news) = (pair.Subject, pair.Profile, pair.Texts.News);
-        if (evidence is null || p.DatesOfBirth.Count > 0 || HasStrongSupport(evidence)) return null;
+        if (p.DatesOfBirth.Count > 0 || HasStrongSupport(evidence)) return null;
         var compared = new[] { EvidenceGroup.StatedAge, EvidenceGroup.StatedBirthDate }.Select(evidence.GetValueOrDefault)
             .OfType<Evidence>().Where(v => v.Status is not (ComparisonStatus.Uncertain or ComparisonStatus.SubjectMissing)).ToList();
-        bool FarDates(List<PartialDate> dates) => dates.Count > 0 && dates.TrueForAll(d => dob.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears));
+        bool FarDates(List<PartialDate> dates) => dates.Count > 0 && dates.TrueForAll(d => dob.IsMoreThanYearsApart(d, IdentityParameters.DobToleranceYears));
         bool Far(Evidence v) => v.Status == ComparisonStatus.Conflict && (v.Group != EvidenceGroup.StatedBirthDate || FarDates(NewsStatedCheck.StatedBirthDates(news)));
         if (compared.Count == 0 || !compared.All(Far)) return null;
         if (!StatedAges.SearchesEveryName(p.Names) || !news.All(n => n.Stated.ReadsCompletely)) return null;

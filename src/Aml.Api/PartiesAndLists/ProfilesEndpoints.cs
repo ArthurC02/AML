@@ -4,6 +4,7 @@ using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Hosting.Host;
 using Aml.Services.PartiesAndLists;
+using Aml.Services.Ports;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.OpenApi;
 using static Aml.Api.Host.Uploads;
@@ -19,8 +20,17 @@ internal static class ProfilesEndpoints
     {
         var profiles = app.MapGroup("/profiles").DisableAntiforgery();
         profiles.MapImportProfiles();
-        profiles.MapSearchProfiles();
-        profiles.MapListProfileMerges();
+        profiles.MapPost("/search", SearchProfilesAsync)
+        .WithSummary("Search the list database by name (INDEX_SEARCH)")
+        .WithDescription("Send JSON {name, top}: the name travels in the body because URLs are logged; top is 1 to 100, 10 when left out. Counted by Profile, not alias row; exact alias matches come first, then whole-name reading matches, and neither is cut. The score ranks candidates only; it is never an identity probability. A list still being imported answers 503 LIST_CHANGING with Retry-After.")
+        .WithName("searchProfiles")
+        .WithTags(Tags.Profiles)
+        .ProducesProblems(400, 408, 413, 415, 503);
+        profiles.MapGet("/merges", ListProfileMergesAsync)
+        .WithSummary("Profiles that describe the same person: shared document key or recorded source link, never name similarity")
+        .WithDescription("Groups list each accepted merge as an edge with its basis; a would-be group with a DOB or gender conflict, or over ten Profiles, merges nothing and its links are listed under rejected. Merges never come from name similarity.")
+        .WithName("listProfileMerges")
+        .WithTags(Tags.Profiles);
         profiles.MapGetProfile();
         profiles.MapListProfileVersions();
     }
@@ -37,21 +47,6 @@ internal static class ProfilesEndpoints
             return Task.CompletedTask;
         })
         .ProducesProblems(400, 408, 413, 415);
-
-    private static void MapSearchProfiles(this RouteGroupBuilder profiles) =>
-        profiles.MapPost("/search", SearchProfilesAsync)
-        .WithSummary("Search the list database by name (INDEX_SEARCH)")
-        .WithDescription("Send JSON {name, top}: the name travels in the body because URLs are logged; top is 1 to 100, 10 when left out. Counted by Profile, not alias row; exact alias matches come first, then whole-name reading matches, and neither is cut. The score ranks candidates only; it is never an identity probability. A list still being imported answers 503 LIST_CHANGING with Retry-After.")
-        .WithName("searchProfiles")
-        .WithTags(Tags.Profiles)
-        .ProducesProblems(400, 408, 413, 415, 503);
-
-    private static void MapListProfileMerges(this RouteGroupBuilder profiles) =>
-        profiles.MapGet("/merges", ListProfileMergesAsync)
-        .WithSummary("Profiles that describe the same person: shared document key or recorded source link, never name similarity")
-        .WithDescription("Groups list each accepted merge as an edge with its basis; a would-be group with a DOB or gender conflict, or over ten Profiles, merges nothing and its links are listed under rejected. Merges never come from name similarity.")
-        .WithName("listProfileMerges")
-        .WithTags(Tags.Profiles);
 
     private static void MapGetProfile(this RouteGroupBuilder profiles) =>
         profiles.MapGet("/{profileId}", GetProfileAsync)
@@ -80,12 +75,13 @@ internal static class ProfilesEndpoints
         return TypedResults.Ok(await service.ImportAsync(contents, ct, fallback));
     }
 
-    private static async Task<Results<Ok<IReadOnlyList<RetrievedCandidate>>, ProblemHttpResult>> SearchProfilesAsync(SearchProfilesRequest request, ListService service, CancellationToken ct)
+    private static async Task<Results<Ok<IReadOnlyList<RetrievedProfile>>, ProblemHttpResult>> SearchProfilesAsync(SearchProfilesRequest request, ListService service, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
             return ProblemResponses.Invalid("name is required.", "Send {\"name\": \"…\"} with the name to search for.", new { parameter = "name" });
         if (ListProblems.Top(request.Top) is { } invalid) return invalid;
-        return TypedResults.Ok(await service.SearchAsync(request.Name, request.Top ?? DefaultTop, ct));
+        var index = await service.CurrentIndexAsync(ct);
+        return TypedResults.Ok(index.Profiles.Search(request.Name, request.Top ?? DefaultTop));
     }
 
     private static async Task<Ok<MergeResult>> ListProfileMergesAsync(ListService service, CancellationToken ct) => TypedResults.Ok(await service.MergesAsync(ct));
@@ -100,8 +96,8 @@ internal static class ProfilesEndpoints
         return view == "summary" ? TypedResults.Ok(ProfileSummary.Of(p)) : TypedResults.Ok(p);
     }
 
-    private static async Task<Results<Ok<IReadOnlyList<ProfileVersionResponse>>, NotFound>> ListProfileVersionsAsync(string profileId, ListService service, CancellationToken ct) =>
-        await service.HistoryAsync(ProfileKey.Of(profileId).Id, ct) is { Count: > 0 } history
+    private static async Task<Results<Ok<IReadOnlyList<ProfileVersionResponse>>, NotFound>> ListProfileVersionsAsync(string profileId, IListStore lists, CancellationToken ct) =>
+        await lists.HistoryAsync(ProfileKey.Of(profileId).Id, ct) is { Count: > 0 } history
             ? TypedResults.Ok<IReadOnlyList<ProfileVersionResponse>>(history.Select(v => new ProfileVersionResponse(v.ProfileId, ProfileKey.Of(v.ProfileId), v.Version, v.ContentHash, v.CapturedAt)).ToList())
             : TypedResults.NotFound();
 

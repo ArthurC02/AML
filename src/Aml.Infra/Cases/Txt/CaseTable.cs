@@ -2,6 +2,7 @@ using Aml.Core.Cases;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.TextCleaning;
 using Aml.Services.Ports;
 using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
 
@@ -116,7 +117,7 @@ internal sealed record CaseTable(CaseTable.SubjectRow Subject, List<CandidateRow
         var flags = wider || !header.FlagsReadable ? new ListFlags(FlagValue.Unparseable, FlagValue.Unparseable, FlagValue.Unparseable, rca)
             : new ListFlags(SourceValues.Flag(Column("PEP")), SourceValues.Flag(Column("黑名單")), SourceValues.Flag(Column("負面新聞")), rca);
         var decision = string.Join(" | ", ListMatchColumns.Select(Column).Select(SourceValues.NullIfPlaceholder).OfType<string>());
-        return new CandidateRow(Column("姓名/名稱")!, new(CjkText.HalfWidth(Column("名單資料編號")!)), SourceValues.NullIfPlaceholder(Column("理由")), rca == FlagValue.Yes, flags,
+        return new CandidateRow(Column("姓名/名稱")!, new(TextFolding.HalfWidthDigits(Column("名單資料編號")!)), SourceValues.NullIfPlaceholder(Column("理由")), flags,
             decision.Length > 0 ? decision : null);
     }
 

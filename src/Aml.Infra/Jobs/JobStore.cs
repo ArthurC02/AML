@@ -26,7 +26,7 @@ internal sealed class JobQueue(SqliteDatabase db)
             }, tx, cancellationToken: ct)).ConfigureAwait(false);
             return true;
         }
-        catch (SqliteException e) when (e.SqliteExtendedErrorCode is SqliteDatabase.SqliteUniqueViolation or SqliteDatabase.SqlitePrimaryKeyViolation)
+        catch (SqliteException e) when (SqliteDatabase.IsDuplicate(e))
         {
             return false;
         }
@@ -133,20 +133,17 @@ public sealed class JobStore(SqliteDatabase db, IEnumerable<IJobOwner> owners) :
             return statuses;
         }, ct);
 
-    private async Task<bool> ChangesOneAsync(string sql, object args, CancellationToken ct) => await ExecuteAsync(sql, args, ct).ConfigureAwait(false) == 1;
+    private async Task<bool> ChangesOneAsync(string sql, object args, CancellationToken ct) =>
+        await db.WriteAsync((c, tx) => c.ExecuteAsync(new CommandDefinition(db.Sql[sql], args, tx, cancellationToken: ct)), ct).ConfigureAwait(false) == 1;
 
-    private Task<int> ExecuteAsync(string sql, object args, CancellationToken ct) =>
-        db.WriteAsync((c, tx) => c.ExecuteAsync(new CommandDefinition(db.Sql[sql], args, tx, cancellationToken: ct)), ct);
-
-    public async Task<IReadOnlyList<JobItem>> ListItemsAsync(BatchId batchId, CancellationToken ct, IReadOnlyCollection<JobStatus>? statuses = null, PageAsked? page = null)
+    public async Task<IReadOnlyList<JobItem>> ListItemsAsync(BatchId batchId, IReadOnlyCollection<JobStatus> statuses, PageAsked page, CancellationToken ct)
     {
-        var (limit, after) = page ?? PageAsked.Every;
+        var (limit, after) = page;
         await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
         var rows = await c.QueryAsync<ItemRow>(new CommandDefinition(db.Sql["Job.ListItems"], new
         {
             batchId = batchId.ToString(),
-            allStatuses = statuses is null,
-            statuses = (statuses ?? []).Select(s => Code(s)).DefaultIfEmpty("").ToArray(),
+            statuses = statuses.Select(s => Code(s)).ToArray(),
             afterAt = after is { } a ? FormatTime(a.At) : null,
             afterId = after?.Id,
             limit,

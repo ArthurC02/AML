@@ -30,5 +30,5 @@ public class FindingTests
     [InlineData("AMBIGUOUS:地址", false)]
     [InlineData("AMBIGUOUS", false)]
     [InlineData("UNPARSEABLE:國籍", false)]
-    public void A_field_is_asked_with_its_numbered_ones(string written, bool ambiguous) => Assert.Equal(ambiguous, Finding.Parse(written).IsAmbiguous("國籍"));
+    public void A_field_is_asked_with_its_numbered_ones(string written, bool ambiguous) => Assert.Equal(ambiguous, Finding.Parse(written).Is(Findings.Ambiguous, "國籍"));
 }

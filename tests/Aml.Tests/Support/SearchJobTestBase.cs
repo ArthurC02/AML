@@ -23,7 +23,7 @@ public sealed class FakeWebSearch(Func<string, IReadOnlyList<WebSearchResult>> a
 
     public static FakeWebSearch Finding(params string[] urls) => new(_ => Results(urls));
 
-    public static IReadOnlyList<WebSearchResult> Results(params string[] urls) => [.. urls.Select((u, i) => new WebSearchResult(i + 1, u, "標題", "摘要"))];
+    public static IReadOnlyList<WebSearchResult> Results(params string[] urls) => [.. urls.Select((u, i) => new WebSearchResult(i + 1, u, "標題"))];
 
     public Task<WebSearchAnswer> SearchAsync(string query, int count, CancellationToken ct)
     {
@@ -32,7 +32,7 @@ public sealed class FakeWebSearch(Func<string, IReadOnlyList<WebSearchResult>> a
     }
 }
 
-public sealed record SearchParts(IWebSearch? Provider)
+public sealed record SearchParts(IWebSearch Provider)
 {
     public string[] Allowed { get; init; } = [SearchJobTestBase.Host];
     public ISearchStore? Store { get; init; }
@@ -80,10 +80,11 @@ public abstract class SearchJobTestBase : ServiceTestBase
 
     protected CaseSearchJob Job(SearchParts parts)
     {
-        var search = parts.Provider is null ? null
-            : new GroundingSearch(parts.Provider, new DocumentReceiver(parts.SubmitsTo ?? _documentStore, _clock), parts.Allowed, _clock);
-        return new(new SearchService(parts.Store ?? _searches, parts.Options, _clock, search, parts.Observe), new HeldDocuments(parts.Documents ?? _documents, parts.Options, _clock),
-            new(parts.Cases ?? _cases, _caseService, new FakeCaseInputFiles(parts.ReadCase)));
+        var search = new GroundingSearch(parts.Provider, parts.SubmitsTo ?? _documentStore, parts.Allowed, _clock);
+        var store = parts.Store ?? _searches;
+        var caseFiles = new FakeCaseInputFiles(parts.ReadCase);
+        return new(new SearchService(store, parts.Options, _clock, search, parts.Observe), store, new HeldDocuments(parts.Documents ?? _documents, parts.Options, _clock),
+            new(parts.Cases ?? _cases, _caseService, caseFiles), caseFiles);
     }
 
     protected JobDispatcher Worker(CaseSearchJob searches, int maxAttempts = 3) =>

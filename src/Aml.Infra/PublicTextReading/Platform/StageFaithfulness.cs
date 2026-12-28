@@ -1,6 +1,6 @@
-using System.Globalization;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Stages;
+using static Aml.Infra.Platform.PlatformAnswer;
 
 namespace Aml.Infra.PublicTextReading.Platform;
 
@@ -18,8 +18,6 @@ internal sealed class StageFaithfulness(IReadOnlyList<string> texts, Func<string
             ?? Enumerable.Range(0, read?.Count ?? 0).Select(k => ReaderUnfaithful(read![k], $"{readers.Path}[{N(k)}]")).FirstOrDefault(at => at is not null);
     }
 
-    private static string N(int i) => i.ToString(CultureInfo.InvariantCulture);
-
     private bool Known(string? code, string kind) => code is null || knownCode(code, kind);
 
     private string? ReaderUnfaithful(StageReaderResult r, string at)
@@ -31,6 +29,6 @@ internal sealed class StageFaithfulness(IReadOnlyList<string> texts, Func<string
         if (!Known(r.Outcome, "STAGE_SECOND_LOOK_OUTCOME")) return $"{at}.outcome";
         if (r.QuoteInText != true) return null;
         var read = r.Item is { } item ? [texts[item - 1]] : texts;
-        return r.Quote is { } quote && read.Any(t => NewsStages.QuoteFound(quote, t)) ? null : $"{at}.quote";
+        return r.Quote is { } quote && read.Any(t => QuoteGrounding.Grounded(quote, t)) ? null : $"{at}.quote";
     }
 }

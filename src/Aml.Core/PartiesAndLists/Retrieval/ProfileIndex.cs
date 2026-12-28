@@ -44,62 +44,49 @@ public sealed class ProfileIndex
         _organisations = new OrganisationStemRoute(unique);
     }
 
-    public IReadOnlyList<RetrievedCandidate> Search(string name, int top = 10)
+    public IReadOnlyList<RetrievedProfile> Search(string name, int top = 10)
     {
-        ArgumentNullException.ThrowIfNull(name);
-        return Search([name], top);
-    }
-
-    public IReadOnlyList<RetrievedCandidate> Search(IReadOnlyCollection<string> names, int top = 10)
-    {
-        ArgumentNullException.ThrowIfNull(names);
         ArgumentOutOfRangeException.ThrowIfNegative(top);
-        var (queries, exact, reading, tiered) = Tiers(names, confirmReadings: false);
-        if (queries.Count == 0) return [];
-
-        var take = Math.Max(0, top - exact.Count - reading.Count);
-        var (rest, fusedProfiles) = _fused.Best(queries, tiered, take);
-        var truncated = exact.Count + reading.Count + fusedProfiles > top;
-        return exact.Concat(reading).Concat(rest)
-            .Select(c => truncated ? c with { Truncated = true } : c)
-            .ToList();
+        if (!IsSearched(name)) return [];
+        var (exact, reading, tiered) = Tiers([name], confirmReadings: false);
+        List<RetrievedProfile> found = [.. exact, .. reading];
+        var take = top - found.Count;
+        if (take <= 0) return Marked(found, truncated: take < 0);
+        var (best, matched) = _fused.Search(name, tiered, take);
+        return Marked([.. found, .. best], truncated: matched > take);
     }
 
-    private (List<string> Queries, List<RetrievedCandidate> Exact, List<RetrievedCandidate> Reading, HashSet<int> Tiered) Tiers(IReadOnlyCollection<string> names, bool confirmReadings)
+    private static List<RetrievedProfile> Marked(List<RetrievedProfile> found, bool truncated) =>
+        truncated ? found.ConvertAll(c => c with { Truncated = true }) : found;
+
+    private static bool IsSearched(string name) => NameComparison.NameKey(name, foldVariants: true).Length > 0 && NameComparison.IsName(name);
+
+    private (List<RetrievedProfile> Exact, List<RetrievedProfile> Reading, HashSet<int> Tiered) Tiers(List<string> queries, bool confirmReadings)
     {
-        var queries = names.OfType<string>().Distinct(StringComparer.Ordinal).Where(n => NameTerms.Key(n).Length > 0 && NameComparison.IsName(n)).ToList();
         var exactAliases = _exact.Aliases(queries);
         var tiered = exactAliases.Select(_aliasProfiles.ProfileOf).ToHashSet();
         var readingAliases = _reading.Aliases(queries, tiered, confirmReadings);
         tiered.UnionWith(readingAliases.Select(_aliasProfiles.ProfileOf));
-        return (queries, Tier(exactAliases, ExactAlias), Tier(readingAliases, Reading), tiered);
+        return (Tier(exactAliases, ExactAlias), Tier(readingAliases, Reading), tiered);
     }
 
-    private List<RetrievedCandidate> Tier(int[] positions, string route) =>
+    private List<RetrievedProfile> Tier(int[] positions, string route) =>
         positions.Select(at => _aliases[at])
             .GroupBy(a => a.ProfileKey)
             .Select(g => g.MinBy(a => a.Name, StringComparer.Ordinal)!)
             .OrderBy(a => a.Name, StringComparer.Ordinal).ThenBy(a => a.ProfileKey)
-            .Select(a => new RetrievedCandidate(a.ProfileKey.Id, a.ProfileKey, a.Name, route, 1, RetrievalMode.IndexSearch))
+            .Select(a => new RetrievedProfile(a.ProfileKey.Id, a.ProfileKey, a.Name, route))
             .ToList();
 
-    public IReadOnlyList<RetrievedCandidate> Candidates(IReadOnlyCollection<string> names, IReadOnlyCollection<PartyIdentification> identifications, bool organisations = false)
+    public IReadOnlyList<RetrievedProfile> Candidates(IReadOnlyCollection<string> names, IReadOnlyCollection<PartyIdentification> identifications, bool organisations = false)
     {
-        ArgumentNullException.ThrowIfNull(names);
-        ArgumentNullException.ThrowIfNull(identifications);
-        var byIdentification = identifications.SelectMany(ByIdentification).DistinctBy(c => c.ProfileKey)
+        var byIdentification = identifications.SelectMany(_identifications.Holders).DistinctBy(c => c.ProfileKey)
             .OrderBy(c => c.MatchedName, StringComparer.Ordinal).ThenBy(c => c.ProfileKey).ToList();
         var found = byIdentification.Select(c => c.ProfileKey).ToHashSet();
-        var (_, exact, reading, _) = Tiers(names, confirmReadings: true);
-        List<RetrievedCandidate> result = [.. byIdentification, .. exact.Concat(reading).Where(c => !found.Contains(c.ProfileKey))];
+        var (exact, reading, _) = Tiers([.. names.Distinct(StringComparer.Ordinal).Where(IsSearched)], confirmReadings: true);
+        List<RetrievedProfile> result = [.. byIdentification, .. exact.Concat(reading).Where(c => !found.Contains(c.ProfileKey))];
         if (!organisations) return result;
         found.UnionWith(result.Select(c => c.ProfileKey));
         return [.. result, .. _organisations.Candidates(names, found)];
-    }
-
-    public IReadOnlyList<RetrievedCandidate> ByIdentification(PartyIdentification identification)
-    {
-        ArgumentNullException.ThrowIfNull(identification);
-        return _identifications.Holders(identification);
     }
 }

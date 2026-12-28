@@ -28,7 +28,7 @@ internal static class SeparateBail
 
     internal static void Check(EventRoster roster, List<EventAnswers.ListedEvents> listed, Func<string, string, bool> fits)
     {
-        var suspects = roster.Questions.Zip(roster.Answers).Where(r => roster.IsSuspect(r.First.Entity)).GroupBy(r => r.First.Entity);
+        var suspects = roster.Questions.Zip(roster.Answers).Where(r => roster.Entities[r.First.Entity].IsSuspect).GroupBy(r => r.First.Entity);
         foreach (var rows in suspects.Where(g => listed[g.Key].Contains(NewsEventType.Bail) && listed[g.Key].Contains(NewsEventType.Detention)))
         {
             var detained = Detained(rows);
@@ -60,7 +60,7 @@ internal static class SeparateBail
         if (counted.Success) return Grant.IsMatch(rest[counted.Length..]);
         if (!detained.StartsWith(CorrectionText.ExceptMark) || !rest.StartsWith(CorrectionText.RemainderMark)) return false;
         var named = entities.Where(e => !ReferenceEquals(e, owner) && e.Forms.Any(rest.Contains)).ToList();
-        return named is [{ Role: "PER-Suspect" } other] && other.Forms.Any(f => NamedRemainder(rest, f));
+        return named is [{ IsSuspect: true } other] && other.Forms.Any(f => NamedRemainder(rest, f));
     }
 
     private static bool NamedRemainder(string rest, string form)

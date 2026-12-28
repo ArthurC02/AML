@@ -150,7 +150,6 @@
                   "alerts": [
                     {
                       "alertNumber": 1,
-                      "profileId": "90000031",
                       "profileKey": "DJ:90000031",
                       "profileName": "王大明",
                       "pairResult": "REVIEW",
@@ -186,7 +185,6 @@
                   "alerts": [
                     {
                       "alertNumber": 1,
-                      "profileId": "90000031",
                       "profileKey": "DJ:90000031",
                       "profileName": "王大明",
                       "pairResult": "REVIEW",
@@ -563,7 +561,6 @@
                       "alerts": [
                         {
                           "alertNumber": 1,
-                          "profileId": "90000031",
                           "profileKey": "DJ:90000031",
                           "profileName": "王大明",
                           "pairResult": "REVIEW",
@@ -681,7 +678,6 @@
                     "value": {
                       "alertNumber": 1,
                       "revision": 1,
-                      "profileId": "90000031",
                       "profileKey": "DJ:90000031",
                       "profileName": "王大明",
                       "sourceConditions": [
@@ -753,7 +749,7 @@
           "Cases"
         ],
         "summary": "A Case's candidate Profiles: source=table (CONTROLLED_SET, its own candidate table, the default) or source=search (INDEX_SEARCH, the list search kept with its latest input; empty when it asked for none)",
-        "description": "The Profiles a Case was screened against. truncated marks a list cut by top.",
+        "description": "The Profiles a Case was screened against. truncated marks a list cut by top, or an ORG_STEM route cut at 100.",
         "operationId": "listCaseCandidates",
         "parameters": [
           {
@@ -802,7 +798,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/RetrievedCandidate"
+                    "$ref": "#/components/schemas/RetrievedProfile"
                   }
                 }
               }
@@ -1426,7 +1422,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/RetrievedCandidate"
+                    "$ref": "#/components/schemas/RetrievedProfile"
                   }
                 }
               }
@@ -1899,7 +1895,7 @@
           "Sources"
         ],
         "summary": "One search run: its queries, each result with its allowlist outcome, page status, page judgment tier and use",
-        "description": "status QUEUED (the job not yet run), WAITING (searched, the pages found being read), COMPLETED (with revision when this run itself wrote one) or FAILED (its SEARCH_WEB job dead-lettered; problem is the job's JOB_ERROR code; a rerun of the batch puts it back to WAITING or QUEUED). queries[] holds each query's text (the subject's name form: personal data, kept with the Case and never logged) and outcome: SENT; FORM_REFUSED (a search operator, fewer than two letters, or over 100 characters); TOO_MANY_DIGITS (four or more digits in total); neither of the last two is sent; and for a sent query the provider's searchSuggestions, the HTML block it requires to be shown with the results (null when it gave none). results[] holds each result's query number, rank, URL (the real URL after the provider's redirect link, at most 2,048 characters; null when none was given or resolved) and title (at most 300; never evidence), outcome (ALLOWED, NOT_ALLOWED, DUPLICATE_URL, URL_REFUSED with the rule, LINK_UNRESOLVED with the page problem that stopped the redirect link's resolution, NOT_SUBMITTED for a page to keep that could not be submitted for reading after the provider had answered, so it is not read and has no documentId), and for a ALLOWED result its documentId (GET /api/v1/documents/{documentId} for a bounded time only, unless a received URL names the page too: the copy that stays is the snapshot pinned with the Case, and naming the id of a page removed since in documentIds is DOCUMENT_UNUSABLE), page status, judgment status and tier when judged, and use once settled: PINNED; JUDGED_NOT_NEGATIVE; DOCUMENT_NOT_READ (REFUSED or FAILED, or removed before the run read it, then without a page status); PAGE_OFF_ALLOWLIST (its final URL after redirects is on a host not allowed); DOCUMENT_NOT_SETTLED (still PENDING when the wait, Search:MaxWaitMinutes, ended). documentsNotRead, once settled, counts the pages the run should have read and did not (DOCUMENT_NOT_READ, DOCUMENT_NOT_SETTLED, NOT_SUBMITTED, each page once): above 0 the search is not complete, and the Case's conclusion, explanation and report say so. allowedHosts is the allowlist the results were judged by. The snippet is not kept. A searchId unknown or of another Case is 404.",
+        "description": "status QUEUED (the job not yet run), WAITING (searched, the pages found being read), COMPLETED (with revision when this run itself wrote one) or FAILED (its SEARCH_WEB job dead-lettered; problem is the job's JOB_ERROR code; a rerun of the batch puts it back to WAITING or QUEUED). queries[] holds each query's text (the subject's name form: personal data, kept with the Case and never logged) and outcome: SENT; FORM_REFUSED (a search operator, fewer than two letters, or over 100 characters); TOO_MANY_DIGITS (four or more digits in total); neither of the last two is sent; and for a sent query the provider's searchSuggestions, the HTML block it requires to be shown with the results (absent when it gave none). results[] holds each result's query number, rank, URL (the real URL after the provider's redirect link, at most 2,048 characters; absent when none was given or resolved) and title (at most 300; never evidence), outcome (ALLOWED, NOT_ALLOWED, DUPLICATE_URL, URL_REFUSED with the rule, LINK_UNRESOLVED with the page problem that stopped the redirect link's resolution, NOT_SUBMITTED for a page to keep that could not be submitted for reading after the provider had answered, so it is not read and has no documentId), and for a ALLOWED result its documentId (GET /api/v1/documents/{documentId} for a bounded time only, unless a received URL names the page too: the copy that stays is the snapshot pinned with the Case, and naming the id of a page removed since in documentIds is DOCUMENT_UNUSABLE), page status, judgment status and tier when judged, and use once settled: PINNED; JUDGED_NOT_NEGATIVE; DOCUMENT_NOT_READ (REFUSED or FAILED, or removed before the run read it, then without a page status); PAGE_OFF_ALLOWLIST (its final URL after redirects is on a host not allowed); DOCUMENT_NOT_SETTLED (still PENDING when the wait, Search:MaxWaitMinutes, ended). documentsNotRead, once settled, counts the pages the run should have read and did not (DOCUMENT_NOT_READ, DOCUMENT_NOT_SETTLED, NOT_SUBMITTED, each page once): above 0 the search is not complete, and the Case's conclusion, explanation and report say so. allowedHosts is the allowlist the results were judged by. The snippet is not kept. A searchId unknown or of another Case is 404.",
         "operationId": "getSearch",
         "parameters": [
           {
@@ -2381,7 +2377,6 @@
         "required": [
           "alertNumber",
           "screenedSubject",
-          "profileId",
           "profileKey",
           "matchedNames",
           "isRca",
@@ -2403,6 +2398,7 @@
           "dataQualityFindings",
           "sources",
           "summary",
+          "newsDigests",
           "evidenceScore"
         ],
         "type": "object",
@@ -2420,13 +2416,9 @@
             "type": "string",
             "description": "受檢對象：客戶或關聯人（關係）與姓名"
           },
-          "profileId": {
-            "type": "string",
-            "description": "名單編號（/api/v1/profiles 路由使用）"
-          },
           "profileKey": {
             "type": "string",
-            "description": "名單鍵（DJ:<名單編號>）"
+            "description": "名單鍵（DJ:<名單編號>；/api/v1/profiles 路由使用）"
           },
           "profileName": {
             "type": [
@@ -2582,26 +2574,12 @@
             "description": "五段式摘要",
             "$ref": "#/components/schemas/ExplanationSummary"
           },
-          "newsDigest": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "附加新聞的人物、事件與固定句型摘要，依規則讀出；不影響任何判斷。沒有附加新聞時為 null；有多則時為第一則的",
-                "$ref": "#/components/schemas/NewsDigest"
-              }
-            ]
-          },
-          "moreNewsDigests": {
-            "type": [
-              "null",
-              "array"
-            ],
+          "newsDigests": {
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/NewsDigest"
             },
-            "description": "第二則起每則附加新聞的摘要，依附加新聞順序；只有一則或沒有時省略"
+            "description": "每則附加新聞的人物、事件與固定句型摘要，依附加新聞順序，依規則讀出；不影響任何判斷。沒有附加新聞時為空"
           },
           "evidenceScore": {
             "description": "證據分數：此組合全部證據的完整說明，每個證據群組與名單條件一列與其分數（評分規則提案版，未核准）；分數不判定，身分與名單條件由規則判定",
@@ -2612,7 +2590,6 @@
       "AlertLine": {
         "required": [
           "alertNumber",
-          "profileId",
           "profileKey",
           "pairResult",
           "identityDecision",
@@ -2629,13 +2606,9 @@
             "description": "警示編號",
             "format": "int32"
           },
-          "profileId": {
-            "type": "string",
-            "description": "名單編號（/api/v1/profiles 路由使用）"
-          },
           "profileKey": {
             "type": "string",
-            "description": "名單鍵（DJ:<名單編號>）"
+            "description": "名單鍵（DJ:<名單編號>；/api/v1/profiles 路由使用）"
           },
           "profileName": {
             "type": [
@@ -2742,7 +2715,6 @@
         "required": [
           "alertNumber",
           "revision",
-          "profileId",
           "profileKey",
           "identityDecision",
           "pairResult",
@@ -2768,13 +2740,9 @@
             "description": "所屬 revision",
             "format": "int32"
           },
-          "profileId": {
-            "type": "string",
-            "description": "名單編號（/api/v1/profiles 路由使用）"
-          },
           "profileKey": {
             "type": "string",
-            "description": "名單鍵（DJ:<名單編號>）"
+            "description": "名單鍵（DJ:<名單編號>；/api/v1/profiles 路由使用）"
           },
           "profileName": {
             "type": [
@@ -3025,6 +2993,27 @@
             "description": "不一致（CONFLICT）的格數",
             "format": "int32"
           },
+          "notEvaluatedProfiles": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "無法評估的名單數",
+            "format": "int32"
+          },
+          "findingCounts": {
+            "type": "object",
+            "additionalProperties": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            },
+            "description": "資料品質 finding 依代碼計數（每個警示計一次）"
+          },
           "missingRate": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
             "type": [
@@ -3054,27 +3043,6 @@
             ],
             "description": "不一致率；沒有比對格時為 null",
             "format": "double"
-          },
-          "notEvaluatedProfiles": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "description": "無法評估的名單數",
-            "format": "int32"
-          },
-          "findingCounts": {
-            "type": "object",
-            "additionalProperties": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
-              "format": "int32"
-            },
-            "description": "資料品質 finding 依代碼計數（每個警示計一次）"
           }
         }
       },
@@ -3082,8 +3050,10 @@
         "required": [
           "caseId",
           "revision",
-          "caseResult",
           "result",
+          "explanation",
+          "lineage",
+          "quality",
           "createdAt"
         ],
         "type": "object",
@@ -3101,51 +3071,30 @@
             "description": "revision 編號",
             "format": "int32"
           },
-          "caseResult": {
-            "description": "案件層級結果",
-            "$ref": "#/components/schemas/ScreeningAssessment"
-          },
           "result": {
             "description": "分析結果",
             "$ref": "#/components/schemas/CaseAnalysis"
           },
           "explanation": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "解釋",
-                "$ref": "#/components/schemas/CaseExplanation"
-              }
-            ]
+            "description": "解釋",
+            "$ref": "#/components/schemas/CaseExplanation"
           },
           "lineage": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "沿革：輸入檔、名單版本與規則版本",
-                "$ref": "#/components/schemas/AnalysisLineage"
-              }
-            ]
+            "description": "沿革：輸入檔、名單版本與規則版本",
+            "$ref": "#/components/schemas/AnalysisLineage"
           },
           "quality": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "資料品質指標",
-                "$ref": "#/components/schemas/AnalysisQuality"
-              }
-            ]
+            "description": "資料品質指標",
+            "$ref": "#/components/schemas/AnalysisQuality"
           },
           "createdAt": {
             "type": "string",
             "description": "分析時間",
             "format": "date-time"
+          },
+          "caseResult": {
+            "description": "案件層級結果",
+            "$ref": "#/components/schemas/ScreeningAssessment"
           }
         }
       },
@@ -3342,7 +3291,7 @@
             "items": {
               "$ref": "#/components/schemas/ImportedDecision"
             },
-            "description": "自輸入檔讀入的舊決定"
+            "description": "自輸入檔讀入的舊決定，從不成為系統判斷"
           },
           "documents": {
             "type": [
@@ -3463,37 +3412,16 @@
       },
       "CaseExplanation": {
         "required": [
-          "caseResult",
-          "alerts",
-          "notEvaluatedProfiles",
-          "importedDecisions"
+          "alerts"
         ],
         "type": "object",
         "properties": {
-          "caseResult": {
-            "description": "案件層級結果",
-            "$ref": "#/components/schemas/ScreeningAssessment"
-          },
           "alerts": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AlertExplanation"
             },
             "description": "每組受檢對象與名單的解釋"
-          },
-          "notEvaluatedProfiles": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵"
-          },
-          "importedDecisions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ImportedDecision"
-            },
-            "description": "自輸入檔讀入的舊決定，從不成為系統判斷"
           },
           "changesFromPreviousRevision": {
             "type": [
@@ -4598,8 +4526,6 @@
       "EvidenceScore": {
         "required": [
           "note",
-          "policyVersion",
-          "approval",
           "identity",
           "conditions"
         ],
@@ -4608,14 +4534,6 @@
           "note": {
             "type": "string",
             "description": "說明：分數只說明證據，判定由規則作成"
-          },
-          "policyVersion": {
-            "type": "string",
-            "description": "評分規則版本"
-          },
-          "approval": {
-            "type": "string",
-            "description": "評分規則的核准狀態：PROPOSED（提案，未核准）"
           },
           "identity": {
             "description": "身分的證據分數",
@@ -5486,18 +5404,11 @@
       },
       "MergedProfile": {
         "required": [
-          "profileIds",
           "profileKeys",
           "edges"
         ],
         "type": "object",
         "properties": {
-          "profileIds": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
           "profileKeys": {
             "type": "array",
             "items": {
@@ -5508,15 +5419,6 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MergeEdge"
-            }
-          },
-          "basis": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "string"
             }
           }
         }
@@ -6237,16 +6139,11 @@
       },
       "PairChange": {
         "required": [
-          "profileId",
           "profileKey",
           "kind"
         ],
         "type": "object",
         "properties": {
-          "profileId": {
-            "type": "string",
-            "description": "名單編號"
-          },
           "profileKey": {
             "type": "string",
             "description": "名單鍵"
@@ -7105,46 +7002,6 @@
           "SOURCE_JUDGMENT"
         ]
       },
-      "RetrievedCandidate": {
-        "required": [
-          "profileId",
-          "profileKey",
-          "matchedName",
-          "route",
-          "score",
-          "mode"
-        ],
-        "type": "object",
-        "properties": {
-          "profileId": {
-            "type": "string"
-          },
-          "profileKey": {
-            "type": "string"
-          },
-          "matchedName": {
-            "type": "string"
-          },
-          "route": {
-            "type": "string"
-          },
-          "score": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "double"
-          },
-          "mode": {
-            "$ref": "#/components/schemas/RetrievalMode"
-          },
-          "truncated": {
-            "type": "boolean",
-            "default": false
-          }
-        }
-      },
       "RetrievedProfile": {
         "required": [
           "profileId",
@@ -7168,16 +7025,26 @@
           },
           "route": {
             "type": "string",
-            "description": "找到的途徑：DOCUMENT（同一可比對證件）、EXACT_ALIAS（姓名鍵相同）、READING（整個姓名讀音相同）或 ORG_STEM（受檢對象是法人：組織記錄的名稱主體相同，去除分支機構與一個公司類型後）"
+            "description": "找到的途徑：DOCUMENT（同一可比對證件）、EXACT_ALIAS（姓名鍵相同）、READING（整個姓名讀音相同）、ORG_STEM（受檢對象是法人：組織記錄的名稱主體相同，去除分支機構與一個公司類型後）、BM25 或 NGRAM（姓名相近，只用於姓名搜尋）或 CASE_TABLE（案件的疑似名單表）"
           },
           "mode": {
-            "description": "檢索方式：INDEX_SEARCH（系統搜尋名單資料庫）",
+            "description": "檢索方式：INDEX_SEARCH（系統搜尋名單資料庫）或 CONTROLLED_SET（案件的疑似名單表）",
             "$ref": "#/components/schemas/RetrievalMode"
           },
           "truncated": {
             "type": "boolean",
-            "description": "此途徑的結果達上限被截斷（ORG_STEM 最多 100 筆，其餘未列出）時為 true",
+            "description": "結果未全部列出（姓名搜尋超過 top，或 ORG_STEM 超過 100 筆）時為 true",
             "default": false
+          },
+          "score": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "description": "BM25、NGRAM 的排序分數，只用來排序，不是身分機率；其他途徑沒有分數，省略",
+            "format": "double"
           }
         }
       },
@@ -7266,7 +7133,7 @@
         "properties": {
           "of": {
             "type": "string",
-            "description": "項目：身分為證據群組（DATE_OF_BIRTH …），名單條件為名單類型（PEP …），網頁人物為法律階段（INDICTED …）"
+            "description": "項目：身分為證據群組（DATE_OF_BIRTH …），名單條件為名單類型（PEP …），網頁人物為法律階段（INDICTED …；階段未知的非嫌疑人為名單類型）"
           },
           "code": {
             "type": [
@@ -7285,7 +7152,7 @@
             "format": "double"
           },
           "source": {
-            "description": "值的來源種類：OFFICIAL_LIST、COURT_JUDGMENT、PRESS_RELEASE、ALLOWLISTED_NEWS",
+            "description": "值的來源種類：OFFICIAL_LIST、ALLOWLISTED_NEWS",
             "$ref": "#/components/schemas/SourceKind"
           },
           "reliability": {
@@ -7675,7 +7542,6 @@
           "basis",
           "riskCategories",
           "legalStage",
-          "policyVersion",
           "reasonCodes"
         ],
         "type": "object",
@@ -7713,10 +7579,6 @@
                 "$ref": "#/components/schemas/AmlRelevance"
               }
             ]
-          },
-          "policyVersion": {
-            "type": "string",
-            "description": "名單條件規則版本"
           },
           "reasonCodes": {
             "type": "array",
@@ -7768,8 +7630,6 @@
       "SourceKind": {
         "enum": [
           "OFFICIAL_LIST",
-          "COURT_JUDGMENT",
-          "PRESS_RELEASE",
           "ALLOWLISTED_NEWS"
         ]
       },

@@ -6,29 +6,63 @@ using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Platform.PublicTextReading;
 
-public sealed class DocumentLines(Stream body, TimeProvider clock)
+public sealed class DocumentLines(Stream body, IReadOnlyList<string> documentIds, TimeProvider clock)
 {
     private static readonly byte[] NewLine = "\n"u8.ToArray();
 
-    public async Task WriteAsync(IReadOnlyList<string> documentIds, IAsyncEnumerable<SettledDocument> documents, CancellationToken ct)
+    private readonly List<string> _asked = documentIds.Distinct(StringComparer.Ordinal).ToList();
+    private readonly HashSet<string> _yielded = new(StringComparer.Ordinal);
+
+    public async Task WriteAsync(IAsyncEnumerable<SettledDocument> documents, CancellationToken ct)
     {
-        var answer = new Answer(body, documentIds.Distinct(StringComparer.Ordinal).ToList(), clock, ct);
-        await answer.NoDocumentsAsync().ConfigureAwait(false);
-        await SettledDocumentsAsync(answer, documents, ct).ConfigureAwait(false);
-        await answer.EndAsync().ConfigureAwait(false);
+        await NoDocumentsAsync(ct).ConfigureAwait(false);
+        await SettledDocumentsAsync(documents, ct).ConfigureAwait(false);
+        await LineAsync(body, DocumentsEnd.Of(Unanswered()), ct).ConfigureAwait(false);
     }
 
-    private static async Task SettledDocumentsAsync(Answer answer, IAsyncEnumerable<SettledDocument> documents, CancellationToken ct)
+    private async Task NoDocumentsAsync(CancellationToken ct)
+    {
+        foreach (var id in _asked.Where(id => !DocumentId.TryParse(id, out _)))
+        {
+            _yielded.Add(id);
+            await LineAsync(body, DocumentLine.NoDocument(id), ct).ConfigureAwait(false);
+        }
+    }
+
+    private async Task SettledDocumentsAsync(IAsyncEnumerable<SettledDocument> documents, CancellationToken ct)
     {
         using var reading = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var settling = new Settling(documents, reading);
         await using var scope = settling.ConfigureAwait(false);
-        while (await answer.NextAsync(settling.Next).ConfigureAwait(false))
+        while (await NextAsync(settling.Next, ct).ConfigureAwait(false))
         {
-            await answer.DocumentAsync(settling.Current).ConfigureAwait(false);
+            _yielded.Add(settling.Current.DocumentId.ToString());
+            await LineAsync(body, DocumentLine.Of(settling.Current), ct).ConfigureAwait(false);
             settling.Advance();
         }
     }
+
+    private async Task<bool> NextAsync(Task<bool> next, CancellationToken ct)
+    {
+        while (!await CameOrBeatAsync(next, ct).ConfigureAwait(false)) { }
+        return await next.ConfigureAwait(false);
+    }
+
+    private async Task<bool> CameOrBeatAsync(Task<bool> next, CancellationToken ct)
+    {
+        using var beat = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var heartbeat = Task.Delay(GetDocumentsRequest.HeartbeatInterval, clock, beat.Token);
+        if (await Task.WhenAny(next, heartbeat).ConfigureAwait(false) == heartbeat)
+        {
+            await heartbeat.ConfigureAwait(false);
+            await LineAsync(body, new DocumentsWaiting(DocumentResponse.CurrentSchemaVersion, Unanswered()), ct).ConfigureAwait(false);
+            return false;
+        }
+        await beat.CancelAsync().ConfigureAwait(false);
+        return true;
+    }
+
+    private List<string> Unanswered() => [.. _asked.Where(id => !_yielded.Contains(id))];
 
     private sealed class Settling : IAsyncDisposable
     {
@@ -54,50 +88,6 @@ public sealed class DocumentLines(Stream body, TimeProvider clock)
             await Next.ContinueWith(static _ => { }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default).ConfigureAwait(false);
             await _settled.DisposeAsync().ConfigureAwait(false);
         }
-    }
-
-    private sealed class Answer(Stream body, List<string> asked, TimeProvider clock, CancellationToken ct)
-    {
-        private readonly HashSet<string> _yielded = new(StringComparer.Ordinal);
-
-        public async Task<bool> NextAsync(Task<bool> next)
-        {
-            while (!await CameOrBeatAsync(next).ConfigureAwait(false)) { }
-            return await next.ConfigureAwait(false);
-        }
-
-        private async Task<bool> CameOrBeatAsync(Task<bool> next)
-        {
-            using var beat = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            var heartbeat = Task.Delay(GetDocumentsRequest.HeartbeatInterval, clock, beat.Token);
-            if (await Task.WhenAny(next, heartbeat).ConfigureAwait(false) == heartbeat)
-            {
-                await heartbeat.ConfigureAwait(false);
-                await LineAsync(body, new DocumentsWaiting(DocumentResponse.CurrentSchemaVersion, Unanswered()), ct).ConfigureAwait(false);
-                return false;
-            }
-            await beat.CancelAsync().ConfigureAwait(false);
-            return true;
-        }
-
-        public async Task DocumentAsync(SettledDocument document)
-        {
-            _yielded.Add(document.DocumentId.ToString());
-            await LineAsync(body, DocumentLine.Of(document), ct).ConfigureAwait(false);
-        }
-
-        public async Task NoDocumentsAsync()
-        {
-            foreach (var id in asked.Where(id => !DocumentId.TryParse(id, out _)).ToList())
-            {
-                _yielded.Add(id);
-                await LineAsync(body, DocumentLine.NoDocument(id), ct).ConfigureAwait(false);
-            }
-        }
-
-        public Task EndAsync() => LineAsync(body, DocumentsEnd.Of(Unanswered()), ct);
-
-        private List<string> Unanswered() => [.. asked.Where(id => !_yielded.Contains(id))];
     }
 
     public static async Task LineAsync<T>(Stream body, T line, CancellationToken ct)

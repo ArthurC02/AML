@@ -8,17 +8,12 @@ using Aml.Core.PublicTextReading.Stages.Vote;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.PublicTextReading.Onnx.StageModels;
 using Aml.Services.Cases;
+using Aml.Services.Ports;
 namespace Aml.Tests.Integration.Cases;
 
 [Integration(typeof(CaseService))]
 public class StageReaderCaseTests : ServiceTestBase
 {
-    private sealed class Reader(string name, LegalStage stage) : IStageReader
-    {
-        public string Name => name;
-        public StageAnswer? Read(string text, IReadOnlyList<string> names) => new(stage);
-    }
-
     private async Task<AnalysisRecord> Analyse(string key, params IStageReader[] readers)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -33,7 +28,7 @@ public class StageReaderCaseTests : ServiceTestBase
     public async Task Two_models_against_the_rules_leave_the_stage_unknown_and_the_stored_case_shows_every_reader()
     {
         var rulesOnly = await Analyse("rules");
-        var voted = await Analyse("vote", new Reader("classifier", LegalStage.Convicted), new Reader("llm", LegalStage.Convicted));
+        var voted = await Analyse("vote", new FakeStageReader("classifier", LegalStage.Convicted), new FakeStageReader("llm", LegalStage.Convicted));
 
         var before = Assert.Single(Assert.Single(rulesOnly.Result.Alerts).Conditions);
         var after = Assert.Single(Assert.Single(voted.Result.Alerts).Conditions);
@@ -52,34 +47,22 @@ public class StageReaderCaseTests : ServiceTestBase
         Assert.Empty(SchemaCheck.Errors(CaseSchemas.Schema(typeof(CaseAnalysis)), JsonNode.Parse(json), "$"));
     }
 
-    private sealed class Recording : IStageReader
-    {
-        public List<(string Text, IReadOnlyList<string> Names)> Calls { get; } = [];
-        public string Name => "llm";
-
-        public StageAnswer? Read(string text, IReadOnlyList<string> names)
-        {
-            Calls.Add((text, [.. names]));
-            return null;
-        }
-    }
-
     [Fact]
     public async Task A_stage_reader_receives_only_the_news_and_the_profile_names()
     {
         var ct = TestContext.Current.CancellationToken;
         var files = GoldenCaseFiles.Read("GC-11");
         var input = TxtCaseReader.ReadFiles(files);
-        var reader = new Recording();
+        var reader = new FakeStageReader("llm", stage: null);
         await TestCases.Service(_cases, TimeProvider.System, reader).CreateAsync("s-privacy", new TriggerEventId("e-privacy"), input, ct, files);
 
         var (profileId, news) = Assert.Single(input.NewsByProfileId);
-        var (text, names) = Assert.Single(reader.Calls);
+        var (text, names, _, _) = Assert.Single(reader.Calls);
         Assert.Equal(Assert.Single(news).Text, text);
         Assert.Equal(input.Profiles[profileId].Names, names);
 
         var s = input.Subject;
-        var customer = new List<string?> { s.Identification?.Number, s.ReferenceNumber, s.TaxId?.Value, s.Occupation, s.Title, s.BirthPlace };
+        var customer = new List<string?> { s.Identification?.Number, s.ReferenceNumber, s.TaxId, s.Occupation, s.Title };
         customer.AddRange(s.Names.Except(names));
         customer.AddRange(s.Addresses.SelectMany(a => new[] { a.Raw, a.Normalized }));
         customer.AddRange((s.Employments ?? []).Select(x => x.Organization));
@@ -89,12 +72,6 @@ public class StageReaderCaseTests : ServiceTestBase
         var values = customer.OfType<string>().Where(v => v.Trim().Length >= 3).ToList();
         Assert.True(values.Count >= 8, $"only {values.Count} customer values to look for");
         Assert.All(values, v => Assert.False(text.Contains(v, StringComparison.Ordinal) || names.Any(n => n.Contains(v, StringComparison.Ordinal)), "a customer value reached the stage reader"));
-    }
-
-    private sealed class Echo(IStageReader of) : IStageReader
-    {
-        public string Name => "llm";
-        public StageAnswer? Read(string text, IReadOnlyList<string> names) => of.Read(text, names);
     }
 
     [Theory]
@@ -107,7 +84,8 @@ public class StageReaderCaseTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         using var classifier = new OnnxStageClassifier(directory!);
         var (files, input) = NewsModelCaseTests.CaseWith(key);
-        var created = await TestCases.Service(_cases, TimeProvider.System, classifier, new Echo(classifier)).CreateAsync("s-guard-" + key, new TriggerEventId("e-guard-" + key), input, ct, files);
+        var echo = new FakeStageReader("llm", c => classifier.ReadAsync(c.Text, c.Names, c.Timeout, c.Token));
+        var created = await TestCases.Service(_cases, TimeProvider.System, classifier, echo).CreateAsync("s-guard-" + key, new TriggerEventId("e-guard-" + key), input, ct, files);
         var c = Assert.Single(Assert.Single((await _cases.GetAnalysisAsync(created.CaseId, 1, ct))!.Result.Alerts).Conditions);
 
         TestContext.Current.SendDiagnosticMessage($"{key}: {string.Join(", ", c.StageReaders!.Select(r => $"{r.Reader} {r.Stage}"))}");

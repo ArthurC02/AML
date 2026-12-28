@@ -16,31 +16,8 @@ public static class TextFolding
 
     public static string HalfWidthDigits(string s) => s.AsSpan().IndexOfAnyInRange('０', '９') < 0 ? s : Map(s, c => TextCharacters.IsFullWidthDigit(c) ? (char)(c - FullWidthOffset) : c);
 
-    public static string ForReading(string s)
-    {
-        var first = FirstReadingFold(s);
-        if (first < 0) return s;
-        return string.Create(s.Length, (s, first), static (span, x) =>
-        {
-            x.s.AsSpan().CopyTo(span);
-            for (var i = x.first; i < span.Length; i++) span[i] = ReadingFold(span[i]);
-        });
-    }
-
-    private static int FirstReadingFold(string s)
-    {
-        var letter = s.AsSpan().IndexOfAny(FullWidthLettersAndDigits);
-        var end = letter < 0 ? s.Length : letter;
-        var at = NextCompatibilityIdeograph(s, 0, end);
-        while (at >= 0 && ReadingFold(s[at]) == s[at]) at = NextCompatibilityIdeograph(s, at + 1, end);
-        return at < 0 ? letter : at;
-    }
-
-    private static int NextCompatibilityIdeograph(string s, int from, int end)
-    {
-        var at = s.AsSpan(from, end - from).IndexOfAnyInRange(CompatibilityIdeographsStart, CompatibilityIdeographsEnd);
-        return at < 0 ? -1 : at + from;
-    }
+    public static string ForReading(string s) =>
+        s.AsSpan().IndexOfAny(FullWidthLettersAndDigits) < 0 && s.AsSpan().IndexOfAnyInRange(CompatibilityIdeographsStart, CompatibilityIdeographsEnd) < 0 ? s : Map(s, ReadingFold);
 
     private static char ReadingFold(char c)
     {

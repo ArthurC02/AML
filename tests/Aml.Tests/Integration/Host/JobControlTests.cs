@@ -1,4 +1,3 @@
-using Aml.Infra.Cases.Txt;
 using Aml.Infra.Jobs;
 using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
@@ -14,8 +13,6 @@ public sealed class JobControlTests : ServiceTestBase
     [InlineData(JobTypes.AnalyzeCase, "not json")]
     [InlineData(JobTypes.AnalyzeCase, "{}")]
     [InlineData(JobTypes.AnalyzeCase, "null")]
-    [InlineData("UNKNOWN_KIND", "{}")]
-    [InlineData("REANALYZE_CASE", "{\"jobId\":\"j1\",\"caseId\":\"c1\",\"profileId\":\"90000011\",\"profileKey\":\"DJ:90000011\",\"version\":2}")]
     public async Task An_unreadable_payload_dead_letters_at_once(string jobType, string payload)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -55,7 +52,7 @@ public sealed class JobControlTests : ServiceTestBase
         var seen = new System.Collections.Concurrent.ConcurrentBag<(string Call, bool Replayable)>();
         var queue = Record<IJobStore>(_jobs, seen);
         var dispatcher = new JobDispatcher(queue, new BatchOptions(), TimeProvider.System,
-            new CaseAnalysisJob(TestCases.Service(Record<ICaseStore>(_cases, seen), TimeProvider.System), new TxtCaseReader()));
+            TestCases.AnalysisJob(_db, TestCases.Service(Record<ICaseStore>(_cases, seen), TimeProvider.System)));
         await new BatchService(queue, TimeProvider.System).SubmitAsync([new BatchItemRequest("subject-13", "event-13", CaseFiles())], ct);
         seen.Clear();
         await dispatcher.RunOnceAsync(ct);

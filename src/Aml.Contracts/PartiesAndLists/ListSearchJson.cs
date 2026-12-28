@@ -6,7 +6,7 @@ namespace Aml.Contracts.PartiesAndLists;
 
 public static class ListSearchJson
 {
-    extension(ListSearch)
+    extension(ListSearchSnapshot)
     {
         public static string Write(ListSearchSnapshot snapshot) => JsonSerializer.Serialize(snapshot, AmlJson.Options);
 

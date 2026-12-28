@@ -67,7 +67,7 @@ public sealed class CountedDetentionTests
     public void An_order_the_model_cannot_read_whole_adds_nothing()
     {
         var reader = Reader(.8f);
-        reader.EventInputFits = (_, _) => false;
+        reader.Fits = false;
         Assert.DoesNotContain(reader.Read("案情如下。" + Roster + Order), e => e.Type == NewsEventType.Detention);
     }
 

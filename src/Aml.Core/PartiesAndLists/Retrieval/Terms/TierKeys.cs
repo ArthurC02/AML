@@ -5,7 +5,8 @@ namespace Aml.Core.PartiesAndLists.Retrieval.Terms;
 
 internal static class TierKeys
 {
-    public static HashSet<string> Reading(string name) => NameComparison.HasMask(ZeroAsPunctuation(name)) ? [] : NameTerms.ReadingKeys(name);
+    public static HashSet<string> Reading(string name) =>
+        NameComparison.HasMask(ZeroAsPunctuation(name)) ? [] : Romanization.ReadingKeys(name).ToHashSet(StringComparer.Ordinal);
 
     public static IEnumerable<string> Exact(string name) => NameComparison.ExactKeys(ZeroAsPunctuation(name));
 

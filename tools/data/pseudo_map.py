@@ -177,7 +177,7 @@ def _build_owners(entries, bases):
     return lambda f: len(set(owners[f])) > 1 or (len(owners[f]) >= 4 and not any(owners[f]))
 
 
-def _seed_tables(entries, bases, secret, nm, c):  # noqa: PLR0913
+def _seed_tables(entries, bases, secret, nm, c):
     surn = {surname_of(b) for b in bases} | {
         s for e in entries for f in e if (s := lead(f)) and len(f) > len(s) and all(ch in SUFFIX for ch in f[len(s) :])
     }

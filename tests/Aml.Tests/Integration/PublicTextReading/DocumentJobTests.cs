@@ -118,7 +118,7 @@ public sealed class DocumentJobTests : FetchedPagesTestBase
     }
 
     [Fact]
-    public async Task A_removed_document_s_jobs_of_every_day_go_and_no_other_document_s_job()
+    public async Task The_job_worker_s_round_removes_a_document_past_its_bound_with_its_jobs_of_every_day_and_no_other_document_s_job()
     {
         var ct = TestContext.Current.CancellationToken;
         var documents = Documents();
@@ -131,8 +131,9 @@ public sealed class DocumentJobTests : FetchedPagesTestBase
         Assert.Equal(3, await PageJobsAsync(ct));
 
         _clock.Advance(DocumentReceiver.TransientFor);
-        await documents.RunBoundAsync(ct);
+        await Worker(documents).RunOnceAsync(ct);
 
+        Assert.Null(await documents.GetAsync(documentId, ct));
         await using var db = await _db.OpenAsync(ct);
         Assert.Equal(["j-other"], await db.QueryAsync<string>("SELECT job_id FROM job WHERE job_type = 'FETCH_PAGE'"));
     }

@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Aml.Core.SharedKernel.Dates;
-using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.Identifiers;
 
@@ -9,7 +9,7 @@ public static partial class NewsBirthDates
 {
     public static PartialDate? Parse(string text)
     {
-        var m = BirthText().Match(CjkText.HalfWidth(text));
+        var m = BirthText().Match(TextFolding.HalfWidthDigits(text));
         if (!m.Success) return null;
         var (y, mo, d) = (m.Groups["y"], m.Groups["m"], m.Groups["d"]);
         var date = y.Value + IdentifierWords.YearMark + (mo.Success ? mo.Value + IdentifierWords.MonthMark : "") + (d.Success ? d.Value + IdentifierWords.DayMark : "");

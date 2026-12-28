@@ -2,8 +2,6 @@ namespace Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 
 public interface IEventEvidenceModels
 {
-    string Version { get; }
-
     int Classification { get; }
 
     int Separator { get; }

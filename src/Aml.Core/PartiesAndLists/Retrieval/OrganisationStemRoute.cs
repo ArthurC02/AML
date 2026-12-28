@@ -17,7 +17,7 @@ internal sealed class OrganisationStemRoute
             .ToFrozenDictionary(g => g.Key, g => g.Select(x => (x.ProfileKey, x.Name)).OrderBy(x => x.Name, StringComparer.Ordinal).ThenBy(x => x.ProfileKey).ToArray(),
                 StringComparer.Ordinal);
 
-    public List<RetrievedCandidate> Candidates(IReadOnlyCollection<string> names, HashSet<ProfileKey> excluded)
+    public List<RetrievedProfile> Candidates(IReadOnlyCollection<string> names, HashSet<ProfileKey> excluded)
     {
         var all = names.Select(OrganisationNames.Stem).OfType<string>().Distinct(StringComparer.Ordinal)
             .SelectMany(stem => _organisationsByStem.GetValueOrDefault(stem) ?? [])
@@ -26,7 +26,7 @@ internal sealed class OrganisationStemRoute
             .Select(g => g.MinBy(h => h.Name, StringComparer.Ordinal))
             .OrderBy(h => h.Name, StringComparer.Ordinal).ThenBy(h => h.ProfileKey)
             .ToList();
-        return [.. all.Take(ProfileIndex.MaxCandidates).Select(h => new RetrievedCandidate(h.ProfileKey.Id, h.ProfileKey, h.Name, ProfileIndex.OrganisationStem, 1,
-            RetrievalMode.IndexSearch, all.Count > ProfileIndex.MaxCandidates))];
+        return [.. all.Take(ProfileIndex.MaxCandidates).Select(h => new RetrievedProfile(h.ProfileKey.Id, h.ProfileKey, h.Name, ProfileIndex.OrganisationStem,
+            Truncated: all.Count > ProfileIndex.MaxCandidates))];
     }
 }

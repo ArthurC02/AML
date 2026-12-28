@@ -16,7 +16,8 @@ CREATE TABLE case_analysis (
     revision         INTEGER NOT NULL,
     case_result      TEXT    NOT NULL,
     result_json      TEXT    NOT NULL,
-    explanation_json TEXT    NULL,
+    explanation_json TEXT    NOT NULL,
+    lineage_json     TEXT    NOT NULL,
     created_at       TEXT    NOT NULL,
     CONSTRAINT pk_case_analysis PRIMARY KEY (case_id, revision),
     CONSTRAINT fk_analysis_case FOREIGN KEY (case_id) REFERENCES aml_case (case_id)
@@ -29,25 +30,6 @@ CREATE TABLE case_input (
     created_at TEXT    NOT NULL,
     CONSTRAINT pk_case_input PRIMARY KEY (case_id, revision),
     CONSTRAINT fk_input_case FOREIGN KEY (case_id) REFERENCES aml_case (case_id)
-);
-
-CREATE TABLE analysis_lineage (
-    case_id                 TEXT    NOT NULL,
-    revision                INTEGER NOT NULL,
-    schema_version          INTEGER NOT NULL,
-    source_policy_version   TEXT    NOT NULL,
-    code_catalog_version    TEXT    NOT NULL,
-    app_version             TEXT    NOT NULL,
-    as_of                   TEXT    NOT NULL,
-    input_files_json        TEXT    NOT NULL,
-    profiles_json           TEXT    NOT NULL,
-    news_model_version      TEXT    NULL,
-    documents_json          TEXT    NULL,
-    name_frequency_json     TEXT    NOT NULL,
-    match_weight_parameters TEXT    NOT NULL,
-    score_policy_version    TEXT    NOT NULL,
-    CONSTRAINT pk_analysis_lineage PRIMARY KEY (case_id, revision),
-    CONSTRAINT fk_lineage_analysis FOREIGN KEY (case_id, revision) REFERENCES case_analysis (case_id, revision)
 );
 
 CREATE TABLE analysis_quality (
@@ -113,7 +95,6 @@ CREATE TABLE job (
     case_id           TEXT    NULL,
     analysis_revision INTEGER NULL,
     status            TEXT    NOT NULL,
-    priority          INTEGER NOT NULL,
     attempt_count     INTEGER NOT NULL,
     next_attempt_at   TEXT    NOT NULL,
     lease_owner       TEXT    NULL,
@@ -127,7 +108,7 @@ CREATE TABLE job (
 CREATE UNIQUE INDEX uq_job_idempotency ON job (idempotency_key);
 CREATE INDEX ix_job_batch_status ON job (batch_id, status);
 CREATE INDEX ix_job_batch_order ON job (batch_id, created_at, job_id);
-CREATE INDEX ix_job_claim ON job (status, priority DESC, created_at, next_attempt_at);
+CREATE INDEX ix_job_claim ON job (status, created_at, next_attempt_at);
 
 CREATE TABLE list_profile (
     profile_id   TEXT    NOT NULL,
@@ -190,4 +171,4 @@ CREATE TABLE judgment_lookup_run (
 CREATE INDEX ix_judgment_lookup_job ON judgment_lookup_run (job_id);
 CREATE INDEX ix_judgment_lookup_case ON judgment_lookup_run (case_id, requested_at, lookup_id);
 
-PRAGMA user_version = 20;
+PRAGMA user_version = 23;

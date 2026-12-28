@@ -8,10 +8,6 @@ namespace Aml.Services.Cases;
 
 public sealed class StoredCases(ICaseStore store, IJudgmentLookupStore lookups, ISearchStore searches)
 {
-    public Task<CaseRecord?> GetAsync(CaseId caseId, CancellationToken ct) => store.GetAsync(caseId, ct);
-
-    public Task<AnalysisRecord?> GetAnalysisAsync(CaseId caseId, int revision, CancellationToken ct) => store.GetAnalysisAsync(caseId, revision, ct);
-
     public async Task<CaseSummary?> GetSummaryAsync(CaseId caseId, CancellationToken ct)
     {
         var lookup = await lookups.LatestAsync(caseId, ct).ConfigureAwait(false);
@@ -22,18 +18,17 @@ public sealed class StoredCases(ICaseStore store, IJudgmentLookupStore lookups, 
 
     public async Task<CaseDetail?> GetDetailAsync(CaseId caseId, CancellationToken ct)
     {
-        var c = await store.GetAsync(caseId, ct).ConfigureAwait(false);
-        if (c is null) return null;
-        var effective = c.EffectiveRevision is { } rev ? await store.GetAnalysisAsync(caseId, rev, ct).ConfigureAwait(false) : null;
-        return new CaseDetail(c, effective, CaseViews.RevisionsLink(caseId));
+        var caseRecord = await store.GetAsync(caseId, ct).ConfigureAwait(false);
+        if (caseRecord is null) return null;
+        var effective = caseRecord.EffectiveRevision is { } rev ? await store.GetAnalysisAsync(caseId, rev, ct).ConfigureAwait(false) : null;
+        return new CaseDetail(caseRecord, effective, CaseViews.RevisionsLink(caseId));
     }
 
     public async Task<(int Revision, AlertExplanation Alert)?> GetAlertAsync(CaseId caseId, int alertNumber, int? revision, CancellationToken ct)
     {
-        var rev = revision ?? (await store.GetAsync(caseId, ct).ConfigureAwait(false))?.EffectiveRevision;
-        if (rev is not { } r) return null;
-        var alert = (await store.GetAnalysisAsync(caseId, r, ct).ConfigureAwait(false))?.Explanation?.Alerts.FirstOrDefault(h => h.AlertNumber == alertNumber);
-        return alert is null ? null : (r, alert);
+        if ((revision ?? (await store.GetAsync(caseId, ct).ConfigureAwait(false))?.EffectiveRevision) is not { } read) return null;
+        var analysis = await store.GetAnalysisAsync(caseId, read, ct).ConfigureAwait(false);
+        return analysis?.Explanation.Alerts.FirstOrDefault(a => a.AlertNumber == alertNumber) is { } alert ? (read, alert) : null;
     }
 
     public async Task<IReadOnlyList<RevisionLine>?> GetRevisionsAsync(CaseId caseId, CancellationToken ct) =>

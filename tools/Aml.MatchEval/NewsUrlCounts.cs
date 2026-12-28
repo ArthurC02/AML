@@ -29,7 +29,7 @@ internal static partial class NewsUrlCounts
 
         internal void AddFolder(string folder)
         {
-            var input = TxtCaseReader.Read(folder);
+            var input = TxtCaseReader.ReadFiles(Directory.GetFiles(folder).ToDictionary(path => Path.GetFileName(path), File.ReadAllBytes));
             cases++;
             var groups = input.NewsByProfileId.Values.Where(group => group.Count > 0).ToArray();
             profiles += groups.Length;
@@ -95,7 +95,6 @@ internal static partial class NewsUrlCounts
         return value;
     }
 
-    // Recognise explicit schemes, including non-web links so they land in the refused-only count.
     private const string Scheme = @"(?:[a-z][a-z0-9+.\-]*://|javascript:|mailto:|data:|tel:|urn:|news:|file:)";
 
     [GeneratedRegex(@"(?<![a-z0-9+.\-])" + Scheme + """(?:(?![),;(\[]+(?=""" + Scheme + """))[^\s<>"'。，、；！？「」『』（）【】])*""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

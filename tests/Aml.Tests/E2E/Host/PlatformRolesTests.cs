@@ -72,7 +72,8 @@ public sealed class PlatformRolesTests : PlatformRoleTestBase
     [InlineData("search", "GoogleCloud:Tasks:Queue", "", "GoogleCloud:Tasks:Queue is not set, or not of the shape its name has.")]
     [InlineData("acquisition", "GoogleCloud:Tasks:MaxAttempts", "", "GoogleCloud:Tasks:MaxAttempts is not set.")]
     [InlineData("acquisition", "GoogleCloud:Dataset", "", "GoogleCloud:Dataset is not set.")]
-    [InlineData("acquisition", "Batch:Timeout", "00:09:31", "Batch:Timeout must be above zero and at most 9.5 minutes where document tasks are run.")]
+    [InlineData("evidence-api", "Batch:Timeout", "00:05:00", "Batch:Timeout must be above zero and below Batch:Lease.")]
+    [InlineData("acquisition", "Batch:Timeout", "00:05:00", "Batch:Timeout must be above zero and below Batch:Lease.")]
     public void A_setting_missing_or_wrong_stops_the_start_by_name(string role, string key, string value, string message)
     {
         (string, string)[] changed = key.Length == 0 ? [] : [(key, value)];

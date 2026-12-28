@@ -8,7 +8,7 @@ internal static class ReportForm
     internal static SentenceScope Scope(string sentence, IReadOnlyList<string> names, bool bystander)
     {
         var own = SentenceText.MentionsAnyName(sentence, names);
-        return new(sentence, own, own || !bystander);
+        return new(sentence, own, own || !bystander, bystander);
     }
 
     internal static IEnumerable<(string Read, string Clause)> Clauses(string sentence)

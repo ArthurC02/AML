@@ -71,8 +71,8 @@
     <statement id="Case.InsertAnalysis" kind="Insert">
       <description>Store one analysis revision; the primary key rejects a duplicate revision.</description>
       <sql><![CDATA[
-        INSERT INTO case_analysis (case_id, revision, case_result, result_json, explanation_json, created_at)
-        VALUES (@caseId, @revision, @caseResult, @resultJson, @explanationJson, @now)
+        INSERT INTO case_analysis (case_id, revision, case_result, result_json, explanation_json, lineage_json, created_at)
+        VALUES (@caseId, @revision, @caseResult, @resultJson, @explanationJson, @lineageJson, @now)
       ]]></sql>
     </statement>
 
@@ -89,7 +89,7 @@
     <statement id="Case.GetAnalysis" kind="Select">
       <description>Load one analysis revision.</description>
       <sql><![CDATA[
-        SELECT a.case_id, a.revision, a.case_result, a.result_json, a.explanation_json, a.created_at
+        SELECT a.result_json, a.explanation_json, a.lineage_json, a.created_at
         FROM case_analysis a
         WHERE a.case_id = @caseId AND a.revision = @revision
       ]]></sql>
@@ -119,27 +119,6 @@
           AND (@afterAt IS NULL OR c.created_at > @afterAt OR (c.created_at = @afterAt AND c.case_id > @afterId))
         ORDER BY c.created_at, c.case_id
         LIMIT @limit
-      ]]></sql>
-    </statement>
-
-    <statement id="Case.InsertLineage" kind="Insert">
-      <description>What one revision was computed from.</description>
-      <sql><![CDATA[
-        INSERT INTO analysis_lineage (case_id, revision, schema_version, source_policy_version, code_catalog_version,
-                                      app_version, as_of, input_files_json, profiles_json, news_model_version, documents_json, name_frequency_json, match_weight_parameters,
-                                      score_policy_version)
-        VALUES (@caseId, @revision, @schemaVersion, @sourcePolicyVersion, @codeCatalogVersion, @appVersion, @asOf, @inputFilesJson, @profilesJson, @newsModelVersion, @documentsJson, @nameFrequencyJson,
-                @matchWeightParameters, @scorePolicyVersion)
-      ]]></sql>
-    </statement>
-
-    <statement id="Case.GetLineage" kind="Select">
-      <description>Lineage of one revision.</description>
-      <sql><![CDATA[
-        SELECT l.input_files_json, l.profiles_json, l.source_policy_version, l.code_catalog_version, l.schema_version, l.app_version, l.as_of,
-               l.news_model_version, l.documents_json, l.name_frequency_json, l.match_weight_parameters, l.score_policy_version
-        FROM analysis_lineage l
-        WHERE l.case_id = @caseId AND l.revision = @revision
       ]]></sql>
     </statement>
 
@@ -207,12 +186,12 @@
 
   <module name="Job">
     <statement id="Job.ListClaimable" kind="Select">
-      <description>Next claimable jobs, highest priority first.</description>
+      <description>Next claimable jobs, oldest first.</description>
       <sql><![CDATA[
         SELECT j.job_id
         FROM job j
         WHERE j.status = 'PENDING' AND j.next_attempt_at <= @now
-        ORDER BY j.priority DESC, j.created_at
+        ORDER BY j.created_at
         LIMIT @take
       ]]></sql>
     </statement>
@@ -230,8 +209,8 @@
     <statement id="Job.Enqueue" kind="Insert">
       <description>New job; a duplicate idempotency key or job id raises a unique or primary key violation (item already queued: each job id is a fresh v7 GUID or a hash of its key, so an id already there is this job, never an error hidden). case_id is set for a job that works on a Case from its start (PIN_CASE_DOCUMENTS), else NULL until the job completes.</description>
       <sql><![CDATA[
-        INSERT INTO job (job_id, job_type, batch_id, idempotency_key, case_id, payload, status, priority, attempt_count, next_attempt_at, created_at)
-        VALUES (@jobId, @jobType, @batchId, @idempotencyKey, @caseId, @payload, 'PENDING', 0, 0, @now, @now)
+        INSERT INTO job (job_id, job_type, batch_id, idempotency_key, case_id, payload, status, attempt_count, next_attempt_at, created_at)
+        VALUES (@jobId, @jobType, @batchId, @idempotencyKey, @caseId, @payload, 'PENDING', 0, @now, @now)
       ]]></sql>
     </statement>
 
@@ -332,7 +311,7 @@
         SELECT job_id, idempotency_key, status, attempt_count, case_id, analysis_revision, error_code, completed_at, created_at, batch_id
         FROM job
         WHERE batch_id = @batchId
-          AND (@allStatuses OR status IN @statuses)
+          AND status IN @statuses
           AND (@afterAt IS NULL OR created_at > @afterAt OR (created_at = @afterAt AND job_id > @afterId))
         ORDER BY created_at, job_id
         LIMIT @limit

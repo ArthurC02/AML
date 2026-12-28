@@ -1,10 +1,10 @@
 using Aml.Core.IdentityAdjudication.PairEvidence;
-using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
+using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
@@ -15,13 +15,9 @@ public class CandidatePairTests
     private static readonly PartialDate After = new(2027, 1, 1);
     private const string StatedAfter = "張文華（男，民國130年1月1日生）遭通緝。";
 
-    private static ScreenedSubject Customer(PartialDate? dob) =>
-        new(SubjectRole.Customer, null, ["張文華"], Gender.Male, dob, ["TW"], null, null, null, null, [], []);
+    private static SourceProfile Profile(params PartialDate[] dobs) => Listed("張文華", "Chang Wen-hua") with { DatesOfBirth = dobs };
 
-    private static SourceProfile Profile(params PartialDate[] dobs) =>
-        new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華", "Chang Wen-hua"], dobs, ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
-
-    private static NewsItem News(PartialDate? on) => new(new("1"), null, "標題", "某報", on, StatedAfter);
+    private static NewsItem StatedOn(PartialDate? on) => News(StatedAfter) with { PublishedOn = on };
 
     private static CandidatePair Of(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news) =>
         CandidatePair.Of(s, p, news, AsOf);
@@ -29,11 +25,11 @@ public class CandidatePairTests
     [Fact]
     public void Findings_come_subject_profile_news_then_the_notes_then_the_stated_birth_dates()
     {
-        var s = Customer(new PartialDate(1980, 5, 20)) with { AccountOpenedOn = After };
+        var s = Customer() with { AccountOpenedOn = After };
         var raw = "Profile: Chang Wen-hua was charged in 2005. ".PadRight(ProfileNotes.MaxCharacters + 1, 'x');
         var p = Profile(After) with { Notes = new ProfileNotes(raw, "名單資料_1.txt:20", [new ProfileNotePart("Profile", raw)]) };
 
-        var pair = Of(s, p, [News(After)]);
+        var pair = Of(s, p, [StatedOn(After)]);
 
         Assert.Equal([
             $"{Findings.DateAfterAnalysisDate}:accountOpenedOn",
@@ -53,7 +49,7 @@ public class CandidatePairTests
         var born = new PartialDate(1990, 1, 1);
         var p = Profile(After, born) with { DateOfDeath = new PartialDate(1985, 1, 1) };
 
-        var pair = Of(Customer(After), p, [News(null)]);
+        var pair = Of(Customer() with { DateOfBirth = After }, p, [StatedOn(null)]);
 
         Assert.Equal([
             $"{Findings.DateAfterAnalysisDate}:dateOfBirth",
@@ -63,14 +59,14 @@ public class CandidatePairTests
         ], pair.Findings.Written());
         Assert.Null(pair.Subject.DateOfBirth);
         Assert.Equal([born], pair.Profile.DatesOfBirth);
-        Assert.Equal(After, pair.Real.Supplied.Customer);
-        Assert.Equal([After, born], pair.Real.Supplied.Profile);
+        Assert.Equal(After, pair.Real.Supplied.Subject.DateOfBirth);
+        Assert.Equal([After, born], pair.Real.Supplied.Profile.DatesOfBirth);
     }
 
     [Fact]
     public void A_pair_without_a_date_to_drop_has_no_findings()
     {
-        var pair = Of(Customer(new PartialDate(1980, 5, 20)), Profile(new PartialDate(1980, 5, 20)), []);
+        var pair = Of(Customer(), Profile(Born), []);
         Assert.Empty(pair.Findings);
         Assert.Empty(pair.Texts.News);
     }
@@ -81,8 +77,8 @@ public class CandidatePairTests
     [InlineData(null, "Organisation", false)]
     public void Only_a_person_against_a_person_record_compares_national_ids(string? partyType, string recordType, bool conflict)
     {
-        var s = Customer(null) with { Identification = new PartyIdentification("TW_NATIONAL_ID", "A123456789"), PartyType = partyType };
-        var p = Profile() with { Identifications = [new PartyIdentification("TW_NATIONAL_ID", "A124556788")], RecordType = recordType };
+        var s = Customer() with { Identification = NationalId, PartyType = partyType };
+        var p = Profile() with { Identifications = [NationalId with { Number = "A124556788" }], RecordType = recordType };
 
         var pair = Of(s, p, []);
 

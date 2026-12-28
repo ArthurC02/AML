@@ -26,7 +26,7 @@ internal static class Metrics
             byConcludingRule = all.Where(x => x.Decision is "MATCH" or "NO_MATCH")
                 .GroupBy(x => (x.Decision, x.Reason)).OrderBy(g => g.Key.Decision, StringComparer.Ordinal)
                 .ThenBy(g => g.Key.Reason, StringComparer.Ordinal).Select(g => new { g.Key.Decision, g.Key.Reason, count = g.Count() }).ToArray(),
-            scorePolicy = ScoringPolicy.Proposed.Version,
+            scorePolicy = ScoringPolicy.Version,
             truth = known.Length == 0 ? null : SummarizeTruth(known)
         };
     }

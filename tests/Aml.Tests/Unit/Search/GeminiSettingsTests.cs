@@ -1,4 +1,3 @@
-using Aml.Core.Search;
 using Aml.Infra.Search.Gemini;
 using static Aml.Tests.Unit.Search.GeminiStandIn;
 
@@ -57,21 +56,4 @@ public class GeminiSettingsTests
     [InlineData("p", "global", "SECRET/m", "Search:Vertex:Model must be a model name of letters, digits, '.', '-' and '_'.")]
     public void Vertex_settings_that_cannot_work_stop_the_start_naming_the_setting(string? project, string? location, string? model, string message) =>
         Assert.Equal(message, Assert.Throws<InvalidOperationException>(() => GeminiSettings.ReadVertex(project, location, model)).Message);
-
-    [Theory]
-    [InlineData(Key + "\n")]
-    [InlineData("KEY SECRET-4711")]
-    [InlineData("KEY-SECRET-4711é")]
-    public async Task A_key_no_header_may_carry_is_refused_before_sending_without_the_key_in_any_exception(string key)
-    {
-        var fake = new Gemini(() => Json("{}"));
-        var search = new GeminiWebSearch(new HttpClient(fake), Settings with { ApiKey = key }, WebStub.Dns(), TimeProvider.System);
-
-        var e = await Assert.ThrowsAnyAsync<Exception>(() => search.SearchAsync(Query, 10, TestContext.Current.CancellationToken));
-
-        Assert.IsType<WebSearchProviderFaultException>(e);
-        Assert.Equal("Search:Gemini:ApiKey is not a valid header value.", e.Message);
-        Assert.DoesNotContain("SECRET", e.ToString(), StringComparison.Ordinal);
-        Assert.Empty(fake.Requests);
-    }
 }

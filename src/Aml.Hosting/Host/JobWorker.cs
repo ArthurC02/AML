@@ -10,31 +10,26 @@ public sealed partial class JobWorker(JobDispatcher dispatcher, BatchOptions opt
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         dispatcher.Warn = message => JobWarning(log, message);
-        try
+        var round = Task.CompletedTask;
+        while (!stoppingToken.IsCancellationRequested && round.IsCompletedSuccessfully)
         {
-            await RoundsAsync(stoppingToken).ConfigureAwait(false);
+            round = EndRoundAsync(dispatcher.FillAsync(stoppingToken), stoppingToken);
+            await round.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
-        finally
-        {
-            DrainStarted(log);
-            var started = System.Diagnostics.Stopwatch.GetTimestamp();
-            await dispatcher.DrainAsync(CancellationToken.None).ConfigureAwait(false);
-            var seconds = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds;
-            Drained(log, seconds);
-        }
+        DrainStarted(log);
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        await dispatcher.DrainAsync().ConfigureAwait(false);
+        var seconds = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds;
+        Drained(log, seconds);
+        await round.ConfigureAwait(false);
     }
 
-    private async Task RoundsAsync(CancellationToken stoppingToken)
-    {
-        while (!stoppingToken.IsCancellationRequested) await RoundAsync(stoppingToken).ConfigureAwait(false);
-    }
-
-    private async Task RoundAsync(CancellationToken stoppingToken)
+    private async Task EndRoundAsync(Task<int> filling, CancellationToken stoppingToken)
     {
         var started = 0;
         try
         {
-            started = await dispatcher.FillAsync(stoppingToken).ConfigureAwait(false);
+            started = await filling.ConfigureAwait(false);
         }
 #pragma warning disable CA1031
         catch (Exception e) when (!stoppingToken.IsCancellationRequested)

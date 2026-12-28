@@ -20,13 +20,10 @@ public delegate void SearchObserver(SearchProgress progress);
 
 [method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected: store, options, clock, provider and progress log")]
 public sealed class SearchService(ISearchStore store, SearchOptions options, TimeProvider clock,
-    IGroundingSearch? search = null, SearchObserver? observe = null)
+    IGroundingSearch search, SearchObserver? observe = null)
 {
-    public bool Configured => search is not null;
-
     public async Task<SearchRun> QueueAsync(CaseId caseId, CancellationToken ct)
     {
-        if (!Configured) throw new InvalidOperationException("No web search provider is configured.");
         var searchId = new SearchId(Guid.NewGuid().ToString());
         var job = new NewJob(new JobId(Guid.CreateVersion7().ToString()), JobTypes.SearchWeb, new BatchId(Guid.CreateVersion7().ToString()), new IdempotencyKey($"{JobTypes.SearchWeb}:{searchId}"),
             JsonSerializer.Serialize(new SearchJob(searchId), AmlJson.Options));
@@ -43,10 +40,12 @@ public sealed class SearchService(ISearchStore store, SearchOptions options, Tim
     {
         if (run.SearchedAt is not null) return run;
         var screened = subject();
-        run = run with { Problem = null, CompletedAt = null, Provider = search!.Provider, Queries = run.Queries ?? [], Results = run.Results ?? [], AllowedHosts = run.AllowedHosts ?? [] };
+        run = run with { Problem = null, CompletedAt = null, Provider = search.Provider, Queries = run.Queries ?? [], Results = run.Results ?? [], AllowedHosts = run.AllowedHosts ?? [] };
         foreach (var query in SearchQueries.Build(screened.Names, SearchQueries.ListsFor(screened.IsEntity), options.MaxQueries).ExceptBy(run.Queries!.Select(q => q.Text), q => q.Text).ToList())
         {
-            run = await AskedAsync(run, query, attempt, ct).ConfigureAwait(false);
+            var sent = query.Outcome == SearchQueryOutcome.Sent;
+            await (sent ? attempt.BeforeWrite() : Task.CompletedTask).ConfigureAwait(false);
+            run = Answered(run, query, sent ? await search.SearchAsync(query.Text, SearchQueries.ResultsPerQuery, ct).ConfigureAwait(false) : null);
             await SaveAsync(run, attempt, ct).ConfigureAwait(false);
         }
         run = run with { Status = SearchRunStatus.Waiting, SearchedAt = clock.GetUtcNow() };
@@ -55,11 +54,9 @@ public sealed class SearchService(ISearchStore store, SearchOptions options, Tim
         return run;
     }
 
-    private async Task<SearchRun> AskedAsync(SearchRun run, SearchQuery query, JobAttempt attempt, CancellationToken ct)
+    private static SearchRun Answered(SearchRun run, SearchQuery query, GroundingAnswer? answer)
     {
-        if (query.Outcome != SearchQueryOutcome.Sent) return run with { Queries = [.. run.Queries!, query] };
-        await attempt.BeforeWrite().ConfigureAwait(false);
-        var answer = await search!.SearchAsync(query.Text, SearchQueries.ResultsPerQuery, ct).ConfigureAwait(false);
+        if (answer is null) return run with { Queries = [.. run.Queries!, query] };
         return run with
         {
             Queries = [.. run.Queries!, query with { SearchSuggestions = answer.SearchSuggestions }],
@@ -81,8 +78,6 @@ public sealed class SearchService(ISearchStore store, SearchOptions options, Tim
     }
 
     private static InvalidOperationException LeaseLost(SearchId searchId) => new($"Search {searchId}: its job lost its lease");
-
-    public Task<SearchWriteIntent?> IntentAsync(SearchId searchId, CancellationToken ct) => store.GetIntentAsync(searchId, ct);
 
     public async Task CompleteAsync(SettledSearch settled, int? revision, JobAttempt attempt, CancellationToken ct)
     {

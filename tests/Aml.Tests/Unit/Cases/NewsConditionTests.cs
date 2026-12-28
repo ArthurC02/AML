@@ -117,7 +117,7 @@ public class NewsConditionTests
     [InlineData("本院114年度訴字第1號被告張文華、李小四詐欺案件，於今日宣判。\n被告\n張文華\n李小四\n本院判決被告李小四處有期徒刑2年，被告張文華無罪。", LegalStage.Acquitted)]
     [InlineData("被告張文華因詐欺案件，前經臺灣臺北地方法院判決「張文華犯詐欺取財罪，處有期徒刑一年」，被告不服提起上訴。\n壹、本院判決主文：\n上訴駁回。\n貳、理由：\n略。", LegalStage.Convicted)]
     [InlineData("台灣高等法院113年度上訴字第5號審理，今日宣判。\n被告張文華遭檢方起訴，檢察官請求處有期徒刑五年，法院尚在審理。", LegalStage.Indicted)]
-    public void legal_stage_from_news(string news, LegalStage expected)
+    public void Legal_stage_from_news(string news, LegalStage expected)
     {
         var c = Assert.Single(SourceConditions.Determine(Profile("Adverse Media"), false, news, TestDates.AsOf));
         Assert.Equal(expected, c.LegalStage);
@@ -128,7 +128,7 @@ public class NewsConditionTests
     [InlineData(OrderedJudgment, LegalStage.Convicted, StageBasis.OrderUnderHeading)]
     [InlineData("張文華遭起訴，一審遭判處有期徒刑一年。", LegalStage.Convicted, StageBasis.Keyword)]
     [InlineData("檢方偵辦後，張文華涉嫌詐欺。", LegalStage.Alleged, StageBasis.UnderInvestigation)]
-    public void legal_stage_basis_from_news(string news, LegalStage expectedStage, string expectedBasis)
+    public void Legal_stage_basis_from_news(string news, LegalStage expectedStage, string expectedBasis)
     {
         var c = Assert.Single(SourceConditions.Determine(Profile("Adverse Media"), false, news, TestDates.AsOf));
         Assert.Equal((expectedStage, expectedBasis), (c.LegalStage, c.LegalStageBasis));
@@ -155,7 +155,7 @@ public class NewsConditionTests
     [InlineData("〔記者丙／台北報導〕張文華 drunk driving; his skills were noted.", AmlRelevance.Unrelated)]
     [InlineData("〔記者丙／台北報導〕張文華 drunk driving, later kidnapped a pedestrian.", AmlRelevance.Uncertain)]
     [InlineData("〔記者丙／台北報導〕張文華drunk driving, Killed a pedestrian.", AmlRelevance.Uncertain)]
-    public void relevance_from_news(string news, AmlRelevance expected) =>
+    public void Relevance_from_news(string news, AmlRelevance expected) =>
         Assert.Equal(expected, Assert.Single(SourceConditions.Determine(Profile("Adverse Media"), false, news, TestDates.AsOf)).AmlRelevance);
 
 }

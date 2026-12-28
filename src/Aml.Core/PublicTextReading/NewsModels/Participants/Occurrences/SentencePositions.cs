@@ -16,10 +16,8 @@ internal sealed class SentencePositions
         this.map = map;
     }
 
-    internal static SentencePositions? Of(string text, IReadOnlyList<string> sentences, IReadOnlyList<TextToken> tokens)
+    internal static SentencePositions Of(string text, IReadOnlyList<string> sentences, IReadOnlyList<TextToken> tokens)
     {
-        if (!Enumerable.Range(0, tokens.Count).All(i => tokens[i].Start >= (i == 0 ? 0 : tokens[i - 1].Start) && tokens[i].Start <= tokens[i].End && tokens[i].End <= text.Length))
-            return null;
         var counts = TextSpacing.NonWhiteSpaceBefore(text);
         var map = new int[sentences.Count][];
         var at = 0;
@@ -28,7 +26,7 @@ internal sealed class SentencePositions
             map[j] = [.. TextSpacing.NonWhiteSpaceBefore(sentences[j]).Select(c => at + c)];
             at = map[j][^1];
         }
-        return at == counts[^1] ? new([.. tokens.Select(t => counts[t.Start])], map) : null;
+        return new([.. tokens.Select(t => counts[t.Start])], map);
     }
 
     internal int Position(int sentence, int index) => map[sentence][index];
@@ -40,7 +38,7 @@ internal sealed class SentencePositions
         return FirstToken + i;
     }
 
-    internal (int Centre, int Person, int Midpoint) Vectors(int sentence, OccurrenceAnchor place, int[] mentions)
+    internal (int CentreToken, int PersonToken, int MidpointToken) Vectors(int sentence, OccurrenceAnchor place, int[] mentions)
     {
         if (sentence < 0) return (0, 0, 0);
         var centre = place.Anchor < 0 ? (map[sentence][0] + map[sentence][^1]) / 2 : map[sentence][(place.Anchor + place.End - 1) / 2];

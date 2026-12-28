@@ -77,7 +77,7 @@ public class GateOrderTests
             On(Dob) ? [new PartialDate(1950, 1, 1)] : [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], roles, [], null, [], [],
             Identifications: identifications,
             DateOfDeath: On(Death) ? new PartialDate(2001, 1, 1) : null);
-        IReadOnlyList<NewsItem> news = On(Stated) ? [new NewsItem(new("1"), "DOC1", "標題", "某報", new PartialDate(2020, 1, 1), "張文華（60歲）涉嫌詐欺。")] : [];
+        IReadOnlyList<NewsItem> news = On(Stated) ? [new NewsItem("DOC1", "標題", "某報", new PartialDate(2020, 1, 1), "張文華（60歲）涉嫌詐欺。")] : [];
         return IdentityDecisionPolicy.Decide(s, p, news, AsOf);
     }
 }

@@ -71,7 +71,7 @@ def _choose_units(lens, budget):
     return chosen + tail
 
 
-def _join_evidence(text, units, pieces, chosen):  # noqa: PLR0913
+def _join_evidence(text, units, pieces, chosen):
     ev, prev = "", None
     for i in chosen:
         if prev is not None:
@@ -189,7 +189,7 @@ def _check_train_marks(docs, rows, log):
     assert bad == 0
 
 
-def write(out_dir, k, kdocs, rs, log):  # noqa: PLR0913
+def write(out_dir, k, kdocs, rs, log):
     with open(f"{out_dir}{k}.jsonl", "w", encoding="utf-8") as w:
         for r in rs:
             w.write(json.dumps({x: r[x] for x in ROW_FIELDS}, ensure_ascii=False) + "\n")
@@ -234,7 +234,7 @@ def _write_court_sets(out_dir, train_ids, train_hashes):
     print("\n".join(cout))
 
 
-def _report_splits(split, evdocs, docs, same_text, log):  # noqa: PLR0913
+def _report_splits(split, evdocs, docs, same_text, log):
     exclude = {d["doc"] for v in evdocs.values() for d in v}
     log(
         "prep_r12 train docs",
@@ -276,7 +276,7 @@ def _report_splits(split, evdocs, docs, same_text, log):  # noqa: PLR0913
         )
 
 
-def _write_main_sets(out_dir, split, evdocs, docs, same_text):  # noqa: PLR0913
+def _write_main_sets(out_dir, split, evdocs, docs, same_text):
     rows = {k: [row(d, p) for d in v for p in gold.suspects(d)] for k, v in docs.items()}
     out = []
 

@@ -1,8 +1,8 @@
 using System.Net;
-using System.Text;
 using System.Text.Json.Nodes;
 using Aml.Hosting.Host;
 using Microsoft.AspNetCore.Hosting;
+using static Aml.Tests.CloudRoles;
 
 namespace Aml.Tests.E2E.Host;
 
@@ -26,8 +26,6 @@ public sealed class RequestFieldsApiTests(ApiHost api) : IClassFixture<ApiHost>
             ((string?)problem["detail"], (string?)problem["fix"]));
         Assert.DoesNotContain("Zhang", text, StringComparison.OrdinalIgnoreCase);
     }
-
-    private static StringContent Json(string body) => new(body, Encoding.UTF8, "application/json");
 
     [Theory]
     [InlineData("/api/v1/cases", """{"subjectRef":"s","triggerEventId":"t","files":{"a.txt":"x"},"zhangPageId":["p"]}""", Body, CaseFields)]

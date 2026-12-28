@@ -26,7 +26,7 @@ Start with the [system overview](feature/system-overview.md), then the domain do
 |---|---|
 | [System overview](feature/system-overview.md) | What the system is for, how a Case flows through it, where each part runs, the infrastructure definitions, and how the personal data boundary is built |
 | [Identity adjudication](feature/identity-adjudication.md) | How candidates are retrieved and how the system decides whether a candidate is the same person |
-| [Extraction and normalization](feature/extraction-and-normalization.md) | How inputs become fields: text cleaning, names, dates, ages, countries, documents, addresses, missing values and quality findings |
+| [Extraction and normalization](feature/extraction-and-normalization.md) | How inputs become fields: text cleaning, names, dates, ages, countries, identifications, addresses, missing values and quality findings |
 | [Watchlist and adverse information](feature/watchlist-and-adverse-information.md) | How source conditions, the legal stage and the news digest are read |
 | [Scoring rule](feature/scoring-rule.md) | How each pair's evidence is laid out with its points in the explanation (it decides nothing), and the points proposed for it |
 | [External sources](feature/external-sources.md) | How court judgments, received URLs and grounding search become source Profiles |

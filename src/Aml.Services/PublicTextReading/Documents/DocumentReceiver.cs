@@ -43,44 +43,30 @@ public sealed class DocumentsPendingException : Exception
     public DocumentsPendingException(string errorCode) : base(errorCode) { }
 }
 
-public sealed class DocumentReceiver(IDocumentStore store, TimeProvider clock) : IPublicDocuments
+public sealed class DocumentReceiver(IDocumentStore store, TimeProvider clock, bool transient = false) : IPublicDocuments
 {
     public static readonly TimeSpan MaxAge = TimeSpan.FromDays(1);
 
     public static readonly TimeSpan TransientFor = TimeSpan.FromHours(2);
 
-    public Task<IReadOnlyList<DocumentReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, CancellationToken ct) => SubmitAsync(canonicalUrls, transient: false, ct);
-
-    public Task<IReadOnlyList<DocumentReceipt>> SubmitTransientAsync(IReadOnlyList<string> canonicalUrls, CancellationToken ct) => SubmitAsync(canonicalUrls, transient: true, ct);
-
-    private async Task<IReadOnlyList<DocumentReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct)
+    public async Task<IReadOnlyList<DocumentReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, CancellationToken ct)
     {
         if (canonicalUrls.Count == 0) return [];
         var now = clock.GetUtcNow();
-        var documentIds = canonicalUrls.Select(DocumentId.Of).ToList();
-        var urls = canonicalUrls.Zip(documentIds).DistinctBy(u => u.Second).ToList();
-        var stored = await StoredAsync(urls.Select(u => u.Second), transient, now, ct).ConfigureAwait(false);
-        var answers = urls.Where(u => Reused(stored.GetValueOrDefault(u.Second), now)).ToDictionary(u => u.Second, u => stored[u.Second].Document);
-        foreach (var document in await QueueAsync(urls.Where(u => !answers.ContainsKey(u.Second)).Select(u => u.First), transient, now, ct).ConfigureAwait(false))
-            answers[document.DocumentId] = document;
-        return [.. documentIds.Select(id => answers[id])];
+        var asked = canonicalUrls.Select(url => new DocumentReceipt(DocumentId.Of(url), url, DocumentStatus.Pending, now)).ToList();
+        var distinct = asked.DistinctBy(d => d.DocumentId).ToList();
+        var stored = await store.SubmittedAsync([.. distinct.Select(d => d.DocumentId)], transient, now, ct).ConfigureAwait(false);
+        var answers = stored.Where(s => Reused(s, now)).ToDictionary(s => s.Document.DocumentId, s => s.Document);
+        List<(DocumentReceipt, NewJob)> fetches = [.. distinct.Where(d => !answers.ContainsKey(d.DocumentId)).Select(d => (d, PageFetcher.Job(d)))];
+        var queued = fetches.Count == 0 ? [] : await store.QueueAsync(fetches, transient, ct).ConfigureAwait(false);
+        foreach (var document in queued) answers[document.DocumentId] = document;
+        return [.. asked.Select(d => answers[d.DocumentId])];
     }
 
-    private async Task<Dictionary<DocumentId, StoredDocument>> StoredAsync(IEnumerable<DocumentId> documentIds, bool transient, DateTimeOffset now, CancellationToken ct) =>
-        (await store.SubmittedAsync([.. documentIds], transient, new(now - TransientFor, now), ct).ConfigureAwait(false)).ToDictionary(s => s.Document.DocumentId);
-
-    private async Task<IReadOnlyList<DocumentReceipt>> QueueAsync(IEnumerable<string> urls, bool transient, DateTimeOffset now, CancellationToken ct)
-    {
-        List<(DocumentReceipt, NewJob)> fetches = [.. urls.Select(u => new DocumentReceipt(DocumentId.Of(u), u, DocumentStatus.Pending, now)).Select(receipt => (receipt, PageFetcher.Job(receipt)))];
-        return fetches.Count == 0 ? [] : await store.QueueAsync(fetches, transient, ct).ConfigureAwait(false);
-    }
-
-    private static bool Reused(StoredDocument? stored, DateTimeOffset now) =>
+    private static bool Reused(StoredDocument stored, DateTimeOffset now) =>
         stored is { Document: { Status: not DocumentStatus.Pending, FetchedAt: { } at } document } && ((stored.Kept && document.Status == DocumentStatus.Read) || now - at < MaxAge);
 
-    public async Task<DocumentRecord?> GetAsync(DocumentId documentId, CancellationToken ct) => (await GetWithJobAsync(documentId, ct).ConfigureAwait(false))?.Record;
-
-    public Task<DocumentUnderJob?> GetWithJobAsync(DocumentId documentId, CancellationToken ct) => store.GetAsync(documentId, ct);
+    public async Task<DocumentRecord?> GetAsync(DocumentId documentId, CancellationToken ct) => (await store.GetAsync(documentId, ct).ConfigureAwait(false))?.Record;
 
     public const int DocumentsPerRead = 20;
 
@@ -89,43 +75,29 @@ public sealed class DocumentReceiver(IDocumentStore store, TimeProvider clock) :
     public async IAsyncEnumerable<SettledDocument> GetAllAsync(IReadOnlyList<DocumentId> documentIds, TimeSpan wait,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
-        var ids = documentIds.Distinct().ToList();
-        IPublicDocuments.CheckWaited(ids.Count, wait);
-        var until = clock.GetUtcNow() + wait;
-        var pending = new List<DocumentId>();
-        await foreach (var settled in SettledAsync(ids, pending, ct).ConfigureAwait(false)) yield return settled;
-        var later = MovedAsync(pending, until, ct).SelectMany(moved => SettledAsync(moved, pending, ct));
-        await foreach (var settled in later.ConfigureAwait(false)) yield return settled;
+        var pending = documentIds.Distinct().ToList();
+        IPublicDocuments.CheckWaited(pending.Count, wait);
+        var settling = RoundsAsync(pending, clock.GetUtcNow() + wait, ct).SelectMany(round => round)
+            .SelectMany(async (DocumentId[] part, CancellationToken _) => await SettledAsync(part, pending, ct).ConfigureAwait(false));
+        await foreach (var settled in settling.ConfigureAwait(false)) yield return settled;
     }
 
-    private async IAsyncEnumerable<List<DocumentId>> MovedAsync(List<DocumentId> pending, DateTimeOffset until,
+    private async IAsyncEnumerable<DocumentId[][]> RoundsAsync(List<DocumentId> pending, DateTimeOffset until,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
-        while (pending.Count > 0 && clock.GetUtcNow() < until)
-            yield return await MovedOnceAsync(pending, until, ct).ConfigureAwait(false);
+        yield return [.. pending.Chunk(DocumentsPerRead)];
+        while (pending.Count > 0 && until - clock.GetUtcNow() is { Ticks: > 0 } left)
+        {
+            await Task.Delay(left < SettlePoll ? left : SettlePoll, clock, ct).ConfigureAwait(false);
+            yield return [.. pending.Chunk(DocumentsPerRead)];
+        }
     }
 
-    private async Task<List<DocumentId>> MovedOnceAsync(List<DocumentId> pending, DateTimeOffset until, CancellationToken ct)
-    {
-        var left = until - clock.GetUtcNow();
-        await Task.Delay(left < SettlePoll ? left : SettlePoll, clock, ct).ConfigureAwait(false);
-        var still = (await store.GetReceiptsAsync(pending, ct).ConfigureAwait(false))
-            .Where(r => r.Status == DocumentStatus.Pending).Select(r => r.DocumentId).ToHashSet();
-        var moved = pending.Where(id => !still.Contains(id)).ToList();
-        pending.RemoveAll(id => !still.Contains(id));
-        return moved;
-    }
-
-    private IAsyncEnumerable<SettledDocument> SettledAsync(List<DocumentId> ids, List<DocumentId> pending, CancellationToken ct) =>
-        ids.Chunk(DocumentsPerRead).ToAsyncEnumerable()
-            .SelectMany<DocumentId[], SettledDocument>(async (chunk, _) => await ReadSettledAsync(chunk, pending, ct).ConfigureAwait(false));
-
-    private async Task<List<SettledDocument>> ReadSettledAsync(DocumentId[] ids, List<DocumentId> pending, CancellationToken ct)
+    private async Task<IEnumerable<SettledDocument>> SettledAsync(DocumentId[] ids, List<DocumentId> pending, CancellationToken ct)
     {
         var found = (await store.GetAllAsync(ids, ct).ConfigureAwait(false)).ToDictionary(s => s.Record.DocumentId, s => s.Record);
-        pending.AddRange(ids.Where(id => StillPending(found.GetValueOrDefault(id))));
-        return [.. ids.Where(id => !StillPending(found.GetValueOrDefault(id))).Select(id => new SettledDocument(id, found.GetValueOrDefault(id)))];
+        List<SettledDocument> settled = [.. ids.Select(id => new SettledDocument(id, found.GetValueOrDefault(id))).Where(s => s.Record is not { Status: DocumentStatus.Pending })];
+        pending.RemoveAll(id => settled.Exists(s => s.DocumentId == id));
+        return settled;
     }
-
-    private static bool StillPending(DocumentRecord? document) => document is { Status: DocumentStatus.Pending };
 }

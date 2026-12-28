@@ -69,7 +69,7 @@ internal static class Sweep
         token.ThrowIfCancellationRequested();
         var input = TxtCaseReader.ReadFiles(fixture.Files);
         Dictionary<string, IdentityResult> Decisions(FellegiSunterParameters policy) =>
-            CaseAnalyzer.Analyze(input, SyntheticAssumptions.Default.AsOf, CaseLoad.Stages(input), new(matchWeight: policy)).Alerts
+            CaseAnalyzer.Analyze(input, SyntheticAssumptions.Default.AsOf, CaseLoad.Stages(input), IdentityRules.Default with { MatchWeight = policy }).Alerts
                 .ToDictionary(h => h.Profile.ProfileKey.ToString(), h => h.Identity);
         var baseline = Decisions(BeforeWeight);
         var current = Decisions(Default);
@@ -97,9 +97,8 @@ internal static class Sweep
         token.ThrowIfCancellationRequested();
         foreach (var p in c.Pairs)
         {
-            IdentityResult DecideWith(FellegiSunterParameters policy) =>
-                IdentityDecisionPolicy.Decide(new(c.Subject, p.Profile, p.News, c.Date), new(matchWeight: policy));
-            yield return Observe(p.IdentityTruth, DecideWith(BeforeWeight), p.Identity.Decision, DecideWith(OpenMatch), DecideWith(OpenReject));
+            yield return Observe(p.IdentityTruth, FsThresholds.Decide(c, p, BeforeWeight), p.Identity.Decision,
+                FsThresholds.Decide(c, p, OpenMatch), FsThresholds.Decide(c, p, OpenReject));
         }
     }
 

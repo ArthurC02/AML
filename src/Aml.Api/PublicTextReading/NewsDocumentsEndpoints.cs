@@ -43,19 +43,15 @@ internal static class NewsDocumentsEndpoints
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Route handler: its parameters are bound from the request")]
     private static async Task<Results<Ok<ReceivedDocument>, NotFound, ProblemHttpResult>> GetDocumentAsync(string documentId, string? view, IPublicDocuments service,
-        [FromServices] DocumentReceiver? local, CancellationToken ct)
+        [FromServices] IDocumentStore? local, CancellationToken ct)
     {
         if (view is not (null or "summary" or "full"))
             return ProblemResponses.Invalid($"Unknown view '{view}'.", "Send view=summary (default) or view=full.", new { parameter = "view" });
         if (!DocumentId.TryParse(documentId, out var id)) return TypedResults.NotFound();
-        if (await FoundAsync(id, service, local, ct) is not { } found) return TypedResults.NotFound();
-        return TypedResults.Ok(new ReceivedDocument(view == "full" ? found.Record : DocumentReadings.Summary(found.Record), found.JobId, found.BatchId));
-    }
-
-    private static async Task<DocumentUnderJob?> FoundAsync(DocumentId id, IPublicDocuments service, DocumentReceiver? local, CancellationToken ct)
-    {
-        if (local is not null) return await local.GetWithJobAsync(id, ct);
-        return await service.GetAsync(id, ct) is { } platformDocument ? new DocumentUnderJob(platformDocument, null, null) : null;
+        var underJob = local is null ? null : await local.GetAsync(id, ct);
+        var document = local is null ? await service.GetAsync(id, ct) : underJob?.Record;
+        if (document is null) return TypedResults.NotFound();
+        return TypedResults.Ok(new ReceivedDocument(view == "full" ? document : DocumentReadings.Summary(document), underJob?.JobId, underJob?.BatchId));
     }
 }
 

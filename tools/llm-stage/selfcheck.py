@@ -85,7 +85,8 @@ def _check_infer(tmp):
         get=None,
         RequestException=OSError,
     )
-    shutil.copyfile(build_job.JOBS / "infer" / "infer.py", pathlib.Path(tmp) / "infer.py")
+    for name in ("infer.py", "inference_log.py"):
+        shutil.copyfile(build_job.FILES[name], pathlib.Path(tmp) / name)
     shutil.copyfile(build_job.FILES["reading_fold.py"], pathlib.Path(tmp) / "reading_fold.py")
     pathlib.Path(tmp, "prompt.txt").write_text("人：{{PERSONS}}\n文：{{TEXT}}\n", encoding="utf-8")
     os.chdir(tmp)
@@ -97,7 +98,7 @@ def _check_infer(tmp):
     _check_fold_job(tmp, infer, sent, answers)
 
 
-def _check_infer_cases(infer, sent, answers, long_text):  # noqa: PLR0913
+def _check_infer_cases(infer, sent, answers, long_text):
     d = {
         "doc": "d1",
         "text": "張文華經起訴。李小四到案。",
@@ -145,7 +146,7 @@ def _check_infer_cases(infer, sent, answers, long_text):  # noqa: PLR0913
     )
 
 
-def _check_fold_job(tmp, infer, sent, answers):  # noqa: PLR0913
+def _check_fold_job(tmp, infer, sent, answers):
     original, folded, answer = "\uff21\uf9e1", "A\u674e", "\uff21 \u674e"
     d = {"doc": "fold", "text": original + "。", "persons": [{"id": "P1", "forms": [original, folded]}]}
     answers.append(json.dumps({"persons": [{"id": "P1", "stage": "UNKNOWN", "quote": answer}]}))

@@ -43,7 +43,7 @@ internal static partial class CaseLoad
             else p = WithNews(p, truth);
             var type = list switch { "PEP" => ListType.Pep, "RCA" => ListType.Rca, "Sanction" => ListType.Sanction, "Election" => ListType.OtherOfficialList, _ => ListType.AdverseMedia };
             var conditions = SourceConditions.Determine(new(p, row?.IsRca ?? list == "RCA", row?.Flags ?? ListFlags.None),
-                NewsStageReading.Read(news.GetValueOrDefault(key)?.Select(n => n.Text).ToArray() ?? [], p.Names, []), Date);
+                news.GetValueOrDefault(key) is { Count: > 0 } items ? NewsStageReading.Read(new(items.Select(n => n.Text), p.Names)) : null, Date);
             var read = ReadCondition(conditions, type);
             var expected = SourceTruth(list, truth);
             Increment(sourceLabels, $"{list}/{truth}/{expected}/{read}");
@@ -72,7 +72,7 @@ internal static partial class CaseLoad
             if (list == "RCA" && truth != ConditionStatus.Hit)
             {
                 p = p with { Categories = truth == ConditionStatus.NotHit ? [] : p.Categories, Relationships = [] };
-                row = new("", new(key), null, false, ListFlags.None with { Rca = FlagValue.No });
+                row = new("", new(key), null, ListFlags.None with { Rca = FlagValue.No });
             }
             if (truth == ConditionStatus.Unknown) p = p with { Roles = [], Relationships = [] };
             return new(p, row);

@@ -67,6 +67,7 @@ public sealed class PlatformDocumentsApiTests
         using var answer = await platform.LookupAsync(30, ct);
         using var reader = new StreamReader(await answer.Content.ReadAsStreamAsync(ct));
         Assert.Equal(SlowPagePlatform.FastId, (string?)(await platform.NextLineAsync(reader, ct))!["documentId"]);
+        var reads = platform.Store.Reads;
         platform.Store.Fail = true;
 
         var rest = new List<JsonNode>();
@@ -78,7 +79,7 @@ public sealed class PlatformDocumentsApiTests
         {
         }
 
-        Assert.True(platform.Store.Polls > 0);
+        Assert.True(platform.Store.Reads > reads);
         Assert.All(rest, l => Assert.Null(l["end"]));
     }
 
@@ -106,7 +107,7 @@ public sealed class PlatformDocumentsApiTests
         var ct = TestContext.Current.CancellationToken;
         var log = new EveryLog();
         await using var platform = new DocumentsPlatform(Web(Article("QZTEXT9")), new ManualTimeProvider(T0))
-        { Reader = new FixedStageReader(StageReaderNames.LanguageModel, null), LogLevel = "Trace", Log = log, Settings = [("Batch:MaxAttempts", "1")] }.Start();
+        { Reader = new FakeStageReader(StageReaderNames.LanguageModel, stage: null), LogLevel = "Trace", Log = log, Settings = [("Batch:MaxAttempts", "1")] }.Start();
         using var client = platform.CreateClient();
 
         using var posted = await client.PostAsync("/v1/documents", Urls("https://news.example.test/QZPATH9/story?id=QZQUERY9"), ct);

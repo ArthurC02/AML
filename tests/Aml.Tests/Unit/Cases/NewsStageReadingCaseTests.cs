@@ -17,16 +17,10 @@ public class NewsStageReadingCaseTests
     private const string Indicts = "檢方今日起訴張文華。";
     private const string Convicts = "臺北地方法院今天依業務侵占罪判處張文華有期徒刑一年。";
 
-    private sealed class Model(string name, Func<string, LegalStage?> stage) : IStageReader
-    {
-        public string Name => name;
-        public StageAnswer? Read(string text, IReadOnlyList<string> names) => stage(text) is { } s ? new(s) : null;
-    }
+    private static FakeStageReader Classifier(Func<string, StageAnswer?> stage) => new(StageReaderNames.Classifier, stage);
+    private static FakeStageReader Llm(Func<string, StageAnswer?> stage) => new(StageReaderNames.LanguageModel, stage);
 
-    private static Model Classifier(Func<string, LegalStage?> stage) => new(StageReaderNames.Classifier, stage);
-    private static Model Llm(Func<string, LegalStage?> stage) => new(StageReaderNames.LanguageModel, stage);
-
-    private static LegalStage? AsRules(string text) => text.Contains("判處", StringComparison.Ordinal) ? Convicted : Indicted;
+    private static StageAnswer? AsRules(string text) => new(text.Contains("判處", StringComparison.Ordinal) ? Convicted : Indicted);
 
     private static readonly SourceProfile Fraud =
         new(ProfileKey.Of("DJ:1"), null, ["張文華", "Chang Wen-hua"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
@@ -45,19 +39,19 @@ public class NewsStageReadingCaseTests
 
     private static CaseInput TwoProfiles()
     {
-        NewsItem Item(string id, string text) => new(new(id), null, "標題", "某報", new PartialDate(2026, 5, 20), text);
+        static NewsItem Item(string text) => new(null, "標題", "某報", new PartialDate(2026, 5, 20), text);
         var subject = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], null, null, ["TW"], null, null, null, null, [], []);
         var sanction = Fraud with { ProfileKey = ProfileKey.Of("DJ:2"), Categories = [new SourceCategory("Sanctions Lists", "")], OfficialList = new("OFAC", "SDN List", "Active", null) };
-        return new(subject, [new("張文華", new("1"), null, false), new("張文華", new("2"), null, false, new ListFlags(FlagValue.Missing, FlagValue.Missing, FlagValue.Yes))],
+        return new(subject, [new("張文華", new("1"), null), new("張文華", new("2"), null, new ListFlags(FlagValue.Missing, FlagValue.Missing, FlagValue.Yes))],
             new Dictionary<ProfileId, SourceProfile> { [new("1")] = Fraud, [new("2")] = sanction },
-            new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [Item("1", Indicts), Item("1", Convicts)], [new("2")] = [Item("2", Indicts)] }, []);
+            new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [Item(Indicts), Item(Convicts)], [new("2")] = [Item(Indicts)] }, []);
     }
 
     [Fact]
     public void An_adverse_media_profile_with_news_and_no_reading_is_refused()
     {
         var input = TwoProfiles();
-        var one = new Dictionary<string, NewsStageReading> { ["1"] = NewsStageReading.Read([Indicts, Convicts], Fraud.Names, [])! };
+        var one = new Dictionary<string, NewsStageReading> { ["1"] = NewsStageReading.Read([Indicts, Convicts], Fraud.Names, []) };
         var e = Assert.Throws<ArgumentException>(() => CaseAnalyzer.Analyze(input, TestDates.AsOf, one));
         Assert.Equal("stageReadings", e.ParamName);
         Assert.StartsWith("A stage reading is needed for the attached news of DJ:2, which has an ADVERSE_MEDIA condition.", e.Message, StringComparison.Ordinal);
@@ -71,8 +65,8 @@ public class NewsStageReadingCaseTests
         var byReaders = CaseAnalyzer.Analyze(input, TestDates.AsOf, [Classifier(AsRules), Llm(AsRules)]);
         var readings = new Dictionary<string, NewsStageReading>
         {
-            ["1"] = NewsStageReading.Read([Indicts, Convicts], Fraud.Names, [Classifier(AsRules), Llm(AsRules)])!,
-            ["unknown"] = NewsStageReading.Read([Convicts], Fraud.Names, [])!,
+            ["1"] = NewsStageReading.Read([Indicts, Convicts], Fraud.Names, [Classifier(AsRules), Llm(AsRules)]),
+            ["unknown"] = NewsStageReading.Read([Convicts], Fraud.Names, []),
         };
 
         var byReadings = CaseAnalyzer.Analyze(input, TestDates.AsOf, readings);

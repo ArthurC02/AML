@@ -10,8 +10,7 @@ namespace Aml.Infra.Persistence;
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "The writer slot lives as long as the database and never creates a wait handle.")]
 public sealed class SqliteDatabase
 {
-    public const int SqliteUniqueViolation = 2067;
-    public const int SqlitePrimaryKeyViolation = 1555;
+    private const int UniqueViolation = 2067, PrimaryKeyViolation = 1555;
 
     private const string WriteSavepoint = "write";
 
@@ -26,6 +25,8 @@ public sealed class SqliteDatabase
     }
 
     public SqlCatalog Sql { get; } = SqlCatalog.Load("sqlite");
+
+    public static bool IsDuplicate(SqliteException e) => e.SqliteExtendedErrorCode is UniqueViolation or PrimaryKeyViolation;
 
     public async Task<SqliteConnection> OpenAsync(CancellationToken ct)
     {
@@ -104,33 +105,24 @@ public sealed class SqliteDatabase
     {
         var batch = new List<PendingWrite>();
         while (_pending.TryDequeue(out var next)) batch.Add(next);
-        var failures = await CommitBatchAsync(batch).ConfigureAwait(false);
-        for (var i = 0; i < batch.Count; i++) batch[i].Settle(failures[i]);
-    }
-
-    private async Task<Exception?[]> CommitBatchAsync(List<PendingWrite> batch)
-    {
-        var failures = new Exception?[batch.Count];
+        Exception?[] failures;
         try
         {
-            await RunInOneTransactionAsync(batch, failures).ConfigureAwait(false);
+            await using var c = await OpenAsync(CancellationToken.None).ConfigureAwait(false);
+            await c.ExecuteAsync(Sql[batch.Any(w => w.Durable) ? "System.SyncFull" : "System.SyncNormal"]).ConfigureAwait(false);
+            await using var tx = (SqliteTransaction)await c.BeginTransactionAsync(CancellationToken.None).ConfigureAwait(false);
+            failures = await batch.ToAsyncEnumerable()
+                .Select(async (PendingWrite write, CancellationToken _) => await write.RunAsync(c, tx).ConfigureAwait(false))
+                .ToArrayAsync().ConfigureAwait(false);
+            await tx.CommitAsync(CancellationToken.None).ConfigureAwait(false);
         }
 #pragma warning disable CA1031
         catch (Exception e)
 #pragma warning restore CA1031
         {
-            Array.Fill(failures, e);
+            failures = [.. batch.Select(_ => e)];
         }
-        return failures;
-    }
-
-    private async Task RunInOneTransactionAsync(List<PendingWrite> batch, Exception?[] failures)
-    {
-        await using var c = await OpenAsync(CancellationToken.None).ConfigureAwait(false);
-        await c.ExecuteAsync(Sql[batch.Any(w => w.Durable) ? "System.SyncFull" : "System.SyncNormal"]).ConfigureAwait(false);
-        await using var tx = (SqliteTransaction)await c.BeginTransactionAsync(CancellationToken.None).ConfigureAwait(false);
-        for (var i = 0; i < batch.Count; i++) failures[i] = await batch[i].RunAsync(c, tx).ConfigureAwait(false);
-        await tx.CommitAsync(CancellationToken.None).ConfigureAwait(false);
+        for (var i = 0; i < batch.Count; i++) batch[i].Settle(failures[i]);
     }
 
     public void Upgrade()

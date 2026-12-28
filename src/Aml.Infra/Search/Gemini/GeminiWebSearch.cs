@@ -29,7 +29,6 @@ public sealed class GeminiWebSearch(HttpClient http, GeminiSettings settings, Fu
 
     public async Task<WebSearchAnswer> SearchAsync(string query, int count, CancellationToken ct)
     {
-        IWebSearch.Require(query, count);
         using var deadline = new CancellationTokenSource(timeout, clock);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
         try

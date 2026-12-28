@@ -6,20 +6,20 @@ public static class PageUrl
 
     public static (string? Canonical, string? Broken) Read(string? text)
     {
-        if (string.IsNullOrWhiteSpace(text)) return (null, "no URL");
-        if (text.Length > MaxLength) return (null, $"over {MaxLength} characters");
-        if (text.StartsWith('/') || !Uri.TryCreate(text, UriKind.Absolute, out var url)) return (null, "not an absolute URL");
+        if (string.IsNullOrWhiteSpace(text)) return (null, PageUrlWords.NoUrl);
+        if (text.Length > MaxLength) return (null, PageUrlWords.TooLong);
+        if (text.StartsWith('/') || !Uri.TryCreate(text, UriKind.Absolute, out var url)) return (null, PageUrlWords.NotAbsolute);
         return Broken(url) is { } broken ? (null, broken) : (Canonical(url), null);
     }
 
     public static string? Broken(Uri url)
     {
-        if (!url.IsAbsoluteUri) return "not an absolute URL";
-        if (url.Scheme is not ("http" or "https")) return "not http or https";
-        if (url.UserInfo.Length > 0) return "a user name or password in the URL";
-        if (url.Port is not (80 or 443)) return "a port other than 80 or 443";
-        if (Held(url) is not { } canonical) return "a host that is no host name";
-        return Math.Max(url.AbsoluteUri.Length, canonical.Length) > MaxLength ? $"over {MaxLength} characters" : null;
+        if (!url.IsAbsoluteUri) return PageUrlWords.NotAbsolute;
+        if (url.Scheme is not ("http" or "https")) return PageUrlWords.NotHttp;
+        if (url.UserInfo.Length > 0) return PageUrlWords.UserInfo;
+        if (url.Port is not (80 or 443)) return PageUrlWords.OtherPort;
+        if (Held(url) is not { } canonical) return PageUrlWords.NoHostName;
+        return Math.Max(url.AbsoluteUri.Length, canonical.Length) > MaxLength ? PageUrlWords.TooLong : null;
     }
 
     private static string? Held(Uri url)

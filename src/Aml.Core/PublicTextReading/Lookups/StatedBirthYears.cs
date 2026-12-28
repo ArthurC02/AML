@@ -31,13 +31,11 @@ public readonly record struct StatedBirthYears(int Min, int Max)
 
         var years = Dates(stated.Identifiers.Where(i => i.Kind == NewsIdentifierKind.BirthDate).Select(i => i.Text).OfType<string>()).Concat(fullFormDates)
             .Select(d => new StatedBirthYears(d.Year, d.Year))
-            .Concat(reported is { } day ? stated.Ages.Concat(stated.FullFormAges).Where(a => !a.StatedAtEventTime).Select(a => AllowedBy(a, day)) : [])
+            .Concat(reported is { } day ? stated.Ages.Concat(stated.FullFormAges).Where(a => !a.StatedAtEventTime)
+                .Select(a => new StatedBirthYears(day.AddYears(-((a.Upper ?? a.Age) + 1)).AddDays(1).Year, day.AddYears(-a.Age).Year)) : [])
             .ToList();
         return new(years.Min(y => y.Min), years.Max(y => y.Max));
     }
 
     private static IEnumerable<PartialDate> Dates(IEnumerable<string> texts) => texts.Select(NewsBirthDates.Parse).OfType<PartialDate>().Where(d => d.IsRealDate());
-
-    private static StatedBirthYears AllowedBy(StatedAge age, DateOnly reported) =>
-        new(reported.AddYears(-((age.Upper ?? age.Age) + 1)).AddDays(1).Year, reported.AddYears(-age.Age).Year);
 }

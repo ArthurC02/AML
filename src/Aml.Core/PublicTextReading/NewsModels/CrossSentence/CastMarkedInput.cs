@@ -1,3 +1,4 @@
+using Aml.Core.PublicTextReading.NewsModels.Participants.Words;
 using static Aml.Core.PublicTextReading.NewsModels.CrossSentence.SentenceMarks;
 
 namespace Aml.Core.PublicTextReading.NewsModels.CrossSentence;
@@ -8,32 +9,24 @@ internal sealed class CastMarkedInput(SentenceMarks marks, int[][] codes, Asking
 
     private readonly Dictionary<(int, int), int[]> memo = [];
 
-    internal (int[] Ids, int Segment)? Build(int a, int j)
+    internal (int[] Ids, int Segment) Build(int a, int j)
     {
         var body = Words(j, a);
-        bool named = body.Contains(Open);
-        var v = new List<int> { models.Classification };
-        v.AddRange(codes[a]);
-        v.Add(models.Separator);
-        var back = -1;
-        if (!named && j > 0)
-        {
-            (var prev, back) = Earlier(a, j);
-            v.AddRange([.. prev, models.Separator]);
-        }
+        List<int> v = [models.Classification, .. codes[a], models.Separator];
+        if (!body.Contains(Open) && j > 0) v.AddRange([.. Earlier(a, j), models.Separator]);
         int seg = v.Count;
         marks.AppendBody(v, body, j);
-        return (named || (back > 0 && back <= j)) && !v.Contains(Open) ? null : ([.. v], seg);
+        return ([.. v], seg);
     }
 
-    private (List<int> Prev, int Back) Earlier(int a, int j)
+    private List<int> Earlier(int a, int j)
     {
         int b = j - 1;
         while (b >= 0 && !Words(b, a).Contains(Open)) b--;
         var prev = new List<int>();
         if (b >= 0) prev.AddRange([.. Named(Words(b, a), b == j - 1 ? Adjacent : Farther), Break]);
         if (b < j - 1) prev.AddRange([Changed(b, j) ? Shift : Break, .. Words(j - 1, a).TakeLast(b < 0 ? NeverNamedTail : Tail)]);
-        return (prev, b >= 0 ? j - b : j + 1);
+        return prev;
     }
 
     private static IEnumerable<int> Named(int[] src, int len)

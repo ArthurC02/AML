@@ -2,8 +2,6 @@ namespace Aml.MatchEval;
 
 internal static partial class SearchMeasure
 {
-    // Leave the official entry unchanged. Only generate a transliteration when every character has
-    // an independent spelling in the experiment's table. Each kind is counted once per target.
     internal static IEnumerable<(string Kind, string Query, string[] HeldNames)> Perturbations(IReadOnlyList<string> names, Random random)
     {
         var held = names.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.Ordinal).ToArray();

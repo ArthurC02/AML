@@ -10,7 +10,7 @@ using Aml.Core.SharedKernel.Ids;
 namespace Aml.Core.Cases.Explanation;
 
 public sealed record ComparisonRow(
-    [property: Description("比對項目（固定順序：中文姓名、英文姓名、國籍／所在地國家、年齡（出生日期）、性別、證件號碼／統編、地址、職業／任職機構、其他可識別身分資訊）")] string Field,
+    [property: Description($"比對項目（固定順序：{ComparisonWords.FieldsInOrder}）")] string Field,
     [property: Description("受檢對象的值；證件與參考號碼已遮罩")][property: Sensitivity(Sensitivity.Identifier)] string? SubjectValue,
     [property: Description("名單的值；證件已遮罩")][property: Sensitivity(Sensitivity.Identifier)] string? ProfileValue,
     [property: Description("比對狀態，見 /api/v1/codes")] ComparisonStatus Status,
@@ -34,8 +34,7 @@ public sealed record ExplanationSummary(
 public sealed record AlertExplanation(
     [property: Description("警示編號，從 1 開始")] int AlertNumber,
     [property: Description("受檢對象：客戶或關聯人（關係）與姓名")][property: Sensitivity(Sensitivity.Personal)] string ScreenedSubject,
-    [property: Description("名單編號（/api/v1/profiles 路由使用）")] ProfileId ProfileId,
-    [property: Description("名單鍵（DJ:<名單編號>）")] ProfileKey ProfileKey,
+    [property: Description("名單鍵（DJ:<名單編號>；/api/v1/profiles 路由使用）")] ProfileKey ProfileKey,
     [property: Description("名單主要姓名")][property: Sensitivity(Sensitivity.Personal)] string? ProfileName,
     [property: Description("疑似名單表中命中的姓名")][property: Sensitivity(Sensitivity.Personal)] IReadOnlyList<string> MatchedNames,
     [property: Description("疑似名單表標示 Is RCA? = YES")] bool IsRca,
@@ -60,15 +59,10 @@ public sealed record AlertExplanation(
     [property: Description("資料品質 finding，見 /api/v1/codes")] IReadOnlyList<string> DataQualityFindings,
     [property: Description("來源；Ref 在摘要中以 [S#] 引用")] IReadOnlyList<ExplanationSource> Sources,
     [property: Description("五段式摘要")] ExplanationSummary Summary,
-    [property: Description("附加新聞的人物、事件與固定句型摘要，依規則讀出；不影響任何判斷。沒有附加新聞時為 null；有多則時為第一則的")] NewsDigest? NewsDigest = null)
+    [property: Description("每則附加新聞的人物、事件與固定句型摘要，依附加新聞順序，依規則讀出；不影響任何判斷。沒有附加新聞時為空")] IReadOnlyList<NewsDigest> NewsDigests)
 {
-    [property: Description("第二則起每則附加新聞的摘要，依附加新聞順序；只有一則或沒有時省略")]
-    public IReadOnlyList<NewsDigest>? MoreNewsDigests { get; init; }
-
     [property: Description("證據分數：此組合全部證據的完整說明，每個證據群組與名單條件一列與其分數（評分規則提案版，未核准）；分數不判定，身分與名單條件由規則判定")]
     public required EvidenceScore EvidenceScore { get; init; }
-
-    public IEnumerable<NewsDigest> AllNewsDigests() => new[] { NewsDigest }.OfType<NewsDigest>().Concat(MoreNewsDigests ?? []);
 }
 
 public sealed record ExplanationSource(
@@ -82,10 +76,7 @@ public sealed record ExplanationSource(
     [property: Description("是否附於名單")] bool AttachedToProfile);
 
 public sealed record CaseExplanation(
-    [property: Description("案件層級結果")] ScreeningAssessment CaseResult,
     [property: Description("每組受檢對象與名單的解釋")] IReadOnlyList<AlertExplanation> Alerts,
-    [property: Description("缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵")] IReadOnlyList<ProfileKey> NotEvaluatedProfiles,
-    [property: Description("自輸入檔讀入的舊決定，從不成為系統判斷")] IReadOnlyList<ImportedDecision> ImportedDecisions,
     [property: Description("與前一個生效 revision 的差異；之前沒有生效的 revision 時為 null")] IReadOnlyList<PairChange>? ChangesFromPreviousRevision,
     [property: Description("案件網址（pageUrls）中未讀入的網頁數，仍在讀取的也計入；大於 0 時案件不結案，沒有時省略；各頁見 result.requestedDocuments")] int? RequestedDocumentsNotRead = null,
     [property: Description("裁判書查詢的說明：是否完整、缺漏原因、收集範圍與未比對的人數；案件未查詢裁判書時省略，結構化內容見 result.judgmentLookup")] string? JudgmentLookup = null,

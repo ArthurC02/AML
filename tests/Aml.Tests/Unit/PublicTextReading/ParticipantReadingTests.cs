@@ -23,7 +23,7 @@ public sealed class ParticipantReadingTests
         OnEarlierParticipants = (_, n, p) => [.. Enumerable.Range(0, n * p).Select(x => earlier[x % p])],
     };
 
-    private static ParticipantReading? Read(string text, TaggedEntity[] entities, FakeEventEvidence models) =>
+    private static ParticipantReading Read(string text, TaggedEntity[] entities, FakeEventEvidence models) =>
         ParticipantReading.Read(Roster(text, entities), ParticipantInputs.Models(models));
 
     [Theory]
@@ -36,7 +36,7 @@ public sealed class ParticipantReadingTests
     [Fact]
     public void A_rival_in_the_triggers_clause_with_a_higher_smaller_score_takes_the_evidence()
     {
-        var reading = Read(Text, [Suspect("張文華"), Suspect("李大明")], Models([.5f, .9f], [.45f, .8f]))!;
+        var reading = Read(Text, [Suspect("張文華"), Suspect("李大明")], Models([.5f, .9f], [.45f, .8f]));
         var detention = reading.Evidence.Where(e => e.Site.Label == "Detention").ToList();
 
         Assert.Equal([(0, true), (1, false)], detention.Select(e => (e.Site.Who, e.Site.Lost)));
@@ -45,7 +45,7 @@ public sealed class ParticipantReadingTests
 
     [Fact]
     public void Below_40_from_both_models_is_no_evidence() =>
-        Assert.Empty(Read(Text, [Suspect("張文華"), Suspect("李大明")], Models([MathF.BitDecrement(.40f), .1f], [.39f, .2f]))!.Evidence);
+        Assert.Empty(Read(Text, [Suspect("張文華"), Suspect("李大明")], Models([MathF.BitDecrement(.40f), .1f], [.39f, .2f])).Evidence);
 
     [Fact]
     public void The_current_models_row_is_the_features_the_three_vectors_and_nine_frame_values()
@@ -74,11 +74,11 @@ public sealed class ParticipantReadingTests
     }
 
     [Fact]
-    public void A_score_outside_its_range_leaves_no_reading()
+    public void A_score_that_is_no_probability_beside_that_of_no_one_is_refused()
     {
         var models = Models([.5f, .9f], [.45f, .8f]);
         models.OnParticipants = (_, n, p) => ([.. Enumerable.Repeat(.6f, n * p)], [.. Enumerable.Repeat(.5f, n)]);
 
-        Assert.Null(Read(Text, [Suspect("張文華"), Suspect("李大明")], models));
+        Assert.Throws<InvalidDataException>(() => Read(Text, [Suspect("張文華"), Suspect("李大明")], models));
     }
 }

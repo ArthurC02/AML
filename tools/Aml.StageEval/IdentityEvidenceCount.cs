@@ -9,7 +9,6 @@ internal static class IdentityEvidenceCount
     private sealed record LabelledPerson(string Id, string[] Mentions, string? Role = null);
     private sealed record LabelledDocument(string Doc, string Text, LabelledPerson[] People);
     private sealed record Unit(string Source, EvidenceFlags Flags);
-    private sealed record Options(List<(string Source, string Path)> Inputs, string Output);
 
     private static readonly string[] Sources = ["all", "judgment", "news"];
     private static readonly string[] Masks = ["all", "masked", "unmasked"];
@@ -28,14 +27,16 @@ internal static class IdentityEvidenceCount
         try
         {
             if (args is [_, "--selfcheck"])
-                return RunSelfCheck();
-            var options = ParseOptions(args);
-            if (options is null)
-                return Usage();
+            {
+                TextIdentityEvidenceCheck.Run();
+                SelfCheckCounts();
+                Console.WriteLine("selfcheck passed");
+                return 0;
+            }
+            if (ParseOptions(args) is not { } options) return Usage();
             var rows = Report(ReadUnits(options.Inputs)).ToList();
             WriteRows(options.Output, rows);
-            foreach (var row in rows)
-                Console.WriteLine(row);
+            foreach (var row in rows) Console.WriteLine(row);
             return 0;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -45,15 +46,7 @@ internal static class IdentityEvidenceCount
         }
     }
 
-    private static int RunSelfCheck()
-    {
-        TextIdentityEvidenceCheck.Run();
-        SelfCheckCounts();
-        Console.WriteLine("selfcheck passed");
-        return 0;
-    }
-
-    private static Options? ParseOptions(string[] args)
+    private static (List<(string Source, string Path)> Inputs, string Output)? ParseOptions(string[] args)
     {
         var inputs = new List<(string Source, string Path)>();
         string? output = null;
@@ -69,7 +62,7 @@ internal static class IdentityEvidenceCount
             else
                 return null;
         }
-        return output is null || inputs.Count == 0 ? null : new(inputs, output);
+        return output is null || inputs.Count == 0 ? null : (inputs, output);
     }
 
     private static List<Unit> ReadUnits(List<(string Source, string Path)> inputs)

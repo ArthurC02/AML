@@ -1,4 +1,5 @@
 using Aml.Core.PublicTextReading.Sentences;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.ProcedureEvents;
 
@@ -13,7 +14,7 @@ internal sealed class NewsSentence(NewsText news, int start, int length)
     public int Start => start;
     public string Text => _text ??= news.Text.Substring(start, length);
     public EventSlots Slots => _slots ??= EventSlots.Of(Text, news.PublishedOn, news.LatestYear);
-    public List<(string Word, string? Category)> Offences => _offences ??= OffenceWords.Read(EventSlots.Head(Text));
+    public List<(string Word, string? Category)> Offences => _offences ??= OffenceWords.Read(TextCharacters.Head(Text, EventSlots.MaxText));
     public HashSet<(NewsEventType, string?, NewsCertainty)> Seen => _seen ??= [];
 
     public IEnumerable<NewsClause> Clauses()

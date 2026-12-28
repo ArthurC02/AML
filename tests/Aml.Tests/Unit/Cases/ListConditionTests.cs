@@ -30,19 +30,11 @@ public class ListConditionTests
     [InlineData(FlagValue.No, FlagValue.Yes, true, "Sanctions Lists", null, "SDN List", "Pep:NotHit,Sanction:Hit,Rca:Hit")]
     [InlineData(FlagValue.No, FlagValue.Missing, false, "Sanctions Lists", null, "SDN List", "Pep:NotHit,Sanction:Hit")]
     [InlineData(FlagValue.No, FlagValue.No, false, "Relative or Close Associate (RCA)", "Spouse", null, "Pep:NotHit,Unknown:NotHit,Rca:Hit")]
-    public void source_conditions_decision_table(FlagValue pep, FlagValue blacklist, bool isRca, string category, string? sub, string? list, string expected)
+    public void Source_conditions_decision_table(FlagValue pep, FlagValue blacklist, bool isRca, string category, string? sub, string? list, string expected)
     {
         var entry = list is null ? null : new OfficialListEntry("UN", list, "Active", null);
         var conditions = SourceConditions.Determine(Profile(category, sub, entry), isRca, null, TestDates.AsOf, Flags(pep, blacklist));
         Assert.Equal(expected, string.Join(",", conditions.Select(c => $"{c.Type}:{c.Status}")));
-    }
-
-    [Fact]
-    public void a_flag_with_a_value_still_wins_over_its_category()
-    {
-        var pep = Analyze(Profile("Politically Exposed Person"), Flags(pep: FlagValue.No)).Conditions.Single(c => c.Type == ListType.Pep);
-        Assert.Equal(ConditionStatus.NotHit, pep.Status);
-        Assert.Contains(SourceConditions.FlagCategoryConflict, pep.ReasonCodes);
     }
 
     [Theory]
@@ -59,7 +51,7 @@ public class ListConditionTests
     [InlineData("小叔", false)]
     [InlineData("大舅子", false)]
     [InlineData("小姨子", false)]
-    public void a_relation_outside_the_statutory_family_is_flagged_and_still_hit(string sub, bool outside)
+    public void A_relation_outside_the_statutory_family_is_flagged_and_still_hit(string sub, bool outside)
     {
         var rca = Assert.Single(Analyze(Profile("Relative or Close Associate (RCA)", sub)).Conditions);
         Assert.Equal(ConditionStatus.Hit, rca.Status);
@@ -103,18 +95,19 @@ public class ListConditionTests
     [Theory]
     [InlineData(false, "判定為 PEP（條件狀態 NOT_HIT，RCA 超出法定範圍（RCA_OUTSIDE_STATUTORY_SCOPE）、旗標與類別矛盾（FLAG_CATEGORY_CONFLICT））、RCA（RCA 超出法定範圍（RCA_OUTSIDE_STATUTORY_SCOPE）；旗標與類別矛盾（FLAG_CATEGORY_CONFLICT））；")]
     [InlineData(true, "判定為 PEP、RCA（RCA 旗標（IS_RCA_FLAG））；")]
-    public void the_summary_names_every_reason_code_of_every_condition(bool isRca, string expected)
+    public void The_summary_names_every_reason_code_of_every_condition(bool isRca, string expected)
     {
         var p = isRca ? Profile("Politically Exposed Person")
             : Profile("Politically Exposed Person") with { Categories = [new("Politically Exposed Person", null), new("Relative or Close Associate (RCA)", "Cousin")] };
-        var input = Listed(p, new CandidateRow("張文華", new("1"), null, isRca, Flags(pep: isRca ? FlagValue.Yes : FlagValue.No)));
+        var flags = isRca ? Flags(pep: FlagValue.Yes) with { Rca = FlagValue.Yes } : Flags(pep: FlagValue.No);
+        var input = Listed(p, new CandidateRow("張文華", new("1"), null, flags));
         Assert.Contains(expected, ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Alerts[0].Summary.ExternalData, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void the_summary_names_a_reason_code_that_is_the_stage_basis_once()
+    public void The_summary_names_a_reason_code_that_is_the_stage_basis_once()
     {
-        var input = Listed(Profile("Adverse Media"), new CandidateRow("張文華", new("1"), null, false, null));
+        var input = Listed(Profile("Adverse Media"), new CandidateRow("張文華", new("1"), null));
         var a = CaseAnalyzer.Analyze(input, TestDates.AsOf);
         var confirmed = Condition(ListType.AdverseMedia) with
         {

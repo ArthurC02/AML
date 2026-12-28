@@ -9,10 +9,10 @@ public partial class FactTableSchemaTests
     private static readonly FactTable[] Tables = [FactTables.Document, FactTables.Extraction, FactTables.Person, FactTables.Event, FactTables.NameKey];
 
     [Theory]
-    [InlineData("document", 14)]
-    [InlineData("extraction", 10)]
-    [InlineData("person", 21)]
-    [InlineData("event", 14)]
+    [InlineData("document", 11)]
+    [InlineData("extraction", 5)]
+    [InlineData("person", 20)]
+    [InlineData("event", 11)]
     [InlineData("name_key", 2)]
     public void The_columns_written_are_the_table_s_by_name_type_and_mode(string name, int columns)
     {

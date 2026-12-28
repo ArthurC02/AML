@@ -15,11 +15,6 @@ internal static class SearchesEndpoints
 {
     public const string Tag = "Searches";
 
-    public const string NotConfigured = WebSearchCodes.NotConfigured;
-    public const string Unavailable = WebSearchCodes.Unavailable;
-    public const string Rejected = WebSearchCodes.Rejected;
-    public const string ProviderFault = WebSearchCodes.ProviderFault;
-
     private static readonly string Fix = $"Send {{\"query\": \"…\", \"count\": {SearchWebRequest.MaxCount}}}: a query of at most {SearchWebRequest.MaxQueryLength} characters, "
         + $"not blank, a count from 1 to {SearchWebRequest.MaxCount}, optionally \"waitSeconds\" from 0 to {GetDocumentsRequest.MaxWaitSeconds} (absent: 0) and \"includeText\" (absent: false), and no other field.";
 
@@ -40,7 +35,7 @@ internal static class SearchesEndpoints
             + " A host with no provider answers 501 SEARCH_NOT_CONFIGURED without reading the body; a provider that cannot answer now (unreachable, past its time limit, 408, 429, 5xx, an "
             + "answer it cannot read, a 400 it cannot classify) 503 SEARCH_UNAVAILABLE; a provider that refuses the query (a 400 INVALID_ARGUMENT naming no host "
             + "reason, the query blocked) 422 SEARCH_REJECTED; a provider that refuses this host (401, 403, 404, another 4xx, a 400 FAILED_PRECONDITION or naming a "
-            + "host reason such as API_KEY_INVALID, a key that is no header value) 424 SEARCH_PROVIDER_FAULT.";
+            + "host reason such as API_KEY_INVALID) 424 SEARCH_PROVIDER_FAULT.";
 
     public static void MapSearches(this IEndpointRouteBuilder app)
     {
@@ -60,26 +55,24 @@ internal static class SearchesEndpoints
     private static async Task<Results<DocumentStream, ProblemHttpResult>> SearchWebAsync(IGroundingSearch? search, HttpRequest http, DocumentReceiver documents, CancellationToken ct)
     {
         if (search is null)
-            return new CodedProblem(StatusCodes.Status501NotImplemented, NotConfigured, "This host has no web search provider configured, so it searches nothing.",
-                "Set Search:Provider with the provider's settings on the platform (docs/feature/external-sources.md#grounding-search-source-3).").With(new { problem = NotConfigured });
-        var (request, head, refused) = await AskAsync(search, http, ct);
+            return new CodedProblem(StatusCodes.Status501NotImplemented, WebSearchCodes.NotConfigured, "This host has no web search provider configured, so it searches nothing.",
+                "Set Search:Provider with the provider's settings on the platform (docs/feature/external-sources.md#grounding-search-source-3).").With(new { problem = WebSearchCodes.NotConfigured });
+        var (request, head, refused) = await AnswerAsync(http, search, ct);
         if (refused is not null) return refused;
-        var asked = new DocumentsAsked(head!.Results.Select(r => r.DocumentId).OfType<DocumentId>(), request!.WaitSeconds, request.IncludeText);
-        return DocumentStream.Under(head, asked, documents, ct);
+        List<DocumentId> ids = [.. head!.Results.Select(r => r.DocumentId).OfType<DocumentId>().Distinct()];
+        var settled = documents.GetAllAsync(ids, TimeSpan.FromSeconds(request!.WaitSeconds ?? 0), ct);
+        return DocumentStream.Under(head, ids, DocumentStream.Shown(settled, request.IncludeText));
     }
 
     private static async Task<Results<Ok<SearchWebResponse>, ProblemHttpResult>> SearchAsync(HttpRequest http, IGroundingSearch search, CancellationToken ct)
     {
-        var (_, head, refused) = await AskAsync(search, http, ct);
-        return refused is not null ? refused : TypedResults.Ok(head);
+        var (_, head, refused) = await AnswerAsync(http, search, ct);
+        return refused is null ? TypedResults.Ok(head) : refused;
     }
 
-    private static async Task<(SearchWebRequest? Request, SearchWebResponse? Head, ProblemHttpResult? Refused)> AskAsync(IGroundingSearch search, HttpRequest http, CancellationToken ct)
+    private static async Task<(SearchWebRequest? Request, SearchWebResponse? Head, ProblemHttpResult? Refused)> AnswerAsync(HttpRequest http, IGroundingSearch search, CancellationToken ct)
     {
-        var (request, refused) = await RequestBody.ReadAsync<SearchWebRequest>(http, Fix, ct);
-        if (refused is null && Errors(request) is { Count: > 0 } errors)
-            refused = ProblemResponses.Invalid("The request cannot be searched.", Fix, [.. errors]);
-        refused ??= DocumentsEndpoints.WaitRefused(request!.WaitSeconds, Fix);
+        var (request, refused) = await QueryAsync(http, ct);
         if (refused is not null) return (null, null, refused);
         try
         {
@@ -91,14 +84,22 @@ internal static class SearchesEndpoints
         }
     }
 
+    private static async Task<(SearchWebRequest? Request, ProblemHttpResult? Refused)> QueryAsync(HttpRequest http, CancellationToken ct)
+    {
+        var (request, refused) = await RequestBody.ReadAsync<SearchWebRequest>(http, Fix, ct);
+        if (refused is null && Errors(request) is { Count: > 0 } errors)
+            refused = ProblemResponses.Invalid("The request cannot be searched.", Fix, [.. errors]);
+        return (request, refused ?? DocumentsEndpoints.WaitRefused(request!.WaitSeconds, Fix));
+    }
+
     private static ProblemHttpResult? Problem(Exception e) => e switch
     {
-        WebSearchUnavailableException => new CodedProblem(StatusCodes.Status503ServiceUnavailable, Unavailable, "The web search provider could not answer now.",
-            "Send the same request again later.").With(new { problem = Unavailable }),
-        WebSearchRejectedException => new CodedProblem(StatusCodes.Status422UnprocessableEntity, Rejected, "The web search provider refused the query.",
-            "The same query is refused again; do not resend it.").With(new { problem = Rejected }),
-        WebSearchProviderFaultException => new CodedProblem(StatusCodes.Status424FailedDependency, ProviderFault, "The web search provider refused this host's request: its key, model, project or region.",
-            "Fix the platform's search provider settings (docs/feature/external-sources.md#grounding-search-source-3) or the provider account; every query meets it until then.").With(new { problem = ProviderFault }),
+        WebSearchUnavailableException => new CodedProblem(StatusCodes.Status503ServiceUnavailable, WebSearchCodes.Unavailable, "The web search provider could not answer now.",
+            "Send the same request again later.").With(new { problem = WebSearchCodes.Unavailable }),
+        WebSearchRejectedException => new CodedProblem(StatusCodes.Status422UnprocessableEntity, WebSearchCodes.Rejected, "The web search provider refused the query.",
+            "The same query is refused again; do not resend it.").With(new { problem = WebSearchCodes.Rejected }),
+        WebSearchProviderFaultException => new CodedProblem(StatusCodes.Status424FailedDependency, WebSearchCodes.ProviderFault, "The web search provider refused this host's request: its key, model, project or region.",
+            "Fix the platform's search provider settings (docs/feature/external-sources.md#grounding-search-source-3) or the provider account; every query meets it until then.").With(new { problem = WebSearchCodes.ProviderFault }),
         _ => null,
     };
 

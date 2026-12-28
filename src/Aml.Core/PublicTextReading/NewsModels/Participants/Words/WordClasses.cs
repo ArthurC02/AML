@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.ProcedureEvents;
+using Aml.Core.PublicTextReading.Sentences;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Participants.Words;
 
@@ -18,13 +19,14 @@ internal static class WordClasses
         Lexical.Matches(s).SelectMany(m => Enumerable.Range(1, m.Groups.Count - 1).Where(i => m.Groups[i].Success).Take(1)
                 .Select(i => new Word(m.Index, BeforeFirstGroup + i, -1)))
             .Concat(EventTriggers.Placed(s).Select(c => new Word(c.Match.Index, Trigger, -1)))
-            .Concat(roster.SelectMany((r, k) => r.Forms.Where(f => f.Length > 1).SelectMany(f => FormPlaces.Apart(s, f)).Distinct().Select(i => new Word(i, ClassOf(r.Role), k))));
+            .Concat(roster.SelectMany((r, k) => r.Forms.Where(f => f.Length > 1).SelectMany(f => SentenceText.Occurrences(s, f, StringComparison.OrdinalIgnoreCase)).Distinct()
+                .Select(i => new Word(i, ClassOf(r.Role), k))));
 
     private static int ClassOf(string role) => role switch
     {
-        "PER-Suspect" => Suspect,
-        "PER-Victim" => Victim,
-        "PER-Official" => Official,
+        TaggedEntity.SuspectRole => Suspect,
+        TaggedEntity.VictimRole => Victim,
+        TaggedEntity.OfficialRole => Official,
         _ => TaggedEntity.IsOrganisation(role) ? Organisation : OtherPerson,
     };
 }

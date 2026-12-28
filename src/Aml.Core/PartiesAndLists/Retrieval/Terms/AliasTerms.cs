@@ -16,7 +16,7 @@ internal sealed record AliasTerms(ProfileKey ProfileKey, string Name, bool Cjk, 
 
     private static AliasTerms? Of(ProfileKey profileKey, string name)
     {
-        var key = NameTerms.Key(name);
+        var key = NameComparison.NameKey(name, foldVariants: true);
         var punctuationOnly = key.Length == 0 || !NameComparison.IsName(name);
         return punctuationOnly ? null
             : new AliasTerms(profileKey, name, NameTerms.IsCjk(key), NameTerms.Tokens(name), [.. NameTerms.Grams(key)], [.. TierKeys.Reading(name)],

@@ -5,7 +5,6 @@ using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Lookups;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
 namespace Aml.Hosting.PublicTextReading;
@@ -15,16 +14,15 @@ public static class PersonLookupConfiguration
     public static void AddPersonLookup(this IServiceCollection services, IConfiguration configuration)
     {
         var section = configuration.GetSection("GoogleCloud");
-        services.TryAddSingleton(FactStoreSettings.Read(section["Project"], section["Dataset"], section["Location"]));
-        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton(FactStoreSettings.Read(section["Project"], section["Dataset"], section["Location"]));
         services.AddSingleton<PersonIndex>();
         services.AddSingleton<IPersonIndex, FreshPersonIndex>();
         services.AddSingleton<PersonLookup>();
     }
 }
 
-[method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected services: the index, its coverage, clock and log")]
-public sealed partial class FreshPersonIndex(PersonIndex table, IJudgmentCoverage coverage, TimeProvider clock, ILogger<FreshPersonIndex> log) : IPersonIndex, IDisposable
+[method: System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected services: the index, the collection's progress, clock and log")]
+public sealed partial class FreshPersonIndex(PersonIndex table, IJudgmentProgress collection, TimeProvider clock, ILogger<FreshPersonIndex> log) : IPersonIndex, IDisposable
 {
     private sealed record Read(KeyedDocuments Documents, DateTimeOffset At, JudgmentCoverage? Judgments);
 
@@ -47,7 +45,9 @@ public sealed partial class FreshPersonIndex(PersonIndex table, IJudgmentCoverag
         _gate.Wait();
         try
         {
-            return _read is { } read && StillServes(read) ? read : Started();
+            var now = clock.GetUtcNow();
+            (_read, _readAt) = _read is { } read && StillServes(read, now) ? (read, _readAt) : (Task.Run(() => ReadAsync(now)), now);
+            return _read;
         }
         finally
         {
@@ -55,23 +55,17 @@ public sealed partial class FreshPersonIndex(PersonIndex table, IJudgmentCoverag
         }
     }
 
-    private bool StillServes(Task<Read> read) => clock.GetUtcNow() - _readAt <= (read.IsCompleted ? MaxAge : Limit) && !read.IsFaulted;
-
-    private Task<Read> Started()
-    {
-        var at = _readAt = clock.GetUtcNow();
-        return _read = Task.Run(() => ReadAsync(at));
-    }
+    private bool StillServes(Task<Read> read, DateTimeOffset now) => now - _readAt <= (read.IsCompleted ? MaxAge : Limit) && !read.IsFaulted;
 
     private async Task<Read> ReadAsync(DateTimeOffset at)
     {
         using var limit = new CancellationTokenSource(Limit, clock);
         try
         {
-            var judgments = await coverage.GetAsync(limit.Token).ConfigureAwait(false);
+            var (progress, _) = await collection.ReadAsync(limit.Token).ConfigureAwait(false);
             var documents = await table.ReadAsync(limit.Token).ConfigureAwait(false);
             WasRead(documents.Skipped == 0 ? LogLevel.Information : LogLevel.Warning, documents.Rows, documents.Skipped);
-            return new(documents, at, judgments);
+            return new(documents, at, progress?.Covered);
         }
         catch (Exception e)
         {

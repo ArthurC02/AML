@@ -1,4 +1,3 @@
-using Aml.Infra.Cases.Txt;
 using Aml.Infra.Jobs;
 using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
@@ -7,7 +6,7 @@ using Dapper;
 
 namespace Aml.Tests.Architecture.Host;
 
-[Architecture(typeof(JobDispatcher), typeof(JobOutcomeRecorder), typeof(JobStore))]
+[Architecture(typeof(JobDispatcher), typeof(JobStore))]
 public sealed class JobLeaseTests : ServiceTestBase
 {
     [Fact]
@@ -37,6 +36,25 @@ public sealed class JobLeaseTests : ServiceTestBase
         var now = T0.AddMinutes(1).AddTicks(ticksPast);
         Assert.Equal((reclaimed, 0), await _jobs.ReclaimExpiredAsync(3, now, now, ct));
         Assert.Equal(reclaimed == 1 ? JobStatus.Pending : JobStatus.Running, Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct)).Status);
+    }
+
+    [Fact]
+    public async Task A_reclaimed_job_waits_for_its_retry_time_and_past_its_attempts_is_a_dead_letter_a_rerun_resets()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await _jobs.EnqueueAsync("j1", "T", "b1", "k1", "{}", T0, ct);
+        await _jobs.ClaimAsync("dead-worker", 1, new(T0, T0.AddMinutes(1)), ct);
+        Assert.Equal((1, 0), await _jobs.ReclaimExpiredAsync(maxAttempts: 2, T0.AddMinutes(2), retryAt: T0.AddMinutes(2.5), ct));
+
+        Assert.Empty(await _jobs.ClaimAsync("next-worker", 1, new(T0.AddMinutes(2.4), T0.AddMinutes(3)), ct));
+        Assert.Single(await _jobs.ClaimAsync("dead-worker", 1, new(T0.AddMinutes(2.5), T0.AddMinutes(3)), ct));
+        Assert.Equal((0, 1), await _jobs.ReclaimExpiredAsync(maxAttempts: 2, T0.AddMinutes(4), T0.AddMinutes(4), ct));
+        var item = Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct));
+        Assert.Equal((JobStatus.DeadLetter, JobOutcome.LeaseExpired), (item.Status, item.ErrorCode));
+
+        Assert.Equal(1, await _jobs.RerunAsync(new("b1"), T0.AddMinutes(5), ct));
+        item = Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct));
+        Assert.Equal((JobStatus.Pending, 0, null), (item.Status, item.AttemptCount, item.ErrorCode));
     }
 
     [Fact]
@@ -71,7 +89,7 @@ public sealed class JobLeaseTests : ServiceTestBase
         await _jobs.EnqueueAsync("j1", "T", "b1", "k1", "{}", T0, ct);
         Assert.Single(await _jobs.ClaimAsync("dead-worker", 1, new(T0, T0.AddMinutes(1)), ct));
         var clock = new ManualTimeProvider(T0.AddMinutes(2));
-        var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = maxAttempts }, clock, new CaseAnalysisJob(_caseService, new TxtCaseReader()));
+        var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = maxAttempts }, clock, TestCases.AnalysisJob(_db, _caseService));
         using var attempts = new FlowMeasurements("aml.job.attempts");
 
         Assert.Equal(0, await dispatcher.RunOnceAsync(ct));
@@ -108,7 +126,7 @@ public sealed class JobLeaseTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var queue = new ScriptedQueue(_jobs, leaseLost: true);
         var dispatcher = new JobDispatcher(queue, new BatchOptions { RetryDelay = TimeSpan.Zero }, TimeProvider.System,
-            new CaseAnalysisJob(_caseService, new TxtCaseReader()));
+            TestCases.AnalysisJob(_db, _caseService));
         var b = await new BatchService(queue, TimeProvider.System).SubmitAsync([new BatchItemRequest("subject-11", "event-11", CaseFiles())], ct);
 
         Assert.Equal(1, await dispatcher.RunOnceAsync(ct));

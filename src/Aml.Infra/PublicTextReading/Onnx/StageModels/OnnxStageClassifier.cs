@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel.TextCleaning;
+using Aml.Services.Ports;
 using Microsoft.ML.OnnxRuntime;
 
 namespace Aml.Infra.PublicTextReading.Onnx.StageModels;
@@ -21,19 +22,20 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
         labels = [.. config.RootElement.GetProperty("labels").EnumerateArray().Select(l => Enum.Parse<LegalStage>(l.GetString()!, ignoreCase: true))];
         maxLength = config.RootElement.GetProperty("max_length").GetInt32();
         tokenizer = new BertWordPiece(Path.Combine(directory, "vocab.txt"));
-        session = new InferenceSession(Path.Combine(directory, "model.onnx"), EncoderSession.Options());
+        using var options = EncoderSession.Options();
+        session = new InferenceSession(Path.Combine(directory, "model.onnx"), options);
     }
 
     public string Name => StageReaderNames.Classifier;
 
-    public StageAnswer? Read(string text, IReadOnlyList<string> names)
+    public Task<StageAnswer?> ReadAsync(string text, IReadOnlyList<string> names, TimeSpan timeout, CancellationToken ct)
     {
         var normalized = TextFolding.NfkcKeepingLength(text, false);
         var forms = names.Select(n => TextFolding.NfkcKeepingLength(n, false)).Where(f => f.EnumerateRunes().Count() >= MinFormChars).Distinct(StringComparer.Ordinal).ToList();
         var name = AskedName(forms, names);
         var budget = maxLength - 3 - Math.Min(MaxNameTokens, Encode(name).Count);
         var evidence = new StageEvidence(normalized, forms).Within(budget, s => Encode(s).Count);
-        return new(Classify(name, evidence));
+        return Task.FromResult<StageAnswer?>(new(Classify(name, evidence)));
     }
 
     private static string AskedName(List<string> forms, IReadOnlyList<string> names)

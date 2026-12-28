@@ -13,10 +13,8 @@ internal static class NameTerms
     private const string EndMark = "$";
     private const int MaxStackallocInts = 256;
 
-    public static string Key(string name) => NameComparison.NameKey(name, true);
-
     public static string[] Tokens(string name) =>
-        [.. name.Split(WordSeparators, StringSplitOptions.RemoveEmptyEntries).Select(Key).Where(key => key.Length > 0).SelectMany(WordTerms)];
+        [.. name.Split(WordSeparators, StringSplitOptions.RemoveEmptyEntries).Select(word => NameComparison.NameKey(word, foldVariants: true)).Where(key => key.Length > 0).SelectMany(WordTerms)];
 
     private static IEnumerable<string> WordTerms(string key) => IsCjk(key) ? key.EnumerateRunes().Select(r => r.ToString()) : [key];
 
@@ -40,8 +38,6 @@ internal static class NameTerms
         for (var i = 1; i <= keyCodePoints; i++) grams.Add(marked[starts[i]..starts[i + 1]]);
         return grams;
     }
-
-    public static HashSet<string> ReadingKeys(string name) => Romanization.ReadingKeys(name).ToHashSet(StringComparer.Ordinal);
 
     public static bool IsCjk(string key) => key.EnumerateRunes().Any(TextCharacters.IsNameTermIdeograph);
 }

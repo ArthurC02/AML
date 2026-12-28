@@ -31,11 +31,9 @@ public class IdTextJsonTests
     public void A_null_id_is_left_out_when_written() =>
         Assert.Equal("""{"batchId":"b-1"}""", JsonSerializer.Serialize(new Payload(null!, new BatchId("b-1")), AmlJson.Options));
 
-    [Theory]
-    [InlineData("""{"jobId":null,"batchId":"b-1"}""")]
-    [InlineData("""{"batchId":"b-1"}""")]
-    public void A_null_or_missing_id_in_a_payload_reads_as_null(string json) =>
-        Assert.Equal(new Payload(null!, new BatchId("b-1")), JsonSerializer.Deserialize<Payload>(json, AmlJson.Options));
+    [Fact]
+    public void A_null_id_in_a_payload_reads_as_null() =>
+        Assert.Equal(new Payload(null!, new BatchId("b-1")), JsonSerializer.Deserialize<Payload>("""{"jobId":null,"batchId":"b-1"}""", AmlJson.Options));
 
     [Fact]
     public void An_id_is_never_made_from_null_text()

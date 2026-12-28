@@ -29,22 +29,17 @@ internal sealed class UnreadAges
         var cjk = AgeUnits.Contains(m.Value, StringComparison.Ordinal);
         if (cjk && m.Index >= _cover) return;
         var (lastEnd, nextStart) = (EndBefore(_chains.MentionEnds, m.Index), StartAfter(_chains.MentionStarts, m.Index + m.Length));
-        var from = cjk ? WalkStart(m.Index, Math.Max(lastEnd, 0)) : m.Index;
-        if (cjk) _cover = from;
+        var (from, floor) = (m.Index, Math.Max(lastEnd, 0));
+        while (cjk && from > floor && m.Index - from < WalkReach && IsWalked(_sentence, from - 1) && !_chains.IsYearAt(from - 1)) from--;
+        if (cjk) _cover = from = _chains.StartOf(from);
         var members = cjk ? Chinese(from, m.Index) : English(m, lastEnd, nextStart);
         var start = members.Count == 0 ? from : Math.Min(from, _chains[members[0]].Index);
         var end = members.Count == 0 ? m.Index + m.Length : Math.Max(m.Index + m.Length, _chains[members[^1]].End);
         var reach = cjk ? CjkReach : EnglishReach;
         if (!(lastEnd >= 0 && start - lastEnd < reach || nextStart >= 0 && nextStart - end < reach)) return;
         _given.UnionWith(members.Select(_chains.ChainStart));
-        _found.AddRange(char.IsAsciiDigit(m.Value[0]) ? [Uncertain((m.Value[0] - '0') * 10, (m.Value[0] - '0') * 10 + VagueWidening)] : Ages(members));
-    }
-
-    private int WalkStart(int unit, int floor)
-    {
-        var from = unit;
-        while (from > floor && unit - from < WalkReach && IsWalked(_sentence, from - 1) && !_chains.IsYearAt(from - 1)) from--;
-        return _chains.StartOf(from);
+        _found.AddRange(char.IsAsciiDigit(m.Value[0]) ? [Uncertain((m.Value[0] - '0') * 10, (m.Value[0] - '0') * 10 + VagueWidening)]
+            : members.Select(p => _chains[p]).Where(t => t.Age is not null).Select(t => Uncertain(t.Age!.Value, Vague(_sentence, t.End) ? t.Age.Value + VagueWidening : t.Age.Value)));
     }
 
     private static int EndBefore(List<int> ends, int at)
@@ -87,9 +82,6 @@ internal sealed class UnreadAges
         if (nearest.Count > 0 && (after ? nearest[0] : nearest[^1]) == NumberKind.Duration) return [];
         return NotGiven(window.Where(p => _chains[p].Kind == NumberKind.Number));
     }
-
-    private List<StatedAge> Ages(List<int> members) =>
-        [.. members.Select(p => _chains[p]).Where(t => t.Age is not null).Select(t => Uncertain(t.Age!.Value, Vague(_sentence, t.End) ? t.Age.Value + VagueWidening : t.Age.Value))];
 
     private static StatedAge Uncertain(int low, int high) => new(low, StatedAtEventTime: false, Uncertain: true, Math.Min(high, StatedAgeValue.MaxAge));
 

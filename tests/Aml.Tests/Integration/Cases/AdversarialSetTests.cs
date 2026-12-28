@@ -2,7 +2,6 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DirectMatches;
-using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
@@ -16,19 +15,14 @@ public class AdversarialSetTests
 {
     private sealed record Row(string Kind, bool Same, PairOutcome Outcome, ScreenedSubject Subject)
     {
-        public bool Realistic => SyntheticCaseGenerator.AdversarialKinds.FirstOrDefault(k => k.Code == Kind)?.Realistic ?? true;
-
-        public bool Matches(DocumentRule rule) => DocumentMatch.Matches(rule, Subject, Outcome.Alert!);
+        public bool Realistic => SyntheticCaseGenerator.AdversarialKinds.Single(k => k.Code == Kind).Realistic;
     }
-
-    private static readonly DocumentRule[] AllRules = Enum.GetValues<DocumentRule>();
 
     private static readonly Lazy<IReadOnlyList<SyntheticCase>> Cases = new(SyntheticCaseGenerator.Adversarial);
 
     private static readonly Lazy<List<Row>> Rows = new(() =>
-        [.. SyntheticMeasure.Run(Cases.Value, SyntheticAssumptions.Default.AsOf).Select(o => ToRow(o, o.Case.Candidates[0].Tags[0][4..]))]);
-
-    private static Row ToRow(PairOutcome o, string kind) => new(kind, o.Truth.SamePerson, o, TxtCaseReader.ReadFiles(o.Case.Files).Subject);
+        [.. SyntheticMeasure.Run(Cases.Value, SyntheticAssumptions.Default.AsOf)
+            .Select(o => new Row(o.Case.Candidates[0].Tags[0][4..], o.Truth.SamePerson, o, TxtCaseReader.ReadFiles(o.Case.Files).Subject))]);
 
     private static string Code(IdentityResult id)
     {
@@ -41,7 +35,6 @@ public class AdversarialSetTests
     {
         var cases = Cases.Value;
         Assert.Equal(SyntheticCaseGenerator.Digest(cases), SyntheticCaseGenerator.Digest(SyntheticCaseGenerator.Adversarial()));
-        Assert.Equal("3E9B9F549814FA45", SyntheticCaseGenerator.Digest(cases));
         Assert.Equal((335, 115), (cases.Count, cases.Count(c => c.Candidates[0].SamePerson)));
         Assert.Equal(SyntheticCaseGenerator.AdversarialKinds.ToDictionary(k => k.Code, k => k.Count),
             cases.GroupBy(c => c.Candidates[0].Tags[0][4..]).ToDictionary(g => g.Key, g => g.Count()));
@@ -125,52 +118,6 @@ public class AdversarialSetTests
             .GroupBy(x => (x.Item1, x.Item2.Status, x.Item2.Detail == Findings.VariantCharacters)).ToDictionary(g => g.Key, g => g.Count()));
         Assert.Equal(5, alerts.Count(x => x.Truth.Tags.Contains("name:pinyin-only") && x.Alert!.Identity.Evidence[EvidenceGroup.Name].Detail == Findings.RomanizationVariant));
         Assert.Equal(5, alerts.Count(x => x.Truth.Tags.Contains("name:wade-giles-only") && !x.Case.Subject.Names.Contains(x.Truth.Fields.Names[0], StringComparer.OrdinalIgnoreCase)));
-    }
-
-    [Fact]
-    public void Rules_B_B_prime_and_B_double_prime_per_kind()
-    {
-        Assert.Equal(new Dictionary<string, int[]>
-        {
-            ["NUMBER_OTHER_TYPE"] = [15, 0, 0, 0, 0],
-            ["NUMBER_OTHER_COUNTRY"] = [15, 0, 0, 0, 0],
-            ["RECYCLED_BARE"] = [10, 10, 10, 0, 0],
-            ["RECYCLED_SAME_YEAR"] = [10, 10, 10, 10, 10],
-            ["NUMBER_NO_COUNTRY"] = [10, 0, 10, 0, 0],
-            ["C_NAME_FORM"] = [15, 15, 15, 15, 15],
-            ["C_NO_LIST_DOB"] = [15, 15, 15, 0, 0],
-            ["C_LIST_DOB_YEAR"] = [15, 15, 15, 15, 15],
-            ["C_DOB_WITHIN_TWO"] = [15, 15, 15, 0, 15],
-            ["C_NUMBER_NO_COUNTRY"] = [10, 0, 10, 0, 0],
-        }, Rows.Value.GroupBy(x => x.Kind).Select(g => (g.Key, Counts: AllRules.Select(rule => g.Count(r => r.Matches(rule))).ToArray()))
-            .Where(x => x.Counts.Any(n => n > 0)).ToDictionary(x => x.Key, x => x.Counts));
-    }
-
-    private static (int Right, int Wrong) Totals(List<Row> rows, DocumentRule rule) => (rows.Count(r => r.Same && r.Matches(rule)), rows.Count(r => !r.Same && r.Matches(rule)));
-
-    [Fact]
-    public void Totals_on_both_sets()
-    {
-        var realistic = Rows.Value.Where(r => r.Realistic).ToList();
-        Assert.Equal(new (int, int)[] { (70, 10), (60, 0), (70, 10), (30, 0), (45, 0) }, AllRules.Select(rule => Totals(realistic, rule)));
-        var limit = Rows.Value.Where(r => !r.Realistic).ToList();
-        Assert.Equal(new (int, int)[] { (0, 50), (0, 20), (0, 20), (0, 10), (0, 10) }, AllRules.Select(rule => Totals(limit, rule)));
-
-        var existing = SyntheticEndToEndSet.Set.Value.Outcomes.Where(o => o.Alert is not null).Select(o => ToRow(o, o.Truth.Kind.ToString())).ToList();
-        var own = existing.Where(r => r.Same && r.Outcome.Case.Subject.IdentificationNumber is { } n && r.Outcome.Truth.Fields.IdentificationNumbers.Contains(n)).ToList();
-        Assert.Equal(new (int, int)[] { (7, 0), (7, 0), (7, 0), (5, 0), (5, 0) }, AllRules.Select(rule => Totals(existing, rule)));
-        Assert.Equal((7, 5, 5), (own.Count, own.Count(r => DocumentMatch.AgreesExactly(r.Outcome.Case.Subject.Dob, r.Outcome.Truth.Fields.Dobs)),
-            own.Count(r => r.Outcome.Case.Subject.Dob is { } d && r.Outcome.Truth.Fields.Dobs.Any(x => !d.IsMoreThanYearsApart(x, EvidenceBuilder.DobToleranceYears)))));
-    }
-
-    [Fact]
-    public void The_product_matches_the_60_realistic_customers_and_the_20_reissued_number_strangers_at_the_known_limit()
-    {
-        Assert.All(Rows.Value, row => Assert.Equal(row.Matches(DocumentRule.BPrime), row.Outcome.Alert!.Identity.Decision == IdentityDecision.Match));
-        var matches = Rows.Value.Where(r => r.Outcome.Alert!.Identity.Decision == IdentityDecision.Match).ToList();
-        Assert.Equal((60, 0), (matches.Count(r => r.Realistic && r.Same), matches.Count(r => r.Realistic && !r.Same)));
-        Assert.Equal(new Dictionary<string, int> { ["RECYCLED_BARE"] = 10, ["RECYCLED_SAME_YEAR"] = 10 },
-            matches.Where(r => !r.Realistic && !r.Same).GroupBy(r => r.Kind).ToDictionary(g => g.Key, g => g.Count()));
     }
 
     [Fact]

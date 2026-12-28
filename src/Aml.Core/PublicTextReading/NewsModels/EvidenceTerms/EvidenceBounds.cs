@@ -1,9 +1,11 @@
 namespace Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 
-internal sealed record EvidenceBounds(int Tokens, int OccurrenceRows, int ScopeQuestions, int BagInputs)
+internal static class EvidenceBounds
 {
-    internal const int MaxTokens = 32_768, MaxOccurrenceRows = 200_000, MaxScopeQuestions = 1_200, MaxBagInputs = 2_000;
-    internal const int MaxClauseWindows = 480;
+    internal const int MaxTokens = 32_768, MaxOccurrenceRows = 200_000, MaxScopeQuestions = 1_200, MaxBagInputs = 2_000, MaxClauseWindows = 480;
 
-    internal static readonly EvidenceBounds Default = new(MaxTokens, MaxOccurrenceRows, MaxScopeQuestions, MaxBagInputs);
+    internal static void Require(long size, int bound)
+    {
+        if (size > bound) throw new InvalidDataException($"The document is past an evidence bound: {size} over {bound}");
+    }
 }

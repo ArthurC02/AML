@@ -5,6 +5,8 @@ namespace Aml.Tests.Unit.PublicTextReading;
 [Unit(typeof(StatedAges))]
 public class StatedAgesTests
 {
+    private static IEnumerable<StatedAge> OfTheName(string text, params string[] names) => StatedAges.Read(text, names).Ages.Where(a => a.Upper is null);
+
     [Theory]
     [InlineData("張文華今年四十五歲", 45)]
     [InlineData("廿二歲的張文華", 22)]
@@ -42,12 +44,12 @@ public class StatedAgesTests
     public void Numbers_that_are_not_ages_are_no_stated_age(string text)
     {
         Assert.Null(StatedAges.FindStatedAge(text, ["張文華", "Chang Wen-Hua"]));
-        Assert.Empty(StatedAges.FindAll(text, ["張文華", "Chang Wen-Hua"]));
+        Assert.Empty(OfTheName(text, "張文華", "Chang Wen-Hua"));
     }
 
     [Fact]
     public void A_digit_run_touching_a_supplementary_plane_digit_is_no_age() =>
-        Assert.Empty(StatedAges.FindAll("張文華（3𝟝歲）", ["張文華"]));
+        Assert.Empty(OfTheName("張文華（3𝟝歲）", "張文華"));
 
     [Theory]
     [InlineData("張文華七八十歲")]
@@ -80,24 +82,24 @@ public class StatedAgesTests
     [InlineData("一、25歲的張文華涉嫌詐欺。")]
     [InlineData("2.5歲的張文華")]
     public void Ages_of_another_noun_approximations_and_ranges_are_not_read(string text) =>
-        Assert.Empty(StatedAges.FindAll(text, ["張文華", "李小明", "Chang Wen-hua"]));
+        Assert.Empty(OfTheName(text, "張文華", "李小明", "Chang Wen-hua"));
 
     [Theory]
     [InlineData("張文華，45歲。", "張文華", 45)]
     [InlineData("被告張文華，30歲的李四（男）為其友人。", "李四", 30)]
     [InlineData("Chang Wen-hua, aged 45.", "Chang Wen-hua", 45)]
     public void Plain_ages_are_still_read(string text, string name, int age) =>
-        Assert.Equal([new StatedAge(age, false, false)], StatedAges.FindAll(text, [name]));
+        Assert.Equal([new StatedAge(age, false, false)], OfTheName(text, name));
 
     [Theory]
     [InlineData("被告張文華（30歲）", true)]
     [InlineData("歐陽張文華（30歲）", false)]
     public void An_age_after_a_name_not_whole_on_the_left_is_uncertain(string text, bool whole) =>
-        Assert.Equal([new StatedAge(30, false, !whole)], StatedAges.FindAll(text, ["張文華"]));
+        Assert.Equal([new StatedAge(30, false, !whole)], OfTheName(text, "張文華"));
 
     [Fact]
     public void Two_ages_around_one_mention_are_both_read() =>
-        Assert.Equal([new StatedAge(45, false, false), new StatedAge(30, false, false)], StatedAges.FindAll("30歲的張文華（45歲）。", ["張文華"]));
+        Assert.Equal([new StatedAge(45, false, false), new StatedAge(30, false, false)], OfTheName("30歲的張文華（45歲）。", "張文華"));
 
     [Theory]
     [InlineData("45歲的張文華表示不知情", "45?", null)]
@@ -113,7 +115,7 @@ public class StatedAgesTests
     {
         text = text.Replace("VS", char.ConvertFromUtf32(0xFE00), StringComparison.Ordinal).Replace("ZWJ", char.ConvertFromUtf32(0x200D), StringComparison.Ordinal);
         text = text.Replace("PRIVATE", "", StringComparison.Ordinal);
-        Assert.Equal(ages, string.Join(",", StatedAges.FindAll(text, ["張文華"]).Select(a => $"{a.Age}{(a.Uncertain ? "?" : "")}")));
+        Assert.Equal(ages, string.Join(",", OfTheName(text, "張文華").Select(a => $"{a.Age}{(a.Uncertain ? "?" : "")}")));
         Assert.Equal(documentAge, StatedAges.FindStatedAge(text, ["張文華"]));
     }
 
@@ -122,7 +124,7 @@ public class StatedAgesTests
     [InlineData("25-year-old Chang Wen-Hua was indicted.", "25")]
     [InlineData("25-year-old Chang Wen-Hua-Lin was indicted.", "25?")]
     public void The_english_age_before_a_name_is_read_only_beside_a_mention(string text, string ages) =>
-        Assert.Equal(ages, string.Join(",", StatedAges.FindAll(text, ["Chang Wen-Hua"]).Select(a => $"{a.Age}{(a.Uncertain ? "?" : "")}")));
+        Assert.Equal(ages, string.Join(",", OfTheName(text, "Chang Wen-Hua").Select(a => $"{a.Age}{(a.Uncertain ? "?" : "")}")));
 
     [Theory]
     [InlineData("張文１")]

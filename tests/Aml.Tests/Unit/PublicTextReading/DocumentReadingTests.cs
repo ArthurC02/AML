@@ -94,12 +94,12 @@ public class DocumentReadingTests
     [Fact]
     public void With_two_stage_models_only_a_unanimous_stage_stands_and_a_missing_answer_is_marked()
     {
-        var agree = DocumentReadings.Read(new(Id, Text), null, [new Fixed("classifier", LegalStage.Indicted), new Fixed("llm", LegalStage.Indicted)]).Persons[0];
+        var agree = DocumentReadings.Read(new(Id, Text), null, [new FakeStageReader("classifier", LegalStage.Indicted), new FakeStageReader("llm", LegalStage.Indicted)]).Persons[0];
         Assert.Equal((LegalStage.Indicted, "STAGE_VOTE_UNANIMOUS"), (agree.Stage, agree.StageBasis));
         Assert.Equal(["rules", "classifier", "llm"], agree.StageReaders!.Select(r => r.Reader));
         Assert.Empty(agree.StageReasonCodes);
 
-        var missing = DocumentReadings.Read(new(Id, Text), null, [new Fixed("classifier", LegalStage.Indicted), new Fixed("llm", null)]);
+        var missing = DocumentReadings.Read(new(Id, Text), null, [new FakeStageReader("classifier", LegalStage.Indicted), new FakeStageReader("llm", stage: null)]);
         Assert.Equal((LegalStage.Unknown, (string?)null), (missing.Persons[0].Stage, missing.Persons[0].StageBasis));
         Assert.Equal(["STAGE_READER_NO_ANSWER"], missing.Persons[0].StageReasonCodes);
         Assert.True(DocumentReadings.StageAnswerMissing(missing));
@@ -109,7 +109,7 @@ public class DocumentReadingTests
     [Fact]
     public void The_summary_view_keeps_who_is_named_and_their_stage_and_leaves_out_text_identifiers_stated_values_and_events()
     {
-        var reading = DocumentReadings.Read(new(Id, Text), null, [new Fixed("classifier", LegalStage.Indicted)]);
+        var reading = DocumentReadings.Read(new(Id, Text), null, [new FakeStageReader("classifier", LegalStage.Indicted)]);
         var document = new DocumentRecord(Id, "https://news.example.test/a", DocumentStatus.Read, DateTimeOffset.UnixEpoch, Text: Text,
             Persons: reading.Persons, OtherEvents: reading.OtherEvents, Model: reading.Model);
         var summary = DocumentReadings.Summary(document);
@@ -119,12 +119,5 @@ public class DocumentReadingTests
         Assert.Equal((0, (int?)null, 0, (Gender?)null, (IReadOnlyList<StageReaderResult>?)null, 0),
             (wang.Identifiers.Count, wang.StatedAge, wang.StatedBirthDates.Count, wang.StatedGender, wang.StageReaders, wang.Events.Count));
         Assert.Empty(summary.OtherEvents!);
-    }
-
-    private sealed class Fixed(string name, LegalStage? stage) : IStageReader
-    {
-        public string Name => name;
-
-        public StageAnswer? Read(string text, IReadOnlyList<string> names) => stage is { } s ? new StageAnswer(s) : null;
     }
 }

@@ -28,13 +28,13 @@ public static class SourceConditions
 
     public static bool TakesNewsReading(ListedProfile listed) => Decide(listed).Decided.Any(d => d.Type == ListType.AdverseMedia);
 
-    public static IReadOnlyList<SourceCondition> Determine(ListedProfile listed, NewsStageReading? reading, DateOnly asOf) =>
-        Conditions(WithMostSevereEntry(listed, asOf), reading, asOf);
-
-    private static ListedProfile WithMostSevereEntry(ListedProfile listed, DateOnly asOf) =>
-        listed.Profile is { OfficialList: { } first, FurtherOfficialLists: { } further }
+    public static IReadOnlyList<SourceCondition> Determine(ListedProfile listed, NewsStageReading? reading, DateOnly asOf)
+    {
+        var mostSevere = listed.Profile is { OfficialList: { } first, FurtherOfficialLists: { } further }
             ? further.Prepend(first).Select(e => listed with { Profile = listed.Profile with { OfficialList = e } }).MinBy(l => ListSeverity(l, asOf))!
             : listed;
+        return Conditions(mostSevere, reading, asOf);
+    }
 
     private static (int Status, ListType Type) ListSeverity(ListedProfile listed, DateOnly asOf) =>
         Conditions(listed, null, asOf)
@@ -94,11 +94,11 @@ public static class SourceConditions
     private static bool FlagsContradictCategories(List<Decision> decided, List<ListType> mapped) =>
         mapped.Any(t => t is not ListType.Unknown && !decided.Any(d => d.Status == ConditionStatus.Hit && d.Type == t));
 
-    private static SourceCondition AsDecided(SourceCondition c, Decision d, bool conflict)
+    private static SourceCondition AsDecided(SourceCondition condition, Decision d, bool conflict)
     {
-        if (d.Status != ConditionStatus.Hit) c = c with { Status = d.Status };
-        var codes = c.ReasonCodes.Concat(new[] { d.Code, conflict ? FlagCategoryConflict : null }.OfType<string>()).Distinct().ToList();
-        return c with { Basis = d.Basis, ReasonCodes = codes };
+        if (d.Status != ConditionStatus.Hit) condition = condition with { Status = d.Status };
+        var codes = condition.ReasonCodes.Concat(new[] { d.Code, conflict ? FlagCategoryConflict : null }.OfType<string>()).Distinct().ToList();
+        return condition with { Basis = d.Basis, ReasonCodes = codes };
     }
 
     private static Decision? FromFlag(ListType t, FlagValue v, string? codeWhenYes) => v switch
@@ -129,16 +129,16 @@ public static class SourceConditions
             PepType = PepScope.PepType(profile, t, today),
             ReasonCodes = PepScope.OutsideStatutoryScope(profile) ? [RcaOutsideStatutoryScope] : [],
         },
-        ListType.Unknown => new SourceCondition(t, ConditionStatus.Unknown, ConditionBasis.Unmapped, [], LegalStage.Unknown, null, PolicyVersion, []),
+        ListType.Unknown => new SourceCondition(t, ConditionStatus.Unknown, ConditionBasis.Unmapped, [], LegalStage.Unknown, null, []),
         _ => Hit(t),
     };
 
     private static SourceCondition AdverseMedia(SourceProfile profile, NewsStageReading? reading)
     {
         var risks = ListCategories.AdverseMediaRiskCategories(profile);
-        var c = Hit(ListType.AdverseMedia) with { RiskCategories = risks, AmlRelevance = PredicateOffences.Relevance(risks, reading?.Relevance, profile) };
-        return reading is null ? c
-            : c with { LegalStage = reading.Stage, LegalStageBasis = reading.Basis, StageReaders = reading.StageReaders, ReasonCodes = reading.ReasonCodes };
+        var condition = Hit(ListType.AdverseMedia) with { RiskCategories = risks, AmlRelevance = PredicateOffences.Relevance(risks, reading?.Relevance, profile) };
+        return reading is null ? condition
+            : condition with { LegalStage = reading.Stage, LegalStageBasis = reading.Basis, StageReaders = reading.StageReaders, ReasonCodes = reading.ReasonCodes };
     }
 
     public const string DocumentPersonNotSuspect = "DOCUMENT_PERSON_NOT_SUSPECT";
@@ -160,7 +160,7 @@ public static class SourceConditions
         IReadOnlyList<string> codes = read.Code is { } code ? [.. person.StageReasonCodes, code] : person.StageReasonCodes;
         return
         [
-            new(ListType.AdverseMedia, read.Status, ConditionBasis.DocumentReading, [], person.Stage, PredicateOffences.Relevance([], stated, profile), PolicyVersion, codes,
+            new(ListType.AdverseMedia, read.Status, ConditionBasis.DocumentReading, [], person.Stage, PredicateOffences.Relevance([], stated, profile), codes,
                 LegalStageBasis: person.StageBasis, StageReaders: person.StageReaders),
         ];
     }
@@ -174,21 +174,21 @@ public static class SourceConditions
         return
         [
             new(ListType.AdverseMedia, notNegative ? ConditionStatus.NotHit : ConditionStatus.Unknown, ConditionBasis.PageJudgment, [], LegalStage.Unknown, null,
-                PolicyVersion, [notNegative ? PageJudgedNotNegative : DocumentFirmStageNotRead]),
+                [notNegative ? PageJudgedNotNegative : DocumentFirmStageNotRead]),
         ];
     }
 
-    private static ListType BlacklistType(SourceProfile p, IReadOnlyList<ListType> mapped)
+    private static ListType BlacklistType(SourceProfile profile, IReadOnlyList<ListType> mapped)
     {
-        if (p.OfficialList is { } e && NamesSanction(e) || mapped.Contains(ListType.Sanction)) return ListType.Sanction;
-        return mapped.Contains(ListType.OtherOfficialList) || p.OfficialList is not null ? ListType.OtherOfficialList : ListType.Unknown;
+        if (profile.OfficialList is { } e && NamesSanction(e) || mapped.Contains(ListType.Sanction)) return ListType.Sanction;
+        return mapped.Contains(ListType.OtherOfficialList) || profile.OfficialList is not null ? ListType.OtherOfficialList : ListType.Unknown;
     }
 
     private static SourceCondition Hit(ListType t) =>
-        new(t, ConditionStatus.Hit, ConditionBasis.CategoryMapping, [], LegalStage.Unknown, null, PolicyVersion, []);
+        new(t, ConditionStatus.Hit, ConditionBasis.CategoryMapping, [], LegalStage.Unknown, null, []);
 
-    private static SourceCondition Sanction(SourceProfile p) =>
-        p.OfficialList is { } e && ConfirmsSanctionMeasure(e)
+    private static SourceCondition Sanction(SourceProfile profile) =>
+        profile.OfficialList is { } e && ConfirmsSanctionMeasure(e)
             ? Hit(ListType.Sanction) with { Program = e.List, Jurisdiction = e.Authority }
             : Hit(ListType.Sanction) with { Status = ConditionStatus.Unknown, ReasonCodes = [SanctionMeasureNotConfirmed] };
 

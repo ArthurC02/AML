@@ -1,14 +1,12 @@
 using Aml.Core.PublicTextReading.NewsModels;
-using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.NewsModels.AskingAgain;
 using Aml.Core.PublicTextReading.ProcedureEvents;
-using Aml.Services.PublicTextReading.Stages;
 using static Aml.Tests.Unit.PublicTextReading.SentenceReader;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
-[Unit(typeof(NewsModelReading), typeof(EventAnswers), typeof(EventEvidence), typeof(EventOwnership))]
+[Unit(typeof(NewsModelReading), typeof(EventAnswers), typeof(EventOwnership))]
 public sealed class EventOwnershipTests
 {
     [Theory]
@@ -16,28 +14,6 @@ public sealed class EventOwnershipTests
     [InlineData(Name + "駁回。", "Detention-Requested")]
     public void A_strong_answer_stays_whatever_words_the_sentence_holds(string sentence, string label) =>
         Assert.Single(new SentenceReader((_, s) => s == sentence ? new() { [label] = .9f } : []).Read(sentence));
-
-    [Theory]
-    [InlineData(-1, true)]
-    [InlineData(1, true)]
-    [InlineData(-1, false)]
-    [InlineData(1, false)]
-    public void An_answer_count_other_than_the_questions_leaves_the_text_without_events(int by, bool checks)
-    {
-        const string searched = "警方逮捕" + Name + "。";
-        var model = new SentenceReader((_, s) => s == searched ? new() { ["Arrest"] = .9f } : []) { Miscount = (0, by), EventInputFits = checks ? (_, _) => true : null };
-        Assert.Empty(model.Read(searched + Name + "到庭。"));
-    }
-
-    [Theory]
-    [InlineData(-1)]
-    [InlineData(1)]
-    public void A_table_answer_count_other_than_its_rows_adds_nothing(int by)
-    {
-        const string row = Name + "\n處分如附表";
-        var reader = new SentenceReader((_, s) => s == row ? new() { ["Fine"] = .89f } : []) { Miscount = (1, by) };
-        Assert.Empty(reader.Read(row, [new(Name, 0, row.Length)]));
-    }
 
     [Theory]
     [InlineData(true, false)]
@@ -62,19 +38,17 @@ public sealed class EventOwnershipTests
     private const string Unnamed = "警方依法逮捕。";
 
     [Theory]
-    [InlineData("", 0, true)]
-    [InlineData("action", 0, false)]
-    [InlineData("joined", 0, false)]
-    [InlineData("", -1, false)]
-    public void A_step_without_the_name_is_added_only_on_three_confirming_answers(string contrary, int by, bool added)
+    [InlineData("", true)]
+    [InlineData("action", false)]
+    [InlineData("joined", false)]
+    public void A_step_without_the_name_is_added_only_on_three_confirming_answers(string contrary, bool added)
     {
         var model = new SentenceReader((form, s) =>
         {
             if (form != Name || !s.Contains("逮捕", StringComparison.Ordinal)) return [];
             var negated = contrary == "action" ? s == Unnamed : contrary == "joined" && s.Contains('\n');
             return negated ? new() { ["Arrest"] = .9f, ["Arrest-Negated"] = .8f } : new() { ["Arrest"] = .9f };
-        })
-        { Miscount = by == 0 ? null : (1, by) };
+        });
         Assert.Equal(added ? [Stated(NewsEventType.Arrest, .9, Unnamed)] : [], model.Read(Charged + "現場查證。" + Unnamed));
     }
 
@@ -102,7 +76,7 @@ public sealed class EventOwnershipTests
         var reader = new SentenceReader((form, s) => form == Name &&
             (s == action || (forward && s == named + "\n" + action) || (reverse && s == action + "\n" + named))
                 ? new() { ["Referral"] = .86f } : []);
-        var readout = NewsModelReading.Read(named + middle + action, [Name], new NewsModelMemo(reader).Until(TestContext.Current.CancellationToken));
+        var readout = NewsModelReading.Read(named + middle + action, [Name], reader);
         Assert.Equal(expected ? [Stated(NewsEventType.Referral, .86, action)] : [], readout.Entities.Single(e => e.ProfileName).Events);
     }
 

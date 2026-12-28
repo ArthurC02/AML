@@ -137,7 +137,7 @@ The nine fields of the bank's screening specification, in its order and wording:
 
 ### What would change the decision
 
-- The explanation says what would change the identity decision: the stage 3 row, decision and code a document of the same type and issuing country, or a full birth date, would give if it were comparable and agreed or conflicted.
+- The explanation says what would change the identity decision: the stage 3 row, decision and code an identification of the same type and issuing country, or a full birth date, would give if it were comparable and agreed or conflicted.
 - It names the row, the identity decision and the code only, never an external result.
 - It is empty for non-Person records, a pair with a hard conflict, stage 3 rows 1 and 2, and a Profile whose birth dates are scattered.
 

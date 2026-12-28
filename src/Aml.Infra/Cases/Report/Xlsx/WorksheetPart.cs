@@ -1,77 +1,39 @@
 using System.Globalization;
 using System.Xml;
-using static Aml.Infra.Cases.Report.Xlsx.OpenXmlNamespaces;
+using System.Xml.Linq;
+using Aml.Core.Cases.Report;
+using static Aml.Infra.Cases.Report.Xlsx.OpenXml;
 
 namespace Aml.Infra.Cases.Report.Xlsx;
 
 internal static class WorksheetPart
 {
-    public static void Write(XmlWriter x, Sheet sheet, bool selected)
+    public static void Write(XmlWriter x, ReportTable table, bool selected)
     {
+        var range = CellReference.Range(table);
         x.WriteStartElement("worksheet", Main);
-        x.WriteStartElement("dimension", Main);
-        x.WriteAttributeString("ref", CellReference.Range(sheet));
-        x.WriteEndElement();
-        FrozenHeaderView(x, selected);
-        Columns(x, sheet);
-        SheetData(x, sheet);
-        x.WriteStartElement("autoFilter", Main);
-        x.WriteAttributeString("ref", CellReference.Range(sheet));
-        x.WriteEndElement();
-        IgnoredNumbersAsText(x, sheet);
+        Element("dimension", Value("ref", range)).WriteTo(x);
+        FrozenHeaderView(selected).WriteTo(x);
+        Element("cols", [.. table.Columns.Select((_, c) => Column(table, c))]).WriteTo(x);
+        SheetData(x, table);
+        Element("autoFilter", Value("ref", range)).WriteTo(x);
+        Element("ignoredErrors", Element("ignoredError", Value("sqref", range), Value("numberStoredAsText", 1))).WriteTo(x);
         x.WriteEndElement();
     }
 
-    private static void FrozenHeaderView(XmlWriter x, bool selected)
-    {
-        x.WriteStartElement("sheetViews", Main);
-        x.WriteStartElement("sheetView", Main);
-        if (selected) x.WriteAttributeString("tabSelected", "1");
-        x.WriteAttributeString("workbookViewId", "0");
-        x.WriteStartElement("pane", Main);
-        x.WriteAttributeString("ySplit", "1");
-        x.WriteAttributeString("topLeftCell", "A2");
-        x.WriteAttributeString("activePane", "bottomLeft");
-        x.WriteAttributeString("state", "frozen");
-        x.WriteEndElement();
-        x.WriteStartElement("selection", Main);
-        x.WriteAttributeString("pane", "bottomLeft");
-        x.WriteEndElement();
-        x.WriteEndElement();
-        x.WriteEndElement();
-    }
+    private static XElement FrozenHeaderView(bool selected) => Element("sheetViews", Element("sheetView",
+        [.. selected ? [Value("tabSelected", 1)] : Array.Empty<XObject>(), Value("workbookViewId", 0),
+         Element("pane", Value("ySplit", 1), Value("topLeftCell", "A2"), Value("activePane", "bottomLeft"), Value("state", "frozen")),
+         Element("selection", Value("pane", "bottomLeft"))]));
 
-    private static void Columns(XmlWriter x, Sheet sheet)
-    {
-        x.WriteStartElement("cols", Main);
-        for (var c = 0; c < sheet.Header.Count; c++)
-        {
-            x.WriteStartElement("col", Main);
-            var n = (c + 1).ToString(CultureInfo.InvariantCulture);
-            x.WriteAttributeString("min", n);
-            x.WriteAttributeString("max", n);
-            x.WriteAttributeString("width", Width(sheet, c).ToString(CultureInfo.InvariantCulture));
-            x.WriteAttributeString("customWidth", "1");
-            x.WriteEndElement();
-        }
-        x.WriteEndElement();
-    }
+    private static XElement Column(ReportTable table, int column) =>
+        Element("col", Value("min", column + 1), Value("max", column + 1), Value("width", Width(table, column)), Value("customWidth", 1));
 
-    private static void SheetData(XmlWriter x, Sheet sheet)
+    private static void SheetData(XmlWriter x, ReportTable table)
     {
         x.WriteStartElement("sheetData", Main);
-        Row(x, 1, [.. sheet.Header]);
-        for (var r = 0; r < sheet.Rows.Count; r++) Row(x, r + 2, sheet.Rows[r]);
-        x.WriteEndElement();
-    }
-
-    private static void IgnoredNumbersAsText(XmlWriter x, Sheet sheet)
-    {
-        x.WriteStartElement("ignoredErrors", Main);
-        x.WriteStartElement("ignoredError", Main);
-        x.WriteAttributeString("sqref", CellReference.Range(sheet));
-        x.WriteAttributeString("numberStoredAsText", "1");
-        x.WriteEndElement();
+        Row(x, 1, [.. table.Columns.Select(c => c.Header)]);
+        for (var r = 0; r < table.Rows.Count; r++) Row(x, r + 2, table.Rows[r]);
         x.WriteEndElement();
     }
 
@@ -84,13 +46,13 @@ internal static class WorksheetPart
         {
             x.WriteStartElement("c", Main);
             x.WriteAttributeString("r", CellReference.Column(c) + number);
-            Value(x, cells[c]!, row == 1 ? StylesPart.HeaderStyle : StylesPart.TextStyle);
+            Cell(x, cells[c]!, row == 1 ? StylesPart.HeaderStyle : StylesPart.TextStyle);
             x.WriteEndElement();
         }
         x.WriteEndElement();
     }
 
-    private static void Value(XmlWriter x, object value, int textStyle)
+    private static void Cell(XmlWriter x, object value, int textStyle)
     {
         switch (value)
         {
@@ -107,7 +69,7 @@ internal static class WorksheetPart
         }
     }
 
-    private static double Width(Sheet sheet, int column)
+    private static int Width(ReportTable table, int column)
     {
         static int Display(object? v) => v switch
         {
@@ -115,7 +77,6 @@ internal static class WorksheetPart
             DateTimeOffset => 19,
             _ => (v.ToString() ?? "").Sum(ch => ch >= 0x1100 ? 2 : 1),
         };
-        var widest = sheet.Rows.Select(r => column < r.Count ? Display(r[column]) : 0).Append(Display(sheet.Header[column])).Max();
-        return Math.Clamp(widest + 2, 8, 60);
+        return Math.Clamp(table.Rows.Select(r => Display(r[column])).Append(Display(table.Columns[column].Header)).Max() + 2, 8, 60);
     }
 }

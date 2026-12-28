@@ -1,7 +1,6 @@
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.MatchWeights;
-using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
@@ -21,8 +20,6 @@ public class EvidenceAgainstWithoutSupportTests
     private static readonly SourceProfile Stateless = Person with { Citizenship = [] };
     private static readonly SourceProfile OtherName = Person with { Names = ["張文懷"] };
     private static readonly SourceProfile SuspectIds = Person with { Identifications = [NationalId with { Number = "A123456798" }, NationalId with { Number = "A124556788" }] };
-
-    private static readonly PartyIdentification Passport = new("PASSPORT", "P1234567", "TW");
 
     private static NewsItem Item(string text) => News(text, new(2026, 11, 20)) with { ItemId = null };
 
@@ -65,7 +62,7 @@ public class EvidenceAgainstWithoutSupportTests
     public void Differences_that_all_come_from_one_document_keep_the_pair_at_REVIEW()
     {
         var set = FellegiSunterParameters.Default with { Version = "fs-measured-lower", NoMatchAtOrBelow = -7.07 };
-        var r = IdentityDecisionPolicy.Decide(Subject, OtherName, [Item("張文懷（女，民國70年5月20日生）涉嫌詐欺。")], rules: new(matchWeight: set));
+        var r = IdentityDecisionPolicy.Decide(Subject, OtherName, [Item("張文懷（女，民國70年5月20日生）涉嫌詐欺。")], rules: IdentityRules.Weighing(set));
         Assert.Equal((Review, (true, true)), (r.Decision, Notes(r)));
     }
 }

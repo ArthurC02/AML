@@ -81,6 +81,5 @@ public class OllamaPageJudgeTests
         using var http = new HttpClient();
 
         Assert.Equal("gemma4:12b-it-q4_K_M:a066d22f38d9", new OllamaPageJudge(http, "gemma4:12b-it-q4_K_M").Version);
-        Assert.Equal(2, OllamaPageJudge.Prompt.Split("{{TEXT}}").Length);
     }
 }

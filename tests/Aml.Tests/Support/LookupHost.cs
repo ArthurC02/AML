@@ -44,7 +44,7 @@ internal sealed class LookupHost : IAsyncDisposable
         builder.Services.AddSingleton<IGoogleTokens>(tables);
         builder.Services.AddSingleton(new GoogleApi(new HttpClient(new Cloud(tables, objects, sent)), tables, clock));
         builder.Services.AddCloudDocuments(builder.Configuration);
-        builder.Services.AddSingleton<IJudgmentCoverage>(new StoredCoverage(collected ? DocumentLookups.Collected with { NotRead = notRead } : null));
+        builder.Services.AddSingleton<IJudgmentProgress>(new StoredCoverage(collected ? DocumentLookups.Collected with { NotRead = notRead } : null));
         builder.Services.AddPersonLookup(builder.Configuration);
         builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull);
         var app = builder.Build();

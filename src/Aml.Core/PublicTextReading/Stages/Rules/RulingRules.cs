@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.PublicTextReading.Stages.Forms;
 using Aml.Core.PublicTextReading.Stages.Wording;
+using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Core.PublicTextReading.Stages.Rules;
 
@@ -12,7 +13,7 @@ internal static class RulingRules
     internal static LegalStage? WholeRelease(RulingText t) => t.Release && t.HasHeading ? Outcome(t, t.All) : null;
 
     internal static LegalStage? ProceedsConfiscated(RulingText t) =>
-        t.Release && t.HasHeading && SentenceText.Sentences(t.OrderText)
+        t.Release && t.HasHeading && CjkText.Sentences(t.OrderText)
             .Any(s => SentenceText.ContainsAny(s, StageGlossary.Confiscation) && !StagePatterns.NotTheirProceeds().IsMatch(s)
                 && t.Own.Exists(n => n != StageGlossary.Defendant && ProceedsOf(s, n)))
             ? LegalStage.Convicted : null;
@@ -23,7 +24,7 @@ internal static class RulingRules
         var numbers = RulingForm.AfterNames(t).Select(i => StagePatterns.RowNumber().Match(t.WholeText, i)).Where(m => m.Success).Select(m => Number(m.Groups[1])).ToHashSet();
         if (numbers.Count == 0) return null;
         var ruling = t.HasHeading ? t.OrderText : t.WholeText;
-        return SentenceText.Sentences(ruling)
+        return CjkText.Sentences(ruling)
             .Where(s => StagePatterns.OrderSentence().IsMatch(s) && !StagePatterns.NotThisOrder().IsMatch(s)).SelectMany(s => StagePatterns.NumberedRows().Matches(s))
             .Any(r => Number(r.Groups[1]) is var low && (r.Groups[2].Success ? Number(r.Groups[2]) : low) is var high && numbers.Any(n => n >= low && n <= high))
             ? LegalStage.Convicted : null;

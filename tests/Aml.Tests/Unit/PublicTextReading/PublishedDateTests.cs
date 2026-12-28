@@ -136,14 +136,6 @@ public class PublishedDateTests
         Assert.Equal(("2026-11-20", PublicationSource.Text), (page.PublishedOn?.ToString(), page.PublishedOnSource));
     }
 
-    [Fact]
-    public void A_paragraph_right_under_the_body_is_read_as_the_main_text()
-    {
-        var page = MainText.FromHtml($"<html><body><p>{Article}</p></body></html>");
-
-        Assert.Equal(Article, page.Text);
-    }
-
     [Theory]
     [InlineData("<div>發布日期：2026-11-30</div><div>更新日期：115-11-20</div>")]
     [InlineData("<div>發布日期：民國70年1月1日</div><div>更新日期：115-11-20</div>")]

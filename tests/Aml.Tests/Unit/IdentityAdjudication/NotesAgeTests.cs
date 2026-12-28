@@ -163,7 +163,7 @@ public class NotesAgeTests
     [Fact]
     public void An_attached_item_grounds_the_hint_before_the_notes()
     {
-        var item = new NewsItem(new("1"), null, "標題", "某報", new PartialDate(2010, 5, 9), "範例地方法院今天判決董事張文華有期徒刑四月。");
+        var item = new NewsItem(null, "標題", "某報", new PartialDate(2010, 5, 9), "範例地方法院今天判決董事張文華有期徒刑四月。");
         var r = IdentityDecisionPolicy.Decide(Customer(), Profile("Chang Wen-hua was charged in 2005."), [item]);
         Assert.StartsWith("第 1 則附加新聞", r.Evidence[EvidenceGroup.TemporalRole].Note, StringComparison.Ordinal);
     }

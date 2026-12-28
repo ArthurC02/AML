@@ -46,7 +46,7 @@ public sealed class SecondLookParityTests
         var reader = new OllamaSecondLookReader(http, tag!);
         var looks = new List<Look>();
         foreach (var line in File.ReadLines(rows!))
-            looks.Add(await LookAsync(line, embedding, (q, token) => reader.ReadAsync(q, http.Timeout, token)));
+            looks.Add(await LookAsync(line, embedding, q => reader.ReadAsync(q, http.Timeout, TestContext.Current.CancellationToken)));
 
         var (asked, noAnswer, different) = (looks.Count(l => l.Asked), looks.Count(l => l.NoAnswer), looks.Count(l => l.ProposalDiffers || l.StandingDiffers));
         var missing = looks.Where(l => l.Missing is not null).GroupBy(l => l.Missing!).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key}: {g.Count()}").ToList();
@@ -59,7 +59,7 @@ public sealed class SecondLookParityTests
 
     private sealed record Look(bool Asked, bool ProposalDiffers, bool StandingDiffers, bool NoAnswer, string? Missing);
 
-    private static async Task<Look> LookAsync(string line, OnnxStageEmbedding embedding, Func<SecondLookQuestion, CancellationToken, Task<SecondLookReply?>> read)
+    private static async Task<Look> LookAsync(string line, OnnxStageEmbedding embedding, Func<SecondLookQuestion, Task<SecondLookReply?>> read)
     {
         var ct = TestContext.Current.CancellationToken;
         ct.ThrowIfCancellationRequested();
@@ -68,9 +68,16 @@ public sealed class SecondLookParityTests
         var text = row.GetProperty("text").GetString()!;
         var names = row.GetProperty("names").EnumerateArray().Select(n => n.GetString()!).ToArray();
         var rules = Stage(row, "rules") ?? throw new InvalidDataException("A parity row has no rules stage.");
-        var request = Assert.Single(SecondLook.Plan([new(text, rules, Stage(row, "classifier"), Stage(row, "llm"))], names));
-        var (proposal, entry, failure) = request is null ? default : await SecondLook.ReadAsync(request, embedding, read, ct);
-        return new(request is not null, proposal != Stage(row, "proposed"), entry?.Stage != Stage(row, "standing"), entry?.Outcome == SecondLook.NoAnswer, failure?.GetType().Name);
+        var news = new PersonNews([text], names) { Answers = [[new(StageReaderNames.Classifier, Stage(row, "classifier")), new(StageReaderNames.LanguageModel, Stage(row, "llm"))]] };
+        var request = Assert.Single(SecondLook.Plan(news, [rules]));
+        LegalStage? proposal = null;
+        StageReaderResult? entry = null;
+        var failure = request is null ? null : await Record.ExceptionAsync(async () => entry = await SecondLook.ReadAsync(request, inputs => embedding.Embed(inputs, ct), q =>
+        {
+            if (q.Verify) proposal = request.Proposed;
+            return read(q);
+        }));
+        return new(request is not null, proposal != Stage(row, "proposed"), entry?.Stage != Stage(row, "standing"), failure is not null, failure?.GetType().Name);
     }
 
     private static LegalStage? Stage(JsonElement row, string property)

@@ -21,7 +21,7 @@ public class ReportGapsTests
         var revision = PairRevision();
         var about = About(revision with { Result = revision.Result with { RequestedDocuments = documents, UnreadCandidateRows = [8, 11] } });
         Assert.Equal(("8；11", 2), (about["無法讀取的疑似名單列（案件資訊行號）"], about["案件網址中未讀入的網頁數"]));
-        Assert.Equal("案件結果 待審核（REVIEW，revision 1）：1 個警示，待審核 1 個；案件網址 3 頁中有 2 頁未讀入", about["結論"]);
+        Assert.Equal("案件結果 待審核（NOT_EVALUATED，revision 1）：1 個警示，待審核 1 個；案件網址 3 頁中有 2 頁未讀入", about["結論"]);
         var read = About(revision with { Result = revision.Result with { RequestedDocuments = [documents[0]] } });
         Assert.Equal("案件結果 待審核（REVIEW，revision 1）：1 個警示，待審核 1 個", read["結論"]);
         Assert.DoesNotContain(read.Keys, k => k is "無法讀取的疑似名單列（案件資訊行號）" or "案件網址中未讀入的網頁數");

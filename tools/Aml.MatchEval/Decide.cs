@@ -4,6 +4,7 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
+using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel;
@@ -86,13 +87,13 @@ internal static class Decide
         return FormatFuzzy(tops, state);
     }
 
-    private sealed record FuzzyCase(CaseInput Input, IReadOnlyList<RetrievedCandidate> Original,
+    private sealed record FuzzyCase(CaseInput Input, IReadOnlyList<RetrievedProfile> Original,
         HashSet<string> OriginalKeys, HashSet<string> SameKeys, Dictionary<string, Observation> Evaluated);
 
     private static void EvaluateFuzzyCase(FuzzyState state, int[] tops, CaseInput input, SyntheticCase syntheticCase)
     {
         var sameKeys = syntheticCase.Candidates.Where(t => t.SamePerson).Select(t => t.ProfileKey).ToHashSet(StringComparer.Ordinal);
-        var original = ListSearch.Candidates(state.Index, input.Subject, IdentityDecisionPolicy.SearchIdentifications(input.Subject));
+        var original = state.Index.Candidates(input.Subject.Names, IdentityDecisionPolicy.SearchIdentifications(input.Subject), organisations: input.Subject.IsEntity);
         var originalKeys = original.Select(c => c.ProfileKey.ToString()).ToHashSet(StringComparer.Ordinal);
         var fuzzyCase = new FuzzyCase(input, original, originalKeys, sameKeys, new Dictionary<string, Observation>(StringComparer.Ordinal));
         foreach (var n in tops)
@@ -102,7 +103,9 @@ internal static class Decide
 
     private static void EvaluateFuzzyTop(FuzzyState state, FuzzyCase c, int n)
     {
-        var combined = c.Original.Concat(state.Index.Search(c.Input.Subject.Names, n).Where(x => !c.OriginalKeys.Contains(x.ProfileKey.ToString()))).ToArray();
+        var hits = c.Input.Subject.Names.SelectMany(name => state.Index.Search(name, n)).OrderByDescending(x => x.Score ?? double.MaxValue).DistinctBy(x => x.ProfileKey).ToArray();
+        var searched = hits.Take(Math.Max(n, hits.Count(x => x.Score is null)));
+        var combined = c.Original.Concat(searched.Where(x => !c.OriginalKeys.Contains(x.ProfileKey.ToString()))).ToArray();
         var admitted = combined.Take(ProfileIndex.MaxCandidates).ToArray();
         state.Sizes[n].Add(admitted.Length);
         state.Capped[n] += combined.Length - admitted.Length;
@@ -112,16 +115,16 @@ internal static class Decide
         state.Added[n].AddRange(admitted.Where(x => !c.OriginalKeys.Contains(x.ProfileKey.ToString())).Select(x => c.Evaluated[x.ProfileKey.ToString()]));
     }
 
-    private static void EvaluateUnseen(FuzzyState state, FuzzyCase c, RetrievedCandidate[] unseen)
+    private static void EvaluateUnseen(FuzzyState state, FuzzyCase c, RetrievedProfile[] unseen)
     {
         var searched = c.Input with
         {
             Rows = [],
             Profiles = state.Profiles,
             NewsByProfileId = state.News,
-            Retrieved = ListSearch.Of(1, unseen)
+            Retrieved = new(1, unseen)
         };
-        var analysis = CaseAnalyzer.Analyze(searched, AsOf, CaseLoad.Stages(searched));
+        var analysis = CaseAnalyzer.Analyze(searched, AsOf, CaseLoad.Stages(searched), IdentityRules.Default);
         foreach (var alert in analysis.Alerts)
         {
             var key = alert.Profile.ProfileKey.ToString();
@@ -168,7 +171,7 @@ internal static class Decide
         var files = Directory.GetFiles(folder).Where(f => !string.Equals(Path.GetFileName(f), "truth.json", StringComparison.OrdinalIgnoreCase))
             .ToDictionary(f => Path.GetFileName(f), File.ReadAllBytes, StringComparer.OrdinalIgnoreCase);
         var input = TxtCaseReader.ReadFiles(files);
-        var analysis = CaseAnalyzer.Analyze(input, date, CaseLoad.Stages(input));
+        var analysis = CaseAnalyzer.Analyze(input, date, CaseLoad.Stages(input), IdentityRules.Default);
         var truthFile = Path.Combine(folder, "truth.json");
         Dictionary<string, bool>? truth = File.Exists(truthFile) ? ValidateTruth(truthFile, analysis, ref withTruth) : null;
         foreach (var alert in analysis.Alerts)

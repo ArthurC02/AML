@@ -1,6 +1,8 @@
+using System.Buffers;
+
 namespace Aml.Core.PublicTextReading.NewsModels.Participants.Words;
 
 internal static class ClauseMarks
 {
-    internal const string Cuts = "，,；;：:。！？\n";
+    internal static readonly SearchValues<char> Cuts = SearchValues.Create("，,；;：:。！？\n");
 }

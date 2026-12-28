@@ -1,6 +1,6 @@
 using Aml.Infra.GoogleCloud;
+using Aml.Infra.Net;
 using Aml.Infra.Platform;
-using Aml.Infra.PublicTextReading.Platform;
 using Aml.Services.Jobs;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,7 +19,7 @@ public static partial class PlatformClientConfiguration
                 c.BaseAddress = root;
                 c.Timeout = Timeout.InfiniteTimeSpan;
             })
-            .ConfigurePrimaryHttpMessageHandler(PlatformNewsStageReadings.Handler)
+            .ConfigurePrimaryHttpMessageHandler(() => ServiceHandler.Create())
             .RemoveAllLoggers();
         if (Audience(platform, root, urlSetting) is { } audience) client.AddIdentity(configuration, audience);
         return client;

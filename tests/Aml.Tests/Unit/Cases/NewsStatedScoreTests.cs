@@ -20,7 +20,7 @@ public class NewsStatedScoreTests
     private static SourceProfile Profile() =>
         new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
-    private static NewsItem News(string text) => new(new("1"), "DOC1", "標題", "某報", null, text);
+    private static NewsItem News(string text) => new("DOC1", "標題", "某報", null, text);
 
     private static readonly SourceProfile IdentificationProfile =
         new(ProfileKey.Of("WEB:P1-1"), null, ["張文華"], [], [], [], [], [], [], [], null, [], []);

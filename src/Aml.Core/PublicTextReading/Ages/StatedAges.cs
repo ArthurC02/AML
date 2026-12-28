@@ -1,3 +1,4 @@
+using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.TextCleaning;
 
@@ -5,31 +6,20 @@ namespace Aml.Core.PublicTextReading.Ages;
 
 internal static class StatedAges
 {
-    internal static int? FindStatedAge(string text, IEnumerable<string> names) =>
-        FindAll(text, names).Where(a => !a.Uncertain).Select(a => a.Age).Distinct().ToList() is [var one] ? one : null;
-
-    internal static List<StatedAge> FindAll(string text, IEnumerable<string> names)
-    {
-        var search = SentenceAges.AgeSearch.Of(names, fullFormsOnly: false);
-        return [.. CjkText.Sentences(TextFolding.ForReading(text)).SelectMany(sentence => SentenceAges.ReadClosed(sentence, search))];
-    }
-
     internal sealed record TextAges(List<StatedAge> Ages, List<StatedAge> FullFormAges, int InvalidAges, bool HoldsUnreadAge);
 
-    internal static TextAges FindBoth(string text, IReadOnlyList<string> names)
+    internal static int? FindStatedAge(string text, IEnumerable<string> names) =>
+        Read(text, names).Ages.Where(a => !a.Uncertain).Select(a => a.Age).Distinct().ToList() is [var one] ? one : null;
+
+    internal static TextAges Read(string text, IEnumerable<string> names)
     {
-        var (any, full) = (SentenceAges.AgeSearch.Of(names, fullFormsOnly: false), SentenceAges.AgeSearch.Of(names, fullFormsOnly: true));
-        var (closed, unread, fullForms) = (new List<StatedAge>(), new List<StatedAge>(), new List<StatedAge>());
-        var (invalid, holdsUnread) = (0, false);
-        foreach (var first in CjkText.Sentences(TextFolding.ForReading(text)).Select(sentence => SentenceAges.ReadAll(sentence, any)).OfType<SentenceAges.SentenceReading>())
-        {
-            closed.AddRange(first.Closed);
-            unread.AddRange(first.Unread);
-            (invalid, holdsUnread) = (invalid + first.InvalidAges, holdsUnread || first.HoldsUnreadAge);
-            fullForms.AddRange(SentenceAges.ReadAgain(full, first));
-        }
-        return new([.. closed, .. unread], fullForms, invalid, holdsUnread);
+        var search = SentenceAges.AgeSearch.Of(names);
+        var sentences = CjkText.Sentences(TextFolding.ForReading(text)).Select(s => SentenceAges.Read(s, search)).OfType<SentenceAges.SentenceReading>().ToList();
+        var named = sentences.SelectMany(s => s.Named).ToList();
+        var unread = sentences.Select(s => s.Unread).OfType<List<StatedAge>>().ToList();
+        return new([.. named.SelectMany(n => n.Ages), .. unread.SelectMany(ages => ages)], [.. named.Where(n => n.FullForm).SelectMany(n => n.Ages)],
+            named.Sum(n => n.InvalidAges), unread.Count > 0);
     }
 
-    internal static bool SearchesEveryName(IEnumerable<string> names) => names.Count(n => n.Length > 0) <= SentenceAges.MaxNames;
+    internal static bool SearchesEveryName(IEnumerable<string> names) => names.Count(n => n.Length > 0) <= SentenceText.MaxNames;
 }

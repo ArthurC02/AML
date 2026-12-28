@@ -19,7 +19,7 @@ internal sealed class GenerateContentCall(HttpClient http, GeminiSettings settin
         {
             Content = new StringContent(Body(query), Encoding.UTF8, "application/json"),
         };
-        if (settings.ApiKey is { } key) AddKey(request, key);
+        if (settings.ApiKey is { } key) request.Headers.Add("x-goog-api-key", key);
         else request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await AccessTokenAsync(ct).ConfigureAwait(false));
         request.Headers.Accept.ParseAdd("application/json");
         using var reply = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
@@ -36,12 +36,6 @@ internal sealed class GenerateContentCall(HttpClient http, GeminiSettings settin
         return settings.OnVertex
             ? JsonSerializer.Serialize(new { contents = new[] { new { role = "user", parts } }, tools = new[] { new { googleSearch = new { } } } }, Outbound)
             : JsonSerializer.Serialize(new { contents = new[] { new { parts } }, tools = new[] { new { google_search = new { } } } }, Outbound);
-    }
-
-    private static void AddKey(HttpRequestMessage request, string key)
-    {
-        if (!GeminiSettings.IsHeaderValue(key) || !request.Headers.TryAddWithoutValidation("x-goog-api-key", key))
-            throw new WebSearchProviderFaultException("Search:Gemini:ApiKey is not a valid header value.");
     }
 
     private async Task<string> AccessTokenAsync(CancellationToken ct)

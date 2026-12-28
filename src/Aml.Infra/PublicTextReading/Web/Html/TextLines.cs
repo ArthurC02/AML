@@ -11,15 +11,13 @@ internal sealed class TextLines(Dictionary<IHtmlTableRowElement, (int At, int Le
     private readonly StringBuilder _line = new();
     private readonly Stack<(INode Node, bool Closing)> _stack = new();
 
-    public static string Of(IElement root, Dictionary<IHtmlTableRowElement, (int At, int Length)>? rowRanges = null) =>
-        new TextLines(rowRanges).Read(root);
-
-    public string Read(IElement root)
+    public static string Of(IElement root, Dictionary<IHtmlTableRowElement, (int At, int Length)>? rowRanges = null)
     {
-        _stack.Push((root, false));
-        while (_stack.TryPop(out var item)) Visit(item.Node, item.Closing);
-        EndLine();
-        return _text.Length == 0 ? "" : _text.ToString(0, _text.Length - 1);
+        var lines = new TextLines(rowRanges);
+        lines._stack.Push((root, false));
+        while (lines._stack.TryPop(out var item)) lines.Visit(item.Node, item.Closing);
+        lines.EndLine();
+        return lines._text.Length == 0 ? "" : lines._text.ToString(0, lines._text.Length - 1);
     }
 
     private void Visit(INode node, bool closing)

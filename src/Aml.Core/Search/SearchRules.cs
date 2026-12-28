@@ -10,15 +10,9 @@ namespace Aml.Core.Search;
 
 public static class SearchQueries
 {
-    public const int ResultsPerQuery = 10;
+    public const int ResultsPerQuery = IWebSearch.MaxCount;
 
-    public const int MaxRomanisations = 2;
-
-    public const int MaxDigits = 3;
-
-    public const int MaxFormLength = 100;
-
-    public const int MinLetters = 2;
+    private const int MaxRomanisations = 2, MaxDigits = 3, MaxFormLength = 100, MinLetters = 2;
 
     private static readonly string[] OperatorWords = ["OR", "AND"];
     private static readonly string[] OperatorPrefixes = ["site:", "inurl:", "intitle:", "filetype:"];
@@ -35,19 +29,17 @@ public static class SearchQueries
     private static readonly Lazy<Dictionary<int, int>> HansHant = new(() =>
         EmbeddedTables.Lines("hans-hant.txt").Select(l => l.EnumerateRunes().ToArray()).ToDictionary(r => r[0].Value, r => r[1].Value));
 
-    public static IReadOnlyList<string> NameForms(IEnumerable<string> names)
+    public static IReadOnlyList<KeywordList> ListsFor(bool legalPerson, IReadOnlyList<KeywordList>? lists = null) => [.. (lists ?? Taiwan).Where(l => legalPerson || !l.LegalPersonOnly)];
+
+    public static IReadOnlyList<SearchQuery> Build(IEnumerable<string> names, IReadOnlyList<KeywordList> lists, int maxQueries)
     {
         var usable = names.Select(Clean)
             .Where(n => NameComparison.IsName(n) && !CjkText.IsMasked(n) && !NameComparison.HasMask(n)).Distinct(StringComparer.Ordinal).ToList();
         var written = usable.Where(n => !IsLatin(n)).ToList();
-        return [.. written.Concat(written.Select(Traditional)).Concat(usable.Where(IsLatin).Take(MaxRomanisations)).Distinct(StringComparer.Ordinal)];
-    }
-
-    public static IReadOnlyList<KeywordList> ListsFor(bool legalPerson, IReadOnlyList<KeywordList>? lists = null) => [.. (lists ?? Taiwan).Where(l => legalPerson || !l.LegalPersonOnly)];
-
-    public static IReadOnlyList<SearchQuery> Build(IEnumerable<string> names, IReadOnlyList<KeywordList> lists, int maxQueries) =>
-        [.. NameForms(names).SelectMany(form => lists.Select(list => (Form: form, list))).Take(Math.Max(0, maxQueries))
+        var forms = written.Concat(written.Select(Traditional)).Concat(usable.Where(IsLatin).Take(MaxRomanisations)).Distinct(StringComparer.Ordinal);
+        return [.. forms.SelectMany(form => lists.Select(list => (Form: form, list))).Take(Math.Max(0, maxQueries))
             .Select(q => new SearchQuery(Text(q.Form, q.list), q.list.Name, OutcomeOf(q.Form)))];
+    }
 
     private static SearchQueryOutcome OutcomeOf(string form)
     {
@@ -55,9 +47,9 @@ public static class SearchQueries
         return Digits(form) > MaxDigits ? SearchQueryOutcome.TooManyDigits : SearchQueryOutcome.Sent;
     }
 
-    public static string Text(string form, KeywordList list) => $"\"{form}\" ({string.Join(" OR ", list.Words)})";
+    private static string Text(string form, KeywordList list) => $"\"{form}\" ({string.Join(" OR ", list.Words)})";
 
-    public static string Clean(string name)
+    private static string Clean(string name)
     {
         var visible = string.Concat(Decoded(name).Where(x => x.WellFormed && IsVisible(x.Rune)).Select(x => x.Rune.ToString()));
         return TextSpacing.CollapseWhiteSpace(new string(TextFolding.Nfkc(visible).Where(MayStandInQuery).ToArray()));
@@ -77,13 +69,13 @@ public static class SearchQueries
 
     private static bool MayStandInQuery(char c) => !Quotes.Contains(c, StringComparison.Ordinal) && c is not ('\\' or '|') && !char.IsControl(c) && !TextCharacters.IsLineBreak(c);
 
-    public static bool Refused(string form) =>
+    private static bool Refused(string form) =>
         form.Length > MaxFormLength || form.EnumerateRunes().Count(Rune.IsLetter) < MinLetters
         || form.Contains('(', StringComparison.Ordinal) || form.Contains(')', StringComparison.Ordinal)
         || form.Split(' ').Any(w => OperatorWords.Contains(w, StringComparer.Ordinal) || (w.Length > 1 && w[0] == '-')
             || OperatorPrefixes.Any(p => w[w.TakeWhile(c => !char.IsLetter(c)).Count()..].StartsWith(p, StringComparison.OrdinalIgnoreCase)));
 
-    public static int Digits(string form) => form.EnumerateRunes().Count(TextCharacters.IsDecimalDigit);
+    private static int Digits(string form) => form.EnumerateRunes().Count(TextCharacters.IsDecimalDigit);
 
     private static string Traditional(string name)
     {

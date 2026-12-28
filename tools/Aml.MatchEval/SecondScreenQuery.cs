@@ -1,5 +1,6 @@
 using System.Buffers;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
+using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel.Dates;
@@ -24,7 +25,7 @@ internal static partial class LayerScreen
         {
             var members = new Dictionary<int, Member>();
             Member Include(int pi) => members.TryGetValue(pi, out var m) ? m : members[pi] = new();
-            foreach (var hit in IdentityDecisionPolicy.SearchIdentifications(s).SelectMany(baseline.ByIdentification))
+            foreach (var hit in baseline.Candidates([], IdentityDecisionPolicy.SearchIdentifications(s)))
                 Include(byKey[hit.ProfileKey.ToString()]).DocumentHit = true;
             foreach (var pi in own.SelectMany(RouteKeys).SelectMany(k => names[k])) Include(pi);
             if (dob is { Day: not null } full)
@@ -85,7 +86,7 @@ internal static partial class LayerScreen
             foreach (var (_, m) in members.OrderByDescending(kv => kv.Value.DocumentHit).ThenByDescending(kv => kv.Value.Grade)
                 .ThenBy(kv => keys[kv.Key]).ThenBy(kv => pop.Profiles[kv.Key].ProfileKey.ToString(), StringComparer.Ordinal))
                 m.Rank = ++rank;
-            foreach (var hit in ListSearch.Candidates(baseline, s, IdentityDecisionPolicy.SearchIdentifications(s)))
+            foreach (var hit in baseline.Candidates(s.Names, IdentityDecisionPolicy.SearchIdentifications(s), organisations: s.IsEntity))
             {
                 var pi = byKey[hit.ProfileKey.ToString()];
                 (members.TryGetValue(pi, out var m) ? m : members[pi] = new()).BaselineCandidate = true;
@@ -103,7 +104,7 @@ internal static partial class LayerScreen
                 var p = pop.Profiles[pi];
                 var grade = StrictName(own, profileForms[pi].Select(id => forms[id]).ToArray(), config);
                 if (!exact && grade is not (StrictGrade.OneError or StrictGrade.SameReading)) continue;
-                var identity = IdentityDecisionPolicy.Decide(new(s, p, pop.News?.GetValueOrDefault(p.ProfileKey.ToString()) ?? [], date));
+                var identity = IdentityDecisionPolicy.Decide(new(s, p, pop.News?.GetValueOrDefault(p.ProfileKey.ToString()) ?? [], date), IdentityRules.Default);
                 bool nameDiffers = (m.Grade is 0 or 2) && own.Length > 0 && profileForms[pi].Length > 0;
                 result.Add(new(p.ProfileKey.ToString(), m.Rank, grade, exact, nameDiffers, identity));
             }

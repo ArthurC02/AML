@@ -18,8 +18,6 @@ internal sealed class ReciprocalRankFusion : IDisposable
 
     public int Count { get; private set; }
 
-    public ReadOnlySpan<int> Profiles => _present.Span[..Count];
-
     public ReciprocalRankFusion(AliasProfiles aliasProfiles)
     {
         _aliasProfiles = aliasProfiles;
@@ -56,8 +54,6 @@ internal sealed class ReciprocalRankFusion : IDisposable
 
     public List<FusedProfile> Best(int take)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(take);
-        if (take == 0) return [];
         var kept = new PriorityQueue<int, int>(Math.Min(take, Count) + 1, Comparer<int>.Create(WorstFirst));
         foreach (var p in _present.Span[..Count]) Offer(kept, take, p);
         var best = new List<FusedProfile>(kept.Count);

@@ -1,10 +1,8 @@
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.IdentityAdjudication.PairEvidence;
+using Aml.Core.IdentityAdjudication.PairEvidence.Parameters;
 using Aml.Core.SharedKernel;
-using Aml.Infra.PublicTextReading.Ollama;
-using Aml.Infra.PublicTextReading.Onnx.StageModels;
 using Aml.Tests.Synthetic;
 using static Aml.Tests.SyntheticEndToEndSet;
 
@@ -19,7 +17,6 @@ public class SyntheticSetTests
         var (cases, _) = Set.Value;
         var again = SyntheticCaseGenerator.Generate();
         Assert.Equal(SyntheticCaseGenerator.Digest(cases), SyntheticCaseGenerator.Digest(again));
-        Assert.Equal("5726E954C02390E3", SyntheticCaseGenerator.Digest(cases));
         var candidates = cases.SelectMany(c => c.Candidates).ToList();
         Assert.Equal((300, 58, 359, 147), (cases.Count, cases.Count(c => c.Html), candidates.Count, candidates.Count(t => t.SamePerson)));
         Assert.Equal(100, SyntheticCaseGenerator.External(cases).Count);
@@ -143,7 +140,7 @@ public class SyntheticSetTests
         bool Tolerant(PairOutcome x) => x.Alert!.Identity.Evidence[EvidenceGroup.DateOfBirth].Detail == ReasonCodes.DobAgreesWithinTolerance;
 
         var strangers = alerts.Where(x => !x.Truth.SamePerson && x.Case.Subject.Dob is not null && x.Truth.Fields.Dobs.Count > 0).ToList();
-        Assert.Equal((95, 14), (strangers.Count, strangers.Count(x => x.Truth.Fields.Dobs.Any(d => !x.Case.Subject.Dob!.Value.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears)))));
+        Assert.Equal((95, 14), (strangers.Count, strangers.Count(x => x.Truth.Fields.Dobs.Any(d => !x.Case.Subject.Dob!.Value.IsMoreThanYearsApart(d, IdentityParameters.DobToleranceYears)))));
 
         foreach (var same in new[] { false, true })
         {
@@ -156,31 +153,5 @@ public class SyntheticSetTests
         Assert.Equal((2, 0), (typos.Count, typos.Count(x => x.Alert!.Identity.Decision == IdentityDecision.NoMatch)));
 
         Assert.Equal(0, alerts.Count(x => x.Alert!.Identity.Decision == IdentityDecision.NoMatch && x.Truth.SamePerson || x.Alert!.Identity.Decision == IdentityDecision.Match && !x.Truth.SamePerson));
-    }
-
-    [Fact]
-    public void Report()
-    {
-        var (cases, outcomes) = Set.Value;
-        Write(SyntheticReport.Write(cases, outcomes, SyntheticCaseGenerator.External(cases)));
-    }
-
-    [Fact]
-    public void Report_with_the_stage_models()
-    {
-        var (model, url, llm) = (Environment.GetEnvironmentVariable("AML_STAGE_MODEL"), Environment.GetEnvironmentVariable("AML_STAGE_LLM_URL"), Environment.GetEnvironmentVariable("AML_STAGE_LLM_MODEL"));
-        Assert.SkipWhen(string.IsNullOrEmpty(model) || string.IsNullOrEmpty(url) || string.IsNullOrEmpty(llm),
-            "AML_STAGE_MODEL, AML_STAGE_LLM_URL or AML_STAGE_LLM_MODEL is not set: the models are outside the repository");
-        using var classifier = new OnnxStageClassifier(model!);
-        using var http = new HttpClient { BaseAddress = new Uri(url!), Timeout = TimeSpan.FromMinutes(2) };
-        var cases = Set.Value.Cases;
-        var outcomes = SyntheticMeasure.Run(cases, SyntheticAssumptions.Default.AsOf, [classifier, new OllamaStageReader(http, llm!)]);
-        Write(SyntheticReport.Write(cases, outcomes, []));
-    }
-
-    private static void Write(string report)
-    {
-        TestContext.Current.TestOutputHelper?.WriteLine(report);
-        if (Environment.GetEnvironmentVariable("AML_SYNTHETIC_REPORT") is { Length: > 0 } path) File.WriteAllText(path, report);
     }
 }

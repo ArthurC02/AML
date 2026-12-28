@@ -9,7 +9,12 @@ namespace Aml.Hosting.Host;
 
 public static class JobWorkerConfiguration
 {
-    public static BatchOptions ReadBatchOptions(this IConfiguration configuration) => configuration.GetSection("Batch").Get<BatchOptions>() ?? new BatchOptions();
+    public static BatchOptions ReadBatchOptions(this IConfiguration configuration)
+    {
+        var options = configuration.GetSection("Batch").Get<BatchOptions>() ?? new BatchOptions();
+        options.Validate();
+        return options;
+    }
 
     public static void AddJobWorker(this IServiceCollection services, BatchOptions batchOptions)
     {

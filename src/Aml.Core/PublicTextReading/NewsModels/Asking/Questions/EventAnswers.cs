@@ -50,7 +50,7 @@ internal static class EventAnswers
         private void Add((NewsEventType, NewsCertainty) key, float p, string sentence)
         {
             var (none, top, quote) = _labels.TryGetValue(key, out var f) ? f : (1.0, -1.0, "");
-            _labels[key] = (none * (1.0 - p), Math.Max(top, p), p > top ? Quote(sentence) : quote);
+            _labels[key] = (none * (1.0 - p), Math.Max(top, p), p > top ? TextCharacters.Head(sentence, MaxQuote) : quote);
         }
 
         public bool ListsAny => _labels.Values.Any(v => 1 - v.None >= EventThreshold);
@@ -80,7 +80,7 @@ internal static class EventAnswers
         {
             if (!events.TryGetValue((type, NewsCertainty.Stated), out var step)) return;
             var strong = rows.Where(r => Strong(r.Score)).ToList();
-            if (strong.Any(r => Quote(r.Question.Sentence) == step.Quote) && strong.All(r => excluded(r.Question)) &&
+            if (strong.Any(r => TextCharacters.Head(r.Question.Sentence, MaxQuote) == step.Quote) && strong.All(r => excluded(r.Question)) &&
                 !Strong(1 - rows.Where(r => !Strong(r.Score)).Aggregate(1d, (none, r) => none * (1.0 - r.Score))))
                 events.Remove((type, NewsCertainty.Stated));
         }
@@ -109,8 +109,6 @@ internal static class EventAnswers
     private static readonly HashSet<NewsEventType> WholeCaseSteps = [NewsEventType.Investigation, NewsEventType.Referral];
 
     private static readonly System.Text.RegularExpressions.Regex RulingBelow = new("前經[^，。；,;]{0,12}法院");
-
-    internal static string Quote(string s) => TextCharacters.Head(s, MaxQuote);
 
     internal static (NewsEventType Type, NewsCertainty Certainty)? Label(string label)
     {

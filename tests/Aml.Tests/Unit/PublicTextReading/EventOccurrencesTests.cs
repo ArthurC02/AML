@@ -16,16 +16,6 @@ public sealed class EventOccurrencesTests
 
     private static List<EventOccurrence> Read(string sentence, float first, float second) => Occurrences(Asked(sentence, first, second));
 
-    [Theory]
-    [InlineData(6, 3)]
-    [InlineData(5, null)]
-    public void Rows_past_the_bound_give_no_occurrences(int maxRows, int? count)
-    {
-        var roster = Asked("張文華與李大明共同遭羈押。", .8f, .3f);
-
-        Assert.Equal(count, EventOccurrences.Of(roster, Positions(roster), maxRows)?.Count);
-    }
-
     [Fact]
     public void One_trigger_gives_an_occurrence_to_each_label_of_its_kind_with_a_row_of_117_a_person()
     {
@@ -64,13 +54,5 @@ public sealed class EventOccurrencesTests
 
         Assert.Equal((Label("Detention"), -1, -1), (occurrences.Single().Label, occurrences[0].Anchor, occurrences[0].End));
         Assert.Equal(0f, occurrences[0].People[0].Features[71]);
-    }
-
-    [Fact]
-    public void Answers_not_one_a_question_give_no_occurrences()
-    {
-        var roster = Roster("張文華遭羈押。", [Suspect("張文華")], [new Question(0, "張文華", "張文華遭羈押。", false, false)], []);
-
-        Assert.Null(EventOccurrences.Of(roster, Positions(roster)));
     }
 }

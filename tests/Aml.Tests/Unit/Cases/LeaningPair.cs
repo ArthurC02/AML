@@ -117,7 +117,7 @@ internal static class LeaningPair
         new(ProfileKey.Of("DJ:1"), Gender.Male, [name], dobs, ["TW"], [], [Fraud], [], [], [], null, [], []);
 
     private static ScreenedSubject Firm(string tax, params string[] nationalities) =>
-        new(SubjectRole.Customer, null, [FirmName], null, null, nationalities, null, null, new FieldValue(tax, ValueState.Present), null, [], [], PartyType: "法人");
+        new(SubjectRole.Customer, null, [FirmName], null, null, nationalities, null, null, tax, null, [], [], PartyType: "法人");
 
     private static SourceProfile Organisation(params PartyIdentification[] identifications) =>
         new(ProfileKey.Of("DJ:9"), null, [FirmName], [], ["TW"], [], [Fraud], [], [], [], null, [], [], identifications, RecordType: "Entity");
@@ -129,5 +129,5 @@ internal static class LeaningPair
 
     private static ProfileNotes Notes(string text) => new($"Profile: {text}", "名單資料_1.txt:1", [new ProfileNotePart("Profile", text)]);
 
-    private static NewsItem News(string text) => new(new("1"), "DOC1", "標題", "某報", new PartialDate(2026, 3, 1), text);
+    private static NewsItem News(string text) => new("DOC1", "標題", "某報", new PartialDate(2026, 3, 1), text);
 }

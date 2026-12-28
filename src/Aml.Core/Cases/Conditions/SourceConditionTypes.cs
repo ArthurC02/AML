@@ -21,7 +21,6 @@ public sealed record SourceCondition(
     [property: Description("風險類別，見 /api/v1/codes")] IReadOnlyList<string> RiskCategories,
     [property: Description("法律階段")] LegalStage LegalStage,
     [property: Description("與洗錢資恐的關聯")] AmlRelevance? AmlRelevance,
-    [property: Description("名單條件規則版本")] string PolicyVersion,
     [property: Description("條件的理由碼")] IReadOnlyList<string> ReasonCodes,
     [property: Description("PEP 子類型，見 /api/v1/codes")] string? PepType = null,
     [property: Description("制裁計畫")] string? Program = null,

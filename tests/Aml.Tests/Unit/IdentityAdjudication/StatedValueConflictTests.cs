@@ -1,7 +1,6 @@
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.HardConflicts;
-using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
@@ -38,8 +37,6 @@ public class StatedValueConflictTests
     [InlineData(Page, "張文華（36歲）於2016年間涉嫌詐欺，十年後案件仍未審結。", "2026-05-20", null)]
     [InlineData(Page, "張文華（男，民國60年1月1日生）涉嫌詐欺。張文華（46歲）否認。", "2026-05-20", 1)]
     [InlineData(Page, "張文華（男，民國60年1月1日生）涉嫌詐欺。張文華（46歲）否認。", null, null)]
-    [InlineData(Judgment, "張文華（男，民國71年5月20日生）涉嫌詐欺。", null, 6)]
-    [InlineData(Judgment, "張文華（男，民國71年5月21日生）涉嫌詐欺。", null, null)]
     [InlineData(ListProfile, "張文華（49歲）涉嫌詐欺。", "2026-05-20", null)]
     [InlineData(ListProfile, "張文華（男，民國67年5月19日生）涉嫌詐欺。", null, null)]
     [InlineData(ListProfile, "張文華（48歲）涉嫌詐欺。", "2026-05-20", 6)]
@@ -88,11 +85,8 @@ public class StatedValueConflictTests
     }
 
     [Fact]
-    public void The_gate_reads_the_stated_age_of_the_item_it_is_given()
-    {
-        var item = News("被告張文華（20歲）涉嫌詐欺。");
-        Assert.Equal(StatedDobConflict, HardConflictGate.Check(Customer(), Listed(), EvidenceBuilder.Build(Customer(), Listed(), item), item));
-    }
+    public void The_gate_reads_the_stated_age_of_the_item_it_is_given() =>
+        Assert.Equal(StatedDobConflict, HardConflictGate.Check(Customer(), Listed(), News("被告張文華（20歲）涉嫌詐欺。")));
 
     [Fact]
     public void A_near_and_a_far_birth_date_none_agreeing_give_the_difference_first()

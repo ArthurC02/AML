@@ -1,6 +1,5 @@
 using Aml.Hosting.Host;
 using Aml.Hosting.PublicTextReading;
-using Aml.Platform.PublicTextReading;
 
 namespace Aml.Platform.Roles;
 
@@ -18,6 +17,4 @@ internal static class AcquisitionRole
         builder.Services.AddPublicJudgments(builder.Configuration);
         builder.Services.AddFactStore(builder.Configuration);
     }
-
-    public static void Map(WebApplication app) => app.MapDocumentTask();
 }

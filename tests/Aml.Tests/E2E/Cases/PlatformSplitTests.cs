@@ -5,6 +5,7 @@ using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.PublicTextReading.Stages.SecondLooks;
 using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases;
+using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Stages;
 using Aml.Tests.Synthetic;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,25 +18,17 @@ public sealed class PlatformSplitTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
 
-    private sealed class Model(string name, LegalStage stage) : IStageReader
-    {
-        public string Name => name;
-        public StageAnswer? Read(string text, IReadOnlyList<string> names) => new(stage);
-    }
-
     private static IStageReader[] SecondLookReaders(LegalStage stage) =>
     [
-        new Model(StageReaderNames.Classifier, stage),
-        new BudgetedStageReader(StageReaderNames.LanguageModel, (_, _, _) => new(stage), TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90),
-            (_, _, _, _) => Task.FromResult<StageAnswer?>(new(stage)),
-            new(new Embedding(_ => 1f), (q, _, _) => Task.FromResult<SecondLookReply?>(
-                q.Verify ? new SecondLookReply.Verification("yes", "happened", q.Passage) : new SecondLookReply.Fact("yes", q.Passage)))),
+        new FakeStageReader(StageReaderNames.Classifier, stage),
+        FakeStageReader.Llm(_ => Task.FromResult<StageAnswer?>(new(stage)), new(new Embedding(_ => 1f), (q, _, _) => Task.FromResult<SecondLookReply?>(
+            q.Verify ? new SecondLookReply.Verification("yes", "happened", q.Passage) : new SecondLookReply.Fact("yes", q.Passage)))),
     ];
 
     private static async Task<bool> ReachesSecondLookAsync(SyntheticCase c, LegalStage stage)
     {
         var requests = CaseAnalyzer.StageReadingRequests(TxtCaseReader.ReadFiles(c.Files));
-        var readings = await new InProcessNewsStageReadings(SecondLookReaders(stage), TimeProvider.System).ReadAsync(requests, default, TestContext.Current.CancellationToken);
+        var readings = await new InProcessNewsStageReadings(new(SecondLookReaders(stage), TimeProvider.System)).ReadAsync(requests, default, TestContext.Current.CancellationToken);
         return readings.Values.Any(r => r.Stage?.StageReaders?.Any(x => x.Reader == StageReaderNames.SecondLook) == true);
     }
 
@@ -76,7 +69,7 @@ public sealed class PlatformSplitTests
     public async Task A_Case_read_through_the_platform_stores_what_the_one_application_stores(bool secondLook)
     {
         var (files, stage) = secondLook ? await SecondLookCaseAsync() : (WithNews.Files, LegalStage.Convicted);
-        IStageReader[] Readers() => secondLook ? SecondLookReaders(stage) : [new Model(StageReaderNames.Classifier, stage), new Model(StageReaderNames.LanguageModel, stage)];
+        IStageReader[] Readers() => secondLook ? SecondLookReaders(stage) : [new FakeStageReader(StageReaderNames.Classifier, stage), new FakeStageReader(StageReaderNames.LanguageModel, stage)];
 
         var (split, one, calls) = await BothAsync(files, s => Array.ForEach(Readers(), r => s.AddSingleton(r)));
 
@@ -131,9 +124,9 @@ public sealed class PlatformSplitTests
 
         Assert.Equal(asked, calls);
         AssertSameAnalysis(one, split);
-        Assert.Equal(mostDigestsOfAHit, split.Explanation!.Alerts.Max(h => h.AllNewsDigests().Count()));
+        Assert.Equal(mostDigestsOfAHit, split.Explanation.Alerts.Max(h => h.NewsDigests.Count));
         var readByModel = newsModel && asked > 0;
-        Assert.Equal(readByModel, split.Explanation.Alerts.SelectMany(h => h.AllNewsDigests()).Any(d => d.Model is not null));
+        Assert.Equal(readByModel, split.Explanation.Alerts.SelectMany(h => h.NewsDigests).Any(d => d.Model is not null));
         Assert.Equal(readByModel ? "ner:test ev:test" : null, split.Lineage!.NewsModelVersion);
     }
 }

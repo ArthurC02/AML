@@ -25,7 +25,7 @@ public class PageFetchRefusalTests
             _ => (HttpStatusCode.NotFound, "text/html", []),
         });
         using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), stub);
-        var page = await WebPages.ReadAsync(fetcher, new Uri(Allowed + path), TestContext.Current.CancellationToken);
+        var page = await new WebPages(fetcher).FetchAsync(new Uri(Allowed + path), TestContext.Current.CancellationToken);
         Assert.Equal((problem, false, (string?)null), (page.Problem, page.Retryable, page.Text));
     }
 

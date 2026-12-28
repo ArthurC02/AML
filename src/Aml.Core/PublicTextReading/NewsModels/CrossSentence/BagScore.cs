@@ -4,18 +4,12 @@ namespace Aml.Core.PublicTextReading.NewsModels.CrossSentence;
 
 internal static class BagScore
 {
-    internal const int Labels = EventLabels.Count;
     private const double TopShare = .7, MeanShare = .3, Softness = .75;
 
-    internal static float[]? Read(IEnumerable<(int[] Ids, int Segment)?> inputs, Func<int[], int, float[]> reader)
-    {
-        var all = inputs.ToArray();
-        if (all.Any(x => x is null)) return null;
-        var logits = all.Select(x => x!.Value).DistinctBy(x => x.Segment + ":" + string.Join(',', x.Ids)).Select(x => reader(x.Ids, x.Segment)).ToList();
-        return logits.Any(t => t.Length != Labels) ? null : Of(logits);
-    }
+    internal static float[] Read(IEnumerable<(int[] Ids, int Segment)> inputs, Func<int[], int, float[]> reader) =>
+        Of([.. inputs.DistinctBy(x => x.Segment + ":" + string.Join(',', x.Ids)).Select(x => reader(x.Ids, x.Segment))]);
 
-    internal static float[] Of(IReadOnlyList<float[]> v) => v.Count == 0 ? new float[Labels] : [.. Enumerable.Range(0, Labels).Select(k => Score(v, k))];
+    internal static float[] Of(IReadOnlyList<float[]> v) => v.Count == 0 ? new float[EventLabels.Count] : [.. Enumerable.Range(0, EventLabels.Count).Select(k => Score(v, k))];
 
     private static float Score(IReadOnlyList<float[]> v, int k)
     {

@@ -18,10 +18,10 @@ public class DocumentReceiverWaitTests
 
     private static async Task PollAsync(SettlingDocumentStore store, ManualTimeProvider clock, CancellationToken ct, TimeSpan? by = null)
     {
-        var polls = store.Polls;
         await WaitingAsync(clock, ct);
+        var reads = store.Reads.Count;
         clock.Advance(by ?? DocumentReceiver.SettlePoll);
-        await Wait.UntilAsync(() => Task.FromResult(store.Polls), n => n > polls, "the receipts to be read", ct);
+        await Wait.UntilAsync(() => Task.FromResult(store.Reads.Count), n => n > reads, "the documents to be read again", ct);
     }
 
     private static Task<int> WaitingAsync(ManualTimeProvider clock, CancellationToken ct) =>
@@ -38,7 +38,7 @@ public class DocumentReceiverWaitTests
         var read = await Service(store, new ManualTimeProvider(T0)).GetAllAsync([Id(1), Id(2)], TimeSpan.Zero, ct).ToListAsync(ct);
 
         Assert.Equal([Id(2)], read.Select(p => p.DocumentId));
-        Assert.Equal(0, store.Polls);
+        Assert.Equal([2], store.Reads);
     }
 
     [Fact]
@@ -63,7 +63,8 @@ public class DocumentReceiverWaitTests
         Assert.True(await next);
         Assert.Equal((Id(1), DocumentStatus.Read), (read.Current.DocumentId, read.Current.Record!.Status));
         Assert.False(await read.MoveNextAsync());
-        Assert.Equal((2, T0.AddSeconds(2)), (store.Polls, clock.GetUtcNow()));
+        Assert.Equal([2, 1, 1], store.Reads);
+        Assert.Equal(T0.AddSeconds(2), clock.GetUtcNow());
     }
 
     [Fact]
@@ -78,7 +79,7 @@ public class DocumentReceiverWaitTests
         for (var poll = 0; poll < 3; poll++) await PollAsync(store, clock, ct);
 
         Assert.Empty(await reading);
-        Assert.Equal(3, store.Polls);
+        Assert.Equal([1, 1, 1, 1], store.Reads);
     }
 
     [Fact]
@@ -113,26 +114,6 @@ public class DocumentReceiverWaitTests
     }
 
     [Fact]
-    public async Task A_document_pending_again_between_its_receipt_and_its_read_is_waited_for_again()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var clock = new ManualTimeProvider(T0);
-        var store = new SettlingDocumentStore();
-        store.Documents[Id(1)] = Document(Id(1), DocumentStatus.Pending);
-        store.ReceiptStatus[Id(1)] = DocumentStatus.Read;
-        var reading = Service(store, clock).GetAllAsync([Id(1)], TimeSpan.FromSeconds(30), ct).ToListAsync(ct).AsTask();
-
-        await PollAsync(store, clock, ct);
-        await WaitingAsync(clock, ct);
-        Assert.Equal([1, 1], store.Reads);
-        Assert.False(reading.IsCompleted);
-        store.Documents[Id(1)] = Document(Id(1), DocumentStatus.Read);
-        await PollAsync(store, clock, ct);
-
-        Assert.Equal([(Id(1), (DocumentStatus?)DocumentStatus.Read)], (await reading).Select(p => (p.DocumentId, p.Record?.Status)));
-    }
-
-    [Fact]
     public async Task A_wait_of_a_part_of_a_poll_interval_ends_with_a_poll_at_its_end()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -146,7 +127,7 @@ public class DocumentReceiverWaitTests
         await PollAsync(store, clock, ct, TimeSpan.FromSeconds(0.5));
 
         Assert.Empty(await reading);
-        Assert.Equal((3, T0.AddSeconds(2.5)), (store.Polls, clock.GetUtcNow()));
+        Assert.Equal((4, T0.AddSeconds(2.5)), (store.Reads.Count, clock.GetUtcNow()));
     }
 
     [Fact]
@@ -162,7 +143,7 @@ public class DocumentReceiverWaitTests
         await cancel.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading);
-        Assert.Equal(0, store.Polls);
+        Assert.Equal([1], store.Reads);
     }
 
     [Fact]

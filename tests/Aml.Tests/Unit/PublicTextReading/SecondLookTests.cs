@@ -40,7 +40,7 @@ public sealed class SecondLookTests
     [InlineData(Unknown, Wanted, Wanted, true)]
     public void Only_the_classifier_and_llm_agreement_against_the_rules_is_eligible(LegalStage rules, LegalStage? classifier, LegalStage? llm, bool runs)
     {
-        var request = Assert.Single(SecondLook.Plan([new(Sentence, rules, classifier, llm)], [Name]));
+        var request = Assert.Single(Plan(Sentence, [Name], (rules, classifier, llm)));
         Assert.Equal(runs ? classifier : null, request?.Proposed);
         Assert.Equal(runs ? rules : (LegalStage?)null, request?.Competing);
     }
@@ -50,7 +50,7 @@ public sealed class SecondLookTests
     [InlineData(Name, "Chang\rWen-hua")]
     [InlineData(" ")]
     public void A_line_break_in_any_form_or_only_blank_forms_disable_the_second_look(params string[] forms) =>
-        Assert.Null(Assert.Single(SecondLook.Plan([new(Sentence, Unknown, Convicted, Convicted)], forms)));
+        Assert.Null(Assert.Single(Plan(Sentence, forms, (Unknown, Convicted, Convicted))));
 
     [Fact]
     public async Task A_blank_form_neither_enters_the_question_nor_grounds_a_distant_quote()
@@ -137,11 +137,12 @@ public sealed class SecondLookTests
     [Theory]
     [InlineData(false, 1)]
     [InlineData(true, 2)]
-    public async Task A_failed_fact_or_verification_call_is_a_missing_answer_and_stops_the_item(bool verifying, int calls)
+    public async Task A_failed_fact_or_verification_call_stops_the_item(bool verifying, int calls)
     {
-        var look = await new Look(Sentence).AskAsync(q => q.Verify == verifying ? throw new HttpRequestException() : Fact("yes", Sentence));
+        var look = new Look(Sentence);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => look.AskAsync(q => q.Verify == verifying ? throw new HttpRequestException() : Fact("yes", Sentence)));
 
         Assert.Equal(calls, look.Asked.Count);
-        Assert.Equal((verifying ? Convicted : null, null, "NO_ANSWER"), look.Result);
     }
 }

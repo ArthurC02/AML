@@ -2,7 +2,7 @@ using Aml.Infra.SharedKernel.Html;
 
 namespace Aml.Tests.Unit.SharedKernel;
 
-[Unit(typeof(HtmlExport), typeof(VisibleText), typeof(HiddenContent), typeof(TableGrid))]
+[Unit(typeof(HtmlExport), typeof(VisibleText), typeof(HiddenContent), typeof(TableGrid), typeof(NestingDepth))]
 public class HtmlExportTests
 {
     private static string[] Lines(string html) => HtmlExport.ToExportText(html, HtmlExport.Plain).Split('\n');
@@ -33,6 +33,12 @@ public class HtmlExportTests
         Assert.Equal(["性別", "女", ""],
             Lines("<table><tr><th>性別</th><td><input type=\"radio\" id=\"m\"><label for=\"m\">男</label><input type=\"radio\" id=\"f\" checked><label for=\"f\">女</label></td></tr></table>"));
     }
+
+    [Theory]
+    [InlineData("<input type=radio name=a id=x checked><label for=x>v7</label><label for=x>v8</label>", "v7")]
+    [InlineData("<label><input type=radio name=b checked>v9</label>", "v9")]
+    public void Html_a_checked_choice_reads_its_first_label(string html, string read) =>
+        Assert.Equal([read, ""], Lines(html));
 
     [Fact]
     public void Html_colspan_repeats_across_and_rowspan_carries_down() =>
@@ -83,6 +89,30 @@ public class HtmlExportTests
     [Fact]
     public void Html_a_hidden_cell_holding_a_table_leaves_its_row_a_row() =>
         Assert.Contains("性別\t男", TabLines("<table><tr><td>性別</td><td>男</td><td hidden><table><tr><td>x</td></tr></table></td></tr></table>")[0], StringComparison.Ordinal);
+
+    private static string Repeated(string html, int times) => string.Concat(Enumerable.Repeat(html, times));
+
+    [Fact]
+    public void Html_nested_too_deep_is_refused_and_unclosed_elements_within_the_limit_are_read()
+    {
+        const string table = "<table><tr><td>a</td><td>b</td></tr></table>";
+        Assert.Throws<FormatException>(() => Lines(Repeated("<div>", NestingDepth.Max + 10) + table));
+        Assert.Throws<FormatException>(() => Lines(Repeated("<table><tr><td>", 100)));
+        Assert.Equal(["a", "b", ""], Lines(Repeated("<div>", NestingDepth.Max - 10) + table));
+        Assert.Equal(["x", ""], Lines(Repeated("<p><br>", 1_000) + "x"));
+        Assert.Equal(["h", ""], Lines(Repeated("<div>", 250) + Repeated("<p>", 1_000) + "<h1>h</h1>"));
+    }
+
+    [Fact]
+    public void Html_cells_spreading_into_too_much_text_or_too_many_cells_are_refused()
+    {
+        var text = new string('x', 100_000);
+        Assert.Throws<FormatException>(() => Lines($"<table><tr><td colspan=\"1000\">{text}</td></tr></table>"));
+        var table = $"<table><tr><td colspan=\"100\">{text}</td></tr></table>";
+        Assert.Equal(2, Lines(table).Length);
+        Assert.Throws<FormatException>(() => Lines(Repeated(table, 3)));
+        Assert.Throws<FormatException>(() => Lines("<table><tr><td rowspan=\"65534\" colspan=\"1000\">x</td></tr>" + Repeated("<tr><td>y</td></tr>", 1_000) + "</table>"));
+    }
 
     [Fact]
     public void Html_every_definition_of_a_term_is_kept() =>

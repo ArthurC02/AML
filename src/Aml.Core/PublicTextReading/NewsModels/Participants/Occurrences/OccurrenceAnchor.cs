@@ -24,21 +24,9 @@ internal sealed record OccurrenceAnchor(int Label, int Anchor, int End, int[] Cu
     {
         var (s, clause) = (sentence.Text, sentence.Clause);
         var end = anchor < 0 ? -1 : sentence.Triggers.First(t => t.At == anchor).End;
-        var left = anchor < 0 ? 0 : ClauseStart(clause, anchor, anchor);
-        var right = anchor < 0 ? s.Length : ClauseEnd(clause, anchor, end);
+        var left = anchor < 0 ? 0 : Array.IndexOf(clause, clause[anchor]);
+        var right = anchor < 0 ? s.Length : Math.Max(end, Math.Min(Array.LastIndexOf(clause, clause[anchor]) + 1, s.Length));
         var same = sentence.Starts.Select(b => anchor >= 0 && b.Any(x => clause[x] == clause[anchor])).ToArray();
         return new(k, anchor, end, sentence.Cues(k), s[left..right], same);
-    }
-
-    private static int ClauseStart(int[] clause, int anchor, int left)
-    {
-        while (left > 0 && clause[left - 1] == clause[anchor]) left--;
-        return left;
-    }
-
-    private static int ClauseEnd(int[] clause, int anchor, int right)
-    {
-        while (right < clause.Length - 1 && clause[right] == clause[anchor]) right++;
-        return right;
     }
 }

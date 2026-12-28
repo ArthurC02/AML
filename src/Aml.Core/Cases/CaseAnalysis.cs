@@ -12,7 +12,7 @@ namespace Aml.Core.Cases;
 public sealed record CaseAnalysis(
     [property: Description("每筆名單一個警示")] IReadOnlyList<AlertResult> Alerts,
     [property: Description("缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵；有任何一筆時 revision 不完整")] IReadOnlyList<ProfileKey> NotEvaluatedProfiles,
-    [property: Description("自輸入檔讀入的舊決定")] IReadOnlyList<ImportedDecision> ImportedDecisions,
+    [property: Description("自輸入檔讀入的舊決定，從不成為系統判斷")] IReadOnlyList<ImportedDecision> ImportedDecisions,
     [property: Description("分析所用的網頁與裁判書：每份文件每個人與受檢對象姓名的比對，候選人與非候選人都列出；都沒有時省略")] IReadOnlyList<DocumentScreening>? Documents = null,
     [property: Description("名單搜尋（searchList）找到的候選名單與途徑；案件未要求搜尋時省略")] IReadOnlyList<RetrievedProfile>? Retrieved = null,
     [property: Description("案件收到的網址（pageUrls）：每頁的編號、狀態與用途，依收到的順序；案件未給網址時省略")] IReadOnlyList<RequestedDocument>? RequestedDocuments = null,
@@ -26,15 +26,15 @@ public sealed record CaseAnalysis(
     public ScreeningAssessment CaseResult()
     {
         if (NotEvaluatedProfiles.Count > 0 || UnreadCandidateRows is { Count: > 0 }) return ScreeningAssessment.NotEvaluated;
-        return Alerts.Count == 0 ? ScreeningAssessment.NoHit : Alerts.Max(h => h.PairResult);
+        return Alerts.Count == 0 ? ScreeningAssessment.NoHit : Alerts.Max(alert => alert.PairResult);
     }
 
     public bool IsComplete() => CaseResult() != ScreeningAssessment.NotEvaluated;
 
     public bool LeavesNothingToReview() =>
         CaseResult() is ScreeningAssessment.NoHit or ScreeningAssessment.NotApplicable
-        && Alerts.Where(h => h.PairResult == ScreeningAssessment.NoHit).All(h => h.Identity.IsExcludedByAutomaticRule()) && Cases.RequestedDocuments.NotRead(RequestedDocuments) == 0;
+        && Alerts.Where(alert => alert.PairResult == ScreeningAssessment.NoHit).All(alert => alert.Identity.IsExcludedByAutomaticRule()) && Cases.RequestedDocuments.NotRead(RequestedDocuments) == 0;
 
     public bool StageAnswerMissing() =>
-        Alerts.Any(h => h.Conditions.Any(c => c.Status != ConditionStatus.NotHit && c.Basis != ConditionBasis.DocumentReading && c.ReasonCodes.Contains(StageVote.ReaderNoAnswer)));
+        Alerts.Any(alert => alert.Conditions.Any(c => c.Status != ConditionStatus.NotHit && c.Basis != ConditionBasis.DocumentReading && c.ReasonCodes.Contains(StageVote.ReaderNoAnswer)));
 }

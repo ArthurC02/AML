@@ -8,6 +8,7 @@ using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.PublicTextReading.Stages.Vote;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
+using Aml.Services.Ports;
 
 namespace Aml.Tests.Unit.Cases;
 
@@ -22,7 +23,7 @@ public class SeveralNewsItemsTests
     private static readonly SourceProfile Profile =
         new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
-    private static NewsItem Item(string text, PartialDate? on = null, string? doc = null) => new(new("1"), doc, "標題", "某報", on ?? Reported, text);
+    private static NewsItem Item(string text, PartialDate? on = null, string? doc = null) => new(doc, "標題", "某報", on ?? Reported, text);
 
     private const string Indicts = "張文華涉嫌詐欺，檢方今日起訴張文華。";
     private const string Convicts = "臺北地方法院今天依業務侵占罪判處張文華有期徒刑一年。";
@@ -30,12 +31,6 @@ public class SeveralNewsItemsTests
 
     private static SourceCondition Adverse(string[] news, params IStageReader[] readers) =>
         Assert.Single(SourceConditions.Determine(new(Profile, false, ListFlags.None), NewsStageReading.Read(news, Profile.Names, readers), TestDates.AsOf), c => c.Type == ListType.AdverseMedia);
-
-    private sealed class Reader(string name, Func<string, StageAnswer?> answer) : IStageReader
-    {
-        public string Name => name;
-        public StageAnswer? Read(string text, IReadOnlyList<string> names) => answer(text);
-    }
 
     [Theory]
     [InlineData(new[] { Indicts, Indicts }, LegalStage.Indicted, new string[0])]
@@ -53,7 +48,8 @@ public class SeveralNewsItemsTests
     [Fact]
     public void With_models_each_item_is_voted_and_its_readers_are_numbered()
     {
-        var models = new IStageReader[] { new Reader("classifier", t => new(t == Indicts ? LegalStage.Indicted : LegalStage.Unknown)), new Reader("llm", t => new(t == Indicts ? LegalStage.Indicted : LegalStage.Unknown)) };
+        static StageAnswer? Answer(string text) => new(text == Indicts ? LegalStage.Indicted : LegalStage.Unknown);
+        var models = new IStageReader[] { new FakeStageReader("classifier", Answer), new FakeStageReader("llm", Answer) };
         var c = Adverse([Indicts, NoStage], models);
         Assert.Equal((LegalStage.Indicted, StageBasis.VoteUnanimous), (c.LegalStage, c.LegalStageBasis));
         Assert.Equal([(1, "rules"), (1, "classifier"), (1, "llm"), (2, "rules"), (2, "classifier"), (2, "llm")], c.StageReaders!.Select(r => (r.Item!.Value, r.Reader)));
@@ -64,7 +60,7 @@ public class SeveralNewsItemsTests
     [Fact]
     public void A_missing_answer_in_any_item_is_unknown_whatever_the_others_read()
     {
-        var models = new IStageReader[] { new Reader("classifier", _ => new(LegalStage.Indicted)), new Reader("llm", t => t == Indicts ? new(LegalStage.Indicted) : null) };
+        var models = new IStageReader[] { new FakeStageReader("classifier", LegalStage.Indicted), new FakeStageReader("llm", t => t == Indicts ? new StageAnswer(LegalStage.Indicted) : null) };
         var c = Adverse([Indicts, NoStage], models);
         Assert.Equal((LegalStage.Unknown, (string?)null), (c.LegalStage, c.LegalStageBasis));
         Assert.Contains(StageVote.ReaderNoAnswer, c.ReasonCodes);
@@ -74,14 +70,12 @@ public class SeveralNewsItemsTests
     [Fact]
     public void The_explanation_cites_every_item_and_digests_each()
     {
-        var input = new CaseInput(Customer, [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = Profile },
-            new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [Item(Indicts), Item(Convicts, new PartialDate(2026, 8, 1), doc: "DOC2")] }, []);
+        var input = ScreenedPair.Input(Customer, Profile, Item(Indicts), Item(Convicts, new PartialDate(2026, 8, 1), doc: "DOC2"));
         var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27))).Alerts);
 
         Assert.Equal([("S1", "DJ:1#news", "2026-05-20"), ("S2", "DOC2", "2026-08-01")], h.Sources.Select(s => (s.Ref, s.Id, s.PublishedOn)));
         Assert.True(h.AttachedNews);
-        Assert.Equal("某報（2026-05-20）報導「標題」[S1]。", h.NewsDigest!.Summary[0]);
-        Assert.Equal("某報（2026-08-01）報導「標題」[S2]。", Assert.Single(h.MoreNewsDigests!).Summary[0]);
+        Assert.Equal(["某報（2026-05-20）報導「標題」[S1]。", "某報（2026-08-01）報導「標題」[S2]。"], h.NewsDigests.Select(d => d.Summary[0]));
         Assert.EndsWith("附加新聞有[S1][S2]。", h.Summary.ExternalData, StringComparison.Ordinal);
         Assert.Contains("ADVERSE_MEDIA（FRAUD；各則附加新聞的法律階段不同（STAGE_NEWS_ITEMS_DIFFER））", h.Summary.ExternalData, StringComparison.Ordinal);
     }

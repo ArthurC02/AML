@@ -12,10 +12,9 @@ public class NamesakeJudgementTests
     private static readonly CountryCode Japan = CountryCode.Of("JP")!;
 
     [Fact]
-    public void Taiwan_is_the_only_country_with_statistics_at_its_default_numbers()
+    public void Taiwan_is_the_only_country_with_statistics()
     {
         Assert.Equal([CountryCode.Taiwan], NameFrequencyPolicy.Default.Countries.Select(c => c.Profile.Country));
-        Assert.Equal((23_373_283, 5.0, 100), (Taiwan.Profile.Population, Taiwan.Settings.DependenceFactor, Taiwan.Settings.MaxNamesakes));
         Assert.Null(NameFrequencyPolicy.Default.For(Japan));
     }
 

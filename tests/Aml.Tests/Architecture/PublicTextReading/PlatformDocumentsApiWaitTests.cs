@@ -38,10 +38,11 @@ public sealed class PlatformDocumentsApiWaitTests
         {
             using var reader = new StreamReader(await answer.Content.ReadAsStreamAsync(ct));
             Assert.Equal(FastId, (string?)(await platform.NextLineAsync(reader, ct))!["documentId"]);
-            while (await platform.StepAsync(() => platform.Store.Polls > 0, ct)) { }
-            Assert.False(platform.Store.LastPoll.IsCancellationRequested);
+            var reads = platform.Store.Reads;
+            while (await platform.StepAsync(() => platform.Store.Reads > reads, ct)) { }
+            Assert.False(platform.Store.LastRead.IsCancellationRequested);
         }
-        await Wait.UntilAsync(() => Task.FromResult(platform.Store.LastPoll.IsCancellationRequested), cancelled => cancelled, "the reading to be cancelled", ct);
+        await Wait.UntilAsync(() => Task.FromResult(platform.Store.LastRead.IsCancellationRequested), cancelled => cancelled, "the reading to be cancelled", ct);
         platform.LetTheSlowPageCome();
         await Read(platform.Client, SlowId, ct);
 

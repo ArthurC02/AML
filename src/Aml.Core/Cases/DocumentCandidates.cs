@@ -47,23 +47,21 @@ public static class DocumentCandidates
         return [.. rows.Select(r => !r.Candidate || r == best ? r : r with { Candidate = false, SameAs = best.ProfileKey })];
     }
 
-    private static DocumentPersonScreening Screen(ScreenedSubject subject, DocumentPerson p, RetrievalMode mode)
+    private static DocumentPersonScreening Screen(ScreenedSubject subject, DocumentPerson person, RetrievalMode mode)
     {
-        var names = p.UnmaskedNames();
+        var names = person.UnmaskedNames();
         var (status, detail) = names.Count == 0 ? (ComparisonStatus.ProfileMissing, EvidenceDetails.RedactedName) : NameComparison.CompareNames(subject.Names, names);
-        return new(p.ProfileKey, p.Name, p.ReadBy, status, detail, mode, status == ComparisonStatus.Exact);
+        return new(person.ProfileKey, person.Name, person.ReadBy, status, detail, mode, status == ComparisonStatus.Exact);
     }
 
-    public static SourceProfile Profile(DocumentPerson p) =>
-        new(p.ProfileKey, Gender: null, p.UnmaskedNames(), DatesOfBirth: [], Citizenship: [], AddressCountries: [], Categories: [], Keywords: [], Roles: [],
-            Relationships: [], OfficialList: null, Findings: p.ReadBy == PersonReadBy.ModelRead ? [Finding.ModelRead] : [], Sources: []);
+    public static SourceProfile Profile(DocumentPerson person) =>
+        new(person.ProfileKey, Gender: null, person.UnmaskedNames(), DatesOfBirth: [], Citizenship: [], AddressCountries: [], Categories: [], Keywords: [], Roles: [],
+            Relationships: [], OfficialList: null, Findings: person.ReadBy == PersonReadBy.ModelRead ? [Finding.ModelRead] : [], Sources: []);
 
-    public static NewsItem News(DocumentRecord document, DocumentPerson p) => News(document, p.ProfileKey);
-
-    public static NewsItem News(DocumentRecord document, ProfileKey profileKey)
+    public static NewsItem News(DocumentRecord document)
     {
         var update = document.PublishedOnSource == PublicationSource.UpdateDate;
-        return new(profileKey.Id, document.JudgmentId is null ? document.DocumentId.ToString() : document.DocumentKey, document.Title ?? "", Uri.TryCreate(document.Url, UriKind.Absolute, out var u) ? u.Host : null,
+        return new(document.JudgmentId is null ? document.DocumentId.ToString() : document.DocumentKey, document.Title ?? "", Uri.TryCreate(document.Url, UriKind.Absolute, out var u) ? u.Host : null,
             update ? null : document.PublishedOn, TextFolding.ForReading(document.Text ?? ""), document.Url,
             document.FetchedAt?.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), update ? document.PublishedOn : null);
     }
@@ -102,9 +100,7 @@ public static class DocumentSnapshots
 
     public static string JudgmentFileName(DocumentId documentId) => JudgmentPrefix + documentId + Extension;
 
-    public static bool IsFile(string name) => IsReceived(name) || IsFound(name) || IsJudgment(name);
-
-    public static bool IsReceived(string name) => IsFile(name, Prefix);
+    public static bool IsFile(string name) => IsFile(name, Prefix) || IsFound(name) || IsJudgment(name);
 
     public static bool IsFound(string name) => IsFile(name, FoundPrefix);
 

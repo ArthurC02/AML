@@ -19,7 +19,7 @@ internal static class DocumentLookups
     {
         var id = DocumentId.Of(url);
         return new(id, url, DocumentStatus.Read, FactDocuments.Fetched, FetchedAt: FactDocuments.Fetched, ContentHash: FactDocuments.Hash, Title: "標題", Text: text,
-            Persons: DocumentReadings.Read(new(id, text), model: null, []).Persons, OtherEvents: [], PublishedOn: publishedOn,
+            Persons: DocumentReadings.Read(new(id, text), null, []).Persons, OtherEvents: [], PublishedOn: publishedOn,
             PublishedOnSource: publishedOn is null ? PublicationSource.Missing : source);
     }
 
@@ -51,11 +51,13 @@ internal sealed class ListedDocuments(params DocumentRecord[] documents) : IPers
         Task.FromResult(new FoundPages([.. _rows.Where(r => keys.Contains(r.Key)).Select(r => r.Reading.Record).Where(p => sources.Contains(p.Source)).Select(p => p.DocumentId).Distinct()], Whole, IndexReadAt, Judgments));
 }
 
-internal sealed class StoredCoverage(JudgmentCoverage? judgments) : IJudgmentCoverage
+internal sealed class StoredCoverage(JudgmentCoverage? judgments) : IJudgmentProgress
 {
     public JudgmentCoverage? Judgments { get; set; } = judgments;
 
-    public Task<JudgmentCoverage?> GetAsync(CancellationToken ct) => Task.FromResult(Judgments);
+    public Task<(JudgmentProgress? Progress, long Version)> ReadAsync(CancellationToken ct) => Task.FromResult<(JudgmentProgress?, long)>((new("s", Judgments), 1));
+
+    public Task<long?> WriteAsync(JudgmentProgress progress, long over, CancellationToken ct) => throw new NotSupportedException();
 }
 
 internal sealed class ReadOnlyDocuments(params DocumentRecord[] documents) : IDocumentStore
@@ -69,8 +71,8 @@ internal sealed class ReadOnlyDocuments(params DocumentRecord[] documents) : IDo
     }
 
     public Task<DocumentUnderJob?> GetAsync(DocumentId documentId, CancellationToken ct) => throw new NotSupportedException();
-    public Task<IReadOnlyList<DocumentReceipt>> GetReceiptsAsync(IReadOnlyList<DocumentId> documentIds, CancellationToken ct) => throw new NotSupportedException();
-    public Task<IReadOnlyList<StoredDocument>> SubmittedAsync(IReadOnlyList<DocumentId> documentIds, bool transient, TransientPeriod period, CancellationToken ct) => throw new NotSupportedException();
+    public Task<IReadOnlyList<StoredDocument>> SubmittedAsync(IReadOnlyList<DocumentId> documentIds, bool transient, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
+    public Task<int> RemoveExpiredAsync(DateTimeOffset requestedBefore, CancellationToken ct) => throw new NotSupportedException();
     public Task<IReadOnlyList<DocumentReceipt>> QueueAsync(IReadOnlyList<(DocumentReceipt Document, NewJob Job)> documents, bool transient, CancellationToken ct) => throw new NotSupportedException();
     public Task<int> QueueStrandedAsync(DateTimeOffset before, Func<DocumentReceipt, NewJob> job, CancellationToken ct) => throw new NotSupportedException();
     public Task<bool> SaveAsync(DocumentUnderJob stored, CancellationToken ct) => throw new NotSupportedException();

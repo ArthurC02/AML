@@ -56,7 +56,7 @@ public sealed class DocumentTests : FetchedPagesTestBase
             <tr><td>{name}</td><td>詐欺罪</td><td><p>有期徒刑三年</p></td></tr></table></article>
             """);
         var model = new FakeNewsModel(new Dictionary<string, string> { [name] = "PER-Suspect" }, (name, row, "Conviction", .9f));
-        var documents = new LocalDocuments(_documents, (url, token) => WebPages.ReadAsync(_fetcher, url, token), _clock, model);
+        var documents = new LocalDocuments(_documents, new WebPages(_fetcher).FetchAsync, _clock, model);
         var queued = await documents.SubmittedDocumentAsync(Url, transient: false, ct);
 
         await documents.FetchAsync(new PageJob(queued.DocumentId, Url), (await documents.StoredAsync(queued.DocumentId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);

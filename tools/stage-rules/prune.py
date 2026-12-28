@@ -41,8 +41,8 @@ EXTRA = {
     ),
     "Subjectless": (
         "ReportForm.cs",
-        "return new(sentence, own, own || !bystander);",
-        "return new(sentence, own, own);",
+        "return new(sentence, own, own || !bystander, bystander);",
+        "return new(sentence, own, own, bystander);",
     ),
 }
 

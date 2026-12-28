@@ -62,7 +62,7 @@ def _assert_refused(name):
         raise AssertionError(name)
 
 
-def _run_pick(name, docs, eval_out, out_dir):  # noqa: PLR0913
+def _run_pick(name, docs, eval_out, out_dir):
     keys = pick(tsv(os.path.join(eval_out, name + ".tsv")))
     forms = {(d, p["id"]): "|".join(p["mentions"]) for d, doc in docs.items() for p in gold.suspects(doc)}
     os.makedirs(out_dir, exist_ok=True)

@@ -1,9 +1,8 @@
-"""Per-(person, sentence) event classifier: multi-label (type, type-Negated/-Requested/-Hedged, prior) on bert-base-chinese.
-Input pair: (mention, sentence cropped around the mention). Prints scores only, never text.
-Shared row reader and scorer for the event trainer and native evaluation."""
-
-import json, random, sys
+import json
+import random
+import sys
 from pathlib import Path
+
 import torch
 from transformers import AutoTokenizer
 
@@ -11,59 +10,61 @@ sys.path.insert(0, str(Path(__file__).parent))
 from event_pooling import event_logits
 
 BASE, OUT, MAXLEN, CROP = "models/bert-base-chinese", "models/ev", 512, 460
-M_OPEN, M_CLOSE = 1, 2  # [unused1], [unused2]: mark every occurrence of the mention inside the sentence
-O_OPEN, O_CLOSE = 6, 7  # [unused6], [unused7]: mark the other persons named in the sentence
+M_OPEN, M_CLOSE = 1, 2
+O_OPEN, O_CLOSE = 6, 7
 torch.manual_seed(0)
 random.seed(0)
 torch.set_num_threads(6)
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 tok = AutoTokenizer.from_pretrained(BASE)
-ENC = lambda t: tok(t, add_special_tokens=False)["input_ids"] if t else []
+
+
+def ENC(t):
+    return tok(t, add_special_tokens=False)["input_ids"] if t else []
+
+
+def mark_form(item, form, mark):
+    text, done = item
+    if done:
+        yield item
+        return
+    pieces = text.split(form)
+    if pieces[0]:
+        yield pieces[0], None
+    pairs = (((form, mark), (piece, None)) for piece in pieces[1:])
+    yield from (item for pair in pairs for item in pair if item[0])
 
 
 def pair_ids(m, s, mask_entity=False, others=()):
-    """[CLS] mention [SEP] sentence [SEP]; the sentence cut to CROP characters around the mention, each occurrence of the
-    mention wrapped in the two marker ids and each occurrence of another person's form (longest first, never inside an
-    already wrapped span) in O_OPEN/O_CLOSE, the whole cut to MAXLEN tokens."""
     i = max(s.find(m), 0)
     a = max(0, min(i - CROP // 2, len(s) - CROP))
     s = s[a : a + CROP]
     first = [tok.mask_token_id] if mask_entity and m else ENC(m)
     parts = [(s, None)]
-    for form, mark in [(m, (M_OPEN, M_CLOSE))] + [(x, (O_OPEN, O_CLOSE)) for x in others]:
-        if not form:
-            continue
-        nxt = []
-        for text, done in parts:
-            if done:
-                nxt.append((text, done))
-                continue
-            for k, piece in enumerate(text.split(form)):
-                if k:
-                    nxt.append((form, mark))
-                if piece:
-                    nxt.append((piece, None))
-        parts = nxt
+    forms = [(m, (M_OPEN, M_CLOSE)), *((x, (O_OPEN, O_CLOSE)) for x in others)]
+    for form, mark in filter(lambda pair: pair[0], forms):
+        parts = [piece for item in parts for piece in mark_form(item, form, mark)]
+
     second = []
     for text, mark in parts:
         second += ENC(text) if not mark else [mark[0]] + (first if mark[0] == M_OPEN else ENC(text)) + [mark[1]]
-    ids = [tok.cls_token_id] + first + [tok.sep_token_id]
+    ids = [tok.cls_token_id, *first, tok.sep_token_id]
     seg = len(ids)
-    ids += second[: max(0, MAXLEN - 1 - seg)] + [tok.sep_token_id]
+    ids += [*second[: max(0, MAXLEN - 1 - seg)], tok.sep_token_id]
     return ids, seg
 
 
 def load(split, mask_entity=False, *, reviewed_training=False):
-    rows = []
-    for line in open(f"data/ev-{split}.jsonl", encoding="utf-8"):
-        r = json.loads(line)
+    def encode_row(r):
         if "unknown_heads" in r and (not reviewed_training or split != "train"):
             raise ValueError("unknown heads require the reviewed training loss")
         if split == "train" and r.get("caseonly") and not reviewed_training:
             raise ValueError("case-only rows require the reviewed training loss")
         ids, seg = pair_ids(r["mention"], r["sentence"], mask_entity, r.get("others", ()))
-        rows.append((ids, seg, r["labels"]))
-    return rows
+        return ids, seg, r["labels"]
+
+    with open(f"data/ev-{split}.jsonl", encoding="utf-8") as source:
+        return [encode_row(r) for r in map(json.loads, source)]
 
 
 def encode(rows, labels):
@@ -75,7 +76,7 @@ def encode(rows, labels):
         ids[j, : len(i)] = torch.tensor(i)
         att[j, : len(i)] = 1
         typ[j, seg : len(i)] = 1
-    y = torch.tensor([[float(l in ls) for l in labels] for _, _, ls in rows])
+    y = torch.tensor([[float(label in ls) for label in labels] for _, _, ls in rows])
     return {"input_ids": ids.to(DEV), "attention_mask": att.to(DEV), "token_type_ids": typ.to(DEV)}, y
 
 
@@ -100,7 +101,10 @@ def score_probabilities(probabilities, gold, labels, thr=0.5, missing=0):
     tp = (p & g).sum(0).tolist()
     fp = (p & ~g).sum(0).tolist()
     fn = (~p & g).sum(0).tolist()
-    f = lambda t, p, n: 2 * t / (2 * t + p + n) if t + p + n else 0
+
+    def f(t, p, n):
+        return 2 * t / (2 * t + p + n) if t + p + n else 0
+
     T, P, N = sum(tp), sum(fp), sum(fn) + missing
     return {
         "P": T / max(T + P, 1),

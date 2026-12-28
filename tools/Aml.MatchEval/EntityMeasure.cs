@@ -2,6 +2,7 @@ using System.Globalization;
 using Aml.Core.Cases;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
+using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
@@ -71,11 +72,12 @@ internal static class EntityMeasure
         string? route = null;
         if (SearchesByStem(kind))
         {
-            var candidates = ListSearch.Candidates(new ProfileIndex(input.Profiles.Values), input.Subject, IdentityDecisionPolicy.SearchIdentifications(input.Subject));
+            var candidates = new ProfileIndex(input.Profiles.Values)
+                .Candidates(input.Subject.Names, IdentityDecisionPolicy.SearchIdentifications(input.Subject), organisations: input.Subject.IsEntity);
             route = candidates.SingleOrDefault()?.Route;
-            input = input with { Rows = [], Retrieved = ListSearch.Of(1, candidates) };
+            input = input with { Rows = [], Retrieved = new(1, candidates) };
         }
-        var alerts = CaseAnalyzer.Analyze(input, SyntheticAssumptions.Default.AsOf, CaseLoad.Stages(input)).Alerts;
+        var alerts = CaseAnalyzer.Analyze(input, SyntheticAssumptions.Default.AsOf, CaseLoad.Stages(input), IdentityRules.Default).Alerts;
         var identity = SearchesByStem(kind) ? alerts.SingleOrDefault()?.Identity : alerts.Single().Identity;
         return new(kind, same, identity?.Decision, identity?.ReasonCodes[0], route);
     }

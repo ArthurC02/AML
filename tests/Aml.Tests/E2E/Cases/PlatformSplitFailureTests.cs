@@ -19,7 +19,8 @@ public sealed class PlatformSplitFailureTests(ApiHost api) : IClassFixture<ApiHo
     {
         public string Version => "failing";
         public IReadOnlyList<TaggedSpan> Tag(string text) => throw new InvalidOperationException("The tagger failed.");
-        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs) => throw new InvalidOperationException("The tagger failed.");
+        public bool EventInputFits(string form, string sentence) => true;
+        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs) => throw new InvalidOperationException("The tagger failed.");
     }
 
     [Theory]

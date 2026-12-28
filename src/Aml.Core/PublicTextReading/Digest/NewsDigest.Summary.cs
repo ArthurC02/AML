@@ -5,7 +5,7 @@ namespace Aml.Core.PublicTextReading.Digest;
 
 public static partial class NewsDigests
 {
-    private static List<string> Summary(NewsItem news, NewsDigestReading reading, string sourceRef)
+    public static NewsDigest Cite(NewsItem news, NewsDigestReading reading, string sourceRef)
     {
         var (people, events) = (reading.People, reading.Events);
         var cite = sourceRef.Length > 0 ? $"[{sourceRef}]" : "";
@@ -14,7 +14,7 @@ public static partial class NewsDigests
         var actors = people.Select(p => p.Name).Concat(events.Select(e => e.Actor).OfType<string>()).Distinct(StringComparer.Ordinal).Select(a => (string?)a).Append(null);
         lines.AddRange(actors.Select(actor => ActorLine(actor, events, cite)).OfType<string>());
         if (events.Count == 0) lines.Add(NewsSummaryWords.NoEvents);
-        return lines;
+        return new(sourceRef, people, events, lines, reading.Model);
     }
 
     private static string? ActorLine(string? actor, IReadOnlyList<NewsEvent> events, string cite)
@@ -22,7 +22,7 @@ public static partial class NewsDigests
         var own = events.Where(e => e.Actor == actor).DistinctBy(e => (e.Type, e.Certainty)).Take(MaxPhrases).ToList();
         if (own.Count == 0) return null;
         if (own.TrueForAll(e => e.DateValue is not null)) own = [.. own.OrderBy(e => e.DateValue!.Value.LatestDay)];
-        return NewsSummaryWords.ActorEvents(actor, own.Select(Phrase), cite);
+        return NewsSummaryWords.ActorEvents(actor, own.Select(e => NewsSummaryWords.Phrase(e, Extras(e))), cite);
     }
 
     private static string PersonLabel(NewsPerson p)
@@ -34,7 +34,7 @@ public static partial class NewsDigests
         return NewsSummaryWords.Person(p.Name, notes);
     }
 
-    private static string Phrase(NewsEvent e)
+    private static List<string> Extras(NewsEvent e)
     {
         var extra = new List<string>();
         if (e.Offences.Count > 0) extra.Add(NewsSummaryWords.Offences(e.Offences));
@@ -43,6 +43,6 @@ public static partial class NewsDigests
         if (e.RequestedPenalty is { } asked) extra.Add(NewsSummaryWords.RequestedPenalty(asked));
         if (e.Final) extra.Add(NewsSummaryWords.Final);
         if (NewsSummaryWords.Source(e.Source) is { } source) extra.Add(source);
-        return NewsSummaryWords.Phrase(e, extra);
+        return extra;
     }
 }

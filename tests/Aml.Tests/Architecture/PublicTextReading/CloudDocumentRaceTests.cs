@@ -92,7 +92,7 @@ public sealed class CloudDocumentRaceTests : IDisposable
         await _world.Documents.SubmitAsync([Url], transient: true, Ct);
         await _world.DeliverAsync(Ct);
         _world.Clock.Advance(DocumentReceiver.TransientFor);
-        _world.Cloud.First = ("delete documents/", () => _world.Store.SubmittedAsync([Id], transient, new(DateTimeOffset.MinValue, _world.Clock.GetUtcNow()), Ct));
+        _world.Cloud.First = ("delete documents/", () => _world.Store.SubmittedAsync([Id], transient, _world.Clock.GetUtcNow(), Ct));
 
         await _world.Documents.RunBoundAsync(Ct);
 
@@ -143,6 +143,7 @@ public sealed class CloudDocumentRaceTests : IDisposable
         var before = await _world.Documents.StoredAsync(Id, Ct);
         await _world.DeliverAsync(Ct);
         _world.Clock.Advance(DocumentReceiver.TransientFor);
+        await _world.Documents.RunBoundAsync(Ct);
         await _world.Documents.SubmitAsync([Url], transient: true, Ct);
 
         Assert.Equal(before.JobId, (await _world.Documents.StoredAsync(Id, Ct)).JobId);

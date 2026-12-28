@@ -29,7 +29,7 @@ public sealed class NewsDocumentsApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(HttpStatusCode.OK, posted.StatusCode);
         var queued = JsonNode.Parse(await posted.Content.ReadAsStringAsync(Ct))!["documents"]![0]!;
         var documentId = (string)queued["receipt"]!["documentId"]!;
-        Assert.Equal(["documentId", "url", "status", "requestedAt", "problem", "fetchedAt"], queued["receipt"]!.AsObject().Select(p => p.Key));
+        Assert.Equal(["documentId", "url", "status", "requestedAt"], queued["receipt"]!.AsObject().Select(p => p.Key));
         Assert.Equal(("https://news.example.test/case/7", "PENDING", (JsonNode?)null), ((string)queued["receipt"]!["url"]!, (string)queued["receipt"]!["status"]!, queued["rule"]));
 
         await AssertReadAsync(client, documentId);
@@ -85,7 +85,7 @@ public sealed class NewsDocumentsApiTests(ApiHost api) : IClassFixture<ApiHost>
     }
 
     [Theory]
-    [InlineData("""{"urls":["https://user:secret@news.example.test/a"]}""", HttpStatusCode.OK, """{"documents":[{"receipt":null,"rule":"a user name or password in the URL"}]}""")]
+    [InlineData("""{"urls":["https://user:secret@news.example.test/a"]}""", HttpStatusCode.OK, """{"documents":[{"rule":"a user name or password in the URL"}]}""")]
     [InlineData("""{"urls":[]}""", HttpStatusCode.BadRequest, "MISSING")]
     [InlineData("501", HttpStatusCode.BadRequest, "COUNT")]
     public async Task A_url_that_cannot_be_fetched_is_an_entry_naming_the_rule_and_a_request_without_urls_or_over_the_cap_is_refused(string body, HttpStatusCode status, string expected)
@@ -122,7 +122,7 @@ public sealed class NewsDocumentsApiTests(ApiHost api) : IClassFixture<ApiHost>
             {
                 var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), stub);
                 s.AddSingleton<IWebPages>(new FakeWebPages((url, token) =>
-                    Interlocked.Exchange(ref breaks, 0) == 1 ? throw new InvalidOperationException("reader broke") : WebPages.ReadAsync(fetcher, url, token)));
+                    Interlocked.Exchange(ref breaks, 0) == 1 ? throw new InvalidOperationException("reader broke") : new WebPages(fetcher).FetchAsync(url, token)));
             });
         });
     }

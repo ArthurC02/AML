@@ -1,13 +1,13 @@
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.MatchWeights;
-using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using static Aml.Core.IdentityAdjudication.IdentityDecision;
 using static Aml.Core.IdentityAdjudication.ReasonCodes;
 using static Aml.Tests.MatchWeightInputs;
+using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
@@ -15,8 +15,7 @@ namespace Aml.Tests.Unit.IdentityAdjudication;
 public class MatchWeightContrastTests
 {
     private const string NearName = "Chang Wen-huai";
-    private static readonly PartyIdentification Passport = new("PASSPORT", "P1234567", "TW");
-    private static readonly ProfileNotes Whole = PairInputs.Notes("Chang Wen-huai was charged in 2005.");
+    private static readonly ProfileNotes Whole = Notes("Chang Wen-huai was charged in 2005.");
     private static readonly ProfileNotes OverCap = Whole with { Raw = Whole.Raw.PadRight(ProfileNotes.MaxCharacters + 1, 'x') };
 
     public static TheoryData<ProfileNotes?, string?, string?> NotesRead() => new()
@@ -58,6 +57,6 @@ public class MatchWeightContrastTests
     {
         var r = DecideWith(set, pair.S, pair.P);
         Assert.Equal((Review, 6), (r.Decision, r.Stage3Row));
-        return Assert.Single(DecisionContrast.Of(r, new(pair.S, pair.P, [], TestDates.AsOf), new(matchWeight: set)), c => c.Field == EvidenceGroup.Document && c.Assumption == assumption);
+        return Assert.Single(DecisionContrast.Of(r, new(pair.S, pair.P, [], TestDates.AsOf), IdentityRules.Weighing(set)), c => c.Field == EvidenceGroup.Document && c.Assumption == assumption);
     }
 }

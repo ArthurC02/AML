@@ -114,14 +114,13 @@ public class NotesBirthTests
     }
 
     [Theory]
-    [InlineData(EvidenceGroup.DateOfBirth, NotesBirthDateConflict, true)]
-    [InlineData(EvidenceGroup.DateOfBirth, null, false)]
-    [InlineData(EvidenceGroup.DateOfBirth, Findings.NotesUnparseable, false)]
-    [InlineData(EvidenceGroup.StatedBirthDate, NotesBirthDateConflict, false)]
-    public void The_conflict_is_the_birth_date_evidences_detail(EvidenceGroup group, string? detail, bool differs)
+    [InlineData(NotesBirthDateConflict, true)]
+    [InlineData(null, false)]
+    [InlineData(Findings.NotesUnparseable, false)]
+    public void The_conflict_is_the_birth_date_evidences_detail(string? detail, bool differs)
     {
-        Assert.Equal(differs, EvidenceBuilder.NotesBirthDiffers(new Dictionary<EvidenceGroup, Evidence> { [group] = new(group, Direction.Neutral, ComparisonStatus.ProfileMissing, Detail: detail) }));
-        Assert.False(EvidenceBuilder.NotesBirthDiffers(new Dictionary<EvidenceGroup, Evidence>()));
+        Assert.Equal(differs, new Evidence(EvidenceGroup.DateOfBirth, Direction.Neutral, ComparisonStatus.ProfileMissing, Detail: detail).DiffersFromTheNotes());
+        Assert.False(((Evidence?)null).DiffersFromTheNotes());
     }
 
     public static TheoryData<string, SourceProfile, IdentityDecision, string?, string[]> OtherRules()

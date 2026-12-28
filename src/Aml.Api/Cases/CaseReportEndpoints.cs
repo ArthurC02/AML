@@ -42,10 +42,10 @@ internal static partial class CaseReportEndpoints
         });
     }
 
-    public static void MapCaseReport(this RouteGroupBuilder cases, IEndpointRouteBuilder app)
+    public static void MapCaseReport(this IEndpointRouteBuilder cases)
     {
-        var reportLog = app.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Aml.Api.Report");
-        var sinks = app.ServiceProvider.GetServices<ICaseReportSink>().ToDictionary(s => s.Format.Name, StringComparer.Ordinal);
+        var reportLog = cases.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Aml.Api.Report");
+        var sinks = cases.ServiceProvider.GetServices<ICaseReportSink>().ToDictionary(s => s.Format.Name, StringComparer.Ordinal);
         var issue = new ReportIssue(sinks, reportLog);
         cases.MapGet("/{caseId}/report", issue.GetAsync)
         .RequireRateLimiting(ReportLimit)
@@ -61,7 +61,7 @@ internal static partial class CaseReportEndpoints
     {
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Route handler: its parameters are bound from the request")]
         public async Task<Results<FileContentHttpResult, NotFound, ProblemHttpResult>> GetAsync(CaseId caseId, string? view, string? format, int? revision,
-            StoredCases stored, CancellationToken ct)
+            ICaseStore store, CancellationToken ct)
         {
             if (view is not (null or "summary" or "full"))
                 return ProblemResponses.Invalid($"Unknown view '{view}'.", "Send view=summary or view=full.", new { parameter = "view" });
@@ -71,12 +71,12 @@ internal static partial class CaseReportEndpoints
             using var activity = AmlTelemetry.Source.StartActivity("BuildCaseReport");
             activity?.SetTag("aml.view", shown);
             var started = Stopwatch.GetTimestamp();
-            if (await stored.GetAsync(caseId, ct) is not { } c || (revision ?? c.EffectiveRevision) is not { } rev
-                || await stored.GetAnalysisAsync(c.CaseId, rev, ct) is not { } a)
+            if (await store.GetAsync(caseId, ct) is not { } caseRecord || (revision ?? caseRecord.EffectiveRevision) is not { } rev
+                || await store.GetAnalysisAsync(caseRecord.CaseId, rev, ct) is not { } analysis)
                 return TypedResults.NotFound();
-            activity?.SetTag("aml.case_id", c.CaseId.ToString());
+            activity?.SetTag("aml.case_id", caseRecord.CaseId.ToString());
             using var bytes = new MemoryStream();
-            sink.Emit(CaseReport.Of(c, a, shown == "full" ? ReportView.Full : ReportView.Summary), bytes);
+            sink.Emit(CaseReport.Of(caseRecord, analysis, shown == "full" ? ReportView.Full : ReportView.Summary), bytes);
             ReportIssued(caseId.Value, rev, shown);
             Measure(shown, started, bytes.Length);
             activity?.SetTag("aml.revision", rev);

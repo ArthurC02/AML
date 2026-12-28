@@ -1,4 +1,3 @@
-using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
@@ -16,7 +15,7 @@ public sealed class CaseAnalysisJobTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var cases = TestCases.Service(_cases, TimeProvider.System);
-        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, new CaseAnalysisJob(cases, FakeCaseInputFiles.Unusable));
+        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, TestCases.AnalysisJob(_db, cases, FakeCaseInputFiles.Unusable));
         var batch = Batches();
 
         var b = await batch.SubmitAsync([Item("a.txt")], ct);
@@ -28,12 +27,12 @@ public sealed class CaseAnalysisJobTests : ServiceTestBase
         var fixedItem = new BatchItemRequest("s1", "e1", files);
         var again = await batch.SubmitAsync([fixedItem], ct);
         Assert.Equal((1, 0), (again.Queued, again.Duplicates.Count));
-        Assert.Equal(0, await batch.RerunAsync(b.BatchId, ct));
+        Assert.Equal(0, await _jobs.RerunAsync(b.BatchId, TimeProvider.System.GetUtcNow(), ct));
         await AssertDeadWithoutItsPayloadAsync(item, b, ct);
 
         var waiting = Assert.Single((await batch.SubmitAsync([fixedItem], ct)).Duplicates);
         Assert.Equal((again.BatchId, JobStatus.Pending), (waiting.BatchId, waiting.Status));
-        Assert.Equal(1, await new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, new CaseAnalysisJob(cases, new TxtCaseReader())).RunOnceAsync(ct));
+        Assert.Equal(1, await new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, TestCases.AnalysisJob(_db, cases)).RunOnceAsync(ct));
         var done = Assert.Single((await batch.SubmitAsync([fixedItem], ct)).Duplicates);
         Assert.Equal((again.BatchId, JobStatus.Succeeded), (done.BatchId, done.Status));
         await AssertSameItemWithinOneBatchIsADuplicateAsync(batch, ct);

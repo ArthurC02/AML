@@ -16,8 +16,8 @@ internal static class DirectDocumentMatch
         ReasonCodes.DobCalendarYearPattern,
     ];
 
-    internal static bool Holds(SourceProfile profile, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence, IReadOnlyList<string> reasonCodes) =>
-        DocumentAgrees(evidence) && NameHolds(evidence) && NothingAgainst(profile, evidence, reasonCodes);
+    internal static bool Holds(SourceProfile profile, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence) =>
+        DocumentAgrees(evidence) && NameHolds(evidence) && NothingAgainst(profile, evidence);
 
     internal static bool DocumentAgrees(IReadOnlyDictionary<EvidenceGroup, Evidence> evidence) =>
         evidence.GetValueOrDefault(EvidenceGroup.Document) is { Direction: Direction.Support, Strength: Strength.Unique };
@@ -29,9 +29,8 @@ internal static class DirectDocumentMatch
         evidence[EvidenceGroup.Name] is var name
         && (name.Status == ComparisonStatus.Exact || name.Status == ComparisonStatus.Partial && name.AgreesByReadingOnly());
 
-    internal static bool NothingAgainst(SourceProfile profile, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence, IReadOnlyList<string> reasonCodes) =>
-        !reasonCodes.Contains(ReasonCodes.SourceQualityDowngrade)
-        && profile.IsPersonRecord && !profile.Findings.Contains(Finding.ModelRead)
+    internal static bool NothingAgainst(SourceProfile profile, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence) =>
+        profile.IsPersonRecord && !profile.Findings.Contains(Finding.ModelRead)
         && !NativeNames.In(evidence[EvidenceGroup.Name])
         && evidence.Values.All(v => v.Status != ComparisonStatus.Conflict && v.Direction != Direction.Conflict);
 }

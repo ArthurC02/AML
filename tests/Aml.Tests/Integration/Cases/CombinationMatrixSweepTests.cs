@@ -46,7 +46,7 @@ public class CombinationMatrixSweepTests
 
     private static PairAssessment Assess(ListType type, ConditionStatus status, IdentityDecision decision, string? note)
     {
-        var condition = new SourceCondition(type, status, ConditionBasis.CategoryMapping, [], LegalStage.Unknown, null, "test", []);
+        var condition = new SourceCondition(type, status, ConditionBasis.CategoryMapping, [], LegalStage.Unknown, null, []);
         return AssessmentPolicy.Assess([condition], IdentityResults.Of(decision).Noting(note is null ? [] : [note]).WithNothingAgainst());
     }
 }

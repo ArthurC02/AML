@@ -27,7 +27,7 @@ internal static class CaseSearchesEndpoints
 
     private static async Task<Results<Accepted<SearchRun>, NotFound, ProblemHttpResult>> SearchWebAsync(CaseId caseId, [FromServices] CaseSearchJob? service, CancellationToken ct)
     {
-        if (service is not { Configured: true })
+        if (service is null)
             return new CodedProblem(StatusCodes.Status501NotImplemented, SearchNotConfigured, "This host has no web search provider configured, so it searches nothing.",
                 "Set Search:Provider with the provider's settings (docs/feature/external-sources.md#grounding-search-source-3), or Platform:Url to search through the public-data platform; until then screen the customer against received pages (POST /api/v1/documents, documentIds).")
                 .With(new { problem = SearchNotConfigured });

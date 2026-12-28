@@ -29,11 +29,11 @@ public sealed class CaseViewsApiTests(ApiHost api) : IClassFixture<ApiHost>, IDi
     {
         var caseId = await TwoRevisionsAsync("s-views");
         var summary = await _client.GetNodeAsync($"/api/v1/cases/{caseId}?view=summary");
-        Assert.Equal(("REVIEW", "案件結果 待審核（REVIEW，revision 2）：1 個警示，待審核 1 個", "\"90000031\"", "DJ:90000031"),
-            (summary.At("result"), summary.At("conclusion"), summary.At("alerts/0/profileId"), summary.At("alerts/0/profileKey")));
+        Assert.Equal(("REVIEW", "案件結果 待審核（REVIEW，revision 2）：1 個警示，待審核 1 個", "DJ:90000031"),
+            (summary.At("result"), summary.At("conclusion"), summary.At("alerts/0/profileKey")));
 
         var alert = await _client.GetNodeAsync(summary.At("alerts/0/link")!);
-        Assert.Equal(("4", "\"90000031\"", null), (alert.At("stage3Row"), alert.At("profileId"), alert.At("comparison")));
+        Assert.Equal(("4", "DJ:90000031", null), (alert.At("stage3Row"), alert.At("profileKey"), alert.At("comparison")));
         var detail = await _client.GetNodeAsync(alert.At("detail")!);
         Assert.Equal(9, detail["comparison"]!.AsArray().Count);
         Assert.Equal(detail.ToJsonString(), (await _client.GetNodeAsync($"/api/v1/cases/{caseId}/alerts/1")).ToJsonString());

@@ -6,7 +6,6 @@ using Aml.Core.Cases.JudgmentLookups;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel.Ids;
-using Aml.Infra.SharedKernel.Html;
 using Aml.Services.Ports;
 
 namespace Aml.Infra.Cases.Txt;
@@ -17,8 +16,6 @@ public sealed class TxtCaseReader : ICaseInputFiles
 
     CaseInput ICaseInputFiles.Read(IReadOnlyDictionary<string, byte[]> files) => ReadFiles(files);
 
-    string ICaseInputFiles.Text(byte[] file) => TextFiles.Decode(file, out _);
-
     void ICaseInputFiles.RequireFilesOfTableRows(CaseInput input, IEnumerable<string> requestFileNames) => RequireFilesOfTableRows(input, requestFileNames);
 
     private const string CustomerCategory = "客戶";
@@ -26,7 +23,7 @@ public sealed class TxtCaseReader : ICaseInputFiles
     public const string ProfileIdMismatch = "PROFILE_ID_MISMATCH";
     public const string NotInCaseTable = "NOT_IN_CASE_TABLE";
 
-    private static readonly AnswerFile<ListSearchSnapshot> SearchFile = new(ListSearchFile.FileName, ListSearchFile.IsFile, json => ListSearch.Read(json));
+    private static readonly AnswerFile<ListSearchSnapshot> SearchFile = new(ListSearchFile.FileName, ListSearchFile.IsFile, json => ListSearchSnapshot.Read(json));
     private static readonly AnswerFile<IReadOnlyList<RequestedDocument>> UrlsFile = new(RequestedDocuments.FileName, RequestedDocuments.IsFile, json => RequestedDocuments.Read(json));
     private static readonly AnswerFile<JudgmentLookup> LookupFile = new(JudgmentLookupFile.FileName, JudgmentLookupFile.IsFile, json => JudgmentLookupFile.Read(json));
     private static readonly AnswerFile<LatestSearch> LatestFile = new(LatestSearchFile.FileName, LatestSearchFile.IsFile, json => LatestSearchFile.Read(json));
@@ -57,7 +54,7 @@ public sealed class TxtCaseReader : ICaseInputFiles
 
     private static CaseInput WithDocuments(CaseInput input, IEnumerable<KeyValuePair<string, byte[]>> documents)
     {
-        var read = documents.Select(p => (Found: DocumentSnapshots.IsFound(p.Key), Page: ReadOrMalformed(ProfileFileNames.LastSegment(p.Key), () => DocumentSnapshots.Read(Encoding.UTF8.GetString(p.Value))))).ToList();
+        var read = documents.Select(p => (Found: DocumentSnapshots.IsFound(p.Key), Page: CaseExport.ReadOrMalformed(ProfileFileNames.LastSegment(p.Key), () => DocumentSnapshots.Read(Encoding.UTF8.GetString(p.Value))))).ToList();
         return input with
         {
             Documents = read.Count == 0 ? null : [.. read.Select(r => r.Page)],
@@ -75,13 +72,10 @@ public sealed class TxtCaseReader : ICaseInputFiles
     private sealed record AnswerFile<T>(string Name, Func<string, bool> Is, Func<string, T> Read) where T : class
     {
         public T? In(IReadOnlyDictionary<string, byte[]> files) =>
-            files.FirstOrDefault(f => Is(f.Key)).Value is { } content ? ReadOrMalformed(Name, () => Read(Encoding.UTF8.GetString(content))) : null;
+            files.FirstOrDefault(f => Is(f.Key)).Value is { } content ? CaseExport.ReadOrMalformed(Name, () => Read(Encoding.UTF8.GetString(content))) : null;
     }
 
     private static bool IsGiven(string name) => DocumentSnapshots.IsFile(name) || AnswerKinds.Any(kind => kind(name));
-
-    public static CaseInput Read(string folder) =>
-        ReadExport(CaseExport.Of(Directory.GetFiles(folder).Select(f => (Path.GetFileName(f), File.ReadAllBytes(f)))));
 
     public static (string File, string Problem)? RequiredFileProblem(IReadOnlyCollection<string> names, string? subjectCategory)
     {
@@ -111,20 +105,18 @@ public sealed class TxtCaseReader : ICaseInputFiles
             throw new CaseInputException(file, problem, $"{file}: {problem}");
     }
 
-    private static T ReadOrMalformed<T>(string file, Func<T> read) => CaseExport.ReadOrMalformed(file, read);
-
-    private static CaseInput ReadExport(CaseExport export, IEnumerable<ProfileId>? retrievedProfileIds = null)
+    private static CaseInput ReadExport(CaseExport export, IEnumerable<ProfileId> retrievedProfileIds)
     {
         Require(export, null);
         var caseFile = export.Names.Single(CaseTable.IsFile);
-        var table = ReadOrMalformed(caseFile, () => CaseTable.Read(export.Lines(caseFile)));
+        var table = CaseExport.ReadOrMalformed(caseFile, () => CaseTable.Read(export.Lines(caseFile)));
         Require(export, table.Subject.Category);
 
         var subject = ReadSubject(export, table.Subject);
         var caseLevelFindingsShownOnEveryAlert = table.Findings.Concat(export.Findings).Concat(export.UnsupportedAttachments());
         subject = subject with { Findings = [.. subject.Findings, .. caseLevelFindingsShownOnEveryAlert] };
 
-        var profileIds = table.Rows.Select(r => r.ProfileId).Concat(retrievedProfileIds ?? []).Distinct().ToList();
+        var profileIds = table.Rows.Select(r => r.ProfileId).Concat(retrievedProfileIds).Distinct().ToList();
         var (profiles, news, unreadHeaders) = CandidateFiles.Read(export, profileIds);
         if (unreadHeaders.Count > 0) subject = subject with { Findings = [.. subject.Findings, .. unreadHeaders] };
         return new CaseInput(subject, table.Rows, profiles, news, table.ImportedDecisions(), export.SourceHashes,
@@ -133,6 +125,6 @@ public sealed class TxtCaseReader : ICaseInputFiles
 
     private static ScreenedSubject ReadSubject(CaseExport export, CaseTable.SubjectRow subjectRow) =>
         subjectRow.Category == CustomerCategory
-            ? ReadOrMalformed(CustomerBackgroundReader.FileName, () => CustomerBackgroundReader.Read(export))
-            : ReadOrMalformed(RelatedPartyReader.FileName, () => RelatedPartyReader.Read(export.Lines(RelatedPartyReader.FileName), subjectRow.Category, subjectRow.ReferenceNumber));
+            ? CaseExport.ReadOrMalformed(CustomerBackgroundReader.FileName, () => CustomerBackgroundReader.Read(export))
+            : CaseExport.ReadOrMalformed(RelatedPartyReader.FileName, () => RelatedPartyReader.Read(export.Lines(RelatedPartyReader.FileName), subjectRow.Category, subjectRow.ReferenceNumber));
 }

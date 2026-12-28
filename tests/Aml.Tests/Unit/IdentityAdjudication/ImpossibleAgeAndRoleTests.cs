@@ -32,17 +32,13 @@ public class ImpossibleAgeAndRoleTests
     }
 
     [Theory]
-    [InlineData("2000-03", "董事", "2010-01", null)]
-    [InlineData("2000-03", "董事", "2016-01", null)]
-    [InlineData("2000-03", "監察人", "2016-01", null)]
-    [InlineData("2000-03", "Director", "2016-01", null)]
-    [InlineData("2000-03-01", "董事", "2010-01", ImpossibleAgeAtReportedEvent)]
-    [InlineData("2000-03-01", "董事", "2016-01", ImpossibleRoleAtReportedEvent)]
-    [InlineData("2000-03-01", "監察人", "2016-01", ImpossibleRoleAtReportedEvent)]
-    [InlineData("2000-03-01", "Director", "2016-01", ImpossibleRoleAtReportedEvent)]
-    public void A_birth_date_to_the_month_never_fires_the_age_or_the_role_rule(string born, string title, string from, string? hard)
+    [InlineData("2000-03", "2010-01", null)]
+    [InlineData("2000-03", "2016-01", null)]
+    [InlineData("2000-03-01", "2010-01", ImpossibleAgeAtReportedEvent)]
+    [InlineData("2000-03-01", "2016-01", ImpossibleRoleAtReportedEvent)]
+    public void A_birth_date_to_the_month_never_fires_the_age_or_the_role_rule(string born, string from, string? hard)
     {
-        var r = Decide(born, Serving(title, Date(from)!.Value));
+        var r = Decide(born, Serving("董事", Date(from)!.Value));
         Assert.Equal(hard, r.HardConflict);
         Assert.Equal(hard == ImpossibleAgeAtReportedEvent ? NoMatch : Review, r.Decision);
         Assert.Equal(hard is null ? Stage3Rows.NoSupport : null, r.Stage3Row);
@@ -86,22 +82,22 @@ public class ImpossibleAgeAndRoleTests
     [InlineData(19, true)]
     [InlineData(20, false)]
     public void A_role_the_profiles_own_birth_date_makes_younger_than_14_is_a_concern(int day, bool concern) =>
-        Assert.Equal(concern, HardConflictGate.SourceQualityConcern(Serving("經理", new(2014, 5, day)) with { DatesOfBirth = [new PartialDate(2000, 5, 20)] }));
+        Assert.Equal(concern, Concern(Serving("經理", new(2014, 5, day)) with { DatesOfBirth = [new PartialDate(2000, 5, 20)] }));
+
+    private static bool Concern(SourceProfile p, params Evidence[] evidence) =>
+        HardConflictGate.SourceQualityConcern(p, evidence.ToDictionary(e => e.Group), ImpossibleAgeAtReportedEvent);
 
     [Theory]
     [InlineData(Strength.Medium, false)]
     [InlineData(Strength.High, true)]
-    public void High_or_unique_support_is_a_concern(Strength strength, bool concern)
-    {
-        var birth = new Evidence(EvidenceGroup.DateOfBirth, Direction.Support, ComparisonStatus.Exact, strength);
-        Assert.Equal(concern, HardConflictGate.SourceQualityConcern(Listed(), new Dictionary<EvidenceGroup, Evidence> { [birth.Group] = birth }));
-    }
+    public void High_or_unique_support_is_a_concern(Strength strength, bool concern) =>
+        Assert.Equal(concern, Concern(Listed(), new Evidence(EvidenceGroup.DateOfBirth, Direction.Support, ComparisonStatus.Exact, strength)));
 
     [Theory]
     [InlineData("UNPARSEABLE:第 3 列", true)]
     [InlineData("AMBIGUOUS:Citizenship", false)]
     public void Only_an_unparseable_finding_is_a_concern(string finding, bool concern) =>
-        Assert.Equal(concern, HardConflictGate.SourceQualityConcern(Listed() with { Findings = Found.Of(finding) }));
+        Assert.Equal(concern, Concern(Listed() with { Findings = Found.Of(finding) }));
 
     [Theory]
     [InlineData("董事", true)]

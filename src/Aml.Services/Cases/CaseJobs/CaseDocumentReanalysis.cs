@@ -1,4 +1,3 @@
-using Aml.Core.Cases;
 using Aml.Core.Cases.State;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Jobs;
@@ -28,25 +27,20 @@ public sealed class CaseDocumentReanalysis(ICaseStore cases, CaseService analyse
         return new(current, files);
     }
 
-    public CaseInput Read(CaseBasis basis) => caseFiles.Read(basis.Files);
+    public async Task<AnalysisRecord?> WrittenAsync(CaseBasis basis, int after, Func<AnalysisRecord, bool> own, CancellationToken ct) =>
+        await Enumerable.Range(after + 1, basis.Case.CurrentRevision - after).ToAsyncEnumerable()
+            .Select(async (int revision, CancellationToken token) => await cases.GetAnalysisAsync(basis.Case.CaseId, revision, token).ConfigureAwait(false))
+            .FirstOrDefaultAsync(found => found is not null && own(found), ct).ConfigureAwait(false);
 
-    public async Task<(int Revision, AnalysisRecord Analysis)?> WrittenAsync(CaseBasis basis, int after, Func<AnalysisRecord, bool> own, CancellationToken ct)
-    {
-        AnalysisRecord? found = null;
-        var (revision, current) = (after, basis.Case.CurrentRevision);
-        while ((found is null || !own(found)) && ++revision <= current) found = await cases.GetAnalysisAsync(basis.Case.CaseId, revision, ct).ConfigureAwait(false);
-        return revision <= current && found is not null ? (revision, found) : null;
-    }
-
-    public async Task<int?> ReanalyzeAsync(CaseBasis basis, IReadOnlyDictionary<string, string> updated, RevisionWrite write, CancellationToken ct) =>
+    public async Task<int?> ReanalyzeAsync(CaseBasis basis, IReadOnlyDictionary<string, string> updated, JobAttempt attempt, CancellationToken ct) =>
         basis.HasFiles(updated) ? null
-            : (await analyses.ReanalyzeOnAsync(basis.Case, new(caseFiles.Read(updated), updated), write, ct).ConfigureAwait(false)).CurrentRevision;
+            : (await analyses.AnalyzeAsync(basis.Case, new(caseFiles.Read(updated), updated), RevisionWrite.Of(attempt, RevisionTaken.Superseded), ct).ConfigureAwait(false)).Case.CurrentRevision;
 
     public static JobOutcome? Outcome(Exception e) => e switch
     {
         StageAnswerMissingException => new JobOutcome.Retry(StageAnswerMissingException.Code),
-        CaseInputSupersededException => new JobOutcome.Defer(InputSuperseded, Backoff: true),
-        DocumentsPendingException pending => new JobOutcome.Defer(pending.Message, Backoff: false),
+        CaseInputSupersededException => new JobOutcome.Defer(InputSuperseded),
+        DocumentsPendingException pending => new JobOutcome.Defer(pending.Message),
         _ => null,
     };
 }

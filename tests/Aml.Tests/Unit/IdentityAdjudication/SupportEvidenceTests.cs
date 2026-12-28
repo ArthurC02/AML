@@ -70,6 +70,15 @@ public class SupportEvidenceTests
         Assert.Equal(status, EvidenceBuilder.EmploymentEvidence(s, Listed() with { Roles = [new ProfileRole("Director", organisation, period, period)] }).Status);
     }
 
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("服務業", NotComparable)]
+    public void An_occupation_without_an_employer_is_not_comparable(string? occupation, string? detail)
+    {
+        var e = EvidenceBuilder.EmploymentEvidence(Customer() with { Occupation = occupation }, Listed() with { Roles = [new ProfileRole("業務經理", Org, new PartialDate(2020))] });
+        Assert.Equal((Direction.Neutral, SubjectMissing, detail), (e.Direction, e.Status, e.Detail));
+    }
+
     [Fact]
     public void Several_values_count_when_any_one_agrees()
     {
@@ -117,7 +126,7 @@ public class SupportEvidenceTests
     [InlineData("公司", "Atlantis", "PASSPORT:P00123456:TW;REGISTRATION_NUMBER:24536817:TW")]
     public void The_subject_is_searched_by_its_document_and_a_legal_persons_tax_registration(string partyType, string nationality, string documents)
     {
-        var s = Customer("福爾摩沙貿易") with { Nationalities = nationality is "" ? [] : [nationality], Identification = Passport, TaxId = new FieldValue("24536817", ValueState.Present), PartyType = partyType };
+        var s = Customer("福爾摩沙貿易") with { Nationalities = nationality is "" ? [] : [nationality], Identification = Passport, TaxId = "24536817", PartyType = partyType };
         Assert.Equal(documents, string.Join(";", IdentityDecisionPolicy.SearchIdentifications(s).Select(d => $"{d.Type}:{d.Number}:{d.Country}")));
     }
 }

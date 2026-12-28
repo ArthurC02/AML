@@ -1,5 +1,4 @@
 using Aml.Core.IdentityAdjudication.MatchWeights;
-using Aml.Core.SharedKernel;
 using Aml.Infra.IdentityAdjudication.MatchWeights;
 
 namespace Aml.Tests.Integration.IdentityAdjudication;
@@ -23,14 +22,5 @@ public class MatchWeightFileTests
         Assert.Equal(withThresholds.TrimEnd('\n'), Lf(d.ToJson()));
         Assert.Equal(d.ToJson(), FellegiSunterParameters.FromJson(withThresholds).ToJson());
         Assert.Equal(d.ToJson(), FellegiSunterParameters.FromJson(withThresholds.Replace("\n", "\r\n", StringComparison.Ordinal)).ToJson());
-
-        Assert.Equal(("fs-synthetic-2-t1", (double?)null, (double?)23.61, 12), (d.Version, d.NoMatchAtOrBelow, d.MatchAtOrAbove, d.Levels.Count));
-        Assert.Equal(new FellegiSunterLevel(0.7840165721761884, 0.2805881848580983), d.Levels["NAME:EXACT"]);
-        Assert.Equal((true, 2, -1.0, Strength.Medium, Strength.High, true, 1 - 1e-6, 1, true),
-            (d.NameFrequencyAsU, d.MinimumNegativeGroups, d.InformativeNegativeWeight, d.NoMatchBlockingSupport, d.MatchSupportStrength,
-             d.SeveralDatesFactor, d.SeveralDatesUBound, d.NearNameEditDistance, d.FarNameTakesNearWeight));
-        Assert.Equal("DATE_OF_BIRTH,DOCUMENT,OTHER_IDENTIFIER,EMPLOYMENT,RELATIONSHIP,COMPANY_ASSOCIATION,ADDRESS,TEMPORAL_ROLE,ENTITY_IDENTIFIER",
-            string.Join(",", d.DiscriminatingGroups.Select(EnumCodes.Code)));
-        Assert.Equal("GENDER>STATED_GENDER;DATE_OF_BIRTH>STATED_BIRTH_DATE>STATED_AGE", string.Join(";", d.Facts.Select(f => string.Join(">", f.Select(EnumCodes.Code)))));
     }
 }

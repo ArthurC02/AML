@@ -61,14 +61,13 @@ public sealed class CaseRecordTests
         Assert.Equal(built, Record.Exception(() => At(status, current, effective)) is not ArgumentException);
 
     [Theory]
-    [InlineData("c1", 3, ScreeningAssessment.NoHit, true)]
-    [InlineData("c2", 3, ScreeningAssessment.NoHit, false)]
-    [InlineData("c1", 2, ScreeningAssessment.NoHit, false)]
-    [InlineData("c1", 4, ScreeningAssessment.NoHit, false)]
-    [InlineData("c1", 3, ScreeningAssessment.Hit, false)]
-    public void A_case_accepts_only_its_own_next_revision_with_the_result_of_its_analysis(string caseId, int revision, ScreeningAssessment caseResult, bool accepted)
+    [InlineData("c1", 3, true)]
+    [InlineData("c2", 3, false)]
+    [InlineData("c1", 2, false)]
+    [InlineData("c1", 4, false)]
+    public void A_case_accepts_only_its_own_next_revision(string caseId, int revision, bool accepted)
     {
-        var analysis = new AnalysisRecord(new(caseId), revision, caseResult, Complete, null, null, null, T0);
+        var analysis = At(CaseStatus.InReview, 2, 2).Next(Complete) with { CaseId = new(caseId), Revision = revision };
 
         Assert.Equal(accepted, Record.Exception(() => At(CaseStatus.InReview, 2, 2).Accept(analysis)) is not ArgumentException);
     }
@@ -143,7 +142,7 @@ public sealed class CaseRecordTests
     public void A_missing_stage_answer_is_one_on_a_condition_that_is_not_a_document_reading(ConditionStatus status, ConditionBasis basis, string code, bool missing)
     {
         static SourceCondition Condition(ConditionStatus status, ConditionBasis basis, string code) =>
-            new(ListType.AdverseMedia, status, basis, [], LegalStage.Unknown, null, SourceConditions.PolicyVersion, [code]);
+            new(ListType.AdverseMedia, status, basis, [], LegalStage.Unknown, null, [code]);
         var answered = Condition(ConditionStatus.Hit, ConditionBasis.CategoryMapping, SourceConditions.UnmappedCategory);
         var alert = Pair(ScreeningAssessment.Review) with { Conditions = [answered, Condition(status, basis, code)] };
 

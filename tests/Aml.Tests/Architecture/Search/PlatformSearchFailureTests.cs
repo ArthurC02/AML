@@ -27,7 +27,7 @@ public class PlatformSearchFailureTests
     [InlineData(HttpStatusCode.Unauthorized, "", typeof(PlatformUnavailableException), "The platform refused this host's identity with 401.")]
     [InlineData(HttpStatusCode.Forbidden, "", typeof(PlatformUnavailableException), "The platform refused this host's identity with 403.")]
     [InlineData(HttpStatusCode.TemporaryRedirect, "", typeof(PlatformRequestRejectedException), "The platform refused the request with 307.")]
-    [InlineData(HttpStatusCode.Accepted, "", typeof(InvalidDataException), "The platform answered searchWeb with 202; the contract answers 200.")]
+    [InlineData(HttpStatusCode.Accepted, "", typeof(InvalidDataException), "The platform answered with 202; the contract answers 200.")]
     public async Task Each_status_maps_to_its_failure_class(HttpStatusCode status, string code, Type exception, string message)
     {
         var e = await Assert.ThrowsAnyAsync<Exception>(() => Client(PlatformStub.Replying(status, $$"""{"type":"/api/v1/codes/{{code}}"}""", "application/problem+json"))
@@ -37,13 +37,13 @@ public class PlatformSearchFailureTests
     }
 
     [Fact]
-    public async Task An_answer_not_JSON_cut_in_its_head_line_or_never_come_is_the_platform_unavailable()
+    public async Task An_answer_not_JSON_cut_short_or_never_come_is_the_platform_unavailable()
     {
         async Task<string> MessageAsync(PlatformStub platform) =>
             (await Assert.ThrowsAsync<PlatformUnavailableException>(() => Client(platform).SearchAsync(Query, 10, TestContext.Current.CancellationToken))).Message;
 
-        Assert.EndsWith("the answer is not JSON.", await MessageAsync(PlatformStub.Replying(HttpStatusCode.OK, "<html>Proxy</html>", "text/html")), StringComparison.Ordinal);
-        Assert.EndsWith("the answer does not parse as JSON.", await MessageAsync(PlatformStub.Replying(HttpStatusCode.OK, """{"schemaVersion":1,"resu""", "application/x-ndjson")), StringComparison.Ordinal);
+        Assert.EndsWith("the answer is not application/json.", await MessageAsync(PlatformStub.Replying(HttpStatusCode.OK, "<html>Proxy</html>", "text/html")), StringComparison.Ordinal);
+        Assert.EndsWith("the answer does not parse as JSON.", await MessageAsync(PlatformStub.Replying(HttpStatusCode.OK, """{"schemaVersion":1,"resu""")), StringComparison.Ordinal);
         Assert.Equal("The platform could not be reached (ConnectionError).",
             await MessageAsync(new PlatformStub(_ => throw new HttpRequestException(HttpRequestError.ConnectionError, "refused"))));
     }

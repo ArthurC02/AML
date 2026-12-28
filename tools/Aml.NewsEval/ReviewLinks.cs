@@ -117,7 +117,7 @@ internal static partial class NewsGate
             new("a", "PER-Suspect", ["aa"]), new("b", "PER-Suspect", ["bb"])], []);
         using var fixture = JsonDocument.Parse(LinkFixture);
         var root = fixture.RootElement;
-        var row = Describe("dev", doc, new Reference(root, new TriggerIndex(doc.Text), review: true), _ => "x", review: true);
+        var row = Describe("dev", doc, new Reference(root, new TriggerIndex(doc.Text), review: true), _ => "x");
         var links = ReviewLinks(doc, root, row);
         if (links.Count != 4 || links.Values.Count(x => x.Relation == "no-peer") != 2 ||
             links.Values.Single(x => x.UnnamedAdjacent).Links is not [{ Row: 4, Peers.Length: 0 }] ||

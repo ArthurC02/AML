@@ -28,8 +28,7 @@ public class DirectNameBirthMatchCaseTests
 
     private static AlertExplanation Explain(ScreenedSubject s, SourceProfile p, out AlertResult alert)
     {
-        var input = new CaseInput(s, [new CandidateRow(Han, new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p },
-            new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
+        var input = ScreenedPair.Input(s, p);
         var analysis = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 2));
         alert = Assert.Single(analysis.Alerts);
         return Assert.Single(ExplanationBuilder.Build(input, analysis).Alerts);

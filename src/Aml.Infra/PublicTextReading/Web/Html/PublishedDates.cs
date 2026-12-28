@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel.Dates;
-using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.TextCleaning;
 using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
@@ -59,7 +58,7 @@ public static partial class PublishedDates
     public static List<PartialDate>? FromText(string text, bool update = false)
     {
         var written = text.Split('\n', FirstLabelLines + 1).Take(FirstLabelLines).Select(l => l.Trim()).ToList();
-        var lines = written.ConvertAll(l => CjkText.HalfWidth(Cut(l, MaxLine)));
+        var lines = written.ConvertAll(l => TextFolding.HalfWidthDigits(Cut(l, MaxLine)));
         if (lines.Exists(BothLabels)) return null;
         var (label, bareLines) = update ? (UpdateLine(), 0) : (LabelledLine(), FirstLines);
         return Readable(lines.SelectMany((line, i) => (i < bareLines ? BareDates(line) : []).Append(written[i].Length > MaxLine ? Match.Empty : label.Match(line)))
@@ -96,7 +95,7 @@ public static partial class PublishedDates
         private static LabelDate? In(IElement e, Regex line)
         {
             if (ShortText(e) is not { } s) return None;
-            var text = CjkText.HalfWidth(s);
+            var text = TextFolding.HalfWidthDigits(s);
             if (BothLabels(text)) return new(null, true);
             var m = line.Match(text);
             if (!m.Success || m.Index != 0) return null;

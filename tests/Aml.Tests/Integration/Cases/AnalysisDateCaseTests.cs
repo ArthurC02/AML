@@ -19,7 +19,7 @@ public sealed class AnalysisDateCaseTests : ServiceTestBase
         var s = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, born, ["TW"], Passport, null, null, null, [], []) { AccountOpenedOn = opened };
         var p = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [],
             Identifications: [Passport], DateOfDeath: death);
-        return new CaseInput(s, [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p },
+        return new CaseInput(s, [new CandidateRow("張文華", new("1"), null)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
     }
 

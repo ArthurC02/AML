@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 using Aml.Core.SharedKernel.Ids;
-using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PartiesAndLists.Retrieval;
 
@@ -17,7 +17,7 @@ public static partial class ProfileFileNames
 
     public static Parsed? Parse(string fileName)
     {
-        var m = Name().Match(CjkText.HalfWidth(LastSegment(fileName)));
+        var m = Name().Match(TextFolding.HalfWidthDigits(LastSegment(fileName)));
         if (!m.Success) return null;
         return new(new(m.Groups["id"].Value), m.Groups["news"].Success ? m.Groups["n"].Value : null);
     }

@@ -1,3 +1,4 @@
+using Aml.Infra.Net;
 using Aml.Infra.PublicTextReading.JudicialYuan;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Judgments;
@@ -11,7 +12,7 @@ public static class JudgmentCollectionConfiguration
     public static void AddPublicJudgments(this IServiceCollection services, IConfiguration configuration)
     {
         if (JudgmentApiSettings.Read(configuration["Judgments:User"], configuration["Judgments:Password"]) is not { } settings) return;
-        services.AddHttpClient(JudgmentApi.HttpClientName, JudgmentApi.Configure).ConfigurePrimaryHttpMessageHandler(JudgmentApi.Handler).RemoveAllLoggers();
+        services.AddHttpClient(JudgmentApi.HttpClientName, JudgmentApi.Configure).ConfigurePrimaryHttpMessageHandler(() => ServiceHandler.Create()).RemoveAllLoggers();
         services.AddSingleton<IPublicJudgments>(sp =>
             new JudgmentApi(sp.GetRequiredService<IHttpClientFactory>().CreateClient(JudgmentApi.HttpClientName), settings, sp.GetRequiredService<TimeProvider>()));
     }

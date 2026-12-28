@@ -19,7 +19,7 @@ public sealed record PartyIdentification(
     public string? TypeAsWritten { get; init; }
 
     [property: Description("發證國；台灣證件類型隱含 TW")]
-    public string? Country => IssuingCountry ?? CountryFromType?.Alpha2;
+    public string? Country => IssuingCountryAmbiguous ? null : IssuingCountry ?? CountryFromType?.Alpha2;
 
     internal CountryCode? ComparedCountry()
     {
@@ -46,6 +46,6 @@ public sealed record PartyIdentification(
         IdentificationType is { IsNone: false } type && type == other.IdentificationType && !(person && type.IsEntity)
         && (type.IsImo || ComparedCountry() is { } country && country == other.ComparedCountry());
 
-    internal bool IsComparableWith(PartyIdentification other, bool person) =>
+    public bool IsComparableWith(PartyIdentification other, bool person) =>
         SameKind(other, person) && ComparableNumber(person) is not null && other.ComparableNumber(person) is not null;
 }

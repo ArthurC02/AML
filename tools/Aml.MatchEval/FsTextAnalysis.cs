@@ -1,5 +1,4 @@
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
@@ -32,8 +31,7 @@ internal static partial class FsTextWorld
         {
             if (p.IdentityTruth == 0)
             {
-                var low = IdentityDecisionPolicy.Decide(new(c.Subject, p.Profile, p.News, c.Date),
-                    new(matchWeight: set with { NoMatchAtOrBelow = double.MaxValue, MatchAtOrAbove = null }));
+                var low = FsThresholds.Decide(c, p, set with { NoMatchAtOrBelow = double.MaxValue, MatchAtOrAbove = null });
                 if (!low.ReasonCodes.Contains(ReasonCodes.FsWeightNoMatch)) return;
                 sameByList[p.List] = sameByList.GetValueOrDefault(p.List) + 1;
                 var key = (p.List == "Sanction" ? "Sanction: " : "other: ") + string.Join(" + ",
@@ -42,8 +40,7 @@ internal static partial class FsTextWorld
                 return;
             }
             if (p.IdentityTruth != 1) return;
-            var high = IdentityDecisionPolicy.Decide(new(c.Subject, p.Profile, p.News, c.Date),
-                new(matchWeight: set with { NoMatchAtOrBelow = null, MatchAtOrAbove = double.MinValue }));
+            var high = FsThresholds.Decide(c, p, set with { NoMatchAtOrBelow = null, MatchAtOrAbove = double.MinValue });
             if (!high.ReasonCodes.Contains(ReasonCodes.FsWeightMatch)) return;
             var strangerKey = string.Join(" + ", high.Evidence.Values.Where(e => e.IsSupport && e.Strength >= Strength.High)
                 .Select(e => EnumCodes.Code(e.Group)).Order(StringComparer.Ordinal)) + " / " + c.Kind;
@@ -103,11 +100,11 @@ internal static partial class FsTextWorld
 
     private static FunnelPopulation BuildSelfCheckPopulation()
     {
-        NewsItem Item(string id) => new(new(id), null, "刑事判決", null, new PartialDate(2025, 11, 1), "刑事判決\n張文華本院受理案件。");
+        var item = new NewsItem(null, "刑事判決", null, new PartialDate(2025, 11, 1), "刑事判決\n張文華本院受理案件。");
         SourceProfile Listed(string key, string[] names) => new(ProfileKey.Of(key), null, names, [], [], [], [], [], [], [], null, [], []);
         var sanction = Listed("DJ:000002", ["張文華", "Chang Wen-hua"]) with { Notes = new("Profile: 張文華列入名冊。", "DJ:000002", [new("Profile", "張文華列入名冊。")]) };
         return new([Listed("DJ:000001", ["張文華"]), sanction, Listed("DJ:000003", ["張文華"])], [],
-            News: new Dictionary<string, IReadOnlyList<NewsItem>> { ["DJ:000001"] = [Item("000001")], ["DJ:000003"] = [Item("000003")] },
+            News: new Dictionary<string, IReadOnlyList<NewsItem>> { ["DJ:000001"] = [item], ["DJ:000003"] = [item] },
             Attachments: new Dictionary<string, CaseAttachment> { ["DJ:000001"] = new("Court", null), ["DJ:000002"] = new("Sanction", null), ["DJ:000003"] = new("News", null) },
             Facts: new Dictionary<string, PersonFacts>
             {

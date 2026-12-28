@@ -1,6 +1,5 @@
 extern alias platform;
 
-using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -10,6 +9,7 @@ using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel.Dates;
+using Aml.Services.Ports;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -18,13 +18,8 @@ namespace Aml.Tests.E2E.PublicTextReading;
 [EndToEnd(typeof(NewsStageReading))]
 public sealed class ReadingsApiTests
 {
-    private sealed class Model(string name) : IStageReader
-    {
-        public string Name => name;
-
-        public StageAnswer? Read(string text, IReadOnlyList<string> names) =>
-            new(text.Contains("起訴", StringComparison.Ordinal) ? LegalStage.Indicted : LegalStage.Convicted);
-    }
+    private static FakeStageReader Model(string name) =>
+        new(name, text => new StageAnswer(text.Contains("起訴", StringComparison.Ordinal) ? LegalStage.Indicted : LegalStage.Convicted));
 
     private static readonly (string[] Texts, string[] Names)[] Items =
     [
@@ -39,7 +34,7 @@ public sealed class ReadingsApiTests
     public async Task Two_items_are_read_in_order_as_the_stage_reading_reads_them_with_the_same_readers()
     {
         var ct = TestContext.Current.CancellationToken;
-        IStageReader[] readers = [new Model(StageReaderNames.Classifier), new Model(StageReaderNames.LanguageModel)];
+        IStageReader[] readers = [Model(StageReaderNames.Classifier), Model(StageReaderNames.LanguageModel)];
         await using var host = new PlatformHost(s => Array.ForEach(readers, r => s.AddSingleton(r)));
         using var client = host.CreateClient();
 
@@ -63,7 +58,7 @@ public sealed class ReadingsApiTests
     public async Task Each_text_s_digest_is_read_with_the_platform_s_news_model_and_dates_and_a_digest_only_item_asks_no_stage_model()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (stage, model) = (new Counting(), NewsModel());
+        var (stage, model) = (new FakeStageReader(StageReaderNames.Classifier, stage: null), NewsModel());
         await using var host = new PlatformHost(s => s.AddSingleton<IStageReader>(stage).AddSingleton<INewsModel>(model));
         using var client = host.CreateClient();
         const string body = """{"items":[{"texts":["檢方5月20日起訴張文華。","張文華去年遭搜索。"],"names":["張文華"],"publishedOn":[{"year":2026,"month":5,"day":21},null]},"""
@@ -83,25 +78,15 @@ public sealed class ReadingsApiTests
         Assert.Equal(("ner:test ev:test", 2026, 5), ((string?)read["digests"]![0]![0]!["model"]!["version"], (int)read["digests"]![0]![0]!["events"]![0]!["dateValue"]!["year"]!,
             (int)read["digests"]![0]![0]!["events"]![0]!["dateValue"]!["month"]!));
         Assert.Null(read["readings"]![1]);
-        Assert.Equal(["檢方5月20日起訴張文華。", "張文華去年遭搜索。"], stage.Asked);
-    }
-
-    private sealed class Counting : IStageReader
-    {
-        public ConcurrentQueue<string> Asked { get; } = new();
-        public string Name => StageReaderNames.Classifier;
-        public StageAnswer? Read(string text, IReadOnlyList<string> names)
-        {
-            Asked.Enqueue(text);
-            return null;
-        }
+        Assert.Equal(["檢方5月20日起訴張文華。", "張文華去年遭搜索。"], stage.Calls.Select(c => c.Text));
     }
 
     private sealed class Failing : INewsModel
     {
         public string Version => "failing";
         public IReadOnlyList<TaggedSpan> Tag(string text) => throw new InvalidOperationException("The tagger failed.");
-        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs) => throw new InvalidOperationException("The tagger failed.");
+        public bool EventInputFits(string form, string sentence) => true;
+        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs) => throw new InvalidOperationException("The tagger failed.");
     }
 
     [Fact]

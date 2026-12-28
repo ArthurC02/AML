@@ -16,7 +16,7 @@ public class ReviewLeaningTests
         IdentityResults.Of(decision).Noting(note == Note.AgainstWithoutSupport ? [ReasonCodes.EvidenceAgainstWithoutSupport] : []).WithNothingAgainst();
 
     private static SourceCondition Condition(ListType type, ConditionStatus status) =>
-        new(type, status, ConditionBasis.CategoryMapping, [], LegalStage.Unknown, null, SourceConditions.PolicyVersion, []);
+        new(type, status, ConditionBasis.CategoryMapping, [], LegalStage.Unknown, null, []);
 
     [Theory]
     [InlineData("row 2", IdentityDecision.ProbableMatch, "符合（待審核）")]

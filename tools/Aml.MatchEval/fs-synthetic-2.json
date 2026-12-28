@@ -80,7 +80,6 @@
     ]
   ],
   "severalDatesFactor": true,
-  "severalDatesUBound": 0.999999,
   "nearNameEditDistance": 1,
   "farNameTakesNearWeight": true
 }

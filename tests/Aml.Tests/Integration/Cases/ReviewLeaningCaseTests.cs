@@ -22,17 +22,17 @@ public class ReviewLeaningCaseTests
     {
         var s = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []);
         var p = new SourceProfile(ProfileKey.Of("DJ:1"), null, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
-        IReadOnlyList<NewsItem> news = [new(new("1"), null, "標題", "某報", new PartialDate(2026, 11, 20), statedDifference ? "張文華（女）涉嫌詐欺。" : "張文華涉嫌詐欺。")];
-        var input = new CaseInput(s, [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p },
+        IReadOnlyList<NewsItem> news = [new(null, "標題", "某報", new PartialDate(2026, 11, 20), statedDifference ? "張文華（女）涉嫌詐欺。" : "張文華涉嫌詐欺。")];
+        var input = new CaseInput(s, [new CandidateRow("張文華", new("1"), null)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = news }, []);
         var analysis = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 16));
         var explanation = ExplanationBuilder.Build(input, analysis);
         var alert = Assert.Single(explanation.Alerts);
         var t0 = new DateTimeOffset(2026, 12, 16, 8, 0, 0, TimeSpan.Zero);
         var alerts = CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.InReview, 1, 1, t0, t0),
-            new AnalysisRecord(new CaseId("c1"), 1, ScreeningAssessment.Review, analysis, explanation, null, null, t0), ReportView.Summary).Tables.Single(t => t.Name == "警示");
+            CaseRevisions.First(analysis, explanation), ReportView.Summary).Tables.Single(t => t.Name == "警示");
         var row = Assert.Single(alerts.Rows);
-        object? Cell(string header) => row[alerts.Columns.Select(c => c.Header).ToList().IndexOf(header)];
+        string? Cell(string header) => row[alerts.Columns.Select(c => c.Header).ToList().IndexOf(header)]?.ToString();
 
         var leaning = statedDifference ? Leaning.TowardNoMatch : Leaning.None;
         Assert.Equal((leaning, leaning), (analysis.Alerts[0].Leaning, alert.Leaning));
@@ -47,20 +47,20 @@ public class ReviewLeaningCaseTests
     public void The_summary_and_the_report_word_a_REVIEW_leaning_toward_MATCH(string recordLabel, string label, string code, int leans)
     {
         var s = new ScreenedSubject(SubjectRole.Customer, null, ["鼎盛資產管理股份有限公司"], null, null, ["TW"], null, null,
-            new FieldValue("53917462", ValueState.Present), null, [], [], PartyType: "法人");
+            "53917462", null, [], [], PartyType: "法人");
         var p = new SourceProfile(ProfileKey.Of("DJ:1"), null, ["鼎盛資產管理股份有限公司"], [], ["TW"], [], [new SourceCategory("Sanctions Lists", null)], [], [], [], null, [], [],
             [new PartyIdentification("REGISTRATION_NUMBER", "53917462", "TW") { TypeAsWritten = recordLabel }], RecordType: "Entity")
         { OfficialList = new("OFAC", "SDN List", "Active", null) };
-        var input = new CaseInput(s, [new CandidateRow("鼎盛資產管理股份有限公司", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p },
+        var input = new CaseInput(s, [new CandidateRow("鼎盛資產管理股份有限公司", new("1"), null)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
         var analysis = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 21));
         var explanation = ExplanationBuilder.Build(input, analysis);
         var alert = Assert.Single(explanation.Alerts);
         var t0 = new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.Zero);
         var alerts = CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.InReview, 1, 1, t0, t0),
-            new AnalysisRecord(new CaseId("c1"), 1, alert.PairResult, analysis, explanation, null, null, t0), ReportView.Summary).Tables.Single(t => t.Name == "警示");
+            CaseRevisions.First(analysis, explanation), ReportView.Summary).Tables.Single(t => t.Name == "警示");
         var row = Assert.Single(alerts.Rows);
-        object? Cell(string header) => row[alerts.Columns.Select(c => c.Header).ToList().IndexOf(header)];
+        string? Cell(string header) => row[alerts.Columns.Select(c => c.Header).ToList().IndexOf(header)]?.ToString();
 
         Assert.Equal(leans == 1 ? Leaning.TowardMatch : Leaning.None, alert.Leaning);
         Assert.Contains($"對外結果：{label}（{code}）", alert.Summary.Conclusion, StringComparison.Ordinal);

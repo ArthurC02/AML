@@ -26,7 +26,7 @@ public sealed class OwnerVoteTests
     {
         var models = new FakeEventEvidence { OnOwner = (_, n) => [.. Enumerable.Repeat(score, n)] };
 
-        var vote = OwnerVote.Of(Options(listed), models)!;
+        var vote = OwnerVote.Of(Options(listed), models);
 
         Assert.Equal((kept, confident), (vote.Kept[0].Contains("Fine"), vote.Confident[0].Contains("Fine")));
         Assert.Equal(score, vote.Scores[(0, Label("Fine"))]);
@@ -39,14 +39,10 @@ public sealed class OwnerVoteTests
     {
         var models = new FakeEventEvidence();
 
-        var vote = OwnerVote.Of(Options(.5, target, active), models)!;
+        var vote = OwnerVote.Of(Options(.5, target, active), models);
 
         Assert.Equal(["Fine"], vote.Kept[0]);
         Assert.Empty(vote.Confident[0]);
         Assert.Equal(0, models.CallsTo("Owner"));
     }
-
-    [Fact]
-    public void Scores_not_one_a_row_leave_no_vote() =>
-        Assert.Null(OwnerVote.Of(Options(.5), new FakeEventEvidence { OnOwner = (_, _) => [.5f, .5f] }));
 }

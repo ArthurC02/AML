@@ -19,7 +19,7 @@ internal static partial class IdentifiersAfterName
         if (rest[0] is '（' or '(') { Bracketed(rest, cut, found); return; }
         if (rest[0] is '，' or ',' || spaced) { Listed(rest, cut, found); return; }
         if (AgeRightAfter().Match(rest) is { Success: true } a) found.Add(NewsIdentifierKind.Age, a.Groups["a"].Value);
-        else if (OccupationAfter().Match(rest) is { Success: true } o) found.Add(NewsIdentifierKind.Occupation, o.Value);
+        else if (OccupationAfter.Match(rest) is { Success: true } o) found.Add(NewsIdentifierKind.Occupation, o.Value);
         else if (HomeAt().Match(rest) is { Success: true } h && !NotAHome().IsMatch(h.Groups["p"].Value)) found.Add(NewsIdentifierKind.Residence, h.Groups["p"].Value);
     }
 
@@ -32,7 +32,11 @@ internal static partial class IdentifiersAfterName
         else if (close < 0 && cut) found.Bound();
         var items = inside.Split(ItemSeparators);
         if (items.Length > MaxBracketItems) found.Bound();
-        foreach (var item in items.Take(MaxBracketItems)) found.AddItem(item);
+        var known = from item in items.Take(MaxBracketItems)
+                    let kind = IdentifierItem.Kind(item)
+                    where kind is not null
+                    select (kind.Value, item);
+        foreach (var (kind, item) in known) found.Add(kind, item);
     }
 
     private static void Listed(string rest, bool cut, CollectedIdentifiers found)
@@ -43,12 +47,9 @@ internal static partial class IdentifiersAfterName
         var items = list.Split(ListSeparators, StringSplitOptions.RemoveEmptyEntries);
         var count = Math.Min(items.Length, MaxCommaItems);
         var read = 0;
-        while (read < count && ListItemKind(items[read]) is { } kind) found.Add(kind, items[read++]);
+        while (read < count && IdentifierItem.Kind(items[read]) is { } kind and not (NewsIdentifierKind.Occupation or NewsIdentifierKind.Employer)) found.Add(kind, items[read++]);
         if (read == count && (items.Length > MaxCommaItems || (stop < 0 && cut))) found.Bound();
     }
-
-    private static NewsIdentifierKind? ListItemKind(string item) =>
-        IdentifierItem.Kind(item) is { } kind && kind is not (NewsIdentifierKind.Occupation or NewsIdentifierKind.Employer) ? kind : null;
 
     private static readonly SearchValues<char> SentenceEnds = SearchValues.Create(TextCharacters.CjkSentenceOrLineEnds);
     private static readonly SearchValues<char> ListEnds = SearchValues.Create(TextCharacters.CjkSentenceOrLineEnds + "（(");
@@ -59,9 +60,7 @@ internal static partial class IdentifiersAfterName
     [GeneratedRegex($@"^\s?(?:今年|現年|時年)\s?(?<a>{IdentifierItem.AgeNumber})|^(?<a>{StatedAgeForms.ThreeDigits}{StatedAgeForms.AgeUnit})")]
     private static partial Regex AgeRightAfter();
 
-    private static readonly Regex OccupationAfterPattern = new($"^{IdentifierItem.OccupationAlternatives}");
-
-    private static Regex OccupationAfter() => OccupationAfterPattern;
+    private static readonly Regex OccupationAfter = new($"^{IdentifierItem.OccupationAlternatives}");
 
     [GeneratedRegex($@"^(?:位於|位在)(?<p>(?:{IdentifierItem.Places})[\p{{IsCJKUnifiedIdeographs}}\d０-９{TextCharacters.AddressMasks}之\-]{{0,30}}?)(?:之|的)?(?:住處|住所|居所|住居所|租屋處|戶籍地)")]
     private static partial Regex HomeAt();

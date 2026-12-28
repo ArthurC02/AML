@@ -9,7 +9,6 @@ namespace Aml.Tests.Unit.PublicTextReading;
 [Unit(typeof(PoliteFetcher))]
 public class FetchEdgeTests
 {
-    private const string Agent = "Mozilla/5.0 (compatible; AmlPoC-research/0.1)";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static (HttpStatusCode, string, byte[]) Html(string body) => (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(body));
@@ -18,10 +17,6 @@ public class FetchEdgeTests
     [Fact]
     public void A_relative_url_is_not_an_absolute_url() =>
         Assert.Equal("not an absolute URL", PageUrl.Broken(new Uri("/a/b", UriKind.Relative)));
-
-    [Fact]
-    public void A_robots_txt_starting_with_a_byte_order_mark_is_read() =>
-        Assert.False(Robots.Parse((char)0xFEFF + "User-agent: *\nDisallow: /secret", Agent).Allows("/secret"));
 
     [Theory]
     [InlineData("socket")]

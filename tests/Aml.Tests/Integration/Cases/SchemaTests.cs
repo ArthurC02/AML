@@ -3,7 +3,6 @@ using System.Text.Json.Nodes;
 using Aml.Api.Cases;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
-using Aml.Infra.Cases.Txt;
 
 namespace Aml.Tests.Integration.Cases;
 
@@ -16,7 +15,7 @@ public class SchemaTests
     [MemberData(nameof(Cases))]
     public void Result_and_explanation_validate_against_their_schema_and_round_trip(string gc)
     {
-        var input = TxtCaseReader.Read(GoldenCaseFiles.Folder(gc));
+        var input = GoldenCaseFiles.Input(gc);
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
         var explanation = ExplanationBuilder.Build(input, analysis);
 

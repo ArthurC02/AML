@@ -49,7 +49,6 @@ public class NationalIdConflictTests
         { "customer number with a wrong check digit", Stated with { Identification = StatedId with { Number = "A123456788" } }, HoldingStated(Far), Review, null, Row6 },
         { "customer number of another country", Stated with { Identification = StatedId with { IssuingCountry = "JP" } }, HoldingStated(Far), Review, null, Row6 },
         { "Profile number of another country", Stated, Listed() with { Identifications = [new("TW_NATIONAL_ID", Far, "JP")] }, Review, null, Row6 },
-        { "passport numbers differ", Stated with { Identification = Passport }, Listed() with { Identifications = [Passport with { Number = "P00654321" }] }, Review, null, Row1 },
         { "entity subject", Stated with { PartyType = "法人" }, HoldingStated(Far), Review, null, Row1 },
     };
 

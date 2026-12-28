@@ -1,10 +1,9 @@
-using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
-using Aml.Core.PublicTextReading.NewsModels.CrossSentence;
 using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 using Aml.Core.PublicTextReading.NewsModels.Owners;
 using Aml.Core.PublicTextReading.NewsModels.Participants;
 using Aml.Core.PublicTextReading.NewsModels.Participants.Frames;
 using Aml.Core.PublicTextReading.NewsModels.Participants.Occurrences;
+using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventAnswers;
 using static Aml.Core.PublicTextReading.NewsModels.EvidenceTerms.FeatureScales;
 
 namespace Aml.Core.PublicTextReading.NewsModels.PairedEvidence;
@@ -14,8 +13,7 @@ internal static class AdditionFeatures
     internal const int Width = 50;
     private const int FrameStart = 120;
     private const int Ordering = 28;
-    private const float Faint = .001f, Answered = EventAnswers.EventThresholdAsFloat;
-    private const double Listed = EventAnswers.EventThreshold;
+    private const float Faint = .001f;
 
     private static readonly int[] TopColumns = [2, 3, 4, 5, 11, 13, 15, 17, 18, 24, 28, 29, 30, 121, 122, 123, 124, 125];
 
@@ -30,11 +28,10 @@ internal static class AdditionFeatures
         var raw = Answers(standing.Claim, who, read);
         var context = raw.Where(t => t.InContext.HasValue).Select(t => t.InContext!.Value).ToArray();
         if (!found && verifier == 0 && Top(raw.Select(t => t.First)) < Faint && Top(context) < Faint && all.Length == 0 && proof.Length == 0) return null;
-        float[] x = [Flag(found), Flag(core), who.Original[label.Index], verifier, .. AnswerFeatures(raw, context),
+        return [Flag(found), Flag(core), who.Original[label.Index], verifier, .. AnswerFeatures(raw, context),
             Count(proof.Length), Count(all.Count(i => reading.Occurrences[i].Anchor >= 0)), .. ProofFeatures(proof),
-            Count(roster.Entities.Count), Flag(!roster.ProfileMode), Flag(roster.Release), Flag(who.Suspect), Count(who.Original.Count(p => p >= Listed)),
+            Count(roster.Entities.Count), Flag(!roster.ProfileMode), Flag(roster.Release), Flag(who.Suspect), Count(who.Original.Count(p => p >= EventThreshold)),
             Flag(label.IsCertainty), Flag(label.IsPrior), Flag(context.Length > 0), .. OccurrenceFeatures(reading, all, actors)];
-        return x.All(float.IsFinite) ? x : throw new InvalidDataException("An addition feature is not finite");
     }
 
     private static float Top(IEnumerable<float> values) => values.DefaultIfEmpty().Max();
@@ -42,15 +39,16 @@ internal static class AdditionFeatures
     private static QuestionAnswer[] Answers(EventClaim claim, EventSubject who, RosterReading read)
     {
         var (k, h) = (claim.Label.Index, claim.Label.Name);
-        float? InContext(EventQuestions.Question q) => k < EarlierContext.Labels && read.Context.TryGetValue((q.Form, q.Sentence), out var answer) ? answer[k] : null;
-        return [.. read.Roster.Questions.Zip(read.Roster.Answers).Where(t => claim.Of(t.First.Entity))
-            .Select(t => new QuestionAnswer(t.Second.GetValueOrDefault(h), who.Has(t.First.Sentence), InContext(t.First)))];
+        return [.. from row in read.Roster.Questions.Zip(read.Roster.Answers)
+                   where claim.Of(row.First.Entity)
+                   let inContext = k < EventLabels.WithoutLast ? read.Context.GetValueOrDefault((row.First.Form, row.First.Sentence)) : null
+                   select new QuestionAnswer(row.Second.GetValueOrDefault(h), who.Has(row.First.Sentence), inContext?[k])];
     }
 
     private static float[] AnswerFeatures(QuestionAnswer[] raw, float[] context) =>
         [Top(raw.Select(t => t.First)), Top(raw.Where(t => t.Named).Select(t => t.First)), Top(raw.Where(t => !t.Named).Select(t => t.First)),
             Top(context), Top(raw.Where(t => t.InContext.HasValue).Select(t => Math.Min(t.First, t.InContext!.Value))),
-            Count(raw.Count(t => t.First >= Answered)), Count(context.Count(p => p >= Answered))];
+            Count(raw.Count(t => t.First >= EventThresholdAsFloat)), Count(context.Count(p => p >= EventThresholdAsFloat))];
 
     private static float[] ProofFeatures(FramedEvidence[] proof) =>
         [Top(proof.Select(t => t.Site.Earlier)), Top(proof.Select(t => t.Site.Current)), Top(proof.Select(t => t.Site.Agreement)), Flag(proof.Any(t => t.Site.Lost)),

@@ -37,7 +37,7 @@ public sealed class ClauseEvidenceTests
     private static RivalClauseEvidence Rival(string sentence, float rival, params ClauseReading[] own)
     {
         var views = own.Append(Window(1, 0, "李大明遭羈押", true, true, ["Detention"], ("Detention", rival))).ToLookup(r => r.Window.Person);
-        return RivalClauseEvidence.Of(Detention, Roster(sentence, People, [new Question(0, "張文華", sentence, false, false)], [Answer("Detention", .5f)]), views)!;
+        return RivalClauseEvidence.Of(Detention, Roster(sentence, People, [new Question(0, "張文華", sentence, false, false)], [Answer("Detention", .5f)]), views);
     }
 
     [Theory]
@@ -58,8 +58,4 @@ public sealed class ClauseEvidenceTests
 
         Assert.Equal((matched, contrary), (Rival("張文華遭羈押", 0f, own).Matched, Rival("張文華遭羈押", 0f, own).Contrary));
     }
-
-    [Fact]
-    public void Answers_not_one_a_question_give_nothing() =>
-        Assert.Null(RivalClauseEvidence.Of(Detention, Roster("張文華遭羈押", People, [], [new Dictionary<string, float>()]), Array.Empty<ClauseReading>().ToLookup(r => r.Window.Person)));
 }

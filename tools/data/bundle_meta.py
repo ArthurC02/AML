@@ -185,7 +185,7 @@ def counts(p):
     return dict(c)
 
 
-def _manifest_entry(dest, root, p, sets):  # noqa: PLR0913
+def _manifest_entry(dest, root, p, sets):
     rel = p.relative_to(dest / root).as_posix()
     role, s, held = classify(root, rel)
     size = p.stat().st_size

@@ -6,7 +6,7 @@ namespace Aml.Tests.Synthetic;
 
 public sealed record RealShapeNews(string File, PartialDate Published, string Publisher, string Title, LegalStage Stage);
 
-public sealed record RealShapeCase(SyntheticCase Case, string? Alias, string? Title, string? BirthPlace, IReadOnlyList<string> NoteLabels,
+public sealed record RealShapeCase(SyntheticCase Case, string? Alias, string? Title, IReadOnlyList<string> NoteLabels,
     IReadOnlyList<RealShapeNews> News, string Decision, string Reason, PartialDate? Opened, bool Deceased);
 
 public sealed partial class SyntheticCaseGenerator
@@ -45,7 +45,7 @@ public sealed partial class SyntheticCaseGenerator
         var news = NewsExport(listed, i);
         foreach (var (item, text) in news) files[item.File] = text;
         var subject = new ExpectedSubject([customer.Hant, customer.BankEnglish], customer.Gender, customer.Dob, "TW", customer.NationalId);
-        return new RealShapeCase(new SyntheticCase(id, false, files, subject, [TruthOf(listed, same, news.Select(n => n.News).ToList())]), bank.Alias, bank.Title, bank.BirthPlace,
+        return new RealShapeCase(new SyntheticCase(id, false, files, subject, [TruthOf(listed, same, news.Select(n => n.News).ToList())]), bank.Alias, bank.Title,
             ["Last Reviewed Date", "Keywords", "Companies mentioned", "Profile"], news.Select(n => n.News).ToList(), decision, reason, bank.Opened, v.Death is not null);
     }
 

@@ -100,7 +100,7 @@ public class ProfileIndexTests
     {
         var hits = Index("張文華", "張文民", "Chang Wen-Hua").Search("張文華");
         Assert.Equal([("DJ:1", ExactAlias), ("DJ:3", Reading), ("DJ:2", Bm25)], hits.Routes());
-        Assert.Equal([1.0, 1.0, 2.0 / 61], hits.Select(h => h.Score));
+        Assert.Equal([null, null, 2.0 / 61], hits.Select(h => h.Score));
     }
 
     [Theory]
@@ -110,30 +110,18 @@ public class ProfileIndexTests
     public void A_whole_name_reading_match_comes_before_every_same_surname_name_however_crowded(string query, string listName)
     {
         var hits = new ProfileIndex(SameSurnameCrowd().Append(Keyed("T", listName))).Search(query, top: 3);
-        Assert.Equal((3, ("DJ:T", Reading, listName), 1.0), (hits.Count, hits.Named().First(), hits[0].Score));
+        Assert.Equal((3, ("DJ:T", Reading, listName)), (hits.Count, hits.Named().First()));
         Assert.All(hits.Skip(1), h => Assert.Contains(h.Route, new[] { Bm25, NGram }));
         Assert.All(hits, h => Assert.True(h.Truncated));
     }
 
     [Fact]
-    public void A_profile_with_an_exact_and_a_reading_alias_appears_once_as_exact() =>
-        Assert.Equal([("DJ:1", ExactAlias, "張文華")], new ProfileIndex([Keyed("1", "張文華", "Chang Wen-hua")]).Search("張文華").Named());
-
-    [Fact]
-    public void Several_name_forms_search_as_one_with_each_profile_once()
+    public void Several_names_give_each_candidate_once_exact_before_reading_and_a_blank_name_nothing()
     {
         var index = new ProfileIndex([Keyed("A", "David Chang"), Keyed("B", "Chang Wen-hua"), Keyed("C", "張文華", "David Chang"), Keyed("D", "Chang Wen-hua", "David Chang")]);
         Assert.Equal(
             [("DJ:A", ExactAlias, "David Chang"), ("DJ:C", ExactAlias, "David Chang"), ("DJ:D", ExactAlias, "David Chang"), ("DJ:B", Reading, "Chang Wen-hua")],
-            index.Search(["張文華", "DAVID CHANG"]).Named());
-    }
-
-    [Fact]
-    public void Blank_name_forms_are_ignored_and_one_name_searches_as_the_single_name_overload()
-    {
-        var index = new ProfileIndex(SameSurnameCrowd().Append(Keyed("T", "Chang Wen-hua")));
-        Assert.Empty(index.Search(["", "  ", "---"]));
-        Assert.Equal(index.Search("張文華", 5), index.Search(["", "張文華"], 5));
+            index.Candidates(["張文華", " ", "DAVID CHANG"], []).Named());
     }
 
     [Fact]

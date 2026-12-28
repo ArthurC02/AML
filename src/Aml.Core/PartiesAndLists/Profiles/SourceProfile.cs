@@ -3,6 +3,7 @@ using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Ids;
+using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PartiesAndLists.Profiles;
@@ -40,11 +41,11 @@ public sealed record SourceProfile(
 
     internal bool IsPersonRecord => !string.IsNullOrWhiteSpace(RecordType) && TypeWords.HoldsNaturalPerson(RecordType);
 
-    internal bool IsVesselRecord => TypeWords.VesselTypes.Contains(FoldedRecordType);
+    internal bool IsVesselRecord => TypeWords.IsVessel(RecordType);
 
-    private string FoldedRecordType => TextFolding.Nfkc(RecordType).Trim();
+    internal bool IsOrganisationRecord => OrganisationRecordTypes.Contains(TextFolding.Nfkc(RecordType).Trim());
 
-    internal bool IsOrganisationRecord => OrganisationRecordTypes.Contains(FoldedRecordType);
+    internal StatedCountries StatedCitizenship => new(Citizenship, Findings, FieldLabels.Citizenship);
 
     internal bool ComparesNamesAsOrganisation(ScreenedSubject subject) => subject.IsEntity && IsOrganisationRecord;
 }

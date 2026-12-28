@@ -12,9 +12,6 @@ namespace Aml.Tests.Integration.Cases;
 [Integration(typeof(CaseListSearch), typeof(CaseService))]
 public sealed class ListSearchSnapshotTests : ServiceTestBase
 {
-    private async Task ImportAsync(params (string Id, string Text)[] profiles) =>
-        Assert.Empty((await _listService.ImportAsync(profiles.ToDictionary(p => FileName(p.Id), p => p.Text), TestContext.Current.CancellationToken)).Rejected);
-
     private sealed class HookedListStore(Aml.Services.Ports.IListStore inner) : Aml.Services.Ports.IListStore
     {
         public Func<Task>? BeforeLatest { get; set; }
@@ -51,7 +48,7 @@ public sealed class ListSearchSnapshotTests : ServiceTestBase
     private async Task AssertOneVersionAsync(IReadOnlyDictionary<string, string> added)
     {
         var ct = TestContext.Current.CancellationToken;
-        var snapshot = ListSearch.Read(added[ListSearchFile.FileName]);
+        var snapshot = ListSearchSnapshot.Read(added[ListSearchFile.FileName]);
         Assert.Equal(await _lists.VersionAsync(ct), snapshot.ListVersion);
         var latest = (await _lists.LatestAsync(ct)).ToDictionary(r => r.ProfileId, r => r.SourceText);
         var expected = new ProfileIndex(latest.Values.Select(ProfileExportReader.ParseProfile)).Candidates(["張文華"], [new Aml.Core.PartiesAndLists.PartyIdentification("TW_NATIONAL_ID", NationalId)]);
@@ -69,7 +66,7 @@ public sealed class ListSearchSnapshotTests : ServiceTestBase
 
         var added = await CaseListSearch.FilesAsync(service, TxtCaseReader.ReadFiles(Case("張文華", nationalId: NationalId)).Subject, [], ct);
         await AssertOneVersionAsync(added);
-        Assert.Empty(ListSearch.Read(added[ListSearchFile.FileName]).Candidates);
+        Assert.Empty(ListSearchSnapshot.Read(added[ListSearchFile.FileName]).Candidates);
     }
 
     [Fact]
@@ -83,7 +80,7 @@ public sealed class ListSearchSnapshotTests : ServiceTestBase
 
         var added = await CaseListSearch.FilesAsync(service, TxtCaseReader.ReadFiles(Case("張文華")).Subject, [], ct);
         await AssertOneVersionAsync(added);
-        Assert.Equal(["DJ:782"], ListSearch.Read(added[ListSearchFile.FileName]).Candidates.Select(c => c.ProfileKey.ToString()));
+        Assert.Equal(["DJ:782"], ListSearchSnapshot.Read(added[ListSearchFile.FileName]).Candidates.Select(c => c.ProfileKey.ToString()));
     }
 
     [Fact]

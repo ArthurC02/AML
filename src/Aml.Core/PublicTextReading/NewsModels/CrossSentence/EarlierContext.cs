@@ -1,12 +1,11 @@
 using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
-using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventQuestions;
 
 namespace Aml.Core.PublicTextReading.NewsModels.CrossSentence;
 
 internal static class EarlierContext
 {
-    internal const int MinForm = 2, MaxBack = 4, Labels = EventLabels.WithoutLast;
+    internal const int MinForm = 2, MaxBack = 4;
     private const string Joint = "。";
 
     internal static string? Earlier(IReadOnlyList<string> lines, string form, int j)
@@ -18,12 +17,11 @@ internal static class EarlierContext
         return string.Join(Joint, lines.Skip(begin).Take(j - begin));
     }
 
-    internal static Dictionary<(string Form, string Sentence), float[]>? Read(IReadOnlyList<string> lines, IEnumerable<Question> questions, IEventEvidenceModels models)
+    internal static Dictionary<(string Form, string Sentence), float[]> Read(IReadOnlyList<string> lines, IEnumerable<Question> questions, IEventEvidenceModels models)
     {
         var once = lines.Select((s, j) => (s, j)).GroupBy(x => x.s).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.First().j);
-        var answers = questions.Select(q => (q.Form, q.Sentence)).Distinct().Select(key => (key, earlier: Earlier(lines, key.Form, once.GetValueOrDefault(key.Sentence, -1))))
+        return questions.Select(q => (q.Form, q.Sentence)).Distinct().Select(key => (key, earlier: Earlier(lines, key.Form, once.GetValueOrDefault(key.Sentence, -1))))
             .Where(x => x.earlier != null).Select(x => (x.key, values: models.InEarlierContext(x.key.Form, x.key.Sentence, x.earlier!)))
-            .Where(x => x.values != null).ToList();
-        return answers.Any(x => x.values!.Length != Labels) ? null : answers.ToDictionary(x => x.key, x => x.values!);
+            .Where(x => x.values != null).ToDictionary(x => x.key, x => x.values!);
     }
 }

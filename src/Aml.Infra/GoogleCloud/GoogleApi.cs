@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 
@@ -9,15 +8,6 @@ public sealed class GoogleApi(HttpClient http, IGoogleTokens tokens, TimeProvide
     public const string HttpClientName = "aml-google";
 
     private readonly GoogleRequests requests = new(http, clock);
-
-    public static HttpMessageHandler Handler(bool useProxy) => new SocketsHttpHandler
-    {
-        UseProxy = useProxy,
-        ActivityHeadersPropagator = DistributedContextPropagator.CreateNoOutputPropagator(),
-        AllowAutoRedirect = false,
-        UseCookies = false,
-        PooledConnectionLifetime = TimeSpan.FromMinutes(2),
-    };
 
     public Task<HttpResponseMessage> SendAsync(Func<HttpRequestMessage> request, CancellationToken ct, params HttpStatusCode[] expects) =>
         requests.SendAsync(() => AuthorizedAsync(request, ct), expects, ct);

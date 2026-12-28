@@ -89,7 +89,7 @@ public sealed class PlatformSearchApiTests
         var ct = TestContext.Current.CancellationToken;
         var longUrl = "https://news.example.test/" + new string('a', 3000);
         var provider = new FakeProvider(() => new WebSearchAnswer(
-            [new(1, "https://blog.example.org/s/1", "標題", "摘要"), new(2, null, null, null, DocumentProblems.Unreachable), new(3, longUrl, new string('題', 301), null)], "<div></div>"));
+            [new(1, "https://blog.example.org/s/1", "標題"), new(2, null, null, DocumentProblems.Unreachable), new(3, longUrl, new string('題', 301))], "<div></div>"));
         var log = new EveryLog();
         await using var host = Platform(provider, log);
         using var client = host.CreateClient();
@@ -195,6 +195,6 @@ public sealed class PlatformSearchApiTests
             Assert.Throws<InvalidOperationException>(() => oneApplication.Services).Message);
         Assert.IsType<PlatformSearch>(Assert.Single(split.Services.GetServices<IGroundingSearch>()));
         Assert.Empty(split.Services.GetServices<IWebSearch>());
-        Assert.True(split.Services.GetRequiredService<SearchService>().Configured);
+        Assert.NotNull(split.Services.GetService<Aml.Services.Cases.CaseJobs.CaseSearchJob>());
     }
 }

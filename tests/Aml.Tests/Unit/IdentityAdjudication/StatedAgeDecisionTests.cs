@@ -17,6 +17,7 @@ public class StatedAgeDecisionTests
     [InlineData("1980-05-20", "張文華（４５歲）涉嫌詐欺。|張文華（30歲）否認。", AgeDifferenceAtReport, 1)]
     [InlineData("1980-05-20", "張文華（３０歲）涉嫌詐欺。", AgeDifferenceAtReport, null)]
     [InlineData("1980-05-20", "張文華（70歲）涉嫌詐欺。|張文華（20歲）涉嫌詐欺。", AgeDifferenceAtReport, null)]
+    [InlineData("1980-05-20", "張文華（45歲）涉嫌詐欺。|張文華（30歲）否認。|張文華（1995年3月1日生）涉嫌詐欺。", AgeDifferenceAtReport, 1)]
     [InlineData("1980-05-20", "張文華（45歲左右）涉嫌詐欺。|張文華（30歲）否認。", AgeDifferenceAtReport, 1)]
     [InlineData("1980-05-20", "30至40歲的張文華涉嫌詐欺。|張文華（30歲）否認。", AgeDifferenceAtReport, 1)]
     [InlineData("1980-05-20", "王大同（45歲左右）涉嫌詐欺。|張文華（30歲）否認。", AgeDifferenceAtReport, null)]

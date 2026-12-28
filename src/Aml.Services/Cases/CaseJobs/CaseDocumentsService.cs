@@ -60,25 +60,19 @@ public sealed class CaseDocumentsService(IJobStore jobs, ICaseStore cases, CaseD
             ? new DocumentPinningJob(item.JobId, batchId, EnumCodes.Code(item.Status), item.AnalysisRevision, item.ErrorCode)
             : null;
 
-    public async Task<(CaseId CaseId, int? Revision)> RunAsync(CaseDocumentsJob job, Func<Task> beforeWrite, bool lastAttempt, CancellationToken ct)
+    public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)
     {
+        if (JobPayload.Read<CaseDocumentsJob>(attempt.Payload) is not { CaseId: not null, DocumentIds: [_, ..] } job) return new JobOutcome.DeadLetter(JobOutcome.InvalidPayload);
         using var activity = AmlTelemetry.Source.StartActivity("PinCaseDocuments");
         activity?.SetTag("aml.case_id", job.CaseId.ToString());
         var basis = await reanalysis.BasisAsync(job.CaseId, ct).ConfigureAwait(false);
         if (Settled(RequestedDocuments.In(basis.Files), job.DocumentIds))
-            return (job.CaseId, await RevisionWrittenAsync(job, basis.Case.CurrentRevision, ct).ConfigureAwait(false));
+            return new JobOutcome.Done(job.CaseId, await RevisionWrittenAsync(job, basis.Case.CurrentRevision, ct).ConfigureAwait(false));
         var waitOver = clock.GetUtcNow() >= job.RequestedAt + options.MaxWait;
         var found = await documents.SettleAsync(job.DocumentIds, waitOver ? TimeSpan.Zero : options.DocumentWait, ct).ConfigureAwait(false);
         if (!waitOver && job.DocumentIds.Any(id => !found.ContainsKey(id))) throw new DocumentsPendingException(DocumentsPending);
         var updated = WithDocuments(basis.Files, Requested(job.DocumentIds, found, waitOver: true), found);
-        return (job.CaseId, await reanalysis.ReanalyzeAsync(basis, updated, new(beforeWrite, IfStageAnswerMissing: lastAttempt), ct).ConfigureAwait(false));
-    }
-
-    public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)
-    {
-        if (JobPayload.Read<CaseDocumentsJob>(attempt.Payload) is not { CaseId: not null, DocumentIds: [_, ..] } job) return new JobOutcome.DeadLetter(JobOutcome.InvalidPayload);
-        var (caseId, revision) = await RunAsync(job, attempt.BeforeWrite, attempt.LastAttempt, ct).ConfigureAwait(false);
-        return new JobOutcome.Done(caseId, revision);
+        return new JobOutcome.Done(job.CaseId, await reanalysis.ReanalyzeAsync(basis, updated, attempt, ct).ConfigureAwait(false));
     }
 
     public JobOutcome? Outcome(Exception e) => CaseDocumentReanalysis.Outcome(e);

@@ -1,5 +1,7 @@
 using Aml.Hosting.Host;
+using Aml.Infra.SharedKernel.Html;
 using Aml.Services.Cases.CaseJobs;
+using Aml.Services.Cases.Intake;
 using Microsoft.AspNetCore.Http.HttpResults;
 using static Aml.Api.Host.Uploads;
 
@@ -9,18 +11,16 @@ internal static class CaseUploads
 {
     public const int MaxRefLength = 128;
 
-    public static List<object> ItemErrors(BatchItemRequest? item) => ValidateItem(item).Errors;
-
-    internal static ItemValidation ValidateItem(BatchItemRequest? item)
+    public static List<object> MissingParts(BatchItemRequest? item)
     {
-        if (item is null) return new([new { parameter = "body" }], 0, false);
-        var references = RefErrors(item.SubjectRef, item.TriggerEventId);
-        var errors = new List<object>(references);
-        var hasFiles = item.Files is { Count: > 0 };
-        if (!hasFiles) errors.Add(new { parameter = "files" });
-        else errors.AddRange(FileErrors(item.Files.Select(f => (f.Key, f.Value is null ? -1L : Utf8Size(f.Value))).ToList()));
-        return new ItemValidation(errors, references.Count, hasFiles);
+        if (item is null) return [new { parameter = "body" }];
+        var errors = RefErrors(item.SubjectRef, item.TriggerEventId);
+        if (item.Files is not { Count: > 0 }) errors.Add(new { parameter = "files" });
+        return errors;
     }
+
+    public static List<object> ItemFileErrors(BatchItemRequest? item) =>
+        [.. FileErrors((item?.Files ?? new Dictionary<string, string>()).Select(f => (f.Key, f.Value is null ? -1L : Utf8Size(f.Value))).ToList())];
 
     public static List<object> RefErrors(string? subjectRef, string? triggerEventId) =>
         new[] { ("subjectRef", subjectRef), ("triggerEventId", triggerEventId) }
@@ -37,18 +37,10 @@ internal static class CaseUploads
         return ProblemResponses.Invalid("searchList must be true or false, once.", "Send searchList=true to search the list database for candidates, or leave it out.",
             new { parameter = "searchList", problem = "MALFORMED" });
     }
-}
 
-internal sealed class UploadedFiles(IFormFileCollection files)
-{
-    public ProblemHttpResult? Problem { get; private set; }
-
-    public async Task<IReadOnlyDictionary<string, byte[]>?> ReadAsync(CancellationToken ct)
+    public static async Task<(Dictionary<string, SentFile>? Files, ProblemHttpResult? Refused)> SentFilesAsync(IFormFileCollection files, CancellationToken ct)
     {
-        var (bytes, problem) = await ReadBytesAsync(files, ct);
-        Problem = problem;
-        return bytes;
+        var (bytes, refused) = await ReadBytesAsync(files, ct);
+        return (bytes?.ToDictionary(f => f.Key, f => new SentFile(f.Value, TextFiles.Decode(f.Value, out _))), refused);
     }
 }
-
-internal sealed record ItemValidation(List<object> Errors, int ReferenceErrorCount, bool HasFiles);

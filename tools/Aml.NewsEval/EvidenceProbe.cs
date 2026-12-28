@@ -49,8 +49,10 @@ internal sealed class EvidenceProbe(INewsModel inner) : INewsModel
         return false;
     }
 
-    public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs)
-        => Filter(pairs, inner.Events(text, pairs));
+    public bool EventInputFits(string form, string sentence) => false;
+
+    public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs)
+        => Filter(pairs, inner.Events(pairs));
 
     internal static IReadOnlyList<IReadOnlyDictionary<string, float>> Filter(
         IReadOnlyList<(string Mention, string Sentence)> pairs, IReadOnlyList<IReadOnlyDictionary<string, float>> scores)

@@ -31,9 +31,7 @@ public static class CloudDocumentsConfiguration
         services.AddSingleton<IDocumentStore>(sp => sp.GetRequiredService<CloudDocumentStore>());
         services.AddSingleton<IDocumentTasks>(sp => sp.GetRequiredService<CloudDocumentStore>());
         services.AddSingleton<IJudgmentDocuments>(sp => sp.GetRequiredService<CloudDocumentStore>());
-        services.AddSingleton<JudgmentProgressObject>();
-        services.AddSingleton<IJudgmentProgress>(sp => sp.GetRequiredService<JudgmentProgressObject>());
-        services.AddSingleton<IJudgmentCoverage>(sp => sp.GetRequiredService<JudgmentProgressObject>());
+        services.AddSingleton<IJudgmentProgress, JudgmentProgressObject>();
         services.AddSingleton<ISiteTurns>(sp => new BucketSiteTurns(sp.GetRequiredService<GoogleApi>(), settings, sp.GetRequiredService<TimeProvider>()));
         return settings;
     }

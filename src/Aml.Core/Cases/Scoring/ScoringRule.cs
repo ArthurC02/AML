@@ -10,13 +10,13 @@ using static Aml.Core.SharedKernel.EvidenceGroup;
 
 namespace Aml.Core.Cases.Scoring;
 
-public enum SourceKind { OfficialList, CourtJudgment, PressRelease, AllowlistedNews }
+public enum SourceKind { OfficialList, AllowlistedNews }
 
 public sealed record ScoreItem(
-    [property: Description("項目：身分為證據群組（DATE_OF_BIRTH …），名單條件為名單類型（PEP …），網頁人物為法律階段（INDICTED …）")] string Of,
+    [property: Description("項目：身分為證據群組（DATE_OF_BIRTH …），名單條件為名單類型（PEP …），網頁人物為法律階段（INDICTED …；階段未知的非嫌疑人為名單類型）")] string Of,
     [property: Description("此項的代碼，見 /api/v1/codes；提案表不給分的項目（前提條件、無資料、否決本身的群組）為 null")] string? Code,
     [property: Description("分數，已乘來源可信度；不給分為 0")] decimal Points,
-    [property: Description("值的來源種類：OFFICIAL_LIST、COURT_JUDGMENT、PRESS_RELEASE、ALLOWLISTED_NEWS")] SourceKind Source,
+    [property: Description("值的來源種類：OFFICIAL_LIST、ALLOWLISTED_NEWS")] SourceKind Source,
     [property: Description("來源可信度（提案表），分數已乘上")] decimal Reliability,
     [property: Description("比對狀態；名單條件項為 null")] ComparisonStatus? Status = null,
     [property: Description("支持強度；名單條件項為 null")] Strength? Level = null,
@@ -36,44 +36,35 @@ public sealed record ConditionScore(
 
 public sealed record EvidenceScore(
     [property: Description("說明：分數只說明證據，判定由規則作成")] string Note,
-    [property: Description("評分規則版本")] string PolicyVersion,
-    [property: Description("評分規則的核准狀態：PROPOSED（提案，未核准）")] string Approval,
     [property: Description("身分的證據分數")] IdentityScore Identity,
     [property: Description("每一個名單條件的分數")] IReadOnlyList<ConditionScore> Conditions);
 
-public sealed record ScoringPolicy
+public static class ScoringPolicy
 {
-    public static readonly ScoringPolicy Proposed = new();
+    public const string Version = "score-proposal-0.4";
+    public const string Note = "分數完整說明這組比對的證據：每個證據群組一列，支持、不一致與無資料（0 分）都列出，並以代碼列出分數未顯示的規則註記（作成結論的規則、否決、上限與暫停）；"
+        + "身分與名單條件由規則判定，結論與理由碼見上方，分數不判定任何結果。評分權重為提案，未經核准。";
+    public const decimal Document = 40;
+    public const decimal DobDay = 25;
+    public const decimal DobMonth = 15;
+    public const decimal DobYear = 8;
+    public const decimal DobWithinTolerance = 8;
+    public const decimal Association = 15;
+    public const decimal OtherIdentifier = 5;
+    public const decimal EntityIdentifier = 40;
+    public const decimal DocumentConflict = -40;
+    public const decimal StatedDifference = -8;
+    public const decimal NativeNameConflict = -15;
+    public const decimal ConditionBasis = 100;
+    public const decimal UnmappedCategory = 40;
 
-    public const string ProposedApproval = "PROPOSED";
-
-    public string Version { get; init; } = "score-proposal-0.4";
-    public string Approval { get; init; } = ProposedApproval;
-    public decimal Document { get; init; } = 40;
-    public decimal DobDay { get; init; } = 25;
-    public decimal DobMonth { get; init; } = 15;
-    public decimal DobYear { get; init; } = 8;
-    public decimal DobWithinTolerance { get; init; } = 8;
-    public decimal AddressHouseNumber { get; init; } = 15;
-    public decimal AddressDistrict { get; init; } = 5;
-    public decimal Association { get; init; } = 15;
-    public decimal OtherIdentifier { get; init; } = 5;
-    public decimal EntityIdentifier { get; init; } = 40;
-    public decimal DocumentConflict { get; init; } = -40;
-    public decimal StatedDifference { get; init; } = -8;
-    public decimal NativeNameConflict { get; init; } = -15;
-    public decimal ConditionBasis { get; init; } = 100;
-    public decimal UnmappedCategory { get; init; } = 40;
-
-    public IReadOnlyDictionary<SourceKind, decimal> Reliability { get; init; } = new Dictionary<SourceKind, decimal>
+    public static readonly IReadOnlyDictionary<SourceKind, decimal> Reliability = new Dictionary<SourceKind, decimal>
     {
         [SourceKind.OfficialList] = 1m,
-        [SourceKind.CourtJudgment] = 1m,
-        [SourceKind.PressRelease] = 0.8m,
         [SourceKind.AllowlistedNews] = 0.6m,
     };
 
-    public IReadOnlyDictionary<LegalStage, decimal> Stage { get; init; } = new Dictionary<LegalStage, decimal>
+    public static readonly IReadOnlyDictionary<LegalStage, decimal> Stage = new Dictionary<LegalStage, decimal>
     {
         [LegalStage.Convicted] = 100,
         [LegalStage.Wanted] = 90,
@@ -86,12 +77,9 @@ public sealed record ScoringPolicy
 
 public static class ScoringRule
 {
-    private static readonly ScoringPolicy p = ScoringPolicy.Proposed;
-
     public const string DobDay = "SCORE_DOB_DAY";
     public const string DobMonth = "SCORE_DOB_MONTH";
     public const string DobYear = "SCORE_DOB_YEAR";
-    public const string Address = "SCORE_ADDRESS";
     public const string Association = "SCORE_ASSOCIATION";
     public const string OtherIdentifierAgreement = "SCORE_OTHER_IDENTIFIER";
     public const string HeldPendingValidation = "SCORE_HELD_PENDING_VALIDATION";
@@ -106,95 +94,97 @@ public static class ScoringRule
     public const string ConditionStage = "SCORE_CONDITION_STAGE";
     public const string ConditionStageUnknown = "SCORE_CONDITION_STAGE_UNKNOWN";
 
-    public const string Note = "分數完整說明這組比對的證據：每個證據群組一列，支持、不一致與無資料（0 分）都列出，並以代碼列出分數未顯示的規則註記（作成結論的規則、否決、上限與暫停）；"
-        + "身分與名單條件由規則判定，結論與理由碼見上方，分數不判定任何結果。評分權重為提案，未經核准。";
-
-    public static EvidenceScore Account(IdentityScore identity, IReadOnlyList<SourceCondition> conditions) =>
-        new(Note, p.Version, p.Approval, identity, [.. conditions.Select(Condition)]);
-
     public static SourceKind RecordSource(ProfileKey key) => key.IsOfDocument ? SourceKind.AllowlistedNews : SourceKind.OfficialList;
 
-    public static IdentityScore Identity(IdentityResult r, bool entityRecord, SourceKind record = SourceKind.OfficialList)
+    public static IdentityScore Identity(IdentityResult identity, bool entityRecord, SourceKind record = SourceKind.OfficialList)
     {
-        var e = r.Evidence;
-        var veto = r.ExcludingGateRule();
-        var items = e.Values.OrderBy(v => v.Group)
-            .Select(v => veto is not null && v.Detail == veto ? Item(v, record) with { Code = null, Points = 0m } : Item(v, record)).ToList();
+        var veto = identity.ExcludingGateRule();
+        var items = identity.Evidence.Values.OrderBy(e => e.Group)
+            .Select(e => veto is not null && e.Detail == veto ? Item(e, record) with { Code = null, Points = 0m } : Item(e, record)).ToList();
         if (veto is not null) return new(items, [veto], items.Sum(i => i.Points));
-        string[] concluding = r.IsConcluded() ? [r.ReasonCodes[0]] : [];
-        return new(items, [.. HeldHardConflict(r), .. concluding, .. Caps(r, entityRecord)], items.Sum(i => i.Points));
+        string[] concluding = identity.IsConcluded() ? [identity.ReasonCodes[0]] : [];
+        return new(items, [.. HeldHardConflict(identity), .. concluding, .. Caps(identity, entityRecord)], items.Sum(i => i.Points));
     }
 
-    private static List<string> HeldHardConflict(IdentityResult r) => r.HardConflict is null ? [] : [.. r.ReasonCodes, HeldPendingValidation];
+    private static List<string> HeldHardConflict(IdentityResult identity) => identity.HardConflict is null ? [] : [.. identity.ReasonCodes, HeldPendingValidation];
 
-    private static List<string> Caps(IdentityResult r, bool entityRecord)
+    private static List<string> Caps(IdentityResult identity, bool entityRecord)
     {
-        var e = r.Evidence;
+        var evidence = identity.Evidence;
         var applied = new List<string>();
-        bool Is(EvidenceGroup g, ComparisonStatus s) => e.GetValueOrDefault(g)?.Status == s;
+        bool Conflicts(EvidenceGroup group) => evidence.GetValueOrDefault(group)?.Status == ComparisonStatus.Conflict;
         if (entityRecord) applied.Add(CappedEntityRecord);
-        if (Is(Document, ComparisonStatus.Conflict)) applied.Add(CappedProfileConflict);
-        if (Is(EvidenceGroup.Gender, ComparisonStatus.Conflict) || Is(StatedGender, ComparisonStatus.Conflict)) applied.Add(CappedGenderConflict);
-        if (NativeNames.In(e.GetValueOrDefault(Name)) && e.GetValueOrDefault(Document)?.IsSupport != true) applied.Add(CappedNativeNameConflict);
-        if (EvidenceBuilder.NotesBirthDiffers(e)) applied.Add(CappedNotesBirthDateConflict);
-        if (r.RecordsDeathBeforeAccountOpening()) applied.Add(CappedDeathBeforeAccountOpening);
-        if (EvidenceBuilder.CalendarYearPattern(e)) applied.Add(CappedDobCalendarYearPattern);
+        if (Conflicts(Document)) applied.Add(CappedProfileConflict);
+        if (Conflicts(EvidenceGroup.Gender) || Conflicts(StatedGender)) applied.Add(CappedGenderConflict);
+        if (NativeNames.In(evidence.GetValueOrDefault(Name)) && evidence.GetValueOrDefault(Document)?.IsSupport != true) applied.Add(CappedNativeNameConflict);
+        if (evidence.GetValueOrDefault(DateOfBirth).DiffersFromTheNotes()) applied.Add(CappedNotesBirthDateConflict);
+        if (identity.RecordsDeathBeforeAccountOpening()) applied.Add(CappedDeathBeforeAccountOpening);
+        if (evidence.GetValueOrDefault(DateOfBirth).IsAYearConversionApart()) applied.Add(CappedDobCalendarYearPattern);
         return applied;
     }
 
-    private static ScoreItem Item(Evidence v, SourceKind field)
+    private static ScoreItem Item(Evidence e, SourceKind record)
     {
-        var (points, code) = Points(v);
-        var source = v.Group is StatedAge or StatedBirthDate or StatedGender or TemporalRole ? SourceKind.AllowlistedNews : field;
-        var reliability = p.Reliability[source];
-        return new(EnumCodes.Code(v.Group), code, points * reliability, source, reliability, v.Status, v.Strength, v.Direction, v.Sources);
+        var (points, code) = Points(e);
+        var source = e.Group is StatedAge or StatedBirthDate or StatedGender or TemporalRole ? SourceKind.AllowlistedNews : record;
+        var reliability = ScoringPolicy.Reliability[source];
+        return new(EnumCodes.Code(e.Group), code, points * reliability, source, reliability, e.Status, e.Strength, e.Direction, e.Sources);
     }
 
-    private static (decimal Points, string? Code) Points(Evidence v) => (v.Group, v.Direction, v.Strength) switch
+    private static (decimal Points, string? Code) Points(Evidence e) => (e.Group, e.Direction, e.Strength) switch
     {
-        (Document, Direction.Support, _) => (p.Document, ReasonCodes.UniqueIdentifierAgreement),
-        (Document, Direction.Conflict, _) => (p.DocumentConflict, ReasonCodes.DocumentIdentityConflict),
-        (DateOfBirth, Direction.Support, _) when v.AgreesWithinTolerance() => (p.DobWithinTolerance, ReasonCodes.DobAgreesWithinTolerance),
-        (DateOfBirth, Direction.Support, Strength.High) => (p.DobDay, DobDay),
-        (DateOfBirth, Direction.Support, Strength.Medium) => (p.DobMonth, DobMonth),
-        (DateOfBirth, Direction.Support, _) => (p.DobYear, DobYear),
-        (EvidenceGroup.Address, Direction.Support, >= Strength.Medium) => (p.AddressHouseNumber, Address),
-        (EvidenceGroup.Address, Direction.Support, _) => (p.AddressDistrict, Address),
-        (Employment or CompanyAssociation or Relationship, Direction.Support, _) => (p.Association, Association),
-        (OtherIdentifier, Direction.Support, _) => (p.OtherIdentifier, OtherIdentifierAgreement),
-        (EntityIdentifier, Direction.Support, _) => (p.EntityIdentifier, ReasonCodes.EntityIdentifierAgreement),
-        (StatedBirthDate, Direction.Support, >= Strength.Medium) => (p.DobMonth, ReasonCodes.NewsBirthDateAgrees),
-        (StatedBirthDate, Direction.Support, _) => (p.DobYear, ReasonCodes.NewsBirthDateAgrees),
-        (StatedAge or StatedBirthDate, Direction.Conflict, _) => (p.StatedDifference, v.Detail!),
-        (Name, _, _) when NativeNames.In(v) => (p.NativeNameConflict, ReasonCodes.NativeNameConflict),
+        (Document, Direction.Support, _) => (ScoringPolicy.Document, ReasonCodes.UniqueIdentifierAgreement),
+        (Document, Direction.Conflict, _) => (ScoringPolicy.DocumentConflict, ReasonCodes.DocumentIdentityConflict),
+        (DateOfBirth, Direction.Support, _) when e.AgreesWithinTolerance() => (ScoringPolicy.DobWithinTolerance, ReasonCodes.DobAgreesWithinTolerance),
+        (DateOfBirth, Direction.Support, Strength.High) => (ScoringPolicy.DobDay, DobDay),
+        (DateOfBirth, Direction.Support, Strength.Medium) => (ScoringPolicy.DobMonth, DobMonth),
+        (DateOfBirth, Direction.Support, _) => (ScoringPolicy.DobYear, DobYear),
+        (Employment or CompanyAssociation or Relationship, Direction.Support, _) => (ScoringPolicy.Association, Association),
+        (OtherIdentifier, Direction.Support, _) => (ScoringPolicy.OtherIdentifier, OtherIdentifierAgreement),
+        (EntityIdentifier, Direction.Support, _) => (ScoringPolicy.EntityIdentifier, ReasonCodes.EntityIdentifierAgreement),
+        (StatedBirthDate, Direction.Support, >= Strength.Medium) => (ScoringPolicy.DobMonth, ReasonCodes.NewsBirthDateAgrees),
+        (StatedBirthDate, Direction.Support, _) => (ScoringPolicy.DobYear, ReasonCodes.NewsBirthDateAgrees),
+        (StatedAge or StatedBirthDate, Direction.Conflict, _) => (ScoringPolicy.StatedDifference, e.Detail),
+        (Name, _, _) when NativeNames.In(e) => (ScoringPolicy.NativeNameConflict, ReasonCodes.NativeNameConflict),
         _ => (0m, null),
     };
 
-    public static ConditionScore Condition(SourceCondition c)
+    public static ConditionScore Condition(SourceCondition condition) => condition.Basis switch
     {
-        if (c.Basis == Cases.Conditions.ConditionBasis.DocumentReading)
-            return SourcePerson(c.LegalStage, !c.ReasonCodes.Contains(SourceConditions.DocumentPersonNotSuspect), SourceKind.AllowlistedNews) with { Type = c.Type };
-        if (c.Basis == Cases.Conditions.ConditionBasis.PageJudgment)
-            return c.Status == ConditionStatus.NotHit
-                ? new(c.Type, [new ScoreItem(EnumCodes.Code(c.Type), ConditionBasis, 0m, SourceKind.AllowlistedNews, p.Reliability[SourceKind.AllowlistedNews])], [], 0m)
-                : new(c.Type, [], [ConditionStageUnknown], 0m);
-        var (points, code) = c.Status switch
-        {
-            ConditionStatus.Hit => (p.ConditionBasis, ConditionBasis),
-            ConditionStatus.NotHit => (0m, ConditionBasis),
-            _ => (p.UnmappedCategory, c.Basis == Cases.Conditions.ConditionBasis.Unmapped ? SourceConditions.UnmappedCategory : AssessmentPolicy.SourceConditionUnknown),
-        };
-        var reliability = p.Reliability[SourceKind.OfficialList];
-        var item = new ScoreItem(EnumCodes.Code(c.Type), code, points * reliability, SourceKind.OfficialList, reliability);
-        return new(c.Type, [item], [], item.Points);
+        Cases.Conditions.ConditionBasis.DocumentReading => DocumentPerson(condition),
+        Cases.Conditions.ConditionBasis.PageJudgment => PageFirm(condition),
+        _ => ListCondition(condition),
+    };
+
+    private static ConditionScore DocumentPerson(SourceCondition condition)
+    {
+        var suspect = !condition.ReasonCodes.Contains(SourceConditions.DocumentPersonNotSuspect);
+        var stageKnown = ScoringPolicy.Stage.TryGetValue(condition.LegalStage, out var points);
+        if (suspect && !stageKnown) return StageUnknown(condition);
+        var stageOrType = stageKnown ? EnumCodes.Code(condition.LegalStage) : EnumCodes.Code(condition.Type);
+        var reliability = ScoringPolicy.Reliability[SourceKind.AllowlistedNews];
+        return OneItem(condition, new(stageOrType, ConditionStage, (suspect ? points : 0) * reliability, SourceKind.AllowlistedNews, reliability));
     }
 
-    public static ConditionScore SourcePerson(LegalStage? stage, bool suspect, SourceKind source)
+    private static ConditionScore PageFirm(SourceCondition condition) =>
+        condition.Status == ConditionStatus.NotHit
+            ? OneItem(condition, new(EnumCodes.Code(condition.Type), ConditionBasis, 0m, SourceKind.AllowlistedNews, ScoringPolicy.Reliability[SourceKind.AllowlistedNews]))
+            : StageUnknown(condition);
+
+    private static ConditionScore ListCondition(SourceCondition condition)
     {
-        if (stage is not { } s || !p.Stage.TryGetValue(s, out var points))
-            return new(ListType.AdverseMedia, [], [ConditionStageUnknown], 0);
-        var reliability = p.Reliability[source];
-        var item = new ScoreItem(EnumCodes.Code(s), ConditionStage, (suspect ? points : 0) * reliability, source, reliability);
-        return new(ListType.AdverseMedia, [item], [], item.Points);
+        var unmapped = condition.Basis == Cases.Conditions.ConditionBasis.Unmapped;
+        var (points, code) = condition.Status switch
+        {
+            ConditionStatus.Hit => (ScoringPolicy.ConditionBasis, ConditionBasis),
+            ConditionStatus.NotHit => (0m, ConditionBasis),
+            _ => (ScoringPolicy.UnmappedCategory, unmapped ? SourceConditions.UnmappedCategory : AssessmentPolicy.SourceConditionUnknown),
+        };
+        var reliability = ScoringPolicy.Reliability[SourceKind.OfficialList];
+        return OneItem(condition, new(EnumCodes.Code(condition.Type), code, points * reliability, SourceKind.OfficialList, reliability));
     }
+
+    private static ConditionScore OneItem(SourceCondition condition, ScoreItem item) => new(condition.Type, [item], [], item.Points);
+
+    private static ConditionScore StageUnknown(SourceCondition condition) => new(condition.Type, [], [ConditionStageUnknown], 0m);
 }

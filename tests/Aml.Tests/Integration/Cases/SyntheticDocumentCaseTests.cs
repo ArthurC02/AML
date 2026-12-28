@@ -45,9 +45,6 @@ public class SyntheticDocumentCaseTests
         ["stated birth date: customer NEWS_BIRTH_DATE_AGREES"] = 4,
         ["stated birth date: another person NEWS_BIRTH_DATE_DIFFERENCE"] = 4,
         ["stated birth date: another person DOCUMENT_BIRTH_DATE_WITHIN_TOLERANCE"] = 4,
-        ["what-if stated age as a birth-year field: another person NO_MATCH → NO_MATCH, DOB CONFLICT"] = 6,
-        ["what-if stated age as a birth-year field: another person REVIEW → REVIEW, DOB SUPPORT"] = 8,
-        ["what-if stated age as a birth-year field: customer REVIEW → REVIEW, DOB SUPPORT"] = 5,
     };
 
     private static readonly Dictionary<string, int> ExpectedLosses = new()

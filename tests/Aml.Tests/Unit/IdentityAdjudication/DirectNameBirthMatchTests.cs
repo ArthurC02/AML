@@ -2,6 +2,7 @@ using Aml.Core.Cases.Codes;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.DirectMatches;
+using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PartiesAndLists.NameStatistics;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
@@ -22,10 +23,8 @@ public class DirectNameBirthMatchTests
     private const string Row5 = "PARTIAL_SUPPORT_ONLY";
     private const string Row6 = "NO_NON_PREREQUISITE_SUPPORT";
     private const string GenderConflict = "GENDER_CONFLICT";
-    private const string SourceQualityDowngrade = "SOURCE_QUALITY_DOWNGRADE";
     private const string DocumentIdentityConflict = "DOCUMENT_IDENTITY_CONFLICT";
     private const string AgeDifferenceAtReport = "AGE_DIFFERENCE_AT_REPORT";
-    private const string NonPersonSubjectReview = "NON_PERSON_SUBJECT_REVIEW";
     private const string Han = "阮彥澄";
     private const string Roman = "Juan Yen-Cheng";
     private const string MatchNote = "依 TW 姓名統計，讀法 阮＋彥澄：姓氏 49,289 人，名字在前 100 名外（以 4,094 人計），估計同名同姓 43.2 人，上限 100";
@@ -98,12 +97,10 @@ public class DirectNameBirthMatchTests
     [
         ("an uncertain document", S with { Identification = NationalId },
             P with { Identifications = [NationalId with { Number = "A124556788" }], OtherIdentifiers = [new OtherIdentifier("Ref", NationalId.Number)] }, Row5, null),
-        ("contradictory Profile national IDs", S, P with { Identifications = [NationalId, NationalId with { Number = "A124556788" }] }, SourceQualityDowngrade, null),
         ("documents differ", S with { Identification = Passport }, P with { Identifications = [Passport with { Number = "P00654321" }] }, DocumentIdentityConflict, null),
         ("death before account opening", S with { AccountOpenedOn = new(2015, 3, 2) }, P with { DateOfDeath = new(2010, 6, 1) }, Row4, null),
         ("model-read Profile", S, P with { Findings = [Finding.ModelRead] }, Row4, null),
         ("legal-person customer", S with { PartyType = "法人" }, P, Row4, null),
-        ("entity record", S, P with { RecordType = "Company" }, NonPersonSubjectReview, null),
     ];
 
     public static TheoryData<string, ScreenedSubject, SourceProfile, string, string?> Pairs() => [.. Names(), .. BirthDates(), .. GenderAndNationality(), .. OtherEvidence()];
@@ -122,7 +119,7 @@ public class DirectNameBirthMatchTests
     [MemberData(nameof(Pairs))]
     public void The_rule_concludes_only_when_every_condition_holds(string pair, ScreenedSubject s, SourceProfile p, string first, string? note)
     {
-        var r = IdentityDecisionPolicy.Decide(s, p, [], TestDates.AsOf, new(matchWeight: NoThresholds));
+        var r = IdentityDecisionPolicy.Decide(s, p, [], TestDates.AsOf, IdentityRules.Weighing(NoThresholds));
         Assert.Equal((pair, Of(first), first == GenderConflict ? first : null, first), (pair, (r.Decision, r.Stage3Row), r.HardConflict, r.ReasonCodes[0]));
         Assert.All(r.ReasonCodes, c => Assert.Equal(CodeCatalog.Key(c), c));
         Assert.Equal(first == Rule ? [Rule] : [], r.ReasonCodes.Where(c => first == Rule || c == Rule));
@@ -136,7 +133,7 @@ public class DirectNameBirthMatchTests
     [InlineData("阮彥澄（70歲）", AgeDifferenceAtReport)]
     public void A_differing_value_in_the_news_blocks_the_rule(string text, string first)
     {
-        var r = IdentityDecisionPolicy.Decide(S, P, [News(text)], TestDates.AsOf, new(matchWeight: NoThresholds));
+        var r = IdentityDecisionPolicy.Decide(S, P, [News(text)], TestDates.AsOf, IdentityRules.Weighing(NoThresholds));
         Assert.Equal((Of(first), null, first), ((r.Decision, r.Stage3Row), r.HardConflict, r.ReasonCodes[0]));
         Assert.DoesNotContain(Rule, r.ReasonCodes);
     }
@@ -164,7 +161,7 @@ public class DirectNameBirthMatchTests
             Source: "test-only",
             Lines: () => ["SURNAME\t\tTane\t500", "SURNAME\t\tKereama\t20", "GIVEN\tM\tAroha\t300", "GIVEN\tM\tNiko\t10", "FULL\tM\tWiremu Tane\t50"],
             Population: 10_000,
-            GivenTable: _ => "GIVEN"),
+            GivenTable: _ => NameTable.TwoCharacterGiven),
         new NameFrequencySettings(1, 10));
 
     [Theory]
@@ -176,7 +173,7 @@ public class DirectNameBirthMatchTests
     public void A_new_country_is_one_profile_and_its_tables(string name, bool match, string note)
     {
         var (s, p) = (S with { Names = [name], Nationalities = ["AQ"] }, P with { Names = [name], Citizenship = ["AQ"] });
-        var r = IdentityDecisionPolicy.Decide(s, p, [], rules: new(NameFrequencyPolicy.Default.With(Invented)));
+        var r = IdentityDecisionPolicy.Decide(s, p, [], rules: IdentityRules.Default with { NameFrequency = NameFrequencyPolicy.Default.With(Invented) });
         Assert.Equal((match ? Match : ProbableMatch, "依 AQ 姓名統計，" + note), (r.Decision, r.Evidence[EvidenceGroup.Name].Note));
         Assert.Contains(match ? Rule : DirectNameBirthMatch.CommonName, r.ReasonCodes);
         Assert.DoesNotContain(IdentityDecisionPolicy.Decide(s, p).ReasonCodes, c => c is Rule or DirectNameBirthMatch.CommonName);

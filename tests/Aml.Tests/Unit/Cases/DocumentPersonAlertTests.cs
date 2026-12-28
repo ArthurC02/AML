@@ -90,7 +90,7 @@ public class DocumentPersonAlertTests
         Assert.Equal(int.Parse(age, System.Globalization.CultureInfo.InvariantCulture), document.Persons![0].StatedAge);
         var evidence = alert.Identity.Evidence[EvidenceGroup.StatedAge];
         Assert.Equal(code, evidence.Detail);
-        var attached = new NewsItem(new("1"), null, "詐欺案起訴", "news.example.test", on, text);
+        var attached = new NewsItem(null, "詐欺案起訴", "news.example.test", on, text);
         Assert.Equal(StatedAgeCheck.Check(Subject(), PairTexts.Items(new(Subject(), alert.Profile, [attached])))! with { Sources = null }, evidence with { Sources = null });
         Assert.Equal(DocumentId.ToString(), Assert.Single(evidence.Sources!));
         Assert.Equal(decision, alert.Identity.Decision);
@@ -113,7 +113,7 @@ public class DocumentPersonAlertTests
 
         Assert.Equal(("AGE_NOT_COMPARABLE", IdentityDecision.Review, (string?)null),
             (alert.Identity.Evidence[EvidenceGroup.StatedAge].Detail, alert.Identity.Decision, alert.Identity.HardConflict));
-        var news = DocumentCandidates.News(document, document.Persons![0]);
+        var news = DocumentCandidates.News(document);
         Assert.Equal(((PartialDate?)null, (PartialDate?)new PartialDate(2026, 11, 20)), (news.PublishedOn, news.UpdatedOn));
         var e = Assert.Single(ExplanationBuilder.Build(input, analysis).Alerts);
         Assert.Null(Assert.Single(e.Sources).PublishedOn);
@@ -156,8 +156,8 @@ public class DocumentPersonAlertTests
 
         var source = Assert.Single(e.Sources);
         Assert.Equal(("S1", DocumentId.ToString(), "news.example.test：詐欺案起訴", Url, "2026-11-20", SourceUse.LegalStage), (source.Ref, source.Id, source.Name, source.Url, source.RetrievedOn, source.UsedFor));
-        Assert.Equal(($"{DocumentId}-1", $"WEB:{DocumentId}-1", true), (e.ProfileId.Value, e.ProfileKey.ToString(), e.AttachedNews));
+        Assert.Equal(($"WEB:{DocumentId}-1", true), (e.ProfileKey.ToString(), e.AttachedNews));
         Assert.StartsWith($"收到網頁的人物 WEB:{DocumentId}-1[S1]判定為 ", e.Summary.ExternalData, StringComparison.Ordinal);
-        Assert.Equal("王大明", Assert.Single(e.NewsDigest!.People).Name);
+        Assert.Equal("王大明", Assert.Single(Assert.Single(e.NewsDigests).People).Name);
     }
 }

@@ -1,5 +1,5 @@
 {
-  "$id": "aml:AnalysisQuality:v20",
+  "$id": "aml:AnalysisQuality:v23",
   "type": [
     "object",
     "null"
@@ -45,6 +45,25 @@
       ],
       "pattern": "^-?(?:0|[1-9]\\d*)$"
     },
+    "notEvaluatedProfiles": {
+      "description": "無法評估的名單數",
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "findingCounts": {
+      "description": "資料品質 finding 依代碼計數（每個警示計一次）",
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "integer"
+        ],
+        "pattern": "^-?(?:0|[1-9]\\d*)$"
+      }
+    },
     "missingRate": {
       "description": "無資料率；沒有比對格時為 null",
       "type": [
@@ -71,25 +90,6 @@
         "null"
       ],
       "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
-    },
-    "notEvaluatedProfiles": {
-      "description": "無法評估的名單數",
-      "type": [
-        "string",
-        "integer"
-      ],
-      "pattern": "^-?(?:0|[1-9]\\d*)$"
-    },
-    "findingCounts": {
-      "description": "資料品質 finding 依代碼計數（每個警示計一次）",
-      "type": "object",
-      "additionalProperties": {
-        "type": [
-          "string",
-          "integer"
-        ],
-        "pattern": "^-?(?:0|[1-9]\\d*)$"
-      }
     }
   },
   "required": [

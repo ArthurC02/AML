@@ -9,26 +9,25 @@ public static partial class AddressCompare
 
     public static double Jaccard(string a, string b)
     {
-        var x = Tokens(a);
-        var y = Tokens(b);
-        return x.Count == 0 && y.Count == 0 ? 0 : (double)x.Intersect(y).Count() / x.Union(y).Count();
+        var (ofA, ofB) = (Tokens(a), Tokens(b));
+        return ofA.Count == 0 && ofB.Count == 0 ? 0 : (double)ofA.Intersect(ofB).Count() / ofA.Union(ofB).Count();
     }
 
     private static HashSet<string> Tokens(string text)
     {
         var tokens = new HashSet<string>();
-        foreach (Match w in Word().Matches(CjkText.HalfWidth(text))) AddWordTokens(tokens, NameComparison.NameKey(w.Value));
+        foreach (Match word in Word().Matches(text)) AddWordTokens(tokens, NameComparison.NameKey(word.Value));
         return tokens;
     }
 
-    private static void AddWordTokens(HashSet<string> tokens, string t)
+    private static void AddWordTokens(HashSet<string> tokens, string word)
     {
-        if (t.Length == 0) return;
-        if (t.Any(CjkText.IsCjk) && t.Length > 1) tokens.UnionWith(CharacterBigrams(t));
-        else tokens.Add(t);
+        if (word.Length == 0) return;
+        if (word.Length > 1 && CjkText.HasCjk(word)) tokens.UnionWith(CharacterBigrams(word));
+        else tokens.Add(word);
     }
 
-    private static IEnumerable<string> CharacterBigrams(string t) => Enumerable.Range(0, t.Length - 1).Select(i => t.Substring(i, 2));
+    private static IEnumerable<string> CharacterBigrams(string word) => Enumerable.Range(0, word.Length - 1).Select(i => word.Substring(i, 2));
 
     [GeneratedRegex(@"[\p{L}\p{N}]+")]
     private static partial Regex Word();

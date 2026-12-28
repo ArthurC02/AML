@@ -1,4 +1,5 @@
 using Aml.Hosting.PublicTextReading;
+using Aml.Platform.PublicTextReading;
 
 namespace Aml.Platform.Roles;
 
@@ -11,7 +12,7 @@ public sealed record PlatformRole(Action<WebApplicationBuilder> Compose, Action<
         null or "" => OneProcess(configuration),
         "evidence-api" => Service(EvidenceApiRole.Compose, EvidenceApiRole.Map),
         "search" => Service(SearchRole.Compose, SearchRole.Map),
-        "acquisition" => Service(AcquisitionRole.Compose, AcquisitionRole.Map),
+        "acquisition" => Service(AcquisitionRole.Compose, app => app.MapDocumentTask()),
         _ => throw new InvalidOperationException("Platform:Role must be evidence-api, search or acquisition, or unset."),
     };
 
@@ -26,12 +27,9 @@ public sealed record PlatformRole(Action<WebApplicationBuilder> Compose, Action<
         return new(OneProcessRole.Compose, OneProcessRole.Map);
     }
 
-    private static PlatformRole Service(Action<WebApplicationBuilder> compose, Action<WebApplication> map) =>
-        new(builder => compose(StoppingInTime(builder)), map);
-
-    private static WebApplicationBuilder StoppingInTime(WebApplicationBuilder builder)
+    private static PlatformRole Service(Action<WebApplicationBuilder> compose, Action<WebApplication> map) => new(builder =>
     {
         builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = StopTime);
-        return builder;
-    }
+        compose(builder);
+    }, map);
 }

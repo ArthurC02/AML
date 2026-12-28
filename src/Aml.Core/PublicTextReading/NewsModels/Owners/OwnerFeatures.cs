@@ -2,6 +2,7 @@ using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 using Aml.Core.PublicTextReading.ProcedureEvents;
+using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventAnswers;
 using static Aml.Core.PublicTextReading.NewsModels.EvidenceTerms.FeatureScales;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Owners;
@@ -10,7 +11,6 @@ internal sealed class OwnerFeatures
 {
     internal const int Width = 122;
     private const float FirstAnswered = .015f, CheckedAgain = .05f, Weak = .1f;
-    private const double Listed = EventAnswers.EventThreshold;
     private static readonly IReadOnlyList<string> Labels = EventLabels.All;
 
     private readonly EventRoster roster;
@@ -44,15 +44,10 @@ internal sealed class OwnerFeatures
     internal static SubjectOptions[] Of(EventRoster roster, IReadOnlyList<OwnerEntity> entities, IReadOnlyList<LoggedAnswer> answers)
     {
         var reading = new OwnerFeatures(roster, EventSubject.Of(entities, roster.ProfileMode, answers), answers);
-        return [.. reading.Nodes.Select(reading.Options)];
-    }
-
-    private SubjectOptions Options(EventSubject a)
-    {
-        var target = roster.ProfileMode ? a == Nodes[0] : a.Suspect && !a.People[0].Organisation;
-        if (!target) return new(a, false, []);
-        var view = View(a);
-        return new(a, true, [.. Enumerable.Range(0, Labels.Count).Select(k => Row(view, k) ?? [])]);
+        return [.. from a in reading.Nodes
+                   let target = roster.ProfileMode ? a == reading.Nodes[0] : a.Suspect && !a.People[0].Organisation
+                   let view = target ? reading.View(a) : null
+                   select new SubjectOptions(a, target, view is null ? [] : [.. Enumerable.Range(0, Labels.Count).Select(k => reading.Row(view, k) ?? [])])];
     }
 
     private OwnerView View(EventSubject a)
@@ -75,13 +70,13 @@ internal sealed class OwnerFeatures
         var orig = v.Who.Original;
         var label = new EventLabel(k);
         var kind = label.Kind;
-        var rival = v.Peers.Where(b => b.Original[k] >= Listed).ToList();
+        var rival = v.Peers.Where(b => b.Original[k] >= EventThreshold).ToList();
         float raw = orig[k];
-        var visible = raw >= Listed;
+        var visible = raw >= EventThreshold;
         if (!(visible || High[k] >= FirstAnswered || rival.Count > 0 || v.Checks.Any(q => q.Probabilities[k] >= CheckedAgain))) return null;
         return [Flag(visible), raw, .. v.Base, .. Enumerable.Range(0, Labels.Count).Select(j => Flag(j == k)),
-            Count(orig.Where((u, i) => i != k && u >= Listed).Count()), Flag(orig.Where((u, i) => i != k && u >= Listed && EventLabels.Kind(Labels[i]) == kind).Any()),
-            Count(rival.Count), Count(v.Peers.Count), High[k], Flag(label.IsCertainty), Flag(label.IsPrior), Flag(orig[EventLabels.PriorIndex] >= Listed),
+            Count(orig.Where((u, i) => i != k && u >= EventThreshold).Count()), Flag(orig.Where((u, i) => i != k && u >= EventThreshold && EventLabels.Kind(Labels[i]) == kind).Any()),
+            Count(rival.Count), Count(v.Peers.Count), High[k], Flag(label.IsCertainty), Flag(label.IsPrior), Flag(orig[EventLabels.PriorIndex] >= EventThreshold),
             .. Stats(v.Direct, k), .. Stats(v.Carried, k), .. Stats(v.Checks, k),
             .. OwnerSentenceFeatures.Of(v, k, v.Direct), .. OwnerSentenceFeatures.Of(v, k, v.Carried), .. OwnerRivalFeatures.Of(v, k, rival)];
     }
@@ -89,6 +84,6 @@ internal sealed class OwnerFeatures
     private static float[] Stats(LoggedAnswer[] qs, int k)
     {
         var p = qs.Select(z => z.Probabilities[k]).OrderDescending().ToArray();
-        return [p.FirstOrDefault(), p.ElementAtOrDefault(1), Count(p.Count(z => z >= EventAnswers.EventThresholdAsFloat)), Count(p.Count(z => z >= Weak)), (float)(1 - p.Aggregate(1d, (a, b) => a * (1 - b)))];
+        return [p.FirstOrDefault(), p.ElementAtOrDefault(1), Count(p.Count(z => z >= EventThresholdAsFloat)), Count(p.Count(z => z >= Weak)), (float)(1 - p.Aggregate(1d, (a, b) => a * (1 - b)))];
     }
 }

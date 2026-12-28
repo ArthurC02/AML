@@ -188,5 +188,5 @@ public class BirthDateRuleTests
     [InlineData("1990-05", "1990-05-03", false)]
     [InlineData("1990-05-01", "1990-05", false)]
     public void Before_holds_only_when_every_date_one_can_be_precedes_every_date_the_other_can(string one, string other, bool before) =>
-        Assert.Equal(before, RealDates.Before(Date(one)!.Value, Date(other)!.Value));
+        Assert.Equal(before, Date(one)!.Value.IsBefore(Date(other)!.Value));
 }

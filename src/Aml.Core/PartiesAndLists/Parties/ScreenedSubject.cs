@@ -1,11 +1,11 @@
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
+using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.Normalization.Identifications;
-using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PartiesAndLists.Parties;
 
-public sealed partial record ScreenedSubject(
+public sealed record ScreenedSubject(
     SubjectRole Role,
     string? Relationship,
     IReadOnlyList<string> Names,
@@ -14,7 +14,7 @@ public sealed partial record ScreenedSubject(
     IReadOnlyList<string> Nationalities,
     PartyIdentification? Identification,
     string? ReferenceNumber,
-    FieldValue? TaxId,
+    string? TaxId,
     string? Occupation,
     IReadOnlyList<Address> Addresses,
     IReadOnlyList<Finding> Findings,
@@ -32,15 +32,13 @@ public sealed partial record ScreenedSubject(
     private static readonly HashSet<string> LegalAllowedLatinWords =
         ["private", "public", "domestic", "foreign", "local", "resident", "customer", "client", "account", "kyc", "a", "an", "the"];
 
+    internal StatedCountries StatedNationalities => new(Nationalities, Findings, FieldLabels.Nationality);
+
     public bool IsEntity => IsEntityType(PartyType);
 
-    internal bool IsVessel => PartyType is { } t && TypeWords.VesselTypes.Contains(TextFolding.Nfkc(t).Trim());
-
-    public IReadOnlyList<string> Aliases { get; init; } = [];
+    internal bool IsVessel => PartyType is { } t && TypeWords.IsVessel(t);
 
     public string? Title { get; init; }
-
-    public string? BirthPlace { get; init; }
 
     public PartialDate? AccountOpenedOn { get; init; }
 

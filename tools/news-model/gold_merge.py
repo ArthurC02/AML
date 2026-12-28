@@ -61,7 +61,7 @@ def _build_gold(lab, identical):
     return cz, mentions, gold
 
 
-def _resolve_fragment(k, doc, raw, mentions, cz):  # noqa: PLR0913
+def _resolve_fragment(k, doc, raw, mentions, cz):
     name = next(
         (
             raw[i : i + n]
@@ -75,7 +75,7 @@ def _resolve_fragment(k, doc, raw, mentions, cz):  # noqa: PLR0913
     return owners.pop() if len(owners) == 1 else k
 
 
-def _score_doc(doc, mode, path, pred, per):  # noqa: PLR0913
+def _score_doc(doc, mode, path, pred, per):
     with open(path[doc], encoding="utf-8-sig") as f:
         lab = json.load(f)
     cz, mentions, gold = _build_gold(lab, "identically" in mode)

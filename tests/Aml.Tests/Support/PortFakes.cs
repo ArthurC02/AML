@@ -11,9 +11,7 @@ public sealed class FakeCaseInputFiles(Func<IReadOnlyDictionary<string, string>,
 
     public CaseInput Read(IReadOnlyDictionary<string, string> files) => read(files);
 
-    public CaseInput Read(IReadOnlyDictionary<string, byte[]> files) => read(files.ToDictionary(f => f.Key, f => Text(f.Value)));
-
-    public string Text(byte[] file) => System.Text.Encoding.UTF8.GetString(file);
+    public CaseInput Read(IReadOnlyDictionary<string, byte[]> files) => read(files.ToDictionary(f => f.Key, f => System.Text.Encoding.UTF8.GetString(f.Value)));
 
     public void RequireFilesOfTableRows(CaseInput input, IEnumerable<string> requestFileNames) { }
 }
@@ -24,9 +22,9 @@ public sealed class FakeProfileExports(Func<string, SourceProfile> read) : IProf
 
     public SourceProfile Read(string export) => read(export);
 
-    public string ExportText(string content) => content;
+    public ProfileKey? KeyIfReadable(string export) => read(export).ProfileKey;
 
-    public bool IsUnreadable(Exception e) => false;
+    public string ExportText(string content) => content;
 }
 
 public sealed class FakeWebPages(Func<Uri, CancellationToken, Task<PageFetch>> fetch) : IWebPages

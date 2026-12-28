@@ -19,21 +19,10 @@ internal static class LargeBoilerplate
     {
         var paragraphs = MainContainer.Paragraphs(body, counts);
         if (paragraphs.Count == 0) return null;
-        var headed = WithAncestors(body.QuerySelectorAll("main,h1"));
+        var headed = new HashSet<IElement>();
+        foreach (var e in body.QuerySelectorAll("main,h1")) headed.UnionWith(e.GetInclusiveAncestors().OfType<IElement>().TakeWhile(a => !headed.Contains(a)));
         var page = counts[body].Visible;
         return body.QuerySelectorAll("*").FirstOrDefault(e => !Boilerplate.Small(e, counts, page) && Boilerplate.IsOthersText(e) && !headed.Contains(e)
             && !(e.Contains(paragraphs[0]) && e.Contains(paragraphs[^1])));
-    }
-
-    private static HashSet<IElement> WithAncestors(IEnumerable<IElement> elements)
-    {
-        var all = new HashSet<IElement>();
-        foreach (var e in elements) AddUp(all, e);
-        return all;
-    }
-
-    private static void AddUp(HashSet<IElement> all, IElement element)
-    {
-        for (var at = element; at is not null && all.Add(at); at = at.ParentElement) { }
     }
 }

@@ -1,4 +1,3 @@
-using System.Text;
 using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.SharedKernel.Normalization;
@@ -12,24 +11,18 @@ public static class CjkText
 
     public static string[] Sentences(string text) => text.Split(SentenceEnds);
 
-    public static bool IsCjk(char c) => TextCharacters.IsCjk(c);
-
-    public static bool HasCjk(string s) => s.Any(IsCjk);
-
-    public static bool IsHanIdeograph(Rune r) => TextCharacters.IsHanIdeograph(r);
+    public static bool HasCjk(string s) => s.Any(TextCharacters.IsCjk);
 
     public static string MaskedForm(string name) =>
-        name.Any(IsCjk) && name.Any(TextCharacters.IsMaskedFormMask) && name.All(c => IsCjk(c) || TextCharacters.IsMaskedFormMask(c))
+        HasCjk(name) && name.Any(TextCharacters.IsMaskedFormMask) && name.All(c => TextCharacters.IsCjk(c) || TextCharacters.IsMaskedFormMask(c))
             ? string.Concat(name.Select(c => TextCharacters.IsMaskedFormMask(c) ? TextCharacters.MaskedFormMask : c)) : name;
 
     public static bool IsMasked(string name) =>
         name.Contains(TextCharacters.WordMask, StringComparison.Ordinal)
-        || (name.Any(IsCjk) && name.Any(TextCharacters.IsHiddenNameMask) && name.All(c => IsCjk(c) || TextCharacters.IsHiddenNameMask(c)));
+        || (HasCjk(name) && name.Any(TextCharacters.IsHiddenNameMask) && name.All(c => TextCharacters.IsCjk(c) || TextCharacters.IsHiddenNameMask(c)));
 
     public static string Mask(string value) =>
         value.Length <= MaskKeptPrefix + MaskKeptSuffix
             ? new string('*', value.Length)
             : value[..MaskKeptPrefix] + new string('*', value.Length - MaskKeptPrefix - MaskKeptSuffix) + value[^MaskKeptSuffix..];
-
-    public static string HalfWidth(string s) => TextFolding.HalfWidthDigits(s);
 }

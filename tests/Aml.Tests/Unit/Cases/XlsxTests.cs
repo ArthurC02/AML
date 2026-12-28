@@ -6,9 +6,26 @@ using static Aml.Tests.XlsxSheets;
 
 namespace Aml.Tests.Unit.Cases;
 
-[Unit(typeof(Xlsx), typeof(XlsxReportSink))]
+[Unit(typeof(XlsxReportSink))]
 public class XlsxTests
 {
+    private static byte[] Written(params ReportTable[] tables)
+    {
+        using var output = new MemoryStream();
+        new XlsxReportSink().Emit(new CaseReport(tables, DateTimeOffset.UnixEpoch), output);
+        return output.ToArray();
+    }
+
+    private static ReportTable Table(string name, string[] headers, params object?[][] rows) =>
+        new(name, [.. headers.Select(h => new ReportColumn(h, "f", "m"))]) { Rows = rows };
+
+    private static XElement FirstWorksheet(byte[] workbook)
+    {
+        using var zip = new ZipArchive(new MemoryStream(workbook), ZipArchiveMode.Read);
+        using var sheet = zip.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+        return XDocument.Load(sheet).Root!;
+    }
+
     [Fact]
     public void The_sink_is_named_xlsx_and_answers_with_the_spreadsheet_media_type_and_extension() =>
         Assert.Equal(("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"),
@@ -17,34 +34,21 @@ public class XlsxTests
     [Fact]
     public void The_sink_writes_each_table_as_a_sheet_in_the_report_order_with_its_headers_and_rows()
     {
-        var report = new CaseReport(
-        [
-            new ReportTable(new("b", [new("h1", "f1", "m1"), new("h2", "f2", "m2", Identifying: true)]), [["x", 2.5]]),
-            new ReportTable(new("a", [new("only", "f", "m")]), []),
-        ], DateTimeOffset.UnixEpoch);
-        using var emitted = new MemoryStream();
-        new XlsxReportSink().Emit(report, emitted);
-        using var written = new MemoryStream();
-        Xlsx.Write(written, [new Sheet("b", ["h1", "h2"], [["x", 2.5]]), new Sheet("a", ["only"], [])], DateTimeOffset.UnixEpoch);
+        var sheets = Read(Written(Table("b", ["h1", "h2"], ["x", 2.5], [new CodedText("高（HIGH）", []), "y"]), Table("a", ["only"])));
 
-        var sheets = Read(emitted.ToArray());
         Assert.Equal(["b", "a"], sheets.Select(s => s.Name));
-        Assert.Equal<string?[]>([["h1", "h2"], ["x", "2.5"]], sheets[0].Rows);
+        Assert.Equal<string?[]>([["h1", "h2"], ["x", "2.5"], ["高（HIGH）", "y"]], sheets[0].Rows);
         Assert.Equal<string?[]>([["only"]], sheets[1].Rows);
-        Assert.Equal(written.ToArray(), emitted.ToArray());
     }
 
     [Fact]
     public void Text_is_never_a_formula_and_is_cut_to_what_a_cell_holds()
     {
         const string formula = "=HYPERLINK(\"http://example.invalid\",\"x\")";
-        using var output = new MemoryStream();
-        Xlsx.Write(output, [new Sheet("s", ["a", "b"], [[formula, "0012\u0001"]])], DateTimeOffset.UnixEpoch);
-        using var zip = new ZipArchive(new MemoryStream(output.ToArray()), ZipArchiveMode.Read);
-        using var sheet = zip.GetEntry("xl/worksheets/sheet1.xml")!.Open();
-        var cells = XDocument.Load(sheet).Descendants(Main + "c").Skip(2).ToList();
+        var worksheet = FirstWorksheet(Written(Table("s", ["a", "b"], [formula, "0012\u0001"])));
+        var cells = worksheet.Descendants(Main + "c").Skip(2).ToList();
 
-        Assert.Empty(XDocument.Load(zip.GetEntry("xl/worksheets/sheet1.xml")!.Open()).Descendants(Main + "f"));
+        Assert.Empty(worksheet.Descendants(Main + "f"));
         Assert.All(cells, c => Assert.Equal(("inlineStr", "3"), ((string?)c.Attribute("t"), (string?)c.Attribute("s"))));
         Assert.Equal([formula, "0012"], cells.Select(c => c.Value));
 
@@ -52,37 +56,22 @@ public class XlsxTests
         Assert.Equal(InlineString.MaxCellText - 1, cut.Length);
         Assert.EndsWith("x" + InlineString.CutNote, cut, StringComparison.Ordinal);
         Assert.Equal("ok", InlineString.CellText("ok"));
-        SheetNamesExcelRefusesAreRefused();
-        TextThatLooksLikeAnEscapeIsEscaped();
 
-        var worksheet = XDocument.Load(zip.GetEntry("xl/worksheets/sheet1.xml")!.Open()).Root!;
         Assert.Equal(["dimension", "sheetViews", "cols", "sheetData", "autoFilter", "ignoredErrors"], worksheet.Elements().Select(e => e.Name.LocalName));
         Assert.Single(worksheet.Descendants(Main + "ignoredError"), e => (string?)e.Attribute("numberStoredAsText") == "1");
     }
 
-    private static void SheetNamesExcelRefusesAreRefused()
-    {
-        Assert.Throws<ArgumentException>(() => Xlsx.Write(Stream.Null, [new Sheet("a/b", [], [])], DateTimeOffset.UnixEpoch));
-        foreach (var bad in new[] { new string('s', 32), "'a", "a'", "history", "" })
-            Assert.Throws<ArgumentException>(() => Xlsx.Write(Stream.Null, [new Sheet(bad, [], [])], DateTimeOffset.UnixEpoch));
-        Assert.Throws<ArgumentException>(() => Xlsx.Write(Stream.Null, [new Sheet("A", [], []), new Sheet("a", [], [])], DateTimeOffset.UnixEpoch));
-    }
-
-    private static void TextThatLooksLikeAnEscapeIsEscaped()
+    [Fact]
+    public void Text_that_looks_like_an_escape_is_escaped()
     {
         Assert.Equal("_x005F_x0041_ and _x005F_x005F_ but _x12_", InlineString.Escaped("_x0041_ and _x005F_ but _x12_"));
-        using var escaped = new MemoryStream();
-        Xlsx.Write(escaped, [new Sheet("s", ["_x0041_"], [["a_x0041_"]])], DateTimeOffset.UnixEpoch);
-        Assert.Equal(["_x005F_x0041_", "a_x005F_x0041_"], Read(escaped.ToArray())[0].Rows.Select(r => r[0]));
+        Assert.Equal(["_x005F_x0041_", "a_x005F_x0041_"], Read(Written(Table("s", ["_x0041_"], ["a_x0041_"])))[0].Rows.Select(r => r[0]));
     }
 
     [Fact]
     public void Times_are_utc_dates_and_numbers_are_numbers()
     {
-        using var output = new MemoryStream();
-        Xlsx.Write(output, [new Sheet("s", ["t", "n"], [[new DateTimeOffset(2026, 11, 7, 8, 0, 0, TimeSpan.FromHours(8)), 0.25]])], DateTimeOffset.UnixEpoch);
-        using var zip = new ZipArchive(new MemoryStream(output.ToArray()), ZipArchiveMode.Read);
-        var cells = XDocument.Load(zip.GetEntry("xl/worksheets/sheet1.xml")!.Open()).Descendants(Main + "c").Skip(2).ToList();
+        var cells = FirstWorksheet(Written(Table("s", ["t", "n"], [new DateTimeOffset(2026, 11, 7, 8, 0, 0, TimeSpan.FromHours(8)), 0.25]))).Descendants(Main + "c").Skip(2).ToList();
 
         Assert.Equal([("2", new DateTime(2026, 11, 7, 0, 0, 0).ToOADate().ToString("R", System.Globalization.CultureInfo.InvariantCulture)), (null, "0.25")],
             cells.Select(c => ((string?)c.Attribute("s"), c.Value)));

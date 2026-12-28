@@ -26,7 +26,7 @@ public sealed class SearchRunStateTests : SearchJobTestBase
         Assert.Equal((SearchRunStatus.Failed, "EXCEPTION:HttpRequestException", T0), (failed.Status, failed.Problem, failed.CompletedAt));
 
         down = false;
-        Assert.Equal(1, await Batches(_clock).RerunAsync(run.BatchId, Ct));
+        Assert.Equal(1, await _jobs.RerunAsync(run.BatchId, _clock.GetUtcNow(), Ct));
         var requeued = await StoredAsync(run);
         Assert.Equal((SearchRunStatus.Queued, (string?)null, (DateTimeOffset?)null), (requeued.Status, requeued.Problem, requeued.CompletedAt));
         var done = await RunUntilSettledAsync(worker, run);
@@ -45,7 +45,7 @@ public sealed class SearchRunStateTests : SearchJobTestBase
         var failed = await StoredAsync(run);
         Assert.Equal((SearchRunStatus.Failed, "EXCEPTION:InvalidDataException", true), (failed.Status, failed.Problem, failed.SearchedAt is not null));
 
-        Assert.Equal(1, await Batches(_clock).RerunAsync(run.BatchId, Ct));
+        Assert.Equal(1, await _jobs.RerunAsync(run.BatchId, _clock.GetUtcNow(), Ct));
         var waiting = await StoredAsync(run);
         Assert.Equal((SearchRunStatus.Waiting, (string?)null, (DateTimeOffset?)null), (waiting.Status, waiting.Problem, waiting.CompletedAt));
         var done = await RunUntilSettledAsync(Worker(Finding(Page), maxAttempts: 1), run);
@@ -74,7 +74,7 @@ public sealed class SearchRunStateTests : SearchJobTestBase
     {
         var run = (await Finding().SubmitAsync(await CaseAsync(), Ct))!;
 
-        Assert.Equal(1, await Worker(Job(new((IWebSearch?)null))).RunOnceAsync(Ct));
+        Assert.Equal(1, await new JobDispatcher(_jobs, new BatchOptions(), _clock, _documents.Fetcher).RunOnceAsync(Ct));
 
         var failed = await StoredAsync(run);
         Assert.Equal((SearchRunStatus.Failed, "JOB_NOT_ON_THIS_HOST"), (failed.Status, failed.Problem));

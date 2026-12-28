@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using Aml.Contracts.Json;
 using Aml.Core.Cases;
@@ -13,37 +12,19 @@ internal sealed class AnalysisRows(AnalysisRecord analysis)
 {
     private readonly string caseId = analysis.CaseId.ToString();
     private readonly int revision = analysis.Revision;
-    private readonly List<(int Number, AlertResult Alert)> alerts = [.. analysis.Result.Alerts.Select((h, i) => (i + 1, h))];
+    private readonly List<(int Number, AlertResult Alert)> alerts = [.. analysis.Result.Alerts.Select((alert, i) => (i + 1, alert))];
 
-    public object Lineage(AnalysisLineage l) => new
+    public object Quality(AnalysisQuality quality) => new
     {
         caseId,
         revision,
-        schemaVersion = l.SchemaVersion,
-        sourcePolicyVersion = l.SourcePolicyVersion,
-        codeCatalogVersion = l.CodeCatalogVersion,
-        appVersion = l.AppVersion,
-        asOf = l.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-        inputFilesJson = JsonSerializer.Serialize(l.InputFiles, AmlJson.Options),
-        profilesJson = JsonSerializer.Serialize(l.Profiles, AmlJson.Options),
-        newsModelVersion = l.NewsModelVersion,
-        documentsJson = l.Documents is null ? null : JsonSerializer.Serialize(l.Documents, AmlJson.Options),
-        nameFrequencyJson = JsonSerializer.Serialize(l.NameFrequency, AmlJson.Options),
-        matchWeightParameters = l.MatchWeightParameters,
-        scorePolicyVersion = l.ScorePolicyVersion,
-    };
-
-    public object Quality(AnalysisQuality q) => new
-    {
-        caseId,
-        revision,
-        alerts = q.Alerts,
-        comparisonCells = q.ComparisonCells,
-        missingCells = q.MissingCells,
-        uncertainCells = q.UncertainCells,
-        conflictCells = q.ConflictCells,
-        notEvaluated = q.NotEvaluatedProfiles,
-        findingsJson = JsonSerializer.Serialize(q.FindingCounts, AmlJson.Options),
+        alerts = quality.Alerts,
+        comparisonCells = quality.ComparisonCells,
+        missingCells = quality.MissingCells,
+        uncertainCells = quality.UncertainCells,
+        conflictCells = quality.ConflictCells,
+        notEvaluated = quality.NotEvaluatedProfiles,
+        findingsJson = JsonSerializer.Serialize(quality.FindingCounts, AmlJson.Options),
     };
 
     public List<object> Alerts() => [.. alerts.Select(x => Alert(x.Number, x.Alert))];

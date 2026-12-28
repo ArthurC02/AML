@@ -46,21 +46,23 @@ internal sealed class DocumentStream(HashSet<string> asked, Func<string, string,
 
     private (bool Ended, SettledDocument? Document) Line(string? text)
     {
-        using var line = ParsedLine(text);
-        var root = line.RootElement;
-        PlatformAnswer.RequireSchemaVersion(root, DocumentResponse.CurrentSchemaVersion);
-        if (root.TryGetProperty("end", out _))
+        using var line = PlatformCall.Json(text ?? throw new PlatformUnavailableException("The platform's answer ended before its last line."));
+        if (Holds(line, "end"))
         {
-            RequireEnd(DocumentShape.Strict<DocumentsEnd>(line, PlatformDocuments.GetDocuments, "end"));
+            RequireEnd(PlatformAnswer.Read<DocumentsEnd>(line, Operation));
             return (true, null);
         }
-        if (root.TryGetProperty("waiting", out _))
+        if (Holds(line, "waiting"))
         {
-            RequireHeartbeat(DocumentShape.Strict<DocumentsWaiting>(line, PlatformDocuments.GetDocuments, "waiting"));
+            RequireHeartbeat(PlatformAnswer.Read<DocumentsWaiting>(line, Operation));
             return (false, null);
         }
-        return (false, Settled(line));
+        return (false, Settled(PlatformAnswer.Read<DocumentLine>(line, Operation)));
     }
+
+    private static readonly PlatformOperation Operation = new(PlatformDocuments.GetDocuments, DocumentResponse.CurrentSchemaVersion);
+
+    private static bool Holds(JsonDocument line, string property) => line.RootElement.ValueKind == JsonValueKind.Object && line.RootElement.TryGetProperty(property, out _);
 
     private void RequireEnd(DocumentsEnd end)
     {
@@ -76,31 +78,12 @@ internal sealed class DocumentStream(HashSet<string> asked, Func<string, string,
             throw new InvalidDataException("The platform's heartbeat names a document not asked for or already answered.");
     }
 
-    private SettledDocument Settled(JsonDocument line)
+    private SettledDocument Settled(DocumentLine line)
     {
-        var root = line.RootElement;
-        if (!root.TryGetProperty("documentId", out var id) || id.ValueKind != JsonValueKind.String) throw DocumentShape.Lacks("documentId");
-        var documentId = id.GetString()!;
-        if (!asked.Contains(documentId)) throw new InvalidDataException("The platform answered with another document than the one asked for.");
-        if (!yielded.Add(documentId)) throw new InvalidDataException("The platform answered a document twice.");
-        var asId = DocumentId.Parse(documentId);
-        if (!root.TryGetProperty("document", out var document)) throw DocumentShape.Lacks("document");
-        if (document.ValueKind != JsonValueKind.Null) DocumentShape.Shape(document, asId, DocumentShape.Missing);
-        var read = DocumentShape.Strict<DocumentLine>(line, PlatformDocuments.GetDocuments, "document");
-        if (read.Document is { Status: DocumentStatus.Pending }) throw new InvalidDataException("The platform answered a document still PENDING as settled.");
-        return new(asId, read.Document is { } settled ? DocumentAnswers.Checked(settled, asId, knownCode) : null);
-    }
-
-    private static JsonDocument ParsedLine(string? text)
-    {
-        if (text is null) throw new PlatformUnavailableException("The platform's answer ended before its last line.");
-        try
-        {
-            return JsonDocument.Parse(text);
-        }
-        catch (JsonException e)
-        {
-            throw new PlatformUnavailableException("Something other than the platform answered: a line of the answer does not parse as JSON.", e);
-        }
+        if (!asked.Contains(line.DocumentId)) throw new InvalidDataException("The platform answered with another document than the one asked for.");
+        if (!yielded.Add(line.DocumentId)) throw new InvalidDataException("The platform answered a document twice.");
+        if (line.Document is { Status: DocumentStatus.Pending }) throw new InvalidDataException("The platform answered a document still PENDING as settled.");
+        var documentId = DocumentId.Parse(line.DocumentId);
+        return new(documentId, line.Document is { } document ? DocumentAnswers.Checked(document, documentId, knownCode) : null);
     }
 }

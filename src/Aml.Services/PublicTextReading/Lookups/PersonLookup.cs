@@ -19,7 +19,7 @@ public sealed class PersonLookup(IPersonIndex index, IDocumentStore store, TimeP
         var documents = found.Documents.Where(p => sought.From?.IsPast(p) != true).OrderBy(p => p.ToString(), StringComparer.Ordinal).ToList();
         var answer = new Answer(sought, keys, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
         foreach (var part in documents.Take(MaxDocuments).Chunk(DocumentReceiver.DocumentsPerRead).TakeWhile(_ => answer.Next is null))
-            answer.Add(part, await ReadAsync(part, ct).ConfigureAwait(false));
+            answer.Add(part, await store.GetAllAsync(part, ct).ConfigureAwait(false));
         var next = answer.Next ?? (documents.Count > MaxDocuments ? new LookupPosition(documents[MaxDocuments]) : null);
         var judgments = sought.Sources.Contains(DocumentSource.Judgment);
         (LookupIncompleteness Cause, bool Holds)[] causes =
@@ -31,9 +31,6 @@ public sealed class PersonLookup(IPersonIndex index, IDocumentStore store, TimeP
         return new(answer.Persons, answer.LeftOut, [.. causes.Where(c => c.Holds).Select(c => c.Cause)], new(found.ReadAt, judgments ? found.Judgments : null), next);
     }
 
-    private async Task<Dictionary<DocumentId, DocumentRecord>> ReadAsync(DocumentId[] documents, CancellationToken ct) =>
-        (await store.GetAllAsync(documents, ct).ConfigureAwait(false)).Select(p => p.Record).Where(p => p.Status == DocumentStatus.Read).ToDictionary(p => p.DocumentId);
-
     private sealed class Answer(PersonsSought sought, HashSet<string> keys, DateOnly today)
     {
         public List<LookedUpPerson> Persons { get; } = [];
@@ -44,25 +41,22 @@ public sealed class PersonLookup(IPersonIndex index, IDocumentStore store, TimeP
 
         public LookupPosition? Next { get; private set; }
 
-        public void Add(IEnumerable<DocumentId> documents, Dictionary<DocumentId, DocumentRecord> read)
+        public void Add(IReadOnlyList<DocumentId> part, IReadOnlyList<DocumentUnderJob> stored)
         {
-            foreach (var document in documents.TakeWhile(_ => Next is null).Select(id => read.GetValueOrDefault(id))) Add(document);
-        }
-
-        private void Add(DocumentRecord? document)
-        {
-            NotRead |= document is null;
-            var passed = document is null ? 0 : sought.From?.PassedOf(document) ?? 0;
-            var persons = (document?.Persons ?? []).Select((person, before) => (Person: person, Before: before)).Skip(passed)
-                .Where(p => PersonKeys.Of(p.Person.UnmaskedNames()).Any(keys.Contains));
-            foreach (var (person, before) in persons.TakeWhile(_ => Next is null)) Add(document!, person, before);
-        }
-
-        private void Add(DocumentRecord document, DocumentPerson person, int before)
-        {
-            if (StatedBirthYears.LeaveOut(new(document, person), sought.BirthYear, today)) LeftOut++;
-            else if (Persons.Count == sought.PageSize) Next = LookupPosition.In(document, before);
-            else Persons.Add(new(document with { Text = null, Persons = null, OtherEvents = null, Model = null }, person));
+            var read = stored.Select(s => s.Record).Where(d => d.Status == DocumentStatus.Read).ToDictionary(d => d.DocumentId);
+            foreach (var document in part.Where(read.ContainsKey).Select(id => read[id]).TakeWhile(_ => Next is null))
+            {
+                var named = (document.Persons ?? []).Select((person, before) => (Person: person, Before: before)).Skip(sought.From?.PassedOf(document) ?? 0)
+                    .Where(p => PersonKeys.Of(p.Person.UnmaskedNames()).Any(keys.Contains))
+                    .ToLookup(p => StatedBirthYears.LeaveOut(new(document, p.Person), sought.BirthYear, today));
+                var returned = named[false].ToList();
+                var room = sought.PageSize - Persons.Count;
+                Next = returned.Count > room ? LookupPosition.In(document, returned[room].Before) : null;
+                LeftOut += named[true].Count(p => Next is null || p.Before < returned[room].Before);
+                var facts = document with { Text = null, Persons = null, OtherEvents = null, Model = null };
+                Persons.AddRange(returned.Take(room).Select(p => new LookedUpPerson(facts, p.Person)));
+            }
+            NotRead |= part.TakeWhile(id => id != Next?.DocumentId).Any(id => !read.ContainsKey(id));
         }
     }
 }

@@ -2,7 +2,6 @@ using Aml.Core.Cases;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.PartiesAndLists.Parties;
-using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.Lookups;
 using Aml.Core.PublicTextReading.Documents;
@@ -79,9 +78,8 @@ public class LookupNarrowingSweepTests
 
     private static Checked Compare(DocumentRecord document, DocumentPerson person, bool everyField)
     {
-        var (profile, news) = (DocumentCandidates.Profile(person), DocumentCandidates.News(document, person));
-        var read = NewsStated.Read(news.Text, profile.Names);
-        bool Concludes(PartialDate birth, DateOnly on) => IdentityDecisionPolicy.Decide(new(Customer(birth, everyField), profile, [news], on), [read])
+        var (profile, news) = (DocumentCandidates.Profile(person), DocumentCandidates.News(document));
+        bool Concludes(PartialDate birth, DateOnly on) => IdentityDecisionPolicy.Decide(new ScreenedPair(Customer(birth, everyField), profile, [news], on))
             is { Decision: IdentityDecision.NoMatch, HardConflict: ReasonCodes.StatedDobConflict };
         var analysed = Analysed(document);
         var stated = analysed.Select(on => StatedBirthYears.Of(document, person, on)).ToList();

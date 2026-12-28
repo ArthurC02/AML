@@ -8,6 +8,7 @@ using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Cases.Intake;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
+using Aml.Services.Search;
 
 namespace Aml.Api.Cases;
 
@@ -51,9 +52,9 @@ internal static class CasesConfiguration
         services.AddSingleton<IJobOwner>(sp => sp.GetRequiredService<JudgmentLookupStore>());
 
         AddJob<CaseAnalysisJob>(services);
-        AddJob<CaseSearchJob>(services);
         AddJob<CaseDocumentsService>(services);
-        AddJob<CaseLookupJob>(services);
+        if (services.Any(s => s.ServiceType == typeof(SearchService))) AddJob<CaseSearchJob>(services);
+        if (services.Any(s => s.ServiceType == typeof(IJudgmentLookup))) AddJob<CaseLookupJob>(services);
     }
 
     private static void AddJob<T>(IServiceCollection services) where T : class, IJobHandler

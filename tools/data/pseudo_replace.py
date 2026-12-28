@@ -71,7 +71,7 @@ class Replacer:
         return STR.sub(lit, t)
 
 
-def _fix_sentence(eo, en, orig, pseudo, c):  # noqa: PLR0913
+def _fix_sentence(eo, en, orig, pseudo, c):
     s = eo.get("sentence")
     if not (isinstance(s, str) and s and s in orig):
         return False
@@ -93,7 +93,7 @@ def _fix_sentence(eo, en, orig, pseudo, c):  # noqa: PLR0913
     return ch
 
 
-def _fix_also(eo, en, orig, pseudo, c):  # noqa: PLR0913
+def _fix_also(eo, en, orig, pseudo, c):
     if not isinstance(eo.get("also"), list):
         return False
     ch = False
@@ -108,7 +108,7 @@ def _fix_also(eo, en, orig, pseudo, c):  # noqa: PLR0913
     return ch
 
 
-def fix_events(t, r, raw, rep, c):  # noqa: PLR0913
+def fix_events(t, r, raw, rep, c):
     try:
         o, n = json.loads(t), json.loads(r)
     except ValueError:

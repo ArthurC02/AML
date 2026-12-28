@@ -4,7 +4,7 @@ using static Aml.Core.PublicTextReading.NewsModels.EvidenceTerms.FeatureScales;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Participants.Occurrences;
 
-internal sealed record OccurrenceRow(float[] Features, int Centre, int Person, int Midpoint)
+internal sealed record OccurrenceRow(float[] Features, int CentreToken, int PersonToken, int MidpointToken)
 {
     internal const int Width = 117, Probability = 0, GroupSentence = 15, JointCue = 63, SameClause = 71;
     private const float Logit = 9f, Smoothing = .00001f;
@@ -21,7 +21,7 @@ internal sealed record OccurrenceRow(float[] Features, int Centre, int Person, i
         var x = new List<float>(Width) { prob, Math.Clamp(MathF.Log((prob + Smoothing) / (1 - prob + Smoothing)), -Logit, Logit) / Logit };
         x.AddRange(sentence.Base[a]);
         x.AddRange(CueFeatures(sentence, place, nearest));
-        x.AddRange(Enumerable.Range(0, OccurrenceSentence.Labels).Select(h => Flag(place.Label == h)));
+        x.AddRange(Enumerable.Range(0, EventLabels.WithoutLast).Select(h => Flag(place.Label == h)));
         x.AddRange(PlaceFeatures(sentence, place));
         x.AddRange(RivalFeatures(sentence, place, nearest));
         x.AddRange(WordPath.Of(sentence.Words, place.Anchor, a));

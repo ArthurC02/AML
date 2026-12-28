@@ -37,26 +37,21 @@ internal static class AttributionChecks
 
     internal static void CheckAttribution(EventRoster roster, List<ListedEvents> listed, Func<string, string, bool> fits)
     {
-        var judgment = roster.Judgment;
-        var suspects = roster.Questions.Zip(roster.Answers).Where(row => roster.IsSuspect(row.First.Entity));
-        foreach (var rows in suspects.GroupBy(row => row.First.Entity))
-            CheckPerson(new Attribution(listed[rows.Key], [.. rows], fits), roster.Entities, judgment);
+        var (entities, judgment) = (roster.Entities, roster.Judgment);
+        var suspects = roster.Questions.Zip(roster.Answers).Where(row => entities[row.First.Entity].IsSuspect).GroupBy(row => row.First.Entity);
+        foreach (var rows in suspects)
+        {
+            Drop(NewsEventType.PriorRecord, "prior", q => judgment && CurrentCustodyOnly(q.Sentence, entities));
+            Drop(NewsEventType.Indictment, "Indictment", q => judgment && SuspectedOnly(q));
+            Drop(NewsEventType.Investigation, "Investigation", q => q.Whole && SeparateOnly(q.Sentence, entities));
+
+            void Drop(NewsEventType type, string label, Func<Question, bool> excluded) =>
+                listed[rows.Key].DropUnsupported(type, rows.Select(r => (r.First, r.Second.GetValueOrDefault(label))), q => excluded(q) && fits(q.Form, q.Sentence));
+        }
     }
 
-    private static void CheckPerson(Attribution person, IReadOnlyList<TaggedEntity> entities, bool judgment)
-    {
-        person.Check(NewsEventType.PriorRecord, "prior", q => judgment && CurrentCustodyOnly(q.Sentence, entities));
-        person.Check(NewsEventType.Indictment, "Indictment", q => judgment && !q.Whole &&
-            !q.Sentence.Contains(q.Form, StringComparison.Ordinal) && SuspectedOffence.IsMatch(q.Sentence) && !Prosecution.IsMatch(q.Sentence));
-        person.Check(NewsEventType.Investigation, "Investigation", q => q.Whole && SeparateOnly(q.Sentence, entities));
-    }
-
-    private sealed class Attribution(ListedEvents events, List<(Question First, IReadOnlyDictionary<string, float> Second)> rows,
-        Func<string, string, bool> fits)
-    {
-        public void Check(NewsEventType type, string label, Func<Question, bool> excluded) =>
-            events.DropUnsupported(type, rows.Select(r => (r.First, r.Second.GetValueOrDefault(label))), q => excluded(q) && fits(q.Form, q.Sentence));
-    }
+    private static bool SuspectedOnly(Question q) => !q.Whole && !q.Sentence.Contains(q.Form, StringComparison.Ordinal)
+        && SuspectedOffence.IsMatch(q.Sentence) && !Prosecution.IsMatch(q.Sentence);
 
     private static readonly Regex WholeGroup = new("全案|全體|全數|全部|所有|其餘|均|皆|一併|同案|其等|渠等");
 
@@ -68,7 +63,7 @@ internal static class AttributionChecks
         if (at < 0 || Regex.IsMatch(parts[at], CorrectionText.SameCaseWords)) return false;
         var subject = at == 0 ? parts[at] : parts[at - 1] + "，" + parts[at];
         if (WholeGroup.IsMatch(subject) || NamesGroup(subject)) return false;
-        return entities.Any(e => e.Role == "PER-Suspect" && e.Forms.Any(f => subject.Contains(f, StringComparison.Ordinal)) &&
+        return entities.Any(e => e.IsSuspect && e.Forms.Any(f => subject.Contains(f, StringComparison.Ordinal)) &&
             !SentenceText.OnlyAsRelation(subject, e.Forms));
     }
 }

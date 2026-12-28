@@ -1,26 +1,18 @@
 using Aml.Core.PublicTextReading.Sentences;
-using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.NamedPersons;
 
 internal static class NameOccurrences
 {
-    internal static IEnumerable<int> Of(string text, string name)
-    {
-        for (var at = NextMention(text, name, 0); at >= 0; at = NextMention(text, name, at + name.Length)) yield return at;
-    }
-
-    private static int NextMention(string text, string name, int from)
-    {
-        var at = text.IndexOf(name, from, StringComparison.OrdinalIgnoreCase);
-        while (at >= 0 && (GoesOnAsLongerName(text, name.Length, at) || !SearchedNameForms.IsMention(text, at, at + name.Length))) at = text.IndexOf(name, at + name.Length, StringComparison.OrdinalIgnoreCase);
-        return at;
-    }
+    internal static IEnumerable<int> Of(string text, string name) =>
+        SentenceText.Occurrences(text, name, StringComparison.OrdinalIgnoreCase)
+            .Where(at => !GoesOnAsLongerName(text, name.Length, at) && SearchedNameForms.IsMention(text, at, at + name.Length));
 
     internal static bool GoesOnAsLongerName(string text, int length, int at)
     {
         var next = at + length;
-        return length == 2 && next < text.Length && CjkText.IsCjk(text[next]) && !NameCandidates.AfterName.Contains(text[next], StringComparison.Ordinal)
+        return length == 2 && next < text.Length && TextCharacters.IsCjk(text[next]) && !NameCandidates.AfterName.Contains(text[next], StringComparison.Ordinal)
             && !SentenceText.StartsWithAny(text.AsSpan(next), NewsRoles.Roles);
     }
 }

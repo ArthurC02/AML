@@ -42,8 +42,7 @@ public class NotesBirthCaseTests
         const string note = "名單附註（名單資料_1.txt:20 Profile 第 1 句）記載名單人物出生日期 1950-03-12，附註所載出生日期都與客戶出生日期 2002-06-15 相差逾 2 年；未自動判定，請覆核";
         Assert.Equal(note, r.Evidence[EvidenceGroup.DateOfBirth].Note);
 
-        var input = new CaseInput(child, [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p },
-            new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
+        var input = ScreenedPair.Input(child, p);
         var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27))).Alerts);
         Assert.Contains($"{note}（NOTES_BIRTH_DATE_CONFLICT）", h.Summary.AgreementsAndDifferences, StringComparison.Ordinal);
         Assert.Equal((note, ReasonCodes.NotesBirthDateConflict), (h.Comparison[3].Note, h.Comparison[3].Difference));

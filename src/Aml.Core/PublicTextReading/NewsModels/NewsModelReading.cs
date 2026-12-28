@@ -5,7 +5,6 @@ using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.NewsModels.AskingAgain;
 using Aml.Core.PublicTextReading.NewsModels.Corrections;
-using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 using Aml.Core.PublicTextReading.NewsModels.PairedEvidence;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.TextCleaning;
@@ -31,25 +30,34 @@ public static class NewsModelReading
 {
     private const int MaxEntities = 50;
 
-    public static NewsModelReadout Read(string text, IReadOnlyList<string> profileNames, INewsModel model) => Read(new DocumentText(text), profileNames, model);
+    public static NewsModelReadout Read(string text, IReadOnlyList<string> profileNames, INewsModel model) =>
+        Read(new DocumentText(text), profileNames, model);
 
-    public static NewsModelReadout Read(DocumentText document, IReadOnlyList<string> profileNames, INewsModel model) =>
-        Read(document, profileNames, new PairedModels(model, EvidenceBounds.Default));
-
-    internal static NewsModelReadout Read(DocumentText document, IReadOnlyList<string> profileNames, PairedModels models)
+    public static NewsModelReadout Read(DocumentText document, IReadOnlyList<string> profileNames, INewsModel model)
     {
-        var model = models.Events;
-        var log = models.Complete ? new AnswerLog(model) : null;
-        var reader = (INewsModel?)log ?? model;
+        var log = new AnswerLog(model);
         var folded = document with { Text = TextFolding.ForReading(document.Text) };
-        var people = Tagged(folded, [.. profileNames.Select(TextFolding.ForReading)], reader);
-        var roster = Asked(people, reader);
-        var best = Listed(roster, reader, pooled: log is not null);
-        if (log is not null && !new PairedEvidenceReading(roster, log.Answers, models).Revise(best))
-            best = Listed(Asked(people, model), model, pooled: false);
+        var roster = Asked(Tagged(folded, [.. profileNames.Select(TextFolding.ForReading)], model), log);
+        var best = Listed(roster, log, pooled: model.EventEvidence is not null);
+        var evidence = model.EventEvidence is null ? null : Guarded(() => new PairedEvidenceReading(roster, log.Answers, model).Evidence(best));
+        if (model.EventEvidence is not null && evidence is null) best = Listed(roster, model, pooled: false);
+        var decided = (evidence?.Subjects ?? []).Select(s => (s.Actors, Steps: Guarded(() => new SubjectEvidence(s.Index, s.Actors, evidence!).Decided()))).ToList();
+        foreach (var (actors, steps) in decided.Where(d => d.Steps is not null)) PairedEvidenceReading.Settle(best, actors, steps!);
         return new NewsModelReadout(model.Version, roster.Entities.Select((e, i) => new NewsModelEntity(e.Name, e.Forms.Where(f => f != e.Name).ToList(),
             IsOrganisation(e.Role), Party(e.Role), roster.Profile[i], e.Mentions, best[i].Ordered(),
             IsOrganisation(e.Role) ? [] : NewsIdentifiers.Read(roster.Text, e.Forms))).ToList());
+    }
+
+    private static T? Guarded<T>(Func<T> read) where T : class
+    {
+        try
+        {
+            return read();
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
     }
 
     private static EventRoster Tagged(DocumentText document, IReadOnlyList<string> profileNames, INewsModel model)
@@ -65,10 +73,12 @@ public static class NewsModelReading
             entities.Select(x => x.Profile).ToList(), profileNames.Count > 0, names);
     }
 
-    private static EventRoster Asked(EventRoster people, INewsModel model)
+    private static EventRoster Asked(EventRoster people, AnswerLog model)
     {
         var asked = EventQuestions.Asked(people.Sentences, people.Entities, people.Release).Take(EventQuestions.MaxClassifications).ToList();
-        return people with { Questions = asked, Answers = EventEvidence.Read(model, people.Text, asked) };
+        var pairs = asked.Select(q => (q.Form, q.Sentence)).Distinct().ToList();
+        var answers = pairs.Zip(model.Events(pairs)).ToDictionary(x => x.First, x => x.Second);
+        return people with { Questions = asked, Answers = [.. asked.Select(q => answers[(q.Form, q.Sentence)])] };
     }
 
     private static List<EventAnswers.ListedEvents> Listed(EventRoster roster, INewsModel model, bool pooled)
@@ -78,19 +88,18 @@ public static class NewsModelReading
         var best = EventAnswers.Said(counted, defendants).Select(d => d.Listed()).ToList();
         var remaining = EventQuestions.MaxClassifications - roster.Questions.Count;
         var table = EventQuestions.TableQuestions(roster.Document, roster.Entities).Distinct().Take(remaining).ToList();
-        var read = table.Count == 0 ? [] : model.Events(roster.Text, [.. table.Select(x => (x.Form, x.Quote))]);
-        foreach (var (q, labels) in table.Zip(read).Take(read.Count == table.Count ? table.Count : 0)) best[q.Entity].KeepStronger(labels, q.Quote);
-        if (model.EventInputFits is not null) new EventOwnership(roster, model, remaining - table.Count).Check(best);
-        if (model.EventInputFits is { } fits && !roster.Release && !roster.TableRows) CheckProse(roster, best, fits);
+        foreach (var (q, labels) in table.Zip(model.Events([.. table.Select(x => (x.Form, x.Quote))]))) best[q.Entity].KeepStronger(labels, q.Quote);
+        new EventOwnership(roster, model, remaining - table.Count).Check(best);
+        if (!roster.Release && !roster.TableRows) Corrected(roster, best, model);
         foreach (var b in best) ListedEventRules.DropFiledAppeal(b, roster.Release);
         foreach (var (i, steps) in CourtOrderSteps.Order(roster.Sentences, roster.Entities, defendants)) CourtOrderSteps.KeepOrdered(best[i], steps);
         return best;
     }
 
-    private static void CheckProse(EventRoster roster, List<EventAnswers.ListedEvents> best, Func<string, string, bool> fits)
+    private static void Corrected(EventRoster roster, List<EventAnswers.ListedEvents> best, INewsModel model)
     {
-        AttributionChecks.CheckAttribution(roster, best, fits);
-        if (!roster.Judgment) SeparateBail.Check(roster, best, fits);
-        CountedDetention.Check(roster, best, fits);
+        AttributionChecks.CheckAttribution(roster, best, model.EventInputFits);
+        if (!roster.Judgment) SeparateBail.Check(roster, best, model.EventInputFits);
+        CountedDetention.Check(roster, best, model.EventInputFits);
     }
 }

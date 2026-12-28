@@ -57,7 +57,7 @@ public class PageJudgmentHostingTests
             ? new PageJudgment(PageJudgmentStatus.Judged, PageCategory.Crime, false, PageTier.Key, [new PageParty(Party, PagePartyKind.Person)], "gemma4:b64492afbfab")
             : new PageJudgment(PageJudgmentStatus.Unanswered, null, false, null, [], "gemma4:b64492afbfab");
 
-        LoggingStageReader.ObservePageJudgments(log)(new(DocumentId, 2, judgment, TimeSpan.FromMilliseconds(1234)));
+        ReadingLog.ObservePageJudgments(log)(new(DocumentId, 2, judgment, TimeSpan.FromMilliseconds(1234)));
 
         var (level, message, state) = Assert.Single(log.Entries);
         Assert.Equal(LogLevel.Information, level);
@@ -74,7 +74,7 @@ public class PageJudgmentHostingTests
     {
         var log = new Capturing();
 
-        LoggingStageReader.ObservePageJudgeFailures(log)("TimeoutException");
+        ReadingLog.ObservePageJudgeFailures(log)("TimeoutException");
 
         var (level, message, state) = Assert.Single(log.Entries);
         Assert.Equal((LogLevel.Warning, "Page judge gave no answer (TimeoutException)"), (level, message));

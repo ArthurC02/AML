@@ -1,5 +1,5 @@
 {
-  "$id": "aml:CaseDetail:v20",
+  "$id": "aml:CaseDetail:v23",
   "type": [
     "object",
     "null"
@@ -85,16 +85,6 @@
             "integer"
           ],
           "pattern": "^-?(?:0|[1-9]\\d*)$"
-        },
-        "caseResult": {
-          "description": "案件層級結果",
-          "enum": [
-            "NOT_APPLICABLE",
-            "NO_HIT",
-            "REVIEW",
-            "HIT",
-            "NOT_EVALUATED"
-          ]
         },
         "result": {
           "description": "分析結果",
@@ -877,10 +867,6 @@
                             null
                           ]
                         },
-                        "policyVersion": {
-                          "description": "名單條件規則版本",
-                          "type": "string"
-                        },
                         "reasonCodes": {
                           "description": "條件的理由碼",
                           "type": "array",
@@ -1016,7 +1002,6 @@
                         "basis",
                         "riskCategories",
                         "legalStage",
-                        "policyVersion",
                         "reasonCodes"
                       ]
                     }
@@ -1409,7 +1394,7 @@
               }
             },
             "importedDecisions": {
-              "description": "自輸入檔讀入的舊決定",
+              "description": "自輸入檔讀入的舊決定，從不成為系統判斷",
               "type": "array",
               "items": {
                 "type": [
@@ -1713,11 +1698,11 @@
                     "x-sensitivity": "PERSONAL"
                   },
                   "route": {
-                    "description": "找到的途徑：DOCUMENT（同一可比對證件）、EXACT_ALIAS（姓名鍵相同）、READING（整個姓名讀音相同）或 ORG_STEM（受檢對象是法人：組織記錄的名稱主體相同，去除分支機構與一個公司類型後）",
+                    "description": "找到的途徑：DOCUMENT（同一可比對證件）、EXACT_ALIAS（姓名鍵相同）、READING（整個姓名讀音相同）、ORG_STEM（受檢對象是法人：組織記錄的名稱主體相同，去除分支機構與一個公司類型後）、BM25 或 NGRAM（姓名相近，只用於姓名搜尋）或 CASE_TABLE（案件的疑似名單表）",
                     "type": "string"
                   },
                   "mode": {
-                    "description": "檢索方式：INDEX_SEARCH（系統搜尋名單資料庫）",
+                    "description": "檢索方式：INDEX_SEARCH（系統搜尋名單資料庫）或 CONTROLLED_SET（案件的疑似名單表）",
                     "enum": [
                       "CONTROLLED_SET",
                       "INDEX_SEARCH",
@@ -1728,9 +1713,19 @@
                     "default": "INDEX_SEARCH"
                   },
                   "truncated": {
-                    "description": "此途徑的結果達上限被截斷（ORG_STEM 最多 100 筆，其餘未列出）時為 true",
+                    "description": "結果未全部列出（姓名搜尋超過 top，或 ORG_STEM 超過 100 筆）時為 true",
                     "type": "boolean",
                     "default": false
+                  },
+                  "score": {
+                    "description": "BM25、NGRAM 的排序分數，只用來排序，不是身分機率；其他途徑沒有分數，省略",
+                    "type": [
+                      "string",
+                      "number",
+                      "null"
+                    ],
+                    "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+                    "default": null
                   }
                 },
                 "required": [
@@ -1988,21 +1983,8 @@
         },
         "explanation": {
           "description": "解釋",
-          "type": [
-            "object",
-            "null"
-          ],
+          "type": "object",
           "properties": {
-            "caseResult": {
-              "description": "案件層級結果",
-              "enum": [
-                "NOT_APPLICABLE",
-                "NO_HIT",
-                "REVIEW",
-                "HIT",
-                "NOT_EVALUATED"
-              ]
-            },
             "alerts": {
               "description": "每組受檢對象與名單的解釋",
               "type": "array",
@@ -2025,12 +2007,8 @@
                     "type": "string",
                     "x-sensitivity": "PERSONAL"
                   },
-                  "profileId": {
-                    "description": "名單編號（/api/v1/profiles 路由使用）",
-                    "type": "string"
-                  },
                   "profileKey": {
-                    "description": "名單鍵（DJ:<名單編號>）",
+                    "description": "名單鍵（DJ:<名單編號>；/api/v1/profiles 路由使用）",
                     "type": "string"
                   },
                   "profileName": {
@@ -2486,498 +2464,9 @@
                       "conclusion"
                     ]
                   },
-                  "newsDigest": {
-                    "description": "附加新聞的人物、事件與固定句型摘要，依規則讀出；不影響任何判斷。沒有附加新聞時為 null；有多則時為第一則的",
-                    "type": [
-                      "object",
-                      "null"
-                    ],
-                    "properties": {
-                      "sourceRef": {
-                        "description": "新聞在來源中的引用編號（S#）",
-                        "type": "string"
-                      },
-                      "people": {
-                        "description": "報導中的人物；名單人物在前",
-                        "type": "array",
-                        "items": {
-                          "type": [
-                            "object",
-                            "null"
-                          ],
-                          "properties": {
-                            "name": {
-                              "description": "報導中的姓名或匿稱（如 王姓男子、王男）",
-                              "type": "string",
-                              "x-sensitivity": "PERSONAL"
-                            },
-                            "match": {
-                              "description": "PROFILE_NAME：名單人物（姓名相同，或全文唯一同姓全名的匿稱）；PROFILE_SURNAME：與名單人物同姓的匿稱；OTHER_PERSON：其他人",
-                              "enum": [
-                                "PROFILE_NAME",
-                                "PROFILE_SURNAME",
-                                "OTHER_PERSON"
-                              ]
-                            },
-                            "roles": {
-                              "description": "報導中緊接在姓名前的身分或職稱，依出現順序",
-                              "type": "array",
-                              "items": {
-                                "type": [
-                                  "string",
-                                  "null"
-                                ]
-                              }
-                            },
-                            "party": {
-                              "description": "依身分或職稱歸類：SUSPECT、VICTIM、WITNESS、OFFICIAL；看不出時為 null",
-                              "enum": [
-                                "SUSPECT",
-                                "VICTIM",
-                                "WITNESS",
-                                "OFFICIAL",
-                                null
-                              ]
-                            },
-                            "mentions": {
-                              "description": "出現次數",
-                              "type": [
-                                "string",
-                                "integer"
-                              ],
-                              "pattern": "^-?(?:0|[1-9]\\d*)$"
-                            },
-                            "identifiers": {
-                              "description": "報導緊接姓名寫出的識別資訊（性別、年齡、出生日期、身分證字號、國籍、住居地、職業、任職機構），依出現順序",
-                              "type": "array",
-                              "items": {
-                                "type": [
-                                  "object",
-                                  "null"
-                                ],
-                                "properties": {
-                                  "kind": {
-                                    "description": "GENDER（性別）、AGE（年齡）、BIRTH_DATE（出生日期或年次）、ID_NUMBER（身分證字號，已遮罩）、NATIONALITY（國籍）、RESIDENCE（住居地或籍貫）、OCCUPATION（職業或職稱）、EMPLOYER（任職機構）",
-                                    "enum": [
-                                      "GENDER",
-                                      "AGE",
-                                      "BIRTH_DATE",
-                                      "ID_NUMBER",
-                                      "NATIONALITY",
-                                      "RESIDENCE",
-                                      "OCCUPATION",
-                                      "EMPLOYER"
-                                    ]
-                                  },
-                                  "text": {
-                                    "description": "報導原文；身分證字號時為 null，見 number",
-                                    "type": [
-                                      "string",
-                                      "null"
-                                    ],
-                                    "x-sensitivity": "PERSONAL"
-                                  },
-                                  "number": {
-                                    "description": "身分證字號，已遮罩；其他種類時為 null",
-                                    "type": [
-                                      "string",
-                                      "null"
-                                    ],
-                                    "default": null,
-                                    "x-sensitivity": "IDENTIFIER"
-                                  }
-                                },
-                                "required": [
-                                  "kind"
-                                ]
-                              }
-                            }
-                          },
-                          "required": [
-                            "name",
-                            "match",
-                            "roles",
-                            "mentions",
-                            "identifiers"
-                          ]
-                        }
-                      },
-                      "events": {
-                        "description": "報導中的事件，依出現順序",
-                        "type": "array",
-                        "items": {
-                          "type": [
-                            "object",
-                            "null"
-                          ],
-                          "properties": {
-                            "type": {
-                              "description": "事件類型，見 /api/v1/codes",
-                              "enum": [
-                                "INVESTIGATION",
-                                "SEARCH",
-                                "QUESTIONING",
-                                "ARREST",
-                                "REFERRAL",
-                                "DETENTION",
-                                "BAIL",
-                                "ASSET_RESTRAINT",
-                                "INDICTMENT",
-                                "NON_INDICTMENT",
-                                "CONVICTION",
-                                "ACQUITTAL",
-                                "APPEAL",
-                                "CONFISCATION",
-                                "FINE",
-                                "REGULATORY_PENALTY",
-                                "WANTED_NOTICE",
-                                "EXTRADITION",
-                                "PRIOR_RECORD"
-                              ]
-                            },
-                            "certainty": {
-                              "description": "STATED：報導陳述；NEGATED：否定或遭駁回；HEDGED：推測、條件或疑問；REQUESTED：已聲請、尚未裁定",
-                              "enum": [
-                                "STATED",
-                                "NEGATED",
-                                "HEDGED",
-                                "REQUESTED"
-                              ]
-                            },
-                            "source": {
-                              "description": "說法來源：MEDIA（報導本身）、INVESTIGATORS（檢警調）、COURT（法院）、DEFENCE（被告方）、UNNAMED_SOURCE（不具名消息）",
-                              "enum": [
-                                "MEDIA",
-                                "INVESTIGATORS",
-                                "COURT",
-                                "DEFENCE",
-                                "UNNAMED_SOURCE"
-                              ]
-                            },
-                            "actor": {
-                              "description": "事件當事人；報導未指明時為 null",
-                              "type": [
-                                "string",
-                                "null"
-                              ],
-                              "x-sensitivity": "PERSONAL"
-                            },
-                            "actorMatch": {
-                              "description": "當事人與名單人物的關係；未指明當事人時為 null",
-                              "enum": [
-                                "PROFILE_NAME",
-                                "PROFILE_SURNAME",
-                                "OTHER_PERSON",
-                                null
-                              ]
-                            },
-                            "date": {
-                              "description": "日期原文",
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "dateValue": {
-                              "description": "以發布日期換算的日期（民國年、相對日期）；無法換算時為 null",
-                              "type": [
-                                "object",
-                                "null"
-                              ],
-                              "properties": {
-                                "year": {
-                                  "description": "年",
-                                  "type": [
-                                    "string",
-                                    "integer"
-                                  ],
-                                  "pattern": "^-?(?:0|[1-9]\\d*)$"
-                                },
-                                "month": {
-                                  "description": "月；只知道年時為 null",
-                                  "type": [
-                                    "string",
-                                    "integer",
-                                    "null"
-                                  ],
-                                  "pattern": "^-?(?:0|[1-9]\\d*)$",
-                                  "default": null
-                                },
-                                "day": {
-                                  "description": "日；只知道年或年月時為 null",
-                                  "type": [
-                                    "string",
-                                    "integer",
-                                    "null"
-                                  ],
-                                  "pattern": "^-?(?:0|[1-9]\\d*)$",
-                                  "default": null
-                                },
-                                "precision": {
-                                  "description": "精度：YEAR、MONTH 或 DAY",
-                                  "enum": [
-                                    "YEAR",
-                                    "MONTH",
-                                    "DAY"
-                                  ]
-                                },
-                                "latestDay": {
-                                  "description": "此日期可能代表的最晚一天",
-                                  "type": "string",
-                                  "format": "date"
-                                }
-                              },
-                              "required": [
-                                "year"
-                              ]
-                            },
-                            "agency": {
-                              "description": "機關：地檢署、法院、調查局、金管會等",
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "offences": {
-                              "description": "同句提到的罪名或違法類型",
-                              "type": "array",
-                              "items": {
-                                "type": [
-                                  "string",
-                                  "null"
-                                ]
-                              }
-                            },
-                            "offenceCategories": {
-                              "description": "罪名對應的風險類別（RISK_CATEGORY，依 FATF 指定犯罪類別與洗錢防制法前置犯罪）",
-                              "type": "array",
-                              "items": {
-                                "type": [
-                                  "string",
-                                  "null"
-                                ]
-                              }
-                            },
-                            "amount": {
-                              "description": "金額原文",
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "penalty": {
-                              "description": "刑度原文（徒刑、緩刑、併科罰金、易科罰金、褫奪公權），只用於判決有罪",
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "requestedPenalty": {
-                              "description": "檢方求刑原文，只用於起訴",
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "final": {
-                              "description": "報導寫明判決確定或定讞",
-                              "type": "boolean"
-                            },
-                            "quote": {
-                              "description": "事件所在句子的原文，最多 200 字",
-                              "type": "string",
-                              "x-sensitivity": "PERSONAL"
-                            }
-                          },
-                          "required": [
-                            "type",
-                            "certainty",
-                            "source",
-                            "offences",
-                            "offenceCategories",
-                            "final",
-                            "quote"
-                          ]
-                        }
-                      },
-                      "summary": {
-                        "description": "由人物與事件依固定句型組成的摘要；每句都來自上列人物與事件",
-                        "type": "array",
-                        "items": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        },
-                        "x-sensitivity": "PERSONAL"
-                      },
-                      "model": {
-                        "description": "新聞模型讀出的人物、機構與事件，與上列規則結果分開，不參與任何判斷；未設定模型時為 null",
-                        "type": [
-                          "object",
-                          "null"
-                        ],
-                        "properties": {
-                          "version": {
-                            "description": "模型版本：人物模型與事件模型的檔案雜湊",
-                            "type": "string"
-                          },
-                          "entities": {
-                            "description": "模型找到的人物與機構；名單人物在前，其餘依出現次數",
-                            "type": "array",
-                            "items": {
-                              "type": [
-                                "object",
-                                "null"
-                              ],
-                              "properties": {
-                                "name": {
-                                  "description": "姓名或機構名；同一對象有多種寫法時取完整姓名",
-                                  "type": "string",
-                                  "x-sensitivity": "PERSONAL"
-                                },
-                                "otherForms": {
-                                  "description": "同一對象在報導中的其他寫法（如只寫名、名字後接「等」）",
-                                  "type": "array",
-                                  "items": {
-                                    "type": [
-                                      "string",
-                                      "null"
-                                    ]
-                                  },
-                                  "x-sensitivity": "PERSONAL"
-                                },
-                                "organisation": {
-                                  "description": "true：機構；false：個人",
-                                  "type": "boolean"
-                                },
-                                "party": {
-                                  "description": "模型判斷的身分：SUSPECT、VICTIM、OFFICIAL；其他或看不出時為 null",
-                                  "enum": [
-                                    "SUSPECT",
-                                    "VICTIM",
-                                    "WITNESS",
-                                    "OFFICIAL",
-                                    null
-                                  ]
-                                },
-                                "profileName": {
-                                  "description": "姓名或其他寫法與名單人物的姓名相同",
-                                  "type": "boolean"
-                                },
-                                "mentions": {
-                                  "description": "出現次數",
-                                  "type": [
-                                    "string",
-                                    "integer"
-                                  ],
-                                  "pattern": "^-?(?:0|[1-9]\\d*)$"
-                                },
-                                "events": {
-                                  "description": "模型讀出此對象涉及的事件，依機率由高到低",
-                                  "type": "array",
-                                  "items": {
-                                    "type": [
-                                      "object",
-                                      "null"
-                                    ],
-                                    "properties": {
-                                      "type": {
-                                        "description": "事件類型，見 /api/v1/codes",
-                                        "enum": [
-                                          "INVESTIGATION",
-                                          "SEARCH",
-                                          "QUESTIONING",
-                                          "ARREST",
-                                          "REFERRAL",
-                                          "DETENTION",
-                                          "BAIL",
-                                          "ASSET_RESTRAINT",
-                                          "INDICTMENT",
-                                          "NON_INDICTMENT",
-                                          "CONVICTION",
-                                          "ACQUITTAL",
-                                          "APPEAL",
-                                          "CONFISCATION",
-                                          "FINE",
-                                          "REGULATORY_PENALTY",
-                                          "WANTED_NOTICE",
-                                          "EXTRADITION",
-                                          "PRIOR_RECORD"
-                                        ]
-                                      },
-                                      "certainty": {
-                                        "description": "STATED、NEGATED 或 REQUESTED（模型不讀 HEDGED）",
-                                        "enum": [
-                                          "STATED",
-                                          "NEGATED",
-                                          "HEDGED",
-                                          "REQUESTED"
-                                        ]
-                                      },
-                                      "probability": {
-                                        "description": "至少一句說了此事件的模型機率（各句合併：1 − Π(1 − p)，取兩位小數）；列出的事件都至少 0.4",
-                                        "type": [
-                                          "string",
-                                          "number"
-                                        ],
-                                        "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
-                                      },
-                                      "quote": {
-                                        "description": "單句機率最高的句子原文，最多 200 字",
-                                        "type": "string",
-                                        "x-sensitivity": "PERSONAL"
-                                      }
-                                    },
-                                    "required": [
-                                      "type",
-                                      "certainty",
-                                      "probability",
-                                      "quote"
-                                    ]
-                                  }
-                                },
-                                "identifiers": {
-                                  "description": "報導緊接此對象的姓名或其他寫法寫出的識別資訊，以規則讀取（同 people 的 identifiers）",
-                                  "type": "array",
-                                  "items": {
-                                    "$ref": "#/properties/effective/properties/explanation/properties/alerts/items/properties/newsDigest/properties/people/items/properties/identifiers/items"
-                                  }
-                                }
-                              },
-                              "required": [
-                                "name",
-                                "otherForms",
-                                "organisation",
-                                "profileName",
-                                "mentions",
-                                "events",
-                                "identifiers"
-                              ]
-                            }
-                          }
-                        },
-                        "required": [
-                          "version",
-                          "entities"
-                        ],
-                        "default": null
-                      }
-                    },
-                    "required": [
-                      "sourceRef",
-                      "people",
-                      "events",
-                      "summary"
-                    ],
-                    "default": null
-                  },
-                  "moreNewsDigests": {
-                    "description": "第二則起每則附加新聞的摘要，依附加新聞順序；只有一則或沒有時省略",
-                    "type": [
-                      "array",
-                      "null"
-                    ],
+                  "newsDigests": {
+                    "description": "每則附加新聞的人物、事件與固定句型摘要，依附加新聞順序，依規則讀出；不影響任何判斷。沒有附加新聞時為空",
+                    "type": "array",
                     "items": {
                       "type": [
                         "object",
@@ -2990,20 +2479,468 @@
                         },
                         "people": {
                           "description": "報導中的人物；名單人物在前",
-                          "$ref": "#/properties/effective/properties/explanation/properties/alerts/items/properties/newsDigest/properties/people"
+                          "type": "array",
+                          "items": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "name": {
+                                "description": "報導中的姓名或匿稱（如 王姓男子、王男）",
+                                "type": "string",
+                                "x-sensitivity": "PERSONAL"
+                              },
+                              "match": {
+                                "description": "PROFILE_NAME：名單人物（姓名相同，或全文唯一同姓全名的匿稱）；PROFILE_SURNAME：與名單人物同姓的匿稱；OTHER_PERSON：其他人",
+                                "enum": [
+                                  "PROFILE_NAME",
+                                  "PROFILE_SURNAME",
+                                  "OTHER_PERSON"
+                                ]
+                              },
+                              "roles": {
+                                "description": "報導中緊接在姓名前的身分或職稱，依出現順序",
+                                "type": "array",
+                                "items": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "party": {
+                                "description": "依身分或職稱歸類：SUSPECT、VICTIM、WITNESS、OFFICIAL；看不出時為 null",
+                                "enum": [
+                                  "SUSPECT",
+                                  "VICTIM",
+                                  "WITNESS",
+                                  "OFFICIAL",
+                                  null
+                                ]
+                              },
+                              "mentions": {
+                                "description": "出現次數",
+                                "type": [
+                                  "string",
+                                  "integer"
+                                ],
+                                "pattern": "^-?(?:0|[1-9]\\d*)$"
+                              },
+                              "identifiers": {
+                                "description": "報導緊接姓名寫出的識別資訊（性別、年齡、出生日期、身分證字號、國籍、住居地、職業、任職機構），依出現順序",
+                                "type": "array",
+                                "items": {
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "description": "GENDER（性別）、AGE（年齡）、BIRTH_DATE（出生日期或年次）、ID_NUMBER（身分證字號，已遮罩）、NATIONALITY（國籍）、RESIDENCE（住居地或籍貫）、OCCUPATION（職業或職稱）、EMPLOYER（任職機構）",
+                                      "enum": [
+                                        "GENDER",
+                                        "AGE",
+                                        "BIRTH_DATE",
+                                        "ID_NUMBER",
+                                        "NATIONALITY",
+                                        "RESIDENCE",
+                                        "OCCUPATION",
+                                        "EMPLOYER"
+                                      ]
+                                    },
+                                    "text": {
+                                      "description": "報導原文；身分證字號時為 null，見 number",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "x-sensitivity": "PERSONAL"
+                                    },
+                                    "number": {
+                                      "description": "身分證字號，已遮罩；其他種類時為 null",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "default": null,
+                                      "x-sensitivity": "IDENTIFIER"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind"
+                                  ]
+                                }
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "match",
+                              "roles",
+                              "mentions",
+                              "identifiers"
+                            ]
+                          }
                         },
                         "events": {
                           "description": "報導中的事件，依出現順序",
-                          "$ref": "#/properties/effective/properties/explanation/properties/alerts/items/properties/newsDigest/properties/events"
+                          "type": "array",
+                          "items": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "type": {
+                                "description": "事件類型，見 /api/v1/codes",
+                                "enum": [
+                                  "INVESTIGATION",
+                                  "SEARCH",
+                                  "QUESTIONING",
+                                  "ARREST",
+                                  "REFERRAL",
+                                  "DETENTION",
+                                  "BAIL",
+                                  "ASSET_RESTRAINT",
+                                  "INDICTMENT",
+                                  "NON_INDICTMENT",
+                                  "CONVICTION",
+                                  "ACQUITTAL",
+                                  "APPEAL",
+                                  "CONFISCATION",
+                                  "FINE",
+                                  "REGULATORY_PENALTY",
+                                  "WANTED_NOTICE",
+                                  "EXTRADITION",
+                                  "PRIOR_RECORD"
+                                ]
+                              },
+                              "certainty": {
+                                "description": "STATED：報導陳述；NEGATED：否定或遭駁回；HEDGED：推測、條件或疑問；REQUESTED：已聲請、尚未裁定",
+                                "enum": [
+                                  "STATED",
+                                  "NEGATED",
+                                  "HEDGED",
+                                  "REQUESTED"
+                                ]
+                              },
+                              "source": {
+                                "description": "說法來源：MEDIA（報導本身）、INVESTIGATORS（檢警調）、COURT（法院）、DEFENCE（被告方）、UNNAMED_SOURCE（不具名消息）",
+                                "enum": [
+                                  "MEDIA",
+                                  "INVESTIGATORS",
+                                  "COURT",
+                                  "DEFENCE",
+                                  "UNNAMED_SOURCE"
+                                ]
+                              },
+                              "actor": {
+                                "description": "事件當事人；報導未指明時為 null",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "x-sensitivity": "PERSONAL"
+                              },
+                              "actorMatch": {
+                                "description": "當事人與名單人物的關係；未指明當事人時為 null",
+                                "enum": [
+                                  "PROFILE_NAME",
+                                  "PROFILE_SURNAME",
+                                  "OTHER_PERSON",
+                                  null
+                                ]
+                              },
+                              "date": {
+                                "description": "日期原文",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "dateValue": {
+                                "description": "以發布日期換算的日期（民國年、相對日期）；無法換算時為 null",
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "year": {
+                                    "description": "年",
+                                    "type": [
+                                      "string",
+                                      "integer"
+                                    ],
+                                    "pattern": "^-?(?:0|[1-9]\\d*)$"
+                                  },
+                                  "month": {
+                                    "description": "月；只知道年時為 null",
+                                    "type": [
+                                      "string",
+                                      "integer",
+                                      "null"
+                                    ],
+                                    "pattern": "^-?(?:0|[1-9]\\d*)$",
+                                    "default": null
+                                  },
+                                  "day": {
+                                    "description": "日；只知道年或年月時為 null",
+                                    "type": [
+                                      "string",
+                                      "integer",
+                                      "null"
+                                    ],
+                                    "pattern": "^-?(?:0|[1-9]\\d*)$",
+                                    "default": null
+                                  },
+                                  "precision": {
+                                    "description": "精度：YEAR、MONTH 或 DAY",
+                                    "enum": [
+                                      "YEAR",
+                                      "MONTH",
+                                      "DAY"
+                                    ]
+                                  },
+                                  "latestDay": {
+                                    "description": "此日期可能代表的最晚一天",
+                                    "type": "string",
+                                    "format": "date"
+                                  }
+                                },
+                                "required": [
+                                  "year"
+                                ]
+                              },
+                              "agency": {
+                                "description": "機關：地檢署、法院、調查局、金管會等",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "offences": {
+                                "description": "同句提到的罪名或違法類型",
+                                "type": "array",
+                                "items": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "offenceCategories": {
+                                "description": "罪名對應的風險類別（RISK_CATEGORY，依 FATF 指定犯罪類別與洗錢防制法前置犯罪）",
+                                "type": "array",
+                                "items": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "amount": {
+                                "description": "金額原文",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "penalty": {
+                                "description": "刑度原文（徒刑、緩刑、併科罰金、易科罰金、褫奪公權），只用於判決有罪",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "requestedPenalty": {
+                                "description": "檢方求刑原文，只用於起訴",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "final": {
+                                "description": "報導寫明判決確定或定讞",
+                                "type": "boolean"
+                              },
+                              "quote": {
+                                "description": "事件所在句子的原文，最多 200 字",
+                                "type": "string",
+                                "x-sensitivity": "PERSONAL"
+                              }
+                            },
+                            "required": [
+                              "type",
+                              "certainty",
+                              "source",
+                              "offences",
+                              "offenceCategories",
+                              "final",
+                              "quote"
+                            ]
+                          }
                         },
                         "summary": {
                           "description": "由人物與事件依固定句型組成的摘要；每句都來自上列人物與事件",
-                          "$ref": "#/properties/effective/properties/explanation/properties/alerts/items/properties/newsDigest/properties/summary",
+                          "type": "array",
+                          "items": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "x-sensitivity": "PERSONAL"
                         },
                         "model": {
                           "description": "新聞模型讀出的人物、機構與事件，與上列規則結果分開，不參與任何判斷；未設定模型時為 null",
-                          "$ref": "#/properties/effective/properties/explanation/properties/alerts/items/properties/newsDigest/properties/model",
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "version": {
+                              "description": "模型版本：人物模型與事件模型的檔案雜湊",
+                              "type": "string"
+                            },
+                            "entities": {
+                              "description": "模型找到的人物與機構；名單人物在前，其餘依出現次數",
+                              "type": "array",
+                              "items": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "name": {
+                                    "description": "姓名或機構名；同一對象有多種寫法時取完整姓名",
+                                    "type": "string",
+                                    "x-sensitivity": "PERSONAL"
+                                  },
+                                  "otherForms": {
+                                    "description": "同一對象在報導中的其他寫法（如只寫名、名字後接「等」）",
+                                    "type": "array",
+                                    "items": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "x-sensitivity": "PERSONAL"
+                                  },
+                                  "organisation": {
+                                    "description": "true：機構；false：個人",
+                                    "type": "boolean"
+                                  },
+                                  "party": {
+                                    "description": "模型判斷的身分：SUSPECT、VICTIM、OFFICIAL；其他或看不出時為 null",
+                                    "enum": [
+                                      "SUSPECT",
+                                      "VICTIM",
+                                      "WITNESS",
+                                      "OFFICIAL",
+                                      null
+                                    ]
+                                  },
+                                  "profileName": {
+                                    "description": "姓名或其他寫法與名單人物的姓名相同",
+                                    "type": "boolean"
+                                  },
+                                  "mentions": {
+                                    "description": "出現次數",
+                                    "type": [
+                                      "string",
+                                      "integer"
+                                    ],
+                                    "pattern": "^-?(?:0|[1-9]\\d*)$"
+                                  },
+                                  "events": {
+                                    "description": "模型讀出此對象涉及的事件，依機率由高到低",
+                                    "type": "array",
+                                    "items": {
+                                      "type": [
+                                        "object",
+                                        "null"
+                                      ],
+                                      "properties": {
+                                        "type": {
+                                          "description": "事件類型，見 /api/v1/codes",
+                                          "enum": [
+                                            "INVESTIGATION",
+                                            "SEARCH",
+                                            "QUESTIONING",
+                                            "ARREST",
+                                            "REFERRAL",
+                                            "DETENTION",
+                                            "BAIL",
+                                            "ASSET_RESTRAINT",
+                                            "INDICTMENT",
+                                            "NON_INDICTMENT",
+                                            "CONVICTION",
+                                            "ACQUITTAL",
+                                            "APPEAL",
+                                            "CONFISCATION",
+                                            "FINE",
+                                            "REGULATORY_PENALTY",
+                                            "WANTED_NOTICE",
+                                            "EXTRADITION",
+                                            "PRIOR_RECORD"
+                                          ]
+                                        },
+                                        "certainty": {
+                                          "description": "STATED、NEGATED 或 REQUESTED（模型不讀 HEDGED）",
+                                          "enum": [
+                                            "STATED",
+                                            "NEGATED",
+                                            "HEDGED",
+                                            "REQUESTED"
+                                          ]
+                                        },
+                                        "probability": {
+                                          "description": "至少一句說了此事件的模型機率（各句合併：1 − Π(1 − p)，取兩位小數）；列出的事件都至少 0.4",
+                                          "type": [
+                                            "string",
+                                            "number"
+                                          ],
+                                          "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                                        },
+                                        "quote": {
+                                          "description": "單句機率最高的句子原文，最多 200 字",
+                                          "type": "string",
+                                          "x-sensitivity": "PERSONAL"
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "certainty",
+                                        "probability",
+                                        "quote"
+                                      ]
+                                    }
+                                  },
+                                  "identifiers": {
+                                    "description": "報導緊接此對象的姓名或其他寫法寫出的識別資訊，以規則讀取（同 people 的 identifiers）",
+                                    "type": "array",
+                                    "items": {
+                                      "$ref": "#/properties/effective/properties/explanation/properties/alerts/items/properties/newsDigests/items/properties/people/items/properties/identifiers/items"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "otherForms",
+                                  "organisation",
+                                  "profileName",
+                                  "mentions",
+                                  "events",
+                                  "identifiers"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "version",
+                            "entities"
+                          ],
                           "default": null
                         }
                       },
@@ -3023,14 +2960,6 @@
                         "description": "說明：分數只說明證據，判定由規則作成",
                         "type": "string"
                       },
-                      "policyVersion": {
-                        "description": "評分規則版本",
-                        "type": "string"
-                      },
-                      "approval": {
-                        "description": "評分規則的核准狀態：PROPOSED（提案，未核准）",
-                        "type": "string"
-                      },
                       "identity": {
                         "description": "身分的證據分數",
                         "type": "object",
@@ -3045,7 +2974,7 @@
                               ],
                               "properties": {
                                 "of": {
-                                  "description": "項目：身分為證據群組（DATE_OF_BIRTH …），名單條件為名單類型（PEP …），網頁人物為法律階段（INDICTED …）",
+                                  "description": "項目：身分為證據群組（DATE_OF_BIRTH …），名單條件為名單類型（PEP …），網頁人物為法律階段（INDICTED …；階段未知的非嫌疑人為名單類型）",
                                   "type": "string"
                                 },
                                 "code": {
@@ -3064,11 +2993,9 @@
                                   "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
                                 },
                                 "source": {
-                                  "description": "值的來源種類：OFFICIAL_LIST、COURT_JUDGMENT、PRESS_RELEASE、ALLOWLISTED_NEWS",
+                                  "description": "值的來源種類：OFFICIAL_LIST、ALLOWLISTED_NEWS",
                                   "enum": [
                                     "OFFICIAL_LIST",
-                                    "COURT_JUDGMENT",
-                                    "PRESS_RELEASE",
                                     "ALLOWLISTED_NEWS"
                                   ]
                                 },
@@ -3223,8 +3150,6 @@
                     },
                     "required": [
                       "note",
-                      "policyVersion",
-                      "approval",
                       "identity",
                       "conditions"
                     ]
@@ -3233,7 +3158,6 @@
                 "required": [
                   "alertNumber",
                   "screenedSubject",
-                  "profileId",
                   "profileKey",
                   "matchedNames",
                   "isRca",
@@ -3255,22 +3179,9 @@
                   "dataQualityFindings",
                   "sources",
                   "summary",
+                  "newsDigests",
                   "evidenceScore"
                 ]
-              }
-            },
-            "notEvaluatedProfiles": {
-              "description": "缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵",
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "importedDecisions": {
-              "description": "自輸入檔讀入的舊決定，從不成為系統判斷",
-              "type": "array",
-              "items": {
-                "$ref": "#/properties/effective/properties/result/properties/importedDecisions/items"
               }
             },
             "changesFromPreviousRevision": {
@@ -3285,10 +3196,6 @@
                   "null"
                 ],
                 "properties": {
-                  "profileId": {
-                    "description": "名單編號",
-                    "type": "string"
-                  },
                   "profileKey": {
                     "description": "名單鍵",
                     "type": "string"
@@ -3337,7 +3244,6 @@
                   }
                 },
                 "required": [
-                  "profileId",
                   "profileKey",
                   "kind"
                 ]
@@ -3379,18 +3285,12 @@
             }
           },
           "required": [
-            "caseResult",
-            "alerts",
-            "notEvaluatedProfiles",
-            "importedDecisions"
+            "alerts"
           ]
         },
         "lineage": {
           "description": "沿革：輸入檔、名單版本與規則版本",
-          "type": [
-            "object",
-            "null"
-          ],
+          "type": "object",
           "properties": {
             "inputFiles": {
               "description": "輸入檔與其雜湊",
@@ -3603,10 +3503,7 @@
         },
         "quality": {
           "description": "資料品質指標",
-          "type": [
-            "object",
-            "null"
-          ],
+          "type": "object",
           "properties": {
             "alerts": {
               "description": "警示數",
@@ -3648,6 +3545,25 @@
               ],
               "pattern": "^-?(?:0|[1-9]\\d*)$"
             },
+            "notEvaluatedProfiles": {
+              "description": "無法評估的名單數",
+              "type": [
+                "string",
+                "integer"
+              ],
+              "pattern": "^-?(?:0|[1-9]\\d*)$"
+            },
+            "findingCounts": {
+              "description": "資料品質 finding 依代碼計數（每個警示計一次）",
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "integer"
+                ],
+                "pattern": "^-?(?:0|[1-9]\\d*)$"
+              }
+            },
             "missingRate": {
               "description": "無資料率；沒有比對格時為 null",
               "type": [
@@ -3674,25 +3590,6 @@
                 "null"
               ],
               "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
-            },
-            "notEvaluatedProfiles": {
-              "description": "無法評估的名單數",
-              "type": [
-                "string",
-                "integer"
-              ],
-              "pattern": "^-?(?:0|[1-9]\\d*)$"
-            },
-            "findingCounts": {
-              "description": "資料品質 finding 依代碼計數（每個警示計一次）",
-              "type": "object",
-              "additionalProperties": {
-                "type": [
-                  "string",
-                  "integer"
-                ],
-                "pattern": "^-?(?:0|[1-9]\\d*)$"
-              }
             }
           },
           "required": [
@@ -3709,13 +3606,25 @@
           "description": "分析時間",
           "type": "string",
           "format": "date-time"
+        },
+        "caseResult": {
+          "description": "案件層級結果",
+          "enum": [
+            "NOT_APPLICABLE",
+            "NO_HIT",
+            "REVIEW",
+            "HIT",
+            "NOT_EVALUATED"
+          ]
         }
       },
       "required": [
         "caseId",
         "revision",
-        "caseResult",
         "result",
+        "explanation",
+        "lineage",
+        "quality",
         "createdAt"
       ]
     },

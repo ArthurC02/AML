@@ -9,7 +9,7 @@ using Dapper;
 
 namespace Aml.Tests.Architecture.Host;
 
-[Architecture(typeof(JobDispatcher), typeof(JobOutcomeRecorder), typeof(JobStore))]
+[Architecture(typeof(JobDispatcher), typeof(JobStore))]
 public sealed class JobReleaseTests : ServiceTestBase
 {
     private static FakeCaseInputFiles StoppingWhenRead(CancellationTokenSource stopping) => new(files =>
@@ -46,11 +46,11 @@ public sealed class JobReleaseTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, new CaseAnalysisJob(_caseService, StoppingWhenRead(stopping)));
+        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, TestCases.AnalysisJob(_db, _caseService, StoppingWhenRead(stopping)));
         var b = await Batches().SubmitAsync([new BatchItemRequest("subject-14", "event-14", CaseFiles())], ct);
 
         Assert.Equal(1, await dispatcher.RunOnceAsync(stopping.Token));
-        await dispatcher.DrainAsync(ct);
+        await dispatcher.DrainAsync();
 
         var item = Assert.Single(await _jobs.ListItemsAsync(b.BatchId, ct));
         Assert.Equal((JobStatus.Pending, 0), (item.Status, item.AttemptCount));
@@ -72,12 +72,12 @@ public sealed class JobReleaseTests : ServiceTestBase
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var clock = new ManualTimeProvider(T0);
         var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = 1, MaxReleases = maxReleases }, clock,
-            new CaseAnalysisJob(_caseService, StoppingWhenRead(stopping)));
+            TestCases.AnalysisJob(_db, _caseService, StoppingWhenRead(stopping)));
         var b = await new BatchService(_jobs, clock).SubmitAsync([new BatchItemRequest("subject-14", "event-14", CaseFiles())], ct);
         using var attempts = new FlowMeasurements("aml.job.attempts");
 
         Assert.Equal(1, await dispatcher.RunOnceAsync(stopping.Token));
-        await dispatcher.DrainAsync(ct);
+        await dispatcher.DrainAsync();
 
         Assert.Equal([(1L, outcome, errorCode)], attempts.Seen.Select(m => (m.Value, (string)m.Tags["outcome"]!, (string?)m.Tags.GetValueOrDefault("error_code"))));
         var item = Assert.Single(await _jobs.ListItemsAsync(b.BatchId, ct));
@@ -100,42 +100,33 @@ public sealed class JobReleaseTests : ServiceTestBase
     private static Exception? Thrown(string thrown, CancellationToken stopping) => thrown switch
     {
         "cancel" => new OperationCanceledException(stopping),
-        "wrapped" => new AggregateException(new InvalidOperationException("store", new TaskCanceledException())),
-        "two cancellations" => new AggregateException(new OperationCanceledException(), new TaskCanceledException()),
-        "cancellation and provider" => new AggregateException(new TaskCanceledException(), new WebSearchProviderFaultException("refused")),
-        "cancellation and nested provider" => new AggregateException(new TaskCanceledException(),
-            new AggregateException(new TaskCanceledException(), new WebSearchProviderFaultException("refused"))),
+        "wrapped" => new InvalidOperationException("store", new TaskCanceledException()),
         "provider" => new WebSearchProviderFaultException("refused"),
         "other" => new InvalidOperationException("bug"),
         _ => null,
     };
 
     [Theory]
-    [InlineData("cancel", "", JobStatus.Pending, null, 0, false)]
-    [InlineData("wrapped", "", JobStatus.Pending, null, 0, false)]
-    [InlineData("two cancellations", "", JobStatus.Pending, null, 0, false)]
-    [InlineData("cancellation and provider", "", JobStatus.DeadLetter, "SEARCH_PROVIDER_FAULT", 1, false)]
-    [InlineData("cancellation and nested provider", "", JobStatus.DeadLetter, "SEARCH_PROVIDER_FAULT", 1, false)]
-    [InlineData("provider", "", JobStatus.DeadLetter, "SEARCH_PROVIDER_FAULT", 1, false)]
-    [InlineData("other", "", JobStatus.Pending, "EXCEPTION:InvalidOperationException", 1, false)]
-    [InlineData("", "complete", JobStatus.Pending, "EXCEPTION:IOException", 1, false)]
-    [InlineData("", "complete+fail", JobStatus.Running, null, 1, true)]
-    public async Task A_stopping_host_releases_only_a_job_the_stop_interrupted(string thrown, string writesFailing, JobStatus status, string? code, int attempts, bool warned)
+    [InlineData("cancel", false, JobStatus.Pending, null, 0)]
+    [InlineData("wrapped", false, JobStatus.Pending, null, 0)]
+    [InlineData("provider", false, JobStatus.DeadLetter, "SEARCH_PROVIDER_FAULT", 1)]
+    [InlineData("other", false, JobStatus.Pending, "EXCEPTION:InvalidOperationException", 1)]
+    [InlineData("", true, JobStatus.Running, null, 1)]
+    public async Task A_stopping_host_releases_only_a_job_the_stop_interrupted(string thrown, bool completionFails, JobStatus status, string? code, int attempts)
     {
         var ct = TestContext.Current.CancellationToken;
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(ct);
         await _jobs.EnqueueAsync("j1", "TEST_STOPS", "b1", "k1", "{}", T0, ct);
-        var queue = new ScriptedQueue(_jobs, completeFailures: writesFailing.StartsWith("complete", StringComparison.Ordinal) ? 1 : 0,
-            failThrows: writesFailing.EndsWith("fail", StringComparison.Ordinal));
+        var queue = new ScriptedQueue(_jobs, completeFailures: completionFails ? 1 : 0);
         var warnings = new List<string>();
         var handler = new StopsThenEnds(stopping, Thrown(thrown, stopping.Token));
         var dispatcher = new JobDispatcher(queue, new BatchOptions(), TimeProvider.System, handler) { Warn = warnings.Add };
 
         Assert.Equal(1, await dispatcher.RunOnceAsync(stopping.Token));
-        await dispatcher.DrainAsync(ct);
+        await dispatcher.DrainAsync();
 
         var item = Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct));
         Assert.Equal((status, code, attempts), (item.Status, item.ErrorCode, item.AttemptCount));
-        Assert.Equal(warned, warnings.Any(w => w.Contains("outcome not recorded (IOException)", StringComparison.Ordinal)));
+        Assert.Equal(completionFails, warnings.Any(w => w.Contains("outcome not recorded (IOException)", StringComparison.Ordinal)));
     }
 }

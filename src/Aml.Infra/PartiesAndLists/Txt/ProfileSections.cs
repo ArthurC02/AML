@@ -1,5 +1,5 @@
 using System.Text.RegularExpressions;
-using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.TextCleaning;
 using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
 
 namespace Aml.Infra.PartiesAndLists.Txt;
@@ -50,7 +50,7 @@ internal sealed partial class ProfileSections
     {
         var key = m.Groups[1].Value.Trim();
         var value = m.Groups[2].Value.Trim();
-        if (key == ProfileIdKey && scalars.TryGetValue(key, out var first) && CjkText.HalfWidth(first) != CjkText.HalfWidth(value))
+        if (key == ProfileIdKey && scalars.TryGetValue(key, out var first) && TextFolding.HalfWidthDigits(first) != TextFolding.HalfWidthDigits(value))
             throw new FormatException("A Profile file declares two Profile_IDs.");
         if (value.Length > 0)
         {

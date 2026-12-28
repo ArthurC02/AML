@@ -81,8 +81,8 @@ internal static partial class FsThresholds
             cases.Count(o => !o.Sanction && read(o) == ScreeningAssessment.NoHit && o.Truth == ScreeningAssessment.Hit),
             cases.Count(o => read(o) == ScreeningAssessment.Hit && o.Truth == ScreeningAssessment.NoHit));
 
-    private static IdentityResult Decide(FsCase c, FsPair p, FellegiSunterParameters set) =>
-        IdentityDecisionPolicy.Decide(new(c.Subject, p.Profile, p.News, c.Date), new(matchWeight: set));
+    internal static IdentityResult Decide(FsCase c, FsPair p, FellegiSunterParameters set) =>
+        IdentityDecisionPolicy.Decide(new(c.Subject, p.Profile, p.News, c.Date), IdentityRules.Default with { MatchWeight = set });
 
     private static ScreeningAssessment Answer(ConditionStatus condition, IdentityDecision identity) =>
         AssessmentPolicy.Combine(condition, identity) switch { ScreeningAssessment.NotApplicable => ScreeningAssessment.NoHit, var answer => answer };

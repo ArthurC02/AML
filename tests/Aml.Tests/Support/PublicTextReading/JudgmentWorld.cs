@@ -91,9 +91,9 @@ public sealed class JudgmentWorld : IDisposable
         Store = Cloud.Store();
         Progress = new(Cloud.Api(), new CloudDocumentSettings("bucket-1"));
         var facts = new FactStoreSettings("project-1", "facts", "asia-east1");
-        var fetcher = new PageFetcher(Cloud.WorkStore(), new FakeWebPages((_, _) => throw new NotSupportedException()), new DocumentReader(Clock), Clock, Server.Api(Clock));
+        var fetcher = new PageFetcher(Cloud.WorkStore(), new FakeWebPages((_, _) => throw new NotSupportedException()), new DocumentReader(new([], Clock)), Clock, Server.Api(Clock));
         Work = new(Cloud.WorkStore(), fetcher, new BigQueryFactStore(Cloud.Api(), facts, Clock), new BatchOptions(), Clock);
-        Sweeper = new(Store, Clock);
+        Sweeper = new(Store, Store, Clock);
         _index = new(Cloud.Api(), facts);
     }
 

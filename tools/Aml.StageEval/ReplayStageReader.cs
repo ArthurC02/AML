@@ -1,15 +1,13 @@
 using System.Text.Json;
+using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Stages;
+using Aml.Infra.PublicTextReading.Onnx.StageModels;
 
 namespace Aml.StageEval;
 
-internal sealed class ReplayStageReader : IStageReader
+internal sealed class ReplayStageReader
 {
     private readonly Dictionary<(string, string), StageAnswer> answers = [];
-
-    public (string Doc, string Person) Key { get; set; }
-
-    public string Name => "llm";
 
     public ReplayStageReader(string file)
     {
@@ -22,7 +20,24 @@ internal sealed class ReplayStageReader : IStageReader
             LoadLine(line);
     }
 
-    public StageAnswer? Read(string text, IReadOnlyList<string> names) => answers.GetValueOrDefault(Key);
+    public NewsStageReading Read(OnnxStageClassifier classifier, (string Doc, string Person) key, PersonNews news)
+    {
+        var text = news.Texts.Single();
+        var classified = StageReaderResult.Of(classifier.Name, Classified(classifier, text, news.Names), text);
+        return NewsStageReading.Read(news with { Answers = [[classified, StageReaderResult.Of("llm", answers.GetValueOrDefault(key), text)]] });
+    }
+
+    private static StageAnswer? Classified(OnnxStageClassifier classifier, string text, IReadOnlyList<string> names)
+    {
+        try
+        {
+            return classifier.ReadAsync(text, names, TimeSpan.MaxValue, CancellationToken.None).GetAwaiter().GetResult();
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return null;
+        }
+    }
 
     private void LoadLine(string line)
     {

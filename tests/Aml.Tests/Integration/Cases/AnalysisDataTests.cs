@@ -1,5 +1,7 @@
 using Aml.Core.Cases;
 using Aml.Core.Cases.Codes;
+using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
@@ -110,7 +112,7 @@ public sealed class AnalysisDataTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var files = Files("GC-03");
         var input = TxtCaseReader.ReadFiles(files);
-        var news = new Core.PartiesAndLists.Profiles.NewsItem(new("90000031"), "d1", "測試新聞", "某報", null, "王大明遭起訴。");
+        var news = new Core.PartiesAndLists.Profiles.NewsItem("d1", "測試新聞", "某報", null, "王大明遭起訴。");
         var withNews = input with { NewsByProfileId = new Dictionary<ProfileId, IReadOnlyList<Core.PartiesAndLists.Profiles.NewsItem>> { [new("90000031")] = [news] } };
         var model = new FakeNewsModel(new Dictionary<string, string> { ["王大明"] = "PER-Suspect" });
         var service = TestCases.Service(_cases, TimeProvider.System, TestCases.Reading(TimeProvider.System, model));
@@ -120,7 +122,35 @@ public sealed class AnalysisDataTests : ServiceTestBase
 
         var revision = (await _cases.GetAnalysisAsync(read.CaseId, 1, ct))!;
         Assert.Equal("ner:test ev:test", revision.Lineage!.NewsModelVersion);
-        Assert.Equal(["王大明"], revision.Explanation!.Alerts.Single().NewsDigest!.Model!.Entities.Select(e => e.Name));
+        Assert.Equal(["王大明"], revision.Explanation.Alerts.Single().NewsDigests[0].Model!.Entities.Select(e => e.Name));
         Assert.Null((await _cases.GetAnalysisAsync(none.CaseId, 1, ct))!.Lineage!.NewsModelVersion);
+    }
+
+    private sealed class DigestReadings(params NewsDigestReading[] digests) : INewsStageReadings
+    {
+        public bool ReadsDigests => true;
+
+        public Task<IReadOnlyDictionary<string, NewsReading>> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyDictionary<string, NewsReading>>(requests.ToDictionary(r => r.ReadingKey, _ => new NewsReading(null, digests)));
+    }
+
+    [Fact]
+    public async Task Lineage_takes_the_news_model_version_of_a_later_digest_when_the_first_has_none()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var files = Files("GC-03");
+        Core.PartiesAndLists.Profiles.NewsItem News(string id) => new(id, "測試新聞", "某報", null, "王大明遭起訴。");
+        var input = TxtCaseReader.ReadFiles(files) with
+        {
+            NewsByProfileId = new Dictionary<ProfileId, IReadOnlyList<Core.PartiesAndLists.Profiles.NewsItem>> { [new("90000031")] = [News("d1"), News("d2")] },
+        };
+        var readings = new DigestReadings(new([], []), new([], [], new("ner:later ev:later", [])));
+        var service = TestCases.Service(_cases, TimeProvider.System, TestCases.Reading(readings));
+
+        var created = await service.CreateAsync("s-l", new TriggerEventId("e-l"), input, ct, files);
+
+        var revision = (await _cases.GetAnalysisAsync(created.CaseId, 1, ct))!;
+        Assert.Equal([null, "ner:later ev:later"], revision.Explanation.Alerts.Single().NewsDigests.Select(d => d.Model?.Version));
+        Assert.Equal("ner:later ev:later", revision.Lineage!.NewsModelVersion);
     }
 }

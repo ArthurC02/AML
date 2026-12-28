@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Aml.Contracts.Json;
 using Aml.Core.Cases;
+using Aml.Core.Cases.State;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
@@ -9,9 +10,17 @@ using Aml.Services.PublicTextReading.Stages;
 namespace Aml.Services.Cases.CaseJobs;
 
 public sealed record BatchItemRequest(string SubjectRef, string TriggerEventId, IReadOnlyDictionary<string, string> Files, IReadOnlyList<string>? DocumentIds = null,
-    bool SearchList = false, IReadOnlyList<string?>? PageUrls = null);
+    bool SearchList = false, IReadOnlyList<string?>? PageUrls = null)
+{
+    public BatchItemRequest With(IReadOnlyDictionary<string, string> added)
+    {
+        var all = new Dictionary<string, string>(Files);
+        foreach (var (name, text) in added) all[name] = text;
+        return this with { Files = all };
+    }
+}
 
-public sealed class CaseAnalysisJob(CaseService cases, ICaseInputFiles caseFiles, CaseDocumentsService? caseDocuments = null) : IJobHandler
+public sealed class CaseAnalysisJob(CaseService cases, ICaseInputFiles caseFiles, CaseDocumentsService caseDocuments) : IJobHandler
 {
     public const string InvalidInput = "INVALID_INPUT";
 
@@ -27,9 +36,9 @@ public sealed class CaseAnalysisJob(CaseService cases, ICaseInputFiles caseFiles
         if (JobPayload.Read<BatchItemRequest>(attempt.Payload) is not { SubjectRef: not null, TriggerEventId: not null, Files: not null } item)
             return new JobOutcome.DeadLetter(JobOutcome.InvalidPayload);
         if (Read(item.Files) is not { } input) return new JobOutcome.DeadLetter(InvalidInput);
-        var asked = new NewCase(item.SubjectRef, new TriggerEventId(item.TriggerEventId), new CaseId(attempt.JobId.Value));
-        var record = await cases.CreateAsync(asked, new(input, item.Files), RevisionWrite.Of(attempt), ct).ConfigureAwait(false);
-        if (caseDocuments is not null) await caseDocuments.QueueAsync(record.CaseId, item.Files, ct).ConfigureAwait(false);
+        var asked = new NewCase(new CaseId(attempt.JobId.Value), item.SubjectRef, new TriggerEventId(item.TriggerEventId));
+        var (record, _) = await cases.CreateOrGetAsync(asked, new(input, item.Files), attempt, ct).ConfigureAwait(false);
+        await caseDocuments.QueueAsync(record.CaseId, item.Files, ct).ConfigureAwait(false);
         return new JobOutcome.Done(record.CaseId, record.CurrentRevision);
     }
 
@@ -46,10 +55,4 @@ public sealed class CaseAnalysisJob(CaseService cases, ICaseInputFiles caseFiles
     }
 
     public JobOutcome? Outcome(Exception e) => e is StageAnswerMissingException ? new JobOutcome.Retry(StageAnswerMissingException.Code) : null;
-}
-
-public static class CaseBatches
-{
-    public static Task<BatchSubmitted> SubmitAsync(this BatchService batch, IReadOnlyList<BatchItemRequest> items, CancellationToken ct) =>
-        batch.SubmitAsync(batchId => CaseAnalysisJob.Jobs(batchId, items), ct);
 }

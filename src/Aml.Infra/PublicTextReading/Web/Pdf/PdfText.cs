@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Aml.Infra.SharedKernel.Html;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
@@ -8,11 +9,11 @@ public static partial class PdfText
 {
     public const int MaxPages = 200, MaxCharacters = 2_000_000;
 
-    public static string FromPdf(byte[] pdf)
+    public static string FromPdf(byte[] pdf, TimeSpan? budget = null)
     {
         try
         {
-            return Read(pdf);
+            return Read(pdf, new ParseSpending(budget ?? HtmlParse.ParseBudget));
         }
         catch (Exception e) when (e is not (FormatException or OutOfMemoryException or OperationCanceledException))
         {
@@ -20,19 +21,20 @@ public static partial class PdfText
         }
     }
 
-    private static string Read(byte[] pdf)
+    private static string Read(byte[] pdf, ParseSpending spending)
     {
         using var doc = PdfDocument.Open(pdf);
         if (doc.NumberOfPages > MaxPages) throw new FormatException($"The PDF has more than {MaxPages} pages.");
-        return string.Join('\n', WithoutRunningLines(PageTexts(doc)));
+        return string.Join('\n', WithoutRunningLines(PageTexts(doc, spending)));
     }
 
-    private static List<string> PageTexts(PdfDocument doc)
+    private static List<string> PageTexts(PdfDocument doc, ParseSpending spending)
     {
         var pages = new List<string>();
         var total = 0;
         foreach (var page in doc.GetPages())
         {
+            spending.ThrowIfOver();
             var text = ContentOrderTextExtractor.GetText(page);
             total = WithinCharacters(total + text.Length);
             pages.Add(text);

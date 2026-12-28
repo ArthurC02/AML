@@ -15,8 +15,15 @@ sys.path.insert(0, str(HERE))
 from event_supervision import inspect_supervision
 
 CODE = {
-    "ev": ["train_ev.py", "train_ev_reviewed.py", "event_supervision.py", "event_pooling.py", "gpu_smoke_reviewed.py"],
-    "ner": ["train_ner.py", "train_ner_document.py", "ner_document.py"],
+    "ev": [
+        "train_ev.py",
+        "train_ev_reviewed.py",
+        "reviewed_inputs.py",
+        "event_supervision.py",
+        "event_pooling.py",
+        "gpu_smoke_reviewed.py",
+    ],
+    "ner": ["train_ner.py", "ner_optimization.py", "train_ner_document.py", "ner_document.py"],
 }
 MODEL_FILES = ("config.json", "vocab.txt", "tokenizer.json", "tokenizer_config.json", "special_tokens_map.json")
 REFERENCE_DEV_SHA256 = "37b73e56649118f0f3592cac97cc76885e3478af750875a7ca66fdaa3ae2e2c9"
@@ -39,7 +46,7 @@ class JobInfo(NamedTuple):
     cfg: dict
 
 
-def base_rows(lines, known, case_only=False, training=True):  # noqa: PLR0913
+def base_rows(lines, known, case_only=False, training=True):
     rows = []
     for line in lines:
         r = json.loads(line)
@@ -257,7 +264,7 @@ def _verify_loaded(job_dir, m, cfg):
         print("loaded train docs", len(tr), "dev docs", len(dv), "ascii lower", flag)
 
 
-def _prepare_job_dir(job_dir, x, m, cfg, bert):  # noqa: PLR0913
+def _prepare_job_dir(job_dir, x, m, cfg, bert):
     dev_sha = prepare_event_dev(job_dir, x, set(cfg["id2label"].values())) if m == "ev" else ""
     if m == "ner":
         job_dir.mkdir(parents=True, exist_ok=False)

@@ -35,8 +35,7 @@ public class NativeNameCaseTests
         var variant = IdentityDecisionPolicy.Decide(s, Profile(["Zhang Wenhua", "章文華"])).Evidence[EvidenceGroup.Name];
         Assert.Equal((ComparisonStatus.Partial, $"{Findings.RomanizationVariant}；{ReasonCodes.NativeNameConflict}"), (variant.Status, variant.Detail));
 
-        var input = new CaseInput(s, [new CandidateRow(Roman, new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p },
-            new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
+        var input = ScreenedPair.Input(s, p);
         var a = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27));
         var h = Assert.Single(ExplanationBuilder.Build(input, a).Alerts);
         Assert.StartsWith(Note + "（NATIVE_NAME_CONFLICT）。相符：", h.Summary.AgreementsAndDifferences, StringComparison.Ordinal);

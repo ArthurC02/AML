@@ -14,7 +14,7 @@ internal static class DirectDocumentBirthMatch
         && e.GetValueOrDefault(EvidenceGroup.DateOfBirth) is { Direction: Direction.Support, Status: ComparisonStatus.Exact, Strength: Strength.High }
         && DirectNameBirthMatch.BirthAgrees(pair)
         && !HardConflictGate.SuspectSourceRecord(pair.Profile)
-        && DirectDocumentMatch.NothingAgainst(pair.Profile, e, reasonCodes: [])
+        && DirectDocumentMatch.NothingAgainst(pair.Profile, e)
         && DirectDocumentMatch.Against(e, recorded).Count == 0;
 
     internal static bool NameRelates(Evidence name) =>

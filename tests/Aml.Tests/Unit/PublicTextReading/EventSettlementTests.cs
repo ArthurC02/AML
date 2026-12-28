@@ -24,7 +24,7 @@ public sealed class EventSettlementTests
     [InlineData(true, 0f, false, false, true, false, false, false, true, true, false, true, false, true)]
     [InlineData(true, 0f, false, false, false, true, false, false, true, true, false, true, true, true)]
     [InlineData(false, 0f, false, false, false, true, false, false, false, false, false, false, false, true)]
-    public void Settlement(bool found, float score, bool evidenced, bool paired, bool alone, bool twice, bool another, bool matched, bool contrary,
+    public void An_event_is_admitted_gated_and_settled_by_its_own_and_its_rivals_clauses(bool found, float score, bool evidenced, bool paired, bool alone, bool twice, bool another, bool matched, bool contrary,
         bool admitted, bool exclusive, bool qualifier, bool gate, bool settled)
     {
         var s = new EventSettlement(found, score, .5f, evidenced, paired, new OwnClauseEvidence(alone, twice), new RivalClauseEvidence(another, matched, contrary));

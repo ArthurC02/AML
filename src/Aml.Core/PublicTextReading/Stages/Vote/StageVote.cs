@@ -1,6 +1,3 @@
-using Aml.Core.PublicTextReading.Stages.Rules;
-using Aml.Core.SharedKernel.TextCleaning;
-
 namespace Aml.Core.PublicTextReading.Stages.Vote;
 
 internal static class StageVote
@@ -19,34 +16,10 @@ internal static class StageVote
         return (LegalStage.Unknown, distinct < all.Length ? StageBasis.VoteMajority : StageBasis.VoteSplit, true, false);
     }
 
-    internal static StageVoteResult Read(string news, IReadOnlyList<string> names, IReadOnlyList<IStageReader> models)
+    internal static StageVoteResult Count(StageReading rules, IReadOnlyList<StageReaderResult> answers)
     {
-        var rules = LegalStageReading.FromNews(news, names);
-        if (models.Count == 0) return new(rules, false, false, []);
-        var squashed = TextSpacing.RemoveWhiteSpace(TextFolding.ForReading(news));
-        var readers = new List<StageReaderResult> { new(StageReaderNames.Rules, rules.Stage, rules.Basis) };
-        foreach (var model in models) readers.Add(Ask(model, news, names) is { } answer ? Answered(model.Name, answer, squashed) : new(model.Name, null));
-        var (stage, basis, disagree, missing) = Decide(rules, [.. readers.Skip(1).Select(r => r.Stage)]);
-        return new(new(stage, basis), disagree, missing, readers);
-    }
-
-    private static StageReaderResult Answered(string reader, StageAnswer answer, string squashed)
-    {
-        var quote = string.IsNullOrEmpty(answer.Quote) ? null : answer.Quote;
-        return new(reader, answer.Stage, Quote: quote, QuoteInText: quote is null ? null : TextSpacing.RemoveWhiteSpace(TextFolding.ForReading(quote)) is { Length: > 0 } q && squashed.Contains(q, StringComparison.Ordinal));
-    }
-
-    private static StageAnswer? Ask(IStageReader model, string news, IReadOnlyList<string> names)
-    {
-        try
-        {
-            return model.Read(news, names);
-        }
-#pragma warning disable CA1031
-        catch (Exception e) when (e is not OutOfMemoryException)
-#pragma warning restore CA1031
-        {
-            return null;
-        }
+        if (answers.Count == 0) return new(rules, false, false, []);
+        var (stage, basis, disagree, missing) = Decide(rules, [.. answers.Select(r => r.Stage)]);
+        return new(new(stage, basis), disagree, missing, [new(StageReaderNames.Rules, rules.Stage, rules.Basis), .. answers]);
     }
 }

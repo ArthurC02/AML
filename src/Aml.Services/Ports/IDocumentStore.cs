@@ -9,18 +9,16 @@ public interface IDocumentStore
 
     Task<IReadOnlyList<DocumentUnderJob>> GetAllAsync(IReadOnlyList<DocumentId> documentIds, CancellationToken ct);
 
-    Task<IReadOnlyList<DocumentReceipt>> GetReceiptsAsync(IReadOnlyList<DocumentId> documentIds, CancellationToken ct);
-
-    Task<IReadOnlyList<StoredDocument>> SubmittedAsync(IReadOnlyList<DocumentId> documentIds, bool transient, TransientPeriod period, CancellationToken ct);
+    Task<IReadOnlyList<StoredDocument>> SubmittedAsync(IReadOnlyList<DocumentId> documentIds, bool transient, DateTimeOffset now, CancellationToken ct);
 
     Task<IReadOnlyList<DocumentReceipt>> QueueAsync(IReadOnlyList<(DocumentReceipt Document, NewJob Job)> documents, bool transient, CancellationToken ct);
 
     Task<int> QueueStrandedAsync(DateTimeOffset before, Func<DocumentReceipt, NewJob> job, CancellationToken ct);
 
+    Task<int> RemoveExpiredAsync(DateTimeOffset requestedBefore, CancellationToken ct);
+
     Task<bool> SaveAsync(DocumentUnderJob stored, CancellationToken ct);
 }
-
-public sealed record TransientPeriod(DateTimeOffset ExpiredBefore, DateTimeOffset Now);
 
 public sealed record StoredDocument(DocumentReceipt Document, bool Kept);
 

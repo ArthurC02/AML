@@ -11,49 +11,34 @@ namespace Aml.Core.PublicTextReading.NewsModels.SuspectClauses;
 internal static class ClauseWindows
 {
     internal const int MinPart = 4, Before = 72, After = 92, MaxCarried = 112, MaxCarriedTail = 90;
-    private const string ClauseMarks = "，,：:";
-    private const string Suspect = "PER-Suspect";
+    private const string ClauseBreaks = "，,：:";
 
     internal static readonly Regex Cut = new(@"另案|他案|本案|本件|本次|這次|至於|另因|另涉|[；;。！？]");
     internal static readonly Regex Hint = new(@"偵|查|辦|案|嫌|捕|獲|扣|押|審|訊|傳|問|送|判|訴|保|釋|罰|裁|刑|搜|沒收|通緝|收監|拘|約談|移交|到案|具結");
     internal static readonly Regex Past = new(@"前科|前案|他案|另案|刑滿|服刑|出獄|累犯|假釋|曾犯|曾因|曾遭|曾經|曾被|前曾|先前曾");
 
-    private readonly record struct Hit(int Person, string Form, int Start, int End);
+    private sealed record NamedSentence(int Index, string Text, List<PersonSpan> Hits);
 
-    private sealed record NamedSentence(int Index, string Text, List<Hit> Hits);
-
-    internal static ILookup<int, ClauseReading>? Read(EventRoster roster, INewsModel model)
+    internal static ILookup<int, ClauseReading> Read(EventRoster roster, INewsModel model)
     {
-        var windows = Propose(roster.Sentences, roster.Entities, model.EventInputFits!).DistinctBy(z => (z.Person, z.SentenceIndex, z.Span, z.Form))
+        var windows = Propose(roster.Sentences, roster.Entities, model.EventInputFits).DistinctBy(z => (z.Person, z.SentenceIndex, z.Span, z.Form))
             .Take(EvidenceBounds.MaxClauseWindows).ToArray();
-        var answers = windows.Length == 0 ? [] : model.Events(roster.Text, [.. windows.Select(w => (w.Form, w.Span))]);
-        return answers.Count != windows.Length ? null : windows.Zip(answers, (v, p) => new ClauseReading(v, p)).ToLookup(w => w.Window.Person);
+        return windows.Zip(model.Events([.. windows.Select(w => (w.Form, w.Span))]), (v, p) => new ClauseReading(v, p)).ToLookup(w => w.Window.Person);
     }
 
     internal static IEnumerable<ClauseWindow> Propose(IReadOnlyList<string> lines, IReadOnlyList<TaggedEntity> people, Func<string, string, bool> fits)
     {
-        var all = people.SelectMany((e, a) => e.Forms.Where(f => f.Length > 1).Distinct().Select(f => (a, f)))
-            .GroupBy(t => t.f, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() == 1).Select(g => g.First()).ToArray();
-        var named = lines.Select((s, j) => new NamedSentence(j, s, Hits(s, all, people))).ToArray();
+        var forms = PersonSpan.FormsOfOnePerson(people);
+        var named = lines.Select((s, j) => new NamedSentence(j, s, PersonSpan.KeptApart(PersonSpan.Within(s, forms).Where(t => people[t.Person].IsSuspect)))).ToArray();
         return named.Where(s => Hint.IsMatch(s.Text))
             .SelectMany(s => s.Hits.SelectMany(hit => Own(s, hit)).Concat(s.Index > 0 ? Carried(named[s.Index - 1], s) : [])).Where(w => fits(w.Form, w.Span));
     }
 
-    private static List<Hit> Hits(string s, (int a, string f)[] all, IReadOnlyList<TaggedEntity> people) =>
-        all.SelectMany(t => FormPlaces.Apart(s, t.f).Select(i => new Hit(t.a, t.f, i, i + t.f.Length))).OrderBy(t => t.Start).ThenByDescending(t => t.End)
-            .Where(t => people[t.Person].Role == Suspect).Aggregate(new List<Hit>(), KeepApart);
-
-    private static List<Hit> KeepApart(List<Hit> hits, Hit t)
-    {
-        if (hits.Count == 0 || t.Start >= hits[^1].End) hits.Add(t);
-        return hits;
-    }
-
-    private static IEnumerable<ClauseWindow> Own(NamedSentence sentence, Hit hit)
+    private static IEnumerable<ClauseWindow> Own(NamedSentence sentence, PersonSpan hit)
     {
         var (j, s, hits) = sentence;
         var boundaries = Cut.Matches(s).Select(m => m.Index).Append(s.Length).Prepend(0).Distinct().Order().ToArray();
-        var clauses = Enumerable.Range(0, s.Length).Where(i => ClauseMarks.Contains(s[i])).ToArray();
+        var clauses = Enumerable.Range(0, s.Length).Where(i => ClauseBreaks.Contains(s[i])).ToArray();
         var left = boundaries.Last(i => i <= hit.Start);
         var right = boundaries.First(i => i > hit.Start);
         int l = Math.Max(left, clauses.Where(i => i < hit.Start).DefaultIfEmpty(-1).Last() + 1);

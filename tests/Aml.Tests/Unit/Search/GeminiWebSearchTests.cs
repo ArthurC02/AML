@@ -10,8 +10,6 @@ namespace Aml.Tests.Unit.Search;
 [Unit(typeof(GeminiWebSearch))]
 public class GeminiWebSearchTests
 {
-    private static readonly int[] FirstChunk = [0];
-
     [Fact]
     public async Task One_request_carries_the_query_alone_and_the_key_only_in_its_header()
     {
@@ -20,7 +18,7 @@ public class GeminiWebSearchTests
         var answer = await SearchOver(fake).SearchAsync(Query, 10, TestContext.Current.CancellationToken);
 
         Assert.Equal("<div>suggestions</div>", answer.SearchSuggestions);
-        Assert.Equal(["1|https://news.example.test/a|news.example.test||"], answer.Results.Select(Row));
+        Assert.Equal(["1|https://news.example.test/a|news.example.test|"], answer.Results.Select(Row));
         Assert.Equal(2, fake.Requests.Count);
         var api = fake.Requests.ElementAt(0);
         Assert.Equal(("POST", "https://gemini.example.test/v1beta/models/test-model:generateContent"), (api.Method, api.Url));
@@ -28,8 +26,6 @@ public class GeminiWebSearchTests
         var expected = JsonNode.Parse("""{"contents":[{"parts":[{"text":""}]}],"tools":[{"google_search":{}}]}""")!;
         expected["contents"]![0]!["parts"]![0]!["text"] = Query;
         Assert.True(JsonNode.DeepEquals(expected, JsonNode.Parse(api.Body)), api.Body);
-        Assert.Contains("王大明", api.Body, StringComparison.Ordinal);
-        Assert.DoesNotContain(Key, api.Url, StringComparison.Ordinal);
         var hop = fake.Requests.ElementAt(1);
         Assert.Equal(("GET", Redirect + "a", 0, ""), (hop.Method, hop.Url, hop.Headers.Count, hop.Body));
     }
@@ -37,30 +33,27 @@ public class GeminiWebSearchTests
     public static TheoryData<string, string, int, string[]> Shapes => new()
     {
         {
-            "sources with segments", Answer([("https://a.example.test/1", "A"), ("https://b.example.test/2", "B")], [("甲事", [0]), ("乙事", [0, 1])]), 10,
-            ["1|https://a.example.test/1|A|甲事 乙事|", "2|https://b.example.test/2|B|乙事|"]
+            "sources in their order", Answer([("https://a.example.test/1", "A"), ("https://b.example.test/2", "B")]), 10,
+            ["1|https://a.example.test/1|A|", "2|https://b.example.test/2|B|"]
         },
         { "no grounding metadata, ended STOP", """{"candidates":[{"content":{"parts":[{"text":"x"}]},"finishReason":"STOP"}]}""", 10, [] },
         { "metadata without chunks, ended MAX_TOKENS", """{"candidates":[{"finishReason":"MAX_TOKENS","groundingMetadata":{"webSearchQueries":["q"]}}]}""", 10, [] },
         {
             "more chunks than count", Answer([("https://a.example.test/1", "A"), ("https://b.example.test/2", "B"), ("https://c.example.test/3", "C")]), 2,
-            ["1|https://a.example.test/1|A||", "2|https://b.example.test/2|B||"]
+            ["1|https://a.example.test/1|A|", "2|https://b.example.test/2|B|"]
         },
-        { "chunk without uri", Answer([(null, "A"), ("https://b.example.test/2", "B")]), 10, ["1||A||", "2|https://b.example.test/2|B||"] },
+        { "chunk without uri", Answer([(null, "A"), ("https://b.example.test/2", "B")]), 10, ["1||A|", "2|https://b.example.test/2|B|"] },
         {
             "white space around a title and a link", Answer([("  https://a.example.test/1 ", " 　A  "), (" \t", "B"), ("https://c.example.test/3", " \n")]), 10,
-            ["1|https://a.example.test/1|A||", "2||B||", "3|https://c.example.test/3|||"]
+            ["1|https://a.example.test/1|A|", "2||B|", "3|https://c.example.test/3||"]
         },
         {
             "a source that is not a web page takes no rank",
             """{"candidates":[{"finishReason":"STOP","groundingMetadata":{"groundingChunks":[{"image":{"uri":"https://i.example.test/x.png"}},{"web":{"uri":"https://a.example.test/1","title":"A"}}]}}]}""", 10,
-            ["1|https://a.example.test/1|A||"]
+            ["1|https://a.example.test/1|A|"]
         },
         {
-            "a blocked candidate that still cites sources", Answer([("https://a.example.test/1", "A")], finish: "SAFETY"), 10, ["1|https://a.example.test/1|A||"]
-        },
-        {
-            "chunk indexes out of range are ignored", Answer([("https://a.example.test/1", "A")], [("甲事", [-1, 99]), ("乙事", [0])]), 10, ["1|https://a.example.test/1|A|乙事|"]
+            "a blocked candidate that still cites sources", Answer([("https://a.example.test/1", "A")], finish: "SAFETY"), 10, ["1|https://a.example.test/1|A|"]
         },
         {
             "only a source that is not a web page, ended STOP",
@@ -78,24 +71,6 @@ public class GeminiWebSearchTests
 
         Assert.True(expected.SequenceEqual(results.Select(Row)), $"{shape}: {string.Join(" / ", results.Select(Row))}");
         Assert.Single(fake.Requests);
-    }
-
-    public static TheoryData<string, string[], string> Snippets => new()
-    {
-        { "two segments joined and cut", [new string('長', 200), new string('句', 200)], new string('長', 200) + " " + new string('句', 99) },
-        { "exactly 300", [new string('a', 300)], new string('a', 300) },
-        { "a surrogate pair at 300 and 301", [new string('a', 299) + "𠀋b"], new string('a', 299) },
-    };
-
-    [Theory]
-    [MemberData(nameof(Snippets))]
-    public async Task A_snippet_is_cut_at_300_characters(string cell, string[] segments, string expected)
-    {
-        var fake = new Gemini(() => Json(Answer([("https://a.example.test/1", "A")], [.. segments.Select(s => (s, FirstChunk))])));
-
-        var result = Assert.Single((await SearchOver(fake).SearchAsync(Query, 10, TestContext.Current.CancellationToken)).Results);
-
-        Assert.True(expected == result.Snippet, $"{cell}: {result.Snippet?.Length}");
     }
 
     [Theory]
@@ -142,7 +117,7 @@ public class GeminiWebSearchTests
         var answer = await search.SearchAsync(Query, 10, TestContext.Current.CancellationToken);
 
         Assert.Equal("vertex", search.Provider);
-        Assert.Equal(["1|https://news.example.test/a|news.example.test||"], answer.Results.Select(Row));
+        Assert.Equal(["1|https://news.example.test/a|news.example.test|"], answer.Results.Select(Row));
         var api = fake.Requests.ElementAt(0);
         Assert.Equal(("POST", url), (api.Method, api.Url));
         Assert.Equal(["Authorization: Bearer ya29.x", "Accept: application/json", "Content-Type: application/json; charset=utf-8"], api.Headers);

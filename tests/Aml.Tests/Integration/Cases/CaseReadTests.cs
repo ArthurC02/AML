@@ -22,7 +22,7 @@ public sealed class CaseReadTests : ServiceTestBase
         var partial = reanalyzed.Next(CaseRevisions.Incomplete);
         Assert.True(await _cases.AcceptAsync(reanalyzed, partial, ct));
         var second = (await _cases.GetAnalysisAsync(c.CaseId, 2, ct))!;
-        PairChange change = new(new("1"), ProfileKey.Of("DJ:1"), PairChangeKind.ResultChanged, "REVIEW", "HIT");
+        PairChange change = new(ProfileKey.Of("DJ:1"), PairChangeKind.ResultChanged, "REVIEW", "HIT");
         var fourth = second with { Revision = 4, Explanation = second.Explanation! with { ChangesFromPreviousRevision = [change, change] } };
         Assert.True(await _cases.AcceptAsync(reanalyzed.Accept(partial), fourth, ct));
 
@@ -75,8 +75,8 @@ public sealed class CaseReadTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         DateTimeOffset[] times = [T0, T0.AddTicks(1), T0.AddTicks(1), T0.AddTicks(2), T0.AddTicks(3)];
         for (var i = 0; i < times.Length; i++)
-            await _cases.CreateAsync(CaseRecord.Opened(new CaseId($"case-{i}"), ("subject-a", new TriggerEventId($"evt-{i}")), times[i]), ct);
-        await _cases.CreateAsync(CaseRecord.Opened(new CaseId("case-other"), ("subject-b", new TriggerEventId("evt-0")), T0), ct);
+            await _cases.CreateAsync(CaseRecord.Opened(new(new CaseId($"case-{i}"), "subject-a", new TriggerEventId($"evt-{i}")), times[i]), ct);
+        await _cases.CreateAsync(CaseRecord.Opened(new(new CaseId("case-other"), "subject-b", new TriggerEventId("evt-0")), T0), ct);
 
         var seen = new List<string>();
         (DateTimeOffset, string)? after = null;

@@ -3,25 +3,23 @@ using static Aml.Core.PublicTextReading.Stages.SecondLooks.SecondLookText;
 
 namespace Aml.Core.PublicTextReading.Stages.SecondLooks;
 
-internal sealed class SecondLookPassages(string text, IReadOnlyList<string> names, IStageEmbedding embedding)
+internal sealed class SecondLookPassages(string text, IReadOnlyList<string> names, Func<IReadOnlyList<string>, IReadOnlyList<float[]>> embed)
 {
     private readonly Range[] _sentences = SecondLookText.Sentences(text).ToArray();
     private readonly Dictionary<string, float[]> _embeddings = new(StringComparer.Ordinal);
 
-    public string Text => text;
     public IReadOnlyList<string> Names => names;
     public string JoinedNames { get; } = string.Join(SecondLookGlossary.NameSeparator, names);
     public string ReverseNames => string.Join(SecondLookGlossary.NameSeparator, names.Reverse());
 
-    public Passage? Retrieve(string query, string queryNames, HashSet<int> exclude, CancellationToken ct)
+    public Passage? Retrieve(string query, string queryNames, HashSet<int> exclude)
     {
-        ct.ThrowIfCancellationRequested();
         var choices = Enumerable.Range(0, _sentences.Length).Where(i => !exclude.Contains(i)).ToArray();
         if (choices.Length == 0) return null;
         var neighbours = choices.ToDictionary(i => i, Neighbours);
         var inputs = choices.Select(i => Input(neighbours[i])).ToArray();
         var question = SecondLookGlossary.QueryPrompt + query.Replace(SecondLookGlossary.NamePlaceholder, queryNames, StringComparison.Ordinal);
-        Embed(inputs.Append(question), ct);
+        Embed(inputs.Append(question));
         var ranked = choices.Select((i, j) => (Index: i, Score: Dot(_embeddings[inputs[j]], _embeddings[question])))
             .OrderByDescending(x => x.Score).Select(x => x.Index).ToArray();
         var near = ranked.Where(i => neighbours[i].Any(HasName)).Take(SecondLookGlossary.TopPassages).ToArray();
@@ -36,11 +34,11 @@ internal sealed class SecondLookPassages(string text, IReadOnlyList<string> name
     private string Input(int[] neighbours) =>
         SecondLookGlossary.PassagePrompt + text[_sentences[neighbours[0]].Start.Value.._sentences[neighbours[^1]].End.Value].ReplaceLineEndings(" ").Replace('\v', ' ');
 
-    private void Embed(IEnumerable<string> inputs, CancellationToken ct)
+    private void Embed(IEnumerable<string> inputs)
     {
         var missing = inputs.Distinct(StringComparer.Ordinal).Where(s => !_embeddings.ContainsKey(s)).ToArray();
         if (missing.Length == 0) return;
-        var vectors = embedding.Embed(missing, ct);
+        var vectors = embed(missing);
         if (vectors.Count != missing.Length) throw new InvalidDataException("The stage embedding returned the wrong number of vectors.");
         for (var i = 0; i < missing.Length; i++) _embeddings.Add(missing[i], vectors[i]);
     }

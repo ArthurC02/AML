@@ -33,7 +33,7 @@ public class PlatformPageJudgmentTests
     }
 
     [Theory]
-    [InlineData("""{"organised":false,"parties":[]}""", "pageJudgment.status")]
+    [InlineData("""{"organised":false,"parties":[]}""", "$.document.pageJudgment.")]
     [InlineData("""{"status":"JUDGED","organised":false,"tier":"KEY","parties":[]}""", "pageJudgment.category")]
     [InlineData("""{"status":"JUDGED","category":"CRIME","organised":false,"parties":[]}""", "pageJudgment.tier")]
     [InlineData("""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"REFERENCE","parties":[]}""", "pageJudgment.tier")]

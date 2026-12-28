@@ -2,7 +2,6 @@ using System.Text.Json;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.DirectMatches;
-using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
@@ -39,6 +38,10 @@ public class DirectDocumentMatchTests
         { "an unparseable Profile field", Holder, Held with { Findings = Found.Of("UNPARSEABLE:Date of Birth") }, null, null },
         { "a stated age that cannot be compared", Holder with { DateOfBirth = new(1980) }, Held, EvidenceGroup.StatedAge, AgeNotComparable },
         { "a check digit in brackets on one side", Holder with { Identification = Passport with { Number = "P0012345(6)" } }, Held, null, null },
+        { "a Profile birth year only", Holder, Held with { DatesOfBirth = [new(1980)] }, null, null },
+        { "no Profile gender", Holder, Held with { Gender = null }, null, null },
+        { "no Profile nationality", Holder, Held with { Citizenship = [] }, null, null },
+        { "no Profile gender or nationality", Holder, Held with { Gender = null, Citizenship = [] }, null, null },
     };
 
     [Theory]
@@ -125,7 +128,7 @@ public class DirectDocumentMatchTests
         var p = Listed() with { Identifications = [new(type, candidate, "TW")] };
         var r = IdentityDecisionPolicy.Decide(s, p);
         var document = r.Evidence[EvidenceGroup.Document];
-        Assert.False(EvidenceBuilder.AreComparable(s.Identification, p.Identifications[0]));
+        Assert.False(s.Identification.IsComparableWith(p.Identifications[0], person: false));
         Assert.Equal((SubjectMissing, Strength.None, Review), (document.Status, document.Strength, r.Decision));
         var conflict = IdentityDecisionPolicy.Decide(s, p with { DatesOfBirth = [new PartialDate(1950, 3, 12)] });
         Assert.Equal(NoMatch, conflict.Decision);

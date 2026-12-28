@@ -1,5 +1,6 @@
 using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
+using Aml.Core.Cases.Report;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.PairEvidence.Notes;
 using Aml.Core.PartiesAndLists.Parties;
@@ -38,12 +39,30 @@ public sealed class UnitWarmUp
         var record = ReadPage();
         _ = DocumentCandidates.Screen(subject, record);
 
-        var input = new CaseInput(subject, [new CandidateRow("王大明", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = profile },
+        var input = new CaseInput(subject, [new CandidateRow("王大明", new("1"), null)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = profile },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), [], Documents: [record]);
-        var analysis = CaseAnalyzer.Analyze(input, asOf);
-        _ = System.Text.Json.JsonSerializer.Serialize(analysis, AmlJson.Options);
-        _ = System.Text.Json.JsonSerializer.Serialize(ExplanationBuilder.Build(input, analysis), AmlJson.Options);
+        WarmCaseAnswers(input, asOf);
         WarmPairedEvidence();
+        WarmPlatformDocuments();
+        _ = RealShapeFiles.Read();
+    }
+
+    private static void WarmCaseAnswers(CaseInput input, DateOnly asOf)
+    {
+        var analysis = CaseAnalyzer.Analyze(input, asOf);
+        var explanation = ExplanationBuilder.Build(input, analysis);
+        _ = System.Text.Json.JsonSerializer.Serialize(analysis, AmlJson.Options);
+        _ = System.Text.Json.JsonSerializer.Serialize(explanation, AmlJson.Options);
+        var (caseId, at) = (new CaseId("c1"), DateTimeOffset.UnixEpoch);
+        _ = CaseReport.Of(new(caseId, "s1", new("e1"), CaseStatus.InReview, 1, 1, at, at), CaseRevisions.First(analysis, explanation), ReportView.Full);
+    }
+
+    private static void WarmPlatformDocuments()
+    {
+        var document = PlatformDocumentWire.Line(PlatformDocumentWire.Id, ReadDocuments.Rich().ToJsonString());
+        using var platform = new PlatformStub(_ => PlatformDocumentWire.Streamed(document, PlatformDocumentWire.End()));
+        _ = PlatformDocumentWire.Client(platform).GetAllAsync([PlatformDocumentWire.Id], TimeSpan.Zero, CancellationToken.None)
+            .ToListAsync().AsTask().GetAwaiter().GetResult();
     }
 
     private static DocumentRecord ReadPage()
@@ -69,7 +88,6 @@ public sealed class UnitWarmUp
         var model = new FakeNewsModel(new Dictionary<string, string> { ["張文華"] = "PER-Suspect", ["李大明"] = "PER-Suspect", ["檢方"] = "ORG-Other" },
             ("張文華", "逮捕", "Arrest", .3f), ("李大明", "起訴", "Indictment", .9f))
         {
-            EventInputFits = (_, _) => true,
             EventEvidence = evidence,
         };
         const string text = "張文華與李大明共同涉嫌詐欺，遭檢方起訴。法院裁定張文華羈押，李大明以十萬元交保。隨後警方另案逮捕。";

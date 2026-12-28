@@ -55,7 +55,7 @@ USAGE = """usage: bundle.py build <dest>
        bundle.py remove <doc id> <root>"""
 
 
-def _walk_entry(src, root, folder, pat, out):  # noqa: PLR0913
+def _walk_entry(src, root, folder, pat, out):
     rx = re.compile(pat)
     base = pathlib.Path(src[root]) / folder
     for dp, dn, fn in os.walk(base):

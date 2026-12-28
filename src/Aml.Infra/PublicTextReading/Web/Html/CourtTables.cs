@@ -20,9 +20,8 @@ internal static class CourtTables
         if (rows.Count < 2) return [];
         var read = new DefendantTable(rows, ranges, text);
         if (!IsDefendantHeader(read.Header, rows[0], table)) return [];
-        var fits = true;
-        for (var i = 1; fits && i < rows.Count; i++) fits = read.Row(i);
-        return fits ? read.Confirmed : [];
+        var columns = Enumerable.Range(1, rows.Count - 1).Select(read.FreeColumns).TakeWhile(free => free is not null).ToList();
+        return columns.Count == rows.Count - 1 ? [.. columns.SelectMany((free, i) => read.Defendants(rows[i + 1], free!))] : [];
     }
 
     private static bool IsDefendantHeader(string[] header, IHtmlTableRowElement first, IHtmlTableElement table) =>

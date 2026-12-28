@@ -2,6 +2,7 @@ using System.Net;
 using Aml.Core.SharedKernel;
 using Aml.Infra.GoogleCloud;
 using Aml.Infra.Platform;
+using Aml.Infra.Search.Platform;
 
 namespace Aml.Tests.Unit.Host;
 
@@ -68,18 +69,16 @@ public class GoogleIdentityTests
     private static HttpClient Bank(PlatformStub platform, Func<CancellationToken, Task<string>> token, List<string> failed) =>
         new(new PlatformIdentity(token, failed.Add) { InnerHandler = platform }) { BaseAddress = new Uri("https://platform.test/") };
 
-    private static async Task Call(HttpClient http, CancellationToken ct)
-    {
-        using var message = PlatformCall.Request(HttpMethod.Post, "v1/searches", "{}");
-        var (_, answer) = await new PlatformCall(http, TimeSpan.FromSeconds(30), new ManualTimeProvider(T0)).SendAsync(message, null, ct);
-        answer!.Dispose();
-    }
+    private const string NoResults = """{"schemaVersion":1,"results":[],"allowedHosts":[]}""";
+
+    private static async Task Call(HttpClient http, CancellationToken ct) =>
+        await new PlatformSearch(new(http, TimeSpan.FromSeconds(30), new ManualTimeProvider(T0)), PlatformSearch.Contract).SearchAsync("q", 10, ct);
 
     [Fact]
     public async Task A_platform_call_carries_the_identity_token_and_nothing_else_new()
     {
         var failed = new List<string>();
-        var platform = PlatformStub.Replying(HttpStatusCode.OK, "{}");
+        var platform = PlatformStub.Replying(HttpStatusCode.OK, NoResults);
         using var http = Bank(platform, _ => Task.FromResult("a.b.c"), failed);
 
         await Call(http, TestContext.Current.CancellationToken);
@@ -92,7 +91,7 @@ public class GoogleIdentityTests
     public async Task Without_a_token_nothing_is_sent_and_the_platform_is_unavailable()
     {
         var failed = new List<string>();
-        var platform = PlatformStub.Replying(HttpStatusCode.OK, "{}");
+        var platform = PlatformStub.Replying(HttpStatusCode.OK, NoResults);
         using var http = Bank(platform, _ => throw new GoogleApiException(HttpStatusCode.Forbidden, "Google answered 403."), failed);
 
         var thrown = await Assert.ThrowsAsync<PlatformUnavailableException>(() => Call(http, TestContext.Current.CancellationToken));
@@ -108,7 +107,7 @@ public class GoogleIdentityTests
         var failed = new List<string>();
         using var cancel = new CancellationTokenSource();
         await cancel.CancelAsync();
-        using var http = Bank(PlatformStub.Replying(HttpStatusCode.OK, "{}"), Task.FromCanceled<string>, failed);
+        using var http = Bank(PlatformStub.Replying(HttpStatusCode.OK, NoResults), Task.FromCanceled<string>, failed);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Call(http, cancel.Token));
         Assert.Empty(failed);

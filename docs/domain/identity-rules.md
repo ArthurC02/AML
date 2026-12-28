@@ -37,15 +37,15 @@ The rules by which the system decides whether a screened subject and a candidate
 
 - All alerts on the same Profile are one candidate; aliases and repeated rows do not add candidates.
 - Profiles that describe the same person are merged when the list is built, never per Case.
-- A merge needs a shared direct identifier (the same document of a known type, issuing country and comparable number, compared as the [direct document match](#direct-document-match) compares them) or a link the source records as the same person; name similarity alone never merges.
-- A document of a free-text type, an unknown type or country, or a number the document comparison refuses gives no merge.
+- A merge needs a shared direct identifier (the same identification of a known type, issuing country and comparable number, compared as the [direct identification match](#direct-identification-match) compares them) or a link the source records as the same person; name similarity alone never merges.
+- An identification of a free-text type, an unknown type or country, or a number the identification comparison refuses gives no merge.
 - Merged Profiles keep their own ids and sources, so every value stays traceable, and every accepted link keeps its own basis.
 - A would-be group (all Profiles the links join) in which any two members contradict each other (opposite genders, or no agreeing date of birth) merges nothing: every link in it is refused and the group is reported for a person to resolve; no member merges through or around the contradicting ones.
 - A would-be group larger than the group-size limit merges nothing either; its links are refused for a person to resolve. The limit's value: [Profile-level deduplication](../feature/identity-adjudication.md#profile-level-deduplication).
 - Merges do not depend on the order of the input.
 - A candidate the system found in the list itself is decided by the same rules as one from the bank's candidate table.
-- A natural person found through an entity document (a registration or IMO number) stays REVIEW against a record that is not a Person record: an entity document does not identify a natural person.
-- Against a Person record the route of retrieval does not fix the decision: an agreeing registration or IMO number is LOW document support, and other evidence can give PROBABLE_MATCH (stage 3 rows 3 or 4) or MATCH by the [match weight](#match-weight) under its guards (user, 2026-12-09).
+- A natural person found through an entity identification (a registration or IMO number) stays REVIEW against a record that is not a Person record: an entity identification does not identify a natural person.
+- Against a Person record the route of retrieval does not fix the decision: an agreeing registration or IMO number is LOW identification support, and other evidence can give PROBABLE_MATCH (stage 3 rows 3 or 4) or MATCH by the [match weight](#match-weight) under its guards (user, 2026-12-09).
 
 ## The screened subject
 
@@ -59,7 +59,7 @@ The rules by which the system decides whether a screened subject and a candidate
 ## Kinds of record
 
 - A Profile is a Person record, an organisation record, a vessel record, or none of these, by its record type.
-- Only a Person record is compared by the person rules: the direct document match, the direct name and birth match, the direct document and birth match, the hard conflict gate's person rules and the match weight.
+- Only a Person record is compared by the person rules: the direct identification match, the direct name and birth match, the direct identification and birth match, the hard conflict gate's person rules and the match weight.
 - Every record that is not a Person record is decided by the [entity decision](#legal-persons-organisations-and-ships).
 - A record that is none of the three takes the entity decision but is neither an organisation nor a vessel, so no entity identifier concludes MATCH on it.
 - A record is never both an organisation and a vessel.
@@ -77,7 +77,7 @@ The rules by which the system decides whether a screened subject and a candidate
 
 - NAME, NATIONALITY and GENDER are alert prerequisites: they are what made the pair a candidate.
 - The prerequisites are compared in full and shown, but never count as support towards MATCH or PROBABLE_MATCH; at least one other group must support.
-- The direct identifiers are a full date of birth (to the day) and a comparable document.
+- The direct identifiers are a full date of birth (to the day) and a comparable identification.
 - A direct identifier is usable only when the same one is present on both sides; otherwise the pair records that no direct identifier is present on both sides. Present on both sides means comparable, not equal.
 
 ## Missing, ambiguous and real values
@@ -89,7 +89,7 @@ The rules by which the system decides whether a screened subject and a candidate
 - **A value that cannot give its field correct and sufficient information is the field not filled in, unless other fields supply it** (user, 2026-12-21: 「只要輸入的內容，無法提供該欄位正確且足夠的資訊，都是採用相同邏輯：若其他欄位的資訊無法覆蓋或是提供，則視為該欄位沒有填寫。」): an empty field, a placeholder, an ambiguous value and an unrecognised word are one case (the Claude session's reading of the ruling's scope, 2026-12-21). The ruling is recorded for every field; today it is built for one only, the nationality where it gives [the tax field's jurisdiction](#direct-entity-identifier-match). Every other field keeps the behaviour these bullets describe until a change builds the ruling there: an ambiguous value is still neither a value nor missing.
 - Missing or unreadable data becomes a finding (missing, blank, placeholder, ambiguous, unparseable), never an invented value.
 - The causes of "no data" are kept apart: a field absent, a field blank, a dash, placeholder text, a format not supported, a value that could not be parsed.
-- A value missing on either side is shown as missing for that side; two valid values that cannot be compared (documents of another type or country) are not comparable, not missing.
+- A value missing on either side is shown as missing for that side; two valid values that cannot be compared (identifications of another type or country) are not comparable, not missing.
 - Findings stay visible to the decision and to the explanation.
 
 ### Dates
@@ -102,22 +102,22 @@ The rules by which the system decides whether a screened subject and a candidate
 - A publication date before 1990 is no publication date.
 - Several source dates are all kept, each with its time point and source.
 
-### Documents
+### Identifications
 
-- A document is comparable only by its type, its issuing country or authority, and its number together.
+- An identification is comparable only by its type, its issuing country or authority, and its number together.
 - A number is comparable only when it is a real number: not a placeholder (one character or one digit repeated, a plain ascending or descending run of digits), not masked, not a date or a label, and at least four letters or digits.
 - A Taiwan national ID is a real number only with its format and check digit; a registration number only with at least one digit.
 - A number that is not real is missing for comparison, even when its written form is kept.
-- A document's type must not be a placeholder.
-- A Taiwan document type without an issuing country is Taiwan's, unless the country was read as ambiguous.
-- The types issued to one natural person are the national ID, the passport and the resident certificate; an entity document type never identifies a natural person.
-- For a person, the same number under any other type (a household card, a membership number, a type kept as written) is LOW support and never UNIQUE, so never a direct match; a different number under such a type is still a document conflict.
+- An identification's type must not be a placeholder.
+- A Taiwan identification type without an issuing country is Taiwan's, unless the country was read as ambiguous.
+- The types issued to one natural person are the national ID, the passport and the resident certificate; an entity identification type never identifies a natural person.
+- For a person, the same number under any other type (a household card, a membership number, a type kept as written) is LOW support and never UNIQUE, so never a direct match; a different number under such a type is still an identification conflict.
 - A related party's registration number has the issuing country its own record names, read strictly, never presumed.
-- When the comparable details of a document are given: [documents](../feature/extraction-and-normalization.md#documents).
+- When the comparable details of an identification are given: [identifications](../feature/extraction-and-normalization.md#identifications).
 
 ### Countries
 
-- Citizenship, residence, the country of an allegation, a document's issuing country and an address's country are kept apart.
+- Citizenship, residence, the country of an allegation, an identification's issuing country and an address's country are kept apart.
 - Nationality comes only from nationality-labelled fields; a residence or allegation country is not nationality.
 - The same country seen in several roles is not independent nationality evidence.
 - Only a value that names one country unambiguously is a country; anything else is ambiguous and does not enter comparison.
@@ -143,7 +143,7 @@ The rules by which the system decides whether a screened subject and a candidate
 - A name is EXACT only when it is the same after normalization, with each relaxation used disclosed: the surname moved to the other end, diacritics folded, controlled variant characters folded.
 - Distinct surnames that look alike are never folded together.
 - A masked name, or one holding a character the source could not render, is never EXACT, not even against the same masked form.
-- A value that is not a name (a placeholder, digits only, the form of a document number) is no name: a side left without a name is missing, never EXACT.
+- A value that is not a name (a placeholder, digits only, the form of an identification number) is no name: a side left without a name is missing, never EXACT.
 - Romanized names that read the same in different romanization systems are PARTIAL, never EXACT.
 - Names in no shared script are not comparable.
 - Otherwise the names are PARTIAL, graded by their similarity.
@@ -159,7 +159,7 @@ The rules by which the system decides whether a screened subject and a candidate
 - Characters that may be the same (variant forms) only silence the conflict; they never make an agreement.
 - Each boundary errs to silence: one masked, partial or mixed-script form anywhere silences the pair.
 - The conflict keeps the NAME status: the romanized names do agree.
-- It rules out stage 3 rows 3 and 4; rows 1 and 2 keep their place, so beside an agreeing document the pair stays PROBABLE_MATCH.
+- It rules out stage 3 rows 3 and 4; rows 1 and 2 keep their place, so beside an agreeing identification the pair stays PROBABLE_MATCH.
 - It is not a hard conflict and never gives NO_MATCH.
 - It blocks every automatic MATCH: the direct matches and the match weight.
 - Agreement in native script adds no support.
@@ -196,7 +196,7 @@ The customer's date of birth against the Profile's own date-of-birth field (user
 - One Profile date fitting the pattern is enough, whatever the others.
 - The offsets the pattern reads are Taiwan's two-digit 民國 misreading only; other eras come with another country.
 - It is never birth-date support: no stage 3 row, no direct name and birth match.
-- It blocks every automatic MATCH: beside an agreeing document the pair is PROBABLE_MATCH on row 2, never MATCH.
+- It blocks every automatic MATCH: beside an agreeing identification the pair is PROBABLE_MATCH on row 2, never MATCH.
 - Opposite genders, the national-ID conflict, an impossible age and a death before birth still conclude beside it.
 - A far birth date stated in attached news does not conclude beside it: the stated-value conflict needs a Profile without a date of birth of its own.
 
@@ -210,7 +210,7 @@ The customer's date of birth against the Profile's own date-of-birth field (user
 - The reading that blocks is deliberately generous: when in doubt it reads a birth date and blocks, since its only effect is PROBABLE_MATCH instead of MATCH.
 - Notes these rules read but could not read whole (too long to read, or cut) fail closed: they block every automatic MATCH, since the unread part may state a far birth date.
 - These rules read the notes only for a Profile without a birth date of its own, against a customer with one, and a Profile with a name in Latin letters.
-- With the note the pair is decided as if the notes stated no birth date: REVIEW on stage 3, or PROBABLE_MATCH on row 2 beside an agreeing document or other HIGH or UNIQUE support, never MATCH.
+- With the note the pair is decided as if the notes stated no birth date: REVIEW on stage 3, or PROBABLE_MATCH on row 2 beside an agreeing identification or other HIGH or UNIQUE support, never MATCH.
 - An agreeing notes date adds nothing.
 - Restoring it as a conclusion is the user's decision ([decisions](../decisions.md#identity-and-identification)).
 
@@ -224,7 +224,7 @@ The customer's date of birth against the Profile's own date-of-birth field (user
 - The values are read by fixed rules, not by a model, beside a mention of a Profile name form by the rule of [age stated in a source](#age-stated-in-a-source), in either case (JOHN SMITH（1980年1月1日生）); a form an apostrophe-like mark touches is read but never concludes (O'Connor for Connor, 'John Smith'（男，1980年1月1日生）), one in quotation marks is read as the bare one (「John Smith」（男，1980年1月1日生）), and a shorter form inside an occurrence that is no mention is read as itself (Smith in McJohn Smith gives the loose values, no full-form value, Smith being one word); the full forms are read where the mention set over all the Profile's names keeps them.
 - A nationality or residence written next to the name is shown and never compared.
 - A stated value concludes only from a complete read: a reader that stopped at one of its bounds may have left a compatible value unread, so then its values block like any, but never conclude.
-- An agreeing document outranks what a text states: with UNIQUE support a stated birth date or age that differs does not make row 1 nor the hard conflict; the pair is row 2, the difference recorded alongside.
+- An agreeing identification outranks what a text states: with UNIQUE support a stated birth date or age that differs does not make row 1 nor the hard conflict; the pair is row 2, the difference recorded alongside.
 
 ### Age stated in a source
 
@@ -242,9 +242,9 @@ The customer's date of birth against the Profile's own date-of-birth field (user
 - Every age read in every item, certain or uncertain, next to any of the Profile's name forms, counts; the outcome depends neither on their order in the text nor on the order of the name forms.
 - One far age read, certain or uncertain, blocks every automatic MATCH.
 - The stated-value conflict needs at least one certain far age read next to a full name form, and no compatible age of any kind anywhere.
-- So an uncertain far age alone, or a far age beside a compatible one, ends at REVIEW (PROBABLE_MATCH beside an agreeing document), never MATCH, never NO_MATCH.
+- So an uncertain far age alone, or a far age beside a compatible one, ends at REVIEW (PROBABLE_MATCH beside an agreeing identification), never MATCH, never NO_MATCH.
 - Any age marker (歲, 岁, age, aged, year-old, years old, y/o, months, weeks or days old, a decade such as 40s) in a sentence that names the Profile person, left unread by the closed forms, is an age the text states that the rules did not read. The stated-value conflict never concludes on a text that holds one, wherever it stands in the sentence and whatever its number.
-- Such an unread age close to a Profile name form gives uncertain ages, each number of the expression its own age, ranges included (1. 60歲, 30或40歲, aged 20 and 60, the parts of a date before the age: every number apart, a four-digit year none; 30至40歲 is 30 and 40, aged 40 to 50 is 40 and 50): no two numbers ever join, since a join could make a far age compatible while a separate number can only block. A customer strictly inside a written range therefore differs from both ends and ends at REVIEW (PROBABLE_MATCH beside an agreeing document). A number that does not parse or is no age (五六十歲, 150歲, 0歲) drops only itself; the other numbers of the expression, an earlier unit it crosses included (25歲或五六十歲 is 25), still count. A decimal's fraction is dropped (2.5歲 is 2; 1. 60歲 is 1 and 60). 多, 餘, 余, 幾 and 數 reach nine further only directly after the number (40多歲, 40餘歲, 十幾歲, 十數歲, 四十幾歲), as does a plus, + or ＋, between the number and the unit (60+歲 is 60 to 69), and the widened span never passes 120 (115多歲 is 115 to 120); nothing before a number widens it (最多38歲, 至多35歲, 其餘38歲, 多數38歲, 全數十八歲 are 38, 35, 38, 38, 18; 幾十歲 and 數十歲 are 10); in his 40s is 40 to 49. Each age is far when the customer's births lie more than two years outside its births: one far age blocks every automatic MATCH; otherwise it holds the pair open; it never concludes. An event age (時年 before a number, 時 after its unit) drops only its own number, the others of the expression still count (25歲或45歲時 is 25, 時年30歲及40歲 is 40); an age in months, weeks or days gives none (3-month-old).
+- Such an unread age close to a Profile name form gives uncertain ages, each number of the expression its own age, ranges included (1. 60歲, 30或40歲, aged 20 and 60, the parts of a date before the age: every number apart, a four-digit year none; 30至40歲 is 30 and 40, aged 40 to 50 is 40 and 50): no two numbers ever join, since a join could make a far age compatible while a separate number can only block. A customer strictly inside a written range therefore differs from both ends and ends at REVIEW (PROBABLE_MATCH beside an agreeing identification). A number that does not parse or is no age (五六十歲, 150歲, 0歲) drops only itself; the other numbers of the expression, an earlier unit it crosses included (25歲或五六十歲 is 25), still count. A decimal's fraction is dropped (2.5歲 is 2; 1. 60歲 is 1 and 60). 多, 餘, 余, 幾 and 數 reach nine further only directly after the number (40多歲, 40餘歲, 十幾歲, 十數歲, 四十幾歲), as does a plus, + or ＋, between the number and the unit (60+歲 is 60 to 69), and the widened span never passes 120 (115多歲 is 115 to 120); nothing before a number widens it (最多38歲, 至多35歲, 其餘38歲, 多數38歲, 全數十八歲 are 38, 35, 38, 38, 18; 幾十歲 and 數十歲 are 10); in his 40s is 40 to 49. Each age is far when the customer's births lie more than two years outside its births: one far age blocks every automatic MATCH; otherwise it holds the pair open; it never concludes. An event age (時年 before a number, 時 after its unit) drops only its own number, the others of the expression still count (25歲或45歲時 is 25, 時年30歲及40歲 is 40); an age in months, weeks or days gives none (3-month-old).
 - Which numbers of a sentence belong together follows one rule, the same in every form (before or after the name, before years old, y/o or -year-old, after age or aged, Arabic or Chinese numerals around an English or a Chinese marker):
   - A number is a run of digits, with a decimal fraction if one follows (45.5 is one number, 45), or a run of Chinese numerals (四十五, 廿二, 五六十). When in doubt a number is a number: a single numeral is no number only as a weekday, 一 to 六 directly after 週, 周, 星期 or 禮拜 (上週三, 星期五, 禮拜六), or as a part, 一 directly after 之 (主嫌之一); never when that word lies inside a name mention (李明之五歲左右 is 5; 林文周八多歲 is 8 to 17), never when an age unit follows it, after white space, a vague word, a plus or 足周週 at most (之五歲 is 5), and after any other word it is one (被告王一，四十五歲 is 1 and 45; 被告周八，60歲 is 8 and 60; 涉案之五，60歲 is 5 and 60; 年約三、五歲 is 3 and 5; 約五多歲 is 5 to 14). The numerals inside a name mention of the Profile are no numbers, so no chain enters a name (張正一，45歲 and 林文九, 45 years old read 45 certain). For the numbers and the reach, a Latin name form touching a Latin letter on its Latin side (Ou in about, An in than, Ro in around; Latin Extended Additional, as in Nguyễn, included) is no mention, while one beside a Chinese character stays one (被告John Smith年約60歲 is 60, uncertain), and neither is a single word written entirely in lower case (to in up to, more, an, no, so, in, he), since names are written capitalised; so a sentence naming the Profile only by such a word names nobody (Chang Wen-hua, aged 45, said he was innocent gives a Profile He Wen-hua no age); otherwise a mention decides nothing but the reach: a short alias inside a link word leaves the link (An Wen-hua, aged 45 and 60 is 45 and 60, uncertain; Ou Wen-hua, aged about 60 is 60, uncertain; To Wen-hua, aged up to 60 is 60, uncertain). The limits: a capitalised word that equals an alias is a mention and bounds the reach, the chains staying whole (45 TO 60 beside a Profile named To; in an all-capitals text, AGED UP TO 60 beside a Profile To loses 60); and a single-word name written in lower case in the text is not taken as a mention (chang, aged 45 gives a Profile Chang Wen-hua no age). The closed forms read beside a mention only, by the same rule (said he, aged 45 and Ryan, aged 45 give Profiles He Wen-hua and An Wen-hua no age, and the item is read completely), and a full name form beside Chinese characters is one (60歲的Chang Wen-hua is 60, certain, by the full form). Every reader of a stated value (ages, identifiers, the child role, the digest's people) asks one mention set: an occurrence that is no mention silences nothing, and a value belongs only to the mention with exactly the span of the form that read it (45-year-old Chang Wen-Huason is 45 for a Profile Chang Wen-Hua with the alias Chang, by the alias alone, never a full-form value; 45-year-old Chen and his partner is 45 by the alias Chen for a Profile Chen An; man Chen An, aged 45 is 45 for a Profile An Chen and Chen An, an Chen inside man holding nothing of it), and of overlapping mentions the longer alone is kept, two as long both (He spoke to An Li reads both to An and An Li), also where the kept one is uncertain (45-year-old Chang Wen-hua-Lin is 45, uncertain; with forms Chang Wen and Wen-hua, Chang Wen-hua, aged 45 is read by Chang Wen alone, which -hua joins: 45, uncertain). One stated number is one age, since the forms are compared once each, whatever their case, and only the kept occurrence is read (45-year-old Ou Wen-hua with the alias Ou is 45 once; Chang Wen-hua and CHANG WEN-HUA read 45 once); two numbers of equal value stay two.
   - Two neighbouring numbers are linked when nothing stands between them but link material: white space, a comma (, ， 、), a hyphen, minus or dash (- ‐ ‑ ‒ – — ― − －), a tilde (～ 〜 ~), a slash (/ ／), an ampersand (& ＆), the words to, or, and, through and thru, and 至 到 和 或 及 與 跟, in any number and order (45, & 60; 45, and 60; 45–to–60; 四十五至to六十). There is no distance limit: link material alone is the bound (aged 45, and or and or and or 60 links). Linking is transitive: the numbers form a chain, and what follows the last number does not matter (aged 45, 60 respectively; 60, 45 years old; 60、45-year-old). A plus is no link: after a number it widens it.
@@ -315,7 +315,6 @@ What attached news of a list Profile, or a received page, states next to the nam
 - Anonymised forms (a surname followed by 姓 and a noun, or a short mark) and masked forms are never full forms: they fit anyone of that surname.
 - A value read through a two-character alias stays evidence with its row, and a near value read by it still blocks, but it never concludes; a Profile whose only form has two Chinese characters never concludes by this rule.
 - The source-quality downgrade applies as to any validated rule; HIGH or UNIQUE support stops the check, MEDIUM or LOW support does not.
-- A stated value concludes only from a complete read ([values stated in a source](#values-stated-in-a-source)), and a stated age only when certain and with no compatible age anywhere ([age stated in a source](#age-stated-in-a-source)).
 
 ## Attribution and time
 
@@ -338,8 +337,8 @@ The first stage of the decision. It is the one list of the rules that may close 
 | the same at year or month precision | validated (user, 2026-11-27) | NO_MATCH |
 | every birth date and dated age attached news or a received page states next to the name more than two years from the customer's date of birth, the Profile without a date of birth of its own ([two-year conflict on stated values](#two-year-conflict-on-stated-values)) | validated (user, 2026-11-27; a court judgment's alike by *briefing*, 2026-12-25) | NO_MATCH |
 | the Profile's own gender field opposite to the customer's, on a Person record ([opposite genders](#opposite-genders)) | validated (user, 2026-11-28) | NO_MATCH |
-| both sides a person with a Taiwan national ID; every number of that type a valid Taiwan national ID; every Profile number differing from the customer's in at least three of the ten positions; the customer's number written in none of the Profile's document numbers and other identifiers | validated (user, 2026-12-01) | NO_MATCH |
-| any other comparable document conflict (same type and country, different real numbers) | pending: documents are reissued | REVIEW |
+| both sides a person with a Taiwan national ID; every number of that type a valid Taiwan national ID; every Profile number differing from the customer's in at least three of the ten positions; the customer's number written in none of the Profile's identification numbers and other identifiers | validated (user, 2026-12-01) | NO_MATCH |
+| any other comparable identification conflict (same type and country, different real numbers) | pending: identifications are reissued | REVIEW |
 | the Profile's latest possible death day more than two calendar years before the customer's earliest possible birth day, both sides a person | validated (user, 2026-12-01) | NO_MATCH |
 
 - Only validated rules close a pair automatically; a pending rule still fires and records its reason, but holds the pair at REVIEW.
@@ -351,19 +350,18 @@ The first stage of the decision. It is the one list of the rules that may close 
 - The death rule uses the calendar boundary of the [birth-date tolerance](#birth-date-tolerance): exactly two years does not suffice, and two year-only values need a gap of at least three years.
 - Impossible role reads a controlled title list: directors and supervisors need full legal capacity (adulthood 20 before 2023-01-01, 18 since); the whole title must be on the list.
 - A Taiwan national ID is valid only with its format and check digit and no mask; a number that fails is missing.
-- A valid different national ID only one or two positions away is a document conflict, REVIEW.
-- A match on the customer's number anywhere on the Profile cancels the document conflict, without making another document type or another identifier UNIQUE support. The number is found when it is written inside any of the Profile's document numbers or other identifiers, whatever stands beside it: a label (`ID:`, `身分證`), a note, a check character, a second number, another width or case, spaces or punctuation, but not a mask marker (`?`, `*`) among its ten characters, which is not the number written. A longer number that happens to contain its ten characters also counts. Cancelling the conflict is all it does: the written number is never document support and never a direct match by itself, and the rest of the evidence decides the pair, which with other support can be above REVIEW (PROBABLE_MATCH), as when the number is written exactly. The conflicting document is then uncertain and gives the match weight no term. The Profile's notes and names are not read for it (user, 2026-12-10).
+- A valid different national ID only one or two positions away is an identification conflict, REVIEW.
+- A match on the customer's number anywhere on the Profile cancels the identification conflict, without making another identification type or another identifier UNIQUE support. The number is found when it is written inside any of the Profile's identification numbers or other identifiers, whatever stands beside it: a label (`ID:`, `身分證`), a note, a check character, a second number, another width or case, spaces or punctuation, but not a mask marker (`?`, `*`) among its ten characters, which is not the number written. A longer number that happens to contain its ten characters also counts. Cancelling the conflict is all it does: the written number is never identification support and never a direct match by itself, and the rest of the evidence decides the pair, which with other support can be above REVIEW (PROBABLE_MATCH), as when the number is written exactly. The conflicting identification is then uncertain and gives the match weight no term. The Profile's notes and names are not read for it (user, 2026-12-10).
 - A Taiwan national ID without an issuing country is Taiwan's; a stated country other than Taiwan keeps the pair out of the national-ID rule.
 - A person whose national ID was lawfully changed is not covered: an agreeing full date of birth keeps such a pair at REVIEW.
-- A passport or other document that differs stays a pending conflict: a passport is reissued with a new number.
-- A birth date the Profile notes state is no gate rule ([birth date stated in the Profile notes](#birth-date-stated-in-the-profile-notes)).
+- A passport or other identification that differs stays a pending conflict: a passport is reissued with a new number.
 
 ### Source-quality downgrade
 
 A validated rule is held at REVIEW, with the source-quality downgrade, when:
 
-- the Profile has data the reader could not parse, except a gender or document number explicitly identified as a non-value;
-- the same pair has HIGH or UNIQUE support (for a date-of-birth conflict: an agreeing document);
+- the Profile has data the reader could not parse, except a gender or identification number explicitly identified as a non-value;
+- the same pair has HIGH or UNIQUE support (for a date-of-birth conflict: an agreeing identification);
 - for impossible age, for the stated-value conflict, and when no rule is named: the Profile has a dated role without its organisation, a role dated to the year only, or its own date of birth makes a role just as impossible, so the role date itself is suspect;
 - for a date-of-birth conflict or death before birth: the Profile's dates of birth are scattered (three or more, or a span of more than two birth years);
 - for death before birth: the Profile is marked not deceased despite holding the death date;
@@ -371,14 +369,14 @@ A validated rule is held at REVIEW, with the source-quality downgrade, when:
 - for every rule: a Profile date is suspect: a date of death the Profile's own birth date makes impossible, or two or more real dates of death that differ, even when one is after the analysis date.
 
 - Role-date concerns and scattered birth dates do not downgrade the national-ID conflict or opposite genders; an agreeing full date of birth does.
-- When no hard conflict fires, contradictory national-ID data, a death date contradicted by the deceased flag, or a suspect date of death still holds a person pair at REVIEW, even with an agreeing document or a date within tolerance.
+- When no hard conflict fires, contradictory national-ID data, a death date contradicted by the deceased flag, or a suspect date of death still holds a person pair at REVIEW, even with an agreeing identification or a date within tolerance.
 - A date after the analysis date alone downgrades nothing; a second, differing date of death beside it does.
 
 ### Opposite genders
 
 - When the customer's gender and the Profile's own gender field are both present and differ, on a Person record, the pair is NO_MATCH, as a Profile date of birth more than two years off is (user, 2026-11-28).
 - A gender missing on either side is no conflict.
-- HIGH or UNIQUE support for the same pair (an agreeing document, an agreeing full date of birth), or an unparseable Profile value, holds it at REVIEW: the same number or full date with opposite genders is more likely a data error. Stage 3 is not reached, so an agreeing document gives REVIEW, not PROBABLE_MATCH.
+- HIGH or UNIQUE support for the same pair (an agreeing identification, an agreeing full date of birth), or an unparseable Profile value, holds it at REVIEW: the same number or full date with opposite genders is more likely a data error. Stage 3 is not reached, so an agreeing identification gives REVIEW, not PROBABLE_MATCH.
 - Only the Profile's own field concludes; a gender a text states next to the name rules out rows 3 and 4 and never concludes.
 - A record that is not a Person never reaches the rule.
 
@@ -396,7 +394,7 @@ Each of these is recorded for the reviewer, never concludes NO_MATCH, and blocks
 - The item is silent when it names the person as a victim, witness or official, holds a minor, child, guardian, limited-capacity, civil or inheritance context, a kinship word before the name, or a nominal or misused name; a mention in a sentence with a negation, mistaken-identity, misuse or harm cue does not qualify.
 - The item must not state an age compatible with the customer's at that date, nor the customer's birth date.
 - From the notes: the event must be the person's own (no relative, associate or company in the sentence, no other party before the act), dated in a date context, and the notes must state no age and no birth date within two years of the customer's.
-- With an agreeing document the pair is row 2 with the hint alongside.
+- With an agreeing identification the pair is row 2 with the hint alongside.
 - A pair a hard conflict decides carries no hint.
 - Company officers take the same age of 14, not adulthood.
 - One qualifying item is enough, whatever another item says.
@@ -407,7 +405,7 @@ Each of these is recorded for the reviewer, never concludes NO_MATCH, and blocks
 - It is recorded only when the screened subject is the customer with an account-opening date, the record is a person, every day the date of death can stand for precedes every day the opening date can stand for, no HIGH or UNIQUE support agrees (except as the last point here says), and no rule of the gate fires.
 - A deceased flag without a date of death gives nothing.
 - It rules out stage 3 rows 3 and 4.
-- Beside an agreeing document, and where the [direct name and birth match](#direct-name-and-birth-match) applies to the pair, it is read whatever the support (the support condition above does not apply there), blocks the automatic MATCH and is among the pair's reason codes, so the reviewer sees why no MATCH followed; which row follows depends on the support, as the [stage 3 table](#stage-3-table) says.
+- Beside an agreeing identification, and where the [direct name and birth match](#direct-name-and-birth-match) applies to the pair, it is read whatever the support (the support condition above does not apply there), blocks the automatic MATCH and is among the pair's reason codes, so the reviewer sees why no MATCH followed; which row follows depends on the support, as the [stage 3 table](#stage-3-table) says.
 
 ## Direct matches
 
@@ -415,7 +413,7 @@ Direct key evidence concludes first (user, 2026-11-28 and 2026-12-01). Each dire
 
 ### Strong counter-evidence
 
-These block every automatic MATCH of a person, whatever the document's strength, and the pair keeps the decision it would have without the match:
+These block every automatic MATCH of a person, whatever the identification's strength, and the pair keeps the decision it would have without the match:
 
 - a Profile date of death before the account opening;
 - a far birth date the Profile notes state, and notes these rules read but could not read whole;
@@ -424,49 +422,47 @@ These block every automatic MATCH of a person, whatever the document's strength,
 - the native-script name conflict;
 - any evidence group with a conflict;
 - any hard conflict, validated or pending, and the source-quality downgrade;
-- when no hard conflict fires, a suspect date of death, a death date contradicted by the deceased flag, or contradictory national-ID data: with any of these no pair reaches MATCH, by a direct rule or by the weight ([the direct document match](#direct-document-match), [source-quality downgrade](#source-quality-downgrade));
+- when no hard conflict fires, a suspect date of death, a death date contradicted by the deceased flag, or contradictory national-ID data: with any of these no pair reaches MATCH, by a direct rule or by the weight ([the direct identification match](#direct-identification-match), [source-quality downgrade](#source-quality-downgrade));
 - a Profile that a model read.
 
-Not counter-evidence: a romanization variant, several Profile dates of birth of which one agrees, several Profile documents of which one agrees, an unparseable Profile field (it downgrades a gate rule that fired; where none fires it alone blocks no direct document match, though the [direct document and birth match](#direct-document-and-birth-match) and the [weight](#match-by-the-weight) ask for more), a birth date within two years, and a stated age that cannot be compared.
+Not counter-evidence: a romanization variant, several Profile dates of birth of which one agrees, several Profile identifications of which one agrees, an unparseable Profile field (it downgrades a gate rule that fired; where none fires it alone blocks no direct identification match, though the [direct identification and birth match](#direct-identification-and-birth-match) and the [weight](#match-by-the-weight) ask for more), a birth date within two years, and a stated age that cannot be compared.
 
-### Direct document match
+### Direct identification match
 
-- A natural-person subject and a Person record are MATCH when a list document agrees with the customer's in number, type and issuing country, the type is one issued to one natural person, and both documents are valid (user, 2026-12-01; every such document type).
+- A natural-person subject and a Person record are MATCH when a list identification agrees with the customer's in number, type and issuing country, the type is one issued to one natural person, and both identifications are valid (user, 2026-12-01; every such identification type).
 - The name prerequisite must hold: the names EXACT, or the same reading across romanizations.
 - Nothing may stand against it: the [strong counter-evidence](#strong-counter-evidence).
 - Date of birth, gender and nationality may be missing; agreeing values there are not required.
-- A masked, mistyped, placeholder or otherwise invalid number gives neither support nor a document conflict.
+- A masked, mistyped, placeholder or otherwise invalid number gives neither support nor an identification conflict.
 - Type and country must be stated on both sides (a Taiwan type implies Taiwan); a missing issuing country is never agreement.
 - An entity subject is not eligible.
-- An unparseable Profile field does not block this rule.
-- When no hard conflict fires (a validated gate rule without a downgrade concludes NO_MATCH first, whatever the death data says), a suspect date of death or a death date contradicted by the deceased flag (a person subject) holds the pair at REVIEW before any direct match is tried; so does contradictory national-ID data while the document does not already conflict ([source-quality downgrade](#source-quality-downgrade); user, 2026-12-09).
-- With contradictory national-ID data and a document already in conflict, the conflict itself prevents a direct MATCH, stage 3 row 1 gives REVIEW, and the suspect national IDs exclude a decision by the weight.
-- So with any of these three concerns no pair reaches MATCH, by a direct rule or by the weight.
+- When no hard conflict fires (a validated gate rule without a downgrade concludes NO_MATCH first, whatever the death data says), a suspect date of death or a death date contradicted by the deceased flag (a person subject) holds the pair at REVIEW before any direct match is tried; so does contradictory national-ID data while the identification does not already conflict ([source-quality downgrade](#source-quality-downgrade); user, 2026-12-09).
+- With contradictory national-ID data and an identification already in conflict, the conflict itself prevents a direct MATCH, stage 3 row 1 gives REVIEW, and the suspect national IDs exclude a decision by the weight.
 - Known limit, accepted with the ruling: a number reissued to another person, on a record carrying nothing else.
 
-### Direct document and birth match
+### Direct identification and birth match
 
-The direct document match with its name condition relaxed, when the full date of birth also agrees. A natural-person subject against a Person record is MATCH when all of these hold:
+The direct identification match with its name condition relaxed, when the full date of birth also agrees. A natural-person subject against a Person record is MATCH when all of these hold:
 
-- **Document**: one valid document of the same number, type and issuing country on both sides, of a type issued to one natural person, as the direct document match requires.
+- **Identification**: one valid identification of the same number, type and issuing country on both sides, of a type issued to one natural person, as the direct identification match requires.
 - **Full birth date**: the dates of birth as supplied are one full date on both sides, equal, with no birth-date finding on either side. A second Profile date (a sentinel or a date after the analysis date included), an unparseable customer date, a date to the year or month only, two dates within tolerance, a date fitting the calendar pattern, and a full date on 1 January ([the direct name and birth match](#direct-name-and-birth-match) says why) all decline.
 - **The names relate**: EXACT, or PARTIAL in a shared script, whatever the similarity; a name missing on either side, or names in no shared script, decline.
-- **Nothing against the pair**: everything that blocks the direct document match, and beyond it the record must not be suspect at all (a suspect date of death, a sentinel or unparseable Profile value).
-- **The direct document match did not conclude**: it comes first; this rule concludes only names that are PARTIAL.
-- A birth date that agrees to the month or year only, with the same document and a PARTIAL name, stays PROBABLE_MATCH; a differing nationality stays as it was.
+- **Nothing against the pair**: everything that blocks the direct identification match, and beyond it the record must not be suspect at all (a suspect date of death, a sentinel or unparseable Profile value).
+- **The direct identification match did not conclude**: it comes first; this rule concludes only names that are PARTIAL.
+- A birth date that agrees to the month or year only, with the same identification and a PARTIAL name, stays PROBABLE_MATCH; a differing nationality stays as it was.
 
 ### Direct name and birth match
 
-A natural person without an agreeing document is identified by name and full birth date when the name is not common (user, 2026-12-02). A natural-person subject against a Person record is MATCH when all of these hold:
+A natural person without an agreeing identification is identified by name and full birth date when the name is not common (user, 2026-12-02). A natural-person subject against a Person record is MATCH when all of these hold:
 
 - **The rule is per country**: the customer's one nationality selects a country's name statistics, and the rule applies only when such statistics exist and the Profile's citizenship includes that country. Nothing in the rule names a country by constant. A customer of any other nationality, or with more than one, stays REVIEW on name and birth date.
 - **Name**: a name the country's statistics describe, agreeing as written. For Taiwan: written in contiguous Han ideographs only, naming somebody, and the same characters in the same order after variant folding; a romanized agreement, a cross-script pair or any PARTIAL name does not count.
 - **Birth date, as supplied**: the customer's to the day, and the Profile's dates as supplied exactly one distinct date, to the day, the same; two or more distinct Profile dates, a partial date on either side, or any birth-date finding on either side keeps the pair out.
-- **Not a 1 January**: a full date on 1 January is most often the padded form of a year-only value, so agreeing on it says little more than the same year, and it concludes no MATCH on name and birth date (user, 2026-12-23; the numbers: [decisions](../decisions.md#identity-and-identification)). The pair keeps what the other rules give; the direct document match concludes as it does with any date, and the NO_MATCH rules read a 1 January as the full date it is written as.
+- **Not a 1 January**: a full date on 1 January is most often the padded form of a year-only value, so agreeing on it says little more than the same year, and it concludes no MATCH on name and birth date (user, 2026-12-23; the numbers: [decisions](../decisions.md#identity-and-identification)). The pair keeps what the other rules give; the direct identification match concludes as it does with any date, and the NO_MATCH rules read a 1 January as the full date it is written as.
 - **Gender**: present on both sides and the same.
 - **Nationality**: for Taiwan, the customer's only nationality is Taiwan and the Profile's citizenship includes it; an ambiguous, unparseable or unmapped country value on either side keeps the pair out.
 - **The name is not common**: the estimated number of namesakes of the gender does not exceed the country's limit, and the whole name, or any reading of it as surname and given name, is not among the country's published common full names. With several agreeing names the most common decides.
-- **Nothing against it**: whatever blocks the direct document match blocks this rule; a document conflict or an uncertain document also leaves the pair to the other rules.
+- **Nothing against it**: whatever blocks the direct identification match blocks this rule; an identification conflict or an uncertain identification also leaves the pair to the other rules.
 - A name that cannot be estimated (no reading, or an unknown gender) is common.
 - If every condition but the name's rarity holds, the pair keeps what the other rules give and records that a common name left it undecided.
 - A country brings its statistics, how a name splits, and its two judgement numbers (the dependence factor and the namesake limit) as configuration; the values in force and who decided them: [direct name and birth match](../feature/identity-adjudication.md#direct-name-and-birth-match).
@@ -480,15 +476,15 @@ Registration number:
 - **Comparable**: the same type, a known and equal jurisdiction, and a comparable number on both sides.
 - **The tax field's jurisdiction**: Taiwan when the subject names Taiwan among its nationalities or names no real country: the field empty, or holding only values not read as a country (placeholder text, an ambiguous value, an unrecognised word, since [anything that names no one country unambiguously is ambiguous](#countries)). Such values are the field not filled in ([the ruling on such values](#missing-ambiguous-and-real-values)), and a legal person's uniform number decides directly (user, 2026-12-21: 「法人的統一編號是特例，它可以直接判定是它。」). Otherwise the one country it names, or none when it names several without Taiwan or names a country beside a value not read as one; no jurisdiction is presumed. The addresses play no part.
   - A subject naming a real country other than Taiwan has a filled-in nationality, and its tax number never compares with a Taiwan record: named alone, the number is that country's registry's; named among several without Taiwan, or beside a value not read as a country (in another cell or in the same one, `HK / Atlantis`, whether or not the reader noted it), the number has no jurisdiction and compares with no record (the Claude session's reading, 2026-12-21). Reason: every customer file writes the tax field under the same label (稅號/統一編號) whatever the company's country, so the label tells nothing, and the stated foreign nationality is the only sign that the number belongs to another registry; the user's rulings cover a field not filled in, not one that names another country. So a Hong Kong record compares only with a subject naming Hong Kong alone, and an equal Hong Kong number stays PROBABLE_MATCH (no format).
-  - A document's place of issue does not tell a legal person's nationality (user, 2026-12-21: 「證件核發地點，無法用來說明該法人的國籍」).
+  - An identification's place of issue does not tell a legal person's nationality (user, 2026-12-21: 「證件核發地點，無法用來說明該法人的國籍」).
 - **Exactly equal**: the comparable keys are equal (full-width digits and separators inside one number folded, letters upper-cased, leading zeros kept); nothing fuzzy. A placeholder, a mask, a run of one digit, one ascending or descending run, or a value without any digit has no key and never agrees.
 - **Valid in its jurisdiction**: the number passes its country's format (for Taiwan, the uniform number's eight digits and check); a jurisdiction without a format does not conclude.
 - **One number of the registry on each side**: neither side holds another comparable number of the same type and country beside the equal one (for the list Profile the user's ruling, 2026-12-08: 「保守」). A number of another registry does not count; the same number in another writing is not another number.
 - **An organisation record**: a vessel, aircraft or other non-person record stays PROBABLE_MATCH.
 - **An affirmative legal person**: the subject's party type is read in the legal-person vocabulary; a type neither vocabulary reads stays PROBABLE_MATCH, so a proprietor screened personally never matches a business record by its number.
-- **Labelled a uniform number**: a Taiwan number concludes only when both sides label it Taiwan's uniform number (the customer's tax field, or a document typed as the uniform number); a generic registration label compares but stays PROBABLE_MATCH, and so does a registration document without a label.
+- **Labelled a uniform number**: a Taiwan number concludes only when both sides label it Taiwan's uniform number (the customer's tax field, or an identification typed as the uniform number); a generic registration label compares but stays PROBABLE_MATCH, and so does a registration number without a label.
 - **No name condition** (the user set none): names that differ are noted beside the MATCH and block nothing.
-- **No address condition, and the nationality only through the jurisdiction** (user, 2026-12-21, the tax field's jurisdiction above): against a Taiwan record the conditions are an affirmative legal person, its tax field labelled a uniform number with a nationality naming Taiwan or no real country (or its registration document as above), an organisation record registered in Taiwan, the numbers exactly equal, valid in Taiwan's format, and one number of the registry on each side.
+- **No address condition, and the nationality only through the jurisdiction** (user, 2026-12-21, the tax field's jurisdiction above): against a Taiwan record the conditions are an affirmative legal person, its tax field labelled a uniform number with a nationality naming Taiwan or no real country (or its identification typed as the uniform number, as above), an organisation record registered in Taiwan, the numbers exactly equal, valid in Taiwan's format, and one number of the registry on each side.
 
 IMO number:
 
@@ -509,10 +505,10 @@ Both kinds:
 ## Order of the decision
 
 1. A record that is not a Person record: the [entity decision](#legal-persons-organisations-and-ships), before the gate.
-2. The [hard conflict gate](#hard-conflict-gate): NO_MATCH when a validated rule fires without a downgrade; otherwise REVIEW. Where no rule fires, three record concerns hold the pair at REVIEW here: a suspect date of death, a death date contradicted by the deceased flag (a person subject), and contradictory national-ID data while the document does not already conflict ([source-quality downgrade](#source-quality-downgrade)). An unparseable Profile field does not.
-3. The [direct document match](#direct-document-match): MATCH.
+2. The [hard conflict gate](#hard-conflict-gate): NO_MATCH when a validated rule fires without a downgrade; otherwise REVIEW. Where no rule fires, three record concerns hold the pair at REVIEW here: a suspect date of death, a death date contradicted by the deceased flag (a person subject), and contradictory national-ID data while the identification does not already conflict ([source-quality downgrade](#source-quality-downgrade)). An unparseable Profile field does not.
+3. The [direct identification match](#direct-identification-match): MATCH.
 4. The [direct name and birth match](#direct-name-and-birth-match): MATCH.
-5. The [direct document and birth match](#direct-document-and-birth-match): MATCH.
+5. The [direct identification and birth match](#direct-identification-and-birth-match): MATCH.
 6. The [stage 3 table](#stage-3-table): PROBABLE_MATCH or REVIEW by its rows.
 7. At stage 3, for a person against a Person record, the [match weight](#match-weight) past a threshold under its guards: MATCH or NO_MATCH.
 8. Insufficient or conflicting evidence: REVIEW.
@@ -556,12 +552,8 @@ Applied when no hard conflict fired and no direct match concluded. The first mat
 - Row 4 uses the prerequisites as preconditions, not as support: they never raise a pair on their own.
 - Address and other location differences never trigger row 1 and never block row 4.
 - Employment is never a conflict, so it never triggers row 1; an uncertain employment blocks row 4, except a value not comparable or a possibly overlapping period.
-- An agreement with one of scattered Profile dates of birth is not support, so it does not satisfy row 4.
-- An agreement within two years satisfies row 4 like a birth year agreeing and is a support for row 5; it is never the HIGH support row 3 needs.
 - Opposite genders in the Profile's own field never reach stage 3; a gender a text states that differs rules out rows 3 and 4.
 - The native-script name conflict and a death before account opening rule out rows 3 and 4; beside UNIQUE support the pair stays row 2.
-- A far birth date the Profile notes state stands beside whatever row the pair takes; beside UNIQUE support it keeps the pair on row 2.
-- A document outranks what a text states: with UNIQUE support a stated age or birth date conflict does not make row 1; a conflict in the Profile's own DOCUMENT still comes first.
 - Review priority follows the row: 2, 3 and 4 first, then 5, then 1 and 6.
 - After the row is found, the [match weight](#match-weight) may conclude; otherwise the row's decision stands.
 
@@ -583,7 +575,7 @@ A person against a Person record is MATCH by the weight, at stage 3 only, when a
 
 - a MATCH threshold is set and the weight reaches it;
 - a discriminating group agrees at the set's MATCH strength, HIGH or UNIQUE; name, gender and nationality never count, so they alone never conclude, whatever their weight, and a value stated in a source never counts;
-- nothing stands against the pair: the [strong counter-evidence](#strong-counter-evidence), an unsettled document, any informative term against, a source-quality concern about the record or suspect national IDs, and an uncertain Profile date of birth;
+- nothing stands against the pair: the [strong counter-evidence](#strong-counter-evidence), an unsettled identification, any informative term against, a source-quality concern about the record or suspect national IDs, and an uncertain Profile date of birth;
 - the [direct name and birth match](#direct-name-and-birth-match) did not apply to the pair, or applied and gave MATCH;
 - the birth evidence is not a full date on 1 January agreeing on both sides, whether or not the direct name and birth match applied (user, 2026-12-23).
 
@@ -598,7 +590,7 @@ The weight never concludes MATCH on a pair the direct name and birth match appli
 | the genders do not both agree, one missing included | closed |
 | no name statistics for the customer's one nationality, the Profile without it, an unreadable country value | closed |
 | no agreeing name of the form the statistics describe | closed |
-| counter-evidence that blocks the direct document match, an unsettled document | closed |
+| counter-evidence that blocks the direct identification match, an unsettled identification | closed |
 
 - The direct name and birth match applies to a pair when the customer supplies a full birth date that is kept, the Profile supplies that date among its own, and a name agrees.
 - A pair the direct name and birth match does not apply to (no full birth date on one side, the full dates apart, no agreeing name) may be concluded by the weight under its own guards, except on an agreeing 1 January.
@@ -623,7 +615,7 @@ The one-document guard: one article about a namesake can state several facts, an
 | a gender difference stated by one item, a birth-date difference by another | open |
 | a gender difference stated by two items, a birth-date difference by one of them only | closed: that item alone supplies both |
 | one stated difference | closed |
-| a structured difference (a nationality, or a document where the set weighs it) beside one stated difference | open |
+| a structured difference (a nationality, or an identification where the set weighs it) beside one stated difference | open |
 | a stated difference from an attached item and one from a received page | open |
 | a text-read difference without its documents, or with a blank one | closed |
 
@@ -688,7 +680,6 @@ The structure (which levels exist, how evidence maps to a level, which groups re
 - A side without a name that can be compared is missing, never an agreement; names in no shared script are not compared, neither an agreement nor a difference.
 - The names never change what the identifiers decide.
 - Only where no identifier is comparable, and no senior manager of the same name agrees, does the name give the REVIEW its reason: a name agreement is REVIEW, a list record and a page firm alike (user, 2026-12-07: name-only agreement stays REVIEW until measured).
-- A name agreement alone never concludes.
 - Names that differ never conclude NO_MATCH: a company may be renamed or translated.
 - A short stem is reviewed at the lowest priority.
 - The name is an alert prerequisite of the pair, as a person's name is.

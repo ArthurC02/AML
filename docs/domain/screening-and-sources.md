@@ -127,7 +127,7 @@ The mapping applies to every mapped category whose flag is `MISSING`, and so to 
 | `PEP_CLOSE_ASSOCIATE` | the subcategory names an associate |
 | `RCA_UNCONFIRMED` | any other RCA condition, a family relation outside the statutory scope included |
 | `FORMER_PEP` | a PEP condition on a [former PEP](#former-pep) |
-| none | a current PEP's own Profile; the conceptual category `PEP_SELF` is not assigned |
+| none | a current PEP's own Profile |
 
 - A PEP source describes: office or title; government body and country; term start and end; current or former status; relationship type and related Profile; relationship evidence; source review date and version.
 
@@ -309,8 +309,8 @@ A pair whose result is REVIEW leans toward MATCH, and carries `REVIEW_LEANS_MATC
 
 - the identity decision is PROBABLE_MATCH resting on a unique identifier or strong support: [stage 3](identity-rules.md#stage-3-table) row 2 (an agreeing unique identifier, the [equal registration or IMO number](identity-rules.md#direct-entity-identifier-match) that does not conclude included) or row 3 (a strong support combination); a PROBABLE_MATCH on row 4, a name, gender, nationality and birth date agreeing only at the available precision, is not enough (a common name and a birth year may be anyone's);
 - and, against a person record, nothing of the [strong counter-evidence](identity-rules.md#strong-counter-evidence) that blocks every automatic MATCH stands beside it, whichever rule it would have blocked (one list for both: its listed codes, a death before the account opening, notes not read whole, attached news stating another birth date or gender, a source-quality downgrade, a native-name conflict, a model-read person, any conflict among the evidence); this holds for a subject screened as a legal person or sole proprietor against a person record too, a death date the deceased flag contradicts included (such a subject is not downgraded for it, so this bullet alone keeps its leaning away; the Claude session's reading, 2026-12-21);
-- and, against a person record, the document evidence is settled: a Profile holding a different national ID, with the customer's number written only elsewhere on it (the cancelled document conflict of the [hard conflict gate](identity-rules.md#hard-conflict-gate)), contradicts itself and does not lean (the Claude session's reading, 2026-12-21). What is [not counter-evidence](identity-rules.md#strong-counter-evidence) for a MATCH is none for the leaning either, though a rule that concludes MATCH may ask for more;
-- against an organisation or ship record, the pair does not contradict itself: no other identifier of another kind that differs (an equal IMO number beside differing registration numbers, or the reverse) and no second number of the same registry on either side, wherever on the subject the number is written (document or tax field). Differing names and a differing Profile country do not stop it, as they never change what the identifiers decide ([direct entity identifier match](identity-rules.md#direct-entity-identifier-match)).
+- and, against a person record, the identification evidence is settled: a Profile holding a different national ID, with the customer's number written only elsewhere on it (the cancelled identification conflict of the [hard conflict gate](identity-rules.md#hard-conflict-gate)), contradicts itself and does not lean (the Claude session's reading, 2026-12-21). What is [not counter-evidence](identity-rules.md#strong-counter-evidence) for a MATCH is none for the leaning either, though a rule that concludes MATCH may ask for more;
+- against an organisation or ship record, the pair does not contradict itself: no other identifier of another kind that differs (an equal IMO number beside differing registration numbers, or the reverse) and no second number of the same registry on either side, wherever on the subject the number is written (identification or tax field). Differing names and a differing Profile country do not stop it, as they never change what the identifiers decide ([direct entity identifier match](identity-rules.md#direct-entity-identifier-match)).
 Its reaching every list type, its code, its label and the bullets below as they apply to it are the session's reading too: the adverse-media limit of the NO_MATCH leaning exists because a missed listed person costs the most, and a leaning toward MATCH hides no one. Any other PROBABLE_MATCH is a plain REVIEW, 待審核.
 
 A MATCH whose condition is UNKNOWN is REVIEW without a leaning: the identity is concluded, and what is open is the condition, which no leaning speaks to (the Claude session's reading, 2026-12-21).
@@ -383,7 +383,7 @@ A pair whose result is REVIEW carries `SUBJECT_KEY_DATA_MISSING`, 資料不足, 
 |---|---|
 | Individual initial check: name, nationality, DOB | NAME, NATIONALITY, DATE_OF_BIRTH groups; all three always compared |
 | Legal person / group initial check: name and responsible person's name | non-person Profile: MATCH on an equal valid registration number of an organisation record ([direct entity identifier match](../feature/identity-adjudication.md#direct-entity-identifier-match)), PROBABLE_MATCH on any other equal number, otherwise REVIEW ([system overview](../feature/system-overview.md#excluded-for-phase-1)); never compared with a natural person's nationality and DOB |
-| On list: every item the same | identity MATCH ([decision policy](../feature/identity-adjudication.md#decision-policy): direct document match, direct name and birth match, or the guarded match weight), then the MATCH rows of the [default](#default) |
+| On list: every item the same | identity MATCH ([decision policy](../feature/identity-adjudication.md#decision-policy): direct identification match, direct name and birth match, or the guarded match weight), then the MATCH rows of the [default](#default) |
 | On list: non-Taiwanese subject hits a foreign PEP and data is insufficient | rule ① |
 | Not on list: every item different | identity NO_MATCH ([hard conflicts](../feature/identity-adjudication.md#hard-conflict-gate), or the guarded [match weight](../feature/identity-adjudication.md#calibration-weight) once it has a lower threshold), otherwise REVIEW |
 | Not on list: adverse news unrelated to ML/TF/PF | rule ② |
@@ -436,13 +436,14 @@ A pair whose result is REVIEW carries `SUBJECT_KEY_DATA_MISSING`, 資料不足, 
 ### The 2026-10-14 ruling
 
 - The bank ruled on 2026-10-14 that, outside Article 22 ①, an alert lacking a bilateral [direct identifier](glossary.md#terms) with a match likelihood below 65% is not on list. This system has no likelihood.
-- A direct identifier counts only when the same identifier is present on both sides; a date of birth on one side and a document on the other does not. The absence is recorded as `NO_BILATERAL_DIRECT_IDENTIFIER`.
+- A direct identifier counts only when the same identifier is present on both sides; a date of birth on one side and an identification on the other does not. The absence is recorded as `NO_BILATERAL_DIRECT_IDENTIFIER`.
 - The ruling is flagged, not applied: a pair in row 6 of the identity's stage 3 table ([decision policy](../feature/identity-adjudication.md#decision-policy)) with `NO_BILATERAL_DIRECT_IDENTIFIER` and no other recommendation records `ART22_RULING_20261014_MAY_APPLY` and keeps no recommendation.
 
 ### Verifications
 
 - Verifications are checks that confirm or weaken identity, plus the former-PEP influence assessment.
 - The checks are performed outside the system; the explanation lists the triggered ones as pending and never invents a result.
+- The results and search outcomes named below are the words a person uses to record such a check. The system emits none of them.
 
 | Type | Triggered when | Results |
 |---|---|---|

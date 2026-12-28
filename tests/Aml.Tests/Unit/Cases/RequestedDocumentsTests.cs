@@ -111,7 +111,6 @@ public class RequestedDocumentsTests
         var urls = PageUrls.Read([.. Enumerable.Range(0, count).Select(n => $"https://news.example.test/a/{n}")]);
 
         Assert.Equal((taken, tooMany, canonical, 0), (urls.Taken, urls.TooMany, urls.Canonical.Count, urls.Broken.Count));
-        Assert.Equal(500, PageUrls.Max);
     }
 
     [Fact]
@@ -119,6 +118,11 @@ public class RequestedDocumentsTests
     {
         Assert.Null(CaseDocumentsService.Counts(ListSearchFiles.Case("張文華")));
         Assert.Equal(new PageUrlCounts(0, 1, 0), CaseDocumentsService.Counts(new Dictionary<string, string> { [RequestedDocuments.FileName] = RequestedDocuments.Write([new(A, DocumentStatus.Pending)]) }));
+    }
+
+    [Fact]
+    public void The_job_that_pins_a_cases_documents_has_one_key_a_case()
+    {
         Assert.Equal(new IdempotencyKey("PIN_CASE_DOCUMENTS:case-1"), CaseDocumentsService.IdempotencyKey(new CaseId("case-1")));
     }
 

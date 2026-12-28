@@ -49,7 +49,7 @@ internal static class MatchWeightInputs
         PairInputs.Listed(name) with { Gender = null, Citizenship = [country], DatesOfBirth = births };
 
     internal static IdentityResult DecideWith(FellegiSunterParameters set, ScreenedSubject s, SourceProfile p) =>
-        IdentityDecisionPolicy.Decide(s, p, [], TestDates.AsOf, new(matchWeight: set));
+        IdentityDecisionPolicy.Decide(s, p, [], TestDates.AsOf, IdentityRules.Weighing(set));
 
     internal static string Codes(IdentityResult r) => string.Join(",", r.ReasonCodes);
 }

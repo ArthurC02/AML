@@ -1,6 +1,7 @@
 using Aml.Core.PartiesAndLists.Retrieval.Aliases;
 using Aml.Core.PartiesAndLists.Retrieval.Terms;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Normalization.NameForms;
 
 namespace Aml.Core.PartiesAndLists.Retrieval;
 
@@ -19,27 +20,13 @@ internal sealed class FusedRoutes
     public FusedRoutes(TermPostings tokens, TermPostings grams, AliasProfiles aliasProfiles)
     {
         (_tokens, _grams, _aliases, _aliasProfiles) = (tokens, grams, aliasProfiles.Aliases, aliasProfiles);
-        _bm25 = new Bm25Scorer(_tokens, _aliases.Length, new(Latin: AverageTokenCount(cjk: false), Cjk: AverageTokenCount(cjk: true)));
+        _bm25 = new Bm25Scorer(_tokens, _aliases);
     }
 
-    private double AverageTokenCount(bool cjk) =>
-        _aliases.Where(a => a.Cjk == cjk).Select(a => (double)a.TokenIds.Length).DefaultIfEmpty(1).Average();
-
-    public (List<RetrievedCandidate> Candidates, int FusedProfiles) Best(IEnumerable<string> queries, HashSet<int> tiered, int take)
+    public (List<RetrievedProfile> Best, int Matched) Search(string name, HashSet<int> tiered, int take)
     {
-        var fusedProfiles = new HashSet<int>();
-        var candidates = queries.SelectMany(q =>
-            {
-                using var fusion = Fuse(q, tiered);
-                foreach (var p in fusion.Profiles) fusedProfiles.Add(p);
-                return fusion.Best(take);
-            })
-            .GroupBy(f => _aliasProfiles.ProfileOf(f.Alias))
-            .Select(g => g.OrderByDescending(f => f.Score).ThenBy(f => _aliases[f.Alias].Name, StringComparer.Ordinal).First())
-            .OrderByDescending(f => f.Score).ThenBy(f => _aliases[f.Alias].Name, StringComparer.Ordinal)
-            .ThenBy(f => _aliases[f.Alias].ProfileKey)
-            .Take(take).Select(Candidate).ToList();
-        return (candidates, fusedProfiles.Count);
+        using var fusion = Fuse(name, tiered);
+        return (fusion.Best(take).ConvertAll(Candidate), fusion.Count);
     }
 
     private ReciprocalRankFusion Fuse(string name, HashSet<int> tiered)
@@ -48,8 +35,8 @@ internal sealed class FusedRoutes
         using var reached = Reached(query, tiered);
         var parallel = reached.Count >= MinAliasesForParallelScoring;
 
-        using var bm25 = new Route(_aliasProfiles, reached, floor: 0);
-        using var nGram = new Route(_aliasProfiles, reached, query.NGramFloor);
+        using var bm25 = new Route(reached.Count, _aliasProfiles.ProfileCount, floor: 0);
+        using var nGram = new Route(reached.Count, _aliasProfiles.ProfileCount, query.NGramFloor);
         var (at, bm25Scores, nGramScores) = (reached.Aliases, bm25.Scores, nGram.Scores);
         ForEachIndex(reached.Count, parallel, i =>
         {
@@ -59,9 +46,10 @@ internal sealed class FusedRoutes
         });
 
         Route[] routes = [bm25, nGram];
-        ForEachIndex(routes.Length, parallel, r => routes[r].Rank());
+        ForEachIndex(routes.Length, parallel, r => routes[r].Count =
+            _aliasProfiles.BestAliasPerProfile(new(at.Span[..reached.Count], routes[r].Scores.Span, routes[r].Floor), routes[r].Ranked.Span));
         var fusion = new ReciprocalRankFusion(_aliasProfiles);
-        for (var r = 0; r < routes.Length; r++) fusion.AddRanking(routes[r].Ranked, route: r);
+        for (var r = 0; r < routes.Length; r++) fusion.AddRanking(routes[r].Ranked.Span[..routes[r].Count], route: r);
         return fusion;
     }
 
@@ -72,21 +60,20 @@ internal sealed class FusedRoutes
         return TermOverlap.Dice(query.Grams.Count, a.GramIds.Length, TermOverlap.SharedCount(query.IsGram.Span, a.GramIds));
     }
 
-    private sealed class Route(AliasProfiles profiles, ReachedAliases reached, double floor) : IDisposable
+    private sealed class Route(int aliases, int profiles, double floor) : IDisposable
     {
-        private readonly PooledArray<int> _ranked = new(profiles.ProfileCount);
-        private int _count;
+        public PooledArray<double> Scores { get; } = new(aliases);
 
-        public PooledArray<double> Scores { get; } = new(reached.Count);
+        public PooledArray<int> Ranked { get; } = new(profiles);
 
-        public ReadOnlySpan<int> Ranked => _ranked.Span[.._count];
+        public int Count { get; set; }
 
-        public void Rank() => _count = profiles.BestAliasPerProfile(new(reached.Aliases.Span[..reached.Count], Scores.Span, floor), _ranked.Span);
+        public double Floor { get; } = floor;
 
         public void Dispose()
         {
             Scores.Dispose();
-            _ranked.Dispose();
+            Ranked.Dispose();
         }
     }
 
@@ -101,7 +88,7 @@ internal sealed class FusedRoutes
 
         public Query(FusedRoutes routes, string name)
         {
-            var key = NameTerms.Key(name);
+            var key = NameComparison.NameKey(name, foldVariants: true);
             var tokens = NameTerms.Tokens(name).Distinct().ToArray();
             var grams = NameTerms.Grams(key);
             Bm25 = routes._bm25.For(tokens);
@@ -121,10 +108,10 @@ internal sealed class FusedRoutes
         public void Dispose() => IsGram.Dispose();
     }
 
-    private RetrievedCandidate Candidate(FusedProfile fused)
+    private RetrievedProfile Candidate(FusedProfile fused)
     {
         var a = _aliases[fused.Alias];
-        return new RetrievedCandidate(a.ProfileKey.Id, a.ProfileKey, a.Name, RouteNames[fused.Route], fused.Score, RetrievalMode.IndexSearch);
+        return new RetrievedProfile(a.ProfileKey.Id, a.ProfileKey, a.Name, RouteNames[fused.Route], Score: fused.Score);
     }
 
     private ReachedAliases Reached(Query query, HashSet<int> tiered)

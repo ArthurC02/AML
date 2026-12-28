@@ -51,7 +51,7 @@ public sealed class LookupsApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(("QUEUED", $"/api/v1/cases/{caseId}/lookups/{queued.At("lookupId")}"), (queued.At("status"), location));
 
         var run = await client.UntilAsync(location, r => r.At("status") != "QUEUED");
-        Assert.Equal(("COMPLETED", "null", "2", "true"), (run.At("status"), run.At("problem"), run.At("revision"), run.At("result/complete")));
+        Assert.Equal(("COMPLETED", null, "2", "true"), (run.At("status"), run.At("problem"), run.At("revision"), run.At("result/complete")));
         Assert.Equal((Judgment.JudgmentId!.Value, "true"), (run.At("result/judgments/0/judgmentId"), run.At("result/judgments/0/pinned")));
         AssertLookupIn(await client.GetNodeAsync($"/api/v1/cases/{caseId}?view=summary"));
 

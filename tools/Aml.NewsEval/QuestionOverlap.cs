@@ -13,12 +13,14 @@ internal static partial class NewsGate
 
         internal HashSet<(string Mention, string Sentence)> Questions { get; } = [];
         internal IReadOnlyList<(string Mention, string Sentence)> Sequence { get; private set; } = [];
-        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs)
+        public bool EventInputFits(string form, string sentence) => false;
+        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs)
         {
+            if (pairs.Count == 0) return [];
             if (Questions.Count > 0) throw new InvalidDataException();
             Sequence = pairs;
             Questions.UnionWith(pairs);
-            return [];
+            return pairs.Select(_ => new Dictionary<string, float>()).ToList();
         }
     }
 

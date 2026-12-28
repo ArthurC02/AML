@@ -15,7 +15,7 @@ internal static partial class FsTrain
     {
         await CheckSet(FsFit.Version, "8a7040df721b5c1bea12fbea1f29a5317f4177147f65230728f1ffcf1b66c322", null, token);
         var text = FsTextSettings.Load(FsTextSettings.DefaultPath);
-        await CheckSet("fs-synthetic-2", "209c59ba04063effab7ecf09b797601b97e98735e26ad25725759e50a8dd70b9",
+        await CheckSet("fs-synthetic-2", "56861a0aebec284801e24170e9f07ecdbd45882600e94018548c7c6df7cd79ae",
             FsTextWorld.For(401, text, text.Errors.Settings[text.Errors.Deliver], new()), token);
     }
 

@@ -42,9 +42,6 @@ internal static class SecondExperiment
         };
     }
 
-    internal static Task<object> RunAsync(Dictionary<string, string> options, bool answers, CancellationToken token) =>
-        RunAsync(options, answers, null, token);
-
     internal static async Task<object> RunAsync(Dictionary<string, string> options, bool answers, Action<FsCase>? collect, CancellationToken token,
         Func<FunnelPopulation, FunnelPopulation>? world = null)
     {
@@ -64,7 +61,7 @@ internal static class SecondExperiment
         {
             "world" => [PopulationWorld.Build(new(cases, profiles, seed, density, table, cfg, nameShare), out audit)],
             "ofac" or "tw-cec" when table == null && density == "population" => await OpenData.FunnelAsync(Number("targets", "ofacTargets"), seed,
-                options.GetValueOrDefault("work"), options.GetValueOrDefault("out"), token, source),
+                options, token, source),
             _ => throw new ArgumentException("Invalid source, density or table.")
         };
         if (world != null) populations = [.. populations.Select(world)];

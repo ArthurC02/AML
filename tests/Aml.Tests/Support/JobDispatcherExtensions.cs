@@ -7,7 +7,7 @@ internal static class JobDispatcherExtensions
     public static async Task<int> RunOnceAsync(this JobDispatcher dispatcher, CancellationToken ct)
     {
         var started = await dispatcher.FillAsync(ct);
-        await dispatcher.DrainAsync(CancellationToken.None);
+        await dispatcher.DrainAsync();
         return started;
     }
 }

@@ -27,7 +27,6 @@ public class MatchWeightTests
     private static readonly PartialDate Year = new(1980);
     private static readonly PartialDate[] Scattered = [new(1979), Born, new(1981)];
     private static readonly PartialDate ElevenYearsOff = new(1991, 5, 20);
-    private static readonly PartyIdentification Passport = new("PASSPORT", "P1234567", "TW");
     private static readonly ScreenedSubject Subject = WeighedCustomer();
     private static readonly ScreenedSubject Holder = Subject with { Identification = Passport };
     private static readonly ScreenedSubject Citizen = Subject with { Identification = NationalId };
@@ -168,7 +167,7 @@ public class MatchWeightTests
     public void A_news_value_restating_a_compared_field_does_not_reach_the_match_threshold(string text, string restating)
     {
         var p = ListPerson(Same, "TW", Born) with { Names = [Same, "張文華"], Gender = Gender.Male };
-        var r = IdentityDecisionPolicy.Decide(WeighedCustomer(Gender.Male), p, [News(text)], TestDates.AsOf, new(matchWeight: FactSet));
+        var r = IdentityDecisionPolicy.Decide(WeighedCustomer(Gender.Male), p, [News(text)], TestDates.AsOf, IdentityRules.Weighing(FactSet));
         Assert.Equal((ProbableMatch, 4), (r.Decision, r.Stage3Row));
         Assert.Equal(16, r.MatchWeight!.Total, 12);
         Assert.Contains(r.MatchWeight.Terms, t => t.Level.StartsWith(restating + ":", StringComparison.Ordinal) && t.Weight == 0 && t.Restates is not null);

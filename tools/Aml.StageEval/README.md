@@ -27,3 +27,7 @@ Choose a new TSV file outside the repository. The console and file contain the s
 ## Replayed language-model answers
 
 `ReplayStageReader` returns `null` (printed `-`) when an answer is absent or not a defined `LegalStage` (such as `MISSING`), never `UNKNOWN`, so a missing call cannot produce a unanimous vote the measured run never had.
+
+## Measurement boundaries
+
+This console runs the stage vote through the Case source condition with an ONNX classifier and replayed language model answers. A set absent from the measurement root is skipped. Every present set needs its answers file. Held-back sets emit aggregate counts only. Fresh-pool failures report only the exception type to keep paths, document identifiers and input text out of logs. All working files stay outside the repository.

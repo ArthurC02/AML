@@ -5,7 +5,7 @@ internal sealed class FreshAnswers(INewsModel model, string document) : INewsMod
     private IReadOnlyList<TaggedSpan>? tags;
     private readonly Dictionary<(string Mention, string Sentence), IReadOnlyDictionary<string, float>> answers = [];
     public string Version => model.Version;
-    public Func<string, string, bool>? EventInputFits => model.EventInputFits;
+    public bool EventInputFits(string form, string sentence) => model.EventInputFits(form, sentence);
     public int Unique => answers.Count;
     public int Requested { get; private set; }
 
@@ -15,14 +15,13 @@ internal sealed class FreshAnswers(INewsModel model, string document) : INewsMod
         return tags ??= model.Tag(text);
     }
 
-    public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs)
+    public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs)
     {
-        if (text != document) throw new InvalidDataException();
         Requested += pairs.Count;
         var missing = pairs.Where(q => !answers.ContainsKey(q)).Distinct().ToList();
         if (missing.Count > 0)
         {
-            var fresh = model.Events(text, missing);
+            var fresh = model.Events(missing);
             if (fresh.Count != missing.Count) throw new InvalidDataException();
             for (int i = 0; i < missing.Count; i++) answers.Add(missing[i], fresh[i]);
         }
@@ -35,11 +34,11 @@ internal sealed class FreshAnswers(INewsModel model, string document) : INewsMod
         var first = new FreshAnswers(sample, "x");
         first.Tag("x");
         first.Tag("x");
-        var one = first.Events("x", [("a", "p"), ("b", "p"), ("a", "p")]);
-        var two = first.Events("x", [("b", "p"), ("a", "q"), ("a", "p")]);
+        var one = first.Events([("a", "p"), ("b", "p"), ("a", "p")]);
+        var two = first.Events([("b", "p"), ("a", "q"), ("a", "p")]);
         var second = new FreshAnswers(sample, "y");
         second.Tag("y");
-        second.Events("y", [("a", "p")]);
+        second.Events([("a", "p")]);
         if (first.Unique != 3 || first.Requested != 6 || sample.Tags != 2 || sample.Pairs != 4 ||
             !one.Select(x => x["k"]).SequenceEqual([1f, 2f, 1f]) ||
             !two.Select(x => x["k"]).SequenceEqual([2f, 3f, 1f]))
@@ -51,7 +50,7 @@ internal sealed class FreshAnswers(INewsModel model, string document) : INewsMod
     {
         try
         {
-            answers.Events("y", [("a", "p")]);
+            answers.Tag("y");
         }
         catch (InvalidDataException)
         {
@@ -72,7 +71,9 @@ internal sealed class FreshAnswers(INewsModel model, string document) : INewsMod
             return [];
         }
 
-        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs)
+        public bool EventInputFits(string form, string sentence) => false;
+
+        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs)
             => pairs.Select(_ => (IReadOnlyDictionary<string, float>)new Dictionary<string, float> { ["k"] = ++Pairs }).ToList();
     }
 }

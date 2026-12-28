@@ -19,21 +19,16 @@ public sealed record CodedProblem(int Status, string Code, string Detail, string
 
 public static partial class ProblemResponses
 {
-    public const string InvalidRequest = ProblemCodes.InvalidRequest;
-    public const string NotFound = ProblemCodes.NotFound;
-    public const string HttpError = ProblemCodes.HttpError;
-    public const string InternalError = ProblemCodes.InternalError;
-
     private const string TypePrefix = BusinessApi.Root + "/codes/";
 
     public static string Type(string code) => TypePrefix + code;
 
     public static string CodeOf(int status) => status switch
     {
-        StatusCodes.Status400BadRequest => InvalidRequest,
-        StatusCodes.Status404NotFound => NotFound,
-        >= 500 => InternalError,
-        _ => HttpError,
+        StatusCodes.Status400BadRequest => ProblemCodes.InvalidRequest,
+        StatusCodes.Status404NotFound => ProblemCodes.NotFound,
+        >= 500 => ProblemCodes.InternalError,
+        _ => ProblemCodes.HttpError,
     };
 
     public static string Fix(int status) => status switch
@@ -48,7 +43,7 @@ public static partial class ProblemResponses
     };
 
     public static ProblemHttpResult Invalid(string detail, string fix, params object[] errors) =>
-        new CodedProblem(StatusCodes.Status400BadRequest, InvalidRequest, detail, fix).With(errors);
+        new CodedProblem(StatusCodes.Status400BadRequest, ProblemCodes.InvalidRequest, detail, fix).With(errors);
 
     public static bool IsUnknownField(JsonException e) => e.Message.Contains("could not be mapped to any .NET member", StringComparison.Ordinal);
 

@@ -12,9 +12,7 @@ namespace Aml.Infra.PublicTextReading.Web;
 
 public sealed class WebPages(PoliteFetcher fetcher) : IWebPages
 {
-    public Task<PageFetch> FetchAsync(Uri url, CancellationToken ct) => ReadAsync(fetcher, url, ct);
-
-    public static async Task<PageFetch> ReadAsync(PoliteFetcher fetcher, Uri url, CancellationToken ct)
+    public async Task<PageFetch> FetchAsync(Uri url, CancellationToken ct)
     {
         var got = await fetcher.GetAsync(url, ct).ConfigureAwait(false);
         if (got.Page is not { } page) return new(null, null, null, null, null, got.Problem, got.Retryable);

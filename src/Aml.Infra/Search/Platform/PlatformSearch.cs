@@ -17,11 +17,13 @@ public sealed class PlatformSearch(PlatformCall platform, string path, Action<in
 
     public async Task<GroundingAnswer> SearchAsync(string query, int count, CancellationToken ct)
     {
-        IWebSearch.Require(query, count);
         using var message = PlatformCall.Request(HttpMethod.Post, path, JsonSerializer.Serialize(new SearchWebRequest(query, count), PlatformJson.Outbound));
-        using var head = await platform.HeadAsync(message, new(SearchWeb, Refusal), observe, ct).ConfigureAwait(false);
-        return Answer(head, count);
+        var answer = (await platform.AskAsync<SearchWebResponse>(message, Operation, observe, ct).ConfigureAwait(false))!;
+        if (Unfaithful(answer, count) is { } at) throw PlatformAnswer.Refused(SearchWeb, at);
+        return new GroundingAnswer(answer.Results, answer.AllowedHosts, answer.SearchSuggestions);
     }
+
+    private static readonly PlatformOperation Operation = new(SearchWeb, SearchWebResponse.CurrentSchemaVersion, Refusal);
 
     private static Exception? Refusal(HttpStatusCode status, string? code) => (status, code) switch
     {
@@ -31,27 +33,18 @@ public sealed class PlatformSearch(PlatformCall platform, string path, Action<in
         _ => null,
     };
 
-    private static GroundingAnswer Answer(JsonDocument answer, int count)
-    {
-        PlatformAnswer.RequireSchemaVersion(answer.RootElement, SearchWebResponse.CurrentSchemaVersion);
-        if (PlatformAnswer.Absent(answer.RootElement, typeof(SearchWebResponse)) is { } absent) throw new InvalidDataException($"The platform's search answer lacks a valid {absent}.");
-        var read = PlatformAnswer.Read<SearchWebResponse>(answer, SearchWeb) ?? throw new InvalidDataException("The platform's search answer lacks a valid $.");
-        if ((PlatformAnswer.Invalid(read) ?? Unfaithful(read, count)) is { } at) throw new InvalidDataException($"The platform's search answer holds no valid value at {at}.");
-        return new GroundingAnswer([.. read.Results.Select(r => new FoundResult(r.Rank, r.Url, r.Title, r.Unresolved, r.Outcome, r.DocumentId))], read.AllowedHosts, read.SearchSuggestions);
-    }
-
     private static string? Unfaithful(SearchWebResponse answer, int count)
     {
         if (answer.Results.Count > count) return "$.results";
         if (answer.AllowedHosts.Any(h => PageHosts.Entry(h) != h)) return "$.allowedHosts";
-        var judged = SearchFilter.Judge(answer.Results.Select(r => new WebSearchResult(r.Rank, r.Url, r.Title, null, r.Unresolved)), answer.AllowedHosts);
+        var judged = SearchFilter.Judge(answer.Results.Select(r => new WebSearchResult(r.Rank, r.Url, r.Title, r.Unresolved)), answer.AllowedHosts);
         return answer.Results.Select((r, i) => ResultUnfaithful(r, judged[i], i)).FirstOrDefault(at => at is not null)
             ?? (answer.SearchSuggestions is { Length: > SearchWebResponse.MaxSuggestionsLength } ? "$.searchSuggestions" : null);
     }
 
-    private static string? ResultUnfaithful(SearchWebResult r, FoundResult judged, int i)
+    private static string? ResultUnfaithful(FoundResult r, FoundResult judged, int i)
     {
-        var at = $"$.results[{i.ToString(System.Globalization.CultureInfo.InvariantCulture)}]";
+        var at = $"$.results[{PlatformAnswer.N(i)}]";
         if (r.Rank != i + 1) return $"{at}.rank";
         if (r.Url is { } url && (string.IsNullOrWhiteSpace(url) || url.Length > SearchFilter.MaxUrlLength)) return $"{at}.url";
         if (r.Title is { } title && (string.IsNullOrWhiteSpace(title) || title.Length > SearchFilter.MaxTitleLength)) return $"{at}.title";

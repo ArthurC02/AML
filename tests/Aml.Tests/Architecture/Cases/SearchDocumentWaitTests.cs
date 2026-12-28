@@ -109,7 +109,7 @@ public sealed class SearchDocumentWaitTests : SearchJobTestBase
         await FetchQueuedAsync(Page);
         var asked = provider.Queries.Count;
         _clock.Advance(DocumentReceiver.TransientFor);
-        await _documents.SubmitAsync([OtherPage], transient: true, Ct);
+        await _documents.RunBoundAsync(Ct);
 
         Assert.Equal(2, await RunAsync(searches, run));
 

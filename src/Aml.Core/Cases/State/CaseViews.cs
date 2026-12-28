@@ -14,8 +14,7 @@ namespace Aml.Core.Cases.State;
 
 public sealed record AlertLine(
     [property: Description("警示編號")] int AlertNumber,
-    [property: Description("名單編號（/api/v1/profiles 路由使用）")] ProfileId ProfileId,
-    [property: Description("名單鍵（DJ:<名單編號>）")] ProfileKey ProfileKey,
+    [property: Description("名單鍵（DJ:<名單編號>；/api/v1/profiles 路由使用）")] ProfileKey ProfileKey,
     [property: Description("名單主要姓名")][property: Sensitivity(Sensitivity.Personal)] string? ProfileName,
     [property: Description("此組合的對外結果")] ScreeningAssessment PairResult,
     [property: Description("複核優先序")] ReviewPriority? ReviewPriority,
@@ -93,8 +92,7 @@ public sealed record EvidenceLine(
 public sealed record AlertSummary(
     [property: Description("警示編號")] int AlertNumber,
     [property: Description("所屬 revision")] int Revision,
-    [property: Description("名單編號（/api/v1/profiles 路由使用）")] ProfileId ProfileId,
-    [property: Description("名單鍵（DJ:<名單編號>）")] ProfileKey ProfileKey,
+    [property: Description("名單鍵（DJ:<名單編號>；/api/v1/profiles 路由使用）")] ProfileKey ProfileKey,
     [property: Description("名單主要姓名")][property: Sensitivity(Sensitivity.Personal)] string? ProfileName,
     [property: Description("成立（HIT）的名單條件類型")] IReadOnlyList<ListType>? SourceConditions,
     [property: Description("系統身分判斷")] IdentityDecision IdentityDecision,
@@ -124,85 +122,85 @@ public static class CaseViews
     public const int MaxAlerts = 10;
     public const int MaxEvidence = 3;
 
-    public static string AlertLink(CaseId caseId, int alert, int revision) => $"{BusinessApi.Root}/cases/{caseId}/alerts/{alert}?revision={revision}&view=summary";
-
+    private static string AlertLink(CaseId caseId, int alert) => $"{BusinessApi.Root}/cases/{caseId}/alerts/{alert}";
     public static string RevisionsLink(CaseId caseId) => $"{BusinessApi.Root}/cases/{caseId}/revisions";
 
     public static string RevisionLink(CaseId caseId, int revision) => $"{RevisionsLink(caseId)}/{revision}";
 
     private static IReadOnlyList<T>? NullIfEmpty<T>(IReadOnlyList<T> items) => items.Count == 0 ? null : items;
 
-    public static CaseSummary Summary(CaseRecord c, AnalysisRecord? effective)
+    public static CaseSummary Summary(CaseRecord caseRecord, AnalysisRecord? effective)
     {
-        if (effective is null) return SummaryWithoutEffective(c);
+        if (effective is null) return SummaryWithoutEffective(caseRecord);
 
-        var alerts = effective.Explanation?.Alerts ?? [];
-        var lines = AlertLinesByPriority(c.CaseId, effective.Revision, alerts);
-        var newer = c.HasNewerIncompleteRevision();
-        return new(c.CaseId, c.SubjectRef, c.TriggerEventId, c.Status, c.CurrentRevision, effective.Revision, effective.CreatedAt, newer,
-            effective.CaseResult, Conclusion(effective, alerts) + (newer ? CaseViewWords.NewerIncomplete(c.CurrentRevision) : ""), NullIfEmpty(lines.Take(MaxAlerts).ToList()), lines.Count > MaxAlerts ? lines.Count - MaxAlerts : null,
-            NullIfEmpty(effective.Result.NotEvaluatedProfiles), RevisionLink(c.CaseId, effective.Revision), RevisionsLink(c.CaseId));
+        var alerts = effective.Explanation.Alerts;
+        var lines = AlertLinesByPriority(caseRecord.CaseId, effective.Revision, alerts);
+        var newer = caseRecord.HasNewerIncompleteRevision();
+        return new(caseRecord.CaseId, caseRecord.SubjectRef, caseRecord.TriggerEventId, caseRecord.Status, caseRecord.CurrentRevision, effective.Revision, effective.CreatedAt, newer,
+            effective.CaseResult, Conclusion(effective, alerts) + (newer ? CaseViewWords.NewerIncomplete(caseRecord.CurrentRevision) : ""), NullIfEmpty(lines.Take(MaxAlerts).ToList()), lines.Count > MaxAlerts ? lines.Count - MaxAlerts : null,
+            NullIfEmpty(effective.Result.NotEvaluatedProfiles), RevisionLink(caseRecord.CaseId, effective.Revision), RevisionsLink(caseRecord.CaseId));
     }
 
-    private static CaseSummary SummaryWithoutEffective(CaseRecord c)
+    private static CaseSummary SummaryWithoutEffective(CaseRecord caseRecord)
     {
-        var neverAnalyzed = !c.HasRevision();
-        return new(c.CaseId, c.SubjectRef, c.TriggerEventId, c.Status, c.CurrentRevision, null, null, false, null,
-            neverAnalyzed ? CaseViewWords.NeverAnalyzed : CaseViewWords.NoEffectiveResult(c.CurrentRevision),
-            null, null, null, neverAnalyzed ? null : RevisionLink(c.CaseId, c.CurrentRevision), RevisionsLink(c.CaseId));
+        var neverAnalyzed = !caseRecord.HasRevision();
+        return new(caseRecord.CaseId, caseRecord.SubjectRef, caseRecord.TriggerEventId, caseRecord.Status, caseRecord.CurrentRevision, null, null, false, null,
+            neverAnalyzed ? CaseViewWords.NeverAnalyzed : CaseViewWords.NoEffectiveResult(caseRecord.CurrentRevision),
+            null, null, null, neverAnalyzed ? null : RevisionLink(caseRecord.CaseId, caseRecord.CurrentRevision), RevisionsLink(caseRecord.CaseId));
     }
 
     private static List<AlertLine> AlertLinesByPriority(CaseId caseId, int revision, IReadOnlyList<AlertExplanation> alerts) =>
-        alerts.OrderBy(h => h.PairResult != ScreeningAssessment.Hit).ThenBy(h => h.ReviewPriority ?? (ReviewPriority)int.MaxValue).ThenBy(h => h.AlertNumber)
-            .Select(h => new AlertLine(h.AlertNumber, h.ProfileKey.Id, h.ProfileKey, h.ProfileName, h.PairResult, h.ReviewPriority, h.IdentityDecision, AlertLink(caseId, h.AlertNumber, revision)))
+        alerts.OrderBy(alert => alert.PairResult != ScreeningAssessment.Hit).ThenBy(alert => alert.ReviewPriority is null).ThenBy(alert => alert.ReviewPriority).ThenBy(alert => alert.AlertNumber)
+            .Select(alert => new AlertLine(alert.AlertNumber, alert.ProfileKey, alert.ProfileName, alert.PairResult, alert.ReviewPriority, alert.IdentityDecision,
+                $"{AlertLink(caseId, alert.AlertNumber)}?revision={revision}&view=summary"))
             .ToList();
 
     private static string Conclusion(AnalysisRecord effective, IReadOnlyList<AlertExplanation> alerts)
     {
-        var counts = alerts.CountBy(h => ResultLabels.Of(h.PairResult)).ToDictionary();
+        var counts = alerts.CountBy(alert => ResultLabels.Of(alert.PairResult)).ToDictionary();
         var byResult = ResultLabels.InOrder.Where(counts.ContainsKey).Select(label => CaseViewWords.LabelCount(label, counts[label]));
         return CaseViewWords.CaseResult(ResultLabels.Of(effective.CaseResult), EnumCodes.Code(effective.CaseResult), effective.Revision)
             + CaseViewWords.AlertCount(alerts.Count) + string.Concat(byResult)
             + (RequestedDocuments.NotRead(effective.Result.RequestedDocuments) is > 0 and var notRead ? CaseViewWords.DocumentsNotRead(effective.Result.RequestedDocuments!.Count, notRead) : "")
-            + CaseViewWords.Added(JudgmentLookupWords.Said(effective.Result.JudgmentLookup))
-            + CaseViewWords.Added(SearchWords.Said(effective.Result.LatestSearch));
+            + CaseViewWords.Added(NotCheckedWords.Said(effective.Result.JudgmentLookup))
+            + CaseViewWords.Added(NotCheckedWords.Said(effective.Result.LatestSearch));
     }
 
-    public static AlertSummary Alert(CaseId caseId, int revision, AlertExplanation h)
+    public static AlertSummary Alert(CaseId caseId, int revision, AlertExplanation alert)
     {
-        var decisive = DecisiveEvidence(h);
-        return new(h.AlertNumber, revision, h.ProfileKey.Id, h.ProfileKey, h.ProfileName,
-            NullIfEmpty(h.SourceConditions.Where(s => s.Status == ConditionStatus.Hit).Select(s => s.Type).ToList()),
-            h.IdentityDecision, h.HardConflict, h.Stage3Row, h.PairResult, h.ReviewPriority, NullIfEmpty(h.ReasonCodes), NullIfEmpty(decisive),
-            decisive.Count == 0 && Stage3Rows.IsWithoutSupport(h.Stage3Row) ? CaseViewWords.PrerequisitesOnly : null, NullIfEmpty(h.WouldChangeIf),
-            $"{BusinessApi.Root}/cases/{caseId}/alerts/{h.AlertNumber}?view=detail&revision={revision}");
+        var decisive = DecisiveEvidence(alert);
+        return new(alert.AlertNumber, revision, alert.ProfileKey, alert.ProfileName,
+            NullIfEmpty(alert.SourceConditions.Where(s => s.Status == ConditionStatus.Hit).Select(s => s.Type).ToList()),
+            alert.IdentityDecision, alert.HardConflict, alert.Stage3Row, alert.PairResult, alert.ReviewPriority, NullIfEmpty(alert.ReasonCodes), NullIfEmpty(decisive),
+            decisive.Count == 0 && Stage3Rows.IsWithoutSupport(alert.Stage3Row) ? CaseViewWords.PrerequisitesOnly : null, NullIfEmpty(alert.WouldChangeIf),
+            $"{AlertLink(caseId, alert.AlertNumber)}?view=detail&revision={revision}");
     }
 
-    private static List<EvidenceLine> DecisiveEvidence(AlertExplanation h)
+    private static List<EvidenceLine> DecisiveEvidence(AlertExplanation alert)
     {
-        if (h.IdentityDecision == IdentityDecision.Match) return MatchEvidence(h);
-        return Stage3Rows.IsDecidedBySupport(h.Stage3Row) ? StrongestSupport(h) : ConflictsInReasonCodeOrder(h);
+        if (alert.IdentityDecision == IdentityDecision.Match) return MatchEvidence(alert);
+        return Stage3Rows.IsDecidedBySupport(alert.Stage3Row) ? StrongestSupport(alert) : ConflictsInReasonCodeOrder(alert);
     }
 
-    private static List<EvidenceLine> MatchEvidence(AlertExplanation h) => IdentityBases.Of(h.IdentityDecision, h.HardConflict, h.ReasonCodes) switch
+    private static List<EvidenceLine> MatchEvidence(AlertExplanation alert) => IdentityBases.Of(alert.IdentityDecision, alert.HardConflict, alert.ReasonCodes) switch
     {
-        IdentityBasis.MatchByWeight => StrongestSupport(h),
-        IdentityBasis.DirectNameBirth => SupportIn(h, EvidenceGroup.DateOfBirth),
-        IdentityBasis.DirectDocument => SupportIn(h, EvidenceGroup.Document),
-        IdentityBasis.DirectDocumentBirth => [.. SupportIn(h, EvidenceGroup.Document), .. SupportIn(h, EvidenceGroup.DateOfBirth)],
-        IdentityBasis.DirectEntityIdentifier => SupportIn(h, EvidenceGroup.EntityIdentifier),
+        IdentityBasis.MatchByWeight => StrongestSupport(alert),
+        IdentityBasis.DirectNameBirth => SupportIn(alert, EvidenceGroup.DateOfBirth),
+        IdentityBasis.DirectDocument => SupportIn(alert, EvidenceGroup.Document),
+        IdentityBasis.DirectDocumentBirth => [.. SupportIn(alert, EvidenceGroup.Document), .. SupportIn(alert, EvidenceGroup.DateOfBirth)],
+        IdentityBasis.DirectEntityIdentifier => SupportIn(alert, EvidenceGroup.EntityIdentifier),
         _ => [],
     };
 
-    private static List<EvidenceLine> SupportIn(AlertExplanation h, EvidenceGroup g) => h.Support.Where(e => e.Group == g).Select(Line).ToList();
+    private static List<EvidenceLine> SupportIn(AlertExplanation alert, EvidenceGroup group) => alert.Support.Where(e => e.Group == group).Select(Line).ToList();
 
-    private static List<EvidenceLine> StrongestSupport(AlertExplanation h) =>
-        h.Support.OrderByDescending(e => e.Strength).Take(MaxEvidence).Select(Line).ToList();
+    private static List<EvidenceLine> StrongestSupport(AlertExplanation alert) =>
+        alert.Support.OrderByDescending(e => e.Strength).Take(MaxEvidence).Select(Line).ToList();
 
-    private static List<EvidenceLine> ConflictsInReasonCodeOrder(AlertExplanation h)
+    private static List<EvidenceLine> ConflictsInReasonCodeOrder(AlertExplanation alert)
     {
-        var codes = h.ReasonCodes.ToList();
-        return h.Conflicts.Select(e => (e, Rank: e.Detail is { } d ? codes.IndexOf(CodeCatalog.Key(d)) : -1))
+        var codes = alert.ReasonCodes.ToList();
+        return alert.Conflicts.Select(e => (e, Rank: e.Detail is { } d ? codes.IndexOf(CodeCatalog.Key(d)) : -1))
             .Where(x => x.Rank >= 0).OrderBy(x => x.Rank).Take(MaxEvidence).Select(x => Line(x.e)).ToList();
     }
 

@@ -72,17 +72,17 @@ internal static class EntityDecision
             : EntityWords.NamesDiffer(identifier, subject, EntityWords.ProfileSide(pair.Profile.ProfileKey) + profile);
     }
 
-    internal static PartyIdentification? TaxRegistration(ScreenedSubject s) => s.TaxId is { State: ValueState.Present, Value: { } tax }
+    internal static PartyIdentification? TaxRegistration(ScreenedSubject s) => s.TaxId is { } tax
         ? new PartyIdentification(IdentificationType.RegistrationNumber, tax, TaxJurisdiction(s)?.Alpha2) { TypeAsWritten = TaxFieldLabel }
         : null;
 
     private static CountryCode? TaxJurisdiction(ScreenedSubject s)
     {
-        var countries = EvidenceBuilder.ComparedCountries(s.Nationalities);
-        var unread = !s.Nationalities.All(EvidenceBuilder.ReadAsCountries)
-            || s.Findings.Any(f => f.IsAmbiguous(FieldLabels.Nationality) || f.IsPlaceholder(FieldLabels.Nationality));
+        var stated = s.StatedNationalities;
+        var countries = stated.Codes;
         if (countries.Contains(CountryCode.Taiwan) || countries.Count == 0) return CountryCode.Taiwan;
-        return !unread && countries.Count == 1 ? countries.First() : null;
+        var allRead = stated.ReadWhole && !s.Findings.Any(f => f.Is(Findings.PlaceholderText, stated.Field));
+        return allRead && countries.Count == 1 ? countries.First() : null;
     }
 
     private const string TaxFieldLabel = "稅號/統一編號";

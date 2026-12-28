@@ -117,14 +117,4 @@ public class PlatformNewsStageReadingsTests
         Assert.Equal(((NewsStageReading?)null, 1), (read["P-1"].Stage, read["P-1"].Digests!.Count));
         Assert.Contains("no valid value at $.readings[1]", e.Message, StringComparison.Ordinal);
     }
-
-    [Fact]
-    public void The_handler_propagates_no_header_and_follows_no_redirect()
-    {
-        using var handler = Assert.IsType<SocketsHttpHandler>(PlatformNewsStageReadings.Handler());
-
-        Assert.IsType(DistributedContextPropagator.CreateNoOutputPropagator().GetType(), handler.ActivityHeadersPropagator);
-        Assert.False(handler.AllowAutoRedirect);
-        Assert.False(handler.UseCookies);
-    }
 }

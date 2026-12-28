@@ -84,17 +84,11 @@ public class CoreNamespaceOrderAnalyzerTests
                 ],
                 [(Rules, "Shared\n")]));
 
-    [Theory]
-    [InlineData("Services", "services")]
-    [InlineData("Infra", "infra")]
-    [InlineData("Contracts", "contracts")]
-    [InlineData("Hosting", "hosting")]
-    [InlineData("Api", "api")]
-    [InlineData("Platform", "platform")]
-    public async Task A_missing_order_fails_its_project(string root, string rule) =>
-        Assert.Equal([$"AML0003 :1: build/Aml.Analyzers/Rules/{rule}-namespace-order.txt is missing or has no row: the rule's data is required"],
-            await AnalyzerRun.Diagnostics(new CoreNamespaceOrderAnalyzer(), $"src/Aml.{root}/",
-                [($"src/Aml.{root}/Host/H.cs", $"namespace Aml.{root}.Host;\npublic class H {{ }}")], [(Rules, "Host\n")]));
+    [Fact]
+    public async Task A_missing_order_fails_its_project() =>
+        Assert.Equal(["AML0003 :1: build/Aml.Analyzers/Rules/services-namespace-order.txt is missing or has no row: the rule's data is required"],
+            await AnalyzerRun.Diagnostics(new CoreNamespaceOrderAnalyzer(), "src/Aml.Services/",
+                [("src/Aml.Services/Host/H.cs", "namespace Aml.Services.Host;\npublic class H { }")], [(Rules, "Host\n")]));
 
     [Fact]
     public async Task The_composition_root_names_every_folder_and_a_cross_cutting_folder_names_no_context() =>

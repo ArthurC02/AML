@@ -15,8 +15,8 @@ internal sealed class IdentificationRoute
             .GroupBy(x => x.Key!, StringComparer.Ordinal)
             .ToFrozenDictionary(g => g.Key, g => g.Select(x => (x.ProfileKey, x.Name)).OrderBy(x => x.ProfileKey).ToArray(), StringComparer.Ordinal);
 
-    public IReadOnlyList<RetrievedCandidate> Holders(PartyIdentification identification) =>
+    public IReadOnlyList<RetrievedProfile> Holders(PartyIdentification identification) =>
         identification.IdentificationKey() is { } key && _profilesByIdentificationKey.TryGetValue(key, out var holders)
-            ? [.. holders.Select(h => new RetrievedCandidate(h.ProfileKey.Id, h.ProfileKey, h.Name, ProfileIndex.Document, 1, RetrievalMode.IndexSearch))]
+            ? [.. holders.Select(h => new RetrievedProfile(h.ProfileKey.Id, h.ProfileKey, h.Name, ProfileIndex.Document))]
             : [];
 }

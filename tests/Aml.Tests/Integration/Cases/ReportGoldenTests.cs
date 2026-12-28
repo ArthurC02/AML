@@ -17,7 +17,8 @@ public class ReportGoldenTests
     {
         public string Version => "ner:test ev:test";
         public IReadOnlyList<Core.PublicTextReading.NewsModels.Asking.TaggedSpan> Tag(string text) => text.Length >= 3 ? [new(0, 3, "PER-Suspect")] : [];
-        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs) =>
+        public bool EventInputFits(string form, string sentence) => false;
+        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs) =>
             [.. pairs.Select(_ => new Dictionary<string, float> { ["Indictment"] = 0.5f })];
     }
 
@@ -54,13 +55,14 @@ public class ReportGoldenTests
 
     private static void AssertOneRowForEachItem(IReadOnlyList<AlertExplanation> alerts, Dictionary<string, List<string?[]>> sheets)
     {
-        Assert.Equal(alerts.Sum(h => h.NewsDigest?.Model?.Entities.Count ?? 0), sheets["模型人物"].Count - 1);
-        Assert.Equal(alerts.Sum(h => h.NewsDigest?.Model?.Entities.Sum(e => e.Events.Count) ?? 0), sheets["模型事件"].Count - 1);
+        var digests = alerts.SelectMany(h => h.NewsDigests).ToList();
+        Assert.Equal(digests.Sum(d => d.Model?.Entities.Count ?? 0), sheets["模型人物"].Count - 1);
+        Assert.Equal(digests.Sum(d => d.Model?.Entities.Sum(e => e.Events.Count) ?? 0), sheets["模型事件"].Count - 1);
         Assert.Equal(alerts.Count, sheets["警示"].Count - 1);
         Assert.Equal(alerts.Sum(h => h.Comparison.Count), sheets["比對"].Count - 1);
         Assert.Equal(alerts.Sum(h => h.Support.Count + h.Conflicts.Count), sheets["證據"].Count - 1);
         Assert.Equal(alerts.Sum(h => h.Sources.Count), sheets["來源"].Count - 1);
-        Assert.Equal(alerts.Sum(h => h.NewsDigest?.Events.Count ?? 0), sheets["新聞事件"].Count - 1);
+        Assert.Equal(digests.Sum(d => d.Events.Count), sheets["新聞事件"].Count - 1);
     }
 
     private static void AssertTheScoreIsExplained(Dictionary<string, List<string?[]>> sheets)
@@ -103,16 +105,19 @@ public class ReportGoldenTests
         Assert.Equal(Bytes(gc, full: true), Bytes(gc, full: true));
     }
 
+    private static CaseAnalysis WithResults(CaseAnalysis analysis, ScreeningAssessment pair, ScreeningAssessment caseResult) =>
+        new([.. analysis.Alerts.Select(alert => alert with { PairResult = pair })], caseResult == ScreeningAssessment.NotEvaluated ? [ProfileKey.Of("DJ:9")] : [], []);
+
     private static CaseExplanation Changed(CaseExplanation explanation, IdentityDecision identity, ScreeningAssessment pair) => explanation with
     {
         Alerts = [.. explanation.Alerts.Select(h => h with { IdentityDecision = identity, PairResult = pair })],
         ChangesFromPreviousRevision =
         [
-            new(new("1"), ProfileKey.Of("DJ:1"), PairChangeKind.Added, null, Code(pair)),
-            new(new("2"), ProfileKey.Of("DJ:2"), PairChangeKind.Removed, Code(pair), null),
-            new(new("3"), ProfileKey.Of("DJ:3"), PairChangeKind.ResultChanged, "NO_HIT", Code(pair)),
-            new(new("3"), ProfileKey.Of("DJ:3"), PairChangeKind.IdentityChanged, "REVIEW", "MATCH"),
-            new(new("4"), ProfileKey.Of("DJ:4"), PairChangeKind.ResultChanged, "NOT_A_RESULT", null),
+            new(ProfileKey.Of("DJ:1"), PairChangeKind.Added, null, Code(pair)),
+            new(ProfileKey.Of("DJ:2"), PairChangeKind.Removed, Code(pair), null),
+            new(ProfileKey.Of("DJ:3"), PairChangeKind.ResultChanged, "NO_HIT", Code(pair)),
+            new(ProfileKey.Of("DJ:3"), PairChangeKind.IdentityChanged, "REVIEW", "MATCH"),
+            new(ProfileKey.Of("DJ:4"), PairChangeKind.ResultChanged, "NOT_A_RESULT", null),
         ],
     };
 
@@ -124,7 +129,7 @@ public class ReportGoldenTests
     {
         var (c, stored) = CaseViewGoldenTests.Stored("GC-03");
         string Worded(ScreeningAssessment r) => $"{ResultLabels.Of(r)}（{Code(r)}）";
-        var rev = stored with { CaseResult = caseResult, Explanation = Changed(stored.Explanation!, identity, pair) };
+        var rev = stored with { Result = WithResults(stored.Result, pair, caseResult), Explanation = Changed(stored.Explanation!, identity, pair) };
         using var output = new MemoryStream();
         new XlsxReportSink().Emit(CaseReport.Of(c, rev, ReportView.Summary), output);
         var sheets = Read(output.ToArray()).ToDictionary(s => s.Name, s => s.Rows);
@@ -136,11 +141,11 @@ public class ReportGoldenTests
         Assert.Equal(Code(caseResult), Assert.Single(sheets["說明"], row => row[0] == "案件" && row[1] == "結果代碼")[2]);
         Assert.Equal<string?[]>(
         [
-            ["ADDED", "1", "DJ:1", null, Worded(pair)],
-            ["REMOVED", "2", "DJ:2", Worded(pair)],
-            ["RESULT_CHANGED", "3", "DJ:3", Worded(ScreeningAssessment.NoHit), Worded(pair)],
-            ["IDENTITY_CHANGED", "3", "DJ:3", "REVIEW", "MATCH"],
-            ["RESULT_CHANGED", "4", "DJ:4", "NOT_A_RESULT"],
+            ["ADDED", "DJ:1", null, Worded(pair)],
+            ["REMOVED", "DJ:2", Worded(pair)],
+            ["RESULT_CHANGED", "DJ:3", Worded(ScreeningAssessment.NoHit), Worded(pair)],
+            ["IDENTITY_CHANGED", "DJ:3", "REVIEW", "MATCH"],
+            ["RESULT_CHANGED", "DJ:4", "NOT_A_RESULT"],
         ], sheets["變更"].Skip(1));
         Assert.All(new[] { Code(pair), Code(caseResult), "NO_HIT" }, code => Assert.Contains(sheets["代碼"], row => row[0] == code));
     }

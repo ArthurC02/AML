@@ -5,7 +5,7 @@ using Aml.Core.PublicTextReading.Lookups;
 
 namespace Aml.Tests.Unit.Cases;
 
-[Unit(typeof(JudgmentLookup), typeof(JudgmentLookupWords), typeof(NotCheckedWords))]
+[Unit(typeof(JudgmentLookup), typeof(NotCheckedWords))]
 public class JudgmentLookupTests
 {
     private static readonly LookupId Id = new("l-1");
@@ -23,11 +23,11 @@ public class JudgmentLookupTests
     [Fact]
     public void A_complete_lookup_says_what_was_compared_and_which_days_it_covers()
     {
-        Assert.Equal("裁判書查詢完整；沒有載有同名者的裁判書；只含 2026-06-01 至 2026-12-22 已收集的刑事裁判書", JudgmentLookupWords.Said(Looked(Covered, 0, [])));
+        Assert.Equal("裁判書查詢完整；沒有載有同名者的裁判書；只含 2026-06-01 至 2026-12-22 已收集的刑事裁判書", NotCheckedWords.Said(Looked(Covered, 0, [])));
         Assert.Equal("裁判書查詢完整；已比對 2 份載有同名者的裁判書；另有 3 位同名者因所載年齡或出生日期相差三年以上而未比對；只含 2026-06-01 至 2026-12-22 已收集的刑事裁判書",
-            JudgmentLookupWords.Said(Looked(Covered, 3, [Judgment(1), Judgment(2)])));
+            NotCheckedWords.Said(Looked(Covered, 3, [Judgment(1), Judgment(2)])));
         Assert.Equal("裁判書查詢完整；查到的 3 位同名者都因所載年齡或出生日期相差三年以上而未比對；只含 2026-06-01 至 2026-12-22 已收集的刑事裁判書",
-            JudgmentLookupWords.Said(Looked(Covered, 3, [])));
+            NotCheckedWords.Said(Looked(Covered, 3, [])));
     }
 
     [Fact]
@@ -37,7 +37,7 @@ public class JudgmentLookupTests
             LookupIncompleteness.JudgmentsNotRead);
 
         Assert.Equal("裁判書查詢不完整，不得視為查無裁判書（有裁判書未能讀取）；只含 2026-06-01 至 2026-12-22 已收集的民事、刑事、行政、懲戒、憲法裁判書，法院限 TPD、KSD"
-            + "（該期間收集的全部裁判書中有 4 份未能讀取，不知是否載有同名者）", JudgmentLookupWords.Said(lookup));
+            + "（該期間收集的全部裁判書中有 4 份未能讀取，不知是否載有同名者）", NotCheckedWords.Said(lookup));
     }
 
     [Theory]
@@ -49,7 +49,7 @@ public class JudgmentLookupTests
         var lookup = Looked(null, 0, [Judgment(1, pinned: false)], cause);
 
         Assert.False(lookup.Complete);
-        Assert.Equal($"裁判書查詢不完整，不得視為查無裁判書（{words}）", JudgmentLookupWords.Said(lookup));
+        Assert.Equal($"裁判書查詢不完整，不得視為查無裁判書（{words}）", NotCheckedWords.Said(lookup));
     }
 
     [Theory]
@@ -60,7 +60,7 @@ public class JudgmentLookupTests
         var lookup = JudgmentLookup.NotAsked(Id, gap);
 
         Assert.Equal((false, true), (lookup.Complete, lookup.IsBecause(gap)));
-        Assert.Equal($"裁判書查詢不完整，不得視為查無裁判書（{words}）", JudgmentLookupWords.Said(lookup));
+        Assert.Equal($"裁判書查詢不完整，不得視為查無裁判書（{words}）", NotCheckedWords.Said(lookup));
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public class JudgmentLookupTests
     public void Every_cause_the_platform_can_name_is_said_in_words()
     {
         Assert.All(Enum.GetValues<LookupIncompleteness>(), cause =>
-            Assert.EndsWith($"（{CodeCatalog.Find(cause)!.Name}）", JudgmentLookupWords.Said(Looked(null, 0, [], cause)), StringComparison.Ordinal));
+            Assert.EndsWith($"（{CodeCatalog.Find(cause)!.Name}）", NotCheckedWords.Said(Looked(null, 0, [], cause)), StringComparison.Ordinal));
     }
 
     [Fact]

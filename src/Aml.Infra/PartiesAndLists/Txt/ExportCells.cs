@@ -1,6 +1,7 @@
 using System.Globalization;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Infra.PartiesAndLists.Txt;
 
@@ -27,5 +28,5 @@ internal static class ExportCells
 
     internal static bool IsNumberedRow(string[] cells) => IsRowNumber(cells[0]);
 
-    internal static bool IsRowNumber(string? cell) => int.TryParse(CjkText.HalfWidth(cell ?? ""), NumberStyles.None, CultureInfo.InvariantCulture, out _);
+    internal static bool IsRowNumber(string? cell) => int.TryParse(TextFolding.HalfWidthDigits(cell ?? ""), NumberStyles.None, CultureInfo.InvariantCulture, out _);
 }

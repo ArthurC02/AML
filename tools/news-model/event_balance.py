@@ -37,7 +37,7 @@ class BalanceCounts:
             self.positives[case, label][row["doc"]] += 1
         self.pairs[case].update(combinations(sorted(active), 2))
 
-    def known_pair(self, case, left, right, support):  # noqa: PLR0913
+    def known_pair(self, case, left, right, support):
         n, a, b = self.counts[case], support[left]["rows"], support[right]["rows"]
         for missing, active in self.incomplete[case]:
             if left in missing or right in missing:

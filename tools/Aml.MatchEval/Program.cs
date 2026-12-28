@@ -81,7 +81,7 @@ try
             break;
         case "case-load":
         case "case-answers":
-            result = await SecondExperiment.RunAsync(options, command == "case-answers", cancel.Token);
+            result = await SecondExperiment.RunAsync(options, command == "case-answers", collect: null, cancel.Token);
             break;
         case "search":
             result = SearchMeasure.Run(options);

@@ -16,11 +16,12 @@ internal sealed class Sites
 
     private TimeSpan Gap(Robots? robots) => robots?.CrawlDelay is { } d && d > _delay ? d : _delay;
 
-    public void Remember(Site host, Robots robots)
+    public Robots Remember(Site host, Robots robots)
     {
         using var held = HoldHosts();
         if (robots.CrawlDelay is { } d && d > _delay) Later(host, _clock.GetUtcNow() + d);
         (host.Robots, host.RobotsUntil) = (robots, _clock.GetUtcNow() + PoliteFetcher.RobotsMaxAge);
+        return robots;
     }
 
     public Robots? Known(string authority)

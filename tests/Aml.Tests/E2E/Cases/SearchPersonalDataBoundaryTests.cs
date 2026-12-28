@@ -98,7 +98,7 @@ public sealed class SearchPersonalDataBoundaryTests : IDisposable
         var (caseId, _, run) = await SearchedAsync(client);
 
         Assert.Equal(("COMPLETED", "platform", "2"), (run.At("status"), run.At("provider"), run.At("revision")));
-        Assert.Equal([(Found, "ALLOWED", "PINNED"), ("https://blog.example.org/x", "NOT_ALLOWED", "null")], run["results"]!.AsArray().Take(2).Select(r => (r.At("url"), r.At("outcome"), r.At("use"))));
+        Assert.Equal([(Found, "ALLOWED", "PINNED"), ("https://blog.example.org/x", "NOT_ALLOWED", null)], run["results"]!.AsArray().Take(2).Select(r => (r.At("url"), r.At("outcome"), r.At("use"))));
         Assert.Contains(Assert.Single((await split.AnalysisAsync(caseId, 2)).Result.Documents!).Persons, p => p is { Name: MarkedCustomer.Name, Mode: RetrievalMode.SourceSearch });
 
         var bySent = _sent.All.ToLookup(s => s.Operation["POST http://platform.test/v1/".Length..]);

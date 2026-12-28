@@ -50,10 +50,10 @@ public class DocumentCandidateTests
         Assert.True(profile.Gender is null && profile.DatesOfBirth.Count == 0 && profile.Citizenship.Count == 0 && profile.Categories.Count == 0 && profile.Sources.Count == 0);
         Assert.Empty(DocumentCandidates.Profile(person with { ReadBy = PersonReadBy.RuleRead }).Findings);
 
-        var news = DocumentCandidates.News(document, person);
-        Assert.Equal(($"{DocumentId}-1", DocumentId.ToString(), "詐欺案起訴", "news.example.test", (PartialDate?)new PartialDate(2026, 11, 19), (PartialDate?)null, document.Text, Url, "2026-11-20"),
-            (news.ProfileId.Value, news.ItemId, news.Title, news.Publisher, news.PublishedOn, news.UpdatedOn, news.Text, news.Url, news.RetrievedOn));
-        var bare = DocumentCandidates.News(document with { Title = null, Text = null }, person);
+        var news = DocumentCandidates.News(document);
+        Assert.Equal((DocumentId.ToString(), "詐欺案起訴", "news.example.test", (PartialDate?)new PartialDate(2026, 11, 19), (PartialDate?)null, document.Text, Url, "2026-11-20"),
+            (news.ItemId, news.Title, news.Publisher, news.PublishedOn, news.UpdatedOn, news.Text, news.Url, news.RetrievedOn));
+        var bare = DocumentCandidates.News(document with { Title = null, Text = null });
         Assert.Equal(("", ""), (bare.Title, bare.Text));
         Assert.Equal(Findings.ModelRead, EnumCodes.Code(PersonReadBy.ModelRead));
     }
@@ -79,7 +79,7 @@ public class DocumentCandidateTests
     {
         const string stored = "被告\U0000F9E1小明（Ａ１）涉嫌詐欺。";
         var document = Document(stored);
-        var news = DocumentCandidates.News(document, Assert.Single(document.Persons!));
+        var news = DocumentCandidates.News(document);
         Assert.Equal(("被告李小明（A1）涉嫌詐欺。", stored), (news.Text, document.Text));
     }
 

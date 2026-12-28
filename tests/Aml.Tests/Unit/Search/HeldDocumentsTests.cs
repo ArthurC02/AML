@@ -18,7 +18,6 @@ public class HeldDocumentsTests
     [Theory]
     [InlineData("READ", "https://news.example.com/a", "READ", "PINNED", 1)]
     [InlineData("READ", "https://other.example.org/b", "READ", "PAGE_OFF_ALLOWLIST", 0)]
-    [InlineData("REFUSED", "https://news.example.com/a", "REFUSED", "DOCUMENT_NOT_READ", 0)]
     [InlineData("GONE", null, null, "DOCUMENT_NOT_READ", 0)]
     public async Task A_kept_document_is_settled_by_the_gate_and_one_gone_is_told_as_not_read(string document, string? finalUrl, string? status, string use, int pinned)
     {

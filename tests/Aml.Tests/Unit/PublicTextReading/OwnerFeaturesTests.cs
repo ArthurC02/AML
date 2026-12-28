@@ -47,6 +47,20 @@ public sealed class OwnerFeaturesTests
     }
 
     [Fact]
+    public void Two_direct_answers_one_carried_and_a_rival_named_in_one_of_two_lines()
+    {
+        const string both = "張文華、李大明遭羈押。", alone = "張文華另遭羈押。", neither = "全案移送。";
+        var options = OwnerFeatures.Of(ParticipantInputs.Roster(both + alone + neither, []),
+            [Suspect("張文華", (NewsEventType.Detention, .5), (NewsEventType.Fine, .5)), Suspect("李大明", (NewsEventType.Detention, .5), (NewsEventType.Fine, .5))],
+            [Asked("張文華", both, true, "Detention", .5f), Asked("張文華", alone, true, "Detention", .3f), Asked("張文華", neither, true, "Detention", .2f)]);
+        var x = options[0].Rows[Label("Detention")];
+
+        Assert.Equal([.5f, .3f, One, Participants(2), (float)(1 - .5 * (1 - .3f))], x[54..59]);
+        Assert.Equal([.2f, 0f, 0f, One, (float)(1 - (1d * (1 - .2f)))], x[59..64]);
+        Assert.Equal([One, 1f, .5f, 0f, .5f, .5f], x[95..101]);
+    }
+
+    [Fact]
     public void With_Profile_names_the_Profiles_subject_is_the_only_target_even_without_an_entity()
     {
         var options = OwnerFeatures.Of(Roster with { ProfileMode = true }, [Suspect("張文華"), Suspect("李大明")], [Asked("李大明", "李大明到庭。", true, "Fine", .5f)]);

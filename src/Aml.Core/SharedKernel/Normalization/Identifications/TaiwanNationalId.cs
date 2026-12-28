@@ -1,3 +1,5 @@
+using Aml.Core.SharedKernel.Normalization.NameForms;
+
 namespace Aml.Core.SharedKernel.Normalization.Identifications;
 
 internal readonly record struct TaiwanNationalId
@@ -29,5 +31,5 @@ internal readonly record struct TaiwanNationalId
 
     internal int DifferingPositions(TaiwanNationalId other) => Key.Zip(other.Key).Count(pair => pair.First != pair.Second);
 
-    internal bool IsWrittenIn(string written) => IdentificationNumbers.Key(written).Contains(Key, StringComparison.Ordinal);
+    internal bool IsWrittenIn(string written) => NameComparison.NameKey(written).Contains(Key, StringComparison.Ordinal);
 }

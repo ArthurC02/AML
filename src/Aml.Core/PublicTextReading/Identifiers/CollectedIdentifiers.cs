@@ -20,9 +20,4 @@ internal sealed class CollectedIdentifiers(Action? bounded)
     }
 
     public void Bound() => bounded?.Invoke();
-
-    public void AddItem(string item)
-    {
-        if (IdentifierItem.Kind(item) is { } kind) Add(kind, item);
-    }
 }

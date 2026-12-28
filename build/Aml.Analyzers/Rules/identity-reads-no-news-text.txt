@@ -5,12 +5,10 @@ allow NativeNames.cs: using System.Text;
 allow NotesEvents.cs: using System.Text.RegularExpressions;
 allow NewsStatedCheck.cs: KeepBirthDate(i.Text, asOf, findings)
 allow NewsStatedCheck.cs: !string.IsNullOrEmpty(i.Text)).Select(i => i.Text!)
-allow NotesEvents.cs: if (!MayHoldBirth(part.Text) && !MayHoldBirth(withLineBreaks)) return;
-allow NotesEvents.cs: var spans = SentenceSpans(part.Text, cjkEnds: true).ToList();
-allow NotesEvents.cs: .SelectMany(part => Sentences(part.Text).Select(
-allow NotesEvents.cs: where first.Text is not null
+allow NotesEvents.cs: if (!NotesSentences.MayHoldBirth(part.Text) && !NotesSentences.MayHoldBirth(withLineBreaks)) return;
+allow NotesEvents.cs: var spans = NotesSentences.Of(part.Text, cjkEnds: true).ToList();
+allow NotesEvents.cs: .SelectMany(part => NotesSentences.Of(part.Text).Select(
 allow NotesEvents.cs: var at = flat.IndexOf(p.Text, from, StringComparison.Ordinal);
 allow NotesEvents.cs: if (at < 0) return p.Text;
 allow NotesEvents.cs: from = at + p.Text.Length;
 allow NotesEvents.cs: return notes.Raw.Substring(at, p.Text.Length);
-allow NotesEvents.cs: SentenceSpans(text).Select(s => s.Text);

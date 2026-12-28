@@ -1,3 +1,4 @@
+using Aml.Core.SharedKernel;
 using Aml.Services.Ports;
 
 namespace Aml.Services.Jobs;
@@ -34,7 +35,6 @@ public sealed class JobDispatcher
     private readonly TimeProvider _clock;
     private readonly Dictionary<string, IJobHandler> _handlers;
     private readonly SemaphoreSlim _slots;
-    private readonly JobOutcomeRecorder _outcomes;
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "AML0023", Justification = "Injected: the queue, its options, the clock and the handlers")]
     public JobDispatcher(IJobStore queue, BatchOptions options, TimeProvider clock, params IEnumerable<IJobHandler> handlers)
@@ -42,22 +42,19 @@ public sealed class JobDispatcher
         (_queue, _options, _clock) = (queue, options, clock);
         _handlers = handlers.ToDictionary(h => h.JobType, StringComparer.Ordinal);
         _slots = new(options.MaxWorkers, options.MaxWorkers);
-        _outcomes = new(queue, options, clock);
     }
 
     private static string NewLeaseOwner() => $"{Environment.MachineName}:{Guid.NewGuid():N}";
 
-    public Action<string>? Warn { get => _outcomes.Warn; set => _outcomes.Warn = value; }
+    public Action<string>? Warn { get; set; }
 
-    public async Task<int> FillAsync(CancellationToken ct) => (await StartAsync(ct).ConfigureAwait(false)).Count;
-
-    public async Task DrainAsync(CancellationToken ct)
+    public async Task DrainAsync()
     {
-        for (var taken = 0; taken < _options.MaxWorkers; taken++) await _slots.WaitAsync(ct).ConfigureAwait(false);
+        for (var taken = 0; taken < _options.MaxWorkers; taken++) await _slots.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         _slots.Release(_options.MaxWorkers);
     }
 
-    private async Task<IReadOnlyList<Task>> StartAsync(CancellationToken ct)
+    public async Task<int> FillAsync(CancellationToken ct)
     {
         using var replayable = WriteDurability.Replayable();
         var free = await TakeEveryFreeSlotAsync(ct).ConfigureAwait(false);
@@ -72,7 +69,8 @@ public sealed class JobDispatcher
             throw;
         }
         if (jobs.Count < free) _slots.Release(free - jobs.Count);
-        return jobs.Select(j => Task.Run(() => RunInSlotAsync(j, ct), CancellationToken.None)).ToList();
+        foreach (var job in jobs) _ = Task.Run(() => RunAsync(job, ct), CancellationToken.None);
+        return jobs.Count;
     }
 
     private async Task<IReadOnlyList<ClaimedJob>> ReclaimAndClaimAsync(int free, CancellationToken ct)
@@ -113,11 +111,11 @@ public sealed class JobDispatcher
         return free;
     }
 
-    private async Task RunInSlotAsync(ClaimedJob job, CancellationToken ct)
+    private async Task RunAsync(ClaimedJob job, CancellationToken stopping)
     {
         try
         {
-            await RunAsync(job, ct).ConfigureAwait(false);
+            await RecordAsync(job, await OutcomeAsync(job, stopping).ConfigureAwait(false)).ConfigureAwait(false);
         }
 #pragma warning disable CA1031
         catch (Exception e)
@@ -131,47 +129,83 @@ public sealed class JobDispatcher
         }
     }
 
-    private Task RunAsync(ClaimedJob job, CancellationToken ct)
+    private async Task<JobOutcome?> OutcomeAsync(ClaimedJob job, CancellationToken stopping)
     {
-        if (_handlers.TryGetValue(job.JobType, out var handler)) return RunGuardedAsync(job, handler, ct);
-        return _outcomes.RefuseAsync(job, JobTypes.All.Contains(job.JobType) ? JobOutcome.JobNotOnThisHost : JobOutcome.InvalidPayload);
-    }
-
-    private async Task RunGuardedAsync(ClaimedJob job, IJobHandler handler, CancellationToken ct)
-    {
+        if (!_handlers.TryGetValue(job.JobType, out var handler)) return new JobOutcome.DeadLetter(JobOutcome.JobNotOnThisHost);
         var due = _clock.GetUtcNow() + _options.Timeout;
         using var deadline = new CancellationTokenSource(_options.Timeout, _clock);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
-        JobOutcome outcome;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(stopping, deadline.Token);
+        var attempt = new JobAttempt(job.JobId, job.Payload, IsLast(job), due, () => RenewLeaseAsync(job, stopping), job.Lease.Owner);
         try
         {
-            var attempt = new JobAttempt(job.JobId, job.Payload, job.AttemptCount >= _options.MaxAttempts, due, () => _outcomes.RenewLeaseBeforeWriteAsync(job, ct), job.Lease.Owner);
-            outcome = await handler.RunAsync(attempt, linked.Token).ConfigureAwait(false);
-        }
-#pragma warning disable CA1031
-        catch (Exception e) when (ct.IsCancellationRequested && IsCancellation(e))
-#pragma warning restore CA1031
-        {
-            await _outcomes.ReleaseAsync(job).ConfigureAwait(false);
-            return;
+            return await handler.RunAsync(attempt, linked.Token).ConfigureAwait(false);
         }
 #pragma warning disable CA1031
         catch (Exception e)
 #pragma warning restore CA1031
         {
-            outcome = _outcomes.FailureOutcome(job, handler, ct.IsCancellationRequested ? FirstNotCancelled(e) : e);
+            return stopping.IsCancellationRequested && IsCancellation(e) ? null : handler.Outcome(e) ?? Fault(e);
         }
-        await _outcomes.RecordAsync(job, handler, outcome).ConfigureAwait(false);
     }
 
-    private static bool IsCancellation(Exception? e) => e switch
+    private bool IsLast(ClaimedJob job) => job.AttemptCount >= _options.MaxAttempts;
+
+    private static bool IsCancellation(Exception? e) => e is not null && (e is OperationCanceledException || IsCancellation(e.InnerException));
+
+    private static JobOutcome Fault(Exception e) => e switch
     {
-        null => false,
-        OperationCanceledException => true,
-        AggregateException a => a.InnerExceptions.Count > 0 && a.InnerExceptions.All(IsCancellation),
-        _ => IsCancellation(e.InnerException),
+        PlatformRequestRejectedException => new JobOutcome.DeadLetter(JobOutcome.ExceptionCode(e)),
+        OperationCanceledException => new JobOutcome.Retry(JobOutcome.Timeout),
+        PlatformUnavailableException => new JobOutcome.Retry(PlatformUnavailableException.Code),
+        _ => new JobOutcome.Retry(JobOutcome.ExceptionCode(e)),
     };
 
-    private static Exception FirstNotCancelled(Exception e) =>
-        e is AggregateException a ? a.Flatten().InnerExceptions.FirstOrDefault(i => !IsCancellation(i)) ?? e : e;
+    private async Task RenewLeaseAsync(ClaimedJob job, CancellationToken ct)
+    {
+        if (!await _queue.RenewLeaseAsync(job.Lease, _clock.GetUtcNow() + _options.Lease, ct).ConfigureAwait(false))
+            throw new InvalidOperationException($"Job {job.JobId} lost its lease");
+    }
+
+    private Task RecordAsync(ClaimedJob job, JobOutcome? outcome) => outcome switch
+    {
+        null => ReleaseAsync(job),
+        JobOutcome.Done d => CompleteAsync(job, new(d.CaseId, d.Revision)),
+        JobOutcome.DeadLetter d => FailAsync(job, d.Code, deadLetter: true),
+        JobOutcome.Retry r => FailAsync(job, r.Code, IsLast(job)),
+        JobOutcome.Defer d => DeferAsync(job, d.Code),
+        _ => throw new System.Diagnostics.UnreachableException($"Job outcome {outcome.GetType().Name} has no record"),
+    };
+
+    private async Task ReleaseAsync(ClaimedJob job)
+    {
+        var released = await _queue.ReleaseAsync(job.Lease, new JobLimits(_options.MaxReleases, _options.MaxAttempts), _clock.GetUtcNow(), CancellationToken.None).ConfigureAwait(false);
+        WarnIfLeaseLost(job, released is not null, "RELEASED");
+        if (released == JobStatus.DeadLetter) JobTelemetry.Failed(JobOutcome.ReleaseLimit, deadLetter: true);
+        else JobTelemetry.Ended("RELEASED");
+    }
+
+    private async Task CompleteAsync(ClaimedJob job, JobResult result)
+    {
+        WarnIfLeaseLost(job, await _queue.CompleteAsync(job.Lease, result, _clock.GetUtcNow(), CancellationToken.None).ConfigureAwait(false), "SUCCEEDED");
+        JobTelemetry.Ended("SUCCEEDED");
+    }
+
+    private async Task DeferAsync(ClaimedJob job, string errorCode)
+    {
+        WarnIfLeaseLost(job, await _queue.DeferAsync(job.Lease, errorCode, _clock.GetUtcNow() + _options.RetryDelay, CancellationToken.None).ConfigureAwait(false), errorCode);
+        JobTelemetry.Deferred(errorCode);
+    }
+
+    private async Task FailAsync(ClaimedJob job, string errorCode, bool deadLetter)
+    {
+        var now = _clock.GetUtcNow();
+        var failure = new JobFailure(errorCode, deadLetter, now + (_options.RetryDelay * Math.Pow(2, job.AttemptCount - 1)));
+        WarnIfLeaseLost(job, await _queue.FailAsync(job.Lease, failure, now, CancellationToken.None).ConfigureAwait(false), errorCode);
+        JobTelemetry.Failed(errorCode, deadLetter);
+    }
+
+    private void WarnIfLeaseLost(ClaimedJob job, bool held, string outcome)
+    {
+        if (!held) Warn?.Invoke($"Job {job.JobId}: {outcome} not recorded, its lease had passed to another worker");
+    }
 }

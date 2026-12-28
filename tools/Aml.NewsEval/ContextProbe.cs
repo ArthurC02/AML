@@ -24,11 +24,13 @@ internal sealed partial class ContextProbe(INewsModel reader, INewsModel head, B
     public string Version => reader.Version;
     public IReadOnlyList<TaggedSpan> Tag(string text) => reader.Tag(text);
 
-    public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs)
+    public bool EventInputFits(string form, string sentence) => false;
+
+    public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs)
     {
         remaining -= pairs.Count;
         repeats += pairs.Count - pairs.Distinct().Count();
-        var answers = reader.Events(text, pairs);
+        var answers = reader.Events(pairs);
         foreach (var ((form, sentence), labels) in pairs.Zip(answers))
         {
             if (sentence.Contains(form, StringComparison.Ordinal))
@@ -82,10 +84,9 @@ internal sealed partial class ContextProbe(INewsModel reader, INewsModel head, B
         }
     }
 
-    private List<NewsModelEvent> Local(string text, HashSet<string> forms, List<string> rivals,
-        List<NewsModelEvent> events)
+    private List<NewsModelEvent> Local(HashSet<string> forms, List<string> rivals, List<NewsModelEvent> events)
     {
-        var probe = new LocalProbe(this, head, text, rivals, events.Select(e => e.Type).ToHashSet());
+        var probe = new LocalProbe(this, head, rivals, events.Select(e => e.Type).ToHashSet());
         foreach (var (form, sentence) in explicitPairs.Distinct().Where(p => forms.Contains(p.Form)))
             probe.ProbeSentence(form, sentence);
         return probe.Finish();
@@ -100,12 +101,12 @@ internal sealed partial class ContextProbe(INewsModel reader, INewsModel head, B
             .SequenceEqual(sentence.Split(form, StringSplitOptions.None).Select(s => s.Length));
     }
 
-    private bool Confirm(string text, Support step, string named)
+    private bool Confirm(Support step, string named)
     {
         string[] windows = [named, named + "\n" + step.Sentence, step.Sentence + "\n" + named];
         if (remaining < windows.Length || !windows.All(w => Fits(step.Form, w))) return false;
         remaining -= windows.Length;
-        var answers = head.Events(text, windows.Select(w => (step.Form, w)).ToList());
+        var answers = head.Events(windows.Select(w => (step.Form, w)).ToList());
         var key = step.Type.ToString();
         return Controlled(answers[0][key], answers[1][key], answers[2][key]);
     }
@@ -138,15 +139,15 @@ internal sealed partial class ContextProbe(INewsModel reader, INewsModel head, B
     {
         var sentences = EventQuestions.Sentences(text);
         var entities = result.Entities;
-        var augmented = entities.Select(p => AugmentScoped(text, sentences, entities, p, scoped)).ToList();
+        var augmented = entities.Select(p => AugmentScoped(sentences, entities, p, scoped)).ToList();
         if (reuse) remaining += repeats;
         if (local)
             for (int i = 0; i < entities.Count; i++)
-                augmented[i] = AugmentLocal(text, entities, entities[i], augmented[i]);
+                augmented[i] = AugmentLocal(entities, entities[i], augmented[i]);
         return result with { Entities = augmented };
     }
 
-    private NewsModelEntity AugmentScoped(string text, List<string> sentences, IReadOnlyList<NewsModelEntity> entities,
+    private NewsModelEntity AugmentScoped(List<string> sentences, IReadOnlyList<NewsModelEntity> entities,
         NewsModelEntity person, bool scoped)
     {
         if (!Suspect(person)) return person;
@@ -158,7 +159,7 @@ internal sealed partial class ContextProbe(INewsModel reader, INewsModel head, B
         {
             if (events.Exists(e => e.Type == step.Type) || scoped && !InScope(step.Sentence, rivals)) continue;
             var named = Nearest(sentences, step.Form, step.Sentence);
-            if (named is null || !Confirm(text, step, named)) continue;
+            if (named is null || !Confirm(step, named)) continue;
             events.Add(new(step.Type, NewsCertainty.Stated, Math.Round((double)step.Score, 2), step.Sentence));
         }
         return events.Count > person.Events.Count
@@ -166,13 +167,13 @@ internal sealed partial class ContextProbe(INewsModel reader, INewsModel head, B
             : person;
     }
 
-    private NewsModelEntity AugmentLocal(string text, IReadOnlyList<NewsModelEntity> entities,
+    private NewsModelEntity AugmentLocal(IReadOnlyList<NewsModelEntity> entities,
         NewsModelEntity person, NewsModelEntity current)
     {
         if (!Suspect(person)) return current;
         var (forms, rivals) = Owners(entities, person);
         var events = current.Events.ToList();
-        events.AddRange(Local(text, forms, rivals, events));
+        events.AddRange(Local(forms, rivals, events));
         return events.Count > current.Events.Count
             ? current with { Events = events.OrderByDescending(e => e.Probability).ThenBy(e => e.Type).ToList() }
             : current;

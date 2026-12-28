@@ -19,7 +19,7 @@ public sealed class PlatformDocumentReadApiTests
 {
     private const string Canonical = "https://news.example.test/case/7";
     private static readonly string Id = DocumentId.Of(Canonical).ToString();
-    private static readonly FixedStageReader Reader = new(StageReaderNames.Classifier, LegalStage.Indicted);
+    private static readonly FakeStageReader Reader = new(StageReaderNames.Classifier, LegalStage.Indicted);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -75,7 +75,7 @@ public sealed class PlatformDocumentReadApiTests
     {
         using var oneApplicationDb = new TestDatabase();
         var oneApplication = new LocalDocuments(new DocumentStore(oneApplicationDb.Db),
-            (u, c) => WebPages.ReadAsync(new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), Web(Article()), clock), u, c), clock, stageReaders: [Reader]);
+            (u, c) => new WebPages(new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), Web(Article()), clock)).FetchAsync(u, c), clock, stageReaders: [Reader]);
         await oneApplication.SubmitOneAsync(Canonical, transient: false, Ct);
         await new JobDispatcher(JobStoreExtensions.Jobs(oneApplicationDb.Db), new BatchOptions(), clock, oneApplication.Fetcher).RunOnceAsync(Ct);
         return (await oneApplication.GetAsync(DocumentId.Parse(Id), Ct))!;

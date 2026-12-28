@@ -10,7 +10,7 @@ internal static class EditedCaseAnalysis
         var input = edited.Read();
         if (subject is not null) input = input with { Subject = subject(input.Subject) };
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
-        CodeCatalogFileTests.AssertKnown(input, analysis);
+        CodeCatalogAssert.AssertKnown(input, analysis);
         return (input, analysis);
     }
 }

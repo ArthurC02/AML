@@ -1,5 +1,4 @@
 using Aml.Core.Cases;
-using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.Report;
 using Aml.Core.Cases.State;
@@ -30,9 +29,9 @@ internal static class ReportedCase
         var p = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["Chang Wen-hua"], [profileBorn ?? new PartialDate(1970, 3, 5)], ["TW"], [],
             [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
         var news = new Dictionary<ProfileId, IReadOnlyList<NewsItem>>();
-        if (newsText is not null) news[new("1")] = [new NewsItem(new("1"), null, "詐欺案起訴", "news.example.test", new PartialDate(2026, 11, 1), newsText)];
-        var input = new CaseInput(s, [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p }, news, []);
+        if (newsText is not null) news[new("1")] = [new NewsItem(null, "詐欺案起訴", "news.example.test", new PartialDate(2026, 11, 1), newsText)];
+        var input = new CaseInput(s, [new CandidateRow("張文華", new("1"), null)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p }, news, []);
         var analysis = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 3));
-        return new AnalysisRecord(new CaseId("c1"), 1, ScreeningAssessment.Review, analysis, ExplanationBuilder.Build(input, analysis), null, null, T0);
+        return CaseRevisions.First(analysis, ExplanationBuilder.Build(input, analysis));
     }
 }

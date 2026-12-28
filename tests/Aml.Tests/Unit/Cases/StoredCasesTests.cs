@@ -27,8 +27,8 @@ public class StoredCasesTests
     {
         var alert = await Stored.GetAlertAsync(new CaseId(caseId), alertNumber, revision, TestContext.Current.CancellationToken);
 
-        (int, ProfileId)? expected = read is { } r ? (r, new ProfileId($"P{r}")) : null;
-        Assert.Equal(expected, alert is { } h ? (h.Revision, h.Alert.ProfileId) : null);
+        (int, ProfileKey)? expected = read is { } r ? (r, ProfileKey.Of($"DJ:{r}")) : null;
+        Assert.Equal(expected, alert is { } h ? (h.Revision, h.Alert.ProfileKey) : null);
     }
 
     [Theory]
@@ -55,11 +55,11 @@ public class StoredCasesTests
         public Task<AnalysisRecord?> GetAnalysisAsync(CaseId caseId, int revision, CancellationToken ct) =>
             Task.FromResult(_cases.TryGetValue(caseId, out var c) && revision >= 1 && revision <= c.CurrentRevision ? Analysis(caseId, revision) : null);
 
-        private static AnalysisRecord Analysis(CaseId caseId, int revision) => new(caseId, revision, ScreeningAssessment.Review, new CaseAnalysis([], [], []),
-            new CaseExplanation(ScreeningAssessment.Review, [Alert(revision)], [], [], null), null, null, T0);
+        private static AnalysisRecord Analysis(CaseId caseId, int revision) =>
+            CaseRevisions.First(CaseRevisions.Complete, new([Alert(revision)], null)) with { CaseId = caseId, Revision = revision };
 
-        private static AlertExplanation Alert(int revision) => new(1, "s", new($"P{revision}"), ProfileKey.Of($"DJ:{revision}"), null, [], false, [], [], false, [], [], [], [], [],
-            null, null, [], IdentityDecision.Review, ScreeningAssessment.Review, null, [], Leaning.None, null!, [], [], [], null!)
+        private static AlertExplanation Alert(int revision) => new(1, "s", ProfileKey.Of($"DJ:{revision}"), null, [], false, [], [], false, [], [], [], [], [],
+            null, null, [], IdentityDecision.Review, ScreeningAssessment.Review, null, [], Leaning.None, null!, [], [], [], null!, [])
         {
             EvidenceScore = null!,
         };

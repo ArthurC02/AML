@@ -1,26 +1,18 @@
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.MatchWeights;
-using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Dates;
+using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
 [Unit(typeof(IdentityDecisionPolicy), typeof(FellegiSunter), typeof(NoMatchByWeight))]
 public class StatedSourcesTests
 {
-    private static readonly PartialDate Born = new(1980, 5, 20);
-    private static readonly PartialDate Reported = new(2026, 11, 20);
+    private static SourceProfile Profile(string name = "張文華") => Listed(name) with { Gender = null };
 
-    private static ScreenedSubject Customer() =>
-        new(SubjectRole.Customer, null, ["張文華"], Gender.Male, Born, ["TW"], null, null, null, null, [], []);
-
-    private static SourceProfile Profile(string name = "張文華") =>
-        new(ProfileKey.Of("DJ:1"), null, [name], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
-
-    private static NewsItem Item(string text, string? itemId = null) => new(new("1"), itemId, "標題", "某報", Reported, text);
+    private static NewsItem Item(string text, string? itemId = null) => News(text, new(2026, 11, 20)) with { ItemId = itemId };
 
     [Theory]
     [InlineData("STATED_GENDER", "NEWS_GENDER_DIFFERENCE", "DJ:1#news", "張文華（女）涉嫌詐欺。")]
@@ -99,8 +91,8 @@ public class StatedSourcesTests
         NewsItem[] news = twoArticles
             ? [Item("張文懷（女）涉嫌詐欺。"), Item("張文懷（民國70年5月20日生）遭起訴。")]
             : [Item("張文懷（女，民國70年5月20日生）涉嫌詐欺。")];
-        var set = lowerThreshold ? FellegiSunterParameters.Default with { Version = "fs-measured-lower", NoMatchAtOrBelow = -7.07 } : null;
-        var r = IdentityDecisionPolicy.Decide(Customer(), Profile("張文懷"), news, rules: new(matchWeight: set));
+        var set = lowerThreshold ? FellegiSunterParameters.Default with { Version = "fs-measured-lower", NoMatchAtOrBelow = -7.07 } : FellegiSunterParameters.Default;
+        var r = IdentityDecisionPolicy.Decide(Customer(), Profile("張文懷"), news, rules: IdentityRules.Weighing(set));
         Assert.Equal("NAME:PARTIAL_NEAR,STATED_BIRTH_DATE:DIFFERENT,STATED_GENDER:DIFFERENT",
             string.Join(",", r.MatchWeight!.Terms.Where(t => t.Weight <= -1).Select(t => t.Level)));
         Assert.Equal(-7.925, r.MatchWeight.Total, 3);

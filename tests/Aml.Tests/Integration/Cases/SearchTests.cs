@@ -50,8 +50,8 @@ public sealed class SearchTests : SearchJobTestBase
     private async Task AssertTheFoundPageIsNotKeptAsync()
     {
         _clock.Advance(DocumentReceiver.TransientFor);
-        await _documents.SubmitAsync([$"https://{Host}/other"], Ct);
-        Assert.Equal((1, 1), (await CountAsync("document"), await CountAsync("job WHERE job_type = 'FETCH_PAGE'")));
+        await _documents.RunBoundAsync(Ct);
+        Assert.Equal((0, 0), (await CountAsync("document"), await CountAsync("job WHERE job_type = 'FETCH_PAGE'")));
     }
 
     private async Task AssertWaitingAsync(SearchRun run)
@@ -151,7 +151,7 @@ public sealed class SearchTests : SearchJobTestBase
         await FetchQueuedAsync(Page);
         Assert.Equal(2, await RunAsync(searches, runA));
         _clock.Advance(TimeSpan.FromMinutes(58));
-        await _documents.SubmitAsync([OtherPage], transient: true, Ct);
+        await _documents.RunBoundAsync(Ct);
 
         Assert.Equal(2, await RunAsync(searches, runB));
         var (storedA, storedB) = (await StoredAsync(runA), await StoredAsync(runB));
@@ -159,7 +159,7 @@ public sealed class SearchTests : SearchJobTestBase
         Assert.Equal(("ALLOWED", "PINNED"), Outcome(storedB.Results![0]));
 
         _clock.Advance(TimeSpan.FromMinutes(62));
-        await _documents.SubmitAsync([$"https://{Host}/s/3"], transient: true, Ct);
+        await _documents.RunBoundAsync(Ct);
         Assert.Null(await _documents.GetAsync(DocumentId.Of(Page), Ct));
         var stored = (await _cases.LatestInputAsync(caseA, Ct))!;
         Assert.Equal(3, (await _caseService.ReanalyzeAsync(caseA, TxtCaseReader.ReadFiles(stored), Ct, stored))!.CurrentRevision);

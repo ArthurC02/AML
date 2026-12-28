@@ -2,6 +2,7 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
+using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
@@ -23,33 +24,40 @@ internal static partial class OpenData
         var selected = data.People.ToArray();
         random.Shuffle(selected);
         var donors = selected.Where(p => p.Profile.DatesOfBirth.Count > 0 && (p.Profile.Citizenship.Count > 0 || p.Profile.Gender.HasValue)).ToArray();
-        foreach (var person in selected.Take(targets))
+        return selected.Take(targets).SelectMany(person =>
         {
             token.ThrowIfCancellationRequested();
-            var profile = person.Profile;
-            int offset = donors.Length == 0 ? 0 : random.Next(donors.Length);
-            var donor = Enumerable.Range(0, donors.Length).Select(i => donors[(offset + i) % donors.Length]).FirstOrDefault(p =>
-                p.Profile.ProfileKey != profile.ProfileKey &&
-                !p.Profile.Names.Intersect(profile.Names, StringComparer.OrdinalIgnoreCase).Any());
-            if (profile.Names.Count > 1)
-                yield return new("alias-held-out", profile, Subject(profile, profile.Names[0]), true, true);
-            foreach (var (kind, query, _) in SearchMeasure.Perturbations(profile.Names, random))
-                yield return new(kind, profile, Subject(profile, query), true);
-            if (donor is not null)
-            {
-                var different = Subject(donor.Profile, profile.Names[0]) with { Gender = null, Identification = null };
-                yield return new("different-mixed-record", profile, different, false);
-            }
-            if (person.Surname.Length > 0)
-            {
-                var parts = ProbeName.GivenPair(SearchNameTables.GivenExtra, random);
-                var name = person.Surname.Any(c => c is >= '\u3400' and <= '\u9fff')
-                    ? person.Surname + string.Concat(parts.Select(g => g.Hant))
-                    : string.Concat(parts.Select(g => g.Py)) + " " + person.Surname;
-                var stranger = new ScreenedSubject(SubjectRole.Customer, null, [name], null, null, [], null, null, null, null, [], []);
-                yield return new(data.PrefixOnly ? "different-invented-prefix" : "different-invented-surname", profile, stranger, false);
-            }
+            return Probes(person, donors, random, data.PrefixOnly);
+        });
+    }
+
+    private static IEnumerable<Query> Probes(Person person, Person[] donors, Random random, bool prefixOnly)
+    {
+        var profile = person.Profile;
+        int offset = donors.Length == 0 ? 0 : random.Next(donors.Length);
+        var donor = Enumerable.Range(0, donors.Length).Select(i => donors[(offset + i) % donors.Length]).FirstOrDefault(p =>
+            p.Profile.ProfileKey != profile.ProfileKey &&
+            !p.Profile.Names.Intersect(profile.Names, StringComparer.OrdinalIgnoreCase).Any());
+        if (profile.Names.Count > 1)
+            yield return new("alias-held-out", profile, Subject(profile, profile.Names[0]), true, true);
+        foreach (var (kind, query, _) in SearchMeasure.Perturbations(profile.Names, random))
+            yield return new(kind, profile, Subject(profile, query), true);
+        if (donor is not null)
+        {
+            var different = Subject(donor.Profile, profile.Names[0]) with { Gender = null, Identification = null };
+            yield return new("different-mixed-record", profile, different, false);
         }
+        if (person.Surname.Length > 0) yield return DifferentName(person, random, prefixOnly);
+    }
+
+    private static Query DifferentName(Person person, Random random, bool prefixOnly)
+    {
+        var parts = ProbeName.GivenPair(SearchNameTables.GivenExtra, random);
+        var name = person.Surname.Any(c => c is >= '\u3400' and <= '\u9fff')
+            ? person.Surname + string.Concat(parts.Select(g => g.Hant))
+            : string.Concat(parts.Select(g => g.Py)) + " " + person.Surname;
+        var stranger = new ScreenedSubject(SubjectRole.Customer, null, [name], null, null, [], null, null, null, null, [], []);
+        return new(prefixOnly ? "different-invented-prefix" : "different-invented-surname", person.Profile, stranger, false);
     }
 
     private static object Measure(Snapshot data, int targets, int seed, CancellationToken token)
@@ -57,14 +65,19 @@ internal static partial class OpenData
         var fullIndex = new ProfileIndex(data.People.Select(p => p.Profile));
         var heldProfiles = data.People.Select(p => HoldOut(p.Profile)).ToArray();
         var aliasIndex = new ProfileIndex(heldProfiles);
-        var results = new List<Trial>();
         var held = heldProfiles.ToDictionary(p => p.ProfileKey);
-        foreach (var trial in Queries(data, targets, seed, token))
+        var results = new List<Trial>();
+        foreach (var query in Queries(data, targets, seed, token))
         {
-            var key = trial.Target.ProfileKey;
-            Check(trial.Kind, trial.Subject.Names[0], trial.HeldOut ? held[key] : trial.Target, trial.Subject,
-                trial.Same, trial.HeldOut ? aliasIndex : fullIndex);
+            token.ThrowIfCancellationRequested();
+            var target = query.HeldOut ? held[query.Target.ProfileKey] : query.Target;
+            results.Add(Check(query, target, query.HeldOut ? aliasIndex : fullIndex, data.Date));
         }
+        return Summary(data, targets, results);
+    }
+
+    private static object Summary(Snapshot data, int targets, List<Trial> results)
+    {
         return new
         {
             targets = Math.Min(targets, data.People.Count),
@@ -84,27 +97,28 @@ internal static partial class OpenData
             }).ToArray()
         };
 
-        void Check(string kind, string query, SourceProfile target, ScreenedSubject subject, bool same, ProfileIndex index)
-        {
-            token.ThrowIfCancellationRequested();
-            var candidates = ListSearch.Candidates(index, subject, IdentityDecisionPolicy.SearchIdentifications(subject));
-            var top = index.Search(query, 10);
-            var id = target.ProfileKey.Id;
-            var input = new CaseInput(subject, [new(query, id, null, false)], new Dictionary<ProfileId, SourceProfile> { [id] = target },
-                new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
-            var identity = CaseAnalyzer.Analyze(input, data.Date ?? new DateOnly(2026, 12, 2), CaseLoad.Stages(input)).Alerts.Single().Identity;
-            var decision = identity.Decision switch { IdentityDecision.NoMatch => "NO_MATCH", IdentityDecision.Match => "MATCH", _ => "REVIEW" };
-            var score = ScoringRule.Identity(identity, false);
-            results.Add(new(kind, candidates.Any(c => c.ProfileKey == target.ProfileKey), top.Any(c => c.ProfileKey == target.ProfileKey),
-                candidates.Count, new(same, decision, score.Total, identity.ReasonCodes.Count > 0 ? identity.ReasonCodes[0] : "MISSING",
-                    identity.ReasonCodes.Contains(ReasonCodes.EvidenceAgainstWithoutSupport))));
-        }
     }
 
-    internal static Task<IReadOnlyList<FunnelPopulation>> FunnelAsync(int targets, int seed, string? work, string? output, CancellationToken token, string source = "ofac")
+    private static Trial Check(Query trial, SourceProfile target, ProfileIndex index, DateOnly? date)
+    {
+        var subject = trial.Subject;
+        var candidates = index.Candidates(subject.Names, IdentityDecisionPolicy.SearchIdentifications(subject), organisations: subject.IsEntity);
+        var top = index.Search(subject.Names[0], 10);
+        var id = target.ProfileKey.Id;
+        var input = new CaseInput(subject, [new(subject.Names[0], id, null)], new Dictionary<ProfileId, SourceProfile> { [id] = target },
+            new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
+        var identity = CaseAnalyzer.Analyze(input, date ?? new DateOnly(2026, 12, 2), CaseLoad.Stages(input), IdentityRules.Default).Alerts.Single().Identity;
+        var decision = identity.Decision switch { IdentityDecision.NoMatch => "NO_MATCH", IdentityDecision.Match => "MATCH", _ => "REVIEW" };
+        var score = ScoringRule.Identity(identity, false);
+        return new(trial.Kind, candidates.Any(c => c.ProfileKey == target.ProfileKey), top.Any(c => c.ProfileKey == target.ProfileKey),
+            candidates.Count, new(trial.Same, decision, score.Total, identity.ReasonCodes.Count > 0 ? identity.ReasonCodes[0] : "MISSING",
+                identity.ReasonCodes.Contains(ReasonCodes.EvidenceAgainstWithoutSupport)));
+    }
+
+    internal static Task<IReadOnlyList<FunnelPopulation>> FunnelAsync(int targets, int seed, IReadOnlyDictionary<string, string> options, CancellationToken token, string source = "ofac")
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(targets);
-        return WithSnapshotAsync<IReadOnlyList<FunnelPopulation>>(source, work, output, false, (data, hash, date, _) =>
+        return WithSnapshotAsync<IReadOnlyList<FunnelPopulation>>(source, options, false, (data, hash, date, _) =>
             Queries(data, targets, seed, token).GroupBy(q => q.HeldOut).Select(group => new FunnelPopulation(
                 data.People.Select(p => group.Key ? HoldOut(p.Profile) : p.Profile).ToArray(),
                 group.Select(q => new FunnelQuery(q.Subject, q.Kind, false,

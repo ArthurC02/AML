@@ -5,6 +5,7 @@ using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.ProcedureEvents;
+using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.PublicTextReading.Stages.Vote;
 using Aml.Core.SharedKernel;
@@ -85,9 +86,21 @@ public sealed record DocumentIdentifier(NewsIdentifierKind Kind, string? Text, s
 
 public sealed record DocumentEvent(NewsEvent Event, int? At);
 
+public sealed record DocumentFindings(DocumentToRead Document, IReadOnlyList<FoundPerson> Persons, IReadOnlyList<DocumentEvent> Events, NewsModelReadout? Model)
+{
+    public IReadOnlyList<PersonNews> News { get; } = [.. Persons.Select(p => p.News(Document.Text))];
+
+    public DocumentReading Read(IReadOnlyList<PersonNews> answered)
+    {
+        var persons = Persons.Select((p, i) => p.Read(ProfileKey.DocumentPerson(Document.DocumentId, i + 1, Document.JudgmentId), answered[i])).ToList();
+        var named = persons.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        return new(persons, [.. Events.Where(e => e.Event.Actor is null || !named.Contains(e.Event.Actor))], Model);
+    }
+}
+
 public static class DocumentReadings
 {
-    public static DocumentReading Read(DocumentToRead document, INewsModel? model, IReadOnlyList<IStageReader> stageReaders)
+    public static DocumentFindings Find(DocumentToRead document, INewsModel? model)
     {
         var news = new NewsText(document.Text, document.PublishedOn, document.AsOf);
         var (people, events) = NewsDigests.Build(news, []);
@@ -96,9 +109,7 @@ public static class DocumentReadings
         var found = people.Select(p => new FoundPerson(p.Person.Name, p.Mentions, p.Person.Roles, p.Person.Party, p.Person.Identifiers,
                 [.. located.Where(e => e.Event.Actor == p.Person.Name)], PersonReadBy.RuleRead))
             .Concat(ModelPersons(news.Text, readout, people.Select(p => p.Mentions)));
-        var persons = found.Select((f, i) => f.Read(ProfileKey.DocumentPerson(document.DocumentId, i + 1, document.JudgmentId), news.Text, stageReaders)).ToList();
-        var named = persons.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
-        return new DocumentReading(persons, [.. located.Where(e => e.Event.Actor is null || !named.Contains(e.Event.Actor))], readout);
+        return new(document with { Text = news.Text }, [.. found], located, readout);
     }
 
     private static List<FoundPerson> ModelPersons(string text, NewsModelReadout? readout, IEnumerable<IEnumerable<(int At, int Length)>> ruleMentions)
@@ -121,13 +132,7 @@ public static class DocumentReadings
 
     private static List<(int At, int Length)> Places(string text, IEnumerable<string> forms) =>
         forms.Where(f => f.Length > 0).Distinct(StringComparer.Ordinal).OrderByDescending(f => f.Length)
-            .SelectMany(form => Places(text, form).Take(FoundPerson.MaxOccurrences), (form, at) => (At: at, form.Length)).ToList();
-
-    private static IEnumerable<int> Places(string text, string form)
-    {
-        for (var at = text.IndexOf(form, StringComparison.Ordinal); at >= 0; at = text.IndexOf(form, at + form.Length, StringComparison.Ordinal))
-            yield return at;
-    }
+            .SelectMany(form => SentenceText.Occurrences(text, form, StringComparison.Ordinal).Take(FoundPerson.MaxOccurrences), (form, at) => (At: at, form.Length)).ToList();
 
     private static List<(int At, int Length)> Free(List<(int At, int Length)> places, List<(int At, int Length)> taken)
     {

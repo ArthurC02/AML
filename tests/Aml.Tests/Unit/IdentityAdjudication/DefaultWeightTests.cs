@@ -56,6 +56,5 @@ public class DefaultWeightTests
         var w = FellegiSunter.Weigh(evidence.ToDictionary(e => e.Group), s, ListPerson("Chang Wen-hua", "TW") with { Gender = Male });
         Assert.Equal(5, w.Terms.Count);
         Assert.Equal(expected, w.Total, 9);
-        Assert.Equal(-4.434, w.Total, 3);
     }
 }

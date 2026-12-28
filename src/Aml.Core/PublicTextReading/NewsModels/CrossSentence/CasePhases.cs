@@ -7,7 +7,6 @@ namespace Aml.Core.PublicTextReading.NewsModels.CrossSentence;
 internal static class CasePhases
 {
     internal const int ThisCase = -2, EarlierHearing = -1, Unsaid = 0, EarlierTime = 1, EarlierCase = 2;
-    private const string Suspect = "PER-Suspect";
 
     private static readonly Regex Changes = new(@"(?<same>原審|前審|一審|二審|三審|歷審|更審|發回|上訴審|前經.{0,9}法院|原判決|先前裁定|原裁定)|(?<now>本案|本次|本件|此案|這次|這起|這回|現今|如今|目前|這宗|近來)|(?<old>前案|他案|另案|舊案|前科|累犯|刑滿|出獄|服刑|假釋|曾犯|前因|曾因|前曾|曾遭|曾被|過去曾|早年曾|另因)|(?<back>過去|早年|當年|先前|此前|曾經|曾於|之前|早在|多年前)|(?<switch>至於|另名|另位|另一名|另外一名)");
 
@@ -27,20 +26,9 @@ internal static class CasePhases
 
     internal static int[] Of(IReadOnlyList<string> lines, IReadOnlyList<TaggedEntity> people)
     {
-        var unique = people.SelectMany((e, i) => e.Forms.Distinct().Where(f => f.Length > 1).Select(f => (i, f)))
-            .GroupBy(t => t.f, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() == 1).Select(g => g.First()).ToArray();
+        var forms = PersonSpan.FormsOfOnePerson(people);
         var carry = new Carry();
-        return [.. lines.Select(s => Step(s, Named(s, unique, people), carry))];
-    }
-
-    private static HashSet<int> Named(string s, (int i, string f)[] unique, IReadOnlyList<TaggedEntity> people) =>
-        unique.SelectMany(t => FormPlaces.Apart(s, t.f).Select(b => (a: t.i, b, e: b + t.f.Length))).OrderBy(r => r.b).ThenByDescending(r => r.e)
-            .Aggregate(new List<(int a, int b, int e)>(), KeepApart).Select(t => t.a).Where(a => people[a].Role == Suspect).ToHashSet();
-
-    private static List<(int a, int b, int e)> KeepApart(List<(int a, int b, int e)> names, (int a, int b, int e) t)
-    {
-        if (names.Count == 0 || names[^1].e <= t.b) names.Add(t);
-        return names;
+        return [.. lines.Select(s => Step(s, [.. PersonSpan.KeptApart(PersonSpan.Within(s, forms)).Select(t => t.Person).Where(a => people[a].IsSuspect)], carry))];
     }
 
     private static int Step(string s, HashSet<int> named, Carry carry)

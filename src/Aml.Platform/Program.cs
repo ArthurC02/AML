@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization;
 using Aml.Hosting.Host;
 using Aml.Platform.Host;
 using Aml.Platform.PublicTextReading;
@@ -11,7 +10,6 @@ DocumentStream.AddDocumentLinesSchema(builder.Services);
 builder.Services.AddProblemSchema();
 builder.Services.AddHealthChecks();
 role.Compose(builder);
-builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull);
 
 var app = builder.Build();
 RequestLineLogging.ThrowIfOn(app.Services.GetRequiredService<ILoggerFactory>());

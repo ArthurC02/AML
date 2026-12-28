@@ -30,9 +30,9 @@ public sealed class SecondLookCaseTests : ServiceTestBase
         using var http = new HttpClient(new OllamaReply(body)) { BaseAddress = new Uri("http://ollama.test:11434") };
         var transport = new OllamaSecondLookReader(http, "gemma4");
         var clock = new ManualTimeProvider(T0);
-        var failures = new List<Exception>();
-        var (llm, classifier) = Readers(_ => Convicted, transport.ReadAsync, failure: failures.Add);
-        var service = TestCases.Service(_cases, clock, classifier, llm);
+        var failures = new List<string>();
+        var (llm, classifier) = Readers(_ => Convicted, transport.ReadAsync);
+        var service = TestCases.Service(_cases, clock, TestCases.Reading(new InProcessNewsStageReadings(new([classifier, llm], clock, (_, failure, _) => failures.Add(failure)))));
         var c = await service.CreateAsync("bad-reply", new TriggerEventId("analyze"), Input(Indicts), ct);
         var condition = Assert.Single(Assert.Single((await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Alerts).Conditions);
 
@@ -41,12 +41,12 @@ public sealed class SecondLookCaseTests : ServiceTestBase
         AssertFailureShownOnlyWhenMissing(outcome, condition, failures);
     }
 
-    private static void AssertFailureShownOnlyWhenMissing(string outcome, SourceCondition condition, List<Exception> failures)
+    private static void AssertFailureShownOnlyWhenMissing(string outcome, SourceCondition condition, List<string> failures)
     {
         if (outcome == "NO_ANSWER")
         {
             Assert.Equal([StageVote.ReadersDisagree, StageVote.ReaderNoAnswer], condition.ReasonCodes);
-            Assert.Null(Assert.IsType<InvalidDataException>(Assert.Single(failures)).InnerException);
+            Assert.Equal([nameof(InvalidDataException)], failures);
         }
         else
         {
@@ -75,7 +75,7 @@ public sealed class SecondLookCaseTests : ServiceTestBase
         var condition = Assert.Single(Assert.Single((await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Alerts).Conditions);
         Assert.Equal((stage, basis), (condition.LegalStage, condition.LegalStageBasis));
         Assert.Equal(codes, condition.ReasonCodes);
-        Assert.Equal(2, classifier.Calls);
+        Assert.Equal(2, classifier.Calls.Count);
         Assert.Equal(calls, seen.Count);
         if (calls > 0) Assert.Equal(new[] { ItemOne, ItemOne }.Concat(Enumerable.Repeat(ItemTwo, calls - 2)), seen);
         var entries = condition.StageReaders!.Where(r => r.Reader == "second-look").ToArray();
@@ -84,7 +84,7 @@ public sealed class SecondLookCaseTests : ServiceTestBase
             entries.Select(r => (r.Item!.Value, r.Outcome)));
     }
 
-    private static (BudgetedStageReader Llm, Reader Classifier) ReadersOf(string scenario, List<string> seen) =>
+    private static (FakeStageReader Llm, FakeStageReader Classifier) ReadersOf(string scenario, List<string> seen) =>
         Readers(text => (text, scenario) switch
         {
             (Indicts, _) => Indicted,
@@ -99,26 +99,10 @@ public sealed class SecondLookCaseTests : ServiceTestBase
                 : new SecondLookReply.Fact("yes", q.Passage));
         });
 
-    private static (BudgetedStageReader Llm, Reader Classifier) Readers(Func<string, LegalStage?> stages,
-        Func<SecondLookQuestion, TimeSpan, CancellationToken, Task<SecondLookReply?>> followUp, Action<Exception>? failure = null)
-    {
-        var llm = new BudgetedStageReader("llm", (_, _, _) => throw new InvalidOperationException("The first vote must be awaited."),
-            TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90),
-            (text, _, _, _) => Task.FromResult(stages(text) is { } stage ? new StageAnswer(stage) : null),
-            new(new Embedding(_ => 1f), followUp, (e, _) => failure?.Invoke(e)));
-        return (llm, new Reader("classifier", text => stages(text) ?? Convicted));
-    }
-
-    private sealed class Reader(string name, Func<string, LegalStage> stage) : IStageReader
-    {
-        public string Name => name;
-        public int Calls { get; private set; }
-        public StageAnswer Read(string text, IReadOnlyList<string> names)
-        {
-            Calls++;
-            return new(stage(text));
-        }
-    }
+    private static (FakeStageReader Llm, FakeStageReader Classifier) Readers(Func<string, LegalStage?> stages,
+        Func<SecondLookQuestion, TimeSpan, CancellationToken, Task<SecondLookReply?>> followUp) =>
+        (FakeStageReader.Llm(call => Task.FromResult(stages(call.Text) is { } stage ? new StageAnswer(stage) : null), new(new Embedding(_ => 1f), followUp)),
+            new("classifier", text => new StageAnswer(stages(text) ?? Convicted)));
 
     private sealed class OllamaReply(string body) : HttpMessageHandler
     {

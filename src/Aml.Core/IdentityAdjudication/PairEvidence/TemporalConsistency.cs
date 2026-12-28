@@ -9,13 +9,11 @@ namespace Aml.Core.IdentityAdjudication.PairEvidence;
 
 public static class TemporalConsistency
 {
-    public const int MinimumRoleAge = IdentityParameters.MinimumRoleAge;
-
     public static string? RoleConflict(PartialDate dob, SourceProfile p)
     {
         if (dob.Precision != DatePrecision.Day) return null;
         var roleStarts = p.Roles.Where(r => r.From is not null).Select(r => (Role: r, From: r.From!.Value)).ToList();
-        if (roleStarts.Any(x => dob.MaxAgeAt(x.From) < MinimumRoleAge)) return ReasonCodes.ImpossibleAgeAtReportedEvent;
+        if (roleStarts.Any(x => dob.MaxAgeAt(x.From) < IdentityParameters.MinimumRoleAge)) return ReasonCodes.ImpossibleAgeAtReportedEvent;
         if (roleStarts.Any(x => TaiwanIdentity.AdultOnlyTitles.Contains(x.Role.Title.Trim()) && dob.MaxAgeAt(x.From) < TaiwanIdentity.AdultAgeIn(x.From.Year)))
             return ReasonCodes.ImpossibleRoleAtReportedEvent;
         return null;
@@ -29,19 +27,12 @@ public static class TemporalConsistency
 
     private static DocumentAge? ImplausibleAgeInItem(ScreenedSubject s, SourceProfile p, ReadItem news)
     {
-        if (s.DateOfBirth is not { } dob || news.Item.PublishedOn is not { Precision: DatePrecision.Day } on || dob.MaxAgeAt(on) >= MinimumRoleAge) return null;
-        if (StatedAgeCheck.HoldsOpen(s, [news]) || NewsStatedCheck.CheckBirthDate(s, p, [news])?.AgreesWithStatedBirthDate() == true) return null;
+        if (s.DateOfBirth is not { } dob || news.Item.PublishedOn is not { Precision: DatePrecision.Day } on || dob.MaxAgeAt(on) >= IdentityParameters.MinimumRoleAge) return null;
+        if (StatedAgeCheck.HoldsOpen(s, [news]) || NewsStatedCheck.CheckBirthDate(s, p, [news])?.Detail == ReasonCodes.NewsBirthDateAgrees) return null;
         return news.Stated.ChildRole is { } role ? new(news.Number, on, role, dob.MaxAgeAt(on)) : null;
     }
 
-    internal static Evidence? AgeHint(CandidatePair pair)
-    {
-        var (s, p, texts) = (pair.Subject, pair.Profile, pair.Texts);
-        if (ImplausibleAgeAtDocument(s, p, texts.News) is { } d) return Implausible(EvidenceNoteWords.AgeAtNewsItem(d), texts.News[d.Item - 1].SourceId);
-        return ImplausibleAgeInNotes(s, p, texts.Notes) is { } n ? Implausible(EvidenceNoteWords.AgeInNotes(n), NewsItem.NotesSourceId(p.ProfileKey)) : null;
-    }
-
-    private static Evidence Implausible(string note, string source) =>
+    internal static Evidence Implausible(string note, string source) =>
         new(EvidenceGroup.TemporalRole, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.AgeImplausibleAtDocument, note, [source]);
 
     internal static Evidence? YoungestAtEvent(CandidatePair pair)
@@ -52,7 +43,7 @@ public static class TemporalConsistency
         if (events.Count == 0) return null;
         var youngest = events.Min(d => dob.MaxAgeAt(d));
         var note = EvidenceNoteWords.YoungestAtEvent(youngest);
-        return youngest >= MinimumRoleAge
+        return youngest >= IdentityParameters.MinimumRoleAge
             ? new(g, Direction.Neutral, ComparisonStatus.Exact, Strength.None, ReasonCodes.TemporallyPlausible, note)
             : new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, null, note);
     }
@@ -72,9 +63,9 @@ public static class TemporalConsistency
     {
         if (s.DateOfBirth is not { Precision: DatePrecision.Day } dob || p.DatesOfBirth.Count > 0 || p.Notes is null) return null;
         if (notes is not { Events.Count: > 0 } r || r.StatesAge
-            || r.BirthDates.Any(b => !dob.IsMoreThanYearsApart(b, EvidenceBuilder.DobToleranceYears))) return null;
+            || r.BirthDates.Any(b => !dob.IsMoreThanYearsApart(b, IdentityParameters.DobToleranceYears))) return null;
         var first = r.Events.MinBy(e => dob.MaxAgeAt(e.On))!;
         var age = dob.MaxAgeAt(first.On);
-        return age < MinimumRoleAge ? new(first.On, first.Act, age, first.Location) : null;
+        return age < IdentityParameters.MinimumRoleAge ? new(first.On, first.Act, age, first.Location) : null;
     }
 }

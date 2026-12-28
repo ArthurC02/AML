@@ -1,3 +1,4 @@
+using Aml.Core.IdentityAdjudication.PairEvidence.Parameters;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Ages;
@@ -19,7 +20,7 @@ public static class StatedAgeCheck
         var stands = read.FirstOrDefault(e => e.Status == ComparisonStatus.Conflict) ?? read.FirstOrDefault(e => e.Status == ComparisonStatus.Exact) ?? read[0];
         var notes = read.Select(e => e.Note).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
         IReadOnlyList<string> sources = [.. compared.Where(a => a.Evidence.Status == stands.Status).Select(a => a.SourceId).Distinct(StringComparer.Ordinal)];
-        return (notes.Count <= 1 ? stands : stands with { Note = EvidenceNoteWords.Joined(notes) }) with { Sources = sources };
+        return (notes.Count <= 1 ? stands : stands with { Note = EvidenceDetails.Joined(notes) }) with { Sources = sources };
     }
 
     internal static bool HoldsOpen(ScreenedSubject s, IReadOnlyList<ReadItem> news) =>
@@ -29,10 +30,8 @@ public static class StatedAgeCheck
         StatedAges.SearchesEveryName(p.Names) && !HoldsOpen(s, news)
         && Compared(s, news, fullFormsOnly: true).Any(a => !a.Age.Uncertain && a.Evidence.Status == ComparisonStatus.Conflict);
 
-    private readonly record struct ComparedAge(Evidence Evidence, StatedAge Age, string SourceId);
-
-    private static IEnumerable<ComparedAge> Compared(ScreenedSubject s, IReadOnlyList<ReadItem> news, bool fullFormsOnly) =>
-        news.SelectMany(n => (fullFormsOnly ? n.Stated.FullFormAges : n.Stated.Ages).Select(a => new ComparedAge(Compare(s, n.Item, a), a, n.SourceId)));
+    private static IEnumerable<(Evidence Evidence, StatedAge Age, string SourceId)> Compared(ScreenedSubject s, IReadOnlyList<ReadItem> news, bool fullFormsOnly) =>
+        news.SelectMany(n => (fullFormsOnly ? n.Stated.FullFormAges : n.Stated.Ages).Select(a => (Compare(s, n.Item, a), a, n.SourceId)));
 
     private static Evidence Compare(ScreenedSubject s, NewsItem news, StatedAge age)
     {
@@ -53,7 +52,7 @@ public static class StatedAgeCheck
 
     private static bool BirthsBeyondTolerance(PartialDate dob, StatedAge age, PartialDate at)
     {
-        const int years = EvidenceBuilder.DobToleranceYears;
+        const int years = IdentityParameters.DobToleranceYears;
         var (on, born, high) = (at.LatestDay, dob.LatestDay, age.Upper ?? age.Age);
         if (high + 1 >= on.Year) return false;
         var (earliest, latest) = (on.AddYears(-(high + 1)).AddDays(1), on.AddYears(-age.Age));

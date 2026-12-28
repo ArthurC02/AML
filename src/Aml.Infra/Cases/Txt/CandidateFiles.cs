@@ -3,7 +3,7 @@ using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Ids;
-using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.TextCleaning;
 using Aml.Infra.PartiesAndLists.Txt;
 using Aml.Services.Ports;
 using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
@@ -20,7 +20,7 @@ internal static class CandidateFiles
             .Where(x => export.Contains(x.file))
             .ToDictionary(x => x.id, x => CaseExport.ReadOrMalformed(x.file, () => OfItsFile(x.id, x.file, ProfileExportReader.ParseProfile(export.Text(x.file)))));
         var read = profileIds
-            .Select(id => (id, Items: NewsFilesOf(export, id).Select(file => (File: file, Item: CaseExport.ReadOrMalformed(file, () => ProfileNewsReader.Read(id, export.Lines(file))))).ToList()))
+            .Select(id => (id, Items: NewsFilesOf(export, id).Select(file => (File: file, Item: CaseExport.ReadOrMalformed(file, () => ProfileNewsReader.Read(export.Lines(file))))).ToList()))
             .Where(x => x.Items.Count > 0)
             .ToList();
         var news = read.ToDictionary(x => x.id, x => (IReadOnlyList<NewsItem>)[.. x.Items.Select(i => i.Item)]);
@@ -29,7 +29,7 @@ internal static class CandidateFiles
     }
 
     private static SourceProfile OfItsFile(ProfileId profileId, string file, SourceProfile profile) =>
-        ProfileKey.Of(CjkText.HalfWidth(profile.ProfileKey.ToString())) == ProfileKey.Of(CjkText.HalfWidth(profileId.Value))
+        ProfileKey.Of(TextFolding.HalfWidthDigits(profile.ProfileKey.ToString())) == ProfileKey.Of(TextFolding.HalfWidthDigits(profileId.Value))
             ? profile with { ProfileKey = ProfileKey.Of(profileId) }
             : throw new CaseInputException(file, TxtCaseReader.ProfileIdMismatch, $"{file} declares Profile_ID {profile.ProfileKey.Id}, not {profileId}.");
 

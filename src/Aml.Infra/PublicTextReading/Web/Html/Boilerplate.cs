@@ -7,9 +7,8 @@ internal static partial class Boilerplate
 {
     private const double MostOfPage = 0.5;
 
-    public static void Remove(IElement body)
+    public static void Remove(IElement body, Dictionary<IElement, ElementCounts> counts)
     {
-        var counts = LargeBoilerplate.RemoveOthersText(body);
         var page = counts[body].Visible;
         foreach (var e in body.QuerySelectorAll(string.Join(',', NeverContent)).Where(e => Small(e, counts, page)).ToList()) RemoveKeepingLead(e, counts);
         foreach (var e in body.QuerySelectorAll("[class],[id]").Where(e => Small(e, counts, page) && Named(e)).ToList()) RemoveKeepingLead(e, counts);

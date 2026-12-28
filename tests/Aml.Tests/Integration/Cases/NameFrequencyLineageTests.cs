@@ -22,7 +22,7 @@ public sealed class NameFrequencyLineageTests : ServiceTestBase
         var born = new PartialDate(1980, 5, 20);
         var s = new ScreenedSubject(SubjectRole.Customer, null, ["阮彥澄"], Gender.Male, born, ["TW"], null, null, null, null, [], []);
         var p = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["阮彥澄"], profileBirthDate ? [born] : [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
-        return new CaseInput(s, [new CandidateRow("阮彥澄", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p },
+        return new CaseInput(s, [new CandidateRow("阮彥澄", new("1"), null)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
     }
 
@@ -65,7 +65,8 @@ public sealed class NameFrequencyLineageTests : ServiceTestBase
 
     private CaseService Service(int? limit)
     {
-        var rules = new IdentityRules(limit is { } l ? NameFrequencyPolicy.Default.With(CountryCode.Taiwan, new NameFrequencySettings(5, l)) : null);
-        return TestCases.Service(_cases, TimeProvider.System, new CaseReading(new InProcessNewsStageReadings([], TimeProvider.System), rules));
+        var rules = limit is { } l
+            ? IdentityRules.Default with { NameFrequency = NameFrequencyPolicy.Default.With(CountryCode.Taiwan, new NameFrequencySettings(5, l)) } : IdentityRules.Default;
+        return TestCases.Service(_cases, TimeProvider.System, new CaseReading(new InProcessNewsStageReadings(new([], TimeProvider.System)), rules));
     }
 }

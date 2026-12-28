@@ -1,29 +1,28 @@
 using Aml.Core.SharedKernel.TextCleaning;
-using static Aml.Core.PublicTextReading.Stages.SecondLooks.QuoteGrounding;
+using static Aml.Core.PublicTextReading.Stages.QuoteGrounding;
 using static Aml.Core.PublicTextReading.Stages.SecondLooks.SecondLook;
 using static Aml.Core.PublicTextReading.Stages.SecondLooks.SecondLookText;
 
 namespace Aml.Core.PublicTextReading.Stages.SecondLooks;
 
-internal sealed class SecondLookVerification(SecondLookPassages passages, Func<SecondLookQuestion, CancellationToken, Task<SecondLookReply?>> ask)
+internal sealed class SecondLookVerification(SecondLookPassages passages, Func<SecondLookQuestion, Task<SecondLookReply?>> ask)
 {
-    internal async Task<StageReaderResult> Verify(LegalStage proposed, string factQuote, CancellationToken ct)
+    internal async Task<StageReaderResult> Verify(SecondLookRequest request, string factQuote)
     {
-        var context = VerificationContext(passages.Text, factQuote);
-        ct.ThrowIfCancellationRequested();
-        var verified = await ask(new(passages.JoinedNames, SecondLookGlossary.Fact(proposed)!.Verification, context, Verify: true), ct).ConfigureAwait(false);
+        var context = Context(request.Text, factQuote);
+        var verified = await ask(new(passages.JoinedNames, SecondLookGlossary.Fact(request.Proposed)!.Verification, context, Verify: true)).ConfigureAwait(false);
         if (verified is not SecondLookReply.Verification { Subject: "yes" or "other_person" or "no", Happened: "happened" or "not_happened" } reply)
             return Result(NotConfirmed);
         var quote = string.IsNullOrWhiteSpace(reply.Quote) ? null : reply.Quote;
         var grounded = quote is not null && Grounded(quote, context);
-        bool? inArticle = quote is null ? null : grounded || Grounded(quote, passages.Text);
-        var entry = reply is { Subject: "yes", Happened: "happened" } && grounded ? Result(Confirmed) with { Stage = proposed } : Result(NotConfirmed);
+        bool? inArticle = quote is null ? null : grounded || Grounded(quote, request.Text);
+        var entry = reply is { Subject: "yes", Happened: "happened" } && grounded ? Result(Confirmed) with { Stage = request.Proposed } : Result(NotConfirmed);
         return entry with { Quote = quote, QuoteInText = inArticle };
     }
 
-    private static string VerificationContext(string text, string quote)
+    private static string Context(string text, string quote)
     {
-        var (compact, offsets) = TextSpacing.RemoveWhiteSpaceAndInformationSeparatorsWithOffsets(TextFolding.ForReading(text));
+        var (compact, offsets) = TextSpacing.RemoveWhiteSpaceAndInformationSeparatorsWithOffsets(text);
         var (key, match) = Parts(quote).OrderByDescending(p => CodePointCount(p)).Select(Compact)
             .Select(k => (Key: k, At: compact.IndexOf(k, StringComparison.Ordinal))).FirstOrDefault(k => k.At >= 0);
         return key is null ? "" : ContextAround(text, offsets[match], Retreat(text, offsets[match + key.Length - 1] + 1));

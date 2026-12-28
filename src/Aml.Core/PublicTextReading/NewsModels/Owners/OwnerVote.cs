@@ -6,17 +6,15 @@ namespace Aml.Core.PublicTextReading.NewsModels.Owners;
 
 internal sealed record OwnerVote(SubjectOptions[] Options, HashSet<string>[] Kept, HashSet<string>[] Confident, Dictionary<(int Subject, int Label), float> Scores)
 {
-    internal const double Listed = EventAnswers.EventThreshold, KeepListed = .15, KeepUnlisted = .70, Sure = .40;
+    internal const double KeepListed = .15, KeepUnlisted = .70, Sure = .40;
 
-    internal static OwnerVote? Of(SubjectOptions[] options, IEventEvidenceModels models)
+    internal static OwnerVote Of(SubjectOptions[] options, IEventEvidenceModels models)
     {
         var labels = EventLabels.All;
-        var cells = options.SelectMany((o, s) => Enumerable.Range(0, labels.Count).Select(k => (s, k, Yes: o.Who.Original[k] >= Listed, Scored: o.Target && o.Active(k)))).ToArray();
+        var cells = options.SelectMany((o, s) => Enumerable.Range(0, labels.Count).Select(k => (s, k, Yes: o.Who.Original[k] >= EventAnswers.EventThreshold, Scored: o.Target && o.Active(k)))).ToArray();
         var scored = cells.Where(c => c.Scored).ToArray();
         var rows = options.Where(o => o.Target).SelectMany(o => o.Rows.Where(x => x.Length > 0)).ToArray();
-        if (rows.Length != scored.Length || rows.Any(x => x.Length != OwnerFeatures.Width)) return null;
         var scores = rows.Length == 0 ? [] : models.Owner([.. rows.SelectMany(x => x)], rows.Length);
-        if (scores.Length != rows.Length) return null;
         var vote = scored.Select((c, i) => (c, i)).ToDictionary(x => (x.c.s, x.c.k), x => scores[x.i]);
         var kept = options.Select((_, s) => cells.Where(c => c.s == s && (c.Scored ? Keeps(c.Yes, vote[(s, c.k)]) : c.Yes))
             .Select(c => labels[c.k]).ToHashSet()).ToArray();

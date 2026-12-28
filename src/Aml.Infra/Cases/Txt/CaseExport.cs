@@ -13,7 +13,6 @@ internal sealed partial class CaseExport
     public const string UnsupportedAttachment = "UNSUPPORTED_ATTACHMENT";
     public const string EncodingFallback = "ENCODING_FALLBACK";
 
-    private const string GoldenCaseLabelFile = "expected.yaml";
     private const char ByteOrderMark = (char)0xFEFF;
     private const int MarkupSniffChars = 256;
 
@@ -98,7 +97,6 @@ internal sealed partial class CaseExport
 
     public IEnumerable<Finding> UnsupportedAttachments() =>
         _attachments.Keys.Concat(_exportTexts.Where(f => LooksLikeMarkup(f.Value)).Select(f => f.Key))
-            .Where(name => name != GoldenCaseLabelFile)
             .Order(StringComparer.OrdinalIgnoreCase)
             .Select(name => Finding.Of(UnsupportedAttachment, name));
 

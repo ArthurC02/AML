@@ -2,7 +2,7 @@ namespace Aml.Infra.PublicTextReading.GoogleCloud.Facts;
 
 internal abstract record FactColumn(string Name, string Type, string Mode, IReadOnlyList<FactColumn> Fields)
 {
-    public const string Text = "STRING", Whole = "INTEGER", Flag = "BOOLEAN", Instant = "TIMESTAMP", Group = "RECORD";
+    public const string Text = "STRING", Whole = "INTEGER", Instant = "TIMESTAMP", Group = "RECORD";
     public const string Required = "REQUIRED", Optional = "NULLABLE", Repeated = "REPEATED";
 
     public static FactColumn<T> Records<T, TItem>(string name, Func<T, IEnumerable<TItem>> items, params FactColumn<TItem>[] fields) =>

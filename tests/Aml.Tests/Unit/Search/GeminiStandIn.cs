@@ -20,7 +20,7 @@ internal static class GeminiStandIn
 
     internal static GeminiWebSearch SearchOver(Gemini gemini) => new(new HttpClient(gemini), Settings, WebStub.Dns(), TimeProvider.System);
 
-    internal static string Answer(IEnumerable<(string? Uri, string? Title)> chunks, IEnumerable<(string Text, int[] Chunks)>? supports = null, string finish = "STOP") =>
+    internal static string Answer(IEnumerable<(string? Uri, string? Title)> chunks, string finish = "STOP") =>
         new JsonObject
         {
             ["candidates"] = new JsonArray(new JsonObject
@@ -32,11 +32,6 @@ internal static class GeminiStandIn
                     ["webSearchQueries"] = new JsonArray("王大明 詐欺"),
                     ["searchEntryPoint"] = new JsonObject { ["renderedContent"] = "<div>suggestions</div>" },
                     ["groundingChunks"] = new JsonArray([.. chunks.Select(c => (JsonNode)new JsonObject { ["web"] = Web(c) })]),
-                    ["groundingSupports"] = new JsonArray([.. (supports ?? []).Select(s => (JsonNode)new JsonObject
-                    {
-                        ["segment"] = new JsonObject { ["startIndex"] = 0, ["endIndex"] = s.Text.Length, ["text"] = s.Text },
-                        ["groundingChunkIndices"] = new JsonArray([.. s.Chunks.Select(i => (JsonNode)i)]),
-                    })]),
                 },
             }),
         }.ToJsonString();
@@ -49,7 +44,7 @@ internal static class GeminiStandIn
         return web;
     }
 
-    internal static string Row(WebSearchResult r) => $"{r.Rank}|{r.Url}|{r.Title}|{r.Snippet}|{r.Unresolved}";
+    internal static string Row(WebSearchResult r) => $"{r.Rank}|{r.Url}|{r.Title}|{r.Unresolved}";
 }
 
 internal sealed record SentToGemini(string Method, string Url, IReadOnlyList<string> Headers, string Body);

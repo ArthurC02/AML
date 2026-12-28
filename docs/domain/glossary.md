@@ -17,7 +17,7 @@ The words of the domain and the values its states take, one statement a line or 
 - **Alert (警示)**: one distinct Profile matched by the customer or a related party; aliases and repeated rows do not add alerts. An alert is a possible match, a word of the Wolfsberg sanctions screening guidance (2019): its result confirms it (HIT), discounts it (NO_HIT, NOT_APPLICABLE) or leaves it to a person (REVIEW). Not a monitoring alert of the operations.
 - **Alert prerequisite**: NAME, NATIONALITY, GENDER; compared and shown, never counted as support ([alert prerequisites](identity-rules.md#alert-prerequisites-and-direct-identifiers)).
 - **Party identification**: what identifies a party or a listed Profile by a number: an identity document (national ID, passport), a registration number or an IMO number, with its type and issuing country; compared as DOCUMENT or ENTITY_IDENTIFIER evidence. BIAN and ISO 20022 call it PartyIdentification; FIBO splits it into identity document and registration identifier.
-- **Direct identifier**: full DOB or comparable document key, usable only when present on both sides; birth year or age alone does not count ([direct identifiers](identity-rules.md#alert-prerequisites-and-direct-identifiers)).
+- **Direct identifier**: full DOB or comparable identification key, usable only when present on both sides; birth year or age alone does not count ([direct identifiers](identity-rules.md#alert-prerequisites-and-direct-identifiers)).
 - **DispositionRecommendation**: Article 22 recommendation, ON_LIST (符合名單) or NOT_ON_LIST (非名單), separate from identity.
 - **Verification (查核)**: a check (employment, region, identity, judgment party, other) of what the evidence leaves open, performed and recorded outside the system with its result; the system only lists those a pair raises as pending. The word is BIAN's: the outcome of a verification routine.
 - **PEP**: politically exposed person.
@@ -36,7 +36,7 @@ The words of the domain and the values its states take, one statement a line or 
 
 | Kind | Values |
 |---|---|
-| Identity | `NO_MATCH \| REVIEW \| PROBABLE_MATCH \| MATCH`; MATCH on direct document evidence, an uncommon name with its full birth date, the same document and full birth date, a legal person's equal registration or IMO number, or the guarded match weight at its parameter set's thresholds ([identity rules: outcomes](identity-rules.md#outcomes)) |
+| Identity | `NO_MATCH \| REVIEW \| PROBABLE_MATCH \| MATCH`; MATCH on direct identification evidence, an uncommon name with its full birth date, the same identification and full birth date, a legal person's equal registration or IMO number, or the guarded match weight at its parameter set's thresholds ([identity rules: outcomes](identity-rules.md#outcomes)) |
 | Source condition | `HIT \| NOT_HIT \| UNKNOWN` |
 | List type | `SANCTION \| PEP \| RCA \| SIE \| OFFICIAL_WANTED_LIST \| OTHER_OFFICIAL_LIST \| ADVERSE_MEDIA \| UNKNOWN` |
 | Comparison | `EXACT \| PARTIAL \| CONFLICT \| UNCERTAIN \| SUBJECT_MISSING \| PROFILE_MISSING` |

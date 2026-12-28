@@ -37,7 +37,7 @@ public sealed class PlatformSubmission(PlatformCall platform, string path, Actio
     private async Task<IReadOnlyList<DocumentReceipt>> ReadUrlsAsync(string[] urls, CancellationToken within)
     {
         using var message = PlatformCall.Request(HttpMethod.Post, path, JsonSerializer.Serialize(new ReadUrlsRequest(urls), PlatformJson.Outbound));
-        using var head = await platform.HeadAsync(message, new(ReadUrls), observe, within).ConfigureAwait(false);
-        return DocumentAnswers.Receipts(head, [.. urls.Select(DocumentId.Of)]);
+        var answer = await platform.AskAsync<ReadUrlsResponse>(message, new(ReadUrls, DocumentResponse.CurrentSchemaVersion), observe, within).ConfigureAwait(false);
+        return DocumentAnswers.Receipts(answer!, [.. urls.Select(DocumentId.Of)]);
     }
 }

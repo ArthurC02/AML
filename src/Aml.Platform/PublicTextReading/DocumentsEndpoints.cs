@@ -89,24 +89,25 @@ internal static class DocumentsEndpoints
 
     private static async Task<Results<DocumentStream, ProblemHttpResult>> ReadUrlsAsync(HttpRequest http, IDocumentSubmission submission, DocumentReceiver documents, CancellationToken ct)
     {
-        var (request, head, refused) = await ReceiveAsync(http, submission, ct);
+        var (request, refused) = await UrlsAsync(http, ct);
         if (refused is not null) return refused;
-        var asked = new DocumentsAsked(head!.Documents.Select(p => p.Receipt?.DocumentId).OfType<DocumentId>(), request!.WaitSeconds, request.IncludeText);
-        return DocumentStream.Under(head, asked, documents, ct);
+        var head = new ReadUrlsResponse(DocumentResponse.CurrentSchemaVersion, await submission.ReceiveAsync(request!.Urls!, ct));
+        List<DocumentId> ids = [.. head.Documents.Select(p => p.Receipt?.DocumentId).OfType<DocumentId>().Distinct()];
+        var settled = documents.GetAllAsync(ids, TimeSpan.FromSeconds(request.WaitSeconds ?? 0), ct);
+        return DocumentStream.Under(head, ids, DocumentStream.Shown(settled, request.IncludeText));
     }
 
     private static async Task<Results<Ok<ReadUrlsResponse>, ProblemHttpResult>> SubmitAsync(HttpRequest http, DocumentReceiver documents, CancellationToken ct)
     {
-        var (_, head, refused) = await ReceiveAsync(http, documents, ct);
-        return refused is not null ? refused : TypedResults.Ok(head);
+        var (request, refused) = await UrlsAsync(http, ct);
+        if (refused is not null) return refused;
+        return TypedResults.Ok(new ReadUrlsResponse(DocumentResponse.CurrentSchemaVersion, await documents.ReceiveAsync(request!.Urls!, ct)));
     }
 
-    private static async Task<(ReadUrlsRequest? Request, ReadUrlsResponse? Head, ProblemHttpResult? Refused)> ReceiveAsync(HttpRequest http, IDocumentSubmission submission, CancellationToken ct)
+    private static async Task<(ReadUrlsRequest? Request, ProblemHttpResult? Refused)> UrlsAsync(HttpRequest http, CancellationToken ct)
     {
         var (request, refused) = await RequestBody.ReadAsync<ReadUrlsRequest>(http, UrlsFix, ct);
-        refused ??= Refused("urls", RequestBody.CountProblem(request?.Urls?.Count, ReadUrlsRequest.MaxUrls), UrlsFix) ?? WaitRefused(request!.WaitSeconds, UrlsFix);
-        return refused is not null ? (null, null, refused)
-            : (request, new ReadUrlsResponse(DocumentResponse.CurrentSchemaVersion, await submission.ReceiveAsync(request!.Urls!, ct)), null);
+        return (request, refused ?? Refused("urls", RequestBody.CountProblem(request?.Urls?.Count, ReadUrlsRequest.MaxUrls), UrlsFix) ?? WaitRefused(request!.WaitSeconds, UrlsFix));
     }
 
     private static async Task<Results<DocumentStream, ProblemHttpResult>> GetDocumentsAsync(HttpRequest http, DocumentReceiver documents, CancellationToken ct)
@@ -115,8 +116,9 @@ internal static class DocumentsEndpoints
         refused ??= Refused("documentIds", RequestBody.CountProblem(request?.DocumentIds?.Count, GetDocumentsRequest.MaxDocumentIds), DocumentIdsFix) ?? WaitRefused(request!.WaitSeconds, DocumentIdsFix);
         if (refused is not null) return refused;
         IReadOnlyList<string> ids = [.. request!.DocumentIds!.Select(id => id ?? "")];
-        var shaped = ids.Select(id => DocumentId.TryParse(id, out var documentId) ? documentId : (DocumentId?)null).OfType<DocumentId>();
-        return new DocumentStream(ids, new DocumentsAsked(shaped, request.WaitSeconds, request.IncludeText).From(documents, ct));
+        List<DocumentId> shaped = [.. ids.Select(id => DocumentId.TryParse(id, out var documentId) ? documentId : (DocumentId?)null).OfType<DocumentId>()];
+        var settled = documents.GetAllAsync(shaped, TimeSpan.FromSeconds(request.WaitSeconds ?? 0), ct);
+        return new DocumentStream(ids, DocumentStream.Shown(settled, request.IncludeText));
     }
 
     private static async Task<Results<Ok<DocumentResponse>, NotFound>> GetDocumentAsync(string documentId, DocumentReceiver documents, CancellationToken ct) =>

@@ -8,7 +8,7 @@ namespace Aml.Analyzers;
 public sealed class SourceConditionsReadNoNewsTextAnalyzer() : RepositoryAnalyzer("AML0015", "Source conditions read no news text")
 {
     private static readonly Regex TextRead = new(
-        @"\b(?:NewsStages|LegalStageReading|StageVote|SecondLook\w*|QuoteGrounding|IStageReader|IStageSecondLook|TextFolding|TextSpacing|CjkText|NewsDigests|NewsNames|NameCandidates|NameOccurrences|AnonymisedForms|NewsRoles|SentenceText|Regex)\b"
+        @"\b(?:NewsStages|LegalStageReading|StageVote|SecondLook\w*|QuoteGrounding|PersonNews|TextFolding|TextSpacing|CjkText|NewsDigests|NewsNames|NameCandidates|NameOccurrences|AnonymisedForms|NewsRoles|SentenceText|Regex)\b"
         + @"|\.\s*Read\s*\(|\.\s*Text\b|\bText\s*:");
 
     protected override IEnumerable<Finding> Findings(Repository repo)

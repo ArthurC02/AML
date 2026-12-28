@@ -90,7 +90,7 @@ public sealed class PlatformSplitDocumentTests
         var analysis = await SameOnBothAsync(customer.Files, reading, async (client, documentId) =>
         {
             var full = await client.GetNodeAsync($"/api/v1/documents/{documentId}?view=full");
-            Assert.Equal(("READ", "null", "null"), (full.At("status"), full.At("jobId"), full.At("batchId")));
+            Assert.Equal(("READ", null, null), (full.At("status"), full.At("jobId"), full.At("batchId")));
             Assert.Equal($$"""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[{"name":"{{name}}","kind":"PERSON"}],"version":"fake:0123456789ab"}""",
                 full["pageJudgment"]!.ToJsonString(Unescaped));
             var shortId = documentId[..16];
@@ -108,7 +108,7 @@ public sealed class PlatformSplitDocumentTests
         var document = Assert.Single(analysis.Result.Documents!);
         var key = $"WEB:{document.DocumentId}-1";
         Assert.Contains(analysis.Result.Alerts, h => h.Profile.ProfileKey.ToString() == key);
-        Assert.NotNull(analysis.Explanation!.Alerts.Single(h => h.ProfileKey.ToString() == key).NewsDigest!.Model);
+        Assert.NotNull(Assert.Single(analysis.Explanation.Alerts.Single(h => h.ProfileKey.ToString() == key).NewsDigests).Model);
         Assert.Equal((PageCategory.Crime, PageTier.Key, name), (document.PageJudgment!.Category!.Value, document.PageJudgment.Tier!.Value, Assert.Single(document.PageJudgment.Parties).Name));
     }
 

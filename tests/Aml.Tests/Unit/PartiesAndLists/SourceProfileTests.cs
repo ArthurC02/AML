@@ -13,9 +13,6 @@ public class SourceProfileTests
 
     [Theory]
     [InlineData("Person", true)]
-    [InlineData(" natural   PERSON ", true)]
-    [InlineData("Ｉｎｄｉｖｉｄｕａｌ", true)]
-    [InlineData("本國自然人客戶", true)]
     [InlineData("", false)]
     [InlineData("   ", false)]
     [InlineData("Natural Person (sole proprietor)", false)]

@@ -179,7 +179,7 @@ public sealed class SearchWritesOnceTests : SearchJobTestBase
         Assert.Equal(3, await ReanalyseWithoutFoundFilesAsync(caseId));
         await ChangeDocumentAsync();
 
-        Assert.Equal(1, await Batches(_clock).RerunAsync(run.BatchId, Ct));
+        Assert.Equal(1, await _jobs.RerunAsync(run.BatchId, _clock.GetUtcNow(), Ct));
         var done = await RunUntilSettledAsync(worker, run);
 
         Assert.Equal((SearchRunStatus.Completed, (int?)2, 3), (done.Status, done.Revision, await RevisionAsync(caseId)));

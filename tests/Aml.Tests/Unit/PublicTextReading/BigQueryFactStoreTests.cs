@@ -78,13 +78,13 @@ public class BigQueryFactStoreTests
     [Fact]
     public void The_insert_reads_each_column_by_its_type_and_skips_a_row_already_there() => Assert.Equal(
         """
-        INSERT INTO `aml-public.aml_public.extraction` (`extraction_id`, `document_key`, `content_hash`, `schema_version`, `pipeline_version`, `rules_version`, `models`, `prompt_hash`, `read_at`, `findings`)
-        SELECT JSON_VALUE(r, '$.extraction_id'), JSON_VALUE(r, '$.document_key'), JSON_VALUE(r, '$.content_hash'), CAST(JSON_VALUE(r, '$.schema_version') AS INT64), JSON_VALUE(r, '$.pipeline_version'), JSON_VALUE(r, '$.rules_version'), ARRAY(SELECT AS STRUCT JSON_VALUE(f, '$.name') AS `name`, JSON_VALUE(f, '$.version') AS `version` FROM UNNEST(JSON_QUERY_ARRAY(r, '$.models')) AS f WITH OFFSET AS i ORDER BY i), JSON_VALUE(r, '$.prompt_hash'), CAST(JSON_VALUE(r, '$.read_at') AS TIMESTAMP), JSON_VALUE_ARRAY(r, '$.findings')
-        FROM UNNEST(JSON_QUERY_ARRAY(@extraction)) AS r
-        WHERE JSON_VALUE(r, '$.extraction_id') NOT IN (
-          SELECT `extraction_id` FROM `aml-public.aml_public.extraction` WHERE `read_at` = TIMESTAMP '2026-12-04T01:30:05.000000Z' AND `document_key` = @document_key);
+        INSERT INTO `aml-public.aml_public.event` (`extraction_id`, `document_key`, `read_at`, `event_n`, `person_n`, `step`, `offence_category`, `dates`, `certainty`, `quote`, `offset`)
+        SELECT JSON_VALUE(r, '$.extraction_id'), JSON_VALUE(r, '$.document_key'), CAST(JSON_VALUE(r, '$.read_at') AS TIMESTAMP), CAST(JSON_VALUE(r, '$.event_n') AS INT64), CAST(JSON_VALUE(r, '$.person_n') AS INT64), JSON_VALUE(r, '$.step'), JSON_VALUE_ARRAY(r, '$.offence_category'), ARRAY(SELECT AS STRUCT JSON_VALUE(f, '$.text') AS `text`, JSON_VALUE(f, '$.value') AS `value`, JSON_VALUE(f, '$.precision') AS `precision` FROM UNNEST(JSON_QUERY_ARRAY(r, '$.dates')) AS f WITH OFFSET AS i ORDER BY i), JSON_VALUE(r, '$.certainty'), JSON_VALUE(r, '$.quote'), CAST(JSON_VALUE(r, '$.offset') AS INT64)
+        FROM UNNEST(JSON_QUERY_ARRAY(@event)) AS r
+        WHERE CAST(JSON_VALUE(r, '$.event_n') AS INT64) NOT IN (
+          SELECT `event_n` FROM `aml-public.aml_public.event` WHERE `read_at` = TIMESTAMP '2026-12-04T01:30:05.000000Z' AND `document_key` = @document_key);
 
-        """.ReplaceLineEndings("\n"), FactStatements.Insert(FactStoreStub.Settings, FactTables.Extraction, FactDocuments.ReadAtText));
+        """.ReplaceLineEndings("\n"), FactStatements.Insert(FactStoreStub.Settings, FactTables.Event, FactDocuments.ReadAtText));
 
     [Fact]
     public async Task A_document_version_is_looked_for_by_its_fetch_time_and_a_person_by_number()
@@ -96,7 +96,6 @@ public class BigQueryFactStoreTests
         Assert.Contains("SELECT `document_key` FROM `aml-public.aml_public.document` WHERE `fetched_at` = TIMESTAMP '2026-12-04T01:30:00.000000Z' AND", sql, StringComparison.Ordinal);
         Assert.Contains("WHERE CAST(JSON_VALUE(r, '$.person_n') AS INT64) NOT IN (", sql, StringComparison.Ordinal);
         Assert.Contains("SELECT `event_n` FROM `aml-public.aml_public.event` WHERE `read_at` = TIMESTAMP '2026-12-04T01:30:05.000000Z' AND", sql, StringComparison.Ordinal);
-        Assert.Contains("CAST(JSON_VALUE(r, '$.masked') AS BOOL)", sql, StringComparison.Ordinal);
     }
 
     [Fact]

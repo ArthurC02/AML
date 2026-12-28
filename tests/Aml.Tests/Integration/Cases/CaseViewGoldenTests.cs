@@ -4,8 +4,8 @@ using System.Text.Json;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.State;
+using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.SharedKernel;
-using Aml.Infra.Cases.Txt;
 
 namespace Aml.Tests.Integration.Cases;
 
@@ -16,12 +16,12 @@ public class CaseViewGoldenTests
 
     internal static (CaseRecord Case, AnalysisRecord Revision) Stored(string gc, Core.PublicTextReading.NewsModels.Asking.INewsModel? newsModel = null)
     {
-        var input = TxtCaseReader.Read(GoldenCaseFiles.Folder(gc));
+        var input = GoldenCaseFiles.Input(gc);
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
         var explanation = ExplanationBuilder.Build(input, analysis, digests: CaseNews.Digests(input, analysis, newsModel));
-        var revision = new AnalysisRecord(new CaseId("c1"), 1, analysis.CaseResult(), analysis, explanation,
-            AnalysisLineage.Of(input, [], DateOnly.FromDateTime(T0.UtcDateTime), "test"), AnalysisQuality.Of(explanation.Alerts, input.Subject.Findings, analysis.NotEvaluatedProfiles.Count), T0);
-        return (CaseRecord.Opened(new CaseId("c1"), ("s1", new TriggerEventId("e1")), T0).Accept(revision), revision);
+        var revision = new AnalysisRecord(new CaseId("c1"), 1, analysis, explanation,
+            AnalysisLineage.Of(input, [], DateOnly.FromDateTime(T0.UtcDateTime), "test", IdentityRules.Default), AnalysisQuality.Of(explanation.Alerts, input.Subject.Findings, analysis.NotEvaluatedProfiles.Count), T0);
+        return (CaseRecord.Opened(new(new CaseId("c1"), "s1", new TriggerEventId("e1")), T0).Accept(revision), revision);
     }
 
     [Theory]
@@ -34,16 +34,16 @@ public class CaseViewGoldenTests
 
         Assert.Equal(rev.CaseResult, summary.Result);
         Assert.StartsWith($"案件結果 {Core.Cases.Assessment.ResultLabels.Of(rev.CaseResult)}（{EnumCodes.Code(rev.CaseResult)}，", summary.Conclusion, StringComparison.Ordinal);
-        Assert.Equal(alerts.Select(h => h.AlertNumber).Order(), (summary.Alerts ?? []).Select(l => l.AlertNumber).Order());
-        foreach (var h in alerts)
+        Assert.Equal(alerts.Select(alert => alert.AlertNumber).Order(), (summary.Alerts ?? []).Select(l => l.AlertNumber).Order());
+        foreach (var alert in alerts)
         {
-            Assert.Contains($"；對外結果：{Core.Cases.Assessment.ResultLabels.Of(h.PairResult, h.Leaning)}（{EnumCodes.Code(h.PairResult)}）", h.Summary.Conclusion, StringComparison.Ordinal);
-            var line = summary.Alerts!.Single(l => l.AlertNumber == h.AlertNumber);
-            Assert.Equal((h.ProfileKey, h.PairResult, h.ReviewPriority, h.IdentityDecision), (line.ProfileKey, line.PairResult, line.ReviewPriority, line.IdentityDecision));
-            var hs = CaseViews.Alert(c.CaseId, 1, h);
-            Assert.Equal((h.Stage3Row, h.PairResult), (hs.Stage3Row, hs.PairResult));
-            Assert.Equal(h.WouldChangeIf, hs.WouldChangeIf ?? []);
-            Assert.All(hs.DecisiveEvidence ?? [], e => Assert.Contains(h.Support.Concat(h.Conflicts), s => (s.Group, s.Status, s.Strength, s.Detail) == (e.Group, e.Status, e.Strength, e.Detail)));
+            Assert.Contains($"；對外結果：{Core.Cases.Assessment.ResultLabels.Of(alert.PairResult, alert.Leaning)}（{EnumCodes.Code(alert.PairResult)}）", alert.Summary.Conclusion, StringComparison.Ordinal);
+            var line = summary.Alerts!.Single(l => l.AlertNumber == alert.AlertNumber);
+            Assert.Equal((alert.ProfileKey, alert.PairResult, alert.ReviewPriority, alert.IdentityDecision), (line.ProfileKey, line.PairResult, line.ReviewPriority, line.IdentityDecision));
+            var hs = CaseViews.Alert(c.CaseId, 1, alert);
+            Assert.Equal((alert.Stage3Row, alert.PairResult), (hs.Stage3Row, hs.PairResult));
+            Assert.Equal(alert.WouldChangeIf, hs.WouldChangeIf ?? []);
+            Assert.All(hs.DecisiveEvidence ?? [], e => Assert.Contains(alert.Support.Concat(alert.Conflicts), s => (s.Group, s.Status, s.Strength, s.Detail) == (e.Group, e.Status, e.Strength, e.Detail)));
         }
     }
 
@@ -55,7 +55,7 @@ public class CaseViewGoldenTests
         var summary = CaseViews.Summary(c, rev);
         var plain = new JsonSerializerOptions(AmlJson.Options) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
         var views = JsonSerializer.Serialize(summary, plain)
-            + string.Concat(rev.Explanation!.Alerts.Select(h => JsonSerializer.Serialize(CaseViews.Alert(c.CaseId, 1, h), plain)));
+            + string.Concat(rev.Explanation!.Alerts.Select(alert => JsonSerializer.Serialize(CaseViews.Alert(c.CaseId, 1, alert), plain)));
 
         var identifiers = Identifiers(rev);
         Assert.NotEmpty(identifiers);
@@ -65,7 +65,7 @@ public class CaseViewGoldenTests
 
     internal static List<string> Identifiers(AnalysisRecord rev)
     {
-        var shown = rev.Explanation!.Alerts.Select(h => h.ProfileName).OfType<string>().ToList();
+        var shown = rev.Explanation!.Alerts.Select(alert => alert.ProfileName).OfType<string>().ToList();
         return [.. Values(rev, Sensitivity.Identifier)
             .SelectMany(cell => Parts(cell).Where(v => v.Length >= (v.Any(ch => ch >= '㐀') ? 2 : 4)).Prepend(cell).Where(v => v.Length > 1))
             .Where(v => !shown.Any(n => n.Contains(v, StringComparison.Ordinal))).Distinct()];

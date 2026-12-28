@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.SharedKernel.Normalization.Addresses;
 
@@ -22,7 +23,7 @@ public static partial class TaiwanAddresses
 
     public static (string Normalized, string? Finding) Normalize(string raw)
     {
-        var s = WithArabicAddressNumerals(CjkText.HalfWidth(raw.Trim()));
+        var s = WithArabicAddressNumerals(TextFolding.HalfWidthDigits(raw.Trim()));
         var m = OldCounty().Match(s);
         if (!m.Success) return (s, null);
         return (s[..m.Index] + CurrentCityAndDistrict(m) + s[(m.Index + m.Length)..], Findings.HistoricalAdminDivision);
@@ -40,7 +41,7 @@ public static partial class TaiwanAddresses
     [GeneratedRegex("[〇零一二兩三四五六七八九十廿卅百]+(?=[段巷弄號樓鄰])")]
     private static partial Regex AddressNumeral();
 
-    public static bool IsPostalCodeOnly(string raw) => PostalCode().IsMatch(CjkText.HalfWidth(raw.Trim()));
+    public static bool IsPostalCodeOnly(string raw) => PostalCode().IsMatch(TextFolding.HalfWidthDigits(raw.Trim()));
 
     [GeneratedRegex("^\\d{3,6}$")]
     private static partial Regex PostalCode();

@@ -117,7 +117,7 @@ public sealed class LookupRetryTests : ServiceTestBase
         Assert.Equal(1, (await _cases.GetAsync(caseId, Ct))!.CurrentRevision);
 
         lookups.Platform.Failure = null;
-        Assert.Equal(1, await Batches(_clock).RerunAsync(run.BatchId, Ct));
+        Assert.Equal(1, await _jobs.RerunAsync(run.BatchId, _clock.GetUtcNow(), Ct));
         Assert.Equal((LookupRunStatus.Queued, null), ((await lookups.Store.GetAsync(run.LookupId, Ct))!.Status, (await lookups.Store.GetAsync(run.LookupId, Ct))!.Problem));
         await worker.RunOnceAsync(Ct);
 
@@ -125,13 +125,14 @@ public sealed class LookupRetryTests : ServiceTestBase
     }
 
     [Fact]
-    public async Task A_job_on_a_host_without_a_lookup_is_dead_lettered()
+    public async Task A_lookup_job_on_a_host_without_a_lookup_fails_its_run_as_JOB_NOT_ON_THIS_HOST()
     {
         var lookups = new LookupJobs(_db, _cases, _caseService, _clock);
         var run = await lookups.SubmitAsync(await CaseAsync(), Ct);
-        var unconfigured = new CaseLookupJob(lookups.Store, lookups.Documents, new(_cases, _caseService, new FakeCaseInputFiles(TxtCaseReader.ReadFiles)), new(), _clock);
 
-        Assert.Equal(new JobOutcome.DeadLetter(JobOutcome.JobNotOnThisHost), await unconfigured.RunAsync(LookupJobs.Attempt(run), Ct));
-        Assert.False(unconfigured.Configured);
+        Assert.Equal(1, await new JobDispatcher(_jobs, new BatchOptions(), _clock).RunOnceAsync(Ct));
+
+        var failed = (await lookups.Store.GetAsync(run.LookupId, Ct))!;
+        Assert.Equal((LookupRunStatus.Failed, "JOB_NOT_ON_THIS_HOST"), (failed.Status, failed.Problem));
     }
 }

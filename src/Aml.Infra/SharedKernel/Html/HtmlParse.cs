@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 using AngleSharp.Html.Dom;
 using AngleSharp.Html.Parser;
@@ -11,13 +10,11 @@ public static class HtmlParse
 
     public static readonly TimeSpan ParseBudget = TimeSpan.FromSeconds(5);
 
-    private static readonly TimeSpan CheckEvery = TimeSpan.FromMilliseconds(10);
-
     internal static IHtmlDocument Parse(Func<HtmlParser, CancellationToken, Task<IHtmlDocument>> parse)
     {
         using var stop = new CancellationTokenSource();
-        var spending = new Spending(stop);
-        var options = new HtmlParserOptions { OnToken = (_, _) => spending.Check() };
+        var spending = new ParseSpending(ParseBudget);
+        var options = new HtmlParserOptions { OnToken = (_, _) => { if (spending.IsOver()) stop.Cancel(); } };
         try
         {
             return parse(new HtmlParser(options), stop.Token).GetAwaiter().GetResult();
@@ -25,23 +22,6 @@ public static class HtmlParse
         catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
             throw new ParseBudgetException();
-        }
-    }
-
-    private sealed class Spending(CancellationTokenSource stop)
-    {
-        private int thread = Environment.CurrentManagedThreadId;
-        private TimeSpan mark = ThreadTime.Now, spent = TimeSpan.Zero;
-        private long asked = Stopwatch.GetTimestamp();
-
-        public void Check()
-        {
-            if (Stopwatch.GetElapsedTime(asked) < CheckEvery) return;
-            asked = Stopwatch.GetTimestamp();
-            var now = ThreadTime.Now;
-            if (Environment.CurrentManagedThreadId == thread) spent += now - mark;
-            (thread, mark) = (Environment.CurrentManagedThreadId, now);
-            if (spent > ParseBudget) stop.Cancel();
         }
     }
 

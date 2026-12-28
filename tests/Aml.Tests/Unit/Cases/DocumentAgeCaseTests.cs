@@ -45,8 +45,7 @@ public class DocumentAgeCaseTests
     [Fact]
     public void The_explanation_leads_with_the_hint_and_names_it_first_among_the_conflicts()
     {
-        var input = new CaseInput(Customer(Child), [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = PairInputs.Listed() },
-            new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [Item(Director)] }, []);
+        var input = ScreenedPair.Input(Customer(Child), PairInputs.Listed(), Item(Director));
         var a = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27));
         var h = Assert.Single(ExplanationBuilder.Build(input, a).Alerts);
         Assert.StartsWith("第 1 則附加新聞（報導日期 2017-05-09）稱名單人物為「董事」，當日客戶最多 10 歲；未自動判定，請覆核。相符：", h.Summary.AgreementsAndDifferences, StringComparison.Ordinal);
@@ -57,9 +56,7 @@ public class DocumentAgeCaseTests
     [Fact]
     public void A_pair_a_hard_conflict_decides_carries_no_hint()
     {
-        var item = Item("被告張文華（45歲）涉嫌詐欺。");
-        var input = new CaseInput(Customer(Child), [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = PairInputs.Listed() },
-            new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [item] }, []);
+        var input = ScreenedPair.Input(Customer(Child), PairInputs.Listed(), Item("被告張文華（45歲）涉嫌詐欺。"));
         var a = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27));
         var alert = Assert.Single(a.Alerts);
         Assert.Equal((IdentityDecision.NoMatch, ReasonCodes.StatedDobConflict), (alert.Identity.Decision, alert.Identity.HardConflict));
@@ -69,24 +66,13 @@ public class DocumentAgeCaseTests
         Assert.True(Hints(Decide(Child, Item("被告張文華涉嫌詐欺。"))));
     }
 
-    private static readonly DocumentId DocumentId = DocumentId.Parse("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
-
-    private static DocumentRecord Document(PartialDate on, PublicationSource source)
-    {
-        const string text = "〔本報記者／臺北報導〕被告張文華涉嫌詐欺，遭臺北地檢署提起公訴。";
-        return new DocumentRecord(DocumentId, "https://news.example.test/a/1", DocumentStatus.Read, new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero), null,
-            "https://news.example.test/a/1", "text/html", "詐欺案起訴", new DateTimeOffset(2026, 11, 20, 8, 0, 0, TimeSpan.Zero), "C0FFEE", text,
-            DocumentReadings.Read(new(DocumentId, text), null, []).Persons, [])
-        { PublishedOn = on, PublishedOnSource = source };
-    }
-
     [Theory]
     [InlineData(PublicationSource.Metadata, true)]
     [InlineData(PublicationSource.UpdateDate, false)]
     public void A_document_counts_by_its_publication_date_only(PublicationSource source, bool hinted)
     {
-        var input = new CaseInput(Customer(Child), [], new Dictionary<ProfileId, SourceProfile>(), new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), [],
-            Documents: [Document(On, source)]);
+        var document = NamedOnDocument.Document("〔本報記者／臺北報導〕被告張文華涉嫌詐欺，遭臺北地檢署提起公訴。") with { PublishedOn = On, PublishedOnSource = source };
+        var input = NamedOnDocument.Input(document, Customer(Child));
         var alert = Assert.Single(CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27)).Alerts);
         Assert.Equal((IdentityDecision.Review, hinted), (alert.Identity.Decision, Hints(alert.Identity)));
     }

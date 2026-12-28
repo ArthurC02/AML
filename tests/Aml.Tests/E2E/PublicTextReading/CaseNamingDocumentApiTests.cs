@@ -59,7 +59,7 @@ public sealed class CaseNamingDocumentApiTests(ApiHost api) : IClassFixture<ApiH
         Assert.Equal(("/api/v1/codes/DOCUMENT_NOT_READY", documentId, "PENDING"), ((string)notReady["type"]!, (string)notReady["errors"]![0]!["documentId"]!, (string)notReady["errors"]![0]!["status"]!));
         using var noFiles = new MultipartFormDataContent { { new StringContent("s-page"), "subjectRef" }, { new StringContent("e-no-files"), "triggerEventId" }, { new StringContent(documentId), "documentIds" } };
         using var withoutFiles = await client.PostAsync("/api/v1/cases", noFiles, Ct);
-        Assert.Equal((HttpStatusCode.Conflict, "/api/v1/codes/DOCUMENT_NOT_READY"),
+        Assert.Equal((HttpStatusCode.BadRequest, "/api/v1/codes/INVALID_REQUEST"),
             (withoutFiles.StatusCode, (string?)JsonNode.Parse(await withoutFiles.Content.ReadAsStringAsync(Ct))!["type"]));
     }
 

@@ -9,14 +9,14 @@ internal sealed class RedirectLinks(HttpClient http, Func<string, CancellationTo
 {
     public const string RedirectHost = "vertexaisearch.cloud.google.com";
 
-    public async Task<List<WebSearchResult>> ResultsAsync(List<(string? Link, string? Title, string? Snippet)> sources, CancellationToken ct)
+    public async Task<List<WebSearchResult>> ResultsAsync(List<(string? Link, string? Title)> sources, CancellationToken ct)
     {
         var resolved = new Dictionary<string, (string? Url, string? Unresolved)>(StringComparer.Ordinal);
         foreach (var link in sources.Select(s => s.Link).OfType<string>().Distinct(StringComparer.Ordinal))
             resolved[link] = await ResolveAsync(link, ct).ConfigureAwait(false);
         return [.. sources.Select((s, i) => s.Link is { } link
-            ? new WebSearchResult(i + 1, resolved[link].Url, s.Title, s.Snippet, resolved[link].Unresolved)
-            : new WebSearchResult(i + 1, null, s.Title, s.Snippet, null))];
+            ? new WebSearchResult(i + 1, resolved[link].Url, s.Title, resolved[link].Unresolved)
+            : new WebSearchResult(i + 1, null, s.Title))];
     }
 
     private async Task<(string? Url, string? Unresolved)> ResolveAsync(string link, CancellationToken ct)

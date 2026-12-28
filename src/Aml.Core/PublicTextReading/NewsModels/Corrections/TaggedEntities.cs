@@ -3,6 +3,7 @@ using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.Normalization.NameForms;
+using Aml.Core.SharedKernel.TextCleaning;
 using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.TaggedEntity;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Corrections;
@@ -77,7 +78,7 @@ internal static class TaggedEntities
         foreach (var n in people.Where(n => canonical[n] == n && NativeNameForms.AnonymisedSurname(n) is not null).ToList())
         {
             var full = people.Where(o => canonical[o] == o && NativeNameForms.AnonymisedSurname(o) is null && !BareRoles.ContainsKey(o)
-                && CjkText.IsCjk(o[0]) && NativeNameForms.Surname(o) == NativeNameForms.AnonymisedSurname(n) && MajorityRole(found, o) == MajorityRole(found, n)).ToList();
+                && TextCharacters.IsCjk(o[0]) && NativeNameForms.Surname(o) == NativeNameForms.AnonymisedSurname(n) && MajorityRole(found, o) == MajorityRole(found, n)).ToList();
             canonical[n] = full.Count == 1 ? full[0] : n;
         }
     }
@@ -105,35 +106,27 @@ internal static class TaggedEntities
     private static string Clean(string name, bool organisation)
     {
         name = name.Trim().Trim(Enclosing).Trim();
-        return organisation ? name : WithoutRoleWord(name);
+        var role = organisation ? null : Array.Find(RoleWords, r => name.Length - r.Length >= 2 && name.StartsWith(r, StringComparison.Ordinal));
+        return role is null ? name : name[role.Length..];
     }
-
-    private static string WithoutRoleWord(string name)
-    {
-        var i = 0;
-        while (i < RoleWords.Length && !LeadsName(RoleWords[i], name)) i++;
-        return i < RoleWords.Length ? name[RoleWords[i].Length..] : name;
-    }
-
-    private static bool LeadsName(string role, string name) => name.Length - role.Length >= 2 && name.StartsWith(role, StringComparison.Ordinal);
 
     private static readonly char[] Enclosing = ['「', '」', '『', '』', '“', '”', '"', '\'', '(', ')', '（', '）', '〈', '〉', '《', '》', '[', ']', '【', '】'];
     private static readonly Dictionary<string, string> BareRoles = new(StringComparer.Ordinal)
     {
-        ["被告"] = "PER-Suspect",
-        ["被告人"] = "PER-Suspect",
-        ["共同被告"] = "PER-Suspect",
-        ["同案被告"] = "PER-Suspect",
-        ["嫌犯"] = "PER-Suspect",
-        ["犯嫌"] = "PER-Suspect",
-        ["嫌疑人"] = "PER-Suspect",
-        ["上訴人"] = "PER-Suspect",
-        ["受刑人"] = "PER-Suspect",
-        ["抗告人"] = "PER-Suspect",
-        ["再抗告人"] = "PER-Suspect",
-        ["被上訴人"] = "PER-Suspect",
-        ["告訴人"] = "PER-Victim",
-        ["被害人"] = "PER-Victim",
+        ["被告"] = SuspectRole,
+        ["被告人"] = SuspectRole,
+        ["共同被告"] = SuspectRole,
+        ["同案被告"] = SuspectRole,
+        ["嫌犯"] = SuspectRole,
+        ["犯嫌"] = SuspectRole,
+        ["嫌疑人"] = SuspectRole,
+        ["上訴人"] = SuspectRole,
+        ["受刑人"] = SuspectRole,
+        ["抗告人"] = SuspectRole,
+        ["再抗告人"] = SuspectRole,
+        ["被上訴人"] = SuspectRole,
+        ["告訴人"] = VictimRole,
+        ["被害人"] = VictimRole,
     };
 
     private static readonly string[] RoleWords = ["共同被告", "被告人", "上訴人", "被害人", "告訴人", "嫌疑人", "被告", "嫌犯", "犯嫌", "證人"];
@@ -145,7 +138,7 @@ internal static class TaggedEntities
     }
 
     private static bool WellFormed(string n) =>
-        n.Length is >= 2 and <= 4 && n.All(CjkText.IsCjk) && Surnames.IsCommonSurname(n[0]);
+        n.Length is >= 2 and <= 4 && n.All(TextCharacters.IsCjk) && Surnames.IsCommonSurname(n[0]);
 
     internal static void TakeWrittenProfileName(string text, List<TaggedEntity> tagged, IReadOnlyList<string> profileNames)
     {

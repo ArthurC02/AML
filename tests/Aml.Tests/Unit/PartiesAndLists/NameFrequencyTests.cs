@@ -15,8 +15,17 @@ public class NameFrequencyTests
         Assert.Equal(1_239_880, Taiwan.Estimate("张文华", Gender.Male, DependenceFactor)!.SurnameHolders);
 
     [Fact]
+    public void A_reading_written_in_simplified_characters_is_looked_up_by_its_folded_key()
+    {
+        var unfolded = Taiwan with { Readings = _ => [("钟", "志伟")] };
+        var folded = Taiwan.Estimate("鐘志偉", Gender.Male, DependenceFactor)!;
+        Assert.True(folded is { SurnameListed: true, GivenListed: true });
+        Assert.Equal(folded with { Surname = "钟", Given = "志伟" }, unfolded.Estimate("钟志伟", Gender.Male, DependenceFactor));
+    }
+
+    [Fact]
     public void Rows_that_fold_to_one_key_add_up() =>
-        Assert.Equal((30, true, 2), NameTables.Parse(["SURNAME\t\t鍾\t10", "SURNAME\t\t鐘\t20"]).Holders(NameTables.Surname, NameTables.NoGender, NameTables.Key("钟")));
+        Assert.Equal((30, true, 2), NameTables.Parse(["SURNAME\t\t鍾\t10", "SURNAME\t\t鐘\t20"]).Holders(NameTable.Surname, gender: null, "鐘"));
 
     [Theory]
     [InlineData("阮", Gender.Male)]

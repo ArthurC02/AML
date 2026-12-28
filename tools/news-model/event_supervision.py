@@ -7,7 +7,7 @@ def entity_mask_draws(indexes, eligible=None):
     return [random.random() < 0.5 and (eligible is None or eligible[i]) for i in indexes]
 
 
-def _validate_unknown(row, case, index, case_heads, digest):  # noqa: PLR0913
+def _validate_unknown(row, case, index, case_heads, digest):
     names = row["unknown_heads"]
     if not isinstance(names, list) or not names or not all(isinstance(n, str) for n in names):
         raise ValueError("unknown_heads requires a nonempty array of label names")

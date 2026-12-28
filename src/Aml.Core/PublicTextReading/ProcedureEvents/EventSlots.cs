@@ -8,11 +8,12 @@ namespace Aml.Core.PublicTextReading.ProcedureEvents;
 
 internal sealed partial record EventSlots(string? Date, PartialDate? DateValue, string? Agency, string? Amount, string? Penalty, string? RequestedPenalty, bool Final)
 {
-    private const int MaxSlotText = 2000, MaxDates = 10;
+    public const int MaxText = 2000;
+    private const int MaxDates = 10;
 
     public static EventSlots Of(string text, PartialDate? published, int? latestYear)
     {
-        text = Head(text);
+        text = TextCharacters.Head(text, MaxText);
         var date = DatePattern().Matches(text).Take(MaxDates).FirstOrDefault(m => !IsTerm(text, m))?.Value;
         var sentenced = RequestedPenaltyPattern().Replace(text, m => TextSpacing.Blank(m.Length));
         var penalties = PenaltyPattern().Matches(sentenced).Take(5).Select(Years).Distinct(StringComparer.Ordinal).ToList();
@@ -21,8 +22,6 @@ internal sealed partial record EventSlots(string? Date, PartialDate? DateValue, 
             RequestedPenaltyPattern().Match(text) is { Success: true } r ? Years(r) : null,
             FinalPattern().IsMatch(text) && !NotFinalPattern().IsMatch(text));
     }
-
-    public static string Head(string s) => TextCharacters.Head(s, MaxSlotText);
 
     private static bool IsTerm(string text, Match m)
     {

@@ -1,4 +1,5 @@
 using Aml.Core.PartiesAndLists.Profiles;
+using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Services.Ports;
 
@@ -6,7 +7,7 @@ public interface IProfileExports
 {
     SourceProfile Read(string export);
 
-    string ExportText(string content);
+    ProfileKey? KeyIfReadable(string export);
 
-    bool IsUnreadable(Exception e);
+    string ExportText(string content);
 }

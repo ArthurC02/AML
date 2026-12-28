@@ -23,7 +23,7 @@ internal static partial class IdentifiersBeforeName
         else if ((m = AgeBefore().Match(run)).Success) found.Add(NewsIdentifierKind.Age, m.Groups["a"].Value);
         else if ((m = NationalityBefore().Match(run)).Success) found.Add(NewsIdentifierKind.Nationality, m.Value);
         else if ((m = PlaceBefore().Match(run)).Success) found.Add(NewsIdentifierKind.Residence, m.Groups["p"].Value);
-        else if ((m = OccupationBefore().Match(run)).Success) found.Add(NewsIdentifierKind.Occupation, m.Value);
+        else if ((m = OccupationBefore.Match(run)).Success) found.Add(NewsIdentifierKind.Occupation, m.Value);
         else return null;
         return run[..m.Index].TrimEnd(IdentifierWords.Possessive);
     }
@@ -50,7 +50,5 @@ internal static partial class IdentifiersBeforeName
     [GeneratedRegex($@"(?<p>(?:{IdentifierItem.Places})(?:市|縣)?(?:\p{{IsCJKUnifiedIdeographs}}{{1,3}}?[區鄉鎮])?)(?:籍)?$")]
     private static partial Regex PlaceBefore();
 
-    private static readonly Regex OccupationBeforePattern = new($"{IdentifierItem.OccupationAlternatives}$");
-
-    private static Regex OccupationBefore() => OccupationBeforePattern;
+    private static readonly Regex OccupationBefore = new($"{IdentifierItem.OccupationAlternatives}$");
 }

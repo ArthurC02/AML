@@ -6,14 +6,14 @@ using Aml.Core.SharedKernel.TextCleaning;
 internal sealed class FirstBatch(INewsModel inner) : INewsModel
 {
     public string Version => inner.Version;
-    public Func<string, string, bool>? EventInputFits => inner.EventInputFits;
+    public bool EventInputFits(string form, string sentence) => inner.EventInputFits(form, sentence);
     public IReadOnlyList<TaggedSpan> Tag(string text) => inner.Tag(text);
     internal List<Row>? Rows { get; private set; }
     internal sealed record Row(string Form, string Sentence, IReadOnlyDictionary<string, float> Scores);
 
-    public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs)
+    public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs)
     {
-        var answers = inner.Events(text, pairs);
+        var answers = inner.Events(pairs);
         if (answers.Count != pairs.Count) throw new InvalidDataException();
         Rows ??= pairs.Zip(answers, (q, scores) => new Row(q.Mention, q.Sentence, scores)).ToList();
         return answers;
@@ -122,7 +122,7 @@ internal sealed class MissTrace
             var candidates = sentences.Distinct().Select(s =>
             {
                 var asked = rows.Where(r => r.Sentence == s).ToList();
-                var complete = asked.Where(r => batch.EventInputFits?.Invoke(r.Form, r.Sentence) == true).ToList();
+                var complete = asked.Where(r => batch.EventInputFits(r.Form, r.Sentence)).ToList();
                 var score = complete.Select(Score).DefaultIfEmpty(0).Max();
                 var status = SupportOf(asked.Count, complete.Count, score);
                 return (Text: s, Status: status, Score: score);
@@ -166,9 +166,9 @@ internal sealed class MissTrace
             index.Locate("D D", "D") is not null || index.Locate("AB。C", "B。C") is not null ||
             index.Locate("AB", "") is not null || index.Locate("AB。C", "C") is not null) throw new InvalidDataException();
         var observed = new FirstBatch(new Example());
-        observed.Events("x", [("aa", "aa"), ("alias", "bb"), ("shared", "cc")]);
-        observed.Events("x", [("aa", "dd")]);
-        if (observed.Rows?.Count != 3 || observed.EventInputFits is null) throw new InvalidDataException();
+        observed.Events([("aa", "aa"), ("alias", "bb"), ("shared", "cc")]);
+        observed.Events([("aa", "dd")]);
+        if (observed.Rows?.Count != 3) throw new InvalidDataException();
         var trace = new MissTrace();
         var reading = new NewsModelReadout("", [
             new("aa", ["alias", "shared"], false, null, true, 1, [], []),
@@ -186,9 +186,9 @@ internal sealed class MissTrace
     private sealed class Example : INewsModel
     {
         public string Version => "fixture";
-        public Func<string, string, bool>? EventInputFits => (_, sentence) => sentence != "aa";
+        public bool EventInputFits(string form, string sentence) => sentence != "aa";
         public IReadOnlyList<TaggedSpan> Tag(string text) => [];
-        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs) =>
+        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs) =>
             pairs.Select(p => (IReadOnlyDictionary<string, float>)new Dictionary<string, float> { ["a"] = p.Sentence == "aa" ? .9f : .4f }).ToList();
     }
 }

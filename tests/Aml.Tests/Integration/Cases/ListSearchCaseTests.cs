@@ -15,9 +15,6 @@ namespace Aml.Tests.Integration.Cases;
 [Integration(typeof(CaseListSearch), typeof(CaseService))]
 public sealed class ListSearchCaseTests : ServiceTestBase
 {
-    private async Task ImportAsync(params (string Id, string Text)[] profiles) =>
-        Assert.Empty((await _listService.ImportAsync(profiles.ToDictionary(p => FileName(p.Id), p => p.Text), TestContext.Current.CancellationToken)).Rejected);
-
     private async Task<CaseRecord> CreateWithSearchAsync(Dictionary<string, string> files, string subjectRef)
     {
         var ct = TestContext.Current.CancellationToken;

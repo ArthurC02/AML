@@ -1,18 +1,11 @@
 using Aml.Core.Cases;
 using Aml.Core.Cases.Codes;
-using Aml.Infra.Cases.Txt;
 
 namespace Aml.Tests.Integration.Cases;
 
 [Integration(typeof(CodeCatalog))]
 public class CodeCatalogFileTests
 {
-    internal static void AssertKnown(CaseInput input, CaseAnalysis a)
-    {
-        var missing = EmittedCodes.Of(input, a).Where(c => CodeCatalog.Entries(c).Count == 0).ToList();
-        Assert.True(missing.Count == 0, "Not in CodeCatalog: " + string.Join(", ", missing));
-    }
-
     [Theory]
     [InlineData("GC-01")]
     [InlineData("GC-02")]
@@ -21,8 +14,8 @@ public class CodeCatalogFileTests
     [InlineData("GC-12")]
     public void Golden_case_codes_are_in_the_catalog(string gc)
     {
-        var input = TxtCaseReader.Read(GoldenCaseFiles.Folder(gc));
-        AssertKnown(input, CaseAnalyzer.Analyze(input, TestDates.AsOf));
+        var input = GoldenCaseFiles.Input(gc);
+        CodeCatalogAssert.AssertKnown(input, CaseAnalyzer.Analyze(input, TestDates.AsOf));
     }
 
     [Fact]

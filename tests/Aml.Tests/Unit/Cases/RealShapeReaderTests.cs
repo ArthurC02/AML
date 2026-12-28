@@ -35,15 +35,13 @@ public class RealShapeReaderTests
     }
 
     [Fact]
-    public void Alias_title_and_birth_place_are_read_and_a_dash_or_blank_is_none()
+    public void Alias_and_title_are_read_and_a_dash_or_blank_is_none()
     {
         var s = Subject(Customer(title: "董事"));
-        Assert.Equal(("董事", "臺北市", $"{Hant}|CHUNG YU LAN|LAN LAN"), (s.Title, s.BirthPlace, string.Join('|', s.Names)));
-        Assert.Equal(["LAN LAN"], s.Aliases);
+        Assert.Equal(("董事", $"{Hant}|CHUNG YU LAN|LAN LAN"), (s.Title, string.Join('|', s.Names)));
 
-        var none = Subject(Customer(alias: "-", birthPlace: "-"));
-        Assert.Empty(none.Aliases);
-        Assert.Equal((null, null, $"{Hant}|CHUNG YU LAN"), (none.Title, none.BirthPlace, string.Join('|', none.Names)));
+        var none = Subject(Customer(alias: "-"));
+        Assert.Equal((null, $"{Hant}|CHUNG YU LAN"), (none.Title, string.Join('|', none.Names)));
         Assert.Contains("PLACEHOLDER_DASH:客戶別名", none.Findings.Written());
         Assert.DoesNotContain(none.Findings.Written(), f => f.Contains("職稱", StringComparison.Ordinal));
     }

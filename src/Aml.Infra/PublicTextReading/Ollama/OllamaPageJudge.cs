@@ -24,29 +24,13 @@ public sealed class OllamaPageJudge(HttpClient http, string model, Action<string
 
     public async Task<PageJudgeAnswer?> JudgeAsync(string text, TimeSpan timeout, CancellationToken ct)
     {
-        string reply;
         try
         {
-            reply = await chat.PostAsync(Body(text), timeout, "The language model did not judge the page in time", ct).ConfigureAwait(false);
+            return Parse(await chat.PostAsync(Body(text), timeout, "The language model did not judge the page in time", ct).ConfigureAwait(false)) ?? throw new InvalidDataException();
         }
-        catch (Exception e) when ((e is TimeoutException or HttpRequestException or IOException) && !ct.IsCancellationRequested)
+        catch (Exception e) when (e is InvalidDataException || (e is TimeoutException or HttpRequestException or IOException && !ct.IsCancellationRequested))
         {
             failed?.Invoke(e.GetType().Name);
-            return null;
-        }
-        var answer = Readable(reply);
-        if (answer is null) failed?.Invoke(nameof(InvalidDataException));
-        return answer;
-    }
-
-    private static PageJudgeAnswer? Readable(string reply)
-    {
-        try
-        {
-            return Parse(reply);
-        }
-        catch (InvalidDataException)
-        {
             return null;
         }
     }

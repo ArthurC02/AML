@@ -64,7 +64,7 @@ public sealed class PlatformRoleSearchTests : PlatformRoleTestBase
     [InlineData(503, "application/problem+json", "SEARCH_UNAVAILABLE", null)]
     [InlineData(503, "application/problem+json", "PLATFORM_UNAVAILABLE", "The platform answered 503.")]
     [InlineData(500, "application/problem+json", "INTERNAL", "The platform answered 500.")]
-    [InlineData(200, "text/html", "", "Something other than the platform answered: the answer is not JSON.")]
+    [InlineData(200, "text/html", "", "Something other than the platform answered: the answer is not application/json.")]
     [InlineData(302, "text/html", "", "The platform refused the request with 302.")]
     [InlineData(400, "application/problem+json", "INVALID_REQUEST", "The platform refused the request with 400.")]
     [InlineData(401, "text/html", "", "The platform refused this host's identity with 401.")]

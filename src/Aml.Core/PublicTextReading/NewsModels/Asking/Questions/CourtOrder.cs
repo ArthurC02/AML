@@ -11,8 +11,8 @@ internal static class CourtOrder
     {
         var order = Heading(sentences);
         if (order < 0 && release)
-            return [.. Enumerable.Range(0, entities.Count).Where(i => entities[i].Role == "PER-Suspect" && entities[i].Forms.Any(f => sentences.Any(s => AsDefendant(s, f))))];
-        return [.. Enumerable.Range(0, entities.Count).Where(i => entities[i].Role == "PER-Suspect"
+            return [.. Enumerable.Range(0, entities.Count).Where(i => entities[i].IsSuspect && entities[i].Forms.Any(f => sentences.Any(s => AsDefendant(s, f))))];
+        return [.. Enumerable.Range(0, entities.Count).Where(i => entities[i].IsSuspect
             && sentences.Take(Math.Max(order, 0)).Any(s => entities[i].Forms.Any(f => s.Contains(f, StringComparison.Ordinal))))];
     }
 

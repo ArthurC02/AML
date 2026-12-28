@@ -21,7 +21,7 @@ public sealed class SearchesApiRetryTests(ApiHost api) : IClassFixture<ApiHost>
         public string Provider => "fake";
 
         public Task<WebSearchAnswer> SearchAsync(string query, int count, CancellationToken ct) =>
-            Task.FromResult(new WebSearchAnswer([new(1, "https://news.example.test/s/1", "標題", "摘要")]));
+            Task.FromResult(new WebSearchAnswer([new(1, "https://news.example.test/s/1", "標題")]));
     }
 
     private sealed class FailingCompletion(ISearchStore inner, Func<Task> hook) : ISearchStore
@@ -85,6 +85,7 @@ public sealed class SearchesApiRetryTests(ApiHost api) : IClassFixture<ApiHost>
         var stub = WebStub.Site(_ => WebStub.Html(article));
         return api.WithWebHostBuilder(b =>
         {
+            b.UseSetting("Search:Provider", "gemini").UseSetting("Search:Gemini:ApiKey", "test-key").UseSetting("Search:Gemini:Model", "test-model");
             b.UseSetting("Search:AllowedHosts:0", "news.example.test");
             b.UseSetting("Batch:RetryDelay", "00:00:00.010");
             b.ConfigureTestServices(s =>

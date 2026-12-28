@@ -1,6 +1,5 @@
 namespace Aml.MatchEval;
 
-// Invented character and reading pools of the retrieval069 experiment.
 internal sealed record NameCharacter(string Hant, string Hans, string Wg, string Py)
 {
     public string Ty => Tongyong(Py);

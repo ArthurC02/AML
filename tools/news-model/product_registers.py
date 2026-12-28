@@ -86,7 +86,7 @@ def get(url):
     return response[:-3]
 
 
-def _extract_value(row, index, key, role, aliases):  # noqa: PLR0913
+def _extract_value(row, index, key, role, aliases):
     value = row[index].strip()
     if not value or value in {"-", "--", "N/A"}:
         return 0

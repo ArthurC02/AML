@@ -78,9 +78,8 @@ public class NewsStatedCheckTests
     [InlineData("張文華（男）涉嫌詐欺。|張文華涉嫌詐欺。", null, Direction.Neutral, Exact, NewsGenderAgrees, "新聞所載性別 男")]
     public void A_stated_gender_against_the_customer(string texts, Gender? profileGender, Direction direction, ComparisonStatus status, string detail, string note)
     {
-        var p = Listed() with { Gender = profileGender };
-        Assert.All([NewsStatedCheck.CheckGender(Customer(), p, Items(texts)), IdentityDecisionPolicy.Decide(Customer(), p, Items(texts)).Evidence[EvidenceGroup.StatedGender]],
-            e => Assert.Equal((direction, status, Strength.None, detail, note), (e!.Direction, e.Status, e.Strength, e.Detail, e.Note)));
+        var e = IdentityDecisionPolicy.Decide(Customer(), Listed() with { Gender = profileGender }, Items(texts)).Evidence[EvidenceGroup.StatedGender];
+        Assert.Equal((direction, status, Strength.None, detail, note), (e.Direction, e.Status, e.Strength, e.Detail, e.Note));
     }
 
     [Theory]
@@ -93,16 +92,19 @@ public class NewsStatedCheckTests
     public void Without_exactly_one_gender_next_to_the_name_there_is_no_reading(string? texts)
     {
         var items = texts is null ? [] : Items(texts);
-        var r = IdentityDecisionPolicy.Decide(Customer(), Listed(), items);
-        Assert.Equal((false, false), (r.Evidence.ContainsKey(EvidenceGroup.StatedGender), r.Evidence.ContainsKey(EvidenceGroup.StatedBirthDate)));
-        Assert.Null(NewsStatedCheck.CheckGender(Customer(), Listed() with { Gender = null }, items));
+        Assert.All([Listed(), Listed() with { Gender = null }], p =>
+        {
+            var r = IdentityDecisionPolicy.Decide(Customer(), p, items);
+            Assert.Equal((false, false), (r.Evidence.ContainsKey(EvidenceGroup.StatedGender), r.Evidence.ContainsKey(EvidenceGroup.StatedBirthDate)));
+        });
     }
 
     [Theory]
     [InlineData(null)]
     [InlineData(Gender.Male)]
     public void Without_a_customer_gender_a_stated_one_is_no_reading(Gender? profileGender) =>
-        Assert.Null(NewsStatedCheck.CheckGender(Customer() with { Gender = null }, Listed() with { Gender = profileGender }, Items("張文華（女）涉嫌詐欺。")));
+        Assert.DoesNotContain(EvidenceGroup.StatedGender,
+            IdentityDecisionPolicy.Decide(Customer() with { Gender = null }, Listed() with { Gender = profileGender }, Items("張文華（女）涉嫌詐欺。")).Evidence.Keys);
 
     [Theory]
     [InlineData("張文華（男）涉嫌詐欺。", 3, ProbableMatch, false)]

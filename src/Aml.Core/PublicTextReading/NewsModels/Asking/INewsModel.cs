@@ -8,11 +8,11 @@ public interface INewsModel
 {
     string Version { get; }
 
-    Func<string, string, bool>? EventInputFits => null;
-
     IEventEvidenceModels? EventEvidence => null;
 
     IReadOnlyList<TaggedSpan> Tag(string text);
 
-    IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs);
+    bool EventInputFits(string form, string sentence);
+
+    IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs);
 }

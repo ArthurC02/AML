@@ -27,15 +27,15 @@ public sealed class GroundingSearchTests : IDisposable
     }
 
     private static GroundingSearch Search(DocumentStore store, params WebSearchResult[] results) =>
-        new(new Provider(results), new DocumentReceiver(store, new ManualTimeProvider(T0)), ["news.example.test"], new ManualTimeProvider(T0));
+        new(new Provider(results), store, ["news.example.test"], new ManualTimeProvider(T0));
 
     [Fact]
     public async Task The_kept_results_documents_alone_are_submitted_transient_and_nothing_of_the_query_is_stored()
     {
         var store = new DocumentStore(_db.Db);
 
-        var answer = await Search(store, new(1, Kept, "標題", "摘要"), new(2, "https://blog.example.org/x", null, null), new(3, Kept + "#top", null, null),
-            new(4, null, null, null, "UNREACHABLE"), new(5, "https://news.example.test/s/2", null, null), new(6, "https://news.example.test/s/3", null, null)).SearchAsync(Query, 5, Ct);
+        var answer = await Search(store, new(1, Kept, "標題"), new(2, "https://blog.example.org/x", null), new(3, Kept + "#top", null),
+            new(4, null, null, "UNREACHABLE"), new(5, "https://news.example.test/s/2", null), new(6, "https://news.example.test/s/3", null)).SearchAsync(Query, 5, Ct);
 
         Assert.Equal([SearchResultOutcome.Allowed, SearchResultOutcome.NotAllowed, SearchResultOutcome.DuplicateUrl, SearchResultOutcome.LinkUnresolved, SearchResultOutcome.Allowed], answer.Results.Select(r => r.Outcome));
         Assert.Equal(("news.example.test", "<div></div>"), (Assert.Single(answer.AllowedHosts), answer.SearchSuggestions));
@@ -52,7 +52,7 @@ public sealed class GroundingSearchTests : IDisposable
         var store = new DocumentStore(_db.Db);
         await new DocumentReceiver(store, new ManualTimeProvider(T0)).SubmitAsync([Kept], Ct);
 
-        var answer = await Search(store, new WebSearchResult(1, Kept, null, null)).SearchAsync(Query, 10, Ct);
+        var answer = await Search(store, new WebSearchResult(1, Kept, null)).SearchAsync(Query, 10, Ct);
 
         Assert.Equal(DocumentId.Of(Kept), Assert.Single(answer.Results).DocumentId);
         await using var c = await _db.Db.OpenAsync(Ct);

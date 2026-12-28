@@ -28,13 +28,12 @@ public sealed class PlatformRequestIds(Action<string, string> sending) : Delegat
     {
         var at = path.LastIndexOf("/v1/", StringComparison.Ordinal);
         var rest = at < 0 ? "" : path[(at + "/v1/".Length)..];
-        var document = rest.StartsWith("documents/", StringComparison.Ordinal) && rest != "documents/lookup";
         return (method.Method, rest) switch
         {
             ("POST", "readings") => "readText",
             ("POST", "documents") => "readUrls",
             ("POST", "documents/lookup") => "getDocuments",
-            ("GET", _) when document => "getDocument",
+            ("GET", not "documents/lookup") when rest.StartsWith("documents/", StringComparison.Ordinal) => "getDocument",
             ("POST", "searches") => "searchWeb",
             ("POST", "lookups") => "lookupPersons",
             _ => "other",

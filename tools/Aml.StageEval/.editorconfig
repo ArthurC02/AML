@@ -2,9 +2,3 @@
 csharp_style_namespace_declarations = file_scoped
 dotnet_diagnostic.S104.severity = error
 dotnet_diagnostic.S138.severity = error
-
-[{FreshPool.cs,Program.cs}]
-dotnet_diagnostic.S104.severity = none
-dotnet_diagnostic.S138.severity = none
-dotnet_diagnostic.S3358.severity = none
-dotnet_diagnostic.S1172.severity = none

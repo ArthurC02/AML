@@ -18,12 +18,12 @@ internal sealed class ReadingTier(TermPostings readings, AliasProfiles aliasProf
     }
 
     private static bool Confirms(string name, Alias alias) =>
-        (alias.Cjk && NameTerms.IsCjk(NameTerms.Key(name))) || ComparisonAccepts(name, alias.Name);
+        (alias.Cjk && NameTerms.IsCjk(NameComparison.NameKey(name, foldVariants: true))) || ComparisonAccepts(name, alias.Name);
 
     private static bool ComparisonAccepts(string name, string alias) => NameComparison.CompareNames([name], [alias]) switch
     {
         (ComparisonStatus.Exact, _) => true,
-        (ComparisonStatus.Partial, NameComparison.NotComparableCrossScript or Findings.RomanizationVariant) => true,
+        (ComparisonStatus.Partial, EvidenceDetails.NotComparableCrossScript or Findings.RomanizationVariant) => true,
         _ => false,
     };
 }

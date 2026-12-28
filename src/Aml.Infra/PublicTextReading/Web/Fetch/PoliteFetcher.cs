@@ -15,7 +15,6 @@ public sealed class PoliteFetcher : IDisposable
 
     public const int MaxHosts = 1024;
 
-    private readonly Func<string, CancellationToken, Task<IPAddress[]>> _resolve;
     private readonly Sites _sites;
     private readonly SiteRequests _requests;
     private readonly SiteRobots _robots;
@@ -24,7 +23,6 @@ public sealed class PoliteFetcher : IDisposable
     public PoliteFetcher(string agent, TimeSpan delay, Func<string, CancellationToken, Task<IPAddress[]>> resolve, HttpMessageHandler? handler = null,
         TimeProvider? clock = null, ISiteTurns? turns = null)
     {
-        _resolve = resolve;
         _sites = new Sites(delay, clock ?? TimeProvider.System, turns);
         _requests = new SiteRequests(agent, handler ?? UrlGuard.Handler(resolve), _sites);
         _robots = new SiteRobots(_sites, _requests, resolve);
@@ -53,15 +51,16 @@ public sealed class PoliteFetcher : IDisposable
     private async Task<FetchResult> FollowAsync(Uri url, CancellationToken ct)
     {
         FetchResult? result = null;
-        for (var hop = 0; hop <= Replies.MaxRedirects && result is null; hop++) (result, url) = await HopAsync(url, ct).ConfigureAwait(false);
+        for (var hop = 0; hop <= Replies.MaxRedirects && result is null; hop++)
+        {
+            var (robots, problem) = await _robots.RobotsOf(url, ct).ConfigureAwait(false);
+            (result, url) = robots is null ? (Problem(problem!), url) : await HopAsync(url, robots, ct).ConfigureAwait(false);
+        }
         return result ?? Problem(DocumentProblems.TooManyRedirects);
     }
 
-    private async Task<(FetchResult? Result, Uri Next)> HopAsync(Uri url, CancellationToken ct)
+    private async Task<(FetchResult? Result, Uri Next)> HopAsync(Uri url, Robots robots, CancellationToken ct)
     {
-        if (await UrlGuard.RefusalAsync(url, _resolve, ct).ConfigureAwait(false) is { } refused) return (Problem(refused), url);
-        var (robots, robotsProblem) = await _robots.RobotsOf(url, ct).ConfigureAwait(false);
-        if (robots is null) return (Problem(robotsProblem!), url);
         if (!robots.Allows(url.PathAndQuery)) return (Problem(DocumentProblems.RobotsDisallowed), url);
         using var site = await _sites.EnterAsync(url.Authority, robotsGate: false, ct).ConfigureAwait(false);
         if (!await _sites.WaitTurnAsync(site.Site, robots, ct).ConfigureAwait(false)) return (Problem(DocumentProblems.Unreachable), url);

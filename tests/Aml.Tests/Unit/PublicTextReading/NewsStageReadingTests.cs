@@ -13,19 +13,9 @@ public class NewsStageReadingTests
     private const string Convicts = "臺北地方法院今天依業務侵占罪判處張文華有期徒刑一年。";
     private static readonly string[] Names = ["張文華"];
 
-    private sealed class Model(string name, Func<string, LegalStage?> stage) : IStageReader
-    {
-        public int Calls { get; private set; }
-        public string Name => name;
-        public StageAnswer? Read(string text, IReadOnlyList<string> names)
-        {
-            Calls++;
-            return stage(text) is { } s ? new(s) : null;
-        }
-    }
-
-    private static Model Classifier(Func<string, LegalStage?> stage) => new(StageReaderNames.Classifier, stage);
-    private static Model Llm(Func<string, LegalStage?> stage) => new(StageReaderNames.LanguageModel, stage);
+    private static FakeStageReader Classifier(Func<string, LegalStage?> stage) => Model(StageReaderNames.Classifier, stage);
+    private static FakeStageReader Llm(Func<string, LegalStage?> stage) => Model(StageReaderNames.LanguageModel, stage);
+    private static FakeStageReader Model(string name, Func<string, LegalStage?> stage) => new(name, text => stage(text) is { } s ? new StageAnswer(s) : null);
 
     private static LegalStage? AsRules(string text) => text.Contains("判處", StringComparison.Ordinal) ? Convicted : Indicted;
 
@@ -64,14 +54,6 @@ public class NewsStageReadingTests
             [("rules", Indicted, 1), ("classifier", Indicted, 1), ("llm", Indicted, 1), ("rules", Convicted, 2), ("classifier", Convicted, 2), ("llm", Convicted, 2)],
             Readers(r));
         Assert.Equal(new AmlRelevanceStated(false, true, false), r.Relevance);
-    }
-
-    [Fact]
-    public void No_text_is_no_reading_and_asks_no_model()
-    {
-        var classifier = Classifier(_ => Indicted);
-        Assert.Null(NewsStageReading.Read([], Names, [classifier, Llm(_ => Indicted)]));
-        Assert.Equal(0, classifier.Calls);
     }
 
     [Fact]

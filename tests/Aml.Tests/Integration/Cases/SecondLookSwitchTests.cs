@@ -3,6 +3,7 @@ using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.PublicTextReading.Stages.Vote;
 using Aml.Infra.PublicTextReading.Onnx.StageModels;
 using Aml.Services.Cases;
+using Aml.Services.Ports;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -82,7 +83,7 @@ public sealed class SecondLookSwitchTests
         using var classifier = Assert.Single(services.GetServices<IStageReader>().OfType<OnnxStageClassifier>());
         var service = services.GetRequiredService<CaseService>();
         var c = await service.CreateAsync("second-look-off", new TriggerEventId("analyze"), Input(Indicts), ct);
-        var condition = Assert.Single(Assert.Single((await services.GetRequiredService<StoredCases>().GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Alerts).Conditions);
+        var condition = Assert.Single(Assert.Single((await services.GetRequiredService<ICaseStore>().GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Alerts).Conditions);
 
         Assert.Equal((Unknown, StageBasis.VoteMajority), (condition.LegalStage, condition.LegalStageBasis));
         Assert.Equal([StageVote.ReadersDisagree], condition.ReasonCodes);

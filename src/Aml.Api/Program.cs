@@ -20,7 +20,6 @@ builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o => 
 
 builder.Services.AddDatabase(builder.Configuration, "aml.db");
 var batchOptions = builder.Configuration.ReadBatchOptions();
-batchOptions.Validate();
 builder.Services.AddSingleton(NameFrequencyConfiguration.Read(builder.Configuration));
 builder.Services.AddSingleton(MatchWeightConfiguration.Read(builder.Configuration));
 if (!builder.Services.AddPlatformReadings(builder.Configuration, batchOptions))

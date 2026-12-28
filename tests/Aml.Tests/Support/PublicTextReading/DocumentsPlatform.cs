@@ -16,7 +16,7 @@ internal sealed record DocumentsPlatform(WebStub Pages, TimeProvider Clock)
 {
     internal static readonly DateTimeOffset T0 = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
 
-    public IStageReader Reader { get; init; } = new FixedStageReader(StageReaderNames.Classifier, LegalStage.Indicted);
+    public IStageReader Reader { get; init; } = new FakeStageReader(StageReaderNames.Classifier, LegalStage.Indicted);
     public string LogLevel { get; init; } = "Warning";
     public ILoggerProvider? Log { get; init; }
     public Action<IServiceCollection>? Services { get; init; }
@@ -134,23 +134,23 @@ internal sealed class SlowPagePlatform : IAsyncDisposable
 
 internal sealed class ObservedDocumentStore : IDocumentStore
 {
-    private int _polls;
+    private int _reads;
     public DocumentStore Inner { get; set; } = null!;
-    public int Polls => Volatile.Read(ref _polls);
-    public CancellationToken LastPoll { get; private set; }
+    public int Reads => Volatile.Read(ref _reads);
+    public CancellationToken LastRead { get; private set; }
     public bool Fail { get; set; }
 
-    public Task<IReadOnlyList<DocumentReceipt>> GetReceiptsAsync(IReadOnlyList<DocumentId> documentIds, CancellationToken ct)
+    public Task<IReadOnlyList<DocumentUnderJob>> GetAllAsync(IReadOnlyList<DocumentId> documentIds, CancellationToken ct)
     {
-        LastPoll = ct;
-        Interlocked.Increment(ref _polls);
-        return Fail ? throw new InvalidOperationException("The store failed.") : Inner.GetReceiptsAsync(documentIds, ct);
+        LastRead = ct;
+        Interlocked.Increment(ref _reads);
+        return Fail ? throw new InvalidOperationException("The store failed.") : Inner.GetAllAsync(documentIds, ct);
     }
 
     public Task<DocumentUnderJob?> GetAsync(DocumentId documentId, CancellationToken ct) => Inner.GetAsync(documentId, ct);
-    public Task<IReadOnlyList<DocumentUnderJob>> GetAllAsync(IReadOnlyList<DocumentId> documentIds, CancellationToken ct) => Inner.GetAllAsync(documentIds, ct);
-    public Task<IReadOnlyList<StoredDocument>> SubmittedAsync(IReadOnlyList<DocumentId> documentIds, bool transient, TransientPeriod period, CancellationToken ct) =>
-        Inner.SubmittedAsync(documentIds, transient, period, ct);
+    public Task<IReadOnlyList<StoredDocument>> SubmittedAsync(IReadOnlyList<DocumentId> documentIds, bool transient, DateTimeOffset now, CancellationToken ct) =>
+        Inner.SubmittedAsync(documentIds, transient, now, ct);
+    public Task<int> RemoveExpiredAsync(DateTimeOffset requestedBefore, CancellationToken ct) => Inner.RemoveExpiredAsync(requestedBefore, ct);
     public Task<IReadOnlyList<DocumentReceipt>> QueueAsync(IReadOnlyList<(DocumentReceipt Document, NewJob Job)> documents, bool transient, CancellationToken ct) => Inner.QueueAsync(documents, transient, ct);
     public Task<bool> SaveAsync(DocumentUnderJob stored, CancellationToken ct) => Inner.SaveAsync(stored, ct);
     public Task<int> QueueStrandedAsync(DateTimeOffset before, Func<DocumentReceipt, NewJob> job, CancellationToken ct) => Inner.QueueStrandedAsync(before, job, ct);

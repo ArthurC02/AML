@@ -71,14 +71,11 @@ resource "google_bigquery_table" "document" {
 
   schema = jsonencode([
     { name = "document_key", type = "STRING", mode = "REQUIRED" },
-    { name = "kind", type = "STRING", mode = "NULLABLE" },
     { name = "url", type = "STRING", mode = "NULLABLE" },
     { name = "final_url", type = "STRING", mode = "NULLABLE" },
-    { name = "publisher", type = "STRING", mode = "NULLABLE" },
     { name = "title", type = "STRING", mode = "NULLABLE" },
     { name = "fetched_at", type = "TIMESTAMP", mode = "REQUIRED" },
     { name = "content_hash", type = "STRING", mode = "NULLABLE" },
-    { name = "text_uri", type = "STRING", mode = "NULLABLE" },
     { name = "published_on", type = "STRING", mode = "NULLABLE" },
     { name = "published_on_precision", type = "STRING", mode = "NULLABLE" },
     { name = "published_on_source", type = "STRING", mode = "NULLABLE" },
@@ -108,20 +105,7 @@ resource "google_bigquery_table" "extraction" {
     { name = "document_key", type = "STRING", mode = "REQUIRED" },
     { name = "content_hash", type = "STRING", mode = "REQUIRED" },
     { name = "schema_version", type = "INTEGER", mode = "REQUIRED" },
-    { name = "pipeline_version", type = "STRING", mode = "NULLABLE" },
-    { name = "rules_version", type = "STRING", mode = "NULLABLE" },
-    {
-      name = "models"
-      type = "RECORD"
-      mode = "REPEATED"
-      fields = [
-        { name = "name", type = "STRING", mode = "NULLABLE" },
-        { name = "version", type = "STRING", mode = "NULLABLE" },
-      ]
-    },
-    { name = "prompt_hash", type = "STRING", mode = "NULLABLE" },
     { name = "read_at", type = "TIMESTAMP", mode = "REQUIRED" },
-    { name = "findings", type = "STRING", mode = "REPEATED" },
   ])
 }
 
@@ -148,7 +132,6 @@ resource "google_bigquery_table" "person" {
     { name = "person_n", type = "INTEGER", mode = "REQUIRED" },
     { name = "name", type = "STRING", mode = "REQUIRED" },
     { name = "forms", type = "STRING", mode = "REPEATED" },
-    { name = "masked", type = "BOOLEAN", mode = "NULLABLE" },
     { name = "roles", type = "STRING", mode = "REPEATED" },
     { name = "party", type = "STRING", mode = "NULLABLE" },
     { name = "read_by", type = "STRING", mode = "REQUIRED" },
@@ -193,7 +176,6 @@ resource "google_bigquery_table" "person" {
       mode = "REPEATED"
       fields = [
         { name = "field", type = "STRING", mode = "NULLABLE" },
-        { name = "quote", type = "STRING", mode = "NULLABLE" },
         { name = "offset", type = "INTEGER", mode = "NULLABLE" },
         { name = "length", type = "INTEGER", mode = "NULLABLE" },
       ]
@@ -225,8 +207,6 @@ resource "google_bigquery_table" "event" {
     { name = "person_n", type = "INTEGER", mode = "NULLABLE" },
     { name = "step", type = "STRING", mode = "REQUIRED" },
     { name = "offence_category", type = "STRING", mode = "REPEATED" },
-    { name = "court", type = "STRING", mode = "NULLABLE" },
-    { name = "case_number", type = "STRING", mode = "NULLABLE" },
     {
       name = "dates"
       type = "RECORD"
@@ -240,7 +220,6 @@ resource "google_bigquery_table" "event" {
     { name = "certainty", type = "STRING", mode = "REQUIRED" },
     { name = "quote", type = "STRING", mode = "REQUIRED" },
     { name = "offset", type = "INTEGER", mode = "NULLABLE" },
-    { name = "length", type = "INTEGER", mode = "NULLABLE" },
   ])
 }
 

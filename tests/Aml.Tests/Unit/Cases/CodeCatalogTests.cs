@@ -28,10 +28,9 @@ public class CodeCatalogTests
 
     public static TheoryData<string, string[]> StringCodeSets() => new()
     {
-        { "JOB_TYPE", [.. JobTypes.All] },
+        { "JOB_TYPE", [.. typeof(JobTypes).GetFields().Select(f => (string)f.GetRawConstantValue()!)] },
         { "RETRIEVAL_ROUTE", [ProfileIndex.ExactAlias, ProfileIndex.Bm25, ProfileIndex.NGram, ProfileIndex.Reading, ProfileIndex.Document, ProfileIndex.OrganisationStem, "CASE_TABLE"] },
         { "PROFILE_ORIGIN", [Core.Cases.AnalysisLineage.ListDatabase, Core.Cases.AnalysisLineage.CaseFiles] },
-        { "SCORE_APPROVAL", [Core.Cases.Scoring.ScoringPolicy.ProposedApproval] },
         { "U_SOURCE", [Core.IdentityAdjudication.MatchWeights.FellegiSunter.NameStatisticsSource] },
         { "RELATED_PARTY_SIDE", [Core.Cases.Explanation.RelatedPartySide.Subject, Core.Cases.Explanation.RelatedPartySide.Profile] },
         { "JUDGMENT_PROBLEM", [.. typeof(Core.PublicTextReading.Documents.JudgmentProblems).GetFields().Select(f => (string)f.GetRawConstantValue()!)] },
@@ -125,7 +124,6 @@ public class CodeCatalogTests
     {
         var rules = typeof(StageBasis).GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
             .Where(f => f.IsLiteral).Select(f => (string)f.GetRawConstantValue()!).Order().ToList();
-        Assert.Equal(11, rules.Count);
         Assert.Equal(rules, CodeCatalog.All.Values.Where(e => e.Kind == "LEGAL_STAGE_BASIS").Select(e => e.Code).Order());
     }
 

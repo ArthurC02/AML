@@ -64,7 +64,8 @@ public static class LookupsEndpoints
         try
         {
             await lookup.ReadyAsync(ct);
-            return await AnswerAsync(lookup, clock, http, ct);
+            var (request, refused) = await PersonsAsync(http, clock.GetUtcNow().Year, ct);
+            return refused is not null ? refused : TypedResults.Ok(LookupPersonsResponse.Of(await lookup.FindAsync(Sought(request!), ct)));
         }
         catch (PersonIndexUnavailableException)
         {
@@ -73,16 +74,15 @@ public static class LookupsEndpoints
         }
     }
 
-    private static async Task<Results<Ok<LookupPersonsResponse>, ProblemHttpResult>> AnswerAsync(PersonLookup lookup, TimeProvider clock, HttpRequest http, CancellationToken ct)
+    private static async Task<(LookupPersonsRequest? Request, ProblemHttpResult? Refused)> PersonsAsync(HttpRequest http, int thisYear, CancellationToken ct)
     {
         var (request, refused) = await ReadAsync<LookupPersonsRequest>(http, Fix, ct);
-        if (refused is not null) return refused;
-        if (Errors(request, clock.GetUtcNow().Year) is { Count: > 0 } errors)
-            return ProblemResponses.Invalid("The request cannot be looked up.", Fix, [.. errors]);
-        if (request!.SubjectKind == LookupPersonsRequest.LegalPerson)
-            return new CodedProblem(StatusCodes.Status422UnprocessableEntity, PersonLookupCodes.KindNotSupported, "Legal persons are not looked up yet; nothing was searched.",
+        if (refused is null && Errors(request, thisYear) is { Count: > 0 } errors)
+            refused = ProblemResponses.Invalid("The request cannot be looked up.", Fix, [.. errors]);
+        if (refused is null && request!.SubjectKind == LookupPersonsRequest.LegalPerson)
+            refused = new CodedProblem(StatusCodes.Status422UnprocessableEntity, PersonLookupCodes.KindNotSupported, "Legal persons are not looked up yet; nothing was searched.",
                 "Do not send a legal person: they are not looked up yet, and this is not an answer that nothing was found.").With(new { parameter = "subjectKind", problem = PersonLookupCodes.KindNotSupported });
-        return TypedResults.Ok(LookupPersonsResponse.Of(await lookup.FindAsync(Sought(request), ct)));
+        return (request, refused);
     }
 
     private static PersonsSought Sought(LookupPersonsRequest request) => new([.. request.NameForms!.Select(f => f!)], request.BirthYear,
@@ -101,10 +101,13 @@ public static class LookupsEndpoints
     private static List<object> Errors(LookupPersonsRequest? request, int thisYear)
     {
         var forms = request?.NameForms ?? [];
-        List<object> errors = [.. Listed("nameForms", CountProblem(forms.Count, LookupPersonsRequest.MaxNameForms), forms.Select(Broken))];
-        if (Kind(request?.SubjectKind) is { } kind) errors.Add(new { parameter = "subjectKind", problem = kind });
+        var kindIsKnown = request?.SubjectKind is LookupPersonsRequest.NaturalPerson or LookupPersonsRequest.LegalPerson;
+        List<object> errors = [.. Listed("nameForms", CountProblem(forms.Count, LookupPersonsRequest.MaxNameForms),
+            forms.Select(form => Problem(form, form?.Length <= LookupPersonsRequest.MaxNameFormLength, "SIZE")))];
+        if (Problem(request?.SubjectKind, kindIsKnown, "MALFORMED") is { } kind) errors.Add(new { parameter = "subjectKind", problem = kind });
         if (request?.BirthYear is { } year && (year < LookupPersonsRequest.EarliestBirthYear || year > thisYear)) errors.Add(new { parameter = "birthYear", problem = "RANGE" });
-        if (request?.Sources is { } sources) errors.AddRange(Listed("sources", CountProblem(sources.Count, LookupPersonsRequest.MaxSources), sources.Select(BrokenSource)));
+        if (request?.Sources is { } sources)
+            errors.AddRange(Listed("sources", CountProblem(sources.Count, LookupPersonsRequest.MaxSources), sources.Select(s => Problem(s, Source(s) is not null, "MALFORMED"))));
         if (request?.PageSize is < 1 or > LookupPersonsRequest.MaxPageSize) errors.Add(new { parameter = "pageSize", problem = "RANGE" });
         if (request?.PageToken is { } token && Position(token) is null) errors.Add(new { parameter = "pageToken", problem = "MALFORMED" });
         return errors;
@@ -116,21 +119,9 @@ public static class LookupsEndpoints
         return problems.Select((problem, i) => new { parameter = $"{parameter}[{i}]", problem }).Where(e => e.problem is not null);
     }
 
-    private static string? BrokenSource(string? source)
+    private static string? Problem(string? text, bool holds, string otherwise)
     {
-        if (string.IsNullOrWhiteSpace(source)) return "MISSING";
-        return Source(source) is null ? "MALFORMED" : null;
-    }
-
-    private static string? Kind(string? kind)
-    {
-        if (string.IsNullOrWhiteSpace(kind)) return "MISSING";
-        return kind is LookupPersonsRequest.NaturalPerson or LookupPersonsRequest.LegalPerson ? null : "MALFORMED";
-    }
-
-    private static string? Broken(string? form)
-    {
-        if (string.IsNullOrWhiteSpace(form)) return "MISSING";
-        return form.Length > LookupPersonsRequest.MaxNameFormLength ? "SIZE" : null;
+        if (string.IsNullOrWhiteSpace(text)) return "MISSING";
+        return holds ? null : otherwise;
     }
 }

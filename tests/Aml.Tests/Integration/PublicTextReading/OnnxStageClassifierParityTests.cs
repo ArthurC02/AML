@@ -8,7 +8,7 @@ namespace Aml.Tests.Integration.PublicTextReading;
 public class OnnxStageClassifierParityTests
 {
     [Fact]
-    public void The_classifier_gives_its_training_predictions_on_the_dev_rows()
+    public async Task The_classifier_gives_its_training_predictions_on_the_dev_rows()
     {
         var (model, rows, predictions) = (Environment.GetEnvironmentVariable("AML_STAGE_MODEL"), Environment.GetEnvironmentVariable("AML_STAGE_PARITY_ROWS"),
             Environment.GetEnvironmentVariable("AML_STAGE_PARITY_PRED"));
@@ -22,6 +22,6 @@ public class OnnxStageClassifierParityTests
 
         TestContext.Current.SendDiagnosticMessage($"same label {same} of {pairs.Count}");
         Assert.True(pairs.Count > 0 && same >= 0.99 * pairs.Count, $"same label {same} of {pairs.Count}");
-        Assert.NotNull(classifier.Read("臺北地檢署今日依詐欺罪嫌起訴張文華。", ["張文華"]));
+        Assert.NotNull(await classifier.ReadAsync("臺北地檢署今日依詐欺罪嫌起訴張文華。", ["張文華"], TimeSpan.MaxValue, TestContext.Current.CancellationToken));
     }
 }

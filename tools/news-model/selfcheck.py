@@ -24,7 +24,7 @@ build_job.main()
 """
 
 
-def _run_builder(scratch, start, ref, name, options=()):  # noqa: PLR0913
+def _run_builder(scratch, start, ref, name, options=()):
     env = {**os.environ, "AML_COLAB_HOME": scratch, "AML_TRAIN": scratch}
     cmd = [
         sys.executable,
@@ -44,7 +44,7 @@ def _run_builder(scratch, start, ref, name, options=()):  # noqa: PLR0913
     return subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
 
 
-def _check_built(root, name, digest, different):  # noqa: PLR0913
+def _check_built(root, name, digest, different):
     manifest = json.loads((root / ("job" + name) / "job.json").read_bytes())
     assert manifest["sha256"]["data/ev-dev.jsonl"] == digest and manifest["dev_rows_differ_from_reference"] is different
 
@@ -213,7 +213,8 @@ def check_shared_and_builder():
     for sentence, group in [("警方將王大明等2人移送偵辦。", True), ("警方將王大明移送偵辦。", False)]:
         direct = {"mention": forms["P1"], "span": (0, len(sentence)), "labels": {"Referral"}}
         rows = {("P1", 0): direct}
-        prep.add_whole_questions(rows, forms, forms, 0, len(sentence), sentence, True)
+        scanner = prep.EventScanner({}, set(forms), list(forms), forms, rows)
+        scanner.add_whole_questions(0, len(sentence), sentence, True)
         assert rows[("P1", 0)] is direct and set(rows) == {("P1", 0), ("P2", 0)}
         assert (
             rows[("P2", 0)]["mention"] == forms["P2"]

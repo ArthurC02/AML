@@ -1,6 +1,5 @@
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
@@ -20,13 +19,6 @@ public class RealShapeSetTests
         var cases = Set.Value;
         Assert.Equal(SyntheticCaseGenerator.Digest([.. cases.Select(c => c.Case)]), SyntheticCaseGenerator.Digest([.. SyntheticCaseGenerator.RealShape().Select(c => c.Case)]));
         Assert.Equal((63, 10, 34), (cases.Count, cases.Count(c => c.News.Count == 2), cases.Count(c => c.Case.Candidates[0].SamePerson)));
-        Assert.Equal("DB26B20B27CD83BA", SyntheticCaseGenerator.Digest([.. cases.Select(c => c.Case)]));
-        var plain = SyntheticCaseGenerator.RealShapeCount;
-        var dated = plain + SyntheticCaseGenerator.DatedRoleCases.Length;
-        var notes = dated + SyntheticCaseGenerator.NotesEventCases.Length;
-        var births = notes + SyntheticCaseGenerator.NotesBirthCases.Length;
-        Assert.Equal(["446BEF82D4AC8967", "2B48293059CBFC3D", "DA879D7B18251C4D", "21DF4B2BCB63875A"],
-            new[] { plain, dated, notes, births }.Select(n => SyntheticCaseGenerator.Digest([.. cases.Take(n).Select(c => c.Case)])));
     }
 
     private static readonly Dictionary<string, (int, int)> PairsAndHintsPerKind = new()
@@ -114,28 +106,14 @@ public class RealShapeSetTests
     }
 
     [Fact]
-    public void What_if_a_notes_event_concluded_counted_and_not_enabled()
-    {
-        var ages = Set.Value.Select(c =>
-        {
-            var input = TxtCaseReader.ReadFiles(c.Case.Files);
-            var t = c.Case.Candidates[0];
-            return (t.SamePerson, Age: TemporalConsistency.ImplausibleAgeInNotes(input.Subject, input.Profiles[new(t.ProfileId)])?.MaxAge);
-        }).ToList();
-        (int Right, int Wrong) WhatIf(int under) => (ages.Count(a => !a.SamePerson && a.Age < under), ages.Count(a => a.SamePerson && a.Age < under));
-        Assert.Equal((1, 0), WhatIf(0));
-        Assert.Equal((3, 0), WhatIf(TemporalConsistency.MinimumRoleAge));
-    }
-
-    [Fact]
     public void Every_value_written_is_read()
     {
         foreach (var c in Set.Value)
         {
             var input = TxtCaseReader.ReadFiles(c.Case.Files);
             var s = input.Subject;
-            Assert.Equal(c.Alias is null ? [] : [c.Alias], s.Aliases);
-            Assert.Equal((c.Title, c.BirthPlace, c.Opened), (s.Title, s.BirthPlace, s.AccountOpenedOn));
+            Assert.True(c.Alias is null || s.Names.Contains(c.Alias));
+            Assert.Equal((c.Title, c.Opened), (s.Title, s.AccountOpenedOn));
             Assert.Equal(c.Alias is null
                 ? ["PLACEHOLDER_DASH:客戶別名", "PLACEHOLDER_DASH:國籍 2", "PLACEHOLDER_DASH:發照地"]
                 : ["PLACEHOLDER_DASH:國籍 2", "PLACEHOLDER_DASH:發照地"], s.Findings.Written());

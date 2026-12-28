@@ -8,15 +8,6 @@ namespace Aml.Tests.Unit.PublicTextReading;
 public class NewsModelReadingTests
 {
     [Fact]
-    public void The_event_model_receives_the_same_whole_source_as_the_tagger()
-    {
-        const string text = "陳春蘭到庭。第二句。";
-        var model = new SentenceReader((_, _) => []);
-        model.Read(text);
-        Assert.Equal(text, model.Document);
-    }
-
-    [Fact]
     public void An_organisation_is_asked_about_only_in_the_sentence_that_names_it()
     {
         var model = new FakeNewsModel(new Dictionary<string, string> { ["ACME"] = "ORG-Suspect" });

@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Infra.PublicTextReading.Onnx.NewsModels;
@@ -37,24 +36,5 @@ internal static class EventQuery
         var segment = ids.Count;
         ids.AddRange(second.Take(Math.Max(0, EventMaxTokens - 1 - segment))); ids.Add(tokenizer.Separator);
         return new([.. ids], [.. Enumerable.Range(0, ids.Count).Select(i => i < segment ? 0L : 1L)]);
-    }
-
-    internal static string? EventCaption(string text)
-    {
-        var normalized = TextFolding.NfkcKeepingLength(text, false);
-        var match = Regex.Match(normalized, @"^[ \t\u3000]*主[ \t\u3000\r\n]*文[ \t\u3000]*\r?$", RegexOptions.Multiline | RegexOptions.CultureInvariant);
-        return match.Success && match.Index > 0 ? normalized[..match.Index] : null;
-    }
-
-    internal static EncoderInput CaptionObservation(EncoderInput query, string? caption, string mention)
-    {
-        if (query.Ids.Length >= EventMaxTokens) return query;
-        return new([.. query.Ids, CaptionMarker(caption, TextFolding.NfkcKeepingLength(mention, false))], [.. query.Types, 1L]);
-    }
-
-    private static long CaptionMarker(string? caption, string mention)
-    {
-        if (caption is null || mention.Length == 0) return 5L;
-        return caption.Contains(mention, StringComparison.Ordinal) ? 3L : 4L;
     }
 }

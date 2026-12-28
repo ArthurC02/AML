@@ -79,14 +79,13 @@ public sealed class EventEvidenceFilesTests : IDisposable
     [Theory]
     [InlineData("{\"aml_event_caption_version\":1}")]
     [InlineData("{\"aml_event_document_context\":true}")]
-    public void Paired_evidence_beside_an_event_model_that_reads_more_than_the_sentence_is_refused_before_any_model_opens(string eventConfig)
+    public void An_event_model_that_reads_more_than_the_sentence_is_refused_before_any_model_opens(string eventConfig)
     {
         File.WriteAllText(Path.Combine(Pair, "ev", "config.json"), eventConfig);
 
-        Assert.Equal("Paired evidence needs an event model that reads sentences alone",
-            Assert.Throws<InvalidDataException>(() => new OnnxNewsModel(Pair, Evidence)).Message);
+        Assert.Equal("The event model must read sentences alone", Assert.Throws<InvalidDataException>(() => new OnnxNewsModel(Pair)).Message);
         var settings = new Dictionary<string, string?> { ["NewsModels:Directory"] = Pair, ["NewsModels:EvidenceDirectory"] = Evidence };
-        Assert.Equal("NewsModels:EvidenceDirectory beside NewsModels:Directory: Paired evidence needs an event model that reads sentences alone; unset the one or point the other at a model that fits.",
+        Assert.Equal("NewsModels:EvidenceDirectory beside NewsModels:Directory: The event model must read sentences alone; point both at models that fit.",
             Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddNewsModel(new ConfigurationBuilder().AddInMemoryCollection(settings).Build())).Message);
     }
 

@@ -5,7 +5,6 @@ namespace Aml.Tests;
 
 internal sealed class FakeEventEvidence : IEventEvidenceModels
 {
-    public string Version { get; set; } = "evidence:test";
     public int Classification { get; set; } = 101;
     public int Separator { get; set; } = 102;
     public int Unknown { get; set; } = 100;

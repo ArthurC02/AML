@@ -67,7 +67,7 @@ public sealed class DocumentDeadJobTests : FetchedPagesTestBase
             case "RELEASE_LIMIT":
                 var worker = new JobDispatcher(_jobs, options, _clock, Analyses(), documents.Fetcher);
                 Assert.Equal(1, await worker.RunOnceAsync(stopping));
-                await worker.DrainAsync(ct);
+                await worker.DrainAsync();
                 break;
             default:
                 Assert.Equal(1, await new JobDispatcher(_jobs, options, _clock, Analyses()).RunOnceAsync(ct));

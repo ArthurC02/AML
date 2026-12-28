@@ -1,4 +1,3 @@
-using Aml.Core.Cases.Codes;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.DirectMatches;
@@ -62,7 +61,6 @@ public class NotesBirthBlockTests
         Assert.Equal(by is null ? (Match, null) : (ProbableMatch, Row2), (r.Decision, r.Stage3Row));
         Assert.Equal(by is null ? [DirectDocumentMatch.Reason, UniqueIdentifierAgreement] : [UniqueIdentifierAgreement, by], r.ReasonCodes);
         Assert.Equal(by == Findings.NotesUnparseable, r.Findings?.Contains(Findings.NotesUnparseable) == true);
-        Assert.Equal("UNPARSEABLE", CodeCatalog.Key(Findings.NotesUnparseable));
 
         var without = p with { Identifications = [], DatesOfBirth = [] };
         var agree = Assert.Single(DecisionContrast.Of(IdentityDecisionPolicy.Decide(Customer(), without), new(Customer(), without, [])), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });

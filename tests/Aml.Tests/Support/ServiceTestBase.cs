@@ -6,7 +6,6 @@ using Aml.Infra.PartiesAndLists.Persistence;
 using Aml.Infra.PartiesAndLists.Txt;
 using Aml.Infra.Search.Persistence;
 using Aml.Services.Cases;
-using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
 using Aml.Services.PartiesAndLists;
 
@@ -47,8 +46,11 @@ public abstract class ServiceTestBase : IDisposable
 
     protected static Dictionary<string, string> CaseFiles() => GoldenCaseFiles.Read("GC-11");
 
+    protected async Task ImportAsync(params (string Id, string Text)[] profiles) =>
+        Assert.Empty((await _listService.ImportAsync(profiles.ToDictionary(p => ListSearchFiles.FileName(p.Id), p => p.Text), TestContext.Current.CancellationToken)).Rejected);
+
     protected BatchService Batches(TimeProvider? clock = null) => new(_jobs, clock ?? TimeProvider.System);
 
     protected JobDispatcher Dispatcher() =>
-        new(_jobs, new BatchOptions(), TimeProvider.System, new CaseAnalysisJob(_caseService, new TxtCaseReader()));
+        new(_jobs, new BatchOptions(), TimeProvider.System, TestCases.AnalysisJob(_db, _caseService));
 }

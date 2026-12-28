@@ -55,7 +55,6 @@ internal static class FactStatements
             + $"FROM UNNEST(JSON_QUERY_ARRAY({row}, '$.{column.Name}')) AS f WITH OFFSET AS i ORDER BY i)",
         (FactColumn.Repeated, _) => $"JSON_VALUE_ARRAY({row}, '$.{column.Name}')",
         (_, FactColumn.Whole) => $"CAST(JSON_VALUE({row}, '$.{column.Name}') AS INT64)",
-        (_, FactColumn.Flag) => $"CAST(JSON_VALUE({row}, '$.{column.Name}') AS BOOL)",
         (_, FactColumn.Instant) => $"CAST(JSON_VALUE({row}, '$.{column.Name}') AS TIMESTAMP)",
         _ => $"JSON_VALUE({row}, '$.{column.Name}')",
     };

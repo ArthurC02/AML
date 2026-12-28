@@ -13,7 +13,7 @@ internal sealed class PersonRecordDecision(CandidatePair pair, IReadOnlyDictiona
 {
     private readonly ScreenedSubject s = pair.Subject;
     private readonly SourceProfile p = pair.Profile;
-    private readonly List<string> notesCode = EvidenceBuilder.NotesBirthDiffers(built) ? [ReasonCodes.NotesBirthDateConflict] : [];
+    private readonly List<string> notesCode = built[EvidenceGroup.DateOfBirth].DiffersFromTheNotes() ? [ReasonCodes.NotesBirthDateConflict] : [];
     private readonly List<string> recorded = HardConflictGate.RecordedReasons(pair.Subject, pair.Profile);
     private readonly List<string> notesGaps = PairNotes.NotesGaps(pair);
     private IReadOnlyDictionary<EvidenceGroup, Evidence> e = built;
@@ -22,7 +22,7 @@ internal sealed class PersonRecordDecision(CandidatePair pair, IReadOnlyDictiona
     {
         if (SourceSuspect()) return IdentityResult.HeldForSuspectRecord(e, notesCode);
         var againstAnyMatch = AgainstAnyMatch();
-        var documentMatch = !s.IsEntity && DirectDocumentMatch.Holds(p, e, reasonCodes: []);
+        var documentMatch = !s.IsEntity && DirectDocumentMatch.Holds(p, e);
         if (documentMatch && !againstAnyMatch) return IdentityResult.MatchedDirectly(e, IdentityBasis.DirectDocument);
 
         var nameBirth = DirectNameBirthMatch.Read(pair, e, rules.NameFrequency);
@@ -44,8 +44,8 @@ internal sealed class PersonRecordDecision(CandidatePair pair, IReadOnlyDictiona
         || pair.Ids.Suspect && e[EvidenceGroup.Document].Status != ComparisonStatus.Conflict;
 
     private bool AgainstAnyMatch() =>
-        !DirectDocumentMatch.NothingAgainst(p, e, reasonCodes: []) || AgainstMatch().Count > 0
-        || EvidenceBuilder.IsUnsettled(e[EvidenceGroup.Document]) || HardConflictGate.DeathFlagContradictsDate(p);
+        !DirectDocumentMatch.NothingAgainst(p, e) || AgainstMatch().Count > 0
+        || e[EvidenceGroup.Document].IsUnsettled() || HardConflictGate.DeathFlagContradictsDate(p);
 
     private List<string> AgainstMatch() => DirectDocumentMatch.Against(e, [.. recorded, .. notesGaps]);
 

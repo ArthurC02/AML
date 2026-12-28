@@ -6,7 +6,6 @@ using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Ids;
-using Aml.Core.SharedKernel.Normalization;
 using Aml.Infra.Cases.Txt;
 
 namespace Aml.MatchEval;
@@ -47,12 +46,11 @@ internal static partial class PopulationWorld
     internal static SourceProfile Background(WorldFields f, int index, BackgroundTemplate template, Dictionary<string, IReadOnlyList<NewsItem>> news)
     {
         var docs = BackgroundIdentifications(f);
-        var id = index.ToString("D6", CultureInfo.InvariantCulture);
-        var key = ProfileKey.Of(id).ToString();
+        var key = ProfileKey.Of(index.ToString("D6", CultureInfo.InvariantCulture)).ToString();
         var text = f.Names[0] + f.Narrative;
         ProfileNotes? notes = null;
         if (template.News is { } article)
-            news.Add(key, [article with { ProfileId = new(id), Text = article.Title + "\n" + text }]);
+            news.Add(key, [article with { Text = article.Title + "\n" + text }]);
         else if (f.Narrative is not null)
             notes = new("Profile: " + text, key, [new("Profile", text)]);
         return new(ProfileKey.Of(key),
@@ -68,7 +66,7 @@ internal static partial class PopulationWorld
         date.Length == 10 ? int.Parse(date.AsSpan(8, 2), CultureInfo.InvariantCulture) : null);
 
     private static string MapCountry(string country) =>
-        SourceValues.Country(country) ?? throw new InvalidDataException("Unmapped generated country.");
+        OpenData.OneCountry(country) ?? throw new InvalidDataException("Unmapped generated country.");
 
     private static PartyIdentification[] BackgroundIdentifications(WorldFields f) =>
         f.DocNumber is null ? [] : [new PartyIdentification(f.DocType switch

@@ -15,6 +15,16 @@ public class EventQuestionsTests
     private static (string, string, string, float)[] Said(string[] names, params (string Word, string Label)[] said) =>
         [.. names.SelectMany(n => said.Select(s => (n, s.Word, s.Label, 0.9f)))];
 
+    [Theory]
+    [InlineData("王明華遭檢方起訴。", "0:王明華")]
+    [InlineData("王明華與王明遭檢方起訴。", "0:王明華,1:王明")]
+    [InlineData("王明遭檢方起訴。", "1:王明")]
+    public void A_name_inside_another_persons_longer_name_is_not_named_there(string sentence, string named)
+    {
+        var asked = EventQuestions.Asked([sentence], [ParticipantInputs.Suspect("王明華"), ParticipantInputs.Suspect("王明")], release: false);
+        Assert.Equal(named, string.Join(",", asked.Where(q => !q.Whole).Select(q => $"{q.Entity}:{q.Form}")));
+    }
+
     [Fact]
     public void Each_sentence_is_classified_with_the_form_written_in_it()
     {

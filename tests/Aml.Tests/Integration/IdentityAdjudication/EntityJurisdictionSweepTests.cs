@@ -60,7 +60,7 @@ public class EntityJurisdictionSweepTests
         string? address)
     {
         var s = new ScreenedSubject(SubjectRole.Customer, null, [Firm], null, null, n.Nationalities, null, null,
-            numbers == Numbers.SubjectMissing ? null : new FieldValue(ValidNumber, ValueState.Present), null,
+            numbers == Numbers.SubjectMissing ? null : ValidNumber, null,
             address is null ? [] : [new Address("永久地址", "地址", null, address)], Found.Of(n.Findings), PartyType: "法人");
         var identification = new PartyIdentification("REGISTRATION_NUMBER", numbers == Numbers.Different ? OtherValidNumber : ValidNumber, country) { TypeAsWritten = "統一編號" };
         var p = new SourceProfile(ProfileKey.Of("DJ:9"), null, [sameName ? Firm : OtherFirm], [], ["TW"], [],

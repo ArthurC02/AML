@@ -1,4 +1,5 @@
 using Aml.Core.IdentityAdjudication.PairEvidence.Parameters;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 
@@ -8,7 +9,7 @@ internal static class BirthDateComparison
 {
     internal static Evidence? WithinTolerance(PartialDate dob, IReadOnlyList<PartialDate> profileDobs)
     {
-        var near = profileDobs.Where(d => !dob.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears)).OrderByDescending(d => d.Precision).ToList();
+        var near = profileDobs.Where(d => !dob.IsMoreThanYearsApart(d, IdentityParameters.DobToleranceYears)).OrderByDescending(d => d.Precision).ToList();
         if (near.Count == 0) return null;
         if (AreScattered(profileDobs))
             return new(EvidenceGroup.DateOfBirth, Direction.Neutral, ComparisonStatus.Partial, Strength.None, Findings.ProfileMultipleDob);
@@ -41,6 +42,8 @@ internal static class BirthDateComparison
         DatePrecision.Month => Strength.Medium,
         _ => Strength.Low,
     };
+
+    internal static bool AreScattered(SourceProfile profile) => AreScattered(WithoutCovered(profile.DatesOfBirth));
 
     internal static bool AreScattered(IReadOnlyList<PartialDate> dobs) =>
         dobs.Count >= IdentityParameters.ScatteredDobCount

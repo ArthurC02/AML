@@ -13,10 +13,10 @@ public sealed class EventFramesTests
 
     private static (float[][][] Frames, FakeNewsModel Model) Read(string text, TaggedEntity[] entities, int questions = 0)
     {
-        var model = new FakeNewsModel(new Dictionary<string, string>(), ("張文華", "羈押", "Detention", .9f), ("李大明", "羈押", "Detention", .9f)) { EventInputFits = (_, _) => true };
+        var model = new FakeNewsModel(new Dictionary<string, string>(), ("張文華", "羈押", "Detention", .9f), ("李大明", "羈押", "Detention", .9f));
         List<Question> asked = [.. Enumerable.Repeat(new Question(0, "張文華", "（表）", false, false), questions)];
         var roster = Roster(text, entities, asked, [.. asked.Select(_ => (IReadOnlyDictionary<string, float>)new Dictionary<string, float>())]);
-        return (EventFrames.Read(roster, Occurrences(roster), model)!, model);
+        return (EventFrames.Read(roster, Occurrences(roster), model), model);
     }
 
     [Theory]
@@ -96,7 +96,6 @@ public sealed class EventFramesTests
 
         var (_, model) = Read(text, [Suspect("張文華")]);
 
-        Assert.Equal(EventFrames.MaxRereads, model.Classifications);
-        Assert.Equal(12, EventFrames.MaxRereads);
+        Assert.Equal(12, model.Classifications);
     }
 }

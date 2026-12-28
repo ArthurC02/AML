@@ -1,7 +1,7 @@
 using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Infra.Cases.Txt;
-using Aml.Infra.PartiesAndLists.Txt;
 using static Aml.Tests.RealShapeFiles;
 
 namespace Aml.Tests.Unit.Cases;
@@ -48,8 +48,8 @@ public class ProfileNotesReaderTests
     [Fact]
     public void Notes_over_the_cap_are_cut_with_a_finding()
     {
-        var p = Of(Profile("Watchlist ProfileNotes: Profile: " + new string('x', ProfileExportReader.MaxNotesCharacters)));
-        Assert.Equal(ProfileExportReader.MaxNotesCharacters, p.Notes!.Raw.Length);
+        var p = Of(Profile("Watchlist ProfileNotes: Profile: " + new string('x', ProfileNotes.MaxCharacters)));
+        Assert.Equal(ProfileNotes.MaxCharacters, p.Notes!.Raw.Length);
         Assert.Equal(["FIELD_TRUNCATED:ProfileNotes"], p.Findings.Written());
     }
 

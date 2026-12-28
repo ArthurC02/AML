@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Aml.Core.PublicTextReading.Sentences;
-using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.NamedPersons;
 
@@ -29,8 +29,8 @@ internal static class WholeMentions
         while (!before.IsEmpty && IsSkippedLast(before, out previous, out var used)) before = before[..^used];
         if (before.IsEmpty) return true;
         if (!IsNameCharacter(previous)) return IsBoundary(previous);
-        if (start < text.Length && CjkText.IsCjk(text[start]) && previous.IsAscii) return true;
-        return NewsRoles.EndsWithRoleWord(before) || SentenceText.EndsWithAny(before, SafePreceders);
+        if (start < text.Length && TextCharacters.IsCjk(text[start]) && previous.IsAscii) return true;
+        return SentenceText.EndsWithAny(before, NewsRoles.Roles) || SentenceText.EndsWithAny(before, SafePreceders);
     }
 
     private static bool IsSkippedFirst(ReadOnlySpan<char> text, out Rune first, out int used)

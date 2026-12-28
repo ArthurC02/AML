@@ -31,7 +31,6 @@ internal static class BankAgreement
         string output = Path.GetFullPath(options.GetValueOrDefault("out") ?? ".");
         string root = Path.GetFullPath(options["dir"]);
         RequirePhysicalPath(output);
-        // The report must never replace an input or become a Case on a subsequent run.
         string relative = Path.GetRelativePath(root, output);
         if (!Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             throw new ArgumentException("Choose an output directory outside the input.");

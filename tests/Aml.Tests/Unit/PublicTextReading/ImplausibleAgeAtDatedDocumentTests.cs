@@ -11,5 +11,5 @@ public class ImplausibleAgeAtDatedDocumentTests
     [InlineData("範例公司副總經理張文華遭判刑。", "副總經理")]
     [InlineData("本院審理第1234號被告張文華詐欺案件。", "被告")]
     public void Officer_compounds_listed_explicitly_still_qualify(string text, string role) =>
-        Assert.Equal(role, ImplausibleAgeAtDatedDocument.RoleAChildCannotHold(text, ["張文華"]));
+        Assert.Equal(role, ImplausibleAgeAtDatedDocument.RoleAChildCannotHold(text, ["張文華"], ["張文華"]));
 }

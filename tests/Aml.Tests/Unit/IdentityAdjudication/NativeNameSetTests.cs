@@ -1,9 +1,6 @@
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
-using Aml.Core.PartiesAndLists.Parties;
-using Aml.Core.PartiesAndLists.Profiles;
-using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Dates;
+using static Aml.Tests.PairInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
@@ -47,35 +44,11 @@ public class NativeNameSetTests
         new("variant 喆/哲 in neither table", true, false, "張文哲/Chang Wen-Che", "Chang Wen-Che/張文喆"),
     ];
 
-    private static IdentityResult Decide(IEnumerable<string> customer, IEnumerable<string> profile) =>
-        IdentityDecisionPolicy.Decide(
-            new ScreenedSubject(SubjectRole.Customer, null, [.. customer], Gender.Male, new PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []),
-            new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, [.. profile], [new PartialDate(1980)], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []));
-
-    private static bool IsLatin(string name) => !name.Any(c => c > 'ɏ');
-
-    private static (bool Signal, bool ProbableBefore, bool ProbableNow) Run(Probe x)
-    {
-        var (c, p) = (x.Customer.Split('/'), x.Profile.Split('/'));
-        var now = Decide(c, p);
-        var romanisedOnly = Decide(c.Where(IsLatin), p.Where(IsLatin));
-        return (now.ReasonCodes.Contains(ReasonCodes.NativeNameConflict), romanisedOnly.Decision == IdentityDecision.ProbableMatch, now.Decision == IdentityDecision.ProbableMatch);
-    }
+    private static IdentityResult Decide(Probe x) =>
+        IdentityDecisionPolicy.Decide(Customer(x.Customer.Split('/')), Listed(x.Profile.Split('/')) with { DatesOfBirth = [new(1980)] });
 
     [Fact]
-    public void Signals_per_probe()
-    {
-        Assert.Equal(Probes.Select(x => !x.Same || !x.Folded), Probes.Select(x => Run(x).Signal));
-        Assert.Equal((10, 1, 30), (Probes.Count(x => !x.Same), Probes.Count(x => x.Same && !x.Folded), Probes.Count(x => x.Folded)));
-    }
-
-    [Fact]
-    public void Probable_matches_lost_and_the_what_if_of_a_concluding_signal()
-    {
-        var runs = Probes.Select(x => (x, r: Run(x))).ToList();
-        Assert.Equal((8, 1), (runs.Count(t => !t.x.Same && t.r.ProbableBefore && !t.r.ProbableNow), runs.Count(t => t.x.Same && t.r.ProbableBefore && !t.r.ProbableNow)));
-        Assert.Equal(0, runs.Count(t => !t.r.ProbableBefore && t.r.ProbableNow));
-        int Count(bool folded, bool same) => runs.Count(t => t.r.Signal && t.x.Folded == folded && t.x.Same == same);
-        Assert.Equal(((10, 0), (0, 1)), ((Count(true, false), Count(true, true)), (Count(false, false), Count(false, true))));
-    }
+    public void Signals_per_probe() =>
+        Assert.Equal(Probes.Select(x => (x.Customer, x.Profile, !x.Same || !x.Folded)),
+            Probes.Select(x => (x.Customer, x.Profile, Decide(x).ReasonCodes.Contains(ReasonCodes.NativeNameConflict))));
 }

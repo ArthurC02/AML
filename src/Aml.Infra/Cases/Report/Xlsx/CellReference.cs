@@ -1,10 +1,10 @@
+using Aml.Core.Cases.Report;
+
 namespace Aml.Infra.Cases.Report.Xlsx;
 
 internal static class CellReference
 {
-    public static string Range(Sheet sheet) => $"A1:{Column(Math.Max(sheet.Header.Count, 1) - 1)}{sheet.Rows.Count + 1}";
-
-    public static string Absolute(string range) => string.Join(':', range.Split(':').Select(r => "$" + string.Concat(r.TakeWhile(char.IsLetter)) + "$" + string.Concat(r.SkipWhile(char.IsLetter))));
+    public static string Range(ReportTable table, string anchor = "") => $"{anchor}A{anchor}1:{anchor}{Column(table.Columns.Count - 1)}{anchor}{table.Rows.Count + 1}";
 
     public static string Column(int index)
     {

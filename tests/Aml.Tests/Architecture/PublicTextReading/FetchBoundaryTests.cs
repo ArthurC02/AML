@@ -162,6 +162,18 @@ public class FetchBoundaryTests
         Assert.Equal((robotsRequests, problem), (stub.Requested.Count(p => p == "/robots.txt"), got.Problem));
     }
 
+    [Fact]
+    public async Task A_site_whose_robots_txt_fails_is_not_crawled_and_asked_again_later()
+    {
+        var stub = WebStub.ByPath(p => p == "/robots.txt" ? (HttpStatusCode.ServiceUnavailable, "text/plain", []) : Html("<p>x</p>"));
+        using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), stub);
+
+        for (var i = 0; i < 2; i++)
+            Assert.Equal(new FetchResult(null, "ROBOTS_UNAVAILABLE", Retryable: true), await fetcher.GetAsync(new Uri("https://news.example.test/page"), Ct));
+
+        Assert.Equal(["/robots.txt", "/robots.txt"], stub.Requested);
+    }
+
     [Theory]
     [InlineData(0, null)]
     [InlineData(1, "TEXT_TOO_LONG")]
@@ -171,7 +183,7 @@ public class FetchBoundaryTests
         var stub = WebStub.ByPath(p => p == "/robots.txt" ? NoRobots : Html($"<html><body><article><p>{text}</p></article></body></html>"));
         using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), stub);
 
-        var page = await WebPages.ReadAsync(fetcher, new Uri("https://news.example.test/long"), Ct);
+        var page = await new WebPages(fetcher).FetchAsync(new Uri("https://news.example.test/long"), Ct);
 
         Assert.Equal((problem, false, problem is null ? ReadTextItem.MaxTextLength : -1), (page.Problem, page.Retryable, page.Text?.Length ?? -1));
         Assert.NotNull(page.ContentHash);

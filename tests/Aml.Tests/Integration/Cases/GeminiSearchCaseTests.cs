@@ -14,8 +14,7 @@ public sealed class GeminiSearchCaseTests : SearchJobTestBase
           "searchEntryPoint":{"renderedContent":"<div>建議</div>"},
           "groundingChunks":[{"web":{"uri":"https://vertexaisearch.cloud.google.com/grounding-api-redirect/1","title":"news.example.test"}},
             {"web":{"uri":"https://vertexaisearch.cloud.google.com/grounding-api-redirect/2","title":"blog.example.org"}},
-            {"web":{"uri":"https://vertexaisearch.cloud.google.com/grounding-api-redirect/3","title":"intranet"}}],
-          "groundingSupports":[{"segment":{"startIndex":0,"endIndex":2,"text":"起訴"},"groundingChunkIndices":[0]}]}}]}
+            {"web":{"uri":"https://vertexaisearch.cloud.google.com/grounding-api-redirect/3","title":"intranet"}}]}}]}
         """;
 
     private static (HttpStatusCode Status, string Type, byte[] Body) GeminiWeb(Uri u) => (u.Host, u.Segments[^1]) switch

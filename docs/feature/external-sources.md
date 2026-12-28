@@ -17,7 +17,7 @@ fetch ─► text ─► persons (attributes, events, stage; with location) ─�
       ─► candidates for a Case ─► identity score ─► condition score ─► pair result ─► explanation [S#]
 ```
 
-`Infra/PublicTextReading/Web` fetches pages and PDFs and keeps their readable text: `Fetch/` the polite fetch through the guard, `Html/` an HTML page's main text with its dates and court tables, `Pdf/` a PDF's text; `WebPages` at its root (the adapter of `Services/Ports/IWebPages`) hands the fetched bytes to one of the two readings. A page received by URL and a page a search found are fetched and read alike, by the `FETCH_PAGE` job; a Case that names a page reads its stored text and never fetches it. A court judgment comes from its own source and joins at the reading of its text. The same code gathers training and evaluation text ([sources whose text may be used](#sources-whose-text-may-be-used)).
+`Infra/PublicTextReading/Web` fetches pages and PDFs and keeps their readable text. A page received by URL and a page a search found are fetched and read alike, by the `FETCH_PAGE` job; a Case that names a page reads its stored text and never fetches it. A court judgment comes from its own source and joins at the reading of its text. The same code gathers training and evaluation text ([sources whose text may be used](#sources-whose-text-may-be-used)).
 
 ### Fetching
 
@@ -66,7 +66,7 @@ With a bucket, a request that has waited out the process's own delay takes the s
 - **An object no instance can have written** (unreadable, a gap over 90 s, or a turn more than 3 minutes ahead, `Impossible`) counts as no last turn and is written over.
 - **No turn, no request.** The fetch ends as `ROBOTS_UNAVAILABLE` or `UNREACHABLE`, both transient. So does an unavailable bucket: the process's own delay in its place would let each instance ask at the site's full rate. A refusal such as 403 is an error instead, since a missing right does not come back by waiting.
 - **What is weaker than in one process.** The gap runs from the start of one request to the start of the next, so a slow site can be answering one instance when another asks, and a request that first has to connect can arrive closer to the next. Clocks are the instances' own: requests can be closer by as much as the clocks differ, and a clock ahead makes the others wait until its turns are over 3 minutes ahead of theirs.
-- **Cost.** One read and one write of the object a request (to be measured); at the list price of 2026-12 about 5.4 USD a million requests. Contending instances send a site one request every 1.5 s at the 1 s delay, which also keeps the object under Cloud Storage's one write a second except when several reserve at the same moment: a throttled write is tried again after 0.2 s and 1 s, then the fetch is transient.
+- **Cost.** One read and one write of the object a request, at the list price of 2026-12 about 5.4 USD a million requests (to be measured); a throttled write is tried again after 0.2 s and 1 s, then the fetch is transient.
 
 ### Main text of a web page
 
@@ -79,11 +79,10 @@ With a bucket, a request that has waited out the process's own delay takes the s
    A header inside an `article` or `main` is the article's own: its text paragraphs (`<p>`, not mostly links) stay, the rest of it goes.
 
    An element holding half the page's text or more may be a wrapper around the page (one named `no-sidebar` or `print-area`), so it stays, except one that stands beside the article and would replace it (`LargeBoilerplate`): text paragraphs stand outside it, it holds no `main` or `h1`, and it is an element that never holds content or a block named `comment`, `comments` or `related`. These go first. Known limit: a large block named otherwise (`sidebar`) beside a shorter article still replaces it.
-2. Each paragraph-like element with at least 20 characters of its own text gives its parent a score: 1, plus its commas (，、。；,), plus its length in hundreds (at most 3). Its grandparent gets half, unless that is above the body. Text in a `div` with `<br>` counts, not only `<p>`.
-3. The main text is the container with the best score times one minus its share of link text.
-4. Inside it, any block whose text is more than half link text is dropped (上一則／下一則, 相關新聞).
-5. The text has one line per block element and per `<br>`, with spaces collapsed; a line break in the source is a space, except in `<pre>`; inline elements stay in their line; the cells of a table row are one line, separated by spaces.
-6. The title is the first `h1` of the main text, else the first `h1` outside a header or nav, else the page title.
+2. The container whose paragraphs hold the most text, and the least of it in links, is the main text. Text in a `div` with `<br>` counts, not only `<p>`.
+3. Inside it, any block whose text is more than half link text is dropped (上一則／下一則, 相關新聞).
+4. The text has one line per block element and per `<br>`, with spaces collapsed; a line break in the source is a space, except in `<pre>`; inline elements stay in their line; the cells of a table row are one line, separated by spaces.
+5. The title is the first `h1` of the main text, else the first `h1` outside a header or nav, else the page title.
 
 **Court tables.** For a court table whose first column is 被告 and whose headers include 宣告罪名 and 宣告刑, the HTML reader also records the character range of each physical row and the names in its defendant cell. Several names may share one disposition; a row with several names and several lines of outcomes stays unassigned, as do column spans that combine fields and missing or ambiguous headers. The news event classifier can read the original row for a uniquely recognised suspect, up to 200 characters, within its query limit; the stronger of the ordinary reading and the row reading supplies the score, and the quote is copied from the text at that range.
 
@@ -91,7 +90,7 @@ All readers receive the text through the reading fold ([text cleaning](extractio
 
 **Decoding and bounds.** A fetched page is decoded by its byte order mark, else as UTF-8 where its bytes are valid UTF-8, else by the charset of the HTTP `Content-Type` header, else by its meta charset. The header is passed over when it names no known encoding, when it is a single-byte one (`iso-8859-1`, `windows-1252`: any bytes decode by it) and the page names its own, or when most of what is not ASCII does not decode by it. A text of which more than 5% of the characters are U+FFFD did not decode and is refused (`NO_MAIN_TEXT`; the 5% is judgement, none of 312 stored pages held one). A body beginning with `%PDF-` is read as a PDF whatever its media type says. A page uploaded as a Case file is decoded otherwise ([encoding](extraction-and-normalization.md#encoding)).
 
-A page with no main text or nested deeper than 256 levels is `NO_MAIN_TEXT`; one whose parse takes more than 5 s of the parsing thread's processor time (never elapsed time, so a page reads the same on a busy machine) is `PARSE_OVER_BUDGET`. Every element's text, link and comma counts are summed once, bottom up, so the rest of the work is linear in the page.
+A page with no main text or nested deeper than 256 levels is `NO_MAIN_TEXT`; one whose parse, HTML or PDF, takes more than 5 s of the parsing thread's processor time (never elapsed time, so a page reads the same on a busy machine) is `PARSE_OVER_BUDGET`.
 
 ### PDF text
 
@@ -99,15 +98,10 @@ A page with no main text or nested deeper than 256 levels is `NO_MAIN_TEXT`; one
 
 - A page number standing as a page's first or last line is dropped: `- 1 -`, `1`, `第 2 頁，共 3 頁`, `3/3`, `Page 1 of 2`. A number inside the text is kept.
 - In a document of two or more pages, any line found on at least half the pages (and at least two), digits ignored, is dropped as letterhead or footer. A site's letterhead on a one-page document, or on a web page, is not stripped: each is read alone, and stripping needs the site's other documents.
-- A PDF of more than 200 pages or 2,000,000 characters, or an unreadable or encrypted one, is `PDF_REFUSED`. PdfPig has no time or decompression budget of its own; the fetcher's 10 MB cap is the only bound.
+- A PDF of more than 200 pages or 2,000,000 characters, or an unreadable or encrypted one, is `PDF_REFUSED`. PdfPig cannot be stopped inside a page, so the 5 s of the parse budget are checked before each page: one page may run past them, and only the fetcher's 10 MB cap bounds that page.
 - A PDF whose fonts carry no character map yields no usable text.
 - Columns are not told apart: a page set in two columns can be read across them, so a sentence is broken and a name can stand beside another person's step.
-- `PdfText.Unwrap` runs after running lines are removed. A line runs on into the next only when all of these hold:
-  - it is full: at least 80% of the text's usual line width (the 80th percentile of lines at least 10 wide). A Chinese character, a full-width sign or a symbol a Chinese font sets full-width (○ ※ — “”) counts two; digits, Latin and Greek letters and half-width forms count one;
-  - it does not end a sentence: 。！？；：.!?:… optionally followed by closing quotes or brackets (」』”’）)》), or a line ending in 」 or 』;
-  - the next line does not open a list item: 一、, （一） or (1), 1、 1. 1．, ①.
-
-  Chinese joins without a space, and so does a number split across lines (新臺幣1 / 00萬元); a Latin word joins the next word or number with a space. A text with fewer than three lines at least 10 wide, or of which 70% already end a sentence, is left as it is.
+- `PdfText.Unwrap` runs after running lines are removed. A line runs on into the next only when it is full (at least 80% of the text's usual line width, a Chinese character counting two), it does not end a sentence, and the next line does not open a list item. Chinese joins without a space, and so does a number split across lines (新臺幣1 / 00萬元); a Latin word joins the next word or number with a space. A text with fewer than three lines at least 10 wide, or of which 70% already end a sentence, is left as it is.
 
 ### Publication date
 
@@ -123,12 +117,11 @@ Not read as a label: one preceded by a CJK character (`預定發布日期`, `原
 
 **Another article's date** (`OtherArticles`), for a label and for a `<time datetime>` without `itemprop` alike, is one in a list item, `aside`, `nav` or `footer`, or under an element whose class or id names comments or related articles; or one on another article's card: its nearest block holding a heading holds only headings that are links. A linked `h1` that is the page's only one is its own title.
 
-Skipped labels do not count toward the 20 looked at, and a page whose only publication labels are skipped states none.
-
 Parsing and agreement:
 
 - Dates are parsed by `PartialDate.Parse` as written (an ISO time's own local date), at their precision. A year after 民國 or of three digits is a 民國 year, four digits Western; a bare two-digit year (`26年`) is not read.
 - Every date found must agree at its precision. The most precise is kept, `publishedOnSource` `METADATA` or `TEXT` by where it came from.
+- The page is untrusted: each line and metadata value is cut to 200 characters (a JSON-LD block to 64K) before matching, and no pattern nests a repetition, so every match is linear and has no timeout.
 - A matched date that is no day (month 13, 30 February) makes the date `MISSING`, never a coarser date. So does a line or element holding both a publication and an update label.
 
 **Update date in its place** ([decisions: sources and list types](../decisions.md#sources-and-list-types)). Only when the page states no publication date at all (not when two disagree or one did not parse) does its update date stand in: a label (`更新日期`, `更新時間`, `最後更新` with a colon) read in the same places, forms and skips, or `<meta>` `article:modified_time`, `og:updated_time` or `dateModified`. The update dates must agree; it is kept as `UPDATE_DATE`, shown, and never a report date: a stated age on such a page is not compared ([identity](#identity-condition-score)).
@@ -136,8 +129,6 @@ Parsing and agreement:
 The report date (`METADATA` or `TEXT`) is also the date against which the page's events resolve their relative dates (昨日, 去年 …, [news digest](watchlist-and-adverse-information.md#news-digest)); without one they stay null. A written year more than one after the report year is taken as misread; without a report date the bound is the fetch year in the stored page record and the analysis year in the Case's digest, so on such a page the two can differ.
 
 **`MISSING`** (`publishedOn` null): none is found, or two disagree; a value is present but does not parse (the text is then not asked instead); the date is after the fetch (later than the latest calendar date anywhere at that instant, UTC+14) or before 1990, taken as misread since it would shift every stated age. The fetch time only bounds the date, never stands in for it. A page not read has neither field.
-
-The page is untrusted: each of the first lines and each metadata value is cut to 200 characters (a JSON-LD block to 64K) before matching, and no pattern nests a repetition, so every match is linear and has no timeout.
 
 **Measured** on 190 real labelled development documents (128 stored HTML pages of six templates, 33 prosecutors' PDF releases, 29 judgments):
 
@@ -166,7 +157,7 @@ A document is one record (`DocumentRecord`): canonical URL, final URL, media typ
 
 In a Case, each person is a `SourceProfile` made when the Case is analysed (`DocumentCandidates.Profile`), not stored: its unmasked written names, the full name first, and the finding `MODEL_READ` when only the models found it. Nothing else, since a page has no field beside the name.
 
-A source Profile's key names the namespace (`SharedKernel/Ids/ProfileKey`: `Of` reads a key or an id, the namespace in any case; `Id` strips it; `IsOfDocument` tells a person or firm of a public document from a list Profile, `IsJudgment` a judgment's; ordered ordinally):
+A source Profile's key names the namespace (`SharedKernel/Ids/ProfileKey`):
 
 | Namespace | Key | From |
 |---|---|---|
@@ -250,7 +241,7 @@ POST /api/v1/batches                    items + documentIds, pageUrls  submitBat
 
 **`POST /api/v1/documents`**, body `{ "urls": ["…"] }`, 1 to 500 URLs (`DocumentRequest.MaxUrls`), answers `200` `{ documents }`, one entry per URL in the request's order:
 
-- `{ receipt, rule: null }` with `{ documentId, url, status, requestedAt, problem, fetchedAt }`, never the text or persons; or `{ receipt: null, rule }` for a URL that breaks a rule, naming the rule, never the URL, nothing queued for it.
+- `{ receipt }` with `{ documentId, url, status, requestedAt, problem, fetchedAt }`, never the text or persons; or `{ rule }` for a URL that breaks a rule, naming the rule, never the URL, nothing queued for it.
 - Whether a stored page is answered as it is or fetched again is the [reuse rule](platform-contract.md#operations), the same in both modes. A page to fetch is marked `PENDING` first, then its `FETCH_PAGE` job is queued (payload `{ documentId, url }`; idempotency key `FETCH_PAGE:{documentId}:{UTC date}`, from which the job's and batch's ids are derived), with no transaction between them ([the page store's writes](pipeline-api-and-batch.md#the-page-stores-writes)).
 - `documentId` is the canonical URL's whole SHA-256 ([document keys](platform-contract.md#document-keys)). An id of any other shape names no page and is never looked up: `404`, or `DOCUMENT_UNUSABLE` with `NOT_FOUND` when a Case names it.
 
@@ -279,19 +270,11 @@ The bank side takes pages through one port, `Core/PublicTextReading/Documents/IP
 
 - **One-application mode** (`Platform:Url` unset, the default): `DocumentReceiver` (`Services/PublicTextReading/Documents`) is the port; the bank host fetches, reads and keeps the page in its own `document` table by its own `FETCH_PAGE` jobs (`PageFetcher`, which has the text read and judged by `DocumentReader`).
 - **Platform mode** (`Platform:Url` set): `Infra/PublicTextReading/Platform/PlatformDocuments` is the port, a client of the platform's `readUrls`, `getDocument` and `getDocuments` ([its bounds and checks](platform-contract.md#operations)); the platform runs the same receiver, fetcher and job and keeps the page in its own store. The bank host composes no fetcher, writes no `document` row and dead-letters a `FETCH_PAGE` left from before the switch (`JOB_NOT_ON_THIS_HOST`). The endpoints keep their contract, except that a page has no `jobId` or `batchId`. The platform unavailable is `503 PLATFORM_UNAVAILABLE` on both page endpoints and on a Case or batch naming pages (the whole batch, nothing queued); an answer that is not the contract's is a defect (`500`). Either way nothing is pinned: `DocumentPinning.PinAsync` reads every page to the end of the read before it pins any. The analysis then sends every pinned page's persons to `readText` for their digests, whether or not any is an alert ([list data that leaves with a Case](../domain/contexts-and-boundaries.md#list-data-that-leaves-with-a-case)).
-- **Kept and transient pages** ([decisions: sources and list types](../decisions.md#sources-and-list-types)). A received URL is kept; a page only a grounding search submitted (`DocumentReceiver.SubmitTransientAsync`) is held until the [transient bound](platform-contract.md#transient-bound), and kept wins whichever came first. The copy a Case uses is the pinned snapshot, so after the bound a found page's id names no stored page (`404`; `DOCUMENT_UNUSABLE` with `NOT_FOUND` in `documentIds`) while the Case's re-analyses go on.
+- **Kept and transient pages** ([decisions: sources and list types](../decisions.md#sources-and-list-types)). A received URL is kept; a page only a grounding search submitted (`GroundingSearch`, through a `transient` `DocumentReceiver`) is held until the [transient bound](platform-contract.md#transient-bound), and kept wins whichever came first. The copy a Case uses is the pinned snapshot, so after the bound a found page's id names no stored page (`404`; `DOCUMENT_UNUSABLE` with `NOT_FOUND` in `documentIds`) while the Case's re-analyses go on.
 
 Everything after the pin is the bank's and the same in both modes; for the same page reading the stored analysis is identical.
 
-Errors, RFC 9457 as elsewhere ([errors](pipeline-api-and-batch.md#errors)):
-
-| Code | Status | When |
-|---|---|---|
-| `INVALID_REQUEST` | 400 | no URL, not absolute, not http(s), user info, a port other than 80 / 443, a host that is no host name, over 2,048 characters; no `urls` or more than 500 (`MISSING`, `COUNT`); an unknown `view` |
-| `NOT_FOUND` | 404 | an unknown page |
-| `DOCUMENT_NOT_READY` | 409 | `documentIds` names a page still `PENDING` |
-| `DOCUMENT_UNUSABLE` | 400 | `documentIds` names a page unknown (`status: NOT_FOUND`), `REFUSED` or `FAILED`; checked before `DOCUMENT_NOT_READY` |
-| `PLATFORM_UNAVAILABLE` | 503 | with `Platform:Url` set, the platform did not answer |
+Errors are listed in [errors](pipeline-api-and-batch.md#errors). `INVALID_REQUEST` here means an unknown `view`, or no URL, not absolute, not http(s), user info, a port other than 80 / 443, a host that is no host name, over 2,048 characters; or no `urls` or more than 500 (`MISSING`, `COUNT`). A page that is unusable is said before one that is not ready.
 
 - A page id that `IPublicDocuments.GetAllAsync` never yielded is `PENDING` only when the enumeration ended without an exception.
 
@@ -320,7 +303,7 @@ Every page a `FETCH_PAGE` job reads is also judged, from its text alone, when th
 - **Long pages in pieces.** The text, in its reading fold, goes whole up to 9,000 characters. A longer one goes in pieces of 6,000 characters, each starting 5,500 after the one before; when no more than 6,500 characters are left a piece runs to the text's end (12,001 characters: 6,000, 6,000 and 1,001).
 - **Parties** (`PAGE_PARTY_KIND`: `PERSON`, `FIRM`, `PRODUCT`): those of every piece not `NONE`, in order, distinct by trimmed name and kind, compared with the text ignoring case; at most 30. What `PERSON` and `PRODUCT` parties will be used for is [open](../plan/open-questions.md#external-sources).
 - **Missing answer.** A call that fails or times out, or a reply that cannot be read or names an unknown category or kind, makes the page `UNANSWERED`, and no further piece is asked.
-- **Deadline.** Each call is bounded by the per-call timeout or the time left to the job's deadline less 5 seconds (`PageJudging.Margin`), whichever is less; when that is under `BudgetedStageReader.MinCall` (2 s) no call is made. So the last attempt stores the page `READ` with an `UNANSWERED` judgment rather than losing it to `TIMEOUT`.
+- **Deadline.** Each call is bounded by the per-call timeout or the time left to the job's deadline less 5 seconds (`PageJudging.Margin`), whichever is less; when that is under `StageModelCalls.MinCall` (2 s) no call is made. So the last attempt stores the page `READ` with an `UNANSWERED` judgment rather than losing it to `TIMEOUT`.
 - **Observed.** Each judgment is logged once (`PageJudgment`: the page id, the pieces, the outcome, category, tier, the count of parties and the milliseconds; never the text or a name) and counted in `aml.page.judgment.calls` by `outcome`; a call without an answer is a warning with its kind only (`PageJudgeNoAnswer`).
 - **Where it is shown.** `judgment` on the page (`status` `JUDGED` or `UNANSWERED`, `category`, `organised`, `tier`, `parties[]`, `version`: the model and the first 12 hex digits of the prompt's SHA-256) and on a Case's `result.documents[].pageJudgment`. Without a judge it is absent, which is not `UNANSWERED`.
 - **Setting.** With `StageModels:LlmUrl` the judge uses the stage reader's server, model and per-call timeout; `StageModels:PageJudgment` `false` turns it off ([stage model settings](watchlist-and-adverse-information.md#three-readers)). A model whose `version` would be longer than 200 characters (`PageJudgments.MaxVersionLength`, the longest the bank reads back) stops the platform host's start.
@@ -341,14 +324,14 @@ Flow C: on demand, not kept. The system searches for the customer itself ([decis
 
 **Not built:** the result presentation (key points highlighted, everything else one sentence each), complaints counted in windows of three days, the search in the Case report, an employer or a city in the queries (it needs its own decision on what leaves the bank), a Case-level batch option.
 
-**Queries** (`Core/Search/SearchRules.cs`, `SearchQueries.Build`; what a query may hold: [queries](../domain/contexts-and-boundaries.md#queries)).
+**Queries** (`SearchQueries.Build`; what a query may hold: [queries](../domain/contexts-and-boundaries.md#queries)).
 
 - **Cleaning** (`SearchQueries.Clean`): format characters (zero-width characters, bidi marks, the soft hyphen, the BOM), unassigned and private-use code points and orphan surrogates are removed first, so no invisible character can hide an operator from the checks below; then NFKC; quotes, the backslash, the pipe and control or line-break characters removed (the CJK corner brackets 「」『』 kept: they quote nothing in a query); white space collapsed and trimmed.
-- **Name forms**, in order, from the screened subject's names only: each cleaned name not in Latin script; its Traditional form where that differs (OpenCC's one-to-one table `hans-hant.txt` alone: the name key's fold also merges variants such as 鍾/鐘, which a query must not); then at most two of the subject's own romanized names, none generated. A placeholder, a document number and a masked name give no form.
+- **Name forms**, in order, from the screened subject's names only: each cleaned name not in Latin script; its Traditional form where that differs (OpenCC's one-to-one table `hans-hant.txt` alone: the name key's fold also merges variants such as 鍾/鐘, which a query must not); then at most two of the subject's own romanized names, none generated. A placeholder, an identification number and a masked name give no form.
 - **Keyword lists** (`SearchQueries.Taiwan`, a parameter another country profile replaces): `OFFENCES` 詐欺, 洗錢, 貪污, 賄賂, 背信; `PROCEDURE` 起訴, 判決, 通緝, 羈押, 地檢署; for a legal person also `REGULATORY` 裁罰, 警示, 撤照, 停業. A query is a quoted form and one list: `"王大明" (詐欺 OR 洗錢 OR 貪污 OR 賄賂 OR 背信)`. The first `Search:MaxQueries` (default 4) are kept, the first form with every list before the next (lists, order and limit *briefing*, [to be approved](../plan/open-questions.md#external-sources)).
 - **Checks.** A form that holds a search operator as a word (`OR`, `AND`, a word starting with a minus and longer than it, a word starting `site:`, `inurl:`, `intitle:` or `filetype:` in any case after any leading non-letters) or a parenthesis, has fewer than two letters, or is longer than 100 characters is `FORM_REFUSED`; else one holding four or more decimal digits in total is `TOO_MANY_DIGITS`. Both are recorded, not sent, not rewritten and not replaced; the others are `SENT`, each for the first 10 results (the bank specification's 「搜尋引擎結果前 10 筆」).
 
-**Two ports**, both in `Core/Search/WebSearch.cs`. `IGroundingSearch` is what the bank's job asks: one query in; out, each result as the allowlist judged it, its page submitted (`GroundingSearch` in process, `Infra/Search/Platform/PlatformSearch` over HTTP). `IWebSearch` is what `GroundingSearch` asks of a provider: results with rank, URL (null when none), title, snippet and why a link did not resolve, and the provider's search suggestions. Both check their arguments by `IWebSearch.Require` (a query not blank and at most 500 characters, a count of 1 to 10), else an `ArgumentException` naming the parameter, never the query. A call that fails throws:
+**Two ports**, both in `Core/Search/WebSearch.cs`. `IGroundingSearch` is what the bank's job asks: one query in; out, each result as the allowlist judged it, its page submitted (`GroundingSearch` in process, `Infra/Search/Platform/PlatformSearch` over HTTP). `IWebSearch` is what `GroundingSearch` asks of a provider: results with rank, URL (null when none), title and why a link did not resolve, and the provider's search suggestions. A query is at most 500 characters and asks for 1 to 10 results: the bank's are within that by how they are built, and `searchWeb` refuses any other. A call that fails throws:
 
 | Exception | Means | The job |
 |---|---|---|
@@ -364,7 +347,7 @@ With `Platform:Url` set the platform's `422`, `424` and `503 SEARCH_UNAVAILABLE`
 - the canonical URL's host must be on `Search:AllowedHosts`, else `NOT_ALLOWED` (`PageHosts.Allowed`, asked again of a found page's final URL). An entry is an exact host or, with a leading dot, every host under it and not the domain itself (`.example.com`), matched in lower-case punycode. An entry that is no host name (a path, a port, `*`, user info, an IP literal), a leading-dot entry of one label (`.com`) or of a generic public suffix (`PageHosts.PublicSuffixes`) stops the start; a government suffix such as `.gov.tw` is allowed as written. A host that is an IP literal is never allowed. A host with a provider and an empty list does not start, since every search would be paid for and find nothing; nor does a bank host with `Platform:Url` and a list of its own. Which kinds may be listed: [the domain allowlist](../domain/screening-and-sources.md#the-domain-allowlist); the content is [open](../plan/open-questions.md#external-sources);
 - a canonical URL an earlier kept result has is `DUPLICATE_URL` (across a run's queries too, `SearchFilter.Joined`); the rest are `ALLOWED` with the page id.
 
-The kept results' pages are submitted together, transient. A submission that fails is tried three times within 10 s; failing still, the answer, which is paid for, is given all the same with those results `NOT_SUBMITTED`. The snippet is not kept.
+The kept results' pages are submitted together, transient. It is tried once: the cloud store sends each of its requests up to three times, the SQLite store waits for the database's lock and repeats no write that failed. A submission that fails, or takes over 10 s, costs no answer: it is paid for, and given all the same with those results `NOT_SUBMITTED`.
 
 **The found-page gate** (`FoundPages.Use`; the rule: [the found-page gate](../domain/screening-and-sources.md#the-found-page-gate)): a page refused, failed or gone gives `DOCUMENT_NOT_READ`; one whose final URL is off the run's `allowedHosts` `PAGE_OFF_ALLOWLIST`; one judged with tier `NOT_NEGATIVE` `JUDGED_NOT_NEGATIVE`; every other `READ` page `PINNED`.
 
@@ -373,7 +356,7 @@ The kept results' pages are submitted together, transient. A submission that fai
 - **Asking.** An attempt on a run not yet searched builds the queries from the latest input and asks each `SENT` one, its lease renewed just before, storing the run after each. An answered query is not asked again. One window is left in which a query is paid for twice: the answer is lost before the run is stored, because the attempt stops or stands still past its lease, or on its way to the caller.
 - **Waiting.** It then reads the kept pages of all queries together as they settle, waiting up to `Search:DocumentWaitSeconds` (default 30; [its bounds](pipeline-api-and-batch.md#platform-settings)), and defers itself (`SEARCH_DOCUMENTS_PENDING`, the attempt given back) while one is `PENDING`. `Search:MaxWaitMinutes` (default 60) after the last query it goes on with the pages settled so far; each still `PENDING` is `DOCUMENT_NOT_SETTLED`.
 - **Re-analysing.** The `PINNED` pages are added to the latest input as `搜尋網頁_<documentId>.json` and the Case re-analysed by [the shared routine](#received-url-source-2). A page the input also holds as received stays that (`SOURCE_PAGE`), its persons screened once. Persons are screened with mode `SOURCE_SEARCH`, and for a legal person the judgments' firms as a received page's.
-- **Pages not read.** The run counts the pages it should have read and did not (`DOCUMENT_NOT_READ`, `DOCUMENT_NOT_SETTLED`, `NOT_SUBMITTED`: `FoundPages.NotRead`) as `documentsNotRead`. Where that differs from what the input says, it writes it there (`網頁搜尋.json`, `LatestSearch`), so a run that read no page still writes a revision when it left some unread, and one that then reads them all takes the number back. The revision has it in `result.latestSearch`; one sentence says it in the conclusion, the explanation and the report (`SearchWords`).
+- **Pages not read.** The run counts the pages it should have read and did not (`DOCUMENT_NOT_READ`, `DOCUMENT_NOT_SETTLED`, `NOT_SUBMITTED`: `FoundPages.NotRead`) as `documentsNotRead`. Where that differs from what the input says, it writes it there (`網頁搜尋.json`, `LatestSearch`), so a run that read no page still writes a revision when it left some unread, and one that then reads them all takes the number back. The revision has it in `result.latestSearch`; one sentence says it in the conclusion, the explanation and the report (`NotCheckedWords`).
 - **One revision a run.** A run with nothing to pin and no other number to say completes with no revision, and so does one whose pinned pages the input already holds as they are. How a retry finds the revision an earlier attempt wrote: [checkpoint](pipeline-api-and-batch.md#controls).
 - **Dead letter.** The run becomes `FAILED` with the job's code in the dead letter's transaction (`Search.FailDeadLettered`); a rerun resumes from what the run holds. A host without a provider and without `Platform:Url` dead-letters the job as `JOB_NOT_ON_THIS_HOST`.
 
@@ -383,10 +366,10 @@ The kept results' pages are submitted together, transient. A submission that fai
 
 ### The Gemini provider
 
-`Infra/Search/Gemini/GeminiWebSearch.cs` (the one call within its timeout), with a type beside it for each concern: `GenerateContentCall`, `GeminiFailures`, `GroundingSources`, `RedirectLinks`, `GeminiSettings`; composed by `Hosting/Search/WebSearchConfiguration.cs` on the host that asks the provider. Built against the public documentation (ai.google.dev, the Google Search grounding guide and the `generateContent` reference, read 2026-12-08); **no request from this client has reached Google**. `Search:Provider` chooses `gemini`, the Gemini API with an API key, or `vertex`, [Vertex AI](#on-vertex-ai).
+`Infra/Search/Gemini/GeminiWebSearch.cs`, composed by `Hosting/Search/WebSearchConfiguration.cs` on the host that asks the provider. Built against the public documentation (ai.google.dev, the Google Search grounding guide and the `generateContent` reference, read 2026-12-08); **no request from this client has reached Google**. `Search:Provider` chooses `gemini`, the Gemini API with an API key, or `vertex`, [Vertex AI](#on-vertex-ai).
 
 - **Request.** One `POST {Search:Gemini:BaseUrl}v1beta/models/{Search:Gemini:Model}:generateContent` per sent query, body `{"contents":[{"parts":[{"text":"<query>"}]}],"tools":[{"google_search":{}}]}`: the query is the only content sent, no Case id, subject reference or trace header. The key is in the `x-goog-api-key` header only, never in the URL, a log line, an exception message or a span. The connection goes through the URL guard's handler.
-- **Results.** The generated text is not used. The results are the web sources of the first candidate's `groundingMetadata.groundingChunks[].web`, in their order, rank from 1, at most `count`; a source that is no web page takes no rank. A `uri` or `title` absent or blank after trimming stays null (a source with no `uri` is `URL_REFUSED`, `no URL`). The snippet is the text of each `groundingSupports[].segment` citing that source, joined and cut at 300 characters.
+- **Results.** The generated text is not used. The results are the web sources of the first candidate's `groundingMetadata.groundingChunks[].web`, in their order, rank from 1, at most `count`; a source that is no web page takes no rank. A `uri` or `title` absent or blank after trimming stays null (a source with no `uri` is `URL_REFUSED`, `no URL`). What the answer cites of a source (`groundingSupports`) is not read.
 - **Redirect links.** The cited `uri`s are Google redirect links on `vertexaisearch.cloud.google.com`; `IWebSearch` returns real URLs. A link on that host is requested with a `GET` that does not follow, and its `Location` taken, hop by hop, at most 5 (`Replies.MaxRedirects`); every hop and the URL reached passes the URL guard. The redirect link is never stored. One that does not resolve is `LINK_UNRESOLVED` with the page problem (`URL_NOT_ALLOWED`, `UNREACHABLE`, `TOO_MANY_REDIRECTS`, `HTTP_STATUS:<n>`). A hop still waiting at the overall timeout fails the whole call.
 - **Search suggestions.** `searchEntryPoint.renderedContent` is kept as returned on the query's record, because Google's terms for grounding require the suggestions to be shown with the results to the user who asked. It holds the searches Google ran, so it is personal data like the query. It is provider HTML: this system never renders it, and a consumer that does must sanitise it first.
 - **Failures.** Messages carry the kind and the HTTP status or a reason code only, never the query, the key or the answer, and no exception of this client carries an inner one.
@@ -397,7 +380,7 @@ The kept results' pages are submitted together, transient. A submission that fai
   | HTTP 400 `INVALID_ARGUMENT` without a host reason: about the request, whose only varying part is the query | rejected |
   | HTTP 400 whose first `google.rpc.ErrorInfo` in the `googleapis.com` domain has a reason of `google/api/error_reason.proto` (`API_KEY_INVALID` …), or `FAILED_PRECONDITION` (billing, region) | provider fault |
   | HTTP 400 that cannot be classified (no readable error body, another `error.status`) | unavailable: neither the query nor the settings are known to be at fault, and a lasting cause still ends the run |
-  | HTTP 401, 403, 404, any other 4xx, a 3xx; a key that is no header value | provider fault |
+  | HTTP 401, 403, 404, any other 4xx, a 3xx | provider fault |
   | `promptFeedback.blockReason` set | rejected: the same query is blocked again |
   | no candidate; or one without a web source that ended other than `STOP` or `MAX_TOKENS` (`SAFETY`) | unavailable |
   | a candidate without a web source that ended `STOP`, `MAX_TOKENS` or without a reason | none: zero results |
@@ -476,6 +459,6 @@ A value of another shape stops the start. Kinds or courts changed begin the cove
 - **What the Case keeps.** Each judgment as `裁判書_<documentId>.json`, and the lookup's result as `裁判書查詢.json`; no client can send either. A lookup that comes to what the Case already holds writes no revision (a later `indexReadAt` or last day covered alone is no difference), so the days a revision states are those of the lookup that last wrote one, which the report names by its id; the latest run's own are in the [Case summary](pipeline-api-and-batch.md#views). Of each document one file is read (`DocumentSnapshots.OnePerDocument`): `裁判書_` before `網頁_` before `搜尋網頁_`.
 - **Once each.** The result names its lookup, so an attempt that wrote the revision and ended before saving the run is found among the revisions after `basisRevision` and not repeated. The run is saved only while its job holds the lease; a dead-lettered job leaves it `FAILED`, and a rerun puts it back to `QUEUED`.
 - **Comparison.** As a page's person: keys `JY:<judgment id>-<n>`, firms `JY:<judgment id>-F<n>`, mode `SOURCE_JUDGMENT`. No decision rule differs, and no reader sees it called a web page.
-- **What was not checked** (`incomplete`: `JUDGMENT_LOOKUP_GAP` `SUBJECT_KIND_NOT_SUPPORTED` or `NAME_NOT_SENT`, then the platform's own causes, [`LOOKUP_INCOMPLETE`](platform-contract.md#operations)), the days, kinds and courts covered, `notRead` and `leftOut` are on the run, in `result.judgmentLookup`, and in one sentence in the conclusion, the explanation and the Case report (`JudgmentLookupWords`, `NotCheckedWords`).
+- **What was not checked** (`incomplete`: `JUDGMENT_LOOKUP_GAP` `SUBJECT_KIND_NOT_SUPPORTED` or `NAME_NOT_SENT`, then the platform's own causes, [`LOOKUP_INCOMPLETE`](platform-contract.md#operations)), the days, kinds and courts covered, `notRead` and `leftOut` are on the run, in `result.judgmentLookup`, and in one sentence in the conclusion, the explanation and the Case report (`NotCheckedWords`).
 - **Record.** `judgment_lookup_run`, kept with the Case; no name and no birth year in it, in the job, a log line, a URL or a span.
 - **Ceilings.** What lies past `JudgmentLookup:MaxJudgments` is not looked at, the lookup says so (`MORE_PAGES`), and nothing asks for the next ones by itself. Every lookup starts from the platform's first answer and reads every judgment held again, so it costs more the more the Case holds; its calls are bounded by `Batch:Timeout` alone, and a name whose answers do not pass within it leaves the run `FAILED` (`TIMEOUT`) and gets no further. A platform run as one process has no `lookupPersons`: its `404` dead-letters the job.

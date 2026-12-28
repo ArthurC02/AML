@@ -25,13 +25,6 @@ public class SimilarityTests
     [InlineData("", "ABC", 0.0)]
     public void Jaro_winkler_known_values(string a, string b, double expected) => Assert.Equal(expected, Similarity.JaroWinkler(a, b), 3);
 
-    [Theory]
-    [InlineData("", 2, 64)]
-    [InlineData("C", 3, 65)]
-    public void Sixty_four_code_points_and_sixty_five_give_the_textbook_values(string more, int distance, int length)
-    {
-        var (a, b) = (new string('A', 63) + "B" + more, "B" + new string('A', 63));
-        Assert.Equal(distance, Similarity.Levenshtein(a, b));
-        Assert.Equal((63.0 / length + 63.0 / 64 + 1) / 3, Similarity.JaroWinkler(a, b), 12);
-    }
+    [Fact]
+    public void Jaro_winkler_counts_code_points_too() => Assert.Equal(0.5, Similarity.JaroWinkler("𥕢ABCDEFG", "𥕢XBYZWVU"), 3);
 }

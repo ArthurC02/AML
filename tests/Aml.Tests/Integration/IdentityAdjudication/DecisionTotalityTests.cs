@@ -87,7 +87,7 @@ public class DecisionTotalityTests
         PartialDate? customerDob = c.CustomerDob switch { CustomerDob.Full => new(1980, 5, 20), CustomerDob.YearOnly => new(1980), _ => null };
         return new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, customerDob, ["TW"],
             c.WithIdentifications ? new PartyIdentification("TW_NATIONAL_ID", ValidId) : null, null,
-            legal && c.WithIdentifications ? new FieldValue(ValidNumber, ValueState.Present) : null, null, [], [], PartyType: legal ? "法人" : null);
+            legal && c.WithIdentifications ? ValidNumber : null, null, [], [], PartyType: legal ? "法人" : null);
     }
 
     private static SourceProfile Profile(Cell c)
@@ -114,6 +114,6 @@ public class DecisionTotalityTests
     {
         if (c.News == News.None) return [];
         var age = c.News == News.StatedAgeAgrees ? 39 : 60;
-        return [new NewsItem(new("1"), "DOC1", "標題", "某報", new PartialDate(2020, 1, 1), $"{c.ProfileName}（{age}歲）涉嫌詐欺。")];
+        return [new NewsItem("DOC1", "標題", "某報", new PartialDate(2020, 1, 1), $"{c.ProfileName}（{age}歲）涉嫌詐欺。")];
     }
 }

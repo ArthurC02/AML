@@ -1,6 +1,5 @@
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.ProcedureEvents;
-using static Aml.Core.SharedKernel.EnumCodes;
 
 namespace Aml.Core.PublicTextReading.Digest;
 
@@ -22,10 +21,10 @@ internal static class NewsSummaryWords
 
     private static string Verb(NewsCertainty certainty, NewsEventType type) => certainty switch
     {
-        NewsCertainty.Negated => "未" + Label(type),
-        NewsCertainty.Hedged => Label(type) + "（報導為推測、條件或疑問）",
-        NewsCertainty.Requested => "聲請" + Label(type) + "（尚未裁定）",
-        _ => Label(type),
+        NewsCertainty.Negated => "未" + Labels[type],
+        NewsCertainty.Hedged => Labels[type] + "（報導為推測、條件或疑問）",
+        NewsCertainty.Requested => "聲請" + Labels[type] + "（尚未裁定）",
+        _ => Labels[type],
     };
 
     public static string Offences(IEnumerable<string> offences) => string.Join("、", offences);
@@ -45,8 +44,6 @@ internal static class NewsSummaryWords
         NewsSource.UnnamedSource => "不具名消息",
         _ => null,
     };
-
-    private static string Label(NewsEventType type) => Labels.GetValueOrDefault(type) ?? Code(type);
 
     private static readonly Dictionary<NewsEventType, string> Labels = new()
     {

@@ -24,7 +24,7 @@ public class SyntheticDocumentTests
         foreach (var f in fixtures)
         {
             var (canonical, _) = PageUrl.Read(f.Url);
-            var fetched = await WebPages.ReadAsync(fetcher, new Uri(canonical!), TestContext.Current.CancellationToken);
+            var fetched = await new WebPages(fetcher).FetchAsync(new Uri(canonical!), TestContext.Current.CancellationToken);
             m = fetched.Text is null ? Missed(m, "page not read: " + fetched.Problem) : Measured(m, f, DocumentReadings.Read(new(DocumentId.Of(canonical!), fetched.Text), model, []));
         }
         TestContext.Current.TestOutputHelper?.WriteLine($"pages read {m.DocumentsRead}/{fixtures.Count}; persons found {m.Found}/{m.Persons} ({m.ModelRead} model-read); "

@@ -10,7 +10,7 @@ internal static class RealDates
     internal const string CustomerBirthField = "dateOfBirth";
     internal const string ProfileBirthField = "datesOfBirth";
 
-    internal sealed record Pair(ScreenedPair Kept, SuppliedBirth Supplied, IReadOnlyList<Finding> Findings)
+    internal sealed record Pair(ScreenedPair Kept, ScreenedPair Supplied, IReadOnlyList<Finding> Findings)
     {
         internal ScreenedSubject Subject => Kept.Subject;
 
@@ -29,7 +29,7 @@ internal static class RealDates
             profileDates.Found.Count == 0 ? p : profile with { Findings = [.. profile.Findings, .. profileDates.Found.Distinct()] },
             newsDates.Found.Count == 0 ? news : items,
             asOf);
-        return new(kept, SuppliedBirth.Of(s, p), [.. subjectDates.Found.Concat(profileDates.Found).Concat(newsDates.Found).Distinct()]);
+        return new(kept, supplied, [.. subjectDates.Found.Concat(profileDates.Found).Concat(newsDates.Found).Distinct()]);
     }
 
     private static ScreenedSubject SubjectWithRealDates(ScreenedSubject s, DateCheck dates) => s with
@@ -61,11 +61,5 @@ internal static class RealDates
     }
 
     internal static bool SuspectDeathChronology(SourceProfile p) =>
-        p.DateOfDeath is { } death && p.DatesOfBirth.Any(b => Before(death, b));
-
-    public static bool Before(PartialDate a, PartialDate b)
-    {
-        if (a.Year != b.Year) return a.Year < b.Year;
-        return a.Month != b.Month ? a.Month < b.Month : a.Day < b.Day;
-    }
+        p.DateOfDeath is { } death && p.DatesOfBirth.Any(death.IsBefore);
 }

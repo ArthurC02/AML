@@ -24,7 +24,7 @@ public sealed class AdditionFeaturesTests
             OnParticipants = (_, n, p) => ([.. Enumerable.Repeat(.45f, n * p)], new float[n]),
             OnEarlierParticipants = (_, n, p) => [.. Enumerable.Repeat(.5f, n * p)],
         };
-        return (roster, ParticipantReading.Read(roster, Models(models))!);
+        return (roster, ParticipantReading.Read(roster, Models(models)));
     }
 
     private static LabelStanding Standing(string label, bool core, float verifier) => new(new(new(Label(label)), [0]), core, Found: false, verifier);

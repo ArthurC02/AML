@@ -29,8 +29,8 @@ internal static class DirectNameBirthMatch
         internal bool Match => Verdict == Verdict.Match;
     }
 
-    private static readonly string[] BirthDateFields = ["出生日期", RealDates.CustomerBirthField, "Date of Birth", RealDates.ProfileBirthField];
-    private const string ProfileCitizenshipField = "Citizenship";
+    private static readonly string[] BirthDateFields =
+        [FieldLabels.SubjectBirthDate, RealDates.CustomerBirthField, FieldLabels.ProfileBirthDate, RealDates.ProfileBirthField];
 
     internal static Outcome? Read(CandidatePair pair, IReadOnlyDictionary<EvidenceGroup, Evidence> e, NameFrequencyPolicy names)
     {
@@ -40,8 +40,8 @@ internal static class DirectNameBirthMatch
         List<string> agreeing = country is null ? [] : AgreeingNames(s, p, country.Profile);
         if (agreeing.Count == 0 && e[EvidenceGroup.Name].Status != ComparisonStatus.Exact) return null;
         if (country is null || agreeing.Count == 0 || !BirthAgrees(pair.Real) || e[EvidenceGroup.Gender].Status != ComparisonStatus.Exact
-            || !DirectDocumentMatch.NothingAgainst(p, e, reasonCodes: [])
-            || EvidenceBuilder.IsUnsettled(e.GetValueOrDefault(EvidenceGroup.Document))
+            || !DirectDocumentMatch.NothingAgainst(p, e)
+            || e.GetValueOrDefault(EvidenceGroup.Document).IsUnsettled()
             || DirectDocumentMatch.Against(e, HardConflictGate.RecordedReasons(s, p)).Count > 0) return new(Verdict.Declined);
 
         var source = DirectMatchWords.NameStatistics(country.Profile.Country);
@@ -59,8 +59,8 @@ internal static class DirectNameBirthMatch
     }
 
     internal static bool BirthAgrees(RealDates.Pair pair) =>
-        pair.Subject.DateOfBirth is { Precision: DatePrecision.Day } dob && !FirstOfJanuary(dob) && pair.Supplied.Customer == dob
-        && pair.Supplied.Profile.Distinct().ToList() is [{ Precision: DatePrecision.Day } only] && only == dob
+        pair.Subject.DateOfBirth is { Precision: DatePrecision.Day } dob && !FirstOfJanuary(dob) && pair.Supplied.Subject.DateOfBirth == dob
+        && pair.Supplied.Profile.DatesOfBirth.Distinct().ToList() is [{ Precision: DatePrecision.Day } only] && only == dob
         && pair.Profile.DatesOfBirth.Distinct().ToList() is [var kept] && kept == dob
         && !pair.Subject.Findings.Concat(pair.Profile.Findings).Any(f => BirthDateFields.Contains(f.Place));
 
@@ -70,15 +70,12 @@ internal static class DirectNameBirthMatch
         birth is { IsSupport: true, Strength: Strength.High } && FirstOfJanuary(s.DateOfBirth);
 
     private static bool FullBirthOnBothSides(RealDates.Pair pair) =>
-        pair.Subject.DateOfBirth is { Precision: DatePrecision.Day } dob && pair.Supplied.Customer == dob && pair.Supplied.Profile.Contains(dob);
+        pair.Subject.DateOfBirth is { Precision: DatePrecision.Day } dob
+        && pair.Supplied.Subject.DateOfBirth == dob && pair.Supplied.Profile.DatesOfBirth.Contains(dob);
 
     private static NameFrequencyCountry? Country(ScreenedSubject s, SourceProfile p, NameFrequencyPolicy names) =>
-        !Unreadable(s.Findings, FieldLabels.Nationality) && !Unreadable(p.Findings, ProfileCitizenshipField)
-        && s.Nationalities.All(EvidenceBuilder.ReadAsCountries) && p.Citizenship.All(EvidenceBuilder.ReadAsCountries)
-        && EvidenceBuilder.ComparedCountries(s.Nationalities) is { Count: 1 } own && names.For(own.Single()) is { } country
-        && EvidenceBuilder.ComparedCountries(p.Citizenship).Contains(country.Profile.Country) ? country : null;
-
-    private static bool Unreadable(IEnumerable<Finding> findings, string field) => findings.Any(f => f.IsAmbiguous(field) || f.IsUnparseable(field));
+        s.StatedNationalities is { ReadWhole: true, Codes: { Count: 1 } own } && names.For(own.Single()) is { } country
+        && p.StatedCitizenship is { ReadWhole: true } listed && listed.Codes.Contains(country.Profile.Country) ? country : null;
 
     private static List<string> AgreeingNames(ScreenedSubject s, SourceProfile p, NameFrequencyProfile profile)
     {

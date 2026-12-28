@@ -17,13 +17,6 @@ internal static class CaseProblems
         new CodedProblem(StatusCodes.Status409Conflict, RevisionConflictCode, "Other analyses of this Case took the revision number at every attempt; this analysis was not written.",
             "Send the same request again; the request need not change.").With(new { problem = RevisionConflictCode });
 
-    public static ProblemHttpResult Refused(Aml.Services.Cases.Intake.IntakeRefusal refusal, ProblemHttpResult? upload) => refusal switch
-    {
-        Aml.Services.Cases.Intake.DocumentsRefused documents => Documents(documents),
-        Aml.Services.Cases.Intake.UploadRefused => upload ?? throw new InvalidOperationException("An upload refused without the problem its reading gave."),
-        _ => throw new InvalidOperationException($"No problem for the refusal {refusal.GetType().Name}."),
-    };
-
     public static ProblemHttpResult Documents(Aml.Services.Cases.Intake.DocumentsRefused refused) =>
         refused.Unusable.Count > 0
             ? new CodedProblem(StatusCodes.Status400BadRequest, DocumentUnusable, "Some named documents cannot be used.", "Name only documents that GET /api/v1/documents/{documentId} returns READ; a REFUSED or FAILED one can be sent to POST /api/v1/documents again on a later day.")

@@ -25,7 +25,7 @@ internal static class EventQuestions
         var quote = text.Substring(row.At, row.Length);
         var name = TextFolding.ForReading(row.Name);
         var owners = Enumerable.Range(0, entities.Count).Where(i => entities[i].Forms.Contains(name)).Take(2).ToArray();
-        return owners is [var owner] && entities[owner].Role == "PER-Suspect"
+        return owners is [var owner] && entities[owner].IsSuspect
             && CjkText.MaskedForm(entities[owner].Name) == CjkText.MaskedForm(name)
             && quote.Contains(name, StringComparison.Ordinal) ? (owner, name, quote) : null;
     }
@@ -42,7 +42,7 @@ internal static class EventQuestions
 
     internal static IEnumerable<Question> Asked(List<string> sentences, IReadOnlyList<TaggedEntity> entities, bool release)
     {
-        var suspects = Enumerable.Range(0, entities.Count).Where(i => entities[i].Role == "PER-Suspect").ToList();
+        var suspects = Enumerable.Range(0, entities.Count).Where(i => entities[i].IsSuspect).ToList();
         if (CourtOrder.Defendants(sentences, entities, release) is { Count: > 0 } defendants) suspects = defendants;
         var reading = new SentenceQuestions(entities, suspects, new LastNamed(entities, release));
         return sentences.Where(s => !ClosingFormula.IsMatch(s)).SelectMany(reading.Of).Concat(reading.Unnamed.OrderBy(q => q.CaseOnly));
@@ -59,8 +59,8 @@ internal static class EventQuestions
             List<Question> questions = [.. named.Where(x => !SentenceText.OnlyAsRelation(s, entities[x.i].Forms)).Select(x => new Question(x.i, x.Form!, s, false, false))];
             var carried = Carried(s, named);
             questions.AddRange(carried.Select(c => new Question(c.Entity, c.Form, s, false, false)));
-            var caseOnly = named.Exists(x => x.Role == "PER-Suspect") && !NamesGroup(s);
-            Unnamed.AddRange(suspects.Where(i => !LastNamed.Holds(carried, i) && !named.Exists(x => x.i == i)).Select(i => new Question(i, entities[i].Name, s, true, caseOnly)));
+            var caseOnly = named.Exists(x => x.Role == SuspectRole) && !NamesGroup(s);
+            Unnamed.AddRange(suspects.Where(i => !carried.Exists(c => c.Entity == i) && !named.Exists(x => x.i == i)).Select(i => new Question(i, entities[i].Name, s, true, caseOnly)));
             return questions;
         }
 
@@ -81,7 +81,7 @@ internal static class EventQuestions
                 .OrderByDescending(x => x.At).ThenByDescending(x => x.Form.Length).FirstOrDefault();
             if (person.Form is null) return carry.Unnamed();
             carry.Named(person.i, person.Form);
-            carry.Listed([.. named.Where(x => x.Role == "PER-Suspect").Select(x => x.i)], s);
+            carry.Listed([.. named.Where(x => x.Role == SuspectRole).Select(x => x.i)], s);
             return [];
         }
 
@@ -100,7 +100,7 @@ internal static class EventQuestions
 
         public void Named(int person, string form)
         {
-            _last = entities[person].Role == "PER-Suspect" ? (person, form) : null;
+            _last = entities[person].IsSuspect ? (person, form) : null;
             _since = 0;
         }
 
@@ -115,13 +115,6 @@ internal static class EventQuestions
             _open = false;
             if (_since++ >= CarryOver || _last is not { } last) return [];
             return release ? [.. _group.Select(i => (i, entities[i].Name))] : [last];
-        }
-
-        public static bool Holds(List<(int Entity, string Form)> carried, int entity)
-        {
-            var i = 0;
-            while (i < carried.Count && carried[i].Entity != entity) i++;
-            return i < carried.Count;
         }
     }
 

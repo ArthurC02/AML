@@ -8,7 +8,7 @@ public static partial class NewsDigests
 {
     private static List<(NewsEvent Event, int At)> Events(NewsText news, EventActors actors) =>
         [.. news.Sentences().SelectMany(s => s.Clauses())
-            .SelectMany(c => c.Triggers(), (c, t) => (Clause: c, Trigger: t))
+            .SelectMany(c => EventTriggers.Placed(c.Blanked), (c, t) => (Clause: c, Trigger: t))
             .Take(EventTriggers.MaxTriggers).Select(x => Event(x.Clause, x.Trigger, actors))
             .OfType<(NewsEvent, int)>().Take(MaxEvents)];
 

@@ -98,7 +98,7 @@ public sealed class PlatformRoleLimitsTests : IDisposable
 
         Assert.Equal((HttpStatusCode.ServiceUnavailable, "/api/v1/codes/PLATFORM_UNAVAILABLE"),
             (answer.StatusCode, (string?)JsonNode.Parse(await answer.Content.ReadAsStringAsync(Ct))!["type"]));
-        Assert.Single(log.Entries, e => e.StartsWith("Warning | Platform searchWeb: search gave no answer of its own (The platform's answer was cut off.)", StringComparison.Ordinal));
+        Assert.Single(log.Entries, e => e.StartsWith("Warning | Platform searchWeb: search gave no answer of its own (The platform could not be reached (ResponseEnded).)", StringComparison.Ordinal));
     }
 
     [Fact]

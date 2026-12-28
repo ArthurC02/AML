@@ -9,9 +9,9 @@ Where each task's code starts. The folder tree is the first map: a Context is a 
 | Whole flow of one Case | `Core/Cases/CaseAnalyzer.cs`, then the writer `Services/Cases/CaseService.cs` (reads: `StoredCases.cs`) |
 | Intake: what `POST /api/v1/cases`, `…/analyses` and `/api/v1/batches` do with their input | `Services/Cases/Intake/CaseIntake.cs`, the input gathered by `CaseInputGathering.cs` (pages pinned `DocumentPinning.cs`, list search `CaseListSearch.cs`); [spec](feature/pipeline-api-and-batch.md#rest-resources) |
 | The bank's input files | `Infra/Cases/Txt/TxtCaseReader.cs`, a reader a file; a list Profile and its news `Infra/PartiesAndLists/Txt/ProfileExportReader.cs`; the HTML layout `Infra/SharedKernel/Html/HtmlExport.cs`; [spec](feature/extraction-and-normalization.md#file-layouts) |
-| Explanation | `Core/Cases/Explanation/ExplanationBuilder.cs` chooses each sentence; the wording is in `SummarySentences.cs` and `ComparisonWords.cs` beside it |
+| Explanation | `Core/Cases/Explanation/ExplanationBuilder.cs`; beside it `ExplanationSummaries.cs` chooses each sentence and `ComparisonRows.cs` fills the nine fields, the wording is in `SummarySentences.cs` and `ComparisonWords.cs` |
 | Evidence score | `Core/Cases/Scoring/ScoringRule.cs`; [spec](feature/scoring-rule.md) |
-| Case report | `Core/Cases/Report/CaseReport.cs` (content only; its wording in `CaseReport.Wording.cs` and `CaseReport.AboutWords.cs`), the port `Services/Ports/ICaseReportSink.cs`, the sink `Infra/Cases/Report/Xlsx/XlsxReportSink.cs`, `Api/Cases/CaseReportEndpoints.cs`; [spec](feature/pipeline-api-and-batch.md#case-report) |
+| Case report | `Core/Cases/Report/CaseReport.cs` (content only; the columns in `ReportLayouts.cs`, the wording in `ReportWords.cs`), the port `Services/Ports/ICaseReportSink.cs`, the sink `Infra/Cases/Report/Xlsx/XlsxReportSink.cs`, `Api/Cases/CaseReportEndpoints.cs`; [spec](feature/pipeline-api-and-batch.md#case-report) |
 | Codes | `Core/Cases/Codes/CodeCatalog.cs` |
 
 ## Identity and lists
@@ -23,7 +23,7 @@ Where each task's code starts. The folder tree is the first map: a Context is a 
 | Match weight | `Core/IdentityAdjudication/MatchWeights/FellegiSunter.cs`, its default set in `FellegiSunterParameters.cs`; a file at `Identity:FellegiSunterParameters` overrides it, read by `Infra/IdentityAdjudication/MatchWeights/FellegiSunterParameterJson.cs`; [spec](feature/identity-adjudication.md#calibration-weight) |
 | Common names | `Core/PartiesAndLists/NameStatistics/` (country profiles, estimate), the judgement numbers `Core/IdentityAdjudication/DirectMatches/NameFrequencyPolicy.cs` |
 | Finding candidates in the list | `Core/PartiesAndLists/Retrieval/ProfileIndex.cs`, the import `Services/PartiesAndLists/ListService.cs`; [spec](feature/identity-adjudication.md#retrieval-modes) |
-| Names, dates, addresses, documents | `Core/SharedKernel/Normalization/`, `Core/SharedKernel/Dates/PartialDate.cs`; [spec](feature/extraction-and-normalization.md) |
+| Names, dates, addresses, identifications | `Core/SharedKernel/Normalization/`, `Core/SharedKernel/Dates/PartialDate.cs`; [spec](feature/extraction-and-normalization.md) |
 | Identifiers passed between Contexts | `Core/SharedKernel/Ids/`, a type each; text only at the edges (JSON, SQL, a route, a log) |
 | Text cleaning (width, masks, white space, sentence ends) | `Core/SharedKernel/TextCleaning/`; build check `AML0011`; [spec](feature/extraction-and-normalization.md#text-cleaning) |
 
@@ -33,7 +33,7 @@ Where each task's code starts. The folder tree is the first map: a Context is a 
 |---|---|
 | Source condition, list types | `Core/Cases/Conditions/SourceConditions.cs`; vendor categories `ListCategories.cs`, statutory scope `PepScope.cs`; AML relevance read by `Core/PublicTextReading/AmlRelevanceStated.cs`; [rules](domain/screening-and-sources.md) |
 | Legal stage by the rules | `Core/PublicTextReading/Stages/`: `Rules/LegalStageReading.cs` the entry, `Wording/`, `Forms/`, `Rules/`; over several items `Core/PublicTextReading/NewsStages.cs`. A new wording goes into the lowest folder that can hold it |
-| Stage models and the vote | `Core/PublicTextReading/Stages/Vote/StageVote.cs`, the port `Stages/IStageReader.cs`, the second look `Stages/SecondLooks/SecondLook.cs`; adapters `Infra/PublicTextReading/Onnx/StageModels/`, `Infra/PublicTextReading/Ollama/`; composed by `Hosting/PublicTextReading/StageModelsConfiguration.cs`; the language model's budget `Services/PublicTextReading/Stages/BudgetedStageReader.cs`; [spec](feature/watchlist-and-adverse-information.md#three-readers) |
+| Stage models and the vote | the questions and answers `Core/PublicTextReading/Stages/PersonNews.cs`, the vote `Stages/Vote/StageVote.cs`, the second look `Stages/SecondLooks/SecondLook.cs`; the models asked within the budget `Services/PublicTextReading/Stages/StageModels.cs`, the port `Services/Ports/IStageReader.cs`; adapters `Infra/PublicTextReading/Onnx/StageModels/`, `Infra/PublicTextReading/Ollama/`; composed by `Hosting/PublicTextReading/StageModelsConfiguration.cs`; [spec](feature/watchlist-and-adverse-information.md#three-readers) |
 | News digest | `Core/PublicTextReading/Digest/NewsDigest.cs` (`ReadDigest` reads the text, on the platform with `Platform:Url`; `Cite` makes the citation and summary, always on the bank host) |
 | News models | `Core/PublicTextReading/NewsModels/NewsModelReading.cs`, the port `NewsModels/Asking/INewsModel.cs`, the adapter `Infra/PublicTextReading/Onnx/NewsModels/OnnxNewsModel.cs`; the opt-in paired evidence `NewsModels/PairedEvidence/PairedEvidenceReading.cs` |
 | Fetching a page or PDF | `Infra/PublicTextReading/Web/WebPages.cs` (`Fetch/`, `Html/`, `Pdf/`), the guard `Infra/Net/UrlGuard.cs`; [spec](feature/external-sources.md#fetching) |

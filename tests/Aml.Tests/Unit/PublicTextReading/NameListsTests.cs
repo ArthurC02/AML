@@ -16,10 +16,10 @@ public sealed class NameListsTests
     {
         const string Text = "張文華、李大明遭羈押，王小明到庭。";
 
-        var sites = NameLists.Sites(Text, Roster, (_, _) => true).ToList();
+        var sites = NameLists.Sites([Text], Roster, (_, _) => true).ToList();
 
         Assert.Equal([(0, 0, "張文華", "張文華遭羈押，"), (0, 1, "李大明", "李大明遭羈押，"), (0, 2, "王小明", "王小明到庭。")],
-            sites.Select(s => (s.J, s.Who, s.Name, s.Local)));
+            sites.Select(s => (s.SentenceIndex, s.Person, s.Name, s.Local)));
         Assert.Equal([[0, 1], [2], [2], [0, 1]], new[] { sites[0].Members, sites[0].Peers, sites[2].Members, sites[2].Peers });
         Assert.All(sites, s => Assert.Equal(Text, s.Whole));
     }
@@ -32,10 +32,10 @@ public sealed class NameListsTests
     [InlineData("張文華遭羈押。", 0)]
     public void Names_are_listed_when_only_list_marks_and_at_most_five_characters_part_them(string text, int listed)
     {
-        Assert.Equal(listed, NameLists.Sites(text, Roster, (_, _) => true).Count(s => s.Members.Length == 2));
+        Assert.Equal(listed, NameLists.Sites([text], Roster, (_, _) => true).Count(s => s.Members.Length == 2));
     }
 
     [Fact]
     public void A_name_or_scope_the_model_cannot_take_is_left_out() =>
-        Assert.Empty(NameLists.Sites("張文華、李大明遭羈押。", Roster, (_, scope) => scope.Length > 7));
+        Assert.Empty(NameLists.Sites(["張文華、李大明遭羈押。"], Roster, (_, scope) => scope.Length > 7));
 }

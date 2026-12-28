@@ -37,7 +37,7 @@ def call(port, path, payload=None):
         client.close()
 
 
-def _try_chat(port, payload, start, attempt):  # noqa: PLR0913
+def _try_chat(port, payload, start, attempt):
     try:
         result = call(port, "/api/chat", payload)
         content = result["message"]["content"]
@@ -102,7 +102,7 @@ def _load_pending(pending):
         return None
 
 
-def _run_one(i, total, row, settings):  # noqa: PLR0913
+def _run_one(i, total, row, settings):
     directory = Path("out") / row["split"]
     directory.mkdir(exist_ok=True)
     target = directory / (row["key"] + ".json")

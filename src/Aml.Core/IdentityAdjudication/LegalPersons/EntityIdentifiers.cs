@@ -8,7 +8,7 @@ namespace Aml.Core.IdentityAdjudication.LegalPersons;
 internal sealed record EntityIdentifiers(ProfileKey ProfileKey, List<PartyIdentification> Subject, List<PartyIdentification> Profile)
 {
     public List<(PartyIdentification Own, PartyIdentification Listed)> Comparable { get; } =
-        Subject.SelectMany(a => Profile.Where(b => EvidenceBuilder.AreComparable(a, b)), (a, b) => (a, b)).ToList();
+        Subject.SelectMany(a => Profile.Where(b => a.IsComparableWith(b, person: false)), (a, b) => (a, b)).ToList();
 
     public static EntityIdentifiers Of(CandidatePair pair) => new(pair.Profile.ProfileKey,
         new[] { pair.Subject.Identification, EntityDecision.TaxRegistration(pair.Subject) }.OfType<PartyIdentification>().Where(d => d.IdentificationType.IsEntity).ToList(),

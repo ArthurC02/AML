@@ -82,7 +82,7 @@ public class InsufficientDataTests
         ReviewPriority? priority, Leaning leaning, bool told)
     {
         var (s, p) = Pair(input);
-        var pair = AssessmentPolicy.Assess([new(ListType.Pep, status, ConditionBasis.CategoryMapping, [], LegalStage.Unknown, null, SourceConditions.PolicyVersion, [])],
+        var pair = AssessmentPolicy.Assess([new(ListType.Pep, status, ConditionBasis.CategoryMapping, [], LegalStage.Unknown, null, [])],
             IdentityDecisionPolicy.Decide(s, p, []));
 
         Assert.Equal((result, priority, leaning), (pair.Result, pair.Priority, pair.Leaning));
@@ -90,11 +90,12 @@ public class InsufficientDataTests
     }
 
     [Fact]
-    public void Filling_in_the_field_is_a_change_of_the_pairs_reasons()
+    public void Filling_in_the_field_is_a_change_of_the_pairs_reasons_and_the_same_input_again_is_none()
     {
-        static CaseAnalysis Analyzed(string input) => CaseAnalyzer.Analyze(Case(input), new DateOnly(2026, 12, 22));
+        static IReadOnlyList<PairSnapshot> Analyzed(string input) => RevisionChanges.Snapshot(CaseAnalyzer.Analyze(Case(input), new DateOnly(2026, 12, 22)));
 
-        var change = Assert.Single(RevisionChanges.Compare(RevisionChanges.Snapshot(Analyzed("gender")), RevisionChanges.Snapshot(Analyzed("complete")), []));
+        Assert.Empty(RevisionChanges.Compare(Analyzed("gender"), Analyzed("gender"), []));
+        var change = Assert.Single(RevisionChanges.Compare(Analyzed("gender"), Analyzed("complete"), []));
 
         Assert.Equal(PairChangeKind.ReasonsChanged, change.Kind);
         Assert.Contains("SUBJECT_KEY_DATA_MISSING", change.From, StringComparison.Ordinal);
@@ -104,8 +105,7 @@ public class InsufficientDataTests
     private static CaseInput Case(string input)
     {
         var (s, p) = Pair(input);
-        return new(s, [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p },
-            new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
+        return ScreenedPair.Input(s, p);
     }
 
     [Theory]

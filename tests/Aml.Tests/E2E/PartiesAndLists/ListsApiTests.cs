@@ -96,7 +96,7 @@ public sealed class ListsApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal("/api/v1/profiles/90000011?version=2&view=full", direct.GetProperty("full").GetString());
         Assert.Equal(
             ["profileId", "profileKey", "version", "latestVersion", "contentHash", "capturedAt", "recordType", "gender", "names",
-                "citizenship", "categories", "keywords", "roles", "officialList", "furtherOfficialLists", "findings", "full"],
+                "citizenship", "categories", "keywords", "roles", "findings", "full"],
             direct.EnumerateObject().Select(p => p.Name));
         var full = await Json(await http.GetAsync(direct.GetProperty("full").GetString(), ct), ct);
         Assert.Equal(full.GetRawText(), (await Json(await http.GetAsync("/api/v1/profiles/DJ:90000011", ct), ct)).GetRawText());
@@ -110,26 +110,6 @@ public sealed class ListsApiTests(ApiHost api) : IClassFixture<ApiHost>
         var controlled = await Json(await http.GetAsync($"/api/v1/cases/{caseId}/candidates", ct), ct);
         Assert.Equal(1, controlled.GetArrayLength());
         Assert.Equal(("DJ:90000011", "90000011"), (controlled[0].GetProperty("profileKey").GetString(), controlled[0].GetProperty("profileId").GetString()));
-    }
-
-    [Fact]
-    public async Task A_search_without_a_name_is_an_invalid_request()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var missing = await api.CreateClient().PostAsJsonAsync("/api/v1/profiles/search", new { }, ct);
-        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
-        Assert.Equal("/api/v1/codes/INVALID_REQUEST", (await missing.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("type").GetString());
-    }
-
-    [Fact]
-    public async Task The_same_profile_as_text_and_as_html_is_one_version()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var http = api.CreateClient();
-        await http.PostAsync("/api/v1/profiles/import", Files(("名單資料_123.txt", "Profile_ID:\t123\nGender:\tMale\n")), ct);
-        var html = await Json(await http.PostAsync("/api/v1/profiles/import", Files(("名單資料_123.html",
-            "<html><body><table><tr><td>Profile_ID</td><td>123</td></tr><tr><td>Gender</td><td>Male</td></tr></table></body></html>")), ct), ct);
-        Assert.Equal(1, html.GetProperty("profiles")[0].GetProperty("version").GetInt32());
     }
 
     [Fact]

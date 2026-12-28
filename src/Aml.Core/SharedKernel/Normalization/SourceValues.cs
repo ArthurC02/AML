@@ -27,8 +27,6 @@ public static partial class SourceValues
         _ => FlagValue.Unparseable,
     };
 
-    public static string? Country(string raw) => CountryValues(raw) is ([var code], false) ? code.Alpha2 : null;
-
     public static (IReadOnlyList<CountryCode> Codes, bool Ambiguous) CountryValues(string? raw, bool strict = false) =>
         NullIfPlaceholder(raw) is { } cell && NullIfPlaceholder(WithoutLabel(cell)) is { } value ? ReadCountries(value, strict) : ([], false);
 
@@ -97,12 +95,10 @@ public static partial class SourceValues
     public static Gender? Gender(string? raw) =>
         NullIfPlaceholder(raw) is { } value && GenderValues.WrittenUpperCase.TryGetValue(TextFolding.Nfkc(value).ToUpperInvariant(), out var g) ? g : null;
 
-    internal static Gender? ComparedGender(Gender? value) => value is SharedKernel.Gender.Male or SharedKernel.Gender.Female ? value : null;
-
     public static string? NullIfPlaceholder(string? s) =>
         string.IsNullOrWhiteSpace(s) || IsPlaceholder(s) ? null : s.Trim();
 
-    public static bool IsOrganization(string? s) => NullIfPlaceholder(s) is not null;
+    public static bool HasValue(string? s) => NullIfPlaceholder(s) is not null;
 
     public static bool IsPlaceholder(string s) => Placeholders.Contains(TextFolding.Nfkc(s).Trim());
 

@@ -37,13 +37,13 @@ internal static partial class SubjectFields
 
     internal static Address MakeAddress(string role, string raw, ExportField countryField)
     {
-        if (TaiwanAddresses.IsPostalCodeOnly(raw)) return new Address(role, raw, null, null, ValueState.Ambiguous, Findings.PostalCodeOnly);
+        if (TaiwanAddresses.IsPostalCodeOnly(raw)) return new Address(role, raw, null, null, Findings.PostalCodeOnly);
         var (normalized, finding) = TaiwanAddresses.Normalize(raw);
         var textNamesTaiwanCity = TaiwanCity().IsMatch(normalized);
         var countryFromText = textNamesTaiwanCity ? CountryCode.Taiwan : null;
         var country = countryField.Raw is null ? countryFromText : countryField.ReadCountry();
-        var fieldContradictsText = country is not null && countryField.Raw is not null && (country == CountryCode.Taiwan ? !raw.Any(CjkText.IsCjk) : textNamesTaiwanCity);
-        return new Address(role, raw, normalized, country?.Alpha2, ValueState.Present, finding) { Conflict = fieldContradictsText };
+        var fieldContradictsText = country is not null && countryField.Raw is not null && (country == CountryCode.Taiwan ? !CjkText.HasCjk(raw) : textNamesTaiwanCity);
+        return new Address(role, raw, normalized, country?.Alpha2, finding) { Conflict = fieldContradictsText };
     }
 
     [GeneratedRegex("^\\d{0,6}\\s?(?:[台臺]北|新北|桃園|[台臺]中|[台臺]南|高雄|基隆|新竹|嘉義)市|^\\d{0,6}\\s?(?:新竹|苗栗|彰化|南投|雲林|嘉義|屏東|宜蘭|花蓮|[台臺]東|澎湖|金門|連江)縣")]

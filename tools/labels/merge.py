@@ -51,7 +51,7 @@ def _match_person(p, b_persons, c):
     return True
 
 
-def _merge_doc(doc, a_doc, b_doc, raw, c):  # noqa: PLR0913
+def _merge_doc(doc, a_doc, b_doc, raw, c):
     t = raw(doc)
     people, events = [], []
     a_persons = a_doc["persons"]

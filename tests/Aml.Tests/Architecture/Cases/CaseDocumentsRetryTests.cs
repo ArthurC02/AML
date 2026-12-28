@@ -57,7 +57,9 @@ public sealed class CaseDocumentsRetryTests : CaseDocumentsTestBase
         await DueAsync(JobTypes.PinCaseDocuments, _clock.GetUtcNow());
         Assert.Equal(1, await failing.RunOnceAsync(Ct));
         var job = (await JobAsync(caseId))!;
-        Assert.Equal((JobStatus.Pending, "EXCEPTION:IOException", 2), (job.Status, job.ErrorCode, await CurrentRevisionAsync(caseId)));
+        Assert.Equal((JobStatus.Running, 2), (job.Status, await CurrentRevisionAsync(caseId)));
+        _clock.Advance(TimeSpan.FromMinutes(6));
+        Assert.Equal((1, 0), await _jobs.ReclaimExpiredAsync(3, _clock.GetUtcNow(), _clock.GetUtcNow(), Ct));
     }
 
     [Theory]
@@ -148,7 +150,7 @@ public sealed class CaseDocumentsRetryTests : CaseDocumentsTestBase
         await Assert.ThrowsAsync<CaseInputSupersededException>(() => service.RunAsync(job, NoWrite, lastAttempt: false, Ct));
         Assert.Equal(2, await CurrentRevisionAsync(caseId));
 
-        Assert.Equal((caseId, (int?)3), await service.RunAsync(job, NoWrite, lastAttempt: false, Ct));
+        Assert.Equal(3, await service.RunAsync(job, NoWrite, lastAttempt: false, Ct));
         Assert.Equal([Id(1)], Read(await RevisionAsync(caseId, 3)));
     }
 }

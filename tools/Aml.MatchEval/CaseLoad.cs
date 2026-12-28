@@ -29,9 +29,8 @@ internal static partial class CaseLoad
         };
     }
 
-    /// <summary>The rules' stage readings of a Case's attached news, no model asked.</summary>
     internal static Dictionary<string, NewsStageReading> Stages(CaseInput input) =>
-        CaseAnalyzer.StageReadingRequests(input).ToDictionary(r => r.ReadingKey, r => NewsStageReading.Read(r.Texts, r.Names, [])!);
+        CaseAnalyzer.StageReadingRequests(input).ToDictionary(r => r.ReadingKey, r => NewsStageReading.Read(new(r.Texts, r.Names)));
 
     internal static void SelfCheck()
     {
@@ -43,7 +42,7 @@ internal static partial class CaseLoad
     private static void CheckConditions()
     {
         var profile = new SourceProfile(ProfileKey.Of("DJ:1"), null, [], [], [], [], [], [], [], [], null, [], []);
-        var row = new CandidateRow("", new("1"), null, false, ListFlags.None with { Rca = FlagValue.No });
+        var row = new CandidateRow("", new("1"), null, ListFlags.None with { Rca = FlagValue.No });
         var conditions = SourceConditions.Determine(new(profile, row.IsRca, row.Flags ?? ListFlags.None), null, new DateOnly(2026, 11, 26));
         var unmapped = ReadCondition(conditions, ListType.Rca);
         if (unmapped != ConditionStatus.Unknown || Result(unmapped, IdentityDecision.Review) != Verdict.Review ||

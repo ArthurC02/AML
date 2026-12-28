@@ -4,6 +4,7 @@ using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases;
+using Aml.Services.Jobs;
 using Aml.Services.PublicTextReading.Stages;
 
 namespace Aml.Tests.Architecture.Cases;
@@ -14,12 +15,6 @@ public sealed class StageReadingsPortRetryTests : ServiceTestBase
     private static readonly TimeSpan Bound = TimeSpan.FromMinutes(1);
 
     private static CaseInput Input() => TxtCaseReader.ReadFiles(GoldenCaseFiles.Read("GC-02"));
-
-    private sealed class Silent : IStageReader
-    {
-        public string Name => StageReaderNames.LanguageModel;
-        public StageAnswer? Read(string text, IReadOnlyList<string> names) => null;
-    }
 
     private sealed class Port(Func<IReadOnlyList<NewsStageRequest>, CancellationToken, Task<IReadOnlyDictionary<string, NewsReading>>> read) : INewsStageReadings
     {
@@ -40,10 +35,12 @@ public sealed class StageReadingsPortRetryTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var port = new Port((requests, _) => Task.FromResult<IReadOnlyDictionary<string, NewsReading>>(
-            requests.ToDictionary(r => r.ReadingKey, r => new NewsReading(NewsStageReading.Read(r.Texts, r.Names, [new Silent()])!))));
+            requests.ToDictionary(r => r.ReadingKey, r => new NewsReading(NewsStageReading.Read(r.Texts, r.Names, [new FakeStageReader(StageReaderNames.LanguageModel, stage: null)])))));
+
+        var attempt = new JobAttempt(new("j-1"), "", LastAttempt: false, T0, () => Task.CompletedTask, "test-worker");
 
         await Assert.ThrowsAsync<StageAnswerMissingException>(() =>
-            Service(port).CreateAsync("s-missing", new TriggerEventId("e-missing"), Input(), ct, caseId: new CaseId("c-missing"), write: new RevisionWrite(null, IfStageAnswerMissing: false)));
+            Service(port).CreateAsync("s-missing", new TriggerEventId("e-missing"), Input(), ct, caseId: new CaseId("c-missing"), attempt: attempt));
 
         Assert.Equal(0, (await _cases.GetAsync(new CaseId("c-missing"), ct))!.CurrentRevision);
     }
@@ -70,7 +67,9 @@ public sealed class StageReadingsPortRetryTests : ServiceTestBase
             }
         }
 
-        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs) => [];
+        public bool EventInputFits(string form, string sentence) => true;
+
+        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs) => [];
     }
 
     [Fact]

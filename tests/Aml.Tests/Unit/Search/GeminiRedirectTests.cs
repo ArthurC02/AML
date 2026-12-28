@@ -90,15 +90,14 @@ public class GeminiRedirectTests
 
         var results = (await SearchOver(fake).SearchAsync(Query, 10, TestContext.Current.CancellationToken)).Results;
 
-        Assert.Equal(["1|https://news.example.test/a|A||", "2|https://news.example.test/a|A||"], results.Select(Row));
+        Assert.Equal(["1|https://news.example.test/a|A|", "2|https://news.example.test/a|A|"], results.Select(Row));
         Assert.Equal(2, fake.Requests.Count);
     }
 
     [Fact]
-    public void The_handler_follows_no_redirect_and_propagates_no_trace_context()
+    public void The_handler_checks_each_connection_and_propagates_no_trace_context()
     {
         using var handler = Assert.IsType<SocketsHttpHandler>(GeminiWebSearch.Handler(WebStub.Dns()));
-        Assert.Equal((false, false, false), (handler.AllowAutoRedirect, handler.UseProxy, handler.UseCookies));
         Assert.NotNull(handler.ConnectCallback);
         Assert.IsType(DistributedContextPropagator.CreateNoOutputPropagator().GetType(), handler.ActivityHeadersPropagator);
     }
@@ -106,7 +105,7 @@ public class GeminiRedirectTests
     [Fact]
     public void An_unresolved_link_is_link_unresolved_and_a_missing_url_is_url_refused()
     {
-        var results = SearchFilter.Joined([], 1, SearchFilter.Judge([new WebSearchResult(1, null, "A", null, "TOO_MANY_REDIRECTS"), new WebSearchResult(2, null, "B", null)], ["news.example.test"]));
+        var results = SearchFilter.Joined([], 1, SearchFilter.Judge([new WebSearchResult(1, null, "A", "TOO_MANY_REDIRECTS"), new WebSearchResult(2, null, "B")], ["news.example.test"]));
 
         Assert.Equal([(null, SearchResultOutcome.LinkUnresolved, "TOO_MANY_REDIRECTS"), (null, SearchResultOutcome.UrlRefused, "no URL")],
             results.Select(r => (r.Url, r.Outcome, r.Rule)));

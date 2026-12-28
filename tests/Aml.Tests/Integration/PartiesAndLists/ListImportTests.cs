@@ -31,7 +31,7 @@ public sealed class ListImportTests : ServiceTestBase
         var html = await _listService.ImportAsync(new Dictionary<string, string> { ["名單資料_123.html"] = ProfileHtml }, ct);
 
         Assert.Equal((1, false), (html.Profiles[0].Version, html.Profiles[0].Changed));
-        Assert.Single(await _listService.HistoryAsync(new("123"), ct));
+        Assert.Single(await _lists.HistoryAsync(new("123"), ct));
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public sealed class ListImportTests : ServiceTestBase
         var twoFormats = await _listService.ImportAsync(new Dictionary<string, string> { ["名單資料_123.txt"] = ProfileTxt, ["名單資料_123.html"] = ProfileHtml }, ct);
         Assert.Equal(2, twoFormats.Rejected.Count);
         Assert.Empty(twoFormats.Profiles);
-        Assert.Empty(await _listService.HistoryAsync(new("123"), ct));
+        Assert.Empty(await _lists.HistoryAsync(new("123"), ct));
     }
 
     [Fact]
@@ -70,9 +70,9 @@ public sealed class ListImportTests : ServiceTestBase
         Assert.Equal(("90000011", "DJ:90000011", 1, 1), (direct.ProfileId.Value, direct.ProfileKey.ToString(), direct.Version, direct.LatestVersion));
         Assert.Null(await _listService.GetProfileAsync(new("90000011"), 2, ct));
 
-        Assert.Empty(await _listService.SearchAsync("WANG Wei", 10, ct));
+        Assert.Empty((await _listService.CurrentIndexAsync(ct)).Profiles.Search("WANG Wei", 10));
         await _listService.ImportAsync(new Dictionary<string, string> { ["名單資料_123.txt"] = "Profile_ID:\t123\n主要名稱:\n1\tWei\tWANG\n" }, ct);
-        var search = await _listService.SearchAsync("WANG Wei", 10, ct);
+        var search = (await _listService.CurrentIndexAsync(ct)).Profiles.Search("WANG Wei", 10);
         Assert.Contains(search, s => (s.ProfileKey.ToString(), s.ProfileId.Value) == ("DJ:123", "123"));
     }
 }

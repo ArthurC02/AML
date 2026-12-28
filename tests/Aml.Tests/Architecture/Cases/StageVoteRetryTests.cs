@@ -2,7 +2,6 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
-using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.PublicTextReading.Stages.Vote;
 using Aml.Core.SharedKernel.Normalization;
 using static Aml.Core.PublicTextReading.Stages.LegalStage;
@@ -14,14 +13,6 @@ public class StageVoteRetryTests
 {
     private const string News = "王大同涉嫌詐欺，檢方今日起訴張文華。";
 
-    private sealed class Reader(string name, StageAnswer? answer) : IStageReader
-    {
-        public string Name => name;
-        public int Calls { get; private set; }
-
-        public StageAnswer? Read(string text, IReadOnlyList<string> names) { Calls++; return answer; }
-    }
-
     private static readonly SourceProfile Person =
         new(ProfileKey.Of("DJ:1"), null, ["張文華"], [], [], [], [new("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
@@ -31,15 +22,15 @@ public class StageVoteRetryTests
     [InlineData(FlagValue.No, ConditionStatus.NotHit, new[] { StageVote.ReaderNoAnswer, SourceConditions.FlagCategoryConflict }, false)]
     public void Only_a_missing_answer_on_a_raised_condition_holds_a_batch_write_back(FlagValue adverseNews, ConditionStatus status, string[] codes, bool retry)
     {
-        var reader = new Reader("llm", null);
+        var reader = new FakeStageReader("llm", stage: null);
         var subject = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Core.SharedKernel.Gender.Male, new Core.SharedKernel.Dates.PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []);
         var a = Core.Cases.CaseAnalyzer.Analyze(new CaseInput(subject,
-            [new CandidateRow("張文華", new("1"), null, false, new ListFlags(FlagValue.Missing, FlagValue.Missing, adverseNews))],
-            new Dictionary<ProfileId, SourceProfile> { [new("1")] = Person }, new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [new(new("1"), null, "t", null, null, News)] }, []),
+            [new CandidateRow("張文華", new("1"), null, new ListFlags(FlagValue.Missing, FlagValue.Missing, adverseNews))],
+            new Dictionary<ProfileId, SourceProfile> { [new("1")] = Person }, new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [new(null, "t", null, null, News)] }, []),
             TestDates.AsOf, stageReaders: [reader]);
 
         var c = Assert.Single(Assert.Single(a.Alerts).Conditions);
-        Assert.Equal((status, Unknown, 1), (c.Status, c.LegalStage, reader.Calls));
+        Assert.Equal((status, Unknown, 1), (c.Status, c.LegalStage, reader.Calls.Count));
         Assert.Equal(codes, c.ReasonCodes);
         Assert.Equal(retry, a.StageAnswerMissing());
     }

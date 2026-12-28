@@ -119,7 +119,7 @@ def _row_matches(line, doc, pieces):
     return bool(pieces) and any(x in _strings(r) for x in pieces)
 
 
-def _rewrite_jsonl(p, doc, pieces, c):  # noqa: PLR0913
+def _rewrite_jsonl(p, doc, pieces, c):
     with open(p, encoding="utf-8", newline="") as f:
         lines = f.readlines()
     keep = [line for line in lines if not _row_matches(line, doc, pieces)]
@@ -154,7 +154,7 @@ def _rewrite_tsv(p, doc, c):
     c["tsv lines dropped"] += len(lines) - len(keep)
 
 
-def _rewrite_file(p, doc, pieces, c):  # noqa: PLR0913
+def _rewrite_file(p, doc, pieces, c):
     if p.suffix == ".jsonl":
         _rewrite_jsonl(p, doc, pieces, c)
     elif p.suffix == ".json":
@@ -177,7 +177,7 @@ def _drop_unused_map(root, files, c):
     c["map entries dropped"] += len(gone)
 
 
-def _finish_remove(root, doc, m, files, c):  # noqa: PLR0913
+def _finish_remove(root, doc, m, files, c):
     like_manifest = (root / "MANIFEST.json").read_bytes()
     left = [
         p

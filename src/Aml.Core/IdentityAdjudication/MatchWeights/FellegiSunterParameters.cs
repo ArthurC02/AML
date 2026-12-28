@@ -36,8 +36,6 @@ public sealed record FellegiSunterParameters
 
     public bool SeveralDatesFactor { get; init; } = true;
 
-    public double SeveralDatesUBound { get; init; } = 1 - 1e-6;
-
     public int NearNameEditDistance { get; init; } = 1;
 
     public bool FarNameTakesNearWeight { get; init; } = true;
@@ -80,8 +78,6 @@ public sealed record FellegiSunterParameters
             throw new InvalidOperationException("DiscriminatingGroups must name at least one evidence group.");
         foreach (var g in DiscriminatingGroups) ValidateDiscriminatingGroup(g);
         ValidateFacts();
-        if (!(SeveralDatesUBound is > 0 and < 1))
-            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture, $"SeveralDatesUBound must be in (0, 1), not {SeveralDatesUBound}."));
         if (NearNameEditDistance is < 0 or > 2)
             throw new InvalidOperationException($"NearNameEditDistance must be from 0 to 2, not {NearNameEditDistance}.");
         return this;

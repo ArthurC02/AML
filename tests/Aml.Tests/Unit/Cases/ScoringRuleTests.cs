@@ -25,8 +25,6 @@ public class ScoringRuleTests
     [InlineData("DobDay", "SCORE_DOB_DAY", "25")]
     [InlineData("DobMonth", "SCORE_DOB_MONTH", "15")]
     [InlineData("DobYear", "SCORE_DOB_YEAR", "8")]
-    [InlineData("AddrHouse", "SCORE_ADDRESS", "15")]
-    [InlineData("AddrDistrict", "SCORE_ADDRESS", "5")]
     [InlineData("Employer", "SCORE_ASSOCIATION", "15")]
     [InlineData("Company", "SCORE_ASSOCIATION", "15")]
     [InlineData("Relative", "SCORE_ASSOCIATION", "15")]

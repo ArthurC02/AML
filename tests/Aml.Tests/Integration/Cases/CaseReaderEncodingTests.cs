@@ -82,6 +82,10 @@ public class CaseReaderEncodingTests
     }
 
     [Fact]
+    public void An_uploaded_expected_yaml_is_an_unread_attachment_like_any_other() =>
+        Assert.Contains("UNSUPPORTED_ATTACHMENT:expected.yaml", new EditedCase("GC-11").With("expected.yaml", "case: GC-11").Read().Subject.Findings.Written());
+
+    [Fact]
     public void A_case_table_naming_a_file_outside_the_export_layout_still_reads_it()
     {
         var edited = new EditedCase("GC-11");

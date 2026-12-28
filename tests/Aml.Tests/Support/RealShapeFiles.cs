@@ -21,9 +21,9 @@ internal static class RealShapeFiles
         + "1\t" + Hant + "\t100\tDJ PRIMARY\t" + Pid + "\t未符合\t-\t年齡不符\t不是\t\t\t\n"
         + "2\t钟语兰\t100\tDJ ALT\t" + Pid + "\t未符合\t-\t年齡不符\t不是\t\t\t\n";
 
-    public static string Customer(string alias = "LAN LAN", string title = "", string birthPlace = "臺北市") => string.Join('\n',
+    public static string Customer(string alias = "LAN LAN", string title = "") => string.Join('\n',
         "基本資料", "客戶號碼", "C1234567", "客戶別名", alias, "性別", "女", "客戶名稱", "CHUNG YU LAN", "出生日期", "1975/7/15",
-        "證件種類", "身分證統一編號", "國籍 1", "Taiwan", "發照地", "[TW] Taiwan", "本地名稱", Hant, "出生地點", birthPlace, "證件號碼", "A223456788",
+        "證件種類", "身分證統一編號", "國籍 1", "Taiwan", "發照地", "[TW] Taiwan", "本地名稱", Hant, "出生地點", "臺北市", "證件號碼", "A223456788",
         "國籍 2", "-", "詳細資料", "客戶類型", "個人", "職業", "學生(1)", "職稱", title, "稅號/統一編號", "12345678", "年收入", "0") + "\n";
 
     public static string Profile(string notes = NotesLine, string deceased = "False") => string.Join('\n',

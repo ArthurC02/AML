@@ -4,6 +4,8 @@ namespace Aml.Core.PublicTextReading.Sentences;
 
 internal static class SentenceText
 {
+    internal const int MaxNames = 100;
+
     internal static readonly char[] SentenceEnds = TextCharacters.CjkSentenceOrLineEnds.ToCharArray(), ClauseEnds = ['，', ','];
 
     internal static IEnumerable<(int Start, int Length)> Spans(string text, char[] separators)
@@ -16,10 +18,10 @@ internal static class SentenceText
         }
     }
 
-    internal static IEnumerable<string> Sentences(string text) =>
-        Spans(text, SentenceEnds).Select(s => text.Substring(s.Start, s.Length));
-
-    internal static string Compact(string s) => TextSpacing.RemoveWhiteSpace(s);
+    internal static IEnumerable<int> Occurrences(string text, string word, StringComparison how)
+    {
+        for (var at = text.IndexOf(word, how); at >= 0; at = text.IndexOf(word, at + word.Length, how)) yield return at;
+    }
 
     internal static bool ContainsAny(string text, string[] words)
     {
@@ -45,7 +47,7 @@ internal static class SentenceText
     }
 
     internal static bool MentionsAnyName(string sentence, IReadOnlyList<string> names) =>
-        names.Take(SentenceWords.MaxNames).Any(n => n.Length > 1 && sentence.Contains(n, StringComparison.OrdinalIgnoreCase));
+        names.Take(MaxNames).Any(n => n.Length > 1 && sentence.Contains(n, StringComparison.OrdinalIgnoreCase));
 
     internal static bool OnlyAsRelation(string sentence, IEnumerable<string> forms)
     {
@@ -65,12 +67,10 @@ internal static class SentenceText
     private static bool GoesOnWithRelation(string sentence, int at) =>
         SentencePatterns.Relation().Match(sentence, at) is { Success: true } m && m.Index == at;
 
-    internal static int FirstModalEnd(string clause) => FirstModalEnd(clause, SentenceWords.Modals);
-
-    internal static int FirstModalEnd(string clause, (string Modal, string NotBefore, string NotAfter)[] modals)
+    internal static int FirstModalEnd(string clause)
     {
         var first = int.MaxValue;
-        foreach (var modal in modals) first = ModalEnd(clause, modal, first);
+        foreach (var modal in SentenceWords.Modals) first = ModalEnd(clause, modal, first);
         return first;
     }
 
@@ -91,11 +91,6 @@ internal static class SentenceText
 
     internal static bool Negated(string clause, int keyword) => EndsWithAny(WithoutPassive(clause.AsSpan(0, keyword)), SentenceWords.Negations);
 
-    internal static ReadOnlySpan<char> WithoutPassive(ReadOnlySpan<char> before)
-    {
-        var passives = SentenceWords.Passives;
-        var i = 0;
-        while (i < passives.Length && !before.EndsWith(passives[i], StringComparison.Ordinal)) i++;
-        return i < passives.Length ? before[..^passives[i].Length] : before;
-    }
+    internal static ReadOnlySpan<char> WithoutPassive(ReadOnlySpan<char> before) =>
+        before[..^(EndingWord(before, SentenceWords.Passives)?.Length ?? 0)];
 }

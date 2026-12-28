@@ -36,7 +36,7 @@ public sealed class AttributionChecksTests
     [InlineData(Judgment, true, true)]
     public void Keep_the_marker_outside_complete_judgment_prose(string heading, bool complete, bool table)
     {
-        var reader = new SentenceReader((_, s) => s == Motion ? new() { ["prior"] = .92f } : []) { EventInputFits = (_, _) => complete };
+        var reader = new SentenceReader((_, s) => s == Motion ? new() { ["prior"] = .92f } : []) { Fits = complete };
         Assert.Equal([Stated(NewsEventType.PriorRecord, .92, Motion)], reader.Read(heading + Name + "出庭。" + Motion, table ? [new(Name, 0, 1)] : null));
     }
 
@@ -79,7 +79,7 @@ public sealed class AttributionChecksTests
     [InlineData(Judgment, Suspicion, false, true)]
     public void A_carried_offence_citation_alone_does_not_establish_indictment(string heading, string action, bool fits, bool keep)
     {
-        var reader = new SentenceReader((_, s) => s == action ? new() { ["Indictment"] = .9f } : []) { EventInputFits = (_, _) => fits };
+        var reader = new SentenceReader((_, s) => s == action ? new() { ["Indictment"] = .9f } : []) { Fits = fits };
         Assert.Equal(keep ? [Stated(NewsEventType.Indictment, .9, action)] : [], reader.Read(heading + Name + "出庭。" + action));
     }
 

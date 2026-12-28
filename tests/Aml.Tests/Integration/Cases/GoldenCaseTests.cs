@@ -126,7 +126,7 @@ public class GoldenCaseTests
     private static void AssertCustomerOfGc11(ScreenedSubject s)
     {
         Assert.Equal(SubjectRole.Customer, s.Role);
-        Assert.Equal(ValueState.Ambiguous, s.TaxId!.State);
+        Assert.Null(s.TaxId);
         Assert.Equal(new PartialDate(1973, 6, 12), s.DateOfBirth);
         var address = s.Addresses[0];
         Assert.Equal(Findings.HistoricalAdminDivision, address.Detail);
@@ -181,6 +181,6 @@ public class GoldenCaseTests
         Assert.Null(s.Gender);
         Assert.Contains("FIELD_ABSENT:性別", s.Findings.Written());
         Assert.Contains(Findings.DuplicatedAddressLine, s.Findings.Written());
-        Assert.Contains(s.Addresses, x => x.State == ValueState.Ambiguous && x.Detail == Findings.PostalCodeOnly);
+        Assert.Contains(s.Addresses, x => x.IsPostalCodeOnly);
     }
 }

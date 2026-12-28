@@ -12,7 +12,7 @@ public sealed class JudgmentCollectorTests : JudgmentCollectorTestBase
     {
         Changed(9, JudgmentWorld.Second, JudgmentWorld.First, " " + JudgmentWorld.First, "TPDV,115,訴,7,20261201,1", "none");
         Published(JudgmentWorld.First);
-        Assert.Null(await _world.Progress.GetAsync(Ct));
+        Assert.Null((await _world.Progress.ReadAsync(Ct)).Progress?.Covered);
 
         await SubmittedAsync();
 
@@ -22,7 +22,7 @@ public sealed class JudgmentCollectorTests : JudgmentCollectorTestBase
         await _world.RunAsync(JudgmentWorld.Second);
         run = await _world.CollectAsync();
         Assert.Equal((0, Covered(9, 9, notRead: 1), 0), (run.Days.Count, Of(run.Coverage), run.Waiting));
-        var kept = (await _world.Progress.GetAsync(Ct))!;
+        var kept = (await _world.Progress.ReadAsync(Ct)).Progress!.Covered!;
         Assert.Equal((Covered(9, 9, notRead: 1), "M", 0), (Of(kept), Assert.Single(kept.Kinds), kept.Courts.Count));
         Assert.Equal(2, _world.Cloud.Tasks.Count);
 
@@ -35,7 +35,7 @@ public sealed class JudgmentCollectorTests : JudgmentCollectorTestBase
 
         Assert.Equal([new CollectedDay(December(9), 5, 1, 2, 2, 2, true)], run.Days);
         Assert.Equal((null, 2, null), (run.Coverage, run.Waiting, run.Problem));
-        Assert.Null(await _world.Progress.GetAsync(Ct));
+        Assert.Null((await _world.Progress.ReadAsync(Ct)).Progress?.Covered);
         var document = (await _world.DocumentAsync(JudgmentWorld.First))!;
         Assert.Equal((DocumentStatus.Pending, JudgmentId.Parse(JudgmentWorld.First), true), (document.Status, document.JudgmentId, _world.Marked(JudgmentWorld.First)));
         Assert.Equal(2, _world.Cloud.Tasks.Count);

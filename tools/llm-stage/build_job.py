@@ -24,6 +24,7 @@ SETS = ["dev", "dev2", "v9", "accept", "accept3", "accept4", "v11", "accept5"]
 FILES = {
     "run.sh": JOBS / "infer" / "run.sh",
     "infer.py": JOBS / "infer" / "infer.py",
+    "inference_log.py": JOBS / "infer" / "inference_log.py",
     "reading_fold.py": REPO / "tools" / "reading_fold.py",
     "prompt.txt": PROMPT_FILE,
 }
@@ -146,7 +147,8 @@ def _check_files(job, sets, record):
         "run.sh has no CR and passes bash -n " + p.stderr.decode(errors="replace").strip()[:200],
     )
     try:
-        compile((job / "infer.py").read_text(encoding="utf-8"), "infer.py", "exec")
+        for name in ("infer.py", "inference_log.py"):
+            compile((job / name).read_text(encoding="utf-8"), name, "exec")
     except SyntaxError:
         record(False, "infer.py failed to compile")
     return True

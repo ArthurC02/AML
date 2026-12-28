@@ -25,7 +25,7 @@ public class ReadingFoldDirectCallTests
     public void The_ruling_readers()
     {
         var judgment = "被告 " + Li + "小明\n上列被告因詐欺案件，本院判決如下：\n主 文\n" + Li + "小明無罪。\n理 由\n略。";
-        Same(judgment, t => RulingReading.Read(t, ["李小明"]).Stage, LegalStage.Acquitted);
+        Same(judgment, t => RulingReading.Read(RulingForm.Parse(t, ["李小明"])).Stage, LegalStage.Acquitted);
         var release = "本院１１４年度訴字第１號被告張文華詐欺案件，於今日宣判。\n張文華犯詐欺取財罪，處有期徒刑1年。";
         Same(release, t => (RulingForm.IsCourtRelease(t), RulingForm.Parse(t, ["張文華"])?.Release), (true, (bool?)true));
     }
@@ -54,5 +54,5 @@ public class ReadingFoldDirectCallTests
     public void The_stated_age_reader() => Same(Li + "小四（４５歲）涉嫌詐欺。", t => StatedAges.FindStatedAge(t, ["李小四"]), (int?)45);
 
     [Fact]
-    public void The_age_hint() => Same("範例公司董事" + Li + "小明遭判刑。", t => ImplausibleAgeAtDatedDocument.RoleAChildCannotHold(t, ["李小明"]), "董事");
+    public void The_age_hint() => Same("範例公司董事" + Li + "小明遭判刑。", t => ImplausibleAgeAtDatedDocument.RoleAChildCannotHold(t, ["李小明"], ["李小明"]), "董事");
 }

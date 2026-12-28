@@ -15,9 +15,9 @@ internal static partial class ProfileNotesReader
     {
         var raw = TextSpacing.CompactNotes(string.Join('\n', lines?.Lines ?? []));
         if (lines is null || raw.Length == 0) return null;
-        if (raw.Length > ProfileExportReader.MaxNotesCharacters)
+        if (raw.Length > ProfileNotes.MaxCharacters)
         {
-            raw = TextCharacters.Head(raw, ProfileExportReader.MaxNotesCharacters);
+            raw = TextCharacters.Head(raw, ProfileNotes.MaxCharacters);
             findings.Add(Finding.NotesTruncated);
         }
         var flat = raw.Replace('\n', ' ');

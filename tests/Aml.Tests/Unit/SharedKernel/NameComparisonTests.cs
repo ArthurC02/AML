@@ -54,6 +54,13 @@ public class NameComparisonTests
         Assert.Equal(status, Compare(subject, profile).Status);
 
     [Theory]
+    [InlineData("臺北一〇一投資", Partial)]
+    [InlineData("張Ó華", Exact)]
+    [InlineData("陳Ô", Exact)]
+    public void An_accented_letter_is_no_mask_and_has_an_exact_key_and_the_ideographic_zero_is_one(string name, ComparisonStatus status) =>
+        Assert.Equal((status, status == Exact), (Compare(name, name).Status, NameComparison.ExactKeys(name).Any()));
+
+    [Theory]
     [InlineData("張文華|Chang Wen-hua|張○華|A-12345|ABC123456|Chang1Wen2Hua2|Hans Null|A123456AB", true)]
     [InlineData("|-|N/A|無|UNKNOWN|NULL|1980/05/20|A123456789|AB-123456|Na|None|S1234567A|A123456(A)|A1234567(0)", false)]
     public void Is_name_is_the_one_validity_check_of_a_name(string values, bool isName) => Assert.All(values.Split('|'), value => Assert.Equal(isName, NameComparison.IsName(value)));
@@ -146,8 +153,8 @@ public class NameComparisonTests
     }
 
     [Theory]
-    [InlineData("張文華", "CHANG Wen-Hua", NameComparison.NotComparableCrossScript)]
-    [InlineData("、", "·", NameComparison.NotComparableCrossScript)]
+    [InlineData("張文華", "CHANG Wen-Hua", EvidenceDetails.NotComparableCrossScript)]
+    [InlineData("、", "·", EvidenceDetails.NotComparableCrossScript)]
     [InlineData("張文華", "張文樺", "NOT_IDENTICAL_AFTER_NORMALIZATION（Jaro-Winkler 0.82，Levenshtein 1，DISSIMILAR）")]
     [InlineData("KARINA", "KORINA", "NOT_IDENTICAL_AFTER_NORMALIZATION（Jaro-Winkler 0.90，Levenshtein 1，SIMILAR）")]
     public void A_partial_name_discloses_its_similarity_or_that_the_scripts_differ(string subject, string profile, string detail) =>
@@ -156,7 +163,7 @@ public class NameComparisonTests
     [Fact]
     public void The_similarity_threshold_itself_is_similar_and_a_name_in_the_same_script_is_compared()
     {
-        Assert.Equal(NameComparison.NameSimilarityThresholdLatin, Similarity.JaroWinkler("KARINA", "KORINA"));
+        Assert.Equal(NameComparison.NameSimilarityThreshold, Similarity.JaroWinkler("KARINA", "KORINA"));
         Assert.StartsWith("NOT_IDENTICAL_AFTER_NORMALIZATION", NameComparison.CompareNames(["張文華", "CHANG Wen-Hua"], ["張文樺"]).Detail, StringComparison.Ordinal);
         Assert.Equal(Partial, Compare("鍾仁聲", "鐘任聲").Status);
         Assert.Contains("DUCDANGVAN", NameComparison.NameKeys("Đặng Văn Đức"));

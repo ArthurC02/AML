@@ -6,18 +6,20 @@ namespace Aml.Core.PublicTextReading.ProcedureEvents;
 
 internal static partial class EventDates
 {
+    private const int EarliestYear = 1800;
+
     public static PartialDate? Resolve(string? raw, PartialDate? published, int? latestYear)
     {
         if (raw is null) return null;
         var t = raw.Replace('（', '(').Replace('）', ')');
         if (AbsoluteDate().Match(t) is { Success: true } a) return AbsoluteDay(a, latestYear);
-        if (published is not { } p || p.Year < 1800) return null;
+        if (published is not { } p || p.Year < EarliestYear) return null;
         if (MonthDay().Match(t) is { Success: true } md) return MonthDayBefore(md, p);
-        if (DayOfMonth().Match(t) is { Success: true } dm && p is { Month: { } m0, Day: { } d0 })
+        if (DayOfMonth().Match(t) is { Success: true } dm && p is { Month: { } publishedMonth, Day: { } publishedDay })
         {
             var day = Number(dm.Groups["d"]);
-            var month = new DateOnly(p.Year, m0, 1);
-            return LatestMonthWith(day > d0 ? month.AddMonths(-1) : month, day);
+            var month = new DateOnly(p.Year, publishedMonth, 1);
+            return LatestMonthWith(day > publishedDay ? month.AddMonths(-1) : month, day);
         }
         return RelativeDay(t, p) ?? RelativeYearOrMonth(t, p);
     }
@@ -35,14 +37,14 @@ internal static partial class EventDates
         var month = Number(md.Groups["m"]);
         int? day = md.Groups["d"].Success ? Number(md.Groups["d"]) : null;
         if (md.Groups["rel"].Success) return Day(md.Groups["rel"].Value == EventWords.LastYearMark ? p.Year - 1 : p.Year, month, day);
-        var year = p.Month is { } pm && (month > pm || month == pm && day > (p.Day ?? 31)) ? p.Year - 1 : p.Year;
+        var year = p.Month is { } published && (month > published || month == published && day > (p.Day ?? 31)) ? p.Year - 1 : p.Year;
         return LatestYearWith(year, month, day);
     }
 
     private static PartialDate? RelativeDay(string t, PartialDate p)
     {
-        if (p is not { Month: { } mm, Day: { } dd }) return null;
-        var today = new DateOnly(p.Year, mm, dd);
+        if (p is not { Month: { } month, Day: { } day }) return null;
+        var today = new DateOnly(p.Year, month, day);
         DateOnly? back = EventWords.DaysBack.TryGetValue(t, out var days) ? today.AddDays(-days) : null;
         return back is { } b ? new PartialDate(b.Year, b.Month, b.Day) : null;
     }
@@ -51,8 +53,8 @@ internal static partial class EventDates
     {
         EventWords.LastYear => new PartialDate(p.Year - 1),
         EventWords.ThisYear => new PartialDate(p.Year),
-        EventWords.LastMonth when p.Month is { } um => um == 1 ? new PartialDate(p.Year - 1, 12) : new PartialDate(p.Year, um - 1),
-        EventWords.ThisMonth when p.Month is { } bm => new PartialDate(p.Year, bm),
+        EventWords.LastMonth when p.Month is { } month => month == 1 ? new PartialDate(p.Year - 1, 12) : new PartialDate(p.Year, month - 1),
+        EventWords.ThisMonth when p.Month is { } month => new PartialDate(p.Year, month),
         _ => null,
     };
 
@@ -74,7 +76,7 @@ internal static partial class EventDates
 
     private static PartialDate? Day(int year, int month, int? day)
     {
-        if (month is < 1 or > 12 || year is < 1800 or > 9999) return null;
+        if (month is < 1 or > 12 || year is < EarliestYear or > 9999) return null;
         return day is null || day >= 1 && day <= DateTime.DaysInMonth(year, month) ? new PartialDate(year, month, day) : null;
     }
 

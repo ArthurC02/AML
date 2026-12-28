@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Text;
 using Aml.Infra.Platform;
+using Aml.Infra.Search.Platform;
 
 namespace Aml.Tests.Unit.Host;
 
@@ -33,11 +34,11 @@ public class PlatformRequestIdsTests
             Headers.AddRange(request.Headers.Concat(request.Content?.Headers ?? Enumerable.Empty<KeyValuePair<string, IEnumerable<string>>>())
                 .SelectMany(h => h.Value.Select(v => (h.Key, v))));
             Body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"schemaVersion":1,"results":[],"allowedHosts":[]}""", Encoding.UTF8, "application/json") };
         }
     }
 
-    private static async Task<(Recording Sent, List<(string Operation, string Id)> Logged)> CallAsync(string json)
+    private static async Task<(Recording Sent, List<(string Operation, string Id)> Logged)> CallAsync()
     {
         var logged = new List<(string Operation, string Id)>();
         var sent = new Recording(logged);
@@ -45,19 +46,16 @@ public class PlatformRequestIdsTests
         {
             BaseAddress = new Uri("http://platform.test/"),
         };
-        using var message = PlatformCall.Request(HttpMethod.Post, "v1/searches", json);
-        var (_, answer) = await new PlatformCall(http, TimeSpan.FromSeconds(30), new ManualTimeProvider(T0)).SendAsync(message, null, TestContext.Current.CancellationToken);
-        answer!.Dispose();
+        await new PlatformSearch(new(http, TimeSpan.FromSeconds(30), new ManualTimeProvider(T0)), PlatformSearch.Contract).SearchAsync("q", 10, TestContext.Current.CancellationToken);
         return (sent, logged);
     }
 
     [Fact]
     public async Task A_call_carries_one_request_id_logged_before_it_is_sent_and_nothing_else_changes()
     {
-        const string json = """{"query":"q","count":10}""";
         using var span = new Activity("analysis").SetIdFormat(ActivityIdFormat.W3C).Start();
 
-        var (sent, logged) = await CallAsync(json);
+        var (sent, logged) = await CallAsync();
 
         var id = Assert.Single(sent.Headers, h => h.Name.Equals(PlatformRequestIds.Header, StringComparison.OrdinalIgnoreCase)).Value;
         Assert.True(Hex32(id), id);
@@ -66,14 +64,14 @@ public class PlatformRequestIdsTests
         Assert.Equal(id, span.GetTagItem(PlatformRequestIds.Tag));
         Assert.Equal([("accept", "application/json"), ("content-type", "application/json; charset=utf-8"), ("x-request-id", id)],
             sent.Headers.Select(h => (h.Name.ToLowerInvariant(), h.Value)).OrderBy(h => h.Item1, StringComparer.Ordinal));
-        Assert.Equal(json, sent.Body);
+        Assert.Equal("""{"query":"q","count":10}""", sent.Body);
     }
 
     [Fact]
     public async Task Two_calls_of_the_same_request_carry_different_ids()
     {
-        var first = await CallAsync("""{"query":"q","count":10}""");
-        var second = await CallAsync("""{"query":"q","count":10}""");
+        var first = await CallAsync();
+        var second = await CallAsync();
 
         Assert.NotEqual(first.Logged.Single().Id, second.Logged.Single().Id);
     }

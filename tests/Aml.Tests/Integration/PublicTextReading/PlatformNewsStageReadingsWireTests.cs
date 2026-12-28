@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using Aml.Infra.Net;
 using Aml.Infra.PublicTextReading.Platform;
 
 namespace Aml.Tests.Integration.PublicTextReading;
@@ -24,7 +25,7 @@ public class PlatformNewsStageReadingsWireTests
         using var activity = source.StartActivity("analysis")!;
         activity.SetBaggage("aml.case_id", "c-1");
         activity.TraceStateString = "aml=c-1";
-        using var http = new HttpClient(PlatformNewsStageReadings.Handler()) { BaseAddress = new Uri($"http://127.0.0.1:{port}/") };
+        using var http = new HttpClient(ServiceHandler.Create()) { BaseAddress = new Uri($"http://127.0.0.1:{port}/") };
 
         Assert.Null(await new PlatformDocuments(new(http, Timeout, TimeProvider.System), PlatformStub.KnownCode).GetAsync(DocumentId.Parse(new string('a', 64)), ct));
 

@@ -20,8 +20,6 @@ internal static class ScoredPair
         ["DobTolerance"] = new(EvidenceGroup.DateOfBirth, Direction.Support, Partial, Strength.Low, ReasonCodes.DobAgreesWithinTolerance),
         ["DobFullConflict"] = new(EvidenceGroup.DateOfBirth, Direction.Conflict, Conflict, Strength.None, ReasonCodes.FullDobConflict),
         ["DobCalendarPattern"] = new(EvidenceGroup.DateOfBirth, Direction.Neutral, Uncertain, Strength.None, ReasonCodes.DobCalendarYearPattern),
-        ["AddrHouse"] = new(EvidenceGroup.Address, Direction.Support, Exact, Strength.Medium),
-        ["AddrDistrict"] = new(EvidenceGroup.Address, Direction.Support, Partial, Strength.Low),
         ["AddrSoft"] = new(EvidenceGroup.Address, Direction.Neutral, Uncertain, Strength.None, EvidenceDetails.SoftDifference),
         ["AddrMissing"] = new(EvidenceGroup.Address, Direction.Neutral, SubjectMissing),
         ["Employer"] = new(EvidenceGroup.Employment, Direction.Support, Exact, Strength.Medium, EvidenceDetails.SameOrganizationSamePeriod),

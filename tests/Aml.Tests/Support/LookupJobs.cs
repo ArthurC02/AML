@@ -68,7 +68,8 @@ internal sealed class LookupJobs
     {
         _db = db;
         Store = new JudgmentLookupStore(db);
-        Job = new CaseLookupJob(store?.Invoke(Store) ?? Store, Documents, new(cases, analyses, new FakeCaseInputFiles(TxtCaseReader.ReadFiles)), new(), clock, platform ?? Platform);
+        var caseFiles = new TxtCaseReader();
+        Job = new CaseLookupJob(store?.Invoke(Store) ?? Store, Documents, new(cases, analyses, caseFiles), caseFiles, new(), clock, platform ?? Platform);
     }
 
     public static DocumentRecord Judgment(string id, string text)

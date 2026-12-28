@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Net;
 using System.Text.Json;
 using Aml.Contracts.PublicTextReading;
 using Aml.Core.PublicTextReading.Lookups;
@@ -7,6 +5,7 @@ using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.Platform;
 using Aml.Services.Ports;
+using static Aml.Infra.Platform.PlatformAnswer;
 
 namespace Aml.Infra.PublicTextReading.Platform;
 
@@ -30,7 +29,7 @@ public sealed class PlatformJudgmentLookup(PlatformCall platform, Action<int?, T
             judgments.UnionWith(answers[^1].Persons.Select(p => p.Document.JudgmentId!));
         }
         while (next is not null && judgments.Count(NotHeld) < most && tokens.Add(next));
-        if (next is not null && judgments.Count(NotHeld) < most) throw Holds("$.nextPageToken");
+        if (next is not null && judgments.Count(NotHeld) < most) throw Refused(LookupPersons, "$.nextPageToken");
         List<JudgmentId> ordered = [.. judgments.OrderBy(id => DocumentKeys.IdOf(id).ToString(), StringComparer.Ordinal)];
         List<JudgmentId> past = [.. ordered.Where(NotHeld).Skip(most)];
         return Found(answers, [.. ordered.Except(past)], next is not null || past.Count > 0);
@@ -48,16 +47,9 @@ public sealed class PlatformJudgmentLookup(PlatformCall platform, Action<int?, T
     private async Task<LookupPersonsResponse> AskAsync(LookupPersonsRequest request, CancellationToken ct)
     {
         using var message = PlatformCall.Request(HttpMethod.Post, Path, JsonSerializer.Serialize(request, PlatformJson.Outbound));
-        var (status, answer) = await platform.SendAsync(message, observe, ct).ConfigureAwait(false);
-        using var document = answer!;
-        if (status != HttpStatusCode.OK) throw new InvalidDataException($"The platform answered {LookupPersons} with {(int)status}; the contract answers 200.");
-        PlatformAnswer.RequireSchemaVersion(document.RootElement, LookupPersonsResponse.CurrentSchemaVersion);
-        if (PlatformAnswer.Absent(document.RootElement, typeof(LookupPersonsResponse)) is { } absent) throw Holds(absent);
-        var read = PlatformAnswer.Read<LookupPersonsResponse>(document, LookupPersons) ?? throw Holds("$");
-        return (PlatformAnswer.Invalid(read) ?? Unfaithful(read)) is { } at ? throw Holds(at) : read;
+        var answer = await platform.AskAsync<LookupPersonsResponse>(message, new(LookupPersons, LookupPersonsResponse.CurrentSchemaVersion), observe, ct).ConfigureAwait(false);
+        return Unfaithful(answer!) is { } at ? throw Refused(LookupPersons, at) : answer!;
     }
-
-    private static InvalidDataException Holds(string at) => new($"The platform's lookup answer holds no valid value at {at}.");
 
     private static string? Unfaithful(LookupPersonsResponse a)
     {
@@ -69,7 +61,7 @@ public sealed class PlatformJudgmentLookup(PlatformCall platform, Action<int?, T
         if (a.Incomplete.Contains(LookupIncompleteness.JudgmentsNotRead) != (a.Coverage.Judgments is { NotRead: > 0 })) return "$.coverage.judgments.notRead";
         if (a.LeftOut < 0) return "$.leftOut";
         if (a.Persons.Count > LookupPersonsRequest.MaxPageSize) return "$.persons";
-        return a.Persons.Select((p, i) => IsJudgmentRead(p.Document) ? null : $"$.persons[{i.ToString(CultureInfo.InvariantCulture)}].document").FirstOrDefault(at => at is not null);
+        return a.Persons.Select((p, i) => IsJudgmentRead(p.Document) ? null : $"$.persons[{N(i)}].document").FirstOrDefault(at => at is not null);
     }
 
     private static bool IsJudgmentRead(DocumentRecord document) => document.Status == DocumentStatus.Read && document.Text is null

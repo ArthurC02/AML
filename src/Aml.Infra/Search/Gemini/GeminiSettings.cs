@@ -18,7 +18,7 @@ public sealed record GeminiSettings(string? ApiKey, string Model, Uri BaseUrl, T
     public static GeminiSettings? Read(string? provider, string? apiKey, string? model, string? baseUrl)
     {
         if (apiKey is not null && string.IsNullOrWhiteSpace(apiKey)) throw new InvalidOperationException("Search:Gemini:ApiKey is set but empty.");
-        if (apiKey is not null && !IsHeaderValue(apiKey)) throw new InvalidOperationException("Search:Gemini:ApiKey must be visible ASCII characters with no white space.");
+        if (apiKey?.All(c => c is > ' ' and < '\u007f') == false) throw new InvalidOperationException("Search:Gemini:ApiKey must be visible ASCII characters with no white space.");
         if (string.IsNullOrWhiteSpace(provider)) return null;
         if (!provider.Equals("gemini", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Search:Provider names an unknown provider; those built are \"gemini\" and \"vertex\".");
@@ -61,6 +61,4 @@ public sealed record GeminiSettings(string? ApiKey, string Model, Uri BaseUrl, T
 
     public GeminiSettings Within(TimeSpan timeout) =>
         timeout <= TimeSpan.Zero ? throw new InvalidOperationException("Search:TimeoutSeconds must be above zero.") : this with { Timeout = timeout };
-
-    public static bool IsHeaderValue(string value) => value.Length > 0 && value.All(c => c is > ' ' and < '\u007f');
 }

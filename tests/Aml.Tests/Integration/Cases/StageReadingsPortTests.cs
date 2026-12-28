@@ -8,7 +8,7 @@ using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases;
-using Aml.Services.PublicTextReading.Stages;
+using Aml.Services.Ports;
 
 namespace Aml.Tests.Integration.Cases;
 
@@ -18,12 +18,6 @@ public sealed class StageReadingsPortTests : ServiceTestBase
     private static readonly DateOnly AsOf = new(2026, 11, 4);
 
     private static CaseInput Input() => TxtCaseReader.ReadFiles(GoldenCaseFiles.Read("GC-02"));
-
-    private sealed class Model(string name, LegalStage? stage) : IStageReader
-    {
-        public string Name => name;
-        public StageAnswer? Read(string text, IReadOnlyList<string> names) => stage is { } s ? new(s) : null;
-    }
 
     private sealed class Port(Func<IReadOnlyList<NewsStageRequest>, CancellationToken, Task<IReadOnlyDictionary<string, NewsReading>>> read) : INewsStageReadings
     {
@@ -37,7 +31,7 @@ public sealed class StageReadingsPortTests : ServiceTestBase
     }
 
     private static Port Prepared(params IStageReader[] readers) => new((requests, _) => Task.FromResult<IReadOnlyDictionary<string, NewsReading>>(
-        requests.ToDictionary(r => r.ReadingKey, r => new NewsReading(NewsStageReading.Read(r.Texts, r.Names, readers)!))));
+        requests.ToDictionary(r => r.ReadingKey, r => new NewsReading(NewsStageReading.Read(r.Texts, r.Names, readers)))));
 
     private static Dictionary<string, NewsStageReading> Stages(IReadOnlyDictionary<string, NewsReading> readings) => readings.ToDictionary(r => r.Key, r => r.Value.Stage!);
 
@@ -48,7 +42,7 @@ public sealed class StageReadingsPortTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var input = Input();
-        var port = Prepared(new Model(StageReaderNames.Classifier, LegalStage.Indicted), new Model(StageReaderNames.LanguageModel, LegalStage.Indicted));
+        var port = Prepared(new FakeStageReader(StageReaderNames.Classifier, LegalStage.Indicted), new FakeStageReader(StageReaderNames.LanguageModel, LegalStage.Indicted));
 
         await Service(port).CreateAsync("s-port", new TriggerEventId("e-port"), input, ct, caseId: new CaseId("c-port"));
 
@@ -62,7 +56,7 @@ public sealed class StageReadingsPortTests : ServiceTestBase
     public async Task The_in_process_port_stores_what_a_port_giving_the_readers_readings_stores()
     {
         var ct = TestContext.Current.CancellationToken;
-        IStageReader[] Readers() => [new Model(StageReaderNames.Classifier, LegalStage.Indicted), new Model(StageReaderNames.LanguageModel, LegalStage.Convicted)];
+        IStageReader[] Readers() => [new FakeStageReader(StageReaderNames.Classifier, LegalStage.Indicted), new FakeStageReader(StageReaderNames.LanguageModel, LegalStage.Convicted)];
 
         await TestCases.Service(_cases, new ManualTimeProvider(T0), Readers()).CreateAsync("s-inproc", new TriggerEventId("e-inproc"), Input(), ct, caseId: new CaseId("c-inproc"));
         await Service(Prepared(Readers())).CreateAsync("s-fake", new TriggerEventId("e-fake"), Input(), ct, caseId: new CaseId("c-fake"));
@@ -82,19 +76,20 @@ public sealed class StageReadingsPortTests : ServiceTestBase
             Tagged.AddOrUpdate(text, 1, (_, n) => n + 1);
             return [];
         }
-        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs) => [];
+        public bool EventInputFits(string form, string sentence) => true;
+        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs) => [];
     }
 
     private static CaseInput SanctionOnly()
     {
-        static NewsItem Item(string id, string text) => new(new(id), null, "標題", "某報", new PartialDate(2026, 5, 20), text);
-        static IReadOnlyList<NewsItem> Items(string id) => [Item(id, "張文華遭列入制裁名單。"), Item(id, "檢方今日起訴張文華。")];
+        static NewsItem Item(string text) => new(null, "標題", "某報", new PartialDate(2026, 5, 20), text);
+        IReadOnlyList<NewsItem> items = [Item("張文華遭列入制裁名單。"), Item("檢方今日起訴張文華。")];
         var subject = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], null, null, ["TW"], null, null, null, null, [], []);
         var profile = new SourceProfile(ProfileKey.Of("DJ:1"), null, ["張文華"], [], ["TW"], [], [new SourceCategory("Sanctions Lists", "")], [], [], [],
             new("OFAC", "SDN List", "Active", null), [], []);
-        return new(subject, [new("張文華", new("1"), null, false), new("張文華", new("2"), null, false)],
+        return new(subject, [new("張文華", new("1"), null), new("張文華", new("2"), null)],
             new Dictionary<ProfileId, SourceProfile> { [new("1")] = profile, [new("2")] = profile with { ProfileKey = ProfileKey.Of("DJ:2") } },
-            new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = Items("1"), [new("2")] = Items("2") }, []);
+            new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = items, [new("2")] = items }, []);
     }
 
     [Theory]
@@ -104,8 +99,7 @@ public sealed class StageReadingsPortTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var news = new CountingNewsModel();
-        var llm = new BudgetedStageReader(StageReaderNames.LanguageModel, (_, _, _) => new(LegalStage.Indicted), TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90),
-            (_, _, _, _) => Task.FromResult<StageAnswer?>(new(LegalStage.Indicted)));
+        var llm = new FakeStageReader(StageReaderNames.LanguageModel, LegalStage.Indicted);
         var clock = new ManualTimeProvider(T0);
         var reading = readings == "port" ? TestCases.Reading(new Port((_, _) => throw new InvalidOperationException("not called")), news) : TestCases.Reading(clock, news, llm);
         var input = SanctionOnly();

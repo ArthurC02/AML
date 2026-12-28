@@ -1,4 +1,5 @@
 using Aml.Core.PublicTextReading.Sentences;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.NamedPersons;
 
@@ -17,7 +18,7 @@ internal static class NewsRoles
     private static string? HeadingTitleBefore(string text, int at)
     {
         var before = text[Math.Max(0, at - HeadingLength)..at];
-        var line = SentenceText.Compact(before[(before.AsSpan().LastIndexOfAny('\r', '\n') + 1)..]);
+        var line = TextSpacing.RemoveWhiteSpace(before[(before.AsSpan().LastIndexOfAny('\r', '\n') + 1)..]);
         return WordBefore(line, line.Length, HeadingTitles);
     }
 
@@ -44,8 +45,6 @@ internal static class NewsRoles
         "監察人", "被害人", "告訴人", "業務員", "被告", "嫌犯", "犯嫌", "法官", "律師", "董事", "會計", "立委", "議員", "市長", "縣長",
         "鄉長", "里長", "部長", "局長", "處長", "署長", "院長", "主任", "警員", "員警", "警官", "證人", "理專", "經理", "主管",
     ];
-
-    internal static bool EndsWithRoleWord(ReadOnlySpan<char> text) => SentenceText.EndsWithAny(text, Roles);
 
     private static readonly HashSet<string> SuspectRoles = new(["被告", "共同被告", "嫌犯", "犯嫌", "嫌疑人"], StringComparer.Ordinal);
     private static readonly HashSet<string> VictimRoles = new(["被害人", "告訴人"], StringComparer.Ordinal);

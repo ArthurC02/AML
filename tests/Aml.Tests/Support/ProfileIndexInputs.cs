@@ -15,11 +15,11 @@ internal static class ProfileIndexInputs
 
     internal static ProfileIndex Index(params string[] names) => new(names.Select((n, i) => Keyed($"{i + 1}", n)));
 
-    internal static IEnumerable<string> Keys(this IEnumerable<RetrievedCandidate> hits) => hits.Select(h => h.ProfileKey.ToString());
+    internal static IEnumerable<string> Keys(this IEnumerable<RetrievedProfile> hits) => hits.Select(h => h.ProfileKey.ToString());
 
-    internal static IEnumerable<(string Key, string Route)> Routes(this IEnumerable<RetrievedCandidate> hits) => hits.Select(h => (h.ProfileKey.ToString(), h.Route));
+    internal static IEnumerable<(string Key, string Route)> Routes(this IEnumerable<RetrievedProfile> hits) => hits.Select(h => (h.ProfileKey.ToString(), h.Route));
 
-    internal static IEnumerable<(string Key, string Route, string Name)> Named(this IEnumerable<RetrievedCandidate> hits) =>
+    internal static IEnumerable<(string Key, string Route, string Name)> Named(this IEnumerable<RetrievedProfile> hits) =>
         hits.Select(h => (h.ProfileKey.ToString(), h.Route, h.MatchedName));
 
     internal static IEnumerable<SourceProfile> SameSurnameCrowd()

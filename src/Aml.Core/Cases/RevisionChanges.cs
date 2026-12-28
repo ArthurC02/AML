@@ -11,7 +11,6 @@ public sealed record PairSnapshot(ProfileKey ProfileKey, ScreeningAssessment Pai
 public enum PairChangeKind { Added, Removed, ResultChanged, IdentityChanged, ReasonsChanged }
 
 public sealed record PairChange(
-    [property: Description("名單編號")] ProfileId ProfileId,
     [property: Description("名單鍵")] ProfileKey ProfileKey,
     [property: Description("變更種類")] PairChangeKind Kind,
     [property: Description("變更前")] string? From,
@@ -25,9 +24,9 @@ public static class RevisionChanges
         change.Kind is PairChangeKind.Added or PairChangeKind.Removed or PairChangeKind.ResultChanged
             && value is not null && EnumCodes.TryParseCode<ScreeningAssessment>(value, out var result) ? result : null;
 
-    public static IReadOnlyList<PairSnapshot> Snapshot(CaseAnalysis a) =>
-        a.Alerts.Select(h => new PairSnapshot(h.Profile.ProfileKey, h.PairResult, h.Leaning, h.Identity.Decision,
-            h.Identity.ReasonCodes.Concat(h.PairReasonCodes).Where(c => c != AssessmentPolicy.LeaningCode(h.Leaning)).ToList())).ToList();
+    public static IReadOnlyList<PairSnapshot> Snapshot(CaseAnalysis analysis) =>
+        analysis.Alerts.Select(alert => new PairSnapshot(alert.Profile.ProfileKey, alert.PairResult, alert.Leaning, alert.Identity.Decision,
+            alert.Identity.ReasonCodes.Concat(alert.PairReasonCodes).Where(c => c != AssessmentPolicy.LeaningCode(alert.Leaning)).ToList())).ToList();
 
     public static IReadOnlyList<PairChange> Compare(IReadOnlyList<PairSnapshot> previous, IReadOnlyList<PairSnapshot> current, IReadOnlyList<ProfileKey> notEvaluated)
     {
@@ -35,7 +34,7 @@ public static class RevisionChanges
         var after = current.ToDictionary(p => p.ProfileKey);
         var changed = after.SelectMany(x => Changes(x.Key, before.GetValueOrDefault(x.Key), x.Value));
         var removed = before.Where(x => !after.ContainsKey(x.Key) && !notEvaluated.Contains(x.Key))
-            .Select(x => new PairChange(x.Key.Id, x.Key, PairChangeKind.Removed, EnumCodes.Code(x.Value.PairResult), null, x.Value.Leaning));
+            .Select(x => new PairChange(x.Key, PairChangeKind.Removed, EnumCodes.Code(x.Value.PairResult), null, x.Value.Leaning));
         return changed.Concat(removed).ToList();
     }
 
@@ -43,14 +42,14 @@ public static class RevisionChanges
     {
         if (was is null)
         {
-            yield return new(key.Id, key, PairChangeKind.Added, null, EnumCodes.Code(now.PairResult), ToLeaning: now.Leaning);
+            yield return new(key, PairChangeKind.Added, null, EnumCodes.Code(now.PairResult), ToLeaning: now.Leaning);
             yield break;
         }
         if (was.PairResult != now.PairResult)
-            yield return new(key.Id, key, PairChangeKind.ResultChanged, EnumCodes.Code(was.PairResult), EnumCodes.Code(now.PairResult), was.Leaning, now.Leaning);
+            yield return new(key, PairChangeKind.ResultChanged, EnumCodes.Code(was.PairResult), EnumCodes.Code(now.PairResult), was.Leaning, now.Leaning);
         if (was.IdentityDecision != now.IdentityDecision)
-            yield return new(key.Id, key, PairChangeKind.IdentityChanged, EnumCodes.Code(was.IdentityDecision), EnumCodes.Code(now.IdentityDecision));
+            yield return new(key, PairChangeKind.IdentityChanged, EnumCodes.Code(was.IdentityDecision), EnumCodes.Code(now.IdentityDecision));
         if (!was.ReasonCodes.SequenceEqual(now.ReasonCodes))
-            yield return new(key.Id, key, PairChangeKind.ReasonsChanged, string.Join(",", was.ReasonCodes), string.Join(",", now.ReasonCodes));
+            yield return new(key, PairChangeKind.ReasonsChanged, string.Join(",", was.ReasonCodes), string.Join(",", now.ReasonCodes));
     }
 }

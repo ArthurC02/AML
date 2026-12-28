@@ -3,7 +3,7 @@ using Aml.Core.PublicTextReading.NewsModels.Asking;
 
 namespace Aml.Tests.Architecture.Cases;
 
-internal sealed class CountedNewsModel(Action? onTag = null, Exception? fail = null, ConcurrentQueue<string>? order = null) : INewsModel
+internal sealed class CountedNewsModel(Action? onTag = null, Exception? fail = null) : INewsModel
 {
     private int _active;
     public ConcurrentDictionary<string, int> Asked { get; } = new(StringComparer.Ordinal);
@@ -16,7 +16,6 @@ internal sealed class CountedNewsModel(Action? onTag = null, Exception? fail = n
         try
         {
             Asked.AddOrUpdate("T" + text, 1, (_, n) => n + 1);
-            order?.Enqueue("tag");
             onTag?.Invoke();
             if (fail is not null) throw fail;
             var spans = new List<TaggedSpan>();
@@ -30,7 +29,9 @@ internal sealed class CountedNewsModel(Action? onTag = null, Exception? fail = n
         }
     }
 
-    public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs)
+    public bool EventInputFits(string form, string sentence) => false;
+
+    public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs)
     {
         Asked.AddOrUpdate("E" + string.Join('|', pairs), 1, (_, n) => n + 1);
         return [.. pairs.Select(_ => (IReadOnlyDictionary<string, float>)new Dictionary<string, float> { ["Indictment"] = 0.9f })];

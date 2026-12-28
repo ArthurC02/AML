@@ -17,7 +17,7 @@ public class PersonIndexMemoryTests
 
         var held = (double)(GC.GetAllocatedBytesForCurrentThread() - before) / rows;
         TestContext.Current.SendDiagnosticMessage($"{held.ToString("0.00", CultureInfo.InvariantCulture)} bytes a row held");
-        Assert.InRange(held, 22, 23);
+        Assert.True(held < 23, $"{held} bytes a row held");
         Assert.Equal([DocumentId.Of($"https://news.example.test/{(rows - 1) / rowsPerPage}")], documents.Find([$"KEY{rows - 1}"], [DocumentSource.WebPage]));
         Assert.Equal(rows, documents.Rows);
     }

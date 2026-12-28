@@ -2,6 +2,7 @@ using System.Globalization;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
+using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
@@ -56,7 +57,6 @@ internal static class FsTrainingCases
         return (bankCases, unknown, outside, samePairs, noNear);
     }
 
-    // Keep the same denominator at all three hit shares in each list, without repeating a customer.
     internal static IReadOnlyList<FsCase> Mix(IReadOnlyList<FsCase> bankPool, int percent)
     {
         if (percent is not (1 or 5 or 20)) throw new ArgumentOutOfRangeException(nameof(percent));
@@ -76,7 +76,7 @@ internal static class FsTrainingCases
     internal static void SelfCheck(ScreenedSubject subject, SourceProfile profile)
     {
         var date = new DateOnly(2026, 11, 26);
-        var identity = IdentityDecisionPolicy.Decide(new(subject, profile, [], date));
+        var identity = IdentityDecisionPolicy.Decide(new(subject, profile, [], date), IdentityRules.Default);
         var hit = new FsPair(profile, [], identity, 0, "Sanction", ConditionStatus.Hit, ConditionStatus.Hit, StrictGrade.SameName);
         var sameNoHit = hit with { SourceTruth = ConditionStatus.NotHit };
         var stranger = hit with { IdentityTruth = 1 };
@@ -117,7 +117,6 @@ internal static class FsTrainingCases
         }
     }
 
-    // Only nonempty Cases, as in case-answers. Source truth and identity truth stay separate.
     internal static async Task<IReadOnlyList<FsCase>> Generate(int seed, int cases, int profiles, CancellationToken token,
         Func<FunnelPopulation, FunnelPopulation>? world = null)
     {

@@ -4,8 +4,8 @@ namespace Aml.Core.PublicTextReading.Stages.Rules;
 
 internal static class RulingReading
 {
-    internal static RulingResult Read(string news, IReadOnlyList<string> names) =>
-        RulingForm.Parse(news, names) is { } text && DecisionList.FirstOf(Readers, text) is var first
+    internal static RulingResult Read(RulingText? text) =>
+        text is not null && DecisionList.FirstOf(Readers, text) is var first
             ? new(true, first?.Stage, text.Defendant, first?.Code)
             : default;
 

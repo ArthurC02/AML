@@ -4,6 +4,7 @@ using Aml.Core.Cases.State;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.PublicTextReading.Stages.Vote;
 using Aml.Infra.Cases.Txt;
+using Aml.Infra.PublicTextReading.Ollama;
 using Aml.Services.Cases;
 using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
@@ -14,12 +15,6 @@ namespace Aml.Tests.Architecture.Cases;
 [Architecture(typeof(CaseService))]
 public class StageReaderCaseBudgetTests : ServiceTestBase
 {
-    private sealed class Reader(string name, LegalStage stage) : IStageReader
-    {
-        public string Name => name;
-        public StageAnswer? Read(string text, IReadOnlyList<string> names) => new(stage);
-    }
-
     private static Core.Cases.CaseInput ThreeAlerts()
     {
         var files = GoldenCaseFiles.Read("GC-02");
@@ -32,34 +27,49 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
         {
             Rows = [.. one.Rows.Where(r => r.ProfileId != id), .. ids.SelectMany(i => one.Rows.Where(r => r.ProfileId == id).Select(r => r with { ProfileId = i }))],
             Profiles = ids.ToDictionary(i => i, i => one.Profiles[id] with { ProfileKey = ProfileKey.Of("DJ:" + i) }),
-            NewsByProfileId = ids.ToDictionary(i => i, i => (IReadOnlyList<Core.PartiesAndLists.Profiles.NewsItem>)[.. news.Select(n => n with { ProfileId = i })]),
+            NewsByProfileId = ids.ToDictionary(i => i, _ => news),
         };
     }
 
-    private static BudgetedStageReader Slow(ManualTimeProvider clock, List<TimeSpan> given, bool answers) =>
-        new("llm", (_, _, timeout) => { given.Add(timeout); clock.Advance(timeout); return answers ? new(LegalStage.Convicted) : null; },
-            TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90));
+    private static FakeStageReader Slow(ManualTimeProvider clock, LegalStage? answer) => FakeStageReader.Llm(call =>
+    {
+        clock.Advance(call.Timeout);
+        return Task.FromResult(answer is { } stage ? new StageAnswer(stage) : null);
+    });
 
     [Fact]
     public async Task A_slow_language_model_spends_one_budget_per_analysis_and_the_alerts_past_it_go_without_its_answer()
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
-        var given = new List<TimeSpan>();
-        var service = TestCases.Service(_cases, clock, Slow(clock, given, answers: true));
+        var llm = Slow(clock, LegalStage.Convicted);
+        var service = TestCases.Service(_cases, clock, llm);
         var created = await service.CreateAsync("s-budget", new TriggerEventId("e-budget"), ThreeAlerts(), ct);
 
         Assert.Equal(1, created.CurrentRevision);
-        Assert.Equal([TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(30)], given);
+        Assert.Equal([60, 30], llm.Calls.Select(c => c.Timeout.TotalSeconds));
         var conditions = (await _cases.GetAnalysisAsync(created.CaseId, 1, ct))!.Result.Alerts.Select(h => Assert.Single(h.Conditions)).ToList();
         Assert.Equal([[StageVote.ReadersDisagree], [StageVote.ReadersDisagree], [StageVote.ReaderNoAnswer]], conditions.Select(c => c.ReasonCodes));
         Assert.Equal([LegalStage.Convicted, LegalStage.Convicted, null], conditions.Select(c => c.StageReaders![1].Stage));
         Assert.Equal([(LegalStage.Indicted, StageBasis.Keyword), (LegalStage.Indicted, StageBasis.Keyword), (LegalStage.Unknown, (string?)null)],
             conditions.Select(c => (c.LegalStage, c.LegalStageBasis)));
 
-        given.Clear();
         Assert.Equal(2, (await service.ReanalyzeAsync(created.CaseId, ThreeAlerts(), ct))!.CurrentRevision);
-        Assert.Equal([TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(30)], given);
+        Assert.Equal([60, 30, 60, 30], llm.Calls.Select(c => c.Timeout.TotalSeconds));
+    }
+
+    [Fact]
+    public async Task A_cancellation_during_a_call_starts_no_further_call_and_writes_nothing()
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var server = new HeldServer(cts);
+        using var http = new HttpClient(server) { BaseAddress = new Uri("http://ollama.test:11434") };
+        var service = TestCases.Service(_cases, TimeProvider.System, new OllamaStageReader(http, "gemma4", FakeStageReader.LlmLimits));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.CreateAsync("s-cancel", new TriggerEventId("e-cancel"), ThreeAlerts(), cts.Token, caseId: new CaseId("c-cancel")));
+
+        Assert.Equal(1, server.Calls);
+        Assert.Equal(0, (await _cases.GetAsync(new CaseId("c-cancel"), TestContext.Current.CancellationToken))!.CurrentRevision);
     }
 
     [Theory]
@@ -71,8 +81,8 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
         var clock = new ManualTimeProvider(T0);
         var attempt = 0;
         var llm = Answering(clock, () => answersOnAttempt3 && attempt == 3);
-        var service = TestCases.Service(_cases, clock, new Reader("classifier", LegalStage.Indicted), llm);
-        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), clock, new CaseAnalysisJob(service, new FakeCaseInputFiles(_ => ThreeAlerts())));
+        var service = TestCases.Service(_cases, clock, new FakeStageReader("classifier", LegalStage.Indicted), llm);
+        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), clock, TestCases.AnalysisJob(_db, service, new FakeCaseInputFiles(_ => ThreeAlerts())));
         var batch = new BatchService(_jobs, clock);
         var b = await batch.SubmitAsync([new BatchItemRequest("s-retry-" + answersOnAttempt3, "e-retry", new Dictionary<string, string>())], ct);
 
@@ -86,13 +96,12 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
         await TheThreeConditionsAreAsync(itemCase, answersOnAttempt3, ct);
     }
 
-    private static BudgetedStageReader Answering(ManualTimeProvider clock, Func<bool> answers) =>
-        new("llm", (_, _, timeout) =>
-        {
-            if (answers()) return new(LegalStage.Indicted);
-            clock.Advance(timeout);
-            return null;
-        }, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90));
+    private static FakeStageReader Answering(ManualTimeProvider clock, Func<bool> answers) => FakeStageReader.Llm(call =>
+    {
+        if (answers()) return Task.FromResult<StageAnswer?>(new(LegalStage.Indicted));
+        clock.Advance(call.Timeout);
+        return Task.FromResult<StageAnswer?>(null);
+    });
 
     private sealed record Submitted(JobDispatcher Dispatcher, BatchService Batch, BatchId BatchId);
 

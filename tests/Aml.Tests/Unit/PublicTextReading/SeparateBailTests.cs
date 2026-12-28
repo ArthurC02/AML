@@ -60,7 +60,7 @@ public sealed class SeparateBailTests
     public void A_split_order_the_model_cannot_read_whole_changes_nothing()
     {
         var reader = Reader();
-        reader.EventInputFits = (_, _) => false;
+        reader.Fits = false;
         Assert.Equal(1, Bails(reader.Read(SplitOrder)));
     }
 

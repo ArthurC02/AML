@@ -33,7 +33,7 @@ public class DocumentFirmComparisonTests
         Assert.DoesNotContain("性別", e.Summary.ExternalData, StringComparison.Ordinal);
         var name = Assert.Single(e.Comparison, r => r.Field == "中文姓名");
         Assert.Equal((ComparisonStatus.Partial, EvidenceDetails.OrgNameStem), (name.Status, name.Difference));
-        Assert.True(e.NewsDigest is { People.Count: 0, Events.Count: 0 });
+        Assert.True(e.NewsDigests is [{ People.Count: 0, Events.Count: 0 }]);
         var score = e.EvidenceScore!;
         Assert.Equal((0m, true), (score.Identity.Total, score.Identity.Applied.Contains("SCORE_CAPPED_ENTITY_RECORD")));
         Assert.Equal((0m, "SCORE_CONDITION_STAGE_UNKNOWN"), (score.Conditions[0].Total, Assert.Single(score.Conditions[0].Applied)));
@@ -83,7 +83,7 @@ public class DocumentFirmComparisonTests
         int? row, string priority)
     {
         var profile = DocumentCandidates.FirmProfile(Key(1), firm.Split('|'));
-        var identity = IdentityDecisionPolicy.Decide(Company() with { Names = subject.Split('|'), TaxId = new FieldValue("53917462", ValueState.Present) }, profile, [], AsOf);
+        var identity = IdentityDecisionPolicy.Decide(Company() with { Names = subject.Split('|'), TaxId = "53917462" }, profile, [], AsOf);
         var pair = AssessmentPolicy.Assess(SourceConditions.FromPageJudgment(Judged(PageTier.Key)), identity);
 
         Assert.Equal((IdentityDecision.Review, reason, row, (string?)null, status, detail, Enum.Parse<ReviewPriority>(priority), (double?)null),

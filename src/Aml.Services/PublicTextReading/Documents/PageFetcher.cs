@@ -30,9 +30,11 @@ public sealed class PageFetcher(IDocumentStore store, IWebPages webPages, Docume
 
     public Task<int> QueueStrandedAsync(CancellationToken ct) => store.QueueStrandedAsync(clock.GetUtcNow() - StrandedAfter, Job, ct);
 
-    public async Task<string?> UpkeepAsync(CancellationToken ct) => await QueueStrandedAsync(ct).ConfigureAwait(false) is > 0 and var stranded
-        ? $"{stranded} page(s) left PENDING without their fetch job were queued"
-        : null;
+    public async Task<string?> UpkeepAsync(CancellationToken ct)
+    {
+        await store.RemoveExpiredAsync(clock.GetUtcNow() - DocumentReceiver.TransientFor, ct).ConfigureAwait(false);
+        return await QueueStrandedAsync(ct).ConfigureAwait(false) is > 0 and var stranded ? $"{stranded} page(s) left PENDING without their fetch job were queued" : null;
+    }
 
     public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)
     {

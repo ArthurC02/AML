@@ -66,7 +66,7 @@ class BundleCopier:
         return int(r != t)
 
 
-def _extend_inventory(entries, raws, secret, vocab, x):  # noqa: PLR0913
+def _extend_inventory(entries, raws, secret, vocab, x):
     base, _ = build_map(entries, secret, vocab)
     rp = Replacer(base)
     ner = Ner(x.ner) if x.ner else None
@@ -77,7 +77,7 @@ def _extend_inventory(entries, raws, secret, vocab, x):  # noqa: PLR0913
     return entries + extra
 
 
-def _write_outputs(dest, mp, secret, tables):  # noqa: PLR0913
+def _write_outputs(dest, mp, secret, tables):
     m2 = bundle.manifest(dest, pseudonymised=True, note="pseudonymised copy of a bundle (pseudonymise.py)")
     (dest / "README.txt").write_text(bundle.README.format(kind="pseudonymised", warning=PSEUDO), encoding="utf-8")
     payload = {
@@ -94,7 +94,7 @@ def _write_outputs(dest, mp, secret, tables):  # noqa: PLR0913
     return m2
 
 
-def _report_residual(dest, m2, tables, ner, x):  # noqa: PLR0913
+def _report_residual(dest, m2, tables, ner, x):
     label = " after --extend" if x.extend else ""
     raws = [p.read_text(encoding="utf-8-sig") for p in raw_files(dest, m2)]
     for k, v in residual_raw(raws, tables, ner, x.sample).items():

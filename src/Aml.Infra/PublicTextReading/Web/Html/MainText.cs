@@ -14,7 +14,21 @@ public static class MainText
     public static PageText FromHtml(byte[] html, string? charset = null)
     {
         using var stream = new MemoryStream(html, writable: false);
-        return From(HtmlParse.Parse((parser, ct) => Decoded(html, charset) is { } decoded ? parser.ParseDocumentAsync(decoded, ct) : parser.ParseDocumentAsync(stream, ct)));
+        var doc = HtmlParse.Parse((parser, ct) => Decoded(html, charset) is { } decoded ? parser.ParseDocumentAsync(decoded, ct) : parser.ParseDocumentAsync(stream, ct));
+        if (doc.Body is not { } body) return new PageText(TextLines.Clean(doc.Title), "");
+        NestingDepth.Check(body);
+        var stated = TemplateDates.Of(doc);
+        foreach (var e in body.QuerySelectorAll("*").Where(HiddenContent.Is).ToList()) e.Remove();
+        var pageH1 = body.QuerySelectorAll("h1").FirstOrDefault(h => h.Closest("header,nav") is null);
+        Boilerplate.Remove(body, LargeBoilerplate.RemoveOthersText(body));
+        var counts = ElementCounts.Sum(body);
+        var main = MainContainer.Best(body, counts) ?? body;
+        Boilerplate.RemoveLinkLists(main, counts);
+        var title = TextLines.Clean(main.QuerySelector("h1")?.TextContent) ?? TextLines.Clean(pageH1?.TextContent) ?? TextLines.Clean(doc.Title);
+        var rowRanges = new Dictionary<IHtmlTableRowElement, (int At, int Length)>();
+        var text = TextLines.Of(main, rowRanges);
+        var (on, source) = stated.Agreed(text);
+        return new PageText(title, text, on, source, CourtTables.Rows(rowRanges, text));
     }
 
     private static string? Decoded(byte[] html, string? stated)
@@ -26,23 +40,5 @@ public static class MainText
         using var reader = new StreamReader(new MemoryStream(html, writable: false), encoding, detectEncodingFromByteOrderMarks: true);
         var text = reader.ReadToEnd();
         return text.Count(c => c == Rune.ReplacementChar.Value) * 2 > text.Count(c => !char.IsAscii(c)) ? null : text;
-    }
-
-    private static PageText From(IHtmlDocument doc)
-    {
-        if (doc.Body is not { } body) return new PageText(TextLines.Clean(doc.Title), "");
-        NestingDepth.Check(body);
-        var stated = TemplateDates.Of(doc);
-        foreach (var e in body.QuerySelectorAll("*").Where(HiddenContent.Is).ToList()) e.Remove();
-        var pageH1 = body.QuerySelectorAll("h1").FirstOrDefault(h => h.Closest("header,nav") is null);
-        Boilerplate.Remove(body);
-        var counts = ElementCounts.Sum(body);
-        var main = MainContainer.Best(body, counts) ?? body;
-        Boilerplate.RemoveLinkLists(main, counts);
-        var title = TextLines.Clean(main.QuerySelector("h1")?.TextContent) ?? TextLines.Clean(pageH1?.TextContent) ?? TextLines.Clean(doc.Title);
-        var rowRanges = new Dictionary<IHtmlTableRowElement, (int At, int Length)>();
-        var text = TextLines.Of(main, rowRanges);
-        var (on, source) = stated.Agreed(text);
-        return new PageText(title, text, on, source, CourtTables.Rows(rowRanges, text));
     }
 }

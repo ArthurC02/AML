@@ -37,11 +37,11 @@ public class PlatformReadDocumentTests
     }
 
     [Theory]
-    [InlineData("url", null, "lacks a valid url.")]
+    [InlineData("url", null, "no valid value at $.document.")]
     [InlineData("url", "\"HTTPS://news.example.test/case/7\"", "lacks a valid url.")]
     [InlineData("url", "\"https://news.example.test/case/8\"", "lacks a valid url.")]
-    [InlineData("status", "\"DONE\"", "lacks a valid status.")]
-    [InlineData("requestedAt", null, "lacks a valid requestedAt.")]
+    [InlineData("status", "\"DONE\"", "$.document.status.")]
+    [InlineData("requestedAt", null, "no valid value at $.document.")]
     [InlineData("fetchedAt", null, "lacks a valid fetchedAt.")]
     [InlineData("text", null, "lacks a valid text.")]
     [InlineData("contentHash", "\"ab12\"", "contentHash")]
@@ -51,34 +51,34 @@ public class PlatformReadDocumentTests
     [InlineData("publishedOn", """{"year":1985}""", "publishedOn")]
     [InlineData("publishedOn", """{"year":2026,"month":12,"day":7}""", "publishedOn")]
     [InlineData("persons", null, "lacks a valid persons.")]
-    [InlineData("persons/0/name", null, "lacks a valid persons[].name.")]
+    [InlineData("persons/0/name", null, "no valid value at $.document.persons[0].")]
     [InlineData("persons/0/name", "\"王大明\"", "$.document.persons[0].name")]
     [InlineData("persons/0/name", "\" \"", "$.document.persons[0].name")]
-    [InlineData("persons/0/forms", null, "lacks a valid persons[].forms.")]
+    [InlineData("persons/0/forms", null, "no valid value at $.document.persons[0].")]
     [InlineData("persons/0/forms", "[null]", "$.document.persons[0].forms[0]")]
     [InlineData("persons/0/forms", """[" "]""", "$.document.persons[0].forms[0]")]
     [InlineData("persons/0/forms", """["王大明"]""", "$.document.persons[0].forms[0]")]
-    [InlineData("persons/0/readBy", "1", "persons[].readBy")]
+    [InlineData("persons/0/readBy", "1", "$.document.persons[0].readBy")]
     [InlineData("persons/0/readBy", "\"1\"", "$.document.persons[0].readBy")]
     [InlineData("persons/0/readBy", "\"rule_read\"", "$.document.persons[0].readBy")]
-    [InlineData("persons/0/stage", "\"PAROLED\"", "lacks a valid persons[].stage.")]
+    [InlineData("persons/0/stage", "\"PAROLED\"", "$.document.persons[0].stage.")]
     [InlineData("persons/0/stageBasis", "\"MADE_UP\"", "$.document.persons[0].stageBasis")]
     [InlineData("persons/0/stageReasonCodes", """["DOCUMENT_STAGE_NOT_READ"]""", "$.document.persons[0].stageReasonCodes[0]")]
-    [InlineData("persons/0/stageReaders/0/reader", null, "$.document.persons[0].stageReaders[0].reader")]
+    [InlineData("persons/0/stageReaders/0/reader", null, "$.document.persons[0].stageReaders[0].")]
     [InlineData("persons/0/stageReaders/0/reader", "\"oracle\"", "$.document.persons[0].stageReaders[0].reader")]
     [InlineData("persons/0/stageReaders/0/basis", "\"MADE_UP\"", "$.document.persons[0].stageReaders[0].basis")]
     [InlineData("persons/0/stageReaders/1/quote", "\"遭判刑\"", "$.document.persons[0].stageReaders[1].quote")]
     [InlineData("persons/0/stageReaders/1/item", "2", "$.document.persons[0].stageReaders[1].item")]
     [InlineData("persons/0/stageReaders/1/pattern", "\"STAGE_KEYWORD\"", "$.document.persons[0].stageReaders[1].pattern")]
     [InlineData("persons/0/stageReaders/1/outcome", "\"MADE_UP\"", "$.document.persons[0].stageReaders[1].outcome")]
-    [InlineData("persons/0/mentions/0/at", null, "$.document.persons[0].mentions[0].at")]
+    [InlineData("persons/0/mentions/0/at", null, "$.document.persons[0].mentions[0].")]
     [InlineData("persons/0/mentions/0/at", "-1", "$.document.persons[0].mentions[0]")]
     [InlineData("persons/0/mentions/0/at", "30", "$.document.persons[0].mentions[0]")]
     [InlineData("persons/0/mentions/0/at", "3", "$.document.persons[0].mentions[0]")]
     [InlineData("persons/0/mentions/0/length", "0", "$.document.persons[0].mentions[0]")]
     [InlineData("persons/0/identifiers/0/at", "99", "$.document.persons[0].identifiers[0].at")]
     [InlineData("persons/0/identifiers/0/at", "7", "$.document.persons[0].identifiers[0].at")]
-    [InlineData("persons/0/events/0/event", null, "$.document.persons[0].events[0].event")]
+    [InlineData("persons/0/events/0/event", null, "$.document.persons[0].events[0].")]
     [InlineData("persons/0/events/0/at", "999", "$.document.persons[0].events[0].at")]
     [InlineData("persons/0/events/0/event/quote", "\"遭判刑。\"", "$.document.persons[0].events[0].quote")]
     [InlineData("persons/0/events/0/event/actor", "\"王大明\"", "$.document.persons[0].events[0].actor")]
@@ -95,7 +95,7 @@ public class PlatformReadDocumentTests
     {
         var twice = ReadDocuments.Rich().ToJsonString().Replace("\"readBy\":\"RULE_READ\"", "\"readBy\":\"RULE_READ\",\"readBy\":\"MODEL_READ\"", StringComparison.Ordinal);
 
-        Assert.Equal("The platform's document lacks a valid $.document.persons[0].readBy.", (await Assert.ThrowsAsync<InvalidDataException>(() => GetAsync(twice))).Message);
+        Assert.Equal("The platform's getDocument answer holds no valid value at $.document.persons[0].readBy.", (await Assert.ThrowsAsync<InvalidDataException>(() => GetAsync(twice))).Message);
     }
 
     private static Task<DocumentRecord?> GetJudgment(DocumentId documentId)

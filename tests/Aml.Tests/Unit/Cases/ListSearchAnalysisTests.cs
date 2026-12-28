@@ -25,7 +25,7 @@ public class ListSearchAnalysisTests
     [Fact]
     public void A_retrieved_profile_is_its_table_alert_or_an_alert_with_no_rows_and_one_without_its_file_is_not_evaluated()
     {
-        var input = Input(["1", "2"], [new CandidateRow("張文華", new("1"), null, false), new CandidateRow("張文華", new("1"), null, false)], "2", "1", "3");
+        var input = Input(["1", "2"], [new CandidateRow("張文華", new("1"), null), new CandidateRow("張文華", new("1"), null)], "2", "1", "3");
         var a = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 2));
 
         Assert.Equal([("DJ:1", 2), ("DJ:2", 0)], a.Alerts.Select(h => (h.Profile.ProfileKey.ToString(), h.CandidateRows)));
@@ -38,10 +38,9 @@ public class ListSearchAnalysisTests
     public void Past_the_limit_a_retrieved_profile_is_not_evaluated_unless_the_table_has_it()
     {
         var ids = Enumerable.Range(1, ProfileIndex.MaxCandidates + 2).Select(i => $"{i:D3}").ToArray();
-        var a = CaseAnalyzer.Analyze(Input(ids, [new CandidateRow("張文華", new(ids[^1]), null, false)], ids), asOf: new DateOnly(2026, 12, 2));
+        var a = CaseAnalyzer.Analyze(Input(ids, [new CandidateRow("張文華", new(ids[^1]), null)], ids), asOf: new DateOnly(2026, 12, 2));
 
-        Assert.Equal(100, ProfileIndex.MaxCandidates);
-        Assert.Equal(ProfileIndex.MaxCandidates + 1, a.Alerts.Count);
+        Assert.Equal(101, a.Alerts.Count);
         Assert.Equal(["DJ:101"], a.NotEvaluatedProfiles.Select(k => k.ToString()));
     }
 }

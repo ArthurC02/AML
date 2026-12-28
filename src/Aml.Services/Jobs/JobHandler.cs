@@ -11,8 +11,6 @@ public static class JobTypes
     public const string SearchWeb = "SEARCH_WEB";
     public const string PinCaseDocuments = "PIN_CASE_DOCUMENTS";
     public const string LookUpJudgments = "LOOK_UP_JUDGMENTS";
-
-    public static readonly IReadOnlySet<string> All = new HashSet<string>([AnalyzeCase, FetchPage, SearchWeb, PinCaseDocuments, LookUpJudgments], StringComparer.Ordinal);
 }
 
 public sealed record JobAttempt(JobId JobId, string Payload, bool LastAttempt, DateTimeOffset Due, Func<Task> BeforeWrite, string LeaseOwner);
@@ -25,7 +23,7 @@ public abstract record JobOutcome
     public const string ReleaseLimit = "RELEASE_LIMIT";
     public const string JobNotOnThisHost = "JOB_NOT_ON_THIS_HOST";
 
-    public static string ExceptionCode(Exception e) => "EXCEPTION:" + e.GetType().Name;
+    public static string ExceptionCode(Exception e) => "EXCEPTION:" + ((e as AggregateException)?.InnerException ?? e).GetType().Name;
 
     private JobOutcome() { }
 
@@ -35,7 +33,7 @@ public abstract record JobOutcome
 
     public sealed record Retry(string Code) : JobOutcome;
 
-    public sealed record Defer(string Code, bool Backoff) : JobOutcome;
+    public sealed record Defer(string Code) : JobOutcome;
 }
 
 public interface IJobHandler

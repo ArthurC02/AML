@@ -1,4 +1,5 @@
 using Aml.Core.IdentityAdjudication.PairEvidence.Notes;
+using Aml.Core.IdentityAdjudication.PairEvidence.Parameters;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Ids;
 
@@ -8,8 +9,8 @@ internal static class EvidenceNoteWords
 {
     private const string NotesHint = "名單附註";
 
-    public static string NotesBirth(NotesEvents.Event born, PartialDate? customerBirth, int toleranceYears) =>
-        $"{NotesHint}（{born.Location}）記載名單人物出生日期 {born.On}，附註所載出生日期都與客戶出生日期 {customerBirth} 相差逾 {toleranceYears} 年；未自動判定，請覆核";
+    public static string NotesBirth(NotesEvents.Event born, PartialDate? customerBirth) =>
+        $"{NotesHint}（{born.Location}）記載名單人物出生日期 {born.On}，附註所載出生日期都與客戶出生日期 {customerBirth} 相差逾 {IdentityParameters.DobToleranceYears} 年；未自動判定，請覆核";
 
     public static string NativeNameDiffers(string customerName, ProfileKey profileKey, string profileName) =>
         $"羅馬拼音姓名相同，但中文姓名不同：客戶姓名「{customerName}」、名單 {profileKey} 姓名「{profileName}」；同音不同字可能是另一人，未自動判定，請覆核";
@@ -27,12 +28,10 @@ internal static class EvidenceNoteWords
     public static string BirthYearsApart(int years) => $"出生年相差 {years} 年";
 
     public static string WithinTolerance(PartialDate customer, PartialDate profile, string apart) =>
-        $"客戶 {customer}、名單 {profile}，{apart}，未逾 {EvidenceBuilder.DobToleranceYears} 年，依出生日期容許規則視為相符";
+        $"客戶 {customer}、名單 {profile}，{apart}，未逾 {IdentityParameters.DobToleranceYears} 年，依出生日期容許規則視為相符";
 
     public static string CalendarYearPattern(PartialDate customer, PartialDate profile, int years) =>
         $"客戶 {customer}、名單 {profile}，出生年恰相差 {years} 年而月日相同，符合紀年換算錯誤（民國紀年誤植）的樣態；未自動判定，請覆核";
-
-    public static string Joined(IEnumerable<string> notes) => string.Join("；", notes);
 
     public static string AgeAtEventTime(string stated) => $"報導年齡 {stated} 歲（事件當時）；事件日期未知，不與報導日期比較";
 

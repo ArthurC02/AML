@@ -23,7 +23,19 @@ public sealed class CaseStoreTests : IDisposable
     public void Dispose() => _test.Dispose();
 
     private static CaseRecord NewCase(string trigger = "evt-1") =>
-        CaseRecord.Opened(new CaseId(Guid.CreateVersion7().ToString()), ("subject-1", new TriggerEventId(trigger)), T0);
+        CaseRecord.Opened(new(new CaseId(Guid.CreateVersion7().ToString()), "subject-1", new TriggerEventId(trigger)), T0);
+
+    [Fact]
+    public async Task A_case_id_already_given_to_another_trigger_is_refused_by_name()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var first = await _store.CreateAsync(NewCase(), ct);
+
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => _store.CreateAsync(first with { TriggerEventId = new TriggerEventId("evt-2") }, ct));
+
+        Assert.Equal($"Case {first.CaseId} is stored for another trigger event or subject.", refused.Message);
+        Assert.Equal(first, await _store.GetAsync(first.CaseId, ct));
+    }
 
     [Fact]
     public async Task Round_trip_and_idempotent_create()
@@ -77,7 +89,7 @@ public sealed class CaseStoreTests : IDisposable
         var other = await _store.CreateAsync(NewCase("evt-2"), ct);
         var lineage = new AnalysisLineage([new InputFile("a.txt", "h1")], [new ProfileUse(new("1"), AnalysisLineage.ListDatabase, 2, "h2")],
             "policy", "codes", StoredFormat.Version, "app", new DateOnly(2026, 11, 4), [new NameFrequencyUse("TW", "s.txt", 5, 100)], "weights", "score-proposal-0.4");
-        var quality = new AnalysisQuality(1, 9, 3, 1, 0, 3 / 9.0, 1 / 9.0, 0, 0, new Dictionary<string, int> { ["F"] = 2 });
+        var quality = new AnalysisQuality(1, 9, 3, 1, 0, 0, new Dictionary<string, int> { ["F"] = 2 });
         var stored = c.Next(CaseRevisions.Complete) with { Lineage = lineage, Quality = quality };
         var accepted = c.Accept(stored);
         Assert.True(await _store.AcceptAsync(c, stored, ct));

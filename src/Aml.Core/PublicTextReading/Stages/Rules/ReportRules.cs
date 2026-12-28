@@ -7,8 +7,6 @@ namespace Aml.Core.PublicTextReading.Stages.Rules;
 
 internal static class ReportRules
 {
-    internal static LegalStage? KeywordStage(ClauseScope c) => c.Other ? null : LastStageIn(c);
-
     internal static bool Bystander(RulingResult ruling) => ruling.Judgment && !ruling.Defendant;
 
     internal static bool SaysSuspected(SentenceScope sentence) =>
@@ -18,13 +16,13 @@ internal static class ReportRules
         last.Stage == LegalStage.Unknown && onSuspicion && SentenceText.ContainsAny(news, StageGlossary.Investigation)
             ? new(LegalStage.Alleged, StageBasis.UnderInvestigation) : last;
 
-    private static LegalStage? LastStageIn(ClauseScope c)
+    internal static LegalStage? KeywordStage(ClauseScope c)
     {
-        var clause = c.Clause;
-        var attributable = c.Sentence.Attributable && (!c.Bystander || c.Mine);
-        var own = c.Sentence.Own && (!c.Bystander || c.Mine);
-        var unnamed = c.Unnamed && c.Sentence.Attributable;
-        if (!attributable && !unnamed) return null;
+        var (clause, sentence) = (c.Clause, c.Sentence);
+        var attributable = sentence.Attributable && (!sentence.Bystander || c.Mine);
+        var own = sentence.Own && (!sentence.Bystander || c.Mine);
+        var unnamed = sentence.Unnamed && sentence.Attributable;
+        if (c.Other || (!attributable && !unnamed)) return null;
         var last = new (int End, LegalStage Stage)[]
         {
             (attributable ? LastEnd(StagePatterns.Dismissal(), clause) : -1, LegalStage.Dismissed),

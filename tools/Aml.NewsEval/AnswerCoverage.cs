@@ -7,9 +7,10 @@ internal sealed class AnswerCoverage(INewsModel inner) : INewsModel
     private readonly List<(string Form, string Sentence, string Label)> strong = [];
     public string Version => inner.Version;
     public IReadOnlyList<TaggedSpan> Tag(string text) => inner.Tag(text);
-    public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs)
+    public bool EventInputFits(string form, string sentence) => false;
+    public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs)
     {
-        var answers = inner.Events(text, pairs);
+        var answers = inner.Events(pairs);
         foreach (var ((form, sentence), scores) in pairs.Zip(answers))
             foreach (var (label, p) in scores)
                 if (p >= EventAnswers.EventThreshold) strong.Add((form, sentence, label));

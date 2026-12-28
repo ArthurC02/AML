@@ -1,13 +1,12 @@
 using System.ComponentModel;
-using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.ProcedureEvents;
+using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
-using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.Normalization.NameForms;
 using Aml.Core.SharedKernel.TextCleaning;
 
@@ -50,21 +49,18 @@ public sealed record NewsDigestReading(IReadOnlyList<NewsPerson> People, IReadOn
 public static partial class NewsDigests
 {
     private const string ProfileKey = "#profile";
-    private const int MaxFound = 50_000, MaxNames = 100, MaxPeople = 50, MaxEvents = 100, MaxQuote = 200, MaxPhrases = 8;
+    private const int MaxFound = 50_000, MaxPeople = 50, MaxEvents = 100, MaxQuote = 200, MaxPhrases = 8;
 
     public static NewsDigestReading ReadDigest(NewsText news, IReadOnlyList<string> profileNames, INewsModel? model = null)
     {
-        var names = profileNames.Take(MaxNames).Where(n => n.Length > 1).Select(TextFolding.ForReading).ToList();
+        var names = profileNames.Take(SentenceText.MaxNames).Where(n => n.Length > 1).Select(TextFolding.ForReading).ToList();
         var (people, events) = Build(news, names);
         return new(people.ConvertAll(p => p.Person), events.ConvertAll(e => e.Event), model is null ? null : NewsModelReading.Read(news.Text, names, model));
     }
 
-    public static NewsDigest Cite(NewsItem news, NewsDigestReading reading, string sourceRef) =>
-        new(sourceRef, reading.People, reading.Events, Summary(news, reading, sourceRef), reading.Model);
-
     internal static (List<(NewsPerson Person, IReadOnlyList<(int At, int Length)> Mentions)> People, List<(NewsEvent Event, int At)> Events) Build(NewsText news, List<string> names)
     {
-        var surnames = names.Where(n => CjkText.IsCjk(n[0])).Select(NativeNameForms.Surname).ToHashSet(StringComparer.Ordinal);
+        var surnames = names.Where(n => TextCharacters.IsCjk(n[0])).Select(NativeNameForms.Surname).ToHashSet(StringComparer.Ordinal);
         var mentions = Mentions(news.Text, names, surnames);
         return (People(news.Text, mentions), Events(news, new EventActors(mentions)));
     }

@@ -1,18 +1,20 @@
-"""Trainable document context for NER: group predicted mentions by source form, then adjust final BIO logits."""
-
-from collections import defaultdict
 import json
+from collections import defaultdict
 from pathlib import Path
+
 import torch
-from torch import nn
-from safetensors.torch import load_file
 import train_ner as ner
+from safetensors.torch import load_file
+from torch import nn
 
 HEAD = "document-roles.safetensors"
 
 
+ROLE_COUNT = len(ner.ROLES) + 1
+
+
 class DocumentRoles(nn.Module):
-    def __init__(self, hidden_size, output_size=len(ner.ROLES) + 1):
+    def __init__(self, hidden_size, output_size=ROLE_COUNT):
         super().__init__()
         size = hidden_size + output_size
         self.dropout = nn.Dropout(0.1)
@@ -52,19 +54,16 @@ def load_head(path, device="cpu"):
 
 
 def groups(text, offsets, probabilities, hidden, labels=ner.LABELS):
-    """No gold labels: use first-pass greedy predicted spans and original, case-preserved source forms."""
     grouped = defaultdict(list)
     for a, b, _ in sorted(ner.spans([labels[i] for i in probabilities.argmax(-1).tolist()])):
         grouped[text[offsets[a][0] : offsets[b - 1][1]]].append((a, b))
-    result = []
-    for spans in grouped.values():
-        features = []
-        for a, b in spans:
-            p = probabilities[a:b].mean(0)
-            roles = torch.cat((p[:1], p[1:].reshape(-1, 2).sum(1)))
-            features.append(torch.cat((hidden[a:b].mean(0), roles)))
-        result.append({"spans": spans, "features": torch.stack(features)})
-    return result
+
+    def feature(a, b):
+        p = probabilities[a:b].mean(0)
+        roles = torch.cat((p[:1], p[1:].reshape(-1, 2).sum(1)))
+        return torch.cat((hidden[a:b].mean(0), roles))
+
+    return [{"spans": spans, "features": torch.stack([feature(a, b) for a, b in spans])} for spans in grouped.values()]
 
 
 def padded(groups, device):
@@ -91,9 +90,9 @@ def apply(document, head):
         return probabilities
     bias = expanded(head(*padded(grouped, next(head.parameters()).device))).cpu()
     output = probabilities.clone()
-    for group, values in zip(grouped, bias):
-        for a, b in group["spans"]:
-            output[a:b] = (probabilities[a:b].clamp_min(1e-9).log() + values).softmax(-1)
+    updates = ((a, b, values) for group, values in zip(grouped, bias, strict=False) for a, b in group["spans"])
+    for a, b, values in updates:
+        output[a:b] = (probabilities[a:b].clamp_min(1e-9).log() + values).softmax(-1)
     return output
 
 
@@ -111,62 +110,73 @@ def group_loss(group, bias):
 
 
 def training_groups(documents):
-    output = []
-    for document in documents:
-        gold = ner.spans([ner.LABELS[i] for i in document["labels"].tolist()])
-        for group in document["groups"]:
-            spans = group["spans"]
-            item = dict(group)
-            item["log_probabilities"] = torch.cat(
-                [document["probabilities"][a:b].clamp_min(1e-9).log() for a, b in spans]
-            )
-            item["labels"] = torch.cat([document["labels"][a:b] for a, b in spans])
-            item["token_weights"] = torch.cat([torch.full((b - a,), 1 / (b - a)) for a, b in spans])
-            matched = {ner.ROLES.index(role) + 1 for a, b, role in gold if (a, b) in spans}
-            overlaps = any(max(a, c) < min(b, d) for a, b in spans for c, d, _ in gold)
-            item["role_target"] = next(iter(matched)) if len(matched) == 1 else 0 if not overlaps else -100
-            output.append(item)
-    return output
+    return [group for document in documents for group in labelled_groups(document)]
+
+
+def labelled_groups(document):
+    gold = ner.spans([ner.LABELS[i] for i in document["labels"].tolist()])
+    for group in document["groups"]:
+        spans = group["spans"]
+        item = dict(group)
+        item["log_probabilities"] = torch.cat([document["probabilities"][a:b].clamp_min(1e-9).log() for a, b in spans])
+        item["labels"] = torch.cat([document["labels"][a:b] for a, b in spans])
+        item["token_weights"] = torch.cat([torch.full((b - a,), 1 / (b - a)) for a, b in spans])
+        matched = {ner.ROLES.index(role) + 1 for a, b, role in gold if (a, b) in spans}
+        overlaps = any(max(a, c) < min(b, d) for a, b in spans for c, d, _ in gold)
+        item["role_target"] = next(iter(matched)) if len(matched) == 1 else 0 if not overlaps else -100
+        yield item
+
+
+def final_group(raw, document, states, labels, mode):
+    p, h, count = states
+    assert (count > 0).all()
+    p, h = p / count[:, None], h / count[:, None]
+    encoded = ner.tok(ner.feature_text(raw["text"], mode), add_special_tokens=False, return_offsets_mapping=True)
+    assert encoded["input_ids"] == document[0]
+    grouped = groups(raw["text"], encoded["offset_mapping"], p, h, labels)
+    assert all(torch.isfinite(g["features"]).all() for g in grouped)
+    return {"doc": raw["doc"], "probabilities": p, "labels": torch.tensor(document[1]), "groups": grouped}
+
+
+def collect_predictions(collect, chunk, probabilities, hidden, output):
+    for j, window in enumerate(chunk):
+        collect(window, probabilities[j], hidden[j])
+    if len(output) and len(output) % 100 == 0:
+        print("feature_documents", len(output), flush=True)
+
+
+def collect_batch(model, documents, source, labels, output):
+    active = {}
+
+    def collect(window, probabilities, hidden):
+        d, a, b = window
+        if d not in active:
+            n = len(documents[d][0])
+            active[d] = (torch.zeros(n, len(labels)), torch.zeros(n, model.config.hidden_size), torch.zeros(n))
+        p, h, count = active[d]
+        p[a:b] += probabilities[1 : b - a + 1]
+        h[a:b] += hidden[1 : b - a + 1]
+        count[a:b] += 1
+        if b == len(documents[d][0]):
+            mode = getattr(model.config, "aml_ner_ascii_lower", False)
+            output.append(final_group(source[d], documents[d], active.pop(d), labels, mode))
+
+    return collect, active
 
 
 @torch.no_grad()
 def extract(model, documents, source):
-    """Same windows/batch layout as the primary scorer; only unfinished documents retain full hidden states."""
     model.eval()
-    active, output = {}, []
+    output = []
     labels = [model.config.id2label[i] for i in range(model.config.num_labels)]
     positions = model.config.max_position_embeddings
     batch_size = max(1, 16 * 512**2 // positions**2)
     device = next(model.parameters()).device
+    collect, active = collect_batch(model, documents, source, labels, output)
     for chunk, ids, attention, _ in ner.batches(documents, batch_size, False, positions):
         prediction = model(input_ids=ids.to(device), attention_mask=attention.to(device), output_hidden_states=True)
         probabilities, hidden = prediction.logits.softmax(-1).cpu(), prediction.hidden_states[-1].cpu()
-        for j, (d, a, b) in enumerate(chunk):
-            if d not in active:
-                n = len(documents[d][0])
-                active[d] = (torch.zeros(n, len(labels)), torch.zeros(n, model.config.hidden_size), torch.zeros(n))
-            p, h, count = active[d]
-            p[a:b] += probabilities[j, 1 : b - a + 1]
-            h[a:b] += hidden[j, 1 : b - a + 1]
-            count[a:b] += 1
-            if b != len(documents[d][0]):
-                continue
-            assert (count > 0).all()
-            p, h = p / count[:, None], h / count[:, None]
-            raw = source[d]
-            mode = getattr(model.config, "aml_ner_ascii_lower", False)
-            encoded = ner.tok(
-                ner.feature_text(raw["text"], mode), add_special_tokens=False, return_offsets_mapping=True
-            )
-            assert encoded["input_ids"] == documents[d][0]
-            grouped = groups(raw["text"], encoded["offset_mapping"], p, h, labels)
-            assert all(torch.isfinite(g["features"]).all() for g in grouped)
-            output.append(
-                {"doc": raw["doc"], "probabilities": p, "labels": torch.tensor(documents[d][1]), "groups": grouped}
-            )
-            del active[d]
-        if len(output) and len(output) % 100 == 0:
-            print("feature_documents", len(output), flush=True)
+        collect_predictions(collect, chunk, probabilities, hidden, output)
     assert not active and [row["doc"] for row in output] == [row["doc"] for row in source]
     return output
 

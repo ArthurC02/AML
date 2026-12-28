@@ -75,8 +75,6 @@ public class GeminiWebSearchFailureTests
         { "a blocked candidate without sources", 200, """{"candidates":[{"finishReason":"SAFETY"}],"note":"BODY-MARKER"}""", typeof(WebSearchUnavailableException) },
         { "malformed JSON", 200, "{\"candidates\": [BODY-MARKER", typeof(WebSearchUnavailableException) },
         { "a field of another kind", 200, """{"candidates":{"note":"BODY-MARKER"}}""", typeof(WebSearchUnavailableException) },
-        { "a chunk index given as text", 200, """{"candidates":[{"groundingMetadata":{"groundingChunks":[{"web":{"uri":"https://a.example.test/1","title":"BODY-MARKER"}}],"groundingSupports":[{"segment":{"text":"t"},"groundingChunkIndices":["0"]}]}}]}""", typeof(WebSearchUnavailableException) },
-        { "a chunk index null", 200, """{"candidates":[{"groundingMetadata":{"groundingChunks":[{"web":{"uri":"https://a.example.test/1","title":"BODY-MARKER"}}],"groundingSupports":[{"segment":{"text":"t"},"groundingChunkIndices":[null]}]}}]}""", typeof(WebSearchUnavailableException) },
         { "a blocked candidate citing only a source that is not a web page", 200, """{"candidates":[{"finishReason":"SAFETY","groundingMetadata":{"groundingChunks":[{"image":{"uri":"https://i.example.test/BODY-MARKER.png"}}]}}]}""", typeof(WebSearchUnavailableException) },
     };
 

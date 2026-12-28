@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
+using Aml.Core.PublicTextReading.NewsModels.Participants.Words;
 using Aml.Core.PublicTextReading.ProcedureEvents;
 
 namespace Aml.Core.PublicTextReading.NewsModels.CrossSentence;
@@ -24,7 +25,7 @@ internal sealed class SentenceMarks
         this.models = models;
         Phase = CasePhases.Of(lines, people);
         Spans = [.. lines.Select(s => people.SelectMany((p, a) => p.Forms.Distinct().Where(f => f.Length >= 2)
-            .SelectMany(f => Regex.Matches(s, Regex.Escape(f), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant).Select(m => new PersonSpan(a, m.Index, m.Index + m.Length))))
+            .SelectMany(f => Regex.Matches(s, Regex.Escape(f), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant).Select(m => new PersonSpan(a, f, m.Index))))
             .OrderBy(t => t.Start).ThenByDescending(t => t.End).ToArray())];
         Tags = [.. lines.Select(Marks)];
     }
@@ -43,18 +44,12 @@ internal sealed class SentenceMarks
     internal int[] Marked(int j, IEnumerable<PersonSpan> spans, Func<PersonSpan, int[]> named)
     {
         var (v, from) = (new List<int>(), 0);
-        foreach (var r in spans.Aggregate(new List<PersonSpan>(), KeepApart))
+        foreach (var r in PersonSpan.KeptApart(spans))
         {
             v.AddRange([.. Piece(j, from, r.Start), .. named(r)]);
             from = r.End;
         }
         return [.. v, .. Piece(j, from, lines[j].Length)];
-    }
-
-    private static List<PersonSpan> KeepApart(List<PersonSpan> kept, PersonSpan r)
-    {
-        if (kept.Count == 0 || r.Start >= kept[^1].End) kept.Add(r);
-        return kept;
     }
 
     internal void AppendBody(List<int> v, int[] body, int j)

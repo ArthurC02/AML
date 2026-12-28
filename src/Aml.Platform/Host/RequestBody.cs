@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Aml.Contracts.Json;
+using Aml.Core.SharedKernel;
 using Aml.Hosting.Host;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -15,7 +16,7 @@ public static class RequestBody
     public static async Task<(T? Request, ProblemHttpResult? Refused)> ReadAsync<T>(HttpRequest http, string fix, CancellationToken ct) where T : class
     {
         if (!http.HasJsonContentType())
-            return (null, new CodedProblem(StatusCodes.Status415UnsupportedMediaType, ProblemResponses.HttpError, "The body is not JSON.",
+            return (null, new CodedProblem(StatusCodes.Status415UnsupportedMediaType, ProblemCodes.HttpError, "The body is not JSON.",
                 "Send the body as application/json.").With(new { parameter = "body", problem = "TYPE" }));
         try
         {
@@ -45,7 +46,7 @@ public static class RequestBody
     private static ProblemHttpResult TooLarge(HttpRequest http, string fix)
     {
         var limit = http.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>()?.MaxRequestBodySize;
-        return new CodedProblem(StatusCodes.Status413PayloadTooLarge, ProblemResponses.HttpError, $"The body is over {limit} bytes.", fix)
+        return new CodedProblem(StatusCodes.Status413PayloadTooLarge, ProblemCodes.HttpError, $"The body is over {limit} bytes.", fix)
             .With(new { parameter = "body", problem = "SIZE" });
     }
 }

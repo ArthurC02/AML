@@ -18,7 +18,7 @@ public class PlatformNewsStageReadingsFailureTests
         FailsAsync<PlatformUnavailableException>(PlatformStub.Replying(status), $"The platform answered {(int)status}.");
 
     [Theory]
-    [InlineData("text/html", "<html><body>Proxy</body></html>", "the answer is not JSON.")]
+    [InlineData("text/html", "<html><body>Proxy</body></html>", "the answer is not application/json.")]
     [InlineData("application/json", "{\"schemaVersion\":2,", "the answer does not parse as JSON.")]
     public Task A_200_that_is_not_JSON_is_the_platform_unavailable(string mediaType, string body, string message) =>
         FailsAsync<PlatformUnavailableException>(PlatformStub.Replying(HttpStatusCode.OK, body, mediaType), message);

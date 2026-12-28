@@ -1,7 +1,6 @@
 using System.Text.RegularExpressions;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel.Dates;
-using Aml.Core.SharedKernel.Ids;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.TextCleaning;
 
@@ -12,25 +11,25 @@ internal static partial class ProfileNewsReader
     private const int MaxProviderLine = 60;
 
     private static bool IsProviderLine(string line) =>
-        line.Length is > 0 and <= MaxProviderLine && line.Any(char.IsLetter) && !line.Any(CjkText.IsCjk);
+        line.Length is > 0 and <= MaxProviderLine && line.Any(char.IsLetter) && !CjkText.HasCjk(line);
 
     private const int MediaHeaderLines = 8;
 
-    internal static NewsItem Read(ProfileId profileId, string[] rawLines)
+    internal static NewsItem Read(string[] rawLines)
     {
         var lines = rawLines.Select(l => l.Trim()).ToArray();
         var dateIndex = Array.FindIndex(lines, 0, Math.Min(lines.Length, MediaHeaderLines), l => NewsDate().IsMatch(l));
-        var item = (dateIndex < 0 ? ReadCourtRelease(profileId, lines) : null) ?? ReadArticle(profileId, lines, dateIndex);
+        var item = (dateIndex < 0 ? ReadCourtRelease(lines) : null) ?? ReadArticle(lines, dateIndex);
         return item with { Text = TextFolding.ForReading(item.Text) };
     }
 
-    private static NewsItem ReadArticle(ProfileId profileId, string[] lines, int dateIndex)
+    private static NewsItem ReadArticle(string[] lines, int dateIndex)
     {
         var docIndex = Array.FindLastIndex(lines, l => NewsDocument().IsMatch(l));
         if (docIndex >= 0 && lines[(docIndex + 1)..].Any(l => l.Length > 0 && !VersionLine().IsMatch(l))) docIndex = -1;
         var title = lines.ElementAtOrDefault(2) ?? "";
         var docId = docIndex >= 0 ? NewsDocument().Match(lines[docIndex]).Groups[1].Value : null;
-        if (dateIndex < 0) return new NewsItem(profileId, docId, title, null, null, string.Join('\n', lines));
+        if (dateIndex < 0) return new NewsItem(docId, title, null, null, string.Join('\n', lines));
 
         var g = NewsDate().Match(lines[dateIndex]).Groups;
         var published = Publication(PartialDate.Parse($"{g[1].Value}/{g[2].Value}/{g[3].Value}"));
@@ -40,14 +39,14 @@ internal static partial class ProfileNewsReader
         if (At(start, LanguageLine())) start++;
         if (At(start, CopyrightLine())) start++;
         var fullTrailer = docIndex > start && At(docIndex + 1, VersionLine()) && IsProviderLine(lines[docIndex - 1])
-            && lines[start..(docIndex - 1)].Any(l => l.Any(CjkText.IsCjk));
+            && lines[start..(docIndex - 1)].Any(CjkText.HasCjk);
         var trailer = fullTrailer ? docIndex - 1 : docIndex;
         var end = docIndex >= start ? Math.Max(start, trailer) : lines.Length;
         while (end > start && (lines[end - 1].Length == 0 || VersionLine().IsMatch(lines[end - 1]))) end--;
-        return new NewsItem(profileId, docId, title, lines.ElementAtOrDefault(dateIndex + 1), published, Body(title, lines[start..end]));
+        return new NewsItem(docId, title, lines.ElementAtOrDefault(dateIndex + 1), published, Body(title, lines[start..end]));
     }
 
-    private static NewsItem? ReadCourtRelease(ProfileId profileId, string[] lines)
+    private static NewsItem? ReadCourtRelease(string[] lines)
     {
         var headerEnd = -1;
         while (headerEnd + 1 < lines.Length && IsReleaseHeaderLine(lines, headerEnd + 1)) headerEnd++;
@@ -57,7 +56,7 @@ internal static partial class ProfileNewsReader
         string? Labelled(Regex label) =>
             head.FirstOrDefault(label.IsMatch) is { } l ? SourceValues.NullIfPlaceholder(label.Match(l).Groups["v"].Value.Trim()) : null;
         var title = Labelled(ReleaseTitle()) ?? "";
-        return new NewsItem(profileId, null, title, Labelled(ReleaseUnit()), ReleaseDateOf(ReleaseDate().Match(head[dateIndex])), Body(title, lines[(headerEnd + 1)..]));
+        return new NewsItem(null, title, Labelled(ReleaseUnit()), ReleaseDateOf(ReleaseDate().Match(head[dateIndex])), Body(title, lines[(headerEnd + 1)..]));
     }
 
     private static bool IsReleaseHeaderLine(string[] lines, int i)

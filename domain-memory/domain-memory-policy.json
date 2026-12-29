@@ -48,8 +48,8 @@
       "docs/feature"
     ],
     "contract_roots": [
-      "tests/Aml.Tests/E2E/Contracts",
-      "tests/Aml.Tests/E2E/PlatformContract"
+      "tests/Aml.Tests/Integration/Host/Contracts",
+      "tests/Aml.Tests/Integration/Host/PlatformContract"
     ],
     "test_roots": [
       "tests/Aml.Tests"
@@ -68,7 +68,7 @@
       },
       {
         "kind": "architecture",
-        "command": "tests/Aml.Tests/bin/Debug/net10.0/Aml.Tests.exe -namespace \"Aml.Tests.Unit.Architecture*\""
+        "command": "tests/Aml.Tests/bin/Debug/net10.0/Aml.Tests.exe -namespace \"Aml.Tests.Architecture.Build\""
       },
       {
         "kind": "tests",

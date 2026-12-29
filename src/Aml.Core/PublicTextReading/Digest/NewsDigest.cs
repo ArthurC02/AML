@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text.RegularExpressions;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.NamedPersons;
@@ -30,7 +31,7 @@ public sealed record NewsPerson(
     }
 }
 
-public sealed record NewsEvent(
+public sealed partial record NewsEvent(
     [property: Description("事件類型，見 /api/v1/codes")] NewsEventType Type,
     [property: Description("STATED：報導陳述；NEGATED：否定或遭駁回；HEDGED：推測、條件或疑問；REQUESTED：僅聲請、非裁定，裁定另列為事件")] NewsCertainty Certainty,
     [property: Description("說法來源：MEDIA（報導本身）、INVESTIGATORS（檢警調）、COURT（法院）、DEFENCE（被告方）、UNNAMED_SOURCE（不具名消息）")] NewsSource Source,
@@ -49,6 +50,11 @@ public sealed record NewsEvent(
     [property: Description("事件所在句子的原文，最多 200 字")][property: Sensitivity(Sensitivity.Personal)] string Quote)
 {
     internal bool IsOfThePerson => ActorMatch == NewsMatch.ProfileName;
+
+    internal string QuoteWithoutDateline => Dateline().Replace(Quote, "");
+
+    [GeneratedRegex("^(?:〔[^〕]*〕|【[^】]*】|（[^）]*電）)")]
+    private static partial Regex Dateline();
 
     internal bool IsOfTheCase => ActorBlank is not null && Type is NewsEventType.Investigation or NewsEventType.Search;
 
@@ -99,6 +105,10 @@ public sealed record NewsDigest(
 {
     internal static NewsDigest Unread(NewsItem news, string sourceRef, UnreadNews unread) =>
         new(sourceRef, [], [], [NewsSummaryWords.Reported(news, $"[{sourceRef}]"), NewsSummaryWords.NoEventsKnown(unread)], NotRead: unread);
+
+    internal bool NamesAnother(NewsEvent told) => told.Actor is not null
+        && (People.Any(p => p.Party != NewsPartyRole.Official && p.Name != told.Actor && told.Quote.Contains(p.Name, StringComparison.Ordinal))
+            || Events.Any(e => e.Quote == told.Quote && e.Actor != told.Actor && e.ActorBlank != NewsActorBlank.NotNamed && !e.IsOfTheCase));
 }
 
 internal sealed record PlacedPerson(NewsPerson Person, IReadOnlyList<DocumentMention> Mentions);

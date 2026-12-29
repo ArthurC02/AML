@@ -87,9 +87,9 @@ internal sealed partial class ArticleStatement(NewsDigest digest)
     private string? Lead(string title) =>
         digest.Events.Where(e => e.Quote.TrimEnd('。') != title).GroupBy(e => e.Quote, StringComparer.Ordinal)
             .OrderByDescending(told => told.Any(e => e.IsOfThePerson)).ThenByDescending(told => told.SelectMany(e => e.Details()).Distinct().Count())
-            .Select(told => Dateline().Replace(told.Key, "")).FirstOrDefault();
+            .Select(told => told.First().QuoteWithoutDateline).FirstOrDefault();
 
-    private bool SaysAppealable() => _events.OfThePerson.Exists(e => !e.Final && !NamesAnother(e) && Appealable().IsMatch(e.Quote));
+    private bool SaysAppealable() => _events.OfThePerson.Exists(e => !e.Final && !digest.NamesAnother(e) && Appealable().IsMatch(e.Quote));
 
     private static string ReadByTheModel(IEnumerable<(string Name, NewsModelEvent Event)> events) =>
         JoinParts(events.Select(m => $"{m.Name} {Quoted(ModelStep(m.Event), m.Event.Quote)}"));
@@ -139,7 +139,7 @@ internal sealed partial class ArticleStatement(NewsDigest digest)
 
     private string OffencesOfOwner(string owner, List<NewsEvent> events)
     {
-        var alone = events.FindAll(e => !NamesAnother(e));
+        var alone = events.FindAll(e => !digest.NamesAnother(e));
         if (alone.Count == 0) return SharedSentence(owner, events.SelectMany(e => e.Offences).Distinct());
         var categories = alone.SelectMany(e => e.OffenceCategories).Distinct().Select(c => ReadingCodes.Table.Find("RISK_CATEGORY", c)?.Name ?? c);
         return OffencesOf(owner, alone.SelectMany(e => e.Offences).Distinct(), categories);
@@ -169,26 +169,19 @@ internal sealed partial class ArticleStatement(NewsDigest digest)
         (Unresolved, kept(_events.Unresolved)), (NotNamed, kept(_events.NotNamed)),
     ];
 
-    private bool NamesAnother(NewsEvent told) => told.Actor is not null
-        && (digest.People.Any(p => p.Party != NewsPartyRole.Official && p.Name != told.Actor && told.Quote.Contains(p.Name, StringComparison.Ordinal))
-            || digest.Events.Any(e => e.Quote == told.Quote && e.Actor != told.Actor && e.ActorBlank != NewsActorBlank.NotNamed && !e.IsOfTheCase));
-
     private IEnumerable<string> Phrases(IEnumerable<NewsEvent> events) =>
-        events.Select(e => (NamesAnother(e) ? e.ByItsAgency().WithoutTheSentence() : e.ByItsAgency()).Phrase()).Distinct();
+        events.Select(e => (digest.NamesAnother(e) ? e.ByItsAgency().WithoutTheSentence() : e.ByItsAgency()).Phrase()).Distinct();
 
     private List<string> SumsAndSentences(IEnumerable<NewsEvent> events) => [.. events.Select(SumAndSentence).Distinct()];
 
     private string SumAndSentence(NewsEvent told)
     {
         var bare = told with { Date = null, DateValue = null, Agency = null, Offences = [] };
-        if (!NamesAnother(told)) return bare.Phrase();
+        if (!digest.NamesAnother(told)) return bare.Phrase();
         var alone = bare.WithoutTheSentence().Phrase();
         return (told.Penalty ?? told.RequestedPenalty) is null ? alone : Quoted(alone, told.Quote);
     }
 
     [GeneratedRegex("(?<!不)(?:可|得|可提起)上訴")]
     private static partial Regex Appealable();
-
-    [GeneratedRegex("^(?:〔[^〕]*〕|【[^】]*】)")]
-    private static partial Regex Dateline();
 }

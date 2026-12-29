@@ -37,7 +37,10 @@
     {
       "kind": "contracts",
       "authority": "inter-process promises and compatibility",
-      "paths": []
+      "paths": [
+        "tests/Aml.Tests/Integration/Host/Contracts",
+        "tests/Aml.Tests/Integration/Host/PlatformContract"
+      ]
     },
     {
       "kind": "bounded_contexts",
@@ -690,9 +693,7 @@
       ]
     }
   ],
-  "missing_groups": [
-    "contracts"
-  ],
+  "missing_groups": [],
   "selection_status": "agent-asserted",
   "governance_candidates": {
     "ci_tools": [

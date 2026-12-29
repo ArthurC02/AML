@@ -27,7 +27,8 @@ internal sealed class OverallAnswers
     public static ReviewBlock Of(AnalysisRecord analysis, IReadOnlyList<JudgedCandidate> candidates, IReadOnlyList<SourceNotChecked> notChecked)
     {
         var all = new OverallAnswers(analysis, candidates, notChecked);
-        string[] answers = [all.Result(), all.InternalMaterial(), ExternalMaterial.Of(all._candidates, all._analysis, notChecked), all.Weighing(), all.Grounds(), all.Conclusion()];
+        var external = ExternalMaterial.Of(candidates, analysis.Result, notChecked) + (analysis.Explanation.SharedEvents is { } events ? ToldByMoreThanOne(events) : "");
+        string[] answers = [all.Result(), all.InternalMaterial(), external, all.Weighing(), all.Grounds(), all.Conclusion()];
         return new(Title, "4", CandidateAnswers.Numbered(First, Questions.Zip(answers)));
     }
 

@@ -1,5 +1,5 @@
 {
-  "$id": "aml:AnalysisRecord:v26",
+  "$id": "aml:AnalysisRecord:v27",
   "type": [
     "object",
     "null"
@@ -3377,6 +3377,167 @@
             "string",
             "null"
           ],
+          "default": null
+        },
+        "sharedEvents": {
+          "description": "兩個以上來源報導的同一事件（同一當事人、事件類型、日期與罪名類別）：只算一件並列出全部來源，由此看出哪些警示提到同一事件；各警示仍各自判定，沒有時省略",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "type": {
+                "description": "事件類型，見 /api/v1/codes",
+                "enum": [
+                  "INVESTIGATION",
+                  "SEARCH",
+                  "QUESTIONING",
+                  "ARREST",
+                  "REFERRAL",
+                  "DETENTION",
+                  "BAIL",
+                  "ASSET_RESTRAINT",
+                  "INDICTMENT",
+                  "NON_INDICTMENT",
+                  "CONVICTION",
+                  "ACQUITTAL",
+                  "APPEAL",
+                  "CONFISCATION",
+                  "FINE",
+                  "REGULATORY_PENALTY",
+                  "WANTED_NOTICE",
+                  "EXTRADITION",
+                  "PRIOR_RECORD"
+                ]
+              },
+              "certainty": {
+                "description": "STATED：報導陳述；REQUESTED：僅聲請、非裁定",
+                "enum": [
+                  "STATED",
+                  "NEGATED",
+                  "HEDGED",
+                  "REQUESTED"
+                ]
+              },
+              "party": {
+                "description": "當事人，照第一個來源所寫",
+                "type": "string",
+                "x-sensitivity": "PERSONAL"
+              },
+              "date": {
+                "description": "事件日期；各來源沒有寫明或換算後不同（只有轉載會如此）時為 null",
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "year": {
+                    "description": "年",
+                    "type": [
+                      "string",
+                      "integer"
+                    ],
+                    "pattern": "^-?(?:0|[1-9]\\d*)$"
+                  },
+                  "month": {
+                    "description": "月；只知道年時為 null",
+                    "type": [
+                      "string",
+                      "integer",
+                      "null"
+                    ],
+                    "pattern": "^-?(?:0|[1-9]\\d*)$",
+                    "default": null
+                  },
+                  "day": {
+                    "description": "日；只知道年或年月時為 null",
+                    "type": [
+                      "string",
+                      "integer",
+                      "null"
+                    ],
+                    "pattern": "^-?(?:0|[1-9]\\d*)$",
+                    "default": null
+                  },
+                  "precision": {
+                    "description": "精度：YEAR、MONTH 或 DAY",
+                    "enum": [
+                      "YEAR",
+                      "MONTH",
+                      "DAY"
+                    ]
+                  },
+                  "latestDay": {
+                    "description": "此日期可能代表的最晚一天",
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "required": [
+                  "year"
+                ]
+              },
+              "charges": {
+                "description": "各來源在事件同句所載、彼此相同的罪名類別（RISK_CATEGORY），不表示是當事人的罪名；罪名沒有類別時為罪名原文，沒有寫罪名時為空",
+                "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "reports": {
+                "description": "報導此事件的來源，最可靠的在前：名單附加新聞與依網址讀取的新聞、裁判書、網頁搜尋",
+                "type": "array",
+                "items": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "alertNumber": {
+                      "description": "警示編號",
+                      "type": [
+                        "string",
+                        "integer"
+                      ],
+                      "pattern": "^-?(?:0|[1-9]\\d*)$"
+                    },
+                    "sourceRef": {
+                      "description": "該警示的新聞引用編號（S#）",
+                      "type": "string"
+                    },
+                    "sourceId": {
+                      "description": "來源編號；不同警示引用同一則時相同",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "alertNumber",
+                    "sourceRef",
+                    "sourceId"
+                  ]
+                }
+              },
+              "reprinted": {
+                "description": "true：各來源寫到此事件的原句完全相同，應為轉載，不是各自查證的報導",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "type",
+              "certainty",
+              "party",
+              "charges",
+              "reports"
+            ]
+          },
           "default": null
         },
         "schemaVersion": {

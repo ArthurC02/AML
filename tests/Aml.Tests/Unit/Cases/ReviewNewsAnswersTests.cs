@@ -72,11 +72,13 @@ public class ReviewNewsAnswersTests
         Assert.StartsWith("名單人物張文華：同句所載 詐欺、洗錢；該句另載其他人或對象待核的事件，罪名歸屬依下列原句認定。", answers["P14"], StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void A_forgery_article_gives_its_fullest_sentence_the_forgery_offences_and_the_sum_gained()
+    [Theory]
+    [InlineData("〔記者陳小華／臺北報導〕")]
+    [InlineData("（中央社記者陳小華臺北5日電）")]
+    public void A_forgery_article_gives_its_fullest_sentence_the_forgery_offences_and_the_sum_gained(string dateline)
     {
         const string sentence = "張文華偽造假扣押命令向3名債主詐得800萬元，臺北地方法院今天依詐欺、行使變造公文書及偽造私文書罪判處張文華有期徒刑3年6月，並沒收犯罪所得800萬元";
-        var answers = Answered($"〔記者陳小華／臺北報導〕{sentence}。法院判處張文華徒刑。");
+        var answers = Answered($"{dateline}{sentence}。法院判處張文華徒刑。");
 
         Assert.EndsWith(Told(sentence), answers["P12"], StringComparison.Ordinal);
         Assert.DoesNotContain("扣押或凍結", answers["P12"], StringComparison.Ordinal);

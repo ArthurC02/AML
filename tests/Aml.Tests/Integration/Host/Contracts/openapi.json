@@ -2898,6 +2898,16 @@
             ],
             "description": "網頁搜尋的說明：最近一次搜尋有未得到回答的查詢與其原因，或保留的網頁有未讀取的頁數，不得視為查無相關網頁；都已回答並讀取或沒有搜尋時省略，結構化內容見 result.latestSearch"
           },
+          "sharedEvents": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SharedEvent"
+            },
+            "description": "兩個以上來源報導的同一事件（同一當事人、事件類型、日期與罪名類別）：只算一件並列出全部來源，由此看出哪些警示提到同一事件；各警示仍各自判定，沒有時省略"
+          },
           "schemaVersion": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -3645,6 +3655,33 @@
             ],
             "description": "筆數",
             "format": "int32"
+          }
+        }
+      },
+      "EventReport": {
+        "required": [
+          "alertNumber",
+          "sourceRef",
+          "sourceId"
+        ],
+        "type": "object",
+        "properties": {
+          "alertNumber": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "警示編號",
+            "format": "int32"
+          },
+          "sourceRef": {
+            "type": "string",
+            "description": "該警示的新聞引用編號（S#）"
+          },
+          "sourceId": {
+            "type": "string",
+            "description": "來源編號；不同警示引用同一則時相同"
           }
         }
       },
@@ -6522,6 +6559,59 @@
           "COMPLETED",
           "FAILED"
         ]
+      },
+      "SharedEvent": {
+        "required": [
+          "type",
+          "certainty",
+          "party",
+          "charges",
+          "reports"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "description": "事件類型，見 /api/v1/codes",
+            "$ref": "#/components/schemas/NewsEventType"
+          },
+          "certainty": {
+            "description": "STATED：報導陳述；REQUESTED：僅聲請、非裁定",
+            "$ref": "#/components/schemas/NewsCertainty"
+          },
+          "party": {
+            "type": "string",
+            "description": "當事人，照第一個來源所寫"
+          },
+          "date": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "事件日期；各來源沒有寫明或換算後不同（只有轉載會如此）時為 null",
+                "$ref": "#/components/schemas/PartialDate"
+              }
+            ]
+          },
+          "charges": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "各來源在事件同句所載、彼此相同的罪名類別（RISK_CATEGORY），不表示是當事人的罪名；罪名沒有類別時為罪名原文，沒有寫罪名時為空"
+          },
+          "reports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventReport"
+            },
+            "description": "報導此事件的來源，最可靠的在前：名單附加新聞與依網址讀取的新聞、裁判書、網頁搜尋"
+          },
+          "reprinted": {
+            "type": "boolean",
+            "description": "true：各來源寫到此事件的原句完全相同，應為轉載，不是各自查證的報導"
+          }
+        }
       },
       "SourceCategory": {
         "required": [

@@ -21,11 +21,13 @@ public static class ExplanationBuilder
     public static CaseExplanation Build(AnalysedCase analysed, IReadOnlyList<IReadOnlyList<NewsDigest>> digests)
     {
         var analysis = analysed.Analysis;
-        return new(analysis.Alerts.Select((_, i) => Alert(analysed, i, digests[i])).ToList(),
+        var alerts = analysis.Alerts.Select((_, i) => Alert(analysed, i, digests[i])).ToList();
+        return new(alerts,
             null,
             analysis.DocumentsNotRead() is > 0 and var notRead ? notRead : null,
             NotCheckedWords.Said(analysis.JudgmentLookup),
-            NotCheckedWords.Said(analysis.LatestSearch));
+            NotCheckedWords.Said(analysis.LatestSearch),
+            SharedEvent.Among(analysed.Input, alerts));
     }
 
     private static AlertExplanation Alert(AnalysedCase analysed, int index, IReadOnlyList<NewsDigest> digests)

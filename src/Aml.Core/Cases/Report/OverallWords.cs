@@ -1,6 +1,8 @@
 using System.Globalization;
 using Aml.Core.Cases.Codes;
+using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.State;
+using Aml.Core.PublicTextReading.ProcedureEvents;
 using static Aml.Core.SharedKernel.Phrasing;
 
 namespace Aml.Core.Cases.Report;
@@ -45,6 +47,13 @@ internal static class OverallWords
     public static string NewsOf(string pages) => $"附加新聞與依網址讀取的新聞：{pages}";
 
     public static string TakenFrom(string pages, string document) => $"{pages} 取自{document}";
+
+    public static string ToldByMoreThanOne(IEnumerable<SharedEvent> events) => $"不同來源所載視為同一事件：{string.Join("；", events.Select(Told))}。";
+
+    private static string Told(SharedEvent told) =>
+        $"{told.Party} {(told.Date is { } date ? $"{date} " : "")}{(told.Certainty == NewsCertainty.Requested ? CodeCatalog.Table.Name(told.Certainty) : "")}{CodeCatalog.Table.Name(told.Type)}"
+        + $"{InBrackets(told.Reprinted ? "原句相同，應為轉載" : "當事人、日期與同句罪名類別相同")}"
+        + $"{(told.Charges.Count == 0 ? "" : $"，同句罪名：{Join(told.Charges.Select(charge => CodeCatalog.Table.Find(charge)?.Name ?? charge))}")}，見於{Join(told.Reports.Select(report => $"{PageName}{Number(report.AlertNumber)}[{report.SourceRef}]"))}";
 
     public static string NoListRecord(string pages) => $"{pages} 不是名單記錄，沒有本行名單資料";
 

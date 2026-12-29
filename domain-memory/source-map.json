@@ -469,6 +469,7 @@
         "tests/Aml.Tests/Unit/Cases/ScreenedPair.cs",
         "tests/Aml.Tests/Unit/Cases/ScreeningTests.cs",
         "tests/Aml.Tests/Unit/Cases/SeveralNewsItemsTests.cs",
+        "tests/Aml.Tests/Unit/Cases/SharedEventTests.cs",
         "tests/Aml.Tests/Unit/Cases/StageReadingRequestsTests.cs",
         "tests/Aml.Tests/Unit/Cases/StageVoteConditionTests.cs",
         "tests/Aml.Tests/Unit/Cases/StoredCasesTests.cs",
@@ -709,10 +710,19 @@
     "tests"
   ],
   "source_policy_report": {
-    "files": 1368,
-    "total_bytes": 7165938,
+    "files": 1369,
+    "total_bytes": 7201224,
     "oversized_files": [],
     "errors": []
+  },
+  "selection_rules": {
+    "include": [
+      "**"
+    ],
+    "exclude": [],
+    "excluded_directories": [
+      "samples"
+    ]
   },
   "source_kinds": {
     "docs": "decisions",
@@ -721,9 +731,9 @@
   },
   "git_state": {
     "tracked_objects": {
-      "docs": "585d7a3190f8c5850705c88eafa398592a0939c3",
-      "src": "d215b447141aef5bc8e851d4d3a47f5da66e8b19",
-      "tests": "028bac96c6ef82f72e802b5f6c31ad16b8ab9aaa"
+      "docs": "b3c7a54a195edafcd552cb7ee315ee48923af05c",
+      "src": "5c494f676c250babaf01f5701c0656d818bc3a73",
+      "tests": "56315d6e3d8aa5c9a1f5abf36a6d03f79ae52f6b"
     },
     "dirty_sources": []
   },
@@ -731,20 +741,20 @@
     {
       "path": "docs",
       "file_count": 25,
-      "digest": "sha256:deef1b2fb46f6b74f6b86d2cabcdf2acf774a37de9c613f2d7c7aa658a9f63ce",
+      "digest": "sha256:c661491dd5e0fec44b9031c1902e1ab8eff03e8264da78ea615878608d22fe32",
       "listing_sha256": "sha256:f480d7445cf2753990d3ea8251374fa15329b5892ce0c0ab13527a8aac72f279"
     },
     {
       "path": "src",
       "file_count": 718,
-      "digest": "sha256:06c78edb93397ec9466e351f4c341f9d2544ee14ab553dba87bca45da197b640",
-      "listing_sha256": "sha256:f2085e5f3913cc8955fac58d676c77fc71691e8bbccd46956cfdd20b57bf18c5"
+      "digest": "sha256:2b097c5a15bfdec81145380647afbf09e3868c9552f9407eb7fa5b75a7478823",
+      "listing_sha256": "sha256:6b1685b5fedcb79bf0d661a57dce47e790c9c323f967565209a5b9f6237952d3"
     },
     {
       "path": "tests",
-      "file_count": 625,
-      "digest": "sha256:c1f829eba2425de4bc233aabebf53a22f9b9bf4d018dd541b8cf7b2edae0a8b0",
-      "listing_sha256": "sha256:1a0916880ec438a06ad18871f19c66d40304b82dc72cd8340cdca4e5ebe2adf6"
+      "file_count": 626,
+      "digest": "sha256:c4a3f959c11b5c32ede7feca9b7e0ebf263f1e947e2c8a9830b6a8b00da43e85",
+      "listing_sha256": "sha256:67e855f17892d6849de131e3a4ff860947fbf2701c1ca6ab47483971b0733040"
     }
   ]
 }

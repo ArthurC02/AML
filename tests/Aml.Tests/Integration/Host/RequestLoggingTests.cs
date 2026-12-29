@@ -11,9 +11,9 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace Aml.Tests.E2E.Host;
+namespace Aml.Tests.Integration.Host;
 
-[EndToEnd(typeof(HostSetup))]
+[Integration(typeof(HostSetup))]
 public sealed class RequestLoggingTests
 {
     private const string Items = """

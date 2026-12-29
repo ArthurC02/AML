@@ -6,9 +6,9 @@ using Microsoft.Extensions.DependencyInjection;
 using platform::Aml.Platform.Host;
 using platform::Aml.Platform.Roles;
 
-namespace Aml.Tests.E2E.Host;
+namespace Aml.Tests.Integration.Host;
 
-[EndToEnd(typeof(Callers), typeof(PlatformRole))]
+[Integration(typeof(Callers), typeof(PlatformRole))]
 public sealed class PlatformCallersTests : PlatformRoleTestBase
 {
     private const string NotAllowed = "403 CALLER_NOT_ALLOWED";

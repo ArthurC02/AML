@@ -47,8 +47,6 @@ internal static class ApiCalls
 
     public static Task<JsonNode> UntilAsync(this HttpClient http, string url, Func<JsonNode, bool> done) => Wait.UntilAsync(() => http.GetNodeAsync(url), done, url, Ct);
 
-    public static Task<JsonNode> FinishedRunAsync(this HttpClient http, string url) => http.UntilAsync(url, r => r.At("status") is "COMPLETED" or "FAILED");
-
     private static (bool Present, JsonNode? Value) Step(JsonNode? node, string step) => node switch
     {
         JsonObject o => (o.TryGetPropertyValue(step, out var value), value),

@@ -5,9 +5,9 @@ using Aml.Core.PublicTextReading.Documents;
 using Aml.Services.PublicTextReading.Lookups;
 using static Aml.Tests.CloudRoles;
 
-namespace Aml.Tests.E2E.PublicTextReading;
+namespace Aml.Tests.Integration.PublicTextReading;
 
-[EndToEnd(typeof(PersonLookup))]
+[Integration(typeof(PersonLookup))]
 public sealed class PlatformLookupApiTests
 {
     private const string Year = "1987";

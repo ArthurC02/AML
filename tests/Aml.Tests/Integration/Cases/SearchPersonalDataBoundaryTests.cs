@@ -11,9 +11,9 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace Aml.Tests.E2E.Cases;
+namespace Aml.Tests.Integration.Cases;
 
-[EndToEnd(typeof(CaseSearchJob))]
+[Integration(typeof(CaseSearchJob))]
 public sealed class SearchPersonalDataBoundaryTests : IDisposable
 {
     private const string Key = "test-key-boundary", Link = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/1", Found = "https://news.example.test/boundary/2";

@@ -6,9 +6,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using platform::Aml.Platform.Roles;
 
-namespace Aml.Tests.E2E.Host;
+namespace Aml.Tests.Integration.Host;
 
-[EndToEnd(typeof(PlatformRole), typeof(SearchClients))]
+[Integration(typeof(PlatformRole), typeof(SearchClients))]
 public sealed class PlatformRolesTests : PlatformRoleTestBase
 {
     private static readonly string[] Operations =

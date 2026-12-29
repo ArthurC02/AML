@@ -6,9 +6,9 @@ using Aml.Core.PublicTextReading.Codes;
 using Aml.Core.PublicTextReading.Lookups;
 using Aml.Services.PublicTextReading.Lookups;
 
-namespace Aml.Tests.E2E.PublicTextReading;
+namespace Aml.Tests.Integration.PublicTextReading;
 
-[EndToEnd(typeof(PersonLookup))]
+[Integration(typeof(PersonLookup))]
 public sealed class PlatformLookupRefusalApiTests
 {
     private static StringContent Json(string body, string mediaType = "application/json") => new(body, Encoding.UTF8, mediaType);

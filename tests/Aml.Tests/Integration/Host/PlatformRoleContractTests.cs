@@ -4,9 +4,9 @@ using System.Net;
 using System.Text.Json.Nodes;
 using platform::Aml.Platform.Roles;
 
-namespace Aml.Tests.E2E.Host;
+namespace Aml.Tests.Integration.Host;
 
-[EndToEnd(typeof(PlatformRole), typeof(SearchClients))]
+[Integration(typeof(PlatformRole), typeof(SearchClients))]
 public sealed class PlatformRoleContractTests : PlatformRoleTestBase
 {
     [Fact]

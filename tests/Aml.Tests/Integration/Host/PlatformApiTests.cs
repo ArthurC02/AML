@@ -4,9 +4,9 @@ using System.Text.Json.Nodes;
 using Aml.Hosting.Host;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Aml.Tests.E2E.Host;
+namespace Aml.Tests.Integration.Host;
 
-[EndToEnd(typeof(HostSetup))]
+[Integration(typeof(HostSetup))]
 public sealed class PlatformApiTests
 {
     [Theory]

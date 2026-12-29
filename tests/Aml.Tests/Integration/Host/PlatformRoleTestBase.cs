@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 
-namespace Aml.Tests.E2E.Host;
+namespace Aml.Tests.Integration.Host;
 
 public abstract class PlatformRoleTestBase : IDisposable
 {

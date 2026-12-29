@@ -9,9 +9,9 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using platform::Aml.Platform.Roles;
 
-namespace Aml.Tests.E2E.Host;
+namespace Aml.Tests.Integration.Host;
 
-[EndToEnd(typeof(PlatformRole), typeof(SearchClients))]
+[Integration(typeof(PlatformRole), typeof(SearchClients))]
 public sealed class PlatformRoleDocumentTests : PlatformRoleTestBase
 {
     private static readonly byte[] Article = Encoding.UTF8.GetBytes("<html><body><article><h1>詐欺案起訴</h1><p>被告張文華涉嫌詐欺，遭臺北地檢署提起公訴。</p></article></body></html>");

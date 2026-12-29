@@ -3,9 +3,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Hosting.Host;
 
-namespace Aml.Tests.E2E.Host;
+namespace Aml.Tests.Integration.Host;
 
-[EndToEnd(typeof(HostSetup))]
+[Integration(typeof(HostSetup))]
 public sealed class ContractTests(ApiHost api) : IClassFixture<ApiHost>
 {
     private static readonly string[] Tags = ["Cases", "Batches", "Profiles", "Sources", "Reference data"];

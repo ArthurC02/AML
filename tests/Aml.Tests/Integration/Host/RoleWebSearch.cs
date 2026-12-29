@@ -1,6 +1,6 @@
 using Aml.Core.Search;
 
-namespace Aml.Tests.E2E.Host;
+namespace Aml.Tests.Integration.Host;
 
 internal sealed class RoleWebSearch(string url) : IWebSearch
 {

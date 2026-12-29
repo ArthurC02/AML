@@ -7,9 +7,9 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace Aml.Tests.E2E.Host;
+namespace Aml.Tests.Integration.Host;
 
-[EndToEnd(typeof(RequestLineLogging), typeof(PlatformRequestIds))]
+[Integration(typeof(RequestLineLogging), typeof(PlatformRequestIds))]
 public sealed class RequestIdTests
 {
     private const string Id = "0123456789abcdef0123456789abcdef";

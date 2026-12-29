@@ -7,9 +7,9 @@ using Aml.Core.Cases.Codes;
 using Aml.Services.Cases;
 using static Aml.Tests.ApiCalls;
 
-namespace Aml.Tests.E2E.Cases;
+namespace Aml.Tests.Integration.Cases;
 
-[EndToEnd(typeof(CaseService))]
+[Integration(typeof(CaseService))]
 public sealed class CaseRefusalsApiTests(ApiHost api) : IClassFixture<ApiHost>, IDisposable
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

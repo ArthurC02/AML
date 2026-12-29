@@ -10,9 +10,9 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace Aml.Tests.E2E.Host;
+namespace Aml.Tests.Integration.Host;
 
-[EndToEnd(typeof(PlatformIdentity), typeof(GoogleTokens))]
+[Integration(typeof(PlatformIdentity), typeof(GoogleTokens))]
 public sealed class BankIdentityTests
 {
     private const string Page = "https://news.example.test/a";

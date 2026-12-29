@@ -5,13 +5,13 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Aml.Hosting.Host;
 
-namespace Aml.Tests.E2E.Host;
+namespace Aml.Tests.Integration.Host;
 
 [CollectionDefinition(nameof(PlatformSpanTests), DisableParallelization = true)]
 public sealed class PlatformSpanRunAlone;
 
 [Collection(nameof(PlatformSpanTests))]
-[EndToEnd(typeof(HostSetup))]
+[Integration(typeof(HostSetup))]
 public sealed class PlatformSpanTests
 {
     internal const string Marker = "QZMARK7";

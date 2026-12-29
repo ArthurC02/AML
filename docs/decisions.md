@@ -183,7 +183,7 @@ Decisions:
   - Before the first deployment no version rises: there is no caller to break.
 - **A customer's name or reference never travels in a URL** (user, 2026-12-24; the reason *briefing*): proxies and servers log URLs, so a search by one is a `POST` with a body.
 - **A request with a field the operation does not have is refused** (user, 2026-12-24; the reason *briefing*): a misspelt `pageUrls` would analyse a Case without the page, silently ([unknown fields](feature/pipeline-api-and-batch.md#unknown-fields)).
-- **Contracts.** The OpenAPI document and every published JSON Schema are snapshots in `tests/Aml.Tests/E2E/Host/Contracts`; any difference fails a test, and a change updates them in the same commit.
+- **Contracts.** The OpenAPI document and every published JSON Schema are snapshots in `tests/Aml.Tests/Integration/Host/Contracts`; any difference fails a test, and a change updates them in the same commit.
 - **AI-ready data**, each condition checked by a test:
 
 | Use | Condition |

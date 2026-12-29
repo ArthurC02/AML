@@ -5,9 +5,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using static Aml.Tests.ApiCalls;
 
-namespace Aml.Tests.E2E.Cases;
+namespace Aml.Tests.Integration.Cases;
 
-[EndToEnd(typeof(CaseService))]
+[Integration(typeof(CaseService))]
 public sealed class CaseSettingsApiTests(ApiHost api) : IClassFixture<ApiHost>, IDisposable
 {
     private const string Llm = "StageModels:LlmUrl=http://127.0.0.1:9/", Model = "StageModels:LlmModel=m", ParametersKey = "Identity:FellegiSunterParameters";

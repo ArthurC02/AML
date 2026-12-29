@@ -21,7 +21,7 @@ public class CodeCatalogFileTests
     [Fact]
     public void Every_enum_value_of_the_published_contract_is_a_catalogued_code()
     {
-        var host = Path.Combine(GoldenCaseFiles.Folder("GC-01"), "..", "..", "..", "tests", "Aml.Tests", "E2E", "Host");
+        var host = Path.Combine(GoldenCaseFiles.Folder("GC-01"), "..", "..", "..", "tests", "Aml.Tests", "Integration", "Host");
         string[] contracts = ["Contracts", "PlatformContract"];
         var arrays = contracts.SelectMany(c => Directory.GetFiles(Path.Combine(host, c), "*.json", SearchOption.AllDirectories))
             .SelectMany(f => EnumArrays(System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(f))))

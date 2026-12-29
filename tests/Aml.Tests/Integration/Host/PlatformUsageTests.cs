@@ -8,9 +8,9 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Console;
 
-namespace Aml.Tests.E2E.Host;
+namespace Aml.Tests.Integration.Host;
 
-[EndToEnd(typeof(RequestLineLogging), typeof(RequestUse))]
+[Integration(typeof(RequestLineLogging), typeof(RequestUse))]
 public sealed class PlatformUsageTests : PlatformRoleTestBase
 {
     private const string Category = "Aml.Hosting.Host.RequestLineLogging";

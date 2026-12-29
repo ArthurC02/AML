@@ -9,7 +9,7 @@ The domain documents under `docs/domain/` are the authority for every domain fac
 | Source | What it shows |
 |---|---|
 | `docs/decisions.md`, the decisions in force | a ruling and its reason |
-| the contract snapshots under `tests/Aml.Tests/E2E/` and `docs/feature/platform-contract.md` for the operations built | a promise between processes: its shape, not its business meaning |
+| the contract snapshots under `tests/Aml.Tests/Integration/Host/` and `docs/feature/platform-contract.md` for the operations built | a promise between processes: its shape, not its business meaning |
 | the build's checks ([build checks](poc-delivery-plan.md#build-checks)) | an enforced direction |
 | `src/Aml.Core`, `src/Aml.Services` | that a rule is implemented; where code and an approved rule disagree, the code is a defect candidate, not a new rule |
 | a focused assertion in `tests/Aml.Tests` | that a behaviour is checked; a fixture or an unasserted example states no rule |

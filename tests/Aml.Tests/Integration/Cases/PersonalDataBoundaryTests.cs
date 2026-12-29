@@ -13,9 +13,9 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace Aml.Tests.E2E.Cases;
+namespace Aml.Tests.Integration.Cases;
 
-[EndToEnd(typeof(CaseService))]
+[Integration(typeof(CaseService))]
 public sealed class PersonalDataBoundaryTests : IDisposable
 {
     public void Dispose() => _log.Dispose();

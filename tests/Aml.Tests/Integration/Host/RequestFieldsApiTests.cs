@@ -4,9 +4,9 @@ using Aml.Hosting.Host;
 using Microsoft.AspNetCore.Hosting;
 using static Aml.Tests.CloudRoles;
 
-namespace Aml.Tests.E2E.Host;
+namespace Aml.Tests.Integration.Host;
 
-[EndToEnd(typeof(HostSetup))]
+[Integration(typeof(HostSetup))]
 public sealed class RequestFieldsApiTests(ApiHost api) : IClassFixture<ApiHost>
 {
     private const string CaseFields = "subjectRef, triggerEventId, files, searchList, pageUrls";

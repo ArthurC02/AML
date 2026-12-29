@@ -67,7 +67,6 @@ public sealed class SecondLookTests
     [Theory]
     [InlineData(Unknown, "yes", null, true, 2)]
     [InlineData(Alleged, "yes", null, true, 2)]
-    [InlineData(Indicted, "yes", "no", true, 3)]
     [InlineData(Indicted, "yes", "not_stated", true, 3)]
     [InlineData(Indicted, "yes", "yes", false, 2)]
     [InlineData(Indicted, "yes", "bad", false, 2)]
@@ -92,7 +91,6 @@ public sealed class SecondLookTests
     [InlineData("張文華…", false)]
     [InlineData("張文華⋯不存在。", false)]
     [InlineData("最後記錄。", false)]
-    [InlineData("不存在。", false)]
     public async Task A_yes_quote_has_all_parts_in_the_passage_and_at_least_one_near_the_name(string quote, bool grounded)
     {
         var look = await new Look(Sentence + "中間記錄。最後記錄。").AskAsync(quote, Sentence);

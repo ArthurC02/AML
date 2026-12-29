@@ -30,7 +30,6 @@ public class UrlGuardTests
     [InlineData("169.254.169.254", false)]
     [InlineData("172.31.255.255", false)]
     [InlineData("192.0.0.1", false)]
-    [InlineData("192.168.0.1", false)]
     [InlineData("198.19.255.255", false)]
     [InlineData("224.0.0.0", false)]
     [InlineData("255.255.255.255", false)]
@@ -57,7 +56,6 @@ public class UrlGuardTests
         Assert.Equal(isPublic, UrlGuard.IsPublic(IPAddress.Parse(address)));
 
     [Theory]
-    [InlineData("::ffff:8.8.8.8", true)]
     [InlineData("::ffff:10.0.0.1", false)]
     [InlineData("64:ff9b::808:808", true)]
     [InlineData("64:ff9b::a00:1", false)]

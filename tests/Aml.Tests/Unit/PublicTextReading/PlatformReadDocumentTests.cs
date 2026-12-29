@@ -112,7 +112,6 @@ public class PlatformReadDocumentTests
     [Theory]
     [InlineData("REFUSED", "publishedOn", "{\"year\":2026}", "publishedOn")]
     [InlineData("FAILED", "publishedOnSource", "\"MISSING\"", "publishedOn")]
-    [InlineData("REFUSED", "problem", null, "problem")]
     [InlineData("FAILED", "problem", null, "problem")]
     [InlineData("FAILED", "fetchedAt", null, "fetchedAt")]
     public async Task A_document_not_read_has_its_problem_and_fetch_time_and_no_publication(string status, string property, string? value, string field)

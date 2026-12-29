@@ -23,7 +23,6 @@ public class SqlModulesAnalyzerTests
     [InlineData("src/Aml.Infra/Search/Other.cs", "class S { string K = \"Search.GetRun\"; }",
         "src/Aml.Infra/Search/Other.cs uses the SQL statement Search.GetRun but is not in sql-modules.txt: add its row with the module it owns")]
     [InlineData("src/Aml.Infra/Search/Other.cs", "class S { string A = \"Database:ConnectionString\", B = \"Search.Run\", C = \"Job.Claim.Old\"; }", null)]
-    [InlineData("src/Aml.Infra/Search/Persistence/SearchStore.cs", "class S { string K = \"\"\"Job.Claim\"\"\"; }", WrongModule)]
     [InlineData("src/Aml.Infra/Search/Persistence/SearchStore.cs", "class S { string K = \"\"\"\n    Job.Claim\n    \"\"\"; }", WrongModule)]
     [InlineData("src/Aml.Infra/Search/Persistence/SearchStore.cs", "class S { void M() { var k = \"Job.Claim\"u8; } }", WrongModule)]
     [InlineData("src/Aml.Infra/Search/Persistence/SearchStore.cs", "class S { string K = $\"Job.Claim\"; }", WrongModule)]

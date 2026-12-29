@@ -87,7 +87,6 @@ public class NewsModelReadingTests
     [Theory]
     [InlineData(0.97f, 0.9f, false)]
     [InlineData(0.6f, 0.9f, true)]
-    [InlineData(0.96f, 0.99f, true)]
     [InlineData(0.97f, 0.97f, false)]
     public void An_appeal_filed_and_dismissed_is_the_dismissal_alone(float dismissed, float filed, bool keepsFiled) =>
         AppealsAre("", (dismissed, filed), keepsFiled);

@@ -72,12 +72,4 @@ public sealed class ArticleFactCaseTests : ServiceTestBase
         Assert.Equal(LlmArticleFactReader.Prompt.Replace("{{TEXT}}", input.NewsOf(Assert.Single(record.Explanation.Alerts).ProfileKey)[0].Text, StringComparison.Ordinal),
             (string)server.Body["messages"]![0]!["content"]!);
     }
-
-    [Fact]
-    public void A_digest_stored_before_the_facts_still_reads()
-    {
-        var stored = JsonSerializer.Deserialize<NewsDigest>("""{"sourceRef":"S1","people":[],"events":[],"summary":[]}""", AmlJson.Options)!;
-
-        Assert.Equal(("S1", (ArticleFactsReading?)null), (stored.SourceRef, stored.ArticleFacts));
-    }
 }

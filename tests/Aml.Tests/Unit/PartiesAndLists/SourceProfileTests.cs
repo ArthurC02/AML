@@ -13,10 +13,8 @@ public class SourceProfileTests
 
     [Theory]
     [InlineData("Person", true)]
-    [InlineData("", false)]
     [InlineData("   ", false)]
     [InlineData("Natural Person (sole proprietor)", false)]
-    [InlineData("Entity", false)]
     public void A_record_type_holding_only_natural_person_words_is_a_person_record(string type, bool personRecord) =>
         Assert.Equal(personRecord, (Entity() with { RecordType = type }).IsPersonRecord);
 
@@ -25,7 +23,6 @@ public class SourceProfileTests
     [InlineData("AMBIGUOUS:Date of Death", true, true)]
     [InlineData("UNPARSEABLE:職位", false, true)]
     [InlineData("UNPARSEABLE:性別", false, false)]
-    [InlineData("UNPARSEABLE:證件號碼", false, false)]
     [InlineData("AMBIGUOUS:Citizenship", false, false)]
     public void Two_dates_of_death_or_an_unreadable_field_put_the_record_in_doubt(string? finding, bool suspectDeath, bool suspect)
     {

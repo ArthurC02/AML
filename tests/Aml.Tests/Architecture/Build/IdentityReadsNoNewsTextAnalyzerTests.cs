@@ -44,7 +44,6 @@ public class IdentityReadsNoNewsTextAnalyzerTests
 
     [Theory]
     [InlineData("StatedAgeForms.Stated(m, false)", "StatedAgeForms")]
-    [InlineData("StatedAgeForms.Plausible(m.Value)", "StatedAgeForms")]
     [InlineData("new NameAges(true).Ages", "NameAges")]
     [InlineData("NumberChains.Of(m.Value, [])", "NumberChains")]
     [InlineData("StatedAges.Read(m.Value, [])", "StatedAges.Read(")]

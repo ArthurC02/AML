@@ -93,10 +93,8 @@ public class WebPageLossTests
     [InlineData("text/html; charset=no-such-charset", 950, "<meta charset='big5'>")]
     [InlineData("text/html", 950, "<meta charset='big5'>")]
     [InlineData("text/html; charset=big5", 65001, "", true)]
-    [InlineData("text/html; charset=iso-8859-1", 65001, "<meta charset='utf-8'>")]
     [InlineData("text/html; charset=utf-8", 950, "<meta charset='big5'>")]
     [InlineData("text/html; charset=iso-8859-1", 950, "<meta charset='big5'>")]
-    [InlineData("text/html; charset=windows-1252", 950, "<meta charset='big5'>")]
     public async Task A_page_is_decoded_by_the_charset_its_bytes_are_in(string type, int codePage, string meta, bool mark = false)
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);

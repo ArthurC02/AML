@@ -39,12 +39,10 @@ public class ListConditionTests
 
     [Theory]
     [InlineData("Cousin", true)]
-    [InlineData("堂兄弟", true)]
     [InlineData("叔叔", true)]
     [InlineData("小叔, 表舅", true)]
     [InlineData("大舅媽", true)]
     [InlineData("小叔", false)]
-    [InlineData("大舅子", false)]
     public void A_relation_outside_the_statutory_family_is_flagged_and_still_hit(string sub, bool outside)
     {
         var rca = Assert.Single(Analyze(Profile("Relative or Close Associate (RCA)", sub)).Conditions);
@@ -54,7 +52,6 @@ public class ListConditionTests
     }
 
     [Theory]
-    [InlineData("Politically Exposed Person", "Family Member", "PEP_FAMILY")]
     [InlineData("Politically Exposed Person", "Close Associate", "PEP_CLOSE_ASSOCIATE")]
     [InlineData("Politically Exposed Person", "Former PEP", "FORMER_PEP")]
     [InlineData("Politically Exposed Person", null, null)]

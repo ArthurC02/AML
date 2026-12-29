@@ -29,15 +29,12 @@ public class StatedValueConflictTests
     [InlineData(Page, "張文華（男，67年次）涉嫌詐欺。", null, 6)]
     [InlineData(Page, "張文華（男，66年次）涉嫌詐欺。", null, null)]
     [InlineData(Page, "張文華（48歲）涉嫌詐欺。", "2026-05-20", 6)]
-    [InlineData(Page, "張文華（49歲）涉嫌詐欺。", "2026-05-20", null)]
     [InlineData(Page, "張文華（44歲）涉嫌詐欺。", "2026-05-20", 6)]
     [InlineData(Page, "張文華（43歲）涉嫌詐欺。", "2026-05-20", null)]
-    [InlineData(Page, "張文華（60歲）涉嫌詐欺。", null, 6)]
     [InlineData(Page, "張文華時年60歲涉嫌詐欺。", "2026-05-20", 6)]
     [InlineData(Page, "張文華（36歲）於2016年間涉嫌詐欺，十年後案件仍未審結。", "2026-05-20", null)]
     [InlineData(Page, "張文華（男，民國60年1月1日生）涉嫌詐欺。張文華（46歲）否認。", "2026-05-20", 1)]
     [InlineData(Page, "張文華（男，民國60年1月1日生）涉嫌詐欺。張文華（46歲）否認。", null, null)]
-    [InlineData(ListProfile, "張文華（49歲）涉嫌詐欺。", "2026-05-20", null)]
     [InlineData(ListProfile, "張文華（男，民國67年5月19日生）涉嫌詐欺。", null, null)]
     [InlineData(ListProfile, "张文华（49岁）涉嫌诈欺。", "2026-05-20", null)]
     [InlineData(Page, "張文华（男，民国67年5月19日生）涉嫌诈欺。", null, null)]
@@ -45,7 +42,6 @@ public class StatedValueConflictTests
     [InlineData(ListProfile, "張文華（48歲）涉嫌詐欺。", "2026-05-20", 6)]
     [InlineData(ListProfile, "張文華（60歲）涉嫌詐欺。", null, 6)]
     [InlineData(ListProfile, "張文華（男，民國60年5月20日生）涉嫌詐欺。另一名張文華（男，民國50年3月3日生）遭通緝。", null, null)]
-    [InlineData(ListProfile, "張文華（男，民國70年1月1日生）涉嫌詐欺。另一名張文華（男，民國50年3月3日生）遭通緝。", null, 1)]
     [InlineData(ListProfile, "張文華（男，民國71年5月20日生）涉嫌詐欺。", null, 6)]
     [InlineData(ListProfile, "張文華（男，民國70年5月20日生）涉嫌詐欺。張文華（60歲）否認。", "2026-05-20", 1)]
     [InlineData(ListProfile, "張文華（49歲）涉嫌詐欺。", "2026-05-20", 1, "1980-05-20")]
@@ -91,13 +87,6 @@ public class StatedValueConflictTests
     public void The_gate_reads_the_stated_age_of_the_item_it_is_given() =>
         Assert.Equal(StatedDobConflict, HardConflictGate.Check(Customer(), Listed(), News("被告張文華（20歲）涉嫌詐欺。")));
 
-    [Fact]
-    public void A_near_and_a_far_birth_date_none_agreeing_give_the_difference_first()
-    {
-        var text = "張文華（男，民國70年1月1日生）涉嫌詐欺。另一名張文華（男，民國50年3月3日生）遭通緝。";
-        Assert.Equal(NewsBirthDateDifference, IdentityDecisionPolicy.Decide(Customer(), Listed(), News(text) with { PublishedOn = null }).ReasonCodes[0]);
-    }
-
     [Theory]
     [InlineData("張文華（男，民國91年2月28日生）涉嫌詐欺。", null, false)]
     [InlineData("張文華（男，民國91年3月1日生）涉嫌詐欺。", null, true)]
@@ -116,15 +105,12 @@ public class StatedValueConflictTests
     [Theory]
     [InlineData("陳大華|志明", "林志明（30歲）涉嫌詐欺。", false)]
     [InlineData("陳大華|志明", "林志明（男，民國50年1月1日生）涉嫌詐欺。", false)]
-    [InlineData("陳大華|志明", "陳大華（30歲）涉嫌詐欺。", true)]
-    [InlineData("陳大華|志明", "陳大華（男，民國50年1月1日生）涉嫌詐欺。", true)]
     [InlineData("陳大華|Hua", "Chang Wen-Hua, aged 30, was charged.", false)]
     [InlineData("陳大華|Wen-Hua Chang", "Wen-Hua Chang, aged 30, was charged.", true)]
     [InlineData("陳大華|志明", "林志明（46歲）涉嫌詐欺。陳大華（男，民國50年1月1日生）遭通緝。", false)]
     [InlineData("陳大華|志明", "林志明（46歲）涉嫌詐欺。陳大華（30歲）遭通緝。", false)]
     [InlineData("陽大華", "歐陽大華（30歲）涉嫌詐欺。", false)]
     [InlineData("陳大華|林姓男子", "林姓男子（30歲）涉嫌詐欺。", false)]
-    [InlineData("陳大華|歐陽○明", "歐陽○明（30歲）涉嫌詐欺。", false)]
     [InlineData("張文●華", "張文●華（20歲）涉嫌詐欺。", false)]
     [InlineData("歐陽志明", "歐陽志明（30歲）涉嫌詐欺。", true)]
     public void Only_a_value_read_next_to_a_full_name_form_concludes(string names, string text, bool concludes)

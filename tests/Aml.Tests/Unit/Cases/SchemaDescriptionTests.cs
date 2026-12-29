@@ -8,14 +8,11 @@ namespace Aml.Tests.Unit.Cases;
 [Unit(typeof(CaseSchemas))]
 public class SchemaDescriptionTests
 {
-    public static TheoryData<string> Names() => [.. CaseSchemas.Schemas.Keys];
-
-    [Theory]
-    [MemberData(nameof(Names))]
-    public void Every_field_has_a_description(string name)
+    [Fact]
+    public void Every_field_has_a_description()
     {
         var missing = new List<string>();
-        Walk(CaseSchemas.Schema(CaseSchemas.Schemas[name]), "$", missing);
+        foreach (var (name, type) in CaseSchemas.Schemas) Walk(CaseSchemas.Schema(type), name, missing);
         Assert.Empty(missing);
     }
 

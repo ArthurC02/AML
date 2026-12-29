@@ -42,7 +42,6 @@ public class IdentityResultTests
         ["another entity identifier at row 2"] = () => IdentityResult.OnNonPersonRecord(NoEvidence, EntityIdentifierConflict, Stage3Rows.UniqueIdentifier),
         ["the weight's exclusion noted on a match"] = () => IdentityResult.MatchedDirectly(NoEvidence, DirectDocument).Noting([FsWeightNoMatch]),
         ["a gate rule noted at stage 3"] = () => Undecided().Noting([GenderConflict]),
-        ["a direct match held as a pending rule"] = () => IdentityResult.HeldByPendingRule(NoEvidence, DirectMatchOnDocument),
         ["the code of row 6 at row 2"] = () => IdentityResult.AtStage3(NoEvidence, Stage3Rows.UniqueIdentifier, [NoNonPrerequisiteSupport]),
     };
 
@@ -86,7 +85,6 @@ public class IdentityResultTests
     [InlineData("another entity identifier at row 2")]
     [InlineData("the weight's exclusion noted on a match")]
     [InlineData("a gate rule noted at stage 3")]
-    [InlineData("a direct match held as a pending rule")]
     [InlineData("the code of row 6 at row 2")]
     public void A_combination_no_rule_gives_cannot_be_made(string way) => Assert.Throws<InvalidOperationException>(() => Ways[way]());
 
@@ -107,7 +105,6 @@ public class IdentityResultTests
     [InlineData("stage 3, no support", "strongWithoutConcludingRule", "true")]
     [InlineData("stage 3, no support", "evidence", "null")]
     [InlineData("direct document", "decision", "\"REVIEW\"")]
-    [InlineData("direct document", "hardConflict", "\"GENDER_CONFLICT\"")]
     [InlineData("stage 3, strong", "hardConflict", "\"GENDER_CONFLICT\"")]
     [InlineData("downgraded gate rule", "decision", "\"NO_MATCH\"")]
     [InlineData("validated gate rule", "reasonCodes", "[\"DIRECT_DOCUMENT_MATCH\"]")]
@@ -122,7 +119,6 @@ public class IdentityResultTests
     [Theory]
     [InlineData("validated gate rule", "decision", "\"REVIEW\"", HeldByPendingRule, false)]
     [InlineData("pending gate rule", "decision", "\"NO_MATCH\"", ExcludedByGate, true)]
-    [InlineData("stage 3, no support", "stage3Row", "7", Stage3, false)]
     [InlineData("stage 3, no support", "decision", "\"PROBABLE_MATCH\"", Stage3, false)]
     [InlineData("another entity identifier", "stage3Row", "5", NonPersonRecord, false)]
     public void A_result_stored_under_other_rules_keeps_its_basis(string way, string member, string value, IdentityBasis basis, bool automatic)

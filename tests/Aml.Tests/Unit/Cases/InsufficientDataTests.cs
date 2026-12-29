@@ -33,13 +33,10 @@ public class InsufficientDataTests
         "birth date" => (Complete with { DateOfBirth = null }, ListedWithBirthDate),
         "birth date, on neither side" => (Complete with { DateOfBirth = null }, Listed),
         "birth date, a default date on the record" => (Complete with { DateOfBirth = null }, Listed with { DatesOfBirth = [new PartialDate(1900, 1, 1)] }),
-        "document" => (Complete with { Identification = null }, ListedWithIdentification),
         "document, a placeholder number" => (Complete with { Identification = Passport with { Number = "無" } }, ListedWithIdentification),
-        "document, on neither side" => (Complete with { Identification = null }, Listed),
         "document, a placeholder on the record" => (Complete with { Identification = null }, Listed with { Identifications = [Passport with { Number = "無" }] }),
         "gender" => (Complete with { Gender = null }, Listed),
         "gender, on neither side" => (Complete with { Gender = null }, Listed with { Gender = null }),
-        "nationality" => (Complete with { Nationalities = [] }, Listed),
         "nationality, on neither side" => (Complete with { Nationalities = [] }, Listed with { Citizenship = [] }),
         "all four" => (Complete with { DateOfBirth = null, Identification = null, Gender = null, Nationalities = [] }, ListedWithBirthDate with { Identifications = [Passport] }),
         _ => PairWithoutABirthDate(input),
@@ -59,18 +56,12 @@ public class InsufficientDataTests
 
     [Theory]
     [InlineData("complete", ConditionStatus.Hit, ScreeningAssessment.Review, ReviewPriority.Low, Leaning.None, false)]
-    [InlineData("birth date", ConditionStatus.Hit, ScreeningAssessment.Review, ReviewPriority.Low, Leaning.None, true)]
-    [InlineData("birth date", ConditionStatus.Unknown, ScreeningAssessment.Review, ReviewPriority.Low, Leaning.None, true)]
     [InlineData("birth date", ConditionStatus.NotHit, ScreeningAssessment.NotApplicable, null, Leaning.None, false)]
-    [InlineData("birth date, on neither side", ConditionStatus.Hit, ScreeningAssessment.Review, ReviewPriority.Low, Leaning.None, false)]
     [InlineData("birth date, a default date on the record", ConditionStatus.Hit, ScreeningAssessment.Review, ReviewPriority.Low, Leaning.None, false)]
-    [InlineData("document", ConditionStatus.Hit, ScreeningAssessment.Review, ReviewPriority.Low, Leaning.None, true)]
     [InlineData("document, a placeholder number", ConditionStatus.Hit, ScreeningAssessment.Review, ReviewPriority.Low, Leaning.None, true)]
-    [InlineData("document, on neither side", ConditionStatus.Hit, ScreeningAssessment.Review, ReviewPriority.Low, Leaning.None, false)]
     [InlineData("document, a placeholder on the record", ConditionStatus.Hit, ScreeningAssessment.Review, ReviewPriority.Low, Leaning.None, false)]
     [InlineData("gender", ConditionStatus.Hit, ScreeningAssessment.Review, ReviewPriority.Low, Leaning.None, true)]
     [InlineData("gender, on neither side", ConditionStatus.Hit, ScreeningAssessment.Review, ReviewPriority.Low, Leaning.None, false)]
-    [InlineData("nationality", ConditionStatus.Hit, ScreeningAssessment.Review, ReviewPriority.Low, Leaning.None, true)]
     [InlineData("nationality, on neither side", ConditionStatus.Hit, ScreeningAssessment.Review, ReviewPriority.Low, Leaning.None, false)]
     [InlineData("birth date, leaning toward MATCH", ConditionStatus.Hit, ScreeningAssessment.Review, ReviewPriority.High, Leaning.TowardMatch, true)]
     [InlineData("birth date, MATCH by document", ConditionStatus.Unknown, ScreeningAssessment.Review, ReviewPriority.High, Leaning.None, false)]

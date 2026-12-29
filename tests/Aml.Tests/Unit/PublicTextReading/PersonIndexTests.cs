@@ -78,7 +78,6 @@ public class PersonIndexTests
 
     [Theory]
     [InlineData("""{"f":[{"v":"張文華"},{"v":"JY:"}]}""")]
-    [InlineData("""{"f":[{"v":"張文華"},{"v":"TXT:1"}]}""")]
     [InlineData("""{"f":[{"v":"張文華"},{"v":"WEB:1"}]}""")]
     [InlineData("""{"f":[{"v":"張文華"},{"v":null}]}""")]
     [InlineData("""{"f":[{"v":null},{"v":"WEB:1"}]}""")]

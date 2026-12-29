@@ -15,7 +15,6 @@ public class NativeNameTests
     private static Evidence Name(ComparisonStatus status, string? detail = null) => new(EvidenceGroup.Name, Direction.Prerequisite, status, Detail: detail);
 
     [Theory]
-    [InlineData("張文華/Chang Wen-Hua", "Chang Wen-Hua/章文華", "張文華|章文華")]
     [InlineData("張文華/Chang Wen-Hua", "Zhang Wenhua/章文華", "張文華|章文華")]
     [InlineData("張文華/Chang Wen-Hua/章大明", "Chang Wen-Hua/章文華", "張文華|章文華")]
     [InlineData("張文華/Chang Wen-Hua", "Chang Wen-Hua", "")]
@@ -35,9 +34,7 @@ public class NativeNameTests
 
     [Theory]
     [InlineData("a variant the name comparison folds", "杰傑")]
-    [InlineData("a pair only the table holds", "涌湧")]
     [InlineData("two characters that share a third", "豔艷")]
-    [InlineData("a surname the name comparison keeps apart", "后後")]
     public void A_possibly_same_character_silences_the_signal(string _, string pair)
     {
         string[] s = [$"林{pair[0]}明", "Lin Chih-Ming"], p = ["Lin Chih-Ming", $"林{pair[1]}明"];

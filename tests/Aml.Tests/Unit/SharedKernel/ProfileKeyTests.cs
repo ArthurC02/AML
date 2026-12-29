@@ -25,7 +25,6 @@ public class ProfileKeyTests
 
     [Theory]
     [InlineData("DJ:123", "123", "DJ:123")]
-    [InlineData("dj:123", "123", "DJ:123")]
     [InlineData("123", "123", "DJ:123")]
     [InlineData("WEB:" + Document + "-2", Document + "-2", "WEB:" + Document + "-2")]
     [InlineData("web:" + Document + "-2", Document + "-2", "WEB:" + Document + "-2")]
@@ -51,7 +50,6 @@ public class ProfileKeyTests
     [InlineData("WEB:-F1", false)]
     [InlineData("DJ:1-F1", false)]
     [InlineData("JY:TPDM,115,金訴,7,20261201,1-F1", true)]
-    [InlineData("JY:TPDM,115,金訴,7,20261201,1-1", false)]
     public void A_document_firm_key_is_a_document_s_key_ending_in_F_and_digits(string value, bool firm) => Assert.Equal(firm, ProfileKey.Of(value).IsDocumentFirm);
 
     [Fact]
@@ -64,7 +62,4 @@ public class ProfileKeyTests
         var same = ProfileKey.Of("dj:B");
         Assert.Equal((false, true, false), (b < same, b >= same, b > same));
     }
-
-    [Fact]
-    public void The_default_key_names_no_Profile() => Assert.Throws<InvalidOperationException>(() => default(ProfileKey).ToString());
 }

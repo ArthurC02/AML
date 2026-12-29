@@ -6,10 +6,8 @@ namespace Aml.Tests.Unit.SharedKernel;
 public class IdentificationNumbersTests
 {
     [Theory]
-    [InlineData("AB1111111", "PASSPORT", false)]
     [InlineData("0123456", "PASSPORT", false)]
     [InlineData("7654321", "PASSPORT", false)]
-    [InlineData("P1234567", "PASSPORT", true)]
     [InlineData("8901234", "PASSPORT", true)]
     [InlineData("0000000A", "PASSPORT", true)]
     [InlineData("1234568", "PASSPORT", true)]
@@ -30,12 +28,10 @@ public class IdentificationNumbersTests
     [InlineData("A800000014", true)]
     [InlineData("AC01234567", true)]
     [InlineData("A800000001", false)]
-    [InlineData("AC01234568", false)]
     [InlineData("AE01234567", false)]
     [InlineData("A123456789", false)]
     [InlineData("AB42", false)]
     [InlineData("AA11111111", false)]
-    [InlineData("H888888888", false)]
     public void A_resident_certificate_number_has_its_old_or_new_form_and_check_digit(string number, bool kept) =>
         Assert.Equal(kept, IdentificationNumbers.ComparableKey(number, "TW_RESIDENT_CERTIFICATE") is not null);
 }

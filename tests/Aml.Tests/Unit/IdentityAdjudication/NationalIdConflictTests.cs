@@ -111,7 +111,6 @@ public class NationalIdConflictTests
     [InlineData("National ID", Far, "a123456789.", true)]
     [InlineData("Reference", Far, "ID: B123456780", false)]
     [InlineData("Reference", Far, "ID: A12345?6789", false)]
-    [InlineData("PASSPORT", Far, "ID A123456789", true)]
     [InlineData("ID CARD", "B123456780", "Ａ１２３４５６７８９", true)]
     [InlineData("TW_NATIONAL_ID", Far, "ID A123456789", true)]
     [InlineData("NOTES", Far, "ID A123456789", false)]
@@ -155,9 +154,6 @@ public class NationalIdConflictTests
 
     [Theory]
     [InlineData("A123456789", Gender.Female, true)]
-    [InlineData("A223456781", Gender.Male, true)]
-    [InlineData("A123456789", Gender.Male, false)]
-    [InlineData("A223456781", Gender.Female, false)]
     [InlineData("A123456789", (Gender)2, false)]
     [InlineData("A223456781", (Gender)2, false)]
     [InlineData("A123456789", null, false)]

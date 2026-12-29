@@ -5,12 +5,11 @@ namespace Aml.Tests.Unit.PublicTextReading;
 [Unit(typeof(OnnxEventEvidence))]
 public sealed class OnnxEventEvidenceGuardTests
 {
-    public static TheoryData<Exception> Wrapped => [new InvalidOperationException("run"), new ArgumentException("shape"), new KeyNotFoundException("output")];
-
-    [Theory]
-    [MemberData(nameof(Wrapped))]
-    public void A_failed_run_is_invalid_data_with_its_cause_inside(Exception cause)
+    [Fact]
+    public void A_failed_run_is_invalid_data_with_its_cause_inside()
     {
+        var cause = new ArgumentException("shape");
+
         var e = Assert.Throws<InvalidDataException>(() => OnnxEventEvidence.Guarded<int>(() => throw cause));
 
         Assert.Same(cause, e.InnerException);

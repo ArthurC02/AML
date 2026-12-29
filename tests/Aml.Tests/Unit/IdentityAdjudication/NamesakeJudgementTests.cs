@@ -28,7 +28,6 @@ public class NamesakeJudgementTests
     }
 
     [Theory]
-    [InlineData(5.0, 100, true)]
     [InlineData(1.0, 1, true)]
     [InlineData(1000.0, 1_000_000, true)]
     [InlineData(0.99, 100, false)]

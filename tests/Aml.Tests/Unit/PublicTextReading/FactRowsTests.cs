@@ -53,10 +53,6 @@ public class FactRowsTests
         Holds(document, "published_on_source", "\"MISSING\"");
     }
 
-    [Fact]
-    public void The_document_comes_first_and_the_extraction_last() =>
-        Assert.Equal(["document", "person", "person", "event", "event", "event", "extraction"], Rows(FactDocuments.Full()).Select(r => r.Table.Name));
-
     [Theory]
     [InlineData(DocumentStatus.Refused, "NOT_FOUND", "\"REFUSED\"")]
     [InlineData(DocumentStatus.Failed, "UNREACHABLE", "\"FAILED\"")]

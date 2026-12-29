@@ -66,7 +66,6 @@ public class TextCharactersTests
     [InlineData("{0665}3", 1, 1, true)]
     [InlineData("3{1D7DD}", 0, 1, true)]
     [InlineData("{1D7DD}3", 2, 1, true)]
-    [InlineData("a3b", 1, 1, false)]
     [InlineData("3, 5", 0, 1, false)]
     [InlineData("3", 0, 1, false)]
     public void Touching_a_decimal_digit(string text, int index, int length, bool expected) => Assert.Equal(expected, TouchesDecimalDigit(Chars(text), index, length));

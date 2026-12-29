@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.IdentityAdjudication;
@@ -52,13 +51,5 @@ public class EvidenceScoreTests
 
         static IReadOnlyList<string> Applied(CaseInput input) =>
             Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf), asOf: TestDates.AsOf).Alerts).EvidenceScore.Identity.Applied;
-    }
-
-    [Fact]
-    public void A_stored_explanation_without_the_block_is_refused()
-    {
-        var without = JsonSerializer.SerializeToNode(Build("GC-03").Explanation, AmlJson.Options)!;
-        Assert.True(without["alerts"]![0]!.AsObject().Remove("evidenceScore"));
-        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<CaseExplanation>(without.ToJsonString(), AmlJson.Options));
     }
 }

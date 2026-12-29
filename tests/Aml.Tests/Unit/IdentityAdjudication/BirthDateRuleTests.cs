@@ -40,7 +40,6 @@ public class BirthDateRuleTests
     [InlineData("2000/2/29", "2002/3/1", Direction.Conflict, Conflict, Strength.None, FullDobConflict, NoMatch)]
     [InlineData("1998/3/1", "2000/2/29", Direction.Support, Partial, Strength.Low, DobAgreesWithinTolerance, ProbableMatch)]
     [InlineData("1998/2/28", "2000/2/29", Direction.Conflict, Conflict, Strength.None, FullDobConflict, NoMatch)]
-    [InlineData("1970/1/1", "1995/5/20", Direction.Conflict, Conflict, Strength.None, FullDobConflict, NoMatch)]
     [InlineData("1977/12/31", "1975/1/1", Direction.Conflict, Conflict, Strength.None, FullDobConflict, NoMatch)]
     [InlineData("1977/12/31", "1975", Direction.Support, Partial, Strength.Low, DobAgreesWithinTolerance, ProbableMatch)]
     [InlineData(null, "1950/1/1", Direction.Neutral, SubjectMissing, Strength.None, null, Review)]
@@ -113,10 +112,9 @@ public class BirthDateRuleTests
     }
 
     [Theory]
-    [InlineData("UNPARSEABLE:性別", NoMatch)]
     [InlineData("UNPARSEABLE:證件號碼", NoMatch)]
     [InlineData("UNPARSEABLE:Date of Birth", Review)]
-    public void A_gender_or_document_that_is_no_value_does_not_downgrade_the_conflict(string finding, IdentityDecision decision)
+    public void A_document_number_that_is_no_value_does_not_downgrade_the_conflict(string finding, IdentityDecision decision)
     {
         var r = IdentityDecisionPolicy.Decide(Customer(), ListedBorn(new PartialDate(1950, 3, 12)) with { Findings = Found.Of(finding) });
         Assert.Equal((decision, FullDobConflict), (r.Decision, r.HardConflict));

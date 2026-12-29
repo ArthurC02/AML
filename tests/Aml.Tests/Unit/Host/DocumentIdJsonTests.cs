@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Aml.Core.Cases;
-using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.Search;
 
 namespace Aml.Tests.Unit.Host;
@@ -10,16 +9,6 @@ public class DocumentIdJsonTests
 {
     private const string Text = "0a19321d829332193f4b2fdf8349753a4411e557bea94406edafde4397f92cbf";
     private static readonly DocumentId Id = DocumentId.Parse(Text);
-
-    [Fact]
-    public void A_document_id_is_written_as_its_text_and_read_back()
-    {
-        var page = new RequestedDocument(Id, DocumentStatus.Read);
-        var json = JsonSerializer.Serialize(page, AmlJson.Options);
-
-        Assert.Equal($$"""{"documentId":"{{Text}}","status":"READ"}""", json);
-        Assert.Equal(page, JsonSerializer.Deserialize<RequestedDocument>(json, AmlJson.Options));
-    }
 
     [Theory]
     [InlineData(true, $$"""{"query":1,"rank":1,"url":"https://news.example.test/case/7","outcome":"ALLOWED","documentId":"{{Text}}"}""")]

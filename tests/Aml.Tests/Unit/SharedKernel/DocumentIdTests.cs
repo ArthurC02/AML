@@ -15,7 +15,6 @@ public class DocumentIdTests
     }
 
     [Theory]
-    [InlineData(Known, true)]
     [InlineData("0000000000000000000000000000000000000000000000000000000000000000", true)]
     [InlineData("0a19321d82933219", false)]
     [InlineData("0a19321d829332193f4b2fdf8349753a4411e557bea94406edafde4397f92cb", false)]

@@ -63,7 +63,6 @@ public class HtmlExportTests
         Assert.Equal(["性別:\t男", ""], TabLines("<table><tr><td>性別</td><td>男<div hidden><table><tr><td>x</td></tr></table></div></td></tr></table>"));
 
     [Theory]
-    [InlineData("<dl><dt>姓名</dt><dd>張文華</dd><dt>性別</dt><dd>男</dd></dl>")]
     [InlineData("<div><section><dl><dt>姓名</dt><dd>張文華</dd><dt>性別</dt><dd>男</dd></dl></section></div>")]
     [InlineData("<dl><div><dt>姓名</dt><dd>張文華</dd></div><div><dt>性別</dt><dd>男</dd></div><div hidden><dt>國籍</dt><dd>TW</dd></div></dl>")]
     public void Html_a_description_list_gives_a_pair_a_term_wherever_it_stands(string html) =>

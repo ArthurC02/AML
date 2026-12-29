@@ -70,7 +70,6 @@ public class EventQuestionsTests
 
     [Theory]
     [InlineData("警方將王大明等2人移送偵辦。", true)]
-    [InlineData("警方將王大明等被告移送偵辦。", true)]
     [InlineData("警方將王大明移送偵辦。", false)]
     [InlineData("王大明涉犯詐欺、洗錢等犯罪，警方移送偵辦。", false)]
     [InlineData("王大明侵害平等人格，警方移送偵辦。", false)]

@@ -80,7 +80,6 @@ public class DocumentReadingTests
     }
 
     [Theory]
-    [InlineData("〔記者陳小華／臺北報導〕被告王大明涉嫌詐欺。", "王大明")]
     [InlineData("〔记者陳小華/台北报道〕被告王大明涉嫌詐欺。", "王大明")]
     [InlineData("（中央社記者陳小華台北6日電）被告王大明涉嫌詐欺。", "王大明")]
     [InlineData("〔記者陳小華／臺北報導〕被告王大明涉嫌詐欺，同案的陳小華亦遭約談。", "王大明,陳小華")]

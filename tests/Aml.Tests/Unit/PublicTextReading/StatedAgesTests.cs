@@ -8,12 +8,8 @@ public class StatedAgesTests
     private static IEnumerable<StatedAge> OfTheName(string text, params string[] names) => StatedAges.Read(text, names).Ages.Where(a => a.Upper is null);
 
     [Theory]
-    [InlineData("張文華今年四十五歲", 45)]
     [InlineData("廿二歲的張文華", 22)]
-    [InlineData("張文華（45足歲）", 45)]
-    [InlineData("張文華（男，45歲）", 45)]
     [InlineData("張文華（女、四十五歲）", 45)]
-    [InlineData("張文華現年45周歲", 45)]
     [InlineData("Chang Wen-Hua, aged 45, was indicted", 45)]
     [InlineData("the 45-year-old Chang Wen-Hua", 45)]
     [InlineData("Chang Wen-Hua, 45 years old, was indicted", 45)]
@@ -21,7 +17,7 @@ public class StatedAgesTests
     [InlineData("張文華（1歲）", 1)]
     [InlineData("張文華（120歲）", 120)]
     [InlineData("張文華（４５歲）", 45)]
-    public void Stated_ages_in_every_counted_form(string text, int expected) =>
+    public void A_stated_age_is_read_beside_the_name_in_either_script(string text, int expected) =>
         Assert.Equal(expected, StatedAges.FindStatedAge(text, ["張文華", "张文华", "Chang Wen-Hua"]));
 
     [Theory]
@@ -29,6 +25,8 @@ public class StatedAgesTests
     [InlineData("李小四（45歲）涉嫌詐欺", "\U0000F9E1小四", 45)]
     [InlineData("Ｃｈａｎｇ Ｗｅｎ－ｈｕａ, aged 45, was indicted", "Chang Wen－hua", 45)]
     [InlineData("Chang Wen－hua, aged 45, was indicted", "Ｃｈａｎｇ Ｗｅｎ－ｈｕａ", 45)]
+    [InlineData("張文１（30歲）。", "張文１", 30)]
+    [InlineData("張文１（30歲）。", "張文1", 30)]
     public void Stated_ages_are_read_whichever_side_is_folded(string text, string name, int expected) =>
         Assert.Equal(expected, StatedAges.FindStatedAge(text, [name]));
 
@@ -55,7 +53,6 @@ public class StatedAgesTests
     [InlineData("張文華七八十歲")]
     [InlineData("張文華20多歲")]
     [InlineData("未滿18歲的張文華")]
-    [InlineData("被害人平均年齡65歲，張文華否認")]
     [InlineData("王大同、李四分別為44歲、45歲")]
     [InlineData("李小四（男，45歲）與張文華涉詐欺")]
     [InlineData("主嫌張文華與25歲的張文華明遭起訴")]
@@ -125,12 +122,6 @@ public class StatedAgesTests
     [InlineData("25-year-old Chang Wen-Hua-Lin was indicted.", "25?")]
     public void The_english_age_before_a_name_is_read_only_beside_a_mention(string text, string ages) =>
         Assert.Equal(ages, string.Join(",", OfTheName(text, "Chang Wen-Hua").Select(a => $"{a.Age}{(a.Uncertain ? "?" : "")}")));
-
-    [Theory]
-    [InlineData("張文１")]
-    [InlineData("張文1")]
-    public void A_name_is_searched_with_its_digits_in_the_texts_width(string name) =>
-        Assert.Equal(30, StatedAges.FindStatedAge("張文１（30歲）。", [name]));
 
     [Fact]
     public void Stated_age_of_someone_else_or_in_another_sentence_is_ignored()

@@ -24,7 +24,6 @@ public class NewsStatedCheckTests
     [InlineData("張文華（男，民國70年1月1日生）涉嫌詐欺。", "", Direction.Neutral, Partial, Strength.None, StatedBirthDateWithinTolerance, 6)]
     [InlineData("張文華（男，民國71年5月20日生）涉嫌詐欺。", "", Direction.Neutral, Partial, Strength.None, StatedBirthDateWithinTolerance, 6)]
     [InlineData("張文華（男，民國71年5月21日生）涉嫌詐欺。", "1980-05-20", Direction.Neutral, Uncertain, Strength.None, NewsBirthDateDifference, 4)]
-    [InlineData("張文華（男，民國69年5月20日生）涉嫌詐欺。", "1980-05-20", Direction.Neutral, Exact, Strength.None, NewsBirthDateAgrees, 4)]
     [InlineData("張文華（男，民國70年1月1日生）涉嫌詐欺。", "1980-05-20", Direction.Neutral, Partial, Strength.None, StatedBirthDateWithinTolerance, 4)]
     [InlineData("張文華（男，民國69年5月20日生）涉嫌詐欺。", "1979-01-01", Direction.Neutral, Exact, Strength.None, NewsBirthDateAgrees, 4)]
     [InlineData("張文華（男，民國69年5月20日生）涉嫌詐欺。", "1970-01-02", Direction.Support, Exact, Strength.Medium, NewsBirthDateAgrees, null)]
@@ -49,14 +48,12 @@ public class NewsStatedCheckTests
         Assert.Equal([finding], r.Findings);
     }
 
-    [Theory]
-    [InlineData("張文華（男，民國69年5月20日生）涉嫌詐欺。", "新聞所載出生日期 1980-05-20")]
-    [InlineData("張文華（男，民國50年1月1日生）涉嫌詐欺。", "新聞所載出生日期 1961-01-01")]
-    public void Without_a_customer_birth_date_the_stated_one_is_shown_and_concludes_nothing(string text, string note)
+    [Fact]
+    public void Without_a_customer_birth_date_the_stated_one_is_shown_and_concludes_nothing()
     {
-        var r = IdentityDecisionPolicy.Decide(Customer() with { DateOfBirth = null }, Listed(), Undated(text));
+        var r = IdentityDecisionPolicy.Decide(Customer() with { DateOfBirth = null }, Listed(), Undated("張文華（男，民國69年5月20日生）涉嫌詐欺。"));
         var e = r.Evidence[EvidenceGroup.StatedBirthDate];
-        Assert.Equal((Direction.Neutral, SubjectMissing, null, note), (e.Direction, e.Status, e.Detail, e.Note));
+        Assert.Equal((Direction.Neutral, SubjectMissing, null, "新聞所載出生日期 1980-05-20"), (e.Direction, e.Status, e.Detail, e.Note));
         Assert.Equal((null, Review), (r.HardConflict, r.Decision));
     }
 

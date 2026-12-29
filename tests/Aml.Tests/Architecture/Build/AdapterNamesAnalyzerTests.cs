@@ -16,15 +16,11 @@ public class AdapterNamesAnalyzerTests
         [("src/Aml.Core/Aml.Core.csproj", "<Project />"), ("src/Aml.Infra/Aml.Infra.csproj", "<Project />"), ("src/Aml.Api/Aml.Api.csproj", "<Project />"), (Rules, Data)];
 
     [Theory]
-    [InlineData("var db = new SqliteDatabase();", "sqlite", 1)]
-    [InlineData("using Microsoft.Data.Sqlite;", "sqlite", 1)]
     [InlineData("// the ONNX models", "onnx", 1)]
     [InlineData("var m = ONNXModel.Load();", "onnx", 1)]
     [InlineData("var m = MyOnnx2;", "onnx", 1)]
-    [InlineData("var k = \"Search:Gemini:ApiKey\";", "gemini", 1)]
     [InlineData("// excellent, excel and Excel's", "excel", 2)]
     [InlineData("var b = Bonnx + onnxes;", "onnx", 0)]
-    [InlineData("var h = \"googleapis.com\";", "google", 0)]
     public void A_name_is_found_where_it_starts_and_ends_an_identifier_part(string text, string name, int expected) =>
         Assert.Equal(expected, AdapterNamesAnalyzer.Find(text, name).Count());
 

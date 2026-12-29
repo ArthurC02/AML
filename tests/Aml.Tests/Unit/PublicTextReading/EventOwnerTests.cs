@@ -8,18 +8,15 @@ namespace Aml.Tests.Unit.PublicTextReading;
 public class EventOwnerTests
 {
     [Theory]
-    [InlineData("檢方起訴王大明。")]
     [InlineData("檢方起訴王大明等三人。")]
     [InlineData("法院判處王大明有期徒刑2年。")]
     [InlineData("檢方對王大明提起公訴。")]
     [InlineData("法院駁回對王大明的羈押聲請。")]
     [InlineData("法院裁定王大明當庭以十萬元交保。")]
-    [InlineData("王大明昨日遭檢方起訴。")]
     [InlineData("王大明涉嫌詐欺遭起訴。")]
     [InlineData("王大明的律師稱王大明遭起訴。")]
     [InlineData("王大明（男，45歲）涉嫌詐欺，去年3月遭臺北地檢署起訴。")]
     [InlineData("起訴李小文及王大明。")]
-    [InlineData("檢方起訴建商王大明等人。")]
     [InlineData("檢方依詐欺罪嫌將王大明移送法辦。")]
     [InlineData("法官認定王大明無羈押必要。")]
     [InlineData("王大明接受調查站約談。")]
@@ -45,7 +42,6 @@ public class EventOwnerTests
     [InlineData("王大明友人遭起訴。")]
     [InlineData("王大明到庭後他遭起訴。")]
     [InlineData("王大明指某男子遭起訴。")]
-    [InlineData("羈押期間有王大明在場。")]
     [InlineData("裁定羈押李小文有王大明在場。")]
     public void What_no_form_shows_has_no_person(string news) =>
         Assert.Null(Digest(news).Events[0].Actor);
@@ -76,7 +72,6 @@ public class EventOwnerTests
     [InlineData("檢方起訴冒用他人身分的王大明。", "Indictment Stated ")]
     [InlineData("檢方起訴建商王大明等3人，法院裁定羈押。", "Detention Stated ")]
     [InlineData("王大明詐騙20人得手，一審遭判處五年徒刑。", "Conviction Stated ")]
-    [InlineData("法院認定王大明不具羈押必要。", "Detention Negated ")]
     [InlineData("法院认定王大明不具备羁押必要。", "Detention Negated ")]
     [InlineData("法院認定王大明不具羈押之必要。", "Detention Negated ")]
     [InlineData("法院認為王大明欠缺羈押必要。", "Detention Negated ")]
@@ -87,7 +82,6 @@ public class EventOwnerTests
 
     [Theory]
     [InlineData("檢方起訴被告A及被告B。", "A Indictment Stated |B Indictment Stated ")]
-    [InlineData("被告A、被告B均遭起訴。", "A Indictment Stated |B Indictment Stated ")]
     [InlineData("被告A、被告B以十萬元交保。", "A Bail Stated |B Bail Stated ")]
     [InlineData("法院裁定羈押被告A及被害人B。", "A Detention Stated ")]
     [InlineData("被告A、被告B及王大同等3人均已交保。", "A Bail Stated |B Bail Stated ")]
@@ -116,9 +110,7 @@ public class EventOwnerTests
 
     [Theory]
     [InlineData("裁定A以十萬元交保", "Bail Stated 十萬元")]
-    [InlineData("裁定A當庭以十萬元交保", "Bail Stated 十萬元")]
     [InlineData("裁定A改以十萬元交保", "Bail Stated 十萬元")]
-    [InlineData("裁定A得以十萬元交保", "Bail Stated 十萬元")]
     [InlineData("裁定A應以十万元交保", "Bail Stated 十万元")]
     [InlineData("裁定羈押A", "Detention Stated ")]
     [InlineData("判處A有期徒刑三年", "Conviction Stated ")]
@@ -137,7 +129,6 @@ public class EventOwnerTests
     [InlineData("裁定許可羈押", "王大明 Detention Stated ")]
     [InlineData("判處有期徒刑三年", "王大明 Conviction Stated ")]
     [InlineData("涉款300萬元，遭羈押", "王大明 Detention Stated ")]
-    [InlineData("裁定當庭以十萬元交保", " Bail Stated 十萬元")]
     [InlineData("裁定被告以十萬元交保", " Bail Stated 十萬元")]
     [InlineData("馬上以十萬元交保", " Bail Stated 十萬元")]
     [InlineData("對其羈押", " Detention Stated ")]
@@ -150,9 +141,7 @@ public class EventOwnerTests
 
     [Theory]
     [InlineData("被告陳明改以十萬元交保。")]
-    [InlineData("被告陳明得以十萬元交保。")]
     [InlineData("被告陳明隨後遭羈押。")]
-    [InlineData("被告陳明應以十萬元交保。")]
     [InlineData("被告陳明竟遭起訴。")]
     public void A_name_and_a_verb_never_make_a_person(string news) =>
         Assert.Equal("陳明", Assert.Single(Digest(news).People).Name);

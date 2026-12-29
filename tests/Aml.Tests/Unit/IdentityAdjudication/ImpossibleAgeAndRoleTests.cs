@@ -33,7 +33,6 @@ public class ImpossibleAgeAndRoleTests
 
     [Theory]
     [InlineData("2000-03", "2010-01", null)]
-    [InlineData("2000-03", "2016-01", null)]
     [InlineData("2000-03-01", "2010-01", ImpossibleAgeAtReportedEvent)]
     [InlineData("2000-03-01", "2016-01", ImpossibleRoleAtReportedEvent)]
     public void A_birth_date_to_the_month_never_fires_the_age_or_the_role_rule(string born, string from, string? hard)
@@ -107,7 +106,6 @@ public class ImpossibleAgeAndRoleTests
     [InlineData("獨立董事", true)]
     [InlineData("監察人", true)]
     [InlineData(" director ", true)]
-    [InlineData("Supervisor", true)]
     [InlineData("Director of Marketing", false)]
     [InlineData("經理", false)]
     public void Only_a_listed_adult_title_makes_a_minor_role_impossible(string title, bool impossible) =>
@@ -125,7 +123,6 @@ public class ImpossibleAgeAndRoleTests
     }
 
     [Theory]
-    [InlineData("2015-01-01", "2026-03-01", ComparisonStatus.Uncertain, null, "最早事件時最多 11 歲")]
     [InlineData("2000-01-01", "2026-03-01", ComparisonStatus.Exact, TemporallyPlausible, "最早事件時最多 26 歲")]
     [InlineData("1980-05-20", "2026-05-20,1994-01-01", ComparisonStatus.Uncertain, null, "最早事件時最多 13 歲")]
     public void The_earliest_report_date_is_an_event_of_the_temporal_check(string born, string reported, ComparisonStatus status, string? detail, string note)

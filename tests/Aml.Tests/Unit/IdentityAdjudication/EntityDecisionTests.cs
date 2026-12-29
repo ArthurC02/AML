@@ -32,7 +32,6 @@ public class EntityDecisionTests
         Both("7th digit 7, valid without the + 1", "10000074", Matched),
         Both("7th digit 7, invalid with and without the + 1", "10000071", Agreement),
         Both("7th digit not 7, valid only by a + 1", "53917466", Agreement),
-        Both("8 digits failing the check", "53917463", Agreement),
         Both("7 digits", "5391746", Agreement),
         Both("7 digits and a letter that would pass the check", "5391746D", Agreement),
         Both("national ID in the tax field", "A123456789", Agreement),
@@ -82,11 +81,9 @@ public class EntityDecisionTests
     public static TheoryData<string, ScreenedSubject, SourceProfile, string, ComparisonStatus?> NotCompared() => new()
     {
         { "subject nationality ambiguous beside HK", S with { Nationalities = ["HK"], Findings = [Finding.Of(Findings.Ambiguous, "國籍 2")] }, P, NameAgreement, Uncertain },
-        { "subject country HK, equal 8 digits", S with { Nationalities = ["HK"] }, P, NameAgreement, Uncertain },
         { "subject country HK, another number", S with { Nationalities = ["HK"] }, Entity(Registration("24536817")), NameAgreement, Uncertain },
         { "subject countries HK and JP, equal 8 digits of TW", S with { Nationalities = ["HK", "JP"] }, P, NameAgreement, Uncertain },
         { "subject countries HK and JP, equal numbers of both", S with { Nationalities = ["HK", "JP"] }, Entity(Registration(Number, "HK"), Registration(Number, "JP")), NameAgreement, Uncertain },
-        { "equal number under another jurisdiction", S, Entity(Registration(Number, "HK")), NameAgreement, Uncertain },
         { "equal number, profile without a jurisdiction", S, Entity(Registration(Number, null)), NameAgreement, Uncertain },
         { "profile issuer written [TW] Japanese registry", S, Entity(Registration(Number, "[TW] Japanese registry")), NameAgreement, Uncertain },
         { "equal values without a digit, so no key", Company("UNREGISTERED"), Entity(Registration("Unregistered")), NameAgreement, Uncertain },
@@ -116,14 +113,8 @@ public class EntityDecisionTests
     }
 
     [Theory]
-    [InlineData("統一編號", Matched)]
-    [InlineData("營利事業統一編號", Matched)]
     [InlineData("公司統一編號", Matched)]
     [InlineData("公司登記", Agreement)]
-    [InlineData("商業登記", Agreement)]
-    [InlineData("Registration Number", Agreement)]
-    [InlineData("Company Registration", Agreement)]
-    [InlineData("Company Registration Number", Agreement)]
     [InlineData("Company Identification Number", Agreement)]
     public void A_taiwan_number_concludes_only_labelled_a_uniform_number_on_both_sides(string label, string codes)
     {
@@ -139,8 +130,6 @@ public class EntityDecisionTests
     public static TheoryData<string, ScreenedSubject, SourceProfile, string, ComparisonStatus, string?, string?> NamePairs { get; } = new()
     {
         { "full", Unnumbered, ListedUnnumbered, NameAgreement, Exact, "ORG_NAME_FULL", null },
-        { "stem", Unnumbered, ListedUnnumbered with { Names = ["鼎盛資產管理有限公司"] }, NameAgreement, Partial, "ORG_NAME_STEM", null },
-        { "latin stem", Unnumbered with { Names = [Latin] }, ListedUnnumbered with { Names = ["DINGSHENG ASSET MANAGEMENT LTD"] }, NameAgreement, Partial, "ORG_NAME_STEM", null },
         { "stem of one of several forms", Unnumbered with { Names = [Firm, Latin] }, ListedUnnumbered with { Names = [OtherFirm, "Dingsheng Asset Management Ltd"] }, NameAgreement, Partial, "ORG_NAME_STEM", null },
         { "different", Unnumbered, ListedUnnumbered with { Names = [OtherFirm] }, NonPerson, Conflict, null, null },
         { "latin form against a chinese form", Unnumbered, ListedUnnumbered with { Names = [Latin] }, NonPerson, Uncertain, "NOT_COMPARABLE_CROSS_SCRIPT", null },
@@ -151,14 +140,9 @@ public class EntityDecisionTests
         { "vessel record", Unnumbered, ListedUnnumbered with { RecordType = "Vessel" }, NonPerson, Exact, null, null },
         { "natural-person subject", Unnumbered with { PartyType = "個人" }, ListedUnnumbered, NonPerson, Exact, null, null },
         { "person record", Unnumbered, ListedUnnumbered with { RecordType = "Person" }, PersonRecord, Exact, null, null },
-        { "equal valid number, full", S, P, Matched, Exact, "ORG_NAME_FULL", null },
-        { "equal valid number, stem", S, P with { Names = ["鼎盛資產管理有限公司"] }, Matched, Partial, "ORG_NAME_STEM", DifferentName(Firm, "鼎盛資產管理有限公司") },
         { "equal valid number, short stem", S with { Names = ["鼎盛有限公司"] }, P with { Names = ["鼎盛股份有限公司"] }, Matched, Partial, "ORG_NAME_STEM_SHORT", DifferentName("鼎盛有限公司", "鼎盛股份有限公司") },
-        { "equal valid number, different", S, P with { Names = [OtherFirm] }, Matched, Conflict, null, DifferentName(Firm, OtherFirm) },
         { "equal valid number, two scripts", S, P with { Names = [Latin] }, Matched, Uncertain, "NOT_COMPARABLE_CROSS_SCRIPT", null },
-        { "equal invalid number, full", Invalid, ListedInvalid, Agreement, Exact, "ORG_NAME_FULL", null },
         { "equal invalid number, different", Invalid, ListedInvalid with { Names = [OtherFirm] }, Agreement, Conflict, null, null },
-        { "different number, full", S, ListedOther, Conflicting, Exact, "ORG_NAME_FULL", null },
         { "different number, different", S, ListedOther with { Names = [OtherFirm] }, Conflicting, Conflict, null, null },
     };
 

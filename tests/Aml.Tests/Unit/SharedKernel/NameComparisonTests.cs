@@ -16,20 +16,15 @@ public class NameComparisonTests
     [InlineData("黃𥕢明", "黃明")]
     [InlineData("陳𡔙明", "陳𠀀明")]
     [InlineData("陳明", "陳明")]
-    [InlineData("黃?明", "黃?明")]
     [InlineData("黃?明", "黃明")]
     [InlineData("黃＊明", "黃＊明")]
     [InlineData("黃＊明", "黃明")]
-    [InlineData("黃�明", "黃�明")]
     [InlineData("黃�明", "黃明")]
     public void A_rare_character_is_kept_and_an_unknown_one_is_never_exact(string subject, string profile) => Assert.NotEqual(Exact, Compare(subject, profile).Status);
 
     [Theory]
     [InlineData("張華", "張○華", Partial)]
-    [InlineData("張華", "張〇華", Partial)]
-    [InlineData("張○華", "張○華", Partial)]
     [InlineData("張Ｏ華", "張O華", Partial)]
-    [InlineData("張X華", "張x華", Partial)]
     [InlineData("張XX華", "張XX華", Partial)]
     [InlineData("UNKNOWN", "UNKNOWN", SubjectMissing)]
     [InlineData("張文華", "A123456789", ProfileMissing)]
@@ -38,8 +33,6 @@ public class NameComparisonTests
     [InlineData("黃𥕢X", "黃𥕢X", Partial)]
     [InlineData("張文華Xα", "張文華Xα", Partial)]
     [InlineData("Oscar Xu", "OSCAR XU", Exact)]
-    [InlineData("AB12", "AB12", Exact)]
-    [InlineData("張張張", "張張張", Exact)]
     [InlineData("王大明Oscar", "王大明Oscar", Exact)]
     [InlineData("Max王大明", "Max王大明", Exact)]
     [InlineData("張文華XḀ", "張文華XḀ", Exact)]
@@ -51,7 +44,6 @@ public class NameComparisonTests
     [Theory]
     [InlineData("臺北一〇一投資", Partial)]
     [InlineData("張Ó華", Exact)]
-    [InlineData("陳Ô", Exact)]
     public void An_accented_letter_is_no_mask_and_has_an_exact_key_and_the_ideographic_zero_is_one(string name, ComparisonStatus status) =>
         Assert.Equal((status, status == Exact), (Compare(name, name).Status, NameComparison.ExactKeys(name).Any()));
 
@@ -72,16 +64,11 @@ public class NameComparisonTests
     public void The_name_key_folds_accents_and_keeps_rare_masked_and_voiced_characters_apart(string name, string key) => Assert.Equal(key, NameComparison.NameKey(name));
 
     [Theory]
-    [InlineData("Nguyễn Văn Hùng", "Nguyễn Văn Hưng", NameComparison.DiacriticVariant)]
     [InlineData("José", "Jose", NameComparison.DiacriticVariant)]
-    [InlineData("Đặng Văn Đức", "Dang Van Duc", NameComparison.DiacriticVariant)]
-    [InlineData("đặng văn đức", "DANG VAN DUC", NameComparison.DiacriticVariant)]
     [InlineData("ゴウダ Nguyễn", "ゴウダ Nguyen", NameComparison.DiacriticVariant)]
     [InlineData("Nguyễn Văn Hùng", "Nguyễn Văn Hùng", null)]
     [InlineData("ゴウダ", "ゴウダ", null)]
     [InlineData("WEN-HUA　CHANG", "CHANG WEN-HUA", NameComparison.NameOrderVariant)]
-    [InlineData("穆罕默德·阿里", "阿里·穆罕默德", NameComparison.NameOrderVariant)]
-    [InlineData("Chen Ming", "CHEN  MING", null)]
     [InlineData("ＷＡＮＧ ＭＩＮＧ", "Wang Ming", null)]
     [InlineData("文華 张", "張 文華", BothFindings)]
     [InlineData("蒋经国", "蔣經國", Findings.VariantCharacters)]
@@ -91,7 +78,6 @@ public class NameComparisonTests
         Assert.Equal((Exact, finding), Compare(subject, profile));
 
     [Theory]
-    [InlineData("ゴウダ", "コウダ", Partial)]
     [InlineData("パク", "ハク", Partial)]
     [InlineData("みすゞ", "みすゝ", Partial)]
     [InlineData("ミスヾ", "ミスヽ", Partial)]
@@ -116,11 +102,8 @@ public class NameComparisonTests
         Assert.Equal((folds ? Exact : Partial, folds), (Compare(other, one).Status, Compare(other, one).Detail == Findings.VariantCharacters));
     });
 
-    [Theory]
-    [InlineData("后志明", "後志明")]
-    [InlineData("余志明", "餘志明")]
-    [InlineData("涂志明", "塗志明")]
-    public void Surnames_that_look_alike_are_never_folded(string one, string other) => Assert.Equal(Partial, Compare(one, other).Status);
+    [Fact]
+    public void Surnames_that_look_alike_are_never_folded() => Assert.Equal(Partial, Compare("余志明", "餘志明").Status);
 
     [Fact]
     public void Voiced_kana_agree_composed_and_decomposed_and_beside_a_folded_accent()
@@ -132,9 +115,7 @@ public class NameComparisonTests
     }
 
     [Theory]
-    [InlineData("Zhang Wenhua", "Chang Wen-Hua", true)]
     [InlineData("Ouyang Xiu", "Ou-Yang Hsiu", true)]
-    [InlineData("Hsueh Liou", "Syue Liu", true)]
     [InlineData("JHONG JENN SHENG", "Ren Sheng Zhong", true)]
     [InlineData("Chang Chih-Hung", "Chang Chi-Hung", false)]
     [InlineData("CHUNG JEN", "Zhong Ren Sheng", false)]

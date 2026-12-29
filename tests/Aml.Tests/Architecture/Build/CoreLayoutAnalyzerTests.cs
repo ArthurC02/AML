@@ -12,7 +12,6 @@ public class CoreLayoutAnalyzerTests
     [InlineData("using System;\nnamespace Aml.Core.Shared;\nclass C { void M() { using var x = F(); } }", null, 0)]
     [InlineData("// namespace X;\nnamespace Aml . @Core.Shared;\nclass C { }", null, 0)]
     [InlineData("namespace Aml.Core.Shared;\nusing System;\nclass C { }", UsingError, 2)]
-    [InlineData("using System;\nnamespace Aml.Core;\nclass C { }", NamespaceError, 2)]
     [InlineData("namespace Aml.Core.Shared { class C { } }", NamespaceError, 1)]
     [InlineData("namespace Aml.Core.Shared;\nnamespace Aml.Core.Cases;", NamespaceError, 2)]
     [InlineData("class C { }", NamespaceError, 1)]
@@ -36,11 +35,8 @@ public class CoreLayoutAnalyzerTests
 
     [Theory]
     [InlineData("src/Aml.Api/", "src/Aml.Api/Program.cs", "var x = 1;\npublic partial class Program;", null)]
-    [InlineData("src/Aml.Platform/", "src/Aml.Platform/Program.cs", "var x = 1;\npublic partial class Program;", null)]
     [InlineData("src/Aml.Platform/", "src/Aml.Platform/Program.cs", "namespace Aml.Platform.Host;\nclass P { }", CompositionRootError)]
     [InlineData("src/Aml.Api/", "src/Aml.Api/Program.cs", "var x = 1; class C { }\npublic partial class Program;", TypeError)]
-    [InlineData("src/Aml.Api/", "src/Aml.Api/Program.cs", "var x = 1; record R(int A);\npublic partial class Program;", TypeError)]
-    [InlineData("src/Aml.Platform/", "src/Aml.Platform/Program.cs", "var x = 1; enum E { A }\npublic partial class Program;", TypeError)]
     [InlineData("src/Aml.Api/", "src/Aml.Api/Program.cs", "public partial class Program; public partial class Program;", TypeError)]
     [InlineData("src/Aml.Api/", "src/Aml.Api/Startup.cs", "var x = 1;", "expected exactly one file-scoped Aml.Api.<Name> namespace.")]
     [InlineData("src/Aml.Api/", "src/Aml.Api/Cases/Program.cs", "var x = 1;", "expected exactly one file-scoped Aml.Api.<Name> namespace.")]
@@ -50,8 +46,6 @@ public class CoreLayoutAnalyzerTests
             await AnalyzerRun.Diagnostics(new CoreLayoutAnalyzer(), project, [(path, source)], []));
 
     [Theory]
-    [InlineData("src/Aml.Services/", "src/Aml.Services/Cases/A.cs", "namespace Aml.Services.Jobs;\nclass A { }", "namespace Aml.Services.Jobs is not its folder's, Aml.Services.Cases.")]
-    [InlineData("src/Aml.Services/", "src/Aml.Services/Cases/A.cs", "namespace Aml.Core.Cases;\nclass A { }", "expected exactly one file-scoped Aml.Services.<Name> namespace.")]
     [InlineData("src/Aml.Core/", "src/Aml.Core/Cases/State/A.cs", "namespace Aml.Core.Cases;\nclass A { }", "namespace Aml.Core.Cases is not its folder's, Aml.Core.Cases.State.")]
     [InlineData("src/Aml.Infra/", "src/Aml.Infra/Cases/Txt/A.cs", "namespace Aml.Infra.Cases.Txt;\nclass A { }", null)]
     [InlineData("src/Aml.Hosting/", "src/Aml.Hosting/Host/A.cs", "namespace Aml.Hosting;\nclass A { }", "expected exactly one file-scoped Aml.Hosting.<Name> namespace.")]

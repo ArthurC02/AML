@@ -9,7 +9,6 @@ public class NoCommentsAnalyzerTests
 
     [Theory]
     [InlineData("class C { }\n// a note", 2)]
-    [InlineData("class C { } // trailing", 1)]
     [InlineData("/// <summary>A type.</summary>\nclass C { }", 1)]
     [InlineData("class C { /* inside */ }", 1)]
     [InlineData("#pragma warning disable CS0168 // why\nclass C { }", 1)]

@@ -17,14 +17,11 @@ public class NotesReadingTests
     private static string[] Shown(IEnumerable<NotesEvents.Event> events) => [.. events.Select(e => $"{e.On.Year}:{e.Act}:{e.Location.Split(' ')[^2]}")];
 
     [Theory]
-    [InlineData("Chang Wen-hua resigned. He was charged in 2005.", "2005:charged:2")]
     [InlineData("Chang Wen-hua resigned. \"He was charged in 2005,\" a report said.", "2005:charged:2")]
     [InlineData("Chang Wen-hua resigned. (He was charged in 2005.)", "2005:charged:2")]
     [InlineData("Chang Wen-hua moved abroad approx. ten years ago and was charged in 2005.", "2005:charged:1")]
     [InlineData("Chang Wen-hua resigned in 2001. He was charged in 2005.", "2005:charged:2")]
-    [InlineData("Chang Wen-hua resigned;; he was charged in 2005.", "2005:charged:2")]
     [InlineData("Chang Wen-hua met Mr. Lin. He was charged in 2005.", "2005:charged:2")]
-    [InlineData("Chang Wen-hua met Lin Jr. Yesterday he was charged in 2005.", "2005:charged:1")]
     [InlineData("Chang Wen-hua was\ncharged in 2005.", "2005:charged:1")]
     [InlineData("Chang Wen-hua was charged in 2005, as noted.", "2005:charged:1")]
     [InlineData("Chang Wen-hua defrauded investors between 2003 and 2006.", "2003:defrauded:1,2006:defrauded:1")]

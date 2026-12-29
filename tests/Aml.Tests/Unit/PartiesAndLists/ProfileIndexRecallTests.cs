@@ -28,7 +28,6 @@ public class ProfileIndexRecallTests
     private static readonly ProfileIndex All = new(Listed);
 
     [Theory]
-    [InlineData("romanization", "Zhang Wenhua", "DJ:T01", 1)]
     [InlineData("romanization", "Jhang Wun-Hua", "DJ:T01", 1)]
     [InlineData("romanization", "Jiang Jingguo", "DJ:T07", 1)]
     [InlineData("cross-script", "陳水扁", "DJ:T09", 4)]

@@ -62,7 +62,6 @@ public class TextCleaningTests
     [InlineData(nameof(CompactNotes), "{0000}a", "a")]
     [InlineData(nameof(CompactNotes), "a \r b", "a b")]
     [InlineData(nameof(CompactNotes), "a {2028} b", "a\nb")]
-    [InlineData(nameof(CompactNotes), "a {200B} b", "a b")]
     [InlineData(nameof(CompactNotes), "Cafe{0301} 葛{FE00}", "Cafe{0301} 葛{FE00}")]
     [InlineData(nameof(CompactNotes), "{FEFF}a{00AD}b{200E}", "ab")]
     [InlineData(nameof(CompactNotes), "a{2028}b{2029}c{000C}d{0085}e{000B}f", "a\nb\nc\nd\ne\nf")]
@@ -80,7 +79,7 @@ public class TextCleaningTests
     [InlineData("{FAD9}", "{9F8E}")]
     [InlineData("{FAFF}", "{FAFF}")]
     [InlineData("{F967}{8D77}{8A34}", "{4E0D}{8D77}{8A34}")]
-    [InlineData("{FA11}", "{FA11}")]
+    [InlineData("{FA0E}{FA0F}{FA11}", "{FA0E}{FA0F}{FA11}")]
     [InlineData("{FA6C}{FACF}{FAD0}{FAD1}{FAD5}{FAD6}{FAD7}", "{FA6C}{FACF}{FAD0}{FAD1}{FAD5}{FAD6}{FAD7}")]
     [InlineData("張文華 Chang", "張文華 Chang")]
     public void A_text_folded_for_reading_keeps_its_length_and_folds_once(string text, string expected)
@@ -102,10 +101,6 @@ public class TextCleaningTests
         Assert.Same(s, ForReading(s));
         Assert.Same(s, HalfWidthDigits(s));
     }
-
-    [Fact]
-    public void For_reading_keeps_a_compatibility_ideograph_that_maps_to_itself() =>
-        Assert.Equal(Chars("{FA0E}{FA0F}{FA11}{FA6C}"), ForReading(Chars("{FA0E}{FA0F}{FA11}{FA6C}")));
 
     [Theory]
     [InlineData("", true)]

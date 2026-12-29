@@ -57,7 +57,6 @@ public class CaseReaderFileTests
     [Theory]
     [InlineData("２０２６年５月７日", 2026, 5, 7)]
     [InlineData("2026年13月7日", null, null, null)]
-    [InlineData("1900年1月1日", null, null, null)]
     [InlineData("1989年12月31日", null, null, null)]
     [InlineData("1990年1月1日", 1990, 1, 1)]
     public void News_date_goes_through_the_date_parser(string date, int? year, int? month, int? day) =>

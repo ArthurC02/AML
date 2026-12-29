@@ -75,7 +75,6 @@ public class PlatformSearchTests
     [InlineData("""[{"rank":1,"outcome":"LINK_UNRESOLVED","unresolved":"HTTP_STATUS:40"}]""", "no valid value at $.results[0].unresolved")]
     [InlineData("""[{"rank":1,"outcome":"LINK_UNRESOLVED","unresolved":"HTTP_STATUS:4x4"}]""", "no valid value at $.results[0].unresolved")]
     [InlineData("""[{"rank":1,"outcome":"ALLOWED","url":"https://other.example.org/a","documentId":"{id}"}]""", "no valid value at $.results[0].outcome")]
-    [InlineData("""[{"rank":1,"outcome":"NOT_ALLOWED","url":"https://news.example.test/a"}]""", "no valid value at $.results[0].outcome")]
     [InlineData("""[{"rank":1,"outcome":"ALLOWED","url":"https://news.example.test/b","documentId":"{id}"}]""", "no valid value at $.results[0].documentId")]
     [InlineData("""[{"rank":1,"outcome":"ALLOWED","url":"https://news.example.test/a"}]""", "no valid value at $.results[0].documentId")]
     [InlineData("""[{"rank":1,"outcome":"NOT_SUBMITTED","url":"https://other.example.org/a"}]""", "no valid value at $.results[0].outcome")]

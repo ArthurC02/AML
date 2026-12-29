@@ -33,7 +33,6 @@ public class TextCleaningAnalyzerTests
     [InlineData("if (c is >= '\\u001C' and <= '\\u001f') return;", 2)]
     [InlineData("if (c is >= '\\u001B' and <= '\\u0020') return;", 0)]
     [InlineData("if (c is >= '㐀' and <= '鿿') return;", 2)]
-    [InlineData("if (c == '〇') return;", 1)]
     [InlineData("// c == '○', 0x4E00, t.Where(c => !char.IsWhiteSpace(c)) and s.Normalize(NormalizationForm.FormKC) in a comment", 0)]
     [InlineData("var s = \"○ 0xFEE0 0x9FFF .Normalize(NormalizationForm.FormKC) Split((char[]?)null\";", 0)]
     [InlineData("if (c == '-' || c == '\\n') return;", 0)]

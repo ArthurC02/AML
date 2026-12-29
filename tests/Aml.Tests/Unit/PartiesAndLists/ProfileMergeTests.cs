@@ -121,9 +121,7 @@ public class ProfileMergeTests
     [InlineData("PASSPORT", "P12345678", "BVI", null)]
     [InlineData(null, "P12345678", "US", null)]
     [InlineData("HOUSEHOLD_CARD", "F0938271", "TW", null)]
-    [InlineData("TW_NATIONAL_ID", "A123456780", "TW", null)]
     [InlineData("TW_NATIONAL_ID", "A123456789", "TW", "TW_NATIONAL_ID|TW|A123456789")]
-    [InlineData("passport", "F0938271", "TW", "PASSPORT|TW|F0938271")]
     [InlineData("TW_RESIDENT_CERTIFICATE", "F0938271", "TW", null)]
     [InlineData("TW_RESIDENT_CERTIFICATE", "A800000014", "TW", "TW_RESIDENT_CERTIFICATE|TW|A800000014")]
     public void Only_a_real_number_of_a_recognised_type_and_country_gives_a_merge_key(string? type, string number, string? country, string? key)

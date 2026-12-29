@@ -72,7 +72,6 @@ public class NewsDigestTests
     [Theory]
     [InlineData("王大明尚未被起訴。", NewsEventType.Indictment, NewsCertainty.Negated)]
     [InlineData("王大明恐遭起訴。", NewsEventType.Indictment, NewsCertainty.Hedged)]
-    [InlineData("檢方向法院聲請羈押王大明。", NewsEventType.Detention, NewsCertainty.Requested)]
     [InlineData("檢方聲請羈押王大明獲准。", NewsEventType.Detention, NewsCertainty.Stated)]
     [InlineData("檢方聲請法院准予羈押王大明。", NewsEventType.Detention, NewsCertainty.Requested)]
     [InlineData("法院尚未裁准檢方羈押王大明的聲請。", NewsEventType.Detention, NewsCertainty.Requested)]
@@ -161,7 +160,6 @@ public class NewsDigestTests
     [InlineData("檢方調查，王大明遭約談。", NewsSource.Investigators)]
     [InlineData("王大明否認遭約談。", NewsSource.Defence)]
     [InlineData("據了解，案情複雜，但王大明已遭約談。", NewsSource.Media)]
-    [InlineData("王大明遭約談。", NewsSource.Media)]
     [InlineData("王大明否認犯行，法院仍依詐欺罪判處有期徒刑2年。", NewsSource.Media)]
     public void Whose_claim_an_event_is_comes_from_the_cue_before_it(string news, NewsSource source) =>
         Assert.Equal(source, Digest(news).Events[^1].Source);

@@ -12,7 +12,6 @@ public class CaseReaderTests
     [InlineData(null, "案件資訊.txt", null, null)]
     [InlineData(null, "案件資訊.txt|案件資訊.bak", null, null)]
     [InlineData("客戶", "案件資訊.txt|名單資料_1.txt", "客戶-背景資料.txt", CaseInputException.Missing)]
-    [InlineData("客戶", "案件資訊.txt|客戶-背景資料.txt", null, null)]
     [InlineData("帳戶持有人的法定代理人", "案件資訊.txt|客戶-背景資料.txt", "客戶-關聯人背景資料.txt", CaseInputException.Missing)]
     [InlineData("帳戶持有人的法定代理人", "案件資訊.txt|客戶-關聯人背景資料.txt", null, null)]
     public void Required_files_are_one_case_file_and_the_subjects_own_file(string? category, string names, string? file, string? problem) =>

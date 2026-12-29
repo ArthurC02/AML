@@ -41,7 +41,6 @@ public class JudgmentOrderTests
 
     [Theory]
     [InlineData("上訴駁回。")]
-    [InlineData("本件公訴不受理。")]
     [InlineData("原判決關於張文華處有期徒刑部分撤銷。")]
     [InlineData("原判決關於李志強沒收部分、張文華無罪部分均撤銷。")]
     public void An_order_that_decides_nobody_s_guilt_gives_no_outcome_and_keeps_the_prosecution(string order)

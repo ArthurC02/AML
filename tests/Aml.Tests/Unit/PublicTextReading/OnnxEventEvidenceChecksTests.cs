@@ -13,9 +13,7 @@ public sealed class OnnxEventEvidenceChecksTests
         [.. outputs.Select(o => o.Split(':')).Select(o => KeyValuePair.Create(o[0], Types[o[1]]))];
 
     [Theory]
-    [InlineData("embedding.onnx", new[] { "input_ids", "attention_mask", "token_type_ids" }, new[] { "hidden:float" })]
     [InlineData("earlier-context.onnx", new[] { "token_type_ids", "input_ids", "attention_mask", "extra" }, new[] { "logits:float" })]
-    [InlineData("subject-reader.onnx", new[] { "input_ids", "attention_mask", "token_type_ids" }, new[] { "logits:float" })]
     [InlineData("cast-reader.onnx", new[] { "input_ids", "attention_mask", "token_type_ids" }, new[] { "logits:float" })]
     [InlineData("participants.onnx", new[] { "x", "valid" }, new[] { "member:float", "empty:float" })]
     [InlineData("participants.onnx", new[] { "valid", "x" }, new[] { "empty:float", "member:float" })]

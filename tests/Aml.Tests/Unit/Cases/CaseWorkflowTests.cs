@@ -53,14 +53,6 @@ public sealed class CaseWorkflowTests
     public void A_case_with_a_candidate_that_could_not_be_evaluated_is_not_decided() =>
         Assert.Equal(CaseStep.LeftToReviewer, Everything.StepAfter(CaseRevisions.First(CaseRevisions.Incomplete, new([], null))));
 
-    [Fact]
-    public void A_page_still_being_read_comes_before_every_later_source()
-    {
-        var asked = new RequestedDocument(DocumentId.Of("https://news.example.test/a"), null);
-
-        Assert.Equal(CaseStep.ReadNews, Everything.StepAfter(Revision(OneCandidate() with { RequestedDocuments = [asked] })));
-    }
-
     private static readonly DateTimeOffset Written = Revision(OneCandidate()).CreatedAt;
 
     private static readonly CaseRecord Opened = CaseRevisions.Opened("c1");

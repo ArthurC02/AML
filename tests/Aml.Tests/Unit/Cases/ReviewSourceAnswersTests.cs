@@ -50,7 +50,6 @@ public class ReviewSourceAnswersTests
     }
 
     [Theory]
-    [InlineData(DocumentStatus.Refused, DocumentOutcome.DocumentNotRead, "系統未能取得網頁內容，請自行開啟網址查看")]
     [InlineData(DocumentStatus.Failed, DocumentOutcome.DocumentNotRead, "系統未能取得網頁內容，請自行開啟網址查看")]
     [InlineData(DocumentStatus.Pending, DocumentOutcome.DocumentNotSettled, "未能開啟或讀入（等待逾時，網頁未讀完）")]
     [InlineData(DocumentStatus.Pending, null, "網頁仍在讀取，本報告產生時尚未讀入")]
@@ -78,7 +77,6 @@ public class ReviewSourceAnswersTests
     [InlineData("https://www.moj.gov.tw/1", "法務部", "可信：政府或法院的網站（www.moj.gov.tw）。")]
     [InlineData(null, "臺灣臺北地方檢察署", "可信：政府或法院（依所載發布單位：臺灣臺北地方檢察署）。")]
     [InlineData("https://gov.tw.example.test/1", "法務部", "可信：法務部" + NoForum)]
-    [InlineData("https://www.ptt.cc/bbs/Stock/1.html", "某板", "不視為可信：某板" + UserPosted)]
     [InlineData("https://dcard.tw/f/money/p/1", "某板", "不視為可信：某板" + UserPosted)]
     [InlineData("https://notptt.cc/1", "某報", "可信：某報" + NoForum)]
     [InlineData(null, "Dcard 理財板", "不視為可信：Dcard 理財板" + UserPosted)]

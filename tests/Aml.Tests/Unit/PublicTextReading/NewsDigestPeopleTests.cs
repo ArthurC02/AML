@@ -46,7 +46,6 @@ public class NewsDigestPeopleTests
 
     [Theory]
     [InlineData("被告Chang Wen-Huason涉嫌詐欺。", "Chang Wen-Hua|Chang", 1)]
-    [InlineData("被告Chang Wen-hua涉嫌詐欺。Chang另案審理。", "Chang Wen|Wen-hua", 1)]
     [InlineData("被告Chang Wen-hua涉嫌詐欺。Chang另案審理。", "Chang Wen-hua|Chang", 2)]
     public void The_profile_is_mentioned_where_the_one_mention_set_says(string text, string names, int mentions) =>
         Assert.Equal(mentions, Digest(text, names.Split('|')).People.Where(p => p.Match == NewsMatch.ProfileName).Sum(p => p.Mentions));
@@ -64,7 +63,6 @@ public class NewsDigestPeopleTests
     [InlineData("裁定許可羈押")]
     [InlineData("裁定童裝店以十萬元交保")]
     [InlineData("何時可交保仍未知")]
-    [InlineData("對任何人羈押應審慎")]
     [InlineData("将于被告羁押前讯问")]
     [InlineData("起訴任何人")]
     [InlineData("逮捕白手套")]

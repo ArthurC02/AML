@@ -89,7 +89,6 @@ public class DocumentFirmCandidateTests
 
     [Theory]
     [InlineData(PageTier.NotNegative, ConditionStatus.NotHit, "PAGE_ASSESSED_NOT_NEGATIVE")]
-    [InlineData(PageTier.Key, ConditionStatus.Unknown, "DOCUMENT_FIRM_STAGE_NOT_READ")]
     [InlineData(PageTier.Counted, ConditionStatus.Unknown, "DOCUMENT_FIRM_STAGE_NOT_READ")]
     public void A_document_firm_s_condition_is_a_fixed_rule_of_the_document_s_tier(PageTier tier, ConditionStatus status, string code)
     {

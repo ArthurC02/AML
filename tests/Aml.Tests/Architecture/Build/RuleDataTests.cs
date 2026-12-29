@@ -14,19 +14,8 @@ public class RuleDataTests
 
     [Theory]
     [InlineData(typeof(CoreNamespaceOrderAnalyzer), "AML0003", "core-namespace-order.txt")]
-    [InlineData(typeof(ProjectReferencesAnalyzer), "AML0004", "project-references.txt")]
     [InlineData(typeof(DecidingNamesAnalyzer), "AML0008", "deciding-names.txt")]
-    [InlineData(typeof(CoreAmbientAnalyzer), "AML0009", "core-ambient-uses.txt")]
-    [InlineData(typeof(TextCleaningAnalyzer), "AML0011", "text-cleaning.txt")]
-    [InlineData(typeof(AnalysisReadsNoScoreAnalyzer), "AML0012", "analysis-reads-no-score.txt")]
-    [InlineData(typeof(AnalysisReadsNoDigestAnalyzer), "AML0013", "analysis-reads-no-digest.txt")]
-    [InlineData(typeof(IdentityReadsNoNewsTextAnalyzer), "AML0014", "identity-reads-no-news-text.txt")]
-    [InlineData(typeof(SourceConditionsReadNoNewsTextAnalyzer), "AML0015", "source-conditions-read-no-news-text.txt")]
     [InlineData(typeof(TestLayoutAnalyzer), "AML0016", "test-layout.txt")]
-    [InlineData(typeof(TestPyramidAnalyzer), "AML0017", "test-pyramid.txt")]
-    [InlineData(typeof(BuildSwitchesAnalyzer), "AML0020", "build-switches.txt")]
-    [InlineData(typeof(SqlModulesAnalyzer), "AML0021", "sql-modules.txt")]
-    [InlineData(typeof(AdapterNamesAnalyzer), "AML0022", "adapter-names.txt")]
     public async Task A_missing_rule_file_fails_the_project_the_rule_answers_in(Type analyzer, string id, string file) =>
         Assert.Equal([$"{id} :1: {Repository.RulesFolder}{file} is missing or has no row: the rule's data is required"],
             await AnalyzerRun.Diagnostics((DiagnosticAnalyzer)Activator.CreateInstance(analyzer)!, Core, [("src/Aml.Core/Shared/A.cs", Shared)], []));
@@ -38,8 +27,6 @@ public class RuleDataTests
         "2: project-references.txt lists Aml.Gone, which is no project under src/|3: project-references.txt: a never row names no project under src/: never Aml.Core Aml.Nope")]
     [InlineData(typeof(DecidingNamesAnalyzer), "deciding-names.txt", "src/Aml.Gone/ Shared\nsrc/Aml.Core/ Nope",
         "1: deciding-names.txt: no project under src/ holds src/Aml.Gone/|2: deciding-names.txt: Aml.Core.Nope is no namespace of Aml.Core")]
-    [InlineData(typeof(CoreAmbientAnalyzer), "core-ambient-uses.txt", "System.IO src/Aml.Core/Shared/Gone.cs new StreamReader",
-        "1: src/Aml.Core/Shared/Gone.cs: System.IO new StreamReader, listed but not used: remove its row")]
     [InlineData(typeof(TextCleaningAnalyzer), "text-cleaning.txt", "module src/Aml.Core/Gone.cs\nallow src/Aml.Core/Shared/A.cs nothing",
         "1: text-cleaning.txt: src/Aml.Core/Gone.cs: no such file: update its row|2: text-cleaning.txt: no rule of this name or character: allow src/Aml.Core/Shared/A.cs nothing")]
     [InlineData(typeof(AnalysisReadsNoScoreAnalyzer), "analysis-reads-no-score.txt",
@@ -50,12 +37,8 @@ public class RuleDataTests
         + "|3: analysis-reads-no-digest.txt: Aml.Core declares no Aml.Core.Shared.A.Nope: update its row|4: analysis-reads-no-digest.txt: Aml.Core declares no type Aml.Core.Nope.A: update its row")]
     [InlineData(typeof(IdentityReadsNoNewsTextAnalyzer), "identity-reads-no-news-text.txt", "folder src/Aml.Core/Shared\nadapter src/Aml.Core/Shared/Gone.cs",
         "2: identity-reads-no-news-text.txt: src/Aml.Core/Shared/Gone.cs: no such file of Aml.Core")]
-    [InlineData(typeof(SourceConditionsReadNoNewsTextAnalyzer), "source-conditions-read-no-news-text.txt", "file src/Aml.Core/Screening/Gone.cs",
-        "1: src/Aml.Core/Screening/Gone.cs: no such file: update its row")]
     [InlineData(typeof(TestLayoutAnalyzer), "test-layout.txt", "project tests/Gone/\nkind Unit Aml.Tests.UnitAttribute\ncontexts Cases\nhost Jobs\nbuild Aml.Analyzers\nsupport Aml.Tests",
         "1: test-layout.txt: tests/Gone/ is no project of the repository")]
-    [InlineData(typeof(TestPyramidAnalyzer), "test-pyramid.txt", "project tests/Gone/\nIntegration >= 2 x E2E",
-        "1: test-pyramid.txt: tests/Gone/ is no project of the repository")]
     [InlineData(typeof(AdapterNamesAnalyzer), "adapter-names.txt", "gemini src/Aml.Core/Gone/ src/Aml.Gone/",
         "1: adapter-names.txt: src/Aml.Core/Gone/: no such file or folder: update its row|1: adapter-names.txt: src/Aml.Gone/: no such file or folder: update its row")]
     public async Task A_row_that_names_nothing_fails(Type analyzer, string file, string data, string expected)

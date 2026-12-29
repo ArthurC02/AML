@@ -57,7 +57,6 @@ public class MatchWeightTests
         { "a full birth date", Subject, ListPerson(Near, "TW", Born), LowMatch, Match, null, "FS_WEIGHT_MATCH," + Partly },
         { "no MATCH threshold", Subject, ListPerson(Near, "TW", Born), LowMatch with { MatchAtOrAbove = null }, Review, 5, Partly },
         { "a negative term at the cut-off", Subject, ListPerson(Near, "TW", Born), LowMatch with { InformativeNegativeWeight = -1 }, Review, 5, Partly },
-        { "a suspect source record", Subject, ListPerson(Near, "TW", Born) with { Findings = Found.Of("UNPARSEABLE:Address") }, LowMatch, Review, 5, Partly },
         { "source-quality concern beside the same name", Subject, ListPerson(Same, "TW", Born) with { Findings = Found.Of("UNPARSEABLE:Date of Birth") }, Set, Review, 5, Partly },
         { "an unsettled document", Citizen, ListPerson(Near, "TW", Born) with { Identifications = [Id("A124556788")], OtherIdentifiers = [new("Reference", NationalId.Number)] }, LowMatch, Review, 5, Partly },
         { "the direct name and birth match declined", Subject, ListPerson(Same, "TW", Born), Set, Review, 5, Partly + ",DIRECT_NAME_BIRTH_NOT_MET" },

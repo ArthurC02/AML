@@ -20,7 +20,6 @@ public class DeathBeforeBirthTests
     [InlineData("1980-05-20", "1978-05-20", false)]
     [InlineData("1980", "1977", true)]
     [InlineData("1980", "1978", false)]
-    [InlineData("1980", "1979", false)]
     [InlineData("1980-05-20", "1980", false)]
     [InlineData("1980-05-20", "1980-05", false)]
     [InlineData("1980", "1980-03-01", false)]

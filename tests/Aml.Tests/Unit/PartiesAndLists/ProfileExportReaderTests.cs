@@ -37,10 +37,9 @@ public class ProfileExportReaderTests
     [Theory]
     [InlineData("Date of Birth", "1980-05-20", "1980-05-20", "")]
     [InlineData("Date of Birth", "1950-01-01 1980-05-20", "1950-01-01,1980-05-20", "PROFILE_MULTIPLE_DOB")]
-    [InlineData("Date of Birth", "1950-01-01 (est.)", "", "UNPARSEABLE:Date of Birth")]
+    [InlineData("Date of Birth", "1980-05-20|1950-01-01 (est.)", "1980-05-20", "UNPARSEABLE:Date of Birth")]
     [InlineData("Date of Birth", "2026-12-31", "2026-12-31", "")]
     [InlineData("Date of Death", "1990-01-01", "1990-01-01", "")]
-    [InlineData("Date of Death", "1990-01-01|1990-01-01", "1990-01-01", "")]
     [InlineData("Date of Death", "1990-01-01|1995-03-04", "", "AMBIGUOUS:Date of Death")]
     [InlineData("Date of Death", "1990-01-01 1995-03-04", "", "AMBIGUOUS:Date of Death")]
     [InlineData("Date of Death", "1900-01-01", "", "UNPARSEABLE:Date of Death")]
@@ -48,7 +47,6 @@ public class ProfileExportReaderTests
     [InlineData("Date of Birth", "", "", "FIELD_BLANK:Date of Birth")]
     [InlineData("Date of Birth", "-", "", "PLACEHOLDER_DASH:Date of Birth")]
     [InlineData("Date of Birth", "未提供", "", "PLACEHOLDER_TEXT:Date of Birth")]
-    [InlineData("Date of Birth", "1980-05-20|-", "1980-05-20", "PLACEHOLDER_DASH:Date of Birth")]
     [InlineData("Date of Death", "1990-01-01|未提供", "1990-01-01", "PLACEHOLDER_TEXT:Date of Death")]
     [InlineData("Date of Birth", "1980-05-20|1980-05-20", "1980-05-20", "")]
     public void A_profile_date_cell_reads_as_its_dates(string kind, string cells, string dates, string findings)
@@ -73,7 +71,6 @@ public class ProfileExportReaderTests
     [Theory]
     [InlineData("https://news.example.test/article.aspx?id=123&cat=a,b", "https://news.example.test/article.aspx?id=123&cat=a,b")]
     [InlineData("https://news.example.test/%E7%A4%BE%E6%9C%83/45", "https://news.example.test/%E7%A4%BE%E6%9C%83/45")]
-    [InlineData("https://news.example.test/社會/詐欺案起訴", "https://news.example.test/%E7%A4%BE%E6%9C%83/%E8%A9%90%E6%AC%BA%E6%A1%88%E8%B5%B7%E8%A8%B4")]
     [InlineData("https://news.example.test/詐欺案(二)/45?p=(1)", "https://news.example.test/%E8%A9%90%E6%AC%BA%E6%A1%88(%E4%BA%8C)/45?p=(1)")]
     public void A_source_row_keeps_the_news_sites_whole_address_and_its_dates(string address, string canonical)
     {

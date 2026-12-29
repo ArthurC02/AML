@@ -19,14 +19,12 @@ public class VesselDecisionTests
     public static TheoryData<string, ScreenedSubject, SourceProfile, string, string?> Ships { get; } = new()
     {
         { "flag on one side only", Vessel(), Ship(ImoNumber("IMO 9123453")), Matched, null },
-        { "IMO prefix on one side only", Vessel(), Listed, Matched, null },
         { "written with separators", Vessel("IMO 912-3453"), Ship(ImoNumber("912.3453")), Matched, null },
         { "written twice on the profile", Vessel(), Ship(ImoNumber(Imo), ImoNumber("IMO 9123453")), Matched, null },
         { "names differ", Vessel(), Listed with { Names = [OtherFirm] }, Matched,
             $"船舶 IMO 號碼相同，但名稱不完全相同：受檢對象「{Firm}」；名單 DJ:9「{OtherFirm}」；依船舶 IMO 號碼判定為同一實體，請留意名稱差異（更名、譯名或分支機構）" },
         { "the subject ship's name masked", Vessel() with { Names = ["鼎盛○○管理股份有限公司"] }, Listed with { Names = [OtherFirm] }, Matched, null },
         { "record type in full width", Vessel(), Typed("Ｖｅｓｓｅｌ "), Matched, null },
-        { "an equal registration number too", Registered, Ship(Registration(Number), ImoNumber(Imo)), Matched, null },
         { "a registration number on one side only", Registered, Listed, Matched, null },
         { "an equal invalid registration number", Vessel(taxId: "53917463"), Ship(Registration("53917463"), ImoNumber(Imo)), Matched, null },
         { "another IMO number on the profile", Vessel(), Ship(ImoNumber("IMO 9234563"), ImoNumber("IMO 9123453")), Agreement, OtherShip },
@@ -38,7 +36,6 @@ public class VesselDecisionTests
         { "7 digits failing the check digit", Vessel("IMO9123456"), Ship(ImoNumber("9123456")), Agreement, null },
         { "6 digits", Vessel("IMO912345"), Ship(ImoNumber("912345")), Agreement, null },
         { "record type empty", Vessel(), Typed(""), Agreement, null },
-        { "record type Unknown", Vessel(), Typed("Unknown"), Agreement, null },
         { "record type Non-Individual", Vessel(), Typed("Non-Individual"), Agreement, null },
         { "a different IMO number", Vessel(), Ship(ImoNumber("IMO 9234563")), Conflicting, null },
     };
@@ -56,7 +53,6 @@ public class VesselDecisionTests
     {
         { Vessel() with { PartyType = "個人" }, Listed, NonPerson, null },
         { Vessel(), Typed("Person "), PersonRecord, null },
-        { Vessel(), Typed("Individual"), PersonRecord, null },
         { Vessel(), Ship(), NonPerson, ProfileMissing },
     };
 

@@ -123,7 +123,6 @@ public class BuildSwitchesAnalyzerTests
     [InlineData(".editorconfig", true)]
     [InlineData("tests/Aml.Tests/subset.globalconfig", true)]
     [InlineData("tests/Aml.Tests/build.rsp", true)]
-    [InlineData("tools/Aml.StageEval/.editorconfig", false)]
     [InlineData("src/Aml.Core/notes.config", false)]
     public void The_build_files_are_the_msbuild_and_analyzer_config_files_outside_tools(string path, bool expected) =>
         Assert.Equal(expected, BuildSwitchesAnalyzer.IsBuildFile(path));

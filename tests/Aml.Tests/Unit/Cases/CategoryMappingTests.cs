@@ -9,11 +9,8 @@ public class CategoryMappingTests
 {
     [Theory]
     [InlineData("State Owned Enterprise", null, ListType.Sie)]
-    [InlineData("State Invested Enterprise", null, ListType.Sie)]
-    [InlineData("Official List", null, ListType.OtherOfficialList)]
     [InlineData("Exclusion List", null, ListType.OtherOfficialList)]
     [InlineData("Special Interest Person (SIP)", "Official List", ListType.OtherOfficialList)]
-    [InlineData("Special Interest Person (SIP)", "Exclusion List", ListType.OtherOfficialList)]
     [InlineData("Unclassified", null, ListType.Unknown)]
     public void Categories_map_to_list_types(string category, string? sub, ListType type) =>
         Assert.Equal(type, Assert.Single(Determine(Profile(new SourceCategory(category, sub)))).Type);

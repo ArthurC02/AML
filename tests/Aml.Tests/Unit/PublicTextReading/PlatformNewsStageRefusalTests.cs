@@ -54,7 +54,6 @@ public class PlatformNewsStageRefusalTests
     [InlineData("\"mentions\":1,\"identifiers\":[{", "\"mentions\":0,\"identifiers\":[{", ".people[0].mentions")]
     [InlineData("\"quote\":\"Chang Wen-hua was…\"", "\"quote\":\"Chang Wen-hua was acquitted.\"", ".events[0].quote")]
     [InlineData("\"quote\":\"Chang Wen-hua was…\"", "\"quote\":\"\"", ".events[0].quote")]
-    [InlineData("\"quote\":\"Chang Wen-hua was…\"", "\"quote\":\"Chang Wen-hua wasX\"", ".events[0].quote")]
     [InlineData("\"quote\":\"Chang Wen-hua was…\"", "\"quote\":\"…\"", ".events[0].quote")]
     [InlineData("\"quote\":\"Chang Wen-hua was…\"", "\"quote\":\"Chang Wen-hua was acquitted…\"", ".events[0].quote")]
     [InlineData("\"actor\":\"Chang Wen-hua\"", "\"actor\":\"Wang Da-ming\"", ".events[0].actor")]

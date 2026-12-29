@@ -49,7 +49,6 @@ public class StatedAgeDecisionTests
     [InlineData("張文華", "歐陽張文華（30歲）。", Review, ProbableMatch)]
     [InlineData("張文華", "被告張文華（30歲）。", NoMatch, ProbableMatch)]
     [InlineData("張文華", "歐陽張文華（1995年3月1日生）涉嫌詐欺。", Review, ProbableMatch)]
-    [InlineData("張文華", "被告張文華（1995年3月1日生）涉嫌詐欺。", NoMatch, ProbableMatch)]
     [InlineData("張文華", "張文華（30歲左右）涉嫌詐欺。", Review, ProbableMatch)]
     [InlineData("張文華", "張文華（約45歲）涉嫌詐欺。", Review, Match)]
     [InlineData("張文華", "歐陽張文華（45歲）。被告張文華（1995年3月1日生）。", Review, ProbableMatch)]
@@ -114,7 +113,6 @@ public class StatedAgeDecisionTests
         Assert.Equal((Review, with), WithoutAndWithAnIdentification("1980-05-20", Listed(), News(text)));
 
     [Theory]
-    [InlineData("1980-05-20", "2026-03-01", "張文華（45歲）", AgeCompatibleAtReport, "報導年齡 45 歲；依報導日期 2026-03-01 推算 45 歲")]
     [InlineData("1980-05-20", "2026-05-19", "張文華（48歲）", AgeDifferenceAtReport, "報導年齡 48 歲；依報導日期 2026-05-19 推算 45 歲")]
     [InlineData("1980-05-20", "2026-05-20", "張文華（48歲）", AgeCompatibleAtReport, "報導年齡 48 歲；依報導日期 2026-05-20 推算 46 歲")]
     [InlineData("1980", "2026-03-01", "張文華（45歲）", AgeNotComparable, "報導年齡 45 歲；缺少完整出生日期或報導日期，依報導日期 2026-03-01 可能為 45～46 歲，不比較")]

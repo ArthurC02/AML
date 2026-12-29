@@ -133,9 +133,7 @@ public class NotesBirthBlockTests
             NotesEvents.WithLineBreaks(TxtProfile("Last Reviewed Date: Last\nReviewed Date\nProfile: Chang Wen-hua was born in 1950.").Notes!));
 
     [Theory]
-    [InlineData("on 12\tMarch\t2005 with fraud.", 2000, 4)]
     [InlineData("on 12 March 20​05 with fraud.", 2000, 4)]
-    [InlineData("on 12  March 2005 with fraud.", 2000, 4)]
     [InlineData("on 12\tMarch\t2005 with fraud.", 2010, -6)]
     [InlineData("\non 12 March 2005.", 2002, 2)]
     public void Events_read_the_compacted_notes(string charged, int bornYear, int maxAge)

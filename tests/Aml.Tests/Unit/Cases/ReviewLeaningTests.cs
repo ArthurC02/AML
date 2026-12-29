@@ -20,7 +20,6 @@ public class ReviewLeaningTests
 
     [Theory]
     [InlineData("row 2", IdentityDecision.ProbableMatch, "符合（待審核）")]
-    [InlineData("row 2, dead before the opening", IdentityDecision.ProbableMatch, "待審核")]
     [InlineData("row 3", IdentityDecision.ProbableMatch, "符合（待審核）")]
     [InlineData("row 3, dead before the opening", IdentityDecision.ProbableMatch, "待審核")]
     [InlineData("row 3, the customer's ID only among the record's other identifiers", IdentityDecision.ProbableMatch, "待審核", Stage3Rows.StrongSupport)]

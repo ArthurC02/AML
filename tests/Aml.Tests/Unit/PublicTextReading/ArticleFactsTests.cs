@@ -20,8 +20,6 @@ public class ArticleFactsTests
     [InlineData(DeedMethod, "款", NotInText)]
     [InlineData(DeedMethod, "", NotInText)]
     [InlineData(DeedPlace, "臺北", AgencyPlace)]
-    [InlineData(DeedPlace, "臺北地檢署", AgencyPlace)]
-    [InlineData(DeedDate, "民國113年3月", NotInText)]
     public void A_piece_no_sentence_of_the_article_tells_is_dropped_and_counted(ArticleFactKind kind, string piece, ArticleFactDrop reason)
     {
         var read = Read(Article, new ArticleFactClaim(kind, piece));

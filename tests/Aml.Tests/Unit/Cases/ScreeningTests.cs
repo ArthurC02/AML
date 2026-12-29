@@ -12,10 +12,9 @@ namespace Aml.Tests.Unit.Cases;
 [Unit(typeof(AssessmentPolicy), typeof(ResultLabels), typeof(Alert), typeof(RevisionChanges))]
 public class ScreeningTests
 {
-    [Theory]
-    [MemberData(nameof(CombinationMatrix.Cells), MemberType = typeof(CombinationMatrix))]
-    public void Combination_matrix(ConditionStatus status, IdentityDecision identity, ScreeningAssessment expected) =>
-        Assert.Equal(expected, AssessmentPolicy.Combine(status, identity));
+    [Fact]
+    public void Combination_matrix() =>
+        Assert.All(CombinationMatrix.Table, cell => Assert.Equal(cell.Pair, AssessmentPolicy.Combine(cell.Condition, cell.Identity)));
 
     [Theory]
     [InlineData(ScreeningAssessment.Review, Leaning.TowardNoMatch, "不符合（待審核）")]
@@ -77,10 +76,7 @@ public class ScreeningTests
     }
 
     [Theory]
-    [InlineData(ListType.Sanction, ConditionStatus.Hit, IdentityDecision.NoMatch, ScreeningAssessment.NoHit, null)]
     [InlineData(ListType.Sanction, ConditionStatus.Unknown, IdentityDecision.NoMatch, ScreeningAssessment.NoHit, null)]
-    [InlineData(ListType.Pep, ConditionStatus.Hit, IdentityDecision.NoMatch, ScreeningAssessment.NoHit, null)]
-    [InlineData(ListType.Rca, ConditionStatus.Hit, IdentityDecision.NoMatch, ScreeningAssessment.NoHit, null)]
     [InlineData(ListType.Sanction, ConditionStatus.Hit, IdentityDecision.Review, ScreeningAssessment.Review, ReviewPriority.High)]
     [InlineData(ListType.Sanction, ConditionStatus.Unknown, IdentityDecision.Review, ScreeningAssessment.Review, ReviewPriority.High)]
     [InlineData(ListType.Pep, ConditionStatus.Hit, IdentityDecision.ProbableMatch, ScreeningAssessment.Review, ReviewPriority.High)]

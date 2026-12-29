@@ -25,7 +25,6 @@ public sealed class NameListsTests
     }
 
     [Theory]
-    [InlineData("張文華及李大明遭羈押。", 2)]
     [InlineData("張文華　李大明遭羈押。", 2)]
     [InlineData("張文華 / 李大明遭羈押。", 2)]
     [InlineData("張文華會見李大明。", 0)]

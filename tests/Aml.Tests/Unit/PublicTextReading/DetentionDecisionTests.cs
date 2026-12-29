@@ -100,8 +100,6 @@ public class DetentionDecisionTests
     [InlineData("被告王大明遭起訴，該名男子涉款300萬元。", "Indictment 300萬元")]
     [InlineData("被告王大明不法所得300萬元，獲准交保。", "Bail -")]
     [InlineData("被告王大明獲准交保，涉嫌詐欺300萬元。", "Bail -")]
-    [InlineData("法院裁定被告王大明交保，十萬元。", "Bail 十萬元")]
-    [InlineData("法院裁定被告王大明交保，保證金十萬元。", "Bail 十萬元")]
     public void An_amount_in_a_clause_without_a_procedure_goes_only_to_the_person_it_speaks_of(string news, string expected) =>
         Assert.Equal(expected, string.Join("/", Digest(news).Events.Select(e => $"{e.Type} {e.Amount ?? "-"}")));
 

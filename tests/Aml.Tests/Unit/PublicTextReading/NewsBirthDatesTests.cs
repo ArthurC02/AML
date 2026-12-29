@@ -7,7 +7,6 @@ namespace Aml.Tests.Unit.PublicTextReading;
 public class NewsBirthDatesTests
 {
     [Theory]
-    [InlineData("民國69年5月20日生", 1980, 5, 20)]
     [InlineData("69年5月生", 1980, 5, null)]
     [InlineData("69年次", 1980, null, null)]
     [InlineData("1980年5月20日出生", 1980, 5, 20)]

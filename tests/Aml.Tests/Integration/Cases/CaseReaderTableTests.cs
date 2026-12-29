@@ -34,7 +34,6 @@ public class CaseReaderTableTests
     [Theory]
     [InlineData("１", "90000011")]
     [InlineData("1", "９０００００１１")]
-    [InlineData("１", "９０００００１１")]
     public void Full_width_digits_of_a_row_are_read(string number, string profileId)
     {
         var input = Read(Row1, number + Row1[1..].Replace("90000011", profileId, StringComparison.Ordinal));

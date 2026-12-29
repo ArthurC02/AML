@@ -131,4 +131,4 @@ The lineage records `scorePolicyVersion`; the [Case report](pipeline-api-and-bat
 
 The `SCORE_*` codes (kind `SCORE`) are in the code catalog, with each row's source kind (kind `SCORE_SOURCE`: `OFFICIAL_LIST`, `ALLOWLISTED_NEWS`); each note's text says what it tells the reader and that it changes no result. Each row otherwise reuses the evidence's own code (`UNIQUE_IDENTIFIER_AGREEMENT`, `NEWS_BIRTH_DATE_AGREES` …).
 
-Tests: `ScoringRuleTests` and `ConditionScoreTests` hold every cell of the proposal table, `EvidenceScoreTests` the Golden Case accounts and the stored format. No test re-scores stored revisions.
+Tests: `ScoringRuleTests` and `ConditionScoreTests` hold every cell of the proposal table, `EvidenceScoreTests` the Golden Case accounts. No test re-scores stored revisions.

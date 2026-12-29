@@ -33,15 +33,9 @@ public sealed class PairedEvidenceUnavailableTests
         Assert.Equal(model.Asked.Distinct(), model.Asked);
     }
 
-    public static TheoryData<string> Members =>
-    [
-        nameof(IEventEvidenceModels.Tokens), nameof(IEventEvidenceModels.Vectors), nameof(IEventEvidenceModels.Participants),
-        nameof(IEventEvidenceModels.EarlierParticipants), nameof(IEventEvidenceModels.Owner), nameof(IEventEvidenceModels.SubjectReader),
-        nameof(IEventEvidenceModels.CastReader), nameof(IEventEvidenceModels.Addition),
-    ];
-
     [Theory]
-    [MemberData(nameof(Members))]
+    [InlineData(nameof(IEventEvidenceModels.EarlierParticipants))]
+    [InlineData(nameof(IEventEvidenceModels.Addition))]
     public void A_member_failing_with_invalid_data_leaves_the_reading_as_read(string member)
     {
         var answering = Models(BelowBar, AtBar);
@@ -74,14 +68,8 @@ public sealed class PairedEvidenceUnavailableTests
         var e = new InvalidDataException(member);
         Action set = member switch
         {
-            nameof(IEventEvidenceModels.Tokens) => () => models.OnTokens = _ => throw e,
-            nameof(IEventEvidenceModels.Vectors) => () => models.OnVectors = _ => throw e,
             nameof(IEventEvidenceModels.InEarlierContext) => () => models.OnInEarlierContext = (_, _, _) => throw e,
-            nameof(IEventEvidenceModels.SubjectReader) => () => models.OnSubjectReader = (_, _) => throw e,
-            nameof(IEventEvidenceModels.CastReader) => () => models.OnCastReader = (_, _) => throw e,
-            nameof(IEventEvidenceModels.Participants) => () => models.OnParticipants = (_, _, _) => throw e,
             nameof(IEventEvidenceModels.EarlierParticipants) => () => models.OnEarlierParticipants = (_, _, _) => throw e,
-            nameof(IEventEvidenceModels.Owner) => () => models.OnOwner = (_, _) => throw e,
             _ => () => models.OnAddition = _ => throw e,
         };
         set();

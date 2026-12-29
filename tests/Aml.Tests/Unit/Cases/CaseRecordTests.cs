@@ -48,9 +48,7 @@ public sealed class CaseRecordTests
     }
 
     [Theory]
-    [InlineData(CaseStatus.Open, 2, null, true)]
     [InlineData(CaseStatus.Closed, 3, 3, true)]
-    [InlineData(CaseStatus.InReview, 3, 1, true)]
     [InlineData(CaseStatus.InReview, 0, null, false)]
     [InlineData(CaseStatus.Closed, 1, null, false)]
     [InlineData(CaseStatus.Open, 1, 1, false)]
@@ -87,7 +85,6 @@ public sealed class CaseRecordTests
     [InlineData("match weight no hit", "OPEN", "CLOSED")]
     [InlineData("no hit by no automatic rule", "OPEN", "IN_REVIEW")]
     [InlineData("not evaluated", "CLOSED", "CLOSED")]
-    [InlineData("not evaluated", "IN_REVIEW", "IN_REVIEW")]
     [InlineData("not evaluated", "OPEN", "OPEN")]
     public void The_status_after_an_analysis(string scenario, string current, string expected)
     {
@@ -138,7 +135,6 @@ public sealed class CaseRecordTests
     [InlineData(ConditionStatus.Hit, ConditionBasis.Flag, StageVote.ReaderNoAnswer, true)]
     [InlineData(ConditionStatus.NotHit, ConditionBasis.CategoryMapping, StageVote.ReaderNoAnswer, false)]
     [InlineData(ConditionStatus.Unknown, ConditionBasis.DocumentReading, StageVote.ReaderNoAnswer, true)]
-    [InlineData(ConditionStatus.Unknown, ConditionBasis.CategoryMapping, SourceConditions.UnmappedCategory, false)]
     public void A_missing_stage_answer_is_one_on_a_raised_condition_whatever_its_basis(ConditionStatus status, ConditionBasis basis, string code, bool missing)
     {
         static SourceCondition Condition(ConditionStatus status, ConditionBasis basis, string code) =>

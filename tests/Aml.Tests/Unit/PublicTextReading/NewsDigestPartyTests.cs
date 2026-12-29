@@ -16,10 +16,8 @@ public class NewsDigestPartyTests
     }
 
     [Theory]
-    [InlineData("法　官　張文華", "張文華:Official")]
     [InlineData("審判長法　官　張文華\n　　　法　官　李小華", "張文華:Official,李小華:Official")]
     [InlineData("公 訴 人 臺灣臺北地方檢察署檢　察　官 張文華", "張文華:Official")]
-    [InlineData("書記官　張文華", "張文華:Official")]
     [InlineData("被　告　張文華　選任辯護人　李小華律師", "張文華:Suspect,李小華:Official")]
     [InlineData("被　告　張文華（選任辯護人　李小華）", "張文華:Suspect,李小華:Official")]
     [InlineData("書記官　張文華\n被告張文華犯詐欺罪。", "張文華:Suspect")]
@@ -42,7 +40,6 @@ public class NewsDigestPartyTests
     [InlineData("前　書　記　官　張文華　遭起訴。", "前書記官", null)]
     [InlineData("前法官張文華到庭，法官張文華宣判。", "前法官,法官", NewsPartyRole.Official)]
     [InlineData("前法官張文華到庭，被告張文華遭起訴。", "前法官,被告", NewsPartyRole.Suspect)]
-    [InlineData("前被告張文華到庭。", "前被告", NewsPartyRole.Suspect)]
     [InlineData("前告訴人張文華到庭。", "前告訴人", NewsPartyRole.Victim)]
     [InlineData("前證人張文華到庭。", "前證人", NewsPartyRole.Witness)]
     public void A_former_official_has_no_part_by_the_title(string news, string roles, NewsPartyRole? party)

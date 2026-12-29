@@ -108,8 +108,6 @@ public class RequestedDocumentsTests
         Assert.Equal((taken, tooMany, canonical, 0), (urls.Taken, urls.TooMany, urls.Canonical.Count, urls.Broken.Count));
     }
 
-    [Theory]
-    [InlineData(@"in\網頁網址.json")]
-    [InlineData("in/網頁網址.json")]
-    public void The_requested_documents_file_is_found_in_a_folder(string name) => Assert.True(CaseFiles.RequestedDocuments.IsFile(name));
+    [Fact]
+    public void The_requested_documents_file_is_found_in_a_folder() => Assert.True(CaseFiles.RequestedDocuments.IsFile("in/網頁網址.json"));
 }

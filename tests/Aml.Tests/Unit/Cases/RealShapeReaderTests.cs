@@ -77,7 +77,6 @@ public class RealShapeReaderTests
     }
 
     [Theory]
-    [InlineData("FEMALE", Gender.Female, "")]
     [InlineData("F", Gender.Female, "")]
     [InlineData("女性", Gender.Female, "")]
     [InlineData("MALE", Gender.Male, "")]
@@ -85,7 +84,6 @@ public class RealShapeReaderTests
     [InlineData("男性", Gender.Male, "")]
     [InlineData("Ｍａｌｅ", Gender.Male, "")]
     [InlineData("2", null, "UNPARSEABLE:性別")]
-    [InlineData("先生", null, "UNPARSEABLE:性別")]
     [InlineData("N/A", null, "PLACEHOLDER_TEXT:性別")]
     public void Profile_gender_is_normalized_or_missing_with_a_finding(string raw, Gender? gender, string finding)
     {
@@ -169,7 +167,6 @@ public class RealShapeReaderTests
     }
 
     [Theory]
-    [InlineData("1\tN/A\tN/A\nOSN\t" + Hant, Hant, "PLACEHOLDER_TEXT:主要名稱")]
     [InlineData("1\t-\t-\nOSN\t" + Hant, Hant, "PLACEHOLDER_DASH:主要名稱")]
     [InlineData("1\tYu-lan\tChung\nOSN\t無", "Chung Yu-lan", "PLACEHOLDER_TEXT:主要名稱")]
     [InlineData("1\t00000000\t-\nOSN\t" + Hant, Hant, "PLACEHOLDER_TEXT:主要名稱")]

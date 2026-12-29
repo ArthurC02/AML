@@ -21,7 +21,6 @@ internal static class LeaningPair
         _ when input.StartsWith("sole proprietor", StringComparison.Ordinal) => ProprietorPair(input),
         _ when input.StartsWith("row 3", StringComparison.Ordinal) => EmployedPair(input),
         "row 2" => (Person("張文華") with { Identification = Passport }, Listed("張文") with { Identifications = [Passport] }),
-        "row 2, dead before the opening" => (Person("張文華") with { Identification = Passport, AccountOpenedOn = Opened }, Listed("張文") with { Identifications = [Passport], DateOfDeath = Died }),
         "row 2, an unparseable field" => (Person("張文華") with { Identification = Passport }, Listed("張文") with { Identifications = [Passport], Findings = Found.Of("UNPARSEABLE:Place of Birth") }),
         "row 2, scattered birth dates, one agrees" => (Person("張文華", Born) with { Identification = Passport }, Listed("張文", Born, new PartialDate(1955, 1, 1)) with { Identifications = [Passport] }),
         "row 4" => (Person("張文華", new PartialDate(1980)), Listed("張文華", new PartialDate(1980))),

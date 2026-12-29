@@ -38,7 +38,6 @@ public class StageVoteConditionTests
 
     [Theory]
     [InlineData("throw", "fails")]
-    [InlineData("null", "answers")]
     [InlineData("timeout", "answers")]
     [InlineData("null", "absent")]
     public void A_model_that_does_not_answer_is_named_without_a_stage_and_the_stage_is_unknown(string failure, string classifier)

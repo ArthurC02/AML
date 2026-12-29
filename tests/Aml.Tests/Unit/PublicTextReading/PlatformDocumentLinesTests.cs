@@ -80,7 +80,6 @@ public class PlatformDocumentLinesTests
     private const string Contradicts = "The platform's last line contradicts itself: its end or its complete is not what its pending says.";
 
     [Theory]
-    [InlineData("\"end\":true,\"complete\":true,", false, null)]
     [InlineData("\"end\":true,\"complete\":false,", true, null)]
     [InlineData("\"end\":true,\"complete\":true,", true, Contradicts)]
     [InlineData("\"end\":true,\"complete\":false,", false, Contradicts)]

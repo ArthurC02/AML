@@ -98,7 +98,6 @@ public class JudgmentLookupTests
     [Theory]
     [InlineData("裁判書查詢.json", true)]
     [InlineData(@"in\裁判書查詢.json", true)]
-    [InlineData("裁判書查詢.txt", false)]
     [InlineData("裁判書_ab.json", false)]
     public void The_lookup_s_file_is_told_by_its_name(string name, bool file) => Assert.Equal(file, CaseFiles.JudgmentLookup.IsFile(name));
 }

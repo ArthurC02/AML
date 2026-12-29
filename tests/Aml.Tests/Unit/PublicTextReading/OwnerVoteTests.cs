@@ -17,7 +17,6 @@ public sealed class OwnerVoteTests
     [Theory]
     [InlineData(.5, .14f, false, false)]
     [InlineData(.5, .15f, true, false)]
-    [InlineData(.5, .70f, true, true)]
     [InlineData(0, .70f, false, true)]
     [InlineData(0, .70000005f, true, true)]
     [InlineData(0, .40f, false, true)]

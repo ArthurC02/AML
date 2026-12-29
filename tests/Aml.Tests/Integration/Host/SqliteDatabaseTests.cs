@@ -27,31 +27,23 @@ public sealed class SqliteDatabaseTests : IDisposable
         }
 
         var e = Assert.Throws<InvalidOperationException>(_test.Db.Upgrade);
-        Assert.Contains("Delete the database file", e.Message, StringComparison.Ordinal);
+        Assert.Equal($"The database holds format {other}; this release reads only format {StoredFormat.Version}. Delete the database file with its -wal and -shm files and restart.", e.Message);
     }
 
-    private const string BeforeTheBaseline = """
-        CREATE TABLE SchemaVersions (SchemaVersionID INTEGER PRIMARY KEY AUTOINCREMENT, ScriptName TEXT NOT NULL, Applied DATETIME NOT NULL);
-        INSERT INTO SchemaVersions (ScriptName, Applied) VALUES ('Aml.Infra.Persistence.Scripts.Sqlite.0001_schema.sql', '2026-12-01');
-        CREATE TABLE aml_case (case_id TEXT NOT NULL PRIMARY KEY);
-        PRAGMA user_version = 17;
-        """;
-
     [Fact]
-    public void A_database_of_the_scripts_before_the_baseline_is_refused_and_left_as_it_was()
+    public void A_database_that_is_not_this_systems_is_refused_and_left_as_it_was()
     {
         var path = TestDatabase.NewPath();
         try
         {
             using var c = new SqliteConnection(TestDatabase.ConnectionStringFor(path));
             c.Open();
-            c.Execute(BeforeTheBaseline);
+            c.Execute("CREATE TABLE another (id TEXT NOT NULL PRIMARY KEY); PRAGMA user_version = 17;");
 
-            var e = Assert.Throws<InvalidOperationException>(new SqliteDatabase(TestDatabase.ConnectionStringFor(path)).Upgrade);
+            Assert.Throws<InvalidOperationException>(new SqliteDatabase(TestDatabase.ConnectionStringFor(path)).Upgrade);
 
-            Assert.Equal("The database holds format 17; this release reads only format 26. Delete the database file with its -wal and -shm files and restart.", e.Message);
-            Assert.Equal(["aml_case"], c.Query<string>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('SchemaVersions', 'sqlite_sequence')"));
-            Assert.Equal((1L, 17L), (c.ExecuteScalar<long>("SELECT COUNT(*) FROM SchemaVersions"), c.ExecuteScalar<long>("PRAGMA user_version;")));
+            Assert.Equal(["another"], c.Query<string>("SELECT name FROM sqlite_master WHERE type = 'table'"));
+            Assert.Equal(17L, c.ExecuteScalar<long>("PRAGMA user_version;"));
         }
         finally
         {

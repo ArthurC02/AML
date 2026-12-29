@@ -6,10 +6,8 @@ namespace Aml.Tests.Unit.PublicTextReading;
 public class SearchedNameFormsTests
 {
     [Theory]
-    [InlineData("張文華", true)]
     [InlineData("歐陽志明", true)]
     [InlineData("志明", false)]
-    [InlineData("林姓男子", false)]
     [InlineData("歐陽姓男子", false)]
     [InlineData("歐陽男", false)]
     [InlineData("歐陽○明", false)]

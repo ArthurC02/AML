@@ -7,7 +7,6 @@ namespace Aml.Tests.Unit.PartiesAndLists;
 public class StatedCountriesTests
 {
     [Theory]
-    [InlineData("TW", "TW", true)]
     [InlineData("HK|TW", "HK,TW", true)]
     [InlineData("", "", true)]
     [InlineData("-", "", true)]

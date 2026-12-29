@@ -21,7 +21,4 @@ public static class CombinationMatrix
         (ConditionStatus.Unknown, IdentityDecision.NoMatch, ScreeningAssessment.NoHit),
         (ConditionStatus.Unknown, IdentityDecision.Match, ScreeningAssessment.Review),
     ];
-
-    public static TheoryData<ConditionStatus, IdentityDecision, ScreeningAssessment> Cells =>
-        new(Table.Select(c => new TheoryDataRow<ConditionStatus, IdentityDecision, ScreeningAssessment>(c.Condition, c.Identity, c.Pair)));
 }

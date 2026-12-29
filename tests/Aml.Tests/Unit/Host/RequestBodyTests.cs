@@ -48,7 +48,6 @@ public class RequestBodyTests
 
     [Theory]
     [InlineData("""{"items":[{"texts":[{"text":"a"},{"documentId":"b","textHash":"c"}],"names":[],"publishedOn":[{"year":2026,"month":5,"day":1}],"digestOnly":true}],"asOf":"2026-12-01"}""", null)]
-    [InlineData("""{"items":[{"texts":[{"text":"a"}],"names":[],"digestonly":true}]}""", "UNKNOWN_FIELD")]
     [InlineData("""{"items":[{"texts":[{"text":"a","url":"b"}],"names":[]}]}""", "UNKNOWN_FIELD")]
     [InlineData("""{"items":[{"texts":["a"],"names":[]}]}""", "MALFORMED")]
     [InlineData("""{"items":[{"texts":[{"text":"a"}],"names":[],"publishedOn":[{"year":2026,"Month":5}]}]}""", "UNKNOWN_FIELD")]

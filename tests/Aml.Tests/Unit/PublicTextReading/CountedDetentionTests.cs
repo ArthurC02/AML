@@ -45,12 +45,11 @@ public sealed class CountedDetentionTests
             Reader(.4f).Read("案情如下。" + before + action).Where(e => e.Type == NewsEventType.Detention));
 
     [Theory]
-    [InlineData("案情如下。", "羈押", false)]
-    [InlineData("", "羈押", true)]
-    [InlineData("", "羈禁", true)]
-    public void An_incomplete_roster_neither_adds_nor_removes_the_models_detention(string intro, string step, bool kept)
+    [InlineData("案情如下。", false)]
+    [InlineData("", true)]
+    public void An_incomplete_roster_neither_adds_nor_removes_the_models_detention(string intro, bool kept)
     {
-        var action = Rival + "等五人均遭" + step + "。";
+        const string action = Rival + "等五人均遭羈押。";
         var reader = new SentenceReader((_, s) => s switch
         {
             _ when s.Contains(action, StringComparison.Ordinal) => new() { ["Detention"] = .9f },

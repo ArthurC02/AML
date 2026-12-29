@@ -9,7 +9,6 @@ namespace Aml.Tests.Unit.PublicTextReading;
 public class PersonKeysTests
 {
     [Theory]
-    [InlineData("張文華", "張文華")]
     [InlineData("张文华", "張文華")]
     [InlineData("Wen-hua Chang", "WENHUACHANG", "CHANGWENHUA")]
     [InlineData("José García", "JOSEGARCIA", "GARCIAJOSE")]

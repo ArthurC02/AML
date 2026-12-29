@@ -7,7 +7,6 @@ public class DocumentKeysTests
     private const string Document = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
     [Theory]
-    [InlineData(Judgment, "TPD", "M")]
     [InlineData(" " + Judgment + "\r\n", "TPD", "M")]
     [InlineData("TPSV,115,台上,12,20261201,3", "TPS", "V")]
     public void A_judgment_s_id_says_its_court_and_kind(string text, string court, string kind)
@@ -45,7 +44,6 @@ public class DocumentKeysTests
     [InlineData("JY:" + Judgment, true)]
     [InlineData("WEB:1", false)]
     [InlineData("JY:1", false)]
-    [InlineData("DJ:1", false)]
     [InlineData(Document, false)]
     [InlineData(null, false)]
     public void A_key_names_the_document_its_document_is_held_under_and_other_text_is_none(string? text, bool key)

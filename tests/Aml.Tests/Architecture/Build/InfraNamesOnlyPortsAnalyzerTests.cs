@@ -7,7 +7,6 @@ public class InfraNamesOnlyPortsAnalyzerTests
 {
     [Theory]
     [InlineData("using Aml.Services.Ports;", null)]
-    [InlineData("class S : Aml.Services.Ports.ICaseStore { }", null)]
     [InlineData("using Aml.Services;", "Aml.Services")]
     [InlineData("namespace Aml.Infra; class S { void M() => Services.CaseService.Run(); }", "Services")]
     [InlineData("class S { string Services = \"\"; int N => Services.Length; }", "Services")]

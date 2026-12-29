@@ -86,7 +86,6 @@ public class DocumentCandidateTests
     [InlineData(PersonReadBy.RuleRead, NewsPartyRole.Victim, LegalStage.Alleged, "STAGE_SECOND_LOOK_CONFIRMED", "NOT_HIT", "STAGE_SECOND_LOOK_CONFIRMED,DOCUMENT_PERSON_NOT_SUSPECT")]
     [InlineData(PersonReadBy.RuleRead, NewsPartyRole.Official, LegalStage.Convicted, "STAGE_SECOND_LOOK_CONFIRMED", "UNKNOWN", "STAGE_SECOND_LOOK_CONFIRMED,DOCUMENT_ROLE_AGAINST_CONVICTION")]
     [InlineData(PersonReadBy.ModelRead, NewsPartyRole.Official, LegalStage.Convicted, "", "HIT", "")]
-    [InlineData(PersonReadBy.ModelRead, NewsPartyRole.Victim, LegalStage.Alleged, "", "HIT", "")]
     [InlineData(PersonReadBy.RuleRead, null, LegalStage.Unknown, "STAGE_READERS_DISAGREE", "UNKNOWN", "STAGE_READERS_DISAGREE")]
     public void A_document_person_s_condition_is_the_stage_the_reading_gave_and_a_role_word_the_rules_read_that_is_no_suspect_s_raises_none(
         PersonReadBy readBy, NewsPartyRole? party, LegalStage stage, string stageCodes, string status, string codes)

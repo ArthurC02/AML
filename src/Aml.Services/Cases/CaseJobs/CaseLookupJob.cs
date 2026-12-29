@@ -1,10 +1,7 @@
-using System.Text.Json;
 using Aml.Contracts.Cases;
-using Aml.Contracts.Json;
 using Aml.Core.Cases;
 using Aml.Core.Cases.JudgmentLookups;
 using Aml.Core.Cases.State;
-using Aml.Core.PublicTextReading.Lookups;
 using Aml.Core.PublicTextReading.Documents;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Ids;
@@ -36,8 +33,7 @@ public sealed class CaseLookupJob(IJudgmentLookupStore store, IPublicDocuments d
     public async Task<JudgmentLookupRun> QueueAsync(LookupId lookupId, CaseRecord basis, CancellationToken ct)
     {
         if (await store.GetAsync(lookupId, ct).ConfigureAwait(false) is { } queued) return queued;
-        var job = new NewJob(new JobId(Guid.CreateVersion7().ToString()), JobType, new IdempotencyKey($"{JobType}:{lookupId}"),
-            JsonSerializer.Serialize(new LookupJob(lookupId), AmlJson.Options), basis.CaseId);
+        var job = NewJob.Of(JobType, new LookupJob(lookupId), lookupId.ToString()) with { CaseId = basis.CaseId };
         var run = new JudgmentLookupRun(lookupId, basis.CaseId, LookupRunStatus.Queued, null, job.JobId, clock.GetUtcNow(), basis.CurrentRevision);
         await store.QueueAsync(run, job, ct).ConfigureAwait(false);
         return run;
@@ -99,11 +95,8 @@ public sealed class CaseLookupJob(IJudgmentLookupStore store, IPublicDocuments d
                 await ReadAsync([], held, ct).ConfigureAwait(false));
         var found = await judgments.FindAsync(query.Person, heldIds, options.MaxJudgments, ct).ConfigureAwait(false);
         var read = await ReadAsync([.. found.Judgments.Select(DocumentKeys.IdOf)], held, ct).ConfigureAwait(false);
-        List<LookedUpJudgment> looked = [.. found.Judgments.Select(id => (Id: id, Page: DocumentKeys.IdOf(id)))
-            .Select(j => new LookedUpJudgment(j.Id, j.Page, read.TryGetValue(j.Page, out var file) ? file is not null : held.Contains(j.Page)))];
-        var notChecked = looked.Exists(j => read.GetValueOrDefault(j.DocumentId) is null) ? found.Incomplete.Append(LookupIncompleteness.DocumentNotRead) : found.Incomplete;
-        var lookup = JudgmentLookup.Of(lookupId, query.EveryNameSent ? null : JudgmentLookupGap.NameNotSent, notChecked);
-        return (lookup with { Coverage = found.Coverage, LeftOut = found.LeftOut, Judgments = looked }, read);
+        var lookup = new JudgmentsRead(found.Judgments, read, held).Lookup(lookupId, query.EveryNameSent ? null : JudgmentLookupGap.NameNotSent, found.Incomplete);
+        return (lookup with { Coverage = found.Coverage, LeftOut = found.LeftOut }, read);
     }
 
     private async Task<Dictionary<DocumentId, string?>> ReadAsync(HashSet<DocumentId> found, IEnumerable<DocumentId> held, CancellationToken ct)

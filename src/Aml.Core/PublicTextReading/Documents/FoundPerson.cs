@@ -2,7 +2,6 @@ using Aml.Core.PublicTextReading.Ages;
 using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.Stages.Rules;
-using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Ids;
 
@@ -20,20 +19,9 @@ public sealed record FoundPerson(string Name, IReadOnlyList<DocumentMention> Spa
         return new DocumentPerson(key, Name, forms, Roles, Party, Spans,
             [.. Identifiers.Select(id => new DocumentIdentifier(id.Kind, id.Text, id.Number, Locate(text, id.Text)))],
             StatedAges.FindStatedAge(text, forms),
-            [.. Stated(NewsIdentifierKind.BirthDate).Select(NewsBirthDates.Parse).OfType<PartialDate>().Distinct()],
-            StatedGender(), stage, basis, Events, ReadBy);
+            [.. Identifiers.Where(i => i.Kind == NewsIdentifierKind.BirthDate).Select(i => NewsBirthDates.Parse(i.Text ?? "")).OfType<PartialDate>().Distinct()],
+            NewsGenders.OnlyStated(Identifiers), stage, basis, Events, ReadBy);
     }
-
-    private Gender? StatedGender() =>
-        Stated(NewsIdentifierKind.Gender).Select(t => t[0]).Where(c => c is IdentifierWords.Male or IdentifierWords.Female).Distinct().ToList() switch
-        {
-            [IdentifierWords.Male] => Gender.Male,
-            [IdentifierWords.Female] => Gender.Female,
-            _ => null,
-        };
-
-    private IEnumerable<string> Stated(NewsIdentifierKind kind) =>
-        Identifiers.Where(i => i.Kind == kind && !string.IsNullOrEmpty(i.Text)).Select(i => i.Text!);
 
     private int? Locate(string text, string? value) => string.IsNullOrEmpty(value) ? null : NearestOccurrence(text, value);
 

@@ -62,6 +62,6 @@ internal static partial class SubjectFields
     {
         var (written, issued) = (field("證件種類").Value, field("發照地").ReadIssuingCountry());
         var type = ScreenedSubject.IsRegistrationNumber(partyType, written) ? ExportField.RegistrationNumberType : IdentificationLabels.PersonType(written, issued.Code) ?? written;
-        return field("證件號碼").ReadIdentification(type, issued, written);
+        return field(FieldLabels.IdentificationNumber).ReadIdentification(type, issued, written);
     }
 }

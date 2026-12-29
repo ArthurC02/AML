@@ -72,7 +72,7 @@ public sealed class CaseReading(INewsStageReadings readings, IdentityRules rules
         if (!readings.ReadsDigests)
         {
             var started = facts?.Started() ?? 0;
-            var (analysed, digests) = await DigestsBeside.ReadAsync(async () => Analysed(await MadeAsync(CaseAnalyzer.StageReadingRequests(input), asOf, ifNotRead: null, ct).ConfigureAwait(false)),
+            var (analysed, digests) = await DigestedBesideAsync(async () => Analysed(await MadeAsync(CaseAnalyzer.StageReadingRequests(input), asOf, ifNotRead: null, ct).ConfigureAwait(false)),
                 stop => CaseNews.Digests(input, CaseAnalyzer.AlertProfiles(input), CaseNews.ReadBy(newsModel is null ? null : new NewsModelMemo(newsModel, [], stop), asOf)), ct).ConfigureAwait(false);
             return (analysed, facts is null ? digests : CaseNews.WithFacts(digests, await facts.ReadAsync(analysed.Articles(digests), started, ct).ConfigureAwait(false)));
         }
@@ -85,6 +85,24 @@ public sealed class CaseReading(INewsStageReadings readings, IdentityRules rules
             var analysis = CaseAnalyzer.Analyze(input, asOf, stages, rules);
             return write.IfStageAnswerMissing || !analysis.StageAnswerMissing()
                 ? new(input, analysis, asOf, rules, new(KnownHere: !readings.ReadsDigests, newsModel?.Version)) : throw new StageAnswerMissingException();
+        }
+    }
+
+    private static async Task<(AnalysedCase Analysed, IReadOnlyList<IReadOnlyList<NewsDigest>> Digests)> DigestedBesideAsync(Func<Task<AnalysedCase>> analyse,
+        Func<CancellationToken, IReadOnlyList<IReadOnlyList<NewsDigest>>> digest, CancellationToken ct)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var analysing = analyse();
+        var digesting = Task.Run(() => digest(stop.Token), CancellationToken.None);
+        try
+        {
+            return (await analysing.ConfigureAwait(false), await digesting.ConfigureAwait(false));
+        }
+        catch
+        {
+            await stop.CancelAsync().ConfigureAwait(false);
+            await ((Task)digesting).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            throw;
         }
     }
 

@@ -1,5 +1,3 @@
-using System.Text.Json;
-using Aml.Contracts.Json;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel;
@@ -26,8 +24,7 @@ public sealed class SearchService(ISearchStore store, SearchOptions options, Sou
     public async Task<SearchRun> QueueAsync(SearchId searchId, CaseId caseId, CancellationToken ct)
     {
         if (await store.GetAsync(searchId, ct).ConfigureAwait(false) is { } queued) return queued;
-        var job = new NewJob(new JobId(Guid.CreateVersion7().ToString()), JobTypes.SearchWeb, new IdempotencyKey($"{JobTypes.SearchWeb}:{searchId}"),
-            JsonSerializer.Serialize(new SearchJob(searchId), AmlJson.Options), caseId);
+        var job = NewJob.Of(JobTypes.SearchWeb, new SearchJob(searchId), searchId.ToString()) with { CaseId = caseId };
         var run = new SearchRun(searchId, caseId, SearchRunStatus.Queued, null, job.JobId, clock.GetUtcNow());
         await store.QueueAsync(run, job, ct).ConfigureAwait(false);
         Observe(run);

@@ -13,9 +13,9 @@ internal sealed class ProfileDateReader(ProfileTables tables)
 
     internal List<PartialDate> DatesOfBirth()
     {
-        var births = Read("Date of Birth", out var unparseable);
+        var births = Read(FieldLabels.ProfileBirthDate, out var unparseable);
         if (births.Count > 1) tables.Findings.Add(Finding.ProfileMultipleDob);
-        if (unparseable) tables.Findings.Add(Finding.Of(Unparseable, "Date of Birth"));
+        if (unparseable) tables.Findings.Add(Finding.Of(Unparseable, FieldLabels.ProfileBirthDate));
         return births;
     }
 

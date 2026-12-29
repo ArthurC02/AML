@@ -30,7 +30,7 @@ internal readonly record struct ExportField(string Name, string? Raw, List<Findi
 
     private (IReadOnlyList<CountryCode> Codes, bool Ambiguous) ReadCountryCell(bool single, bool strict)
     {
-        var (codes, ambiguous) = SourceValues.CountryValues(Raw, strict);
+        var (codes, ambiguous) = Countries.CountryValues(Raw, strict);
         ambiguous |= single && codes.Count > 1;
         if (ambiguous) Find(Ambiguous);
         else if (codes.Count == 0 && Value is not null) Find(PlaceholderText);

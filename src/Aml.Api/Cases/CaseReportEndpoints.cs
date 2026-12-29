@@ -67,16 +67,16 @@ internal static partial class CaseReportEndpoints
                 return ProblemResponses.Invalid($"Unknown format '{format}'.", $"Send format={string.Join(" or format=", sinks.Keys)}.", new { parameter = "format" });
             using var activity = AmlTelemetry.Source.StartActivity("BuildCaseReport");
             var started = Stopwatch.GetTimestamp();
-            if (await storedCases.GetDetailAsync(caseId, ct) is not { Case: var caseRecord, Progress: var progress } || (revision ?? caseRecord.EffectiveRevision) is not { } rev
-                || await store.GetAnalysisAsync(caseRecord.CaseId, rev, ct) is not { } analysis)
+            if (await storedCases.GetDetailAsync(caseId, ct) is not { } detail
+                || (revision is { } asked ? await store.GetAnalysisAsync(caseId, asked, ct) : detail.Effective) is not { } analysis)
                 return TypedResults.NotFound();
-            activity?.SetTag("aml.case_id", caseRecord.CaseId.ToString());
+            activity?.SetTag("aml.case_id", caseId.ToString());
             using var bytes = new MemoryStream();
-            sink.Emit(CaseReport.Of(caseRecord, analysis, progress), bytes);
-            ReportIssued(caseId.Value, rev);
+            sink.Emit(CaseReport.Of(detail.Case, analysis, detail.Progress), bytes);
+            ReportIssued(caseId.Value, analysis.Revision);
             Measure(started, bytes.Length);
-            activity?.SetTag("aml.revision", rev);
-            return TypedResults.File(bytes.ToArray(), sink.Format.MediaType, $"case-{caseId}-revision-{rev}.{sink.Format.Extension}");
+            activity?.SetTag("aml.revision", analysis.Revision);
+            return TypedResults.File(bytes.ToArray(), sink.Format.MediaType, $"case-{caseId}-revision-{analysis.Revision}.{sink.Format.Extension}");
         }
 
         private static void Measure(long started, long size)

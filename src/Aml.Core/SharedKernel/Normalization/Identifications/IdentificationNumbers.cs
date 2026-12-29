@@ -8,8 +8,6 @@ public static partial class IdentificationNumbers
 {
     internal const int MinComparableLength = 4;
 
-    private static readonly int[] BusinessNumberWeights = [1, 2, 1, 2, 1, 2, 4, 1];
-
     public static string? ComparableKey(string? n, string? type = null) =>
         SourceValues.NullIfPlaceholder(n) is { } written ? ComparableKey(TextFolding.HalfWidthAscii(written), IdentificationType.Of(type)) : null;
 
@@ -31,11 +29,6 @@ public static partial class IdentificationNumbers
         && (!type.IsNationalId || TaiwanNationalId.Read(key) is not null)
         && (!type.IsResidentCertificate || TaiwanResidentCertificate.IsNumber(key))
         && (!type.IsRegistration || key.Any(char.IsAsciiDigit));
-
-    public static bool IsValidBusinessNumber(string key) =>
-        key.Length == BusinessNumberWeights.Length && key.All(char.IsAsciiDigit)
-        && key.Select((c, i) => (c - '0') * BusinessNumberWeights[i]).Sum(product => product / 10 + product % 10) is var total
-        && (total % 5 == 0 || key[6] == '7' && (total + 1) % 5 == 0);
 
     internal static bool IsPlaceholderNumber(string key)
     {

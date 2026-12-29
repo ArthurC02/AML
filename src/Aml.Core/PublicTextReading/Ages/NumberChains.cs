@@ -101,7 +101,7 @@ internal sealed partial class NumberChains
     private static IEnumerable<NumberToken> Numbers(string sentence, Match run, bool[] inMention)
     {
         if (!char.IsAsciiDigit(run.Value[0]))
-            return IsOrdinal(sentence, run, inMention) ? [] : [NumberOrDuration(sentence, new(NumberKind.Number, run.Index, run.Index + run.Length, Age(run.Value)))];
+            return IsOrdinal(sentence, run, inMention) ? [] : [NumberOrDuration(sentence, new(NumberKind.Number, run.Index, run.Index + run.Length, StatedAgeForms.Plausible(run.Value)))];
         var groups = DigitGroup().Matches(run.Value);
         return groups.Any(g => IsYear(sentence, run.Index + g.Index, g.Value))
             ? groups.Select(g => Digits(sentence, run.Index + g.Index, g.Value)) : [Digits(sentence, run.Index, run.Value)];
@@ -116,7 +116,7 @@ internal sealed partial class NumberChains
         var number = new NumberToken(NumberKind.Number, at, at + digits.Length, null);
         if (TextCharacters.TouchesDecimalDigit(sentence, at, digits.Length)) return NumberOrDuration(sentence, number);
         if (IsYear(sentence, at, digits)) return number with { Kind = NumberKind.Year };
-        return NumberOrDuration(sentence, number with { Age = Age(digits.Split(DecimalPoints.ToCharArray())[0]) });
+        return NumberOrDuration(sentence, number with { Age = StatedAgeForms.Plausible(digits.Split(DecimalPoints.ToCharArray())[0]) });
     }
 
     private static bool IsOrdinal(string sentence, Match run, bool[] inMention) =>
@@ -126,8 +126,6 @@ internal sealed partial class NumberChains
 
     private static bool IsAfter(ReadOnlySpan<char> before, string word, bool[] inMention) =>
         before.EndsWith(word, StringComparison.Ordinal) && !inMention.AsSpan(before.Length - word.Length, word.Length).Contains(true);
-
-    private static int? Age(string number) => StatedAgeForms.Plausible(number);
 
     private static NumberToken NumberOrDuration(string sentence, NumberToken number) =>
         DurationUnit().IsMatch(sentence, number.End) ? number with { Kind = NumberKind.Duration, Age = null } : number;

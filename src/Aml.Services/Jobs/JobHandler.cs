@@ -30,7 +30,7 @@ public abstract record JobOutcome
 
     public sealed record Done(int? Revision = null) : JobOutcome;
 
-    public sealed record DoneWithItsRevision(int Revision) : JobOutcome;
+    public sealed record DoneWithItsRevision : JobOutcome;
 
     public sealed record DeadLetter(string Code) : JobOutcome;
 

@@ -60,7 +60,7 @@ public sealed class CaseDocumentsService(ICaseStore cases, CaseDocumentReanalysi
         var asked = await cases.GetAnalysisAsync(job.CaseId, job.Revision, ct).ConfigureAwait(false);
         var pending = RequestedDocuments.Pending(CaseFiles.RequestedDocuments.In(basis.Files));
         var over = clock.GetUtcNow() >= (pending.Max(p => p.AskedAt) ?? asked!.CreatedAt) + options.MaxWait;
-        var write = RevisionWrite.Of(attempt) with { IfStageAnswerMissing = over || attempt.LastAttempt, IfNewsNotRead = over ? UnreadNews.WaitOver : null };
+        var write = new RevisionWrite(attempt.BeforeWrite, IfStageAnswerMissing: over || attempt.LastAttempt) { IfNewsNotRead = over ? UnreadNews.WaitOver : null };
         return new JobOutcome.Done(await WriteAsync(basis, pending, write, ct).ConfigureAwait(false));
     }
 

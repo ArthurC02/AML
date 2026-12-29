@@ -50,10 +50,10 @@ internal static class OverallWords
 
     public static string ToldByMoreThanOne(IEnumerable<SharedEvent> events) => $"不同來源所載視為同一事件：{string.Join("；", events.Select(Told))}。";
 
-    private static string Told(SharedEvent told) =>
-        $"{told.Party} {(told.Date is { } date ? $"{date} " : "")}{(told.Certainty == NewsCertainty.Requested ? CodeCatalog.Table.Name(told.Certainty) : "")}{CodeCatalog.Table.Name(told.Type)}"
-        + $"{InBrackets(told.Reprinted ? "原句相同，應為轉載" : "當事人、日期與同句罪名類別相同")}"
-        + $"{(told.Charges.Count == 0 ? "" : $"，同句罪名：{Join(told.Charges.Select(charge => CodeCatalog.Table.Find(charge)?.Name ?? charge))}")}，見於{Join(told.Reports.Select(report => $"{PageName}{Number(report.AlertNumber)}[{report.SourceRef}]"))}";
+    private static string Told(SharedEvent shared) =>
+        $"{shared.Actor} {(shared.Date is { } date ? $"{date} " : "")}{(shared.Certainty == NewsCertainty.Requested ? CodeCatalog.Table.Name(shared.Certainty) : "")}{CodeCatalog.Table.Name(shared.Type)}"
+        + $"{InBrackets(shared.Reprinted ? "原句相同，應為轉載" : "當事人、日期與同句罪名類別相同")}"
+        + $"{(shared.Offences.Count == 0 ? "" : $"，同句罪名：{Join(shared.Offences.Select(offence => CodeCatalog.Table.Find(offence)?.Name ?? offence))}")}，見於{Join(shared.Reports.Select(report => $"{PageName}{Number(report.AlertNumber)}[{report.SourceRef}]"))}";
 
     public static string NoListRecord(string pages) => $"{pages} 不是名單記錄，沒有本行名單資料";
 

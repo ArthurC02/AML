@@ -1,6 +1,6 @@
 namespace Aml.Core.SharedKernel.Normalization;
 
-internal static class FieldLabels
+public static class FieldLabels
 {
     public const string Gender = "性別";
 

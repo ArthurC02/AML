@@ -4,7 +4,7 @@ using Aml.Core.SharedKernel.Normalization.Addresses;
 
 namespace Aml.Tests.Unit.SharedKernel;
 
-[Unit(typeof(ChineseNumerals), typeof(SourceValues), typeof(TaiwanAddresses))]
+[Unit(typeof(ChineseNumerals), typeof(SourceValues), typeof(Countries), typeof(TaiwanAddresses))]
 public class ExtractionRuleTests
 {
     [Theory]
@@ -68,7 +68,7 @@ public class ExtractionRuleTests
     [InlineData("Korea", "", true)]
     public void Country_cells_keep_only_resolved_values(string raw, string expected, bool ambiguous)
     {
-        var (codes, unclear) = SourceValues.CountryValues(raw);
+        var (codes, unclear) = Countries.CountryValues(raw);
         Assert.Equal((expected, ambiguous), (string.Join("|", codes), unclear));
     }
 

@@ -45,7 +45,7 @@ internal static partial class OpenData
         if (profile.Names.Count > 0) people.Add(new(profile, Value(entry, "lastName")));
     }
 
-    internal static string? OneCountry(string raw) => SourceValues.CountryValues(raw) is ([var code], false) ? code.Alpha2 : null;
+    internal static string? OneCountry(string raw) => Countries.CountryValues(raw) is ([var code], false) ? code.Alpha2 : null;
 
     private static PartialDate? Birth(string value)
     {

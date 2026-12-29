@@ -28,7 +28,7 @@ public sealed class SharedEventTests
     }
 
     private static string? Shared(CaseInput input) => Explained(input).SharedEvents is not { } events ? null
-        : string.Join(" + ", events.Select(e => $"{e.Type} {e.Party} {e.Date} {string.Join(',', e.Charges)}: {string.Join(' ', e.Reports.Select(r => $"{r.AlertNumber}[{r.SourceRef}]{r.SourceId}"))}"));
+        : string.Join(" + ", events.Select(e => $"{e.Type} {e.Actor} {e.Date} {string.Join(',', e.Offences)}: {string.Join(' ', e.Reports.Select(r => $"{r.AlertNumber}[{r.SourceRef}]{r.SourceId}"))}"));
 
     [Theory]
     [InlineData("told in other words", "臺北地檢署於2026年3月5日依加重詐欺罪嫌起訴張文華。", true)]

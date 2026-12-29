@@ -87,7 +87,7 @@ public sealed class ProfileExportReader : IProfileExports
         return profile with
         {
             AddressLines = addresses.Select(r => string.Join(", ", r[1..^1].Where(x => SourceValues.NullIfPlaceholder(x) is not null))).ToList(),
-            Citizenship = countries.OfKind("Citizenship", strict: true),
+            Citizenship = countries.OfKind(FieldLabels.Citizenship, strict: true),
             AddressCountries = addresses.Select(r => new ExportField("地址", r[^1], tables.Findings).ReadCountry()?.Alpha2).OfType<string>().ToList(),
             AllegationCountries = countries.OfKind("Country of Reported Allegation"),
         };
@@ -95,8 +95,8 @@ public sealed class ProfileExportReader : IProfileExports
 
     private static SourceProfile WithSingleFields(SourceProfile profile, Dictionary<string, string> scalars, List<Finding> findings)
     {
-        var gender = new ExportField("性別", scalars.GetValueOrDefault("性別"), findings).ReadGender();
-        if (scalars.TryGetValue("性別", out var genderCell)) findings.AddRange(ExportCells.MissingFieldFindings([("性別", true, genderCell)]));
+        var gender = new ExportField(FieldLabels.Gender, scalars.GetValueOrDefault(FieldLabels.Gender), findings).ReadGender();
+        if (scalars.TryGetValue(FieldLabels.Gender, out var genderCell)) findings.AddRange(ExportCells.MissingFieldFindings([(FieldLabels.Gender, true, genderCell)]));
         return profile with
         {
             Gender = gender,

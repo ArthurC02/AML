@@ -18,7 +18,7 @@ internal static partial class RelatedPartyReader
     private const string ReferenceKey = "參考號碼";
     private const string RelatedPartyNotFound = "RELATED_PARTY_NOT_FOUND";
 
-    private static readonly string[] RelatedPartyFields = ["姓名/名稱", "性別", "出生日期", "國籍", "證件號碼"];
+    private static readonly string[] RelatedPartyFields = ["姓名/名稱", FieldLabels.Gender, FieldLabels.SubjectBirthDate, FieldLabels.Nationality, FieldLabels.IdentificationNumber];
     private static readonly string[] OptionalRelatedPartyFields = ["證件種類", "發照地"];
 
     internal static List<Relative> RelatedPeople(string[] lines)
@@ -67,12 +67,12 @@ internal static partial class RelatedPartyReader
         var addresses = fields.Where(f => f.Value is not null && AddressKey().IsMatch(f.Key))
             .Select(f => (Role: AddressKey().Match(f.Key).Groups[1].Value, Raw: f.Value!))
             .Select(a => MakeAddress(a.Role, a.Raw, Field(a.Role + CountryHeadingSuffix))).ToList();
-        var dob = Date(Field("出生日期"));
+        var dob = Date(Field(FieldLabels.SubjectBirthDate));
         var partyType = Field("類型").Value;
 
         return new ScreenedSubject(
             SubjectRole.RelatedParty, relationship, new[] { Name(Field("姓名/名稱")) }.OfType<string>().ToList(),
-            Field("性別").ReadGender(), dob, Field("國籍").ReadCountries(strict: true),
+            Field(FieldLabels.Gender).ReadGender(), dob, Field(FieldLabels.Nationality).ReadCountries(strict: true),
             Identification(Field, partyType),
             referenceNumber, null, null, Dedupe(addresses, out var dup), AddressFindings(addresses, dup, findings), PartyType: partyType);
     }

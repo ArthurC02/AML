@@ -1,6 +1,7 @@
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Conditions;
+using Aml.Core.Cases.Explanation;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Codes;
@@ -19,8 +20,18 @@ internal static class CandidateWords
     public const string ComparedTitle = "D｜欄位比對 P23–P31";
     public const string JudgedTitle = "E｜名單判斷 P32–P36";
 
-    public static readonly IReadOnlyList<string> Fields =
-        ["中文姓名", "英文姓名（含拼音／順序）", "國籍／所在地國家", "年齡", "性別", "證件號碼／統編", "地址", "職業或任職機構", "其他可識別身分資訊"];
+    public static readonly IReadOnlyDictionary<string, string> WorkbookItems = new Dictionary<string, string>
+    {
+        [ComparisonWords.ChineseName] = "中文姓名",
+        [ComparisonWords.EnglishName] = "英文姓名（含拼音／順序）",
+        [ComparisonWords.Country] = "國籍／所在地國家",
+        [ComparisonWords.Age] = "年齡",
+        [ComparisonWords.Gender] = "性別",
+        [ComparisonWords.Identifier] = "證件號碼／統編",
+        [ComparisonWords.Address] = "地址",
+        [ComparisonWords.Occupation] = "職業或任職機構",
+        [ComparisonWords.Other] = "其他可識別身分資訊",
+    };
 
     public static readonly IReadOnlyList<string> Questions = ["逐筆判定", "使用哪些內部資料", "使用哪些外部資料", "如何評估一致及差異資訊", "如何形成最終建議"];
 

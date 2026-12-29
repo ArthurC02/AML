@@ -12,6 +12,17 @@ public sealed record LookedUpJudgment(
     [property: Description("裁判書在公開資料平台的文件編號")] DocumentId DocumentId,
     [property: Description("true：已固定為案件輸入（裁判書_<documentId>.json）並比對；false：目前沒有讀取結果，未比對")] bool Pinned);
 
+public sealed record JudgmentsRead(IReadOnlyList<JudgmentId> Found, IReadOnlyDictionary<DocumentId, string?> Read, IReadOnlySet<DocumentId> Held)
+{
+    public JudgmentLookup Lookup(LookupId lookupId, JudgmentLookupGap? notAsked, IEnumerable<LookupIncompleteness> notChecked)
+    {
+        List<LookedUpJudgment> judgments = [.. Found.Select(id => (Id: id, Page: DocumentKeys.IdOf(id)))
+            .Select(j => new LookedUpJudgment(j.Id, j.Page, Read.TryGetValue(j.Page, out var file) ? file is not null : Held.Contains(j.Page)))];
+        var notRead = judgments.Exists(j => Read.GetValueOrDefault(j.DocumentId) is null);
+        return JudgmentLookup.Of(lookupId, notAsked, notRead ? notChecked.Append(LookupIncompleteness.DocumentNotRead) : notChecked) with { Judgments = judgments };
+    }
+}
+
 public sealed record JudgmentLookup(
     [property: Description("查詢編號")] LookupId LookupId,
     [property: Description("true：沒有任何缺漏原因；false 時不得視為查無裁判書")] bool Complete,

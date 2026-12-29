@@ -1,3 +1,5 @@
+using System.Text.Json;
+using Aml.Contracts.Json;
 using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Services.Ports;
@@ -17,7 +19,14 @@ public sealed record JobFailure(string ErrorCode, bool DeadLetter, DateTimeOffse
 
 public sealed record JobLimits(int MaxReleases, int MaxAttempts);
 
-public sealed record NewJob(JobId JobId, string JobType, IdempotencyKey IdempotencyKey, string Payload, CaseId? CaseId = null);
+public sealed record NewJob(JobId JobId, string JobType, IdempotencyKey IdempotencyKey, string Payload, CaseId? CaseId = null)
+{
+    public static NewJob Of<T>(string jobType, T payload, string? about = null)
+    {
+        var jobId = new JobId(Guid.CreateVersion7().ToString());
+        return new(jobId, jobType, new IdempotencyKey($"{jobType}:{about ?? jobId.ToString()}"), JsonSerializer.Serialize(payload, AmlJson.Options));
+    }
+}
 
 public sealed record PageAsked(int Size, (DateTimeOffset At, string Id)? After = null);
 

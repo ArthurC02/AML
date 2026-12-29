@@ -36,7 +36,7 @@ internal static class EntityWorld
     {
         string value;
         do { value = rng.Next(10_000_000, 100_000_000).ToString(CultureInfo.InvariantCulture); }
-        while (IdentificationNumbers.IsValidBusinessNumber(value) != valid || value == other || IdentificationNumbers.ComparableKey(value) is null);
+        while (RegistrationNumbers.IsValid(value, CountryCode.Taiwan) != valid || value == other || IdentificationNumbers.ComparableKey(value) is null);
         return value;
     }
 

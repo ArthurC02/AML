@@ -6564,8 +6564,8 @@
         "required": [
           "type",
           "certainty",
-          "party",
-          "charges",
+          "actor",
+          "offences",
           "reports"
         ],
         "type": "object",
@@ -6578,7 +6578,7 @@
             "description": "STATED：報導陳述；REQUESTED：僅聲請、非裁定",
             "$ref": "#/components/schemas/NewsCertainty"
           },
-          "party": {
+          "actor": {
             "type": "string",
             "description": "當事人，照第一個來源所寫"
           },
@@ -6593,7 +6593,7 @@
               }
             ]
           },
-          "charges": {
+          "offences": {
             "type": "array",
             "items": {
               "type": "string"

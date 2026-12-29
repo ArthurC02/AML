@@ -62,10 +62,10 @@ public static class NewsStatedCheck
     private static ComparisonStatus StatusAt(DatePrecision precision) => precision == DatePrecision.Day ? ComparisonStatus.Exact : ComparisonStatus.Partial;
 
     private static IReadOnlyList<string> SourcesStating(IReadOnlyList<ReadItem> news, Func<PartialDate, bool> test) =>
-        [.. news.Where(n => Values([n], NewsIdentifierKind.BirthDate).Select(NewsBirthDates.Parse).OfType<PartialDate>().Any(test)).Select(n => n.SourceId).Distinct(StringComparer.Ordinal)];
+        [.. news.Where(n => BirthDateTexts([n]).Select(NewsBirthDates.Parse).OfType<PartialDate>().Any(test)).Select(n => n.SourceId).Distinct(StringComparer.Ordinal)];
 
     internal static List<PartialDate> StatedBirthDates(IReadOnlyList<ReadItem> news) =>
-        MostPrecise(Values(news, NewsIdentifierKind.BirthDate));
+        MostPrecise(BirthDateTexts(news));
 
     internal static List<PartialDate> FullFormBirthDates(IReadOnlyList<ReadItem> news, DateOnly asOf) =>
         MostPrecise(news.SelectMany(n => n.Stated.FullFormBirthDates), asOf);
@@ -76,21 +76,16 @@ public static class NewsStatedCheck
     internal static Evidence? CheckGender(ScreenedSubject subject, SourceProfile profile, IReadOnlyList<ReadItem> news)
     {
         const EvidenceGroup group = EvidenceGroup.StatedGender;
-        if (subject.Gender is not { } gender) return null;
-        var stated = Genders(news).Distinct().ToList();
-        if (stated.Count != 1) return null;
-        var note = EvidenceNoteWords.NewsGender(stated[0]);
-        IReadOnlyList<string> sources = [.. news.Where(n => Genders([n]).Any()).Select(n => n.SourceId).Distinct(StringComparer.Ordinal)];
-        if ((stated[0] == IdentifierWords.Male ? Gender.Male : Gender.Female) == gender)
+        if (subject.Gender is not { } gender || NewsGenders.OnlyStated(news.SelectMany(n => n.Stated.Identifiers)) is not { } stated) return null;
+        var note = EvidenceNoteWords.NewsGender(stated == Gender.Male ? IdentifierWords.Male : IdentifierWords.Female);
+        IReadOnlyList<string> sources = [.. news.Where(n => NewsGenders.Stated(n.Stated.Identifiers).Any()).Select(n => n.SourceId).Distinct(StringComparer.Ordinal)];
+        if (stated == gender)
             return new(group, Direction.Neutral, ComparisonStatus.Exact, Strength.None, ReasonCodes.NewsGenderAgrees, note, sources);
         return profile.Gender == gender
             ? new(group, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, ReasonCodes.NewsGenderDifference, note, sources)
             : new(group, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.NewsGenderDifference, note, sources);
     }
 
-    private static IEnumerable<char> Genders(IEnumerable<ReadItem> news) =>
-        Values(news, NewsIdentifierKind.Gender).Select(t => t[0]).Where(c => c is IdentifierWords.Male or IdentifierWords.Female);
-
-    private static IEnumerable<string> Values(IEnumerable<ReadItem> news, NewsIdentifierKind kind) =>
-        news.SelectMany(n => n.Stated.Identifiers).Where(i => i.Kind == kind && !string.IsNullOrEmpty(i.Text)).Select(i => i.Text!);
+    private static IEnumerable<string> BirthDateTexts(IEnumerable<ReadItem> news) =>
+        news.SelectMany(n => n.Stated.Identifiers).Where(i => i.Kind == NewsIdentifierKind.BirthDate && !string.IsNullOrEmpty(i.Text)).Select(i => i.Text!);
 }

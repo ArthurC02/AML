@@ -72,6 +72,23 @@ public class JudgmentLookupTests
         Assert.Equal(["NAME_NOT_SENT", "JUDGMENTS_NOT_COLLECTED", "DOCUMENT_NOT_READ"], lookup.Incomplete);
     }
 
+    [Theory]
+    [InlineData(true, "file", false, true)]
+    [InlineData(true, null, true, false)]
+    [InlineData(false, null, true, true)]
+    [InlineData(false, null, false, false)]
+    public void A_judgment_found_is_pinned_when_read_or_still_held_and_is_not_read_without_its_file(bool answered, string? file, bool held, bool pinned)
+    {
+        var judgment = Judgment(1, pinned);
+        var read = answered ? new Dictionary<DocumentId, string?> { [judgment.DocumentId] = file } : [];
+
+        var lookup = new JudgmentsRead([judgment.JudgmentId], read, held ? new HashSet<DocumentId> { judgment.DocumentId } : [])
+            .Lookup(Id, JudgmentLookupGap.NameNotSent, [LookupIncompleteness.JudgmentsNotRead]);
+
+        Assert.Equal([judgment], lookup.Judgments);
+        Assert.Equal(file is null ? ["NAME_NOT_SENT", "DOCUMENT_NOT_READ", "JUDGMENTS_NOT_READ"] : ["NAME_NOT_SENT", "JUDGMENTS_NOT_READ"], lookup.Incomplete);
+    }
+
     [Fact]
     public void Every_cause_the_platform_can_name_is_said_in_words()
     {

@@ -25,7 +25,7 @@ public sealed record PartyIdentification(
     {
         if (IssuingCountryAmbiguous) return null;
         return IssuingCountry is { } raw && (CountryCode.Of(raw.Trim()) is not null || SourceValues.NullIfPlaceholder(raw) is not null)
-            ? SourceValues.IdentifierCountry(raw) : CountryFromType;
+            ? Countries.IdentifierCountry(raw) : CountryFromType;
     }
 
     private CountryCode? CountryFromType =>

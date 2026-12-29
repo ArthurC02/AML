@@ -1,5 +1,3 @@
-using System.Text.Json;
-using Aml.Contracts.Json;
 using Aml.Core.Cases;
 using Aml.Core.Cases.State;
 using Aml.Core.SharedKernel.Ids;
@@ -18,6 +16,5 @@ public sealed record CaseWorkflowJob(CaseId CaseId, int Revision)
     };
 
     private static NewJob Of(AnalysisRecord revision, string jobType) =>
-        new(new JobId(Guid.CreateVersion7().ToString()), jobType, new IdempotencyKey($"{jobType}:{revision.CaseId}:{revision.Revision}"),
-            JsonSerializer.Serialize(new CaseWorkflowJob(revision.CaseId, revision.Revision), AmlJson.Options), revision.CaseId);
+        NewJob.Of(jobType, new CaseWorkflowJob(revision.CaseId, revision.Revision), $"{revision.CaseId}:{revision.Revision}") with { CaseId = revision.CaseId };
 }

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.TextCleaning;
 using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
 
@@ -65,7 +66,7 @@ internal sealed partial class ProfileSections
     private static partial Regex NotesStart();
 
     private static readonly HashSet<string> KnownProfileKeys =
-        [ProfileIdKey, "記錄類型", "性別", DeceasedKey, "狀態", "關鍵字", "主要名稱", "拼寫變化", "國家資料", "日期", "職位", "地址", "身分證明", "其他識別碼", "名單資訊", "類別", "來源"];
+        [ProfileIdKey, "記錄類型", FieldLabels.Gender, DeceasedKey, "狀態", "關鍵字", "主要名稱", "拼寫變化", "國家資料", "日期", "職位", "地址", "身分證明", "其他識別碼", "名單資訊", "類別", "來源"];
 
     private static bool EndsNotes(Match key, string? next) =>
         KnownProfileKeys.Contains(key.Groups[1].Value.Trim())

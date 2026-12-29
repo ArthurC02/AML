@@ -1,8 +1,9 @@
+using System.Text.RegularExpressions;
 using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.SharedKernel.Normalization;
 
-internal static class Countries
+public static partial class Countries
 {
     private static readonly string[] TaiwanAliases =
     [
@@ -87,15 +88,80 @@ internal static class Countries
     private static readonly Dictionary<string, string> DisplayNames = ChineseCommonNames.Select(c => (Code: c.Value, Name: c.Key)).Prepend((Code: CountryCode.Taiwan.Alpha2, Name: "台灣"))
         .Concat(CountryCode.Iso.Select(c => (Code: c.Country.Alpha2, c.Name))).DistinctBy(c => c.Code).ToDictionary(c => c.Code, c => c.Name, StringComparer.Ordinal);
 
-    public static string DisplayName(string alpha2) => DisplayNames.GetValueOrDefault(alpha2, alpha2);
+    internal static string DisplayName(string alpha2) => DisplayNames.GetValueOrDefault(alpha2, alpha2);
 
-    public static CountryCode? Lookup(string raw)
+    public static (IReadOnlyList<CountryCode> Codes, bool Ambiguous) CountryValues(string? raw, bool strict = false) =>
+        SourceValues.NullIfPlaceholder(raw) is { } cell && SourceValues.NullIfPlaceholder(WithoutLabel(cell)) is { } value ? ReadCountries(value, strict) : ([], false);
+
+    internal static IReadOnlyList<CountryCode> TypedCountries(string raw) =>
+        CountryCode.Of(raw.Trim()) is { } typed ? [typed] : CountryValues(raw).Codes;
+
+    internal static CountryCode? IdentifierCountry(string raw)
+    {
+        if (CountryCode.Of(raw.Trim()) is { } typed) return typed;
+        return CountryValues(raw, strict: true) is ([var code], false) ? code : null;
+    }
+
+    private static string WithoutLabel(string cell) =>
+        NotAvailable().Replace(CountryLabel().Replace(TextFolding.Nfkc(cell.Replace('，', ';')), "").Trim(), "NA");
+
+    private static (IReadOnlyList<CountryCode> Codes, bool Ambiguous) ReadCountries(string value, bool strict)
+    {
+        var whole = ReadCountry(value, strict);
+        if (whole.Ambiguous) return ReadPieces(value, strict);
+        return (whole.Code is { } code ? [code] : [], false);
+    }
+
+    private static (IReadOnlyList<CountryCode> Codes, bool Ambiguous) ReadPieces(string value, bool strict)
+    {
+        var read = value.Split(['、', ';', '/'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).SelectMany(piece => ReadPiece(piece, strict)).ToList();
+        var codes = read.Select(r => r.Code).OfType<CountryCode>().Distinct().ToList();
+        return (codes, read.Exists(r => r.Ambiguous) || codes.Count == 0 && value.All(c => c is ',' or '、' or ';' or '/'));
+    }
+
+    private static List<(CountryCode? Code, bool Ambiguous)> ReadPiece(string piece, bool strict)
+    {
+        var whole = ReadCountry(piece, strict);
+        return whole.Ambiguous && ReadParts(piece, strict) is { Count: > 1 } parts && parts.All(p => !p.Ambiguous) && parts.Any(p => p.Code is not null)
+            ? parts : [whole];
+    }
+
+    private static List<(CountryCode? Code, bool Ambiguous)> ReadParts(string piece, bool strict) =>
+        [.. piece.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(part => ReadCountry(part, strict))];
+
+    private static (CountryCode? Code, bool Ambiguous) ReadCountry(string value, bool strict)
+    {
+        if (SourceValues.NullIfPlaceholder(value) is null) return (null, false);
+        if (BracketedCountry().Match(value) is { Success: true } m) return ReadBracketed(m.Groups[1].Value, m.Groups[2].Value, strict);
+        return !value.Equals("NO", StringComparison.OrdinalIgnoreCase) && Lookup(value) is { } country ? (country, false) : (null, true);
+    }
+
+    private static (CountryCode? Code, bool Ambiguous) ReadBracketed(string code, string name, bool strict)
+    {
+        if (IsoCode(code) is not { } bracketed) return (null, true);
+        if (name.Length == 0) return (bracketed, false);
+        if (SourceValues.IsPlaceholder(name)) return (null, false);
+        var named = Lookup(name);
+        var agrees = named is null ? !strict : named == bracketed;
+        return agrees ? (bracketed, false) : (null, true);
+    }
+
+    private static CountryCode? Lookup(string raw)
     {
         var s = Key(raw);
         return CountryCode.Of(s) ?? Alpha3.GetValueOrDefault(s) ?? Names.GetValueOrDefault(s);
     }
 
-    internal static CountryCode? IsoCode(string code) => CountryCode.Of(code.ToUpperInvariant()) ?? Alpha3.GetValueOrDefault(code);
+    private static CountryCode? IsoCode(string code) => CountryCode.Of(code.ToUpperInvariant()) ?? Alpha3.GetValueOrDefault(code);
 
     private static string Key(string raw) => TextSpacing.CollapseWhiteSpace(TextFolding.Nfkc(raw));
+
+    [GeneratedRegex(@"^(?:國家|國籍|country|nationality)\s*:\s*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex CountryLabel();
+
+    [GeneratedRegex(@"\bN/A\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NotAvailable();
+
+    [GeneratedRegex(@"^\[([A-Za-z]{2,3})\]\s*([^,、;/]*)$")]
+    private static partial Regex BracketedCountry();
 }

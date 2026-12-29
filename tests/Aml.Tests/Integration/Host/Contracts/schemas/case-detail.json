@@ -3493,7 +3493,7 @@
                       "REQUESTED"
                     ]
                   },
-                  "party": {
+                  "actor": {
                     "description": "當事人，照第一個來源所寫",
                     "type": "string",
                     "x-sensitivity": "PERSONAL"
@@ -3551,7 +3551,7 @@
                       "year"
                     ]
                   },
-                  "charges": {
+                  "offences": {
                     "description": "各來源在事件同句所載、彼此相同的罪名類別（RISK_CATEGORY），不表示是當事人的罪名；罪名沒有類別時為罪名原文，沒有寫罪名時為空",
                     "type": "array",
                     "items": {
@@ -3602,8 +3602,8 @@
                 "required": [
                   "type",
                   "certainty",
-                  "party",
-                  "charges",
+                  "actor",
+                  "offences",
                   "reports"
                 ]
               },

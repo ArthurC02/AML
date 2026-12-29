@@ -28,7 +28,7 @@ internal sealed class JudgedCandidate
         _profile = alert.Profile;
         Articles = [.. explained.NewsDigests.Select(digest => new ArticleStatement(digest))];
         LeavesNothingToReview = alert.LeavesNothingToReview();
-        Fields = [.. explained.Comparison.Select((row, i) => new ComparedField(row, CandidateWords.Fields[i], Side) { OfAnEntity = _isEntity })];
+        Fields = [.. explained.Comparison.Select(row => new ComparedField(row, WorkbookItems[row.Field], Side) { OfAnEntity = _isEntity })];
     }
 
     public IReadOnlyList<ComparedField> Fields { get; }

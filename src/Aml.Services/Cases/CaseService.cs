@@ -73,7 +73,7 @@ public sealed class CaseReading(INewsStageReadings readings, IdentityRules rules
         {
             var started = facts?.Started() ?? 0;
             var (analysed, digests) = await DigestsBeside.ReadAsync(async () => Analysed(await MadeAsync(CaseAnalyzer.StageReadingRequests(input), asOf, ifNotRead: null, ct).ConfigureAwait(false)),
-                stop => CaseNews.Digests(input, CaseAnalyzer.AlertProfiles(input), CaseNews.ReadBy(newsModel is null ? null : new NewsModelMemo(newsModel, stop), asOf)), ct).ConfigureAwait(false);
+                stop => CaseNews.Digests(input, CaseAnalyzer.AlertProfiles(input), CaseNews.ReadBy(newsModel is null ? null : new NewsModelMemo(newsModel, [], stop), asOf)), ct).ConfigureAwait(false);
             return (analysed, facts is null ? digests : CaseNews.WithFacts(digests, await facts.ReadAsync(analysed.Articles(digests), started, ct).ConfigureAwait(false)));
         }
         var made = await MadeAsync(CaseAnalyzer.NewsReadingRequests(input), asOf, write.IfNewsNotRead, ct).ConfigureAwait(false);

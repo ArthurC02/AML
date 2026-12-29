@@ -14,8 +14,10 @@ public sealed class DocumentReader(INewsModel? newsModel = null, PageAssessing? 
     {
         if (document is not { Text: { } text, FetchedAt: { } fetchedAt }) return null;
         var toRead = new DocumentToRead(document.DocumentId, text, tableRows, document.ReportedOn(), DateOnly.FromDateTime(fetchedAt.UtcDateTime), document.JudgmentId);
-        var reading = DocumentReadings.Read(toRead, newsModel);
-        if (pageAssessing is null || document.JudgmentId is not null) return reading;
+        if (document.JudgmentId is not null) return DocumentReadings.Read(toRead, newsModel);
+        var asked = newsModel is null ? null : new NewsModelMemo(newsModel, [], ct);
+        var reading = DocumentReadings.Read(toRead, asked) with { EventScores = asked?.Scores() };
+        if (pageAssessing is null) return reading;
         var assessment = await pageAssessing.AssessAsync(toRead, attempt.Due, ct).ConfigureAwait(false);
         if (!attempt.Last && assessment.Status == PageAssessmentStatus.Unanswered) throw new StageAnswerMissingException();
         return reading with { PageAssessment = assessment };

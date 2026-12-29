@@ -61,7 +61,7 @@ public sealed class PageFetcher(IDocumentStore store, IWebPages webPages, Docume
         var outcome = reading is null ? document with { PublishedOn = null, PublishedOnSource = null } : Read(document, reading);
         ct.ThrowIfCancellationRequested();
         await attempt.BeforeWrite().ConfigureAwait(false);
-        await store.SaveAsync(stored with { Record = outcome, JobId = attempt.JobId }, ct).ConfigureAwait(false);
+        await store.SaveAsync(stored with { Record = outcome, JobId = attempt.JobId, EventScores = reading?.EventScores }, ct).ConfigureAwait(false);
     }
 
     private static DocumentRecord Fetched(DocumentRecord stored, PageFetch fetched, DateTimeOffset fetchedAt)

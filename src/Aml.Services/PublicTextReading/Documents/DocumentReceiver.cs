@@ -96,8 +96,9 @@ public sealed class DocumentReceiver(IDocumentStore store, TimeProvider clock, b
 
     private async Task<IEnumerable<SettledDocument>> SettledAsync(DocumentId[] ids, List<DocumentId> pending, CancellationToken ct)
     {
-        var found = (await store.GetAllAsync(ids, ct).ConfigureAwait(false)).ToDictionary(s => s.Record.DocumentId, s => s.Record);
-        List<SettledDocument> settled = [.. ids.Select(id => new SettledDocument(id, found.GetValueOrDefault(id))).Where(s => s.Record is not { Status: DocumentStatus.Pending })];
+        var found = (await store.GetAllAsync(ids, ct).ConfigureAwait(false)).ToDictionary(s => s.Record.DocumentId);
+        List<SettledDocument> settled = [.. ids.Select(id => new SettledDocument(id, found.GetValueOrDefault(id)?.Record) { EventScores = found.GetValueOrDefault(id)?.EventScores })
+            .Where(s => s.Record is not { Status: DocumentStatus.Pending })];
         pending.RemoveAll(id => settled.Exists(s => s.DocumentId == id));
         return settled;
     }

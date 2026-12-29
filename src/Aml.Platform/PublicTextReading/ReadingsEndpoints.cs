@@ -2,6 +2,7 @@ using System.Globalization;
 using Aml.Contracts.PublicTextReading;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Documents;
+using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Core.SharedKernel.TextCleaning;
@@ -68,19 +69,20 @@ internal static partial class ReadingsEndpoints
         if (Errors(request) is { Count: > 0 } errors)
             return ProblemResponses.Invalid("Some items cannot be read.", Fix, [.. errors]);
         var pages = await PagesAsync(request!.Items!.SelectMany(item => item!.Texts!), documents, ct);
-        var items = request.Items!.Select((item, i) => Request(item!, i.ToString(CultureInfo.InvariantCulture), pages)).ToLookup(r => r.Texts.All(text => text is not null));
+        var texts = pages.ToDictionary(page => page.Key, page => page.Value.Text);
+        var items = request.Items!.Select((item, i) => Request(item!, i.ToString(CultureInfo.InvariantCulture), texts)).ToLookup(r => r.Texts.All(text => text is not null));
         var logger = http.HttpContext.RequestServices.GetRequiredService<ILogger<AttachedNewsReadings>>();
         var lines = items[false].Select(r => new ReadTextLine(r.ReadingKey, Problem: ReadTextProblem.PageNotHeld)).ToAsyncEnumerable()
-            .Concat(readings.ReadAsync([.. items[true]], request.AsOf, ct).Select(async ((string Key, Task<NewsReading> Reading) read, CancellationToken _) => await LineAsync(read.Key, read.Reading, logger)));
+            .Concat(readings.ReadAsync([.. items[true]], request.AsOf, pages.Values.Select(page => page.Scores).OfType<EventScores>(), ct).Select(async ((string Key, Task<NewsReading> Reading) read, CancellationToken _) => await LineAsync(read.Key, read.Reading, logger)));
         return new AnswerStream<ReadTextLine>([.. Enumerable.Range(0, request.Items!.Count).Select(i => i.ToString(CultureInfo.InvariantCulture))], lines, line => line.Item);
     }
 
-    private static async Task<Dictionary<(string, string), string>> PagesAsync(IEnumerable<AskedText?> texts, DocumentReceiver documents, CancellationToken ct)
+    private static async Task<Dictionary<(string, string), (string Text, EventScores? Scores)>> PagesAsync(IEnumerable<AskedText?> texts, DocumentReceiver documents, CancellationToken ct)
     {
         List<DocumentId> named = [.. texts.Select(text => DocumentId.TryParse(text!.DocumentId, out var id) ? id : (DocumentId?)null).OfType<DocumentId>()];
         return await documents.GetAllAsync(named, TimeSpan.Zero, ct).Where(page => page.Record is { Status: DocumentStatus.Read, Text: not null })
-            .Select(page => (Id: page.DocumentId.ToString(), Text: TextFolding.ForReading(page.Record!.Text!)))
-            .ToDictionaryAsync(page => (page.Id, DocumentRecord.TextHash(page.Text)), page => page.Text, cancellationToken: ct);
+            .Select(page => (Id: page.DocumentId.ToString(), Text: TextFolding.ForReading(page.Record!.Text!), page.EventScores))
+            .ToDictionaryAsync(page => (page.Id, DocumentRecord.TextHash(page.Text)), page => (page.Text, page.EventScores), cancellationToken: ct);
     }
 
     private static NewsStageRequest Request(ReadTextItem item, string key, Dictionary<(string, string), string> pages) =>

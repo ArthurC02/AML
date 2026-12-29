@@ -3,10 +3,11 @@ using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 
 namespace Aml.Services.PublicTextReading.Stages;
 
-internal sealed class NewsModelMemo(INewsModel inner, CancellationToken stop) : INewsModel
+internal sealed class NewsModelMemo(INewsModel inner, IEnumerable<EventScores> stored, CancellationToken stop) : INewsModel
 {
     private readonly Dictionary<string, IReadOnlyList<TaggedSpan>> tags = new(StringComparer.Ordinal);
-    private readonly Dictionary<(string Mention, string Sentence), IReadOnlyDictionary<string, float>> events = [];
+    private readonly Dictionary<string, IReadOnlyDictionary<string, float>> events = stored.Where(scores => scores.Version == inner.Version)
+        .SelectMany(scores => scores.Answers).DistinctBy(answer => answer.Key, StringComparer.Ordinal).ToDictionary(StringComparer.Ordinal);
 
     public string Version => inner.Version;
     public IEventEvidenceModels? EventEvidence { get; } = inner.EventEvidence is { } evidence ? new Evidence(evidence, stop) : null;
@@ -16,7 +17,9 @@ internal sealed class NewsModelMemo(INewsModel inner, CancellationToken stop) : 
     public bool EventInputFits(string form, string sentence) => inner.EventInputFits(form, sentence);
 
     public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs) =>
-        [.. pairs.Select(pair => Kept(events, pair, () => inner.Events([pair])[0], stop))];
+        [.. pairs.Select(pair => Kept(events, EventScores.Key(pair.Mention, pair.Sentence), () => inner.Events([pair])[0], stop))];
+
+    public EventScores Scores() => new(Version, events);
 
     private static T Kept<TKey, T>(Dictionary<TKey, T> kept, TKey key, Func<T> ask, CancellationToken stop) where TKey : notnull
     {

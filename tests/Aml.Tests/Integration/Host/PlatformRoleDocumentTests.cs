@@ -4,7 +4,9 @@ using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
 using Aml.Core.PublicTextReading.Documents;
+using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.Search;
+using Aml.Core.SharedKernel.TextCleaning;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using platform::Aml.Platform.Roles;
@@ -43,6 +45,31 @@ public sealed class PlatformRoleDocumentTests : PlatformRoleTestBase
 
         using var schedule = search.CreateClient();
         await OnlyASearchedDocumentIsSweptAsync(schedule, bank, searched);
+    }
+
+    [Fact]
+    public async Task The_event_scores_of_a_document_s_reading_are_kept_with_it_and_answer_its_digest()
+    {
+        FakeNewsModel Model(float indicted) => new(new Dictionary<string, string> { ["張文華"] = "PER-Suspect" }, ("張文華", "提起公訴", "Indictment", indicted));
+        var (reading, digesting) = (Model(.9f), Model(.6f));
+        await using var search = CloudRoles.Host("search", _cloud, _clock);
+        await using var acquisition = CloudRoles.Host("acquisition", _cloud, _clock, web: CloudRoles.Web(() => (HttpStatusCode.OK, "text/html", Article)), services: s => s.AddSingleton<INewsModel>(reading));
+        await using var evidence = CloudRoles.Host("evidence-api", _cloud, _clock, search.Server.CreateHandler(), services: s => s.AddSingleton<INewsModel>(digesting));
+        using var bank = evidence.CreateClient();
+        using var queue = acquisition.CreateClient();
+        await SubmittedIsPendingAsync(bank, searched: false);
+        (await queue.SendAsync(CloudRoles.Delivery(Assert.Single(_cloud.Tasks).Value, 0), Ct)).Dispose();
+
+        using var held = await bank.PostAsync("/v1/documents/lookup", CloudRoles.Json($$"""{"documentIds":["{{Id}}"],"includeText":true}"""), Ct);
+        var page = await held.Content.ReadAsStringAsync(Ct);
+        var hash = DocumentRecord.TextHash(TextFolding.ForReading((string)JsonNode.Parse(page.Split('\n')[0])!["document"]!["text"]!));
+        using var body = CloudRoles.Json($$"""{"items":[{"texts":[{"documentId":"{{Id}}","textHash":"{{hash}}"}],"names":["張文華"]}]}""");
+        var line = Assert.Single(await StageReadingWire.ReadTextAsync(bank, body, Ct));
+
+        Assert.DoesNotContain("eventScores", page, StringComparison.Ordinal);
+        Assert.Equal(.9f, (float)line["digests"]![0]!["model"]!["entities"]![0]!["events"]![0]!["probability"]!);
+        Assert.NotEmpty(reading.Asked);
+        Assert.Empty(digesting.Asked.Intersect(reading.Asked));
     }
 
     private static async Task SubmittedIsPendingAsync(HttpClient bank, bool searched)

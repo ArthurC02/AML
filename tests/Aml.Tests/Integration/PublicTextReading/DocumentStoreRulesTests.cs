@@ -33,7 +33,8 @@ public sealed class DocumentStoreRulesTests : IDisposable
     private (IDocumentStore Store, LocalDocuments Documents) Open(Store store)
     {
         IDocumentStore opened = store == Store.Database ? new DocumentStore(_db.Db) : _cloud.Store();
-        return (opened, new(opened, (u, _) => Task.FromResult(new PageFetch(u.AbsoluteUri, "text/html", "h", "標題", "被告王大明涉嫌詐欺，遭臺北地檢署提起公訴。")), _clock));
+        return (opened, new(opened, (u, _) => Task.FromResult(new PageFetch(u.AbsoluteUri, "text/html", "h", "標題", "被告王大明涉嫌詐欺，遭臺北地檢署提起公訴。")), _clock,
+            new FakeNewsModel(new Dictionary<string, string> { ["王大明"] = "PER-Suspect" }, ("王大明", "提起公訴", "Indictment", .9f))));
     }
 
     private static async Task ReadNowAsync(LocalDocuments documents, string url, bool transient)
@@ -65,6 +66,7 @@ public sealed class DocumentStoreRulesTests : IDisposable
         var read = await documents.StoredAsync(Id, Ct);
         Assert.Equal((DocumentStatus.Read, T0, _clock.GetUtcNow(), "h", "標題", "被告王大明涉嫌詐欺，遭臺北地檢署提起公訴。", "王大明"),
             (read.Record.Status, read.Record.RequestedAt, read.Record.FetchedAt!.Value, read.Record.ContentHash, read.Record.Title, read.Record.Text, Assert.Single(read.Record.Persons!).Name));
+        Assert.Contains(read.EventScores!.Answers.Values, scores => scores.GetValueOrDefault("Indictment") == .9f);
         Assert.Equal([new DocumentReceipt(Id, Url, DocumentStatus.Read, T0, FetchedAt: _clock.GetUtcNow())], await documents.SubmitAsync([Url], transient: false, Ct));
         Assert.Equal(JsonSerializer.Serialize(read, AmlJson.Options), JsonSerializer.Serialize(Assert.Single(await store.GetAllAsync([Id, DocumentId.Of(Other)], Ct)), AmlJson.Options));
         Assert.Null(await store.GetAsync(DocumentId.Of(Other), Ct));

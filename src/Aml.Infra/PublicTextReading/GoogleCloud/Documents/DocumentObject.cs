@@ -1,10 +1,12 @@
 using Aml.Core.PublicTextReading.Documents;
+using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Ports;
 
 namespace Aml.Infra.PublicTextReading.GoogleCloud.Documents;
 
-internal sealed record DocumentObject(DocumentRecord Record, bool Transient, JobId JobId, long Marker = 0, DateTimeOffset? FactsAt = null, DateTimeOffset? LastRequestedAt = null)
+internal sealed record DocumentObject(DocumentRecord Record, bool Transient, JobId JobId, long Marker = 0, DateTimeOffset? FactsAt = null, DateTimeOffset? LastRequestedAt = null,
+    EventScores? EventScores = null)
 {
     public DocumentTaskOrder Order() => new(Record.DocumentId, Marker, Record.JudgmentId is not null);
 
@@ -23,7 +25,7 @@ internal sealed record DocumentObject(DocumentRecord Record, bool Transient, Job
         return Withdrawn() ? DocumentStep.Withdraw : DocumentStep.Finish;
     }
 
-    public DocumentUnderJob UnderJob() => new(Record, JobId);
+    public DocumentUnderJob UnderJob() => new(Record, JobId, EventScores);
 
     public StoredDocument Stored() => new(Record.Receipt(), !Transient);
 
@@ -59,7 +61,7 @@ internal sealed record DocumentObject(DocumentRecord Record, bool Transient, Job
 
     public DocumentObject? Saved(DocumentUnderJob stored) =>
         JobId != stored.JobId || Record.RequestedAt != stored.Record.RequestedAt || Record.Status is DocumentStatus.Read or DocumentStatus.Refused ? null
-            : this with { Record = stored.Record with { Url = Record.Url, FetchedAt = After(stored.Record.FetchedAt) }, Marker = MarkerWhilePending() };
+            : this with { Record = stored.Record with { Url = Record.Url, FetchedAt = After(stored.Record.FetchedAt) }, Marker = MarkerWhilePending(), EventScores = stored.EventScores };
 
     public DocumentObject Failed(string problem, DateTimeOffset now) => this with
     {

@@ -70,7 +70,7 @@ public sealed class ArticleFactReadingsTests
         var reader = new FakeArticleFactReader((_, _) => []);
         var news = new AttachedNewsReadings(new([stage], _clock), facts: Readings(reader));
 
-        var read = await news.ReadAsync([new("P-1", [First], ["張文華"])], new(2026, 12, 5), TestContext.Current.CancellationToken)
+        var read = await news.ReadAsync([new("P-1", [First], ["張文華"])], new(2026, 12, 5), [], TestContext.Current.CancellationToken)
             .Select(async ((string Key, Task<NewsReading> Reading) item, CancellationToken _) => await item.Reading).SingleAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(Enumerable.Repeat(TimeSpan.FromSeconds(limit), asked), reader.Calls.Select(c => c.Timeout));

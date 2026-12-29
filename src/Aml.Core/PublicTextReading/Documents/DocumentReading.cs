@@ -69,7 +69,8 @@ public sealed record PageFetch(string? FinalUrl, string? MediaType, string? Cont
 public sealed record DocumentToRead(DocumentId DocumentId, string Text, IReadOnlyList<DefendantRow>? TableRows = null, PartialDate? PublishedOn = null, DateOnly? AsOf = null,
     JudgmentId? JudgmentId = null);
 
-public sealed record DocumentReading(IReadOnlyList<DocumentPerson> Persons, IReadOnlyList<DocumentEvent> OtherEvents, NewsModelReadout? Model, PageAssessment? PageAssessment = null);
+public sealed record DocumentReading(IReadOnlyList<DocumentPerson> Persons, IReadOnlyList<DocumentEvent> OtherEvents, NewsModelReadout? Model, PageAssessment? PageAssessment = null,
+    EventScores? EventScores = null);
 
 public sealed record DocumentPerson(
     ProfileKey ProfileKey,

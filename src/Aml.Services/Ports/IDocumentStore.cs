@@ -1,4 +1,5 @@
 using Aml.Core.PublicTextReading.Documents;
+using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Services.Ports;
@@ -22,7 +23,7 @@ public interface IDocumentStore
 
 public sealed record StoredDocument(DocumentReceipt Document, bool Kept);
 
-public sealed record DocumentUnderJob(DocumentRecord Record, JobId? JobId)
+public sealed record DocumentUnderJob(DocumentRecord Record, JobId? JobId, EventScores? EventScores = null)
 {
     public bool StoredBy(JobId job) => JobId == job && Record.Status is DocumentStatus.Read or DocumentStatus.Refused;
 }

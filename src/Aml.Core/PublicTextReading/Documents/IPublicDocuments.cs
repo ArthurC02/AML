@@ -1,3 +1,4 @@
+using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.PublicTextReading.Documents;
@@ -20,4 +21,7 @@ public interface IPublicDocuments : IDocumentSubmission
     }
 }
 
-public sealed record SettledDocument(DocumentId DocumentId, DocumentRecord? Record);
+public sealed record SettledDocument(DocumentId DocumentId, DocumentRecord? Record)
+{
+    public EventScores? EventScores { get; init; }
+}
